@@ -35,40 +35,13 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-def load_environment():
-    """Carga las variables de entorno desde .env"""
-    env_path = Path(__file__).parent.parent / '.env'
-    if env_path.exists():
-        from dotenv import load_dotenv
-        load_dotenv(env_path)
-        logger.info(f"Variables de entorno cargadas desde {env_path}")
-
-
-def get_database_url() -> str:
-    """Obtiene la URL de conexion a la base de datos"""
-    db_url = os.getenv('DATABASE_URL_HOST') or os.getenv('DATABASE_URL')
-    if not db_url:
-        raise ValueError(
-            "DATABASE_URL_HOST o DATABASE_URL no esta configurada. "
-            "Verifica el archivo .env"
-        )
-    return db_url
-
+from src.core.config import get_database_url, ROOT_DIR
+from src.db.database import get_municipio_id
 
 def get_default_inp_path(municipio_codigo: str) -> Path:
     """Obtiene la ruta por defecto del archivo .inp"""
-    script_dir = Path(__file__).parent.parent
-    inp_path = script_dir / 'epanet' / 'modelos' / municipio_codigo / 'red_activa.inp'
+    inp_path = ROOT_DIR / 'epanet' / 'modelos' / municipio_codigo / 'red_activa.inp'
     return inp_path
-
-
-def get_municipio_id(conn, municipio_codigo: str) -> Optional[int]:
-    """Obtiene el ID del municipio por su codigo"""
-    cur = conn.cursor()
-    cur.execute("SELECT id FROM municipios WHERE codigo = %s", (municipio_codigo,))
-    row = cur.fetchone()
-    cur.close()
-    return row[0] if row else None
 
 
 def get_all_active_municipalities(conn) -> List[Dict[str, Any]]:
@@ -450,90 +423,3 @@ def simulate_all(duration_hours: int = 24, test_mode: bool = False) -> List[Dict
     return results
 
 
-def main():
-    """Funcion principal del script"""
-    parser = argparse.ArgumentParser(
-        description='Corre simulaciones EPANET con WNTR y guarda en PostgreSQL',
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Ejemplos:
-    python3 simular.py cerete              # Un municipio
-    python3 simular.py todos              # Todos los municipios
-    python3 simular.py cerete --test      # Sin guardar en BD
-    python3 simular.py cerete --hours 24  # 24 horas
-        """
-    )
-
-    parser.add_argument(
-        'municipio',
-        nargs='?',
-        help='Codigo del municipio (cerete, cienaga_de_oro, sahagun, san_carlos, todos)'
-    )
-
-    parser.add_argument(
-        '--hours', '-H',
-        type=int,
-        default=24,
-        help='Duracion de simulacion en horas (default: 24)'
-    )
-
-    parser.add_argument(
-        '--test', '-t',
-        action='store_true',
-        help='Modo test: corre simulacion sin guardar en BD'
-    )
-
-    parser.add_argument(
-        '--verbose', '-v',
-        action='store_true',
-        help='Modo verbose (DEBUG)'
-    )
-
-    args = parser.parse_args()
-
-    if args.verbose:
-        logging.getLogger().setLevel(logging.DEBUG)
-
-    load_environment()
-
-    if args.municipio == 'todos' or args.municipio is None:
-        results = simulate_all(
-            duration_hours=args.hours,
-            test_mode=args.test
-        )
-
-        print("\n" + "=" * 60)
-        print("RESUMEN DE SIMULACIONES")
-        print("=" * 60)
-        for r in results:
-            if r.get('success'):
-                print(f"OK: {r['municipio']} - {r['nodos']} nodos, "
-                      f"{r['registros']} registros, {r['tiempo_segundos']}s")
-            else:
-                print(f"ERROR: {r['municipio']} - {r.get('error', 'Error desconocido')}")
-        print("=" * 60)
-
-    elif args.municipio:
-        result = simulate_municipio(
-            args.municipio,
-            duration_hours=args.hours,
-            test_mode=args.test
-        )
-
-        if result['success']:
-            print(f"\nSimulacion completada:")
-            print(f"  Nodos: {result['nodos']}")
-            print(f"  Registros: {result['registros']}")
-            print(f"  Alertas: {result['alertas']}")
-            print(f"  Tiempo: {result['tiempo_segundos']}s")
-        else:
-            print(f"\nError: {result.get('error', 'Error desconocido')}")
-            sys.exit(1)
-
-    else:
-        parser.print_help()
-        sys.exit(1)
-
-
-if __name__ == '__main__':
-    main()

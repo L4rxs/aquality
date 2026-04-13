@@ -82,13 +82,13 @@ python-dotenv
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                  │
 │  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐       │
-│  │  .inp files  │───>│ importar_red │───>│  PostgreSQL  │       │
-│  │  (EPANET)    │    │    .py       │    │  + PostGIS   │       │
+│  │  .inp files  │───>│ src/epanet/  │───>│  PostgreSQL  │       │
+│  │  (EPANET)    │    │ importer.py  │    │  + PostGIS   │       │
 │  └──────────────┘    └──────────────┘    └──────┬───────┘       │
 │                                                  │               │
 │  ┌──────────────┐    ┌──────────────┐            │               │
-│  │ start.py     │───>│ simular.py   │────────────┤               │
-│  │ (scheduler)  │    │  (WNTR)      │            │               │
+│  │ src/main.py  │───>│ src/epanet/  │────────────┤               │
+│  │ (scheduler)  │    │ simulator.py │            │               │
 │  └──────────────┘    └──────────────┘            │               │
 │                                                  │               │
 │  ┌──────────────┐    ┌──────────────┐            │               │
@@ -278,7 +278,7 @@ ls -la ~/gemelo-hidraulico/epanet/modelos/cerete/
 source ~/gemelo-hidraulico/venv/bin/activate
 
 # Importar red
-python3 scripts/importar_red.py cerete
+python3 src/main.py --import cerete
 
 # Verificar importacion
 python3 -c "
@@ -309,10 +309,13 @@ gemelo-hidraulico/
 ├── sql/
 │   └── schema.sql               # Esquema de base de datos
 │
-├── scripts/
-│   ├── importar_red.py          # Importar .inp a PostgreSQL
-│   ├── simular.py               # Script de simulacion
-│   └── start.py                 # Orquestador principal
+├── src/
+│   ├── core/                    # Configuraciones y entorno
+│   ├── db/                      # Conexion a PostgreSQL 
+│   ├── epanet/                  # Importador y Motor WNTR
+│   ├── orchestrator/            # Scheduler de tareas
+│   ├── cli.py                   # Manejo de comandos
+│   └── main.py                  # Orquestador principal
 │
 ├── epanet/
 │   ├── modelos/                 # Modelos .inp por municipio
@@ -375,7 +378,7 @@ cd ~/gemelo-hidraulico
 source venv/bin/activate
 
 # Ejecutar orquestador (verifica BD, importa si es necesario, inicia simulaciones)
-python3 scripts/start.py
+python3 src/main.py
 ```
 
 ### Comandos Individuales
@@ -383,23 +386,20 @@ python3 scripts/start.py
 #### Importar un municipio
 
 ```bash
-python3 scripts/importar_red.py cerete
-python3 scripts/importar_red.py cienaga_de_oro
-python3 scripts/importar_red.py sahagun
-python3 scripts/importar_red.py san_carlos
+python3 src/main.py --import cerete
+python3 src/main.py --import cienaga_de_oro
+python3 src/main.py --import sahagun
+python3 src/main.py --import san_carlos
 ```
 
 #### Correr simulacion manual
 
 ```bash
-# Un municipio especifico
-python3 scripts/simular.py cerete
-
 # Todos los municipios
-python3 scripts/simular.py todos
+python3 src/main.py --simulate
 
-# Simulacion de prueba (sin guardar en BD)
-python3 scripts/simular.py cerete --test
+# Para verificar rapidamente la conexion
+python3 src/main.py --check
 ```
 
 #### Verificar resultados
@@ -459,7 +459,7 @@ ON CONFLICT (codigo) DO NOTHING;
 
 ```bash
 source ~/gemelo-hidraulico/venv/bin/activate
-python3 scripts/importar_red.py nuevo_municipio
+python3 src/main.py --import nuevo_municipio
 ```
 
 ### Paso 6: Agregar a .env

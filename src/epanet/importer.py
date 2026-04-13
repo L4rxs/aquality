@@ -38,52 +38,13 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Cargar variables de entorno
-def load_environment():
-    """Carga las variables de entorno desde .env"""
-    env_path = Path(__file__).parent.parent / '.env'
-    if env_path.exists():
-        from dotenv import load_dotenv
-        load_dotenv(env_path)
-        logger.info(f"Variables de entorno cargadas desde {env_path}")
-    else:
-        logger.warning(f"Archivo .env no encontrado en {env_path}")
-
-
-def get_database_url() -> str:
-    """Obtiene la URL de conexion a la base de datos"""
-    db_url = os.getenv('DATABASE_URL_HOST') or os.getenv('DATABASE_URL')
-    if not db_url:
-        raise ValueError(
-            "DATABASE_URL_HOST o DATABASE_URL no esta configurada. "
-            "Verifica el archivo .env"
-        )
-    return db_url
-
+from src.core.config import get_database_url, ROOT_DIR
+from src.db.database import get_municipio_id
 
 def get_default_inp_path(municipio_codigo: str) -> Path:
     """Obtiene la ruta por defecto del archivo .inp"""
-    script_dir = Path(__file__).parent.parent
-    inp_path = script_dir / 'epanet' / 'modelos' / municipio_codigo / 'red_activa.inp'
+    inp_path = ROOT_DIR / 'epanet' / 'modelos' / municipio_codigo / 'red_activa.inp'
     return inp_path
-
-
-def get_municipio_id(conn, municipio_codigo: str) -> int:
-    """
-    Obtiene el ID del municipio por su codigo
-    """
-    cur = conn.cursor()
-    cur.execute("SELECT id FROM municipios WHERE codigo = %s", (municipio_codigo,))
-    row = cur.fetchone()
-    cur.close()
-
-    if not row:
-        raise ValueError(
-            f"Municipio '{municipio_codigo}' no encontrado en la base de datos. "
-            f"Ejecuta primero el esquema SQL: psql -f sql/schema.sql"
-        )
-
-    return row[0]
 
 
 def validate_inp_file(inp_path: Path) -> bool:
@@ -519,88 +480,3 @@ def import_all():
     return results
 
 
-def main():
-    """Funcion principal del script"""
-    parser = argparse.ArgumentParser(
-        description='Importa archivos .inp de EPANET a PostgreSQL/PostGIS',
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Ejemplos:
-    # Importar municipio especifico
-    python3 importar_red.py cerete
-
-    # Importar y reemplazar datos existentes
-    python3 importar_red.py cerete --recreate
-
-    # Importar todos los municipios
-    python3 importar_red.py --all
-
-    # Especificar ruta personalizada
-    python3 importar_red.py cerete --input /ruta/personalizada/red.inp
-        """
-    )
-
-    parser.add_argument(
-        'municipio',
-        nargs='?',
-        help='Codigo del municipio (cerete, cienaga_de_oro, sahagun, san_carlos)'
-    )
-
-    parser.add_argument(
-        '--input', '-i',
-        help='Ruta al archivo .inp (por defecto: epanet/modelos/{municipio}/red_activa.inp)'
-    )
-
-    parser.add_argument(
-        '--recreate', '-r',
-        action='store_true',
-        help='Eliminar datos existentes antes de importar'
-    )
-
-    parser.add_argument(
-        '--all', '-a',
-        action='store_true',
-        help='Importar todos los municipios activos'
-    )
-
-    parser.add_argument(
-        '--verbose', '-v',
-        action='store_true',
-        help='Modo verbose (DEBUG)'
-    )
-
-    args = parser.parse_args()
-
-    # Configurar logging
-    if args.verbose:
-        logging.getLogger().setLevel(logging.DEBUG)
-
-    # Cargar entorno
-    load_environment()
-
-    # Ejecutar importacion
-    if args.all:
-        results = import_all()
-        print("\n" + "=" * 60)
-        print("RESUMEN DE IMPORTACIONES")
-        print("=" * 60)
-        for r in results:
-            if r.get('success'):
-                print(f"OK: {r['municipio']} - {r['nodos']} nodos, {r['tuberias']} tuberias")
-            else:
-                print(f"ERROR: {r['municipio']} - {r.get('error', 'Error desconocido')}")
-        print("=" * 60)
-
-    elif args.municipio:
-        inp_path = args.input or str(get_default_inp_path(args.municipio))
-        result = importar(inp_path, args.municipio, recreate=args.recreate)
-        print(f"\nImportacion completada: {result['nodos']} nodos, {result['tuberias']} tuberias")
-
-    else:
-        parser.print_help()
-        print("\nDebes especificar un municipio o usar --all")
-        sys.exit(1)
-
-
-if __name__ == '__main__':
-    main()
