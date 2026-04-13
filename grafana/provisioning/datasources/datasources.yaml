@@ -1,0 +1,23 @@
+# =============================================================================
+# BlueMetrics - Grafana Datasource Provisioning
+# =============================================================================
+# Este archivo provisiona automaticamente el datasource de PostgreSQL
+# cuando Grafana inicia por primera vez.
+# =============================================================================
+
+apiVersion: 1
+
+datasources:
+  - name: PostgreSQL BlueMetrics
+    type: postgres
+    access: proxy
+    url: 127.0.0.1:5432
+    database: bluemetrics
+    user: bmuser
+    secureJsonData:
+      password: CambiaEstaContrasena2025!
+    jsonData:
+      sslmode: disable
+      timescaledb: false
+    isDefault: true
+    editable: true

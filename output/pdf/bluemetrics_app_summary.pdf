@@ -1,0 +1,74 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [3 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+6 0 obj
+<< /Length 3885 >>
+stream
+BT /F2 20 Tf 1 0 0 1 44 750.0 Tm (BlueMetrics App Summary) Tj ET
+BT /F2 11 Tf 1 0 0 1 44 728.0 Tm (What it is) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 714.0 Tm (BlueMetrics is a local MVP for a hydraulic digital twin that imports EPANET network) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 703.0 Tm (models, runs WNTR-based simulations, stores results in PostgreSQL/PostGIS, and surfaces) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 692.0 Tm (operational metrics in Grafana.) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 678.0 Tm (The repo describes this as Phase 0 'Core Digital Twin Local' and notes several later-phase) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 667.0 Tm (pieces, such as a full FastAPI app, remain future work.) Tj ET
+BT /F2 11 Tf 1 0 0 1 44 653.0 Tm (Who it's for) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 639.0 Tm (Primary persona inferred from repo evidence: water utility management and) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 628.0 Tm (operations/engineering teams who need visibility into municipal network pressure, demand,) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 617.0 Tm (and alerts.) Tj ET
+BT /F2 11 Tf 1 0 0 1 44 603.0 Tm (What it does) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 589.0 Tm (- Imports EPANET .inp models into PostgreSQL/PostGIS.) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 578.0 Tm (- Stores nodes, pipes, and demand patterns by municipality.) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 567.0 Tm (- Runs hourly-style hydraulic simulations with WNTR.) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 556.0 Tm (- Saves pressure and demand results by node and timestamp.) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 545.0 Tm (- Generates pressure alerts for low and high thresholds.) Tj ET
+BT /F1 9 Tf 1 0 0 1 44 534.0 Tm (- Provides Grafana dashboards and provisioned datasource config.) Tj ET
+BT /F2 11 Tf 1 0 0 1 320 603.0 Tm (How it works) Tj ET
+BT /F1 9 Tf 1 0 0 1 320 589.0 Tm (1. .inp files live under epanet/modelos/<municipio>/red_activa.inp.) Tj ET
+BT /F1 9 Tf 1 0 0 1 320 578.0 Tm (2. scripts/importar_red.py loads them with WNTR and writes nodos, tuberias, and patrones_demanda into PostgreSQL/PostGIS.) Tj ET
+BT /F1 9 Tf 1 0 0 1 320 567.0 Tm (3. scripts/simular.py runs EpanetSimulator, records simulaciones and resultados_simulacion, and inserts alertas.) Tj ET
+BT /F1 9 Tf 1 0 0 1 320 556.0 Tm (4. scripts/start.py checks DB state, imports pending files, and starts a background simulation scheduler.) Tj ET
+BT /F1 9 Tf 1 0 0 1 320 545.0 Tm (5. Grafana reads PostgreSQL directly through provisioned datasource and dashboard JSON.) Tj ET
+BT /F1 9 Tf 1 0 0 1 320 534.0 Tm (6. API service: Not found in repo as runnable code; only future/commented Docker references appear.) Tj ET
+BT /F2 11 Tf 1 0 0 1 44 518.0 Tm (How to run) Tj ET
+BT /F1 9 Tf 1 0 0 1 48 504.0 Tm (- 1. Create PostgreSQL 15+ with PostGIS and apply sql/schema.sql.) Tj ET
+BT /F1 9 Tf 1 0 0 1 48 492.0 Tm (- 2. Create and activate a Python 3.11+ virtualenv, then install requirements.txt.) Tj ET
+BT /F1 9 Tf 1 0 0 1 48 480.0 Tm (- 3. Copy .env.example to .env and set DATABASE_URL_HOST.) Tj ET
+BT /F1 9 Tf 1 0 0 1 48 468.0 Tm (- 4. Place a model at epanet/modelos/<municipio>/red_activa.inp.) Tj ET
+BT /F1 9 Tf 1 0 0 1 48 456.0 Tm (- 5. Run python scripts/importar_red.py <municipio>.) Tj ET
+BT /F1 9 Tf 1 0 0 1 48 444.0 Tm (- 6. Run python scripts/start.py to verify the DB, import pending models, and start) Tj ET
+BT /F1 9 Tf 1 0 0 1 60 433.0 Tm (scheduled simulations.) Tj ET
+BT /F1 9 Tf 1 0 0 1 48 421.0 Tm (- 7. Optional: load grafana/dashboard_gerencia.json with the PostgreSQL datasource) Tj ET
+BT /F1 9 Tf 1 0 0 1 60 410.0 Tm (settings in grafana/provisioning/.) Tj ET
+BT /F2 11 Tf 1 0 0 1 44 398.0 Tm (Not found in repo) Tj ET
+BT /F1 9 Tf 1 0 0 1 48 384.0 Tm (- A production-ready web UI or mobile app implementation.) Tj ET
+BT /F1 9 Tf 1 0 0 1 48 372.0 Tm (- A runnable FastAPI service in this checkout.) Tj ET
+BT /F1 9 Tf 1 0 0 1 48 360.0 Tm (- Documented authentication flow or deployment beyond local/future Docker notes.) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000321 00000 n 
+0000000396 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+4332
+%%EOF

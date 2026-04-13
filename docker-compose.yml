@@ -1,0 +1,141 @@
+# =============================================================================
+# BlueMetrics - Docker Compose
+# =============================================================================
+# MVP Base - Fase 0: Preparado para migracion futura
+#
+# Este archivo esta COMENTADO para uso futuro.
+# Para comenzar, usa la instalacion local descrita en README.md
+#
+# Cuando estes listo para migrar a Docker:
+# 1. Asegurate de que el esquema SQL funciona localmente
+# 2. Haz backup de datos: pg_dump -U bmuser bluemetrics > backup.sql
+# 3. Descomenta los servicios necesarios
+# 4. Ejecuta: docker compose up -d postgres
+# 5. Restaura datos: cat backup.sql | docker exec -i bm-postgres psql -U bmuser -d bluemetrics
+# =============================================================================
+
+# version: '3.9'
+
+# services:
+#   # --------------------------------------------------------------------------
+#   # PostgreSQL + PostGIS
+#   # --------------------------------------------------------------------------
+#   postgres:
+#     image: postgis/postgis:15-3.3
+#     container_name: bm-postgres
+#     restart: unless-stopped
+#     environment:
+#       POSTGRES_DB: bluemetrics
+#       POSTGRES_USER: bmuser
+#       POSTGRES_PASSWORD: CambiaEstaContrasena2025!
+#     volumes:
+#       - ./postgres/data:/var/lib/postgresql/data
+#     ports:
+#       - "127.0.0.1:5432:5432"
+#     healthcheck:
+#       test: ["CMD", "pg_isready", "-U", "bmuser"]
+#       interval: 10s
+#       timeout: 5s
+#       retries: 5
+
+#   # --------------------------------------------------------------------------
+#   # Redis (para Celery en fases futuras)
+#   # --------------------------------------------------------------------------
+#   redis:
+#     image: redis:7-alpine
+#     container_name: bm-redis
+#     restart: unless-stopped
+#     volumes:
+#       - ./redis/data:/data
+#     ports:
+#       - "127.0.0.1:6379:6379"
+#     healthcheck:
+#       test: ["CMD", "redis-cli", "ping"]
+#       interval: 10s
+#       timeout: 5s
+#       retries: 5
+
+#   # --------------------------------------------------------------------------
+#   # Grafana - Dashboard de Gerencia
+#   # --------------------------------------------------------------------------
+#   grafana:
+#     image: grafana/grafana:10.2.0
+#     container_name: bm-grafana
+#     restart: unless-stopped
+#     environment:
+#       GF_SECURITY_ADMIN_PASSWORD: CambiaGrafana2025!
+#       GF_SECURITY_ADMIN_USER: admin
+#     volumes:
+#       - ./grafana/data:/var/lib/grafana
+#       - ./grafana/provisioning:/etc/grafana/provisioning
+#     ports:
+#       - "127.0.0.1:3000:3000"
+#     depends_on:
+#       postgres:
+#         condition: service_healthy
+
+#   # --------------------------------------------------------------------------
+#   # API FastAPI (futura fase 1+)
+#   # --------------------------------------------------------------------------
+#   api:
+#     build:
+#       context: ./api
+#       dockerfile: Dockerfile
+#     container_name: bm-api
+#     restart: unless-stopped
+#     environment:
+#       DATABASE_URL: postgresql://bmuser:CambiaEstaContrasena2025!@postgres:5432/bluemetrics
+#     volumes:
+#       - ./epanet:/app/epanet
+#     ports:
+#       - "127.0.0.1:8000:8000"
+#     depends_on:
+#       postgres:
+#         condition: service_healthy
+
+#   # --------------------------------------------------------------------------
+#   # Celery Worker - Simulaciones (futura fase 1+)
+#   # --------------------------------------------------------------------------
+#   celery-worker:
+#     build:
+#       context: ./api
+#       dockerfile: Dockerfile
+#     container_name: bm-celery-worker
+#     restart: unless-stopped
+#     command: celery -A app.celery_app worker --queues=simulacion --concurrency=1 --loglevel=info
+#     environment:
+#       DATABASE_URL: postgresql://bmuser:CambiaEstaContrasena2025!@postgres:5432/bluemetrics
+#       REDIS_URL: redis://redis:6379/0
+#     volumes:
+#       - ./epanet:/app/epanet
+#     depends_on:
+#       postgres:
+#         condition: service_healthy
+#       redis:
+#         condition: service_healthy
+
+#   # --------------------------------------------------------------------------
+#   # Celery Beat - Scheduler (futura fase 1+)
+#   # --------------------------------------------------------------------------
+#   celery-beat:
+#     build:
+#       context: ./api
+#       dockerfile: Dockerfile
+#     container_name: bm-celery-beat
+#     restart: unless-stopped
+#     command: celery -A app.celery_app beat --loglevel=info
+#     environment:
+#       DATABASE_URL: postgresql://bmuser:CambiaEstaContrasena2025!@postgres:5432/bluemetrics
+#       REDIS_URL: redis://redis:6379/0
+#     volumes:
+#       - ./celery/beat-schedule:/app/celery/beat-schedule
+#     depends_on:
+#       - celery-worker
+
+# =============================================================================
+# VOLUMES (para Docker)
+# =============================================================================
+# volumes:
+#   postgres_data:
+#   redis_data:
+#   grafana_data:

@@ -1,0 +1,21 @@
+# =============================================================================
+# BlueMetrics - Dependencias Python
+# =============================================================================
+# Version: 2.0 - MVP Base
+# Python: 3.11+
+# =============================================================================
+
+# Motor de simulacion hidraulica
+wntr==1.2.0
+
+# Base de datos PostgreSQL
+psycopg2-binary==2.9.9
+
+# Analisis de datos
+pandas==2.1.3
+
+# Variables de entorno
+python-dotenv==1.0.0
+
+# SQLAlchemy (para consultas avanzadas)
+sqlalchemy==2.0.23
