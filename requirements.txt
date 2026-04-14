@@ -19,3 +19,15 @@ python-dotenv==1.0.0
 
 # SQLAlchemy (para consultas avanzadas)
 sqlalchemy==2.0.23
+
+# FastApi y Servidor Web
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+
+# Validaciones de esquema (Pydantic v2)
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
+
+# Tareas en segundo plano (Fase 2+)
+celery[redis]>=5.3.0
+redis>=5.0.0

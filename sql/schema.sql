@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS tuberias (
     roturas_historicas INTEGER DEFAULT 0,
     estado VARCHAR(20) DEFAULT 'activo' CHECK (estado IN ('activo', 'inactivo', 'mantenimiento')),
     geom GEOMETRY(LineString, 4326),
+    activo BOOLEAN DEFAULT TRUE,
     creado_en TIMESTAMPTZ DEFAULT NOW()
 );
 

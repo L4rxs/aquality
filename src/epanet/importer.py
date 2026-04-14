@@ -300,16 +300,24 @@ def import_patterns(wn, conn, municipio_id: int) -> int:
             # Verificar que tiene 24 valores (o multi-step)
             if len(multipliers) > 0:
                 # Tomar las primeras 24 horas o los que tenga
-                multipliers_json = multipliers[:24] if len(multipliers) >= 24 else multipliers
+                multipliers_raw = multipliers[:24] if len(multipliers) >= 24 else multipliers
+                
+                # CORRECCION BUG #2: Convertir posibles np.ndarray a lista pura de floats para psycopg2
+                if hasattr(multipliers_raw, 'tolist'):
+                    multipliers_raw = multipliers_raw.tolist()
+                multipliers_json = [float(x) for x in list(multipliers_raw)]
+
+                import json
+                multipliers_json_str = json.dumps(multipliers_json)
 
                 cur.execute("""
                     INSERT INTO patrones_demanda (
                         municipio_id, nombre, tipo, multipliers, activo
                     )
-                    VALUES (%s, %s, 'residencial', %s, TRUE)
+                    VALUES (%s, %s, 'residencial', %s::jsonb, TRUE)
                     ON CONFLICT (municipio_id, nombre) DO UPDATE SET
                         multipliers = EXCLUDED.multipliers
-                """, (municipio_id, nombre, multipliers_json))
+                """, (municipio_id, nombre, multipliers_json_str))
 
                 patrones_importados += 1
 
