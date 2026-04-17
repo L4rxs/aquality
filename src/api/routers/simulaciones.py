@@ -6,38 +6,23 @@ from db_helpers import simulaciones, municipios
 from api.deps import get_db
 import logging
 
-from epanet.simulator import simulate_municipio
+from tasks.simulation_tasks import simulate_municipio_task
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["simulaciones"])
 
 @router.post("/municipios/{municipio_id}/simulate", response_model=Message)
-def api_simulate_network(municipio_id: int, db: cursor = Depends(get_db)):
+async def api_lanzar_simulacion(municipio_id: int):
     """
-    Punto de entrada de API para iniciar la simulación en demanda.
+    Launch async hydraulic simulation for a municipality.
+    Returns immediately with task ID. Check /simulations for results.
     """
-    muni = municipios.obtener_por_id(municipio_id)
-    if not muni:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Municipio no encontrado"
-        )
-        
-    try:
-        # Phase 1: Call simulator synchronously. 
-        simulate_municipio(muni["codigo"])
-        
-        # PHASE 2: Replace the above synchronous call with:
-        # from tasks.simulation_tasks import simulate_network_task
-        # simulate_network_task.delay(municipio_id)
-        
-        return Message(message="Simulación completada (modo Síncrono Fase 1)")
-    except Exception as e:
-        logger.error(f"Error en simulate: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error durante simulación: {str(e)}"
-        )
+    # Launch background task
+    task = simulate_municipio_task.delay(municipio_id)
+    
+    return Message(
+        message=f"Simulation launched for municipio {municipio_id}. Task ID: {task.id}. Check /simulations for results."
+    )
 
 @router.get("/municipios/{municipio_id}/simulations", response_model=List[SimulacionOut])
 def api_listar_ultimas_simulaciones(municipio_id: int, db: cursor = Depends(get_db)):

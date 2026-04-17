@@ -2,20 +2,30 @@ from celery import Celery
 from core.config import settings
 
 celery_app = Celery(
-    "bluemetrics_worker",
+    'bluemetrics',
     broker=settings.redis_url,
     backend=settings.redis_url,
+    include=['tasks.simulation_tasks']
 )
 
-# Actualizar configuración de Celery
 celery_app.conf.update(
-    task_track_started=True,
     task_serializer='json',
-    accept_content=['json'],  
+    accept_content=['json'],
     result_serializer='json',
     timezone='America/Bogota',
     enable_utc=True,
+    task_track_started=True,
+    task_time_limit=300,  # 5 minutes max per simulation
+    worker_prefetch_multiplier=1,
+    worker_max_tasks_per_child=1000,
 )
 
-# Descubrimiento automático de tareas para Phase 2
-celery_app.autodiscover_tasks(["tasks"])
+celery_app.conf.beat_schedule = {
+    'simulate-every-hour': {
+        'task': 'tasks.simulation_tasks.simulate_all_municipios_task',
+        'schedule': 3600.0,  # Every 1 hour
+        'options': {'queue': 'simulations'},
+    },
+}
+
+celery_app.autodiscover_tasks(['tasks'])

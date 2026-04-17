@@ -4,7 +4,7 @@ services:
     container_name: bm_postgres
     restart: always
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./sql:/app/sql
@@ -13,6 +13,8 @@ services:
       - POSTGRES_DB=${POSTGRES_DB:-bluemetrics}
       - POSTGRES_USER=${POSTGRES_USER:-bmuser}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-CambiaEstaContrasena2025!}
+      - PGTZ=America/Bogota
+      - TZ=America/Bogota
     networks:
       - bluemetrics-net
     healthcheck:
@@ -47,13 +49,36 @@ services:
         condition: service_started
     env_file: .env
     environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-CambiaEstaContrasena2025!}@host.docker.internal:5432/${POSTGRES_DB:-bluemetrics}
+      - REDIS_URL=redis://redis:6379/0
+      - TZ=America/Bogota
+    networks:
+      - bluemetrics-net
+
+  celery-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bm_celery_worker
+    command: celery -A core.celery_app worker --loglevel=info --concurrency=2
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    env_file: .env
+    environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-CambiaEstaContrasena2025!}@postgres:5432/${POSTGRES_DB:-bluemetrics}
       - REDIS_URL=redis://redis:6379/0
     networks:
       - bluemetrics-net
+    restart: always
 
 volumes:
   postgres_data:
+  grafana_data:
 
 networks:
   bluemetrics-net:

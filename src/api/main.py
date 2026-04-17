@@ -1,11 +1,33 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from api.routers import municipios, nodos, simulaciones
+from src.orchestrator.scheduler import SimulationScheduler
+
+logger = logging.getLogger(__name__)
+
+scheduler = SimulationScheduler()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Inicia el scheduler al arrancar y lo detiene al apagar."""
+    logger.info("Iniciando scheduler de simulaciones...")
+    scheduler.start()
+    logger.info("Scheduler iniciado correctamente")
+    yield
+    logger.info("Deteniendo scheduler...")
+    scheduler.stop()
+    logger.info("Scheduler detenido")
+
 
 app = FastAPI(
     title="BlueMetrics API",
     version="0.1.0",
-    description="Gemelo Digital Hidráulico"
+    description="Gemelo Digital Hidráulico",
+    lifespan=lifespan
 )
 
 # Configuración CORS permisiva para desarrollo local
@@ -25,4 +47,8 @@ app.include_router(simulaciones.router)
 @app.get("/health", tags=["system"])
 def health_check():
     """Endpoint de comprobación de salud del sistema."""
-    return {"status": "healthy", "version": "0.1.0"}
+    return {
+        "status": "healthy",
+        "version": "0.1.0",
+        "scheduler_running": scheduler.is_running()
+    }

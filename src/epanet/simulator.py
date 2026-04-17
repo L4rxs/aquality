@@ -164,6 +164,7 @@ def save_results_to_db(
                 (municipio_id, nodo_id, simulacion_id, timestamp,
                  presion, demanda, calidad, edad_agua)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (municipio_id, nodo_id, timestamp) DO NOTHING
             """, (
                 municipio_id, r['nodo_id'], simulacion_id, timestamp,
                 r['presion'], r['demanda'], r['calidad'], r['edad_agua']
@@ -217,46 +218,54 @@ def create_simulation_record(
 
 def check_alertas(conn, municipio_id: int, timestamp: datetime) -> int:
     """
-    Verifica y crea alertas para nodos con presion fuera de rango
+    Verifica y crea alertas para nodos con presion fuera de rango.
+    Escanea las 24 horas del dia de simulacion, no solo el timestamp base.
     """
     cur = conn.cursor()
     alertas_creadas = 0
+    fin_dia = timestamp + timedelta(hours=24)
 
-    # Presion baja (< 10 mca)
+    # Presion baja (< 10 mca) — revisar cualquier hora del dia simulado
     umbral = 10
     cur.execute("""
         INSERT INTO alertas
         (municipio_id, nodo_id, tipo, severidad, umbral_utilizado,
          valor_actual, descripcion)
-        SELECT
+        SELECT DISTINCT ON (nodo_id)
             %s, nodo_id, 'presion_baja', 'warning', %s,
             presion,
-            'Presion baja en nodo ' || nodo_id || ': ' || ROUND(presion::numeric, 2) || ' mca'
+            'Presion baja en nodo ' || nodo_id || ': ' || ROUND(MIN(presion)::numeric, 2) || ' mca'
         FROM resultados_simulacion
         WHERE municipio_id = %s
-          AND timestamp = %s
+          AND timestamp >= %s
+          AND timestamp < %s
           AND presion < %s
           AND presion IS NOT NULL
-    """, (municipio_id, umbral, municipio_id, timestamp, umbral))
+        GROUP BY nodo_id, presion
+        ORDER BY nodo_id, presion ASC
+    """, (municipio_id, umbral, municipio_id, timestamp, fin_dia, umbral))
 
     alertas_creadas += cur.rowcount
 
-    # Presion alta (> 70 mca)
+    # Presion alta (> 70 mca) — revisar cualquier hora del dia simulado
     umbral_alta = 70
     cur.execute("""
         INSERT INTO alertas
         (municipio_id, nodo_id, tipo, severidad, umbral_utilizado,
          valor_actual, descripcion)
-        SELECT
+        SELECT DISTINCT ON (nodo_id)
             %s, nodo_id, 'presion_alta', 'critical', %s,
             presion,
-            'Presion ALTA en nodo ' || nodo_id || ': ' || ROUND(presion::numeric, 2) || ' mca'
+            'Presion ALTA en nodo ' || nodo_id || ': ' || ROUND(MAX(presion)::numeric, 2) || ' mca'
         FROM resultados_simulacion
         WHERE municipio_id = %s
-          AND timestamp = %s
+          AND timestamp >= %s
+          AND timestamp < %s
           AND presion > %s
           AND presion IS NOT NULL
-    """, (municipio_id, umbral_alta, municipio_id, timestamp, umbral_alta))
+        GROUP BY nodo_id, presion
+        ORDER BY nodo_id, presion DESC
+    """, (municipio_id, umbral_alta, municipio_id, timestamp, fin_dia, umbral_alta))
 
     alertas_creadas += cur.rowcount
     conn.commit()
@@ -319,7 +328,13 @@ def simulate_municipio(
         wn = sim_result['wn']
         results = sim_result['results']
 
-        timestamp = datetime.now(timezone.utc)
+        # Anclar timestamps a la medianoche local (Colombia UTC-5)
+        # Cada hora EPANET (0-23) se mapea al mismo horario del dia real
+        COL_TZ = timezone(timedelta(hours=-5))
+        timestamp = datetime.now(COL_TZ).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        logger.info(f"Timestamp base de simulacion: {timestamp.isoformat()}")
 
         if not test_mode:
             simulacion_id = create_simulation_record(

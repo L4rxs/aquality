@@ -50,7 +50,7 @@ class SimulationScheduler:
                 # Dormir hasta la proxima simulacion
                 now = datetime.now(timezone.utc)
                 next_hour = now.replace(minute=0, second=0, microsecond=0)
-                next_hour += timezone(timedelta(hours=self.simulation_interval))
+                next_hour += timedelta(hours=self.simulation_interval)  # FIX: era timezone() en lugar de timedelta()
 
                 sleep_seconds = (next_hour - now).total_seconds()
                 logger.info(f"Proxima simulacion en {sleep_seconds/3600:.1f} horas")
