@@ -35,11 +35,14 @@ MVP base para construir un gemelo digital hidraulico funcional con:
 - Paneles operativos de gerencia en Grafana
 - Soporte multi-municipio: Cerete, Cienaga de Oro, Sahagun, San Carlos
 
-**NO incluye (Fase 0):**
+**NO incluye (Fase 1):**
 - Progressive Web App de cuadrillas
-- FastAPI completa ni routers
-- Celery/Beat (usa threading.Timer simple)
 - Modulos avanzados (calibracion, IA, escenarios, etc.)
+
+**YA incluido en Fase 1:**
+- FastAPI con endpoints asíncronos y routers para simulaciones
+- Celery/Beat configurado para tareas en segundo plano (simulaciones recurrentes cada hora)
+- Stack desplegado usando Docker Compose (PostgreSQL, Redis, App, Celery Worker)
 
 ---
 
@@ -77,26 +80,24 @@ python-dotenv
 ## Arquitectura
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                     LAPTOP / SERVIDOR LOCAL                      │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                  │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐       │
-│  │  .inp files  │───>│ src/epanet/  │───>│  PostgreSQL  │       │
-│  │  (EPANET)    │    │ importer.py  │    │  + PostGIS   │       │
-│  └──────────────┘    └──────────────┘    └──────┬───────┘       │
-│                                                  │               │
-│  ┌──────────────┐    ┌──────────────┐            │               │
-│  │ src/main.py  │───>│ src/epanet/  │────────────┤               │
-│  │ (scheduler)  │    │ simulator.py │            │               │
-│  └──────────────┘    └──────────────┘            │               │
-│                                                  │               │
-│  ┌──────────────┐    ┌──────────────┐            │               │
-│  │   Grafana    │<───│ resultados   │<───────────┘               │
-│  │  Dashboard   │    │ _simulacion  │                            │
-│  └──────────────┘    └──────────────┘                            │
-│                                                                  │
-└─────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│                    DOCKER COMPOSE (SERVIDOR LOCAL)                   │
+├──────────────────────────────────────────────────────────────────────┤
+│                                                                      │
+│  ┌──────────────┐     ┌──────────────┐       ┌──────────────┐        │
+│  │   FastAPI    │────>│ Redis Broker │<──────│ Celery Worker│        │
+│  │ (Endpoints)  │     └──────┬───────┘       │ (Background) │        │
+│  └──────┬───────┘            │               └──────┬───────┘        │
+│         │                    │                      │                │
+│         │             ┌──────▼───────┐              │                │
+│         └────────────>│  PostgreSQL  │<─────────────┘                │
+│                       │  + PostGIS   │                               │
+│  ┌──────────────┐     └──────┬───────┘       ┌──────────────┐        │
+│  │  .inp files  │────────────┘               │   Grafana    │        │
+│  │  (EPANET)    │                            │  Dashboard   │        │
+│  └──────────────┘                            └──────────────┘        │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -519,29 +520,36 @@ sudo systemctl enable grafana-server
 
 ---
 
-## Migracion a Docker
+## Despliegue con Docker (Fase 1)
 
-El archivo `docker-compose.yml` esta preparado para migracion futura.
+El proyecto utiliza `docker-compose.yml` para orquestar todos los servicios necesarios:
 
-### Estructura Docker Futura
+### Servicios Docker
 
 ```yaml
 services:
-  postgres:
-    image: postgis/postgis:15-3.3
-    # ... configuracion completa en docker-compose.yml
-
-  # Los servicios se iran agregando segun se expanda
+  postgres:      # Base de datos relacional y geoespacial (PostGIS)
+  redis:         # Message broker para Celery
+  app:           # API REST con FastAPI (Puerto 8000)
+  celery-worker: # Procesamiento en background de simulaciones hidraulicas
 ```
 
-### Migracion Paso a Paso
+### Despliegue Paso a Paso
 
-1. Asegurarse de que el esquema SQL funciona
-2. Hacer backup de datos: `pg_dump -U bmuser bluemetrics > backup.sql`
-3. Revisar `docker-compose.yml` y ajustar variables
-4. Ejecutar `docker compose up -d postgres`
-5. Restaurar datos: `docker exec -i bm-postgres psql -U bmuser -d bluemetrics < backup.sql`
-6. Continuar con otros servicios
+1. Clonar el repositorio y configurar variables de entorno en `.env`.
+2. Levantar el stack completo:
+   ```bash
+   docker compose up -d --build
+   ```
+3. Verificar los servicios:
+   ```bash
+   docker compose ps
+   ```
+4. Consultar logs si es necesario:
+   ```bash
+   docker compose logs -f app
+   docker compose logs -f celery-worker
+   ```
 
 ---
 
@@ -603,18 +611,17 @@ head -20 ~/gemelo-hidraulico/epanet/modelos/cerete/red_activa.inp
 
 ---
 
-## Proximos Pasos (Fase 1+)
+## Proximos Pasos (Fase 2+)
 
-Una vez que el MVP base funcione:
+Habiendo completado la Fase 1 (API Asíncrona y Celery):
 
-1. **FastAPI completa** - Agregar routers REST
-2. **Celery/Beat** - Automatizacion de simulaciones horarias
-3. **Geoserver** - Mapa web interactivo
-4. **PWA Cuadrillas** - App para operadores de campo
-5. **Calibracion Automatica** - Ajustar demandas con facturacion
-6. **IA Prophet** - Prediccion de demanda
-7. **Isolation Forest** - Deteccion de anomalias
-8. **Balance Hidrico** - Calculo de perdidas (IANC)
+1. **Autenticación (JWT)** - Asegurar los endpoints
+2. **Geoserver** - Mapa web interactivo
+3. **PWA Cuadrillas** - App para operadores de campo
+4. **Calibracion Automatica** - Ajustar demandas con facturacion
+5. **IA Prophet** - Prediccion de demanda
+6. **Isolation Forest** - Deteccion de anomalias
+7. **Balance Hidrico** - Calculo de perdidas (IANC)
 
 ---
 
