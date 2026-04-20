@@ -29,7 +29,7 @@ def main():
     # Modo completo - iniciar sistema
     print("\n" + "=" * 60)
     print("BLUEMETRICS - GEMELO DIGITAL HIDRAULICO")
-    print("MVP Base - Fase 0")
+    print("MVP Base - Fase 1")
     print("=" * 60)
 
     # 1. Verificar base de datos
