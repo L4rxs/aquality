@@ -49,7 +49,7 @@ services:
         condition: service_started
     env_file: .env
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-CambiaEstaContrasena2025!}@host.docker.internal:5432/${POSTGRES_DB:-bluemetrics}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-CambiaEstaContrasena2025!}@postgres:5432/${POSTGRES_DB:-bluemetrics}
       - REDIS_URL=redis://redis:6379/0
       - TZ=America/Bogota
     networks:
