@@ -1,7 +1,7 @@
 # BlueMetrics - Gemelo Digital Hidráulico
 
 ## Plataforma de Gemelo Digital Hidráulico para Utilities de Agua
-**Versión 2.0 - Fase 1: Arquitectura Asíncrona y API REST**
+**Versión 2.0 - Fase 2: Infraestructura de Seguridad JWT, SQLAlchemy Core y API Geoespacial**
 
 ---
 
@@ -25,11 +25,13 @@
 
 BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para automatizar la gestión de redes de acueducto. Permite la integración de modelos EPANET, la ejecución de simulaciones hidráulicas en tiempo real y la visualización de indicadores críticos (presión, demanda, calidad) en dashboards operativos.
 
-**Hitos alcanzados en Fase 1:**
-- **API REST con FastAPI:** Endpoints para gestión de municipios, nodos y control de simulaciones.
-- **Procesamiento Asíncrono:** Uso de Celery y Redis para ejecutar simulaciones pesadas en background.
-- **Contenerización:** Stack completo listo para desplegar con Docker Compose.
-- **Soporte Multi-municipio:** Gestión centralizada de Cereté, Ciénaga de Oro, Sahagún y San Carlos.
+**Hitos alcanzados en Fase 1 y 2:**
+- **Motor de Seguridad JWT:** Autenticación con tokens, Control de Acceso Basado en Roles (RBAC) y protección criptográfica (bcrypt).
+- **Infraestructura Base de Datos:** Conexión robusta usando SQLAlchemy Core y Connection Pooling profesional hacia PostgreSQL.
+- **Soporte Geoespacial (GeoJSON):** Endpoints adaptados para devolver geometrías de PostGIS listas para web GIS (FeatureCollection y LineString).
+- **API REST Segura:** Endpoints (`/api/v1/...`) protegidos para gestión de redes, alertas operativas y perfil de usuario.
+- **Procesamiento Asíncrono:** Uso de Celery y Redis para ejecutar simulaciones de WNTR en background.
+- **Contenerización:** Stack completo listo para desplegar con Docker Compose (API, Redis, PostgreSQL, Celery Worker).
 
 ---
 
@@ -69,10 +71,11 @@ El sistema utiliza una arquitectura distribuida para garantizar que las simulaci
 *   **Redis 7+** (Como broker de mensajes)
 
 ### Dependencias Principales
+*   **FastAPI & Uvicorn:** Framework web para la API de alto rendimiento.
+*   **python-jose & passlib:** Criptografía JWT y hashing de contraseñas (bcrypt).
+*   **SQLAlchemy 2.x (Core):** Gestión de base de datos y connection pooling.
 *   **WNTR:** Motor de simulación hidráulica basado en EPANET.
-*   **FastAPI:** Framework web para la API de alto rendimiento.
-*   **Celery:** Sistema de colas de tareas distribuido.
-*   **SQLAlchemy/Psycopg2:** Gestión de base de datos y consultas espaciales.
+*   **Celery & Redis:** Sistema de colas de tareas distribuido.
 
 ---
 
@@ -146,19 +149,33 @@ gemelo-hidraulico/
 | `DATABASE_URL` | URL para Docker | `postgresql://user:pass@postgres:5432/db` |
 | `DATABASE_URL_HOST` | URL para scripts locales | `postgresql://user:pass@localhost:5432/db` |
 | `REDIS_URL` | URL del broker | `redis://redis:6379/0` |
-| `MUNICIPIOS` | Municipios activos | `cerete,sahagun,san_carlos` |
+| `SECRET_KEY` | Clave para firmar tokens JWT | `[cadena-aleatoria-larga-32-bytes]` |
+| `ALGORITHM` | Algoritmo criptográfico | `HS256` |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | Tiempo de expiración del token | `1440` |
+| `MUNICIPIOS` | Municipios activos | `cerete,sahagun` |
 | `SIMULATION_INTERVAL_HOURS` | Frecuencia de auto-simulación | `1` |
 
 ---
 
 ## Uso de la API
 
-La API permite interactuar con el Gemelo Digital programáticamente:
+La API sigue el estándar REST y expone documentación interactiva en Swagger UI (`/docs`). Ahora cuenta con autenticación basada en JWT para los endpoints protegidos.
 
-*   **GET `/municipios`**: Lista municipios activos y su estado.
-*   **POST `/simulaciones/run/{municipio_id}`**: Dispara una simulación asíncrona.
-*   **GET `/nodos/{municipio_id}`**: Obtiene información geoespacial de los nodos.
-*   **GET `/health`**: Estado de salud del sistema y del Scheduler.
+### Endpoints Principales (v1)
+
+*   **Autenticación (`/api/v1/auth`)**:
+    *   `POST /login`: Valida usuario y genera token de acceso JWT.
+    *   `GET /me`: Obtiene detalles y perfil del usuario autenticado.
+    *   `POST /cambiar-password`: Cambio seguro de credenciales.
+*   **Red Geográfica (`/api/v1/red`)**:
+    *   `GET /nodos`: Devuelve `FeatureCollection` (GeoJSON) de nodos.
+    *   `GET /tuberias`: Devuelve line strings (GeoJSON) de tuberías.
+    *   `GET /estadisticas`: Contadores rápidos para la base de datos de red.
+*   **Alertas Operativas (`/api/v1/alertas`)**:
+    *   `GET /`: Lista alertas (endpoint público para dashboards).
+    *   `POST /` & `PATCH /{id}`: Crea y actualiza alertas (Requiere Token).
+*   **Simulaciones (Fase 1)**:
+    *   `POST /simulaciones/run/{municipio_id}`: Simulación asíncrona WNTR.
 
 ---
 
