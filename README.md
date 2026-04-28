@@ -1,7 +1,7 @@
 # BlueMetrics - Gemelo Digital Hidráulico
 
 ## Plataforma de Gemelo Digital Hidráulico para Utilities de Agua
-**Versión 2.0 - Fase 2: Infraestructura de Seguridad JWT, SQLAlchemy Core y API Geoespacial**
+**Versión 3.0 - Fase 3: Calibración Automática con Pipeline WNTR + Tests Pytest**
 
 ---
 
@@ -9,35 +9,33 @@
 
 1. [Descripción](#descripción)
 2. [Arquitectura](#arquitectura)
-3. [Requisitos](#requisitos)
-4. [Estructura del Proyecto](#estructura-del-proyecto)
-5. [Instalación con Docker (Recomendado)](#instalación-con-docker-recomendado)
-6. [Instalación Local (Desarrollo)](#instalación-local-desarrollo)
-7. [Configuración (.env)](#configuración-env)
-8. [Uso de la API](#uso-de-la-api)
-9. [Comandos CLI](#comandos-cli)
-10. [Dashboards y Visualización](#dashboards-y-visualización)
-11. [Solución de Problemas](#solución-de-problemas)
+3. [Fases Completadas](#fases-completadas)
+4. [Requisitos](#requisitos)
+5. [Estructura del Proyecto](#estructura-del-proyecto)
+6. [Instalación con Docker (Recomendado)](#instalación-con-docker-recomendado)
+7. [Instalación Local (Desarrollo)](#instalación-local-desarrollo)
+8. [Configuración (.env)](#configuración-env)
+9. [Uso de la API](#uso-de-la-api)
+10. [Pipeline de Calibración](#pipeline-de-calibración)
+11. [Tests Automatizados](#tests-automatizados)
+12. [Comandos CLI](#comandos-cli)
+13. [Dashboards y Visualización](#dashboards-y-visualización)
+14. [Solución de Problemas](#solución-de-problemas)
 
 ---
 
 ## Descripción
 
-BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para automatizar la gestión de redes de acueducto. Permite la integración de modelos EPANET, la ejecución de simulaciones hidráulicas en tiempo real y la visualización de indicadores críticos (presión, demanda, calidad) en dashboards operativos.
+BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para automatizar la gestión de redes de acueducto. Permite la integración de modelos EPANET, la ejecución de simulaciones hidráulicas en tiempo real, la **calibración automática de demandas a partir de datos de facturación** y la visualización de indicadores críticos (presión, demanda, calidad) en dashboards operativos.
 
-**Hitos alcanzados en Fase 1 y 2:**
-- **Motor de Seguridad JWT:** Autenticación con tokens, Control de Acceso Basado en Roles (RBAC) y protección criptográfica (bcrypt).
-- **Infraestructura Base de Datos:** Conexión robusta usando SQLAlchemy Core y Connection Pooling profesional hacia PostgreSQL.
-- **Soporte Geoespacial (GeoJSON):** Endpoints adaptados para devolver geometrías de PostGIS listas para web GIS (FeatureCollection y LineString).
-- **API REST Segura:** Endpoints (`/api/v1/...`) protegidos para gestión de redes, alertas operativas y perfil de usuario.
-- **Procesamiento Asíncrono:** Uso de Celery y Redis para ejecutar simulaciones de WNTR en background.
-- **Contenerización:** Stack completo listo para desplegar con Docker Compose (API, Redis, PostgreSQL, Celery Worker).
+**Hitos alcanzados:**
+- **Fase 1 — Motor de Simulación:** Simulaciones EPANET/WNTR automáticas con Celery + Redis.
+- **Fase 2 — Seguridad JWT:** Autenticación con tokens, RBAC, endpoints GeoJSON, alertas CRUD.
+- **Fase 3 — Calibración Automática:** Pipeline de 5 etapas que ajusta demandas EPANET desde CSV de facturación, con validación MAE y tests Pytest automatizados.
 
 ---
 
 ## Arquitectura
-
-El sistema utiliza una arquitectura distribuida para garantizar que las simulaciones no bloqueen la interfaz de usuario:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -49,33 +47,64 @@ El sistema utiliza una arquitectura distribuida para garantizar que las simulaci
 │  │ (API REST)   │     └──────┬───────┘       │ (Simulación) │        │
 │  └──────┬───────┘            │               └──────┬───────┘        │
 │         │                    │                      │                │
-│         │             ┌──────▼───────┐              │                │
-│         └────────────>│  PostgreSQL  │<─────────────┘                │
-│                       │  + PostGIS   │                               │
-│  ┌──────────────┐     └──────┬───────┘       ┌──────────────┐        │
-│  │  .inp files  │────────────┘               │   Grafana    │        │
-│  │  (EPANET)    │                            │  Dashboard   │        │
-│  └──────────────┘                            └──────────────┘        │
-│                                                                      │
+│         │   BackgroundTask   │               ┌──────▼───────┐        │
+│         │   (Calibración)    │               │  WNTR/EPANET │        │
+│         │                    │               │  .inp files  │        │
+│         │             ┌──────▼───────┐       └──────────────┘        │
+│         └────────────>│  PostgreSQL  │                               │
+│                       │  + PostGIS   │       ┌──────────────┐        │
+│  ┌──────────────┐     └──────────────┘       │   Grafana    │        │
+│  │  CSV Factur. │──>Pipeline Calibración      │  Dashboard   │        │
+│  │  (Upload)    │   (5 Etapas + MAE)         └──────────────┘        │
+│  └──────────────┘                                                    │
 └──────────────────────────────────────────────────────────────────────┘
 ```
+
+---
+
+## Fases Completadas
+
+### Fase 1 — Motor de Simulación Asíncrona ✅
+- Simulaciones WNTR ejecutadas vía Celery (queue `simulations`, concurrency=1)
+- Scheduler automático cada hora para todos los municipios activos
+- CLI de importación de redes `.inp` a PostgreSQL/PostGIS
+
+### Fase 2 — Infraestructura de Seguridad ✅
+- **JWT con HS256:** Login → token 24h → Bearer en headers
+- **RBAC (4 roles):** admin, gerencia, ingeniero, cuadrilla
+- **SQLAlchemy 2.x Core:** `text()` + parámetros dict, connection pooling 20 conex.
+- **GeoJSON PostGIS:** `/red/nodos` y `/red/tuberias` como FeatureCollection
+- **Alertas CRUD:** Crear, listar, atender alertas operativas con auditoría
+
+### Fase 3 — Calibración Automática ✅
+- **Router REST** (`/api/v1/calibracion`): upload CSV, historial, detalle
+- **Pipeline 5 etapas** ejecutado en FastAPI BackgroundTasks:
+  1. Ingesta y validación CSV (columnas, encoding UTF-8, consumos ≥ 0)
+  2. Asignación espacial PostGIS `ST_DWithin` radio 100 m → `nodo_epanet_id`
+  3. Agregación por nodo: `SUM(m³) × 1000 / segundos_en_mes` → L/s
+  4. Ajuste WNTR: factor `[0.3×, 3.0×]` + backup `.inp` automático
+  5. Validación MAE: `< 5 mca` → exitoso, `≥ 5 mca` → revertir a backup
+- **3 tablas nuevas:** `datos_facturacion`, `calibraciones`, `nodos_ajustados`
+- **24 tests Pytest** (100% passing): autenticación, validación CSV, pipeline units, backup INP
 
 ---
 
 ## Requisitos
 
 ### Software Requerido
-*   **Docker y Docker Compose** (Recomendado para producción/pruebas rápidas)
-*   **Python 3.11+** (Para desarrollo local)
-*   **PostgreSQL 15+ con PostGIS 3.3**
-*   **Redis 7+** (Como broker de mensajes)
+- **Docker y Docker Compose** (Recomendado)
+- **Python 3.11+** (Desarrollo local)
+- **PostgreSQL 15+ con PostGIS 3.3**
+- **Redis 7+** (Broker de mensajes)
 
 ### Dependencias Principales
-*   **FastAPI & Uvicorn:** Framework web para la API de alto rendimiento.
-*   **python-jose & passlib:** Criptografía JWT y hashing de contraseñas (bcrypt).
-*   **SQLAlchemy 2.x (Core):** Gestión de base de datos y connection pooling.
-*   **WNTR:** Motor de simulación hidráulica basado en EPANET.
-*   **Celery & Redis:** Sistema de colas de tareas distribuido.
+- **FastAPI & Uvicorn:** Framework web REST de alto rendimiento
+- **python-jose & passlib:** JWT HS256 + hashing bcrypt
+- **SQLAlchemy 2.x (Core):** BD y connection pooling
+- **WNTR 1.2.0:** Motor de simulación hidráulica EPANET
+- **Celery & Redis:** Cola de tareas distribuida
+- **pandas 2.x:** Procesamiento de CSV de facturación
+- **pytest & httpx:** Tests automatizados
 
 ---
 
@@ -84,61 +113,97 @@ El sistema utiliza una arquitectura distribuida para garantizar que las simulaci
 ```
 gemelo-hidraulico/
 ├── src/
-│   ├── api/                 # Aplicación FastAPI y Routers
-│   │   ├── routers/         # Endpoints (municipios, nodos, simulaciones)
-│   │   └── main.py          # Punto de entrada de la API
-│   ├── core/                # Configuración central, Celery App y DB Session
-│   ├── tasks/               # Tareas de fondo (Simulaciones WNTR)
-│   ├── epanet/              # Lógica de importación y motor de simulación
-│   ├── orchestrator/        # Programador de tareas (Scheduler)
-│   ├── schemas/             # Modelos de validación Pydantic
-│   ├── db/                  # Lógica base de conexión
-│   ├── cli.py               # Interfaz de línea de comandos
-│   └── main.py              # Script de inicio legacy/CLI
+│   ├── api/
+│   │   ├── routers/
+│   │   │   ├── auth.py          # Login, /me, cambiar-password (Fase 2)
+│   │   │   ├── red.py           # GeoJSON nodos y tuberías (Fase 2)
+│   │   │   ├── alertas.py       # CRUD alertas operativas (Fase 2)
+│   │   │   ├── calibration.py   # Upload CSV, historial, detalle (Fase 3) ← NUEVO
+│   │   │   ├── municipios.py
+│   │   │   ├── nodos.py
+│   │   │   └── simulaciones.py
+│   │   ├── tasks/
+│   │   │   └── calibration.py   # Pipeline 5 etapas WNTR (Fase 3) ← NUEVO
+│   │   ├── core/
+│   │   │   ├── database.py      # SQLAlchemy engine + SessionLocal
+│   │   │   └── security.py      # JWT + bcrypt + require_role()
+│   │   ├── deps.py              # get_db() para FastAPI
+│   │   └── main.py              # App FastAPI + routers registrados
+│   ├── core/
+│   │   ├── celery_app.py        # Configuración Celery
+│   │   └── config.py            # Settings pydantic-settings
+│   ├── tasks/
+│   │   └── simulation_tasks.py  # Tareas WNTR (Fase 1)
+│   └── epanet/
+│       ├── importer.py          # Importación .inp → PostGIS
+│       └── simulator.py         # Simulación EPANET
 ├── epanet/
-│   └── modelos/             # Archivos .inp por municipio
-├── sql/                     # Scripts de inicialización de base de datos
-├── docker-compose.yml       # Orquestación de servicios
-└── Dockerfile               # Imagen base para App y Worker
+│   ├── modelos/                 # .inp activos por municipio
+│   │   └── cerete/red_activa.inp
+│   └── calibrados/              # Backups .inp pre-calibración ← NUEVO
+├── sql/
+│   ├── schema.sql               # Schema base (Fase 1-2)
+│   └── 003_calibracion_tables.sql  # Tablas calibración (Fase 3) ← NUEVO
+├── tests/
+│   ├── conftest.py              # Fixtures: client, tokens, CSVs ← NUEVO
+│   └── test_calibracion.py      # 24 tests Pytest (Fase 3C) ← NUEVO
+├── .agents/
+│   ├── personas/                # Contextos de agente por especialidad
+│   └── workflows/               # Instrucciones de workflow por fase
+├── docker-compose.yml
+├── Dockerfile
+└── requirements.txt
 ```
 
 ---
 
 ## Instalación con Docker (Recomendado)
 
-1.  **Configurar Entorno:**
-    ```bash
-    cp .env.example .env
-    # Edita .env con tus credenciales
-    ```
+1. **Configurar entorno:**
+   ```bash
+   cp .env.example .env
+   # Editar .env con credenciales (SECRET_KEY, DATABASE_URL, etc.)
+   ```
 
-2.  **Levantar el Stack:**
-    ```bash
-    docker compose up -d --build
-    ```
+2. **Levantar el stack:**
+   ```bash
+   docker compose up -d --build
+   ```
 
-3.  **Verificar Servicios:**
-    La API estará disponible en `http://localhost:8000` y la documentación interactiva en `http://localhost:8000/docs`.
+3. **Aplicar migración Fase 3:**
+   ```bash
+   # PowerShell (Windows)
+   Get-Content sql/003_calibracion_tables.sql | docker exec -i bm_postgres psql -U bmuser -d bluemetrics
+
+   # Linux/Mac
+   docker exec -i bm_postgres psql -U bmuser -d bluemetrics < sql/003_calibracion_tables.sql
+   ```
+
+4. **Verificar:**
+   - API: `http://localhost:8000`
+   - Swagger UI: `http://localhost:8000/docs`
+   - Health: `http://localhost:8000/health`
 
 ---
 
 ## Instalación Local (Desarrollo)
 
-1.  **Crear Entorno Virtual:**
-    ```bash
-    python -m venv venv
-    source venv/bin/activate  # o venv\Scripts\activate en Windows
-    ```
+1. **Crear entorno virtual:**
+   ```bash
+   python -m venv venv
+   source venv/bin/activate  # Windows: venv\Scripts\activate
+   ```
 
-2.  **Instalar Dependencias:**
-    ```bash
-    pip install -r requirements.txt
-    ```
+2. **Instalar dependencias:**
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-3.  **Iniciar Servicios Manualmente:**
-    *   **API:** `uvicorn src.api.main:app --reload`
-    *   **Worker:** `celery -A src.core.celery_app worker --loglevel=info`
-    *   **Scheduler:** `python src/main.py` (Opcional, la API ya inicia uno interno)
+3. **Iniciar servicios:**
+   ```bash
+   uvicorn src.api.main:app --reload            # API
+   celery -A src.core.celery_app worker -l info  # Worker
+   ```
 
 ---
 
@@ -148,40 +213,142 @@ gemelo-hidraulico/
 |----------|-------------|---------|
 | `DATABASE_URL` | URL para Docker | `postgresql://user:pass@postgres:5432/db` |
 | `DATABASE_URL_HOST` | URL para scripts locales | `postgresql://user:pass@localhost:5432/db` |
-| `REDIS_URL` | URL del broker | `redis://redis:6379/0` |
-| `SECRET_KEY` | Clave para firmar tokens JWT | `[cadena-aleatoria-larga-32-bytes]` |
-| `ALGORITHM` | Algoritmo criptográfico | `HS256` |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | Tiempo de expiración del token | `1440` |
+| `REDIS_URL` | URL del broker Celery | `redis://redis:6379/0` |
+| `SECRET_KEY` | Clave para firmar tokens JWT | `[hex-32-bytes]` |
 | `MUNICIPIOS` | Municipios activos | `cerete,sahagun` |
-| `SIMULATION_INTERVAL_HOURS` | Frecuencia de auto-simulación | `1` |
+| `INP_DIR` | Directorio modelos EPANET | `/app/epanet/modelos` |
+| `INP_BACKUP_DIR` | Directorio backups .inp | `/app/epanet/calibrados` |
+| `SIMULATION_INTERVAL_HOURS` | Frecuencia auto-simulación | `1` |
 
 ---
 
 ## Uso de la API
 
-La API sigue el estándar REST y expone documentación interactiva en Swagger UI (`/docs`). Ahora cuenta con autenticación basada en JWT para los endpoints protegidos.
+La API expone documentación interactiva en Swagger UI (`/docs`). Todos los endpoints protegidos requieren `Authorization: Bearer <token>`.
 
-### Endpoints Principales (v1)
+### Flujo de autenticación
 
-*   **Autenticación (`/api/v1/auth`)**:
-    *   `POST /login`: Valida usuario y genera token de acceso JWT.
-    *   `GET /me`: Obtiene detalles y perfil del usuario autenticado.
-    *   `POST /cambiar-password`: Cambio seguro de credenciales.
-*   **Red Geográfica (`/api/v1/red`)**:
-    *   `GET /nodos`: Devuelve `FeatureCollection` (GeoJSON) de nodos.
-    *   `GET /tuberias`: Devuelve line strings (GeoJSON) de tuberías.
-    *   `GET /estadisticas`: Contadores rápidos para la base de datos de red.
-*   **Alertas Operativas (`/api/v1/alertas`)**:
-    *   `GET /`: Lista alertas (endpoint público para dashboards).
-    *   `POST /` & `PATCH /{id}`: Crea y actualiza alertas (Requiere Token).
-*   **Simulaciones (Fase 1)**:
-    *   `POST /simulaciones/run/{municipio_id}`: Simulación asíncrona WNTR.
+```bash
+# 1. Login
+TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/login \
+  -d "username=admin&password=<tu_password>" | jq -r '.access_token')
+
+# 2. Usar token en requests protegidos
+curl http://localhost:8000/api/v1/calibracion/historial \
+  -H "Authorization: Bearer $TOKEN" | jq
+```
+
+### Endpoints por módulo
+
+#### Autenticación (`/api/v1/auth`) — Público y Protegido
+| Método | Ruta | Auth | Descripción |
+|--------|------|------|-------------|
+| `POST` | `/login` | No | Genera token JWT (form-urlencoded) |
+| `GET` | `/me` | Token | Perfil del usuario autenticado |
+| `POST` | `/cambiar-password` | Token | Cambio seguro de contraseña |
+
+#### Red Geográfica (`/api/v1/red`) — Token requerido
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| `GET` | `/nodos` | FeatureCollection GeoJSON de nodos |
+| `GET` | `/tuberias` | LineString GeoJSON de tuberías |
+| `GET` | `/estadisticas` | Contadores rápidos de la red |
+
+#### Alertas Operativas (`/api/v1/alertas`)
+| Método | Ruta | Auth | Descripción |
+|--------|------|------|-------------|
+| `GET` | `/` | No | Lista alertas (dashboards) |
+| `POST` | `/` | Token | Crear alerta |
+| `PATCH` | `/{id}/atender` | Token | Marcar alerta como atendida |
+
+#### Calibración Automática (`/api/v1/calibracion`) — Fase 3 ← NUEVO
+| Método | Ruta | Roles | Descripción |
+|--------|------|-------|-------------|
+| `POST` | `/upload` | admin, ingeniero | Upload CSV facturación → pipeline |
+| `GET` | `/historial` | admin, gerencia, ingeniero | Historial de calibraciones |
+| `GET` | `/historial/{id}` | admin, gerencia, ingeniero | Detalle: MAE + nodos ajustados |
+
+---
+
+## Pipeline de Calibración
+
+El pipeline se activa con `POST /api/v1/calibracion/upload` y ejecuta 5 etapas en background:
+
+```
+CSV Upload (UTF-8, coma, punto decimal)
+    │
+    ▼
+ETAPA 1: Ingesta
+  ├── Validar columnas: conexion_id, periodo_mes, periodo_ano, consumo_m3
+  ├── Filtrar: consumo_m3 ≥ 0 (descartar negativos y nulos)
+  └── Output: DataFrame limpio
+
+ETAPA 2: Asignación Espacial (PostGIS)
+  ├── ST_DWithin(geom::geography, ST_MakePoint(lon,lat), 100m)
+  ├── Asignar nodo_epanet_id más cercano (≤ 100 m)
+  └── Output: DataFrame con nodo_epanet_id
+
+ETAPA 3: Agregación por Nodo
+  ├── SUM(consumo_m3) por nodo_epanet_id
+  ├── Conversión: m³ × 1000 / segundos_en_mes → L/s
+  └── Output: Dict {nodo_id: demanda_lps}
+
+ETAPA 4: Ajuste Modelo WNTR
+  ├── Backup .inp ANTES de modificar: shutil.copy2()
+  ├── Factor = demanda_nueva / demanda_base
+  ├── Limitar: max(0.3, min(factor, 3.0))
+  ├── wntr.epanet.InpFile().write(ruta, wn)
+  └── Output: Lista de ajustes aplicados
+
+ETAPA 5: Validación MAE
+  ├── Simular con EpanetSimulator(wn).run_sim()
+  ├── Comparar vs presiones históricas (últimos 7 días)
+  ├── MAE < 5 mca  → estado "exitoso" ✅
+  ├── MAE ≥ 5 mca  → restaurar backup, estado "pechoso" ⚠️
+  └── Guardar en: calibraciones + nodos_ajustados
+```
+
+### Formato CSV requerido
+
+```csv
+conexion_id,periodo_mes,periodo_ano,consumo_m3,latitud,longitud
+CRT-0001-A.3,1,2025,18.40,8.8902,-75.8123
+CRT-0002-B.5,1,2025,22.15,8.8910,-75.8145
+```
+
+- **Encoding:** UTF-8 obligatorio
+- **Separador:** coma (`,`)
+- **Decimal:** punto (`.`)
+- **Obligatorias:** `conexion_id`, `periodo_mes`, `periodo_ano`, `consumo_m3`
+- **Opcionales:** `latitud`, `longitud` (sin ellas, asignación espacial se omite)
+
+---
+
+## Tests Automatizados
+
+```bash
+# Ejecutar suite completa (dentro del contenedor)
+docker exec -e PYTHONPATH=/app/src bm_app pytest tests/test_calibracion.py -v
+
+# Con reporte de cobertura
+docker exec -e PYTHONPATH=/app/src bm_app pytest tests/ -v --tb=short
+```
+
+### Cobertura actual (Fase 3C)
+
+| Grupo | Tests | Estado |
+|-------|-------|--------|
+| Autenticación upload (401, 403) | 3 | ✅ |
+| Validación CSV (201, 400, 404) | 6 | ✅ |
+| Historial (estructura, paginación) | 5 | ✅ |
+| Detalle calibración (404, existente) | 3 | ✅ |
+| Pipeline unit tests (L/s, factor, backup) | 5 | ✅ |
+| Backup .inp (existe, legible) | 2 | ✅ |
+| **Total** | **24** | **100%** ✅ |
 
 ---
 
 ## Comandos CLI
-
-El sistema conserva una interfaz de comandos para tareas administrativas:
 
 ```bash
 # Importar red desde archivo .inp a la base de datos
@@ -201,21 +368,36 @@ python src/main.py --check
 ### Grafana
 1. Conectar a PostgreSQL (`localhost:5433` si usas Docker).
 2. Importar el JSON desde `grafana/dashboard_gerencia.json`.
-3. Los paneles mostrarán:
-    * Evolución de presiones en las últimas 48h.
-    * Nodos con presiones críticas (< 10 mca).
-    * Mapa de calor de demanda horaria.
+3. Los paneles muestran:
+   - Evolución de presiones en las últimas 48h
+   - Nodos con presiones críticas (< 10 mca)
+   - Mapa de calor de demanda horaria
 
 ---
 
 ## Solución de Problemas
 
-*   **Celery no procesa tareas:** Verifica que Redis esté corriendo y que el `celery-worker` tenga acceso a la misma `DATABASE_URL`.
-*   **Error de PostGIS:** Asegúrate de que la base de datos tenga instalada la extensión (`CREATE EXTENSION postgis;`).
-*   **Archivos .inp no encontrados:** Verifica que la ruta `INP_DIR` en el `.env` coincida con la ubicación real de los archivos.
+| Síntoma | Causa probable | Solución |
+|---------|---------------|----------|
+| `column "geom" does not exist` | Columna PostGIS mal nombrada | Usar `geom` (no `geometry`) en queries |
+| `.inp no encontrado` | Ruta Windows en var de entorno | En Docker, rutas son `/app/epanet/modelos/` |
+| `write_inpfile() not found` | WNTR 1.2.0 API diferente | Usar `wntr.epanet.InpFile().write(path, wn)` |
+| `Credenciales incorrectas` | Password en BD ≠ .env | Verificar con `authenticate_user()` directo |
+| Celery no procesa tareas | Redis caído | `docker compose logs redis` |
+| MAE = null | Sin historial de presiones | Normal en primer run; historial crece con simulaciones |
+
+---
+
+## Roadmap
+
+- **Fase 4 — Escenarios:** Simulaciones "what-if" de rotura y demanda futura
+- **Fase 5 — Telemetría IoT/SCADA:** Ingesta en tiempo real desde sensores
+- **Fase 6 — Alertas Inteligentes:** Detección automática de anomalías
+- **Fase 7 — Reportes SSPD:** Generación automática de informes regulatorios
+- **Fase 8 — IA Prophet:** Predicción de demanda con series temporales
 
 ---
 
 ## Licencia
-Confidencial - Solo para uso interno.
-**BlueMetrics v2.0** - 2026.
+Confidencial — Solo para uso interno.
+**BlueMetrics v3.0** — 2026.

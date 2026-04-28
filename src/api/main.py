@@ -7,6 +7,7 @@ from api.routers import municipios, nodos, simulaciones
 from api.routers.red import router as red_router
 from api.routers.alertas import router as alertas_router
 from api.routers.auth import router as auth_router
+from api.routers.calibration import router as calibration_router  # Fase 3A
 from src.orchestrator.scheduler import SimulationScheduler
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,7 @@ app.include_router(simulaciones.router)
 app.include_router(red_router, prefix="/api/v1")
 app.include_router(alertas_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
+app.include_router(calibration_router, prefix="/api/v1")  # Fase 3A
 
 @app.get("/health", tags=["system"])
 def health_check():
