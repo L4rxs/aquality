@@ -1,6 +1,6 @@
 # Contexto del Proyecto
-Este proyecto utiliza una arquitectura de agentes personalizados ubicada en la carpeta `.angents`.
+Este proyecto utiliza una arquitectura de agentes personalizados ubicada en la carpeta `.agents`.
 
-- Cuando se solicite una tarea de desarrollo, busca primero si existe una habilidad relevante en `.angents/skills/`.
-- Para el comportamiento del asistente, adáptate a los roles definidos en `.angents/personas/`.
-- Para flujos de trabajo completos o creación de nuevas funciones, sigue las directrices de `.angents/agentes/`.
+- Cuando se solicite una tarea de desarrollo, busca primero si existe una habilidad relevante en `.agents/skills/` (si existe).
+- Para el comportamiento del asistente, adáptate a los roles definidos en `.agents/personas/`.
+- Para flujos de trabajo completos o creación de nuevas funciones, sigue las directrices de `.agents/workflows/`.

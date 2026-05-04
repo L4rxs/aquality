@@ -1,14 +1,14 @@
 ; Filename: /app/epanet/modelos/cerete/red_activa.inp
 ; WNTR: 1.2.0
-; Created: 2026-04-16 20:34:22
+; Created: 2026-05-04 18:41:11
 [TITLE]
 Red Cerete
 
 [JUNCTIONS]
 ;ID                      Elevation       Demand Pattern                 
  PTAP_DESCARGA                   14.5               0                            ;
- BQ_SAN_JOSE_1                     15             3.5 PAT_DOM                    ;
- BQ_SAN_JOSE_2                   15.2               4 PAT_DOM                    ;
+ BQ_SAN_JOSE_1                     15    8.5455246914 PAT_DOM                    ;
+ BQ_SAN_JOSE_2                   15.2    6.0956790123 PAT_DOM                    ;
  BQ_VILLA_DEL_RIO                14.8             2.8 PAT_DOM                    ;
  BQ_LA_ESPERANZA_1               14.5             3.2 PAT_DOM                    ;
  BQ_LA_ESPERANZA_2                 14             2.5 PAT_DOM                    ;
@@ -143,7 +143,6 @@ RULE TIMESTEP        00:06:00
 STATISTIC            NONE      
 
 [REPORT]
-ENERGY     NO
 
 [OPTIONS]
 UNITS                LPS                 
