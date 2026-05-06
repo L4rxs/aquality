@@ -1,0 +1,153 @@
+; Filename: sahagun_acueducto.inp
+; EPANET 2.2
+; Modelo Hidráulico Realista del Acueducto de Sahagún, Córdoba, Colombia.
+; VERSIÓN FINAL: Bomba redimensionada para cubrir demanda máxima horario (~117 L/s)
+; con altura suficiente, tanque y reglas optimizadas.
+
+[TITLE]
+Red de Acueducto Sahagún - Modelo Realista Definitivo 2026
+
+[JUNCTIONS]
+;ID                     Elev      Demand       Pattern
+N_ALFONSO_LOPEZ         77.0      6.2         PAT_DOM
+N_BELALCAZAR            78.4      4.3         PAT_DOM
+N_BOSQUE_CENTRO         76.8      5.0         PAT_DOM
+N_CALLE_LARGA           76.5      5.6         PAT_DOM
+N_CAMILO_TORRES         78.2      3.9         PAT_DOM
+N_ANDRES_RODRIGUEZ      77.1      4.7         PAT_DOM
+N_BRISAS_CORDOBA        75.8      5.2         PAT_DOM
+N_AV_HOSPITAL           76.0      4.6         PAT_DOM
+N_CENTENARIO            76.9      4.1         PAT_DOM
+N_SAN_PEDRO             78.6      3.3         PAT_DOM
+N_SAN_ROQUE             76.3      4.4         PAT_DOM
+N_BOSQUE_BARAJI         76.7      4.0         PAT_DOM
+N_16_JUNIO              77.3      3.7         PAT_COM
+N_3_MAYO                78.1      3.1         PAT_COM
+N_COMERCIAL1            77.2      7.0         PAT_COM
+N_COMERCIAL2            77.0      6.5         PAT_COM
+N_COMERCIAL3            78.0      5.8         PAT_COM
+ENTRADA_RED             76.0      0           
+PTAP_CERETE             15.0      0           
+
+[RESERVOIRS]
+RIO_SINU                12.0      
+
+[TANKS]
+TANQUE_SAHAGUN          95.0      5.5       2.0      6.5      25.0    0
+; Cota fondo 95 m, nivel máx 6.5 m, nivel mín 2.0 m (para mantener siempre presión > 20 m en entrada)
+
+[PIPES]
+P_CONDUCCION            PTAP_CERETE      TANQUE_SAHAGUN      18200     550     130     0         Open
+P_SALIDA_TANQUE         TANQUE_SAHAGUN   ENTRADA_RED         120       450     140     0         Open
+P_ANILLO1_1             ENTRADA_RED      N_CALLE_LARGA        380       350     140     0         Open
+P_ANILLO1_2             ENTRADA_RED      N_BOSQUE_CENTRO      420       350     140     0         Open
+P_ANILLO1_3             N_CALLE_LARGA    N_ALFONSO_LOPEZ      460       300     140     0         Open
+P_ANILLO1_4             N_BOSQUE_CENTRO  N_SAN_ROQUE          390       300     140     0         Open
+P_ANILLO1_5             N_ALFONSO_LOPEZ  N_BELALCAZAR         430       250     140     0         Open
+P_ANILLO1_6             N_SAN_ROQUE      N_AV_HOSPITAL        410       250     140     0         Open
+P_ANILLO1_7             N_CALLE_LARGA    N_CENTENARIO         470       300     140     0         Open
+P_ANILLO1_8             N_BOSQUE_CENTRO  N_ANDRES_RODRIGUEZ   440       250     140     0         Open
+P_ANILLO2_1             N_BELALCAZAR     N_CAMILO_TORRES      380       200     135     0         Open
+P_ANILLO2_2             N_AV_HOSPITAL    N_BRISAS_CORDOBA     360       250     140     0         Open
+P_ANILLO2_3             N_CENTENARIO     N_COMERCIAL1         450       250     140     0         Open
+P_ANILLO2_4             N_ANDRES_RODRIGUEZ N_SAN_PEDRO        390       200     135     0         Open
+P_ANILLO2_5             N_ALFONSO_LOPEZ  N_COMERCIAL3         420       250     140     0         Open
+P_RED01                 N_SAN_ROQUE      N_ANDRES_RODRIGUEZ   480       200     135     0         Open
+P_RED02                 N_AV_HOSPITAL    N_CENTENARIO         440       200     135     0         Open
+P_RED03                 N_BRISAS_CORDOBA N_BOSQUE_BARAJI      320       200     135     0         Open
+P_RED04                 N_CAMILO_TORRES  N_16_JUNIO           310       200     135     0         Open
+P_RED05                 N_SAN_PEDRO      N_3_MAYO             280       200     135     0         Open
+P_RED06                 N_COMERCIAL1     N_COMERCIAL2         260       200     135     0         Open
+P_RED07                 N_BOSQUE_BARAJI  N_COMERCIAL1         370       200     135     0         Open
+P_RED08                 N_16_JUNIO       N_COMERCIAL3         340       200     135     0         Open
+P_RED09                 N_3_MAYO         N_COMERCIAL2         300       200     135     0         Open
+P_RED10                 N_BRISAS_CORDOBA N_SAN_ROQUE          400       200     135     0         Open
+P_RED11                 N_CENTENARIO     N_16_JUNIO           350       200     135     0         Open
+P_RED12                 N_CAMILO_TORRES  N_3_MAYO             380       200     135     0         Open
+P_RED13                 N_SAN_PEDRO      N_COMERCIAL2         410       200     135     0         Open
+
+[PUMPS]
+BOMBA_PTAP              RIO_SINU         PTAP_CERETE        HEAD CURVA_BOMBA_01
+
+[PATTERNS]
+;ID         Multipliers (24 horas)
+PAT_DOM     0.6 0.4 0.3 0.3 0.4 0.7 1.0 1.2 1.2 1.2 1.2 1.3
+PAT_DOM     1.4 1.3 1.3 1.2 1.3 1.4 1.5 1.5 1.4 1.1 0.9 0.7
+PAT_COM     0.2 0.1 0.1 0.1 0.2 0.5 0.9 1.2 1.3 1.3 1.3 1.2
+PAT_COM     1.2 1.1 1.0 0.9 0.8 0.7 0.7 0.6 0.5 0.4 0.3 0.2
+
+[CURVES]
+;ID             X-Value (L/s)   Y-Value (m)
+; Bomba capaz de entregar 150 L/s, suficiente para demanda pico + llenado
+CURVA_BOMBA_01  0.0             130.0
+CURVA_BOMBA_01  20.0            128.0
+CURVA_BOMBA_01  40.0            124.0
+CURVA_BOMBA_01  60.0            118.0
+CURVA_BOMBA_01  80.0            110.0
+CURVA_BOMBA_01  100.0           100.0
+CURVA_BOMBA_01  120.0           90.0
+CURVA_BOMBA_01  140.0           78.0
+CURVA_BOMBA_01  150.0           70.0
+
+[RULES]
+RULE 1
+IF TANK TANQUE_SAHAGUN LEVEL >= 6.2
+THEN PUMP BOMBA_PTAP STATUS = CLOSED
+PRIORITY 1
+
+RULE 2
+IF TANK TANQUE_SAHAGUN LEVEL <= 3.0
+THEN PUMP BOMBA_PTAP STATUS = OPEN
+PRIORITY 1
+
+[TIMES]
+DURATION             72:00:00
+HYDRAULIC TIMESTEP   01:00:00
+QUALITY TIMESTEP     00:05:00
+PATTERN TIMESTEP     01:00:00
+PATTERN START        00:00:00
+REPORT TIMESTEP      01:00:00
+REPORT START         00:00:00
+START CLOCKTIME      06:00:00 AM
+RULE TIMESTEP        00:06:00
+STATISTIC            NONE
+
+[OPTIONS]
+UNITS                LPS
+HEADLOSS             H-W
+SPECIFIC GRAVITY     1.0
+VISCOSITY            1.0
+TRIALS               200
+ACCURACY             0.001
+CHECKFREQ            2
+MAXCHECK             10
+UNBALANCED           STOP 10
+DEMAND MULTIPLIER    1.0
+EMITTER EXPONENT     0.5
+QUALITY              NONE
+
+[COORDINATES]
+;Node                 X-Coord        Y-Coord
+RIO_SINU              -75.868        8.877
+PTAP_CERETE           -75.866        8.879
+TANQUE_SAHAGUN        -75.441        8.953
+ENTRADA_RED           -75.442        8.952
+N_CALLE_LARGA         -75.443        8.951
+N_BOSQUE_CENTRO       -75.440        8.952
+N_ALFONSO_LOPEZ       -75.442        8.949
+N_SAN_ROQUE           -75.439        8.950
+N_BELALCAZAR          -75.441        8.947
+N_AV_HOSPITAL         -75.438        8.948
+N_CENTENARIO          -75.445        8.951
+N_ANDRES_RODRIGUEZ    -75.438        8.953
+N_CAMILO_TORRES       -75.440        8.946
+N_BRISAS_CORDOBA      -75.437        8.947
+N_COMERCIAL1          -75.443        8.950
+N_SAN_PEDRO           -75.437        8.954
+N_COMERCIAL3          -75.441        8.948
+N_BOSQUE_BARAJI       -75.436        8.949
+N_16_JUNIO            -75.441        8.944
+N_3_MAYO              -75.436        8.945
+N_COMERCIAL2          -75.435        8.951
+
+[END]

@@ -1,4 +1,4 @@
-  Page 1                                    Mon May  4 18:41:11 2026
+  Page 1                                    Wed May  6 12:03:19 2026
 
   ******************************************************************
   *                           E P A N E T                          *
@@ -7,13 +7,13 @@
   *                         Version 2.2                            *
   ******************************************************************
   
-  Red Cerete
+  Red de Acueducto San Carlos - Modelo Realista Corregido 2026
    
       Input Data File ................... temp.inp
-      Number of Junctions................ 17
+      Number of Junctions................ 12
       Number of Reservoirs............... 1
       Number of Tanks ................... 1
-      Number of Pipes ................... 24
+      Number of Pipes ................... 15
       Number of Pumps ................... 1
       Number of Valves .................. 0
       Headloss Formula .................. Hazen-Williams
@@ -34,6 +34,6 @@
          No Nodes
          No Links
    
-  Analysis begun Mon May  4 18:41:11 2026
+  Analysis begun Wed May  6 12:03:19 2026
 
-  Analysis ended Mon May  4 18:41:11 2026
+  Analysis ended Wed May  6 12:03:19 2026

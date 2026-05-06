@@ -1,11 +1,12 @@
 from celery import Celery
+from celery.schedules import crontab
 from core.config import settings
 
 celery_app = Celery(
     'bluemetrics',
     broker=settings.redis_url,
     backend=settings.redis_url,
-    include=['tasks.simulation_tasks', 'api.tasks.scenarios']
+    include=['tasks.simulation_tasks', 'api.tasks.scenarios', 'api.tasks.ai_tasks']
 )
 
 celery_app.conf.update(
@@ -25,6 +26,16 @@ celery_app.conf.beat_schedule = {
         'task': 'tasks.simulation_tasks.simulate_all_municipios_task',
         'schedule': 3600.0,  # Every 1 hour
         'options': {'queue': 'simulations'},
+    },
+    'entrenar-nhits': {
+        'task': 'api.tasks.ai_tasks.entrenar_nhits',
+        'schedule': crontab(minute=0, hour='*/6'),  # Cada 6 horas
+        'options': {'queue': 'general'},  # NUNCA 'simulacion'
+    },
+    'detectar-anomalias-stumpy': {
+        'task': 'api.tasks.ai_tasks.detectar_anomalias_stumpy',
+        'schedule': crontab(minute='*/5'),  # Cada 5 minutos
+        'options': {'queue': 'general'},  # NUNCA 'simulacion'
     },
 }
 

@@ -1,0 +1,10 @@
+{
+  "fecha_entrenamiento": "2026-05-06T16:39:34.148805+00:00",
+  "nodos_entrenados": 61,
+  "nodos_descartados": 1,
+  "total_registros": 108464,
+  "h": 24,
+  "input_size": 48,
+  "max_steps": 1000,
+  "ruta_dataset": "/app/ia/datasets/dataset_global.parquet"
+}

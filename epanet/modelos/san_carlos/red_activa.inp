@@ -1,0 +1,127 @@
+; Filename: san_carlos_acueducto.inp
+; EPANET 2.2
+; Modelo Hidráulico Realista del Acueducto de San Carlos, Córdoba, Colombia.
+; VERSIÓN CORREGIDA: demandas base realistas (10.1 L/s total) y bomba optimizada.
+
+[TITLE]
+Red de Acueducto San Carlos - Modelo Realista Corregido 2026
+
+[JUNCTIONS]
+;ID                     Elev      Demand       Pattern
+N_CENTRO                22.0      1.8         PAT_DOM
+N_EL_CARMEN             21.5      1.6         PAT_DOM
+N_SAN_JOSE              20.8      1.3         PAT_DOM
+N_LA_ESPERANZA          21.0      1.4         PAT_DOM
+N_SANTA_TERESA          22.5      1.1         PAT_DOM
+N_20_DE_JULIO           20.0      1.3         PAT_DOM
+N_SAN_MARTIN            21.8      1.4         PAT_DOM
+N_NUEVO_HORIZONTE       19.8      1.1         PAT_DOM
+N_EL_PROGRESO           22.2      0.5         PAT_COM
+N_COMERCIAL1            21.0      0.6         PAT_COM
+ENTRADA_RED             21.0      0           
+PTAP_CERETE             15.0      0           
+
+[RESERVOIRS]
+;ID                     Head      Pattern
+RIO_SINU                12.0      
+
+[TANKS]
+;ID                     Elev      InitLvl   MinLvl   MaxLvl   Diam    MinVol  VolCurve
+TANQUE_SAN_CARLOS       42.0      4.5       1.5      5.5      14.0    0
+; Tanque elevado: cota base 42 m. Nivel mínimo 1.5 m asegura presión estática >21 m en la entrada.
+
+[PIPES]
+;ID                     Node1            Node2               Length    Diam    Rough   MinorLoss Status
+P_IMPULSION             PTAP_CERETE      TANQUE_SAN_CARLOS   18000     250     130     0         Open
+P_SALIDA_TANQUE         TANQUE_SAN_CARLOS ENTRADA_RED         100       250     140     0         Open
+; Red de distribución
+P_ANILLO1_1             ENTRADA_RED      N_CENTRO             250       200     140     0         Open
+P_ANILLO1_2             ENTRADA_RED      N_EL_CARMEN          300       200     140     0         Open
+P_ANILLO1_3             N_CENTRO         N_SAN_JOSE           280       200     140     0         Open
+P_ANILLO1_4             N_EL_CARMEN      N_LA_ESPERANZA       260       200     140     0         Open
+P_ANILLO1_5             N_SAN_JOSE       N_SANTA_TERESA       320       200     140     0         Open
+P_ANILLO1_6             N_LA_ESPERANZA   N_20_DE_JULIO        290       200     140     0         Open
+P_ANILLO1_7             N_SANTA_TERESA   N_SAN_MARTIN         280       200     140     0         Open
+P_ANILLO1_8             N_20_DE_JULIO    N_NUEVO_HORIZONTE    310       200     140     0         Open
+P_RED01                 N_SAN_MARTIN     N_EL_PROGRESO        250       150     130     0         Open
+P_RED02                 N_NUEVO_HORIZONTE N_COMERCIAL1         270       150     130     0         Open
+P_RED03                 N_COMERCIAL1     N_EL_PROGRESO        300       150     130     0         Open
+P_RED04                 N_CENTRO         N_COMERCIAL1         320       150     130     0         Open
+P_RED05                 N_20_DE_JULIO    N_SAN_MARTIN         350       150     130     0         Open
+
+[PUMPS]
+;ID                     Node1            Node2              Parameters
+BOMBA_PTAP              RIO_SINU         PTAP_CERETE        HEAD CURVA_BOMBA_01
+
+[PATTERNS]
+;ID         Multipliers (24 horas)
+PAT_DOM     0.6 0.4 0.3 0.3 0.4 0.7 1.0 1.2 1.2 1.2 1.2 1.3
+PAT_DOM     1.4 1.3 1.3 1.2 1.3 1.4 1.5 1.5 1.4 1.1 0.9 0.7
+PAT_COM     0.2 0.1 0.1 0.1 0.2 0.5 0.9 1.2 1.3 1.3 1.3 1.2
+PAT_COM     1.2 1.1 1.0 0.9 0.8 0.7 0.7 0.6 0.5 0.4 0.3 0.2
+
+[CURVES]
+;ID             X-Value (L/s)   Y-Value (m)
+; Curva corregida: altura suficiente para vencer 27 m de desnivel + ~31 m de pérdidas a 20 L/s
+CURVA_BOMBA_01  0.0             70.0
+CURVA_BOMBA_01  10.0            67.0
+CURVA_BOMBA_01  20.0            60.0
+CURVA_BOMBA_01  30.0            50.0
+CURVA_BOMBA_01  40.0            35.0
+CURVA_BOMBA_01  50.0            20.0
+
+[RULES]
+RULE 1
+IF TANK TANQUE_SAN_CARLOS LEVEL >= 5.3
+THEN PUMP BOMBA_PTAP STATUS = CLOSED
+PRIORITY 1
+
+RULE 2
+IF TANK TANQUE_SAN_CARLOS LEVEL <= 2.0
+THEN PUMP BOMBA_PTAP STATUS = OPEN
+PRIORITY 1
+
+[TIMES]
+DURATION             72:00:00
+HYDRAULIC TIMESTEP   01:00:00
+QUALITY TIMESTEP     00:05:00
+PATTERN TIMESTEP     01:00:00
+PATTERN START        00:00:00
+REPORT TIMESTEP      01:00:00
+REPORT START         00:00:00
+START CLOCKTIME      06:00:00 AM
+RULE TIMESTEP        00:06:00
+STATISTIC            NONE
+
+[OPTIONS]
+UNITS                LPS
+HEADLOSS             H-W
+SPECIFIC GRAVITY     1.0
+VISCOSITY            1.0
+TRIALS               200
+ACCURACY             0.001
+CHECKFREQ            2
+MAXCHECK             10
+UNBALANCED           STOP 10
+DEMAND MULTIPLIER    1.0
+EMITTER EXPONENT     0.5
+QUALITY              NONE
+
+[COORDINATES]
+;Node                 X-Coord        Y-Coord
+RIO_SINU              -75.868        8.877
+PTAP_CERETE           -75.866        8.879
+TANQUE_SAN_CARLOS     -75.698        8.795
+ENTRADA_RED           -75.698        8.796
+N_CENTRO              -75.697        8.797
+N_EL_CARMEN           -75.699        8.796
+N_SAN_JOSE            -75.696        8.798
+N_LA_ESPERANZA        -75.700        8.797
+N_SANTA_TERESA        -75.695        8.799
+N_20_DE_JULIO         -75.701        8.798
+N_SAN_MARTIN          -75.694        8.800
+N_NUEVO_HORIZONTE     -75.702        8.799
+N_EL_PROGRESO         -75.693        8.801
+N_COMERCIAL1          -75.697        8.800
+
+[END]

@@ -44,7 +44,7 @@ CREATE INDEX IF NOT EXISTS idx_municipios_activo ON municipios(activo);
 -- Description: Nodos de la red hidraulica (junctions, reservoirs, tanks)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS nodos (
-    id VARCHAR(50) PRIMARY KEY,
+    id VARCHAR(50) NOT NULL,
     municipio_id INTEGER REFERENCES municipios(id) ON DELETE CASCADE,
     tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('junction', 'reservoir', 'tank')),
     elevacion NUMERIC(10, 4),
@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS nodos (
     descripcion TEXT,
     geom GEOMETRY(Point, 4326) NOT NULL,
     activo BOOLEAN DEFAULT TRUE,
-    creado_en TIMESTAMPTZ DEFAULT NOW()
+    creado_en TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (municipio_id, id)
 );
 
 -- Indices geoespaciales y de busqueda
@@ -69,8 +70,8 @@ CREATE INDEX IF NOT EXISTS idx_nodos_tipo ON nodos(tipo);
 CREATE TABLE IF NOT EXISTS tuberias (
     id VARCHAR(50) PRIMARY KEY,
     municipio_id INTEGER REFERENCES municipios(id) ON DELETE CASCADE,
-    nodo_inicio VARCHAR(50) REFERENCES nodos(id) ON DELETE CASCADE,
-    nodo_fin VARCHAR(50) REFERENCES nodos(id) ON DELETE CASCADE,
+    nodo_inicio VARCHAR(50),
+    nodo_fin VARCHAR(50),
     longitud_m NUMERIC(10, 2),
     diametro_mm NUMERIC(8, 2),
     diametro_pulgadas NUMERIC(6, 2),
@@ -136,7 +137,7 @@ CREATE INDEX IF NOT EXISTS idx_simulaciones_timestamp ON simulaciones(timestamp 
 CREATE TABLE IF NOT EXISTS resultados_simulacion (
     id BIGSERIAL PRIMARY KEY,
     municipio_id INTEGER REFERENCES municipios(id) ON DELETE CASCADE,
-    nodo_id VARCHAR(50) REFERENCES nodos(id) ON DELETE CASCADE,
+    nodo_id VARCHAR(50),
     simulacion_id INTEGER REFERENCES simulaciones(id) ON DELETE CASCADE,
     timestamp TIMESTAMPTZ NOT NULL,
     presion NUMERIC(10, 4),         -- Presion en metros de columna de agua (mca)
@@ -144,7 +145,8 @@ CREATE TABLE IF NOT EXISTS resultados_simulacion (
     calidad NUMERIC(10, 6),          -- Calidad del agua (cloro residual mg/L)
     edad_agua NUMERIC(10, 4),        -- Edad del agua en horas
     caudal_entrada NUMERIC(12, 6),   -- Para tanques y embalses
-    nivel NUMERIC(10, 4)             -- Nivel de tanque (metros)
+    nivel NUMERIC(10, 4),            -- Nivel de tanque (metros)
+    FOREIGN KEY (municipio_id, nodo_id) REFERENCES nodos(municipio_id, id) ON DELETE CASCADE
 );
 
 -- Indices optimizados para consultas frecuentes
@@ -163,13 +165,14 @@ CREATE INDEX IF NOT EXISTS idx_resultados_simulacion ON resultados_simulacion(si
 CREATE TABLE IF NOT EXISTS resultados_calidad (
     id BIGSERIAL PRIMARY KEY,
     municipio_id INTEGER REFERENCES municipios(id) ON DELETE CASCADE,
-    nodo_id VARCHAR(50) REFERENCES nodos(id) ON DELETE CASCADE,
+    nodo_id VARCHAR(50),
     timestamp TIMESTAMPTZ NOT NULL,
     cloro_residual NUMERIC(8, 4),
     edad_agua_horas NUMERIC(8, 2),
     trazador NUMERIC(10, 4),
     cumple_norma BOOLEAN,
-    tipo_alerta VARCHAR(30)
+    tipo_alerta VARCHAR(30),
+    FOREIGN KEY (municipio_id, nodo_id) REFERENCES nodos(municipio_id, id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_calidad_timestamp ON resultados_calidad(timestamp DESC);
@@ -391,7 +394,7 @@ SELECT DISTINCT ON (r.nodo_id)
     n.elevacion,
     n.geom
 FROM resultados_simulacion r
-JOIN nodos n ON n.id = r.nodo_id
+JOIN nodos n ON n.id = r.nodo_id AND n.municipio_id = r.municipio_id
 ORDER BY r.nodo_id, r.timestamp DESC;
 
 -- Vista: Nodos con presion critica

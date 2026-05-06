@@ -7,13 +7,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gdal-bin \
     proj-bin \
     libgeos-dev \
+    libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
+# ============================================================
+# FASE 5: PyTorch CPU ONLY (sin CUDA — servidor sin GPU)
+# ============================================================
+ENV TORCH_CUDA=0
+RUN pip install --no-cache-dir torch==2.2.0 --index-url https://download.pytorch.org/whl/cpu
+
 # Install Python requirements
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+
+# Directorios para modelos IA
+RUN mkdir -p /app/ia/datasets /app/ia/modelos
 
 # Create non-root user (optional but good practice)
 # We will skip it for dev bind volume simplicity 

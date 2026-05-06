@@ -1,7 +1,7 @@
 # BlueMetrics - Gemelo Digital Hidráulico
 
 ## Plataforma de Gemelo Digital Hidráulico para Utilities de Agua
-**Versión 4.0 - Fase 4: Escenarios Hidráulicos What-If + Simulación Comparativa**
+**Versión 5.0 - Fase 5: IA Predictiva de Demanda y Detección de Anomalías**
 
 ---
 
@@ -33,6 +33,7 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Fase 2 — Seguridad JWT:** Autenticación con tokens, RBAC, endpoints GeoJSON, alertas CRUD.
 - **Fase 3 — Calibración Automática:** Pipeline de 5 etapas que ajusta demandas EPANET desde CSV de facturación, con validación MAE y tests Pytest automatizados.
 - **Fase 4 — Escenarios What-If:** Simulación comparativa de escenarios hipotéticos (cerrar válvulas, cambiar diámetros, modificar demandas) con cálculo de delta presión y semáforo de impacto.
+- **Fase 5 — IA Predictiva:** Pipeline ETL para siembra y normalización, entrenamiento global de red neuronal N-HiTS (NeuralForecast) para predecir 24h, y cálculo de Matrix Profiles (STUMPY) para detectar anomalías diarias.
 
 ---
 
@@ -110,6 +111,13 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
   - 🔴 `delta ≤ -5 mca` → Caída crítica, riesgo de servicio
 - **3 tablas nuevas:** `escenarios`, `modificaciones_escenario`, `resultados_escenario`
 - **26 tests Pytest** (100% passing): auth, CRUD, validación parámetros, simulación, zero regressions
+
+### Fase 5 — IA Predictiva y Detección de Anomalías ✅
+- **Arquitectura de ML Optimizada (CPU-only):** Imágenes ligeras sin dependencias CUDA, usando `extra-index-url` para PyTorch.
+- **Pipeline ETL & Entrenamiento Celery:** Tarea asíncrona periódica (cada 6 horas) en la cola `general`. Extrae las últimas 336h de nodos válidos, normaliza con `MinMaxScaler` y entrena un modelo **N-HiTS Global** para toda la red de forma unificada.
+- **Detección de Anomalías con STUMPY:** Evaluador continuo de Matrix Profiles (ventanas de 24h) ejecutado vía Celery Beat cada 5 min. Inserta alertas categorizadas (`presion_baja`, `rotura_probable`, `demanda_anomala`) al cruzar el percentil 95 de discordancia temporal.
+- **Router REST de Inferencias** (`/api/v1/kpis`): Endpoint protegido que consulta las proyecciones en vivo, aplicando transformación inversa del scaler para entregar consumos en L/s listos para dashboards.
+- **17 tests Pytest** (100% passing): validación de DataFrame para NeuralForecast, clasificación de anomalías, lógica de Matrix Profile, endpoints seguros y prevención de regresiones.
 
 ---
 
@@ -307,6 +315,11 @@ curl http://localhost:8000/api/v1/calibracion/historial \
 | `POST` | `/{id}/simular` | admin, ingeniero | Disparar simulación comparativa |
 | `DELETE` | `/{id}` | admin | Eliminar escenario (CASCADE) |
 
+#### KPIs e Inferencia de IA (`/api/v1/kpis`) — Fase 5 ← NUEVO
+| Método | Ruta | Roles | Descripción |
+|--------|------|-------|-------------|
+| `GET` | `/prediccion_demanda` | admin, gerencia, ingeniero | Devuelve predicción de 24h para Nodos consultados con modelo N-HiTS |
+
 ---
 
 ## Pipeline de Calibración
@@ -392,8 +405,11 @@ docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/test_calibracio
 | Simulación trigger (202, 400, 401, 404) | 3 | Fase 4 | ✅ |
 | Eliminación escenario (204, 401, 403, 404) | 4 | Fase 4 | ✅ |
 | Validación parámetros por tipo | 2 | Fase 4 | ✅ |
-| Zero regressions (health, auth, red, cal) | 4 | Fase 4 | ✅ |
-| **Total** | **50** | **F3+F4** | **100%** ✅ |
+| ETL Formato y escalado de NeuralForecast | 3 | Fase 5 | ✅ |
+| Funciones STUMPY e inserciones a DB | 6 | Fase 5 | ✅ |
+| Endpoint Predictivo y Mockings | 4 | Fase 5 | ✅ |
+| Zero regressions (health, auth, red, cal) | 4 | Fase 5 | ✅ |
+| **Total** | **67** | **F3+F4+F5** | **100%** ✅ |
 
 ---
 
@@ -440,7 +456,7 @@ python src/main.py --check
 ## Roadmap
 
 - ~~**Fase 4 — Escenarios What-If**~~ ✅ Simulaciones comparativas con semáforo de impacto
-- **Fase 5 — IA Predictiva:** Prophet para demanda 24h + Isolation Forest para anomalías
+- ~~**Fase 5 — IA Predictiva**~~ ✅ N-HiTS para demanda 24h + STUMPY (Matrix Profiles) para anomalías
 - **Fase 6 — Balance Hídrico + Calidad:** Calidad del agua + Reportes SSPD
 - **Fase 7 — Telemetría IoT/SCADA:** Ingesta en tiempo real desde sensores
 - **Fase 8 — Optimización:** Análisis costo-beneficio de intervenciones

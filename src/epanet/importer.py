@@ -141,7 +141,7 @@ def import_nodos(wn, conn, municipio_id: int) -> int:
                     ST_SetSRID(ST_MakePoint(%s, %s), 4326),
                     TRUE
                 )
-                ON CONFLICT (id) DO UPDATE SET
+                ON CONFLICT (municipio_id, id) DO UPDATE SET
                     municipio_id = EXCLUDED.municipio_id,
                     tipo = EXCLUDED.tipo,
                     elevacion = EXCLUDED.elevacion,

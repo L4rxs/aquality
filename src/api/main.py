@@ -9,6 +9,7 @@ from api.routers.alertas import router as alertas_router
 from api.routers.auth import router as auth_router
 from api.routers.calibration import router as calibration_router  # Fase 3A
 from api.routers.scenarios import router as scenarios_router  # Fase 4A
+from api.routers import kpis
 from src.orchestrator.scheduler import SimulationScheduler
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,7 @@ app.add_middleware(
 app.include_router(municipios.router)
 app.include_router(nodos.router)
 app.include_router(simulaciones.router)
+app.include_router(kpis.router)
 app.include_router(red_router, prefix="/api/v1")
 app.include_router(alertas_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")

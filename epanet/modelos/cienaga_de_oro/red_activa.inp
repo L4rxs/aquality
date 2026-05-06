@@ -1,0 +1,159 @@
+; Filename: cienaga_de_oro_realista.inp
+; EPANET 2.2
+; Modelo hidráulico del acueducto de Ciénaga de Oro, Córdoba, Colombia.
+; Optimizado: curva de bomba extendida para evitar advertencias de caudal máximo.
+
+[TITLE]
+Red de Acueducto Ciénaga de Oro - Modelo Realista 2026
+
+[JUNCTIONS]
+;ID                     Elev      Demand       Pattern
+N_CENTRO                14.5      6.0         PAT_DOM
+N_PRADERA               14.2      4.5         PAT_DOM
+N_SAN_MARTIN            14.8      4.0         PAT_DOM
+N_ESPERANZA             14.0      4.8         PAT_DOM
+N_CARMEN                14.6      3.5         PAT_DOM
+N_SAN_JOSE              14.3      3.8         PAT_DOM
+N_SANTA_ANA             14.1      3.2         PAT_DOM
+N_UNION                 14.7      5.0         PAT_DOM
+N_BELLA_VISTA           13.8      4.0         PAT_DOM
+N_MIRAFLORES            14.4      3.2         PAT_DOM
+N_PROGRESO              14.9      3.0         PAT_DOM
+N_20_JULIO              13.9      3.5         PAT_DOM
+N_SANTA_TERESA          14.2      2.8         PAT_COM
+N_NUEVO_HORIZONTE       13.5      2.5         PAT_DOM
+N_SINAI                 15.2      2.3         PAT_COM
+N_PAZ                   13.7      2.8         PAT_DOM
+N_PARAISO               13.5      2.3         PAT_DOM
+N_COMERCIAL1            14.5      5.5         PAT_COM
+N_COMERCIAL2            14.3      5.0         PAT_COM
+ENTRADA_RED             14.0      0           
+PTAP_CERETE             15.0      0           
+
+[RESERVOIRS]
+;ID                     Head      Pattern
+RIO_SINU                12.0      
+
+[TANKS]
+;ID                     Elev      InitLvl   MinLvl   MaxLvl   Diam    MinVol  VolCurve
+TANQUE_CIENAGA          30.0      4.0       0.5      4.5      18.0    0
+
+[PIPES]
+;ID                     Node1            Node2               Length    Diam    Rough   MinorLoss Status
+P_IMPULSION_PRINCIPAL   PTAP_CERETE      TANQUE_CIENAGA      21100     500     130     0         Open
+P_SALIDA_TANQUE         TANQUE_CIENAGA   ENTRADA_RED         150       400     140     0         Open
+P_ANILLO1_1             ENTRADA_RED      N_CENTRO            350       300     140     0         Open
+P_ANILLO1_2             ENTRADA_RED      N_PRADERA           400       300     140     0         Open
+P_ANILLO1_3             N_CENTRO         N_SAN_MARTIN        380       250     140     0         Open
+P_ANILLO1_4             N_PRADERA        N_ESPERANZA         420       250     140     0         Open
+P_ANILLO1_5             N_SAN_MARTIN     N_CARMEN            360       250     140     0         Open
+P_ANILLO1_6             N_ESPERANZA      N_SAN_JOSE          390       250     140     0         Open
+P_ANILLO1_7             N_CENTRO         N_UNION             450       250     140     0         Open
+P_ANILLO1_8             N_PRADERA        N_SANTA_ANA         410       250     140     0         Open
+P_ANILLO2_1             N_CARMEN         N_PROGRESO          300       200     135     0         Open
+P_ANILLO2_2             N_SAN_JOSE       N_MIRAFLORES        330       200     135     0         Open
+P_ANILLO2_3             N_UNION          N_BELLA_VISTA       370       250     140     0         Open
+P_ANILLO2_4             N_SANTA_ANA      N_20_JULIO          340       200     135     0         Open
+P_ANILLO2_5             N_CENTRO         N_COMERCIAL1        380       200     135     0         Open
+P_RED01                 N_SAN_MARTIN     N_SAN_JOSE          420       200     135     0         Open
+P_RED02                 N_ESPERANZA      N_CARMEN            390       200     135     0         Open
+P_RED03                 N_UNION          N_SAN_JOSE          480       200     135     0         Open
+P_RED04                 N_BELLA_VISTA    N_20_JULIO          310       200     135     0         Open
+P_RED05                 N_MIRAFLORES     N_NUEVO_HORIZONTE   280       200     135     0         Open
+P_RED06                 N_PROGRESO       N_SANTA_TERESA      300       200     135     0         Open
+P_RED07                 N_20_JULIO       N_PAZ               320       200     135     0         Open
+P_RED08                 N_SANTA_TERESA   N_COMERCIAL1        260       200     135     0         Open
+P_RED09                 N_COMERCIAL1     N_COMERCIAL2        250       200     135     0         Open
+P_RED10                 N_PAZ            N_PARAISO           290       150     135     0         Open
+P_RED11                 N_NUEVO_HORIZONTE N_SINAI             350       150     135     0         Open
+P_RED12                 N_MIRAFLORES     N_PROGRESO          360       200     135     0         Open
+P_RED13                 N_BELLA_VISTA    N_PAZ               420       200     135     0         Open
+P_RED14                 N_SINAI          N_COMERCIAL2        310       150     135     0         Open
+
+[PUMPS]
+;ID                     Node1            Node2              Parameters
+BOMBA_PTAP              RIO_SINU         PTAP_CERETE        HEAD CURVA_BOMBA_01
+
+[PATTERNS]
+;ID         Multipliers (24 horas)
+PAT_DOM     0.6 0.4 0.3 0.3 0.4 0.8 1.2 1.6 1.5 1.3 1.2 1.1
+PAT_DOM     1.1 1.2 1.3 1.2 1.4 1.6 1.8 1.9 1.7 1.3 1.0 0.8
+PAT_COM     0.2 0.1 0.1 0.1 0.2 0.5 0.9 1.3 1.5 1.5 1.4 1.3
+PAT_COM     1.3 1.2 1.1 1.0 0.9 0.8 0.7 0.6 0.5 0.4 0.3 0.2
+
+[CURVES]
+;ID             X-Value (L/s)   Y-Value (m)
+; Curva extendida hasta 110 L/s para evitar advertencias de caudal máximo
+CURVA_BOMBA_01  0.0             95.0
+CURVA_BOMBA_01  20.0            92.0
+CURVA_BOMBA_01  40.0            84.0
+CURVA_BOMBA_01  60.0            72.0
+CURVA_BOMBA_01  75.0            60.0
+CURVA_BOMBA_01  90.0            45.0
+CURVA_BOMBA_01  100.0           30.0
+CURVA_BOMBA_01  110.0           20.0
+
+[RULES]
+RULE 1
+IF TANK TANQUE_CIENAGA LEVEL >= 4.3
+THEN PUMP BOMBA_PTAP STATUS = CLOSED
+PRIORITY 1
+
+RULE 2
+IF TANK TANQUE_CIENAGA LEVEL <= 1.0
+THEN PUMP BOMBA_PTAP STATUS = OPEN
+PRIORITY 1
+
+[TIMES]
+DURATION             72:00:00
+HYDRAULIC TIMESTEP   01:00:00
+QUALITY TIMESTEP     00:05:00
+PATTERN TIMESTEP     01:00:00
+PATTERN START        00:00:00
+REPORT TIMESTEP      01:00:00
+REPORT START         00:00:00
+START CLOCKTIME      06:00:00 AM
+RULE TIMESTEP        00:06:00
+STATISTIC            NONE
+
+[OPTIONS]
+UNITS                LPS
+HEADLOSS             H-W
+SPECIFIC GRAVITY     1.0
+VISCOSITY            1.0
+TRIALS               200
+ACCURACY             0.001
+CHECKFREQ            2
+MAXCHECK             10
+UNBALANCED           STOP 10
+DEMAND MULTIPLIER    1.0
+EMITTER EXPONENT     0.5
+QUALITY              NONE
+
+[COORDINATES]
+;Node                 X-Coord        Y-Coord
+RIO_SINU              -75.625        8.874
+PTAP_CERETE           -75.622        8.876
+TANQUE_CIENAGA        -75.619        8.877
+ENTRADA_RED           -75.618        8.878
+N_CENTRO              -75.617        8.8785
+N_PRADERA             -75.6185       8.8795
+N_SAN_MARTIN          -75.616        8.879
+N_ESPERANZA           -75.618        8.881
+N_CARMEN              -75.615        8.8805
+N_SAN_JOSE            -75.614        8.878
+N_SANTA_ANA           -75.6165       8.882
+N_UNION               -75.619        8.876
+N_BELLA_VISTA         -75.620        8.875
+N_MIRAFLORES          -75.613        8.877
+N_PROGRESO            -75.6145       8.883
+N_20_JULIO            -75.6195       8.873
+N_SANTA_TERESA        -75.616        8.884
+N_NUEVO_HORIZONTE     -75.612        8.8765
+N_SINAI               -75.611        8.879
+N_PAZ                 -75.6205       8.872
+N_PARAISO             -75.618        8.871
+N_COMERCIAL1          -75.6175       8.885
+N_COMERCIAL2          -75.6155       8.886
+
+[END]
