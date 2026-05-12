@@ -9,15 +9,22 @@ from pathlib import Path
 
 import pandas as pd
 import numpy as np
-from sklearn.preprocessing import MinMaxScaler
-import joblib
+try:
+    from sklearn.preprocessing import MinMaxScaler
+    import joblib
+    import stumpy
+    from neuralforecast import NeuralForecast
+    from neuralforecast.models import NHITS
+except ImportError:
+    MinMaxScaler = None
+    joblib = None
+    stumpy = None
+    NeuralForecast = None
+    NHITS = None
 
 from sqlalchemy import text
 from api.core.database import SessionLocal
 
-import stumpy
-from neuralforecast import NeuralForecast
-from neuralforecast.models import NHITS
 from celery import shared_task
 
 logger = logging.getLogger(__name__)

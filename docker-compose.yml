@@ -42,6 +42,7 @@ services:
       - "8000:8000"
     volumes:
       - .:/app
+      - ./reportes:/app/reportes
     depends_on:
       postgres:
         condition: service_healthy
@@ -52,6 +53,7 @@ services:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-CambiaEstaContrasena2025!}@postgres:5432/${POSTGRES_DB:-bluemetrics}
       - REDIS_URL=redis://redis:6379/0
       - TZ=America/Bogota
+      - INP_DIR=/app/epanet/modelos
     networks:
       - bluemetrics-net
 
@@ -60,9 +62,10 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: bm_celery_worker
-    command: celery -A core.celery_app worker --loglevel=info --concurrency=2
+    command: celery -A core.celery_app worker -Q celery,general,simulations,simulacion --loglevel=info --concurrency=2
     volumes:
       - .:/app
+      - ./reportes:/app/reportes
     depends_on:
       postgres:
         condition: service_healthy
@@ -72,6 +75,7 @@ services:
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-CambiaEstaContrasena2025!}@postgres:5432/${POSTGRES_DB:-bluemetrics}
       - REDIS_URL=redis://redis:6379/0
+      - INP_DIR=/app/epanet/modelos
     networks:
       - bluemetrics-net
     restart: always

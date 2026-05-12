@@ -1,7 +1,7 @@
 # BlueMetrics - Gemelo Digital Hidráulico
 
 ## Plataforma de Gemelo Digital Hidráulico para Utilities de Agua
-**Versión 5.0 - Fase 5: IA Predictiva de Demanda y Detección de Anomalías**
+**Versión 6.0 - Fase 6: Balance Hídrico, Calidad del Agua y Reportes Regulatorios**
 
 ---
 
@@ -34,6 +34,7 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Fase 3 — Calibración Automática:** Pipeline de 5 etapas que ajusta demandas EPANET desde CSV de facturación, con validación MAE y tests Pytest automatizados.
 - **Fase 4 — Escenarios What-If:** Simulación comparativa de escenarios hipotéticos (cerrar válvulas, cambiar diámetros, modificar demandas) con cálculo de delta presión y semáforo de impacto.
 - **Fase 5 — IA Predictiva:** Pipeline ETL para siembra y normalización, entrenamiento global de red neuronal N-HiTS (NeuralForecast) para predecir 24h, y cálculo de Matrix Profiles (STUMPY) para detectar anomalías diarias.
+- **Fase 6 — Balance Hídrico, Calidad y Reportes:** Balance IANC, cloro químico y edad con WNTR, reportes regulatorios en PDF descargable (ReportLab) e historial.
 
 ---
 
@@ -118,6 +119,12 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Detección de Anomalías con STUMPY:** Evaluador continuo de Matrix Profiles (ventanas de 24h) ejecutado vía Celery Beat cada 5 min. Inserta alertas categorizadas (`presion_baja`, `rotura_probable`, `demanda_anomala`) al cruzar el percentil 95 de discordancia temporal.
 - **Router REST de Inferencias** (`/api/v1/kpis`): Endpoint protegido que consulta las proyecciones en vivo, aplicando transformación inversa del scaler para entregar consumos en L/s listos para dashboards.
 - **17 tests Pytest** (100% passing): validación de DataFrame para NeuralForecast, clasificación de anomalías, lógica de Matrix Profile, endpoints seguros y prevención de regresiones.
+
+### Fase 6 — Balance Hídrico, Calidad y Reportes Regulatorios ✅
+- **Balance IANC (Fase 6A):** Cálculo periódico (cada 30 min) del Índice de Agua No Contabilizada agregando consumos y pérdidas por municipio. Endpoint seguro `/api/v1/balance/ianc` integrado.
+- **Calidad y Edad del Agua (Fase 6B):** Simulación asíncrona dual (cloro químico y edad) con la API WNTR 1.x para modelar el comportamiento del agua en la red. Endpoint seguro `/api/v1/calidad/cloro`.
+- **Generación de Reportes PDF (Fase 6C):** Integración de ReportLab (`SimpleDocTemplate`, `Paragraph`, `Spacer`) para generar PDFs consolidados semanales de IANC y calidad listos para auditar por la SSPD. Descarga segura `/api/v1/reportes/descargar/{id}`.
+- **Suite de Pruebas Fase 6 (Fase 6D):** Cobertura exhaustiva en `tests/test_fase6.py` con 11 pruebas certificadas, incluyendo control total de no-regresiones (Zero Regressions) de Fases 1 a 5.
 
 ---
 
@@ -457,7 +464,7 @@ python src/main.py --check
 
 - ~~**Fase 4 — Escenarios What-If**~~ ✅ Simulaciones comparativas con semáforo de impacto
 - ~~**Fase 5 — IA Predictiva**~~ ✅ N-HiTS para demanda 24h + STUMPY (Matrix Profiles) para anomalías
-- **Fase 6 — Balance Hídrico + Calidad:** Calidad del agua + Reportes SSPD
+- ~~**Fase 6 — Balance Hídrico + Calidad**~~ ✅ Calidad del agua + Reportes regulatorios SSPD (ReportLab) + 11 tests
 - **Fase 7 — Telemetría IoT/SCADA:** Ingesta en tiempo real desde sensores
 - **Fase 8 — Optimización:** Análisis costo-beneficio de intervenciones
 
@@ -465,4 +472,4 @@ python src/main.py --check
 
 ## Licencia
 Confidencial — Solo para uso interno.
-**BlueMetrics v4.0** — 2026.
+**BlueMetrics v6.0** — 2026.

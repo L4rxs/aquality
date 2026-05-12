@@ -10,6 +10,9 @@ from api.routers.auth import router as auth_router
 from api.routers.calibration import router as calibration_router  # Fase 3A
 from api.routers.scenarios import router as scenarios_router  # Fase 4A
 from api.routers import kpis
+from api.routers.balance import router as balance_router  # Fase 6A
+from api.routers.calidad import router as calidad_router  # Fase 6B
+from api.routers.reportes import router as reportes_router  # Fase 6C
 from src.orchestrator.scheduler import SimulationScheduler
 
 logger = logging.getLogger(__name__)
@@ -55,6 +58,9 @@ app.include_router(alertas_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(calibration_router, prefix="/api/v1")  # Fase 3A
 app.include_router(scenarios_router, prefix="/api/v1")  # Fase 4A
+app.include_router(balance_router)  # Fase 6A (prefix ya definido en router)
+app.include_router(calidad_router)  # Fase 6B (prefix ya definido en router)
+app.include_router(reportes_router)  # Fase 6C (prefix ya definido en router)
 
 @app.get("/health", tags=["system"])
 def health_check():

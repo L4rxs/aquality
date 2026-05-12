@@ -6,7 +6,7 @@ celery_app = Celery(
     'bluemetrics',
     broker=settings.redis_url,
     backend=settings.redis_url,
-    include=['tasks.simulation_tasks', 'api.tasks.scenarios', 'api.tasks.ai_tasks']
+    include=['tasks.simulation_tasks', 'api.tasks.scenarios', 'api.tasks.ai_tasks', 'api.tasks.balance_tasks', 'api.tasks.quality_tasks']
 )
 
 celery_app.conf.update(
@@ -36,6 +36,16 @@ celery_app.conf.beat_schedule = {
         'task': 'api.tasks.ai_tasks.detectar_anomalias_stumpy',
         'schedule': crontab(minute='*/5'),  # Cada 5 minutos
         'options': {'queue': 'general'},  # NUNCA 'simulacion'
+    },
+    'balance-hidrico': {
+        'task': 'api.tasks.balance_tasks.calcular_balance_hidrico',
+        'schedule': crontab(minute=10),
+        'options': {'queue': 'general'},
+    },
+    'calidad-agua': {
+        'task': 'api.tasks.quality_tasks.simular_calidad_agua',
+        'schedule': crontab(minute=0, hour='*/4'),
+        'options': {'queue': 'simulacion'},
     },
 }
 
