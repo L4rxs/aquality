@@ -1,7 +1,7 @@
 # BlueMetrics - Gemelo Digital Hidráulico
 
 ## Plataforma de Gemelo Digital Hidráulico para Utilities de Agua
-**Versión 6.0 - Fase 6: Balance Hídrico, Calidad del Agua y Reportes Regulatorios**
+**Versión 7.0 - Fase 7: Telemetría IoT/SCADA + Fusión Gemelo-Sensor**
 
 ---
 
@@ -35,6 +35,7 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Fase 4 — Escenarios What-If:** Simulación comparativa de escenarios hipotéticos (cerrar válvulas, cambiar diámetros, modificar demandas) con cálculo de delta presión y semáforo de impacto.
 - **Fase 5 — IA Predictiva:** Pipeline ETL para siembra y normalización, entrenamiento global de red neuronal N-HiTS (NeuralForecast) para predecir 24h, y cálculo de Matrix Profiles (STUMPY) para detectar anomalías diarias.
 - **Fase 6 — Balance Hídrico, Calidad y Reportes:** Balance IANC, cloro químico y edad con WNTR, reportes regulatorios en PDF descargable (ReportLab) e historial.
+- **Fase 7 — Telemetría IoT/SCADA:** Ingesta batch de sensores con validación física, agregación 5min (date_bin), fusión gemelo-sensor (LEFT JOIN LATERAL), alertas por desviación >15%, y limpieza automática.
 
 ---
 
@@ -42,24 +43,24 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│                    DOCKER COMPOSE STACK                              │
+│                    DOCKER COMPOSE STACK (7 servicios)                 │
 ├──────────────────────────────────────────────────────────────────────┤
 │                                                                      │
 │  ┌──────────────┐     ┌──────────────┐       ┌──────────────┐        │
-│  │   FastAPI    │────>│ Redis Broker │<──────│ Celery Worker│        │
-│  │  (15 endpts) │     └──────┬───────┘       │ (Simulación) │        │
-│  └──────┬───────┘            │               └──────┬───────┘        │
-│         │                    │                      │                │
-│         │   BackgroundTask   │               ┌──────▼───────┐        │
-│         │  (Calibración +    │               │  WNTR/EPANET │        │
-│         │   Escenarios)      │               │  .inp files  │        │
+│  │   FastAPI    │────>│ Redis Broker │<──────│celery-general│        │
+│  │  (17 endpts) │     └──────┬───────┘       │ (concurr=4)  │        │
+│  └──────┬───────┘            │               └──────────────┘        │
+│         │                    │               ┌──────────────┐        │
+│  Sensores IoT/SCADA          │               │  celery-sim  │        │
+│   POST /ingesta    ──────>   │               │ (concurr=1)  │        │
 │         │             ┌──────▼───────┐       └──────────────┘        │
-│         └────────────>│  PostgreSQL  │                               │
-│                       │  + PostGIS   │       ┌──────────────┐        │
-│  ┌──────────────┐     │  (20 tablas) │       │   Grafana    │        │
-│  │  CSV Factur. │     └──────────────┘       │  Dashboard   │        │
-│  │  + What-If   │                            └──────────────┘        │
-│  └──────────────┘                                                    │
+│         └────────────>│  PostgreSQL  │       ┌──────────────┐        │
+│                       │  + PostGIS   │       │ celery-beat  │        │
+│  ┌──────────────┐     │  (22 tablas) │       │  (scheduler) │        │
+│  │  CSV Factur. │     └──────────────┘       └──────────────┘        │
+│  │  + What-If   │                            ┌──────────────┐        │
+│  └──────────────┘                            │   Grafana    │        │
+│                                              └──────────────┘        │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -126,6 +127,14 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Generación de Reportes PDF (Fase 6C):** Integración de ReportLab (`SimpleDocTemplate`, `Paragraph`, `Spacer`) para generar PDFs consolidados semanales de IANC y calidad listos para auditar por la SSPD. Descarga segura `/api/v1/reportes/descargar/{id}`.
 - **Suite de Pruebas Fase 6 (Fase 6D):** Cobertura exhaustiva en `tests/test_fase6.py` con 11 pruebas certificadas, incluyendo control total de no-regresiones (Zero Regressions) de Fases 1 a 5.
 
+### Fase 7 — Telemetría IoT/SCADA ✅
+- **Schema y Migración (Fase 7A):** Tablas `telemetria_raw` (retención 7 días) y `telemetria_promedios` (retención 2 años) con índices BTREE compuestos. ALTER de `alertas.tipo` para `desviacion_telemetria`. Migración `008_telemetria.sql`.
+- **Ingesta Batch (Fase 7A):** Endpoint `POST /api/v1/telemetria/ingesta` con validación de rangos físicos Pydantic (presión 0-120 mca, caudal ≥0, cloro 0-5 mg/L). Valores fuera de rango persisten como `calidad_dato='fuera_rango'` (nunca rechaza batch).
+- **Agregación y Fusión (Fase 7B):** Tarea Celery `agregar_fusionar_telemetria` (cada 5 min) que agrega en ventanas `date_bin('5 minutes')`, compara con simulación via `LEFT JOIN LATERAL`, y genera alertas si desviación > 15%.
+- **Endpoint Fusión (Fase 7B):** `GET /api/v1/telemetria/fusion/{nodo_id}?municipio_id=N` para consultar las últimas 24 ventanas de comparación medido vs simulado.
+- **Limpieza Automática (Fase 7B):** Tarea Celery diaria (3:00 AM) que elimina datos crudos > 7 días.
+- **Suite de Pruebas (Fase 7C):** 26 tests en `tests/test_fase7.py` cubriendo ingesta, schema, fusión, tareas Celery y zero regressions F1-F6.
+
 ---
 
 ## Requisitos
@@ -158,20 +167,30 @@ gemelo-hidraulico/
 │   │   │   ├── red.py           # GeoJSON nodos y tuberías (Fase 2)
 │   │   │   ├── alertas.py       # CRUD alertas operativas (Fase 2)
 │   │   │   ├── calibration.py   # Upload CSV, historial, detalle (Fase 3)
-│   │   │   ├── scenarios.py     # Escenarios what-if: CRUD + simular (Fase 4) ← NUEVO
+│   │   │   ├── scenarios.py     # Escenarios what-if: CRUD + simular (Fase 4)
+│   │   │   ├── kpis.py          # Predicción demanda N-HiTS (Fase 5)
+│   │   │   ├── balance.py       # Balance IANC (Fase 6)
+│   │   │   ├── calidad.py       # Calidad cloro/edad (Fase 6)
+│   │   │   ├── reportes.py      # Reportes PDF SSPD (Fase 6)
+│   │   │   ├── telemetria.py    # Ingesta IoT + fusión gemelo-sensor (Fase 7) ← NUEVO
 │   │   │   ├── municipios.py
 │   │   │   ├── nodos.py
 │   │   │   └── simulaciones.py
 │   │   ├── tasks/
-│   │   │   ├── calibration.py   # Pipeline 5 etapas WNTR (Fase 3)
-│   │   │   └── scenarios.py     # Simulación comparativa what-if (Fase 4) ← NUEVO
+│   │   │   ├── calibration.py     # Pipeline 5 etapas WNTR (Fase 3)
+│   │   │   ├── scenarios.py       # Simulación comparativa what-if (Fase 4)
+│   │   │   ├── ai_tasks.py        # N-HiTS + STUMPY (Fase 5)
+│   │   │   ├── balance_tasks.py   # Balance hídrico (Fase 6)
+│   │   │   ├── quality_tasks.py   # Calidad WNTR (Fase 6)
+│   │   │   ├── report_tasks.py    # Reportes PDF (Fase 6)
+│   │   │   └── telemetry_tasks.py # Agregación + fusión + alertas (Fase 7) ← NUEVO
 │   │   ├── core/
 │   │   │   ├── database.py      # SQLAlchemy engine + SessionLocal
 │   │   │   └── security.py      # JWT + bcrypt + require_role()
 │   │   ├── deps.py              # get_db() para FastAPI
-│   │   └── main.py              # App FastAPI + 7 routers registrados
+│   │   └── main.py              # App FastAPI + 9 routers registrados
 │   ├── core/
-│   │   ├── celery_app.py        # Configuración Celery + tasks scenarios
+│   │   ├── celery_app.py        # Celery + beat_schedule (7 tareas)
 │   │   └── config.py            # Settings pydantic-settings
 │   ├── tasks/
 │   │   └── simulation_tasks.py  # Tareas WNTR (Fase 1)
@@ -185,11 +204,16 @@ gemelo-hidraulico/
 ├── sql/
 │   ├── schema.sql               # Schema base (Fase 1-2)
 │   ├── 003_calibracion_tables.sql  # Tablas calibración (Fase 3)
-│   └── 004_escenarios_tables.sql   # Tablas escenarios (Fase 4) ← NUEVO
+│   ├── 004_escenarios_tables.sql   # Tablas escenarios (Fase 4)
+│   ├── 007_ia_stubs_tables.sql     # Tablas IA stubs (Fase 5)
+│   └── 008_telemetria.sql          # Tablas telemetría + ALTER alertas (Fase 7) ← NUEVO
 ├── tests/
 │   ├── conftest.py              # Fixtures: client, tokens, CSVs
 │   ├── test_calibracion.py      # 24 tests Pytest (Fase 3)
-│   └── test_escenarios.py       # 26 tests Pytest (Fase 4) ← NUEVO
+│   ├── test_escenarios.py       # 26 tests Pytest (Fase 4)
+│   ├── test_ia.py               # 17 tests Pytest (Fase 5)
+│   ├── test_fase6.py            # 11 tests Pytest (Fase 6)
+│   └── test_fase7.py            # 26 tests Pytest (Fase 7) ← NUEVO
 ├── .agents/
 │   ├── personas/                # Contextos de agente por especialidad
 │   └── workflows/               # Instrucciones de workflow por fase
@@ -213,15 +237,19 @@ gemelo-hidraulico/
    docker compose up -d --build
    ```
 
-3. **Aplicar migraciones (Fases 3 y 4):**
+3. **Aplicar migraciones:**
    ```bash
    # PowerShell (Windows)
    Get-Content sql/003_calibracion_tables.sql | docker exec -i bm_postgres psql -U bmuser -d bluemetrics
    Get-Content sql/004_escenarios_tables.sql | docker exec -i bm_postgres psql -U bmuser -d bluemetrics
+   Get-Content sql/007_ia_stubs_tables.sql | docker exec -i bm_postgres psql -U bmuser -d bluemetrics
+   Get-Content sql/008_telemetria.sql | docker exec -i bm_postgres psql -U bmuser -d bluemetrics
 
    # Linux/Mac
    docker exec -i bm_postgres psql -U bmuser -d bluemetrics < sql/003_calibracion_tables.sql
    docker exec -i bm_postgres psql -U bmuser -d bluemetrics < sql/004_escenarios_tables.sql
+   docker exec -i bm_postgres psql -U bmuser -d bluemetrics < sql/007_ia_stubs_tables.sql
+   docker exec -i bm_postgres psql -U bmuser -d bluemetrics < sql/008_telemetria.sql
    ```
 
 4. **Verificar:**
@@ -322,10 +350,16 @@ curl http://localhost:8000/api/v1/calibracion/historial \
 | `POST` | `/{id}/simular` | admin, ingeniero | Disparar simulación comparativa |
 | `DELETE` | `/{id}` | admin | Eliminar escenario (CASCADE) |
 
-#### KPIs e Inferencia de IA (`/api/v1/kpis`) — Fase 5 ← NUEVO
+#### KPIs e Inferencia de IA (`/api/v1/kpis`) — Fase 5
 | Método | Ruta | Roles | Descripción |
 |--------|------|-------|-------------|
 | `GET` | `/prediccion_demanda` | admin, gerencia, ingeniero | Devuelve predicción de 24h para Nodos consultados con modelo N-HiTS |
+
+#### Telemetría IoT/SCADA (`/api/v1/telemetria`) — Fase 7 ← NUEVO
+| Método | Ruta | Roles | Descripción |
+|--------|------|-------|-------------|
+| `POST` | `/ingesta` | admin, ingeniero | Batch insert lecturas sensores con validación física |
+| `GET` | `/fusion/{nodo_id}?municipio_id=N` | admin, ingeniero | Últimas 24 ventanas: medido vs simulado + delta |
 
 ---
 
@@ -389,34 +423,23 @@ CRT-0002-B.5,1,2025,22.15,8.8910,-75.8145
 # Ejecutar suite completa (dentro del contenedor)
 docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/ -v --tb=short
 
-# Solo tests de escenarios
-docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/test_escenarios.py -v
+# Solo tests de telemetría (Fase 7)
+docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/test_fase7.py -v
 
-# Solo tests de calibración
-docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/test_calibracion.py -v
+# Solo tests de IA (Fase 5)
+docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/test_ia.py -v
 ```
 
-### Cobertura actual (Fases 3 + 4)
+### Cobertura actual (Fases 3-7)
 
-| Grupo | Tests | Fase | Estado |
+| Suite | Tests | Fase | Estado |
 |-------|-------|------|--------|
-| Autenticación upload (401, 403) | 3 | Fase 3 | ✅ |
-| Validación CSV (201, 400, 404) | 6 | Fase 3 | ✅ |
-| Historial (estructura, paginación) | 5 | Fase 3 | ✅ |
-| Detalle calibración (404, existente) | 3 | Fase 3 | ✅ |
-| Pipeline unit tests (L/s, factor, backup) | 5 | Fase 3 | ✅ |
-| Backup .inp (existe, legible) | 2 | Fase 3 | ✅ |
-| Auth escenarios (401, 403) | 4 | Fase 4 | ✅ |
-| Crear escenario (201, 400, 422, 404) | 5 | Fase 4 | ✅ |
-| Listar/Detalle escenario (200, 404) | 4 | Fase 4 | ✅ |
-| Simulación trigger (202, 400, 401, 404) | 3 | Fase 4 | ✅ |
-| Eliminación escenario (204, 401, 403, 404) | 4 | Fase 4 | ✅ |
-| Validación parámetros por tipo | 2 | Fase 4 | ✅ |
-| ETL Formato y escalado de NeuralForecast | 3 | Fase 5 | ✅ |
-| Funciones STUMPY e inserciones a DB | 6 | Fase 5 | ✅ |
-| Endpoint Predictivo y Mockings | 4 | Fase 5 | ✅ |
-| Zero regressions (health, auth, red, cal) | 4 | Fase 5 | ✅ |
-| **Total** | **67** | **F3+F4+F5** | **100%** ✅ |
+| test_calibracion.py | 24 | Fase 3 | ✅ |
+| test_escenarios.py | 26 | Fase 4 | ✅ |
+| test_ia.py | 17 | Fase 5 | ✅ |
+| test_fase6.py | 11 | Fase 6 | ✅ |
+| test_fase7.py | 26 | Fase 7 | ✅ |
+| **Total** | **104** | **F3-F7** | **100%** ✅ |
 
 ---
 
@@ -465,11 +488,11 @@ python src/main.py --check
 - ~~**Fase 4 — Escenarios What-If**~~ ✅ Simulaciones comparativas con semáforo de impacto
 - ~~**Fase 5 — IA Predictiva**~~ ✅ N-HiTS para demanda 24h + STUMPY (Matrix Profiles) para anomalías
 - ~~**Fase 6 — Balance Hídrico + Calidad**~~ ✅ Calidad del agua + Reportes regulatorios SSPD (ReportLab) + 11 tests
-- **Fase 7 — Telemetría IoT/SCADA:** Ingesta en tiempo real desde sensores
+- ~~**Fase 7 — Telemetría IoT/SCADA**~~ ✅ Ingesta batch, agregación date_bin, fusión gemelo-sensor, alertas desviación + 26 tests
 - **Fase 8 — Optimización:** Análisis costo-beneficio de intervenciones
 
 ---
 
 ## Licencia
 Confidencial — Solo para uso interno.
-**BlueMetrics v6.0** — 2026.
+**BlueMetrics v7.0** — 2026.
