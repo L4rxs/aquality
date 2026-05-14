@@ -6,7 +6,7 @@ celery_app = Celery(
     'bluemetrics',
     broker=settings.redis_url,
     backend=settings.redis_url,
-    include=['tasks.simulation_tasks', 'api.tasks.scenarios', 'api.tasks.ai_tasks', 'api.tasks.balance_tasks', 'api.tasks.quality_tasks']
+    include=['tasks.simulation_tasks', 'api.tasks.scenarios', 'api.tasks.ai_tasks', 'api.tasks.balance_tasks', 'api.tasks.quality_tasks', 'api.tasks.telemetry_tasks']
 )
 
 celery_app.conf.update(
@@ -25,7 +25,7 @@ celery_app.conf.beat_schedule = {
     'simulate-every-hour': {
         'task': 'tasks.simulation_tasks.simulate_all_municipios_task',
         'schedule': 3600.0,  # Every 1 hour
-        'options': {'queue': 'simulations'},
+        'options': {'queue': 'simulacion'},  # Worker celery-sim (concurrency=1, thread-safe WNTR)
     },
     'entrenar-nhits': {
         'task': 'api.tasks.ai_tasks.entrenar_nhits',
@@ -46,6 +46,16 @@ celery_app.conf.beat_schedule = {
         'task': 'api.tasks.quality_tasks.simular_calidad_agua',
         'schedule': crontab(minute=0, hour='*/4'),
         'options': {'queue': 'simulacion'},
+    },
+    'telemetria-agregar-fusion': {
+        'task': 'api.tasks.telemetry_tasks.agregar_fusionar_telemetria',
+        'schedule': crontab(minute='*/5'),  # Cada 5 minutos
+        'options': {'queue': 'general'},  # NUNCA 'simulacion'
+    },
+    'telemetria-limpieza-raw': {
+        'task': 'api.tasks.telemetry_tasks.limpiar_telemetria_raw',
+        'schedule': crontab(minute=0, hour=3),  # Diario a las 3:00 AM
+        'options': {'queue': 'general'},
     },
 }
 

@@ -13,23 +13,25 @@ from api.routers import kpis
 from api.routers.balance import router as balance_router  # Fase 6A
 from api.routers.calidad import router as calidad_router  # Fase 6B
 from api.routers.reportes import router as reportes_router  # Fase 6C
-from src.orchestrator.scheduler import SimulationScheduler
+from api.routers import telemetria  # Fase 7A
+# TODO (Pre-Fase 7): Desactivado para evitar duplicidad con Celery Beat
+# from src.orchestrator.scheduler import SimulationScheduler
 
 logger = logging.getLogger(__name__)
 
-scheduler = SimulationScheduler()
+# TODO (Pre-Fase 7): Desactivado para evitar duplicidad con Celery Beat
+# scheduler = SimulationScheduler()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Inicia el scheduler al arrancar y lo detiene al apagar."""
-    logger.info("Iniciando scheduler de simulaciones...")
-    scheduler.start()
-    logger.info("Scheduler iniciado correctamente")
+    """Lifespan de la app. SimulationScheduler desactivado: Celery Beat maneja la simulación horaria."""
+    # TODO (Pre-Fase 7): Celery Beat gestiona 'simulate-every-hour' via beat_schedule en celery_app.py
+    # scheduler.start()  # Desactivado — race condition con Celery Beat en escritura de BD
+    logger.info("BlueMetrics API iniciada. Schedulers gestionados por Celery Beat.")
     yield
-    logger.info("Deteniendo scheduler...")
-    scheduler.stop()
-    logger.info("Scheduler detenido")
+    # scheduler.stop()  # Desactivado
+    logger.info("BlueMetrics API detenida.")
 
 
 app = FastAPI(
@@ -61,6 +63,7 @@ app.include_router(scenarios_router, prefix="/api/v1")  # Fase 4A
 app.include_router(balance_router)  # Fase 6A (prefix ya definido en router)
 app.include_router(calidad_router)  # Fase 6B (prefix ya definido en router)
 app.include_router(reportes_router)  # Fase 6C (prefix ya definido en router)
+app.include_router(telemetria.router)  # Fase 7A (prefix ya definido en router)
 
 @app.get("/health", tags=["system"])
 def health_check():
@@ -68,5 +71,5 @@ def health_check():
     return {
         "status": "healthy",
         "version": "0.1.0",
-        "scheduler_running": scheduler.is_running()
+        "scheduler_running": False,  # Gestionado por Celery Beat (Pre-Fase 7)
     }
