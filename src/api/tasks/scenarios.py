@@ -131,9 +131,13 @@ def run_scenario_simulation(
         # ══════════════════════════════════════════════════════════════════
         logger.info("[ESC %d] Paso 3: Creando copia temporal...", escenario_id)
 
-        temp_dir = tempfile.mkdtemp(prefix=f"escenario_{escenario_id}_")
-        temp_inp_path = os.path.join(temp_dir, "escenario.inp")
-        shutil.copy2(inp_base_path, temp_inp_path)
+        with db.begin():
+            # 7.5-hardening: Lock transaccional de .inp
+            db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": municipio_codigo})
+            
+            temp_dir = tempfile.mkdtemp(prefix=f"escenario_{escenario_id}_")
+            temp_inp_path = os.path.join(temp_dir, "escenario.inp")
+            shutil.copy2(inp_base_path, temp_inp_path)
 
         logger.info("[ESC %d] Copia temporal: %s", escenario_id, temp_inp_path)
 

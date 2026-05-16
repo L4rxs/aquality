@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, date
 from sqlalchemy import text
 from api.core.database import SessionLocal
+import hashlib
 from celery import shared_task
 
 logger = logging.getLogger(__name__)
@@ -56,11 +57,18 @@ def generar_pdf_semanal(municipio_codigo: str):
         
         doc.build(story)
         
-        # Guardar en reportes_generados
+        # Calcular SHA-256 del archivo
+        sha256_hash = hashlib.sha256()
+        with open(filepath, "rb") as f:
+            for chunk in iter(lambda: f.read(4096), b""):
+                sha256_hash.update(chunk)
+        file_hash = sha256_hash.hexdigest()
+        
+        # Guardar en reportes_generados con estado inmutable
         db.execute(text("""
-            INSERT INTO reportes_generados (municipio_id, plantilla_id, periodo_inicio, periodo_fin, ruta_archivo)
-            VALUES (:m, 1, CURRENT_DATE - 7, CURRENT_DATE, :r)
-        """), {"m": mun_id[0], "r": filepath})
+            INSERT INTO reportes_generados (municipio_id, plantilla_id, periodo_inicio, periodo_fin, ruta_archivo, sha256_hash, estado)
+            VALUES (:m, 1, CURRENT_DATE - 7, CURRENT_DATE, :r, :hash, 'bloqueado')
+        """), {"m": mun_id[0], "r": filepath, "hash": file_hash})
         db.commit()
         
     logger.info(f"[REPORTE] Reporte PDF generado exitosamente para {municipio_codigo} en {filepath}")

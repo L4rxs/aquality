@@ -25,9 +25,11 @@ RUN pip install --no-cache-dir -r requirements.txt --extra-index-url https://dow
 # Directorios para modelos IA
 RUN mkdir -p /app/ia/datasets /app/ia/modelos
 
-# Create non-root user (optional but good practice)
-# We will skip it for dev bind volume simplicity 
-# unless there are permission issues, but running as root in container for now since it's dev.
+# Create non-root user
+RUN useradd -m -u 1000 appuser && \
+    chown -R appuser:appuser /app
+
+USER appuser
 
 COPY src/ /app/src/
 COPY epanet/ /app/epanet/
@@ -37,4 +39,4 @@ COPY .env.example /app/
 
 EXPOSE 8000
 ENV PYTHONPATH=/app/src
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]

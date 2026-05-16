@@ -148,7 +148,7 @@ class TestZeroRegressions:
         """El login sigue funcionando."""
         response = client.post(
             "/api/v1/auth/login",
-            data={"username": "admin", "password": "admin123"}
+            data={"username": "admin", "password": "TestPass123!"}
         )
         # Assuming either 200 or 401 based on seeded user credentials, the endpoint works either way.
         assert response.status_code in (200, 401, 400)

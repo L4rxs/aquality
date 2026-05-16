@@ -58,6 +58,35 @@ COMMENT ON TABLE telemetria_promedios IS 'Agregados 5min/1h de telemetría. Rete
 COMMENT ON COLUMN telemetria_promedios.ventana_inicio IS 'Inicio de la ventana de agregación (tumbling window, UTC).';
 COMMENT ON COLUMN telemetria_promedios.muestras IS 'Cantidad de lecturas crudas agregadas en esta ventana.';
 
+-- Limpieza de duplicados históricos
+WITH duplicados AS (
+  SELECT id,
+         ROW_NUMBER() OVER (
+           PARTITION BY municipio_id, nodo_id, tipo_sensor, ventana_inicio
+           ORDER BY id DESC
+         ) as rn
+  FROM telemetria_promedios
+)
+DELETE FROM telemetria_promedios WHERE id IN (SELECT id FROM duplicados WHERE rn > 1);
+
+-- Constraint única
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_telemetria_ventana') THEN
+    ALTER TABLE telemetria_promedios
+    ADD CONSTRAINT uq_telemetria_ventana UNIQUE (municipio_id, nodo_id, tipo_sensor, ventana_inicio);
+  END IF;
+END $$;
+
+-- FKs compuestas
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_telem_prom_nodo') THEN
+    ALTER TABLE telemetria_promedios
+    ADD CONSTRAINT fk_telem_prom_nodo FOREIGN KEY (municipio_id, nodo_id) REFERENCES nodos(municipio_id, id) ON DELETE CASCADE;
+  END IF;
+END $$;
+
 -- Índice compuesto: búsquedas por ventana temporal + nodo (dashboards Grafana)
 CREATE INDEX IF NOT EXISTS idx_telem_prom_ventana_nodo
     ON telemetria_promedios (ventana_inicio DESC, nodo_id);

@@ -1,13 +1,17 @@
 """
-conftest.py — Fixtures compartidas para tests de BlueMetrics Fase 3.
+conftest.py — Fixtures compartidas para tests de BlueMetrics Fase 7.5
 Ejecutar dentro del contenedor:
-    docker exec bm_app pytest tests/ -v
-PYTHONPATH=/app/src (definido en Dockerfile)
+    docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/ -v
 """
+import sys, os
+# Inyecta /app/src al path para que pytest resuelva 'from api.core...' dentro de Docker
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from api.core.database import SessionLocal
-from api.core.security import create_access_token
+from api.core.security import hash_password, create_access_token
 
 
 @pytest.fixture(scope="session")
@@ -19,56 +23,58 @@ def client():
 
 @pytest.fixture(scope="session")
 def admin_token(client):
-    resp = client.post("/api/v1/auth/login", data={"username": "admin", "password": "admin123"})
+    """Crea un usuario admin de prueba efímero y retorna un token JWT válido."""
+    test_user = "test_admin_75"
+    test_pass = "SecureTestPass75!"
+
+    # 1. Insertar/actualizar usuario directamente en la BD de prueba
+    with SessionLocal() as db:
+        rol_row = db.execute(text("SELECT id FROM roles WHERE nombre='admin' LIMIT 1")).fetchone()
+        rol_id = rol_row[0] if rol_row else 1
+
+        db.execute(text("""
+            INSERT INTO usuarios (rol_id, username, email, nombre_completo, hashed_password, activo)
+            VALUES (:rol_id, :user, :email, :nombre, :pwd, TRUE)
+            ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password, activo = TRUE
+        """), {
+            "rol_id": rol_id,
+            "user": test_user,
+            "email": "test@admin.local",
+            "nombre": "Test Admin 7.5",
+            "pwd": hash_password(test_pass)
+        })
+        db.commit()
+
+    # 2. Login con las credenciales recién creadas
+    resp = client.post("/api/v1/auth/login", data={
+        "username": test_user,
+        "password": test_pass
+    })
     assert resp.status_code == 200, f"Login falló: {resp.text}"
     return resp.json()["access_token"]
 
 
 @pytest.fixture(scope="session")
 def cuadrilla_token(client):
-    """
-    Token de un usuario con rol cuadrilla (rol_id=4).
-    require_role() hace lookup en BD por el sub del token, por eso necesitamos
-    un usuario real con ese rol, o bien verificar sólo el 401/403 combinado.
-    Si no existe usuario cuadrilla en BD, retorna None (el test lo skipea).
-    """
-    from sqlalchemy import text
-    from api.core.database import SessionLocal
-    from api.core.security import hash_password, create_access_token
+    """Token de un usuario con rol cuadrilla (rol_id=4)."""
+    test_user = "test_cuadrilla_75"
+    test_pass = "SecureCuadrillaPass75!"
 
-    db = SessionLocal()
-    try:
-        # Verificar si existe un usuario con rol cuadrilla
-        row = db.execute(
-            text("SELECT username FROM usuarios WHERE rol_id = 4 AND activo = true LIMIT 1")
-        ).fetchone()
+    with SessionLocal() as db:
+        existe = db.execute(text("SELECT id FROM usuarios WHERE username = :u"), {"u": test_user}).fetchone()
+        if not existe:
+            db.execute(text("""
+                INSERT INTO usuarios (username, email, hashed_password, rol_id, activo)
+                VALUES (:u, :e, :h, 4, TRUE)
+            """), {
+                "u": test_user,
+                "e": "test_cuadrilla@test.local",
+                "h": hash_password(test_pass)
+            })
+            db.commit()
 
-        if row:
-            # Usuario real con rol cuadrilla ya existe
-            username = row[0]
-        else:
-            # Crear usuario cuadrilla temporal solo para tests
-            username = "test_cuadrilla_pytest"
-            existe = db.execute(
-                text("SELECT id FROM usuarios WHERE username = :u"),
-                {"u": username},
-            ).fetchone()
-            if not existe:
-                db.execute(
-                    text("""
-                        INSERT INTO usuarios (username, email, hashed_password, rol_id, activo)
-                        VALUES (:u, :e, :h, 4, true)
-                    """),
-                    {"u": username, "e": "test_cuadrilla@test.com",
-                     "h": hash_password("TestPass123!")},
-                )
-                db.commit()
-
-        # Generar token con sub = username cuadrilla real
-        token = create_access_token({"sub": username, "rol_id": 4, "user_id": -1})
-        return token
-    finally:
-        db.close()
+    # Generar token directo (suficiente para validación de roles en require_role)
+    return create_access_token({"sub": test_user, "rol_id": 4, "user_id": -1})
 
 
 @pytest.fixture(scope="session")

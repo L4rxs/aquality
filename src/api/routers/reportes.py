@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from api.core.database import SessionLocal
 from api.core.security import require_role
@@ -9,7 +9,6 @@ router = APIRouter(prefix="/api/v1/reportes", tags=["Reportes SSPD"])
 
 @router.post("/semanal")
 def trigger_reporte_semanal(
-    background_tasks: BackgroundTasks,
     municipio: str = Query(...),
     current_user: dict = Depends(require_role(["admin", "gerencia"]))
 ):
@@ -17,9 +16,34 @@ def trigger_reporte_semanal(
         mun_check = db.execute(text("SELECT id FROM municipios WHERE codigo=:c"), {"c": municipio}).fetchone()
         if not mun_check:
             raise HTTPException(404, "Municipio no encontrado")
+        
+        mun_id = mun_check[0]
+        
+        from core.celery_app import celery_app
+        
+        # 7.5-hardening: Migración a Celery y tabla tareas_async
+        task = celery_app.send_task(
+            "api.tasks.report_tasks.generar_pdf_semanal",
+            args=[municipio],
+            queue="general"
+        )
+        
+        db.execute(text("""
+            INSERT INTO tareas_async (id, tipo_tarea, referencia_id, municipio_id, estado)
+            VALUES (:id, 'reporte_pdf', :ref, :mun, 'PENDIENTE')
+        """), {"id": task.id, "ref": mun_id, "mun": mun_id})
+        db.commit()
     
-    background_tasks.add_task(generar_pdf_semanal, municipio)
-    return {"mensaje": f"Generando PDF para {municipio}. Consultar GET /reportes/historial en 10 segundos."}
+    return JSONResponse(
+        status_code=202,
+        headers={"X-Async-Migration": "7.5"},
+        content={
+            "mensaje": f"Generando PDF para {municipio} en background.",
+            "task_id": task.id,
+            "status_url": f"/api/v1/tareas/{task.id}",
+            "estimated_seconds": 300
+        }
+    )
 
 @router.get("/descargar/{reporte_id}")
 def descargar_reporte(
@@ -27,9 +51,24 @@ def descargar_reporte(
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"]))
 ):
     with SessionLocal() as db:
-        row = db.execute(text("SELECT ruta_archivo FROM reportes_generados WHERE id=:id"), {"id": reporte_id}).fetchone()
+        row = db.execute(text("SELECT ruta_archivo, municipio_id FROM reportes_generados WHERE id=:id"), {"id": reporte_id}).fetchone()
         if not row or not row[0]: raise HTTPException(404, "Reporte no encontrado o aún procesando")
-        return FileResponse(row[0], media_type="application/pdf", filename="reporte_ssp.pdf")
+        
+        # 7.5-hardening: Validar ruta
+        import os
+        ruta = str(row[0])
+        municipio_id = row[1]
+        
+        # Validar que no haya directory traversal y pertenezca a la carpeta esperada
+        if not os.path.abspath(ruta).startswith(os.path.abspath("/app/reportes")):
+            raise HTTPException(403, "Ruta de archivo inválida")
+            
+        # Verificación de municipio
+        user_municipio = current_user.get("municipio_id")
+        if user_municipio and municipio_id != user_municipio:
+            raise HTTPException(403, "No tiene permisos para descargar reportes de este municipio")
+            
+        return FileResponse(ruta, media_type="application/pdf", filename="reporte_ssp.pdf")
 
 @router.get("/historial")
 def historial_reportes(

@@ -1,20 +1,30 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
-from psycopg2.extensions import cursor
+from sqlalchemy.orm import Session
 from schemas.municipio import MunicipioOut, MunicipioBase
 from db_helpers import municipios
 from api.deps import get_db
+from api.core.security import get_current_user, require_role
 
 router = APIRouter(prefix="/api/v1/municipios", tags=["municipios"])
 
 @router.get("/", response_model=List[MunicipioOut])
-def api_listar_activos(db: cursor = Depends(get_db)):
+def api_listar_activos(
+    db: Session = Depends(get_db),
+    # 7.5-hardening: Protección RBAC
+    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+):
     """Obtiene la lista de municipios activos."""
     results = municipios.listar_activos()
     return results
 
 @router.get("/{id}", response_model=MunicipioOut)
-def api_obtener_por_id(id: int, db: cursor = Depends(get_db)):
+def api_obtener_por_id(
+    id: int, 
+    db: Session = Depends(get_db),
+    # 7.5-hardening: Protección RBAC
+    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+):
     """Obtiene el detalle de un municipio por ID."""
     result = municipios.obtener_por_id(id)
     if not result:
@@ -25,7 +35,12 @@ def api_obtener_por_id(id: int, db: cursor = Depends(get_db)):
     return result
 
 @router.post("/", response_model=MunicipioOut, status_code=status.HTTP_201_CREATED)
-def api_crear(body: MunicipioBase, db: cursor = Depends(get_db)):
+def api_crear(
+    body: MunicipioBase, 
+    db: Session = Depends(get_db),
+    # 7.5-hardening: Protección RBAC estricta
+    current_user: dict = Depends(require_role(["admin"]))
+):
     """Crea un nuevo municipio en la plataforma."""
     # Como dictamos en las reglas, trabajamos puramente con funciones auxiliares
     nuevo_municipio = municipios.crear(body.model_dump())

@@ -129,9 +129,12 @@ def run_calibration_pipeline(
             }
 
         # BACKUP OBLIGATORIO antes de modificar
-        backup_path = _hacer_backup_inp(ruta_inp, municipio_codigo)
+        with db.begin():
+            # 7.5-hardening: Lock transaccional de .inp
+            db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": municipio_codigo})
+            backup_path = _hacer_backup_inp(ruta_inp, municipio_codigo)
 
-        wn, ajustes = _ajustar_modelo_wntr(ruta_inp, demandas_nodo)
+            wn, ajustes = _ajustar_modelo_wntr(ruta_inp, demandas_nodo)
         if wn is None:
             return {"estado": "error", "mensaje": "Error ajustando modelo WNTR. Ver logs."}
 

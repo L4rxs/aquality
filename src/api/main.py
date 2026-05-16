@@ -14,13 +14,19 @@ from api.routers.balance import router as balance_router  # Fase 6A
 from api.routers.calidad import router as calidad_router  # Fase 6B
 from api.routers.reportes import router as reportes_router  # Fase 6C
 from api.routers import telemetria  # Fase 7A
+from api.routers import tareas
 # TODO (Pre-Fase 7): Desactivado para evitar duplicidad con Celery Beat
 # from src.orchestrator.scheduler import SimulationScheduler
 
-logger = logging.getLogger(__name__)
+from api.core.logging import setup_logging
+from sqlalchemy import text
+from api.core.database import SessionLocal
+import redis
+import os
 
-# TODO (Pre-Fase 7): Desactivado para evitar duplicidad con Celery Beat
-# scheduler = SimulationScheduler()
+# Configurar logs JSON
+setup_logging()
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -41,10 +47,16 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+import os
+
 # Configuración CORS permisiva para desarrollo local
+# 7.5-hardening: CORS por entorno
+cors_origins_str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000")
+allow_origins = [origin.strip() for origin in cors_origins_str.split(",")]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allow_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -64,12 +76,41 @@ app.include_router(balance_router)  # Fase 6A (prefix ya definido en router)
 app.include_router(calidad_router)  # Fase 6B (prefix ya definido en router)
 app.include_router(reportes_router)  # Fase 6C (prefix ya definido en router)
 app.include_router(telemetria.router)  # Fase 7A (prefix ya definido en router)
+app.include_router(tareas.router, prefix="/api/v1/tareas", tags=["Tareas Async"])
 
 @app.get("/health", tags=["system"])
 def health_check():
-    """Endpoint de comprobación de salud del sistema."""
-    return {
+    """Endpoint de comprobación de salud dinámica del sistema."""
+    health_status = {
         "status": "healthy",
-        "version": "0.1.0",
-        "scheduler_running": False,  # Gestionado por Celery Beat (Pre-Fase 7)
+        "version": "7.5.0",
+        "dependencies": {
+            "postgres": "down",
+            "redis": "down"
+        }
     }
+    
+    # Check Postgres
+    try:
+        with SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+            health_status["dependencies"]["postgres"] = "up"
+    except Exception as e:
+        logger.error(f"Postgres healthcheck failed: {str(e)}")
+        
+    # Check Redis
+    try:
+        redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+        r = redis.from_url(redis_url)
+        if r.ping():
+            health_status["dependencies"]["redis"] = "up"
+    except Exception as e:
+        logger.error(f"Redis healthcheck failed: {str(e)}")
+
+    if "down" in health_status["dependencies"].values():
+        health_status["status"] = "degraded"
+        # FastAPI Response modification
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=503, content=health_status)
+
+    return health_status

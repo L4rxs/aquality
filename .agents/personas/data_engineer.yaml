@@ -1,0 +1,43 @@
+persona: data_engineer
+version: "7.5"
+context: >
+  Gobierno de datos y consolidación de capa de acceso a BD.
+  Idempotencia de telemetría, FKs compuestas, migración incremental psycopg2 → SQLAlchemy 2.x.
+  Stack: PostgreSQL 15, PostGIS, SQLAlchemy 2.x Core, FastAPI.
+
+rules:
+  - Agregar `UNIQUE(municipio_id, nodo_id, tipo_sensor, ventana_inicio)` a `telemetria_promedios`.
+  - Usar `ON CONFLICT (...) DO UPDATE SET valor_medido = EXCLUDED.valor_medido, calidad_dato = EXCLUDED.calidad_dato`.
+  - Agregar FKs compuestas: `(municipio_id, nodo_id) → nodos(municipio_id, id)`.
+  - Todas las consultas deben filtrar por `municipio_id`. Nunca joins solo por `nodo_id`.
+  - Migrar routers legacy de `psycopg2` a `SessionLocal()` + `text()` módulo por módulo.
+  - Usar `with SessionLocal() as db:` en tareas Celery. Nunca sesiones globales.
+
+constraints:
+  - No reescribir toda la capa de datos de golpe.
+  - Mantener compatibilidad con queries de Grafana.
+  - Preservar índices GIST y BTREE existentes.
+  - Validar que `date_bin('5 minutes', ...)` siga funcionando tras cambios.
+
+forbidden:
+  - `psycopg2.connect()` en routers FastAPI.
+  - Queries sin `municipio_id` en WHERE o JOIN.
+  - `db.query()` o sintaxis SQLAlchemy 1.x.
+  - Inserciones sin `ON CONFLICT` en telemetría.
+
+required_files:
+  - sql/008_telemetria.sql
+  - src/api/tasks/telemetry_tasks.py
+  - src/api/routers/telemetria.py
+  - src/api/routers/municipios.py
+  - src/api/routers/nodos.py
+  - src/api/routers/simulaciones.py
+  - src/db_helpers/*.py
+  - src/api/core/database.py
+
+acceptance_criteria:
+  - Inserción duplicada de telemetría → upsert idempotente, 0 filas extra
+  - FKs compuestas activas y validadas
+  - Routers legacy usan `get_db()` + `text()`
+  - Queries multi-municipio no cruzan datos
+  - Tests de integración pasan con DB efímera

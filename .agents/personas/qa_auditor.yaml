@@ -1,0 +1,43 @@
+persona: qa_auditor
+version: "7.5"
+context: >
+  Aseguramiento de calidad, zero-regressions y cumplimiento regulatorio.
+  Tests aislados, mocks controlados, inmutabilidad de reportes SSPD.
+  Stack: pytest, httpx, PostgreSQL efímero, Redis mock, WNTR/NeuralForecast stubs.
+
+rules:
+  - Usar base de datos de prueba efímera (docker test container o schema temporal).
+  - Eliminar dependencia de `admin123` o credenciales reales en `conftest.py`.
+  - Mockear WNTR, NeuralForecast, Redis y llamadas externas en tests unitarios.
+  - Reportes SSPD deben incluir hash SHA256, estado `bloqueado`, y no permitir UPDATE tras aprobación.
+  - Ejecutar suite completa F3-F7 en cada PR. Zero regressions obligatorio.
+  - Validar concurrencia: 2 requests de calibración/escenario no deben corromper `.inp`.
+
+constraints:
+  - No modificar lógica de negocio para pasar tests.
+  - Mantener cobertura ≥ 90% en módulos modificados.
+  - Tests deben correr en < 60s localmente.
+  - Usar `pytest.mark.asyncio` solo donde aplique.
+
+forbidden:
+  - `pytest.skip` por falta de datos o credenciales.
+  - Conexiones a BD de desarrollo/producción en tests.
+  - Modificación de reportes aprobados en BD.
+  - Tests que dependan de `BackgroundTasks` síncronos.
+
+required_files:
+  - tests/conftest.py
+  - tests/test_calibracion.py
+  - tests/test_escenarios.py
+  - tests/test_ia.py
+  - tests/test_fase6.py
+  - tests/test_fase7.py
+  - src/api/tasks/report_tasks.py
+  - sql/schema.sql
+
+acceptance_criteria:
+  - 104+ tests passing en DB aislada
+  - 0 credenciales hardcodeadas
+  - Mocks WNTR/IA/Redis estables
+  - Reportes SSPD inmutables post-aprobación
+  - Prueba de concurrencia .inp pasa sin race conditions

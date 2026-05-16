@@ -68,6 +68,7 @@ def agregar_fusionar_telemetria():
         # date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') crea
         # tumbling windows alineadas. Prohibido date_trunc-interval por solapamiento.
         # Solo datos calidad='valido' de los últimos 10 min (margen de seguridad).
+        # 7.5-hardening: UPSERT Idempotente
         db.execute(text("""
             INSERT INTO telemetria_promedios
                 (municipio_id, nodo_id, ventana_inicio, ventana_fin,
@@ -86,6 +87,11 @@ def agregar_fusionar_telemetria():
             WHERE timestamp > NOW() - INTERVAL '10 minutes'
               AND calidad_dato = 'valido'
             GROUP BY municipio_id, nodo_id, v_ini, v_fin, tipo_sensor
+            ON CONFLICT (municipio_id, nodo_id, tipo_sensor, ventana_inicio) DO UPDATE SET
+                valor_prom = EXCLUDED.valor_prom,
+                valor_min = EXCLUDED.valor_min,
+                valor_max = EXCLUDED.valor_max,
+                muestras = EXCLUDED.muestras
         """))
         db.commit()
         logger.info("[TELEMETRIA] Paso 1: Agregación completada.")

@@ -82,17 +82,14 @@ class TestUploadAutenticacion:
 class TestUploadValidacion:
     """Tests de validación del contenido y formato del CSV."""
 
-    def test_upload_csv_valido_devuelve_201(self, client, admin_token, csv_valido):
-        """CSV completo y bien formado → 201 + estructura correcta."""
+    def test_upload_csv_valido_devuelve_202(self, client, admin_token, csv_valido):
+        """CSV completo y bien formado → 202 Accepted."""
         resp = _upload(client, admin_token, csv_valido)
-        assert resp.status_code == 201, f"Esperado 201, got {resp.status_code}: {resp.text}"
+        assert resp.status_code == 202, f"Esperado 202, got {resp.status_code}: {resp.text}"
 
         data = resp.json()
-        assert data["registros"] == 3
-        assert data["municipio"] == "cerete"
-        assert data["filas_descartadas"] == 0
-        assert "Pipeline" in data["mensaje"]
-        assert "proximo_paso" in data
+        assert "task_id" in data
+        assert "status_url" in data
 
     def test_upload_columnas_faltantes_devuelve_400(self, client, admin_token, csv_sin_columnas):
         """CSV sin columnas obligatorias (periodo_mes, periodo_ano) → 400."""
@@ -128,11 +125,11 @@ class TestUploadValidacion:
         assert resp.status_code == 400
 
     def test_upload_respuesta_tiene_campos_obligatorios(self, client, admin_token, csv_valido):
-        """La respuesta 201 debe incluir todos los campos del contrato."""
+        """La respuesta 202 debe incluir task_id y status_url."""
         resp = _upload(client, admin_token, csv_valido)
-        assert resp.status_code == 201
+        assert resp.status_code == 202
         data = resp.json()
-        campos_requeridos = {"mensaje", "archivo", "registros", "municipio", "proximo_paso", "nota"}
+        campos_requeridos = {"mensaje", "task_id", "status_url"}
         assert campos_requeridos.issubset(data.keys()), (
             f"Faltan campos en respuesta: {campos_requeridos - data.keys()}"
         )
@@ -206,7 +203,7 @@ class TestHistorial:
 
         # Upload
         resp_upload = _upload(client, admin_token, csv_valido)
-        assert resp_upload.status_code == 201
+        assert resp_upload.status_code == 202
 
         # Esperar brevemente (BackgroundTask se ejecuta sincrónicamente en TestClient)
         time.sleep(3)

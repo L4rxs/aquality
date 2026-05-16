@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from api.deps import get_db
+from api.core.security import get_current_user, require_role
 
 router = APIRouter(prefix="/red", tags=["Red Hidráulica"])
 
@@ -31,7 +32,9 @@ def get_nodos(
     municipio_id: Optional[int] = Query(None, description="Filtrar por municipio ID"),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    # 7.5-hardening: Protección RBAC
+    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
 ):
     """
     Retorna todos los nodos activos en formato GeoJSON FeatureCollection.
@@ -107,7 +110,12 @@ def get_nodos(
 
 
 @router.get("/nodos/{nodo_id}", response_model=dict)
-def get_nodo_detalle(nodo_id: str, db: Session = Depends(get_db)):
+def get_nodo_detalle(
+    nodo_id: str, 
+    db: Session = Depends(get_db),
+    # 7.5-hardening: Protección RBAC
+    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+):
     """
     Detalle de un nodo específico con última presión simulada conocida.
     
@@ -163,7 +171,9 @@ def get_tuberias(
     municipio_id: Optional[int] = Query(None),
     material: Optional[str] = Query(None, description="Filtrar por material (PVC, Hierro, etc.)"),
     limit: int = Query(100, ge=1, le=1000),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    # 7.5-hardening: Protección RBAC
+    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
 ):
     """
     Retorna tuberías de la red en formato GeoJSON.
@@ -239,7 +249,11 @@ def get_tuberias(
 
 
 @router.get("/estadisticas")
-def get_estadisticas_red(db: Session = Depends(get_db)):
+def get_estadisticas_red(
+    db: Session = Depends(get_db),
+    # 7.5-hardening: Protección RBAC
+    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+):
     """
     Resumen estadístico de la red hidráulica completa.
     

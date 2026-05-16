@@ -42,7 +42,7 @@ from datetime import datetime
 from typing import Optional
 
 import pandas as pd
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -111,7 +111,6 @@ class CalibracionResumen(BaseModel):
     response_description="CSV recibido y tarea de calibración iniciada en background",
 )
 async def upload_csv_facturacion(
-    background_tasks: BackgroundTasks,
     file: UploadFile = File(..., description="Archivo CSV UTF-8, separador coma"),
     municipio_codigo: str = Query(
         default="cerete",
@@ -124,7 +123,9 @@ async def upload_csv_facturacion(
 ):
     """
     Recibe CSV de facturación, valida estructura y lanza pipeline de calibración
-    en background (FastAPI BackgroundTasks).
+    en Celery de forma asíncrona.
+
+    ⚠️ v7.5: Endpoint migrado a asíncrono. Use GET /tareas/{task_id} para polling.
 
     **Formato CSV requerido** (UTF-8, separador coma, punto decimal):
     ```
@@ -268,44 +269,51 @@ async def upload_csv_facturacion(
     )
 
     # ------------------------------------------------------------------
-    # 8. Lanzar pipeline en background (Fase 3B lo implementará con Celery)
-    #    Por ahora se registra la tarea como BackgroundTask de FastAPI.
+    # 8. Lanzar pipeline en Celery (Fase 7.5b)
     # ------------------------------------------------------------------
-    try:
-        from api.tasks.calibration import run_calibration_pipeline  # noqa: PLC0415
+    from core.celery_app import celery_app
+    
+    # 7.5-hardening: Migración a Celery y tabla tareas_async
+    task = celery_app.send_task(
+        "api.tasks.calibration.run_calibration_pipeline",
+        kwargs={
+            "temp_path": temp_path,
+            "municipio_id": municipio_id,
+            "municipio_codigo": municipio_codigo,
+            "usuario_id": current_user["id"],
+        },
+        queue="simulacion"
+    )
+    
+    db.execute(text("""
+        INSERT INTO tareas_async (id, tipo_tarea, referencia_id, municipio_id, estado)
+        VALUES (:id, 'calibracion', :ref, :mun, 'PENDIENTE')
+    """), {"id": task.id, "ref": municipio_id, "mun": municipio_id})
+    db.commit()
 
-        background_tasks.add_task(
-            run_calibration_pipeline,
-            temp_path=temp_path,
-            municipio_id=municipio_id,
-            municipio_codigo=municipio_codigo,
-            usuario_id=current_user["id"],
-        )
-        logger.info(
-            "Pipeline calibración encolado: municipio=%s usuario_id=%s",
-            municipio_codigo,
-            current_user["id"],
-        )
-    except ImportError:
-        # Fase 3B aún no implementada → log warning y continúa (el CSV ya fue guardado)
-        logger.warning(
-            "api.tasks.calibration no disponible aún (Fase 3B pendiente). "
-            "CSV guardado en %s para procesamiento manual.",
-            temp_path,
-        )
+    logger.info(
+        "Pipeline calibración encolado en Celery: task_id=%s municipio=%s usuario_id=%s",
+        task.id,
+        municipio_codigo,
+        current_user["id"],
+    )
 
     # ------------------------------------------------------------------
-    # 9. Respuesta 201
+    # 9. Respuesta 202
     # ------------------------------------------------------------------
     return JSONResponse(
-        status_code=201,
+        status_code=202,
+        headers={"X-Async-Migration": "7.5"},
         content={
             "mensaje": "CSV recibido. Pipeline de calibración iniciado en background.",
             "archivo": file.filename,
             "registros": filas_limpias,
             "filas_descartadas": filas_originales - filas_limpias,
             "municipio": municipio_codigo,
-            "proximo_paso": "Monitorear con GET /api/v1/calibracion/historial",
+            "task_id": task.id,
+            "status_url": f"/api/v1/tareas/{task.id}",
+            "estimated_seconds": 600,
+            "proximo_paso": f"Consultar estado en /api/v1/tareas/{task.id}",
             "nota": "La calibración tarda ~5-10 minutos dependiendo del tamaño del CSV",
         },
     )

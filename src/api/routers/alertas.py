@@ -85,7 +85,9 @@ def listar_alertas(
     atendida: Optional[bool] = Query(None),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    # 7.5-hardening: Protección RBAC
+    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
 ):
     """
     Lista alertas paginadas con filtros opcionales.
@@ -168,7 +170,12 @@ def listar_alertas(
 
 
 @router.get("/{alerta_id}", response_model=dict)
-def get_alerta_detalle(alerta_id: int, db: Session = Depends(get_db)):
+def get_alerta_detalle(
+    alerta_id: int, 
+    db: Session = Depends(get_db),
+    # 7.5-hardening: Protección RBAC
+    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+):
     """
     Detalle completo de una alerta específica.
     
@@ -209,7 +216,8 @@ def get_alerta_detalle(alerta_id: int, db: Session = Depends(get_db)):
 def crear_alerta(
     alerta: AlertaCreate, 
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    # 7.5-hardening: Protección RBAC
+    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
 ):
     """
     Crear nueva alerta (endpoint público por ahora).
@@ -267,7 +275,8 @@ def marcar_alerta_atendida(
     alerta_id: int, 
     update: AlertaUpdate, 
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
+    # 7.5-hardening: Protección RBAC
+    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
 ):
     """
     Marcar alerta como atendida (endpoint público por ahora).

@@ -1,0 +1,8 @@
+feat: phase 7.5 hardening complete — gate approved, ready for phase 8
+
+- 7.5a: JWT/RBAC contracts unified across routers, SlowAPI rate limits, secure configs.
+- 7.5b: BackgroundTasks refactored to Celery. Endpoints upgraded to HTTP 202. Added tareas_async table and PG advisory locks for INP concurrency protection.
+- 7.5c: Refactored legacy psycopg2 to SQLAlchemy Core. Enforced municipio_id filters. Idempotent telemetry via UNIQUE and ON CONFLICT DO UPDATE.
+- 7.5d: Implemented JSON structured logging. Hardened Docker running under appuser (non-root), removed --reload, added 7 comprehensive healthchecks.
+- 7.5e: Test environment isolated without hardcoded secrets. Legacy F3/F4 test contracts updated to 202 async. SSPD reports gained immutability (sha256 + trigger lock). Test suite reached 105 passing.
+- 7.5f: Passed 18/18 final gate criteria and closed phase documentation.

@@ -1,22 +1,45 @@
 # Entorno virtual
 venv/
+env/
 
 # Variables sensibles
 .env
+.env.*
+*.pem
+*.key
 
-# Logs
+# Docker Volúmenes & Datos (CRÍTICO: No subir GBs de BD/Redis/Grafana)
+postgres/data/
+redis/data/
+grafana/data/
+reportes/
+backups/
+
+# Logs & Temporales
 logs/
-
-# Temporales
 tmp/
 output/
+*.log
 *.bin
 *.rpt
 
-# Python
+# Python & Tests
 __pycache__/
 *.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
 
-# OS
+# IDE & Editores
+.vscode/
+.idea/
+*.swp
+*~
 .DS_Store
 Thumbs.db
+
+# Artifacts generados por IA/IDE (mantener repo limpio)
+00-analisis-fase*.md

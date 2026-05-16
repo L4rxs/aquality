@@ -30,21 +30,29 @@ def test_client():
         yield c
 
 
-@pytest.fixture(scope="module")
-def token_admin(test_client):
-    """Token JWT de admin para endpoints protegidos."""
-    res = test_client.post(
-        "/api/v1/auth/login",
-        data={"username": "admin", "password": "admin123"},
-    )
-    if res.status_code != 200:
-        # Fallback credencial alternativa
-        res = test_client.post(
-            "/api/v1/auth/login",
-            data={"username": "admin", "password": "CambiaEstaContrasena2025!"},
-        )
-    assert res.status_code == 200, f"Login admin falló: {res.text}"
-    return res.json()["access_token"]
+@pytest.fixture(scope="session")
+def token_admin(client):
+    """Fixture local actualizado a credenciales efímeras 7.5"""
+    from api.core.database import SessionLocal
+    from api.core.security import hash_password
+    from sqlalchemy import text
+
+    test_user = "test_admin_75"
+    test_pass = "SecureTestPass75!"
+
+    with SessionLocal() as db:
+        rol_row = db.execute(text("SELECT id FROM roles WHERE nombre='admin' LIMIT 1")).fetchone()
+        rol_id = rol_row[0] if rol_row else 1
+        db.execute(text("""
+            INSERT INTO usuarios (rol_id, username, email, nombre_completo, hashed_password, activo)
+            VALUES (:rol_id, :user, :email, :nombre, :pwd, TRUE)
+            ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password, activo = TRUE
+        """), {"rol_id": rol_id, "user": test_user, "email": "test@admin.local", "nombre": "Test Admin 7.5", "pwd": hash_password(test_pass)})
+        db.commit()
+
+    resp = client.post("/api/v1/auth/login", data={"username": test_user, "password": test_pass})
+    assert resp.status_code == 200, f"Login admin falló: {resp.text}"
+    return resp.json()["access_token"]
 
 
 @pytest.fixture(scope="module")
@@ -314,16 +322,9 @@ class TestZeroRegressions:
 
     def test_zr_auth_login(self, test_client):
         """[F2] Login sigue funcionando."""
-        res = test_client.post(
-            "/api/v1/auth/login",
-            data={"username": "admin", "password": "admin123"},
-        )
-        if res.status_code != 200:
-            res = test_client.post(
-                "/api/v1/auth/login",
-                data={"username": "admin", "password": "CambiaEstaContrasena2025!"},
-            )
-        assert res.status_code == 200
+        login_data = {"username": "test_admin_75", "password": "SecureTestPass75!"}
+        res = test_client.post("/api/v1/auth/login", data=login_data)
+        assert res.status_code == 200, f"Login falló: {res.text}"
         assert "access_token" in res.json()
 
     def test_zr_red_nodos(self, test_client, auth):

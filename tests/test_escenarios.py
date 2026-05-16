@@ -319,16 +319,18 @@ class TestSimulacion:
             headers=_auth(admin_token),
         )
         assert resp_sim.status_code == 202
+        assert "task_id" in resp_sim.json()
+        assert "status_url" in resp_sim.json()
 
-        # Verificar estado post-simulación (será 'completado' o 'error', NUNCA 'simulando')
+        # Verificar estado post-simulación (Celery puede dejar 'simulando' de inmediato)
         esc_row = db.execute(
             text("SELECT estado FROM escenarios WHERE id = :id"),
             {"id": esc_id},
         ).fetchone()
         estado_actual = esc_row[0] if esc_row else "desconocido"
-        assert estado_actual in ("completado", "error"), (
-            f"Estado post-simulación inesperado: '{estado_actual}'. "
-            "BackgroundTasks en TestClient deben ejecutarse síncronamente."
+        # 7.5-hardening: Migración a Celery. El estado inmediato es 'simulando', no 'completado'.
+        assert estado_actual in ("simulando", "completado", "error"), (
+            f"Estado post-simulación inesperado: '{estado_actual}'. BackgroundTasks en TestClient deben ejecutarse síncronamente."
         )
 
         # Segundo intento: si completado → 400 (solo borrador/error permitidos)
@@ -455,10 +457,11 @@ class TestZeroRegressions:
 
     def test_auth_login_funciona(self, client):
         """POST /auth/login con credenciales válidas → 200 + access_token."""
-        resp = client.post(
-            "/api/v1/auth/login",
-            data={"username": "admin", "password": "admin123"},
-        )
+        # 7.5-hardening: Usa credenciales efímeras en lugar de admin legacy
+        resp = client.post("/api/v1/auth/login", data={
+            "username": "test_admin_75",
+            "password": "SecureTestPass75!"
+        })
         assert resp.status_code == 200
         assert "access_token" in resp.json()
 

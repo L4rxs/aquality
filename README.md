@@ -1,7 +1,7 @@
 # BlueMetrics - Gemelo Digital Hidráulico
 
 ## Plataforma de Gemelo Digital Hidráulico para Utilities de Agua
-**Versión 7.0 - Fase 7: Telemetría IoT/SCADA + Fusión Gemelo-Sensor**
+**Versión 7.5 - Fase 7.5: Hardening & Production Readiness**
 
 ---
 
@@ -36,6 +36,7 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Fase 5 — IA Predictiva:** Pipeline ETL para siembra y normalización, entrenamiento global de red neuronal N-HiTS (NeuralForecast) para predecir 24h, y cálculo de Matrix Profiles (STUMPY) para detectar anomalías diarias.
 - **Fase 6 — Balance Hídrico, Calidad y Reportes:** Balance IANC, cloro químico y edad con WNTR, reportes regulatorios en PDF descargable (ReportLab) e historial.
 - **Fase 7 — Telemetría IoT/SCADA:** Ingesta batch de sensores con validación física, agregación 5min (date_bin), fusión gemelo-sensor (LEFT JOIN LATERAL), alertas por desviación >15%, y limpieza automática.
+- **Fase 7.5 — Hardening y Readiness:** Preparación para producción con rate limits (SlowAPI), orquestación asíncrona segura (Celery 202 Accepted + polling), limpieza de psycopg2 (SQLAlchemy puro), telemetría idempotente, inmutabilidad de reportes SSPD y logging estructurado.
 
 ---
 
@@ -134,6 +135,14 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Endpoint Fusión (Fase 7B):** `GET /api/v1/telemetria/fusion/{nodo_id}?municipio_id=N` para consultar las últimas 24 ventanas de comparación medido vs simulado.
 - **Limpieza Automática (Fase 7B):** Tarea Celery diaria (3:00 AM) que elimina datos crudos > 7 días.
 - **Suite de Pruebas (Fase 7C):** 26 tests en `tests/test_fase7.py` cubriendo ingesta, schema, fusión, tareas Celery y zero regressions F1-F6.
+
+### Fase 7.5 — Hardening & Production Readiness ✅
+- **Seguridad (7.5a):** Rate limiting (SlowAPI), protección path traversal, JWT/RBAC uniforme en routers.
+- **Orquestación (7.5b):** Celery asíncrono con HTTP 202, tabla `tareas_async`, `pg_advisory_xact_lock` en PG.
+- **Gobierno de Datos (7.5c):** Migración total a SQLAlchemy Core, telemetría idempotente (ON CONFLICT), filtro estricto por `municipio_id`.
+- **Infraestructura (7.5d):** Healthcheck dinámico, logs JSON estructurados, Docker run as `appuser`, sin `--reload`.
+- **QA & Cumplimiento (7.5e):** Inmutabilidad de reportes SSPD (`sha256_hash`, trigger bloqueado), tests de concurrencia.
+- **Cierre de Release (7.5f):** Gate de validación superado (18/18).
 
 ---
 
@@ -439,7 +448,8 @@ docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/test_ia.py -v
 | test_ia.py | 17 | Fase 5 | ✅ |
 | test_fase6.py | 11 | Fase 6 | ✅ |
 | test_fase7.py | 26 | Fase 7 | ✅ |
-| **Total** | **104** | **F3-F7** | **100%** ✅ |
+| test_concurrencia.py | 1 | Fase 7.5 | ✅ |
+| **Total** | **105** | **F3-F7.5** | **100%** ✅ |
 
 ---
 
@@ -489,10 +499,11 @@ python src/main.py --check
 - ~~**Fase 5 — IA Predictiva**~~ ✅ N-HiTS para demanda 24h + STUMPY (Matrix Profiles) para anomalías
 - ~~**Fase 6 — Balance Hídrico + Calidad**~~ ✅ Calidad del agua + Reportes regulatorios SSPD (ReportLab) + 11 tests
 - ~~**Fase 7 — Telemetría IoT/SCADA**~~ ✅ Ingesta batch, agregación date_bin, fusión gemelo-sensor, alertas desviación + 26 tests
+- ~~**Fase 7.5 — Hardening & Readiness**~~ ✅ Tests aislados, idempotencia DB, asincronismo Celery completo, RBAC estricto, healthchecks y logs.
 - **Fase 8 — Optimización:** Análisis costo-beneficio de intervenciones
 
 ---
 
 ## Licencia
 Confidencial — Solo para uso interno.
-**BlueMetrics v7.0** — 2026.
+**BlueMetrics v7.5** — 2026.

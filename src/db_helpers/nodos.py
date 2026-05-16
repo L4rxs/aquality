@@ -1,13 +1,11 @@
 from typing import List, Dict
-from core.database import get_db_cursor
+from api.core.database import SessionLocal
+from sqlalchemy import text
 
 def obtener_por_municipio(municipio_id: int) -> List[Dict]:
-    """
-    Obtiene todos los nodos de un municipio incluyendo sus coordenadas 
-    extraídas de la geometría de PostGIS, ordenados por su identificador.
-    """
-    with get_db_cursor() as cursor:
-        query = """
+    """Obtiene todos los nodos de un municipio."""
+    with SessionLocal() as db:
+        query = text("""
             SELECT 
                 n.id, 
                 n.municipio_id, 
@@ -20,34 +18,28 @@ def obtener_por_municipio(municipio_id: int) -> List[Dict]:
                 (
                     SELECT rs.presion 
                     FROM resultados_simulacion rs 
-                    WHERE rs.nodo_id = n.id 
+                    WHERE rs.nodo_id = n.id AND rs.municipio_id = n.municipio_id
                     ORDER BY rs.timestamp DESC 
                     LIMIT 1
                 ) as presion_actual
             FROM nodos n
-            WHERE n.municipio_id = %s
+            WHERE n.municipio_id = :mun_id
             ORDER BY n.id;
-        """
-        cursor.execute(query, (municipio_id,))
-        return cursor.fetchall()
+        """)
+        results = db.execute(query, {"mun_id": municipio_id}).mappings().all()
+        return [dict(r) for r in results]
 
 def contar_por_municipio(municipio_id: int) -> int:
-    """
-    Cuenta el total de nodos existentes en un municipio determinado.
-    """
-    with get_db_cursor() as cursor:
-        query = "SELECT COUNT(*) as total FROM nodos WHERE municipio_id = %s;"
-        cursor.execute(query, (municipio_id,))
-        result = cursor.fetchone()
+    """Cuenta el total de nodos existentes en un municipio determinado."""
+    with SessionLocal() as db:
+        query = text("SELECT COUNT(*) as total FROM nodos WHERE municipio_id = :mun_id;")
+        result = db.execute(query, {"mun_id": municipio_id}).mappings().first()
         return result["total"] if result else 0
 
 def obtener_geojson_municipio(municipio_id: int) -> Dict:
-    """
-    Recupera los datos geográficos de los nodos de un municipio en formato GeoJSON FeatureCollection.
-    Construido puramente llamando a utilidades de PostGIS.
-    """
-    with get_db_cursor() as cursor:
-        query = """
+    """Recupera los datos geográficos de los nodos de un municipio en formato GeoJSON FeatureCollection."""
+    with SessionLocal() as db:
+        query = text("""
             SELECT json_build_object(
                 'type', 'FeatureCollection',
                 'features', COALESCE(json_agg(ST_AsGeoJSON(t.*)::json), '[]'::json)
@@ -61,21 +53,15 @@ def obtener_geojson_municipio(municipio_id: int) -> Dict:
                     (
                         SELECT rs.presion 
                         FROM resultados_simulacion rs 
-                        WHERE rs.nodo_id = n.id 
+                        WHERE rs.nodo_id = n.id AND rs.municipio_id = n.municipio_id
                         ORDER BY rs.timestamp DESC 
                         LIMIT 1
                     ) as presion_actual
                 FROM nodos n
-                WHERE n.municipio_id = %s AND n.geom IS NOT NULL
+                WHERE n.municipio_id = :mun_id AND n.geom IS NOT NULL
             ) as t;
-        """
-        cursor.execute(query, (municipio_id,))
-        result = cursor.fetchone()
-        
+        """)
+        result = db.execute(query, {"mun_id": municipio_id}).mappings().first()
         if result and result.get("feature_collection"):
             return result["feature_collection"]
-            
-        return {
-            "type": "FeatureCollection",
-            "features": []
-        }
+        return {"type": "FeatureCollection", "features": []}

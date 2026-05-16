@@ -30,7 +30,7 @@ import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -538,16 +538,15 @@ def obtener_escenario(
 )
 def simular_escenario(
     escenario_id: int,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ):
     """
     Disparar simulación del escenario en background.
 
-    El sistema:
-    1. Carga modelo base (.inp)
-    2. Crea copia temporal (tempfile)
+    El sistema usará Celery para lanzar el job pesado.
+
+    ⚠️ v7.5: Endpoint migrado a asíncrono. Use GET /tareas/{task_id} para polling.
     3. Aplica todas las modificaciones a la copia
     4. Simula AMBOS modelos con WNTR (EpanetSimulator)
     5. Calcula delta presión por nodo por hora
@@ -595,52 +594,67 @@ def simular_escenario(
     )
     db.commit()
 
-    # Disparar tarea en background
-    # Fase 4B implementará la task completa en api.tasks.scenarios
+    # Disparar tarea en Celery
     try:
-        from api.tasks.scenarios import run_scenario_simulation  # noqa: PLC0415
-
-        background_tasks.add_task(
-            run_scenario_simulation,
-            escenario_id=escenario_id,
-            municipio_id=esc[2],
-            municipio_codigo=esc[3],
-            usuario_id=current_user["id"],
+        from core.celery_app import celery_app
+        
+        # 7.5-hardening: Migración a Celery y tabla tareas_async
+        task = celery_app.send_task(
+            "api.tasks.scenarios.run_scenario_simulation",
+            kwargs={
+                "escenario_id": escenario_id,
+                "municipio_id": esc[2],
+                "municipio_codigo": esc[3],
+                "usuario_id": current_user["id"],
+            },
+            queue="simulacion"
         )
+        
+        # Registrar en tareas_async
+        db.execute(text("""
+            INSERT INTO tareas_async (id, tipo_tarea, referencia_id, municipio_id, estado)
+            VALUES (:id, 'escenario', :ref, :mun, 'PENDIENTE')
+        """), {"id": task.id, "ref": escenario_id, "mun": esc[2]})
+        db.commit()
+
         logger.info(
-            "Simulación encolada: escenario_id=%d municipio=%s usuario=%s",
+            "Simulación encolada en Celery: escenario_id=%d task_id=%s municipio=%s usuario=%s",
             escenario_id,
+            task.id,
             esc[3],
             current_user.get("username"),
         )
-    except ImportError:
-        # Fase 4B aún no implementada → revertir estado
+    except Exception as e:
+        # Revertir estado si falla el encolado
         db.execute(
             text("UPDATE escenarios SET estado = 'borrador' WHERE id = :id"),
             {"id": escenario_id},
         )
         db.commit()
-        logger.warning(
-            "api.tasks.scenarios no disponible aún (Fase 4B pendiente). "
-            "Escenario %d revertido a 'borrador'.",
+        logger.error(
+            "Error encolando tarea de simulación para escenario %d: %s",
             escenario_id,
+            str(e),
         )
         raise HTTPException(
             status_code=503,
             detail={
-                "detail": "Task de simulación no disponible aún (Fase 4B pendiente)",
-                "error_code": "SCENARIO_TASK_NOT_AVAILABLE",
-                "sugerencia": "Ejecutar Fase 4B para habilitar simulaciones",
+                "detail": "No se pudo encolar la simulación",
+                "error_code": "SCENARIO_TASK_ERROR"
             },
         )
 
     return JSONResponse(
         status_code=202,
+        headers={"X-Async-Migration": "7.5"},
         content={
             "mensaje": "Simulación iniciada en background",
             "escenario_id": escenario_id,
             "estado": "simulando",
-            "proximo_paso": f"Consultar GET /api/v1/escenarios/{escenario_id} en ~2-5 minutos",
+            "task_id": task.id,
+            "status_url": f"/api/v1/tareas/{task.id}",
+            "estimated_seconds": 900,
+            "proximo_paso": f"Consultar GET /api/v1/tareas/{task.id} en ~2-5 minutos",
         },
     )
 

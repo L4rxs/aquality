@@ -12,7 +12,7 @@ services:
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-bluemetrics}
       - POSTGRES_USER=${POSTGRES_USER:-bmuser}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-CambiaEstaContrasena2025!}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}
       - PGTZ=America/Bogota
       - TZ=America/Bogota
     networks:
@@ -31,6 +31,16 @@ services:
       - "6379:6379"
     networks:
       - bluemetrics-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   app:
     build:
@@ -41,7 +51,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - .:/app
+      - .:/app:cached          # :cached optimiza I/O en Windows/WSL2
       - ./reportes:/app/reportes
     depends_on:
       postgres:
@@ -50,21 +60,32 @@ services:
         condition: service_started
     env_file: .env
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-CambiaEstaContrasena2025!}@postgres:5432/${POSTGRES_DB:-bluemetrics}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
       - REDIS_URL=redis://redis:6379/0
       - TZ=America/Bogota
       - INP_DIR=/app/epanet/modelos
     networks:
       - bluemetrics-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
-  celery-worker:
+  # Worker general: tareas IA, balance, calidad, escenarios (thread-safe)
+  celery-general:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: bm_celery_worker
-    command: celery -A core.celery_app worker -Q celery,general,simulations,simulacion --loglevel=info --concurrency=2
+    container_name: bm_celery_general
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=celery,general --concurrency=4
     volumes:
-      - .:/app
+      - .:/app:cached          # :cached optimiza I/O en Windows/WSL2
       - ./reportes:/app/reportes
     depends_on:
       postgres:
@@ -73,12 +94,114 @@ services:
         condition: service_started
     env_file: .env
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-CambiaEstaContrasena2025!}@postgres:5432/${POSTGRES_DB:-bluemetrics}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
       - REDIS_URL=redis://redis:6379/0
       - INP_DIR=/app/epanet/modelos
     networks:
       - bluemetrics-net
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A src.core.celery_app inspect ping -d celery@$$HOSTNAME || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: always
+
+  # Worker dedicado WNTR: concurrency=1 garantiza thread-safety de simulaciones hidráulicas
+  celery-sim:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bm_celery_sim
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=simulacion --concurrency=1
+    volumes:
+      - .:/app:cached
+      - ./reportes:/app/reportes
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    env_file: .env
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
+      - REDIS_URL=redis://redis:6379/0
+      - INP_DIR=/app/epanet/modelos
+    networks:
+      - bluemetrics-net
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A src.core.celery_app inspect ping -d celery@$$HOSTNAME || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: always
+
+  # Celery Beat: scheduler centralizado — reemplaza SimulationScheduler en FastAPI
+  celery-beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bm_celery_beat
+    command: celery -A src.core.celery_app beat --loglevel=info --schedule=/tmp/celerybeat-schedule/schedule.db
+    volumes:
+      - .:/app:cached
+      - ./celery/beat-schedule:/tmp/celerybeat-schedule
+    depends_on:
+      - celery-general
+      - celery-sim
+    env_file: .env
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
+      - REDIS_URL=redis://redis:6379/0
+    networks:
+      - bluemetrics-net
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A src.core.celery_app beat --help || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: always
+
+  grafana:
+    image: grafana/grafana:10.2.0
+    container_name: bm-grafana
+    restart: always
+    env_file: .env
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD}
+    volumes:
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - bluemetrics-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   postgres_data:
