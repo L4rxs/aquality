@@ -2,7 +2,7 @@
 
 > **Última actualización:** 2026-05-14 15:03 (America/Bogota)
 
-## Versión Actual: v7.0 (Fase 7 — Telemetría IoT/SCADA Completada)
+## Versión Actual: v7.5 (Fase 7.5 — Hardening & Production Readiness Completada)
 
 ---
 
@@ -17,7 +17,8 @@
 | 5 | IA Predictiva (N-HiTS + STUMPY) | ✅ Completo |
 | 6 | Balance Hídrico + Calidad + Reportes + Grafana | ✅ Completo |
 | 6.5 | Parches Pre-Fase 7 (Infraestructura) | ✅ Completo |
-| **7** | **Telemetría IoT/SCADA + Fusión Gemelo-Sensor** | **✅ Completo** |
+| 7 | Telemetría IoT/SCADA + Fusión Gemelo-Sensor | ✅ Completo |
+| **7.5** | **Hardening & Production Readiness** | **✅ Completo** |
 
 ---
 
@@ -34,6 +35,15 @@
 
 ### 7C: Tests
 - `tests/test_fase7.py`: 26 tests (ingesta, schema, fusión, Celery, zero regressions F1-F6)
+
+---
+
+## 🔒 Fase 7.5 — Entregables (Hardening)
+
+- **Seguridad:** Rate limiting (SlowAPI), JWT/RBAC uniforme, variables de entorno inyectadas.
+- **Orquestación:** Migración total de BackgroundTasks a Celery asíncrono con HTTP 202.
+- **Gobierno de Datos:** Telemetría idempotente (ON CONFLICT), filtro restrictivo por municipio, SQLAlchemy puro.
+- **Infraestructura:** Healthcheck dinámico, inmutabilidad de reportes SSPD (trigger sha256), contenedores root-less.
 
 ---
 
@@ -73,8 +83,9 @@ tests/test_escenarios.py:   26 passed ✅
 tests/test_ia.py:           17 passed ✅
 tests/test_fase6.py:        11 passed ✅
 tests/test_fase7.py:        26 passed ✅
+tests/test_concurrencia.py:  1 passed ✅
 ─────────────────────────────────
-Total:                     104 passed ✅
+Total:                     105 passed ✅
 ```
 
 ---
