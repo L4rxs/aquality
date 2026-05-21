@@ -1,13 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../client';
-
-export interface KpiResumen {
-  ianc_global_pct: number;
-  presion_promedio_mca: number;
-  alertas_activas: number;
-  cloro_fuera_rango: number;
-  ultima_simulacion: string;
-}
+import type { KpiResumen } from '@/lib/types/hydraulic';
 
 export function useKpis() {
   return useQuery<KpiResumen>({
