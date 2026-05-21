@@ -4,6 +4,13 @@ from src.api.main import app
 
 client = TestClient(app)
 
+@pytest.fixture(autouse=True)
+def clear_module_client_cookies():
+    """Garantiza aislamiento de cookies en el TestClient local de este módulo."""
+    client.cookies.clear()
+    yield
+    client.cookies.clear()
+
 @pytest.fixture
 def token_admin():
     from api.core.database import SessionLocal

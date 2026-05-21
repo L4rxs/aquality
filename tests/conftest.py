@@ -21,6 +21,24 @@ def client():
         yield c
 
 
+@pytest.fixture(autouse=True)
+def clear_client_cookies(client):
+    """
+    Garantiza aislamiento de cookies HttpOnly entre tests.
+    
+    Problema resuelto: En Fase 7.5/8, el backend migró JWT a cookies HttpOnly.
+    Con scope="session", el TestClient retenía cookies de tests anteriores,
+    causando falsos negativos en tests que esperaban 401/403 (recibían 200 OK
+    porque el cliente ya estaba autenticado).
+    
+    Solución: Limpiar cookies antes Y después de cada test (autouse=True).
+    Mantiene performance de scope="session" sin contaminación cruzada.
+    """
+    client.cookies.clear()
+    yield
+    client.cookies.clear()
+
+
 @pytest.fixture(scope="session")
 def admin_token(client):
     """Crea un usuario admin de prueba efímero y retorna un token JWT válido."""
