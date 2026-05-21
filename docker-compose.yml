@@ -203,6 +203,59 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # COMENTADO — Fase 8 obsoleta, reemplazada por Fase 8.5 (Mapbox GL JS)
+  # Martin: servidor de vector tiles MVT desde PostGIS — Fase 8A (MVT overkill para ≤5 usuarios)
+  # martin:
+  #   image: maplibre/martin:latest
+  #   container_name: bm-martin
+  #   restart: always
+  #   env_file: .env
+  #   environment:
+  #     - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #   networks:
+  #     - bluemetrics-net
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:3000/"]
+  #     interval: 15s
+  #     timeout: 5s
+  #     retries: 3
+  #     start_period: 10s
+  #   logging:
+  #     driver: "json-file"
+  #     options:
+  #       max-size: "10m"
+  #       max-file: "3"
+
+  # COMENTADO — Fase 8 obsoleta, reemplazada por Fase 8.5
+  # Nginx: Servidor estático y reverse proxy para tiles — Fase 8A
+  # mapa-gerencia:
+  #   image: nginx:alpine
+  #   container_name: bm-mapa-gerencia
+  #   restart: always
+  #   ports:
+  #     - "8085:80"
+  #   volumes:
+  #     - ./frontend/gerencia/dist:/usr/share/nginx/html:ro
+  #     - ./frontend/gerencia/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+  #   depends_on:
+  #     - martin
+  #   networks:
+  #     - bluemetrics-net
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:80/"]
+  #     interval: 15s
+  #     timeout: 5s
+  #     retries: 3
+  #     start_period: 15s
+  #   logging:
+  #     driver: "json-file"
+  #     options:
+  #       max-size: "10m"
+  #       max-file: "3"
+
 volumes:
   postgres_data:
   grafana_data:
