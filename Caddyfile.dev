@@ -1,0 +1,7 @@
+app.local {
+    reverse_proxy localhost:8085
+}
+
+api.local {
+    reverse_proxy localhost:8000
+}

@@ -262,11 +262,9 @@ def authenticate_user(username: str, password: str) -> Optional[Dict[str, Any]]:
         }
 
 
-# =============================================================================
-# DEPENDENCY INJECTION (Para proteger endpoints)
-# =============================================================================
+from fastapi import Request
 
-async def get_current_user(token: str = Depends(oauth2_scheme)) -> Dict[str, Any]:
+async def get_current_user(request: Request) -> Dict[str, Any]:
     """
     Extrae usuario actual desde token JWT en request.
     
@@ -278,21 +276,32 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> Dict[str, Any
             return current_user  # {id, username, email, rol_id}
             
     Args:
-        token: Token extraído automáticamente del header 
-              Authorization: Bearer <token> por oauth2_scheme.
+        request: Objeto Request para leer cookies y headers.
               
     Returns:
         dict: Datos del usuario autenticado.
         
     Raises:
-        HTTPException: 401 si token inválido/expirado (via decode_token).
+        HTTPException: 401 si token inválido/expirado.
         HTTPException: 401 si usuario no encontrado o inactivo.
-        
-    Note:
-        Esta función es async porque FastAPI la ejecuta en event loop.
-        La BD query interna es síncrona (SessionLocal), lo cual es OK 
-        porque no bloquea el event loop significativamente (query rápido).
     """
+    # Intentar obtener token de la cookie
+    token = request.cookies.get("access_token")
+    
+    # Fallback al header Authorization para compatibilidad con tests
+    if not token:
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            token = auth_header.split(" ")[1]
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Not authenticated",
+                headers={"WWW-Authenticate": "Bearer"}
+            )
+    else:
+        if token.startswith("Bearer "):
+            token = token.split(" ")[1]
     # Decodificar token (lanza 401 si inválido)
     payload = decode_token(token)
     

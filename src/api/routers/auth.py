@@ -30,7 +30,7 @@ Descripción:
 
 from datetime import datetime
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field, EmailStr
 from sqlalchemy.orm import Session
@@ -43,9 +43,7 @@ from api.core.security import (
     hash_password
 )
 
-
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
-
 
 # =============================================================================
 # SCHEMAS PYDANTIC (Respuestas de Auth)
@@ -71,7 +69,6 @@ class TokenResponse(BaseModel):
         description="Datos básicos del usuario autenticado"
     )
 
-
 class UserResponse(BaseModel):
     """Schema para perfil de usuario (GET /me)."""
     
@@ -83,13 +80,11 @@ class UserResponse(BaseModel):
     rol_nombre: str
     ultimo_login: Optional[datetime]
 
-
 class ChangePasswordRequest(BaseModel):
     """Schema para cambio de contraseña (futuro)."""
     
     current_password: str = Field(..., min_length=8)
     new_password: str = Field(..., min_length=8, max_length=100)
-
 
 # =============================================================================
 # ENDPOINTS PÚBLICOS (Sin auth requerido)
@@ -97,6 +92,7 @@ class ChangePasswordRequest(BaseModel):
 
 @router.post("/login", response_model=TokenResponse, status_code=status.HTTP_200_OK)
 def login(
+    response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db)
 ):
@@ -153,6 +149,16 @@ def login(
         UPDATE usuarios SET ultimo_login = NOW() WHERE id = :uid
     """), {"uid": user_dict["id"]})
     db.commit()
+    
+    # Establecer JWT en cookie httpOnly
+    response.set_cookie(
+        key="access_token",
+        value=f"Bearer {access_token}",
+        httponly=True,
+        secure=False,  # En producción con HTTPS debería ser True
+        samesite="lax",
+        max_age=24 * 60 * 60
+    )
     
     # Retornar token + info usuario (sin password hash!)
     return TokenResponse(

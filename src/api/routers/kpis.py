@@ -25,6 +25,50 @@ RUTA_MODELO = "/app/ia/modelos/global_nhits"
 RUTA_SCALER = "/app/ia/modelos/scaler_global.pkl"
 
 
+class ResumenKpis(BaseModel):
+    presion_promedio_48h: list[dict]
+    ianc_por_sector: list[dict]
+    alertas_severidad: list[dict]
+    cloro_fuera_rango: list[dict]
+
+@router.get("/resumen", response_model=ResumenKpis)
+async def get_kpis_resumen(
+    municipio_id: int = Query(1),
+    _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"]))
+):
+    """
+    Stub para KPIs del Dashboard de Gerencia.
+    Devuelve datos mock para la Fase 8C.
+    """
+    return ResumenKpis(
+        presion_promedio_48h=[
+            {"hora": "00:00", "presion": 38.5},
+            {"hora": "04:00", "presion": 42.1},
+            {"hora": "08:00", "presion": 25.4},
+            {"hora": "12:00", "presion": 30.2},
+            {"hora": "16:00", "presion": 35.8},
+            {"hora": "20:00", "presion": 40.5},
+        ],
+        ianc_por_sector=[
+            {"sector": "Centro", "ianc": 0.15},
+            {"sector": "Norte", "ianc": 0.42},
+            {"sector": "Sur", "ianc": 0.08},
+            {"sector": "Oriente", "ianc": 0.25},
+        ],
+        alertas_severidad=[
+            {"name": "Crítica", "value": 3, "fill": "#ef4444"},
+            {"name": "Advertencia", "value": 12, "fill": "#f59e0b"},
+            {"name": "Info", "value": 45, "fill": "#3b82f6"},
+        ],
+        cloro_fuera_rango=[
+            {"dia": "Lun", "eventos": 2},
+            {"dia": "Mar", "eventos": 5},
+            {"dia": "Mie", "eventos": 0},
+            {"dia": "Jue", "eventos": 1},
+            {"dia": "Vie", "eventos": 8},
+        ]
+    )
+
 class PrediccionHora(BaseModel):
     hora: int
     demanda_ls: float

@@ -1,22 +1,31 @@
-; Filename: /app/epanet/modelos/san_carlos/red_activa.inp
+; Filename: /app/epanet/modelos/cienaga_de_oro/red_activa.inp
 ; WNTR: 1.2.0
-; Created: 2026-05-16 02:13:54
+; Created: 2026-05-22 01:20:55
 [TITLE]
-Red de Acueducto San Carlos - Modelo Realista Corregido 2026
+Red de Acueducto Ciénaga de Oro - Modelo Realista 2026
 
 [JUNCTIONS]
 ;ID                      Elevation       Demand Pattern                 
- N_CENTRO                          22             1.8 PAT_DOM                    ;
- N_EL_CARMEN                     21.5             1.6 PAT_DOM                    ;
- N_SAN_JOSE                      20.8             1.3 PAT_DOM                    ;
- N_LA_ESPERANZA                    21             1.4 PAT_DOM                    ;
- N_SANTA_TERESA                  22.5             1.1 PAT_DOM                    ;
- N_20_DE_JULIO                     20             1.3 PAT_DOM                    ;
- N_SAN_MARTIN                    21.8             1.4 PAT_DOM                    ;
- N_NUEVO_HORIZONTE               19.8             1.1 PAT_DOM                    ;
- N_EL_PROGRESO                   22.2             0.5 PAT_COM                    ;
- N_COMERCIAL1                      21             0.6 PAT_COM                    ;
- ENTRADA_RED                       21               0                            ;
+ N_CENTRO                        14.5               6 PAT_DOM                    ;
+ N_PRADERA                       14.2             4.5 PAT_DOM                    ;
+ N_SAN_MARTIN                    14.8               4 PAT_DOM                    ;
+ N_ESPERANZA                       14             4.8 PAT_DOM                    ;
+ N_CARMEN                        14.6             3.5 PAT_DOM                    ;
+ N_SAN_JOSE                      14.3             3.8 PAT_DOM                    ;
+ N_SANTA_ANA                     14.1             3.2 PAT_DOM                    ;
+ N_UNION                         14.7               5 PAT_DOM                    ;
+ N_BELLA_VISTA                   13.8               4 PAT_DOM                    ;
+ N_MIRAFLORES                    14.4             3.2 PAT_DOM                    ;
+ N_PROGRESO                      14.9               3 PAT_DOM                    ;
+ N_20_JULIO                      13.9             3.5 PAT_DOM                    ;
+ N_SANTA_TERESA                  14.2             2.8 PAT_COM                    ;
+ N_NUEVO_HORIZONTE               13.5             2.5 PAT_DOM                    ;
+ N_SINAI                         15.2             2.3 PAT_COM                    ;
+ N_PAZ                           13.7             2.8 PAT_DOM                    ;
+ N_PARAISO                       13.5             2.3 PAT_DOM                    ;
+ N_COMERCIAL1                    14.5             5.5 PAT_COM                    ;
+ N_COMERCIAL2                    14.3               5 PAT_COM                    ;
+ ENTRADA_RED                       14               0                            ;
  PTAP_CERETE                       15               0                            ;
 
 [RESERVOIRS]
@@ -25,25 +34,39 @@ Red de Acueducto San Carlos - Modelo Realista Corregido 2026
 
 [TANKS]
 ;ID                              Elevation           Init Level            Min Level            Max Level             Diameter           Min Volume Volume Curve         Overflow            
- TANQUE_SAN_CARLOS                 42             4.5             1.5             5.5              14               0                                             ;
+ TANQUE_CIENAGA                    30               4             0.5             4.5              18               0                                             ;
 
 [PIPES]
 ;ID                   Node1                Node2                              Length             Diameter            Roughness           Minor Loss               Status
- P_IMPULSION          PTAP_CERETE          TANQUE_SAN_CARLOS              18000             250             130               0                 Open   ;
- P_SALIDA_TANQUE      TANQUE_SAN_CARLOS    ENTRADA_RED                      100             250             140               0                 Open   ;
- P_ANILLO1_1          ENTRADA_RED          N_CENTRO                         250             200             140               0                 Open   ;
- P_ANILLO1_2          ENTRADA_RED          N_EL_CARMEN                      300             200             140               0                 Open   ;
- P_ANILLO1_3          N_CENTRO             N_SAN_JOSE                       280             200             140               0                 Open   ;
- P_ANILLO1_4          N_EL_CARMEN          N_LA_ESPERANZA                   260             200             140               0                 Open   ;
- P_ANILLO1_5          N_SAN_JOSE           N_SANTA_TERESA                   320             200             140               0                 Open   ;
- P_ANILLO1_6          N_LA_ESPERANZA       N_20_DE_JULIO                    290             200             140               0                 Open   ;
- P_ANILLO1_7          N_SANTA_TERESA       N_SAN_MARTIN                     280             200             140               0                 Open   ;
- P_ANILLO1_8          N_20_DE_JULIO        N_NUEVO_HORIZONTE                310             200             140               0                 Open   ;
- P_RED01              N_SAN_MARTIN         N_EL_PROGRESO                    250             150             130               0                 Open   ;
- P_RED02              N_NUEVO_HORIZONTE    N_COMERCIAL1                     270             150             130               0                 Open   ;
- P_RED03              N_COMERCIAL1         N_EL_PROGRESO                    300             150             130               0                 Open   ;
- P_RED04              N_CENTRO             N_COMERCIAL1                     320             150             130               0                 Open   ;
- P_RED05              N_20_DE_JULIO        N_SAN_MARTIN                     350             150             130               0                 Open   ;
+ P_IMPULSION_PRINCIPAL PTAP_CERETE          TANQUE_CIENAGA                 21100             500             130               0                 Open   ;
+ P_SALIDA_TANQUE      TANQUE_CIENAGA       ENTRADA_RED                      150             400             140               0                 Open   ;
+ P_ANILLO1_1          ENTRADA_RED          N_CENTRO                         350             300             140               0                 Open   ;
+ P_ANILLO1_2          ENTRADA_RED          N_PRADERA                        400             300             140               0                 Open   ;
+ P_ANILLO1_3          N_CENTRO             N_SAN_MARTIN                     380             250             140               0                 Open   ;
+ P_ANILLO1_4          N_PRADERA            N_ESPERANZA                      420             250             140               0                 Open   ;
+ P_ANILLO1_5          N_SAN_MARTIN         N_CARMEN                         360             250             140               0                 Open   ;
+ P_ANILLO1_6          N_ESPERANZA          N_SAN_JOSE                       390             250             140               0                 Open   ;
+ P_ANILLO1_7          N_CENTRO             N_UNION                          450             250             140               0                 Open   ;
+ P_ANILLO1_8          N_PRADERA            N_SANTA_ANA                      410             250             140               0                 Open   ;
+ P_ANILLO2_1          N_CARMEN             N_PROGRESO                       300             200             135               0                 Open   ;
+ P_ANILLO2_2          N_SAN_JOSE           N_MIRAFLORES                     330             200             135               0                 Open   ;
+ P_ANILLO2_3          N_UNION              N_BELLA_VISTA                    370             250             140               0                 Open   ;
+ P_ANILLO2_4          N_SANTA_ANA          N_20_JULIO                       340             200             135               0                 Open   ;
+ P_ANILLO2_5          N_CENTRO             N_COMERCIAL1                     380             200             135               0                 Open   ;
+ P_RED01              N_SAN_MARTIN         N_SAN_JOSE                       420             200             135               0                 Open   ;
+ P_RED02              N_ESPERANZA          N_CARMEN                         390             200             135               0                 Open   ;
+ P_RED03              N_UNION              N_SAN_JOSE                       480             200             135               0                 Open   ;
+ P_RED04              N_BELLA_VISTA        N_20_JULIO                       310             200             135               0                 Open   ;
+ P_RED05              N_MIRAFLORES         N_NUEVO_HORIZONTE                280             200             135               0                 Open   ;
+ P_RED06              N_PROGRESO           N_SANTA_TERESA                   300             200             135               0                 Open   ;
+ P_RED07              N_20_JULIO           N_PAZ                            320             200             135               0                 Open   ;
+ P_RED08              N_SANTA_TERESA       N_COMERCIAL1                     260             200             135               0                 Open   ;
+ P_RED09              N_COMERCIAL1         N_COMERCIAL2                     250             200             135               0                 Open   ;
+ P_RED10              N_PAZ                N_PARAISO                        290             150             135               0                 Open   ;
+ P_RED11              N_NUEVO_HORIZONTE    N_SINAI                          350             150             135               0                 Open   ;
+ P_RED12              N_MIRAFLORES         N_PROGRESO                       360             200             135               0                 Open   ;
+ P_RED13              N_BELLA_VISTA        N_PAZ                            420             200             135               0                 Open   ;
+ P_RED14              N_SINAI              N_COMERCIAL2                     310             150             135               0                 Open   ;
 
 [PUMPS]
 ;ID                   Node1                Node2                Properties          
@@ -64,38 +87,40 @@ Red de Acueducto San Carlos - Modelo Realista Corregido 2026
 [PATTERNS]
 ;ID        Multipliers
 
-PAT_DOM 0.600000 0.400000 0.300000 0.300000 0.400000 0.700000
-PAT_DOM 1.000000 1.200000 1.200000 1.200000 1.200000 1.300000
-PAT_DOM 1.400000 1.300000 1.300000 1.200000 1.300000 1.400000
-PAT_DOM 1.500000 1.500000 1.400000 1.100000 0.900000 0.700000
+PAT_DOM 0.600000 0.400000 0.300000 0.300000 0.400000 0.800000
+PAT_DOM 1.200000 1.600000 1.500000 1.300000 1.200000 1.100000
+PAT_DOM 1.100000 1.200000 1.300000 1.200000 1.400000 1.600000
+PAT_DOM 1.800000 1.900000 1.700000 1.300000 1.000000 0.800000
 
 PAT_COM 0.200000 0.100000 0.100000 0.100000 0.200000 0.500000
-PAT_COM 0.900000 1.200000 1.300000 1.300000 1.300000 1.200000
-PAT_COM 1.200000 1.100000 1.000000 0.900000 0.800000 0.700000
+PAT_COM 0.900000 1.300000 1.500000 1.500000 1.400000 1.300000
+PAT_COM 1.300000 1.200000 1.100000 1.000000 0.900000 0.800000
 PAT_COM 0.700000 0.600000 0.500000 0.400000 0.300000 0.200000
 
 [CURVES]
 ;ID         X-Value      Y-Value     
 ;PUMP: CURVA_BOMBA_01
- CURVA_BOMBA_01     0.000000    70.000000   ;
- CURVA_BOMBA_01    10.000000    67.000000   ;
- CURVA_BOMBA_01    20.000000    60.000000   ;
- CURVA_BOMBA_01    30.000000    50.000000   ;
- CURVA_BOMBA_01    40.000000    35.000000   ;
- CURVA_BOMBA_01    50.000000    20.000000   ;
+ CURVA_BOMBA_01     0.000000    95.000000   ;
+ CURVA_BOMBA_01    20.000000    92.000000   ;
+ CURVA_BOMBA_01    40.000000    84.000000   ;
+ CURVA_BOMBA_01    60.000000    72.000000   ;
+ CURVA_BOMBA_01    75.000000    60.000000   ;
+ CURVA_BOMBA_01    90.000000    45.000000   ;
+ CURVA_BOMBA_01   100.000000    30.000000   ;
+ CURVA_BOMBA_01   110.000000    20.000000   ;
 
 
 [CONTROLS]
 
 [RULES]
 RULE 1
- IF Tank TANQUE_SAN_CARLOS level >= 5.3
+ IF Tank TANQUE_CIENAGA level >= 4.3
  THEN Pump BOMBA_PTAP status = CLOSED
  PRIORITY 1
  ; end of rule
 
 RULE 2
- IF Tank TANQUE_SAN_CARLOS level <= 2
+ IF Tank TANQUE_CIENAGA level <= 1
  THEN Pump BOMBA_PTAP status = OPEN
  PRIORITY 1
  ; end of rule
@@ -156,20 +181,29 @@ TOLERANCE            0.01
 
 [COORDINATES]
 ;Node      X-Coord    Y-Coord   
-N_CENTRO          -75.697000000          8.797000000
-N_EL_CARMEN        -75.699000000          8.796000000
-N_SAN_JOSE        -75.696000000          8.798000000
-N_LA_ESPERANZA        -75.700000000          8.797000000
-N_SANTA_TERESA        -75.695000000          8.799000000
-N_20_DE_JULIO        -75.701000000          8.798000000
-N_SAN_MARTIN        -75.694000000          8.800000000
-N_NUEVO_HORIZONTE        -75.702000000          8.799000000
-N_EL_PROGRESO        -75.693000000          8.801000000
-N_COMERCIAL1        -75.697000000          8.800000000
-ENTRADA_RED        -75.698000000          8.796000000
-PTAP_CERETE        -75.866000000          8.879000000
-RIO_SINU          -75.868000000          8.877000000
-TANQUE_SAN_CARLOS        -75.698000000          8.795000000
+N_CENTRO          -75.617000000          8.878500000
+N_PRADERA         -75.618500000          8.879500000
+N_SAN_MARTIN        -75.616000000          8.879000000
+N_ESPERANZA        -75.618000000          8.881000000
+N_CARMEN          -75.615000000          8.880500000
+N_SAN_JOSE        -75.614000000          8.878000000
+N_SANTA_ANA        -75.616500000          8.882000000
+N_UNION           -75.619000000          8.876000000
+N_BELLA_VISTA        -75.620000000          8.875000000
+N_MIRAFLORES        -75.613000000          8.877000000
+N_PROGRESO        -75.614500000          8.883000000
+N_20_JULIO        -75.619500000          8.873000000
+N_SANTA_TERESA        -75.616000000          8.884000000
+N_NUEVO_HORIZONTE        -75.612000000          8.876500000
+N_SINAI           -75.611000000          8.879000000
+N_PAZ             -75.620500000          8.872000000
+N_PARAISO         -75.618000000          8.871000000
+N_COMERCIAL1        -75.617500000          8.885000000
+N_COMERCIAL2        -75.615500000          8.886000000
+ENTRADA_RED        -75.618000000          8.878000000
+PTAP_CERETE        -75.622000000          8.876000000
+RIO_SINU          -75.625000000          8.874000000
+TANQUE_CIENAGA        -75.619000000          8.877000000
 
 [VERTICES]
 ;Link      X-Coord    Y-Coord   

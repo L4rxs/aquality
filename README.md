@@ -1,7 +1,7 @@
 # BlueMetrics - Gemelo Digital Hidráulico
 
 ## Plataforma de Gemelo Digital Hidráulico para Utilities de Agua
-**Versión 7.5 - Fase 7.5: Hardening & Production Readiness**
+**Versión 8.5 - Fase 8.5: Plataforma Web React & Arquitectura Hub & Spoke**
 
 ---
 
@@ -44,24 +44,24 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│                    DOCKER COMPOSE STACK (7 servicios)                 │
+│                    DOCKER COMPOSE STACK (9 servicios)                 │
 ├──────────────────────────────────────────────────────────────────────┤
 │                                                                      │
 │  ┌──────────────┐     ┌──────────────┐       ┌──────────────┐        │
-│  │   FastAPI    │────>│ Redis Broker │<──────│celery-general│        │
-│  │  (17 endpts) │     └──────┬───────┘       │ (concurr=4)  │        │
-│  └──────┬───────┘            │               └──────────────┘        │
-│         │                    │               ┌──────────────┐        │
-│  Sensores IoT/SCADA          │               │  celery-sim  │        │
-│   POST /ingesta    ──────>   │               │ (concurr=1)  │        │
-│         │             ┌──────▼───────┐       └──────────────┘        │
-│         └────────────>│  PostgreSQL  │       ┌──────────────┐        │
-│                       │  + PostGIS   │       │ celery-beat  │        │
-│  ┌──────────────┐     │  (22 tablas) │       │  (scheduler) │        │
-│  │  CSV Factur. │     └──────────────┘       └──────────────┘        │
-│  │  + What-If   │                            ┌──────────────┐        │
-│  └──────────────┘                            │   Grafana    │        │
+│  │    Nginx     │────>│   FastAPI    │────>│ Redis Broker │        │
+│  │ (Frontend UI)│     │  (17 endpts) │     └──────┬───────┘        │
+│  └──────┬───────┘     └──────┬───────┘            │                │
+│         │                    │               ┌────▼─────────┐        │
+│         v                    v               │ Celery Worker│        │
+│  ┌──────────────┐     ┌──────────────┐       │  (General &  │        │
+│  │    Martin    │     │  PostgreSQL  │       │  Simulación) │        │
+│  │ (MVT Server) │────>│  + PostGIS   │       └──────────────┘        │
+│  └──────────────┘     │  (22 tablas) │       ┌──────────────┐        │
+│                       └──────────────┘       │ Celery Beat  │        │
 │                                              └──────────────┘        │
+│  ┌──────────────┐                            ┌──────────────┐        │
+│  │  CSV Factur. │                            │   Grafana    │        │
+│  └──────────────┘                            └──────────────┘        │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -143,6 +143,22 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Infraestructura (7.5d):** Healthcheck dinámico, logs JSON estructurados, Docker run as `appuser`, sin `--reload`.
 - **QA & Cumplimiento (7.5e):** Inmutabilidad de reportes SSPD (`sha256_hash`, trigger bloqueado), tests de concurrencia.
 - **Cierre de Release (7.5f):** Gate de validación superado (18/18).
+
+### Fase 8 — Dashboards Gerenciales & UI Comercial ✅
+- **Arquitectura Frontend:** SPA en React 18 con Vite + TypeScript. Gestión de estado híbrida con Context API (Auth) y React Query (Datos).
+- **UX/UI Branding:** Sistema de diseño Tailwind v4 (colores primarios/secundarios estrictos), componentes modulares, Responsive Grid.
+- **MapLibre GL & MVT:** Integración de MapLibre GL JS y deck.gl servidos directamente desde PostGIS a través del servidor Martin (MVT Tiles) en el puerto interno 3000.
+- **Seguridad HttpOnly:** Reemplazo total de `localStorage` para JWT; ahora Nginx orquesta los endpoints de API inyectando y retransmitiendo la cookie `HttpOnly` para mitigar ataques XSS.
+- **Testing E2E (Playwright):** Cobertura exhaustiva del flujo de usuario (Login → Map → Dashboard KPI) ejecutándose en pipelines nativos contra el bundle optimizado (54KB gzip).
+
+### Fase 8.5 — Plataforma Web React & Arquitectura Hub & Spoke ✅
+- **Arquitectura Hub & Spoke:** Estructura SPA modular y de alto rendimiento. Dashboard principal ("Hub") con widgets KPI (presión, IANC, cloro, alertas) con estética glassmorphic premium, y 4 vistas satélites ("Spokes") completamente funcionales y tipadas.
+- **Visualización Cartográfica Mapbox GL JS:** Mapa interactivo en tiempo real con controles dinámicos de capas (Nodos, Tuberías, Embalses, Tanques).
+- **Estilo Cartográfico Data-Driven:** Interpolación dinámica de la presión en nodos (`interpolate` en Mapbox), pintando degradados de color en tiempo real para detección visual inmediata de anomalías de presión.
+- **Inicialización Robusta & Tipado Estricto:** Tipado completo de GeoJSON (`@types/geojson`) y Mapbox (`@types/mapbox-gl`). Gestión segura del ciclo de vida del mapa con inicialización perezosa (`useRef` + `useEffect`) evitando memory leaks y errores en Hot Module Replacement.
+- **React State & TanStack Query:** Gestión de estado global de interfaz persistente usando Zustand (`uiStore.ts`). 6 custom hooks optimizados (`useKpis`, `useEscenarios`, `useInteligencia`, `useCalibraciones`, `useAlertas`, `useRedHidraulica`) para inyectar datos del backend FastAPI de manera reactiva.
+- **Seguridad de Sesión & Robustez:** Cliente Axios configurado con `withCredentials: true` para transmisión segura de cookies HttpOnly JWT. Adaptadores custom en el frontend para mapear datos del backend sin excepciones en tiempo de ejecución.
+- **Infraestructura de Contenedores:** Reconfiguración de healthchecks en Docker Compose (usando Python nativo en lugar de curl) y resolución de conflictos de puertos con Grafana en localhost.
 
 ---
 
@@ -500,10 +516,12 @@ python src/main.py --check
 - ~~**Fase 6 — Balance Hídrico + Calidad**~~ ✅ Calidad del agua + Reportes regulatorios SSPD (ReportLab) + 11 tests
 - ~~**Fase 7 — Telemetría IoT/SCADA**~~ ✅ Ingesta batch, agregación date_bin, fusión gemelo-sensor, alertas desviación + 26 tests
 - ~~**Fase 7.5 — Hardening & Readiness**~~ ✅ Tests aislados, idempotencia DB, asincronismo Celery completo, RBAC estricto, healthchecks y logs.
-- **Fase 8 — Optimización:** Análisis costo-beneficio de intervenciones
+- ~~**Fase 8 — Dashboards Gerenciales & UI**~~ ✅ Integración MapLibre GL, servidor Martin MVT, React Frontend + Vite, y Nginx (Zero Regressions).
+- ~~**Fase 8.5 — Plataforma Web Hub & Spoke**~~ ✅ Arquitectura React 18, Mapbox GL JS interactivo, integración TanStack Query y persistencia Zustand.
+- **Fase 9 — Producción y Escalabilidad:** CI/CD, monitoreo avanzado y despliegue multi-tenant.
 
 ---
 
 ## Licencia
 Confidencial — Solo para uso interno.
-**BlueMetrics v7.5** — 2026.
+**BlueMetrics v8.5** — 2026.

@@ -8,6 +8,13 @@ const apiClient = axios.create({
     'Content-Type': 'application/json',
   },
 });
+// Interceptor para agregar automáticamente el prefijo /api/v1 a solicitudes relativas
+apiClient.interceptors.request.use((config) => {
+  if (config.url && !config.url.startsWith('http') && !config.url.startsWith('/api/v1')) {
+    config.url = `/api/v1${config.url.startsWith('/') ? '' : '/'}${config.url}`;
+  }
+  return config;
+});
 
 // Interceptor para logging en desarrollo
 if (import.meta.env.DEV) {

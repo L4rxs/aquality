@@ -17,7 +17,13 @@ const queryClient = new QueryClient({
   },
 });
 
+import { LoginView } from '@/features/auth/LoginView';
+
 const router = createBrowserRouter([
+  {
+    path: '/login',
+    element: <LoginView />,
+  },
   {
     path: '/',
     element: <AppLayout />,
@@ -31,6 +37,7 @@ const router = createBrowserRouter([
     ],
   },
 ]);
+
 
 function App() {
   return (

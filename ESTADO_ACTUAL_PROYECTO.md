@@ -1,8 +1,8 @@
 # 📊 Estado Actual del Proyecto — BlueMetrics Digital Twin
 
-> **Última actualización:** 2026-05-14 15:03 (America/Bogota)
+> **Última actualización:** 2026-05-22 17:15 (America/Bogota)
 
-## Versión Actual: v7.5 (Fase 7.5 — Hardening & Production Readiness Completada)
+## Versión Actual: v8.5 (Fase 8.5 — Plataforma Web React & Arquitectura Hub & Spoke Completada)
 
 ---
 
@@ -18,7 +18,9 @@
 | 6 | Balance Hídrico + Calidad + Reportes + Grafana | ✅ Completo |
 | 6.5 | Parches Pre-Fase 7 (Infraestructura) | ✅ Completo |
 | 7 | Telemetría IoT/SCADA + Fusión Gemelo-Sensor | ✅ Completo |
-| **7.5** | **Hardening & Production Readiness** | **✅ Completo** |
+| 7.5 | Hardening & Production Readiness | ✅ Completo |
+| 8.0 | Dashboards Gerenciales, MVT (Martin) y React UI | ✅ Completo |
+| **8.5** | **Plataforma Web React & Arquitectura Hub & Spoke** | **✅ Completo** |
 
 ---
 
@@ -40,10 +42,36 @@
 
 ## 🔒 Fase 7.5 — Entregables (Hardening)
 
-- **Seguridad:** Rate limiting (SlowAPI), JWT/RBAC uniforme, variables de entorno inyectadas.
+- **Seguridad:** Rate limiting (SlowAPI), protección path traversal, JWT/RBAC uniforme en routers.
 - **Orquestación:** Migración total de BackgroundTasks a Celery asíncrono con HTTP 202.
 - **Gobierno de Datos:** Telemetría idempotente (ON CONFLICT), filtro restrictivo por municipio, SQLAlchemy puro.
 - **Infraestructura:** Healthcheck dinámico, inmutabilidad de reportes SSPD (trigger sha256), contenedores root-less.
+
+---
+
+## 💻 Fase 8.5 — Entregables (Plataforma Web & Hub & Spoke)
+
+### 8.5a: Frontend Scaffolding & Hub-and-Spoke UI
+- **React SPA:** Estructura en React 18 + Vite + TS con Tailwind v4.
+- **Hub & Spoke Routing:** Enrutamiento modular en [App.tsx](file:///c:/Users/victo/Videos/gemelo-hidraulico/frontend/bluemetrics-web/src/App.tsx) con dashboard central ("Hub") y 4 vistas de detalle ("Spokes").
+- **Dashboard Hub Premium:** Widgets de KPIs gerenciales con estética de vidriomorfismo (glassmorphism) en [DashboardView.tsx](file:///c:/Users/victo/Videos/gemelo-hidraulico/frontend/bluemetrics-web/src/features/dashboard/DashboardView.tsx) mostrando:
+  - Presión Promedio 48h (Gráfico de área suave)
+  - Índice de Agua No Contabilizada (IANC) por Sector (Barras)
+  - Distribución de Alertas por Severidad (Donut circular)
+  - Eventos de Cloro fuera de rango (Gráfico de líneas)
+
+### 8.5b: Mapbox Hub & Data-Driven Visuals
+- **Interactive Map:** Contenedor de mapa interactivo en [MapContainer.tsx](file:///c:/Users/victo/Videos/gemelo-hidraulico/frontend/bluemetrics-web/src/features/dashboard/MapContainer.tsx).
+- **Control de Capas (Layers):** Filtros visuales dinámicos para Nodos, Tuberías, Embalses y Tanques.
+- **Estilos Data-Driven:** Interpolación dinámica de color y tamaño en nodos basados en presión física (`interpolate` de Mapbox GL JS).
+- **Ciclo de vida seguro:** Inicialización perezosa (lazy) con `useRef` + `useEffect` previniendo memory leaks y crashes durante Hot Module Replacement (HMR).
+
+### 8.5c: Data Flow, SimulationEngine & Session Security
+- **Zustand UI Store:** Persistencia del estado global (municipio activo, selección de nodo/tubería, slider de tiempo, capas activas) en [uiStore.ts](file:///c:/Users/victo/Videos/gemelo-hidraulico/frontend/bluemetrics-web/src/store/uiStore.ts).
+- **TanStack Query (Hooks reactivos):** 6 hooks optimizados en `frontend/bluemetrics-web/src/hooks/` (`useKpis`, `useEscenarios`, `useInteligencia`, `useCalibraciones`, `useAlertas`, `useRedHidraulica`).
+- **Axios con HttpOnly:** Configuración nativa de seguridad (`withCredentials: true`) en [client.ts](file:///c:/Users/victo/Videos/gemelo-hidraulico/frontend/bluemetrics-web/src/lib/api/client.ts) para proteger JWT contra XSS.
+- **SimulationEngine:** Motor híbrido con polling HTTP 202 (2s × 30 intentos) contra el backend y fallback simulado local (WasmEngine).
+- **Aislamiento en Tests:** Fix en `tests/conftest.py` para limpiar cookies HttpOnly entre ejecuciones de Pytest, garantizando que los 105 tests pasen en verde de forma consistente.
 
 ---
 
@@ -90,6 +118,6 @@ Total:                     105 passed ✅
 
 ---
 
-## ⏭️ Próximo: Fase 8 — Optimización
+## ⏭️ Próximo: Fase 9 — Producción y Escalabilidad
 
-> Análisis costo-beneficio de intervenciones. Pendiente de definición de alcance.
+> Despliegue en entornos productivos, on-boarding de municipios y configuración de pipelines CI/CD.

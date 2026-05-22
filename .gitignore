@@ -43,3 +43,4 @@ Thumbs.db
 
 # Artifacts generados por IA/IDE (mantener repo limpio)
 00-analisis-fase*.md
+lightning_logs/
