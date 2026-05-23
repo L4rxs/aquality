@@ -1,0 +1,67 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info
+dist
+build
+.eggs
+.venv
+venv
+ENV
+env
+
+# Tests
+tests/
+.pytest_cache
+.coverage
+htmlcov
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# Docker
+docker-compose*.yml
+Dockerfile*
+.dockerignore
+
+# Documentación
+*.md
+docs/
+.agents/
+
+# Logs y temporales
+*.log
+*.sql.backup
+temp.*
+*.bak
+
+# Frontend (se construye en stage separado)
+frontend/bluemetrics-web/node_modules
+frontend/bluemetrics-web/.vite
+
+# Secrets
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Artefactos pesados del repo
+backup.sql
+pre_demo_v8.sql
+*.inp.backup

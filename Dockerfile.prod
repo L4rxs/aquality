@@ -1,0 +1,108 @@
+# ═══════════════════════════════════════════════════════════════
+# BlueMetrics v9.0.0 — Dockerfile Producción
+# ═══════════════════════════════════════════════════════════════
+# Multi-stage build para imagen optimizada
+# Sin --reload, sin herramientas de desarrollo, usuario no-root
+# ═══════════════════════════════════════════════════════════════
+
+# ── STAGE 1: Builder (compilación de dependencias) ────────────
+FROM python:3.11-slim-bookworm as builder
+
+WORKDIR /build
+
+# Paquetes de sistema para compilar dependencias Python
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libgomp1 \
+    libgdal-dev \
+    gdal-bin \
+    libproj-dev \
+    proj-data \
+    proj-bin \
+    libgeos-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copiar requirements primero (layer caching)
+COPY requirements.txt .
+
+# Instalar dependencias en directorio aislado
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+
+# ── STAGE 2: Frontend Builder ─────────────────────────────────
+FROM node:20-alpine as frontend-builder
+
+WORKDIR /frontend-build
+
+# Copiar package files primero (layer caching)
+COPY frontend/bluemetrics-web/package*.json ./
+
+# Instalar dependencias frontend
+RUN npm ci --no-audit --no-fund
+
+# Copiar código fuente frontend
+COPY frontend/bluemetrics-web/ ./
+
+# Build de producción
+RUN npm run build
+
+# ── STAGE 3: Runtime (imagen final) ──────────────────────────
+FROM python:3.11-slim-bookworm as runtime
+
+LABEL maintainer="BlueMetrics <dev@bluemetrics.co>"
+LABEL version="9.0.0"
+LABEL description="BlueMetrics - Gemelo Digital Hidráulico"
+
+WORKDIR /app
+
+# Paquetes de runtime mínimos (sin build-essential)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgomp1 \
+    libgdal32 \
+    gdal-bin \
+    libproj25 \
+    proj-data \
+    libgeos-c1v5 \
+    curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -r appuser \
+    && useradd -r -g appuser -d /app -s /sbin/nologin appuser
+
+# Copiar dependencias Python desde builder
+COPY --from=builder /install /usr/local
+
+# Copiar código backend
+COPY src/ ./src/
+COPY sql/ ./sql/
+COPY requirements.txt .
+
+# Copiar frontend build desde frontend-builder
+COPY --from=frontend-builder /frontend-build/dist ./frontend/dist
+
+# Crear directorios de datos persistentes
+RUN mkdir -p \
+    /app/epanet/modelos \
+    /app/epanet/calibrados \
+    /app/tmp \
+    /app/reportes \
+    /app/mlflow/artifacts \
+    /app/logs \
+    && chown -R appuser:appuser /app
+
+# Cambiar a usuario no-root
+USER appuser
+
+# Variables de entorno por defecto
+ENV PYTHONPATH=/app/src \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    APP_ENV=production
+
+# Exponer puerto API
+EXPOSE 8000
+
+# Healthcheck
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
+
+# Comando de inicio (SIN --reload en producción)
+CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]

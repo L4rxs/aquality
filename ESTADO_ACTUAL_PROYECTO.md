@@ -1,8 +1,8 @@
 # 📊 Estado Actual del Proyecto — BlueMetrics Digital Twin
 
-> **Última actualización:** 2026-05-22 17:15 (America/Bogota)
+> **Última actualización:** 2026-05-23 01:17 (America/Bogota)
 
-## Versión Actual: v9.0.0 (Fase 9.0 — Estabilización y Verdad Operacional Completada)
+## Versión Actual: v9.1.0 (Fase 9.1 — Empaquetado Portable Real Completada)
 
 ---
 
@@ -22,6 +22,7 @@
 | 8.0 | Dashboards Gerenciales, MVT (Martin) y React UI | ✅ Completo |
 | **8.5** | **Plataforma Web React & Arquitectura Hub & Spoke** | **✅ Completo** |
 | **9.0** | **Estabilización y Verdad Operacional** | **✅ Completo** |
+| **9.1** | **Empaquetado Portable Real** | **✅ Completo** |
 
 ---
 
@@ -141,6 +142,36 @@ Total:                     105 passed ✅
 
 ---
 
-## ⏭️ Próximo: Fase 9.1 — Empaquetado Portable Real
+## 📦 Fase 9.1 — Entregables (Empaquetado Portable Real)
 
-> Creación de docker-compose.prod.yml con imágenes congeladas, instalador auto-suficiente en un clic (`install.sh`) y validaciones pre/post despliegue.
+### 9.1a: Docker Compose de Producción
+- `docker-compose.prod.yml` libre de bind mounts de repositorio (volúmenes 100% nombrados).
+- Límites estrictos de CPU y RAM configurados para los 7 servicios productivos.
+- Imágenes Docker versionadas mediante tag `v9.0.0` y expuestas de forma segura solo en `127.0.0.1`.
+- Healthchecks nativos configurados en base de datos, Redis, API y Grafana sin dependencias externas.
+
+### 9.1b: Dockerfile de Producción
+- `Dockerfile.prod` con estrategia multi-stage (builder, frontend-builder, runtime) minimizando la superficie de ataque.
+- Imagen final basada en Debian Bookworm Slim, optimizada bajo < 1.5GB.
+- Usuario no-root inmutable (`appuser`) y sin bandera `--reload` de desarrollo en producción.
+
+### 9.1c: Configuración y Validador de Entorno
+- `.env.example` robusto, libre de variables preconfiguradas peligrosas.
+- `scripts/validate-env.sh` implementando chequeos binarios de contraseñas débiles y variables faltantes.
+
+### 9.1d: Migraciones y Seeds Idempotentes
+- `scripts/run-migrations.sh` estructurado para esperar a PostgreSQL y aplicar schemas secuencialmente.
+- `scripts/seed-initial.sh` que genera claves aleatorias vía `openssl rand` para usuarios administradores, imprimiéndola solo una vez y asegurando que las ejecuciones sucesivas no creen duplicados.
+
+### 9.1e: Instalador One-Click y Desinstalador
+- `install.sh` automatizado para servidores Ubuntu 22.04 virgen. Audita hardware (RAM, CPU, Disco), instala Docker/Compose/utilidades, crea usuario del sistema, aprovisiona variables e integra la plataforma con `systemd` nativo.
+- `uninstall.sh` con confirmación destructiva exigida ("DESINSTALAR") y soporte de automatización (`--force` / `--keep-data`).
+
+### 9.1f: Doctor de Post-Instalación
+- `scripts/doctor.sh` expandido a 10 secciones completas de diagnóstico (SO, Docker, Config, Contenedores, Servicios, Workers Celery, Tablas, Volúmenes, Puertos, Systemd).
+
+---
+
+## ⏭️ Próximo: Fase 9.2 — CI/CD y Release Management
+
+> Configuración de pipelines automatizados en GitHub Actions para pruebas continuas, análisis estático de vulnerabilidades, compilación y empaquetado automático de imágenes en GHCR con versionado semántico formal.
