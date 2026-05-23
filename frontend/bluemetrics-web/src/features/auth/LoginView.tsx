@@ -33,10 +33,11 @@ export function LoginView() {
         console.log('[Auth] Login exitoso, redirigiendo a dashboard...');
         navigate('/dashboard');
       }
-    } catch (err: any) {
+    } catch (err) {
+      const error = err as { response?: { data?: { detail?: string } } };
       console.error('[Auth] Error de autenticación:', err);
       setErrorMsg(
-        err.response?.data?.detail || 'Credenciales incorrectas o servidor inaccesible'
+        error.response?.data?.detail || 'Credenciales incorrectas o servidor inaccesible'
       );
     } finally {
       setLoading(false);

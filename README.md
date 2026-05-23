@@ -1,7 +1,7 @@
 # BlueMetrics - Gemelo Digital Hidráulico
 
 ## Plataforma de Gemelo Digital Hidráulico para Utilities de Agua
-**Versión 8.5 - Fase 8.5: Plataforma Web React & Arquitectura Hub & Spoke**
+**Versión 9.0.0 - Fase 9.0: Estabilización y Verdad Operacional**
 
 ---
 
@@ -518,10 +518,11 @@ python src/main.py --check
 - ~~**Fase 7.5 — Hardening & Readiness**~~ ✅ Tests aislados, idempotencia DB, asincronismo Celery completo, RBAC estricto, healthchecks y logs.
 - ~~**Fase 8 — Dashboards Gerenciales & UI**~~ ✅ Integración MapLibre GL, servidor Martin MVT, React Frontend + Vite, y Nginx (Zero Regressions).
 - ~~**Fase 8.5 — Plataforma Web Hub & Spoke**~~ ✅ Arquitectura React 18, Mapbox GL JS interactivo, integración TanStack Query y persistencia Zustand.
-- **Fase 9 — Producción y Escalabilidad:** CI/CD, monitoreo avanzado y despliegue multi-tenant.
+- ~~**Fase 9.0 — Estabilización y Verdad Operacional**~~ ✅ Alineación de versiones a v9.0.0, Makefile estandarizado, scripts de verificación (smoke-test, doctor), resolución de ESLint y tests backend reproducibles (105 passed).
+- **Fase 9.1 — Empaquetado Portable Real:** docker-compose.prod.yml, scripts de instalación y doctor pre y post despliegue.
 
 ---
 
 ## Licencia
 Confidencial — Solo para uso interno.
-**BlueMetrics v8.5** — 2026.
+**BlueMetrics v9.0.0** — 2026.

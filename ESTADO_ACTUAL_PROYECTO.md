@@ -2,7 +2,7 @@
 
 > **Última actualización:** 2026-05-22 17:15 (America/Bogota)
 
-## Versión Actual: v8.5 (Fase 8.5 — Plataforma Web React & Arquitectura Hub & Spoke Completada)
+## Versión Actual: v9.0.0 (Fase 9.0 — Estabilización y Verdad Operacional Completada)
 
 ---
 
@@ -21,6 +21,7 @@
 | 7.5 | Hardening & Production Readiness | ✅ Completo |
 | 8.0 | Dashboards Gerenciales, MVT (Martin) y React UI | ✅ Completo |
 | **8.5** | **Plataforma Web React & Arquitectura Hub & Spoke** | **✅ Completo** |
+| **9.0** | **Estabilización y Verdad Operacional** | **✅ Completo** |
 
 ---
 
@@ -118,6 +119,28 @@ Total:                     105 passed ✅
 
 ---
 
-## ⏭️ Próximo: Fase 9 — Producción y Escalabilidad
+## 🔧 Fase 9.0 — Entregables (Estabilización)
 
-> Despliegue en entornos productivos, on-boarding de municipios y configuración de pipelines CI/CD.
+### 9.0a: Alineación de Versiones
+- Versión única `v9.0.0` alineada en backend (FastAPI, health response), frontend y documentación.
+- `CHANGELOG.md` estructurado y actualizado bajo estándar Keep a Changelog.
+
+### 9.0b: Scripts Estandarizados
+- `Makefile` en raíz con 12 targets de automatización (build, test, lint, smoke, doctor).
+- `scripts/smoke-test.sh` implementando 12 pruebas integrales de flujos críticos.
+- `scripts/doctor.sh` para diagnóstico integral de infraestructura y datos.
+- `scripts/check-prereqs.sh` para verificar el entorno.
+
+### 9.0c: Reproducibilidad & QA
+- `docs/TESTING.md` con guías completas paso a paso para testeo y solución de problemas.
+- Suite backend con 105 tests pasando en entorno Docker.
+- Frontend lint corregido al 100% con tipado estricto.
+
+### 9.0d: Docker Compose Validado
+- 7 servicios Docker Compose con healthchecks activos y logs normalizados en formato JSON.
+
+---
+
+## ⏭️ Próximo: Fase 9.1 — Empaquetado Portable Real
+
+> Creación de docker-compose.prod.yml con imágenes congeladas, instalador auto-suficiente en un clic (`install.sh`) y validaciones pre/post despliegue.

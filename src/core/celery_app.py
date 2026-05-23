@@ -6,7 +6,16 @@ celery_app = Celery(
     'bluemetrics',
     broker=settings.redis_url,
     backend=settings.redis_url,
-    include=['tasks.simulation_tasks', 'api.tasks.scenarios', 'api.tasks.ai_tasks', 'api.tasks.balance_tasks', 'api.tasks.quality_tasks', 'api.tasks.telemetry_tasks']
+    include=[
+        'tasks.simulation_tasks',
+        'api.tasks.calibration',
+        'api.tasks.scenarios',
+        'api.tasks.ai_tasks',
+        'api.tasks.balance_tasks',
+        'api.tasks.quality_tasks',
+        'api.tasks.report_tasks',
+        'api.tasks.telemetry_tasks',
+    ]
 )
 
 celery_app.conf.update(

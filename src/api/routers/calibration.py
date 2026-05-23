@@ -37,7 +37,7 @@ Descripción:
 import io
 import logging
 import os
-import tempfile
+import uuid
 from datetime import datetime
 from typing import Optional
 
@@ -249,11 +249,12 @@ async def upload_csv_facturacion(
     # ------------------------------------------------------------------
     # 7. Guardar CSV en archivo temporal para procesamiento asíncrono
     # ------------------------------------------------------------------
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    temp_filename = f"facturacion_{municipio_codigo}_{timestamp}.csv"
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    temp_filename = f"facturacion_{municipio_codigo}_{timestamp}_{uuid.uuid4().hex}.csv"
 
-    # En Windows los temporales están en %TEMP%; en Linux/Docker en /tmp
-    temp_dir = tempfile.gettempdir()
+    # Debe ser una ruta compartida entre app y workers Celery.
+    temp_dir = os.getenv("CALIBRATION_TMP_DIR", os.path.join(os.getcwd(), "tmp"))
+    os.makedirs(temp_dir, exist_ok=True)
     temp_path = os.path.join(temp_dir, temp_filename)
 
     with open(temp_path, "wb") as f:

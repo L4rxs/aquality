@@ -42,7 +42,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="BlueMetrics API",
-    version="0.1.0",
+    version="9.0.0",
     description="Gemelo Digital Hidráulico",
     lifespan=lifespan
 )
@@ -83,7 +83,7 @@ def health_check():
     """Endpoint de comprobación de salud dinámica del sistema."""
     health_status = {
         "status": "healthy",
-        "version": "7.5.0",
+        "version": "9.0.0",
         "dependencies": {
             "postgres": "down",
             "redis": "down"

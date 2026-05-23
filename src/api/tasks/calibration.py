@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
+from celery import shared_task
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -36,8 +37,9 @@ if ":" in INP_BACKUP_DIR:
     INP_BACKUP_DIR = "/app/epanet/calibrados"
 
 
-# ─── Punto de entrada (llamable por FastAPI BackgroundTasks O Celery) ─────────
+# ─── Punto de entrada Celery ──────────────────────────────────────────────────
 
+@shared_task(name="api.tasks.calibration.run_calibration_pipeline", queue="simulacion")
 def run_calibration_pipeline(
     temp_path: str,
     municipio_id: int,
@@ -129,12 +131,15 @@ def run_calibration_pipeline(
             }
 
         # BACKUP OBLIGATORIO antes de modificar
-        with db.begin():
-            # 7.5-hardening: Lock transaccional de .inp
-            db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": municipio_codigo})
-            backup_path = _hacer_backup_inp(ruta_inp, municipio_codigo)
+        # 7.5-hardening: lock transaccional del .inp usando la transaccion implicita de la Session.
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"),
+            {"mun": municipio_codigo},
+        )
+        backup_path = _hacer_backup_inp(ruta_inp, municipio_codigo)
+        wn, ajustes = _ajustar_modelo_wntr(ruta_inp, demandas_nodo)
+        db.commit()
 
-            wn, ajustes = _ajustar_modelo_wntr(ruta_inp, demandas_nodo)
         if wn is None:
             return {"estado": "error", "mensaje": "Error ajustando modelo WNTR. Ver logs."}
 

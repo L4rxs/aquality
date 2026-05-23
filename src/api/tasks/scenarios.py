@@ -29,6 +29,7 @@ import shutil
 import tempfile
 from typing import Any, Dict, List, Optional
 
+from celery import shared_task
 from sqlalchemy import text
 
 from api.core.database import SessionLocal
@@ -41,9 +42,10 @@ if ":" in INP_DIR:
     INP_DIR = "/app/epanet/modelos"
 
 
-# ─── Punto de entrada (llamable por BackgroundTasks de FastAPI) ──────────────
+# ─── Punto de entrada Celery ─────────────────────────────────────────────────
 
 
+@shared_task(name="api.tasks.scenarios.run_scenario_simulation", queue="simulacion")
 def run_scenario_simulation(
     escenario_id: int,
     municipio_id: int,
@@ -131,13 +133,15 @@ def run_scenario_simulation(
         # ══════════════════════════════════════════════════════════════════
         logger.info("[ESC %d] Paso 3: Creando copia temporal...", escenario_id)
 
-        with db.begin():
-            # 7.5-hardening: Lock transaccional de .inp
-            db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": municipio_codigo})
-            
-            temp_dir = tempfile.mkdtemp(prefix=f"escenario_{escenario_id}_")
-            temp_inp_path = os.path.join(temp_dir, "escenario.inp")
-            shutil.copy2(inp_base_path, temp_inp_path)
+        # 7.5-hardening: lock transaccional del .inp usando la transaccion implicita de la Session.
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"),
+            {"mun": municipio_codigo},
+        )
+        temp_dir = tempfile.mkdtemp(prefix=f"escenario_{escenario_id}_")
+        temp_inp_path = os.path.join(temp_dir, "escenario.inp")
+        shutil.copy2(inp_base_path, temp_inp_path)
+        db.commit()
 
         logger.info("[ESC %d] Copia temporal: %s", escenario_id, temp_inp_path)
 

@@ -40,7 +40,8 @@ from api.core.security import (
     authenticate_user,
     create_access_token,
     get_current_user,
-    hash_password
+    hash_password,
+    verify_password,
 )
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
