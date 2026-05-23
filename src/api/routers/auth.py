@@ -152,13 +152,14 @@ def login(
     db.commit()
     
     # Establecer JWT en cookie httpOnly
+    from core.config import settings
     response.set_cookie(
         key="access_token",
         value=f"Bearer {access_token}",
         httponly=True,
-        secure=False,  # En producción con HTTPS debería ser True
-        samesite="lax",
-        max_age=24 * 60 * 60
+        secure=settings.app_env == "production",
+        samesite="strict" if settings.app_env == "production" else "lax",
+        max_age=settings.jwt_expiry_hours * 3600
     )
     
     # Retornar token + info usuario (sin password hash!)

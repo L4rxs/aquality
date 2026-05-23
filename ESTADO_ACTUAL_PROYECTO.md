@@ -1,8 +1,8 @@
 # 📊 Estado Actual del Proyecto — BlueMetrics Digital Twin
 
-> **Última actualización:** 2026-05-23 01:17 (America/Bogota)
+> **Última actualización:** 2026-05-23 22:30 (America/Bogota)
 
-## Versión Actual: v9.1.0 (Fase 9.1 — Empaquetado Portable Real Completada)
+## Versión Actual: v9.3.0 (Fase 9.3 — Seguridad Productiva Completada)
 
 ---
 
@@ -21,8 +21,9 @@
 | 7.5 | Hardening & Production Readiness | ✅ Completo |
 | 8.0 | Dashboards Gerenciales, MVT (Martin) y React UI | ✅ Completo |
 | **8.5** | **Plataforma Web React & Arquitectura Hub & Spoke** | **✅ Completo** |
-| **9.0** | **Estabilización y Verdad Operacional** | **✅ Completo** |
 | **9.1** | **Empaquetado Portable Real** | **✅ Completo** |
+| **9.2** | **CI/CD & Release Management** | **✅ Completo** |
+| **9.3** | **Seguridad Productiva** | **✅ Completo** |
 
 ---
 
@@ -172,6 +173,38 @@ Total:                     105 passed ✅
 
 ---
 
-## ⏭️ Próximo: Fase 9.2 — CI/CD y Release Management
+## 🚀 Fase 9.2 — Entregables (CI/CD & Release Management)
 
-> Configuración de pipelines automatizados en GitHub Actions para pruebas continuas, análisis estático de vulnerabilidades, compilación y empaquetado automático de imágenes en GHCR con versionado semántico formal.
+### 9.2a: Integración Continua (GitHub Actions)
+- `.github/workflows/ci.yml`: Pipeline automático de validación ejecutado en cada pull request y merge a `main`.
+- Corre la suite completa de 105 tests del backend, realiza linting estricto de Python (`flake8`) y compila el frontend de React para verificar la consistencia estática del código.
+
+### 9.2b: Despliegue y Empaquetado Automático (CD a GHCR)
+- `.github/workflows/cd.yml`: Genera imágenes optimizadas de producción y las sube automáticamente a GitHub Container Registry (`ghcr.io/l4rxs/bluemetrics`) al publicar un nuevo tag de release semántico (`v*`).
+- Generación automática de notas de lanzamiento (release notes) en GitHub con auditoría de commits.
+
+### 9.2c: Utilidad de Actualización Inteligente (Zero-Downtime Update)
+- `update.sh`: Script en el host de producción que realiza copias de seguridad calientes de la base de datos PostgreSQL, descarga las últimas imágenes de GHCR, corre migraciones de esquema y realiza un rollback instantáneo en caso de fallos de compilación o arranque de servicios.
+
+---
+
+## 🔒 Fase 9.3 — Entregables (Seguridad Productiva)
+
+### 9.3a: Firewall & Redes (UFW & Tailscale)
+- `scripts/setup-ufw.sh`: Cortafuegos perimetral restrictivo. Cierra todos los puertos hacia el exterior exceptuando `80` (HTTP) y `443` (HTTPS).
+- `scripts/setup-tailscale.sh`: Enrutamiento privado mediante túnel cifrado Tailscale (VPN Wireguard). Realiza el binding exclusivo del demonio SSH a la interfaz `tailscale0`, bloqueando accesos por IP pública.
+
+### 9.3b: Proxy Reverso Seguro (Caddy)
+- `Caddyfile` + `scripts/install-caddy.sh`: Caddy nativo configurado con redirección HTTP->HTTPS, compresión gzip/zstd, enfoque híbrido (`local_certs` para HTTPS en `localhost` vs Let's Encrypt para producción), y BasicAuth cifrado en `bcrypt` para subdominios internos (Grafana, Uptime Kuma, MLflow).
+
+### 9.3c: Hardening del Backend (Cookies & CORS)
+- `src/api/routers/auth.py`: Cookies de sesión JWT con banderas `httponly=True` (anti-XSS), `secure=True` en producción (exige HTTPS), SameSite `strict` en producción (anti-CSRF) y expiración dinámica.
+- `src/api/main.py`: CORS estricto limitado a dominios explícitos configurados a través de `CORS_ORIGINS` y métodos HTTP delimitados explícitamente.
+
+### 9.3d: Rotador Operacional de Secretos
+- `scripts/rotate-secrets.sh`: Utilidad interactiva que crea un backup seguro en `/var/backups/bluemetrics`, genera nuevos secretos de alta entropía (`openssl rand`) para `SECRET_KEY`, `POSTGRES_PASSWORD` y Grafana, y reinicia de forma atómica los contenedores Docker.
+
+---
+
+## ⏭️ Próximo: Fase 10 — Auditoría Técnica y Cierre de Proyecto
+> Preparación del Gemelo Digital para auditoría de entrega final por parte de la interventoría municipal y capacitación del personal técnico local.

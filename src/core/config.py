@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     inp_dir: str = "/app/epanet/modelos"
     simulation_interval_hours: int = 1
     duration_hours: int = 24
+    app_env: str = "production"
+    jwt_expiry_hours: int = 24
     
     model_config = {
         "env_file": ".env",

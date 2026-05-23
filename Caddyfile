@@ -1,0 +1,103 @@
+# ═══════════════════════════════════════════════════════════════
+# BlueMetrics v9.3.0 — Caddyfile (Proxy Reverso)
+# ═══════════════════════════════════════════════════════════════
+# Configuración parametrizada para:
+#   - Desarrollo local: DOMAIN=localhost (CA interna auto-firmada)
+#   - Producción: DOMAIN=bluemetrics.empresa.com (Let's Encrypt)
+# ═══════════════════════════════════════════════════════════════
+
+{
+    # Email para notificaciones de Let's Encrypt
+    email admin@{$DOMAIN}
+    
+    # Descomentar para desarrollo local (CA interna auto-firmada)
+    # local_certs
+    
+    # Servidores DNS (opcional, para resolución interna)
+    # servers {
+    #     resolver 8.8.8.8 1.1.1.1
+    # }
+}
+
+# ── API Principal ─────────────────────────────────────────────
+{$DOMAIN} {
+    # Logs de acceso
+    log {
+        output file /var/log/caddy/api-access.log
+        format json
+    }
+    
+    # Proxy a FastAPI backend
+    reverse_proxy localhost:8000 {
+        # Headers de forwarded
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+        
+        # Timeouts
+        transport http {
+            keepalive 30s
+            keepalive_idle_conns 10
+        }
+    }
+    
+    # Compresión
+    encode gzip zstd
+}
+
+# ── Grafana (con BasicAuth) ──────────────────────────────────
+grafana.{$DOMAIN} {
+    log {
+        output file /var/log/caddy/grafana-access.log
+        format json
+    }
+    
+    # BasicAuth para acceso administrativo
+    basicauth {
+        {$GRAFANA_ADMIN_USER} {$GRAFANA_ADMIN_HASH}
+    }
+    
+    reverse_proxy localhost:3000 {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+    }
+}
+
+# ── Uptime Kuma (con BasicAuth) ──────────────────────────────
+kuma.{$DOMAIN} {
+    log {
+        output file /var/log/caddy/kuma-access.log
+        format json
+    }
+    
+    basicauth {
+        {$KUMA_ADMIN_USER} {$KUMA_ADMIN_HASH}
+    }
+    
+    reverse_proxy localhost:3001 {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+    }
+}
+
+# ── MLflow (con BasicAuth) ───────────────────────────────────
+mlflow.{$DOMAIN} {
+    log {
+        output file /var/log/caddy/mlflow-access.log
+        format json
+    }
+    
+    basicauth {
+        {$MLFLOW_ADMIN_USER} {$MLFLOW_ADMIN_HASH}
+    }
+    
+    reverse_proxy localhost:5000 {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+    }
+}
+
+# ── Redirección HTTP → HTTPS ─────────────────────────────────
+:80 {
+    redir https://{host}{uri} permanent
+}

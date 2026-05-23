@@ -47,19 +47,16 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-import os
-
-# Configuración CORS permisiva para desarrollo local
-# 7.5-hardening: CORS por entorno
-cors_origins_str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000")
-allow_origins = [origin.strip() for origin in cors_origins_str.split(",")]
+# Configuración CORS estricta
+cors_origins_str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000,http://localhost:5173")
+CORS_ORIGINS = [origin.strip() for origin in cors_origins_str.split(",") if origin.strip()]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allow_origins,
+    allow_origins=CORS_ORIGINS,  # ✅ Solo orígenes explícitos
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 # Inclusión de enrutadores
