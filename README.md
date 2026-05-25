@@ -1,7 +1,7 @@
 # BlueMetrics - Gemelo Digital Hidráulico
 
 ## Plataforma de Gemelo Digital Hidráulico para Utilities de Agua
-**Versión 9.0.0 - Fase 9.0: Estabilización y Verdad Operacional**
+**Versión 9.6.0 - Fase 9.6: Handover y Entrega al Cliente**
 
 ---
 
@@ -37,6 +37,14 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Fase 6 — Balance Hídrico, Calidad y Reportes:** Balance IANC, cloro químico y edad con WNTR, reportes regulatorios en PDF descargable (ReportLab) e historial.
 - **Fase 7 — Telemetría IoT/SCADA:** Ingesta batch de sensores con validación física, agregación 5min (date_bin), fusión gemelo-sensor (LEFT JOIN LATERAL), alertas por desviación >15%, y limpieza automática.
 - **Fase 7.5 — Hardening y Readiness:** Preparación para producción con rate limits (SlowAPI), orquestación asíncrona segura (Celery 202 Accepted + polling), limpieza de psycopg2 (SQLAlchemy puro), telemetría idempotente, inmutabilidad de reportes SSPD y logging estructurado.
+- **Fase 8.5 — Plataforma Web Hub & Spoke:** SPA en React 18 + Vite + TS con Tailwind v4, Zustand y TanStack Query, integrada con Mapbox GL JS interactivo para visualización cartográfica en tiempo real.
+- **Fase 9.0 — Estabilización y Calidad:** Makefile unificado, scripts de validación (`smoke-test`, `doctor`), suite con 105 tests e integración estructurada de logs en formato JSON.
+- **Fase 9.1 — Empaquetado Portable Real:** Despliegue de producción con Docker Compose inmutable, usuario no-root, instalador `install.sh` y desinstalador.
+- **Fase 9.2 — CI/CD & Release Management:** Pipelines en GitHub Actions para validación continua y CD seguro a GHCR, script `update.sh` para actualizaciones en caliente con rollback.
+- **Fase 9.3 — Seguridad Productiva:** Cortafuegos restrictivo UFW, VPN administrativa Tailscale, proxy reverso seguro Caddy con HTTPS e inyección automática de cookies JWT HttpOnly.
+- **Fase 9.4 — Respaldo Cloud:** Script automatizado de backup en caliente de PostgreSQL comprimido e integrado con AWS S3 y webhooks.
+- **Fase 9.5 — Observabilidad Pragmática:** Endpoint `/health` dinámico, rate limiter de salud, logs JSON estructurados, Uptime Kuma y alarmas integradas vía Telegram Bot y SMTP.
+- **Fase 9.6 — Handover y Entrega:** Documentación exhaustiva en español (Runbook de Operación, Runbook de Incidentes, Guías de Backup/Actualización y Matriz de Responsabilidades con firmas).
 
 ---
 
@@ -160,6 +168,43 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Seguridad de Sesión & Robustez:** Cliente Axios configurado con `withCredentials: true` para transmisión segura de cookies HttpOnly JWT. Adaptadores custom en el frontend para mapear datos del backend sin excepciones en tiempo de ejecución.
 - **Infraestructura de Contenedores:** Reconfiguración de healthchecks en Docker Compose (usando Python nativo en lugar de curl) y resolución de conflictos de puertos con Grafana en localhost.
 
+### Fase 9.0 — Estabilización y Calidad del Sistema ✅
+- **Makefile Unificado:** 12 comandos simplificados para pruebas, desarrollo y diagnóstico de infraestructura.
+- **Scripts de Validación:** Implementación de `check-prereqs.sh`, `smoke-test.sh` (12 flujos integrales en vivo) y `doctor.sh` (diagnóstico robusto).
+- **QA Exigente:** Suite de 105 tests backend completada con éxito. Resolución total de lints del frontend con tipado estricto.
+
+### Fase 9.1 — Empaquetado Portable Real ✅
+- **Docker Compose Productivo:** Stack completo de 7 servicios de producción con límites estrictos de hardware (RAM/CPU), sin bind-mounts y con imágenes versionadas inmutables.
+- **Dockerfile Multi-stage:** `Dockerfile.prod` optimizado (< 1.5GB) basado en Debian Bookworm Slim, ejecutado bajo un usuario sin privilegios root (`appuser`).
+- **Instalador y Desinstalador One-Click:** `install.sh` automatiza la verificación del host, aprovisionamiento de secrets de alta entropía, configuración de variables y automatización mediante Systemd. `uninstall.sh` ofrece desinstalación segura.
+
+### Fase 9.2 — CI/CD & Release Management ✅
+- **Automatización de Pipelines:** GitHub Actions implementados en `.github/workflows/ci.yml` (tests unitarios, lint Python/React, compilación estática) y `.github/workflows/cd.yml` (construcción y subida automática a GitHub Container Registry).
+- **Zero-Downtime Update:** Utilidad `update.sh` para descargar, desplegar, migrar base de datos y realizar rollback en caliente ante fallos.
+
+### Fase 9.3 — Seguridad Productiva ✅
+- **Cortafuegos Perimetral UFW:** Reglas de firewall restrictivas automatizadas que bloquean todo acceso público excepto proxy reverso (`80`, `443`). SSH (`22`) redirigido a interfaz VPN.
+- **VPN Tailscale:** Túnel seguro de Wireguard para administración remota y direccionamiento privado.
+- **Proxy Reverso Caddy:** Proxy robusto nativo con HTTPS automático (Let's Encrypt / local_certs CA híbrido), compresión Gzip/Zstd y BasicAuth bcrypt para Grafana, Kuma y MLflow.
+- **Inyección HttpOnly:** Configuración de CORS estricta y retransmisión HttpOnly de cookies JWT para erradicar ataques XSS/CSRF.
+- **Rotador de Secretos:** Utilidad `rotate-secrets.sh` para rotar de manera caliente contraseñas de BD, secretos de JWT e identidades del stack.
+
+### Fase 9.4 — Estrategia de Respaldo Cloud ✅
+- **Backups Cifrados fuera de sitio:** Script `backup-to-s3.sh` automatiza backups en caliente comprimidos (`pg_dump + gzip`), rotación local de 7 días y transferencia segura a AWS S3. Alertas en tiempo real mediante webhooks integrados en Discord/Slack.
+
+### Fase 9.5 — Observabilidad Pragmática ✅
+- **Salud del Sistema Dinámica:** Endpoint `/health` enriquecido que audita la frescura del gemelo digital, uso de memoria Redis, workers Celery y salud del motor PostgreSQL bajo un rate limiter de 60 req/min.
+- **Logs JSON Estructurados:** Integración unificada con `structlog` y Request Trace Middleware para registrar peticiones en formato JSON ISO 8601 en producción.
+- **Uptime Kuma & Alertas:** Monitores externos expuestos bajo proxy seguro. Tarea programada cada 5 min (`check-system-health`) que despacha notificaciones automáticas mediante Telegram Bot y correos SMTP.
+- **Dashboard Autoprovisionado:** Configuración automatizada de Grafana con orígenes de datos y paneles operativos listos al arrancar.
+- **Simulador de Fallos:** Script interactivo `drill-incident.sh` para validar la resiliencia y el comportamiento del endpoint de salud.
+
+### Fase 9.6 — Handover y Entrega al Cliente ✅
+- **Runbooks Técnicos y Operacionales:** `RUNBOOK_OPERACION.md` (uso diario) y `RUNBOOK_INCIDENTES.md` (mitigación de fallos graves) redactados en español con comandos copiables.
+- **Guías de Mantenimiento:** `GUIA_ACTUALIZACION.md` (flujos de update y rollback) y `GUIA_BACKUP_RESTORE.md` (restauración y planes de desastre DR).
+- **Matriz de Responsabilidades y Firmas:** Delimitación de tareas (Niveles de Soporte 1, 2 y 3) con acuerdos SLA claros y actas formales de entrega en `MATRIZ_RESPONSABILIDADES.md`.
+- **Vídeo Guías:** `VIDEO_SCRIPTS.md` con 5 guiones estructurados paso a paso para la auto-capacitación del personal técnico.
+
 ---
 
 ## Requisitos
@@ -185,6 +230,14 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 
 ```
 gemelo-hidraulico/
+├── docs/                        # Documentación técnica, operativa y SLA (Fase 9.6) ← NUEVO
+│   ├── RUNBOOK_OPERACION.md     # Runbook de operación diaria
+│   ├── RUNBOOK_INCIDENTES.md    # Runbook de respuesta ante incidentes graves
+│   ├── GUIA_ACTUALIZACION.md    # Guía de instalación de parches, updates y rollback
+│   ├── GUIA_BACKUP_RESTORE.md   # Manual de respaldos y restauración en caliente
+│   ├── MATRIZ_RESPONSABILIDADES.md # SLA de soporte y firmas de aceptación
+│   ├── VIDEO_SCRIPTS.md         # Guiones de video para capacitación
+│   └── FASE_9.6_REPORTE.md      # Reporte de cierre de fase
 ├── src/
 │   ├── api/
 │   │   ├── routers/
@@ -197,7 +250,7 @@ gemelo-hidraulico/
 │   │   │   ├── balance.py       # Balance IANC (Fase 6)
 │   │   │   ├── calidad.py       # Calidad cloro/edad (Fase 6)
 │   │   │   ├── reportes.py      # Reportes PDF SSPD (Fase 6)
-│   │   │   ├── telemetria.py    # Ingesta IoT + fusión gemelo-sensor (Fase 7) ← NUEVO
+│   │   │   ├── telemetria.py    # Ingesta IoT + fusión gemelo-sensor (Fase 7)
 │   │   │   ├── municipios.py
 │   │   │   ├── nodos.py
 │   │   │   └── simulaciones.py
@@ -208,7 +261,7 @@ gemelo-hidraulico/
 │   │   │   ├── balance_tasks.py   # Balance hídrico (Fase 6)
 │   │   │   ├── quality_tasks.py   # Calidad WNTR (Fase 6)
 │   │   │   ├── report_tasks.py    # Reportes PDF (Fase 6)
-│   │   │   └── telemetry_tasks.py # Agregación + fusión + alertas (Fase 7) ← NUEVO
+│   │   │   └── telemetry_tasks.py # Agregación + fusión + alertas (Fase 7)
 │   │   ├── core/
 │   │   │   ├── database.py      # SQLAlchemy engine + SessionLocal
 │   │   │   └── security.py      # JWT + bcrypt + require_role()
@@ -222,6 +275,16 @@ gemelo-hidraulico/
 │   └── epanet/
 │       ├── importer.py          # Importación .inp → PostGIS
 │       └── simulator.py         # Simulación EPANET
+├── scripts/                     # Scripts de automatización, seguridad y Ops ← NUEVO
+│   ├── setup-ufw.sh             # Configuración de cortafuegos restrictivo
+│   ├── setup-tailscale.sh       # Túnel VPN Wireguard para admin seguro
+│   ├── install-caddy.sh         # Despliegue de proxy reverso nativo Caddy
+│   ├── rotate-secrets.sh        # Utilidad interactiva rotadora de secrets
+│   ├── backup-to-s3.sh          # Backup PG comprimido a Amazon S3 + Webhooks
+│   ├── doctor.sh                # Script de diagnóstico post-despliegue
+│   ├── smoke-test.sh            # Pruebas integrales de flujos críticos
+│   ├── check-prereqs.sh         # Verificador de pre-requisitos de host
+│   └── drill-incident.sh        # Simulador de fallos para drill de salud
 ├── epanet/
 │   ├── modelos/                 # .inp activos por municipio
 │   │   └── cerete/red_activa.inp
@@ -231,19 +294,29 @@ gemelo-hidraulico/
 │   ├── 003_calibracion_tables.sql  # Tablas calibración (Fase 3)
 │   ├── 004_escenarios_tables.sql   # Tablas escenarios (Fase 4)
 │   ├── 007_ia_stubs_tables.sql     # Tablas IA stubs (Fase 5)
-│   └── 008_telemetria.sql          # Tablas telemetría + ALTER alertas (Fase 7) ← NUEVO
+│   └── 008_telemetria.sql          # Tablas telemetría + ALTER alertas (Fase 7)
 ├── tests/
 │   ├── conftest.py              # Fixtures: client, tokens, CSVs
 │   ├── test_calibracion.py      # 24 tests Pytest (Fase 3)
 │   ├── test_escenarios.py       # 26 tests Pytest (Fase 4)
 │   ├── test_ia.py               # 17 tests Pytest (Fase 5)
 │   ├── test_fase6.py            # 11 tests Pytest (Fase 6)
-│   └── test_fase7.py            # 26 tests Pytest (Fase 7) ← NUEVO
+│   └── test_fase7.py            # 26 tests Pytest (Fase 7)
+├── .github/                     # Pipelines de automatización CI/CD (Fase 9.2) ← NUEVO
+│   └── workflows/
+│       ├── ci.yml               # CI: tests unitarios, lint y React build
+│       └── cd.yml               # CD: compilación y publicación a GHCR
 ├── .agents/
 │   ├── personas/                # Contextos de agente por especialidad
 │   └── workflows/               # Instrucciones de workflow por fase
-├── docker-compose.yml
-├── Dockerfile
+├── Makefile                     # Automatización unificada del proyecto (Fase 9.0) ← NUEVO
+├── install.sh                   # Instalador One-Click de producción (Fase 9.1) ← NUEVO
+├── uninstall.sh                 # Desinstalador interactivo (Fase 9.1) ← NUEVO
+├── update.sh                    # Actualizador zero-downtime con rollback (Fase 9.2) ← NUEVO
+├── docker-compose.yml           # Compose de desarrollo
+├── docker-compose.prod.yml      # Compose hardening de producción (Fase 9.1) ← NUEVO
+├── Dockerfile                   # Dockerfile de desarrollo
+├── Dockerfile.prod              # Dockerfile multi-stage root-less (Fase 9.1) ← NUEVO
 └── requirements.txt
 ```
 
@@ -518,11 +591,17 @@ python src/main.py --check
 - ~~**Fase 7.5 — Hardening & Readiness**~~ ✅ Tests aislados, idempotencia DB, asincronismo Celery completo, RBAC estricto, healthchecks y logs.
 - ~~**Fase 8 — Dashboards Gerenciales & UI**~~ ✅ Integración MapLibre GL, servidor Martin MVT, React Frontend + Vite, y Nginx (Zero Regressions).
 - ~~**Fase 8.5 — Plataforma Web Hub & Spoke**~~ ✅ Arquitectura React 18, Mapbox GL JS interactivo, integración TanStack Query y persistencia Zustand.
-- ~~**Fase 9.0 — Estabilización y Verdad Operacional**~~ ✅ Alineación de versiones a v9.0.0, Makefile estandarizado, scripts de verificación (smoke-test, doctor), resolución de ESLint y tests backend reproducibles (105 passed).
-- **Fase 9.1 — Empaquetado Portable Real:** docker-compose.prod.yml, scripts de instalación y doctor pre y post despliegue.
+- ~~**Fase 9.0 — Estabilización y Verdad Operacional**~~ ✅ Alineación de versiones, Makefile, check-prereqs, smoke-test y doctor.sh.
+- ~~**Fase 9.1 — Empaquetado Portable Real**~~ ✅ Dockerfile.prod, docker-compose.prod.yml, install.sh y desinstalador.
+- ~~**Fase 9.2 — CI/CD & Release Management**~~ ✅ Pipelines en GitHub Actions para validación continua y CD seguro a GHCR, update.sh.
+- ~~**Fase 9.3 — Seguridad Productiva**~~ ✅ Firewall restrictivo UFW, Tailscale VPN, proxy Caddy HTTPS, inyección HttpOnly y rotate-secrets.sh.
+- ~~**Fase 9.4 — Estrategia de Respaldo Cloud**~~ ✅ pg_dump comprimido automatizado a AWS S3 con webhooks de alertas.
+- ~~**Fase 9.5 — Observabilidad Pragmática**~~ ✅ Health endpoint seguro, structlog, Request Trace Middleware, Uptime Kuma y alertas Telegram.
+- ~~**Fase 9.6 — Handover y Entrega al Cliente**~~ ✅ Runbooks de Operación e Incidentes, Guías de backup y actualización, Matriz de Responsabilidades con actas de firmas.
+- **Fase 10 — Innovación y Control Avanzado:** WASM Engine para simulación offline, Progressive Web App (PWA) móvil para cuadrillas de campo, BI self-service y tele-control SCADA de válvulas.
 
 ---
 
 ## Licencia
 Confidencial — Solo para uso interno.
-**BlueMetrics v9.0.0** — 2026.
+**BlueMetrics v9.6.0** — 2026.

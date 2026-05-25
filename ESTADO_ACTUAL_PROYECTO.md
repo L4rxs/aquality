@@ -1,8 +1,8 @@
 # 📊 Estado Actual del Proyecto — BlueMetrics Digital Twin
 
-> **Última actualización:** 2026-05-25 20:00 (America/Bogota)
+> **Última actualización:** 2026-05-25 21:00 (America/Bogota)
 
-## Versión Actual: v9.5.0 (Fase 9.5 — Observabilidad Pragmática Completada)
+## Versión Actual: v9.6.0 (Fase 9.6 — Handover y Entrega al Cliente Completada)
 
 ---
 
@@ -26,6 +26,7 @@
 | **9.3** | **Seguridad Productiva** | **✅ Completo** |
 | **9.4** | **Estrategia de Respaldo Cloud** | **✅ Completo** |
 | **9.5** | **Observabilidad Pragmática** | **✅ Completo** |
+| **9.6** | **Handover y Entrega al Cliente** | **✅ Completo** |
 
 ---
 
@@ -248,5 +249,36 @@ Total:                     105 passed ✅
 
 ---
 
-## ⏭️ Próximo: Fase 9.6 — Runbooks y Transferencia de Conocimiento
-> Documentación técnica exhaustiva, guías de contingencia operativa (Runbooks), manual de mantenimiento del SRE municipal, capacitación técnica y entrega formal de credenciales administrativas.
+## 📚 Fase 9.6 — Entregables (Handover y Entrega al Cliente)
+
+### 9.6a: Runbook de Operación
+- `docs/RUNBOOK_OPERACION.md` con 7 secciones completas para uso diario por operadores municipales.
+- Procedimientos paso a paso, comandos exactos y copiables, y tablas de verificación rápida.
+- Guías integradas de troubleshooting con secciones "Resultado esperado" y "Si algo falla".
+
+### 9.6b: Runbook de Incidentes
+- `docs/RUNBOOK_INCIDENTES.md` documentando la respuesta a 6 tipos de fallos graves (API, BD, Celery, Disco, SSL, Backups, Mapbox, Calibración, etc.).
+- Protocolo de escalación claro con tiempos de respuesta garantizados por nivel de severidad (SLA).
+- Información de contacto de soporte operativo y de emergencias.
+
+### 9.6c: Guía de Actualización
+- `docs/GUIA_ACTUALIZACION.md` detallando el flujo seguro de actualización e instalación de parches.
+- Checklist exhaustivo de pre-actualización y pasos de rollback automático ante fallos de despliegue.
+
+### 9.6d: Guía de Backup y Restore
+- `docs/GUIA_BACKUP_RESTORE.md` cubriendo la creación manual y automática de backups.
+- Procedimiento paso a paso para la restauración de bases de datos PostgreSQL en caliente.
+- Planes detallados de validación de integridad de datos y recuperación ante desastre total (DR).
+
+### 9.6e: Matriz de Responsabilidades
+- `docs/MATRIZ_RESPONSABILIDADES.md` con delimitación clara entre las tareas del Cliente (Nivel 1 y 2) y Soporte de BlueMetrics (Nivel 3).
+- Definición de niveles de soporte, canales oficiales y límites explícitos de responsabilidad civil.
+- Sección formal de firmas de aceptación del handover.
+
+### 9.6f: Guiones de Videos Tutoriales
+- `docs/VIDEO_SCRIPTS.md` con 5 guiones detallados paso a paso (3-5 minutos de duración cada uno) para capacitación autónoma en flujos críticos.
+
+---
+
+## ⏭️ Próximo: Fase 10 — Innovación y Control Avanzado
+> Explorar el motor de simulación en el navegador (WASM Engine), Progressive Web App (PWA) móvil para cuadrillas de campo, Business Intelligence (BI) self-service en frontend, e integración SCADA bidireccional para tele-control de válvulas.
