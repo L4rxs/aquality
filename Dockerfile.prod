@@ -26,7 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 
 # Instalar dependencias en directorio aislado
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+RUN pip install --no-cache-dir --default-timeout=1000 --prefix=/install -r requirements.txt
 
 # ── STAGE 2: Frontend Builder ─────────────────────────────────
 FROM node:20-alpine as frontend-builder

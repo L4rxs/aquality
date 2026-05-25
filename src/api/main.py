@@ -1,8 +1,11 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from api.core.health import get_health_status
+from api.core.rate_limit import health_limiter
 from api.routers import municipios, nodos, simulaciones
 from api.routers.red import router as red_router
 from api.routers.alertas import router as alertas_router
@@ -18,15 +21,16 @@ from api.routers import tareas
 # TODO (Pre-Fase 7): Desactivado para evitar duplicidad con Celery Beat
 # from src.orchestrator.scheduler import SimulationScheduler
 
-from api.core.logging import setup_logging
+from api.core.logging import setup_logging, log_requests
 from sqlalchemy import text
 from api.core.database import SessionLocal
 import redis
 import os
+import structlog
 
 # Configurar logs JSON
 setup_logging()
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 @asynccontextmanager
@@ -42,10 +46,13 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="BlueMetrics API",
-    version="9.0.0",
+    version="9.5.0",
     description="Gemelo Digital Hidráulico",
     lifespan=lifespan
 )
+
+# Integrar middleware de logging estructurado
+app.middleware("http")(log_requests)
 
 # Configuración CORS estricta
 cors_origins_str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000,http://localhost:5173")
@@ -76,38 +83,17 @@ app.include_router(telemetria.router)  # Fase 7A (prefix ya definido en router)
 app.include_router(tareas.router, prefix="/api/v1/tareas", tags=["Tareas Async"])
 
 @app.get("/health", tags=["system"])
-def health_check():
-    """Endpoint de comprobación de salud dinámica del sistema."""
-    health_status = {
-        "status": "healthy",
-        "version": "9.0.0",
-        "dependencies": {
-            "postgres": "down",
-            "redis": "down"
-        }
-    }
+def health_check(request: Request):
+    """Health check enriquecido con rate limiting."""
+    health_limiter.check(request)
     
-    # Check Postgres
-    try:
-        with SessionLocal() as db:
-            db.execute(text("SELECT 1"))
-            health_status["dependencies"]["postgres"] = "up"
-    except Exception as e:
-        logger.error(f"Postgres healthcheck failed: {str(e)}")
-        
-    # Check Redis
-    try:
-        redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        r = redis.from_url(redis_url)
-        if r.ping():
-            health_status["dependencies"]["redis"] = "up"
-    except Exception as e:
-        logger.error(f"Redis healthcheck failed: {str(e)}")
-
-    if "down" in health_status["dependencies"].values():
-        health_status["status"] = "degraded"
-        # FastAPI Response modification
-        from fastapi.responses import JSONResponse
-        return JSONResponse(status_code=503, content=health_status)
-
-    return health_status
+    health = get_health_status(version=app.version)
+    
+    if health["status"] == "healthy":
+        status_code = 200
+    elif health["status"] == "degraded":
+        status_code = 200  # Sigue respondiendo pero degradado
+    else:
+        status_code = 503  # Service Unavailable
+    
+    return JSONResponse(content=health, status_code=status_code)

@@ -50,3 +50,6 @@ reportlab>=4.1.0
 # === Testing ===
 pytest>=7.4.0
 httpx>=0.25.0
+
+# === FASE 9.5: Observabilidad ===
+structlog==24.1.0

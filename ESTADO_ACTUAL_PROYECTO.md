@@ -1,8 +1,8 @@
 # 📊 Estado Actual del Proyecto — BlueMetrics Digital Twin
 
-> **Última actualización:** 2026-05-23 22:30 (America/Bogota)
+> **Última actualización:** 2026-05-25 20:00 (America/Bogota)
 
-## Versión Actual: v9.3.0 (Fase 9.3 — Seguridad Productiva Completada)
+## Versión Actual: v9.5.0 (Fase 9.5 — Observabilidad Pragmática Completada)
 
 ---
 
@@ -24,6 +24,8 @@
 | **9.1** | **Empaquetado Portable Real** | **✅ Completo** |
 | **9.2** | **CI/CD & Release Management** | **✅ Completo** |
 | **9.3** | **Seguridad Productiva** | **✅ Completo** |
+| **9.4** | **Estrategia de Respaldo Cloud** | **✅ Completo** |
+| **9.5** | **Observabilidad Pragmática** | **✅ Completo** |
 
 ---
 
@@ -206,5 +208,45 @@ Total:                     105 passed ✅
 
 ---
 
-## ⏭️ Próximo: Fase 10 — Auditoría Técnica y Cierre de Proyecto
-> Preparación del Gemelo Digital para auditoría de entrega final por parte de la interventoría municipal y capacitación del personal técnico local.
+## 💾 Fase 9.4 — Entregables (Estrategia de Respaldo Cloud)
+
+### 9.4a: Automatización de Backups Fuera de Sitio
+- `scripts/backup-to-s3.sh`: Script robusto que ejecuta `pg_dump` en caliente desde el contenedor PostgreSQL, comprime el volcado (`gzip`), limpia automáticamente backups locales con más de 7 días, y realiza una transferencia cifrada de extremo a extremo hacia AWS S3 o proveedores compatibles (Wasabi, Backblaze B2).
+- Webhook de alertas configurado en el script para notificar estados exitosos y fallos operacionales.
+
+### 9.4b: Plantilla e Integración
+- `.env.example`: Adición de variables de entorno específicas para la autenticación de buckets S3 y notificaciones webhook.
+
+---
+
+## 📊 Fase 9.5 — Entregables (Observabilidad Pragmática)
+
+### 9.5a: Health Check Enriquecido y Rate Limiting
+- `src/api/core/rate_limit.py` + `src/api/core/health.py`: Endpoint `/health` expuesto de forma pública pero protegido contra ataques DoS/abuso por IP mediante un Rate Limiter de 60 req/min.
+- Chequeador dinámico que evalúa la salud de PostgreSQL (municipios y nodos activos), Redis (memoria usada en MB) y Celery (workers activos y tareas concurrentes).
+- Audita la edad en minutos de la última simulación realizada para garantizar la frescura de la verdad hidráulica.
+- Códigos semánticos: `200` para healthy y degraded, y `503` ante fallos críticos con timeouts de 2 segundos.
+
+### 9.5b: Logs JSON Estructurados (`structlog`)
+- `src/api/core/logging.py`: Configuración unificada de `structlog` que genera trazas JSON crudas en producción y texto coloreado en desarrollo.
+- Request Trace Middleware que registra de forma estructurada e ISO 8601 el método, la ruta exacta, el código de estado, la duración en milisegundos y la IP de la petición.
+
+### 9.5c: Monitoreo Externo (Uptime Kuma)
+- Contenedor de `uptime-kuma` integrado en `docker-compose.prod.yml` con límites estrictos de hardware.
+- Expuesto en Caddy a través de `kuma.{$DOMAIN}` protegido por BasicAuth (`bcrypt`).
+- `scripts/setup-uptime-kuma.sh`: Instrucciones y monitores configurados para API, Health, Grafana, Redis y Postgres.
+
+### 9.5d: Sistema de Alertas Automáticas
+- `src/api/core/alerts.py` + `src/api/tasks/observability_tasks.py`: Módulo de alertas unificado con soporte para Telegram Bot y SMTP. En desarrollo/testing, implementa una salvaguarda de fallback resiliente que escribe el payload completo de la alerta (severidad, título, contexto enriquecido y acción de mitigación sugerida) en los logs JSON estructurados.
+- Tarea Celery Beat `check-system-health` programada cada 5 minutos en la cola `general`.
+
+### 9.5e: Grafana Dashboards Aprovisionados
+- `grafana/provisioning/datasources/postgres.yml` + `grafana/provisioning/dashboards/dashboards.yml` + `grafana/provisioning/dashboards/system-health.json`: Auto-provisionamiento completo del datasource PostgreSQL y del panel operativo "System Health" (widgets de Municipios, Simulaciones y Alertas de las últimas 24 horas).
+
+### 9.5f: Incident Drill
+- `scripts/drill-incident.sh`: Utilidad interactiva que apaga `bm_celery_sim`, valida la detección de la caída en el endpoint `/health` en menos de 1 minuto y reinicia el servicio automáticamente.
+
+---
+
+## ⏭️ Próximo: Fase 9.6 — Runbooks y Transferencia de Conocimiento
+> Documentación técnica exhaustiva, guías de contingencia operativa (Runbooks), manual de mantenimiento del SRE municipal, capacitación técnica y entrega formal de credenciales administrativas.

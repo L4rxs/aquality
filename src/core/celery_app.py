@@ -15,6 +15,7 @@ celery_app = Celery(
         'api.tasks.quality_tasks',
         'api.tasks.report_tasks',
         'api.tasks.telemetry_tasks',
+        'api.tasks.observability_tasks',
     ]
 )
 
@@ -64,6 +65,11 @@ celery_app.conf.beat_schedule = {
     'telemetria-limpieza-raw': {
         'task': 'api.tasks.telemetry_tasks.limpiar_telemetria_raw',
         'schedule': crontab(minute=0, hour=3),  # Diario a las 3:00 AM
+        'options': {'queue': 'general'},
+    },
+    'check-system-health': {
+        'task': 'observability.check_system_health',
+        'schedule': crontab(minute='*/5'),  # Cada 5 minutos
         'options': {'queue': 'general'},
     },
 }
