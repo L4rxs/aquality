@@ -1,0 +1,50 @@
+{
+  "title": "BI Financiero",
+  "uid": "bi-financiero",
+  "tags": ["bi", "financiero"],
+  "timezone": "browser",
+  "schemaVersion": 38,
+  "refresh": "1h",
+  "templating": {
+    "list": [
+      {
+        "name": "municipio_id",
+        "type": "query",
+        "datasource": "BlueMetrics BI (Read-Only)",
+        "query": "SELECT id AS value, nombre AS text FROM municipios WHERE activo = TRUE ORDER BY nombre",
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "current": { "text": "Cereté", "value": "1" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "title": "Consumo Total (m3)",
+      "type": "barchart",
+      "datasource": "BlueMetrics BI (Read-Only)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "rawSql": "SELECT TO_DATE(periodo_anio || '-' || periodo_mes || '-01', 'YYYY-MM-DD') AS time, consumo_total_m3 AS \"Consumo (m3)\" FROM mv_consumo_facturado_mensual WHERE municipio_id = $__municipio_id ORDER BY time ASC LIMIT 12;",
+          "refId": "A",
+          "format": "time_series"
+        }
+      ]
+    },
+    {
+      "title": "Tuberías en Riesgo Crítico",
+      "type": "stat",
+      "datasource": "BlueMetrics BI (Read-Only)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "rawSql": "SELECT riesgo_alto AS \"Tub. Riesgo Alto\" FROM mv_riesgo_tuberias WHERE municipio_id = $__municipio_id LIMIT 1;",
+          "refId": "A",
+          "format": "table"
+        }
+      ]
+    }
+  ]
+}

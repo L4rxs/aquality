@@ -1,0 +1,61 @@
+{
+  "title": "BI Ejecutivo",
+  "uid": "bi-ejecutivo",
+  "tags": ["bi", "ejecutivo"],
+  "timezone": "browser",
+  "schemaVersion": 38,
+  "refresh": "5m",
+  "templating": {
+    "list": [
+      {
+        "name": "municipio_id",
+        "type": "query",
+        "datasource": "BlueMetrics BI (Read-Only)",
+        "query": "SELECT id AS value, nombre AS text FROM municipios WHERE activo = TRUE ORDER BY nombre",
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "current": { "text": "Cereté", "value": "1" }
+      },
+      {
+        "name": "periodo",
+        "type": "custom",
+        "options": [
+          { "text": "Últimos 7 días", "value": "7d" },
+          { "text": "Últimos 30 días", "value": "30d" },
+          { "text": "Últimos 90 días", "value": "90d" }
+        ],
+        "includeAll": false,
+        "current": { "text": "Últimos 30 días", "value": "30d" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "title": "IANC Promedio (%)",
+      "type": "stat",
+      "datasource": "BlueMetrics BI (Read-Only)",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "rawSql": "SELECT codigo AS \"Municipio\", ianc_promedio_pct AS \"IANC %\" FROM mv_ianc_por_sector_diario WHERE municipio_id = $__municipio_id AND fecha >= NOW() - INTERVAL '30 days' ORDER BY ianc_promedio_pct DESC LIMIT 1;",
+          "refId": "A",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "title": "IRCA Semanal",
+      "type": "timeseries",
+      "datasource": "BlueMetrics BI (Read-Only)",
+      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 0 },
+      "targets": [
+        {
+          "rawSql": "SELECT semana AS time, irca_pct AS \"IRCA %\" FROM mv_calidad_agua_resumen WHERE municipio_id = $__municipio_id ORDER BY semana ASC LIMIT 50;",
+          "refId": "A",
+          "format": "time_series"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+apiVersion: 1
+
+datasources:
+  - name: BlueMetrics BI (Read-Only)
+    type: postgres
+    access: proxy
+    url: postgres:5432
+    database: bluemetrics
+    user: grafana_bi
+    secureJsonData:
+      password: ${POSTGRES_PASSWORD} # Using the main password variable or an explicit BI_POSTGRES_PASSWORD if configured.
+    jsonData:
+      sslmode: disable
+      postgresVersion: 1500
+      timescaledb: false
+      connMaxLifetime: 300
+      maxOpenConns: 5
+      maxIdleConns: 2
+      logQueries: true
+      logLevel: info
+    isDefault: false
+    editable: false

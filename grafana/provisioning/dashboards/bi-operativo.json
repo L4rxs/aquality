@@ -1,0 +1,50 @@
+{
+  "title": "BI Operativo",
+  "uid": "bi-operativo",
+  "tags": ["bi", "operativo"],
+  "timezone": "browser",
+  "schemaVersion": 38,
+  "refresh": "30s",
+  "templating": {
+    "list": [
+      {
+        "name": "municipio_id",
+        "type": "query",
+        "datasource": "BlueMetrics BI (Read-Only)",
+        "query": "SELECT id AS value, nombre AS text FROM municipios WHERE activo = TRUE ORDER BY nombre",
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "current": { "text": "Cereté", "value": "1" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "title": "Presión Promedio (MCA)",
+      "type": "timeseries",
+      "datasource": "BlueMetrics BI (Read-Only)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "rawSql": "SELECT fecha AS time, presion_promedio_mca AS \"Presión Promedio\" FROM mv_kpis_diarios_por_municipio WHERE municipio_id = $__municipio_id ORDER BY fecha ASC LIMIT 30;",
+          "refId": "A",
+          "format": "time_series"
+        }
+      ]
+    },
+    {
+      "title": "Nodos con Baja Presión",
+      "type": "stat",
+      "datasource": "BlueMetrics BI (Read-Only)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "rawSql": "SELECT fecha AS time, nodos_baja_presion AS \"Nodos Baja Presión\" FROM mv_kpis_diarios_por_municipio WHERE municipio_id = $__municipio_id ORDER BY fecha ASC LIMIT 30;",
+          "refId": "A",
+          "format": "time_series"
+        }
+      ]
+    }
+  ]
+}

@@ -16,6 +16,8 @@ celery_app = Celery(
         'api.tasks.report_tasks',
         'api.tasks.telemetry_tasks',
         'api.tasks.observability_tasks',
+        'api.tasks.bi_refresh_tasks',
+        'api.tasks.bi_maintenance_tasks',
     ]
 )
 
@@ -70,6 +72,16 @@ celery_app.conf.beat_schedule = {
     'check-system-health': {
         'task': 'observability.check_system_health',
         'schedule': crontab(minute='*/5'),  # Cada 5 minutos
+        'options': {'queue': 'general'},
+    },
+    'refrescar-vistas-bi': {
+        'task': 'api.tasks.bi_refresh_tasks.refrescar_vistas_bi',
+        'schedule': crontab(minute=30),  # Cada hora, minuto 30
+        'options': {'queue': 'general'},
+    },
+    'vacuum-analyze-bi': {
+        'task': 'api.tasks.bi_maintenance_tasks.vacuum_analyze_bi',
+        'schedule': crontab(hour=3, minute=0, day_of_week=0),  # Domingos 3AM
         'options': {'queue': 'general'},
     },
 }

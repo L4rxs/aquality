@@ -1,0 +1,33 @@
+"""Tareas Celery para refrescar vistas materializadas de BI."""
+from datetime import datetime, timezone
+from sqlalchemy import text
+from core.celery_app import celery_app
+from api.core.database import SessionLocal
+
+VISTAS_MATERIALIZADAS = [
+    "mv_kpis_diarios_por_municipio",
+    "mv_ianc_por_sector_diario",
+    "mv_calidad_agua_resumen",
+    "mv_alertas_por_tipo_semana",
+    "mv_consumo_facturado_mensual",
+    "mv_riesgo_tuberias",
+]
+
+@celery_app.task(name="api.tasks.bi_refresh_tasks.refrescar_vistas_bi", queue="general")
+def refrescar_vistas_bi():
+    """Refresca todas las vistas materializadas de BI."""
+    resultados = []
+    ts = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        for vista in VISTAS_MATERIALIZADAS:
+            try:
+                # CONCURRENTLY requiere índice único (ya creado en SQL)
+                db.execute(text(f"REFRESH MATERIALIZED VIEW CONCURRENTLY {vista}"))
+                db.commit()
+                resultados.append(f"{vista}: OK")
+            except Exception as e:
+                db.rollback()
+                resultados.append(f"{vista}: ERROR - {str(e)}")
+
+    return f"Refresh completado {ts.isoformat()}: {' | '.join(resultados)}"

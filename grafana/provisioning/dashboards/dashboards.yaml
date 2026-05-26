@@ -13,3 +13,13 @@ providers:
     editable: true
     options:
       path: /etc/grafana/provisioning/dashboards
+  - name: 'BlueMetrics BI'
+    orgId: 1
+    folder: 'BI Self-Service'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 60
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards/bi
+      foldersFromFilesStructure: false
