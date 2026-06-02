@@ -1,0 +1,24 @@
+# frontend/blue360platform/Dockerfile.dev
+FROM node:20-bookworm-slim
+
+# Las dependencias nativas de Next.js/Turbopack funcionan mejor en glibc (Debian) que en musl (Alpine).
+WORKDIR /app
+
+# Copiar solo package.json primero (cache de Docker)
+COPY package.json package-lock.json* ./
+
+# Instalar dependencias
+RUN npm ci
+
+# Copiar resto del código
+COPY . .
+
+# CRÍTICO para Windows: habilitar polling para HMR
+ENV WATCHPACK_POLLING=true
+ENV CHOKIDAR_USEPOLLING=true
+
+# Exponer puerto Next.js
+EXPOSE 3002
+
+# Comando de desarrollo
+CMD ["npm", "run", "dev", "--", "-H", "0.0.0.0", "-p", "3002"]

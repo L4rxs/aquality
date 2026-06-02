@@ -3,6 +3,27 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/).
 Versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
+## [9.6.2] - 2026-06-02
+
+### Changed
+- **Rediseño UI (Floating Dashboard)**: Se reemplazó el Layout estático por un sistema *Fullscreen* (`absolute z-50`).
+- **Sidebar**: Desacople del sidebar en dos componentes flotantes independientes: Botón "Operaciones" (completamente transparente) y un Menú Desplegable con efecto *Glassmorphism*.
+- **User Profile**: Nuevo widget flotante en esquina superior derecha con submenú interactivo (simulación de Modo Desarrollo, Centro de Ayuda, Cerrar Sesión).
+- **UX/UI**: Refinamiento de *paddings*, tipografías, alineación del control de Zoom del mapa, y contraste en el MapTimeline (Cian brillante).
+- **Propiedades Hidráulicas**: Reubicación de la botonera "What-If" al interior del scroll para evitar superposición con la barra de tiempo.
+
+## [9.6.1] - 2026-06-01
+
+### Added
+- Rediseño estético del mapa MVT a un estilo Premium Minimal (Placemark/Figma GIS).
+- Generador de iconos SVG en Canvas (`iconGenerator.ts`) para minimizar bundle (<500KB).
+- Efecto visual de profundidad (glow) en tuberías basado en la presión y activado solo en zoom cercano (performance optimizado).
+- Leyenda flotante interactiva y uso de `feature-state` para interacción inmediata de hover/click.
+
+### Fixed
+- Error de hidratación (SSR Hydration Mismatch) del componente de Leyenda en Next.js usando patrón `isMounted`.
+- Supresión de overlays de error molestos en modo desarrollo para hooks de contingencia, degradando a `console.warn`.
+
 ## [9.0.0] - 2026-05-23
 
 ### Added

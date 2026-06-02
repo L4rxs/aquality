@@ -1,0 +1,127 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  /* Fuentes */
+  --font-sans: "Inter", var(--font-sans);
+  --font-mono: "JetBrains Mono", var(--font-mono);
+
+  /* Colores temáticos epanet-js/Placemark */
+  --color-bg-base: #0A0E1A;
+  --color-bg-surface: #111827;
+  --color-bg-elevated: #1F2937;
+
+  --color-border-subtle: rgba(255, 255, 255, 0.08);
+  --color-border-default: rgba(255, 255, 255, 0.12);
+
+  --color-status-normal: #10B981;
+  --color-status-warning: #F59E0B;
+  --color-status-alarm: #EF4444;
+  --color-status-info: #3B82F6;
+
+  --color-accent-water: #06B6D4;
+  --color-accent-pressure: #8B5CF6;
+
+  --color-text-primary: #F9FAFB;
+  --color-text-secondary: #9CA3AF;
+
+  /* Mapeos para componentes shadcn/ui */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+:root {
+  /* Por defecto la plataforma es oscura (Placemark-style), pero soporta light si se quita .dark */
+  --background: #0A0E1A;
+  --foreground: #F9FAFB;
+  --card: #111827;
+  --card-foreground: #F9FAFB;
+  --popover: #1F2937;
+  --popover-foreground: #F9FAFB;
+  
+  --primary: #06B6D4;
+  --primary-foreground: #0A0E1A;
+  
+  --secondary: #1F2937;
+  --secondary-foreground: #F9FAFB;
+  
+  --muted: rgba(255, 255, 255, 0.08);
+  --muted-foreground: #9CA3AF;
+  
+  --accent: rgba(255, 255, 255, 0.08);
+  --accent-foreground: #F9FAFB;
+  
+  --destructive: #EF4444;
+  --destructive-foreground: #F9FAFB;
+  
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.08);
+  --ring: #06B6D4;
+  --radius: 0.5rem;
+}
+
+.dark {
+  --background: #0A0E1A;
+  --foreground: #F9FAFB;
+  --card: #111827;
+  --card-foreground: #F9FAFB;
+  --popover: #1F2937;
+  --popover-foreground: #F9FAFB;
+  
+  --primary: #06B6D4;
+  --primary-foreground: #0A0E1A;
+  
+  --secondary: #1F2937;
+  --secondary-foreground: #F9FAFB;
+  
+  --muted: rgba(255, 255, 255, 0.08);
+  --muted-foreground: #9CA3AF;
+  
+  --accent: rgba(255, 255, 255, 0.08);
+  --accent-foreground: #F9FAFB;
+  
+  --destructive: #EF4444;
+  --destructive-foreground: #F9FAFB;
+  
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.08);
+  --ring: #06B6D4;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  
+  /* Reset fullscreen para el Gemelo Digital */
+  html, body, #root, [data-nextjs-scroll-focus-boundary] {
+    margin: 0;
+    padding: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+  }
+}

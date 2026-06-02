@@ -1,0 +1,78 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState } from "react";
+
+type Theme = "light" | "dark" | "system";
+
+type ThemeProviderProps = {
+  children: React.ReactNode;
+  defaultTheme?: Theme;
+  storageKey?: string;
+};
+
+type ThemeProviderState = {
+  theme: Theme;
+  setTheme: (theme: Theme) => void;
+};
+
+const ThemeProviderContext = createContext<ThemeProviderState | undefined>(undefined);
+
+// Proveedor de Tema que gestiona el modo oscuro (dark) y claro (light) de la plataforma
+export function ThemeProvider({
+  children,
+  defaultTheme = "system",
+  storageKey = "blue360-theme",
+  ...props
+}: ThemeProviderProps) {
+  const [theme, setThemeState] = useState<Theme>(defaultTheme);
+
+  // Cargar el tema persistido desde localStorage al montar
+  useEffect(() => {
+    const storedTheme = localStorage.getItem(storageKey) as Theme;
+    if (storedTheme) {
+      setThemeState(storedTheme);
+    }
+  }, [storageKey]);
+
+  // Sincronizar el tema con las clases del elemento raíz (HTML)
+  useEffect(() => {
+    const root = window.document.documentElement;
+    root.classList.remove("light", "dark");
+
+    if (theme === "system") {
+      const systemTheme = window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
+      root.classList.add(systemTheme);
+      return;
+    }
+
+    root.classList.add(theme);
+  }, [theme]);
+
+  const setTheme = (newTheme: Theme) => {
+    localStorage.setItem(storageKey, newTheme);
+    setThemeState(newTheme);
+  };
+
+  return (
+    <ThemeProviderContext.Provider
+      value={{
+        theme,
+        setTheme,
+      }}
+      {...props}
+    >
+      {children}
+    </ThemeProviderContext.Provider>
+  );
+}
+
+// Hook personalizado para acceder de forma rápida al tema activo y cambiarlo
+export function useTheme() {
+  const context = useContext(ThemeProviderContext);
+  if (!context) {
+    throw new Error("[BLUE360] useTheme debe utilizarse dentro de un ThemeProvider");
+  }
+  return context;
+}
