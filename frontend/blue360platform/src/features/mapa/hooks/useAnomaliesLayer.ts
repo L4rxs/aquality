@@ -27,52 +27,52 @@ export function useAnomaliesLayer(
     const updateAnomaliasLayer = () => {
       if (!mapInstance.isStyleLoaded()) return;
 
-      const sourceId = "anomalias-source";
-      const geojson = {
-        type: "FeatureCollection",
-        features: activeAnomalias.map((a) => ({
-          type: "Feature",
-          geometry: { type: "Point", coordinates: [a.lon, a.lat] },
-          properties: { ...a },
-        })),
-      };
+      const criticalIds = activeAnomalias.filter(a => a.severidad === "critical").map(a => a.nodo_id);
+      const warningIds = activeAnomalias.filter(a => a.severidad === "warning").map(a => a.nodo_id);
 
-      if (mapInstance.getSource(sourceId)) {
-        (mapInstance.getSource(sourceId) as maplibregl.GeoJSONSource).setData(geojson as any);
+      // Expresión por defecto de MapLibre (Semáforo de Presión)
+      const defaultColorExpression = [
+        "step",
+        ["coalesce", ["get", "presion_prom"], ["get", "presion_actual"], 25.0],
+        "#EF4444", 10, "#F59E0B", 20, "#10B981"
+      ];
+
+      // Expresión dinámica que intercepta los IDs con anomalías para sobreescribir el color
+      let colorExpression: any;
+
+      if (criticalIds.length === 0 && warningIds.length === 0) {
+        colorExpression = defaultColorExpression;
       } else {
-        mapInstance.addSource(sourceId, { type: "geojson", data: geojson as any });
+        colorExpression = ["match", ["coalesce", ["get", "id"], ["id"]]];
+        
+        if (criticalIds.length > 0) {
+          colorExpression.push(criticalIds);
+          colorExpression.push("#EF4444");
+        }
+        
+        if (warningIds.length > 0) {
+          colorExpression.push(warningIds);
+          colorExpression.push("#F59E0B");
+        }
 
-        // Halo (Efecto de resplandor para alertar al operador)
-        mapInstance.addLayer({
-          id: "anomalias-halo",
-          type: "circle",
-          source: sourceId,
-          paint: {
-            "circle-radius": ["match", ["get", "severidad"], "critical", 25, "warning", 18, 12],
-            "circle-color": ["match", ["get", "severidad"], "critical", "#EF4444", "warning", "#F59E0B", "#3B82F6"],
-            "circle-opacity": 0.4,
-            "circle-blur": 0.8,
-          },
-        });
+        colorExpression.push(defaultColorExpression);
+      }
 
-        // Núcleo sólido interactiv
-        mapInstance.addLayer({
-          id: "anomalias-core",
-          type: "circle",
-          source: sourceId,
-          paint: {
-            "circle-radius": ["match", ["get", "severidad"], "critical", 6, "warning", 5, 4],
-            "circle-color": ["match", ["get", "severidad"], "critical", "#EF4444", "warning", "#F59E0B", "#3B82F6"],
-            "circle-stroke-width": 2,
-            "circle-stroke-color": "#FFFFFF",
-          },
-        });
+      try {
+        if (mapInstance.getLayer("nodos-junction-layer")) {
+          mapInstance.setPaintProperty("nodos-junction-layer", "icon-color", colorExpression);
+        }
+        if (mapInstance.getLayer("nodos-symbol-layer")) {
+          mapInstance.setPaintProperty("nodos-symbol-layer", "icon-color", colorExpression);
+        }
+      } catch (e) {
+        console.warn("[BLUE360] Error inyectando color dinámico a los hexágonos:", e);
       }
     };
 
     updateAnomaliasLayer();
 
-    // 2. Interacciones de Eventos (Hover y Clic)
+    // 2. Interacciones de Eventos (Hover y Clic en Hexágonos Anómalos)
     const handleMouseEnter = () => {
       mapInstance.getCanvas().style.cursor = "pointer";
     };
@@ -84,7 +84,11 @@ export function useAnomaliesLayer(
     const handleClick = (e: any) => {
       if (!e.features || e.features.length === 0) return;
       const feature = e.features[0];
-      const props = feature.properties as Anomalia;
+      const nodeId = feature.properties.id || feature.id;
+
+      // Buscar si el nodo clickeado tiene una anomalía activa
+      const props = activeAnomalias.find(a => a.nodo_id === nodeId);
+      if (!props) return; // Si no es un nodo con alerta, no mostrar el popup especial
 
       if (activePopup) {
         activePopup.remove();
@@ -115,11 +119,10 @@ export function useAnomaliesLayer(
         offset: 12,
         maxWidth: "300px"
       })
-        .setLngLat(feature.geometry.coordinates)
+        .setLngLat(e.lngLat) // Usar coordenadas exactas del clic para el popup
         .setHTML(popupHtml)
         .addTo(mapInstance);
       
-      // Inject global CSS for popup to remove default white background from MapLibre
       const popupContent = activePopup.getElement()?.querySelector('.maplibregl-popup-content');
       if (popupContent) {
         (popupContent as HTMLElement).style.background = 'transparent';
@@ -128,22 +131,30 @@ export function useAnomaliesLayer(
       }
       const popupTip = activePopup.getElement()?.querySelector('.maplibregl-popup-tip');
       if (popupTip) {
-        (popupTip as HTMLElement).style.display = 'none'; // Escondemos el triángulo por defecto para un look más limpio
+        (popupTip as HTMLElement).style.display = 'none';
       }
     };
 
-    // Suscribir eventos
+    // Suscribir eventos a las capas nativas
+    const interactiveLayers = ["nodos-junction-layer", "nodos-symbol-layer"];
+    
     mapInstance.on("styledata", updateAnomaliasLayer);
-    mapInstance.on("mouseenter", "anomalias-core", handleMouseEnter);
-    mapInstance.on("mouseleave", "anomalias-core", handleMouseLeave);
-    mapInstance.on("click", "anomalias-core", handleClick);
+    mapInstance.on("idle", updateAnomaliasLayer);
+    interactiveLayers.forEach(layer => {
+      mapInstance.on("mouseenter", layer, handleMouseEnter);
+      mapInstance.on("mouseleave", layer, handleMouseLeave);
+      mapInstance.on("click", layer, handleClick);
+    });
 
     return () => {
       if (activePopup) activePopup.remove();
       mapInstance.off("styledata", updateAnomaliasLayer);
-      mapInstance.off("mouseenter", "anomalias-core", handleMouseEnter);
-      mapInstance.off("mouseleave", "anomalias-core", handleMouseLeave);
-      mapInstance.off("click", "anomalias-core", handleClick);
+      mapInstance.off("idle", updateAnomaliasLayer);
+      interactiveLayers.forEach(layer => {
+        mapInstance.off("mouseenter", layer, handleMouseEnter);
+        mapInstance.off("mouseleave", layer, handleMouseLeave);
+        mapInstance.off("click", layer, handleClick);
+      });
     };
   }, [mapInstance, anomalias, simulationDate, simulationHour]);
 
