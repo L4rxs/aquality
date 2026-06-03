@@ -27,7 +27,7 @@ const colorPorEstado = [
   "#EF4444", // Rojo (alarma) < 10
   10, "#F59E0B", // Ámbar (advertencia) 10-20
   20, "#10B981"  // Verde (normal) > 20
-];
+] as maplibregl.DataDrivenPropertyValueSpecification<string>;
 
 // Color estático para tuberías (Azul brillante que contrasta con el negro)
 const colorTuberia = "#06B6D4";
