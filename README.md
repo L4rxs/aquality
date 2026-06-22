@@ -37,7 +37,7 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Fase 6 — Balance Hídrico, Calidad y Reportes:** Balance IANC, cloro químico y edad con WNTR, reportes regulatorios en PDF descargable (ReportLab) e historial.
 - **Fase 7 — Telemetría IoT/SCADA:** Ingesta batch de sensores con validación física, agregación 5min (date_bin), fusión gemelo-sensor (LEFT JOIN LATERAL), alertas por desviación >15%, y limpieza automática.
 - **Fase 7.5 — Hardening y Readiness:** Preparación para producción con rate limits (SlowAPI), orquestación asíncrona segura (Celery 202 Accepted + polling), limpieza de psycopg2 (SQLAlchemy puro), telemetría idempotente, inmutabilidad de reportes SSPD y logging estructurado.
-- **Fase 8.5 — Plataforma Web Hub & Spoke:** SPA en React 18 + Vite + TS con Tailwind v4, Zustand y TanStack Query, integrada con Mapbox GL JS interactivo para visualización cartográfica en tiempo real.
+- **Fase 8.5 — Plataforma Web Hub & Spoke:** SPA en Next.js App Router con Tailwind CSS, integrada con Mapbox GL JS interactivo para visualización cartográfica en tiempo real y panel de control "Command Surface".
 - **Fase 9.0 — Estabilización y Calidad:** Makefile unificado, scripts de validación (`smoke-test`, `doctor`), suite con 105 tests e integración estructurada de logs en formato JSON.
 - **Fase 9.1 — Empaquetado Portable Real:** Despliegue de producción con Docker Compose inmutable, usuario no-root, instalador `install.sh` y desinstalador.
 - **Fase 9.2 — CI/CD & Release Management:** Pipelines en GitHub Actions para validación continua y CD seguro a GHCR, script `update.sh` para actualizaciones en caliente con rollback.
@@ -593,7 +593,7 @@ python src/main.py --check
 - ~~**Fase 7 — Telemetría IoT/SCADA**~~ ✅ Ingesta batch, agregación date_bin, fusión gemelo-sensor, alertas desviación + 26 tests
 - ~~**Fase 7.5 — Hardening & Readiness**~~ ✅ Tests aislados, idempotencia DB, asincronismo Celery completo, RBAC estricto, healthchecks y logs.
 - ~~**Fase 8 — Dashboards Gerenciales & UI**~~ ✅ Integración MapLibre GL, servidor Martin MVT, React Frontend + Vite, y Nginx (Zero Regressions).
-- ~~**Fase 8.5 — Plataforma Web Hub & Spoke**~~ ✅ Arquitectura React 18, Mapbox GL JS interactivo, integración TanStack Query y persistencia Zustand.
+- ~~**Fase 8.5 — Plataforma Web Hub & Spoke**~~ ✅ Arquitectura Next.js App Router, Mapbox GL JS interactivo, interfaz "Command Surface" asimétrica.
 - ~~**Fase 9.0 — Estabilización y Verdad Operacional**~~ ✅ Alineación de versiones, Makefile, check-prereqs, smoke-test y doctor.sh.
 - ~~**Fase 9.1 — Empaquetado Portable Real**~~ ✅ Dockerfile.prod, docker-compose.prod.yml, install.sh y desinstalador.
 - ~~**Fase 9.2 — CI/CD & Release Management**~~ ✅ Pipelines en GitHub Actions para validación continua y CD seguro a GHCR, update.sh.

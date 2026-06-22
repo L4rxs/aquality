@@ -59,19 +59,19 @@
 
 ## 💻 Fase 8.5 — Entregables (Plataforma Web & Hub & Spoke)
 
-### 8.5a: Frontend Scaffolding & Hub-and-Spoke UI
-- **React SPA:** Estructura en React 18 + Vite + TS con Tailwind v4.
-- **Hub & Spoke Routing:** Enrutamiento modular en [App.tsx](file:///c:/Users/victo/Videos/gemelo-hidraulico/frontend/bluemetrics-web/src/App.tsx) con dashboard central ("Hub") y 4 vistas de detalle ("Spokes").
-- **Dashboard Hub Premium:** Widgets de KPIs gerenciales con estética de vidriomorfismo (glassmorphism) en [DashboardView.tsx](file:///c:/Users/victo/Videos/gemelo-hidraulico/frontend/bluemetrics-web/src/features/dashboard/DashboardView.tsx) mostrando:
-  - Presión Promedio 48h (Gráfico de área suave)
-  - Índice de Agua No Contabilizada (IANC) por Sector (Barras)
-  - Distribución de Alertas por Severidad (Donut circular)
-  - Eventos de Cloro fuera de rango (Gráfico de líneas)
+### 8.5a: Frontend Next.js & Command Surface Hub
+- **Next.js SPA:** Nueva arquitectura en Next.js App Router con Tailwind CSS.
+- **Rediseño Asimétrico del Hub:** Implementación de interfaz "Command Surface" en `blue360platform`, priorizando la atención operativa mediante:
+  - **Hero KPI Strip:** Indicadores clave compactos con SVG nativo (`ProgressArc`).
+  - **Water Balance & System Status:** Paneles limpios sin dependencias pesadas (eliminación de ECharts para gauges).
+  - **Recent Activity Strip:** Timeline compacto de alertas recientes.
+  - **Dynamic Header:** Selector de municipio refinado con estado de conexión en tiempo real.
 
 ### 8.5b: Mapbox Hub & Data-Driven Visuals
 - **Interactive Map:** Contenedor de mapa interactivo en [MapContainer.tsx](file:///c:/Users/victo/Videos/gemelo-hidraulico/frontend/bluemetrics-web/src/features/dashboard/MapContainer.tsx).
 - **Control de Capas (Layers):** Filtros visuales dinámicos para Nodos, Tuberías, Embalses y Tanques.
-- **Estilos Data-Driven:** Interpolación dinámica de color y tamaño en nodos basados en presión física (`interpolate` de Mapbox GL JS).
+- **Estilos Premium Minimal MVT:** Implementación de estética *Placemark/Figma GIS*. Capas z-indexadas con efecto glow difuminado según el zoom, y generación al vuelo (SSR) de iconos vectoriales SVG en Canvas (`iconGenerator.ts`) para lograr un bundle < 500KB.
+- **Interacción Feature-State:** Efectos visuales instantáneos a 60 FPS (halo gris en hover, halo blanco seleccionado) sin triggers de re-render en React, logrados con `map.setFeatureState`.
 - **Ciclo de vida seguro:** Inicialización perezosa (lazy) con `useRef` + `useEffect` previniendo memory leaks y crashes durante Hot Module Replacement (HMR).
 
 ### 8.5c: Data Flow, SimulationEngine & Session Security
