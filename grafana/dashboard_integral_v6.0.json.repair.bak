@@ -1,4 +1,4 @@
-﻿{
+{
   "annotations": {
     "list": [
       {
@@ -15,7 +15,7 @@
       }
     ]
   },
-  "description": "Dashboard Integral v6.0 - Gemelo Digital Hidráulico BlueMetrics (Fases 1 a 6)",
+  "description": "Dashboard Integral v6.0 - Gemelo Digital Hidraulico BlueMetrics (Fases 1 a 6)",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -103,7 +103,7 @@
           "refId": "A"
         }
       ],
-      "title": "Presión Promedio",
+      "title": "Presion Promedio",
       "type": "stat"
     },
     {
@@ -175,7 +175,7 @@
           "refId": "A"
         }
       ],
-      "title": "Nodos Críticos (<10 mca)",
+      "title": "Nodos Criticos (<10 mca)",
       "type": "stat"
     },
     {
@@ -762,7 +762,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT e.nombre AS \"Escenario\", e.tipo_cambio AS \"Tipo\", ROUND(e.delta_presion_prom::numeric, 2) AS \"Δ Presión (mca)\", e.nivel_impacto AS \"Impacto\", e.creado_en AS \"Fecha\"\nFROM escenarios e\nJOIN municipios m ON e.municipio_id = m.id\nWHERE (${municipio:sqlstring} = 'Todos' OR m.codigo IN (${municipio:sqlstring}))\nORDER BY e.creado_en DESC LIMIT 10",
+          "rawSql": "SELECT e.nombre AS \"Escenario\", e.tipo_cambio AS \"Tipo\", ROUND(e.delta_presion_prom::numeric, 2) AS \"Delta Presion (mca)\", e.nivel_impacto AS \"Impacto\", e.creado_en AS \"Fecha\"\nFROM escenarios e\nJOIN municipios m ON e.municipio_id = m.id\nWHERE (${municipio:sqlstring} = 'Todos' OR m.codigo IN (${municipio:sqlstring}))\nORDER BY e.creado_en DESC LIMIT 10",
           "refId": "A"
         }
       ],
@@ -1103,7 +1103,7 @@
           "refId": "A"
         }
       ],
-      "title": "Evolución de Presión (48h)",
+      "title": "Evolucion de Presion (48h)",
       "type": "timeseries"
     },
     {

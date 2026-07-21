@@ -1,0 +1,414 @@
+import mapboxgl, { Style } from "mapbox-gl";
+import type { Map as MapboxMap, MapboxGeoJSONFeature } from "mapbox-gl";
+
+import { CURSOR_DEFAULT } from "src/lib/constants";
+import type { Feature, IFeatureCollection } from "src/types";
+import { MapboxOverlay } from "@deck.gl/mapbox";
+import { LayersList } from "@deck.gl/core";
+import { DataSource } from "./data-source";
+import { precisionForZoom } from "src/lib/geometry";
+import { prepareIconsSprite } from "./icons";
+import { IconImage } from "./icons";
+import { LayerId } from "./layers";
+import type { MapHandlers, MoveEvent } from "./types";
+import {
+  CustomMapControl,
+  CustomMapControlClick,
+  FIT_TO_EXTENT_CONTROL,
+  FIT_TO_EXTENT_ICON,
+} from "./custom-map-control";
+
+export const DEFAULT_ZOOM = 15.5;
+export const DEFAULT_CENTER: [number, number] = [-4.3800042, 55.914314];
+
+export type InitialViewport = {
+  center: [number, number];
+  zoom: number;
+};
+
+const MAP_OPTIONS: Omit<mapboxgl.MapboxOptions, "container"> = {
+  style: { version: 8, layers: [], sources: {} },
+  maxZoom: 26,
+  boxZoom: false,
+  dragRotate: false,
+  attributionControl: false,
+  fadeDuration: 0,
+  antialias: true,
+  doubleClickZoom: false,
+  preserveDrawingBuffer: true,
+};
+
+const sourceUpdateTimeoutFor = (totalFeatures: number): number => {
+  if (totalFeatures === 0) return 200;
+  if (totalFeatures < 1000) return 2000;
+  if (totalFeatures < 10000) return 5000;
+
+  return 10000;
+};
+
+export class MapEngine {
+  map: mapboxgl.Map;
+  handlers: React.MutableRefObject<MapHandlers>;
+  overlay: MapboxOverlay;
+  private icons: IconImage[] = [];
+
+  constructor({
+    element,
+    handlers,
+    onControlClick,
+    initialViewport,
+  }: {
+    element: HTMLDivElement;
+    handlers: React.MutableRefObject<MapHandlers>;
+    onControlClick: (event: CustomMapControlClick) => void;
+    initialViewport?: InitialViewport;
+  }) {
+    const defaultStart = {
+      center: (initialViewport?.center ??
+        DEFAULT_CENTER) as mapboxgl.LngLatLike,
+      zoom: initialViewport?.zoom ?? DEFAULT_ZOOM,
+    };
+
+    const map = new mapboxgl.Map({
+      container: element,
+      ...MAP_OPTIONS,
+      ...defaultStart,
+    });
+
+    this.overlay = new MapboxOverlay({
+      interleaved: true,
+      layers: [],
+    });
+    this.handlers = handlers;
+
+    map.addControl(this.overlay as any);
+
+    map.addControl(
+      new mapboxgl.AttributionControl({
+        compact: false,
+      }),
+      "bottom-right",
+    );
+    map.addControl(new mapboxgl.NavigationControl({}), "bottom-right");
+    map.addControl(
+      new CustomMapControl(
+        {
+          name: FIT_TO_EXTENT_CONTROL,
+          title: "Fit to network",
+          icon: FIT_TO_EXTENT_ICON,
+        },
+        onControlClick,
+      ),
+      "bottom-right",
+    );
+    map.getCanvas().style.cursor = CURSOR_DEFAULT;
+    map.keyboard.disableRotation();
+    map.on("click", (e) => this.handlers.current.onClick(e));
+    map.on("mousedown", (e) => this.handlers.current.onMapMouseDown(e));
+    map.on("mousemove", (e) => this.handlers.current.onMapMouseMove(e));
+    map.on("dblclick", (e) => this.handlers.current.onDoubleClick(e));
+    map.on("mouseup", (e) => this.handlers.current.onMapMouseUp(e));
+    map.on("moveend", (e: MoveEvent) => this.handlers.current.onMoveEnd(e));
+    map.on("touchend", (e) => this.handlers.current.onMapTouchEnd(e));
+    map.on("move", (e: MoveEvent) => this.handlers.current.onMove(e));
+
+    map.on("touchstart", (e) => this.handlers.current.onMapTouchStart(e));
+    map.on("touchmove", (e) => this.handlers.current.onMapTouchMove(e));
+    map.on("touchend", (e) => this.handlers.current.onMapTouchEnd(e));
+    map.on("zoom", (e: mapboxgl.MapBoxZoomEvent) =>
+      this.handlers.current.onZoom(e),
+    );
+
+    this.map = map;
+  }
+
+  setStyle(style: Style): Promise<void> {
+    return new Promise((resolve) => {
+      this.map.once("style.load", () => {
+        resolve();
+      });
+
+      const forceStyleLoadEvent = { diff: false };
+      this.map.setStyle(style, forceStyleLoadEvent);
+    });
+  }
+
+  async addIcons() {
+    if (!this.icons.length) {
+      this.icons = await prepareIconsSprite();
+    }
+
+    for (const { id, image, isSdf } of this.icons) {
+      if (this.map.hasImage(id)) return;
+
+      this.map.addImage(id, image, { sdf: isSdf });
+    }
+  }
+
+  setSource(name: DataSource, sourceFeatures: Feature[]): Promise<void> {
+    return this.waitForMapIdle(() => {
+      const featuresSource = this.map.getSource(name) as mapboxgl.GeoJSONSource;
+      if (!featuresSource) return;
+
+      featuresSource.setData({
+        type: "FeatureCollection",
+        features: sourceFeatures,
+      } as IFeatureCollection);
+    }, sourceFeatures.length);
+  }
+
+  removeSource(name: DataSource) {
+    const source = this.map.getSource(name);
+    if (!source) return;
+
+    this.map.getStyle().layers.forEach((layer) => {
+      this.map.removeLayer(layer.id);
+    });
+
+    this.map.removeSource(name);
+  }
+
+  showFeature(sourceName: DataSource, featureId: RawId): void {
+    if (!this.map || !(this.map as any).style) return;
+    this.map.removeFeatureState(
+      {
+        source: sourceName,
+        id: featureId,
+      },
+      "hidden",
+    );
+  }
+
+  hideFeature(sourceName: DataSource, featureId: RawId): void {
+    if (!this.map || !(this.map as any).style) return;
+
+    this.map.setFeatureState(
+      {
+        source: sourceName,
+        id: featureId,
+      },
+      {
+        hidden: true,
+      },
+    );
+  }
+
+  showLayers(layerIds: LayerId[]) {
+    for (const layerId of layerIds) {
+      this.map.setLayoutProperty(layerId, "visibility", "visible");
+    }
+  }
+
+  addLayer(layer: mapboxgl.AnyLayer, beforeId?: string) {
+    this.map.addLayer(layer, beforeId);
+  }
+
+  hideLayers(layerIds: LayerId[]) {
+    for (const layerId of layerIds) {
+      this.map.setLayoutProperty(layerId, "visibility", "none");
+    }
+  }
+
+  showFeatures(sourceName: DataSource, featureIds: RawId[]): void {
+    if (!this.map || !(this.map as any).style) return;
+
+    for (const featureId of featureIds) {
+      this.showFeature(sourceName, featureId);
+    }
+  }
+
+  hideFeatures(sourceName: DataSource, featureIds: RawId[]): void {
+    if (!this.map || !(this.map as any).style) return;
+
+    for (const featureId of featureIds) {
+      this.hideFeature(sourceName, featureId);
+    }
+  }
+
+  clearFeatureState(sourceName: DataSource): void {
+    if (!this.map || !(this.map as any).style) return;
+    this.map.removeFeatureState({ source: sourceName });
+  }
+
+  setLayerFilter(layerId: LayerId, filter: mapboxgl.Expression): void {
+    if (!this.map || !(this.map as any).style) return;
+
+    this.map.setFilter(layerId, filter);
+  }
+
+  setLayerPaintRule(
+    layerId: string,
+    name: string,
+    rule: mapboxgl.Expression | number,
+  ): void {
+    if (!this.map || !(this.map as any).style) return;
+
+    this.map.setPaintProperty(layerId, name, rule);
+  }
+
+  setLayerZoomRange(layerId: string, minzoom: number, maxzoom: number): void {
+    if (!this.map || !(this.map as any).style) return;
+
+    this.map.setLayerZoomRange(layerId, minzoom, maxzoom);
+  }
+
+  setOverlay(layers: LayersList) {
+    this.overlay.setProps({ layers });
+  }
+
+  suspendOverlayStyleReactions() {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const handler = (this.overlay as any)._handleStyleChange as
+      | (() => void)
+      | undefined;
+    if (handler) this.map.off("styledata", handler);
+  }
+
+  resumeOverlayStyleReactions() {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const handler = (this.overlay as any)._handleStyleChange as
+      | (() => void)
+      | undefined;
+    if (handler) {
+      this.map.on("styledata", handler);
+    }
+  }
+
+  isStyleLoaded(): boolean {
+    return !!(
+      this.map &&
+      (this.map as any).style &&
+      this.map.getSource("delta-features")
+    );
+  }
+
+  pickOverlayObjects({
+    x,
+    y,
+    radius = 7,
+  }: {
+    x: number;
+    y: number;
+    radius?: number;
+  }) {
+    return this.overlay.pickObjects({
+      x,
+      y,
+      width: radius * 2,
+      height: radius * 2,
+    });
+  }
+
+  getZoom(): number {
+    return this.map.getZoom();
+  }
+
+  getPrecision(): number {
+    return precisionForZoom(this.getZoom());
+  }
+
+  getBounds(): mapboxgl.LngLatBounds {
+    return this.map.getBounds();
+  }
+
+  setBounds(
+    bounds: mapboxgl.LngLatBounds,
+    options?: { animate?: boolean },
+  ): void {
+    this.map.fitBounds(bounds, options);
+  }
+
+  queryRenderedFeatures(
+    pointOrBox: Parameters<MapboxMap["queryRenderedFeatures"]>[0],
+    options: Parameters<MapboxMap["queryRenderedFeatures"]>[1],
+  ) {
+    const layers = options?.layers || [];
+
+    const availableLayers = layers.filter(
+      (layer) => !!this.map.getLayer(layer),
+    );
+
+    return this.map.queryRenderedFeatures(pointOrBox, {
+      ...options,
+      layers: availableLayers,
+    });
+  }
+
+  searchNearbyRenderedFeatures({
+    point,
+    distance = 12,
+    layers,
+  }: {
+    point: mapboxgl.Point;
+    distance?: number;
+    layers: LayerId[];
+  }): MapboxGeoJSONFeature[] {
+    const { x, y } = point;
+
+    const searchBox = [
+      [x - distance, y - distance] as mapboxgl.PointLike,
+      [x + distance, y + distance] as mapboxgl.PointLike,
+    ] as [mapboxgl.PointLike, mapboxgl.PointLike];
+
+    return this.queryRenderedFeatures(searchBox, {
+      layers: layers as unknown as string[],
+    });
+  }
+
+  remove() {
+    this.map.remove();
+  }
+
+  getFeatureState(source: DataSource, featureId: RawId): Record<string, any> {
+    if (!this.map || !(this.map as any).style) return {};
+
+    return (
+      this.map.getFeatureState({
+        source,
+        id: featureId,
+      }) || {}
+    );
+  }
+
+  isFeatureHidden(source: DataSource, featureId: RawId): boolean {
+    const featureState = this.getFeatureState(source, featureId);
+    return featureState.hidden === true;
+  }
+
+  safeResize() {
+    if (this.map && this.map.getCanvas()) {
+      this.map.resize();
+      if (
+        this.overlay &&
+        (this.overlay as any).deck &&
+        (this.overlay as any).deck.redraw
+      ) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+        (this.overlay as any).deck.redraw(true);
+      }
+    }
+  }
+
+  async waitForMapIdle(
+    callback: () => void,
+    updateSize: number,
+  ): Promise<void> {
+    if (!(this.map && (this.map as any).style)) {
+      return Promise.resolve();
+    }
+
+    return new Promise((resolve) => {
+      const idleTimeoutMs = sourceUpdateTimeoutFor(updateSize);
+      const timeout = setTimeout(() => {
+        resolve();
+      }, idleTimeoutMs);
+
+      this.map.once("idle", () => {
+        clearTimeout(timeout);
+        resolve();
+      });
+
+      callback();
+    });
+  }
+}

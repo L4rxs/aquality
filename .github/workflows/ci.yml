@@ -107,22 +107,22 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
-          cache-dependency-path: frontend/bluemetrics-web/package-lock.json
+          cache-dependency-path: frontend/blue360platform/package-lock.json
       
       - name: Install dependencies
-        working-directory: frontend/bluemetrics-web
+        working-directory: frontend/blue360platform
         run: npm ci
       
       - name: Lint
-        working-directory: frontend/bluemetrics-web
+        working-directory: frontend/blue360platform
         run: npm run lint
       
       - name: Build
-        working-directory: frontend/bluemetrics-web
+        working-directory: frontend/blue360platform
         run: npm run build
       
       - name: Check bundle size
-        working-directory: frontend/bluemetrics-web
+        working-directory: frontend/blue360platform
         run: |
           BUNDLE_SIZE=$(du -sk dist/assets/*.js | awk '{sum+=$1} END {print sum}')
           echo "Bundle size: ${BUNDLE_SIZE}KB"

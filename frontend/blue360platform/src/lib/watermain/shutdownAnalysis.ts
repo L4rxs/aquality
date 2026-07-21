@@ -88,55 +88,33 @@ export function findIsolationValves(
 }
 
 // 2. Ejecutar Simulación Hidráulica Local usando epanet-js WASM (Preview < 2s) (R23)
-export function simulateShutdown(
+export async function simulateShutdown(
   pipeId: string,
   inpContent: string
-): any {
-  console.log(`[BLUE360] Iniciando simulación local de cierre para tubería: ${pipeId}`);
+): Promise<any> {
+  console.log(`[BLUE360] Iniciando simulación WASM asíncrona (Web Worker) para tubería: ${pipeId}`);
   
-  const ws = new Workspace();
-  const model = new Project(ws);
+  return new Promise((resolve, reject) => {
+    // Habilitar Web Worker nativo de Next.js
+    const worker = new Worker(new URL('./worker.ts', import.meta.url));
 
-  try {
-    // Escribir archivo INP en el workspace virtual WASM
-    ws.writeFile("cerete_temp.inp", inpContent);
-
-    // Abrir el proyecto
-    model.open("cerete_temp.inp", "report.rpt", "out.bin");
-
-    // 2.1 Obtener resultados basales de presión corriendo sin modificaciones
-    model.solveH();
-    model.saveH();
-    
-    // Leer el binario de resultados basal
-    const baseBin = ws.readFile("out.bin", "binary");
-    const baseResults = readBinary(baseBin);
-
-    // 2.2 Aplicar el cierre virtual de la tubería
-    // Nota: EPANET requiere cerrar el enlace modificando LinkProperty.InitStatus (0 = Cerrado, 1 = Abierto)
-    const linkIndex = model.getLinkIndex(pipeId);
-    model.setLinkValue(linkIndex, LinkProperty.InitStatus, 0); // Cerrar enlace
-
-    // Re-correr simulación hidráulica
-    model.solveH();
-    model.saveH();
-    model.close();
-
-    // Leer el binario de resultados modificados
-    const postBin = ws.readFile("out.bin", "binary");
-    const postResults = readBinary(postBin);
-
-    return {
-      base: baseResults,
-      post: postResults,
+    worker.onmessage = (event) => {
+      const { status, data, error } = event.data;
+      if (status === "success") {
+        resolve(data);
+      } else {
+        reject(new Error(error));
+      }
+      worker.terminate();
     };
-  } catch (error) {
-    console.error("[BLUE360] Error crítico en la simulación WASM epanet-js:", error);
-    try {
-      model.close();
-    } catch (_) {}
-    throw error;
-  }
+
+    worker.onerror = (error) => {
+      reject(error);
+      worker.terminate();
+    };
+
+    worker.postMessage({ pipeId, inpContent });
+  });
 }
 
 // 3. Clasificar el impacto del cierre y calcular métricas operacionales (R13, R23)

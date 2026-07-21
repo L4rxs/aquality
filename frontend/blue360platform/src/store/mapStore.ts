@@ -11,6 +11,13 @@ export type MapElement = {
 
 type BaseMapType = "dark" | "satellite";
 
+export type NetworkConfig = {
+  id: number;
+  name: string;
+  center: [number, number];
+  zoom: number;
+};
+
 type MapState = {
   // Elemento seleccionado (nodo o tubería) y sus propiedades
   selectedElement: MapElement | null;
@@ -27,12 +34,23 @@ type MapState = {
   // ID de la red seleccionada (null = todas)
   selectedNetworkId: number | null;
   
+  // Configuración de la red activa proveniente del backend
+  activeNetworkConfig: NetworkConfig | null;
+  
   // Acciones de actualización de estado
   selectElement: (elem: MapElement | null) => void;
   setHoveredElement: (elem: MapElement | null) => void;
   toggleLayer: (layerId: string) => void;
   setBaseMap: (map: BaseMapType) => void;
   setNetworkId: (id: number | null) => void;
+  setActiveNetworkConfig: (config: NetworkConfig | null) => void;
+};
+
+const NETWORK_CONFIGS: Record<number, NetworkConfig> = {
+  1: { id: 1, name: "Cereté", center: [-75.7924, 8.8842], zoom: 13.0 },
+  2: { id: 2, name: "Ciénaga de Oro", center: [-75.6214, 8.8756], zoom: 14.0 },
+  3: { id: 3, name: "Sahagún", center: [-75.4497, 8.9463], zoom: 13.5 },
+  4: { id: 4, name: "San Carlos", center: [-75.7831, 8.7997], zoom: 14.0 },
 };
 
 // Store de Zustand para la gestión de capas y selección del mapa (R7: Zustand obligatorio)
@@ -45,6 +63,7 @@ export const useMapStore = create<MapState>()(
       activeLayers: ["nodos", "tuberias"],
       baseMap: "dark",
       selectedNetworkId: null,
+      activeNetworkConfig: null,
 
       selectElement: (elem) => set({ selectedElement: elem }),
       setHoveredElement: (elem) => set({ hoveredElement: elem }),
@@ -55,7 +74,11 @@ export const useMapStore = create<MapState>()(
             : [...state.activeLayers, layerId],
         })),
       setBaseMap: (map) => set({ baseMap: map }),
-      setNetworkId: (id) => set({ selectedNetworkId: id }),
+      setNetworkId: (id) => {
+        const config = id ? NETWORK_CONFIGS[id] || null : null;
+        set({ selectedNetworkId: id, activeNetworkConfig: config });
+      },
+      setActiveNetworkConfig: (config) => set({ activeNetworkConfig: config }),
     }),
     {
       name: "blue360-map-store",

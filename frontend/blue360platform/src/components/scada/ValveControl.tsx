@@ -23,12 +23,12 @@ export default function ValveControl({
     const action = checked ? "ABRIR" : "CERRAR";
     
     // Regla R16: Solicitar confirmación obligatoria al operador antes de operar sobre el modelo
-    const confirmed = window.confirm(`[BLUE360] ¿Confirmar maniobra virtual para ${action} la válvula ${valveId}?`);
+    const confirmed = window.confirm(`[Aquality] ¿Confirmar maniobra virtual para ${action} la válvula ${valveId}?`);
     
     if (confirmed) {
       setIsOpen(checked);
       // Regla R25: Registro de logs estructurado
-      console.log(`[BLUE360] Válvula ${valveId} operada digitalmente. Estado final: ${action}`);
+      console.log(`[Aquality] Válvula ${valveId} operada digitalmente. Estado final: ${action}`);
       if (onStateChange) {
         onStateChange(checked);
       }

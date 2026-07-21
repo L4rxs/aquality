@@ -190,9 +190,9 @@ export function useShutdownAnalysis(pipeId: string | null) {
 
         // 2.2 Simular en epanet-js WASM local (retorna resultados basales y modificados)
         // Envolver en setTimeout para permitir que cargue la animación spinner en UI
-        setTimeout(() => {
+        setTimeout(async () => {
           try {
-            const results = simulateShutdown(pipeId!, inpContent!);
+            const results = await simulateShutdown(pipeId!, inpContent!);
 
             // 2.3 Clasificar impacto y generar métricas
             const { affectedNodes: classified, metrics: calcMetrics } = classifyShutdownImpact(

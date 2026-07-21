@@ -9,7 +9,7 @@ import MapLegend from "./MapLegend";
 
 export default function MapControls() {
   const { mapInstance } = useMapInstanceStore();
-  const { baseMap, setBaseMap } = useMapStore();
+  const { activeNetworkConfig, baseMap, setBaseMap } = useMapStore();
   const [is3D, setIs3D] = useState(false);
   const [isLegendVisible, setIsLegendVisible] = useState(false);
 
@@ -36,14 +36,24 @@ export default function MapControls() {
 
   const handleFitBounds = () => {
     if (!mapInstance) return;
-    // Centro geográfico aproximado de la red hidráulica
-    mapInstance.flyTo({ 
-      center: [-75.7924, 8.8842], 
-      zoom: 13.0, 
-      pitch: 0, 
-      bearing: 0, 
-      duration: 1500 
-    });
+    if (activeNetworkConfig) {
+      mapInstance.flyTo({ 
+        center: activeNetworkConfig.center, 
+        zoom: activeNetworkConfig.zoom, 
+        pitch: 0, 
+        bearing: 0, 
+        duration: 1500 
+      });
+    } else {
+      // Centro geográfico aproximado por defecto (Cereté)
+      mapInstance.flyTo({ 
+        center: [-75.7924, 8.8842], 
+        zoom: 13.0, 
+        pitch: 0, 
+        bearing: 0, 
+        duration: 1500 
+      });
+    }
   };
 
   const handleToggle3D = () => {

@@ -46,7 +46,7 @@ class ChartErrorBoundary extends React.Component<{ children: React.ReactNode }, 
 // ─────────────────────────────────────────────────────────────────────────────
 interface NodeChartsCarouselProps {
   nodeId: string;
-  properties: any;
+  properties: Record<string, any>;
 }
 
 const TABS = [
@@ -59,13 +59,13 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
   const [activeIndex, setActiveIndex] = useState(0);
 
   // Datos reales de hooks con staleTime configurado internamente
-  const { data: forecast, isLoading: isLoadingForecast } = useForecast(1) as any;
-  const { data: anomaliasData, isLoading: isLoadingAnomalias } = useAnomalias(1) as any;
+  const { data: forecast, isLoading: isLoadingForecast } = useForecast(nodeId);
+  const { data: anomaliasData, isLoading: isLoadingAnomalias } = useAnomalias(1);
 
   // Filtrar o simular datos específicos para este nodo si no hay coincidencia exacta
   const anomaliasNodo = useMemo(() => {
     if (!anomaliasData) return [];
-    return anomaliasData.filter((a: any) => a.nodo_id === nodeId);
+    return anomaliasData.filter((a) => a.nodo_id === nodeId);
   }, [anomaliasData, nodeId]);
 
   const handlePrev = () => setActiveIndex((prev) => (prev === 0 ? TABS.length - 1 : prev - 1));
@@ -135,9 +135,9 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
 
     if (activeIndex === 1) {
       // 2. Gráfica de Demanda (N-HiTS)
-      const forecastSeries = forecast?.[0]?.datos || [];
+      const forecastSeries = forecast?.prediccion || [];
       const dataDemanda = forecastSeries.length > 0 
-        ? forecastSeries.map(d => d.demanda) 
+        ? forecastSeries.map((d: any) => d.demanda_pred_ls) 
         : timeAxis.map(() => Math.random() * 5);
       
       return {

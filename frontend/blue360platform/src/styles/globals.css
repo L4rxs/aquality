@@ -6,8 +6,8 @@
 
 @theme {
   /* Fuentes */
-  --font-sans: "Inter", var(--font-sans);
-  --font-mono: "JetBrains Mono", var(--font-mono);
+  --font-sans: var(--font-outfit), "Outfit", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
   /* Colores temáticos epanet-js/Placemark */
   --color-bg-base: #0A0E1A;

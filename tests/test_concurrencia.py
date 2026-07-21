@@ -53,3 +53,11 @@ class TestConcurrenciaINP:
                 
         # 3. Validar que todas las peticiones fueron aceptadas
         assert all(status == 202 for status in resultados), f"Esperado 202 para todas, got {resultados}"
+
+    def test_task_routing_wntr_exclusivo(self):
+        """Valida que las tareas WNTR van a la cola 'simulacion', no a 'general'."""
+        from core.celery_app import celery_app
+        routes = celery_app.conf.task_routes
+        # Verificar que existe enrutamiento para simulación
+        assert any('simulation_tasks' in k for k in routes), "Falta ruta para simulation_tasks"
+        assert routes['tasks.simulation_tasks.*']['queue'] == 'simulacion', "Ruta incorrecta"

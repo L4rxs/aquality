@@ -34,13 +34,13 @@ FROM node:20-alpine as frontend-builder
 WORKDIR /frontend-build
 
 # Copiar package files primero (layer caching)
-COPY frontend/bluemetrics-web/package*.json ./
+COPY frontend/blue360platform/package*.json ./
 
 # Instalar dependencias frontend
 RUN npm ci --no-audit --no-fund
 
 # Copiar código fuente frontend
-COPY frontend/bluemetrics-web/ ./
+COPY frontend/blue360platform/ ./
 
 # Build de producción
 RUN npm run build

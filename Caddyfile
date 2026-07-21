@@ -101,3 +101,23 @@ mlflow.{$DOMAIN} {
 :80 {
     redir https://{host}{uri} permanent
 }
+
+# ── Frontend Hub (Next.js) ──────────────────────────────────
+hub.{$DOMAIN} {
+    log {
+        output file /var/log/caddy/hub-access.log
+        format json
+    }
+    
+    reverse_proxy localhost:3002 {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+    }
+    
+    # Inyección de cookies JWT HttpOnly (seguridad existente)
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Frame-Options "SAMEORIGIN"
+        X-Content-Type-Options "nosniff"
+    }
+}

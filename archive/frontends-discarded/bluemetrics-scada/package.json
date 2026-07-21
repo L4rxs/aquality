@@ -1,0 +1,37 @@
+{
+  "name": "bluemetrics-scada",
+  "private": true,
+  "version": "10.4.0-dev",
+  "description": "BlueMetrics HMI/SCADA — Cockpit del Ingeniero Hidráulico",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.60.0",
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^25.9.1",
+    "@types/react": "^19.2.15",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.2",
+    "eslint": "^10.4.0",
+    "typescript": "~6.0.2",
+    "vite": "^8.0.12"
+  },
+  "dependencies": {
+    "@itwin/itwinui-icons-react": "^2.11.0",
+    "@itwin/itwinui-react": "^3.21.1",
+    "@tanstack/react-table": "^8.21.3",
+    "@tanstack/react-virtual": "^3.13.26",
+    "axios": "^1.16.1",
+    "date-fns": "^4.3.0",
+    "echarts": "^5.6.0",
+    "maplibre-gl": "^4.7.1",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "react-router-dom": "^6.30.3",
+    "zustand": "^5.0.13"
+  }
+}

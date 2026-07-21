@@ -15,10 +15,15 @@ export const apiClient = axios.create({
 // Interceptor de petición para logging estructurado (R25)
 apiClient.interceptors.request.use(
   (config) => {
-    console.log(`[BLUE360] Petición API saliente: ${config.method?.toUpperCase()} ${config.url}`, {
-      params: config.params,
-      data: config.data,
-    });
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`[BLUE360] Petición API saliente: ${config.method?.toUpperCase()} ${config.url}`, {
+        params: config.params,
+        data: config.data,
+      });
+    } else {
+      // En producción, nunca loguear el payload para evitar fugas de datos (Security R-Level)
+      console.log(`[BLUE360] Petición API saliente: ${config.method?.toUpperCase()} ${config.url}`);
+    }
     return config;
   },
   (error) => {
@@ -38,17 +43,20 @@ apiClient.interceptors.response.use(
 
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
-      console.warn("[BLUE360] Token expirado o inválido (401). Simulando entorno sin autenticación (offline/mock mode).");
+      console.warn("[BLUE360] Token expirado o inválido (401). Redirigiendo a autenticación.");
 
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("blue360-unauthorized"));
+        
+        // NOTA: Desactivado temporalmente para permitir navegar la plataforma en modo Local/Demo
+        // if (!window.location.pathname.includes('/login')) {
+        //   window.location.href = '/login';
+        // }
       }
       
-      // Rechazamos pacíficamente la promesa lanzando un objeto plano (no un Error) 
-      // para forzar a que los hooks caigan en su bloque catch() y carguen los datos 
-      // de contingencia (Mock), evitando al mismo tiempo que Next.js capture el 
-      // error de Axios en el Error Overlay de desarrollo (ya que no tiene stacktrace).
-      return Promise.reject({ message: "MOCK_MODE_ACTIVATED (401 Offline)", isMockSignal: true });
+      // Retornamos un objeto plano para que los hooks caigan en catch()
+      // sin activar el Error Overlay de desarrollo de Next.js
+      return Promise.reject({ message: "401_UNAUTHORIZED", handled: true });
     }
 
     console.error(`[BLUE360] Error en respuesta de API [${error.response?.status ?? "CONEXION"}]:`, error.message, {

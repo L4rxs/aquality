@@ -1,13 +1,12 @@
-# 📘 BlueMetrics - Estado Actual del Proyecto (v6.0)
-> Generado automáticamente para orientación de IA. Fecha: 2026-05-14
+# 📘 BlueMetrics - Estado Actual del Proyecto (v10.5.0)
+> Generado automáticamente para orientación de IA. Fecha: 2026-07-01
 
 ## 🎯 Resumen Ejecutivo
-- Versión funcional documentada: **BlueMetrics v6.0 - Producción Certificada** según `06-fase6-resumen.md`. La metadata FastAPI en `src/api/main.py` aún expone `version="0.1.0"`.
-- Objetivo del gemelo: simular redes de acueducto con EPANET/WNTR, persistir resultados en PostgreSQL/PostGIS, exponer API FastAPI, visualizar en Grafana, calibrar demandas, simular escenarios what-if, ejecutar IA predictiva/anomalías y generar KPIs regulatorios.
-- Municipios activos reales en `.env` y BD: `cerete`, `cienaga_de_oro`, `sahagun`, `san_carlos`. Hay modelos `.inp` en `epanet/modelos/*/red_activa.inp`.
-- Estado verificado en runtime Docker: 5 contenedores `Up`, `bm_postgres` healthy, `/health` responde `healthy` con `scheduler_running=True`.
-- Tests verificados en esta sesión: `docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/ -q` -> **78 passed, 7 warnings** en 187.27 s.
-- Estado general: v6.0 operativo en entorno local Docker; hardening de producción host-level sigue pendiente.
+- Versión funcional documentada: **BlueMetrics v10.5.0 - Producción Certificada**. Se incluyeron los módulos de front-end `blue360platform` (Next.js App Router) y `bluemetrics-landing` (Vite React).
+- Objetivo del gemelo: simular redes de acueducto con EPANET/WNTR, persistir resultados en PostgreSQL/PostGIS, exponer API FastAPI, y ofrecer un Hub/Plataforma operativa 3D unificada basada en Mapbox GL/Maplibre.
+- Municipios activos reales en `.env` y BD: `cerete`, `cienaga_de_oro`, `sahagun`, `san_carlos`.
+- Estado verificado en runtime: Back-end API (FastAPI) corriendo en Python 3.11, Landing Page en Vite (puerto 5173) y Plataforma en Next.js (puerto 3002).
+- Estado general: v10.5.0 operativa con UI/UX modernas, animaciones en Framer Motion, y sincronización cartográfica perfeccionada (FlyTo y Sticky Scroll).
 
 ## 🏗️ Arquitectura & Stack Tecnológico
 - Lenguaje/runtime: Python 3.11 (`Dockerfile`, `requirements.txt`).

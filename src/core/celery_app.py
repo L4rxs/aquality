@@ -31,6 +31,26 @@ celery_app.conf.update(
     task_time_limit=300,  # 5 minutes max per simulation
     worker_prefetch_multiplier=1,
     worker_max_tasks_per_child=1000,
+    task_routes={
+        # WNTR (thread-unsafe)
+        'tasks.simulation_tasks.*': {'queue': 'simulacion'},
+        'api.tasks.scenarios.*': {'queue': 'simulacion'},
+        'api.tasks.quality_tasks.*': {'queue': 'simulacion'},
+        'api.tasks.calibration.*': {'queue': 'simulacion'},
+        'api.tasks.scada_tasks.*': {'queue': 'simulacion'},
+        'api.tasks.redes_tasks.*': {'queue': 'simulacion'},
+        
+        # ML
+        'api.tasks.ai_tasks.*': {'queue': 'ml'},
+        
+        # General
+        'api.tasks.balance_tasks.*': {'queue': 'general'},
+        'api.tasks.telemetry_tasks.*': {'queue': 'general'},
+        'api.tasks.report_tasks.*': {'queue': 'general'},
+        'api.tasks.bi_refresh_tasks.*': {'queue': 'general'},
+        'api.tasks.bi_maintenance_tasks.*': {'queue': 'general'},
+        'observability.*': {'queue': 'general'},
+    },
 )
 
 celery_app.conf.beat_schedule = {
@@ -42,12 +62,12 @@ celery_app.conf.beat_schedule = {
     'entrenar-nhits': {
         'task': 'api.tasks.ai_tasks.entrenar_nhits',
         'schedule': crontab(minute=0, hour='*/6'),  # Cada 6 horas
-        'options': {'queue': 'general'},  # NUNCA 'simulacion'
+        'options': {'queue': 'ml'},
     },
     'detectar-anomalias-stumpy': {
         'task': 'api.tasks.ai_tasks.detectar_anomalias_stumpy',
         'schedule': crontab(minute='*/5'),  # Cada 5 minutos
-        'options': {'queue': 'general'},  # NUNCA 'simulacion'
+        'options': {'queue': 'ml'},
     },
     'balance-hidrico': {
         'task': 'api.tasks.balance_tasks.calcular_balance_hidrico',

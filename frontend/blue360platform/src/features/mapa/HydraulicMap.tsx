@@ -29,8 +29,10 @@ export default function HydraulicMap() {
 
   const { setCursorCoords, setMapZoom } = useUIStore();
   const { mapInstance, setMapInstance } = useMapInstanceStore();
-  const { activeLayers, selectElement, selectedElement, baseMap, selectedNetworkId } = useMapStore();
+  const { activeLayers, selectElement, selectedElement, baseMap, selectedNetworkId, activeNetworkConfig } = useMapStore();
   
+  const [layersLoaded, setLayersLoaded] = React.useState(false);
+
   // Consultar anomalías hidráulicas activas
   const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
 
@@ -81,6 +83,9 @@ export default function HydraulicMap() {
         };
         toggleLayers(["nodos-halo-layer", "nodos-junction-layer", "nodos-symbol-layer", "nodos-icon-layer"], currentActiveLayers.includes("nodos"));
         toggleLayers(["tuberias-casing-layer", "tuberias-core-layer", "tuberias-inner-layer"], currentActiveLayers.includes("tuberias"));
+        
+        // Disparar renderizado dependiente de capas
+        setLayersLoaded(true);
       }
     };
 
@@ -250,16 +255,15 @@ export default function HydraulicMap() {
         "!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
       ]);
 
-      // Mover la cámara a la ubicación aproximada del municipio
-      if (selectedNetworkId === 1) mapInstance.flyTo({ center: [-75.7924, 8.8842], zoom: 13, duration: 1500 });
-      else if (selectedNetworkId === 2) mapInstance.flyTo({ center: [-75.6264, 8.8775], zoom: 13, duration: 1500 }); 
-      else if (selectedNetworkId === 3) mapInstance.flyTo({ center: [-75.4497, 8.9469], zoom: 13, duration: 1500 });
-      else if (selectedNetworkId === 4) mapInstance.flyTo({ center: [-75.7000, 8.8000], zoom: 13, duration: 1500 });
+      // Mover la cámara dinámicamente según la configuración de la red actual (Multi-tenancy)
+      if (activeNetworkConfig) {
+        mapInstance.flyTo({ center: activeNetworkConfig.center, zoom: activeNetworkConfig.zoom, duration: 1500 });
+      }
 
     } catch (err) {
       console.error("[BLUE360] Error aplicando filtro de red:", err);
     }
-  }, [selectedNetworkId, mapInstance]);
+  }, [selectedNetworkId, activeNetworkConfig, mapInstance, layersLoaded]);
 
   // Manejar cambio de mapa base
   useEffect(() => {

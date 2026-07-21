@@ -1,0 +1,193 @@
+; Filename: /app/epanet/modelos/cerete/red_activa.inp
+; WNTR: 1.2.0
+; Created: 2026-05-23 03:24:02
+[TITLE]
+Red Cerete
+
+[JUNCTIONS]
+;ID                      Elevation       Demand Pattern                 
+ PTAP_DESCARGA                   14.5               0                            ;
+ BQ_SAN_JOSE_1                     15    8.5455246914 PAT_DOM                    ;
+ BQ_SAN_JOSE_2                   15.2    6.0956790123 PAT_DOM                    ;
+ BQ_VILLA_DEL_RIO                14.8             2.8 PAT_DOM                    ;
+ BQ_LA_ESPERANZA_1               14.5             3.2 PAT_DOM                    ;
+ BQ_LA_ESPERANZA_2                 14             2.5 PAT_DOM                    ;
+ BQ_EL_PROGRESO_1                15.5               3 PAT_DOM                    ;
+ BQ_EL_PROGRESO_2                15.8             2.5 PAT_DOM                    ;
+ BQ_BELLA_VISTA                    15             3.8 PAT_DOM                    ;
+ BQ_MIRAFLORES_1                 14.2             4.2 PAT_DOM                    ;
+ BQ_MIRAFLORES_2                 14.5               3 PAT_DOM                    ;
+ BQ_SANTA_TERESA                 15.5             2.2 PAT_COM                    ;
+ BQ_20_DE_JULIO                  14.8             3.5 PAT_DOM                    ;
+ BQ_NUEVO_HORZTE                 13.8               2 PAT_DOM                    ;
+ BQ_SINAI                          16             1.8 PAT_COM                    ;
+ COL_COMERCIAL_1                   15               5 PAT_COM                    ;
+ COL_COMERCIAL_2                 15.2             4.5 PAT_COM                    ;
+
+[RESERVOIRS]
+;ID                                   Head                  Pattern
+ RIO_SINU                          12                            ;
+
+[TANKS]
+;ID                              Elevation           Init Level            Min Level            Max Level             Diameter           Min Volume Volume Curve         Overflow            
+ TORRE_DIST                        25               4               1               6              10               0                                             ;
+
+[PIPES]
+;ID                   Node1                Node2                              Length             Diameter            Roughness           Minor Loss               Status
+ P_MATRIZ_01          PTAP_DESCARGA        TORRE_DIST                       450             350             145               0                 Open   ;
+ P_MATRIZ_02          PTAP_DESCARGA        BQ_SAN_JOSE_1                    280             200             140               0                 Open   ;
+ P_RED_NUEVA_01       BQ_SAN_JOSE_1        BQ_SAN_JOSE_2                    320             160             150               0                 Open   ;
+ P_RED_NUEVA_02       BQ_SAN_JOSE_1        BQ_VILLA_DEL_RIO                 250             160             150               0                 Open   ;
+ P_RED_VIEJA_01       BQ_SAN_JOSE_2        BQ_LA_ESPERANZA_1                400             150             110               0                 Open   ;
+ P_RED_VIEJA_02       BQ_VILLA_DEL_RIO     BQ_LA_ESPERANZA_1                300             110             100               0                 Open   ;
+ P_RED_NUEVA_03       BQ_VILLA_DEL_RIO     BQ_EL_PROGRESO_1                 350             160             150               0                 Open   ;
+ P_RED_VIEJA_03       BQ_LA_ESPERANZA_1    BQ_LA_ESPERANZA_2                280             110             100               0                 Open   ;
+ P_RED_VIEJA_04       BQ_LA_ESPERANZA_1    BQ_MIRAFLORES_1                  420             150             110               0                 Open   ;
+ P_ANILLO_01          BQ_SAN_JOSE_2        BQ_EL_PROGRESO_1                 380             150             140               0                 Open   ;
+ P_RED_NUEVA_04       BQ_EL_PROGRESO_1     BQ_EL_PROGRESO_2                 300             160             150               0                 Open   ;
+ P_ANILLO_02          BQ_LA_ESPERANZA_2    BQ_MIRAFLORES_2                  320             110             140               0                 Open   ;
+ P_RED_NUEVA_05       TORRE_DIST           BQ_BELLA_VISTA                   400             250             145               0                 Open   ;
+ P_ANILLO_03          BQ_BELLA_VISTA       BQ_EL_PROGRESO_2                 350             150             140               0                 Open   ;
+ P_RED_VIEJA_05       BQ_MIRAFLORES_1      BQ_MIRAFLORES_2                  260             110             100               0                 Open   ;
+ P_RED_NUEVA_06       BQ_BELLA_VISTA       BQ_SANTA_TERESA                  300             160             150               0                 Open   ;
+ P_RED_VIEJA_06       BQ_EL_PROGRESO_2     BQ_SANTA_TERESA                  280             110             100               0                 Open   ;
+ P_RED_NUEVA_07       BQ_MIRAFLORES_2      BQ_20_DE_JULIO                   350             160             150               0                 Open   ;
+ P_ANILLO_04          BQ_SANTA_TERESA      COL_COMERCIAL_1                  220             150             140               0                 Open   ;
+ P_RED_VIEJA_07       BQ_MIRAFLORES_2      BQ_NUEVO_HORZTE                  400             110             100               0                 Open   ;
+ P_RED_NUEVA_08       BQ_20_DE_JULIO       COL_COMERCIAL_1                  310             160             150               0                 Open   ;
+ P_ANILLO_05          BQ_NUEVO_HORZTE      BQ_SINAI                         380             110             140               0                 Open   ;
+ P_RED_COMERCIAL      COL_COMERCIAL_1      COL_COMERCIAL_2                  150             200             145               0                 Open   ;
+ P_ANILLO_06          BQ_SINAI             COL_COMERCIAL_2                  300             110             140               0                 Open   ;
+
+[PUMPS]
+;ID                   Node1                Node2                Properties          
+ BOMBA_PTAP           RIO_SINU             PTAP_DESCARGA        POWER    50.0                   ;
+
+[VALVES]
+;ID                   Node1                Node2                            Diameter Type              Setting           Minor Loss
+
+[TAGS]
+;type      name       tag       
+
+[DEMANDS]
+;ID        Demand     Pattern   
+
+[STATUS]
+;ID        Setting   
+
+[PATTERNS]
+;ID        Multipliers
+
+PAT_DOM 1.000000 0.800000 0.700000 0.600000 0.650000 0.800000
+PAT_DOM 1.300000 1.800000 1.600000 1.400000 1.200000 1.100000
+PAT_DOM 1.200000 1.100000 1.000000 0.950000 1.100000 1.300000
+PAT_DOM 1.500000 1.800000 1.600000 1.300000 1.000000 0.900000
+
+PAT_COM 0.500000 0.300000 0.200000 0.200000 0.300000 0.500000
+PAT_COM 0.800000 1.200000 1.500000 1.500000 1.400000 1.300000
+PAT_COM 1.400000 1.300000 1.200000 1.100000 1.000000 0.900000
+PAT_COM 0.800000 0.700000 0.600000 0.500000 0.500000 0.500000
+
+[CURVES]
+;ID         X-Value      Y-Value     
+
+[CONTROLS]
+
+[RULES]
+RULE 1
+ IF Tank TORRE_DIST level >= 5.5
+ THEN Pump BOMBA_PTAP status = CLOSED
+ PRIORITY 0
+ ; end of rule
+
+RULE 2
+ IF Tank TORRE_DIST level <= 1.5
+ THEN Pump BOMBA_PTAP status = OPEN
+ PRIORITY 0
+ ; end of rule
+
+
+[ENERGY]
+GLOBAL PRICE           0.0000
+
+[EMITTERS]
+;ID        Flow coefficient
+
+[QUALITY]
+
+[SOURCES]
+;Node      Type       Quality    Pattern   
+
+[REACTIONS]
+;Type           Pipe/Tank               Coefficient
+
+ ORDER BULK 1
+ ORDER TANK 1
+ ORDER WALL 1
+ GLOBAL BULK 0.0000    
+ GLOBAL WALL 0.0000    
+
+[MIXING]
+;Tank ID             Model Fraction
+
+[TIMES]
+DURATION             24:00:00
+HYDRAULIC TIMESTEP   01:00:00
+QUALITY TIMESTEP     00:05:00
+PATTERN TIMESTEP     01:00:00
+PATTERN START        00:00:00
+REPORT TIMESTEP      01:00:00
+REPORT START         00:00:00
+START CLOCKTIME      00:00:00 AM
+RULE TIMESTEP        00:06:00
+STATISTIC            NONE      
+
+[REPORT]
+
+[OPTIONS]
+UNITS                LPS                 
+HEADLOSS             H-W                 
+SPECIFIC GRAVITY     1
+VISCOSITY            1
+TRIALS               200
+ACCURACY             0.001
+CHECKFREQ            2
+MAXCHECK             10
+UNBALANCED           STOP                
+DEMAND MULTIPLIER    1
+EMITTER EXPONENT     0.5
+QUALITY              NONE                
+DIFFUSIVITY          1
+TOLERANCE            0.01
+
+[COORDINATES]
+;Node      X-Coord    Y-Coord   
+PTAP_DESCARGA        -75.813000000          8.886000000
+BQ_SAN_JOSE_1        -75.806000000          8.889000000
+BQ_SAN_JOSE_2        -75.803000000          8.887000000
+BQ_VILLA_DEL_RIO        -75.804000000          8.891000000
+BQ_LA_ESPERANZA_1        -75.798000000          8.885000000
+BQ_LA_ESPERANZA_2        -75.795000000          8.888000000
+BQ_EL_PROGRESO_1        -75.794000000          8.890000000
+BQ_EL_PROGRESO_2        -75.791000000          8.888000000
+BQ_BELLA_VISTA        -75.792000000          8.893000000
+BQ_MIRAFLORES_1        -75.790000000          8.883000000
+BQ_MIRAFLORES_2        -75.787000000          8.887000000
+BQ_SANTA_TERESA        -75.788000000          8.891000000
+BQ_20_DE_JULIO        -75.785000000          8.882000000
+BQ_NUEVO_HORZTE        -75.783000000          8.888000000
+BQ_SINAI          -75.781000000          8.892000000
+COL_COMERCIAL_1        -75.784000000          8.889000000
+COL_COMERCIAL_2        -75.781000000          8.889000000
+RIO_SINU          -75.818000000          8.884000000
+TORRE_DIST        -75.798000000          8.892000000
+
+[VERTICES]
+;Link      X-Coord    Y-Coord   
+
+[LABELS]
+
+[BACKDROP]
+UNITS    NONE
+
+[END]

@@ -253,6 +253,37 @@ services:
     networks:
       - bluemetrics-net
 
+
+  # --- FRONTEND HUB (Next.js) - PRODUCCIÓN ---
+  frontend-hub:
+    image: ghcr.io/tu-org/aquality-frontend-hub:${VERSION:-latest}
+    build:
+      context: ./frontend/blue360platform
+      dockerfile: Dockerfile
+    container_name: bm_frontend_hub_prod
+    ports:
+      - "3002:3002"
+    environment:
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://bm_app:8000}
+      - NODE_ENV=production
+    depends_on:
+      - app
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3002/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
 volumes:
   postgres_data:
     driver: local

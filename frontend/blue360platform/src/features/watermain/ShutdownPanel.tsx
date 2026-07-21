@@ -120,7 +120,7 @@ export default function ShutdownPanel({
         <body>
           <div class="header">
             <div>
-              <div class="logo">BLUE360 PLATFORM</div>
+              <div class="logo">AQUALITY PLATFORM</div>
               <div class="meta">Gemelo Digital Hidráulico - Cereté, Córdoba</div>
             </div>
             <div style="text-align: right;">

@@ -1,7 +1,7 @@
 # BlueMetrics - Gemelo Digital Hidráulico
 
 ## Plataforma de Gemelo Digital Hidráulico para Utilities de Agua
-**Versión 10.3.0 - Fase 10.3: BI Self-Service**
+**Versión 10.5.1 - Fase 10.5.1: Dockerización Frontend Hub**
 
 ---
 
@@ -48,6 +48,9 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Fase 10.1 — WASM Engine:** Motor de simulación en el navegador usando `epanet-js` compilado a WebAssembly (WASM).
 - **Fase 10.2 — PWA Avanzada:** Aplicación offline-first para operarios de campo con sincronización asíncrona (IndexedDB) y caché de mapas.
 - **Fase 10.3 — BI Self-Service:** Tableros gerenciales en Grafana OSS usando Vistas Materializadas para proteger el motor de base de datos.
+- **Fase 10.4 — Gestión de Redes (UI):** Carga e integración de redes hidráulicas mediante archivos `.inp` directamente desde la interfaz web, con validación EPANET y control de colisiones.
+- **Fase 10.5 — UI/UX Premium (Front-end):** Refinamiento visual avanzado de interfaces (Hub y Landing). Inclusión de físicas interactivas (*Sticky Scroll*, *Scroll Spies*), re-escritura unificada del Isotipo corporativo en formato vector multicromático y resolución crítica de concurrencia (`Race Conditions`) en Mapbox GL GL/Next.js para teletransporte dinámico (flyTo).
+- **Fase 10.5.1 — Dockerización Frontend Hub:** Integración completa de Next.js App Router como servicio `standalone` dentro de Docker Compose, optimizado sin `node_modules` locales, corriendo nativamente en la red de microservicios con proxy Caddy.
 
 ---
 
@@ -610,4 +613,4 @@ python src/main.py --check
 
 ## Licencia
 Confidencial — Solo para uso interno.
-**BlueMetrics v10.3.0** — 2026.
+**BlueMetrics v10.5.1** — 2026.

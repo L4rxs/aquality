@@ -15,7 +15,7 @@
       }
     ]
   },
-  "description": "Dashboard Integral v6.0 - Gemelo Digital Hidráulico BlueMetrics (Fases 1 a 6)",
+  "description": "Dashboard Integral v6.0 - Gemelo Digital Hidraulico BlueMetrics (Fases 1 a 6)",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -103,7 +103,7 @@
           "refId": "A"
         }
       ],
-      "title": "Presión Promedio",
+      "title": "Presion Promedio",
       "type": "stat"
     },
     {
@@ -175,7 +175,7 @@
           "refId": "A"
         }
       ],
-      "title": "Nodos Críticos (<10 mca)",
+      "title": "Nodos Criticos (<10 mca)",
       "type": "stat"
     },
     {
@@ -762,7 +762,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT e.nombre AS \"Escenario\",\n       COALESCE((SELECT string_agg(DISTINCT me.tipo, ', ') FROM modificaciones_escenario me WHERE me.escenario_id = e.id), 'Sin cambios') AS \"Tipo\",\n       COALESCE((SELECT ROUND(AVG(re.presion_delta_mca)::numeric, 2) FROM resultados_escenario re WHERE re.escenario_id = e.id), 0.00) AS \"Δ Presión (mca)\",\n       COALESCE((SELECT CASE WHEN COUNT(*) FILTER (WHERE re.presion_delta_mca <= -5) > 0 THEN 'CRÍTICO' WHEN COUNT(*) FILTER (WHERE re.presion_delta_mca <= 0) > 0 THEN 'MODERADO' ELSE 'LEVE' END FROM resultados_escenario re WHERE re.escenario_id = e.id), 'N/A') AS \"Impacto\",\n       e.creado_en AS \"Fecha\"\nFROM escenarios e\nJOIN municipios m ON e.municipio_id = m.id\nWHERE ('Todos' IN (${municipio:sqlstring}) OR m.codigo IN (${municipio:sqlstring}))\nORDER BY e.creado_en DESC LIMIT 10",
+          "rawSql": "SELECT e.nombre AS \"Escenario\",\n       COALESCE((SELECT string_agg(DISTINCT me.tipo, ', ') FROM modificaciones_escenario me WHERE me.escenario_id = e.id), 'Sin cambios') AS \"Tipo\",\n       COALESCE((SELECT ROUND(AVG(re.presion_delta_mca)::numeric, 2) FROM resultados_escenario re WHERE re.escenario_id = e.id), 0.00) AS \"Delta Presion (mca)\",\n       COALESCE((SELECT CASE WHEN COUNT(*) FILTER (WHERE re.presion_delta_mca <= -5) > 0 THEN 'CRITICO' WHEN COUNT(*) FILTER (WHERE re.presion_delta_mca <= 0) > 0 THEN 'MODERADO' ELSE 'LEVE' END FROM resultados_escenario re WHERE re.escenario_id = e.id), 'N/A') AS \"Impacto\",\n       e.creado_en AS \"Fecha\"\nFROM escenarios e\nJOIN municipios m ON e.municipio_id = m.id\nWHERE ('Todos' IN (${municipio:sqlstring}) OR m.codigo IN (${municipio:sqlstring}))\nORDER BY e.creado_en DESC LIMIT 10",
           "refId": "A"
         }
       ],
@@ -1103,7 +1103,7 @@
           "refId": "A"
         }
       ],
-      "title": "Evolución de Presión (48h)",
+      "title": "Evolucion de Presion (48h)",
       "type": "timeseries"
     },
     {

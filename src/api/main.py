@@ -18,6 +18,9 @@ from api.routers.calidad import router as calidad_router  # Fase 6B
 from api.routers.reportes import router as reportes_router  # Fase 6C
 from api.routers import telemetria  # Fase 7A
 from api.routers import tareas
+from api.routers.sync import router as sync_router
+from api.routers.scada_control import router as scada_control_router  # Fase 10.4
+from api.routers.redes import router as redes_router
 # TODO (Pre-Fase 7): Desactivado para evitar duplicidad con Celery Beat
 # from src.orchestrator.scheduler import SimulationScheduler
 
@@ -55,7 +58,7 @@ app = FastAPI(
 app.middleware("http")(log_requests)
 
 # Configuración CORS estricta
-cors_origins_str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000,http://localhost:5173")
+cors_origins_str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000,http://localhost:5173,http://localhost:3002,http://127.0.0.1:3002")
 CORS_ORIGINS = [origin.strip() for origin in cors_origins_str.split(",") if origin.strip()]
 
 app.add_middleware(
@@ -81,6 +84,12 @@ app.include_router(calidad_router)  # Fase 6B (prefix ya definido en router)
 app.include_router(reportes_router)  # Fase 6C (prefix ya definido en router)
 app.include_router(telemetria.router)  # Fase 7A (prefix ya definido en router)
 app.include_router(tareas.router, prefix="/api/v1/tareas", tags=["Tareas Async"])
+app.include_router(sync_router, prefix="/api/v1")
+from api.routers.overview import router as overview_router
+
+app.include_router(overview_router)
+app.include_router(scada_control_router, prefix="/api/v1")  # Fase 10.4 Sprint 4
+app.include_router(redes_router, prefix="/api/v1")
 
 @app.get("/health", tags=["system"])
 def health_check(request: Request):

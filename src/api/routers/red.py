@@ -20,6 +20,10 @@ Descripción:
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import text
+import hashlib
+import wntr
+from fastapi.responses import FileResponse
+from pathlib import Path
 from sqlalchemy.orm import Session
 from api.deps import get_db
 from api.core.security import get_current_user, require_role
@@ -288,3 +292,43 @@ def get_estadisticas_red(
         "ultima_simulacion": ultima_sim.isoformat() if ultima_sim else None,
         "status": "operativa"
     }
+
+
+@router.get("/{municipio_id}/export-inp")
+def export_inp(
+    municipio_id: int,
+    db: Session = Depends(get_db),
+    # 7.5-hardening: Protección RBAC
+    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+):
+    """
+    Exporta el modelo .inp de un municipio para ser usado por el WASM Engine en el frontend.
+    """
+    municipio = db.execute(text("SELECT nombre FROM municipios WHERE id = :mid"), {"mid": municipio_id}).scalar()
+    if not municipio:
+        raise HTTPException(status_code=404, detail="Municipio no encontrado")
+        
+    municipio_codigo = municipio.lower()
+    # Path assuming execution from src folder or root
+    project_root = Path(__file__).resolve().parent.parent.parent.parent
+    inp_path = project_root / "epanet" / "modelos" / municipio_codigo / "red_activa.inp"
+    
+    if not inp_path.exists():
+        raise HTTPException(status_code=404, detail=f"Modelo INP no encontrado en {inp_path}")
+    
+    # Validación de integridad con WNTR
+    try:
+        wn = wntr.network.WaterNetworkModel(str(inp_path))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Modelo INP corrupto o inválido: {str(e)}")
+    
+    # Hash SHA-256 para cache en IndexedDB
+    with open(inp_path, 'rb') as f:
+        file_hash = hashlib.sha256(f.read()).hexdigest()
+    
+    return FileResponse(
+        str(inp_path),
+        headers={"X-Content-SHA256": file_hash},
+        media_type="text/plain"
+    )
+

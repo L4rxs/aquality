@@ -3,6 +3,40 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/).
 Versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
+## [10.5.1] - 2026-07-18
+
+### Added
+- **Dockerización Frontend Hub (Next.js)**: Containerización completa del Hub operativo con Dockerfile multi-stage (deps → builder → runner) usando `output: 'standalone'`.
+- Imagen de producción optimizada (~200MB) con usuario no-root (`nextjs`) y healthcheck integrado.
+- Integración con `docker-compose.yml` (desarrollo) y `docker-compose.prod.yml` (producción con límites de recursos).
+- Configuración de proxy reverso (Caddy/Nginx) para servir el Hub desde el mismo dominio que el backend.
+
+### Changed
+- **Hardening Técnico (Deuda Cero)**:
+  - Aislamiento estricto de workers de Celery en 4 contenedores (general, wntr, ml, beat) en `docker-compose.yml`.
+  - Enrutamiento estricto (`task_routes`) para garantizar thread-safety en simulaciones WNTR.
+  - Tabla de usuarios oficializada en SQL (`013_usuarios_formal.sql`) para RBAC.
+- Eliminada la necesidad de ejecutar `npm run dev` manualmente. Todo el stack backend y frontend (Hub) ahora se levanta integrado con `docker compose up -d`.
+
+## [10.5.0] - 2026-07-01
+
+### Added
+- **UI/UX (Landing Page)**: Rediseño integral con animaciones fluidas usando `framer-motion`. Efectos de "Fade in" y revelado al hacer scroll en Hero, Showcase y CTA.
+- **Scroll Espía (Sticky Scroll)**: Transformación de la sección interactiva "FeatureSplitSection" para anclar la vista (widescreen 16:10) y cambiar opciones automáticamente a medida que el usuario hace scroll.
+- **Identidad Visual Corporativa**: Se unificó el logo (isotipo "X" entrelazada dual-color) en formato vector SVG, liberándolo de la fuente estática antigua ("Syncopate") para que adopte globalmente la tipografía "Outfit".
+
+### Fixed
+- **Sincronización del Mapa Base (Camera/Zoom)**: Resuelto bug donde la cámara no volaba hacia el municipio correcto al navegar desde el Hub debido a la desincronización de `activeNetworkConfig`. Se implementó un mapeo de coordenadas global en `MapStore` (`NETWORK_CONFIGS`) y un mecanismo de escucha en `MapControls` y `HydraulicMap` para disparar el evento `flyTo` automáticamente.
+- **Filtros Prematuros (Condiciones de Carrera)**: Solucionado error en el mapa que cargaba temporalmente todas las redes ignorando la preselección inicial. Se inyectó un estado `layersLoaded` en el canvas de Mapbox/Maplibre para garantizar que el filtro por municipio espere hasta la carga completa de las capas (layers).
+- **Estética de Sidebar en Mapa**: El mini-logo del menú lateral flotante dentro de la plataforma (AppSidebar) fue actualizado y su efecto glow fue realzado con `brightness-125`.
+- **Botones Discordantes**: Ajuste del color (Cian `#06B6D4`) y sombra del botón de contacto del Landing Page para lograr una cohesión 100% nativa con la plataforma operativa.
+
+## [10.4.0] - 2026-06-30
+
+### Added
+- **Gestión de Redes (UI)**: Nueva funcionalidad para añadir redes hidráulicas arrastrando o seleccionando archivos `.inp` directamente desde la interfaz web.
+- Integración segura en backend para procesar el `.inp`, generar estructura de almacenamiento, realizar backup si hay reemplazo y lanzar importación automática hacia la BD PostgreSQL.
+
 ## [9.6.2] - 2026-06-02
 
 ### Changed

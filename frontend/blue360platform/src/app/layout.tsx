@@ -2,16 +2,19 @@ import type { Metadata } from "next";
 import "../styles/globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/ThemeProvider";
-import Blue360Shell from "@/components/layout/Blue360Shell";
 import QueryProvider from "@/components/QueryProvider";
 
-// Variables CSS genéricas para evitar fallos de conexión a Google Fonts
-const interVariable = "font-sans";
-const jetbrainsMonoVariable = "font-mono";
+import { Outfit } from "next/font/google";
+
+const outfit = Outfit({ 
+  subsets: ["latin"], 
+  variable: "--font-outfit",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "Blue360 Platform",
-  description: "Gemelo Digital Hidráulico - BlueMetrics",
+  title: "Aquality Platform",
+  description: "Plataforma Integral de Gemelo Digital, SCADA y Predicción (N-HiTS / STUMPY)",
 };
 
 export default function RootLayout({
@@ -22,7 +25,7 @@ export default function RootLayout({
   return (
     <html
       lang="es"
-      className={`${interVariable} ${jetbrainsMonoVariable} dark`}
+      className={`${outfit.variable} font-sans antialiased dark`}
       style={{ colorScheme: "dark" }}
       suppressHydrationWarning
     >
@@ -30,7 +33,7 @@ export default function RootLayout({
         <ThemeProvider defaultTheme="dark" storageKey="blue360-theme">
           <QueryProvider>
             <TooltipProvider>
-              <Blue360Shell>{children}</Blue360Shell>
+              {children}
             </TooltipProvider>
           </QueryProvider>
         </ThemeProvider>

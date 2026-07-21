@@ -40,15 +40,22 @@ export default function OverviewHeader({ selectedNetworkId, onNetworkChange, isU
       {/* Left: Logo & Selector */}
       <div className="flex items-center gap-8">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 text-[#06B6D4] drop-shadow-[0_0_8px_rgba(6,182,212,0.5)]">
-            <svg viewBox="0 0 32 32" fill="currentColor" className="w-full h-full">
-              <path d="M 8 4 C 18 14 18 18 8 28 L 13 28 C 21 18 21 14 13 4 Z" />
-              <path d="M 24 4 C 14 14 14 18 24 28 L 19 28 C 11 18 11 14 19 4 Z" opacity="0.6"/>
+          <div className="w-8 h-8 flex items-center justify-center">
+            <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full">
+              <path d="M 10 2 C 20 12, 20 20, 10 30" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+              <path d="M 22 2 C 12 12, 12 20, 22 30" stroke="#06b6d4" strokeWidth="4" strokeLinecap="round" />
             </svg>
           </div>
-          <div className="flex flex-col">
-            <span className="text-white font-['Syncopate',sans-serif] font-bold tracking-[0.15em] text-sm leading-tight">AQUALITY</span>
-            <span className="text-[#06B6D4] font-['Syncopate',sans-serif] font-medium tracking-[0.2em] text-[8px] leading-tight uppercase">Platform</span>
+          <div className="flex flex-col ml-1">
+            <span 
+              className="text-white font-bold tracking-[0.1em] text-lg leading-none"
+              style={{ textShadow: "-1px 0px 0px rgba(0, 194, 255, 0.7), 1px 0px 0px rgba(255, 50, 0, 0.7)" }}
+            >
+              AQUALITY
+            </span>
+            <span className="text-[#06B6D4] font-semibold tracking-[0.25em] text-[9px] leading-tight mt-0.5 uppercase">
+              Platform
+            </span>
           </div>
         </div>
         

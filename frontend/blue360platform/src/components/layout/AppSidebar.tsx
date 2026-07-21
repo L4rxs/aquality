@@ -16,6 +16,7 @@ const navigationItems = [
   { path: "/balance", name: "Balance Hídrico", icon: "Activity" as keyof typeof Lucide },
   { path: "/calidad", name: "Calidad del Agua", icon: "Droplet" as keyof typeof Lucide },
   { path: "/reportes", name: "Reportes SSPD", icon: "ClipboardList" as keyof typeof Lucide },
+  { path: "/anadir-red", name: "Añadir Red", icon: "PlusCircle" as keyof typeof Lucide },
 ];
 
 export default function AppSidebar() {
@@ -27,15 +28,16 @@ export default function AppSidebar() {
   return (
     <div className="absolute top-4 left-4 z-50 flex flex-col gap-4 pointer-events-none">
       
-      {/* 1. Cápsula del Logo (Independiente) */}
-      <div className="pointer-events-auto flex items-center gap-3 bg-[#111827]/85 backdrop-blur-md px-3 py-2.5 rounded-lg border border-white/10 shadow-xl w-max">
-        <div className="h-6 w-6 flex-shrink-0 flex items-center justify-center rounded-md bg-gradient-to-tr from-[#06B6D4] to-[#8B5CF6] text-white text-[10px] font-black tracking-tighter shadow-lg">
-          B3
-        </div>
-        <span className="text-xs font-bold tracking-widest text-[#F9FAFB] uppercase pr-2">
-          Blue360 Platform
-        </span>
-      </div>
+      {/* 1. Logo Symbol Only */}
+      <Link 
+        href="/overview"
+        className="pointer-events-auto w-12 h-12 mb-2 flex items-center justify-center text-white hover:text-cyan-400 transition-colors cursor-pointer group"
+      >
+        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full drop-shadow-md group-hover:drop-shadow-[0_0_25px_rgba(6,182,212,1)] group-hover:brightness-125 transition-all duration-300">
+          <path d="M 10 2 C 20 12, 20 20, 10 30" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+          <path d="M 22 2 C 12 12, 12 20, 22 30" stroke="#06b6d4" strokeWidth="4" strokeLinecap="round" />
+        </svg>
+      </Link>
 
       {/* 2. Botón Toggle Independiente */}
       <button 
@@ -65,6 +67,16 @@ export default function AppSidebar() {
               <div className="px-4 py-2 text-[10px] font-bold text-[#8B5CF6] uppercase tracking-wider">
                 Modos de Trabajo
               </div>
+              
+              <Link
+                href="/overview"
+                className="flex items-center gap-3 px-4 py-2.5 transition-colors group relative text-[#9CA3AF] hover:text-[#06B6D4] hover:bg-white/5 border-b border-white/5 mb-1"
+              >
+                <div className="h-4 w-4 flex-shrink-0 flex items-center justify-center">
+                  <Lucide.ArrowLeft className="h-4 w-4 opacity-70 group-hover:opacity-100 group-hover:-translate-x-1 transition-all" />
+                </div>
+                <span className="text-sm font-medium">Centro de Operaciones</span>
+              </Link>
                 
                 {navigationItems.map((item) => {
                   const IconComponent = Lucide[item.icon] as React.ComponentType<{ className?: string }>;
