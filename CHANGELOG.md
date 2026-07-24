@@ -3,6 +3,18 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/).
 Versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
+## [10.6.0] - 2026-07-21
+
+### Added
+- **Dashboard Overview Real-Time (Fase 2D)**: Integración completa del frontend con PostgreSQL. Los paneles de estado del sistema (IANC, Volumen), balance hídrico y el timeline de actividades ahora consumen datos reales a través de los nuevos endpoints (`/api/v1/overview/dashboard` y `/api/v1/overview/timeline`).
+- **Escalabilidad Multirred**: La estructura multi-tenant en la base de datos (tabla `municipios`) ha sido validada para aislar de forma segura datos y vistas MVT para múltiples redes, agregando un acceso directo de "Añadir nueva red" desde el selector principal en el Hub.
+
+### Changed
+- **Zero-Flash Map Rendering**: Optimización en `HydraulicMap` que inyecta el filtro `municipio_id` (con tipado robusto) directamente en el proceso de creación de capas, eliminando parpadeos visuales al cargar mapas de ciudades.
+- **Inmersión y Foco 3D**: El mapa inicia automáticamente en perspectiva 3D (pitch: 60) con el zoom anclado al centro de la ciudad. El panel de operaciones lateral arranca oculto (colapsado) por defecto.
+- **Identidad Perfil de Usuario**: Rediseño del menú de usuario para mostrar el rol de "Administrador" con el logotipo de la plataforma, priorizando la estética y ocultando información de contacto directo.
+- **Resiliencia de Interfaz**: Se aplicó fusión profunda (*deep merge*) en el hook `useOverviewDashboard` y defensas contra valores nulos en paneles, para evitar que la UI falle si el backend omite campos.
+
 ## [10.5.1] - 2026-07-18
 
 ### Added

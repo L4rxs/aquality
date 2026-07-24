@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMapStore } from "@/store/mapStore";
-import { ChevronDown, ArrowRight, User, RefreshCw, CheckCircle2, XCircle } from "lucide-react";
+import { ChevronDown, ArrowRight, User, RefreshCw, CheckCircle2, XCircle, PlusCircle } from "lucide-react";
 
 // Mock de municipios disponibles (idealmente viene de un endpoint, pero para esta iteración lo hardcodeamos)
 const MUNICIPIOS = [
@@ -101,6 +101,18 @@ export default function OverviewHeader({ selectedNetworkId, onNetworkChange, isU
                     )}
                   </button>
                 ))}
+                
+                <div className="h-px bg-white/5 my-1 mx-2" />
+                <button
+                  onClick={() => {
+                    setIsDropdownOpen(false);
+                    router.push("/anadir-red");
+                  }}
+                  className="w-full text-left px-3 py-2 text-sm rounded-md transition-colors flex items-center gap-2 text-[#06B6D4] hover:bg-[#06B6D4]/10 font-medium mt-1"
+                >
+                  <PlusCircle className="h-4 w-4" />
+                  Añadir nueva red...
+                </button>
               </div>
             </div>
           )}

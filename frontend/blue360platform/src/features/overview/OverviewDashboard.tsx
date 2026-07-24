@@ -1,16 +1,47 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import OverviewHeader from "./OverviewHeader";
 import HeroKpiStrip from "./components/HeroKpiStrip";
 import WaterBalancePanel from "./panels/WaterBalancePanel";
 import SystemStatusPanel from "./panels/SystemStatusPanel";
 import RecentActivityStrip from "./panels/RecentActivityStrip";
 import { useOverviewDashboard } from "@/hooks/useOverviewDashboard";
+import { useAnomalias } from "@/hooks/useAnomalias";
 
 export default function OverviewDashboard() {
   const [selectedNetworkId, setSelectedNetworkId] = useState<number>(1);
+  const [isAlertPanelExpanded, setIsAlertPanelExpanded] = useState(false);
   const { data, isLoading } = useOverviewDashboard(selectedNetworkId);
+  const { data: anomalias } = useAnomalias(selectedNetworkId);
+
+  const combinedData = useMemo(() => {
+    if (!data) return null;
+    if (!anomalias) return data;
+
+    const tipoMap: Record<string, string> = {
+      presion_baja: "Presión Baja",
+      rotura_probable: "Rotura Probable",
+      demanda_anomala: "Demanda Anómala",
+    };
+
+    const recientes = anomalias.map((a) => ({
+      id: a.id,
+      tipo: tipoMap[a.tipo] || a.tipo,
+      severidad: a.severidad,
+      descripcion: `[${a.nodo_id}] ${a.descripcion}`,
+    }));
+
+    return {
+      ...data,
+      alertas: {
+        ...data.alertas,
+        activas: anomalias.length,
+        recientes,
+      },
+    };
+  }, [data, anomalias]);
 
   return (
     <div className="h-screen w-full bg-[#0A0E1A] flex flex-col text-white overflow-hidden">
@@ -18,35 +49,50 @@ export default function OverviewDashboard() {
         selectedNetworkId={selectedNetworkId} 
         onNetworkChange={setSelectedNetworkId} 
         isUpdating={isLoading}
-        hasError={!isLoading && !data}
+        hasError={!isLoading && !combinedData}
       />
       
-      {isLoading || !data ? (
+      {isLoading || !combinedData ? (
         <div className="flex-1 flex items-center justify-center">
           <div className="w-8 h-8 border-4 border-[#06B6D4] border-t-transparent rounded-full animate-spin"></div>
         </div>
       ) : (
-        <div className="flex-1 overflow-auto p-6">
-          <div className="max-w-[1400px] mx-auto h-full flex flex-col gap-6">
+        <div className="flex-1 overflow-hidden p-6 relative">
+          <div className="max-w-[1400px] mx-auto h-full flex flex-col gap-6 relative">
             
-
-
             <div className="flex flex-col gap-6 flex-1 min-h-[500px]">
-              {/* TOP: Hero Strip */}
-              <HeroKpiStrip data={data} />
+              <AnimatePresence mode="wait">
+                {!isAlertPanelExpanded && (
+                  <motion.div
+                    key="main-dashboard-panels"
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.95 }}
+                    transition={{ duration: 0.3 }}
+                    className="flex flex-col gap-6 flex-1"
+                  >
+                    {/* TOP: Hero Strip */}
+                    <HeroKpiStrip data={combinedData} />
 
-              {/* MIDDLE: 60/40 Split */}
-              <div className="flex flex-col lg:flex-row gap-6 flex-1">
-                <div className="w-full lg:w-3/5 flex flex-col">
-                  <WaterBalancePanel data={data.balance} />
-                </div>
-                <div className="w-full lg:w-2/5 flex flex-col">
-                  <SystemStatusPanel data={data} />
-                </div>
-              </div>
+                    {/* MIDDLE: 60/40 Split */}
+                    <div className="flex flex-col lg:flex-row gap-6 flex-1">
+                      <div className="w-full lg:w-3/5 flex flex-col">
+                        <WaterBalancePanel data={combinedData.balance} />
+                      </div>
+                      <div className="w-full lg:w-2/5 flex flex-col">
+                        <SystemStatusPanel data={combinedData} />
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* BOTTOM: Recent Activity */}
-              <RecentActivityStrip data={data.alertas} />
+              <RecentActivityStrip 
+                anomalias={anomalias || []} 
+                isExpanded={isAlertPanelExpanded}
+                onToggleExpand={() => setIsAlertPanelExpanded(!isAlertPanelExpanded)}
+              />
             </div>
 
           </div>
@@ -55,3 +101,4 @@ export default function OverviewDashboard() {
     </div>
   );
 }
+

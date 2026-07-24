@@ -47,7 +47,7 @@ type MapState = {
 };
 
 const NETWORK_CONFIGS: Record<number, NetworkConfig> = {
-  1: { id: 1, name: "Cereté", center: [-75.7924, 8.8842], zoom: 13.0 },
+  1: { id: 1, name: "Cereté", center: [-75.7924, 8.8842], zoom: 15.0 },
   2: { id: 2, name: "Ciénaga de Oro", center: [-75.6214, 8.8756], zoom: 14.0 },
   3: { id: 3, name: "Sahagún", center: [-75.4497, 8.9463], zoom: 13.5 },
   4: { id: 4, name: "San Carlos", center: [-75.7831, 8.7997], zoom: 14.0 },

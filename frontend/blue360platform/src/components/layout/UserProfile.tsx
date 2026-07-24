@@ -14,9 +14,12 @@ export default function UserProfile() {
       {/* 1. Botón Avatar Circular */}
       <button 
         onClick={() => setExpanded(!expanded)}
-        className="pointer-events-auto h-8 w-8 rounded-full flex items-center justify-center bg-[#F29F8D] hover:ring-2 hover:ring-white/50 transition-all shadow-xl"
+        className="pointer-events-auto h-9 w-9 rounded-full flex items-center justify-center bg-[#1A1F35] hover:ring-2 hover:ring-[#06b6d4]/50 transition-all shadow-xl border border-white/10"
       >
-        <span className="text-[#1A1F35] text-xs font-black tracking-widest">VI</span>
+        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-5 h-5 drop-shadow-md">
+          <path d="M 10 2 C 20 12, 20 20, 10 30" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+          <path d="M 22 2 C 12 12, 12 20, 22 30" stroke="#06b6d4" strokeWidth="4" strokeLinecap="round" />
+        </svg>
       </button>
 
       {/* 2. Menú Desplegable Flotante */}
@@ -32,12 +35,15 @@ export default function UserProfile() {
             
             {/* Sección 1: Información del Usuario */}
             <div className="flex items-center gap-3 px-4 pt-4 pb-3">
-              <div className="h-11 w-11 rounded-full flex-shrink-0 flex items-center justify-center bg-[#F29F8D] shadow-inner">
-                <span className="text-[#1A1F35] text-lg font-bold tracking-widest">VI</span>
+              <div className="h-11 w-11 rounded-full flex-shrink-0 flex items-center justify-center bg-[#1A1F35] shadow-inner border border-white/5">
+                <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-6 h-6 drop-shadow-md">
+                  <path d="M 10 2 C 20 12, 20 20, 10 30" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                  <path d="M 22 2 C 12 12, 12 20, 22 30" stroke="#06b6d4" strokeWidth="4" strokeLinecap="round" />
+                </svg>
               </div>
               <div className="flex flex-col">
-                <span className="text-[#F9FAFB] text-xs font-bold">Victor Payares</span>
-                <span className="text-[#8B91A6] text-[10px] font-medium truncate w-32">victorpjramos11@gmail.com</span>
+                <span className="text-[#F9FAFB] text-xs font-bold">Administrador</span>
+                <span className="text-[#06B6D4] text-[10px] font-medium truncate w-32">Sesión Activa</span>
                 <span className="text-[#F9FAFB] text-[10px] font-semibold mt-0.5">Idioma: Español</span>
               </div>
             </div>

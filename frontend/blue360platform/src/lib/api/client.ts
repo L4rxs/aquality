@@ -59,7 +59,7 @@ apiClient.interceptors.response.use(
       return Promise.reject({ message: "401_UNAUTHORIZED", handled: true });
     }
 
-    console.error(`[BLUE360] Error en respuesta de API [${error.response?.status ?? "CONEXION"}]:`, error.message, {
+    console.warn(`[BLUE360] Error en respuesta de API [${error.response?.status ?? "CONEXION"}]:`, error.message, {
       url: originalRequest?.url,
       data: error.response?.data,
     });

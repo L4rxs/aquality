@@ -21,7 +21,7 @@ const navigationItems = [
 
 export default function AppSidebar() {
   const pathname = usePathname();
-  const [expanded, setExpanded] = useState(true); // Abierto por defecto
+  const [expanded, setExpanded] = useState(false); // Guardada por defecto
 
   const activeItem = navigationItems.find(item => item.path === pathname) || navigationItems[0];
 

@@ -45,9 +45,11 @@ export default function HydraulicMap() {
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-      center: [-75.7924, 8.8842],
-      zoom: 13.0,
+      center: activeNetworkConfig?.center || [-75.7924, 8.8842],
+      zoom: activeNetworkConfig?.zoom || 15.0,
       maxZoom: 16.0,
+      pitch: 60,
+      bearing: 0,
       pitchWithRotate: true,
       preserveDrawingBuffer: true,
     } as any);
@@ -63,14 +65,38 @@ export default function HydraulicMap() {
         map.addSource("nodos", { ...nodosSourceSpec, promoteId: "id" } as any);
         map.addSource("tuberias", { ...tuberiasSourceSpec, promoteId: "id" } as any);
 
-        // Orden estricto de capas
-        map.addLayer(tuberiasCasingLayerSpec);
-        map.addLayer(tuberiasCoreLayerSpec);
-        map.addLayer(tuberiasInnerLayerSpec);
-        map.addLayer(nodosHaloLayerSpec);
-        map.addLayer(nodosJunctionLayerSpec);
-        map.addLayer(nodosSymbolLayerSpec);
-        map.addLayer(nodosIconLayerSpec);
+        // Helper para inyectar filtro inicial en el nacimiento de la capa
+        const initialNetworkId = useMapStore.getState().selectedNetworkId;
+        const initialNetworkFilter = initialNetworkId !== null 
+          ? ["==", ["to-number", ["get", "municipio_id"]], initialNetworkId] 
+          : null;
+
+        const addLayerWithFilter = (layerSpec: any, baseFilter?: any[]) => {
+          let filterToApply = baseFilter || null;
+          if (initialNetworkFilter) {
+             filterToApply = filterToApply ? ["all", filterToApply, initialNetworkFilter] : initialNetworkFilter;
+          }
+          if (filterToApply) {
+             map.addLayer({ ...layerSpec, filter: filterToApply });
+          } else {
+             map.addLayer(layerSpec);
+          }
+        };
+
+        // Orden estricto de capas con filtros inyectados
+        addLayerWithFilter(tuberiasCasingLayerSpec);
+        addLayerWithFilter(tuberiasCoreLayerSpec);
+        addLayerWithFilter(tuberiasInnerLayerSpec);
+        addLayerWithFilter(nodosHaloLayerSpec);
+        addLayerWithFilter(nodosJunctionLayerSpec, [
+           "==", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
+        ]);
+        addLayerWithFilter(nodosSymbolLayerSpec, [
+           "!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
+        ]);
+        addLayerWithFilter(nodosIconLayerSpec, [
+           "!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
+        ]);
 
         // Restaurar estado de visibilidad actual
         const currentActiveLayers = useMapStore.getState().activeLayers;
@@ -214,8 +240,8 @@ export default function HydraulicMap() {
           // Restaurar filtro base si existe
           mapInstance.setFilter(layerId, (baseFilter as any) || null);
         } else {
-          // Combinar filtro base con el filtro de municipio
-          const networkFilter = ["==", ["get", "municipio_id"], selectedNetworkId];
+          // Combinar filtro base con el filtro de municipio asegurando casteo a número
+          const networkFilter = ["==", ["to-number", ["get", "municipio_id"]], selectedNetworkId];
           if (baseFilter) {
             mapInstance.setFilter(layerId, ["all", baseFilter, networkFilter] as any);
           } else {
