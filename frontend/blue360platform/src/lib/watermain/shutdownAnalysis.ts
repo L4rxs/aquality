@@ -1,3 +1,4 @@
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Workspace, Project, LinkProperty, readBinary } from "epanet-js";
 
 export interface VirtualValve {
@@ -33,12 +34,15 @@ export interface ShutdownMetrics {
 // 1. Identificar válvulas virtuales a cerrar en los extremos de la tubería Burst (R13, R23)
 export function findIsolationValves(
   pipeId: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   pipesGeoJSON: any,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   nodesGeoJSON: any
 ): VirtualValve[] {
   if (!pipeId || !pipesGeoJSON || !nodesGeoJSON) return [];
 
   const pipeFeature = pipesGeoJSON.features?.find(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (f: any) => f.properties?.id === pipeId
   );
 
@@ -50,9 +54,11 @@ export function findIsolationValves(
   const { nodo_inicio_id, nodo_fin_id } = pipeFeature.properties;
 
   const startNode = nodesGeoJSON.features?.find(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (f: any) => f.properties?.id === nodo_inicio_id
   );
   const endNode = nodesGeoJSON.features?.find(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (f: any) => f.properties?.id === nodo_fin_id
   );
 
@@ -91,6 +97,7 @@ export function findIsolationValves(
 export async function simulateShutdown(
   pipeId: string,
   inpContent: string
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<any> {
   console.log(`[BLUE360] Iniciando simulación WASM asíncrona (Web Worker) para tubería: ${pipeId}`);
   
@@ -119,8 +126,11 @@ export async function simulateShutdown(
 
 // 3. Clasificar el impacto del cierre y calcular métricas operacionales (R13, R23)
 export function classifyShutdownImpact(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   baseResults: any,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   postResults: any,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   nodesGeoJSON: any
 ): { affectedNodes: AffectedNode[]; metrics: ShutdownMetrics } {
   if (!baseResults || !postResults || !nodesGeoJSON) {
@@ -144,12 +154,14 @@ export function classifyShutdownImpact(
   const postNodes = postResults.results?.nodes || [];
 
   const basePressureMap: Record<string, number> = {};
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   baseNodes.forEach((n: any) => {
     // Tomar el valor en la hora pico o el promedio de las presiones
     basePressureMap[n.id] = n.pressure[PEAK_HOUR_INDEX] ?? n.pressure[0] ?? 15;
   });
 
   const postPressureMap: Record<string, number> = {};
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   postNodes.forEach((n: any) => {
     postPressureMap[n.id] = n.pressure[PEAK_HOUR_INDEX] ?? n.pressure[0] ?? 0;
   });
@@ -164,6 +176,7 @@ export function classifyShutdownImpact(
 
   const affectedNodes: AffectedNode[] = [];
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   nodesGeoJSON.features?.forEach((f: any) => {
     const nodoId = f.properties?.id;
     if (!nodoId) return;

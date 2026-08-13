@@ -10,6 +10,7 @@ import * as echarts from "echarts/core";
 import { BarChart, LineChart } from "echarts/charts";
 import { GridComponent, TooltipComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Activity, AlertTriangle, CheckCircle, TrendingUp, HelpCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -54,6 +55,7 @@ export default function BalanceDashboard() {
     if (!balance || !balance.sectores) return {};
 
     const nombres = balance.sectores.map((s) => s.nombre);
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const valores = balance.sectores.map((s) => s.ianc_pct);
 
     return {

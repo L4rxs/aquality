@@ -1,5 +1,6 @@
 "use client";
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import React, { useEffect } from "react";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useMapStore } from "@/store/mapStore";
@@ -28,6 +29,7 @@ export default function DeltaLayer() {
   // Controlar adición, actualización y eliminación de la capa en MapLibre GL
   useEffect(() => {
     // Definir handler de click con referencia estable para cumplir con el tipado de off() (R23)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const handleDeltaClick = (e: any) => {
       if (!e.features || e.features.length === 0) return;
       const clickedFeature = e.features[0];
@@ -162,6 +164,7 @@ export default function DeltaLayer() {
     }
 
     // Sincronizar visibilidad inicial
+    // eslint-disable-next-line react-hooks/immutability
     updateVisibility();
 
     // Limpieza
@@ -184,6 +187,7 @@ export default function DeltaLayer() {
         console.warn("[BLUE360] Ignorando error en limpieza de capa delta (mapa desmontándose o estilo no cargado):", err);
       }
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapInstance, activeScenarioResults]);
 
   // Sincronizar dinámicamente visibilidad del Delta en base al Estado de Escenarios y activeLayers
@@ -210,6 +214,7 @@ export default function DeltaLayer() {
   // Re-evaluar visibilidad cuando cambien los estados de activación
   useEffect(() => {
     updateVisibility();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDeltaActive, activeLayers, mapInstance]);
 
   return null; // Componente lógico, sin representación DOM

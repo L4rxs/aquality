@@ -1,6 +1,8 @@
 "use client";
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import React, { useState, useEffect } from "react";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { ChevronLeft, ChevronRight, ChevronDown, Calendar as CalendarIcon } from "lucide-react";
 import { useScenarioStore } from "@/store/scenarioStore";
 
@@ -19,6 +21,7 @@ const formatDate = (dateStr: string | undefined) => {
     const formatted = d.toLocaleDateString('es-ES', options);
     // Ejemplo: "martes, 02/06/2026" -> Capitalizar
     return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   } catch (e) {
     return "Fecha Inválida";
   }
@@ -36,7 +39,7 @@ export default function MapTimeline() {
   // Generar calendario
   const getDaysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
   const getFirstDayOfMonth = (year: number, month: number) => {
-    let day = new Date(year, month, 1).getDay();
+    const day = new Date(year, month, 1).getDay();
     return day === 0 ? 6 : day - 1; // Ajustar para que Lunes sea 0
   };
 

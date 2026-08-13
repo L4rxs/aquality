@@ -1,0 +1,13 @@
+# Feature: Mapa Hidráulico Interactiva
+
+## Descripción
+Este módulo es el núcleo visual (mapa-first) de Blue360 Platform. Proporciona una interfaz GIS interactiva y fluida para la visualización del Gemelo Digital en Cereté, Córdoba, usando MapLibre GL JS y capas vectoriales MVT desde Martin.
+
+## Componentes Incluidos
+- `HydraulicMap.tsx`: Componente contenedor del mapa interactiva de MapLibre.
+- `MapToolbar.tsx`: Barra de herramientas flotante sobre el mapa (Selección, Medición, Capas, Exportación).
+- `PropertiesPanel.tsx`: Panel lateral deslizante (Sheet) que muestra los atributos hidráulicos y operacionales del elemento seleccionado.
+
+## Endpoints Consumidos
+- `GET /api/v1/red/nodos` - Obtener nodos (vía Martin MVT tile layer).
+- `GET /api/v1/red/tuberias` - Obtener tuberías (vía Martin MVT tile layer).

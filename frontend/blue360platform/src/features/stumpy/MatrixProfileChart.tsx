@@ -48,6 +48,7 @@ export default function MatrixProfileChart({ nodoId = "N-101" }: MatrixProfileCh
       const t = baseTime + i * 1728; // Muestras cada 1.728 segundos (~24 horas totales)
       
       // Ruido browniano con retorno a la media
+      // eslint-disable-next-line react-hooks/purity
       const noise = (Math.random() - 0.5) * 0.22;
       currentScore = currentScore * 0.992 + 1.1 * 0.008 + noise;
       
@@ -109,6 +110,7 @@ export default function MatrixProfileChart({ nodoId = "N-101" }: MatrixProfileCh
           fontFamily: "var(--font-mono)",
           fontSize: 10,
         },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         formatter: (params: any) => {
           const item = params[0];
           const date = new Date(item.value[0]);

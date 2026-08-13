@@ -47,10 +47,7 @@ export default function OverviewHeader({ selectedNetworkId, onNetworkChange, isU
             </svg>
           </div>
           <div className="flex flex-col ml-1">
-            <span 
-              className="text-white font-bold tracking-[0.1em] text-lg leading-none"
-              style={{ textShadow: "-1px 0px 0px rgba(0, 194, 255, 0.7), 1px 0px 0px rgba(255, 50, 0, 0.7)" }}
-            >
+            <span className="text-white font-bold tracking-[0.1em] text-lg leading-none">
               AQUALITY
             </span>
             <span className="text-[#06B6D4] font-semibold tracking-[0.25em] text-[9px] leading-tight mt-0.5 uppercase">

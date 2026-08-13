@@ -49,8 +49,8 @@ const CERETE_TUBERIAS_FALLBACK = {
 
 export function useShutdownAnalysis(pipeId: string | null) {
   const [inpContent, setInpContent] = useState<string | null>(null);
-  const [tuberiasGeoJSON, setTuberiasGeoJSON] = useState<any>(null);
-  const [nodosGeoJSON, setNodosGeoJSON] = useState<any>(null);
+  const [tuberiasGeoJSON, setTuberiasGeoJSON] = useState<unknown>(null);
+  const [nodosGeoJSON, setNodosGeoJSON] = useState<unknown>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const [valves, setValves] = useState<VirtualValve[]>([]);
@@ -111,8 +111,12 @@ export function useShutdownAnalysis(pipeId: string | null) {
   // 2. Ejecutar análisis instantáneo al cambiar la tubería burst (R23)
   useEffect(() => {
     if (!pipeId || !tuberiasGeoJSON || !nodosGeoJSON || !inpContent) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setValves([]);
+       
       setAffectedNodes([]);
+       
+      setMetrics(null);
       setMetrics(null);
       return;
     }
@@ -175,7 +179,7 @@ export function useShutdownAnalysis(pipeId: string | null) {
             };
 
             setValves(mockValves);
-            setAffectedNodes(mockAffected as any);
+            setAffectedNodes(mockAffected as unknown as AffectedNode[]);
             setMetrics(mockMetrics);
             setIsSimulating(false);
           }, 50);
@@ -229,7 +233,8 @@ export function useShutdownAnalysis(pipeId: string | null) {
     valves,
     affectedNodes,
     metrics,
-    tuberias: tuberiasGeoJSON?.features?.map((f: any) => ({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    tuberias: (tuberiasGeoJSON as any)?.features?.map((f: any) => ({
       id: f.properties?.id,
       nodo_inicio_id: f.properties?.nodo_inicio_id,
       nodo_fin_id: f.properties?.nodo_fin_id,

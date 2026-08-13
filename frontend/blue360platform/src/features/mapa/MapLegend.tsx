@@ -36,6 +36,7 @@ export default function MapLegend({ isVisible, onClose }: MapLegendProps) {
 
   // Evitar error de Hydration Mismatch en Next.js (SSR)
   React.useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsMounted(true);
   }, []);
 

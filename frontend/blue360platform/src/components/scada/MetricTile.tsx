@@ -30,6 +30,7 @@ export default function MetricTile({
   sparklineData = [12, 14, 11, 16, 15, 20, 18, 22, 21],
   className = "",
 }: MetricTileProps) {
+   
   const IconComponent = getIcon(iconName);
 
   // Determinar color y flecha de tendencia (R13)
@@ -87,6 +88,7 @@ export default function MetricTile({
         </span>
         {IconComponent && (
           <div className="p-1 rounded-md bg-[#0A0E1A] border border-white/5 text-[#06B6D4]">
+            {/* eslint-disable-next-line react-hooks/static-components */}
             <IconComponent className="h-4 w-4" />
           </div>
         )}

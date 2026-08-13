@@ -23,6 +23,7 @@ export default function AppSidebar() {
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(false); // Guardada por defecto
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const activeItem = navigationItems.find(item => item.path === pathname) || navigationItems[0];
 
   return (

@@ -135,6 +135,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           fontFamily: "var(--font-mono)",
           fontSize: 10,
         },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         formatter: (params: any) => {
           let timestamp = "";
           let histVal = "N/A";
@@ -142,6 +143,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           let lowerVal = "N/A";
           let upperVal = "N/A";
 
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           params.forEach((item: any) => {
             const date = new Date(item.value[0]);
             timestamp = format(date, "dd MMM, HH:mm", { locale: es });

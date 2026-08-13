@@ -28,7 +28,7 @@ export default function HeroKpiStrip({ data }: { data: OverviewData }) {
   }, []);
 
   return (
-    <div className="flex flex-col lg:flex-row items-center justify-between bg-[#111827] rounded-xl border border-white/[0.02] shadow-sm relative">
+    <div className="flex flex-col lg:flex-row items-center justify-between bg-[#111827] rounded-xl border border-white/5 relative">
       
       {/* 1. IANC */}
       <motion.div 
@@ -40,14 +40,15 @@ export default function HeroKpiStrip({ data }: { data: OverviewData }) {
           <Droplet size={20} className="text-[#06B6D4]" />
         </motion.div>
         <div>
-          <div className="text-3xl font-light text-white tracking-tight flex items-baseline gap-1">
+          <div className="metric-value text-3xl font-light text-white tracking-tight flex items-baseline gap-1">
             <AnimatedNumber value={data.ianc_pct} />%
           </div>
           <div className="flex items-center gap-2 mt-0.5">
             <div className="text-[10px] font-medium text-[#9CA3AF] uppercase tracking-wider">IANC</div>
             <motion.div 
-              animate={data.ianc_delta < 0 ? { opacity: [0.7, 1, 0.7] } : {}}
-              transition={{ repeat: Infinity, duration: 2 }}
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.3 }}
               className={`text-[9px] px-1.5 py-0.5 rounded font-bold flex items-center gap-0.5 ${data.ianc_delta < 0 ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'}`}
             >
               {data.ianc_delta < 0 ? <ArrowDown size={10} /> : <ArrowUp size={10} />}
@@ -99,11 +100,11 @@ export default function HeroKpiStrip({ data }: { data: OverviewData }) {
           <Activity size={20} className="text-[#8B5CF6]" />
         </motion.div>
         <div>
-          <div className="text-3xl font-light text-white tracking-tight flex items-baseline gap-1">
+          <div className="metric-value text-3xl font-light text-white tracking-tight flex items-baseline gap-1">
             <AnimatedNumber value={data.demanda_actual_lps} /> <span className="text-sm text-gray-500">L/s</span>
           </div>
           <div className="flex items-center gap-2 mt-0.5">
-            <div className="text-[10px] font-medium text-[#9CA3AF] uppercase tracking-wider">Demanda Actual</div>
+            <div className="text-[10px] font-medium text-[#9CA3AF]">Demanda Actual</div>
             <div className={`text-[9px] px-1.5 py-0.5 rounded font-bold flex items-center gap-0.5 bg-white/5 text-gray-400`}>
               {data.demanda_tendencia === 'up' ? <ArrowUp size={10} className="text-amber-500" /> : <ArrowDown size={10} className="text-blue-500" />}
               N-HiTS 24h
@@ -122,11 +123,11 @@ export default function HeroKpiStrip({ data }: { data: OverviewData }) {
           <Brain size={20} className="text-[#10B981]" />
         </motion.div>
         <div>
-          <div className="text-3xl font-light text-white tracking-tight flex items-baseline gap-1">
+          <div className="metric-value text-3xl font-light text-white tracking-tight flex items-baseline gap-1">
             <AnimatedNumber value={data.ia_precision_mape} />%
           </div>
           <div className="flex items-center gap-2 mt-0.5">
-            <div className="text-[10px] font-medium text-[#9CA3AF] uppercase tracking-wider">Precisión IA</div>
+            <div className="text-[10px] font-medium text-[#9CA3AF]">Precisión IA</div>
             <div className="text-[9px] px-1.5 py-0.5 rounded font-bold bg-[#10B981]/10 text-[#10B981]">
               N-HiTS + STUMPY
             </div>
@@ -143,19 +144,15 @@ export default function HeroKpiStrip({ data }: { data: OverviewData }) {
         <motion.div whileHover={{ scale: 1.1 }} className="w-10 h-10 rounded-full bg-[#EF4444]/10 border border-[#EF4444]/20 flex items-center justify-center shrink-0 relative">
           <BellRing size={20} className="text-[#EF4444]" />
           {data.alertas.nuevas_24h > 0 && (
-            <motion.div 
-              animate={{ scale: [1, 1.4, 1], opacity: [1, 0.5, 1] }} 
-              transition={{ repeat: Infinity, duration: 2 }}
-              className="absolute -top-1 -right-1 w-3 h-3 bg-[#EF4444] rounded-full border-2 border-[#111827]"
-            />
+            <div className="absolute -top-1 -right-1 w-3 h-3 bg-[#EF4444] rounded-full border-2 border-[#111827] animate-ping" />
           )}
         </motion.div>
         <div>
-          <div className="text-3xl font-light text-white tracking-tight">
+          <div className="metric-value text-3xl font-light text-white tracking-tight">
             <AnimatedNumber value={data.alertas.activas} format={(v) => Math.round(v).toString()} />
           </div>
           <div className="flex items-center gap-2 mt-0.5">
-            <div className="text-[10px] font-medium text-[#9CA3AF] uppercase tracking-wider">Alertas Activas</div>
+            <div className="text-[10px] font-medium text-[#9CA3AF]">Alertas Activas</div>
             {data.alertas.nuevas_24h > 0 && (
               <div className="text-[9px] px-1.5 py-0.5 rounded font-bold bg-white/5 text-gray-300">
                 {data.alertas.nuevas_24h} nuevas hoy

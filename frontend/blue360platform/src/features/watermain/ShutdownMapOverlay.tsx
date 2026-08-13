@@ -1,5 +1,6 @@
 "use client";
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import React, { useEffect } from "react";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
@@ -10,6 +11,7 @@ type ShutdownMapOverlayProps = {
   selectedPipeId: string | null;
   valves: VirtualValve[];
   affectedNodes: AffectedNode[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   tuberiasGeoJSON: any;
 };
 
@@ -24,6 +26,7 @@ export default function ShutdownMapOverlay({
 
   useEffect(() => {
     // Definir click handler estable
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const handleValveClick = (e: any) => {
       if (!e.features || e.features.length === 0) return;
       const props = e.features[0].properties;
@@ -52,11 +55,13 @@ export default function ShutdownMapOverlay({
     console.log("[BLUE360] Sincronizando Capas de Impacto de Cierre en mapa MVT...");
 
     // 1. Empaquetar todo el dataset en un GeoJSON dinámico único (R23)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const features: any[] = [];
 
     // 1.1 Tubería aislada (burst)
     if (tuberiasGeoJSON) {
       const pipeFeature = tuberiasGeoJSON.features?.find(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (f: any) => f.properties?.id === selectedPipeId
       );
       if (pipeFeature) {

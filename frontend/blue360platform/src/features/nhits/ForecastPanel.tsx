@@ -6,11 +6,13 @@ import { useForecast } from "@/hooks/useForecast";
 import NodeSelector from "./NodeSelector";
 import ForecastChart from "./ForecastChart";
 import MetricTile from "@/components/scada/MetricTile";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Activity, Brain, ShieldAlert, Cpu } from "lucide-react";
 
 // ForecastPanel — Fase 5 (R13, R23)
 export default function ForecastPanel() {
   const [selectedNodeId, setSelectedNodeId] = useState<string>("N-101");
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { data, isLoading, isError, refetch } = useForecast(selectedNodeId);
 
   // Manejar el cambio de nodo

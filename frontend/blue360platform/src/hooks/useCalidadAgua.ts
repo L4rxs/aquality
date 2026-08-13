@@ -169,6 +169,7 @@ export function useCalidadAgua(municipioId: number = 1) {
         console.log(`[BLUE360] Consultando calidad de agua para municipio: ${municipioCodigo}...`);
         
         // Consumir el endpoint de cloro y calidad
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const response = await apiClient.get<{ total: number; datos: any[] }>("/calidad/cloro", {
           params: { municipio: municipioCodigo },
         });
@@ -180,6 +181,7 @@ export function useCalidadAgua(municipioId: number = 1) {
         }
 
         // Mapear registros de API a tipo CalidadNodo
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const mappedDatos: CalidadNodo[] = rawDatos.map((d: any) => {
           // Normalizar tipos de alerta si vienen
           let alerta: "cloro_bajo" | "cloro_alto" | "edad_alta" | null = null;

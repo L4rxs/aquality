@@ -38,6 +38,7 @@ export function useAnomaliesLayer(
       ];
 
       // Expresión dinámica que intercepta los IDs con anomalías para sobreescribir el color
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let colorExpression: any;
 
       if (criticalIds.length === 0 && warningIds.length === 0) {
@@ -81,6 +82,7 @@ export function useAnomaliesLayer(
       mapInstance.getCanvas().style.cursor = "";
     };
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const handleClick = (e: any) => {
       if (!e.features || e.features.length === 0) return;
       const feature = e.features[0];

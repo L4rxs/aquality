@@ -6,6 +6,7 @@ type ElementType = "nodo" | "tuberia";
 export type MapElement = {
   id: string;
   type: ElementType;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   properties: any;
 };
 

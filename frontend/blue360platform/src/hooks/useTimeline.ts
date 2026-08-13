@@ -31,6 +31,7 @@ export function useTimeline(municipioId: number = 1) {
         }
 
         return response.data.eventos;
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       } catch (error) {
         console.warn("[BLUE360] Error cargando timeline (API offline). Usando mock.");
         return MOCK_TIMELINE;

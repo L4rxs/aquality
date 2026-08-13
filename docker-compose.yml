@@ -324,6 +324,7 @@ services:
     depends_on:
       - app
     restart: unless-stopped
+    profiles: ["prod"]
     networks:
       - bluemetrics-net
 

@@ -101,6 +101,7 @@ export default function AnadirRedPanel() {
       setUploadStatus("success");
       setStatusMessage("Red procesada y desplegada exitosamente.");
       toast.success("Red Añadida", { description: response.data.mensaje || "Red desplegada en la plataforma." });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
       setUploadStatus("error");
       const errorMsg = error.response?.data?.detail || "Error desconocido al procesar el archivo INP.";

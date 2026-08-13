@@ -38,13 +38,13 @@ export default function SystemStatusPanel({ data }: { data: OverviewData }) {
             <motion.div 
               layoutId="model-card"
               onClick={() => setExpandedCard('model')}
-              className={`bg-[#111827]/80 backdrop-blur-md border border-white/5 rounded-xl p-6 flex-1 shadow-sm cursor-pointer group relative overflow-hidden ${expandedCard === 'ia' ? 'hidden' : 'flex flex-col'}`}
-              whileHover={{ scale: 1.02, boxShadow: "0 0 30px rgba(6,182,212,0.15)" }}
+              className={`bg-[#111827]/80 backdrop-blur-md border border-white/5 rounded-xl p-6 flex-1 cursor-pointer group relative overflow-hidden ${expandedCard === 'ia' ? 'hidden' : 'flex flex-col'}`}
+              whileHover={{ scale: 1.02 }}
             >
               <div className="absolute inset-0 bg-gradient-to-br from-[#06B6D4]/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
               
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider flex items-center gap-2">
+                <h3 className="text-[10px] font-bold text-[#9CA3AF] flex items-center gap-2">
                   <Network size={14} className="text-[#06B6D4]" />
                   Modelo EPANET
                 </h3>
@@ -62,16 +62,16 @@ export default function SystemStatusPanel({ data }: { data: OverviewData }) {
               
               <div className="grid grid-cols-2 gap-y-3 gap-x-4 mt-4">
                 <div>
-                  <div className="text-lg font-light text-white"><AnimatedCounter value={data.modelo_epanet.nodos} /></div>
-                  <div className="flex items-center gap-1 text-[10px] text-[#9CA3AF] uppercase"><div className="w-1.5 h-1.5 rounded-full bg-[#06B6D4]"></div>Nodos</div>
+                  <div className="metric-value text-lg font-light text-white"><AnimatedCounter value={data.modelo_epanet.nodos} /></div>
+                  <div className="flex items-center gap-1 text-[10px] text-[#9CA3AF]"><div className="w-1.5 h-1.5 rounded-full bg-[#06B6D4]"></div>Nodos</div>
                 </div>
                 <div>
-                  <div className="text-lg font-light text-white"><AnimatedCounter value={data.modelo_epanet.tuberias} /></div>
-                  <div className="flex items-center gap-1 text-[10px] text-[#9CA3AF] uppercase"><div className="w-1.5 h-1.5 rounded-full bg-[#8B5CF6]"></div>Tuberías</div>
+                  <div className="metric-value text-lg font-light text-white"><AnimatedCounter value={data.modelo_epanet.tuberias} /></div>
+                  <div className="flex items-center gap-1 text-[10px] text-[#9CA3AF]"><div className="w-1.5 h-1.5 rounded-full bg-[#8B5CF6]"></div>Tuberías</div>
                 </div>
                 <div className="col-span-2 mt-2 pt-2 border-t border-white/5">
-                  <div className="text-sm font-medium text-white">{data.modelo_epanet.presion_media_mca.toFixed(1)} mca</div>
-                  <div className="text-[10px] text-[#9CA3AF]">Presión media (Rango: {data.modelo_epanet.rango_presion.min} - {data.modelo_epanet.rango_presion.max})</div>
+                  <div className="metric-value text-sm font-medium text-white">{data.modelo_epanet.presion_media_mca.toFixed(1)} mca</div>
+                  <div className="metric-value text-[10px] text-[#9CA3AF]">Presión media (Rango: {data.modelo_epanet.rango_presion.min} - {data.modelo_epanet.rango_presion.max})</div>
                 </div>
               </div>
             </motion.div>
@@ -84,13 +84,13 @@ export default function SystemStatusPanel({ data }: { data: OverviewData }) {
             <motion.div 
               layoutId="ia-card"
               onClick={() => setExpandedCard('ia')}
-              className={`bg-[#111827]/80 backdrop-blur-md border border-white/5 rounded-xl p-6 flex-1 shadow-sm flex flex-col justify-between cursor-pointer group relative overflow-hidden ${expandedCard === 'model' ? 'hidden' : ''}`}
-              whileHover={{ scale: 1.02, boxShadow: "0 0 30px rgba(139,92,246,0.15)" }}
+              className={`bg-[#111827]/80 backdrop-blur-md border border-white/5 rounded-xl p-6 flex-1 flex flex-col justify-between cursor-pointer group relative overflow-hidden ${expandedCard === 'model' ? 'hidden' : ''}`}
+              whileHover={{ scale: 1.02 }}
             >
               <div className="absolute inset-0 bg-gradient-to-br from-[#8B5CF6]/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider flex items-center gap-2">
+                <h3 className="text-[10px] font-bold text-[#9CA3AF] flex items-center gap-2">
                   <Brain size={14} className="text-[#8B5CF6]" />
                   Motor de IA
                 </h3>
@@ -104,8 +104,8 @@ export default function SystemStatusPanel({ data }: { data: OverviewData }) {
                   </div>
                   <div className="text-right">
                     <span className="text-sm text-[#10B981] font-medium flex items-center gap-1 justify-end">
-                      <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 2 }} className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
-                      MAPE: {data.ia.nhits_mape_7d}%
+                      <div className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+                      MAPE: <span className="metric-value">{data.ia.nhits_mape_7d}%</span>
                     </span>
                   </div>
                 </div>
@@ -172,30 +172,30 @@ export default function SystemStatusPanel({ data }: { data: OverviewData }) {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 mb-8 mt-6">
               <div className="bg-white/5 p-4 rounded-xl border border-white/5">
-                <div className="text-[10px] text-[#9CA3AF] uppercase mb-1">Nodos</div>
-                <div className="text-2xl font-light text-white">{data.modelo_epanet.nodos}</div>
+                <div className="text-[10px] text-[#9CA3AF] mb-1">Nodos</div>
+                <div className="metric-value text-2xl font-light text-white">{data.modelo_epanet.nodos}</div>
               </div>
               <div className="bg-white/5 p-4 rounded-xl border border-white/5">
-                <div className="text-[10px] text-[#9CA3AF] uppercase mb-1">Tuberías</div>
-                <div className="text-2xl font-light text-white">{data.modelo_epanet.tuberias}</div>
+                <div className="text-[10px] text-[#9CA3AF] mb-1">Tuberías</div>
+                <div className="metric-value text-2xl font-light text-white">{data.modelo_epanet.tuberias}</div>
               </div>
               <div className="bg-white/5 p-4 rounded-xl border border-white/5">
-                <div className="text-[10px] text-[#9CA3AF] uppercase mb-1">Tanques</div>
-                <div className="text-2xl font-light text-white">{data.modelo_epanet.tanques}</div>
+                <div className="text-[10px] text-[#9CA3AF] mb-1">Tanques</div>
+                <div className="metric-value text-2xl font-light text-white">{data.modelo_epanet.tanques}</div>
               </div>
               <div className="bg-white/5 p-4 rounded-xl border border-white/5">
-                <div className="text-[10px] text-[#9CA3AF] uppercase mb-1">Bombas</div>
-                <div className="text-2xl font-light text-white">{data.modelo_epanet.bombas}</div>
+                <div className="text-[10px] text-[#9CA3AF] mb-1">Bombas</div>
+                <div className="metric-value text-2xl font-light text-white">{data.modelo_epanet.bombas}</div>
               </div>
             </div>
 
-            <div className="flex-1 bg-white/[0.02] rounded-xl border border-white/5 p-6 flex flex-col justify-center">
+            <div className="flex-1 bg-white/[0.02] rounded-xl border border-white/5 p-6 flex flex-col justify-center mt-6">
               <div className="text-center">
-                <div className="text-[10px] text-[#9CA3AF] uppercase tracking-wider mb-2">Presión Media de la Red</div>
-                <div className="text-5xl font-light text-white mb-2">{data.modelo_epanet.presion_media_mca.toFixed(1)} <span className="text-xl text-[#06B6D4]">mca</span></div>
-                <div className="text-sm text-gray-500">Rango Operativo: {data.modelo_epanet.rango_presion.min} a {data.modelo_epanet.rango_presion.max} mca</div>
+                <div className="text-[10px] text-[#9CA3AF] mb-2">Presión Media de la Red</div>
+                <div className="metric-value text-5xl font-light text-white mb-2">{data.modelo_epanet.presion_media_mca.toFixed(1)} <span className="text-xl text-[#06B6D4]">mca</span></div>
+                <div className="metric-value text-sm text-gray-500">Rango Operativo: {data.modelo_epanet.rango_presion.min} a {data.modelo_epanet.rango_presion.max} mca</div>
               </div>
             </div>
 
@@ -235,8 +235,8 @@ export default function SystemStatusPanel({ data }: { data: OverviewData }) {
                   <p className="text-sm text-gray-400">Modelo de predicción de demanda multi-tasa 24h</p>
                 </div>
                 <div className="text-right">
-                  <div className="text-[10px] text-[#9CA3AF] uppercase mb-1">Precisión (MAPE 7d)</div>
-                  <div className="text-3xl font-light text-[#10B981]">{data.ia.nhits_mape_7d}%</div>
+                  <div className="text-[10px] text-[#9CA3AF] mb-1">Precisión (MAPE 7d)</div>
+                  <div className="metric-value text-3xl font-light text-[#10B981]">{data.ia.nhits_mape_7d}%</div>
                 </div>
               </div>
 

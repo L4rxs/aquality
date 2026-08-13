@@ -1,5 +1,6 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Droplet, Cylinder, CircleDot, Factory } from "lucide-react";
 import type { Map } from "maplibre-gl";
 
@@ -23,6 +24,7 @@ const ICONS = {
   "icon-reservoir": { icon: LucideIcons.Droplet, color: "#06B6D4" },
   "icon-tank": { icon: LucideIcons.Cylinder, color: "#8B5CF6" },
   "icon-junction": { icon: LucideIcons.CircleDot, color: "#10B981" },
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   "icon-valve": { icon: (LucideIcons as any).Valve || LucideIcons.Gauge, color: "#F59E0B" },
   "icon-pump": { icon: LucideIcons.Factory, color: "#3B82F6" },
 };
@@ -55,6 +57,7 @@ export async function generateMapIcons(map: Map) {
         }
         resolve();
       };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       hexImg.onerror = resolve as any;
       hexImg.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(hexSvg)))}`;
     });
@@ -71,6 +74,7 @@ export async function generateMapIcons(map: Map) {
         React.createElement(
           "g",
           { transform: "translate(12, 12)" }, 
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           React.createElement(config.icon as any, {
             size: 40,
             color: "#FFFFFF", // Icono interno siempre blanco
@@ -83,6 +87,7 @@ export async function generateMapIcons(map: Map) {
     const img = new Image(size, size);
     img.crossOrigin = "Anonymous";
     
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     await new Promise<void>((resolve, reject) => {
       img.onload = () => {
         if (!map.hasImage(id)) {

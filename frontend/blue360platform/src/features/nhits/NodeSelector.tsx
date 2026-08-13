@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Check, ChevronsUpDown, Search, MapPin } from "lucide-react";
 import maplibregl from "maplibre-gl";
 

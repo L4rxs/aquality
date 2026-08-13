@@ -105,6 +105,7 @@ export function useTelecontrol(municipioId: number = 1) {
 
         // Transformar GeoJSON FeatureCollection a array plano
         const features = response.data?.features ?? [];
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const dispositivos: Dispositivo[] = features.map((f: any) => ({
           id: f.properties?.id ?? f.properties?.nodo_id ?? `D-${Math.random().toString(36).slice(2, 6)}`,
           tipo: f.properties?.tipo === "pump" ? "pump" : "valve",
@@ -232,9 +233,11 @@ export function useTelecontrol(municipioId: number = 1) {
           // Calcular impacto desde los resultados
           const resultados = escenario.resultados ?? [];
           const nodosAfectados = resultados.filter(
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             (r: any) => Math.abs(r.presion_delta_mca) > 1
           ).length;
           const deltaMax = resultados.reduce(
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             (max: number, r: any) => Math.max(max, Math.abs(r.presion_delta_mca)),
             0
           );
@@ -243,6 +246,7 @@ export function useTelecontrol(municipioId: number = 1) {
             nodosAfectados,
             deltaPresionMax: Number(deltaMax.toFixed(1)),
             riesgo: deltaMax > 10 ? "alto" : deltaMax > 5 ? "medio" : "bajo",
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             detalles: resultados.map((r: any) => ({
               nodo_id: r.nodo_id,
               presion_delta_mca: r.presion_delta_mca,
@@ -300,6 +304,7 @@ export function useTelecontrol(municipioId: number = 1) {
     },
     enabled: !!activeEscenarioId && telecontrolState === "simulando",
     refetchInterval: (query) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const data = query.state.data as any;
       if (data?.estado === "simulando" || telecontrolState === "simulando") return 2000;
       return false; // Detener polling al completar

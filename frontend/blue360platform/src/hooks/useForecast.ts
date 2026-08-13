@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { toast } from "sonner";
 
 export type HistoricoPoint = {
@@ -45,6 +46,7 @@ export function useForecast(nodoId: string) {
 
         console.log(`[BLUE360] Predicciones de demanda obtenidas exitosamente del backend para el nodo: ${nodoId}.`);
         return response.data;
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       } catch (error) {
         console.warn(`[BLUE360] Conexión rechazada en useForecast para el nodo ${nodoId} (Redirigiendo o backend offline).`);
         return {

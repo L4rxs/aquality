@@ -119,6 +119,7 @@ export function useBalanceHidrico(municipioId: number = 1) {
         console.log(`[BLUE360] Consultando balance hídrico (IANC) para municipio: ${municipioCodigo}...`);
         
         // Consumir el endpoint de IANC
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const response = await apiClient.get<{ total: number; datos: any[] }>("/balance/ianc", {
           params: { municipio: municipioCodigo },
         });
@@ -130,6 +131,7 @@ export function useBalanceHidrico(municipioId: number = 1) {
         }
 
         // Mapear registros de API a tipo MunicipioBalance
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const historico: MunicipioBalance[] = rawDatos.map((d: any) => ({
           timestamp: d.timestamp,
           municipio: d.municipio,

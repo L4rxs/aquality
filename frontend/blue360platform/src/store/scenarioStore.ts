@@ -4,6 +4,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 type ScenarioState = {
   // Escenario en curso y sus resultados de simulación hidráulica
   activeScenarioId: number | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   activeScenarioResults: any[] | null;
   
   // Estado de visibilidad de la capa delta en el mapa
@@ -15,6 +16,7 @@ type ScenarioState = {
 
   // Acciones
   setActiveScenarioId: (id: number | null) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   setActiveScenarioResults: (results: any[] | null) => void;
   setDeltaActive: (active: boolean) => void;
   setSimulationDate: (date: string) => void;

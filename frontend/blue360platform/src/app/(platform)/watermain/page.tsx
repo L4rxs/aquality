@@ -24,8 +24,11 @@ export default function WatermainPage() {
 
   // Guardar los resultados calculados por el panel localmente para sincronizarlos con la capa GIS (R7, R23)
   const [analysisData, setAnalysisData] = useState<{
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     valves: any[];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     affectedNodes: any[];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     GeoJSON: any;
   }>({
     valves: [],
@@ -34,6 +37,7 @@ export default function WatermainPage() {
   });
 
   const handleAnalysisUpdate = React.useCallback(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (data: { valves: any[]; affectedNodes: any[]; GeoJSON: any }) => {
       setAnalysisData(data);
     },

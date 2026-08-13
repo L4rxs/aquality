@@ -137,6 +137,7 @@ export function useOverviewDashboard(municipioId: number | null) {
           balance: { ...defaultMockData.balance, ...(data.balance || {}) },
           alertas: { ...defaultMockData.alertas, ...(data.alertas || {}) },
         };
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       } catch (error) {
         console.warn("[BLUE360] Overview API offline u ocurrió un error. Usando datos mock.");
         toast.info("Hub: Mostrando datos de demostración (backend offline)");

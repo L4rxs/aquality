@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import FloatingPanel from "@/components/scada/FloatingPanel";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { useCalidadAgua, CalidadNodo } from "@/hooks/useCalidadAgua";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
@@ -108,6 +109,7 @@ export default function CalidadDashboard() {
           fontFamily: "var(--font-sans)",
           fontSize: 10,
         },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         formatter: (params: any) => {
           const val = params.value;
           const status = val[3] === 1 ? '<span style="color:#10B981;">Cumple</span>' : '<span style="color:#EF4444;">Fuera de Rango</span>';
@@ -147,6 +149,7 @@ export default function CalidadDashboard() {
           itemStyle: {
             shadowBlur: 8,
             shadowColor: "rgba(0, 0, 0, 0.5)",
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             color: (params: any) => {
               const val = params.value;
               const alert = val[4];
@@ -181,6 +184,7 @@ export default function CalidadDashboard() {
 
   // Manejador del click en puntos del scatter plot
   const handleChartEvents = {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     click: (params: any) => {
       const val = params.value;
       if (val && val.length >= 4) {

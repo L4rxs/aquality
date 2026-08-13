@@ -1,20 +1,23 @@
 import type { Metadata } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
 import "../styles/globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import QueryProvider from "@/components/QueryProvider";
 
-import { Outfit } from "next/font/google";
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+});
 
-const outfit = Outfit({ 
-  subsets: ["latin"], 
-  variable: "--font-outfit",
-  display: "swap",
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
-  title: "Aquality Platform",
-  description: "Plataforma Integral de Gemelo Digital, SCADA y Predicción (N-HiTS / STUMPY)",
+  title: "AQUALITY Platform",
+  description: "Digital Twin SCADA Platform",
 };
 
 export default function RootLayout({
@@ -25,7 +28,7 @@ export default function RootLayout({
   return (
     <html
       lang="es"
-      className={`${outfit.variable} font-sans antialiased dark`}
+      className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased dark`}
       style={{ colorScheme: "dark" }}
       suppressHydrationWarning
     >

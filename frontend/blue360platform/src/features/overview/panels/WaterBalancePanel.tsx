@@ -25,8 +25,7 @@ export default function WaterBalancePanel({ data }: { data: OverviewData['balanc
           <motion.div 
             layoutId="water-balance-panel"
             onClick={() => setIsExpanded(true)}
-            whileHover={{ scale: 1.02, boxShadow: "0 0 30px rgba(6,182,212,0.15)" }}
-            className="bg-[#111827]/80 backdrop-blur-md border border-white/5 rounded-xl p-8 flex-1 shadow-sm flex flex-col justify-between h-full cursor-pointer group relative overflow-hidden"
+            className="bg-[#111827]/80 backdrop-blur-md border border-white/5 rounded-xl p-8 flex-1 flex flex-col justify-between h-full cursor-pointer group relative overflow-hidden"
           >
             <div className="absolute inset-0 bg-gradient-to-br from-[#06B6D4]/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             
@@ -37,15 +36,15 @@ export default function WaterBalancePanel({ data }: { data: OverviewData['balanc
                   Balance Hídrico (IANC)
                 </h3>
                 <div className="flex items-baseline gap-3">
-                  <span className="text-7xl font-light text-white tracking-tighter">{data.ianc_pct}%</span>
+                  <span className="metric-value text-7xl font-light text-white tracking-tighter">{data.ianc_pct}%</span>
                   <span className={`text-sm font-medium px-2 py-0.5 rounded ${data.ianc_pct > 30 ? 'bg-[#EF4444]/10 text-[#EF4444]' : 'bg-[#F59E0B]/10 text-[#F59E0B]'}`}>
                     {data.ianc_pct > 30 ? 'Crítico' : 'Atención'}
                   </span>
                 </div>
               </div>
               <div className="text-right">
-                <div className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider mb-1">Caudal Nocturno</div>
-                <div className="text-2xl font-light text-white">{data.cmn_l_con_dia} <span className="text-xs text-[#9CA3AF]">L/c/d</span></div>
+                <div className="text-[10px] font-bold text-[#9CA3AF] mb-1">Caudal Nocturno</div>
+                <div className="metric-value text-2xl font-light text-white">{data.cmn_l_con_dia} <span className="text-xs text-[#9CA3AF]">L/c/d</span></div>
               </div>
             </div>
 
@@ -71,23 +70,23 @@ export default function WaterBalancePanel({ data }: { data: OverviewData['balanc
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <div className="w-2 h-2 rounded-full bg-[#06B6D4]"></div>
-                    <span className="text-[10px] font-bold text-[#9CA3AF] uppercase">Reales</span>
+                    <span className="text-[10px] font-bold text-[#9CA3AF]">Reales</span>
                   </div>
-                  <div className="text-xl font-light text-white">{data.perdidas_reales_pct}%</div>
+                  <div className="metric-value text-xl font-light text-white">{data.perdidas_reales_pct}%</div>
                 </div>
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <div className="w-2 h-2 rounded-full bg-[#8B5CF6]"></div>
-                    <span className="text-[10px] font-bold text-[#9CA3AF] uppercase">Aparentes</span>
+                    <span className="text-[10px] font-bold text-[#9CA3AF]">Aparentes</span>
                   </div>
-                  <div className="text-xl font-light text-white">{data.perdidas_aparentes_pct}%</div>
+                  <div className="metric-value text-xl font-light text-white">{data.perdidas_aparentes_pct}%</div>
                 </div>
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <div className="w-2 h-2 rounded-full bg-[#4B5563]"></div>
-                    <span className="text-[10px] font-bold text-[#9CA3AF] uppercase">Autorizado</span>
+                    <span className="text-[10px] font-bold text-[#9CA3AF]">Autorizado</span>
                   </div>
-                  <div className="text-xl font-light text-white">{data.consumo_autorizado_pct}%</div>
+                  <div className="metric-value text-xl font-light text-white">{data.consumo_autorizado_pct}%</div>
                 </div>
               </div>
             </div>
@@ -121,12 +120,12 @@ export default function WaterBalancePanel({ data }: { data: OverviewData['balanc
                 <div className="bg-white/5 border border-white/5 p-6 rounded-xl relative overflow-hidden">
                   <div className="flex justify-between items-end mb-6 relative z-10">
                     <div>
-                      <div className="text-[10px] text-[#9CA3AF] uppercase tracking-wider mb-1">IANC Actual</div>
-                      <div className="text-5xl font-light text-white">{data.ianc_pct}%</div>
+                      <div className="text-[10px] text-[#9CA3AF] mb-1">IANC Actual</div>
+                      <div className="metric-value text-5xl font-light text-white">{data.ianc_pct}%</div>
                     </div>
                     <div className="text-right">
-                      <div className="text-[10px] text-[#9CA3AF] uppercase tracking-wider mb-1">Variación 7d</div>
-                      <div className="text-xl font-medium text-red-500">+2.1%</div>
+                      <div className="text-[10px] text-[#9CA3AF] mb-1">Variación 7d</div>
+                      <div className="metric-value text-xl font-medium text-red-500">+2.1%</div>
                     </div>
                   </div>
                   
@@ -187,7 +186,7 @@ export default function WaterBalancePanel({ data }: { data: OverviewData['balanc
                   <div>
                     <div className="flex justify-between text-sm mb-2">
                       <span className="text-[#9CA3AF]">Pérdidas Reales (Fugas)</span>
-                      <span className="text-white font-medium">{data.perdidas_reales_pct}%</span>
+                      <span className="metric-value text-white font-medium">{data.perdidas_reales_pct}%</span>
                     </div>
                     <div className="h-3 bg-white/5 rounded-full overflow-hidden">
                       <motion.div 
@@ -201,7 +200,7 @@ export default function WaterBalancePanel({ data }: { data: OverviewData['balanc
                   <div>
                     <div className="flex justify-between text-sm mb-2">
                       <span className="text-[#9CA3AF]">Pérdidas Aparentes (Comerciales)</span>
-                      <span className="text-white font-medium">{data.perdidas_aparentes_pct}%</span>
+                      <span className="metric-value text-white font-medium">{data.perdidas_aparentes_pct}%</span>
                     </div>
                     <div className="h-3 bg-white/5 rounded-full overflow-hidden">
                       <motion.div 
@@ -215,7 +214,7 @@ export default function WaterBalancePanel({ data }: { data: OverviewData['balanc
                   <div>
                     <div className="flex justify-between text-sm mb-2">
                       <span className="text-[#9CA3AF]">Consumo Autorizado</span>
-                      <span className="text-white font-medium">{data.consumo_autorizado_pct}%</span>
+                      <span className="metric-value text-white font-medium">{data.consumo_autorizado_pct}%</span>
                     </div>
                     <div className="h-3 bg-white/5 rounded-full overflow-hidden">
                       <motion.div 

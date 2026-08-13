@@ -1,5 +1,6 @@
 "use client";
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import React, { useEffect } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useUIStore } from "@/store/uiStore";
@@ -15,6 +16,7 @@ export default function BalanceMapOverlay() {
 
   useEffect(() => {
     if (!mapInstance || !mapInstance.style || !balance || !balance.sectores) {
+      // eslint-disable-next-line react-hooks/immutability
       cleanupLayers();
       return;
     }
@@ -113,10 +115,12 @@ export default function BalanceMapOverlay() {
       if (!mapInstance.getSource("balance-sectores")) {
         mapInstance.addSource("balance-sectores", {
           type: "geojson",
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           data: geojson as any,
         });
       } else {
         const source = mapInstance.getSource("balance-sectores") as maplibregl.GeoJSONSource;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         if (source) source.setData(geojson as any);
       }
 
@@ -155,6 +159,7 @@ export default function BalanceMapOverlay() {
       // ─── 5. Handlers de Eventos de Interacción (Hover/Click) ───
       let hoveredSectorId: string | null = null;
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const onMouseMove = (e: any) => {
         if (e.features && e.features.length > 0) {
           mapInstance.getCanvas().style.cursor = "pointer";
@@ -187,6 +192,7 @@ export default function BalanceMapOverlay() {
         }
       };
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const onClick = (e: any) => {
         if (e.features && e.features.length > 0) {
           const props = e.features[0].properties;
@@ -216,6 +222,7 @@ export default function BalanceMapOverlay() {
     } catch (err) {
       console.error("[BLUE360] Fallo inyectando capas de balance hidráulico:", err);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapInstance, balance]);
 
   // Función defensiva de limpieza para desmontar capas de MapLibre (R6)

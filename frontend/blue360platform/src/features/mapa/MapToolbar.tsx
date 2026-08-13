@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import MapLegend from "./MapLegend";
 
 // Barra de herramientas flotante sobre el mapa (Select, Measure, Layers, Export - R13)
@@ -67,45 +68,59 @@ export default function MapToolbar() {
       <div className="absolute top-24 right-4 z-40 flex flex-col gap-2 select-none animate-fade-in">
         
         {/* Botón: Selección */}
-        <button
-          type="button"
-          onClick={() => handleToolChange("select")}
-          className={`${baseBtnClass} ${
-            activeTool === "select"
-              ? "bg-[#06B6D4]/20 border-[#06B6D4]/50 text-[#06B6D4]"
-              : "text-[#9CA3AF] hover:text-[#F9FAFB] hover:bg-white/10"
-          }`}
-          title="Herramienta de Selección (Inspección)"
-        >
-          <MousePointer2 className="h-4 w-4" />
-        </button>
+        <Tooltip>
+          <TooltipTrigger
+            type="button"
+            onClick={() => handleToolChange("select")}
+            className={`${baseBtnClass} ${
+              activeTool === "select"
+                ? "bg-[#06B6D4]/20 border-[#06B6D4]/50 text-[#06B6D4]"
+                : "text-[#9CA3AF] hover:text-[#F9FAFB] hover:bg-white/10"
+            }`}
+          >
+            <MousePointer2 className="h-4 w-4" />
+          </TooltipTrigger>
+          <TooltipContent side="left" className="bg-[#111827] border border-white/10">
+            <p className="text-[10px] font-medium text-white">Herramienta de Selección (Inspección)</p>
+          </TooltipContent>
+        </Tooltip>
 
         {/* Botón: Medición */}
-        <button
-          type="button"
-          onClick={() => handleToolChange("measure")}
-          className={`${baseBtnClass} ${
-            activeTool === "measure"
-              ? "bg-[#06B6D4]/20 border-[#06B6D4]/50 text-[#06B6D4]"
-              : "text-[#9CA3AF] hover:text-[#F9FAFB] hover:bg-white/10"
-          }`}
-          title="Regla de Medición Geodésica"
-        >
-          <Ruler className="h-4 w-4" />
-        </button>
+        <Tooltip>
+          <TooltipTrigger
+            type="button"
+            onClick={() => handleToolChange("measure")}
+            className={`${baseBtnClass} ${
+              activeTool === "measure"
+                ? "bg-[#06B6D4]/20 border-[#06B6D4]/50 text-[#06B6D4]"
+                : "text-[#9CA3AF] hover:text-[#F9FAFB] hover:bg-white/10"
+            }`}
+          >
+            <Ruler className="h-4 w-4" />
+          </TooltipTrigger>
+          <TooltipContent side="left" className="bg-[#111827] border border-white/10">
+            <p className="text-[10px] font-medium text-white">Regla de Medición Geodésica</p>
+          </TooltipContent>
+        </Tooltip>
 
         {/* Dropdown: Selección de Red (Municipio) */}
         <DropdownMenu>
-          <DropdownMenuTrigger
-            className={`${baseBtnClass} cursor-pointer focus-visible:outline-none ${
-              selectedNetworkId !== null 
-                ? "bg-[#06B6D4]/20 border-[#06B6D4]/50 text-[#06B6D4]" 
-                : "text-[#9CA3AF] hover:text-[#F9FAFB] hover:bg-white/10"
-            }`}
-            title="Seleccionar Red Municipal"
-          >
-            <Map className="h-4 w-4" />
-          </DropdownMenuTrigger>
+          <Tooltip>
+            <TooltipTrigger render={<div className="flex" />}>
+                <DropdownMenuTrigger
+                  className={`${baseBtnClass} cursor-pointer focus-visible:outline-none ${
+                    selectedNetworkId !== null 
+                      ? "bg-[#06B6D4]/20 border-[#06B6D4]/50 text-[#06B6D4]" 
+                      : "text-[#9CA3AF] hover:text-[#F9FAFB] hover:bg-white/10"
+                  }`}
+                >
+                  <Map className="h-4 w-4" />
+                </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="left" className="bg-[#111827] border border-white/10">
+              <p className="text-[10px] font-medium text-white">Seleccionar Red Municipal</p>
+            </TooltipContent>
+          </Tooltip>
           <DropdownMenuContent className="bg-[#111827] text-[#F9FAFB] border border-white/10 text-xs shadow-xl backdrop-blur-md w-48 mr-4 mt-2">
             <div className="px-2 py-1.5 text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">
               Redes Hidráulicas
@@ -141,12 +156,18 @@ export default function MapToolbar() {
 
         {/* Dropdown: Toggle de Capas */}
         <DropdownMenu>
-          <DropdownMenuTrigger
-            className={`${baseBtnClass} text-[#9CA3AF] hover:text-[#F9FAFB] hover:bg-white/10 cursor-pointer focus-visible:outline-none`}
-            title="Capas del Mapa"
-          >
-            <Layers className="h-4 w-4" />
-          </DropdownMenuTrigger>
+          <Tooltip>
+            <TooltipTrigger render={<div className="flex" />}>
+                <DropdownMenuTrigger
+                  className={`${baseBtnClass} text-[#9CA3AF] hover:text-[#F9FAFB] hover:bg-white/10 cursor-pointer focus-visible:outline-none`}
+                >
+                  <Layers className="h-4 w-4" />
+                </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="left" className="bg-[#111827] border border-white/10">
+              <p className="text-[10px] font-medium text-white">Capas del Mapa</p>
+            </TooltipContent>
+          </Tooltip>
           <DropdownMenuContent className="bg-[#111827] text-[#F9FAFB] border border-white/10 text-xs shadow-xl backdrop-blur-md w-44 mr-4 mt-2">
             <div className="px-2 py-1.5 text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">
               Capas del Gemelo
@@ -174,14 +195,18 @@ export default function MapToolbar() {
         </DropdownMenu>
 
         {/* Botón: Exportar PNG */}
-        <button
-          type="button"
-          onClick={handleExportMap}
-          className={`${baseBtnClass} text-[#9CA3AF] hover:text-[#F9FAFB] hover:bg-white/10`}
-          title="Exportar Captura del Mapa como PNG"
-        >
-          <Download className="h-4 w-4" />
-        </button>
+        <Tooltip>
+          <TooltipTrigger
+            type="button"
+            onClick={handleExportMap}
+            className={`${baseBtnClass} text-[#9CA3AF] hover:text-[#F9FAFB] hover:bg-white/10`}
+          >
+            <Download className="h-4 w-4" />
+          </TooltipTrigger>
+          <TooltipContent side="left" className="bg-[#111827] border border-white/10">
+            <p className="text-[10px] font-medium text-white">Exportar Captura del Mapa como PNG</p>
+          </TooltipContent>
+        </Tooltip>
 
       </div>
     </>

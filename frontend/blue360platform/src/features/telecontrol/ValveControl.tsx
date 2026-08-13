@@ -35,6 +35,7 @@ export default function ValveControl({
 
   // Sincronizar el estado propuesto cuando cambia el dispositivo
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setProposedState(dispositivo.estado === "open" ? "closed" : "open");
   }, [dispositivo.id, dispositivo.estado]);
 

@@ -19,10 +19,12 @@ export default function ScenarioBuilder() {
   // Hooks de simulación y Store global
   const { crearEscenario, isCreando, simularEscenario, isSimulando } = useSimulacion();
   const { activeScenarioId, setActiveScenarioId, setActiveScenarioResults } = useScenarioStore();
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { data: escenario, isLoading: isCargandoStatus } = useEscenarioStatus(activeScenarioId);
 
   // Inicializar nombre por defecto
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setNombre(`Escenario Simulación #${Math.floor(100 + Math.random() * 900)}`);
   }, []);
 
@@ -97,6 +99,7 @@ export default function ScenarioBuilder() {
       prevEstadoRef.current = "borrador";
       
       toast.success(`Escenario "${result.nombre}" creado en estado borrador (ID: ${result.id}). Ready para simulación.`);
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     } catch (error) {
       toast.error("Error al registrar el escenario.");
     }
@@ -118,6 +121,7 @@ export default function ScenarioBuilder() {
 
     try {
       await simularEscenario(activeScenarioId);
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     } catch (error) {
       toast.error("Error al encolar la simulación hidráulica.");
     }

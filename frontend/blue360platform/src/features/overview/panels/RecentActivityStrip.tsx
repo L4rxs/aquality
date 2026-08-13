@@ -86,18 +86,18 @@ export default function RecentActivityStrip({ anomalias, isExpanded, onToggleExp
           <motion.div
             layoutId="alert-panel"
             onClick={onToggleExpand}
-            className="bg-[#111827]/80 backdrop-blur-md border border-white/5 rounded-xl px-6 py-4 shadow-sm flex items-center gap-6 cursor-pointer hover:border-white/10 transition-colors group relative overflow-hidden shrink-0"
+            className="bg-[#111827]/80 backdrop-blur-md border border-white/5 rounded-xl px-6 py-4 flex items-center gap-6 cursor-pointer hover:border-white/10 transition-colors group relative overflow-hidden shrink-0"
           >
             <div className="absolute inset-0 bg-gradient-to-r from-[#06B6D4]/0 via-[#06B6D4]/5 to-[#06B6D4]/0 opacity-0 group-hover:opacity-100 transition-opacity" />
             <div className="flex items-center gap-3 shrink-0 border-r border-white/5 pr-6">
               <Activity size={16} className="text-[#9CA3AF] group-hover:text-[#06B6D4] transition-colors" />
-              <span className="text-[10px] font-bold text-[#9CA3AF] group-hover:text-white uppercase tracking-wider transition-colors">Actividad Reciente</span>
+              <span className="text-[10px] font-bold text-[#9CA3AF] group-hover:text-white transition-colors">Actividad Reciente</span>
             </div>
 
             <div className="flex-1 flex items-center gap-6 overflow-hidden">
               <div className="flex items-center gap-2 shrink-0">
                 <div className={`w-2 h-2 rounded-full shrink-0 ${alertasResumen.length > 0 ? 'bg-red-500 animate-pulse' : 'bg-green-500'}`}></div>
-                <span className="text-sm font-medium text-white">{anomalias.length}</span>
+                <span className="metric-value text-sm font-medium text-white">{anomalias.length}</span>
                 <span className="text-sm text-[#9CA3AF]">Alertas Activas</span>
               </div>
               <div className="w-px h-4 bg-white/10"></div>
@@ -109,7 +109,7 @@ export default function RecentActivityStrip({ anomalias, isExpanded, onToggleExp
               )}
             </div>
             
-            <div className="shrink-0 text-[#06B6D4] text-[10px] uppercase font-bold tracking-wider opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+            <div className="shrink-0 text-[#06B6D4] text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
               Click para Expandir
             </div>
           </motion.div>
@@ -135,16 +135,16 @@ export default function RecentActivityStrip({ anomalias, isExpanded, onToggleExp
                 <div className="ml-8 flex p-1 bg-white/5 rounded-lg border border-white/5">
                   <button 
                     onClick={() => setActiveTab('alertas')}
-                    className={`relative px-4 py-2 text-sm font-bold uppercase tracking-wider rounded-md transition-colors ${activeTab === 'alertas' ? 'text-white' : 'text-[#9CA3AF] hover:text-white'}`}
+                    className={`relative px-4 py-2 text-sm font-bold rounded-md transition-colors ${activeTab === 'alertas' ? 'text-white' : 'text-[#9CA3AF] hover:text-white'}`}
                   >
                     {activeTab === 'alertas' && <motion.div layoutId="tab-bg" className="absolute inset-0 bg-[#EF4444]/20 rounded-md" />}
                     <span className="relative z-10 flex items-center gap-2">
-                      <Bell size={14} /> Alertas ({anomalias.length})
+                      <Bell size={14} /> Alertas (<span className="metric-value">{anomalias.length}</span>)
                     </span>
                   </button>
                   <button 
                     onClick={() => setActiveTab('timeline')}
-                    className={`relative px-4 py-2 text-sm font-bold uppercase tracking-wider rounded-md transition-colors ${activeTab === 'timeline' ? 'text-white' : 'text-[#9CA3AF] hover:text-white'}`}
+                    className={`relative px-4 py-2 text-sm font-bold rounded-md transition-colors ${activeTab === 'timeline' ? 'text-white' : 'text-[#9CA3AF] hover:text-white'}`}
                   >
                     {activeTab === 'timeline' && <motion.div layoutId="tab-bg" className="absolute inset-0 bg-[#06B6D4]/20 rounded-md" />}
                     <span className="relative z-10 flex items-center gap-2">
@@ -179,8 +179,8 @@ export default function RecentActivityStrip({ anomalias, isExpanded, onToggleExp
                           
                           {/* Card Header */}
                           <div className="flex items-start justify-between relative z-10">
-                            <div className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border flex items-center gap-1.5 ${getSeveridadColor(alerta.severidad)}`}>
-                              {alerta.severidad === 'critical' ? <AlertTriangle size={12} /> : alerta.severidad === 'warning' ? <AlertTriangle size={12} /> : <Info size={12} />}
+                            <div className={`px-2.5 py-1 rounded-md text-[10px] font-bold border flex items-center gap-1.5 ${getSeveridadColor(alerta.severidad)}`}>
+                               {alerta.severidad === 'critical' ? <AlertTriangle size={12} /> : alerta.severidad === 'warning' ? <AlertTriangle size={12} /> : <Info size={12} />}
                               {alerta.severidad}
                             </div>
                             <div className="flex items-center gap-1.5 text-xs text-[#9CA3AF] font-medium bg-black/20 px-2 py-1 rounded-md border border-white/5">
@@ -245,7 +245,7 @@ export default function RecentActivityStrip({ anomalias, isExpanded, onToggleExp
                               </span>
                             </div>
                             <div className="flex items-center gap-2 mt-3">
-                              <span className="text-xs font-medium uppercase tracking-wider text-[#9CA3AF] bg-white/5 px-2 py-1 rounded">
+                              <span className="text-xs font-medium text-[#9CA3AF] bg-white/5 px-2 py-1 rounded">
                                 {evento.tipo}
                               </span>
                               {evento.metadata && (

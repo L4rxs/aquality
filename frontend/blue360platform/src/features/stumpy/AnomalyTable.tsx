@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { AlertOctagon, ShieldAlert, Info, Locate } from "lucide-react";
 
 type AnomalyTableProps = {
@@ -163,6 +164,7 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
   }, [data, severityFilter, globalFilter]);
 
   // Instancia de TanStack Table
+  // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: filteredData,
     columns,

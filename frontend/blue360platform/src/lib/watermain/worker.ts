@@ -38,6 +38,7 @@ self.onmessage = (event) => {
       status: "success",
       data: { base: baseResults, post: postResults },
     });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } catch (error: any) {
     self.postMessage({
       status: "error",

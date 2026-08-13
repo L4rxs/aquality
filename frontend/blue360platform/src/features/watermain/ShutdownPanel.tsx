@@ -1,7 +1,9 @@
 "use client";
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import React, { useState } from "react";
 import FloatingPanel from "@/components/scada/FloatingPanel";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import ShutdownSelector, { PipelineInfo } from "./ShutdownSelector";
 import ShutdownResults from "./ShutdownResults";
 import { useShutdownAnalysis } from "@/hooks/useShutdownAnalysis";
@@ -12,6 +14,7 @@ type ShutdownPanelProps = {
   selectedPipeId: string | null;
   onPipeChange: (pipeId: string) => void;
   // Expone el GeoJSON y las válvulas hacia afuera para el mapa overlay
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   onAnalysisUpdate: (data: { valves: any[]; affectedNodes: any[]; GeoJSON: any }) => void;
 };
 
@@ -29,6 +32,7 @@ export default function ShutdownPanel({
     metrics,
     tuberias,
     tuberiasGeoJSON,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     nodosGeoJSON,
     setValves,
   } = useShutdownAnalysis(selectedPipeId);

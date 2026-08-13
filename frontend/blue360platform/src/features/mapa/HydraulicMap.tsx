@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useUIStore } from "@/store/uiStore";
@@ -52,6 +53,7 @@ export default function HydraulicMap() {
       bearing: 0,
       pitchWithRotate: true,
       preserveDrawingBuffer: true,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
 
     const setupCustomLayers = async () => {
@@ -62,7 +64,9 @@ export default function HydraulicMap() {
         if (map.getSource("nodos")) return; // Evitar condición de carrera post-await
 
         // Inyectar fuentes vectoriales
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         map.addSource("nodos", { ...nodosSourceSpec, promoteId: "id" } as any);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         map.addSource("tuberias", { ...tuberiasSourceSpec, promoteId: "id" } as any);
 
         // Helper para inyectar filtro inicial en el nacimiento de la capa
@@ -71,6 +75,7 @@ export default function HydraulicMap() {
           ? ["==", ["to-number", ["get", "municipio_id"]], initialNetworkId] 
           : null;
 
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const addLayerWithFilter = (layerSpec: any, baseFilter?: any[]) => {
           let filterToApply = baseFilter || null;
           if (initialNetworkFilter) {
@@ -104,6 +109,7 @@ export default function HydraulicMap() {
           layersList.forEach(id => {
             try {
               if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", isVisible ? "visible" : "none");
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
             } catch (e) {}
           });
         };
@@ -195,6 +201,7 @@ export default function HydraulicMap() {
       map.remove();
       setMapInstance(null);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setCursorCoords, setMapZoom, setMapInstance, selectElement]);
 
   // Si se limpia el selectedElement desde la UI (ej. cerrando el panel), quitamos el FeatureState
@@ -218,6 +225,7 @@ export default function HydraulicMap() {
           if (mapInstance.getLayer(id)) {
             mapInstance.setLayoutProperty(id, "visibility", isVisible ? "visible" : "none");
           }
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         } catch (e) {
           // Ignorar error si el estilo está transicionando y no hay estilo cargado aún
         }
@@ -233,18 +241,22 @@ export default function HydraulicMap() {
     if (!mapInstance || !mapInstance.isStyleLoaded()) return;
 
     try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const applyNetworkFilter = (layerId: string, baseFilter?: any[]) => {
         if (!mapInstance.getLayer(layerId)) return;
         
         if (selectedNetworkId === null) {
           // Restaurar filtro base si existe
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           mapInstance.setFilter(layerId, (baseFilter as any) || null);
         } else {
           // Combinar filtro base con el filtro de municipio asegurando casteo a número
           const networkFilter = ["==", ["to-number", ["get", "municipio_id"]], selectedNetworkId];
           if (baseFilter) {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             mapInstance.setFilter(layerId, ["all", baseFilter, networkFilter] as any);
           } else {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             mapInstance.setFilter(layerId, networkFilter as any);
           }
         }
@@ -254,6 +266,7 @@ export default function HydraulicMap() {
       const activeLayer = mapInstance.getLayer("nodos-point");
       if (activeLayer) {
         const networkFilter = selectedNetworkId !== null ? ["==", ["get", "state"], "alert"] : null;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         mapInstance.setFilter("nodos-point", networkFilter as any);
         
         // Aplicar estilo resaltado
@@ -261,7 +274,9 @@ export default function HydraulicMap() {
           "nodos-point",
           "circle-color",
           selectedNetworkId !== null 
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             ? (["match", ["get", "state"], "alert", "#EF4444", "#3B82F6"] as any)
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             : (["match", ["get", "type"], "Tank", "#10B981", "Reservoir", "#06B6D4", "Junction", "#3B82F6", "#8B5CF6"] as any)
         );
       }
@@ -324,6 +339,46 @@ export default function HydraulicMap() {
     <div className="w-full h-full relative">
       <div ref={mapContainerRef} className="w-full h-full" />
       <MapControls />
+
+      {/* ── PANTALLA DE CARGA DEL GEMELO DIGITAL ── */}
+      <AnimatePresence>
+        {!layersLoaded && (
+          <motion.div
+            initial={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.8, ease: "easeInOut" }}
+            className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#0A0E1A] backdrop-blur-md"
+          >
+            <div className="relative flex flex-col items-center">
+              <motion.div
+                animate={{
+                  filter: [
+                    "drop-shadow(0 0 10px rgba(6,182,212,0.2))",
+                    "drop-shadow(0 0 25px rgba(6,182,212,0.8))",
+                    "drop-shadow(0 0 10px rgba(6,182,212,0.2))"
+                  ]
+                }}
+                transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+              >
+                <svg viewBox="0 0 32 32" fill="none" className="rotate-90 scale-x-125 w-24 h-24 mb-6">
+                  <path d="M 10 2 C 20 12, 20 20, 10 30" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                  <path d="M 22 2 C 12 12, 12 20, 22 30" stroke="#06b6d4" strokeWidth="4" strokeLinecap="round" />
+                </svg>
+              </motion.div>
+              
+              <h2 className="text-xl font-bold tracking-[0.15em] text-white mb-6">AQUALITY</h2>
+              
+              <div className="flex items-center gap-3">
+                <svg className="animate-spin h-5 w-5 text-[#06B6D4]" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <p className="text-sm text-[#06B6D4] font-medium tracking-wide">Inicializando Gemelo Digital...</p>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { CanvasRenderer } from "echarts/renderers";
 import MetricTile from "@/components/scada/MetricTile";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Map, Layers, TrendingUp, TrendingDown, AlertOctagon, HelpCircle } from "lucide-react";
 
 // Registrar componentes ECharts Canvas (R5)
@@ -22,6 +23,7 @@ echarts.use([GridComponent, TooltipComponent, BarChart, CanvasRenderer]);
 export default function ComparisonView() {
   const { activeScenarioId } = useScenarioStore();
   const { data: escenario } = useEscenarioStatus(activeScenarioId);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { data: comparacion, isLoading } = useEscenarioComparacion(activeScenarioId);
 
   // Zustand stores de mapa

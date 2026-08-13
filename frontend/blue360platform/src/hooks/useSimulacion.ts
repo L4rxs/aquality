@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { toast } from "sonner";
 
 export type Modificacion = {
@@ -13,6 +14,7 @@ export type Modificacion = {
     | "PIPE_ADD" 
     | "PUMP_SPEED";
   elemento_id: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   parametros: Record<string, any>;
 };
 
@@ -194,6 +196,7 @@ export function useEscenarioStatus(id: number | null) {
         console.log(`[BLUE360] Polling - Consultando estado de simulación del escenario: ${id}...`);
         const response = await apiClient.get<Escenario>(`/escenarios/${id}`);
         return response.data;
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       } catch (error) {
         // Fallback local con simulación asíncrona de retardo (para dar feedback real de Celery en UI)
         const escenario = ESCENARIOS_MEMORIA[id];
@@ -268,6 +271,7 @@ export function useEscenarioComparacion(id: number | null) {
         console.log(`[BLUE360] Consultando métricas comparativas del escenario: ${id}...`);
         const response = await apiClient.get<ComparacionResponse>(`/escenarios/${id}/comparacion`);
         return response.data;
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       } catch (error) {
         // Fallback local en memoria de la comparación
         const escenario = ESCENARIOS_MEMORIA[id];

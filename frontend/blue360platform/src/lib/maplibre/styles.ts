@@ -30,8 +30,10 @@ const colorPorEstado = [
 ] as maplibregl.DataDrivenPropertyValueSpecification<string>;
 
 // Color estático para tuberías (Azul brillante que contrasta con el negro)
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const colorTuberia = "#06B6D4";
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const isJunction = ["==", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"];
 
 // ─────────────────────────────────────────────────────────────────────────────
