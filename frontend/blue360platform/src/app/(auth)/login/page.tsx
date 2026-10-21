@@ -7,6 +7,14 @@ import { motion } from "framer-motion";
 import { Lock, User, Gauge, BrainCircuit, Waypoints, ChevronRight } from "lucide-react";
 import { apiClient } from "@/lib/api/client";
 
+// Logo oficial modificado con scale-x-125 para darle la proporción ancha de símbolo de infinito del mockup
+const WaterLogo = ({ className = "" }: { className?: string }) => (
+  <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" className={`rotate-90 scale-x-125 ${className}`}>
+    <path d="M 10 2 C 20 12, 20 20, 10 30" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+    <path d="M 22 2 C 12 12, 12 20, 22 30" stroke="#06b6d4" strokeWidth="4" strokeLinecap="round" />
+  </svg>
+);
+
 export default function LoginPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -53,14 +61,6 @@ export default function LoginPage() {
       setLoading(false);
     }
   };
-
-  // Logo oficial modificado con scale-x-125 para darle la proporción ancha de símbolo de infinito del mockup
-  const WaterLogo = ({ className = "" }: { className?: string }) => (
-    <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" className={`rotate-90 scale-x-125 ${className}`}>
-      <path d="M 10 2 C 20 12, 20 20, 10 30" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
-      <path d="M 22 2 C 12 12, 12 20, 22 30" stroke="#06b6d4" strokeWidth="4" strokeLinecap="round" />
-    </svg>
-  );
 
   return (
     <div className="flex h-screen w-full bg-[#0A0E1A] overflow-hidden text-white font-sans selection:bg-[#06B6D4]/30">
