@@ -50,6 +50,7 @@ MIGRATIONS=(
     "sql/004_escenarios_tables.sql"
     "sql/007_ia_stubs_tables.sql"
     "sql/008_telemetria.sql"
+    "sql/017_tuberias_scope_por_municipio.sql"
 )
 
 SUCCESS=0
@@ -57,12 +58,12 @@ FAILED=0
 
 for migration in "${MIGRATIONS[@]}"; do
     printf "  %-40s " "$(basename $migration)"
-    
+
     if [ ! -f "$migration" ]; then
         echo -e "${YELLOW}○${NC} No existe (omitida)"
         continue
     fi
-    
+
     # Ejecutar la migración a través de docker exec
     if docker exec -i "$CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" < "$migration" &>/dev/null; then
         echo -e "${GREEN}✓${NC} OK"

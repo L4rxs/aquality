@@ -15,6 +15,8 @@ celery_app = Celery(
         'api.tasks.quality_tasks',
         'api.tasks.report_tasks',
         'api.tasks.telemetry_tasks',
+        'api.tasks.redes_tasks',
+        'api.tasks.scada_tasks',
         'api.tasks.observability_tasks',
         'api.tasks.bi_refresh_tasks',
         'api.tasks.bi_maintenance_tasks',

@@ -7,6 +7,7 @@ import UserProfile from "./UserProfile";
 import HydraulicMap from "@/features/mapa/HydraulicMap";
 import MapToolbar from "@/features/mapa/MapToolbar";
 import PropertiesPanel from "@/features/mapa/PropertiesPanel";
+import { RedesMapSync } from "@/hooks/useRedes";
 
 type Blue360ShellProps = {
   children: React.ReactNode;
@@ -24,6 +25,9 @@ export default function Blue360Shell({ children }: Blue360ShellProps) {
         <div className="absolute inset-0 z-0">
           <HydraulicMap />
         </div>
+
+        {/* Sincroniza redes del backend al store del mapa (centros reales) */}
+        <RedesMapSync />
 
         {/* ── BARRA DE HERRAMIENTAS DEL MAPA (siempre visible) ── */}
         <MapToolbar />

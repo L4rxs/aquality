@@ -3,10 +3,11 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMapStore } from "@/store/mapStore";
+import { useRedes } from "@/hooks/useRedes";
 import { ChevronDown, ArrowRight, User, RefreshCw, CheckCircle2, XCircle, PlusCircle } from "lucide-react";
 
-// Mock de municipios disponibles (idealmente viene de un endpoint, pero para esta iteración lo hardcodeamos)
-const MUNICIPIOS = [
+// Fallback offline: las 4 redes semilla (el backend es la fuente real).
+const MUNICIPIOS_FALLBACK = [
   { id: 1, nombre: "Cereté" },
   { id: 2, nombre: "Ciénaga de Oro" },
   { id: 3, nombre: "Sahagún" },
@@ -24,6 +25,9 @@ export default function OverviewHeader({ selectedNetworkId, onNetworkChange, isU
   const router = useRouter();
   const setNetworkId = useMapStore((state) => state.setNetworkId);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
+  const { data: redes } = useRedes();
+  const MUNICIPIOS = redes && redes.length > 0 ? redes : MUNICIPIOS_FALLBACK;
 
   const selectedMunicipio = MUNICIPIOS.find(m => m.id === selectedNetworkId) || MUNICIPIOS[0];
 

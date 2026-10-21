@@ -5,16 +5,33 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { Lock, User, Gauge, BrainCircuit, Waypoints, ChevronRight } from "lucide-react";
+import { apiClient } from "@/lib/api/client";
 
 export default function LoginPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [username, setUsername] = useState("admin");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!username.trim() || !password) {
+      setError("Ingresa usuario y contraseña.");
+      return;
+    }
     setLoading(true);
-    setTimeout(() => {
+    setError("");
+    try {
+      // OAuth2 password flow: la API responde 200 y fija la cookie httpOnly
+      // `access_token` (el navegador la adjunta en las siguientes peticiones).
+      const body = new URLSearchParams();
+      body.append("username", username.trim());
+      body.append("password", password);
+      await apiClient.post("/auth/login", body, {
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      });
       setSuccess(true);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("blue360-authorized"));
@@ -22,7 +39,19 @@ export default function LoginPage() {
       setTimeout(() => {
         router.push("/overview");
       }, 500);
-    }, 1200);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } catch (err: any) {
+      // El interceptor convierte los 401 en { message: "401_UNAUTHORIZED" }.
+      const unauthorized =
+        err?.message === "401_UNAUTHORIZED" || err?.response?.status === 401;
+      setError(
+        unauthorized
+          ? "Credenciales incorrectas. Verifica usuario y contraseña."
+          : "No se pudo conectar con el servidor. Intenta de nuevo."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Logo oficial modificado con scale-x-125 para darle la proporción ancha de símbolo de infinito del mockup
@@ -139,9 +168,10 @@ export default function LoginPage() {
                   Username
                 </label>
                 <div className="relative group">
-                  <input 
-                    type="text" 
-                    defaultValue="admin"
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
                     className="w-full bg-transparent border border-white/10 rounded-lg px-4 py-3.5 pl-11 text-[14px] font-medium text-white focus:outline-none focus:border-[#06B6D4] transition-all placeholder:text-gray-600"
                     placeholder="Enter your username"
                     required
@@ -155,9 +185,10 @@ export default function LoginPage() {
                   Password
                 </label>
                 <div className="relative group">
-                  <input 
-                    type="password" 
-                    defaultValue="password"
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
                     className="w-full bg-transparent border border-white/10 rounded-lg px-4 py-3.5 pl-11 text-[14px] font-medium text-white focus:outline-none focus:border-[#06B6D4] transition-all placeholder:text-gray-600"
                     placeholder="••••••••"
                     required
@@ -190,6 +221,12 @@ export default function LoginPage() {
                 </div>
               </button>
               
+              {error && (
+                <p className="text-[13px] text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-2.5 text-center">
+                  {error}
+                </p>
+              )}
+
               <div className="pt-4 text-center">
                 <a href="#" className="text-[12px] text-gray-500 hover:text-gray-300 transition-colors border-b border-gray-600/50 pb-0.5">
                   Enterprise SSO

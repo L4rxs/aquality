@@ -58,7 +58,7 @@ app = FastAPI(
 app.middleware("http")(log_requests)
 
 # Configuración CORS estricta
-cors_origins_str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000,http://localhost:5173,http://localhost:3002,http://127.0.0.1:3002")
+cors_origins_str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000,http://localhost:5173,http://localhost:3002,http://127.0.0.1:3002,http://localhost:3003,http://127.0.0.1:3003")
 CORS_ORIGINS = [origin.strip() for origin in cors_origins_str.split(",") if origin.strip()]
 
 app.add_middleware(

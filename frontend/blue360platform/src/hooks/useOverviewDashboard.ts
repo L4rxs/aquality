@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 export type OverviewData = {
   // Pulso del gemelo
+  sin_datos?: boolean;
   ianc_pct: number;
   ianc_delta: number;
   demanda_actual_lps: number;
@@ -20,14 +21,15 @@ export type OverviewData = {
     rango_presion: { min: number; max: number };
     version: string;
     calibrado: boolean;
-    ultima_carga_inp: string;
+    ultima_carga_inp: string | null;
   };
 
   // Motor IA
   ia: {
     nhits_version: string;
     nhits_mape_7d: number;
-    ultima_prediccion: string;
+    ultima_prediccion: string | null;
+    ia_sin_datos?: boolean;
     stumpy_anomalias_7d: number;
     stumpy_breakdown: { critical: number; warning: number; info: number };
   };
@@ -51,70 +53,51 @@ export type OverviewData = {
   };
 };
 
-// Datos mock locales por defecto
+// Estado vacio honesto: ceros y nulos, nunca datos inventados.
+// Se usa antes del primer fetch y si el backend esta offline.
 const defaultMockData: OverviewData = {
-  ianc_pct: 28.4,
-  ianc_delta: -1.2,
-  demanda_actual_lps: 12.3,
-  demanda_tendencia: 'up',
-  ia_precision_mape: 97.2,
+  sin_datos: true,
+  ianc_pct: 0,
+  ianc_delta: 0,
+  demanda_actual_lps: 0,
+  demanda_tendencia: 'stable',
+  ia_precision_mape: 0,
 
   modelo_epanet: {
-    nodos: 247,
-    tuberias: 312,
-    tanques: 3,
-    bombas: 2,
-    presion_media_mca: 18.4,
-    rango_presion: { min: 6.4, max: 32.1 },
-    version: "Cereté v3.2",
-    calibrado: true,
-    ultima_carga_inp: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(),
+    nodos: 0,
+    tuberias: 0,
+    tanques: 0,
+    bombas: 0,
+    presion_media_mca: 0,
+    rango_presion: { min: 0, max: 0 },
+    version: "Sin datos",
+    calibrado: false,
+    ultima_carga_inp: null,
   },
 
   ia: {
-    nhits_version: "N-HiTS v2.1",
-    nhits_mape_7d: 3.2,
-    ultima_prediccion: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
-    stumpy_anomalias_7d: 5,
-    stumpy_breakdown: { critical: 3, warning: 2, info: 0 },
+    nhits_version: "N-HiTS (sin metadatos)",
+    nhits_mape_7d: 0,
+    ultima_prediccion: null,
+    ia_sin_datos: true,
+    stumpy_anomalias_7d: 0,
+    stumpy_breakdown: { critical: 0, warning: 0, info: 0 },
   },
 
-  balance: { 
-    ianc_pct: 28.4, 
-    perdidas_reales_pct: 14, 
-    perdidas_aparentes_pct: 33, 
-    consumo_autorizado_pct: 24.6, 
-    cmn_l_con_dia: 1082,
-    historial_7d: [31.2, 30.8, 30.5, 29.8, 29.5, 29.0, 28.4],
-    recomendaciones: [
-      "Priorizar inspección en sector BQ_MIRAFLORES — pérdidas reales concentradas.",
-      "CMN nocturno sugiere fuga activa > 3 L/s en zona sur."
-    ]
+  balance: {
+    ianc_pct: 0,
+    perdidas_reales_pct: 0,
+    perdidas_aparentes_pct: 0,
+    consumo_autorizado_pct: 0,
+    cmn_l_con_dia: 0,
+    historial_7d: [],
+    recomendaciones: ["Sin datos suficientes en base de datos para generar recomendaciones."],
   },
 
   alertas: {
-    activas: 6,
-    nuevas_24h: 3,
-    recientes: [
-      {
-        id: 9001,
-        tipo: "Presión Baja",
-        severidad: "critical",
-        descripcion: "[BQ_LA_ESPERANZA_1] Presión 6.4 mca — por debajo del mínimo normativo (10 mca). Posible fuga severa.",
-      },
-      {
-        id: 9002,
-        tipo: "Rotura Probable",
-        severidad: "critical",
-        descripcion: "[BQ_MIRAFLORES_2] Caída brusca de presión de -7.2 mca en 30m. Patrón transitorio anómalo.",
-      },
-      {
-        id: 9003,
-        tipo: "Demanda Anómala",
-        severidad: "warning",
-        descripcion: "[BQ_20_DE_JULIO] Demanda de agua nula con presiones elevadas (>28 mca). Posible medidor trabado.",
-      },
-    ],
+    activas: 0,
+    nuevas_24h: 0,
+    recientes: [],
   },
 };
 
@@ -139,42 +122,9 @@ export function useOverviewDashboard(municipioId: number | null) {
         };
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       } catch (error) {
-        console.warn("[BLUE360] Overview API offline u ocurrió un error. Usando datos mock.");
-        toast.info("Hub: Mostrando datos de demostración (backend offline)");
-        
-        if (municipioId === 2) {
-            return {
-                ...defaultMockData,
-                ianc_pct: 32.1,
-                ianc_delta: 2.1,
-                demanda_actual_lps: 15.8,
-                demanda_tendencia: 'down',
-                ia_precision_mape: 94.5,
-                modelo_epanet: {
-                    ...defaultMockData.modelo_epanet,
-                    nodos: 180,
-                    tuberias: 220,
-                    presion_media_mca: 16.2,
-                    version: "Ciénaga de Oro v1.5",
-                },
-                balance: { 
-                  ...defaultMockData.balance,
-                  ianc_pct: 32.1, 
-                  perdidas_reales_pct: 18, 
-                  perdidas_aparentes_pct: 30, 
-                  consumo_autorizado_pct: 19.9, 
-                  cmn_l_con_dia: 1250,
-                  historial_7d: [30.0, 30.5, 30.8, 31.0, 31.5, 31.8, 32.1],
-                  recomendaciones: [
-                    "El IANC ha empeorado un 2.1% esta semana. Revisar calibración de macromedidores."
-                  ]
-                },
-                alertas: {
-                  ...defaultMockData.alertas,
-                  activas: 12,
-                }
-            };
-        }
+        console.warn("[BLUE360] Overview API offline u ocurrió un error. Mostrando estado sin datos.");
+        toast.info("Hub: backend offline — mostrando estado sin datos");
+
         return defaultMockData;
       }
     },

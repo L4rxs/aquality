@@ -21,21 +21,36 @@ def get_task_status(
     Retorna información fusionada desde Celery y PostgreSQL.
     """
     row = db.execute(text("SELECT estado, resultado, error, creado_en FROM tareas_async WHERE id=:id"), {"id": task_id}).fetchone()
-    
-    # Consultar estado real de Celery
-    res = AsyncResult(task_id, app=celery_app)
-    
+
     estado_db = row[0] if row else None
-    
-    # Mapeo de estado: si Celery no la conoce, usar BD
-    state = res.state if res.state != 'PENDING' else (estado_db or 'PENDING')
-    
+
+    # Consultar estado real de Celery. Si el meta del backend está corrupto
+    # (ej: FAILURE manual sin exc_type), caer al estado de la BD en vez de 500.
+    try:
+        res = AsyncResult(task_id, app=celery_app)
+        state = res.state if res.state != 'PENDING' else (estado_db or 'PENDING')
+        ready = res.ready()
+        result = res.result if ready else (row[1] if row else None)
+        try:
+            failed = res.failed()
+        except Exception:
+            failed = (estado_db == 'FAILED')
+        error = str(res.result) if failed else (row[2] if row else None)
+        info = res.info
+        progress = info.get('progress', 0) if isinstance(info, dict) else 0
+    except Exception as exc:
+        logger.warning(f"Meta de Celery ilegible para tarea {task_id}, usando BD: {exc}")
+        state = estado_db or 'PENDING'
+        result = row[1] if row else None
+        error = row[2] if row else None
+        progress = 0
+
     return {
         "task_id": task_id,
         "state": state,
-        "result": res.result if res.ready() else (row[1] if row else None),
-        "error": str(res.result) if res.failed() else (row[2] if row else None),
-        "progress": res.info.get('progress', 0) if isinstance(res.info, dict) else 0,
+        "result": result,
+        "error": error,
+        "progress": progress,
         "started_at": row[3].isoformat() if row and row[3] else None,
         "estado_db": estado_db
     }

@@ -32,7 +32,7 @@ def run_red_upload_pipeline(
                 self.update_state(state=estado, meta={'progress': progreso, 'mensaje': mensaje})
                 db.execute(text("""
                     UPDATE tareas_async
-                    SET estado = :estado, resultado = :mensaje::jsonb
+                    SET estado = :estado, resultado = CAST(:mensaje AS JSONB)
                     WHERE id = :task_id
                 """), {
                     "estado": estado, 
@@ -52,6 +52,23 @@ def run_red_upload_pipeline(
 
             # 3. Actualizar estado -> 'simulando'
             update_db_state('IN_PROGRESS', 'Ejecutando simulación inicial', 60)
+
+            # 3b. Calcular bounding_box del municipio desde los nodos importados
+            # (los uploads dejan bounding_box NULL; el mapa lo necesita para encuadrar).
+            bbox = db.execute(text("""
+                SELECT ST_XMin(ST_Extent(geom)), ST_YMin(ST_Extent(geom)),
+                       ST_XMax(ST_Extent(geom)), ST_YMax(ST_Extent(geom))
+                FROM nodos WHERE municipio_id = :mid AND activo = true
+            """), {"mid": municipio_id}).fetchone()
+            if bbox and bbox[0] is not None:
+                db.execute(text("""
+                    UPDATE municipios
+                    SET bounding_box = ST_MakeEnvelope(:x1, :y1, :x2, :y2, 4326)
+                    WHERE id = :mid
+                """), {"x1": float(bbox[0]), "y1": float(bbox[1]),
+                        "x2": float(bbox[2]), "y2": float(bbox[3]), "mid": municipio_id})
+                db.commit()
+                logger.info(f"bounding_box actualizado para municipio {municipio_id}")
 
             # 4. Llamar simulate_municipio(codigo_red)
             logger.info("Simulando red...")
@@ -75,7 +92,7 @@ def run_red_upload_pipeline(
             self.update_state(state='SUCCESS', meta=final_result)
             db.execute(text("""
                 UPDATE tareas_async
-                SET estado = 'COMPLETED', resultado = :resultado::jsonb
+                SET estado = 'COMPLETED', resultado = CAST(:resultado AS JSONB)
                 WHERE id = :task_id
             """), {"resultado": json.dumps(final_result), "task_id": task_id})
             db.commit()
@@ -84,11 +101,15 @@ def run_red_upload_pipeline(
 
         except Exception as e:
             logger.error(f"Error en pipeline de subida de red: {e}")
-            self.update_state(state='FAILURE', meta={'error': str(e)})
+            # Rollback de la transacción fallida antes de registrar el error,
+            # y NO usar update_state(state='FAILURE') manual: corrompe el meta
+            # del backend (falta exc_type) y rompe GET /tareas/{id}.
+            # El `raise` final deja que Celery registre el FAILURE correctamente.
+            db.rollback()
             db.execute(text("""
                 UPDATE tareas_async
                 SET estado = 'FAILED', error = :msg
                 WHERE id = :task_id
-            """), {"msg": str(e), "task_id": task_id})
+            """), {"msg": str(e)[:2000], "task_id": task_id})
             db.commit()
             raise e

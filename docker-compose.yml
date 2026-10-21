@@ -1,3 +1,9 @@
+x-backend-base: &backend-base
+  image: gemelo-hidraulico-backend:latest
+  build:
+    context: .
+    dockerfile: Dockerfile
+
 services:
   postgres:
     image: postgis/postgis:15-3.3
@@ -8,6 +14,27 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./sql:/app/sql
+      # Auto-init en volúmenes nuevos (solo primera creación).
+      # Orden explícito por dependencias: schema → usuarios (013, requerido por 003)
+      # → migraciones → vistas MVT (011). Se omite 006 (PK ya compuesta en schema)
+      # y 010_bi_materialized_views (con errores preexistentes no bloqueantes).
+      # La importación EPANET (.inp) y seed_demo siguen siendo manuales vía bm_app.
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+      - ./sql/013_usuarios_formal.sql:/docker-entrypoint-initdb.d/002_usuarios.sql:ro
+      - ./sql/003_calibracion_tables.sql:/docker-entrypoint-initdb.d/003_calibracion.sql:ro
+      - ./sql/004_escenarios_tables.sql:/docker-entrypoint-initdb.d/004_escenarios.sql:ro
+      - ./sql/005_balance_calidad_reportes.sql:/docker-entrypoint-initdb.d/005_balance.sql:ro
+      - ./sql/005_ensure_municipios_grafana.sql:/docker-entrypoint-initdb.d/006_municipios.sql:ro
+      - ./sql/007_ia_stubs_tables.sql:/docker-entrypoint-initdb.d/007_ia.sql:ro
+      - ./sql/008_telemetria.sql:/docker-entrypoint-initdb.d/008_telemetria.sql:ro
+      - ./sql/009_tareas_async.sql:/docker-entrypoint-initdb.d/009_tareas.sql:ro
+      - ./sql/010_reportes_inmutables.sql:/docker-entrypoint-initdb.d/010_reportes.sql:ro
+      - ./sql/011_tiles_views.sql:/docker-entrypoint-initdb.d/011_tiles.sql:ro
+      - ./sql/012_scada_control.sql:/docker-entrypoint-initdb.d/012_scada.sql:ro
+      - ./sql/014_compat_columnas_api.sql:/docker-entrypoint-initdb.d/014_compat.sql:ro
+      - ./sql/015_municipios_codigo_50.sql:/docker-entrypoint-initdb.d/015_codigo50.sql:ro
+      - ./sql/016_resultados_unique.sql:/docker-entrypoint-initdb.d/016_uqresult.sql:ro
+      - ./sql/017_tuberias_scope_por_municipio.sql:/docker-entrypoint-initdb.d/017_tuberias_scope.sql:ro
     env_file: .env
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-bluemetrics}
@@ -43,9 +70,7 @@ services:
         max-file: "3"
 
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    <<: *backend-base
     container_name: bm_app
     restart: always
     ports:
@@ -83,9 +108,7 @@ services:
 
   # Worker general: tareas de reportes, balance, observabilidad, etc
   aq_celery_general:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    <<: *backend-base
     container_name: aq_celery_general
     command: celery -A src.core.celery_app worker --loglevel=info --queues=celery,general --concurrency=4
     volumes:
@@ -120,9 +143,7 @@ services:
 
   # Worker dedicado WNTR: concurrency=1 garantiza thread-safety de simulaciones hidráulicas
   aq_celery_wntr:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    <<: *backend-base
     container_name: aq_celery_wntr
     command: celery -A src.core.celery_app worker --loglevel=info --queues=simulacion --concurrency=1
     mem_limit: 2g
@@ -323,8 +344,13 @@ services:
       - NODE_ENV=production
     depends_on:
       - app
-    restart: unless-stopped
-    profiles: ["prod"]
+    restart: always
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3002/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     networks:
       - bluemetrics-net
 

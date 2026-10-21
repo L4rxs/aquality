@@ -17,36 +17,29 @@ def seed_demo_data():
         print("Insertando KPIs recientes para dashboard (últimas 48h)...")
         now = datetime.now()
         
-        # Insertar 48 horas de KPIs simulados
+        # Telemetria demo 48h: presiones en nodos de Cereté (municipio 1)
+        nodos = [r[0] for r in db.execute(text(
+            "SELECT id FROM nodos WHERE municipio_id = 1 AND tipo = 'junction' LIMIT 5"
+        )).fetchall()] or ['J-001']
         for i in range(48):
             dt = now - timedelta(hours=i)
-            # Presiones promedio (48h)
-            db.execute(text("""
-                INSERT INTO lecturas_kpis (municipio_id, fecha, kpi_tipo, valor, detalles)
-                VALUES (1, :dt, 'presion_promedio_48h', :val, '{"fuente": "seed_demo"}')
-            """), {"dt": dt, "val": round(random.uniform(25.0, 45.0), 2)})
-            
-            # IANC por sector
-            db.execute(text("""
-                INSERT INTO lecturas_kpis (municipio_id, fecha, kpi_tipo, valor, detalles)
-                VALUES (1, :dt, 'ianc_sector_norte', :val, '{"fuente": "seed_demo"}')
-            """), {"dt": dt, "val": round(random.uniform(0.1, 0.4), 3)})
-            
-            db.execute(text("""
-                INSERT INTO lecturas_kpis (municipio_id, fecha, kpi_tipo, valor, detalles)
-                VALUES (1, :dt, 'ianc_sector_sur', :val, '{"fuente": "seed_demo"}')
-            """), {"dt": dt, "val": round(random.uniform(0.05, 0.2), 3)})
-        
-        # Alertas críticas activas
+            for nid in nodos:
+                db.execute(text("""
+                    INSERT INTO telemetria_raw (municipio_id, nodo_id, timestamp, tipo_sensor, valor, calidad_dato)
+                    VALUES (1, :nid, :dt, 'presion', :val, 'valido')
+                    ON CONFLICT DO NOTHING
+                """), {"nid": nid, "dt": dt, "val": round(random.uniform(25.0, 45.0), 2)})
+
+        # Alertas demo activas (esquema vigente)
         db.execute(text("""
-            INSERT INTO alertas (municipio_id, fecha, severidad, tipo, mensaje, activa)
-            VALUES (1, :dt, 'ALTA', 'presion_baja', 'Presión en Nodo J-14 por debajo de 10mca', TRUE)
-        """), {"dt": now - timedelta(hours=1)})
-        
+            INSERT INTO alertas (municipio_id, nodo_id, tipo, severidad, valor_actual, descripcion, activa)
+            VALUES (1, 'J-14', 'presion_baja', 'alta', 8.5, 'Presión en Nodo J-14 por debajo de 10mca', TRUE)
+        """))
+
         db.execute(text("""
-            INSERT INTO alertas (municipio_id, fecha, severidad, tipo, mensaje, activa)
-            VALUES (1, :dt, 'CRITICA', 'cloro_residual', 'Cloro < 0.3 mg/L en Tanque T-02', TRUE)
-        """), {"dt": now - timedelta(minutes=30)})
+            INSERT INTO alertas (municipio_id, nodo_id, tipo, severidad, valor_actual, descripcion, activa)
+            VALUES (1, 'T-02', 'calidad', 'critical', 0.2, 'Cloro < 0.3 mg/L en Tanque T-02', TRUE)
+        """))
 
         db.commit()
         print("✅ Datos demo insertados exitosamente.")

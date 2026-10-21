@@ -84,17 +84,37 @@ def calcular_balance_hidrico():
             perdido = entrada - consumido
             ianc = round((perdido / entrada) * 100, 2) if entrada > 0 else 0.0
             alerta = ianc > 30.0
+            # Desglose honesto del modelo: sin fugas modeladas todo lo
+            # consumido es autorizado (reales/aparentes = 0, no inventar split).
+            consumo_aut = round((consumido / entrada) * 100, 2) if entrada > 0 else 0.0
+
+            # CMN real: minimo caudal horario total (junctions) en 24h previas.
+            cmn_row = db.execute(text("""
+                SELECT MIN(suma) FROM (
+                    SELECT SUM(rs.demanda) AS suma
+                    FROM resultados_simulacion rs
+                    JOIN nodos n ON rs.nodo_id = n.id AND rs.municipio_id = n.municipio_id
+                    WHERE rs.municipio_id = :m AND n.tipo = 'junction'
+                      AND rs.timestamp > :t - INTERVAL '24 hours'
+                      AND rs.timestamp <= :t
+                    GROUP BY rs.timestamp
+                ) q
+            """), {"m": mun_id, "t": last_ts}).fetchone()
+            cmn = float(cmn_row[0]) if cmn_row and cmn_row[0] is not None else 0.0
 
             db.execute(text("""
                 INSERT INTO balance_hidrico
                     (municipio_id, timestamp, caudal_entrada_ls,
                      caudal_facturado_ls, caudal_perdido_ls,
-                     ianc_pct, alerta_regulatoria)
-                VALUES (:m, :t, :e, :c, :p, :i, :a)
+                     ianc_pct, alerta_regulatoria,
+                     perdidas_reales_pct, perdidas_aparentes_pct,
+                     consumo_autorizado_pct, cmn_l_con_dia)
+                VALUES (:m, :t, :e, :c, :p, :i, :a,
+                        0.0, 0.0, :aut, :cmn)
             """), {
                 "m": mun_id, "t": last_ts,
                 "e": entrada, "c": consumido, "p": perdido,
-                "i": ianc, "a": alerta,
+                "i": ianc, "a": alerta, "aut": consumo_aut, "cmn": cmn,
             })
 
             resultados.append({

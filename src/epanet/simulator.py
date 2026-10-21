@@ -225,6 +225,16 @@ def check_alertas(conn, municipio_id: int, timestamp: datetime) -> int:
     alertas_creadas = 0
     fin_dia = timestamp + timedelta(hours=24)
 
+    # Anti-inundacion: desactivar las alertas de presion vigentes de este
+    # municipio antes de generar el lote actual. Sin esto cada simulacion
+    # (incluido el beat horario) sumaba un lote nuevo y el conteo crecia
+    # sin control (850 activas acumuladas). El historico se conserva.
+    cur.execute("""
+        UPDATE alertas SET activa = FALSE
+        WHERE municipio_id = %s AND activa = TRUE
+          AND tipo IN ('presion_baja', 'presion_alta')
+    """, (municipio_id,))
+
     # Presion baja (< 10 mca) — revisar cualquier hora del dia simulado
     umbral = 10
     cur.execute("""
@@ -328,11 +338,12 @@ def simulate_municipio(
         wn = sim_result['wn']
         results = sim_result['results']
 
-        # Anclar timestamps a la medianoche local (Colombia UTC-5)
-        # Cada hora EPANET (0-23) se mapea al mismo horario del dia real
+        # Ventana movil al pasado: termina en la ultima hora completa, nunca en
+        # futuro (anclar a "hoy 00:00" con duraciones >24h generaba timestamps
+        # futuros y el timeline mostraba "hace -120 min").
         COL_TZ = timezone(timedelta(hours=-5))
-        timestamp = datetime.now(COL_TZ).replace(
-            hour=0, minute=0, second=0, microsecond=0
+        timestamp = (datetime.now(COL_TZ) - timedelta(hours=duration_hours)).replace(
+            minute=0, second=0, microsecond=0
         )
         logger.info(f"Timestamp base de simulacion: {timestamp.isoformat()}")
 
@@ -346,7 +357,7 @@ def simulate_municipio(
 
         total_registros = 0
 
-        for hour in range(min(duration_hours, 24)):
+        for hour in range(duration_hours):
             registros = extract_results(results, wn, hour)
 
             if not test_mode and registros:

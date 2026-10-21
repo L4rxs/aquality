@@ -253,7 +253,8 @@ def import_tuberias(wn, conn, municipio_id: int) -> int:
                     ),
                     'activo', TRUE
                 )
-                ON CONFLICT (id) DO UPDATE SET
+                ON CONFLICT (municipio_id, id) DO UPDATE SET
+                    municipio_id = EXCLUDED.municipio_id,
                     nodo_inicio = EXCLUDED.nodo_inicio,
                     nodo_fin = EXCLUDED.nodo_fin,
                     longitud_m = EXCLUDED.longitud_m,

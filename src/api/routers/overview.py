@@ -31,73 +31,82 @@ async def get_overview_dashboard(
         """), {"m": m_id}).fetchall()
         
         if not balance_rows:
-            # Fallback mock si no hay datos en BD
+            # Sin datos reales: ceros honestos (nunca mocks). El frontend
+            # muestra estado vacio + flag sin_datos.
             balance_data = {
-                "ianc_pct": 28.4,
-                "perdidas_reales_pct": 14,
-                "perdidas_aparentes_pct": 33,
-                "consumo_autorizado_pct": 24.6,
-                "cmn_l_con_dia": 1082,
-                "historial_7d": [31.2, 30.8, 30.5, 29.8, 29.5, 29.0, 28.4],
+                "ianc_pct": 0.0,
+                "perdidas_reales_pct": 0.0,
+                "perdidas_aparentes_pct": 0.0,
+                "consumo_autorizado_pct": 0.0,
+                "cmn_l_con_dia": 0.0,
+                "historial_7d": [],
                 "recomendaciones": ["Sin datos suficientes en base de datos para generar recomendaciones."]
             }
-            ianc_pct = 28.4
-            ianc_delta = -1.2
+            ianc_pct = 0.0
+            ianc_delta = 0.0
         else:
             current_balance = balance_rows[0]
             # Historial cronológico (del más viejo al más nuevo)
-            historial = [float(r.ianc_pct) for r in reversed(balance_rows)]
-            
+            historial = [float(r.ianc_pct) for r in reversed(balance_rows) if r.ianc_pct is not None]
+
+            # Columnas opcionales que el job de balance no siempre llena (NULL -> 0.0)
+            perd_reales = float(current_balance.perdidas_reales_pct or 0.0)
+            perd_aparentes = float(current_balance.perdidas_aparentes_pct or 0.0)
+            consumo_aut = float(current_balance.consumo_autorizado_pct or 0.0)
+            cmn = float(current_balance.cmn_l_con_dia or 0.0)
+
             ianc_delta = 0.0
             if len(historial) > 1:
                 ianc_delta = round(float(historial[-1] - historial[-2]), 2)
-                
+
             recomendaciones = []
-            if current_balance.ianc_pct > 30:
+            if current_balance.ianc_pct is not None and current_balance.ianc_pct > 30:
                 recomendaciones.append("IANC Crítico (>30%). Priorizar detección activa de fugas y revisión de macromedidores.")
-            elif current_balance.ianc_pct > 20:
+            elif current_balance.ianc_pct is not None and current_balance.ianc_pct > 20:
                 recomendaciones.append("IANC Elevado (>20%). Optimizar gestión de presiones en sectores críticos.")
-            
-            if current_balance.perdidas_reales_pct > 15:
+
+            if perd_reales > 15:
                 recomendaciones.append("Pérdidas reales exceden el 15%. Inspeccionar tramos con mayor índice de roturas.")
-                
-            if current_balance.cmn_l_con_dia > 1500:
+
+            if cmn > 1500:
                 recomendaciones.append("Caudal Mínimo Nocturno (CMN) anómalo. Indicio fuerte de fugas activas no reportadas.")
-                
+
             if not recomendaciones:
                 recomendaciones.append("Parámetros dentro de los estándares operativos. Mantener monitoreo.")
-                
-            ianc_pct = float(current_balance.ianc_pct)
+
+            ianc_pct = float(current_balance.ianc_pct) if current_balance.ianc_pct is not None else 0.0
             balance_data = {
                 "ianc_pct": ianc_pct,
-                "perdidas_reales_pct": float(current_balance.perdidas_reales_pct),
-                "perdidas_aparentes_pct": float(current_balance.perdidas_aparentes_pct),
-                "consumo_autorizado_pct": float(current_balance.consumo_autorizado_pct),
-                "cmn_l_con_dia": float(current_balance.cmn_l_con_dia),
+                "perdidas_reales_pct": perd_reales,
+                "perdidas_aparentes_pct": perd_aparentes,
+                "consumo_autorizado_pct": consumo_aut,
+                "cmn_l_con_dia": cmn,
                 "historial_7d": historial,
                 "recomendaciones": recomendaciones
             }
 
-        # 2. Demanda Actual
-        demanda_avg = db.execute(text("""
-            SELECT AVG(demanda) as avg_demanda 
-            FROM resultados_simulacion 
-            WHERE timestamp > NOW() - INTERVAL '1 hour'
-        """)).scalar()
-        demanda_actual_lps = float(demanda_avg) if demanda_avg is not None else 12.3
+        # 2. Demanda total de la simulación más reciente para esta red.
+        # Promediar por nodo y limitar a una ventana móvil de una hora hacía
+        # que redes grandes reportaran valores cercanos a cero (y 0.0 al redondear).
+        demanda_rows = db.execute(text("""
+            SELECT rs.timestamp, SUM(rs.demanda) AS demanda_total
+            FROM resultados_simulacion rs
+            JOIN nodos n ON rs.nodo_id = n.id AND rs.municipio_id = n.municipio_id
+            WHERE n.tipo = 'junction' AND rs.municipio_id = :m
+            GROUP BY rs.timestamp
+            ORDER BY rs.timestamp DESC
+            LIMIT 2
+        """), {"m": m_id}).fetchall()
 
+        demanda_actual_lps = float(demanda_rows[0].demanda_total or 0.0) if demanda_rows else 0.0
         demanda_tendencia = "stable"
-        demanda_avg_prev = db.execute(text("""
-            SELECT AVG(demanda) as avg_demanda 
-            FROM resultados_simulacion 
-            WHERE timestamp BETWEEN NOW() - INTERVAL '2 hours' AND NOW() - INTERVAL '1 hour'
-        """)).scalar()
-        if demanda_avg_prev is not None and demanda_avg is not None:
-            if demanda_avg > demanda_avg_prev * 1.05:
-                demanda_tendencia = "up"
-            elif demanda_avg < demanda_avg_prev * 0.95:
-                demanda_tendencia = "down"
-
+        if len(demanda_rows) > 1:
+            demanda_avg_prev = float(demanda_rows[1].demanda_total or 0.0)
+            if demanda_avg_prev > 0:
+                if demanda_actual_lps > demanda_avg_prev * 1.05:
+                    demanda_tendencia = "up"
+                elif demanda_actual_lps < demanda_avg_prev * 0.95:
+                    demanda_tendencia = "down"
         # 3. Alertas
         alertas_rows = db.execute(text("""
             SELECT severidad, COUNT(*) as cnt
@@ -135,11 +144,12 @@ async def get_overview_dashboard(
             SELECT AVG(presion) as avg_p, MIN(presion) as min_p, MAX(presion) as max_p
             FROM resultados_simulacion
             WHERE timestamp > NOW() - INTERVAL '24 hours'
-        """)).fetchone()
+              AND municipio_id = :m
+        """), {"m": m_id}).fetchone()
         
-        avg_p = float(presion_stats.avg_p) if presion_stats and presion_stats.avg_p else 18.4
-        min_p = float(presion_stats.min_p) if presion_stats and presion_stats.min_p else 6.4
-        max_p = float(presion_stats.max_p) if presion_stats and presion_stats.max_p else 32.1
+        avg_p = float(presion_stats.avg_p) if presion_stats and presion_stats.avg_p else 0.0
+        min_p = float(presion_stats.min_p) if presion_stats and presion_stats.min_p else 0.0
+        max_p = float(presion_stats.max_p) if presion_stats and presion_stats.max_p else 0.0
 
         ultima_simulacion = db.execute(text("""
             SELECT created_at FROM simulaciones 
@@ -149,23 +159,25 @@ async def get_overview_dashboard(
         version_nombre = db.execute(text("SELECT nombre FROM municipios WHERE id = :m"), {"m": m_id}).scalar() or f"Municipio {m_id}"
 
         epanet_data = {
-            "nodos": nodos_count if nodos_count > 0 else 247,
-            "tuberias": tuberias_count if tuberias_count > 0 else 312,
-            "tanques": tanques_count if tanques_count > 0 else 3,
-            "bombas": bombas_count if bombas_count > 0 else 2,
+            "nodos": nodos_count,
+            "tuberias": tuberias_count,
+            "tanques": tanques_count,
+            "bombas": bombas_count,
             "presion_media_mca": round(avg_p, 1),
             "rango_presion": {"min": round(min_p, 1), "max": round(max_p, 1)},
-            "version": f"{version_nombre} v3.2",
-            "calibrado": True,
-            "ultima_carga_inp": ultima_simulacion.isoformat() if ultima_simulacion else datetime.datetime.now(datetime.timezone.utc).isoformat()
+            "version": version_nombre,
+            "calibrado": ultima_simulacion is not None,
+            "ultima_carga_inp": ultima_simulacion.isoformat() if ultima_simulacion else None
         }
         
         # 5. Inteligencia Artificial (N-HiTS y STUMPY)
-        ia_precision_mape = 97.2
-        nhits_version = "N-HiTS v2.1"
-        nhits_mape = 2.8
-        
+        # Sin metadatos ni predicciones: ceros honestos (nunca valores inventados).
+        ia_precision_mape = 0.0
+        nhits_version = "N-HiTS (sin metadatos)"
+        nhits_mape = 0.0
+
         ruta_meta = "/app/ia/modelos/global_nhits/metadatos.json"
+        meta = {}
         if os.path.exists(ruta_meta):
             try:
                 with open(ruta_meta) as f:
@@ -194,16 +206,18 @@ async def get_overview_dashboard(
         ia_data = {
             "nhits_version": nhits_version,
             "nhits_mape_7d": nhits_mape,
-            "ultima_prediccion": ultima_pred.isoformat() if ultima_pred else datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            "stumpy_anomalias_7d": total_anomalias_7d if total_anomalias_7d > 0 else 5,
+            "ultima_prediccion": ultima_pred.isoformat() if ultima_pred else None,
+            "ia_sin_datos": ultima_pred is None and "mape_val" not in meta,
+            "stumpy_anomalias_7d": total_anomalias_7d,
             "stumpy_breakdown": {
-                "critical": total_anomalias_7d // 2 if total_anomalias_7d else 3,
-                "warning": total_anomalias_7d // 3 if total_anomalias_7d else 2,
-                "info": total_anomalias_7d - (total_anomalias_7d // 2) - (total_anomalias_7d // 3) if total_anomalias_7d else 0
+                "critical": total_anomalias_7d // 2,
+                "warning": total_anomalias_7d // 3,
+                "info": total_anomalias_7d - (total_anomalias_7d // 2) - (total_anomalias_7d // 3)
             }
         }
 
         return {
+            "sin_datos": not balance_rows,
             "ianc_pct": ianc_pct,
             "ianc_delta": ianc_delta,
             "demanda_actual_lps": round(demanda_actual_lps, 1),
@@ -291,15 +305,6 @@ async def get_overview_timeline(
             
     # Ordenar globalmente
     eventos.sort(key=lambda x: x["timestamp"], reverse=True)
-    
-    # Si no hay eventos reales por ser BBDD nueva, usar mock
-    if not eventos:
-        now = datetime.datetime.now(datetime.timezone.utc)
-        eventos = [
-            {"id": "1", "tipo": "nhits", "mensaje": "Predicción de demanda 24h actualizada", "timestamp": (now - datetime.timedelta(minutes=15)).isoformat(), "metadata": "MAPE: 3.2%"},
-            {"id": "2", "tipo": "simulacion", "mensaje": "Simulación hidráulica completada", "timestamp": (now - datetime.timedelta(hours=2)).isoformat(), "metadata": "Cereté v3.2 - 247 Nodos"},
-            {"id": "3", "tipo": "stumpy", "mensaje": "Análisis de anomalías (STUMPY) ejecutado", "timestamp": (now - datetime.timedelta(hours=4)).isoformat(), "metadata": "3 anomalías detectadas"},
-            {"id": "4", "tipo": "balance", "mensaje": "Balance hídrico diario recalculado", "timestamp": (now - datetime.timedelta(hours=24)).isoformat(), "metadata": "IANC Actual: 28.4%"}
-        ]
-        
-    return {"eventos": eventos[:limit]}
+
+    # Sin eventos reales: lista vacia honesta (el frontend muestra estado vacio).
+    return {"eventos": eventos[:limit], "sin_datos": len(eventos) == 0}

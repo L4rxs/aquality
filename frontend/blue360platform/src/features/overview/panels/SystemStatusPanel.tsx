@@ -105,7 +105,7 @@ export default function SystemStatusPanel({ data }: { data: OverviewData }) {
                   <div className="text-right">
                     <span className="text-sm text-[#10B981] font-medium flex items-center gap-1 justify-end">
                       <div className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
-                      MAPE: <span className="metric-value">{data.ia.nhits_mape_7d}%</span>
+                      MAPE: <span className="metric-value">{data.ia.ia_sin_datos ? "—" : `${data.ia.nhits_mape_7d}%`}</span>
                     </span>
                   </div>
                 </div>

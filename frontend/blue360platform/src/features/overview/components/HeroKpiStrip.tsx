@@ -41,19 +41,25 @@ export default function HeroKpiStrip({ data }: { data: OverviewData }) {
         </motion.div>
         <div>
           <div className="metric-value text-3xl font-light text-white tracking-tight flex items-baseline gap-1">
-            <AnimatedNumber value={data.ianc_pct} />%
+            {data.sin_datos ? <span>—</span> : <><AnimatedNumber value={data.ianc_pct} />%</>}
           </div>
           <div className="flex items-center gap-2 mt-0.5">
             <div className="text-[10px] font-medium text-[#9CA3AF] uppercase tracking-wider">IANC</div>
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.3 }}
-              className={`text-[9px] px-1.5 py-0.5 rounded font-bold flex items-center gap-0.5 ${data.ianc_delta < 0 ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'}`}
-            >
-              {data.ianc_delta < 0 ? <ArrowDown size={10} /> : <ArrowUp size={10} />}
-              {Math.abs(data.ianc_delta)}% vs ayer
-            </motion.div>
+            {data.sin_datos ? (
+              <div className="text-[9px] px-1.5 py-0.5 rounded font-bold bg-white/5 text-gray-400">
+                sin datos
+              </div>
+            ) : (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.3 }}
+                className={`text-[9px] px-1.5 py-0.5 rounded font-bold flex items-center gap-0.5 ${data.ianc_delta < 0 ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'}`}
+              >
+                {data.ianc_delta < 0 ? <ArrowDown size={10} /> : <ArrowUp size={10} />}
+                {Math.abs(data.ianc_delta)}% vs ayer
+              </motion.div>
+            )}
           </div>
         </div>
 
@@ -101,7 +107,7 @@ export default function HeroKpiStrip({ data }: { data: OverviewData }) {
         </motion.div>
         <div>
           <div className="metric-value text-3xl font-light text-white tracking-tight flex items-baseline gap-1">
-            <AnimatedNumber value={data.demanda_actual_lps} /> <span className="text-sm text-gray-500">L/s</span>
+            {data.sin_datos ? <span>—</span> : <><AnimatedNumber value={data.demanda_actual_lps} /> <span className="text-sm text-gray-500">L/s</span></>}
           </div>
           <div className="flex items-center gap-2 mt-0.5">
             <div className="text-[10px] font-medium text-[#9CA3AF]">Demanda Actual</div>
@@ -124,7 +130,7 @@ export default function HeroKpiStrip({ data }: { data: OverviewData }) {
         </motion.div>
         <div>
           <div className="metric-value text-3xl font-light text-white tracking-tight flex items-baseline gap-1">
-            <AnimatedNumber value={data.ia_precision_mape} />%
+            {data.ia.ia_sin_datos ? <span>—</span> : <><AnimatedNumber value={data.ia_precision_mape} />%</>}
           </div>
           <div className="flex items-center gap-2 mt-0.5">
             <div className="text-[10px] font-medium text-[#9CA3AF]">Precisión IA</div>

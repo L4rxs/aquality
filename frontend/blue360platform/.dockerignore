@@ -8,3 +8,10 @@ yarn-debug.log*
 yarn-error.log*
 test-results/
 playwright-report/
+videos/
+.next/
+scripts/
+e2e/
+eslint-report.json
+tsconfig.tsbuildinfo
+pnpm-lock.yaml

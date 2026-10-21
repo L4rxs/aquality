@@ -25,7 +25,7 @@ CREATE EXTENSION IF NOT EXISTS postgis_topology;
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS municipios (
     id SERIAL PRIMARY KEY,
-    codigo VARCHAR(20) UNIQUE NOT NULL,
+    codigo VARCHAR(50) UNIQUE NOT NULL,
     nombre VARCHAR(100) NOT NULL,
     departamento VARCHAR(100),
     poblacion INTEGER,
@@ -68,8 +68,8 @@ CREATE INDEX IF NOT EXISTS idx_nodos_tipo ON nodos(tipo);
 -- Description: Tuberias, valvulas y bombas de la red
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS tuberias (
-    id VARCHAR(50) PRIMARY KEY,
-    municipio_id INTEGER REFERENCES municipios(id) ON DELETE CASCADE,
+    id VARCHAR(50) NOT NULL,
+    municipio_id INTEGER NOT NULL REFERENCES municipios(id) ON DELETE CASCADE,
     nodo_inicio VARCHAR(50),
     nodo_fin VARCHAR(50),
     longitud_m NUMERIC(10, 2),
@@ -83,7 +83,8 @@ CREATE TABLE IF NOT EXISTS tuberias (
     estado VARCHAR(20) DEFAULT 'activo' CHECK (estado IN ('activo', 'inactivo', 'mantenimiento')),
     geom GEOMETRY(LineString, 4326),
     activo BOOLEAN DEFAULT TRUE,
-    creado_en TIMESTAMPTZ DEFAULT NOW()
+    creado_en TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (municipio_id, id)
 );
 
 -- Indices
@@ -123,7 +124,8 @@ CREATE TABLE IF NOT EXISTS simulaciones (
     nodos_simulados INTEGER,
     estado VARCHAR(20) DEFAULT 'completada' CHECK (estado IN ('en_proceso', 'completada', 'error', 'cancelada')),
     error_mensaje TEXT,
-    ejecutada_en TIMESTAMPTZ DEFAULT NOW()
+    ejecutada_en TIMESTAMPTZ DEFAULT NOW(),
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_simulaciones_municipio ON simulaciones(municipio_id);
@@ -146,7 +148,9 @@ CREATE TABLE IF NOT EXISTS resultados_simulacion (
     edad_agua NUMERIC(10, 4),        -- Edad del agua en horas
     caudal_entrada NUMERIC(12, 6),   -- Para tanques y embalses
     nivel NUMERIC(10, 4),            -- Nivel de tanque (metros)
-    FOREIGN KEY (municipio_id, nodo_id) REFERENCES nodos(municipio_id, id) ON DELETE CASCADE
+    FOREIGN KEY (municipio_id, nodo_id) REFERENCES nodos(municipio_id, id) ON DELETE CASCADE,
+    -- Requerido por save_results_to_db(): ON CONFLICT (municipio_id, nodo_id, timestamp)
+    UNIQUE (municipio_id, nodo_id, timestamp)
 );
 
 -- Indices optimizados para consultas frecuentes

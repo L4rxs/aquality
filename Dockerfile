@@ -1,6 +1,7 @@
-FROM python:3.11-slim as builder
+# ── Builder ──
+FROM python:3.11-slim-bookworm AS builder
+WORKDIR /build
 
-# Install system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libpq-dev \
@@ -10,33 +11,39 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
+COPY requirements.txt .
+RUN pip install --no-cache-dir --prefix=/install \
+    -r requirements.txt \
+    --extra-index-url https://download.pytorch.org/whl/cpu
+
+# ── Runtime ──
+FROM python:3.11-slim-bookworm AS runtime
 WORKDIR /app
 
-# ============================================================
-# FASE 5: PyTorch CPU ONLY (sin CUDA — servidor sin GPU)
-# ============================================================
-ENV TORCH_CUDA=0
-RUN pip install --no-cache-dir torch==2.2.0 --index-url https://download.pytorch.org/whl/cpu
+# Instalar solo librerías requeridas en tiempo de ejecución
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    gdal-bin \
+    proj-bin \
+    libgeos-c1v5 \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
 
-# Install Python requirements
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
 
-# Directorios para modelos IA
-RUN mkdir -p /app/ia/datasets /app/ia/modelos
+COPY --from=builder /install /usr/local
 
-# Create non-root user
-RUN useradd -m -u 1000 appuser && \
+COPY src/ ./src/
+COPY epanet/ ./epanet/
+COPY sql/ ./sql/
+COPY .env.example ./
+
+RUN mkdir -p /app/ia/datasets /app/ia/modelos && \
     chown -R appuser:appuser /app
 
 USER appuser
 
-COPY src/ /app/src/
-COPY epanet/ /app/epanet/
-COPY sql/ /app/sql/
-# Ensure the .env.example exists to serve as default
-COPY .env.example /app/
-
 EXPOSE 8000
 ENV PYTHONPATH=/app/src
+ENV TORCH_CUDA=0
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,8 +1,11 @@
 "use client";
 
 import React, { useState, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { UploadCloud, FileType, CheckCircle2, AlertCircle, X, RotateCcw } from "lucide-react";
 import { apiClient } from "@/lib/api/client";
+import { useInvalidateRedes } from "@/hooks/useRedes";
+import { useMapStore } from "@/store/mapStore";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +27,9 @@ export default function AnadirRedPanel() {
   const [statusMessage, setStatusMessage] = useState("");
   
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+  const invalidateRedes = useInvalidateRedes();
+  const setNetworkId = useMapStore((s) => s.setNetworkId);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -76,6 +82,29 @@ export default function AnadirRedPanel() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const pollTaskUntilDone = async (taskId: string) => {
+    // El POST solo encola el pipeline; el resultado real llega al completar la tarea.
+    const maxAttempts = 120; // ~6 min con intervalo de 3 s
+    for (let i = 0; i < maxAttempts; i++) {
+      await new Promise((r) => setTimeout(r, 3000));
+      const statusResp = await apiClient.get(`/tareas/${taskId}`);
+      const data = statusResp.data;
+      const state: string = data.estado_db || data.state || "PENDING";
+
+      if (typeof data.progress === "number" && data.progress > 0) {
+        setStatusMessage(`Procesando red... ${data.progress}%`);
+      }
+
+      if (state === "COMPLETED" || state === "SUCCESS") {
+        return data.result;
+      }
+      if (state === "FAILED" || state === "FAILURE") {
+        throw new Error(data.error || "El pipeline de importación falló en el servidor.");
+      }
+    }
+    throw new Error("La tarea tardó demasiado. Consulta su estado más tarde e intenta de nuevo.");
+  };
+
   const handleUpload = async () => {
     if (!file || !nombreRed.trim()) {
       toast.error("Faltan datos", { description: "Por favor adjunta el archivo .inp y especifica el nombre de la red." });
@@ -98,13 +127,38 @@ export default function AnadirRedPanel() {
         headers: { "Content-Type": "multipart/form-data" }
       });
 
+      setStatusMessage("Archivo recibido. Importando red y ejecutando simulación inicial...");
+      const result = await pollTaskUntilDone(response.data.task_id);
+      const stats = result?.import_stats;
+      const nuevoMunicipioId: number | null = stats?.municipio_id ?? null;
+      const summary = stats
+        ? `Red desplegada: ${stats.nodos ?? "?"} nodos y ${stats.tuberias ?? "?"} tuberías importados.`
+        : "Red procesada y desplegada exitosamente.";
+
       setUploadStatus("success");
-      setStatusMessage("Red procesada y desplegada exitosamente.");
-      toast.success("Red Añadida", { description: response.data.mensaje || "Red desplegada en la plataforma." });
+      setStatusMessage(summary);
+      toast.success("Red Añadida", { description: summary });
+
+      // La red nueva debe aparecer y centrarse en el mapa sin recarga manual.
+      await invalidateRedes();
+      if (nuevoMunicipioId) {
+        setNetworkId(nuevoMunicipioId);
+        router.push("/mapa");
+      }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
       setUploadStatus("error");
-      const errorMsg = error.response?.data?.detail || "Error desconocido al procesar el archivo INP.";
+      let errorMsg = "Error desconocido al procesar el archivo INP.";
+      const detail = error.response?.data?.detail;
+      if (error?.message === "401_UNAUTHORIZED" || error?.response?.status === 401) {
+        errorMsg = "Sesión requerida: inicia sesión con un usuario autorizado (admin o ingeniero) y vuelve a intentarlo.";
+      } else if (typeof detail === "string" && detail) {
+        errorMsg = detail;
+      } else if (Array.isArray(detail) && detail.length > 0) {
+        errorMsg = detail.map((d) => d.msg || JSON.stringify(d)).join("; ");
+      } else if (typeof error?.message === "string" && error.message && error.message !== "401_UNAUTHORIZED") {
+        errorMsg = error.message;
+      }
       setStatusMessage(errorMsg);
       toast.error("Fallo al añadir red", { description: errorMsg });
     } finally {
@@ -194,7 +248,7 @@ export default function AnadirRedPanel() {
                   id="codigoRed" 
                   value={codigoRed} 
                   onChange={(e) => setCodigoRed(e.target.value)} 
-                  placeholder="Ej: MZA-001" 
+                  placeholder="Ej: mza_001" 
                   className="bg-black/20 border-white/10 focus-visible:ring-[#06B6D4]"
                 />
               </div>

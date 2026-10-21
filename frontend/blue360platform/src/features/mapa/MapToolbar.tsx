@@ -14,11 +14,22 @@ import {
 import { toast } from "sonner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import MapLegend from "./MapLegend";
+import { useRedes } from "@/hooks/useRedes";
+
+// Fallback offline: las 4 redes semilla (el backend es la fuente real).
+const REDES_FALLBACK = [
+  { id: 1, nombre: "Cereté" },
+  { id: 2, nombre: "Ciénaga de Oro" },
+  { id: 3, nombre: "Sahagún" },
+  { id: 4, nombre: "San Carlos" },
+];
 
 // Barra de herramientas flotante sobre el mapa (Select, Measure, Layers, Export - R13)
 export default function MapToolbar() {
   const { activeLayers, toggleLayer, selectedNetworkId, setNetworkId } = useMapStore();
   const { mapInstance } = useMapInstanceStore();
+  const { data: redes } = useRedes();
+  const listaRedes = redes && redes.length > 0 ? redes : REDES_FALLBACK;
   
   const [activeTool, setActiveTool] = useState<"select" | "measure">("select");
 
@@ -131,26 +142,13 @@ export default function MapToolbar() {
               <span>Todas las Redes</span>
               {selectedNetworkId === null && <Check className="h-3.5 w-3.5 text-[#10B981]" />}
             </DropdownMenuItem>
-            
-            <DropdownMenuItem onClick={() => setNetworkId(1)} className="flex items-center justify-between cursor-pointer focus:bg-white/5 px-2 py-1.5">
-              <span>Cereté</span>
-              {selectedNetworkId === 1 && <Check className="h-3.5 w-3.5 text-[#10B981]" />}
-            </DropdownMenuItem>
 
-            <DropdownMenuItem onClick={() => setNetworkId(2)} className="flex items-center justify-between cursor-pointer focus:bg-white/5 px-2 py-1.5">
-              <span>Ciénaga de Oro</span>
-              {selectedNetworkId === 2 && <Check className="h-3.5 w-3.5 text-[#10B981]" />}
-            </DropdownMenuItem>
-
-            <DropdownMenuItem onClick={() => setNetworkId(3)} className="flex items-center justify-between cursor-pointer focus:bg-white/5 px-2 py-1.5">
-              <span>Sahagún</span>
-              {selectedNetworkId === 3 && <Check className="h-3.5 w-3.5 text-[#10B981]" />}
-            </DropdownMenuItem>
-
-            <DropdownMenuItem onClick={() => setNetworkId(4)} className="flex items-center justify-between cursor-pointer focus:bg-white/5 px-2 py-1.5">
-              <span>San Carlos</span>
-              {selectedNetworkId === 4 && <Check className="h-3.5 w-3.5 text-[#10B981]" />}
-            </DropdownMenuItem>
+            {listaRedes.map((r) => (
+              <DropdownMenuItem key={r.id} onClick={() => setNetworkId(r.id)} className="flex items-center justify-between cursor-pointer focus:bg-white/5 px-2 py-1.5">
+                <span>{r.nombre}</span>
+                {selectedNetworkId === r.id && <Check className="h-3.5 w-3.5 text-[#10B981]" />}
+              </DropdownMenuItem>
+            ))}
           </DropdownMenuContent>
         </DropdownMenu>
 

@@ -9,9 +9,11 @@ import SystemStatusPanel from "./panels/SystemStatusPanel";
 import RecentActivityStrip from "./panels/RecentActivityStrip";
 import { useOverviewDashboard } from "@/hooks/useOverviewDashboard";
 import { useAnomalias } from "@/hooks/useAnomalias";
+import { useMapStore } from "@/store/mapStore";
 
 export default function OverviewDashboard() {
-  const [selectedNetworkId, setSelectedNetworkId] = useState<number>(1);
+  const selectedNetworkId = useMapStore((state) => state.selectedNetworkId) ?? 1;
+  const setNetworkId = useMapStore((state) => state.setNetworkId);
   const [isAlertPanelExpanded, setIsAlertPanelExpanded] = useState(false);
   const { data, isLoading } = useOverviewDashboard(selectedNetworkId);
   const { data: anomalias } = useAnomalias(selectedNetworkId);
@@ -47,7 +49,7 @@ export default function OverviewDashboard() {
     <div className="h-screen w-full bg-[#0A0E1A] flex flex-col text-white overflow-hidden">
       <OverviewHeader 
         selectedNetworkId={selectedNetworkId} 
-        onNetworkChange={setSelectedNetworkId} 
+        onNetworkChange={setNetworkId}
         isUpdating={isLoading}
         hasError={!isLoading && !combinedData}
       />
@@ -72,6 +74,11 @@ export default function OverviewDashboard() {
                     className="flex flex-col gap-6 flex-1"
                   >
                     {/* TOP: Hero Strip */}
+                    {combinedData.sin_datos && (
+                      <div className="px-4 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-medium">
+                        Sin datos suficientes para esta red — importa resultados o ejecuta una simulación para poblar el tablero.
+                      </div>
+                    )}
                     <HeroKpiStrip data={combinedData} />
 
                     {/* MIDDLE: 60/40 Split */}

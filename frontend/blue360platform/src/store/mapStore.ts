@@ -38,6 +38,9 @@ type MapState = {
   // Configuración de la red activa proveniente del backend
   activeNetworkConfig: NetworkConfig | null;
   
+  // Registro de configs conocidas (semilla offline + redes del backend)
+  networkConfigs: Record<number, NetworkConfig>;
+
   // Acciones de actualización de estado
   selectElement: (elem: MapElement | null) => void;
   setHoveredElement: (elem: MapElement | null) => void;
@@ -45,6 +48,7 @@ type MapState = {
   setBaseMap: (map: BaseMapType) => void;
   setNetworkId: (id: number | null) => void;
   setActiveNetworkConfig: (config: NetworkConfig | null) => void;
+  registerNetworkConfigs: (configs: NetworkConfig[]) => void;
 };
 
 const NETWORK_CONFIGS: Record<number, NetworkConfig> = {
@@ -58,13 +62,14 @@ const NETWORK_CONFIGS: Record<number, NetworkConfig> = {
 // Persiste en sessionStorage para mantener el contexto del operador al recargar la página
 export const useMapStore = create<MapState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       selectedElement: null,
       hoveredElement: null,
       activeLayers: ["nodos", "tuberias"],
       baseMap: "dark",
       selectedNetworkId: null,
       activeNetworkConfig: null,
+      networkConfigs: { ...NETWORK_CONFIGS },
 
       selectElement: (elem) => set({ selectedElement: elem }),
       setHoveredElement: (elem) => set({ hoveredElement: elem }),
@@ -76,10 +81,20 @@ export const useMapStore = create<MapState>()(
         })),
       setBaseMap: (map) => set({ baseMap: map }),
       setNetworkId: (id) => {
-        const config = id ? NETWORK_CONFIGS[id] || null : null;
+        const config = id ? get().networkConfigs[id] || null : null;
         set({ selectedNetworkId: id, activeNetworkConfig: config });
       },
       setActiveNetworkConfig: (config) => set({ activeNetworkConfig: config }),
+      registerNetworkConfigs: (configs) =>
+        set((state) => {
+          const merged = { ...state.networkConfigs };
+          for (const c of configs) merged[c.id] = c;
+          // Si la red seleccionada ahora tiene config, activarla (centrado del mapa)
+          const sel = state.selectedNetworkId;
+          const active =
+            sel != null && merged[sel] ? merged[sel] : state.activeNetworkConfig;
+          return { networkConfigs: merged, activeNetworkConfig: active };
+        }),
     }),
     {
       name: "blue360-map-store",

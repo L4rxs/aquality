@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
     hashed_password VARCHAR(255) NOT NULL,
     activo BOOLEAN DEFAULT TRUE,
     ultimo_acceso TIMESTAMPTZ,
+    ultimo_login TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_usuarios_username ON usuarios(username);
