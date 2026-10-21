@@ -9,16 +9,23 @@ from pathlib import Path
 
 import pandas as pd
 import numpy as np
+# Imports independientes: si neuralforecast no carga (p.ej. choque pyarrow/numpy)
+# STUMPY debe seguir funcionando, y viceversa.
 try:
     from sklearn.preprocessing import MinMaxScaler
     import joblib
-    import stumpy
-    from neuralforecast import NeuralForecast
-    from neuralforecast.models import NHITS
 except ImportError:
     MinMaxScaler = None
     joblib = None
+try:
+    import stumpy
+except ImportError:
     stumpy = None
+try:
+    from neuralforecast import NeuralForecast
+    from neuralforecast.models import NHITS
+except ImportError as exc:
+    logging.getLogger(__name__).warning(f"neuralforecast no disponible: {exc}")
     NeuralForecast = None
     NHITS = None
 
@@ -33,7 +40,17 @@ logger = logging.getLogger(__name__)
 MIN_REGISTROS_POR_NODO = 336  # 14 días × 24 horas
 RUTA_DATASET = "/app/ia/datasets/dataset_global.parquet"
 RUTA_SCALER = "/app/ia/modelos/scaler_global.pkl"
+RUTA_MODELO = "/app/ia/modelos/global_nhits"
 DIRECTORIO_IA = "/app/ia"
+HORIZONTE_H = 24
+INPUT_SIZE = 48
+
+
+def _serie_id(municipio_id, nodo_id):
+    """unique_id de NeuralForecast / llave de scaler: '<municipio_id>:<nodo_id>'."""
+    if isinstance(nodo_id, pd.Series):
+        return municipio_id.astype(str) + ":" + nodo_id.astype(str)
+    return f"{municipio_id}:{nodo_id}"
 
 
 def _preparar_dataset_global() -> dict:
@@ -49,18 +66,21 @@ def _preparar_dataset_global() -> dict:
     with SessionLocal() as db:
         rows = db.execute(text("""
             SELECT 
+                municipio_id,
                 nodo_id,
                 timestamp,
                 demanda
             FROM resultados_simulacion
             WHERE demanda IS NOT NULL AND demanda >= 0
-            ORDER BY nodo_id, timestamp
+            ORDER BY municipio_id, nodo_id, timestamp
         """)).fetchall()
     
     if not rows:
         raise ValueError("No hay datos en resultados_simulacion. Ejecutar siembra primero.")
     
-    df_raw = pd.DataFrame(rows, columns=["nodo_id", "timestamp", "demanda"])
+    df_raw = pd.DataFrame(rows, columns=["municipio_id", "nodo_id", "timestamp", "demanda"])
+    # Serie por (municipio, nodo): redes distintas pueden repetir IDs EPANET
+    df_raw["nodo_id"] = _serie_id(df_raw["municipio_id"], df_raw["nodo_id"])
     logger.info(f"   Datos crudos: {len(df_raw):,} registros, {df_raw['nodo_id'].nunique()} nodos")
     
     # 2. Convertir timestamp y eliminar timezone (NeuralForecast lo requiere así)
@@ -150,8 +170,8 @@ def entrenar_nhits() -> str:
     
     # 3. Configurar modelo N-HiTS
     modelo = NHITS(
-        h=24,
-        input_size=48,
+        h=HORIZONTE_H,
+        input_size=INPUT_SIZE,
         max_steps=1000,
         learning_rate=1e-3,
         scaler_type='standard',
@@ -163,41 +183,157 @@ def entrenar_nhits() -> str:
         freq='H',
     )
     
-    # 5. Entrenar (UN SOLO fit para TODA la red)
+    # 5. Entrenar (UN SOLO fit para TODA la red) reservando las últimas
+    #    HORIZONTE_H horas de cada serie para medir el error real (MAPE).
+    df = df.sort_values(["unique_id", "ds"]).reset_index(drop=True)
+    es_validacion = df.groupby("unique_id").cumcount(ascending=False) < HORIZONTE_H
+    df_train, df_val = df[~es_validacion], df[es_validacion]
+
     logger.info(f"   Entrenando {info_etl['nodos_entrenados']} nodos en paralelo...")
-    nf.fit(df=df)
+    nf.fit(df=df_train)
     logger.info("   ✅ Entrenamiento completado")
-    
+
+    mape_val = _calcular_mape_validacion(nf, df_train, df_val)
+    logger.info(f"   MAPE validación ({HORIZONTE_H}h): {mape_val}")
+
     # 6. Guardar modelo
-    ruta_modelo = "/app/ia/modelos/global_nhits"
     import shutil
-    if os.path.exists(ruta_modelo):
-        shutil.rmtree(ruta_modelo)
-    
-    nf.save(ruta_modelo)
-    logger.info(f"   Modelo guardado: {ruta_modelo}")
-    
-    # 7. Guardar metadatos del entrenamiento
+    if os.path.exists(RUTA_MODELO):
+        shutil.rmtree(RUTA_MODELO)
+
+    nf.save(RUTA_MODELO)
+    logger.info(f"   Modelo guardado: {RUTA_MODELO}")
+
+    # 7. Guardar metadatos del entrenamiento (overview lee mape_val/version)
+    fecha = datetime.now(timezone.utc)
     metadatos = {
-        "fecha_entrenamiento": datetime.now(timezone.utc).isoformat(),
+        "fecha_entrenamiento": fecha.isoformat(),
+        "version": f"N-HiTS {fecha:%Y-%m-%d %H:%M} UTC",
         "nodos_entrenados": info_etl["nodos_entrenados"],
         "nodos_descartados": info_etl["nodos_descartados"],
         "total_registros": info_etl["total_registros"],
-        "h": 24,
-        "input_size": 48,
+        "h": HORIZONTE_H,
+        "input_size": INPUT_SIZE,
         "max_steps": 1000,
         "ruta_dataset": info_etl["ruta_dataset"],
     }
-    ruta_metadatos = "/app/ia/modelos/global_nhits/metadatos.json"
+    if mape_val is not None:
+        metadatos["mape_val"] = mape_val
     import json
-    with open(ruta_metadatos, "w") as f:
+    with open(os.path.join(RUTA_MODELO, "metadatos.json"), "w") as f:
         json.dump(metadatos, f, indent=2)
-    
+
+    # 8. Predicción inmediata con el modelo nuevo (alimenta el pronóstico)
+    resumen_pred = predecir_demanda_nhits()
+
     return (
         f"N-HiTS entrenado: {info_etl['nodos_entrenados']} nodos, "
         f"{info_etl['total_registros']:,} registros, "
-        f"{info_etl['nodos_descartados']} descartados"
+        f"{info_etl['nodos_descartados']} descartados, MAPE={mape_val}. {resumen_pred}"
     )
+
+
+def _columna_prediccion(pred_df: pd.DataFrame) -> str:
+    """NeuralForecast nombra la columna como el modelo ('NHITS' según versión)."""
+    for col in ("NHITS", "NHiTS"):
+        if col in pred_df.columns:
+            return col
+    return [c for c in pred_df.columns if c not in ("unique_id", "ds")][0]
+
+
+def _calcular_mape_validacion(nf, df_train: pd.DataFrame, df_val: pd.DataFrame):
+    """MAPE (%) en unidades reales sobre la ventana reservada; None si no aplica."""
+    if df_val.empty:
+        return None
+    pred = nf.predict(df=df_train)
+    if "unique_id" not in pred.columns:
+        pred = pred.reset_index()
+    col = _columna_prediccion(pred)
+
+    scalers = joblib.load(RUTA_SCALER)
+    unido = df_val.merge(pred[["unique_id", "ds", col]], on=["unique_id", "ds"], how="inner")
+    errores = []
+    for uid, grupo in unido.groupby("unique_id"):
+        scaler = scalers.get(uid)
+        if scaler is None:
+            continue
+        real = scaler.inverse_transform(grupo[["y"]].values).flatten()
+        prev = scaler.inverse_transform(grupo[[col]].values).flatten()
+        mascara = np.abs(real) > 1e-6  # MAPE indefinido con demanda 0
+        if mascara.any():
+            errores.append(np.abs((real[mascara] - prev[mascara]) / real[mascara]))
+    if not errores:
+        return None
+    return round(float(np.mean(np.concatenate(errores)) * 100), 2)
+
+
+@shared_task(queue='general')
+def predecir_demanda_nhits() -> str:
+    """
+    Predice las próximas HORIZONTE_H horas de demanda para todas las series
+    entrenadas y las guarda en predicciones_demanda (upsert por municipio,
+    nodo y timestamp). El pronóstico hidráulico de la red las consume.
+    """
+    if NeuralForecast is None or not os.path.exists(RUTA_MODELO) or not os.path.exists(RUTA_SCALER):
+        return "N-HiTS sin modelo entrenado: no se generan predicciones"
+
+    scalers = joblib.load(RUTA_SCALER)
+    with SessionLocal() as db:
+        rows = db.execute(text("""
+            SELECT municipio_id, nodo_id, timestamp, demanda
+            FROM resultados_simulacion
+            WHERE timestamp > NOW() - make_interval(hours => :h)
+              AND demanda IS NOT NULL
+            ORDER BY municipio_id, nodo_id, timestamp
+        """), {"h": INPUT_SIZE + 6}).fetchall()
+    if not rows:
+        return f"Sin datos de las últimas {INPUT_SIZE}h para predecir"
+
+    df = pd.DataFrame(rows, columns=["municipio_id", "nodo_id", "ds", "y"])
+    df["unique_id"] = _serie_id(df["municipio_id"], df["nodo_id"])
+    df = df[df["unique_id"].isin(scalers.keys())]
+    df = df[df.groupby("unique_id")["ds"].transform("count") >= INPUT_SIZE]
+    if df.empty:
+        return "Ninguna serie con scaler e historia suficiente para predecir"
+
+    df["ds"] = pd.to_datetime(df["ds"], utc=True).dt.tz_localize(None)
+    df["y"] = df["y"].astype(float)
+    for uid, idx in df.groupby("unique_id").groups.items():
+        df.loc[idx, "y"] = scalers[uid].transform(df.loc[idx, ["y"]].values).flatten()
+
+    nf = NeuralForecast.load(RUTA_MODELO)
+    pred = nf.predict(df=df[["unique_id", "ds", "y"]])
+    if "unique_id" not in pred.columns:
+        pred = pred.reset_index()
+    col = _columna_prediccion(pred)
+
+    filas = []
+    for uid, grupo in pred.groupby("unique_id"):
+        municipio_id, nodo_id = uid.split(":", 1)
+        reales = scalers[uid].inverse_transform(grupo[[col]].values).flatten()
+        for h, (ds, valor) in enumerate(zip(grupo["ds"], reales), start=1):
+            filas.append({
+                "m": int(municipio_id), "n": nodo_id,
+                "t": pd.Timestamp(ds).tz_localize("UTC").to_pydatetime(),
+                "v": round(max(0.0, float(valor)), 4), "h": h,
+            })
+
+    with SessionLocal() as db:
+        db.execute(text("""
+            INSERT INTO predicciones_demanda
+                (municipio_id, nodo_id, timestamp, demanda_predicha, horizonte_horas, modelo)
+            VALUES (:m, :n, :t, :v, :h, 'nhits')
+            ON CONFLICT (municipio_id, nodo_id, timestamp, modelo) DO UPDATE SET
+                demanda_predicha = EXCLUDED.demanda_predicha,
+                horizonte_horas = EXCLUDED.horizonte_horas,
+                creado_en = NOW()
+        """), filas)
+        db.commit()
+
+    resultado = f"N-HiTS: {len(filas)} predicciones para {pred['unique_id'].nunique()} nodos"
+    logger.info(f"   {resultado}")
+    return resultado
+
 
 def _clasificar_anomalia_stumpy(presion_actual: float, demanda_actual: float, delta_presion: float) -> dict:
     """
@@ -239,17 +375,20 @@ def _clasificar_anomalia_stumpy(presion_actual: float, demanda_actual: float, de
 def detectar_anomalias_stumpy() -> str:
     """
     Detecta anomalías en presión usando Matrix Profile (STUMPY).
-    Genera alertas en la tabla 'alertas' si encuentra discordancias.
+    Registra cada discordancia en detecciones_anomalias (lo que leen overview,
+    timeline y mapa) y genera alertas operativas en 'alertas'.
     
     Returns:
         str con resumen de la detección
     """
     logger.info("🔍 Iniciando detección de anomalías STUMPY...")
     
-    # 1. Extraer datos de los últimos 7 días
+    # 1. Extraer datos de los últimos 7 días, por (municipio, nodo): redes
+    #    distintas pueden repetir IDs EPANET y no deben mezclarse.
     with SessionLocal() as db:
         rows = db.execute(text("""
             SELECT 
+                municipio_id,
                 nodo_id,
                 timestamp,
                 presion,
@@ -257,100 +396,91 @@ def detectar_anomalias_stumpy() -> str:
             FROM resultados_simulacion
             WHERE timestamp > NOW() - INTERVAL '7 days'
               AND presion IS NOT NULL
-            ORDER BY nodo_id, timestamp
+            ORDER BY municipio_id, nodo_id, timestamp
         """)).fetchall()
     
     if not rows:
         return "Sin datos para analizar (últimos 7 días vacíos)"
     
-    df = pd.DataFrame(rows, columns=["nodo_id", "timestamp", "presion", "demanda"])
+    df = pd.DataFrame(rows, columns=["municipio_id", "nodo_id", "timestamp", "presion", "demanda"])
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
     
-    # 2. Obtener municipios para las alertas
-    with SessionLocal() as db:
-        nodo_municipio = {}
-        mun_rows = db.execute(text("""
-            SELECT n.id, n.municipio_id FROM nodos n
-        """)).fetchall()
-        for nodo_id, mun_id in mun_rows:
-            nodo_municipio[nodo_id] = mun_id
-    
-    # 3. Analizar cada nodo
+    # 2. Analizar cada serie
     nodos_analizados = 0
     anomalias_detectadas = 0
     m = 24  # Ventana de 24 horas
     
-    for nodo_id, grupo in df.groupby("nodo_id"):
+    for (municipio_id, nodo_id), grupo in df.groupby(["municipio_id", "nodo_id"]):
         if len(grupo) < m * 2:  # Necesita al menos 48 horas
             continue
         
         nodos_analizados += 1
         presion_serie = grupo["presion"].values.astype(float)
         
-        # 4. Calcular Matrix Profile
+        # 3. Calcular Matrix Profile
         mp = stumpy.stump(presion_serie, m=m)
         
-        # 5. El valor más alto es la discordancia (anomalía más grande)
+        # 4. El valor más alto es la discordancia (anomalía más grande)
         discord_idx = int(np.argmax(mp[:, 0]))
         anomaly_score = float(mp[discord_idx, 0])
         
-        # 6. Umbral dinámico: percentil 95 del Matrix Profile
+        # 5. Umbral dinámico: percentil 95 del Matrix Profile
         umbral = float(np.percentile(mp[:, 0], 95))
         
-        if anomaly_score > umbral:
-            # 7. Obtener datos del punto anómalo
-            idx_real = discord_idx + m - 1  # Ajustar índice al punto central de la ventana
-            if idx_real >= len(grupo):
-                idx_real = len(grupo) - 1
-            
-            presion_actual = float(grupo.iloc[idx_real]["presion"])
-            demanda_actual = float(grupo.iloc[idx_real]["demanda"])
-            timestamp_anomalia = grupo.iloc[idx_real]["timestamp"]
-            
-            # Calcular delta de presión (vs promedio del nodo)
-            presion_promedio = float(grupo["presion"].mean())
-            delta_presion = presion_actual - presion_promedio
-            
-            # 8. Clasificar anomalía
-            info_anomalia = _clasificar_anomalia_stumpy(presion_actual, demanda_actual, delta_presion)
-            
-            # 9. Insertar alerta (solo si no existe una reciente para el mismo nodo)
-            municipio_id = nodo_municipio.get(nodo_id)
-            if not municipio_id:
-                continue
-            
-            with SessionLocal() as db:
-                # Verificar si ya hay una alerta reciente (última hora) para este nodo
-                existente = db.execute(text("""
-                    SELECT id FROM alertas 
-                    WHERE nodo_id = :nodo 
-                      AND tipo = :tipo 
-                      AND atendida_en IS NULL
-                      AND created_at > NOW() - INTERVAL '1 hour'
+        if not np.isfinite(anomaly_score) or anomaly_score <= umbral:
+            continue
+
+        # 6. Obtener datos del punto anómalo
+        idx_real = min(discord_idx + m - 1, len(grupo) - 1)  # Punto final de la ventana
+        presion_actual = float(grupo.iloc[idx_real]["presion"])
+        demanda_actual = float(grupo.iloc[idx_real]["demanda"] or 0.0)
+        timestamp_anomalia = grupo.iloc[idx_real]["timestamp"].to_pydatetime()
+        
+        # Calcular delta de presión (vs promedio del nodo)
+        delta_presion = presion_actual - float(grupo["presion"].mean())
+        
+        # 7. Clasificar anomalía
+        info_anomalia = _clasificar_anomalia_stumpy(presion_actual, demanda_actual, delta_presion)
+        
+        with SessionLocal() as db:
+            # 8. Registro de la detección (idempotente: STUMPY corre cada 5 min
+            #    sobre la misma ventana y reencuentra la misma discordancia)
+            nueva = db.execute(text("""
+                INSERT INTO detecciones_anomalias
+                    (municipio_id, nodo_id, timestamp, anomaly_score, is_anomaly,
+                     umbral, metrica, severidad)
+                VALUES (:mun, :nodo, :ts, :score, TRUE, :umbral, 'presion', :sev)
+                ON CONFLICT (municipio_id, nodo_id, timestamp, metrica) DO NOTHING
+                RETURNING id
+            """), {
+                "mun": int(municipio_id),
+                "nodo": nodo_id,
+                "ts": timestamp_anomalia,
+                "score": round(anomaly_score, 6),
+                "umbral": round(umbral, 6),
+                "sev": info_anomalia["severidad"],
+            }).fetchone()
+
+            # 9. Alerta operativa solo para detecciones nuevas
+            if nueva:
+                db.execute(text("""
+                    INSERT INTO alertas 
+                    (municipio_id, nodo_id, tipo, severidad, descripcion, accion_sugerida)
+                    VALUES (:mun, :nodo, :tipo, :sev, :desc, :accion)
                 """), {
+                    "mun": int(municipio_id),
                     "nodo": nodo_id,
                     "tipo": info_anomalia["tipo"],
-                }).fetchone()
-                
-                if not existente:
-                    db.execute(text("""
-                        INSERT INTO alertas 
-                        (municipio_id, nodo_id, tipo, severidad, descripcion, accion_sugerida)
-                        VALUES (:mun, :nodo, :tipo, :sev, :desc, :accion)
-                    """), {
-                        "mun": municipio_id,
-                        "nodo": nodo_id,
-                        "tipo": info_anomalia["tipo"],
-                        "sev": info_anomalia["severidad"],
-                        "desc": info_anomalia["descripcion"],
-                        "accion": info_anomalia["accion_sugerida"],
-                    })
-                    db.commit()
-                    anomalias_detectadas += 1
-                    logger.warning(
-                        f"   ⚠️ Anomalía [{info_anomalia['tipo']}] en {nodo_id}: "
-                        f"score={anomaly_score:.2f}, umbral={umbral:.2f}"
-                    )
+                    "sev": info_anomalia["severidad"],
+                    "desc": info_anomalia["descripcion"],
+                    "accion": info_anomalia["accion_sugerida"],
+                })
+                anomalias_detectadas += 1
+                logger.warning(
+                    f"   ⚠️ Anomalía [{info_anomalia['tipo']}] en {municipio_id}:{nodo_id}: "
+                    f"score={anomaly_score:.2f}, umbral={umbral:.2f}"
+                )
+            db.commit()
     
     resultado = f"STUMPY: {nodos_analizados} nodos analizados, {anomalias_detectadas} anomalías nuevas"
     logger.info(f"   {resultado}")

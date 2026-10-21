@@ -1,11 +1,18 @@
 import { useEffect } from "react";
 import maplibregl from "maplibre-gl";
 import { Anomalia } from "@/hooks/useAnomalias";
+import { EstadoRed } from "@/hooks/useEstadoRed";
 import { useScenarioStore } from "@/store/scenarioStore";
+
+// Semáforo de presión (mca), el mismo de la leyenda del mapa
+const COLOR_CRITICO = "#EF4444";
+const COLOR_BAJO = "#F59E0B";
+const COLOR_OK = "#10B981";
 
 export function useAnomaliesLayer(
   mapInstance: maplibregl.Map | null,
-  anomalias: Anomalia[] | undefined
+  anomalias: Anomalia[] | undefined,
+  estadoRed?: EstadoRed | null
 ) {
   const { simulationDate, simulationHour } = useScenarioStore();
 
@@ -31,11 +38,31 @@ export function useAnomaliesLayer(
       const warningIds = activeAnomalias.filter(a => a.severidad === "warning").map(a => a.nodo_id);
 
       // Expresión por defecto de MapLibre (Semáforo de Presión)
-      const defaultColorExpression = [
+      const tileColorExpression = [
         "step",
         ["coalesce", ["get", "presion_prom"], ["get", "presion_actual"], 25.0],
-        "#EF4444", 10, "#F59E0B", 20, "#10B981"
+        COLOR_CRITICO, 10, COLOR_BAJO, 20, COLOR_OK
       ];
+
+      // Si el calendario trae el estado de la red para la hora elegida
+      // (histórico o pronóstico), colorear con esas presiones en vez de las del tile
+      const nodeIdExpression = ["coalesce", ["get", "id"], ["id"]];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let defaultColorExpression: any = tileColorExpression;
+      if (estadoRed && !estadoRed.sin_datos) {
+        const porColor: Record<string, string[]> = { [COLOR_CRITICO]: [], [COLOR_BAJO]: [], [COLOR_OK]: [] };
+        for (const nodo of estadoRed.nodos) {
+          if (nodo.presion === null) continue;
+          const color = nodo.presion < 10 ? COLOR_CRITICO : nodo.presion < 20 ? COLOR_BAJO : COLOR_OK;
+          porColor[color].push(nodo.nodo_id);
+        }
+        const ramas = Object.entries(porColor).filter(([, ids]) => ids.length > 0);
+        if (ramas.length > 0) {
+          defaultColorExpression = ["match", nodeIdExpression];
+          for (const [color, ids] of ramas) defaultColorExpression.push(ids, color);
+          defaultColorExpression.push(tileColorExpression);
+        }
+      }
 
       // Expresión dinámica que intercepta los IDs con anomalías para sobreescribir el color
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -44,16 +71,16 @@ export function useAnomaliesLayer(
       if (criticalIds.length === 0 && warningIds.length === 0) {
         colorExpression = defaultColorExpression;
       } else {
-        colorExpression = ["match", ["coalesce", ["get", "id"], ["id"]]];
+        colorExpression = ["match", nodeIdExpression];
         
         if (criticalIds.length > 0) {
           colorExpression.push(criticalIds);
-          colorExpression.push("#EF4444");
+          colorExpression.push(COLOR_CRITICO);
         }
         
         if (warningIds.length > 0) {
           colorExpression.push(warningIds);
-          colorExpression.push("#F59E0B");
+          colorExpression.push(COLOR_BAJO);
         }
 
         colorExpression.push(defaultColorExpression);
@@ -158,7 +185,7 @@ export function useAnomaliesLayer(
         mapInstance.off("click", layer, handleClick);
       });
     };
-  }, [mapInstance, anomalias, simulationDate, simulationHour]);
+  }, [mapInstance, anomalias, estadoRed, simulationDate, simulationHour]);
 
   return null;
 }

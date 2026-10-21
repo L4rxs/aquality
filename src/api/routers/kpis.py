@@ -91,6 +91,7 @@ class RespuestaPrediccion(BaseModel):
 @router.get("/prediccion_demanda", response_model=RespuestaPrediccion)
 async def predecir_demanda(
     nodos: str = Query(..., description="Lista de nodos separados por coma, ej: J-105,J-110"),
+    municipio_id: int = Query(1, ge=1),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ):
     """
@@ -117,16 +118,23 @@ async def predecir_demanda(
         )
     
     scalers = joblib.load(RUTA_SCALER)
+
+    def llave_scaler(nodo_id: str) -> str:
+        # Modelos nuevos: '<municipio>:<nodo>'; modelos previos: solo el nodo
+        llave = f"{municipio_id}:{nodo_id}"
+        return llave if llave in scalers else nodo_id
     
     # 3. Obtener últimas 48 horas de datos reales para los nodos solicitados
     with SessionLocal() as db:
         placeholders = ",".join([f":n{i}" for i in range(len(lista_nodos))])
         params = {f"n{i}": nodo for i, nodo in enumerate(lista_nodos)}
+        params["m"] = municipio_id
         
         rows = db.execute(text(f"""
             SELECT nodo_id, timestamp, demanda
             FROM resultados_simulacion
             WHERE nodo_id IN ({placeholders})
+              AND municipio_id = :m
               AND timestamp > NOW() - INTERVAL '48 hours'
             ORDER BY nodo_id, timestamp
         """), params).fetchall()
@@ -139,6 +147,7 @@ async def predecir_demanda(
     
     df_recientes = pd.DataFrame(rows, columns=["unique_id", "ds", "y"])
     df_recientes["ds"] = pd.to_datetime(df_recientes["ds"], utc=True).dt.tz_localize(None)
+    df_recientes["unique_id"] = df_recientes["unique_id"].map(llave_scaler)
     
     # 4. Normalizar datos recientes con el MISMO scaler
     dfs_norm = []
@@ -169,13 +178,17 @@ async def predecir_demanda(
     predicciones_respuesta = []
     nodos_encontrados = set()
     
+    if "unique_id" not in prediccion_df.columns:
+        prediccion_df = prediccion_df.reset_index()
+
     for nodo_id in lista_nodos:
-        scaler = scalers.get(nodo_id)
+        llave = llave_scaler(nodo_id)
+        scaler = scalers.get(llave)
         if scaler is None:
             continue
         
         # Filtrar predicciones de este nodo
-        preds_nodo = prediccion_df[prediccion_df["unique_id"] == nodo_id]
+        preds_nodo = prediccion_df[prediccion_df["unique_id"] == llave].reset_index(drop=True)
         if preds_nodo.empty:
             continue
         

@@ -16,6 +16,7 @@ celery_app = Celery(
         'api.tasks.report_tasks',
         'api.tasks.telemetry_tasks',
         'api.tasks.redes_tasks',
+        'api.tasks.forecast_tasks',
         'api.tasks.scada_tasks',
         'api.tasks.observability_tasks',
         'api.tasks.bi_refresh_tasks',
@@ -65,6 +66,16 @@ celery_app.conf.beat_schedule = {
         'task': 'api.tasks.ai_tasks.entrenar_nhits',
         'schedule': crontab(minute=0, hour='*/6'),  # Cada 6 horas
         'options': {'queue': 'ml'},
+    },
+    'predecir-demanda-nhits': {
+        'task': 'api.tasks.ai_tasks.predecir_demanda_nhits',
+        'schedule': crontab(minute=20),  # Cada hora, tras la simulación horaria
+        'options': {'queue': 'ml'},
+    },
+    'pronostico-red': {
+        'task': 'api.tasks.forecast_tasks.generar_pronostico_red',
+        'schedule': crontab(minute=45, hour='*/3'),  # Calendario: próximos 7 días
+        'options': {'queue': 'simulacion'},
     },
     'detectar-anomalias-stumpy': {
         'task': 'api.tasks.ai_tasks.detectar_anomalias_stumpy',

@@ -21,6 +21,7 @@ from api.routers import tareas
 from api.routers.sync import router as sync_router
 from api.routers.scada_control import router as scada_control_router  # Fase 10.4
 from api.routers.redes import router as redes_router
+from api.routers.pronostico import router as pronostico_router
 # TODO (Pre-Fase 7): Desactivado para evitar duplicidad con Celery Beat
 # from src.orchestrator.scheduler import SimulationScheduler
 
@@ -90,6 +91,7 @@ from api.routers.overview import router as overview_router
 app.include_router(overview_router)
 app.include_router(scada_control_router, prefix="/api/v1")  # Fase 10.4 Sprint 4
 app.include_router(redes_router, prefix="/api/v1")
+app.include_router(pronostico_router)  # Calendario: estado de red pasado/futuro
 
 @app.get("/health", tags=["system"])
 def health_check(request: Request):

@@ -191,17 +191,18 @@ async def get_overview_dashboard(
                 pass
                 
         ultima_pred = db.execute(text("""
-            SELECT MAX(timestamp) FROM predicciones_demanda WHERE municipio_id = :m
+            SELECT MAX(creado_en) FROM predicciones_demanda WHERE municipio_id = :m
         """), {"m": m_id}).scalar()
         
         stumpy_stats = db.execute(text("""
-            SELECT umbral, COUNT(*) as cnt 
+            SELECT severidad, COUNT(*) as cnt 
             FROM detecciones_anomalias 
             WHERE is_anomaly = TRUE AND timestamp > NOW() - INTERVAL '7 days' AND municipio_id = :m
-            GROUP BY umbral
+            GROUP BY severidad
         """), {"m": m_id}).fetchall()
         
-        total_anomalias_7d = sum(r.cnt for r in stumpy_stats)
+        por_severidad = {r.severidad: r.cnt for r in stumpy_stats}
+        total_anomalias_7d = sum(por_severidad.values())
         
         ia_data = {
             "nhits_version": nhits_version,
@@ -210,9 +211,9 @@ async def get_overview_dashboard(
             "ia_sin_datos": ultima_pred is None and "mape_val" not in meta,
             "stumpy_anomalias_7d": total_anomalias_7d,
             "stumpy_breakdown": {
-                "critical": total_anomalias_7d // 2,
-                "warning": total_anomalias_7d // 3,
-                "info": total_anomalias_7d - (total_anomalias_7d // 2) - (total_anomalias_7d // 3)
+                "critical": por_severidad.get("critical", 0),
+                "warning": por_severidad.get("warning", 0),
+                "info": total_anomalias_7d - por_severidad.get("critical", 0) - por_severidad.get("warning", 0)
             }
         }
 

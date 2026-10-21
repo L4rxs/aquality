@@ -50,7 +50,12 @@ MIGRATIONS=(
     "sql/004_escenarios_tables.sql"
     "sql/007_ia_stubs_tables.sql"
     "sql/008_telemetria.sql"
+    "sql/014_compat_columnas_api.sql"
+    "sql/016_resultados_unique.sql"
     "sql/017_tuberias_scope_por_municipio.sql"
+    "sql/018_pronosticos_red.sql"
+    # 015 (codigo VARCHAR(50)) se aplica a mano: recrea vistas y borra las
+    # matviews BI del 010, que hay que volver a crear despues.
 )
 
 SUCCESS=0

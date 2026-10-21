@@ -99,6 +99,7 @@ export default function OverviewDashboard() {
                 anomalias={anomalias || []} 
                 isExpanded={isAlertPanelExpanded}
                 onToggleExpand={() => setIsAlertPanelExpanded(!isAlertPanelExpanded)}
+                municipioId={selectedNetworkId}
               />
             </div>
 

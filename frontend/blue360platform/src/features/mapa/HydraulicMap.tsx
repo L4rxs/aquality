@@ -8,6 +8,8 @@ import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useAnomalias } from "@/hooks/useAnomalias";
+import { useEstadoRed } from "@/hooks/useEstadoRed";
+import { useScenarioStore } from "@/store/scenarioStore";
 import { useAnomaliesLayer } from "./hooks/useAnomaliesLayer";
 import { generateMapIcons } from "@/lib/maplibre/iconGenerator";
 import {
@@ -37,8 +39,12 @@ export default function HydraulicMap() {
   // Consultar anomalías hidráulicas activas
   const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
 
+  // Estado de la red en la fecha/hora del calendario (histórico o pronóstico)
+  const { simulationDate, simulationHour } = useScenarioStore();
+  const { data: estadoRed } = useEstadoRed(selectedNetworkId || 1, simulationDate, simulationHour);
+
   // Hook especializado para la capa dinámica de anomalías interactiva (SRP)
-  useAnomaliesLayer(mapInstance, anomalias);
+  useAnomaliesLayer(mapInstance, anomalias, estadoRed);
 
   useEffect(() => {
     if (!mapContainerRef.current) return;

@@ -3,6 +3,19 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/).
 Versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Added
+- **Pronóstico de red para el calendario del mapa**: tarea `generar_pronostico_red` (cada 3h y tras subir una red) que corre EPANET 7 días hacia el futuro con la demanda prevista por N-HiTS y guarda el estado por nodo en `pronosticos_red` (migración 018). Endpoint `GET /api/v1/pronostico/estado-red` (histórico si la hora ya pasó, pronóstico si es futura) y `POST /api/v1/pronostico/generar`. El mapa colorea los nodos con la presión de la hora elegida y muestra si es histórico o pronóstico.
+- **Predicciones N-HiTS persistidas**: tarea horaria `predecir_demanda_nhits` escribe `predicciones_demanda`; el entrenamiento calcula `mape_val` con validación de 24h.
+
+### Fixed
+- Dashboard en 0: STUMPY ahora registra `detecciones_anomalias` (con severidad real), N-HiTS guarda MAPE y predicciones, el timeline usa la red seleccionada.
+- Patrones de demanda alineados con la hora real (`pattern_start`): antes cada corrida horaria agregaba siempre el valor de la hora 23 del patrón y la serie quedaba plana.
+- STUMPY y N-HiTS separan series por (municipio, nodo): redes distintas pueden repetir IDs.
+- `016` idempotente; `run-migrations.sh` incluye 014/016/018.
+- `pyarrow<21`: con pandas 2.1.3 (numpy<2) un build nuevo dejaba neuralforecast sin importar; los imports de IA ya no se apagan en cadena.
+
 ## [10.6.0] - 2026-07-21
 
 ### Added

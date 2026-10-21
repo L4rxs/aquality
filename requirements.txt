@@ -40,6 +40,9 @@ python-multipart==0.0.6
 
 # === FASE 5: IA Predictiva ===
 neuralforecast>=1.6.0
+# pandas 2.1.3 fija numpy<2 y pyarrow>=21 exige numpy>=2: sin este tope
+# neuralforecast no importa en builds nuevos y N-HiTS nunca entrena
+pyarrow>=14,<21
 stumpy>=1.12.0
 utilsforecast>=0.1.0
 scikit-learn>=1.3.0

@@ -76,6 +76,13 @@ def run_red_upload_pipeline(
             if not sim_result.get("success", False):
                 raise Exception(f"Error simulando red: {sim_result.get('error', 'Error desconocido')}")
 
+            # 4b. Encolar balance y pronóstico ya: sin esto la red nueva muestra
+            # IANC 0 y calendario vacío hasta el siguiente ciclo del beat.
+            from api.tasks.balance_tasks import calcular_balance_hidrico
+            from api.tasks.forecast_tasks import generar_pronostico_red
+            calcular_balance_hidrico.delay()
+            generar_pronostico_red.delay(municipio_id)
+
             # 5. Si activar_ia, encolar preparación IA
             if activar_ia:
                 update_db_state('IN_PROGRESS', 'Preparando IA con histórico simulado', 80)

@@ -5,6 +5,44 @@ import React, { useState, useEffect } from "react";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { ChevronLeft, ChevronRight, ChevronDown, Calendar as CalendarIcon } from "lucide-react";
 import { useScenarioStore } from "@/store/scenarioStore";
+import { useMapStore } from "@/store/mapStore";
+import { useEstadoRed, EstadoRed } from "@/hooks/useEstadoRed";
+
+// Píldora de modo: deja claro si el mapa muestra historia simulada o pronóstico
+function ModoEstadoPill({ estado }: { estado: EstadoRed | null | undefined }) {
+  if (estado === undefined) return null;
+
+  let etiqueta = "SIN DATOS";
+  let clases = "bg-[#373A4F] text-white/60";
+  let detalle = "No hay resultados para esta hora";
+
+  if (estado && !estado.sin_datos) {
+    if (estado.modo === "pronostico") {
+      const nhits = estado.resumen?.nodos_con_nhits ?? 0;
+      etiqueta = nhits > 0 ? "PRONÓSTICO · N-HiTS" : "PRONÓSTICO · PATRÓN";
+      clases = "bg-[#06B6D4]/20 text-[#67E8F9] border border-[#06B6D4]/40";
+      detalle = `EPANET con demanda ${nhits > 0 ? `N-HiTS en ${nhits} nodos` : "del patrón del modelo"}`
+        + (estado.generado_en ? ` · generado ${new Date(estado.generado_en).toLocaleString("es-CO")}` : "");
+    } else {
+      etiqueta = "HISTÓRICO";
+      clases = "bg-[#373A4F] text-white";
+      detalle = "Resultado de la simulación horaria";
+    }
+  } else if (estado && estado.modo === "pronostico") {
+    detalle = estado.pronostico_hasta
+      ? `Pronóstico disponible hasta ${new Date(estado.pronostico_hasta).toLocaleString("es-CO")}`
+      : "Aún no se ha generado el pronóstico de esta red";
+  }
+
+  return (
+    <div
+      title={detalle}
+      className={`flex items-center px-3 h-8 rounded-md text-[10px] font-bold tracking-widest shadow-lg ${clases}`}
+    >
+      {etiqueta}
+    </div>
+  );
+}
 
 // Utilidad para dar formato a la fecha
 const formatDate = (dateStr: string | undefined) => {
@@ -29,6 +67,8 @@ const formatDate = (dateStr: string | undefined) => {
 
 export default function MapTimeline() {
   const { simulationDate, simulationHour, setSimulationDate, setSimulationHour } = useScenarioStore();
+  const selectedNetworkId = useMapStore((state) => state.selectedNetworkId) ?? 1;
+  const { data: estadoRed } = useEstadoRed(selectedNetworkId, simulationDate, simulationHour);
   const [showCalendar, setShowCalendar] = useState(false);
   const getSafeDate = (d: string) => {
     const parsed = new Date(d);
@@ -154,6 +194,8 @@ export default function MapTimeline() {
         >
           <ChevronRight size={16} strokeWidth={3} />
         </button>
+
+        <ModoEstadoPill estado={estadoRed} />
         
       </div>
 
