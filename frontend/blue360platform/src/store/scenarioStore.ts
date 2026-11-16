@@ -33,7 +33,7 @@ export const useScenarioStore = create<ScenarioState>()(
       isDeltaActive: false,
       
       // Fecha por defecto: hoy
-      simulationDate: new Date().toISOString().split("T")[0],
+      simulationDate: new Date().toLocaleDateString("en-CA"), // fecha local (YYYY-MM-DD), no UTC
       simulationHour: 720, // 12:00 PM (en minutos)
 
       setActiveScenarioId: (id) => set({ activeScenarioId: id }),

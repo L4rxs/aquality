@@ -2,7 +2,7 @@
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import React, { useState } from "react";
-import FloatingPanel from "@/components/scada/FloatingPanel";
+import ModulePanel from "@/components/layout/ModulePanel";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import ShutdownSelector, { PipelineInfo } from "./ShutdownSelector";
 import ShutdownResults from "./ShutdownResults";
@@ -77,7 +77,7 @@ export default function ShutdownPanel({
         (v) => `
         <li style="margin-bottom: 6px;">
           <strong>Válvula ${v.id}</strong> (En extremo de tramo ${v.pipeId}, conectada a nodo <strong>${v.nodoId}</strong>) - 
-          <span style="font-weight: bold; color: ${v.confirmado ? "#10B981" : "#d97706"};">
+          <span style="font-weight: bold; color: ${v.confirmado ? "#A8AFB7" : "#F2B233"};">
             [${v.confirmado ? "✓ MANIOBRA PROGRAMADA" : "⚠ PENDIENTE DE CIERRE"}]
           </span>
         </li>`
@@ -90,9 +90,9 @@ export default function ShutdownPanel({
         (n) => `
         <tr style="border-bottom: 1px solid #e5e7eb;">
           <td style="padding: 8px; font-family: monospace; font-weight: bold;">${n.id}</td>
-          <td style="padding: 8px; text-align: center; color: #4b5563;">${n.presionBase} mca</td>
+          <td style="padding: 8px; text-align: center; color: #4A5159;">${n.presionBase} mca</td>
           <td style="padding: 8px; text-align: center; font-weight: bold;">${n.presionShutdown} mca</td>
-          <td style="padding: 8px; text-align: right; font-weight: bold; color: ${n.tipo === "afectado" ? "#ef4444" : "#f59e0b"};">
+          <td style="padding: 8px; text-align: right; font-weight: bold; color: ${n.tipo === "afectado" ? "#FF4D4D" : "#F2B233"};">
             ${n.tipo === "afectado" ? "SUSPENDIDO (SIN AGUA)" : "BAJA PRESIÓN"}
           </td>
         </tr>`
@@ -104,21 +104,21 @@ export default function ShutdownPanel({
         <head>
           <title>Orden de Trabajo ${numOrder} - Blue360</title>
           <style>
-            body { font-family: 'Segoe UI', Arial, sans-serif; color: #1f2937; margin: 40px; }
-            .header { border-bottom: 2px solid #EF4444; padding-bottom: 14px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; }
-            .logo { font-size: 22px; font-weight: bold; color: #EF4444; }
-            .meta { font-size: 11px; color: #6b7280; margin-top: 4px; }
-            .title { font-size: 16px; font-weight: bold; color: #111827; }
+            body { font-family: 'Segoe UI', Arial, sans-serif; color: #23272B; margin: 40px; }
+            .header { border-bottom: 2px solid #FF4D4D; padding-bottom: 14px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; }
+            .logo { font-size: 22px; font-weight: bold; color: #FF4D4D; }
+            .meta { font-size: 11px; color: #868E97; margin-top: 4px; }
+            .title { font-size: 16px; font-weight: bold; color: #1B1E21; }
             .section { margin-bottom: 24px; }
-            .section-title { font-size: 13px; font-weight: bold; color: #EF4444; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; margin-bottom: 12px; text-transform: uppercase; }
+            .section-title { font-size: 13px; font-weight: bold; color: #FF4D4D; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; margin-bottom: 12px; text-transform: uppercase; }
             .metrics { display: flex; gap: 16px; margin-bottom: 20px; }
-            .metric-card { flex: 1; padding: 12px; border: 1px solid #e5e7eb; border-radius: 8px; background: #f9fafb; text-align: center; }
-            .metric-val { font-size: 18px; font-weight: bold; color: #ef4444; }
-            .metric-lbl { font-size: 9px; color: #6b7280; text-transform: uppercase; margin-top: 4px; }
+            .metric-card { flex: 1; padding: 12px; border: 1px solid #e5e7eb; border-radius: 8px; background: #E8EAEC; text-align: center; }
+            .metric-val { font-size: 18px; font-weight: bold; color: #FF4D4D; }
+            .metric-lbl { font-size: 9px; color: #868E97; text-transform: uppercase; margin-top: 4px; }
             ul { padding-left: 20px; font-size: 12px; line-height: 1.6; }
             table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 10px; }
             th { background: #f3f4f6; padding: 8px; border: 1px solid #e5e7eb; font-weight: bold; text-align: left; }
-            .footer { margin-top: 40px; font-size: 10px; color: #9ca3af; text-align: center; border-top: 1px solid #e5e7eb; padding-top: 10px; }
+            .footer { margin-top: 40px; font-size: 10px; color: #A8AFB7; text-align: center; border-top: 1px solid #e5e7eb; padding-top: 10px; }
           </style>
         </head>
         <body>
@@ -161,7 +161,7 @@ export default function ShutdownPanel({
 
           <div class="section">
             <div class="section-title">Plan de Maniobra: Cierre de Válvulas</div>
-            <p style="font-size: 11px; color: #4b5563; margin: 0 0 10px 0;">
+            <p style="font-size: 11px; color: #4A5159; margin: 0 0 10px 0;">
               Cierre las siguientes válvulas de aislamiento virtual para despresurizar y cortar el flujo en el tramo burst:
             </p>
             <ul style="margin: 0; padding-left: 20px;">
@@ -181,16 +181,16 @@ export default function ShutdownPanel({
                 </tr>
               </thead>
               <tbody>
-                ${nodesHtml.length > 0 ? nodesHtml : '<tr><td colspan="4" style="text-align:center; padding:12px; color: #10b981; font-weight:bold;">¡Ningún nodo residencial afectado! Red robusta con servicio alternativo.</td></tr>'}
+                ${nodesHtml.length > 0 ? nodesHtml : '<tr><td colspan="4" style="text-align:center; padding:12px; color: #A8AFB7; font-weight:bold;">¡Ningún nodo residencial afectado! Red robusta con servicio alternativo.</td></tr>'}
               </tbody>
             </table>
           </div>
 
           <div style="margin-top: 50px; display: flex; justify-content: space-between; font-size: 11px;">
-            <div style="border-top: 1px solid #9ca3af; width: 180px; text-align: center; padding-top: 8px;">
+            <div style="border-top: 1px solid #A8AFB7; width: 180px; text-align: center; padding-top: 8px;">
               Firma Director de Operación
             </div>
-            <div style="border-top: 1px solid #9ca3af; width: 180px; text-align: center; padding-top: 8px;">
+            <div style="border-top: 1px solid #A8AFB7; width: 180px; text-align: center; padding-top: 8px;">
               Firma Coordinador de Cuadrilla
             </div>
           </div>
@@ -212,8 +212,8 @@ export default function ShutdownPanel({
   };
 
   return (
-    <FloatingPanel
-      title="Watermain Shutdown"
+    <ModulePanel
+      title="Cierre de tuberías"
       initialPosition={{ x: 60, y: 70 }}
       width={400}
       height={520}
@@ -229,8 +229,8 @@ export default function ShutdownPanel({
 
         {/* Resultados y lista virtualizada */}
         {isLoading ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-[#9CA3AF]">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#EF4444] border-t-transparent mb-3" />
+          <div className="flex-1 flex flex-col items-center justify-center text-fg-muted">
+            <div className="h-6 w-6 animate-spin rounded-full border-2 border-status-alarm border-t-transparent mb-3" />
             <span className="text-xs">Inicializando motor de simulación local (WASM)...</span>
           </div>
         ) : (
@@ -249,13 +249,13 @@ export default function ShutdownPanel({
           <button
             type="button"
             onClick={handleGenerateWorkOrder}
-            className="w-full py-2.5 rounded-lg font-bold text-xs uppercase text-[#111827] bg-[#F9FAFB] hover:bg-[#E5E7EB] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md"
+            className="w-full py-2.5 rounded-lg font-bold text-xs text-surface-card bg-fg hover:bg-[#E5E7EB] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             <FileText className="h-3.5 w-3.5" />
             Generar Orden de Trabajo (PDF)
           </button>
         )}
       </div>
-    </FloatingPanel>
+    </ModulePanel>
   );
 }

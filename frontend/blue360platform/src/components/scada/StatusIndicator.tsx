@@ -14,23 +14,23 @@ type StatusIndicatorProps = {
 
 const statusConfig = {
   normal: {
-    color: "bg-[#10B981]",
-    pulse: "bg-[#10B981]/40",
+    color: "bg-fg",
+    pulse: "bg-fg/40",
     label: "Normal",
   },
   warning: {
-    color: "bg-[#F59E0B]",
-    pulse: "bg-[#F59E0B]/40",
+    color: "bg-status-warning",
+    pulse: "bg-status-warning/40",
     label: "Advertencia",
   },
   alarm: {
-    color: "bg-[#EF4444]",
-    pulse: "bg-[#EF4444]/40",
+    color: "bg-status-alarm",
+    pulse: "bg-status-alarm/40",
     label: "Alarma",
   },
   offline: {
-    color: "bg-[#6B7280]",
-    pulse: "bg-[#6B7280]/20",
+    color: "bg-fg-subtle",
+    pulse: "bg-fg-subtle/20",
     label: "Desconectado",
   },
 };
@@ -50,13 +50,13 @@ export default function StatusIndicator({
       <div className="relative flex h-3 w-3 items-center justify-center">
         {/* Halo animado con ping únicamente para estados activos de alarma o warning */}
         {(status === "alarm" || status === "warning") && (
-          <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${config.pulse}`} />
+          <span className={`absolute inline-flex h-full w-full  rounded-full opacity-75 ${config.pulse}`} />
         )}
         {/* Círculo LED interno */}
-        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${config.color} border border-black/10`} />
+        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${config.color} border border-surface-base/10`} />
       </div>
       {showLabel && (
-        <span className="text-xs font-semibold text-[#F9FAFB] tracking-wide">
+        <span className="text-xs font-semibold text-fg">
           {displayLabel}
         </span>
       )}
@@ -70,7 +70,7 @@ export default function StatusIndicator({
         <TooltipTrigger>
           <div className="cursor-help">{indicatorNode}</div>
         </TooltipTrigger>
-        <TooltipContent className="bg-[#1F2937] text-[#F9FAFB] border border-white/10 text-xs px-2 py-1.5 shadow-lg backdrop-blur-md">
+        <TooltipContent className="bg-surface-raised text-fg border border-fg/10 text-xs px-2 py-1.5">
           <p>{tooltipText}</p>
         </TooltipContent>
       </Tooltip>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import FloatingPanel from "@/components/scada/FloatingPanel";
+import ModulePanel from "@/components/layout/ModulePanel";
 import { useAnomalias, Anomalia } from "@/hooks/useAnomalias";
 import AnomalyTable from "./AnomalyTable";
 import MatrixProfileChart from "./MatrixProfileChart";
@@ -84,14 +84,14 @@ export default function AnomalyDashboard() {
 
     // Onda expansiva de neón (ping)
     const wave = document.createElement("div");
-    const severityColor = anomaly.severidad === "critical" ? "#EF4444" : anomaly.severidad === "warning" ? "#F59E0B" : "#9CA3AF";
-    wave.className = "absolute w-10 h-10 rounded-full border-2 animate-ping opacity-75";
+    const severityColor = anomaly.severidad === "critical" ? "#FF4D4D" : anomaly.severidad === "warning" ? "#F2B233" : "#A8AFB7";
+    wave.className = "absolute w-10 h-10 rounded-full border-2  opacity-75";
     wave.style.borderColor = severityColor;
     wave.style.backgroundColor = `${severityColor}1A`; // Opacidad 10%
 
     // Punto central incandescente
     const dot = document.createElement("div");
-    dot.className = "w-4.5 h-4.5 rounded-full border-2 border-white shadow-lg";
+    dot.className = "w-4.5 h-4.5 rounded-full border-2 border-white ";
     dot.style.backgroundColor = severityColor;
     dot.style.boxShadow = `0 0 14px ${severityColor}, 0 0 4px ${severityColor}`;
 
@@ -110,23 +110,23 @@ export default function AnomalyDashboard() {
   };
 
   return (
-    <FloatingPanel
-      title="Consola STUMPY: Detección de Anomalías Transitorias"
+    <ModulePanel
+      title="Anomalías"
       width={1050}
       height={580}
       initialPosition={{ x: 40, y: 70 }}
-      className="border-white/10"
+      className="border-fg/10"
     >
       <div className="flex flex-col gap-4 h-full">
         {/* Cabecera interna del Cockpit STUMPY */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-white/5 pb-3">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-fg/5 pb-3">
           <div>
-            <h2 className="text-sm font-bold text-[#F9FAFB] tracking-tight uppercase flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[#EF4444] animate-pulse"></span>
-              Alertas de Red en Cereté
+            <h2 className="text-sm font-bold text-fg tracking-tight flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-status-alarm animate-pulse"></span>
+              Anomalías detectadas
             </h2>
-            <p className="text-[10px] text-[#9CA3AF] mt-0.5">
-              Análisis predictivo de perfiles de discordancia sobre transitorios hidráulicos de presión.
+            <p className="text-xs text-fg-muted mt-0.5">
+              Transitorios de presión que se salen del patrón habitual de cada nodo.
             </p>
           </div>
 
@@ -134,7 +134,7 @@ export default function AnomalyDashboard() {
           <button
             onClick={handleRefresh}
             disabled={isRefreshing}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/5 hover:bg-white/10 text-xs font-semibold text-[#9CA3AF] hover:text-[#F9FAFB] border border-white/5 disabled:opacity-50 transition-all select-none"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-fg/5 hover:bg-fg/10 text-xs font-semibold text-fg-muted hover:text-fg border border-fg/5 disabled:opacity-50 transition-all select-none"
           >
             <RefreshCw className={`h-3 w-3 ${isRefreshing ? "animate-spin" : ""}`} />
             Actualizar
@@ -144,81 +144,81 @@ export default function AnomalyDashboard() {
         {/* Bloque 1: Resumen de Contadores de Severidad */}
         <div className="grid grid-cols-3 gap-4 select-none">
           {/* Contador Alta */}
-          <div className="bg-[#EF4444]/5 border border-[#EF4444]/15 rounded-xl px-4 py-2.5 flex items-center justify-between transition-all hover:bg-[#EF4444]/10 hover:border-[#EF4444]/25">
+          <div className="bg-status-alarm/5 border border-status-alarm/15 rounded-lg px-4 py-2.5 flex items-center justify-between transition-all hover:bg-status-alarm/10 hover:border-status-alarm/25">
             <div className="flex items-center gap-3">
-              <div className="p-1.5 rounded-lg bg-[#EF4444]/10 text-[#EF4444]">
+              <div className="p-1.5 rounded-lg bg-status-alarm/10 text-status-alarm">
                 <AlertOctagon className="h-4.5 w-4.5" />
               </div>
               <div className="flex flex-col">
-                <span className="text-[9px] font-bold text-[#9CA3AF] uppercase">Severidad Alta</span>
-                <span className="text-[10px] text-[#EF4444] font-semibold mt-0.5">Críticas / Roturas</span>
+                <span className="text-xs font-bold text-fg-muted">Severidad Alta</span>
+                <span className="text-xs text-status-alarm font-semibold mt-0.5">Críticas / Roturas</span>
               </div>
             </div>
-            <span className="text-xl font-bold font-mono text-[#EF4444] tabular-nums">
+            <span className="text-xl font-bold tabular-nums text-status-alarm tabular-nums">
               {isLoading ? "..." : counters.alta}
             </span>
           </div>
 
           {/* Contador Media */}
-          <div className="bg-[#F59E0B]/5 border border-[#F59E0B]/15 rounded-xl px-4 py-2.5 flex items-center justify-between transition-all hover:bg-[#F59E0B]/10 hover:border-[#F59E0B]/25">
+          <div className="bg-status-warning/5 border border-status-warning/15 rounded-lg px-4 py-2.5 flex items-center justify-between transition-all hover:bg-status-warning/10 hover:border-status-warning/25">
             <div className="flex items-center gap-3">
-              <div className="p-1.5 rounded-lg bg-[#F59E0B]/10 text-[#F59E0B]">
+              <div className="p-1.5 rounded-lg bg-status-warning/10 text-status-warning">
                 <AlertTriangle className="h-4.5 w-4.5" />
               </div>
               <div className="flex flex-col">
-                <span className="text-[9px] font-bold text-[#9CA3AF] uppercase">Severidad Media</span>
-                <span className="text-[10px] text-[#F59E0B] font-semibold mt-0.5">Desviación Demanda</span>
+                <span className="text-xs font-bold text-fg-muted">Severidad Media</span>
+                <span className="text-xs text-status-warning font-semibold mt-0.5">Desviación Demanda</span>
               </div>
             </div>
-            <span className="text-xl font-bold font-mono text-[#F59E0B] tabular-nums">
+            <span className="text-xl font-bold tabular-nums text-status-warning tabular-nums">
               {isLoading ? "..." : counters.media}
             </span>
           </div>
 
           {/* Contador Baja */}
-          <div className="bg-[#6B7280]/5 border border-white/5 rounded-xl px-4 py-2.5 flex items-center justify-between transition-all hover:bg-white/5 hover:border-white/10">
+          <div className="bg-fg-subtle/5 border border-fg/5 rounded-lg px-4 py-2.5 flex items-center justify-between transition-all hover:bg-fg/5 hover:border-fg/10">
             <div className="flex items-center gap-3">
-              <div className="p-1.5 rounded-lg bg-white/5 text-[#9CA3AF]">
+              <div className="p-1.5 rounded-lg bg-fg/5 text-fg-muted">
                 <Info className="h-4.5 w-4.5" />
               </div>
               <div className="flex flex-col">
-                <span className="text-[9px] font-bold text-[#9CA3AF] uppercase">Severidad Leve</span>
-                <span className="text-[10px] text-[#9CA3AF] font-semibold mt-0.5">Inestabilidad / Pompa</span>
+                <span className="text-xs font-bold text-fg-muted">Severidad Leve</span>
+                <span className="text-xs text-fg-muted font-semibold mt-0.5">Inestabilidad / Pompa</span>
               </div>
             </div>
-            <span className="text-xl font-bold font-mono text-[#F9FAFB] tabular-nums">
+            <span className="text-xl font-bold tabular-nums text-fg tabular-nums">
               {isLoading ? "..." : counters.baja}
             </span>
           </div>
         </div>
 
         {/* Bloque 2: Contenido Principal */}
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-[1.1fr_1fr] gap-4 min-h-0">
+        <div className="flex-1 grid grid-cols-1 grid-rows-[minmax(200px,1fr)_minmax(260px,1.2fr)] gap-4 min-h-0">
           {/* Estado de Carga */}
           {isLoading && (
-            <div className="col-span-2 flex flex-col justify-center items-center h-[280px] gap-3 bg-[#0A0E1A]/10 border border-white/5 rounded-xl">
-              <div className="h-6 w-6 border-2 border-[#06B6D4] border-t-transparent rounded-full animate-spin"></div>
-              <span className="text-xs text-[#9CA3AF] font-mono">Consumiendo alertas STUMPY transitorias...</span>
+            <div className="col-span-2 flex flex-col justify-center items-center h-[280px] gap-3 bg-surface-base/10 border border-fg/5 rounded-lg">
+              <div className="h-6 w-6 border-2 border-steel border-t-transparent rounded-full animate-spin"></div>
+              <span className="text-xs text-fg-muted tabular-nums">Consumiendo alertas STUMPY transitorias...</span>
             </div>
           )}
 
           {/* Estado de Error */}
           {!isLoading && isError && (
-            <div className="col-span-2 flex flex-col justify-center items-center h-[280px] gap-2.5 bg-[#EF4444]/5 border border-[#EF4444]/15 rounded-xl">
-              <AlertTriangle className="h-8 w-8 text-[#EF4444]" />
-              <span className="text-xs text-[#F9FAFB] font-bold">Error de sincronización con el servidor</span>
-              <p className="text-[10px] text-[#9CA3AF] text-center max-w-sm leading-relaxed px-4">
-                No se pudo establecer conexión con los Matrix Profiles en tiempo real. Intente refrescar manualmente.
+            <div className="col-span-2 flex flex-col justify-center items-center h-[280px] gap-2.5 bg-status-alarm/5 border border-status-alarm/15 rounded-lg">
+              <AlertTriangle className="h-8 w-8 text-status-alarm" />
+              <span className="text-xs text-fg font-bold">Error de sincronización con el servidor</span>
+              <p className="text-xs text-fg-muted text-center max-w-sm leading-relaxed px-4">
+                No se pudo conectar con el detector de anomalías. Intente refrescar manualmente.
               </p>
             </div>
           )}
 
           {/* Estado vacío cuando no hay alertas en absoluto */}
           {!isLoading && !isError && anomalias.length === 0 && (
-            <div className="col-span-2 flex flex-col justify-center items-center h-[280px] gap-2 bg-[#0A0E1A]/10 border border-white/5 rounded-xl">
+            <div className="col-span-2 flex flex-col justify-center items-center h-[280px] gap-2 bg-surface-base/10 border border-fg/5 rounded-lg">
               <span className="text-2xl">🎉</span>
-              <span className="text-xs text-[#10B981] font-bold">Red Hidráulica Estable</span>
-              <p className="text-[10px] text-[#9CA3AF] mt-0.5">
+              <span className="text-xs text-fg font-bold">Red Hidráulica Estable</span>
+              <p className="text-xs text-fg-muted mt-0.5">
                 No se detectaron transitorios ni anomalías de presión en las últimas 24 horas.
               </p>
             </div>
@@ -238,23 +238,23 @@ export default function AnomalyDashboard() {
               </div>
 
               {/* Columna Derecha: Gráfico de Matrix Profiles */}
-              <div className="min-h-0 h-full flex flex-col bg-[#0A0E1A]/20 border border-white/5 rounded-xl p-3 overflow-hidden justify-between">
+              <div className="min-h-0 h-full flex flex-col bg-surface-base/20 border border-fg/5 rounded-lg p-3 overflow-hidden justify-between">
                 <div className="flex-1 min-h-[240px] h-full overflow-hidden">
                   <MatrixProfileChart nodoId={selectedNodoId} />
                 </div>
                 {/* Atributos informativos del nodo seleccionado */}
-                <div className="mt-2 pt-2 border-t border-white/5 flex justify-between items-center text-[10px] text-[#9CA3AF] font-mono select-none px-1">
+                <div className="mt-2 pt-2 border-t border-fg/5 flex justify-between items-center text-xs text-fg-muted tabular-nums select-none px-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#06B6D4]"></span>
+                    <span className="h-1.5 w-1.5 rounded-full bg-steel"></span>
                     <span>Nodo: <b>{selectedNodoId}</b></span>
                   </div>
-                  <span>Umbrales: Warn &gt; 3.0 | Alarm &gt; 6.0</span>
+                  <span>Umbrales: advertencia sobre 3,0 · alarma sobre 6,0</span>
                 </div>
               </div>
             </>
           )}
         </div>
       </div>
-    </FloatingPanel>
+    </ModulePanel>
   );
 }

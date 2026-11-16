@@ -90,11 +90,11 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
       pulseContainer.className = "relative w-10 h-10 flex items-center justify-center pointer-events-none";
 
       const wave = document.createElement("div");
-      wave.className = "absolute w-10 h-10 rounded-full border-2 border-[#3B82F6] bg-[#3B82F6]/10 animate-ping opacity-75";
+      wave.className = "absolute w-10 h-10 rounded-full border-2 border-status-info bg-status-info/10  opacity-75";
 
       const dot = document.createElement("div");
-      dot.className = "w-4.5 h-4.5 rounded-full border-2 border-white bg-[#3B82F6] shadow-lg";
-      dot.style.boxShadow = "0 0 14px #3B82F6, 0 0 4px #3B82F6";
+      dot.className = "w-4.5 h-4.5 rounded-full border-2 border-white bg-status-info ";
+      dot.style.boxShadow = "0 0 14px #8FB8DE, 0 0 4px #8FB8DE";
 
       pulseContainer.appendChild(wave);
       pulseContainer.appendChild(dot);
@@ -128,27 +128,27 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between px-3.5 py-1.5 rounded-lg bg-[#0A0E1A]/60 border border-white/10 text-xs font-semibold text-[#F9FAFB] hover:border-white/20 hover:bg-[#0A0E1A]/80 transition-all cursor-pointer shadow-md"
+        className="w-full flex items-center justify-between px-3.5 py-1.5 rounded-lg bg-surface-base/60 border border-fg/10 text-xs font-semibold text-fg hover:border-fg/20 hover:bg-surface-base/80 transition-all cursor-pointer"
       >
         <div className="flex items-center gap-2 truncate">
-          <MapPin className="h-4 w-4 text-[#3B82F6] shrink-0" />
+          <MapPin className="h-4 w-4 text-status-info shrink-0" />
           <span className="truncate">
             {activeNode.id} - {activeNode.description.split(" - ")[0]}
           </span>
         </div>
-        <ChevronsUpDown className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" />
+        <ChevronsUpDown className="h-3.5 w-3.5 text-fg-muted shrink-0" />
       </button>
 
       {/* Menú Desplegable Flotante de Vidrio Esmerilado (Glassmorphism - R13) */}
       {isOpen && (
-        <div className="absolute left-0 mt-1.5 w-full z-50 rounded-xl border border-white/10 bg-[#111827]/95 shadow-2xl backdrop-blur-md overflow-hidden animate-fade-in p-1">
+        <div className="absolute left-0 mt-1.5 w-full z-50 rounded-lg border border-fg/10 bg-surface-card/95 overflow-hidden animate-fade-in p-1">
           <Command className="bg-transparent border-none text-xs">
             <CommandInput 
               placeholder="Buscar ID de nodo o zona..." 
-              className="bg-[#0A0E1A]/40 border border-white/5 text-xs text-[#F9FAFB] focus:border-[#3B82F6]/50"
+              className="bg-surface-base/40 border border-fg/5 text-xs text-fg focus:border-status-info/50"
             />
             <CommandList className="max-h-56 mt-1.5">
-              <CommandEmpty className="text-[10px] text-[#9CA3AF] py-3 text-center">
+              <CommandEmpty className="text-xs text-fg-muted py-3 text-center">
                 Ningún nodo coincide con la búsqueda
               </CommandEmpty>
               <CommandGroup>
@@ -157,18 +157,18 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
                     key={node.id}
                     value={`${node.id} ${node.description}`}
                     onSelect={() => handleSelect(node.id)}
-                    className="flex items-center justify-between px-2.5 py-2 hover:bg-white/5 rounded-lg cursor-pointer text-xs transition-colors data-selected:bg-white/5 data-selected:text-[#F9FAFB] text-[#E5E7EB]"
+                    className="flex items-center justify-between px-2.5 py-2 hover:bg-fg/5 rounded-lg cursor-pointer text-xs transition-colors data-selected:bg-fg/5 data-selected:text-fg text-[#E5E7EB]"
                   >
                     <div className="flex flex-col gap-0.5 truncate">
-                      <span className="font-mono font-bold text-[#F9FAFB]">
+                      <span className="tabular-nums font-bold text-fg">
                         {node.id} ({node.type})
                       </span>
-                      <span className="text-[10px] text-[#9CA3AF] truncate">
+                      <span className="text-xs text-fg-muted truncate">
                         {node.description}
                       </span>
                     </div>
                     {selectedNodeId === node.id && (
-                      <Check className="h-4 w-4 text-[#3B82F6] shrink-0" />
+                      <Check className="h-4 w-4 text-status-info shrink-0" />
                     )}
                   </CommandItem>
                 ))}

@@ -1,204 +1,204 @@
 "use client";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import React, { useState, useEffect } from "react";
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { ChevronLeft, ChevronRight, ChevronDown, Calendar as CalendarIcon } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Play, Pause, SkipBack, SkipForward } from "lucide-react";
 import { useScenarioStore } from "@/store/scenarioStore";
+import { useMapStore } from "@/store/mapStore";
+import { useAnomalias } from "@/hooks/useAnomalias";
 
-// Utilidad para dar formato a la fecha
-const formatDate = (dateStr: string | undefined) => {
-  if (!dateStr) return "Fecha Inválida";
-  try {
-    const options: Intl.DateTimeFormatOptions = { 
-      weekday: 'long', 
-      year: 'numeric', 
-      month: '2-digit', 
-      day: '2-digit' 
-    };
-    const d = new Date(dateStr + "T00:00:00"); // forzar UTC local
-    if (isNaN(d.getTime())) return "Fecha Inválida";
-    const formatted = d.toLocaleDateString('es-ES', options);
-    // Ejemplo: "martes, 02/06/2026" -> Capitalizar
-    return formatted.charAt(0).toUpperCase() + formatted.slice(1);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  } catch (e) {
-    return "Fecha Inválida";
-  }
+const MINUTOS_DIA = 1440;
+const PASO_REPRODUCCION_MIN = 10;
+const INTERVALO_REPRODUCCION_MS = 400;
+
+const hoyLocal = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD en hora local
+const minutosAhora = () => {
+  const d = new Date();
+  return d.getHours() * 60 + d.getMinutes();
 };
 
+const hhmm = (minutos: number) => {
+  const m = Math.min(MINUTOS_DIA, Math.max(0, Math.round(minutos)));
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
+
+const HORAS = [0, 3, 6, 9, 12, 15, 18, 21, 24];
+
+/**
+ * Línea de tiempo del día, acoplada al borde inferior de la vista de mapa.
+ * Mueve la hora de simulación: el mapa, las alarmas y los conteos reflejan ese instante.
+ * La hora es la local del puesto (hora de Colombia, COT).
+ */
 export default function MapTimeline() {
   const { simulationDate, simulationHour, setSimulationDate, setSimulationHour } = useScenarioStore();
-  const [showCalendar, setShowCalendar] = useState(false);
-  const getSafeDate = (d: string) => {
-    const parsed = new Date(d);
-    return isNaN(parsed.getTime()) ? new Date() : parsed;
+  const selectedNetworkId = useMapStore((s) => s.selectedNetworkId);
+  const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
+  const [reproduciendo, setReproduciendo] = useState(false);
+
+  // Reproducción: avanza la hora hasta el final del día y se detiene
+  useEffect(() => {
+    if (!reproduciendo) return;
+    const id = setInterval(() => {
+      const actual = useScenarioStore.getState().simulationHour;
+      if (actual >= MINUTOS_DIA) {
+        setReproduciendo(false);
+        return;
+      }
+      setSimulationHour(Math.min(MINUTOS_DIA, actual + PASO_REPRODUCCION_MIN));
+    }, INTERVALO_REPRODUCCION_MS);
+    return () => clearInterval(id);
+  }, [reproduciendo, setSimulationHour]);
+
+  // Alarmas ocurridas en la fecha mostrada, en su minuto del día
+  const marcas = useMemo(() => {
+    if (!anomalias) return [];
+    return anomalias
+      .map((a) => {
+        const d = new Date(a.creada_en);
+        return {
+          id: a.id,
+          severidad: a.severidad,
+          fecha: d.toLocaleDateString("en-CA"),
+          minuto: d.getHours() * 60 + d.getMinutes(),
+          titulo: `${hhmm(d.getHours() * 60 + d.getMinutes())} · ${a.nodo_id}`,
+        };
+      })
+      .filter((m) => m.fecha === simulationDate);
+  }, [anomalias, simulationDate]);
+
+  const irAhora = () => {
+    setReproduciendo(false);
+    setSimulationDate(hoyLocal());
+    setSimulationHour(minutosAhora());
   };
-  const [currentMonth, setCurrentMonth] = useState(getSafeDate(simulationDate || new Date().toISOString()));
 
-  // Generar calendario
-  const getDaysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
-  const getFirstDayOfMonth = (year: number, month: number) => {
-    const day = new Date(year, month, 1).getDay();
-    return day === 0 ? 6 : day - 1; // Ajustar para que Lunes sea 0
+  const paso = (delta: number) => {
+    setReproduciendo(false);
+    setSimulationHour(Math.min(MINUTOS_DIA, Math.max(0, simulationHour + delta)));
   };
 
-  const daysInMonth = getDaysInMonth(currentMonth.getFullYear(), currentMonth.getMonth());
-  const firstDay = getFirstDayOfMonth(currentMonth.getFullYear(), currentMonth.getMonth());
-  
-  const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
-  const blanks = Array.from({ length: firstDay }, (_, i) => i);
-  const weekDays = ['LU', 'MA', 'MI', 'JU', 'VI', 'SÁ', 'DO'];
-
-  // Generar etiquetas de horas (0:00, 2:00 ... 22:00)
-  const hours = Array.from({ length: 13 }, (_, i) => i * 2);
-
-  const handlePrevHour = () => {
-    // Restar 1 hora (60 min)
-    if (simulationHour >= 60) setSimulationHour(simulationHour - 60);
+  const alternarReproduccion = () => {
+    // Al final del día, reproducir de nuevo empieza desde las 00:00
+    if (!reproduciendo && simulationHour >= MINUTOS_DIA) setSimulationHour(0);
+    setReproduciendo((v) => !v);
   };
 
-  const handleNextHour = () => {
-    if (simulationHour <= 1440 - 60) setSimulationHour(simulationHour + 60);
-  };
-
-  const handleDateSelect = (day: number) => {
-    const newDate = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day);
-    // Ajustar a formato YYYY-MM-DD local
-    const tzoffset = (new Date()).getTimezoneOffset() * 60000;
-    const localISOTime = (new Date(newDate.getTime() - tzoffset)).toISOString().slice(0, 10);
-    setSimulationDate(localISOTime);
-    setShowCalendar(false);
-  };
-
-  const prevMonth = () => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1));
-  const nextMonth = () => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1));
-
-  // Convertir minutos a formato HH:MM
-  const formatTime = (minutes: number) => {
-    const h = Math.floor(minutes / 60);
-    const m = minutes % 60;
-    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-  };
+  const pct = (simulationHour / MINUTOS_DIA) * 100;
+  const ctrl =
+    "grid h-11 w-11 place-items-center rounded-md border border-line-strong text-fg transition-colors hover:border-fg-subtle";
 
   return (
-    <>
-      {/* Contenedor Flotante Central (Estilo Separado como en la imagen) */}
-      <div className="fixed bottom-[100px] left-1/2 -translate-x-1/2 z-[999] flex items-center gap-1">
-        
-        {/* Botón Prev */}
-        <button 
-          onClick={handlePrevHour}
-          className="flex items-center justify-center w-8 h-8 bg-[#373A4F] hover:bg-[#4B4E63] text-white rounded-md transition-colors shadow-lg"
-        >
-          <ChevronLeft size={16} strokeWidth={3} />
-        </button>
-        
-        {/* Píldora de Fecha */}
-        <div className="relative">
-          <button 
-            onClick={() => setShowCalendar(!showCalendar)}
-            className="flex items-center justify-center px-4 h-8 bg-[#373A4F] hover:bg-[#4B4E63] text-white font-bold text-xs rounded-md transition-colors shadow-lg gap-2 tracking-wide"
-          >
-            <span>{formatDate(simulationDate)}, {formatTime(simulationHour)} AEST</span>
-            <ChevronDown size={14} strokeWidth={3} />
+    <footer
+      aria-label="Línea de tiempo"
+      className="absolute inset-x-0 bottom-0 z-30 flex h-24 items-stretch border-t border-line bg-surface-card text-[15px] text-fg select-none"
+    >
+      <div className="flex shrink-0 items-center gap-3 border-r border-line px-4">
+        <div className="flex gap-1">
+          <button type="button" onClick={() => paso(-60)} aria-label="Retroceder una hora" title="Retroceder una hora" className={ctrl}>
+            <SkipBack className="h-4 w-4" aria-hidden />
           </button>
-
-          {/* Popup Calendario Custom */}
-          {showCalendar && (
-            <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 p-4 bg-[#1E2336] border border-gray-700 rounded-xl shadow-2xl z-50 w-64">
-              <div className="flex justify-between items-center mb-4">
-                <span className="text-white font-bold text-sm">
-                  {currentMonth.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }).replace(/^\w/, (c) => c.toUpperCase())}
-                </span>
-                <div className="flex gap-2">
-                  <button onClick={prevMonth} className="text-gray-400 hover:text-white"><ChevronLeft size={16}/></button>
-                  <button onClick={nextMonth} className="text-gray-400 hover:text-white"><ChevronRight size={16}/></button>
-                </div>
-              </div>
-              
-              <div className="grid grid-cols-7 gap-1 text-center mb-2">
-                {weekDays.map(day => (
-                  <div key={day} className="text-[10px] font-bold text-gray-500">{day}</div>
-                ))}
-              </div>
-              
-              <div className="grid grid-cols-7 gap-1 text-center">
-                {blanks.map(blank => (
-                  <div key={`blank-${blank}`} className="w-6 h-6"></div>
-                ))}
-                {days.map(day => {
-                  const dateStr = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day).toISOString().split('T')[0];
-                  const isSelected = simulationDate === dateStr;
-                  return (
-                    <button
-                      key={day}
-                      onClick={() => handleDateSelect(day)}
-                      className={`w-7 h-7 rounded-full flex items-center justify-center text-xs transition-colors ${
-                        isSelected ? 'bg-[#5B628A] text-white font-bold' : 'text-gray-300 hover:bg-white/10'
-                      }`}
-                    >
-                      {day}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={alternarReproduccion}
+            aria-label={reproduciendo ? "Pausar" : "Reproducir el día"}
+            title={reproduciendo ? "Pausar" : "Reproducir el día"}
+            className="grid h-11 w-11 place-items-center rounded-md bg-fg text-surface-base transition-colors hover:bg-fg/90"
+          >
+            {reproduciendo ? <Pause className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
+          </button>
+          <button type="button" onClick={() => paso(60)} aria-label="Avanzar una hora" title="Avanzar una hora" className={ctrl}>
+            <SkipForward className="h-4 w-4" aria-hidden />
+          </button>
         </div>
-
-        {/* Botón Next */}
-        <button 
-          onClick={handleNextHour}
-          className="flex items-center justify-center w-8 h-8 bg-[#373A4F] hover:bg-[#4B4E63] text-white rounded-md transition-colors shadow-lg"
-        >
-          <ChevronRight size={16} strokeWidth={3} />
-        </button>
-        
+        <div>
+          <div className="metric-value text-[26px] leading-none font-bold">
+            {hhmm(simulationHour)} <span className="text-[13px] font-medium text-fg-muted">COT</span>
+          </div>
+          <input
+            type="date"
+            value={simulationDate}
+            onChange={(e) => e.target.value && setSimulationDate(e.target.value)}
+            aria-label="Fecha de simulación"
+            className="mt-1 rounded-sm bg-transparent text-sm text-fg-muted [color-scheme:dark]"
+          />
+        </div>
       </div>
 
-      {/* Línea de Tiempo Flotante (Transparente y con márgenes para no tocar los bordes) */}
-      <div className="fixed bottom-10 left-20 right-8 z-[999]">
-        <div className="relative w-full flex flex-col justify-center h-8">
-          
-          {/* Track Visual Background (Línea delgada) */}
-          <div className="absolute w-full h-[2px] bg-[#4B4E63] rounded-full z-0 pointer-events-none">
-            <div 
-              className="h-full bg-[#06B6D4] transition-all duration-300 shadow-[0_0_8px_rgba(6,182,212,0.6)]"
-              style={{ width: `${(simulationHour / 1440) * 100}%` }}
-            />
+      <div className="min-w-0 flex-1 px-5 pt-3">
+        <div className="relative h-11">
+          {/* Pista y tramo transcurrido */}
+          <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 bg-surface-raised">
+            <div className="h-full bg-line-strong" style={{ width: `${pct}%` }} />
           </div>
 
-          {/* Rango (Input) real para interacción (en minutos) */}
+          {/* Alarmas del día, en su hora */}
+          {marcas.map((m) =>
+            m.severidad === "critical" ? (
+              <span
+                key={m.id}
+                title={m.titulo}
+                className="absolute top-0.5 h-3 w-3 -translate-x-1/2 bg-status-alarm"
+                style={{ left: `${(m.minuto / MINUTOS_DIA) * 100}%` }}
+              />
+            ) : m.severidad === "warning" ? (
+              <span
+                key={m.id}
+                title={m.titulo}
+                className="absolute top-0 -translate-x-1/2 text-[13px] leading-none text-status-warning"
+                style={{ left: `${(m.minuto / MINUTOS_DIA) * 100}%` }}
+              >
+                ▲
+              </span>
+            ) : (
+              <span
+                key={m.id}
+                title={m.titulo}
+                className="absolute top-1 h-2.5 w-2.5 -translate-x-1/2 border border-fg-muted"
+                style={{ left: `${(m.minuto / MINUTOS_DIA) * 100}%` }}
+              />
+            )
+          )}
+
+          {/* Cursor de tiempo */}
+          <div className="pointer-events-none absolute inset-y-1 w-[3px] -translate-x-1/2 bg-fg" style={{ left: `${pct}%` }} aria-hidden />
+
+          {/* Control real: un deslizador nativo, accesible con teclado */}
           <input
             type="range"
-            min="0"
-            max="1440"
-            step="1"
+            min={0}
+            max={MINUTOS_DIA}
+            step={5}
             value={simulationHour}
-            onChange={(e) => setSimulationHour(Number(e.target.value))}
-            className="absolute z-30 w-full h-8 cursor-pointer opacity-0"
+            onChange={(e) => {
+              setReproduciendo(false);
+              setSimulationHour(Number(e.target.value));
+            }}
+            aria-label="Hora de simulación"
+            aria-valuetext={`${hhmm(simulationHour)} hora de Colombia`}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
           />
-
-          {/* Thumb Custom */}
-          <div 
-            className="absolute z-20 w-4 h-4 bg-white border-2 border-[#06B6D4] rounded-full shadow-[0_0_12px_rgba(6,182,212,0.9)] pointer-events-none transition-transform duration-75 -ml-2"
-            style={{ left: `${(simulationHour / 1440) * 100}%`, top: '50%', transform: 'translateY(-50%)' }}
-          />
-
-          {/* Etiquetas de Horas */}
-          <div className="absolute w-full flex px-0 -top-5 pointer-events-none">
-            {hours.map((h) => (
-              <div key={h} className="flex flex-col items-center absolute" style={{ transform: 'translateX(-50%)', left: `${(h / 24) * 100}%` }}>
-                <span className="text-[10px] font-bold text-white tracking-wider whitespace-nowrap drop-shadow-md">
-                  {h}:00
-                </span>
-              </div>
-            ))}
-          </div>
-
+        </div>
+        <div className="metric-value relative mt-1 h-5 text-[13px] text-fg-subtle" aria-hidden>
+          {HORAS.map((h) => (
+            <span
+              key={h}
+              className={`absolute ${h === 0 ? "" : h === 24 ? "-translate-x-full" : "-translate-x-1/2"}`}
+              style={{ left: `${(h / 24) * 100}%` }}
+            >
+              {String(h).padStart(2, "0")}:00
+            </span>
+          ))}
         </div>
       </div>
-    </>
+
+      <div className="flex shrink-0 items-center border-l border-line px-4">
+        <button
+          type="button"
+          onClick={irAhora}
+          className="h-11 rounded-md border border-line-strong px-4 font-semibold whitespace-nowrap transition-colors hover:border-fg-subtle"
+        >
+          Ir a ahora
+        </button>
+      </div>
+    </footer>
   );
 }

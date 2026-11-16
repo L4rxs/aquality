@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
-import FloatingPanel from "@/components/scada/FloatingPanel";
+import ModulePanel from "@/components/layout/ModulePanel";
 import { useEscenarioStatus, useEscenarioComparacion } from "@/hooks/useSimulacion";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useMapStore } from "@/store/mapStore";
@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Map, Layers, TrendingUp, TrendingDown, AlertOctagon, HelpCircle } from "lucide-react";
+import { CHART_THEME } from "@/lib/echarts/theme";
 
 // Registrar componentes ECharts Canvas (R5)
 echarts.use([GridComponent, TooltipComponent, BarChart, CanvasRenderer]);
@@ -41,13 +42,13 @@ export default function ComparisonView() {
       backgroundColor: "transparent",
       tooltip: {
         trigger: "item",
-        backgroundColor: "#111827",
+        backgroundColor: "#1B1E21",
         borderColor: "rgba(255,255,255,0.08)",
         borderWidth: 1,
         textStyle: {
-          color: "#F9FAFB",
+          color: "#E8EAEC",
           fontFamily: "var(--font-sans)",
-          fontSize: 10,
+          fontSize: 12,
         },
         formatter: "{b}: <b>{c} nodos</b>",
       },
@@ -64,8 +65,8 @@ export default function ComparisonView() {
           lineStyle: { color: "rgba(255,255,255,0.08)" },
         },
         axisLabel: {
-          color: "#9CA3AF",
-          fontSize: 8,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
       },
@@ -73,8 +74,8 @@ export default function ComparisonView() {
         type: "value",
         axisLine: { show: false },
         axisLabel: {
-          color: "#9CA3AF",
-          fontSize: 8,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
         splitLine: {
@@ -85,7 +86,7 @@ export default function ComparisonView() {
       series: [
         {
           data: [
-            { value: comparacion.nodos_mejoran, itemStyle: { color: "#00C853" } },       // Verde oscuro
+            { value: comparacion.nodos_mejoran, itemStyle: { color: "#8FB8DE" } },       // Verde oscuro
             { value: comparacion.nodos_neutrales, itemStyle: { color: "#9E9E9E" } },     // Gris
             { value: comparacion.nodos_empeoran_leve, itemStyle: { color: "#FF6D00" } },  // Naranja
             { value: comparacion.nodos_empeoran_critico, itemStyle: { color: "#D50000" } }, // Rojo
@@ -142,26 +143,26 @@ export default function ComparisonView() {
   if (!isCompletado || !comparacion) return null;
 
   return (
-    <FloatingPanel
-      title="Consola de Impacto: Comparativa de Presiones"
+    <ModulePanel
+      title="Comparación de presiones"
       width={500}
       height={540}
       initialPosition={{ x: 395, y: 70 }}
-      className="border-white/10"
+      className="border-fg/10"
     >
       <div className="flex flex-col gap-4 h-full">
         {/* Bloque Superior: Resumen Rápido Delta Promedio */}
-        <div className="flex justify-between items-center bg-[#0A0E1A]/40 border border-white/5 p-3 rounded-xl select-none">
+        <div className="flex justify-between items-center bg-surface-base/40 border border-fg/5 p-3 rounded-lg select-none">
           <div className="flex flex-col gap-0.5">
-            <span className="text-[9px] font-bold text-[#9CA3AF] uppercase">Impacto Promedio en Red</span>
-            <span className="text-xs text-[#9CA3AF] mt-0.5 leading-relaxed">
+            <span className="text-xs font-bold text-fg-muted">Impacto Promedio en Red</span>
+            <span className="text-xs text-fg-muted mt-0.5 leading-relaxed">
               Variación de presión media estimada en Cereté.
             </span>
           </div>
           <div className="text-right">
-            <span className="text-[8px] font-bold text-[#9CA3AF] uppercase block">Delta Promedio</span>
-            <span className={`text-lg font-bold font-mono ${
-              comparacion.presion_promedio_delta >= 0 ? "text-[#10B981]" : "text-[#FF6D00]"
+            <span className="text-xs font-bold text-fg-muted block">Delta Promedio</span>
+            <span className={`text-lg font-bold tabular-nums ${
+              comparacion.presion_promedio_delta >= 0 ? "text-fg" : "text-[#FF6D00]"
             }`}>
               {comparacion.presion_promedio_delta > 0 ? "+" : ""}
               {comparacion.presion_promedio_delta.toFixed(2)} mca
@@ -180,7 +181,7 @@ export default function ComparisonView() {
             delta={comparacion.nodos_mejoran > 0 ? 12.4 : 0}
             deltaType="positive"
             sparklineData={mejoranSpark}
-            className="w-full bg-[#00C853]/5 border-[#00C853]/15 hover:border-[#00C853]/25!"
+            className="w-full bg-steel/5 border-steel/15 hover:border-steel/25!"
           />
 
           {/* Nodos Neutrales */}
@@ -192,7 +193,7 @@ export default function ComparisonView() {
             delta={0}
             deltaType="neutral"
             sparklineData={neutralSpark}
-            className="w-full bg-white/5 border-white/5 hover:border-white/10!"
+            className="w-full bg-fg/5 border-fg/5 hover:border-fg/10!"
           />
 
           {/* Degradación Leve */}
@@ -221,8 +222,8 @@ export default function ComparisonView() {
         </div>
 
         {/* Bloque 3: Histograma / Gráfico de Barras ECharts Canvas (R5) */}
-        <div className="flex-1 min-h-[140px] bg-[#0A0E1A]/20 border border-white/5 rounded-xl p-2.5 overflow-hidden">
-          <ReactEChartsCore
+        <div className="flex-1 min-h-[140px] bg-surface-base/20 border border-fg/5 rounded-lg p-2.5 overflow-hidden">
+          <ReactEChartsCore theme={CHART_THEME}
             echarts={echarts}
             option={option}
             style={{ height: "100%", width: "100%" }}
@@ -231,13 +232,13 @@ export default function ComparisonView() {
         </div>
 
         {/* Acciones del Footer: Botón de Visualización de Capa Delta en Mapa */}
-        <div className="border-t border-white/5 pt-3 select-none">
+        <div className="border-t border-fg/5 pt-3 select-none">
           <Button
             onClick={handleToggleDelta}
-            className={`w-full text-xs font-semibold py-2.5 flex items-center justify-center gap-1.5 shadow-lg transition-all cursor-pointer ${
+            className={`w-full text-xs font-semibold py-2.5 flex items-center justify-center gap-1.5  transition-all cursor-pointer ${
               isDeltaActive
-                ? "bg-[#D50000]/20 hover:bg-[#D50000]/30 border border-[#D50000]/40 text-[#EF4444]"
-                : "bg-[#10B981] hover:bg-[#10B981]/90 text-[#0A0E1A]"
+                ? "bg-[#D50000]/20 hover:bg-[#D50000]/30 border border-[#D50000]/40 text-status-alarm"
+                : "bg-fg hover:bg-fg/90 text-surface-base"
             }`}
           >
             <Map className="h-4 w-4" />
@@ -245,6 +246,6 @@ export default function ComparisonView() {
           </Button>
         </div>
       </div>
-    </FloatingPanel>
+    </ModulePanel>
   );
 }

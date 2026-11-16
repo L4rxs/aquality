@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function AnadirRedPage() {
   return (
-    <div className="h-full w-full bg-[#0A0E1A]/80 backdrop-blur-sm pt-20 pb-4">
+    <div className="h-full w-full bg-surface-base/80 pt-20 pb-4">
       <AnadirRedPanel />
     </div>
   );

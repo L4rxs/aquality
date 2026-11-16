@@ -1,111 +1,90 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import OverviewHeader from "./OverviewHeader";
-import HeroKpiStrip from "./components/HeroKpiStrip";
-import WaterBalancePanel from "./panels/WaterBalancePanel";
-import SystemStatusPanel from "./panels/SystemStatusPanel";
-import RecentActivityStrip from "./panels/RecentActivityStrip";
+import React from "react";
+import TopBar from "@/components/layout/TopBar";
 import { useOverviewDashboard } from "@/hooks/useOverviewDashboard";
 import { useAnomalias } from "@/hooks/useAnomalias";
+import { useBalanceHidrico } from "@/hooks/useBalanceHidrico";
+import { useTimeline } from "@/hooks/useTimeline";
 import { useMapStore } from "@/store/mapStore";
+import AlarmQueue from "./components/AlarmQueue";
+import { NetworkVariables, SectorLosses } from "./components/NetworkVariables";
+import { TwinStatus, ShiftActions } from "./components/TwinStatus";
+import EventTape from "./components/EventTape";
 
+// Bloque de carga con la forma del contenido que va a aparecer.
+function SkeletonPanel({ className = "" }: { className?: string }) {
+  return <div className={`animate-pulse rounded-lg bg-surface-card ${className}`} aria-hidden />;
+}
+
+/**
+ * Centro de operaciones: lo primero que ve el operador al empezar el turno.
+ * Orden de lectura: qué atender (cola de alarmas), cómo está la red (variables
+ * y sectores), si se puede confiar en el gemelo (estado) y qué pasó hoy (cinta).
+ */
 export default function OverviewDashboard() {
-  const selectedNetworkId = useMapStore((state) => state.selectedNetworkId) ?? 1;
-  const setNetworkId = useMapStore((state) => state.setNetworkId);
-  const [isAlertPanelExpanded, setIsAlertPanelExpanded] = useState(false);
-  const { data, isLoading } = useOverviewDashboard(selectedNetworkId);
-  const { data: anomalias } = useAnomalias(selectedNetworkId);
-
-  const combinedData = useMemo(() => {
-    if (!data) return null;
-    if (!anomalias) return data;
-
-    const tipoMap: Record<string, string> = {
-      presion_baja: "Presión Baja",
-      rotura_probable: "Rotura Probable",
-      demanda_anomala: "Demanda Anómala",
-    };
-
-    const recientes = anomalias.map((a) => ({
-      id: a.id,
-      tipo: tipoMap[a.tipo] || a.tipo,
-      severidad: a.severidad,
-      descripcion: `[${a.nodo_id}] ${a.descripcion}`,
-    }));
-
-    return {
-      ...data,
-      alertas: {
-        ...data.alertas,
-        activas: anomalias.length,
-        recientes,
-      },
-    };
-  }, [data, anomalias]);
+  const networkId = useMapStore((state) => state.selectedNetworkId) ?? 1;
+  const { data, isLoading, refetch } = useOverviewDashboard(networkId);
+  const { data: anomalias } = useAnomalias(networkId);
+  const { data: balance } = useBalanceHidrico(networkId);
+  const { data: eventos } = useTimeline(networkId);
 
   return (
-    <div className="h-screen w-full bg-[#0A0E1A] flex flex-col text-white overflow-hidden">
-      <OverviewHeader 
-        selectedNetworkId={selectedNetworkId} 
-        onNetworkChange={setNetworkId}
-        isUpdating={isLoading}
-        hasError={!isLoading && !combinedData}
-      />
-      
-      {isLoading || !combinedData ? (
-        <div className="flex-1 flex items-center justify-center">
-          <div className="w-8 h-8 border-4 border-[#06B6D4] border-t-transparent rounded-full animate-spin"></div>
-        </div>
+    <div className="flex h-screen w-full flex-col overflow-y-auto bg-surface-base text-[15px] text-fg">
+      <TopBar floating={false} requireNetwork />
+
+      {isLoading ? (
+        <main className="flex flex-1 flex-wrap gap-3.5 p-3.5 lg:px-5" aria-busy="true" aria-label="Cargando el centro de operaciones">
+          <SkeletonPanel className="min-h-[420px] flex-[1.25_1_460px]" />
+          <SkeletonPanel className="min-h-[420px] flex-[1_1_420px]" />
+          <SkeletonPanel className="min-h-[420px] flex-[0.8_1_300px]" />
+        </main>
+      ) : !data ? (
+        <main className="flex flex-1 items-center justify-center p-6">
+          <div className="max-w-md rounded-lg bg-surface-card p-6">
+            <h1 className="text-lg font-bold">No se pudo cargar el estado de la red</h1>
+            <p className="mt-1.5 text-fg-muted">
+              El servidor no respondió. Revisa la conexión y vuelve a intentarlo.
+            </p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="mt-4 h-11 rounded-md bg-fg px-4 font-bold text-surface-base transition-colors hover:bg-fg/90"
+            >
+              Reintentar
+            </button>
+          </div>
+        </main>
       ) : (
-        <div className="flex-1 overflow-hidden p-6 relative">
-          <div className="max-w-[1400px] mx-auto h-full flex flex-col gap-6 relative">
-            
-            <div className="flex flex-col gap-6 flex-1 min-h-[500px]">
-              <AnimatePresence mode="wait">
-                {!isAlertPanelExpanded && (
-                  <motion.div
-                    key="main-dashboard-panels"
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    transition={{ duration: 0.3 }}
-                    className="flex flex-col gap-6 flex-1"
-                  >
-                    {/* TOP: Hero Strip */}
-                    {combinedData.sin_datos && (
-                      <div className="px-4 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-medium">
-                        Sin datos suficientes para esta red — importa resultados o ejecuta una simulación para poblar el tablero.
-                      </div>
-                    )}
-                    <HeroKpiStrip data={combinedData} />
+        <main className="flex flex-1 flex-col gap-3.5 p-3.5 lg:px-5">
+          {data.sin_datos && (
+            <p className="rounded-md border border-status-warning px-4 py-2.5 text-status-warning">
+              <span aria-hidden>▲ </span>
+              Esta red aún no tiene resultados. Importa mediciones o ejecuta una simulación para poblar el tablero.
+            </p>
+          )}
 
-                    {/* MIDDLE: 60/40 Split */}
-                    <div className="flex flex-col lg:flex-row gap-6 flex-1">
-                      <div className="w-full lg:w-3/5 flex flex-col">
-                        <WaterBalancePanel data={combinedData.balance} />
-                      </div>
-                      <div className="w-full lg:w-2/5 flex flex-col">
-                        <SystemStatusPanel data={combinedData} />
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* BOTTOM: Recent Activity */}
-              <RecentActivityStrip 
-                anomalias={anomalias || []} 
-                isExpanded={isAlertPanelExpanded}
-                onToggleExpand={() => setIsAlertPanelExpanded(!isAlertPanelExpanded)}
-              />
+          <div className="flex flex-1 flex-wrap items-stretch gap-3.5">
+            <div className="flex min-w-0 flex-[1.25_1_460px] flex-col">
+              <div className="flex min-h-0 flex-1 flex-col [&>section]:flex-1">
+                <AlarmQueue anomalias={anomalias ?? []} networkId={networkId} />
+              </div>
             </div>
 
+            <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-3.5">
+              <NetworkVariables data={data} />
+              <SectorLosses sectores={balance?.sectores} />
+            </div>
+
+            <div className="flex min-w-0 flex-[0.8_1_300px] flex-col gap-3.5">
+              <TwinStatus data={data} />
+              <ShiftActions />
+            </div>
           </div>
-        </div>
+        </main>
       )}
+
+      <EventTape anomalias={anomalias ?? []} eventos={eventos ?? []} />
     </div>
   );
 }
-

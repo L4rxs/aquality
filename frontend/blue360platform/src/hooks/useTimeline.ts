@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { DEMO_MODE } from "@/lib/demo";
+import { getDemoTimeline } from "@/lib/demo/overviewDemo";
 
 export type TimelineEvent = {
   id: string;
@@ -13,6 +15,8 @@ export function useTimeline(municipioId: number = 1) {
   return useQuery<TimelineEvent[]>({
     queryKey: ["timeline", municipioId],
     queryFn: async () => {
+      if (DEMO_MODE) return getDemoTimeline();
+
       try {
         const response = await apiClient.get<{ eventos: TimelineEvent[] }>("/overview/timeline", {
           params: { municipio_id: municipioId, limit: 20 },

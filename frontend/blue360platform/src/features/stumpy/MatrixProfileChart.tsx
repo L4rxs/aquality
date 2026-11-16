@@ -15,6 +15,7 @@ import {
 import { CanvasRenderer } from "echarts/renderers";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { CHART_THEME } from "@/lib/echarts/theme";
 
 // Registrar componentes obligatorios para cumplir con la regla R5 (Canvas Renderer)
 echarts.use([
@@ -82,11 +83,11 @@ export default function MatrixProfileChart({ nodoId = "N-101" }: MatrixProfileCh
   const option = useMemo(() => {
     return {
       title: {
-        text: `Perfil de Discordias (STUMPY Matrix Profile) - ${nodoId}`,
+        text: `Puntaje de anomalía · ${nodoId}`,
         left: "center",
         textStyle: {
-          color: "#9CA3AF",
-          fontSize: 10,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
           fontWeight: "bold",
         },
@@ -102,20 +103,20 @@ export default function MatrixProfileChart({ nodoId = "N-101" }: MatrixProfileCh
       },
       tooltip: {
         trigger: "axis",
-        backgroundColor: "#111827",
+        backgroundColor: "#1B1E21",
         borderColor: "rgba(255,255,255,0.08)",
         borderWidth: 1,
         textStyle: {
-          color: "#F9FAFB",
-          fontFamily: "var(--font-mono)",
-          fontSize: 10,
+          color: "#E8EAEC",
+          fontFamily: "var(--tabular-nums)",
+          fontSize: 12,
         },
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         formatter: (params: any) => {
           const item = params[0];
           const date = new Date(item.value[0]);
           const timestamp = format(date, "HH:mm:ss", { locale: es });
-          return `Hora: <b>${timestamp}</b><br/>Discord Score: <b style="color: ${item.color}">${item.value[1].toFixed(2)}</b>`;
+          return `Hora: <b>${timestamp}</b><br/>Puntaje: <b style="color: ${item.color}">${item.value[1].toFixed(2)}</b>`;
         },
         axisPointer: {
           type: "cross",
@@ -137,8 +138,8 @@ export default function MatrixProfileChart({ nodoId = "N-101" }: MatrixProfileCh
           },
         },
         axisLabel: {
-          color: "#9CA3AF",
-          fontSize: 8,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
           formatter: (value: number) => {
             return format(new Date(value), "HH:mm");
@@ -159,8 +160,8 @@ export default function MatrixProfileChart({ nodoId = "N-101" }: MatrixProfileCh
           show: false,
         },
         axisLabel: {
-          color: "#9CA3AF",
-          fontSize: 8,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
         splitLine: {
@@ -174,18 +175,18 @@ export default function MatrixProfileChart({ nodoId = "N-101" }: MatrixProfileCh
       visualMap: {
         show: false,
         pieces: [
-          { gt: 0, lte: 3, color: "#10B981" },    // Normal (< 3)
-          { gt: 3, lte: 6, color: "#F59E0B" },    // Warning (3 - 6)
-          { gt: 6, color: "#EF4444" },           // Alarma (> 6)
+          { gt: 0, lte: 3, color: "#A8AFB7" },    // Normal (< 3)
+          { gt: 3, lte: 6, color: "#F2B233" },    // Warning (3 - 6)
+          { gt: 6, color: "#FF4D4D" },           // Alarma (> 6)
         ],
         outOfRange: {
-          color: "#6B7280",
+          color: "#868E97",
         },
       },
       // markLine: Umbrales visuales horizontales para destacar alertas
       series: [
         {
-          name: "Discord Score",
+          name: "Puntaje de anomalía",
           type: "line",
           showSymbol: false,
           data: data,
@@ -199,7 +200,7 @@ export default function MatrixProfileChart({ nodoId = "N-101" }: MatrixProfileCh
             symbol: ["none", "none"],
             label: {
               position: "end",
-              fontSize: 7,
+              fontSize: 12,
               fontWeight: "bold",
               fontFamily: "var(--font-sans)",
             },
@@ -208,13 +209,13 @@ export default function MatrixProfileChart({ nodoId = "N-101" }: MatrixProfileCh
                 yAxis: 3,
                 name: "WARN",
                 lineStyle: { color: "rgba(245, 158, 11, 0.45)", type: "dashed" },
-                label: { color: "#F59E0B", formatter: "UMBRAL ADVERTENCIA" },
+                label: { color: "#F2B233", formatter: "UMBRAL ADVERTENCIA" },
               },
               {
                 yAxis: 6,
                 name: "ALARM",
                 lineStyle: { color: "rgba(239, 68, 68, 0.5)", type: "dashed" },
-                label: { color: "#EF4444", formatter: "UMBRAL CRÍTICO" },
+                label: { color: "#FF4D4D", formatter: "UMBRAL CRÍTICO" },
               },
             ],
           },
@@ -232,17 +233,17 @@ export default function MatrixProfileChart({ nodoId = "N-101" }: MatrixProfileCh
           height: 12,
           backgroundColor: "rgba(255,255,255,0.01)",
           borderColor: "rgba(255,255,255,0.05)",
-          fillerColor: "rgba(6, 182, 212, 0.12)",
+          fillerColor: "rgba(143,184,222, 0.12)",
           handleIcon: "path://M10.7,11.9v-1.3H9.3v1.3c-4.9,0.3-8.8,4.4-8.8,9.4c0,5,3.9,9.1,8.8,9.4v1.3h1.3v-1.3c4.9-0.3,8.8-4.4,8.8-9.4C19.5,16.3,15.6,12.2,10.7,11.9z M13.3,24.4H6.7V23h6.7V24.4z M13.3,19.6H6.7v-1.4h6.7V19.6z",
           handleSize: "120%",
           handleStyle: {
-            color: "#06B6D4",
+            color: "#8FB8DE",
             shadowBlur: 3,
             shadowColor: "rgba(0,0,0,0.6)",
           },
           textStyle: {
-            color: "#9CA3AF",
-            fontSize: 7,
+            color: "#A8AFB7",
+            fontSize: 12,
             fontFamily: "var(--font-sans)",
           },
         },
@@ -254,7 +255,7 @@ export default function MatrixProfileChart({ nodoId = "N-101" }: MatrixProfileCh
     <div className="w-full h-full p-2 relative overflow-hidden flex flex-col justify-between">
       {/* Canvas chart container */}
       <div className="flex-1 w-full min-h-[180px]">
-        <ReactEChartsCore
+        <ReactEChartsCore theme={CHART_THEME}
           echarts={echarts}
           option={option}
           style={{ height: "100%", width: "100%" }}

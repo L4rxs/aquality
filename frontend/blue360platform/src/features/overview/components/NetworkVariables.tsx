@@ -1,0 +1,130 @@
+import React from "react";
+import type { OverviewData } from "@/hooks/useOverviewDashboard";
+import type { SectorBalance } from "@/hooks/useBalanceHidrico";
+import { fmtNum } from "@/lib/format";
+import RangeIndicator from "@/components/scada/RangeIndicator";
+
+// Límite regulatorio de agua no contabilizada (SSPD).
+const LIMITE_IANC_PCT = 30;
+// Presión mínima considerada normal en la red (misma referencia que la leyenda del mapa).
+const PRESION_NORMAL_MCA = 20;
+
+const TENDENCIA: Record<OverviewData["demanda_tendencia"], string> = {
+  up: "Tendencia al alza",
+  down: "Tendencia a la baja",
+  stable: "Estable",
+};
+
+/** Variables de red con su banda normal. Solo lo que sale de la banda toma color. */
+export function NetworkVariables({ data }: { data: OverviewData }) {
+  const m = data.modelo_epanet;
+  return (
+    <section aria-label="Variables de red" className="rounded-lg bg-surface-card px-4 pt-3 pb-4">
+      <h2 className="mb-1 text-lg font-bold">Variables de red</h2>
+
+      <RangeIndicator
+        label="IANC global"
+        display={`${fmtNum(data.ianc_pct, 2)} %`}
+        value={data.ianc_pct}
+        min={0}
+        max={50}
+        bandFrom={0}
+        bandTo={LIMITE_IANC_PCT}
+        outOfBand="alarm"
+        outLabel="sobre el límite"
+        caption={`banda normal hasta ${LIMITE_IANC_PCT} % (SSPD)`}
+      />
+
+      <RangeIndicator
+        label="Presión media"
+        display={fmtNum(m.presion_media_mca)}
+        unit="mca"
+        value={m.presion_media_mca}
+        min={0}
+        max={60}
+        bandFrom={PRESION_NORMAL_MCA}
+        bandTo={60}
+        observed={{ from: m.rango_presion.min, to: m.rango_presion.max }}
+        outOfBand="warning"
+        outLabel="baja"
+        caption={`red entre ${fmtNum(m.rango_presion.min)} y ${fmtNum(m.rango_presion.max)} · normal desde ${PRESION_NORMAL_MCA}`}
+      />
+
+      <div className="border-b border-surface-raised py-2.5">
+        <div className="flex items-baseline justify-between gap-2.5">
+          <span>Demanda actual</span>
+          <span className="whitespace-nowrap">
+            <span className="metric-value text-[26px] font-bold">{fmtNum(data.demanda_actual_lps)}</span>
+            <span className="ml-1 text-fg-muted">L/s</span>
+          </span>
+        </div>
+        <div className="mt-0.5 text-right text-[13px] text-fg-muted">{TENDENCIA[data.demanda_tendencia]}</div>
+      </div>
+
+      <div className="pt-2.5">
+        <div className="flex items-baseline justify-between gap-2.5">
+          <span>Error del pronóstico</span>
+          <span className="whitespace-nowrap">
+            <span className="metric-value text-[26px] font-bold">
+              {data.ia.ia_sin_datos ? "—" : `${fmtNum(data.ia_precision_mape)} %`}
+            </span>
+          </span>
+        </div>
+        <div className="mt-0.5 text-right text-[13px] text-fg-muted">
+          {data.ia.ia_sin_datos ? "Sin pronósticos evaluados todavía" : "MAPE de N-HiTS, últimos 7 días"}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Pérdidas por sector. Los sectores sobre el límite SSPD van primero y en rojo. */
+export function SectorLosses({ sectores }: { sectores: SectorBalance[] | undefined }) {
+  const ordenados = sectores ? [...sectores].sort((a, b) => b.ianc_pct - a.ianc_pct) : [];
+
+  return (
+    <section aria-label="Pérdidas por sector" className="flex-1 rounded-lg bg-surface-card px-4 py-3">
+      <h2 className="mb-1 text-lg font-bold">Pérdidas por sector</h2>
+      {!sectores ? (
+        <div className="space-y-2 pt-2" aria-hidden>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-8 animate-pulse rounded bg-surface-raised" />
+          ))}
+        </div>
+      ) : ordenados.length === 0 ? (
+        <p className="py-4 text-fg-muted">
+          Aún no hay balance por sector. Se calcula cuando la red tiene sectores hidráulicos y mediciones de entrada.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="metric-value w-full min-w-[340px] border-collapse">
+            <thead>
+              <tr className="text-right text-[13px] text-fg-subtle">
+                <th scope="col" className="py-1.5 text-left font-medium">Sector</th>
+                <th scope="col" className="py-1.5 font-medium">Entrada L/s</th>
+                <th scope="col" className="py-1.5 font-medium">Pérdida L/s</th>
+                <th scope="col" className="py-1.5 font-medium">IANC</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ordenados.map((s) => {
+                const alarma = s.alerta_sspd || s.ianc_pct > LIMITE_IANC_PCT;
+                return (
+                  <tr key={s.id} className={`border-t border-surface-raised text-right ${alarma ? "" : "text-fg-muted"}`}>
+                    <th scope="row" className={`py-2 text-left ${alarma ? "font-bold text-status-alarm" : "font-normal"}`}>
+                      {alarma && <span aria-hidden>■ </span>}
+                      {s.nombre.replace(/^Sector\s+/i, "")}
+                    </th>
+                    <td>{fmtNum(s.caudal_entrada_ls)}</td>
+                    <td>{fmtNum(s.caudal_perdido_ls)}</td>
+                    <td className={alarma ? "font-bold text-status-alarm" : ""}>{fmtNum(s.ianc_pct)} %</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

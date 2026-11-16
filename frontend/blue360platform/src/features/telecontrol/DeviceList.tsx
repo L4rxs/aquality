@@ -74,9 +74,9 @@ export default function DeviceList({
   // Estado de carga
   if (isLoading) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center text-[#9CA3AF] gap-2">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#3B82F6] border-t-transparent" />
-        <span className="text-[10px] font-mono">Consultando dispositivos...</span>
+      <div className="flex-1 flex flex-col items-center justify-center text-fg-muted gap-2">
+        <div className="h-5 w-5 animate-spin rounded-full border-2 border-status-info border-t-transparent" />
+        <span className="text-xs tabular-nums">Consultando dispositivos...</span>
       </div>
     );
   }
@@ -87,13 +87,13 @@ export default function DeviceList({
       <div className="flex items-center gap-1.5 shrink-0">
         {/* Buscador */}
         <div className="relative flex-1">
-          <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-[#6B7280]" />
+          <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-fg-subtle" />
           <input
             type="text"
             placeholder="Buscar por ID o zona..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-7 pr-2 py-1.5 rounded-lg bg-[#0A0E1A]/60 border border-white/10 text-[10px] text-[#F9FAFB] placeholder-[#6B7280] outline-none focus:border-[#3B82F6]/50 transition-colors"
+            className="w-full pl-7 pr-2 py-1.5 rounded-lg bg-surface-base/60 border border-fg/10 text-xs text-fg placeholder-fg-subtle outline-none focus:border-status-info/50 transition-colors"
           />
         </div>
 
@@ -104,10 +104,10 @@ export default function DeviceList({
               key={tipo}
               type="button"
               onClick={() => setFilterTipo(tipo)}
-              className={`px-2 py-1.5 rounded-md text-[9px] font-bold uppercase tracking-wide transition-all cursor-pointer border ${
+              className={`px-2 py-1.5 rounded-md text-xs font-bold   transition-all cursor-pointer border ${
                 filterTipo === tipo
-                  ? "bg-[#3B82F6]/20 border-[#3B82F6]/50 text-[#3B82F6]"
-                  : "bg-transparent border-white/5 text-[#6B7280] hover:text-[#9CA3AF] hover:border-white/10"
+                  ? "bg-status-info/20 border-status-info/50 text-status-info"
+                  : "bg-transparent border-fg/5 text-fg-subtle hover:text-fg-muted hover:border-fg/10"
               }`}
             >
               {tipo === "todos" ? (
@@ -123,7 +123,7 @@ export default function DeviceList({
       </div>
 
       {/* ─── Encabezados de la tabla ─── */}
-      <div className="grid grid-cols-[1fr_60px_60px_56px_32px] gap-1 text-[8px] uppercase tracking-widest text-[#6B7280] font-bold px-2 shrink-0">
+      <div className="grid grid-cols-[1fr_60px_60px_56px_32px] gap-1 text-xs text-fg-subtle font-bold px-2 shrink-0">
         <span>Dispositivo</span>
         <span className="text-center">Tipo</span>
         <span className="text-center">Estado</span>
@@ -134,7 +134,7 @@ export default function DeviceList({
       {/* ─── Lista virtualizada simple de dispositivos ─── */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 scrollbar-thin scrollbar-thumb-white/10">
         {filteredDevices.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-[10px] text-[#6B7280]">
+          <div className="flex items-center justify-center h-full text-xs text-fg-subtle">
             Ningún dispositivo coincide con el filtro
           </div>
         ) : (
@@ -151,29 +151,29 @@ export default function DeviceList({
                   data-testid={`device-row-${index}`}
                   className={`grid grid-cols-[1fr_60px_60px_56px_32px] gap-1 items-center px-2 py-2 rounded-lg text-left transition-all cursor-pointer ${
                     isSelected
-                      ? "bg-[#3B82F6]/15 border border-[#3B82F6]/40 shadow-[0_0_12px_rgba(59,130,246,0.15)]"
-                      : "bg-transparent border border-transparent hover:bg-white/[0.03] hover:border-white/5"
+                      ? "bg-status-info/15 border border-status-info/40 "
+                      : "bg-transparent border border-transparent hover:bg-fg/[0.03] hover:border-fg/5"
                   }`}
                 >
                   {/* Columna 1: ID + Zona */}
                   <div className="flex flex-col gap-0.5 truncate">
-                    <span className={`font-mono font-bold text-[11px] ${isSelected ? "text-[#3B82F6]" : "text-[#F9FAFB]"}`}>
+                    <span className={`tabular-nums font-bold text-xs ${isSelected ? "text-status-info" : "text-fg"}`}>
                       {device.id}
                     </span>
-                    <span className="text-[9px] text-[#6B7280] truncate">{device.zona}</span>
+                    <span className="text-xs text-fg-subtle truncate">{device.zona}</span>
                   </div>
 
                   {/* Columna 2: Tipo */}
                   <div className="flex items-center justify-center">
                     {device.tipo === "valve" ? (
-                      <div className="flex items-center gap-1 text-[#60A5FA]">
+                      <div className="flex items-center gap-1 text-status-info">
                         <Droplet className="h-3 w-3" />
-                        <span className="text-[9px] font-bold">VLV</span>
+                        <span className="text-xs font-bold">VLV</span>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1 text-[#A78BFA]">
+                      <div className="flex items-center gap-1 text-data-alt">
                         <Zap className="h-3 w-3" />
-                        <span className="text-[9px] font-bold">BOM</span>
+                        <span className="text-xs font-bold">BOM</span>
                       </div>
                     )}
                   </div>
@@ -181,33 +181,33 @@ export default function DeviceList({
                   {/* Columna 3: Estado (Badge) */}
                   <div className="flex items-center justify-center">
                     <span
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase ${
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-bold  ${
                         isOpen
-                          ? "bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/20"
-                          : "bg-[#EF4444]/15 text-[#EF4444] border border-[#EF4444]/20"
+                          ? "bg-fg/15 text-fg border border-line-strong"
+                          : "bg-status-alarm/15 text-status-alarm border border-status-alarm/20"
                       }`}
                     >
-                      <span className={`h-1.5 w-1.5 rounded-full ${isOpen ? "bg-[#10B981]" : "bg-[#EF4444]"}`} />
+                      <span className={`h-1.5 w-1.5 rounded-full ${isOpen ? "bg-fg" : "bg-status-alarm"}`} />
                       {isOpen ? "ABR" : "CER"}
                     </span>
                   </div>
 
                   {/* Columna 4: Presión */}
-                  <span className={`text-right font-mono text-[10px] font-bold ${
+                  <span className={`text-right tabular-nums text-xs font-bold ${
                     device.presion_mca === 0
-                      ? "text-[#6B7280]"
+                      ? "text-fg-subtle"
                       : device.presion_mca < 10
-                      ? "text-[#EF4444]"
+                      ? "text-status-alarm"
                       : device.presion_mca < 20
-                      ? "text-[#F59E0B]"
-                      : "text-[#10B981]"
+                      ? "text-status-warning"
+                      : "text-fg"
                   }`}>
                     {device.presion_mca.toFixed(1)}
                   </span>
 
                   {/* Columna 5: Localización en mapa */}
                   <div className="flex items-center justify-center">
-                    <MapPin className={`h-3 w-3 ${isSelected ? "text-[#3B82F6]" : "text-[#4B5563]"}`} />
+                    <MapPin className={`h-3 w-3 ${isSelected ? "text-status-info" : "text-line-strong"}`} />
                   </div>
                 </button>
               );
@@ -217,7 +217,7 @@ export default function DeviceList({
       </div>
 
       {/* ─── Contador inferior ─── */}
-      <div className="flex items-center justify-between px-2 py-1 text-[9px] text-[#6B7280] shrink-0 border-t border-white/5">
+      <div className="flex items-center justify-between px-2 py-1 text-xs text-fg-subtle shrink-0 border-t border-fg/5">
         <span>
           {filteredDevices.length} de {dispositivos.length} dispositivos
         </span>

@@ -45,7 +45,7 @@ Blue360 es el único gemelo digital hidráulico cloud-native latinoamericano que
 - **Voz**: Técnica, precisa, confiable. Sin jerga de marketing. El lenguaje es el de la ingeniería hidráulica colombiana.
 - **Idioma**: Español (Colombia) como idioma principal de la interfaz.
 - **Nombre**: Blue360 / BlueMetrics
-- **Logo**: Existente, no modificar.
+- **Logo**: A de dos planos con gota tallada (`frontend/blue360platform/src/components/brand/AqualityLogo.tsx`). Gris en reposo; azul solo al pasar el cursor o pulsar. Sustituye al logo anterior de dos arcos.
 
 ## Evidence on Hand
 - Modelos EPANET reales de redes colombianas (5,000–50,000 nodos)

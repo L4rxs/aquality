@@ -1,0 +1,247 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { ChevronDown, Check, Plus, LogOut, LayoutDashboard } from "lucide-react";
+import { DEMO_MODE } from "@/lib/demo";
+import { useUIStore } from "@/store/uiStore";
+import { useMapStore } from "@/store/mapStore";
+import { useScenarioStore } from "@/store/scenarioStore";
+import { useAnomalias } from "@/hooks/useAnomalias";
+import { useRedes } from "@/hooks/useRedes";
+import AqualityLogo from "@/components/brand/AqualityLogo";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+// Módulos de la plataforma, en el orden de uso del operador.
+const MODULES = [
+  { path: "/mapa", name: "Mapa" },
+  { path: "/stumpy", name: "Anomalías" },
+  { path: "/nhits", name: "Pronóstico" },
+  { path: "/escenarios", name: "Escenarios" },
+  { path: "/watermain", name: "Cierres" },
+  { path: "/telecontrol", name: "Telecontrol" },
+  { path: "/balance", name: "Balance" },
+  { path: "/calidad", name: "Calidad" },
+  { path: "/reportes", name: "Reportes" },
+];
+
+// Fallback sin conexión: las redes semilla (el backend es la fuente real).
+const REDES_FALLBACK = [
+  { id: 1, nombre: "Cereté" },
+  { id: 2, nombre: "Ciénaga de Oro" },
+  { id: 3, nombre: "Sahagún" },
+  { id: 4, nombre: "San Carlos" },
+];
+
+/**
+ * Barra superior de la sala de control: marca, red activa, módulos, alarmas y hora.
+ * Es todo grafito; el color aparece solo cuando hay algo anormal (alarmas, sin conexión).
+ */
+type TopBarProps = {
+  /** Flotante sobre el mapa (plataforma) o en el flujo de la página (hub). */
+  floating?: boolean;
+  /** El hub siempre muestra una red concreta: sin "Todas las redes". */
+  requireNetwork?: boolean;
+};
+
+export default function TopBar({ floating = true, requireNetwork = false }: TopBarProps) {
+  const pathname = usePathname();
+  const router = useRouter();
+
+  const isBackendConnected = useUIStore((s) => s.isBackendConnected);
+  const setAlarmCount = useUIStore((s) => s.setAlarmCount);
+  const selectedNetworkId = useMapStore((s) => s.selectedNetworkId);
+  const setNetworkId = useMapStore((s) => s.setNetworkId);
+  const simulationDate = useScenarioStore((s) => s.simulationDate);
+  const simulationHour = useScenarioStore((s) => s.simulationHour);
+
+  const { data: redes } = useRedes();
+  const listaRedes = redes && redes.length > 0 ? redes : REDES_FALLBACK;
+  const networkId = requireNetwork ? selectedNetworkId ?? 1 : selectedNetworkId;
+  const redActiva = listaRedes.find((r) => r.id === networkId);
+
+  const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
+
+  // Alarmas vigentes a la hora de simulación, separadas por severidad
+  const conteo = useMemo(() => {
+    const result = { critical: 0, warning: 0, info: 0 };
+    if (!anomalias) return result;
+    const simTime = new Date(`${simulationDate}T00:00:00`);
+    simTime.setMinutes(simTime.getMinutes() + simulationHour);
+    for (const a of anomalias) {
+      if (new Date(a.creada_en) <= simTime) result[a.severidad] += 1;
+    }
+    return result;
+  }, [anomalias, simulationDate, simulationHour]);
+
+  useEffect(() => {
+    setAlarmCount(conteo.critical + conteo.warning + conteo.info);
+  }, [conteo, setAlarmCount]);
+
+  // Reloj local (hora de Colombia)
+  const [time, setTime] = useState<{ hm: string; s: string } | null>(null);
+  useEffect(() => {
+    const update = () => {
+      const parts = new Date()
+        .toLocaleTimeString("es-CO", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+          timeZone: "America/Bogota",
+        })
+        .split(":");
+      setTime({ hm: `${parts[0]}:${parts[1]}`, s: parts[2] });
+    };
+    update();
+    const interval = setInterval(update, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <header
+      className={`z-50 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface-card px-4 text-[15px] text-fg select-none ${
+        floating ? "absolute inset-x-0 top-0" : "relative"
+      }`}
+    >
+      <AqualityLogo href="/overview" wordmark={false} size={30} label="AQUALITY: ir al centro de operaciones" />
+
+      {/* Red activa */}
+      <DropdownMenu>
+        <DropdownMenuTrigger className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-surface-raised px-3 font-semibold transition-colors hover:bg-line">
+          <span className="max-w-[160px] truncate">{redActiva ? redActiva.nombre : "Todas las redes"}</span>
+          <ChevronDown className="h-3.5 w-3.5 text-fg-muted" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-56 border border-line bg-surface-raised text-sm text-fg">
+          {!requireNetwork && (
+            <DropdownMenuItem onClick={() => setNetworkId(null)} className="flex cursor-pointer items-center justify-between px-2 py-2">
+              <span>Todas las redes</span>
+              {networkId === null && <Check className="h-4 w-4" aria-hidden />}
+            </DropdownMenuItem>
+          )}
+          {listaRedes.map((r) => (
+            <DropdownMenuItem key={r.id} onClick={() => setNetworkId(r.id)} className="flex cursor-pointer items-center justify-between px-2 py-2">
+              <span>{r.nombre}</span>
+              {networkId === r.id && <Check className="h-4 w-4" aria-hidden />}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator className="bg-line" />
+          <DropdownMenuItem onClick={() => router.push("/anadir-red")} className="flex cursor-pointer items-center gap-2 px-2 py-2 text-steel">
+            <Plus className="h-4 w-4" aria-hidden />
+            <span>Añadir red</span>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      {/* Módulos */}
+      <nav
+        data-testid="app-sidebar"
+        aria-label="Módulos"
+        className="scrollbar-none flex min-w-0 flex-1 items-stretch gap-0.5 self-stretch overflow-x-auto whitespace-nowrap"
+      >
+        {MODULES.map((m) => {
+          const isActive = pathname === m.path || (pathname === "/" && m.path === "/mapa");
+          return (
+            <Link
+              key={m.path}
+              href={m.path}
+              aria-current={isActive ? "page" : undefined}
+              className={`flex items-center border-b-[3px] px-3 pt-[3px] transition-colors ${
+                isActive
+                  ? "border-fg font-bold text-fg"
+                  : "border-transparent text-fg-muted hover:text-fg"
+              }`}
+            >
+              {m.name}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {/* Estado: alarmas, conexión, hora */}
+      <div data-testid="status-bar" className="flex shrink-0 items-center gap-2.5">
+        {conteo.critical > 0 && (
+          <Link
+            href="/stumpy"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-status-alarm px-3 font-bold text-surface-base"
+            aria-label={`${conteo.critical} alarmas críticas. Ver anomalías`}
+          >
+            <span aria-hidden>■</span>
+            <span className="tabular-nums">{conteo.critical}</span>
+          </Link>
+        )}
+        {conteo.warning > 0 && (
+          <Link
+            href="/stumpy"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-status-warning px-3 font-semibold text-status-warning"
+            aria-label={`${conteo.warning} advertencias. Ver anomalías`}
+          >
+            <span aria-hidden>▲</span>
+            <span className="tabular-nums">{conteo.warning}</span>
+          </Link>
+        )}
+        {conteo.critical === 0 && conteo.warning === 0 && (
+          <span className="hidden text-sm text-fg-muted lg:inline">Sin alarmas</span>
+        )}
+
+        {!isBackendConnected && (
+          <span className="inline-flex h-9 items-center rounded-md bg-status-alarm px-3 text-sm font-bold text-surface-base">
+            Sin conexión
+          </span>
+        )}
+
+        {DEMO_MODE && (
+          <span
+            className="rounded border border-status-warning px-2 py-0.5 text-[13px] font-semibold text-status-warning"
+            title="Modo demo: las cifras y la red mostradas son simuladas"
+          >
+            DEMO
+          </span>
+        )}
+
+        <span className="hidden text-xl font-semibold tabular-nums md:inline" aria-label="Hora de Colombia">
+          {time ? (
+            <>
+              {time.hm}
+              <span className="text-fg-subtle">:{time.s}</span>
+            </>
+          ) : (
+            <span className="text-fg-subtle">--:--</span>
+          )}
+        </span>
+
+        {/* Cuenta */}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label="Cuenta de Administrador"
+            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-surface-raised text-sm font-semibold transition-colors hover:bg-line"
+          >
+            AD
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-60 border border-line bg-surface-raised text-sm text-fg">
+            <div className="px-2 py-2">
+              <div className="font-semibold">Administrador</div>
+              <div className="text-fg-muted">Sesión activa</div>
+            </div>
+            <DropdownMenuSeparator className="bg-line" />
+            <DropdownMenuItem onClick={() => router.push("/overview")} className="flex cursor-pointer items-center gap-2 px-2 py-2">
+              <LayoutDashboard className="h-4 w-4 text-fg-muted" aria-hidden />
+              <span>Centro de operaciones</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => router.push("/login")} className="flex cursor-pointer items-center gap-2 px-2 py-2">
+              <LogOut className="h-4 w-4 text-fg-muted" aria-hidden />
+              <span>Cerrar sesión</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </header>
+  );
+}

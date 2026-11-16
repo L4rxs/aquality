@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { DEMO_MODE } from "@/lib/demo";
+import { getDemoForecast } from "@/lib/demo/overviewDemo";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { toast } from "sonner";
 
@@ -33,6 +35,8 @@ export function useForecast(nodoId: string) {
       if (!nodoId) {
         throw new Error("nodo_id es requerido para cargar predicciones N-HiTS");
       }
+
+      if (DEMO_MODE) return getDemoForecast(nodoId);
 
       console.log(`[BLUE360] Consultando predicción N-HiTS para el nodo: ${nodoId}...`);
       

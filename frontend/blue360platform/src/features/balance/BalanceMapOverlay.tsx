@@ -34,7 +34,7 @@ export default function BalanceMapOverlay() {
             nombre: "Centro",
             ianc: 15.20,
             color: "rgba(16, 185, 129, 0.15)", // Verde traslúcido
-            borderColor: "#10B981",
+            borderColor: "#A8AFB7",
           },
           geometry: {
             type: "Polygon",
@@ -54,7 +54,7 @@ export default function BalanceMapOverlay() {
             nombre: "Norte",
             ianc: 42.30,
             color: "rgba(239, 68, 68, 0.22)", // Rojo traslúcido (Alerta)
-            borderColor: "#EF4444",
+            borderColor: "#FF4D4D",
           },
           geometry: {
             type: "Polygon",
@@ -74,7 +74,7 @@ export default function BalanceMapOverlay() {
             nombre: "Sur",
             ianc: 7.80,
             color: "rgba(16, 185, 129, 0.15)", // Verde traslúcido
-            borderColor: "#10B981",
+            borderColor: "#A8AFB7",
           },
           geometry: {
             type: "Polygon",
@@ -94,7 +94,7 @@ export default function BalanceMapOverlay() {
             nombre: "Oriente",
             ianc: 26.50,
             color: "rgba(245, 158, 11, 0.15)", // Ámbar traslúcido (Advertencia)
-            borderColor: "#F59E0B",
+            borderColor: "#F2B233",
           },
           geometry: {
             type: "Polygon",

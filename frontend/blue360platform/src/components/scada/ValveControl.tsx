@@ -36,7 +36,7 @@ export default function ValveControl({
   };
 
   return (
-    <div className="flex flex-col rounded-xl bg-[#111827]/85 border border-white/10 p-4 shadow-xl backdrop-blur-md transition-all duration-300 hover:border-white/20 w-[240px]">
+    <div className="flex flex-col rounded-lg bg-surface-card/85 border border-fg/10 p-4 transition-all duration-300 hover:border-fg/20 w-[240px]">
       {/* Estilo local para animación fluida de partículas de agua en el tubo */}
       <style>{`
         @keyframes water-particles {
@@ -49,13 +49,13 @@ export default function ValveControl({
       `}</style>
 
       {/* Identificación del activo */}
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9CA3AF] mb-2 truncate">
+      <span className="text-xs font-semibold text-fg-muted mb-2 truncate">
         {title} ({valveId})
       </span>
 
       <div className="flex items-center justify-between gap-4">
         {/* Esquemático animado de la tubería y válvula */}
-        <div className="relative flex items-center justify-center p-2 rounded-lg bg-[#0A0E1A] border border-white/5">
+        <div className="relative flex items-center justify-center p-2 rounded-lg bg-surface-base border border-fg/5">
           <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
             {/* Tubería física de fondo */}
             <line x1="0" y1="20" x2="40" y2="20" stroke="rgba(255, 255, 255, 0.15)" strokeWidth="4" />
@@ -67,7 +67,7 @@ export default function ValveControl({
                 y1="20"
                 x2="40"
                 y2="20"
-                stroke="#06B6D4"
+                stroke="#8FB8DE"
                 strokeWidth="4"
                 strokeDasharray="6 4"
                 className="water-flow-active"
@@ -77,21 +77,21 @@ export default function ValveControl({
             {/* Símbolo estándar GIS de la válvula (triángulos opuestos) */}
             <path
               d="M12 12 L28 28 L28 12 L12 28 Z"
-              fill={isOpen ? "#06B6D4" : "#EF4444"}
-              stroke="#0A0E1A"
+              fill={isOpen ? "#8FB8DE" : "#FF4D4D"}
+              stroke="#141618"
               strokeWidth="2"
               className="transition-colors duration-300"
             />
             
             {/* Vástago y volante físico */}
-            <line x1="20" y1="20" x2="20" y2="10" stroke={isOpen ? "#06B6D4" : "#EF4444"} strokeWidth="2" />
-            <circle cx="20" cy="8" r="4" fill={isOpen ? "#06B6D4" : "#EF4444"} stroke="#0A0E1A" strokeWidth="1" />
+            <line x1="20" y1="20" x2="20" y2="10" stroke={isOpen ? "#8FB8DE" : "#FF4D4D"} strokeWidth="2" />
+            <circle cx="20" cy="8" r="4" fill={isOpen ? "#8FB8DE" : "#FF4D4D"} stroke="#141618" strokeWidth="1" />
           </svg>
         </div>
 
         {/* Consola con switch */}
         <div className="flex flex-col items-end gap-1">
-          <span className={`text-xs font-bold tracking-wider ${isOpen ? "text-[#10B981]" : "text-[#EF4444]"}`}>
+          <span className={`text-xs font-bold  ${isOpen ? "text-fg" : "text-status-alarm"}`}>
             {isOpen ? "ABIERTA" : "CERRADA"}
           </span>
           <div className="flex items-center gap-2 mt-1">
@@ -99,7 +99,7 @@ export default function ValveControl({
               checked={isOpen}
               onCheckedChange={handleToggle}
               id={`valve-switch-${valveId}`}
-              className="data-[state=checked]:bg-[#10B981] data-[state=unchecked]:bg-[#EF4444]"
+              className="data-[state=checked]:bg-fg data-[state=unchecked]:bg-status-alarm"
             />
           </div>
         </div>

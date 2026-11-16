@@ -16,6 +16,7 @@ import { CanvasRenderer } from "echarts/renderers";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { HistoricoPoint, PrediccionPoint } from "@/hooks/useForecast";
+import { CHART_THEME } from "@/lib/echarts/theme";
 
 // Registrar componentes para cumplir estrictamente con la regla R5 (Canvas Renderer)
 echarts.use([
@@ -97,8 +98,8 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
         text: `N-HiTS Neural Forecast — Nodo ${nodoId}`,
         left: "center",
         textStyle: {
-          color: "#9CA3AF",
-          fontSize: 10,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
           fontWeight: "bold",
         },
@@ -119,21 +120,21 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
         itemWidth: 12,
         itemHeight: 8,
         textStyle: {
-          color: "#9CA3AF",
-          fontSize: 8,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
         data: ["Histórico (7d)", "Predicción N-HiTS (24h)", "Intervalo Confianza (95%)"],
       },
       tooltip: {
         trigger: "axis",
-        backgroundColor: "#111827",
+        backgroundColor: "#1B1E21",
         borderColor: "rgba(255,255,255,0.08)",
         borderWidth: 1,
         textStyle: {
-          color: "#F9FAFB",
-          fontFamily: "var(--font-mono)",
-          fontSize: 10,
+          color: "#E8EAEC",
+          fontFamily: "var(--tabular-nums)",
+          fontSize: 12,
         },
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         formatter: (params: any) => {
@@ -163,12 +164,12 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
             }
           });
 
-          let html = `<span style="color:#9CA3AF; font-size:9px;">Fecha: ${timestamp}</span><br/>`;
+          let html = `<span style="color:#A8AFB7; font-size:9px;">Fecha: ${timestamp}</span><br/>`;
           if (histVal !== "N/A") {
-            html += `<span style="color:#3B82F6;">● Histórico: ${histVal}</span><br/>`;
+            html += `<span style="color:#8FB8DE;">● Histórico: ${histVal}</span><br/>`;
           }
           if (predVal !== "N/A" && params.length > 1) {
-            html += `<span style="color:#F59E0B;">● Predicción: ${predVal}</span><br/>`;
+            html += `<span style="color:#F2B233;">● Predicción: ${predVal}</span><br/>`;
             if (lowerVal !== "N/A" && upperVal !== "N/A") {
               html += `<span style="color:rgba(245,158,11,0.7); font-size:9px;">● Rango IC 95%: [${lowerVal} - ${upperVal}] L/s</span>`;
             }
@@ -191,8 +192,8 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           lineStyle: { color: "rgba(255,255,255,0.08)" },
         },
         axisLabel: {
-          color: "#9CA3AF",
-          fontSize: 8,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
           formatter: (value: number) => {
             return format(new Date(value), "dd MMM");
@@ -207,14 +208,14 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
         type: "value",
         name: "Caudal (L/s)",
         nameTextStyle: {
-          color: "#9CA3AF",
-          fontSize: 8,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
         axisLine: { show: false },
         axisLabel: {
-          color: "#9CA3AF",
-          fontSize: 8,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
         splitLine: {
@@ -232,7 +233,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           hoverAnimation: false,
           sampling: "lttb",
           lineStyle: {
-            color: "#3B82F6",
+            color: "#8FB8DE",
             width: 1.5,
           },
         },
@@ -244,7 +245,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           data: predData,
           hoverAnimation: false,
           lineStyle: {
-            color: "#F59E0B",
+            color: "#F2B233",
             width: 2.0,
             type: "dashed", // Línea naranja punteada
           },
@@ -254,9 +255,9 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
             symbol: ["none", "none"],
             label: {
               position: "end",
-              fontSize: 7,
+              fontSize: 12,
               fontWeight: "bold",
-              color: "#9CA3AF",
+              color: "#A8AFB7",
               formatter: "PRESENTE",
             },
             data: [
@@ -320,13 +321,13 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           handleIcon: "path://M10.7,11.9v-1.3H9.3v1.3c-4.9,0.3-8.8,4.4-8.8,9.4c0,5,3.9,9.1,8.8,9.4v1.3h1.3v-1.3c4.9-0.3,8.8-4.4,8.8-9.4C19.5,16.3,15.6,12.2,10.7,11.9z M13.3,24.4H6.7V23h6.7V24.4z M13.3,19.6H6.7v-1.4h6.7V19.6z",
           handleSize: "120%",
           handleStyle: {
-            color: "#3B82F6",
+            color: "#8FB8DE",
             shadowBlur: 3,
             shadowColor: "rgba(0,0,0,0.6)",
           },
           textStyle: {
-            color: "#9CA3AF",
-            fontSize: 7,
+            color: "#A8AFB7",
+            fontSize: 12,
             fontFamily: "var(--font-sans)",
           },
         },
@@ -337,7 +338,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
   return (
     <div className="w-full h-full p-1 relative overflow-hidden flex flex-col justify-between">
       <div className="flex-1 w-full min-h-[220px]">
-        <ReactEChartsCore
+        <ReactEChartsCore theme={CHART_THEME}
           echarts={echarts}
           option={option}
           style={{ height: "100%", width: "100%" }}

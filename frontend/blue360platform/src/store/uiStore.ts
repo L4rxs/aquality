@@ -5,6 +5,13 @@ type Coordinates = {
   lon: number;
 };
 
+export type MapFocusTarget = {
+  center: [number, number];
+  zoom: number;
+};
+
+export type MapTool = "select" | "measure";
+
 type UIState = {
   // Estado de navegación y Sidebar
   isSidebarExpanded: boolean;
@@ -19,6 +26,9 @@ type UIState = {
   isBackendConnected: boolean;
   activeAlarmCount: number;
 
+  // Destino pendiente de vuelo del mapa (p. ej. "Ir al activo" desde el hub)
+  mapFocusTarget: MapFocusTarget | null;
+
   // Acciones
   setSidebarExpanded: (expanded: boolean) => void;
   setActiveModule: (module: string) => void;
@@ -27,6 +37,11 @@ type UIState = {
   setActiveMunicipioId: (id: number) => void;
   setBackendConnected: (connected: boolean) => void;
   setAlarmCount: (count: number) => void;
+  setMapFocusTarget: (target: MapFocusTarget | null) => void;
+
+  // Herramienta activa del mapa: seleccionar activos o medir distancias
+  activeTool: MapTool;
+  setActiveTool: (tool: MapTool) => void;
 };
 
 // Store global para controlar la UI y los metadatos geográficos (R7: Zustand obligatorio)
@@ -38,6 +53,7 @@ export const useUIStore = create<UIState>((set) => ({
   activeMunicipioId: 1,
   isBackendConnected: true,
   activeAlarmCount: 0,
+  mapFocusTarget: null,
 
   setSidebarExpanded: (expanded) => set({ isSidebarExpanded: expanded }),
   setActiveModule: (module) => set({ activeModule: module }),
@@ -46,4 +62,8 @@ export const useUIStore = create<UIState>((set) => ({
   setActiveMunicipioId: (id) => set({ activeMunicipioId: id }),
   setBackendConnected: (connected) => set({ isBackendConnected: connected }),
   setAlarmCount: (count) => set({ activeAlarmCount: count }),
+  setMapFocusTarget: (target) => set({ mapFocusTarget: target }),
+
+  activeTool: "select",
+  setActiveTool: (tool) => set({ activeTool: tool }),
 }));

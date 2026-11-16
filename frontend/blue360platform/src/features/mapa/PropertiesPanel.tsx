@@ -1,166 +1,236 @@
 "use client";
 
-import React from "react";
-import { useMapStore } from "@/store/mapStore";
-import { useRouter } from "next/navigation";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
-import { Sliders, Scissors, MapPin, Activity, Calendar, Award } from "lucide-react";
+import React, { useEffect } from "react";
 import dynamic from "next/dynamic";
+import { usePathname, useRouter } from "next/navigation";
+import { X } from "lucide-react";
+import { useMapStore } from "@/store/mapStore";
+import { useMapInstanceStore } from "@/store/mapInstanceStore";
+import { useAlarmAckStore } from "@/store/alarmAckStore";
+import { useAnomalias } from "@/hooks/useAnomalias";
+import RangeIndicator from "@/components/scada/RangeIndicator";
+import { PRESION_ALARMA_MCA, PRESION_ADVERTENCIA_MCA } from "@/lib/maplibre/styles";
+import { fmtHour, fmtNum, timeAgo } from "@/lib/format";
 
 const NodeChartsCarousel = dynamic(() => import("./NodeChartsCarousel"), { ssr: false });
 
-// Panel lateral derecho para visualizar atributos del elemento seleccionado (nodos/tuberías - R13)
+export const INSPECTOR_WIDTH = 340;
+
+const TIPO_NODO: Record<string, string> = {
+  junction: "Nodo de consumo",
+  tank: "Tanque",
+  reservoir: "Captación",
+  pump: "Estación de bombeo",
+  valve: "Válvula",
+};
+
+const TIPO_ANOMALIA: Record<string, string> = {
+  presion_baja: "Presión baja",
+  rotura_probable: "Rotura probable",
+  demanda_anomala: "Demanda anómala",
+};
+
+/** Número de una propiedad del activo, o null si falta o no es numérico. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function num(value: any): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+// Fila de dato: si falta el valor se dice, nunca se rellena con un número inventado.
+function DataRow({ label, value }: { label: string; value: string | null }) {
+  return (
+    <>
+      <dt className="border-b border-surface-raised py-1.5 text-fg-muted">{label}</dt>
+      <dd className={`metric-value border-b border-surface-raised py-1.5 text-right ${value === null ? "text-fg-subtle" : ""}`}>
+        {value ?? "Sin dato"}
+      </dd>
+    </>
+  );
+}
+
+/**
+ * Inspector del activo seleccionado, acoplado al borde derecho.
+ * No es modal: el mapa sigue visible y se puede seleccionar otro activo sin cerrarlo.
+ */
 export default function PropertiesPanel() {
-  const { selectedElement, selectElement } = useMapStore();
+  const { selectedElement, selectElement, selectedNetworkId } = useMapStore();
+  const mapInstance = useMapInstanceStore((s) => s.mapInstance);
+  const acks = useAlarmAckStore((s) => s.acks);
+  const acknowledge = useAlarmAckStore((s) => s.acknowledge);
+  const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
   const router = useRouter();
+  const pathname = usePathname();
 
   const isOpen = selectedElement !== null;
 
-  // Cerrar el panel al conmutar el estado del Sheet
-  const handleOpenChange = (open: boolean) => {
-    if (!open) {
-      selectElement(null);
-    }
-  };
+  // El mapa cede el ancho del inspector para que el activo no quede tapado
+  useEffect(() => {
+    if (!mapInstance) return;
+    mapInstance.easeTo({ padding: { right: isOpen ? INSPECTOR_WIDTH : 0 }, duration: 300 });
+  }, [isOpen, mapInstance]);
+
+  // Escape cierra el inspector
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") selectElement(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, selectElement]);
 
   if (!selectedElement) return null;
 
   const { id, type, properties } = selectedElement;
+  const esNodo = type === "nodo";
+  const tipoRaw = String(properties.tipo ?? properties.type ?? "junction").toLowerCase();
+  const esConsumo = esNodo && tipoRaw === "junction";
+  const subtitulo = esNodo ? TIPO_NODO[tipoRaw] ?? "Nodo de red" : "Tubería de distribución";
 
-  // Acciones rápidas de redirección con parámetros en la URL
-  const handleCreateScenario = () => {
-    console.log(`[BLUE360] Redirigiendo a escenarios con elemento preseleccionado: ${id}`);
-    router.push(`/escenarios?elementId=${id}&type=${type}`);
-  };
+  const presion = num(esNodo ? properties.presion_actual ?? properties.presion_prom : properties.presion_prom);
+  const anomalia = esNodo ? anomalias?.find((a) => a.nodo_id === id) : undefined;
+  const ackAt = anomalia ? acks[anomalia.id] : undefined;
 
-  const handleAnalyzeShutdown = () => {
-    console.log(`[BLUE360] Redirigiendo a análisis de cierres con tubería preseleccionada: ${id}`);
-    router.push(`/watermain?pipeId=${id}`);
-  };
+  // Sobre la línea de tiempo en la vista de mapa; hasta el borde en los demás módulos
+  const bottom = pathname === "/mapa" ? 96 : 0;
 
   return (
-    <Sheet open={isOpen} onOpenChange={handleOpenChange}>
-      <SheetContent 
-        data-testid="properties-panel"
-        className="w-full max-w-[420px] sm:max-w-[420px] bg-[#111827]/95 border-l border-white/10 text-[#F9FAFB] shadow-2xl backdrop-blur-md flex flex-col p-6 z-50 focus-visible:outline-none"
-        style={{ height: "100vh" }}
-      >
-        {/* Cabecera del Panel */}
-        <SheetHeader className="border-b border-white/5 pb-4 select-none">
-          <div className="flex items-center gap-2 text-[#06B6D4] mb-1">
-            {type === "nodo" ? <MapPin className="h-4.5 w-4.5" /> : <Activity className="h-4.5 w-4.5" />}
-            <span className="text-[10px] font-bold uppercase tracking-wider">
-              {type === "nodo" ? "Nodo de Red" : "Tubería de Distribución"}
-            </span>
-          </div>
-          <SheetTitle className="text-lg font-bold text-[#F9FAFB] truncate">
-            ID: {id}
-          </SheetTitle>
-        </SheetHeader>
-
-        {/* Cuerpo del Atributos */}
-        <div className="flex-1 overflow-y-auto py-4 select-text scrollbar-thin scrollbar-thumb-white/10">
-          <div className="flex flex-col gap-4">
-            <span className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider select-none">
-              Propiedades Hidráulicas
-            </span>
-
-            {type === "nodo" ? (
-              // Atributos de Nodo
-              <div className="flex flex-col gap-4">
-                <div className="grid grid-cols-1 gap-3.5 bg-[#0A0E1A]/40 p-4 rounded-xl border border-white/5 font-mono text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#9CA3AF]">Tipo Nodo:</span>
-                    <span className="text-[#F9FAFB] font-bold">{properties.tipo ?? properties.type ?? "Junta"}</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#9CA3AF]">Elevación:</span>
-                    <span className="text-[#F9FAFB] font-bold">{Number(properties.elevacion ?? 0).toFixed(2)} m</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#9CA3AF]">Demanda Base:</span>
-                    <span className="text-[#F9FAFB] font-bold">{Number(properties.demanda_base ?? 0).toFixed(2)} L/s</span>
-                  </div>
-                  <div className="flex items-center justify-between border-t border-white/5 pt-2.5">
-                    <span className="text-[#06B6D4] font-bold">Presión Actual:</span>
-                    <span className="text-[#10B981] font-bold font-sans text-sm tabular-nums">
-                      {Number(properties.presion_actual ?? 12.4).toFixed(2)} mca
-                    </span>
-                  </div>
-                </div>
-                
-                {/* Carrusel de Gráficas para Nodos */}
-                <NodeChartsCarousel nodeId={id} properties={properties} />
-              </div>
-            ) : (
-              // Atributos de Tubería
-              <div className="grid grid-cols-1 gap-3.5 bg-[#0A0E1A]/40 p-4 rounded-xl border border-white/5 font-mono text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-[#9CA3AF]">Diámetro:</span>
-                  <span className="text-[#F9FAFB] font-bold">{properties.diametro_mm ?? 100} mm</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[#9CA3AF]">Longitud:</span>
-                  <span className="text-[#F9FAFB] font-bold">{Number(properties.longitud_m ?? properties.length ?? 0).toFixed(1)} m</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[#9CA3AF]">Material:</span>
-                  <span className="text-[#F9FAFB] font-bold">{properties.material ?? "PVC"}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[#9CA3AF]">Año Inst.:</span>
-                  <span className="text-[#F9FAFB] font-bold flex items-center gap-1">
-                    <Calendar className="h-3 w-3 text-[#9CA3AF]" />
-                    {properties.ano_instalacion ?? "2010"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[#9CA3AF]">Roturas Hist.:</span>
-                  <span className="text-[#F9FAFB] font-bold flex items-center gap-1">
-                    <Award className="h-3 w-3 text-[#9CA3AF]" />
-                    {properties.roturas_historicas ?? "0"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between border-t border-white/5 pt-2.5">
-                  <span className="text-[#06B6D4] font-bold">Presión Prom.:</span>
-                  <span className="text-[#10B981] font-bold font-sans text-sm tabular-nums">
-                    {Number(properties.presion_prom ?? 18.2).toFixed(2)} mca
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Acciones Rápidas (Movidas dentro del scroll) */}
-            <div className="pt-2 flex flex-col gap-3.5 select-none">
-              {/* Botón: Crear Escenario What-If */}
-              <Button
-                onClick={handleCreateScenario}
-                className="w-full bg-[#1F2937] hover:bg-white/5 border border-white/10 hover:border-white/20 text-[#F9FAFB] flex items-center gap-2 text-xs font-semibold py-2"
-              >
-                <Sliders className="h-4 w-4 text-[#06B6D4]" />
-                Crear Escenario What-If
-              </Button>
-
-              {/* Botón: Analizar Impacto (Solo disponible para Tuberías) */}
-              {type === "tuberia" && (
-                <Button
-                  onClick={handleAnalyzeShutdown}
-                  className="w-full bg-[#EF4444]/10 hover:bg-[#EF4444]/25 border border-[#EF4444]/20 hover:border-[#EF4444]/40 text-[#EF4444] flex items-center gap-2 text-xs font-semibold py-2"
-                >
-                  <Scissors className="h-4 w-4" />
-                  Analizar Cierre (Shutdown)
-                </Button>
-              )}
-            </div>
-          </div>
+    <aside
+      data-testid="properties-panel"
+      aria-label={`${subtitulo} ${id}`}
+      className="absolute top-14 right-0 z-40 flex flex-col border-l border-line bg-surface-card text-[15px] text-fg"
+      style={{ width: INSPECTOR_WIDTH, bottom }}
+    >
+      <header className="flex items-start justify-between gap-2 border-b border-line py-3 pr-2 pl-4">
+        <div className="min-w-0">
+          <div className="text-sm text-fg-muted">{subtitulo}</div>
+          <h2 className="truncate font-mono text-lg font-semibold select-text">{id}</h2>
         </div>
-      </SheetContent>
-    </Sheet>
+        <button
+          type="button"
+          onClick={() => selectElement(null)}
+          aria-label="Cerrar inspector"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-fg-muted transition-colors hover:bg-surface-raised hover:text-fg"
+        >
+          <X className="h-4 w-4" aria-hidden />
+        </button>
+      </header>
+
+      {anomalia && (
+        <div
+          className={`flex items-center gap-3 px-4 py-2.5 ${
+            anomalia.severidad === "critical"
+              ? "bg-status-alarm text-surface-base"
+              : "border-b border-status-warning text-status-warning"
+          }`}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="font-bold">
+              <span aria-hidden>{anomalia.severidad === "critical" ? "■ " : "▲ "}</span>
+              {TIPO_ANOMALIA[anomalia.tipo] ?? anomalia.tipo}
+              {ackAt ? ` · reconocida ${fmtHour(ackAt)}` : " · sin reconocer"}
+            </div>
+            <div className="text-sm">Desde las {fmtHour(anomalia.creada_en)} · {timeAgo(anomalia.creada_en)}</div>
+          </div>
+          {!ackAt && (
+            <button
+              type="button"
+              onClick={() => acknowledge(anomalia.id)}
+              className="h-11 shrink-0 rounded-md bg-surface-base px-3.5 font-bold text-fg"
+            >
+              Reconocer
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="flex-1 overflow-y-auto px-4 py-3.5 select-text">
+        {anomalia && <p className="mb-4 text-fg-muted">{anomalia.descripcion}</p>}
+
+        {esConsumo && presion !== null ? (
+          <RangeIndicator
+            label="Presión actual"
+            display={fmtNum(presion)}
+            unit="mca"
+            value={presion}
+            min={0}
+            max={60}
+            bandFrom={PRESION_ADVERTENCIA_MCA}
+            bandTo={60}
+            outOfBand={presion < PRESION_ALARMA_MCA ? "alarm" : "warning"}
+            outLabel="baja"
+            caption={`normal desde ${PRESION_ADVERTENCIA_MCA} mca · alarma bajo ${PRESION_ALARMA_MCA}`}
+          />
+        ) : esConsumo ? (
+          <p className="text-fg-muted">Este nodo no tiene lectura de presión.</p>
+        ) : null}
+
+        <h3 className="mt-4 mb-1 font-bold">{esNodo ? "Datos del nodo" : "Datos de la tubería"}</h3>
+        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
+          {esNodo ? (
+            <>
+              <DataRow label="Elevación" value={num(properties.elevacion) !== null ? `${fmtNum(num(properties.elevacion)!, 2)} m` : null} />
+              <DataRow label="Demanda base" value={num(properties.demanda_base) !== null ? `${fmtNum(num(properties.demanda_base)!, 2)} L/s` : null} />
+              {!esConsumo && (
+                <DataRow label="Presión" value={presion !== null ? `${fmtNum(presion)} mca` : null} />
+              )}
+            </>
+          ) : (
+            <>
+              <DataRow label="Diámetro" value={num(properties.diametro_mm) !== null ? `${fmtNum(num(properties.diametro_mm)!, 0)} mm` : null} />
+              <DataRow
+                label="Longitud"
+                value={num(properties.longitud_m ?? properties.length) !== null ? `${fmtNum(num(properties.longitud_m ?? properties.length)!)} m` : null}
+              />
+              <DataRow label="Material" value={properties.material ? String(properties.material) : null} />
+              <DataRow label="Año de instalación" value={properties.ano_instalacion ? String(properties.ano_instalacion) : null} />
+              <DataRow
+                label="Roturas históricas"
+                value={num(properties.roturas_historicas) !== null ? fmtNum(num(properties.roturas_historicas)!, 0) : null}
+              />
+              <DataRow label="Presión promedio" value={presion !== null ? `${fmtNum(presion)} mca` : null} />
+            </>
+          )}
+        </dl>
+
+        {esConsumo && (
+          <div className="mt-4 select-none">
+            <h3 className="mb-1 font-bold">Series del nodo</h3>
+            <NodeChartsCarousel nodeId={id} properties={properties} />
+          </div>
+        )}
+      </div>
+
+      <footer className="flex flex-col gap-2 border-t border-line px-4 py-3">
+        {esNodo ? (
+          <button
+            type="button"
+            onClick={() => router.push(`/escenarios?elementId=${id}&type=${type}`)}
+            className="h-12 rounded-md bg-fg font-bold text-surface-base transition-colors hover:bg-fg/90"
+          >
+            Crear escenario con este nodo
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => router.push(`/watermain?pipeId=${id}`)}
+              className="h-12 rounded-md bg-fg font-bold text-surface-base transition-colors hover:bg-fg/90"
+            >
+              Analizar el cierre de esta tubería
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push(`/escenarios?elementId=${id}&type=${type}`)}
+              className="h-11 rounded-md border border-line-strong font-semibold transition-colors hover:border-fg-subtle"
+            >
+              Crear escenario
+            </button>
+          </>
+        )}
+      </footer>
+    </aside>
   );
 }

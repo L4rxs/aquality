@@ -124,7 +124,7 @@ export default function ShutdownSelector({
 
   return (
     <div className="relative w-full select-none">
-      <label className="block text-[10px] uppercase tracking-wider text-[#9CA3AF] font-bold mb-1.5">
+      <label className="block text-xs text-fg-muted font-bold mb-1.5">
         Seleccionar Tramo / Tubería de Mantenimiento
       </label>
 
@@ -133,11 +133,11 @@ export default function ShutdownSelector({
         data-testid="shutdown-selector"
         value={selectedPipeId || ""}
         onChange={(e) => handleSelect(e.target.value)}
-        className="w-full h-9 px-3 rounded-lg bg-[#0A0E1A]/60 border border-white/10 text-xs font-semibold text-[#F9FAFB] hover:border-white/20 hover:bg-[#0A0E1A]/80 transition-all cursor-pointer shadow-md focus:outline-none focus:border-[#EF4444]"
+        className="w-full h-9 px-3 rounded-lg bg-surface-base/60 border border-fg/10 text-xs font-semibold text-fg hover:border-fg/20 hover:bg-surface-base/80 transition-all cursor-pointer focus:outline-none focus:border-status-alarm"
       >
-        <option value="" disabled className="bg-[#111827]">Buscar tubería o tramo...</option>
+        <option value="" disabled className="bg-surface-card">Buscar tubería o tramo...</option>
         {tuberias.map((pipe) => (
-          <option key={pipe.id} value={pipe.id} className="bg-[#111827]">
+          <option key={pipe.id} value={pipe.id} className="bg-surface-card">
             {pipe.id} ({pipe.nodo_inicio_id} ➔ {pipe.nodo_fin_id}) | {pipe.diametro_mm}mm, {pipe.longitud_m}m
           </option>
         ))}

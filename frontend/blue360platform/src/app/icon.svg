@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 124" fill="#8A9199">
+  <polygon points="60,8 12,110 34,110 60,50"/>
+  <polygon points="60,8 108,110 86,110 60,50" fill-opacity=".5"/>
+  <polygon points="60,58 47,89 60,94"/>
+  <polygon points="60,58 60,94 73,89" fill-opacity=".62"/>
+  <polygon points="47,89 51,107 60,94" fill-opacity=".8"/>
+  <polygon points="51,107 60,117 60,94" fill-opacity=".55"/>
+  <polygon points="60,117 69,107 60,94" fill-opacity=".32"/>
+  <polygon points="69,107 73,89 60,94" fill-opacity=".45"/>
+</svg>

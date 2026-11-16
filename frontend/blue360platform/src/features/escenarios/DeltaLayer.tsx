@@ -113,8 +113,8 @@ export default function DeltaLayer() {
             "#D50000",     // < -5 mca (Degradación Crítica - Rojo)
             -5, "#FF6D00", // -5 a -1 mca (Degradación Leve - Naranja)
             -1, "#9E9E9E", // -1 a +1 mca (Neutral - Gris)
-            1, "#A5D6A7",  // +1 a +5 mca (Mejora Leve - Verde Claro)
-            5, "#00C853"   // > +5 mca (Mejora Significativa - Verde Oscuro)
+            1, "#B7D3EC",  // +1 a +5 mca (Mejora Leve - Verde Claro)
+            5, "#8FB8DE"   // > +5 mca (Mejora Significativa - Verde Oscuro)
           ],
           "circle-opacity": 0.28,
           "circle-blur": 0.85, // Desenfoque alto para dar efecto aura de neón
@@ -142,8 +142,8 @@ export default function DeltaLayer() {
             "#D50000",
             -5, "#FF6D00",
             -1, "#9E9E9E",
-            1, "#A5D6A7",
-            5, "#00C853"
+            1, "#B7D3EC",
+            5, "#8FB8DE"
           ],
           "circle-stroke-width": 2.5,
           "circle-stroke-color": "#FFFFFF",

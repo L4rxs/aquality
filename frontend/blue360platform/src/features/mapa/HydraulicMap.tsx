@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { DEMO_MODE } from "@/lib/demo";
+import { registerDemoTileProtocol } from "@/lib/demo/tileProtocol";
 import { motion, AnimatePresence } from "framer-motion";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -15,20 +17,20 @@ import {
   tuberiasSourceSpec,
   tuberiasCasingLayerSpec,
   tuberiasCoreLayerSpec,
-  tuberiasInnerLayerSpec,
   nodosHaloLayerSpec,
   nodosJunctionLayerSpec,
   nodosSymbolLayerSpec,
   nodosIconLayerSpec,
 } from "@/lib/maplibre/styles";
 import MapControls from "./MapControls";
+import { AqualityMark } from "@/components/brand/AqualityLogo";
 
 export default function HydraulicMap() {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const hoveredFeatureId = useRef<{ id: string | number; source: string; sourceLayer: string } | null>(null);
   const selectedFeatureId = useRef<{ id: string | number; source: string; sourceLayer: string } | null>(null);
 
-  const { setCursorCoords, setMapZoom } = useUIStore();
+  const { setCursorCoords, setMapZoom, mapFocusTarget, setMapFocusTarget } = useUIStore();
   const { mapInstance, setMapInstance } = useMapInstanceStore();
   const { activeLayers, selectElement, selectedElement, baseMap, selectedNetworkId, activeNetworkConfig } = useMapStore();
   
@@ -43,13 +45,17 @@ export default function HydraulicMap() {
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
+    // Modo demo: servir la red sintética sin Martin
+    if (DEMO_MODE) registerDemoTileProtocol();
+
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
       center: activeNetworkConfig?.center || [-75.7924, 8.8842],
       zoom: activeNetworkConfig?.zoom || 15.0,
       maxZoom: 16.0,
-      pitch: 60,
+      // Vista en planta por defecto: es la más legible para operar. El 3D se activa desde los controles.
+      pitch: 0,
       bearing: 0,
       pitchWithRotate: true,
       preserveDrawingBuffer: true,
@@ -91,7 +97,6 @@ export default function HydraulicMap() {
         // Orden estricto de capas con filtros inyectados
         addLayerWithFilter(tuberiasCasingLayerSpec);
         addLayerWithFilter(tuberiasCoreLayerSpec);
-        addLayerWithFilter(tuberiasInnerLayerSpec);
         addLayerWithFilter(nodosHaloLayerSpec);
         addLayerWithFilter(nodosJunctionLayerSpec, [
            "==", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
@@ -166,6 +171,9 @@ export default function HydraulicMap() {
 
     // CLICK (Selección)
     map.on("click", (e) => {
+      // Mientras se mide, los clics colocan puntos de medición y no seleccionan activos
+      if (useUIStore.getState().activeTool === "measure") return;
+
       const features = map.queryRenderedFeatures(e.point, { layers: interactiveLayers });
 
       if (features.length > 0) {
@@ -275,9 +283,9 @@ export default function HydraulicMap() {
           "circle-color",
           selectedNetworkId !== null 
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            ? (["match", ["get", "state"], "alert", "#EF4444", "#3B82F6"] as any)
+            ? (["match", ["get", "state"], "alert", "#FF4D4D", "#8FB8DE"] as any)
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            : (["match", ["get", "type"], "Tank", "#10B981", "Reservoir", "#06B6D4", "Junction", "#3B82F6", "#8B5CF6"] as any)
+            : (["match", ["get", "type"], "Tank", "#A8AFB7", "Reservoir", "#8FB8DE", "Junction", "#8FB8DE", "#C6CBD1"] as any)
         );
       }
 
@@ -305,6 +313,14 @@ export default function HydraulicMap() {
       console.error("[BLUE360] Error aplicando filtro de red:", err);
     }
   }, [selectedNetworkId, activeNetworkConfig, mapInstance, layersLoaded]);
+
+  // Volar al destino pedido desde fuera del mapa (p. ej. "Ir al activo" en el hub).
+  // Va despues del efecto de red para que este vuelo sea el que prevalece.
+  useEffect(() => {
+    if (!mapInstance || !layersLoaded || !mapFocusTarget) return;
+    mapInstance.flyTo({ center: mapFocusTarget.center, zoom: mapFocusTarget.zoom, duration: 1500 });
+    setMapFocusTarget(null);
+  }, [mapFocusTarget, mapInstance, layersLoaded, setMapFocusTarget]);
 
   // Manejar cambio de mapa base
   useEffect(() => {
@@ -347,33 +363,21 @@ export default function HydraulicMap() {
             initial={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.8, ease: "easeInOut" }}
-            className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#0A0E1A] backdrop-blur-md"
+            className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-surface-base"
           >
             <div className="relative flex flex-col items-center">
-              <motion.div
-                animate={{
-                  filter: [
-                    "drop-shadow(0 0 10px rgba(6,182,212,0.2))",
-                    "drop-shadow(0 0 25px rgba(6,182,212,0.8))",
-                    "drop-shadow(0 0 10px rgba(6,182,212,0.2))"
-                  ]
-                }}
-                transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
-              >
-                <svg viewBox="0 0 32 32" fill="none" className="rotate-90 scale-x-125 w-24 h-24 mb-6">
-                  <path d="M 10 2 C 20 12, 20 20, 10 30" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
-                  <path d="M 22 2 C 12 12, 12 20, 22 30" stroke="#06b6d4" strokeWidth="4" strokeLinecap="round" />
-                </svg>
-              </motion.div>
-              
-              <h2 className="text-xl font-bold tracking-[0.15em] text-white mb-6">AQUALITY</h2>
-              
-              <div className="flex items-center gap-3">
-                <svg className="animate-spin h-5 w-5 text-[#06B6D4]" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-                <p className="text-sm text-[#06B6D4] font-medium tracking-wide">Inicializando Gemelo Digital...</p>
+              <AqualityMark size={88} className="mb-5" />
+
+              <h2 className="mb-5 text-xl font-bold text-fg">AQUALITY</h2>
+
+              <p className="text-[15px] text-fg-muted" role="status">Cargando la red…</p>
+              {/* Barra de progreso indeterminada: indica actividad sin spinner */}
+              <div className="mt-3 h-0.5 w-40 overflow-hidden bg-line" aria-hidden>
+                <motion.div
+                  className="h-full w-1/3 bg-fg-muted"
+                  animate={{ x: ["-100%", "300%"] }}
+                  transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+                />
               </div>
             </div>
           </motion.div>

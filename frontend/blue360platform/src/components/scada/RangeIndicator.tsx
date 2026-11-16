@@ -1,0 +1,87 @@
+import React from "react";
+
+type Props = {
+  label: string;
+  /** Valor ya formateado para mostrar. */
+  display: string;
+  unit?: string;
+  value: number;
+  /** Extremos de la escala. */
+  min: number;
+  max: number;
+  /** Banda normal dentro de la escala. */
+  bandFrom: number;
+  bandTo: number;
+  /** Rango observado en la red (se dibuja como corchete), opcional. */
+  observed?: { from: number; to: number };
+  /** Severidad que toma el indicador si el valor sale de la banda normal. */
+  outOfBand?: "alarm" | "warning";
+  /** Texto corto cuando está fuera de banda, p. ej. "alto". */
+  outLabel?: string;
+  caption: string;
+};
+
+const clampPct = (v: number, min: number, max: number) =>
+  Math.min(100, Math.max(0, ((v - min) / (max - min)) * 100));
+
+/**
+ * Indicador analógico: una escala con la banda normal marcada y un puntero.
+ * El puntero y la cifra solo toman color cuando el valor sale de la banda.
+ */
+export default function RangeIndicator({
+  label, display, unit, value, min, max, bandFrom, bandTo, observed, outOfBand = "alarm", outLabel, caption,
+}: Props) {
+  const isOut = value < bandFrom || value > bandTo;
+  const tone = isOut ? (outOfBand === "alarm" ? "text-status-alarm" : "text-status-warning") : "text-fg";
+  const pointer = isOut ? (outOfBand === "alarm" ? "bg-status-alarm" : "bg-status-warning") : "bg-fg";
+  const mark = outOfBand === "alarm" ? "■" : "▲";
+
+  return (
+    <div className="border-b border-surface-raised py-2.5 last:border-b-0 last:pb-0">
+      <div className="flex items-baseline justify-between gap-2.5">
+        <span>{label}</span>
+        <span className="whitespace-nowrap">
+          <span className={`metric-value text-[26px] font-bold ${tone}`}>{display}</span>
+          {unit && <span className="ml-1 text-fg-muted">{unit}</span>}
+          {isOut && outLabel && (
+            <span className={`ml-2 font-bold ${tone}`}>
+              <span aria-hidden>{mark} </span>
+              {outLabel}
+            </span>
+          )}
+        </span>
+      </div>
+      <div
+        className="relative mt-1.5 h-3.5 bg-surface-raised"
+        role="img"
+        aria-label={`${label}: ${display}${unit ? ` ${unit}` : ""}. ${caption}${isOut ? ". Fuera de la banda normal" : ""}`}
+      >
+        <div
+          className="absolute inset-y-0 bg-line-strong"
+          style={{
+            left: `${clampPct(bandFrom, min, max)}%`,
+            width: `${clampPct(bandTo, min, max) - clampPct(bandFrom, min, max)}%`,
+          }}
+        />
+        {observed && (
+          <div
+            className="absolute top-[3px] h-2 border border-fg-muted"
+            style={{
+              left: `${clampPct(observed.from, min, max)}%`,
+              width: `${clampPct(observed.to, min, max) - clampPct(observed.from, min, max)}%`,
+            }}
+          />
+        )}
+        <div
+          className={`absolute -inset-y-[5px] w-1 -translate-x-1/2 ${pointer}`}
+          style={{ left: `${clampPct(value, min, max)}%` }}
+        />
+      </div>
+      <div className="metric-value mt-1.5 flex justify-between text-[13px] text-fg-subtle">
+        <span>{min}</span>
+        <span className="text-fg-muted">{caption}</span>
+        <span>{max}</span>
+      </div>
+    </div>
+  );
+}

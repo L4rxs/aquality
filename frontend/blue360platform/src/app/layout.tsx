@@ -1,23 +1,26 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Atkinson_Hyperlegible_Next, Atkinson_Hyperlegible_Mono } from "next/font/google";
 import "../styles/globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import QueryProvider from "@/components/QueryProvider";
+import MotionProvider from "@/components/MotionProvider";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Atkinson Hyperlegible: pensada para leer a distancia en monitores de sala de control.
+const atkinson = Atkinson_Hyperlegible_Next({
+  variable: "--font-atkinson",
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+// Monoespaciada solo para identificadores de activos y coordenadas.
+const atkinsonMono = Atkinson_Hyperlegible_Mono({
+  variable: "--font-atkinson-mono",
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
   title: "AQUALITY Platform",
-  description: "Digital Twin SCADA Platform",
+  description: "Gemelo digital hidráulico para redes de acueducto",
 };
 
 export default function RootLayout({
@@ -28,16 +31,18 @@ export default function RootLayout({
   return (
     <html
       lang="es"
-      className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased dark`}
+      className={`${atkinson.variable} ${atkinsonMono.variable} font-sans antialiased dark`}
       style={{ colorScheme: "dark" }}
       suppressHydrationWarning
     >
       <body>
         <ThemeProvider defaultTheme="dark" storageKey="blue360-theme">
           <QueryProvider>
-            <TooltipProvider>
-              {children}
-            </TooltipProvider>
+            <MotionProvider>
+              <TooltipProvider>
+                {children}
+              </TooltipProvider>
+            </MotionProvider>
           </QueryProvider>
         </ThemeProvider>
       </body>

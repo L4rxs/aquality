@@ -1,11 +1,9 @@
 "use client";
 
 import React from "react";
-import AppSidebar from "./AppSidebar";
-import StatusBar from "./StatusBar";
-import UserProfile from "./UserProfile";
+import TopBar from "./TopBar";
+import MapReadout from "./MapReadout";
 import HydraulicMap from "@/features/mapa/HydraulicMap";
-import MapToolbar from "@/features/mapa/MapToolbar";
 import PropertiesPanel from "@/features/mapa/PropertiesPanel";
 import { RedesMapSync } from "@/hooks/useRedes";
 
@@ -13,13 +11,13 @@ type Blue360ShellProps = {
   children: React.ReactNode;
 };
 
-// Cascarón principal de la plataforma SCADA/GIS Blue360 (R13, R15)
-// El HydraulicMap, MapToolbar y PropertiesPanel viven aquí permanentemente
+// Cascarón principal de la plataforma (R13, R15)
+// El HydraulicMap (con sus controles) y el inspector viven aquí permanentemente
 // para evitar que el mapa se destruya y reinicie al cambiar entre herramientas.
 export default function Blue360Shell({ children }: Blue360ShellProps) {
   return (
-    <div className="h-screen w-screen overflow-hidden bg-[#0A0E1A] font-sans text-[#F9FAFB] select-none relative">
-      <main className="h-full w-full relative overflow-hidden bg-[#0A0E1A]">
+    <div className="relative h-screen w-screen overflow-hidden bg-surface-base font-sans text-fg select-none">
+      <main className="relative h-full w-full overflow-hidden bg-surface-base">
 
         {/* ── CAPA BASE: Mapa persistente (nunca se desmonta) ── */}
         <div className="absolute inset-0 z-0">
@@ -29,10 +27,7 @@ export default function Blue360Shell({ children }: Blue360ShellProps) {
         {/* Sincroniza redes del backend al store del mapa (centros reales) */}
         <RedesMapSync />
 
-        {/* ── BARRA DE HERRAMIENTAS DEL MAPA (siempre visible) ── */}
-        <MapToolbar />
-
-        {/* ── PANEL DE PROPIEDADES (siempre montado, aparece al seleccionar) ── */}
+        {/* ── INSPECTOR (siempre montado; aparece acoplado a la derecha al seleccionar) ── */}
         <PropertiesPanel />
 
         {/* ── CAPA DE HERRAMIENTA ACTIVA: Solo los paneles específicos de cada ruta ──
@@ -42,15 +37,12 @@ export default function Blue360Shell({ children }: Blue360ShellProps) {
           {children}
         </div>
 
-        {/* Barra de estado flotante */}
-        <StatusBar />
+        {/* Posición del cursor y zoom, en la esquina del mapa */}
+        <MapReadout />
       </main>
 
-      {/* Menú Flotante Lateral */}
-      <AppSidebar />
-
-      {/* Menú de Perfil Flotante (Esquina Superior Derecha) */}
-      <UserProfile />
+      {/* Barra superior: marca, red, módulos, alarmas y hora */}
+      <TopBar />
     </div>
   );
 }

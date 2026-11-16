@@ -23,20 +23,20 @@ export default function PressureGauge({
 
   // Determinar color según umbrales (R13: semáforo de estados)
   const getColor = (val: number) => {
-    if (val < 10) return "#EF4444"; // Alarma / Bajo
-    if (val > 35) return "#F59E0B"; // Warning / Alto
-    return "#10B981"; // Normal / Óptimo
+    if (val < 10) return "#FF4D4D"; // Alarma / Bajo
+    if (val > 35) return "#F2B233"; // Warning / Alto
+    return "#A8AFB7"; // Normal / Óptimo
   };
 
   const statusColor = getColor(normalizedValue);
 
   return (
     <div
-      className="flex flex-col items-center justify-center rounded-xl bg-[#111827]/85 border border-white/10 p-4 shadow-xl backdrop-blur-md transition-all duration-300 hover:border-white/20"
+      className="flex flex-col items-center justify-center rounded-lg bg-surface-card/85 border border-fg/10 p-4 transition-all duration-300 hover:border-fg/20"
       style={{ width: size, height: size + 20 }}
     >
       {/* Título contextual */}
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9CA3AF] mb-2 text-center truncate w-full">
+      <span className="text-xs font-semibold text-fg-muted mb-2 text-center truncate w-full">
         {title}
       </span>
 
@@ -44,7 +44,7 @@ export default function PressureGauge({
       <div className="relative" style={{ width: size - 40, height: size - 40 }}>
         <svg viewBox="0 0 120 120" className="w-full h-full transform -rotate-90">
           {/* Sombra interna de cristal */}
-          <circle cx="60" cy="60" r="54" fill="#0A0E1A" fillOpacity="0.4" />
+          <circle cx="60" cy="60" r="54" fill="#141618" fillOpacity="0.4" />
           
           {/* Fondo del arco circular de presión */}
           <circle
@@ -65,7 +65,7 @@ export default function PressureGauge({
             cy="60"
             r="46"
             fill="none"
-            stroke="#EF4444"
+            stroke="#FF4D4D"
             strokeWidth="8"
             strokeDasharray="42 360"
             strokeLinecap="round"
@@ -78,7 +78,7 @@ export default function PressureGauge({
             cy="60"
             r="46"
             fill="none"
-            stroke="#10B981"
+            stroke="#A8AFB7"
             strokeWidth="8"
             strokeDasharray="104 360"
             strokeLinecap="round"
@@ -91,7 +91,7 @@ export default function PressureGauge({
             cy="60"
             r="46"
             fill="none"
-            stroke="#F59E0B"
+            stroke="#F2B233"
             strokeWidth="8"
             strokeDasharray="104 360"
             strokeLinecap="round"
@@ -114,8 +114,8 @@ export default function PressureGauge({
           />
 
           {/* Centro del reloj (Eje central) */}
-          <circle cx="60" cy="60" r="5" fill="#3B82F6" />
-          <circle cx="60" cy="60" r="2.5" fill="#0A0E1A" />
+          <circle cx="60" cy="60" r="5" fill="#8FB8DE" />
+          <circle cx="60" cy="60" r="2.5" fill="#141618" />
         </svg>
 
         {/* Aguja magnética con rotación animada */}
@@ -130,7 +130,7 @@ export default function PressureGauge({
             <path
               d="M58 60 L60 20 L62 60 Z"
               fill={statusColor}
-              className="drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
+              className=""
             />
           </svg>
         </div>
@@ -138,12 +138,12 @@ export default function PressureGauge({
         {/* Marcación digital en la base */}
         <div className="absolute bottom-2 left-0 right-0 flex flex-col items-center justify-center">
           <span
-            className="text-xl font-bold font-mono tracking-tight tabular-nums transition-colors duration-500"
+            className="text-xl font-bold tabular-nums tracking-tight tabular-nums transition-colors duration-500"
             style={{ color: statusColor }}
           >
             {normalizedValue.toFixed(1)}
           </span>
-          <span className="text-[9px] font-semibold tracking-wider text-[#9CA3AF] uppercase">
+          <span className="text-xs font-semibold text-fg-muted">
             mca
           </span>
         </div>

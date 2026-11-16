@@ -34,57 +34,57 @@ export default function TankLevel({
 
   // Paleta de gradientes dinámicos según estado (R13)
   const statusColors = {
-    normal: "from-[#06B6D4] to-[#8B5CF6]", // Óptimo (Cyan a Violeta)
-    high: "from-[#F59E0B] to-[#EF4444]", // Alerta sobrellenado / rebose
-    low: "from-[#EF4444] to-[#EF4444]", // Alerta vaciado
+    normal: "from-steel to-data-alt", // Óptimo (Cyan a Violeta)
+    high: "from-status-warning to-status-alarm", // Alerta sobrellenado / rebose
+    low: "from-status-alarm to-status-alarm", // Alerta vaciado
   };
 
   const currentGradient = statusColors[status];
 
   return (
-    <div className="flex flex-col rounded-xl bg-[#111827]/85 border border-white/10 p-4 shadow-xl backdrop-blur-md transition-all duration-300 hover:border-white/20 w-[190px] h-[300px] select-none">
+    <div className="flex flex-col rounded-lg bg-surface-card/85 border border-fg/10 p-4 transition-all duration-300 hover:border-fg/20 w-[190px] h-[300px] select-none">
       {/* Título superior */}
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9CA3AF] mb-3 text-center truncate w-full">
+      <span className="text-xs font-semibold text-fg-muted mb-3 text-center truncate w-full">
         {title}
       </span>
 
       {/* Contenedor del Tanque Vertical */}
       <div className="flex flex-1 items-center justify-between gap-2 relative">
         {/* Escala graduada a la izquierda */}
-        <div className="relative h-[190px] flex-1 text-[8px] font-mono text-[#9CA3AF]">
+        <div className="relative h-[190px] flex-1 text-xs tabular-nums text-fg-muted">
           {/* Capacidad total */}
           <div className="absolute top-0 left-0 flex items-center gap-1">
-            <span className="h-[1px] w-1.5 bg-white/20"></span>
+            <span className="h-[1px] w-1.5 bg-fg/20"></span>
             <span>{capacity.toFixed(1)}m</span>
           </div>
 
           {/* Límite Máximo */}
           <div 
-            className="absolute left-0 flex items-center gap-1 text-[#EF4444] font-bold"
+            className="absolute left-0 flex items-center gap-1 text-status-alarm font-bold"
             style={{ top: `${(1 - maxLevel / capacity) * 190}px` }}
           >
-            <span className="h-[1px] w-2.5 bg-[#EF4444]"></span>
+            <span className="h-[1px] w-2.5 bg-status-alarm"></span>
             <span>MAX ({maxLevel.toFixed(1)}m)</span>
           </div>
 
           {/* Límite Mínimo */}
           <div 
-            className="absolute left-0 flex items-center gap-1 text-[#EF4444] font-bold"
+            className="absolute left-0 flex items-center gap-1 text-status-alarm font-bold"
             style={{ top: `${(1 - minLevel / capacity) * 190}px` }}
           >
-            <span className="h-[1px] w-2.5 bg-[#EF4444]"></span>
+            <span className="h-[1px] w-2.5 bg-status-alarm"></span>
             <span>MIN ({minLevel.toFixed(1)}m)</span>
           </div>
 
           {/* Cero absoluto */}
           <div className="absolute bottom-0 left-0 flex items-center gap-1">
-            <span className="h-[1px] w-1.5 bg-white/20"></span>
+            <span className="h-[1px] w-1.5 bg-fg/20"></span>
             <span>0.0m</span>
           </div>
         </div>
 
         {/* Cuerpo del Tanque (Centro) */}
-        <div className="relative w-8 h-[190px] rounded-md bg-[#0A0E1A] border border-white/10 overflow-hidden flex items-end">
+        <div className="relative w-8 h-[190px] rounded-md bg-surface-base border border-fg/10 overflow-hidden flex items-end">
           {/* Cuerpo líquido animado */}
           <motion.div
             className={`w-full bg-gradient-to-t ${currentGradient} rounded-b-sm relative`}
@@ -93,17 +93,17 @@ export default function TankLevel({
             transition={{ type: "spring", stiffness: 60, damping: 15 }}
           >
             {/* Efecto de oleaje superficial */}
-            <div className="absolute top-0 left-0 right-0 h-1 bg-white/30 animate-pulse rounded-t-full"></div>
+            <div className="absolute top-0 left-0 right-0 h-1 bg-fg/30 animate-pulse rounded-t-full"></div>
           </motion.div>
         </div>
 
         {/* Indicadores digitales a la derecha */}
         <div className="flex flex-col justify-center items-start gap-0.5 w-[65px] pl-1">
-          <span className="text-[9px] text-[#9CA3AF] uppercase font-bold tracking-wider">Lectura</span>
-          <span className="text-lg font-bold font-mono tracking-tight tabular-nums text-[#F9FAFB] leading-none">
+          <span className="text-xs text-fg-muted font-bold">Lectura</span>
+          <span className="text-lg font-bold tabular-nums tracking-tight tabular-nums text-fg leading-none">
             {normalizedValue.toFixed(2)}m
           </span>
-          <span className="text-[10px] font-mono text-[#06B6D4] tabular-nums mt-0.5">
+          <span className="text-xs tabular-nums text-steel tabular-nums mt-0.5">
             {percentage.toFixed(0)}%
           </span>
         </div>
@@ -112,17 +112,17 @@ export default function TankLevel({
       {/* Alerta de estado operacional (R13) */}
       <div className="mt-3 text-center h-4">
         {status === "high" && (
-          <span className="text-[9px] font-bold text-[#EF4444] uppercase tracking-wider animate-pulse">
+          <span className="text-xs font-bold text-status-alarm animate-pulse">
             ⚠️ Alarma Rebose
           </span>
         )}
         {status === "low" && (
-          <span className="text-[9px] font-bold text-[#EF4444] uppercase tracking-wider animate-pulse">
+          <span className="text-xs font-bold text-status-alarm animate-pulse">
             ⚠️ Alarma Vacío
           </span>
         )}
         {status === "normal" && (
-          <span className="text-[9px] font-bold text-[#10B981] uppercase tracking-wider">
+          <span className="text-xs font-bold text-fg">
             ✓ Nivel Normal
           </span>
         )}

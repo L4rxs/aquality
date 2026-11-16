@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
-import FloatingPanel from "@/components/scada/FloatingPanel";
+import ModulePanel, { ModulePanelSkeleton, ModulePanelMessage } from "@/components/layout/ModulePanel";
 import { useBalanceHidrico } from "@/hooks/useBalanceHidrico";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useUIStore } from "@/store/uiStore";
@@ -13,6 +13,7 @@ import { CanvasRenderer } from "echarts/renderers";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Activity, AlertTriangle, CheckCircle, TrendingUp, HelpCircle } from "lucide-react";
 import { toast } from "sonner";
+import { CHART_THEME } from "@/lib/echarts/theme";
 
 // Registrar componentes ECharts Canvas (R5: CanvasRenderer obligatorio, aceleración GPU)
 echarts.use([GridComponent, TooltipComponent, BarChart, LineChart, CanvasRenderer]);
@@ -62,13 +63,13 @@ export default function BalanceDashboard() {
       backgroundColor: "transparent",
       tooltip: {
         trigger: "axis",
-        backgroundColor: "#111827",
+        backgroundColor: "#1B1E21",
         borderColor: "rgba(255,255,255,0.08)",
         borderWidth: 1,
         textStyle: {
-          color: "#F9FAFB",
+          color: "#E8EAEC",
           fontFamily: "var(--font-sans)",
-          fontSize: 10,
+          fontSize: 12,
         },
         formatter: "{b}: <b>{c}% IANC</b>",
       },
@@ -85,8 +86,8 @@ export default function BalanceDashboard() {
           lineStyle: { color: "rgba(255,255,255,0.08)" },
         },
         axisLabel: {
-          color: "#9CA3AF",
-          fontSize: 9,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
       },
@@ -95,8 +96,8 @@ export default function BalanceDashboard() {
         max: 50,
         axisLine: { show: false },
         axisLabel: {
-          color: "#9CA3AF",
-          fontSize: 8,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
           formatter: "{value}%",
         },
@@ -111,7 +112,7 @@ export default function BalanceDashboard() {
             value: s.ianc_pct,
             itemStyle: {
               // Verde si cumple (< 30%), Rojo si excede límite SSPD (> 30%)
-              color: s.ianc_pct > 30 ? "#EF4444" : "#10B981",
+              color: s.ianc_pct > 30 ? "#FF4D4D" : "#A8AFB7",
             },
           })),
           type: "bar",
@@ -125,14 +126,14 @@ export default function BalanceDashboard() {
             label: {
               position: "end",
               formatter: "Límite SSPD (30%)",
-              color: "#EF4444",
-              fontSize: 8,
+              color: "#FF4D4D",
+              fontSize: 12,
             },
             data: [
               {
                 yAxis: 30.0,
                 lineStyle: {
-                  color: "#EF4444",
+                  color: "#FF4D4D",
                   type: "dashed",
                   width: 1.2,
                 },
@@ -159,13 +160,13 @@ export default function BalanceDashboard() {
       backgroundColor: "transparent",
       tooltip: {
         trigger: "axis",
-        backgroundColor: "#111827",
+        backgroundColor: "#1B1E21",
         borderColor: "rgba(255,255,255,0.08)",
         borderWidth: 1,
         textStyle: {
-          color: "#F9FAFB",
+          color: "#E8EAEC",
           fontFamily: "var(--font-sans)",
-          fontSize: 9,
+          fontSize: 12,
         },
         formatter: "{b}: <b>{c}% IANC</b>",
       },
@@ -182,8 +183,8 @@ export default function BalanceDashboard() {
           lineStyle: { color: "rgba(255,255,255,0.08)" },
         },
         axisLabel: {
-          color: "#9CA3AF",
-          fontSize: 8,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
           interval: Math.floor(fechas.length / 5), // Mostrar solo algunas marcas
         },
@@ -194,8 +195,8 @@ export default function BalanceDashboard() {
         max: 35,
         axisLine: { show: false },
         axisLabel: {
-          color: "#9CA3AF",
-          fontSize: 8,
+          color: "#A8AFB7",
+          fontSize: 12,
           fontFamily: "var(--font-sans)",
           formatter: "{value}%",
         },
@@ -211,13 +212,13 @@ export default function BalanceDashboard() {
           smooth: true,
           showSymbol: false,
           lineStyle: {
-            color: "#06B6D4",
+            color: "#8FB8DE",
             width: 2.2,
           },
           areaStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: "rgba(6, 182, 212, 0.25)" },
-              { offset: 1, color: "rgba(6, 182, 212, 0)" },
+              { offset: 0, color: "rgba(143,184,222, 0.25)" },
+              { offset: 1, color: "rgba(143,184,222, 0)" },
             ]),
           },
         },
@@ -226,27 +227,16 @@ export default function BalanceDashboard() {
   }, [balance]);
 
   if (isLoading) {
-    return (
-      <div className="absolute top-[70px] left-[60px] z-40 w-[1020px] h-[580px] bg-[#111827]/85 border border-white/10 rounded-xl flex items-center justify-center backdrop-blur-md shadow-2xl select-none">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-7 w-7 border-2 border-[#10B981] border-t-transparent rounded-full animate-spin"></div>
-          <span className="text-xs text-[#9CA3AF] font-mono">Calculando balances de masa hidráulica Cereté...</span>
-        </div>
-      </div>
-    );
+    return <ModulePanelSkeleton width={1020} />;
   }
 
   if (error || !balance) {
     return (
-      <div className="absolute top-[70px] left-[60px] z-40 w-[1020px] h-[580px] bg-[#111827]/85 border border-white/10 rounded-xl flex items-center justify-center backdrop-blur-md shadow-2xl select-none">
-        <div className="text-center p-6 flex flex-col items-center gap-2">
-          <AlertTriangle className="h-10 w-10 text-[#EF4444] animate-bounce" />
-          <span className="text-sm font-semibold text-[#F9FAFB]">Fallo en el servicio de Balance Hídrico</span>
-          <span className="text-xs text-[#9CA3AF] max-w-sm">
-            No se pudo estructurar el balance de caudales. Valida la disponibilidad del worker de Celery o la conexión al broker.
-          </span>
-        </div>
-      </div>
+      <ModulePanelMessage
+        width={1020}
+        title="No se pudo cargar el balance hídrico"
+        message="El servicio no respondió. Revisa la conexión con el servidor y vuelve a abrir el módulo."
+      />
     );
   }
 
@@ -255,66 +245,66 @@ export default function BalanceDashboard() {
   const esAlertaGlobal = iancGlobal > 30.0;
 
   return (
-    <FloatingPanel
-      title={`Cockpit de Pérdidas y Balance Hídrico — ${balance.municipio}`}
+    <ModulePanel
+      title={`Balance hídrico · ${balance.municipio}`}
       width={1020}
       height={580}
       initialPosition={{ x: 60, y: 70 }}
-      className="border-white/10"
+      className="border-fg/10"
     >
-      <div className="flex flex-col gap-4 h-full select-none text-[#F9FAFB]">
+      <div className="flex flex-col gap-4 h-full select-none text-fg">
         {/* 1. Fila Superior: Resumen de Indicadores Clave del Municipio */}
         <div className="grid grid-cols-4 gap-4">
-          <div className="bg-[#0A0E1A]/40 border border-white/5 px-4 py-3 rounded-xl flex flex-col justify-center">
-            <span className="text-[9px] font-bold text-[#9CA3AF] uppercase tracking-wider">Caudal de Entrada</span>
+          <div className="bg-surface-base/40 border border-fg/5 px-4 py-3 rounded-lg flex flex-col justify-center">
+            <span className="text-xs font-bold text-fg-muted">Caudal de Entrada</span>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-xl font-bold font-mono text-[#06B6D4]">{ultimoReg?.entrada_ls.toFixed(2)}</span>
-              <span className="text-[10px] text-[#9CA3AF] font-semibold">L/s</span>
+              <span className="text-xl font-bold tabular-nums text-steel">{ultimoReg?.entrada_ls.toFixed(2)}</span>
+              <span className="text-xs text-fg-muted font-semibold">L/s</span>
             </div>
-            <span className="text-[8px] text-[#9CA3AF] mt-0.5">Suministro volumétrico total</span>
+            <span className="text-xs text-fg-muted mt-0.5">Suministro volumétrico total</span>
           </div>
 
-          <div className="bg-[#0A0E1A]/40 border border-white/5 px-4 py-3 rounded-xl flex flex-col justify-center">
-            <span className="text-[9px] font-bold text-[#9CA3AF] uppercase tracking-wider">Volumen Facturado</span>
+          <div className="bg-surface-base/40 border border-fg/5 px-4 py-3 rounded-lg flex flex-col justify-center">
+            <span className="text-xs font-bold text-fg-muted">Volumen Facturado</span>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-xl font-bold font-mono text-[#10B981]">{ultimoReg?.facturado_ls.toFixed(2)}</span>
-              <span className="text-[10px] text-[#9CA3AF] font-semibold">L/s</span>
+              <span className="text-xl font-bold tabular-nums text-fg">{ultimoReg?.facturado_ls.toFixed(2)}</span>
+              <span className="text-xs text-fg-muted font-semibold">L/s</span>
             </div>
-            <span className="text-[8px] text-[#9CA3AF] mt-0.5">Agua registrada comercialmente</span>
+            <span className="text-xs text-fg-muted mt-0.5">Agua registrada comercialmente</span>
           </div>
 
-          <div className="bg-[#0A0E1A]/40 border border-white/5 px-4 py-3 rounded-xl flex flex-col justify-center">
-            <span className="text-[9px] font-bold text-[#9CA3AF] uppercase tracking-wider">Agua Perdida (Fugas/Robo)</span>
+          <div className="bg-surface-base/40 border border-fg/5 px-4 py-3 rounded-lg flex flex-col justify-center">
+            <span className="text-xs font-bold text-fg-muted">Agua Perdida (Fugas/Robo)</span>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-xl font-bold font-mono text-[#EF4444]">{ultimoReg?.perdido_ls.toFixed(2)}</span>
-              <span className="text-[10px] text-[#9CA3AF] font-semibold">L/s</span>
+              <span className="text-xl font-bold tabular-nums text-status-alarm">{ultimoReg?.perdido_ls.toFixed(2)}</span>
+              <span className="text-xs text-fg-muted font-semibold">L/s</span>
             </div>
-            <span className="text-[8px] text-[#9CA3AF] mt-0.5">Pérdida física comercial estimada</span>
+            <span className="text-xs text-fg-muted mt-0.5">Pérdida física comercial estimada</span>
           </div>
 
-          <div className={`border px-4 py-3 rounded-xl flex flex-col justify-center transition-colors ${
+          <div className={`border px-4 py-3 rounded-lg flex flex-col justify-center transition-colors ${
             esAlertaGlobal
-              ? "bg-[#EF4444]/5 border-[#EF4444]/20"
-              : "bg-[#10B981]/5 border-[#10B981]/20"
+              ? "bg-status-alarm/5 border-status-alarm/20"
+              : "bg-fg/5 border-line-strong"
           }`}>
-            <span className="text-[9px] font-bold text-[#9CA3AF] uppercase tracking-wider">Índice IANC Global</span>
+            <span className="text-xs font-bold text-fg-muted">Índice IANC Global</span>
             <div className="flex items-baseline justify-between mt-1">
               <div className="flex items-baseline gap-1">
-                <span className={`text-xl font-bold font-mono ${esAlertaGlobal ? "text-[#EF4444]" : "text-[#10B981]"}`}>
+                <span className={`text-xl font-bold tabular-nums ${esAlertaGlobal ? "text-status-alarm" : "text-fg"}`}>
                   {iancGlobal.toFixed(2)}%
                 </span>
               </div>
               <div className="flex items-center">
                 {esAlertaGlobal ? (
                   <span title="Excede límite SSPD (30%)">
-                    <AlertTriangle className="h-4.5 w-4.5 text-[#EF4444] animate-pulse" />
+                    <AlertTriangle className="h-4.5 w-4.5 text-status-alarm animate-pulse" />
                   </span>
                 ) : (
-                  <CheckCircle className="h-4.5 w-4.5 text-[#10B981]" />
+                  <CheckCircle className="h-4.5 w-4.5 text-fg" />
                 )}
               </div>
             </div>
-            <span className="text-[8px] text-[#9CA3AF] mt-0.5">Límite regulador: Máximo 30.0%</span>
+            <span className="text-xs text-fg-muted mt-0.5">Límite regulador: Máximo 30.0%</span>
           </div>
         </div>
 
@@ -322,20 +312,20 @@ export default function BalanceDashboard() {
         <div className="grid grid-cols-12 gap-4 flex-1 overflow-hidden">
           
           {/* Tabla de Sectores (55% de ancho) */}
-          <div className="col-span-7 bg-[#0A0E1A]/20 border border-white/5 rounded-xl flex flex-col overflow-hidden">
-            <div className="px-4 py-2.5 bg-[#0A0E1A]/40 border-b border-white/5 flex items-center justify-between">
-              <span className="text-[9px] font-bold uppercase tracking-wider text-[#9CA3AF] flex items-center gap-1.5">
-                <Activity className="h-3.5 w-3.5 text-[#10B981]" />
+          <div className="col-span-7 bg-surface-base/20 border border-fg/5 rounded-lg flex flex-col overflow-hidden">
+            <div className="px-4 py-2.5 bg-surface-base/40 border-b border-fg/5 flex items-center justify-between">
+              <span className="text-xs font-bold text-fg-muted flex items-center gap-1.5">
+                <Activity className="h-3.5 w-3.5 text-fg" />
                 Desglose por Sector Hidráulico de Distribución
               </span>
-              <span className="text-[9px] font-mono text-[#9CA3AF] bg-white/5 px-2 py-0.5 rounded">
+              <span className="text-xs tabular-nums text-fg-muted bg-fg/5 px-2 py-0.5 rounded">
                 Última medición: {new Date(ultimoReg?.timestamp ?? "").toLocaleTimeString("es-CO")}
               </span>
             </div>
             
             <div className="flex-1 overflow-y-auto">
               <table className="w-full border-collapse text-left text-xs font-medium">
-                <thead className="bg-[#0A0E1A]/10 border-b border-white/5 text-[10px] text-[#9CA3AF] font-bold uppercase tracking-wider select-none sticky top-0 bg-[#111827]">
+                <thead className="bg-surface-base/10 border-b border-fg/5 text-xs text-fg-muted font-bold select-none sticky top-0 bg-surface-card">
                   <tr>
                     <th className="px-4 py-2">Sector</th>
                     <th className="px-3 py-2 text-right">Entrada (L/s)</th>
@@ -345,29 +335,29 @@ export default function BalanceDashboard() {
                     <th className="px-4 py-2 text-center">SSPD</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5 font-mono">
+                <tbody className="divide-y divide-fg/5 tabular-nums">
                   {balance.sectores.map((sector) => (
                     <tr 
                       key={sector.id} 
                       onClick={() => centrarEnSector(sector.nombre)}
-                      className="hover:bg-white/5 transition-colors cursor-pointer group"
+                      className="hover:bg-fg/5 transition-colors cursor-pointer group"
                     >
-                      <td className="px-4 py-2.5 font-sans font-semibold text-[#F9FAFB] group-hover:text-[#06B6D4]">
+                      <td className="px-4 py-2.5 font-sans font-semibold text-fg group-hover:text-steel">
                         Sector {sector.nombre}
                       </td>
                       <td className="px-3 py-2.5 text-right">{sector.caudal_entrada_ls.toFixed(1)}</td>
-                      <td className="px-3 py-2.5 text-right text-[#10B981]">{sector.caudal_facturado_ls.toFixed(1)}</td>
-                      <td className="px-3 py-2.5 text-right text-[#EF4444]">{sector.caudal_perdido_ls.toFixed(1)}</td>
+                      <td className="px-3 py-2.5 text-right text-fg">{sector.caudal_facturado_ls.toFixed(1)}</td>
+                      <td className="px-3 py-2.5 text-right text-status-alarm">{sector.caudal_perdido_ls.toFixed(1)}</td>
                       <td className={`px-3 py-2.5 text-right font-bold ${
-                        sector.alerta_sspd ? "text-[#EF4444]" : "text-[#10B981]"
+                        sector.alerta_sspd ? "text-status-alarm" : "text-fg"
                       }`}>
                         {sector.ianc_pct.toFixed(1)}%
                       </td>
                       <td className="px-4 py-2.5 text-center">
-                        <span className={`px-2 py-0.5 text-[8px] font-sans font-black tracking-wider uppercase rounded ${
+                        <span className={`px-2 py-0.5 text-xs font-sans font-black   rounded ${
                           sector.alerta_sspd
-                            ? "bg-[#EF4444]/15 border border-[#EF4444]/30 text-[#EF4444] animate-pulse"
-                            : "bg-[#10B981]/10 border border-[#10B981]/25 text-[#10B981]"
+                            ? "bg-status-alarm/15 border border-status-alarm/30 text-status-alarm animate-pulse"
+                            : "bg-fg/10 border border-line-strong text-fg"
                         }`}>
                           {sector.alerta_sspd ? "Alerta" : "Normal"}
                         </span>
@@ -383,12 +373,12 @@ export default function BalanceDashboard() {
           <div className="col-span-5 flex flex-col gap-4 overflow-hidden">
             
             {/* Gráfico 1: Comparativa Sectorial de IANC */}
-            <div className="flex-1 bg-[#0A0E1A]/20 border border-white/5 rounded-xl flex flex-col p-2 overflow-hidden">
-              <span className="text-[9px] font-bold uppercase tracking-wider text-[#9CA3AF] px-2 pt-1 flex items-center gap-1.5 select-none">
+            <div className="flex-1 bg-surface-base/20 border border-fg/5 rounded-lg flex flex-col p-2 overflow-hidden">
+              <span className="text-xs font-bold text-fg-muted px-2 pt-1 flex items-center gap-1.5 select-none">
                 IANC por Sector Hidráulico (%)
               </span>
               <div className="flex-1 min-h-[120px]">
-                <ReactEChartsCore
+                <ReactEChartsCore theme={CHART_THEME}
                   echarts={echarts}
                   option={barOption}
                   style={{ height: "100%", width: "100%" }}
@@ -398,13 +388,13 @@ export default function BalanceDashboard() {
             </div>
 
             {/* Gráfico 2: Tendencia Histórica del Municipio */}
-            <div className="flex-1 bg-[#0A0E1A]/20 border border-white/5 rounded-xl flex flex-col p-2 overflow-hidden">
-              <span className="text-[9px] font-bold uppercase tracking-wider text-[#9CA3AF] px-2 pt-1 flex items-center gap-1.5 select-none">
-                <TrendingUp className="h-3.5 w-3.5 text-[#06B6D4]" />
+            <div className="flex-1 bg-surface-base/20 border border-fg/5 rounded-lg flex flex-col p-2 overflow-hidden">
+              <span className="text-xs font-bold text-fg-muted px-2 pt-1 flex items-center gap-1.5 select-none">
+                <TrendingUp className="h-3.5 w-3.5 text-steel" />
                 Historial de Tendencia IANC - Últimos 24 Períodos
               </span>
               <div className="flex-1 min-h-[120px]">
-                <ReactEChartsCore
+                <ReactEChartsCore theme={CHART_THEME}
                   echarts={echarts}
                   option={trendOption}
                   style={{ height: "100%", width: "100%" }}
@@ -417,6 +407,6 @@ export default function BalanceDashboard() {
 
         </div>
       </div>
-    </FloatingPanel>
+    </ModulePanel>
   );
 }

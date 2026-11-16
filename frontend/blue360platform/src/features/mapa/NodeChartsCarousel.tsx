@@ -6,6 +6,7 @@ import ReactECharts from "echarts-for-react";
 import { ChevronLeft, ChevronRight, Activity, TrendingUp, AlertTriangle } from "lucide-react";
 import { useForecast } from "@/hooks/useForecast";
 import { useAnomalias } from "@/hooks/useAnomalias";
+import { CHART_THEME } from "@/lib/echarts/theme";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Error Boundary Específico para ECharts (Degradación Elegante - Regla R25)
@@ -27,12 +28,12 @@ class ChartErrorBoundary extends React.Component<{ children: React.ReactNode }, 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="w-full h-48 bg-[#EF4444]/10 border border-[#EF4444]/20 rounded-xl flex flex-col items-center justify-center text-[#EF4444] gap-2 p-4">
+        <div className="w-full h-48 bg-status-alarm/10 border border-status-alarm/20 rounded-lg flex flex-col items-center justify-center text-status-alarm gap-2 p-4">
           <AlertTriangle className="h-6 w-6 opacity-80" />
-          <span className="text-[10px] uppercase font-bold tracking-wider text-center">
+          <span className="text-xs font-bold text-center">
             Error al renderizar gráfica
           </span>
-          <span className="text-[9px] opacity-70 text-center">
+          <span className="text-xs opacity-70 text-center">
             Fallo de contexto WebGL/Canvas detectado.
           </span>
         </div>
@@ -52,9 +53,9 @@ interface NodeChartsCarouselProps {
 }
 
 const TABS = [
-  { id: "presion", label: "Presión 24h", icon: Activity, color: "#06B6D4" },
-  { id: "demanda", label: "Demanda (N-HiTS)", icon: TrendingUp, color: "#10B981" },
-  { id: "anomalias", label: "Anomalías", icon: AlertTriangle, color: "#F59E0B" },
+  { id: "presion", label: "Presión 24 h (simulada)", icon: Activity, color: "#8FB8DE" },
+  { id: "demanda", label: "Demanda (N-HiTS)", icon: TrendingUp, color: "#A8AFB7" },
+  { id: "anomalias", label: "Anomalías", icon: AlertTriangle, color: "#F2B233" },
 ];
 
 export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCarouselProps) {
@@ -84,19 +85,19 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
         trigger: "axis",
         backgroundColor: "rgba(17, 24, 39, 0.9)",
         borderColor: "rgba(255, 255, 255, 0.1)",
-        textStyle: { color: "#F9FAFB", fontSize: 10, fontFamily: "monospace" },
+        textStyle: { color: "#E8EAEC", fontSize: 12, },
       },
       grid: { top: 30, right: 10, bottom: 20, left: 35, containLabel: false },
       xAxis: {
         type: "category",
         axisLine: { lineStyle: { color: "rgba(255, 255, 255, 0.1)" } },
-        axisLabel: { color: "#9CA3AF", fontSize: 9 },
+        axisLabel: { color: "#A8AFB7", fontSize: 12 },
         splitLine: { show: false },
       },
       yAxis: {
         type: "value",
         axisLine: { show: false },
-        axisLabel: { color: "#9CA3AF", fontSize: 9 },
+        axisLabel: { color: "#A8AFB7", fontSize: 12 },
         splitLine: { lineStyle: { color: "rgba(255, 255, 255, 0.05)", type: "dashed" } },
       },
     };
@@ -119,14 +120,14 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
             data: dataPresion,
             smooth: true,
             symbol: "none",
-            lineStyle: { color: "#06B6D4", width: 2 },
+            lineStyle: { color: "#8FB8DE", width: 2 },
             areaStyle: {
               color: {
                 type: "linear",
                 x: 0, y: 0, x2: 0, y2: 1,
                 colorStops: [
-                  { offset: 0, color: "rgba(6, 182, 212, 0.3)" },
-                  { offset: 1, color: "rgba(6, 182, 212, 0.01)" },
+                  { offset: 0, color: "rgba(143,184,222, 0.3)" },
+                  { offset: 1, color: "rgba(143,184,222, 0.01)" },
                 ],
               },
             },
@@ -156,7 +157,7 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
                 type: "linear",
                 x: 0, y: 0, x2: 0, y2: 1,
                 colorStops: [
-                  { offset: 0, color: "#10B981" },
+                  { offset: 0, color: "#A8AFB7" },
                   { offset: 1, color: "rgba(16, 185, 129, 0.2)" },
                 ],
               },
@@ -191,7 +192,7 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
             name: "Anomalía STUMPY",
             type: "scatter",
             data: scatterData,
-            itemStyle: { color: "#EF4444" },
+            itemStyle: { color: "#FF4D4D" },
             symbolSize: 8,
             emphasis: { scale: true }, // Resuelve el warning de hoverAnimation
           },
@@ -201,12 +202,12 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
   };
 
   return (
-    <div className="flex flex-col gap-3 bg-[#0A0E1A]/40 p-4 rounded-xl border border-white/5 mt-1">
+    <div className="flex flex-col gap-3 bg-surface-base/40 p-4 rounded-lg border border-fg/5 mt-1">
       {/* Controles de Carrusel */}
       <div className="flex items-center justify-between select-none">
         <button 
           onClick={handlePrev}
-          className="p-1 hover:bg-white/10 rounded-md transition-colors text-[#9CA3AF] hover:text-white"
+          className="p-1 hover:bg-fg/10 rounded-md transition-colors text-fg-muted hover:text-fg"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -220,11 +221,11 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
                 key={tab.id}
                 onClick={() => setActiveIndex(idx)}
                 className={`flex items-center gap-1.5 px-2 py-1 rounded cursor-pointer transition-all ${
-                  isActive ? "bg-white/10 text-white" : "text-[#6B7280] hover:text-[#9CA3AF]"
+                  isActive ? "bg-fg/10 text-fg" : "text-fg-subtle hover:text-fg-muted"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" style={{ color: isActive ? tab.color : "currentColor" }} />
-                <span className="text-[10px] font-bold uppercase tracking-wider hidden sm:block">
+                <span className="text-xs font-bold hidden sm:block">
                   {tab.label}
                 </span>
               </div>
@@ -234,7 +235,7 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
 
         <button 
           onClick={handleNext}
-          className="p-1 hover:bg-white/10 rounded-md transition-colors text-[#9CA3AF] hover:text-white"
+          className="p-1 hover:bg-fg/10 rounded-md transition-colors text-fg-muted hover:text-fg"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
@@ -242,10 +243,10 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
 
       {/* Título y Estado */}
       <div className="flex justify-between items-end px-1">
-        <span className="text-xs font-mono text-white/80">
+        <span className="text-xs tabular-nums text-fg/80">
           {TABS[activeIndex].label}
         </span>
-        <span className="text-[9px] font-mono text-[#6B7280]">
+        <span className="text-xs tabular-nums text-fg-subtle">
           {(isLoadingForecast || isLoadingAnomalias) ? "Sincronizando..." : "Actualizado"}
         </span>
       </div>
@@ -253,7 +254,7 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
       {/* Gráfica ECharts protegida por ErrorBoundary */}
       <ChartErrorBoundary>
         <div className="w-full h-48">
-          <ReactECharts
+          <ReactECharts theme={CHART_THEME}
             option={getChartOptions()}
             style={{ height: "100%", width: "100%" }}
             opts={{ renderer: "canvas" }} // Regla R5
@@ -269,7 +270,7 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
           <div 
             key={idx} 
             className={`h-1.5 rounded-full transition-all ${
-              activeIndex === idx ? "w-4 bg-white/60" : "w-1.5 bg-white/20"
+              activeIndex === idx ? "w-4 bg-fg/60" : "w-1.5 bg-fg/20"
             }`}
           />
         ))}

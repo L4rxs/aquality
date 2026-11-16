@@ -35,18 +35,18 @@ export default function MetricTile({
 
   // Determinar color y flecha de tendencia (R13)
   const getTrendColor = () => {
-    if (delta === undefined || delta === 0) return "text-[#9CA3AF]";
+    if (delta === undefined || delta === 0) return "text-fg-muted";
     
     const isUp = delta > 0;
     
-    if (deltaType === "neutral") return "text-[#06B6D4]"; // Cyan neutral
+    if (deltaType === "neutral") return "text-steel"; // Cyan neutral
     
     if (deltaType === "positive") {
       // Subir es bueno (ej. presiones, rendimientos)
-      return isUp ? "text-[#10B981]" : "text-[#EF4444]";
+      return isUp ? "text-fg" : "text-status-alarm";
     } else {
       // Subir es malo (ej. pérdidas de agua, anomalías)
-      return isUp ? "text-[#EF4444]" : "text-[#10B981]";
+      return isUp ? "text-status-alarm" : "text-fg";
     }
   };
 
@@ -80,14 +80,14 @@ export default function MetricTile({
   const { line, area } = generateSparkline(sparklineData);
 
   return (
-    <div className={`flex flex-col justify-between rounded-xl bg-[#111827]/85 border border-white/10 p-4 shadow-xl backdrop-blur-md transition-all duration-300 hover:border-white/20 relative overflow-hidden w-[220px] select-none ${className}`}>
+    <div className={`flex flex-col justify-between rounded-lg bg-surface-card/85 border border-fg/10 p-4   transition-all duration-300 hover:border-fg/20 relative overflow-hidden w-[220px] select-none ${className}`}>
       {/* Cabecera del KPI */}
       <div className="flex justify-between items-start">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF] truncate max-w-[150px]">
+        <span className="text-xs font-bold text-fg-muted truncate max-w-[150px]">
           {title}
         </span>
         {IconComponent && (
-          <div className="p-1 rounded-md bg-[#0A0E1A] border border-white/5 text-[#06B6D4]">
+          <div className="p-1 rounded-md bg-surface-base border border-fg/5 text-steel">
             {/* eslint-disable-next-line react-hooks/static-components */}
             <IconComponent className="h-4 w-4" />
           </div>
@@ -96,11 +96,11 @@ export default function MetricTile({
 
       {/* Lectura Principal */}
       <div className="flex items-baseline gap-1 mt-3">
-        <span className="text-2xl font-bold font-mono tracking-tight tabular-nums text-[#F9FAFB]">
+        <span className="text-2xl font-bold tabular-nums tracking-tight tabular-nums text-fg">
           {typeof value === "number" && !Number.isInteger(value) ? value.toFixed(2) : value}
         </span>
         {unit && (
-          <span className="text-[10px] font-bold text-[#9CA3AF] uppercase">
+          <span className="text-xs font-bold text-fg-muted">
             {unit}
           </span>
         )}
@@ -110,7 +110,7 @@ export default function MetricTile({
       <div className="flex items-end justify-between mt-3 gap-2">
         {/* Delta numérico */}
         {delta !== undefined ? (
-          <div className={`flex items-center gap-0.5 text-xs font-bold font-mono ${trendColor}`}>
+          <div className={`flex items-center gap-0.5 text-xs font-bold tabular-nums ${trendColor}`}>
             <span>{delta > 0 ? "▲" : "▼"}</span>
             <span>{Math.abs(delta).toFixed(1)}%</span>
           </div>
@@ -124,14 +124,14 @@ export default function MetricTile({
             <svg viewBox="0 0 120 30" width="100%" height="100%" className="overflow-visible">
               <defs>
                 <linearGradient id={`spark-grad-${title.replace(/\s+/g, "-")}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#06B6D4" stopOpacity="0.3" />
-                  <stop offset="100%" stopColor="#06B6D4" stopOpacity="0" />
+                  <stop offset="0%" stopColor="#8FB8DE" stopOpacity="0.3" />
+                  <stop offset="100%" stopColor="#8FB8DE" stopOpacity="0" />
                 </linearGradient>
               </defs>
               {/* Degradado translúcido de relleno */}
               <path d={area} fill={`url(#spark-grad-${title.replace(/\s+/g, "-")})`} />
               {/* Trazo neon */}
-              <path d={line} fill="none" stroke="#06B6D4" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              <path d={line} fill="none" stroke="#8FB8DE" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
         )}

@@ -1,0 +1,120 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import type { OverviewData } from "@/hooks/useOverviewDashboard";
+import { DEMO_MODE } from "@/lib/demo";
+import { useUIStore } from "@/store/uiStore";
+import { fmtDateTime, fmtInt, fmtNum, timeAgo } from "@/lib/format";
+
+type RowProps = {
+  ok: boolean;
+  title: string;
+  detail: string;
+  /** Severidad cuando la fila no está bien. */
+  severity?: "warning" | "alarm";
+};
+
+// Fila de comprobación: lo que está bien va en gris; solo lo anormal toma color.
+function CheckRow({ ok, title, detail, severity = "warning" }: RowProps) {
+  const tone = ok ? "" : severity === "alarm" ? "text-status-alarm" : "text-status-warning";
+  return (
+    <>
+      <span className={ok ? "text-fg-muted" : tone} aria-hidden>
+        {ok ? "✓" : severity === "alarm" ? "■" : "▲"}
+      </span>
+      <div>
+        <div className={`font-semibold ${tone}`}>{title}</div>
+        <div className="metric-value text-sm text-fg-muted">{detail}</div>
+      </div>
+    </>
+  );
+}
+
+/** Estado del modelo, del pronóstico, del detector de anomalías y de la telemetría. */
+export function TwinStatus({ data }: { data: OverviewData }) {
+  const isBackendConnected = useUIStore((s) => s.isBackendConnected);
+  const m = data.modelo_epanet;
+  const ia = data.ia;
+  const hayModelo = m.nodos > 0;
+
+  return (
+    <section aria-label="Estado del gemelo" className="rounded-lg bg-surface-card px-4 py-3">
+      <h2 className="mb-1.5 text-lg font-bold">Estado del gemelo</h2>
+      <div className="grid grid-cols-[24px_minmax(0,1fr)] gap-x-2.5 gap-y-3 pt-1.5">
+        <CheckRow
+          ok={hayModelo && m.calibrado}
+          title={!hayModelo ? "Sin modelo cargado" : m.calibrado ? "Modelo calibrado" : "Modelo sin calibrar"}
+          detail={
+            hayModelo
+              ? `${m.version} · ${fmtInt(m.nodos)} nodos · ${fmtInt(m.tuberias)} tuberías`
+              : "Carga un archivo .inp desde Añadir red"
+          }
+        />
+        <CheckRow
+          ok={!!m.ultima_carga_inp}
+          title={m.ultima_carga_inp ? "Modelo cargado" : "Sin fecha de carga"}
+          detail={m.ultima_carga_inp ? `Última carga: ${fmtDateTime(m.ultima_carga_inp)}` : "No hay registro de la última carga"}
+        />
+        <CheckRow
+          ok={!ia.ia_sin_datos && !!ia.ultima_prediccion}
+          title={ia.ia_sin_datos || !ia.ultima_prediccion ? "Sin pronóstico vigente" : "Pronóstico vigente"}
+          detail={
+            ia.ia_sin_datos || !ia.ultima_prediccion
+              ? "Lanza una predicción desde Pronóstico"
+              : `${ia.nhits_version} · actualizado ${timeAgo(ia.ultima_prediccion)} · error ${fmtNum(ia.nhits_mape_7d)} %`
+          }
+        />
+        <CheckRow
+          ok={ia.stumpy_anomalias_7d === 0}
+          severity={ia.stumpy_breakdown.critical > 0 ? "alarm" : "warning"}
+          title={
+            ia.stumpy_anomalias_7d === 0
+              ? "Sin anomalías en 7 días"
+              : `${ia.stumpy_anomalias_7d} anomalías en 7 días`
+          }
+          detail={`STUMPY · ${ia.stumpy_breakdown.critical} críticas · ${ia.stumpy_breakdown.warning} medias · ${ia.stumpy_breakdown.info} leves`}
+        />
+        <CheckRow
+          ok={isBackendConnected}
+          severity="alarm"
+          title={isBackendConnected ? "Telemetría en línea" : "Sin conexión con el servidor"}
+          detail={DEMO_MODE ? "Datos simulados (modo demo)" : isBackendConnected ? "Recibiendo datos" : "Se muestran los últimos datos recibidos"}
+        />
+      </div>
+    </section>
+  );
+}
+
+const ACCIONES = [
+  { href: "/escenarios", label: "Simular un escenario" },
+  { href: "/watermain", label: "Analizar un cierre" },
+  { href: "/telecontrol", label: "Maniobra de válvulas" },
+  { href: "/reportes", label: "Reporte SSPD" },
+];
+
+/** Accesos directos a las tareas del turno. */
+export function ShiftActions() {
+  return (
+    <nav aria-label="Acciones de turno" className="flex flex-1 flex-col gap-2.5 rounded-lg bg-surface-card px-4 pt-3 pb-4">
+      <h2 className="mb-0.5 text-lg font-bold">Acciones de turno</h2>
+      <Link
+        href="/mapa"
+        className="flex h-[52px] items-center justify-between rounded-md bg-fg px-4 text-base font-bold text-surface-base transition-colors hover:bg-fg/90"
+      >
+        Abrir el mapa
+        <span aria-hidden>→</span>
+      </Link>
+      {ACCIONES.map((a) => (
+        <Link
+          key={a.href}
+          href={a.href}
+          className="flex h-12 items-center justify-between rounded-md border border-line-strong px-4 font-semibold text-fg transition-colors hover:border-fg-subtle"
+        >
+          {a.label}
+          <span aria-hidden>→</span>
+        </Link>
+      ))}
+    </nav>
+  );
+}

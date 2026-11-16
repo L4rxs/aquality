@@ -140,7 +140,7 @@ export default function ShutdownMapOverlay({
           source: "shutdown-source",
           filter: ["==", ["get", "role"], "isolated-pipe"],
           paint: {
-            "line-color": "#EF4444",
+            "line-color": "#FF4D4D",
             "line-width": 8.0,
             "line-opacity": 0.85,
           },
@@ -165,8 +165,8 @@ export default function ShutdownMapOverlay({
             "circle-color": [
               "case",
               ["==", ["get", "confirmado"], 1],
-              "#10B981", // Verde (Cerrado/Confirmado)
-              "#F59E0B"  // Ámbar (Pendiente)
+              "#A8AFB7", // Verde (Cerrado/Confirmado)
+              "#F2B233"  // Ámbar (Pendiente)
             ],
             "circle-opacity": 0.35,
             "circle-blur": 0.8,
@@ -192,8 +192,8 @@ export default function ShutdownMapOverlay({
             "circle-color": [
               "case",
               ["==", ["get", "confirmado"], 1],
-              "#10B981",
-              "#F59E0B"
+              "#A8AFB7",
+              "#F2B233"
             ],
             "circle-stroke-width": 2.5,
             "circle-stroke-color": "#FFFFFF",
@@ -230,7 +230,7 @@ export default function ShutdownMapOverlay({
               10, 10,
               16, 20
             ],
-            "circle-color": "#DC2626",
+            "circle-color": "#FF4D4D",
             "circle-opacity": 0.28,
             "circle-blur": 0.8,
           },
@@ -256,7 +256,7 @@ export default function ShutdownMapOverlay({
               10, 5,
               16, 9
             ],
-            "circle-color": "#EF4444",
+            "circle-color": "#FF4D4D",
             "circle-stroke-width": 1.5,
             "circle-stroke-color": "#FFFFFF",
             "circle-opacity": 0.95,

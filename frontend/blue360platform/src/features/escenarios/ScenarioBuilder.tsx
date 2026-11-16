@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import FloatingPanel from "@/components/scada/FloatingPanel";
+import ModulePanel from "@/components/layout/ModulePanel";
 import ModificationForm from "./ModificationForm";
 import { useSimulacion, useEscenarioStatus, Modificacion } from "@/hooks/useSimulacion";
 import { useScenarioStore } from "@/store/scenarioStore";
@@ -134,25 +134,25 @@ export default function ScenarioBuilder() {
     setModificaciones([]);
     setNombre(`Escenario Simulación #${Math.floor(100 + Math.random() * 900)}`);
     prevEstadoRef.current = null;
-    toast.info("Consola What-If reseteada. Listo para nuevo escenario.");
+    toast.info("Escenario reiniciado. Listo para uno nuevo.");
   };
 
   return (
-    <FloatingPanel
-      title="Consola What-If: Generador de Escenarios"
+    <ModulePanel
+      title="Escenarios"
       width={360}
       height={580}
       initialPosition={{ x: 20, y: 70 }}
-      className="border-white/10"
+      className="border-fg/10"
     >
       <div className="flex flex-col gap-4 h-full">
         {/* Cabecera del Panel */}
-        <div className="flex flex-col gap-1 border-b border-white/5 pb-2.5 select-none">
-          <span className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider block">
+        <div className="flex flex-col gap-1 border-b border-fg/5 pb-2.5 select-none">
+          <span className="text-xs font-bold text-fg-muted block">
             Planificador Hidráulico
           </span>
-          <h2 className="text-xs font-bold text-[#F9FAFB] tracking-tight uppercase flex items-center gap-1.5 mt-0.5">
-            <Sparkles className="h-4 w-4 text-[#3B82F6]" />
+          <h2 className="text-xs font-bold text-fg tracking-tight flex items-center gap-1.5 mt-0.5">
+            <Sparkles className="h-4 w-4 text-status-info" />
             Diseño de Hipótesis de Red
           </h2>
         </div>
@@ -161,13 +161,13 @@ export default function ScenarioBuilder() {
         <div className="flex-1 overflow-y-auto pr-1 no-scrollbar flex flex-col gap-4">
           {/* Campo: Nombre del escenario */}
           <div className="flex flex-col gap-1.5 select-none">
-            <label className="text-[9px] font-bold text-[#9CA3AF] uppercase">Nombre del Escenario</label>
+            <label className="text-xs font-bold text-fg-muted">Nombre del Escenario</label>
             <Input
               placeholder="Ej: Cierre de Válvula Sector 1"
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
               disabled={!!activeScenarioId}
-              className="bg-[#0A0E1A]/40 border-white/10 text-xs text-[#F9FAFB] h-9 focus-visible:ring-[#3B82F6] disabled:opacity-75 disabled:cursor-not-allowed"
+              className="bg-surface-base/40 border-fg/10 text-xs text-fg h-9 focus-visible:ring-status-info disabled:opacity-75 disabled:cursor-not-allowed"
             />
           </div>
 
@@ -180,8 +180,8 @@ export default function ScenarioBuilder() {
             />
           ) : (
             /* Bloque de Escenario Registrado y Stepper de Progreso (R13) */
-            <div className="flex flex-col gap-4 p-3 bg-[#0A0E1A]/40 border border-white/5 rounded-xl">
-              <span className="text-[9px] font-bold text-[#06B6D4] uppercase block select-none">
+            <div className="flex flex-col gap-4 p-3 bg-surface-base/40 border border-fg/5 rounded-lg">
+              <span className="text-xs font-bold text-steel block select-none">
                 Escenario ID: #{activeScenarioId} (Registrado)
               </span>
 
@@ -189,26 +189,26 @@ export default function ScenarioBuilder() {
               <div className="flex flex-col gap-3 select-none">
                 {/* Paso 1: Registro */}
                 <div className="flex items-center gap-2.5 text-xs">
-                  <CheckCircle className="h-4.5 w-4.5 text-[#10B981] shrink-0" />
-                  <span className="text-[#9CA3AF]">1. Registro en Base de Datos</span>
+                  <CheckCircle className="h-4.5 w-4.5 text-fg shrink-0" />
+                  <span className="text-fg-muted">1. Registro en Base de Datos</span>
                 </div>
 
                 {/* Paso 2: Simulación Celery */}
                 <div className="flex items-center gap-2.5 text-xs">
                   {escenario?.estado === "simulando" ? (
-                    <Loader2 className="h-4.5 w-4.5 text-[#F59E0B] animate-spin shrink-0" />
+                    <Loader2 className="h-4.5 w-4.5 text-status-warning animate-spin shrink-0" />
                   ) : escenario?.estado === "completado" ? (
-                    <CheckCircle className="h-4.5 w-4.5 text-[#10B981] shrink-0" />
+                    <CheckCircle className="h-4.5 w-4.5 text-fg shrink-0" />
                   ) : escenario?.estado === "error" ? (
-                    <XCircle className="h-4.5 w-4.5 text-[#EF4444] shrink-0" />
+                    <XCircle className="h-4.5 w-4.5 text-status-alarm shrink-0" />
                   ) : (
-                    <HelpCircle className="h-4.5 w-4.5 text-[#9CA3AF] shrink-0" />
+                    <HelpCircle className="h-4.5 w-4.5 text-fg-muted shrink-0" />
                   )}
                   <span className={`
-                    ${escenario?.estado === "simulando" ? "text-[#F59E0B] font-semibold" : ""}
-                    ${escenario?.estado === "completado" ? "text-[#10B981]" : ""}
-                    ${escenario?.estado === "error" ? "text-[#EF4444]" : ""}
-                    ${escenario?.estado === "borrador" ? "text-[#9CA3AF]" : ""}
+                    ${escenario?.estado === "simulando" ? "text-status-warning font-semibold" : ""}
+                    ${escenario?.estado === "completado" ? "text-fg" : ""}
+                    ${escenario?.estado === "error" ? "text-status-alarm" : ""}
+                    ${escenario?.estado === "borrador" ? "text-fg-muted" : ""}
                   `} data-testid="scenario-status">
                     2. Cálculo Hidráulico (Celery){escenario?.estado === "completado" ? " - completado" : escenario?.estado === "simulando" ? " - simulando" : escenario?.estado === "error" ? " - error" : ""}
                   </span>
@@ -217,7 +217,7 @@ export default function ScenarioBuilder() {
 
               {/* Notas del Servidor de Resultados */}
               {escenario?.notas_resultado && (
-                <div className="p-2.5 rounded bg-[#10B981]/5 border border-[#10B981]/15 text-[10px] text-[#10B981] font-mono leading-relaxed mt-1.5">
+                <div className="p-2.5 rounded bg-fg/5 border border-line-strong text-xs text-fg tabular-nums leading-relaxed mt-1.5">
                   {escenario.notas_resultado}
                 </div>
               )}
@@ -226,14 +226,14 @@ export default function ScenarioBuilder() {
         </div>
 
         {/* Acciones del Footer */}
-        <div className="border-t border-white/5 pt-3.5 flex flex-col gap-2.5 select-none">
+        <div className="border-t border-fg/5 pt-3.5 flex flex-col gap-2.5 select-none">
           {/* Botón: Crear Escenario */}
           {!activeScenarioId && (
             <Button
               onClick={handleCreate}
               disabled={isCreando || modificaciones.length === 0}
               data-testid="create-scenario-btn"
-              className="w-full bg-[#3B82F6] hover:bg-[#3B82F6]/90 text-xs font-semibold py-2 cursor-pointer"
+              className="w-full bg-status-info hover:bg-status-info/90 text-xs font-semibold py-2 cursor-pointer"
             >
               {isCreando ? (
                 <>
@@ -252,7 +252,7 @@ export default function ScenarioBuilder() {
               onClick={handleSimulate}
               disabled={isSimulando}
               data-testid="simulate-btn"
-              className="w-full bg-[#F59E0B] hover:bg-[#F59E0B]/90 text-xs font-semibold py-2 text-[#0A0E1A] cursor-pointer"
+              className="w-full bg-status-warning hover:bg-status-warning/90 text-xs font-semibold py-2 text-surface-base cursor-pointer"
             >
               {isSimulando ? (
                 <>
@@ -261,7 +261,7 @@ export default function ScenarioBuilder() {
                 </>
               ) : (
                 <>
-                  <Play className="h-3.5 w-3.5 fill-[#0A0E1A] mr-1.5" />
+                  <Play className="h-3.5 w-3.5 fill-surface-base mr-1.5" />
                   Simular Escenario
                 </>
               )}
@@ -272,13 +272,13 @@ export default function ScenarioBuilder() {
           {activeScenarioId && escenario?.estado !== "simulando" && (
             <Button
               onClick={handleReset}
-              className="w-full bg-[#1F2937] hover:bg-white/5 border border-white/10 hover:border-white/20 text-[#F9FAFB] text-xs font-semibold py-2 cursor-pointer"
+              className="w-full bg-surface-raised hover:bg-fg/5 border border-fg/10 hover:border-fg/20 text-fg text-xs font-semibold py-2 cursor-pointer"
             >
-              Nuevo Escenario What-If
+              Nuevo escenario
             </Button>
           )}
         </div>
       </div>
-    </FloatingPanel>
+    </ModulePanel>
   );
 }

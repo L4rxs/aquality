@@ -2,15 +2,15 @@
 
 import React from "react";
 import MapTimeline from "@/features/mapa/MapTimeline";
+import MapAlarmPanel from "@/features/mapa/MapAlarmPanel";
 
-// Página principal del Mapa Hidráulico.
-// El HydraulicMap, MapToolbar y PropertiesPanel viven en Blue360Shell y no se reinician
-// al navegar entre herramientas. Esta página solo aporta sus paneles exclusivos.
+// Vista de mapa.
+// El mapa, sus controles y el inspector viven en Blue360Shell y no se reinician al
+// cambiar de módulo. Esta página aporta sus paneles propios: alarmas y línea de tiempo.
 export default function MapaPage() {
   return (
-    // Fragmento transparente — solo paneles propios de esta vista
     <>
-      {/* Línea de Tiempo de Simulación Inferior */}
+      <MapAlarmPanel />
       <MapTimeline />
     </>
   );

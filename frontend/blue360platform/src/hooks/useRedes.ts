@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { useMapStore, type NetworkConfig } from "@/store/mapStore";
+import { DEMO_MODE } from "@/lib/demo";
+import { getDemoRedes } from "@/lib/demo/overviewDemo";
 
 export type RedDisponible = {
   id: number;
@@ -22,6 +24,8 @@ export function useRedes() {
   return useQuery<RedDisponible[]>({
     queryKey: REDES_QUERY_KEY,
     queryFn: async () => {
+      if (DEMO_MODE) return getDemoRedes();
+
       const { data } = await apiClient.get<RedDisponible[]>("/municipios/");
       return data;
     },

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import FloatingPanel from "@/components/scada/FloatingPanel";
+import ModulePanel from "@/components/layout/ModulePanel";
 import { useForecast } from "@/hooks/useForecast";
 import NodeSelector from "./NodeSelector";
 import ForecastChart from "./ForecastChart";
@@ -26,18 +26,18 @@ export default function ForecastPanel() {
   const coverageSparkline = [94.5, 95.1, 95.0, 95.6, 95.8, 96.0, 96.1, 96.3, data?.cobertura_ic || 96.2];
 
   return (
-    <FloatingPanel
-      title="Consola N-HiTS: Predicción Neural de Demanda"
+    <ModulePanel
+      title="Pronóstico de demanda"
       width={1020}
       height={580}
       initialPosition={{ x: 50, y: 70 }}
-      className="border-white/10"
+      className="border-fg/10"
     >
       <div className="flex flex-col gap-4 h-full">
         {/* Cabecera del Panel: NodeSelector + Info del Modelo */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-white/5 pb-3.5 select-none">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-fg/5 pb-3.5 select-none">
           <div className="flex flex-col gap-1.5">
-            <span className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider block">
+            <span className="text-xs font-bold text-fg-muted block">
               Punto de Inspección Predictivo
             </span>
             <NodeSelector 
@@ -47,11 +47,11 @@ export default function ForecastPanel() {
           </div>
 
           {/* Información Técnica N-HiTS */}
-          <div className="flex items-center gap-2.5 bg-[#3B82F6]/5 border border-[#3B82F6]/15 p-2 rounded-lg text-right">
-            <Brain className="h-4.5 w-4.5 text-[#3B82F6] animate-pulse" />
+          <div className="flex items-center gap-2.5 bg-status-info/5 border border-status-info/15 p-2 rounded-lg text-right">
+            <Brain className="h-4.5 w-4.5 text-status-info animate-pulse" />
             <div className="flex flex-col">
-              <span className="text-[8px] font-bold text-[#9CA3AF] uppercase">Modelo IA Predictivo</span>
-              <span className="text-[10px] text-[#3B82F6] font-mono font-bold">
+              <span className="text-xs font-bold text-fg-muted">Modelo IA Predictivo</span>
+              <span className="text-xs text-status-info tabular-nums font-bold">
                 N-HiTS Multi-Rate {data?.modelo_version || "nhits-v2.1"}
               </span>
             </div>
@@ -59,21 +59,21 @@ export default function ForecastPanel() {
         </div>
 
         {/* Bloque Central: Lienzo del Gráfico */}
-        <div className="flex-1 min-h-[220px] bg-[#0A0E1A]/20 border border-white/5 rounded-xl p-3 overflow-hidden relative">
+        <div className="flex-1 min-h-[220px] bg-surface-base/20 border border-fg/5 rounded-lg p-3 overflow-hidden relative">
           {isLoading && (
-            <div className="absolute inset-0 flex flex-col justify-center items-center gap-3 bg-[#0A0E1A]/40 backdrop-blur-sm z-10">
-              <div className="h-6 w-6 border-2 border-[#3B82F6] border-t-transparent rounded-full animate-spin"></div>
-              <span className="text-xs text-[#9CA3AF] font-mono">
+            <div className="absolute inset-0 flex flex-col justify-center items-center gap-3 bg-surface-base/40 z-10">
+              <div className="h-6 w-6 border-2 border-status-info border-t-transparent rounded-full animate-spin"></div>
+              <span className="text-xs text-fg-muted tabular-nums">
                 Ejecutando inferencia neural N-HiTS a 24 horas...
               </span>
             </div>
           )}
 
           {isError && (
-            <div className="absolute inset-0 flex flex-col justify-center items-center gap-2.5 bg-[#EF4444]/5 backdrop-blur-sm z-10">
-              <ShieldAlert className="h-8 w-8 text-[#EF4444]" />
-              <span className="text-xs text-[#F9FAFB] font-bold">Error de inferencia de modelo</span>
-              <p className="text-[10px] text-[#9CA3AF] text-center max-w-sm">
+            <div className="absolute inset-0 flex flex-col justify-center items-center gap-2.5 bg-status-alarm/5 z-10">
+              <ShieldAlert className="h-8 w-8 text-status-alarm" />
+              <span className="text-xs text-fg font-bold">Error de inferencia de modelo</span>
+              <p className="text-xs text-fg-muted text-center max-w-sm">
                 No se pudo conectar con el motor de predicción neural. Verifica la salud del backend.
               </p>
             </div>
@@ -128,6 +128,6 @@ export default function ForecastPanel() {
           />
         </div>
       </div>
-    </FloatingPanel>
+    </ModulePanel>
   );
 }

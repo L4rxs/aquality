@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import FloatingPanel from "@/components/scada/FloatingPanel";
+import ModulePanel, { ModulePanelSkeleton, ModulePanelMessage } from "@/components/layout/ModulePanel";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { useCalidadAgua, CalidadNodo } from "@/hooks/useCalidadAgua";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
@@ -12,7 +12,7 @@ import * as echarts from "echarts/core";
 import { ScatterChart } from "echarts/charts";
 import { GridComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
-import { Droplet, AlertTriangle, CheckCircle, ShieldAlert, Sparkles, Filter } from "lucide-react";
+import { Droplet, CheckCircle, ShieldAlert, Sparkles, Filter } from "lucide-react";
 import { toast } from "sonner";
 
 // Registrar componentes de dispersión (Scatter plot) y Canvas de ECharts (R5)
@@ -20,6 +20,7 @@ echarts.use([GridComponent, TooltipComponent, VisualMapComponent, ScatterChart, 
 
 // Coordenadas de los nodos para vuelos de mapa
 import { CALIDAD_NODO_COORDENADAS } from "@/hooks/useCalidadAgua";
+import { CHART_THEME } from "@/lib/echarts/theme";
 
 export default function CalidadDashboard() {
   const { activeMunicipioId } = useUIStore();
@@ -101,18 +102,18 @@ export default function CalidadDashboard() {
       backgroundColor: "transparent",
       tooltip: {
         trigger: "item",
-        backgroundColor: "#111827",
+        backgroundColor: "#1B1E21",
         borderColor: "rgba(255,255,255,0.08)",
         borderWidth: 1,
         textStyle: {
-          color: "#F9FAFB",
+          color: "#E8EAEC",
           fontFamily: "var(--font-sans)",
-          fontSize: 10,
+          fontSize: 12,
         },
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         formatter: (params: any) => {
           const val = params.value;
-          const status = val[3] === 1 ? '<span style="color:#10B981;">Cumple</span>' : '<span style="color:#EF4444;">Fuera de Rango</span>';
+          const status = val[3] === 1 ? '<span style="color:#A8AFB7;">Cumple</span>' : '<span style="color:#FF4D4D;">Fuera de Rango</span>';
           return `<b>Nodo: ${val[2]}</b><br/>
                   Edad Agua: <b>${val[0]} h</b><br/>
                   Cloro Residual: <b>${val[1]} mg/L</b><br/>
@@ -128,17 +129,17 @@ export default function CalidadDashboard() {
       xAxis: {
         type: "value",
         name: "Edad (h)",
-        nameTextStyle: { color: "#9CA3AF", fontSize: 8 },
+        nameTextStyle: { color: "#A8AFB7", fontSize: 12 },
         axisLine: { lineStyle: { color: "rgba(255,255,255,0.08)" } },
-        axisLabel: { color: "#9CA3AF", fontSize: 8, fontFamily: "var(--font-sans)" },
+        axisLabel: { color: "#A8AFB7", fontSize: 12, fontFamily: "var(--font-sans)" },
         splitLine: { lineStyle: { color: "rgba(255,255,255,0.04)" } },
       },
       yAxis: {
         type: "value",
         name: "Cloro (mg/L)",
-        nameTextStyle: { color: "#9CA3AF", fontSize: 8 },
+        nameTextStyle: { color: "#A8AFB7", fontSize: 12 },
         axisLine: { show: false },
-        axisLabel: { color: "#9CA3AF", fontSize: 8, fontFamily: "var(--font-sans)" },
+        axisLabel: { color: "#A8AFB7", fontSize: 12, fontFamily: "var(--font-sans)" },
         splitLine: { lineStyle: { color: "rgba(255,255,255,0.04)" } },
       },
       series: [
@@ -153,10 +154,10 @@ export default function CalidadDashboard() {
             color: (params: any) => {
               const val = params.value;
               const alert = val[4];
-              if (alert === "cloro_bajo") return "#EF4444"; // Rojo (cloro muy bajo)
-              if (alert === "cloro_alto") return "#C084FC"; // Púrpura (sobrecloración)
-              if (alert === "edad_alta") return "#F59E0B";  // Ámbar (edad excesiva)
-              return "#10B981"; // Verde (cumplimiento normal)
+              if (alert === "cloro_bajo") return "#FF4D4D"; // Rojo (cloro muy bajo)
+              if (alert === "cloro_alto") return "#C6CBD1"; // Púrpura (sobrecloración)
+              if (alert === "edad_alta") return "#F2B233";  // Ámbar (edad excesiva)
+              return "#A8AFB7"; // Verde (cumplimiento normal)
             },
           },
           markArea: {
@@ -194,93 +195,82 @@ export default function CalidadDashboard() {
   };
 
   if (isLoading) {
-    return (
-      <div className="absolute top-[70px] left-[60px] z-40 w-[1020px] h-[580px] bg-[#111827]/85 border border-white/10 rounded-xl flex items-center justify-center backdrop-blur-md shadow-2xl select-none">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-7 w-7 border-2 border-[#06B6D4] border-t-transparent rounded-full animate-spin"></div>
-          <span className="text-xs text-[#9CA3AF] font-mono">Simulando perfiles de cloro y edad del agua Cereté...</span>
-        </div>
-      </div>
-    );
+    return <ModulePanelSkeleton width={1020} />;
   }
 
   if (error || !calidad) {
     return (
-      <div className="absolute top-[70px] left-[60px] z-40 w-[1020px] h-[580px] bg-[#111827]/85 border border-white/10 rounded-xl flex items-center justify-center backdrop-blur-md shadow-2xl select-none">
-        <div className="text-center p-6 flex flex-col items-center gap-2">
-          <AlertTriangle className="h-10 w-10 text-[#EF4444] animate-bounce" />
-          <span className="text-sm font-semibold text-[#F9FAFB]">Fallo en el servicio de Calidad del Agua</span>
-          <span className="text-xs text-[#9CA3AF] max-w-sm">
-            No se pudo calcular la cinética química. Verifica que el endpoint de resultados_calidad esté aprovisionado.
-          </span>
-        </div>
-      </div>
+      <ModulePanelMessage
+        width={1020}
+        title="No se pudo cargar la calidad del agua"
+        message="El servicio no respondió. Revisa la conexión con el servidor y vuelve a abrir el módulo."
+      />
     );
   }
 
   const res = calidad.resumen;
 
   return (
-    <FloatingPanel
-      title={`Consola de Calidad y Edad del Agua — Cereté`}
+    <ModulePanel
+      title="Calidad y edad del agua"
       width={1020}
       height={580}
       initialPosition={{ x: 60, y: 70 }}
-      className="border-white/10"
+      className="border-fg/10"
     >
-      <div className="flex flex-col gap-4 h-full select-none text-[#F9FAFB]">
+      <div className="flex flex-col gap-4 h-full select-none text-fg">
         {/* 1. Mosaico de KPIs de Calidad en Fila Superior */}
         <div className="grid grid-cols-4 gap-4">
-          <div className="bg-[#0A0E1A]/40 border border-white/5 px-4 py-3 rounded-xl flex flex-col justify-center">
-            <span className="text-[9px] font-bold text-[#9CA3AF] uppercase tracking-wider">Potabilidad del Agua</span>
+          <div className="bg-surface-base/40 border border-fg/5 px-4 py-3 rounded-lg flex flex-col justify-center">
+            <span className="text-xs font-bold text-fg-muted">Potabilidad del Agua</span>
             <div className="flex items-baseline justify-between mt-1">
               <div className="flex items-baseline gap-1">
-                <span className={`text-xl font-bold font-mono ${res.porcentajeCumplimiento < 90 ? "text-[#F59E0B]" : "text-[#10B981]"}`}>
+                <span className={`text-xl font-bold tabular-nums ${res.porcentajeCumplimiento < 90 ? "text-status-warning" : "text-fg"}`}>
                   {res.porcentajeCumplimiento}%
                 </span>
               </div>
-              <span className="text-[8.5px] font-sans font-bold bg-[#10B981]/10 text-[#10B981] px-1.5 py-0.5 rounded border border-[#10B981]/20">
+              <span className="text-xs font-sans font-bold bg-fg/10 text-fg px-1.5 py-0.5 rounded border border-line-strong">
                 Norma SSPD
               </span>
             </div>
-            <span className="text-[8px] text-[#9CA3AF] mt-0.5">Porcentaje de muestras dentro de rango</span>
+            <span className="text-xs text-fg-muted mt-0.5">Porcentaje de muestras dentro de rango</span>
           </div>
 
-          <div className="bg-[#0A0E1A]/40 border border-white/5 px-4 py-3 rounded-xl flex flex-col justify-center">
-            <span className="text-[9px] font-bold text-[#9CA3AF] uppercase tracking-wider">Cloro Residual Promedio</span>
+          <div className="bg-surface-base/40 border border-fg/5 px-4 py-3 rounded-lg flex flex-col justify-center">
+            <span className="text-xs font-bold text-fg-muted">Cloro Residual Promedio</span>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-xl font-bold font-mono text-[#06B6D4]">{res.cloroPromedio.toFixed(2)}</span>
-              <span className="text-[10px] text-[#9CA3AF] font-semibold">mg/L</span>
+              <span className="text-xl font-bold tabular-nums text-steel">{res.cloroPromedio.toFixed(2)}</span>
+              <span className="text-xs text-fg-muted font-semibold">mg/L</span>
             </div>
-            <span className="text-[8px] text-[#9CA3AF] mt-0.5">Rango normativo: 0.2 - 2.0 mg/L</span>
+            <span className="text-xs text-fg-muted mt-0.5">Rango normativo: 0.2 - 2.0 mg/L</span>
           </div>
 
-          <div className="bg-[#0A0E1A]/40 border border-white/5 px-4 py-3 rounded-xl flex flex-col justify-center">
-            <span className="text-[9px] font-bold text-[#9CA3AF] uppercase tracking-wider">Edad Promedio de Agua</span>
+          <div className="bg-surface-base/40 border border-fg/5 px-4 py-3 rounded-lg flex flex-col justify-center">
+            <span className="text-xs font-bold text-fg-muted">Edad Promedio de Agua</span>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-xl font-bold font-mono text-[#F59E0B]">{res.edadPromedio.toFixed(1)}</span>
-              <span className="text-[10px] text-[#9CA3AF] font-semibold">horas</span>
+              <span className="text-xl font-bold tabular-nums text-status-warning">{res.edadPromedio.toFixed(1)}</span>
+              <span className="text-xs text-fg-muted font-semibold">horas</span>
             </div>
-            <span className="text-[8px] text-[#9CA3AF] mt-0.5">Límite estancamiento recomendado: 72h</span>
+            <span className="text-xs text-fg-muted mt-0.5">Límite estancamiento recomendado: 72h</span>
           </div>
 
-          <div className={`border px-4 py-3 rounded-xl flex flex-col justify-center ${
+          <div className={`border px-4 py-3 rounded-lg flex flex-col justify-center ${
             res.muestrasNoCumplen > 0
-              ? "bg-[#EF4444]/5 border-[#EF4444]/20"
-              : "bg-[#10B981]/5 border-[#10B981]/20"
+              ? "bg-status-alarm/5 border-status-alarm/20"
+              : "bg-fg/5 border-line-strong"
           }`}>
-            <span className="text-[9px] font-bold text-[#9CA3AF] uppercase tracking-wider">Alertas Activas</span>
+            <span className="text-xs font-bold text-fg-muted">Alertas Activas</span>
             <div className="flex items-baseline justify-between mt-1">
-              <span className={`text-xl font-bold font-mono ${res.muestrasNoCumplen > 0 ? "text-[#EF4444]" : "text-[#10B981]"}`}>
+              <span className={`text-xl font-bold tabular-nums ${res.muestrasNoCumplen > 0 ? "text-status-alarm" : "text-fg"}`}>
                 {res.muestrasNoCumplen}
               </span>
               {res.muestrasNoCumplen > 0 ? (
-                <ShieldAlert className="h-4.5 w-4.5 text-[#EF4444] animate-pulse" />
+                <ShieldAlert className="h-4.5 w-4.5 text-status-alarm animate-pulse" />
               ) : (
-                <Sparkles className="h-4.5 w-4.5 text-[#10B981]" />
+                <Sparkles className="h-4.5 w-4.5 text-fg" />
               )}
             </div>
-            <span className="text-[8px] text-[#9CA3AF] mt-0.5">Nodos con cloro bajo/alto o edad crítica</span>
+            <span className="text-xs text-fg-muted mt-0.5">Nodos con cloro bajo/alto o edad crítica</span>
           </div>
         </div>
 
@@ -288,57 +278,57 @@ export default function CalidadDashboard() {
         <div className="grid grid-cols-12 gap-4 flex-1 overflow-hidden">
           
           {/* Tabla de Calidad con Filtros Rápidos (55% de ancho) */}
-          <div className="col-span-7 bg-[#0A0E1A]/20 border border-white/5 rounded-xl flex flex-col overflow-hidden">
+          <div className="col-span-7 bg-surface-base/20 border border-fg/5 rounded-lg flex flex-col overflow-hidden">
             {/* Header + Botones de Filtro */}
-            <div className="px-3.5 py-2.5 bg-[#0A0E1A]/40 border-b border-white/5 flex flex-col gap-2">
+            <div className="px-3.5 py-2.5 bg-surface-base/40 border-b border-fg/5 flex flex-col gap-2">
               <div className="flex items-center justify-between">
-                <span className="text-[9px] font-bold uppercase tracking-wider text-[#9CA3AF] flex items-center gap-1.5">
-                  <Droplet className="h-3.5 w-3.5 text-[#06B6D4]" />
+                <span className="text-xs font-bold text-fg-muted flex items-center gap-1.5">
+                  <Droplet className="h-3.5 w-3.5 text-steel" />
                   Monitoreo Químico por Nodos de Red
                 </span>
-                <span className="text-[9px] font-mono text-[#9CA3AF] bg-white/5 px-2 py-0.5 rounded">
+                <span className="text-xs tabular-nums text-fg-muted bg-fg/5 px-2 py-0.5 rounded">
                   Muestras: {datosFiltrados.length} / {calidad.total}
                 </span>
               </div>
               
               <div className="flex items-center gap-1.5 select-none mt-0.5">
-                <Filter className="h-3 w-3 text-[#9CA3AF]" />
+                <Filter className="h-3 w-3 text-fg-muted" />
                 <button
                   onClick={() => setFiltroActivo("todos")}
-                  className={`px-2 py-0.5 text-[8.5px] font-bold rounded cursor-pointer transition-colors ${
+                  className={`px-2 py-0.5 text-xs font-bold rounded cursor-pointer transition-colors ${
                     filtroActivo === "todos"
-                      ? "bg-[#06B6D4] text-[#0A0E1A]"
-                      : "bg-white/5 hover:bg-white/10 text-[#9CA3AF] hover:text-[#F9FAFB]"
+                      ? "bg-steel text-surface-base"
+                      : "bg-fg/5 hover:bg-fg/10 text-fg-muted hover:text-fg"
                   }`}
                 >
                   Todos
                 </button>
                 <button
                   onClick={() => setFiltroActivo("fuera")}
-                  className={`px-2 py-0.5 text-[8.5px] font-bold rounded cursor-pointer transition-colors ${
+                  className={`px-2 py-0.5 text-xs font-bold rounded cursor-pointer transition-colors ${
                     filtroActivo === "fuera"
-                      ? "bg-[#EF4444] text-[#F9FAFB]"
-                      : "bg-[#EF4444]/10 hover:bg-[#EF4444]/20 text-[#EF4444]"
+                      ? "bg-status-alarm text-fg"
+                      : "bg-status-alarm/10 hover:bg-status-alarm/20 text-status-alarm"
                   }`}
                 >
                   Fuera de Rango
                 </button>
                 <button
                   onClick={() => setFiltroActivo("cloro_bajo")}
-                  className={`px-2 py-0.5 text-[8.5px] font-bold rounded cursor-pointer transition-colors ${
+                  className={`px-2 py-0.5 text-xs font-bold rounded cursor-pointer transition-colors ${
                     filtroActivo === "cloro_bajo"
-                      ? "bg-[#EF4444] text-[#F9FAFB]"
-                      : "bg-white/5 hover:bg-white/10 text-[#9CA3AF] hover:text-[#F9FAFB]"
+                      ? "bg-status-alarm text-fg"
+                      : "bg-fg/5 hover:bg-fg/10 text-fg-muted hover:text-fg"
                   }`}
                 >
                   Cloro &lt; 0.2
                 </button>
                 <button
                   onClick={() => setFiltroActivo("edad_alta")}
-                  className={`px-2 py-0.5 text-[8.5px] font-bold rounded cursor-pointer transition-colors ${
+                  className={`px-2 py-0.5 text-xs font-bold rounded cursor-pointer transition-colors ${
                     filtroActivo === "edad_alta"
-                      ? "bg-[#F59E0B] text-[#0A0E1A]"
-                      : "bg-[#F59E0B]/10 hover:bg-[#F59E0B]/20 text-[#F59E0B]"
+                      ? "bg-status-warning text-surface-base"
+                      : "bg-status-warning/10 hover:bg-status-warning/20 text-status-warning"
                   }`}
                 >
                   Edad &gt; 72h
@@ -349,7 +339,7 @@ export default function CalidadDashboard() {
             {/* Listado Virtualizado */}
             <div className="flex-1 overflow-y-auto">
               <table className="w-full border-collapse text-left text-xs font-medium">
-                <thead className="bg-[#0A0E1A]/10 border-b border-white/5 text-[10px] text-[#9CA3AF] font-bold uppercase tracking-wider sticky top-0 bg-[#111827]">
+                <thead className="bg-surface-base/10 border-b border-fg/5 text-xs text-fg-muted font-bold sticky top-0 bg-surface-card">
                   <tr>
                     <th className="px-4 py-2">Nodo ID</th>
                     <th className="px-3 py-2 text-right">Cloro (mg/L)</th>
@@ -358,46 +348,46 @@ export default function CalidadDashboard() {
                     <th className="px-4 py-2 text-center">Alerta SSPD</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5 font-mono">
+                <tbody className="divide-y divide-fg/5 tabular-nums">
                   {datosFiltrados.map((item) => (
                     <tr 
                       key={item.nodo}
                       onClick={() => focalizarNodo(item.nodo, item.cloro_mg, item.edad_h, item.cumple)}
-                      className="hover:bg-white/5 transition-colors cursor-pointer group"
+                      className="hover:bg-fg/5 transition-colors cursor-pointer group"
                     >
-                      <td className="px-4 py-2.5 font-sans font-semibold text-[#F9FAFB] group-hover:text-[#06B6D4]">
+                      <td className="px-4 py-2.5 font-sans font-semibold text-fg group-hover:text-steel">
                         Nodo {item.nodo}
                       </td>
                       <td className={`px-3 py-2.5 text-right font-bold ${
-                        item.cloro_mg < 0.2 ? "text-[#EF4444]" : item.cloro_mg > 2.0 ? "text-[#C084FC]" : "text-[#10B981]"
+                        item.cloro_mg < 0.2 ? "text-status-alarm" : item.cloro_mg > 2.0 ? "text-data-alt" : "text-fg"
                       }`}>
                         {item.cloro_mg.toFixed(2)}
                       </td>
-                      <td className={`px-3 py-2.5 text-right ${item.edad_h > 72 ? "text-[#F59E0B] font-bold" : ""}`}>
+                      <td className={`px-3 py-2.5 text-right ${item.edad_h > 72 ? "text-status-warning font-bold" : ""}`}>
                         {item.edad_h.toFixed(1)} h
                       </td>
                       <td className="px-3 py-2.5 text-center">
-                        <span className={`px-2 py-0.5 text-[8.5px] font-sans font-semibold rounded ${
+                        <span className={`px-2 py-0.5 text-xs font-sans font-semibold rounded ${
                           item.cumple
-                            ? "bg-[#10B981]/10 text-[#10B981] border border-[#10B981]/20"
-                            : "bg-[#EF4444]/15 text-[#EF4444] border border-[#EF4444]/30"
+                            ? "bg-fg/10 text-fg border border-line-strong"
+                            : "bg-status-alarm/15 text-status-alarm border border-status-alarm/30"
                         }`}>
                           {item.cumple ? "Apto" : "No Apto"}
                         </span>
                       </td>
                       <td className="px-4 py-2.5 text-center select-none">
                         {item.alerta ? (
-                          <span className={`px-1.5 py-0.5 text-[8px] font-sans font-black tracking-wide uppercase rounded ${
+                          <span className={`px-1.5 py-0.5 text-xs font-sans font-black   rounded ${
                             item.alerta === "cloro_bajo"
-                              ? "bg-[#EF4444]/15 border border-[#EF4444]/35 text-[#EF4444]"
+                              ? "bg-status-alarm/15 border border-status-alarm/35 text-status-alarm"
                               : item.alerta === "cloro_alto"
-                              ? "bg-purple-500/15 border border-purple-500/35 text-purple-400"
-                              : "bg-[#F59E0B]/15 border border-[#F59E0B]/35 text-[#F59E0B]"
+                              ? "bg-data-alt/15 border border-data-alt/35 text-data-alt"
+                              : "bg-status-warning/15 border border-status-warning/35 text-status-warning"
                           }`}>
                             {item.alerta === "cloro_bajo" ? "Cloro Bajo" : item.alerta === "cloro_alto" ? "Cloro Alto" : "Estancado"}
                           </span>
                         ) : (
-                          <CheckCircle className="h-4 w-4 text-[#10B981] mx-auto" />
+                          <CheckCircle className="h-4 w-4 text-fg mx-auto" />
                         )}
                       </td>
                     </tr>
@@ -405,7 +395,7 @@ export default function CalidadDashboard() {
 
                   {datosFiltrados.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="text-center py-8 text-[#9CA3AF] font-sans text-xs">
+                      <td colSpan={5} className="text-center py-8 text-fg-muted font-sans text-xs">
                         No hay muestras que coincidan con el filtro seleccionado.
                       </td>
                     </tr>
@@ -416,15 +406,15 @@ export default function CalidadDashboard() {
           </div>
 
           {/* Scatter Plot de ECharts (45% de ancho) */}
-          <div className="col-span-5 bg-[#0A0E1A]/20 border border-white/5 rounded-xl flex flex-col p-2 overflow-hidden">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-[#9CA3AF] px-2 pt-1 flex items-center gap-1.5 select-none">
+          <div className="col-span-5 bg-surface-base/20 border border-fg/5 rounded-lg flex flex-col p-2 overflow-hidden">
+            <span className="text-xs font-bold text-fg-muted px-2 pt-1 flex items-center gap-1.5 select-none">
               Correlación Hidroquímica: Cloro Residual vs Edad
             </span>
-            <p className="text-[8px] text-[#9CA3AF] px-2 leading-relaxed select-none">
+            <p className="text-xs text-fg-muted px-2 leading-relaxed select-none">
               Haz clic en cualquier punto del gráfico para focalizar el nodo y abrir sus atributos. El área sombreada verde representa el estándar ideal.
             </p>
             <div className="flex-1 min-h-[220px]">
-              <ReactEChartsCore
+              <ReactEChartsCore theme={CHART_THEME}
                 echarts={echarts}
                 option={scatterOption}
                 onEvents={handleChartEvents}
@@ -436,6 +426,6 @@ export default function CalidadDashboard() {
 
         </div>
       </div>
-    </FloatingPanel>
+    </ModulePanel>
   );
 }

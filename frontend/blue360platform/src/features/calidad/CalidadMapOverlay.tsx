@@ -33,20 +33,20 @@ export default function CalidadMapOverlay() {
         if (!coords) return null;
 
         // Definir color y aura de neón según el nivel de cloro residual
-        let statusColor = "#10B981"; // Verde (Cumple)
+        let statusColor = "#A8AFB7"; // Verde (Cumple)
         let glowColor = "rgba(16, 185, 129, 0.4)";
         let desc = "Cloro apto para consumo";
 
         if (item.alerta === "cloro_bajo") {
-          statusColor = "#EF4444"; // Rojo (Alerta)
+          statusColor = "#FF4D4D"; // Rojo (Alerta)
           glowColor = "rgba(239, 68, 68, 0.5)";
           desc = "Alerta: Concentración insuficiente (< 0.2 mg/L)";
         } else if (item.alerta === "cloro_alto") {
-          statusColor = "#C084FC"; // Púrpura (Cloro alto)
+          statusColor = "#C6CBD1"; // Púrpura (Cloro alto)
           glowColor = "rgba(192, 132, 252, 0.5)";
           desc = "Advertencia: Concentración elevada (> 2.0 mg/L)";
         } else if (item.alerta === "edad_alta") {
-          statusColor = "#F59E0B"; // Ámbar (Estancamiento)
+          statusColor = "#F2B233"; // Ámbar (Estancamiento)
           glowColor = "rgba(245, 158, 11, 0.5)";
           desc = "Advertencia: Agua estancada (> 72 horas)";
         }

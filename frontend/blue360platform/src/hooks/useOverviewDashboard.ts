@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { toast } from "sonner";
+import { DEMO_MODE } from "@/lib/demo";
+import { getDemoOverview } from "@/lib/demo/overviewDemo";
 
 export type OverviewData = {
   // Pulso del gemelo
@@ -105,6 +107,9 @@ export function useOverviewDashboard(municipioId: number | null) {
   return useQuery<OverviewData>({
     queryKey: ["overview-dashboard", municipioId],
     queryFn: async () => {
+      // Modo demo: datos simulados, sin llamar al backend
+      if (DEMO_MODE) return getDemoOverview(municipioId);
+
       try {
         const { data } = await apiClient.get<OverviewData>("/overview/dashboard", {
           params: { municipio_id: municipioId || 1 }
