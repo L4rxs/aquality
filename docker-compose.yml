@@ -35,6 +35,7 @@ services:
       - ./sql/015_municipios_codigo_50.sql:/docker-entrypoint-initdb.d/015_codigo50.sql:ro
       - ./sql/016_resultados_unique.sql:/docker-entrypoint-initdb.d/016_uqresult.sql:ro
       - ./sql/017_tuberias_scope_por_municipio.sql:/docker-entrypoint-initdb.d/017_tuberias_scope.sql:ro
+      - ./sql/018_calibracion_estado_solo_facturacion.sql:/docker-entrypoint-initdb.d/018_cal_estado.sql:ro
     env_file: .env
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-bluemetrics}
