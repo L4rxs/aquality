@@ -81,11 +81,15 @@ class TestIngestaTelemetria:
         assert res.status_code == 400
 
     def test_ingesta_200_lectura_valida(self, test_client, auth):
-        """Lectura normal dentro de rango → 200, recibidos=1."""
+        """Lectura normal dentro de rango → 200, recibidos=1.
+
+        Semana 1 (R3): los nodos deben existir en el gemelo; se usan nodos
+        reales de Cereté (municipio_id=1) en vez de IDs ficticios.
+        """
         body = [
             {
                 "municipio_id": 1,
-                "nodo_id": "J-1",
+                "nodo_id": "BQ_20_DE_JULIO",
                 "timestamp": "2026-01-01T00:00:00Z",
                 "tipo_sensor": "presion",
                 "valor": 25.5,
@@ -105,21 +109,21 @@ class TestIngestaTelemetria:
         body = [
             {
                 "municipio_id": 1,
-                "nodo_id": "J-1",
+                "nodo_id": "BQ_20_DE_JULIO",
                 "timestamp": "2026-01-01T01:00:00Z",
                 "tipo_sensor": "presion",
                 "valor": 30.0,
             },
             {
                 "municipio_id": 1,
-                "nodo_id": "J-2",
+                "nodo_id": "BQ_BELLA_VISTA",
                 "timestamp": "2026-01-01T01:00:00Z",
                 "tipo_sensor": "caudal",
                 "valor": 10.5,
             },
             {
                 "municipio_id": 1,
-                "nodo_id": "J-3",
+                "nodo_id": "BQ_EL_PROGRESO_1",
                 "timestamp": "2026-01-01T01:00:00Z",
                 "tipo_sensor": "cloro",
                 "valor": 1.2,
@@ -139,7 +143,7 @@ class TestIngestaTelemetria:
         body = [
             {
                 "municipio_id": 1,
-                "nodo_id": "J-1",
+                "nodo_id": "BQ_20_DE_JULIO",
                 "timestamp": "2026-01-01T02:00:00Z",
                 "tipo_sensor": "presion",
                 "valor": 999.0,
@@ -156,7 +160,7 @@ class TestIngestaTelemetria:
         body = [
             {
                 "municipio_id": 1,
-                "nodo_id": "J-1",
+                "nodo_id": "BQ_20_DE_JULIO",
                 "timestamp": "2026-01-01T03:00:00Z",
                 "tipo_sensor": "temperatura",
                 "valor": 20.0,

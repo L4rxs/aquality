@@ -99,8 +99,8 @@ def agregar_fusionar_telemetria():
         # -----------------------------------------------------------------
         # PASO 2: Fusión gemelo-sensor (presión: medido vs simulado)
         # -----------------------------------------------------------------
-        # LEFT JOIN LATERAL: para cada promedio reciente, obtener la
-        # simulación más cercana del mismo nodo (PK compuesta).
+        # JOIN por (municipio, nodo, hora): cada promedio medido se compara
+        # con la presión simulada de su misma hora.
         # Solo tipo_sensor='presion' (la variable comparable con resultados_simulacion.presion).
         alertas = 0
 
@@ -111,14 +111,12 @@ def agregar_fusionar_telemetria():
                 p.valor_prom AS medido,
                 r.presion    AS simulado
             FROM telemetria_promedios p
-            LEFT JOIN LATERAL (
-                SELECT rs.presion
-                FROM resultados_simulacion rs
-                WHERE rs.nodo_id = p.nodo_id
-                  AND rs.municipio_id = p.municipio_id
-                ORDER BY rs.timestamp DESC
-                LIMIT 1
-            ) r ON true
+            -- Cruce temporal exacto (R3): la hora simulada que contiene la
+            -- ventana medida, no "la última fila simulada" del nodo.
+            LEFT JOIN resultados_simulacion r
+                ON r.nodo_id = p.nodo_id
+               AND r.municipio_id = p.municipio_id
+               AND r.timestamp = date_bin('1 hour', p.ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00:00+00')
             WHERE p.ventana_fin > NOW() - INTERVAL '1 hour'
               AND p.tipo_sensor = 'presion'
         """)).fetchall()

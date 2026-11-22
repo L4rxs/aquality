@@ -126,28 +126,55 @@ def ingesta_telemetria(
     errores = []
 
     with SessionLocal() as db:
-        query = text("""
-            INSERT INTO telemetria_raw
-                (municipio_id, nodo_id, timestamp, tipo_sensor, valor, calidad_dato)
-            VALUES
-                (:m, :n, :t, :tipo, :v, :c)
-        """)
-        params = [
-            {
-                "m": lectura.municipio_id,
-                "n": lectura.nodo_id,
-                "t": lectura.timestamp.astimezone(timezone.utc),
-                "tipo": lectura.tipo_sensor,
-                "v": lectura.valor,
-                "c": lectura.calidad_dato,
-            }
-            for lectura in lecturas
-        ]
-        db.execute(query, params)
-        db.commit()
+        # Validar que cada (municipio_id, nodo_id) exista en el gemelo. Una
+        # lectura de un nodo inexistente rompía después el INSERT de promedios
+        # (FK compuesta) para TODO el lote de 5 min (auditoría R3).
+        pares = {(l.municipio_id, l.nodo_id) for l in lecturas}
+        existentes = set()
+        for mun_id in {m for m, _ in pares}:
+            ids = [n for m, n in pares if m == mun_id]
+            rows = db.execute(text("""
+                SELECT id FROM nodos
+                WHERE municipio_id = :m AND id = ANY(:ids)
+            """), {"m": mun_id, "ids": ids}).fetchall()
+            existentes.update((mun_id, r[0]) for r in rows)
+
+        validas = []
+        for i, lectura in enumerate(lecturas):
+            if (lectura.municipio_id, lectura.nodo_id) not in existentes:
+                errores.append({
+                    "indice": i,
+                    "nodo_id": lectura.nodo_id,
+                    "municipio_id": lectura.municipio_id,
+                    "error": "nodo_inexistente",
+                })
+            else:
+                validas.append(lectura)
+
+        if validas:
+            query = text("""
+                INSERT INTO telemetria_raw
+                    (municipio_id, nodo_id, timestamp, tipo_sensor, valor, calidad_dato)
+                VALUES
+                    (:m, :n, :t, :tipo, :v, :c)
+            """)
+            params = [
+                {
+                    "m": lectura.municipio_id,
+                    "n": lectura.nodo_id,
+                    "t": lectura.timestamp.astimezone(timezone.utc),
+                    "tipo": lectura.tipo_sensor,
+                    "v": lectura.valor,
+                    "c": lectura.calidad_dato,
+                }
+                for lectura in validas
+            ]
+            db.execute(query, params)
+            db.commit()
 
     return {
-        "recibidos": len(lecturas),
+        "recibidos": len(lecturas) - len(errores),
+        "rechazados": len(errores),
         "errores": errores,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
@@ -188,9 +215,13 @@ def consultar_fusion(
                 p.valor_prom - r.presion AS delta,
                 p.ventana_fin AS tiempo
             FROM telemetria_promedios p
+            -- Cruce temporal exacto: cada ventana de 5 min se compara con la
+            -- hora simulada que la contiene (date_bin 1 h). Antes el JOIN no
+            -- tenía condición de tiempo y mezclaba cualquier hora (R3).
             LEFT JOIN resultados_simulacion r
                 ON r.nodo_id = p.nodo_id
                AND r.municipio_id = p.municipio_id
+               AND r.timestamp = date_bin('1 hour', p.ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00:00+00')
             WHERE p.nodo_id = :n
               AND p.municipio_id = :m
               AND p.tipo_sensor = 'presion'
