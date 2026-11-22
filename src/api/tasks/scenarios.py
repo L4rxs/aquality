@@ -368,6 +368,9 @@ def _aplicar_modificacion(
 
     CRÍTICO:
     - Usar LinkStatus enum, NUNCA strings.
+    - Solo initial_status: en WNTR 1.5 `link.status` es de solo lectura (en
+      1.2 tenía setter). initial_status es lo que se escribe en [STATUS] y lo
+      que usa EpanetSimulator.
     - Usar demand_timeseries_list[0].base_value para demandas.
     - Diámetros en WNTR son metros (mm / 1000).
     """
@@ -378,12 +381,10 @@ def _aplicar_modificacion(
     if tipo == "cerrar_valvula":
         link = wn.get_link(elem_id)
         link.initial_status = LinkStatus.Closed
-        link.status = LinkStatus.Closed
 
     elif tipo == "abrir_valvula":
         link = wn.get_link(elem_id)
         link.initial_status = LinkStatus.Open
-        link.status = LinkStatus.Open
 
     elif tipo == "cambiar_diametro":
         link = wn.get_link(elem_id)
@@ -423,7 +424,6 @@ def _aplicar_modificacion(
     elif tipo == "cerrar_bomba":
         link = wn.get_link(elem_id)
         link.initial_status = LinkStatus.Closed
-        link.status = LinkStatus.Closed
 
     else:
         raise ValueError(f"Tipo de modificación no soportado: {tipo}")

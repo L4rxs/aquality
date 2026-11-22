@@ -119,10 +119,8 @@ def simular_antes_de_operar(
         link = wn_mod.get_link(valvula_id)
         if nuevo_estado == "closed":
             link.initial_status = LinkStatus.Closed
-            link.status = LinkStatus.Closed
         else:
             link.initial_status = LinkStatus.Open
-            link.status = LinkStatus.Open
 
         wntr.epanet.InpFile().write(temp_inp_path, wn_mod)
 
