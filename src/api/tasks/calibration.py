@@ -2,6 +2,10 @@
 Pipeline de Calibración Automática - Fase 3B
 5 Etapas: Ingesta → Asignación Espacial → Agregación → WNTR → Validación MAE
 
+Semana 2: el pipeline NUNCA modifica red_activa.inp. Genera un candidato en
+epanet/calibrados/{codigo}/calibrado_{id}.inp que solo se promueve con
+aprobar_calibracion() (POST /api/v1/calibracion/{id}/aprobar).
+
 Correcciones v1.0.1 aplicadas:
 - WNTR 1.x: demand_timeseries_list[0].base_value (público, NO _base_value)
 - WNTR 1.x guardar: wn.write_inpfile(ruta) (NO wn.network.write_inpfile)
@@ -59,6 +63,7 @@ def run_calibration_pipeline(
         dict con estado, calibracion_id, nodos_ajustados, mae_antes, mae_despues.
     """
     db: Session = SessionLocal()
+    calibracion_id: Optional[int] = None
 
     try:
         # ══════════════════════════════════════════════════════════════════════
@@ -130,36 +135,54 @@ def run_calibration_pipeline(
                            f"Buscado en: {INP_DIR}/{municipio_codigo}/",
             }
 
-        # BACKUP OBLIGATORIO antes de modificar
-        # 7.5-hardening: lock transaccional del .inp usando la transaccion implicita de la Session.
+        # 7.5-hardening: lock transaccional por municipio (un candidato a la vez).
         db.execute(
             text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"),
             {"mun": municipio_codigo},
         )
-        backup_path = _hacer_backup_inp(ruta_inp, municipio_codigo)
-        wn, ajustes = _ajustar_modelo_wntr(ruta_inp, demandas_nodo)
+        base_sha = sha256_archivo(ruta_inp)
+
+        # Semana 2: la calibración NUNCA modifica red_activa.inp. Se registra la
+        # calibración y se escribe un CANDIDATO que solo un humano promueve con
+        # POST /api/v1/calibracion/{id}/aprobar.
+        calibracion_id = db.execute(
+            text("""
+                INSERT INTO calibraciones (
+                    municipio_id, periodo_mes, periodo_ano, estado,
+                    archivo_inp_anterior, inp_base_sha256, ejecutado_por
+                ) VALUES (:mun, :mes, :ano, 'ejecutando', :activo, :sha, :usr)
+                RETURNING id
+            """),
+            {"mun": municipio_id, "mes": periodo_mes, "ano": periodo_ano,
+             "activo": ruta_inp, "sha": base_sha, "usr": usuario_id},
+        ).scalar()
         db.commit()
 
+        ruta_candidato = ruta_candidato_calibracion(municipio_codigo, calibracion_id)
+        wn, ajustes = _ajustar_modelo_wntr(ruta_inp, demandas_nodo, ruta_candidato)
+
         if wn is None:
-            return {"estado": "error", "mensaje": "Error ajustando modelo WNTR. Ver logs."}
+            db.execute(
+                text("UPDATE calibraciones SET estado='error', completado_en=NOW() WHERE id=:id"),
+                {"id": calibracion_id},
+            )
+            db.commit()
+            return {"estado": "error", "calibracion_id": calibracion_id,
+                    "mensaje": "Error ajustando modelo WNTR. Ver logs."}
 
-        logger.info("[CAL] %d nodos modificados en el modelo", len(ajustes))
+        logger.info("[CAL] %d nodos ajustados en el candidato %s", len(ajustes), ruta_candidato)
 
         # ══════════════════════════════════════════════════════════════════════
-        # ETAPA 5 — Validación MAE y guardado en BD
+        # ETAPA 5 — Validación contra mediciones y registro (sin promover)
         # ══════════════════════════════════════════════════════════════════════
-        logger.info("[CAL] Etapa 5: Validando MAE y guardando")
-
         resultado = _validar_y_guardar(
             db=db,
+            calibracion_id=calibracion_id,
             wn=wn,
             ajustes=ajustes,
-            ruta_inp=ruta_inp,
-            backup_path=backup_path,
+            ruta_activa=ruta_inp,
+            ruta_candidato=ruta_candidato,
             municipio_id=municipio_id,
-            periodo_mes=periodo_mes,
-            periodo_ano=periodo_ano,
-            usuario_id=usuario_id,
         )
 
         # Limpiar CSV temporal
@@ -172,7 +195,13 @@ def run_calibration_pipeline(
     except Exception as exc:
         db.rollback()
         logger.error("[CAL ERROR] %s", exc, exc_info=True)
-        return {"estado": "error", "mensaje": str(exc)}
+        if calibracion_id is not None:
+            db.execute(
+                text("UPDATE calibraciones SET estado='error', completado_en=NOW() WHERE id=:id"),
+                {"id": calibracion_id},
+            )
+            db.commit()
+        return {"estado": "error", "calibracion_id": calibracion_id, "mensaje": str(exc)}
     finally:
         db.close()
 
@@ -299,10 +328,26 @@ def _obtener_ruta_inp(municipio_codigo: str) -> Optional[str]:
     return None
 
 
+def sha256_archivo(ruta: str) -> str:
+    import hashlib
+    h = hashlib.sha256()
+    with open(ruta, "rb") as f:
+        for bloque in iter(lambda: f.read(65536), b""):
+            h.update(bloque)
+    return h.hexdigest()
+
+
+def ruta_candidato_calibracion(municipio_codigo: str, calibracion_id: int) -> str:
+    """epanet/calibrados/{codigo}/calibrado_{id}.inp (nunca la carpeta del modelo activo)."""
+    carpeta = os.path.join(INP_BACKUP_DIR, municipio_codigo)
+    os.makedirs(carpeta, exist_ok=True)
+    return os.path.join(carpeta, f"calibrado_{calibracion_id}.inp")
+
+
 def _hacer_backup_inp(ruta_inp: str, municipio_codigo: str) -> str:
     """
-    Etapa 4b: Copia el .inp actual a la carpeta de backups con timestamp.
-    SIEMPRE debe llamarse ANTES de _ajustar_modelo_wntr.
+    Copia el .inp activo a la carpeta de backups con timestamp.
+    Se usa al APROBAR un candidato, justo antes de reemplazar el modelo activo.
     """
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     nombre_base = os.path.basename(ruta_inp)
@@ -338,9 +383,11 @@ def lps_a_m3s(valor_lps: float) -> float:
 def _ajustar_modelo_wntr(
     ruta_inp: str,
     demandas_nodo: Dict[str, float],
+    ruta_salida: str,
 ) -> Tuple[Optional[object], List[Dict]]:
     """
-    Etapa 4c: Carga el modelo WNTR, aplica factores de demanda y guarda.
+    Etapa 4c: Lee el modelo activo, aplica factores de demanda y escribe el
+    resultado en `ruta_salida` (el candidato). `ruta_inp` solo se LEE.
 
     REGLAS CRÍTICAS (WNTR 1.x):
     - demand_timeseries_list[0].base_value esta en m3/s (SI), NO en L/s.
@@ -393,8 +440,10 @@ def _ajustar_modelo_wntr(
                 }
             )
 
-        wntr.network.write_inpfile(wn, ruta_inp)
-        logger.info("[CAL] Modelo WNTR guardado con %d nodos ajustados", len(ajustes))
+        if os.path.abspath(ruta_salida) == os.path.abspath(ruta_inp):
+            raise ValueError("La calibración no puede sobrescribir el modelo activo")
+        wntr.network.write_inpfile(wn, ruta_salida)
+        logger.info("[CAL] Candidato guardado (%d nodos ajustados): %s", len(ajustes), ruta_salida)
         return wn, ajustes
 
     except Exception as exc:
@@ -448,31 +497,35 @@ def calcular_mae_vs_mediciones(
     return sum(errores) / len(errores), len(errores)
 
 
+ESTADO_PENDIENTE = "pendiente_aprobacion"
+ESTADO_APROBADO = "aprobado"
+ESTADOS_APROBABLES = (ESTADO_PENDIENTE, ESTADO_SOLO_FACTURACION)
+
+
 def _validar_y_guardar(
     db: Session,
+    calibracion_id: int,
     wn: object,
     ajustes: List[Dict],
-    ruta_inp: str,
-    backup_path: str,
+    ruta_activa: str,
+    ruta_candidato: str,
     municipio_id: int,
-    periodo_mes: int,
-    periodo_ano: int,
-    usuario_id: int,
 ) -> Dict:
     """
-    Etapa 5: valida contra MEDICIONES REALES (telemetria de presion) y persiste.
+    Etapa 5: compara candidato vs modelo activo contra MEDICIONES REALES y
+    registra el resultado. NUNCA toca el modelo activo.
 
-    - Sin mediciones reales: estado 'calibrado_solo_facturacion'. Las demandas
-      se ajustaron con facturacion, pero el modelo NO esta validado
-      hidraulicamente (antes se comparaba el modelo contra su propia salida).
-    - Con mediciones: 'exitoso' si MAE_despues < 5 mca y no empeora el MAE
-      del modelo previo; si no, 'pechoso' y se restaura el backup.
+    - Sin mediciones: 'calibrado_solo_facturacion' (aprobable solo con
+      confirmación explícita de que no hay validación hidráulica).
+    - Con mediciones: 'pendiente_aprobacion' si MAE < 5 mca y no empeora el
+      modelo activo; si no, 'pechoso' (no aprobable). El candidato se conserva
+      para auditoría en ambos casos.
     """
     mae_antes: Optional[float] = None
     mae_despues: Optional[float] = None
     n_pares = 0
     advertencia: Optional[str] = None
-    estado = "exitoso"
+    estado = ESTADO_PENDIENTE
 
     try:
         import wntr  # noqa: PLC0415
@@ -486,13 +539,10 @@ def _validar_y_guardar(
                 "ajustaron con facturación, pero el modelo NO está validado "
                 "hidráulicamente. Cargue mediciones para validar."
             )
-            logger.warning("[CAL] %s", advertencia)
         else:
-            pres_despues = _simular_presiones(wn)
-            mae_despues, n_pares = calcular_mae_vs_mediciones(pres_despues, mediciones)
-
-            wn_antes = wntr.network.WaterNetworkModel(backup_path)
-            mae_antes, _ = calcular_mae_vs_mediciones(_simular_presiones(wn_antes), mediciones)
+            mae_despues, n_pares = calcular_mae_vs_mediciones(_simular_presiones(wn), mediciones)
+            wn_activo = wntr.network.WaterNetworkModel(ruta_activa)
+            mae_antes, _ = calcular_mae_vs_mediciones(_simular_presiones(wn_activo), mediciones)
 
             if mae_despues is None:
                 estado = ESTADO_SOLO_FACTURACION
@@ -501,83 +551,52 @@ def _validar_y_guardar(
                     "no fue posible validar hidráulicamente."
                 )
             else:
-                logger.info(
-                    "[CAL] MAE antes=%s despues=%.4f mca (%d pares nodo-hora)",
-                    f"{mae_antes:.4f}" if mae_antes is not None else "n/a",
-                    mae_despues, n_pares,
-                )
                 empeora = mae_antes is not None and mae_despues > mae_antes
                 if mae_despues >= MAE_UMBRAL_MCA or empeora:
                     estado = "pechoso"
-                    logger.warning("[CAL] Calibración rechazada. Restaurando backup...")
-                    shutil.copy2(backup_path, ruta_inp)
-
+                    advertencia = "El candidato empeora el ajuste o supera 5 mca de MAE: no aprobable."
     except Exception as exc:
         logger.error("[CAL] Error en simulación EPANET: %s", exc, exc_info=True)
-        if os.path.exists(backup_path):
-            shutil.copy2(backup_path, ruta_inp)
         estado = "error"
+        advertencia = str(exc)[:500]
 
-    # ── Insertar cabecera en calibraciones ──────────────────────────────────
     factor_prom = None
     if ajustes:
         factor_prom = round(sum(a["factor_aplicado"] for a in ajustes) / len(ajustes), 4)
 
-    cal_row = db.execute(
-        text(
-            """
-            INSERT INTO calibraciones (
-                municipio_id, periodo_mes, periodo_ano,
-                nodos_ajustados, mae_antes, mae_despues, factor_promedio,
-                estado, archivo_inp_anterior, ejecutado_por, completado_en
-            ) VALUES (
-                :mun_id, :mes, :ano,
-                :nodos, :mae_ant, :mae_desp, :factor_prom,
-                :estado, :backup, :usuario, NOW()
-            )
-            RETURNING id
-            """
-        ),
+    db.execute(
+        text("""
+            UPDATE calibraciones SET
+                nodos_ajustados = :nodos, mae_antes = :mae_ant, mae_despues = :mae_desp,
+                factor_promedio = :factor, estado = :estado,
+                archivo_inp_candidato = :cand, pares_validados = :pares,
+                completado_en = NOW()
+            WHERE id = :id
+        """),
         {
-            "mun_id": municipio_id,
-            "mes": periodo_mes,
-            "ano": periodo_ano,
+            "id": calibracion_id,
             "nodos": len(ajustes),
-            "mae_ant": mae_antes,
+            "mae_ant": round(mae_antes, 4) if mae_antes is not None else None,
             "mae_desp": round(mae_despues, 4) if mae_despues is not None else None,
-            "factor_prom": factor_prom,
+            "factor": factor_prom,
             "estado": estado,
-            "backup": backup_path,
-            "usuario": usuario_id,
+            "cand": ruta_candidato,
+            "pares": n_pares,
         },
-    ).fetchone()
-
-    calibracion_id = cal_row[0]
-
-    # ── Insertar detalle nodos ajustados ─────────────────────────────────────
+    )
     for aj in ajustes:
         db.execute(
-            text(
-                """
-                INSERT INTO nodos_ajustados (
-                    calibracion_id, nodo_id,
-                    demanda_antes, demanda_despues, factor_aplicado
-                ) VALUES (
-                    :cal_id, :nodo_id, :ant, :desp, :factor
-                )
-                """
-            ),
-            {
-                "cal_id": calibracion_id,
-                "nodo_id": aj["nodo_id"],
-                "ant": aj["demanda_antes_lps"],
-                "desp": aj["demanda_despues_lps"],
-                "factor": aj["factor_aplicado"],
-            },
+            text("""
+                INSERT INTO nodos_ajustados (calibracion_id, nodo_id, demanda_antes,
+                                             demanda_despues, factor_aplicado)
+                VALUES (:cal_id, :nodo_id, :ant, :desp, :factor)
+            """),
+            {"cal_id": calibracion_id, "nodo_id": aj["nodo_id"],
+             "ant": aj["demanda_antes_lps"], "desp": aj["demanda_despues_lps"],
+             "factor": aj["factor_aplicado"]},
         )
-
     db.commit()
-    logger.info("[CAL COMPLETA] id=%d estado=%s MAE=%.4f", calibracion_id, estado, mae_despues or 0)
+    logger.info("[CAL COMPLETA] id=%d estado=%s candidato=%s", calibracion_id, estado, ruta_candidato)
 
     return {
         "estado": estado,
@@ -585,14 +604,92 @@ def _validar_y_guardar(
         "nodos_ajustados": len(ajustes),
         "mae_antes": mae_antes,
         "mae_despues": mae_despues,
-        "backup_guardado": backup_path,
         "pares_validados": n_pares,
+        "archivo_candidato": ruta_candidato,
         "advertencia": advertencia,
+        "requiere_aprobacion": estado in ESTADOS_APROBABLES,
         "mensaje": {
-            "exitoso": "Calibración validada contra mediciones de campo",
-            ESTADO_SOLO_FACTURACION: "Demandas ajustadas con facturación — SIN validación hidráulica contra mediciones",
-            "pechoso": "MAE >= 5 mca o peor que el modelo previo — modelo revertido al backup",
-        }.get(estado, "Error en simulación — modelo revertido"),
+            ESTADO_PENDIENTE: "Candidato validado contra mediciones de campo; pendiente de aprobación",
+            ESTADO_SOLO_FACTURACION: "Candidato ajustado con facturación, SIN validación hidráulica; pendiente de aprobación",
+            "pechoso": "Candidato rechazado: empeora el ajuste o MAE >= 5 mca. El modelo activo no cambió",
+        }.get(estado, "Error en la simulación del candidato. El modelo activo no cambió"),
+    }
+
+
+class AprobacionError(Exception):
+    """Error de negocio al aprobar (http_status sugerido para el router)."""
+
+    def __init__(self, mensaje: str, http_status: int = 400):
+        super().__init__(mensaje)
+        self.http_status = http_status
+
+
+def aprobar_calibracion(
+    db: Session,
+    calibracion_id: int,
+    usuario_id: Optional[int],
+    confirmar_sin_validacion: bool = False,
+) -> Dict:
+    """
+    Promueve el candidato a red_activa.inp, previo respaldo del modelo activo.
+
+    Reglas:
+    - Solo 'pendiente_aprobacion' o 'calibrado_solo_facturacion' (este último
+      exige confirmar_sin_validacion=True).
+    - El modelo activo debe seguir siendo el mismo sobre el que se construyó el
+      candidato (SHA-256); si cambió, el candidato está obsoleto (409).
+    """
+    row = db.execute(
+        text("""
+            SELECT c.id, c.estado, c.archivo_inp_candidato, c.inp_base_sha256, m.codigo
+            FROM calibraciones c JOIN municipios m ON m.id = c.municipio_id
+            WHERE c.id = :id
+        """),
+        {"id": calibracion_id},
+    ).fetchone()
+    if not row:
+        raise AprobacionError(f"Calibración {calibracion_id} no encontrada", 404)
+    _, estado, candidato, base_sha, codigo = row
+
+    if estado not in ESTADOS_APROBABLES:
+        raise AprobacionError(f"La calibración está en estado '{estado}' y no se puede aprobar", 409)
+    if estado == ESTADO_SOLO_FACTURACION and not confirmar_sin_validacion:
+        raise AprobacionError(
+            "Calibración SIN validación de campo: para aprobarla envíe "
+            "confirmar_sin_validacion=true asumiendo esa limitación", 422)
+    if not candidato or not os.path.exists(candidato):
+        raise AprobacionError("El archivo candidato ya no existe", 409)
+
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": codigo}
+    )
+    ruta_activa = _obtener_ruta_inp(codigo)
+    if not ruta_activa:
+        raise AprobacionError(f"No existe modelo activo para '{codigo}'", 409)
+    if base_sha and sha256_archivo(ruta_activa) != base_sha:
+        raise AprobacionError(
+            "El modelo activo cambió después de generar este candidato; recalibre", 409)
+
+    respaldo = _hacer_backup_inp(ruta_activa, codigo)
+    shutil.copy2(candidato, ruta_activa)
+
+    db.execute(
+        text("""
+            UPDATE calibraciones SET estado = 'aprobado', aprobado_por = :usr,
+                   aprobado_en = NOW(), archivo_inp_respaldo_aprobacion = :resp
+            WHERE id = :id
+        """),
+        {"usr": usuario_id, "resp": respaldo, "id": calibracion_id},
+    )
+    db.commit()
+    logger.info("[CAL] Calibración %d aprobada por %s; respaldo %s", calibracion_id, usuario_id, respaldo)
+    return {
+        "calibracion_id": calibracion_id,
+        "estado": ESTADO_APROBADO,
+        "estado_previo": estado,
+        "modelo_activo": ruta_activa,
+        "respaldo": respaldo,
+        "validado_en_campo": estado == ESTADO_PENDIENTE,
     }
 
 

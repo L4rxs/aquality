@@ -25,6 +25,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 
+@pytest.fixture(autouse=True)
+def _aislar_calibracion(calibracion_aislada):
+    """Semana 2: ningún test de este módulo toca epanet/ real ni el worker Celery."""
+    yield calibracion_aislada
+
+
 # =============================================================================
 # HELPERS internos
 # =============================================================================

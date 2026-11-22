@@ -126,3 +126,69 @@ def db():
         yield session
     finally:
         session.close()
+
+# =============================================================================
+# Semana 2: protección de los modelos activos y calibración aislada
+# =============================================================================
+import hashlib
+import shutil
+import uuid
+from pathlib import Path
+from types import SimpleNamespace
+
+_RAIZ = Path(__file__).resolve().parent.parent
+_MODELOS = _RAIZ / "epanet" / "modelos"
+
+
+def _huellas_modelos() -> dict:
+    return {
+        str(p.relative_to(_RAIZ)): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(_MODELOS.glob("*/red_activa.inp"))
+    }
+
+
+@pytest.fixture(scope="session", autouse=True)
+def guard_modelos_activos():
+    """Falla la suite si algún test (o el worker Celery) modifica un red_activa.inp real."""
+    antes = _huellas_modelos()
+    yield
+    despues = _huellas_modelos()
+    cambiados = [k for k in antes if antes[k] != despues.get(k)]
+    assert not cambiados, f"Los tests modificaron modelos activos reales: {cambiados}"
+
+
+@pytest.fixture
+def calibracion_aislada(tmp_path, monkeypatch):
+    """
+    Aísla la calibración del repositorio y del worker Celery:
+    - INP_DIR / INP_BACKUP_DIR del pipeline → copias en tmp_path.
+    - CALIBRATION_TMP_DIR → tmp_path.
+    - celery_app.send_task: el pipeline de calibración se ejecuta EN ESTE
+      PROCESO (con las rutas parcheadas) en vez de ir al worker, que no ve
+      los monkeypatch. Las demás tareas no se envían (devuelven un id falso).
+    """
+    import api.tasks.calibration as cal
+    from core.celery_app import celery_app
+
+    modelos = tmp_path / "modelos"
+    calibrados = tmp_path / "calibrados"
+    for codigo in ("cerete",):
+        (modelos / codigo).mkdir(parents=True)
+        shutil.copy2(_MODELOS / codigo / "red_activa.inp", modelos / codigo / "red_activa.inp")
+    calibrados.mkdir()
+
+    monkeypatch.setattr(cal, "INP_DIR", str(modelos))
+    monkeypatch.setattr(cal, "INP_BACKUP_DIR", str(calibrados))
+    monkeypatch.setenv("CALIBRATION_TMP_DIR", str(tmp_path / "csv"))
+
+    ejecuciones = []
+
+    def send_task_local(name, args=None, kwargs=None, **_opts):
+        tid = f"local-{uuid.uuid4()}"
+        if name == "api.tasks.calibration.run_calibration_pipeline":
+            ejecuciones.append(cal.run_calibration_pipeline(*(args or []), **(kwargs or {})))
+        return SimpleNamespace(id=tid)
+
+    monkeypatch.setattr(celery_app, "send_task", send_task_local)
+    return SimpleNamespace(modelos=modelos, calibrados=calibrados, ejecuciones=ejecuciones,
+                           activo=modelos / "cerete" / "red_activa.inp")

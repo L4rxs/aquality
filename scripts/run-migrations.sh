@@ -52,6 +52,7 @@ MIGRATIONS=(
     "sql/008_telemetria.sql"
     "sql/017_tuberias_scope_por_municipio.sql"
     "sql/018_calibracion_estado_solo_facturacion.sql"
+    "sql/019_calibracion_candidato_aprobacion.sql"
 )
 
 SUCCESS=0

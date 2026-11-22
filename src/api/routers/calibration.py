@@ -562,3 +562,69 @@ def detalle_calibracion(
             cal_dict["creado_en"].isoformat() if cal_dict.get("creado_en") else None
         ),
     }
+
+
+# ---------------------------------------------------------------------------
+# POST /{id}/aprobar — Promover candidato a modelo activo (Semana 2)
+# ---------------------------------------------------------------------------
+class AprobarRequest(BaseModel):
+    """Aprobación manual del candidato calibrado."""
+    confirmar_sin_validacion: bool = Field(
+        False,
+        description=(
+            "Obligatorio en true para aprobar una calibración 'calibrado_solo_facturacion' "
+            "(sin mediciones de campo que la respalden)."
+        ),
+    )
+
+
+@router.post(
+    "/{calibracion_id}/aprobar",
+    summary="Aprobar un candidato calibrado y promoverlo a modelo activo",
+)
+def aprobar_calibracion_endpoint(
+    calibracion_id: int,
+    body: Optional[AprobarRequest] = None,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(["admin", "ingeniero"])),
+):
+    """
+    Respalda `red_activa.inp` y lo reemplaza por el candidato de la calibración.
+
+    - 404 si no existe; 409 si el estado no es aprobable, el candidato no existe
+      o el modelo activo cambió después de generarlo (candidato obsoleto).
+    - 422 si es 'calibrado_solo_facturacion' y no se confirma explícitamente.
+
+    **Roles:** `admin`, `ingeniero`
+    """
+    from api.tasks.calibration import AprobacionError, aprobar_calibracion
+
+    try:
+        resultado = aprobar_calibracion(
+            db,
+            calibracion_id,
+            current_user["id"],
+            confirmar_sin_validacion=bool(body and body.confirmar_sin_validacion),
+        )
+    except AprobacionError as e:
+        db.rollback()
+        raise HTTPException(status_code=e.http_status, detail=str(e))
+
+    # Refrescar resultados con el nuevo modelo activo (cola interactiva)
+    try:
+        from core.celery_app import celery_app, QUEUE_SIM_INTERACTIVA
+        municipio_id = db.execute(
+            text("SELECT municipio_id FROM calibraciones WHERE id = :id"), {"id": calibracion_id}
+        ).scalar()
+        task = celery_app.send_task(
+            "tasks.simulation_tasks.simulate_municipio_task",
+            args=[municipio_id],
+            queue=QUEUE_SIM_INTERACTIVA,
+        )
+        resultado["simulacion_task_id"] = task.id
+    except Exception as exc:  # broker caído: la aprobación ya quedó registrada
+        logger.warning("No se pudo encolar la re-simulación tras aprobar %s: %s", calibracion_id, exc)
+        resultado["simulacion_task_id"] = None
+
+    logger.info("Calibración %d aprobada por %s", calibracion_id, current_user.get("username"))
+    return resultado
