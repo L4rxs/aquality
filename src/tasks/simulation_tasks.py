@@ -37,6 +37,16 @@ def simulate_municipio_task(self, municipio_id: int):
         )
         
         logger.info(f"[Celery] Simulation completed: {result}")
+
+        # Semana 2: niveles de confianza y banda con los resultados nuevos
+        try:
+            celery_app.send_task(
+                "api.tasks.confianza_tasks.recalcular_confianza_task",
+                args=[municipio_id],
+                queue=QUEUE_SIM_BATCH,
+            )
+        except Exception as exc:  # no invalida una simulación ya guardada
+            logger.warning(f"[Celery] No se pudo encolar el recálculo de confianza: {exc}")
         return result
         
     except ValueError as exc:

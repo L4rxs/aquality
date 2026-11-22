@@ -76,6 +76,11 @@ def run_red_upload_pipeline(
             # success=False); el except de abajo registra FAILED en tareas_async.
             sim_result = simulate_municipio(municipio_codigo)
 
+            # Semana 2: niveles de confianza N0–N3 y banda de la red recién cargada
+            from api.services.confianza import recalcular_confianza
+            from src.epanet.simulator import get_default_inp_path
+            recalcular_confianza(db, municipio_id, str(get_default_inp_path(municipio_codigo)))
+
             # 5. Si activar_ia, encolar preparación IA
             if activar_ia:
                 update_db_state('IN_PROGRESS', 'Preparando IA con histórico simulado', 80)

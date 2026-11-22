@@ -699,7 +699,8 @@ def _obtener_mediciones_presion(
     """
     Presiones MEDIDAS (telemetria/campo) promediadas por (nodo, hora del dia local).
 
-    Fuente: telemetria_promedios (solo lecturas calidad 'valido' agregadas).
+    Fuentes: telemetria_promedios (lecturas 'valido' agregadas) y
+    mediciones_campo (manómetro puntual y data-logger, Semana 2).
     Antes se usaba resultados_simulacion, es decir, el modelo se validaba
     contra su propia salida (auditoria R2).
 
@@ -709,13 +710,24 @@ def _obtener_mediciones_presion(
     rows = db.execute(
         text(
             """
-            SELECT nodo_id,
-                   EXTRACT(HOUR FROM ventana_inicio AT TIME ZONE 'America/Bogota')::int AS hora,
-                   AVG(valor_prom) AS presion
-            FROM telemetria_promedios
-            WHERE municipio_id = :mun_id
-              AND tipo_sensor = 'presion'
-              AND ventana_inicio > NOW() - make_interval(days => :dias)
+            SELECT nodo_id, hora, AVG(presion) AS presion
+            FROM (
+                SELECT nodo_id,
+                       EXTRACT(HOUR FROM ventana_inicio AT TIME ZONE 'America/Bogota')::int AS hora,
+                       valor_prom AS presion
+                FROM telemetria_promedios
+                WHERE municipio_id = :mun_id
+                  AND tipo_sensor = 'presion'
+                  AND ventana_inicio > NOW() - make_interval(days => :dias)
+                UNION ALL
+                -- Semana 2: lecturas de manómetro y data-logger
+                SELECT nodo_id,
+                       EXTRACT(HOUR FROM fecha_hora AT TIME ZONE 'America/Bogota')::int AS hora,
+                       presion_mca AS presion
+                FROM mediciones_campo
+                WHERE municipio_id = :mun_id
+                  AND fecha_hora > NOW() - make_interval(days => :dias)
+            ) med
             GROUP BY nodo_id, hora
             """
         ),

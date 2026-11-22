@@ -34,86 +34,135 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/red", tags=["Red Hidráulica"])
 
 
+def _num(v):
+    """NUMERIC → float conservando 0.0 (antes `if v` convertía 0 en None)."""
+    return float(v) if v is not None else None
+
+
 @router.get("/nodos", response_model=dict)
 def get_nodos(
     municipio_id: Optional[int] = Query(None, description="Filtrar por municipio ID"),
-    limit: int = Query(100, ge=1, le=1000),
+    niveles: Optional[str] = Query(
+        None, description="Filtrar por nivel de confianza, separado por comas (0,1,2,3)"
+    ),
+    limit: int = Query(100, ge=1, le=5000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
     current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
 ):
     """
-    Retorna todos los nodos activos en formato GeoJSON FeatureCollection.
-    
-    Args:
-        municipio_id: Filtrar nodos de un municipio específico (opcional).
-        limit: Máximo número de registros a retornar (paginación).
-        offset: Registros a saltar (paginación).
-        db: Sesión de base de datos SQLAlchemy.
-        
-    Returns:
-        dict: Objeto GeoJSON FeatureCollection con:
-              - type: "FeatureCollection"
-              - features: Lista de features (nodos)
-              - count: Total de nodos retornados
-              
-    Example:
-        >>> # Todos los nodos
-        >>> GET /red/nodos
-        
-        >>> # Filtrar por municipio Cerete (ID=1)
-        >>> GET /red/nodos?municipio_id=1
-        
-        >>> # Paginar (10 primeros, saltar 20)
-        >>> GET /red/nodos?limit=10&offset=20
+    Nodos activos en GeoJSON, con su **confianza hidráulica** (Semana 2):
+
+    - `nivel` 0–3 y `nivel_confianza` (topologia, simulado,
+      calibrado_facturacion, validado_campo). `confianza_calculada=false` si
+      aún no se evaluó (se informa como N0, sin evidencia evaluada).
+    - `presion_min_estimada` / `presion_max_estimada`: banda Monte Carlo
+      p05–p95 en `hora_referencia` (supuestos en GET /red/confianza/resumen).
+    - `ultima_validacion` y `delta_mca` de la última medición de campo.
     """
     query_base = """
-        SELECT 
-            n.id,
-            n.tipo,
-            n.elevacion,
-            n.demanda_base,
+        SELECT
+            n.id, n.municipio_id, n.tipo, n.elevacion, n.demanda_base,
             ST_X(ST_Centroid(n.geom)) as longitud,
             ST_Y(ST_Centroid(n.geom)) as latitud,
             ST_AsGeoJSON(n.geom)::json as geometry,
-            m.nombre as municipio
+            m.nombre as municipio,
+            c.nivel, c.nivel_confianza, c.presion_min_estimada, c.presion_max_estimada,
+            c.presion_referencia, c.hora_referencia, c.ultima_validacion, c.delta_mca,
+            c.actualizado_en AS confianza_actualizada
         FROM nodos n
         LEFT JOIN municipios m ON n.municipio_id = m.id
+        LEFT JOIN confianza_nodo c ON c.municipio_id = n.municipio_id AND c.nodo_id = n.id
         WHERE n.activo = true
     """
-    
+
     params = {"limit": limit, "offset": offset}
-    
+
     if municipio_id:
         query_base += " AND n.municipio_id = :mid"
         params["mid"] = municipio_id
-    
+
+    if niveles:
+        try:
+            lista = sorted({int(x) for x in niveles.split(",") if x.strip()})
+        except ValueError:
+            raise HTTPException(status_code=400, detail="niveles debe ser una lista de enteros 0-3")
+        if any(n < 0 or n > 3 for n in lista):
+            raise HTTPException(status_code=400, detail="niveles debe estar entre 0 y 3")
+        query_base += " AND COALESCE(c.nivel, 0) = ANY(:niveles)"
+        params["niveles"] = lista
+
     query_base += " ORDER BY n.id LIMIT :limit OFFSET :offset"
-    
+
     rows = db.execute(text(query_base), params).fetchall()
-    
+
     features = []
     for row in rows:
+        calculada = row.nivel is not None
         features.append({
             "type": "Feature",
             "geometry": row.geometry if row.geometry else None,
             "properties": {
                 "id": row.id,
+                "municipio_id": row.municipio_id,
                 "tipo": row.tipo,
-                "elevacion": float(row.elevacion) if row.elevacion else None,
-                "demanda_base": float(row.demanda_base) if row.demanda_base else 0,
-                "longitud": float(row.longitud) if row.longitud else None,
-                "latitud": float(row.latitud) if row.latitud else None,
-                "municipio": row.municipio
+                "elevacion": _num(row.elevacion),
+                "demanda_base": _num(row.demanda_base),
+                "longitud": _num(row.longitud),
+                "latitud": _num(row.latitud),
+                "municipio": row.municipio,
+                "nivel": int(row.nivel) if calculada else 0,
+                "nivel_confianza": row.nivel_confianza if calculada else "topologia",
+                "confianza_calculada": calculada,
+                "presion_min_estimada": _num(row.presion_min_estimada),
+                "presion_max_estimada": _num(row.presion_max_estimada),
+                "presion_referencia": _num(row.presion_referencia),
+                "hora_referencia": row.hora_referencia,
+                "ultima_validacion": row.ultima_validacion.isoformat() if row.ultima_validacion else None,
+                "delta_mca": _num(row.delta_mca),
             }
         })
-    
+
     return {
         "type": "FeatureCollection",
         "features": features,
         "count": len(features)
     }
+
+
+@router.get("/confianza/resumen", response_model=dict)
+def get_resumen_confianza(
+    municipio_id: int = Query(...),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+):
+    """Conteo y % de nodos por nivel N0–N3 y supuestos de la banda de incertidumbre."""
+    from api.services.confianza import resumen_niveles
+
+    if not db.execute(text("SELECT 1 FROM municipios WHERE id = :m"), {"m": municipio_id}).fetchone():
+        raise HTTPException(status_code=404, detail="Municipio no encontrado")
+    return resumen_niveles(db, municipio_id)
+
+
+@router.post("/confianza/recalcular", status_code=202, response_model=dict)
+def post_recalcular_confianza(
+    municipio_id: int = Query(...),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(["admin", "ingeniero"]))
+):
+    """Niveles inmediatos (SQL) y banda Monte Carlo encolada en simulacion_batch."""
+    from api.services.confianza import recalcular_niveles
+    from core.celery_app import celery_app, QUEUE_SIM_BATCH
+
+    if not db.execute(text("SELECT 1 FROM municipios WHERE id = :m"), {"m": municipio_id}).fetchone():
+        raise HTTPException(status_code=404, detail="Municipio no encontrado")
+    conteo = recalcular_niveles(db, municipio_id)
+    task = celery_app.send_task(
+        "api.tasks.confianza_tasks.recalcular_confianza_task",
+        args=[municipio_id], queue=QUEUE_SIM_BATCH,
+    )
+    return {"municipio_id": municipio_id, "conteo": conteo, "banda_task_id": task.id}
 
 
 @router.get("/nodos/{nodo_id}/serie", response_model=dict)

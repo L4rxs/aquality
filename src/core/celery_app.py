@@ -27,6 +27,7 @@ celery_app = Celery(
         'api.tasks.observability_tasks',
         'api.tasks.bi_refresh_tasks',
         'api.tasks.bi_maintenance_tasks',
+        'api.tasks.confianza_tasks',
     ]
 )
 
@@ -44,6 +45,7 @@ celery_app.conf.update(
         # WNTR — periodicas (beat)
         'tasks.simulation_tasks.*': {'queue': QUEUE_SIM_BATCH},
         'api.tasks.quality_tasks.*': {'queue': QUEUE_SIM_BATCH},
+        'api.tasks.confianza_tasks.*': {'queue': QUEUE_SIM_BATCH},
         # WNTR — interactivas (disparadas por un usuario)
         'api.tasks.scenarios.*': {'queue': QUEUE_SIM_INTERACTIVA},
         'api.tasks.calibration.*': {'queue': QUEUE_SIM_INTERACTIVA},

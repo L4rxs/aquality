@@ -1,0 +1,295 @@
+"""
+Confianza hidráulica por nodo (Semana 2 — respuesta a MinVivienda).
+
+Niveles (evidencia verificable, recalculada por evento):
+  N3 validado_campo        medición física comparada con la simulación de su
+                           misma hora en los últimos VENTANA_VALIDACION_DIAS
+  N2 calibrado_facturacion nodo ajustado en una calibración APROBADA
+  N1 simulado              tiene resultados de simulación en las últimas
+                           VENTANA_SIMULACION_HORAS
+  N0 topologia             importado, sin simulación reciente
+
+Banda de incertidumbre (presion_min/max_estimada): intervalo p05–p95 de un
+Monte Carlo reproducible (semilla fija) que perturba la rugosidad C de todas
+las tuberías y la demanda base de cada nodo. Los supuestos se guardan junto a
+la banda (`supuestos_banda`) y se exponen por la API: la banda es una
+estimación de sensibilidad del modelo, NO una medición.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import tempfile
+from datetime import datetime, timezone
+from typing import Dict, Optional
+
+import numpy as np
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
+
+NIVELES = {
+    0: "topologia",
+    1: "simulado",
+    2: "calibrado_facturacion",
+    3: "validado_campo",
+}
+
+VENTANA_SIMULACION_HORAS = 48
+VENTANA_VALIDACION_DIAS = 90
+
+# Supuestos del Monte Carlo (documentados; ajustables por el ingeniero)
+MC_MUESTRAS = 30
+MC_SEMILLA = 20260
+MC_VARIACION_C = 0.15            # C Hazen-Williams uniforme ±15 %
+MC_VARIACION_DEMANDA = {         # desviación relativa de la demanda base por nivel
+    0: 0.20, 1: 0.20, 2: 0.08, 3: 0.08,
+}
+
+
+def recalcular_niveles(db: Session, municipio_id: int) -> Dict[str, int]:
+    """
+    Recalcula el nivel N0–N3 de todos los nodos activos del municipio (solo SQL,
+    barato: se llama tras cada simulación, aprobación o medición). No toca la
+    banda Monte Carlo ya calculada.
+    """
+    db.execute(
+        text("""
+            WITH evidencia AS (
+                SELECT
+                    n.municipio_id,
+                    n.id AS nodo_id,
+                    sim.ult_sim,
+                    cal.cal_id,
+                    med.med_id,
+                    med.fecha_hora AS ult_val,
+                    med.delta_mca
+                FROM nodos n
+                LEFT JOIN LATERAL (
+                    SELECT MAX(r.timestamp) AS ult_sim
+                    FROM resultados_simulacion r
+                    WHERE r.municipio_id = n.municipio_id AND r.nodo_id = n.id
+                ) sim ON true
+                LEFT JOIN LATERAL (
+                    SELECT c.id AS cal_id
+                    FROM nodos_ajustados na
+                    JOIN calibraciones c ON c.id = na.calibracion_id
+                    WHERE c.municipio_id = n.municipio_id AND na.nodo_id = n.id
+                      AND c.estado = 'aprobado'
+                    ORDER BY c.aprobado_en DESC NULLS LAST
+                    LIMIT 1
+                ) cal ON true
+                LEFT JOIN LATERAL (
+                    SELECT m.id AS med_id, m.fecha_hora, m.delta_mca
+                    FROM mediciones_campo m
+                    WHERE m.municipio_id = n.municipio_id AND m.nodo_id = n.id
+                      AND m.presion_simulada_mca IS NOT NULL
+                      AND m.fecha_hora > NOW() - make_interval(days => :dias_val)
+                    ORDER BY m.fecha_hora DESC
+                    LIMIT 1
+                ) med ON true
+                WHERE n.municipio_id = :m AND n.activo = TRUE
+            ),
+            clasif AS (
+                SELECT *,
+                    CASE
+                        WHEN med_id IS NOT NULL THEN 3
+                        WHEN cal_id IS NOT NULL THEN 2
+                        WHEN ult_sim IS NOT NULL
+                             AND ult_sim > NOW() - make_interval(hours => :horas_sim) THEN 1
+                        ELSE 0
+                    END AS nivel
+                FROM evidencia
+            )
+            INSERT INTO confianza_nodo (
+                municipio_id, nodo_id, nivel, nivel_confianza, ultima_simulacion,
+                calibracion_id, medicion_id, ultima_validacion, delta_mca, actualizado_en
+            )
+            SELECT municipio_id, nodo_id, nivel,
+                   CASE nivel WHEN 3 THEN 'validado_campo' WHEN 2 THEN 'calibrado_facturacion'
+                              WHEN 1 THEN 'simulado' ELSE 'topologia' END,
+                   ult_sim, cal_id, med_id, ult_val, delta_mca, NOW()
+            FROM clasif
+            ON CONFLICT (municipio_id, nodo_id) DO UPDATE SET
+                nivel = EXCLUDED.nivel,
+                nivel_confianza = EXCLUDED.nivel_confianza,
+                ultima_simulacion = EXCLUDED.ultima_simulacion,
+                calibracion_id = EXCLUDED.calibracion_id,
+                medicion_id = EXCLUDED.medicion_id,
+                ultima_validacion = EXCLUDED.ultima_validacion,
+                delta_mca = EXCLUDED.delta_mca,
+                actualizado_en = NOW()
+        """),
+        {"m": municipio_id, "dias_val": VENTANA_VALIDACION_DIAS,
+         "horas_sim": VENTANA_SIMULACION_HORAS},
+    )
+    # Nodos que dejaron de existir/activos no deben conservar un nivel
+    db.execute(
+        text("""
+            DELETE FROM confianza_nodo c
+            WHERE c.municipio_id = :m
+              AND NOT EXISTS (SELECT 1 FROM nodos n WHERE n.municipio_id = c.municipio_id
+                              AND n.id = c.nodo_id AND n.activo = TRUE)
+        """),
+        {"m": municipio_id},
+    )
+    db.commit()
+    return resumen_niveles(db, municipio_id)["conteo"]
+
+
+def resumen_niveles(db: Session, municipio_id: int) -> Dict:
+    rows = db.execute(
+        text("""
+            SELECT nivel, COUNT(*) FROM confianza_nodo
+            WHERE municipio_id = :m GROUP BY nivel
+        """),
+        {"m": municipio_id},
+    ).fetchall()
+    conteo = {NIVELES[i]: 0 for i in range(4)}
+    for nivel, n in rows:
+        conteo[NIVELES[int(nivel)]] = int(n)
+    total = sum(conteo.values())
+    meta = db.execute(
+        text("""
+            SELECT MAX(actualizado_en),
+                   (ARRAY_AGG(supuestos_banda) FILTER (WHERE supuestos_banda IS NOT NULL))[1]
+            FROM confianza_nodo WHERE municipio_id = :m
+        """),
+        {"m": municipio_id},
+    ).fetchone()
+    return {
+        "municipio_id": municipio_id,
+        "total_nodos": total,
+        "conteo": conteo,
+        "porcentaje": {k: (round(100.0 * v / total, 1) if total else 0.0) for k, v in conteo.items()},
+        "porcentaje_validado_campo": round(100.0 * conteo["validado_campo"] / total, 1) if total else 0.0,
+        "calculado_en": meta[0].isoformat() if meta and meta[0] else None,
+        "supuestos_banda": meta[1] if meta else None,
+    }
+
+
+def calcular_banda_montecarlo(
+    ruta_inp: str,
+    niveles: Dict[str, int],
+    muestras: int = MC_MUESTRAS,
+    semilla: int = MC_SEMILLA,
+) -> Dict:
+    """
+    Banda p05–p95 de presión por nodo en la hora pico del modelo.
+
+    - Hora pico: la de menor presión media de los nudos en la corrida base.
+    - Cada muestra: C de cada tubería × U(1−vC, 1+vC); demanda base de cada
+      nudo × N(1, vD(nivel)) truncada en 0. Simula hasta la hora pico.
+    Devuelve {nodo: (p05, p95, referencia)} y los supuestos usados.
+    """
+    import wntr
+
+    wn = wntr.network.WaterNetworkModel(ruta_inp)
+    wn.options.time.hydraulic_timestep = 3600
+    wn.options.time.report_timestep = 3600
+
+    def correr(duracion_h: int):
+        wn.options.time.duration = duracion_h * 3600
+        with tempfile.TemporaryDirectory(prefix="aq_mc_") as d:
+            return wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=os.path.join(d, "mc"))
+
+    juntas = list(wn.junction_name_list)
+    base = correr(24).node["pressure"]
+    media_hora = base[juntas].mean(axis=1)
+    t_pico = int(media_hora.idxmin())
+    hora_pico = t_pico // 3600
+    referencia = base.loc[t_pico]
+
+    tuberias = list(wn.pipe_name_list)
+    c_orig = {p: wn.get_link(p).roughness for p in tuberias}
+    d_orig = {}
+    for j in juntas:
+        tsl = wn.get_node(j).demand_timeseries_list
+        if tsl and len(tsl) > 0:
+            d_orig[j] = tsl[0].base_value
+
+    rng = np.random.default_rng(semilla)
+    duracion = max(hora_pico, 1)
+    valores = {n: [] for n in referencia.index}
+    fallidas = 0
+    for _ in range(muestras):
+        for p in tuberias:
+            wn.get_link(p).roughness = c_orig[p] * rng.uniform(1 - MC_VARIACION_C, 1 + MC_VARIACION_C)
+        for j, d0 in d_orig.items():
+            sd = MC_VARIACION_DEMANDA.get(niveles.get(j, 1), 0.20)
+            wn.get_node(j).demand_timeseries_list[0].base_value = max(0.0, d0 * rng.normal(1.0, sd))
+        try:
+            pres = correr(duracion).node["pressure"]
+            fila = pres.loc[t_pico] if t_pico in pres.index else pres.iloc[-1]
+            for n, v in fila.items():
+                valores[n].append(float(v))
+        except Exception as exc:  # una muestra que EPANET no resuelve no se inventa
+            fallidas += 1
+            logger.warning("[CONFIANZA] Muestra Monte Carlo fallida: %s", exc)
+
+    banda = {}
+    for n, vs in valores.items():
+        if len(vs) >= 2:
+            banda[n] = (float(np.percentile(vs, 5)), float(np.percentile(vs, 95)), float(referencia[n]))
+
+    supuestos = {
+        "metodo": "montecarlo",
+        "muestras": muestras,
+        "muestras_fallidas": fallidas,
+        "semilla": semilla,
+        "percentiles": [5, 95],
+        "variacion_rugosidad_c": MC_VARIACION_C,
+        "variacion_demanda_por_nivel": {NIVELES[k]: v for k, v in MC_VARIACION_DEMANDA.items()},
+        "hora_referencia": hora_pico,
+        "nota": "Banda de sensibilidad del modelo bajo los supuestos indicados; no es una medición.",
+    }
+    return {"banda": banda, "hora_referencia": hora_pico, "supuestos": supuestos}
+
+
+def guardar_banda(db: Session, municipio_id: int, resultado: Dict) -> int:
+    filas = [
+        {"m": municipio_id, "n": n, "pmin": round(v[0], 4), "pmax": round(v[1], 4),
+         "ref": round(v[2], 4), "h": resultado["hora_referencia"],
+         "sup": json.dumps(resultado["supuestos"])}
+        for n, v in resultado["banda"].items()
+    ]
+    if filas:
+        db.execute(
+            text("""
+                UPDATE confianza_nodo SET
+                    presion_min_estimada = :pmin, presion_max_estimada = :pmax,
+                    presion_referencia = :ref, hora_referencia = :h,
+                    supuestos_banda = CAST(:sup AS JSONB)
+                WHERE municipio_id = :m AND nodo_id = :n
+            """),
+            filas,
+        )
+        db.commit()
+    return len(filas)
+
+
+def recalcular_confianza(
+    db: Session,
+    municipio_id: int,
+    ruta_inp: Optional[str] = None,
+    con_banda: bool = True,
+    muestras: int = MC_MUESTRAS,
+) -> Dict:
+    """Niveles + (opcional) banda Monte Carlo del modelo activo."""
+    conteo = recalcular_niveles(db, municipio_id)
+    bandas = 0
+    if con_banda and ruta_inp and os.path.exists(ruta_inp):
+        niveles = dict(db.execute(
+            text("SELECT nodo_id, nivel FROM confianza_nodo WHERE municipio_id = :m"),
+            {"m": municipio_id},
+        ).fetchall())
+        resultado = calcular_banda_montecarlo(ruta_inp, niveles, muestras=muestras)
+        bandas = guardar_banda(db, municipio_id, resultado)
+    return {
+        "municipio_id": municipio_id,
+        "conteo": conteo,
+        "nodos_con_banda": bandas,
+        "calculado_en": datetime.now(timezone.utc).isoformat(),
+    }

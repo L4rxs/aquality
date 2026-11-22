@@ -1,0 +1,161 @@
+"""
+Mediciones de campo (Semana 2 — respuesta a MinVivienda).
+
+POST /api/v1/campo/mediciones/puntual     lectura de manómetro
+POST /api/v1/campo/mediciones/datalogger  CSV de data-logger
+GET  /api/v1/campo/mediciones             historial
+GET  /api/v1/campo/metricas               MAE/RMSE/sesgo medido vs simulado
+"""
+from datetime import datetime
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from api.core.security import require_role
+from api.deps import get_db
+from api.services import campo as svc
+
+router = APIRouter(prefix="/campo", tags=["Mediciones de campo"])
+
+ROLES_CAPTURA = ["admin", "ingeniero", "operador", "cuadrilla"]
+ROLES_LECTURA = ROLES_CAPTURA + ["gerencia"]
+MAX_CSV_BYTES = 10 * 1024 * 1024
+
+
+class MedicionPuntualIn(BaseModel):
+    municipio_id: int
+    nodo_id: Optional[str] = Field(None, max_length=50, description="Nodo; o use lat/lon")
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
+    presion: float = Field(..., description="Valor leído en el manómetro")
+    unidad: str = Field("mca", description="mca | psi | bar | kpa (se convierte a mca)")
+    fecha_hora: datetime = Field(..., description="ISO 8601 con zona horaria")
+    instrumento_codigo: str = Field(..., min_length=2, max_length=60)
+    observaciones: Optional[str] = Field(None, max_length=1000)
+
+    @model_validator(mode="after")
+    def _nodo_o_gps(self):
+        if not self.nodo_id and (self.lat is None or self.lon is None):
+            raise ValueError("Indique nodo_id o la coordenada GPS (lat y lon)")
+        return self
+
+
+def _http(e: svc.MedicionError) -> HTTPException:
+    return HTTPException(status_code=e.http_status, detail=str(e))
+
+
+@router.post("/mediciones/puntual", status_code=201)
+def registrar_medicion_puntual(
+    body: MedicionPuntualIn,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_CAPTURA)),
+):
+    """
+    Registra una lectura de manómetro y la compara con la presión simulada del
+    nodo en esa misma hora. Si hay comparación, el nodo pasa a N3.
+    """
+    try:
+        return svc.registrar_puntual(
+            db,
+            municipio_id=body.municipio_id, presion=body.presion, unidad=body.unidad,
+            fecha_hora=body.fecha_hora, instrumento_codigo=body.instrumento_codigo,
+            operario_id=current_user["id"], nodo_id=body.nodo_id, lat=body.lat, lon=body.lon,
+            observaciones=body.observaciones,
+        )
+    except svc.MedicionError as e:
+        db.rollback()
+        raise _http(e)
+
+
+@router.post("/mediciones/datalogger", status_code=201)
+async def registrar_datalogger(
+    municipio_id: int = Form(...),
+    instrumento_codigo: str = Form(..., min_length=2, max_length=60),
+    unidad: str = Form("mca"),
+    zona_horaria: str = Form("America/Bogota", description="Para fechas sin zona en el CSV"),
+    nodo_id: Optional[str] = Form(None),
+    lat: Optional[float] = Form(None),
+    lon: Optional[float] = Form(None),
+    observaciones: Optional[str] = Form(None),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_CAPTURA)),
+):
+    """
+    CSV con columnas de fecha (fecha_hora|timestamp|fecha) y presión
+    (presion_mca|presion|valor). Filas inválidas se rechazan con su número de
+    línea; duplicados del mismo logger se ignoran; no se interpola nada.
+    """
+    if not (file.filename or "").lower().endswith((".csv", ".txt")):
+        raise HTTPException(status_code=400, detail="Suba un archivo .csv")
+    contenido = await file.read()
+    if not contenido:
+        raise HTTPException(status_code=400, detail="El archivo está vacío")
+    if len(contenido) > MAX_CSV_BYTES:
+        raise HTTPException(status_code=400, detail="El CSV supera 10 MB")
+    try:
+        return svc.registrar_datalogger(
+            db, municipio_id=municipio_id, contenido=contenido, unidad=unidad,
+            instrumento_codigo=instrumento_codigo, operario_id=current_user["id"],
+            zona_horaria=zona_horaria, nodo_id=nodo_id or None, lat=lat, lon=lon,
+            observaciones=observaciones,
+        )
+    except svc.MedicionError as e:
+        db.rollback()
+        raise _http(e)
+
+
+@router.get("/mediciones")
+def listar_mediciones(
+    municipio_id: int = Query(...),
+    nodo_id: Optional[str] = Query(None),
+    limit: int = Query(100, ge=1, le=1000),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_LECTURA)),
+):
+    filtro = " AND m.nodo_id = :n" if nodo_id else ""
+    rows = db.execute(
+        text(f"""
+            SELECT m.id, m.nodo_id, m.fecha_hora, m.presion_mca, m.tipo_captura,
+                   m.instrumento_codigo, m.observaciones, m.distancia_nodo_m,
+                   m.presion_simulada_mca, m.delta_mca, m.error_porcentual,
+                   m.lote_id, u.username, m.creado_en
+            FROM mediciones_campo m
+            LEFT JOIN usuarios u ON u.id = m.operario_id
+            WHERE m.municipio_id = :m {filtro}
+            ORDER BY m.fecha_hora DESC
+            LIMIT :lim
+        """),
+        {"m": municipio_id, "n": nodo_id, "lim": limit},
+    ).fetchall()
+    f = lambda v: float(v) if v is not None else None  # noqa: E731
+    return {
+        "municipio_id": municipio_id,
+        "total": len(rows),
+        "mediciones": [
+            {
+                "id": r[0], "nodo_id": r[1], "fecha_hora": r[2].isoformat(),
+                "presion_mca": f(r[3]), "tipo_captura": r[4], "instrumento_codigo": r[5],
+                "observaciones": r[6], "distancia_nodo_m": f(r[7]),
+                "presion_simulada_mca": f(r[8]), "delta_mca": f(r[9]),
+                "error_porcentual": f(r[10]), "lote_id": str(r[11]) if r[11] else None,
+                "operario": r[12], "registrada_en": r[13].isoformat(),
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.get("/metricas")
+def metricas_campo(
+    municipio_id: int = Query(...),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_LECTURA)),
+):
+    """Error real del gemelo: MAE, RMSE y sesgo de medido vs simulado (misma hora)."""
+    if not svc.municipio_existe(db, municipio_id):
+        raise HTTPException(status_code=404, detail="Municipio no encontrado")
+    return svc.metricas(db, municipio_id)

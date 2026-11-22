@@ -37,6 +37,7 @@ services:
       - ./sql/017_tuberias_scope_por_municipio.sql:/docker-entrypoint-initdb.d/017_tuberias_scope.sql:ro
       - ./sql/018_calibracion_estado_solo_facturacion.sql:/docker-entrypoint-initdb.d/018_cal_estado.sql:ro
       - ./sql/019_calibracion_candidato_aprobacion.sql:/docker-entrypoint-initdb.d/019_cal_candidato.sql:ro
+      - ./sql/020_confianza_y_mediciones_campo.sql:/docker-entrypoint-initdb.d/020_confianza_campo.sql:ro
     env_file: .env
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-bluemetrics}
