@@ -109,7 +109,10 @@ export default function TopBar({ floating = true, requireNetwork = false }: TopB
 
       {/* Red activa */}
       <DropdownMenu>
-        <DropdownMenuTrigger className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-surface-raised px-3 font-semibold transition-colors hover:bg-line">
+        <DropdownMenuTrigger
+          aria-label="Seleccionar red"
+          className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-surface-raised px-3 font-semibold transition-colors hover:bg-line"
+        >
           <span className="max-w-[160px] truncate">
             {redActiva
               ? redActiva.nombre

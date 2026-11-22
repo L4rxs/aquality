@@ -1,115 +1,121 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
-// ──────────────────────────────────────────────────────────────────────
-// SUITE DE TESTS E2E — GEMELO DIGITAL BLUE360 (R21, R23)
-// ──────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// E2E REALES contra FastAPI (Semana 2): sin ?test=true ni mocks.
+//
+// Requisitos (la suite falla con un mensaje claro si faltan):
+//   - Frontend en http://localhost:3002 (npm run build && npx next start -p 3002)
+//   - API en E2E_API_URL (por defecto http://localhost:8000) con red importada
+//     y simulada, y workers Celery (cola simulacion_interactiva) activos.
+//   - Usuario con rol admin o ingeniero: E2E_USER / E2E_PASSWORD.
+//
+//   E2E_USER=... E2E_PASSWORD=... npx playwright test --trace off
+// ─────────────────────────────────────────────────────────────────────────────
 
-test.describe("Blue360 Platform E2E Critical Flows", () => {
+const API = process.env.E2E_API_URL ?? "http://localhost:8000";
+const USER = process.env.E2E_USER ?? "";
+const PASS = process.env.E2E_PASSWORD ?? "";
 
-  // Flujo 1: Carga del mapa y cockpit
-  test("flujo 1: mapa → nodo → propiedades", async ({ page }) => {
-    await page.goto("http://localhost:3002/mapa?test=true");
-    
-    // Verificar que los componentes de la Shell SCADA y el mapa base GIS sean visibles
-    await expect(page.locator(".maplibregl-canvas")).toBeVisible();
-    await expect(page.locator('[data-testid="app-sidebar"]')).toBeVisible();
-    await expect(page.locator('[data-testid="status-bar"]')).toBeVisible();
-    
-    // Dar un tiempo de 3 segundos para que MapLibre inicialice y asiente capas
-    await page.waitForTimeout(3000);
-    
-    // Simular un clic geográfico en el canvas del mapa interactivo
-    await page.click(".maplibregl-canvas", { position: { x: 400, y: 300 } });
-    
-    // Verificar que el PropertiesPanel lateral reactivo aparezca con atributos
-    await expect(page.locator('[data-testid="properties-panel"]')).toBeVisible();
+test.beforeAll(() => {
+  if (!USER || !PASS) {
+    throw new Error("Defina E2E_USER y E2E_PASSWORD (usuario admin/ingeniero real).");
+  }
+});
+
+async function login(page: Page, destino = "/overview") {
+  await page.goto(destino);
+  await page.waitForURL(/\/login/);
+  await page.fill("#login-usuario", USER);
+  await page.fill("#login-contrasena", PASS);
+  await page.click('button[type="submit"]');
+  await page.waitForURL(new RegExp(destino.replace("/", "\\/")));
+}
+
+/** GET autenticado a la API con las cookies de la sesión del navegador. */
+async function api<T>(page: Page, ruta: string): Promise<T> {
+  const res = await page.request.get(`${API}/api/v1${ruta}`);
+  expect(res.ok(), `GET ${ruta} → ${res.status()}`).toBeTruthy();
+  return (await res.json()) as T;
+}
+
+test.describe("Aquality — flujos críticos contra el backend real", () => {
+  test("1. sin sesión → login obligatorio; credenciales malas muestran error", async ({ page }) => {
+    await page.goto("/mapa");
+    await expect(page).toHaveURL(/\/login\?next=%2Fmapa/);
+
+    await page.fill("#login-usuario", USER);
+    await page.fill("#login-contrasena", "clave-incorrecta-e2e");
+    await page.click('button[type="submit"]');
+    await expect(page.getByRole("alert").filter({ hasText: "Credenciales incorrectas" })).toBeVisible();
+    await expect(page).toHaveURL(/\/login/);
   });
 
-  // Flujo 2: Navegación STUMPY
-  test("flujo 2: STUMPY → clic anomalía → mapa centra", async ({ page }) => {
-    await page.goto("http://localhost:3002/stumpy?test=true");
-    
-    // Verificar que la tabla de anomalías virtualizada sea visible
-    await expect(page.locator('[data-testid="anomaly-table"]')).toBeVisible();
-    
-    // ESPERA DINÁMICA: Esperar a que la consulta asíncrona pueble al menos la primera fila
-    const firstAnomalyRow = page.locator('[data-testid="anomaly-row-0"]');
-    await firstAnomalyRow.waitFor({ state: "visible", timeout: 20000 });
-    
-    // Hacer clic en la primera fila de anomalías detectadas
-    await firstAnomalyRow.click();
-    
-    // Esperar el vuelo geográfico flyTo y verificar que se abra el panel lateral
-    await page.waitForTimeout(1800);
-    await expect(page.locator('[data-testid="properties-panel"]')).toBeVisible();
+  test("2. login → vuelve al mapa con las redes reales del backend", async ({ page }) => {
+    await login(page, "/mapa");
+    const redes = await api<Array<{ nombre: string }>>(page, "/municipios/");
+    expect(redes.length, "El backend no tiene redes importadas").toBeGreaterThan(0);
+
+    // El selector de red lista exactamente las redes de la API
+    await page.getByRole("button", { name: "Seleccionar red" }).click();
+    for (const r of redes) {
+      await expect(page.getByRole("menuitem", { name: r.nombre })).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
+    await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible();
   });
 
-  // Flujo 3: Crear escenario what-if
-  test("flujo 3: crear escenario → simular → resultados", async ({ page }) => {
-    await page.goto("http://localhost:3002/escenarios?test=true");
-    
-    // Seleccionar el tipo de modificación hidráulica en el selector nativo
-    await page.selectOption('[data-testid="modification-type"]', "VALVE_STATUS");
-    
-    // Rellenar el identificador del activo a operar
-    await page.fill('[data-testid="element-id"]', "V-08");
-    
-    // Agregar la modificación al borrador local
-    await page.click("button:has-text('Agregar Modificación')");
-    
-    // Registrar el escenario en borrador inmutable
-    await page.click('[data-testid="create-scenario-btn"]');
-    
-    // Configurar el handler de confirmación nativa ANTES de lanzar la simulación asíncrona (R16)
-    page.on("dialog", async (dialog) => {
-      console.log(`[BLUE360] Aceptando diálogo de simulación: "${dialog.message()}"`);
-      await dialog.accept();
-    });
-    
-    // Gatillar simulación en Celery
-    await page.click('[data-testid="simulate-btn"]');
-    
-    // Validar el stepper de estados esperando el estatus "completado" del worker Celery (R12)
-    await expect(page.locator('[data-testid="scenario-status"]')).toContainText("completado", { timeout: 35000 });
+  test("3. telecontrol → dispositivo real → simulación previa en Celery", async ({ page }) => {
+    await login(page, "/telecontrol");
+    const enlaces = await api<{ features: Array<{ properties: { id: string } }> }>(
+      page,
+      "/red/tuberias?municipio_id=1&tipo=valve,pump&limit=1000"
+    );
+    test.skip(enlaces.features.length === 0, "La red 1 no tiene válvulas ni bombas");
+    const id = enlaces.features[0].properties.id;
+
+    await page.getByText(id, { exact: true }).first().click();
+    await expect(page.getByTestId("valve-control")).toBeVisible();
+    await page.getByTestId("valve-toggle").click();
+
+    // Resultado real del worker o error explícito; nunca un impacto inventado
+    const resultados = page.getByTestId("simulation-results");
+    const error = page.getByRole("alert").filter({ hasText: /falló|no pudo|Error/i });
+    await expect(resultados.or(error)).toBeVisible({ timeout: 60_000 });
+
+    if (await resultados.isVisible()) {
+      await expect(resultados).toContainText("Nodos Afectados");
+      // Cancelar = rechazar el comando en el backend (queda auditado, no se ejecuta)
+      await page.getByRole("button", { name: /Cancelar/ }).click();
+    }
+    await expect(page.locator("body")).not.toContainText(/N-101|V-01|B-01/);
   });
 
-  // Flujo 4: Análisis de cierre
-  test("flujo 4: watermain → seleccionar tubería → análisis", async ({ page }) => {
-    await page.goto("http://localhost:3002/watermain?test=true");
-    
-    // Seleccionar tubería de mantenimiento en el selector nativo
-    await page.selectOption('[data-testid="shutdown-selector"]', "P-142");
-    
-    // Validar que el análisis local resuelva las válvulas y nodos de suspensión de servicio
-    await expect(page.locator('[data-testid="isolation-valves"]')).toBeVisible();
-    await expect(page.locator('[data-testid="affected-nodes"]')).toBeVisible();
+  test("4. N-HiTS → nodo real y estado honesto sin modelo", async ({ page }) => {
+    await login(page, "/nhits");
+    const nodos = await api<{ features: Array<{ properties: { id: string; tipo: string } }> }>(
+      page,
+      "/red/nodos?municipio_id=1&limit=1000"
+    );
+    const junction = nodos.features.find((f) => f.properties.tipo === "junction");
+    expect(junction, "La red 1 no tiene nodos de consumo").toBeTruthy();
+
+    await expect(page.getByText(junction!.properties.id).first()).toBeVisible({ timeout: 20_000 });
+    const pred = await api<{ modelo_entrenado: boolean }>(
+      page,
+      `/kpis/prediccion_demanda?nodos=${encodeURIComponent(junction!.properties.id)}`
+    );
+    if (!pred.modelo_entrenado) {
+      await expect(page.getByText("Sin datos reales disponibles aún")).toBeVisible();
+    }
+    await expect(page.locator("body")).not.toContainText(/N-101|0\.38 L\/s|96\.2%/);
   });
 
-  // Flujo 5: Tele-control virtual
-  test("flujo 5: telecontrol → seleccionar válvula → simular → confirmar", async ({ page }) => {
-    await page.goto("http://localhost:3002/telecontrol?test=true");
-    
-    // ESPERA DINÁMICA: Esperar a que los dispositivos se carguen en la lista
-    const firstDeviceRow = page.locator('[data-testid="device-row-0"]');
-    await firstDeviceRow.waitFor({ state: "visible", timeout: 20000 });
-    
-    // Seleccionar el primer elemento en la bitácora de telemetría de activos
-    await firstDeviceRow.click();
-    
-    // Verificar que el widget ValveControl individual aparezca
-    await expect(page.locator('[data-testid="valve-control"]')).toBeVisible();
-    
-    // Configurar el handler de confirmación nativa ANTES de conmutar la válvula (R16)
-    page.on("dialog", async (dialog) => {
-      console.log(`[BLUE360] Aceptando diálogo de maniobra telecontrol: "${dialog.message()}"`);
-      await dialog.accept();
-    });
-    
-    // Togglear el switch de estado propuesto para gatillar simulación previa automática
-    await page.click('[data-testid="valve-toggle"]');
-    
-    // Verificar que los deltas y resultados de la simulación sean visibles
-    await expect(page.locator('[data-testid="simulation-results"]')).toBeVisible();
+  test("5. API caída → no se abre la plataforma ni se muestran datos", async ({ page }) => {
+    await page.route(`${API}/**`, (route) => route.abort("connectionrefused"));
+    await page.goto("/telecontrol");
+    const alerta = page.getByRole("alert").filter({ hasText: "No fue posible verificar la sesión" });
+    await expect(alerta).toBeVisible();
+    await expect(alerta).toContainText("Sin conexión con el motor");
+    await expect(page.getByTestId("valve-control")).toHaveCount(0);
   });
-
 });

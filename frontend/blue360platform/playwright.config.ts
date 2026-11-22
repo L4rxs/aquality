@@ -25,6 +25,10 @@ export default defineConfig({
     trace: "on-first-retry",
     /* Viewport size suited for SCADA widescreen layouts */
     viewport: { width: 1280, height: 720 },
+    /* Chromium del sistema cuando no coincide con la versión de @playwright/test */
+    ...(process.env.PW_CHROMIUM_PATH
+      ? { launchOptions: { executablePath: process.env.PW_CHROMIUM_PATH } }
+      : {}),
   },
 
   /* Configure projects for major browsers */
