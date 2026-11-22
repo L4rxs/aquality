@@ -15,14 +15,9 @@ export const apiClient = axios.create({
 // Interceptor de petición para logging estructurado (R25)
 apiClient.interceptors.request.use(
   (config) => {
-    if (process.env.NODE_ENV === 'development') {
-      console.log(`[BLUE360] Petición API saliente: ${config.method?.toUpperCase()} ${config.url}`, {
-        params: config.params,
-        data: config.data,
-      });
-    } else {
-      // En producción, nunca loguear el payload para evitar fugas de datos (Security R-Level)
-      console.log(`[BLUE360] Petición API saliente: ${config.method?.toUpperCase()} ${config.url}`);
+    // Solo en desarrollo; en producción no se loguea nada (ni URLs ni payloads)
+    if (process.env.NODE_ENV === "development") {
+      console.debug(`[BLUE360] API → ${config.method?.toUpperCase()} ${config.url}`);
     }
     return config;
   },
@@ -35,34 +30,34 @@ apiClient.interceptors.request.use(
 // Interceptor de respuesta para manejo de errores y refresco de tokens
 apiClient.interceptors.response.use(
   (response) => {
-    console.log(`[BLUE360] Respuesta API recibida: ${response.status} ${response.config.url}`);
     return response;
   },
   async (error) => {
     const originalRequest = error.config;
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      originalRequest._retry = true;
-      console.warn("[BLUE360] Token expirado o inválido (401). Redirigiendo a autenticación.");
+    if (error.response?.status === 401 && !originalRequest?._retry) {
+      if (originalRequest) originalRequest._retry = true;
 
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("blue360-unauthorized"));
-        
-        // NOTA: Desactivado temporalmente para permitir navegar la plataforma en modo Local/Demo
-        // if (!window.location.pathname.includes('/login')) {
-        //   window.location.href = '/login';
-        // }
+
+        // Sesión ausente o vencida → login obligatorio (excepto el propio
+        // intento de login, que debe mostrar "credenciales incorrectas").
+        const esLogin = String(originalRequest?.url ?? "").includes("/auth/login");
+        if (!esLogin && !window.location.pathname.startsWith("/login")) {
+          const next = encodeURIComponent(window.location.pathname + window.location.search);
+          window.location.assign(`/login?next=${next}`);
+        }
       }
-      
-      // Retornamos un objeto plano para que los hooks caigan en catch()
-      // sin activar el Error Overlay de desarrollo de Next.js
+
+      // Objeto plano para que los hooks caigan en catch() sin activar el
+      // Error Overlay de desarrollo de Next.js
       return Promise.reject({ message: "401_UNAUTHORIZED", handled: true });
     }
 
-    console.warn(`[BLUE360] Error en respuesta de API [${error.response?.status ?? "CONEXION"}]:`, error.message, {
-      url: originalRequest?.url,
-      data: error.response?.data,
-    });
+    if (process.env.NODE_ENV === "development") {
+      console.warn(`[BLUE360] API ✕ [${error.response?.status ?? "CONEXION"}] ${originalRequest?.url}`);
+    }
 
     return Promise.reject(error);
   }

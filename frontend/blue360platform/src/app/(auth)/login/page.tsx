@@ -62,8 +62,11 @@ export default function LoginPage() {
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("blue360-authorized"));
       }
+      // Volver a la ruta protegida que pidió el login (solo rutas internas)
+      const next = new URLSearchParams(window.location.search).get("next");
+      const destino = next && next.startsWith("/") && !next.startsWith("//") ? next : "/overview";
       setTimeout(() => {
-        router.push("/overview");
+        router.push(destino);
       }, 500);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
