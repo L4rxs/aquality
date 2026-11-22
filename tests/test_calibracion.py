@@ -185,7 +185,10 @@ class TestHistorial:
             item = data["calibraciones"][0]
             campos = {"id", "periodo", "estado", "ejecutado_por", "fecha"}
             assert campos.issubset(item.keys()), f"Faltan campos: {campos - item.keys()}"
-            assert item["estado"] in ("exitoso", "pechoso", "error", "ejecutando", "borrador")
+            assert item["estado"] in (
+                "exitoso", "pechoso", "error", "ejecutando", "borrador",
+                "calibrado_solo_facturacion",  # Semana 1 (R2): sin mediciones de campo
+            )
 
     def test_historial_crece_despues_de_upload(self, client, admin_token, csv_valido):
         """

@@ -115,7 +115,11 @@ def check_data_freshness() -> dict:
                 freshness["ultima_simulacion"] = {
                     "timestamp": last_sim.isoformat(),
                     "age_minutes": round(age_minutes, 1),
-                    "status": "fresh" if age_minutes < 90 else "stale"
+                    # La simulación horaria guarda hasta la última hora COMPLETA,
+                    # así que la antigüedad normal oscila entre 60 y 120 min. Con
+                    # 90 min el estado alternaba healthy/degraded cada hora.
+                    # 150 min = un beat perdido + margen.
+                    "status": "fresh" if age_minutes < 150 else "stale"
                 }
             
             if last_alert:
