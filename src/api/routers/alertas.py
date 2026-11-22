@@ -80,9 +80,11 @@ class AlertaResponse(BaseModel):
 
 @router.get("/", response_model=dict)
 def listar_alertas(
-    severidad: Optional[str] = Query(None, pattern=r"^(info|warning|critical)$"),
+    severidad: Optional[str] = Query(None, pattern=r"^(info|warning|critical|alta)$"),
     tipo: Optional[str] = Query(None),
     atendida: Optional[bool] = Query(None),
+    municipio_id: Optional[int] = Query(None, description="Filtrar por municipio"),
+    activa: Optional[bool] = Query(None, description="True = solo alertas vigentes"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
@@ -91,66 +93,50 @@ def listar_alertas(
 ):
     """
     Lista alertas paginadas con filtros opcionales.
-    
-    Args:
-        severidad: Filtrar por nivel (critica/media/baja).
-        tipo: Filtrar por tipo de alerta.
-        atendida: True=solo atendidas, False=solo pendientes, None=todas.
-        limit: Máximo registros.
-        offset: Paginación.
-        db: Sesión BD.
-        
-    Returns:
-        dict: Lista de alertas y contador total.
+
+    Semana 1: el filtro municipio_id ahora se aplica (antes se ignoraba y se
+    mezclaban municipios) y cada alerta incluye las coordenadas REALES de su
+    nodo (lat/lon desde nodos.geom, null si el nodo no tiene geometría).
     """
-    query = """
-        SELECT id, nodo_id, tipo, severidad, descripcion, 
-               created_at, atendida_en, atendida_por, accion_sugerida
-        FROM alertas
-        WHERE 1=1
-    """
+    filtros = ""
     params = {"limit": limit, "offset": offset}
-    
+
     if severidad:
-        query += " AND severidad = :sev"
+        filtros += " AND a.severidad = :sev"
         params["sev"] = severidad
-    
     if tipo:
-        query += " AND tipo = :tip"
+        filtros += " AND a.tipo = :tip"
         params["tip"] = tipo
-    
+    if municipio_id is not None:
+        filtros += " AND a.municipio_id = :mid"
+        params["mid"] = municipio_id
+    if activa is not None:
+        filtros += " AND a.activa = :act"
+        params["act"] = activa
     if atendida is not None:
-        if atendida:
-            query += " AND atendida_en IS NOT NULL"
-        else:
-            query += " AND atendida_en IS NULL"
-    
-    query += " ORDER BY created_at DESC LIMIT :limit OFFSET :offset"
-    
-    rows = db.execute(text(query), params).fetchall()
-    
-    # Contador total (sin paginación)
-    count_query = "SELECT COUNT(*) FROM alertas WHERE 1=1"
-    count_params = {}
-    
-    if severidad:
-        count_query += " AND severidad = :sev"
-        count_params["sev"] = severidad
-    if tipo:
-        count_query += " AND tipo = :tip"
-        count_params["tip"] = tipo
-    if atendida is not None:
-        if atendida:
-            count_query += " AND atendida_en IS NOT NULL"
-        else:
-            count_query += " AND atendida_en IS NULL"
-    
-    total = db.execute(text(count_query), count_params).scalar()
-    
+        filtros += " AND a.atendida_en IS NOT NULL" if atendida else " AND a.atendida_en IS NULL"
+
+    rows = db.execute(text(f"""
+        SELECT a.id, a.municipio_id, a.nodo_id, a.tipo, a.severidad, a.descripcion,
+               a.created_at, a.atendida_en, a.atendida_por, a.accion_sugerida,
+               a.valor_actual, a.umbral_utilizado,
+               ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon
+        FROM alertas a
+        LEFT JOIN nodos n ON n.municipio_id = a.municipio_id AND n.id = a.nodo_id
+        WHERE 1=1 {filtros}
+        ORDER BY a.created_at DESC LIMIT :limit OFFSET :offset
+    """), params).fetchall()
+
+    count_params = {k: v for k, v in params.items() if k not in ("limit", "offset")}
+    total = db.execute(
+        text(f"SELECT COUNT(*) FROM alertas a WHERE 1=1 {filtros}"), count_params
+    ).scalar()
+
     alertas = []
     for row in rows:
         alertas.append({
             "id": row.id,
+            "municipio_id": row.municipio_id,
             "nodo_id": row.nodo_id,
             "tipo": row.tipo,
             "severidad": row.severidad,
@@ -158,9 +144,13 @@ def listar_alertas(
             "created_at": row.created_at.isoformat(),
             "atendida_en": row.atendida_en.isoformat() if row.atendida_en else None,
             "atendida_por": row.atendida_por,
-            "accion_sugerida": row.accion_sugerida
+            "accion_sugerida": row.accion_sugerida,
+            "valor_actual": float(row.valor_actual) if row.valor_actual is not None else None,
+            "umbral_utilizado": float(row.umbral_utilizado) if row.umbral_utilizado is not None else None,
+            "lat": float(row.lat) if row.lat is not None else None,
+            "lon": float(row.lon) if row.lon is not None else None,
         })
-    
+
     return {
         "alertas": alertas,
         "total": total,

@@ -453,11 +453,14 @@ def obtener_escenario(
         # Top 50 resultados ordenados por delta (peores primero)
         res_rows = db.execute(
             text("""
-                SELECT nodo_id, hora_simulacion, presion_base_mca,
-                       presion_modificada_mca, presion_delta_mca, alerta_generada
-                FROM resultados_escenario
-                WHERE escenario_id = :id
-                ORDER BY presion_delta_mca ASC
+                SELECT r.nodo_id, r.hora_simulacion, r.presion_base_mca,
+                       r.presion_modificada_mca, r.presion_delta_mca, r.alerta_generada,
+                       ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon
+                FROM resultados_escenario r
+                JOIN escenarios e ON e.id = r.escenario_id
+                LEFT JOIN nodos n ON n.municipio_id = e.municipio_id AND n.id = r.nodo_id
+                WHERE r.escenario_id = :id
+                ORDER BY r.presion_delta_mca ASC
                 LIMIT 50
             """),
             {"id": escenario_id},
@@ -471,6 +474,9 @@ def obtener_escenario(
                 "presion_modificada_mca": float(r[3]) if r[3] is not None else None,
                 "delta_presion_mca": float(r[4]) if r[4] is not None else None,
                 "alerta": r[5],
+                # Coordenadas reales del nodo (null si no tiene geometría)
+                "lat": float(r[6]) if r[6] is not None else None,
+                "lon": float(r[7]) if r[7] is not None else None,
             }
             for r in res_rows
         ]

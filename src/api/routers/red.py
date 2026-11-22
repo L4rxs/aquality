@@ -116,6 +116,53 @@ def get_nodos(
     }
 
 
+@router.get("/nodos/{nodo_id}/serie", response_model=dict)
+def get_serie_nodo(
+    nodo_id: str,
+    municipio_id: int = Query(..., description="Municipio (los IDs de nodo se repiten entre redes)"),
+    horas: int = Query(24, ge=1, le=168),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+):
+    """
+    Serie horaria REAL de presión y demanda simuladas del nodo (resultados_simulacion),
+    últimas `horas` horas hasta la simulación más reciente. Lista vacía si no hay
+    simulaciones; nunca se rellenan huecos con valores estimados.
+    """
+    existe = db.execute(text("""
+        SELECT 1 FROM nodos WHERE municipio_id = :m AND id = :n
+    """), {"m": municipio_id, "n": nodo_id}).fetchone()
+    if not existe:
+        raise HTTPException(status_code=404, detail=f"Nodo '{nodo_id}' no existe en el municipio {municipio_id}")
+
+    rows = db.execute(text("""
+        WITH ult AS (
+            SELECT MAX(timestamp) AS t FROM resultados_simulacion
+            WHERE municipio_id = :m AND nodo_id = :n
+        )
+        SELECT r.timestamp, r.presion, r.demanda
+        FROM resultados_simulacion r, ult
+        WHERE r.municipio_id = :m AND r.nodo_id = :n
+          AND ult.t IS NOT NULL
+          AND r.timestamp > ult.t - make_interval(hours => :h)
+        ORDER BY r.timestamp
+    """), {"m": municipio_id, "n": nodo_id, "h": horas}).fetchall()
+
+    return {
+        "nodo_id": nodo_id,
+        "municipio_id": municipio_id,
+        "fuente": "resultados_simulacion",
+        "puntos": [
+            {
+                "timestamp": r.timestamp.isoformat(),
+                "presion_mca": float(r.presion) if r.presion is not None else None,
+                "demanda_lps": float(r.demanda) if r.demanda is not None else None,
+            }
+            for r in rows
+        ],
+    }
+
+
 @router.get("/nodos/{nodo_id}", response_model=dict)
 def get_nodo_detalle(
     nodo_id: str, 

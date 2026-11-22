@@ -60,3 +60,36 @@ def test_agregar_demanda_convierte_lps_a_m3s():
     _aplicar_modificacion(wn, "agregar_demanda", nodo, {"demanda_ls": 2.0})
     despues = wn.get_node(nodo).demand_timeseries_list[0].base_value
     assert (despues - antes) == pytest.approx(0.002)  # 2 L/s = 0.002 m3/s
+
+
+def test_serie_nodo_devuelve_24h_reales(client, admin_token, db):
+    from datetime import datetime, timedelta
+    from src.epanet.simulator import COL_TZ, calcular_ventana, simulate_municipio
+
+    now = datetime(2026, 2, 10, 9, 15, tzinfo=COL_TZ)
+    v = calcular_ventana(now, 24)
+    mid = db.execute(text("SELECT id FROM municipios WHERE codigo='cerete'")).scalar()
+    simulate_municipio("cerete", now=now)
+    try:
+        res = client.get("/api/v1/red/nodos/BQ_BELLA_VISTA/serie",
+                         params={"municipio_id": mid, "horas": 24},
+                         headers=_auth(admin_token))
+        assert res.status_code == 200
+        puntos = res.json()["puntos"]
+        assert len(puntos) >= 24
+        presiones = [p["presion_mca"] for p in puntos[-24:]]
+        assert max(presiones) - min(presiones) > 0.1  # curva diaria, no plana
+    finally:
+        db.execute(text("""
+            DELETE FROM resultados_simulacion
+            WHERE municipio_id = :m AND timestamp >= :a AND timestamp < :b
+        """), {"m": mid, "a": v["base"], "b": v["base"] + timedelta(hours=24)})
+        db.execute(text("DELETE FROM simulaciones WHERE municipio_id = :m AND timestamp = :a"),
+                   {"m": mid, "a": v["base"]})
+        db.commit()
+
+
+def test_serie_nodo_inexistente_404(client, admin_token):
+    res = client.get("/api/v1/red/nodos/NO_EXISTE/serie", params={"municipio_id": 1},
+                     headers=_auth(admin_token))
+    assert res.status_code == 404
