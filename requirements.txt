@@ -57,3 +57,5 @@ httpx>=0.25.0
 
 # === FASE 9.5: Observabilidad ===
 structlog==24.1.0
+# api/core/alerts.py usa requests; antes solo llegaba como dependencia transitiva
+requests>=2.32.3,<3
