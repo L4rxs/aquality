@@ -95,7 +95,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
 
     return {
       title: {
-        text: `N-HiTS Neural Forecast — Nodo ${nodoId}`,
+        text: predData.length > 0 ? `N-HiTS — Nodo ${nodoId}` : `Demanda del nodo ${nodoId}`,
         left: "center",
         textStyle: {
           color: "#A8AFB7",
@@ -124,7 +124,12 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
-        data: ["Histórico (7d)", "Predicción N-HiTS (24h)", "Intervalo Confianza (95%)"],
+        // Solo se listan las series que realmente tienen datos
+        data: [
+          "Demanda simulada (48 h)",
+          ...(predData.length > 0 ? ["Predicción N-HiTS (24h)"] : []),
+          ...(icLowerData.length > 0 ? ["Intervalo Confianza (95%)"] : []),
+        ],
       },
       tooltip: {
         trigger: "axis",
@@ -149,7 +154,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
             const date = new Date(item.value[0]);
             timestamp = format(date, "dd MMM, HH:mm", { locale: es });
 
-            if (item.seriesName === "Histórico (7d)") {
+            if (item.seriesName === "Demanda simulada (48 h)") {
               histVal = `<b>${item.value[1].toFixed(2)} L/s</b>`;
             } else if (item.seriesName === "Predicción N-HiTS (24h)") {
               predVal = `<b>${item.value[1].toFixed(2)} L/s</b>`;
@@ -226,7 +231,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
       series: [
         // 1. Serie: Histórico (Línea Azul)
         {
-          name: "Histórico (7d)",
+          name: "Demanda simulada (48 h)",
           type: "line",
           showSymbol: false,
           data: histData,

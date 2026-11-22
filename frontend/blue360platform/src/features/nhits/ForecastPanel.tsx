@@ -81,7 +81,15 @@ export default function ForecastPanel() {
 
           {/* Gráfico Canvas */}
           {!isLoading && !isError && sinModelo && (
-            <div className="absolute inset-0 flex flex-col justify-center items-center gap-2 z-10 px-6 text-center">
+            <div
+              className={
+                data && data.historico.length > 0
+                  // Con histórico: aviso como franja superior, sin tapar la curva
+                  ? "absolute top-2 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-0.5 rounded-md border border-status-warning/30 bg-surface-card/95 px-3 py-1.5 text-center"
+                  : "absolute inset-0 flex flex-col justify-center items-center gap-2 z-10 px-6 text-center"
+              }
+              role="status"
+            >
               <span className="text-xs text-fg font-bold">Sin datos reales disponibles aún</span>
               <p className="text-xs text-fg-muted max-w-md">
                 No hay un modelo N-HiTS entrenado en el servidor, por lo que no hay predicciones.
