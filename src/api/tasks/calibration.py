@@ -39,7 +39,7 @@ if ":" in INP_BACKUP_DIR:
 
 # ─── Punto de entrada Celery ──────────────────────────────────────────────────
 
-@shared_task(name="api.tasks.calibration.run_calibration_pipeline", queue="simulacion")
+@shared_task(name="api.tasks.calibration.run_calibration_pipeline", queue="simulacion_interactiva")
 def run_calibration_pipeline(
     temp_path: str,
     municipio_id: int,

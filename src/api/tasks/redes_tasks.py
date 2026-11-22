@@ -11,7 +11,7 @@ from src.epanet.simulator import simulate_municipio
 
 logger = logging.getLogger(__name__)
 
-@shared_task(name="api.tasks.redes_tasks.run_red_upload_pipeline", bind=True, queue="simulacion")
+@shared_task(name="api.tasks.redes_tasks.run_red_upload_pipeline", bind=True, queue="simulacion_interactiva")
 def run_red_upload_pipeline(
     self,
     inp_path: str,
@@ -72,9 +72,9 @@ def run_red_upload_pipeline(
 
             # 4. Llamar simulate_municipio(codigo_red)
             logger.info("Simulando red...")
+            # simulate_municipio lanza SimulationError si falla (ya no devuelve
+            # success=False); el except de abajo registra FAILED en tareas_async.
             sim_result = simulate_municipio(municipio_codigo)
-            if not sim_result.get("success", False):
-                raise Exception(f"Error simulando red: {sim_result.get('error', 'Error desconocido')}")
 
             # 5. Si activar_ia, encolar preparación IA
             if activar_ia:

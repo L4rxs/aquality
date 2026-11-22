@@ -283,7 +283,7 @@ async def upload_csv_facturacion(
             "municipio_codigo": municipio_codigo,
             "usuario_id": current_user["id"],
         },
-        queue="simulacion"
+        queue="simulacion_interactiva"
     )
     
     db.execute(text("""

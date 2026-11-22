@@ -607,7 +607,7 @@ def simular_escenario(
                 "municipio_codigo": esc[3],
                 "usuario_id": current_user["id"],
             },
-            queue="simulacion"
+            queue="simulacion_interactiva"
         )
         
         # Registrar en tareas_async

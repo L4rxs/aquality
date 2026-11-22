@@ -9,7 +9,7 @@ Este módulo ejecuta simulaciones comparativas:
 5. Calcula delta presión por nodo por hora
 6. Guarda resultados con semáforo de colores
 
-CRÍTICO: Esta tarea va al queue "simulacion" (concurrency=1)
+CRÍTICO: Esta tarea va al queue "simulacion_interactiva" (concurrency=1)
 porque usa WNTR que NO es thread-safe.
 
 Semáforo de colores:
@@ -45,7 +45,7 @@ if ":" in INP_DIR:
 # ─── Punto de entrada Celery ─────────────────────────────────────────────────
 
 
-@shared_task(name="api.tasks.scenarios.run_scenario_simulation", queue="simulacion")
+@shared_task(name="api.tasks.scenarios.run_scenario_simulation", queue="simulacion_interactiva")
 def run_scenario_simulation(
     escenario_id: int,
     municipio_id: int,
@@ -190,11 +190,11 @@ def run_scenario_simulation(
 
         # Simular modelo BASE (sin modificaciones)
         wn_base = WaterNetworkModel(inp_base_path)
-        res_base = EpanetSimulator(wn_base).run_sim()
+        res_base = EpanetSimulator(wn_base).run_sim(file_prefix=os.path.join(temp_dir, "base"))
 
         # Simular modelo MODIFICADO (con cambios)
         wn_mod_sim = WaterNetworkModel(temp_inp_path)
-        res_mod = EpanetSimulator(wn_mod_sim).run_sim()
+        res_mod = EpanetSimulator(wn_mod_sim).run_sim(file_prefix=os.path.join(temp_dir, "mod"))
 
         logger.info("[ESC %d] Simulación completada", escenario_id)
 

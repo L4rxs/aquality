@@ -1,6 +1,6 @@
-from core.celery_app import celery_app
+from core.celery_app import celery_app, QUEUE_SIM_BATCH
 import logging
-from epanet.simulator import simulate_municipio
+from epanet.simulator import simulate_municipio, SimulationError
 from db_helpers import municipios
 
 logger = logging.getLogger(__name__)
@@ -17,6 +17,10 @@ def simulate_municipio_task(self, municipio_id: int):
     """
     Execute WNTR simulation for a specific municipality.
     This task replaces manual `python src/main.py --simulate`.
+
+    simulate_municipio lanza SimulationError ante cualquier fallo real (antes
+    devolvia {'success': False} y Celery marcaba SUCCESS sin reintentar).
+    Aqui se reintenta y, agotados los reintentos, la tarea queda FAILURE.
     """
     logger.info(f"[Celery] Starting simulation for municipio_id={municipio_id}")
     
@@ -35,6 +39,10 @@ def simulate_municipio_task(self, municipio_id: int):
         logger.info(f"[Celery] Simulation completed: {result}")
         return result
         
+    except ValueError as exc:
+        # Municipio inexistente: reintentar no lo arregla.
+        logger.error(f"[Celery] Simulation failed (sin reintento): {exc}")
+        raise
     except Exception as exc:
         logger.error(f"[Celery] Simulation failed: {exc}")
         raise self.retry(exc=exc)
@@ -59,7 +67,9 @@ def simulate_all_municipios_task(self):
     for municipio in municipios_list:
         municipio_id = municipio.get('id')
         if municipio_id:
-            result = simulate_municipio_task.delay(municipio_id)
+            result = simulate_municipio_task.apply_async(
+                args=[municipio_id], queue=QUEUE_SIM_BATCH
+            )
             results.append({'municipio_id': municipio_id, 'task_id': result.id})
     
     logger.info(f"[Celery] Launched {len(results)} simulation tasks")

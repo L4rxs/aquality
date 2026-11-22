@@ -8,6 +8,7 @@ from api.core.security import get_current_user, require_role
 import logging
 
 from tasks.simulation_tasks import simulate_municipio_task
+from core.celery_app import QUEUE_SIM_INTERACTIVA
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["simulaciones"])
@@ -22,8 +23,10 @@ async def api_lanzar_simulacion(
     Launch async hydraulic simulation for a municipality.
     Returns immediately with task ID. Check /simulations for results.
     """
-    # Launch background task
-    task = simulate_municipio_task.delay(municipio_id)
+    # Simulacion pedida por un usuario: cola interactiva (no espera al beat)
+    task = simulate_municipio_task.apply_async(
+        args=[municipio_id], queue=QUEUE_SIM_INTERACTIVA
+    )
     
     return Message(
         message=f"Simulation launched for municipio {municipio_id}. Task ID: {task.id}. Check /simulations for results."

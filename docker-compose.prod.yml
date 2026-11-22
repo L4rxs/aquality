@@ -143,14 +143,46 @@ services:
     networks:
       - bluemetrics-net
 
-  # ── CELERY WORKER SIMULACIÓN (WNTR thread-safe) ────────────
+  # ── CELERY WORKER SIMULACIÓN BATCH (beat + calidad) ────────────
   celery-sim:
     image: bluemetrics/api:${VERSION:-9.0.0}
     container_name: bm_celery_sim
     restart: always
     command: >
       celery -A src.core.celery_app worker
-      --queues=simulacion,calibracion,escenarios
+      --queues=simulacion_batch,simulacion
+      --concurrency=1
+      --loglevel=info
+      --without-heartbeat
+    environment:
+      <<: *common-env
+    volumes:
+      - epanet_modelos:/app/epanet/modelos
+      - epanet_calibrados:/app/epanet/calibrados
+      - calibration_tmp:/app/tmp
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+          cpus: '2.0'
+        reservations:
+          memory: 1G
+    networks:
+      - bluemetrics-net
+
+  # ── CELERY WORKER SIMULACIÓN INTERACTIVA (escenarios, calibración, carga) ────────────
+  celery-sim-interactivo:
+    image: bluemetrics/api:${VERSION:-9.0.0}
+    container_name: bm_celery_sim_interactivo
+    restart: always
+    command: >
+      celery -A src.core.celery_app worker
+      --queues=simulacion_interactiva
       --concurrency=1
       --loglevel=info
       --without-heartbeat

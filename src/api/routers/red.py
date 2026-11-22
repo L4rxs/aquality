@@ -304,17 +304,22 @@ def export_inp(
     """
     Exporta el modelo .inp de un municipio para ser usado por el WASM Engine en el frontend.
     """
-    municipio = db.execute(text("SELECT nombre FROM municipios WHERE id = :mid"), {"mid": municipio_id}).scalar()
-    if not municipio:
+    # La carpeta del modelo se resuelve por `codigo` (ej. 'cerete'), nunca por
+    # el nombre visible ('Cereté' con tilde/espacios -> 404). Auditoría R5.
+    municipio_codigo = db.execute(
+        text("SELECT codigo FROM municipios WHERE id = :mid"), {"mid": municipio_id}
+    ).scalar()
+    if not municipio_codigo:
         raise HTTPException(status_code=404, detail="Municipio no encontrado")
-        
-    municipio_codigo = municipio.lower()
     # Path assuming execution from src folder or root
     project_root = Path(__file__).resolve().parent.parent.parent.parent
     inp_path = project_root / "epanet" / "modelos" / municipio_codigo / "red_activa.inp"
     
     if not inp_path.exists():
-        raise HTTPException(status_code=404, detail=f"Modelo INP no encontrado en {inp_path}")
+        raise HTTPException(
+            status_code=404,
+            detail=f"Modelo INP no encontrado para el municipio '{municipio_codigo}'",
+        )
     
     # Validación de integridad con WNTR
     try:

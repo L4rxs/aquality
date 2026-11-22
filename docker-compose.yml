@@ -142,11 +142,50 @@ services:
         max-file: "3"
     restart: always
 
-  # Worker dedicado WNTR: concurrency=1 garantiza thread-safety de simulaciones hidráulicas
+  # Worker WNTR BATCH: beat horario + calidad del agua (concurrency=1).
+  # Tambien drena la cola legacy "simulacion" por si quedan tareas encoladas.
   aq_celery_wntr:
     <<: *backend-base
     container_name: aq_celery_wntr
-    command: celery -A src.core.celery_app worker --loglevel=info --queues=simulacion --concurrency=1
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=simulacion_batch,simulacion --concurrency=1
+    mem_limit: 2g
+    volumes:
+      - ./src:/app/src:cached
+      - ./epanet:/app/epanet:cached
+      - ./ia:/app/ia:cached
+      - ./scripts:/app/scripts:cached
+      - ./reportes:/app/reportes
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    env_file: .env
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
+      - REDIS_URL=redis://redis:6379/0
+      - INP_DIR=/app/epanet/modelos
+    networks:
+      - bluemetrics-net
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A src.core.celery_app inspect ping -d celery@$$HOSTNAME || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: always
+
+  # Worker WNTR INTERACTIVO: escenarios, telecontrol, carga de red, calibracion
+  # y simulacion manual. Separado del batch para que una demo en vivo no espere
+  # detras del beat horario (auditoria R5).
+  aq_celery_wntr_interactivo:
+    <<: *backend-base
+    container_name: aq_celery_wntr_interactivo
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=simulacion_interactiva --concurrency=1
     mem_limit: 2g
     volumes:
       - ./src:/app/src:cached
@@ -230,6 +269,7 @@ services:
     depends_on:
       - aq_celery_general
       - aq_celery_wntr
+      - aq_celery_wntr_interactivo
       - aq_celery_ml
     env_file: .env
     environment:

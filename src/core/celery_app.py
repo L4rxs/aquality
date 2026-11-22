@@ -2,6 +2,13 @@ from celery import Celery
 from celery.schedules import crontab
 from core.config import settings
 
+# Colas WNTR (Semana 1, R5). Ambas con concurrency=1 por worker, pero en
+# workers distintos: una simulacion pedida en vivo (escenario, telecontrol,
+# carga de red, calibracion, simulacion manual) no espera detras del beat
+# horario ni de la calidad del agua.
+QUEUE_SIM_INTERACTIVA = 'simulacion_interactiva'
+QUEUE_SIM_BATCH = 'simulacion_batch'
+
 celery_app = Celery(
     'bluemetrics',
     broker=settings.redis_url,
@@ -34,13 +41,14 @@ celery_app.conf.update(
     worker_prefetch_multiplier=1,
     worker_max_tasks_per_child=1000,
     task_routes={
-        # WNTR (thread-unsafe)
-        'tasks.simulation_tasks.*': {'queue': 'simulacion'},
-        'api.tasks.scenarios.*': {'queue': 'simulacion'},
-        'api.tasks.quality_tasks.*': {'queue': 'simulacion'},
-        'api.tasks.calibration.*': {'queue': 'simulacion'},
-        'api.tasks.scada_tasks.*': {'queue': 'simulacion'},
-        'api.tasks.redes_tasks.*': {'queue': 'simulacion'},
+        # WNTR — periodicas (beat)
+        'tasks.simulation_tasks.*': {'queue': QUEUE_SIM_BATCH},
+        'api.tasks.quality_tasks.*': {'queue': QUEUE_SIM_BATCH},
+        # WNTR — interactivas (disparadas por un usuario)
+        'api.tasks.scenarios.*': {'queue': QUEUE_SIM_INTERACTIVA},
+        'api.tasks.calibration.*': {'queue': QUEUE_SIM_INTERACTIVA},
+        'api.tasks.scada_tasks.*': {'queue': QUEUE_SIM_INTERACTIVA},
+        'api.tasks.redes_tasks.*': {'queue': QUEUE_SIM_INTERACTIVA},
         
         # ML
         'api.tasks.ai_tasks.*': {'queue': 'ml'},
@@ -59,7 +67,7 @@ celery_app.conf.beat_schedule = {
     'simulate-every-hour': {
         'task': 'tasks.simulation_tasks.simulate_all_municipios_task',
         'schedule': 3600.0,  # Every 1 hour
-        'options': {'queue': 'simulacion'},  # Worker celery-sim (concurrency=1, thread-safe WNTR)
+        'options': {'queue': QUEUE_SIM_BATCH},  # Worker WNTR batch (concurrency=1)
     },
     'entrenar-nhits': {
         'task': 'api.tasks.ai_tasks.entrenar_nhits',
@@ -79,7 +87,7 @@ celery_app.conf.beat_schedule = {
     'calidad-agua': {
         'task': 'api.tasks.quality_tasks.simular_calidad_agua',
         'schedule': crontab(minute=0, hour='*/4'),
-        'options': {'queue': 'simulacion'},
+        'options': {'queue': QUEUE_SIM_BATCH},
     },
     'telemetria-agregar-fusion': {
         'task': 'api.tasks.telemetry_tasks.agregar_fusionar_telemetria',

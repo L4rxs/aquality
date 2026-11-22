@@ -8,7 +8,7 @@ Pipeline de simulación previa:
     4. Evalúa riesgo: si delta > 10 mca negativo → riesgo_alto = True
     5. Actualiza comando SCADA con resultado
 
-CRÍTICO: Esta tarea va al queue "simulacion" (concurrency=1)
+CRÍTICO: Esta tarea va al queue "simulacion_interactiva" (concurrency=1)
 porque usa WNTR que NO es thread-safe.
 
 Autor: BlueMetrics Team
@@ -41,7 +41,7 @@ UMBRAL_RIESGO_MCA = -10.0
 
 @shared_task(
     name="api.tasks.scada_tasks.simular_antes_de_operar",
-    queue="simulacion",
+    queue="simulacion_interactiva",
     soft_time_limit=120,
     time_limit=180,
 )
@@ -135,10 +135,10 @@ def simular_antes_de_operar(
         from wntr.sim import EpanetSimulator  # noqa: PLC0415
 
         wn_base = WaterNetworkModel(inp_base_path)
-        res_base = EpanetSimulator(wn_base).run_sim()
+        res_base = EpanetSimulator(wn_base).run_sim(file_prefix=os.path.join(temp_dir, "base"))
 
         wn_mod_sim = WaterNetworkModel(temp_inp_path)
-        res_mod = EpanetSimulator(wn_mod_sim).run_sim()
+        res_mod = EpanetSimulator(wn_mod_sim).run_sim(file_prefix=os.path.join(temp_dir, "mod"))
 
         # ── Paso 4: Calcular deltas ──────────────────────────────────────
         presiones_base = res_base.node["pressure"]

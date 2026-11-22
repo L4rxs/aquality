@@ -3,6 +3,7 @@ Fase 6B: Tarea Celery para Simulación de Calidad del Agua.
 Usa WNTR Quality para calcular Cloro Residual y Edad del Agua.
 """
 import os
+import tempfile
 import logging
 from datetime import datetime, timezone
 from sqlalchemy import text
@@ -28,7 +29,7 @@ def obtener_ruta_inp(municipio_codigo: str) -> str:
             return os.path.join(carpeta, nombre)
     return None
 
-@shared_task(name="api.tasks.quality_tasks.simular_calidad_agua", queue="simulacion")
+@shared_task(name="api.tasks.quality_tasks.simular_calidad_agua", queue="simulacion_batch")
 def simular_calidad_agua():
     import wntr
     ts = datetime.now(timezone.utc)
@@ -77,7 +78,8 @@ def simular_calidad_agua():
                     wn.get_link(p_name).bulk_lcoeff = -abs(constante_decaimiento)
                 
                 sim_cloro = wntr.sim.EpanetSimulator(wn)
-                res_cloro = sim_cloro.run_sim()
+                with tempfile.TemporaryDirectory(prefix="aq_cal_cloro_") as tmp:
+                    res_cloro = sim_cloro.run_sim(file_prefix=os.path.join(tmp, "cloro"))
                 cloro_df = res_cloro.node['quality']
                 
                 # ── SIMULACIÓN EDAD (Dual) ──
@@ -85,7 +87,8 @@ def simular_calidad_agua():
                 wn_age = wntr.network.WaterNetworkModel(inp)
                 wn_age.options.quality.parameter = 'AGE'
                 sim_age = wntr.sim.EpanetSimulator(wn_age)
-                res_age = sim_age.run_sim()
+                with tempfile.TemporaryDirectory(prefix="aq_cal_edad_") as tmp:
+                    res_age = sim_age.run_sim(file_prefix=os.path.join(tmp, "edad"))
                 edad_df = res_age.node['quality'] / 3600.0  # Convertir Segundos a Horas
                 
                 # Obtener la hora actual para guardar el estado del momento

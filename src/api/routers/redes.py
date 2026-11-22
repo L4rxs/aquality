@@ -134,7 +134,7 @@ async def upload_inp(
             "activar_ia": activar_ia,
             "usuario_id": current_user["id"],
         },
-        queue="simulacion"
+        queue="simulacion_interactiva"
     )
     
     db.execute(text("""
