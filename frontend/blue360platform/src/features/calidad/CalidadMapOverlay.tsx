@@ -6,7 +6,7 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
 import { useCalidadAgua } from "@/hooks/useCalidadAgua";
-import { CALIDAD_NODO_COORDENADAS } from "@/hooks/useCalidadAgua";
+import { useCodigoMunicipio } from "@/hooks/useRedes";
 import maplibregl from "maplibre-gl";
 import { toast } from "sonner";
 
@@ -15,7 +15,8 @@ export default function CalidadMapOverlay() {
   const { mapInstance } = useMapInstanceStore();
   const { activeMunicipioId } = useUIStore();
   const { selectElement } = useMapStore();
-  const { data: calidad } = useCalidadAgua(activeMunicipioId);
+  const municipioCodigo = useCodigoMunicipio(activeMunicipioId);
+  const { data: calidad } = useCalidadAgua(municipioCodigo);
 
   useEffect(() => {
     if (!mapInstance || !mapInstance.style || !calidad || !calidad.datos) {
@@ -24,13 +25,13 @@ export default function CalidadMapOverlay() {
       return;
     }
 
-    console.log("[BLUE360] Inicializando capas de calidad química (cloro) en el mapa MVT...");
 
     // ─── 1. Estructurar el GeoJSON de calidad cruzado con coordenadas ───
     const features = calidad.datos
       .map((item) => {
-        const coords = CALIDAD_NODO_COORDENADAS[item.nodo];
-        if (!coords) return null;
+        // Coordenadas reales del nodo; sin geometría no se dibuja
+        if (item.lat == null || item.lon == null) return null;
+        const coords = { lat: item.lat, lon: item.lon };
 
         // Definir color y aura de neón según el nivel de cloro residual
         let statusColor = "#A8AFB7"; // Verde (Cumple)

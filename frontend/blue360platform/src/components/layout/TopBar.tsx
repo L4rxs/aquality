@@ -33,13 +33,6 @@ const MODULES = [
 ];
 
 // Fallback sin conexión: las redes semilla (el backend es la fuente real).
-const REDES_FALLBACK = [
-  { id: 1, nombre: "Cereté" },
-  { id: 2, nombre: "Ciénaga de Oro" },
-  { id: 3, nombre: "Sahagún" },
-  { id: 4, nombre: "San Carlos" },
-];
-
 /**
  * Barra superior de la sala de control: marca, red activa, módulos, alarmas y hora.
  * Es todo grafito; el color aparece solo cuando hay algo anormal (alarmas, sin conexión).
@@ -62,8 +55,9 @@ export default function TopBar({ floating = true, requireNetwork = false }: TopB
   const simulationDate = useScenarioStore((s) => s.simulationDate);
   const simulationHour = useScenarioStore((s) => s.simulationHour);
 
-  const { data: redes } = useRedes();
-  const listaRedes = redes && redes.length > 0 ? redes : REDES_FALLBACK;
+  // Solo redes reales del backend (sin lista quemada si la API falla)
+  const { data: redes, isError: redesError } = useRedes();
+  const listaRedes = redes ?? [];
   const networkId = requireNetwork ? selectedNetworkId ?? 1 : selectedNetworkId;
   const redActiva = listaRedes.find((r) => r.id === networkId);
 
@@ -116,7 +110,15 @@ export default function TopBar({ floating = true, requireNetwork = false }: TopB
       {/* Red activa */}
       <DropdownMenu>
         <DropdownMenuTrigger className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-surface-raised px-3 font-semibold transition-colors hover:bg-line">
-          <span className="max-w-[160px] truncate">{redActiva ? redActiva.nombre : "Todas las redes"}</span>
+          <span className="max-w-[160px] truncate">
+            {redActiva
+              ? redActiva.nombre
+              : redesError
+              ? "Redes no disponibles"
+              : requireNetwork
+              ? "Sin red"
+              : "Todas las redes"}
+          </span>
           <ChevronDown className="h-3.5 w-3.5 text-fg-muted" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56 border border-line bg-surface-raised text-sm text-fg">

@@ -64,3 +64,10 @@ export function RedesMapSync() {
   }, [data, register]);
   return null;
 }
+
+/** Código de municipio (p. ej. 'cerete') para un id, resuelto con las redes reales. */
+export function useCodigoMunicipio(municipioId: number | null | undefined): string | null {
+  const { data } = useRedes();
+  if (municipioId == null) return null;
+  return data?.find((r) => r.id === municipioId)?.codigo ?? null;
+}

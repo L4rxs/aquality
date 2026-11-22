@@ -3,6 +3,8 @@
 import React, { useMemo } from "react";
 import ModulePanel, { ModulePanelSkeleton, ModulePanelMessage } from "@/components/layout/ModulePanel";
 import { useBalanceHidrico } from "@/hooks/useBalanceHidrico";
+import { useCodigoMunicipio } from "@/hooks/useRedes";
+import { describeApiError } from "@/lib/api/errors";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useUIStore } from "@/store/uiStore";
 import ReactEChartsCore from "echarts-for-react/lib/core";
@@ -21,7 +23,8 @@ echarts.use([GridComponent, TooltipComponent, BarChart, LineChart, CanvasRendere
 // Dimensiones SCADA premium: 1020px de ancho y 580px de alto, flotante (R13, R15)
 export default function BalanceDashboard() {
   const { activeMunicipioId } = useUIStore();
-  const { data: balance, isLoading, error } = useBalanceHidrico(activeMunicipioId);
+  const municipioCodigo = useCodigoMunicipio(activeMunicipioId);
+  const { data: balance, isLoading, error } = useBalanceHidrico(municipioCodigo);
   const { mapInstance } = useMapInstanceStore();
 
   // ─── 1. Centrar el mapa al seleccionar un sector ───
@@ -235,7 +238,17 @@ export default function BalanceDashboard() {
       <ModulePanelMessage
         width={1020}
         title="No se pudo cargar el balance hídrico"
-        message="El servicio no respondió. Revisa la conexión con el servidor y vuelve a abrir el módulo."
+        message={error ? describeApiError(error) : "No hay una red seleccionada."}
+      />
+    );
+  }
+
+  if (!balance.ultimoRegistro) {
+    return (
+      <ModulePanelMessage
+        width={1020}
+        title="Sin datos reales disponibles aún"
+        message="El servidor todavía no ha calculado ningún balance hídrico para esta red."
       />
     );
   }
@@ -336,6 +349,15 @@ export default function BalanceDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-fg/5 tabular-nums">
+                  {balance.sectores.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-6 text-center text-xs text-fg-muted font-sans">
+                        Sin sectorización real: la red no tiene distritos hidrométricos (DMA) ni
+                        macromedición por sector. El IANC mostrado es global y se estima desde la
+                        simulación, no desde macromedición vs. facturación.
+                      </td>
+                    </tr>
+                  )}
                   {balance.sectores.map((sector) => (
                     <tr 
                       key={sector.id} 

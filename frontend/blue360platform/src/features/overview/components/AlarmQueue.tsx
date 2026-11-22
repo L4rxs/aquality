@@ -68,7 +68,9 @@ export default function AlarmQueue({ anomalias, networkId }: Props) {
 
   const irAlActivo = (a: Anomalia) => {
     setNetworkId(networkId);
-    setMapFocusTarget({ center: [a.lon, a.lat], zoom: 16 });
+    if (a.lon != null && a.lat != null) {
+      setMapFocusTarget({ center: [a.lon, a.lat], zoom: 16 });
+    }
     router.push("/mapa");
   };
 

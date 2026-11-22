@@ -5,6 +5,8 @@ import ModulePanel from "@/components/layout/ModulePanel";
 import DeviceList from "./DeviceList";
 import ValveControl from "./ValveControl";
 import { useTelecontrol } from "@/hooks/useTelecontrol";
+import { useMapStore } from "@/store/mapStore";
+import { useRedes } from "@/hooks/useRedes";
 import { RotateCcw, History, ArrowRightLeft, Droplet, Zap } from "lucide-react";
 
 // ──────────────────────────────────────────────────────────────────────
@@ -12,12 +14,27 @@ import { RotateCcw, History, ArrowRightLeft, Droplet, Zap } from "lucide-react";
 // Integra DeviceList + ValveControl + Historial en ModulePanel
 // ──────────────────────────────────────────────────────────────────────
 
+const ETIQUETA_COMANDO: Record<string, string> = {
+  pendiente_simulacion: "SIMULANDO",
+  simulacion_exitosa: "LISTO",
+  ejecutado: "EJECUTADO",
+  rechazado: "RECHAZADO",
+  simulacion_fallida: "FALLÓ",
+};
+
 export default function ControlPanel() {
+  const networkId = useMapStore((s) => s.selectedNetworkId);
+  const { data: redes } = useRedes();
+  // Mismo criterio que la TopBar: sin selección explícita se muestra la red 1
+  const red = redes?.find((r) => r.id === (networkId ?? 1)) ?? null;
+
   const {
     dispositivos,
     isLoadingDispositivos,
     historial,
     impacto,
+    errorMensaje,
+    errorCarga,
     telecontrolState,
     isOperando,
     selectedDeviceId,
@@ -26,7 +43,7 @@ export default function ControlPanel() {
     aplicarCambio,
     revertirUltimo,
     cancelarOperacion,
-  } = useTelecontrol();
+  } = useTelecontrol(red?.id ?? null, red?.codigo ?? null);
 
   // Encontrar dispositivo seleccionado
   const selectedDevice = dispositivos.find((d) => d.id === selectedDeviceId) ?? null;
@@ -51,6 +68,15 @@ export default function ControlPanel() {
             </span>
           </div>
 
+          {!red && (
+            <div className="px-2 py-3 text-xs text-fg-subtle">Seleccione una red para ver sus dispositivos.</div>
+          )}
+          {errorCarga && (
+            <div className="mx-1 mb-1.5 px-2 py-1.5 rounded-md text-xs text-status-alarm bg-status-alarm/10 border border-status-alarm/20" role="alert">
+              {errorCarga}
+            </div>
+          )}
+
           <DeviceList
             dispositivos={dispositivos}
             isLoading={isLoadingDispositivos}
@@ -69,6 +95,7 @@ export default function ControlPanel() {
               telecontrolState={telecontrolState}
               isOperando={isOperando}
               impacto={impacto}
+              errorMensaje={errorMensaje}
               onOperar={operarDispositivo}
               onAplicar={aplicarCambio}
               onCancelar={cancelarOperacion}
@@ -90,7 +117,7 @@ export default function ControlPanel() {
                 <div className="flex items-center gap-1.5">
                   <History className="h-3 w-3 text-fg-subtle" />
                   <span className="text-xs text-fg-subtle font-bold">
-                    Historial Reciente
+                    Comandos registrados
                   </span>
                 </div>
 
@@ -113,7 +140,7 @@ export default function ControlPanel() {
                   >
                     <div className="flex items-center gap-2">
                       {/* Icono de tipo */}
-                      {entry.tipoDispositivo === "valve" ? (
+                      {entry.tipoDispositivo !== "pump" ? (
                         <Droplet className="h-3 w-3 text-status-info shrink-0" />
                       ) : (
                         <Zap className="h-3 w-3 text-data-alt shrink-0" />
@@ -131,24 +158,20 @@ export default function ControlPanel() {
 
                     {/* Transición de estado */}
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className={`px-1 py-0.5 rounded text-xs font-bold  ${
-                        entry.estadoAnterior === "open"
-                          ? "bg-fg/10 text-fg"
-                          : "bg-status-alarm/10 text-status-alarm"
-                      }`}>
-                        {entry.estadoAnterior === "open" ? "ABR" : "CER"}
-                      </span>
                       <span className="text-fg-subtle">→</span>
                       <span className={`px-1 py-0.5 rounded text-xs font-bold  ${
-                        entry.estadoNuevo === "open"
+                        entry.estadoSolicitado === "open"
                           ? "bg-fg/10 text-fg"
                           : "bg-status-alarm/10 text-status-alarm"
                       }`}>
-                        {entry.estadoNuevo === "open" ? "ABR" : "CER"}
+                        {entry.estadoSolicitado === "open" ? "ABR" : "CER"}
+                      </span>
+                      <span className="text-xs text-fg-subtle">
+                        {ETIQUETA_COMANDO[entry.estadoComando] ?? entry.estadoComando.toUpperCase()}
                       </span>
 
-                      {/* Delta de presión */}
-                      {entry.deltaPMax > 0 && (
+                      {/* Delta de presión (mca, simulación previa real) */}
+                      {entry.deltaPMax != null && entry.deltaPMax < 0 && (
                         <span className="text-xs tabular-nums text-fg-muted ml-1">
                           Δ{entry.deltaPMax.toFixed(1)}
                         </span>

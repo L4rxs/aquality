@@ -142,6 +142,8 @@ export function getDemoForecast(nodoId: string): ForecastResponse {
     nodo_id: nodoId,
     historico,
     prediccion,
+    modelo_entrenado: true,
+    fecha_entrenamiento: null,
     modelo_version: "N-HiTS v2.1 (demo)",
     mae_validacion: Number((base * 0.05).toFixed(3)),
     rmse_validacion: Number((base * 0.07).toFixed(3)),

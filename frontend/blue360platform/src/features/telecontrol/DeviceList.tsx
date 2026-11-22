@@ -33,10 +33,9 @@ export default function DeviceList({
 
   // Sincronización GIS → DeviceList: Al seleccionar en el mapa, resaltar dispositivo (R23)
   useEffect(() => {
-    if (selectedElement && selectedElement.type === "nodo") {
+    if (selectedElement) {
       const match = dispositivos.find((d) => d.id === selectedElement.id);
       if (match && match.id !== selectedDeviceId) {
-        console.log(`[BLUE360] Sincronizando DeviceList con selección GIS: ${match.id}`);
         onSelectDevice(match.id);
       }
     }
@@ -56,8 +55,7 @@ export default function DeviceList({
 
   // Centrar mapa en dispositivo seleccionado (R13)
   const handleFlyToDevice = (device: Dispositivo) => {
-    if (!mapInstance) return;
-    console.log(`[BLUE360] Centrando mapa en dispositivo: ${device.id}`);
+    if (!mapInstance || device.lon == null || device.lat == null) return;
     mapInstance.flyTo({
       center: [device.lon, device.lat],
       zoom: 16,
@@ -127,7 +125,7 @@ export default function DeviceList({
         <span>Dispositivo</span>
         <span className="text-center">Tipo</span>
         <span className="text-center">Estado</span>
-        <span className="text-right">mca</span>
+        <span className="text-right" title="Diámetro del enlace (mm)">Ø mm</span>
         <span />
       </div>
 
@@ -135,7 +133,9 @@ export default function DeviceList({
       <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 scrollbar-thin scrollbar-thumb-white/10">
         {filteredDevices.length === 0 ? (
           <div className="flex items-center justify-center h-full text-xs text-fg-subtle">
-            Ningún dispositivo coincide con el filtro
+            {dispositivos.length === 0
+              ? "Esta red no tiene válvulas ni bombas en el modelo"
+              : "Ningún dispositivo coincide con el filtro"}
           </div>
         ) : (
           <div className="flex flex-col gap-0.5">
@@ -192,17 +192,9 @@ export default function DeviceList({
                     </span>
                   </div>
 
-                  {/* Columna 4: Presión */}
-                  <span className={`text-right tabular-nums text-xs font-bold ${
-                    device.presion_mca === 0
-                      ? "text-fg-subtle"
-                      : device.presion_mca < 10
-                      ? "text-status-alarm"
-                      : device.presion_mca < 20
-                      ? "text-status-warning"
-                      : "text-fg"
-                  }`}>
-                    {device.presion_mca.toFixed(1)}
+                  {/* Columna 4: Diámetro real del enlace (no hay presión en un enlace) */}
+                  <span className="text-right tabular-nums text-xs font-bold text-fg-muted">
+                    {device.diametro_mm != null ? Math.round(device.diametro_mm) : "—"}
                   </span>
 
                   {/* Columna 5: Localización en mapa */}

@@ -92,7 +92,9 @@ export default function MapAlarmPanel() {
 
   const irA = (a: Anomalia) => {
     setActiva(a.id);
-    mapInstance?.flyTo({ center: [a.lon, a.lat], zoom: 16, duration: 1200 });
+    if (a.lon != null && a.lat != null) {
+      mapInstance?.flyTo({ center: [a.lon, a.lat], zoom: 16, duration: 1200 });
+    }
   };
 
   if (!abierto) {

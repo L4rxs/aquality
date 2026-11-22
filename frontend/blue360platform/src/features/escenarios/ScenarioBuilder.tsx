@@ -5,6 +5,9 @@ import ModulePanel from "@/components/layout/ModulePanel";
 import ModificationForm from "./ModificationForm";
 import { useSimulacion, useEscenarioStatus, Modificacion } from "@/hooks/useSimulacion";
 import { useScenarioStore } from "@/store/scenarioStore";
+import { useMapStore } from "@/store/mapStore";
+import { useRedes } from "@/hooks/useRedes";
+import { describeApiError } from "@/lib/api/errors";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -16,16 +19,23 @@ export default function ScenarioBuilder() {
   const [modificaciones, setModificaciones] = useState<Modificacion[]>([]);
   const prevEstadoRef = useRef<string | null>(null);
 
+  // Red activa real (mismo criterio que la TopBar: sin selección → red 1)
+  const selectedNetworkId = useMapStore((s) => s.selectedNetworkId);
+  const { data: redes } = useRedes();
+  const red = redes?.find((r) => r.id === (selectedNetworkId ?? 1)) ?? null;
+
   // Hooks de simulación y Store global
   const { crearEscenario, isCreando, simularEscenario, isSimulando } = useSimulacion();
   const { activeScenarioId, setActiveScenarioId, setActiveScenarioResults } = useScenarioStore();
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { data: escenario, isLoading: isCargandoStatus } = useEscenarioStatus(activeScenarioId);
 
-  // Inicializar nombre por defecto
+  // Nombre por defecto determinista (fecha/hora local), sin aleatorios
+  const nombrePorDefecto = () =>
+    `Escenario ${new Date().toLocaleString("es-CO", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`;
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setNombre(`Escenario Simulación #${Math.floor(100 + Math.random() * 900)}`);
+    setNombre(nombrePorDefecto());
   }, []);
 
   // INTEGRACIÓN CRÍTICA: Monitorear transiciones de estado y reportar con toasts de sonner (R16, R23)
@@ -36,26 +46,26 @@ export default function ScenarioBuilder() {
     const nuevoEstado = escenario.estado;
 
     if (prevEstado !== nuevoEstado) {
-      console.log(`[BLUE360] Transición de escenario: ${prevEstado} ➔ ${nuevoEstado}`);
-      
       if (nuevoEstado === "simulando") {
         toast.info("Iniciando simulación hidráulica. Procesando en cola Celery...", {
           id: "sim-toast",
           duration: 6000,
         });
       } else if (nuevoEstado === "completado") {
-        toast.success("¡Simulación completada con éxito! 1247 nodos evaluados.", {
-          id: "sim-toast",
-        });
+        const n = escenario.resumen?.total_nodos;
+        toast.success(
+          n != null ? `Simulación completada: ${n} nodos evaluados.` : "Simulación completada.",
+          { id: "sim-toast" }
+        );
         
         // Sincronizar resultados del escenario en el Store global para activar DeltaLayer
         if (escenario.resultados) {
-          console.log(`[BLUE360] Guardando ${escenario.resultados.length} resultados delta en el store.`);
           setActiveScenarioResults(escenario.resultados);
         }
       } else if (nuevoEstado === "error") {
-        toast.error("Error al ejecutar la simulación hidráulica en el motor WASM.", {
+        toast.error("La simulación hidráulica falló en el servidor (WNTR).", {
           id: "sim-toast",
+          description: escenario.notas_resultado ?? undefined,
         });
       }
       
@@ -87,10 +97,15 @@ export default function ScenarioBuilder() {
       return;
     }
 
+    if (!red) {
+      toast.error("No hay una red seleccionada (o la API de redes no responde).");
+      return;
+    }
+
     try {
       const payload = {
         nombre,
-        municipio_id: 1,
+        municipio_codigo: red.codigo,
         modificaciones,
       };
 
@@ -99,9 +114,8 @@ export default function ScenarioBuilder() {
       prevEstadoRef.current = "borrador";
       
       toast.success(`Escenario "${result.nombre}" creado en estado borrador (ID: ${result.id}). Ready para simulación.`);
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     } catch (error) {
-      toast.error("Error al registrar el escenario.");
+      toast.error("Error al registrar el escenario.", { description: describeApiError(error) });
     }
   };
 
@@ -111,19 +125,17 @@ export default function ScenarioBuilder() {
 
     // Regla R16: Confirmar acción crítica de simulación virtual
     const confirmed = window.confirm(
-      `¿Confirmar acción de simulación virtual?\n\nSe lanzará un motor de cálculo asíncrono para evaluar el impacto de las ${modificaciones.length} modificaciones sobre los 77 nodos de la red.`
+      `¿Confirmar acción de simulación virtual?\n\nSe lanzará el motor hidráulico (WNTR) para evaluar el impacto de las ${modificaciones.length} modificaciones sobre ${red ? `los ${red.total_nodos} nodos de ${red.nombre}` : "la red"}.`
     );
 
     if (!confirmed) {
-      console.log("[BLUE360] Simulación virtual cancelada por el operador.");
       return;
     }
 
     try {
       await simularEscenario(activeScenarioId);
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     } catch (error) {
-      toast.error("Error al encolar la simulación hidráulica.");
+      toast.error("Error al encolar la simulación hidráulica.", { description: describeApiError(error) });
     }
   };
 
@@ -132,7 +144,7 @@ export default function ScenarioBuilder() {
     setActiveScenarioId(null);
     setActiveScenarioResults(null);
     setModificaciones([]);
-    setNombre(`Escenario Simulación #${Math.floor(100 + Math.random() * 900)}`);
+    setNombre(nombrePorDefecto());
     prevEstadoRef.current = null;
     toast.info("Escenario reiniciado. Listo para uno nuevo.");
   };

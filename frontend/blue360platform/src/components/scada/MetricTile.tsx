@@ -27,7 +27,8 @@ export default function MetricTile({
   delta,
   deltaType = "positive",
   iconName,
-  sparklineData = [12, 14, 11, 16, 15, 20, 18, 22, 21],
+  // Sin datos no se dibuja tendencia (antes había una serie decorativa fija)
+  sparklineData = [],
   className = "",
 }: MetricTileProps) {
    

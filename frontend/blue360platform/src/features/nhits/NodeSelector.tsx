@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
@@ -8,26 +8,12 @@ import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, Command
 import { Check, ChevronsUpDown, Search, MapPin } from "lucide-react";
 import maplibregl from "maplibre-gl";
 
-export type ForecastNode = {
-  id: string;
-  type: string;
-  lat: number;
-  lon: number;
-  description: string;
-};
+import { useMunicipioActivoId, useNodosRed, type NodoRed } from "@/hooks/useNodosRed";
 
-// Nodos disponibles para predicción N-HiTS en Cereté (R13, R23)
-export const FORECAST_NODES: ForecastNode[] = [
-  { id: "N-101", type: "Junta", lat: 8.8852, lon: -75.7924, description: "Sector Centro - Calle Principal" },
-  { id: "N-120", type: "Junta", lat: 8.8890, lon: -75.7890, description: "Sector Norte - Entrada Barrio Nuevo" },
-  { id: "N-145", type: "Junta", lat: 8.8820, lon: -75.7960, description: "Sector Sur-Oeste - Conexión Tanque" },
-  { id: "N-180", type: "Junta", lat: 8.8805, lon: -75.7885, description: "Sector Sur - Distrito Comercial" },
-  { id: "N-210", type: "Junta", lat: 8.8920, lon: -75.7950, description: "Sector Norte-Oeste - Zona Agrícola" },
-  { id: "N-250", type: "Junta", lat: 8.8860, lon: -75.7990, description: "Sector Oeste - Residencial A" },
-  { id: "N-300", type: "Junta", lat: 8.8950, lon: -75.7860, description: "Sector Nor-Este - Cruce Industrial" },
-  { id: "N-340", type: "Junta", lat: 8.8780, lon: -75.7915, description: "Sector Sur-Este - Vía Principal" },
-  { id: "N-400", type: "Junta", lat: 8.8905, lon: -75.7985, description: "Sector Norte-Centro - Residencial B" },
-];
+function describir(n: NodoRed): string {
+  const elev = n.elevacion != null ? `Elev. ${n.elevacion.toFixed(1)} m` : "Elev. s/d";
+  return `${n.tipo} · ${elev}`;
+}
 
 type NodeSelectorProps = {
   selectedNodeId: string;
@@ -37,6 +23,11 @@ type NodeSelectorProps = {
 export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Nodos reales de la red activa (antes: 9 nodos ficticios N-101…N-400)
+  const municipioId = useMunicipioActivoId();
+  const { data: nodos = [], isLoading, isError } = useNodosRed(municipioId);
+  const junctions = useMemo(() => nodos.filter((n) => n.tipo === "junction"), [nodos]);
 
   // Zustand MapStore e Instancia global
   const { selectedElement, selectElement } = useMapStore();
@@ -56,30 +47,36 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
   // INTEGRACIÓN CRÍTICA 1: Detectar cuando se selecciona un nodo directo del mapa
   useEffect(() => {
     if (selectedElement && selectedElement.type === "nodo") {
-      const match = FORECAST_NODES.find((n) => n.id === selectedElement.id);
+      const match = junctions.find((n) => n.id === selectedElement.id);
       if (match && match.id !== selectedNodeId) {
-        console.log(`[BLUE360] Sincronizando selector con clic en mapa: ${match.id}`);
         onNodeChange(match.id);
       }
     }
-  }, [selectedElement, selectedNodeId, onNodeChange]);
+  }, [selectedElement, selectedNodeId, onNodeChange, junctions]);
+
+  // Sin selección válida → primer nodo de consumo real de la red
+  useEffect(() => {
+    if (junctions.length > 0 && !junctions.some((n) => n.id === selectedNodeId)) {
+      onNodeChange(junctions[0].id);
+    }
+  }, [junctions, selectedNodeId, onNodeChange]);
 
   // Obtener metadatos del nodo actualmente seleccionado
-  const activeNode = FORECAST_NODES.find((n) => n.id === selectedNodeId) || FORECAST_NODES[0];
+  const activeNode = junctions.find((n) => n.id === selectedNodeId) ?? null;
 
   // INTEGRACIÓN CRÍTICA 2: Manejar selección en el selector
   const handleSelect = (nodeId: string) => {
     setIsOpen(false);
     onNodeChange(nodeId);
 
-    const targetNode = FORECAST_NODES.find((n) => n.id === nodeId);
-    if (!targetNode) return;
+    const targetNode = junctions.find((n) => n.id === nodeId);
+    if (!targetNode || targetNode.lon == null || targetNode.lat == null) return;
+    const lngLat: [number, number] = [targetNode.lon, targetNode.lat];
 
     // 1. Centrar mapa en el nodo seleccionado (flyTo - R13)
     if (mapInstance) {
-      console.log(`[BLUE360] Volando en mapa a nodo seleccionado: ${nodeId}`);
       mapInstance.flyTo({
-        center: [targetNode.lon, targetNode.lat],
+        center: lngLat,
         zoom: 16,
         essential: true,
         duration: 1600,
@@ -100,7 +97,7 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
       pulseContainer.appendChild(dot);
 
       const highlightMarker = new maplibregl.Marker({ element: pulseContainer })
-        .setLngLat([targetNode.lon, targetNode.lat])
+        .setLngLat(lngLat)
         .addTo(mapInstance);
 
       setTimeout(() => {
@@ -111,12 +108,12 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
       selectElement({
         id: targetNode.id,
         type: "nodo",
+        // Solo atributos reales del nodo (antes se inventaban elevación y presión)
         properties: {
           id: targetNode.id,
-          tipo: targetNode.type,
-          elevacion: 12.4 + (targetNode.id.charCodeAt(2) % 5) * 0.3,
-          demanda_base: 1.85 + (targetNode.id.charCodeAt(2) % 3) * 0.4,
-          presion_actual: 18.25,
+          tipo: targetNode.tipo,
+          elevacion: targetNode.elevacion,
+          demanda_base: targetNode.demanda_base,
         },
       });
     }
@@ -133,7 +130,13 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
         <div className="flex items-center gap-2 truncate">
           <MapPin className="h-4 w-4 text-status-info shrink-0" />
           <span className="truncate">
-            {activeNode.id} - {activeNode.description.split(" - ")[0]}
+            {activeNode
+              ? `${activeNode.id} · ${describir(activeNode)}`
+              : isLoading
+              ? "Cargando nodos…"
+              : isError
+              ? "No se pudieron cargar los nodos"
+              : "La red no tiene nodos"}
           </span>
         </div>
         <ChevronsUpDown className="h-3.5 w-3.5 text-fg-muted shrink-0" />
@@ -152,19 +155,19 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
                 Ningún nodo coincide con la búsqueda
               </CommandEmpty>
               <CommandGroup>
-                {FORECAST_NODES.map((node) => (
+                {junctions.map((node) => (
                   <CommandItem
                     key={node.id}
-                    value={`${node.id} ${node.description}`}
+                    value={`${node.id} ${describir(node)}`}
                     onSelect={() => handleSelect(node.id)}
                     className="flex items-center justify-between px-2.5 py-2 hover:bg-fg/5 rounded-lg cursor-pointer text-xs transition-colors data-selected:bg-fg/5 data-selected:text-fg text-[#E5E7EB]"
                   >
                     <div className="flex flex-col gap-0.5 truncate">
                       <span className="tabular-nums font-bold text-fg">
-                        {node.id} ({node.type})
+                        {node.id}
                       </span>
                       <span className="text-xs text-fg-muted truncate">
-                        {node.description}
+                        {describir(node)}
                       </span>
                     </div>
                     {selectedNodeId === node.id && (

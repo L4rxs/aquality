@@ -44,34 +44,33 @@ export default function AnomalyDashboard() {
 
   // Manejar selección de anomalía (Foco y GIS integrado - R13)
   const handleSelectAnomaly = (anomaly: Anomalia) => {
-    console.log(`[BLUE360] Anomalía seleccionada: Nodo ${anomaly.nodo_id}, Score ${anomaly.discord_score}`);
     setSelectedNodoId(anomaly.nodo_id);
 
-    // 1. Abrir PropertiesPanel de forma automática simulando la carga del nodo (Independiente del lienzo GIS)
+    // 1. Abrir PropertiesPanel con lo que realmente se sabe de la alerta.
+    //    Elevación, demanda y presión las carga el panel desde la API; nunca
+    //    se estiman aquí (antes se derivaban del id y del puntaje).
     selectElement({
       id: anomaly.nodo_id,
       type: "nodo",
       properties: {
         id: anomaly.nodo_id,
-        tipo: anomaly.tipo === "presion_baja" 
-          ? "Baja Presión" 
-          : anomaly.tipo === "rotura_probable" 
-          ? "Rotura Probable" 
+        tipo: anomaly.tipo === "presion_baja"
+          ? "Baja Presión"
+          : anomaly.tipo === "rotura_probable"
+          ? "Rotura Probable"
           : "Demanda Atípica",
-        elevacion: 12.4 + (anomaly.id % 5) * 0.3, // Elevación realista
-        demanda_base: 1.85 + (anomaly.id % 3) * 0.4, // Caudal simulado
-        presion_actual: Math.max(12.5 - anomaly.discord_score * 0.7, 4.2), // Presión inversa al score de anomalía
+        descripcion: anomaly.descripcion,
       },
     });
 
-    if (!mapInstance) {
-      console.warn("[BLUE360] Instancia de mapa no disponible en mapInstanceStore. Vuelo omitido.");
+    if (!mapInstance || anomaly.lon == null || anomaly.lat == null) {
       return;
     }
+    const lngLat: [number, number] = [anomaly.lon, anomaly.lat];
 
     // 2. Centrar mapa en la anomalía (flyTo - R13)
     mapInstance.flyTo({
-      center: [anomaly.lon, anomaly.lat],
+      center: lngLat,
       zoom: 16,
       essential: true,
       duration: 1800, // Transición suave de 1.8 segundos
@@ -100,7 +99,7 @@ export default function AnomalyDashboard() {
 
     // Agregar marcador temporal al mapa
     const highlightMarker = new maplibregl.Marker({ element: pulseContainer })
-      .setLngLat([anomaly.lon, anomaly.lat])
+      .setLngLat(lngLat)
       .addTo(mapInstance);
 
     // Destruir el marcador de resaltado tras 5 segundos (resaltado temporal)

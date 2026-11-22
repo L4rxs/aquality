@@ -18,13 +18,14 @@ import { toast } from "sonner";
 // Registrar componentes de dispersión (Scatter plot) y Canvas de ECharts (R5)
 echarts.use([GridComponent, TooltipComponent, VisualMapComponent, ScatterChart, CanvasRenderer]);
 
-// Coordenadas de los nodos para vuelos de mapa
-import { CALIDAD_NODO_COORDENADAS } from "@/hooks/useCalidadAgua";
+import { useCodigoMunicipio } from "@/hooks/useRedes";
+import { describeApiError } from "@/lib/api/errors";
 import { CHART_THEME } from "@/lib/echarts/theme";
 
 export default function CalidadDashboard() {
   const { activeMunicipioId } = useUIStore();
-  const { data: calidad, isLoading, error } = useCalidadAgua(activeMunicipioId);
+  const municipioCodigo = useCodigoMunicipio(activeMunicipioId);
+  const { data: calidad, isLoading, error } = useCalidadAgua(municipioCodigo);
   const { mapInstance } = useMapInstanceStore();
   const { selectElement } = useMapStore();
 
@@ -38,7 +39,8 @@ export default function CalidadDashboard() {
       return;
     }
 
-    const coords = CALIDAD_NODO_COORDENADAS[nodoId];
+    const item = calidad?.datos.find((d) => d.nodo === nodoId);
+    const coords = item && item.lat != null && item.lon != null ? { lat: item.lat, lon: item.lon } : null;
     if (coords) {
       toast.success(`Enfocando nodo de calidad: ${nodoId}`, {
         description: `Cloro: ${cloroVal} mg/L | Edad: ${edadVal} horas.`,
@@ -59,16 +61,13 @@ export default function CalidadDashboard() {
         properties: {
           id: nodoId,
           tipo: "Junction (Punto de Consumo)",
-          elevacion: 12.5,
-          demanda_base: 1.2,
-          presion_actual: "Operando",
           cloro_residual: `${cloroVal} mg/L`,
           edad_agua: `${edadVal} horas`,
           cumple_norma: cumple ? "Cumple Norma Potabilidad" : "Fuera de Límites",
         },
       });
     } else {
-      toast.warning(`Coordenadas no encontradas para el nodo ${nodoId}`);
+      toast.warning(`El nodo ${nodoId} no tiene geometría en la base de datos.`);
     }
   };
 
@@ -203,7 +202,17 @@ export default function CalidadDashboard() {
       <ModulePanelMessage
         width={1020}
         title="No se pudo cargar la calidad del agua"
-        message="El servicio no respondió. Revisa la conexión con el servidor y vuelve a abrir el módulo."
+        message={error ? describeApiError(error) : "No hay una red seleccionada."}
+      />
+    );
+  }
+
+  if (calidad.total === 0) {
+    return (
+      <ModulePanelMessage
+        width={1020}
+        title="Sin datos reales disponibles aún"
+        message="El servidor todavía no ha simulado cloro residual ni edad del agua para esta red."
       />
     );
   }

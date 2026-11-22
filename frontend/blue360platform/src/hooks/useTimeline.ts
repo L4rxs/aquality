@@ -17,18 +17,12 @@ export function useTimeline(municipioId: number = 1) {
     queryFn: async () => {
       if (DEMO_MODE) return getDemoTimeline();
 
-      try {
-        const response = await apiClient.get<{ eventos: TimelineEvent[] }>("/overview/timeline", {
-          params: { municipio_id: municipioId, limit: 20 },
-        });
-
-        // Timeline vacio real: devolver [] honesto (nunca eventos inventados).
-        return response.data.eventos || [];
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      } catch (error) {
-        console.warn("[BLUE360] Error cargando timeline (API offline). Sin datos.");
-        return [];
-      }
+      const response = await apiClient.get<{ eventos: TimelineEvent[] }>("/overview/timeline", {
+        params: { municipio_id: municipioId, limit: 20 },
+      });
+      // Timeline vacío real: [] honesto (nunca eventos inventados). Un fallo
+      // de la API queda como error de la consulta, no como "sin eventos".
+      return response.data.eventos || [];
     },
     refetchInterval: 60000,
     staleTime: 45000,

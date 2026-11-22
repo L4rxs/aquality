@@ -61,20 +61,20 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
       ]);
     }
 
-    // 3. Banda Inferior del Intervalo de Confianza (lower_ic)
-    const icLowerData = prediccion.map((pt) => [
-      new Date(pt.timestamp).getTime(),
-      pt.lower_ic,
-    ]);
-
-    // 4. Diferencia para apilamiento (upper_ic - lower_ic)
-    const icDiffData = prediccion.map((pt) => [
+    // 3-4. Banda del intervalo de confianza: solo con IC reales del modelo
+    //      (el backend actual no los entrega → la banda no se dibuja).
+    const conIC = prediccion.filter(
+      (pt): pt is typeof pt & { lower_ic: number; upper_ic: number } =>
+        pt.lower_ic != null && pt.upper_ic != null
+    );
+    const icLowerData = conIC.map((pt) => [new Date(pt.timestamp).getTime(), pt.lower_ic]);
+    const icDiffData = conIC.map((pt) => [
       new Date(pt.timestamp).getTime(),
       parseFloat((pt.upper_ic - pt.lower_ic).toFixed(3)),
     ]);
 
     // Insertar punto de conexión con ancho 0 en el "presente" para que la banda inicie perfectamente
-    if (historico.length > 0 && prediccion.length > 0) {
+    if (historico.length > 0 && conIC.length > 0) {
       const lastHist = historico[historico.length - 1];
       const t = new Date(lastHist.timestamp).getTime();
       icLowerData.unshift([t, lastHist.demanda_ls]);

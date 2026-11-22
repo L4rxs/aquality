@@ -24,13 +24,13 @@ echarts.use([GridComponent, TooltipComponent, BarChart, CanvasRenderer]);
 export default function ComparisonView() {
   const { activeScenarioId } = useScenarioStore();
   const { data: escenario } = useEscenarioStatus(activeScenarioId);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { data: comparacion, isLoading } = useEscenarioComparacion(activeScenarioId);
+  const { data: comparacion } = useEscenarioComparacion(activeScenarioId);
 
   // Zustand stores de mapa
   const { setDeltaActive, isDeltaActive } = useScenarioStore();
   const { toggleLayer, activeLayers } = useMapStore();
   const { mapInstance } = useMapInstanceStore();
+  const activeNetworkConfig = useMapStore((st) => st.activeNetworkConfig);
 
   const isCompletado = escenario && escenario.estado === "completado";
 
@@ -60,7 +60,7 @@ export default function ComparisonView() {
       },
       xAxis: {
         type: "category",
-        data: ["Mejoran", "Neutrales", "Degrad. Leve", "Degrad. Crítica"],
+        data: ["Mejoran", "Leve / sin cambio", "Crítica"],
         axisLine: {
           lineStyle: { color: "rgba(255,255,255,0.08)" },
         },
@@ -87,7 +87,6 @@ export default function ComparisonView() {
         {
           data: [
             { value: comparacion.nodos_mejoran, itemStyle: { color: "#8FB8DE" } },       // Verde oscuro
-            { value: comparacion.nodos_neutrales, itemStyle: { color: "#9E9E9E" } },     // Gris
             { value: comparacion.nodos_empeoran_leve, itemStyle: { color: "#FF6D00" } },  // Naranja
             { value: comparacion.nodos_empeoran_critico, itemStyle: { color: "#D50000" } }, // Rojo
           ],
@@ -122,23 +121,19 @@ export default function ComparisonView() {
     if (nextState) {
       toast.success("Capa Delta de Presión activada. Mostrando semáforo de impacto geodésico.");
       
-      // Volar a vista general de Cereté con zoom óptimo
-      mapInstance.flyTo({
-        center: [-75.7924, 8.8842],
-        zoom: 13.5,
-        essential: true,
-        duration: 1500,
-      });
+      // Volar a la red activa (centro real calculado desde sus nodos)
+      if (activeNetworkConfig) {
+        mapInstance.flyTo({
+          center: activeNetworkConfig.center,
+          zoom: activeNetworkConfig.zoom,
+          essential: true,
+          duration: 1500,
+        });
+      }
     } else {
       toast.info("Capa Delta desactivada. Retornando a presiones normales.");
     }
   };
-
-  // Sparklines estáticos simulados para dar densidad visual premium
-  const mejoranSpark = [0, 1, 2, 4, 12, 45, 120, 250, comparacion?.nodos_mejoran || 0];
-  const neutralSpark = [700, 680, 690, 675, 660, 655, 650, 652, comparacion?.nodos_neutrales || 0];
-  const leveSpark = [0, 2, 8, 22, 54, 82, 110, 130, comparacion?.nodos_empeoran_leve || 0];
-  const criticoSpark = [0, 1, 3, 5, 8, 12, 19, 26, comparacion?.nodos_empeoran_critico || 0];
 
   if (!isCompletado || !comparacion) return null;
 
@@ -156,17 +151,21 @@ export default function ComparisonView() {
           <div className="flex flex-col gap-0.5">
             <span className="text-xs font-bold text-fg-muted">Impacto Promedio en Red</span>
             <span className="text-xs text-fg-muted mt-0.5 leading-relaxed">
-              Variación de presión media estimada en Cereté.
+              Variación media de presión simulada en {comparacion.total_nodos} nodos (todas las horas).
             </span>
           </div>
           <div className="text-right">
             <span className="text-xs font-bold text-fg-muted block">Delta Promedio</span>
-            <span className={`text-lg font-bold tabular-nums ${
-              comparacion.presion_promedio_delta >= 0 ? "text-fg" : "text-[#FF6D00]"
-            }`}>
-              {comparacion.presion_promedio_delta > 0 ? "+" : ""}
-              {comparacion.presion_promedio_delta.toFixed(2)} mca
-            </span>
+            {comparacion.presion_promedio_delta == null ? (
+              <span className="text-lg font-bold text-fg-subtle">—</span>
+            ) : (
+              <span className={`text-lg font-bold tabular-nums ${
+                comparacion.presion_promedio_delta >= 0 ? "text-fg" : "text-[#FF6D00]"
+              }`}>
+                {comparacion.presion_promedio_delta > 0 ? "+" : ""}
+                {comparacion.presion_promedio_delta.toFixed(2)} mca
+              </span>
+            )}
           </div>
         </div>
 
@@ -178,45 +177,37 @@ export default function ComparisonView() {
             value={comparacion.nodos_mejoran}
             unit=""
             iconName="TrendingUp"
-            delta={comparacion.nodos_mejoran > 0 ? 12.4 : 0}
             deltaType="positive"
-            sparklineData={mejoranSpark}
             className="w-full bg-steel/5 border-steel/15 hover:border-steel/25!"
           />
 
-          {/* Nodos Neutrales */}
+          {/* Total de nodos analizados por el motor */}
           <MetricTile
-            title="Nodos Neutrales"
-            value={comparacion.nodos_neutrales}
+            title="Nodos analizados"
+            value={comparacion.total_nodos}
             unit=""
             iconName="HelpCircle"
-            delta={0}
             deltaType="neutral"
-            sparklineData={neutralSpark}
             className="w-full bg-fg/5 border-fg/5 hover:border-fg/10!"
           />
 
           {/* Degradación Leve */}
           <MetricTile
-            title="Degradación Leve"
+            title="Leve o sin cambio (−5 a 0 mca)"
             value={comparacion.nodos_empeoran_leve}
             unit=""
             iconName="TrendingDown"
-            delta={comparacion.nodos_empeoran_leve > 0 ? 8.2 : 0}
             deltaType="negative"
-            sparklineData={leveSpark}
             className="w-full bg-[#FF6D00]/5 border-[#FF6D00]/15 hover:border-[#FF6D00]/25!"
           />
 
           {/* Degradación Crítica */}
           <MetricTile
-            title="Degradación Crítica"
+            title="Degradación crítica (≤ −5 mca)"
             value={comparacion.nodos_empeoran_critico}
             unit=""
             iconName="AlertOctagon"
-            delta={comparacion.nodos_empeoran_critico > 0 ? 15.6 : 0}
             deltaType="negative"
-            sparklineData={criticoSpark}
             className="w-full bg-[#D50000]/5 border-[#D50000]/15 hover:border-[#D50000]/25!"
           />
         </div>

@@ -4,6 +4,9 @@ import React, { useState } from "react";
 import { Check, ShieldAlert, ShieldCheck, Play, Layers } from "lucide-react";
 import { VirtualValve, AffectedNode, ShutdownMetrics } from "@/lib/watermain/shutdownAnalysis";
 import { useSimulacion } from "@/hooks/useSimulacion";
+import { useMapStore } from "@/store/mapStore";
+import { useRedes } from "@/hooks/useRedes";
+import { describeApiError } from "@/lib/api/errors";
 import { toast } from "sonner";
 
 type ShutdownResultsProps = {
@@ -24,6 +27,9 @@ export default function ShutdownResults({
   isSimulating,
 }: ShutdownResultsProps) {
   const { crearEscenario, simularEscenario } = useSimulacion();
+  const selectedNetworkId = useMapStore((s) => s.selectedNetworkId);
+  const { data: redes } = useRedes();
+  const red = redes?.find((r) => r.id === (selectedNetworkId ?? 1)) ?? null;
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Filtrar nodos sin servicio (afectados) y críticos para mostrar en la tabla (R13)
@@ -34,6 +40,10 @@ export default function ShutdownResults({
   // Manejar el envío de la simulación pesada al backend WNTR
   const handleBackendSimulation = async () => {
     if (!selectedPipeId) return;
+    if (!red) {
+      toast.error("No hay una red seleccionada (o la API de redes no responde).");
+      return;
+    }
 
     const confirmRun = window.confirm(
       `[BLUE360] ¿Desea iniciar una simulación WNTR completa en el backend para el cierre de la tubería ${selectedPipeId}?`
@@ -47,7 +57,7 @@ export default function ShutdownResults({
       // Registrar escenario en BD con la estructura exacta solicitada por el backend (R16, R23)
       const escenario = await crearEscenario({
         nombre: `Aislamiento y Mantenimiento de Tubería ${selectedPipeId}`,
-        municipio_id: 1, // Cereté
+        municipio_codigo: red.codigo,
         modificaciones: [
           {
             tipo: "PIPE_STATUS",
@@ -57,8 +67,6 @@ export default function ShutdownResults({
         ],
       });
 
-      console.log(`[BLUE360] Escenario de corte registrado ID: ${escenario.id}`);
-      
       // Lanzar simulación en Celery
       const task = await simularEscenario(escenario.id);
       
@@ -67,8 +75,10 @@ export default function ShutdownResults({
         { id: toastId }
       );
     } catch (err) {
-      console.error("[BLUE360] Error creando simulación en backend:", err);
-      toast.error("Error al registrar simulación en el servidor.", { id: toastId });
+      toast.error("Error al registrar simulación en el servidor.", {
+        id: toastId,
+        description: describeApiError(err),
+      });
     } finally {
       setIsSubmitting(false);
     }

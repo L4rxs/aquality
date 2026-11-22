@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
-import { toast } from "sonner";
 import { DEMO_MODE } from "@/lib/demo";
 import { getDemoOverview } from "@/lib/demo/overviewDemo";
 
@@ -57,6 +56,7 @@ export type OverviewData = {
 
 // Estado vacio honesto: ceros y nulos, nunca datos inventados.
 // Se usa antes del primer fetch y si el backend esta offline.
+// Estado vacío (sin_datos) usado solo para completar campos ausentes del backend
 const defaultMockData: OverviewData = {
   sin_datos: true,
   ianc_pct: 0,
@@ -110,28 +110,22 @@ export function useOverviewDashboard(municipioId: number | null) {
       // Modo demo: datos simulados, sin llamar al backend
       if (DEMO_MODE) return getDemoOverview(municipioId);
 
-      try {
-        const { data } = await apiClient.get<OverviewData>("/overview/dashboard", {
-          params: { municipio_id: municipioId || 1 }
-        });
-        
-        // Deep merge with defaultMockData to ensure all new fields exist
-        // even if the backend hasn't reloaded and returns the old schema
-        return {
-          ...defaultMockData,
-          ...data,
-          modelo_epanet: { ...defaultMockData.modelo_epanet, ...(data.modelo_epanet || {}) },
-          ia: { ...defaultMockData.ia, ...(data.ia || {}) },
-          balance: { ...defaultMockData.balance, ...(data.balance || {}) },
-          alertas: { ...defaultMockData.alertas, ...(data.alertas || {}) },
-        };
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      } catch (error) {
-        console.warn("[BLUE360] Overview API offline u ocurrió un error. Mostrando estado sin datos.");
-        toast.info("Hub: backend offline — mostrando estado sin datos");
+      // Si la API falla, la consulta queda en error y el dashboard muestra
+      // "No se pudo cargar el estado de la red" (antes devolvía ceros como si
+      // la red estuviera vacía, ocultando la caída del backend).
+      const { data } = await apiClient.get<OverviewData>("/overview/dashboard", {
+        params: { municipio_id: municipioId || 1 }
+      });
 
-        return defaultMockData;
-      }
+      // Compatibilidad de esquema: campos ausentes quedan en su estado vacío
+      return {
+        ...defaultMockData,
+        ...data,
+        modelo_epanet: { ...defaultMockData.modelo_epanet, ...(data.modelo_epanet || {}) },
+        ia: { ...defaultMockData.ia, ...(data.ia || {}) },
+        balance: { ...defaultMockData.balance, ...(data.balance || {}) },
+        alertas: { ...defaultMockData.alertas, ...(data.alertas || {}) },
+      };
     },
     staleTime: 60000,
     refetchInterval: 120000, // 2 mins

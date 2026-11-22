@@ -10,6 +10,7 @@ type ValveControlProps = {
   telecontrolState: "idle" | "simulando" | "completado" | "error";
   isOperando: boolean;
   impacto: SimulacionImpacto | null;
+  errorMensaje: string | null;
   onOperar: (params: { dispositivoId: string; nuevoEstado: EstadoDispositivo }) => void;
   onAplicar: (dispositivoId: string, nuevoEstado: EstadoDispositivo) => void;
   onCancelar: () => void;
@@ -24,6 +25,7 @@ export default function ValveControl({
   telecontrolState,
   isOperando,
   impacto,
+  errorMensaje,
   onOperar,
   onAplicar,
   onCancelar,
@@ -60,7 +62,7 @@ export default function ValveControl({
       `Nodos afectados: ${impacto?.nodosAfectados ?? 0}\n` +
       `Delta máximo de presión: ${impacto?.deltaPresionMax ?? 0} mca\n` +
       `Riesgo: ${impacto?.riesgo?.toUpperCase() ?? "DESCONOCIDO"}\n\n` +
-      `Esta acción modifica el MODELO del gemelo digital.`
+      `Telecontrol virtual: el comando queda registrado y auditado; no actúa sobre equipos físicos.`
     );
 
     if (!confirmado) return;
@@ -96,7 +98,11 @@ export default function ValveControl({
         <StatusIndicator
           status={isOpen ? "normal" : "alarm"}
           label={isOpen ? "Abierta" : "Cerrada"}
-          tooltipText={`Presión actual: ${dispositivo.presion_mca.toFixed(1)} mca`}
+          tooltipText={
+            dispositivo.fuenteEstado === "comando"
+              ? "Estado según el último comando ejecutado (telecontrol virtual)"
+              : "Estado inicial según el modelo EPANET activo"
+          }
         />
       </div>
 
@@ -197,7 +203,7 @@ export default function ValveControl({
               }`}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              Confirmar Cambio
+              Aprobar comando
             </button>
 
             {/* Botón Cancelar */}
@@ -210,6 +216,26 @@ export default function ValveControl({
               Cancelar
             </button>
           </div>
+        </div>
+      )}
+
+      {/* ─── Error real (sin resultados inventados) ─── */}
+      {telecontrolState === "error" && (
+        <div className="flex flex-col gap-2 px-3 py-2 rounded-lg bg-status-alarm/10 border border-status-alarm/20" role="alert">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-3.5 w-3.5 text-status-alarm shrink-0" />
+            <span className="text-xs text-status-alarm font-semibold leading-tight">
+              {errorMensaje ?? "La operación no pudo completarse."}
+            </span>
+          </div>
+          <span className="text-xs text-fg-subtle">No se muestran resultados de impacto.</span>
+          <button
+            type="button"
+            onClick={onCancelar}
+            className="self-start px-2 py-1 rounded-md text-xs font-bold border border-fg/10 hover:bg-fg/5 cursor-pointer"
+          >
+            Cerrar
+          </button>
         </div>
       )}
 

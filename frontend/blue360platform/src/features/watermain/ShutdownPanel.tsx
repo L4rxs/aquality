@@ -63,8 +63,12 @@ export default function ShutdownPanel({
     );
     if (!isConfirmed) return;
 
-    const numOrder = `OT-${2000 + Math.floor(Math.random() * 8000)}`;
-    const dateStr = new Date().toLocaleString();
+    // Identificador determinista (fecha-hora + tramo). Es un BORRADOR imprimible:
+    // no se registra en ningún sistema de órdenes, por eso no se inventa un consecutivo.
+    const ahora = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const numOrder = `BORRADOR-${ahora.getFullYear()}${pad(ahora.getMonth() + 1)}${pad(ahora.getDate())}-${pad(ahora.getHours())}${pad(ahora.getMinutes())}-${selectedPipeId}`;
+    const dateStr = ahora.toLocaleString();
 
     const printWindow = window.open("", "_blank");
     if (!printWindow) {

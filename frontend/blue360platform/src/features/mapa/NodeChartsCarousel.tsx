@@ -6,6 +6,7 @@ import ReactECharts from "echarts-for-react";
 import { ChevronLeft, ChevronRight, Activity, TrendingUp, AlertTriangle } from "lucide-react";
 import { useForecast } from "@/hooks/useForecast";
 import { useAnomalias } from "@/hooks/useAnomalias";
+import { useMunicipioActivoId, useSerieNodo } from "@/hooks/useNodosRed";
 import { CHART_THEME } from "@/lib/echarts/theme";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -55,17 +56,18 @@ interface NodeChartsCarouselProps {
 const TABS = [
   { id: "presion", label: "Presión 24 h (simulada)", icon: Activity, color: "#8FB8DE" },
   { id: "demanda", label: "Demanda (N-HiTS)", icon: TrendingUp, color: "#A8AFB7" },
-  { id: "anomalias", label: "Anomalías", icon: AlertTriangle, color: "#F2B233" },
+  { id: "anomalias", label: "Alertas", icon: AlertTriangle, color: "#F2B233" },
 ];
 
-export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCarouselProps) {
+export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) {
   const [activeIndex, setActiveIndex] = useState(0);
 
-  // Datos reales de hooks con staleTime configurado internamente
-  const { data: forecast, isLoading: isLoadingForecast } = useForecast(nodeId);
-  const { data: anomaliasData, isLoading: isLoadingAnomalias } = useAnomalias(1);
+  // Solo datos reales: serie simulada del nodo, predicción N-HiTS y alertas
+  const municipioId = useMunicipioActivoId();
+  const { data: serie = [], isLoading: isLoadingSerie, isError: serieError } = useSerieNodo(nodeId, municipioId, 24);
+  const { data: forecast, isLoading: isLoadingForecast, isError: forecastError } = useForecast(nodeId);
+  const { data: anomaliasData, isLoading: isLoadingAnomalias } = useAnomalias(municipioId);
 
-  // Filtrar o simular datos específicos para este nodo si no hay coincidencia exacta
   const anomaliasNodo = useMemo(() => {
     if (!anomaliasData) return [];
     return anomaliasData.filter((a) => a.nodo_id === nodeId);
@@ -74,10 +76,43 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
   const handlePrev = () => setActiveIndex((prev) => (prev === 0 ? TABS.length - 1 : prev - 1));
   const handleNext = () => setActiveIndex((prev) => (prev === TABS.length - 1 ? 0 : prev + 1));
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // Opciones ECharts (Generación Dinámica)
-  // ─────────────────────────────────────────────────────────────────────────────
-  
+  const presionData = serie
+    .filter((p) => p.presion_mca != null)
+    .map((p) => [new Date(p.timestamp).getTime(), p.presion_mca as number]);
+  const prediccionData = (forecast?.prediccion ?? []).map((p) => [
+    new Date(p.timestamp).getTime(),
+    p.demanda_pred_ls,
+  ]);
+
+  // Alerta → punto sobre la presión simulada de la hora más cercana
+  const anomaliaPuntos = anomaliasNodo
+    .map((a) => {
+      const t = new Date(a.creada_en).getTime();
+      let mejor: number[] | null = null;
+      for (const p of presionData) {
+        if (!mejor || Math.abs(p[0] - t) < Math.abs(mejor[0] - t)) mejor = p;
+      }
+      return mejor && Math.abs(mejor[0] - t) <= 3600000 ? [mejor[0], mejor[1]] : null;
+    })
+    .filter((p): p is number[] => p !== null);
+
+  // Motivo por el que una pestaña no tiene datos (null = hay datos)
+  const vacio = (() => {
+    if (activeIndex === 0) {
+      if (serieError) return "No se pudo cargar la serie de presión del nodo.";
+      if (!isLoadingSerie && presionData.length === 0) return "Sin datos reales disponibles aún: no hay simulaciones guardadas para este nodo.";
+    }
+    if (activeIndex === 1) {
+      if (forecastError) return "No se pudo consultar el pronóstico N-HiTS.";
+      if (!isLoadingForecast && forecast && !forecast.modelo_entrenado) return "Sin datos reales disponibles aún: no hay un modelo N-HiTS entrenado.";
+      if (!isLoadingForecast && prediccionData.length === 0) return "Sin predicción disponible para este nodo.";
+    }
+    if (activeIndex === 2) {
+      if (!isLoadingAnomalias && anomaliasNodo.length === 0) return "Sin anomalías activas registradas para este nodo.";
+    }
+    return null;
+  })();
+
   const getChartOptions = () => {
     const baseOptions = {
       backgroundColor: "transparent",
@@ -85,11 +120,11 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
         trigger: "axis",
         backgroundColor: "rgba(17, 24, 39, 0.9)",
         borderColor: "rgba(255, 255, 255, 0.1)",
-        textStyle: { color: "#E8EAEC", fontSize: 12, },
+        textStyle: { color: "#E8EAEC", fontSize: 12 },
       },
       grid: { top: 30, right: 10, bottom: 20, left: 35, containLabel: false },
       xAxis: {
-        type: "category",
+        type: "time",
         axisLine: { lineStyle: { color: "rgba(255, 255, 255, 0.1)" } },
         axisLabel: { color: "#A8AFB7", fontSize: 12 },
         splitLine: { show: false },
@@ -102,104 +137,49 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
       },
     };
 
-    const presionActual = Number(properties.presion_actual ?? 12.4);
-    const timeAxis = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, "0")}:00`);
+    const lineaPresion = {
+      name: "Presión simulada (mca)",
+      type: "line",
+      data: presionData,
+      smooth: true,
+      symbol: "none",
+      lineStyle: { color: "#8FB8DE", width: 2 },
+    };
 
-    if (activeIndex === 0) {
-      // 1. Gráfica de Presión (Simulada alrededor de la presión actual)
-      const dataPresion = timeAxis.map(() => 
-        Math.max(0, presionActual + (Math.random() * 4 - 2))
-      );
-      return {
-        ...baseOptions,
-        xAxis: { ...baseOptions.xAxis, data: timeAxis },
-        series: [
-          {
-            name: "Presión (mca)",
-            type: "line",
-            data: dataPresion,
-            smooth: true,
-            symbol: "none",
-            lineStyle: { color: "#8FB8DE", width: 2 },
-            areaStyle: {
-              color: {
-                type: "linear",
-                x: 0, y: 0, x2: 0, y2: 1,
-                colorStops: [
-                  { offset: 0, color: "rgba(143,184,222, 0.3)" },
-                  { offset: 1, color: "rgba(143,184,222, 0.01)" },
-                ],
-              },
-            },
-          },
-        ],
-      };
-    }
+    if (activeIndex === 0) return { ...baseOptions, series: [lineaPresion] };
 
     if (activeIndex === 1) {
-      // 2. Gráfica de Demanda (N-HiTS)
-      const forecastSeries = forecast?.prediccion || [];
-      const dataDemanda = forecastSeries.length > 0 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ? forecastSeries.map((d: any) => d.demanda_pred_ls) 
-        : timeAxis.map(() => Math.random() * 5);
-      
       return {
         ...baseOptions,
-        xAxis: { ...baseOptions.xAxis, data: timeAxis },
         series: [
           {
-            name: "Demanda (L/s)",
+            name: "Demanda pronosticada (L/s)",
             type: "bar",
-            data: dataDemanda,
-            itemStyle: {
-              color: {
-                type: "linear",
-                x: 0, y: 0, x2: 0, y2: 1,
-                colorStops: [
-                  { offset: 0, color: "#A8AFB7" },
-                  { offset: 1, color: "rgba(16, 185, 129, 0.2)" },
-                ],
-              },
-              borderRadius: [2, 2, 0, 0],
-            },
+            data: prediccionData,
+            itemStyle: { color: "#A8AFB7", borderRadius: [2, 2, 0, 0] },
           },
         ],
       };
     }
 
-    if (activeIndex === 2) {
-      // 3. Gráfica de Anomalías (STUMPY)
-      const dataBase = timeAxis.map(() => 10 + Math.random() * 5);
-      const scatterData = anomaliasNodo.length > 0 
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        ? anomaliasNodo.map(a => [Math.floor(Math.random() * 24), 10 + Math.random() * 5])
-        : [[12, 14.5], [18, 11.2]]; // Puntos mock
-        
-      return {
-        ...baseOptions,
-        xAxis: { ...baseOptions.xAxis, data: timeAxis },
-        series: [
-          {
-            name: "Línea Base",
-            type: "line",
-            data: dataBase,
-            smooth: true,
-            lineStyle: { color: "rgba(245, 158, 11, 0.3)", width: 1, type: "dashed" },
-            symbol: "none",
-          },
-          {
-            name: "Anomalía STUMPY",
-            type: "scatter",
-            data: scatterData,
-            itemStyle: { color: "#FF4D4D" },
-            symbolSize: 8,
-            emphasis: { scale: true }, // Resuelve el warning de hoverAnimation
-          },
-        ],
-      };
-    }
+    return {
+      ...baseOptions,
+      series: [
+        { ...lineaPresion, lineStyle: { color: "rgba(245, 158, 11, 0.4)", width: 1, type: "dashed" } },
+        {
+          name: "Alerta registrada",
+          type: "scatter",
+          data: anomaliaPuntos,
+          itemStyle: { color: "#FF4D4D" },
+          symbolSize: 8,
+          emphasis: { scale: true },
+        },
+      ],
+    };
   };
+
+  const isLoadingTab =
+    activeIndex === 0 ? isLoadingSerie : activeIndex === 1 ? isLoadingForecast : isLoadingAnomalias;
 
   return (
     <div className="flex flex-col gap-3 bg-surface-base/40 p-4 rounded-lg border border-fg/5 mt-1">
@@ -247,22 +227,28 @@ export default function NodeChartsCarousel({ nodeId, properties }: NodeChartsCar
           {TABS[activeIndex].label}
         </span>
         <span className="text-xs tabular-nums text-fg-subtle">
-          {(isLoadingForecast || isLoadingAnomalias) ? "Sincronizando..." : "Actualizado"}
+          {isLoadingTab ? "Sincronizando..." : vacio ? "Sin datos" : "Datos del servidor"}
         </span>
       </div>
 
       {/* Gráfica ECharts protegida por ErrorBoundary */}
-      <ChartErrorBoundary>
-        <div className="w-full h-48">
-          <ReactECharts theme={CHART_THEME}
-            option={getChartOptions()}
-            style={{ height: "100%", width: "100%" }}
-            opts={{ renderer: "canvas" }} // Regla R5
-            notMerge={true}
-            lazyUpdate={true}
-          />
+      {vacio ? (
+        <div className="w-full h-48 flex items-center justify-center rounded-lg border border-dashed border-fg/10 px-4 text-center">
+          <span className="text-xs text-fg-muted">{vacio}</span>
         </div>
-      </ChartErrorBoundary>
+      ) : (
+        <ChartErrorBoundary>
+          <div className="w-full h-48">
+            <ReactECharts theme={CHART_THEME}
+              option={getChartOptions()}
+              style={{ height: "100%", width: "100%" }}
+              opts={{ renderer: "canvas" }} // Regla R5
+              notMerge={true}
+              lazyUpdate={true}
+            />
+          </div>
+        </ChartErrorBoundary>
+      )}
 
       {/* Indicadores de Puntos (Dots) */}
       <div className="flex justify-center gap-1.5 mt-1">

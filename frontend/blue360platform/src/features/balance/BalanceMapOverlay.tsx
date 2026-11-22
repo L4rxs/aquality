@@ -5,6 +5,7 @@ import React, { useEffect } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useUIStore } from "@/store/uiStore";
 import { useBalanceHidrico } from "@/hooks/useBalanceHidrico";
+import { useCodigoMunicipio } from "@/hooks/useRedes";
 import maplibregl from "maplibre-gl";
 import { toast } from "sonner";
 
@@ -12,16 +13,17 @@ import { toast } from "sonner";
 export default function BalanceMapOverlay() {
   const { mapInstance } = useMapInstanceStore();
   const { activeMunicipioId } = useUIStore();
-  const { data: balance } = useBalanceHidrico(activeMunicipioId);
+  const municipioCodigo = useCodigoMunicipio(activeMunicipioId);
+  const { data: balance } = useBalanceHidrico(municipioCodigo);
 
   useEffect(() => {
-    if (!mapInstance || !mapInstance.style || !balance || !balance.sectores) {
+    // Sin sectores reales (el backend no sectoriza) no se dibujan polígonos
+    if (!mapInstance || !mapInstance.style || !balance || balance.sectores.length === 0) {
       // eslint-disable-next-line react-hooks/immutability
       cleanupLayers();
       return;
     }
 
-    console.log("[BLUE360] Inicializando capas poligonales de sectores en el mapa MVT...");
 
     // ─── 1. Definir los 4 polígonos correspondientes a los sectores en Cereté ───
     const geojson = {

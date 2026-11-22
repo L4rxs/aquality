@@ -82,6 +82,9 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
         header: "Puntaje",
         cell: ({ row }) => {
           const score = row.original.discord_score;
+          if (score == null) {
+            return <span className="text-xs text-fg-subtle" title="El backend aún no persiste el puntaje STUMPY">—</span>;
+          }
           let color = "text-fg"; // < 3
           if (score >= 6) color = "text-status-alarm"; // > 6
           else if (score >= 3) color = "text-status-warning"; // 3 - 6

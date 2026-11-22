@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import { useForecast } from "@/hooks/useForecast";
+import { describeApiError } from "@/lib/api/errors";
 import NodeSelector from "./NodeSelector";
 import ForecastChart from "./ForecastChart";
 import MetricTile from "@/components/scada/MetricTile";
@@ -11,19 +12,18 @@ import { Activity, Brain, ShieldAlert, Cpu } from "lucide-react";
 
 // ForecastPanel — Fase 5 (R13, R23)
 export default function ForecastPanel() {
-  const [selectedNodeId, setSelectedNodeId] = useState<string>("N-101");
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { data, isLoading, isError, refetch } = useForecast(selectedNodeId);
+  // El selector elige el primer nodo real de la red al cargar
+  const [selectedNodeId, setSelectedNodeId] = useState<string>("");
+  const { data, isLoading, isError, error } = useForecast(selectedNodeId);
+  const sinModelo = !!data && !data.modelo_entrenado;
+  const fmt = (v: number | null | undefined, unidad = "") =>
+    v == null ? "—" : `${v}${unidad}`;
 
   // Manejar el cambio de nodo
   const handleNodeChange = (nodeId: string) => {
     setSelectedNodeId(nodeId);
   };
 
-  // Sparkline data dinámico y realista para cada métrica
-  const maeSparkline = [0.42, 0.40, 0.41, 0.39, 0.37, 0.38, 0.36, 0.35, data?.mae_validacion || 0.38];
-  const rmseSparkline = [0.58, 0.56, 0.57, 0.55, 0.53, 0.52, 0.51, 0.49, data?.rmse_validacion || 0.52];
-  const coverageSparkline = [94.5, 95.1, 95.0, 95.6, 95.8, 96.0, 96.1, 96.3, data?.cobertura_ic || 96.2];
 
   return (
     <ModulePanel
@@ -52,7 +52,7 @@ export default function ForecastPanel() {
             <div className="flex flex-col">
               <span className="text-xs font-bold text-fg-muted">Modelo IA Predictivo</span>
               <span className="text-xs text-status-info tabular-nums font-bold">
-                N-HiTS Multi-Rate {data?.modelo_version || "nhits-v2.1"}
+                {data?.modelo_version ?? (sinModelo ? "Sin modelo entrenado" : "—")}
               </span>
             </div>
           </div>
@@ -74,13 +74,25 @@ export default function ForecastPanel() {
               <ShieldAlert className="h-8 w-8 text-status-alarm" />
               <span className="text-xs text-fg font-bold">Error de inferencia de modelo</span>
               <p className="text-xs text-fg-muted text-center max-w-sm">
-                No se pudo conectar con el motor de predicción neural. Verifica la salud del backend.
+                {describeApiError(error)}
               </p>
             </div>
           )}
 
           {/* Gráfico Canvas */}
-          {!isLoading && !isError && data && (
+          {!isLoading && !isError && sinModelo && (
+            <div className="absolute inset-0 flex flex-col justify-center items-center gap-2 z-10 px-6 text-center">
+              <span className="text-xs text-fg font-bold">Sin datos reales disponibles aún</span>
+              <p className="text-xs text-fg-muted max-w-md">
+                No hay un modelo N-HiTS entrenado en el servidor, por lo que no hay predicciones.
+                {data && data.historico.length > 0
+                  ? " Se muestra solo la demanda simulada de las últimas horas."
+                  : ""}
+              </p>
+            </div>
+          )}
+
+          {!isLoading && !isError && data && (data.historico.length > 0 || data.prediccion.length > 0) && (
             <ForecastChart
               historico={data.historico}
               prediccion={data.prediccion}
@@ -94,36 +106,30 @@ export default function ForecastPanel() {
           {/* Métrica 1: MAE */}
           <MetricTile
             title="Error Absoluto Medio (MAE)"
-            value={isLoading ? "..." : data?.mae_validacion || 0.38}
+            value={isLoading ? "..." : fmt(data?.mae_validacion)}
             unit="L/s"
-            delta={-3.8} // Simular optimización respecto al modelo base
             deltaType="negative" // Error más bajo es mejor
             iconName="Activity"
-            sparklineData={maeSparkline}
             className="w-full"
           />
 
           {/* Métrica 2: RMSE */}
           <MetricTile
             title="Error Cuadrático Medio (RMSE)"
-            value={isLoading ? "..." : data?.rmse_validacion || 0.52}
+            value={isLoading ? "..." : fmt(data?.rmse_validacion)}
             unit="L/s"
-            delta={-4.2}
             deltaType="negative" // Error más bajo es mejor
             iconName="Cpu"
-            sparklineData={rmseSparkline}
             className="w-full"
           />
 
           {/* Métrica 3: Cobertura IC 95% */}
           <MetricTile
             title="Cobertura Intervalo 95%"
-            value={isLoading ? "..." : `${data?.cobertura_ic || 96.2}%`}
+            value={isLoading ? "..." : fmt(data?.cobertura_ic, "%")}
             unit=""
-            delta={0.5}
             deltaType="positive" // Cobertura más alta es mejor
             iconName="Brain"
-            sparklineData={coverageSparkline}
             className="w-full"
           />
         </div>
