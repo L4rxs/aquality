@@ -27,6 +27,7 @@ const MODULES = [
   { path: "/escenarios", name: "Escenarios" },
   { path: "/watermain", name: "Cierres" },
   { path: "/telecontrol", name: "Telecontrol" },
+  { path: "/campo", name: "Campo" },
   { path: "/balance", name: "Balance" },
   { path: "/calidad", name: "Calidad" },
   { path: "/reportes", name: "Reportes" },

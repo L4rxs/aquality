@@ -6,6 +6,8 @@ import MapReadout from "./MapReadout";
 import HydraulicMap from "@/features/mapa/HydraulicMap";
 import PropertiesPanel from "@/features/mapa/PropertiesPanel";
 import { RedesMapSync } from "@/hooks/useRedes";
+import ConfianzaLayer from "@/features/confianza/ConfianzaLayer";
+import ConfianzaLegend from "@/features/confianza/ConfianzaLegend";
 
 type Blue360ShellProps = {
   children: React.ReactNode;
@@ -26,6 +28,10 @@ export default function Blue360Shell({ children }: Blue360ShellProps) {
 
         {/* Sincroniza redes del backend al store del mapa (centros reales) */}
         <RedesMapSync />
+
+        {/* Semana 2: capa y leyenda de confianza del modelo (N0–N3) */}
+        <ConfianzaLayer />
+        <ConfianzaLegend />
 
         {/* ── INSPECTOR (siempre montado; aparece acoplado a la derecha al seleccionar) ── */}
         <PropertiesPanel />

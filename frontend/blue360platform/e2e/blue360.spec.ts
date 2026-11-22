@@ -110,7 +110,31 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(page.locator("body")).not.toContainText(/N-101|0\.38 L\/s|96\.2%/);
   });
 
-  test("5. API caída → no se abre la plataforma ni se muestran datos", async ({ page }) => {
+  test("5. campo → lectura de manómetro → medido vs simulado y nivel de confianza", async ({ page }) => {
+    await login(page, "/campo");
+    const nodos = await api<{ features: Array<{ properties: { id: string; tipo: string } }> }>(
+      page,
+      "/red/nodos?municipio_id=1&limit=5000"
+    );
+    const nodo = nodos.features.find((f) => f.properties.tipo === "junction")!.properties.id;
+
+    await page.fill("#campo-nodo", nodo);
+    await page.locator("#campo-nodo-lista").getByRole("option", { name: new RegExp(nodo) }).first().click();
+    await page.fill("#campo-presion", "15,5");
+    // Hora con simulación guardada (la ventana termina en la última hora completa)
+    const d = new Date(Date.now() - 3 * 3600e3);
+    d.setMinutes(10, 0, 0);
+    await page.fill("#campo-fecha", new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
+    await page.fill("#campo-instrumento", "E2E-MAN");
+    await page.getByRole("button", { name: "Registrar y comparar" }).click();
+
+    const res = page.getByTestId("resultado-puntual");
+    await expect(res).toBeVisible();
+    await expect(res).toContainText("Medido");
+    await expect(res.getByTestId("impacto-confianza")).toContainText(/N3 · Validado en campo|Guardada sin comparar/);
+  });
+
+  test("6. API caída → no se abre la plataforma ni se muestran datos", async ({ page }) => {
     await page.route(`${API}/**`, (route) => route.abort("connectionrefused"));
     await page.goto("/telecontrol");
     const alerta = page.getByRole("alert").filter({ hasText: "No fue posible verificar la sesión" });

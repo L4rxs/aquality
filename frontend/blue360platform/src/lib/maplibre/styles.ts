@@ -38,6 +38,19 @@ export const MAP_COLORS = {
   alarm: "#FF4D4D",
 };
 
+// Confianza hidráulica N0–N3 (Semana 2). Sin acento decorativo: la evidencia se
+// codifica con luminancia y forma en grises (N0 contorno vacío, N1 punto gris,
+// N2 punto claro, N3 punto claro con anillo). Solo una validación de campo con
+// |Δ| alto toma color de semáforo (ámbar 2–5 mca, rojo > 5 mca).
+export const CONFIANZA_ESTILO = {
+  0: { fill: "rgba(0,0,0,0)", stroke: "#646C75", radio: 4.5, etiqueta: "N0 · Topología" },
+  1: { fill: "#7A828B", stroke: "#7A828B", radio: 4, etiqueta: "N1 · Simulado" },
+  2: { fill: "#C6CBD1", stroke: "#C6CBD1", radio: 5, etiqueta: "N2 · Calibrado (facturación)" },
+  3: { fill: "#E8EAEC", stroke: "#E8EAEC", radio: 6, etiqueta: "N3 · Validado en campo" },
+} as const;
+export const CONFIANZA_DELTA_ADVERTENCIA_MCA = 2;
+export const CONFIANZA_DELTA_ALARMA_MCA = 5;
+
 // Umbrales de presión en nodos (mca): bajo 10 es alarma, de 10 a 20 advertencia.
 export const PRESION_ALARMA_MCA = 10;
 export const PRESION_ADVERTENCIA_MCA = 20;

@@ -9,6 +9,7 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useAlarmAckStore } from "@/store/alarmAckStore";
 import { useAnomalias } from "@/hooks/useAnomalias";
 import RangeIndicator from "@/components/scada/RangeIndicator";
+import NodoConfianza from "@/features/confianza/NodoConfianza";
 import { PRESION_ALARMA_MCA, PRESION_ADVERTENCIA_MCA } from "@/lib/maplibre/styles";
 import { fmtHour, fmtNum, timeAgo } from "@/lib/format";
 
@@ -167,6 +168,7 @@ export default function PropertiesPanel() {
           <p className="text-fg-muted">Este nodo no tiene lectura de presión.</p>
         ) : null}
 
+        {esNodo && <NodoConfianza nodoId={id} />}
         <h3 className="mt-4 mb-1 font-bold">{esNodo ? "Datos del nodo" : "Datos de la tubería"}</h3>
         <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
           {esNodo ? (

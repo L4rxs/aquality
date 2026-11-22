@@ -239,6 +239,10 @@ export default function MapControls() {
               <span>Nodos y activos</span>
               {activeLayers.includes("nodos") && <Check className="h-4 w-4" aria-hidden />}
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => toggleLayer("confianza")} className="flex cursor-pointer items-center justify-between px-2 py-2">
+              <span>Confianza del modelo</span>
+              {activeLayers.includes("confianza") && <Check className="h-4 w-4" aria-hidden />}
+            </DropdownMenuItem>
             <DropdownMenuSeparator className="bg-line" />
             <div className="px-2 py-1.5 text-fg-muted">Mapa base</div>
             <DropdownMenuItem onClick={() => setBaseMap("dark")} className="flex cursor-pointer items-center justify-between px-2 py-2">

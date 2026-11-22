@@ -47,6 +47,9 @@ type MapState = {
   toggleLayer: (layerId: string) => void;
   setBaseMap: (map: BaseMapType) => void;
   setNetworkId: (id: number | null) => void;
+  // Semana 2: niveles de confianza visibles en la capa "confianza"
+  confianzaNiveles: number[];
+  toggleConfianzaNivel: (nivel: number) => void;
   setActiveNetworkConfig: (config: NetworkConfig | null) => void;
   registerNetworkConfigs: (configs: NetworkConfig[]) => void;
 };
@@ -68,6 +71,13 @@ export const useMapStore = create<MapState>()(
       activeLayers: ["nodos", "tuberias"],
       baseMap: "dark",
       selectedNetworkId: null,
+      confianzaNiveles: [0, 1, 2, 3],
+      toggleConfianzaNivel: (nivel) =>
+        set((state) => ({
+          confianzaNiveles: state.confianzaNiveles.includes(nivel)
+            ? state.confianzaNiveles.filter((n) => n !== nivel)
+            : [...state.confianzaNiveles, nivel].sort(),
+        })),
       activeNetworkConfig: null,
       networkConfigs: { ...NETWORK_CONFIGS },
 

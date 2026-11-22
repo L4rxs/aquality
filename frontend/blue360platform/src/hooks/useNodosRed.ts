@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { useMapStore } from "@/store/mapStore";
 
+export type NivelConfianza = 0 | 1 | 2 | 3;
+
 export type NodoRed = {
   id: string;
   tipo: string;
@@ -9,7 +11,19 @@ export type NodoRed = {
   demanda_base: number | null;
   lat: number | null;
   lon: number | null;
+  // Confianza hidráulica (Semana 2)
+  nivel: NivelConfianza;
+  nivel_confianza: "topologia" | "simulado" | "calibrado_facturacion" | "validado_campo";
+  confianza_calculada: boolean;
+  presion_min_estimada: number | null;
+  presion_max_estimada: number | null;
+  presion_referencia: number | null;
+  hora_referencia: number | null;
+  ultima_validacion: string | null;
+  delta_mca: number | null;
 };
+
+const num = (v: unknown) => (typeof v === "number" ? v : null);
 
 /** Municipio activo, con el mismo criterio que la TopBar (sin selección → red 1). */
 export function useMunicipioActivoId(): number {
@@ -23,7 +37,7 @@ export function useNodosRed(municipioId: number) {
     queryKey: ["nodos-red", municipioId],
     queryFn: async () => {
       const { data } = await apiClient.get("/red/nodos", {
-        params: { municipio_id: municipioId, limit: 1000 },
+        params: { municipio_id: municipioId, limit: 5000 },
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return (data?.features ?? []).map((f: any) => {
@@ -32,10 +46,19 @@ export function useNodosRed(municipioId: number) {
         return {
           id: String(p.id),
           tipo: String(p.tipo ?? "junction"),
-          elevacion: typeof p.elevacion === "number" ? p.elevacion : null,
-          demanda_base: typeof p.demanda_base === "number" ? p.demanda_base : null,
+          elevacion: num(p.elevacion),
+          demanda_base: num(p.demanda_base),
           lon: Array.isArray(c) ? Number(c[0]) : null,
           lat: Array.isArray(c) ? Number(c[1]) : null,
+          nivel: (typeof p.nivel === "number" ? p.nivel : 0) as NivelConfianza,
+          nivel_confianza: p.nivel_confianza ?? "topologia",
+          confianza_calculada: !!p.confianza_calculada,
+          presion_min_estimada: num(p.presion_min_estimada),
+          presion_max_estimada: num(p.presion_max_estimada),
+          presion_referencia: num(p.presion_referencia),
+          hora_referencia: num(p.hora_referencia),
+          ultima_validacion: p.ultima_validacion ?? null,
+          delta_mca: num(p.delta_mca),
         };
       });
     },
