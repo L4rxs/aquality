@@ -58,35 +58,74 @@ def get_all_active_municipalities(conn) -> List[Dict[str, Any]]:
     return results
 
 
+# Zona horaria operativa: los patrones de demanda EPANET (hora 0 = 00:00)
+# se interpretan en hora local de Colombia.
+COL_TZ = timezone(timedelta(hours=-5))
+
+
+class SimulationError(RuntimeError):
+    """Fallo real de simulacion. Se propaga para que Celery lo registre y reintente."""
+
+
+def calcular_ventana(now: datetime, duration_hours: int = 24) -> Dict[str, Any]:
+    """
+    Calcula la ventana movil de resultados alineada con el reloj del patron.
+
+    La ventana termina en la ultima hora completa (nunca en futuro) y cubre
+    `duration_hours` horas: [base, base + duration_hours).
+
+    Para que la hora h del patron EPANET corresponda a la hora h del reloj,
+    la simulacion arranca a las 00:00 del dia de `base` y se extiende
+    `offset_horas + duration_hours` horas. Asi el valor guardado para las
+    07:00 es el de la hora pico 07:00 del patron, no el de una hora arbitraria.
+
+    Returns:
+        dict con: base (datetime aware), epoch (00:00 del dia de base),
+        offset_horas (horas entre epoch y base), duracion_sim_horas.
+    """
+    if now.tzinfo is None:
+        raise ValueError("now debe tener zona horaria")
+    now_local = now.astimezone(COL_TZ)
+    fin = now_local.replace(minute=0, second=0, microsecond=0)
+    base = fin - timedelta(hours=duration_hours)
+    epoch = base.replace(hour=0)
+    offset_horas = int((base - epoch).total_seconds() // 3600)
+    return {
+        "base": base,
+        "epoch": epoch,
+        "offset_horas": offset_horas,
+        "duracion_sim_horas": offset_horas + duration_hours,
+    }
+
+
 def run_simulation(inp_path: str, duration_hours: int = 24) -> Dict[str, Any]:
     """
-    Corre una simulacion EPANET con WNTR
+    Corre una simulacion EPANET con WNTR (periodo extendido, paso de 1 h).
 
     Args:
         inp_path: Ruta al archivo .inp
-        duration_hours: Duracion de la simulacion en horas
+        duration_hours: Duracion total a simular desde t=0 (00:00 del patron)
 
     Returns:
-        Diccionario con los resultados de la simulacion
+        Diccionario con el modelo y los resultados de WNTR.
     """
+    import tempfile
     import wntr
 
     logger.info(f"Cargando modelo desde: {inp_path}")
     wn = wntr.network.WaterNetworkModel(inp_path)
 
-    # Configurar duracion de simulacion
-    simulation_duration = duration_hours * 3600  # Convertir a segundos
-    wn.options.time.duration = simulation_duration
-
-    # Configurar timestep (1 hora = 3600 segundos)
+    wn.options.time.duration = duration_hours * 3600
     wn.options.time.hydraulic_timestep = 3600
     wn.options.time.report_timestep = 3600
 
     logger.info(f"Duracion de simulacion: {duration_hours} horas")
 
-    # Correccion WNTR 1.x: usar EpanetSimulator
-    sim = wntr.sim.EpanetSimulator(wn)
-    results = sim.run_sim()
+    # Archivos temporales de EPANET aislados por ejecucion (por defecto WNTR
+    # escribe temp.inp/.rpt/.bin en el CWD y dos workers se pisarian).
+    with tempfile.TemporaryDirectory(prefix="aq_sim_") as tmpdir:
+        sim = wntr.sim.EpanetSimulator(wn)
+        results = sim.run_sim(file_prefix=os.path.join(tmpdir, "sim"))
 
     logger.info("Simulacion completada exitosamente")
 
@@ -100,47 +139,32 @@ def run_simulation(inp_path: str, duration_hours: int = 24) -> Dict[str, Any]:
 
 def extract_results(results: Any, wn: Any, hour: int) -> List[Dict[str, Any]]:
     """
-    Extrae los resultados de un timestep especifico
+    Extrae los resultados de la hora `hour` (desde t=0) de la simulacion.
 
-    Args:
-        results: Objeto de resultados de WNTR
-        wn: Modelo de red
-        hour: Hora a extraer (0-23)
-
-    Returns:
-        Lista de diccionarios con resultados por nodo
+    Lanza SimulationError si la hora no existe en los resultados: preferimos
+    un fallo visible a guardar ceros silenciosos.
     """
+    presiones = results.node['pressure']
+    demandas = results.node['demand']
+    t = hour * 3600
+
+    if t not in presiones.index:
+        raise SimulationError(
+            f"La hora {hour} (t={t}s) no existe en los resultados de la simulacion"
+        )
+
+    fila_p = presiones.loc[t]
+    fila_d = demandas.loc[t]
+
     registros = []
-
-    try:
-        presiones = results.node['pressure']
-        demandas = results.node['demand']
-
-        # Iterar sobre todos los nodos
-        for nodo_id in presiones.columns:
-            try:
-                presion = float(presiones.iloc[hour][nodo_id])
-            except:
-                presion = 0.0
-
-            try:
-                demanda = float(demandas.iloc[hour][nodo_id]) * 1000  # m3/s -> l/s
-            except:
-                demanda = 0.0
-
-            registro = {
-                'nodo_id': nodo_id,
-                'presion': presion,
-                'demanda': demanda,
-                'calidad': None,
-                'edad_agua': None
-            }
-
-            registros.append(registro)
-
-    except Exception as e:
-        logger.error(f"Error extrayendo resultados: {e}")
-
+    for nodo_id in presiones.columns:
+        registros.append({
+            'nodo_id': nodo_id,
+            'presion': float(fila_p[nodo_id]),
+            'demanda': float(fila_d[nodo_id]) * 1000,  # m3/s -> l/s
+            'calidad': None,
+            'edad_agua': None,
+        })
     return registros
 
 
@@ -152,31 +176,39 @@ def save_results_to_db(
     registros: List[Dict[str, Any]]
 ) -> int:
     """
-    Guarda los resultados de simulacion en la base de datos
+    Guarda (UPSERT) los resultados de una hora en resultados_simulacion.
+
+    ON CONFLICT DO UPDATE: la simulacion mas reciente prevalece. Antes se usaba
+    DO NOTHING, que descartaba 23 de cada 24 horas y dejaba la serie aplanada
+    con el valor de la ultima hora del patron (auditoria R1).
+
+    Los errores NO se silencian: se propagan y la transaccion se revierte.
     """
+    from psycopg2.extras import execute_values
+
+    if not registros:
+        return 0
+
+    filas = [
+        (municipio_id, r['nodo_id'], simulacion_id, timestamp,
+         r['presion'], r['demanda'], r['calidad'], r['edad_agua'])
+        for r in registros
+    ]
     cur = conn.cursor()
-    saved = 0
-
-    for r in registros:
-        try:
-            cur.execute("""
-                INSERT INTO resultados_simulacion
-                (municipio_id, nodo_id, simulacion_id, timestamp,
-                 presion, demanda, calidad, edad_agua)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (municipio_id, nodo_id, timestamp) DO NOTHING
-            """, (
-                municipio_id, r['nodo_id'], simulacion_id, timestamp,
-                r['presion'], r['demanda'], r['calidad'], r['edad_agua']
-            ))
-            saved += 1
-        except Exception as e:
-            logger.debug(f"Error insertando registro para {r['nodo_id']}: {e}")
-            continue
-
-    conn.commit()
-    cur.close()
-    return saved
+    try:
+        execute_values(cur, """
+            INSERT INTO resultados_simulacion
+            (municipio_id, nodo_id, simulacion_id, timestamp,
+             presion, demanda, calidad, edad_agua)
+            VALUES %s
+            ON CONFLICT (municipio_id, nodo_id, timestamp) DO UPDATE SET
+                simulacion_id = EXCLUDED.simulacion_id,
+                presion = EXCLUDED.presion,
+                demanda = EXCLUDED.demanda
+        """, filas, page_size=1000)
+    finally:
+        cur.close()
+    return len(filas)
 
 
 def create_simulation_record(
@@ -187,7 +219,8 @@ def create_simulation_record(
     inp_path: str,
     nodos_simulados: int,
     estado: str = 'completada',
-    error_mensaje: str = None
+    error_mensaje: str = None,
+    engine_version: str = 'desconocida',
 ) -> int:
     """Crea un registro de simulacion en la base de datos"""
     cur = conn.cursor()
@@ -206,11 +239,13 @@ def create_simulation_record(
         nodos_simulados,
         estado,
         error_mensaje,
-        json.dumps({'engine': 'WNTR 1.2.0', 'version': '1.2.0'})
+        json.dumps({'engine': f'WNTR {engine_version}', 'version': engine_version})
     ))
 
     simulacion_id = cur.fetchone()[0]
-    conn.commit()
+    # Sin commit aqui: el registro y sus resultados se confirman juntos en
+    # simulate_municipio (si falla la escritura no queda una simulacion
+    # 'completada' sin datos).
     cur.close()
 
     return simulacion_id
@@ -290,131 +325,107 @@ def check_alertas(conn, municipio_id: int, timestamp: datetime) -> int:
 def simulate_municipio(
     municipio_codigo: str,
     duration_hours: int = 24,
-    test_mode: bool = False
+    test_mode: bool = False,
+    now: Optional[datetime] = None,
 ) -> Dict[str, Any]:
     """
-    Corre simulacion para un municipio especifico
+    Corre la simulacion de un municipio y persiste la ventana movil de 24 h.
+
+    Raises:
+        SimulationError: si falta el .inp, el municipio o falla WNTR/BD.
+            Ya no se devuelve {'success': False}: Celery debe ver el fallo
+            para marcar FAILURE y reintentar (auditoria R5).
     """
-    import wntr
     import psycopg2
+    import wntr
 
     start_time = datetime.now()
     logger.info("=" * 60)
     logger.info(f"SIMULACION PARA: {municipio_codigo}")
-    logger.info(f"Duracion: {duration_hours} horas")
-    logger.info(f"Modo test: {test_mode}")
+    logger.info(f"Duracion: {duration_hours} horas | Modo test: {test_mode}")
     logger.info("=" * 60)
 
     inp_path = get_default_inp_path(municipio_codigo)
-
     if not inp_path.exists():
-        logger.warning(f"Archivo .inp no encontrado: {inp_path}")
-        return {
-            'success': False,
-            'municipio': municipio_codigo,
-            'error': f'Archivo no encontrado: {inp_path}'
-        }
+        raise SimulationError(f"Archivo .inp no encontrado: {inp_path}")
 
-    # Conectar a la base de datos
-    if not test_mode:
-        db_url = get_database_url()
-        conn = psycopg2.connect(db_url)
-        conn.autocommit = False
+    ventana = calcular_ventana(now or datetime.now(COL_TZ), duration_hours)
+    base = ventana["base"]
+    offset = ventana["offset_horas"]
+    logger.info(
+        f"Ventana: {base.isoformat()} +{duration_hours}h "
+        f"(simulacion desde 00:00, offset {offset}h)"
+    )
 
-        muni_id = get_municipio_id(conn, municipio_codigo)
-        if not muni_id:
-            conn.close()
-            return {
-                'success': False,
-                'municipio': municipio_codigo,
-                'error': f'Municipio no encontrado: {municipio_codigo}'
-            }
-    else:
-        conn = None
-        muni_id = 1
-
+    conn = None
     try:
-        sim_result = run_simulation(str(inp_path), duration_hours)
+        if not test_mode:
+            conn = psycopg2.connect(get_database_url())
+            conn.autocommit = False
+            try:
+                muni_id = get_municipio_id(conn, municipio_codigo)
+            except ValueError as e:
+                raise SimulationError(str(e)) from e
+        else:
+            muni_id = 1
+
+        sim_result = run_simulation(str(inp_path), ventana["duracion_sim_horas"])
         wn = sim_result['wn']
         results = sim_result['results']
 
-        # Ventana movil al pasado: termina en la ultima hora completa, nunca en
-        # futuro (anclar a "hoy 00:00" con duraciones >24h generaba timestamps
-        # futuros y el timeline mostraba "hace -120 min").
-        COL_TZ = timezone(timedelta(hours=-5))
-        timestamp = (datetime.now(COL_TZ) - timedelta(hours=duration_hours)).replace(
-            minute=0, second=0, microsecond=0
-        )
-        logger.info(f"Timestamp base de simulacion: {timestamp.isoformat()}")
-
+        simulacion_id = 0
         if not test_mode:
             simulacion_id = create_simulation_record(
-                conn, muni_id, timestamp, duration_hours,
-                str(inp_path), len(wn.junction_name_list)
+                conn, muni_id, base, duration_hours,
+                str(inp_path), len(wn.junction_name_list),
+                engine_version=wntr.__version__,
             )
-        else:
-            simulacion_id = 0
 
         total_registros = 0
-
-        for hour in range(duration_hours):
-            registros = extract_results(results, wn, hour)
-
-            if not test_mode and registros:
-                saved = save_results_to_db(
-                    conn, muni_id, simulacion_id,
-                    timestamp + timedelta(hours=hour),
-                    registros
+        for h in range(duration_hours):
+            registros = extract_results(results, wn, offset + h)
+            if not test_mode:
+                total_registros += save_results_to_db(
+                    conn, muni_id, simulacion_id, base + timedelta(hours=h), registros
                 )
-                total_registros += saved
 
         alertas = 0
         if not test_mode:
-            alertas = check_alertas(conn, muni_id, timestamp)
+            alertas = check_alertas(conn, muni_id, base)
+            conn.commit()
 
         elapsed = (datetime.now() - start_time).total_seconds()
-
         result = {
             'success': True,
             'municipio': municipio_codigo,
             'municipio_id': muni_id,
+            'simulacion_id': simulacion_id,
             'nodos': len(wn.junction_name_list),
             'registros': total_registros,
             'alertas': alertas,
             'duracion': duration_hours,
+            'ventana_inicio': base.isoformat(),
             'tiempo_segundos': round(elapsed, 2),
-            'test_mode': test_mode
+            'test_mode': test_mode,
         }
-
-        if not test_mode:
-            conn.commit()
-
-        logger.info("=" * 60)
-        logger.info("SIMULACION COMPLETADA")
-        logger.info(f"Nodos: {result['nodos']}")
-        logger.info(f"Registros: {result['registros']}")
-        logger.info(f"Alertas: {result['alertas']}")
-        logger.info(f"Tiempo: {elapsed:.2f} segundos")
-        logger.info("=" * 60)
-
+        logger.info(
+            f"SIMULACION COMPLETADA: nodos={result['nodos']} "
+            f"registros={result['registros']} alertas={alertas} t={elapsed:.2f}s"
+        )
         return result
 
-    except Exception as e:
-        logger.error(f"Error en simulacion: {e}")
-
+    except SimulationError:
         if conn:
             conn.rollback()
-
-        return {
-            'success': False,
-            'municipio': municipio_codigo,
-            'error': str(e)
-        }
-
+        raise
+    except Exception as e:
+        logger.error(f"Error en simulacion de {municipio_codigo}: {e}", exc_info=True)
+        if conn:
+            conn.rollback()
+        raise SimulationError(f"Simulacion de {municipio_codigo} fallo: {e}") from e
     finally:
         if conn:
             conn.close()
-            logger.info("Conexion a base de datos cerrada")
 
 
 def simulate_all(duration_hours: int = 24, test_mode: bool = False) -> List[Dict[str, Any]]:
