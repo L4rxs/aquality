@@ -401,8 +401,9 @@ def _aplicar_modificacion(
         # WNTR 1.x: demand_timeseries_list[0].base_value (público, NO _base_value)
         tsl = getattr(nodo, "demand_timeseries_list", None)
         if tsl and len(tsl) > 0:
+            # base_value está en m3/s (SI de WNTR); demanda_ls llega en L/s
             actual = float(tsl[0].base_value)
-            tsl[0].base_value = actual + nueva_dem
+            tsl[0].base_value = actual + nueva_dem / 1000.0
         else:
             logger.warning(
                 "[ESC MOD] Nodo %s sin demand_timeseries_list. Saltando.", elem_id

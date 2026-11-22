@@ -21,12 +21,15 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import text
 import hashlib
+import logging
 import wntr
 from fastapi.responses import FileResponse
 from pathlib import Path
 from sqlalchemy.orm import Session
 from api.deps import get_db
 from api.core.security import get_current_user, require_role
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/red", tags=["Red Hidráulica"])
 
@@ -170,10 +173,35 @@ def get_nodo_detalle(
     }
 
 
+def _estados_iniciales_enlaces(codigos: set) -> dict:
+    """{(codigo_municipio, link_id): 'open'|'closed'} desde el .inp activo."""
+    from wntr.network import LinkStatus
+
+    estados: dict = {}
+    raiz = Path(__file__).resolve().parent.parent.parent.parent / "epanet" / "modelos"
+    for codigo in codigos:
+        inp = raiz / codigo / "red_activa.inp"
+        if not inp.exists():
+            continue
+        try:
+            wn = wntr.network.WaterNetworkModel(str(inp))
+        except Exception as e:  # modelo corrupto: no inventar estados
+            logger.warning("No se pudo leer %s para estados de enlaces: %s", inp, e)
+            continue
+        for name in list(wn.valve_name_list) + list(wn.pump_name_list):
+            st = wn.get_link(name).initial_status
+            estados[(codigo, name)] = "closed" if st == LinkStatus.Closed else "open"
+    return estados
+
+
 @router.get("/tuberias", response_model=dict)
 def get_tuberias(
     municipio_id: Optional[int] = Query(None),
     material: Optional[str] = Query(None, description="Filtrar por material (PVC, Hierro, etc.)"),
+    tipo: Optional[str] = Query(
+        None,
+        description="Filtrar por tipo de enlace, separado por comas: pipe, valve, pump",
+    ),
     limit: int = Query(100, ge=1, le=1000),
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
@@ -200,33 +228,47 @@ def get_tuberias(
             t.longitud_m,
             t.material,
             t.rugosidad,
+            t.tipo,
+            t.municipio_id,
+            m.codigo as municipio_codigo,
             ST_AsGeoJSON(t.geom)::json as geometry,
             ni.id as nodo_inicio_nombre,
             nf.id as nodo_fin_nombre
         FROM tuberias t
-        LEFT JOIN nodos ni ON t.nodo_inicio = ni.id
-        LEFT JOIN nodos nf ON t.nodo_fin = nf.id
+        JOIN municipios m ON m.id = t.municipio_id
+        LEFT JOIN nodos ni ON ni.municipio_id = t.municipio_id AND t.nodo_inicio = ni.id
+        LEFT JOIN nodos nf ON nf.municipio_id = t.municipio_id AND t.nodo_fin = nf.id
         WHERE t.activo = true
     """
     
     params = {"limit": limit}
     
     if municipio_id:
-        # Tuberías are linked to municipios somehow? Wait, usually we join through nodes. 
-        # For now, following the query structure from the user, but `t.municipio_id` might not exist.
-        # Actually in Fase 1 it might not exist on `tuberias` table, but we will leave the code as requested.
-        # Let's check table definition first to be sure or just write it as requested.
         query += " AND t.municipio_id = :mid"
         params["mid"] = municipio_id
     
     if material:
         query += " AND UPPER(t.material) LIKE UPPER(:mat)"
         params["mat"] = f"%{material}%"
+
+    tipos = [x.strip().lower() for x in tipo.split(",")] if tipo else []
+    if tipos:
+        invalidos = set(tipos) - {"pipe", "valve", "pump"}
+        if invalidos:
+            raise HTTPException(status_code=400, detail=f"Tipos inválidos: {sorted(invalidos)}")
+        query += " AND t.tipo = ANY(:tipos)"
+        params["tipos"] = tipos
     
     query += " ORDER BY t.id LIMIT :limit"
     
     rows = db.execute(text(query), params).fetchall()
-    
+
+    # Estado inicial REAL (OPEN/CLOSED) de válvulas y bombas, leído del .inp
+    # activo con WNTR. La BD no lo guarda; nunca se inventa.
+    estados = _estados_iniciales_enlaces(
+        {r.municipio_codigo for r in rows if r.tipo in ("valve", "pump")}
+    )
+
     features = []
     for row in rows:
         features.append({
@@ -241,7 +283,10 @@ def get_tuberias(
                 "material": row.material,
                 "rugosidad": float(row.rugosidad) if row.rugosidad else None,
                 "nodo_inicio_nombre": row.nodo_inicio_nombre,
-                "nodo_fin_nombre": row.nodo_fin_nombre
+                "nodo_fin_nombre": row.nodo_fin_nombre,
+                "tipo": row.tipo,
+                "municipio_id": row.municipio_id,
+                "estado_inicial": estados.get((row.municipio_codigo, row.id)),
             }
         })
     

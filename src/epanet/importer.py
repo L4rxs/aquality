@@ -194,15 +194,12 @@ def import_tuberias(wn, conn, municipio_id: int) -> int:
             link = wn.get_link(nombre)
 
             # Tipo de enlace
-            link_type = type(link).__name__.lower()
-            if link_type == 'pipe':
-                tipo = 'pipe'
-            elif link_type == 'valve':
-                tipo = 'valve'
-            elif link_type == 'pump':
-                tipo = 'pump'
-            else:
-                tipo = 'pipe'  # Por defecto
+            # link_type ('Pipe'|'Valve'|'Pump') es la categoria EPANET. Antes se
+            # usaba el nombre de clase (PowerPump, HeadPump, PRValve...), que
+            # nunca coincidia con 'pump'/'valve' y todo quedaba como 'pipe'.
+            tipo = str(link.link_type).lower()
+            if tipo not in ('pipe', 'valve', 'pump'):
+                raise ValueError(f"Tipo de enlace desconocido: {link.link_type}")
 
             # Nodos de conexion
             nodo_inicio = link.start_node_name
@@ -259,6 +256,10 @@ def import_tuberias(wn, conn, municipio_id: int) -> int:
                     nodo_fin = EXCLUDED.nodo_fin,
                     longitud_m = EXCLUDED.longitud_m,
                     diametro_mm = EXCLUDED.diametro_mm,
+                    diametro_pulgadas = EXCLUDED.diametro_pulgadas,
+                    material = EXCLUDED.material,
+                    rugosidad = EXCLUDED.rugosidad,
+                    tipo = EXCLUDED.tipo,
                     geom = EXCLUDED.geom
             """, (
                 nombre, municipio_id, nodo_inicio, nodo_fin,
