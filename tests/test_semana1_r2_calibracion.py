@@ -101,11 +101,15 @@ class TestValidacionContraMediciones:
     @pytest.fixture
     def municipio_cerete(self, db):
         mid = db.execute(text("SELECT id FROM municipios WHERE codigo='cerete'")).scalar()
+        # Fuentes de "mediciones" de la validación: telemetría y campo (Semana 2)
         db.execute(text("DELETE FROM telemetria_promedios WHERE municipio_id = :m"), {"m": mid})
+        db.execute(text("DELETE FROM mediciones_campo WHERE municipio_id = :m"), {"m": mid})
         db.commit()
         yield mid
         db.rollback()
+        # Fuentes de "mediciones" de la validación: telemetría y campo (Semana 2)
         db.execute(text("DELETE FROM telemetria_promedios WHERE municipio_id = :m"), {"m": mid})
+        db.execute(text("DELETE FROM mediciones_campo WHERE municipio_id = :m"), {"m": mid})
         db.execute(text("""
             DELETE FROM calibraciones WHERE municipio_id = :m AND periodo_ano = 1999
         """), {"m": mid})

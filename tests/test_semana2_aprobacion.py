@@ -30,8 +30,16 @@ CSV = (
 
 
 @pytest.fixture
-def subir_calibracion(client, admin_token, calibracion_aislada, db):
-    """Sube el CSV por la API; el pipeline corre en este proceso. Devuelve la fila."""
+def subir_calibracion(client, admin_token, calibracion_aislada, db, monkeypatch):
+    """
+    Sube el CSV por la API; el pipeline corre en este proceso. Devuelve la fila.
+
+    Sin mediciones de campo/telemetría (independiente del estado de la BD):
+    estos tests verifican el flujo candidato → aprobación de una calibración
+    'calibrado_solo_facturacion'. La validación con mediciones está cubierta
+    en test_semana1_r2_calibracion.py.
+    """
+    monkeypatch.setattr(cal, "_obtener_mediciones_presion", lambda db, municipio_id, dias=30: {})
     creadas = []
 
     def _subir():
