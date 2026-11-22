@@ -3,7 +3,7 @@ Módulo: Security (Autenticación JWT y Hashing)
 Autor: BlueMetrics Agent [Fase 2B - Seguridad Core]
 Fecha: 2025-01-15
 Versión: 2.0.0
-Dependencias: python-jose, passlib, bcrypt, pydantic
+Dependencias: PyJWT, bcrypt, pydantic
 
 Descripción:
   Funciones criptográficas para autenticación JWT y manejo de contraseñas.
@@ -36,10 +36,11 @@ Descripción:
 """
 
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
-from jose import JWTError, jwt
-from passlib.context import CryptContext
+import bcrypt
+import jwt
+from jwt import PyJWTError
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
@@ -63,10 +64,17 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_HOURS = 24
 
 # Contexto para hashing (bcrypt con cost=12 por defecto)
-pwd_context = CryptContext(
-    schemes=["bcrypt"],
-    deprecated="auto"
-)
+# bcrypt directo (sin passlib, abandonado e incompatible con bcrypt>=4.1).
+# Los hashes $2a$/$2b$ generados antes por passlib siguen siendo válidos.
+BCRYPT_ROUNDS = 12
+# bcrypt solo usa los primeros 72 bytes; passlib truncaba en silencio y
+# bcrypt>=5 lanza ValueError. Truncamos igual que antes para no romper
+# contraseñas existentes.
+_BCRYPT_MAX_BYTES = 72
+
+
+def _pwd_bytes(plain_password: str) -> bytes:
+    return plain_password.encode("utf-8")[:_BCRYPT_MAX_BYTES]
 
 # Scheme OAuth2 para extraer token del header Authorization: Bearer <token>
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
@@ -96,7 +104,7 @@ def hash_password(plain_password: str) -> str:
         Cost=12 es balance seguridad/rendimiento recomendado para 2025.
         Cada llamada genera hash diferente mêmeo para mismo password (por salt).
     """
-    return pwd_context.hash(plain_password)
+    return bcrypt.hashpw(_pwd_bytes(plain_password), bcrypt.gensalt(rounds=BCRYPT_ROUNDS)).decode("utf-8")
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -118,7 +126,13 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         >>> if verify_password("input", stored_hash):
         ...     print("Acceso concedido")
     """
-    return pwd_context.verify(plain_password, hashed_password)
+    if not hashed_password:
+        return False
+    try:
+        return bcrypt.checkpw(_pwd_bytes(plain_password), hashed_password.encode("utf-8"))
+    except ValueError:
+        # Hash con formato inválido / no bcrypt
+        return False
 
 
 # =============================================================================
@@ -154,12 +168,12 @@ def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta]
     
     # Calcular fecha expiración
     if expires_delta:
-        expire = datetime.utcnow() + expires_delta
+        expire = datetime.now(timezone.utc) + expires_delta
     else:
-        expire = datetime.utcnow() + timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS)
+        expire = datetime.now(timezone.utc) + timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS)
     
     # Agregar claims estándar JWT
-    to_encode.update({"exp": expire, "iat": datetime.utcnow()})
+    to_encode.update({"exp": expire, "iat": datetime.now(timezone.utc)})
     
     # Codificar token
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
@@ -196,7 +210,7 @@ def decode_token(token: str) -> Dict[str, Any]:
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         return payload
-    except JWTError as e:
+    except PyJWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token inválido o expirado",
