@@ -32,6 +32,11 @@
 #   RESPALDO_AVISO_URL               URL a la que se hace GET al terminar bien
 #                                    (p. ej. monitor push de Uptime Kuma)
 #   RESPALDO_TMP                     carpeta de trabajo (por defecto /tmp)
+#   COMPOSE_FILE               archivos de compose separados por ':'
+#                              (por defecto docker-compose.prod.yml; nunca
+#                              el docker-compose.yml de desarrollo)
+#   COMPOSE_PROJECT_NAME       proyecto (por defecto el `name:` del compose,
+#                              `aquality`)
 #
 # Uso (desde la raíz del repositorio desplegado):
 #   scripts/respaldo.sh
@@ -67,8 +72,10 @@ case "$DESTINO" in
   *) falla "RESPALDO_DESTINO debe ser local:/ruta/absoluta o s3://bucket/prefijo (es '$DESTINO')" ;;
 esac
 
-docker compose ps --status running --services | grep -qx postgres \
-  || falla "postgres no está corriendo en el proyecto de compose (${COMPOSE_PROJECT_NAME:-aquality})"
+validar_compose
+PROYECTO="$(proyecto_compose)"
+dc ps --status running --services | grep -qx postgres \
+  || falla "postgres no está corriendo en el proyecto de compose ($PROYECTO)"
 
 NOMBRE="aquality_$(date -u +%Y%m%dT%H%M%SZ)"
 umask 077
@@ -84,7 +91,7 @@ en_api python -m scripts.respaldo manifiesto > "$D/manifiesto_bd.json"
 
 # ── 2. Base de datos ──────────────────────────────────────────
 info "pg_dump de la base"
-docker compose exec -T postgres sh -c 'exec pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$D/db.dump"
+dc exec -T postgres sh -c 'exec pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$D/db.dump"
 [[ -s "$D/db.dump" ]] || falla "pg_dump no produjo datos"
 
 # ── 3. Volúmenes de archivos ──────────────────────────────────
@@ -93,7 +100,7 @@ en_api tar -C /app -cf - "${CARPETAS[@]}" | gzip -6 > "$D/archivos.tar.gz"
 
 # ── 4. Manifiesto final: base + SHA-256 de cada archivo ───────
 CODIGO="$(git -C "$RAIZ_REPO" rev-parse --short HEAD 2>/dev/null || echo desconocido)"
-python3 - "$D" "$NOMBRE" "$CODIGO" "${COMPOSE_PROJECT_NAME:-aquality}" <<'PY'
+python3 - "$D" "$NOMBRE" "$CODIGO" "$PROYECTO" <<'PY'
 import hashlib, json, sys, tarfile
 from datetime import datetime, timezone
 d, nombre, codigo, proyecto = sys.argv[1:5]

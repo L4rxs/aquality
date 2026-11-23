@@ -43,7 +43,7 @@ apagar() {
   if [[ "${PRUEBA_CONSERVAR:-0}" == "1" ]]; then
     info "Entorno conservado: COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME COMPOSE_FILE=$COMPOSE_FILE"
   else
-    docker compose down -v --remove-orphans >/dev/null 2>&1 || true
+    dc down -v --remove-orphans >/dev/null 2>&1 || true
   fi
 }
 trap apagar EXIT

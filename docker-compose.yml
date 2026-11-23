@@ -52,7 +52,9 @@ services:
     networks:
       - bluemetrics-net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bmuser} -d ${POSTGRES_DB:-bluemetrics}"]
+      # Por TCP (127.0.0.1): durante la inicialización de un volumen nuevo el
+      # servidor temporal solo escucha en el socket (ver docker-compose.prod.yml).
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-bmuser} -d ${POSTGRES_DB:-bluemetrics}"]
       interval: 10s
       timeout: 5s
       retries: 5

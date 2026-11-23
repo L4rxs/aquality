@@ -38,6 +38,11 @@
 #   RESTORE_INFORME_DIR        si se define, copia ahí manifiesto.json y
 #                              verificacion.json
 #   RESTORE_ESPERA_S           espera máxima de la API (300 s)
+#   COMPOSE_FILE               archivos de compose separados por ':'
+#                              (por defecto docker-compose.prod.yml; nunca
+#                              el docker-compose.yml de desarrollo)
+#   COMPOSE_PROJECT_NAME       proyecto (por defecto el `name:` del compose,
+#                              `aquality`)
 # ═══════════════════════════════════════════════════════════════
 set -euo pipefail
 # shellcheck source=scripts/lib_respaldo.sh
@@ -114,8 +119,10 @@ if [[ -n "$desconocidas" ]]; then
   info "AVISO: migraciones desconocidas aceptadas con --forzar: $desconocidas"
 fi
 
+validar_compose
+
 # ── Confirmación ──────────────────────────────────────────────
-PROYECTO="${COMPOSE_PROJECT_NAME:-aquality}"
+PROYECTO="$(proyecto_compose)"
 if [[ $SI -ne 1 ]]; then
   echo "Se REEMPLAZARÁN la base y los volúmenes de archivos del proyecto '$PROYECTO' por el respaldo $NOMBRE." >&2
   echo "Todas las sesiones se cerrarán y las tareas en cola se descartarán." >&2
@@ -124,17 +131,17 @@ if [[ $SI -ne 1 ]]; then
 fi
 
 # ── 3. Detener todo menos postgres y redis ────────────────────
-corriendo=$(docker compose ps --status running --services | grep -vxE 'postgres|redis' || true)
+corriendo=$(dc ps --status running --services | grep -vxE 'postgres|redis' || true)
 if [[ -n "$corriendo" ]]; then
   info "Deteniendo: $(echo "$corriendo" | tr '\n' ' ')"
   # shellcheck disable=SC2086
-  docker compose stop $corriendo >/dev/null
+  dc stop $corriendo >/dev/null
 fi
-docker compose up -d --no-deps postgres redis >/dev/null
+dc up -d --no-deps postgres redis >/dev/null
 # Por TCP: en un volumen nuevo, la imagen inicializa la base con un servidor
 # temporal que solo escucha en el socket y luego lo reinicia; por el socket
 # pg_isready diría "listo" antes de tiempo.
-listo() { docker compose exec -T postgres sh -c 'pg_isready -q -h 127.0.0.1 -U "$POSTGRES_USER" -d postgres'; }
+listo() { dc exec -T postgres sh -c 'pg_isready -q -h 127.0.0.1 -U "$POSTGRES_USER" -d postgres'; }
 for _ in $(seq 1 90); do
   listo && break
   sleep 2
@@ -143,28 +150,28 @@ listo || falla "postgres no responde"
 
 # ── 4. Base de datos ──────────────────────────────────────────
 info "Restaurando la base (pg_restore en una sola transacción)"
-docker compose exec -T postgres sh -c '
+dc exec -T postgres sh -c '
   set -e
   dropdb -U "$POSTGRES_USER" --if-exists --force "$POSTGRES_DB"
   createdb -U "$POSTGRES_USER" -O "$POSTGRES_USER" "$POSTGRES_DB"'
-docker compose exec -T postgres sh -c \
+dc exec -T postgres sh -c \
   'exec pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-privileges --exit-on-error --single-transaction' \
   < "$D/db.dump"
 
 # ── 5. Redis ──────────────────────────────────────────────────
 info "Redis: FLUSHALL (sesiones, bloqueos y colas del estado descartado)"
-docker compose exec -T redis redis-cli FLUSHALL >/dev/null
+dc exec -T redis redis-cli FLUSHALL >/dev/null
 
 # ── 6. Archivos ───────────────────────────────────────────────
 info "Restaurando archivos: ${CARPETAS[*]}"
-docker compose run --rm --no-deps -T --entrypoint sh api -c '
+dc run --rm --no-deps -T --entrypoint sh api -c '
   set -e
   for d in "$@"; do mkdir -p "/app/$d"; find "/app/$d" -mindepth 1 -delete; done
   tar -xzf - -C /app' sh "${CARPETAS[@]}" < "$D/archivos.tar.gz"
 
 # ── 7. Tareas que quedaron abiertas en el respaldo ────────────
 info "Post-restauración: tareas abiertas del respaldo → error explícito"
-docker compose run --rm --no-deps -T api python -m scripts.respaldo post-restauracion --respaldo "$NOMBRE" >&2
+dc run --rm --no-deps -T api python -m scripts.respaldo post-restauracion --respaldo "$NOMBRE" >&2
 
 if [[ -n "${RESTORE_INFORME_DIR:-}" ]]; then
   mkdir -p "$RESTORE_INFORME_DIR"
@@ -173,16 +180,17 @@ fi
 
 if [[ $ARRANCAR -ne 1 ]]; then
   info "Restauración lista sin arrancar. Para levantar y verificar:"
-  info "  docker compose up -d && docker compose exec -T api python -m scripts.respaldo verificar --url-api http://localhost:8000"
+  info "  docker compose -f ${COMPOSE_FILE//:/ -f } up -d"
+  info "  docker compose -f ${COMPOSE_FILE//:/ -f } exec -T api python -m scripts.respaldo verificar --url-api http://localhost:8000"
   exit 0
 fi
 
 # ── 8. Levantar y verificar ───────────────────────────────────
 info "Levantando el compose (el init aplica migraciones pendientes)"
-docker compose up -d >/dev/null
+dc up -d >/dev/null
 ESPERA="${RESTORE_ESPERA_S:-300}"
 for _ in $(seq 1 $((ESPERA / 5))); do
-  docker compose exec -T api python -c \
+  dc exec -T api python -c \
     "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)" \
     >/dev/null 2>&1 && break
   sleep 5
@@ -190,7 +198,7 @@ done
 
 info "Verificando SHA-256 de dictámenes, reportes y archivos, y la verificación pública"
 set +e
-docker compose exec -T api python -m scripts.respaldo verificar --manifiesto - --url-api http://localhost:8000 \
+dc exec -T api python -m scripts.respaldo verificar --manifiesto - --url-api http://localhost:8000 \
   < "$D/manifiesto.json" > "$DIR_TRABAJO/verificacion.json"
 rc=$?
 set -e

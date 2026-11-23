@@ -29,6 +29,7 @@ import hashlib
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 
 from sqlalchemy import text
@@ -199,12 +200,42 @@ def _recalcular_confianza() -> None:
     log.info("Confianza recalculada en %d redes", len(ids))
 
 
+def esperar_base(intentos: int | None = None, pausa_s: float | None = None) -> None:
+    """
+    Espera a que la base acepte conexiones por TCP, con un límite.
+
+    Con un volumen nuevo, la imagen de Postgres inicializa la base con un
+    servidor temporal que solo escucha en el socket y después lo reinicia. Si
+    el healthcheck pasara en ese momento, la primera conexión por TCP fallaría
+    con "Connection refused" (F0.5). El healthcheck del compose ya comprueba
+    por TCP; este reintento acotado cubre el resto de carreras de arranque.
+    """
+    intentos = intentos or int(os.getenv("INIT_DB_INTENTOS", "30"))
+    pausa_s = pausa_s if pausa_s is not None else float(os.getenv("INIT_DB_PAUSA_S", "2"))
+    ultimo: Exception | None = None
+    for n in range(1, intentos + 1):
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            if n > 1:
+                log.info("Base disponible después de %d intentos", n)
+            return
+        except Exception as exc:  # OperationalError de psycopg2 envuelto por SQLAlchemy
+            ultimo = exc
+            log.warning("Base no disponible (intento %d/%d): %s", n, intentos,
+                        str(exc).strip().splitlines()[0] if str(exc).strip() else exc)
+            engine.dispose()
+            time.sleep(pausa_s)
+    raise RuntimeError(f"La base no respondió después de {intentos} intentos: {ultimo}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     parser.add_argument("--solo-esquema", action="store_true", help="Solo aplica sql/")
     parser.add_argument("--sin-simular", action="store_true", help="Importa redes sin simular")
     args = parser.parse_args()
 
+    esperar_base()
     aplicar_esquema()
     if args.solo_esquema:
         return 0

@@ -1,0 +1,14 @@
+# ═══════════════════════════════════════════════════════════════
+# Aquality — Publicar Postgres en el host (opcional, diagnóstico)
+# ═══════════════════════════════════════════════════════════════
+# docker-compose.prod.yml no publica Postgres: nada lo necesita y el 5432
+# del host suele estar ocupado (F0.5). Para conectarse con psql desde el
+# host, sumar este archivo:
+#   docker compose -f docker-compose.prod.yml -f scripts/compose.postgres-host.yml up -d postgres
+#   psql -h 127.0.0.1 -p "${PUERTO_POSTGRES:-5432}" -U "$POSTGRES_USER" "$POSTGRES_DB"
+# Solo escucha en 127.0.0.1.
+# ═══════════════════════════════════════════════════════════════
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${PUERTO_POSTGRES:-5432}:5432"

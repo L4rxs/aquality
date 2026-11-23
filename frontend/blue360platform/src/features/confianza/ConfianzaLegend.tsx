@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { useMapStore } from "@/store/mapStore";
 import { useMunicipioActivoId } from "@/hooks/useNodosRed";
@@ -45,8 +46,12 @@ export default function ConfianzaLegend() {
   const toggleNivel = useMapStore((s) => s.toggleConfianzaNivel);
   const municipioId = useMunicipioActivoId();
   const { data, isLoading, error } = useResumenConfianza(municipioId);
+  const pathname = usePathname();
 
-  if (!activa) return null;
+  // Solo en /mapa: el mapa y la capa viven en el cascarón y la capa sigue
+  // activa al cambiar de ruta, pero el panel taparía los paneles de las otras
+  // herramientas (en /auditoria cubría los resultados, F0.5).
+  if (!activa || !(pathname === "/mapa" || pathname?.startsWith("/mapa/"))) return null;
 
   return (
     <section

@@ -98,7 +98,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 
 | Fase | Tema | Depende de | Estado | Rama | Commit |
 |---|---|---|---|---|---|
-| F0.5 | Verificación en el PC del usuario (no es código) | F7 | pendiente | | |
+| F0.5 | Verificación en el PC del usuario (no es código) | F7 | hecha | —, verificación local sin commit | `817c5a2` (verificado) |
 | F1 | Producción desplegable (imágenes, compose, configuración del frontend) | — | hecha | `fase/F01-produccion-desplegable` | `8e964e2` |
 | F2 | Seguridad de acceso | F1 | hecha | `fase/F02-seguridad-acceso` | `4a56b53` |
 | F3 | Celery robusto | F1 | hecha | `fase/F03-celery-robusto` | `a3b7982` |
@@ -353,6 +353,8 @@ Y la imagen de la API pesa menos de 1 GB.
 
   El proveedor se elige por configuración, sin tocar código (requisito de F20 y F21).
   - Los dictámenes y reportes van con bloqueo de objeto (inmutables).
+  - **Fuente del servidor S3 local (hallazgo de F0.5):** la imagen `minio/minio` ya no está en Docker Hub y `quay.io/minio/minio` pide autenticación. Antes de depender de MinIO hay que elegir una fuente confiable (imagen propia construida desde el código fuente con su versión, o un registro con acceso garantizado) o una alternativa compatible con S3 con versión fijada por digest (por ejemplo SeaweedFS o Garage), y probar con ella el bloqueo de objetos.
+- **Rendimiento de `/auditoria` (hallazgo de F0.5):** al reabrir un proyecto, los hallazgos tardan unos 5–12 s en dibujarse en el mapa. Medir dónde se va el tiempo (consulta, GeoJSON o MapLibre) y vigilarlo aquí y en F13.
 - la confianza N2 y las mediciones referencian `modelo_version_id`; recargar una red invalida su N2;
 - eliminar el parche de rutas Windows de `src/api/tasks/calibration.py:28-31`.
 
@@ -401,6 +403,8 @@ Y la imagen de la API pesa menos de 1 GB.
   4. retirar las vistas de compatibilidad.
 
   Es la fase más grande: si no cabe en un chat, divídela así y registra el avance en la sección 5.
+
+**Vigilar (hallazgo de F0.5):** al reabrir un proyecto en `/auditoria`, los hallazgos tardan unos 5–12 s en dibujarse en el mapa. El renombre y RLS no deben empeorarlo; medirlo antes y después.
 
 **Hecho cuando:**
 - `grep -ri municipio src/ frontend/blue360platform/src` solo devuelve los alias obsoletos documentados;
@@ -468,6 +472,9 @@ Revisar la licencia para el caso SaaS.
 
 **Alcance:**
 - **Requisitos documentados:** servidor o VM **Linux** (Ubuntu LTS o RHEL), Docker Engine, CPU, RAM y disco por tamaño de red, y puertos. Los servidores Windows se atienden con una VM Linux; no se da soporte a Docker sobre Windows Server.
+  - **RAM (dato de F0.5):** el despliegue completo corrió en una VM de 8 CPU y 3,8 GiB, y el simulacro de restauración (dos despliegues a la vez, unos 6 GB libres según la guía) pasó justo. Recomendar **8 GB como mínimo** para producción con simulacros mensuales en la misma máquina, y 4 GB solo sin simulacro ni perfil `ml`. Medir el pico real con v9 antes de publicar la tabla.
+  - **Puertos:** los de diagnóstico se publican solo en `127.0.0.1` y se cambian por variable (`PUERTO_*`, desde F4); Postgres no se publica.
+- **Almacenamiento S3 local:** usar la fuente de MinIO, o la alternativa compatible con S3, que se elija en F11 (la imagen `minio/minio` ya no está en Docker Hub y `quay.io` pide autenticación; hallazgo de F0.5). El paquete sin Internet debe llevar esa imagen fijada por digest.
 - **Instalación sin Internet:**
   - paquete con las imágenes (`docker save`) firmadas (cosign) y su lista de SHA-256;
   - mapa base local en **PMTiles** servido por Martin o Caddy;
@@ -487,6 +494,7 @@ Revisar la licencia para el caso SaaS.
 
 **Alcance:**
 - **Infraestructura como código** (Terraform u OpenTofu), con entornos separados (pruebas y producción).
+- **Almacenamiento:** S3 o Blob gestionado; para los entornos de prueba locales, la misma fuente de MinIO (o alternativa S3 con versión fijada) definida en F11/F20 (hallazgo de F0.5).
 - **Servicios gestionados:**
   - PostgreSQL con PostGIS (Amazon RDS o Azure Database for PostgreSQL – Flexible Server);
   - Redis gestionado;
@@ -529,6 +537,28 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### F0.5 — 23-nov-2026 — —, verificación local sin commit — sobre `817c5a2`
+- Hecho (en el PC del usuario: Windows 11 + WSL2 Ubuntu 26.04 + Docker Desktop 4.90, VM con 8 CPU y 3,8 GiB de RAM, sobre `fase/F07-respaldos-restauracion`, commit `817c5a2`; informe en `~/aquality-verificacion/INFORME.md`, fuera del repositorio):
+  - **OK:**
+    - build: `api` 849 MB, `frontend` 285 MB, `worker-ml` 3,19 GB;
+    - humo de producción;
+    - mapa base real de CARTO con la red, y teselas `/tiles` en 200/204;
+    - capa de confianza N0–N3;
+    - auditoría: ejemplo limpio APROBADO; ejemplo con falla RECHAZADO con ■ T4 (D_MIN) y ■ J4 (incendio) en el mapa;
+    - `worker-ml` con PyTorch 2.15.0+cpu y numpy 2.4.6 responde al ping;
+    - respaldo cifrado y simulacro de restauración: huella y SHA-256 del PDF idénticos en los 3 dictámenes, y humo sobre lo restaurado.
+  - **NO PROBADO:** `/watermain` (F4 no existía) y MinIO real (la imagen `minio/minio` ya no está en Docker Hub y `quay.io/minio/minio` pide autenticación).
+  - **FALLAS** (corregidas en el paso 0 de F4, ver su entrada):
+    - ALTA: con volúmenes nuevos, `init` fallaba con "Connection refused": el healthcheck de `postgres` pasaba por socket durante el servidor temporal de inicialización;
+    - ALTA: `respaldo.sh`/`restore.sh` terminaron usando `docker-compose.yml` (desarrollo): la restauración en sitio abortó con "no such service: api" y su arranque final habría levantado los contenedores de desarrollo;
+    - MEDIA: el 5432 del host, fijo en `docker-compose.prod.yml`, chocó con un PostgreSQL de Windows;
+    - MEDIA: `worker-ml` instaló pandas 3.1.1 aunque `requirements-core.txt` fija 2.2.3;
+    - BAJA: healthcheck de Uptime Kuma siempre `unhealthy` (archivo inexistente); `.env.example` con `APP_ENV` y `VERSION` repetidos y `openssl rand -base64` para una contraseña que va en una URL; el panel "Confianza del modelo" abierto en `/mapa` seguía abierto en `/auditoria` y tapaba los resultados.
+- Pendiente o hallazgos (planificados):
+  - fuente confiable de MinIO o alternativa S3 con versión fijada (F11, F20 y F21);
+  - RAM mínima recomendada: el simulacro pidió unos 6 GB libres y pasó justo con 3,8 GiB (F20);
+  - al reabrir un proyecto en `/auditoria`, los hallazgos tardan unos 5–12 s en dibujarse en el mapa (vigilar en F11 y F13).
 
 ### F7 — 23-nov-2026 — `fase/F07-respaldos-restauracion` — `65a200f`
 - Hecho (desde F3, sin reutilizar otras ramas; se eligió F7 antes que F4 para cerrar el bloque "producción segura"):

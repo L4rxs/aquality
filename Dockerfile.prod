@@ -94,7 +94,19 @@ ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 
 USER root
 COPY requirements-ml.txt ./
-RUN pip install --no-cache-dir --extra-index-url "${TORCH_INDEX_URL}" -r requirements-ml.txt
+# Las dependencias de IA se instalan con TODO lo que ya trae la imagen `api`
+# como restricción (pip freeze): pandas, numpy, scipy, SQLAlchemy… quedan en
+# las versiones de requirements-core/-sim con las que corre el resto de la
+# plataforma. Sin esto, neuralforecast subía pandas a 3.x (F0.5), distinto
+# de lo que usan la API y los workers con el mismo código. Si una librería
+# de IA nueva exige otra versión, el build falla aquí en vez de cambiarla
+# en silencio. (No sirve `-c requirements-core.txt`: pip no admite extras
+# como uvicorn[standard] en un archivo de restricciones.)
+RUN pip freeze > /tmp/restricciones-api.txt \
+    && pip install --no-cache-dir --extra-index-url "${TORCH_INDEX_URL}" \
+         -c /tmp/restricciones-api.txt -r requirements-ml.txt \
+    && python -c "import pandas, numpy; print('worker-ml: pandas', pandas.__version__, 'numpy', numpy.__version__)" \
+    && rm -f /tmp/restricciones-api.txt
 USER appuser
 
 HEALTHCHECK NONE

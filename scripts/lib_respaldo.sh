@@ -5,16 +5,56 @@
 # Lo cargan scripts/respaldo.sh, scripts/restore.sh y
 # scripts/prueba_restauracion.sh. No se ejecuta solo.
 #
-# Compose: se usa el `docker compose` estándar, así que valen COMPOSE_FILE y
-# COMPOSE_PROJECT_NAME (por defecto docker-compose.prod.yml, proyecto
-# `aquality`). Se ejecuta desde la raíz del repositorio desplegado, donde
-# está el .env.
+# Compose: SIEMPRE el de producción, docker-compose.prod.yml, salvo que
+# COMPOSE_FILE diga otra cosa (varios archivos separados por ':'), y el
+# proyecto de COMPOSE_PROJECT_NAME o, si no está, el `name:` del compose
+# (`aquality`). Todos los comandos pasan por `dc`, que pone -f y -p de forma
+# explícita: no dependen de que `docker compose` lea el entorno ni de que
+# exista un docker-compose.yml (el de desarrollo) en la carpeta (F0.5: la
+# restauración en sitio usó el compose de desarrollo y abortó con
+# "no such service: api"). Se ejecuta desde la raíz del repositorio
+# desplegado, donde está el .env.
 # ═══════════════════════════════════════════════════════════════
 
 RAIZ_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$RAIZ_REPO"
 
 export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
+
+# docker compose con los archivos y el proyecto explícitos. Se arma en cada
+# llamada: prueba_restauracion.sh cambia COMPOSE_FILE y COMPOSE_PROJECT_NAME
+# después de cargar este archivo.
+dc() {
+  local args=() f archivos
+  IFS=':' read -r -a archivos <<< "${COMPOSE_FILE:-docker-compose.prod.yml}"
+  for f in "${archivos[@]}"; do
+    [[ -n "$f" ]] && args+=(-f "$f")
+  done
+  [[ -n "${COMPOSE_PROJECT_NAME:-}" ]] && args+=(-p "$COMPOSE_PROJECT_NAME")
+  docker compose "${args[@]}" "$@"
+}
+
+# Nombre del proyecto efectivo (para mensajes y el manifiesto)
+proyecto_compose() {
+  if [[ -n "${COMPOSE_PROJECT_NAME:-}" ]]; then
+    echo "$COMPOSE_PROJECT_NAME"
+  else
+    dc config 2>/dev/null | sed -n 's/^name: *//p' | head -n1
+  fi
+}
+
+# Falla si el compose elegido no es el de producción (sin servicio api,
+# como el docker-compose.yml de desarrollo, cuyo servicio se llama `app`).
+validar_compose() {
+  local f servicios
+  servicios="$(dc config --services 2>/dev/null)" \
+    || falla "docker compose no puede leer COMPOSE_FILE=$COMPOSE_FILE (¿falta el .env o un archivo?)"
+  for f in postgres redis api; do
+    grep -qx "$f" <<< "$servicios" \
+      || falla "COMPOSE_FILE=$COMPOSE_FILE no tiene el servicio '$f': use docker-compose.prod.yml (el docker-compose.yml de desarrollo no sirve para respaldar ni restaurar)"
+  done
+  info "Compose: $COMPOSE_FILE · proyecto $(proyecto_compose)"
+}
 
 # Volúmenes respaldados (rutas dentro de la imagen api). Mismo orden y
 # contenido que CARPETAS_RESPALDADAS en src/scripts/respaldo.py.
@@ -66,10 +106,10 @@ aws_s3() {
 # Comando dentro de la imagen api: en el contenedor que corre, o en uno
 # temporal sin dependencias si la API está detenida.
 en_api() {
-  if docker compose ps --status running --services 2>/dev/null | grep -qx api; then
-    docker compose exec -T api "$@"
+  if dc ps --status running --services 2>/dev/null | grep -qx api; then
+    dc exec -T api "$@"
   else
-    docker compose run --rm --no-deps -T api "$@"
+    dc run --rm --no-deps -T api "$@"
   fi
 }
 

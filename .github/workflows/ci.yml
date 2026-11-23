@@ -183,9 +183,12 @@ jobs:
 
       - name: Levantar el compose de producción
         run: |
+          # Volúmenes nuevos y una sola orden: debe arrancar a la primera (F0.5)
           docker compose -f docker-compose.prod.yml up -d
           timeout 300 bash -c 'until curl -skf https://localhost/health >/dev/null; do sleep 5; done'
-          docker compose -f docker-compose.prod.yml ps
+          docker compose -f docker-compose.prod.yml ps -a
+          init_id=$(docker compose -f docker-compose.prod.yml ps -a -q init)
+          [ "$(docker inspect -f '{{.State.ExitCode}}' "$init_id")" = 0 ] || { echo "❌ init no terminó bien"; exit 1; }
 
       - name: Humo (health, 401 sin sesión, login, tesela, auditoría APROBADO, reporte, logout, bloqueo 429)
         run: |
@@ -212,6 +215,29 @@ jobs:
           RESPALDO_AGE_IDENTIDAD="$RUNNER_TEMP/age.txt" HUMO_USUARIO="$ADMIN_INICIAL_USUARIO" \
             HUMO_PASSWORD="$ADMIN_INICIAL_PASSWORD" \
             scripts/prueba_restauracion.sh "$(ls "$RUNNER_TEMP"/respaldos/aquality_*.tar.age)"
+
+      # Paso 0 de F4 (hallazgo de F0.5): restauración EN SITIO sobre el
+      # despliegue real, siguiendo docs/GUIA_BACKUP_RESTORE.md 5.1 al pie de la
+      # letra y SIN COMPOSE_FILE: con docker-compose.yml (desarrollo) en la
+      # carpeta, los scripts deben usar el de producción. Un token emitido
+      # antes debe quedar revocado (Redis se vacía) y el humo pasar otra vez.
+      - name: Restauración en sitio (guía 5.1)
+        run: |
+          set -a; . ./.env; set +a
+          unset COMPOSE_FILE COMPOSE_PROJECT_NAME
+          test -f docker-compose.yml
+          token=$(curl -sk https://localhost/api/v1/auth/login \
+            --data-urlencode "username=$ADMIN_INICIAL_USUARIO" --data-urlencode "password=$ADMIN_INICIAL_PASSWORD" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+          RESPALDO_DESTINO="local:$RUNNER_TEMP/respaldos" \
+            RESPALDO_AGE_DESTINATARIOS="$(age-keygen -y "$RUNNER_TEMP/age.txt")" scripts/respaldo.sh
+          ultimo=$(ls -t "$RUNNER_TEMP"/respaldos/aquality_*.tar.age | head -n1)
+          RESPALDO_AGE_IDENTIDAD="$RUNNER_TEMP/age.txt" scripts/restore.sh --si "$ultimo"
+          codigo=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/v1/auth/me -H "Authorization: Bearer $token")
+          [ "$codigo" = 401 ] || { echo "❌ el token anterior a la restauración responde $codigo"; exit 1; }
+          # El simulacro ya probó el bloqueo 429; aquí no se repite
+          BASE_URL=https://localhost HUMO_USUARIO="$ADMIN_INICIAL_USUARIO" \
+            HUMO_PASSWORD="$ADMIN_INICIAL_PASSWORD" scripts/humo_produccion.sh
 
       - name: Logs si falla
         if: failure()

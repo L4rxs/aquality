@@ -3,6 +3,9 @@
 # =============================================================================
 # Arrastra PyTorch (~2 GB). Instalar con el índice de CPU:
 #   pip install -r requirements-ml.txt --extra-index-url https://download.pytorch.org/whl/cpu
+# En la imagen worker-ml (Dockerfile.prod) se instala con `pip freeze` de la
+# imagen api como restricción: no puede cambiar pandas/numpy/scipy del núcleo
+# (requirements-core.txt fija pandas==2.2.3).
 # =============================================================================
 neuralforecast>=1.6.0
 stumpy>=1.12.0

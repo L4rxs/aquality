@@ -20,7 +20,10 @@
 # los workers esperan a que termine bien.
 #
 # Puertos publicados solo en 127.0.0.1 (diagnóstico local); hacia fuera solo
-# Caddy (80/443).
+# Caddy (80/443). Todos se cambian por variable en el .env (ver .env.example):
+# PUERTO_REDIS, PUERTO_API, PUERTO_FRONTEND, PUERTO_MARTIN, PUERTO_GRAFANA,
+# PUERTO_UPTIME_KUMA, PUERTO_FLOWER, CADDY_HTTP_PORT y CADDY_HTTPS_PORT.
+# Postgres no se publica (ver el servicio).
 # ═══════════════════════════════════════════════════════════════
 
 name: aquality
@@ -95,10 +98,17 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "127.0.0.1:5432:5432"
+    # Sin puerto en el host (F0.5: el 5432 chocaba con un PostgreSQL local).
+    # Nada lo necesita: API, workers, Martin, Grafana, respaldo y restauración
+    # usan la red interna o `docker compose exec`. Para un psql desde el host:
+    #   docker compose -f docker-compose.prod.yml -f scripts/compose.postgres-host.yml up -d postgres
+    # (publica 127.0.0.1:${PUERTO_POSTGRES:-5432}).
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      # Por TCP: con un volumen nuevo, la imagen inicializa la base con un
+      # servidor temporal que solo escucha en el socket; por el socket
+      # pg_isready diría "listo" antes de tiempo y el `init` fallaría con
+      # "Connection refused" (F0.5).
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -116,7 +126,7 @@ services:
     volumes:
       - redis_data:/data
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:${PUERTO_REDIS:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -154,7 +164,7 @@ services:
       <<: *entorno-backend
     volumes: *volumenes-backend
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${PUERTO_API:-8000}:8000"
     depends_on: *depende-de-init
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -284,7 +294,7 @@ services:
       <<: *entorno-backend
       FLOWER_BASIC_AUTH: ${FLOWER_BASIC_AUTH:-}
     ports:
-      - "127.0.0.1:5555:5555"
+      - "127.0.0.1:${PUERTO_FLOWER:-5555}:5555"
     depends_on: *depende-de-init
     healthcheck:
       disable: true
@@ -327,7 +337,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
     ports:
       # 3001 es de Uptime Kuma y 3000 de Grafana: Martin queda en 3100
-      - "127.0.0.1:3100:3000"
+      - "127.0.0.1:${PUERTO_MARTIN:-3100}:3000"
     depends_on:
       init:
         condition: service_completed_successfully
@@ -350,7 +360,7 @@ services:
       AQUALITY_API_URL: ""        # mismo origen: /api/v1 detrás de Caddy
       AQUALITY_MARTIN_URL: /tiles
     ports:
-      - "127.0.0.1:3002:3002"
+      - "127.0.0.1:${PUERTO_FRONTEND:-3002}:3002"
     depends_on:
       - api
     healthcheck:
@@ -401,7 +411,7 @@ services:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${PUERTO_GRAFANA:-3000}:3000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -422,12 +432,15 @@ services:
     volumes:
       - uptime_kuma_data:/app/data
     ports:
-      - "127.0.0.1:3001:3001"
+      - "127.0.0.1:${PUERTO_UPTIME_KUMA:-3001}:3001"
     healthcheck:
-      test: ["CMD-SHELL", "node server/healthcheck.js || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      # El binario que trae la imagen (su propio HEALTHCHECK); server/healthcheck.js
+      # no existe en 1.23 y dejaba el servicio siempre `unhealthy` (F0.5).
+      test: ["CMD", "/app/extra/healthcheck"]
+      interval: 60s
+      timeout: 30s
+      retries: 5
+      start_period: 180s
     deploy:
       resources:
         limits: { memory: 512M, cpus: "0.5" }

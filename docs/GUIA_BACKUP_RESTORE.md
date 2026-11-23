@@ -109,8 +109,10 @@ RESPALDO_AVISO_URL=http://127.0.0.1:3001/api/push/XXXX?status=up   # opcional
 Programación con cron, como root o como un usuario del grupo `docker`, a las 2:17 a. m. hora local:
 
 ```cron
-17 2 * * * cd /opt/aquality && scripts/respaldo.sh >> /var/log/aquality/respaldo.log 2>&1
+17 2 * * * cd /opt/aquality && COMPOSE_FILE=docker-compose.prod.yml scripts/respaldo.sh >> /var/log/aquality/respaldo.log 2>&1
 ```
+
+Los scripts usan **siempre** `docker-compose.prod.yml` (el `COMPOSE_FILE=` de la línea lo deja explícito en el cron) con el proyecto `aquality`, y se niegan a correr con un compose sin los servicios `postgres`, `redis` y `api`, como el `docker-compose.yml` de desarrollo. Si el despliegue usa otros archivos u otro proyecto, defina `COMPOSE_FILE` (separados por `:`) y `COMPOSE_PROJECT_NAME`. La primera línea del log dice cuál se usó: `Compose: docker-compose.prod.yml · proyecto aquality`.
 
 Respaldo manual, por ejemplo antes de una actualización:
 
@@ -144,17 +146,26 @@ Si la verificación falla, el script termina con error y lista cada diferencia.
 
 ### 5.1 Volver atrás en el mismo servidor
 
+Desde la raíz del despliegue, con el compose de producción arriba:
+
 ```bash
 cd /opt/aquality
-# Clave privada solo durante la restauración (en tmpfs, y se borra después)
+export COMPOSE_FILE=docker-compose.prod.yml   # el de producción (es el valor por defecto)
+# 1. Respaldo del estado actual: lo que pasó después del respaldo elegido se pierde
+scripts/respaldo.sh
+# 2. Clave privada solo durante la restauración (en tmpfs, y se borra después)
 install -m 600 /dev/stdin /dev/shm/aquality.key < /media/usb/aquality-respaldos.key
+# 3. Restaurar (pide escribir RESTAURAR; con --si no pregunta)
 RESPALDO_AGE_IDENTIDAD=/dev/shm/aquality.key \
   scripts/restore.sh s3://aquality-respaldos/cerete/aquality_20261124T071705Z.tar.age
-# Pide escribir RESTAURAR; con --si no pregunta.
 shred -u /dev/shm/aquality.key
+# 4. Humo sobre lo restaurado (usuario que exista en el respaldo)
+BASE_URL=https://$DOMAIN HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_produccion.sh
 ```
 
-Antes de volver atrás, tome un respaldo del estado actual (`scripts/respaldo.sh`): lo que pasó después del respaldo elegido se pierde.
+Un respaldo en disco se restaura igual, con la ruta del archivo (`/var/backups/aquality/aquality_…tar.age`; el `.sha256` debe estar al lado).
+
+`restore.sh` detiene los servicios **del compose de producción** (todos menos `postgres` y `redis`), restaura y, al final, vuelve a levantar ese mismo compose: nunca el de desarrollo. Todas las sesiones se cierran (sección 2).
 
 ### 5.2 Servidor nuevo (desastre)
 
@@ -206,6 +217,7 @@ Este es el criterio "Hecho cuando" de F7: una restauración en un entorno limpio
 | Mensaje | Causa y solución |
 |---|---|
 | `postgres no está corriendo en el proyecto de compose` | El respaldo se corre desde la raíz del despliegue y con el compose arriba. Si usa otro nombre de proyecto, exporte `COMPOSE_PROJECT_NAME`. |
+| `COMPOSE_FILE=… no tiene el servicio 'api'` / `no such service: api` | Se apuntó al `docker-compose.yml` de desarrollo. Quite `COMPOSE_FILE` del entorno o póngalo en `docker-compose.prod.yml`. |
 | `definir RESPALDO_AGE_DESTINATARIOS…` | Falta la clave pública en el `.env`. `RESPALDO_SIN_CIFRAR=1` existe solo para pruebas. |
 | `el paquete no coincide con su .sha256` | El archivo se corrompió en el transporte o lo alteraron. Use otro respaldo y revise el bucket. |
 | `no se pudo descifrar con RESPALDO_AGE_IDENTIDAD (¿clave equivocada?)` | La clave privada no corresponde a ninguna de las públicas con que se cifró. |
@@ -227,5 +239,6 @@ Probado en F7 con Docker real: respaldo del compose de producción, restauració
 
 | Fecha | Versión | Cambios |
 |---|---|---|
+| 2026-11-23 | F4 (paso 0) | Hallazgos de F0.5: los scripts usan siempre `docker-compose.prod.yml` con `-f`/`-p` explícitos (o `COMPOSE_FILE`/`COMPOSE_PROJECT_NAME`) y rechazan el compose de desarrollo; sección 5.1 y cron corregidos; restauración en sitio en CI. |
 | 2026-11-23 | F7 | Reescrita: `respaldo.sh`, `restore.sh` y simulacro probados; base + volúmenes, cifrado age, S3/MinIO/local, retención, decisión sobre Redis y verificación por SHA-256. Se retira `backup-to-s3.sh`. |
 | 2026-05-25 | 9.6.0 | Versión inicial (solo `pg_dump`). |
