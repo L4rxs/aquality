@@ -102,7 +102,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F1 | Producción desplegable (imágenes, compose, configuración del frontend) | — | hecha | `fase/F01-produccion-desplegable` | `8e964e2` |
 | F2 | Seguridad de acceso | F1 | hecha | `fase/F02-seguridad-acceso` | `4a56b53` |
 | F3 | Celery robusto | F1 | hecha | `fase/F03-celery-robusto` | `a3b7982` |
-| F4 | Cierres en el backend y eliminación de WASM/PWA | F3 | hecha | `fase/F04-cierres-backend` | ver registro (sección 5) |
+| F4 | Cierres en el backend y eliminación de WASM/PWA | F3 | hecha | `fase/F04-cierres-backend` | `23930ac` (paso 0: `45f7c52`) |
 | F5 | Honestidad de la IA y umbrales únicos | F3 | pendiente | | |
 | F6 | Pantalla de calibración | F2 | pendiente | | |
 | F7 | Respaldos y restauración | F1 | hecha | `fase/F07-respaldos-restauracion` | `65a200f` |
@@ -538,7 +538,7 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Pendiente o hallazgos: …
 ```
 
-### F4 — 23-nov-2026 — `fase/F04-cierres-backend` — paso 0 en `45f7c52`; F4 en el commit siguiente (ver `git log`)
+### F4 — 23-nov-2026 — `fase/F04-cierres-backend` — `23930ac` (paso 0: `45f7c52`)
 - Hecho (desde F7 `817c5a2`, que incluye F1–F3, sin reutilizar otras ramas):
   - **Paso 0 (hallazgos de F0.5), commit propio `45f7c52`:**
     - healthcheck de `postgres` por TCP (`pg_isready -h 127.0.0.1`) en los dos compose; `init` con `esperar_base()` (reintento acotado, `INIT_DB_INTENTOS`/`INIT_DB_PAUSA_S`);
