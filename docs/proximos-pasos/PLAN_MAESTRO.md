@@ -28,6 +28,8 @@
 ### 1.1 Arquitectura (no negociables)
 - **SQLAlchemy Core síncrono con `text()` y parámetros en diccionario.** Nada de ORM declarativo ni de SQL con f-strings que lleven datos del usuario.
 - **`require_role([...])` en todo endpoint** que no sea explícitamente público. Los públicos son solo estos: `/health`, `/auth/login` y `/auditoria/verificar/{huella}`.
+  - `/auth/refresh` y `/auth/logout` se autentican con la cookie de *refresh* (el acceso puede estar vencido) y responden 401 sin ella.
+  - Los roles válidos son los de la tabla `roles`: `admin`, `gerencia`, `ingeniero` y `operador` (la cuadrilla usa `operador`). El test transversal `tests/test_f02_seguridad_acceso.py` falla si una ruta no exige sesión, no declara `require_role` o usa un rol que no existe.
 - **Cero datos inventados.** Sin datos se muestra "Sin datos", nunca 0 ni un valor de ejemplo. Una estimación se rotula como estimación.
 - **`DESIGN.md` estricto:**
   - el color solo aparece en estados anormales;
@@ -90,7 +92,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | Fase | Tema | Depende de | Estado | Rama | Commit |
 |---|---|---|---|---|---|
 | F1 | Producción desplegable (imágenes, compose, configuración del frontend) | — | hecha | `fase/F01-produccion-desplegable` | `8e964e2` |
-| F2 | Seguridad de acceso | F1 | pendiente | | |
+| F2 | Seguridad de acceso | F1 | hecha | `fase/F02-seguridad-acceso` | `4a56b53` |
 | F3 | Celery robusto | F1 | pendiente | | |
 | F4 | Cierres en el backend y eliminación de WASM/PWA | F3 | pendiente | | |
 | F5 | Honestidad de la IA y umbrales únicos | F3 | pendiente | | |
@@ -160,16 +162,20 @@ Y la imagen de la API pesa menos de 1 GB.
 **Por qué:** hay endpoints sin autenticación, el login no tiene límite de intentos y el JWT dura 24 h sin revocación.
 
 **Alcance:**
-- **`src/api/routers/nodos.py`:** sus 3 endpoints no tienen autenticación. Exigir rol o eliminarlos si nadie los usa (búscalo en el frontend).
-- **Límite de intentos de login** por IP y por usuario, guardado en Redis. Hoy el `RateLimiter` vive en memoria y es por proceso.
+- **`src/api/routers/nodos.py`:** sus 3 endpoints no tienen autenticación. Confirmar con búsquedas en el frontend, los tests y los scripts que nadie los usa y eliminarlos; si alguno se usa, protegerlo con `require_role`.
+- **Rol inexistente:** hay `require_role` que usan `cuadrilla`, que no existe en la tabla `roles` (el real es `operador`); al menos en `red.py`. Corregirlos todos. El test transversal comprueba además que todo rol usado en `require_role` existe en `roles`.
+- **Límite de intentos de login** en Redis (no en memoria): contar por IP y por usuario por separado, bloquear a los 10 intentos fallidos, responder 429 con `Retry-After` y mostrar en la pantalla de login un mensaje claro para el 429. Hoy el `RateLimiter` vive en memoria y es por proceso.
 - **Tokens:** acceso de 30 min, *refresh* rotativo en cookie httpOnly, revocación en Redis al cerrar sesión o cambiar contraseña. El frontend debe renovar sin cortar la sesión.
+- **WebSocket de SCADA:** exige una sesión válida leída de la cookie httpOnly (nunca de la query string, que termina en los logs) y un rol permitido.
+- **Teselas de Martin:** `/tiles/` publica sin login todas las tablas con geometría, incluidas `nodos` y `tuberias`. Proteger `/tiles` para que solo un usuario con sesión válida pida teselas (`forward_auth` de Caddy contra un endpoint de la API que valide la cookie) y limitar lo que Martin expone a las vistas de teselas necesarias.
 - **Auditoría de accesos:** tabla de inicios de sesión y de acciones sensibles (aprobar calibración, editar reglas, órdenes de telecontrol), con usuario, IP y fecha.
 - **Test transversal:** recorre todas las rutas de `app.routes` y falla si alguna no pública responde sin token.
 
 **Hecho cuando:**
 - el test transversal está en verde;
-- 10 intentos fallidos bloquean temporalmente;
-- un token revocado responde 401.
+- 10 intentos fallidos de login devuelven 429 y bloquean temporalmente;
+- un token revocado responde 401;
+- `/tiles` y el WebSocket de SCADA sin sesión responden 401.
 
 ### F3. Celery robusto
 **Por qué:** si un worker muere, la tarea se pierde y su registro queda "ejecutando" para siempre. Además, el límite de tiempo es global (300 s) y la cola de STUMPY está mal cableada: el decorador dice `general`, pero la ruta y el *beat* dicen `ml`.
@@ -440,6 +446,37 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### F2 — 23-nov-2026 — `fase/F02-seguridad-acceso` — `4a56b53`
+- Hecho (desde cero sobre F1; nada reutilizado de `fix/auditoria-lote-1-seguridad` ni de `v2.0-fase2-seguridad`):
+  - **Sesiones** (`src/api/core/sesiones.py`, `security.py`, `routers/auth.py`):
+    - el login abre una sesión en Redis (`aq:sesion:{sid}`) y entrega un acceso JWT de 30 min con `sid` y `typ=access`, más un *refresh* JWT rotativo (7 días) en la cookie httpOnly `refresh_token`, limitada a `/api/v1/auth`;
+    - un acceso sin `sid` o con la sesión revocada responde 401 aunque su firma y su `exp` sean válidos;
+    - `POST /auth/refresh` rota el *refresh* de forma atómica (Lua); presentar uno ya usado revoca la sesión completa;
+    - `POST /auth/logout` revoca la sesión y borra las cookies; `cambiar-password` revoca las demás sesiones del usuario;
+    - si Redis no responde, la autenticación falla cerrada (503).
+  - **Límite de login** en Redis: contadores separados `aq:login:fallos:ip:*` y `aq:login:fallos:usuario:*`. El décimo fallo responde 429 con `Retry-After` y el bloqueo dura 15 min aunque la contraseña sea correcta. Un login correcto limpia el contador del usuario, no el de la IP. Configurable con `LOGIN_MAX_FALLOS` y `LOGIN_BLOQUEO_MINUTOS`. `/login` muestra "Demasiados intentos fallidos… Intenta de nuevo en N min." con la codificación ■ de alarma.
+  - **Bitácora** `bitacora_accesos` (`sql/023_bitacora_accesos.sql`, agregada al `init`, al compose de desarrollo y a `run-migrations.sh`): login, login fallido, login bloqueado, logout, *refresh* reutilizado, cambio de contraseña, calibración aprobada, regla editada y telecontrol solicitado, aprobado o rechazado, con usuario, IP y fecha. Lectura en `GET /api/v1/auth/accesos` (solo `admin`).
+  - **`nodos.py` eliminado**, junto con `db_helpers/nodos.py` y `schemas/nodo.py`. Ningún uso en el frontend, los E2E, los tests ni los scripts.
+  - **`cuadrilla` → `operador`** en todos los `require_role` (`red.py`, `alertas.py`, `municipios.py`, `simulaciones.py`, `sync.py`, `tareas.py` y `campo.py`). Hasta ahora el operador recibía 403 en esas rutas. `/auth/me` y `cambiar-password` pasan a `require_role` con los 4 roles.
+  - **WebSocket de SCADA:** solo lee la cookie `access_token` (se ignoran la query string y el header). Sin sesión, el handshake responde 401; con un rol distinto de `admin` o `ingeniero`, 403. Se corrigió además el `SessionLocal` que faltaba importar, que hacía fallar el stream.
+  - **`/tiles`:** `forward_auth` de Caddy contra `GET /api/v1/auth/sesion` (204 o 401). Martin arranca con `martin/config.yaml` (`auto_publish: false`) y solo publica `mvt_nodos` y `mvt_tuberias`, en los dos compose.
+  - **Frontend:** `apiClient` renueva la sesión una sola vez ante un 401 y repite la petición. `AuthGuard` renueva cada 25 min y al volver a la pestaña, para que las teselas no se pidan con un acceso vencido. "Cerrar sesión" revoca en el servidor.
+  - **Tests:** `tests/test_f02_seguridad_acceso.py` (27). El test transversal recorre las rutas efectivas (sirve con FastAPI 0.165, que agrupa los `include_router`, y con versiones anteriores). Los tests que firmaban tokens sueltos usan sesiones reales (`tests/auth_util.py`). La fixture `cuadrilla_token` pasa a `operador_token`.
+  - **E2E:** 10 (mensaje de 429), 11 (acceso vencido renovado sin volver al login) y 12 (cerrar sesión revoca).
+  - **Humo:** 401 sin sesión en `/tiles` y el WebSocket, tesela con cookie, tabla no publicada en 404, logout revoca y, con `HUMO_BLOQUEO=1` (activado en CI), 10 fallos dan 429 con `Retry-After`.
+- Verificación:
+  - pytest 294/294 (2 *skips* previos por rutas `/app/...` de calibración), local con Postgres 16 + PostGIS en 5433, Redis y un worker Celery; E2E 12/12 local (`next start` + uvicorn) sin reintentos; `npm run lint` (0 errores; 1 aviso previo en `scripts/record-investor-demo.ts`) y `npm run build` OK; `red_activa.inp` intacto (sha256 de las 5 redes igual antes y después).
+  - **Docker real en este entorno:** imágenes `api` (841 MB) y `frontend` construidas; `docker compose -f docker-compose.prod.yml up -d` con volúmenes vacíos. `scripts/humo_produccion.sh` con `HUMO_BLOQUEO=1` OK por `https://localhost`: `/tiles` y WebSocket sin sesión en 401, tesela con sesión, `nodos` en 404 en Martin, auditoría **APROBADO**, reporte, logout con 401 y 429 al décimo fallo. E2E 12/12 contra el despliegue (`E2E_BASE_URL=https://localhost`) sin reintentos. En Chromium, el mapa dibujó la red con 28 teselas de `/tiles` (200/204) pasando por `forward_auth`; sin cookies, la misma tesela responde 401.
+- Pendiente o hallazgos:
+  - **No verificado aquí:**
+    - el job de CI en GitHub (solo corre en PR o en `main`);
+    - un servidor con dominio real y Let's Encrypt.
+    - Como en F1, el mapa base externo se sustituyó por un estilo vacío y las imágenes locales usaron bases con la CA del proxy del entorno (solo local). Docker Hub limitó las descargas: se usó `mirror.gcr.io` con el mismo digest de Martin.
+  - En desarrollo sin Caddy (`docker-compose.yml`, Martin en `:3001`) las teselas no exigen sesión; solo se limitan a las dos vistas.
+  - `/docs` y `/openapi.json` siguen públicos detrás de Caddy (el paso 4 de la demo aún los usa). Conviene cerrarlos cuando F6 quite esa dependencia.
+  - Tras un bloqueo, el contador por IP no se limpia con un login correcto. Detrás de un NAT compartido, 10 fallos de varias personas bloquean la IP 15 min; el administrador puede borrar `aq:login:fallos:ip:<ip>` en Redis.
+  - F13 debe actualizar `martin/config.yaml` cuando renombre `municipio_id` en las vistas de teselas.
 
 ### F1 — 23-nov-2026 — `fase/F01-produccion-desplegable` — `8e964e2`
 - Hecho:

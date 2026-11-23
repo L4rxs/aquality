@@ -24,6 +24,14 @@ Las pruebas de las cuatro semanas se corrieron **fuera de Docker**: Postgres 16 
 
 **Desde F1 (rama `fase/F01-produccion-desplegable`) el despliegue es `docker-compose.prod.yml`.** Un solo `up -d` levanta todo bajo un mismo dominio detrás de Caddy (`/` frontend, `/api` API, `/tiles` Martin). El servicio `init` aplica el esquema SQL, crea el admin inicial e importa y simula las redes antes de que arranquen la API y los workers. El frontend lee sus URLs en ejecución desde `/config.json`: la misma imagen sirve a cualquier cliente. La IA es opcional (`--profile ml` con `ML_HABILITADO=true`). El compose de desarrollo (`docker-compose.yml`) sigue igual.
 
+**Desde F2 (rama `fase/F02-seguridad-acceso`) el acceso está cerrado:**
+- `/tiles` solo entrega teselas con una sesión válida: Caddy hace `forward_auth` contra `/api/v1/auth/sesion` con las cookies de la petición. Sin sesión responde 401.
+- Martin arranca con `martin/config.yaml` (montado en el compose) y solo publica `mvt_nodos` y `mvt_tuberias`. Las tablas `nodos`, `tuberias`, `mediciones_campo`, etc. ya no se publican.
+- Sesiones en Redis: acceso de 30 min y *refresh* rotativo en cookie httpOnly (`/api/v1/auth`); cerrar sesión o cambiar la contraseña revoca. Si Redis cae, el login y la API responden 503 (fallan cerradas).
+- Límite de intentos de login en Redis por IP y por usuario: al décimo fallo, 429 con `Retry-After` durante 15 min. Variables opcionales: `ACCESS_TOKEN_MINUTOS`, `REFRESH_TOKEN_DIAS`, `LOGIN_MAX_FALLOS` y `LOGIN_BLOQUEO_MINUTOS`; `JWT_EXPIRY_HOURS` ya no se usa.
+- El WebSocket de SCADA exige la cookie de sesión y rol `admin` o `ingeniero`.
+- El `init` aplica `sql/023_bitacora_accesos.sql` (tabla `bitacora_accesos`; consulta en `GET /api/v1/auth/accesos`, solo `admin`).
+
 Se ejecuta en el servidor del piloto, en este orden, y se registra la fecha y el resultado de cada ítem. Los detalles de V1–V3 están en la sección 1.0.
 
 - [ ] **D1. Código y configuración:** desplegar la rama de la última fase hecha (ver `docs/proximos-pasos/PLAN_MAESTRO.md`). Copiar `.env.example` a `.env` y completar `POSTGRES_PASSWORD`, `SECRET_KEY`, `GRAFANA_ADMIN_PASSWORD`, `DOMAIN`, `PUBLIC_URL`, `ADMIN_INICIAL_USUARIO` y `ADMIN_INICIAL_PASSWORD` (nunca en el repositorio). Si las imágenes están en un registro, fijar `IMAGE_REGISTRY` y `VERSION`; si no, `docker compose -f docker-compose.prod.yml build`.
@@ -35,9 +43,9 @@ Se ejecuta en el servidor del piloto, en este orden, y se registra la fecha y el
 - [ ] **D6. URL pública para el QR:** `PUBLIC_URL` es la dirección que abrirá un celular en la sala (no `localhost`); el compose la pasa como `PUBLIC_API_URL`. *Hecho cuando:* el QR de un dictamen de prueba abre `/api/v1/auditoria/verificar/{huella}` desde un teléfono.
 - [ ] **D7. Mismo origen:** frontend y API van por el mismo dominio, así que no hay CORS que configurar (`CORS_ORIGINS` = `PUBLIC_URL`). La descarga de un dictamen muestra "PDF descargado (SHA-256 …)".
 - [ ] **D8. Cuentas de la demo:** una cuenta `ingeniero` y una `admin` con contraseñas nuevas; ninguna credencial en el repositorio ni en las diapositivas.
-- [ ] **D9. Humo funcional:** `BASE_URL=https://$DOMAIN HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_produccion.sh` (health, tesela, login, auditoría **APROBADO** del ejemplo limpio y un reporte descargable). Además, a mano, el `.inp` de falla controlada sale **RECHAZADO** (D_MIN en T4 e incendio en J4).
-- [ ] **D10. E2E contra el despliegue:** `E2E_USER=… E2E_PASSWORD=… npx playwright test --trace off` → 9/9.
-- [ ] **D11. Mapa en la sala:** V3 con Martin (`/tiles`) y el mapa base sobre la red del recinto, incluidas las capas de confianza (■/▲) y de hallazgos de `/auditoria`. El mapa base (`basemaps.cartocdn.com`) requiere salida a Internet desde el navegador.
+- [ ] **D9. Humo funcional:** `BASE_URL=https://$DOMAIN HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_produccion.sh` (health; `/tiles` y WebSocket sin sesión en 401; login; tesela con sesión y tabla no publicada en 404; auditoría **APROBADO** del ejemplo limpio; un reporte descargable; logout que revoca el token). **No** usar `HUMO_BLOQUEO=1` en el servidor del piloto: bloquea 15 min la IP desde la que se corre. Además, a mano, el `.inp` de falla controlada sale **RECHAZADO** (D_MIN en T4 e incendio en J4).
+- [ ] **D10. E2E contra el despliegue:** `E2E_USER=… E2E_PASSWORD=… npx playwright test --trace off` → 12/12.
+- [ ] **D11. Mapa en la sala:** V3 con Martin (`/tiles`, con la sesión iniciada) y el mapa base sobre la red del recinto, incluidas las capas de confianza (■/▲) y de hallazgos de `/auditoria`. El mapa base (`basemaps.cartocdn.com`) requiere salida a Internet desde el navegador.
 - [ ] **D12. Ensayo del guion** tres veces y cronometrado; uno de ellos con la API detenida (paso 8).
 
 ## 1. Verificaciones pendientes en entorno Docker (post-Semana 1)
