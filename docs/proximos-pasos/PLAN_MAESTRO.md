@@ -19,7 +19,7 @@
 | Frontend / UX | 68 % |
 | Infraestructura / DevOps | 38 % |
 
-**Meta:** que el código quede listo para instalarse en un servidor propio de un operador y en una nube con varias alcaldías, **sin bifurcar el código**. La nota final no depende solo del código: hacen falta datos reales (telemetría, campaña de manómetros, calibración aprobada). Ver la fase F17.
+**Meta:** que el código quede listo para instalarse en un servidor propio de un operador (F20) y en una nube con varias alcaldías (F21, fase final), **sin bifurcar el código**. La nota final no depende solo del código: hacen falta datos reales (telemetría, campaña de manómetros, calibración aprobada). Ver la fase F17.
 
 ---
 
@@ -49,6 +49,11 @@
   - las tablas `audit_*` → `auditoria_*`;
   - nada de `network_id` ni de spanglish nuevo.
   - El renombre se hace **una sola vez**, en F13, después de Alembic (F9). **Antes de F13 no introduzcas nombres nuevos con `municipio`**. Si creas algo nuevo, usa `red`; si tocas algo existente, deja el nombre como está hasta F13.
+- **Dos modos de despliegue con el mismo código:**
+  - **en servidores propios** del operador (F20);
+  - **en una nube pública**, AWS **o** Azure, uno solo, elegido según el primer contrato (F21, fase final).
+
+  Todo lo que se construya antes debe funcionar en ambos: contenedores sin estado, almacenamiento de objetos detrás de una interfaz (S3 y Azure Blob), configuración por variables de entorno, y nada atado a un proveedor de nube.
 - **Telecontrol** es hoy un registro de órdenes, no una actuación física. Mientras no exista F18, en la interfaz se dice "Orden registrada", nunca "ejecutado en campo".
 
 ### 1.3 Forma de trabajo
@@ -93,6 +98,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 
 | Fase | Tema | Depende de | Estado | Rama | Commit |
 |---|---|---|---|---|---|
+| F0.5 | Verificación en el PC del usuario (no es código) | F7 | pendiente | | |
 | F1 | Producción desplegable (imágenes, compose, configuración del frontend) | — | hecha | `fase/F01-produccion-desplegable` | `8e964e2` |
 | F2 | Seguridad de acceso | F1 | hecha | `fase/F02-seguridad-acceso` | `4a56b53` |
 | F3 | Celery robusto | F1 | hecha | `fase/F03-celery-robusto` | `a3b7982` |
@@ -112,21 +118,44 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F17 | Validación con datos reales (no es código) | F6, F12 | pendiente | | |
 | F18 | Conector SCADA real (condicional) | F13 | pendiente | | |
 | F19 | TimescaleDB (condicional) | F8 + telemetría real | pendiente | | |
+| F20 | Paquete de instalación en servidores del operador | F9, F11, F13 | pendiente | | |
+| F21 | Despliegue en nube pública (AWS o Azure) — fase final | F20 | pendiente | | |
 
 **Orden sugerido:**
 
 | Paso | Fases | Objetivo |
 |---|---|---|
 | 1 | F1 → F2 → F3 → F7 | Producción segura |
+| 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
 | 3 | F9 → F10 → F8 → F11 → F13 | Base de datos y escala |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
+| 5 | F20 → F21 | Instalación en servidores del operador y, al final, nube |
 
 F18 y F19 solo si el negocio lo exige.
+
+**F0.5 se ejecuta en el PC del usuario, no en la nube.** Ese chat no hace commit. Entrega un informe, y el siguiente chat de la nube registra el resultado en la sección 5 y corrige lo que haya fallado antes de su propia fase.
 
 ---
 
 ## 3. Fases
+
+### F0.5. Verificación en el PC del usuario
+**Por qué:** los chats en la nube no pueden descargar PyTorch ni el mapa base de CARTO, y usan imágenes con la CA de su proxy. Hay que ver el despliegue completo en una máquina real antes de las fases que reestructuran la base de datos (F9, F10, F13).
+
+**Entorno:** Windows con WSL2 y Docker Desktop, con Docker y la distribución WSL movidos a un disco externo por el usuario. El proyecto se clona **dentro** de WSL, no en `/mnt/...`.
+
+**Alcance (sin modificar código, sin commit):**
+- `docker compose -f docker-compose.prod.yml up -d` con volúmenes nuevos y `scripts/humo_produccion.sh`;
+- capturas con Playwright de:
+  - `/mapa` con el mapa base real y la capa de confianza;
+  - `/auditoria` con los dos ejemplos de `epanet/ejemplos/` y sus hallazgos ■/▲ en el mapa;
+  - `/watermain` si F4 ya está hecha;
+- perfil `ml`: la imagen `worker-ml` se construye con PyTorch y numpy ≥ 2.2.6, y el worker responde;
+- respaldo con una clave `age` **desechable** y `scripts/prueba_restauracion.sh`; opcionalmente, MinIO real;
+- informe en `~/aquality-verificacion/INFORME.md` (OK / FALLA / NO PROBADO por paso).
+
+**Hecho cuando:** el informe existe y el siguiente chat de la nube registró sus resultados en la sección 5 y corrigió o planificó cada FALLA.
 
 Cada fase indica: **Objetivo**, **Por qué** (hallazgo de la auditoría), **Alcance**, **Fuera de alcance** y **Hecho cuando**.
 
@@ -318,7 +347,11 @@ Y la imagen de la API pesa menos de 1 GB.
 - `ModelStore` con `activo(red)`, `promover(candidato)` y `versiones(red)`:
   - escritura atómica (temporal y luego `os.replace`) o almacenamiento de objetos;
   - lectura por hash;
-- almacenamiento de objetos S3 compatible: MinIO en instalaciones propias, S3 en la nube.
+- almacenamiento de objetos detrás de una **interfaz propia** (`AlmacenObjetos`) con dos implementaciones:
+  - **API S3:** MinIO en servidores propios y S3 en AWS;
+  - **Azure Blob Storage**, que no habla S3.
+
+  El proveedor se elige por configuración, sin tocar código (requisito de F20 y F21).
   - Los dictámenes y reportes van con bloqueo de objeto (inmutables).
 - la confianza N2 y las mediciones referencian `modelo_version_id`; recargar una red invalida su N2;
 - eliminar el parche de rutas Windows de `src/api/tasks/calibration.py:28-31`.
@@ -429,6 +462,49 @@ Cuando entre telemetría a 1–5 minutos en varias redes:
 - agregados continuos que reemplazan `telemetria_promedios` y su tarea cada 5 minutos.
 
 Revisar la licencia para el caso SaaS.
+
+### F20. Paquete de instalación en servidores del operador
+**Por qué:** un operador (por ejemplo Aqualia o Veolia) instala en su propio centro de datos, muchas veces **sin salida a Internet** y con sus propias reglas de seguridad. El compose de F1 es la base, pero no es un producto instalable.
+
+**Alcance:**
+- **Requisitos documentados:** servidor o VM **Linux** (Ubuntu LTS o RHEL), Docker Engine, CPU, RAM y disco por tamaño de red, y puertos. Los servidores Windows se atienden con una VM Linux; no se da soporte a Docker sobre Windows Server.
+- **Instalación sin Internet:**
+  - paquete con las imágenes (`docker save`) firmadas (cosign) y su lista de SHA-256;
+  - mapa base local en **PMTiles** servido por Martin o Caddy;
+  - script `instalar.sh` que verifica el paquete, crea el `.env` y levanta todo.
+- **Actualización en sitio:** `actualizar.sh` hace un respaldo automático (F7), migra con Alembic (F9), cambia las imágenes y corre el humo. Si falla, vuelve a la versión anterior con la restauración documentada.
+- **Autenticación corporativa opcional:** OIDC o SAML (Entra ID, Active Directory FS, Keycloak) mapeado a los roles de Aquality, conservando el login local como respaldo.
+- **Operación:** guía de dimensionamiento, monitoreo (Flower y health de F3), rotación de logs y de secretos, y un procedimiento de soporte remoto que el cliente pueda autorizar o negar.
+- **Una sola organización** (F13): RLS activo, pero transparente.
+- **Licenciamiento o activación:** solo si el negocio lo pide; nunca debe bloquear la operación por falta de Internet.
+
+**Hecho cuando:** en una VM Linux limpia y **sin Internet**, el paquete se instala, se actualiza a una versión nueva conservando los datos, y el humo, los E2E y una restauración pasan.
+
+### F21. Despliegue en nube pública (AWS o Azure) — fase final
+**Por qué:** escalar a muchas alcaldías o al Ministerio sin operar servidores propios.
+
+**Decisión previa (del usuario):** **un solo proveedor**, AWS o Azure, según el primer contrato y los requisitos de residencia de datos (Ley 1581 de 2012 y lineamientos de MinTIC). No se implementan los dos a la vez.
+
+**Alcance:**
+- **Infraestructura como código** (Terraform u OpenTofu), con entornos separados (pruebas y producción).
+- **Servicios gestionados:**
+  - PostgreSQL con PostGIS (Amazon RDS o Azure Database for PostgreSQL – Flexible Server);
+  - Redis gestionado;
+  - almacenamiento S3 o Blob con bloqueo de objetos (la implementación de F11);
+  - contenedores en ECS Fargate o EKS (AWS), o Azure Container Apps o AKS.
+  - Se empieza por la opción más simple (ECS o Container Apps) y Kubernetes solo si la escala lo exige.
+- **Escalado de workers** por cola (simulación, auditoría y general) según la profundidad de la cola.
+- **Multi-cliente** con RLS (F13): una organización por alcaldía u operador, y alta de clientes sin desplegar código.
+- **Seguridad:** secretos en el gestor del proveedor (Secrets Manager o Key Vault), WAF, TLS gestionado, cifrado en reposo y respaldos gestionados más los de F7 hacia otra región o cuenta.
+- **Observabilidad:** logs y métricas centralizados y alertas.
+- **CI/CD** que construye, firma y despliega primero en pruebas y luego en producción, con aprobación manual.
+- **Costos:** estimación por número de redes y alertas de presupuesto.
+
+**Hecho cuando:**
+- la plataforma corre en el proveedor elegido con dos organizaciones de prueba aisladas;
+- el humo y los E2E pasan contra el dominio público;
+- una restauración en otra región o cuenta reproduce un dictamen con la misma huella;
+- el mismo código sigue instalándose sin Internet con el paquete de F20.
 
 ---
 
