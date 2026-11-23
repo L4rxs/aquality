@@ -40,6 +40,13 @@ Las pruebas de las cuatro semanas se corrieron **fuera de Docker**: Postgres 16 
 - El `init` aplica `sql/024_tareas_rastreadas.sql` (intentos, límite e inicio en `tareas_async`; `task_id` en `calibraciones` y `reportes_generados`).
 - Monitoreo opcional: `--profile monitoreo` con `FLOWER_BASIC_AUTH=usuario:clave` en `.env` levanta Flower en `127.0.0.1:5555` (túnel SSH). La interfaz pide la clave; `/metrics` (Prometheus) responde sin ella, por eso el puerto no sale de `127.0.0.1` ni pasa por Caddy.
 
+**Desde F7 (rama `fase/F07-respaldos-restauracion`) hay respaldo y restauración probados** (detalle en [`docs/GUIA_BACKUP_RESTORE.md`](../GUIA_BACKUP_RESTORE.md)):
+- `scripts/respaldo.sh` respalda en un solo archivo cifrado con age (`aquality_AAAAMMDDTHHMMSSZ.tar.age`) la base (`pg_dump -Fc`) y los volúmenes `epanet_modelos`, `epanet_calibrados`, `epanet_auditoria` y `reportes_pdf`, con un manifiesto de dictámenes (huella y SHA-256 del PDF), reportes y archivos. Destino `local:/ruta` o `s3://bucket/prefijo` (S3 o MinIO con `RESPALDO_S3_ENDPOINT`), retención por días con un mínimo de respaldos que nunca se borran. Se corre con cron desde el host; las variables `RESPALDO_*` y `AWS_*` van en el `.env`, solo con la clave **pública** age. `scripts/backup-to-s3.sh` se retiró.
+- `scripts/restore.sh` reemplaza la base y esos volúmenes, cierra con error explícito las tareas que el respaldo dejó abiertas, levanta el compose y verifica los SHA-256 y la verificación pública de cada dictamen. Necesita la clave **privada** age (`RESPALDO_AGE_IDENTIDAD`), que se guarda fuera del servidor.
+- **Redis no se respalda:** al restaurar se vacía, todos vuelven a iniciar sesión y las tareas en cola quedan en error con un motivo que pide relanzarlas (`tareas_async` es la fuente de verdad desde F3).
+- `scripts/prueba_restauracion.sh` restaura un respaldo en un compose desechable (volúmenes nuevos, Caddy en 8443) junto al real, verifica por Caddy cada dictamen y corre el humo. CI lo hace en cada cambio.
+- No se respaldan: `.env` (gestor de contraseñas), certificados de Caddy, datos de Grafana y Uptime Kuma, modelos de IA ni temporales.
+
 Se ejecuta en el servidor del piloto, en este orden, y se registra la fecha y el resultado de cada ítem. Los detalles de V1–V3 están en la sección 1.0.
 
 - [ ] **D1. Código y configuración:** desplegar la rama de la última fase hecha (ver `docs/proximos-pasos/PLAN_MAESTRO.md`). Copiar `.env.example` a `.env` y completar `POSTGRES_PASSWORD`, `SECRET_KEY`, `GRAFANA_ADMIN_PASSWORD`, `DOMAIN`, `PUBLIC_URL`, `ADMIN_INICIAL_USUARIO` y `ADMIN_INICIAL_PASSWORD` (nunca en el repositorio). Si las imágenes están en un registro, fijar `IMAGE_REGISTRY` y `VERSION`; si no, `docker compose -f docker-compose.prod.yml build`.
@@ -55,6 +62,8 @@ Se ejecuta en el servidor del piloto, en este orden, y se registra la fecha y el
 - [ ] **D10. E2E contra el despliegue:** `E2E_USER=… E2E_PASSWORD=… npx playwright test --trace off` → 12/12.
 - [ ] **D11. Mapa en la sala:** V3 con Martin (`/tiles`, con la sesión iniciada) y el mapa base sobre la red del recinto, incluidas las capas de confianza (■/▲) y de hallazgos de `/auditoria`. El mapa base (`basemaps.cartocdn.com`) requiere salida a Internet desde el navegador.
 - [ ] **D12. Ensayo del guion** tres veces y cronometrado; uno de ellos con la API detenida (paso 8).
+- [ ] **D13. Respaldo y restauración (F7):** generar la clave age fuera del servidor y poner solo la pública en `RESPALDO_AGE_DESTINATARIOS`; configurar `RESPALDO_DESTINO` y el cron de `scripts/respaldo.sh` (con `RESPALDO_AVISO_URL` hacia un monitor *push* de Uptime Kuma).
+  *Hecho cuando:* `scripts/prueba_restauracion.sh` sobre el último respaldo, con `HUMO_USUARIO`/`HUMO_PASSWORD`, termina en "Simulacro de restauración OK": mismo SHA-256 de cada dictamen y reporte, verificación pública por Caddy y humo verde sobre lo restaurado. Necesita unos 6 GB de memoria libre; si el servidor no los tiene, hacerlo en otra máquina con las mismas imágenes.
 
 ## 1. Verificaciones pendientes en entorno Docker (post-Semana 1)
 

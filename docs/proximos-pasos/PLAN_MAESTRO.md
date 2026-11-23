@@ -77,6 +77,8 @@
 - Worker Celery con las colas `celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria`.
 - Frontend: `npm run build && npx next start -p 3002`.
 - Variables útiles: `DATABASE_URL`, `REDIS_URL`, `SECRET_KEY`, `INP_DIR`, `REPORTES_DIR`, `AUDIT_DIR`.
+- `APP_ENV=test` para pytest, como en CI: sin ella las cookies salen `Secure` y los tests de F2 que usan cookies fallan por http.
+- Python 3.11, como las imágenes. Los *pins* de `requirements-core.txt` (`psycopg2-binary`, `sqlalchemy`) no instalan en 3.13.
 - Si la base está vacía o desactualizada:
   - aplica `sql/` en orden con `scripts/run-migrations.sh`, o después de F9 con `alembic upgrade head`;
   - importa las redes (`epanet.importer.import_all()`);
@@ -97,7 +99,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F4 | Cierres en el backend y eliminación de WASM/PWA | F3 | pendiente | | |
 | F5 | Honestidad de la IA y umbrales únicos | F3 | pendiente | | |
 | F6 | Pantalla de calibración | F2 | pendiente | | |
-| F7 | Respaldos y restauración | F1 | pendiente | | |
+| F7 | Respaldos y restauración | F1 | hecha | `fase/F07-respaldos-restauracion` | `65a200f` |
 | F8 | Particionado y simulación incremental | F9 | pendiente | | |
 | F9 | Alembic (migraciones versionadas) | F1 | pendiente | | |
 | F10 | Capa de datos única (psycopg 3) | F9 | pendiente | | |
@@ -451,6 +453,52 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### F7 — 23-nov-2026 — `fase/F07-respaldos-restauracion` — `65a200f`
+- Hecho (desde F3, sin reutilizar otras ramas; se eligió F7 antes que F4 para cerrar el bloque "producción segura"):
+  - **`scripts/respaldo.sh`:** un solo archivo `aquality_AAAAMMDDTHHMMSSZ.tar.age` con:
+    - `db.dump` (`pg_dump -Fc`, con el usuario y la base del `.env` del contenedor; nada escrito a mano);
+    - `archivos.tar.gz` con los volúmenes `epanet_modelos`, `epanet_calibrados`, `epanet_auditoria` y `reportes_pdf`;
+    - `manifiesto.json`: cada dictamen con su huella y el SHA-256 del PDF, reportes, SHA-256 de cada archivo, migraciones aplicadas, conteos por tabla, tareas abiertas y `problemas_origen` (inconsistencias que ya había en el origen);
+    - `SHA256SUMS`, y un `.sha256` del paquete al lado.
+    - Orden manifiesto → base → archivos: los PDF y `.inp` se escriben antes que su fila, así que todo lo que la base menciona ya está en el disco.
+    - Cifrado con age a una o varias claves **públicas** (`RESPALDO_AGE_DESTINATARIOS`); sin clave no corre, salvo `RESPALDO_SIN_CIFRAR=1` (solo pruebas).
+    - Destino `local:/ruta` o `s3://bucket/prefijo` (S3 o MinIO con `RESPALDO_S3_ENDPOINT`; `aws` del host o la imagen `amazon/aws-cli:2.17.0`).
+    - Retención por la fecha del nombre (`RESPALDO_RETENCION_DIAS`, 30) conservando siempre los `RESPALDO_RETENCION_MINIMA` (3) más recientes; con Object Lock el borrado fallido solo avisa. `RESPALDO_AVISO_URL` para un monitor *push* de Uptime Kuma.
+    - Lee del `.env` solo `RESPALDO_*` y `AWS_*`, sin ejecutarlo; el entorno manda.
+  - **`scripts/restore.sh`:** comprueba el `.sha256` y `SHA256SUMS`, descifra (`RESPALDO_AGE_IDENTIDAD`), rechaza un respaldo con migraciones que el código no conoce (salvo `--forzar`), detiene todo menos postgres y redis, borra y recrea la base y corre `pg_restore --no-owner --no-privileges --single-transaction`, vacía Redis, vacía y extrae los cuatro volúmenes, cierra las tareas abiertas, levanta el compose (el `init` aplica migraciones más nuevas) y verifica: SHA-256 de cada dictamen, reporte y archivo contra el manifiesto, conteos que no bajan y la verificación pública de cada dictamen. Pide escribir RESTAURAR salvo `--si`; `--sin-arrancar` se detiene antes de levantar.
+  - **Decisión sobre Redis** (documentada en `docs/GUIA_BACKUP_RESTORE.md`, sección 2): **no se respalda y la restauración lo vacía.**
+    - Las sesiones, los bloqueos de login y los contadores son efímeros. Restaurarlos reviviría sesiones revocadas: después de restaurar todos vuelven a iniciar sesión.
+    - Las tareas encoladas no son efímeras, pero desde F3 cada tarea pedida por un usuario está en `tareas_async` antes de llegar a Redis. `python -m scripts.respaldo post-restauracion` las pasa de `PENDIENTE`/`IN_PROGRESS` a `FAILED` con "Restauración del respaldo …: la tarea estaba en cola o en curso … vuelva a lanzarla", y en cascada el run, la calibración o el escenario. Queda en `bitacora_accesos` (`restauracion_respaldo`).
+    - No se reencola: el AOF y el `pg_dump` no son simultáneos, `tareas_async` no guarda los argumentos y relanzar a ciegas una calibración vieja es peor que avisar. Las tareas del *beat* se reprograman solas.
+  - **`src/scripts/respaldo.py`** (dentro de la imagen `api`): `manifiesto`, `verificar` (con `--manifiesto` y `--url-api`) y `post-restauracion`, con SQLAlchemy Core y `text()`.
+  - **`scripts/prueba_restauracion.sh`** + `scripts/compose.prueba-restauracion.yml`: restaura en un proyecto de compose aparte con volúmenes nuevos (sin puertos en `127.0.0.1`, Caddy en 8080/8443), se niega si el proyecto ya tiene volúmenes, comprueba **por Caddy** la verificación pública de cada dictamen y, con `HUMO_USUARIO`/`HUMO_PASSWORD`, corre el humo sobre lo restaurado. Se agregó al job de producción de CI: humo → respaldo cifrado → simulacro con humo.
+  - **Hallazgo de F3 corregido:** `limpiar()` acepta `ambito` (`tareas_async`, `audit_runs` y `calibraciones` por id); el *beat* la llama sin él y limpia todo. Los 7 llamados de los tests pasan solo sus ids. La fixture `filas_ajenas` crea en cada test de `TestLimpieza` y `TestWorkerCaidoAMitadDeAuditoria` una tarea, un run, su proyecto y una calibración abiertos y viejos (30 días), y al terminar falla si alguno cambió. Se agregaron `test_fila_ajena_abierta_sigue_intacta` (reloj a +1 año) y `test_sin_ambito_limpia_todo_lo_vencido` (la limpieza global, dentro de una transacción que se deshace).
+  - Se retiró `scripts/backup-to-s3.sh`. README, `RUNBOOK_INCIDENTES.md` (sección 6) y `.env.example` apuntan a los scripts nuevos. `docs/GUIA_BACKUP_RESTORE.md` se reescribió con el procedimiento probado; se quitaron los contactos de soporte inventados.
+  - **Tests:** `tests/test_f07_respaldos.py` (26): sintaxis y permisos de los scripts, sin `bmuser`, carpetas iguales en bash, Python y el compose, override sin puertos, CI, validación de la configuración, lectura segura del `.env`, manifiesto, verificación (PDF alterado, dictamen o archivo faltante, problema previo del origen, verificación pública) y post-restauración sin tocar filas ajenas.
+- Verificación:
+  - pytest 351/351 (2 *skips* previos por rutas `/app/...` de calibración), local con Postgres 16 + PostGIS en 5433, Redis y un worker Celery. `tests/test_f03_celery_robusto.py` 31/31, incluidas las dos pruebas con worker real. E2E 12/12 local (`next start` + uvicorn) **sin reintentos** (`--retries=0`), con una cuenta `ingeniero` local (credenciales solo en el entorno). `npm run lint` (0 errores; el aviso previo de `scripts/record-investor-demo.ts`) y `npm run build` OK; el frontend no cambió. `red_activa.inp` intacto (sha256 de las 5 redes igual antes y después).
+  - **Docker real en este entorno:**
+    - compose de producción con volúmenes vacíos y `scripts/humo_produccion.sh` con `HUMO_BLOQUEO=1` OK;
+    - respaldo cifrado (304 KB: 1 dictamen, 1 reporte, 8 archivos). En la primera prueba se dejó a propósito una calibración `ejecutando` con su tarea `IN_PROGRESS`;
+    - **"Hecho cuando":** `scripts/prueba_restauracion.sh` en un compose desechable con volúmenes nuevos, tres veces (la última dos veces seguidas con la imagen final). El dictamen restaurado tiene la misma huella (`db22807b…`) y el mismo SHA-256 del PDF (`2049d889…`) que el original. `/api/v1/auditoria/verificar/{huella}` por Caddy (`https://localhost:8443`) responde `valido`. Humo completo verde sobre lo restaurado. La tarea simulada quedó `FAILED` con el motivo y la calibración en `error`;
+    - restauración **en sitio** sobre el despliegue `aquality`, desde S3 y desde disco: verificación OK, un token emitido antes responde 401 después y el humo queda verde.
+    - Casos negativos: un paquete con un byte alterado y una clave age equivocada fallan antes de detener ningún servicio.
+    - Se encontró y corrigió una carrera: con un volumen nuevo, la imagen de Postgres inicializa con un servidor temporal solo por socket, y `pg_isready` por socket decía "listo" antes de tiempo. Ahora se espera por TCP.
+  - **S3:** la ruta `s3://` (subida, `.sha256`, retención con respaldos viejos falsos y descarga para restaurar) se probó contra **moto**, un emulador S3 local, con la imagen `amazon/aws-cli:2.17.0`. No se pudo bajar MinIO (quay.io bloqueado y Docker Hub limitado).
+- Pendiente o hallazgos:
+  - **No verificado aquí:**
+    - un bucket S3 real, un MinIO real y Object Lock;
+    - un servidor nuevo con dominio real;
+    - el job de CI en GitHub (solo corre en PR o en `main`).
+    - Como en F1–F3, las imágenes locales usaron bases con la CA del proxy del entorno y `mirror.gcr.io` (Martin con `MARTIN_IMAGE` por digest); nada de eso está en el repositorio.
+  - **Entorno local:** sin `APP_ENV=test` las cookies salen `Secure` y dos tests de F2 fallan por http. CI ya lo define; quedó anotado en la sección 1.4. Además, `psycopg2-binary==2.9.9` y `sqlalchemy==2.0.23` no instalan en Python 3.13: el entorno local usa Python 3.11, igual que las imágenes.
+  - El respaldo corre desde el host (cron), no desde el *beat*, porque necesita Docker. El simulacro necesita unos 6 GB libres para dos despliegues a la vez.
+  - No se respaldan `.env`, certificados de Caddy, `grafana_data`, `uptime_kuma_data`, `ia_modelos` ni temporales (justificado en la guía). Los monitores de Uptime Kuma se configuran a mano.
+  - Si se aprueba una calibración entre el `pg_dump` y la copia de archivos, el respaldo lleva el `red_activa.inp` nuevo con la base anterior. F11 (almacenamiento de objetos con versión por hash) lo resuelve; mientras tanto, conviene respaldar de madrugada.
+  - El conteo `calibraciones` de `post-restauracion` solo cuenta las calibraciones sin tarea; las que se cierran en cascada desde `tareas_async` no se suman.
+  - El simulacro deja el `init` crear el admin inicial si no existe en el respaldo. Es inocuo, pero conviene saberlo.
+  - Grafana sigue con datasources que usan el usuario `bmuser` (`grafana/provisioning`). Es previo, pero en una instalación con otro `POSTGRES_USER` sus tableros no conectan. Candidato para F9 o F13.
 
 ### F3 — 23-nov-2026 — `fase/F03-celery-robusto` — `a3b7982`
 - Hecho (desde F2, sin reutilizar otras ramas):
