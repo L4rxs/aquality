@@ -194,6 +194,7 @@ class TestHistorial:
             assert item["estado"] in (
                 "exitoso", "pechoso", "error", "ejecutando", "borrador",
                 "calibrado_solo_facturacion",  # Semana 1 (R2): sin mediciones de campo
+                "pendiente_aprobacion", "aprobado",  # Semana 2 (019): candidato + aprobación
             )
 
     def test_historial_crece_despues_de_upload(self, client, admin_token, csv_valido):

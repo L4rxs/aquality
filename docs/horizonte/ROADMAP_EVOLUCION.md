@@ -2,7 +2,7 @@
 
 **Registro vivo** de pendientes técnicos y próximas actualizaciones. Cada ítem dice **qué** falta, **por qué** importa y **cómo se sabe que está hecho**. Cuando un ítem se cierre, se marca `[x]` con la fecha y el commit, en lugar de borrarlo.
 
-- **Última actualización:** 23-nov-2026, al iniciar la Semana 3 (rama `feat/semana3-auditoria-redes`).
+- **Última actualización:** 23-nov-2026, al cerrar la Semana 3 (rama `feat/semana3-auditoria-redes`).
 - **Contexto:** [`docs/auditoria/AUDITORIA_AQUALITY_MINVIVIENDA_2026-11.md`](../auditoria/AUDITORIA_AQUALITY_MINVIVIENDA_2026-11.md).
 
 ## Estado de partida
@@ -11,8 +11,9 @@
 |---|---|---|
 | Semana 1: "Verdad antes que brillo" (R1–R5, cero datos inventados, PyJWT/bcrypt, WNTR 1.5) | `fix/semana1-verdad-hidraulica` | pytest completo en verde |
 | Semana 2: blindaje de `red_activa.inp`, E2E reales, confianza N0–N3, mediciones de campo | `feat/semana2-fiabilidad-campo` | 211/211 pytest (con el worker Celery activo), 6/6 E2E de Playwright contra FastAPI, `npm run lint` sin errores, `npm run build` OK |
+| Semana 3: auditoría e interventoría de proyectos nuevos y ampliaciones | `feat/semana3-auditoria-redes` | 240/240 pytest (29 nuevos en `tests/test_auditoria.py`), 7/7 E2E (nuevo flujo de auditoría completo), `tsc` y `eslint` sin errores, `npm run build` OK; `red_activa.inp` con el mismo SHA-256 antes y después de la suite |
 
-Las pruebas de ambas semanas se corrieron **fuera de Docker**: Postgres 16 + PostGIS, Redis, Python 3.11 y Celery locales. Por eso existe la sección 1.
+Las pruebas de las tres semanas se corrieron **fuera de Docker**: Postgres 16 + PostGIS, Redis, Python 3.11 y Celery locales. Por eso existe la sección 1.
 
 ---
 
@@ -73,9 +74,11 @@ Todo lo entregado en las semanas 1 y 2 se probó **en local**. Estas tres verifi
   - La banda en v9 (1 592 nodos, 30 muestras) tarda unos 4 s en local.
   - *Hecho cuando:* en Docker, el tiempo de `recalcular_confianza_task` por red se mide en los logs y no retrasa la cola `simulacion_batch`. Si lo hace, se ajusta `MC_MUESTRAS` o se calcula la banda solo una vez al día.
 - [ ] **E2E en CI.**
-  - Requisitos: un job con Postgres, Redis, la API, un worker en la cola `simulacion_interactiva` y Next en `:3002`.
+  - Requisitos: un job con Postgres, Redis, la API, un worker en las colas `simulacion_interactiva` y `auditoria` y Next en `:3002`.
   - Variables: `E2E_USER` y `E2E_PASSWORD` como secretos; `PW_CHROMIUM_PATH` solo si la versión de Chromium del runner no coincide con `@playwright/test`.
   - *Hecho cuando:* `npx playwright test --trace off` corre en cada PR.
+- [ ] **Migración 021 y worker de auditoría.** Aplicar `021_auditoria_proyectos.sql` y levantar `aq_celery_auditoria` (cola `auditoria`) con el volumen `epanet_auditoria`. *Hecho cuando:* `GET /api/v1/auditoria/reglas` lista las 11 reglas y una auditoría de prueba llega a `completado` con su PDF.
+- [ ] **Verificación visual de las capas nuevas sobre el mapa base** (no fue posible en el entorno de pruebas, ver el ítem siguiente): forma ■/▲ de N3 con |Δ| alto en "Confianza del modelo" y semáforo de hallazgos en `/auditoria` (encuadre de la red auditada, vuelo al hallazgo al hacer clic).
 - [ ] **El mapa no carga sin internet.**
   - El mapa base y los tiles de Martin dejan la vista en "Cargando la red…" si no hay salida a internet o si Martin no está levantado. Así ocurrió en el entorno de pruebas.
   - *Riesgo para el piloto:* municipios con conectividad pobre.
@@ -83,39 +86,47 @@ Todo lo entregado en las semanas 1 y 2 se probó **en local**. Estas tres verifi
 
 ## 2. Siguientes entregables del piloto MinVivienda (semanas 3 y 4)
 
-### Semana 3: módulo de auditoría e interventoría de redes nuevas
-- [ ] **"Añadir Red" pasa a gestionar proyectos aislados:** el proyecto vive en una *sandbox* y no toca la red operativa hasta que se aprueba.
-  - Formatos de entrada: `.inp`, GeoJSON y Shapefile.
-  - Detección y confirmación del CRS, con soporte para **EPSG:9377 (MAGNA-SIRGAS Origen Nacional)**, 3116, 3115 y 4326.
-  - Lectura de `[VERTICES]`.
-- [ ] **Saneamiento topológico** con `networkx` y PostGIS:
-  - componentes sin fuente y nudos huérfanos;
-  - longitudes nulas o inconsistentes con la geometría;
-  - cruces de tuberías sin nodo;
-  - diámetros y rugosidades fuera de catálogo;
-  - cotas contrastadas con un DEM.
-- [ ] **Detección de empalmes** con la red existente en PostGIS (buffer de 2–5 m), con confirmación de cada empalme y aviso de superposiciones.
-- [ ] **Motor paramétrico de validación normativa** según la Res. 0330 de 2017 y la Res. 0799 de 2021.
-  - Las reglas van en tabla (`reglas_normativas`), con artículo y versión. Ningún valor va en el código.
-  - Hay que reemplazar los umbrales fijos de 10 y 70 mca de `simulator.check_alertas` (art. 61: 10 o 15 mca según la población de diseño; art. 62: 50 mca de presión estática).
-  - **Bloqueante:** un ingeniero civil debe confirmar los parámetros de velocidad, diámetro mínimo (art. 63) e incendio contra el texto consolidado vigente antes de activarlos.
-- [ ] **Escenarios automáticos del proyecto:**
-  - máxima demanda horaria (QMH), estático nocturno, incendio y periodo extendido de 72 h;
-  - impacto sobre la red existente al empalmar;
-  - modo PDD en redes con presiones bajas.
-- [ ] **Dictamen técnico en PDF:** resultado (conforme / con observaciones / no conforme), hallazgos con su artículo y mapas.
-  - Lleva el **hash SHA-256** del PDF y del archivo auditado y un **QR** a `/verificar/{hash}`.
-  - Tendrá firma digital PAdES cuando haya un certificado de una entidad certificadora.
-  - Cuando el contratista entregue una nueva versión del proyecto, se genera la diferencia de hallazgos.
+### Semana 3: módulo de auditoría e interventoría de redes nuevas — **completada 23-nov-2026**
+
+Rama `feat/semana3-auditoria-redes`. Nueva vista `/auditoria` (pestaña "Auditoría" y "Red → Auditar proyecto nuevo"); "Añadir Red" se mantiene para cargar la red **operativa**.
+
+- [x] **Proyectos aislados** (migración `021`: `audit_projects`, `audit_rules`, `audit_runs`, `audit_findings`). Un proyecto nunca escribe en `municipios`, `nodos`, `tuberias` ni en `epanet/modelos/`; vive en `AUDIT_DIR/{id}/`. Una ampliación referencia su red con `target_municipio_id` y se acopla a una **copia en memoria** del modelo existente solo para simular (IDs `PN*/PL*/PP*`, tubos de empalme `PE*`, registrados como supuestos en el dictamen). Test: hash de `red_activa.inp` intacto.
+- [x] **Validación en memoria antes de persistir:** `POST /auditoria/diagnostico` (sin guardar) y `POST /auditoria/proyectos` (rechaza con 422 y el diagnóstico si hay bloqueantes).
+- [x] **CRS:** detección por plausibilidad geográfica (Colombia) de EPSG:4326 / 9377 / 3116 / 3115 y reproyección a 4326 con `pyproj`. Si dos sistemas caben (3115/3116), se exige elegir (422 con candidatos). Los **vértices** de `[VERTICES]` se conservan en el GeoJSON.
+- [x] **Saneamiento topológico** (`networkx`): nudos huérfanos, componentes sin fuente, longitud ≤ 0, diámetro/rugosidad ≤ 0 (también cuando WNTR no puede leer el archivo), longitud declarada incoherente con la geometría, cotas en cero, nudos coincidentes.
+- [x] **Empalmes** con la red existente por `ST_DWithin` (radio configurable, 5 m por defecto), confirmados uno a uno por el usuario antes de auditar.
+- [x] **Motor paramétrico** en `audit_rules` (artículo, versión, `estado_confirmacion`). Confirmados: Art. 61 (10 / 15 mca según población de diseño), Art. 62 (50 mca estática) y continuidad de tanques. **Sin valor y pendientes de ingeniero:** velocidades mín./máx., diámetro mínimo (Art. 63), caudal y presión residual de incendio, edad del agua, ΔP máximo en empalme. Una regla pendiente solo genera advertencias, nunca un rechazo; una regla sin valor queda como "no evaluada" en el dictamen. Edición: `PUT /auditoria/reglas/{codigo}` (admin, ingeniero), con versión.
+- [x] **Cinco escenarios WNTR** en la cola Celery aislada `auditoria`: estático, QMH, EPS 72 h (tanques y edad), incendio (se omite si sus parámetros no están definidos) y empalme (ΔP en usuarios existentes y presión mínima del Art. 61).
+- [x] **Dictamen PDF** (ReportLab): datos del proyecto, tabla de reglas marcando las pendientes, resumen por escenario, hallazgos críticos, veredicto (APROBADO / APROBADO CON OBSERVACIONES / RECHAZADO), huella SHA-256 del contenido y **QR** a la verificación pública `GET /auditoria/verificar/{huella}`. El SHA-256 del archivo PDF va en la cabecera `X-Content-SHA256` y en `audit_runs.pdf_sha256`.
+- [x] **Frontend:** flujo guiado (tipo, red existente, .inp, CRS, diagnóstico, datos del proyecto), confirmación de empalmes, ejecución con sondeo, mapa de hallazgos con doble codificación (■ incumple, ▲ advertencia), filtro por severidad y escenario, detalle con artículo al hacer clic, descarga del dictamen y panel de parametrización normativa.
+- [x] **Doble codificación en la capa de confianza:** N3 con |Δ| alto se dibuja como ■ (alarma) o ▲ (advertencia), no solo por color.
+
+**Hallazgos de la Semana 3:**
+- El modelo v9 da 0 bloqueantes pero **1 539 tramos con longitud declarada incoherente con su geometría** (`LONGITUD_INCONSISTENTE`). Es un dato del modelo, no del código: revisar con el modelador antes de usar v9 como red existente en una ampliación.
+- El test E2E 5 (campo) suponía que una lectura fija de 15,5 mca siempre validaba el nodo (N3). Con datos reales el Δ puede salir de tolerancia y el nodo sigue en N1. El test ahora verifica que la transición se informe, no un nivel fijo.
+- `tests/test_calibracion.py` no aceptaba los estados `pendiente_aprobacion` y `aprobado` de la Semana 2. Corregido.
+
+**Quedó fuera de la Semana 3 (pasa a la Semana 4 o posterior):**
+- [ ] Entrada en GeoJSON y Shapefile (hoy solo `.inp`).
+- [ ] Cruces de tuberías sin nodo, catálogo de diámetros y rugosidades, contraste de cotas con un DEM.
+- [ ] Modo PDD en redes con presiones bajas (hoy DD con EPANET 2.2, declarado en el dictamen).
+- [ ] Diferencia de hallazgos entre versiones del proyecto entregadas por el contratista.
+- [ ] Firma digital PAdES (requiere certificado de una entidad certificadora).
+- [ ] Mapas dentro del PDF.
+- [ ] Reemplazar los umbrales fijos 10 / 70 mca de `simulator.check_alertas` (red operativa) por las reglas de `audit_rules`.
 
 ### Semana 4: alistamiento operativo y guion de demostración
+- [ ] **Confirmación de parámetros normativos con el ingeniero civil** (bloqueante para un dictamen sin observaciones): definir valor y artículo vigente de V_MIN, V_MAX, D_MIN, INCENDIO_CAUDAL, INCENDIO_P_RESIDUAL, EDAD_AGUA_MAX y EMPALME_DELTA_MAX desde el panel "Reglas normativas". *Hecho cuando:* ninguna regla activa queda en `pendiente_revision_ingeniero` y una auditoría de prueba ejecuta el escenario de incendio.
+- [ ] **Umbrales normativos en la red operativa:** `simulator.check_alertas` lee Art. 61/62 de `audit_rules` según la población del municipio, en lugar de 10 / 70 mca fijos. *Hecho cuando:* cambiar una regla confirmada cambia las alertas de la siguiente simulación.
+- [ ] **Auditoría con un proyecto real:** un diseño entregado por un contratista (o una ampliación de Cereté), revisado en paralelo por el ingeniero, comparando sus observaciones con los hallazgos del dictamen.
 - [ ] **Pulido de flujos:**
   - el enlace **"Reportes"** de la barra superior apunta a `/reportes`, que **no existe** (hallazgo de la Semana 2); hay que conectarlo al historial de PDFs o quitarlo;
   - revisar los módulos que todavía muestran IA sin modelo (STUMPY, N-HiTS).
 - [ ] **Etiquetas:** cambiar "Municipio" por **"Red / Proyecto"** en la UI y en los reportes. Esto es solo de presentación; el cambio de modelo de datos está congelado (sección 3).
-- [ ] **Ensayo completo del guion de 8 pasos** de la auditoría, tres veces y cronometrado. Uno de los ensayos se hace con el backend caído, para comprobar que la UI no muestra datos inventados.
+- [ ] **Ensayo completo del guion de 8 pasos** de la auditoría, tres veces y cronometrado, incluyendo el flujo de `/auditoria` (cargar, diagnosticar, auditar, descargar y verificar el dictamen por su QR). Uno de los ensayos se hace con el backend caído, para comprobar que la UI no muestra datos inventados.
 - [ ] **Campaña de medición en Cereté:** 15–30 lecturas de manómetro repartidas por la red, una calibración con facturación real y la **aprobación manual** del candidato. *Hecho cuando:* el resumen de confianza muestra nodos en N3 y el MAE real se reporta antes y después.
-- [ ] **Leyenda de confianza en el mapa:** hoy el color de N3 con |Δ| alto va solo en el círculo. `DESIGN.md` exige doble codificación (forma ■/▲), así que hay que añadir símbolos en MapLibre.
+- [x] **Forma ■/▲ en la capa de confianza** (adelantado a la Semana 3). Falta solo la verificación visual con el mapa base (sección 1).
+- [ ] **Entradas GeoJSON / Shapefile y PDD en auditoría** si el guion de demostración las necesita (ver "Quedó fuera de la Semana 3").
 
 ## 3. Refactorizaciones estructurales post-piloto (congeladas a propósito durante el piloto)
 

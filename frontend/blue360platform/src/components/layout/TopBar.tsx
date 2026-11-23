@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, Check, Plus, LogOut, LayoutDashboard } from "lucide-react";
+import { ChevronDown, Check, Plus, LogOut, LayoutDashboard, ScanSearch } from "lucide-react";
 import { DEMO_MODE } from "@/lib/demo";
 import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
@@ -28,6 +28,7 @@ const MODULES = [
   { path: "/watermain", name: "Cierres" },
   { path: "/telecontrol", name: "Telecontrol" },
   { path: "/campo", name: "Campo" },
+  { path: "/auditoria", name: "Auditoría" },
   { path: "/balance", name: "Balance" },
   { path: "/calidad", name: "Calidad" },
   { path: "/reportes", name: "Reportes" },
@@ -142,6 +143,10 @@ export default function TopBar({ floating = true, requireNetwork = false }: TopB
           <DropdownMenuItem onClick={() => router.push("/anadir-red")} className="flex cursor-pointer items-center gap-2 px-2 py-2 text-steel">
             <Plus className="h-4 w-4" aria-hidden />
             <span>Añadir red</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => router.push("/auditoria")} className="flex cursor-pointer items-center gap-2 px-2 py-2">
+            <ScanSearch className="h-4 w-4" aria-hidden />
+            <span>Auditar proyecto nuevo</span>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

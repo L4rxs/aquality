@@ -1,3 +1,4 @@
+import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -6,7 +7,7 @@ import { test, expect, type Page } from "@playwright/test";
 // Requisitos (la suite falla con un mensaje claro si faltan):
 //   - Frontend en http://localhost:3002 (npm run build && npx next start -p 3002)
 //   - API en E2E_API_URL (por defecto http://localhost:8000) con red importada
-//     y simulada, y workers Celery (cola simulacion_interactiva) activos.
+//     y simulada, y workers Celery (colas simulacion_interactiva y auditoria) activos.
 //   - Usuario con rol admin o ingeniero: E2E_USER / E2E_PASSWORD.
 //
 //   E2E_USER=... E2E_PASSWORD=... npx playwright test --trace off
@@ -131,7 +132,45 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     const res = page.getByTestId("resultado-puntual");
     await expect(res).toBeVisible();
     await expect(res).toContainText("Medido");
-    await expect(res.getByTestId("impacto-confianza")).toContainText(/N3 · Validado en campo|Guardada sin comparar/);
+    // El nivel resultante depende del Δ real medido−simulado (N3 solo si cae en tolerancia):
+    // se verifica que la transición de confianza se informe, no un nivel fijo.
+    await expect(res.getByTestId("impacto-confianza")).toContainText(/Confianza del nodo: (N[0-3] · [^→]+|sin calcular) → (N[0-3] · |sin calcular)/);
+  });
+
+  test("7. auditoría → .inp en EPSG:9377 → diagnóstico → proyecto → 5 escenarios → dictamen PDF", async ({ page }) => {
+    test.setTimeout(180_000);
+    await login(page, "/auditoria");
+    await page.getByRole("button", { name: "Nuevo proyecto" }).click();
+    await page.setInputFiles("#aud-archivo", path.join(__dirname, "fixtures", "proyecto_9377.inp"));
+    await page.getByRole("button", { name: "Diagnosticar" }).click();
+
+    const diag = page.getByTestId("diagnostico");
+    await expect(diag).toContainText("EPSG:9377");
+    await expect(diag).toContainText("0 bloqueantes");
+
+    const nombre = `E2E auditoría ${Date.now()}`;
+    await page.fill("#aud-nombre", nombre);
+    await page.fill("#aud-poblacion", "8000");
+    await page.getByRole("button", { name: "Crear proyecto de auditoría" }).click();
+    await expect(page.getByTestId("proyecto-auditoria")).toContainText(nombre);
+
+    await page.getByRole("button", { name: "Ejecutar auditoría normativa" }).click();
+    const res = page.getByTestId("resultado-auditoria");
+    await expect(res).toBeVisible({ timeout: 150_000 });
+    // Sin incumplimientos confirmados, pero con reglas pendientes → nunca "Aprobado" pleno
+    await expect(res.getByTestId("veredicto")).toContainText(/Con observaciones|Rechazado/);
+    await expect(res).toContainText("Hora de máximo consumo");
+    const huella = (await res.getByTestId("huella").locator("span.font-mono").first().textContent())!.trim();
+    expect(huella).toMatch(/^[0-9a-f]{64}$/);
+
+    const descarga = page.waitForEvent("download");
+    await res.getByRole("button", { name: /Descargar dictamen/ }).click();
+    expect((await descarga).suggestedFilename()).toMatch(/\.pdf$/);
+
+    // El código QR apunta a una verificación pública de la huella
+    const v = await page.request.get(`${API}/api/v1/auditoria/verificar/${huella}`);
+    expect(v.ok()).toBeTruthy();
+    expect((await v.json()).proyecto).toBe(nombre);
   });
 
   test("6. API caída → no se abre la plataforma ni se muestran datos", async ({ page }) => {

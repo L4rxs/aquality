@@ -14,6 +14,8 @@ import {
 
 const SOURCE = "confianza-nodos";
 const LAYER = "confianza-nodos-circle";
+// Doble codificación (DESIGN.md): N3 con |Δ| alto se dibuja con forma de semáforo
+const LAYER_FORMA = "confianza-nodos-forma";
 
 /**
  * Capa "Confianza del modelo" (Semana 2): cada nodo con su nivel N0–N3 según
@@ -53,6 +55,7 @@ export default function ConfianzaLayer() {
 
     const limpiar = () => {
       if (!map.style) return;
+      if (map.getLayer(LAYER_FORMA)) map.removeLayer(LAYER_FORMA);
       if (map.getLayer(LAYER)) map.removeLayer(LAYER);
       if (map.getSource(SOURCE)) map.removeSource(SOURCE);
     };
@@ -69,13 +72,10 @@ export default function ConfianzaLayer() {
       2, CONFIANZA_ESTILO[2][prop],
       CONFIANZA_ESTILO[3][prop],
     ];
-    // Solo N3 con |Δ| alto toma color de semáforo
-    const relleno = [
-      "case",
-      ["all", ["==", ["get", "nivel"], 3], [">", ["get", "delta_abs"], CONFIANZA_DELTA_ALARMA_MCA]], MAP_COLORS.alarm,
-      ["all", ["==", ["get", "nivel"], 3], [">", ["get", "delta_abs"], CONFIANZA_DELTA_ADVERTENCIA_MCA]], MAP_COLORS.warning,
-      porNivel("fill"),
-    ];
+    // Solo N3 con |Δ| alto toma semáforo: forma (■ alarma, ▲ advertencia) + color.
+    const esAlarma = ["all", ["==", ["get", "nivel"], 3], [">", ["get", "delta_abs"], CONFIANZA_DELTA_ALARMA_MCA]];
+    const esAdvertencia = ["all", ["==", ["get", "nivel"], 3], [">", ["get", "delta_abs"], CONFIANZA_DELTA_ADVERTENCIA_MCA]];
+    const conForma = ["any", esAlarma, esAdvertencia];
 
     const aplicar = () => {
       if (!map.isStyleLoaded()) return;
@@ -92,11 +92,38 @@ export default function ConfianzaLayer() {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             "circle-radius": porNivel("radio") as any,
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            "circle-color": relleno as any,
+            "circle-color": porNivel("fill") as any,
+            // Donde hay forma de semáforo, el círculo se oculta (la forma lo reemplaza)
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            "circle-opacity": ["case", conForma, 0, 1] as any,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            "circle-stroke-opacity": ["case", conForma, 0, 1] as any,
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             "circle-stroke-color": porNivel("stroke") as any,
             "circle-stroke-width": ["match", ["get", "nivel"], 0, 1.5, 3, 2.5, 0],
-            "circle-stroke-opacity": 1,
+          },
+        });
+      }
+      // Los iconos SDF se registran de forma asíncrona: se reintenta en cada styledata
+      if (!map.getLayer(LAYER_FORMA) && map.hasImage("square-sdf") && map.hasImage("triangle-sdf")) {
+        map.addLayer({
+          id: LAYER_FORMA,
+          type: "symbol",
+          source: SOURCE,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          filter: conForma as any,
+          layout: {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            "icon-image": ["case", esAlarma, "square-sdf", "triangle-sdf"] as any,
+            "icon-size": 0.42,
+            "icon-allow-overlap": true,
+            "icon-ignore-placement": true,
+          },
+          paint: {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            "icon-color": ["case", esAlarma, MAP_COLORS.alarm, MAP_COLORS.warning] as any,
+            "icon-halo-color": MAP_COLORS.base,
+            "icon-halo-width": 1,
           },
         });
       }
@@ -111,9 +138,11 @@ export default function ConfianzaLayer() {
     aplicar();
     map.on("styledata", aplicar);
     map.on("click", LAYER, onClick);
+    map.on("click", LAYER_FORMA, onClick);
     return () => {
       map.off("styledata", aplicar);
       map.off("click", LAYER, onClick);
+      map.off("click", LAYER_FORMA, onClick);
     };
   }, [mapInstance, activa, geojson, selectElement]);
 
@@ -122,6 +151,7 @@ export default function ConfianzaLayer() {
     const map = mapInstance;
     return () => {
       if (!map || !map.style) return;
+      if (map.getLayer(LAYER_FORMA)) map.removeLayer(LAYER_FORMA);
       if (map.getLayer(LAYER)) map.removeLayer(LAYER);
       if (map.getSource(SOURCE)) map.removeSource(SOURCE);
     };
