@@ -89,7 +89,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 
 | Fase | Tema | Depende de | Estado | Rama | Commit |
 |---|---|---|---|---|---|
-| F1 | Producción desplegable (imágenes, compose, configuración del frontend) | — | pendiente | | |
+| F1 | Producción desplegable (imágenes, compose, configuración del frontend) | — | hecha | `fase/F01-produccion-desplegable` | `8e964e2` |
 | F2 | Seguridad de acceso | F1 | pendiente | | |
 | F3 | Celery robusto | F1 | pendiente | | |
 | F4 | Cierres en el backend y eliminación de WASM/PWA | F3 | pendiente | | |
@@ -441,4 +441,33 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Pendiente o hallazgos: …
 ```
 
-*(Sin entradas todavía.)*
+### F1 — 23-nov-2026 — `fase/F01-produccion-desplegable` — `8e964e2`
+- Hecho:
+  - `Dockerfile.prod` sin etapa de frontend. *Targets* `api` (núcleo + simulación, sin PyTorch, sin paquetes de sistema) y `worker-ml` (opcional). Sin `--target` sale `api`. Los workers de simulación, auditoría y general usan la imagen `api`: la API importa WNTR, así que una imagen `worker-sim` aparte tendría las mismas dependencias.
+  - Dependencias en `requirements-core.txt`, `-sim.txt`, `-ml.txt` y `-dev.txt`. `requirements.txt` las agrega para desarrollo.
+  - `docker-compose.prod.yml` reescrito:
+    - servicio `init` (`src/scripts/inicializar_plataforma.py`): aplica `sql/` en el orden del compose de desarrollo, registra cada archivo en `migraciones_sql` (una base previa se marca sin reejecutar), crea el admin inicial desde `ADMIN_INICIAL_USUARIO`/`ADMIN_INICIAL_PASSWORD` e importa y simula las redes sin nodos. API y workers esperan a que termine bien;
+    - Martin fijado por digest (0.8.0, la misma que ya corría `latest` en desarrollo) en `127.0.0.1:3100`; el frontend ya no apunta a `:3001` (Uptime Kuma);
+    - `worker-ml` en el perfil `ml`. El *beat* programa la cola `ml` solo con `ML_HABILITADO=true`;
+    - `IMAGE_REGISTRY` y `VERSION` configurables, sin `ghcr.io/tu-org`;
+    - Caddy incluido: `/api` → API, `/tiles` → Martin, `/` → frontend, bajo el mismo dominio. Puertos internos solo en `127.0.0.1`.
+  - Frontend: `/config.json` (*route handler*) con `AQUALITY_API_URL` y `AQUALITY_MARTIN_URL` leídos en ejecución. `apiClient` y el mapa los cargan antes de la primera petición. Sin `NEXT_PUBLIC_*` en producción.
+  - `kpis.py` ya no importa `joblib` al cargar la API. Sin IA instalada, la predicción responde 503 con el motivo.
+  - `sql/011_tiles_views.sql`: el `GRANT` a `bmuser` solo se aplica si el rol existe. Antes rompía cualquier instalación con otro usuario.
+  - CI: construye `api`, `worker-ml` y `frontend` de verdad, exige que `api` pese menos de 1 GB, levanta el compose de producción y corre `scripts/humo_produccion.sh`. pytest corre sobre una base creada por el `init` y verifica el hash de `red_activa.inp`.
+- Verificación:
+  - pytest 267/267 (2 *skips* previos por rutas `/app/...` de calibración); E2E 9/9 local (`next start` + uvicorn); lint y build OK; `red_activa.inp` intacto (sha256 de las 5 redes igual antes y después).
+  - **Docker real en este entorno:** `docker compose -f docker-compose.prod.yml up -d` con volúmenes vacíos dejó los 13 servicios arriba y sanos. Humo OK por `https://localhost` (Caddy): health, `/config.json`, tesela de Martin con datos, login, auditoría de `proyecto_nuevo_epsg9377.inp` **APROBADO** con dictamen PDF, y reporte semanal generado y descargable.
+  - Mapa en Chromium sobre el despliegue: 32 teselas de `/tiles` con 200/204 y la red dibujada. El mapa base externo (`basemaps.cartocdn.com`) está bloqueado en este entorno: en la prueba se sustituyó por un estilo vacío.
+  - E2E 9/9 contra el despliegue de producción (`E2E_BASE_URL=https://localhost`), sin reintentos.
+  - Imagen `api`: 839 MB descomprimida.
+- Pendiente o hallazgos:
+  - **No verificado aquí:**
+    - la imagen `worker-ml`, porque `download.pytorch.org` está bloqueado en este entorno;
+    - el job de CI en GitHub, porque solo corre en PR o en `main`;
+    - un servidor limpio con dominio real y Let's Encrypt.
+    - Las imágenes locales se construyeron sobre bases con la CA del proxy del entorno (solo local, no está en el repositorio).
+  - Martin 0.8 publica **todas** las tablas con geometría (incluidas `nodos`, `tuberias` y las de TIGER) sin autenticación en `/tiles/`. Ya pasaba en desarrollo en `:3001`. Conviene restringirlo con un archivo de configuración o subir a Martin ≥ 0.14 (`ghcr.io`): candidato para F2.
+  - `scripts/install.sh` y `scripts/run-migrations.sh` siguen con el flujo anterior. El `init` los sustituye en producción, y F9 (Alembic) los retira.
+  - La predicción N-HiTS desde la API necesita las librerías de IA dentro de la imagen `api`. Hoy responde 503 aunque el perfil `ml` esté activo; F14 lo resuelve con un pronóstico liviano.
+  - El E2E 9 tenía una carrera: leía la barra antes de que se renderizara. Se agregó la espera.

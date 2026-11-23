@@ -22,20 +22,22 @@ Las pruebas de las cuatro semanas se corrieron **fuera de Docker**: Postgres 16 
 
 ## 0. Lista de verificación final de despliegue en Docker (antes de la reunión)
 
+**Desde F1 (rama `fase/F01-produccion-desplegable`) el despliegue es `docker-compose.prod.yml`.** Un solo `up -d` levanta todo bajo un mismo dominio detrás de Caddy (`/` frontend, `/api` API, `/tiles` Martin). El servicio `init` aplica el esquema SQL, crea el admin inicial e importa y simula las redes antes de que arranquen la API y los workers. El frontend lee sus URLs en ejecución desde `/config.json`: la misma imagen sirve a cualquier cliente. La IA es opcional (`--profile ml` con `ML_HABILITADO=true`). El compose de desarrollo (`docker-compose.yml`) sigue igual.
+
 Se ejecuta en el servidor del piloto, en este orden, y se registra la fecha y el resultado de cada ítem. Los detalles de V1–V3 están en la sección 1.0.
 
-- [ ] **D1. Código:** desplegar `feat/semana4-alistamiento-piloto` (o su fusión) y reconstruir: `docker compose build && docker compose up -d`. Corresponde a V1 (numpy ≥ 2.2.6, wntr 1.5.0, worker de IA).
-- [ ] **D2. Migraciones 018 → 022:** `docker compose exec app bash scripts/run-migrations.sh`.
-  *Hecho cuando:* `SELECT codigo, estado_confirmacion, version FROM audit_rules` muestra las 11 reglas en `confirmado`; los 7 parámetros de la 022 en versión 2.
-- [ ] **D3. Reimportar redes y simular:** V2, más una simulación de 24 h por red y `POST /api/v1/red/confianza/recalcular?municipio_id=…`.
-- [ ] **D4. Workers y colas:** `celery inspect ping` responde en `aq_celery_general` (reportes), `aq_celery_wntr_interactivo` (telecontrol), `aq_celery_auditoria` (auditoría) y `aq_celery_beat`.
-- [ ] **D5. Volúmenes con permisos de escritura del usuario `appuser` (UID 1000):** `/app/reportes` (reportes regulatorios), `/app/epanet/auditoria` (proyectos y dictámenes) y `/app/epanet/modelos` (solo la aprobación de calibraciones escribe aquí).
-- [ ] **D6. URL pública para el QR:** `PUBLIC_API_URL` apunta a la dirección que abrirá un celular en la sala (no `localhost`). *Hecho cuando:* el QR de un dictamen de prueba abre `/api/v1/auditoria/verificar/{huella}` desde un teléfono.
-- [ ] **D7. CORS:** `CORS_ORIGINS` incluye el origen del frontend desplegado; la descarga de un dictamen muestra "PDF descargado (SHA-256 …)" (la cabecera `X-Content-SHA256` ya se expone, ver Semana 4).
+- [ ] **D1. Código y configuración:** desplegar la rama de la última fase hecha (ver `docs/proximos-pasos/PLAN_MAESTRO.md`). Copiar `.env.example` a `.env` y completar `POSTGRES_PASSWORD`, `SECRET_KEY`, `GRAFANA_ADMIN_PASSWORD`, `DOMAIN`, `PUBLIC_URL`, `ADMIN_INICIAL_USUARIO` y `ADMIN_INICIAL_PASSWORD` (nunca en el repositorio). Si las imágenes están en un registro, fijar `IMAGE_REGISTRY` y `VERSION`; si no, `docker compose -f docker-compose.prod.yml build`.
+- [ ] **D2. Arranque:** `docker compose -f docker-compose.prod.yml up -d`.
+  *Hecho cuando:* `docker compose -f docker-compose.prod.yml logs init` termina en "Inicialización terminada" y `SELECT codigo, estado_confirmacion, version FROM audit_rules` muestra las 11 reglas en `confirmado`; los 7 parámetros de la 022 en versión 2. Una base creada antes de F1 se reconoce y se marca sin reejecutar SQL (tabla `migraciones_sql`).
+- [ ] **D3. Redes y simulación:** el `init` importa y simula 24 h las redes activas sin nodos y recalcula la confianza. Una red ya importada no se toca. Para reimportar a propósito: V2.
+- [ ] **D4. Workers y colas:** `docker compose -f docker-compose.prod.yml ps` muestra `healthy` en `api`, `worker-general` (reportes), `worker-sim`, `worker-sim-interactivo` (telecontrol) y `worker-auditoria`; `beat` en ejecución.
+- [ ] **D5. Volúmenes con permisos de escritura del usuario `appuser` (UID 1000):** `/app/reportes` (reportes regulatorios), `/app/epanet/auditoria` (proyectos y dictámenes) y `/app/epanet/modelos` (solo la aprobación de calibraciones escribe aquí). En una instalación nueva el volumen `epanet_modelos` se siembra con los `.inp` de la imagen.
+- [ ] **D6. URL pública para el QR:** `PUBLIC_URL` es la dirección que abrirá un celular en la sala (no `localhost`); el compose la pasa como `PUBLIC_API_URL`. *Hecho cuando:* el QR de un dictamen de prueba abre `/api/v1/auditoria/verificar/{huella}` desde un teléfono.
+- [ ] **D7. Mismo origen:** frontend y API van por el mismo dominio, así que no hay CORS que configurar (`CORS_ORIGINS` = `PUBLIC_URL`). La descarga de un dictamen muestra "PDF descargado (SHA-256 …)".
 - [ ] **D8. Cuentas de la demo:** una cuenta `ingeniero` y una `admin` con contraseñas nuevas; ninguna credencial en el repositorio ni en las diapositivas.
-- [ ] **D9. Humo funcional:** con los dos `.inp` de `epanet/ejemplos/`, el limpio sale **APROBADO** con el incendio ejecutado y el de falla controlada sale **RECHAZADO** (D_MIN en T4 e incendio en J4); un reporte de `/reportes` se genera y se descarga.
+- [ ] **D9. Humo funcional:** `BASE_URL=https://$DOMAIN HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_produccion.sh` (health, tesela, login, auditoría **APROBADO** del ejemplo limpio y un reporte descargable). Además, a mano, el `.inp` de falla controlada sale **RECHAZADO** (D_MIN en T4 e incendio en J4).
 - [ ] **D10. E2E contra el despliegue:** `E2E_USER=… E2E_PASSWORD=… npx playwright test --trace off` → 9/9.
-- [ ] **D11. Mapa en la sala:** V3 con Martin y el mapa base sobre la red del recinto, incluidas las capas de confianza (■/▲) y de hallazgos de `/auditoria`.
+- [ ] **D11. Mapa en la sala:** V3 con Martin (`/tiles`) y el mapa base sobre la red del recinto, incluidas las capas de confianza (■/▲) y de hallazgos de `/auditoria`. El mapa base (`basemaps.cartocdn.com`) requiere salida a Internet desde el navegador.
 - [ ] **D12. Ensayo del guion** tres veces y cronometrado; uno de ellos con la API detenida (paso 8).
 
 ## 1. Verificaciones pendientes en entorno Docker (post-Semana 1)
