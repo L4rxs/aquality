@@ -212,10 +212,13 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await login(page, "/overview");
     const hrefs = new Set<string>();
     for (const nav of ["Acciones de turno"]) {
+      // La barra aparece cuando AuthGuard confirma la sesión: esperar antes de leerla
+      await expect(page.getByRole("navigation", { name: nav })).toBeVisible();
       for (const h of await page.getByRole("navigation", { name: nav }).locator("a[href^='/']").evaluateAll(
         (as) => as.map((a) => a.getAttribute("href")!))) hrefs.add(h);
     }
     await page.goto("/mapa");
+    await expect(page.getByRole("navigation", { name: "Módulos" }).getByRole("link", { name: "Reportes" })).toBeVisible();
     for (const h of await page.getByRole("navigation", { name: "Módulos" }).locator("a[href^='/']").evaluateAll(
       (as) => as.map((a) => a.getAttribute("href")!))) hrefs.add(h);
     expect(hrefs.has("/reportes")).toBeTruthy();
@@ -229,7 +232,8 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
   });
 
   test("6. API caída → no se abre la plataforma ni se muestran datos", async ({ page }) => {
-    await page.route(`${API}/**`, (route) => route.abort("connectionrefused"));
+    // Solo /api: con frontend y API en el mismo origen (Caddy) la página sigue cargando
+    await page.route(`${API}/api/**`, (route) => route.abort("connectionrefused"));
     await page.goto("/telecontrol");
     const alerta = page.getByRole("alert").filter({ hasText: "No fue posible verificar la sesión" });
     await expect(alerta).toBeVisible();

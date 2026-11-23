@@ -68,10 +68,16 @@ if [ -f /etc/caddy/Caddyfile ]; then
     log_info "Backup creado: /etc/caddy/Caddyfile.backup.*"
 fi
 
-# Copiar nuevo Caddyfile
+# Copiar nuevo Caddyfile (+ subdominios administrativos opcionales)
 cp Caddyfile /etc/caddy/Caddyfile
 chown root:caddy /etc/caddy/Caddyfile
 chmod 644 /etc/caddy/Caddyfile
+mkdir -p /etc/caddy/admin
+cp caddy/admin/*.caddy /etc/caddy/admin/ 2>/dev/null || true
+# Caddy en el host: los servicios del compose se publican en 127.0.0.1
+grep -q '^API_UPSTREAM=' .env.caddy || echo 'API_UPSTREAM=localhost:8000' >> .env.caddy
+grep -q '^MARTIN_UPSTREAM=' .env.caddy || echo 'MARTIN_UPSTREAM=localhost:3100' >> .env.caddy
+grep -q '^FRONT_UPSTREAM=' .env.caddy || echo 'FRONT_UPSTREAM=localhost:3002' >> .env.caddy
 
 log_ok "Caddyfile configurado"
 

@@ -75,16 +75,6 @@ celery_app.conf.beat_schedule = {
         'schedule': 3600.0,  # Every 1 hour
         'options': {'queue': QUEUE_SIM_BATCH},  # Worker WNTR batch (concurrency=1)
     },
-    'entrenar-nhits': {
-        'task': 'api.tasks.ai_tasks.entrenar_nhits',
-        'schedule': crontab(minute=0, hour='*/6'),  # Cada 6 horas
-        'options': {'queue': 'ml'},
-    },
-    'detectar-anomalias-stumpy': {
-        'task': 'api.tasks.ai_tasks.detectar_anomalias_stumpy',
-        'schedule': crontab(minute='*/5'),  # Cada 5 minutos
-        'options': {'queue': 'ml'},
-    },
     'balance-hidrico': {
         'task': 'api.tasks.balance_tasks.calcular_balance_hidrico',
         'schedule': crontab(minute=10),
@@ -121,5 +111,24 @@ celery_app.conf.beat_schedule = {
         'options': {'queue': 'general'},
     },
 }
+
+# Tareas de IA (cola `ml`): solo si hay un worker ML desplegado. En producción el
+# worker ML va en el perfil `ml` de docker-compose.prod.yml; sin él, programarlas
+# solo acumularía mensajes en Redis que nadie consume.
+TAREAS_BEAT_ML = {
+    'entrenar-nhits': {
+        'task': 'api.tasks.ai_tasks.entrenar_nhits',
+        'schedule': crontab(minute=0, hour='*/6'),  # Cada 6 horas
+        'options': {'queue': 'ml'},
+    },
+    'detectar-anomalias-stumpy': {
+        'task': 'api.tasks.ai_tasks.detectar_anomalias_stumpy',
+        'schedule': crontab(minute='*/5'),  # Cada 5 minutos
+        'options': {'queue': 'ml'},
+    },
+}
+
+if settings.ml_habilitado:
+    celery_app.conf.beat_schedule.update(TAREAS_BEAT_ML)
 
 celery_app.autodiscover_tasks(['tasks'])

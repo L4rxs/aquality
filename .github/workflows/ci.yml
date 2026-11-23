@@ -55,21 +55,33 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
       
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libgdal-dev \
-            libproj-dev \
-            libgeos-dev \
-            gdal-bin
-      
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pytest pytest-cov flake8
-      
+          # PyTorch solo CPU: evita descargar ~4 GB de CUDA
+          pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+          pip install pytest-cov flake8
+
+      - name: Inicializar esquema de pruebas (paso de arranque de producción)
+        env:
+          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/bluemetrics_test
+          SECRET_KEY: test-secret-key-for-ci-only
+          PYTHONPATH: src:.
+          INP_DIR: ${{ github.workspace }}/epanet/modelos
+        run: python -m scripts.inicializar_plataforma
+
+      - name: Worker Celery para /health y tareas
+        env:
+          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/bluemetrics_test
+          REDIS_URL: redis://localhost:6379/0
+          SECRET_KEY: test-secret-key-for-ci-only
+          PYTHONPATH: src:.
+          INP_DIR: ${{ github.workspace }}/epanet/modelos
+        run: |
+          nohup celery -A core.celery_app worker \
+            --queues=celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria \
+            --concurrency=2 --loglevel=warning > celery-ci.log 2>&1 &
+
       - name: Lint with flake8
         run: |
           flake8 src/ tests/ --max-line-length=120 --exclude=__pycache__,.venv
@@ -81,8 +93,13 @@ jobs:
           REDIS_URL: redis://localhost:6379/0
           SECRET_KEY: test-secret-key-for-ci-only
           APP_ENV: test
+          PYTHONPATH: src:.
+          INP_DIR: ${{ github.workspace }}/epanet/modelos
         run: |
+          sha256sum epanet/modelos/*/red_activa.inp > /tmp/red_activa.antes
           python -m pytest tests/ -v --tb=short --cov=src --cov-report=xml
+          # red_activa.inp solo cambia por aprobación humana registrada
+          sha256sum -c /tmp/red_activa.antes
       
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v4
@@ -124,31 +141,65 @@ jobs:
       - name: Check bundle size
         working-directory: frontend/blue360platform
         run: |
-          BUNDLE_SIZE=$(du -sk dist/assets/*.js | awk '{sum+=$1} END {print sum}')
-          echo "Bundle size: ${BUNDLE_SIZE}KB"
-          if [ "$BUNDLE_SIZE" -gt 2500 ]; then
-            echo "⚠️  Warning: Bundle size exceeds 2.5MB"
+          BUNDLE_SIZE=$(du -sk .next/static | cut -f1)
+          echo "Static bundle: ${BUNDLE_SIZE}KB"
+          if [ "$BUNDLE_SIZE" -gt 5000 ]; then
+            echo "⚠️  Warning: static bundle exceeds 5MB"
           fi
 
-  # ── DOCKER VALIDATION ──────────────────────────────────────
+  # ── PRODUCCIÓN: IMÁGENES REALES + COMPOSE + HUMO (F1) ──────
   docker-validation:
-    name: Docker Compose Validation
+    name: Producción (imágenes, compose y humo)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    
+    timeout-minutes: 40
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      
-      - name: Validate docker-compose.yml
-        run: docker compose config --quiet
-      
-      - name: Validate docker-compose.prod.yml
-        run: docker compose -f docker-compose.prod.yml config --quiet
-      
-      - name: Validate Dockerfile.prod syntax
-        run: docker build -f Dockerfile.prod --check .
-        continue-on-error: true
+
+      - name: Generar .env de prueba (secretos aleatorios, nunca en el repo)
+        run: |
+          umask 077
+          {
+            echo "POSTGRES_USER=aquality"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "SECRET_KEY=$(openssl rand -hex 32)"
+            echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 12)"
+            echo "ADMIN_INICIAL_USUARIO=admin_ci"
+            echo "ADMIN_INICIAL_PASSWORD=$(openssl rand -hex 12)"
+            echo "DOMAIN=localhost"
+            echo "PUBLIC_URL=https://localhost"
+            echo "VERSION=ci-${GITHUB_SHA::7}"
+          } > .env
+          docker compose config --quiet
+          docker compose -f docker-compose.prod.yml config --quiet
+
+      - name: Construir imágenes (api, worker-ml, frontend)
+        run: |
+          docker compose -f docker-compose.prod.yml --profile ml build
+          size=$(docker image inspect "aquality/api:ci-${GITHUB_SHA::7}" --format '{{.Size}}')
+          echo "Imagen api: $((size / 1024 / 1024)) MB"
+          [ "$size" -lt 1000000000 ] || { echo "❌ la imagen api supera 1 GB"; exit 1; }
+
+      - name: Levantar el compose de producción
+        run: |
+          docker compose -f docker-compose.prod.yml up -d
+          timeout 300 bash -c 'until curl -skf https://localhost/health >/dev/null; do sleep 5; done'
+          docker compose -f docker-compose.prod.yml ps
+
+      - name: Humo (health, tesela, login, auditoría APROBADO, reporte)
+        run: |
+          set -a; . ./.env; set +a
+          BASE_URL=https://localhost HUMO_USUARIO="$ADMIN_INICIAL_USUARIO" \
+            HUMO_PASSWORD="$ADMIN_INICIAL_PASSWORD" scripts/humo_produccion.sh
+
+      - name: Logs si falla
+        if: failure()
+        run: docker compose -f docker-compose.prod.yml logs --tail=200
+
+      - name: Apagar
+        if: always()
+        run: docker compose -f docker-compose.prod.yml down -v
 
   # ── SECURITY SCANNING ──────────────────────────────────────
   security-scan:

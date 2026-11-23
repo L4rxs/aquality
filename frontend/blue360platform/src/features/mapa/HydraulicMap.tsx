@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import { DEMO_MODE } from "@/lib/demo";
+import { cargarConfigEjecucion } from "@/lib/config/runtime";
 import { registerDemoTileProtocol } from "@/lib/demo/tileProtocol";
 import { motion, AnimatePresence } from "framer-motion";
 import maplibregl from "maplibre-gl";
@@ -66,14 +67,16 @@ export default function HydraulicMap() {
       if (!map.getSource("nodos") && map.isStyleLoaded()) {
         // Generar iconos Lucide -> Canvas en tiempo de ejecución
         await generateMapIcons(map);
+        // URL de Martin del despliegue (/config.json), no fijada al compilar
+        const { martinUrl } = await cargarConfigEjecucion();
 
         if (map.getSource("nodos")) return; // Evitar condición de carrera post-await
 
         // Inyectar fuentes vectoriales
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        map.addSource("nodos", { ...nodosSourceSpec, promoteId: "id" } as any);
+        map.addSource("nodos", { ...nodosSourceSpec(martinUrl), promoteId: "id" } as any);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        map.addSource("tuberias", { ...tuberiasSourceSpec, promoteId: "id" } as any);
+        map.addSource("tuberias", { ...tuberiasSourceSpec(martinUrl), promoteId: "id" } as any);
 
         // Helper para inyectar filtro inicial en el nacimiento de la capa
         const initialNetworkId = useMapStore.getState().selectedNetworkId;

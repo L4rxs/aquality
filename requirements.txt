@@ -1,64 +1,13 @@
 # =============================================================================
-# BlueMetrics - Dependencias Python
+# Aquality — Agregador de dependencias para desarrollo
 # =============================================================================
-# Version: 2.0 - MVP Base
-# Python: 3.11+
+# Python 3.11+. Las imágenes de producción instalan solo lo que necesitan:
+#   api / worker-sim : requirements-core.txt + requirements-sim.txt
+#   worker-ml        : lo anterior + requirements-ml.txt
+# Para desarrollo local se instala todo:
+#   pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
 # =============================================================================
-
-# Motor de simulacion hidraulica
-wntr==1.5.0
-# WNTR 1.5 importa 'six' sin declararlo como dependencia (falla en Python >=3.12)
-six>=1.16.0
-# Semana 3 (auditoría): grafo topológico y reproyección EPSG:9377/3116 → 4326
-networkx>=3.2,<4
-pyproj>=3.6,<4
-
-# Base de datos PostgreSQL
-psycopg2-binary==2.9.9
-
-# Analisis de datos
-# pandas>=2.2.2 requerido: wntr 1.5.0 exige numpy>=2.2.6
-pandas==2.2.3
-
-# Variables de entorno
-python-dotenv==1.0.0
-
-# SQLAlchemy (para consultas avanzadas)
-sqlalchemy==2.0.23
-
-# FastApi y Servidor Web
-fastapi>=0.104.0
-uvicorn[standard]>=0.24.0
-
-# Validaciones de esquema (Pydantic v2)
-pydantic>=2.5.0
-pydantic-settings>=2.1.0
-
-# Tareas en segundo plano (Fase 2+)
-celery[redis]>=5.3.0
-redis>=5.0.0
-
-# Seguridad (JWT, Hashing)
-# python-jose -> PyJWT y passlib -> bcrypt directo (Semana 1, auditoría 2026-11)
-PyJWT==2.10.1
-bcrypt==4.2.1
-# >=0.0.18 corrige CVE-2024-53981 (DoS en parsing multipart)
-python-multipart>=0.0.18,<0.1
-
-# === FASE 5: IA Predictiva ===
-neuralforecast>=1.6.0
-stumpy>=1.12.0
-utilsforecast>=0.1.0
-scikit-learn>=1.3.0
-
-# === FASE 6: Reportes ===
-reportlab>=4.1.0
-
-# === Testing ===
-pytest>=7.4.0
-httpx>=0.25.0
-
-# === FASE 9.5: Observabilidad ===
-structlog==24.1.0
-# api/core/alerts.py usa requests; antes solo llegaba como dependencia transitiva
-requests>=2.32.3,<3
+-r requirements-core.txt
+-r requirements-sim.txt
+-r requirements-ml.txt
+-r requirements-dev.txt

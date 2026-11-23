@@ -1,10 +1,12 @@
 import axios from "axios";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+import { cargarConfigEjecucion } from "@/lib/config/runtime";
 
-// Crear instancia de Axios configurada para Blue360
+// Crear instancia de Axios configurada para Blue360.
+// El origen del API no se fija al compilar: el interceptor de petición lo toma
+// de /config.json (F1), así una misma imagen sirve a cualquier despliegue.
 export const apiClient = axios.create({
-  baseURL: `${API_URL}/api/v1`, // Inyectar prefijo de versión global para todas las consultas del cockpit
+  baseURL: "/api/v1", // prefijo de versión global; el origen lo completa el interceptor
   withCredentials: true, // CRÍTICO (R8): transmite cookies HttpOnly JWT
   timeout: 30000, // Timeout de 30 segundos
   headers: {
@@ -14,7 +16,9 @@ export const apiClient = axios.create({
 
 // Interceptor de petición para logging estructurado (R25)
 apiClient.interceptors.request.use(
-  (config) => {
+  async (config) => {
+    const { apiUrl } = await cargarConfigEjecucion();
+    config.baseURL = `${apiUrl}/api/v1`;
     // Solo en desarrollo; en producción no se loguea nada (ni URLs ni payloads)
     if (process.env.NODE_ENV === "development") {
       console.debug(`[BLUE360] API → ${config.method?.toUpperCase()} ${config.url}`);

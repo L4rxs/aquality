@@ -1,25 +1,25 @@
 import maplibregl from "maplibre-gl";
 
+import { urlAbsoluta } from "@/lib/config/runtime";
 import { DEMO_MODE } from "@/lib/demo";
-
-// En modo demo las teselas las genera el navegador (ver lib/demo/tileProtocol.ts)
-const MARTIN_URL = DEMO_MODE
-  ? "demo:/"
-  : process.env.NEXT_PUBLIC_MARTIN_URL || "http://localhost:3001";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FUENTES DE DATOS (MVT)
+// La base de Martin llega en tiempo de ejecución desde /config.json (F1).
+// En modo demo las teselas las genera el navegador (ver lib/demo/tileProtocol.ts).
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const nodosSourceSpec = {
-  type: "vector" as const,
-  tiles: [`${MARTIN_URL}/mvt_nodos/{z}/{x}/{y}`],
-};
+const baseTeselas = (martinUrl: string) => (DEMO_MODE ? "demo:/" : urlAbsoluta(martinUrl));
 
-export const tuberiasSourceSpec = {
+export const nodosSourceSpec = (martinUrl: string) => ({
   type: "vector" as const,
-  tiles: [`${MARTIN_URL}/mvt_tuberias/{z}/{x}/{y}`],
-};
+  tiles: [`${baseTeselas(martinUrl)}/mvt_nodos/{z}/{x}/{y}`],
+});
+
+export const tuberiasSourceSpec = (martinUrl: string) => ({
+  type: "vector" as const,
+  tiles: [`${baseTeselas(martinUrl)}/mvt_tuberias/{z}/{x}/{y}`],
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PALETA DEL MAPA ("Sala de Control", ver DESIGN.md)

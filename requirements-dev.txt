@@ -1,0 +1,7 @@
+# =============================================================================
+# Aquality — Dependencias de pruebas (no van en ninguna imagen de producción)
+# =============================================================================
+pytest>=7.4.0
+httpx>=0.25.0
+# tests/test_f01_despliegue.py lee el compose de producción
+pyyaml>=6.0

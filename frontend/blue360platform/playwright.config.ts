@@ -20,7 +20,10 @@ export default defineConfig({
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
-    baseURL: "http://localhost:3002",
+    // E2E_BASE_URL permite correr contra un despliegue (p. ej. https://localhost
+    // detrás de Caddy, con E2E_API_URL igual al mismo origen).
+    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3002",
+    ignoreHTTPSErrors: !!process.env.E2E_BASE_URL,
     /* Collect trace when retrying a failed test. See https://playwright.dev/docs/trace-viewer */
     trace: "on-first-retry",
     /* Viewport size suited for SCADA widescreen layouts */

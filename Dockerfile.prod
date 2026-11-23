@@ -1,108 +1,106 @@
 # ═══════════════════════════════════════════════════════════════
-# BlueMetrics v9.0.0 — Dockerfile Producción
+# Aquality — Imágenes de producción del backend (F1)
 # ═══════════════════════════════════════════════════════════════
-# Multi-stage build para imagen optimizada
-# Sin --reload, sin herramientas de desarrollo, usuario no-root
+# Targets:
+#   api        FastAPI + workers de simulación, auditoría y reportes
+#              (requirements-core + requirements-sim). Sin PyTorch.
+#              La misma imagen corre `uvicorn` (servicio api), los workers
+#              Celery de simulación/auditoría/general y el paso de arranque.
+#   worker-ml  api + requirements-ml (N-HiTS/STUMPY con PyTorch CPU).
+#              Opcional: solo se usa con el perfil `ml` del compose.
+#
+# El frontend NO va aquí: tiene su propia imagen en
+# frontend/blue360platform/Dockerfile (Next.js standalone).
+#
+#   docker build -f Dockerfile.prod --target api       -t aquality-api .
+#   docker build -f Dockerfile.prod --target worker-ml -t aquality-worker-ml .
 # ═══════════════════════════════════════════════════════════════
 
-# ── STAGE 1: Builder (compilación de dependencias) ────────────
-FROM python:3.11-slim-bookworm as builder
+# ── Etapa 1: dependencias del núcleo y de simulación ──────────
+FROM python:3.11-slim-bookworm AS deps
 
 WORKDIR /build
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# Paquetes de sistema para compilar dependencias Python
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    libgomp1 \
-    libgdal-dev \
-    gdal-bin \
-    libproj-dev \
-    proj-data \
-    proj-bin \
-    libgeos-dev \
-    && rm -rf /var/lib/apt/lists/*
+COPY requirements-core.txt requirements-sim.txt ./
+RUN pip install --prefix=/install -r requirements-core.txt -r requirements-sim.txt \
+    # Las suites de pruebas de las librerías (scipy, pandas, numpy…) no se usan en ejecución
+    && find /install -depth -type d \( -name tests -o -name testing \) -path "*site-packages/*" \
+         -not -path "*/numpy/testing" -not -path "*/pandas/_testing" -exec rm -rf {} +
 
-# Copiar requirements primero (layer caching)
-COPY requirements.txt .
+# ── Etapa 2: imagen `api` ─────────────────────────────────────
+FROM python:3.11-slim-bookworm AS api
 
-# Instalar dependencias en directorio aislado
-RUN pip install --no-cache-dir --default-timeout=1000 --prefix=/install -r requirements.txt
-
-# ── STAGE 2: Frontend Builder ─────────────────────────────────
-FROM node:20-alpine as frontend-builder
-
-WORKDIR /frontend-build
-
-# Copiar package files primero (layer caching)
-COPY frontend/blue360platform/package*.json ./
-
-# Instalar dependencias frontend
-RUN npm ci --no-audit --no-fund
-
-# Copiar código fuente frontend
-COPY frontend/blue360platform/ ./
-
-# Build de producción
-RUN npm run build
-
-# ── STAGE 3: Runtime (imagen final) ──────────────────────────
-FROM python:3.11-slim-bookworm as runtime
-
-LABEL maintainer="BlueMetrics <dev@bluemetrics.co>"
-LABEL version="9.0.0"
-LABEL description="BlueMetrics - Gemelo Digital Hidráulico"
+LABEL org.opencontainers.image.title="aquality-api" \
+      org.opencontainers.image.description="Aquality — API y workers de simulación (sin IA)"
 
 WORKDIR /app
 
-# Paquetes de runtime mínimos (sin build-essential)
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgomp1 \
-    libgdal32 \
-    gdal-bin \
-    libproj25 \
-    proj-data \
-    libgeos-c1v5 \
-    curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && groupadd -r appuser \
-    && useradd -r -g appuser -d /app -s /sbin/nologin appuser
+# Sin paquetes del sistema: las ruedas de psycopg2-binary, pyproj, numpy y
+# WNTR traen sus librerías nativas (no hace falta GDAL). La única que pide
+# libgomp1 es EPANET-MSX (calidad multiespecie), que el proyecto no usa; si se
+# llega a usar, instalar libgomp1 aquí.
+RUN groupadd -r -g 1000 appuser \
+    && useradd -r -u 1000 -g appuser -d /app -s /sbin/nologin appuser
 
-# Copiar dependencias Python desde builder
-COPY --from=builder /install /usr/local
+COPY --from=deps /install /usr/local
 
-# Copiar código backend
 COPY src/ ./src/
 COPY sql/ ./sql/
-COPY requirements.txt .
+# Semilla de los modelos: Docker copia este contenido al volumen
+# `epanet_modelos` solo cuando el volumen se crea vacío (primera instalación).
+# Después, red_activa.inp solo cambia por una aprobación humana registrada.
+COPY epanet/modelos/ ./epanet/modelos/
+COPY epanet/ejemplos/ ./epanet/ejemplos/
 
-# Copiar frontend build desde frontend-builder
-COPY --from=frontend-builder /frontend-build/dist ./frontend/dist
-
-# Crear directorios de datos persistentes
-RUN mkdir -p \
-    /app/epanet/modelos \
-    /app/epanet/calibrados \
-    /app/tmp \
-    /app/reportes \
-    /app/mlflow/artifacts \
-    /app/logs \
+RUN find /app/epanet -name desktop.ini -delete \
+    && mkdir -p \
+        /app/epanet/calibrados \
+        /app/epanet/auditoria \
+        /app/tmp \
+        /app/reportes \
+        /app/ia/modelos \
+        /app/ia/datasets \
+        /app/celerybeat \
     && chown -R appuser:appuser /app
 
-# Cambiar a usuario no-root
 USER appuser
 
-# Variables de entorno por defecto
 ENV PYTHONPATH=/app/src \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    APP_ENV=production
+    APP_ENV=production \
+    INP_DIR=/app/epanet/modelos \
+    INP_BACKUP_DIR=/app/epanet/calibrados \
+    CALIBRATION_TMP_DIR=/app/tmp \
+    AUDIT_DIR=/app/epanet/auditoria \
+    REPORTES_DIR=/app/reportes
 
-# Exponer puerto API
 EXPOSE 8000
 
-# Healthcheck
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
 
-# Comando de inicio (SIN --reload en producción)
-CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers", "--forwarded-allow-ips", "*"]
+
+# ── Etapa 3: imagen opcional `worker-ml` ──────────────────────
+FROM api AS worker-ml
+
+LABEL org.opencontainers.image.title="aquality-worker-ml" \
+      org.opencontainers.image.description="Aquality — worker de IA (perfil ml, PyTorch CPU)"
+
+# Índice de ruedas de PyTorch solo CPU (evita ~4 GB de CUDA)
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
+
+USER root
+COPY requirements-ml.txt ./
+RUN pip install --no-cache-dir --extra-index-url "${TORCH_INDEX_URL}" -r requirements-ml.txt
+USER appuser
+
+HEALTHCHECK NONE
+CMD ["celery", "-A", "core.celery_app", "worker", "--queues=ml", "--concurrency=1", "--loglevel=info"]
+
+# ── Etapa por defecto ─────────────────────────────────────────
+# Sin --target, `docker build -f Dockerfile.prod .` produce la imagen `api`
+# (no la de IA, que pesa varios GB).
+FROM api AS predeterminada

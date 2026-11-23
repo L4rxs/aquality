@@ -1,0 +1,10 @@
+# =============================================================================
+# Aquality — Dependencias de IA (solo imagen opcional `worker-ml`, perfil `ml`)
+# =============================================================================
+# Arrastra PyTorch (~2 GB). Instalar con el índice de CPU:
+#   pip install -r requirements-ml.txt --extra-index-url https://download.pytorch.org/whl/cpu
+# =============================================================================
+neuralforecast>=1.6.0
+stumpy>=1.12.0
+utilsforecast>=0.1.0
+scikit-learn>=1.3.0

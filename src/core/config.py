@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     duration_hours: int = 24
     app_env: str = "production"
     jwt_expiry_hours: int = 24
+    # Hay un worker que consume la cola `ml` (perfil `ml` en producción).
+    # Si es False, el beat no programa tareas de IA.
+    ml_habilitado: bool = False
     
     model_config = {
         "env_file": ".env",

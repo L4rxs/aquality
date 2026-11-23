@@ -1,0 +1,38 @@
+# =============================================================================
+# Aquality — Dependencias núcleo (API FastAPI, Celery, base de datos)
+# =============================================================================
+# Imagen `api`. Sin PyTorch ni librerías de IA (ver requirements-ml.txt).
+# La API también necesita requirements-sim.txt: los routers de red y auditoría
+# importan WNTR/networkx/pyproj y los reportes usan ReportLab.
+# =============================================================================
+
+# Base de datos PostgreSQL
+psycopg2-binary==2.9.9
+sqlalchemy==2.0.23
+
+# Análisis de datos (pandas>=2.2.2: wntr 1.5.0 exige numpy>=2.2.6)
+pandas==2.2.3
+
+# Variables de entorno y configuración
+python-dotenv==1.0.0
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
+
+# API web
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+# >=0.0.18 corrige CVE-2024-53981 (DoS en parsing multipart)
+python-multipart>=0.0.18,<0.1
+
+# Tareas en segundo plano
+celery[redis]>=5.3.0
+redis>=5.0.0
+
+# Seguridad (JWT y hashing)
+PyJWT==2.10.1
+bcrypt==4.2.1
+
+# Observabilidad
+structlog==24.1.0
+# api/core/alerts.py usa requests
+requests>=2.32.3,<3

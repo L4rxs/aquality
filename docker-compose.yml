@@ -316,6 +316,8 @@ services:
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
       - REDIS_URL=redis://redis:6379/0
+      # En desarrollo siempre corre aq_celery_ml: el beat programa la cola `ml`
+      - ML_HABILITADO=true
     networks:
       - bluemetrics-net
     healthcheck:
@@ -360,7 +362,8 @@ services:
 
   # Martin: servidor de vector tiles MVT desde PostGIS — Fase 10.4 (Reactivado para SCADA HMI)
   martin:
-    image: maplibre/martin:latest
+    # Misma versión fijada que producción (nunca `latest`)
+    image: maplibre/martin:v0.8.0@sha256:a3685be47e7155a267cb4af662e87d507d92a4a2ee6b7a7065c598c51ce30a08
     container_name: bm_martin
     restart: always
     ports:

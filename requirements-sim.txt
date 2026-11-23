@@ -1,0 +1,17 @@
+# =============================================================================
+# Aquality — Dependencias de simulación hidráulica, auditoría y reportes
+# =============================================================================
+# Imágenes `api` y `worker-sim`. Se instalan junto con requirements-core.txt.
+# =============================================================================
+
+# Motor hidráulico (EPANET 2.2 vía WNTR)
+wntr==1.5.0
+# WNTR 1.5 importa 'six' sin declararlo como dependencia (falla en Python >=3.12)
+six>=1.16.0
+
+# Auditoría: grafo topológico y reproyección EPSG:9377/3116 → 4326
+networkx>=3.2,<4
+pyproj>=3.6,<4
+
+# Reportes PDF con SHA-256 y QR
+reportlab>=4.1.0

@@ -28,6 +28,9 @@ USER nextjs
 EXPOSE 3002
 ENV PORT=3002
 ENV HOSTNAME="0.0.0.0"
-ENV NEXT_PUBLIC_API_URL=http://localhost:8000
+# URLs del despliegue en tiempo de ejecución (las sirve /config.json):
+#   AQUALITY_API_URL     origen del API ("" = mismo origen detrás de Caddy)
+#   AQUALITY_MARTIN_URL  base de las teselas (p. ej. /tiles)
+# Sin definir, se usan los valores de desarrollo (localhost:8000 y :3001).
 
 CMD ["node", "server.js"]

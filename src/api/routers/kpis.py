@@ -8,7 +8,6 @@ from typing import Optional
 
 import pandas as pd
 import numpy as np
-import joblib
 from fastapi import APIRouter, Query, HTTPException, Depends
 from pydantic import BaseModel
 
@@ -116,6 +115,17 @@ async def predecir_demanda(
             detail="Scaler no encontrado. Ejecutar entrenamiento primero."
         )
     
+    # La imagen `api` no trae las librerías de IA (van en el worker del perfil
+    # `ml`, F1). Sin ellas no se puede servir la predicción: se dice tal cual.
+    try:
+        import joblib
+        from neuralforecast import NeuralForecast
+    except ImportError:
+        raise HTTPException(
+            status_code=503,
+            detail="La predicción N-HiTS no está instalada en este despliegue (requiere el perfil ml).",
+        )
+
     scalers = joblib.load(RUTA_SCALER)
     
     # 3. Obtener últimas 48 horas de datos reales para los nodos solicitados
@@ -160,7 +170,6 @@ async def predecir_demanda(
     df_input = pd.concat(dfs_norm, ignore_index=True)
     
     # 5. Cargar modelo y predecir
-    from neuralforecast import NeuralForecast
     nf = NeuralForecast.load(RUTA_MODELO)
     
     prediccion_df = nf.predict(df=df_input)

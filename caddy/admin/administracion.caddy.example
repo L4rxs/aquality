@@ -1,0 +1,22 @@
+# ═══════════════════════════════════════════════════════════════
+# Aquality — Subdominios administrativos (opcional)
+# ═══════════════════════════════════════════════════════════════
+# Copiar como `caddy/admin/administracion.caddy` para activarlos: el Caddyfile
+# principal importa admin/*.caddy (compose lo monta en /etc/caddy/admin y
+# scripts/install-caddy.sh lo copia allí).
+# Hash de la contraseña: caddy hash-password --plaintext '...'
+# ═══════════════════════════════════════════════════════════════
+
+grafana.{$DOMAIN} {
+	basic_auth {
+		{$GRAFANA_ADMIN_USER} {$GRAFANA_ADMIN_HASH}
+	}
+	reverse_proxy {$GRAFANA_UPSTREAM:grafana:3000}
+}
+
+kuma.{$DOMAIN} {
+	basic_auth {
+		{$KUMA_ADMIN_USER} {$KUMA_ADMIN_HASH}
+	}
+	reverse_proxy {$KUMA_UPSTREAM:uptime-kuma:3001}
+}

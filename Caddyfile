@@ -1,123 +1,54 @@
 # ═══════════════════════════════════════════════════════════════
-# BlueMetrics v9.3.0 — Caddyfile (Proxy Reverso)
+# Aquality — Caddyfile de producción (F1)
 # ═══════════════════════════════════════════════════════════════
-# Configuración parametrizada para:
-#   - Desarrollo local: DOMAIN=localhost (CA interna auto-firmada)
-#   - Producción: DOMAIN=bluemetrics.empresa.com (Let's Encrypt)
+# Todo bajo el MISMO dominio (sin CORS):
+#   /api/*  y /health  → API FastAPI
+#   /tiles/*           → Martin (se quita el prefijo /tiles)
+#   /                  → frontend Next.js
+#
+# Variables:
+#   DOMAIN            bluemetrics.empresa.com (Let's Encrypt automático)
+#                     localhost (CA interna) · :80 (solo HTTP, pruebas/CI)
+#   API_UPSTREAM      por defecto api:8000          (dentro del compose)
+#   MARTIN_UPSTREAM   por defecto martin:3000
+#   FRONT_UPSTREAM    por defecto frontend-hub:3002
+# Con Caddy instalado en el host (scripts/install-caddy.sh) se usan
+# localhost:8000, localhost:3100 y localhost:3002.
+#
+# Los subdominios administrativos (Grafana, Uptime Kuma) con BasicAuth van
+# en caddy/admin/*.caddy (ver el .example); se importan solo si existen.
 # ═══════════════════════════════════════════════════════════════
 
-{
-    # Email para notificaciones de Let's Encrypt
-    email admin@{$DOMAIN}
-    
-    # Descomentar para desarrollo local (CA interna auto-firmada)
-    # local_certs
-    
-    # Servidores DNS (opcional, para resolución interna)
-    # servers {
-    #     resolver 8.8.8.8 1.1.1.1
-    # }
+{$DOMAIN:localhost} {
+	encode zstd gzip
+
+	log {
+		output stdout
+		format json
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Frame-Options "SAMEORIGIN"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	@api path /api/* /health /docs /openapi.json
+	handle @api {
+		reverse_proxy {$API_UPSTREAM:api:8000} {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle_path /tiles/* {
+		reverse_proxy {$MARTIN_UPSTREAM:martin:3000}
+	}
+
+	handle {
+		reverse_proxy {$FRONT_UPSTREAM:frontend-hub:3002}
+	}
 }
 
-# ── API Principal ─────────────────────────────────────────────
-{$DOMAIN} {
-    # Logs de acceso
-    log {
-        output file /var/log/caddy/api-access.log
-        format json
-    }
-    
-    # Proxy a FastAPI backend
-    reverse_proxy localhost:8000 {
-        # Headers de forwarded
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
-        
-        # Timeouts
-        transport http {
-            keepalive 30s
-            keepalive_idle_conns 10
-        }
-    }
-    
-    # Compresión
-    encode gzip zstd
-}
-
-# ── Grafana (con BasicAuth) ──────────────────────────────────
-grafana.{$DOMAIN} {
-    log {
-        output file /var/log/caddy/grafana-access.log
-        format json
-    }
-    
-    # BasicAuth para acceso administrativo
-    basicauth {
-        {$GRAFANA_ADMIN_USER} {$GRAFANA_ADMIN_HASH}
-    }
-    
-    reverse_proxy localhost:3000 {
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-    }
-}
-
-# ── Uptime Kuma (con BasicAuth) ──────────────────────────────
-kuma.{$DOMAIN} {
-    log {
-        output file /var/log/caddy/kuma-access.log
-        format json
-    }
-    
-    basicauth {
-        {$KUMA_ADMIN_USER} {$KUMA_ADMIN_HASH}
-    }
-    
-    reverse_proxy localhost:3001 {
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-    }
-}
-
-# ── MLflow (con BasicAuth) ───────────────────────────────────
-mlflow.{$DOMAIN} {
-    log {
-        output file /var/log/caddy/mlflow-access.log
-        format json
-    }
-    
-    basicauth {
-        {$MLFLOW_ADMIN_USER} {$MLFLOW_ADMIN_HASH}
-    }
-    
-    reverse_proxy localhost:5000 {
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-    }
-}
-
-# ── Redirección HTTP → HTTPS ─────────────────────────────────
-:80 {
-    redir https://{host}{uri} permanent
-}
-
-# ── Frontend Hub (Next.js) ──────────────────────────────────
-hub.{$DOMAIN} {
-    log {
-        output file /var/log/caddy/hub-access.log
-        format json
-    }
-    
-    reverse_proxy localhost:3002 {
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-    }
-    
-    # Inyección de cookies JWT HttpOnly (seguridad existente)
-    header {
-        Strict-Transport-Security "max-age=31536000; includeSubDomains"
-        X-Frame-Options "SAMEORIGIN"
-        X-Content-Type-Options "nosniff"
-    }
-}
+import admin/*.caddy

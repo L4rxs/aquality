@@ -48,9 +48,19 @@ docs/
 temp.*
 *.bak
 
-# Frontend (se construye en stage separado)
-frontend/bluemetrics-web/node_modules
-frontend/bluemetrics-web/.vite
+# Frontend: tiene su propia imagen (frontend/blue360platform/Dockerfile)
+frontend/
+
+# Datos y artefactos que no van en la imagen del backend
+epanet/calibrados/
+epanet/auditoria/
+reportes/
+archive/
+blue360-reforma/
+output/
+lightning_logs/
+celery/
+grafana/
 
 # Secrets
 .env

@@ -1,65 +1,116 @@
 # ═══════════════════════════════════════════════════════════════
-# BlueMetrics v9.0.0 — Docker Compose Producción
+# Aquality — Docker Compose de producción (F1)
 # ═══════════════════════════════════════════════════════════════
-# Uso: docker compose -f docker-compose.prod.yml up -d
-# NO usar para desarrollo (usa docker-compose.yml normal)
+# Uso:
+#   cp .env.example .env    # completar secretos (nunca se commitean)
+#   docker compose -f docker-compose.prod.yml up -d
+#   docker compose -f docker-compose.prod.yml --profile ml up -d   # + IA (ML_HABILITADO=true)
+#
+# Todo queda bajo un solo dominio detrás de Caddy (ver Caddyfile):
+#   https://$DOMAIN/        → frontend
+#   https://$DOMAIN/api/... → API
+#   https://$DOMAIN/tiles/  → Martin
+#
+# Imágenes: ${IMAGE_REGISTRY}/api, /worker-ml y /frontend con la etiqueta
+# ${VERSION}. Si no existen en el registro, `docker compose build` las
+# construye desde este repositorio.
+#
+# Arranque: el servicio `init` aplica el esquema SQL, crea el admin inicial
+# (ADMIN_INICIAL_USUARIO/ADMIN_INICIAL_PASSWORD) e importa las redes. La API y
+# los workers esperan a que termine bien.
+#
+# Puertos publicados solo en 127.0.0.1 (diagnóstico local); hacia fuera solo
+# Caddy (80/443).
 # ═══════════════════════════════════════════════════════════════
 
-version: '3.9'
+name: aquality
 
-x-common-env: &common-env
-  DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+x-imagen-api: &imagen-api
+  image: ${IMAGE_REGISTRY:-aquality}/api:${VERSION:-10.0.0}
+  # Todos los servicios de esta imagen declaran cómo construirla: así
+  # `up` la construye si no está en el registro, en vez de fallar al bajarla.
+  build:
+    context: .
+    dockerfile: Dockerfile.prod
+    target: api
+
+x-entorno-backend: &entorno-backend
+  DATABASE_URL: postgresql://${POSTGRES_USER:?definir POSTGRES_USER}:${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
   REDIS_URL: redis://redis:6379/0
-  SECRET_KEY: ${SECRET_KEY}
+  SECRET_KEY: ${SECRET_KEY:?definir SECRET_KEY}
   JWT_ALGORITHM: HS256
-  JWT_EXPIRY_HOURS: 24
+  JWT_EXPIRY_HOURS: ${JWT_EXPIRY_HOURS:-24}
   APP_ENV: production
   TZ: America/Bogota
   MUNICIPIOS: ${MUNICIPIOS:-cerete}
-  INP_DIR: /app/epanet/modelos
-  INP_BACKUP_DIR: /app/epanet/calibrados
-  CALIBRATION_TMP_DIR: /app/tmp
+  ML_HABILITADO: ${ML_HABILITADO:-false}
+  # URL pública con la que se arma el QR de verificación de los dictámenes
+  PUBLIC_API_URL: ${PUBLIC_URL:-https://localhost}
+  # Mismo origen detrás de Caddy
+  CORS_ORIGINS: ${PUBLIC_URL:-https://localhost}
+
+x-volumenes-backend: &volumenes-backend
+  - epanet_modelos:/app/epanet/modelos
+  - epanet_calibrados:/app/epanet/calibrados
+  - epanet_auditoria:/app/epanet/auditoria
+  - calibration_tmp:/app/tmp
+  - reportes_pdf:/app/reportes
+  - ia_modelos:/app/ia/modelos
+
+x-depende-de-init: &depende-de-init
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  init:
+    condition: service_completed_successfully
+
+x-salud-worker: &salud-worker
+  test: ["CMD-SHELL", "celery -A core.celery_app inspect ping -d celery@$$HOSTNAME --timeout 10 || exit 1"]
+  interval: 60s
+  timeout: 20s
+  retries: 3
+  start_period: 30s
+
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   # ── POSTGRESQL + POSTGIS ────────────────────────────────────
   postgres:
     image: postgis/postgis:15-3.3
-    container_name: bm_postgres
     restart: always
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_DB: ${POSTGRES_DB:-bluemetrics}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:5432:5432"  # Solo localhost
+      - "127.0.0.1:5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
       start_period: 30s
     deploy:
       resources:
-        limits:
-          memory: 2G
-          cpus: '2.0'
-        reservations:
-          memory: 512M
-    networks:
-      - bluemetrics-net
+        limits: { memory: 2G, cpus: "2.0" }
+    logging: *logs
 
-  # ── REDIS BROKER ────────────────────────────────────────────
+  # ── REDIS (broker y resultados de Celery) ───────────────────
   redis:
     image: redis:7-alpine
-    container_name: bm_redis
     restart: always
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
     volumes:
       - redis_data:/data
     ports:
-      - "127.0.0.1:6379:6379"  # Solo localhost
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -67,35 +118,38 @@ services:
       retries: 5
     deploy:
       resources:
-        limits:
-          memory: 512M
-          cpus: '0.5'
-    networks:
-      - bluemetrics-net
+        limits: { memory: 512M, cpus: "0.5" }
+    logging: *logs
 
-  # ── FASTAPI BACKEND ─────────────────────────────────────────
-  app:
-    build:
-      context: .
-      dockerfile: Dockerfile.prod
-    image: bluemetrics/api:${VERSION:-9.0.0}
-    container_name: bm_app
-    restart: always
+  # ── PASO DE ARRANQUE (esquema, admin inicial, redes) ────────
+  init:
+    <<: *imagen-api
+    restart: "no"
+    command: ["python", "-m", "scripts.inicializar_plataforma"]
     environment:
-      <<: *common-env
-    volumes:
-      - epanet_modelos:/app/epanet/modelos
-      - epanet_calibrados:/app/epanet/calibrados
-      - epanet_auditoria:/app/epanet/auditoria
-      - calibration_tmp:/app/tmp
-      - reportes_pdf:/app/reportes
-    ports:
-      - "127.0.0.1:8000:8000"  # Solo localhost (Caddy proxy)
+      <<: *entorno-backend
+      ADMIN_INICIAL_USUARIO: ${ADMIN_INICIAL_USUARIO:-}
+      ADMIN_INICIAL_PASSWORD: ${ADMIN_INICIAL_PASSWORD:-}
+      ADMIN_INICIAL_EMAIL: ${ADMIN_INICIAL_EMAIL:-}
+      INICIALIZAR_REDES: ${INICIALIZAR_REDES:-true}
+    volumes: *volumenes-backend
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
+    healthcheck:
+      disable: true
+    logging: *logs
+
+  # ── API FASTAPI ─────────────────────────────────────────────
+  api:
+    <<: *imagen-api
+    restart: always
+    environment:
+      <<: *entorno-backend
+    volumes: *volumenes-backend
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on: *depende-de-init
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
@@ -104,183 +158,207 @@ services:
       start_period: 40s
     deploy:
       resources:
-        limits:
-          memory: 2G
-          cpus: '2.0'
-        reservations:
-          memory: 512M
-    networks:
-      - bluemetrics-net
+        limits: { memory: 2G, cpus: "2.0" }
+    logging: *logs
 
-  # ── CELERY WORKER GENERAL ──────────────────────────────────
-  celery-general:
-    image: bluemetrics/api:${VERSION:-9.0.0}
-    container_name: bm_celery_general
+  # ── WORKER GENERAL (reportes, balance, telemetría, BI) ──────
+  worker-general:
+    <<: *imagen-api
     restart: always
     command: >
-      celery -A src.core.celery_app worker
-      --queues=general,alertas,reportes,balance
-      --concurrency=4
-      --loglevel=info
-      --without-heartbeat
+      celery -A core.celery_app worker
+      --queues=celery,general,alertas,reportes,balance
+      --concurrency=2 --loglevel=info
     environment:
-      <<: *common-env
-    volumes:
-      - epanet_modelos:/app/epanet/modelos
-      - epanet_calibrados:/app/epanet/calibrados
-      - calibration_tmp:/app/tmp
-      - reportes_pdf:/app/reportes
-      - mlflow_artifacts:/app/mlflow/artifacts
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+      <<: *entorno-backend
+    volumes: *volumenes-backend
+    depends_on: *depende-de-init
+    healthcheck: *salud-worker
     deploy:
       resources:
-        limits:
-          memory: 2G
-          cpus: '2.0'
-    networks:
-      - bluemetrics-net
+        limits: { memory: 2G, cpus: "1.0" }
+    logging: *logs
 
-  # ── CELERY WORKER SIMULACIÓN BATCH (beat + calidad) ────────────
-  celery-sim:
-    image: bluemetrics/api:${VERSION:-9.0.0}
-    container_name: bm_celery_sim
+  # ── WORKER DE SIMULACIÓN BATCH (beat horario, calidad) ──────
+  worker-sim:
+    <<: *imagen-api
     restart: always
     command: >
-      celery -A src.core.celery_app worker
+      celery -A core.celery_app worker
       --queues=simulacion_batch,simulacion
-      --concurrency=1
-      --loglevel=info
-      --without-heartbeat
+      --concurrency=1 --loglevel=info
     environment:
-      <<: *common-env
-    volumes:
-      - epanet_modelos:/app/epanet/modelos
-      - epanet_calibrados:/app/epanet/calibrados
-      - calibration_tmp:/app/tmp
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+      <<: *entorno-backend
+    volumes: *volumenes-backend
+    depends_on: *depende-de-init
+    healthcheck: *salud-worker
     deploy:
       resources:
-        limits:
-          memory: 4G
-          cpus: '2.0'
-        reservations:
-          memory: 1G
-    networks:
-      - bluemetrics-net
+        limits: { memory: 4G, cpus: "2.0" }
+    logging: *logs
 
-  # ── CELERY WORKER SIMULACIÓN INTERACTIVA (escenarios, calibración, carga) ────────────
-  celery-sim-interactivo:
-    image: bluemetrics/api:${VERSION:-9.0.0}
-    container_name: bm_celery_sim_interactivo
+  # ── WORKER DE SIMULACIÓN INTERACTIVA (escenarios, calibración) ──
+  worker-sim-interactivo:
+    <<: *imagen-api
     restart: always
     command: >
-      celery -A src.core.celery_app worker
+      celery -A core.celery_app worker
       --queues=simulacion_interactiva
-      --concurrency=1
-      --loglevel=info
-      --without-heartbeat
+      --concurrency=1 --loglevel=info
     environment:
-      <<: *common-env
-    volumes:
-      - epanet_modelos:/app/epanet/modelos
-      - epanet_calibrados:/app/epanet/calibrados
-      - calibration_tmp:/app/tmp
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+      <<: *entorno-backend
+    volumes: *volumenes-backend
+    depends_on: *depende-de-init
+    healthcheck: *salud-worker
     deploy:
       resources:
-        limits:
-          memory: 4G
-          cpus: '2.0'
-        reservations:
-          memory: 1G
-    networks:
-      - bluemetrics-net
+        limits: { memory: 4G, cpus: "2.0" }
+    logging: *logs
 
-  # ── CELERY WORKER AUDITORIA DE PROYECTOS (Semana 3) ────────────
-  celery-auditoria:
-    image: bluemetrics/api:${VERSION:-9.0.0}
-    container_name: bm_celery_auditoria
+  # ── WORKER DE AUDITORÍA DE PROYECTOS ────────────────────────
+  worker-auditoria:
+    <<: *imagen-api
     restart: always
     command: >
-      celery -A src.core.celery_app worker
+      celery -A core.celery_app worker
       --queues=auditoria
-      --concurrency=1
-      --loglevel=info
-      --without-heartbeat
+      --concurrency=1 --loglevel=info
     environment:
-      <<: *common-env
-    volumes:
-      - epanet_modelos:/app/epanet/modelos
-      - epanet_calibrados:/app/epanet/calibrados
-      - epanet_auditoria:/app/epanet/auditoria
-      - calibration_tmp:/app/tmp
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+      <<: *entorno-backend
+    volumes: *volumenes-backend
+    depends_on: *depende-de-init
+    healthcheck: *salud-worker
     deploy:
       resources:
-        limits:
-          memory: 4G
-          cpus: '2.0'
-        reservations:
-          memory: 1G
-    networks:
-      - bluemetrics-net
+        limits: { memory: 4G, cpus: "2.0" }
+    logging: *logs
 
-  # ── CELERY BEAT (Scheduler) ─────────────────────────────────
-  celery-beat:
-    image: bluemetrics/api:${VERSION:-9.0.0}
-    container_name: bm_celery_beat
+  # ── WORKER DE IA (opcional: perfil `ml`) ────────────────────
+  # Activar con --profile ml y ML_HABILITADO=true; si no, el beat no programa
+  # tareas de la cola `ml` y no se acumulan en Redis.
+  worker-ml:
+    image: ${IMAGE_REGISTRY:-aquality}/worker-ml:${VERSION:-10.0.0}
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+      target: worker-ml
+    profiles: ["ml"]
+    restart: always
+    environment:
+      <<: *entorno-backend
+    volumes: *volumenes-backend
+    depends_on: *depende-de-init
+    healthcheck: *salud-worker
+    deploy:
+      resources:
+        limits: { memory: 4G, cpus: "2.0" }
+    logging: *logs
+
+  # ── CELERY BEAT (planificador) ──────────────────────────────
+  beat:
+    <<: *imagen-api
     restart: always
     command: >
-      celery -A src.core.celery_app beat
+      celery -A core.celery_app beat
       --loglevel=info
-      --schedule=/tmp/celerybeat-schedule
+      --schedule=/app/celerybeat/celerybeat-schedule
     environment:
-      <<: *common-env
+      <<: *entorno-backend
     volumes:
-      - celery_beat_data:/tmp
-    depends_on:
-      - celery-general
-      - celery-sim
+      - celery_beat_data:/app/celerybeat
+    depends_on: *depende-de-init
+    healthcheck:
+      disable: true
     deploy:
       resources:
-        limits:
-          memory: 256M
-          cpus: '0.25'
-    networks:
-      - bluemetrics-net
+        limits: { memory: 256M, cpus: "0.25" }
+    logging: *logs
 
-  # ── GRAFANA (Dashboards Operativos) ─────────────────────────
+  # ── MARTIN (teselas vectoriales desde PostGIS) ──────────────
+  # Versión fijada por digest (nunca `latest`). Es la misma 0.8.0 que usa el
+  # compose de desarrollo; MARTIN_IMAGE permite fijar otra.
+  martin:
+    image: ${MARTIN_IMAGE:-maplibre/martin:v0.8.0@sha256:a3685be47e7155a267cb4af662e87d507d92a4a2ee6b7a7065c598c51ce30a08}
+    restart: always
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
+    ports:
+      # 3001 es de Uptime Kuma y 3000 de Grafana: Martin queda en 3100
+      - "127.0.0.1:3100:3000"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { memory: 512M, cpus: "1.0" }
+    logging: *logs
+
+  # ── FRONTEND (Next.js standalone) ───────────────────────────
+  # Una sola imagen para cualquier cliente: las URLs se leen en ejecución
+  # desde /config.json (AQUALITY_API_URL, AQUALITY_MARTIN_URL).
+  frontend-hub:
+    image: ${IMAGE_REGISTRY:-aquality}/frontend:${VERSION:-10.0.0}
+    build:
+      context: ./frontend/blue360platform
+      dockerfile: Dockerfile
+    restart: always
+    environment:
+      NODE_ENV: production
+      AQUALITY_API_URL: ""        # mismo origen: /api/v1 detrás de Caddy
+      AQUALITY_MARTIN_URL: /tiles
+    ports:
+      - "127.0.0.1:3002:3002"
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3002/config.json"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits: { memory: 512M, cpus: "0.5" }
+    logging: *logs
+
+  # ── CADDY (proxy inverso, HTTPS automático) ─────────────────
+  caddy:
+    image: caddy:2.8-alpine
+    restart: always
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      GRAFANA_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GRAFANA_ADMIN_HASH: ${GRAFANA_ADMIN_HASH:-}
+      KUMA_ADMIN_USER: ${KUMA_ADMIN_USER:-admin}
+      KUMA_ADMIN_HASH: ${KUMA_ADMIN_HASH:-}
+    ports:
+      - "${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/admin:/etc/caddy/admin:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - martin
+      - frontend-hub
+    logging: *logs
+
+  # ── GRAFANA (dashboards operativos) ─────────────────────────
   grafana:
     image: grafana/grafana:10.2.0
-    container_name: bm_grafana
     restart: always
     user: "472:472"
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?definir GRAFANA_ADMIN_PASSWORD}
       GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
-      GF_INSTALL_PLUGINS: grafana-clock-panel,grafana-simple-json-datasource
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning
     ports:
-      - "127.0.0.1:3000:3000"  # Solo localhost (Caddy proxy)
+      - "127.0.0.1:3000:3000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -291,21 +369,17 @@ services:
       retries: 3
     deploy:
       resources:
-        limits:
-          memory: 512M
-          cpus: '0.5'
-    networks:
-      - bluemetrics-net
+        limits: { memory: 512M, cpus: "0.5" }
+    logging: *logs
 
-  # ── UPTIME KUMA (Monitor Externo) ────────────────────────
+  # ── UPTIME KUMA (monitor) ───────────────────────────────────
   uptime-kuma:
     image: louislam/uptime-kuma:1.23.13
-    container_name: bm_uptime_kuma
     restart: always
     volumes:
       - uptime_kuma_data:/app/data
     ports:
-      - "127.0.0.1:3001:3001"  # Solo localhost (Caddy proxy)
+      - "127.0.0.1:3001:3001"
     healthcheck:
       test: ["CMD-SHELL", "node server/healthcheck.js || exit 1"]
       interval: 30s
@@ -313,67 +387,20 @@ services:
       retries: 3
     deploy:
       resources:
-        limits:
-          memory: 512M
-          cpus: '0.5'
-    networks:
-      - bluemetrics-net
-
-
-  # --- FRONTEND HUB (Next.js) - PRODUCCIÓN ---
-  frontend-hub:
-    image: ghcr.io/tu-org/aquality-frontend-hub:${VERSION:-latest}
-    build:
-      context: ./frontend/blue360platform
-      dockerfile: Dockerfile
-    container_name: bm_frontend_hub_prod
-    ports:
-      - "3002:3002"
-    environment:
-      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://bm_app:8000}
-      - NODE_ENV=production
-    depends_on:
-      - app
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: '0.5'
-          memory: 512M
-        reservations:
-          cpus: '0.25'
-          memory: 256M
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3002/"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
+        limits: { memory: 512M, cpus: "0.5" }
+    logging: *logs
 
 volumes:
   postgres_data:
-    driver: local
   redis_data:
-    driver: local
   epanet_modelos:
-    driver: local
   epanet_calibrados:
-    driver: local
   epanet_auditoria:
-    driver: local
   calibration_tmp:
-    driver: local
   reportes_pdf:
-    driver: local
-  mlflow_artifacts:
-    driver: local
+  ia_modelos:
   celery_beat_data:
-    driver: local
+  caddy_data:
+  caddy_config:
   grafana_data:
-    driver: local
   uptime_kuma_data:
-    driver: local
-
-networks:
-  bluemetrics-net:
-    driver: bridge
