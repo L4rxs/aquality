@@ -1,14 +1,18 @@
-# Feature: Watermain Shutdown (Cierres de Tuberías)
+# Feature: Analizar un cierre (`/watermain`)
 
 ## Descripción
-Este módulo analiza el impacto de aislar tuberías para mantenimientos correctivos o preventivos. Utiliza lógica y algoritmos extraídos de `Watermain Shutdown` y la ejecuta localmente en el navegador mediante `epanet-js` compilado en WASM para obtener resultados instantáneos y retroalimentar al operador.
+Analiza el impacto de cerrar una tubería (reparación o mantenimiento). **Todo el cálculo corre en el backend** (F4): la búsqueda de válvulas de aislamiento sobre la topología real del modelo (networkx) y la simulación de la red base y con el cierre (WNTR, EPANET 2.2), en la cola Celery `simulacion_interactiva`. El resultado cubre **todos** los nodos del modelo, sin recortes. El navegador solo pide el análisis, sondea la tarea y dibuja el resultado.
 
-## Componentes Incluidos
-- `ShutdownPanel.tsx`: Componente contenedor del flujo de análisis de cierres.
-- `ShutdownSelector.tsx`: Dropdown interactivo con autocompletado para buscar y seleccionar una tubería a aislar.
-- `ShutdownResults.tsx`: Muestra la lista de válvulas físicas que deben cerrarse para lograr el aislamiento, y calcula los nodos/clientes afectados aguas abajo.
+Si el modelo no tiene válvulas que aíslen el tramo, el resultado lo dice y se simula el cierre de la tubería sola; nunca se dibujan válvulas que no estén en el modelo.
 
-## Endpoints Consumidos
-- Simulación local vía epanet-js (WASM) sin peticiones de red iniciales.
-- `POST /api/v1/escenarios` - Simular impacto de forma masiva y precisa en el backend utilizando WNTR.
-- `POST /api/v1/reportes/generar` - Exportación de la orden de trabajo y plan de cierre en PDF.
+## Componentes
+- `ShutdownPanel.tsx`: panel del módulo y borrador imprimible de la orden de trabajo.
+- `ShutdownSelector.tsx`: lista de todas las tuberías de la red; se sincroniza con el clic en el mapa.
+- `ShutdownResults.tsx`: qué se cierra en realidad, cobertura (N de N nodos), métricas y nodos afectados (■ sin servicio, ▲ bajo el mínimo de `audit_rules`).
+- `ShutdownMapOverlay.tsx`: capas del cierre en el mapa con los tokens de `MAP_COLORS`.
+- Hook: `src/hooks/useShutdownAnalysis.ts`.
+
+## Endpoints
+- `GET /api/v1/escenarios/cierre/tuberias?red_id=…`: todas las tuberías de la red con su geometría.
+- `POST /api/v1/escenarios/cierre` `{red_id, tuberia_id}` → `task_id` (202).
+- `GET /api/v1/tareas/{task_id}`: estado y resultado de la tarea.

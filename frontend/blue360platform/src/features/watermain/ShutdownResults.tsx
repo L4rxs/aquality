@@ -1,239 +1,239 @@
 "use client";
 
-import React, { useState } from "react";
-import { Check, ShieldAlert, ShieldCheck, Play, Layers } from "lucide-react";
-import { VirtualValve, AffectedNode, ShutdownMetrics } from "@/lib/watermain/shutdownAnalysis";
-import { useSimulacion } from "@/hooks/useSimulacion";
-import { useMapStore } from "@/store/mapStore";
-import { useRedes } from "@/hooks/useRedes";
-import { describeApiError } from "@/lib/api/errors";
-import { toast } from "sonner";
+import React, { useMemo } from "react";
+import { Check, Layers } from "lucide-react";
+import type { ElementoCerrado, EstadoNodoCierre, FaseCierre, NodoCierre, ResultadoCierre } from "@/hooks/useShutdownAnalysis";
+import { fmtInt, fmtNum } from "@/lib/format";
 
 type ShutdownResultsProps = {
   selectedPipeId: string | null;
-  valves: VirtualValve[];
-  onToggleValve: (valveId: string) => void;
-  affectedNodes: AffectedNode[];
-  metrics: ShutdownMetrics | null;
-  isSimulating: boolean;
+  fase: FaseCierre;
+  error: string | null;
+  resultado: ResultadoCierre | null;
+  confirmados: Set<string>;
+  onToggleConfirmado: (id: string) => void;
 };
+
+// Orden y rótulo de los nodos que cambian con el cierre (lo demás no se lista)
+const LISTADOS: EstadoNodoCierre[] = ["sin_servicio", "bajo_minimo", "con_caida"];
+const ROTULO: Record<EstadoNodoCierre, string> = {
+  sin_servicio: "Sin servicio",
+  bajo_minimo: "Bajo el mínimo",
+  con_caida: "Con caída",
+  ya_bajo_minimo: "Ya bajo el mínimo",
+  sin_cambio: "Sin cambio",
+  fuente: "Fuente",
+};
+const TIPO_ELEMENTO: Record<ElementoCerrado["tipo"], string> = {
+  tuberia: "Tubería",
+  valvula: "Válvula",
+  bomba: "Bomba",
+};
+
+/** ■ alarma (sin servicio) · ▲ advertencia (bajo el mínimo) · resto neutro (DESIGN.md). */
+function Estado({ estado }: { estado: EstadoNodoCierre }) {
+  if (estado === "sin_servicio") {
+    return <span className="font-bold text-status-alarm">■ {ROTULO[estado]}</span>;
+  }
+  if (estado === "bajo_minimo") {
+    return <span className="font-bold text-status-warning">▲ {ROTULO[estado]}</span>;
+  }
+  return <span className="text-fg-muted">{ROTULO[estado]}</span>;
+}
+
+const mca = (v: number | null) => (v == null ? "Sin datos" : fmtNum(v, 1));
 
 export default function ShutdownResults({
   selectedPipeId,
-  valves,
-  onToggleValve,
-  affectedNodes,
-  metrics,
-  isSimulating,
+  fase,
+  error,
+  resultado,
+  confirmados,
+  onToggleConfirmado,
 }: ShutdownResultsProps) {
-  const { crearEscenario, simularEscenario } = useSimulacion();
-  const selectedNetworkId = useMapStore((s) => s.selectedNetworkId);
-  const { data: redes } = useRedes();
-  const red = redes?.find((r) => r.id === (selectedNetworkId ?? 1)) ?? null;
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const listados = useMemo<NodoCierre[]>(() => {
+    if (!resultado) return [];
+    const peso = (e: EstadoNodoCierre) => (LISTADOS.includes(e) ? LISTADOS.indexOf(e) : LISTADOS.length);
+    // También los que ya estaban bajo el mínimo y empeoran con el cierre
+    const empeora = (n: NodoCierre) =>
+      n.estado === "ya_bajo_minimo" && n.delta_peor_mca != null && n.delta_peor_mca <= -0.1;
+    return resultado.nodos
+      .filter((n) => LISTADOS.includes(n.estado) || empeora(n))
+      .sort((a, b) => peso(a.estado) - peso(b.estado) || (a.delta_peor_mca ?? 0) - (b.delta_peor_mca ?? 0));
+  }, [resultado]);
 
-  // Filtrar nodos sin servicio (afectados) y críticos para mostrar en la tabla (R13)
-  const criticalOrAffectedNodes = affectedNodes.filter(
-    (n) => n.tipo === "afectado" || n.tipo === "critico"
-  );
-
-  // Manejar el envío de la simulación pesada al backend WNTR
-  const handleBackendSimulation = async () => {
-    if (!selectedPipeId) return;
-    if (!red) {
-      toast.error("No hay una red seleccionada (o la API de redes no responde).");
-      return;
-    }
-
-    const confirmRun = window.confirm(
-      `[BLUE360] ¿Desea iniciar una simulación WNTR completa en el backend para el cierre de la tubería ${selectedPipeId}?`
-    );
-    if (!confirmRun) return;
-
-    setIsSubmitting(true);
-    const toastId = toast.loading("[BLUE360] Enviando escenario de corte al backend...");
-
-    try {
-      // Registrar escenario en BD con la estructura exacta solicitada por el backend (R16, R23)
-      const escenario = await crearEscenario({
-        nombre: `Aislamiento y Mantenimiento de Tubería ${selectedPipeId}`,
-        municipio_codigo: red.codigo,
-        modificaciones: [
-          {
-            tipo: "PIPE_STATUS",
-            elemento_id: selectedPipeId,
-            parametros: { nuevo_estado: "closed" },
-          },
-        ],
-      });
-
-      // Lanzar simulación en Celery
-      const task = await simularEscenario(escenario.id);
-      
-      toast.success(
-        `¡Simulación encolada! ID de Tarea: ${task.task_id.substring(0, 8)}...`,
-        { id: toastId }
-      );
-    } catch (err) {
-      toast.error("Error al registrar simulación en el servidor.", {
-        id: toastId,
-        description: describeApiError(err),
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  if (isSimulating) {
-    return (
-      <div className="flex flex-col items-center justify-center py-12 text-fg-muted">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-status-alarm border-t-transparent mb-3" />
-        <span className="text-xs font-semibold">Resolviendo red hidráulica en WASM local...</span>
-      </div>
-    );
-  }
-
-  if (!selectedPipeId || !metrics) {
+  if (!selectedPipeId) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-fg-muted text-center px-4">
         <Layers className="h-8 w-8 text-fg-muted/30 mb-2.5" />
-        <span className="text-xs font-semibold">Ningún tramo de red seleccionado</span>
+        <span className="text-xs font-semibold">Ninguna tubería seleccionada</span>
         <span className="text-xs text-fg-subtle mt-1">
-          Haga clic en una tubería del mapa o use el buscador para analizar impactos.
+          Elija una tubería en la lista o haga clic en el mapa para analizar su cierre.
         </span>
       </div>
     );
   }
 
+  if (fase === "error") {
+    return (
+      <div role="alert" className="rounded-lg border border-status-alarm/40 bg-status-alarm/10 p-3 text-xs text-fg">
+        <span className="font-bold text-status-alarm">■ No se pudo analizar el cierre.</span>{" "}
+        {error ?? "Error sin detalle"}. Revise que el worker de simulación interactiva esté activo y vuelva a
+        elegir la tubería.
+      </div>
+    );
+  }
+
+  if (fase !== "listo" || !resultado) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12 text-fg-muted" aria-live="polite">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-fg-muted border-t-transparent mb-3" />
+        <span className="text-xs font-semibold">
+          {fase === "encolando" ? "Enviando el análisis al servidor…" : "Simulando la red completa en el servidor (WNTR)…"}
+        </span>
+      </div>
+    );
+  }
+
+  const { resumen, aislamiento } = resultado;
+  const minimo = resultado.presion_minima_mca;
+
   return (
-    <div className="flex-1 flex flex-col overflow-hidden text-xs">
-      {/* 1. MÓDULO DE MÉTRICAS OPERACIONALES (GRID SCADA) */}
-      <div className="grid grid-cols-3 gap-2.5 mb-4">
-        {/* Sin servicio */}
-        <div className="p-2.5 rounded-lg border border-fg/5 bg-surface-raised/35 flex flex-col gap-1">
-          <span className="text-xs text-fg-muted font-bold">Sin Servicio</span>
-          <div className="flex items-baseline gap-1.5 mt-0.5">
-            <span className="text-lg tabular-nums font-bold text-status-alarm">
-              {metrics.nodosAfectados}
-            </span>
-            <span className="text-xs text-fg-muted">nodos</span>
-          </div>
-          <span className="text-xs text-status-alarm/80 flex items-center gap-1 font-semibold">
-            <ShieldAlert className="h-3 w-3 shrink-0" />
-            Corte total
+    <div className="flex-1 flex flex-col gap-3 overflow-y-auto text-xs scrollbar-thin" data-testid="cierre-resultado">
+      {/* Cobertura: todos los nodos del modelo, sin recorte */}
+      <p className="text-fg-muted" data-testid="cierre-cobertura">
+        {fmtInt(resumen.total_nodos)} de {fmtInt(resumen.nodos_en_modelo)} nodos analizados · {resultado.simulacion.motor},{" "}
+        {fmtNum(resultado.simulacion.duracion_h, 0)} h · {fmtNum(resultado.duracion_s, 1)} s
+      </p>
+
+      {/* Qué se cerró en realidad */}
+      <div
+        className={`rounded-lg border p-2.5 ${
+          aislamiento.modo === "solo_tuberia" ? "border-status-warning/40 bg-status-warning/10" : "border-line bg-surface-raised/35"
+        }`}
+        data-testid="cierre-aislamiento"
+      >
+        {aislamiento.modo === "solo_tuberia" && (
+          <span className="font-bold text-status-warning">▲ Sin válvulas del modelo que aíslen el tramo. </span>
+        )}
+        <span className="text-fg">{aislamiento.mensaje}</span>
+      </div>
+
+      {/* Métricas */}
+      <div className="grid grid-cols-3 gap-2">
+        <div className="p-2.5 rounded-lg border border-line bg-surface-raised/35 flex flex-col gap-1">
+          <span className="text-fg-muted font-bold">Sin servicio</span>
+          <span className={`text-lg tabular-nums font-bold ${resumen.por_estado.sin_servicio ? "text-status-alarm" : "text-fg"}`}>
+            {resumen.por_estado.sin_servicio ? "■ " : ""}
+            {fmtInt(resumen.por_estado.sin_servicio)}
+          </span>
+          <span className="text-fg-muted">nodos sin fuente</span>
+        </div>
+        <div className="p-2.5 rounded-lg border border-line bg-surface-raised/35 flex flex-col gap-1">
+          <span className="text-fg-muted font-bold">Bajo el mínimo</span>
+          <span className={`text-lg tabular-nums font-bold ${resumen.por_estado.bajo_minimo ? "text-status-warning" : "text-fg"}`}>
+            {minimo == null ? "Sin datos" : `${resumen.por_estado.bajo_minimo ? "▲ " : ""}${fmtInt(resumen.por_estado.bajo_minimo)}`}
+          </span>
+          <span
+            className="text-fg-muted"
+            title={`${resultado.regla_presion_minima.regla ?? ""} ${resultado.regla_presion_minima.nota}`.trim()}
+          >
+            {minimo == null ? "sin regla de presión" : `< ${fmtNum(minimo, 0)} mca (audit_rules)`}
           </span>
         </div>
-
-        {/* Críticos */}
-        <div className="p-2.5 rounded-lg border border-fg/5 bg-surface-raised/35 flex flex-col gap-1">
-          <span className="text-xs text-fg-muted font-bold">Baja Presión</span>
-          <div className="flex items-baseline gap-1.5 mt-0.5">
-            <span className="text-lg tabular-nums font-bold text-status-warning">
-              {metrics.nodosCriticos}
-            </span>
-            <span className="text-xs text-fg-muted">nodos</span>
-          </div>
-          <span className="text-xs text-status-warning/80 flex items-center gap-1 font-semibold">
-            <ShieldAlert className="h-3 w-3 shrink-0" />
-            &lt; 10 mca
+        <div className="p-2.5 rounded-lg border border-line bg-surface-raised/35 flex flex-col gap-1">
+          <span className="text-fg-muted font-bold">Peor caída</span>
+          <span className="text-lg tabular-nums font-bold text-fg">
+            {resumen.caida_maxima_mca == null ? "Sin datos" : fmtNum(resumen.caida_maxima_mca, 1)}
           </span>
-        </div>
-
-        {/* Caída promedio */}
-        <div className="p-2.5 rounded-lg border border-fg/5 bg-surface-raised/35 flex flex-col gap-1">
-          <span className="text-xs text-fg-muted font-bold">Impacto Red</span>
-          <div className="flex items-baseline gap-1.5 mt-0.5">
-            <span className="text-lg tabular-nums font-bold text-status-alarm">
-              {metrics.caidaPresionPromedio}
-            </span>
-            <span className="text-xs text-fg-muted">mca</span>
-          </div>
-          <span className="text-xs text-fg/80 flex items-center gap-1 font-semibold">
-            <ShieldCheck className="h-3 w-3 shrink-0" />
-            Delta prom
-          </span>
+          <span className="text-fg-muted">mca · {fmtInt(resumen.nodos_con_caida)} nodos con caída</span>
         </div>
       </div>
 
-      {/* 2. LISTA DE VÁLVULAS DE AISLAMIENTO (CHECKBOXES CONFIRMABLES - R13, R23) */}
-      <div className="mb-4" data-testid="isolation-valves">
-        <span className="block text-xs text-fg-muted font-bold mb-2">
-          Válvulas de Aislamiento Requeridas ({valves.length})
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-fg-muted">
+        <dt>Demanda sin servicio</dt>
+        <dd className="text-fg tabular-nums">
+          {resumen.demanda_sin_servicio_ls == null ? "Sin datos" : `${fmtNum(resumen.demanda_sin_servicio_ls, 2)} L/s (demanda base del modelo)`}
+        </dd>
+        <dt>Usuarios afectados</dt>
+        <dd className="text-fg" title={resultado.nota_usuarios}>
+          {resultado.usuarios_afectados == null ? "Sin datos" : fmtInt(resultado.usuarios_afectados)}
+        </dd>
+        <dt>Ya bajo el mínimo</dt>
+        <dd className="text-fg tabular-nums">
+          {fmtInt(resumen.por_estado.ya_bajo_minimo)} nodos antes del cierre (no atribuibles a él)
+        </dd>
+      </dl>
+
+      {/* Elementos que se cierran: plan de maniobra confirmable */}
+      <div data-testid="cierre-elementos">
+        <span className="block text-fg-muted font-bold mb-1.5">
+          Elementos que se cierran ({aislamiento.elementos_cerrados.length})
         </span>
-        <div className="flex flex-col gap-2">
-          {valves.map((valve) => (
-            <div
-              key={valve.id}
-              onClick={() => onToggleValve(valve.id)}
-              className={`flex items-center justify-between p-2 rounded-lg border transition-all cursor-pointer select-none ${
-                valve.confirmado
-                  ? "bg-fg/10 border-line-strong text-fg"
-                  : "bg-surface-base/40 border-fg/5 hover:border-fg/20 text-[#E5E7EB]"
-              }`}
-            >
-              <div className="flex flex-col gap-0.5 truncate pr-2">
-                <span className="tabular-nums font-bold text-xs truncate">
-                  {valve.id}
-                </span>
-                <span className={`text-xs truncate ${valve.confirmado ? "text-fg/80" : "text-fg-muted"}`}>
-                  Ubicación: Extremo conectado a {valve.nodoId}
-                </span>
-              </div>
+        <div className="flex flex-col gap-1.5">
+          {aislamiento.elementos_cerrados.map((e) => {
+            const ok = confirmados.has(e.id);
+            return (
               <button
+                key={e.id}
                 type="button"
-                className={`h-4.5 w-4.5 rounded flex items-center justify-center border shrink-0 transition-all ${
-                  valve.confirmado
-                    ? "bg-fg border-fg text-surface-base"
-                    : "border-fg/20 hover:border-fg/40 bg-transparent text-transparent"
+                role="checkbox"
+                aria-checked={ok}
+                onClick={() => onToggleConfirmado(e.id)}
+                className={`min-h-11 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                  ok ? "bg-fg/10 border-line-strong" : "bg-surface-base/40 border-line hover:border-line-strong"
                 }`}
               >
-                <Check className="h-3.5 w-3.5 stroke-[3px]" />
+                <span className="flex flex-col truncate">
+                  <span className="tabular-nums font-bold text-fg truncate">
+                    {TIPO_ELEMENTO[e.tipo]} {e.id}
+                  </span>
+                  <span className="text-fg-muted truncate">
+                    {e.nodo_inicio} → {e.nodo_fin} · {e.motivo}
+                  </span>
+                </span>
+                <span
+                  aria-hidden
+                  className={`h-5 w-5 shrink-0 rounded flex items-center justify-center border ${
+                    ok ? "bg-fg border-fg text-surface-base" : "border-line-strong text-transparent"
+                  }`}
+                >
+                  <Check className="h-3.5 w-3.5 stroke-[3px]" />
+                </span>
               </button>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
-      {/* 3. TABLA DE NODOS AFECTADOS (VIRTUALIZADA / ALTA DENSIDAD) */}
-      <div className="flex-1 flex flex-col overflow-hidden min-h-[140px] mb-4" data-testid="affected-nodes">
-        <span className="block text-xs text-fg-muted font-bold mb-2">
-          Puntos Críticos / Suspensión de Servicio ({criticalOrAffectedNodes.length})
-        </span>
-
-        {criticalOrAffectedNodes.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center rounded-lg border border-fg/5 bg-surface-base/20 p-4 text-fg-muted">
-            <span className="text-xs text-center font-semibold text-fg/90 flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4 text-fg" />
-              ¡Excelente! Ningún cliente pierde el suministro de agua para este corte.
-            </span>
+      {/* Nodos que cambian con el cierre */}
+      <div className="flex flex-col min-h-[120px]" data-testid="affected-nodes">
+        <span className="block text-fg-muted font-bold mb-1.5">Nodos afectados ({fmtInt(listados.length)})</span>
+        {listados.length === 0 ? (
+          <div className="rounded-lg border border-line bg-surface-base/20 p-3 text-fg">
+            Ningún nodo pierde servicio ni presión con este cierre (tolerancia 0,1 mca).
           </div>
         ) : (
-          <div className="flex-1 border border-fg/5 bg-surface-base/20 rounded-lg overflow-y-auto max-h-48 scrollbar-thin">
-            <table className="w-full text-xs text-[#E5E7EB] border-collapse">
-              <thead className="sticky top-0 bg-surface-card text-fg-muted font-bold text-xs border-b border-fg/10 z-10">
+          <div className="border border-line bg-surface-base/20 rounded-lg overflow-y-auto max-h-56 scrollbar-thin">
+            <table className="w-full text-xs text-fg border-collapse">
+              <thead className="sticky top-0 bg-surface-card text-fg-muted font-bold border-b border-line z-10">
                 <tr>
-                  <th className="px-2.5 py-1.5 text-left">Nodo afectado</th>
-                  <th className="px-2.5 py-1.5 text-center">Base (mca)</th>
-                  <th className="px-2.5 py-1.5 text-center">Post (mca)</th>
-                  <th className="px-2.5 py-1.5 text-right">Estado</th>
+                  <th className="px-2 py-1.5 text-left">Nodo</th>
+                  <th className="px-1.5 py-1.5 text-right">Base</th>
+                  <th className="px-1.5 py-1.5 text-right">Cierre</th>
+                  <th className="px-1.5 py-1.5 text-right">Δ</th>
+                  <th className="px-1.5 py-1.5 text-right">Estado</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-fg/5 tabular-nums">
-                {criticalOrAffectedNodes.map((node) => (
-                  <tr key={node.id} className="hover:bg-fg/5 transition-colors">
-                    <td className="px-2.5 py-1.5 font-bold text-left">{node.id}</td>
-                    <td className="px-2.5 py-1.5 text-center text-fg-muted">{node.presionBase}</td>
-                    <td className="px-2.5 py-1.5 text-center text-fg">{node.presionShutdown}</td>
-                    <td className="px-2.5 py-1.5 text-right font-bold">
-                      <span
-                        className={
-                          node.tipo === "afectado"
-                            ? "text-status-alarm bg-status-alarm/10 px-1 py-0.5 rounded text-xs"
-                            : "text-status-warning bg-status-warning/10 px-1 py-0.5 rounded text-xs"
-                        }
-                      >
-                        {node.tipo === "afectado" ? "SIN SERVICIO" : "CRÍTICO"}
-                      </span>
+              <tbody className="divide-y divide-line tabular-nums">
+                {listados.map((n) => (
+                  <tr key={n.id}>
+                    <td className="px-2 py-1.5 font-bold text-left break-all">{n.id}</td>
+                    <td className="px-1.5 py-1.5 text-right text-fg-muted">{mca(n.presion_base_min_mca)}</td>
+                    <td className="px-1.5 py-1.5 text-right">{n.estado === "sin_servicio" ? "—" : mca(n.presion_cierre_min_mca)}</td>
+                    <td className="px-1.5 py-1.5 text-right">{n.delta_peor_mca == null ? "—" : fmtNum(n.delta_peor_mca, 1)}</td>
+                    <td className="px-1.5 py-1.5 text-right whitespace-nowrap">
+                      <Estado estado={n.estado} />
                     </td>
                   </tr>
                 ))}
@@ -241,18 +241,11 @@ export default function ShutdownResults({
             </table>
           </div>
         )}
+        <span className="mt-1 text-fg-subtle">
+          Presión mínima (mca) de las {fmtNum(resultado.simulacion.duracion_h, 0)} h simuladas; Δ: peor diferencia
+          con el cierre.
+        </span>
       </div>
-
-      {/* 4. BOTÓN SIMULAR IMPACTO COMPLETO (WNTR BACKEND) */}
-      <button
-        type="button"
-        disabled={isSubmitting}
-        onClick={handleBackendSimulation}
-        className="w-full py-2.5 rounded-lg font-bold text-xs text-fg bg-status-alarm hover:bg-status-alarm active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
-      >
-        <Play className="h-3.5 w-3.5 stroke-[2.5px]" />
-        {isSubmitting ? "Encolando tarea en backend..." : "Simular Impacto Completo (WNTR)"}
-      </button>
     </div>
   );
 }

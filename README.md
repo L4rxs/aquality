@@ -45,8 +45,8 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Fase 9.4 — Respaldo Cloud:** Script automatizado de backup en caliente de PostgreSQL comprimido e integrado con AWS S3 y webhooks.
 - **Fase 9.5 — Observabilidad Pragmática:** Endpoint `/health` dinámico, rate limiter de salud, logs JSON estructurados, Uptime Kuma y alarmas integradas vía Telegram Bot y SMTP.
 - **Fase 9.6 — Handover y Entrega:** Documentación exhaustiva en español (Runbook de Operación, Runbook de Incidentes, Guías de Backup/Actualización y Matriz de Responsabilidades con firmas).
-- **Fase 10.1 — WASM Engine:** Motor de simulación en el navegador usando `epanet-js` compilado a WebAssembly (WASM).
-- **Fase 10.2 — PWA Avanzada:** Aplicación offline-first para operarios de campo con sincronización asíncrona (IndexedDB) y caché de mapas.
+- ~~**Fase 10.1 — WASM Engine:** motor de simulación en el navegador.~~ **Retirada en F4** (motor WASM y PWA descartados, `docs/archive/wasm-pwa/`): el cálculo hidráulico vive solo en el backend.
+- ~~**Fase 10.2 — PWA Avanzada:** aplicación offline para operarios de campo.~~ **Retirada en F4**: sin modo offline; la oficina prepara la visita y la lectura se registra en línea en `/campo` (plan maestro §1.2).
 - **Fase 10.3 — BI Self-Service:** Tableros gerenciales en Grafana OSS usando Vistas Materializadas para proteger el motor de base de datos.
 - **Fase 10.4 — Gestión de Redes (UI):** Carga e integración de redes hidráulicas mediante archivos `.inp` directamente desde la interfaz web, con validación EPANET y control de colisiones.
 - **Fase 10.5 — UI/UX Premium (Front-end):** Refinamiento visual avanzado de interfaces (Hub y Landing). Inclusión de físicas interactivas (*Sticky Scroll*, *Scroll Spies*), re-escritura unificada del Isotipo corporativo en formato vector multicromático y resolución crítica de concurrencia (`Race Conditions`) en Mapbox GL GL/Next.js para teletransporte dinámico (flyTo).
@@ -606,8 +606,8 @@ python src/main.py --check
 - ~~**Fase 9.4 — Estrategia de Respaldo Cloud**~~ ✅ pg_dump comprimido automatizado a AWS S3 con webhooks de alertas.
 - ~~**Fase 9.5 — Observabilidad Pragmática**~~ ✅ Health endpoint seguro, structlog, Request Trace Middleware, Uptime Kuma y alertas Telegram.
 - ~~**Fase 9.6 — Handover y Entrega al Cliente**~~ ✅ Runbooks de Operación e Incidentes, Guías de backup y actualización, Matriz de Responsabilidades con actas de firmas.
-- ~~**Fase 10.1 — WASM Engine**~~ ✅ Simulación off-grid en navegador compilando motor C a WebAssembly.
-- ~~**Fase 10.2 — PWA Avanzada**~~ ✅ IndexedDB, Service Workers y Cola de sincronización segura offline-first.
+- ~~**Fase 10.1 — WASM Engine**~~ Retirada en F4: "Analizar un cierre" corre en el backend (WNTR) sobre la red completa.
+- ~~**Fase 10.2 — PWA Avanzada**~~ Retirada en F4: sin PWA ni modo offline (plan maestro §1.2).
 - ~~**Fase 10.3 — BI Self-Service**~~ ✅ Modelado dimensional con vistas materializadas, RBAC estricto en Grafana y 3 tableros gerenciales.
 - **Fase 10.4 — Tele-control SCADA:** SCADA bidireccional para operar actuadores remotos.
 

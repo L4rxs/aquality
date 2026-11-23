@@ -353,7 +353,13 @@ def _obtener_ruta_inp_base(municipio_codigo: str) -> Optional[str]:
         logger.warning("[ESC] Carpeta INP no encontrada: %s", carpeta)
         return None
 
-    for nombre in os.listdir(carpeta):
+    # El modelo activo es red_activa.inp; os.listdir no tiene orden, así que
+    # con otros .inp en la carpeta podía tomarse uno cualquiera.
+    activa = os.path.join(carpeta, "red_activa.inp")
+    if os.path.isfile(activa):
+        return activa
+
+    for nombre in sorted(os.listdir(carpeta)):
         if nombre.endswith(".inp"):
             return os.path.join(carpeta, nombre)
 
@@ -378,7 +384,9 @@ def _aplicar_modificacion(
 
     logger.debug("[ESC MOD] %s en %s con params=%s", tipo, elem_id, params)
 
-    if tipo == "cerrar_valvula":
+    if tipo in ("cerrar_valvula", "cerrar_tuberia"):
+        # Cualquier enlace (válvula o tubería); F4 cierra tuberías solas
+        # cuando el modelo no tiene válvulas que las aíslen.
         link = wn.get_link(elem_id)
         link.initial_status = LinkStatus.Closed
 
@@ -429,3 +437,120 @@ def _aplicar_modificacion(
         raise ValueError(f"Tipo de modificación no soportado: {tipo}")
 
     logger.debug("[ESC MOD] ✅ Aplicada: %s en %s", tipo, elem_id)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# F4: análisis de cierre de una tubería ("Analizar un cierre", /watermain)
+# ═══════════════════════════════════════════════════════════════════════════
+
+
+def presion_minima_red(db, poblacion: Optional[int]) -> Dict[str, Any]:
+    """
+    Presión mínima dinámica de `audit_rules` (Art. 62) según la población.
+
+    Sin población registrada no se elige regla: se devuelve None y el
+    resultado lo dice, en vez de suponer un valor.
+    """
+    if poblacion is None:
+        return {"valor": None, "regla": None,
+                "nota": "La red no tiene población registrada: no se puede elegir la presión mínima de audit_rules."}
+    fila = db.execute(text("""
+        SELECT codigo, valor_min, norma_referencia, articulo
+          FROM audit_rules
+         WHERE activo AND parametro = 'presion' AND escenario = 'qmh' AND valor_min IS NOT NULL
+           AND (poblacion_min IS NULL OR :pob >= poblacion_min)
+           AND (poblacion_max IS NULL OR :pob <= poblacion_max)
+         ORDER BY valor_min DESC
+         LIMIT 1
+    """), {"pob": poblacion}).mappings().first()
+    if not fila:
+        return {"valor": None, "regla": None,
+                "nota": "No hay regla activa de presión mínima en audit_rules para esta población."}
+    return {"valor": float(fila["valor_min"]), "regla": fila["codigo"],
+            "nota": f"{fila['norma_referencia']} {fila['articulo'] or ''}".strip()}
+
+
+@shared_task(name="api.tasks.scenarios.analizar_cierre")
+def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: Optional[int] = None) -> Dict[str, Any]:
+    """
+    Analiza el cierre de una tubería sobre el modelo activo completo de la red.
+
+    Va a la cola `simulacion_interactiva` por `task_routes`
+    (`api.tasks.scenarios.*`), con su límite en `LIMITES`. El resultado
+    (todos los nodos, sin límite) queda en `tareas_async.resultado` a través
+    de TareaRastreada y se consulta con GET /tareas/{task_id}.
+    """
+    import time
+
+    from api.services.cierre import analizar_cierre as _analizar
+
+    t0 = time.monotonic()
+    db = SessionLocal()
+    temp_dir = None
+    try:
+        red = db.execute(
+            text("SELECT id, codigo, nombre, poblacion FROM municipios WHERE id = :id"),
+            {"id": red_id},
+        ).mappings().first()
+        if not red:
+            return {"estado": "error", "mensaje": f"La red {red_id} no existe"}
+
+        inp_base = _obtener_ruta_inp_base(red["codigo"])
+        if not inp_base or not os.path.exists(inp_base):
+            return {"estado": "error",
+                    "mensaje": f"No se encontró el modelo activo de la red '{red['codigo']}' en {INP_DIR}"}
+
+        # Copia bajo el mismo candado que los escenarios: nunca se lee un
+        # red_activa.inp a medio promover ni se escribe en él.
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": red["codigo"]})
+        temp_dir = tempfile.mkdtemp(prefix=f"cierre_{red_id}_")
+        copia = os.path.join(temp_dir, "modelo.inp")
+        shutil.copy2(inp_base, copia)
+        db.commit()
+
+        minimo = presion_minima_red(db, red["poblacion"])
+        try:
+            resultado = _analizar(copia, tuberia_id, minimo["valor"], temp_dir)
+        except ValueError as exc:
+            return {"estado": "error", "mensaje": str(exc)}
+
+        # Ubicación de cada nodo desde la base (la misma importación del .inp)
+        coords = {
+            f["id"]: (f["lon"], f["lat"])
+            for f in db.execute(text("""
+                SELECT id, ST_X(geom) AS lon, ST_Y(geom) AS lat
+                  FROM nodos WHERE municipio_id = :mun
+            """), {"mun": red_id}).mappings()
+        }
+        sin_ubicacion = 0
+        for n in resultado["nodos"]:
+            lon, lat = coords.get(n["id"], (None, None))
+            n["lon"] = float(lon) if lon is not None else None
+            n["lat"] = float(lat) if lat is not None else None
+            sin_ubicacion += lon is None
+
+        resultado.update({
+            "estado": "completado",
+            "red": {"id": red["id"], "codigo": red["codigo"], "nombre": red["nombre"]},
+            "tuberia_id": tuberia_id,
+            "regla_presion_minima": minimo,
+            "nodos_sin_ubicacion": sin_ubicacion,
+            # Ni el modelo ni la base guardan usuarios o población por nodo:
+            # no se estiman.
+            "usuarios_afectados": None,
+            "poblacion_afectada": None,
+            "nota_usuarios": ("Sin datos: el modelo no tiene usuarios ni población por nodo. "
+                              "Se informa la demanda base del modelo en los nodos sin servicio."),
+            "duracion_s": round(time.monotonic() - t0, 2),
+        })
+        logger.info("[CIERRE] red=%s tubería=%s modo=%s nodos=%d en %.2fs", red["codigo"], tuberia_id,
+                    resultado["aislamiento"]["modo"], resultado["resumen"]["total_nodos"], resultado["duracion_s"])
+        return resultado
+    except Exception as exc:
+        db.rollback()
+        logger.error("[CIERRE] red=%s tubería=%s: %s", red_id, tuberia_id, exc, exc_info=True)
+        return {"estado": "error", "mensaje": f"No se pudo simular el cierre: {exc}"}
+    finally:
+        db.close()
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)

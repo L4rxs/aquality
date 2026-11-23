@@ -231,6 +231,8 @@ Este es el criterio "Hecho cuando" de F7: una restauración en un entorno limpio
 
 Probado en F7 con Docker real: respaldo del compose de producción, restauración en un compose desechable con volúmenes nuevos y restauración en sitio, con verificación de hashes, verificación pública y humo, y la ruta S3 contra un emulador S3 local (`moto`) con la imagen `amazon/aws-cli`, retención incluida.
 
+Probado en F4 (paso 0) con Docker real: restauración **en sitio** siguiendo la sección 5.1 al pie de la letra, sin `COMPOSE_FILE` y con el `docker-compose.yml` de desarrollo en la carpeta: usó `docker-compose.prod.yml` (proyecto `aquality`), no levantó ningún contenedor de desarrollo, verificó dictámenes, reportes, archivos y la verificación pública, un token emitido antes quedó en 401 y el humo pasó; el simulacro (sección 6) también, con el despliegue real arriba.
+
 **Pendiente:** un bucket S3 real, un MinIO real y Object Lock; un servidor nuevo con dominio real (sección 5.2); y el job de CI en GitHub, que solo corre en PR o en `main`.
 
 ---

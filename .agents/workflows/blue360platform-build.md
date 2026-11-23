@@ -1,5 +1,7 @@
 # Workflow: Construcción de Blue360 Platform
 
+> **Histórico.** Las partes de este flujo que usan `epanet-js`/WASM o un modo offline ya no aplican: desde F4 todo cálculo hidráulico vive en el backend y no hay PWA (`docs/proximos-pasos/PLAN_MAESTRO.md` §1.2, `docs/archive/wasm-pwa/`). La fuente de verdad es el plan maestro.
+
 ## Objetivo
 
 Construir **Blue360 Platform**, un gemelo digital hidráulico de nueva generación basado en epanet-js/Placemark, que conecta al backend BlueMetrics existente y explota el 100% de sus capacidades (Fases 1-10) + análisis de impacto de cierres (Watermain Shutdown).

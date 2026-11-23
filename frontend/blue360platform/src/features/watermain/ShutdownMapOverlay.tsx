@@ -1,300 +1,144 @@
 "use client";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import React, { useEffect } from "react";
-import { useMapStore } from "@/store/mapStore";
+import { useEffect, useMemo } from "react";
+import type maplibregl from "maplibre-gl";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { VirtualValve, AffectedNode } from "@/lib/watermain/shutdownAnalysis";
-import maplibregl from "maplibre-gl";
+import { MAP_COLORS } from "@/lib/maplibre/styles";
+import type { ResultadoCierre } from "@/hooks/useShutdownAnalysis";
 
-type ShutdownMapOverlayProps = {
+const SRC = "cierre-fuente";
+const L_TUBO = "cierre-tubo";
+const L_ELEMENTOS = "cierre-elementos";
+const L_CAIDA = "cierre-nodos-caida";
+const L_FORMAS = "cierre-nodos-formas";
+const CAPAS = [L_FORMAS, L_CAIDA, L_ELEMENTOS, L_TUBO];
+
+type Props = {
   selectedPipeId: string | null;
-  valves: VirtualValve[];
-  affectedNodes: AffectedNode[];
+  resultado: ResultadoCierre | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  tuberiasGeoJSON: any;
+  tuberiasGeoJSON: { features: Array<{ geometry: any; properties: { id: string } }> } | null;
 };
 
-export default function ShutdownMapOverlay({
-  selectedPipeId,
-  valves,
-  affectedNodes,
-  tuberiasGeoJSON,
-}: ShutdownMapOverlayProps) {
+/**
+ * Impacto del cierre en el mapa (DESIGN.md): la tubería y los elementos que se
+ * cierran en gris claro de selección; nodos sin servicio con ■ rojo, bajo el
+ * mínimo con ▲ ámbar y con caída como punto neutro. Lo que no cambia no se
+ * dibuja encima del mapa base de la red.
+ */
+export default function ShutdownMapOverlay({ selectedPipeId, resultado, tuberiasGeoJSON }: Props) {
   const { mapInstance } = useMapInstanceStore();
-  const { selectElement } = useMapStore();
 
-  useEffect(() => {
-    // Definir click handler estable
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const handleValveClick = (e: any) => {
-      if (!e.features || e.features.length === 0) return;
-      const props = e.features[0].properties;
-
-      console.log(`[BLUE360] Válvula virtual clickada: ${props.id}`, props);
-
-      // Abrir PropertiesPanel
-      selectElement({
-        id: props.id,
-        type: "nodo",
-        properties: {
-          id: props.id,
-          tipo: `Válvula de Aislamiento Virtual (Burst ${selectedPipeId})`,
-          elevacion: 14.5,
-          demanda_base: 0.0,
-          presion_actual: props.confirmado ? "Cerrada (Maniobra planificada)" : "Abierta (Espera cierre)",
-        },
-      });
-    };
-
-    if (!mapInstance || !mapInstance.style || !selectedPipeId || valves.length === 0) {
-      cleanupLayers();
-      return;
-    }
-
-    console.log("[BLUE360] Sincronizando Capas de Impacto de Cierre en mapa MVT...");
-
-    // 1. Empaquetar todo el dataset en un GeoJSON dinámico único (R23)
+  const datos = useMemo(() => {
+    if (!selectedPipeId || !tuberiasGeoJSON) return null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const features: any[] = [];
-
-    // 1.1 Tubería aislada (burst)
-    if (tuberiasGeoJSON) {
-      const pipeFeature = tuberiasGeoJSON.features?.find(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (f: any) => f.properties?.id === selectedPipeId
-      );
-      if (pipeFeature) {
+    const geomTubo = new Map(tuberiasGeoJSON.features.map((f) => [f.properties.id, f.geometry]));
+    const g = geomTubo.get(selectedPipeId);
+    if (g) features.push({ type: "Feature", geometry: g, properties: { rol: "tubo", id: selectedPipeId } });
+    if (resultado) {
+      const pos = new Map(resultado.nodos.map((n) => [n.id, n]));
+      for (const e of resultado.aislamiento.elementos_cerrados) {
+        if (e.tipo === "tuberia") {
+          const ge = geomTubo.get(e.id);
+          if (ge && e.id !== selectedPipeId) features.push({ type: "Feature", geometry: ge, properties: { rol: "tubo", id: e.id } });
+          continue;
+        }
+        // Válvula o bomba del modelo: se marca en el punto medio de sus nodos
+        const a = pos.get(e.nodo_inicio);
+        const b = pos.get(e.nodo_fin);
+        if (a?.lon != null && a.lat != null && b?.lon != null && b.lat != null) {
+          features.push({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [(a.lon + b.lon) / 2, (a.lat + b.lat) / 2] },
+            properties: { rol: "elemento", id: e.id },
+          });
+        }
+      }
+      for (const n of resultado.nodos) {
+        if (n.lon == null || n.lat == null) continue;
+        if (n.estado !== "sin_servicio" && n.estado !== "bajo_minimo" && n.estado !== "con_caida") continue;
         features.push({
           type: "Feature",
-          geometry: pipeFeature.geometry,
-          properties: {
-            id: selectedPipeId,
-            role: "isolated-pipe",
-          },
+          geometry: { type: "Point", coordinates: [n.lon, n.lat] },
+          properties: { rol: "nodo", id: n.id, estado: n.estado },
         });
       }
     }
+    return { type: "FeatureCollection" as const, features };
+  }, [selectedPipeId, resultado, tuberiasGeoJSON]);
 
-    // 1.2 Válvulas de aislamiento
-    valves.forEach((v) => {
-      features.push({
-        type: "Feature",
-        geometry: {
-          type: "Point",
-          coordinates: [v.lon, v.lat],
-        },
-        properties: {
-          id: v.id,
-          role: "valve",
-          confirmado: v.confirmado ? 1 : 0,
-          nodoId: v.nodoId,
-        },
-      });
-    });
-
-    // 1.3 Nodos afectados y críticos
-    affectedNodes.forEach((n) => {
-      // Filtrar estables para no sobrecargar el mapa GIS
-      if (n.tipo === "estable") return;
-
-      features.push({
-        type: "Feature",
-        geometry: {
-          type: "Point",
-          coordinates: [n.lon, n.lat],
-        },
-        properties: {
-          id: n.id,
-          role: "node",
-          nodeType: n.tipo, // "afectado" | "critico"
-          presionBase: n.presionBase,
-          presionShutdown: n.presionShutdown,
-          delta: n.delta,
-        },
-      });
-    });
-
-    const geojson = {
-      type: "FeatureCollection" as const,
-      features,
+  useEffect(() => {
+    const map = mapInstance;
+    if (!map) return;
+    const limpiar = () => {
+      if (!map.style) return;
+      for (const l of CAPAS) if (map.getLayer(l)) map.removeLayer(l);
+      if (map.getSource(SRC)) map.removeSource(SRC);
     };
-
-    try {
-      // 2. Inyectar/Actualizar la fuente GeoJSON en MapLibre
-      if (!mapInstance.getSource("shutdown-source")) {
-        mapInstance.addSource("shutdown-source", {
-          type: "geojson",
-          data: geojson,
-        });
+    if (!datos) {
+      limpiar();
+      return;
+    }
+    const aplicar = () => {
+      if (!map.isStyleLoaded()) return;
+      const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
+      if (src) {
+        src.setData(datos);
       } else {
-        const source = mapInstance.getSource("shutdown-source") as maplibregl.GeoJSONSource;
-        if (source) source.setData(geojson);
-      }
-
-      // 3. Crear Capa: Tubería Aislada (Roja brillante - 8px)
-      if (!mapInstance.getLayer("shutdown-pipe-layer")) {
-        mapInstance.addLayer({
-          id: "shutdown-pipe-layer",
-          type: "line",
-          source: "shutdown-source",
-          filter: ["==", ["get", "role"], "isolated-pipe"],
+        map.addSource(SRC, { type: "geojson", data: datos });
+        map.addLayer({
+          id: L_TUBO, type: "line", source: SRC, filter: ["==", ["get", "rol"], "tubo"],
+          paint: { "line-color": MAP_COLORS.selection, "line-width": 6, "line-dasharray": [1.5, 1] },
+          layout: { "line-cap": "round" },
+        });
+        map.addLayer({
+          id: L_ELEMENTOS, type: "circle", source: SRC, filter: ["==", ["get", "rol"], "elemento"],
           paint: {
-            "line-color": "#FF4D4D",
-            "line-width": 8.0,
-            "line-opacity": 0.85,
+            "circle-radius": 7, "circle-color": MAP_COLORS.base,
+            "circle-stroke-color": MAP_COLORS.selection, "circle-stroke-width": 3,
+          },
+        });
+        map.addLayer({
+          id: L_CAIDA, type: "circle", source: SRC,
+          filter: ["all", ["==", ["get", "rol"], "nodo"], ["==", ["get", "estado"], "con_caida"]],
+          paint: {
+            "circle-radius": 4, "circle-color": MAP_COLORS.pipeHover,
+            "circle-stroke-color": MAP_COLORS.base, "circle-stroke-width": 1,
           },
         });
       }
-
-      // 4. Crear Capa: Resplandor Aura Neón de Válvulas
-      if (!mapInstance.getLayer("shutdown-valves-glow-layer")) {
-        mapInstance.addLayer({
-          id: "shutdown-valves-glow-layer",
-          type: "circle",
-          source: "shutdown-source",
-          filter: ["==", ["get", "role"], "valve"],
+      if (!map.getLayer(L_FORMAS) && map.hasImage("square-sdf") && map.hasImage("triangle-sdf")) {
+        map.addLayer({
+          id: L_FORMAS, type: "symbol", source: SRC,
+          filter: ["all", ["==", ["get", "rol"], "nodo"], ["!=", ["get", "estado"], "con_caida"]],
+          layout: {
+            "icon-image": ["case", ["==", ["get", "estado"], "sin_servicio"], "square-sdf", "triangle-sdf"],
+            "icon-size": 0.4, "icon-allow-overlap": true, "icon-ignore-placement": true,
+          },
           paint: {
-            "circle-radius": [
-              "interpolate",
-              ["linear"],
-              ["zoom"],
-              10, 12,
-              16, 24
-            ],
-            "circle-color": [
-              "case",
-              ["==", ["get", "confirmado"], 1],
-              "#A8AFB7", // Verde (Cerrado/Confirmado)
-              "#F2B233"  // Ámbar (Pendiente)
-            ],
-            "circle-opacity": 0.35,
-            "circle-blur": 0.8,
+            "icon-color": ["case", ["==", ["get", "estado"], "sin_servicio"], MAP_COLORS.alarm, MAP_COLORS.warning],
+            "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1,
           },
         });
       }
-
-      // 5. Crear Capa: Válvulas Virtuales de Aislamiento
-      if (!mapInstance.getLayer("shutdown-valves-layer")) {
-        mapInstance.addLayer({
-          id: "shutdown-valves-layer",
-          type: "circle",
-          source: "shutdown-source",
-          filter: ["==", ["get", "role"], "valve"],
-          paint: {
-            "circle-radius": [
-              "interpolate",
-              ["linear"],
-              ["zoom"],
-              10, 6,
-              16, 11
-            ],
-            "circle-color": [
-              "case",
-              ["==", ["get", "confirmado"], 1],
-              "#A8AFB7",
-              "#F2B233"
-            ],
-            "circle-stroke-width": 2.5,
-            "circle-stroke-color": "#FFFFFF",
-            "circle-opacity": 0.95,
-          },
-        });
-
-        // Configurar eventos interactivos
-        mapInstance.on("click", "shutdown-valves-layer", handleValveClick);
-        mapInstance.on("mouseenter", "shutdown-valves-layer", () => {
-          mapInstance.getCanvas().style.cursor = "pointer";
-        });
-        mapInstance.on("mouseleave", "shutdown-valves-layer", () => {
-          mapInstance.getCanvas().style.cursor = "";
-        });
-      }
-
-      // 6. Crear Capa: Resplandor Neon Nodos Críticos (Rojo oscuro pulse)
-      if (!mapInstance.getLayer("shutdown-nodes-pulse-layer")) {
-        mapInstance.addLayer({
-          id: "shutdown-nodes-pulse-layer",
-          type: "circle",
-          source: "shutdown-source",
-          filter: [
-            "all",
-            ["==", ["get", "role"], "node"],
-            ["==", ["get", "nodeType"], "critico"]
-          ],
-          paint: {
-            "circle-radius": [
-              "interpolate",
-              ["linear"],
-              ["zoom"],
-              10, 10,
-              16, 20
-            ],
-            "circle-color": "#FF4D4D",
-            "circle-opacity": 0.28,
-            "circle-blur": 0.8,
-          },
-        });
-      }
-
-      // 7. Crear Capa: Nodos sin servicio / afectados
-      if (!mapInstance.getLayer("shutdown-nodes-layer")) {
-        mapInstance.addLayer({
-          id: "shutdown-nodes-layer",
-          type: "circle",
-          source: "shutdown-source",
-          filter: [
-            "all",
-            ["==", ["get", "role"], "node"],
-            ["==", ["get", "nodeType"], "afectado"]
-          ],
-          paint: {
-            "circle-radius": [
-              "interpolate",
-              ["linear"],
-              ["zoom"],
-              10, 5,
-              16, 9
-            ],
-            "circle-color": "#FF4D4D",
-            "circle-stroke-width": 1.5,
-            "circle-stroke-color": "#FFFFFF",
-            "circle-opacity": 0.95,
-          },
-        });
-      }
-
-    } catch (err) {
-      console.warn("[BLUE360] Error inyectando capas GIS en MapLibre:", err);
-    }
-
-    return () => {
-      cleanupLayers();
     };
+    aplicar();
+    map.on("styledata", aplicar);
+    return () => {
+      map.off("styledata", aplicar);
+    };
+  }, [mapInstance, datos]);
 
-    // FUNCIÓN DE LIMPIEZA DE CAPAS DEFENSIVA (TRY-CATCH - R13, R23)
-    function cleanupLayers() {
-      try {
-        if (!mapInstance || !mapInstance.style) return;
+  // Retirar las capas al salir de /watermain
+  useEffect(() => {
+    const map = mapInstance;
+    return () => {
+      if (!map || !map.style) return;
+      for (const l of CAPAS) if (map.getLayer(l)) map.removeLayer(l);
+      if (map.getSource(SRC)) map.removeSource(SRC);
+    };
+  }, [mapInstance]);
 
-        if (mapInstance.getLayer("shutdown-valves-layer")) {
-          mapInstance.off("click", "shutdown-valves-layer", handleValveClick);
-          mapInstance.removeLayer("shutdown-valves-layer");
-        }
-        if (mapInstance.getLayer("shutdown-valves-glow-layer")) mapInstance.removeLayer("shutdown-valves-glow-layer");
-        if (mapInstance.getLayer("shutdown-pipe-layer")) mapInstance.removeLayer("shutdown-pipe-layer");
-        if (mapInstance.getLayer("shutdown-nodes-pulse-layer")) mapInstance.removeLayer("shutdown-nodes-pulse-layer");
-        if (mapInstance.getLayer("shutdown-nodes-layer")) mapInstance.removeLayer("shutdown-nodes-layer");
-
-        if (mapInstance.getSource("shutdown-source")) {
-          mapInstance.removeSource("shutdown-source");
-        }
-        console.log("[BLUE360] Capas GIS de Watermain Shutdown removidas limpiamente.");
-      } catch (err) {
-        console.warn("[BLUE360] Ignorando error menor en remoción de capas (mapa desmontándose):", err);
-      }
-    }
-  }, [mapInstance, selectedPipeId, valves, affectedNodes, tuberiasGeoJSON, selectElement]);
-
-  return null; // Componente lógico, sin representación DOM
+  return null;
 }

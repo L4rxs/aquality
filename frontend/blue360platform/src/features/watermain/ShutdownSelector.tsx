@@ -3,18 +3,10 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { Check, ChevronsUpDown, Search, Activity } from "lucide-react";
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
+import type { TuberiaCierre } from "@/hooks/useShutdownAnalysis";
+import { fmtNum } from "@/lib/format";
 
-export interface PipelineInfo {
-  id: string;
-  nodo_inicio_id: string;
-  nodo_fin_id: string;
-  diametro_mm: number;
-  longitud_m: number;
-}
+export type PipelineInfo = TuberiaCierre;
 
 type ShutdownSelectorProps = {
   selectedPipeId: string | null;
@@ -104,7 +96,8 @@ export default function ShutdownSelector({
         });
       }
 
-      // 2. Abrir PropertiesPanel inyectando atributos dinámicos
+      // 2. Abrir el inspector con los atributos reales de la base (sin
+      //    material ni rugosidad supuestos: si faltan, el inspector dice "Sin datos")
       selectElement({
         id: pipeId,
         type: "tuberia",
@@ -114,9 +107,7 @@ export default function ShutdownSelector({
           nodo_fin_id: pipeInfo.nodo_fin_id,
           diametro_mm: pipeInfo.diametro_mm,
           longitud_m: pipeInfo.longitud_m,
-          material: "PVC (Simulado)",
-          rugosidad: 140,
-          estado: "Aislamiento Activo",
+          material: pipeInfo.material,
         },
       });
     }
@@ -125,7 +116,7 @@ export default function ShutdownSelector({
   return (
     <div className="relative w-full select-none">
       <label className="block text-xs text-fg-muted font-bold mb-1.5">
-        Seleccionar Tramo / Tubería de Mantenimiento
+        Tubería a cerrar ({tuberias.length} en la red)
       </label>
 
       {/* Selector nativo estilizado con estética SCADA premium */}
@@ -133,12 +124,15 @@ export default function ShutdownSelector({
         data-testid="shutdown-selector"
         value={selectedPipeId || ""}
         onChange={(e) => handleSelect(e.target.value)}
-        className="w-full h-9 px-3 rounded-lg bg-surface-base/60 border border-fg/10 text-xs font-semibold text-fg hover:border-fg/20 hover:bg-surface-base/80 transition-all cursor-pointer focus:outline-none focus:border-status-alarm"
+        aria-label="Tubería a cerrar"
+        className="w-full min-h-11 px-3 rounded-lg bg-surface-base/60 border border-fg/10 text-xs font-semibold text-fg hover:border-fg/20 hover:bg-surface-base/80 transition-all cursor-pointer focus:outline-none focus:border-status-alarm"
       >
-        <option value="" disabled className="bg-surface-card">Buscar tubería o tramo...</option>
+        <option value="" disabled className="bg-surface-card">Elegir una tubería…</option>
         {tuberias.map((pipe) => (
           <option key={pipe.id} value={pipe.id} className="bg-surface-card">
-            {pipe.id} ({pipe.nodo_inicio_id} ➔ {pipe.nodo_fin_id}) | {pipe.diametro_mm}mm, {pipe.longitud_m}m
+            {pipe.id} ({pipe.nodo_inicio_id} → {pipe.nodo_fin_id}) ·{" "}
+            {pipe.diametro_mm == null ? "Sin datos" : `${fmtNum(pipe.diametro_mm, 0)} mm`},{" "}
+            {pipe.longitud_m == null ? "Sin datos" : `${fmtNum(pipe.longitud_m, 0)} m`}
           </option>
         ))}
       </select>

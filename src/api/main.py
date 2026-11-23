@@ -18,7 +18,6 @@ from api.routers.calidad import router as calidad_router  # Fase 6B
 from api.routers.reportes import router as reportes_router  # Fase 6C
 from api.routers import telemetria  # Fase 7A
 from api.routers import tareas
-from api.routers.sync import router as sync_router
 from api.routers.scada_control import router as scada_control_router  # Fase 10.4
 from api.routers.redes import router as redes_router
 from api.routers.campo import router as campo_router  # Semana 2
@@ -88,7 +87,6 @@ app.include_router(calidad_router)  # Fase 6B (prefix ya definido en router)
 app.include_router(reportes_router)  # Fase 6C (prefix ya definido en router)
 app.include_router(telemetria.router)  # Fase 7A (prefix ya definido en router)
 app.include_router(tareas.router, prefix="/api/v1/tareas", tags=["Tareas Async"])
-app.include_router(sync_router, prefix="/api/v1")
 from api.routers.overview import router as overview_router
 
 app.include_router(overview_router)

@@ -41,6 +41,8 @@ LIMITES = {
     'api.tasks.confianza_tasks.recalcular_confianza_task': (270, 300),
     # Interactivas
     'api.tasks.scenarios.run_scenario_simulation': (270, 300),
+    # F4: dos simulaciones de la red completa (v9, 1592 nodos: unos 2 s)
+    'api.tasks.scenarios.analizar_cierre': (170, 180),
     'api.tasks.calibration.run_calibration_pipeline': (270, 300),
     'api.tasks.scada_tasks.simular_antes_de_operar': (120, 180),
     'api.tasks.redes_tasks.run_red_upload_pipeline': (270, 300),

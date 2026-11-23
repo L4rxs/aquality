@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Volcados de ESLint (se generan con `eslint -f json`; no se versionan)
+eslint-report.json

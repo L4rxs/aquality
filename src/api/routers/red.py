@@ -442,7 +442,8 @@ def export_inp(
     current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """
-    Exporta el modelo .inp de un municipio para ser usado por el WASM Engine en el frontend.
+    Descarga el modelo .inp activo de la red (copia de lectura; el frontend ya no
+    simula: desde F4 el cálculo hidráulico vive solo en el backend).
     """
     # La carpeta del modelo se resuelve por `codigo` (ej. 'cerete'), nunca por
     # el nombre visible ('Cereté' con tilde/espacios -> 404). Auditoría R5.

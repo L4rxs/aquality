@@ -12,7 +12,7 @@ La aplicación está construida sobre las siguientes tecnologías premium de fro
 - **GIS e Interactividad Geográfica**: [MapLibre GL JS 5.x](https://maplibre.org) con data-driven styling y capas vectoriales MVT de Martin.
 - **Gráficos de Telemetría**: [Apache ECharts 6.x](https://echarts.apache.org) utilizando el motor acelerado por GPU **Canvas Renderer** para navegación fluida a 60 FPS estables.
 - **Gestor de Estado**: [Zustand 5.x](https://github.com/pmndrs/zustand) dividiendo estados geográficos de referencias de instancias reactivas.
-- **Simulador Hidráulico Local**: [epanet-js (WASM)](https://github.com/epanet-js/epanet-js) integrando el motor de cálculo nativo de EPANET compilado a WebAssembly en el navegador.
+- **Cálculo hidráulico**: siempre en el backend (WNTR con EPANET 2.2, tareas Celery). El navegador no simula ni funciona sin conexión: se retiró el motor WASM y no hay PWA (decisión de producto, `docs/proximos-pasos/PLAN_MAESTRO.md` §1.2; ver `docs/archive/`).
 - **Cola de Datos**: [TanStack Query 5.x (React Query)](https://tanstack.com/query) para consumo asíncrono y polling adaptativo.
 - **Framework de Testing**: [Playwright 1.x](https://playwright.dev) para validación de flujos de extremo a extremo.
 
@@ -92,7 +92,7 @@ frontend/blue360platform/
 │   ├── components/                  # Componentes SCADA compartidos (gauges, indicators, panels)
 │   ├── features/                    # Lógica aislada de componentes específicos por módulo
 │   ├── hooks/                       # React hooks de integración y fallbacks de contingencia
-│   ├── lib/                         # Clientes Axios, API de red y lógica de simulación WASM
+│   ├── lib/                         # Cliente de la API, configuración y estilos del mapa
 │   ├── store/                       # Stores Zustand de sincronización GIS y UI
 │   └── styles/                      # Estilos globales y tokens Tailwind CSS
 ├── playwright.config.ts             # Configuración de Playwright
@@ -104,6 +104,5 @@ frontend/blue360platform/
 
 ## 8. Licencias y Dependencias de Terceros
 El gemelo digital interactivo Blue360 utiliza y respeta los siguientes licenciamientos:
-1. **epanet-js (Motor WASM)**: Distribuido bajo la licencia **FSL-1.1-MIT** (Functional Source License con transición a MIT), permitiendo su uso e integración en motores locales.
-2. **Watermain Shutdown & Simulación de Red**: Integrado conceptualmente a partir de la API de **AGPL-3.0** (GNU Affero General Public License) para motores de análisis de vulnerabilidad.
-3. **MapLibre GL JS**: Distribuido bajo la licencia libre **BSD-3-Clause**, ofreciendo renderizado de mapas vectoriales por hardware de máximo rendimiento.
+1. **Análisis de cierres** ("Analizar un cierre", `/watermain`): la búsqueda de válvulas de aislamiento y la simulación corren en el backend (`src/api/services/cierre.py`, networkx y WNTR).
+2. **MapLibre GL JS**: Distribuido bajo la licencia libre **BSD-3-Clause**, ofreciendo renderizado de mapas vectoriales por hardware de máximo rendimiento.

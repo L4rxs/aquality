@@ -275,7 +275,7 @@ Blue360 Platform es un **gemelo digital puro**, NO incluye telemetría IoT.
 
 ```
 ✅ INCLUIR:
-- Simulación hidráulica (EPANET vía backend + WASM local)
+- Simulación hidráulica (EPANET/WNTR solo en el backend; el motor WASM se retiró en F4)
 - IA predictiva (N-HiTS demanda 24h, STUMPY anomalías)
 - Escenarios what-if (8 tipos de modificaciones)
 - Watermain Shutdown (análisis de impacto de cierres)
@@ -286,7 +286,7 @@ Blue360 Platform es un **gemelo digital puro**, NO incluye telemetría IoT.
 - Sensores físicos
 - Fusión gemelo-sensor
 - WebSocket en tiempo real
-- PWA offline (eso es para cuadrillas)
+- PWA o modo offline (descartado: plan maestro §1.2)
 ```
 
 **Razón:** El alcance es gemelo digital puro. La telemetría IoT ya está implementada en el HMI SCADA (Fase 10.4).

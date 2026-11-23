@@ -532,6 +532,111 @@ def obtener_escenario(
 
 
 # ═══════════════════════════════════════════════════════════════════════════
+# F4: Analizar un cierre (/watermain) — todo en el backend con WNTR
+# ═══════════════════════════════════════════════════════════════════════════
+
+
+class CierreRequest(BaseModel):
+    """Tubería a cerrar en una red (``red_id`` es el id de la tabla municipios)."""
+
+    red_id: int = Field(..., ge=1, description="Id de la red")
+    tuberia_id: str = Field(..., min_length=1, max_length=50, description="Id EPANET de la tubería")
+
+
+@router.get(
+    "/cierre/tuberias",
+    summary="Tuberías de una red para analizar un cierre (todas, sin límite)",
+)
+def tuberias_para_cierre(
+    red_id: int = Query(..., ge=1),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(["admin", "ingeniero", "operador", "gerencia"])),
+):
+    """
+    Todas las tuberías activas de la red, con su geometría, para el selector y
+    el mapa de /watermain. Sin límite de filas: el selector de antes pedía
+    `/red/tuberias` con `limit=1000` y en v9 (1583 tuberías) faltaban tramos.
+    """
+    if not db.execute(text("SELECT 1 FROM municipios WHERE id = :id"), {"id": red_id}).first():
+        raise HTTPException(status_code=404, detail=f"La red {red_id} no existe")
+    filas = db.execute(text("""
+        SELECT id, nodo_inicio, nodo_fin, diametro_mm, longitud_m, material,
+               ST_AsGeoJSON(geom)::json AS geometria
+          FROM tuberias
+         WHERE municipio_id = :red AND activo AND COALESCE(tipo, 'pipe') = 'pipe'
+         ORDER BY id
+    """), {"red": red_id}).mappings().all()
+    return {
+        "type": "FeatureCollection",
+        "count": len(filas),
+        "features": [
+            {
+                "type": "Feature",
+                "geometry": f["geometria"],
+                "properties": {
+                    "id": f["id"],
+                    "nodo_inicio_id": f["nodo_inicio"],
+                    "nodo_fin_id": f["nodo_fin"],
+                    "diametro_mm": float(f["diametro_mm"]) if f["diametro_mm"] is not None else None,
+                    "longitud_m": float(f["longitud_m"]) if f["longitud_m"] is not None else None,
+                    "material": f["material"],
+                },
+            }
+            for f in filas
+        ],
+    }
+
+
+@router.post(
+    "/cierre",
+    status_code=202,
+    summary="Analizar el cierre de una tubería (asíncrono)",
+    response_description="Tarea encolada en simulacion_interactiva; sondear GET /tareas/{task_id}",
+)
+def analizar_cierre(
+    data: CierreRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(["admin", "ingeniero", "operador"])),
+):
+    """
+    Encola el análisis de cierre sobre el modelo activo **completo** de la red:
+    busca las válvulas de aislamiento en la topología real (networkx), simula
+    la red base y con el cierre (WNTR) y devuelve, en el resultado de la
+    tarea, todos los nodos con su presión base, su presión con el cierre y su
+    Δ, además de qué se cerró en realidad. Si el modelo no tiene válvulas que
+    aíslen el tramo, el resultado lo dice y se cierra solo la tubería.
+    """
+    red = db.execute(text("SELECT id, codigo FROM municipios WHERE id = :id"), {"id": data.red_id}).first()
+    if not red:
+        raise HTTPException(status_code=404, detail=f"La red {data.red_id} no existe")
+    tubo = db.execute(text("""
+        SELECT COALESCE(tipo, 'pipe') FROM tuberias
+         WHERE municipio_id = :red AND id = :tub AND activo
+    """), {"red": data.red_id, "tub": data.tuberia_id}).first()
+    if not tubo:
+        raise HTTPException(status_code=404,
+                            detail=f"La tubería '{data.tuberia_id}' no existe en la red {red[1]}")
+    if tubo[0] != "pipe":
+        raise HTTPException(status_code=400, detail=f"'{data.tuberia_id}' no es una tubería ({tubo[0]})")
+
+    from core.tareas import encolar
+
+    try:
+        task_id = encolar(
+            db, "api.tasks.scenarios.analizar_cierre",
+            tipo="cierre", referencia_id=data.red_id, municipio_id=data.red_id,
+            kwargs={"red_id": data.red_id, "tuberia_id": data.tuberia_id,
+                    "usuario_id": current_user.get("id")},
+        )
+    except Exception as exc:
+        logger.error("No se pudo encolar el análisis de cierre: %s", exc)
+        raise HTTPException(status_code=503, detail="No se pudo encolar el análisis (cola no disponible)")
+    logger.info("Cierre encolado: red=%s tubería=%s task_id=%s usuario=%s",
+                red[1], data.tuberia_id, task_id, current_user.get("username"))
+    return {"task_id": task_id, "estado": "encolado", "red_id": data.red_id, "tuberia_id": data.tuberia_id}
+
+
+# ═══════════════════════════════════════════════════════════════════════════
 # POST /{id}/simular — Disparar simulación
 # ═══════════════════════════════════════════════════════════════════════════
 

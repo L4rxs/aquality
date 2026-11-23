@@ -4,55 +4,38 @@ import React, { useState } from "react";
 import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 import ShutdownMapOverlay from "@/features/watermain/ShutdownMapOverlay";
+import { useShutdownAnalysis } from "@/hooks/useShutdownAnalysis";
 
-// REGLA R8: Carga perezosa (Lazy loading) de componentes interactivos con ssr: false para evitar errores WASM
+// Panel interactivo cargado en el cliente (usa window para el borrador imprimible)
 const ShutdownPanel = dynamic(() => import("@/features/watermain/ShutdownPanel"), {
   ssr: false,
-  loading: () => <ModulePanelSkeleton width={400} />,
+  loading: () => <ModulePanelSkeleton width={420} />,
 });
 
-// Página del Módulo Watermain Shutdown (R13, R23)
-// El HydraulicMap, MapToolbar y PropertiesPanel viven en Blue360Shell y nunca se reinician.
+// "Analizar un cierre" (F4): el análisis corre en el backend (WNTR, cola
+// simulacion_interactiva) sobre la red completa; aquí solo se pide y se muestra.
+// El mapa, la barra de herramientas y el inspector viven en Blue360Shell.
 export default function WatermainPage() {
   const [selectedPipeId, setSelectedPipeId] = useState<string | null>(null);
-
-  // Guardar los resultados calculados por el panel localmente para sincronizarlos con la capa GIS (R7, R23)
-  const [analysisData, setAnalysisData] = useState<{
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    valves: any[];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    affectedNodes: any[];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    GeoJSON: any;
-  }>({
-    valves: [],
-    affectedNodes: [],
-    GeoJSON: null,
-  });
-
-  const handleAnalysisUpdate = React.useCallback(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (data: { valves: any[]; affectedNodes: any[]; GeoJSON: any }) => {
-      setAnalysisData(data);
-    },
-    []
-  );
+  const analisis = useShutdownAnalysis(selectedPipeId);
 
   return (
     <>
-      {/* Panel Flotante SCADA de Control Analítico (Lazy Loaded - R8) */}
       <ShutdownPanel
         selectedPipeId={selectedPipeId}
         onPipeChange={setSelectedPipeId}
-        onAnalysisUpdate={handleAnalysisUpdate}
+        fase={analisis.fase}
+        error={analisis.error}
+        resultado={analisis.resultado}
+        tuberias={analisis.tuberias}
+        tuberiasGeoJSON={analisis.tuberiasGeoJSON}
+        isLoading={analisis.isLoading}
+        loadError={analisis.loadError}
       />
-
-      {/* Controlador de Capas GIS Reactivas (Impacto de Corte) */}
       <ShutdownMapOverlay
         selectedPipeId={selectedPipeId}
-        valves={analysisData.valves}
-        affectedNodes={analysisData.affectedNodes}
-        tuberiasGeoJSON={analysisData.GeoJSON}
+        resultado={analisis.resultado}
+        tuberiasGeoJSON={analisis.tuberiasGeoJSON}
       />
     </>
   );

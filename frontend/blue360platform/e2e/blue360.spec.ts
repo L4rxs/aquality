@@ -276,6 +276,43 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(page).toHaveURL(/\/login\?next=%2Foverview/);
   });
 
+  test("13. analizar un cierre → backend WNTR sobre la red completa → qué se cerró y todos los nodos", async ({ page }) => {
+    test.setTimeout(120_000);
+    await login(page, "/watermain");
+    // Todas las tuberías de la red activa (sin el límite de 1000 del análisis WASM retirado en F4)
+    const red = await api<{ count: number; features: Array<{ properties: { id: string } }> }>(
+      page,
+      "/escenarios/cierre/tuberias?red_id=1"
+    );
+    test.skip(red.count === 0, "La red 1 no tiene tuberías importadas");
+    const selector = page.getByTestId("shutdown-selector");
+    await expect(selector.locator("option:not([disabled])")).toHaveCount(red.count);
+
+    const tubo = red.features[0].properties.id;
+    await selector.selectOption(tubo);
+
+    // Resultado real del worker (cola simulacion_interactiva) o error explícito
+    const resultado = page.getByTestId("cierre-resultado");
+    const error = page.getByRole("alert").filter({ hasText: "No se pudo analizar el cierre" });
+    await expect(resultado.or(error)).toBeVisible({ timeout: 90_000 });
+    await expect(error).toHaveCount(0);
+
+    // Cobertura: N de N nodos del modelo
+    const cobertura = await page.getByTestId("cierre-cobertura").innerText();
+    const m = cobertura.match(/([\d.]+) de ([\d.]+) nodos analizados/);
+    expect(m, cobertura).not.toBeNull();
+    expect(m![1]).toBe(m![2]);
+
+    // Qué se cerró en realidad: la tubería sola (rotulado) o válvulas del modelo
+    await expect(page.getByTestId("cierre-aislamiento")).toContainText(
+      new RegExp(`${tubo}|válvula|Sin válvulas del modelo`)
+    );
+    await expect(page.getByTestId("cierre-elementos").getByRole("checkbox").first()).toBeVisible();
+    await expect(page.getByTestId("affected-nodes")).toBeVisible();
+    // Sin restos del motor del navegador ni datos supuestos
+    await expect(page.locator("body")).not.toContainText(/WASM|PVC \(Simulado\)|Válvula Aisl\. Extremo/);
+  });
+
   test("6. API caída → no se abre la plataforma ni se muestran datos", async ({ page }) => {
     // Solo /api: con frontend y API en el mismo origen (Caddy) la página sigue cargando
     await page.route(`${API}/api/**`, (route) => route.abort("connectionrefused"));

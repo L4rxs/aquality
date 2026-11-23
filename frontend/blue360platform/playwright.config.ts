@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  /* Tiempo máximo de ejecución para cada test individual (60 segundos por simulaciones WASM y Celery) */
+  /* Tiempo máximo de ejecución para cada test individual (60 segundos por las tareas de Celery) */
   timeout: 60 * 1000,
   expect: {
     timeout: 10 * 1000,
@@ -11,7 +11,7 @@ export default defineConfig({
   fullyParallel: false,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
-  /* Retry 1 time to avoid transient network or WASM hydration delays */
+  /* Un reintento ante demoras transitorias de red (en las verificaciones de fase se corre con --retries=0) */
   retries: 1,
   /* Opt out of parallel tests on local and CI. */
   workers: 1,
