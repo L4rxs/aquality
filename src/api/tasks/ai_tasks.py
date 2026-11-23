@@ -1,39 +1,65 @@
 """
-BlueMetrics — Tareas de Inteligencia Artificial
-Fase 5: N-HiTS (Predicción) + STUMPY (Anomalías)
+Aquality — Tareas de inteligencia artificial (perfil `ml`).
+
+F5 (honestidad de la IA): N-HiTS y STUMPY trabajan SOLO sobre telemetría real
+(`telemetria_promedios`, ver `api.services.telemetria_ia`). Antes se entrenaban
+y detectaban sobre `resultados_simulacion`, es decir, sobre las salidas del
+propio modelo. Una red sin telemetría suficiente no produce alertas ni
+pronósticos: se informa `MENSAJE_SIN_SENSORES`.
+
+STUMPY ya no marca como anómalo lo que supera el percentil 95 de la misma
+serie (eso siempre da "anomalías"): compara las últimas 24 h con el patrón de
+los días anteriores (`evaluar_discordia`). Los umbrales de presión del
+clasificador salen de `audit_rules` (ServicioNormativo).
 """
+import json
 import os
 import logging
 from datetime import datetime, timezone
-from pathlib import Path
+from typing import Any, Dict, Optional
 
 import pandas as pd
 import numpy as np
+# Librerías del perfil `ml`, por separado: STUMPY no necesita PyTorch.
+try:
+    import stumpy
+except ImportError:
+    stumpy = None
 try:
     from sklearn.preprocessing import MinMaxScaler
     import joblib
-    import stumpy
     from neuralforecast import NeuralForecast
     from neuralforecast.models import NHITS
 except ImportError:
     MinMaxScaler = None
     joblib = None
-    stumpy = None
     NeuralForecast = None
     NHITS = None
 
 from sqlalchemy import text
 from api.core.database import SessionLocal
+from api.services.normativo import ServicioNormativo
+from api.services import telemetria_ia
 
 from celery import shared_task
 
 logger = logging.getLogger(__name__)
 
 # Constantes
-MIN_REGISTROS_POR_NODO = 336  # 14 días × 24 horas
+MIN_REGISTROS_POR_NODO = telemetria_ia.MIN_HORAS_PRONOSTICO  # 14 días × 24 horas
 RUTA_DATASET = "/app/ia/datasets/dataset_global.parquet"
 RUTA_SCALER = "/app/ia/modelos/scaler_global.pkl"
 DIRECTORIO_IA = "/app/ia"
+
+# STUMPY: ventana de 24 h. Una ventana reciente es discordante si su vecino más
+# cercano en el patrón histórico está más lejos que FACTOR_DISCORDIA veces la
+# mayor distancia que se ve DENTRO del propio histórico. Son constantes
+# adimensionales (distancias z-normalizadas), no umbrales de presión.
+VENTANA_HORAS = 24
+FACTOR_DISCORDIA = 1.5
+# Una caída de más de SIGMAS_CAIDA desviaciones estándar del patrón se rotula
+# como posible rotura (estadística de la serie, no un valor en mca).
+SIGMAS_CAIDA = 3.0
 
 
 def _preparar_dataset_global() -> dict:
@@ -45,21 +71,18 @@ def _preparar_dataset_global() -> dict:
     """
     logger.info("🔄 Iniciando ETL de datos para IA...")
     
-    # 1. Extraer datos de BD
+    # 1. Extraer series horarias de caudal medido (F5: nunca resultados_simulacion)
     with SessionLocal() as db:
-        rows = db.execute(text("""
-            SELECT 
-                nodo_id,
-                timestamp,
-                demanda
-            FROM resultados_simulacion
-            WHERE demanda IS NOT NULL AND demanda >= 0
-            ORDER BY nodo_id, timestamp
-        """)).fetchall()
-    
+        redes = [r[0] for r in db.execute(text("SELECT id FROM municipios WHERE activo"))]
+        rows = []
+        for red_id in redes:
+            for nodo_id, serie in telemetria_ia.series_horarias(
+                    db, red_id, "caudal", telemetria_ia.DIAS_PRONOSTICO).items():
+                rows.extend((f"{red_id}:{nodo_id}", ts, v) for ts, v in serie if v >= 0)
+
     if not rows:
-        raise ValueError("No hay datos en resultados_simulacion. Ejecutar siembra primero.")
-    
+        raise ValueError(telemetria_ia.MENSAJE_SIN_SENSORES_PRONOSTICO)
+
     df_raw = pd.DataFrame(rows, columns=["nodo_id", "timestamp", "demanda"])
     logger.info(f"   Datos crudos: {len(df_raw):,} registros, {df_raw['nodo_id'].nunique()} nodos")
     
@@ -134,15 +157,21 @@ def _preparar_dataset_global() -> dict:
 @shared_task(name="api.tasks.ai_tasks.entrenar_nhits")
 def entrenar_nhits() -> str:
     """
-    Entrena un modelo N-HiTS global para toda la red.
+    Entrena un modelo N-HiTS global con el caudal medido de todas las redes.
+    Sin telemetría suficiente no entrena (no se usa resultados_simulacion).
+    La serie de cada sensor se identifica como "red_id:nodo_id".
     
     Returns:
         str con resumen del entrenamiento
     """
     logger.info("🧠 Iniciando entrenamiento N-HiTS global...")
     
-    # 1. Preparar dataset (ETL)
-    info_etl = _preparar_dataset_global()
+    # 1. Preparar dataset (ETL) — solo telemetría de caudal (F5)
+    try:
+        info_etl = _preparar_dataset_global()
+    except ValueError as exc:
+        logger.info("N-HiTS no se entrena: %s", exc)
+        return f"N-HiTS sin entrenar: {exc}"
     
     # 2. Cargar dataset
     df = pd.read_parquet(info_etl["ruta_dataset"])
@@ -199,159 +228,149 @@ def entrenar_nhits() -> str:
         f"{info_etl['nodos_descartados']} descartados"
     )
 
-def _clasificar_anomalia_stumpy(presion_actual: float, demanda_actual: float, delta_presion: float) -> dict:
+def evaluar_discordia(serie, m: int = VENTANA_HORAS) -> Optional[Dict[str, Any]]:
     """
-    Clasifica el tipo de anomalía basado en las señales.
-    
-    Returns:
-        dict con tipo, severidad, descripcion, accion_sugerida
+    ¿Las últimas ``m`` horas se salen del patrón de los días anteriores?
+
+    - histórico = la serie sin sus últimas ``m`` horas; su Matrix Profile
+      (auto-unión) da la referencia: la mayor distancia entre una ventana del
+      histórico y su vecina más parecida;
+    - reciente = las ventanas que terminan en las últimas ``m`` horas, unidas
+      contra el histórico (AB-join).
+
+    Es anomalía solo si la peor ventana reciente supera ``FACTOR_DISCORDIA``
+    veces esa referencia. Una serie que repite su patrón no da anomalía (con el
+    percentil 95 anterior siempre la daba). Devuelve None si no hay anomalía o
+    no hay datos suficientes (``telemetria_ia.MIN_HORAS_DETECCION``).
     """
-    if presion_actual < 10:
+    x = np.asarray(serie, dtype=float)
+    if len(x) < telemetria_ia.MIN_HORAS_DETECCION or len(x) < 3 * m:
+        return None
+    hist = x[:-m]
+    reciente = x[-(2 * m - 1):]
+    if np.isnan(hist).all() or np.isnan(reciente).all():
+        return None
+    mp_hist = stumpy.stump(hist, m)[:, 0].astype(float)
+    mp_hist = mp_hist[np.isfinite(mp_hist)]
+    if mp_hist.size == 0:
+        return None
+    referencia = float(mp_hist.max())
+    mp_ab = stumpy.stump(reciente, m, T_B=hist, ignore_trivial=False)[:, 0].astype(float)
+    finitos = np.where(np.isfinite(mp_ab), mp_ab, -np.inf)
+    idx = int(np.argmax(finitos))
+    puntaje = float(finitos[idx])
+    if not np.isfinite(puntaje) or referencia <= 0 or puntaje <= FACTOR_DISCORDIA * referencia:
+        return None
+    validos = hist[np.isfinite(hist)]
+    return {
+        "puntaje": round(puntaje, 4),
+        "referencia": round(referencia, 4),
+        "factor": FACTOR_DISCORDIA,
+        # índice (en la serie completa) de la ventana reciente más discordante
+        "inicio_ventana": len(x) - (2 * m - 1) + idx,
+        "media_patron": float(validos.mean()) if validos.size else None,
+        "desviacion_patron": float(validos.std()) if validos.size > 1 else None,
+    }
+
+
+def _clasificar_anomalia_stumpy(presion_actual: float, minimo: Dict[str, Any],
+                                media_patron: Optional[float] = None,
+                                desviacion_patron: Optional[float] = None) -> dict:
+    """
+    Clasifica una discordancia de un sensor de presión.
+
+    ``minimo`` es la presión mínima de `audit_rules` para la red
+    (`ServicioNormativo.presion_minima`): ningún valor en mca está fijo aquí.
+    """
+    if minimo.get("valor") is not None and presion_actual < minimo["valor"]:
         return {
             "tipo": "presion_baja",
             "severidad": "critical",
-            "descripcion": f"Presión {presion_actual:.1f} mca — por debajo del mínimo normativo (10 mca). Posible fuga o bloqueo.",
-            "accion_sugerida": "Verificar campo. Enviar cuadrilla si persiste más de 1 hora.",
+            "descripcion": (f"Presión medida {presion_actual:.1f} mca, por debajo del mínimo de "
+                            f"{minimo['valor']:g} mca ({minimo['regla']}, {minimo['nota']}). "
+                            "Patrón distinto al de los días anteriores."),
+            "accion_sugerida": "Verificar en campo. Enviar cuadrilla si persiste más de 1 hora.",
         }
-    elif delta_presion < -5:
+    if (media_patron is not None and desviacion_patron
+            and presion_actual - media_patron < -SIGMAS_CAIDA * desviacion_patron):
         return {
             "tipo": "rotura_probable",
-            "severidad": "critical",
-            "descripcion": f"Caída de presión de {abs(delta_presion):.1f} mca en las últimas 24h. Patrón atípico vs historial.",
-            "accion_sugerida": "Revisar operacion de valvulas cercanas. Verificar SCADA si disponible.",
-        }
-    elif demanda_actual == 0 and presion_actual > 20:
-        return {
-            "tipo": "demanda_anomala",
             "severidad": "warning",
-            "descripcion": "Demanda cero con presión alta. Posible medidor dañado o cierre no registrado.",
-            "accion_sugerida": "Verificar estado de conexion en campo.",
+            "descripcion": (f"Caída de {media_patron - presion_actual:.1f} mca frente al patrón del sensor "
+                            f"(más de {SIGMAS_CAIDA:g} desviaciones). Posible rotura o maniobra no registrada."),
+            "accion_sugerida": "Revisar la operación de válvulas cercanas y confirmar en campo.",
         }
-    else:
-        return {
-            "tipo": "demanda_anomala",
-            "severidad": "warning",
-            "descripcion": f"Patrón de presión/demanda atípico vs los últimos 7 días (discordancia STUMPY alta).",
-            "accion_sugerida": "Monitorear. Si persiste 3+ horas, escalar a ingeniero.",
+    return {
+        "tipo": "patron_atipico",
+        "severidad": "warning",
+        "descripcion": "Patrón de presión medido distinto al de los días anteriores (Matrix Profile).",
+        "accion_sugerida": "Monitorear. Si persiste 3 horas o más, escalar al ingeniero.",
+    }
+
+
+def _detectar_en_red(db, red_id: int) -> Dict[str, Any]:
+    """Detección sobre los sensores de presión de una red. Sin telemetría: nada."""
+    estado = telemetria_ia.estado_telemetria(db, red_id)["deteccion"]
+    if not estado["disponible"]:
+        return {"red_id": red_id, "estado": "sin_datos", "mensaje": estado["mensaje"],
+                "sensores": 0, "alertas": 0}
+    aptos = set(estado["presion"]["nodos_suficientes"])
+    minimo = ServicioNormativo(db).umbrales_presion_red(red_id)["minima"]
+    series = telemetria_ia.series_horarias(db, red_id, "presion", telemetria_ia.DIAS_DETECCION)
+    alertas = 0
+    for nodo_id, puntos in series.items():
+        if nodo_id not in aptos:
+            continue
+        idx = pd.DatetimeIndex([ts for ts, _ in puntos])
+        serie = pd.Series([v for _, v in puntos], index=idx)
+        serie = serie.reindex(pd.date_range(idx.min(), idx.max(), freq="h"))
+        res = evaluar_discordia(serie.to_numpy())
+        if not res:
+            continue
+        ventana = serie.iloc[res["inicio_ventana"]:res["inicio_ventana"] + VENTANA_HORAS].dropna()
+        if ventana.empty:
+            continue
+        presion_actual = float(ventana.min())
+        info = _clasificar_anomalia_stumpy(presion_actual, minimo, res["media_patron"], res["desviacion_patron"])
+        existente = db.execute(text("""
+            SELECT id FROM alertas
+             WHERE municipio_id = :red AND nodo_id = :nodo AND tipo = :tipo AND origen = 'ia_telemetria'
+               AND atendida_en IS NULL AND created_at > NOW() - INTERVAL '1 hour'
+        """), {"red": red_id, "nodo": nodo_id, "tipo": info["tipo"]}).first()
+        if existente:
+            continue
+        detalle = {
+            "evidencia": "telemetria", "sensor": nodo_id, "metodo": "matrix_profile",
+            "puntaje": res["puntaje"], "referencia": res["referencia"], "factor": res["factor"],
+            "ventana": {"inicio": ventana.index[0].isoformat(), "fin": ventana.index[-1].isoformat()},
+            "regla_presion_minima": minimo,
         }
+        db.execute(text("""
+            INSERT INTO alertas (municipio_id, nodo_id, tipo, severidad, umbral_utilizado, valor_actual,
+                                 descripcion, accion_sugerida, origen, detalle)
+            VALUES (:red, :nodo, :tipo, :sev, :umbral, :valor, :desc, :accion, 'ia_telemetria',
+                    CAST(:detalle AS jsonb))
+        """), {"red": red_id, "nodo": nodo_id, "tipo": info["tipo"], "sev": info["severidad"],
+               "umbral": minimo.get("valor"), "valor": presion_actual, "desc": info["descripcion"],
+               "accion": info["accion_sugerida"], "detalle": json.dumps(detalle, default=str)})
+        db.commit()
+        alertas += 1
+        logger.warning("Anomalía [%s] en %s (red %s): puntaje=%.2f ref=%.2f",
+                       info["tipo"], nodo_id, red_id, res["puntaje"], res["referencia"])
+    return {"red_id": red_id, "estado": "evaluada", "sensores": len(aptos), "alertas": alertas}
+
 
 @shared_task(name="api.tasks.ai_tasks.detectar_anomalias_stumpy")
-def detectar_anomalias_stumpy() -> str:
+def detectar_anomalias_stumpy() -> Dict[str, Any]:
     """
-    Detecta anomalías en presión usando Matrix Profile (STUMPY).
-    Genera alertas en la tabla 'alertas' si encuentra discordancias.
-    
-    Returns:
-        str con resumen de la detección
+    Detecta anomalías de presión con Matrix Profile (STUMPY) sobre telemetría
+    real, red por red. Una red sin telemetría suficiente no genera alertas.
     """
-    logger.info("🔍 Iniciando detección de anomalías STUMPY...")
-    
-    # 1. Extraer datos de los últimos 7 días
+    if stumpy is None:
+        return {"estado": "sin_libreria", "mensaje": "STUMPY no está instalado (requiere el perfil ml)."}
     with SessionLocal() as db:
-        rows = db.execute(text("""
-            SELECT 
-                nodo_id,
-                timestamp,
-                presion,
-                demanda
-            FROM resultados_simulacion
-            WHERE timestamp > NOW() - INTERVAL '7 days'
-              AND presion IS NOT NULL
-            ORDER BY nodo_id, timestamp
-        """)).fetchall()
-    
-    if not rows:
-        return "Sin datos para analizar (últimos 7 días vacíos)"
-    
-    df = pd.DataFrame(rows, columns=["nodo_id", "timestamp", "presion", "demanda"])
-    df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
-    
-    # 2. Obtener municipios para las alertas
-    with SessionLocal() as db:
-        nodo_municipio = {}
-        mun_rows = db.execute(text("""
-            SELECT n.id, n.municipio_id FROM nodos n
-        """)).fetchall()
-        for nodo_id, mun_id in mun_rows:
-            nodo_municipio[nodo_id] = mun_id
-    
-    # 3. Analizar cada nodo
-    nodos_analizados = 0
-    anomalias_detectadas = 0
-    m = 24  # Ventana de 24 horas
-    
-    for nodo_id, grupo in df.groupby("nodo_id"):
-        if len(grupo) < m * 2:  # Necesita al menos 48 horas
-            continue
-        
-        nodos_analizados += 1
-        presion_serie = grupo["presion"].values.astype(float)
-        
-        # 4. Calcular Matrix Profile
-        mp = stumpy.stump(presion_serie, m=m)
-        
-        # 5. El valor más alto es la discordancia (anomalía más grande)
-        discord_idx = int(np.argmax(mp[:, 0]))
-        anomaly_score = float(mp[discord_idx, 0])
-        
-        # 6. Umbral dinámico: percentil 95 del Matrix Profile
-        umbral = float(np.percentile(mp[:, 0], 95))
-        
-        if anomaly_score > umbral:
-            # 7. Obtener datos del punto anómalo
-            idx_real = discord_idx + m - 1  # Ajustar índice al punto central de la ventana
-            if idx_real >= len(grupo):
-                idx_real = len(grupo) - 1
-            
-            presion_actual = float(grupo.iloc[idx_real]["presion"])
-            demanda_actual = float(grupo.iloc[idx_real]["demanda"])
-            timestamp_anomalia = grupo.iloc[idx_real]["timestamp"]
-            
-            # Calcular delta de presión (vs promedio del nodo)
-            presion_promedio = float(grupo["presion"].mean())
-            delta_presion = presion_actual - presion_promedio
-            
-            # 8. Clasificar anomalía
-            info_anomalia = _clasificar_anomalia_stumpy(presion_actual, demanda_actual, delta_presion)
-            
-            # 9. Insertar alerta (solo si no existe una reciente para el mismo nodo)
-            municipio_id = nodo_municipio.get(nodo_id)
-            if not municipio_id:
-                continue
-            
-            with SessionLocal() as db:
-                # Verificar si ya hay una alerta reciente (última hora) para este nodo
-                existente = db.execute(text("""
-                    SELECT id FROM alertas 
-                    WHERE nodo_id = :nodo 
-                      AND tipo = :tipo 
-                      AND atendida_en IS NULL
-                      AND created_at > NOW() - INTERVAL '1 hour'
-                """), {
-                    "nodo": nodo_id,
-                    "tipo": info_anomalia["tipo"],
-                }).fetchone()
-                
-                if not existente:
-                    db.execute(text("""
-                        INSERT INTO alertas 
-                        (municipio_id, nodo_id, tipo, severidad, descripcion, accion_sugerida)
-                        VALUES (:mun, :nodo, :tipo, :sev, :desc, :accion)
-                    """), {
-                        "mun": municipio_id,
-                        "nodo": nodo_id,
-                        "tipo": info_anomalia["tipo"],
-                        "sev": info_anomalia["severidad"],
-                        "desc": info_anomalia["descripcion"],
-                        "accion": info_anomalia["accion_sugerida"],
-                    })
-                    db.commit()
-                    anomalias_detectadas += 1
-                    logger.warning(
-                        f"   ⚠️ Anomalía [{info_anomalia['tipo']}] en {nodo_id}: "
-                        f"score={anomaly_score:.2f}, umbral={umbral:.2f}"
-                    )
-    
-    resultado = f"STUMPY: {nodos_analizados} nodos analizados, {anomalias_detectadas} anomalías nuevas"
-    logger.info(f"   {resultado}")
-    return resultado
+        redes = [r[0] for r in db.execute(text("SELECT id FROM municipios WHERE activo ORDER BY id"))]
+        resultados = [_detectar_en_red(db, red_id) for red_id in redes]
+    total = sum(r["alertas"] for r in resultados)
+    logger.info("STUMPY: %d redes, %d alertas nuevas", len(resultados), total)
+    return {"estado": "completado", "alertas": total, "redes": resultados}

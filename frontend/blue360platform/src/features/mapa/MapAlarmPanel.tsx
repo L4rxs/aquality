@@ -8,7 +8,8 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useAlarmAckStore } from "@/store/alarmAckStore";
 import { useAnomalias, type Anomalia } from "@/hooks/useAnomalias";
-import { PRESION_ALARMA_MCA, PRESION_ADVERTENCIA_MCA } from "@/lib/maplibre/styles";
+import { estadoDePresion } from "@/lib/maplibre/styles";
+import { useUmbralesPresion } from "@/hooks/useUmbralesPresion";
 import { timeAgo } from "@/lib/format";
 
 export const ALARM_PANEL_WIDTH = 320;
@@ -17,6 +18,7 @@ const TIPO_NOMBRE: Record<Anomalia["tipo"], string> = {
   presion_baja: "Presión baja",
   rotura_probable: "Rotura probable",
   demanda_anomala: "Demanda anómala",
+  patron_atipico: "Patrón atípico",
 };
 
 const PRIORIDAD: Record<Anomalia["severidad"], number> = { critical: 1, warning: 2, info: 3 };
@@ -34,6 +36,7 @@ export default function MapAlarmPanel() {
   const simulationHour = useScenarioStore((s) => s.simulationHour);
   const acks = useAlarmAckStore((s) => s.acks);
   const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
+  const { data: reglas, umbrales } = useUmbralesPresion(selectedNetworkId ?? 1);
 
   const [abierto, setAbierto] = useState(true);
   const [activa, setActiva] = useState<number | null>(null);
@@ -77,10 +80,9 @@ export default function MapAlarmPanel() {
         const key = String(p.id ?? f.id);
         if (vistos.has(key)) continue;
         vistos.add(key);
-        const presion = Number(p.presion_prom ?? p.presion_actual);
-        if (!Number.isFinite(presion) || presion >= PRESION_ADVERTENCIA_MCA) c.normal += 1;
-        else if (presion < PRESION_ALARMA_MCA) c.alarma += 1;
-        else c.advertencia += 1;
+        const crudo = p.presion_prom ?? p.presion_actual;
+        const estado = estadoDePresion(crudo == null ? null : Number(crudo), umbrales);
+        c[estado] += 1;
       }
       setConteo(c);
     };
@@ -88,7 +90,7 @@ export default function MapAlarmPanel() {
     return () => {
       mapInstance.off("idle", contar);
     };
-  }, [mapInstance, selectedNetworkId]);
+  }, [mapInstance, selectedNetworkId, umbrales]);
 
   const irA = (a: Anomalia) => {
     setActiva(a.id);
@@ -190,18 +192,24 @@ export default function MapAlarmPanel() {
         <h3 className="mb-2 font-bold">Presión en nodos</h3>
         <div className="grid grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-y-2 text-sm">
           <span className="h-3.5 w-3.5 bg-status-alarm" aria-hidden />
-          <span>Menor de {PRESION_ALARMA_MCA} mca</span>
+          <span title={reglas ? `${reglas.minima.regla ?? ""} ${reglas.minima.nota}`.trim() : undefined}>
+            {umbrales.minima == null ? "Bajo el mínimo: sin regla para esta red" : `Menor de ${umbrales.minima} mca`}
+          </span>
           <span className="font-bold tabular-nums">{conteo ? conteo.alarma : "–"}</span>
 
           <span className="text-[15px] leading-none text-status-warning" aria-hidden>▲</span>
-          <span>De {PRESION_ALARMA_MCA} a {PRESION_ADVERTENCIA_MCA} mca</span>
+          <span title={reglas ? `${reglas.maxima.regla ?? ""} ${reglas.maxima.nota}`.trim() : undefined}>
+            {umbrales.maxima == null ? "Sobre el máximo: sin regla" : `Mayor de ${umbrales.maxima} mca (estática máx.)`}
+          </span>
           <span className="font-bold tabular-nums">{conteo ? conteo.advertencia : "–"}</span>
 
           <span className="ml-[3px] h-2 w-2 rounded-full bg-fg-subtle" aria-hidden />
           <span className="text-fg-muted">Normal (sin color)</span>
           <span className="text-fg-muted tabular-nums">{conteo ? conteo.normal : "–"}</span>
         </div>
-        <p className="mt-2 text-[13px] text-fg-subtle">Conteo de los nodos cargados en la vista actual.</p>
+        <p className="mt-2 text-[13px] text-fg-subtle">
+          Conteo de los nodos cargados en la vista actual. Umbrales de las reglas normativas (Res. 0330, Art. 61 y 62).
+        </p>
       </div>
     </aside>
   );

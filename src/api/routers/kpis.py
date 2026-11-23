@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from api.core.database import SessionLocal
 from api.core.security import require_role
+from api.services import telemetria_ia
 
 logger = logging.getLogger(__name__)
 
@@ -24,49 +25,8 @@ RUTA_MODELO = "/app/ia/modelos/global_nhits"
 RUTA_SCALER = "/app/ia/modelos/scaler_global.pkl"
 
 
-class ResumenKpis(BaseModel):
-    presion_promedio_48h: list[dict]
-    ianc_por_sector: list[dict]
-    alertas_severidad: list[dict]
-    cloro_fuera_rango: list[dict]
-
-@router.get("/resumen", response_model=ResumenKpis)
-async def get_kpis_resumen(
-    municipio_id: int = Query(1),
-    _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"]))
-):
-    """
-    Stub para KPIs del Dashboard de Gerencia.
-    Devuelve datos mock para la Fase 8C.
-    """
-    return ResumenKpis(
-        presion_promedio_48h=[
-            {"hora": "00:00", "presion": 38.5},
-            {"hora": "04:00", "presion": 42.1},
-            {"hora": "08:00", "presion": 25.4},
-            {"hora": "12:00", "presion": 30.2},
-            {"hora": "16:00", "presion": 35.8},
-            {"hora": "20:00", "presion": 40.5},
-        ],
-        ianc_por_sector=[
-            {"sector": "Centro", "ianc": 0.15},
-            {"sector": "Norte", "ianc": 0.42},
-            {"sector": "Sur", "ianc": 0.08},
-            {"sector": "Oriente", "ianc": 0.25},
-        ],
-        alertas_severidad=[
-            {"name": "Crítica", "value": 3, "fill": "#ef4444"},
-            {"name": "Advertencia", "value": 12, "fill": "#f59e0b"},
-            {"name": "Info", "value": 45, "fill": "#3b82f6"},
-        ],
-        cloro_fuera_rango=[
-            {"dia": "Lun", "eventos": 2},
-            {"dia": "Mar", "eventos": 5},
-            {"dia": "Mie", "eventos": 0},
-            {"dia": "Jue", "eventos": 1},
-            {"dia": "Vie", "eventos": 8},
-        ]
-    )
+# F5: se retiró GET /kpis/resumen, que devolvía cifras de ejemplo fijas
+# (presión, IANC, alertas, cloro) y no lo usaba nadie.
 
 class PrediccionHora(BaseModel):
     hora: int
@@ -85,11 +45,15 @@ class RespuestaPrediccion(BaseModel):
     nodos_solicitados: int
     nodos_encontrados: int
     predicciones: list[PrediccionNodo]
+    # F5: el pronóstico solo usa telemetría real de caudal
+    sin_telemetria: bool = False
+    mensaje: Optional[str] = None
 
 
 @router.get("/prediccion_demanda", response_model=RespuestaPrediccion)
 async def predecir_demanda(
     nodos: str = Query(..., description="Lista de nodos separados por coma, ej: J-105,J-110"),
+    red_id: Optional[int] = Query(None, description="Red de los sensores de caudal"),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ):
     """
@@ -98,6 +62,20 @@ async def predecir_demanda(
     Retorna las predicciones des-normalizadas (L/s reales) para cada nodo solicitado.
     """
     lista_nodos = [n.strip() for n in nodos.split(",") if n.strip()]
+
+    # F5: sin telemetría de caudal suficiente no hay pronóstico (antes se
+    # "pronosticaba" la demanda simulada por el propio modelo).
+    with SessionLocal() as db:
+        estado = telemetria_ia.estado_telemetria(db, red_id)["pronostico"] if red_id is not None else None
+    if estado is None or not estado["disponible"]:
+        return RespuestaPrediccion(
+            modelo_entrenado=os.path.exists(RUTA_MODELO),
+            nodos_solicitados=len(lista_nodos),
+            nodos_encontrados=0,
+            predicciones=[],
+            sin_telemetria=True,
+            mensaje=(estado or {}).get("mensaje") or telemetria_ia.MENSAJE_SIN_SENSORES_PRONOSTICO,
+        )
     
     # 1. Verificar que el modelo existe
     if not os.path.exists(RUTA_MODELO):
@@ -128,25 +106,19 @@ async def predecir_demanda(
 
     scalers = joblib.load(RUTA_SCALER)
     
-    # 3. Obtener últimas 48 horas de datos reales para los nodos solicitados
+    # 3. Últimas 48 horas de caudal MEDIDO de los sensores solicitados. La
+    # serie de cada sensor se identifica como "red_id:nodo_id", igual que en
+    # el entrenamiento (api.tasks.ai_tasks).
     with SessionLocal() as db:
-        placeholders = ",".join([f":n{i}" for i in range(len(lista_nodos))])
-        params = {f"n{i}": nodo for i, nodo in enumerate(lista_nodos)}
-        
-        rows = db.execute(text(f"""
-            SELECT nodo_id, timestamp, demanda
-            FROM resultados_simulacion
-            WHERE nodo_id IN ({placeholders})
-              AND timestamp > NOW() - INTERVAL '48 hours'
-            ORDER BY nodo_id, timestamp
-        """), params).fetchall()
-    
+        series = telemetria_ia.series_horarias(db, red_id, "caudal", 2)
+    rows = [(f"{red_id}:{n}", ts, v) for n in lista_nodos for ts, v in series.get(n, [])]
+
     if not rows:
         raise HTTPException(
             status_code=404,
-            detail=f"No hay datos recientes (48h) para los nodos: {nodos}"
+            detail=f"No hay caudal medido en las últimas 48 h para los nodos: {nodos}"
         )
-    
+
     df_recientes = pd.DataFrame(rows, columns=["unique_id", "ds", "y"])
     df_recientes["ds"] = pd.to_datetime(df_recientes["ds"], utc=True).dt.tz_localize(None)
     
@@ -179,12 +151,13 @@ async def predecir_demanda(
     nodos_encontrados = set()
     
     for nodo_id in lista_nodos:
-        scaler = scalers.get(nodo_id)
+        clave = f"{red_id}:{nodo_id}"
+        scaler = scalers.get(clave)
         if scaler is None:
             continue
-        
-        # Filtrar predicciones de este nodo
-        preds_nodo = prediccion_df[prediccion_df["unique_id"] == nodo_id]
+
+        # Filtrar predicciones de este sensor
+        preds_nodo = prediccion_df[prediccion_df["unique_id"] == clave]
         if preds_nodo.empty:
             continue
         
@@ -194,7 +167,9 @@ async def predecir_demanda(
         for idx, row in preds_nodo.iterrows():
             # NeuralForecast sometimes outputs model names as column names, like 'NHITS'
             col_name = "NHITS" if "NHITS" in row else "NHiTS"
-            valor_norm = float(row.get(col_name, 0.0))
+            if row.get(col_name) is None:
+                continue  # sin valor del modelo: no se rellena con 0
+            valor_norm = float(row[col_name])
             # Des-normalizar
             valor_real = float(scaler.inverse_transform([[valor_norm]])[0][0])
             

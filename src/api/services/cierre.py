@@ -24,8 +24,8 @@ resultado incompleto sin avisar. Aquí:
    cierre es `None` (con demanda fija, EPANET devuelve en esos nodos valores
    sin sentido físico, del orden de -10⁶ mca, que no se muestran).
 
-La presión mínima normativa viene de `audit_rules` (Art. 62, según la
-población de la red); no hay umbrales de presión fijos en este módulo. La
+La presión mínima normativa viene de `audit_rules` (Art. 61, según la
+población de la red), leída por `ServicioNormativo` (F5); no hay umbrales de presión fijos en este módulo. La
 única constante es la tolerancia numérica para decir que la presión "cambió".
 """
 from __future__ import annotations

@@ -12,6 +12,7 @@ const TIPO_NOMBRE: Record<Anomalia["tipo"], string> = {
   presion_baja: "Presión baja",
   rotura_probable: "Rotura probable",
   demanda_anomala: "Demanda anómala",
+  patron_atipico: "Patrón atípico",
 };
 
 // Prioridad operativa: 1 crítica, 2 advertencia, 3 informativa.

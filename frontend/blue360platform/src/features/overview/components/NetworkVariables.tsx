@@ -66,7 +66,7 @@ export function NetworkVariables({ data }: { data: OverviewData }) {
           <span>Error del pronóstico</span>
           <span className="whitespace-nowrap">
             <span className="metric-value text-[26px] font-bold">
-              {data.ia.ia_sin_datos ? "—" : `${fmtNum(data.ia_precision_mape)} %`}
+              {data.ia.ia_sin_datos || data.ia_precision_mape == null ? "—" : `${fmtNum(data.ia_precision_mape)} %`}
             </span>
           </span>
         </div>

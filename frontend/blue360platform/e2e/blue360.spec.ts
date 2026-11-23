@@ -101,11 +101,16 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     expect(junction, "La red 1 no tiene nodos de consumo").toBeTruthy();
 
     await expect(page.getByText(junction!.properties.id).first()).toBeVisible({ timeout: 20_000 });
-    const pred = await api<{ modelo_entrenado: boolean }>(
+    const pred = await api<{ modelo_entrenado: boolean; sin_telemetria?: boolean }>(
       page,
-      `/kpis/prediccion_demanda?nodos=${encodeURIComponent(junction!.properties.id)}`
+      `/kpis/prediccion_demanda?nodos=${encodeURIComponent(junction!.properties.id)}&red_id=1`
     );
-    if (!pred.modelo_entrenado) {
+    // F5: sin telemetría de caudal no hay pronóstico, aunque exista un modelo
+    if (pred.sin_telemetria) {
+      await expect(page.getByTestId("ia-sin-sensores")).toContainText(
+        "Sin datos de sensores: el pronóstico requiere telemetría real"
+      );
+    } else if (!pred.modelo_entrenado) {
       await expect(page.getByText("Sin datos reales disponibles aún")).toBeVisible();
     }
     await expect(page.locator("body")).not.toContainText(/N-101|0\.38 L\/s|96\.2%/);
@@ -311,6 +316,20 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(page.getByTestId("affected-nodes")).toBeVisible();
     // Sin restos del motor del navegador ni datos supuestos
     await expect(page.locator("body")).not.toContainText(/WASM|PVC \(Simulado\)|Válvula Aisl\. Extremo/);
+  });
+
+  test("14. anomalías sin telemetría real → \"Sin datos de sensores\" y ninguna alerta de IA", async ({ page }) => {
+    await login(page, "/stumpy");
+    const estado = await api<{ deteccion: { disponible: boolean } }>(page, "/ia/estado?red_id=1");
+    test.skip(estado.deteccion.disponible, "La red 1 tiene telemetría de presión: este caso no aplica");
+    await expect(page.getByTestId("ia-sin-sensores")).toContainText(
+      "Sin datos de sensores: la detección requiere telemetría real",
+      { timeout: 20_000 }
+    );
+    // Ninguna alerta de IA ni el falso "Red Hidráulica Estable"
+    const alertas = await api<{ total: number }>(page, "/alertas/?municipio_id=1&origen=ia_telemetria&activa=true");
+    expect(alertas.total).toBe(0);
+    await expect(page.locator("body")).not.toContainText(/Red Hidráulica Estable|N-101|advertencia sobre 3,0/);
   });
 
   test("6. API caída → no se abre la plataforma ni se muestran datos", async ({ page }) => {

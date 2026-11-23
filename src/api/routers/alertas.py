@@ -82,6 +82,8 @@ def listar_alertas(
     atendida: Optional[bool] = Query(None),
     municipio_id: Optional[int] = Query(None, description="Filtrar por municipio"),
     activa: Optional[bool] = Query(None, description="True = solo alertas vigentes"),
+    origen: Optional[str] = Query(None, pattern=r"^(simulacion|telemetria|ia_telemetria|ia_sobre_simulacion|manual)$",
+                                  description="simulacion, telemetria, ia_telemetria, ia_sobre_simulacion o manual"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
@@ -110,13 +112,16 @@ def listar_alertas(
     if activa is not None:
         filtros += " AND a.activa = :act"
         params["act"] = activa
+    if origen:
+        filtros += " AND a.origen = :ori"
+        params["ori"] = origen
     if atendida is not None:
         filtros += " AND a.atendida_en IS NOT NULL" if atendida else " AND a.atendida_en IS NULL"
 
     rows = db.execute(text(f"""
         SELECT a.id, a.municipio_id, a.nodo_id, a.tipo, a.severidad, a.descripcion,
                a.created_at, a.atendida_en, a.atendida_por, a.accion_sugerida,
-               a.valor_actual, a.umbral_utilizado,
+               a.valor_actual, a.umbral_utilizado, a.origen, a.detalle,
                ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon
         FROM alertas a
         LEFT JOIN nodos n ON n.municipio_id = a.municipio_id AND n.id = a.nodo_id
@@ -144,6 +149,8 @@ def listar_alertas(
             "accion_sugerida": row.accion_sugerida,
             "valor_actual": float(row.valor_actual) if row.valor_actual is not None else None,
             "umbral_utilizado": float(row.umbral_utilizado) if row.umbral_utilizado is not None else None,
+            "origen": row.origen,
+            "detalle": row.detalle,
             "lat": float(row.lat) if row.lat is not None else None,
             "lon": float(row.lon) if row.lon is not None else None,
         })
@@ -223,8 +230,8 @@ def crear_alerta(
     """
     try:
         result = db.execute(text("""
-            INSERT INTO alertas (nodo_id, tipo, severidad, descripcion, created_at, creado_por)
-            VALUES (:nid, :tipo, :sev, :desc, NOW(), :user_id)
+            INSERT INTO alertas (nodo_id, tipo, severidad, descripcion, created_at, creado_por, origen)
+            VALUES (:nid, :tipo, :sev, :desc, NOW(), :user_id, 'manual')
             RETURNING id, created_at
         """), {
             "nid": alerta.nodo_id,

@@ -59,6 +59,9 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
           } else if (val === "demanda_anomala") {
             label = "Demanda anómala";
             color = "text-status-warning";
+          } else if (val === "patron_atipico") {
+            label = "Patrón atípico";
+            color = "text-status-warning";
           }
 
           return (

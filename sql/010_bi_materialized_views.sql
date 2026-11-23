@@ -3,6 +3,7 @@
 -- ═══════════════════════════════════════════════════════
 -- IMPORTANTE: Estas vistas se actualizan cada hora via Celery.
 -- NO consultar tablas transaccionales directamente desde Grafana.
+-- Requiere sql/025_ia_honesta_umbrales.sql (presion_minima_red).
 -- ═══════════════════════════════════════════════════════
 
 -- 1. KPIs diarios por municipio (presión, calidad, alertas)
@@ -18,7 +19,8 @@ SELECT
     MAX(rs.presion) AS presion_maxima_mca,
     PERCENTILE_CONT(0.10) WITHIN GROUP (ORDER BY rs.presion) AS presion_p10,
     PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY rs.presion) AS presion_p90,
-    COUNT(DISTINCT CASE WHEN rs.presion < 10 THEN rs.nodo_id END) AS nodos_baja_presion,
+    -- Umbral de audit_rules según la población (función de sql/025; F5)
+    COUNT(DISTINCT CASE WHEN rs.presion < presion_minima_red(m.id) THEN rs.nodo_id END) AS nodos_baja_presion,
     SUM(rs.demanda) AS demanda_total_ls
 FROM municipios m
 LEFT JOIN resultados_simulacion rs

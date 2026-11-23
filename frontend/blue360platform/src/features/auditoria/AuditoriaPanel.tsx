@@ -44,6 +44,7 @@ const ESCENARIOS: Record<string, string> = {
   empalme: "Empalme con red existente",
   topologia: "Saneamiento topológico",
   diseno: "Criterios de diseño",
+  operacion: "Operación (escenarios y telecontrol)",
 };
 
 const ORDEN = Object.keys(ESCENARIOS);

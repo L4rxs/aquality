@@ -10,7 +10,8 @@ export type OverviewData = {
   ianc_delta: number;
   demanda_actual_lps: number;
   demanda_tendencia: 'up' | 'down' | 'stable';
-  ia_precision_mape: number;
+  /** null = sin pronósticos evaluados (nunca 0) */
+  ia_precision_mape: number | null;
 
   // Modelo EPANET
   modelo_epanet: {
@@ -27,12 +28,17 @@ export type OverviewData = {
 
   // Motor IA
   ia: {
-    nhits_version: string;
-    nhits_mape_7d: number;
+    nhits_version: string | null;
+    nhits_mape_7d: number | null;
     ultima_prediccion: string | null;
     ia_sin_datos?: boolean;
-    stumpy_anomalias_7d: number;
-    stumpy_breakdown: { critical: number; warning: number; info: number };
+    /** F5: la IA solo corre sobre telemetría real */
+    deteccion_disponible?: boolean;
+    pronostico_disponible?: boolean;
+    mensaje_sin_sensores?: string | null;
+    /** null = sin telemetría (no "0 anomalías") */
+    stumpy_anomalias_7d: number | null;
+    stumpy_breakdown: { critical: number; warning: number; info: number } | null;
   };
 
   // Balance Detallado
@@ -63,7 +69,7 @@ const defaultMockData: OverviewData = {
   ianc_delta: 0,
   demanda_actual_lps: 0,
   demanda_tendencia: 'stable',
-  ia_precision_mape: 0,
+  ia_precision_mape: null,
 
   modelo_epanet: {
     nodos: 0,
@@ -78,12 +84,15 @@ const defaultMockData: OverviewData = {
   },
 
   ia: {
-    nhits_version: "N-HiTS (sin metadatos)",
-    nhits_mape_7d: 0,
+    nhits_version: null,
+    nhits_mape_7d: null,
     ultima_prediccion: null,
     ia_sin_datos: true,
-    stumpy_anomalias_7d: 0,
-    stumpy_breakdown: { critical: 0, warning: 0, info: 0 },
+    deteccion_disponible: false,
+    pronostico_disponible: false,
+    mensaje_sin_sensores: null,
+    stumpy_anomalias_7d: null,
+    stumpy_breakdown: null,
   },
 
   balance: {

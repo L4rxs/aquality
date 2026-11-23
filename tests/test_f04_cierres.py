@@ -172,7 +172,8 @@ class TestColaYLimites:
         assert nombre in LIMITES
 
     def test_presion_minima_sale_de_audit_rules(self, db):
-        from api.tasks.scenarios import presion_minima_red
+        from api.services.normativo import ServicioNormativo
+        presion_minima_red = lambda db, pob: ServicioNormativo(db).presion_minima(pob)  # noqa: E731
 
         reglas = {r.codigo: float(r.valor_min) for r in db.execute(text(
             "SELECT codigo, valor_min FROM audit_rules WHERE codigo LIKE 'P_MIN_DIN%'"))}

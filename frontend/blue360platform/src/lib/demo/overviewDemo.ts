@@ -148,5 +148,7 @@ export function getDemoForecast(nodoId: string): ForecastResponse {
     mae_validacion: Number((base * 0.05).toFixed(3)),
     rmse_validacion: Number((base * 0.07).toFixed(3)),
     cobertura_ic: 0.93,
+    sin_telemetria: false,
+    mensaje: null,
   };
 }

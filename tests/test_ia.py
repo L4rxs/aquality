@@ -46,35 +46,38 @@ class TestETLFormato:
 
 
 class TestClasificacionAnomalia:
-    """Tests de la función _clasificar_anomalia_stumpy."""
-    
-    def test_presion_critica(self):
-        """Presión < 10 mca → severidad crítica."""
+    """
+    _clasificar_anomalia_stumpy (F5): el mínimo de presión llega de
+    audit_rules (ServicioNormativo); ningún valor en mca está fijo.
+    """
+    MINIMO = {"valor": 15.0, "regla": "P_MIN_DIN_MAS_12500", "nota": "Res. 0330 de 2017 (MVCT) Art. 61"}
+
+    def test_bajo_el_minimo_de_la_regla_es_critica(self):
         from api.tasks.ai_tasks import _clasificar_anomalia_stumpy
-        resultado = _clasificar_anomalia_stumpy(presion_actual=5.0, demanda_actual=2.0, delta_presion=-8.0)
-        assert resultado["severidad"] == "critical"
-        assert resultado["tipo"] == "presion_baja"
-    
-    def test_caida_presion_brusca(self):
-        """Delta < -5 mca → severidad alta."""
+        r = _clasificar_anomalia_stumpy(12.0, self.MINIMO, media_patron=30.0, desviacion_patron=2.0)
+        assert r["severidad"] == "critical" and r["tipo"] == "presion_baja"
+        assert "15 mca" in r["descripcion"] and "P_MIN_DIN_MAS_12500" in r["descripcion"]
+
+    def test_el_minimo_sigue_a_la_regla(self):
+        """La misma presión no es 'presion_baja' si la regla exige menos."""
         from api.tasks.ai_tasks import _clasificar_anomalia_stumpy
-        resultado = _clasificar_anomalia_stumpy(presion_actual=15.0, demanda_actual=3.0, delta_presion=-7.0)
-        assert resultado["severidad"] == "critical"
-        assert resultado["tipo"] == "rotura_probable"
-    
-    def test_demanda_cero_anomala(self):
-        """Demanda = 0 con presión alta → severidad media."""
+        r = _clasificar_anomalia_stumpy(12.0, {**self.MINIMO, "valor": 10.0}, 12.5, 1.0)
+        assert r["tipo"] != "presion_baja"
+
+    def test_sin_regla_no_se_supone_minimo(self):
         from api.tasks.ai_tasks import _clasificar_anomalia_stumpy
-        resultado = _clasificar_anomalia_stumpy(presion_actual=25.0, demanda_actual=0.0, delta_presion=0.0)
-        assert resultado["severidad"] == "warning"
-        assert resultado["tipo"] == "demanda_anomala"
-    
+        r = _clasificar_anomalia_stumpy(1.0, {"valor": None, "regla": None, "nota": "Sin población"}, 1.2, 0.5)
+        assert r["tipo"] == "patron_atipico"
+
+    def test_caida_de_tres_sigmas_es_rotura_probable(self):
+        from api.tasks.ai_tasks import _clasificar_anomalia_stumpy
+        r = _clasificar_anomalia_stumpy(20.0, self.MINIMO, media_patron=30.0, desviacion_patron=2.0)
+        assert r["tipo"] == "rotura_probable" and r["severidad"] == "warning"
+
     def test_patron_atipico_generico(self):
-        """Cualquier otra combinación → patron_atipico."""
         from api.tasks.ai_tasks import _clasificar_anomalia_stumpy
-        resultado = _clasificar_anomalia_stumpy(presion_actual=18.0, demanda_actual=5.0, delta_presion=-2.0)
-        assert resultado["tipo"] == "demanda_anomala"
-        assert "accion_sugerida" in resultado
+        r = _clasificar_anomalia_stumpy(29.0, self.MINIMO, media_patron=30.0, desviacion_patron=2.0)
+        assert r["tipo"] == "patron_atipico" and "accion_sugerida" in r
 
 
 class TestStumpyCalculo:

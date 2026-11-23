@@ -51,44 +51,62 @@ export const CONFIANZA_ESTILO = {
 export const CONFIANZA_DELTA_ADVERTENCIA_MCA = 2;
 export const CONFIANZA_DELTA_ALARMA_MCA = 5;
 
-// Umbrales de presión en nodos (mca): bajo 10 es alarma, de 10 a 20 advertencia.
-export const PRESION_ALARMA_MCA = 10;
-export const PRESION_ADVERTENCIA_MCA = 20;
+// Umbrales de presión en nodos (F5): llegan de audit_rules por la API
+// (GET /red/umbrales-presion, hook useUmbralesPresion): bajo la mínima del
+// Art. 61 es alarma (■), sobre la máxima estática del Art. 62 advertencia (▲).
+// Sin regla (null) no se marca nada. Aquí no hay ningún valor de presión fijo.
+export type UmbralesPresion = { minima: number | null; maxima: number | null };
+export const SIN_UMBRALES: UmbralesPresion = { minima: null, maxima: null };
 
-/** Presión del nodo. Sin dato se trata como normal para no pintar alarmas falsas. */
 // Las expresiones de MapLibre se componen como arreglos anidados; se tipan como `any`
 // en los fragmentos reutilizables y se validan al asignarlas a cada capa.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Expr = any;
 
-const presion: Expr = ["coalesce", ["get", "presion_prom"], ["get", "presion_actual"], 25.0];
+/** Presión del nodo; sin dato es null (no se inventa un valor). */
+const presion: Expr = ["coalesce", ["get", "presion_prom"], ["get", "presion_actual"]];
+const tienePresion: Expr = ["!=", presion, null];
 
-/** true cuando la presión del nodo está en rango normal. */
-const esNormal: Expr = [">=", presion, PRESION_ADVERTENCIA_MCA];
+/** "alarma" | "advertencia" | "normal" según los umbrales de la red. */
+export function estadoPresion(u: UmbralesPresion): Expr {
+  const casos: Expr[] = ["case"];
+  if (u.minima != null) casos.push(["all", tienePresion, ["<", ["to-number", presion], u.minima]], "alarma");
+  if (u.maxima != null) casos.push(["all", tienePresion, [">", ["to-number", presion], u.maxima]], "advertencia");
+  if (casos.length === 1) return "normal";
+  casos.push("normal");
+  return casos;
+}
+
+/** Estado de presión en la interfaz (mismo criterio que el mapa). */
+export function estadoDePresion(valor: number | null | undefined, u: UmbralesPresion): "alarma" | "advertencia" | "normal" {
+  if (valor == null || !Number.isFinite(valor)) return "normal";
+  if (u.minima != null && valor < u.minima) return "alarma";
+  if (u.maxima != null && valor > u.maxima) return "advertencia";
+  return "normal";
+}
 
 /** Color por estado de presión. */
-export const colorPorEstado: Expr = [
-  "step", presion,
-  MAP_COLORS.alarm,
-  PRESION_ALARMA_MCA, MAP_COLORS.warning,
-  PRESION_ADVERTENCIA_MCA, MAP_COLORS.nodeNormal,
-];
+export const colorPorEstado = (u: UmbralesPresion): Expr =>
+  ["match", estadoPresion(u), "alarma", MAP_COLORS.alarm, "advertencia", MAP_COLORS.warning, MAP_COLORS.nodeNormal];
 
 /** Forma por estado de presión: cuadrado (alarma), triángulo (advertencia), punto (normal). */
-export const formaPorEstado: Expr = [
-  "step", presion,
-  "square-sdf",
-  PRESION_ALARMA_MCA, "triangle-sdf",
-  PRESION_ADVERTENCIA_MCA, "dot-sdf",
-];
+export const formaPorEstado = (u: UmbralesPresion): Expr =>
+  ["match", estadoPresion(u), "alarma", "square-sdf", "advertencia", "triangle-sdf", "dot-sdf"];
+
+/** Los anormales se dibujan encima de los normales. */
+export const ordenPorEstado = (u: UmbralesPresion): Expr =>
+  ["match", estadoPresion(u), "alarma", 2, "advertencia", 1, 0];
 
 /** Tamaño del símbolo de nodo: los normales son discretos, los anormales destacan. */
-const tamanoNodo: Expr = [
-  "interpolate", ["linear"], ["zoom"],
-  10, ["case", esNormal, 0.22, 0.5],
-  14, ["case", esNormal, 0.36, 0.78],
-  18, ["case", esNormal, 0.6, 1.15],
-];
+export const tamanoNodo = (u: UmbralesPresion): Expr => {
+  const normal: Expr = ["==", estadoPresion(u), "normal"];
+  return [
+    "interpolate", ["linear"], ["zoom"],
+    10, ["case", normal, 0.22, 0.5],
+    14, ["case", normal, 0.36, 0.78],
+    18, ["case", normal, 0.6, 1.15],
+  ];
+};
 
 const diametro: Expr = ["coalesce", ["to-number", ["get", "diametro_mm"]], 100];
 
@@ -198,15 +216,16 @@ export const nodosJunctionLayerSpec: maplibregl.LayerSpecification = {
   "source-layer": "mvt_nodos",
   filter: ["==", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"],
   layout: {
-    "icon-image": formaPorEstado,
-    "icon-size": tamanoNodo,
+    // Hasta que llegan los umbrales de la red (useAnomaliesLayer) nada se marca
+    "icon-image": formaPorEstado(SIN_UMBRALES),
+    "icon-size": tamanoNodo(SIN_UMBRALES),
     "icon-allow-overlap": true,
     "icon-ignore-placement": false,
     // Los anormales se dibujan encima de los normales
-    "symbol-sort-key": ["step", presion, 2, PRESION_ALARMA_MCA, 1, PRESION_ADVERTENCIA_MCA, 0],
+    "symbol-sort-key": ordenPorEstado(SIN_UMBRALES),
   },
   paint: {
-    "icon-color": colorPorEstado,
+    "icon-color": colorPorEstado(SIN_UMBRALES),
     "icon-opacity": 1,
   },
 };

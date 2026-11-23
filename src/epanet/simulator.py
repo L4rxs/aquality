@@ -251,75 +251,144 @@ def create_simulation_record(
     return simulacion_id
 
 
-def check_alertas(conn, municipio_id: int, timestamp: datetime) -> int:
-    """
-    Verifica y crea alertas para nodos con presion fuera de rango.
-    Escanea las 24 horas del dia de simulacion, no solo el timestamp base.
-    """
-    cur = conn.cursor()
-    alertas_creadas = 0
-    fin_dia = timestamp + timedelta(hours=24)
+# Alertas de presión de la simulación (F5) ----------------------------------
+# Los umbrales salen de audit_rules por ServicioNormativo; aquí no hay ningún
+# valor de presión fijo. Una alerta por red, tipo y periodo simulado (no una
+# por nodo y hora): en v9, 1213 de 1592 nodos quedan bajo 15 mca en la
+# simulación base, y una alerta por nodo inundaba la interfaz.
+PEORES_NODOS = 5
+# Fracción de nodos fuera de norma a partir de la cual el mensaje dice que la
+# causa probable es el modelo o su calibración. No es un umbral de presión.
+FRACCION_INDICIO_MODELO = 0.25
 
-    # Anti-inundacion: desactivar las alertas de presion vigentes de este
-    # municipio antes de generar el lote actual. Sin esto cada simulacion
-    # (incluido el beat horario) sumaba un lote nuevo y el conteo crecia
-    # sin control (850 activas acumuladas). El historico se conserva.
+
+def _mca(v: float) -> str:
+    return f"{v:.1f}".replace(".", ",") + " mca"
+
+
+def _umbrales_red(municipio_id: int) -> Dict[str, Dict[str, Any]]:
+    from api.core.database import SessionLocal
+    from api.services.normativo import ServicioNormativo
+
+    with SessionLocal() as db:
+        return ServicioNormativo(db).umbrales_presion_red(municipio_id)
+
+
+def _alerta_agrupada(tipo: str, umbral: Dict[str, Any], fuera: List[tuple], evaluados: int,
+                     inicio: datetime, fin: datetime) -> Dict[str, Any]:
+    """Texto, severidad y evidencia de la alerta agrupada de un tipo."""
+    baja = tipo == "presion_baja"
+    peores = fuera[:PEORES_NODOS]
+    fraccion = len(fuera) / evaluados if evaluados else 0.0
+    indicio_modelo = fraccion >= FRACCION_INDICIO_MODELO
+    regla = f"{umbral['regla']}, {umbral['nota']}" if umbral.get("nota") else umbral["regla"]
+    if umbral.get("estado") == "pendiente_revision_ingeniero":
+        regla += ", regla pendiente de revisión"
+    periodo = f"{inicio:%d-%m-%Y %H:%M} a {fin:%d-%m-%Y %H:%M}"
+    if baja:
+        texto = (f"Simulación {periodo}: {len(fuera)} de {evaluados} nodos quedan por debajo de "
+                 f"{_mca(umbral['valor'])} ({regla}) en alguna hora.")
+    else:
+        texto = (f"Simulación {periodo}: {len(fuera)} de {evaluados} nodos superan "
+                 f"{_mca(umbral['valor'])} ({regla}) en alguna hora; la presión estática es aún mayor.")
+    texto += " Peores: " + ", ".join(f"{n} ({_mca(p)})" for n, p in peores) + "."
+    if indicio_modelo:
+        texto += (f" Con el {round(fraccion * 100)} % de los nodos fuera de norma, la causa probable es el "
+                  "modelo o su calibración (demandas, cotas, rugosidades), no la norma.")
+        accion = ("Revisar la calibración del modelo antes de actuar en campo y medir con manómetro "
+                  "en los peores nodos.")
+    else:
+        accion = "Resultado del modelo, no de una medición: confirmar con manómetro en los nodos señalados."
+    return {
+        "tipo": tipo,
+        "severidad": "warning",
+        "umbral": umbral["valor"],
+        "valor": peores[0][1],
+        "descripcion": texto,
+        "accion": accion,
+        "detalle": {
+            "evidencia": "simulacion",
+            "regla": umbral["regla"],
+            "estado_regla": umbral.get("estado"),
+            "umbral_mca": umbral["valor"],
+            "periodo": {"inicio": inicio.isoformat(), "fin": fin.isoformat()},
+            "nodos_afectados": len(fuera),
+            "nodos_evaluados": evaluados,
+            "fraccion": round(fraccion, 4),
+            "indicio_modelo": indicio_modelo,
+            "peores": [{"nodo_id": n, "presion_mca": round(p, 3)} for n, p in peores],
+        },
+    }
+
+
+def check_alertas(conn, municipio_id: int, timestamp: datetime,
+                  umbrales: Optional[Dict[str, Dict[str, Any]]] = None) -> int:
+    """
+    Alertas de presión de la ventana simulada (24 h desde ``timestamp``).
+
+    - Umbrales: presión mínima del Art. 61 según la población de la red y
+      máxima estática del Art. 62, de `audit_rules` (ServicioNormativo). Sin
+      regla aplicable (p. ej. red sin población) ese tipo no se evalúa.
+    - Solo uniones: embalses y tanques no tienen presión de servicio.
+    - Una alerta por red, tipo y periodo, con el conteo de nodos, los peores
+      nodos y la regla usada; ``nodo_id`` queda NULL. Origen ``simulacion``:
+      es un resultado del modelo, no una medición.
+    - Antes de crear el lote se desactivan las alertas de simulación vigentes
+      de la red (el histórico se conserva).
+
+    Devuelve el número de alertas creadas.
+    """
+    umbrales = umbrales or _umbrales_red(municipio_id)
+    fin_dia = timestamp + timedelta(hours=24)
+    cur = conn.cursor()
+
     cur.execute("""
         UPDATE alertas SET activa = FALSE
-        WHERE municipio_id = %s AND activa = TRUE
+        WHERE municipio_id = %s AND activa = TRUE AND origen = 'simulacion'
           AND tipo IN ('presion_baja', 'presion_alta')
     """, (municipio_id,))
 
-    # Presion baja (< 10 mca) — revisar cualquier hora del dia simulado
-    umbral = 10
+    # Solo uniones (nodos de consumo): en embalses y tanques la "presión" es
+    # 0 o el nivel del agua, y la norma no aplica.
     cur.execute("""
-        INSERT INTO alertas
-        (municipio_id, nodo_id, tipo, severidad, umbral_utilizado,
-         valor_actual, descripcion)
-        SELECT DISTINCT ON (nodo_id)
-            %s, nodo_id, 'presion_baja', 'warning', %s,
-            presion,
-            'Presion baja en nodo ' || nodo_id || ': ' || ROUND(MIN(presion)::numeric, 2) || ' mca'
-        FROM resultados_simulacion
-        WHERE municipio_id = %s
-          AND timestamp >= %s
-          AND timestamp < %s
-          AND presion < %s
-          AND presion IS NOT NULL
-        GROUP BY nodo_id, presion
-        ORDER BY nodo_id, presion ASC
-    """, (municipio_id, umbral, municipio_id, timestamp, fin_dia, umbral))
+        SELECT r.nodo_id, MIN(r.presion), MAX(r.presion)
+          FROM resultados_simulacion r
+          JOIN nodos n ON n.municipio_id = r.municipio_id AND n.id = r.nodo_id
+         WHERE r.municipio_id = %s AND r.timestamp >= %s AND r.timestamp < %s
+           AND r.presion IS NOT NULL AND n.tipo = 'junction'
+         GROUP BY r.nodo_id
+    """, (municipio_id, timestamp, fin_dia))
+    filas = [(n, float(pmin), float(pmax)) for n, pmin, pmax in cur.fetchall()]
+    evaluados = len(filas)
 
-    alertas_creadas += cur.rowcount
+    lotes = []
+    minima, maxima = umbrales["minima"], umbrales["maxima"]
+    if minima["valor"] is not None:
+        fuera = sorted(((n, pmin) for n, pmin, _ in filas if pmin < minima["valor"]), key=lambda x: x[1])
+        if fuera:
+            lotes.append(_alerta_agrupada("presion_baja", minima, fuera, evaluados, timestamp, fin_dia))
+    else:
+        logger.info("Red %s: presión mínima sin evaluar (%s)", municipio_id, minima["nota"])
+    if maxima["valor"] is not None:
+        fuera = sorted(((n, pmax) for n, _, pmax in filas if pmax > maxima["valor"]), key=lambda x: -x[1])
+        if fuera:
+            lotes.append(_alerta_agrupada("presion_alta", maxima, fuera, evaluados, timestamp, fin_dia))
+    else:
+        logger.info("Red %s: presión máxima sin evaluar (%s)", municipio_id, maxima["nota"])
 
-    # Presion alta (> 70 mca) — revisar cualquier hora del dia simulado
-    umbral_alta = 70
-    cur.execute("""
-        INSERT INTO alertas
-        (municipio_id, nodo_id, tipo, severidad, umbral_utilizado,
-         valor_actual, descripcion)
-        SELECT DISTINCT ON (nodo_id)
-            %s, nodo_id, 'presion_alta', 'critical', %s,
-            presion,
-            'Presion ALTA en nodo ' || nodo_id || ': ' || ROUND(MAX(presion)::numeric, 2) || ' mca'
-        FROM resultados_simulacion
-        WHERE municipio_id = %s
-          AND timestamp >= %s
-          AND timestamp < %s
-          AND presion > %s
-          AND presion IS NOT NULL
-        GROUP BY nodo_id, presion
-        ORDER BY nodo_id, presion DESC
-    """, (municipio_id, umbral_alta, municipio_id, timestamp, fin_dia, umbral_alta))
+    for a in lotes:
+        cur.execute("""
+            INSERT INTO alertas
+                (municipio_id, nodo_id, tipo, severidad, umbral_utilizado, valor_actual,
+                 descripcion, accion_sugerida, origen, detalle)
+            VALUES (%s, NULL, %s, %s, %s, %s, %s, %s, 'simulacion', %s::jsonb)
+        """, (municipio_id, a["tipo"], a["severidad"], a["umbral"], a["valor"],
+              a["descripcion"], a["accion"], json.dumps(a["detalle"])))
+        logger.warning("Alerta %s: %s", a["tipo"], a["descripcion"])
 
-    alertas_creadas += cur.rowcount
     conn.commit()
     cur.close()
-
-    if alertas_creadas > 0:
-        logger.warning(f"Alertas creadas: {alertas_creadas}")
-
-    return alertas_creadas
+    return len(lotes)
 
 
 def simulate_municipio(

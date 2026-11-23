@@ -27,6 +27,8 @@ import os
 import tempfile
 from typing import Dict, List, Optional, Tuple
 
+from api.services.normativo import elegir_presion_minima
+
 logger = logging.getLogger(__name__)
 
 MODO = "DD (demanda fija, EPANET 2.2 vía WNTR)"
@@ -57,15 +59,8 @@ def _sev(regla: Dict) -> str:
 
 
 def regla_presion_minima(reglas: Dict[str, Dict], poblacion: Optional[int]) -> Optional[Dict]:
-    """Regla del Art. 61 que aplica según la población de diseño."""
-    if poblacion is None:
-        return None
-    for r in reglas.values():
-        if r["escenario"] == "qmh" and r["parametro"] == "presion" and r.get("activo", True):
-            lo, hi = r.get("poblacion_min"), r.get("poblacion_max")
-            if (lo is None or poblacion >= lo) and (hi is None or poblacion <= hi):
-                return r
-    return None
+    """Regla del Art. 61 que aplica según la población de diseño (ServicioNormativo, F5)."""
+    return elegir_presion_minima(reglas, poblacion)
 
 
 class Ctx:

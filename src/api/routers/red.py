@@ -28,6 +28,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 from api.deps import get_db
 from api.core.security import get_current_user, require_role
+from api.services.normativo import ServicioNormativo
 
 logger = logging.getLogger(__name__)
 
@@ -162,6 +163,22 @@ def post_recalcular_confianza(
         "api.tasks.confianza_tasks.recalcular_confianza_task", args=[municipio_id],
     )
     return {"municipio_id": municipio_id, "conteo": conteo, "banda_task_id": task.id}
+
+
+@router.get("/umbrales-presion", response_model=dict)
+def umbrales_presion(
+    red_id: int = Query(..., ge=1),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),
+):
+    """
+    Umbrales de presión de la red, de `audit_rules` (F5): mínima del Art. 61
+    según la población y máxima estática del Art. 62. El mapa los usa para
+    colorear los nodos; sin regla (`valor` null) no se marca ninguno.
+    """
+    if not db.execute(text("SELECT 1 FROM municipios WHERE id = :id"), {"id": red_id}).first():
+        raise HTTPException(status_code=404, detail="Red no encontrada")
+    return {"red_id": red_id, **ServicioNormativo(db).umbrales_presion_red(red_id)}
 
 
 @router.get("/nodos/{nodo_id}/serie", response_model=dict)

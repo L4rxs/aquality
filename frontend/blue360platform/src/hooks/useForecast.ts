@@ -30,11 +30,16 @@ export type ForecastResponse = {
   mae_validacion: number | null;
   rmse_validacion: number | null;
   cobertura_ic: number | null;
+  /** F5: sin telemetría de caudal suficiente no hay pronóstico */
+  sin_telemetria: boolean;
+  mensaje: string | null;
 };
 
 type RespuestaPrediccion = {
   modelo_entrenado: boolean;
   fecha_entrenamiento?: string | null;
+  sin_telemetria?: boolean;
+  mensaje?: string | null;
   predicciones: Array<{ nodo_id: string; predicciones: Array<{ hora: number; demanda_ls: number }> }>;
 };
 
@@ -53,7 +58,7 @@ export function useForecast(nodoId: string) {
       if (DEMO_MODE) return getDemoForecast(nodoId);
 
       const [predRes, serieRes] = await Promise.all([
-        apiClient.get<RespuestaPrediccion>("/kpis/prediccion_demanda", { params: { nodos: nodoId } }),
+        apiClient.get<RespuestaPrediccion>("/kpis/prediccion_demanda", { params: { nodos: nodoId, red_id: municipioId } }),
         apiClient.get(`/red/nodos/${encodeURIComponent(nodoId)}/serie`, {
           params: { municipio_id: municipioId, horas: 48 },
         }),
@@ -87,6 +92,8 @@ export function useForecast(nodoId: string) {
         mae_validacion: null,
         rmse_validacion: null,
         cobertura_ic: null,
+        sin_telemetria: predRes.data.sin_telemetria ?? false,
+        mensaje: predRes.data.mensaje ?? null,
       };
     },
     refetchInterval: 3600000,

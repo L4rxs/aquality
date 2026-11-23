@@ -22,6 +22,7 @@ from api.routers.scada_control import router as scada_control_router  # Fase 10.
 from api.routers.redes import router as redes_router
 from api.routers.campo import router as campo_router  # Semana 2
 from api.routers.auditoria import router as auditoria_router  # Semana 3
+from api.routers.ia import router as ia_router  # F5: estado de la IA por red
 # TODO (Pre-Fase 7): Desactivado para evitar duplicidad con Celery Beat
 # from src.orchestrator.scheduler import SimulationScheduler
 
@@ -94,6 +95,7 @@ app.include_router(scada_control_router, prefix="/api/v1")  # Fase 10.4 Sprint 4
 app.include_router(redes_router, prefix="/api/v1")
 app.include_router(campo_router, prefix="/api/v1")  # Semana 2: mediciones de campo
 app.include_router(auditoria_router, prefix="/api/v1")  # Semana 3: auditoría de proyectos
+app.include_router(ia_router, prefix="/api/v1")  # F5
 
 @app.get("/health", tags=["system"])
 def health_check(request: Request):

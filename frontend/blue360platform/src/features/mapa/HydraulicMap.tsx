@@ -12,6 +12,7 @@ import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useAnomalias } from "@/hooks/useAnomalias";
 import { useAnomaliesLayer } from "./hooks/useAnomaliesLayer";
+import { useUmbralesPresion } from "@/hooks/useUmbralesPresion";
 import { generateMapIcons } from "@/lib/maplibre/iconGenerator";
 import {
   nodosSourceSpec,
@@ -41,7 +42,8 @@ export default function HydraulicMap() {
   const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
 
   // Hook especializado para la capa dinámica de anomalías interactiva (SRP)
-  useAnomaliesLayer(mapInstance, anomalias);
+  const { umbrales } = useUmbralesPresion(selectedNetworkId ?? 1);
+  useAnomaliesLayer(mapInstance, anomalias, umbrales);
 
   useEffect(() => {
     if (!mapContainerRef.current) return;

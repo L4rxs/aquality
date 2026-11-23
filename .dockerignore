@@ -56,7 +56,6 @@ epanet/calibrados/
 epanet/auditoria/
 reportes/
 archive/
-blue360-reforma/
 output/
 lightning_logs/
 celery/

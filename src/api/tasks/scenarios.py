@@ -33,6 +33,7 @@ from celery import shared_task
 from sqlalchemy import text
 
 from api.core.database import SessionLocal
+from api.services.normativo import ServicioNormativo
 
 logger = logging.getLogger(__name__)
 
@@ -216,6 +217,13 @@ def run_scenario_simulation(
         nodos_criticos = 0
         registros_insertados = 0
 
+        # Caída crítica (semáforo ROJO) desde audit_rules (F5): sin regla
+        # activa con valor no se marca ninguna alerta.
+        caida = ServicioNormativo(db).caida_critica()
+        caida_critica = caida["valor"]
+        if caida_critica is None:
+            logger.warning("[ESC %d] %s", escenario_id, caida["nota"])
+
         # Determinar horas disponibles (timesteps de la simulación)
         num_timesteps = min(len(presiones_base), len(presiones_mod))
 
@@ -231,7 +239,7 @@ def run_scenario_simulation(
                     continue
 
                 delta = pres_mod - pres_base
-                alerta = delta <= -5  # Caída > 5 mca = crítica (semáforo ROJO)
+                alerta = caida_critica is not None and delta <= -caida_critica
 
                 if alerta:
                     nodos_criticos += 1
@@ -444,32 +452,6 @@ def _aplicar_modificacion(
 # ═══════════════════════════════════════════════════════════════════════════
 
 
-def presion_minima_red(db, poblacion: Optional[int]) -> Dict[str, Any]:
-    """
-    Presión mínima dinámica de `audit_rules` (Art. 62) según la población.
-
-    Sin población registrada no se elige regla: se devuelve None y el
-    resultado lo dice, en vez de suponer un valor.
-    """
-    if poblacion is None:
-        return {"valor": None, "regla": None,
-                "nota": "La red no tiene población registrada: no se puede elegir la presión mínima de audit_rules."}
-    fila = db.execute(text("""
-        SELECT codigo, valor_min, norma_referencia, articulo
-          FROM audit_rules
-         WHERE activo AND parametro = 'presion' AND escenario = 'qmh' AND valor_min IS NOT NULL
-           AND (poblacion_min IS NULL OR :pob >= poblacion_min)
-           AND (poblacion_max IS NULL OR :pob <= poblacion_max)
-         ORDER BY valor_min DESC
-         LIMIT 1
-    """), {"pob": poblacion}).mappings().first()
-    if not fila:
-        return {"valor": None, "regla": None,
-                "nota": "No hay regla activa de presión mínima en audit_rules para esta población."}
-    return {"valor": float(fila["valor_min"]), "regla": fila["codigo"],
-            "nota": f"{fila['norma_referencia']} {fila['articulo'] or ''}".strip()}
-
-
 @shared_task(name="api.tasks.scenarios.analizar_cierre")
 def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: Optional[int] = None) -> Dict[str, Any]:
     """
@@ -508,7 +490,9 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: Optional[int] = No
         shutil.copy2(inp_base, copia)
         db.commit()
 
-        minimo = presion_minima_red(db, red["poblacion"])
+        # Presión mínima del Art. 61 según la población: ServicioNormativo (F5),
+        # el mismo lector que usan la auditoría y las alertas.
+        minimo = ServicioNormativo(db).presion_minima(red["poblacion"])
         try:
             resultado = _analizar(copia, tuberia_id, minimo["valor"], temp_dir)
         except ValueError as exc:

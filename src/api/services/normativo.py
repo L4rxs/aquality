@@ -1,0 +1,150 @@
+"""
+ServicioNormativo (F5): el único lector de `audit_rules`.
+
+Todo umbral normativo u operativo de presión sale de aquí:
+
+- la auditoría de proyectos (`api.services.auditoria`), que congela una copia
+  de las reglas en cada dictamen;
+- las alertas de la simulación (`epanet.simulator.check_alertas`);
+- el análisis de cierre (`api.tasks.scenarios.analizar_cierre`);
+- la semaforización de escenarios y la simulación previa del telecontrol;
+- el clasificador de anomalías sobre telemetría (`api.tasks.ai_tasks`).
+
+Reglas que usa:
+
+- `P_MIN_DIN_*` (Res. 0330 de 2017, Art. 61): presión dinámica mínima según la
+  población (`parametro='presion'`, `escenario='qmh'`).
+- `P_MAX_EST` (Art. 62): presión estática máxima.
+- `CAIDA_CRITICA_OPERACION` y `CAIDA_RIESGO_TELECONTROL` (`escenario='operacion'`,
+  migración 025): caídas de presión de los escenarios y del telecontrol.
+
+Sin regla aplicable (sin población registrada, regla inactiva o sin valor) se
+devuelve `valor=None` con una nota: nunca se supone un número.
+
+Las vistas SQL que clasifican presiones (`presion_minima_red()` de la
+migración 025) replican la misma selección; `tests/test_f05_ia_honesta.py`
+comprueba que coinciden.
+
+El acceso es SQLAlchemy Core con `text()`: `db` puede ser una `Session` o una
+`Connection`.
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, Optional
+
+from sqlalchemy import text
+
+# Ámbito de las reglas operativas (no se evalúan en la auditoría de proyectos).
+ESCENARIO_OPERACION = "operacion"
+CAIDA_CRITICA = "CAIDA_CRITICA_OPERACION"
+CAIDA_RIESGO_TELECONTROL = "CAIDA_RIESGO_TELECONTROL"
+P_MAX_EST = "P_MAX_EST"
+
+
+def _f(v):
+    return float(v) if v is not None else None
+
+
+def _normalizar(fila) -> Dict[str, Any]:
+    d = dict(fila)
+    d["valor_min"], d["valor_max"] = _f(d.get("valor_min")), _f(d.get("valor_max"))
+    if d.get("actualizado_en") is not None and hasattr(d["actualizado_en"], "isoformat"):
+        d["actualizado_en"] = d["actualizado_en"].isoformat()
+    return d
+
+
+def _nota(regla: Dict) -> str:
+    return f"{regla.get('norma_referencia') or ''} {regla.get('articulo') or ''}".strip()
+
+
+def elegir_presion_minima(reglas: Dict[str, Dict], poblacion: Optional[int]) -> Optional[Dict]:
+    """
+    Regla del Art. 61 que aplica según la población (función pura).
+
+    La usa la auditoría sobre la copia de reglas que congela en el dictamen, y
+    `ServicioNormativo.presion_minima` sobre las reglas vigentes: así hay una
+    sola forma de elegirla. Si varias reglas activas aplican, gana la más
+    exigente (mayor `valor_min`).
+    """
+    if poblacion is None:
+        return None
+    candidatas = []
+    for r in reglas.values():
+        if r.get("escenario") == "qmh" and r.get("parametro") == "presion" and r.get("activo", True):
+            lo, hi = r.get("poblacion_min"), r.get("poblacion_max")
+            if (lo is None or poblacion >= lo) and (hi is None or poblacion <= hi):
+                candidatas.append(r)
+    if not candidatas:
+        return None
+    return max(candidatas, key=lambda r: (r.get("valor_min") is not None, r.get("valor_min") or 0))
+
+
+def _umbral(regla: Optional[Dict], campo: str, sin_regla: str) -> Dict[str, Any]:
+    """{valor, regla, nota, estado} de una regla para un campo (valor_min/valor_max)."""
+    if regla is None:
+        return {"valor": None, "regla": None, "nota": sin_regla, "estado": None}
+    valor = regla.get(campo)
+    if valor is None:
+        return {"valor": None, "regla": regla["codigo"], "estado": regla.get("estado_confirmacion"),
+                "nota": f"La regla {regla['codigo']} no tiene valor definido en audit_rules."}
+    return {"valor": float(valor), "regla": regla["codigo"], "estado": regla.get("estado_confirmacion"),
+            "nota": _nota(regla)}
+
+
+class ServicioNormativo:
+    """Lector único de `audit_rules`. Una instancia por consulta o tarea."""
+
+    def __init__(self, db):
+        self.db = db
+        self._cache: Optional[Dict[str, Dict]] = None
+
+    # ── Lectura ──────────────────────────────────────────────────────────
+    def reglas(self) -> Dict[str, Dict]:
+        """Todas las reglas (panel "Reglas normativas"), por código."""
+        if self._cache is None:
+            filas = self.db.execute(text("SELECT * FROM audit_rules ORDER BY id")).mappings().all()
+            self._cache = {f["codigo"]: _normalizar(f) for f in filas}
+        return self._cache
+
+    def reglas_auditoria(self) -> Dict[str, Dict]:
+        """Reglas que evalúa y congela la auditoría de proyectos (sin las operativas)."""
+        return {c: r for c, r in self.reglas().items() if r["escenario"] != ESCENARIO_OPERACION}
+
+    def regla(self, codigo: str) -> Optional[Dict]:
+        r = self.reglas().get(codigo)
+        return r if r and r.get("activo", True) else None
+
+    # ── Presiones ────────────────────────────────────────────────────────
+    def presion_minima(self, poblacion: Optional[int]) -> Dict[str, Any]:
+        """Presión dinámica mínima (Art. 61) según la población."""
+        if poblacion is None:
+            return {"valor": None, "regla": None, "estado": None,
+                    "nota": "La red no tiene población registrada: no se puede elegir la presión mínima de audit_rules."}
+        return _umbral(elegir_presion_minima(self.reglas(), poblacion), "valor_min",
+                       "No hay regla activa de presión mínima en audit_rules para esta población.")
+
+    def presion_maxima(self) -> Dict[str, Any]:
+        """Presión estática máxima (Art. 62)."""
+        return _umbral(self.regla(P_MAX_EST), "valor_max",
+                       "No hay regla activa de presión máxima (P_MAX_EST) en audit_rules.")
+
+    def caida_critica(self) -> Dict[str, Any]:
+        """Caída de presión (mca, positiva) que se marca crítica en escenarios y telecontrol."""
+        return _umbral(self.regla(CAIDA_CRITICA), "valor_max",
+                       f"No hay regla activa {CAIDA_CRITICA} en audit_rules.")
+
+    def caida_riesgo_telecontrol(self) -> Dict[str, Any]:
+        """Caída de presión (mca, positiva) que rechaza una orden de telecontrol."""
+        return _umbral(self.regla(CAIDA_RIESGO_TELECONTROL), "valor_max",
+                       f"No hay regla activa {CAIDA_RIESGO_TELECONTROL} en audit_rules.")
+
+    # ── Por red ──────────────────────────────────────────────────────────
+    def poblacion_red(self, red_id: int) -> Optional[int]:
+        fila = self.db.execute(text("SELECT poblacion FROM municipios WHERE id = :id"),
+                               {"id": red_id}).first()
+        return int(fila[0]) if fila and fila[0] is not None else None
+
+    def umbrales_presion_red(self, red_id: int) -> Dict[str, Dict[str, Any]]:
+        """Presión mínima (según la población de la red) y máxima vigentes."""
+        return {"minima": self.presion_minima(self.poblacion_red(red_id)),
+                "maxima": self.presion_maxima()}

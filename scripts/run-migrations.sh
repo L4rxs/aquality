@@ -58,6 +58,7 @@ MIGRATIONS=(
     "sql/022_confirmar_reglas_auditoria.sql"
     "sql/023_bitacora_accesos.sql"
     "sql/024_tareas_rastreadas.sql"
+    "sql/025_ia_honesta_umbrales.sql"
 )
 
 SUCCESS=0

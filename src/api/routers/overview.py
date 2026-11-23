@@ -5,6 +5,7 @@ import os
 import json
 from sqlalchemy import text
 from api.core.database import SessionLocal
+from api.services import telemetria_ia
 from api.core.security import require_role
 
 router = APIRouter(prefix="/api/v1/overview", tags=["Overview Dashboard"])
@@ -116,7 +117,7 @@ async def get_overview_dashboard(
         """), {"m": m_id}).fetchall()
         
         alertas_rec = db.execute(text("""
-            SELECT id, tipo, severidad, descripcion 
+            SELECT id, tipo, severidad, descripcion, origen
             FROM alertas
             WHERE activa = TRUE AND municipio_id = :m
             ORDER BY created_at DESC LIMIT 5
@@ -131,7 +132,7 @@ async def get_overview_dashboard(
         alertas_data = {
             "activas": total_alertas,
             "nuevas_24h": nuevas_24h,
-            "recientes": [{"id": r.id, "tipo": r.tipo, "severidad": r.severidad, "descripcion": r.descripcion} for r in alertas_rec]
+            "recientes": [{"id": r.id, "tipo": r.tipo, "severidad": r.severidad, "descripcion": r.descripcion, "origen": r.origen} for r in alertas_rec]
         }
         
         # 4. EPANET Model Stats
@@ -170,11 +171,11 @@ async def get_overview_dashboard(
             "ultima_carga_inp": ultima_simulacion.isoformat() if ultima_simulacion else None
         }
         
-        # 5. Inteligencia Artificial (N-HiTS y STUMPY)
-        # Sin metadatos ni predicciones: ceros honestos (nunca valores inventados).
-        ia_precision_mape = 0.0
-        nhits_version = "N-HiTS (sin metadatos)"
-        nhits_mape = 0.0
+        # 5. Inteligencia Artificial (N-HiTS y STUMPY), F5: solo sobre
+        # telemetría real. Sin metadatos ni datos: None ("Sin datos"), nunca 0.
+        ia_precision_mape = None
+        nhits_version = None
+        nhits_mape = None
 
         ruta_meta = "/app/ia/modelos/global_nhits/metadatos.json"
         meta = {}
@@ -189,31 +190,40 @@ async def get_overview_dashboard(
                         nhits_version = meta["version"]
             except Exception:
                 pass
-                
+
+        estado_ia = telemetria_ia.estado_telemetria(db, m_id)
         ultima_pred = db.execute(text("""
             SELECT MAX(timestamp) FROM predicciones_demanda WHERE municipio_id = :m
         """), {"m": m_id}).scalar()
-        
-        stumpy_stats = db.execute(text("""
-            SELECT umbral, COUNT(*) as cnt 
-            FROM detecciones_anomalias 
-            WHERE is_anomaly = TRUE AND timestamp > NOW() - INTERVAL '7 days' AND municipio_id = :m
-            GROUP BY umbral
-        """), {"m": m_id}).fetchall()
-        
-        total_anomalias_7d = sum(r.cnt for r in stumpy_stats)
-        
+        if not estado_ia["pronostico"]["disponible"]:
+            ultima_pred = None  # sin telemetría no hay pronóstico vigente
+
+        # Anomalías de la IA sobre telemetría real, por severidad (antes el
+        # desglose se repartía con fracciones fijas del total).
+        por_severidad = {r.severidad: r.cnt for r in db.execute(text("""
+            SELECT severidad, COUNT(*) AS cnt
+              FROM alertas
+             WHERE municipio_id = :m AND origen = 'ia_telemetria'
+               AND created_at > NOW() - INTERVAL '7 days'
+             GROUP BY severidad
+        """), {"m": m_id})}
+        deteccion_ok = estado_ia["deteccion"]["disponible"]
+        total_anomalias_7d = sum(por_severidad.values()) if deteccion_ok else None
+
         ia_data = {
             "nhits_version": nhits_version,
             "nhits_mape_7d": nhits_mape,
             "ultima_prediccion": ultima_pred.isoformat() if ultima_pred else None,
             "ia_sin_datos": ultima_pred is None and "mape_val" not in meta,
+            "deteccion_disponible": deteccion_ok,
+            "pronostico_disponible": estado_ia["pronostico"]["disponible"],
+            "mensaje_sin_sensores": estado_ia["deteccion"]["mensaje"],
             "stumpy_anomalias_7d": total_anomalias_7d,
             "stumpy_breakdown": {
-                "critical": total_anomalias_7d // 2,
-                "warning": total_anomalias_7d // 3,
-                "info": total_anomalias_7d - (total_anomalias_7d // 2) - (total_anomalias_7d // 3)
-            }
+                "critical": por_severidad.get("critical", 0) + por_severidad.get("alta", 0),
+                "warning": por_severidad.get("warning", 0),
+                "info": por_severidad.get("info", 0),
+            } if deteccion_ok else None,
         }
 
         return {

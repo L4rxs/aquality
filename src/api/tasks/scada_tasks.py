@@ -5,7 +5,8 @@ Pipeline de simulación previa:
     1. Crea escenario temporal con modificación de válvula
     2. Simula modelo base vs modificado con WNTR
     3. Calcula delta presión en nodos críticos
-    4. Evalúa riesgo: si delta > 10 mca negativo → riesgo_alto = True
+    4. Evalúa riesgo con CAIDA_RIESGO_TELECONTROL de audit_rules (F5):
+       una caída mayor → riesgo_alto = True; sin regla con valor se rechaza
     5. Actualiza comando SCADA con resultado
 
 CRÍTICO: Esta tarea va al queue "simulacion_interactiva" (concurrency=1)
@@ -27,6 +28,7 @@ from celery import shared_task
 from sqlalchemy import text
 
 from api.core.database import SessionLocal
+from api.services.normativo import ServicioNormativo
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +37,11 @@ INP_DIR = os.getenv("INP_DIR_DOCKER", os.getenv("INP_DIR", "/app/epanet/modelos"
 if ":" in INP_DIR:
     INP_DIR = "/app/epanet/modelos"
 
-# Umbral de riesgo: si delta negativo > 10 mca → rollback automático
-UMBRAL_RIESGO_MCA = -10.0
+# Los umbrales de caída salen de audit_rules (ServicioNormativo, F5):
+# CAIDA_RIESGO_TELECONTROL rechaza la orden y CAIDA_CRITICA_OPERACION cuenta
+# nodos críticos. Esta tolerancia no es normativa: solo separa ruido numérico
+# entre dos simulaciones de un cambio real de presión.
+TOLERANCIA_MCA = 0.5
 
 
 @shared_task(name="api.tasks.scada_tasks.simular_antes_de_operar")
@@ -56,7 +61,7 @@ def simular_antes_de_operar(
         2. Crear copia temporal y aplicar cambio de válvula
         3. Simular ambos modelos (base y modificado) con WNTR
         4. Calcular delta presión por nodo
-        5. Evaluar riesgo (umbral: -10 mca)
+        5. Evaluar riesgo (CAIDA_RIESGO_TELECONTROL de audit_rules)
         6. Actualizar comando SCADA con resultado
 
     Args:
@@ -161,11 +166,24 @@ def simular_antes_de_operar(
         delta_values = [d["delta_mca"] for d in deltas]
         delta_min = min(delta_values) if delta_values else 0
         delta_max = max(delta_values) if delta_values else 0
-        nodos_afectados = len({d["nodo_id"] for d in deltas if abs(d["delta_mca"]) > 0.5})
-        nodos_criticos = len({d["nodo_id"] for d in deltas if d["delta_mca"] <= -5})
+        nodos_afectados = len({d["nodo_id"] for d in deltas if abs(d["delta_mca"]) > TOLERANCIA_MCA})
+        normativo = ServicioNormativo(db)
+        caida_critica = normativo.caida_critica()
+        caida_riesgo = normativo.caida_riesgo_telecontrol()
+        criticos = ([d for d in deltas if d["delta_mca"] <= -caida_critica["valor"]]
+                    if caida_critica["valor"] is not None else [])
+        nodos_criticos = len({d["nodo_id"] for d in criticos})
 
         # ── Paso 5: Evaluar riesgo ───────────────────────────────────────
-        riesgo_alto = delta_min <= UMBRAL_RIESGO_MCA
+        # Sin regla con valor el riesgo no se puede evaluar: la orden se
+        # rechaza (falla cerrada) en vez de suponer un umbral.
+        if caida_riesgo["valor"] is None:
+            riesgo_alto = True
+            motivo = f"No se puede evaluar el riesgo: {caida_riesgo['nota']}"
+        else:
+            riesgo_alto = delta_min <= -caida_riesgo["valor"]
+            motivo = (f"Rollback automático: caída de {abs(delta_min):.2f} mca, igual o mayor que "
+                      f"{caida_riesgo['valor']:g} mca ({caida_riesgo['regla']}, audit_rules)")
 
         resultado_simulacion = {
             "nodos_afectados": nodos_afectados,
@@ -174,10 +192,9 @@ def simular_antes_de_operar(
             "delta_max_mca": delta_max,
             "riesgo_alto": riesgo_alto,
             "total_registros": len(deltas),
-            "top_criticos": sorted(
-                [d for d in deltas if d["delta_mca"] <= -5],
-                key=lambda x: x["delta_mca"],
-            )[:10],
+            "top_criticos": sorted(criticos, key=lambda x: x["delta_mca"])[:10],
+            "regla_caida_critica": caida_critica,
+            "regla_caida_riesgo": caida_riesgo,
         }
 
         # ── Paso 6: Actualizar comando SCADA ─────────────────────────────
@@ -208,10 +225,7 @@ def simular_antes_de_operar(
                 "delta_min": delta_min,
                 "nodos": nodos_afectados,
                 "id": comando_id,
-                "motivo": (
-                    f"Rollback automático: delta {delta_min:.2f} mca "
-                    f"supera umbral de {UMBRAL_RIESGO_MCA} mca"
-                ) if riesgo_alto else None,
+                "motivo": motivo if riesgo_alto else None,
             },
         )
         db.commit()

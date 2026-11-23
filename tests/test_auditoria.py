@@ -391,7 +391,11 @@ class TestReglas:
         for c, (campo, v) in esperado.items():
             assert reglas[c][campo] == v and reglas[c]["estado_confirmacion"] == "confirmado", c
             assert "022" in (reglas[c]["nota"] or ""), "La procedencia del valor queda registrada"
-        assert all(r["estado_confirmacion"] == "confirmado" for r in reglas.values() if r["activo"])
+        # Las reglas de la auditoría están confirmadas. Las operativas de F5
+        # (escenario 'operacion': caídas de escenarios y telecontrol) quedan
+        # pendientes a propósito, con el valor que antes estaba fijo en el código.
+        assert all(r["estado_confirmacion"] == "confirmado" for r in reglas.values()
+                   if r["activo"] and r["escenario"] != "operacion")
 
     def test_no_se_confirma_sin_valor_ni_con_negativos(self, client, admin_token, auditoria_aislada):
         r = client.put("/api/v1/auditoria/reglas/V_MIN", headers=_auth(admin_token),

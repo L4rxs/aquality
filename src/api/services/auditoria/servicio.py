@@ -17,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.services.auditoria import dictamen, motor
+from api.services.normativo import ServicioNormativo
 
 logger = logging.getLogger(__name__)
 
@@ -32,19 +33,12 @@ def url_verificacion(huella: str) -> str:
     return f"{base}/api/v1/auditoria/verificar/{huella}"
 
 
-def _f(v):
-    return float(v) if v is not None else None
-
-
 def reglas_actuales(db: Session) -> Dict[str, Dict]:
-    rows = db.execute(text("SELECT * FROM audit_rules ORDER BY id")).mappings().all()
-    out = {}
-    for r in rows:
-        d = dict(r)
-        d["valor_min"], d["valor_max"] = _f(d["valor_min"]), _f(d["valor_max"])
-        d["actualizado_en"] = d["actualizado_en"].isoformat() if d.get("actualizado_en") else None
-        out[d["codigo"]] = d
-    return out
+    """
+    Reglas que evalúa la auditoría, leídas por el ServicioNormativo (F5).
+    Las operativas (`escenario='operacion'`) no entran en el dictamen.
+    """
+    return ServicioNormativo(db).reglas_auditoria()
 
 
 def crear_proyecto(db: Session, analisis: Dict, meta: Dict, contenido: bytes, usuario_id: Optional[int]) -> int:

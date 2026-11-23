@@ -26,6 +26,7 @@ from api.core.security import require_role
 from api.deps import get_db
 from api.services.auditoria import ingesta
 from api.services.auditoria import servicio
+from api.services.normativo import ServicioNormativo
 
 router = APIRouter(prefix="/auditoria", tags=["Auditoría de proyectos"])
 
@@ -235,7 +236,8 @@ def dictamen_pdf(pid: int, db: Session = Depends(get_db), current_user: dict = D
 
 @router.get("/reglas")
 def listar_reglas(db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))):
-    return {"reglas": list(servicio.reglas_actuales(db).values())}
+    """Todas las reglas, incluidas las operativas (escenarios y telecontrol, F5)."""
+    return {"reglas": list(ServicioNormativo(db).reglas().values())}
 
 
 class ReglaIn(BaseModel):
@@ -271,7 +273,7 @@ def actualizar_regla(codigo: str, body: ReglaIn, request: Request, db: Session =
     db.commit()
     bitacora.registrar(bitacora.REGLA_EDITADA, request=request, usuario=current_user,
                        detalle={"codigo": codigo, "version": row[1], **body.model_dump()})
-    return servicio.reglas_actuales(db)[codigo]
+    return ServicioNormativo(db).reglas()[codigo]
 
 
 @router.get("/verificar/{huella}")

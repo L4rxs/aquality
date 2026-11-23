@@ -15,7 +15,9 @@ export default function ForecastPanel() {
   // El selector elige el primer nodo real de la red al cargar
   const [selectedNodeId, setSelectedNodeId] = useState<string>("");
   const { data, isLoading, isError, error } = useForecast(selectedNodeId);
-  const sinModelo = !!data && !data.modelo_entrenado;
+  // F5: sin telemetría de caudal no hay pronóstico (ni con modelo entrenado)
+  const sinTelemetria = !!data && data.sin_telemetria;
+  const sinModelo = !!data && !data.modelo_entrenado && !sinTelemetria;
   const fmt = (v: number | null | undefined, unidad = "") =>
     v == null ? "—" : `${v}${unidad}`;
 
@@ -48,11 +50,11 @@ export default function ForecastPanel() {
 
           {/* Información Técnica N-HiTS */}
           <div className="flex items-center gap-2.5 bg-status-info/5 border border-status-info/15 p-2 rounded-lg text-right">
-            <Brain className="h-4.5 w-4.5 text-status-info animate-pulse" />
+            <Brain className="h-4.5 w-4.5 text-fg-muted" />
             <div className="flex flex-col">
               <span className="text-xs font-bold text-fg-muted">Modelo IA Predictivo</span>
-              <span className="text-xs text-status-info tabular-nums font-bold">
-                {data?.modelo_version ?? (sinModelo ? "Sin modelo entrenado" : "—")}
+              <span className="text-xs text-fg tabular-nums font-bold">
+                {sinTelemetria ? "Sin datos de sensores" : data?.modelo_version ?? (sinModelo ? "Sin modelo entrenado" : "—")}
               </span>
             </div>
           </div>
@@ -75,6 +77,24 @@ export default function ForecastPanel() {
               <span className="text-xs text-fg font-bold">Error de inferencia de modelo</span>
               <p className="text-xs text-fg-muted text-center max-w-sm">
                 {describeApiError(error)}
+              </p>
+            </div>
+          )}
+
+          {!isLoading && !isError && sinTelemetria && (
+            <div
+              data-testid="ia-sin-sensores"
+              role="status"
+              className={
+                data && data.historico.length > 0
+                  ? "absolute top-2 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-0.5 rounded-md border border-line-strong bg-surface-card/95 px-3 py-1.5 text-center"
+                  : "absolute inset-0 flex flex-col justify-center items-center gap-2 z-10 px-6 text-center"
+              }
+            >
+              <span className="text-xs text-fg font-bold">{data?.mensaje ?? "Sin datos de sensores: el pronóstico requiere telemetría real"}</span>
+              <p className="text-xs text-fg-muted max-w-md">
+                El pronóstico solo usa caudal medido por sensores, nunca resultados de la simulación.
+                {data && data.historico.length > 0 ? " La curva es la demanda simulada por el modelo, solo como referencia." : ""}
               </p>
             </div>
           )}

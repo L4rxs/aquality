@@ -10,7 +10,8 @@ import { useAlarmAckStore } from "@/store/alarmAckStore";
 import { useAnomalias } from "@/hooks/useAnomalias";
 import RangeIndicator from "@/components/scada/RangeIndicator";
 import NodoConfianza from "@/features/confianza/NodoConfianza";
-import { PRESION_ALARMA_MCA, PRESION_ADVERTENCIA_MCA } from "@/lib/maplibre/styles";
+import { estadoDePresion } from "@/lib/maplibre/styles";
+import { useUmbralesPresion } from "@/hooks/useUmbralesPresion";
 import { fmtHour, fmtNum, timeAgo } from "@/lib/format";
 
 const NodeChartsCarousel = dynamic(() => import("./NodeChartsCarousel"), { ssr: false });
@@ -61,6 +62,7 @@ export default function PropertiesPanel() {
   const acks = useAlarmAckStore((s) => s.acks);
   const acknowledge = useAlarmAckStore((s) => s.acknowledge);
   const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
+  const { umbrales } = useUmbralesPresion(selectedNetworkId ?? 1);
   const router = useRouter();
   const pathname = usePathname();
 
@@ -157,12 +159,19 @@ export default function PropertiesPanel() {
             unit="mca"
             value={presion}
             min={0}
-            max={60}
-            bandFrom={PRESION_ADVERTENCIA_MCA}
-            bandTo={60}
-            outOfBand={presion < PRESION_ALARMA_MCA ? "alarm" : "warning"}
-            outLabel="baja"
-            caption={`normal desde ${PRESION_ADVERTENCIA_MCA} mca · alarma bajo ${PRESION_ALARMA_MCA}`}
+            max={Math.max(60, umbrales.maxima ?? 0, presion)}
+            // Banda normal = reglas de la red (audit_rules); sin regla no hay banda
+            bandFrom={umbrales.minima ?? Number.NEGATIVE_INFINITY}
+            bandTo={umbrales.maxima ?? Number.POSITIVE_INFINITY}
+            outOfBand={estadoDePresion(presion, umbrales) === "alarma" ? "alarm" : "warning"}
+            outLabel={estadoDePresion(presion, umbrales) === "alarma" ? "baja" : "alta"}
+            caption={
+              umbrales.minima == null && umbrales.maxima == null
+                ? "sin regla de presión para esta red"
+                : `normal ${umbrales.minima != null ? `desde ${umbrales.minima} mca` : ""}${
+                    umbrales.minima != null && umbrales.maxima != null ? " " : ""
+                  }${umbrales.maxima != null ? `hasta ${umbrales.maxima} mca` : ""} · Res. 0330`
+            }
           />
         ) : esConsumo ? (
           <p className="text-fg-muted">Este nodo no tiene lectura de presión.</p>

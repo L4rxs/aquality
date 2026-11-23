@@ -487,8 +487,10 @@ def obtener_escenario(
                 SELECT
                     COUNT(DISTINCT nodo_id) as total_nodos,
                     COUNT(DISTINCT nodo_id) FILTER (WHERE presion_delta_mca > 0) as nodos_mejoran,
-                    COUNT(DISTINCT nodo_id) FILTER (WHERE presion_delta_mca > -5 AND presion_delta_mca <= 0) as nodos_leve,
-                    COUNT(DISTINCT nodo_id) FILTER (WHERE presion_delta_mca <= -5) as nodos_criticos,
+                    COUNT(DISTINCT nodo_id) FILTER (WHERE presion_delta_mca <= 0) -
+                        COUNT(DISTINCT nodo_id) FILTER (WHERE alerta_generada) as nodos_leve,
+                    -- Crítico = caída de CAIDA_CRITICA_OPERACION (audit_rules), marcada al simular
+                    COUNT(DISTINCT nodo_id) FILTER (WHERE alerta_generada) as nodos_criticos,
                     MIN(presion_delta_mca) as delta_min,
                     MAX(presion_delta_mca) as delta_max,
                     ROUND(AVG(presion_delta_mca)::numeric, 2) as delta_promedio

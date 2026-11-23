@@ -144,10 +144,10 @@ def agregar_fusionar_telemetria():
                 text("""
                     INSERT INTO alertas
                         (municipio_id, nodo_id, tipo, severidad,
-                         descripcion, accion_sugerida)
+                         descripcion, accion_sugerida, origen)
                     VALUES
                         (:m, :n, 'desviacion_telemetria', 'alta',
-                         :desc, 'Verificar sensor o fuga física')
+                         :desc, 'Verificar sensor o fuga física', 'telemetria')
                 """),
                 alert_params,
             )

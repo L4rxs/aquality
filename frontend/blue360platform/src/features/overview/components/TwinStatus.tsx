@@ -62,19 +62,32 @@ export function TwinStatus({ data }: { data: OverviewData }) {
           detail={
             ia.ia_sin_datos || !ia.ultima_prediccion
               ? "Lanza una predicción desde Pronóstico"
-              : `${ia.nhits_version} · actualizado ${timeAgo(ia.ultima_prediccion)} · error ${fmtNum(ia.nhits_mape_7d)} %`
+              : `${ia.nhits_version ?? "N-HiTS"} · actualizado ${timeAgo(ia.ultima_prediccion)} · error ${ia.nhits_mape_7d == null ? "sin datos" : `${fmtNum(ia.nhits_mape_7d)} %`}`
           }
         />
-        <CheckRow
-          ok={ia.stumpy_anomalias_7d === 0}
-          severity={ia.stumpy_breakdown.critical > 0 ? "alarm" : "warning"}
-          title={
-            ia.stumpy_anomalias_7d === 0
-              ? "Sin anomalías en 7 días"
-              : `${ia.stumpy_anomalias_7d} anomalías en 7 días`
-          }
-          detail={`STUMPY · ${ia.stumpy_breakdown.critical} críticas · ${ia.stumpy_breakdown.warning} medias · ${ia.stumpy_breakdown.info} leves`}
-        />
+        {ia.deteccion_disponible === false || ia.stumpy_anomalias_7d == null || ia.stumpy_breakdown == null ? (
+          // F5: sin telemetría real no hay detección; no se muestra "sin anomalías"
+          <>
+            <span className="text-fg-muted" aria-hidden>—</span>
+            <div>
+              <div className="font-semibold">Sin datos de sensores</div>
+              <div className="metric-value text-sm text-fg-muted">
+                {ia.mensaje_sin_sensores ?? "Sin datos de sensores: la detección requiere telemetría real"}
+              </div>
+            </div>
+          </>
+        ) : (
+          <CheckRow
+            ok={ia.stumpy_anomalias_7d === 0}
+            severity={ia.stumpy_breakdown.critical > 0 ? "alarm" : "warning"}
+            title={
+              ia.stumpy_anomalias_7d === 0
+                ? "Sin anomalías en 7 días"
+                : `${ia.stumpy_anomalias_7d} anomalías en 7 días`
+            }
+            detail={`STUMPY sobre telemetría · ${ia.stumpy_breakdown.critical} críticas · ${ia.stumpy_breakdown.warning} medias · ${ia.stumpy_breakdown.info} leves`}
+          />
+        )}
         <CheckRow
           ok={isBackendConnected}
           severity="alarm"
