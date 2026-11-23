@@ -2,7 +2,7 @@
 
 **Registro vivo** de pendientes técnicos y próximas actualizaciones. Cada ítem dice **qué** falta, **por qué** importa y **cómo se sabe que está hecho**. Cuando un ítem se cierre, se marca `[x]` con la fecha y el commit, en lugar de borrarlo.
 
-- **Última actualización:** 22-nov-2026, al cierre de la Semana 2 (rama `feat/semana2-fiabilidad-campo`).
+- **Última actualización:** 23-nov-2026, al iniciar la Semana 3 (rama `feat/semana3-auditoria-redes`).
 - **Contexto:** [`docs/auditoria/AUDITORIA_AQUALITY_MINVIVIENDA_2026-11.md`](../auditoria/AUDITORIA_AQUALITY_MINVIVIENDA_2026-11.md).
 
 ## Estado de partida
@@ -17,6 +17,37 @@ Las pruebas de ambas semanas se corrieron **fuera de Docker**: Postgres 16 + Pos
 ---
 
 ## 1. Verificaciones pendientes en entorno Docker (post-Semana 1)
+
+### 1.0 Protocolo de verificación en Docker real (obligatorio antes del piloto)
+
+Todo lo entregado en las semanas 1 y 2 se probó **en local**. Estas tres verificaciones confirman que funciona igual en los contenedores. Hay que repetirlas tras cada semana y registrar aquí la fecha, el commit y el resultado.
+
+- [ ] **V1. Reconstruir contenedores y validar dependencias científicas con `numpy >= 2.2.6`.**
+  ```bash
+  docker compose build && docker compose up -d
+  docker compose exec app       python -c "import numpy, wntr; print(numpy.__version__, wntr.__version__)"
+  docker compose exec aq_celery_ml python -c "import numpy, torch, neuralforecast, wntr; print(numpy.__version__, torch.__version__, neuralforecast.__version__, wntr.__version__)"
+  docker compose exec aq_celery_ml celery -A src.core.celery_app inspect ping
+  ```
+  *Hecho cuando:* los tres imports funcionan sin `ImportError` ni avisos de ABI de numpy, numpy es ≥ 2.2.6, wntr es 1.5.0 y el worker de IA responde. Si torch o neuralforecast fallan, se aplica la separación de la imagen de IA (sección 3).
+- [ ] **V2. Aplicar las migraciones 018, 019 y 020 (y las siguientes) y reimportar las redes.**
+  ```bash
+  docker compose exec app bash scripts/run-migrations.sh        # 018 → 019 → 020 → 021 …
+  docker compose exec postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -c "\d calibraciones"
+  # Reimportación (corrige bombas guardadas como 'pipe'); por cada red:
+  docker compose exec app python -c "from src.epanet.importer import importar; print(importar('epanet/modelos/cerete/red_activa.inp','cerete'))"
+  docker compose exec postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -c "SELECT municipio_id, tipo, COUNT(*) FROM tuberias GROUP BY 1,2 ORDER BY 1,2"
+  ```
+  *Hecho cuando:* `calibraciones` tiene `archivo_inp_candidato`, existen `confianza_nodo` y `mediciones_campo`, y cada red con bombas muestra filas `tipo='pump'`.
+- [ ] **V3. Verificar en navegador, contra el servidor Martin MVT real, la capa "Confianza del modelo (N0–N3)".**
+  En `/mapa`, con Martin (`bm_martin`) y el mapa base cargados, abrir Capas → "Confianza del modelo" y comprobar:
+  - los círculos se dibujan sobre cada nodo de la red activa;
+  - N0 aparece como contorno vacío y N3 con anillo;
+  - los N3 con |Δ| > 2 mca llevan ▲ ámbar y los de |Δ| > 5 mca ■ rojo;
+  - desmarcar un nivel en la leyenda lo oculta del mapa;
+  - al hacer clic en un círculo se abre el panel del nodo con su nivel.
+
+  *Hecho cuando:* hay capturas en escritorio y en móvil adjuntas a este documento o al PR. En el entorno de pruebas el mapa base externo no carga, así que solo se verificaron la leyenda, el filtro y los datos.
 
 - [ ] **IA (N-HiTS) con `numpy >= 2.2.6`.**
   - *Por qué:* `wntr 1.5.0` exige numpy 2.2.6 o superior, lo que obligó a subir `pandas` a 2.2.3. En el entorno de pruebas no se pudo instalar `torch` ni `neuralforecast`, porque `download.pytorch.org` estaba bloqueado.
