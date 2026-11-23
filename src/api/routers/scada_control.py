@@ -188,7 +188,6 @@ def operar_valvula(
                 "municipio_codigo": data.municipio_codigo,
                 "usuario_id": current_user["id"],
             },
-            queue="simulacion_interactiva",
         )
 
         logger.info(

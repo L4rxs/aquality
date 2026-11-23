@@ -301,11 +301,11 @@ class TestTareasCelery:
         assert callable(limpiar_telemetria_raw)
 
     def test_tarea_tiene_queue_general(self):
-        """Las tareas están asignadas a queue='general', no 'simulacion'."""
-        from api.tasks.telemetry_tasks import agregar_fusionar_telemetria
-        from api.tasks.telemetry_tasks import limpiar_telemetria_raw
-        assert agregar_fusionar_telemetria.queue == "general"
-        assert limpiar_telemetria_raw.queue == "general"
+        """Las tareas van a la cola 'general', no 'simulacion' (F3: según task_routes)."""
+        from core.celery_app import celery_app
+        for nombre in ("api.tasks.telemetry_tasks.agregar_fusionar_telemetria",
+                       "api.tasks.telemetry_tasks.limpiar_telemetria_raw"):
+            assert celery_app.amqp.router.route({}, nombre)["queue"].name == "general", nombre
 
 
 # =============================================================================

@@ -146,8 +146,18 @@ def _construir_pdf(ruta: Path, red: Dict, ind: Dict, generado: datetime) -> None
         story, onFirstPage=pie, onLaterPages=pie)
 
 
-@shared_task(name="api.tasks.report_tasks.generar_pdf_semanal", queue="general")
-def generar_pdf_semanal(municipio_codigo: str):
+@shared_task(name="api.tasks.report_tasks.generar_pdf_semanal", bind=True)
+def generar_pdf_semanal(self, municipio_codigo: str):
+    # F3: un task_id reentregado no genera un segundo reporte
+    task_id = getattr(self.request, "id", None)
+    if task_id:
+        with SessionLocal() as db:
+            previo = db.execute(text("SELECT id, sha256_hash FROM reportes_generados WHERE task_id = :t"),
+                                {"t": task_id}).fetchone()
+        if previo:
+            logger.info("[REPORTE] La tarea %s ya generó el reporte %s", task_id, previo[0])
+            return {"estado": "exitoso", "reporte_id": previo[0], "sha256": previo[1]}
+
     destino = reportes_dir()
     destino.mkdir(parents=True, exist_ok=True)
     generado = datetime.now(timezone.utc)
@@ -170,12 +180,12 @@ def generar_pdf_semanal(municipio_codigo: str):
         import json
         rid = db.execute(text("""
             INSERT INTO reportes_generados (municipio_id, plantilla_id, periodo_inicio, periodo_fin,
-                                            ruta_archivo, sha256_hash, estado, indicadores_snapshot)
+                                            ruta_archivo, sha256_hash, estado, indicadores_snapshot, task_id)
             VALUES (:m, (SELECT id FROM plantillas_reportes WHERE tipo = 'semanal' ORDER BY id LIMIT 1),
-                    :i, :f, :r, :h, 'bloqueado', CAST(:ind AS JSONB))
+                    :i, :f, :r, :h, 'bloqueado', CAST(:ind AS JSONB), :t)
             RETURNING id
         """), {"m": red["id"], "i": inicio, "f": fin, "r": str(ruta), "h": sha,
-               "ind": json.dumps(ind)}).scalar()
+               "ind": json.dumps(ind), "t": task_id}).scalar()
         db.commit()
 
     logger.info("[REPORTE] Reporte %s generado para %s en %s", rid, municipio_codigo, ruta)

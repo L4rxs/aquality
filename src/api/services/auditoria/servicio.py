@@ -95,13 +95,25 @@ def coordenadas_elementos(geojson: Dict) -> Dict[str, tuple]:
 
 
 def ejecutar_run(db: Session, run_id: int) -> Dict:
-    """Corre la auditoría completa de un audit_run 'pendiente'. Idempotente por estado."""
+    """
+    Corre la auditoría completa de un audit_run. Idempotente por estado (F3):
+    un run ya completado devuelve su resultado sin repetirse, y una reentrega
+    de Celery (worker caído) borra los hallazgos parciales antes de rehacerlo.
+    """
     run = db.execute(text("SELECT * FROM audit_runs WHERE id = :i"), {"i": run_id}).mappings().first()
     if not run:
         raise ValueError(f"Auditoría {run_id} no encontrada")
+    if run["estado"] == "completado":
+        logger.info("Auditoría %s ya completada: no se repite", run_id)
+        resumen = run["resumen"] or {}
+        return {"run_id": run_id, "veredicto": run["veredicto"], "huella_sha256": run["huella_sha256"],
+                "pdf_sha256": run["pdf_sha256"], "incumplimientos": resumen.get("incumplimientos"),
+                "advertencias": resumen.get("advertencias")}
     pr = dict(db.execute(text("SELECT * FROM audit_projects WHERE id = :i"), {"i": run["project_id"]}).mappings().first())
 
-    db.execute(text("UPDATE audit_runs SET estado='ejecutando' WHERE id=:i"), {"i": run_id})
+    db.execute(text("DELETE FROM audit_findings WHERE run_id = :i"), {"i": run_id})
+    db.execute(text("UPDATE audit_runs SET estado='ejecutando', error=NULL, completado_en=NULL WHERE id=:i"),
+               {"i": run_id})
     db.execute(text("UPDATE audit_projects SET estado='auditando' WHERE id=:i"), {"i": pr["id"]})
     db.commit()
     try:

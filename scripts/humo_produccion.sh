@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ═══════════════════════════════════════════════════════════════
-# Aquality — Prueba de humo del despliegue de producción (F1 + F2)
+# Aquality — Prueba de humo del despliegue de producción (F1 + F2 + F3)
 # ═══════════════════════════════════════════════════════════════
 # Recorre el criterio "Hecho cuando" de F1 y F2 contra un despliegue vivo,
 # por el mismo dominio que usará el navegador (Caddy):
@@ -9,8 +9,9 @@
 #   3. login con un usuario real (cookies httpOnly)
 #   4. tesela de Martin por /tiles con la sesión, con datos de una red
 #      importada; una tabla que Martin no publica responde 404 (F2)
-#   5. auditoría de epanet/ejemplos/proyecto_nuevo_epsg9377.inp → APROBADO
-#   6. reporte semanal generado y descargable
+#   5. auditoría de epanet/ejemplos/proyecto_nuevo_epsg9377.inp → APROBADO,
+#      y su tarea registrada en tareas_async como COMPLETED (F3)
+#   6. reporte semanal generado y descargable (tarea COMPLETED, F3)
 #   7. cerrar sesión revoca el token: la misma petición responde 401 (F2)
 #   8. opcional (HUMO_BLOQUEO=1): 10 logins fallidos → 429 con Retry-After.
 #      Va al final porque deja bloqueada la IP del humo LOGIN_BLOQUEO_MINUTOS
@@ -85,8 +86,10 @@ ok "Martin solo publica las vistas de teselas (tabla nodos: 404)"
 pid=$("${CURL[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/auditoria/proyectos" \
   -F "nombre=Humo F1 $(date +%Y%m%d-%H%M%S)" -F "tipo=diseno_nuevo" -F "poblacion_diseno=2900" \
   -F "file=@$INP;type=text/plain" | json 'd["id"]') || falla "no se pudo crear el proyecto de auditoría"
-run=$("${CURL[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/auditoria/proyectos/$pid/ejecutar" \
-  | json 'd["run_id"]') || falla "no se pudo lanzar la auditoría"
+lanzada=$("${CURL[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/auditoria/proyectos/$pid/ejecutar") \
+  || falla "no se pudo lanzar la auditoría"
+run=$(echo "$lanzada" | json 'd["run_id"]')
+tarea_aud=$(echo "$lanzada" | json 'd["task_id"]')
 
 veredicto=""
 for _ in $(seq 1 "$ESPERA_S"); do
@@ -102,6 +105,14 @@ done
 "${CURL[@]}" "${AUTH[@]}" -o /dev/null "$BASE_URL/api/v1/auditoria/proyectos/$pid/dictamen.pdf" \
   || falla "dictamen PDF no disponible"
 ok "auditoría $run del proyecto $pid: APROBADO, dictamen PDF disponible"
+for _ in $(seq 1 15); do  # on_success escribe justo después de cerrar el run
+  seguimiento=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/tareas/$tarea_aud" \
+    | json '"%s/%s" % (d["estado_db"], d["intentos"])')
+  [[ "$seguimiento" == COMPLETED/* ]] && break
+  sleep 1
+done
+[[ "$seguimiento" == "COMPLETED/1" ]] || falla "tarea de auditoría $tarea_aud: $seguimiento (se esperaba COMPLETED/1)"
+ok "tarea de auditoría registrada: COMPLETED en 1 intento (F3)"
 
 # ── 5. Reporte semanal ────────────────────────────────────────
 tarea=$("${CURL[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/reportes/semanal?municipio=$RED" \
@@ -113,6 +124,12 @@ for _ in $(seq 1 "$ESPERA_S"); do
   sleep 1
 done
 [[ "$estado" == "SUCCESS" ]] || falla "reporte $tarea: $estado"
+for _ in $(seq 1 15); do
+  estado_db=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/tareas/$tarea" | json 'd["estado_db"]')
+  [[ "$estado_db" == "COMPLETED" ]] && break
+  sleep 1
+done
+[[ "$estado_db" == "COMPLETED" ]] || falla "reporte $tarea: tareas_async=$estado_db (se esperaba COMPLETED)"
 rid=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/reportes/historial" \
   | json 'd["datos"][0]["id"]') \
   || falla "historial de reportes vacío"

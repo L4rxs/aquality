@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 # 2. TAREA: Agregar + Fusionar + Alertas por Desviación
 # =============================================================================
 
-@shared_task(queue="general", name="api.tasks.telemetry_tasks.agregar_fusionar_telemetria")
+@shared_task(name="api.tasks.telemetry_tasks.agregar_fusionar_telemetria")
 def agregar_fusionar_telemetria():
     """
     Pipeline periódico (cada 5 min vía Celery Beat):
@@ -165,7 +165,7 @@ def agregar_fusionar_telemetria():
 # 3. TAREA: Limpieza de datos crudos (retención 7 días)
 # =============================================================================
 
-@shared_task(queue="general", name="api.tasks.telemetry_tasks.limpiar_telemetria_raw")
+@shared_task(name="api.tasks.telemetry_tasks.limpiar_telemetria_raw")
 def limpiar_telemetria_raw():
     """
     Elimina registros de telemetria_raw con más de 7 días de antigüedad.

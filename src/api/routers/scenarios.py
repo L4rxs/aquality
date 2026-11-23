@@ -602,31 +602,24 @@ def simular_escenario(
 
     # Disparar tarea en Celery
     try:
-        from core.celery_app import celery_app
-        
-        # 7.5-hardening: Migración a Celery y tabla tareas_async
-        task = celery_app.send_task(
-            "api.tasks.scenarios.run_scenario_simulation",
+        from core.tareas import encolar
+
+        # F3: registro en tareas_async antes de enviar; la cola la decide task_routes
+        task_id = encolar(
+            db, "api.tasks.scenarios.run_scenario_simulation",
+            tipo="escenario", referencia_id=escenario_id, municipio_id=esc[2],
             kwargs={
                 "escenario_id": escenario_id,
                 "municipio_id": esc[2],
                 "municipio_codigo": esc[3],
                 "usuario_id": current_user["id"],
             },
-            queue="simulacion_interactiva"
         )
-        
-        # Registrar en tareas_async
-        db.execute(text("""
-            INSERT INTO tareas_async (id, tipo_tarea, referencia_id, municipio_id, estado)
-            VALUES (:id, 'escenario', :ref, :mun, 'PENDIENTE')
-        """), {"id": task.id, "ref": escenario_id, "mun": esc[2]})
-        db.commit()
 
         logger.info(
             "Simulación encolada en Celery: escenario_id=%d task_id=%s municipio=%s usuario=%s",
             escenario_id,
-            task.id,
+            task_id,
             esc[3],
             current_user.get("username"),
         )
@@ -657,10 +650,10 @@ def simular_escenario(
             "mensaje": "Simulación iniciada en background",
             "escenario_id": escenario_id,
             "estado": "simulando",
-            "task_id": task.id,
-            "status_url": f"/api/v1/tareas/{task.id}",
+            "task_id": task_id,
+            "status_url": f"/api/v1/tareas/{task_id}",
             "estimated_seconds": 900,
-            "proximo_paso": f"Consultar GET /api/v1/tareas/{task.id} en ~2-5 minutos",
+            "proximo_paso": f"Consultar GET /api/v1/tareas/{task_id} en ~2-5 minutos",
         },
     )
 

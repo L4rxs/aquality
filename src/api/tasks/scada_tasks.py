@@ -39,12 +39,7 @@ if ":" in INP_DIR:
 UMBRAL_RIESGO_MCA = -10.0
 
 
-@shared_task(
-    name="api.tasks.scada_tasks.simular_antes_de_operar",
-    queue="simulacion_interactiva",
-    soft_time_limit=120,
-    time_limit=180,
-)
+@shared_task(name="api.tasks.scada_tasks.simular_antes_de_operar")
 def simular_antes_de_operar(
     comando_id: int,
     valvula_id: str,

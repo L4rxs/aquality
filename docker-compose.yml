@@ -41,6 +41,7 @@ services:
       - ./sql/021_auditoria_proyectos.sql:/docker-entrypoint-initdb.d/021_auditoria.sql:ro
       - ./sql/022_confirmar_reglas_auditoria.sql:/docker-entrypoint-initdb.d/022_confirmar_reglas.sql:ro
       - ./sql/023_bitacora_accesos.sql:/docker-entrypoint-initdb.d/023_bitacora_accesos.sql:ro
+      - ./sql/024_tareas_rastreadas.sql:/docker-entrypoint-initdb.d/024_tareas_rastreadas.sql:ro
     env_file: .env
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-bluemetrics}

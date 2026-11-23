@@ -177,7 +177,7 @@ class TestRedesUploadInp:
             def __init__(self):
                 self.id = uuid.uuid4().hex
             
-        def mock_send_task(name, kwargs, queue):
+        def mock_send_task(name, args=None, kwargs=None, **_opts):
             captured_kwargs.update(kwargs)
             captured_kwargs["task_name"] = name
             return MockTask()

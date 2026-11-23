@@ -17,7 +17,7 @@ from api.core.database import SessionLocal
 logger = logging.getLogger(__name__)
 
 
-@shared_task(queue='general')
+@shared_task(name="api.tasks.balance_tasks.calcular_balance_hidrico")
 def calcular_balance_hidrico():
     """
     Calcula el balance hídrico (IANC) para TODOS los municipios activos.

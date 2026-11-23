@@ -9,7 +9,7 @@ from api.core.alerts import alert_sender, AlertSeverity
 logger = structlog.get_logger("api.tasks.observability")
 
 
-@shared_task(name="observability.check_system_health", queue="general")
+@shared_task(name="observability.check_system_health")
 def check_system_health():
     """
     Verifica la salud del sistema y envía alertas si hay problemas.

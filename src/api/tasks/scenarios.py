@@ -45,7 +45,7 @@ if ":" in INP_DIR:
 # ─── Punto de entrada Celery ─────────────────────────────────────────────────
 
 
-@shared_task(name="api.tasks.scenarios.run_scenario_simulation", queue="simulacion_interactiva")
+@shared_task(name="api.tasks.scenarios.run_scenario_simulation")
 def run_scenario_simulation(
     escenario_id: int,
     municipio_id: int,

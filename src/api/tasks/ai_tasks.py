@@ -131,7 +131,7 @@ def _preparar_dataset_global() -> dict:
     }
 
 
-@shared_task(queue='general')
+@shared_task(name="api.tasks.ai_tasks.entrenar_nhits")
 def entrenar_nhits() -> str:
     """
     Entrena un modelo N-HiTS global para toda la red.
@@ -235,7 +235,7 @@ def _clasificar_anomalia_stumpy(presion_actual: float, demanda_actual: float, de
             "accion_sugerida": "Monitorear. Si persiste 3+ horas, escalar a ingeniero.",
         }
 
-@shared_task(queue='general')
+@shared_task(name="api.tasks.ai_tasks.detectar_anomalias_stumpy")
 def detectar_anomalias_stumpy() -> str:
     """
     Detecta anomalías en presión usando Matrix Profile (STUMPY).

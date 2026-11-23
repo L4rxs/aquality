@@ -80,9 +80,11 @@ class TestColasSeparadas:
 
     def test_beat_wntr_va_a_batch(self):
         sched = celery_app.conf.beat_schedule
-        assert sched["simulate-every-hour"]["options"]["queue"] == QUEUE_SIM_BATCH
-        assert sched["calidad-agua"]["options"]["queue"] == QUEUE_SIM_BATCH
+        for clave in ("simulate-every-hour", "calidad-agua"):
+            ruta = celery_app.amqp.router.route({}, sched[clave]["task"])
+            assert ruta["queue"].name == QUEUE_SIM_BATCH, clave
 
     def test_ninguna_tarea_periodica_usa_la_cola_interactiva(self):
         for nombre, cfg in celery_app.conf.beat_schedule.items():
-            assert cfg.get("options", {}).get("queue") != QUEUE_SIM_INTERACTIVA, nombre
+            ruta = celery_app.amqp.router.route({}, cfg["task"])
+            assert ruta["queue"].name != QUEUE_SIM_INTERACTIVA, nombre

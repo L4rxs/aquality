@@ -151,9 +151,14 @@ class TestEndpointsReportes:
                             lambda name, args=None, **kw: enviados.append((name, args)) or SimpleNamespace(id="t-rep-test"))
         assert client.get("/api/v1/reportes/historial", headers=_auth(ingeniero_token)).status_code == 200
         r = client.post("/api/v1/reportes/semanal", params={"municipio": RED}, headers=_auth(ingeniero_token))
-        assert r.status_code == 202 and r.json()["task_id"] == "t-rep-test"
+        assert r.status_code == 202
+        # F3: la API genera el task_id y registra la tarea ANTES de enviarla
+        task_id = r.json()["task_id"]
         assert enviados == [("api.tasks.report_tasks.generar_pdf_semanal", [RED])]
-        db.execute(text("DELETE FROM tareas_async WHERE id='t-rep-test'"))
+        fila = db.execute(text("SELECT estado, tipo_tarea, limite_s FROM tareas_async WHERE id = :t"),
+                          {"t": task_id}).fetchone()
+        assert fila is not None and fila[0] == "PENDIENTE" and fila[1] == "reporte_pdf" and fila[2] > 0
+        db.execute(text("DELETE FROM tareas_async WHERE id = :t"), {"t": task_id})
         db.commit()
 
     def test_cuadrilla_no_accede(self, client, operador_token):

@@ -29,7 +29,7 @@ def obtener_ruta_inp(municipio_codigo: str) -> str:
             return os.path.join(carpeta, nombre)
     return None
 
-@shared_task(name="api.tasks.quality_tasks.simular_calidad_agua", queue="simulacion_batch")
+@shared_task(name="api.tasks.quality_tasks.simular_calidad_agua")
 def simular_calidad_agua():
     import wntr
     ts = datetime.now(timezone.utc)

@@ -167,7 +167,7 @@ def confirmar_empalmes(pid: int, body: EmpalmesIn, db: Session = Depends(get_db)
 
 @router.post("/proyectos/{pid}/ejecutar", status_code=202)
 def ejecutar(pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_EDICION))):
-    from core.celery_app import QUEUE_AUDITORIA, celery_app
+    from core.tareas import encolar
 
     p = _proyecto(db, pid)
     if p["estado"] == "auditando":
@@ -177,12 +177,19 @@ def ejecutar(pid: int, db: Session = Depends(get_db), current_user: dict = Depen
     run_id = db.execute(text("""
         INSERT INTO audit_runs (project_id, estado, iniciado_por) VALUES (:p, 'pendiente', :u) RETURNING id
     """), {"p": pid, "u": current_user["id"]}).scalar()
-    db.commit()
-    task = celery_app.send_task("api.tasks.auditoria_tasks.ejecutar_auditoria_task", args=[run_id],
-                                queue=QUEUE_AUDITORIA)
-    db.execute(text("UPDATE audit_runs SET task_id = :t WHERE id = :i"), {"t": task.id, "i": run_id})
-    db.commit()
-    return {"project_id": pid, "run_id": run_id, "task_id": task.id}
+
+    def _vincular(task_id: str) -> None:
+        db.execute(text("UPDATE audit_runs SET task_id = :t WHERE id = :i"), {"t": task_id, "i": run_id})
+
+    # F3: el run, su task_id y el registro en tareas_async se confirman juntos
+    # antes de enviar la tarea (la limpieza los encuentra si el worker muere).
+    try:
+        task_id = encolar(db, "api.tasks.auditoria_tasks.ejecutar_auditoria_task",
+                          tipo="auditoria", referencia_id=run_id, municipio_id=p.get("target_municipio_id"),
+                          args=[run_id], antes_de_enviar=_vincular)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="No se pudo encolar la auditoría; intente de nuevo") from exc
+    return {"project_id": pid, "run_id": run_id, "task_id": task_id}
 
 
 @router.get("/proyectos/{pid}/auditorias/{run_id}")

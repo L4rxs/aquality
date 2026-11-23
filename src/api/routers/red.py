@@ -153,14 +153,13 @@ def post_recalcular_confianza(
 ):
     """Niveles inmediatos (SQL) y banda Monte Carlo encolada en simulacion_batch."""
     from api.services.confianza import recalcular_niveles
-    from core.celery_app import celery_app, QUEUE_SIM_BATCH
+    from core.celery_app import celery_app
 
     if not db.execute(text("SELECT 1 FROM municipios WHERE id = :m"), {"m": municipio_id}).fetchone():
         raise HTTPException(status_code=404, detail="Red hidráulica no encontrada")
     conteo = recalcular_niveles(db, municipio_id)
     task = celery_app.send_task(
-        "api.tasks.confianza_tasks.recalcular_confianza_task",
-        args=[municipio_id], queue=QUEUE_SIM_BATCH,
+        "api.tasks.confianza_tasks.recalcular_confianza_task", args=[municipio_id],
     )
     return {"municipio_id": municipio_id, "conteo": conteo, "banda_task_id": task.id}
 

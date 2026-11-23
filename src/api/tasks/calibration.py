@@ -43,8 +43,9 @@ if ":" in INP_BACKUP_DIR:
 
 # ─── Punto de entrada Celery ──────────────────────────────────────────────────
 
-@shared_task(name="api.tasks.calibration.run_calibration_pipeline", queue="simulacion_interactiva")
+@shared_task(name="api.tasks.calibration.run_calibration_pipeline", bind=True)
 def run_calibration_pipeline(
+    self,
     temp_path: str,
     municipio_id: int,
     municipio_codigo: str,
@@ -64,8 +65,22 @@ def run_calibration_pipeline(
     """
     db: Session = SessionLocal()
     calibracion_id: Optional[int] = None
+    # F3: con task_acks_late, Celery reentrega la tarea si el worker muere. El
+    # task_id liga la tarea a UNA calibración: una reentrega reutiliza su fila
+    # (no duplica) y, si ya había terminado, no se repite.
+    task_id: Optional[str] = getattr(self.request, "id", None)
 
     try:
+        if task_id:
+            previa = db.execute(
+                text("SELECT id, estado FROM calibraciones WHERE task_id = :t"), {"t": task_id}
+            ).fetchone()
+            if previa and previa[1] not in ("ejecutando", "error"):
+                logger.info("[CAL] La tarea %s ya terminó (calibración %s, %s)", task_id, previa[0], previa[1])
+                return {"estado": previa[1], "calibracion_id": previa[0],
+                        "requiere_aprobacion": previa[1] in ESTADOS_APROBABLES,
+                        "mensaje": "Esta calibración ya había terminado; no se repite."}
+
         # ══════════════════════════════════════════════════════════════════════
         # ETAPA 1 — Ingesta y validación del CSV
         # ══════════════════════════════════════════════════════════════════════
@@ -149,12 +164,16 @@ def run_calibration_pipeline(
             text("""
                 INSERT INTO calibraciones (
                     municipio_id, periodo_mes, periodo_ano, estado,
-                    archivo_inp_anterior, inp_base_sha256, ejecutado_por
-                ) VALUES (:mun, :mes, :ano, 'ejecutando', :activo, :sha, :usr)
+                    archivo_inp_anterior, inp_base_sha256, ejecutado_por, task_id
+                ) VALUES (:mun, :mes, :ano, 'ejecutando', :activo, :sha, :usr, :tid)
+                ON CONFLICT (task_id) WHERE task_id IS NOT NULL DO UPDATE SET
+                    estado = 'ejecutando', completado_en = NULL,
+                    archivo_inp_anterior = EXCLUDED.archivo_inp_anterior,
+                    inp_base_sha256 = EXCLUDED.inp_base_sha256
                 RETURNING id
             """),
             {"mun": municipio_id, "mes": periodo_mes, "ano": periodo_ano,
-             "activo": ruta_inp, "sha": base_sha, "usr": usuario_id},
+             "activo": ruta_inp, "sha": base_sha, "usr": usuario_id, "tid": task_id},
         ).scalar()
         db.commit()
 

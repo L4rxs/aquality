@@ -20,7 +20,8 @@ def get_task_status(
     Consulta estado de una tarea asíncrona por su task_id.
     Retorna información fusionada desde Celery y PostgreSQL.
     """
-    row = db.execute(text("SELECT estado, resultado, error, creado_en FROM tareas_async WHERE id=:id"), {"id": task_id}).fetchone()
+    row = db.execute(text("SELECT estado, resultado, error, creado_en, intentos FROM tareas_async WHERE id=:id"),
+                     {"id": task_id}).fetchone()
 
     estado_db = row[0] if row else None
 
@@ -45,6 +46,14 @@ def get_task_status(
         error = row[2] if row else None
         progress = 0
 
+    # F3: la base manda cuando ya cerró la tarea. Si el worker murió, Celery
+    # se queda en STARTED; la limpieza periódica (o el límite de reentregas)
+    # deja el registro en FAILED con el motivo, y eso es lo que se informa.
+    if estado_db == 'FAILED' and state not in ('SUCCESS', 'FAILURE'):
+        state, error = 'FAILURE', row[2]
+    elif estado_db == 'COMPLETED' and state in ('PENDING', 'STARTED', 'RETRY'):
+        state, result = 'SUCCESS', row[1]
+
     return {
         "task_id": task_id,
         "state": state,
@@ -52,5 +61,6 @@ def get_task_status(
         "error": error,
         "progress": progress,
         "started_at": row[3].isoformat() if row and row[3] else None,
-        "estado_db": estado_db
+        "estado_db": estado_db,
+        "intentos": row[4] if row else None,
     }

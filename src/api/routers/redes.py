@@ -123,10 +123,12 @@ async def upload_inp(
         db.commit()
 
     # Lanzar pipeline en Celery
-    from core.celery_app import celery_app
-    
-    task = celery_app.send_task(
-        "api.tasks.redes_tasks.run_red_upload_pipeline",
+    from core.tareas import encolar
+
+    # F3: registro en tareas_async antes de enviar; la cola la decide task_routes
+    task_id = encolar(
+        db, "api.tasks.redes_tasks.run_red_upload_pipeline",
+        tipo="upload_red", referencia_id=municipio_id, municipio_id=municipio_id,
         kwargs={
             "inp_path": str(target_path),
             "municipio_id": municipio_id,
@@ -134,16 +136,9 @@ async def upload_inp(
             "activar_ia": activar_ia,
             "usuario_id": current_user["id"],
         },
-        queue="simulacion_interactiva"
     )
-    
-    db.execute(text("""
-        INSERT INTO tareas_async (id, tipo_tarea, referencia_id, municipio_id, estado)
-        VALUES (:id, 'upload_red', :ref, :mun, 'PENDING')
-    """), {"id": task.id, "ref": municipio_id, "mun": municipio_id})
-    db.commit()
 
-    logger.info(f"Pipeline upload_red encolado: task_id={task.id} municipio={codigo_red}")
+    logger.info(f"Pipeline upload_red encolado: task_id={task_id} municipio={codigo_red}")
 
     return JSONResponse(
         status_code=202,
@@ -151,7 +146,7 @@ async def upload_inp(
             "mensaje": "Archivo recibido. Pipeline de carga y simulación iniciado.",
             "archivo": file.filename,
             "codigo_red": codigo_red,
-            "task_id": task.id,
-            "status_url": f"/api/v1/tareas/{task.id}"
+            "task_id": task_id,
+            "status_url": f"/api/v1/tareas/{task_id}"
         },
     )

@@ -60,4 +60,6 @@ class TestConcurrenciaINP:
         routes = celery_app.conf.task_routes
         # Verificar que existe enrutamiento para simulación
         assert any('simulation_tasks' in k for k in routes), "Falta ruta para simulation_tasks"
-        assert routes['tasks.simulation_tasks.*']['queue'] == 'simulacion_batch', "Ruta incorrecta"
+        for tarea in ('tasks.simulation_tasks.simulate_municipio_task',
+                      'tasks.simulation_tasks.simulate_all_municipios_task'):
+            assert celery_app.amqp.router.route({}, tarea)['queue'].name == 'simulacion_batch', tarea

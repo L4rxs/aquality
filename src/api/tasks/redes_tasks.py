@@ -11,7 +11,7 @@ from src.epanet.simulator import simulate_municipio
 
 logger = logging.getLogger(__name__)
 
-@shared_task(name="api.tasks.redes_tasks.run_red_upload_pipeline", bind=True, queue="simulacion_interactiva")
+@shared_task(name="api.tasks.redes_tasks.run_red_upload_pipeline", bind=True)
 def run_red_upload_pipeline(
     self,
     inp_path: str,

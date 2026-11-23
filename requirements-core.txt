@@ -26,6 +26,8 @@ python-multipart>=0.0.18,<0.1
 
 # Tareas en segundo plano
 celery[redis]>=5.3.0
+# Monitoreo de Celery (F3): servicio `flower` del perfil `monitoreo`; expone /metrics para Prometheus
+flower==2.0.1
 redis>=5.0.0
 
 # Seguridad (JWT y hashing)

@@ -35,17 +35,13 @@ def trigger_reporte_semanal(
     if not mun:
         raise HTTPException(404, "Red hidráulica no encontrada")
 
-    from core.celery_app import celery_app
-    task = celery_app.send_task("api.tasks.report_tasks.generar_pdf_semanal", args=[municipio], queue="general")
-    db.execute(text("""
-        INSERT INTO tareas_async (id, tipo_tarea, referencia_id, municipio_id, estado)
-        VALUES (:id, 'reporte_pdf', :ref, :mun, 'PENDIENTE')
-    """), {"id": task.id, "ref": mun[0], "mun": mun[0]})
-    db.commit()
+    from core.tareas import encolar
+    task_id = encolar(db, "api.tasks.report_tasks.generar_pdf_semanal",
+                      tipo="reporte_pdf", referencia_id=mun[0], municipio_id=mun[0], args=[municipio])
     return JSONResponse(status_code=202, content={
         "mensaje": f"Generando el reporte de {municipio}.",
-        "task_id": task.id,
-        "status_url": f"/api/v1/tareas/{task.id}",
+        "task_id": task_id,
+        "status_url": f"/api/v1/tareas/{task_id}",
     })
 
 

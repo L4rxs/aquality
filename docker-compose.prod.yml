@@ -48,6 +48,8 @@ x-entorno-backend: &entorno-backend
   TZ: America/Bogota
   MUNICIPIOS: ${MUNICIPIOS:-cerete}
   ML_HABILITADO: ${ML_HABILITADO:-false}
+  # Celery (F3): reentregas si un worker muere a mitad de una tarea
+  CELERY_MAX_REENTREGAS: ${CELERY_MAX_REENTREGAS:-2}
   # URL pública con la que se arma el QR de verificación de los dictámenes
   PUBLIC_API_URL: ${PUBLIC_URL:-https://localhost}
   # Mismo origen detrás de Caddy
@@ -191,6 +193,7 @@ services:
       celery -A core.celery_app worker
       --queues=simulacion_batch,simulacion
       --concurrency=1 --loglevel=info
+      --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-1500000}
     environment:
       <<: *entorno-backend
     volumes: *volumenes-backend
@@ -209,6 +212,7 @@ services:
       celery -A core.celery_app worker
       --queues=simulacion_interactiva
       --concurrency=1 --loglevel=info
+      --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-1500000}
     environment:
       <<: *entorno-backend
     volumes: *volumenes-backend
@@ -227,6 +231,7 @@ services:
       celery -A core.celery_app worker
       --queues=auditoria
       --concurrency=1 --loglevel=info
+      --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-1500000}
     environment:
       <<: *entorno-backend
     volumes: *volumenes-backend
@@ -256,6 +261,36 @@ services:
     deploy:
       resources:
         limits: { memory: 4G, cpus: "2.0" }
+    logging: *logs
+
+  # ── FLOWER (monitoreo de Celery, opcional: perfil `monitoreo`) ──
+  # Activar con --profile monitoreo y FLOWER_BASIC_AUTH=usuario:clave en .env.
+  # Solo en 127.0.0.1 (túnel SSH). La interfaz y su API exigen la clave;
+  # /metrics (Prometheus) y /healthcheck responden sin ella (así es Flower
+  # 2.0), por eso el puerto nunca se publica fuera ni pasa por Caddy.
+  # Sin FLOWER_BASIC_AUTH no arranca.
+  flower:
+    <<: *imagen-api
+    profiles: ["monitoreo"]
+    restart: always
+    command:
+      - sh
+      - -c
+      - >-
+        test -n "$$FLOWER_BASIC_AUTH" || { echo "Definir FLOWER_BASIC_AUTH=usuario:clave"; exit 1; };
+        exec celery -A core.celery_app flower --port=5555 --basic-auth="$$FLOWER_BASIC_AUTH"
+        --persistent=False --purge_offline_workers=600
+    environment:
+      <<: *entorno-backend
+      FLOWER_BASIC_AUTH: ${FLOWER_BASIC_AUTH:-}
+    ports:
+      - "127.0.0.1:5555:5555"
+    depends_on: *depende-de-init
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits: { memory: 256M, cpus: "0.25" }
     logging: *logs
 
   # ── CELERY BEAT (planificador) ──────────────────────────────

@@ -3,7 +3,7 @@ from sqlalchemy import text
 from core.celery_app import celery_app
 from api.core.database import SessionLocal
 
-@celery_app.task(name="api.tasks.bi_maintenance_tasks.vacuum_analyze_bi", queue="general")
+@celery_app.task(name="api.tasks.bi_maintenance_tasks.vacuum_analyze_bi")
 def vacuum_analyze_bi():
     """VACUUM ANALYZE de vistas materializadas (semanal)."""
     vistas = [

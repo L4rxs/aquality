@@ -273,29 +273,23 @@ async def upload_csv_facturacion(
     # ------------------------------------------------------------------
     # 8. Lanzar pipeline en Celery (Fase 7.5b)
     # ------------------------------------------------------------------
-    from core.celery_app import celery_app
-    
-    # 7.5-hardening: Migración a Celery y tabla tareas_async
-    task = celery_app.send_task(
-        "api.tasks.calibration.run_calibration_pipeline",
+    from core.tareas import encolar
+
+    # F3: registro en tareas_async antes de enviar; la cola la decide task_routes
+    task_id = encolar(
+        db, "api.tasks.calibration.run_calibration_pipeline",
+        tipo="calibracion", referencia_id=municipio_id, municipio_id=municipio_id,
         kwargs={
             "temp_path": temp_path,
             "municipio_id": municipio_id,
             "municipio_codigo": municipio_codigo,
             "usuario_id": current_user["id"],
         },
-        queue="simulacion_interactiva"
     )
-    
-    db.execute(text("""
-        INSERT INTO tareas_async (id, tipo_tarea, referencia_id, municipio_id, estado)
-        VALUES (:id, 'calibracion', :ref, :mun, 'PENDIENTE')
-    """), {"id": task.id, "ref": municipio_id, "mun": municipio_id})
-    db.commit()
 
     logger.info(
         "Pipeline calibración encolado en Celery: task_id=%s municipio=%s usuario_id=%s",
-        task.id,
+        task_id,
         municipio_codigo,
         current_user["id"],
     )
@@ -312,10 +306,10 @@ async def upload_csv_facturacion(
             "registros": filas_limpias,
             "filas_descartadas": filas_originales - filas_limpias,
             "municipio": municipio_codigo,
-            "task_id": task.id,
-            "status_url": f"/api/v1/tareas/{task.id}",
+            "task_id": task_id,
+            "status_url": f"/api/v1/tareas/{task_id}",
             "estimated_seconds": 600,
-            "proximo_paso": f"Consultar estado en /api/v1/tareas/{task.id}",
+            "proximo_paso": f"Consultar estado en /api/v1/tareas/{task_id}",
             "nota": "La calibración tarda ~5-10 minutos dependiendo del tamaño del CSV",
         },
     )
@@ -614,14 +608,12 @@ def aprobar_calibracion_endpoint(
 
     # Refrescar resultados con el nuevo modelo activo (cola interactiva)
     try:
-        from core.celery_app import celery_app, QUEUE_SIM_INTERACTIVA
+        from core.celery_app import celery_app
         municipio_id = db.execute(
             text("SELECT municipio_id FROM calibraciones WHERE id = :id"), {"id": calibracion_id}
         ).scalar()
         task = celery_app.send_task(
-            "tasks.simulation_tasks.simulate_municipio_task",
-            args=[municipio_id],
-            queue=QUEUE_SIM_INTERACTIVA,
+            "tasks.simulation_tasks.simular_red_interactiva", args=[municipio_id],
         )
         resultado["simulacion_task_id"] = task.id
     except Exception as exc:  # broker caído: la aprobación ya quedó registrada

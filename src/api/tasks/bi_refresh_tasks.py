@@ -13,7 +13,7 @@ VISTAS_MATERIALIZADAS = [
     "mv_riesgo_tuberias",
 ]
 
-@celery_app.task(name="api.tasks.bi_refresh_tasks.refrescar_vistas_bi", queue="general")
+@celery_app.task(name="api.tasks.bi_refresh_tasks.refrescar_vistas_bi")
 def refrescar_vistas_bi():
     """Refresca todas las vistas materializadas de BI."""
     resultados = []
