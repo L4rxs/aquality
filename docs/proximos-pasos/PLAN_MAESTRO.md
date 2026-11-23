@@ -1,0 +1,444 @@
+# Aquality: plan maestro post-piloto
+
+> **Para cualquier agente (Claude u otro) que abra un chat nuevo:** este archivo es la fuente de verdad de lo que sigue. Haz esto:
+> 1. Lee la sección 1 (reglas) y la tabla de estado de la sección 2.
+> 2. Toma **la primera fase en estado `pendiente` cuyas dependencias estén `hecha`**, salvo que el usuario pida otra.
+> 3. Trabaja solo en esa fase, en su propia rama.
+> 4. Al terminar, actualiza la tabla de estado y el registro de la sección 5 **en este mismo archivo**, y haz commit y push.
+>
+> Una fase está pensada para caber en un chat. Si no cabe, termínala parcialmente, déjala `en curso` y escribe en el registro qué falta exactamente.
+
+**Origen:** auditoría técnica del 23-nov-2026, hecha después de la Semana 4 (rama `feat/semana4-alistamiento-piloto`, commit `570c8d8`). Calificación de partida por capa:
+
+| Capa | Nota inicial |
+|---|---|
+| Backend / API | 70 % |
+| Motor hidráulico / auditoría | 76 % |
+| Base de datos / GIS | 60 % |
+| IA / analítica | 30 % |
+| Frontend / UX | 68 % |
+| Infraestructura / DevOps | 38 % |
+
+**Meta:** que el código quede listo para instalarse en un servidor propio de un operador y en una nube con varias alcaldías, **sin bifurcar el código**. La nota final no depende solo del código: hacen falta datos reales (telemetría, campaña de manómetros, calibración aprobada). Ver la fase F17.
+
+---
+
+## 1. Reglas que aplican a todas las fases
+
+### 1.1 Arquitectura (no negociables)
+- **SQLAlchemy Core síncrono con `text()` y parámetros en diccionario.** Nada de ORM declarativo ni de SQL con f-strings que lleven datos del usuario.
+- **`require_role([...])` en todo endpoint** que no sea explícitamente público. Los públicos son solo estos: `/health`, `/auth/login` y `/auditoria/verificar/{huella}`.
+- **Cero datos inventados.** Sin datos se muestra "Sin datos", nunca 0 ni un valor de ejemplo. Una estimación se rotula como estimación.
+- **`DESIGN.md` estricto:**
+  - el color solo aparece en estados anormales;
+  - doble codificación con forma (■ alarma, ▲ advertencia);
+  - objetivos táctiles de 44 px;
+  - tokens de color, nunca valores sueltos.
+- **`red_activa.inp` solo cambia por una aprobación humana registrada.** Hay un test de sesión en `tests/conftest.py` que lo vigila: no lo desactives.
+
+### 1.2 Decisiones de producto ya tomadas
+- **Se elimina el motor WASM (`epanet-js`) y no habrá modo offline en campo (sin PWA).** El modelo de trabajo es este:
+  - la **oficina** (un operador o ingeniero) prepara la visita;
+  - la cuadrilla sale sabiendo qué medir y dónde;
+  - la lectura se registra en línea desde `/campo`, o la transcribe el operador de oficina.
+  - Todo cálculo hidráulico vive en el backend (WNTR). Ver F4 y F16.
+- **Nombres en español en el dominio:**
+  - `municipios` → `redes` y `municipio_id` → `red_id`;
+  - las tablas `audit_*` → `auditoria_*`;
+  - nada de `network_id` ni de spanglish nuevo.
+  - El renombre se hace **una sola vez**, en F13, después de Alembic (F9). **Antes de F13 no introduzcas nombres nuevos con `municipio`**. Si creas algo nuevo, usa `red`; si tocas algo existente, deja el nombre como está hasta F13.
+- **Telecontrol** es hoy un registro de órdenes, no una actuación física. Mientras no exista F18, en la interfaz se dice "Orden registrada", nunca "ejecutado en campo".
+
+### 1.3 Forma de trabajo
+- **No tocar `main`.**
+  - Cada fase va en su rama: `fase/FNN-nombre-corto`.
+  - La rama sale de **la rama de la última fase `hecha`** (ver la columna "Rama" de la tabla). La primera sale de `feat/semana4-alistamiento-piloto`.
+- **No crear PR** salvo que el usuario lo pida.
+- **Commits:**
+  - en español, del tipo `tipo(ámbito): resumen`;
+  - sin identificadores de modelos de IA;
+  - terminan con las líneas de atribución que indique el entorno.
+- **Archivos del frontend con fin de línea CRLF:** al editarlos se conserva CRLF. Revisa con `file ruta` antes de editar.
+- **Antes de cerrar una fase deben quedar en verde:**
+  - `pytest tests/` completo;
+  - `npm run lint` y `npm run build` en `frontend/blue360platform`;
+  - los E2E (`npx playwright test --trace off`, con `E2E_USER` y `E2E_PASSWORD` de una cuenta `ingeniero` local; nunca se escriben en el repositorio);
+  - el hash de `epanet/modelos/*/red_activa.inp` igual antes y después.
+- **Si una fase cambia el despliegue**, actualiza también la sección 0 de `docs/horizonte/ROADMAP_EVOLUCION.md`.
+- **No borres trabajo de otros.** Si encuentras cambios sin commit que no son tuyos, pregunta.
+
+### 1.4 Entorno local de pruebas (cloud sin Docker)
+- Postgres 16 + PostGIS en el puerto **5433**.
+  - Su directorio de datos debe vivir **fuera** de `/tmp/claude-0` (por ejemplo `/var/lib/postgresql/bmdata`), porque el entorno reinicia los permisos de `/tmp/claude-0` y eso tumba el servidor.
+- Redis en el puerto 6379.
+- API: `uvicorn api.main:app --port 8000` con `PYTHONPATH=src:.`.
+- Worker Celery con las colas `celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria`.
+- Frontend: `npm run build && npx next start -p 3002`.
+- Variables útiles: `DATABASE_URL`, `REDIS_URL`, `SECRET_KEY`, `INP_DIR`, `REPORTES_DIR`, `AUDIT_DIR`.
+- Si la base está vacía o desactualizada:
+  - aplica `sql/` en orden con `scripts/run-migrations.sh`, o después de F9 con `alembic upgrade head`;
+  - importa las redes (`epanet.importer.import_all()`);
+  - simula (`epanet.simulator.simulate_all(24)`);
+  - recalcula la confianza.
+
+---
+
+## 2. Estado de las fases
+
+Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
+
+| Fase | Tema | Depende de | Estado | Rama | Commit |
+|---|---|---|---|---|---|
+| F1 | Producción desplegable (imágenes, compose, configuración del frontend) | — | pendiente | | |
+| F2 | Seguridad de acceso | F1 | pendiente | | |
+| F3 | Celery robusto | F1 | pendiente | | |
+| F4 | Cierres en el backend y eliminación de WASM/PWA | F3 | pendiente | | |
+| F5 | Honestidad de la IA y umbrales únicos | F3 | pendiente | | |
+| F6 | Pantalla de calibración | F2 | pendiente | | |
+| F7 | Respaldos y restauración | F1 | pendiente | | |
+| F8 | Particionado y simulación incremental | F9 | pendiente | | |
+| F9 | Alembic (migraciones versionadas) | F1 | pendiente | | |
+| F10 | Capa de datos única (psycopg 3) | F9 | pendiente | | |
+| F11 | Repositorio de modelos y almacenamiento de objetos | F10 | pendiente | | |
+| F12 | Preparación de visitas de campo desde la oficina | F4 | pendiente | | |
+| F13 | Renombre `municipio` → `red`, organizaciones y RLS | F9, F10 | pendiente | | |
+| F14 | Pronóstico de demanda liviano | F5 | pendiente | | |
+| F15 | Detección de fugas por residuo y caudal nocturno | F14 + telemetría real | pendiente | | |
+| F16 | Calibración de rugosidad por grupos | F6, F11 | pendiente | | |
+| F17 | Validación con datos reales (no es código) | F6, F12 | pendiente | | |
+| F18 | Conector SCADA real (condicional) | F13 | pendiente | | |
+| F19 | TimescaleDB (condicional) | F8 + telemetría real | pendiente | | |
+
+**Orden sugerido:**
+
+| Paso | Fases | Objetivo |
+|---|---|---|
+| 1 | F1 → F2 → F3 → F7 | Producción segura |
+| 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
+| 3 | F9 → F10 → F8 → F11 → F13 | Base de datos y escala |
+| 4 | F14 → F16 → F15 | Analítica con datos reales |
+
+F18 y F19 solo si el negocio lo exige.
+
+---
+
+## 3. Fases
+
+Cada fase indica: **Objetivo**, **Por qué** (hallazgo de la auditoría), **Alcance**, **Fuera de alcance** y **Hecho cuando**.
+
+### F1. Producción desplegable
+**Por qué:** `docker-compose.prod.yml` no levanta hoy una plataforma funcional.
+
+**Alcance:**
+- **`Dockerfile.prod:79`:** copia `/frontend-build/dist`, que no existe (Next 16 con `output: "standalone"` genera `.next/standalone`). Hay que quitar la etapa del frontend de la imagen de la API: el frontend ya tiene su propio `frontend/blue360platform/Dockerfile`.
+- **Dependencias separadas:** `requirements-core.txt` (API), `requirements-sim.txt` (WNTR, networkx, pyproj, reportlab), `requirements-ml.txt` (IA) y `requirements-dev.txt` (pytest, httpx). `requirements.txt` queda como agregador para desarrollo.
+- **Imágenes:**
+  - `api`: sin PyTorch;
+  - `worker-sim`: para auditoría, simulación y reportes;
+  - `worker-ml`: opcional.
+- **Compose de producción:**
+  - agregar **Martin**, con la versión fijada (nada de `latest`);
+  - el worker ML va con un *profile* `ml`; si no se activa, el *beat* **no** programa tareas de la cola `ml`, para que no se acumulen en Redis;
+  - quitar `ghcr.io/tu-org/...` y usar un `IMAGE_REGISTRY` configurable;
+  - publicar `frontend-hub` en `127.0.0.1`, detrás de Caddy, como los demás.
+- **Conflicto de puertos:** el frontend busca Martin en `localhost:3001`, que en producción es el puerto de uptime-kuma.
+- **Configuración del frontend en ejecución:** `NEXT_PUBLIC_*` se fija al compilar. Se reemplaza por un `/config.json` (o un *route handler*) con `apiUrl` y `martinUrl`, de modo que una sola imagen sirva a cualquier cliente.
+- **Caddyfile de producción:** rutas `/api` → API, `/tiles` → Martin y `/` → frontend, todo bajo el mismo dominio. Así desaparecen los problemas de CORS.
+- **CI:** construir las imágenes de verdad (no solo `--check`) y levantar el compose de producción con un humo (`/health`, login, una tesela de Martin).
+
+**Fuera de alcance:** Kubernetes.
+
+**Hecho cuando:** `docker compose -f docker-compose.prod.yml up -d` en una máquina limpia deja:
+- el mapa con teselas;
+- el login funcionando;
+- una auditoría de `epanet/ejemplos/proyecto_nuevo_epsg9377.inp` en estado APROBADO;
+- un reporte generado.
+
+Y la imagen de la API pesa menos de 1 GB.
+
+### F2. Seguridad de acceso
+**Por qué:** hay endpoints sin autenticación, el login no tiene límite de intentos y el JWT dura 24 h sin revocación.
+
+**Alcance:**
+- **`src/api/routers/nodos.py`:** sus 3 endpoints no tienen autenticación. Exigir rol o eliminarlos si nadie los usa (búscalo en el frontend).
+- **Límite de intentos de login** por IP y por usuario, guardado en Redis. Hoy el `RateLimiter` vive en memoria y es por proceso.
+- **Tokens:** acceso de 30 min, *refresh* rotativo en cookie httpOnly, revocación en Redis al cerrar sesión o cambiar contraseña. El frontend debe renovar sin cortar la sesión.
+- **Auditoría de accesos:** tabla de inicios de sesión y de acciones sensibles (aprobar calibración, editar reglas, órdenes de telecontrol), con usuario, IP y fecha.
+- **Test transversal:** recorre todas las rutas de `app.routes` y falla si alguna no pública responde sin token.
+
+**Hecho cuando:**
+- el test transversal está en verde;
+- 10 intentos fallidos bloquean temporalmente;
+- un token revocado responde 401.
+
+### F3. Celery robusto
+**Por qué:** si un worker muere, la tarea se pierde y su registro queda "ejecutando" para siempre. Además, el límite de tiempo es global (300 s) y la cola de STUMPY está mal cableada: el decorador dice `general`, pero la ruta y el *beat* dicen `ml`.
+
+**Alcance:**
+- **Configuración:** `task_acks_late=True`, `task_reject_on_worker_lost=True`, `result_expires`, límites `time_limit`/`soft_time_limit` por tarea y `worker_max_memory_per_child` en los workers de simulación.
+- **Base común `TareaRastreada`:** registra el estado en `tareas_async`, `audit_runs` y `calibraciones` y marca `error` si se agota el tiempo o hay una excepción.
+- **Limpieza periódica en el *beat*:** marca `error` en los registros que lleven más del doble de su límite en `pendiente` o `ejecutando`.
+- **Idempotencia:** un `task_id` repetido no duplica filas.
+- **Rutas:** una sola fuente de verdad (`task_routes`) y quitar `queue=` de los decoradores.
+- **Métricas:** Flower o un exportador de Prometheus.
+
+**Hecho cuando:** un test que mata el worker a mitad de una auditoría deja el run en `error` dentro del tiempo de limpieza, y la tarea se reintenta o se marca de forma explícita.
+
+### F4. Cierres en el backend y eliminación de WASM/PWA
+**Por qué:** el análisis de cierres corre en el navegador con `epanet-js` y corta la red en 1000 nodos y tuberías (`useShutdownAnalysis.ts:43-44`). En v9 (1592 nodos) el resultado sale incompleto sin avisar. Además, se decidió no tener motor offline (sección 1.2).
+
+**Alcance:**
+- **Endpoint asíncrono:** `POST /api/v1/escenarios/cierre` (o reutilizar `scenarios.py`, que ya aplica `cerrar_valvula` con `LinkStatus`):
+  - recibe una tubería;
+  - busca las válvulas de aislamiento con `networkx` en el backend, portando la lógica de `src/lib/watermain/shutdownAnalysis.ts`;
+  - simula la red base y la red con el cierre, en la cola `simulacion_interactiva`;
+  - devuelve los nodos afectados y críticos, el Δ de presión y la población o los usuarios afectados, si existen.
+- **Frontend:** `/watermain` consume ese endpoint, con sondeo o SSE.
+- **Eliminar:**
+  - `src/lib/watermain/worker.ts` y la dependencia `epanet-js`;
+  - `src/lib/epanet/`;
+  - `docs/WASM_ENGINE.md`, `docs/PWA_OFFLINE.md` y `scripts/validate-wasm-parity.py` (muévelos a `docs/archive/` con una nota de por qué);
+  - las menciones en los README de `src/`.
+- **Pruebas:** un test con una red de más de 1000 nodos (v9) que verifica que el análisis cubre todos los nodos.
+
+**Hecho cuando:**
+- `grep -r epanet-js frontend/` no devuelve nada;
+- "Analizar un cierre" funciona sobre v9 completo;
+- el E2E de enlaces sigue en verde.
+
+### F5. Honestidad de la IA y umbrales únicos
+**Por qué:**
+- N-HiTS y STUMPY se entrenan y detectan sobre `resultados_simulacion`, es decir, salidas del propio modelo, no mediciones.
+- STUMPY marca como anómalo lo que supera el percentil 95 de la misma serie, así que siempre habrá "anomalías".
+- Hay umbrales fijos repetidos: 10/70 mca en `simulator.check_alertas` y 10 mca en el clasificador de STUMPY.
+
+**Alcance:**
+- **IA solo sobre telemetría real.** Si una red no tiene telemetría suficiente, los módulos de IA muestran "Sin datos de sensores: la detección requiere telemetría real" y no generan alertas. Hay que borrar o rotular las alertas históricas que se generaron sobre simulación.
+- **`ServicioNormativo`:** un único lector de `audit_rules` (Art. 61 según población, Art. 62), usado por `check_alertas`, por la auditoría y por el clasificador.
+- **Tests:** cambiar una regla confirmada cambia las alertas de la siguiente simulación.
+
+**Hecho cuando:**
+- no existe ningún umbral de presión fijo fuera de `audit_rules`;
+- una red sin telemetría no produce alertas de IA.
+
+### F6. Pantalla de calibración
+**Por qué:** la aprobación de un candidato, que es la decisión más importante del sistema, solo se puede hacer desde `/docs`.
+
+**Alcance:**
+- vista `/calibracion` para `admin` e `ingeniero`:
+  - subir el CSV de facturación;
+  - seguir la tarea;
+  - comparar el candidato con el modelo activo (MAE antes y después, factores aplicados y limitados, nodos ajustados en el mapa);
+  - aprobar con confirmación explícita, con el texto obligatorio cuando el estado es `calibrado_solo_facturacion`;
+- historial de versiones del modelo;
+- enlace desde la barra superior;
+- E2E del flujo completo con un CSV de prueba.
+
+**Hecho cuando:** el paso 4 del guion de demostración se hace sin `/docs`.
+
+### F7. Respaldos y restauración
+**Por qué:** `scripts/backup-to-s3.sh` solo hace `pg_dump`, con el usuario `bmuser` escrito en el script. No respalda los `.inp`, los candidatos, los dictámenes ni los reportes.
+
+**Alcance:**
+- respaldo de la base y de los volúmenes `epanet_modelos`, `epanet_calibrados`, `epanet_auditoria` y `reportes_pdf`;
+- destino configurable (S3 o MinIO o disco local), con retención y cifrado;
+- `scripts/restore.sh` y un procedimiento probado en `docs/GUIA_BACKUP_RESTORE.md`;
+- un job de CI o un script que restaura en un entorno limpio y verifica los hashes de dictámenes y reportes.
+
+**Hecho cuando:** una restauración en una máquina limpia reproduce un dictamen con la misma huella SHA-256 y su verificación pública responde.
+
+### F8. Particionado y simulación incremental
+**Por qué:**
+- `resultados_simulacion` no está particionada, y su índice BRIN está comentado (`sql/schema.sql:163`). Con 30 redes se superan los mil millones de filas al año.
+- Cada simulación horaria reescribe la ventana de 24 h, es decir, 24 veces más escrituras de las necesarias.
+- El `ON CONFLICT` no actualiza `calidad` ni `edad_agua`.
+
+**Alcance:**
+- migración de Alembic a particionado mensual por `timestamp`, con creación automática de particiones;
+- política de retención configurable;
+- la simulación horaria solo inserta las horas nuevas;
+- particionar también `telemetria_raw` y `mediciones_campo`;
+- prueba de volumen sintética, solo en tests y nunca en datos de producción.
+
+**Hecho cuando:**
+- `EXPLAIN` de las consultas de series muestra poda de particiones;
+- la escritura horaria baja unas 24 veces.
+
+### F9. Alembic
+**Por qué:**
+- hay números de migración duplicados (`005`, `010` y `011`, dos veces cada uno);
+- el orden se mantiene a mano en `docker-compose.yml` y en `scripts/run-migrations.sh`;
+- `schema.sql` vive en paralelo.
+- Sin migraciones versionadas no se pueden actualizar con seguridad instalaciones de clientes que estén en versiones distintas.
+
+**Alcance:**
+- revisión base de Alembic equivalente al estado actual (de `schema.sql` a la `022`);
+- marcar las bases existentes con `alembic stamp`;
+- las migraciones se ejecutan como paso de arranque (*init job*) en el compose;
+- se retiran los montajes de `docker-entrypoint-initdb.d`;
+- `sql/` pasa a `sql/legacy/` con un README;
+- en CI, una base nueva con `upgrade head` debe ser idéntica a una base migrada desde la `022` (comparación de esquemas).
+
+**Hecho cuando:** `alembic upgrade head` es el único camino para crear o actualizar el esquema.
+
+### F10. Capa de datos única (psycopg 3)
+**Por qué:**
+- `psycopg2` directo convive con el *engine* de SQLAlchemy en `src/epanet/simulator.py`, `src/epanet/importer.py`, `src/core/database.py` y `src/db/database.py`: son dos *pools* y dos modelos de transacción;
+- hay 8 `SessionLocal()` abiertos a mano en los routers.
+
+**Alcance:**
+- migrar al *engine* SQLAlchemy 2 con el driver **psycopg 3**;
+- `COPY` binario para cargas masivas (resultados, importación);
+- eliminar los dos `database.py` legados;
+- los routers solo usan `Depends(get_db)` y las tareas usan un *context manager* común.
+
+**Hecho cuando:** `grep -r psycopg2 src/` no devuelve nada y la suite completa queda en verde.
+
+### F11. Repositorio de modelos y almacenamiento de objetos
+**Por qué:**
+- los `.inp`, los dictámenes y los reportes viven en volúmenes con nombre compartidos por cinco contenedores, lo que obliga a usar un solo servidor;
+- la promoción de un candidato no es una escritura atómica;
+- la confianza N2 no está ligada a la versión del modelo.
+
+**Alcance:**
+- tabla `modelos_version`: red, SHA-256, padre, origen (importación o calibración), aprobador, métricas y fecha;
+- `ModelStore` con `activo(red)`, `promover(candidato)` y `versiones(red)`:
+  - escritura atómica (temporal y luego `os.replace`) o almacenamiento de objetos;
+  - lectura por hash;
+- almacenamiento de objetos S3 compatible: MinIO en instalaciones propias, S3 en la nube.
+  - Los dictámenes y reportes van con bloqueo de objeto (inmutables).
+- la confianza N2 y las mediciones referencian `modelo_version_id`; recargar una red invalida su N2;
+- eliminar el parche de rutas Windows de `src/api/tasks/calibration.py:28-31`.
+
+**Hecho cuando:**
+- dos workers en servidores distintos pueden auditar y simular;
+- la aprobación de un candidato es atómica, con su prueba de concurrencia.
+
+### F12. Preparación de visitas de campo desde la oficina
+**Por qué:** reemplaza la idea de una app offline. Quien sabe qué medir es la oficina; la cuadrilla ejecuta.
+
+**Alcance:**
+- **Vista "Plan de visita":** el operador o ingeniero elige la red y los nodos a medir. El sistema sugiere, según la confianza y la incertidumbre:
+  - los nodos en N0/N1 con la banda Monte Carlo más ancha;
+  - los puntos críticos de la auditoría o de alertas.
+- **Por cada punto:** ubicación, acceso, presión esperada y su banda a la hora prevista de la visita, instrumento requerido y foto de referencia si existe.
+- **Salidas:**
+  - un PDF u hoja imprimible con mapa y tabla;
+  - un enlace en línea para el celular de la cuadrilla, de solo lectura y sin instalar nada.
+- **Al volver:** las lecturas se registran en `/campo` contra el plan, por la cuadrilla o transcritas por la oficina. El plan muestra lo cubierto y lo pendiente, y el cambio de confianza resultante.
+- **Roles:** `ingeniero` crea planes y `operador` los consulta y registra lecturas.
+
+**Hecho cuando:** un plan de 15 puntos se crea, se imprime y se cierra con sus lecturas, y el resumen de confianza refleja los nodos en N3.
+
+### F13. Renombre `municipio` → `red`, organizaciones y RLS
+**Por qué:**
+- `municipio_id` no representa un cliente: un municipio puede tener varias redes y un operador varios municipios;
+- no existe aislamiento entre clientes: hoy solo `reportes.py:68` revisa la red del usuario, y de forma opcional.
+- Escala aproximada: unas 1 100 apariciones en 118 archivos del backend y SQL y unas 160 en el frontend, en 17 tablas.
+
+**Alcance:**
+- **Migración de Alembic:**
+  - `municipios` → `redes` y `municipio_id` → `red_id` en todas las tablas, vistas materializadas y vistas de teselas de Martin (`sql/011_tiles_views.sql`);
+  - `audit_*` → `auditoria_*`;
+  - nueva tabla `organizaciones` y `redes.organizacion_id`;
+  - usuarios vinculados a una organización y, opcionalmente, a una lista de redes.
+- **Row-Level Security de PostgreSQL** en todas las tablas con `red_id`. `get_db` hace `SET app.organizacion_id` según el usuario. En una instalación propia hay una sola organización y RLS es transparente: **mismo código para los dos modos**.
+- **API:**
+  - rutas y parámetros nuevos con `red`;
+  - el parámetro `municipio` y la ruta `/municipios/` se aceptan como alias obsoletos durante una versión, con la cabecera `Deprecation`.
+- **Frontend:** stores, hooks y tipos pasan a `red` (por ejemplo `useMunicipioActivoId` → `useRedActivaId`).
+- **Tests:** un usuario de la organización A no ve ninguna fila de la organización B en ningún endpoint (test transversal).
+- **Hazlo en pasos dentro de la fase:**
+  1. esquema con vistas de compatibilidad;
+  2. backend;
+  3. frontend;
+  4. retirar las vistas de compatibilidad.
+
+  Es la fase más grande: si no cabe en un chat, divídela así y registra el avance en la sección 5.
+
+**Hecho cuando:**
+- `grep -ri municipio src/ frontend/blue360platform/src` solo devuelve los alias obsoletos documentados;
+- el test de aislamiento está en verde.
+
+### F14. Pronóstico de demanda liviano
+**Por qué:** PyTorch (~2 GB) carga N-HiTS para series que hoy son simuladas.
+
+**Alcance:**
+- **StatsForecast** (MSTL o AutoETS) como línea base y **LightGBM vía `mlforecast`** con variables de calendario, festivos de Colombia y clima si existe;
+- nivel de sector o DMA, entrenado solo con mediciones reales;
+- métricas honestas (MASE y WAPE sobre un periodo reservado), publicadas junto al pronóstico;
+- N-HiTS queda como opción del worker ML (perfil `ml`) solo si mejora la métrica.
+
+**Hecho cuando:** el pronóstico corre en la imagen de simulación sin PyTorch y muestra su error real.
+
+### F15. Detección de fugas por residuo y caudal nocturno
+**Requiere:** telemetría real de caudal o presión.
+
+**Alcance:**
+- residuo entre el sensor y la predicción del gemelo a la misma hora, con CUSUM o EWMA;
+- **caudal mínimo nocturno (MNF) por sector**, con tendencia;
+- cruce con el balance hídrico (IANC);
+- STUMPY queda solo como herramienta auxiliar sobre telemetría real;
+- las alertas indican la evidencia que las sustenta.
+
+**Hecho cuando:** una fuga simulada en un banco de pruebas con telemetría sintética **de test** se detecta, y en producción solo se usan datos reales.
+
+### F16. Calibración de rugosidad por grupos
+**Alcance:**
+- además de los factores de demanda, calibrar el coeficiente C de Hazen-Williams por grupos (material, diámetro, década);
+- mínimos cuadrados con límites y validación cruzada contra las mediciones de campo;
+- informe de sensibilidad;
+- revisar el umbral de MAE de 5 mca con el ingeniero civil.
+
+**Hecho cuando:** sobre las lecturas de la campaña (F17), el candidato mejora el MAE frente a la calibración solo de demanda, y se reporta.
+
+### F17. Validación con datos reales (no es código)
+Lo que separa un buen código de un buen producto:
+- campaña de 15 a 30 manómetros en Cereté, usando F12;
+- calibración con facturación real y aprobación manual (F6);
+- reporte del MAE antes y después;
+- confirmación formal de los parámetros de la migración `022` por el ingeniero civil contra el texto vigente de la Res. 0330 y la Res. 0799;
+- ensayo cronometrado del guion de demostración.
+
+**Hecho cuando:** hay nodos en N3 respaldados por lecturas reales y el MAE real está documentado.
+
+### F18. Conector SCADA real (condicional)
+Solo si se ofrecerá control o lectura en tiempo real:
+- conector OPC UA o MQTT de solo lectura primero;
+- la escritura con doble aprobación y bitácora;
+- separación de red y requisitos de la IEC 62443.
+
+Hasta entonces, el telecontrol se rotula como "orden registrada".
+
+### F19. TimescaleDB (condicional)
+Cuando entre telemetría a 1–5 minutos en varias redes:
+- tablas *hypertable* con compresión;
+- agregados continuos que reemplazan `telemetria_promedios` y su tarea cada 5 minutos.
+
+Revisar la licencia para el caso SaaS.
+
+---
+
+## 4. Lo que se conserva (no cambiar sin una razón nueva)
+
+- PostgreSQL + PostGIS.
+- Martin + MapLibre GL.
+- WNTR con EPANET 2.2 en el backend.
+- Celery + Redis con colas separadas.
+- FastAPI síncrono con SQLAlchemy Core y `text()`.
+- Next.js + React + TanStack Query + Zustand.
+- ReportLab con SHA-256 y QR.
+- Los principios de las semanas 1 a 4: confianza N0–N3, aprobación humana del modelo, "sin datos" honesto y auditoría aislada.
+
+## 5. Registro de avance
+
+Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este formato:
+
+```
+### FNN — fecha — rama — commit
+- Hecho: …
+- Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
+- Pendiente o hallazgos: …
+```
+
+*(Sin entradas todavía.)*

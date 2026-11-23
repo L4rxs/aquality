@@ -1,5 +1,7 @@
 # Master AI Agents & Skills Configuration
 
+> **Plan de trabajo vigente:** antes de empezar cualquier tarea de evolución del producto, lee `docs/proximos-pasos/PLAN_MAESTRO.md` (fases, reglas, decisiones ya tomadas y estado). Si el usuario pide "la siguiente fase", es la primera `pendiente` de su tabla con las dependencias cumplidas.
+
 This workspace is powered by an extensive library of modular AI Skills. 
 
 ## For all AI Agents (OpenCode, Codex, Roo, Cline, Cursor, Antigravity)

@@ -3,6 +3,7 @@
 **Registro vivo** de pendientes técnicos y próximas actualizaciones. Cada ítem dice **qué** falta, **por qué** importa y **cómo se sabe que está hecho**. Cuando un ítem se cierre, se marca `[x]` con la fecha y el commit, en lugar de borrarlo.
 
 - **Última actualización:** 23-nov-2026, al cerrar la Semana 4 (rama `feat/semana4-alistamiento-piloto`). Lo que queda antes de la reunión es la **sección 0**.
+- **Plan post-piloto (fases F1–F19):** [`docs/proximos-pasos/PLAN_MAESTRO.md`](../proximos-pasos/PLAN_MAESTRO.md). Desde ahí se ejecuta el trabajo siguiente; este ROADMAP conserva el historial de las semanas 1–4.
 - **Guion de la demostración:** [`docs/piloto/GUION_DEMO_MINVIVIENDA.md`](../piloto/GUION_DEMO_MINVIVIENDA.md).
 - **Contexto:** [`docs/auditoria/AUDITORIA_AQUALITY_MINVIVIENDA_2026-11.md`](../auditoria/AUDITORIA_AQUALITY_MINVIVIENDA_2026-11.md).
 
