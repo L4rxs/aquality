@@ -9,7 +9,7 @@ avanzar; si se agotan las reentregas, queda en error de forma explícita.
 """
 import logging
 from datetime import datetime
-from typing import Dict, Optional
+from typing import Dict, Iterable, Optional
 
 from celery import shared_task
 from sqlalchemy import text
@@ -30,12 +30,27 @@ def _mensaje(segundos: int) -> str:
             f"se marcó como error. Si el worker se reinicia, la tarea se reintenta.")
 
 
-def limpiar(ahora: Optional[datetime] = None) -> Dict[str, int]:
+def limpiar(ahora: Optional[datetime] = None,
+            ambito: Optional[Dict[str, Iterable]] = None) -> Dict[str, int]:
     """
     Marca error en los registros vencidos. ``ahora`` permite fijar el reloj en
     pruebas; por defecto es la hora de la base.
+
+    ``ambito`` (solo pruebas) limita la limpieza a los registros indicados:
+    ``{"tareas_async": [task_id…], "audit_runs": [id…], "calibraciones": [id…]}``.
+    Una clave ausente equivale a una lista vacía. Así un test con el reloj
+    adelantado no marca en error las filas abiertas ajenas de la base donde
+    corre. El *beat* llama sin ``ambito``: limpia todo.
     """
-    params = {"ahora": ahora}
+    todo = ambito is None
+    ambito = ambito or {}
+    params = {
+        "ahora": ahora,
+        "todo": todo,
+        "ids_tareas": [str(i) for i in ambito.get("tareas_async", [])],
+        "ids_runs": [int(i) for i in ambito.get("audit_runs", [])],
+        "ids_cal": [int(i) for i in ambito.get("calibraciones", [])],
+    }
     reloj = "COALESCE(CAST(:ahora AS timestamptz), NOW())"
     lim_aud = limite_tarea(TAREA_AUDITORIA)
     lim_cal = limite_tarea(TAREA_CALIBRACION)
@@ -52,6 +67,7 @@ def limpiar(ahora: Optional[datetime] = None) -> Dict[str, int]:
                            || 'Si el worker se reinicia, la tarea se reintenta.',
                    actualizado_en = NOW()
              WHERE estado IN ('PENDIENTE', 'PENDING', 'IN_PROGRESS')
+               AND (:todo OR id = ANY(CAST(:ids_tareas AS text[])))
                AND COALESCE(iniciado_en, creado_en)
                    < {reloj} - make_interval(secs => 2 * COALESCE(limite_s, :lim_def))
          RETURNING id, tipo_tarea, referencia_id, error
@@ -70,6 +86,7 @@ def limpiar(ahora: Optional[datetime] = None) -> Dict[str, int]:
             UPDATE audit_runs
                SET estado = 'error', error = :e, completado_en = NOW()
              WHERE estado IN ('pendiente', 'ejecutando')
+               AND (:todo OR id = ANY(CAST(:ids_runs AS int[])))
                AND iniciado_en < {reloj} - make_interval(secs => :s)
          RETURNING project_id
         """), {**params, "s": 2 * lim_aud, "e": _mensaje(2 * lim_aud)}).scalars().all()
@@ -86,6 +103,7 @@ def limpiar(ahora: Optional[datetime] = None) -> Dict[str, int]:
         conteo["calibraciones"] += conn.execute(text(f"""
             UPDATE calibraciones SET estado = 'error', completado_en = NOW()
              WHERE estado = 'ejecutando'
+               AND (:todo OR id = ANY(CAST(:ids_cal AS int[])))
                AND creado_en < {reloj} - make_interval(secs => :s)
         """), {**params, "s": 2 * lim_cal}).rowcount
 

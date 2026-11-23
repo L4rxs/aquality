@@ -317,45 +317,38 @@ curl -I https://bluemetrics.tuempresa.com | grep -i "expire"
 
 ## 6. Backup Falló
 
-**Síntoma:** Alerta de Uptime Kuma "Backup no reciente (> 25h)", logs muestran error en `backup-to-s3.sh`.
+**Síntoma:** el monitor push de Uptime Kuma del respaldo (`RESPALDO_AVISO_URL`) no recibió señal en más de 25 h, o el cron de `scripts/respaldo.sh` terminó con error.
 
-**Severidad:** 🟡 ALTA — Sin backup reciente, riesgo de pérdida de datos
+**Severidad:** 🟡 ALTA — Sin respaldo reciente, riesgo de pérdida de datos
 
-### Paso 1: Ver logs del backup
-
-```bash
-# Ver logs del último backup
-tail -100 /var/log/bluemetrics/backup.log
-
-# Buscar errores:
-# - "permission denied" → Problema de permisos en NAS
-# - "connection refused" → NAS no accesible
-# - "pg_dump failed" → PostgreSQL no responde
-```
-
-### Paso 2: Ejecutar backup manual
+### Paso 1: Ver el log del respaldo
 
 ```bash
-# Ejecutar backup manualmente
-sudo /opt/bluemetrics/scripts/backup-to-s3.sh
-
-# Verificar que se completó
-echo $?
-# Debe retornar 0
+# El cron recomendado escribe aquí (ver docs/GUIA_BACKUP_RESTORE.md)
+tail -50 /var/log/aquality/respaldo.log
+# Cada línea "ERROR:" dice qué falló: postgres detenido, falta la clave age,
+# destino S3 inaccesible, credenciales, etc.
 ```
 
-### Paso 3: Verificar backup en S3
+### Paso 2: Ejecutar el respaldo a mano
 
 ```bash
-# Listar backups recientes en S3
-aws s3 ls s3://bluemetrics-backups-prod/db/ --endpoint-url ${S3_ENDPOINT} | tail -5
+cd /opt/aquality && sudo scripts/respaldo.sh
+# Imprime la ubicación del respaldo y termina con código 0
 ```
 
-**Si el backup manual funcionó:**
-✅ **Incidente resuelto.** Revisa por qué falló el cron.
+### Paso 3: Comprobar el respaldo
 
-**Si el backup manual también falla:**
-→ Contacta soporte con los logs completos.
+```bash
+# Destino local
+ls -lh /var/backups/aquality/ | tail -3
+# Destino S3/MinIO
+aws s3 ls s3://<bucket>/<prefijo>/ ${RESPALDO_S3_ENDPOINT:+--endpoint-url $RESPALDO_S3_ENDPOINT} | tail -3
+```
+
+**Si el respaldo manual funcionó:** revisa por qué falló el cron (`crontab -l`, permisos de Docker).
+
+**Si también falla:** escala con el log completo. Mientras tanto, no borres respaldos antiguos.
 
 ---
 

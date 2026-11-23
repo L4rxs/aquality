@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# ═══════════════════════════════════════════════════════════════
+# Aquality — Restauración de un respaldo de scripts/respaldo.sh (F7)
+# ═══════════════════════════════════════════════════════════════
+# REEMPLAZA la base y los volúmenes epanet_modelos, epanet_calibrados,
+# epanet_auditoria y reportes_pdf del proyecto de compose actual por los del
+# respaldo. Sirve igual para una máquina limpia (volúmenes nuevos) que para
+# volver atrás un servidor en uso.
+#
+# Pasos:
+#   1. trae el respaldo (ruta local o s3://), comprueba su .sha256 si está,
+#      lo descifra con age y comprueba SHA256SUMS;
+#   2. rechaza un respaldo con migraciones que este código no conoce
+#      (respaldo más nuevo que el código), salvo --forzar;
+#   3. detiene todo menos postgres y redis;
+#   4. base: DROP/CREATE de la base y pg_restore en una sola transacción;
+#   5. Redis: FLUSHALL. Sesiones, bloqueos y mensajes de Celery del estado
+#      que se descarta no valen para la base restaurada: todos los usuarios
+#      vuelven a iniciar sesión;
+#   6. archivos: vacía los cuatro volúmenes y extrae los del respaldo;
+#   7. post-restauración: las tareas que el respaldo dejó en cola o en curso
+#      pasan a error con un motivo explícito (sus mensajes no se respaldan);
+#   8. levanta el compose (el `init` aplica migraciones más nuevas) y
+#      verifica: SHA-256 de cada dictamen, reporte y archivo, conteos y la
+#      verificación pública de cada dictamen.
+#
+# Uso (desde la raíz del repositorio desplegado):
+#   scripts/restore.sh [--si] [--forzar] [--sin-arrancar] ORIGEN
+#     ORIGEN   /ruta/aquality_AAAAMMDDTHHMMSSZ.tar.age (o .tar sin cifrar)
+#              s3://bucket/prefijo/aquality_….tar.age
+#     --si           no pide confirmación (automatización, simulacros)
+#     --forzar       acepta un respaldo con migraciones desconocidas
+#     --sin-arrancar se detiene después del paso 7 (sin levantar ni verificar)
+#
+# Configuración (entorno o .env):
+#   RESPALDO_AGE_IDENTIDAD     archivo con la clave privada age (AGE-SECRET-KEY-…)
+#   RESPALDO_S3_ENDPOINT, AWS_*  para traerlo de S3/MinIO
+#   RESTORE_INFORME_DIR        si se define, copia ahí manifiesto.json y
+#                              verificacion.json
+#   RESTORE_ESPERA_S           espera máxima de la API (300 s)
+# ═══════════════════════════════════════════════════════════════
+set -euo pipefail
+# shellcheck source=scripts/lib_respaldo.sh
+. "$(dirname "$0")/lib_respaldo.sh"
+
+SI=0; FORZAR=0; ARRANCAR=1; ORIGEN=""
+for a in "$@"; do
+  case "$a" in
+    --si) SI=1 ;;
+    --forzar) FORZAR=1 ;;
+    --sin-arrancar) ARRANCAR=0 ;;
+    -h|--help) sed -n '2,45p' "$0"; exit 0 ;;
+    -*) falla "opción desconocida: $a" ;;
+    *) [[ -z "$ORIGEN" ]] || falla "solo se admite un ORIGEN"; ORIGEN="$a" ;;
+  esac
+done
+[[ -n "$ORIGEN" ]] || falla "uso: scripts/restore.sh [--si] [--forzar] [--sin-arrancar] ORIGEN"
+
+cargar_config
+requiere docker python3 tar sha256sum
+
+umask 077
+DIR_TRABAJO="$(mktemp -d "${RESPALDO_TMP:-/tmp}/aquality-restore.XXXXXX")"
+export DIR_TRABAJO
+trap 'rm -rf "${DIR_TRABAJO:?}"' EXIT
+
+# ── 1. Traer, comprobar y descifrar ───────────────────────────
+PAQUETE="${ORIGEN##*/}"
+[[ "$PAQUETE" =~ ^aquality_[0-9]{8}T[0-9]{6}Z\.tar(\.age)?$ ]] \
+  || falla "nombre de respaldo inesperado: $PAQUETE (aquality_AAAAMMDDTHHMMSSZ.tar[.age])"
+NOMBRE="${PAQUETE%%.tar*}"
+
+if [[ "$ORIGEN" == s3://* ]]; then
+  info "Descargando $ORIGEN"
+  aws_s3 cp --only-show-errors "$ORIGEN" "$DIR_TRABAJO/$PAQUETE"
+  aws_s3 cp --only-show-errors "$ORIGEN.sha256" "$DIR_TRABAJO/$PAQUETE.sha256" 2>/dev/null \
+    || info "AVISO: sin $PAQUETE.sha256 en el origen"
+else
+  [[ -f "$ORIGEN" ]] || falla "no existe $ORIGEN"
+  cp "$ORIGEN" "$DIR_TRABAJO/"
+  [[ -f "$ORIGEN.sha256" ]] && cp "$ORIGEN.sha256" "$DIR_TRABAJO/"
+fi
+if [[ -f "$DIR_TRABAJO/$PAQUETE.sha256" ]]; then
+  (cd "$DIR_TRABAJO" && sha256sum -c --quiet "$PAQUETE.sha256") || falla "el paquete no coincide con su .sha256"
+fi
+
+if [[ "$PAQUETE" == *.age ]]; then
+  requiere age
+  [[ -n "${RESPALDO_AGE_IDENTIDAD:-}" && -f "${RESPALDO_AGE_IDENTIDAD}" ]] \
+    || falla "definir RESPALDO_AGE_IDENTIDAD con el archivo de la clave privada age"
+  age -d -i "$RESPALDO_AGE_IDENTIDAD" -o "$DIR_TRABAJO/paquete.tar" "$DIR_TRABAJO/$PAQUETE" \
+    || falla "no se pudo descifrar con RESPALDO_AGE_IDENTIDAD (¿clave equivocada?)"
+  tar -x -C "$DIR_TRABAJO" -f "$DIR_TRABAJO/paquete.tar"
+  rm -f "${DIR_TRABAJO:?}/paquete.tar"
+else
+  tar -x -C "$DIR_TRABAJO" -f "$DIR_TRABAJO/$PAQUETE"
+fi
+rm -f "${DIR_TRABAJO:?}/${PAQUETE:?}"
+D="$DIR_TRABAJO/$NOMBRE"
+[[ -d "$D" ]] || falla "el paquete no contiene la carpeta $NOMBRE"
+(cd "$D" && sha256sum -c --quiet SHA256SUMS) || falla "SHA256SUMS del respaldo no coincide"
+info "Respaldo $NOMBRE íntegro"
+
+# ── 2. Compatibilidad de esquema ──────────────────────────────
+desconocidas=$(python3 - "$D/manifiesto.json" "$RAIZ_REPO/sql" <<'PY'
+import json, os, sys
+m = json.load(open(sys.argv[1], encoding="utf-8"))
+conocidas = set(os.listdir(sys.argv[2]))
+print(" ".join(sorted(set(m.get("migraciones", [])) - conocidas)))
+PY
+)
+if [[ -n "$desconocidas" ]]; then
+  [[ $FORZAR -eq 1 ]] || falla "el respaldo tiene migraciones que este código no conoce ($desconocidas): actualice el código o use --forzar"
+  info "AVISO: migraciones desconocidas aceptadas con --forzar: $desconocidas"
+fi
+
+# ── Confirmación ──────────────────────────────────────────────
+PROYECTO="${COMPOSE_PROJECT_NAME:-aquality}"
+if [[ $SI -ne 1 ]]; then
+  echo "Se REEMPLAZARÁN la base y los volúmenes de archivos del proyecto '$PROYECTO' por el respaldo $NOMBRE." >&2
+  echo "Todas las sesiones se cerrarán y las tareas en cola se descartarán." >&2
+  read -r -p "Escriba RESTAURAR para continuar: " resp
+  [[ "$resp" == "RESTAURAR" ]] || falla "cancelado"
+fi
+
+# ── 3. Detener todo menos postgres y redis ────────────────────
+corriendo=$(docker compose ps --status running --services | grep -vxE 'postgres|redis' || true)
+if [[ -n "$corriendo" ]]; then
+  info "Deteniendo: $(echo "$corriendo" | tr '\n' ' ')"
+  # shellcheck disable=SC2086
+  docker compose stop $corriendo >/dev/null
+fi
+docker compose up -d --no-deps postgres redis >/dev/null
+# Por TCP: en un volumen nuevo, la imagen inicializa la base con un servidor
+# temporal que solo escucha en el socket y luego lo reinicia; por el socket
+# pg_isready diría "listo" antes de tiempo.
+listo() { docker compose exec -T postgres sh -c 'pg_isready -q -h 127.0.0.1 -U "$POSTGRES_USER" -d postgres'; }
+for _ in $(seq 1 90); do
+  listo && break
+  sleep 2
+done
+listo || falla "postgres no responde"
+
+# ── 4. Base de datos ──────────────────────────────────────────
+info "Restaurando la base (pg_restore en una sola transacción)"
+docker compose exec -T postgres sh -c '
+  set -e
+  dropdb -U "$POSTGRES_USER" --if-exists --force "$POSTGRES_DB"
+  createdb -U "$POSTGRES_USER" -O "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose exec -T postgres sh -c \
+  'exec pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-privileges --exit-on-error --single-transaction' \
+  < "$D/db.dump"
+
+# ── 5. Redis ──────────────────────────────────────────────────
+info "Redis: FLUSHALL (sesiones, bloqueos y colas del estado descartado)"
+docker compose exec -T redis redis-cli FLUSHALL >/dev/null
+
+# ── 6. Archivos ───────────────────────────────────────────────
+info "Restaurando archivos: ${CARPETAS[*]}"
+docker compose run --rm --no-deps -T --entrypoint sh api -c '
+  set -e
+  for d in "$@"; do mkdir -p "/app/$d"; find "/app/$d" -mindepth 1 -delete; done
+  tar -xzf - -C /app' sh "${CARPETAS[@]}" < "$D/archivos.tar.gz"
+
+# ── 7. Tareas que quedaron abiertas en el respaldo ────────────
+info "Post-restauración: tareas abiertas del respaldo → error explícito"
+docker compose run --rm --no-deps -T api python -m scripts.respaldo post-restauracion --respaldo "$NOMBRE" >&2
+
+if [[ -n "${RESTORE_INFORME_DIR:-}" ]]; then
+  mkdir -p "$RESTORE_INFORME_DIR"
+  cp "$D/manifiesto.json" "$RESTORE_INFORME_DIR/"
+fi
+
+if [[ $ARRANCAR -ne 1 ]]; then
+  info "Restauración lista sin arrancar. Para levantar y verificar:"
+  info "  docker compose up -d && docker compose exec -T api python -m scripts.respaldo verificar --url-api http://localhost:8000"
+  exit 0
+fi
+
+# ── 8. Levantar y verificar ───────────────────────────────────
+info "Levantando el compose (el init aplica migraciones pendientes)"
+docker compose up -d >/dev/null
+ESPERA="${RESTORE_ESPERA_S:-300}"
+for _ in $(seq 1 $((ESPERA / 5))); do
+  docker compose exec -T api python -c \
+    "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)" \
+    >/dev/null 2>&1 && break
+  sleep 5
+done
+
+info "Verificando SHA-256 de dictámenes, reportes y archivos, y la verificación pública"
+set +e
+docker compose exec -T api python -m scripts.respaldo verificar --manifiesto - --url-api http://localhost:8000 \
+  < "$D/manifiesto.json" > "$DIR_TRABAJO/verificacion.json"
+rc=$?
+set -e
+[[ -n "${RESTORE_INFORME_DIR:-}" ]] && cp "$DIR_TRABAJO/verificacion.json" "$RESTORE_INFORME_DIR/"
+python3 - "$DIR_TRABAJO/verificacion.json" <<'PY' >&2 || true
+import json, sys
+v = json.load(open(sys.argv[1], encoding="utf-8"))
+r = v["revisados"]
+print(f"  dictámenes {r['dictamenes']} · reportes {r['reportes']} · archivos {r['archivos']} · "
+      f"verificación pública {r['verificacion_publica']}")
+for f in v["fallos"]:
+    print(f"  ✗ {f}")
+PY
+[[ $rc -eq 0 ]] || falla "la verificación de la restauración falló (ver arriba)"
+info "Restauración de $NOMBRE verificada"

@@ -32,6 +32,8 @@ REGLA_EDITADA = "regla_editada"
 TELECONTROL_SOLICITADO = "telecontrol_solicitado"
 TELECONTROL_APROBADO = "telecontrol_aprobado"
 TELECONTROL_RECHAZADO = "telecontrol_rechazado"
+# F7: restauración de un respaldo (la registra scripts.respaldo post-restauracion)
+RESTAURACION_RESPALDO = "restauracion_respaldo"
 
 
 def ip_de(request: Optional[Request]) -> Optional[str]:

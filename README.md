@@ -196,7 +196,7 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Rotador de Secretos:** Utilidad `rotate-secrets.sh` para rotar de manera caliente contraseñas de BD, secretos de JWT e identidades del stack.
 
 ### Fase 9.4 — Estrategia de Respaldo Cloud ✅
-- **Backups Cifrados fuera de sitio:** Script `backup-to-s3.sh` automatiza backups en caliente comprimidos (`pg_dump + gzip`), rotación local de 7 días y transferencia segura a AWS S3. Alertas en tiempo real mediante webhooks integrados en Discord/Slack.
+- **Respaldos cifrados fuera de sitio:** reemplazado en F7 por `scripts/respaldo.sh` (base + volúmenes de modelos, candidatos, dictámenes y reportes, cifrado con age, destino local o S3/MinIO, retención), `scripts/restore.sh` y el simulacro `scripts/prueba_restauracion.sh`. Ver `docs/GUIA_BACKUP_RESTORE.md`.
 
 ### Fase 9.5 — Observabilidad Pragmática ✅
 - **Salud del Sistema Dinámica:** Endpoint `/health` enriquecido que audita la frescura del gemelo digital, uso de memoria Redis, workers Celery y salud del motor PostgreSQL bajo un rate limiter de 60 req/min.
@@ -286,7 +286,9 @@ gemelo-hidraulico/
 │   ├── setup-tailscale.sh       # Túnel VPN Wireguard para admin seguro
 │   ├── install-caddy.sh         # Despliegue de proxy reverso nativo Caddy
 │   ├── rotate-secrets.sh        # Utilidad interactiva rotadora de secrets
-│   ├── backup-to-s3.sh          # Backup PG comprimido a Amazon S3 + Webhooks
+│   ├── respaldo.sh              # Respaldo cifrado: base + volúmenes (F7)
+│   ├── restore.sh               # Restauración verificada por SHA-256 (F7)
+│   ├── prueba_restauracion.sh   # Simulacro en un compose desechable (F7)
 │   ├── doctor.sh                # Script de diagnóstico post-despliegue
 │   ├── smoke-test.sh            # Pruebas integrales de flujos críticos
 │   ├── check-prereqs.sh         # Verificador de pre-requisitos de host

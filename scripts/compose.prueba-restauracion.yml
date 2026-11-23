@@ -1,0 +1,27 @@
+# ═══════════════════════════════════════════════════════════════
+# Aquality — Override para el simulacro de restauración (F7)
+# ═══════════════════════════════════════════════════════════════
+# Lo usa scripts/prueba_restauracion.sh junto con docker-compose.prod.yml,
+# en un proyecto de compose aparte (volúmenes nuevos), para restaurar un
+# respaldo sin tocar el despliegue real que corre en la misma máquina.
+# Quita los puertos publicados en 127.0.0.1 (chocarían con los del
+# despliegue real); Caddy usa CADDY_HTTP_PORT/CADDY_HTTPS_PORT (8080/8443).
+# Requiere Docker Compose ≥ 2.24 (`!reset`).
+# ═══════════════════════════════════════════════════════════════
+services:
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  api:
+    ports: !reset []
+  martin:
+    ports: !reset []
+  frontend-hub:
+    ports: !reset []
+  grafana:
+    ports: !reset []
+  uptime-kuma:
+    ports: !reset []
+  flower:
+    ports: !reset []

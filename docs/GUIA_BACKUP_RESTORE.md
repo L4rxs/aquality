@@ -1,448 +1,231 @@
-# 💾 Guía de Backup y Restore — BlueMetrics
+# Guía de respaldo y restauración — Aquality
 
-**Versión:** 9.6.0  
-**Última actualización:** 2026-05-25  
-**Audiencia:** Administradores de sistema  
-**Tiempo de lectura:** 20 minutos
+**Versión:** F7 (plan maestro post-piloto)
+**Última actualización:** 2026-11-23
+**Audiencia:** administradores del servidor
+**Scripts:** `scripts/respaldo.sh`, `scripts/restore.sh`, `scripts/prueba_restauracion.sh`
 
----
+> **Regla de oro:** un respaldo que no se ha restaurado no es un respaldo. El simulacro de la sección 6 se corre cada mes y en CI en cada cambio.
 
-## 🎯 Introducción
-
-Esta guía te enseña a:
-
-- ✅ Crear backups manuales de la base de datos
-- ✅ Restaurar desde backups automáticos
-- ✅ Validar integridad de backups
-- ✅ Recuperar el sistema después de fallo catastrófico
-
-**Regla de oro:** Un backup no probado NO es un backup. Prueba tus backups regularmente.
+Esta guía reemplaza la versión 9.6.0, que describía `backup-to-s3.sh`: ese script solo hacía `pg_dump` con el usuario `bmuser` escrito a mano y no respaldaba ni los modelos ni los dictámenes. Se retiró en F7.
 
 ---
 
-## 📋 Tabla de Contenidos
+## 1. Qué se respalda y qué no
 
-1. [Backups Automáticos](#1-backups-automáticos)
-2. [Crear Backup Manual](#2-crear-backup-manual)
-3. [Restaurar desde Backup](#3-restaurar-desde-backup)
-4. [Validar Integridad de Backup](#4-validar-integridad-de-backup)
-5. [Recuperación ante Desastre](#5-recuperación-ante-desastre)
-6. [Troubleshooting](#6-troubleshooting)
+Un respaldo es **un solo archivo** `aquality_AAAAMMDDTHHMMSSZ.tar.age` (cifrado con [age](https://age-encryption.org)), con un `.sha256` al lado. Dentro:
 
----
+| Archivo | Contenido |
+|---|---|
+| `db.dump` | `pg_dump -Fc` de la base completa: redes, nodos, simulaciones, calibraciones, auditorías, reportes, usuarios, `bitacora_accesos`, `tareas_async` y `migraciones_sql` |
+| `archivos.tar.gz` | Volúmenes `epanet_modelos` (`red_activa.inp` aprobados), `epanet_calibrados` (candidatos y copias de aprobación), `epanet_auditoria` (`.inp` auditados y dictámenes PDF) y `reportes_pdf` |
+| `manifiesto.json` | Lo que la restauración debe reproducir: cada dictamen con su huella y el SHA-256 del PDF, cada reporte con su SHA-256, el SHA-256 de cada archivo, las migraciones aplicadas, conteos por tabla y las tareas abiertas en ese momento |
+| `SHA256SUMS` | De los tres anteriores |
 
-## 1. Backups Automáticos
+**No se respalda (decisión explícita):**
 
-### Configuración Actual
+| Qué | Por qué |
+|---|---|
+| **Redis** | Ver la sección 2. |
+| `calibration_tmp` | Archivos de trabajo de una calibración en curso; se regeneran. |
+| `ia_modelos` | Modelos de IA entrenados desde la base (perfil `ml`); se reentrenan. |
+| `celery_beat_data` | Estado del planificador; el *beat* lo recrea. |
+| `caddy_data`, `caddy_config` | Certificados; Caddy los vuelve a pedir a Let's Encrypt. |
+| `grafana_data`, `uptime_kuma_data` | Los tableros de Grafana se aprovisionan desde `grafana/provisioning`. Los monitores de Uptime Kuma se configuran a mano: anótelos o exporte su respaldo desde la interfaz de Uptime Kuma. |
+| `.env` | Tiene los secretos. Guárdelo en el gestor de contraseñas de la organización, **no** junto a los respaldos. |
 
-BlueMetrics ejecuta backups automáticos diariamente:
+### Consistencia
 
-- **Hora:** 2:00 AM (hora local)
-- **Frecuencia:** Diario
-- **Retención:** 7 diarios + 4 semanales + 6 mensuales
-- **Ubicación:** S3 (AWS o compatible)
-- **Encriptación:** AES-256
+El orden es manifiesto → `pg_dump` → archivos. `pg_dump` toma una foto consistente de la base. Los dictámenes, reportes y `.inp` se escriben en el disco **antes** que su fila en la base, así que todo lo que la base del respaldo menciona ya existe cuando se copian los archivos. Un archivo creado entre el `pg_dump` y la copia queda en el respaldo sin fila en la base, y no hace daño.
 
-### Verificar Backups Automáticos
-
-```bash
-# Ver logs de backups recientes
-tail -20 /var/log/bluemetrics/backup.log
-
-# Verificar que el último backup fue exitoso
-grep "Backup completado" /var/log/bluemetrics/backup.log | tail -1
-```
-
-**Resultado esperado:**
-```
-2026-05-25 02:15:32 - Backup completado: 20260525_021530
-```
-
-**Si el backup falló:**
-→ Ve a [Runbook de Incidentes → Backup Falló](RUNBOOK_INCIDENTES.md#6-backup-falló)
-
-### Listar Backups en S3
-
-```bash
-# Ver backups disponibles
-aws s3 ls s3://bluemetrics-backups-prod/db/ --endpoint-url ${S3_ENDPOINT}
-
-# Ejemplo de output:
-# 2026-05-25 02:15:32    123456789 bluemetrics_prod_20260525_021530.sql.gz
-# 2026-05-24 02:15:28    123456789 bluemetrics_prod_20260524_021528.sql.gz
-# ...
-```
+Caso límite: si se aprueba una calibración justo entre el `pg_dump` y la copia de archivos, el respaldo lleva el `red_activa.inp` nuevo con la base anterior a la aprobación. Por eso conviene programar el respaldo fuera del horario de trabajo (sección 4).
 
 ---
 
-## 2. Crear Backup Manual
+## 2. Redis: qué pasa con las sesiones, los bloqueos y las tareas en cola
 
-### Cuándo Crear Backup Manual
+Redis **no se respalda**, y la restauración lo **vacía** (`FLUSHALL`). Lo que hay en Redis:
 
-- Antes de actualizar BlueMetrics
-- Antes de hacer cambios grandes en la base de datos
-- Antes de ejecutar migraciones manuales
-- Cuando sospechas que algo puede fallar
+| Clave | Qué es | Al restaurar |
+|---|---|---|
+| `aq:sesion:*` | Sesiones de usuario (F2) | Se pierden: **todos vuelven a iniciar sesión**. Es lo correcto: restaurarlas reviviría sesiones que se cerraron o revocaron después del respaldo. |
+| `aq:login:fallos:*` | Contadores y bloqueos de login (F2) | Se pierden. Son de 15 min y no tienen valor histórico. |
+| `aq:celery:ejecuciones:*`, resultados de Celery | Contadores de reentrega y resultados (F3, 3 días) | Se pierden. El resultado que importa ya está en la base (`tareas_async`, `audit_runs`, `reportes_generados`…). |
+| Colas de Celery (`auditoria`, `simulacion_*`, `general`…) | **Tareas encoladas o en curso**: no son efímeras | Ver abajo. |
 
-### Paso 1: Crear backup de base de datos
+**Las tareas en cola no se pierden en silencio.** Desde F3, toda tarea que pide un usuario (auditoría, calibración, escenario, reporte, carga de red) se registra en `tareas_async` **antes** de enviarse a Redis, y ese registro sí está en el respaldo. Al restaurar, `post-restauracion` marca como `FAILED` cada tarea que el respaldo dejó en `PENDIENTE`/`IN_PROGRESS`, con el motivo:
 
-```bash
-# SSH al servidor
-ssh bmadmin@100.x.x.x
+> Restauración del respaldo aquality_…: la tarea estaba en cola o en curso cuando se tomó el respaldo y la cola de Redis no se respalda. Se marcó como error; vuelva a lanzarla.
 
-# Crear directorio para backups manuales
-mkdir -p /var/backups/bluemetrics/manual
+En cascada pasan a `error` el run de auditoría, la calibración y el escenario ligados. La pantalla muestra el error y el usuario vuelve a lanzarla. La restauración queda en `bitacora_accesos` (acción `restauracion_respaldo`) con cuántas tareas se cerraron.
 
-# Crear backup de PostgreSQL
-docker compose -f /opt/bluemetrics/docker-compose.prod.yml exec postgres \
-  pg_dump -U bluemetrics_user bluemetrics | gzip > /var/backups/bluemetrics/manual/manual_$(date +%Y%m%d_%H%M%S).sql.gz
+¿Por qué no respaldar el archivo AOF de Redis y reencolar? Porque:
+1. el AOF y el `pg_dump` no se toman en el mismo instante: reencolar podría repetir una tarea que ya terminó o ejecutar una que la base no conoce;
+2. `tareas_async` no guarda los argumentos de la tarea;
+3. relanzar a ciegas una calibración o una auditoría de hace horas es peor que avisar.
 
-# Verificar que se creó
-ls -lh /var/backups/bluemetrics/manual/
-```
-
-**Resultado esperado:**
-```
--rw-r--r-- 1 root root 150M May 25 14:32 manual_20260525_143200.sql.gz
-```
-
-### Paso 2: Crear backup de configuración
-
-```bash
-# Backup de .env
-cp /opt/bluemetrics/.env /var/backups/bluemetrics/manual/.env.backup_$(date +%Y%m%d_%H%M%S)
-
-# Backup de docker-compose.prod.yml
-cp /opt/bluemetrics/docker-compose.prod.yml /var/backups/bluemetrics/manual/docker-compose.prod.yml.backup_$(date +%Y%m%d_%H%M%S)
-
-# Backup de Caddyfile
-cp /etc/caddy/Caddyfile /var/backups/bluemetrics/manual/Caddyfile.backup_$(date +%Y%m%d_%H%M%S)
-```
-
-### Paso 3: Crear backup de volúmenes críticos
-
-```bash
-# Backup de modelos EPANET
-docker run --rm \
-  -v bluemetrics_epanet_modelos:/source:ro \
-  -v /var/backups/bluemetrics/manual:/backup \
-  alpine tar czf /backup/epanet_modelos_$(date +%Y%m%d_%H%M%S).tar.gz -C /source .
-
-# Backup de reportes generados
-docker run --rm \
-  -v bluemetrics_reportes_pdf:/source:ro \
-  -v /var/backups/bluemetrics/manual:/backup \
-  alpine tar czf /backup/reportes_pdf_$(date +%Y%m%d_%H%M%S).tar.gz -C /source .
-```
-
-### Paso 4: Subir backup manual a S3 (opcional)
-
-```bash
-# Subir backup manual a S3
-aws s3 cp /var/backups/bluemetrics/manual/ s3://bluemetrics-backups-prod/manual/ --recursive --endpoint-url ${S3_ENDPOINT}
-```
-
-✅ **Backup manual completado.**
+Las tareas periódicas del *beat* (simulación horaria, telemetría, limpieza) no necesitan nada: el *beat* las vuelve a programar.
 
 ---
 
-## 3. Restaurar desde Backup
+## 3. Claves de cifrado
 
-### Cuándo Restaurar
-
-- Base de datos corrupta
-- Pérdida de datos por error humano
-- Rollback de actualización falló
-- Recuperación ante desastre
-
-### Paso 1: Detener servicios
+El servidor solo tiene la clave **pública**. La privada vive fuera de línea (gestor de contraseñas, bóveda o una USB en una caja fuerte) y solo se usa para restaurar. Así, alguien que entre al servidor o al bucket no puede leer los respaldos.
 
 ```bash
-# SSH al servidor
-ssh bmadmin@100.x.x.x
-
-# Detener servicios
-docker compose -f /opt/bluemetrics/docker-compose.prod.yml down
+# En un equipo de confianza, NO en el servidor:
+age-keygen -o aquality-respaldos.key
+# Public key: age1qx…   ← esta va en RESPALDO_AGE_DESTINATARIOS del .env
 ```
 
-### Paso 2: Descargar backup desde S3
-
-```bash
-# Crear directorio temporal
-mkdir -p /tmp/restore
-
-# Listar backups disponibles
-aws s3 ls s3://bluemetrics-backups-prod/db/ --endpoint-url ${S3_ENDPOINT}
-
-# Descargar backup específico (ejemplo: backup de hace 2 días)
-aws s3 cp s3://bluemetrics-backups-prod/db/bluemetrics_prod_20260523_021528.sql.gz /tmp/restore/ --endpoint-url ${S3_ENDPOINT}
-```
-
-### Paso 3: Restaurar base de datos
-
-```bash
-# Iniciar solo PostgreSQL
-docker compose -f /opt/bluemetrics/docker-compose.prod.yml up -d postgres
-
-# Esperar a que esté listo
-sleep 10
-
-# Restaurar backup
-gunzip -c /tmp/restore/bluemetrics_prod_20260523_021528.sql.gz | \
-  docker compose -f /opt/bluemetrics/docker-compose.prod.yml exec -T postgres \
-  psql -U bluemetrics_user -d bluemetrics
-```
-
-**Tiempo estimado:** 5-15 minutos dependiendo del tamaño del backup.
-
-### Paso 4: Restaurar volúmenes (si es necesario)
-
-```bash
-# Restaurar modelos EPANET
-docker run --rm \
-  -v bluemetrics_epanet_modelos:/target \
-  -v /tmp/restore:/backup \
-  alpine sh -c "cd /target && tar xzf /backup/epanet_modelos_20260523_021528.tar.gz"
-```
-
-### Paso 5: Iniciar todos los servicios
-
-```bash
-# Levantar todos los servicios
-docker compose -f /opt/bluemetrics/docker-compose.prod.yml up -d
-
-# Esperar 30 segundos
-sleep 30
-
-# Verificar health
-curl -s http://localhost:8000/health | jq
-```
-
-**Resultado esperado:**
-```json
-{
-  "status": "healthy",
-  "version": "9.6.0",
-  ...
-}
-```
-
-✅ **Restauración completada.**
+- Guarde `aquality-respaldos.key` en **dos** lugares separados. Sin ella, los respaldos no se pueden abrir.
+- Puede poner varias claves públicas separadas por espacio (por ejemplo, la del operador y la del proveedor); cualquiera de las privadas abre el respaldo.
+- Instalar age en el servidor: `sudo apt-get install -y age` (Ubuntu 22.04 o posterior).
 
 ---
 
-## 4. Validar Integridad de Backup
+## 4. Configurar el respaldo automático
 
-### Cuándo Validar
-
-- Mensualmente (prueba programada)
-- Después de crear backup manual importante
-- Antes de depender de un backup para restauración
-
-### Paso 1: Crear entorno de prueba
+En el `.env` del servidor (ver `.env.example`):
 
 ```bash
-# Crear directorio para prueba de restore
-mkdir -p /tmp/restore_test
-
-# Descargar backup reciente
-aws s3 cp s3://bluemetrics-backups-prod/db/bluemetrics_prod_20260525_021530.sql.gz /tmp/restore_test/ --endpoint-url ${S3_ENDPOINT}
-
-# Iniciar PostgreSQL temporal en puerto diferente
-docker run -d --name postgres_test \
-  -e POSTGRES_DB=bluemetrics_test \
-  -e POSTGRES_USER=test_user \
-  -e POSTGRES_PASSWORD=test_pass \
-  -p 5433:5432 \
-  postgis/postgis:15-3.3
-
-# Esperar a que esté listo
-sleep 10
+RESPALDO_DESTINO=s3://aquality-respaldos/cerete        # o local:/var/backups/aquality
+RESPALDO_S3_ENDPOINT=                                  # solo MinIO u otro S3 compatible
+AWS_ACCESS_KEY_ID=…                                    # permiso solo sobre ese bucket/prefijo
+AWS_SECRET_ACCESS_KEY=…
+AWS_DEFAULT_REGION=us-east-1
+RESPALDO_AGE_DESTINATARIOS=age1qx…
+RESPALDO_RETENCION_DIAS=30
+RESPALDO_RETENCION_MINIMA=3
+RESPALDO_AVISO_URL=http://127.0.0.1:3001/api/push/XXXX?status=up   # opcional
 ```
 
-### Paso 2: Restaurar backup en entorno de prueba
+- **Destino local** (`local:/ruta`): útil como segunda copia o en una instalación propia con un NAS montado. Un respaldo solo en el mismo disco no protege contra la pérdida del servidor.
+- **S3 o MinIO** (`s3://bucket/prefijo`): usa el `aws` del host si existe; si no, la imagen `amazon/aws-cli:2.17.0` (`AWS_CLI_IMAGE` para cambiarla).
+- **Retención:** borra los respaldos con más de `RESPALDO_RETENCION_DIAS` días según la fecha de su nombre, pero conserva siempre los `RESPALDO_RETENCION_MINIMA` más recientes, aunque sean viejos (por si los respaldos se detuvieron un tiempo).
+- **Inmutabilidad (recomendado en S3/MinIO):** active *Object Lock* en el bucket, en modo *compliance*, con la misma retención. Si un objeto aún está bloqueado, el borrado falla y el script solo deja un aviso.
+- **Aviso:** con `RESPALDO_AVISO_URL` (monitor *push* de Uptime Kuma de 25 h) se recibe una alerta si un día no llega el respaldo.
+
+Programación con cron, como root o como un usuario del grupo `docker`, a las 2:17 a. m. hora local:
+
+```cron
+17 2 * * * cd /opt/aquality && scripts/respaldo.sh >> /var/log/aquality/respaldo.log 2>&1
+```
+
+Respaldo manual, por ejemplo antes de una actualización:
 
 ```bash
-# Restaurar backup
-gunzip -c /tmp/restore_test/bluemetrics_prod_20260525_021530.sql.gz | \
-  docker exec -i postgres_test psql -U test_user -d bluemetrics_test
+cd /opt/aquality && scripts/respaldo.sh
+# [02:17:05] Manifiesto de dictámenes, reportes y conteos
+# [02:17:06] pg_dump de la base
+# [02:17:07] Archivos: epanet/modelos epanet/calibrados epanet/auditoria reportes
+# 12 dictámenes, 30 reportes, 61 archivos, 0 tareas abiertas
+# [02:17:09] Respaldo terminado: s3://aquality-respaldos/cerete/aquality_20261124T071705Z.tar.age
 ```
 
-### Paso 3: Ejecutar queries de verificación
-
-```bash
-# Conectar a la base de datos de prueba
-docker exec -it postgres_test psql -U test_user -d bluemetrics_test
-
-# Ejecutar queries de verificación
-SELECT COUNT(*) FROM municipios;
-SELECT COUNT(*) FROM nodos;
-SELECT COUNT(*) FROM resultados_simulacion WHERE timestamp > NOW() - INTERVAL '7 days';
-SELECT MAX(timestamp) FROM resultados_simulacion;
-
-# Salir
-\q
-```
-
-**Resultado esperado:**
-- `municipios`: > 0 filas
-- `nodos`: > 100 filas
-- `resultados_simulacion`: > 1000 filas en últimos 7 días
-- `MAX(timestamp)`: dentro de las últimas 24 horas
-
-### Paso 4: Limpiar entorno de prueba
-
-```bash
-# Detener y eliminar contenedor de prueba
-docker stop postgres_test
-docker rm postgres_test
-
-# Limpiar archivos temporales
-rm -rf /tmp/restore_test
-```
-
-✅ **Backup validado exitosamente.**
+El script corre con el compose arriba y sin detener el servicio.
 
 ---
 
-## 5. Recuperación ante Desastre
+## 5. Restaurar
 
-### Escenario: Servidor completamente destruido
+`scripts/restore.sh` **reemplaza** la base y los cuatro volúmenes del proyecto de compose actual. Hace todo esto:
 
-Si el servidor físico/virtual fue destruido (fallo de hardware, desastre natural, etc.):
+1. trae el respaldo (ruta local o `s3://…`), comprueba su `.sha256`, lo descifra y comprueba `SHA256SUMS`;
+2. rechaza un respaldo con migraciones que el código instalado no conoce (respaldo más nuevo que el código), salvo `--forzar`;
+3. detiene todo menos `postgres` y `redis`;
+4. borra y recrea la base, y corre `pg_restore` en **una sola transacción**: si algo falla, no queda una base a medias;
+5. vacía Redis (sección 2);
+6. vacía los cuatro volúmenes y extrae los archivos del respaldo;
+7. cierra con error explícito las tareas que quedaron abiertas en el respaldo;
+8. levanta el compose (el `init` aplica las migraciones más nuevas que el respaldo) y **verifica**: el SHA-256 de cada dictamen, reporte y archivo contra el manifiesto, que los conteos no bajen y que la verificación pública (`/api/v1/auditoria/verificar/{huella}`) de cada dictamen responda `valido` con el mismo SHA-256 del PDF.
 
-### Paso 1: Provisionar nuevo servidor
+Si la verificación falla, el script termina con error y lista cada diferencia.
 
-1. Crear nuevo servidor Ubuntu 22.04 LTS
-2. Configurar SSH con Tailscale
-3. Verificar recursos mínimos (8GB RAM, 4 CPU, 100GB disco)
-
-### Paso 2: Instalar BlueMetrics
+### 5.1 Volver atrás en el mismo servidor
 
 ```bash
-# Clonar repositorio
-git clone https://github.com/L4rxs/bluemetrics.git /opt/bluemetrics
-cd /opt/bluemetrics
-
-# Ejecutar instalador
-sudo ./install.sh
-
-# Seguir instrucciones del instalador
+cd /opt/aquality
+# Clave privada solo durante la restauración (en tmpfs, y se borra después)
+install -m 600 /dev/stdin /dev/shm/aquality.key < /media/usb/aquality-respaldos.key
+RESPALDO_AGE_IDENTIDAD=/dev/shm/aquality.key \
+  scripts/restore.sh s3://aquality-respaldos/cerete/aquality_20261124T071705Z.tar.age
+# Pide escribir RESTAURAR; con --si no pregunta.
+shred -u /dev/shm/aquality.key
 ```
 
-### Paso 3: Restaurar desde backup más reciente
+Antes de volver atrás, tome un respaldo del estado actual (`scripts/respaldo.sh`): lo que pasó después del respaldo elegido se pierde.
+
+### 5.2 Servidor nuevo (desastre)
+
+1. Instalar Docker, Docker Compose ≥ 2.24 y `age`; clonar el repositorio en `/opt/aquality`, **en la misma versión o una más nueva** que la del respaldo (`manifiesto.json` → `respaldo.codigo`).
+2. Recuperar el `.env` del gestor de contraseñas. `POSTGRES_PASSWORD` y `SECRET_KEY` pueden ser nuevos: el respaldo se restaura con `--no-owner`, las huellas de los dictámenes no dependen de `SECRET_KEY` y las sesiones se pierden de todas formas.
+3. Construir o bajar las imágenes: `docker compose -f docker-compose.prod.yml build` (o `pull`).
+4. **No** ejecutar `up -d` antes de restaurar (el `init` crearía una base vacía; no pasa nada si ya se hizo, porque la restauración la reemplaza).
+5. Restaurar con `scripts/restore.sh` como en 5.1.
+6. Correr el humo: `BASE_URL=https://$DOMAIN HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_produccion.sh`.
+7. Si `PUBLIC_URL` cambió, los QR de los dictámenes viejos siguen apuntando a la URL anterior: redirija el dominio viejo o avise a quien tenga dictámenes impresos.
+
+### 5.3 Solo restaurar, sin levantar
+
+`scripts/restore.sh --sin-arrancar ORIGEN` se detiene en el paso 7. Para verificar después:
 
 ```bash
-# Descargar backup más reciente desde S3
-aws s3 cp s3://bluemetrics-backups-prod/db/ /tmp/restore/ --recursive --endpoint-url ${S3_ENDPOINT}
-
-# Identificar backup más reciente
-ls -t /tmp/restore/*.sql.gz | head -1
-
-# Restaurar siguiendo procedimiento de [Restaurar desde Backup](#3-restaurar-desde-backup)
-```
-
-### Paso 4: Restaurar configuración
-
-```bash
-# Restaurar .env desde backup
-aws s3 cp s3://bluemetrics-backups-prod/config/.env /opt/bluemetrics/.env --endpoint-url ${S3_ENDPOINT}
-
-# Restaurar Caddyfile
-aws s3 cp s3://bluemetrics-backups-prod/config/Caddyfile /etc/caddy/Caddyfile --endpoint-url ${S3_ENDPOINT}
-
-# Reiniciar Caddy
-sudo systemctl restart caddy
-```
-
-### Paso 5: Verificar restauración completa
-
-```bash
-# Ejecutar doctor
-/opt/bluemetrics/scripts/doctor.sh
-
-# Verificar health endpoint
-curl -s http://localhost:8000/health | jq
-
-# Verificar que todos los servicios están healthy
-docker compose -f /opt/bluemetrics/docker-compose.prod.yml ps
-```
-
-✅ **Recuperación ante desastre completada.**
-
----
-
-## 6. Troubleshooting
-
-### Problema: "El backup está corrupto"
-
-**Síntoma:** Al restaurar, PostgreSQL reporta errores de sintaxis o datos incompletos.
-
-**Solución:**
-
-```bash
-# 1. Intentar con backup anterior
-aws s3 ls s3://bluemetrics-backups-prod/db/ --endpoint-url ${S3_ENDPOINT}
-# Elegir backup de día anterior
-
-# 2. Verificar integridad del archivo
-gunzip -t /tmp/restore/backup.sql.gz
-# Si falla, el archivo está corrupto
-
-# 3. Contactar soporte si todos los backups están corruptos
-```
-
-### Problema: "No hay espacio en disco para restaurar"
-
-**Solución:**
-
-```bash
-# 1. Verificar espacio disponible
-df -h /
-
-# 2. Limpiar archivos innecesarios
-docker system prune -f
-sudo journalctl --vacuum-time=7d
-
-# 3. Si sigue sin espacio, expandir disco o usar servidor temporal
-```
-
-### Problema: "La restauración tomó demasiado tiempo"
-
-**Causa:** Backup muy grande (> 10GB)
-
-**Solución:**
-
-```bash
-# 1. Restaurar solo tablas críticas primero
-gunzip -c backup.sql.gz | grep -E "CREATE TABLE|INSERT INTO (municipios|nodos|tuberias)" | \
-  docker exec -i postgres psql -U bluemetrics_user -d bluemetrics
-
-# 2. Luego restaurar tablas históricas
-gunzip -c backup.sql.gz | grep -E "INSERT INTO resultados_simulacion" | \
-  docker exec -i postgres psql -U bluemetrics_user -d bluemetrics
+docker compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml exec -T api \
+  python -m scripts.respaldo verificar --url-api http://localhost:8000
 ```
 
 ---
 
-## 📞 Contacto de Soporte
+## 6. Simulacro mensual (y en CI)
 
-Si tienes problemas con backups o restauración:
+`scripts/prueba_restauracion.sh` restaura un respaldo en un **proyecto de compose aparte, con volúmenes nuevos**, en la misma máquina y sin tocar el despliegue real:
 
-- **Email:** soporte@bluemetrics.co
-- **Telegram:** @BlueMetricsSoporte
-- **Teléfono:** +57 300 123 4567
+- usa `docker-compose.prod.yml` + `scripts/compose.prueba-restauracion.yml` (sin puertos en `127.0.0.1`; Caddy en 8080/8443);
+- se niega a correr si ese proyecto ya tiene volúmenes (no sería un entorno limpio);
+- restaura con `restore.sh --si` (que ya verifica los SHA-256);
+- comprueba **por Caddy**, como lo haría quien escanea el QR, que la verificación pública de cada dictamen responde `valido` con la misma huella y el mismo SHA-256 del PDF;
+- con `HUMO_USUARIO`/`HUMO_PASSWORD` (de un usuario que exista en el respaldo), corre el humo completo contra lo restaurado;
+- al final borra el entorno (`PRUEBA_CONSERVAR=1` para inspeccionarlo).
 
-**Incluye en tu mensaje:**
-- Fecha del backup que intentas restaurar
-- Logs del proceso de restauración
-- Output de `df -h` (espacio en disco)
-- Output de `docker ps` (contenedores corriendo)
+```bash
+cd /opt/aquality
+RESPALDO_AGE_IDENTIDAD=/dev/shm/aquality.key HUMO_USUARIO=… HUMO_PASSWORD=… \
+  scripts/prueba_restauracion.sh s3://aquality-respaldos/cerete/aquality_20261124T071705Z.tar.age
+```
+
+Necesita memoria para dos despliegues a la vez (unos 6 GB libres). En CI (`.github/workflows/ci.yml`, job de producción) se hace en cada cambio: humo → respaldo cifrado → simulacro con humo.
+
+Este es el criterio "Hecho cuando" de F7: una restauración en un entorno limpio reproduce un dictamen con la misma huella SHA-256 y su verificación pública responde.
 
 ---
 
-## ✍️ Registro de Cambios
+## 7. Problemas frecuentes
 
-| Fecha | Versión | Cambios | Autor |
-|-------|---------|---------|-------|
-| 2026-05-25 | 9.6.0 | Versión inicial | BlueMetrics Team |
+| Mensaje | Causa y solución |
+|---|---|
+| `postgres no está corriendo en el proyecto de compose` | El respaldo se corre desde la raíz del despliegue y con el compose arriba. Si usa otro nombre de proyecto, exporte `COMPOSE_PROJECT_NAME`. |
+| `definir RESPALDO_AGE_DESTINATARIOS…` | Falta la clave pública en el `.env`. `RESPALDO_SIN_CIFRAR=1` existe solo para pruebas. |
+| `el paquete no coincide con su .sha256` | El archivo se corrompió en el transporte o lo alteraron. Use otro respaldo y revise el bucket. |
+| `no se pudo descifrar con RESPALDO_AGE_IDENTIDAD (¿clave equivocada?)` | La clave privada no corresponde a ninguna de las públicas con que se cifró. |
+| `el respaldo tiene migraciones que este código no conoce` | Actualice el código a la versión del respaldo (`manifiesto.json` → `respaldo.codigo`). |
+| `la verificación de la restauración falló` | Lea la lista: un archivo con otro SHA-256 o un dictamen que falta indica un respaldo dañado; use uno anterior. Las inconsistencias que ya existían en el servidor de origen (por ejemplo, un PDF borrado a mano) quedan en `problemas_origen` del manifiesto y no cuentan como fallo. |
+| `no se pudo borrar … (¿bloqueo de objeto vigente?)` | Normal con Object Lock: el objeto aún no cumple su retención. |
+
+---
+
+## 8. Lo que no se probó todavía
+
+Probado en F7 con Docker real: respaldo del compose de producción, restauración en un compose desechable con volúmenes nuevos y restauración en sitio, con verificación de hashes, verificación pública y humo, y la ruta S3 contra un emulador S3 local (`moto`) con la imagen `amazon/aws-cli`, retención incluida.
+
+**Pendiente:** un bucket S3 real, un MinIO real y Object Lock; un servidor nuevo con dominio real (sección 5.2); y el job de CI en GitHub, que solo corre en PR o en `main`.
+
+---
+
+## Registro de cambios
+
+| Fecha | Versión | Cambios |
+|---|---|---|
+| 2026-11-23 | F7 | Reescrita: `respaldo.sh`, `restore.sh` y simulacro probados; base + volúmenes, cifrado age, S3/MinIO/local, retención, decisión sobre Redis y verificación por SHA-256. Se retira `backup-to-s3.sh`. |
+| 2026-05-25 | 9.6.0 | Versión inicial (solo `pg_dump`). |

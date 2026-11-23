@@ -194,6 +194,25 @@ jobs:
           BASE_URL=https://localhost HUMO_USUARIO="$ADMIN_INICIAL_USUARIO" \
             HUMO_PASSWORD="$ADMIN_INICIAL_PASSWORD" HUMO_BLOQUEO=1 scripts/humo_produccion.sh
 
+      # F7: respaldo cifrado del despliegue (con el dictamen y el reporte del
+      # humo) y restauración en un compose aparte con volúmenes nuevos: mismo
+      # SHA-256 de dictámenes, reportes y archivos, verificación pública por
+      # Caddy y humo otra vez sobre lo restaurado.
+      - name: Respaldo cifrado (F7)
+        run: |
+          sudo apt-get install -y -qq age >/dev/null
+          umask 077
+          age-keygen -o "$RUNNER_TEMP/age.txt"
+          RESPALDO_DESTINO="local:$RUNNER_TEMP/respaldos" \
+            RESPALDO_AGE_DESTINATARIOS="$(age-keygen -y "$RUNNER_TEMP/age.txt")" scripts/respaldo.sh
+
+      - name: Simulacro de restauración en un entorno limpio (F7)
+        run: |
+          set -a; . ./.env; set +a
+          RESPALDO_AGE_IDENTIDAD="$RUNNER_TEMP/age.txt" HUMO_USUARIO="$ADMIN_INICIAL_USUARIO" \
+            HUMO_PASSWORD="$ADMIN_INICIAL_PASSWORD" \
+            scripts/prueba_restauracion.sh "$(ls "$RUNNER_TEMP"/respaldos/aquality_*.tar.age)"
+
       - name: Logs si falla
         if: failure()
         run: docker compose -f docker-compose.prod.yml logs --tail=200
