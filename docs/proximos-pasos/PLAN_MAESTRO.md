@@ -93,7 +93,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 |---|---|---|---|---|---|
 | F1 | Producción desplegable (imágenes, compose, configuración del frontend) | — | hecha | `fase/F01-produccion-desplegable` | `8e964e2` |
 | F2 | Seguridad de acceso | F1 | hecha | `fase/F02-seguridad-acceso` | `4a56b53` |
-| F3 | Celery robusto | F1 | pendiente | | |
+| F3 | Celery robusto | F1 | hecha | `fase/F03-celery-robusto` | `a3b7982` |
 | F4 | Cierres en el backend y eliminación de WASM/PWA | F3 | pendiente | | |
 | F5 | Honestidad de la IA y umbrales únicos | F3 | pendiente | | |
 | F6 | Pantalla de calibración | F2 | pendiente | | |
@@ -239,6 +239,11 @@ Y la imagen de la API pesa menos de 1 GB.
 - historial de versiones del modelo;
 - enlace desde la barra superior;
 - E2E del flujo completo con un CSV de prueba.
+- **Cerrar `/docs` y `/openapi.json`** (hallazgo de F2): cuando la pantalla reemplace el paso 4 de la demo, dejarlos fuera de Caddy en producción o exigir rol `admin`. El test transversal de F2 debe cubrirlos.
+
+**Pendiente para hacer junto con F6** (hallazgo de F2, no es parte del "Hecho cuando"):
+- desbloqueo de login para `admin` desde la interfaz, por IP o por usuario, registrado en `bitacora_accesos`;
+- que un login correcto reduzca el contador de la IP (hoy solo limpia el del usuario). En una alcaldía varias personas comparten IP detrás de un NAT, y 10 fallos de varias personas bloquean a todas durante 15 min.
 
 **Hecho cuando:** el paso 4 del guion de demostración se hace sin `/docs`.
 
@@ -446,6 +451,44 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### F3 — 23-nov-2026 — `fase/F03-celery-robusto` — `a3b7982`
+- Hecho (desde F2, sin reutilizar otras ramas):
+  - **Configuración** (`src/core/celery_app.py`): `task_acks_late` y `task_reject_on_worker_lost`; `result_expires` (3 días, `CELERY_RESULT_EXPIRES_S`); `visibility_timeout` de Redis en 2× el límite más largo + 600 s (4200 s), es decir, después de la limpieza; eventos de tareas para Flower.
+  - **Límites por tarea** en `LIMITES` (blando, duro), aplicados con `task_annotations`; ningún decorador fija límites. Se conservaron los valores que ya regían (300 s por defecto, 1800 s la auditoría, 180 s SCADA), salvo las tareas de cada 5 min (270 s) y las que solo encolan o limpian (60–120 s).
+  - **Rutas:** `task_routes` es la única fuente. Se quitó `queue=` de los decoradores, de todos los `send_task`/`apply_async` y del *beat*. STUMPY y N-HiTS van siempre a `ml` (antes el decorador decía `general`). La simulación manual y la de después de aprobar una calibración usan la tarea nueva `simular_red_interactiva`, que va a `simulacion_interactiva`.
+  - **`TareaRastreada`** (`src/core/tareas.py`), base de todas las tareas (`task_cls`):
+    - al empezar suma la ejecución en Redis (`aq:celery:ejecuciones:{task_id}:{reintento}`) y en `tareas_async.intentos`, y pasa el registro a `IN_PROGRESS`;
+    - si el registro ya está `COMPLETED` (reentrega de algo que terminó) devuelve el resultado guardado sin repetir el trabajo;
+    - más de `CELERY_MAX_REENTREGAS` reentregas (2 por defecto) → `TareaAbandonada`, con el motivo en el registro;
+    - el fin (`COMPLETED`, o `FAILED` si lanza o devuelve `{"estado": "error"}`) se registra **antes** de que Celery guarde el resultado. En el despliegue se vio que, con `on_success`, un proceso muerto justo después de guardar `SUCCESS` dejaba el registro en `IN_PROGRESS` (Celery no reintenta: "succeeded before the worker was lost");
+    - un fallo pasa a `error` el `audit_runs` y la `calibraciones` del mismo `task_id`.
+  - **`encolar()`:** la API genera el `task_id`, registra la tarea (`PENDIENTE`, nombre y límite) y confirma antes de enviarla. Lo usan calibración, escenarios, reportes, carga de redes y auditoría (el run, su `task_id` y el registro van en la misma transacción). Si el broker falla, el registro queda `FAILED` (la auditoría responde 503). Antes, salvo la carga de redes, nada actualizaba `tareas_async`: las filas se quedaban en `PENDIENTE` para siempre.
+  - **Limpieza** `limpiar_tareas_colgadas` (*beat* cada 5 min, cola `general`): marca error, con "Sin respuesta del worker durante más de N s…", lo que lleve más de 2× su límite en `PENDIENTE`/`IN_PROGRESS` (`tareas_async`, cada fila con su límite) y, en cascada, el run, el proyecto, la calibración o el escenario ligados; también los `audit_runs` y `calibraciones` sin registro de tarea.
+  - **Idempotencia** (`sql/024_tareas_rastreadas.sql`, en el `init`, el compose de desarrollo y `run-migrations.sh`): `task_id` único en `audit_runs`, `calibraciones` y `reportes_generados`. La auditoría completada no se repite y la reentrega borra los hallazgos parciales; la calibración reutiliza su fila; el reporte no se genera dos veces. `tareas_async.municipio_id` admite NULL (auditoría de proyecto nuevo).
+  - **`GET /tareas/{id}`:** si la base ya cerró la tarea, manda sobre Celery (un worker muerto deja Celery en `STARTED`); devuelve también `intentos`.
+  - **Compose de producción:** `--max-memory-per-child` (`CELERY_MAX_MEMORIA_HIJO_KB`, 1 500 000 KB) en `worker-sim`, `worker-sim-interactivo` y `worker-auditoria`; `CELERY_MAX_REENTREGAS` en el entorno; **Flower 2.0.1** en el perfil `monitoreo` (imagen `api`, `127.0.0.1:5555`, no arranca sin `FLOWER_BASIC_AUTH`). `flower` se agregó a `requirements-core.txt`.
+  - **Humo:** la tarea de la auditoría debe quedar `COMPLETED` en 1 intento y la del reporte `COMPLETED`.
+  - **Tests:** `tests/test_f03_celery_robusto.py` (29): configuración, rutas y colas con worker en producción, `TareaRastreada`, limpieza con reloj fijado, idempotencia y la prueba del "Hecho cuando" con un worker Celery real (`tests/celery_lento.py`, cola propia):
+    - se mata con SIGKILL el proceso que audita → el mensaje vuelve a la cola → el run termina **APROBADO** con `intentos = 2`;
+    - se mata el worker entero → el run sigue `ejecutando`; la limpieza no lo toca antes de 2× el límite y después lo deja en `error` con el motivo (`GET /tareas` → `FAILURE`); al volver un worker, Redis reentrega el mensaje (aquí con visibilidad de 3 s) y la auditoría termina con `intentos = 2`.
+  - Se adaptaron 5 tests que comprobaban la cola en el decorador o en el *beat*, o un `task_id` devuelto por un `send_task` falso: ahora comprueban lo mismo a través de `task_routes` y del registro previo.
+- Verificación:
+  - pytest 323/323 (2 *skips* previos por rutas `/app/...` de calibración), local con Postgres 16 + PostGIS en 5433, Redis y un worker Celery; `tests/test_f03_celery_robusto.py` 3 veces seguidas sin fallos. E2E 12/12 local (`next start` + uvicorn) sin reintentos, con una cuenta `ingeniero` local (credenciales solo en el entorno). `npm run lint` (0 errores; el aviso previo de `scripts/record-investor-demo.ts`) y `npm run build` OK; el frontend no cambió. `red_activa.inp` intacto (sha256 de las 5 redes igual antes y después).
+  - **Docker real en este entorno:** imágenes `api` (852 MB) y `frontend` construidas; `docker compose -f docker-compose.prod.yml --profile monitoreo up -d` con volúmenes vacíos: 14 servicios arriba. `scripts/humo_produccion.sh` con `HUMO_BLOQUEO=1` (despliegue desechable) OK dos veces, la segunda con la imagen final.
+  - **"Hecho cuando" sobre el despliegue:** SIGKILL al proceso hijo de `worker-auditoria` con el run en `ejecutando` (2 veces) → `WorkerLostError`, reentrega inmediata y run **APROBADO** con la tarea `COMPLETED` en 2 intentos. SIGKILL al worker entero → run `ejecutando`; `limpiar()` sin efecto ahora y con el reloj a +3601 s deja run y tarea en error con el motivo, y `GET /tareas` responde `FAILURE`; el contenedor se reinició solo. El *beat* ejecutó `limpiar_tareas_colgadas` en `worker-general`; sin perfil `ml` la cola `ml` quedó vacía. Flower: la interfaz y su API piden la clave.
+- Pendiente o hallazgos:
+  - **No verificado aquí:**
+    - la reentrega por `visibility_timeout` en el despliegue (4200 s): se probó en pytest con 3 s;
+    - la imagen `worker-ml` y el consumo real de la cola `ml` (`download.pytorch.org` bloqueado, como en F1);
+    - el job de CI en GitHub (solo corre en PR o en `main`) y un servidor con dominio real.
+    - Como en F1 y F2, las imágenes locales usaron bases con la CA del proxy del entorno y `mirror.gcr.io` (solo local, nada en el repositorio).
+  - La limpieza cuenta desde la creación: una tarea que espera en cola más de 2× su límite (p. ej. varias auditorías seguidas con `worker-auditoria` de concurrencia 1) queda en error aunque luego se ejecute; al ejecutarse, el registro vuelve a avanzar y termina bien.
+  - Flower 2.0 sirve `/metrics` y `/healthcheck` sin clave; por eso solo escucha en `127.0.0.1`. Para Prometheus en otra máquina, poner Flower detrás de Caddy con autenticación.
+  - `tareas_async` conserva su vocabulario (`PENDIENTE`/`PENDING`, `IN_PROGRESS`, `COMPLETED`, `FAILED`) porque el frontend lo lee tal cual; un renombre al español va con F13.
+  - Los límites siguen en 300 s para calibración, escenarios y carga de redes, como antes; la respuesta de la calibración anuncia `estimated_seconds: 600` (previo). Revisar con redes grandes (v9) en F4.
+  - Los tests de limpieza fijan un reloj futuro y marcan en error las filas abiertas que haya en la base **de pruebas**; no correrlos contra una base con trabajo real.
+  - El compose de desarrollo no tiene Flower ni límite de memoria por hijo (solo monta la `024`).
 
 ### F2 — 23-nov-2026 — `fase/F02-seguridad-acceso` — `4a56b53`
 - Hecho (desde cero sobre F1; nada reutilizado de `fix/auditoria-lote-1-seguridad` ni de `v2.0-fase2-seguridad`):
