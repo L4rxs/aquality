@@ -38,6 +38,7 @@ services:
       - ./sql/018_calibracion_estado_solo_facturacion.sql:/docker-entrypoint-initdb.d/018_cal_estado.sql:ro
       - ./sql/019_calibracion_candidato_aprobacion.sql:/docker-entrypoint-initdb.d/019_cal_candidato.sql:ro
       - ./sql/020_confianza_y_mediciones_campo.sql:/docker-entrypoint-initdb.d/020_confianza_campo.sql:ro
+      - ./sql/021_auditoria_proyectos.sql:/docker-entrypoint-initdb.d/021_auditoria.sql:ro
     env_file: .env
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-bluemetrics}
@@ -188,6 +189,43 @@ services:
     <<: *backend-base
     container_name: aq_celery_wntr_interactivo
     command: celery -A src.core.celery_app worker --loglevel=info --queues=simulacion_interactiva --concurrency=1
+    mem_limit: 2g
+    volumes:
+      - ./src:/app/src:cached
+      - ./epanet:/app/epanet:cached
+      - ./ia:/app/ia:cached
+      - ./scripts:/app/scripts:cached
+      - ./reportes:/app/reportes
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    env_file: .env
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
+      - REDIS_URL=redis://redis:6379/0
+      - INP_DIR=/app/epanet/modelos
+    networks:
+      - bluemetrics-net
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A src.core.celery_app inspect ping -d celery@$$HOSTNAME || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: always
+
+  # Worker de AUDITORIA de proyectos (Semana 3): cola propia, concurrency=1.
+  # Nunca escribe en epanet/modelos/; usa epanet/auditoria/.
+  aq_celery_auditoria:
+    <<: *backend-base
+    container_name: aq_celery_auditoria
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=auditoria --concurrency=1
     mem_limit: 2g
     volumes:
       - ./src:/app/src:cached

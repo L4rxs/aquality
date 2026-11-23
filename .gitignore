@@ -50,3 +50,5 @@ node_modules/
 .next/
 dist/
 build/
+# Semana 3: proyectos y dictámenes de auditoría (datos, no código)
+epanet/auditoria/

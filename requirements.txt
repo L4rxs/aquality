@@ -9,6 +9,9 @@
 wntr==1.5.0
 # WNTR 1.5 importa 'six' sin declararlo como dependencia (falla en Python >=3.12)
 six>=1.16.0
+# Semana 3 (auditoría): grafo topológico y reproyección EPSG:9377/3116 → 4326
+networkx>=3.2,<4
+pyproj>=3.6,<4
 
 # Base de datos PostgreSQL
 psycopg2-binary==2.9.9

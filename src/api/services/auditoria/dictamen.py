@@ -1,0 +1,244 @@
+"""
+Dictamen Técnico de Auditoría en PDF (ReportLab) — Semana 3.
+
+Integridad:
+- `huella_sha256`: SHA-256 del contenido canónico del dictamen (proyecto,
+  archivo auditado, reglas aplicadas, escenarios, hallazgos y veredicto). Va
+  impreso en el PDF y en su QR; GET /api/v1/auditoria/verificar/{huella}
+  devuelve el veredicto y el SHA-256 del archivo PDF.
+- El SHA-256 del ARCHIVO PDF no puede ir dentro del propio PDF: se calcula
+  después de generarlo y se guarda en audit_runs.pdf_sha256.
+"""
+from __future__ import annotations
+
+import hashlib
+from datetime import datetime, timezone
+from typing import Dict, List
+
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import cm
+from reportlab.platypus import (KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table,
+                                TableStyle)
+
+VEREDICTO_TXT = {
+    "APROBADO": "APROBADO",
+    "APROBADO_CON_OBSERVACIONES": "APROBADO CON OBSERVACIONES",
+    "RECHAZADO": "RECHAZADO",
+}
+ESCENARIO_TXT = {
+    "estatico": "Estático / demanda mínima",
+    "qmh": "Hora de máximo consumo (QMH)",
+    "eps72": "Simulación extendida 72 h",
+    "incendio": "Prueba de incendio",
+    "empalme": "Impacto de empalme",
+    "topologia": "Saneamiento topológico",
+    "diseno": "Criterios de diseño",
+}
+# Helvetica (WinAnsi) no tiene estos glifos: se normalizan para no imprimir cuadros vacíos.
+_REEMPLAZOS = {"≤": "<=", "≥": ">=", "Δ": "Delta ", "↔": "<->", "→": "->", "■": "[X]", "▲": "[!]",
+               "−": "-", "·": "-", "±": "+/-"}
+
+GRIS = colors.HexColor("#4A5159")
+LINEA = colors.HexColor("#C9CDD2")
+ALARMA = colors.HexColor("#C81E1E")
+ADVERT = colors.HexColor("#8A5A00")
+
+
+def _t(s) -> str:
+    s = "" if s is None else str(s)
+    for a, b in _REEMPLAZOS.items():
+        s = s.replace(a, b)
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _num(v, d=2) -> str:
+    if v is None:
+        return "-"
+    return f"{float(v):,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def sha256_archivo(ruta: str) -> str:
+    h = hashlib.sha256()
+    with open(ruta, "rb") as f:
+        for b in iter(lambda: f.read(65536), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def _tabla(datos: List[List], anchos, cabecera=True, estilos=None) -> Table:
+    t = Table(datos, colWidths=anchos, repeatRows=1 if cabecera else 0)
+    st = [
+        ("FONT", (0, 0), (-1, -1), "Helvetica", 8),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINEA),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+    ]
+    if cabecera:
+        st += [("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 8), ("TEXTCOLOR", (0, 0), (-1, 0), GRIS),
+               ("LINEBELOW", (0, 0), (-1, 0), 0.8, GRIS)]
+    t.setStyle(TableStyle(st + (estilos or [])))
+    return t
+
+
+def generar_pdf(ruta_pdf: str, datos: Dict) -> None:
+    """
+    datos: {proyecto, run, reglas (lista snapshot), resultado (motor.auditar),
+            huella, url_verificacion, red_existente (nombre o None)}
+    """
+    ss = getSampleStyleSheet()
+    p = ParagraphStyle("p", parent=ss["Normal"], fontName="Helvetica", fontSize=9, leading=12)
+    peq = ParagraphStyle("peq", parent=p, fontSize=7.5, leading=10, textColor=GRIS)
+    h1 = ParagraphStyle("h1", parent=p, fontName="Helvetica-Bold", fontSize=15, leading=19)
+    h2 = ParagraphStyle("h2", parent=p, fontName="Helvetica-Bold", fontSize=11, leading=15, spaceBefore=10, spaceAfter=4)
+    celda = ParagraphStyle("c", parent=p, fontSize=8, leading=10)
+
+    pr, run, res = datos["proyecto"], datos["run"], datos["resultado"]
+    ver = res["veredicto"]
+    color_ver = ALARMA if ver == "RECHAZADO" else (ADVERT if ver == "APROBADO_CON_OBSERVACIONES" else colors.black)
+    gen = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M %Z")
+
+    doc = SimpleDocTemplate(ruta_pdf, pagesize=letter, leftMargin=2 * cm, rightMargin=2 * cm,
+                            topMargin=1.8 * cm, bottomMargin=1.8 * cm,
+                            title=f"Dictamen técnico - {pr['nombre']}", author="AQUALITY")
+    el = []
+
+    # 1. Encabezado institucional
+    el.append(Paragraph("AQUALITY · Gemelo digital hidráulico", peq))
+    el.append(Paragraph("Dictamen Técnico de Auditoría e Interventoría Hidráulica", h1))
+    el.append(Paragraph(_t(f"Auditoría n.º {run['id']} · Generado {gen}"), peq))
+    el.append(Spacer(1, 8))
+    el.append(_tabla([[Paragraph("<b>Veredicto global</b>", p),
+                       Paragraph(f"<font color='{color_ver.hexval()}'><b>{VEREDICTO_TXT[ver]}</b></font>",
+                                 ParagraphStyle("v", parent=p, fontSize=14, leading=18))]],
+                     [5 * cm, 12 * cm], cabecera=False,
+                     estilos=[("BOX", (0, 0), (-1, -1), 1, color_ver)]))
+    r = res["resumen"]
+    el.append(Paragraph(_t(
+        f"{r['incumplimientos']} incumplimientos de reglas confirmadas, {r['advertencias']} advertencias, "
+        f"{len(r['reglas_no_evaluadas'])} reglas no evaluadas y {len(r['reglas_pendientes'])} parámetros "
+        "pendientes de confirmación del ingeniero civil."), p))
+
+    # 2. Datos del proyecto
+    el.append(Paragraph("1. Identificación del proyecto", h2))
+    filas = [
+        ["Proyecto", pr["nombre"]],
+        ["Tipo", "Ampliación de red existente" if pr["tipo"] == "ampliacion" else "Diseño nuevo"],
+        ["Red existente", datos.get("red_existente") or "No aplica"],
+        ["Población de diseño", _num(pr.get("poblacion_diseno"), 0) + " hab."],
+        ["Contratista / Interventor", f"{pr.get('contratista') or '-'} / {pr.get('interventor') or '-'}"],
+        ["Archivo auditado", f"{pr['archivo_nombre']} (SHA-256 {pr['archivo_sha256']})"],
+        ["Sistema de coordenadas", f"{pr['crs_origen']} ({'detectado' if pr['crs_detectado'] else 'indicado por el usuario'}) -> EPSG:4326"],
+        ["Unidades / pérdidas", f"{pr.get('unidades_inp') or '-'} / {pr.get('formula_perdidas') or '-'}"],
+        ["Modo hidráulico", res["modo"]],
+    ]
+    el.append(_tabla([[Paragraph(_t(a), celda), Paragraph(_t(b), celda)] for a, b in filas],
+                     [4.5 * cm, 12.5 * cm], cabecera=False))
+
+    # 3. Reglas aplicadas
+    el.append(Paragraph("2. Reglas normativas aplicadas", h2))
+    el.append(Paragraph("Parámetros marcados <b>PENDIENTE</b> no han sido confirmados por el ingeniero civil "
+                        "responsable: sus incumplimientos se reportan como advertencias y no producen rechazo. "
+                        "Una regla sin valor no se evalúa.", peq))
+    filas = [["Código", "Criterio", "Norma / artículo", "Mín.", "Máx.", "Unidad", "Estado"]]
+    for rg in datos["reglas"]:
+        if not rg.get("activo", True):
+            continue
+        estado = "Confirmado" if rg["estado_confirmacion"] == "confirmado" else "PENDIENTE"
+        if rg["codigo"] in r["reglas_no_evaluadas"]:
+            estado += " (no evaluada)"
+        filas.append([Paragraph(_t(rg["codigo"]), celda), Paragraph(_t(rg["nombre"]), celda),
+                      Paragraph(_t(f"{rg['norma_referencia']} {rg.get('articulo') or ''}"), celda),
+                      _num(rg.get("valor_min")), _num(rg.get("valor_max")), _t(rg["unidad"]),
+                      Paragraph(_t(estado), celda)])
+    el.append(_tabla(filas, [3.2 * cm, 4.2 * cm, 3.6 * cm, 1.3 * cm, 1.3 * cm, 1.3 * cm, 2.1 * cm]))
+    for cod, motivo in sorted(r["reglas_no_evaluadas"].items()):
+        el.append(Paragraph(_t(f"No evaluada {cod}: {motivo}."), peq))
+
+    # 4. Escenarios
+    el.append(Paragraph("3. Resultados por escenario", h2))
+    filas = [["Escenario", "Estado", "Resultado"]]
+    for k in ("estatico", "qmh", "eps72", "incendio", "empalme"):
+        e = res["escenarios"].get(k, {})
+        if k == "estatico":
+            det = f"Presión estática máxima {_num(e.get('presion_max_mca'))} mca"
+        elif k == "qmh":
+            det = (f"Hora {_num(e.get('hora_qmh'), 0)}: presión mínima {_num(e.get('presion_min_mca'))} mca, "
+                   f"velocidad máxima {_num(e.get('velocidad_max_ms'))} m/s, demanda {_num(e.get('demanda_qmh_lps'))} L/s")
+            if e.get("nota"):
+                det += f". {e['nota']}"
+        elif k == "eps72":
+            det = (f"Nodos sin servicio: {e.get('nodos_sin_servicio', '-')}; edad máxima del agua "
+                   f"{_num(e.get('edad_max_h'), 1)} h")
+        elif k == "incendio":
+            det = (f"{_num(e.get('caudal_incendio_lps'), 1)} L/s en {e.get('nodo_critico')}: presión residual mínima "
+                   f"{_num(e.get('presion_residual_min_mca'))} mca") if e.get("estado") == "ejecutado" else e.get("motivo", "")
+        else:
+            det = (f"Caída máxima {_num(e.get('caida_max_mca'))} mca en {e.get('usuarios_existentes')} usuarios existentes; "
+                   f"{e.get('usuarios_bajo_minimo_por_proyecto', '-')} quedan bajo el mínimo por el proyecto"
+                   ) if e.get("estado") == "ejecutado" else e.get("motivo", "")
+        filas.append([Paragraph(_t(ESCENARIO_TXT[k]), celda), _t(e.get("estado", "-")), Paragraph(_t(det), celda)])
+    el.append(_tabla(filas, [4.2 * cm, 2.2 * cm, 10.6 * cm]))
+    for s_ in r.get("supuestos", []):
+        el.append(Paragraph(_t(f"Supuesto: {s_}"), peq))
+
+    # 5. Hallazgos críticos
+    el.append(Paragraph("4. Hallazgos", h2))
+    hall = sorted(res["hallazgos"], key=lambda h: (h["severidad"] != "incumple", h["escenario"], h["elemento_id"]))
+    if not hall:
+        el.append(Paragraph("Sin hallazgos en las reglas evaluadas.", p))
+    else:
+        filas = [["Severidad", "Escenario", "Elemento", "Regla / art.", "Valor", "Límite", "Detalle"]]
+        estilos = []
+        for i, h in enumerate(hall[:300], start=1):
+            filas.append([
+                "INCUMPLE" if h["severidad"] == "incumple" else ("ADVERTENCIA" if h["severidad"] == "advertencia" else "INFO"),
+                Paragraph(_t(ESCENARIO_TXT.get(h["escenario"], h["escenario"])), celda),
+                Paragraph(_t(f"{h['elemento_tipo']} {h['elemento_id']}"), celda),
+                Paragraph(_t(f"{h.get('regla_codigo') or ''} {h.get('articulo') or ''}"), celda),
+                _num(h.get("valor")), _num(h.get("limite")),
+                Paragraph(_t(h["mensaje"]), celda),
+            ])
+            if h["severidad"] == "incumple":
+                estilos.append(("TEXTCOLOR", (0, i), (0, i), ALARMA))
+            elif h["severidad"] == "advertencia":
+                estilos.append(("TEXTCOLOR", (0, i), (0, i), ADVERT))
+        el.append(_tabla(filas, [2 * cm, 2.4 * cm, 2.6 * cm, 2.6 * cm, 1.4 * cm, 1.4 * cm, 4.6 * cm], estilos=estilos))
+        if len(hall) > 300:
+            el.append(Paragraph(_t(f"Se muestran 300 de {len(hall)} hallazgos; el listado completo está en la plataforma."), peq))
+
+    # 6. Integridad y verificación
+    qr = QrCodeWidget(datos["url_verificacion"])
+    b = qr.getBounds()
+    lado = 3.2 * cm
+    dib = Drawing(lado, lado, transform=[lado / (b[2] - b[0]), 0, 0, lado / (b[3] - b[1]), 0, 0])
+    dib.add(qr)
+    integ = [
+        Paragraph("<b>Integridad y verificación</b>", p),
+        Paragraph(_t(f"Huella SHA-256 del contenido del dictamen: {datos['huella']}"), celda),
+        Paragraph(_t(f"SHA-256 del archivo auditado: {pr['archivo_sha256']}"), celda),
+        Paragraph(_t("Verifique escaneando el código o en: " + datos["url_verificacion"]), celda),
+        Paragraph("El SHA-256 del archivo PDF se registra al generarlo y se consulta en la misma dirección.", peq),
+    ]
+    el.append(Spacer(1, 10))
+    el.append(KeepTogether(_tabla([[integ, dib]], [13.4 * cm, 3.6 * cm], cabecera=False,
+                                  estilos=[("BOX", (0, 0), (-1, -1), 0.6, GRIS)])))
+    el.append(Spacer(1, 18))
+    el.append(_tabla([["Ingeniero(a) responsable de la auditoría", "Interventor(a)"],
+                      ["\n\n_______________________________\nNombre / matrícula profesional",
+                       "\n\n_______________________________\nNombre / entidad"]],
+                     [8.5 * cm, 8.5 * cm], cabecera=True))
+
+    def pie(canvas, d):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 7)
+        canvas.setFillColor(GRIS)
+        canvas.drawString(2 * cm, 1.1 * cm, _t(f"Dictamen auditoría {run['id']} - huella {datos['huella'][:16]}…"))
+        canvas.drawRightString(letter[0] - 2 * cm, 1.1 * cm, f"Página {d.page}")
+        canvas.restoreState()
+
+    doc.build(el, onFirstPage=pie, onLaterPages=pie)
