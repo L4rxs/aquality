@@ -157,5 +157,5 @@ def metricas_campo(
 ):
     """Error real del gemelo: MAE, RMSE y sesgo de medido vs simulado (misma hora)."""
     if not svc.municipio_existe(db, municipio_id):
-        raise HTTPException(status_code=404, detail="Municipio no encontrado")
+        raise HTTPException(status_code=404, detail="Red hidráulica no encontrada")
     return svc.metricas(db, municipio_id)

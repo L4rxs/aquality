@@ -55,6 +55,7 @@ MIGRATIONS=(
     "sql/019_calibracion_candidato_aprobacion.sql"
     "sql/020_confianza_y_mediciones_campo.sql"
     "sql/021_auditoria_proyectos.sql"
+    "sql/022_confirmar_reglas_auditoria.sql"
 )
 
 SUCCESS=0

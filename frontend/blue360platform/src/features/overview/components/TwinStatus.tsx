@@ -48,7 +48,7 @@ export function TwinStatus({ data }: { data: OverviewData }) {
           detail={
             hayModelo
               ? `${m.version} · ${fmtInt(m.nodos)} nodos · ${fmtInt(m.tuberias)} tuberías`
-              : "Carga un archivo .inp desde Añadir red"
+              : "Carga un archivo .inp desde Añadir red hidráulica"
           }
         />
         <CheckRow

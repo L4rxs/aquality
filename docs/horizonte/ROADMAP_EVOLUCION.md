@@ -2,7 +2,8 @@
 
 **Registro vivo** de pendientes técnicos y próximas actualizaciones. Cada ítem dice **qué** falta, **por qué** importa y **cómo se sabe que está hecho**. Cuando un ítem se cierre, se marca `[x]` con la fecha y el commit, en lugar de borrarlo.
 
-- **Última actualización:** 23-nov-2026, al cerrar la Semana 3 (rama `feat/semana3-auditoria-redes`).
+- **Última actualización:** 23-nov-2026, al cerrar la Semana 4 (rama `feat/semana4-alistamiento-piloto`). Lo que queda antes de la reunión es la **sección 0**.
+- **Guion de la demostración:** [`docs/piloto/GUION_DEMO_MINVIVIENDA.md`](../piloto/GUION_DEMO_MINVIVIENDA.md).
 - **Contexto:** [`docs/auditoria/AUDITORIA_AQUALITY_MINVIVIENDA_2026-11.md`](../auditoria/AUDITORIA_AQUALITY_MINVIVIENDA_2026-11.md).
 
 ## Estado de partida
@@ -12,10 +13,29 @@
 | Semana 1: "Verdad antes que brillo" (R1–R5, cero datos inventados, PyJWT/bcrypt, WNTR 1.5) | `fix/semana1-verdad-hidraulica` | pytest completo en verde |
 | Semana 2: blindaje de `red_activa.inp`, E2E reales, confianza N0–N3, mediciones de campo | `feat/semana2-fiabilidad-campo` | 211/211 pytest (con el worker Celery activo), 6/6 E2E de Playwright contra FastAPI, `npm run lint` sin errores, `npm run build` OK |
 | Semana 3: auditoría e interventoría de proyectos nuevos y ampliaciones | `feat/semana3-auditoria-redes` | 240/240 pytest (29 nuevos en `tests/test_auditoria.py`), 7/7 E2E (nuevo flujo de auditoría completo), `tsc` y `eslint` sin errores, `npm run build` OK; `red_activa.inp` con el mismo SHA-256 antes y después de la suite |
+| Semana 4: reglas confirmadas, `/reportes`, fachada "Red / Proyecto", guion de demostración | `feat/semana4-alistamiento-piloto` | 253/253 pytest (9 nuevos en `tests/test_reportes.py`, 4 nuevos en `tests/test_auditoria.py`), 9/9 E2E (auditoría APROBADA, reportes y enlaces), `npm run lint` sin errores, `npm run build` OK; `red_activa.inp` intacto |
 
-Las pruebas de las tres semanas se corrieron **fuera de Docker**: Postgres 16 + PostGIS, Redis, Python 3.11 y Celery locales. Por eso existe la sección 1.
+Las pruebas de las cuatro semanas se corrieron **fuera de Docker**: Postgres 16 + PostGIS, Redis, Python 3.11 y Celery locales. Por eso existe la sección 1.
 
 ---
+
+## 0. Lista de verificación final de despliegue en Docker (antes de la reunión)
+
+Se ejecuta en el servidor del piloto, en este orden, y se registra la fecha y el resultado de cada ítem. Los detalles de V1–V3 están en la sección 1.0.
+
+- [ ] **D1. Código:** desplegar `feat/semana4-alistamiento-piloto` (o su fusión) y reconstruir: `docker compose build && docker compose up -d`. Corresponde a V1 (numpy ≥ 2.2.6, wntr 1.5.0, worker de IA).
+- [ ] **D2. Migraciones 018 → 022:** `docker compose exec app bash scripts/run-migrations.sh`.
+  *Hecho cuando:* `SELECT codigo, estado_confirmacion, version FROM audit_rules` muestra las 11 reglas en `confirmado`; los 7 parámetros de la 022 en versión 2.
+- [ ] **D3. Reimportar redes y simular:** V2, más una simulación de 24 h por red y `POST /api/v1/red/confianza/recalcular?municipio_id=…`.
+- [ ] **D4. Workers y colas:** `celery inspect ping` responde en `aq_celery_general` (reportes), `aq_celery_wntr_interactivo` (telecontrol), `aq_celery_auditoria` (auditoría) y `aq_celery_beat`.
+- [ ] **D5. Volúmenes con permisos de escritura del usuario `appuser` (UID 1000):** `/app/reportes` (reportes regulatorios), `/app/epanet/auditoria` (proyectos y dictámenes) y `/app/epanet/modelos` (solo la aprobación de calibraciones escribe aquí).
+- [ ] **D6. URL pública para el QR:** `PUBLIC_API_URL` apunta a la dirección que abrirá un celular en la sala (no `localhost`). *Hecho cuando:* el QR de un dictamen de prueba abre `/api/v1/auditoria/verificar/{huella}` desde un teléfono.
+- [ ] **D7. CORS:** `CORS_ORIGINS` incluye el origen del frontend desplegado; la descarga de un dictamen muestra "PDF descargado (SHA-256 …)" (la cabecera `X-Content-SHA256` ya se expone, ver Semana 4).
+- [ ] **D8. Cuentas de la demo:** una cuenta `ingeniero` y una `admin` con contraseñas nuevas; ninguna credencial en el repositorio ni en las diapositivas.
+- [ ] **D9. Humo funcional:** con los dos `.inp` de `epanet/ejemplos/`, el limpio sale **APROBADO** con el incendio ejecutado y el de falla controlada sale **RECHAZADO** (D_MIN en T4 e incendio en J4); un reporte de `/reportes` se genera y se descarga.
+- [ ] **D10. E2E contra el despliegue:** `E2E_USER=… E2E_PASSWORD=… npx playwright test --trace off` → 9/9.
+- [ ] **D11. Mapa en la sala:** V3 con Martin y el mapa base sobre la red del recinto, incluidas las capas de confianza (■/▲) y de hallazgos de `/auditoria`.
+- [ ] **D12. Ensayo del guion** tres veces y cronometrado; uno de ellos con la API detenida (paso 8).
 
 ## 1. Verificaciones pendientes en entorno Docker (post-Semana 1)
 
@@ -77,14 +97,14 @@ Todo lo entregado en las semanas 1 y 2 se probó **en local**. Estas tres verifi
   - Requisitos: un job con Postgres, Redis, la API, un worker en las colas `simulacion_interactiva` y `auditoria` y Next en `:3002`.
   - Variables: `E2E_USER` y `E2E_PASSWORD` como secretos; `PW_CHROMIUM_PATH` solo si la versión de Chromium del runner no coincide con `@playwright/test`.
   - *Hecho cuando:* `npx playwright test --trace off` corre en cada PR.
-- [ ] **Migración 021 y worker de auditoría.** Aplicar `021_auditoria_proyectos.sql` y levantar `aq_celery_auditoria` (cola `auditoria`) con el volumen `epanet_auditoria`. *Hecho cuando:* `GET /api/v1/auditoria/reglas` lista las 11 reglas y una auditoría de prueba llega a `completado` con su PDF.
+- [ ] **Migraciones 021 y 022 y worker de auditoría.** Aplicar `021_auditoria_proyectos.sql` y `022_confirmar_reglas_auditoria.sql` y levantar `aq_celery_auditoria` (cola `auditoria`) con el volumen `epanet_auditoria`. *Hecho cuando:* `GET /api/v1/auditoria/reglas` lista las 11 reglas y una auditoría de prueba llega a `completado` con su PDF.
 - [ ] **Verificación visual de las capas nuevas sobre el mapa base** (no fue posible en el entorno de pruebas, ver el ítem siguiente): forma ■/▲ de N3 con |Δ| alto en "Confianza del modelo" y semáforo de hallazgos en `/auditoria` (encuadre de la red auditada, vuelo al hallazgo al hacer clic).
 - [ ] **El mapa no carga sin internet.**
   - El mapa base y los tiles de Martin dejan la vista en "Cargando la red…" si no hay salida a internet o si Martin no está levantado. Así ocurrió en el entorno de pruebas.
   - *Riesgo para el piloto:* municipios con conectividad pobre.
   - *Hecho cuando:* se verifica en Docker con Martin levantado y se decide si usar un mapa base de respaldo local.
 
-## 2. Siguientes entregables del piloto MinVivienda (semanas 3 y 4)
+## 2. Entregables del piloto MinVivienda (semanas 3 y 4)
 
 ### Semana 3: módulo de auditoría e interventoría de redes nuevas — **completada 23-nov-2026**
 
@@ -115,18 +135,49 @@ Rama `feat/semana3-auditoria-redes`. Nueva vista `/auditoria` (pestaña "Auditor
 - [ ] Mapas dentro del PDF.
 - [ ] Reemplazar los umbrales fijos 10 / 70 mca de `simulator.check_alertas` (red operativa) por las reglas de `audit_rules`.
 
-### Semana 4: alistamiento operativo y guion de demostración
-- [ ] **Confirmación de parámetros normativos con el ingeniero civil** (bloqueante para un dictamen sin observaciones): definir valor y artículo vigente de V_MIN, V_MAX, D_MIN, INCENDIO_CAUDAL, INCENDIO_P_RESIDUAL, EDAD_AGUA_MAX y EMPALME_DELTA_MAX desde el panel "Reglas normativas". *Hecho cuando:* ninguna regla activa queda en `pendiente_revision_ingeniero` y una auditoría de prueba ejecuta el escenario de incendio.
-- [ ] **Umbrales normativos en la red operativa:** `simulator.check_alertas` lee Art. 61/62 de `audit_rules` según la población del municipio, en lugar de 10 / 70 mca fijos. *Hecho cuando:* cambiar una regla confirmada cambia las alertas de la siguiente simulación.
-- [ ] **Auditoría con un proyecto real:** un diseño entregado por un contratista (o una ampliación de Cereté), revisado en paralelo por el ingeniero, comparando sus observaciones con los hallazgos del dictamen.
-- [ ] **Pulido de flujos:**
-  - el enlace **"Reportes"** de la barra superior apunta a `/reportes`, que **no existe** (hallazgo de la Semana 2); hay que conectarlo al historial de PDFs o quitarlo;
-  - revisar los módulos que todavía muestran IA sin modelo (STUMPY, N-HiTS).
-- [ ] **Etiquetas:** cambiar "Municipio" por **"Red / Proyecto"** en la UI y en los reportes. Esto es solo de presentación; el cambio de modelo de datos está congelado (sección 3).
-- [ ] **Ensayo completo del guion de 8 pasos** de la auditoría, tres veces y cronometrado, incluyendo el flujo de `/auditoria` (cargar, diagnosticar, auditar, descargar y verificar el dictamen por su QR). Uno de los ensayos se hace con el backend caído, para comprobar que la UI no muestra datos inventados.
-- [ ] **Campaña de medición en Cereté:** 15–30 lecturas de manómetro repartidas por la red, una calibración con facturación real y la **aprobación manual** del candidato. *Hecho cuando:* el resumen de confianza muestra nodos en N3 y el MAE real se reporta antes y después.
-- [x] **Forma ■/▲ en la capa de confianza** (adelantado a la Semana 3). Falta solo la verificación visual con el mapa base (sección 1).
-- [ ] **Entradas GeoJSON / Shapefile y PDD en auditoría** si el guion de demostración las necesita (ver "Quedó fuera de la Semana 3").
+### Semana 4: alistamiento operativo y guion de demostración — **completada 23-nov-2026**
+
+Rama `feat/semana4-alistamiento-piloto`.
+
+- [x] **Reglas normativas confirmadas** (migración `022_confirmar_reglas_auditoria.sql`): V_MIN 0,50 m/s · V_MAX 3,00 m/s · D_MIN 75 mm (Art. 63) · caudal de incendio 5,0 L/s · presión residual de incendio 10,0 mca · edad máxima del agua 72 h · ΔP máximo por empalme 2,0 mca.
+  - Valores **aprobados por el equipo de ingeniería del proyecto** para el piloto. La procedencia queda en `audit_rules.nota` y la versión sube a 2.
+  - La migración solo toca reglas que sigan pendientes, así que no pisa una edición hecha desde el panel.
+  - Con todas las reglas confirmadas, un diseño correcto alcanza **APROBADO** y el escenario de incendio se ejecuta (test y E2E).
+- [x] **Ejemplos para la reunión** en `epanet/ejemplos/` (generados por `tests/fixtures/ejemplos_demo.py`; un test verifica que coinciden):
+  - `proyecto_nuevo_epsg9377.inp` sale **APROBADO**: 4 escenarios ejecutados (empalme no aplica), residual de incendio mín. ≈ 18,6 mca y estática máx. 46 mca;
+  - `proyecto_rechazado_epsg9377.inp` sale **RECHAZADO** por D_MIN en T4 (50 mm) y presión residual negativa en J4 durante el incendio.
+- [x] **Vista `/reportes`** (protegida por el `AuthGuard` del grupo de plataforma): selección de red, generación asíncrona en Celery, historial con estado, SHA-256 e indicadores, y descarga del PDF. Solo usa los tres endpoints existentes. Ajustes en el backend:
+  - **Cero datos inventados:** sin balance hídrico el reporte decía "IANC 0,0 %". Ahora dice "Sin datos registrados en el periodo", y el historial expone los indicadores reales (`indicadores_snapshot`) con su número de registros.
+  - **Integridad:** un archivo por reporte, con marca de tiempo. Antes, dos reportes del mismo día sobrescribían el PDF de uno ya bloqueado. La descarga recalcula el SHA-256 y responde 409 si no coincide.
+  - **Ruta:** directorio configurable con `REPORTES_DIR` (por defecto `/app/reportes`). La validación de ruta se hace con `Path.is_relative_to`.
+  - **Roles:** `ingeniero` puede consultar y generar reportes (antes solo admin y gerencia; el ingeniero conduce la demo). `operador` recibe 403.
+  - **Encabezado del PDF:** "Red hidráulica", periodo de 7 días calendario, cobertura y fuentes, y firmas.
+- [x] **Fachada "Red / Proyecto":**
+  - el selector de la barra se titula "Red / Proyecto", tiene `aria-label` "Seleccionar red hidráulica" e indica cuando no hay redes cargadas;
+  - el título del balance muestra el nombre de la red;
+  - los mensajes de error de la API visibles en la UI dicen "Red hidráulica no encontrada";
+  - los PDF usan "Red hidráulica" y "Red existente".
+  - Las columnas `municipio_id` y el parámetro `municipio` de la API **no cambian** (sección 3).
+  - El selector ya cargaba las redes desde `GET /municipios/`: `REDES_FALLBACK` se había eliminado en la Semana 1. Se quitó un comentario obsoleto.
+- [x] **Corrección de la Semana 3:** CORS no exponía `X-Content-SHA256`, así que el navegador nunca veía la huella del PDF descargado. Ahora se exponen `X-Content-SHA256`, `X-Huella-SHA256` y `Content-Disposition`, y el E2E lo verifica.
+- [x] **Guion de 8 pasos** en `docs/piloto/GUION_DEMO_MINVIVIENDA.md`, con preparación, tiempos, resultados esperados y plan de contingencia.
+- [x] **Pruebas:**
+  - `tests/test_reportes.py`: sin datos da null y no 0, indicadores reales, integridad (409), ruta (403), inmutabilidad y roles;
+  - `tests/test_auditoria.py`: reglas de la 022, semilla de la 021 sin valores, ejemplo APROBADO y ejemplo RECHAZADO;
+  - E2E 7 (APROBADO con incendio), E2E 8 (`/reportes`) y E2E 9 (sin enlaces rotos en la barra ni en las acciones de turno).
+
+**Hallazgos de la Semana 4:**
+- La calibración con facturación (paso 4 del guion) **no tiene pantalla**: se demuestra desde `/docs`. Si el Ministerio pide verla en la UI, es lo siguiente a construir (ver "Pendiente").
+- El entorno de pruebas restauró una base anterior a las migraciones 018–021. Se aplicaron 018 → 022 en orden sin errores, lo que también prueba su idempotencia y su orden.
+
+**Pendiente para después de la reunión** (movido desde la lista anterior de la Semana 4):
+- [ ] **Umbrales normativos en la red operativa:** `simulator.check_alertas` debe leer Art. 61/62 de `audit_rules` según la población de la red, en lugar de 10 / 70 mca fijos.
+- [ ] **Auditoría con un proyecto real** de un contratista (o una ampliación de Cereté), revisada en paralelo por el ingeniero.
+- [ ] **Campaña de medición en Cereté:** 15–30 lecturas, calibración con facturación real y aprobación manual. *Hecho cuando:* hay nodos en N3 y se reporta el MAE antes y después.
+- [ ] **Pantalla de calibración** (carga del CSV, candidato, aprobación con confirmación explícita).
+- [ ] **Módulos que todavía muestran IA sin modelo** (STUMPY, N-HiTS): revisar sus mensajes antes de mostrarlos.
+- [ ] **Entradas GeoJSON / Shapefile y PDD en auditoría** (ver "Quedó fuera de la Semana 3").
+- [ ] **Ensayo del guion** (sección 0, D12).
 
 ## 3. Refactorizaciones estructurales post-piloto (congeladas a propósito durante el piloto)
 

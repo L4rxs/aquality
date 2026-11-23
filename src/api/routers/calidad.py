@@ -13,7 +13,7 @@ def obtener_calidad(
     with SessionLocal() as db:
         mun = db.execute(text("SELECT id FROM municipios WHERE codigo=:c"), {"c": municipio}).fetchone()
         if not mun: 
-            raise HTTPException(404, "Municipio no encontrado")
+            raise HTTPException(404, "Red hidráulica no encontrada")
         
         res = db.execute(text("""
             SELECT c.nodo_id, c.timestamp, c.cloro_residual, c.edad_agua_horas,

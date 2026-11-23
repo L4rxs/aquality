@@ -69,6 +69,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
     allow_headers=["Authorization", "Content-Type"],
+    # Huellas de integridad de los PDF (dictamen de auditoría y reportes)
+    expose_headers=["X-Content-SHA256", "X-Huella-SHA256", "Content-Disposition"],
 )
 
 # Inclusión de enrutadores

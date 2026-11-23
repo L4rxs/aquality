@@ -39,6 +39,7 @@ services:
       - ./sql/019_calibracion_candidato_aprobacion.sql:/docker-entrypoint-initdb.d/019_cal_candidato.sql:ro
       - ./sql/020_confianza_y_mediciones_campo.sql:/docker-entrypoint-initdb.d/020_confianza_campo.sql:ro
       - ./sql/021_auditoria_proyectos.sql:/docker-entrypoint-initdb.d/021_auditoria.sql:ro
+      - ./sql/022_confirmar_reglas_auditoria.sql:/docker-entrypoint-initdb.d/022_confirmar_reglas.sql:ro
     env_file: .env
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-bluemetrics}

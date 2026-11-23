@@ -141,7 +141,7 @@ def get_resumen_confianza(
     from api.services.confianza import resumen_niveles
 
     if not db.execute(text("SELECT 1 FROM municipios WHERE id = :m"), {"m": municipio_id}).fetchone():
-        raise HTTPException(status_code=404, detail="Municipio no encontrado")
+        raise HTTPException(status_code=404, detail="Red hidráulica no encontrada")
     return resumen_niveles(db, municipio_id)
 
 
@@ -156,7 +156,7 @@ def post_recalcular_confianza(
     from core.celery_app import celery_app, QUEUE_SIM_BATCH
 
     if not db.execute(text("SELECT 1 FROM municipios WHERE id = :m"), {"m": municipio_id}).fetchone():
-        raise HTTPException(status_code=404, detail="Municipio no encontrado")
+        raise HTTPException(status_code=404, detail="Red hidráulica no encontrada")
     conteo = recalcular_niveles(db, municipio_id)
     task = celery_app.send_task(
         "api.tasks.confianza_tasks.recalcular_confianza_task",
@@ -451,7 +451,7 @@ def export_inp(
         text("SELECT codigo FROM municipios WHERE id = :mid"), {"mid": municipio_id}
     ).scalar()
     if not municipio_codigo:
-        raise HTTPException(status_code=404, detail="Municipio no encontrado")
+        raise HTTPException(status_code=404, detail="Red hidráulica no encontrada")
     # Path assuming execution from src folder or root
     project_root = Path(__file__).resolve().parent.parent.parent.parent
     inp_path = project_root / "epanet" / "modelos" / municipio_codigo / "red_activa.inp"

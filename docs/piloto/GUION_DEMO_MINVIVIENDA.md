@@ -1,0 +1,161 @@
+# Guion de demostración en vivo — Piloto MinVivienda
+
+Guion de 8 pasos para presentar Aquality a los ingenieros del Ministerio de Vivienda. Duración objetivo: **35 minutos** más preguntas.
+
+El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o de un cálculo que se puede auditar, y la plataforma dice "sin datos" antes que inventar uno.**
+
+| Paso | Tema | Vista | Tiempo |
+|---|---|---|---|
+| 1 | Inicio de sesión y roles | `/login` | 2 min |
+| 2 | Red operativa y confianza N0–N3 | `/mapa` | 5 min |
+| 3 | Lectura de manómetro en campo → N3 | `/campo` | 5 min |
+| 4 | Calibración protegida por aprobación | API `/docs` | 4 min |
+| 5 | Auditoría normativa de un diseño nuevo | `/auditoria` | 8 min |
+| 6 | Reporte regulatorio | `/reportes` | 4 min |
+| 7 | Proyecto rechazado y verificación del dictamen | `/auditoria` + QR | 4 min |
+| 8 | Prueba de honestidad: motor caído | cualquier vista | 3 min |
+
+---
+
+## Preparación (el día anterior y 1 hora antes)
+
+**Infraestructura** (detalle en `docs/horizonte/ROADMAP_EVOLUCION.md`, sección "Lista de verificación de despliegue"):
+
+- [ ] Contenedores arriba: API, Postgres/PostGIS, Redis, Martin, frontend y los workers Celery de las colas `simulacion_interactiva`, `general` y `auditoria`.
+- [ ] Migraciones hasta la `022_confirmar_reglas_auditoria.sql` aplicadas. En la pestaña "Reglas normativas" de `/auditoria`, todas las reglas deben aparecer como **Confirmado**.
+- [ ] Simulación de las últimas 24 h ejecutada para la red de la demo (la del *beat* horario basta) y confianza recalculada: `POST /api/v1/red/confianza/recalcular?municipio_id=…`.
+- [ ] El mapa base carga en la sala (probar la conexión del recinto; ver el riesgo "El mapa no carga sin internet" del ROADMAP).
+
+**Cuentas** (crearlas desde administración; nunca compartir contraseñas en las diapositivas):
+
+- [ ] Una cuenta con rol `ingeniero` para conducir la demo.
+- [ ] Una cuenta con rol `admin` para el paso 1.
+
+**Archivos en el portátil** (copiar de `epanet/ejemplos/`):
+
+- [ ] `proyecto_nuevo_epsg9377.inp`: diseño limpio, sale **APROBADO**.
+- [ ] `proyecto_rechazado_epsg9377.inp`: mismo diseño con una falla controlada (tramo T4 de 50 mm), sale **RECHAZADO**.
+- [ ] Un CSV de facturación real de la red de la demo (paso 4).
+
+**Lectura de campo:** un manómetro y un nodo accesible de la red. Si no hay visita a campo, el ingeniero del prestador trae una lectura reciente **real** con su fecha y hora. No se inventa una lectura para la demo.
+
+**Ensayo:** correr el guion completo tres veces, cronometrado. Uno de los ensayos se hace con el backend apagado (paso 8).
+
+---
+
+## Paso 1 — Inicio de sesión con roles (2 min)
+
+1. Abrir la plataforma: redirige a `/login`. Sin sesión no se ve ningún dato.
+2. Entrar con la cuenta `admin` y mostrar el avatar con el rol.
+3. Salir y entrar con la cuenta `ingeniero`, que conduce el resto de la demo.
+
+**Mensaje:** el acceso es por roles (`admin`, `gerencia`, `ingeniero`, `operador`). Cada endpoint del backend exige su rol (`require_role`): por ejemplo, gerencia puede leer las reglas normativas pero no editarlas, y un operador de campo no puede generar reportes.
+
+## Paso 2 — Red operativa y niveles de confianza (5 min)
+
+1. En `/mapa`, abrir el selector **Red / Proyecto** de la barra superior: las redes salen de la API, no de una lista fija.
+2. Elegir la red de la demo.
+3. Activar **Capas → Confianza del modelo** y abrir la leyenda:
+   - **N0 · Topología:** el nodo está importado, pero no tiene simulación reciente.
+   - **N1 · Simulado:** tiene resultados de simulación recientes.
+   - **N2 · Calibrado:** fue ajustado en una calibración **aprobada** por un ingeniero.
+   - **N3 · Validado en campo:** una medición física se comparó con la simulación de esa misma hora.
+4. Hacer clic en un nodo y mostrar su banda de incertidumbre.
+
+**Mensaje:** la banda es el intervalo p05–p95 de un Monte Carlo que perturba la rugosidad y la demanda. Es la sensibilidad del modelo, **no una medición**, y la plataforma lo dice. La mayoría de nodos en N1 es lo esperado antes de la campaña de campo: es la forma honesta de mostrar cuánto falta por validar.
+
+## Paso 3 — Lectura de manómetro en `/campo` → N3 (5 min)
+
+1. En `/campo`, buscar el nodo y escribir la presión leída, la fecha y la hora reales y el código del instrumento.
+2. Pulsar **Registrar y comparar**. La tarjeta muestra lo siguiente:
+   - medido frente a simulado a esa hora y Δ en mca;
+   - la transición de confianza, por ejemplo "N1 · Simulado → N3 · Validado en campo".
+3. Volver a `/mapa`: el nodo aparece en N3. Si |Δ| es alto, se marca con **▲ (más de 2 mca)** o **■ (más de 5 mca)**. La forma acompaña al color, según `DESIGN.md`.
+
+**Qué esperar:** el nodo sube a N3 solo si existe una simulación guardada **a la hora de la lectura**. Si no la hay, la tarjeta dice "Guardada sin comparar" y el nodo no cambia de nivel: eso también es una respuesta honesta, no un error. Un Δ grande **no se oculta**: es justamente el hallazgo que motiva calibrar.
+
+## Paso 4 — Calibración que protege `red_activa.inp` (4 min)
+
+> Este flujo **no tiene pantalla todavía**; se muestra desde la documentación interactiva de la API (`/docs`). Decirlo abiertamente.
+
+1. `POST /api/v1/calibracion/upload` con el CSV de facturación real. La tarea corre en Celery.
+2. `GET /api/v1/calibracion/historial?municipio_codigo=…`: el resultado queda en uno de estos estados:
+   - `calibrado_solo_facturacion`: no hay mediciones de campo que lo respalden;
+   - `pendiente_aprobacion`: se validó contra mediciones (MAE < 5 mca y no empeora el modelo).
+3. Explicar que el modelo operativo **no cambió**. El candidato vive aparte y `red_activa.inp` conserva su huella.
+4. `POST /api/v1/calibracion/{id}/aprobar`:
+   - solo pueden aprobar los roles `admin` e `ingeniero`;
+   - si el candidato solo tiene facturación, exige `confirmar_sin_validacion: true`;
+   - al aprobar, se respalda el modelo anterior y los nodos ajustados pasan a N2.
+
+**Mensaje:** ninguna calibración automática reemplaza el modelo con el que se opera sin una decisión humana registrada.
+
+## Paso 5 — Auditoría normativa de un diseño nuevo (8 min)
+
+1. En `/auditoria`, pulsar **Nuevo proyecto → Diseño nuevo** y cargar `proyecto_nuevo_epsg9377.inp`.
+2. Pulsar **Diagnosticar**:
+   - el sistema de coordenadas se detecta solo: **EPSG:9377 (MAGNA-SIRGAS Origen Nacional)**;
+   - la red se reproyecta a WGS84 y aparece sobre el mapa con sus vértices reales (el tramo T3 es curvo);
+   - el diagnóstico topológico da **0 bloqueantes y 0 advertencias**: sin nudos huérfanos, componentes sin fuente, longitudes o diámetros inválidos ni cotas en cero.
+3. Escribir el nombre, **población de diseño 2 900 hab.** (define 10 mca por el Art. 61), contratista e interventor. Pulsar **Crear proyecto de auditoría**.
+4. Pulsar **Ejecutar auditoría normativa**. Corre en la cola Celery aislada `auditoria`, en unos segundos.
+5. Resultado esperado: **Aprobado**, con "0 incumplimientos · 0 advertencias · 0 reglas no evaluadas · 0 parámetros por confirmar". Los escenarios quedan así:
+
+   | Escenario | Qué verifica | Resultado del ejemplo |
+   |---|---|---|
+   | Estático | Presión máx. 50 mca (Art. 62) | 46 mca |
+   | Hora de máximo consumo | Presión mín. 10 mca (Art. 61); velocidad 0,5–3,0 m/s; diámetro ≥ 75 mm (Art. 63) | Ejecutado sin hallazgos |
+   | Extendida 72 h | Ningún nodo sin servicio; edad del agua ≤ 72 h | Ejecutado sin hallazgos |
+   | Incendio | 5 L/s en el nudo más desfavorable, residual ≥ 10 mca | Ejecutado, residual mín. ≈ 18,6 mca |
+   | Empalme | Caída ≤ 2 mca en usuarios existentes | No aplica (diseño nuevo) |
+
+6. Abrir **Reglas normativas** y mostrar que cada umbral tiene norma, artículo, versión y estado. Los editan solo los roles admin e ingeniero, y cada cambio sube la versión.
+7. Pulsar **Descargar dictamen técnico (PDF)** y recorrerlo:
+   - encabezado y datos del proyecto;
+   - tabla de reglas aplicadas;
+   - resumen por escenario y veredicto;
+   - huella SHA-256 y código QR.
+
+**Mensaje:** el proyecto se audita **aislado**. Nunca toca la red operativa ni `epanet/modelos/`. Una ampliación se acopla a una copia en memoria solo para simular.
+
+## Paso 6 — Reporte regulatorio en `/reportes` (4 min)
+
+1. Hacer clic en **Reportes** en la barra superior.
+2. Elegir la red hidráulica y pulsar **Generar reporte de los últimos 7 días**. La tarea corre en Celery y el historial se actualiza solo.
+3. Mostrar la tarjeta del reporte:
+   - IANC y cloro residual con su número de registros;
+   - si no hubo balance o calidad en el periodo, aparece **"Sin datos en el periodo"**, nunca un 0 %;
+   - estado **Bloqueado (inmutable)** y su SHA-256.
+4. Descargar el PDF: la descarga se verifica contra la huella registrada. Si el archivo se hubiera alterado en el servidor, no se entrega.
+
+## Paso 7 — Proyecto rechazado y verificación del dictamen (4 min)
+
+1. Nuevo proyecto con `proyecto_rechazado_epsg9377.inp` (2 900 hab.) → auditar.
+2. Resultado esperado: **Rechazado**, con dos incumplimientos:
+   - **T4**: diámetro 50 mm, menor que el mínimo de 75 mm (Art. 63);
+   - **J4**: con 5 L/s de incendio, la presión residual es negativa (< 10 mca).
+3. En el mapa de hallazgos, filtrar por **■ Incumple** y hacer clic en el hallazgo: el mapa vuela al elemento y muestra el artículo.
+4. Escanear el QR del dictamen con un celular: abre la verificación pública de la huella, que muestra proyecto, veredicto, fecha y SHA-256 del PDF. Así cualquier tercero confirma que el documento no fue alterado.
+
+## Paso 8 — Prueba de honestidad: motor caído (3 min)
+
+1. Detener la API (`docker compose stop app`) y recargar cualquier vista.
+2. La plataforma muestra "No fue posible verificar la sesión · Sin conexión con el motor" y **no presenta ningún dato**: ni cifras de ejemplo ni gráficos de relleno.
+3. Volver a levantar la API y recargar.
+
+**Cierre:** resumir los tres compromisos de la plataforma:
+- **dato real o "sin datos"**;
+- **decisión humana registrada** antes de cambiar el modelo operativo;
+- **documentos verificables por su huella**.
+
+---
+
+## Plan de contingencia
+
+| Falla | Qué hacer |
+|---|---|
+| El mapa base no carga (sin internet) | Seguir con los paneles: el diagnóstico, el veredicto y los PDF no dependen del mapa. Mencionar que el mapa base local está en la hoja de ruta. |
+| La auditoría se queda en "Auditando…" | El worker de la cola `auditoria` no está activo: `docker compose up -d aq_celery_auditoria` (en producción, `celery-auditoria`). |
+| El reporte no termina | El worker de la cola `general` no está activo: `docker compose up -d aq_celery_general` (en producción, `celery-general`). |
+| La lectura de campo queda "Guardada sin comparar" | No hay simulación a esa hora: elegir una hora dentro de la ventana simulada, o explicar el caso como ejemplo de honestidad. |
+| Alguien pregunta por un parámetro normativo | Mostrar la pestaña "Reglas normativas": valor, artículo, versión y la nota con la procedencia (migración 022, aprobada por ingeniería). |

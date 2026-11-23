@@ -12,7 +12,7 @@ env/
 postgres/data/
 redis/data/
 grafana/data/
-reportes/
+/reportes/
 backups/
 
 # Logs & Temporales

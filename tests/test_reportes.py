@@ -1,0 +1,164 @@
+"""
+Semana 4 — Reporte regulatorio semanal (IANC + calidad) y vista /reportes.
+
+Cubre: indicadores solo con registros reales (sin datos → null, nunca 0),
+historial con SHA-256 e indicadores, descarga con verificación de
+integridad y de ruta, y control de roles (ingeniero sí, cuadrilla no).
+"""
+import hashlib
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from sqlalchemy import text
+
+from api.core.security import create_access_token, hash_password
+from api.tasks import report_tasks
+
+RED = "san_carlos"
+
+
+def _auth(t):
+    return {"Authorization": f"Bearer {t}"}
+
+
+@pytest.fixture
+def reportes_aislados(tmp_path, monkeypatch, db):
+    """REPORTES_DIR temporal; al final se borran los reportes y datos creados."""
+    monkeypatch.setenv("REPORTES_DIR", str(tmp_path / "reportes"))
+    antes = {r[0] for r in db.execute(text("SELECT id FROM reportes_generados")).fetchall()}
+    creados = {"balance": [], "calidad": []}
+    yield creados
+    db.rollback()
+    nuevos = list({r[0] for r in db.execute(text("SELECT id FROM reportes_generados")).fetchall()} - antes)
+    if nuevos:
+        # Los reportes 'bloqueado' son inmutables por trigger: solo la limpieza de tests lo desactiva
+        db.execute(text("ALTER TABLE reportes_generados DISABLE TRIGGER trigger_reportes_inmutables"))
+        db.execute(text("DELETE FROM reportes_generados WHERE id = ANY(:i)"), {"i": nuevos})
+        db.execute(text("ALTER TABLE reportes_generados ENABLE TRIGGER trigger_reportes_inmutables"))
+    if creados["balance"]:
+        db.execute(text("DELETE FROM balance_hidrico WHERE id = ANY(:i)"), {"i": creados["balance"]})
+    if creados["calidad"]:
+        db.execute(text("DELETE FROM resultados_calidad WHERE id = ANY(:i)"), {"i": creados["calidad"]})
+    db.commit()
+
+
+@pytest.fixture(scope="module")
+def ingeniero_token():
+    from api.core.database import SessionLocal
+    with SessionLocal() as s:
+        rol = s.execute(text("SELECT id FROM roles WHERE nombre='ingeniero'")).scalar()
+        s.execute(text("""
+            INSERT INTO usuarios (rol_id, username, email, hashed_password, activo)
+            VALUES (:r, 'ingeniero_reportes', 'ir@test.local', :h, TRUE)
+            ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id, activo = TRUE
+        """), {"r": rol, "h": hash_password("x-123456")})
+        s.commit()
+    return create_access_token({"sub": "ingeniero_reportes"})
+
+
+def _historial(client, token, red=RED):
+    r = client.get("/api/v1/reportes/historial", params={"municipio": red}, headers=_auth(token))
+    assert r.status_code == 200, r.text
+    return r.json()["datos"]
+
+
+def _mid(db, codigo=RED):
+    return db.execute(text("SELECT id FROM municipios WHERE codigo=:c"), {"c": codigo}).scalar()
+
+
+class TestReporteSemanal:
+    def test_sin_datos_reporta_null_y_no_cero(self, client, admin_token, db, reportes_aislados):
+        mid = _mid(db)
+        hay = db.execute(text("""
+            SELECT (SELECT COUNT(*) FROM balance_hidrico WHERE municipio_id=:m AND timestamp > NOW() - INTERVAL '8 days')
+                 + (SELECT COUNT(*) FROM resultados_calidad WHERE municipio_id=:m AND timestamp > NOW() - INTERVAL '8 days')
+        """), {"m": mid}).scalar()
+        if hay:
+            pytest.skip("La red de prueba ya tiene datos en el periodo")
+        out = report_tasks.generar_pdf_semanal(RED)
+        assert out["estado"] == "exitoso"
+        rep = next(r for r in _historial(client, admin_token) if r["id"] == out["reporte_id"])
+        assert rep["indicadores"]["ianc_pct"] is None, "Sin balance no hay IANC (antes salía 0,0 %)"
+        assert rep["indicadores"]["cloro_residual_mg_l"] is None
+        assert rep["estado"] == "bloqueado" and rep["sha256"] == out["sha256"]
+        assert rep["red"] and rep["red_codigo"] == RED
+
+    def test_indicadores_con_registros_reales(self, client, admin_token, db, reportes_aislados):
+        mid = _mid(db)
+        nodo = db.execute(text("SELECT id FROM nodos WHERE municipio_id=:m ORDER BY id LIMIT 1"), {"m": mid}).scalar()
+        if nodo is None:
+            pytest.skip("La red de prueba no tiene nodos importados")
+        ayer = datetime.now(timezone.utc) - timedelta(days=1)
+        for v in (20.0, 30.0):
+            reportes_aislados["balance"].append(db.execute(text("""
+                INSERT INTO balance_hidrico (municipio_id, timestamp, ianc_pct) VALUES (:m, :t, :v) RETURNING id
+            """), {"m": mid, "t": ayer, "v": v}).scalar())
+        for v, ok in ((0.4, True), (0.1, False)):
+            reportes_aislados["calidad"].append(db.execute(text("""
+                INSERT INTO resultados_calidad (municipio_id, nodo_id, timestamp, cloro_residual, cumple_norma)
+                VALUES (:m, :n, :t, :v, :ok) RETURNING id
+            """), {"m": mid, "n": nodo, "t": ayer, "v": v, "ok": ok}).scalar())
+        db.commit()
+        out = report_tasks.generar_pdf_semanal(RED)
+        rep = next(r for r in _historial(client, admin_token) if r["id"] == out["reporte_id"])
+        ianc, cl = rep["indicadores"]["ianc_pct"], rep["indicadores"]["cloro_residual_mg_l"]
+        assert ianc["registros"] >= 2 and ianc["minimo"] <= 20.0 and ianc["maximo"] >= 30.0
+        assert cl["registros"] >= 2 and cl["registros_no_cumplen"] >= 1
+
+    def test_descarga_verifica_integridad(self, client, admin_token, reportes_aislados):
+        out = report_tasks.generar_pdf_semanal(RED)
+        r = client.get(f"/api/v1/reportes/descargar/{out['reporte_id']}", headers=_auth(admin_token))
+        assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+        assert r.content[:5] == b"%PDF-"
+        assert hashlib.sha256(r.content).hexdigest() == r.headers["x-content-sha256"] == out["sha256"]
+        assert RED in r.headers["content-disposition"]
+
+        # Un archivo alterado después de bloqueado no se entrega
+        ruta = next(Path(report_tasks.reportes_dir()).glob(f"reporte_{RED}_*.pdf"))
+        ruta.write_bytes(ruta.read_bytes() + b"%alterado")
+        assert client.get(f"/api/v1/reportes/descargar/{out['reporte_id']}",
+                          headers=_auth(admin_token)).status_code == 409
+
+    def test_ruta_fuera_del_directorio_403(self, client, admin_token, db, reportes_aislados):
+        out = report_tasks.generar_pdf_semanal(RED)
+        db.execute(text("ALTER TABLE reportes_generados DISABLE TRIGGER trigger_reportes_inmutables"))
+        db.execute(text("UPDATE reportes_generados SET ruta_archivo='/etc/passwd' WHERE id=:i"),
+                   {"i": out["reporte_id"]})
+        db.execute(text("ALTER TABLE reportes_generados ENABLE TRIGGER trigger_reportes_inmutables"))
+        db.commit()
+        assert client.get(f"/api/v1/reportes/descargar/{out['reporte_id']}",
+                          headers=_auth(admin_token)).status_code == 403
+
+    def test_reportes_bloqueados_son_inmutables(self, db, reportes_aislados):
+        out = report_tasks.generar_pdf_semanal(RED)
+        with pytest.raises(Exception, match="inmutable"):
+            db.execute(text("UPDATE reportes_generados SET ruta_archivo='x' WHERE id=:i"), {"i": out["reporte_id"]})
+        db.rollback()
+
+
+class TestEndpointsReportes:
+    def test_red_inexistente_404(self, client, admin_token):
+        r = client.post("/api/v1/reportes/semanal", params={"municipio": "no_existe"}, headers=_auth(admin_token))
+        assert r.status_code == 404 and "Red" in r.json()["detail"]
+
+    def test_ingeniero_consulta_y_genera(self, client, ingeniero_token, monkeypatch, db, reportes_aislados):
+        from types import SimpleNamespace
+        from core.celery_app import celery_app
+        enviados = []
+        monkeypatch.setattr(celery_app, "send_task",
+                            lambda name, args=None, **kw: enviados.append((name, args)) or SimpleNamespace(id="t-rep-test"))
+        assert client.get("/api/v1/reportes/historial", headers=_auth(ingeniero_token)).status_code == 200
+        r = client.post("/api/v1/reportes/semanal", params={"municipio": RED}, headers=_auth(ingeniero_token))
+        assert r.status_code == 202 and r.json()["task_id"] == "t-rep-test"
+        assert enviados == [("api.tasks.report_tasks.generar_pdf_semanal", [RED])]
+        db.execute(text("DELETE FROM tareas_async WHERE id='t-rep-test'"))
+        db.commit()
+
+    def test_cuadrilla_no_accede(self, client, cuadrilla_token):
+        assert client.get("/api/v1/reportes/historial", headers=_auth(cuadrilla_token)).status_code == 403
+        assert client.post("/api/v1/reportes/semanal", params={"municipio": RED},
+                           headers=_auth(cuadrilla_token)).status_code == 403
+
+    def test_descarga_inexistente_404(self, client, admin_token):
+        assert client.get("/api/v1/reportes/descargar/999999999", headers=_auth(admin_token)).status_code == 404

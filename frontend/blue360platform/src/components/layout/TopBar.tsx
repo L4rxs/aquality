@@ -34,7 +34,6 @@ const MODULES = [
   { path: "/reportes", name: "Reportes" },
 ];
 
-// Fallback sin conexión: las redes semilla (el backend es la fuente real).
 /**
  * Barra superior de la sala de control: marca, red activa, módulos, alarmas y hora.
  * Es todo grafito; el color aparece solo cuando hay algo anormal (alarmas, sin conexión).
@@ -112,7 +111,8 @@ export default function TopBar({ floating = true, requireNetwork = false }: TopB
       {/* Red activa */}
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label="Seleccionar red"
+          aria-label="Seleccionar red hidráulica"
+          title="Red / Proyecto"
           className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-surface-raised px-3 font-semibold transition-colors hover:bg-line"
         >
           <span className="max-w-[160px] truncate">
@@ -127,6 +127,10 @@ export default function TopBar({ floating = true, requireNetwork = false }: TopB
           <ChevronDown className="h-3.5 w-3.5 text-fg-muted" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56 border border-line bg-surface-raised text-sm text-fg">
+          <p className="px-2 pb-1 pt-1.5 text-[13px] font-semibold text-fg-muted">Red / Proyecto</p>
+          {!redesError && redes && listaRedes.length === 0 && (
+            <p className="px-2 py-2 text-fg-muted">Aún no hay redes cargadas</p>
+          )}
           {!requireNetwork && (
             <DropdownMenuItem onClick={() => setNetworkId(null)} className="flex cursor-pointer items-center justify-between px-2 py-2">
               <span>Todas las redes</span>
@@ -142,7 +146,7 @@ export default function TopBar({ floating = true, requireNetwork = false }: TopB
           <DropdownMenuSeparator className="bg-line" />
           <DropdownMenuItem onClick={() => router.push("/anadir-red")} className="flex cursor-pointer items-center gap-2 px-2 py-2 text-steel">
             <Plus className="h-4 w-4" aria-hidden />
-            <span>Añadir red</span>
+            <span>Añadir red hidráulica</span>
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => router.push("/auditoria")} className="flex cursor-pointer items-center gap-2 px-2 py-2">
             <ScanSearch className="h-4 w-4" aria-hidden />

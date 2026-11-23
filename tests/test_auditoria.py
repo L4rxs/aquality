@@ -246,6 +246,9 @@ class TestMotorNormativo:
         assert res["veredicto"] == "RECHAZADO"
 
     def test_velocidad_pendiente_advierte_y_confirmada_rechaza(self, client, admin_token, auditoria_aislada):
+        # Estado de partida explícito (la migración 022 confirma las velocidades)
+        _regla(client, admin_token, "V_MIN", valor_min=None, estado_confirmacion="pendiente_revision_ingeniero")
+        _regla(client, admin_token, "V_MAX", valor_max=None, estado_confirmacion="pendiente_revision_ingeniero")
         pid = _crear(client, admin_token, red_9377()).json()["id"]
         res = _auditar(client, admin_token, pid)
         assert "V_MAX" in res["resumen"]["reglas_no_evaluadas"]
@@ -272,6 +275,7 @@ class TestMotorNormativo:
                    for h in res["hallazgos"])
 
     def test_incendio_omitido_sin_parametros_y_ejecutado_con_ellos(self, client, admin_token, auditoria_aislada):
+        _regla(client, admin_token, "INCENDIO_CAUDAL", valor_min=None, estado_confirmacion="pendiente_revision_ingeniero")
         pid = _crear(client, admin_token, red_9377()).json()["id"]
         res = _auditar(client, admin_token, pid)
         assert res["escenarios"]["incendio"]["estado"] == "omitido"
@@ -367,13 +371,27 @@ class TestDictamen:
 # ───────────────────────────── Reglas ──────────────────────────────────────
 
 class TestReglas:
-    def test_precarga_sin_valores_inventados(self, client, admin_token):
+    def test_semilla_021_no_inventa_valores(self):
+        # La 021 deja SIN VALOR y pendientes los parámetros no verificados;
+        # solo la 022 (aprobación de ingeniería) les da valor.
+        sql = (RAIZ / "sql" / "021_auditoria_proyectos.sql").read_text(encoding="utf-8")
+        for c in ("V_MIN", "V_MAX", "D_MIN", "INCENDIO_CAUDAL", "INCENDIO_P_RESIDUAL",
+                  "EDAD_AGUA_MAX", "EMPALME_DELTA_MAX"):
+            fila = sql[sql.index(f"('{c}'"):].split("\n  (")[0]
+            assert "NULL, NULL" in fila and "pendiente_revision_ingeniero" in fila, c
+
+    def test_reglas_confirmadas_por_022(self, client, admin_token):
         reglas = {r["codigo"]: r for r in client.get("/api/v1/auditoria/reglas", headers=_auth(admin_token)).json()["reglas"]}
         assert reglas["P_MIN_DIN_MAS_12500"]["valor_min"] == 15 and reglas["P_MIN_DIN_MAS_12500"]["articulo"] == "Art. 61"
         assert reglas["P_MIN_DIN_HASTA_12500"]["valor_min"] == 10
         assert reglas["P_MAX_EST"]["valor_max"] == 50 and reglas["P_MAX_EST"]["articulo"] == "Art. 62"
-        for c in ("V_MIN", "V_MAX", "D_MIN", "INCENDIO_CAUDAL", "INCENDIO_P_RESIDUAL"):
-            assert reglas[c]["estado_confirmacion"] == "pendiente_revision_ingeniero"
+        esperado = {"V_MIN": ("valor_min", 0.5), "V_MAX": ("valor_max", 3.0), "D_MIN": ("valor_min", 75),
+                    "INCENDIO_CAUDAL": ("valor_min", 5), "INCENDIO_P_RESIDUAL": ("valor_min", 10),
+                    "EDAD_AGUA_MAX": ("valor_max", 72), "EMPALME_DELTA_MAX": ("valor_max", 2)}
+        for c, (campo, v) in esperado.items():
+            assert reglas[c][campo] == v and reglas[c]["estado_confirmacion"] == "confirmado", c
+            assert "022" in (reglas[c]["nota"] or ""), "La procedencia del valor queda registrada"
+        assert all(r["estado_confirmacion"] == "confirmado" for r in reglas.values() if r["activo"])
 
     def test_no_se_confirma_sin_valor_ni_con_negativos(self, client, admin_token, auditoria_aislada):
         r = client.put("/api/v1/auditoria/reglas/V_MIN", headers=_auth(admin_token),
@@ -402,3 +420,50 @@ class TestReglas:
         r = client.put("/api/v1/auditoria/reglas/V_MIN", headers=_auth(tok),
                        json={"valor_min": 0.3, "estado_confirmacion": "pendiente_revision_ingeniero"})
         assert r.status_code == 403
+
+
+# ───────────────────────────── Semana 4: ejemplos de la demostración ───────
+
+EJEMPLOS = RAIZ / "epanet" / "ejemplos"
+
+
+class TestEjemplosDemo:
+    """Los .inp de epanet/ejemplos/ dan el veredicto anunciado en el guion."""
+
+    def test_ejemplos_versionados_coinciden_con_el_generador(self):
+        from fixtures.ejemplos_demo import red_demo
+        assert (EJEMPLOS / "proyecto_nuevo_epsg9377.inp").read_bytes() == red_demo()
+        assert (EJEMPLOS / "proyecto_rechazado_epsg9377.inp").read_bytes() == red_demo(
+            50, "Urbanizacion El Prado - etapa 1 (falla controlada T4 50 mm)")
+
+    def test_proyecto_limpio_aprobado_con_cinco_escenarios(self, client, admin_token, auditoria_aislada):
+        from fixtures.ejemplos_demo import POBLACION_DEMO
+        antes = _hash_modelos()
+        r = _crear(client, admin_token, (EJEMPLOS / "proyecto_nuevo_epsg9377.inp").read_bytes(),
+                   poblacion_diseno=str(POBLACION_DEMO))
+        assert r.status_code == 201, r.text
+        assert r.json()["diagnostico"]["advertencias"] == 0
+        res = _auditar(client, admin_token, r.json()["id"])
+        assert res["veredicto"] == "APROBADO", res["hallazgos"]
+        assert res["hallazgos"] == [] and res["resumen"]["reglas_no_evaluadas"] == {}
+        assert res["resumen"]["reglas_pendientes"] == []
+        esc = res["escenarios"]
+        assert set(esc) == {"estatico", "qmh", "eps72", "incendio", "empalme"}
+        assert all(esc[k]["estado"] == "ejecutado" for k in ("estatico", "qmh", "eps72", "incendio"))
+        assert esc["empalme"]["estado"] == "no_aplica"
+        assert esc["incendio"]["caudal_incendio_lps"] == 5 and esc["incendio"]["presion_residual_min_mca"] >= 10
+        assert {"V_MIN", "V_MAX", "D_MIN", "INCENDIO_P_RESIDUAL", "EDAD_AGUA_MAX", "P_MAX_EST",
+                "P_MIN_DIN_HASTA_12500"} <= set(res["resumen"]["reglas_evaluadas"])
+        assert _hash_modelos() == antes
+
+    def test_proyecto_con_falla_controlada_rechazado(self, client, admin_token, auditoria_aislada):
+        from fixtures.ejemplos_demo import POBLACION_DEMO
+        r = _crear(client, admin_token, (EJEMPLOS / "proyecto_rechazado_epsg9377.inp").read_bytes(),
+                   poblacion_diseno=str(POBLACION_DEMO))
+        res = _auditar(client, admin_token, r.json()["id"])
+        assert res["veredicto"] == "RECHAZADO"
+        inc = {(h["regla_codigo"], h["elemento_id"]) for h in res["hallazgos"] if h["severidad"] == "incumple"}
+        assert ("D_MIN", "T4") in inc
+        assert ("INCENDIO_P_RESIDUAL", "J4") in inc
+        pdf = client.get(f"/api/v1/auditoria/proyectos/{r.json()['id']}/dictamen.pdf", headers=_auth(admin_token))
+        assert pdf.status_code == 200 and pdf.content[:5] == b"%PDF-"

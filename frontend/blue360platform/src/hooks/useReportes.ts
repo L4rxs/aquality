@@ -5,77 +5,78 @@ import { describeApiError } from "@/lib/api/errors";
 import { toast } from "sonner";
 
 // ──────────────────────────────────────────────────────────────────────
-// Reportes PDF — solo datos del backend (Semana 1, auditoría R4).
-// Antes, ante un fallo se listaba un historial de ejemplo, se simulaban
-// tareas en memoria y hasta se descargaba un PDF "SSPD" sintético.
-// Ahora cualquier fallo se informa y no se genera ningún documento.
+// Reportes regulatorios — solo datos del backend (Semana 1, auditoría R4;
+// vista /reportes en la Semana 4).
+//   GET  /reportes/historial?municipio=…   historial con SHA-256 e indicadores
+//   POST /reportes/semanal?municipio=…     generación asíncrona (Celery)
+//   GET  /reportes/descargar/{id}          PDF verificado contra su SHA-256
+// Un indicador sin registros en el periodo llega como null: se muestra
+// "Sin datos", nunca 0.
 // ──────────────────────────────────────────────────────────────────────
 
-/** El backend solo implementa el reporte semanal (POST /reportes/semanal). */
-export type TipoReporte = "semanal";
-export type EstadoReporte = "completado";
+export type Estadistica = {
+  registros: number;
+  promedio: number;
+  minimo: number;
+  maximo: number;
+  desde: string | null;
+  hasta: string | null;
+  registros_no_cumplen?: number;
+};
+
+export type Indicadores = {
+  periodo_inicio: string;
+  periodo_fin: string;
+  ianc_pct: Estadistica | null;
+  cloro_residual_mg_l: Estadistica | null;
+};
 
 export type ReporteItem = {
   id: number;
-  tipo: TipoReporte;
-  periodo_inicio: string | null;
-  periodo_fin: string | null;
-  generado_en: string;
-  /** El backend no expone el tamaño del archivo */
-  tamaño_kb: number | null;
-  estado: EstadoReporte;
+  red: string;
+  red_codigo: string;
+  periodo_inicio: string;
+  periodo_fin: string;
+  generado: string;
+  estado: "borrador" | "aprobado" | "bloqueado";
+  sha256: string | null;
+  /** Null en reportes anteriores a la Semana 4 (no guardaban indicadores) */
+  indicadores: Indicadores | null;
 };
 
-export function useReportes(municipioCodigo: string | null) {
+export type EstadoGeneracion = "idle" | "encolado" | "generando" | "error";
+
+export function useReportes(redCodigo: string | null) {
   const queryClient = useQueryClient();
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
-  const [activeReporteId, setActiveReporteId] = useState<number | null>(null);
+  const [errorGeneracion, setErrorGeneracion] = useState<string | null>(null);
 
-  const reportesQuery = useQuery<ReporteItem[]>({
-    queryKey: ["reportes-historial", municipioCodigo],
-    enabled: !!municipioCodigo,
+  const historial = useQuery<ReporteItem[]>({
+    queryKey: ["reportes-historial", redCodigo],
+    enabled: !!redCodigo,
     queryFn: async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data } = await apiClient.get<{ total: number; datos: any[] }>("/reportes/historial", {
-        params: { municipio: municipioCodigo },
+      const { data } = await apiClient.get<{ total: number; datos: ReporteItem[] }>("/reportes/historial", {
+        params: { municipio: redCodigo },
       });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return (data?.datos ?? []).map((d: any) => {
-        const [inicio, fin] = typeof d.periodo === "string" && d.periodo.includes(" a ")
-          ? d.periodo.split(" a ")
-          : [null, null];
-        return {
-          id: d.id,
-          tipo: "semanal" as const,
-          periodo_inicio: inicio,
-          periodo_fin: fin,
-          generado_en: d.generado,
-          tamaño_kb: null,
-          estado: "completado" as const,
-        };
-      });
+      return data?.datos ?? [];
     },
-    staleTime: 60000,
+    staleTime: 30000,
   });
 
-  const generarReporteMutation = useMutation<{ taskId: string }, unknown, void>({
+  const generar = useMutation<{ taskId: string }, unknown, void>({
     mutationFn: async () => {
-      if (!municipioCodigo) throw new Error("No hay una red seleccionada");
-      const { data } = await apiClient.post("/reportes/semanal", null, {
-        params: { municipio: municipioCodigo },
-      });
-      if (!data?.task_id) throw new Error("El servidor no devolvió un task_id");
+      if (!redCodigo) throw new Error("Seleccione una red hidráulica");
+      const { data } = await apiClient.post("/reportes/semanal", null, { params: { municipio: redCodigo } });
+      if (!data?.task_id) throw new Error("El servidor no devolvió un identificador de tarea");
       return { taskId: data.task_id };
     },
-    onSuccess: ({ taskId }) => {
-      setActiveTaskId(taskId);
-      toast.info("Generación de reporte encolada. Esperando al servidor…");
-    },
-    onError: (err) => toast.error("No se pudo solicitar el reporte", { description: describeApiError(err) }),
+    onMutate: () => setErrorGeneracion(null),
+    onSuccess: ({ taskId }) => setActiveTaskId(taskId),
+    onError: (err) => setErrorGeneracion(describeApiError(err)),
   });
 
-  // Polling del estado real de la tarea en Celery
-  useQuery({
+  // Estado real de la tarea en Celery (GET /tareas/{id})
+  const tarea = useQuery<{ state: string; error?: string | null } | null>({
     queryKey: ["reporte-task-status", activeTaskId],
     enabled: !!activeTaskId,
     queryFn: async () => {
@@ -83,16 +84,16 @@ export function useReportes(municipioCodigo: string | null) {
         const { data } = await apiClient.get(`/tareas/${activeTaskId}`);
         if (data.state === "SUCCESS") {
           setActiveTaskId(null);
-          queryClient.invalidateQueries({ queryKey: ["reportes-historial"] });
-          toast.success("Reporte generado en el servidor.");
+          await queryClient.invalidateQueries({ queryKey: ["reportes-historial"] });
+          toast.success("Reporte generado y bloqueado con su huella SHA-256.");
         } else if (data.state === "FAILURE") {
           setActiveTaskId(null);
-          toast.error("La generación del PDF falló en el servidor.", { description: data.error ?? undefined });
+          setErrorGeneracion(data.error ? `La generación falló en el servidor: ${data.error}` : "La generación falló en el servidor.");
         }
         return data;
       } catch (err) {
         setActiveTaskId(null);
-        toast.error("No se pudo consultar el estado del reporte", { description: describeApiError(err) });
+        setErrorGeneracion(describeApiError(err));
         return null;
       }
     },
@@ -100,32 +101,36 @@ export function useReportes(municipioCodigo: string | null) {
     staleTime: 0,
   });
 
-  const descargarReporte = useCallback(async (reporteId: number) => {
-    try {
-      const response = await apiClient.get(`/reportes/descargar/${reporteId}`, { responseType: "blob" });
-      const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
-      const link = document.createElement("a");
-      link.href = blobUrl;
-      link.download = `reporte_${reporteId}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(blobUrl);
-    } catch (err) {
-      toast.error("No se pudo descargar el reporte", { description: describeApiError(err) });
-    }
+  /** Descarga el PDF y devuelve el SHA-256 verificado por el servidor. */
+  const descargar = useCallback(async (r: ReporteItem): Promise<string> => {
+    const response = await apiClient.get(`/reportes/descargar/${r.id}`, { responseType: "blob" });
+    const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = `reporte_regulatorio_${r.red_codigo}_${r.periodo_fin}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(blobUrl);
+    return String(response.headers["x-content-sha256"] ?? "");
   }, []);
 
+  const estado: EstadoGeneracion = generar.isPending
+    ? "encolado"
+    : activeTaskId
+      ? "generando"
+      : errorGeneracion
+        ? "error"
+        : "idle";
+
   return {
-    reportes: reportesQuery.data ?? [],
-    isLoadingHistorial: reportesQuery.isLoading,
-    errorHistorial: reportesQuery.error ? describeApiError(reportesQuery.error) : null,
-    isGenerando: !!activeTaskId,
-    generacionState: activeTaskId ? "generando" : "idle",
-    activeReporteId,
-    setActiveReporteId,
-    generarReporte: generarReporteMutation.mutateAsync,
-    descargarReporte,
-    cancelarGeneracion: () => setActiveTaskId(null),
+    reportes: historial.data ?? [],
+    cargando: historial.isLoading,
+    errorHistorial: historial.error ? describeApiError(historial.error) : null,
+    estado,
+    estadoTarea: tarea.data?.state ?? null,
+    errorGeneracion,
+    generar: () => generar.mutate(),
+    descargar,
   };
 }

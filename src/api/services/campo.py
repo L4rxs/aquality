@@ -183,7 +183,7 @@ def registrar_puntual(
     from api.services.confianza import recalcular_niveles
 
     if not municipio_existe(db, municipio_id):
-        raise MedicionError("Municipio no encontrado", 404)
+        raise MedicionError("Red hidráulica no encontrada", 404)
     p_mca = a_mca(presion, unidad)
     validar_presion(p_mca)
     fh = validar_fecha(fecha_hora)
@@ -243,7 +243,7 @@ def registrar_datalogger(
     from api.services.confianza import recalcular_niveles
 
     if not municipio_existe(db, municipio_id):
-        raise MedicionError("Municipio no encontrado", 404)
+        raise MedicionError("Red hidráulica no encontrada", 404)
     try:
         tz = ZoneInfo(zona_horaria)
     except ZoneInfoNotFoundError:

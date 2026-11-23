@@ -140,7 +140,7 @@ def operar_valvula(
         raise HTTPException(
             status_code=404,
             detail={
-                "detail": f"Municipio '{data.municipio_codigo}' no encontrado",
+                "detail": f"Red hidráulica '{data.municipio_codigo}' no encontrada",
                 "error_code": "SCADA_MUNICIPIO_NOT_FOUND",
             },
         )

@@ -1,82 +1,99 @@
+"""
+Reportes regulatorios (IANC + calidad del agua) — Semana 4.
+
+- Generación asíncrona en Celery (cola general) y seguimiento en tareas_async.
+- Historial con estado, SHA-256 e indicadores reales del periodo
+  (indicadores_snapshot): un indicador sin registros es null, nunca 0.
+- Descarga solo dentro de REPORTES_DIR y con verificación de integridad: si el
+  archivo ya no coincide con el SHA-256 registrado, no se entrega.
+"""
+import hashlib
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
-from api.core.database import SessionLocal
-from api.core.security import require_role
-from api.tasks.report_tasks import generar_pdf_semanal
+from sqlalchemy.orm import Session
 
-router = APIRouter(prefix="/api/v1/reportes", tags=["Reportes SSPD"])
+from api.core.security import require_role
+from api.deps import get_db
+from api.tasks.report_tasks import reportes_dir
+
+router = APIRouter(prefix="/api/v1/reportes", tags=["Reportes regulatorios"])
+
+# El ingeniero prepara el reporte del piloto; gerencia lo revisa.
+ROLES_REPORTES = ["admin", "gerencia", "ingeniero"]
+
 
 @router.post("/semanal")
 def trigger_reporte_semanal(
-    municipio: str = Query(...),
-    current_user: dict = Depends(require_role(["admin", "gerencia"]))
+    municipio: str = Query(..., description="Código de la red hidráulica"),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_REPORTES)),
 ):
-    with SessionLocal() as db:
-        mun_check = db.execute(text("SELECT id FROM municipios WHERE codigo=:c"), {"c": municipio}).fetchone()
-        if not mun_check:
-            raise HTTPException(404, "Municipio no encontrado")
-        
-        mun_id = mun_check[0]
-        
-        from core.celery_app import celery_app
-        
-        # 7.5-hardening: Migración a Celery y tabla tareas_async
-        task = celery_app.send_task(
-            "api.tasks.report_tasks.generar_pdf_semanal",
-            args=[municipio],
-            queue="general"
-        )
-        
-        db.execute(text("""
-            INSERT INTO tareas_async (id, tipo_tarea, referencia_id, municipio_id, estado)
-            VALUES (:id, 'reporte_pdf', :ref, :mun, 'PENDIENTE')
-        """), {"id": task.id, "ref": mun_id, "mun": mun_id})
-        db.commit()
-    
-    return JSONResponse(
-        status_code=202,
-        headers={"X-Async-Migration": "7.5"},
-        content={
-            "mensaje": f"Generando PDF para {municipio} en background.",
-            "task_id": task.id,
-            "status_url": f"/api/v1/tareas/{task.id}",
-            "estimated_seconds": 300
-        }
-    )
+    mun = db.execute(text("SELECT id FROM municipios WHERE codigo = :c"), {"c": municipio}).fetchone()
+    if not mun:
+        raise HTTPException(404, "Red hidráulica no encontrada")
+
+    from core.celery_app import celery_app
+    task = celery_app.send_task("api.tasks.report_tasks.generar_pdf_semanal", args=[municipio], queue="general")
+    db.execute(text("""
+        INSERT INTO tareas_async (id, tipo_tarea, referencia_id, municipio_id, estado)
+        VALUES (:id, 'reporte_pdf', :ref, :mun, 'PENDIENTE')
+    """), {"id": task.id, "ref": mun[0], "mun": mun[0]})
+    db.commit()
+    return JSONResponse(status_code=202, content={
+        "mensaje": f"Generando el reporte de {municipio}.",
+        "task_id": task.id,
+        "status_url": f"/api/v1/tareas/{task.id}",
+    })
+
 
 @router.get("/descargar/{reporte_id}")
 def descargar_reporte(
     reporte_id: int,
-    current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"]))
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_REPORTES)),
 ):
-    with SessionLocal() as db:
-        row = db.execute(text("SELECT ruta_archivo, municipio_id FROM reportes_generados WHERE id=:id"), {"id": reporte_id}).fetchone()
-        if not row or not row[0]: raise HTTPException(404, "Reporte no encontrado o aún procesando")
-        
-        # 7.5-hardening: Validar ruta
-        import os
-        ruta = str(row[0])
-        municipio_id = row[1]
-        
-        # Validar que no haya directory traversal y pertenezca a la carpeta esperada
-        if not os.path.abspath(ruta).startswith(os.path.abspath("/app/reportes")):
-            raise HTTPException(403, "Ruta de archivo inválida")
-            
-        # Verificación de municipio
-        user_municipio = current_user.get("municipio_id")
-        if user_municipio and municipio_id != user_municipio:
-            raise HTTPException(403, "No tiene permisos para descargar reportes de este municipio")
-            
-        return FileResponse(ruta, media_type="application/pdf", filename="reporte_ssp.pdf")
+    row = db.execute(text("""
+        SELECT rg.ruta_archivo, rg.municipio_id, rg.sha256_hash, m.codigo, rg.periodo_fin
+        FROM reportes_generados rg JOIN municipios m ON m.id = rg.municipio_id WHERE rg.id = :id
+    """), {"id": reporte_id}).fetchone()
+    if not row or not row[0]:
+        raise HTTPException(404, "Reporte no encontrado o aún procesando")
+
+    ruta = Path(str(row[0])).resolve()
+    if not ruta.is_relative_to(reportes_dir()):
+        raise HTTPException(403, "Ruta de archivo inválida")
+    user_municipio = current_user.get("municipio_id")
+    if user_municipio and row[1] != user_municipio:
+        raise HTTPException(403, "No tiene permisos para descargar reportes de esta red")
+    if not ruta.is_file():
+        raise HTTPException(404, "El archivo del reporte no está disponible en el servidor")
+    sha = hashlib.sha256(ruta.read_bytes()).hexdigest()
+    if row[2] and sha != row[2]:
+        raise HTTPException(409, "El archivo no coincide con la huella SHA-256 registrada; no se entrega")
+    return FileResponse(str(ruta), media_type="application/pdf",
+                        filename=f"reporte_regulatorio_{row[3]}_{row[4]}.pdf",
+                        headers={"X-Content-SHA256": sha})
+
 
 @router.get("/historial")
 def historial_reportes(
-    municipio: str = Query(None),
-    current_user: dict = Depends(require_role(["admin", "gerencia"]))
+    municipio: str = Query(None, description="Código de la red hidráulica"),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_REPORTES)),
 ):
-    with SessionLocal() as db:
-        q = text("SELECT rg.id, m.nombre, rg.periodo_inicio, rg.periodo_fin, rg.generado_en FROM reportes_generados rg JOIN municipios m ON rg.municipio_id=m.id WHERE m.codigo=:c ORDER BY rg.generado_en DESC LIMIT 10") if municipio else text("SELECT rg.id, m.nombre, rg.periodo_inicio, rg.periodo_fin, rg.generado_en FROM reportes_generados rg JOIN municipios m ON rg.municipio_id=m.id ORDER BY rg.generado_en DESC LIMIT 20")
-        p = {"c": municipio} if municipio else {}
-        res = db.execute(q, p).fetchall()
-        return {"total": len(res), "datos": [{"id": r[0], "municipio": r[1], "periodo": f"{r[2]} a {r[3]}", "generado": r[4].isoformat()} for r in res]}
+    filtro = "WHERE m.codigo = :c" if municipio else ""
+    res = db.execute(text(f"""
+        SELECT rg.id, m.nombre, m.codigo, rg.periodo_inicio, rg.periodo_fin, rg.generado_en,
+               rg.estado, rg.sha256_hash, rg.indicadores_snapshot
+        FROM reportes_generados rg JOIN municipios m ON rg.municipio_id = m.id
+        {filtro}
+        ORDER BY rg.generado_en DESC LIMIT {10 if municipio else 20}
+    """), {"c": municipio} if municipio else {}).fetchall()
+    return {"total": len(res), "datos": [{
+        "id": r[0], "municipio": r[1], "red": r[1], "red_codigo": r[2],
+        "periodo": f"{r[3]} a {r[4]}", "periodo_inicio": str(r[3]), "periodo_fin": str(r[4]),
+        "generado": r[5].isoformat(), "estado": r[6], "sha256": r[7], "indicadores": r[8],
+    } for r in res]}

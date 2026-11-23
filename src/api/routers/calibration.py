@@ -238,7 +238,7 @@ async def upload_csv_facturacion(
         raise HTTPException(
             status_code=404,
             detail={
-                "detail": f"Municipio con código '{municipio_codigo}' no existe en la BD",
+                "detail": f"Red hidráulica con código '{municipio_codigo}' no existe en la BD",
                 "error_code": "CALIBRATION_MUNICIPIO_NOT_FOUND",
                 "sugerencia": "Consulta GET /api/v1/municipios para ver los códigos válidos",
             },

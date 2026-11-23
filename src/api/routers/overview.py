@@ -156,7 +156,7 @@ async def get_overview_dashboard(
             WHERE municipio_id = :m ORDER BY created_at DESC LIMIT 1
         """), {"m": m_id}).scalar()
         
-        version_nombre = db.execute(text("SELECT nombre FROM municipios WHERE id = :m"), {"m": m_id}).scalar() or f"Municipio {m_id}"
+        version_nombre = db.execute(text("SELECT nombre FROM municipios WHERE id = :m"), {"m": m_id}).scalar() or f"Red {m_id}"
 
         epanet_data = {
             "nodos": nodos_count,

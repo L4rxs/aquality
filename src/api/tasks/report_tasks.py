@@ -1,75 +1,182 @@
 """
-Fase 6C: Tarea Celery para generar PDFs SSPD.
+Reporte regulatorio semanal (IANC + calidad del agua) en PDF.
+
+Semana 4 (piloto MinVivienda):
+  - Cero datos inventados: si no hay balance hídrico o calidad en el periodo,
+    el PDF y el historial dicen "Sin datos"; nunca 0,0 %.
+  - Los indicadores calculados se guardan en reportes_generados.indicadores_snapshot
+    para que el historial muestre la cobertura de cada reporte sin abrir el PDF.
+  - Un archivo por reporte (marca de tiempo): un reporte 'bloqueado' es
+    inmutable y su SHA-256 debe seguir coincidiendo con el archivo.
+  - Directorio configurable con REPORTES_DIR (en Docker, /app/reportes).
 """
-import os
-import logging
-from datetime import datetime, date
-from sqlalchemy import text
-from api.core.database import SessionLocal
 import hashlib
+import logging
+import os
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Dict, Optional
+
 from celery import shared_task
+from sqlalchemy import text
+
+from api.core.database import SessionLocal
 
 logger = logging.getLogger(__name__)
 
+DIAS_PERIODO = 7
+
+
+def reportes_dir() -> Path:
+    return Path(os.getenv("REPORTES_DIR", "/app/reportes")).resolve()
+
+
+def _stats(row) -> Optional[Dict]:
+    """(n, avg, min, max, desde, hasta) → dict, o None si no hay registros."""
+    if not row or not row[0]:
+        return None
+    return {"registros": int(row[0]), "promedio": round(float(row[1]), 3),
+            "minimo": round(float(row[2]), 3), "maximo": round(float(row[3]), 3),
+            "desde": row[4].isoformat() if row[4] else None,
+            "hasta": row[5].isoformat() if row[5] else None}
+
+
+def calcular_indicadores(db, municipio_id: int, inicio: date, fin: date) -> Dict:
+    """Indicadores del periodo [inicio, fin] SOLO con registros reales."""
+    p = {"m": municipio_id, "i": inicio, "f": fin + timedelta(days=1)}
+    ianc = db.execute(text("""
+        SELECT COUNT(*), AVG(ianc_pct), MIN(ianc_pct), MAX(ianc_pct), MIN(timestamp), MAX(timestamp)
+        FROM balance_hidrico
+        WHERE municipio_id = :m AND ianc_pct IS NOT NULL AND timestamp >= :i AND timestamp < :f
+    """), p).fetchone()
+    cloro = db.execute(text("""
+        SELECT COUNT(*), AVG(cloro_residual), MIN(cloro_residual), MAX(cloro_residual), MIN(timestamp), MAX(timestamp),
+               COUNT(*) FILTER (WHERE cumple_norma IS FALSE)
+        FROM resultados_calidad
+        WHERE municipio_id = :m AND cloro_residual IS NOT NULL AND timestamp >= :i AND timestamp < :f
+    """), p).fetchone()
+    calidad = _stats(cloro)
+    if calidad is not None:
+        calidad["registros_no_cumplen"] = int(cloro[6])
+    return {"periodo_inicio": inicio.isoformat(), "periodo_fin": fin.isoformat(),
+            "ianc_pct": _stats(ianc), "cloro_residual_mg_l": calidad}
+
+
+def _construir_pdf(ruta: Path, red: Dict, ind: Dict, generado: datetime) -> None:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import cm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    st = getSampleStyleSheet()
+    h1 = ParagraphStyle("h1", parent=st["Title"], fontSize=16, alignment=0, spaceAfter=4)
+    sub = ParagraphStyle("sub", parent=st["Normal"], fontSize=9, textColor=colors.HexColor("#555555"))
+    h2 = ParagraphStyle("h2", parent=st["Heading2"], fontSize=12, spaceBefore=10)
+    nor = ParagraphStyle("n", parent=st["Normal"], fontSize=10, leading=13)
+
+    def pie(c, d):
+        c.saveState()
+        c.setFont("Helvetica", 8)
+        c.setFillColor(colors.HexColor("#555555"))
+        c.drawString(2 * cm, 1.2 * cm, f"Aquality · Reporte regulatorio semanal · {red['nombre']} · "
+                                       f"generado {generado.strftime('%Y-%m-%d %H:%M UTC')}")
+        c.drawRightString(letter[0] - 2 * cm, 1.2 * cm, f"Página {d.page}")
+        c.restoreState()
+
+    def fila(nombre, s, unidad):
+        if s is None:
+            return [nombre, "Sin datos registrados en el periodo", "", "", "0"]
+        return [nombre, f"{s['promedio']:.2f} {unidad}", f"{s['minimo']:.2f}", f"{s['maximo']:.2f}", str(s["registros"])]
+
+    story = [
+        Paragraph("Reporte regulatorio semanal", h1),
+        Paragraph("Índice de agua no contabilizada (IANC) y calidad del agua en la red", sub),
+        Spacer(1, 10),
+    ]
+    datos = Table([
+        ["Red hidráulica", f"{red['nombre']} ({red['codigo']})"],
+        ["Periodo", f"{ind['periodo_inicio']} a {ind['periodo_fin']} ({DIAS_PERIODO} días)"],
+        ["Generado", generado.strftime("%Y-%m-%d %H:%M UTC")],
+    ], colWidths=[4 * cm, 12.5 * cm])
+    datos.setStyle(TableStyle([
+        ("FONT", (0, 0), (0, -1), "Helvetica-Bold", 10), ("FONT", (1, 0), (1, -1), "Helvetica", 10),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.HexColor("#CCCCCC")),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story += [datos, Paragraph("1. Indicadores del periodo", h2)]
+    tabla = Table([
+        ["Indicador", "Promedio", "Mínimo", "Máximo", "Registros"],
+        fila("IANC (balance hídrico)", ind["ianc_pct"], "%"),
+        fila("Cloro residual", ind["cloro_residual_mg_l"], "mg/L"),
+    ], colWidths=[4.5 * cm, 5.5 * cm, 2.2 * cm, 2.2 * cm, 2.1 * cm])
+    tabla.setStyle(TableStyle([
+        ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 9), ("FONT", (0, 1), (-1, -1), "Helvetica", 9),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEEEEE")),
+        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#BBBBBB")),
+        ("ALIGN", (2, 1), (-1, -1), "RIGHT"),
+    ]))
+    story.append(tabla)
+    if ind["cloro_residual_mg_l"] is not None:
+        c = ind["cloro_residual_mg_l"]
+        story.append(Spacer(1, 6))
+        story.append(Paragraph(
+            f"Resultados de calidad marcados como no conformes por el motor de calidad: "
+            f"<b>{c['registros_no_cumplen']}</b> de {c['registros']}.", nor))
+
+    faltan = [n for n, k in (("balance hídrico", "ianc_pct"), ("calidad del agua", "cloro_residual_mg_l"))
+              if ind[k] is None]
+    story.append(Paragraph("2. Cobertura y fuentes", h2))
+    if faltan:
+        story.append(Paragraph(
+            f"<b>Sin registros de {' ni de '.join(faltan)} en el periodo.</b> Este reporte no estima ni "
+            "completa valores faltantes: un indicador sin registros se reporta como \"sin datos\".", nor))
+    story.append(Paragraph(
+        "IANC: promedio de los balances hídricos calculados por la plataforma (tabla balance_hidrico) con "
+        "fecha dentro del periodo. Cloro residual: resultados de calidad registrados (tabla resultados_calidad). "
+        "La huella SHA-256 de este archivo queda registrada en el historial de reportes y no puede incluirse "
+        "dentro del propio documento.", nor))
+    story += [Spacer(1, 30), Table([["_______________________________", "_______________________________"],
+                                    ["Elaboró (ingeniería)", "Revisó (gerencia)"]],
+                                   colWidths=[8.2 * cm, 8.2 * cm])]
+
+    SimpleDocTemplate(str(ruta), pagesize=letter, leftMargin=2 * cm, rightMargin=2 * cm,
+                      topMargin=2 * cm, bottomMargin=2 * cm,
+                      title=f"Reporte regulatorio semanal - {red['nombre']}").build(
+        story, onFirstPage=pie, onLaterPages=pie)
+
+
 @shared_task(name="api.tasks.report_tasks.generar_pdf_semanal", queue="general")
 def generar_pdf_semanal(municipio_codigo: str):
-    os.makedirs("/app/reportes", exist_ok=True)
-    from reportlab.lib.pagesizes import letter
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
-    from reportlab.lib.styles import getSampleStyleSheet
-    
-    filename = f"reporte_{municipio_codigo}_{date.today().isoformat()}.pdf"
-    filepath = f"/app/reportes/{filename}"
-    doc = SimpleDocTemplate(filepath, pagesize=letter)
-    styles = getSampleStyleSheet()
-    story = []
-    
+    destino = reportes_dir()
+    destino.mkdir(parents=True, exist_ok=True)
+    generado = datetime.now(timezone.utc)
+    fin = generado.date()
+    inicio = fin - timedelta(days=DIAS_PERIODO - 1)   # 7 días calendario, ambos inclusive
+
     with SessionLocal() as db:
-        mun_id = db.execute(text("SELECT id, nombre FROM municipios WHERE codigo=:c"), {"c": municipio_codigo}).fetchone()
-        if not mun_id: 
-            logger.error(f"[REPORTE] No se encontró el municipio {municipio_codigo}")
-            return {"error": "Municipio no encontrado"}
-        
-        story.append(Paragraph(f"Reporte Semanal SSPD - {mun_id[1]}", styles['Title']))
-        story.append(Spacer(1, 12))
-        
-        # Balance Hídrico
-        ianc = db.execute(text("""
-            SELECT AVG(ianc_pct) 
-            FROM balance_hidrico 
-            WHERE municipio_id=:m AND timestamp > NOW() - INTERVAL '7 days'
-        """), {"m": mun_id[0]}).fetchone()
-        
-        ianc_val = float(ianc[0]) if ianc and ianc[0] is not None else 0.0
-        story.append(Paragraph(f"<b>IANC Promedio (7 días):</b> {ianc_val:.1f}%", styles['Normal']))
-        story.append(Spacer(1, 10))
-        
-        # Calidad de Agua
-        cloro = db.execute(text("""
-            SELECT AVG(cloro_residual) 
-            FROM resultados_calidad 
-            WHERE municipio_id=:m AND timestamp > NOW() - INTERVAL '7 days'
-        """), {"m": mun_id[0]}).fetchone()
-        
-        cloro_val = float(cloro[0]) if cloro and cloro[0] is not None else None
-        cloro_text = f"{cloro_val:.2f} mg/L" if cloro_val is not None else "Sin datos de calidad"
-        story.append(Paragraph(f"<b>Cloro Residual Promedio:</b> {cloro_text}", styles['Normal']))
-        
-        doc.build(story)
-        
-        # Calcular SHA-256 del archivo
-        sha256_hash = hashlib.sha256()
-        with open(filepath, "rb") as f:
-            for chunk in iter(lambda: f.read(4096), b""):
-                sha256_hash.update(chunk)
-        file_hash = sha256_hash.hexdigest()
-        
-        # Guardar en reportes_generados con estado inmutable
-        db.execute(text("""
-            INSERT INTO reportes_generados (municipio_id, plantilla_id, periodo_inicio, periodo_fin, ruta_archivo, sha256_hash, estado)
-            VALUES (:m, 1, CURRENT_DATE - 7, CURRENT_DATE, :r, :hash, 'bloqueado')
-        """), {"m": mun_id[0], "r": filepath, "hash": file_hash})
+        row = db.execute(text("SELECT id, codigo, nombre FROM municipios WHERE codigo = :c"),
+                         {"c": municipio_codigo}).fetchone()
+        if not row:
+            logger.error("[REPORTE] Red %s no encontrada", municipio_codigo)
+            return {"error": "Red no encontrada"}
+        red = {"id": row[0], "codigo": row[1], "nombre": row[2]}
+        ind = calcular_indicadores(db, red["id"], inicio, fin)
+
+        ruta = destino / f"reporte_{red['codigo']}_{generado.strftime('%Y%m%dT%H%M%S%f')}.pdf"
+        _construir_pdf(ruta, red, ind, generado)
+        sha = hashlib.sha256(ruta.read_bytes()).hexdigest()
+
+        import json
+        rid = db.execute(text("""
+            INSERT INTO reportes_generados (municipio_id, plantilla_id, periodo_inicio, periodo_fin,
+                                            ruta_archivo, sha256_hash, estado, indicadores_snapshot)
+            VALUES (:m, (SELECT id FROM plantillas_reportes WHERE tipo = 'semanal' ORDER BY id LIMIT 1),
+                    :i, :f, :r, :h, 'bloqueado', CAST(:ind AS JSONB))
+            RETURNING id
+        """), {"m": red["id"], "i": inicio, "f": fin, "r": str(ruta), "h": sha,
+               "ind": json.dumps(ind)}).scalar()
         db.commit()
-        
-    logger.info(f"[REPORTE] Reporte PDF generado exitosamente para {municipio_codigo} en {filepath}")
-    return {"estado": "exitoso", "archivo": filepath}
+
+    logger.info("[REPORTE] Reporte %s generado para %s en %s", rid, municipio_codigo, ruta)
+    return {"estado": "exitoso", "reporte_id": rid, "sha256": sha}

@@ -46,7 +46,7 @@ def obtener_ianc(
             ).fetchone()
 
             if not mun_check:
-                raise HTTPException(404, "Municipio no encontrado")
+                raise HTTPException(404, "Red hidráulica no encontrada")
 
             q = text(base_q + " WHERE m.codigo = :c ORDER BY b.timestamp DESC LIMIT 24")
             res = db.execute(q, {"c": municipio}).fetchall()

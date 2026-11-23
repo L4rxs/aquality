@@ -191,7 +191,7 @@ def crear_escenario(
         raise HTTPException(
             status_code=404,
             detail={
-                "detail": f"Municipio '{data.municipio_codigo}' no encontrado",
+                "detail": f"Red hidráulica '{data.municipio_codigo}' no encontrada",
                 "error_code": "SCENARIO_MUNICIPIO_NOT_FOUND",
                 "sugerencia": "Consulta GET /api/v1/municipios para ver los códigos válidos",
             },

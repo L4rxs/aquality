@@ -30,7 +30,7 @@ def api_obtener_por_id(
     if not result:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, 
-            detail=f"Municipio con id {id} no encontrado"
+            detail=f"Red hidráulica con id {id} no encontrada"
         )
     return result
 

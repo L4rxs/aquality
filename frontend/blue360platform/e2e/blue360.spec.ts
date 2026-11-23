@@ -57,7 +57,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     expect(redes.length, "El backend no tiene redes importadas").toBeGreaterThan(0);
 
     // El selector de red lista exactamente las redes de la API
-    await page.getByRole("button", { name: "Seleccionar red" }).click();
+    await page.getByRole("button", { name: "Seleccionar red hidráulica" }).click();
     for (const r of redes) {
       await expect(page.getByRole("menuitem", { name: r.nombre })).toBeVisible();
     }
@@ -137,11 +137,12 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(res.getByTestId("impacto-confianza")).toContainText(/Confianza del nodo: (N[0-3] · [^→]+|sin calcular) → (N[0-3] · |sin calcular)/);
   });
 
-  test("7. auditoría → .inp en EPSG:9377 → diagnóstico → proyecto → 5 escenarios → dictamen PDF", async ({ page }) => {
+  test("7. auditoría → ejemplo limpio en EPSG:9377 → 5 escenarios → APROBADO → dictamen PDF", async ({ page }) => {
     test.setTimeout(180_000);
     await login(page, "/auditoria");
     await page.getByRole("button", { name: "Nuevo proyecto" }).click();
-    await page.setInputFiles("#aud-archivo", path.join(__dirname, "fixtures", "proyecto_9377.inp"));
+    // Mismo archivo que se usa en la demostración (docs/piloto/GUION_DEMO_MINVIVIENDA.md)
+    await page.setInputFiles("#aud-archivo", path.join(__dirname, "..", "..", "..", "epanet", "ejemplos", "proyecto_nuevo_epsg9377.inp"));
     await page.getByRole("button", { name: "Diagnosticar" }).click();
 
     const diag = page.getByTestId("diagnostico");
@@ -150,27 +151,81 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
 
     const nombre = `E2E auditoría ${Date.now()}`;
     await page.fill("#aud-nombre", nombre);
-    await page.fill("#aud-poblacion", "8000");
+    await page.fill("#aud-poblacion", "2900");
     await page.getByRole("button", { name: "Crear proyecto de auditoría" }).click();
     await expect(page.getByTestId("proyecto-auditoria")).toContainText(nombre);
 
     await page.getByRole("button", { name: "Ejecutar auditoría normativa" }).click();
     const res = page.getByTestId("resultado-auditoria");
     await expect(res).toBeVisible({ timeout: 150_000 });
-    // Sin incumplimientos confirmados, pero con reglas pendientes → nunca "Aprobado" pleno
-    await expect(res.getByTestId("veredicto")).toContainText(/Con observaciones|Rechazado/);
-    await expect(res).toContainText("Hora de máximo consumo");
+    // Reglas confirmadas (migración 022) y diseño que las cumple → APROBADO con el incendio ejecutado
+    await expect(res.getByTestId("veredicto")).toHaveText(/^Aprobado$/);
+    await expect(res).toContainText("0 incumplimientos · 0 advertencias · 0 reglas no evaluadas · 0 parámetros por confirmar");
+    await expect(res.getByRole("row", { name: /Incendio/ })).toContainText("Ejecutado");
+    await expect(res.getByRole("row", { name: /Hora de máximo consumo/ })).toContainText("Ejecutado");
     const huella = (await res.getByTestId("huella").locator("span.font-mono").first().textContent())!.trim();
     expect(huella).toMatch(/^[0-9a-f]{64}$/);
 
     const descarga = page.waitForEvent("download");
     await res.getByRole("button", { name: /Descargar dictamen/ }).click();
     expect((await descarga).suggestedFilename()).toMatch(/\.pdf$/);
+    await expect(res.getByTestId("huella")).toContainText("PDF descargado (SHA-256");
 
     // El código QR apunta a una verificación pública de la huella
     const v = await page.request.get(`${API}/api/v1/auditoria/verificar/${huella}`);
     expect(v.ok()).toBeTruthy();
     expect((await v.json()).proyecto).toBe(nombre);
+  });
+
+  test("8. reportes → enlace de la barra → generar en Celery → historial honesto → PDF", async ({ page }) => {
+    test.setTimeout(120_000);
+    await login(page, "/mapa");
+    await page.getByRole("navigation", { name: "Módulos" }).getByRole("link", { name: "Reportes" }).click();
+    await page.waitForURL(/\/reportes$/);
+    await expect(page.getByText("Reportes regulatorios").first()).toBeVisible();
+
+    const redes = await api<Array<{ id: number; codigo: string }>>(page, "/municipios/");
+    const red = redes.find((r) => r.codigo === "cerete") ?? redes[0];
+    await page.selectOption("#rep-red", String(red.id));
+    const antes = (await api<{ total: number }>(page, `/reportes/historial?municipio=${red.codigo}`)).total;
+
+    await page.getByRole("button", { name: /Generar reporte/ }).click();
+    await expect(page.getByRole("button", { name: /Generar reporte/ })).toBeEnabled({ timeout: 90_000 });
+    const lista = page.getByTestId("lista-reportes");
+    await expect(lista.getByTestId("reporte")).toHaveCount(Math.min(antes + 1, 10), { timeout: 15_000 });
+
+    // Cada indicador muestra un valor real o "Sin datos", nunca un 0 inventado
+    const primero = lista.getByTestId("reporte").first();
+    const hist = await api<{ datos: Array<{ indicadores: { ianc_pct: unknown; cloro_residual_mg_l: unknown } }> }>(
+      page, `/reportes/historial?municipio=${red.codigo}`);
+    const sinDatos = [hist.datos[0].indicadores.ianc_pct, hist.datos[0].indicadores.cloro_residual_mg_l].filter((v) => v === null).length;
+    await expect(primero.getByTestId("sin-datos")).toHaveCount(sinDatos);
+
+    const descarga = page.waitForEvent("download");
+    await primero.getByRole("button", { name: "PDF" }).click();
+    expect((await descarga).suggestedFilename()).toMatch(new RegExp(`reporte_regulatorio_${red.codigo}_.*\\.pdf$`));
+    await expect(primero).toContainText("descarga verificada");
+  });
+
+  test("9. sin enlaces rotos en la barra de módulos ni en las acciones de turno", async ({ page }) => {
+    test.setTimeout(120_000);
+    await login(page, "/overview");
+    const hrefs = new Set<string>();
+    for (const nav of ["Acciones de turno"]) {
+      for (const h of await page.getByRole("navigation", { name: nav }).locator("a[href^='/']").evaluateAll(
+        (as) => as.map((a) => a.getAttribute("href")!))) hrefs.add(h);
+    }
+    await page.goto("/mapa");
+    for (const h of await page.getByRole("navigation", { name: "Módulos" }).locator("a[href^='/']").evaluateAll(
+      (as) => as.map((a) => a.getAttribute("href")!))) hrefs.add(h);
+    expect(hrefs.has("/reportes")).toBeTruthy();
+
+    const rotos: string[] = [];
+    for (const h of hrefs) {
+      const r = await page.goto(h);
+      if (!r || r.status() >= 400 || (await page.getByText("This page could not be found").count()) > 0) rotos.push(h);
+    }
+    expect(rotos, `Enlaces rotos: ${rotos.join(", ")}`).toEqual([]);
   });
 
   test("6. API caída → no se abre la plataforma ni se muestran datos", async ({ page }) => {

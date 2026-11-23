@@ -3,7 +3,7 @@
 import React, { useMemo } from "react";
 import ModulePanel, { ModulePanelSkeleton, ModulePanelMessage } from "@/components/layout/ModulePanel";
 import { useBalanceHidrico } from "@/hooks/useBalanceHidrico";
-import { useCodigoMunicipio } from "@/hooks/useRedes";
+import { useCodigoMunicipio, useRedes } from "@/hooks/useRedes";
 import { describeApiError } from "@/lib/api/errors";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useUIStore } from "@/store/uiStore";
@@ -24,6 +24,8 @@ echarts.use([GridComponent, TooltipComponent, BarChart, LineChart, CanvasRendere
 export default function BalanceDashboard() {
   const { activeMunicipioId } = useUIStore();
   const municipioCodigo = useCodigoMunicipio(activeMunicipioId);
+  const { data: redes } = useRedes();
+  const nombreRed = redes?.find((r) => r.codigo === municipioCodigo)?.nombre ?? municipioCodigo ?? "";
   const { data: balance, isLoading, error } = useBalanceHidrico(municipioCodigo);
   const { mapInstance } = useMapInstanceStore();
 
@@ -259,7 +261,7 @@ export default function BalanceDashboard() {
 
   return (
     <ModulePanel
-      title={`Balance hídrico · ${balance.municipio}`}
+      title={`Balance hídrico · ${nombreRed || balance.municipio}`}
       width={1020}
       height={580}
       initialPosition={{ x: 60, y: 70 }}
