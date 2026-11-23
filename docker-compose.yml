@@ -40,6 +40,7 @@ services:
       - ./sql/020_confianza_y_mediciones_campo.sql:/docker-entrypoint-initdb.d/020_confianza_campo.sql:ro
       - ./sql/021_auditoria_proyectos.sql:/docker-entrypoint-initdb.d/021_auditoria.sql:ro
       - ./sql/022_confirmar_reglas_auditoria.sql:/docker-entrypoint-initdb.d/022_confirmar_reglas.sql:ro
+      - ./sql/023_bitacora_accesos.sql:/docker-entrypoint-initdb.d/023_bitacora_accesos.sql:ro
     env_file: .env
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-bluemetrics}
@@ -366,6 +367,10 @@ services:
     image: maplibre/martin:v0.8.0@sha256:a3685be47e7155a267cb4af662e87d507d92a4a2ee6b7a7065c598c51ce30a08
     container_name: bm_martin
     restart: always
+    # Solo publica las vistas de teselas del mapa (F2)
+    command: ["--config", "/etc/martin/config.yaml"]
+    volumes:
+      - ./martin/config.yaml:/etc/martin/config.yaml:ro
     ports:
       - "3001:3000"
     env_file: .env

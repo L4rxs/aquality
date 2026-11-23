@@ -233,7 +233,8 @@ class TestManometroPuntual:
         assert d["confianza_despues"]["nivel"] == 1, "Sin comparación no hay validación de campo"
 
     def test_rol_gerencia_no_registra(self, client, db, cerete):
-        from api.core.security import create_access_token, hash_password
+        from api.core.security import hash_password
+        from tests.auth_util import token_para
         rol = db.execute(text("SELECT id FROM roles WHERE nombre='gerencia'")).scalar()
         db.execute(text("""
             INSERT INTO usuarios (rol_id, username, email, hashed_password, activo)
@@ -241,7 +242,7 @@ class TestManometroPuntual:
             ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id
         """), {"r": rol, "h": hash_password("x-123456")})
         db.commit()
-        res = self._post(client, create_access_token({"sub": "gerente_campo"}), municipio_id=cerete,
+        res = self._post(client, token_para("gerente_campo"), municipio_id=cerete,
                          nodo_id=NODO, presion=15, fecha_hora=datetime.now(timezone.utc).isoformat(),
                          instrumento_codigo="MAN-G")
         assert res.status_code == 403

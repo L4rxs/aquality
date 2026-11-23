@@ -1,0 +1,70 @@
+"""
+Bitácora de accesos y acciones sensibles (F2). Tabla `bitacora_accesos`
+(sql/023_bitacora_accesos.sql).
+
+Se escribe en una conexión propia y confirmada al instante: el registro queda
+aunque la transacción de la petición falle o se revierta. Si la escritura
+falla, se deja en el log de errores y la petición sigue (no se bloquea un login
+por la bitácora).
+"""
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any, Dict, Optional
+
+from fastapi import Request
+from sqlalchemy import text
+
+from api.core.database import SessionLocal
+
+logger = logging.getLogger(__name__)
+
+# Acciones registradas
+LOGIN_OK = "login"
+LOGIN_FALLIDO = "login_fallido"
+LOGIN_BLOQUEADO = "login_bloqueado"
+LOGOUT = "logout"
+REFRESH_REUTILIZADO = "refresh_reutilizado"
+CAMBIO_PASSWORD = "cambio_password"
+CALIBRACION_APROBADA = "calibracion_aprobada"
+REGLA_EDITADA = "regla_editada"
+TELECONTROL_SOLICITADO = "telecontrol_solicitado"
+TELECONTROL_APROBADO = "telecontrol_aprobado"
+TELECONTROL_RECHAZADO = "telecontrol_rechazado"
+
+
+def ip_de(request: Optional[Request]) -> Optional[str]:
+    """IP del cliente. Detrás de Caddy, uvicorn la toma de X-Forwarded-For (--proxy-headers)."""
+    if request is None or request.client is None:
+        return None
+    return request.client.host
+
+
+def registrar(
+    accion: str,
+    *,
+    request: Optional[Request] = None,
+    usuario: Optional[Dict[str, Any]] = None,
+    username: Optional[str] = None,
+    exito: bool = True,
+    recurso: Optional[str] = None,
+    detalle: Optional[Dict[str, Any]] = None,
+) -> None:
+    try:
+        with SessionLocal() as db:
+            db.execute(text("""
+                INSERT INTO bitacora_accesos (usuario_id, username, ip, accion, exito, recurso, detalle)
+                VALUES (:uid, :uname, :ip, :accion, :exito, :recurso, CAST(:detalle AS JSONB))
+            """), {
+                "uid": usuario.get("id") if usuario else None,
+                "uname": ((username or (usuario or {}).get("username") or "")[:150] or None),
+                "ip": ip_de(request),
+                "accion": accion,
+                "exito": exito,
+                "recurso": recurso or (request.url.path if request is not None else None),
+                "detalle": json.dumps(detalle, default=str) if detalle else None,
+            })
+            db.commit()
+    except Exception as exc:  # la bitácora nunca tumba la petición
+        logger.error("No se pudo escribir en bitacora_accesos (%s): %s", accion, exc)

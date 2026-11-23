@@ -39,7 +39,11 @@ x-entorno-backend: &entorno-backend
   REDIS_URL: redis://redis:6379/0
   SECRET_KEY: ${SECRET_KEY:?definir SECRET_KEY}
   JWT_ALGORITHM: HS256
-  JWT_EXPIRY_HOURS: ${JWT_EXPIRY_HOURS:-24}
+  # Sesiones (F2): acceso corto, refresh rotativo y límite de intentos de login
+  ACCESS_TOKEN_MINUTOS: ${ACCESS_TOKEN_MINUTOS:-30}
+  REFRESH_TOKEN_DIAS: ${REFRESH_TOKEN_DIAS:-7}
+  LOGIN_MAX_FALLOS: ${LOGIN_MAX_FALLOS:-10}
+  LOGIN_BLOQUEO_MINUTOS: ${LOGIN_BLOQUEO_MINUTOS:-15}
   APP_ENV: production
   TZ: America/Bogota
   MUNICIPIOS: ${MUNICIPIOS:-cerete}
@@ -280,6 +284,10 @@ services:
   martin:
     image: ${MARTIN_IMAGE:-maplibre/martin:v0.8.0@sha256:a3685be47e7155a267cb4af662e87d507d92a4a2ee6b7a7065c598c51ce30a08}
     restart: always
+    # Solo publica las vistas de teselas del mapa (F2); /tiles exige sesión en Caddy
+    command: ["--config", "/etc/martin/config.yaml"]
+    volumes:
+      - ./martin/config.yaml:/etc/martin/config.yaml:ro
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
     ports:

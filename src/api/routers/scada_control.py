@@ -32,14 +32,16 @@ import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.deps import get_db
-from api.core.security import get_current_user, require_role
+from api.core import bitacora
+from api.core.database import SessionLocal
+from api.core.security import rol_de_usuario, require_role, usuario_de_websocket
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +53,9 @@ router = APIRouter(
     prefix="/scada/control",
     tags=["SCADA Tele-Control"],
 )
+
+# Telecontrol (órdenes y su stream en tiempo real)
+ROLES_TELECONTROL = ["admin", "ingeniero"]
 
 # ──────────────────────────────────────────────────────────────────────────
 # Pydantic Schemas
@@ -104,8 +109,9 @@ class ComandoResponse(BaseModel):
 def operar_valvula(
     valvula_id: str,
     data: OperarValvulaRequest,
+    request: Request,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(["admin", "ingeniero"])),
+    current_user: dict = Depends(require_role(ROLES_TELECONTROL)),
 ):
     """
     Solicitar apertura o cierre de una válvula.
@@ -195,6 +201,10 @@ def operar_valvula(
         # No revertimos el comando — quedará en pendiente_simulacion
         # y se puede reintentar manualmente
 
+    bitacora.registrar(bitacora.TELECONTROL_SOLICITADO, request=request, usuario=current_user,
+                       detalle={"comando_id": comando_id, "valvula_id": valvula_id,
+                                "estado_solicitado": data.estado})
+
     return JSONResponse(
         status_code=202,
         content={
@@ -223,7 +233,7 @@ def listar_comandos(
     estado: Optional[str] = Query(default=None),
     limite: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(["admin", "ingeniero"])),
+    current_user: dict = Depends(require_role(ROLES_TELECONTROL)),
 ):
     """
     Listar comandos SCADA con filtro por estado.
@@ -296,7 +306,7 @@ def listar_comandos(
 def obtener_comando(
     comando_id: int,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(["admin", "ingeniero"])),
+    current_user: dict = Depends(require_role(ROLES_TELECONTROL)),
 ):
     """
     Detalle completo de un comando SCADA con resultado de simulación previa.
@@ -355,8 +365,9 @@ def obtener_comando(
 )
 def aprobar_comando(
     comando_id: int,
+    request: Request,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(["admin", "ingeniero"])),
+    current_user: dict = Depends(require_role(ROLES_TELECONTROL)),
 ):
     """
     Aprobar un comando que pasó la simulación previa.
@@ -397,6 +408,8 @@ def aprobar_comando(
         "SCADA: Comando %d aprobado y ejecutado: %s → %s por %s",
         comando_id, cmd[2], cmd[3], current_user.get("username"),
     )
+    bitacora.registrar(bitacora.TELECONTROL_APROBADO, request=request, usuario=current_user,
+                       detalle={"comando_id": comando_id, "valvula_id": cmd[2], "estado_solicitado": cmd[3]})
 
     return {
         "mensaje": "Comando aprobado y ejecutado",
@@ -423,8 +436,9 @@ class RechazoRequest(BaseModel):
 def rechazar_comando(
     comando_id: int,
     data: RechazoRequest,
+    request: Request,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(["admin", "ingeniero"])),
+    current_user: dict = Depends(require_role(ROLES_TELECONTROL)),
 ):
     """
     Rechazar un comando manualmente con motivo.
@@ -456,6 +470,8 @@ def rechazar_comando(
     db.commit()
 
     logger.info("SCADA: Comando %d rechazado por %s: %s", comando_id, current_user.get("username"), data.motivo)
+    bitacora.registrar(bitacora.TELECONTROL_RECHAZADO, request=request, usuario=current_user,
+                       detalle={"comando_id": comando_id, "motivo": data.motivo})
 
     return {"mensaje": "Comando rechazado", "comando_id": comando_id, "estado": "rechazado"}
 
@@ -466,6 +482,17 @@ def rechazar_comando(
 
 # Registro de conexiones WebSocket activas
 _ws_connections: Dict[int, List[WebSocket]] = {}
+
+
+async def _rechazar_handshake(websocket: WebSocket, codigo: int, detalle: Any) -> None:
+    """Rechaza el handshake con una respuesta HTTP (401/403) en vez de aceptarlo."""
+    try:
+        await websocket.send_denial_response(
+            JSONResponse(status_code=codigo, content={"detail": detalle})
+        )
+    except RuntimeError:
+        # Servidor sin la extensión websocket.http.response: cierre de política (HTTP 403)
+        await websocket.close(code=1008)
 
 
 @router.websocket("/ws/{municipio_id}")
@@ -483,7 +510,21 @@ async def websocket_scada(
     - Comandos pendientes
 
     Si la conexión falla, el frontend usa fallback a polling HTTP.
+
+    Seguridad (F2): exige la sesión de la cookie httpOnly `access_token`
+    (nunca un token en la query string, que termina en los logs) y un rol de
+    ROLES_TELECONTROL. Sin sesión válida el handshake responde 401; con un
+    rol no permitido, 403. No se acepta la conexión en ningún caso.
     """
+    try:
+        usuario = usuario_de_websocket(websocket)
+    except HTTPException as exc:
+        await _rechazar_handshake(websocket, exc.status_code, exc.detail)
+        return
+    if rol_de_usuario(usuario["id"]) not in ROLES_TELECONTROL:
+        await _rechazar_handshake(websocket, 403, "Tu rol no tiene acceso al telecontrol")
+        return
+
     await websocket.accept()
 
     # Registrar conexión

@@ -12,7 +12,7 @@ router = APIRouter(prefix="/api/v1/municipios", tags=["municipios"])
 def api_listar_activos(
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """Obtiene la lista de municipios activos."""
     results = municipios.listar_activos()
@@ -23,7 +23,7 @@ def api_obtener_por_id(
     id: int, 
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """Obtiene el detalle de un municipio por ID."""
     result = municipios.obtener_por_id(id)

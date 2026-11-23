@@ -42,13 +42,14 @@ from datetime import datetime
 from typing import Optional
 
 import pandas as pd
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.deps import get_db
+from api.core import bitacora
 from api.core.security import get_current_user, require_role
 
 logger = logging.getLogger(__name__)
@@ -584,6 +585,7 @@ class AprobarRequest(BaseModel):
 )
 def aprobar_calibracion_endpoint(
     calibracion_id: int,
+    request: Request,
     body: Optional[AprobarRequest] = None,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
@@ -627,4 +629,9 @@ def aprobar_calibracion_endpoint(
         resultado["simulacion_task_id"] = None
 
     logger.info("Calibración %d aprobada por %s", calibracion_id, current_user.get("username"))
+    bitacora.registrar(
+        bitacora.CALIBRACION_APROBADA, request=request, usuario=current_user,
+        detalle={"calibracion_id": calibracion_id,
+                 "confirmar_sin_validacion": bool(body and body.confirmar_sin_validacion)},
+    )
     return resultado

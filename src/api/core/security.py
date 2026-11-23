@@ -16,7 +16,7 @@ Descripción:
   
   Patrón de seguridad:
   - SECRET_KEY desde variables de entorno (NUNCA hardcodear)
-  - Tokens expiran en 24 horas (configurable)
+  - Acceso de 30 min ligado a una sesión en Redis; refresh rotativo (F2)
   - Algoritmo HS256 (estándar industria)
   
   Uso típico en routers:
@@ -46,6 +46,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from api.core.database import SessionLocal
+from api.core import sesiones
 
 
 # =============================================================================
@@ -61,7 +62,15 @@ if not SECRET_KEY:
     )
 
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_HOURS = 24
+
+# Roles que existen en la tabla `roles` (sql/schema.sql). Cualquier
+# require_role debe usar solo estos nombres: el test transversal lo verifica
+# contra la base.
+TODOS_LOS_ROLES = ["admin", "gerencia", "ingeniero", "operador"]
+
+# Nombres de rol usados por require_role en toda la app (se llena al importar
+# los routers). Lo lee el test transversal de seguridad.
+ROLES_USADOS: set = set()
 
 # Contexto para hashing (bcrypt con cost=12 por defecto)
 # bcrypt directo (sin passlib, abandonado e incompatible con bcrypt>=4.1).
@@ -145,7 +154,7 @@ def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta]
     
     Args:
         data: Payload a codificar (dict con claims como sub, rol_id, etc.).
-        expires_delta: Tiempo hasta expiración (default: 24 horas).
+        expires_delta: Tiempo hasta expiración (default: ACCESS_TOKEN_MINUTOS, 30 min).
         
     Returns:
         str: Token JWT codificado (string largo ~300+ caracteres).
@@ -161,8 +170,9 @@ def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta]
         347  # longitud típica
         
     Note:
-        El token expira en ACCESS_TOKEN_EXPIRE_HOURS (24h) por defecto.
-        Pasar expires_delta=timedelta(minutes=30) para tokens cortos (ej: reset password).
+        El token expira en 30 minutos por defecto. Para que la API lo acepte
+        además debe llevar el `sid` de una sesión viva en Redis: usar
+        `emitir_tokens()`, que crea la sesión.
     """
     to_encode = data.copy()
     
@@ -170,7 +180,7 @@ def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta]
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
     else:
-        expire = datetime.now(timezone.utc) + timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS)
+        expire = datetime.now(timezone.utc) + timedelta(minutes=sesiones.ACCESO_MINUTOS)
     
     # Agregar claims estándar JWT
     to_encode.update({"exp": expire, "iat": datetime.now(timezone.utc)})
@@ -276,141 +286,187 @@ def authenticate_user(username: str, password: str) -> Optional[Dict[str, Any]]:
         }
 
 
-from fastapi import Request
+from fastapi import Request, WebSocket
 
-async def get_current_user(request: Request) -> Dict[str, Any]:
+
+# =============================================================================
+# SESIONES: acceso corto + refresh rotativo (F2)
+# =============================================================================
+
+COOKIE_ACCESO = "access_token"
+COOKIE_REFRESH = "refresh_token"
+# El refresh solo viaja a los endpoints de autenticación, nunca a /tiles ni al
+# resto de la API.
+RUTA_COOKIE_REFRESH = "/api/v1/auth"
+
+
+def emitir_tokens(usuario: Dict[str, Any], sid: Optional[str] = None, jti: Optional[str] = None) -> Dict[str, Any]:
     """
-    Extrae usuario actual desde token JWT en request.
-    
-    Uso en endpoints protegidos:
-        from api.core.security import get_current_user
-        
-        @router.get("/perfil")
-        def mi_perfil(current_user: dict = Depends(get_current_user)):
-            return current_user  # {id, username, email, rol_id}
-            
-    Args:
-        request: Objeto Request para leer cookies y headers.
-              
-    Returns:
-        dict: Datos del usuario autenticado.
-        
-    Raises:
-        HTTPException: 401 si token inválido/expirado.
-        HTTPException: 401 si usuario no encontrado o inactivo.
+    Crea (o continúa) una sesión y devuelve el token de acceso y el refresh.
+
+    - Sin `sid`: login nuevo → registra la sesión en Redis.
+    - Con `sid` y `jti`: rotación de refresh ya validada por `sesiones.rotar_refresh`.
     """
-    # Intentar obtener token de la cookie
-    token = request.cookies.get("access_token")
-    
-    # Fallback al header Authorization para compatibilidad con tests
+    if sid is None:
+        sid, jti = sesiones.crear_sesion(usuario["id"])
+    ahora = datetime.now(timezone.utc)
+    acceso = create_access_token({
+        "sub": usuario["username"],
+        "rol_id": usuario.get("rol_id"),
+        "user_id": usuario["id"],
+        "sid": sid,
+        "typ": "access",
+    }, expires_delta=timedelta(minutes=sesiones.ACCESO_MINUTOS))
+    refresh = jwt.encode({
+        "sub": usuario["username"],
+        "user_id": usuario["id"],
+        "sid": sid,
+        "jti": jti,
+        "typ": "refresh",
+        "iat": ahora,
+        "exp": ahora + timedelta(seconds=sesiones.REFRESH_SEGUNDOS),
+    }, SECRET_KEY, algorithm=ALGORITHM)
+    return {
+        "access_token": acceso,
+        "refresh_token": refresh,
+        "sid": sid,
+        "expires_in": sesiones.ACCESO_MINUTOS * 60,
+        "refresh_expires_in": sesiones.REFRESH_SEGUNDOS,
+    }
+
+
+def _no_autenticado(detalle: str = "Not authenticated") -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detalle,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def _sin_prefijo(token: Optional[str]) -> Optional[str]:
+    if token and token.startswith("Bearer "):
+        return token.split(" ", 1)[1]
+    return token or None
+
+
+def token_de_request(request: Request) -> Optional[str]:
+    """Cookie httpOnly primero; el header Authorization queda para scripts y tests."""
+    token = _sin_prefijo(request.cookies.get(COOKIE_ACCESO))
+    if token:
+        return token
+    auth_header = request.headers.get("Authorization")
+    if auth_header and auth_header.startswith("Bearer "):
+        return auth_header.split(" ", 1)[1]
+    return None
+
+
+def usuario_desde_token(token: Optional[str]) -> Dict[str, Any]:
+    """
+    Valida un token de acceso: firma, expiración, tipo, sesión viva en Redis
+    y usuario activo en la base. Lanza 401 si algo falla.
+    """
     if not token:
-        auth_header = request.headers.get("Authorization")
-        if auth_header and auth_header.startswith("Bearer "):
-            token = auth_header.split(" ")[1]
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Not authenticated",
-                headers={"WWW-Authenticate": "Bearer"}
-            )
-    else:
-        if token.startswith("Bearer "):
-            token = token.split(" ")[1]
-    # Decodificar token (lanza 401 si inválido)
+        raise _no_autenticado()
     payload = decode_token(token)
-    
+
+    if payload.get("typ", "access") != "access":
+        raise _no_autenticado("Token inválido o expirado")
     username: str = payload.get("sub")
-    
     if not username:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token sin identidad válida (sin claim 'sub')"
-        )
-    
-    # Buscar usuario en BD (verificar que aún existe y está activo)
+        raise _no_autenticado("Token sin identidad válida (sin claim 'sub')")
+
+    # Sesión viva: sin `sid` (tokens anteriores a F2) o con sesión revocada → 401
+    sid = payload.get("sid")
+    if not sid:
+        raise _no_autenticado("Sesión no válida. Inicia sesión de nuevo.")
+    uid_sesion = sesiones.usuario_de_sesion(sid)
+    if uid_sesion is None:
+        raise _no_autenticado("Sesión cerrada o vencida. Inicia sesión de nuevo.")
+
     with SessionLocal() as db:
         user = db.execute(text("""
             SELECT id, username, email, rol_id, activo
-            FROM usuarios 
+            FROM usuarios
             WHERE username = :u
         """), {"u": username}).fetchone()
-        
-        if not user or not user.activo:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Usuario inactivo o no existe"
-            )
-        
-        return {
-            "id": user.id,
-            "username": user.username,
-            "email": user.email,
-            "rol_id": user.rol_id
-        }
+
+    if not user or not user.activo or user.id != uid_sesion:
+        raise _no_autenticado("Usuario inactivo o no existe")
+
+    return {
+        "id": user.id,
+        "username": user.username,
+        "email": user.email,
+        "rol_id": user.rol_id,
+        "sid": sid,
+    }
+
+
+async def get_current_user(request: Request) -> Dict[str, Any]:
+    """
+    Usuario autenticado de la petición (cookie httpOnly o Authorization: Bearer).
+
+    Raises:
+        HTTPException 401: sin token, token inválido/expirado, sesión revocada
+                           o usuario inactivo.
+        HTTPException 503: Redis no disponible (no se puede verificar la sesión).
+    """
+    return usuario_desde_token(token_de_request(request))
+
+
+def usuario_de_websocket(websocket: WebSocket) -> Dict[str, Any]:
+    """
+    Usuario de un WebSocket. Solo se lee la cookie httpOnly: un token en la
+    query string termina en los logs del proxy y del servidor.
+    """
+    return usuario_desde_token(_sin_prefijo(websocket.cookies.get(COOKIE_ACCESO)))
+
+
+def rol_de_usuario(usuario_id: int) -> Optional[str]:
+    with SessionLocal() as db:
+        return db.execute(text("""
+            SELECT r.nombre FROM roles r
+            JOIN usuarios u ON u.rol_id = r.id
+            WHERE u.id = :uid
+        """), {"uid": usuario_id}).scalar()
 
 
 def require_role(allowed_roles: list):
     """
     Generador de dependencias para RBAC (Role-Based Access Control).
-    
+
     Uso:
-        from api.core.security import require_role
-        
-        @router.delete("/usuarios/{user_id}")
-        def eliminar_usuario(
-            user_id: int,
-            current_user: dict = Depends(get_current_user),
-            role_checker: dict = Depends(require_role(["admin"]))
-        ):
-            # Solo admin puede eliminar usuarios
+        @router.get("/recurso")
+        def recurso(current_user: dict = Depends(require_role(["admin", "ingeniero"]))):
             ...
-            
+
     Args:
-        allowed_roles: Lista de nombres de roles permitidos 
-                        (ej: ["admin"], ["admin", "gerencia"]).
-                        
+        allowed_roles: nombres de rol de la tabla `roles` (ver TODOS_LOS_ROLES).
+
     Returns:
-        Callable: Dependency que valida rol del usuario actual.
-        
+        Callable: dependencia que devuelve el usuario con `rol_nombre`.
+
     Raises:
-        HTTPException: 403 si usuario no tiene permiso.
-        
-    Example:
-        # Endpoint solo para admin
-        Depends(require_role(["admin"]))
-        
-        # Endpoint para admin O gerencia
-        Depends(require_role(["admin", "gerencia"]))
-        
-        # Endpoint para ingeniero (puede calibrar)
-        Depends(require_role(["admin", "ingeniero"]))
+        HTTPException 401: sin sesión válida (vía get_current_user).
+        HTTPException 403: el rol del usuario no está en `allowed_roles`.
     """
+    ROLES_USADOS.update(allowed_roles)
+
     async def role_checker(user: dict = Depends(get_current_user)):
         """Valida que el usuario tenga uno de los roles permitidos."""
-        # Obtener nombre del rol del usuario (requiere query adicional)
-        with SessionLocal() as db:
-            rol_row = db.execute(text("""
-                SELECT r.nombre FROM roles r 
-                JOIN usuarios u ON u.rol_id = r.id 
-                WHERE u.id = :uid
-            """), {"uid": user["id"]}).fetchone()
-            
-            if not rol_row:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Rol no encontrado para usuario {user['id']}"
-                )
-            
-            rol_nombre = rol_row[0]
-            
-            if rol_nombre not in allowed_roles:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Acceso denegado. Rol '{rol_nombre}' no autorizado. "
-                          f"Se requieren roles: {allowed_roles}"
-                )
-            
-            # Retornar user + rol_info para uso posterior en endpoint
-            return {**user, "rol_nombre": rol_nombre}
-    
+        rol_nombre = rol_de_usuario(user["id"])
+        if not rol_nombre:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Rol no encontrado para usuario {user['id']}"
+            )
+        if rol_nombre not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Acceso denegado. Rol '{rol_nombre}' no autorizado. "
+                      f"Se requieren roles: {allowed_roles}"
+            )
+        return {**user, "rol_nombre": rol_nombre}
+
+    role_checker.roles_permitidos = list(allowed_roles)
     return role_checker

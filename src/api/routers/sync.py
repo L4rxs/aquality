@@ -12,7 +12,7 @@ def sync_events(
     payload: Dict[str, Any] = Body(...),
     db: Session = Depends(get_db),
     # JWT validation to ensure operations are traceable to the correct operator
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """
     Motor de sincronización con Audit Queue.

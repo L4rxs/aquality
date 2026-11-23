@@ -32,6 +32,21 @@ function LogoBackdrop() {
   );
 }
 
+// 429 del login: la IP o el usuario acumularon 10 intentos fallidos.
+// Retry-After trae los segundos que faltan para poder intentar de nuevo.
+function mensajeBloqueo(retryAfter: unknown): string {
+  const segundos = Number(retryAfter);
+  const espera =
+    Number.isFinite(segundos) && segundos > 0
+      ? ` Intenta de nuevo en ${Math.ceil(segundos / 60)} min.`
+      : " Intenta de nuevo más tarde.";
+  return (
+    "Demasiados intentos fallidos. Por seguridad, el ingreso quedó bloqueado temporalmente." +
+    espera +
+    " Si no recuerdas tu contraseña, escríbele al administrador de tu red."
+  );
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -73,11 +88,16 @@ export default function LoginPage() {
       // El interceptor convierte los 401 en { message: "401_UNAUTHORIZED" }.
       const unauthorized =
         err?.message === "401_UNAUTHORIZED" || err?.response?.status === 401;
-      setError(
-        unauthorized
-          ? "Credenciales incorrectas. Verifica usuario y contraseña."
-          : "No se pudo conectar con el servidor. Intenta de nuevo."
-      );
+      if (err?.response?.status === 429) {
+        // Bloqueo temporal por exceso de intentos fallidos (F2)
+        setError(mensajeBloqueo(err.response.headers?.["retry-after"]));
+      } else {
+        setError(
+          unauthorized
+            ? "Credenciales incorrectas. Verifica usuario y contraseña."
+            : "No se pudo conectar con el servidor. Intenta de nuevo."
+        );
+      }
     } finally {
       setLoading(false);
     }

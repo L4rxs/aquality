@@ -12,7 +12,12 @@ class Settings(BaseSettings):
     simulation_interval_hours: int = 1
     duration_hours: int = 24
     app_env: str = "production"
-    jwt_expiry_hours: int = 24
+    # Sesiones (F2): acceso corto + refresh rotativo en cookie httpOnly
+    access_token_minutos: int = 30
+    refresh_token_dias: int = 7
+    # Límite de intentos de login (contadores en Redis por IP y por usuario)
+    login_max_fallos: int = 10
+    login_bloqueo_minutos: int = 15
     # Hay un worker que consume la cola `ml` (perfil `ml` en producción).
     # Si es False, el beat no programa tareas de IA.
     ml_habilitado: bool = False

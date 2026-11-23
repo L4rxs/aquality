@@ -67,6 +67,7 @@ ORDEN_SQL = [
     "020_confianza_y_mediciones_campo.sql",
     "021_auditoria_proyectos.sql",
     "022_confirmar_reglas_auditoria.sql",
+    "023_bitacora_accesos.sql",
 ]
 
 

@@ -231,6 +231,51 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     expect(rotos, `Enlaces rotos: ${rotos.join(", ")}`).toEqual([]);
   });
 
+  test("10. login bloqueado (429) → mensaje claro con el tiempo de espera", async ({ page }) => {
+    // El bloqueo real exige 10 fallos desde esta IP y dejaría fuera al resto de
+    // la suite 15 min: aquí se simula la respuesta 429 de la API (F2). El
+    // bloqueo real lo cubre tests/test_f02_seguridad_acceso.py.
+    await page.route(`${API}/api/v1/auth/login`, (route) =>
+      route.fulfill({
+        status: 429,
+        headers: { "Retry-After": "840", "Access-Control-Expose-Headers": "Retry-After" },
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "Demasiados intentos fallidos." }),
+      })
+    );
+    await page.goto("/login");
+    await page.fill("#login-usuario", USER);
+    await page.fill("#login-contrasena", "cualquier-clave");
+    await page.click('button[type="submit"]');
+    const alerta = page.getByRole("alert").filter({ hasText: "Demasiados intentos fallidos" });
+    await expect(alerta).toContainText("Demasiados intentos fallidos");
+    await expect(alerta).toContainText("bloqueado temporalmente");
+    await expect(alerta).toContainText("14 min");
+    await expect(page).toHaveURL(/\/login/);
+  });
+
+  test("11. acceso vencido → la sesión se renueva sin volver al login", async ({ page, context }) => {
+    await login(page, "/overview");
+    // Simula el vencimiento del token de acceso (30 min): queda solo el refresh
+    await context.clearCookies({ name: "access_token" });
+    await page.goto("/reportes");
+    await expect(page.getByText("Reportes regulatorios").first()).toBeVisible();
+    await expect(page).toHaveURL(/\/reportes$/);
+    const cookies = await context.cookies();
+    expect(cookies.some((c) => c.name === "access_token"), "El refresh debe fijar un acceso nuevo").toBeTruthy();
+  });
+
+  test("12. cerrar sesión → la sesión queda revocada en el servidor", async ({ page }) => {
+    await login(page, "/overview");
+    expect((await page.request.get(`${API}/api/v1/auth/me`)).ok()).toBeTruthy();
+    await page.getByRole("button", { name: "Cuenta de Administrador" }).click();
+    await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
+    await page.waitForURL(/\/login/);
+    expect((await page.request.get(`${API}/api/v1/auth/me`)).status()).toBe(401);
+    await page.goto("/overview");
+    await expect(page).toHaveURL(/\/login\?next=%2Foverview/);
+  });
+
   test("6. API caída → no se abre la plataforma ni se muestran datos", async ({ page }) => {
     // Solo /api: con frontend y API en el mismo origen (Caddy) la página sigue cargando
     await page.route(`${API}/api/**`, (route) => route.abort("connectionrefused"));

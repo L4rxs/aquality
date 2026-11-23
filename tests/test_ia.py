@@ -8,7 +8,7 @@ import numpy as np
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch, MagicMock
 
-# Conftest proporciona: client, token_admin, token_cuadrilla, db_session
+# Conftest proporciona: client, token_admin, token_operador, db_session
 
 
 class TestETLFormato:
@@ -106,11 +106,11 @@ class TestEndpointPrediccion:
         response = client.get("/api/v1/kpis/prediccion_demanda?nodos=J-105")
         assert response.status_code == 401
     
-    def test_token_cuadrilla_403(self, client, cuadrilla_token):
+    def test_token_operador_403(self, client, operador_token):
         """Rol cuadrilla → 403."""
         response = client.get(
             "/api/v1/kpis/prediccion_demanda?nodos=J-105",
-            headers={"Authorization": f"Bearer {cuadrilla_token}"}
+            headers={"Authorization": f"Bearer {operador_token}"}
         )
         assert response.status_code == 403
     

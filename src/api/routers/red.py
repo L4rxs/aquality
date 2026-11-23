@@ -49,7 +49,7 @@ def get_nodos(
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """
     Nodos activos en GeoJSON, con su **confianza hidráulica** (Semana 2):
@@ -135,7 +135,7 @@ def get_nodos(
 def get_resumen_confianza(
     municipio_id: int = Query(...),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """Conteo y % de nodos por nivel N0–N3 y supuestos de la banda de incertidumbre."""
     from api.services.confianza import resumen_niveles
@@ -171,7 +171,7 @@ def get_serie_nodo(
     municipio_id: int = Query(..., description="Municipio (los IDs de nodo se repiten entre redes)"),
     horas: int = Query(24, ge=1, le=168),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """
     Serie horaria REAL de presión y demanda simuladas del nodo (resultados_simulacion),
@@ -217,7 +217,7 @@ def get_nodo_detalle(
     nodo_id: str, 
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """
     Detalle de un nodo específico con última presión simulada conocida.
@@ -301,7 +301,7 @@ def get_tuberias(
     limit: int = Query(100, ge=1, le=1000),
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """
     Retorna tuberías de la red en formato GeoJSON.
@@ -397,7 +397,7 @@ def get_tuberias(
 def get_estadisticas_red(
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """
     Resumen estadístico de la red hidráulica completa.
@@ -440,7 +440,7 @@ def export_inp(
     municipio_id: int,
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """
     Exporta el modelo .inp de un municipio para ser usado por el WASM Engine en el frontend.

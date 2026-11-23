@@ -75,9 +75,9 @@ class TestUploadAutenticacion:
         )
         assert resp.status_code == 401
 
-    def test_upload_rol_cuadrilla_devuelve_403(self, client, cuadrilla_token, csv_valido):
+    def test_upload_rol_cuadrilla_devuelve_403(self, client, operador_token, csv_valido):
         """Rol cuadrilla (4) no tiene permiso en calibración → 403."""
-        resp = _upload(client, cuadrilla_token, csv_valido)
+        resp = _upload(client, operador_token, csv_valido)
         assert resp.status_code == 403, f"Esperado 403, got {resp.status_code}: {resp.text}"
 
 

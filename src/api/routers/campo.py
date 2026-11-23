@@ -20,7 +20,7 @@ from api.services import campo as svc
 
 router = APIRouter(prefix="/campo", tags=["Mediciones de campo"])
 
-ROLES_CAPTURA = ["admin", "ingeniero", "operador", "cuadrilla"]
+ROLES_CAPTURA = ["admin", "ingeniero", "operador"]
 ROLES_LECTURA = ROLES_CAPTURA + ["gerencia"]
 MAX_CSV_BYTES = 10 * 1024 * 1024
 

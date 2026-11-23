@@ -407,7 +407,8 @@ class TestReglas:
         assert db.execute(text("SELECT version FROM audit_rules WHERE codigo='D_MIN'")).scalar() == v0 + 1
 
     def test_gerencia_no_edita_reglas(self, client, db):
-        from api.core.security import create_access_token, hash_password
+        from api.core.security import hash_password
+        from tests.auth_util import token_para
         rol = db.execute(text("SELECT id FROM roles WHERE nombre='gerencia'")).scalar()
         db.execute(text("""
             INSERT INTO usuarios (rol_id, username, email, hashed_password, activo)
@@ -415,7 +416,7 @@ class TestReglas:
             ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id
         """), {"r": rol, "h": hash_password("x-123456")})
         db.commit()
-        tok = create_access_token({"sub": "gerente_audit"})
+        tok = token_para("gerente_audit")
         assert client.get("/api/v1/auditoria/reglas", headers=_auth(tok)).status_code == 200
         r = client.put("/api/v1/auditoria/reglas/V_MIN", headers=_auth(tok),
                        json={"valor_min": 0.3, "estado_confirmacion": "pendiente_revision_ingeniero"})

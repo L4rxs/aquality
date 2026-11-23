@@ -15,12 +15,13 @@ GET  /auditoria/verificar/{huella}           verificación pública del dictamen
 import json
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.core import bitacora
 from api.core.security import require_role
 from api.deps import get_db
 from api.services.auditoria import ingesta
@@ -240,7 +241,7 @@ class ReglaIn(BaseModel):
 
 
 @router.put("/reglas/{codigo}")
-def actualizar_regla(codigo: str, body: ReglaIn, db: Session = Depends(get_db),
+def actualizar_regla(codigo: str, body: ReglaIn, request: Request, db: Session = Depends(get_db),
                      current_user: dict = Depends(require_role(ROLES_EDICION))):
     """Ajuste de umbrales por un ingeniero; cada cambio sube la versión de la regla."""
     if body.valor_min is not None and body.valor_max is not None and body.valor_min > body.valor_max:
@@ -261,6 +262,8 @@ def actualizar_regla(codigo: str, body: ReglaIn, db: Session = Depends(get_db),
     if not row:
         raise HTTPException(status_code=404, detail="Regla no encontrada")
     db.commit()
+    bitacora.registrar(bitacora.REGLA_EDITADA, request=request, usuario=current_user,
+                       detalle={"codigo": codigo, "version": row[1], **body.model_dump()})
     return servicio.reglas_actuales(db)[codigo]
 
 

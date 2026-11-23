@@ -7,11 +7,8 @@ Versión: 2.0.0
 Descripción:
   Endpoints CRUD para gestión de alertas del sistema hidráulico.
   
-  Nota sobre seguridad (Fase 2A vs 2C):
-  - En Fase 2A (AHORA): Endpoints son PÚBLICOS para testear infraestructura
-  - En Fase 2C (DESPUÉS): Se protegerán con @require_role(["admin", "cuadrilla"])
-  
-  Por ahora, crear la estructura CRUD básica. La seguridad se añade en /run-2c.
+  Seguridad: todos los endpoints exigen sesión y uno de los roles
+  admin, operador, ingeniero o gerencia (require_role).
 """
 
 from typing import Optional
@@ -89,7 +86,7 @@ def listar_alertas(
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """
     Lista alertas paginadas con filtros opcionales.
@@ -164,7 +161,7 @@ def get_alerta_detalle(
     alerta_id: int, 
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """
     Detalle completo de una alerta específica.
@@ -207,7 +204,7 @@ def crear_alerta(
     alerta: AlertaCreate, 
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """
     Crear nueva alerta (endpoint público por ahora).
@@ -266,12 +263,12 @@ def marcar_alerta_atendida(
     update: AlertaUpdate, 
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
-    current_user: dict = Depends(require_role(["admin", "cuadrilla", "ingeniero", "gerencia"]))
+    current_user: dict = Depends(require_role(["admin", "operador", "ingeniero", "gerencia"]))
 ):
     """
-    Marcar alerta como atendida (endpoint público por ahora).
-    
-    En Fase 2C se añadirá validación de rol (solo admin/cuadrilla).
+    Marcar alerta como atendida.
+
+    Roles: admin, operador, ingeniero, gerencia.
     
     Args:
         alerta_id: ID de la alerta.

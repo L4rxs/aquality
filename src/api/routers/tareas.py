@@ -14,7 +14,7 @@ router = APIRouter()
 def get_task_status(
     task_id: str,
     db = Depends(get_db),
-    current_user: dict = Depends(require_role(["admin", "ingeniero", "gerencia", "cuadrilla"]))
+    current_user: dict = Depends(require_role(["admin", "ingeniero", "gerencia", "operador"]))
 ):
     """
     Consulta estado de una tarea asíncrona por su task_id.

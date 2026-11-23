@@ -102,13 +102,13 @@ class TestAuthEscenarios:
         )
         assert resp.status_code == 401
 
-    def test_crear_cuadrilla_403(self, client, cuadrilla_token):
+    def test_crear_cuadrilla_403(self, client, operador_token):
         """Cuadrilla (rol_id=4) NO debe poder crear escenarios → 403."""
-        if cuadrilla_token is None:
+        if operador_token is None:
             pytest.skip("Usuario cuadrilla no existe en BD")
         resp = client.post(
             "/api/v1/escenarios/",
-            headers=_auth(cuadrilla_token),
+            headers=_auth(operador_token),
             json=_escenario_payload(),
         )
         assert resp.status_code == 403, f"Esperado 403, got {resp.status_code}: {resp.text}"
@@ -356,13 +356,13 @@ class TestEliminacion:
         resp = client.delete(f"/api/v1/escenarios/{escenario_creado}")
         assert resp.status_code == 401
 
-    def test_eliminar_cuadrilla_403(self, client, cuadrilla_token, escenario_creado):
+    def test_eliminar_cuadrilla_403(self, client, operador_token, escenario_creado):
         """Cuadrilla NO puede eliminar escenarios → 403."""
-        if cuadrilla_token is None:
+        if operador_token is None:
             pytest.skip("Usuario cuadrilla no existe en BD")
         resp = client.delete(
             f"/api/v1/escenarios/{escenario_creado}",
-            headers=_auth(cuadrilla_token),
+            headers=_auth(operador_token),
         )
         assert resp.status_code == 403
 

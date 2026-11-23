@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
 # ═══════════════════════════════════════════════════════════════
-# Aquality — Prueba de humo del despliegue de producción (F1)
+# Aquality — Prueba de humo del despliegue de producción (F1 + F2)
 # ═══════════════════════════════════════════════════════════════
-# Recorre el criterio "Hecho cuando" de F1 contra un despliegue vivo, por el
-# mismo dominio que usará el navegador (Caddy):
+# Recorre el criterio "Hecho cuando" de F1 y F2 contra un despliegue vivo,
+# por el mismo dominio que usará el navegador (Caddy):
 #   1. /health sano y /config.json del frontend
-#   2. una tesela de Martin por /tiles con datos de una red importada
-#   3. login con un usuario real
-#   4. auditoría de epanet/ejemplos/proyecto_nuevo_epsg9377.inp → APROBADO
-#   5. reporte semanal generado y descargable
+#   2. sin sesión: /tiles y el WebSocket de SCADA responden 401 (F2)
+#   3. login con un usuario real (cookies httpOnly)
+#   4. tesela de Martin por /tiles con la sesión, con datos de una red
+#      importada; una tabla que Martin no publica responde 404 (F2)
+#   5. auditoría de epanet/ejemplos/proyecto_nuevo_epsg9377.inp → APROBADO
+#   6. reporte semanal generado y descargable
+#   7. cerrar sesión revoca el token: la misma petición responde 401 (F2)
+#   8. opcional (HUMO_BLOQUEO=1): 10 logins fallidos → 429 con Retry-After.
+#      Va al final porque deja bloqueada la IP del humo LOGIN_BLOQUEO_MINUTOS
+#      (15 min por defecto): no se debe activar contra un servidor en uso.
 #
 # Uso:
 #   BASE_URL=https://localhost HUMO_USUARIO=... HUMO_PASSWORD=... \
-#     scripts/humo_produccion.sh
+#     [HUMO_BLOQUEO=1] scripts/humo_produccion.sh
 # Las credenciales vienen del entorno; nunca se escriben en el repositorio.
 # Requiere curl y python3.
 # ═══════════════════════════════════════════════════════════════
@@ -29,6 +35,11 @@ ESPERA_S="${HUMO_ESPERA_S:-180}"
 
 CURL=(curl -sS --fail-with-body --max-time 60)
 [[ "$BASE_URL" == https://localhost* ]] && CURL+=(-k)   # CA interna de Caddy
+# Sin --fail: para comprobar códigos de estado esperados (401, 404, 429)
+ESTADO=(curl -sS -o /dev/null -w '%{http_code}' --max-time 60)
+[[ "$BASE_URL" == https://localhost* ]] && ESTADO+=(-k)
+JAR=$(mktemp)
+trap 'rm -f "$JAR"' EXIT
 
 ok()    { printf '  ✓ %s\n' "$*"; }
 falla() { printf '  ✗ %s\n' "$*" >&2; exit 1; }
@@ -44,18 +55,31 @@ ok "/health: healthy"
 martin=$("${CURL[@]}" "$BASE_URL/config.json" | json 'd["martinUrl"]') || falla "/config.json no responde"
 ok "/config.json: martinUrl=$martin"
 
-# ── 2. Tesela de Martin ───────────────────────────────────────
-bytes=$("${CURL[@]}" -o /dev/null -w '%{size_download}' "$BASE_URL/tiles/mvt_nodos/$TESELA") \
-  || falla "tesela mvt_nodos/$TESELA no responde"
-[[ "$bytes" -gt 0 ]] || falla "tesela mvt_nodos/$TESELA vacía (¿red importada?)"
-ok "tesela mvt_nodos/$TESELA: $bytes bytes"
+# ── 2. Sin sesión: teselas y WebSocket cerrados ───────────────
+c=$("${ESTADO[@]}" "$BASE_URL/tiles/mvt_nodos/$TESELA")
+[[ "$c" == "401" ]] || falla "/tiles sin sesión respondió $c (se esperaba 401)"
+ok "/tiles sin sesión: 401"
+c=$("${ESTADO[@]}" --http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" \
+  -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+  "$BASE_URL/api/v1/scada/control/ws/1")
+[[ "$c" == "401" ]] || falla "WebSocket de SCADA sin sesión respondió $c (se esperaba 401)"
+ok "WebSocket de SCADA sin sesión: 401"
 
 # ── 3. Login ──────────────────────────────────────────────────
-token=$("${CURL[@]}" -X POST "$BASE_URL/api/v1/auth/login" \
+token=$("${CURL[@]}" -c "$JAR" -X POST "$BASE_URL/api/v1/auth/login" \
   --data-urlencode "username=$USUARIO" --data-urlencode "password=$CLAVE" \
   | json 'd["access_token"]') || falla "login rechazado"
 AUTH=(-H "Authorization: Bearer $token")
 ok "login de '$USUARIO'"
+
+# ── 4. Tesela de Martin con la sesión (cookie httpOnly) ───────
+bytes=$("${CURL[@]}" -b "$JAR" -o /dev/null -w '%{size_download}' "$BASE_URL/tiles/mvt_nodos/$TESELA") \
+  || falla "tesela mvt_nodos/$TESELA no responde con sesión"
+[[ "$bytes" -gt 0 ]] || falla "tesela mvt_nodos/$TESELA vacía (¿red importada?)"
+ok "tesela mvt_nodos/$TESELA con sesión: $bytes bytes"
+c=$("${ESTADO[@]}" -b "$JAR" "$BASE_URL/tiles/nodos/$TESELA")
+[[ "$c" == "404" ]] || falla "Martin publica la tabla nodos (respondió $c, se esperaba 404)"
+ok "Martin solo publica las vistas de teselas (tabla nodos: 404)"
 
 # ── 4. Auditoría del diseño nuevo de ejemplo ──────────────────
 pid=$("${CURL[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/auditoria/proyectos" \
@@ -94,5 +118,28 @@ rid=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/reportes/historial" \
   || falla "historial de reportes vacío"
 "${CURL[@]}" "${AUTH[@]}" -o /dev/null "$BASE_URL/api/v1/reportes/descargar/$rid" || falla "reporte $rid no descargable"
 ok "reporte semanal de $RED generado (id $rid) y descargable"
+
+# ── 7. Cerrar sesión revoca el token ──────────────────────────
+c=$("${ESTADO[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/auth/logout")
+[[ "$c" == "204" ]] || falla "logout respondió $c"
+c=$("${ESTADO[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/auth/me")
+[[ "$c" == "401" ]] || falla "token revocado respondió $c (se esperaba 401)"
+ok "logout: el token revocado responde 401"
+
+# ── 8. Límite de intentos de login (opcional, bloquea la IP) ──
+if [[ "${HUMO_BLOQUEO:-0}" == "1" ]]; then
+  intruso="humo_bloqueo_$(date +%s)"
+  for i in $(seq 1 10); do
+    c=$("${ESTADO[@]}" -D "$JAR.h" -X POST "$BASE_URL/api/v1/auth/login" \
+      --data-urlencode "username=$intruso" --data-urlencode "password=incorrecta-$i")
+    if [[ $i -lt 10 ]]; then
+      [[ "$c" == "401" ]] || falla "intento fallido $i respondió $c (se esperaba 401)"
+    fi
+  done
+  [[ "$c" == "429" ]] || falla "el décimo intento fallido respondió $c (se esperaba 429)"
+  grep -qi '^retry-after: *[0-9]' "$JAR.h" || falla "el 429 no trae Retry-After"
+  rm -f "$JAR.h"
+  ok "10 intentos fallidos de login: 429 con Retry-After"
+fi
 
 echo "Humo de producción: OK"

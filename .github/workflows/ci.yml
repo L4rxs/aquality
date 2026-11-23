@@ -187,11 +187,12 @@ jobs:
           timeout 300 bash -c 'until curl -skf https://localhost/health >/dev/null; do sleep 5; done'
           docker compose -f docker-compose.prod.yml ps
 
-      - name: Humo (health, tesela, login, auditoría APROBADO, reporte)
+      - name: Humo (health, 401 sin sesión, login, tesela, auditoría APROBADO, reporte, logout, bloqueo 429)
         run: |
           set -a; . ./.env; set +a
+          # HUMO_BLOQUEO=1: el compose de CI es desechable, se puede bloquear su IP
           BASE_URL=https://localhost HUMO_USUARIO="$ADMIN_INICIAL_USUARIO" \
-            HUMO_PASSWORD="$ADMIN_INICIAL_PASSWORD" scripts/humo_produccion.sh
+            HUMO_PASSWORD="$ADMIN_INICIAL_PASSWORD" HUMO_BLOQUEO=1 scripts/humo_produccion.sh
 
       - name: Logs si falla
         if: failure()

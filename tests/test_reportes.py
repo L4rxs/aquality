@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 
-from api.core.security import create_access_token, hash_password
+from api.core.security import hash_password
+from tests.auth_util import token_para
 from api.tasks import report_tasks
 
 RED = "san_carlos"
@@ -54,7 +55,7 @@ def ingeniero_token():
             ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id, activo = TRUE
         """), {"r": rol, "h": hash_password("x-123456")})
         s.commit()
-    return create_access_token({"sub": "ingeniero_reportes"})
+    return token_para("ingeniero_reportes")
 
 
 def _historial(client, token, red=RED):
@@ -155,10 +156,10 @@ class TestEndpointsReportes:
         db.execute(text("DELETE FROM tareas_async WHERE id='t-rep-test'"))
         db.commit()
 
-    def test_cuadrilla_no_accede(self, client, cuadrilla_token):
-        assert client.get("/api/v1/reportes/historial", headers=_auth(cuadrilla_token)).status_code == 403
+    def test_cuadrilla_no_accede(self, client, operador_token):
+        assert client.get("/api/v1/reportes/historial", headers=_auth(operador_token)).status_code == 403
         assert client.post("/api/v1/reportes/semanal", params={"municipio": RED},
-                           headers=_auth(cuadrilla_token)).status_code == 403
+                           headers=_auth(operador_token)).status_code == 403
 
     def test_descarga_inexistente_404(self, client, admin_token):
         assert client.get("/api/v1/reportes/descargar/999999999", headers=_auth(admin_token)).status_code == 404

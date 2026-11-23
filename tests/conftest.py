@@ -11,7 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from api.core.database import SessionLocal
-from api.core.security import hash_password, create_access_token
+from api.core.security import hash_password
+from tests.auth_util import token_para
 
 
 @pytest.fixture(scope="session")
@@ -19,6 +20,21 @@ def client():
     from api.main import app
     with TestClient(app, raise_server_exceptions=True) as c:
         yield c
+
+
+@pytest.fixture(autouse=True)
+def limpiar_bloqueos_login():
+    """
+    El límite de intentos de login (F2) vive en Redis y cuenta por IP: todas
+    las peticiones del TestClient salen de la misma IP ("testclient"). Se
+    limpian los contadores para que los fallos de un test no bloqueen el
+    login de otro.
+    """
+    from api.core.sesiones import cliente_redis
+    cli = cliente_redis()
+    for clave in cli.scan_iter("aq:login:fallos:*"):
+        cli.delete(clave)
+    yield
 
 
 @pytest.fixture(autouse=True)
@@ -73,26 +89,27 @@ def admin_token(client):
 
 
 @pytest.fixture(scope="session")
-def cuadrilla_token(client):
-    """Token de un usuario con rol cuadrilla (rol_id=4)."""
-    test_user = "test_cuadrilla_75"
-    test_pass = "SecureCuadrillaPass75!"
+def operador_token(client):
+    """Token de un usuario con rol `operador` (el rol de la cuadrilla en la tabla roles)."""
+    test_user = "test_operador_75"
+    test_pass = "SecureOperadorPass75!"
 
     with SessionLocal() as db:
-        existe = db.execute(text("SELECT id FROM usuarios WHERE username = :u"), {"u": test_user}).fetchone()
-        if not existe:
-            db.execute(text("""
-                INSERT INTO usuarios (username, email, hashed_password, rol_id, activo)
-                VALUES (:u, :e, :h, 4, TRUE)
-            """), {
-                "u": test_user,
-                "e": "test_cuadrilla@test.local",
-                "h": hash_password(test_pass)
-            })
-            db.commit()
+        rol_id = db.execute(text("SELECT id FROM roles WHERE nombre = 'operador'")).scalar()
+        db.execute(text("""
+            INSERT INTO usuarios (username, email, hashed_password, rol_id, activo)
+            VALUES (:u, :e, :h, :r, TRUE)
+            ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id, activo = TRUE
+        """), {
+            "u": test_user,
+            "e": "test_operador@test.local",
+            "h": hash_password(test_pass),
+            "r": rol_id,
+        })
+        db.commit()
 
-    # Generar token directo (suficiente para validación de roles en require_role)
-    return create_access_token({"sub": test_user, "rol_id": 4, "user_id": -1})
+    # Sesión real (F2): el token lleva el sid de una sesión viva en Redis
+    return token_para(test_user)
 
 
 @pytest.fixture(scope="session")

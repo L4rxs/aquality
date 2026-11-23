@@ -37,7 +37,7 @@ def api_listar_ultimas_simulaciones(
     municipio_id: int, 
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
-    current_user: dict = Depends(require_role(["admin", "ingeniero", "gerencia", "cuadrilla"]))
+    current_user: dict = Depends(require_role(["admin", "ingeniero", "gerencia", "operador"]))
 ):
     """Lista las últimas ejecuciones que terminaron para un municipio."""
     try:

@@ -14,7 +14,8 @@ import pytest
 from sqlalchemy import text
 
 import api.tasks.calibration as cal
-from api.core.security import create_access_token, hash_password
+from api.core.security import hash_password
+from tests.auth_util import token_para
 
 
 def _auth(token):
@@ -165,7 +166,7 @@ class TestAprobacion:
             ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id
         """), {"r": rol, "h": hash_password("x-123456")})
         db.commit()
-        token = create_access_token({"sub": "gerente_s2"})
+        token = token_para("gerente_s2")
         res = client.post(f"/api/v1/calibracion/{r['calibracion_id']}/aprobar",
                           headers=_auth(token), json={"confirmar_sin_validacion": True})
         assert res.status_code == 403

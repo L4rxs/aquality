@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Loader2, ServerCrash } from "lucide-react";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, renovarSesion, RENOVAR_CADA_MS } from "@/lib/api/client";
 import { describeApiError, isUnauthorized } from "@/lib/api/errors";
 import { DEMO_MODE } from "@/lib/demo";
 
@@ -17,6 +17,10 @@ function irALogin() {
  * Bloquea las rutas de la plataforma hasta confirmar con el backend
  * (GET /auth/me) que hay una sesión válida. Sin sesión → /login.
  * Si la API no responde, se muestra el error en vez de abrir la plataforma.
+ *
+ * Con la sesión abierta renueva el acceso (30 min) cada 25 min y al volver a
+ * la pestaña, para que las teselas del mapa (/tiles, que exigen sesión y no
+ * pasan por apiClient) nunca se pidan con un acceso vencido.
  *
  * Única excepción: NEXT_PUBLIC_DEMO_MODE=true (sin backend, con marca de
  * agua "datos simulados" visible en la barra superior).
@@ -49,6 +53,28 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
       window.removeEventListener("blue360-unauthorized", onUnauthorized);
     };
   }, [intento]);
+
+  useEffect(() => {
+    if (DEMO_MODE || estado !== "autenticado") return;
+    let ultima = Date.now();
+    const renovar = () => {
+      ultima = Date.now();
+      renovarSesion().then((ok) => {
+        if (!ok) irALogin();
+      });
+    };
+    const intervalo = window.setInterval(renovar, RENOVAR_CADA_MS);
+    // Los temporizadores se congelan con la pestaña en segundo plano: al
+    // volver, si ya pasó el plazo, se renueva de inmediato.
+    const alVolver = () => {
+      if (document.visibilityState === "visible" && Date.now() - ultima >= RENOVAR_CADA_MS) renovar();
+    };
+    document.addEventListener("visibilitychange", alVolver);
+    return () => {
+      window.clearInterval(intervalo);
+      document.removeEventListener("visibilitychange", alVolver);
+    };
+  }, [estado]);
 
   if (estado === "autenticado") return <>{children}</>;
 

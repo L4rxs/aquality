@@ -10,6 +10,7 @@ import { useMapStore } from "@/store/mapStore";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useAnomalias } from "@/hooks/useAnomalias";
 import { useRedes } from "@/hooks/useRedes";
+import { cerrarSesion } from "@/lib/api/client";
 import AqualityLogo from "@/components/brand/AqualityLogo";
 import {
   DropdownMenu,
@@ -250,7 +251,14 @@ export default function TopBar({ floating = true, requireNetwork = false }: TopB
               <LayoutDashboard className="h-4 w-4 text-fg-muted" aria-hidden />
               <span>Centro de operaciones</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => router.push("/login")} className="flex cursor-pointer items-center gap-2 px-2 py-2">
+            <DropdownMenuItem
+              onClick={async () => {
+                // Revoca la sesión en el servidor (F2) antes de volver al login
+                await cerrarSesion();
+                router.push("/login");
+              }}
+              className="flex cursor-pointer items-center gap-2 px-2 py-2"
+            >
               <LogOut className="h-4 w-4 text-fg-muted" aria-hidden />
               <span>Cerrar sesión</span>
             </DropdownMenuItem>

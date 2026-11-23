@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from api.core.health import get_health_status
 from api.core.rate_limit import health_limiter
-from api.routers import municipios, nodos, simulaciones
+from api.routers import municipios, simulaciones
 from api.routers.red import router as red_router
 from api.routers.alertas import router as alertas_router
 from api.routers.auth import router as auth_router
@@ -70,12 +70,12 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
     allow_headers=["Authorization", "Content-Type"],
     # Huellas de integridad de los PDF (dictamen de auditoría y reportes)
-    expose_headers=["X-Content-SHA256", "X-Huella-SHA256", "Content-Disposition"],
+    # Retry-After: espera del bloqueo de login (429, F2)
+    expose_headers=["X-Content-SHA256", "X-Huella-SHA256", "Content-Disposition", "Retry-After"],
 )
 
 # Inclusión de enrutadores
 app.include_router(municipios.router)
-app.include_router(nodos.router)
 app.include_router(simulaciones.router)
 app.include_router(kpis.router)
 app.include_router(red_router, prefix="/api/v1")

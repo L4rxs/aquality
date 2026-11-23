@@ -9,8 +9,12 @@ Descripción:
   Endpoints de autenticación JWT para BlueMetrics.
   
   Expone:
-  - POST /api/v1/auth/login → Retorna token JWT al validar credenciales
-  - GET /api/v1/auth/me → Retorna perfil del usuario autenticado
+  - POST /api/v1/auth/login    → token de acceso (30 min) + refresh rotativo en cookie httpOnly
+  - POST /api/v1/auth/refresh  → renueva la sesión con el refresh (lo rota)
+  - POST /api/v1/auth/logout   → revoca la sesión en Redis y borra las cookies
+  - GET  /api/v1/auth/me       → perfil del usuario autenticado
+  - GET  /api/v1/auth/sesion   → 204 si hay sesión válida (forward_auth de Caddy para /tiles)
+  - GET  /api/v1/auth/accesos  → bitácora de accesos y acciones sensibles (admin)
   
   Flujo de autenticación:
   1. Cliente envía username + password (form-urlencoded o JSON)
@@ -21,28 +25,43 @@ Descripción:
   6. Server decodifica token (decode_token() via get_current_user())
   7. Endpoint ejecuta con usuario identificado
   
-  Seguridad implementada:
+  Seguridad implementada (F2):
   - Contraseñas hasheadas con bcrypt (nunca almacenadas en texto plano)
   - Tokens JWT firmados con HS256 (SECRET_KEY del .env)
-  - Tokens expiran en 24 horas (configurable)
-  - Rate limiting recomendable en producción (no implementado aún)
+  - Acceso de 30 min ligado a una sesión en Redis; cerrar sesión o cambiar la
+    contraseña la revoca y el token deja de servir al instante (401)
+  - Refresh rotativo en cookie httpOnly limitada a /api/v1/auth; reutilizar un
+    refresh ya usado revoca la sesión
+  - Límite de intentos en Redis, por IP y por usuario por separado: al décimo
+    fallo responde 429 con Retry-After
+  - Bitácora `bitacora_accesos` con usuario, IP y fecha
 """
 
 from datetime import datetime
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+import jwt
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field, EmailStr
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from api.deps import get_db
+from api.core import bitacora, sesiones
 from api.core.security import (
+    ALGORITHM,
+    COOKIE_ACCESO,
+    COOKIE_REFRESH,
+    RUTA_COOKIE_REFRESH,
+    SECRET_KEY,
+    TODOS_LOS_ROLES,
     authenticate_user,
-    create_access_token,
-    get_current_user,
+    emitir_tokens,
     hash_password,
+    require_role,
+    token_de_request,
     verify_password,
 )
+from core.config import settings
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
@@ -62,8 +81,8 @@ class TokenResponse(BaseModel):
         description="Tipo de token (siempre 'bearer' para JWT)"
     )
     expires_in: int = Field(
-        default=86400, 
-        description="Tiempo de vida del token en segundos (24h default)"
+        default=1800,
+        description="Tiempo de vida del token de acceso en segundos (30 min por defecto)"
     )
     user_info: dict = Field(
         ..., 
@@ -91,82 +110,105 @@ class ChangePasswordRequest(BaseModel):
 # ENDPOINTS PÚBLICOS (Sin auth requerido)
 # =============================================================================
 
-@router.post("/login", response_model=TokenResponse, status_code=status.HTTP_200_OK)
+def _fijar_cookies(response: Response, tokens: dict) -> None:
+    """Acceso y refresh en cookies httpOnly. El refresh solo viaja a /api/v1/auth."""
+    produccion = settings.app_env == "production"
+    samesite = "strict" if produccion else "lax"
+    response.set_cookie(
+        key=COOKIE_ACCESO,
+        value=f"Bearer {tokens['access_token']}",
+        httponly=True,
+        secure=produccion,
+        samesite=samesite,
+        max_age=tokens["expires_in"],
+        path="/",
+    )
+    response.set_cookie(
+        key=COOKIE_REFRESH,
+        value=tokens["refresh_token"],
+        httponly=True,
+        secure=produccion,
+        samesite=samesite,
+        max_age=tokens["refresh_expires_in"],
+        path=RUTA_COOKIE_REFRESH,
+    )
+
+
+def _borrar_cookies(response: Response) -> None:
+    response.delete_cookie(COOKIE_ACCESO, path="/")
+    response.delete_cookie(COOKIE_REFRESH, path=RUTA_COOKIE_REFRESH)
+
+
+def _respuesta_bloqueo(segundos: int) -> HTTPException:
+    minutos = max(1, -(-segundos // 60))
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=(
+            "Demasiados intentos fallidos. Por seguridad, el ingreso quedó bloqueado "
+            f"temporalmente. Intenta de nuevo en {minutos} min."
+        ),
+        headers={"Retry-After": str(segundos)},
+    )
+
+
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    status_code=status.HTTP_200_OK,
+    responses={429: {"description": "Bloqueo temporal por exceso de intentos fallidos (Retry-After)"}},
+)
 def login(
+    request: Request,
     response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db)
 ):
     """
-    Autentica usuario y retorna token JWT.
-    
-    Args:
-        form_data: Formulario OAuth2 con username y password.
-                   Envia como: application/x-www-form-urlencoded
-                   body: username=admin&password=CambiaEstaContrasena2025!
-        db: Sesión de base de datos.
-        
-    Returns:
-        TokenResponse: Objeto con access_token, token_type, expires_in, user_info.
-        
-    Raises:
-        HTTPException: 401 si credenciales incorrectas o usuario inactivo.
-                  Detalle: "Credenciales incorrectas"
-                  
-    Example (curl):
-        # Login exitoso
-        TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/login \\
-          -H "Content-Type: application/x-www-form-urlencoded" \\
-          -d "username=admin&password=CambiaEstaContrasena2025!" | jq -r '.access_token')
-        
-        echo "Token: ${TOKEN:0:20}..."
-        
-        # Login fallido
-        curl -s -X POST http://localhost:8000/api/v1/auth/login \\
-          -d "username=admin&password=wrong" | jq '.detail'
-        # Output: "Credenciales incorrectas"
+    Autentica al usuario, abre una sesión y fija las cookies httpOnly.
+
+    - 401 si las credenciales son incorrectas o el usuario está inactivo.
+    - 429 con `Retry-After` (segundos) cuando la IP o el usuario acumulan
+      `LOGIN_MAX_FALLOS` (10) intentos fallidos. El bloqueo dura
+      `LOGIN_BLOQUEO_MINUTOS` (15) y aplica aunque la contraseña sea correcta.
+
+    Body (application/x-www-form-urlencoded): username=...&password=...
     """
-    # Autenticar usuario (verifica password vs hash BD)
-    user_dict = authenticate_user(form_data.username, form_data.password)
-    
+    ip = bitacora.ip_de(request) or "desconocida"
+    usuario_txt = (form_data.username or "").strip()
+
+    bloqueo = sesiones.bloqueo_login(ip, usuario_txt)
+    if bloqueo:
+        bitacora.registrar(bitacora.LOGIN_BLOQUEADO, request=request, username=usuario_txt, exito=False)
+        raise _respuesta_bloqueo(bloqueo)
+
+    user_dict = authenticate_user(usuario_txt, form_data.password)
+
     if not user_dict:
+        bloqueo = sesiones.registrar_fallo_login(ip, usuario_txt)
+        bitacora.registrar(bitacora.LOGIN_FALLIDO, request=request, username=usuario_txt, exito=False)
+        if bloqueo:
+            raise _respuesta_bloqueo(bloqueo)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Credenciales incorrectas",
             headers={"WWW-Authenticate": "Bearer"}
         )
-    
-    # Generar token JWT con claims
-    token_data = {
-        "sub": user_dict["username"],          # subject (identidad)
-        "rol_id": user_dict["rol_id"],         # rol para RBAC
-        "user_id": user_dict["id"]             # ID para auditoría
-    }
-    
-    access_token = create_access_token(token_data)
-    
-    # Actualizar último login en BD
+
+    sesiones.limpiar_fallos_usuario(usuario_txt)
+    tokens = emitir_tokens(user_dict)
+
     db.execute(text("""
         UPDATE usuarios SET ultimo_login = NOW() WHERE id = :uid
     """), {"uid": user_dict["id"]})
     db.commit()
-    
-    # Establecer JWT en cookie httpOnly
-    from core.config import settings
-    response.set_cookie(
-        key="access_token",
-        value=f"Bearer {access_token}",
-        httponly=True,
-        secure=settings.app_env == "production",
-        samesite="strict" if settings.app_env == "production" else "lax",
-        max_age=settings.jwt_expiry_hours * 3600
-    )
-    
-    # Retornar token + info usuario (sin password hash!)
+
+    _fijar_cookies(response, tokens)
+    bitacora.registrar(bitacora.LOGIN_OK, request=request, usuario=user_dict)
+
     return TokenResponse(
-        access_token=access_token,
+        access_token=tokens["access_token"],
         token_type="bearer",
-        expires_in=24 * 60 * 60,  # 86400 segundos = 24 horas
+        expires_in=tokens["expires_in"],
         user_info={
             "id": user_dict["id"],
             "username": user_dict["username"],
@@ -177,9 +219,93 @@ def login(
     )
 
 
+@router.post("/refresh", status_code=status.HTTP_200_OK)
+def renovar_sesion(request: Request, response: Response, db: Session = Depends(get_db)):
+    """
+    Renueva el token de acceso con el refresh de la cookie httpOnly y lo rota.
+
+    Se autentica con la cookie `refresh_token` (no con el token de acceso, que
+    puede estar vencido). 401 si no hay refresh, si venció, si la sesión fue
+    revocada o si el refresh ya se había usado (en ese caso se revoca la
+    sesión completa: indica que alguien copió la cookie).
+    """
+    crudo = request.cookies.get(COOKIE_REFRESH)
+    if not crudo:
+        raise HTTPException(status_code=401, detail="Sin sesión para renovar")
+    try:
+        payload = jwt.decode(crudo, SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.PyJWTError:
+        _borrar_cookies(response)
+        raise HTTPException(status_code=401, detail="Sesión vencida. Inicia sesión de nuevo.")
+    if payload.get("typ") != "refresh" or not payload.get("sid") or not payload.get("jti"):
+        raise HTTPException(status_code=401, detail="Sesión no válida")
+
+    sid = payload["sid"]
+    resultado, nuevo_jti = sesiones.rotar_refresh(sid, payload["jti"])
+    if resultado == -1:
+        bitacora.registrar(bitacora.REFRESH_REUTILIZADO, request=request,
+                           username=payload.get("sub"), exito=False, detalle={"sesion_revocada": True})
+    if resultado != 1:
+        raise HTTPException(status_code=401, detail="Sesión cerrada o vencida. Inicia sesión de nuevo.")
+
+    row = db.execute(text("""
+        SELECT id, username, email, rol_id, activo FROM usuarios WHERE id = :uid
+    """), {"uid": payload.get("user_id")}).fetchone()
+    if not row or not row.activo or row.username != payload.get("sub"):
+        sesiones.revocar_sesion(sid)
+        raise HTTPException(status_code=401, detail="Usuario inactivo o no existe")
+
+    usuario = {"id": row.id, "username": row.username, "email": row.email, "rol_id": row.rol_id}
+    tokens = emitir_tokens(usuario, sid=sid, jti=nuevo_jti)
+    _fijar_cookies(response, tokens)
+    return {"access_token": tokens["access_token"], "token_type": "bearer", "expires_in": tokens["expires_in"]}
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def cerrar_sesion(request: Request, response: Response):
+    """
+    Revoca la sesión en Redis y borra las cookies. Desde ese momento el token
+    de acceso y el refresh de esa sesión responden 401.
+
+    Identifica la sesión por el token de acceso o, si ya venció, por el
+    refresh. 401 si no hay ninguna sesión que cerrar.
+    """
+    sid = None
+    username = None
+    for crudo, tipo in ((token_de_request(request), "access"), (request.cookies.get(COOKIE_REFRESH), "refresh")):
+        if not crudo:
+            continue
+        try:
+            payload = jwt.decode(crudo, SECRET_KEY, algorithms=[ALGORITHM])
+        except jwt.PyJWTError:
+            continue
+        if payload.get("typ", "access") == tipo and payload.get("sid"):
+            sid, username = payload["sid"], payload.get("sub")
+            break
+    if not sid:
+        raise HTTPException(status_code=401, detail="No hay sesión activa")
+
+    sesiones.revocar_sesion(sid)
+    _borrar_cookies(response)
+    bitacora.registrar(bitacora.LOGOUT, request=request, username=username)
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
+
+
+@router.get("/sesion", status_code=status.HTTP_204_NO_CONTENT)
+def verificar_sesion(current_user: dict = Depends(require_role(TODOS_LOS_ROLES))):
+    """
+    204 si la petición trae una sesión válida; 401 si no.
+
+    Lo usa Caddy (`forward_auth`) antes de entregar cada tesela de Martin en
+    `/tiles`: sin sesión no hay teselas de la red.
+    """
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/me", response_model=UserResponse)
 def get_perfil_actual(
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_role(TODOS_LOS_ROLES)),
     db: Session = Depends(get_db)
 ):
     """
@@ -239,7 +365,8 @@ def get_perfil_actual(
 @router.post("/cambiar-password", status_code=status.HTTP_200_OK)
 def cambiar_password(
     request: ChangePasswordRequest,
-    current_user: dict = Depends(get_current_user),
+    http_request: Request,
+    current_user: dict = Depends(require_role(TODOS_LOS_ROLES)),
     db: Session = Depends(get_db)
 ):
     """
@@ -280,8 +407,35 @@ def cambiar_password(
         UPDATE usuarios SET hashed_password = :hash WHERE id = :uid
     """), {"hash": new_hash, "uid": current_user["id"]})
     db.commit()
-    
+
+    # Las demás sesiones del usuario quedan revocadas (401 desde ya); la
+    # sesión desde la que se cambió la contraseña sigue abierta.
+    revocadas = sesiones.revocar_sesiones_usuario(current_user["id"], excepto=current_user.get("sid"))
+    bitacora.registrar(bitacora.CAMBIO_PASSWORD, request=http_request, usuario=current_user,
+                       detalle={"sesiones_revocadas": revocadas})
+
     return {
         "mensaje": "Password actualizada exitosamente",
-        "usuario_id": current_user["id"]
+        "usuario_id": current_user["id"],
+        "sesiones_revocadas": revocadas,
     }
+
+
+@router.get("/accesos")
+def listar_accesos(
+    limite: int = Query(100, ge=1, le=1000),
+    accion: Optional[str] = Query(None, max_length=60),
+    usuario_id: Optional[int] = Query(None),
+    current_user: dict = Depends(require_role(["admin"])),
+    db: Session = Depends(get_db),
+):
+    """Bitácora de inicios de sesión y acciones sensibles, la más reciente primero. Solo `admin`."""
+    rows = db.execute(text("""
+        SELECT id, fecha, usuario_id, username, ip, accion, exito, recurso, detalle
+        FROM bitacora_accesos
+        WHERE (CAST(:accion AS TEXT) IS NULL OR accion = :accion)
+          AND (CAST(:uid AS INTEGER) IS NULL OR usuario_id = :uid)
+        ORDER BY fecha DESC, id DESC
+        LIMIT :lim
+    """), {"accion": accion, "uid": usuario_id, "lim": limite}).mappings().all()
+    return {"datos": [dict(r) for r in rows], "total": len(rows)}

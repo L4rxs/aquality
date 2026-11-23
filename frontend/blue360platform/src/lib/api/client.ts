@@ -31,7 +31,63 @@ apiClient.interceptors.request.use(
   }
 );
 
-// Interceptor de respuesta para manejo de errores y refresco de tokens
+// ── Sesión (F2) ───────────────────────────────────────────────────────────
+// El token de acceso dura 30 min y viaja en una cookie httpOnly. El refresh
+// (cookie httpOnly limitada a /api/v1/auth) lo renueva sin cortar la sesión:
+//   - por adelantado, cada RENOVAR_CADA_MS (lo programa AuthGuard), para que
+//     las teselas del mapa (/tiles), que no pasan por este cliente, no se
+//     queden sin sesión;
+//   - y si una petición responde 401, una sola vez, y luego se repite.
+
+declare module "axios" {
+  interface AxiosRequestConfig {
+    /** No intentar renovar la sesión si esta petición responde 401. */
+    _sinRenovar?: boolean;
+    /** La petición ya se repitió tras renovar la sesión. */
+    _retry?: boolean;
+  }
+}
+
+/** Renovar antes de que venza el acceso de 30 min. */
+export const RENOVAR_CADA_MS = 25 * 60 * 1000;
+
+const RUTAS_SIN_RENOVACION = ["/auth/login", "/auth/refresh", "/auth/logout"];
+
+let renovacionEnCurso: Promise<boolean> | null = null;
+
+/** Pide un acceso nuevo con el refresh. Varias llamadas simultáneas comparten una sola petición. */
+export function renovarSesion(): Promise<boolean> {
+  if (!renovacionEnCurso) {
+    renovacionEnCurso = apiClient
+      .post("/auth/refresh", null, { _sinRenovar: true })
+      .then(() => true)
+      .catch(() => false)
+      .finally(() => {
+        renovacionEnCurso = null;
+      });
+  }
+  return renovacionEnCurso;
+}
+
+/** Revoca la sesión en el servidor y borra las cookies. Nunca lanza. */
+export async function cerrarSesion(): Promise<void> {
+  try {
+    await apiClient.post("/auth/logout", null, { _sinRenovar: true });
+  } catch {
+    // Sin sesión que cerrar o sin conexión: igual se vuelve al login.
+  }
+}
+
+function irALoginPorSesionVencida() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("blue360-unauthorized"));
+  if (!window.location.pathname.startsWith("/login")) {
+    const next = encodeURIComponent(window.location.pathname + window.location.search);
+    window.location.assign(`/login?next=${next}`);
+  }
+}
+
+// Interceptor de respuesta: renovación de sesión y manejo de errores
 apiClient.interceptors.response.use(
   (response) => {
     return response;
@@ -39,20 +95,24 @@ apiClient.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    if (error.response?.status === 401 && !originalRequest?._retry) {
-      if (originalRequest) originalRequest._retry = true;
+    if (error.response?.status === 401) {
+      const url = String(originalRequest?.url ?? "");
+      const esRutaDeSesion = RUTAS_SIN_RENOVACION.some((r) => url.includes(r));
 
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("blue360-unauthorized"));
+      // El propio login debe mostrar "credenciales incorrectas"; refresh y
+      // logout fallidos los resuelve quien los llamó.
+      if (esRutaDeSesion || originalRequest?._sinRenovar) {
+        return Promise.reject({ message: "401_UNAUTHORIZED", handled: true, response: error.response });
+      }
 
-        // Sesión ausente o vencida → login obligatorio (excepto el propio
-        // intento de login, que debe mostrar "credenciales incorrectas").
-        const esLogin = String(originalRequest?.url ?? "").includes("/auth/login");
-        if (!esLogin && !window.location.pathname.startsWith("/login")) {
-          const next = encodeURIComponent(window.location.pathname + window.location.search);
-          window.location.assign(`/login?next=${next}`);
+      if (originalRequest && !originalRequest._retry) {
+        originalRequest._retry = true;
+        if (await renovarSesion()) {
+          return apiClient(originalRequest);
         }
       }
+
+      irALoginPorSesionVencida();
 
       // Objeto plano para que los hooks caigan en catch() sin activar el
       // Error Overlay de desarrollo de Next.js
