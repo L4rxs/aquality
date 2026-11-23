@@ -103,7 +103,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F2 | Seguridad de acceso | F1 | hecha | `fase/F02-seguridad-acceso` | `4a56b53` |
 | F3 | Celery robusto | F1 | hecha | `fase/F03-celery-robusto` | `a3b7982` |
 | F4 | Cierres en el backend y eliminación de WASM/PWA | F3 | hecha | `fase/F04-cierres-backend` | `23930ac` (paso 0: `45f7c52`) |
-| F5 | Honestidad de la IA y umbrales únicos | F3 | hecha | `fase/F05-ia-honesta` | `PENDIENTE_HASH` |
+| F5 | Honestidad de la IA y umbrales únicos | F3 | hecha | `fase/F05-ia-honesta` | `b320e4d` |
 | F6 | Pantalla de calibración | F2 | pendiente | | |
 | F7 | Respaldos y restauración | F1 | hecha | `fase/F07-respaldos-restauracion` | `65a200f` |
 | F8 | Particionado y simulación incremental | F9 | pendiente | | |
@@ -538,7 +538,7 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Pendiente o hallazgos: …
 ```
 
-### F5 — 23-nov-2026 — `fase/F05-ia-honesta` — `PENDIENTE_HASH`
+### F5 — 23-nov-2026 — `fase/F05-ia-honesta` — `b320e4d`
 - Hecho (desde F4 `8450759`, sin reutilizar otras ramas):
   - **`ServicioNormativo`** (`src/api/services/normativo.py`): único lector de `audit_rules` (prueba: ningún otro archivo de `src/` hace `FROM audit_rules`). Presión mínima del Art. 61 según la población (`elegir_presion_minima`, función pura que también usa el motor de auditoría sobre la copia congelada del dictamen), máxima estática del Art. 62 y dos reglas operativas nuevas. Lo usan: la auditoría (`reglas_actuales` = `reglas_auditoria()`, sin las operativas), `check_alertas`, el análisis de cierre (se quitó `presion_minima_red` de `scenarios.py`, el lector duplicado de F4), la semaforización de escenarios, la simulación previa del telecontrol y el clasificador de la IA. El panel "Reglas normativas" lista y edita también las operativas.
   - **`sql/025_ia_honesta_umbrales.sql`** (en el `init`, el compose de desarrollo y `run-migrations.sh`):
