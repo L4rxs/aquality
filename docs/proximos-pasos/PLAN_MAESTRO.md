@@ -104,7 +104,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F3 | Celery robusto | F1 | hecha | `fase/F03-celery-robusto` | `a3b7982` |
 | F4 | Cierres en el backend y eliminación de WASM/PWA | F3 | hecha | `fase/F04-cierres-backend` | `23930ac` (paso 0: `45f7c52`) |
 | F5 | Honestidad de la IA y umbrales únicos | F3 | hecha | `fase/F05-ia-honesta` | `b320e4d` |
-| F6 | Pantalla de calibración | F2 | hecha | `fase/F06-calibracion-ui` | `PENDIENTE_COMMIT` (paso 0: `919a4b6`) |
+| F6 | Pantalla de calibración | F2 | hecha | `fase/F06-calibracion-ui` | `810fe30` (paso 0: `919a4b6`) |
 | F7 | Respaldos y restauración | F1 | hecha | `fase/F07-respaldos-restauracion` | `65a200f` |
 | F8 | Particionado y simulación incremental | F9 | pendiente | | |
 | F9 | Alembic (migraciones versionadas) | F1 | pendiente | | |
@@ -545,7 +545,7 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Pendiente o hallazgos: …
 ```
 
-### F6 — 24-nov-2026 — `fase/F06-calibracion-ui` — `PENDIENTE_COMMIT` (paso 0: `919a4b6`)
+### F6 — 24-nov-2026 — `fase/F06-calibracion-ui` — `810fe30` (paso 0: `919a4b6`)
 - Hecho (desde F5 `d83d5ba`, sin reutilizar otras ramas):
   - **Paso 0 (verificación de F4 en el PC del usuario), commit propio `919a4b6`:**
     - **Cierre (ALTA):** `clasificar_nodo` en `src/api/services/cierre.py`. Presión ≤ 0 mca con el cierre → `sin_servicio` (motivo `presion_nula`) sea cual sea la presión base (solo se excluye el nodo que ya estaba en ≤ 0 sin el cierre y no empeora); sin fuente → `sin_servicio` (`sin_fuente`). Estado nuevo `empeora_bajo_minimo`: ya bajo la mínima y empeora más que `CAIDA_CRITICA_OPERACION` (sin valor de la regla, cualquier caída por encima de la tolerancia numérica, y el panel lo dice). `/watermain` lo lista y lo dibuja con ▲, "Ya bajo la mínima antes del cierre; empeora X mca"; la fila "no atribuibles" desapareció; el borrador imprimible lo incluye. **`P_MATRIZ_02` en Cereté** (copia del modelo): de "0 sin servicio, 0 bajo el mínimo, 17 ya bajo el mínimo" a 14 sin servicio por presión nula, 2 que empeoran (PTAP_DESCARGA 5,8 mca, BQ_SANTA_TERESA 8,2 mca) y 1 que ya estaba bajo la mínima y baja 3,8 mca (< 5). v9 (`ACR_COR_MARTINEZ`) no cambia: 72 sin servicio.
