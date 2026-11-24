@@ -380,6 +380,8 @@ Y la imagen de la API pesa menos de 1 GB.
   - de `rules/` se conserva solo lo que siga vigente y no contradiga este plan (revisar `blue360-rules.md`); el resto va a `docs/archive/agents/`;
   - en el repositorio no existe ninguna skill "ECC": si el usuario la usa, está instalada en su Claude Code local y no se toca;
 - **Licencia: Aquality es software propietario y cerrado de la empresa del usuario** (ver el alcance).
+- **Marca única: "Aquality".** "Blue360" y "BlueMetrics" eran nombres anteriores y desaparecen del producto (ver "Marca única" en el alcance).
+- **Empresa aún no constituida:** la licencia usa como titular "Aquality S.A.S. (en constitución)" y deja la razón social definitiva y el NIT como campos marcados `[COMPLETAR AL CONSTITUIR]`. Nunca se inventa un NIT. Mientras la sociedad no exista, los derechos pertenecen a su autor (persona natural fundadora), que los cederá a la sociedad al constituirla; la licencia lo dice así. No se publica contacto: el repositorio es privado.
 
 **Alcance:**
 - **Repositorio:** borrar lo anterior; ampliar `.gitignore` para que no vuelva (logs, reportes de Playwright, volcados, `dump.rdb`); dejar en la raíz solo lo necesario.
@@ -399,7 +401,19 @@ Y la imagen de la API pesa menos de 1 GB.
 
   Encabezado de propiedad corto en los archivos fuente principales. Anotar como recomendación (no es código): revisión por un abogado y registro del software ante la Dirección Nacional de Derecho de Autor (DNDA).
 - **Avisos de terceros:** `THIRD_PARTY_NOTICES.md` generado con las licencias de todas las dependencias (EPANET, WNTR, ReportLab, MapLibre, Next.js, etc.), comprobando que ninguna sea incompatible con un producto cerrado (por ejemplo, GPL o AGPL en el código distribuido).
-- **Marca y documentos de producto:** unificar el nombre según lo que indique el usuario (hoy conviven "Aquality", "Blue360" y "BlueMetrics"). Actualizar `PRODUCT.md`, que aún describe WASM, "latencia cero" e IA activa, para que refleje el producto real tras F1–F12.
+- **Marca única "Aquality"** (decisión del usuario, 24-nov-2026). Hoy "blue360" aparece en 59 archivos, "bluemetrics" en 188, `bmuser` en 34 y el prefijo `bm_` en 58 (sin contar `archive/`).
+  - **Texto visible y documentos:** interfaz, PDF, correos, README, `PRODUCT.md`, `DESIGN.md`, docs, etiquetas de imágenes y comentarios pasan a "Aquality". `PRODUCT.md` además se reescribe para el producto real tras F1–F12: hoy aún describe WASM, "latencia cero" e IA activa.
+  - **Identificadores técnicos:**
+    - nombre de la app Celery;
+    - imágenes (`aquality/api`, `aquality/frontend`);
+    - contenedores, redes y volúmenes de los compose (prefijo `aq_`);
+    - nombres de paquete npm;
+    - valores por defecto de `POSTGRES_DB` y `POSTGRES_USER` (`aquality`, `aquality_app`);
+    - el usuario de Grafana (hoy `bmuser` fijo, hallazgo de F7).
+  - **Carpetas:** `frontend/blue360platform` → `frontend/aquality-web` y `frontend/bluemetrics-landing` → `frontend/aquality-landing`, actualizando CI, compose, scripts, `AGENTS.md` y este plan.
+  - **Instalaciones existentes:** no hay clientes todavía. Los nombres nuevos son los valores por defecto, y los antiguos se siguen aceptando por variable de entorno. `restore.sh` debe poder restaurar un respaldo hecho con los nombres viejos. Documentar en la guía de respaldo cómo migrar una instalación de prueba.
+  - **Test** que falle si reaparece "blue360" o "bluemetrics" fuera de `docs/archive/` y de las rutas de compatibilidad documentadas.
+- **Repositorio de GitHub:** el usuario lo renombra de `bluemetrics` a `aquality` **antes de lanzar F10a** (Settings → General → Repository name). GitHub redirige el nombre viejo, pero F10a debe actualizar las referencias al nombre del repositorio en CI, docs y este plan, y cada copia local debe actualizar su remoto con `git remote set-url origin …`.
 - **README de raíz detallado (primera versión):**
   - logo y marca;
   - qué es la plataforma y para quién;
