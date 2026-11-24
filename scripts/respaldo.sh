@@ -7,7 +7,7 @@
 #   archivos.tar.gz   volúmenes epanet_modelos, epanet_calibrados,
 #                     epanet_auditoria y reportes_pdf
 #   manifiesto.json   dictámenes (huella y SHA-256 del PDF), reportes,
-#                     SHA-256 de cada archivo, migraciones y conteos
+#                     SHA-256 de cada archivo, revisión de Alembic y conteos
 #   SHA256SUMS        de los tres anteriores
 #
 # Orden: manifiesto → base → archivos. Los PDF y los .inp se escriben antes

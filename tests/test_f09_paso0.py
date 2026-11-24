@@ -108,7 +108,7 @@ class TestHoras:
             red = db.execute(text("SELECT id FROM municipios ORDER BY id LIMIT 1")).scalar()
             cid = db.execute(text("""
                 INSERT INTO calibraciones (municipio_id, periodo_mes, periodo_ano, estado, creado_en)
-                VALUES (:r, 1, 2026, 'error', TIMESTAMP '2026-11-24 16:57:00') RETURNING id
+                VALUES (:r, 1, 2026, 'error', TIMESTAMP '2099-11-24 16:57:00') RETURNING id
             """), {"r": red}).scalar()
             db.commit()
         try:
@@ -116,7 +116,7 @@ class TestHoras:
             assert r.status_code == 200, r.text
             fila = next(c for c in r.json()["calibraciones"] if c["id"] == cid)
             # 16:57 UTC guardado sin zona → con desfase; en Colombia son las 11:57
-            assert fila["fecha"] == "2026-11-24T16:57:00+00:00"
+            assert fila["fecha"] == "2099-11-24T16:57:00+00:00"
         finally:
             with SessionLocal() as db:
                 db.execute(text("DELETE FROM calibraciones WHERE id = :i"), {"i": cid})
@@ -187,6 +187,7 @@ class TestEstadoPresion:
                  WHERE activa AND origen = 'simulacion' AND tipo IN ('presion_baja', 'presion_alta')
             """))]
             assert redes, "La base de pruebas no tiene alertas agrupadas de simulación (corre el init)"
+            comprobadas = 0
             for red in redes:
                 e = estado_presion_red(db, red)
                 for clave, tipo in (("bajo_minimo", "presion_baja"), ("sobre_maximo", "presion_alta")):
@@ -198,11 +199,18 @@ class TestEstadoPresion:
                         assert e[clave]["conteo"] in (0, None) and e[clave]["nodos"] == []
                         continue
                     assert e[clave]["conteo"] == alerta["nodos_afectados"]
-                    assert len(e[clave]["nodos"]) == alerta["nodos_afectados"]
                     assert e[clave]["evaluados"] == alerta["nodos_evaluados"]
+                    if not e[clave]["nodos_coinciden"]:
+                        # Los resultados de ese periodo cambiaron después de la alerta (aquí, por
+                        # otro test): se informa, nunca se maquilla el conteo
+                        assert len(e[clave]["nodos"]) != alerta["nodos_afectados"]
+                        continue
+                    comprobadas += 1
+                    assert len(e[clave]["nodos"]) == alerta["nodos_afectados"]
                     # Los peores de la alerta encabezan la lista del mapa
                     assert [n["nodo_id"] for n in e[clave]["nodos"][:len(alerta["peores"])]] == \
                            [p["nodo_id"] for p in alerta["peores"]]
+            assert comprobadas > 0
 
     def test_umbrales_de_servicio_normativo(self):
         from api.services.normativo import ServicioNormativo

@@ -17,9 +17,9 @@ Un respaldo es **un solo archivo** `aquality_AAAAMMDDTHHMMSSZ.tar.age` (cifrado 
 
 | Archivo | Contenido |
 |---|---|
-| `db.dump` | `pg_dump -Fc` de la base completa: redes, nodos, simulaciones, calibraciones, auditorías, reportes, usuarios, `bitacora_accesos`, `tareas_async` y `migraciones_sql` |
+| `db.dump` | `pg_dump -Fc` de la base completa: redes, nodos, simulaciones, calibraciones, auditorías, reportes, usuarios, `bitacora_accesos`, `tareas_async` y `alembic_version` (desde F9; antes, `migraciones_sql`) |
 | `archivos.tar.gz` | Volúmenes `epanet_modelos` (`red_activa.inp` aprobados), `epanet_calibrados` (candidatos y copias de aprobación), `epanet_auditoria` (`.inp` auditados y dictámenes PDF) y `reportes_pdf` |
-| `manifiesto.json` | Lo que la restauración debe reproducir: cada dictamen con su huella y el SHA-256 del PDF, cada reporte con su SHA-256, el SHA-256 de cada archivo, las migraciones aplicadas, conteos por tabla y las tareas abiertas en ese momento |
+| `manifiesto.json` | Lo que la restauración debe reproducir: cada dictamen con su huella y el SHA-256 del PDF, cada reporte con su SHA-256, el SHA-256 de cada archivo, la revisión de Alembic (`alembic_version`, desde F9) y, en bases de antes de F9, los archivos SQL legados aplicados (`migraciones`), conteos por tabla y las tareas abiertas en ese momento |
 | `SHA256SUMS` | De los tres anteriores |
 
 **No se respalda (decisión explícita):**
@@ -134,13 +134,13 @@ El script corre con el compose arriba y sin detener el servicio.
 `scripts/restore.sh` **reemplaza** la base y los cuatro volúmenes del proyecto de compose actual. Hace todo esto:
 
 1. trae el respaldo (ruta local o `s3://…`), comprueba su `.sha256`, lo descifra y comprueba `SHA256SUMS`;
-2. rechaza un respaldo con migraciones que el código instalado no conoce (respaldo más nuevo que el código), salvo `--forzar`;
+2. rechaza un respaldo con migraciones que el código instalado no conoce (respaldo más nuevo que el código: una revisión de Alembic que no está en `alembic/versions/` o un archivo legado que no está en `sql/legacy/`), salvo `--forzar`;
 3. detiene todo menos `postgres` y `redis`;
 4. borra y recrea la base, y corre `pg_restore` en **una sola transacción**: si algo falla, no queda una base a medias;
 5. vacía Redis (sección 2);
 6. vacía los cuatro volúmenes y extrae los archivos del respaldo;
 7. cierra con error explícito las tareas que quedaron abiertas en el respaldo;
-8. levanta el compose (el `init` aplica las migraciones más nuevas que el respaldo) y **verifica**: el SHA-256 de cada dictamen, reporte y archivo contra el manifiesto, que los conteos no bajen y que la verificación pública (`/api/v1/auditoria/verificar/{huella}`) de cada dictamen responda `valido` con el mismo SHA-256 del PDF.
+8. levanta el compose (el `init` lleva la base a la última revisión de Alembic; un respaldo de antes de F9 se estampa primero, ver 5.4) y **verifica**: el SHA-256 de cada dictamen, reporte y archivo contra el manifiesto, que los conteos no bajen y que la verificación pública (`/api/v1/auditoria/verificar/{huella}`) de cada dictamen responda `valido` con el mismo SHA-256 del PDF.
 
 Si la verificación falla, el script termina con error y lista cada diferencia.
 
@@ -198,6 +198,21 @@ docker compose -f docker-compose.prod.yml exec -T api \
   python -m scripts.respaldo verificar --url-api http://localhost:8000
 ```
 
+### 5.4 Respaldos de antes de F9 (Alembic)
+
+Desde F9 el esquema se migra con Alembic y la base tiene la tabla `alembic_version`. Un respaldo hecho **antes de F9** no la tiene (traía `migraciones_sql`), y se restaura igual en una instalación con F9, sin pasos extra:
+
+1. `restore.sh` lo reconoce ("Respaldo anterior a F9 (sin Alembic)…") y comprueba que sus archivos SQL estén en `sql/legacy/`;
+2. restaura la base tal como estaba;
+3. al levantar el compose, el `init` ve una base con el esquema y sin `alembic_version`: aplica los archivos de la cadena legada que le falten según `migraciones_sql` (si el respaldo era de una versión anterior a la 027), la **estampa** en `0001_esquema_base` (no reejecuta nada) y aplica las revisiones siguientes (`upgrade head`). Los logs dicen "Base anterior a F9 estampada en 0001_esquema_base";
+4. la verificación de hashes, conteos y verificación pública es la de siempre.
+
+Comprobar la revisión después: `docker compose -f docker-compose.prod.yml run --rm init python -m scripts.migraciones estado`.
+
+Con `--sin-arrancar` (5.3) el estampado ocurre al hacer `up -d`, o a mano con `scripts/run-migrations.sh`.
+
+Si una base no tiene ni `alembic_version` ni el esquema completo anterior a F9 (por ejemplo, un volcado a medias), el `init` falla sin tocarla y el mensaje indica el comando manual. No estampe a mano una base incompleta: restaure otro respaldo.
+
 ---
 
 ## 6. Simulacro mensual (y en CI)
@@ -232,7 +247,8 @@ Este es el criterio "Hecho cuando" de F7: una restauración en un entorno limpio
 | `definir RESPALDO_AGE_DESTINATARIOS…` | Falta la clave pública en el `.env`. `RESPALDO_SIN_CIFRAR=1` existe solo para pruebas. |
 | `el paquete no coincide con su .sha256` | El archivo se corrompió en el transporte o lo alteraron. Use otro respaldo y revise el bucket. |
 | `no se pudo descifrar con RESPALDO_AGE_IDENTIDAD (¿clave equivocada?)` | La clave privada no corresponde a ninguna de las públicas con que se cifró. |
-| `el respaldo tiene migraciones que este código no conoce` | Actualice el código a la versión del respaldo (`manifiesto.json` → `respaldo.codigo`). |
+| `el respaldo tiene migraciones que este código no conoce` | Actualice el código a la versión del respaldo (`manifiesto.json` → `respaldo.codigo`). `alembic:<revisión>` es una revisión de Alembic más nueva que el código. |
+| `La base tiene tablas de Aquality pero no el esquema completo anterior a F9…` (logs del `init`) | Base a medio crear y sin registro: no se estampa a ciegas. Restaure un respaldo completo (5.4). |
 | `la verificación de la restauración falló` | Lea la lista: un archivo con otro SHA-256 o un dictamen que falta indica un respaldo dañado; use uno anterior. Las inconsistencias que ya existían en el servidor de origen (por ejemplo, un PDF borrado a mano) quedan en `problemas_origen` del manifiesto y no cuentan como fallo. |
 | `no se pudo borrar … (¿bloqueo de objeto vigente?)` | Normal con Object Lock: el objeto aún no cumple su retención. |
 
@@ -244,6 +260,8 @@ Probado en F7 con Docker real: respaldo del compose de producción, restauració
 
 Probado en F4 (paso 0) con Docker real: restauración **en sitio** siguiendo la sección 5.1 al pie de la letra, sin `COMPOSE_FILE` y con el `docker-compose.yml` de desarrollo en la carpeta: usó `docker-compose.prod.yml` (proyecto `aquality`), no levantó ningún contenedor de desarrollo, verificó dictámenes, reportes, archivos y la verificación pública, un token emitido antes quedó en 401 y el humo pasó; el simulacro (sección 6) también, con el despliegue real arriba.
 
+Probado en F9 con Docker real: un respaldo **hecho con el código de F12** (antes de F9) sobre una instalación de F12, restaurado en sitio en la instalación ya actualizada a F9: el `init` estampó la base restaurada en `0001_esquema_base`, la verificación pasó (1 dictamen, 1 reporte, 8 archivos, verificación pública) y el humo también. Un respaldo hecho con F9 lleva `alembic_version` y pasó el simulacro de la sección 6.
+
 **Pendiente:** un bucket S3 real, un MinIO real y Object Lock; un servidor nuevo con dominio real (sección 5.2); y el job de CI en GitHub, que solo corre en PR o en `main`.
 
 ---
@@ -252,6 +270,7 @@ Probado en F4 (paso 0) con Docker real: restauración **en sitio** siguiendo la 
 
 | Fecha | Versión | Cambios |
 |---|---|---|
+| 2026-11-24 | F9 | Migraciones con Alembic: el manifiesto lleva `alembic_version`; `restore.sh` valida la revisión (o los archivos de `sql/legacy/` en respaldos anteriores) y el `init` estampa una base restaurada de antes de F9 (sección 5.4). |
 | 2026-11-23 | F4 (paso 0) | Hallazgos de F0.5: los scripts usan siempre `docker-compose.prod.yml` con `-f`/`-p` explícitos (o `COMPOSE_FILE`/`COMPOSE_PROJECT_NAME`) y rechazan el compose de desarrollo; sección 5.1 y cron corregidos; restauración en sitio en CI. |
 | 2026-11-23 | F7 | Reescrita: `respaldo.sh`, `restore.sh` y simulacro probados; base + volúmenes, cifrado age, S3/MinIO/local, retención, decisión sobre Redis y verificación por SHA-256. Se retira `backup-to-s3.sh`. |
 | 2026-05-25 | 9.6.0 | Versión inicial (solo `pg_dump`). |

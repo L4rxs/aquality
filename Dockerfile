@@ -36,6 +36,8 @@ COPY --from=builder /install /usr/local
 COPY src/ ./src/
 COPY epanet/ ./epanet/
 COPY sql/ ./sql/
+COPY alembic.ini ./
+COPY alembic/ ./alembic/
 COPY .env.example ./
 
 RUN mkdir -p /app/ia/datasets /app/ia/modelos && \

@@ -9,6 +9,8 @@
 # Base de datos PostgreSQL
 psycopg2-binary==2.9.9
 sqlalchemy==2.0.23
+# F9: migraciones versionadas del esquema (alembic/, alembic.ini)
+alembic==1.20.1
 
 # Análisis de datos (pandas>=2.2.2: wntr 1.5.0 exige numpy>=2.2.6)
 pandas==2.2.3

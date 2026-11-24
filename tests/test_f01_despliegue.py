@@ -122,17 +122,21 @@ class TestCaddyMismoDominio:
 
 
 class TestInitIdempotente:
-    def test_todos_los_sql_existen(self):
-        from scripts.inicializar_plataforma import ORDEN_SQL
+    def test_todos_los_sql_legados_existen(self):
+        from scripts.esquema_legado import ORDEN_SQL
 
-        faltan = [f for f in ORDEN_SQL if not (RAIZ / "sql" / f).exists()]
+        faltan = [f for f in ORDEN_SQL if not (RAIZ / "sql" / "legacy" / f).exists()]
         assert not faltan
 
     def test_segunda_ejecucion_no_reaplica_nada(self):
+        # F9: el init migra con Alembic; la segunda vez la base ya está versionada
         from scripts.inicializar_plataforma import aplicar_esquema
+        from api.core.database import engine
+        from scripts.migraciones import revision_head, version_actual
 
-        aplicar_esquema()  # la base de pruebas puede venir del initdb de desarrollo
-        assert aplicar_esquema() == []
+        aplicar_esquema()  # la base de pruebas puede venir de antes de F9: se estampa
+        assert aplicar_esquema() == "versionada"
+        assert version_actual(engine) == revision_head()
 
     def test_admin_inicial_no_se_crea_sin_variables(self, monkeypatch):
         from scripts.inicializar_plataforma import crear_admin_inicial

@@ -103,15 +103,16 @@ def _simular(plan_id):
 # =============================================================================
 
 class TestEsquema:
-    def test_migracion_en_init_compose_y_script(self):
-        assert (RAIZ / "sql" / "027_planes_visita.sql").exists()
-        from scripts.inicializar_plataforma import ORDEN_SQL
+    def test_migracion_en_la_revision_base(self):
+        # F9: la 027 quedó como la última de la cadena legada y dentro de la revisión base de Alembic
+        assert (RAIZ / "sql" / "legacy" / "027_planes_visita.sql").exists()
+        from scripts.esquema_legado import ORDEN_SQL
         assert ORDEN_SQL[-1] == "027_planes_visita.sql"
-        assert "027_planes_visita.sql" in (RAIZ / "docker-compose.yml").read_text()
-        assert "027_planes_visita.sql" in (RAIZ / "scripts" / "run-migrations.sh").read_text()
+        base = (RAIZ / "alembic" / "sql" / "0001_esquema_base.sql").read_text(encoding="utf-8")
+        assert "CREATE TABLE public.planes_visita_enlaces" in base
 
     def test_nombres_nuevos_sin_municipio(self):
-        sql = (RAIZ / "sql" / "027_planes_visita.sql").read_text().lower()
+        sql = (RAIZ / "sql" / "legacy" / "027_planes_visita.sql").read_text().lower()
         # Solo se REFERENCIA la tabla y columna existentes hasta F13
         restos = sql.replace("municipios(id)", "").replace("nodos(municipio_id, id)", "")
         lineas = [ln for ln in restos.splitlines() if "municipio" in ln and not ln.strip().startswith("--")]

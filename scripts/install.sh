@@ -247,6 +247,8 @@ deploy_bluemetrics() {
     cp -r docker-compose.prod.yml Dockerfile.prod .dockerignore .env.example install.sh uninstall.sh "$INSTALL_DIR/"
     cp -r scripts/* "$INSTALL_DIR/scripts/"
     cp -r sql/* "$INSTALL_DIR/sql/"
+    # F9: migraciones con Alembic
+    cp -r alembic alembic.ini "$INSTALL_DIR/"
     
     # Copiar docs si existen
     if [ -d "docs" ]; then

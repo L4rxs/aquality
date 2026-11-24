@@ -5,12 +5,13 @@ Aquality — Paso de arranque (init job) de producción.
 Lo ejecuta el servicio `init` de docker-compose.prod.yml antes de que arranquen
 la API y los workers. Es idempotente: se puede correr en cada despliegue.
 
-1. Aplica los archivos de `sql/` en el mismo orden que usa el entorno de
-   desarrollo (docker-compose.yml) y registra cada uno en `migraciones_sql`.
-   Un archivo ya registrado no se vuelve a ejecutar.
-   Base existente sin registro (instalada con el `initdb` de desarrollo): se
-   marcan como aplicados sin ejecutarlos.
-   Es un puente hasta F9 (Alembic), que reemplaza este paso.
+1. Migra el esquema con Alembic (F9), el único camino para crearlo o
+   actualizarlo. Detecta el caso solo:
+   - base vacía → `alembic upgrade head`;
+   - base anterior a F9, sin tabla de Alembic → completa la cadena legada si
+     le faltaba algún archivo, `alembic stamp 0001_esquema_base` y
+     `upgrade head`;
+   - base ya versionada → `alembic upgrade head`.
 2. Crea el usuario administrador inicial si se definieron
    ADMIN_INICIAL_USUARIO y ADMIN_INICIAL_PASSWORD (nunca se escriben en el
    repositorio) y ese usuario no existe todavía.
@@ -20,7 +21,8 @@ la API y los workers. Es idempotente: se puede correr en cada despliegue.
 
 Uso (dentro de la imagen):
     python -m scripts.inicializar_plataforma            # todo
-    python -m scripts.inicializar_plataforma --solo-esquema
+    python -m scripts.inicializar_plataforma --solo-esquema   # solo migraciones
+    python -m scripts.migraciones estado                      # qué tiene la base
 """
 from __future__ import annotations
 
@@ -43,85 +45,16 @@ from api.core.database import engine  # noqa: E402
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [init] %(message)s")
 log = logging.getLogger("inicializar_plataforma")
 
-# Mismo orden que los montajes de docker-entrypoint-initdb.d en docker-compose.yml.
-# Se omiten 006 (PK ya compuesta en schema) y 010_bi_materialized_views y
-# 011_bi_readonly_user (errores preexistentes / requieren rol externo).
-ORDEN_SQL = [
-    "schema.sql",
-    "013_usuarios_formal.sql",
-    "003_calibracion_tables.sql",
-    "004_escenarios_tables.sql",
-    "005_balance_calidad_reportes.sql",
-    "005_ensure_municipios_grafana.sql",
-    "007_ia_stubs_tables.sql",
-    "008_telemetria.sql",
-    "009_tareas_async.sql",
-    "010_reportes_inmutables.sql",
-    "011_tiles_views.sql",
-    "012_scada_control.sql",
-    "014_compat_columnas_api.sql",
-    "015_municipios_codigo_50.sql",
-    "016_resultados_unique.sql",
-    "017_tuberias_scope_por_municipio.sql",
-    "018_calibracion_estado_solo_facturacion.sql",
-    "019_calibracion_candidato_aprobacion.sql",
-    "020_confianza_y_mediciones_campo.sql",
-    "021_auditoria_proyectos.sql",
-    "022_confirmar_reglas_auditoria.sql",
-    "023_bitacora_accesos.sql",
-    "024_tareas_rastreadas.sql",
-    "025_ia_honesta_umbrales.sql",
-    "026_calibracion_ui.sql",
-    "027_planes_visita.sql",
-]
+def aplicar_esquema() -> str:
+    """
+    Lleva el esquema a la última revisión de Alembic (F9) y devuelve el camino:
+    "nueva" (base vacía: upgrade head), "estampada" (base anterior a F9: se
+    completa la cadena legada si faltaba algo, se estampa y upgrade head) o
+    "versionada" (ya tenía Alembic: upgrade head). Ver scripts/migraciones.py.
+    """
+    from scripts.migraciones import migrar_esquema
 
-
-def _dir_sql() -> Path:
-    return Path(os.getenv("SQL_DIR", str(RAIZ / "sql")))
-
-
-def aplicar_esquema() -> list[str]:
-    """Aplica los archivos SQL pendientes. Devuelve los nombres aplicados."""
-    dir_sql = _dir_sql()
-    aplicados: list[str] = []
-    with engine.begin() as conn:
-        conn.execute(text("""
-            CREATE TABLE IF NOT EXISTS migraciones_sql (
-                archivo     VARCHAR(120) PRIMARY KEY,
-                sha256      CHAR(64)     NOT NULL,
-                modo        VARCHAR(20)  NOT NULL,
-                aplicada_en TIMESTAMPTZ  NOT NULL DEFAULT NOW()
-            )
-        """))
-        ya = {r[0] for r in conn.execute(text("SELECT archivo FROM migraciones_sql"))}
-        base_previa = not ya and conn.execute(
-            text("SELECT to_regclass('public.municipios') IS NOT NULL")
-        ).scalar()
-
-    for nombre in ORDEN_SQL:
-        if nombre in ya:
-            continue
-        ruta = dir_sql / nombre
-        contenido = ruta.read_text(encoding="utf-8")
-        huella = hashlib.sha256(contenido.encode("utf-8")).hexdigest()
-        modo = "marcada" if base_previa else "ejecutada"
-        with engine.begin() as conn:
-            if not base_previa:
-                # DDL completo del archivo, sin parámetros (no lleva datos del
-                # usuario). Cursor del driver sin argumentos: así los '%' del
-                # SQL no se interpretan como marcadores.
-                with conn.connection.driver_connection.cursor() as cur:
-                    cur.execute(contenido)
-            conn.execute(
-                text("INSERT INTO migraciones_sql (archivo, sha256, modo) VALUES (:a, :h, :m)"),
-                {"a": nombre, "h": huella, "m": modo},
-            )
-        log.info("SQL %s: %s", modo, nombre)
-        aplicados.append(nombre)
-
-    if not aplicados:
-        log.info("Esquema al día (%d archivos registrados)", len(ya))
-    return aplicados
+    return migrar_esquema(os.environ["DATABASE_URL"])
 
 
 def crear_admin_inicial() -> bool:
@@ -234,7 +167,7 @@ def esperar_base(intentos: int | None = None, pausa_s: float | None = None) -> N
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[1])
-    parser.add_argument("--solo-esquema", action="store_true", help="Solo aplica sql/")
+    parser.add_argument("--solo-esquema", action="store_true", help="Solo migra el esquema (Alembic)")
     parser.add_argument("--sin-simular", action="store_true", help="Importa redes sin simular")
     args = parser.parse_args()
 

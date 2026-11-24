@@ -63,7 +63,7 @@ if not SECRET_KEY:
 
 ALGORITHM = "HS256"
 
-# Roles que existen en la tabla `roles` (sql/schema.sql). Cualquier
+# Roles que existen en la tabla `roles` (sql/legacy/schema.sql, revisión base de Alembic). Cualquier
 # require_role debe usar solo estos nombres: el test transversal lo verifica
 # contra la base.
 TODOS_LOS_ROLES = ["admin", "gerencia", "ingeniero", "operador"]

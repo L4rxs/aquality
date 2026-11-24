@@ -62,7 +62,15 @@ jobs:
           pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
           pip install pytest-cov flake8
 
-      - name: Inicializar esquema de pruebas (paso de arranque de producción)
+      # F9: una base nueva con `alembic upgrade head` debe ser idéntica a la
+      # creada con la cadena SQL legada (sql/legacy/): esquema, vistas,
+      # funciones, triggers, índices y datos semilla. Crea y borra dos bases.
+      - name: Comparación de esquemas (Alembic vs. cadena legada)
+        env:
+          PYTHONPATH: src:.
+        run: python -m scripts.comparar_esquemas --url-admin postgresql://testuser:testpass@localhost:5432/postgres
+
+      - name: Inicializar esquema de pruebas (paso de arranque de producción, Alembic)
         env:
           DATABASE_URL: postgresql://testuser:testpass@localhost:5432/bluemetrics_test
           SECRET_KEY: test-secret-key-for-ci-only

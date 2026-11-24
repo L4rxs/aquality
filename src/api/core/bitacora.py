@@ -1,6 +1,6 @@
 """
 Bitácora de accesos y acciones sensibles (F2). Tabla `bitacora_accesos`
-(sql/023_bitacora_accesos.sql).
+(sql/legacy/023_bitacora_accesos.sql, hoy en la revisión base de Alembic).
 
 Se escribe en una conexión propia y confirmada al instante: el registro queda
 aunque la transacción de la petición falle o se revierta. Si la escritura

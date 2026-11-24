@@ -11,6 +11,7 @@
 #   1. trae el respaldo (ruta local o s3://), comprueba su .sha256 si está,
 #      lo descifra con age y comprueba SHA256SUMS;
 #   2. rechaza un respaldo con migraciones que este código no conoce
+#      (revisión de Alembic o, si es anterior a F9, archivos de sql/legacy/)
 #      (respaldo más nuevo que el código), salvo --forzar;
 #   3. detiene todo menos postgres y redis;
 #   4. base: DROP/CREATE de la base y pg_restore en una sola transacción;
@@ -20,7 +21,8 @@
 #   6. archivos: vacía los cuatro volúmenes y extrae los del respaldo;
 #   7. post-restauración: las tareas que el respaldo dejó en cola o en curso
 #      pasan a error con un motivo explícito (sus mensajes no se respaldan);
-#   8. levanta el compose (el `init` aplica migraciones más nuevas) y
+#   8. levanta el compose (el `init` estampa una base anterior a F9 y aplica
+#      con Alembic las revisiones más nuevas) y
 #      verifica: SHA-256 de cada dictamen, reporte y archivo, conteos y la
 #      verificación pública de cada dictamen.
 #
@@ -107,16 +109,23 @@ D="$DIR_TRABAJO/$NOMBRE"
 info "Respaldo $NOMBRE íntegro"
 
 # ── 2. Compatibilidad de esquema ──────────────────────────────
-desconocidas=$(python3 - "$D/manifiesto.json" "$RAIZ_REPO/sql" <<'PY'
-import json, os, sys
-m = json.load(open(sys.argv[1], encoding="utf-8"))
-conocidas = set(os.listdir(sys.argv[2]))
-print(" ".join(sorted(set(m.get("migraciones", [])) - conocidas)))
-PY
-)
+# F9: un respaldo nuevo trae su revisión de Alembic (`alembic_version`), que
+# debe existir en alembic/versions de este código. Un respaldo anterior a F9
+# solo trae los archivos de la cadena legada (`migraciones`), que deben estar
+# en sql/legacy/; al arrancar, el `init` completa lo que falte de la cadena,
+# estampa la base restaurada en la revisión base y la lleva a head.
+compat=$(python3 "$RAIZ_REPO/src/scripts/compat_respaldo.py" "$D/manifiesto.json" "$RAIZ_REPO") \
+  || falla "no se pudo leer el manifiesto del respaldo"
+desconocidas=$(sed -n 1p <<< "$compat")
+tipo_respaldo=$(sed -n 2p <<< "$compat")
 if [[ -n "$desconocidas" ]]; then
   [[ $FORZAR -eq 1 ]] || falla "el respaldo tiene migraciones que este código no conoce ($desconocidas): actualice el código o use --forzar"
   info "AVISO: migraciones desconocidas aceptadas con --forzar: $desconocidas"
+fi
+if [[ "$tipo_respaldo" == alembic ]]; then
+  info "Respaldo con Alembic: el init lo llevará de su revisión a head"
+else
+  info "Respaldo anterior a F9 (sin Alembic): el init estampará la base restaurada y la llevará a head"
 fi
 
 validar_compose
@@ -191,7 +200,7 @@ if [[ $ARRANCAR -ne 1 ]]; then
 fi
 
 # ── 8. Levantar y verificar ───────────────────────────────────
-info "Levantando el compose (el init aplica migraciones pendientes)"
+info "Levantando el compose (el init lleva la base a la última revisión de Alembic)"
 dc up -d >/dev/null
 ESPERA="${RESTORE_ESPERA_S:-300}"
 for _ in $(seq 1 $((ESPERA / 5))); do

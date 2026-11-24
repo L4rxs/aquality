@@ -251,6 +251,12 @@ export default function MapAlarmPanel() {
           </span>
           <span className="font-bold tabular-nums" data-testid="conteo-sobre-maximo">{textoConteo(estado?.sobre_maximo)}</span>
         </div>
+        {(estado?.bajo_minimo.nodos_coinciden === false || estado?.sobre_maximo.nodos_coinciden === false) && (
+          <p className="mt-2 text-[13px] font-semibold text-status-warning" role="status">
+            ▲ Los resultados de la simulación cambiaron después de la alerta: el mapa marca los nodos de los resultados
+            actuales y el conteo es el de la alerta. Se corrige con la próxima simulación.
+          </p>
+        )}
         <p className="mt-2 text-[13px] text-fg-subtle">
           {selectedNetworkId == null
             ? "Elija una red para ver su estado de presión."

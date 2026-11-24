@@ -18,6 +18,8 @@ export type ResumenPresion = {
   umbral_mca: number | null;
   periodo: { inicio: string; fin: string } | null;
   nodos: NodoFuera[];
+  /** false si los resultados del periodo cambiaron después de la alerta (el mapa marca los actuales). */
+  nodos_coinciden?: boolean;
 };
 
 export type AlertaPresion = {

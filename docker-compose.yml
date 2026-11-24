@@ -13,38 +13,9 @@ services:
       - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./sql:/app/sql
-      # Auto-init en volúmenes nuevos (solo primera creación).
-      # Orden explícito por dependencias: schema → usuarios (013, requerido por 003)
-      # → migraciones → vistas MVT (011). Se omite 006 (PK ya compuesta en schema)
-      # y 010_bi_materialized_views (con errores preexistentes no bloqueantes).
-      # La importación EPANET (.inp) y seed_demo siguen siendo manuales vía bm_app.
-      - ./sql/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
-      - ./sql/013_usuarios_formal.sql:/docker-entrypoint-initdb.d/002_usuarios.sql:ro
-      - ./sql/003_calibracion_tables.sql:/docker-entrypoint-initdb.d/003_calibracion.sql:ro
-      - ./sql/004_escenarios_tables.sql:/docker-entrypoint-initdb.d/004_escenarios.sql:ro
-      - ./sql/005_balance_calidad_reportes.sql:/docker-entrypoint-initdb.d/005_balance.sql:ro
-      - ./sql/005_ensure_municipios_grafana.sql:/docker-entrypoint-initdb.d/006_municipios.sql:ro
-      - ./sql/007_ia_stubs_tables.sql:/docker-entrypoint-initdb.d/007_ia.sql:ro
-      - ./sql/008_telemetria.sql:/docker-entrypoint-initdb.d/008_telemetria.sql:ro
-      - ./sql/009_tareas_async.sql:/docker-entrypoint-initdb.d/009_tareas.sql:ro
-      - ./sql/010_reportes_inmutables.sql:/docker-entrypoint-initdb.d/010_reportes.sql:ro
-      - ./sql/011_tiles_views.sql:/docker-entrypoint-initdb.d/011_tiles.sql:ro
-      - ./sql/012_scada_control.sql:/docker-entrypoint-initdb.d/012_scada.sql:ro
-      - ./sql/014_compat_columnas_api.sql:/docker-entrypoint-initdb.d/014_compat.sql:ro
-      - ./sql/015_municipios_codigo_50.sql:/docker-entrypoint-initdb.d/015_codigo50.sql:ro
-      - ./sql/016_resultados_unique.sql:/docker-entrypoint-initdb.d/016_uqresult.sql:ro
-      - ./sql/017_tuberias_scope_por_municipio.sql:/docker-entrypoint-initdb.d/017_tuberias_scope.sql:ro
-      - ./sql/018_calibracion_estado_solo_facturacion.sql:/docker-entrypoint-initdb.d/018_cal_estado.sql:ro
-      - ./sql/019_calibracion_candidato_aprobacion.sql:/docker-entrypoint-initdb.d/019_cal_candidato.sql:ro
-      - ./sql/020_confianza_y_mediciones_campo.sql:/docker-entrypoint-initdb.d/020_confianza_campo.sql:ro
-      - ./sql/021_auditoria_proyectos.sql:/docker-entrypoint-initdb.d/021_auditoria.sql:ro
-      - ./sql/022_confirmar_reglas_auditoria.sql:/docker-entrypoint-initdb.d/022_confirmar_reglas.sql:ro
-      - ./sql/023_bitacora_accesos.sql:/docker-entrypoint-initdb.d/023_bitacora_accesos.sql:ro
-      - ./sql/024_tareas_rastreadas.sql:/docker-entrypoint-initdb.d/024_tareas_rastreadas.sql:ro
-      - ./sql/025_ia_honesta_umbrales.sql:/docker-entrypoint-initdb.d/025_ia_honesta_umbrales.sql:ro
-      - ./sql/026_calibracion_ui.sql:/docker-entrypoint-initdb.d/026_calibracion_ui.sql:ro
-      - ./sql/027_planes_visita.sql:/docker-entrypoint-initdb.d/027_planes_visita.sql:ro
+      # F9: el esquema ya no se crea con docker-entrypoint-initdb.d. Lo crea y
+      # actualiza el servicio `migraciones` (Alembic), igual que el `init` de
+      # producción.
     env_file: .env
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-bluemetrics}
@@ -81,6 +52,28 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # F9: migraciones del esquema con Alembic antes de la API y los workers
+  # (base vacía: upgrade head; base anterior a F9: stamp + upgrade head).
+  migraciones:
+    <<: *backend-base
+    container_name: bm_migraciones
+    restart: "no"
+    command: ["python", "-m", "scripts.migraciones", "migrar"]
+    volumes:
+      - ./src:/app/src:cached
+      - ./alembic:/app/alembic:cached
+      - ./alembic.ini:/app/alembic.ini:ro
+      - ./sql:/app/sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
+      - TZ=America/Bogota
+    networks:
+      - bluemetrics-net
+
   app:
     <<: *backend-base
     container_name: bm_app
@@ -99,6 +92,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+      migraciones:
+        condition: service_completed_successfully
     env_file: .env
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
@@ -134,6 +129,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+      migraciones:
+        condition: service_completed_successfully
     env_file: .env
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
@@ -171,6 +168,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+      migraciones:
+        condition: service_completed_successfully
     env_file: .env
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
@@ -209,6 +208,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+      migraciones:
+        condition: service_completed_successfully
     env_file: .env
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
@@ -246,6 +247,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+      migraciones:
+        condition: service_completed_successfully
     env_file: .env
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
@@ -283,6 +286,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+      migraciones:
+        condition: service_completed_successfully
     env_file: .env
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-bmuser}:${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}

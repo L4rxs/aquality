@@ -129,9 +129,17 @@ def _conteos(conn) -> Dict[str, int]:
 
 
 def _migraciones(conn) -> List[str]:
+    """Archivos de la cadena legada registrados por el `init` anterior a F9 (vacío en bases nuevas)."""
     if not conn.execute(text("SELECT to_regclass('public.migraciones_sql') IS NOT NULL")).scalar():
         return []
     return [r[0] for r in conn.execute(text("SELECT archivo FROM migraciones_sql ORDER BY archivo"))]
+
+
+def _version_alembic(conn) -> Optional[str]:
+    """Revisión de Alembic de la base (F9); None en una base anterior a F9."""
+    if not conn.execute(text("SELECT to_regclass('public.alembic_version') IS NOT NULL")).scalar():
+        return None
+    return conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
 
 
 def problemas_de_integridad(conn) -> List[str]:
@@ -167,6 +175,9 @@ def manifiesto() -> Dict:
         """), {"e": list(ESTADOS_TAREA_ABIERTA)}).scalar()
         return {
             "generado_en": datetime.now(timezone.utc).isoformat(),
+            # F9: revisión de Alembic; `migraciones` queda para respaldos de bases
+            # anteriores a F9 (y para las que se estamparon, con su registro viejo)
+            "alembic_version": _version_alembic(conn),
             "migraciones": _migraciones(conn),
             "conteos": _conteos(conn),
             "dictamenes": _dictamenes(conn),

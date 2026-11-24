@@ -374,7 +374,7 @@ class TestReglas:
     def test_semilla_021_no_inventa_valores(self):
         # La 021 deja SIN VALOR y pendientes los parámetros no verificados;
         # solo la 022 (aprobación de ingeniería) les da valor.
-        sql = (RAIZ / "sql" / "021_auditoria_proyectos.sql").read_text(encoding="utf-8")
+        sql = (RAIZ / "sql" / "legacy" / "021_auditoria_proyectos.sql").read_text(encoding="utf-8")
         for c in ("V_MIN", "V_MAX", "D_MIN", "INCENDIO_CAUDAL", "INCENDIO_P_RESIDUAL",
                   "EDAD_AGUA_MAX", "EMPALME_DELTA_MAX"):
             fila = sql[sql.index(f"('{c}'"):].split("\n  (")[0]

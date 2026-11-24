@@ -161,7 +161,11 @@ class TestManifiestoYVerificacion:
         m = respaldo.manifiesto()
         d = next(x for x in m["dictamenes"] if x["run_id"] == dictamen["run_id"])
         assert (d["huella_sha256"], d["pdf_sha256"]) == (dictamen["huella"], dictamen["pdf_sha256"])
-        assert m["conteos"]["audit_runs"] >= 1 and "024_tareas_rastreadas.sql" in m["migraciones"]
+        assert m["conteos"]["audit_runs"] >= 1
+        # F9: la revisión de Alembic; `migraciones` solo en bases de antes de F9
+        from scripts.migraciones import revision_head
+        assert m["alembic_version"] == revision_head()
+        assert isinstance(m["migraciones"], list)
         json.dumps(m, default=str)  # serializable
 
     def test_restauracion_fiel_verifica(self, dictamen, tmp_path):

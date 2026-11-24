@@ -4,7 +4,7 @@
 # Sin esta configuración Martin publica TODAS las tablas y vistas con
 # geometría (nodos, tuberias, mediciones_campo, ordenes, municipios...).
 # Aquí solo se publican las dos vistas de teselas que usa el mapa
-# (sql/011_tiles_views.sql), con sus atributos estáticos.
+# (sql/legacy/011_tiles_views.sql, hoy en la revisión base de Alembic), con sus atributos estáticos.
 #
 # Además, en producción Caddy exige una sesión válida antes de entregar
 # cualquier tesela (forward_auth contra /api/v1/auth/sesion).

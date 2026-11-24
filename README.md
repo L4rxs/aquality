@@ -343,20 +343,12 @@ gemelo-hidraulico/
    docker compose up -d --build
    ```
 
-3. **Aplicar migraciones:**
+3. **Migraciones (automáticas desde F9):** el servicio `migraciones` del compose aplica `alembic upgrade head` antes de la API y los workers (una base de antes de F9 se estampa sola). A mano:
    ```bash
-   # PowerShell (Windows)
-   Get-Content sql/003_calibracion_tables.sql | docker exec -i bm_postgres psql -U bmuser -d bluemetrics
-   Get-Content sql/004_escenarios_tables.sql | docker exec -i bm_postgres psql -U bmuser -d bluemetrics
-   Get-Content sql/007_ia_stubs_tables.sql | docker exec -i bm_postgres psql -U bmuser -d bluemetrics
-   Get-Content sql/008_telemetria.sql | docker exec -i bm_postgres psql -U bmuser -d bluemetrics
-
-   # Linux/Mac
-   docker exec -i bm_postgres psql -U bmuser -d bluemetrics < sql/003_calibracion_tables.sql
-   docker exec -i bm_postgres psql -U bmuser -d bluemetrics < sql/004_escenarios_tables.sql
-   docker exec -i bm_postgres psql -U bmuser -d bluemetrics < sql/007_ia_stubs_tables.sql
-   docker exec -i bm_postgres psql -U bmuser -d bluemetrics < sql/008_telemetria.sql
+   docker compose run --rm migraciones python -m scripts.migraciones estado
+   docker compose run --rm migraciones python -m scripts.migraciones migrar
    ```
+   Toda migración nueva es una revisión de `alembic/versions/`; `sql/legacy/` es la cadena anterior, congelada.
 
 4. **Verificar:**
    - API: `http://localhost:8000`
