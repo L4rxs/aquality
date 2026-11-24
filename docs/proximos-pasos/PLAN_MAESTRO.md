@@ -375,7 +375,7 @@ Y la imagen de la API pesa menos de 1 GB.
 **Decisiones del usuario (24-nov-2026):**
 - se borran del repositorio `archive/`, `lightning_logs/`, los reportes generados y las configuraciones de herramientas que no son Claude Code (Git conserva el historial);
 - `.agents/`:
-  - **se conserva `.agents/skills/`**, porque `AGENTS.md` la usa e incluye skills de diseño (`impeccable`, `interface-design`, `web-design-guidelines`) que usará F24;
+  - **se conserva `.agents/skills/`**, porque `AGENTS.md` la usa. Las skills de diseño (`impeccable`, `interface-design`, `web-design-guidelines`) quedan como referencia opcional y **no mandan sobre el diseño actual** (ver F24);
   - `personas/`, `workflows/`, `context/` y `mcp_servers_template.json` se mueven a `docs/archive/agents/`;
   - de `rules/` se conserva solo lo que siga vigente y no contradiga este plan (revisar `blue360-rules.md`); el resto va a `docs/archive/agents/`;
   - en el repositorio no existe ninguna skill "ECC": si el usuario la usa, está instalada en su Claude Code local y no se toca;
@@ -710,7 +710,8 @@ Revisar la licencia para el caso SaaS.
 **Principios:**
 - se conservan la paleta, la tipografía y el logo de `DESIGN.md`, y su regla de que el color solo marca estados anormales, con doble codificación ■/▲. La riqueza visual se logra con forma, iconografía, grosor, movimiento y visualización de datos, no con más colores;
 - animación con propósito: cada animación comunica estado o continuidad, nunca decora. Duraciones y curvas definidas como *tokens*; respeta `prefers-reduced-motion`; no baja de 60 fps en el mapa con v9;
-- se usan las skills de diseño de `.agents/skills/` (`impeccable`, `interface-design`, `web-design-guidelines`) y `DESIGN.md` / `PRODUCT.md` como fuente;
+- **se parte del diseño actual, no se rediseña desde cero.** La fuente de verdad es la interfaz que hoy está en producción y `DESIGN.md`, no las skills de diseño: el usuario las probó antes y no produjeron buenos diseños. Las skills de `.agents/skills/` solo se usan, si acaso, como lista de comprobación (accesibilidad, estados vacíos) y **nunca** para cambiar el estilo, la composición o la paleta;
+- **mejora incremental y aprobada:** antes de aplicar un cambio de forma general, se muestra al usuario con capturas de antes y después sobre una o dos pantallas, y solo se extiende al resto si lo aprueba. Lo que no apruebe se descarta;
 - accesibilidad AA desde el diseño (contraste, foco visible, tamaños), que F22 luego verifica.
 
 **F24a — Sistema visual y cartografía de la red:**
