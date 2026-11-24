@@ -411,6 +411,18 @@ Y la imagen de la API pesa menos de 1 GB.
 
   Es la fase más grande: si no cabe en un chat, divídela así y registra el avance en la sección 5.
 
+- **Alta de redes con cualquier nombre, sin colisiones** (revisión del 24-nov-2026 sobre `src/api/routers/redes.py`):
+  - hoy el código interno se deriva del nombre reemplazando todo lo que no sea `[a-zA-Z0-9_]` por `_`, así que "Cereté" da `ceret_`, y "Red Norte" y "Red-Norte" dan el mismo `red_norte`;
+  - si el código ya existe, la API ofrece **reemplazar**, y confirmar sobrescribe **una red diferente** (riesgo de perder un modelo).
+
+  Hay que corregir:
+  - generar el código con transliteración (á→a, ñ→n) y, si choca con una red distinta, agregar un sufijo único en vez de ofrecer el reemplazo;
+  - el reemplazo solo se ofrece cuando el usuario eligió **explícitamente** una red existente desde la interfaz, mostrando su nombre, nodos y fecha, con confirmación escrita;
+  - el código es único **por organización**, no global;
+  - el almacenamiento (F11) usa el id de la red, no su nombre, así que renombrar una red no mueve archivos;
+  - la población de la red se pide al darla de alta (sin ella, el Art. 61 queda "no evaluado") y se puede editar después;
+  - tests con nombres con tildes, eñes, espacios, guiones, mayúsculas, nombres de más de 50 caracteres y dos redes con el mismo nombre en organizaciones distintas.
+
 **Vigilar (hallazgo de F0.5):** al reabrir un proyecto en `/auditoria`, los hallazgos tardan unos 5–12 s en dibujarse en el mapa. El renombre y RLS no deben empeorarlo; medirlo antes y después.
 
 **Hecho cuando:**
