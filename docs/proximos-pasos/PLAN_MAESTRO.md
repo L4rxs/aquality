@@ -146,10 +146,11 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F17 | Validación con datos reales (no es código) | F6, F12 | pendiente | | |
 | F18 | Conector SCADA real (condicional) | F13 | pendiente | | |
 | F19 | TimescaleDB (condicional) | F8 + telemetría real | pendiente | | |
-| F20 | Paquete de instalación en servidores del operador | F9, F11, F13, F22, F23 | pendiente | | |
+| F20 | Paquete de instalación en servidores del operador | F9, F11, F13, F22, F23, F24 | pendiente | | |
 | F21 | Despliegue en nube pública (AWS o Azure) — fase final | F20 | pendiente | | |
 | F22 | Cumplimiento colombiano (datos personales, accesibilidad, regulación del sector) | F13 | pendiente | | |
 | F23 | Calidad continua y vanguardia (observabilidad, seguridad de dependencias, carga, documentación) | F10a | pendiente | | |
+| F24 | Lenguaje visual, animaciones y cartografía de la red (2 chats: F24a y F24b) | F13 | pendiente | | |
 
 **Orden sugerido:**
 
@@ -159,6 +160,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
 | 3 | F9 → F10a → (M1: PR en borrador para el CI) → F10b → F8 → F11 → F13 | Base de datos, orden y escala |
+| 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
 | 5 | F20 → F21 | Instalación en servidores del operador y, al final, nube |
@@ -372,7 +374,12 @@ Y la imagen de la API pesa menos de 1 GB.
 
 **Decisiones del usuario (24-nov-2026):**
 - se borran del repositorio `archive/`, `lightning_logs/`, los reportes generados y las configuraciones de herramientas que no son Claude Code (Git conserva el historial);
-- se conservan `.agents/` (reglas de agentes del proyecto) y `.claude/` si existe, depurados de lo obsoleto.
+- `.agents/`:
+  - **se conserva `.agents/skills/`**, porque `AGENTS.md` la usa e incluye skills de diseño (`impeccable`, `interface-design`, `web-design-guidelines`) que usará F24;
+  - `personas/`, `workflows/`, `context/` y `mcp_servers_template.json` se mueven a `docs/archive/agents/`;
+  - de `rules/` se conserva solo lo que siga vigente y no contradiga este plan (revisar `blue360-rules.md`); el resto va a `docs/archive/agents/`;
+  - en el repositorio no existe ninguna skill "ECC": si el usuario la usa, está instalada en su Claude Code local y no se toca;
+- **Licencia: Aquality es software propietario y cerrado de la empresa del usuario** (ver el alcance).
 
 **Alcance:**
 - **Repositorio:** borrar lo anterior; ampliar `.gitignore` para que no vuelva (logs, reportes de Playwright, volcados, `dump.rdb`); dejar en la raíz solo lo necesario.
@@ -381,7 +388,33 @@ Y la imagen de la API pesa menos de 1 GB.
 - **Herramientas de calidad:** `pyproject.toml` con `ruff` (lint y formato) y `mypy` (estricto en los módulos nuevos y tocados, gradual en el resto); `pre-commit` con ruff, mypy, gitleaks y fin de línea; CI que los exige. Corregir los `print()`, los `except` vacíos y los `TODO` (cada `TODO` se resuelve o se convierte en un ítem del plan).
 - **Errores de la API:** un solo formato (RFC 9457) con mensajes en español, conservando los códigos HTTP actuales.
 - **Frontend:** configurar Vitest + Testing Library con tests de los hooks principales (`useAuditoria`, `useCierre`, `useVisitas`, `useReportes`, la sesión de F2) y de los componentes con lógica.
-- **Licencias:** `LICENSE` (propietaria, a confirmar con el usuario) y `THIRD_PARTY_NOTICES.md` generado con las licencias de las dependencias (EPANET, WNTR, ReportLab, MapLibre, etc.).
+- **Licencia propietaria (`LICENSE`), bien redactada, en español:**
+  - titularidad exclusiva de la empresa (razón social y NIT que indique el usuario; no inventarlos);
+  - todos los derechos reservados;
+  - prohibición de copiar, modificar, distribuir, sublicenciar, descompilar o hacer ingeniería inversa, salvo autorización escrita;
+  - uso solo bajo contrato de licencia con la empresa;
+  - confidencialidad del código y de la documentación;
+  - exclusión de garantías y limitación de responsabilidad en lo que permita la ley;
+  - jurisdicción colombiana, con referencia a la Ley 23 de 1982 y a la Decisión Andina 351 de 1993 sobre derecho de autor y software.
+
+  Encabezado de propiedad corto en los archivos fuente principales. Anotar como recomendación (no es código): revisión por un abogado y registro del software ante la Dirección Nacional de Derecho de Autor (DNDA).
+- **Avisos de terceros:** `THIRD_PARTY_NOTICES.md` generado con las licencias de todas las dependencias (EPANET, WNTR, ReportLab, MapLibre, Next.js, etc.), comprobando que ninguna sea incompatible con un producto cerrado (por ejemplo, GPL o AGPL en el código distribuido).
+- **Marca y documentos de producto:** unificar el nombre según lo que indique el usuario (hoy conviven "Aquality", "Blue360" y "BlueMetrics"). Actualizar `PRODUCT.md`, que aún describe WASM, "latencia cero" e IA activa, para que refleje el producto real tras F1–F12.
+- **README de raíz detallado (primera versión):**
+  - logo y marca;
+  - qué es la plataforma y para quién;
+  - todos los módulos con su propósito;
+  - arquitectura (diagrama);
+  - requisitos;
+  - instalación y despliegue;
+  - seguridad;
+  - respaldos;
+  - normativa colombiana;
+  - estructura del repositorio;
+  - cómo contribuir internamente;
+  - licencia.
+
+  Las **capturas de pantalla finales y el video** se agregan en F24, cuando el lenguaje visual esté terminado.
 - **Documentación:**
   - `docs/` reorganizada: `arquitectura/` (diagramas C4 de contexto, contenedores y componentes), `adr/` (decisiones ya tomadas: Celery, Alembic, sin WASM ni PWA, Martin, `red` en vez de `municipio`, dos modos de despliegue), `operacion/` (despliegue, respaldos, runbooks), `piloto/`, `proximos-pasos/` y `archive/`;
   - un `README.md` de raíz actualizado.
@@ -654,6 +687,68 @@ Revisar la licencia para el caso SaaS.
 - CI bloquea dependencias vulnerables y caídas de cobertura;
 - existen las mediciones de carga con la red grande y sus objetivos;
 - los módulos heredados cumplen la sección 1.5.
+
+### F24. Lenguaje visual, animaciones y cartografía de la red
+**Por qué (pedido del usuario, 24-nov-2026):** el diseño, el logo y los colores actuales le gustan y **se conservan**. Pero varios módulos (por ejemplo, telemetría) son solo texto, faltan animaciones (carga, transiciones, interacción), y el mapa (tuberías, nodos y demás) necesita un lenguaje visual propio. El objetivo es una interfaz **clara, funcional y técnica**, a la vanguardia, y que también funcione como **material comercial**.
+
+**Por qué va después de F13:** F13 renombra hooks, tipos y textos en todo el frontend; rediseñar antes provocaría conflictos y trabajo doble. Las fases de analítica (F14–F16) ya construyen su interfaz con este lenguaje.
+
+**Principios:**
+- se conservan la paleta, la tipografía y el logo de `DESIGN.md`, y su regla de que el color solo marca estados anormales, con doble codificación ■/▲. La riqueza visual se logra con forma, iconografía, grosor, movimiento y visualización de datos, no con más colores;
+- animación con propósito: cada animación comunica estado o continuidad, nunca decora. Duraciones y curvas definidas como *tokens*; respeta `prefers-reduced-motion`; no baja de 60 fps en el mapa con v9;
+- se usan las skills de diseño de `.agents/skills/` (`impeccable`, `interface-design`, `web-design-guidelines`) y `DESIGN.md` / `PRODUCT.md` como fuente;
+- accesibilidad AA desde el diseño (contraste, foco visible, tamaños), que F22 luego verifica.
+
+**F24a — Sistema visual y cartografía de la red:**
+- **`DESIGN.md` ampliado:**
+  - *tokens* de movimiento (duraciones y curvas), elevación y paleta de visualización de datos (neutra, con color solo para lo anormal);
+  - estados de carga, vacío, error y éxito;
+  - catálogo de componentes documentado.
+- **Iconografía hidráulica propia:** unión, tanque, embalse, bomba, válvula (por tipo), hidrante, sensor y medidor, coherente con lucide y legible a escala de mapa.
+- **Cartografía de la red:**
+  - grosor de tubería según el diámetro;
+  - estilo según material, edad o estado cuando el dato exista ("sin dato" si no);
+  - **dirección y magnitud del flujo animadas**, a partir de la última simulación;
+  - símbolo de nodo por tipo;
+  - etiquetas y detalle según el zoom;
+  - estados de pasar el cursor, selección y resaltado de rutas;
+  - leyenda automática de lo visible;
+  - transiciones de cámara suaves;
+  - rendimiento medido con v9.
+- **Capas existentes** con el lenguaje nuevo: confianza N0–N3, hallazgos de auditoría, cierres, visitas de campo, calibración.
+
+**F24b — Módulos, animaciones y material comercial:**
+- **Módulos de solo texto:**
+  - telemetría con tarjetas de sensor, minigráficos y tendencias con su estado;
+  - balance y calidad con gráficos técnicos claros;
+  - resumen ejecutivo;
+  - alertas agrupadas.
+- **Animaciones:**
+  - esqueletos de carga coherentes;
+  - transiciones entre pantallas;
+  - progreso real de las tareas largas (simulación, auditoría, calibración, reporte);
+  - micro-interacciones al pasar el cursor y al pulsar;
+  - confirmaciones de éxito y error;
+  - una animación de marca discreta en la carga inicial.
+- **Pruebas:**
+  - regresión visual con capturas de Playwright de las pantallas clave;
+  - axe sin violaciones AA;
+  - medición de fps del mapa.
+- **Material comercial:**
+  - juego de capturas de alta calidad de cada módulo;
+  - video corto de demostración (ya existe un script de grabación en el frontend);
+  - guía breve de uso del logo y la marca;
+  - alinear `frontend/bluemetrics-landing/` (la página de presentación) con la marca y el lenguaje nuevos;
+  - **README de raíz final con logo, capturas y video**.
+
+  Las capturas con mapa base real se toman en el PC del usuario o en un entorno con acceso a CARTO.
+
+**Hecho cuando:**
+- ningún módulo queda en solo texto;
+- el mapa tiene simbología por tipo, diámetro y flujo;
+- las animaciones están definidas por *tokens* y respetan el movimiento reducido;
+- la regresión visual y axe pasan en CI;
+- el README y la página de presentación muestran el producto real con su marca.
 
 ---
 
