@@ -135,7 +135,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F6 | Pantalla de calibración | F2 | hecha | `fase/F06-calibracion-ui` | `810fe30` (paso 0: `919a4b6`) |
 | F7 | Respaldos y restauración | F1 | hecha | `fase/F07-respaldos-restauracion` | `65a200f` |
 | F8 | Particionado y simulación incremental | F9 | pendiente | | |
-| F9 | Alembic (migraciones versionadas) | F1 | hecha | `fase/F09-alembic` | ver la entrada de F9 en la sección 5 (paso 0: `cae5836`) |
+| F9 | Alembic (migraciones versionadas) | F1 | hecha | `fase/F09-alembic` | `8032381` (paso 0: `cae5836`) |
 | F10a | Orden del repositorio y estándar de código | F9 | pendiente | | |
 | F10b | Capa de datos única (psycopg 3) | F10a | pendiente | | |
 | F11 | Repositorio de modelos y almacenamiento de objetos | F10b | pendiente | | |
@@ -790,7 +790,7 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Pendiente o hallazgos: …
 ```
 
-### F9 — 24-nov-2026 — `fase/F09-alembic` — paso 0: `cae5836`; F9: el commit siguiente de la rama (ver `git log fase/F09-alembic`)
+### F9 — 24-nov-2026 — `fase/F09-alembic` — `8032381` (paso 0: `cae5836`)
 - Hecho (desde F12 `95092ae`, sin reutilizar otras ramas):
   - **Paso 0 (verificación de F6 + F12 en el PC del usuario, registrada arriba), commit propio `cae5836`:**
     - **Capas del mapa (ALTA).** Causas encontradas: (1) el efecto del mapa base llamaba `setStyle` al montar con el mismo estilo; MapLibre lo aplicaba con *diff* y quitaba en silencio las capas propias, que solo volvían si un `styledata` posterior llegaba con todo cargado; (2) la red y los overlays esperaban `map.isStyleLoaded()`, que es falso mientras hay teselas en vuelo, así que una capa podía no agregarse nunca; (3) ninguna capa llevaba `beforeId`: el orden dependía de quién llegara primero, y al re-agregarse la red quedaba encima (por eso tapaba los nodos ajustados); (4) los íconos ■/▲ se registraban asíncronos y las capas de símbolos esperaban "a que hubiera íconos"; (5) cada `styledata` volvía a hacer `setData` de cada overlay; (6) las teselas se pedían hasta z16. Cambios: `src/lib/maplibre/capas.ts` con **ranuras** (capas vacías que marcan el techo de cada grupo: red < resultados < símbolos < herramientas) y `useCapaGeoJSON` (agrega en su grupo con `beforeId`, se rehace solo en `style.load`, actualiza con `setData` sin recrear y se retira al salir); formas ■/▲ dibujadas en un *canvas* y registradas de forma síncrona una vez por estilo; red en `style.load` (no en `styledata`), mapa base sin recarga al montar y con `diff: false` al cambiarlo; teselas `maxzoom: 14` (sobre-amplía z15–z16). Cierres, calibración, visitas, auditoría y confianza usan el hook común. **Medición** (Playwright, 1920×1080, 3 cargas por pantalla de 15 s, mapa base local, misma secuencia antes y después): `/mapa` 159–172 peticiones y 47–60 teselas → 142 y 30; `/watermain` (con `P_MATRIZ_02`) 182–230 y 66–114 → 155–166 y 39–50; `/calibracion` 175 y 60 → 151 y 36; `/visitas` 176 y 60 → 152 y 36; sin `ERR_INSUFFICIENT_RESOURCES` en ninguna de las dos (solo cancelaciones `ERR_ABORTED` de MapLibre al mover la cámara). **E2E 18** (`e2e/capas-mapa.spec.ts`, 4 pruebas): carga cada pantalla 3 veces, comprueba que existen las capas esperadas, su orden por ranuras y que no hay peticiones fallidas (todo error distinto de `ERR_ABORTED`, y teselas o API con 4xx/5xx); `/visitas` comprueba además los 3 números dibujados y la vista previa. `window.__aqMapa` expone el mapa para ese E2E.
