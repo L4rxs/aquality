@@ -14,10 +14,9 @@ import { Anomalia } from "@/hooks/useAnomalias";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { AlertOctagon, ShieldAlert, Info, Locate } from "lucide-react";
+import { fmtHoraSegundosDia } from "@/lib/format";
 
 type AnomalyTableProps = {
   data: Anomalia[];
@@ -129,10 +128,9 @@ export default function AnomalyTable({ data, onSelectAnomaly }: AnomalyTableProp
         accessorKey: "creada_en",
         header: "Detectada",
         cell: ({ row }) => {
-          const date = new Date(row.original.creada_en);
           return (
             <span className="text-xs text-fg-muted tabular-nums">
-              {format(date, "HH:mm:ss (dd/MMM)", { locale: es })}
+              {fmtHoraSegundosDia(row.original.creada_en)}
             </span>
           );
         },

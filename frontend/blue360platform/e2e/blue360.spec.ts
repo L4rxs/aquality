@@ -32,6 +32,14 @@ async function login(page: Page, destino = "/overview") {
   await page.waitForURL(new RegExp(destino.replace("/", "\\/")));
 }
 
+/**
+ * Valor de un datetime-local en hora de Colombia (paso 0 de F9: los campos de
+ * fecha se interpretan siempre en America/Bogota, no en la zona del equipo).
+ */
+function enHoraColombia(d: Date): string {
+  return d.toLocaleString("sv-SE", { timeZone: "America/Bogota" }).slice(0, 16).replace(" ", "T");
+}
+
 /** GET autenticado a la API con las cookies de la sesión del navegador. */
 async function api<T>(page: Page, ruta: string): Promise<T> {
   const res = await page.request.get(`${API}/api/v1${ruta}`);
@@ -130,7 +138,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     // Hora con simulación guardada (la ventana termina en la última hora completa)
     const d = new Date(Date.now() - 3 * 3600e3);
     d.setMinutes(10, 0, 0);
-    await page.fill("#campo-fecha", new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
+    await page.fill("#campo-fecha", enHoraColombia(d));
     await page.fill("#campo-instrumento", "E2E-MAN");
     await page.getByRole("button", { name: "Registrar y comparar" }).click();
 
@@ -490,7 +498,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(puntos).toHaveCount(3);
     const d = new Date(Date.now() - 3 * 3600e3);
     d.setMinutes(10, 0, 0);
-    const fechaLocal = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    const fechaLocal = enHoraColombia(d);
     for (const i of [0, 1]) {
       await puntos.nth(i).click();
       await page.fill("#campo-presion", i === 0 ? "15,5" : "17");

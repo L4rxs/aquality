@@ -21,6 +21,7 @@ from celery import shared_task
 from sqlalchemy import text
 
 from api.core.database import SessionLocal
+from api.core.horario import ZONA_COLOMBIA, fmt_colombia
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +81,7 @@ def _construir_pdf(ruta: Path, red: Dict, ind: Dict, generado: datetime) -> None
         c.setFont("Helvetica", 8)
         c.setFillColor(colors.HexColor("#555555"))
         c.drawString(2 * cm, 1.2 * cm, f"Aquality · Reporte regulatorio semanal · {red['nombre']} · "
-                                       f"generado {generado.strftime('%Y-%m-%d %H:%M UTC')}")
+                                       f"generado {fmt_colombia(generado, '%Y-%m-%d %H:%M')} (hora de Colombia)")
         c.drawRightString(letter[0] - 2 * cm, 1.2 * cm, f"Página {d.page}")
         c.restoreState()
 
@@ -97,7 +98,7 @@ def _construir_pdf(ruta: Path, red: Dict, ind: Dict, generado: datetime) -> None
     datos = Table([
         ["Red hidráulica", f"{red['nombre']} ({red['codigo']})"],
         ["Periodo", f"{ind['periodo_inicio']} a {ind['periodo_fin']} ({DIAS_PERIODO} días)"],
-        ["Generado", generado.strftime("%Y-%m-%d %H:%M UTC")],
+        ["Generado", f"{fmt_colombia(generado, '%Y-%m-%d %H:%M')} (hora de Colombia)"],
     ], colWidths=[4 * cm, 12.5 * cm])
     datos.setStyle(TableStyle([
         ("FONT", (0, 0), (0, -1), "Helvetica-Bold", 10), ("FONT", (1, 0), (1, -1), "Helvetica", 10),
@@ -161,7 +162,7 @@ def generar_pdf_semanal(self, municipio_codigo: str):
     destino = reportes_dir()
     destino.mkdir(parents=True, exist_ok=True)
     generado = datetime.now(timezone.utc)
-    fin = generado.date()
+    fin = generado.astimezone(ZONA_COLOMBIA).date()   # el día de Colombia, no el de UTC
     inicio = fin - timedelta(days=DIAS_PERIODO - 1)   # 7 días calendario, ambos inclusive
 
     with SessionLocal() as db:

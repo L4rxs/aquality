@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import ModulePanel from "@/components/layout/ModulePanel";
 import { useNodosRed } from "@/hooks/useNodosRed";
@@ -25,7 +25,9 @@ import {
   useSugerencias,
 } from "@/hooks/useVisitas";
 import { describeApiError } from "@/lib/api/errors";
-import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
+import { fmtDateTime, fmtInt, fmtNum, hoyColombia, isoDesdeLocalColombia } from "@/lib/format";
+import type { PuntoMapa } from "@/features/visitas/VisitasMapOverlay";
+import { ANCHO_PANEL_VISITAS } from "@/features/visitas/medidas";
 
 const ROLES_EDICION = ["admin", "ingeniero"];
 const SUGERIDOS_POR_DEFECTO = 15;
@@ -50,14 +52,9 @@ const botonSecundario =
 
 const nivelTxt = (n: number | null | undefined) => (n == null ? "Sin calcular" : NIVEL[n] ?? String(n));
 
-/** Hora de Colombia (UTC−5, sin horario de verano) escrita en un datetime-local → ISO con zona. */
-function aIsoColombia(local: string): string {
-  return `${local}:00-05:00`;
-}
+/** Mañana a las 9:00, hora de Colombia, para el campo de la visita. */
 function mananaNueve(): string {
-  const d = new Date(Date.now() + 24 * 3600 * 1000);
-  const f = d.toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
-  return `${f}T09:00`;
+  return `${hoyColombia(new Date(Date.now() + 24 * 3600 * 1000))}T09:00`;
 }
 
 function Alarma({ children }: { children: React.ReactNode }) {
@@ -117,7 +114,17 @@ function PresionEsperada({ p }: { p: PuntoPlan }) {
 
 // ─────────────────────────────── Nuevo plan ────────────────────────────────
 
-function NuevoPlan({ redId, onCreado, onCancelar }: { redId: number; onCreado: (id: number) => void; onCancelar: () => void }) {
+function NuevoPlan({
+  redId,
+  onCreado,
+  onCancelar,
+  onVistaPrevia,
+}: {
+  redId: number;
+  onCreado: (id: number) => void;
+  onCancelar: () => void;
+  onVistaPrevia: (puntos: PuntoMapa[] | null) => void;
+}) {
   const sug = useSugerencias(redId, true);
   const { data: nodos = [] } = useNodosRed(redId);
   const crear = useCrearPlan();
@@ -132,6 +139,30 @@ function NuevoPlan({ redId, onCreado, onCancelar }: { redId: number; onCreado: (
   // Por defecto, las primeras sugerencias quedan marcadas
   const marcados = elegidos ?? lista.slice(0, SUGERIDOS_POR_DEFECTO).map((s) => s.nodo_id);
   const manuales = marcados.filter((n) => !lista.some((s) => s.nodo_id === n));
+
+  // Vista previa en el mapa: las sugerencias, y las elegidas (y las agregadas a
+  // mano) con el número que tendrán en el plan, la tabla y el PDF (el orden de
+  // la lista que se envía).
+  const clavePrevia = `${lista.map((s) => s.nodo_id).join(",")}|${marcados.join(",")}|${nodos.length}`;
+  useEffect(() => {
+    const ubic = new Map(nodos.map((n) => [n.id, n]));
+    const puntos: PuntoMapa[] = [
+      ...marcados.map((id, i) => {
+        const s = lista.find((x) => x.nodo_id === id);
+        const n = ubic.get(id);
+        return { nodo_id: id, numero: i + 1, lat: s?.lat ?? n?.lat ?? null, lon: s?.lon ?? n?.lon ?? null };
+      }),
+      ...lista
+        .filter((s) => !marcados.includes(s.nodo_id))
+        .map((s) => ({ nodo_id: s.nodo_id, numero: null, lat: s.lat, lon: s.lon })),
+    ];
+    onVistaPrevia(puntos);
+    // Solo cuando cambia lo que se ve (marcados se recalcula en cada render)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clavePrevia]);
+  // Al cancelar o crear, la vista previa desaparece del mapa
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => onVistaPrevia(null), []);
 
   const alternar = (id: string) =>
     setElegidos(marcados.includes(id) ? marcados.filter((n) => n !== id) : [...marcados, id]);
@@ -154,7 +185,7 @@ function NuevoPlan({ redId, onCreado, onCancelar }: { redId: number; onCreado: (
     if (!fecha) return setError("Indique la fecha y hora prevista de la visita.");
     if (marcados.length === 0) return setError("Elija al menos un punto.");
     crear.mutate(
-      { red_id: redId, nombre: nombre.trim(), fecha_visita: aIsoColombia(fecha), notas: notas.trim() || undefined, nodos: marcados },
+      { red_id: redId, nombre: nombre.trim(), fecha_visita: isoDesdeLocalColombia(fecha), notas: notas.trim() || undefined, nodos: marcados },
       { onSuccess: (d) => onCreado(d.id) }
     );
   };
@@ -193,6 +224,10 @@ function NuevoPlan({ redId, onCreado, onCancelar }: { redId: number; onCreado: (
               <label className="flex min-h-[44px] cursor-pointer items-start gap-3 py-2">
                 <input type="checkbox" className="mt-1 h-5 w-5 accent-current" checked={marcados.includes(s.nodo_id)}
                        onChange={() => alternar(s.nodo_id)} aria-label={`Incluir ${s.nodo_id}`} />
+                {/* El mismo número que tendrá en el mapa, la tabla y el PDF */}
+                <span className="metric-value mt-0.5 w-7 shrink-0 text-right text-fg-muted" data-testid="numero-previo">
+                  {marcados.includes(s.nodo_id) ? marcados.indexOf(s.nodo_id) + 1 : ""}
+                </span>
                 <span className="min-w-0">
                   <span className="font-mono text-[15px]">{s.nodo_id}</span>
                   <span className="ml-2 text-[13px] text-fg-subtle">{nivelTxt(s.nivel)}</span>
@@ -268,7 +303,7 @@ function FilaPunto({ p, editable, planId }: { p: PuntoPlan; editable: boolean; p
           </span>
         )}
       </td>
-      <td className="max-w-[300px] py-2 pr-2"><Motivos motivos={p.motivos} /></td>
+      <td className="max-w-[240px] py-2 pr-2"><Motivos motivos={p.motivos} /></td>
       <td className="py-2 pr-2" data-testid="lectura-punto">
         {p.lectura ? (
           <span className="metric-value">
@@ -445,7 +480,7 @@ function Detalle({ planId, editable }: { planId: number; editable: boolean }) {
       </p>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[900px] text-left text-[15px]">
+        <table className="w-full min-w-[780px] text-left text-[15px]">
           <thead className="text-[13px] text-fg-muted">
             <tr>
               <th className="py-1.5 font-semibold">#</th>
@@ -526,11 +561,14 @@ export default function VisitasPanel({
   redNombre,
   seleccion,
   onSeleccion,
+  onVistaPrevia,
 }: {
   redId: number | null;
   redNombre: string | null;
   seleccion: number | null;
   onSeleccion: (id: number | null) => void;
+  /** Puntos de un plan nuevo para el mapa, antes de crearlo (`null` al salir). */
+  onVistaPrevia: (puntos: PuntoMapa[] | null) => void;
 }) {
   const { data: usuario } = useUsuarioActual();
   const editable = puede(usuario, ROLES_EDICION);
@@ -541,7 +579,7 @@ export default function VisitasPanel({
   const setCreando = (si: boolean) => setCreandoEn(si ? redId : null);
 
   return (
-    <ModulePanel title="Visitas de campo" width={1020}>
+    <ModulePanel title="Visitas de campo" width={ANCHO_PANEL_VISITAS}>
       <div className="flex flex-col gap-3 text-[15px]">
         <p className="text-[13px] text-fg-muted">
           Red: <span className="font-semibold text-fg">{redNombre ?? "Sin red"}</span>. La oficina prepara la visita;
@@ -550,7 +588,7 @@ export default function VisitasPanel({
         {redId == null ? (
           <Cargando texto="Cargando redes…" />
         ) : creando ? (
-          <NuevoPlan redId={redId} onCancelar={() => setCreando(false)}
+          <NuevoPlan redId={redId} onCancelar={() => setCreando(false)} onVistaPrevia={onVistaPrevia}
                      onCreado={(id) => { setCreando(false); onSeleccion(id); }} />
         ) : (
           <>

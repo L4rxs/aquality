@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { hoyColombia } from "@/lib/format";
 
 type ScenarioState = {
   // Escenario en curso y sus resultados de simulación hidráulica
@@ -33,7 +34,7 @@ export const useScenarioStore = create<ScenarioState>()(
       isDeltaActive: false,
       
       // Fecha por defecto: hoy
-      simulationDate: new Date().toLocaleDateString("en-CA"), // fecha local (YYYY-MM-DD), no UTC
+      simulationDate: hoyColombia(), // fecha de Colombia (YYYY-MM-DD), no UTC ni la del equipo
       simulationHour: 720, // 12:00 PM (en minutos)
 
       setActiveScenarioId: (id) => set({ activeScenarioId: id }),

@@ -28,6 +28,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 from api.deps import get_db
 from api.core.security import get_current_user, require_role
+from api.services.estado_presion import estado_presion_red
 from api.services.normativo import ServicioNormativo
 
 logger = logging.getLogger(__name__)
@@ -184,6 +185,23 @@ def umbrales_presion(
     normativo = ServicioNormativo(db)
     return {"red_id": red_id, **normativo.umbrales_presion_red(red_id),
             "validacion": normativo.umbrales_validacion()}
+
+
+@router.get("/estado-presion", response_model=dict)
+def estado_presion(
+    red_id: int = Query(..., ge=1),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),
+):
+    """
+    Estado de presión de la red según la última simulación (paso 0 de F9): las
+    alertas agrupadas vigentes de F5 con su conteo y sus nodos, y los umbrales
+    de `audit_rules`. Es la única fuente del panel de `/mapa`, del contador de
+    la barra superior y de los ■/▲ de presión en el mapa.
+    """
+    if not db.execute(text("SELECT 1 FROM municipios WHERE id = :id"), {"id": red_id}).first():
+        raise HTTPException(status_code=404, detail="Red no encontrada")
+    return estado_presion_red(db, red_id)
 
 
 @router.get("/nodos/{nodo_id}/serie", response_model=dict)

@@ -5,16 +5,14 @@ import { Play, Pause, SkipBack, SkipForward } from "lucide-react";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useMapStore } from "@/store/mapStore";
 import { useAnomalias } from "@/hooks/useAnomalias";
+import { hoyColombia, partesColombia } from "@/lib/format";
 
 const MINUTOS_DIA = 1440;
 const PASO_REPRODUCCION_MIN = 10;
 const INTERVALO_REPRODUCCION_MS = 400;
 
-const hoyLocal = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD en hora local
-const minutosAhora = () => {
-  const d = new Date();
-  return d.getHours() * 60 + d.getMinutes();
-};
+const hoyLocal = () => hoyColombia(); // YYYY-MM-DD en hora de Colombia
+const minutosAhora = () => partesColombia(new Date()).minuto;
 
 const hhmm = (minutos: number) => {
   const m = Math.min(MINUTOS_DIA, Math.max(0, Math.round(minutos)));
@@ -53,13 +51,13 @@ export default function MapTimeline() {
     if (!anomalias) return [];
     return anomalias
       .map((a) => {
-        const d = new Date(a.creada_en);
+        const { fecha, minuto } = partesColombia(a.creada_en);
         return {
           id: a.id,
           severidad: a.severidad,
-          fecha: d.toLocaleDateString("en-CA"),
-          minuto: d.getHours() * 60 + d.getMinutes(),
-          titulo: `${hhmm(d.getHours() * 60 + d.getMinutes())} · ${a.nodo_id}`,
+          fecha,
+          minuto,
+          titulo: `${hhmm(minuto)} · ${a.nodo_id}`,
         };
       })
       .filter((m) => m.fecha === simulationDate);

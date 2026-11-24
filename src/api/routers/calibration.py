@@ -38,7 +38,7 @@ import io
 import logging
 import os
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 import pandas as pd
@@ -50,6 +50,7 @@ from sqlalchemy.orm import Session
 
 from api.deps import get_db
 from api.core import bitacora
+from api.core.horario import iso_utc
 from api.core.security import get_current_user, require_role
 
 logger = logging.getLogger(__name__)
@@ -347,7 +348,8 @@ def _f(v):
 
 
 def _iso(v):
-    return v.isoformat() if v is not None and hasattr(v, "isoformat") else v
+    # Varias columnas de calibración son TIMESTAMP sin zona en UTC: siempre con desfase
+    return iso_utc(v)
 
 
 def _sha_activo(codigo: str) -> Optional[str]:
@@ -606,7 +608,7 @@ def versiones_modelo(
         activo = {
             "archivo": os.path.basename(ruta),
             "sha256": sha256_archivo(ruta),
-            "modificado_en": datetime.fromtimestamp(os.path.getmtime(ruta)).astimezone().isoformat(),
+            "modificado_en": datetime.fromtimestamp(os.path.getmtime(ruta), tz=timezone.utc).isoformat(),
             "tamano_bytes": os.path.getsize(ruta),
         }
 

@@ -12,7 +12,6 @@ Integridad:
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime, timezone
 from typing import Dict, List
 
 from reportlab.graphics.barcode.qr import QrCodeWidget
@@ -23,6 +22,8 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import (KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table,
                                 TableStyle)
+
+from api.core.horario import fmt_colombia
 
 VEREDICTO_TXT = {
     "APROBADO": "APROBADO",
@@ -100,7 +101,7 @@ def generar_pdf(ruta_pdf: str, datos: Dict) -> None:
     pr, run, res = datos["proyecto"], datos["run"], datos["resultado"]
     ver = res["veredicto"]
     color_ver = ALARMA if ver == "RECHAZADO" else (ADVERT if ver == "APROBADO_CON_OBSERVACIONES" else colors.black)
-    gen = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M %Z")
+    gen = fmt_colombia(formato="%Y-%m-%d %H:%M") + " (hora de Colombia)"
 
     doc = SimpleDocTemplate(ruta_pdf, pagesize=letter, leftMargin=2 * cm, rightMargin=2 * cm,
                             topMargin=1.8 * cm, bottomMargin=1.8 * cm,

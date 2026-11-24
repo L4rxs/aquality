@@ -789,6 +789,17 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Pendiente o hallazgos: …
 ```
 
+### Verificación de F6 + F12 en el PC del usuario — 24-nov-2026 — sobre `fase/F12-visitas-campo` (sin commit; correcciones en el paso 0 de F9)
+- Entorno: Windows + WSL2 + Docker Desktop (VM con 3,8 GiB de RAM), con el mapa base real de CARTO.
+- **OK:** `init` en 0 a la primera y humo 13/13; cierre de `P_MATRIZ_02` con ■ 14 sin servicio y ▲ 2 que empeoran; comparación de calibración (no aprobada); plan de 15 puntos con motivos y PDF; `/visita` en un iPhone 13 sin sesión; leyenda de confianza con los umbrales nuevos; `/accesos` como admin.
+- **FALLAS** (corregidas en el paso 0 de F9, ver su entrada):
+  - ALTA: capas del mapa intermitentes en `/watermain`, `/calibracion` y `/visitas` (red completa solo en 4 de 6 sesiones, a veces sin ■/▲); en `/calibracion` la red tapaba los nodos ajustados; unas 700 peticiones fallidas `ERR_INSUFFICIENT_RESOURCES` en las sesiones.
+  - MEDIA: la hora de la calibración salía 5 h adelantada (16:57 en vez de 11:57): una hora UTC presentada como local.
+  - MEDIA: `/mapa` se contradecía: 0 nodos bajo 15 mca y "Sin alarmas" con una alerta vigente de 3 a 5 mca.
+  - MEDIA: `/visitas` no encuadraba el mapa en los puntos, no los numeraba como la tabla y el PDF, no mostraba las sugerencias antes de crear el plan y dejaba poco mapa a 1920 px y en portátiles.
+  - BAJA: los motivos decían "sin banda Monte Carlo" en puntos que mostraban su banda.
+  - BAJA: PDF del plan con "Por qué se mide" a 6,5 pt y texto repetido, y nombres de nodo partidos (`BQ_SANTA_TERES/A`).
+
 ### F12 — 24-nov-2026 — `fase/F12-visitas-campo` — `0bdee50`
 - Hecho (desde F6 `e707bc0`, sin reutilizar otras ramas; nombres nuevos con `red`, nada nuevo con `municipio`):
   - **`sql/027_planes_visita.sql`** (en el `init`, el compose de desarrollo y `run-migrations.sh`): `planes_visita` (red, nombre, fecha y hora prevista, estado abierto/cerrado, simulación a la hora de la visita con su huella del modelo, confianza inicial y resumen de cierre), `planes_visita_puntos` (nodo, origen sugerido/manual, **motivos**, acceso, instrumento, nivel inicial, presión esperada y banda), `planes_visita_enlaces` (solo el **SHA-256** del token, vencimiento, revocación, usos) y `mediciones_campo.plan_visita_id`. `red_id` referencia `municipios(id)` hasta F13.

@@ -1,15 +1,53 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import type maplibregl from "maplibre-gl";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { MAP_COLORS } from "@/lib/maplibre/styles";
+import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
 import { useAuditoriaMapa, type Hallazgo, type Severidad } from "./store";
 
 const SRC = "auditoria-red";
-const L_TUBOS = "auditoria-tubos";
-const L_NODOS = "auditoria-nodos";
-const L_FORMAS = "auditoria-formas";
+const COLOR_ESTADO = [
+  "match", ["get", "estado"],
+  "incumple", MAP_COLORS.alarm,
+  "advertencia", MAP_COLORS.warning,
+  MAP_COLORS.pipeHover,
+];
+
+// Tramos y nodos que cumplen en "resultados"; ■/▲ en "símbolos", siempre
+// encima (ver lib/maplibre/capas.ts).
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const CAPAS: CapaEnGrupo[] = [
+  {
+    grupo: "resultados",
+    spec: {
+      id: "auditoria-tubos", type: "line", source: SRC, filter: ["==", ["geometry-type"], "LineString"],
+      paint: { "line-color": COLOR_ESTADO as any, "line-width": ["case", ["==", ["get", "estado"], "cumple"], 2.5, 4] },
+      layout: { "line-cap": "round", "line-join": "round" },
+    },
+  },
+  {
+    grupo: "resultados",
+    spec: {
+      id: "auditoria-nodos", type: "circle", source: SRC,
+      filter: ["all", ["==", ["geometry-type"], "Point"], ["==", ["get", "estado"], "cumple"]],
+      paint: { "circle-radius": 4, "circle-color": MAP_COLORS.pipeHover, "circle-stroke-color": MAP_COLORS.base, "circle-stroke-width": 1 },
+    },
+  },
+  {
+    grupo: "simbolos",
+    spec: {
+      id: "auditoria-formas", type: "symbol", source: SRC,
+      filter: ["all", ["==", ["geometry-type"], "Point"], ["!=", ["get", "estado"], "cumple"]],
+      layout: {
+        "icon-image": ["case", ["==", ["get", "estado"], "incumple"], "square-sdf", "triangle-sdf"],
+        "icon-size": 0.45, "icon-allow-overlap": true, "icon-ignore-placement": true,
+      },
+      paint: { "icon-color": COLOR_ESTADO as any, "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1 },
+    },
+  },
+];
+/* eslint-enable @typescript-eslint/no-explicit-any */
 const PESO: Record<Severidad, number> = { incumple: 3, advertencia: 2, informativo: 1 };
 
 /**
@@ -24,7 +62,7 @@ export default function HallazgosLayer() {
   const visibles = useAuditoriaMapa((s) => s.severidadesVisibles);
   const activo = useAuditoriaMapa((s) => s.hallazgoActivo);
 
-  const datos = useMemo(() => {
+  const datos = useMemo<GeoJSON.FeatureCollection | null>(() => {
     if (!red) return null;
     const peor = new Map<string, Hallazgo>();
     for (const h of hallazgos) {
@@ -33,7 +71,7 @@ export default function HallazgosLayer() {
       if (!prev || PESO[h.severidad] > PESO[prev.severidad]) peor.set(h.elemento_id, h);
     }
     return {
-      type: "FeatureCollection" as const,
+      type: "FeatureCollection",
       features: red.features.map((f) => {
         const h = peor.get(f.properties.id);
         return {
@@ -48,62 +86,7 @@ export default function HallazgosLayer() {
     };
   }, [red, hallazgos, visibles]);
 
-  useEffect(() => {
-    const map = mapInstance;
-    if (!map) return;
-    const limpiar = () => {
-      if (!map.style) return;
-      for (const l of [L_FORMAS, L_NODOS, L_TUBOS]) if (map.getLayer(l)) map.removeLayer(l);
-      if (map.getSource(SRC)) map.removeSource(SRC);
-    };
-    if (!datos) {
-      limpiar();
-      return;
-    }
-    const color = [
-      "match", ["get", "estado"],
-      "incumple", MAP_COLORS.alarm,
-      "advertencia", MAP_COLORS.warning,
-      MAP_COLORS.pipeHover,
-    ];
-    const aplicar = () => {
-      if (!map.isStyleLoaded()) return;
-      const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
-      if (src) {
-        src.setData(datos);
-      } else {
-        map.addSource(SRC, { type: "geojson", data: datos });
-        map.addLayer({
-          id: L_TUBOS, type: "line", source: SRC, filter: ["==", ["geometry-type"], "LineString"],
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          paint: { "line-color": color as any, "line-width": ["case", ["==", ["get", "estado"], "cumple"], 2.5, 4] },
-          layout: { "line-cap": "round", "line-join": "round" },
-        });
-        map.addLayer({
-          id: L_NODOS, type: "circle", source: SRC,
-          filter: ["all", ["==", ["geometry-type"], "Point"], ["==", ["get", "estado"], "cumple"]],
-          paint: { "circle-radius": 4, "circle-color": MAP_COLORS.pipeHover, "circle-stroke-color": MAP_COLORS.base, "circle-stroke-width": 1 },
-        });
-      }
-      if (!map.getLayer(L_FORMAS) && map.hasImage("square-sdf") && map.hasImage("triangle-sdf")) {
-        map.addLayer({
-          id: L_FORMAS, type: "symbol", source: SRC,
-          filter: ["all", ["==", ["geometry-type"], "Point"], ["!=", ["get", "estado"], "cumple"]],
-          layout: {
-            "icon-image": ["case", ["==", ["get", "estado"], "incumple"], "square-sdf", "triangle-sdf"],
-            "icon-size": 0.45, "icon-allow-overlap": true, "icon-ignore-placement": true,
-          },
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          paint: { "icon-color": color as any, "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1 },
-        });
-      }
-    };
-    aplicar();
-    map.on("styledata", aplicar);
-    return () => {
-      map.off("styledata", aplicar);
-    };
-  }, [mapInstance, datos]);
+  useCapaGeoJSON(mapInstance, { fuente: SRC, datos, capas: CAPAS });
 
   // Encuadrar la red auditada al cargarla
   useEffect(() => {
@@ -126,16 +109,6 @@ export default function HallazgosLayer() {
       mapInstance.flyTo({ center: [activo.lon, activo.lat], zoom: 17, duration: 900 });
     }
   }, [mapInstance, activo]);
-
-  // Retirar capas al salir de /auditoria
-  useEffect(() => {
-    const map = mapInstance;
-    return () => {
-      if (!map || !map.style) return;
-      for (const l of [L_FORMAS, L_NODOS, L_TUBOS]) if (map.getLayer(l)) map.removeLayer(l);
-      if (map.getSource(SRC)) map.removeSource(SRC);
-    };
-  }, [mapInstance]);
 
   return null;
 }

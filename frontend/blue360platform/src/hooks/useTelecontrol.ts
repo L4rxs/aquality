@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { describeApiError } from "@/lib/api/errors";
 import { toast } from "sonner";
+import { fmtDateTime } from "@/lib/format";
 
 // ──────────────────────────────────────────────────────────────────────
 // TELE-CONTROL VIRTUAL — datos 100 % reales (Semana 1, auditoría R4)
@@ -183,9 +184,7 @@ export function useTelecontrol(municipioId: number | null, municipioCodigo: stri
       id: `CMD-${c.id}`,
       comandoId: c.id,
       timestamp: c.creado_en
-        ? new Date(c.creado_en).toLocaleString("es-CO", {
-            hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit",
-          })
+        ? fmtDateTime(c.creado_en)
         : "—",
       dispositivoId: c.valvula_id,
       tipoDispositivo: tipos.get(c.valvula_id) ?? null,

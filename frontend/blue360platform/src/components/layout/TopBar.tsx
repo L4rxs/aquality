@@ -9,10 +9,12 @@ import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useAnomalias } from "@/hooks/useAnomalias";
+import { useEstadoPresion } from "@/hooks/useEstadoPresion";
 import { useRedes } from "@/hooks/useRedes";
 import { useUsuarioActual } from "@/hooks/useUsuarioActual";
 import { cerrarSesion } from "@/lib/api/client";
 import AqualityLogo from "@/components/brand/AqualityLogo";
+import { instanteColombia } from "@/lib/format";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -75,18 +77,22 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
   const redActiva = listaRedes.find((r) => r.id === networkId);
 
   const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
+  const { data: estadoPresion } = useEstadoPresion(selectedNetworkId);
 
   // Alarmas vigentes a la hora de simulación, separadas por severidad
   const conteo = useMemo(() => {
     const result = { critical: 0, warning: 0, info: 0 };
-    if (!anomalias) return result;
-    const simTime = new Date(`${simulationDate}T00:00:00`);
-    simTime.setMinutes(simTime.getMinutes() + simulationHour);
-    for (const a of anomalias) {
+    const simTime = instanteColombia(simulationDate, simulationHour);
+    for (const a of anomalias ?? []) {
       if (new Date(a.creada_en) <= simTime) result[a.severidad] += 1;
     }
+    // Paso 0 de F9: las alertas de presión de la última simulación cuentan con
+    // la misma forma que en el mapa (■ bajo la mínima, ▲ sobre la máxima).
+    for (const a of estadoPresion?.alertas ?? []) {
+      result[a.tipo === "presion_baja" ? "critical" : "warning"] += 1;
+    }
     return result;
-  }, [anomalias, simulationDate, simulationHour]);
+  }, [anomalias, estadoPresion, simulationDate, simulationHour]);
 
   useEffect(() => {
     setAlarmCount(conteo.critical + conteo.warning + conteo.info);
@@ -196,9 +202,9 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
       <div data-testid="status-bar" className="flex shrink-0 items-center gap-2.5">
         {conteo.critical > 0 && (
           <Link
-            href="/stumpy"
+            href="/mapa"
             className="inline-flex h-9 items-center gap-1.5 rounded-md bg-status-alarm px-3 font-bold text-surface-base"
-            aria-label={`${conteo.critical} alarmas críticas. Ver anomalías`}
+            aria-label={`${conteo.critical} alarmas críticas. Ver en el mapa`}
           >
             <span aria-hidden>■</span>
             <span className="tabular-nums">{conteo.critical}</span>
@@ -206,9 +212,9 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
         )}
         {conteo.warning > 0 && (
           <Link
-            href="/stumpy"
+            href="/mapa"
             className="inline-flex h-9 items-center gap-1.5 rounded-md border border-status-warning px-3 font-semibold text-status-warning"
-            aria-label={`${conteo.warning} advertencias. Ver anomalías`}
+            aria-label={`${conteo.warning} advertencias. Ver en el mapa`}
           >
             <span aria-hidden>▲</span>
             <span className="tabular-nums">{conteo.warning}</span>

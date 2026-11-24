@@ -16,6 +16,7 @@ import { CanvasRenderer } from "echarts/renderers";
 import { Activity, AlertTriangle, CheckCircle, TrendingUp, HelpCircle } from "lucide-react";
 import { toast } from "sonner";
 import { CHART_THEME } from "@/lib/echarts/theme";
+import { fmtDiaMes, fmtFechaHoraCompleta } from "@/lib/format";
 
 // Registrar componentes ECharts Canvas (R5: CanvasRenderer obligatorio, aceleración GPU)
 echarts.use([GridComponent, TooltipComponent, BarChart, LineChart, CanvasRenderer]);
@@ -156,8 +157,7 @@ export default function BalanceDashboard() {
 
     const reversedHist = [...balance.historico].reverse();
     const fechas = reversedHist.map((h) => {
-      const date = new Date(h.timestamp);
-      return `${date.getDate()}/${date.getMonth() + 1}`;
+      return fmtDiaMes(h.timestamp);
     });
     const iancValores = reversedHist.map((h) => h.ianc_pct);
 
@@ -334,7 +334,7 @@ export default function BalanceDashboard() {
                 Desglose por Sector Hidráulico de Distribución
               </span>
               <span className="text-xs tabular-nums text-fg-muted bg-fg/5 px-2 py-0.5 rounded">
-                Última medición: {new Date(ultimoReg?.timestamp ?? "").toLocaleTimeString("es-CO")}
+                Última medición: {ultimoReg?.timestamp ? fmtFechaHoraCompleta(ultimoReg.timestamp) : "sin registro"}
               </span>
             </div>
             

@@ -1,15 +1,35 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
-import type maplibregl from "maplibre-gl";
+import { useMemo } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { MAP_COLORS } from "@/lib/maplibre/styles";
+import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
 import type { DetalleCalibracion } from "@/hooks/useCalibracion";
 
 const SRC = "calibracion-nodos";
-const L_AJUSTADO = "calibracion-nodos-ajustados";
-const L_LIMITADO = "calibracion-nodos-limitados";
-const CAPAS = [L_LIMITADO, L_AJUSTADO];
+
+// Anillo neutro en "resultados" (encima de la red) y ▲ en "símbolos": el orden
+// no depende de cuándo llegue cada cosa (ver lib/maplibre/capas.ts).
+const CAPAS: CapaEnGrupo[] = [
+  {
+    grupo: "resultados",
+    spec: {
+      id: "calibracion-nodos-ajustados", type: "circle", source: SRC,
+      paint: {
+        "circle-radius": 7, "circle-color": MAP_COLORS.base, "circle-opacity": 0,
+        "circle-stroke-color": MAP_COLORS.selection, "circle-stroke-width": 2.5,
+      },
+    },
+  },
+  {
+    grupo: "simbolos",
+    spec: {
+      id: "calibracion-nodos-limitados", type: "symbol", source: SRC, filter: ["==", ["get", "limitado"], true],
+      layout: { "icon-image": "triangle-sdf", "icon-size": 0.4, "icon-allow-overlap": true, "icon-ignore-placement": true },
+      paint: { "icon-color": MAP_COLORS.warning, "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1 },
+    },
+  },
+];
 
 /**
  * Nodos ajustados por el candidato, en el mapa (DESIGN.md): anillo claro de
@@ -20,71 +40,20 @@ const CAPAS = [L_LIMITADO, L_AJUSTADO];
 export default function CalibracionMapOverlay({ detalle }: { detalle: DetalleCalibracion | null }) {
   const { mapInstance } = useMapInstanceStore();
 
-  const datos = useMemo(() => {
+  const datos = useMemo<GeoJSON.FeatureCollection | null>(() => {
     if (!detalle) return null;
     return {
-      type: "FeatureCollection" as const,
+      type: "FeatureCollection",
       features: detalle.nodos
         .filter((n) => n.lon != null && n.lat != null)
         .map((n) => ({
-          type: "Feature" as const,
-          geometry: { type: "Point" as const, coordinates: [n.lon as number, n.lat as number] },
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [n.lon as number, n.lat as number] },
           properties: { id: n.nodo_id, limitado: n.fue_limitado === true },
         })),
     };
   }, [detalle]);
 
-  useEffect(() => {
-    const map = mapInstance;
-    if (!map) return;
-    const limpiar = () => {
-      if (!map.style) return;
-      for (const l of CAPAS) if (map.getLayer(l)) map.removeLayer(l);
-      if (map.getSource(SRC)) map.removeSource(SRC);
-    };
-    if (!datos) {
-      limpiar();
-      return;
-    }
-    const aplicar = () => {
-      if (!map.isStyleLoaded()) return;
-      const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
-      if (src) {
-        src.setData(datos);
-      } else {
-        map.addSource(SRC, { type: "geojson", data: datos });
-        map.addLayer({
-          id: L_AJUSTADO, type: "circle", source: SRC,
-          paint: {
-            "circle-radius": 7, "circle-color": MAP_COLORS.base, "circle-opacity": 0,
-            "circle-stroke-color": MAP_COLORS.selection, "circle-stroke-width": 2.5,
-          },
-        });
-      }
-      if (!map.getLayer(L_LIMITADO) && map.hasImage("triangle-sdf")) {
-        map.addLayer({
-          id: L_LIMITADO, type: "symbol", source: SRC, filter: ["==", ["get", "limitado"], true],
-          layout: { "icon-image": "triangle-sdf", "icon-size": 0.4, "icon-allow-overlap": true, "icon-ignore-placement": true },
-          paint: { "icon-color": MAP_COLORS.warning, "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1 },
-        });
-      }
-    };
-    aplicar();
-    map.on("styledata", aplicar);
-    return () => {
-      map.off("styledata", aplicar);
-    };
-  }, [mapInstance, datos]);
-
-  // Retirar las capas al salir de /calibracion
-  useEffect(() => {
-    const map = mapInstance;
-    return () => {
-      if (!map || !map.style) return;
-      for (const l of CAPAS) if (map.getLayer(l)) map.removeLayer(l);
-      if (map.getSource(SRC)) map.removeSource(SRC);
-    };
-  }, [mapInstance]);
-
+  useCapaGeoJSON(mapInstance, { fuente: SRC, datos, capas: CAPAS });
   return null;
 }

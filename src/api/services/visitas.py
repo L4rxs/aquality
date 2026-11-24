@@ -475,6 +475,39 @@ def _lecturas(db: Session, plan_id: int) -> Dict[str, Dict]:
     } for r in rows}
 
 
+def motivos_del_punto(motivos: Optional[List[Dict]], banda_min: Optional[float], banda_max: Optional[float],
+                      hora: Optional[int]) -> List[Dict]:
+    """
+    Motivos de un punto tal como se muestran (panel, enlace y PDF).
+
+    Los motivos se guardan al crear el plan, con la banda de `confianza_nodo`
+    (hora pico) si existía. El plan calcula después su propia banda a la hora
+    de la visita. Para que el texto no contradiga la fila (verificación de F12:
+    "sin banda Monte Carlo" junto a una banda), el motivo de confianza sin banda
+    se reescribe con la banda del plan cuando la hay. Además se quitan los
+    textos repetidos, conservando el orden.
+    """
+    salida: List[Dict] = []
+    vistos: set = set()
+    for m in motivos or []:
+        m = dict(m)
+        if (m.get("tipo") == "confianza" and m.get("ancho_banda_mca") is None
+                and banda_min is not None and banda_max is not None):
+            nivel = m.get("nivel")
+            prefijo = NIVEL_TXT.get(int(nivel), f"N{nivel}") if nivel is not None else "Confianza baja"
+            a_la_hora = f" a las {int(hora):02d}:00" if hora is not None else " a la hora de la visita"
+            m["texto"] = (f"{prefijo}: nunca se ha medido; banda Monte Carlo del plan{a_la_hora} de "
+                          f"{_mca(float(banda_max) - float(banda_min))} "
+                          f"(p05 {_mca(banda_min)} – p95 {_mca(banda_max)}).")
+            m["ancho_banda_mca"] = round(float(banda_max) - float(banda_min), 3)
+        texto = (m.get("texto") or "").strip()
+        if texto in vistos:
+            continue
+        vistos.add(texto)
+        salida.append(m)
+    return salida
+
+
 def puntos_plan(db: Session, plan: Dict, vigente: bool, motivo: Optional[str]) -> List[Dict]:
     rows = db.execute(text("""
         SELECT x.*, ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon, c.nivel AS nivel_actual
@@ -486,8 +519,12 @@ def puntos_plan(db: Session, plan: Dict, vigente: bool, motivo: Optional[str]) -
     out = []
     for i, x in enumerate(rows, start=1):
         tiene = vigente and x["presion_esperada_mca"] is not None
+        motivos = motivos_del_punto(
+            x["motivos"], _f(x["banda_min_mca"]) if tiene else None, _f(x["banda_max_mca"]) if tiene else None,
+            plan.get("simulacion_hora"),
+        )
         out.append({
-            "id": x["id"], "numero": i, "nodo_id": x["nodo_id"], "origen": x["origen"], "motivos": x["motivos"],
+            "id": x["id"], "numero": i, "nodo_id": x["nodo_id"], "origen": x["origen"], "motivos": motivos,
             "acceso": x["acceso"], "instrumento": x["instrumento"],
             "lat": _f(x["lat"]), "lon": _f(x["lon"]),
             "presion_esperada_mca": _f(x["presion_esperada_mca"]) if tiene else None,

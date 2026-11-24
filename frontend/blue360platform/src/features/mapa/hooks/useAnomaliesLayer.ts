@@ -10,6 +10,9 @@ import {
   tamanoNodo,
   type UmbralesPresion,
 } from "@/lib/maplibre/styles";
+import { capasListas, EVENTO_RED_LISTA } from "@/lib/maplibre/capas";
+import type { EstadoPresion } from "@/hooks/useEstadoPresion";
+import { instanteColombia } from "@/lib/format";
 
 /**
  * Refleja en el mapa las anomalías vigentes a la hora de simulación.
@@ -23,19 +26,33 @@ import {
 export function useAnomaliesLayer(
   mapInstance: maplibregl.Map | null,
   anomalias: Anomalia[] | undefined,
-  umbrales: UmbralesPresion
+  umbrales: UmbralesPresion,
+  estadoPresion?: EstadoPresion
 ) {
   const { simulationDate, simulationHour } = useScenarioStore();
 
   useEffect(() => {
     if (!mapInstance) return;
 
-    const simTime = new Date(`${simulationDate}T00:00:00`);
-    simTime.setMinutes(simTime.getMinutes() + simulationHour);
+    const simTime = instanteColombia(simulationDate, simulationHour);
     const activas = (anomalias ?? []).filter((a) => new Date(a.creada_en) <= simTime);
 
-    const criticalIds = activas.filter((a) => a.severidad === "critical").map((a) => a.nodo_id);
-    const warningIds = activas.filter((a) => a.severidad === "warning").map((a) => a.nodo_id);
+    // Paso 0 de F9: los nodos de las alertas de presión de la última simulación
+    // (■ bajo la mínima, ▲ sobre la máxima), los mismos que cuenta el panel.
+    // Un nodo en ambas listas queda con la forma más grave.
+    const criticalIds = [
+      ...new Set([
+        ...activas.filter((a) => a.severidad === "critical").map((a) => a.nodo_id),
+        ...(estadoPresion?.bajo_minimo.nodos ?? []).map((n) => n.nodo_id),
+      ]),
+    ];
+    const enCritico = new Set(criticalIds);
+    const warningIds = [
+      ...new Set([
+        ...activas.filter((a) => a.severidad === "warning").map((a) => a.nodo_id),
+        ...(estadoPresion?.sobre_maximo.nodos ?? []).map((n) => n.nodo_id),
+      ]),
+    ].filter((id) => !enCritico.has(id));
 
     // Envuelve la expresión por presión con un "match" por id de nodo anómalo
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -50,7 +67,7 @@ export function useAnomaliesLayer(
     };
 
     const update = () => {
-      if (!mapInstance.isStyleLoaded() || !mapInstance.getLayer("nodos-junction-layer")) return;
+      if (!capasListas(mapInstance) || !mapInstance.getLayer("nodos-junction-layer")) return;
       try {
         mapInstance.setPaintProperty(
           "nodos-junction-layer",
@@ -65,17 +82,18 @@ export function useAnomaliesLayer(
         mapInstance.setLayoutProperty("nodos-junction-layer", "icon-size", tamanoNodo(umbrales));
         mapInstance.setLayoutProperty("nodos-junction-layer", "symbol-sort-key", ordenPorEstado(umbrales));
       } catch (e) {
-        console.warn("[BLUE360] No se pudo aplicar el estado de anomalías al mapa:", e);
+        console.warn("[AQUALITY] No se pudo aplicar el estado de anomalías al mapa:", e);
       }
     };
 
     update();
-    // Tras un cambio de mapa base las capas se recrean: volver a aplicar una vez
-    mapInstance.on("styledata", update);
+    // Tras un cambio de mapa base la red se recrea: volver a aplicar una vez
+    // (antes se aplicaba en cada `styledata`, que también dispara este cambio).
+    mapInstance.on(EVENTO_RED_LISTA, update);
     return () => {
-      mapInstance.off("styledata", update);
+      mapInstance.off(EVENTO_RED_LISTA, update);
     };
-  }, [mapInstance, anomalias, simulationDate, simulationHour, umbrales]);
+  }, [mapInstance, anomalias, estadoPresion, simulationDate, simulationHour, umbrales]);
 
   return null;
 }

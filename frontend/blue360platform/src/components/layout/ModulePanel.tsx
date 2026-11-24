@@ -123,13 +123,16 @@ export default function ModulePanel({
 }
 
 /** Marcador de carga con la forma del panel que va a aparecer. */
-export function ModulePanelSkeleton({ width = 360, offsetLeft = 0 }: { width?: number; offsetLeft?: number }) {
+export function ModulePanelSkeleton({ width = 360, offsetLeft = 0 }: { width?: number | string; offsetLeft?: number }) {
   return (
     <div
       aria-busy="true"
       aria-label="Cargando el módulo"
       className="absolute top-14 bottom-0 z-30 flex flex-col gap-4 border-r border-line bg-surface-card p-4"
-      style={{ left: offsetLeft, width: `min(${width}px, calc(100vw - ${offsetLeft + 360}px))` }}
+      style={{
+        left: offsetLeft,
+        width: typeof width === "number" ? `min(${width}px, calc(100vw - ${offsetLeft + 360}px))` : width,
+      }}
     >
       <div className="h-7 w-2/5 animate-pulse rounded bg-surface-raised" />
       <div className="h-24 animate-pulse rounded bg-surface-raised" />

@@ -1,17 +1,61 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
-import type maplibregl from "maplibre-gl";
+import { useMemo } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { MAP_COLORS } from "@/lib/maplibre/styles";
+import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
 import type { ResultadoCierre } from "@/hooks/useShutdownAnalysis";
 
 const SRC = "cierre-fuente";
-const L_TUBO = "cierre-tubo";
-const L_ELEMENTOS = "cierre-elementos";
-const L_CAIDA = "cierre-nodos-caida";
-const L_FORMAS = "cierre-nodos-formas";
-const CAPAS = [L_FORMAS, L_CAIDA, L_ELEMENTOS, L_TUBO];
+
+// Tubería, elementos y caídas en "resultados" (encima de la red); ■/▲ en
+// "símbolos", siempre encima de todo lo anterior (ver lib/maplibre/capas.ts).
+const CAPAS: CapaEnGrupo[] = [
+  {
+    grupo: "resultados",
+    spec: {
+      id: "cierre-tubo", type: "line", source: SRC, filter: ["==", ["get", "rol"], "tubo"],
+      paint: { "line-color": MAP_COLORS.selection, "line-width": 6, "line-dasharray": [1.5, 1] },
+      layout: { "line-cap": "round" },
+    },
+  },
+  {
+    grupo: "resultados",
+    spec: {
+      id: "cierre-elementos", type: "circle", source: SRC, filter: ["==", ["get", "rol"], "elemento"],
+      paint: {
+        "circle-radius": 7, "circle-color": MAP_COLORS.base,
+        "circle-stroke-color": MAP_COLORS.selection, "circle-stroke-width": 3,
+      },
+    },
+  },
+  {
+    grupo: "resultados",
+    spec: {
+      id: "cierre-nodos-caida", type: "circle", source: SRC,
+      filter: ["all", ["==", ["get", "rol"], "nodo"], ["==", ["get", "estado"], "con_caida"]],
+      paint: {
+        "circle-radius": 4, "circle-color": MAP_COLORS.pipeHover,
+        "circle-stroke-color": MAP_COLORS.base, "circle-stroke-width": 1,
+      },
+    },
+  },
+  {
+    grupo: "simbolos",
+    spec: {
+      id: "cierre-nodos-formas", type: "symbol", source: SRC,
+      filter: ["all", ["==", ["get", "rol"], "nodo"], ["!=", ["get", "estado"], "con_caida"]],
+      layout: {
+        "icon-image": ["case", ["==", ["get", "estado"], "sin_servicio"], "square-sdf", "triangle-sdf"],
+        "icon-size": 0.4, "icon-allow-overlap": true, "icon-ignore-placement": true,
+      },
+      paint: {
+        "icon-color": ["case", ["==", ["get", "estado"], "sin_servicio"], MAP_COLORS.alarm, MAP_COLORS.warning],
+        "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1,
+      },
+    },
+  },
+];
 
 type Props = {
   selectedPipeId: string | null;
@@ -29,7 +73,7 @@ type Props = {
 export default function ShutdownMapOverlay({ selectedPipeId, resultado, tuberiasGeoJSON }: Props) {
   const { mapInstance } = useMapInstanceStore();
 
-  const datos = useMemo(() => {
+  const datos = useMemo<GeoJSON.FeatureCollection | null>(() => {
     if (!selectedPipeId || !tuberiasGeoJSON) return null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const features: any[] = [];
@@ -66,80 +110,10 @@ export default function ShutdownMapOverlay({ selectedPipeId, resultado, tuberias
         });
       }
     }
-    return { type: "FeatureCollection" as const, features };
+    return { type: "FeatureCollection", features };
   }, [selectedPipeId, resultado, tuberiasGeoJSON]);
 
-  useEffect(() => {
-    const map = mapInstance;
-    if (!map) return;
-    const limpiar = () => {
-      if (!map.style) return;
-      for (const l of CAPAS) if (map.getLayer(l)) map.removeLayer(l);
-      if (map.getSource(SRC)) map.removeSource(SRC);
-    };
-    if (!datos) {
-      limpiar();
-      return;
-    }
-    const aplicar = () => {
-      if (!map.isStyleLoaded()) return;
-      const src = map.getSource(SRC) as maplibregl.GeoJSONSource | undefined;
-      if (src) {
-        src.setData(datos);
-      } else {
-        map.addSource(SRC, { type: "geojson", data: datos });
-        map.addLayer({
-          id: L_TUBO, type: "line", source: SRC, filter: ["==", ["get", "rol"], "tubo"],
-          paint: { "line-color": MAP_COLORS.selection, "line-width": 6, "line-dasharray": [1.5, 1] },
-          layout: { "line-cap": "round" },
-        });
-        map.addLayer({
-          id: L_ELEMENTOS, type: "circle", source: SRC, filter: ["==", ["get", "rol"], "elemento"],
-          paint: {
-            "circle-radius": 7, "circle-color": MAP_COLORS.base,
-            "circle-stroke-color": MAP_COLORS.selection, "circle-stroke-width": 3,
-          },
-        });
-        map.addLayer({
-          id: L_CAIDA, type: "circle", source: SRC,
-          filter: ["all", ["==", ["get", "rol"], "nodo"], ["==", ["get", "estado"], "con_caida"]],
-          paint: {
-            "circle-radius": 4, "circle-color": MAP_COLORS.pipeHover,
-            "circle-stroke-color": MAP_COLORS.base, "circle-stroke-width": 1,
-          },
-        });
-      }
-      if (!map.getLayer(L_FORMAS) && map.hasImage("square-sdf") && map.hasImage("triangle-sdf")) {
-        map.addLayer({
-          id: L_FORMAS, type: "symbol", source: SRC,
-          filter: ["all", ["==", ["get", "rol"], "nodo"], ["!=", ["get", "estado"], "con_caida"]],
-          layout: {
-            "icon-image": ["case", ["==", ["get", "estado"], "sin_servicio"], "square-sdf", "triangle-sdf"],
-            "icon-size": 0.4, "icon-allow-overlap": true, "icon-ignore-placement": true,
-          },
-          paint: {
-            "icon-color": ["case", ["==", ["get", "estado"], "sin_servicio"], MAP_COLORS.alarm, MAP_COLORS.warning],
-            "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1,
-          },
-        });
-      }
-    };
-    aplicar();
-    map.on("styledata", aplicar);
-    return () => {
-      map.off("styledata", aplicar);
-    };
-  }, [mapInstance, datos]);
-
-  // Retirar las capas al salir de /watermain
-  useEffect(() => {
-    const map = mapInstance;
-    return () => {
-      if (!map || !map.style) return;
-      for (const l of CAPAS) if (map.getLayer(l)) map.removeLayer(l);
-      if (map.getSource(SRC)) map.removeSource(SRC);
-    };
-  }, [mapInstance]);
+  useCapaGeoJSON(mapInstance, { fuente: SRC, datos, capas: CAPAS });
 
   return null;
 }

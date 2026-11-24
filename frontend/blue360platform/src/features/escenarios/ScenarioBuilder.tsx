@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Play, Sparkles, CheckCircle, HelpCircle, Loader2, XCircle } from "lucide-react";
+import { fmtDateTime } from "@/lib/format";
 
 // Componente principal para construir y simular escenarios What-If — Fase 6 (R13, R23)
 export default function ScenarioBuilder() {
@@ -32,7 +33,7 @@ export default function ScenarioBuilder() {
 
   // Nombre por defecto determinista (fecha/hora local), sin aleatorios
   const nombrePorDefecto = () =>
-    `Escenario ${new Date().toLocaleString("es-CO", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`;
+    `Escenario ${fmtDateTime(new Date().toISOString())}`;
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setNombre(nombrePorDefecto());

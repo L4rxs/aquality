@@ -22,6 +22,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from api.services.auditoria.dictamen import GRIS, LINEA, _num, _t
@@ -34,6 +35,46 @@ NEGRO = colors.HexColor("#16181B")
 
 def _fecha(iso: str) -> str:
     return datetime.fromisoformat(iso).astimezone(ZONA).strftime("%d-%m-%Y %H:%M")
+
+
+# Tamaño de letra de la tabla: 8 pt es lo mínimo cómodo de leer impreso
+# (verificación de F12: la columna "Por qué se mide" iba a 6,5 pt).
+TAM_CELDA = 8.0
+RELLENO_CELDA = 6.0  # padding izquierdo + derecho de ReportLab (3 + 3 pt)
+
+
+def partir_identificador(ident: str, ancho_pt: float, fuente: str = "Helvetica",
+                         tam: float = TAM_CELDA) -> List[str]:
+    """
+    Parte un id de nodo en líneas que caben en `ancho_pt` sin cortar palabras.
+
+    ReportLab parte por la mitad una palabra más ancha que la columna
+    (`BQ_SANTA_TERES` / `A`). Aquí solo se parte después de `_`, `-` o `.`; si
+    un trozo sigue sin caber, se deja entero (la columna se dimensiona para
+    que no pase con los ids reales).
+    """
+    if stringWidth(ident, fuente, tam) <= ancho_pt:
+        return [ident]
+    trozos: List[str] = []
+    actual = ""
+    for c in ident:
+        actual += c
+        if c in "_-.":
+            trozos.append(actual)
+            actual = ""
+    if actual:
+        trozos.append(actual)
+    lineas: List[str] = []
+    linea = ""
+    for t in trozos:
+        if linea and stringWidth(linea + t, fuente, tam) > ancho_pt:
+            lineas.append(linea)
+            linea = t
+        else:
+            linea += t
+    if linea:
+        lineas.append(linea)
+    return lineas
 
 
 def croquis(lineas: List[List[List[float]]], puntos: List[Dict], ancho: float, alto: float) -> Drawing:
@@ -91,7 +132,7 @@ def generar_pdf_plan(plan: Dict, lineas: List[List[List[float]]], enlace: Dict, 
                         spaceAfter=2)
     p = ParagraphStyle("p", parent=est["Normal"], fontName="Helvetica", fontSize=8.5, leading=11)
     peq = ParagraphStyle("peq", parent=p, fontSize=7, leading=9, textColor=GRIS)
-    celda = ParagraphStyle("celda", parent=p, fontSize=7.5, leading=9)
+    celda = ParagraphStyle("celda", parent=p, fontSize=TAM_CELDA, leading=TAM_CELDA + 1.6)
     el = []
     sim = plan["simulacion"]
     el.append(Paragraph(_t(f"Plan de visita de campo: {plan['nombre']}"), h1))
@@ -120,32 +161,38 @@ def generar_pdf_plan(plan: Dict, lineas: List[List[List[float]]], enlace: Dict, 
     filas = [[Paragraph(_t(c), cab) for c in (
         "#", "Nodo", "Coordenadas (lat, lon)", "Acceso", "Presión esperada", "Banda p05-p95 (mca)",
         "Instrumento", "Lectura (mca)", "Hora de la lectura", "Por qué se mide")]]
+    # Ancho de cada columna (cm). La de "Por qué se mide" es la más ancha: el
+    # texto completo, sin recortes, a 8 pt, un motivo por línea. Ningún
+    # encabezado es más ancho que su columna (ReportLab partiría la palabra).
+    anchos = [0.7, 3.4, 2.5, 2.5, 2.0, 1.8, 2.2, 2.0, 1.7, 8.1]
+    ancho_nodo = anchos[1] * cm - RELLENO_CELDA
     for x in plan["puntos"]:
         if x["presion_esperada_mca"] is not None:
             esperada = f"{_num(x['presion_esperada_mca'], 1)} mca"
             banda = f"{_num(x['banda_min_mca'], 1)} - {_num(x['banda_max_mca'], 1)}"
         else:
             esperada, banda = SIN_SIMULACION, "-"
-        coord = f"{x['lat']:.6f}, {x['lon']:.6f}" if x["lat"] is not None else "Sin ubicación"
-        motivo = "; ".join(m.get("texto", "") for m in (x["motivos"] or [])) or "Agregado a mano"
+        coord = f"{x['lat']:.6f},<br/>{x['lon']:.6f}" if x["lat"] is not None else "Sin ubicación"
+        # Motivos ya sin repetidos y coherentes con la banda de la fila
+        # (services.visitas.motivos_del_punto); se imprimen completos.
+        motivo = "<br/>".join(_t(m.get("texto", "")) for m in (x["motivos"] or [])) or "Agregado a mano"
+        nodo = "<br/>".join(_t(ln) for ln in partir_identificador(x["nodo_id"], ancho_nodo))
         filas.append([
-            str(x["numero"]), Paragraph(_t(x["nodo_id"]), celda), Paragraph(_t(coord), celda),
+            str(x["numero"]), Paragraph(nodo, celda), Paragraph(coord, celda),
             Paragraph(_t(x["acceso"] or "Sin indicación"), celda), Paragraph(_t(esperada), celda),
             Paragraph(_t(banda), celda), Paragraph(_t(x["instrumento"]), celda), "", "",
-            Paragraph(_t(motivo[:260]), ParagraphStyle("m", parent=celda, fontSize=6.5, leading=8)),
+            Paragraph(motivo, celda),
         ])
-    anchos = [0.7, 3.0, 3.1, 3.2, 2.1, 2.1, 2.2, 2.3, 1.6, 6.6]
     tabla = Table(filas, colWidths=[a * cm for a in anchos], repeatRows=1)
     tabla.setStyle(TableStyle([
-        ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 7.5),
-        ("FONT", (0, 1), (-1, -1), "Helvetica", 7.5),
+        ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", TAM_CELDA),
+        ("FONT", (0, 1), (-1, -1), "Helvetica", TAM_CELDA),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINEA),
         ("BOX", (7, 1), (8, -1), 0.6, GRIS),
         ("INNERGRID", (7, 1), (8, -1), 0.4, GRIS),
-        ("ROWHEIGHT", (0, 1), (-1, -1), 0.95 * cm),
-        ("TOPPADDING", (0, 0), (-1, -1), 2),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
     el.append(tabla)
     el.append(Spacer(1, 10))

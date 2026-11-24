@@ -13,10 +13,9 @@ import {
   LegendComponent,
 } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
 import { HistoricoPoint, PrediccionPoint } from "@/hooks/useForecast";
 import { CHART_THEME } from "@/lib/echarts/theme";
+import { fmtDateTime, fmtDiaMes } from "@/lib/format";
 
 // Registrar componentes para cumplir estrictamente con la regla R5 (Canvas Renderer)
 echarts.use([
@@ -151,8 +150,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
 
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           params.forEach((item: any) => {
-            const date = new Date(item.value[0]);
-            timestamp = format(date, "dd MMM, HH:mm", { locale: es });
+            timestamp = fmtDateTime(new Date(item.value[0]).toISOString());
 
             if (item.seriesName === "Demanda simulada (48 h)") {
               histVal = `<b>${item.value[1].toFixed(2)} L/s</b>`;
@@ -201,7 +199,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           fontSize: 12,
           fontFamily: "var(--font-sans)",
           formatter: (value: number) => {
-            return format(new Date(value), "dd MMM");
+            return fmtDiaMes(value);
           },
         },
         splitLine: {

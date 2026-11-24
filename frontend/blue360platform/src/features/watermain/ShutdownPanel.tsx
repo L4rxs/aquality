@@ -8,6 +8,7 @@ import type { ResultadoCierre, TuberiaCierre } from "@/hooks/useShutdownAnalysis
 import type { FaseCierre } from "@/hooks/useShutdownAnalysis";
 import { FileText } from "lucide-react";
 import { toast } from "sonner";
+import { fmtFechaHoraCompleta, selloColombia } from "@/lib/format";
 
 type ShutdownPanelProps = {
   /** Red sobre la que se analiza (la de la barra superior); null mientras carga */
@@ -57,8 +58,7 @@ export default function ShutdownPanel({
   const imprimirOrden = () => {
     if (!selectedPipeId || !resultado) return;
     const ahora = new Date();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const id = `BORRADOR-${ahora.getFullYear()}${pad(ahora.getMonth() + 1)}${pad(ahora.getDate())}-${pad(ahora.getHours())}${pad(ahora.getMinutes())}-${selectedPipeId}`;
+    const id = `BORRADOR-${selloColombia(ahora)}-${selectedPipeId}`;
     const ventana = window.open("", "_blank");
     if (!ventana) {
       toast.error("Habilite las ventanas emergentes para imprimir el borrador.");
@@ -96,7 +96,7 @@ export default function ShutdownPanel({
 table{border-collapse:collapse;width:100%}td,th{border:1px solid;padding:4px;text-align:left}.firmas{display:flex;justify-content:space-between;margin-top:48px}
 .firmas div{border-top:1px solid;width:200px;text-align:center;padding-top:6px}</style></head><body>
 <h1>Borrador de orden de trabajo ${escapar(id)}</h1>
-<p>Red: ${escapar(resultado.red.nombre)} · Tubería: <strong>${escapar(selectedPipeId)}</strong> · ${escapar(ahora.toLocaleString())}</p>
+<p>Red: ${escapar(resultado.red.nombre)} · Tubería: <strong>${escapar(selectedPipeId)}</strong> · ${escapar(fmtFechaHoraCompleta(ahora))} (hora de Colombia)</p>
 <h2>Qué se cierra</h2><p>${escapar(aislamiento.mensaje)}</p><ul>${elementos}</ul>
 <h2>Impacto simulado (${escapar(resultado.simulacion.motor)}, ${resumen.total_nodos} de ${resumen.nodos_en_modelo} nodos)</h2>
 <p>Sin servicio: ${resumen.por_estado.sin_servicio} nodos · Bajo el mínimo: ${

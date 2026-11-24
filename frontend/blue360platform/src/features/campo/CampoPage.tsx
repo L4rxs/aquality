@@ -18,7 +18,7 @@ import {
   type ResultadoPuntual,
 } from "@/hooks/useCampo";
 import { describeApiError } from "@/lib/api/errors";
-import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
+import { fmtDateTime, fmtInt, fmtNum, isoDesdeLocalColombia, localColombia } from "@/lib/format";
 import { semaforoDelta } from "@/lib/maplibre/styles";
 import { useUmbralesValidacion } from "@/hooks/useUmbralesPresion";
 import { usePlan, usePlanes, type DetallePlan } from "@/hooks/useVisitas";
@@ -63,11 +63,9 @@ function parseNum(txt: string): number | null {
   return txt.trim() !== "" && Number.isFinite(v) ? v : null;
 }
 
+/** Ahora en hora de Colombia, para el campo de fecha y hora de la lectura. */
 function ahoraLocal(): string {
-  const d = new Date();
-  d.setSeconds(0, 0);
-  const off = d.getTimezoneOffset();
-  return new Date(d.getTime() - off * 60000).toISOString().slice(0, 16);
+  return localColombia(new Date());
 }
 
 /** Δ medido − simulado con su semáforo (umbrales de audit_rules, F6). */
@@ -386,7 +384,7 @@ export default function CampoPage() {
       if (!fecha) return setErrorForm("Indique fecha y hora de la lectura.");
       puntual.mutate({
         municipio_id: municipioId, ...ubicacion, presion: valor, unidad,
-        fecha_hora: new Date(fecha).toISOString(), instrumento_codigo: instrumento.trim(),
+        fecha_hora: isoDesdeLocalColombia(fecha), instrumento_codigo: instrumento.trim(),
         observaciones: obs.trim() || undefined,
         ...(planId != null ? { plan_visita_id: planId } : {}),
       });
@@ -485,7 +483,7 @@ export default function CampoPage() {
                 </div>
               </div>
               <div>
-                <label htmlFor="campo-fecha" className={etiqueta}>Fecha y hora de la lectura</label>
+                <label htmlFor="campo-fecha" className={etiqueta}>Fecha y hora de la lectura (hora de Colombia)</label>
                 <input id="campo-fecha" type="datetime-local" className={campo} value={fecha} onChange={(e) => setFecha(e.target.value)} />
               </div>
             </>

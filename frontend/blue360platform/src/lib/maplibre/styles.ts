@@ -11,14 +11,23 @@ import { DEMO_MODE } from "@/lib/demo";
 
 const baseTeselas = (martinUrl: string) => (DEMO_MODE ? "demo:/" : urlAbsoluta(martinUrl));
 
+// Teselas de la red: se piden hasta la z14 y por encima se sobre-amplía la z14
+// (con extent 4096, una tesela z14 tiene ~0,6 m de resolución: sobra para una
+// red de acueducto). Antes se pedían también la z15 y la z16: cada acercamiento
+// o vuelo entre z14 y z16 volvía a pedir toda la pantalla, cada tesela con su
+// forward_auth en Caddy. Ahora acercarse por encima de z14 no pide nada.
+const LIMITES_TESELAS = { maxzoom: 14 } as const;
+
 export const nodosSourceSpec = (martinUrl: string) => ({
   type: "vector" as const,
   tiles: [`${baseTeselas(martinUrl)}/mvt_nodos/{z}/{x}/{y}`],
+  ...LIMITES_TESELAS,
 });
 
 export const tuberiasSourceSpec = (martinUrl: string) => ({
   type: "vector" as const,
   tiles: [`${baseTeselas(martinUrl)}/mvt_tuberias/{z}/{x}/{y}`],
+  ...LIMITES_TESELAS,
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

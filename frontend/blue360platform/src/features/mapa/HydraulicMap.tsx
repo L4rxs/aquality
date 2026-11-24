@@ -13,7 +13,9 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useAnomalias } from "@/hooks/useAnomalias";
 import { useAnomaliesLayer } from "./hooks/useAnomaliesLayer";
 import { useUmbralesPresion } from "@/hooks/useUmbralesPresion";
+import { useEstadoPresion } from "@/hooks/useEstadoPresion";
 import { generateMapIcons } from "@/lib/maplibre/iconGenerator";
+import { agregarCapa, capasListas, EVENTO_RED_LISTA, prepararEstilo, registrarNumerosBajoDemanda } from "@/lib/maplibre/capas";
 import {
   nodosSourceSpec,
   tuberiasSourceSpec,
@@ -26,6 +28,20 @@ import {
 } from "@/lib/maplibre/styles";
 import MapControls from "./MapControls";
 import { AqualityMark } from "@/components/brand/AqualityLogo";
+
+const ESTILO_OSCURO = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+const ESTILO_SATELITE: maplibregl.StyleSpecification = {
+  version: 8,
+  sources: {
+    "esri-satellite": {
+      type: "raster",
+      tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+      tileSize: 256,
+      attribution: "Tiles &copy; Esri",
+    },
+  },
+  layers: [{ id: "satellite-layer", type: "raster", source: "esri-satellite", minzoom: 0, maxzoom: 22 }],
+};
 
 export default function HydraulicMap() {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -43,7 +59,8 @@ export default function HydraulicMap() {
 
   // Hook especializado para la capa dinámica de anomalías interactiva (SRP)
   const { umbrales } = useUmbralesPresion(selectedNetworkId ?? 1);
-  useAnomaliesLayer(mapInstance, anomalias, umbrales);
+  const { data: estadoPresion } = useEstadoPresion(selectedNetworkId);
+  useAnomaliesLayer(mapInstance, anomalias, umbrales, estadoPresion);
 
   useEffect(() => {
     if (!mapContainerRef.current) return;
@@ -53,7 +70,7 @@ export default function HydraulicMap() {
 
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
-      style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+      style: ESTILO_OSCURO,
       center: activeNetworkConfig?.center || [-75.7924, 8.8842],
       zoom: activeNetworkConfig?.zoom || 15.0,
       maxZoom: 16.0,
@@ -65,76 +82,78 @@ export default function HydraulicMap() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
 
-    const setupCustomLayers = async () => {
-      if (!map.getSource("nodos") && map.isStyleLoaded()) {
-        // Generar iconos Lucide -> Canvas en tiempo de ejecución
-        await generateMapIcons(map);
-        // URL de Martin del despliegue (/config.json), no fijada al compilar
-        const { martinUrl } = await cargarConfigEjecucion();
+    // Capas de la red (tuberías y nodos), siempre debajo de los resultados de
+    // cada pantalla: se insertan en la ranura "red" (ver lib/maplibre/capas.ts).
+    // Se agregan una sola vez por estilo: en `style.load` (inicial y tras cambiar
+    // el mapa base), nunca en cada `styledata`.
+    registrarNumerosBajoDemanda(map);
+    // Referencia para los E2E de capas (e2e/capas-mapa.spec.ts): permite leer el
+    // orden de las capas y sus fuentes. No da acceso a nada que el navegador no
+    // tenga ya.
+    (window as unknown as { __aqMapa?: maplibregl.Map }).__aqMapa = map;
+    let cargaEstilo = 0;
+    const agregarRed = async () => {
+      const esta = ++cargaEstilo;
+      prepararEstilo(map); // ranuras y formas ■/▲, síncrono
+      // Íconos de los activos singulares (Lucide → SVG, asíncrono) y URL de Martin
+      // del despliegue (/config.json, leída una vez por página).
+      const [, { martinUrl }] = await Promise.all([generateMapIcons(map), cargarConfigEjecucion()]);
+      // Otro `style.load` llegó mientras se esperaba: ese se encarga.
+      if (esta !== cargaEstilo || !capasListas(map) || map.getSource("nodos")) return;
 
-        if (map.getSource("nodos")) return; // Evitar condición de carrera post-await
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      map.addSource("nodos", { ...nodosSourceSpec(martinUrl), promoteId: "id" } as any);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      map.addSource("tuberias", { ...tuberiasSourceSpec(martinUrl), promoteId: "id" } as any);
 
-        // Inyectar fuentes vectoriales
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        map.addSource("nodos", { ...nodosSourceSpec(martinUrl), promoteId: "id" } as any);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        map.addSource("tuberias", { ...tuberiasSourceSpec(martinUrl), promoteId: "id" } as any);
+      // Filtro de la red elegida desde el nacimiento de la capa
+      const initialNetworkId = useMapStore.getState().selectedNetworkId;
+      const initialNetworkFilter = initialNetworkId !== null
+        ? ["==", ["to-number", ["get", "municipio_id"]], initialNetworkId]
+        : null;
 
-        // Helper para inyectar filtro inicial en el nacimiento de la capa
-        const initialNetworkId = useMapStore.getState().selectedNetworkId;
-        const initialNetworkFilter = initialNetworkId !== null 
-          ? ["==", ["to-number", ["get", "municipio_id"]], initialNetworkId] 
-          : null;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const addLayerWithFilter = (layerSpec: any, baseFilter?: any[]) => {
+        let filterToApply = baseFilter || null;
+        if (initialNetworkFilter) {
+          filterToApply = filterToApply ? ["all", filterToApply, initialNetworkFilter] : initialNetworkFilter;
+        }
+        agregarCapa(map, filterToApply ? { ...layerSpec, filter: filterToApply } : layerSpec, "red");
+      };
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const addLayerWithFilter = (layerSpec: any, baseFilter?: any[]) => {
-          let filterToApply = baseFilter || null;
-          if (initialNetworkFilter) {
-             filterToApply = filterToApply ? ["all", filterToApply, initialNetworkFilter] : initialNetworkFilter;
-          }
-          if (filterToApply) {
-             map.addLayer({ ...layerSpec, filter: filterToApply });
-          } else {
-             map.addLayer(layerSpec);
-          }
-        };
+      // Orden dentro del grupo "red": tuberías, halo, uniones, activos
+      addLayerWithFilter(tuberiasCasingLayerSpec);
+      addLayerWithFilter(tuberiasCoreLayerSpec);
+      addLayerWithFilter(nodosHaloLayerSpec);
+      addLayerWithFilter(nodosJunctionLayerSpec, [
+        "==", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
+      ]);
+      addLayerWithFilter(nodosSymbolLayerSpec, [
+        "!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
+      ]);
+      addLayerWithFilter(nodosIconLayerSpec, [
+        "!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
+      ]);
 
-        // Orden estricto de capas con filtros inyectados
-        addLayerWithFilter(tuberiasCasingLayerSpec);
-        addLayerWithFilter(tuberiasCoreLayerSpec);
-        addLayerWithFilter(nodosHaloLayerSpec);
-        addLayerWithFilter(nodosJunctionLayerSpec, [
-           "==", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
-        ]);
-        addLayerWithFilter(nodosSymbolLayerSpec, [
-           "!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
-        ]);
-        addLayerWithFilter(nodosIconLayerSpec, [
-           "!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
-        ]);
+      // Restaurar estado de visibilidad actual
+      const currentActiveLayers = useMapStore.getState().activeLayers;
+      const toggleLayers = (layersList: string[], isVisible: boolean) => {
+        layersList.forEach(id => {
+          if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", isVisible ? "visible" : "none");
+        });
+      };
+      toggleLayers(["nodos-halo-layer", "nodos-junction-layer", "nodos-symbol-layer", "nodos-icon-layer"], currentActiveLayers.includes("nodos"));
+      toggleLayers(["tuberias-casing-layer", "tuberias-core-layer", "tuberias-inner-layer"], currentActiveLayers.includes("tuberias"));
 
-        // Restaurar estado de visibilidad actual
-        const currentActiveLayers = useMapStore.getState().activeLayers;
-        const toggleLayers = (layersList: string[], isVisible: boolean) => {
-          layersList.forEach(id => {
-            try {
-              if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", isVisible ? "visible" : "none");
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            } catch (e) {}
-          });
-        };
-        toggleLayers(["nodos-halo-layer", "nodos-junction-layer", "nodos-symbol-layer", "nodos-icon-layer"], currentActiveLayers.includes("nodos"));
-        toggleLayers(["tuberias-casing-layer", "tuberias-core-layer", "tuberias-inner-layer"], currentActiveLayers.includes("tuberias"));
-        
-        // Disparar renderizado dependiente de capas
-        setLayersLoaded(true);
-      }
+      map.fire(EVENTO_RED_LISTA);
+      setLayersLoaded(true);
     };
 
-    map.on("styledata", setupCustomLayers);
+    map.on("style.load", () => {
+      agregarRed().catch((err) => console.error("[AQUALITY] No se pudieron agregar las capas de la red:", err));
+    });
 
     map.on("load", () => {
-      setupCustomLayers(); // Asegurar que se carguen en el montaje inicial
       setMapInstance(map);
       setMapZoom(map.getZoom());
     });
@@ -227,7 +246,7 @@ export default function HydraulicMap() {
 
   // Manejar el toggle manual de capas desde el store
   useEffect(() => {
-    if (!mapInstance || !mapInstance.isStyleLoaded()) return;
+    if (!mapInstance || !capasListas(mapInstance)) return;
 
     const showNodos = activeLayers.includes("nodos");
     const showTuberias = activeLayers.includes("tuberias");
@@ -251,7 +270,7 @@ export default function HydraulicMap() {
 
   // Manejar el filtrado por red (municipio_id)
   useEffect(() => {
-    if (!mapInstance || !mapInstance.isStyleLoaded()) return;
+    if (!mapInstance || !capasListas(mapInstance)) return;
 
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -327,33 +346,17 @@ export default function HydraulicMap() {
     setMapFocusTarget(null);
   }, [mapFocusTarget, mapInstance, layersLoaded, setMapFocusTarget]);
 
-  // Manejar cambio de mapa base
+  // Manejar cambio de mapa base. El estilo inicial ya es el oscuro: solo se
+  // recarga si el usuario elige otro (antes se recargaba al montar y borraba
+  // las capas recién agregadas). `diff: false` fuerza una recarga completa, que
+  // dispara `style.load` y vuelve a agregar ranuras, red y resultados; con el
+  // diff, MapLibre quitaba las capas propias sin avisar.
+  const mapaBaseAplicado = useRef<string>("dark");
   useEffect(() => {
-    if (!mapInstance) return;
-    
-    const DARK_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
-    const SATELLITE_STYLE = {
-      version: 8,
-      sources: {
-        "esri-satellite": {
-          type: "raster",
-          tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
-          tileSize: 256,
-          attribution: "Tiles &copy; Esri"
-        }
-      },
-      layers: [
-        {
-          id: "satellite-layer",
-          type: "raster",
-          source: "esri-satellite",
-          minzoom: 0,
-          maxzoom: 22
-        }
-      ]
-    };
-
-    mapInstance.setStyle(baseMap === "satellite" ? (SATELLITE_STYLE as maplibregl.StyleSpecification) : DARK_STYLE);
+    if (!mapInstance || mapaBaseAplicado.current === baseMap) return;
+    mapaBaseAplicado.current = baseMap;
+    setLayersLoaded(false);
+    mapInstance.setStyle(baseMap === "satellite" ? ESTILO_SATELITE : ESTILO_OSCURO, { diff: false });
   }, [baseMap, mapInstance]);
 
   return (

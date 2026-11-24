@@ -8,7 +8,7 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
 import { useUIStore } from "@/store/uiStore";
 import { MAP_COLORS } from "@/lib/maplibre/styles";
-import { fmtNum } from "@/lib/format";
+import { fmtNum, hoyColombia } from "@/lib/format";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -171,7 +171,7 @@ export default function MapControls() {
     try {
       const link = document.createElement("a");
       link.href = mapInstance.getCanvas().toDataURL("image/png");
-      link.download = `aquality-mapa-${new Date().toLocaleDateString("en-CA")}.png`;
+      link.download = `aquality-mapa-${hoyColombia()}.png`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
