@@ -23,6 +23,7 @@ from api.routers.redes import router as redes_router
 from api.routers.campo import router as campo_router  # Semana 2
 from api.routers.auditoria import router as auditoria_router  # Semana 3
 from api.routers.ia import router as ia_router  # F5: estado de la IA por red
+from api.routers.visitas import router as visitas_router  # F12: planes de visita de campo
 # TODO (Pre-Fase 7): Desactivado para evitar duplicidad con Celery Beat
 # from src.orchestrator.scheduler import SimulationScheduler
 
@@ -78,7 +79,9 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
     # Huellas de integridad de los PDF (dictamen de auditoría y reportes)
     # Retry-After: espera del bloqueo de login (429, F2)
-    expose_headers=["X-Content-SHA256", "X-Huella-SHA256", "Content-Disposition", "Retry-After"],
+    # X-Enlace-Visita: enlace nuevo del plan de visita que lleva el QR del PDF (F12)
+    expose_headers=["X-Content-SHA256", "X-Huella-SHA256", "Content-Disposition", "Retry-After",
+                    "X-Enlace-Visita", "X-Enlace-Visita-Id"],
 )
 
 # Inclusión de enrutadores
@@ -103,6 +106,7 @@ app.include_router(redes_router, prefix="/api/v1")
 app.include_router(campo_router, prefix="/api/v1")  # Semana 2: mediciones de campo
 app.include_router(auditoria_router, prefix="/api/v1")  # Semana 3: auditoría de proyectos
 app.include_router(ia_router, prefix="/api/v1")  # F5
+app.include_router(visitas_router, prefix="/api/v1")  # F12
 
 from fastapi import Depends  # noqa: E402
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html  # noqa: E402

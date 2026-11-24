@@ -72,6 +72,7 @@ ORDEN_SQL = [
     "024_tareas_rastreadas.sql",
     "025_ia_honesta_umbrales.sql",
     "026_calibracion_ui.sql",
+    "027_planes_visita.sql",
 ]
 
 

@@ -55,6 +55,9 @@ x-entorno-backend: &entorno-backend
   CELERY_MAX_REENTREGAS: ${CELERY_MAX_REENTREGAS:-2}
   # URL pública con la que se arma el QR de verificación de los dictámenes
   PUBLIC_API_URL: ${PUBLIC_URL:-https://localhost}
+  # F12: origen del enlace del plan de visita (/visita#t=…) y vigencia por defecto
+  PUBLIC_URL: ${PUBLIC_URL:-https://localhost}
+  VISITA_ENLACE_DIAS: ${VISITA_ENLACE_DIAS:-7}
   # Mismo origen detrás de Caddy
   CORS_ORIGINS: ${PUBLIC_URL:-https://localhost}
 

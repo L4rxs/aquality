@@ -35,6 +35,7 @@ class MedicionPuntualIn(BaseModel):
     fecha_hora: datetime = Field(..., description="ISO 8601 con zona horaria")
     instrumento_codigo: str = Field(..., min_length=2, max_length=60)
     observaciones: Optional[str] = Field(None, max_length=1000)
+    plan_visita_id: Optional[int] = Field(None, description="F12: plan de visita contra el que se registra")
 
     @model_validator(mode="after")
     def _nodo_o_gps(self):
@@ -63,7 +64,7 @@ def registrar_medicion_puntual(
             municipio_id=body.municipio_id, presion=body.presion, unidad=body.unidad,
             fecha_hora=body.fecha_hora, instrumento_codigo=body.instrumento_codigo,
             operario_id=current_user["id"], nodo_id=body.nodo_id, lat=body.lat, lon=body.lon,
-            observaciones=body.observaciones,
+            observaciones=body.observaciones, plan_visita_id=body.plan_visita_id,
         )
     except svc.MedicionError as e:
         db.rollback()
@@ -80,6 +81,7 @@ async def registrar_datalogger(
     lat: Optional[float] = Form(None),
     lon: Optional[float] = Form(None),
     observaciones: Optional[str] = Form(None),
+    plan_visita_id: Optional[int] = Form(None),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_CAPTURA)),
@@ -101,7 +103,7 @@ async def registrar_datalogger(
             db, municipio_id=municipio_id, contenido=contenido, unidad=unidad,
             instrumento_codigo=instrumento_codigo, operario_id=current_user["id"],
             zona_horaria=zona_horaria, nodo_id=nodo_id or None, lat=lat, lon=lon,
-            observaciones=observaciones,
+            observaciones=observaciones, plan_visita_id=plan_visita_id,
         )
     except svc.MedicionError as e:
         db.rollback()
@@ -122,7 +124,7 @@ def listar_mediciones(
             SELECT m.id, m.nodo_id, m.fecha_hora, m.presion_mca, m.tipo_captura,
                    m.instrumento_codigo, m.observaciones, m.distancia_nodo_m,
                    m.presion_simulada_mca, m.delta_mca, m.error_porcentual,
-                   m.lote_id, u.username, m.creado_en
+                   m.lote_id, u.username, m.creado_en, m.plan_visita_id
             FROM mediciones_campo m
             LEFT JOIN usuarios u ON u.id = m.operario_id
             WHERE m.municipio_id = :m {filtro}
@@ -142,7 +144,7 @@ def listar_mediciones(
                 "observaciones": r[6], "distancia_nodo_m": f(r[7]),
                 "presion_simulada_mca": f(r[8]), "delta_mca": f(r[9]),
                 "error_porcentual": f(r[10]), "lote_id": str(r[11]) if r[11] else None,
-                "operario": r[12], "registrada_en": r[13].isoformat(),
+                "operario": r[12], "registrada_en": r[13].isoformat(), "plan_visita_id": r[14],
             }
             for r in rows
         ],

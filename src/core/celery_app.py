@@ -43,6 +43,8 @@ LIMITES = {
     'api.tasks.scenarios.run_scenario_simulation': (270, 300),
     # F4: dos simulaciones de la red completa (v9, 1592 nodos: unos 2 s)
     'api.tasks.scenarios.analizar_cierre': (170, 180),
+    # F12: modelo a la hora de la visita + Monte Carlo (30 muestras) a esa hora
+    'api.tasks.visitas_tasks.simular_plan_visita': (170, 180),
     'api.tasks.calibration.run_calibration_pipeline': (270, 300),
     'api.tasks.scada_tasks.simular_antes_de_operar': (120, 180),
     'api.tasks.redes_tasks.run_red_upload_pipeline': (270, 300),
@@ -79,6 +81,7 @@ TASK_ROUTES = {
     # WNTR — interactivas (disparadas por un usuario)
     'tasks.simulation_tasks.simular_red_interactiva': {'queue': QUEUE_SIM_INTERACTIVA},
     'api.tasks.scenarios.*': {'queue': QUEUE_SIM_INTERACTIVA},
+    'api.tasks.visitas_tasks.*': {'queue': QUEUE_SIM_INTERACTIVA},
     'api.tasks.calibration.*': {'queue': QUEUE_SIM_INTERACTIVA},
     'api.tasks.scada_tasks.*': {'queue': QUEUE_SIM_INTERACTIVA},
     'api.tasks.redes_tasks.*': {'queue': QUEUE_SIM_INTERACTIVA},
@@ -116,6 +119,7 @@ celery_app = Celery(
         'api.tasks.confianza_tasks',
         'api.tasks.auditoria_tasks',
         'api.tasks.mantenimiento_tasks',
+        'api.tasks.visitas_tasks',
     ]
 )
 

@@ -134,10 +134,12 @@ export type PayloadPuntual = {
   fecha_hora: string;
   instrumento_codigo: string;
   observaciones?: string;
+  /** F12: plan de visita contra el que se registra la lectura */
+  plan_visita_id?: number;
 };
 
 function invalidarCampo(qc: ReturnType<typeof useQueryClient>) {
-  for (const k of ["campo-metricas", "campo-mediciones", "confianza-resumen", "nodos-red"]) {
+  for (const k of ["campo-metricas", "campo-mediciones", "confianza-resumen", "nodos-red", "visitas"]) {
     qc.invalidateQueries({ queryKey: [k] });
   }
 }

@@ -21,6 +21,7 @@ import { describeApiError } from "@/lib/api/errors";
 import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
 import { semaforoDelta } from "@/lib/maplibre/styles";
 import { useUmbralesValidacion } from "@/hooks/useUmbralesPresion";
+import { usePlan, usePlanes, type DetallePlan } from "@/hooks/useVisitas";
 
 const NIVEL_TXT: Record<number, string> = {
   0: "N0 · Topología",
@@ -162,6 +163,86 @@ function SelectorNodo({
   );
 }
 
+// ─────────────────────────────── Plan de visita (F12) ───────────────────────
+
+/** Lectura contra un plan preparado por la oficina: elegir el punto pendiente. */
+function PlanDeVisita({
+  redId,
+  planId,
+  onPlan,
+  nodoId,
+  onNodo,
+}: {
+  redId: number;
+  planId: number | null;
+  onPlan: (id: number | null) => void;
+  nodoId: string;
+  onNodo: (id: string) => void;
+}) {
+  const planes = usePlanes(redId);
+  const abiertos = (planes.data ?? []).filter((p) => p.estado === "abierto");
+  const { data: plan } = usePlan(planId);
+  const actual: DetallePlan | undefined = plan && plan.red.id === redId ? plan : undefined;
+  const punto = actual?.puntos.find((p) => p.nodo_id === nodoId);
+
+  return (
+    <div className="flex flex-col gap-2" data-testid="campo-plan">
+      <div>
+        <label htmlFor="campo-plan-sel" className={etiqueta}>Plan de visita (opcional)</label>
+        <select
+          id="campo-plan-sel"
+          className={campo}
+          value={planId ?? ""}
+          onChange={(e) => onPlan(e.target.value ? Number(e.target.value) : null)}
+        >
+          <option value="">{abiertos.length ? "Sin plan: lectura suelta" : "Sin planes abiertos en esta red"}</option>
+          {abiertos.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.nombre} · {p.cubiertos}/{p.puntos} cubiertos
+            </option>
+          ))}
+        </select>
+      </div>
+      {actual && (
+        <>
+          <p className="text-[13px] text-fg-muted" data-testid="campo-plan-cobertura">
+            Cubiertos {fmtInt(actual.cobertura.cubiertos)} de {fmtInt(actual.cobertura.total)}. Elija el punto que va a registrar:
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {actual.puntos.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onNodo(p.nodo_id)}
+                aria-pressed={p.nodo_id === nodoId}
+                data-testid="campo-plan-punto"
+                className={`flex h-11 items-center gap-1.5 rounded-md border px-3 text-[13px] ${
+                  p.nodo_id === nodoId ? "border-steel bg-surface-raised text-fg" : "border-line-strong text-fg-muted hover:text-fg"
+                }`}
+              >
+                <span className="metric-value">{p.numero}.</span>
+                <span className="font-mono">{p.nodo_id}</span>
+                {p.lectura ? <span>· registrado</span> : <span>· pendiente</span>}
+              </button>
+            ))}
+          </div>
+          {punto && (
+            <p className="text-[13px] text-fg-muted">
+              {punto.presion_esperada_mca != null
+                ? `Presión esperada ${fmtNum(punto.presion_esperada_mca, 1)} mca (banda ${fmtNum(punto.banda_min_mca ?? 0, 1)}–${fmtNum(punto.banda_max_mca ?? 0, 1)}), simulada; no es una medición.`
+                : "Sin simulación para esa hora."}
+              {punto.acceso ? ` Acceso: ${punto.acceso}.` : ""} Instrumento: {punto.instrumento}.
+            </p>
+          )}
+          {nodoId && !punto && (
+            <p className="text-[13px] font-bold text-status-warning">▲ El nodo elegido no es un punto del plan: elija uno de la lista.</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 // ─────────────────────────────── Resultados ───────────────────────────────
 
 function ResultadoPuntualCard({ r }: { r: ResultadoPuntual }) {
@@ -261,6 +342,13 @@ export default function CampoPage() {
   const [archivo, setArchivo] = useState<File | null>(null);
   const [zona, setZona] = useState("America/Bogota");
   const [errorForm, setErrorForm] = useState<string | null>(null);
+  // F12: plan de visita contra el que se registra (?red=&plan= desde /visitas)
+  const [plan, setPlan] = useState<{ red: number; id: number | null } | null>(() => {
+    const p = Number(params.get("plan"));
+    const r = Number(params.get("red"));
+    return p && r ? { red: r, id: p } : null;
+  });
+  const planId = plan && plan.red === municipioId ? plan.id : null;
 
 
   const puntual = useRegistrarPuntual();
@@ -300,6 +388,7 @@ export default function CampoPage() {
         municipio_id: municipioId, ...ubicacion, presion: valor, unidad,
         fecha_hora: new Date(fecha).toISOString(), instrumento_codigo: instrumento.trim(),
         observaciones: obs.trim() || undefined,
+        ...(planId != null ? { plan_visita_id: planId } : {}),
       });
     } else {
       if (!archivo) return setErrorForm("Seleccione el archivo CSV del data-logger.");
@@ -311,6 +400,7 @@ export default function CampoPage() {
       if (nodoId) form.append("nodo_id", nodoId);
       else { form.append("lat", String(gps!.lat)); form.append("lon", String(gps!.lon)); }
       if (obs.trim()) form.append("observaciones", obs.trim());
+      if (planId != null) form.append("plan_visita_id", String(planId));
       form.append("file", archivo);
       logger.mutate(form);
     }
@@ -351,6 +441,14 @@ export default function CampoPage() {
               </button>
             ))}
           </div>
+
+          <PlanDeVisita
+            redId={municipioId}
+            planId={planId}
+            onPlan={(id) => setPlan({ red: municipioId, id })}
+            nodoId={nodoId}
+            onNodo={(id) => { setNodoId(id); setGps(null); }}
+          />
 
           <SelectorNodo
             key={nodoId}

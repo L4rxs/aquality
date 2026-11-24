@@ -175,11 +175,14 @@ def calcular_banda_montecarlo(
     niveles: Dict[str, int],
     muestras: int = MC_MUESTRAS,
     semilla: int = MC_SEMILLA,
+    hora_objetivo: Optional[int] = None,
 ) -> Dict:
     """
     Banda p05–p95 de presión por nodo en la hora pico del modelo.
 
     - Hora pico: la de menor presión media de los nudos en la corrida base.
+      Con ``hora_objetivo`` (0–23, F12: hora prevista de una visita de campo)
+      se usa esa hora del patrón en lugar de la pico.
     - Cada muestra: C de cada tubería × U(1−vC, 1+vC); demanda base de cada
       nudo × N(1, vD(nivel)) truncada en 0. Simula hasta la hora pico.
     Devuelve {nodo: (p05, p95, referencia)} y los supuestos usados.
@@ -197,8 +200,15 @@ def calcular_banda_montecarlo(
 
     juntas = list(wn.junction_name_list)
     base = correr(24).node["pressure"]
-    media_hora = base[juntas].mean(axis=1)
-    t_pico = int(media_hora.idxmin())
+    if hora_objetivo is not None:
+        if not 0 <= int(hora_objetivo) <= 23:
+            raise ValueError("hora_objetivo debe estar entre 0 y 23")
+        t_pico = int(hora_objetivo) * 3600
+        if t_pico not in base.index:
+            raise ValueError(f"La simulación base no tiene la hora {hora_objetivo}")
+    else:
+        media_hora = base[juntas].mean(axis=1)
+        t_pico = int(media_hora.idxmin())
     hora_pico = t_pico // 3600
     referencia = base.loc[t_pico]
 
@@ -243,6 +253,7 @@ def calcular_banda_montecarlo(
         "variacion_rugosidad_c": MC_VARIACION_C,
         "variacion_demanda_por_nivel": {NIVELES[k]: v for k, v in MC_VARIACION_DEMANDA.items()},
         "hora_referencia": hora_pico,
+        "criterio_hora": "hora_objetivo" if hora_objetivo is not None else "hora_pico",
         "nota": "Banda de sensibilidad del modelo bajo los supuestos indicados; no es una medición.",
     }
     return {"banda": banda, "hora_referencia": hora_pico, "supuestos": supuestos}

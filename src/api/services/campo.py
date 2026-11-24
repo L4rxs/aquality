@@ -153,20 +153,21 @@ def nivel_nodo(db: Session, municipio_id: int, nodo_id: str) -> Optional[Dict]:
 
 
 def _insertar(db: Session, fila: Dict) -> Optional[int]:
+    fila.setdefault("plan_visita_id", None)
     return db.execute(
         text("""
             INSERT INTO mediciones_campo (
                 municipio_id, nodo_id, fecha_hora, presion_mca, tipo_captura,
                 instrumento_codigo, observaciones, operario_id, geom_captura,
                 distancia_nodo_m, lote_id, presion_simulada_mca, delta_mca,
-                error_porcentual, simulacion_timestamp
+                error_porcentual, simulacion_timestamp, plan_visita_id
             ) VALUES (
                 :municipio_id, :nodo_id, :fecha_hora, :presion_mca, :tipo_captura,
                 :instrumento_codigo, :observaciones, :operario_id,
                 CASE WHEN :lat IS NULL OR :lon IS NULL THEN NULL
                      ELSE ST_SetSRID(ST_MakePoint(CAST(:lon AS float8), CAST(:lat AS float8)), 4326) END,
                 :distancia_nodo_m, CAST(:lote_id AS uuid), :presion_simulada_mca, :delta_mca,
-                :error_porcentual, :simulacion_timestamp
+                :error_porcentual, :simulacion_timestamp, :plan_visita_id
             )
             ON CONFLICT DO NOTHING
             RETURNING id
@@ -175,10 +176,22 @@ def _insertar(db: Session, fila: Dict) -> Optional[int]:
     ).scalar()
 
 
+def _validar_plan(db: Session, plan_visita_id: Optional[int], municipio_id: int, nodo: str) -> None:
+    """F12: una lectura contra un plan debe ser de un punto de ese plan, abierto y de la misma red."""
+    if plan_visita_id is None:
+        return
+    from api.services.visitas import PlanError, validar_lectura
+    try:
+        validar_lectura(db, plan_visita_id, municipio_id, nodo)
+    except PlanError as e:
+        raise MedicionError(str(e), e.http_status)
+
+
 def registrar_puntual(
     db: Session, *, municipio_id: int, presion: float, unidad: str, fecha_hora: datetime,
     instrumento_codigo: str, operario_id: Optional[int], nodo_id: Optional[str] = None,
     lat: Optional[float] = None, lon: Optional[float] = None, observaciones: Optional[str] = None,
+    plan_visita_id: Optional[int] = None,
 ) -> Dict:
     from api.services.confianza import recalcular_niveles
 
@@ -188,6 +201,7 @@ def registrar_puntual(
     validar_presion(p_mca)
     fh = validar_fecha(fecha_hora)
     nodo, distancia = resolver_nodo(db, municipio_id, nodo_id, lat, lon)
+    _validar_plan(db, plan_visita_id, municipio_id, nodo)
     antes = nivel_nodo(db, municipio_id, nodo)
 
     sim, sim_ts = presion_simulada(db, municipio_id, nodo, fh)
@@ -197,7 +211,7 @@ def registrar_puntual(
         "tipo_captura": "manometro_puntual", "instrumento_codigo": instrumento_codigo.strip(),
         "observaciones": observaciones, "operario_id": operario_id, "lat": lat, "lon": lon,
         "distancia_nodo_m": round(distancia, 2) if distancia is not None else None,
-        "lote_id": None, "simulacion_timestamp": sim_ts, **cmp,
+        "lote_id": None, "simulacion_timestamp": sim_ts, "plan_visita_id": plan_visita_id, **cmp,
     })
     db.commit()
     recalcular_niveles(db, municipio_id)
@@ -211,6 +225,7 @@ def registrar_puntual(
         "motivo_sin_comparacion": None if sim is not None else
             "No hay simulación guardada para la hora de la medición",
         "confianza_antes": antes, "confianza_despues": despues,
+        "plan_visita_id": plan_visita_id,
     }
 
 
@@ -238,6 +253,7 @@ def registrar_datalogger(
     db: Session, *, municipio_id: int, contenido: bytes, unidad: str, instrumento_codigo: str,
     operario_id: Optional[int], zona_horaria: str = "America/Bogota", nodo_id: Optional[str] = None,
     lat: Optional[float] = None, lon: Optional[float] = None, observaciones: Optional[str] = None,
+    plan_visita_id: Optional[int] = None,
 ) -> Dict:
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
     from api.services.confianza import recalcular_niveles
@@ -255,6 +271,7 @@ def registrar_datalogger(
     if df.empty:
         raise MedicionError("El CSV no tiene filas", 400)
     nodo, distancia = resolver_nodo(db, municipio_id, nodo_id, lat, lon)
+    _validar_plan(db, plan_visita_id, municipio_id, nodo)
     antes = nivel_nodo(db, municipio_id, nodo)
     lote = str(uuid.uuid4())
 
@@ -283,7 +300,8 @@ def registrar_datalogger(
             "instrumento_codigo": instrumento_codigo.strip(), "observaciones": observaciones,
             "operario_id": operario_id, "lat": lat, "lon": lon,
             "distancia_nodo_m": round(distancia, 2) if distancia is not None else None,
-            "lote_id": lote, "simulacion_timestamp": sim_ts, **comparar(p_mca, sim),
+            "lote_id": lote, "simulacion_timestamp": sim_ts, "plan_visita_id": plan_visita_id,
+            **comparar(p_mca, sim),
         })
 
     insertadas = [f for f in filas if _insertar(db, f) is not None]
@@ -303,6 +321,7 @@ def registrar_datalogger(
         "desde": min((f["fecha_hora"] for f in insertadas), default=None),
         "hasta": max((f["fecha_hora"] for f in insertadas), default=None),
         "confianza_antes": antes, "confianza_despues": nivel_nodo(db, municipio_id, nodo),
+        "plan_visita_id": plan_visita_id,
     }
 
 

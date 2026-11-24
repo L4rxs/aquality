@@ -426,6 +426,98 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     expect(versiones.activo_desde_calibracion).toBe(id);
   });
 
+  test("17. visita de campo → plan desde la oficina → PDF → enlace de solo lectura → lecturas en /campo → cierre con confianza", async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    await login(page, "/visitas");
+    await expect(page.getByRole("navigation", { name: "Módulos" }).getByRole("link", { name: "Visitas" }))
+      .toHaveAttribute("aria-current", "page");
+
+    // Visita prevista hace 3 h (hora de Colombia): la simulación horaria guardada
+    // cubre esa hora, así las lecturas se comparan y pueden subir a N3.
+    const hace3h = new Date(Date.now() - 3 * 3600e3);
+    const enColombia = hace3h.toLocaleString("sv-SE", { timeZone: "America/Bogota" }).slice(0, 16).replace(" ", "T");
+    const nombre = `E2E visita ${Date.now()}`;
+
+    await page.getByRole("button", { name: "Nuevo plan" }).click();
+    await page.fill("#plan-nombre", nombre);
+    await page.fill("#plan-fecha", enColombia);
+    const sugerencias = page.getByTestId("sugerencias");
+    await expect(sugerencias.locator("li").first()).toBeVisible();
+    // Cada sugerencia explica por qué se mide
+    await expect(sugerencias.locator("li").first()).toContainText(/Confianza|Auditoría|Alerta|Cierre/);
+    // Dejar solo 3 puntos: desmarcar el resto
+    const casillas = sugerencias.locator('input[type="checkbox"]');
+    const n = await casillas.count();
+    for (let i = 3; i < n; i++) {
+      if (await casillas.nth(i).isChecked()) await casillas.nth(i).uncheck();
+    }
+    await page.getByRole("button", { name: /Crear plan con 3 puntos/ }).click();
+
+    const detalle = page.getByTestId("detalle-plan");
+    await expect(detalle).toContainText(nombre);
+    await expect(detalle.getByTestId("punto-plan")).toHaveCount(3);
+    // Presión esperada simulada a la hora de la visita (o el aviso honesto si no la hay)
+    await expect(detalle.getByTestId("estado-simulacion")).toContainText(/Presión esperada: modelo activo a las|Sin simulación para esa hora/, { timeout: 120_000 });
+
+    // Hoja imprimible con QR: crea el enlace de solo lectura
+    const [descarga] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Imprimir hoja (PDF)" }).click(),
+    ]);
+    expect(descarga.suggestedFilename()).toMatch(/^plan_visita_\d+\.pdf$/);
+    const ruta = await descarga.path();
+    const fs = await import("node:fs");
+    expect(fs.readFileSync(ruta!).subarray(0, 5).toString()).toBe("%PDF-");
+    const url = await page.getByTestId("enlace-url").inputValue();
+    expect(url).toMatch(/\/visita#t=[\w-]{40,}$/);
+    await expect(page.getByTestId("enlaces")).toContainText(/vence/);
+
+    // El enlace en un navegador SIN sesión: solo ese plan, solo lectura, sin otras pantallas
+    const anonimo = await browser.newContext();
+    const cel = await anonimo.newPage();
+    await cel.goto(`/visita${new URL(url).hash}`);
+    await expect(cel.getByTestId("visita-publica")).toContainText(nombre);
+    await expect(cel.getByTestId("visita-punto")).toHaveCount(3);
+    expect(await cel.locator('a[href^="/"]').count()).toBe(0);
+    const sinSesion = await cel.request.get(`${API}/api/v1/visitas/planes?red_id=1`);
+    expect(sinSesion.status()).toBe(401);
+    await anonimo.close();
+
+    // Lecturas contra el plan en /campo (dos de tres puntos)
+    await page.getByTestId("ir-a-campo").click();
+    await page.waitForURL(/\/campo\?red=\d+&plan=\d+/);
+    const puntos = page.getByTestId("campo-plan-punto");
+    await expect(puntos).toHaveCount(3);
+    const d = new Date(Date.now() - 3 * 3600e3);
+    d.setMinutes(10, 0, 0);
+    const fechaLocal = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    for (const i of [0, 1]) {
+      await puntos.nth(i).click();
+      await page.fill("#campo-presion", i === 0 ? "15,5" : "17");
+      await page.fill("#campo-fecha", fechaLocal);
+      await page.fill("#campo-instrumento", "E2E-MAN");
+      await page.getByRole("button", { name: "Registrar y comparar" }).click();
+      await expect(page.getByTestId("resultado-puntual")).toBeVisible();
+      await expect(page.getByTestId("campo-plan-cobertura")).toContainText(`Cubiertos ${i + 1} de 3`);
+    }
+
+    // Cierre: lo cubierto, lo pendiente y el cambio de confianza
+    await page.goto("/visitas");
+    const valor = await page.locator("#plan-elegido option", { hasText: nombre }).getAttribute("value");
+    await page.locator("#plan-elegido").selectOption(valor!);
+    await expect(page.getByTestId("cobertura")).toContainText("Cubiertos 2 de 3");
+    await page.getByRole("button", { name: "Cerrar plan" }).click();
+    await page.getByRole("button", { name: "Cerrar con pendientes" }).click();
+    const resumen = page.getByTestId("resumen-cierre");
+    await expect(resumen).toBeVisible();
+    await expect(resumen).toContainText("Cubiertos");
+    await expect(resumen).toContainText(/2\s*de 3/);
+    await expect(resumen).toContainText("Nodos que pasaron a N3");
+    await expect(resumen).toContainText("Red en N3");
+    await expect(resumen).toContainText("▲ Cerrado con 1 puntos sin lectura");
+    await expect(page.getByTestId("estado-plan")).toHaveText("Cerrado");
+  });
+
   test("16. /docs y /openapi.json cerrados: sin sesión 401, rol ingeniero 403", async ({ page }) => {
     const sinSesion = await page.request.get(`${API}/openapi.json`);
     expect(sinSesion.status()).toBe(401);

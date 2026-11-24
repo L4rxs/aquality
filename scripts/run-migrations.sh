@@ -60,6 +60,7 @@ MIGRATIONS=(
     "sql/024_tareas_rastreadas.sql"
     "sql/025_ia_honesta_umbrales.sql"
     "sql/026_calibracion_ui.sql"
+    "sql/027_planes_visita.sql"
 )
 
 SUCCESS=0

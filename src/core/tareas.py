@@ -156,7 +156,7 @@ def marcar_error(task_id: str, mensaje: str) -> None:
 
 
 def marcar_dominio_error(conn, task_id: str, mensaje: str) -> None:
-    """Pasa a `error` los registros abiertos de auditoría y calibración del task_id."""
+    """Pasa a `error` los registros abiertos de auditoría, calibración y plan de visita del task_id."""
     proyectos = conn.execute(text("""
         UPDATE audit_runs SET estado = 'error', error = :e, completado_en = NOW()
          WHERE task_id = :t AND estado IN ('pendiente', 'ejecutando')
@@ -171,6 +171,12 @@ def marcar_dominio_error(conn, task_id: str, mensaje: str) -> None:
         UPDATE calibraciones SET estado = 'error', completado_en = NOW()
          WHERE task_id = :t AND estado = 'ejecutando'
     """), {"t": task_id})
+    # F12: la simulación de un plan de visita que no terminó deja el plan en
+    # "Sin simulación para esa hora" con el motivo (nunca un valor estimado).
+    conn.execute(text("""
+        UPDATE planes_visita SET simulacion_estado = 'error', simulacion_error = :e
+         WHERE simulacion_task_id = :t AND simulacion_estado IN ('pendiente', 'ejecutando')
+    """), {"t": task_id, "e": mensaje})
 
 
 def _contar_ejecucion(task_id: str, reintento: int) -> Optional[int]:

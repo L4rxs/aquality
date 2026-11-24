@@ -13,6 +13,9 @@
 #   5. auditoría de epanet/ejemplos/proyecto_nuevo_epsg9377.inp → APROBADO,
 #      y su tarea registrada en tareas_async como COMPLETED (F3)
 #   6. reporte semanal generado y descargable (tarea COMPLETED, F3)
+#   6b. plan de visita (F12): se crea con las sugerencias, se simula a la hora
+#      de la visita, sale el PDF con su enlace; el enlace abre el plan sin
+#      sesión, no sirve como sesión y deja de abrir al cerrar el plan
 #   7. cerrar sesión revoca el token: la misma petición responde 401 (F2)
 #   8. opcional (HUMO_BLOQUEO=1): 10 logins fallidos → 429 con Retry-After.
 #      Va al final porque deja bloqueada la IP del humo LOGIN_BLOQUEO_MINUTOS
@@ -141,6 +144,40 @@ rid=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/reportes/historial" \
   || falla "historial de reportes vacío"
 "${CURL[@]}" "${AUTH[@]}" -o /dev/null "$BASE_URL/api/v1/reportes/descargar/$rid" || falla "reporte $rid no descargable"
 ok "reporte semanal de $RED generado (id $rid) y descargable"
+
+# ── 6b. Plan de visita de campo y su enlace de solo lectura (F12) ──
+red_id=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/municipios/" \
+  | json "[r['id'] for r in d if r['codigo'] == '$RED'][0]") || falla "la red $RED no existe"
+fecha=$(python3 -c "from datetime import datetime,timezone,timedelta; print((datetime.now(timezone.utc)-timedelta(hours=3)).isoformat())")
+plan=$("${CURL[@]}" "${AUTH[@]}" -H "Content-Type: application/json" -X POST "$BASE_URL/api/v1/visitas/planes" \
+  -d "{\"red_id\": $red_id, \"nombre\": \"Humo F12\", \"fecha_visita\": \"$fecha\", \"limite\": 3}" \
+  | json 'd["id"]') || falla "no se pudo crear el plan de visita"
+sim=""
+for _ in $(seq 1 "$ESPERA_S"); do
+  sim=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/visitas/planes/$plan" | json 'd["simulacion"]["estado"]')
+  [[ "$sim" == "lista" || "$sim" == "error" ]] && break
+  sleep 1
+done
+[[ "$sim" == "lista" ]] || falla "simulación del plan $plan: $sim (se esperaba lista)"
+CAB=$(mktemp)
+"${CURL[@]}" "${AUTH[@]}" -H "Content-Type: application/json" -X POST -D "$CAB" -o "$CAB.pdf" \
+  "$BASE_URL/api/v1/visitas/planes/$plan/pdf" -d '{"dias": 1}' || falla "PDF del plan $plan"
+[[ "$(head -c 5 "$CAB.pdf")" == "%PDF-" ]] || falla "el PDF del plan no es un PDF"
+token_visita=$(tr -d '\r' < "$CAB" | sed -n 's/^[Xx]-[Ee]nlace-[Vv]isita: .*#t=//p')
+rm -f "$CAB" "$CAB.pdf"
+[[ -n "$token_visita" ]] || falla "el PDF no devolvió el enlace del QR"
+nombre=$("${CURL[@]}" -H "Content-Type: application/json" -X POST "$BASE_URL/api/v1/visitas/enlace" \
+  -d "{\"token\": \"$token_visita\"}" | json 'd["nombre"]') || falla "el enlace no abre el plan sin sesión"
+[[ "$nombre" == "Humo F12" ]] || falla "el enlace abrió otro plan: $nombre"
+c=$("${ESTADO[@]}" -H "Authorization: Bearer $token_visita" "$BASE_URL/api/v1/auth/me")
+[[ "$c" == "401" ]] || falla "el token del enlace sirvió como sesión ($c)"
+c=$("${ESTADO[@]}" "$BASE_URL/visita")
+[[ "$c" == "200" ]] || falla "la página pública /visita respondió $c"
+"${CURL[@]}" "${AUTH[@]}" -H "Content-Type: application/json" -X POST -o /dev/null \
+  "$BASE_URL/api/v1/visitas/planes/$plan/cerrar" -d '{"confirmar_pendientes": true}' || falla "cierre del plan $plan"
+c=$("${ESTADO[@]}" -H "Content-Type: application/json" -X POST "$BASE_URL/api/v1/visitas/enlace" -d "{\"token\": \"$token_visita\"}")
+[[ "$c" == "404" ]] || falla "el enlace siguió abriendo tras cerrar el plan ($c)"
+ok "plan de visita $plan: simulado a la hora de la visita, PDF con enlace, solo lectura sin sesión y revocado al cerrar (F12)"
 
 # ── 7. Cerrar sesión revoca el token ──────────────────────────
 c=$("${ESTADO[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/auth/logout")

@@ -34,6 +34,10 @@ RUTAS_PUBLICAS = {
     ("GET", "/health"),
     ("POST", "/api/v1/auth/login"),
     ("GET", "/api/v1/auditoria/verificar/{huella}"),
+    # F12: plan de visita por enlace de solo lectura. Exige un token vigente en
+    # el cuerpo (sin él responde 422/404) y ese token no abre ninguna otra
+    # ruta: lo cubre test_token_de_visita_no_abre_ninguna_otra_ruta.
+    ("POST", "/api/v1/visitas/enlace"),
 }
 # Se autentican con la cookie de refresh (el acceso puede estar vencido), no
 # con require_role. Sin cookies responden 401 igual que las demás.
@@ -146,6 +150,54 @@ class TestTransversal:
         assert usados, "No se registró ningún rol de require_role"
         inexistentes = usados - existentes
         assert not inexistentes, f"require_role usa roles que no existen en `roles`: {sorted(inexistentes)}"
+
+    def test_ruta_publica_de_visita_exige_token_vigente(self, client):
+        """F12: la única ruta pública nueva no responde nada útil sin un token vigente."""
+        assert client.post("/api/v1/visitas/enlace").status_code == 422
+        r = client.post("/api/v1/visitas/enlace", json={"token": "x" * 43})
+        assert r.status_code == 404
+        assert "venció o fue revocado" in r.json()["detail"]
+
+    def test_token_de_visita_no_abre_ninguna_otra_ruta(self, client, db):
+        """
+        F12: el token del enlace de solo lectura de un plan de visita, usado
+        como Bearer o como cookie de acceso, no da acceso a ninguna ruta de la
+        app (todas responden 401); solo la ruta pública devuelve su plan.
+        """
+        from api.services import visitas as svc
+        red_id = db.execute(text("SELECT id FROM municipios ORDER BY id LIMIT 1")).scalar()
+        nodo = db.execute(text("SELECT id FROM nodos WHERE municipio_id = :r AND tipo = 'junction' "
+                               "AND activo ORDER BY id LIMIT 1"), {"r": red_id}).scalar()
+        from datetime import datetime, timezone
+        plan = svc.crear_plan(db, red_id=red_id, nombre="F2 token de visita", notas=None,
+                              fecha_visita=datetime.now(timezone.utc), nodos=[nodo], limite=1, usuario_id=None)
+        token = svc.crear_enlace(db, plan["id"], 1, None)["token"]
+        db.commit()
+        try:
+            abiertas = []
+            revisadas = 0
+            for metodo, ruta in _rutas_api():
+                if (metodo, ruta.path) in RUTAS_PUBLICAS:
+                    continue
+                url = _ruta_concreta(ruta.path).replace("/planes/1", f"/planes/{plan['id']}")
+                for intento in ("bearer", "cookie"):
+                    client.cookies.clear()
+                    if intento == "bearer":
+                        resp = client.request(metodo, url, headers={"Authorization": f"Bearer {token}"})
+                    else:
+                        client.cookies.set("access_token", token)
+                        resp = client.request(metodo, url)
+                    revisadas += 1
+                    if resp.status_code != 401:
+                        abiertas.append(f"{metodo} {ruta.path} ({intento}) → {resp.status_code}")
+            client.cookies.clear()
+            assert revisadas > 100
+            assert not abiertas, "El token de visita abrió rutas:\n" + "\n".join(abiertas)
+            r = client.post("/api/v1/visitas/enlace", json={"token": token})
+            assert r.status_code == 200 and r.json()["nombre"] == "F2 token de visita"
+        finally:
+            db.execute(text("DELETE FROM planes_visita WHERE id = :p"), {"p": plan["id"]})
+            db.commit()
 
     def test_websocket_scada_es_la_unica_ruta_ws_y_esta_protegida(self, client):
         ws = _rutas_ws()

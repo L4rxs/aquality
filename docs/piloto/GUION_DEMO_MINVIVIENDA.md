@@ -1,6 +1,6 @@
 # Guion de demostración en vivo — Piloto MinVivienda
 
-Guion de 8 pasos para presentar Aquality a los ingenieros del Ministerio de Vivienda. Duración objetivo: **35 minutos** más preguntas.
+Guion de 8 pasos para presentar Aquality a los ingenieros del Ministerio de Vivienda. Duración objetivo: **38 minutos** más preguntas.
 
 El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o de un cálculo que se puede auditar, y la plataforma dice "sin datos" antes que inventar uno.**
 
@@ -8,7 +8,7 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 |---|---|---|---|
 | 1 | Inicio de sesión y roles | `/login` | 2 min |
 | 2 | Red operativa y confianza N0–N3 | `/mapa` | 5 min |
-| 3 | Lectura de manómetro en campo → N3 | `/campo` | 5 min |
+| 3 | Plan de visita desde la oficina y lectura de manómetro → N3 | `/visitas` → `/campo` | 8 min |
 | 4 | Calibración protegida por aprobación | `/calibracion` | 4 min |
 | 5 | Auditoría normativa de un diseño nuevo | `/auditoria` | 8 min |
 | 6 | Reporte regulatorio | `/reportes` | 4 min |
@@ -64,13 +64,29 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 
 **Mensaje:** la banda es el intervalo p05–p95 de un Monte Carlo que perturba la rugosidad y la demanda. Es la sensibilidad del modelo, **no una medición**, y la plataforma lo dice. La mayoría de nodos en N1 es lo esperado antes de la campaña de campo: es la forma honesta de mostrar cuánto falta por validar.
 
-## Paso 3 — Lectura de manómetro en `/campo` → N3 (5 min)
+## Paso 3 — Plan de visita en `/visitas` y lectura de manómetro en `/campo` → N3 (8 min)
 
-1. En `/campo`, buscar el nodo y escribir la presión leída, la fecha y la hora reales y el código del instrumento.
-2. Pulsar **Registrar y comparar**. La tarjeta muestra lo siguiente:
+No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.**
+
+### 3.1 Preparar la visita en `/visitas` (3 min, con usuario `ingeniero`)
+
+1. En `/visitas`, pulsar **Nuevo plan**, escribir un nombre y la fecha y hora previstas (hora de Colombia).
+2. Mostrar las sugerencias y **por qué** se sugiere cada punto: confianza N0/N1 y ancho de la banda Monte Carlo, hallazgos de auditoría sobre la red, alertas vigentes y nodos afectados en cierres recientes. Quitar uno y agregar otro a mano.
+3. **Crear plan**. La presión esperada de cada punto es la simulación del modelo activo **a la hora de la visita** con su banda p05–p95; mientras se calcula, o si no se puede, dice "Sin simulación para esa hora" (no estima).
+4. **Imprimir hoja (PDF)**: tabla con coordenadas, presión esperada y banda, instrumento, casillas para la lectura y la hora, croquis de la red sin mapa de fondo y un QR.
+5. Abrir el enlace del QR en un celular (o copiarlo): el plan se ve **sin iniciar sesión, solo lectura** y sin acceso a otras pantallas. Mencionar que vence, que se puede revocar y que cada apertura queda en la bitácora de accesos.
+
+**Mensaje:** quien sabe qué medir es la oficina; el sistema dice dónde el modelo es menos confiable y por qué.
+
+### 3.2 Registrar la lectura en `/campo` contra el plan (5 min)
+
+1. Desde el plan, **Registrar lecturas en /campo** (o abrir `/campo` y elegir el plan). Elegir el punto pendiente: se ve su presión esperada. Sin plan, buscar el nodo directamente.
+2. Escribir la presión leída, la fecha y la hora reales y el código del instrumento (la cuadrilla con usuario `operador`, o la oficina transcribiendo la hoja).
+3. Pulsar **Registrar y comparar**. La tarjeta muestra lo siguiente:
    - medido frente a simulado a esa hora y Δ en mca;
    - la transición de confianza, por ejemplo "N1 · Simulado → N3 · Validado en campo".
-3. Volver a `/mapa`: el nodo aparece en N3. Si |Δ| es alto, se marca con **▲** o **■** según los umbrales `VALIDACION_DELTA_ADVERTENCIA` y `VALIDACION_DELTA_ALARMA` de "Reglas normativas" (2 y 5 mca heredados, pendientes de confirmar por el ingeniero civil). La forma acompaña al color, según `DESIGN.md`.
+4. Volver a `/mapa`: el nodo aparece en N3. Si |Δ| es alto, se marca con **▲** o **■** según los umbrales `VALIDACION_DELTA_ADVERTENCIA` y `VALIDACION_DELTA_ALARMA` de "Reglas normativas" (2 y 5 mca heredados, pendientes de confirmar por el ingeniero civil). La forma acompaña al color, según `DESIGN.md`.
+5. Volver a `/visitas`: el punto aparece cubierto. Con las lecturas hechas, **Cerrar plan** muestra lo cubierto, lo pendiente y cuántos nodos pasaron a N3.
 
 **Qué esperar:** el nodo sube a N3 solo si existe una simulación guardada **a la hora de la lectura**. Si no la hay, la tarjeta dice "Guardada sin comparar" y el nodo no cambia de nivel: eso también es una respuesta honesta, no un error. Un Δ grande **no se oculta**: es justamente el hallazgo que motiva calibrar.
 

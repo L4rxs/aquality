@@ -29,6 +29,7 @@ const MODULES = [
   { path: "/escenarios", name: "Escenarios" },
   { path: "/watermain", name: "Cierres" },
   { path: "/telecontrol", name: "Telecontrol" },
+  { path: "/visitas", name: "Visitas" },
   { path: "/campo", name: "Campo" },
   { path: "/calibracion", name: "Calibración" },
   { path: "/auditoria", name: "Auditoría" },
@@ -39,7 +40,7 @@ const MODULES = [
 
 // Módulos que trabajan sobre una sola red: la barra no ofrece "Todas las
 // redes" y muestra la red con la que se calcula (paso 0 de F6).
-const RUTAS_CON_RED = ["/watermain", "/calibracion"];
+const RUTAS_CON_RED = ["/watermain", "/calibracion", "/visitas"];
 
 /**
  * Barra superior de la sala de control: marca, red activa, módulos, alarmas y hora.

@@ -44,6 +44,7 @@ services:
       - ./sql/024_tareas_rastreadas.sql:/docker-entrypoint-initdb.d/024_tareas_rastreadas.sql:ro
       - ./sql/025_ia_honesta_umbrales.sql:/docker-entrypoint-initdb.d/025_ia_honesta_umbrales.sql:ro
       - ./sql/026_calibracion_ui.sql:/docker-entrypoint-initdb.d/026_calibracion_ui.sql:ro
+      - ./sql/027_planes_visita.sql:/docker-entrypoint-initdb.d/027_planes_visita.sql:ro
     env_file: .env
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-bluemetrics}

@@ -36,6 +36,13 @@ TELECONTROL_RECHAZADO = "telecontrol_rechazado"
 RESTAURACION_RESPALDO = "restauracion_respaldo"
 # F6: un admin levanta el bloqueo de login de una IP o de un usuario
 LOGIN_DESBLOQUEADO = "login_desbloqueado"
+# F12: planes de visita y su enlace de solo lectura para la cuadrilla
+PLAN_VISITA_CREADO = "plan_visita_creado"
+PLAN_VISITA_CERRADO = "plan_visita_cerrado"
+ENLACE_VISITA_CREADO = "enlace_visita_creado"
+ENLACE_VISITA_REVOCADO = "enlace_visita_revocado"
+ENLACE_VISITA_USADO = "enlace_visita_usado"
+ENLACE_VISITA_RECHAZADO = "enlace_visita_rechazado"
 
 
 def ip_de(request: Optional[Request]) -> Optional[str]:
