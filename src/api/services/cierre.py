@@ -27,6 +27,24 @@ resultado incompleto sin avisar. Aquí:
 La presión mínima normativa viene de `audit_rules` (Art. 61, según la
 población de la red), leída por `ServicioNormativo` (F5); no hay umbrales de presión fijos en este módulo. La
 única constante es la tolerancia numérica para decir que la presión "cambió".
+
+Clasificación (corregida en el paso 0 de F6, verificación de F4 en el PC del
+usuario: al cerrar `P_MATRIZ_02` en Cereté, 17 nodos bajaron hasta −18 mca y
+el resultado decía "0 sin servicio, 0 bajo el mínimo" porque ya estaban bajo
+15 mca antes del cierre):
+
+- `sin_servicio`: el nodo queda sin camino a una fuente (motivo `sin_fuente`)
+  o su presión con el cierre es ≤ 0 mca en alguna hora (motivo
+  `presion_nula`), **sea cual sea su presión base**. Solo se excluye el nodo
+  que ya estaba en ≤ 0 mca sin el cierre y no empeora (no es atribuible).
+- `bajo_minimo`: cumplía la mínima y con el cierre queda por debajo.
+- `empeora_bajo_minimo`: ya estaba bajo la mínima antes del cierre y empeora
+  más que el umbral de caída de `audit_rules` (`CAIDA_CRITICA_OPERACION`). Se
+  muestra como afectado ("ya bajo la mínima antes del cierre; empeora X mca").
+  Sin esa regla, cualquier caída por encima de la tolerancia numérica cuenta
+  como empeoramiento (no se supone un umbral) y el resultado lo dice.
+- `con_caida`, `ya_bajo_minimo` (bajo la mínima y no empeora más que el
+  umbral), `sin_cambio` y `fuente`.
 """
 from __future__ import annotations
 
@@ -39,7 +57,10 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 # No es un umbral normativo: solo separa "sin cambio" de "con caída".
 TOLERANCIA_MCA = 0.1
 
-ESTADOS = ("sin_servicio", "bajo_minimo", "con_caida", "ya_bajo_minimo", "sin_cambio", "fuente")
+ESTADOS = ("sin_servicio", "bajo_minimo", "empeora_bajo_minimo", "con_caida", "ya_bajo_minimo",
+           "sin_cambio", "fuente")
+# Estados que el cierre afecta (se listan y se dibujan con su forma ■/▲)
+AFECTADOS = ("sin_servicio", "bajo_minimo", "empeora_bajo_minimo")
 
 
 def _r(valor: Optional[float], nd: int = 2) -> Optional[float]:
@@ -93,6 +114,10 @@ def buscar_aislamiento(wn, tuberia_id: str) -> Dict[str, Any]:
                 segmento_nodos.add(vecino)
                 cola.append(vecino)
 
+    # Fuentes a las que se llega desde la tubería sin pasar por una válvula o
+    # bomba. Si el modelo no tiene válvulas que aíslen el tramo, ese recorrido
+    # cubre la red entera: estas fuentes NO son "del tramo" (paso 0 de F6:
+    # se nombraba TORRE_DIST como fuente del tramo de P_MATRIZ_02).
     fuentes = sorted(n for n in segmento_nodos if wn.get_node(n).node_type in ("Reservoir", "Tank"))
     valvulas = [
         {"id": n, "tipo": _tipo_enlace(e), "nodo_inicio": e.start_node_name, "nodo_fin": e.end_node_name}
@@ -114,6 +139,7 @@ def buscar_aislamiento(wn, tuberia_id: str) -> Dict[str, Any]:
             "elementos_cerrados": cerrados,
             "segmento": {"nodos": sorted(segmento_nodos), "tuberias": sorted(segmento_tubos)},
             "fuentes_en_segmento": [],
+            "fuentes_alcanzables_sin_valvula": [],
             "mensaje": mensaje,
         }
 
@@ -140,7 +166,11 @@ def buscar_aislamiento(wn, tuberia_id: str) -> Dict[str, Any]:
         "frontera": valvulas,
         "elementos_cerrados": cerrados,
         "segmento": {"nodos": sorted({tubo.start_node_name, tubo.end_node_name}), "tuberias": [tuberia_id]},
-        "fuentes_en_segmento": fuentes,
+        # El tramo que se cierra es solo la tubería: su segmento son sus dos
+        # extremos, y una fuente es "del tramo" solo si es uno de ellos.
+        "fuentes_en_segmento": sorted(n for n in (tubo.start_node_name, tubo.end_node_name)
+                                      if wn.get_node(n).node_type in ("Reservoir", "Tank")),
+        "fuentes_alcanzables_sin_valvula": fuentes,
         "mensaje": mensaje,
     }
 
@@ -170,14 +200,40 @@ def _demanda_base_ls(nodo) -> Optional[float]:
     return sum(float(d.base_value) for d in lista) * 1000.0  # m3/s → L/s
 
 
+def clasificar_nodo(pb: Optional[float], pc: Optional[float], d: Optional[float],
+                    presion_minima: Optional[float], caida_umbral: Optional[float]) -> tuple:
+    """
+    Estado de un nodo de consumo con servicio por topología (función pura).
+
+    ``pb``/``pc``: presión mínima base y con el cierre (mca); ``d``: peor Δ
+    (negativo si baja); ``caida_umbral``: caída positiva de `audit_rules`
+    (`CAIDA_CRITICA_OPERACION`) o None. Devuelve ``(estado, motivo)``.
+    """
+    empeora = d is not None and d <= -TOLERANCIA_MCA
+    if pc is not None and pc <= 0 and (pb is None or pb > 0 or empeora):
+        return "sin_servicio", "presion_nula"
+    if presion_minima is not None and pb is not None and pb < presion_minima:
+        umbral = caida_umbral if caida_umbral is not None else TOLERANCIA_MCA
+        if d is not None and -d > umbral:
+            return "empeora_bajo_minimo", None
+        return "ya_bajo_minimo", None
+    if presion_minima is not None and pc is not None and pc < presion_minima:
+        return "bajo_minimo", None
+    if empeora:
+        return "con_caida", None
+    return "sin_cambio", None
+
+
 def analizar_cierre(inp_path: str, tuberia_id: str, presion_minima: Optional[float],
-                    dir_trabajo: str) -> Dict[str, Any]:
+                    dir_trabajo: str, caida_umbral: Optional[float] = None) -> Dict[str, Any]:
     """
     Simula la red base y la red con el cierre, y clasifica cada nodo.
 
     ``inp_path`` es una copia del modelo activo (nunca el ``red_activa.inp``:
     no se escribe en él). ``presion_minima`` es la de `audit_rules` o None si
-    la red no tiene población para elegir la regla.
+    la red no tiene población para elegir la regla. ``caida_umbral`` es la
+    caída de `CAIDA_CRITICA_OPERACION` (mca, positiva) o None si la regla no
+    tiene valor.
     """
     import numpy as np
     import wntr
@@ -216,12 +272,10 @@ def analizar_cierre(inp_path: str, tuberia_id: str, presion_minima: Optional[flo
         nodo = wn_base.get_node(nombre)
         es_fuente = nodo.node_type in ("Reservoir", "Tank")
         pb = _r(base_min.get(nombre))
+        motivo = None
         if nombre in sin_fuente:
-            estado = "sin_servicio"
+            estado, motivo = "sin_servicio", "sin_fuente"
             pc = d = hora = None
-            dem = _demanda_base_ls(nodo)
-            if dem:
-                demanda_sin_servicio += dem
         else:
             pc = _r(cierre_min.get(nombre))
             d = _r(delta_min.get(nombre))
@@ -229,21 +283,21 @@ def analizar_cierre(inp_path: str, tuberia_id: str, presion_minima: Optional[flo
             hora = _r(float(seg) / 3600.0, 2) if seg is not None and not (isinstance(seg, float) and math.isnan(seg)) else None
             if es_fuente:
                 estado = "fuente"
-            elif presion_minima is not None and pb is not None and pb < presion_minima:
-                estado = "ya_bajo_minimo"
-            elif presion_minima is not None and pc is not None and pc < presion_minima:
-                estado = "bajo_minimo"
-            elif d is not None and d <= -TOLERANCIA_MCA:
-                estado = "con_caida"
             else:
-                estado = "sin_cambio"
+                estado, motivo = clasificar_nodo(pb, pc, d, presion_minima, caida_umbral)
             if not es_fuente and d is not None:
                 caidas.append(d)
+        if estado == "sin_servicio":
+            dem = _demanda_base_ls(nodo)
+            if dem:
+                demanda_sin_servicio += dem
         conteo[estado] += 1
         nodos.append({
             "id": nombre,
             "tipo_nodo": nodo.node_type.lower(),
             "estado": estado,
+            # sin_servicio: "sin_fuente" (topología) o "presion_nula" (≤ 0 mca con el cierre)
+            "motivo_estado": motivo,
             "presion_base_min_mca": pb,
             "presion_cierre_min_mca": pc,
             "delta_peor_mca": d,
@@ -254,10 +308,13 @@ def analizar_cierre(inp_path: str, tuberia_id: str, presion_minima: Optional[flo
     return {
         "aislamiento": aislamiento,
         "presion_minima_mca": presion_minima,
+        "caida_umbral_mca": caida_umbral,
         "resumen": {
             "total_nodos": len(nodos),
             "nodos_en_modelo": wn_base.num_nodes,
             "por_estado": conteo,
+            "afectados": sum(conteo[e] for e in AFECTADOS),
+            "sin_servicio_por_presion_nula": sum(1 for n in nodos if n["motivo_estado"] == "presion_nula"),
             "demanda_sin_servicio_ls": _r(demanda_sin_servicio, 3),
             "caida_maxima_mca": _r(min(caidas)) if caidas else None,
             "caida_promedio_afectados_mca": _r(sum(peores) / len(peores)) if peores else None,

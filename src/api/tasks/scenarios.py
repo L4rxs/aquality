@@ -492,9 +492,13 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: Optional[int] = No
 
         # Presión mínima del Art. 61 según la población: ServicioNormativo (F5),
         # el mismo lector que usan la auditoría y las alertas.
-        minimo = ServicioNormativo(db).presion_minima(red["poblacion"])
+        normativo = ServicioNormativo(db)
+        minimo = normativo.presion_minima(red["poblacion"])
+        # Caída que hace "afectado" a un nodo que ya estaba bajo la mínima
+        # (paso 0 de F6): la misma regla operativa de los escenarios.
+        caida = normativo.caida_critica()
         try:
-            resultado = _analizar(copia, tuberia_id, minimo["valor"], temp_dir)
+            resultado = _analizar(copia, tuberia_id, minimo["valor"], temp_dir, caida["valor"])
         except ValueError as exc:
             return {"estado": "error", "mensaje": str(exc)}
 
@@ -518,6 +522,7 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: Optional[int] = No
             "red": {"id": red["id"], "codigo": red["codigo"], "nombre": red["nombre"]},
             "tuberia_id": tuberia_id,
             "regla_presion_minima": minimo,
+            "regla_caida": caida,
             "nodos_sin_ubicacion": sin_ubicacion,
             # Ni el modelo ni la base guardan usuarios o población por nodo:
             # no se estiman.

@@ -146,11 +146,20 @@ Si la verificación falla, el script termina con error y lista cada diferencia.
 
 ### 5.1 Volver atrás en el mismo servidor
 
-Desde la raíz del despliegue, con el compose de producción arriba:
+Desde la raíz del despliegue, con el compose de producción arriba.
+
+**Proyecto de compose (`COMPOSE_PROJECT_NAME`).** Los scripts tocan el proyecto `aquality` (el `name:` de `docker-compose.prod.yml`) salvo que `COMPOSE_PROJECT_NAME` diga otro. Si el despliegue se levantó con otro nombre (por ejemplo con `docker compose -p mi-alcaldia …`, o con `COMPOSE_PROJECT_NAME` en el `.env` o en el entorno), **hay que exportar el mismo nombre** antes de respaldar o restaurar; si no, los scripts trabajarían sobre otro proyecto (vacío) y no sobre el real. Para ver el nombre:
+
+```bash
+docker compose ls            # columna NAME: el proyecto que tiene los servicios de Aquality
+```
+
+Antes de pedir que se escriba RESTAURAR, `restore.sh` imprime el proyecto, los archivos de compose, la carpeta, los contenedores y los volúmenes que va a reemplazar. Si ese proyecto no tiene contenedores ni volúmenes pero hay otro proyecto con un servicio `api`, lo avisa y sugiere el `COMPOSE_PROJECT_NAME` correcto; con `--si` (sin pregunta) se detiene en ese caso, salvo `RESTAURAR_PROYECTO_VACIO=1` (restaurar a propósito en un proyecto nuevo). `respaldo.sh` imprime lo mismo antes de empezar.
 
 ```bash
 cd /opt/aquality
 export COMPOSE_FILE=docker-compose.prod.yml   # el de producción (es el valor por defecto)
+export COMPOSE_PROJECT_NAME=aquality          # solo si el proyecto se llama distinto (docker compose ls)
 # 1. Respaldo del estado actual: lo que pasó después del respaldo elegido se pierde
 scripts/respaldo.sh
 # 2. Clave privada solo durante la restauración (en tmpfs, y se borra después)
@@ -162,6 +171,8 @@ shred -u /dev/shm/aquality.key
 # 4. Humo sobre lo restaurado (usuario que exista en el respaldo)
 BASE_URL=https://$DOMAIN HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_produccion.sh
 ```
+
+**Números de auditoría y de reporte (comportamiento conocido).** La restauración devuelve las secuencias de la base al estado del respaldo: los dictámenes y reportes emitidos **después** del respaldo elegido se pierden, y sus números (`Dictamen auditoría N`, `dictamen_runN.pdf`, reporte N) se volverán a usar para documentos nuevos distintos. Antes de restaurar, anote los dictámenes y reportes emitidos desde la fecha del respaldo (`GET /api/v1/auditoria/proyectos`, historial de `/reportes`) y avise a quien los tenga: la huella SHA-256 del dictamen sigue distinguiéndolos. La corrección definitiva (identificador no secuencial y registro `restaurado_desde`) está planificada en F11.
 
 Un respaldo en disco se restaura igual, con la ruta del archivo (`/var/backups/aquality/aquality_…tar.age`; el `.sha256` debe estar al lado).
 

@@ -10,6 +10,8 @@ import { FileText } from "lucide-react";
 import { toast } from "sonner";
 
 type ShutdownPanelProps = {
+  /** Red sobre la que se analiza (la de la barra superior); null mientras carga */
+  redNombre: string | null;
   selectedPipeId: string | null;
   onPipeChange: (pipeId: string) => void;
   fase: FaseCierre;
@@ -26,6 +28,7 @@ const escapar = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 export default function ShutdownPanel({
+  redNombre,
   selectedPipeId,
   onPipeChange,
   fase,
@@ -70,13 +73,21 @@ export default function ShutdownPanel({
           }</li>`
       )
       .join("");
+    const rotulo = (n: (typeof resultado.nodos)[number]) =>
+      n.estado === "sin_servicio"
+        ? n.motivo_estado === "presion_nula"
+          ? "■ Sin servicio (presión ≤ 0 mca)"
+          : "■ Sin servicio (sin fuente)"
+        : n.estado === "bajo_minimo"
+        ? "▲ Bajo el mínimo"
+        : `▲ Ya bajo la mínima antes del cierre; empeora ${n.delta_peor_mca == null ? "" : -n.delta_peor_mca} mca`;
     const nodos = resultado.nodos
-      .filter((n) => n.estado === "sin_servicio" || n.estado === "bajo_minimo")
+      .filter((n) => n.estado === "sin_servicio" || n.estado === "bajo_minimo" || n.estado === "empeora_bajo_minimo")
       .map(
         (n) =>
           `<tr><td>${escapar(n.id)}</td><td>${n.presion_base_min_mca ?? "Sin datos"}</td><td>${
-            n.estado === "sin_servicio" ? "Sin fuente" : n.presion_cierre_min_mca ?? "Sin datos"
-          }</td><td>${n.estado === "sin_servicio" ? "■ Sin servicio" : "▲ Bajo el mínimo"}</td></tr>`
+            n.motivo_estado === "sin_fuente" ? "Sin fuente" : n.presion_cierre_min_mca ?? "Sin datos"
+          }</td><td>${escapar(rotulo(n))}</td></tr>`
       )
       .join("");
     ventana.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8">
@@ -90,9 +101,9 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid;padding:4px;tex
 <h2>Impacto simulado (${escapar(resultado.simulacion.motor)}, ${resumen.total_nodos} de ${resumen.nodos_en_modelo} nodos)</h2>
 <p>Sin servicio: ${resumen.por_estado.sin_servicio} nodos · Bajo el mínimo: ${
       resultado.presion_minima_mca == null ? "Sin datos (sin regla de presión)" : `${resumen.por_estado.bajo_minimo} nodos (< ${resultado.presion_minima_mca} mca)`
-    } · Demanda sin servicio: ${resumen.demanda_sin_servicio_ls ?? "Sin datos"} L/s · Usuarios afectados: Sin datos</p>
+    } · Ya bajo el mínimo y empeoran: ${resumen.por_estado.empeora_bajo_minimo} nodos · Demanda sin servicio: ${resumen.demanda_sin_servicio_ls ?? "Sin datos"} L/s · Usuarios afectados: Sin datos</p>
 <table><thead><tr><th>Nodo</th><th>Base (mca)</th><th>Cierre (mca)</th><th>Estado</th></tr></thead>
-<tbody>${nodos || '<tr><td colspan="4">Ningún nodo queda sin servicio ni bajo el mínimo.</td></tr>'}</tbody></table>
+<tbody>${nodos || '<tr><td colspan="4">Ningún nodo queda sin servicio, bajo el mínimo ni empeora bajo él.</td></tr>'}</tbody></table>
 <div class="firmas"><div>Director de operación</div><div>Coordinador de cuadrilla</div></div>
 <script>window.onload=function(){window.print()}</script></body></html>`);
     ventana.document.close();
@@ -101,6 +112,9 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid;padding:4px;tex
   return (
     <ModulePanel title="Analizar un cierre" initialPosition={{ x: 60, y: 70 }} width={420} height={600}>
       <div className="flex flex-col h-full gap-3 overflow-hidden">
+        <p className="text-xs text-fg-muted" data-testid="cierre-red">
+          Red: <span className="font-bold text-fg">{redNombre ?? "Sin red seleccionada"}</span>
+        </p>
         <ShutdownSelector
           selectedPipeId={selectedPipeId}
           onPipeChange={onPipeChange}

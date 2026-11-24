@@ -57,7 +57,8 @@ export default function ShutdownMapOverlay({ selectedPipeId, resultado, tuberias
       }
       for (const n of resultado.nodos) {
         if (n.lon == null || n.lat == null) continue;
-        if (n.estado !== "sin_servicio" && n.estado !== "bajo_minimo" && n.estado !== "con_caida") continue;
+        // ■ sin servicio · ▲ bajo el mínimo o ya bajo él y empeora · punto gris con caída
+        if (!["sin_servicio", "bajo_minimo", "empeora_bajo_minimo", "con_caida"].includes(n.estado)) continue;
         features.push({
           type: "Feature",
           geometry: { type: "Point", coordinates: [n.lon, n.lat] },

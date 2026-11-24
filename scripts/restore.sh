@@ -123,6 +123,11 @@ validar_compose
 
 # ── Confirmación ──────────────────────────────────────────────
 PROYECTO="$(proyecto_compose)"
+echo "Restauración del respaldo $NOMBRE sobre:" >&2
+if ! describir_proyecto; then
+  [[ $SI -eq 1 && "${RESTAURAR_PROYECTO_VACIO:-0}" != 1 ]] \
+    && falla "el proyecto '$PROYECTO' está vacío y hay otro despliegue: defina COMPOSE_PROJECT_NAME (o RESTAURAR_PROYECTO_VACIO=1 si es a propósito)"
+fi
 if [[ $SI -ne 1 ]]; then
   echo "Se REEMPLAZARÁN la base y los volúmenes de archivos del proyecto '$PROYECTO' por el respaldo $NOMBRE." >&2
   echo "Todas las sesiones se cerrarán y las tareas en cola se descartarán." >&2

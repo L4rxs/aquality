@@ -15,10 +15,11 @@ type ShutdownResultsProps = {
 };
 
 // Orden y rótulo de los nodos que cambian con el cierre (lo demás no se lista)
-const LISTADOS: EstadoNodoCierre[] = ["sin_servicio", "bajo_minimo", "con_caida"];
+const LISTADOS: EstadoNodoCierre[] = ["sin_servicio", "bajo_minimo", "empeora_bajo_minimo", "con_caida"];
 const ROTULO: Record<EstadoNodoCierre, string> = {
   sin_servicio: "Sin servicio",
   bajo_minimo: "Bajo el mínimo",
+  empeora_bajo_minimo: "Ya bajo el mínimo, empeora",
   con_caida: "Con caída",
   ya_bajo_minimo: "Ya bajo el mínimo",
   sin_cambio: "Sin cambio",
@@ -30,15 +31,46 @@ const TIPO_ELEMENTO: Record<ElementoCerrado["tipo"], string> = {
   bomba: "Bomba",
 };
 
-/** ■ alarma (sin servicio) · ▲ advertencia (bajo el mínimo) · resto neutro (DESIGN.md). */
-function Estado({ estado }: { estado: EstadoNodoCierre }) {
+/**
+ * ■ alarma (sin servicio) · ▲ advertencia (bajo el mínimo, o ya bajo él y
+ * empeora más que el umbral de caída) · resto neutro (DESIGN.md).
+ */
+function Estado({ nodo }: { nodo: NodoCierre }) {
+  const { estado } = nodo;
   if (estado === "sin_servicio") {
-    return <span className="font-bold text-status-alarm">■ {ROTULO[estado]}</span>;
+    return (
+      <span
+        className="font-bold text-status-alarm"
+        title={nodo.motivo_estado === "presion_nula" ? "Presión ≤ 0 mca con el cierre" : "Sin camino a una fuente"}
+      >
+        ■ {ROTULO[estado]}
+      </span>
+    );
   }
   if (estado === "bajo_minimo") {
     return <span className="font-bold text-status-warning">▲ {ROTULO[estado]}</span>;
   }
+  if (estado === "empeora_bajo_minimo") {
+    return (
+      <span className="font-bold text-status-warning" title="Ya bajo la mínima antes del cierre">
+        ▲ Empeora {nodo.delta_peor_mca == null ? "" : `${fmtNum(-nodo.delta_peor_mca, 1)} mca`}
+      </span>
+    );
+  }
   return <span className="text-fg-muted">{ROTULO[estado]}</span>;
+}
+
+/** Explicación de una fila afectada, en palabras. */
+function detalle(n: NodoCierre): string | null {
+  if (n.estado === "sin_servicio") {
+    return n.motivo_estado === "presion_nula"
+      ? "Presión ≤ 0 mca con el cierre"
+      : "Sin camino a ninguna fuente con el cierre";
+  }
+  if (n.estado === "empeora_bajo_minimo" && n.delta_peor_mca != null) {
+    return `Ya bajo la mínima antes del cierre; empeora ${fmtNum(-n.delta_peor_mca, 1)} mca`;
+  }
+  return null;
 }
 
 const mca = (v: number | null) => (v == null ? "Sin datos" : fmtNum(v, 1));
@@ -54,11 +86,10 @@ export default function ShutdownResults({
   const listados = useMemo<NodoCierre[]>(() => {
     if (!resultado) return [];
     const peso = (e: EstadoNodoCierre) => (LISTADOS.includes(e) ? LISTADOS.indexOf(e) : LISTADOS.length);
-    // También los que ya estaban bajo el mínimo y empeoran con el cierre
-    const empeora = (n: NodoCierre) =>
-      n.estado === "ya_bajo_minimo" && n.delta_peor_mca != null && n.delta_peor_mca <= -0.1;
+    // El backend ya clasifica como afectados a los que estaban bajo el mínimo
+    // y empeoran más que el umbral de caída (empeora_bajo_minimo)
     return resultado.nodos
-      .filter((n) => LISTADOS.includes(n.estado) || empeora(n))
+      .filter((n) => LISTADOS.includes(n.estado))
       .sort((a, b) => peso(a.estado) - peso(b.estado) || (a.delta_peor_mca ?? 0) - (b.delta_peor_mca ?? 0));
   }, [resultado]);
 
@@ -97,6 +128,8 @@ export default function ShutdownResults({
 
   const { resumen, aislamiento } = resultado;
   const minimo = resultado.presion_minima_mca;
+  const caida = resultado.caida_umbral_mca;
+  const empeoran = resumen.por_estado.empeora_bajo_minimo;
 
   return (
     <div className="flex-1 flex flex-col gap-3 overflow-y-auto text-xs scrollbar-thin" data-testid="cierre-resultado">
@@ -127,7 +160,7 @@ export default function ShutdownResults({
             {resumen.por_estado.sin_servicio ? "■ " : ""}
             {fmtInt(resumen.por_estado.sin_servicio)}
           </span>
-          <span className="text-fg-muted">nodos sin fuente</span>
+          <span className="text-fg-muted">sin fuente o ≤ 0 mca</span>
         </div>
         <div className="p-2.5 rounded-lg border border-line bg-surface-raised/35 flex flex-col gap-1">
           <span className="text-fg-muted font-bold">Bajo el mínimo</span>
@@ -159,9 +192,25 @@ export default function ShutdownResults({
         <dd className="text-fg" title={resultado.nota_usuarios}>
           {resultado.usuarios_afectados == null ? "Sin datos" : fmtInt(resultado.usuarios_afectados)}
         </dd>
+        <dt>Ya bajo el mínimo y empeoran</dt>
+        <dd className="text-fg tabular-nums" data-testid="cierre-empeoran">
+          {minimo == null ? (
+            "Sin datos (sin regla de presión)"
+          ) : (
+            <>
+              {empeoran > 0 && <span className="font-bold text-status-warning">▲ </span>}
+              {fmtInt(empeoran)} nodos empeoran{" "}
+              {caida == null
+                ? "(sin valor de CAIDA_CRITICA_OPERACION en audit_rules: se cuenta cualquier caída)"
+                : `más de ${fmtNum(caida, 1)} mca (${resultado.regla_caida.regla ?? "audit_rules"}${
+                    resultado.regla_caida.estado === "pendiente_revision_ingeniero" ? ", pendiente de revisión" : ""
+                  })`}
+            </>
+          )}
+        </dd>
         <dt>Ya bajo el mínimo</dt>
         <dd className="text-fg tabular-nums">
-          {fmtInt(resumen.por_estado.ya_bajo_minimo)} nodos antes del cierre (no atribuibles a él)
+          {fmtInt(resumen.por_estado.ya_bajo_minimo)} nodos antes del cierre que no empeoran más que el umbral
         </dd>
       </dl>
 
@@ -227,13 +276,18 @@ export default function ShutdownResults({
               </thead>
               <tbody className="divide-y divide-line tabular-nums">
                 {listados.map((n) => (
-                  <tr key={n.id}>
-                    <td className="px-2 py-1.5 font-bold text-left break-all">{n.id}</td>
+                  <tr key={n.id} title={detalle(n) ?? undefined}>
+                    <td className="px-2 py-1.5 font-bold text-left break-all">
+                      {n.id}
+                      {detalle(n) && <span className="block font-normal text-fg-muted">{detalle(n)}</span>}
+                    </td>
                     <td className="px-1.5 py-1.5 text-right text-fg-muted">{mca(n.presion_base_min_mca)}</td>
-                    <td className="px-1.5 py-1.5 text-right">{n.estado === "sin_servicio" ? "—" : mca(n.presion_cierre_min_mca)}</td>
+                    <td className="px-1.5 py-1.5 text-right">
+                      {n.motivo_estado === "sin_fuente" ? "—" : mca(n.presion_cierre_min_mca)}
+                    </td>
                     <td className="px-1.5 py-1.5 text-right">{n.delta_peor_mca == null ? "—" : fmtNum(n.delta_peor_mca, 1)}</td>
                     <td className="px-1.5 py-1.5 text-right whitespace-nowrap">
-                      <Estado estado={n.estado} />
+                      <Estado nodo={n} />
                     </td>
                   </tr>
                 ))}

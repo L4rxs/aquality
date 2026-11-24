@@ -84,7 +84,10 @@ class TestValvulasDeAislamiento:
         wn = wntr.network.WaterNetworkModel(_red_con_valvulas(tmp_path, fuente_en_segmento=True))
         a = buscar_aislamiento(wn, "P1")
         assert a["modo"] == "solo_tuberia"
-        assert a["fuentes_en_segmento"] == ["T"]
+        # T se alcanza sin pasar por una válvula, pero no es extremo del tramo
+        # cerrado (paso 0 de F6: antes se nombraba como "fuente del tramo")
+        assert a["fuentes_alcanzables_sin_valvula"] == ["T"]
+        assert a["fuentes_en_segmento"] == []
         assert [e["id"] for e in a["elementos_cerrados"]] == ["P1"]
         assert "no aíslan" in a["mensaje"] and "no están en el modelo" in a["mensaje"]
 
@@ -96,9 +99,11 @@ class TestValvulasDeAislamiento:
         assert wn.num_valves == 0
         a = buscar_aislamiento(wn, TUBO_PUENTE_V9)
         assert a["modo"] == "solo_tuberia"
-        # Su frontera son bombas (no hay válvulas) y el segmento llega a las fuentes
+        # Su frontera son bombas (no hay válvulas) y desde la tubería se llega a
+        # las fuentes sin válvula; ninguna es extremo del tramo cerrado
         assert a["frontera"] and all(f["tipo"] == "bomba" for f in a["frontera"])
-        assert a["fuentes_en_segmento"]
+        assert a["fuentes_alcanzables_sin_valvula"]
+        assert a["fuentes_en_segmento"] == []
         assert a["elementos_cerrados"] == [{
             "id": TUBO_PUENTE_V9, "tipo": "tuberia", "nodo_inicio": "PTAP_DESCARGA",
             "nodo_fin": "BOMBEO_COR_MARTINEZ",

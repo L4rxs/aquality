@@ -35,6 +35,10 @@ const MODULES = [
   { path: "/reportes", name: "Reportes" },
 ];
 
+// Módulos que trabajan sobre una sola red: la barra no ofrece "Todas las
+// redes" y muestra la red con la que se calcula (paso 0 de F6).
+const RUTAS_CON_RED = ["/watermain", "/calibracion"];
+
 /**
  * Barra superior de la sala de control: marca, red activa, módulos, alarmas y hora.
  * Es todo grafito; el color aparece solo cuando hay algo anormal (alarmas, sin conexión).
@@ -46,8 +50,9 @@ type TopBarProps = {
   requireNetwork?: boolean;
 };
 
-export default function TopBar({ floating = true, requireNetwork = false }: TopBarProps) {
+export default function TopBar({ floating = true, requireNetwork: requireProp = false }: TopBarProps) {
   const pathname = usePathname();
+  const requireNetwork = requireProp || RUTAS_CON_RED.includes(pathname);
   const router = useRouter();
 
   const isBackendConnected = useUIStore((s) => s.isBackendConnected);

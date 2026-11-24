@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 import ShutdownMapOverlay from "@/features/watermain/ShutdownMapOverlay";
 import { useShutdownAnalysis } from "@/hooks/useShutdownAnalysis";
+import { useRedObligatoria } from "@/hooks/useRedObligatoria";
 
 // Panel interactivo cargado en el cliente (usa window para el borrador imprimible)
 const ShutdownPanel = dynamic(() => import("@/features/watermain/ShutdownPanel"), {
@@ -16,12 +17,17 @@ const ShutdownPanel = dynamic(() => import("@/features/watermain/ShutdownPanel")
 // simulacion_interactiva) sobre la red completa; aquí solo se pide y se muestra.
 // El mapa, la barra de herramientas y el inspector viven en Blue360Shell.
 export default function WatermainPage() {
-  const [selectedPipeId, setSelectedPipeId] = useState<string | null>(null);
-  const analisis = useShutdownAnalysis(selectedPipeId);
+  const { red, redId } = useRedObligatoria();
+  const [seleccion, setSeleccion] = useState<{ red: number | null; tubo: string | null }>({ red: null, tubo: null });
+  // Al cambiar de red se descarta la tubería elegida en la anterior
+  const selectedPipeId = seleccion.red === redId ? seleccion.tubo : null;
+  const setSelectedPipeId = (tubo: string) => setSeleccion({ red: redId, tubo });
+  const analisis = useShutdownAnalysis(selectedPipeId, redId);
 
   return (
     <>
       <ShutdownPanel
+        redNombre={red?.nombre ?? null}
         selectedPipeId={selectedPipeId}
         onPipeChange={setSelectedPipeId}
         fase={analisis.fase}

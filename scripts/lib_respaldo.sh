@@ -56,6 +56,39 @@ validar_compose() {
   info "Compose: $COMPOSE_FILE · proyecto $(proyecto_compose)"
 }
 
+# Dice qué proyecto de compose se va a tocar (paso 0 de F6: en el PC del
+# usuario el proyecto no siempre se llama `aquality`; sin COMPOSE_PROJECT_NAME
+# los scripts tocarían OTRO proyecto, vacío). Imprime el proyecto, los
+# archivos, sus contenedores y sus volúmenes, y avisa si ese proyecto no
+# tiene nada mientras otro proyecto de compose sí tiene un servicio `api`.
+# Devuelve 1 en ese caso (el llamador decide si se detiene).
+describir_proyecto() {
+  local proyecto contenedores volumenes otros
+  proyecto="$(proyecto_compose)"
+  contenedores="$(docker ps -a --filter "label=com.docker.compose.project=$proyecto" \
+                    --format '{{.Label "com.docker.compose.service"}} ({{.State}})' 2>/dev/null | sort)"
+  volumenes="$(docker volume ls -q --filter "label=com.docker.compose.project=$proyecto" 2>/dev/null | sort)"
+  {
+    echo "  Proyecto de compose : $proyecto${COMPOSE_PROJECT_NAME:+ (COMPOSE_PROJECT_NAME)}"
+    echo "  Archivos            : $COMPOSE_FILE"
+    echo "  Carpeta             : $RAIZ_REPO"
+    echo "  Contenedores        : $(grep -c . <<< "${contenedores:-}" || true)"
+    [[ -n "$contenedores" ]] && sed 's/^/                        /' <<< "$contenedores"
+    echo "  Volúmenes           : ${volumenes:+$(tr '\n' ' ' <<< "$volumenes")}"
+  } >&2
+  if [[ -z "$contenedores" && -z "$volumenes" ]]; then
+    otros="$(docker ps -a --filter "label=com.docker.compose.service=api" \
+               --format '{{.Label "com.docker.compose.project"}}' 2>/dev/null | sort -u | grep -vx "$proyecto" || true)"
+    if [[ -n "$otros" ]]; then
+      echo "  AVISO: el proyecto '$proyecto' no tiene contenedores ni volúmenes, pero hay un despliegue de Aquality en: $(tr '\n' ' ' <<< "$otros")" >&2
+      echo "         Si es ese, exporte COMPOSE_PROJECT_NAME=<nombre> (guía de respaldos, sección 5.1)." >&2
+      return 1
+    fi
+    echo "  (el proyecto aún no tiene contenedores ni volúmenes: servidor nuevo)" >&2
+  fi
+  return 0
+}
+
 # Volúmenes respaldados (rutas dentro de la imagen api). Mismo orden y
 # contenido que CARPETAS_RESPALDADAS en src/scripts/respaldo.py.
 CARPETAS=(epanet/modelos epanet/calibrados epanet/auditoria reportes)

@@ -289,6 +289,11 @@ Y la imagen de la API pesa menos de 1 GB.
 
 **Hecho cuando:** una restauración en una máquina limpia reproduce un dictamen con la misma huella SHA-256 y su verificación pública responde.
 
+**Comportamiento conocido (verificación de F4 en el PC del usuario, registrado en el paso 0 de F6):** tras una restauración, las secuencias de PostgreSQL vuelven al estado del respaldo. Los números de auditoría (`audit_runs.id`, que aparece en el pie del dictamen "Dictamen auditoría N", en `dictamen_runN.pdf` y en el nombre de descarga) y de reporte (`reportes_generados.id`) se **reutilizan** para documentos nuevos distintos de los que se emitieron entre el respaldo y la restauración (y que se perdieron con ella). Un dictamen impreso con el número N y otro nuevo con el mismo N no son el mismo documento; la huella SHA-256 sí los distingue. Solución propuesta (para F11, que ya rehace el almacenamiento de dictámenes y reportes):
+- **identificador visible no secuencial** para dictámenes y reportes (UUIDv7 o un prefijo de la huella, por ejemplo `AUD-db22807b`), usado en el PDF, el nombre del archivo y la descarga; el `id` serial queda solo como clave interna;
+- `restore.sh` registra en `bitacora_accesos` un evento `restaurado_desde` con el respaldo, su fecha y el último `id` de `audit_runs` y `reportes_generados` que había **antes** de restaurar, y avanza las secuencias por encima de ese valor (`setval`), para que ningún número ya entregado se repita;
+- mientras tanto, el procedimiento de la guía 5.1 indica anotar los dictámenes y reportes emitidos después del respaldo elegido, porque se pierden con la restauración.
+
 ### F8. Particionado y simulación incremental
 **Por qué:**
 - `resultados_simulacion` no está particionada, y su índice BRIN está comentado (`sql/schema.sql:163`). Con 30 redes se superan los mil millones de filas al año.
@@ -357,6 +362,7 @@ Y la imagen de la API pesa menos de 1 GB.
 - **Rendimiento de `/auditoria` (hallazgo de F0.5):** al reabrir un proyecto, los hallazgos tardan unos 5–12 s en dibujarse en el mapa. Medir dónde se va el tiempo (consulta, GeoJSON o MapLibre) y vigilarlo aquí y en F13.
 - la confianza N2 y las mediciones referencian `modelo_version_id`; recargar una red invalida su N2;
 - eliminar el parche de rutas Windows de `src/api/tasks/calibration.py:28-31`.
+- **Números reutilizados tras restaurar (hallazgo de la verificación de F4, ver F7):** dictámenes y reportes con identificador visible no secuencial y evento `restaurado_desde` en `bitacora_accesos` con avance de las secuencias.
 
 **Hecho cuando:**
 - dos workers en servidores distintos pueden auditar y simular;
@@ -537,6 +543,15 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### Verificación de F4 en el PC del usuario — 24-nov-2026 — sobre `fase/F04-cierres-backend` (sin commit; correcciones en el paso 0 de F6)
+- Entorno: Windows + WSL2 + Docker Desktop, como F0.5.
+- **OK:** arranque desde cero con `init` en código 0 al primer intento; humo 11/11; `worker-ml` con pandas 2.2.3; `/watermain` con el mapa base de CARTO y el cierre dibujado; el panel de confianza ya no tapa `/auditoria`; restauración en sitio según la guía 5.1, sin contenedores de desarrollo, con humo OK después.
+- **FALLAS** (corregidas en el paso 0 de F6, ver su entrada):
+  - ALTA: al cerrar `P_MATRIZ_02` en Cereté, 17 nodos bajaron hasta −18 mca, pero el resultado decía "0 sin servicio, 0 bajo el mínimo" y el mapa solo marcaba la tubería: esos nodos ya estaban bajo 15 mca antes del cierre y se rotulaban "no atribuibles".
+  - MEDIA: la guía 5.1 no documentaba `COMPOSE_PROJECT_NAME`, necesario si el proyecto no se llama `aquality`; los scripts no decían qué proyecto iban a tocar antes de pedir RESTAURAR.
+  - BAJA: el resultado nombraba como fuente del tramo un tanque que no pertenece a él (`TORRE_DIST`); la barra superior decía "Todas las redes" aunque `/watermain` analizaba una red concreta.
+- **Comportamiento conocido (no es falla del procedimiento):** tras restaurar, los números de auditoría y de reporte se reutilizan para documentos nuevos distintos (la secuencia vuelve al estado del respaldo). Anotado en F7 y F11 con la solución propuesta (identificador visible no secuencial, evento `restaurado_desde` en `bitacora_accesos` y avance de las secuencias), y en la guía 5.1 como aviso.
 
 ### F5 — 23-nov-2026 — `fase/F05-ia-honesta` — `b320e4d`
 - Hecho (desde F4 `8450759`, sin reutilizar otras ramas):

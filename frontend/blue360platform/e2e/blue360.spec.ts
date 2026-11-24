@@ -284,16 +284,30 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
   test("13. analizar un cierre → backend WNTR sobre la red completa → qué se cerró y todos los nodos", async ({ page }) => {
     test.setTimeout(120_000);
     await login(page, "/watermain");
-    // Todas las tuberías de la red activa (sin el límite de 1000 del análisis WASM retirado en F4)
+    // /watermain exige una red concreta (paso 0 de F6): la barra no dice
+    // "Todas las redes" y el panel muestra la misma red con la que se calcula
+    const redes = await api<Array<{ id: number; codigo: string; nombre: string }>>(page, "/municipios/");
+    const barra = page.getByRole("button", { name: "Seleccionar red hidráulica" });
+    await expect(barra).not.toContainText("Todas las redes");
+    const objetivo = redes.find((r) => r.codigo === "cerete") ?? redes[0];
+    await barra.click();
+    await expect(page.getByRole("menuitem", { name: "Todas las redes" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: objetivo.nombre, exact: true }).click();
+    await expect(barra).toContainText(objetivo.nombre);
+    await expect(page.getByTestId("cierre-red")).toContainText(objetivo.nombre);
+
+    // Todas las tuberías de esa red (sin el límite de 1000 del análisis WASM retirado en F4)
     const red = await api<{ count: number; features: Array<{ properties: { id: string } }> }>(
       page,
-      "/escenarios/cierre/tuberias?red_id=1"
+      `/escenarios/cierre/tuberias?red_id=${objetivo.id}`
     );
-    test.skip(red.count === 0, "La red 1 no tiene tuberías importadas");
+    test.skip(red.count === 0, `La red ${objetivo.nombre} no tiene tuberías importadas`);
     const selector = page.getByTestId("shutdown-selector");
     await expect(selector.locator("option:not([disabled])")).toHaveCount(red.count);
 
-    const tubo = red.features[0].properties.id;
+    // El caso de la verificación de F4: P_MATRIZ_02 en Cereté
+    const ids = red.features.map((f) => f.properties.id);
+    const tubo = ids.includes("P_MATRIZ_02") ? "P_MATRIZ_02" : ids[0];
     await selector.selectOption(tubo);
 
     // Resultado real del worker (cola simulacion_interactiva) o error explícito
@@ -314,6 +328,14 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     );
     await expect(page.getByTestId("cierre-elementos").getByRole("checkbox").first()).toBeVisible();
     await expect(page.getByTestId("affected-nodes")).toBeVisible();
+    if (tubo === "P_MATRIZ_02") {
+      // Nodos que ya estaban bajo la mínima: con presión ≤ 0 son ■ sin servicio,
+      // y los que empeoran más que el umbral se muestran (antes: "0 y 0")
+      await expect(page.getByTestId("affected-nodes")).toContainText("Presión ≤ 0 mca con el cierre");
+      await expect(page.getByTestId("affected-nodes")).toContainText("Ya bajo la mínima antes del cierre; empeora");
+      await expect(page.getByTestId("cierre-empeoran")).toContainText("▲");
+      await expect(page.getByTestId("cierre-aislamiento")).not.toContainText("TORRE_DIST");
+    }
     // Sin restos del motor del navegador ni datos supuestos
     await expect(page.locator("body")).not.toContainText(/WASM|PVC \(Simulado\)|Válvula Aisl\. Extremo/);
   });
