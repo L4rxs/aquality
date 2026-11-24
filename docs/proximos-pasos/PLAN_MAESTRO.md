@@ -19,6 +19,8 @@
 | Frontend / UX | 68 % |
 | Infraestructura / DevOps | 38 % |
 
+**Objetivo de calidad (decisión del usuario, 24-nov-2026):** la plataforma debe quedar como un **estándar de la industria y a la vanguardia**, diseñada para el **mercado colombiano**, y **todo** el código (incluido el heredado de antes de la auditoría) debe tener la misma calidad que el de las fases F1–F12. Ninguna fase se da por terminada si deja código nuevo por debajo de la sección 1.5.
+
 **Meta:** que el código quede listo para instalarse en un servidor propio de un operador (F20) y en una nube con varias alcaldías (F21, fase final), **sin bifurcar el código**. La nota final no depende solo del código: hacen falta datos reales (telemetría, campaña de manómetros, calibración aprobada). Ver la fase F17.
 
 ---
@@ -61,6 +63,7 @@
   - Cada fase va en su rama: `fase/FNN-nombre-corto`.
   - La rama sale de **la rama de la última fase `hecha`** (ver la columna "Rama" de la tabla). La primera sale de `feat/semana4-alistamiento-piloto`.
 - **No crear PR** salvo que el usuario lo pida.
+- **Integración a `main` (hito M1):** las ramas de fase están encadenadas y `main` no las tiene, así que el CI de GitHub (que corre en PR o en `main`) nunca se ha ejecutado sobre ellas. Al terminar F10a se propone al usuario abrir un PR de la última rama hacia `main`, en borrador, solo para que corra el CI. La fusión la decide siempre el usuario.
 - **Commits:**
   - en español, del tipo `tipo(ámbito): resumen`;
   - sin identificadores de modelos de IA;
@@ -73,6 +76,30 @@
   - el hash de `epanet/modelos/*/red_activa.inp` igual antes y después.
 - **Si una fase cambia el despliegue**, actualiza también la sección 0 de `docs/horizonte/ROADMAP_EVOLUCION.md`.
 - **No borres trabajo de otros.** Si encuentras cambios sin commit que no son tuyos, pregunta.
+
+### 1.5 Estándar de código (definición de "terminado")
+Aplica a todo código nuevo o modificado. El código heredado se lleva a este estándar en F10a, y después cada vez que una fase lo toque (regla del *boy scout*).
+
+**Backend (Python):**
+- capas: `routers/` solo reciben, validan y responden; la lógica vive en `services/`, las tareas en `api/tasks/` y el acceso a datos con SQLAlchemy Core `text()`;
+- tipos en todas las funciones públicas (`mypy` sin errores en los módulos nuevos o tocados);
+- formato y lint con `ruff` (configuración en `pyproject.toml`), sin excepciones nuevas;
+- nada de `print()` ni de `except:` / `except Exception: pass`: errores con `logging` estructurado y contexto;
+- errores de la API con un formato único (RFC 9457, *problem details*) y mensajes en español;
+- docstrings en español en módulos y funciones públicas;
+- cada cambio con su test; la cobertura de los módulos tocados no baja.
+
+**Frontend (TypeScript):**
+- `strict` ya activo; sin `any` nuevo salvo justificado en un comentario;
+- lógica de datos en hooks; componentes de presentación sin llamadas directas a la API;
+- tests unitarios (Vitest + Testing Library) para hooks y componentes con lógica, además de los E2E;
+- accesibilidad WCAG 2.1 AA verificada con axe en los E2E (ver F22);
+- textos en español de Colombia y formatos `es-CO` (`src/lib/format.ts`).
+
+**Repositorio:**
+- en la raíz solo lo necesario para construir, probar y desplegar; nada de logs, reportes generados, volcados ni configuraciones de herramientas que no se usan;
+- documentación vigente en `docs/` organizada por tema; lo histórico en `docs/archive/`;
+- cada decisión de arquitectura importante deja un ADR corto en `docs/adr/`.
 
 ### 1.4 Entorno local de pruebas (cloud sin Docker)
 - Postgres 16 + PostGIS en el puerto **5433**.
@@ -108,18 +135,21 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F7 | Respaldos y restauración | F1 | hecha | `fase/F07-respaldos-restauracion` | `65a200f` |
 | F8 | Particionado y simulación incremental | F9 | pendiente | | |
 | F9 | Alembic (migraciones versionadas) | F1 | pendiente | | |
-| F10 | Capa de datos única (psycopg 3) | F9 | pendiente | | |
-| F11 | Repositorio de modelos y almacenamiento de objetos | F10 | pendiente | | |
+| F10a | Orden del repositorio y estándar de código | F9 | pendiente | | |
+| F10b | Capa de datos única (psycopg 3) | F10a | pendiente | | |
+| F11 | Repositorio de modelos y almacenamiento de objetos | F10b | pendiente | | |
 | F12 | Preparación de visitas de campo desde la oficina | F4 | hecha | `fase/F12-visitas-campo` | `0bdee50` |
-| F13 | Renombre `municipio` → `red`, organizaciones y RLS | F9, F10 | pendiente | | |
+| F13 | Renombre `municipio` → `red`, organizaciones y RLS | F9, F10b | pendiente | | |
 | F14 | Pronóstico de demanda liviano | F5 | pendiente | | |
 | F15 | Detección de fugas por residuo y caudal nocturno | F14 + telemetría real | pendiente | | |
 | F16 | Calibración de rugosidad por grupos | F6, F11 | pendiente | | |
 | F17 | Validación con datos reales (no es código) | F6, F12 | pendiente | | |
 | F18 | Conector SCADA real (condicional) | F13 | pendiente | | |
 | F19 | TimescaleDB (condicional) | F8 + telemetría real | pendiente | | |
-| F20 | Paquete de instalación en servidores del operador | F9, F11, F13 | pendiente | | |
+| F20 | Paquete de instalación en servidores del operador | F9, F11, F13, F22, F23 | pendiente | | |
 | F21 | Despliegue en nube pública (AWS o Azure) — fase final | F20 | pendiente | | |
+| F22 | Cumplimiento colombiano (datos personales, accesibilidad, regulación del sector) | F13 | pendiente | | |
+| F23 | Calidad continua y vanguardia (observabilidad, seguridad de dependencias, carga, documentación) | F10a | pendiente | | |
 
 **Orden sugerido:**
 
@@ -128,8 +158,9 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1 | F1 → F2 → F3 → F7 | Producción segura |
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
-| 3 | F9 → F10 → F8 → F11 → F13 | Base de datos y escala |
+| 3 | F9 → F10a → (M1: PR en borrador para el CI) → F10b → F8 → F11 → F13 | Base de datos, orden y escala |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
+| 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
 | 5 | F20 → F21 | Instalación en servidores del operador y, al final, nube |
 
 F18 y F19 solo si el negocio lo exige.
@@ -329,7 +360,42 @@ Y la imagen de la API pesa menos de 1 GB.
 
 **Hecho cuando:** `alembic upgrade head` es el único camino para crear o actualizar el esquema.
 
-### F10. Capa de datos única (psycopg 3)
+### F10a. Orden del repositorio y estándar de código
+**Por qué (revisión del 24-nov-2026 sobre `fase/F12-visitas-campo`):** la arquitectura sigue el estándar, pero la organización del código heredado no:
+- `archive/` tiene 6.292 archivos versionados; además hay `lightning_logs/` (22), `output/`, `celery/`, `ia/`, `frontend/blue360platform/playwright-report/` y configuraciones de herramientas que no se usan (`.codex`, `.cursor`, `.cursorrules`, `.superpowers`, `opencode.json`, `skills-lock.json`);
+- piezas duplicadas: tres `database.py` (`src/core`, `src/db`, `src/api/core`) y dos carpetas de tareas (`src/tasks/`, `src/api/tasks/`); carpetas sin rol claro (`src/orchestrator`, `src/db_helpers`, `src/scripts`, `src/cli.py`);
+- routers con lógica de negocio: `scenarios.py` (888 líneas), `calibration.py` (732), `scada_control.py` (627), `red.py` (502), `auth.py` (488);
+- sin `LICENSE` ni avisos de licencias de terceros;
+- sin configuración de calidad para Python (solo `flake8` en CI): 284 de 421 funciones con tipos, 19 `print()`, 8 `except` vacíos o genéricos, 14 `TODO`;
+- sin tests unitarios en el frontend (solo E2E);
+- 43 documentos sueltos en `docs/`, muchos de fases antiguas.
+
+**Decisiones del usuario (24-nov-2026):**
+- se borran del repositorio `archive/`, `lightning_logs/`, los reportes generados y las configuraciones de herramientas que no son Claude Code (Git conserva el historial);
+- se conservan `.agents/` (reglas de agentes del proyecto) y `.claude/` si existe, depurados de lo obsoleto.
+
+**Alcance:**
+- **Repositorio:** borrar lo anterior; ampliar `.gitignore` para que no vuelva (logs, reportes de Playwright, volcados, `dump.rdb`); dejar en la raíz solo lo necesario.
+- **Estructura de `src/`:** una sola carpeta de tareas (`src/api/tasks/`), un solo módulo de base de datos (el de `src/api/core`; los otros dos se eliminan en F10b si dependen de `psycopg2`), y reubicar o eliminar `orchestrator`, `db_helpers`, `scripts` y `cli.py` según su uso real.
+- **Capas:** pasar la lógica de los cinco routers más grandes a `services/`, con tests del servicio; los routers solo validan y responden.
+- **Herramientas de calidad:** `pyproject.toml` con `ruff` (lint y formato) y `mypy` (estricto en los módulos nuevos y tocados, gradual en el resto); `pre-commit` con ruff, mypy, gitleaks y fin de línea; CI que los exige. Corregir los `print()`, los `except` vacíos y los `TODO` (cada `TODO` se resuelve o se convierte en un ítem del plan).
+- **Errores de la API:** un solo formato (RFC 9457) con mensajes en español, conservando los códigos HTTP actuales.
+- **Frontend:** configurar Vitest + Testing Library con tests de los hooks principales (`useAuditoria`, `useCierre`, `useVisitas`, `useReportes`, la sesión de F2) y de los componentes con lógica.
+- **Licencias:** `LICENSE` (propietaria, a confirmar con el usuario) y `THIRD_PARTY_NOTICES.md` generado con las licencias de las dependencias (EPANET, WNTR, ReportLab, MapLibre, etc.).
+- **Documentación:**
+  - `docs/` reorganizada: `arquitectura/` (diagramas C4 de contexto, contenedores y componentes), `adr/` (decisiones ya tomadas: Celery, Alembic, sin WASM ni PWA, Martin, `red` en vez de `municipio`, dos modos de despliegue), `operacion/` (despliegue, respaldos, runbooks), `piloto/`, `proximos-pasos/` y `archive/`;
+  - un `README.md` de raíz actualizado.
+
+**Fuera de alcance:** cambiar comportamiento visible o contratos de la API (salvo el formato de error). Si una limpieza cambia algo visible, se anota y se pregunta.
+
+**Hecho cuando:**
+- la raíz y `docs/` siguen la estructura de la sección 1.5;
+- `ruff` y `mypy` pasan en CI y en `pre-commit`;
+- no quedan routers con lógica de negocio por encima de unas 300 líneas;
+- hay tests unitarios del frontend en CI;
+- pytest, E2E y humo siguen en verde sin cambios de comportamiento.
+
+### F10b. Capa de datos única (psycopg 3)
 **Por qué:**
 - `psycopg2` directo convive con el *engine* de SQLAlchemy en `src/epanet/simulator.py`, `src/epanet/importer.py`, `src/core/database.py` y `src/db/database.py`: son dos *pools* y dos modelos de transacción;
 - hay 8 `SessionLocal()` abiertos a mano en los routers.
@@ -532,6 +598,62 @@ Revisar la licencia para el caso SaaS.
 - el humo y los E2E pasan contra el dominio público;
 - una restauración en otra región o cuenta reproduce un dictamen con la misma huella;
 - el mismo código sigue instalándose sin Internet con el paquete de F20.
+
+### F22. Cumplimiento colombiano
+**Por qué:** el producto se venderá a operadores y entidades públicas de Colombia. Hoy no hay política de tratamiento de datos personales (Ley 1581 de 2012), ni pruebas de accesibilidad, y los reportes regulatorios son genéricos. Cada punto normativo debe confirmarse contra el texto vigente con un asesor (jurídico o del sector) antes de declararlo cumplido: el código no inventa obligaciones.
+
+**Alcance:**
+- **Datos personales (Ley 1581 de 2012 y sus decretos reglamentarios):**
+  - inventario de los datos personales que guarda la plataforma: usuarios, IP en `bitacora_accesos`, nombres de contratistas, interventores y cuadrillas, lecturas con autor;
+  - política de tratamiento y aviso de privacidad visibles en la interfaz;
+  - finalidad y retención por tabla, con borrado o anonimización programados;
+  - atención de derechos del titular (consultar, actualizar, suprimir) desde `admin`, registrada en la bitácora.
+- **Accesibilidad:**
+  - WCAG 2.1 AA verificada con axe en todos los E2E;
+  - revisión de teclado y lector de pantalla en las pantallas principales.
+
+  Confirmar qué exige hoy la normativa de MinTIC para entidades públicas (Resolución 1519 de 2020 y su actualización vigente).
+- **Regulación del sector:**
+  - indicadores y formatos que exigen la SSPD (SUI) y la CRA para pérdidas y calidad del servicio, a confirmar con el operador piloto, por ejemplo si el indicador vigente es el IANC o el IPUF;
+  - el reporte regulatorio de `/reportes` produce ese formato con datos reales y "sin datos" donde falten;
+  - el ingeniero civil confirma los parámetros de la Res. 0330 de 2017 y la Res. 0799 de 2021 ya cargados.
+- **Localización:** festivos de Colombia (usados por F14), zona horaria `America/Bogota` en toda la interfaz y los reportes, formatos `es-CO`, y MAGNA-SIRGAS / EPSG:9377 como CRS por defecto.
+- **Seguridad para entidades públicas:** documentar la alineación con el Modelo de Seguridad y Privacidad de la Información (MSPI) de MinTIC en lo que aplique a un proveedor.
+
+**Hecho cuando:**
+- la política y el aviso de privacidad están publicados en la interfaz y hay retención aplicada por tabla;
+- axe no reporta violaciones AA en los E2E;
+- el reporte regulatorio tiene el formato confirmado por el operador;
+- cada punto normativo indica en el plan quién lo confirmó y contra qué texto.
+
+### F23. Calidad continua y vanguardia
+**Por qué:** que la calidad lograda se mantenga sola y que la plataforma esté al nivel de los productos líderes.
+
+**Alcance:**
+- **Observabilidad:**
+  - logs estructurados en JSON con identificador de petición propagado de la API a las tareas de Celery;
+  - métricas (latencia, errores, profundidad de colas, duración de simulaciones) y trazas con OpenTelemetry;
+  - tableros en Grafana y alertas operativas.
+- **Seguridad de la cadena de suministro:**
+  - Dependabot o Renovate;
+  - `pip-audit` y `npm audit` en CI;
+  - escaneo de imágenes con Trivy;
+  - SBOM de cada imagen;
+  - imágenes firmadas (enlaza con F20).
+- **Rendimiento y escala:**
+  - pruebas de carga (k6 o Locust) de la API y los flujos clave;
+  - red sintética grande (unos 50.000 nodos) para medir importación, simulación, teselas y mapa;
+  - objetivos de tiempo documentados y vigilados en CI.
+- **Cobertura:** umbral mínimo en CI para backend y frontend que solo puede subir.
+- **Revisión de módulos heredados** que ninguna fase ha tocado (balance, calidad, telemetría, BI, KPIs, overview, alertas): llevarlos a la sección 1.5, con tests de su lógica.
+- **Documentación de producto:** manual de usuario y manual de administración en español, y la API documentada en español para integradores.
+- **Versionado y entregas:** versionado semántico, `CHANGELOG.md` mantenido y notas de versión en español.
+
+**Hecho cuando:**
+- un fallo en producción se puede seguir de punta a punta con un identificador;
+- CI bloquea dependencias vulnerables y caídas de cobertura;
+- existen las mediciones de carga con la red grande y sus objetivos;
+- los módulos heredados cumplen la sección 1.5.
 
 ---
 
