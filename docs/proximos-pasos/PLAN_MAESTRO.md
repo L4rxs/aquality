@@ -110,7 +110,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F9 | Alembic (migraciones versionadas) | F1 | pendiente | | |
 | F10 | Capa de datos única (psycopg 3) | F9 | pendiente | | |
 | F11 | Repositorio de modelos y almacenamiento de objetos | F10 | pendiente | | |
-| F12 | Preparación de visitas de campo desde la oficina | F4 | hecha | `fase/F12-visitas-campo` | `PENDIENTE_COMMIT` |
+| F12 | Preparación de visitas de campo desde la oficina | F4 | hecha | `fase/F12-visitas-campo` | `0bdee50` |
 | F13 | Renombre `municipio` → `red`, organizaciones y RLS | F9, F10 | pendiente | | |
 | F14 | Pronóstico de demanda liviano | F5 | pendiente | | |
 | F15 | Detección de fugas por residuo y caudal nocturno | F14 + telemetría real | pendiente | | |
@@ -545,7 +545,7 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Pendiente o hallazgos: …
 ```
 
-### F12 — 24-nov-2026 — `fase/F12-visitas-campo` — `PENDIENTE_COMMIT`
+### F12 — 24-nov-2026 — `fase/F12-visitas-campo` — `0bdee50`
 - Hecho (desde F6 `e707bc0`, sin reutilizar otras ramas; nombres nuevos con `red`, nada nuevo con `municipio`):
   - **`sql/027_planes_visita.sql`** (en el `init`, el compose de desarrollo y `run-migrations.sh`): `planes_visita` (red, nombre, fecha y hora prevista, estado abierto/cerrado, simulación a la hora de la visita con su huella del modelo, confianza inicial y resumen de cierre), `planes_visita_puntos` (nodo, origen sugerido/manual, **motivos**, acceso, instrumento, nivel inicial, presión esperada y banda), `planes_visita_enlaces` (solo el **SHA-256** del token, vencimiento, revocación, usos) y `mediciones_campo.plan_visita_id`. `red_id` referencia `municipios(id)` hasta F13.
   - **Sugerencias con su porqué** (`src/api/services/visitas.py`, `GET /visitas/sugerencias`): nodos N0/N1 con el ancho de la banda Monte Carlo y su puesto en la red; hallazgos de auditoría sobre usuarios de la red existente (`red_existente` del último run completado de cada ampliación con destino en la red); alertas agrupadas vigentes de F5 y sus peores nodos; nodos sin servicio, bajo la mínima o que empeoran en análisis de cierre de los últimos 30 días (un tramo analizado varias veces cuenta una vez). Solo nudos de consumo. Cada sugerencia lleva sus motivos en texto; el ingeniero quita y agrega puntos a mano (un punto con lecturas no se puede quitar).
