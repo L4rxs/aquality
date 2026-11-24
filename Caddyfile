@@ -36,7 +36,7 @@
 		-Server
 	}
 
-	@api path /api/* /health /docs /openapi.json
+	@api path /api/* /health /docs /redoc /openapi.json
 	handle @api {
 		reverse_proxy {$API_UPSTREAM:api:8000} {
 			header_up X-Real-IP {remote_host}

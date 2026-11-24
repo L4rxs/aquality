@@ -5,12 +5,8 @@ import type maplibregl from "maplibre-gl";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMunicipioActivoId, useNodosRed } from "@/hooks/useNodosRed";
-import {
-  CONFIANZA_DELTA_ADVERTENCIA_MCA,
-  CONFIANZA_DELTA_ALARMA_MCA,
-  CONFIANZA_ESTILO,
-  MAP_COLORS,
-} from "@/lib/maplibre/styles";
+import { CONFIANZA_ESTILO, MAP_COLORS } from "@/lib/maplibre/styles";
+import { useUmbralesValidacion } from "@/hooks/useUmbralesPresion";
 
 const SOURCE = "confianza-nodos";
 const LAYER = "confianza-nodos-circle";
@@ -29,6 +25,8 @@ export default function ConfianzaLayer() {
   const { mapInstance } = useMapInstanceStore();
   const municipioId = useMunicipioActivoId();
   const { data: nodos } = useNodosRed(municipioId);
+  // F6: umbrales |medido − simulado| de audit_rules (sin valor: no se marca)
+  const { validacion } = useUmbralesValidacion(municipioId);
 
   const geojson = useMemo(
     () => ({
@@ -73,8 +71,9 @@ export default function ConfianzaLayer() {
       CONFIANZA_ESTILO[3][prop],
     ];
     // Solo N3 con |Δ| alto toma semáforo: forma (■ alarma, ▲ advertencia) + color.
-    const esAlarma = ["all", ["==", ["get", "nivel"], 3], [">", ["get", "delta_abs"], CONFIANZA_DELTA_ALARMA_MCA]];
-    const esAdvertencia = ["all", ["==", ["get", "nivel"], 3], [">", ["get", "delta_abs"], CONFIANZA_DELTA_ADVERTENCIA_MCA]];
+    const supera = (umbral: number | null) => (umbral == null ? ["==", 1, 0] : [">", ["get", "delta_abs"], umbral]);
+    const esAlarma = ["all", ["==", ["get", "nivel"], 3], supera(validacion.alarma)];
+    const esAdvertencia = ["all", ["==", ["get", "nivel"], 3], supera(validacion.advertencia)];
     const conForma = ["any", esAlarma, esAdvertencia];
 
     const aplicar = () => {
@@ -126,6 +125,19 @@ export default function ConfianzaLayer() {
             "icon-halo-width": 1,
           },
         });
+      } else if (map.getLayer(LAYER_FORMA)) {
+        // Los umbrales de audit_rules pueden llegar o cambiar con la capa ya creada
+        /* eslint-disable @typescript-eslint/no-explicit-any */
+        map.setFilter(LAYER_FORMA, conForma as any);
+        map.setLayoutProperty(LAYER_FORMA, "icon-image", ["case", esAlarma, "square-sdf", "triangle-sdf"] as any);
+        map.setPaintProperty(LAYER_FORMA, "icon-color", ["case", esAlarma, MAP_COLORS.alarm, MAP_COLORS.warning] as any);
+        /* eslint-enable @typescript-eslint/no-explicit-any */
+      }
+      if (map.getLayer(LAYER)) {
+        /* eslint-disable @typescript-eslint/no-explicit-any */
+        map.setPaintProperty(LAYER, "circle-opacity", ["case", conForma, 0, 1] as any);
+        map.setPaintProperty(LAYER, "circle-stroke-opacity", ["case", conForma, 0, 1] as any);
+        /* eslint-enable @typescript-eslint/no-explicit-any */
       }
     };
 
@@ -144,7 +156,7 @@ export default function ConfianzaLayer() {
       map.off("click", LAYER, onClick);
       map.off("click", LAYER_FORMA, onClick);
     };
-  }, [mapInstance, activa, geojson, selectElement]);
+  }, [mapInstance, activa, geojson, selectElement, validacion]);
 
   // Al desmontar el shell, retirar la capa
   useEffect(() => {

@@ -334,14 +334,20 @@ def _agregar_demandas_por_nodo(
 
 def _obtener_ruta_inp(municipio_codigo: str) -> Optional[str]:
     """
-    Etapa 4a: Retorna la ruta al .inp activo del municipio o None si no existe.
-    Busca en INP_DIR/<municipio_codigo>/*.inp
+    Etapa 4a: Retorna la ruta al .inp activo de la red o None si no existe.
+
+    F6: prefiere `red_activa.inp` (antes tomaba el primer `.inp` en el orden de
+    `os.listdir`, como `_obtener_ruta_inp_base` antes de F4); si no existe, el
+    único `.inp` de la carpeta en orden alfabético.
     """
     carpeta = os.path.join(INP_DIR, municipio_codigo)
     if not os.path.isdir(carpeta):
         logger.warning("[CAL] Carpeta INP no encontrada: %s", carpeta)
         return None
-    for nombre in os.listdir(carpeta):
+    activa = os.path.join(carpeta, "red_activa.inp")
+    if os.path.isfile(activa):
+        return activa
+    for nombre in sorted(os.listdir(carpeta)):
         if nombre.endswith(".inp"):
             return os.path.join(carpeta, nombre)
     return None
@@ -389,6 +395,14 @@ M3S_A_LPS = 1000.0
 MAE_UMBRAL_MCA = 5.0
 
 ESTADO_SOLO_FACTURACION = "calibrado_solo_facturacion"
+
+# Frase que hay que escribir para aprobar un candidato sin validación de campo
+# (F6). La pantalla /calibracion la pide tal cual; la API la verifica si llega
+# y la guarda en calibraciones.confirmacion_texto y en bitacora_accesos.
+FRASE_SIN_VALIDACION = "Apruebo sin validación de campo"
+
+# Límites del factor de demanda (no son umbrales de presión)
+FACTOR_MIN, FACTOR_MAX = 0.3, 3.0
 
 
 def m3s_a_lps(valor_m3s: float) -> float:
@@ -443,7 +457,7 @@ def _ajustar_modelo_wntr(
                 continue
 
             factor_raw = demanda_nueva_lps / demanda_base_lps
-            factor = max(0.3, min(factor_raw, 3.0))
+            factor = max(FACTOR_MIN, min(factor_raw, FACTOR_MAX))
             demanda_ajustada_lps = demanda_base_lps * factor
 
             tsl[0].base_value = lps_a_m3s(demanda_ajustada_lps)
@@ -583,16 +597,20 @@ def _validar_y_guardar(
     if ajustes:
         factor_prom = round(sum(a["factor_aplicado"] for a in ajustes) / len(ajustes), 4)
 
+    candidato_sha = sha256_archivo(ruta_candidato) if os.path.exists(ruta_candidato) else None
     db.execute(
         text("""
             UPDATE calibraciones SET
                 nodos_ajustados = :nodos, mae_antes = :mae_ant, mae_despues = :mae_desp,
                 factor_promedio = :factor, estado = :estado,
                 archivo_inp_candidato = :cand, pares_validados = :pares,
+                advertencia = :adv, candidato_sha256 = :cand_sha,
                 completado_en = NOW()
             WHERE id = :id
         """),
         {
+            "adv": advertencia,
+            "cand_sha": candidato_sha,
             "id": calibracion_id,
             "nodos": len(ajustes),
             "mae_ant": round(mae_antes, 4) if mae_antes is not None else None,
@@ -603,16 +621,20 @@ def _validar_y_guardar(
             "pares": n_pares,
         },
     )
+    # Una reentrega (F3) reutiliza la fila de la calibración: no duplicar nodos
+    db.execute(text("DELETE FROM nodos_ajustados WHERE calibracion_id = :id"), {"id": calibracion_id})
     for aj in ajustes:
         db.execute(
             text("""
                 INSERT INTO nodos_ajustados (calibracion_id, nodo_id, demanda_antes,
-                                             demanda_despues, factor_aplicado)
-                VALUES (:cal_id, :nodo_id, :ant, :desp, :factor)
+                                             demanda_despues, factor_aplicado,
+                                             factor_calculado, fue_limitado)
+                VALUES (:cal_id, :nodo_id, :ant, :desp, :factor, :calc, :lim)
             """),
             {"cal_id": calibracion_id, "nodo_id": aj["nodo_id"],
              "ant": aj["demanda_antes_lps"], "desp": aj["demanda_despues_lps"],
-             "factor": aj["factor_aplicado"]},
+             "factor": aj["factor_aplicado"], "calc": aj.get("factor_calculado"),
+             "lim": aj.get("fue_limitado")},
         )
     db.commit()
     logger.info("[CAL COMPLETA] id=%d estado=%s candidato=%s", calibracion_id, estado, ruta_candidato)
@@ -648,6 +670,7 @@ def aprobar_calibracion(
     calibracion_id: int,
     usuario_id: Optional[int],
     confirmar_sin_validacion: bool = False,
+    confirmacion_texto: Optional[str] = None,
 ) -> Dict:
     """
     Promueve el candidato a red_activa.inp, previo respaldo del modelo activo.
@@ -657,6 +680,10 @@ def aprobar_calibracion(
       exige confirmar_sin_validacion=True).
     - El modelo activo debe seguir siendo el mismo sobre el que se construyó el
       candidato (SHA-256); si cambió, el candidato está obsoleto (409).
+    - F6: si llega `confirmacion_texto` (la pantalla siempre la envía para un
+      candidato sin validación), debe ser `FRASE_SIN_VALIDACION`; se guarda.
+    - F6: el reemplazo de `red_activa.inp` es atómico (copia temporal en la
+      misma carpeta y `os.replace`): nunca queda un modelo a medio escribir.
     """
     row = db.execute(
         text("""
@@ -676,6 +703,10 @@ def aprobar_calibracion(
         raise AprobacionError(
             "Calibración SIN validación de campo: para aprobarla envíe "
             "confirmar_sin_validacion=true asumiendo esa limitación", 422)
+    texto = (confirmacion_texto or "").strip() or None
+    if estado == ESTADO_SOLO_FACTURACION and texto is not None and texto != FRASE_SIN_VALIDACION:
+        raise AprobacionError(
+            f"Para aprobar sin validación de campo escriba exactamente: {FRASE_SIN_VALIDACION}", 422)
     if not candidato or not os.path.exists(candidato):
         raise AprobacionError("El archivo candidato ya no existe", 409)
 
@@ -690,15 +721,20 @@ def aprobar_calibracion(
             "El modelo activo cambió después de generar este candidato; recalibre", 409)
 
     respaldo = _hacer_backup_inp(ruta_activa, codigo)
-    shutil.copy2(candidato, ruta_activa)
+    temporal = f"{ruta_activa}.aprobando_{calibracion_id}"
+    shutil.copy2(candidato, temporal)
+    os.replace(temporal, ruta_activa)
+    nuevo_sha = sha256_archivo(ruta_activa)
 
     db.execute(
         text("""
             UPDATE calibraciones SET estado = 'aprobado', aprobado_por = :usr,
-                   aprobado_en = NOW(), archivo_inp_respaldo_aprobacion = :resp
+                   aprobado_en = NOW(), archivo_inp_respaldo_aprobacion = :resp,
+                   modelo_aprobado_sha256 = :sha, confirmacion_texto = :txt
             WHERE id = :id
         """),
-        {"usr": usuario_id, "resp": respaldo, "id": calibracion_id},
+        {"usr": usuario_id, "resp": respaldo, "id": calibracion_id, "sha": nuevo_sha,
+         "txt": texto if estado == ESTADO_SOLO_FACTURACION else None},
     )
     db.commit()
     logger.info("[CAL] Calibración %d aprobada por %s; respaldo %s", calibracion_id, usuario_id, respaldo)
@@ -708,6 +744,7 @@ def aprobar_calibracion(
         "estado_previo": estado,
         "modelo_activo": ruta_activa,
         "respaldo": respaldo,
+        "modelo_sha256": nuevo_sha,
         "validado_en_campo": estado == ESTADO_PENDIENTE,
     }
 

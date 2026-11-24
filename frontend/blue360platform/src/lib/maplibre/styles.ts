@@ -48,8 +48,19 @@ export const CONFIANZA_ESTILO = {
   2: { fill: "#C6CBD1", stroke: "#C6CBD1", radio: 5, etiqueta: "N2 · Calibrado (facturación)" },
   3: { fill: "#E8EAEC", stroke: "#E8EAEC", radio: 6, etiqueta: "N3 · Validado en campo" },
 } as const;
-export const CONFIANZA_DELTA_ADVERTENCIA_MCA = 2;
-export const CONFIANZA_DELTA_ALARMA_MCA = 5;
+// Validación de campo (F6): |medido − simulado| que se marca ▲ y ■. Llegan de
+// audit_rules (VALIDACION_DELTA_ADVERTENCIA / _ALARMA) con
+// GET /red/umbrales-presion (hook useUmbralesValidacion); antes eran 2 y 5 mca
+// fijos aquí. Sin valor de la regla no se marca nada.
+export type UmbralesValidacion = { advertencia: number | null; alarma: number | null };
+
+/** Semáforo de una diferencia medido − simulado (en valor absoluto). */
+export function semaforoDelta(abs: number | null, u: UmbralesValidacion): "alarma" | "advertencia" | null {
+  if (abs == null) return null;
+  if (u.alarma != null && abs > u.alarma) return "alarma";
+  if (u.advertencia != null && abs > u.advertencia) return "advertencia";
+  return null;
+}
 
 // Umbrales de presión en nodos (F5): llegan de audit_rules por la API
 // (GET /red/umbrales-presion, hook useUmbralesPresion): bajo la mínima del

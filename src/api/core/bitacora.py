@@ -34,6 +34,8 @@ TELECONTROL_APROBADO = "telecontrol_aprobado"
 TELECONTROL_RECHAZADO = "telecontrol_rechazado"
 # F7: restauración de un respaldo (la registra scripts.respaldo post-restauracion)
 RESTAURACION_RESPALDO = "restauracion_respaldo"
+# F6: un admin levanta el bloqueo de login de una IP o de un usuario
+LOGIN_DESBLOQUEADO = "login_desbloqueado"
 
 
 def ip_de(request: Optional[Request]) -> Optional[str]:

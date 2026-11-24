@@ -1,0 +1,4 @@
+conexion_id,periodo_mes,periodo_ano,consumo_m3,latitud,longitud
+PRUEBA-E2E-001,3,2026,120.0,8.886,-75.813
+PRUEBA-E2E-002,3,2026,95.5,8.889,-75.806
+PRUEBA-E2E-003,3,2026,80.2,8.887,-75.803

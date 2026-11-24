@@ -49,11 +49,18 @@ async def lifespan(app: FastAPI):
     logger.info("BlueMetrics API detenida.")
 
 
+# F6: la documentación interactiva ya no es pública. FastAPI no publica
+# /docs, /redoc ni /openapi.json; se sirven abajo como rutas que exigen el rol
+# `admin` (cookie de sesión o Bearer), así el test transversal de F2 las cubre.
+# El paso 4 de la demostración ya no la usa (pantalla /calibracion).
 app = FastAPI(
     title="BlueMetrics API",
     version="9.5.0",
     description="Gemelo Digital Hidráulico",
-    lifespan=lifespan
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 # Integrar middleware de logging estructurado
@@ -96,6 +103,32 @@ app.include_router(redes_router, prefix="/api/v1")
 app.include_router(campo_router, prefix="/api/v1")  # Semana 2: mediciones de campo
 app.include_router(auditoria_router, prefix="/api/v1")  # Semana 3: auditoría de proyectos
 app.include_router(ia_router, prefix="/api/v1")  # F5
+
+from fastapi import Depends  # noqa: E402
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html  # noqa: E402
+
+from api.core.security import require_role  # noqa: E402
+
+SOLO_ADMIN = require_role(["admin"])
+
+
+@app.get("/openapi.json", include_in_schema=False)
+def openapi_admin(current_user: dict = Depends(SOLO_ADMIN)):
+    """Esquema OpenAPI, solo para `admin` (F6)."""
+    return JSONResponse(app.openapi())
+
+
+@app.get("/docs", include_in_schema=False)
+def docs_admin(current_user: dict = Depends(SOLO_ADMIN)):
+    """Swagger UI, solo para `admin` (F6). Pide /openapi.json con la misma cookie."""
+    return get_swagger_ui_html(openapi_url="/openapi.json", title=f"{app.title} - documentación")
+
+
+@app.get("/redoc", include_in_schema=False)
+def redoc_admin(current_user: dict = Depends(SOLO_ADMIN)):
+    """ReDoc, solo para `admin` (F6)."""
+    return get_redoc_html(openapi_url="/openapi.json", title=f"{app.title} - ReDoc")
+
 
 @app.get("/health", tags=["system"])
 def health_check(request: Request):

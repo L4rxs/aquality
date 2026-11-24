@@ -4,11 +4,8 @@ import React from "react";
 import Link from "next/link";
 import { Gauge } from "lucide-react";
 import { useMunicipioActivoId, useNodosRed } from "@/hooks/useNodosRed";
-import {
-  CONFIANZA_DELTA_ADVERTENCIA_MCA,
-  CONFIANZA_DELTA_ALARMA_MCA,
-  CONFIANZA_ESTILO,
-} from "@/lib/maplibre/styles";
+import { CONFIANZA_ESTILO, semaforoDelta } from "@/lib/maplibre/styles";
+import { useUmbralesValidacion } from "@/hooks/useUmbralesPresion";
 import { fmtDateTime, fmtNum } from "@/lib/format";
 
 const QUE_SIGNIFICA: Record<number, string> = {
@@ -22,6 +19,8 @@ const QUE_SIGNIFICA: Record<number, string> = {
 export default function NodoConfianza({ nodoId }: { nodoId: string }) {
   const municipioId = useMunicipioActivoId();
   const { data, isLoading, isError } = useNodosRed(municipioId);
+  // F6: |medido − simulado| que se marca ▲/■ sale de audit_rules
+  const { validacion } = useUmbralesValidacion(municipioId);
   const nodo = data?.find((n) => n.id === nodoId);
 
   if (isLoading) return <p className="mt-4 text-sm text-fg-muted">Cargando confianza del dato…</p>;
@@ -31,12 +30,11 @@ export default function NodoConfianza({ nodoId }: { nodoId: string }) {
 
   const delta = nodo.delta_mca;
   const deltaAbs = delta != null ? Math.abs(delta) : null;
+  const semaforo = semaforoDelta(deltaAbs, validacion);
   const deltaClase =
-    deltaAbs == null ? "" :
-    deltaAbs > CONFIANZA_DELTA_ALARMA_MCA ? "bg-status-alarm px-1.5 text-surface-base font-bold" :
-    deltaAbs > CONFIANZA_DELTA_ADVERTENCIA_MCA ? "text-status-warning font-bold" : "";
-  const deltaSimbolo =
-    deltaAbs == null ? "" : deltaAbs > CONFIANZA_DELTA_ALARMA_MCA ? "■ " : deltaAbs > CONFIANZA_DELTA_ADVERTENCIA_MCA ? "▲ " : "";
+    semaforo === "alarma" ? "bg-status-alarm px-1.5 text-surface-base font-bold" :
+    semaforo === "advertencia" ? "text-status-warning font-bold" : "";
+  const deltaSimbolo = semaforo === "alarma" ? "■ " : semaforo === "advertencia" ? "▲ " : "";
 
   return (
     <section aria-label="Confianza del dato" className="mt-4 border-y border-line py-3" data-testid="nodo-confianza">

@@ -307,6 +307,11 @@ def registrar_datalogger(
 
 
 def metricas(db: Session, municipio_id: int) -> Dict:
+    # F6: los umbrales |medido − simulado| salen de audit_rules (antes 2 y 5
+    # mca fijos). Sin valor de la regla, el porcentaje es "Sin datos" (None).
+    from api.services.normativo import ServicioNormativo
+    validacion = ServicioNormativo(db).umbrales_validacion()
+    adv, ala = validacion["advertencia"]["valor"], validacion["alarma"]["valor"]
     r = db.execute(
         text("""
             SELECT COUNT(*),
@@ -317,12 +322,12 @@ def metricas(db: Session, municipio_id: int) -> Dict:
                    COUNT(DISTINCT nodo_id) FILTER (WHERE delta_mca IS NOT NULL),
                    COUNT(*) FILTER (WHERE tipo_captura = 'manometro_puntual'),
                    COUNT(*) FILTER (WHERE tipo_captura = 'datalogger_csv'),
-                   COUNT(*) FILTER (WHERE ABS(delta_mca) <= 2),
-                   COUNT(*) FILTER (WHERE ABS(delta_mca) <= 5),
+                   COUNT(*) FILTER (WHERE ABS(delta_mca) <= CAST(:adv AS NUMERIC)),
+                   COUNT(*) FILTER (WHERE ABS(delta_mca) <= CAST(:ala AS NUMERIC)),
                    MIN(fecha_hora), MAX(fecha_hora)
             FROM mediciones_campo WHERE municipio_id = :m
         """),
-        {"m": municipio_id},
+        {"m": municipio_id, "adv": adv, "ala": ala},
     ).fetchone()
     total_nodos = db.execute(
         text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m AND activo"), {"m": municipio_id}
@@ -338,8 +343,10 @@ def metricas(db: Session, municipio_id: int) -> Dict:
         "total_nodos": int(total_nodos),
         "porcentaje_nodos_medidos": round(100.0 * int(r[5] or 0) / total_nodos, 1) if total_nodos else 0.0,
         "por_tipo": {"manometro_puntual": int(r[6] or 0), "datalogger_csv": int(r[7] or 0)},
-        "pct_delta_menor_2mca": round(100.0 * int(r[8] or 0) / n_cmp, 1) if n_cmp else None,
-        "pct_delta_menor_5mca": round(100.0 * int(r[9] or 0) / n_cmp, 1) if n_cmp else None,
+        # % de comparaciones con |Δ| dentro del umbral de advertencia y del de alarma
+        "pct_dentro_advertencia": round(100.0 * int(r[8] or 0) / n_cmp, 1) if n_cmp and adv is not None else None,
+        "pct_dentro_alarma": round(100.0 * int(r[9] or 0) / n_cmp, 1) if n_cmp and ala is not None else None,
+        "umbrales_validacion": validacion,
         "desde": r[10].isoformat() if r[10] else None,
         "hasta": r[11].isoformat() if r[11] else None,
         "nota": "delta = medido − simulado de la misma hora; solo mediciones con simulación de esa hora.",

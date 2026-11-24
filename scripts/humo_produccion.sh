@@ -5,7 +5,8 @@
 # Recorre el criterio "Hecho cuando" de F1 y F2 contra un despliegue vivo,
 # por el mismo dominio que usará el navegador (Caddy):
 #   1. /health sano y /config.json del frontend
-#   2. sin sesión: /tiles y el WebSocket de SCADA responden 401 (F2)
+#   2. sin sesión: /tiles y el WebSocket de SCADA responden 401 (F2), y
+#      /docs y /openapi.json también (solo admin desde F6)
 #   3. login con un usuario real (cookies httpOnly)
 #   4. tesela de Martin por /tiles con la sesión, con datos de una red
 #      importada; una tabla que Martin no publica responde 404 (F2)
@@ -60,6 +61,11 @@ ok "/config.json: martinUrl=$martin"
 c=$("${ESTADO[@]}" "$BASE_URL/tiles/mvt_nodos/$TESELA")
 [[ "$c" == "401" ]] || falla "/tiles sin sesión respondió $c (se esperaba 401)"
 ok "/tiles sin sesión: 401"
+for ruta in /docs /openapi.json; do
+  c=$("${ESTADO[@]}" "$BASE_URL$ruta")
+  [[ "$c" == "401" ]] || falla "$ruta sin sesión respondió $c (se esperaba 401: solo admin, F6)"
+done
+ok "/docs y /openapi.json sin sesión: 401 (F6)"
 c=$("${ESTADO[@]}" --http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" \
   -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
   "$BASE_URL/api/v1/scada/control/ws/1")

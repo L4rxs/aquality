@@ -119,6 +119,7 @@ async def upload_csv_facturacion(
         min_length=2,
         max_length=50,
     ),
+    red_id: Optional[int] = Query(default=None, ge=1, description="Red (F6); si llega, manda sobre municipio_codigo"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ):
@@ -230,22 +231,22 @@ async def upload_csv_facturacion(
     # ------------------------------------------------------------------
     # 6. Verificar municipio existe en BD
     # ------------------------------------------------------------------
-    mun_row = db.execute(
-        text("SELECT id, codigo FROM municipios WHERE codigo = :cod"),
-        {"cod": municipio_codigo},
-    ).fetchone()
+    red = _red(db, red_id, municipio_codigo)
+    mun_row = (red["id"], red["codigo"]) if red else None
 
     if not mun_row:
         raise HTTPException(
             status_code=404,
             detail={
-                "detail": f"Red hidráulica con código '{municipio_codigo}' no existe en la BD",
+                "detail": (f"La red {red_id} no existe" if red_id is not None
+                           else f"Red hidráulica con código '{municipio_codigo}' no existe en la BD"),
                 "error_code": "CALIBRATION_MUNICIPIO_NOT_FOUND",
                 "sugerencia": "Consulta GET /api/v1/municipios para ver los códigos válidos",
             },
         )
 
     municipio_id: int = mun_row[0]
+    municipio_codigo = mun_row[1]
 
     # ------------------------------------------------------------------
     # 7. Guardar CSV en archivo temporal para procesamiento asíncrono
@@ -316,108 +317,122 @@ async def upload_csv_facturacion(
 
 
 # ---------------------------------------------------------------------------
+# Utilidades de lectura (F6)
+# ---------------------------------------------------------------------------
+
+ROLES_LECTURA = ["admin", "gerencia", "ingeniero"]
+
+MENSAJE_ESTADO = {
+    "ejecutando": "La calibración está corriendo en el worker.",
+    "pendiente_aprobacion": "Candidato validado contra mediciones de campo; pendiente de aprobación.",
+    "calibrado_solo_facturacion": ("Candidato ajustado solo con facturación, SIN validación hidráulica "
+                                   "contra mediciones de campo; pendiente de aprobación."),
+    "pechoso": "Candidato rechazado: empeora el ajuste o su MAE supera el criterio. El modelo activo no cambió.",
+    "aprobado": "Candidato aprobado: es (o fue) el modelo activo.",
+    "error": "La calibración terminó con error. El modelo activo no cambió.",
+}
+
+
+def _red(db: Session, red_id: Optional[int], municipio_codigo: Optional[str]):
+    """Fila (id, codigo, nombre) de la red por id (nuevo) o por código (anterior)."""
+    if red_id is not None:
+        return db.execute(text("SELECT id, codigo, nombre FROM municipios WHERE id = :i"),
+                          {"i": red_id}).mappings().first()
+    return db.execute(text("SELECT id, codigo, nombre FROM municipios WHERE codigo = :c"),
+                      {"c": municipio_codigo}).mappings().first()
+
+
+def _f(v):
+    return float(v) if v is not None else None
+
+
+def _iso(v):
+    return v.isoformat() if v is not None and hasattr(v, "isoformat") else v
+
+
+def _sha_activo(codigo: str) -> Optional[str]:
+    from api.tasks.calibration import _obtener_ruta_inp, sha256_archivo
+    ruta = _obtener_ruta_inp(codigo)
+    return sha256_archivo(ruta) if ruta and os.path.exists(ruta) else None
+
+
+# ---------------------------------------------------------------------------
 # GET /historial
 # ---------------------------------------------------------------------------
 
 
 @router.get(
     "/historial",
-    summary="Historial de calibraciones por municipio",
+    summary="Historial de calibraciones de una red",
 )
 def obtener_historial(
     municipio_codigo: str = Query(default="cerete", min_length=2, max_length=50),
+    red_id: Optional[int] = Query(default=None, ge=1, description="Red (F6); si llega, manda sobre municipio_codigo"),
     limite: int = Query(default=10, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
+    current_user: dict = Depends(require_role(ROLES_LECTURA)),
 ):
     """
-    Devuelve el historial de calibraciones realizadas para un municipio.
+    Calibraciones de la red, la más reciente primero, con MAE antes y después,
+    estado, quién la ejecutó y quién la aprobó.
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
-
-    Respuesta incluye MAE antes/después y estado de cada calibración.
     """
-    # Verificar tabla existe antes de consultar (puede no existir en Fase 3A)
-    tabla_existe = db.execute(
+    red = _red(db, red_id, municipio_codigo)
+    codigo = red["codigo"] if red else municipio_codigo
+    if red is None:
+        return {"municipio": codigo, "red_id": red_id, "total": 0, "calibraciones": []}
+
+    filas = db.execute(
         text(
             """
-            SELECT EXISTS (
-                SELECT 1 FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name = 'calibraciones'
-            )
-        """
-        )
-    ).scalar()
-
-    if not tabla_existe:
-        logger.warning("Tabla 'calibraciones' no existe aún. Ejecutar SQL de Fase 3B.")
-        return {
-            "municipio": municipio_codigo,
-            "total": 0,
-            "calibraciones": [],
-            "aviso": "Tabla 'calibraciones' pendiente de migración (Fase 3B)",
-        }
-
-    resultados = db.execute(
-        text(
-            """
-            SELECT
-                c.id,
-                c.municipio_id,
-                c.periodo_mes,
-                c.periodo_ano,
-                c.nodos_ajustados,
-                c.mae_antes,
-                c.mae_despues,
-                c.estado,
-                c.ejecutado_por,
-                c.creado_en
+            SELECT c.id, c.municipio_id, c.periodo_mes, c.periodo_ano, c.nodos_ajustados,
+                   c.mae_antes, c.mae_despues, c.estado, c.ejecutado_por, c.creado_en,
+                   c.completado_en, c.task_id, c.pares_validados, c.advertencia,
+                   c.aprobado_por, c.aprobado_en,
+                   ue.username AS ejecutado_por_usuario, ua.username AS aprobado_por_usuario
             FROM calibraciones c
-            JOIN municipios m ON c.municipio_id = m.id
-            WHERE m.codigo = :codigo
-            ORDER BY c.creado_en DESC
+            LEFT JOIN usuarios ue ON ue.id = c.ejecutado_por
+            LEFT JOIN usuarios ua ON ua.id = c.aprobado_por
+            WHERE c.municipio_id = :red
+            ORDER BY c.creado_en DESC, c.id DESC
             LIMIT :limite
         """
         ),
-        {"codigo": municipio_codigo, "limite": limite},
-    ).fetchall()
+        {"red": red["id"], "limite": limite},
+    ).mappings().all()
 
     calibraciones = []
-    for row in resultados:
-        mae_antes = float(row[5]) if row[5] is not None else None
-        mae_despues = float(row[6]) if row[6] is not None else None
-
+    for row in filas:
+        mae_antes, mae_despues = _f(row["mae_antes"]), _f(row["mae_despues"])
         mejora = None
-        if mae_antes and mae_despues and mae_antes > 0:
+        if mae_antes and mae_despues is not None and mae_antes > 0:
             mejora = f"{((mae_antes - mae_despues) / mae_antes * 100):.1f}%"
+        calibraciones.append({
+            "id": row["id"],
+            "municipio_id": row["municipio_id"],
+            "periodo": f"{row['periodo_mes']}/{row['periodo_ano']}",
+            "nodos_ajustados": row["nodos_ajustados"],
+            "mae_antes": mae_antes,
+            "mae_despues": mae_despues,
+            "mejora_mae": mejora,
+            "pares_validados": row["pares_validados"],
+            "estado": row["estado"],
+            "mensaje": MENSAJE_ESTADO.get(row["estado"]),
+            "advertencia": row["advertencia"],
+            "ejecutado_por": row["ejecutado_por"],
+            "ejecutado_por_usuario": row["ejecutado_por_usuario"],
+            "aprobado_por_usuario": row["aprobado_por_usuario"],
+            "aprobado_en": _iso(row["aprobado_en"]),
+            "task_id": row["task_id"],
+            "fecha": _iso(row["creado_en"]),
+            "completado_en": _iso(row["completado_en"]),
+        })
 
-        calibraciones.append(
-            {
-                "id": row[0],
-                "municipio_id": row[1],
-                "periodo": f"{row[2]}/{row[3]}",
-                "nodos_ajustados": row[4],
-                "mae_antes": mae_antes,
-                "mae_despues": mae_despues,
-                "mejora_mae": mejora,
-                "estado": row[7],
-                "ejecutado_por": row[8],
-                "fecha": row[9].isoformat() if row[9] else None,
-            }
-        )
-
-    logger.info(
-        "Historial calibraciones consultado: municipio=%s registros=%d usuario=%s",
-        municipio_codigo,
-        len(calibraciones),
-        current_user.get("username"),
-    )
-
-    return {
-        "municipio": municipio_codigo,
-        "total": len(calibraciones),
-        "calibraciones": calibraciones,
-    }
+    logger.info("Historial calibraciones consultado: red=%s registros=%d usuario=%s",
+                codigo, len(calibraciones), current_user.get("username"))
+    return {"municipio": codigo, "red_id": red["id"], "total": len(calibraciones),
+            "calibraciones": calibraciones}
 
 
 # ---------------------------------------------------------------------------
@@ -427,135 +442,211 @@ def obtener_historial(
 
 @router.get(
     "/historial/{calibracion_id}",
-    summary="Detalle completo de una calibración específica",
+    summary="Detalle de una calibración: candidato frente al modelo activo",
 )
 def detalle_calibracion(
     calibracion_id: int,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
+    current_user: dict = Depends(require_role(ROLES_LECTURA)),
 ):
     """
-    Detalle de una calibración: métricas MAE, top nodos ajustados y backup de .inp.
+    Comparación del candidato con el modelo activo (F6): MAE antes y después,
+    factores aplicados y limitados, todos los nodos ajustados con su ubicación
+    (para el mapa) y si se puede aprobar.
+
+    - `obsoleto`: el modelo activo cambió después de generar el candidato (no se
+      puede aprobar; hay que recalibrar).
+    - `requiere_frase`: candidato sin validación de campo; para aprobarlo hay
+      que escribir `frase_confirmacion`.
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    # Verificar tablas existen
-    tablas = db.execute(
-        text(
-            """
-            SELECT table_name FROM information_schema.tables
-            WHERE table_schema = 'public'
-              AND table_name IN ('calibraciones', 'nodos_ajustados')
-        """
-        )
-    ).fetchall()
-    nombres_tablas = {r[0] for r in tablas}
+    from api.tasks.calibration import (
+        ESTADO_SOLO_FACTURACION, ESTADOS_APROBABLES, FACTOR_MAX, FACTOR_MIN, FRASE_SIN_VALIDACION, MAE_UMBRAL_MCA,
+    )
 
-    if "calibraciones" not in nombres_tablas:
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "detail": "Tabla 'calibraciones' no disponible aún",
-                "error_code": "CALIBRATION_TABLE_MISSING",
-                "sugerencia": "Ejecutar migración SQL 003_calibracion_tables.sql (Fase 3B)",
-            },
-        )
-
-    # Obtener calibración principal
     cal = db.execute(
-        text("SELECT * FROM calibraciones WHERE id = :id"),
+        text("""
+            SELECT c.*, m.codigo AS red_codigo, m.nombre AS red_nombre,
+                   ue.username AS ejecutado_por_usuario, ua.username AS aprobado_por_usuario
+            FROM calibraciones c
+            JOIN municipios m ON m.id = c.municipio_id
+            LEFT JOIN usuarios ue ON ue.id = c.ejecutado_por
+            LEFT JOIN usuarios ua ON ua.id = c.aprobado_por
+            WHERE c.id = :id
+        """),
         {"id": calibracion_id},
-    ).fetchone()
-
+    ).mappings().first()
     if not cal:
         raise HTTPException(
             status_code=404,
             detail={
                 "detail": f"Calibración con id={calibracion_id} no encontrada",
                 "error_code": "CALIBRATION_NOT_FOUND",
-                "sugerencia": f"Verifica el ID. Lista disponible en GET /api/v1/calibracion/historial",
+                "sugerencia": "Lista disponible en GET /api/v1/calibracion/historial",
             },
         )
 
-    # Obtener nodos ajustados (solo si la tabla existe)
-    nodos_lista = []
-    if "nodos_ajustados" in nombres_tablas:
-        nodos_rows = db.execute(
-            text(
-                """
-                SELECT
-                    na.nodo_id,
-                    n.tipo,
-                    na.demanda_antes,
-                    na.demanda_despues,
-                    na.factor_aplicado,
-                    na.presion_media_antes,
-                    na.presion_media_despues
-                FROM nodos_ajustados na
-                JOIN nodos n ON na.nodo_id = n.id
-                WHERE na.calibracion_id = :cal_id
-                ORDER BY abs(na.demanda_despues - na.demanda_antes) DESC
-                LIMIT 20
-            """
-            ),
-            {"cal_id": calibracion_id},
-        ).fetchall()
+    # Los ids de nodo se repiten entre redes: el join es por red
+    nodos_rows = db.execute(
+        text("""
+            SELECT na.nodo_id, n.tipo, na.demanda_antes, na.demanda_despues,
+                   na.factor_aplicado, na.factor_calculado, na.fue_limitado,
+                   ST_X(n.geom) AS lon, ST_Y(n.geom) AS lat
+            FROM nodos_ajustados na
+            LEFT JOIN nodos n ON n.id = na.nodo_id AND n.municipio_id = :red
+            WHERE na.calibracion_id = :cal_id
+            ORDER BY abs(na.demanda_despues - na.demanda_antes) DESC, na.nodo_id
+        """),
+        {"cal_id": calibracion_id, "red": cal["municipio_id"]},
+    ).mappings().all()
 
-        for row in nodos_rows:
-            demanda_antes = float(row[2]) if row[2] is not None else 0.0
-            demanda_despues = float(row[3]) if row[3] is not None else 0.0
-            cambio_pct = (
-                f"{((demanda_despues - demanda_antes) / demanda_antes * 100):+.1f}%"
-                if demanda_antes != 0
-                else "N/A"
-            )
-            nodos_lista.append(
-                {
-                    "nodo_id": row[0],
-                    "tipo": row[1],
-                    "demanda_antes_lps": demanda_antes,
-                    "demanda_despues_lps": demanda_despues,
-                    "cambio_porcentual": cambio_pct,
-                    "factor_aplicado": float(row[4]) if row[4] is not None else None,
-                    "presion_antes_mca": float(row[5]) if row[5] is not None else None,
-                    "presion_despues_mca": float(row[6]) if row[6] is not None else None,
-                }
-            )
+    nodos = []
+    for row in nodos_rows:
+        antes, despues = _f(row["demanda_antes"]) or 0.0, _f(row["demanda_despues"]) or 0.0
+        nodos.append({
+            "nodo_id": row["nodo_id"],
+            "tipo": row["tipo"],
+            "demanda_antes_lps": antes,
+            "demanda_despues_lps": despues,
+            "cambio_porcentual": f"{((despues - antes) / antes * 100):+.1f}%" if antes else None,
+            "factor_aplicado": _f(row["factor_aplicado"]),
+            "factor_calculado": _f(row["factor_calculado"]),
+            # None en calibraciones anteriores a F6: no se sabe (no se supone)
+            "fue_limitado": row["fue_limitado"],
+            "lon": _f(row["lon"]),
+            "lat": _f(row["lat"]),
+        })
 
-    # Construir respuesta usando acceso por índice (Row de SQLAlchemy Core)
-    cal_keys = cal._fields if hasattr(cal, "_fields") else cal.keys()
-    cal_dict = dict(zip(cal_keys, cal))
+    factores = [n["factor_aplicado"] for n in nodos if n["factor_aplicado"] is not None]
+    con_dato = [n for n in nodos if n["fue_limitado"] is not None]
+    sha_activo = _sha_activo(cal["red_codigo"])
+    base_sha = cal.get("inp_base_sha256")
+    candidato = cal.get("archivo_inp_candidato")
+    obsoleto = bool(base_sha and sha_activo and base_sha != sha_activo and cal["estado"] != "aprobado")
+    candidato_existe = bool(candidato and os.path.exists(candidato))
+    aprobable = cal["estado"] in ESTADOS_APROBABLES and not obsoleto and candidato_existe
+    mae_antes, mae_despues = _f(cal["mae_antes"]), _f(cal["mae_despues"])
 
-    mae_antes = float(cal_dict["mae_antes"]) if cal_dict.get("mae_antes") is not None else None
-    mae_despues = (
-        float(cal_dict["mae_despues"]) if cal_dict.get("mae_despues") is not None else None
-    )
-
-    logger.info(
-        "Detalle calibración consultado: id=%d usuario=%s",
-        calibracion_id,
-        current_user.get("username"),
-    )
-
+    logger.info("Detalle calibración consultado: id=%d usuario=%s", calibracion_id, current_user.get("username"))
     return {
-        "id": cal_dict["id"],
-        "periodo": f"{cal_dict.get('periodo_mes')}/{cal_dict.get('periodo_ano')}",
-        "estado": cal_dict.get("estado"),
+        "id": cal["id"],
+        "red": {"id": cal["municipio_id"], "codigo": cal["red_codigo"], "nombre": cal["red_nombre"]},
+        "periodo": f"{cal.get('periodo_mes')}/{cal.get('periodo_ano')}",
+        "estado": cal["estado"],
+        "mensaje": MENSAJE_ESTADO.get(cal["estado"]),
+        "advertencia": cal.get("advertencia"),
         "metricas": {
             "mae_antes_mca": mae_antes,
             "mae_despues_mca": mae_despues,
-            "nodos_ajustados": cal_dict.get("nodos_ajustados"),
-            "factor_promedio": (
-                float(cal_dict["factor_promedio"])
-                if cal_dict.get("factor_promedio") is not None
-                else None
-            ),
+            "mejora_mca": round(mae_antes - mae_despues, 4) if mae_antes is not None and mae_despues is not None else None,
+            "criterio_mae_mca": MAE_UMBRAL_MCA,
+            "pares_validados": cal.get("pares_validados"),
+            "nodos_ajustados": cal.get("nodos_ajustados"),
+            "factor_promedio": _f(cal.get("factor_promedio")),
         },
-        "top_nodos_cambiados": nodos_lista,
-        "archivo_inp_backup": cal_dict.get("archivo_inp_anterior"),
-        "ejecutado_en": (
-            cal_dict["creado_en"].isoformat() if cal_dict.get("creado_en") else None
-        ),
+        "factores": {
+            "rango": [FACTOR_MIN, FACTOR_MAX],
+            "aplicados": len(factores),
+            "limitados": sum(1 for n in con_dato if n["fue_limitado"]) if con_dato else None,
+            "sin_dato_de_limite": len(nodos) - len(con_dato),
+            "minimo": min(factores) if factores else None,
+            "maximo": max(factores) if factores else None,
+        },
+        "nodos": nodos,
+        "nodos_sin_ubicacion": sum(1 for n in nodos if n["lon"] is None),
+        # Compatibilidad: los 20 de mayor cambio
+        "top_nodos_cambiados": nodos[:20],
+        "modelo": {
+            "activo_sha256": sha_activo,
+            "base_sha256": base_sha,
+            "candidato_sha256": cal.get("candidato_sha256"),
+            "aprobado_sha256": cal.get("modelo_aprobado_sha256"),
+            "candidato_existe": candidato_existe,
+            "obsoleto": obsoleto,
+        },
+        "aprobable": aprobable,
+        "requiere_frase": cal["estado"] == ESTADO_SOLO_FACTURACION,
+        "frase_confirmacion": FRASE_SIN_VALIDACION if cal["estado"] == ESTADO_SOLO_FACTURACION else None,
+        "archivo_inp_backup": cal.get("archivo_inp_respaldo_aprobacion") or cal.get("archivo_inp_anterior"),
+        "task_id": cal.get("task_id"),
+        "ejecutado_por_usuario": cal.get("ejecutado_por_usuario"),
+        "aprobado_por_usuario": cal.get("aprobado_por_usuario"),
+        "aprobado_en": _iso(cal.get("aprobado_en")),
+        "ejecutado_en": _iso(cal.get("creado_en")),
+        "completado_en": _iso(cal.get("completado_en")),
+    }
+
+
+# ---------------------------------------------------------------------------
+# GET /versiones — historial de versiones del modelo activo (F6)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/versiones", summary="Versiones del modelo activo de una red")
+def versiones_modelo(
+    red_id: int = Query(..., ge=1),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_LECTURA)),
+):
+    """
+    Modelo activo (SHA-256 y fecha del archivo) y cada aprobación que lo
+    reemplazó, con quién aprobó, cuándo, con qué validación y el respaldo del
+    modelo anterior. Hasta F11 (tabla `modelos_version`) la historia sale de
+    `calibraciones` aprobadas: una carga manual del `.inp` no aparece aquí.
+    """
+    red = _red(db, red_id, None)
+    if red is None:
+        raise HTTPException(status_code=404, detail="Red no encontrada")
+
+    from api.tasks.calibration import _obtener_ruta_inp, sha256_archivo
+    ruta = _obtener_ruta_inp(red["codigo"])
+    activo = None
+    if ruta and os.path.exists(ruta):
+        activo = {
+            "archivo": os.path.basename(ruta),
+            "sha256": sha256_archivo(ruta),
+            "modificado_en": datetime.fromtimestamp(os.path.getmtime(ruta)).astimezone().isoformat(),
+            "tamano_bytes": os.path.getsize(ruta),
+        }
+
+    filas = db.execute(text("""
+        SELECT c.id, c.aprobado_en, ua.username AS aprobado_por, c.estado,
+               c.inp_base_sha256, c.modelo_aprobado_sha256, c.archivo_inp_respaldo_aprobacion,
+               c.mae_antes, c.mae_despues, c.pares_validados, c.nodos_ajustados,
+               c.confirmacion_texto, c.periodo_mes, c.periodo_ano
+        FROM calibraciones c
+        LEFT JOIN usuarios ua ON ua.id = c.aprobado_por
+        WHERE c.municipio_id = :red AND c.aprobado_en IS NOT NULL
+        ORDER BY c.aprobado_en DESC, c.id DESC
+    """), {"red": red["id"]}).mappings().all()
+
+    versiones = []
+    for f in filas:
+        versiones.append({
+            "calibracion_id": f["id"],
+            "aprobado_en": _iso(f["aprobado_en"]),
+            "aprobado_por": f["aprobado_por"],
+            "periodo": f"{f['periodo_mes']}/{f['periodo_ano']}",
+            "sha256_anterior": f["inp_base_sha256"],
+            "sha256": f["modelo_aprobado_sha256"],
+            "respaldo_anterior": os.path.basename(f["archivo_inp_respaldo_aprobacion"])
+            if f["archivo_inp_respaldo_aprobacion"] else None,
+            "validado_en_campo": bool(f["pares_validados"]),
+            "sin_validacion_confirmado": f["confirmacion_texto"],
+            "mae_antes": _f(f["mae_antes"]),
+            "mae_despues": _f(f["mae_despues"]),
+            "nodos_ajustados": f["nodos_ajustados"],
+            "es_activo": bool(activo and f["modelo_aprobado_sha256"] == activo["sha256"]),
+        })
+
+    return {
+        "red": {"id": red["id"], "codigo": red["codigo"], "nombre": red["nombre"]},
+        "activo": activo,
+        "activo_desde_calibracion": next((v["calibracion_id"] for v in versiones if v["es_activo"]), None),
+        "versiones": versiones,
+        "nota": ("Versiones registradas por aprobación de calibraciones. Una importación o carga manual del modelo "
+                 "no queda en esta lista hasta F11 (repositorio de modelos)."),
     }
 
 
@@ -569,6 +660,14 @@ class AprobarRequest(BaseModel):
         description=(
             "Obligatorio en true para aprobar una calibración 'calibrado_solo_facturacion' "
             "(sin mediciones de campo que la respalden)."
+        ),
+    )
+    confirmacion_texto: Optional[str] = Field(
+        None,
+        max_length=200,
+        description=(
+            "F6: frase escrita por quien aprueba un candidato sin validación de campo. "
+            "Si llega, debe ser exactamente la de `frase_confirmacion` del detalle."
         ),
     )
 
@@ -601,6 +700,7 @@ def aprobar_calibracion_endpoint(
             calibracion_id,
             current_user["id"],
             confirmar_sin_validacion=bool(body and body.confirmar_sin_validacion),
+            confirmacion_texto=body.confirmacion_texto if body else None,
         )
     except AprobacionError as e:
         db.rollback()
@@ -624,6 +724,9 @@ def aprobar_calibracion_endpoint(
     bitacora.registrar(
         bitacora.CALIBRACION_APROBADA, request=request, usuario=current_user,
         detalle={"calibracion_id": calibracion_id,
-                 "confirmar_sin_validacion": bool(body and body.confirmar_sin_validacion)},
+                 "confirmar_sin_validacion": bool(body and body.confirmar_sin_validacion),
+                 "confirmacion_texto": body.confirmacion_texto if body else None,
+                 "estado_previo": resultado.get("estado_previo"),
+                 "modelo_sha256": resultado.get("modelo_sha256")},
     )
     return resultado

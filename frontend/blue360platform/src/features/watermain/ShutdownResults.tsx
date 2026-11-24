@@ -256,7 +256,7 @@ export default function ShutdownResults({
       </div>
 
       {/* Nodos que cambian con el cierre */}
-      <div className="flex flex-col min-h-[120px]" data-testid="affected-nodes">
+      <div className="flex shrink-0 flex-col min-h-[120px]" data-testid="affected-nodes">
         <span className="block text-fg-muted font-bold mb-1.5">Nodos afectados ({fmtInt(listados.length)})</span>
         {listados.length === 0 ? (
           <div className="rounded-lg border border-line bg-surface-base/20 p-3 text-fg">

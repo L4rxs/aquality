@@ -184,6 +184,12 @@
 
 /* Alarma sin reconocer: parpadeo por pasos (no desvanecido). Termina visible,
    así que con "reducir movimiento" queda fija y opaca. */
+/* Barra de carga indeterminada (DESIGN.md: permitido, sin spinner) */
+@keyframes barra-indeterminada {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
 @keyframes alarm-blink {
   0%, 49% { opacity: 1; }
   50%, 99% { opacity: 0.3; }

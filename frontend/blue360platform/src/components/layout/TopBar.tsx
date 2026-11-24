@@ -10,6 +10,7 @@ import { useMapStore } from "@/store/mapStore";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useAnomalias } from "@/hooks/useAnomalias";
 import { useRedes } from "@/hooks/useRedes";
+import { useUsuarioActual } from "@/hooks/useUsuarioActual";
 import { cerrarSesion } from "@/lib/api/client";
 import AqualityLogo from "@/components/brand/AqualityLogo";
 import {
@@ -29,6 +30,7 @@ const MODULES = [
   { path: "/watermain", name: "Cierres" },
   { path: "/telecontrol", name: "Telecontrol" },
   { path: "/campo", name: "Campo" },
+  { path: "/calibracion", name: "Calibración" },
   { path: "/auditoria", name: "Auditoría" },
   { path: "/balance", name: "Balance" },
   { path: "/calidad", name: "Calidad" },
@@ -53,6 +55,9 @@ type TopBarProps = {
 export default function TopBar({ floating = true, requireNetwork: requireProp = false }: TopBarProps) {
   const pathname = usePathname();
   const requireNetwork = requireProp || RUTAS_CON_RED.includes(pathname);
+  // "Accesos" (bloqueos de login, F6) solo se ofrece al admin; el backend lo exige igual
+  const { data: usuario } = useUsuarioActual();
+  const modulos = usuario?.rol_nombre === "admin" ? [...MODULES, { path: "/accesos", name: "Accesos" }] : MODULES;
   const router = useRouter();
 
   const isBackendConnected = useUIStore((s) => s.isBackendConnected);
@@ -167,7 +172,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
         aria-label="Módulos"
         className="scrollbar-none flex min-w-0 flex-1 items-stretch gap-0.5 self-stretch overflow-x-auto whitespace-nowrap"
       >
-        {MODULES.map((m) => {
+        {modulos.map((m) => {
           const isActive = pathname === m.path || (pathname === "/" && m.path === "/mapa");
           return (
             <Link

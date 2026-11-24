@@ -195,6 +195,8 @@ def login(
         )
 
     sesiones.limpiar_fallos_usuario(usuario_txt)
+    # F6: un login correcto también descuenta un fallo de su IP (NAT compartido)
+    sesiones.descontar_fallo_ip(ip)
     tokens = emitir_tokens(user_dict)
 
     db.execute(text("""
@@ -419,6 +421,51 @@ def cambiar_password(
         "usuario_id": current_user["id"],
         "sesiones_revocadas": revocadas,
     }
+
+
+# =============================================================================
+# Bloqueos de login (F6): ver y levantar desde la interfaz, solo admin
+# =============================================================================
+
+class DesbloqueoRequest(BaseModel):
+    tipo: str = Field(..., pattern="^(ip|usuario)$", description="ip o usuario")
+    valor: str = Field(..., min_length=1, max_length=150)
+
+
+@router.get("/bloqueos")
+def listar_bloqueos(current_user: dict = Depends(require_role(["admin"]))):
+    """
+    Contadores de intentos fallidos de login vigentes, por IP y por usuario
+    (Redis). `bloqueado` indica que alcanzó el máximo y responde 429 hasta que
+    venza `segundos_restantes` o un admin lo levante. Solo `admin`.
+    """
+    return {"maximo_fallos": sesiones.LOGIN_MAX_FALLOS,
+            "bloqueo_minutos": sesiones.LOGIN_BLOQUEO_SEGUNDOS // 60,
+            "contadores": sesiones.contadores_login()}
+
+
+@router.post("/bloqueos/desbloquear")
+def desbloquear_login(
+    body: DesbloqueoRequest,
+    request: Request,
+    current_user: dict = Depends(require_role(["admin"])),
+):
+    """
+    Levanta el bloqueo (borra el contador) de una IP o de un usuario. Queda en
+    `bitacora_accesos` (`login_desbloqueado`) con quién, a quién y cuántos
+    fallos tenía. 404 si no había contador. Solo `admin`.
+    """
+    valor = body.valor.strip()
+    previos = sesiones.desbloquear_login(body.tipo, valor)
+    if previos is None:
+        raise HTTPException(status_code=404, detail=f"No hay intentos fallidos registrados para {body.tipo} '{valor}'")
+    bitacora.registrar(
+        bitacora.LOGIN_DESBLOQUEADO, request=request, usuario=current_user,
+        recurso=f"{body.tipo}:{valor}",
+        detalle={"tipo": body.tipo, "valor": valor, "fallos_previos": previos,
+                 "estaba_bloqueado": previos >= sesiones.LOGIN_MAX_FALLOS},
+    )
+    return {"tipo": body.tipo, "valor": valor, "fallos_previos": previos, "desbloqueado": True}
 
 
 @router.get("/accesos")

@@ -175,10 +175,15 @@ def umbrales_presion(
     Umbrales de presión de la red, de `audit_rules` (F5): mínima del Art. 61
     según la población y máxima estática del Art. 62. El mapa los usa para
     colorear los nodos; sin regla (`valor` null) no se marca ninguno.
+
+    F6: también los de validación de campo (`validacion`: |medido − simulado|
+    que se marca ▲ y ■ en /campo y en la capa de confianza).
     """
     if not db.execute(text("SELECT 1 FROM municipios WHERE id = :id"), {"id": red_id}).first():
         raise HTTPException(status_code=404, detail="Red no encontrada")
-    return {"red_id": red_id, **ServicioNormativo(db).umbrales_presion_red(red_id)}
+    normativo = ServicioNormativo(db)
+    return {"red_id": red_id, **normativo.umbrales_presion_red(red_id),
+            "validacion": normativo.umbrales_validacion()}
 
 
 @router.get("/nodos/{nodo_id}/serie", response_model=dict)

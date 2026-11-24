@@ -8,6 +8,7 @@ import { useMunicipioActivoId } from "@/hooks/useNodosRed";
 import { useResumenConfianza, type ConteoNiveles } from "@/hooks/useCampo";
 import { describeApiError } from "@/lib/api/errors";
 import { CONFIANZA_ESTILO } from "@/lib/maplibre/styles";
+import { useUmbralesValidacion } from "@/hooks/useUmbralesPresion";
 import { fmtInt, fmtNum, timeAgo } from "@/lib/format";
 
 const CLAVES: Array<keyof ConteoNiveles> = ["topologia", "simulado", "calibrado_facturacion", "validado_campo"];
@@ -46,6 +47,7 @@ export default function ConfianzaLegend() {
   const toggleNivel = useMapStore((s) => s.toggleConfianzaNivel);
   const municipioId = useMunicipioActivoId();
   const { data, isLoading, error } = useResumenConfianza(municipioId);
+  const { validacion } = useUmbralesValidacion(municipioId);
   const pathname = usePathname();
 
   // Solo en /mapa: el mapa y la capa viven en el cascarón y la capa sigue
@@ -117,7 +119,11 @@ export default function ConfianzaLegend() {
                 })}
               </ul>
               <p className="mt-3 border-t border-line pt-2 text-[13px] text-fg-subtle">
-                En N3, ámbar ▲ si |medido − simulado| supera 2 mca y rojo ■ si supera 5 mca.
+                {validacion.advertencia != null || validacion.alarma != null
+                  ? `En N3, ámbar ▲ si |medido − simulado| supera ${
+                      validacion.advertencia != null ? `${fmtNum(validacion.advertencia, 1)} mca` : "(sin regla)"
+                    } y rojo ■ si supera ${validacion.alarma != null ? `${fmtNum(validacion.alarma, 1)} mca` : "(sin regla)"} (audit_rules).`
+                  : "Sin umbrales de validación de campo en audit_rules: los nodos en N3 no se marcan."}
                 {data.supuestos_banda && (
                   <>
                     {" "}Banda de incertidumbre: Monte Carlo de {data.supuestos_banda.muestras} corridas

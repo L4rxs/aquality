@@ -47,8 +47,13 @@ export type MetricasCampo = {
   nodos_medidos: number;
   total_nodos: number;
   porcentaje_nodos_medidos: number;
-  pct_delta_menor_2mca: number | null;
-  pct_delta_menor_5mca: number | null;
+  /** % de comparaciones con |Δ| dentro del umbral de advertencia / alarma de audit_rules (F6) */
+  pct_dentro_advertencia: number | null;
+  pct_dentro_alarma: number | null;
+  umbrales_validacion: {
+    advertencia: { valor: number | null; regla: string | null; nota: string; estado: string | null };
+    alarma: { valor: number | null; regla: string | null; nota: string; estado: string | null };
+  };
 };
 
 export function useMetricasCampo(municipioId: number) {

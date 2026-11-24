@@ -61,6 +61,14 @@ Las pruebas de las cuatro semanas se corrieron **fuera de Docker**: Postgres 16 
 - STUMPY y N-HiTS leen solo `telemetria_promedios`. Sin sensores suficientes, `/stumpy` y `/nhits` muestran "Sin datos de sensores…" y no hay alertas de IA (`GET /api/v1/ia/estado?red_id=`). El mapa colorea los nodos con `GET /api/v1/red/umbrales-presion?red_id=`.
 - Se retiró `GET /api/v1/kpis/resumen` (cifras de ejemplo fijas, sin uso).
 
+**Desde F6 (rama `fase/F06-calibracion-ui`) la calibración tiene pantalla y la documentación de la API ya no es pública:**
+- El `init` aplica `sql/026_calibracion_ui.sql`: factores calculados y limitados por nodo, advertencia y huellas del candidato y del modelo aprobado en `calibraciones`, y dos reglas operativas nuevas en "Reglas normativas" (`VALIDACION_DELTA_ADVERTENCIA`, 2 mca, y `VALIDACION_DELTA_ALARMA`, 5 mca: |medido − simulado| de la validación de campo, antes fijos en el frontend; **pendientes de revisión del ingeniero**).
+- **`/calibracion`** (barra superior): subir el CSV de facturación, seguir la tarea, comparar el candidato con el modelo activo, aprobar con confirmación explícita (frase obligatoria si no hay validación de campo) y ver las versiones del modelo. La aprobación reemplaza `red_activa.inp` de forma atómica (temporal y `os.replace`). El paso 4 del guion ya no usa `/docs`.
+- **`/docs`, `/redoc` y `/openapi.json` solo para `admin`** (401 sin sesión, 403 con otro rol), también detrás de Caddy. Quien necesite la documentación interactiva entra primero a la plataforma con una cuenta `admin` en el mismo dominio.
+- **`/accesos`** (solo `admin`, enlace en la barra): contadores de intentos fallidos por IP y por usuario y botón **Desbloquear**, registrado en `bitacora_accesos` (`login_desbloqueado`). Un login correcto descuenta un fallo de su IP (antes solo limpiaba el del usuario).
+- `/watermain` y `/calibracion` exigen una red concreta: la barra no ofrece "Todas las redes" en ellos.
+- `respaldo.sh` y `restore.sh` imprimen el proyecto de compose, los contenedores y los volúmenes que van a tocar antes de pedir RESTAURAR; si el proyecto no se llama `aquality`, exportar `COMPOSE_PROJECT_NAME` (guía 5.1).
+
 Se ejecuta en el servidor del piloto, en este orden, y se registra la fecha y el resultado de cada ítem. Los detalles de V1–V3 están en la sección 1.0.
 
 - [ ] **D1. Código y configuración:** desplegar la rama de la última fase hecha (ver `docs/proximos-pasos/PLAN_MAESTRO.md`). Copiar `.env.example` a `.env` y completar `POSTGRES_PASSWORD`, `SECRET_KEY`, `GRAFANA_ADMIN_PASSWORD`, `DOMAIN`, `PUBLIC_URL`, `ADMIN_INICIAL_USUARIO` y `ADMIN_INICIAL_PASSWORD` (nunca en el repositorio). Si las imágenes están en un registro, fijar `IMAGE_REGISTRY` y `VERSION`; si no, `docker compose -f docker-compose.prod.yml build`.
@@ -209,7 +217,7 @@ Rama `feat/semana4-alistamiento-piloto`.
   - E2E 7 (APROBADO con incendio), E2E 8 (`/reportes`) y E2E 9 (sin enlaces rotos en la barra ni en las acciones de turno).
 
 **Hallazgos de la Semana 4:**
-- La calibración con facturación (paso 4 del guion) **no tiene pantalla**: se demuestra desde `/docs`. Si el Ministerio pide verla en la UI, es lo siguiente a construir (ver "Pendiente").
+- La calibración con facturación (paso 4 del guion) **no tenía pantalla** y se demostraba desde `/docs`. Desde F6 se hace en `/calibracion`.
 - El entorno de pruebas restauró una base anterior a las migraciones 018–021. Se aplicaron 018 → 022 en orden sin errores, lo que también prueba su idempotencia y su orden.
 
 **Pendiente para después de la reunión** (movido desde la lista anterior de la Semana 4):

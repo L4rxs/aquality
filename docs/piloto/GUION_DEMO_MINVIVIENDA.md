@@ -9,7 +9,7 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 | 1 | Inicio de sesión y roles | `/login` | 2 min |
 | 2 | Red operativa y confianza N0–N3 | `/mapa` | 5 min |
 | 3 | Lectura de manómetro en campo → N3 | `/campo` | 5 min |
-| 4 | Calibración protegida por aprobación | API `/docs` | 4 min |
+| 4 | Calibración protegida por aprobación | `/calibracion` | 4 min |
 | 5 | Auditoría normativa de un diseño nuevo | `/auditoria` | 8 min |
 | 6 | Reporte regulatorio | `/reportes` | 4 min |
 | 7 | Proyecto rechazado y verificación del dictamen | `/auditoria` + QR | 4 min |
@@ -70,23 +70,26 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 2. Pulsar **Registrar y comparar**. La tarjeta muestra lo siguiente:
    - medido frente a simulado a esa hora y Δ en mca;
    - la transición de confianza, por ejemplo "N1 · Simulado → N3 · Validado en campo".
-3. Volver a `/mapa`: el nodo aparece en N3. Si |Δ| es alto, se marca con **▲ (más de 2 mca)** o **■ (más de 5 mca)**. La forma acompaña al color, según `DESIGN.md`.
+3. Volver a `/mapa`: el nodo aparece en N3. Si |Δ| es alto, se marca con **▲** o **■** según los umbrales `VALIDACION_DELTA_ADVERTENCIA` y `VALIDACION_DELTA_ALARMA` de "Reglas normativas" (2 y 5 mca heredados, pendientes de confirmar por el ingeniero civil). La forma acompaña al color, según `DESIGN.md`.
 
 **Qué esperar:** el nodo sube a N3 solo si existe una simulación guardada **a la hora de la lectura**. Si no la hay, la tarjeta dice "Guardada sin comparar" y el nodo no cambia de nivel: eso también es una respuesta honesta, no un error. Un Δ grande **no se oculta**: es justamente el hallazgo que motiva calibrar.
 
-## Paso 4 — Calibración que protege `red_activa.inp` (4 min)
+## Paso 4 — Calibración que protege `red_activa.inp` en `/calibracion` (4 min)
 
-> Este flujo **no tiene pantalla todavía**; se muestra desde la documentación interactiva de la API (`/docs`). Decirlo abiertamente.
+1. Hacer clic en **Calibración** en la barra superior. La barra muestra la red de la demo (no "Todas las redes"), y el panel la repite.
+2. En **Nueva calibración**, elegir el CSV de facturación real y pulsar **Subir y calibrar**. La tarea corre en Celery y el panel la sigue hasta que termina ("Calibrando en el worker…").
+3. En **Candidato frente al modelo activo** mostrar:
+   - el estado: **▲ Solo facturación, sin validar** (no hay mediciones de campo que lo respalden) o **Pendiente de aprobación** (se validó contra mediciones: MAE menor que 5 mca y no empeora el modelo);
+   - MAE del modelo activo y del candidato: sin mediciones dice **"Sin datos"**, nunca 0;
+   - los nodos ajustados, el rango de factores y cuántos se **limitaron** al rango 0,3–3,0 (▲), en la tabla y en el mapa (anillo claro; ▲ si se limitó).
+4. Explicar que el modelo operativo **no cambió**: en **Versiones del modelo activo** la huella sigue siendo la misma; el candidato vive aparte.
+5. Pulsar **Aprobar candidato…**:
+   - solo los roles `admin` e `ingeniero` ven el botón (el backend lo exige igual);
+   - el panel explica qué se reemplaza y que el modelo anterior queda respaldado;
+   - si el candidato solo tiene facturación, hay que escribir la frase **"Apruebo sin validación de campo"**; sin ella el botón no se habilita;
+   - al confirmar, el candidato pasa a ser el modelo activo, los nodos ajustados pasan a N2, la red se vuelve a simular y la aprobación queda en la bitácora con el usuario y la frase. **Versiones del modelo activo** muestra la nueva huella y de qué calibración viene.
 
-1. `POST /api/v1/calibracion/upload` con el CSV de facturación real. La tarea corre en Celery.
-2. `GET /api/v1/calibracion/historial?municipio_codigo=…`: el resultado queda en uno de estos estados:
-   - `calibrado_solo_facturacion`: no hay mediciones de campo que lo respalden;
-   - `pendiente_aprobacion`: se validó contra mediciones (MAE < 5 mca y no empeora el modelo).
-3. Explicar que el modelo operativo **no cambió**. El candidato vive aparte y `red_activa.inp` conserva su huella.
-4. `POST /api/v1/calibracion/{id}/aprobar`:
-   - solo pueden aprobar los roles `admin` e `ingeniero`;
-   - si el candidato solo tiene facturación, exige `confirmar_sin_validacion: true`;
-   - al aprobar, se respalda el modelo anterior y los nodos ajustados pasan a N2.
+> En la demo se puede llegar hasta la confirmación y pulsar **Cancelar** si no se quiere cambiar el modelo de la red. La documentación interactiva de la API ya no es pública: solo la abre el rol `admin`, y este paso ya no la necesita.
 
 **Mensaje:** ninguna calibración automática reemplaza el modelo con el que se opera sin una decisión humana registrada.
 

@@ -17,6 +17,9 @@ Reglas que usa:
 - `P_MAX_EST` (Art. 62): presión estática máxima.
 - `CAIDA_CRITICA_OPERACION` y `CAIDA_RIESGO_TELECONTROL` (`escenario='operacion'`,
   migración 025): caídas de presión de los escenarios y del telecontrol.
+- `VALIDACION_DELTA_ADVERTENCIA` y `VALIDACION_DELTA_ALARMA` (`escenario='operacion'`,
+  migración 026, F6): |medido − simulado| de la validación de campo (/campo,
+  capa de confianza y resumen de campo). Antes, 2 y 5 mca fijos en el frontend.
 
 Sin regla aplicable (sin población registrada, regla inactiva o sin valor) se
 devuelve `valor=None` con una nota: nunca se supone un número.
@@ -39,6 +42,8 @@ ESCENARIO_OPERACION = "operacion"
 CAIDA_CRITICA = "CAIDA_CRITICA_OPERACION"
 CAIDA_RIESGO_TELECONTROL = "CAIDA_RIESGO_TELECONTROL"
 P_MAX_EST = "P_MAX_EST"
+VALIDACION_ADVERTENCIA = "VALIDACION_DELTA_ADVERTENCIA"
+VALIDACION_ALARMA = "VALIDACION_DELTA_ALARMA"
 
 
 def _f(v):
@@ -137,6 +142,15 @@ class ServicioNormativo:
         """Caída de presión (mca, positiva) que rechaza una orden de telecontrol."""
         return _umbral(self.regla(CAIDA_RIESGO_TELECONTROL), "valor_max",
                        f"No hay regla activa {CAIDA_RIESGO_TELECONTROL} en audit_rules.")
+
+    def umbrales_validacion(self) -> Dict[str, Dict[str, Any]]:
+        """|medido − simulado| (mca) que se marca ▲ (advertencia) y ■ (alarma) en la validación de campo."""
+        return {
+            "advertencia": _umbral(self.regla(VALIDACION_ADVERTENCIA), "valor_max",
+                                   f"No hay regla activa {VALIDACION_ADVERTENCIA} en audit_rules."),
+            "alarma": _umbral(self.regla(VALIDACION_ALARMA), "valor_max",
+                              f"No hay regla activa {VALIDACION_ALARMA} en audit_rules."),
+        }
 
     # ── Por red ──────────────────────────────────────────────────────────
     def poblacion_red(self, red_id: int) -> Optional[int]:

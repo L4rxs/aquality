@@ -340,6 +340,102 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(page.locator("body")).not.toContainText(/WASM|PVC \(Simulado\)|Válvula Aisl\. Extremo/);
   });
 
+  test("15. calibración → subir CSV de prueba → seguir la tarea → comparar → aprobar con confirmación explícita", async ({ page }) => {
+    // La aprobación reemplaza el red_activa.inp del servidor: solo se completa
+    // si la API corre sobre una COPIA aislada de los modelos
+    // (E2E_APROBAR_CALIBRACION=1). Sin esa variable se llega a la
+    // confirmación, se comprueba la frase obligatoria y se cancela.
+    test.setTimeout(180_000);
+    const aprobarDeVerdad = process.env.E2E_APROBAR_CALIBRACION === "1";
+    await login(page, "/calibracion");
+
+    // Barra con enlace propio y la red concreta (sin "Todas las redes")
+    await expect(page.getByRole("navigation", { name: "Módulos" }).getByRole("link", { name: "Calibración" }))
+      .toHaveAttribute("aria-current", "page");
+    const redes = await api<Array<{ id: number; codigo: string; nombre: string }>>(page, "/municipios/");
+    const cerete = redes.find((r) => r.codigo === "cerete");
+    test.skip(!cerete, "El backend no tiene la red cerete (el CSV de prueba es de Cereté)");
+    const barra = page.getByRole("button", { name: "Seleccionar red hidráulica" });
+    await barra.click();
+    await page.getByRole("menuitem", { name: cerete!.nombre, exact: true }).click();
+    await expect(page.getByTestId("calibracion-red")).toContainText(cerete!.nombre);
+
+    // 1. Subir el CSV y seguir la tarea hasta el final
+    await page.getByTestId("calibracion-csv").setInputFiles(path.join(__dirname, "fixtures", "facturacion_prueba.csv"));
+    await page.getByRole("button", { name: "Subir y calibrar" }).click();
+    const fin = page.getByTestId("calibracion-tarea-fin");
+    const fallo = page.getByTestId("calibracion-nueva").getByRole("alert");
+    await expect(fin.or(fallo)).toBeVisible({ timeout: 150_000 });
+    await expect(fallo).toHaveCount(0);
+    const idTxt = (await fin.innerText()).match(/Calibración (\d+)/);
+    expect(idTxt, await fin.innerText()).not.toBeNull();
+    const id = Number(idTxt![1]);
+
+    // 2. Comparación con el modelo activo. El estado depende de los datos reales
+    // de la red: sin mediciones de campo en 30 días el MAE es "Sin datos" (nunca
+    // 0) y el candidato queda "solo facturación"; con mediciones (p. ej. la del
+    // E2E 5) se valida contra ellas y puede quedar rechazado por el criterio.
+    const cmp = page.getByTestId("calibracion-comparacion");
+    await expect(cmp).toContainText(`Calibración ${id}`);
+    await expect(page.getByTestId("calibracion-factores")).toContainText("Limitados al rango");
+    await expect(page.getByTestId("calibracion-nodos").locator("tbody tr").first()).toBeVisible();
+    const detalle = await api<{
+      estado: string; nodos: unknown[]; aprobable: boolean; requiere_frase: boolean; frase_confirmacion: string | null;
+      metricas: { mae_despues_mca: number | null; pares_validados: number | null };
+    }>(page, `/calibracion/historial/${id}`);
+    expect(detalle.nodos.length).toBeGreaterThan(0);
+    if (detalle.metricas.mae_despues_mca == null) {
+      await expect(page.getByTestId("calibracion-mae")).toContainText("Sin datos");
+      expect(detalle.estado).toBe("calibrado_solo_facturacion");
+    } else {
+      await expect(page.getByTestId("calibracion-mae")).not.toContainText("Sin datos");
+    }
+    test.info().annotations.push({ type: "estado de la calibración", description: detalle.estado });
+
+    if (!detalle.aprobable) {
+      // Rechazado por el criterio (MAE): no se ofrece aprobar
+      expect(detalle.estado).toBe("pechoso");
+      await expect(cmp).toContainText("■ Rechazado por el criterio");
+      await expect(page.getByTestId("calibracion-aprobar")).toHaveCount(0);
+      return;
+    }
+
+    // 3. Aprobación con confirmación explícita (y frase obligatoria sin validación de campo)
+    await page.getByTestId("calibracion-aprobar").click();
+    const confirmar = page.getByTestId("calibracion-confirmar");
+    await expect(page.getByTestId("calibracion-confirmacion")).toContainText("reemplaza el modelo activo");
+    if (detalle.requiere_frase) {
+      await expect(page.getByTestId("calibracion-confirmacion")).toContainText("no está validado contra mediciones de campo");
+      await expect(confirmar).toBeDisabled();
+      await page.getByTestId("calibracion-frase").fill("si");
+      await expect(confirmar).toBeDisabled();
+    }
+    if (!aprobarDeVerdad) {
+      await page.getByRole("button", { name: "Cancelar" }).click();
+      await expect(page.getByTestId("calibracion-aprobar")).toBeVisible();
+      return;
+    }
+    if (detalle.requiere_frase) await page.getByTestId("calibracion-frase").fill(detalle.frase_confirmacion!);
+    await expect(confirmar).toBeEnabled();
+    await confirmar.click();
+    await expect(cmp).toContainText("Aprobada por", { timeout: 30_000 });
+    // 4. Historial de versiones: el candidato es el modelo activo
+    await expect(page.getByTestId("calibracion-versiones")).toContainText(`Calibración ${id}`);
+    await expect(page.getByTestId("calibracion-versiones")).toContainText("activa");
+    const versiones = await api<{ activo_desde_calibracion: number | null }>(page, `/calibracion/versiones?red_id=${cerete!.id}`);
+    expect(versiones.activo_desde_calibracion).toBe(id);
+  });
+
+  test("16. /docs y /openapi.json cerrados: sin sesión 401, rol ingeniero 403", async ({ page }) => {
+    const sinSesion = await page.request.get(`${API}/openapi.json`);
+    expect(sinSesion.status()).toBe(401);
+    await login(page, "/mapa");
+    for (const ruta of ["/docs", "/openapi.json", "/redoc"]) {
+      const r = await page.request.get(`${API}${ruta}`);
+      expect(r.status(), ruta).toBe(403);
+    }
+  });
+
   test("14. anomalías sin telemetría real → \"Sin datos de sensores\" y ninguna alerta de IA", async ({ page }) => {
     await login(page, "/stumpy");
     const estado = await api<{ deteccion: { disponible: boolean } }>(page, "/ia/estado?red_id=1");

@@ -207,6 +207,64 @@ def registrar_fallo_login(ip: str, usuario: str) -> int:
     return bloqueo
 
 
+# Un login correcto descuenta un fallo de la IP (F6): detrás de un NAT
+# compartido (una alcaldía), los fallos de varias personas ya no se acumulan
+# sin límite. Un contador ya bloqueado no se toca (el bloqueo se cumple o lo
+# levanta un admin); al llegar a 0 se borra.
+_LUA_DESCONTAR = """
+local n = tonumber(redis.call('GET', KEYS[1]) or '0')
+if n <= 0 or n >= tonumber(ARGV[1]) then return n end
+if n == 1 then redis.call('DEL', KEYS[1]) return 0 end
+return redis.call('DECR', KEYS[1])
+"""
+
+
+def descontar_fallo_ip(ip: str) -> int:
+    """Tras un login correcto, descuenta un fallo del contador de la IP. Devuelve el contador."""
+    try:
+        return int(cliente_redis().eval(_LUA_DESCONTAR, 1, _clave_fallos_ip(ip), LOGIN_MAX_FALLOS))
+    except redis.RedisError as exc:
+        raise _servicio_no_disponible(exc)
+
+
+def contadores_login() -> list[dict]:
+    """Contadores de fallos vigentes (por IP y por usuario), con su estado de bloqueo."""
+    prefijo = f"{PREFIJO}:login:fallos:"
+    filas = []
+    try:
+        cli = cliente_redis()
+        for clave in cli.scan_iter(match=prefijo + "*", count=500):
+            clave = clave.decode() if isinstance(clave, bytes) else clave
+            tipo, _, valor = clave[len(prefijo):].partition(":")
+            if tipo not in ("ip", "usuario"):
+                continue
+            n = cli.get(clave)
+            if n is None:
+                continue
+            ttl = cli.ttl(clave)
+            filas.append({
+                "tipo": tipo, "valor": valor, "fallos": int(n),
+                "maximo": LOGIN_MAX_FALLOS,
+                "bloqueado": int(n) >= LOGIN_MAX_FALLOS,
+                "segundos_restantes": max(int(ttl), 0),
+            })
+    except redis.RedisError as exc:
+        raise _servicio_no_disponible(exc)
+    return sorted(filas, key=lambda f: (not f["bloqueado"], f["tipo"], f["valor"]))
+
+
+def desbloquear_login(tipo: str, valor: str) -> Optional[int]:
+    """Borra el contador de una IP o de un usuario. Devuelve los fallos que tenía (None si no había)."""
+    clave = _clave_fallos_ip(valor) if tipo == "ip" else _clave_fallos_usuario(valor)
+    try:
+        cli = cliente_redis()
+        n = cli.get(clave)
+        cli.delete(clave)
+    except redis.RedisError as exc:
+        raise _servicio_no_disponible(exc)
+    return int(n) if n is not None else None
+
+
 def limpiar_fallos_usuario(usuario: str) -> None:
     """Tras un login correcto se limpia el contador del usuario (no el de la IP)."""
     try:

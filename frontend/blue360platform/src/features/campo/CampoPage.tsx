@@ -7,7 +7,7 @@ import { ArrowLeft, Crosshair, FileUp, Gauge, Loader2 } from "lucide-react";
 import AqualityLogo from "@/components/brand/AqualityLogo";
 import { useRedes } from "@/hooks/useRedes";
 import { useMapStore } from "@/store/mapStore";
-import { useNodosRed, type NodoRed } from "@/hooks/useNodosRed";
+import { useMunicipioActivoId, useNodosRed, type NodoRed } from "@/hooks/useNodosRed";
 import {
   useMedicionesCampo,
   useMetricasCampo,
@@ -19,7 +19,8 @@ import {
 } from "@/hooks/useCampo";
 import { describeApiError } from "@/lib/api/errors";
 import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
-import { CONFIANZA_DELTA_ADVERTENCIA_MCA, CONFIANZA_DELTA_ALARMA_MCA } from "@/lib/maplibre/styles";
+import { semaforoDelta } from "@/lib/maplibre/styles";
+import { useUmbralesValidacion } from "@/hooks/useUmbralesPresion";
 
 const NIVEL_TXT: Record<number, string> = {
   0: "N0 · Topología",
@@ -68,13 +69,15 @@ function ahoraLocal(): string {
   return new Date(d.getTime() - off * 60000).toISOString().slice(0, 16);
 }
 
+/** Δ medido − simulado con su semáforo (umbrales de audit_rules, F6). */
 function Delta({ delta }: { delta: number | null }) {
+  const { validacion } = useUmbralesValidacion(useMunicipioActivoId());
   if (delta == null) return <span className="text-fg-subtle">—</span>;
-  const abs = Math.abs(delta);
   const txt = `${delta > 0 ? "+" : ""}${fmtNum(delta, 2)} mca`;
-  if (abs > CONFIANZA_DELTA_ALARMA_MCA)
+  const semaforo = semaforoDelta(Math.abs(delta), validacion);
+  if (semaforo === "alarma")
     return <span className="rounded bg-status-alarm px-1.5 font-bold text-surface-base">■ {txt}</span>;
-  if (abs > CONFIANZA_DELTA_ADVERTENCIA_MCA)
+  if (semaforo === "advertencia")
     return <span className="font-bold text-status-warning">▲ {txt}</span>;
   return <span>{txt}</span>;
 }
@@ -457,7 +460,16 @@ export default function CampoPage() {
                 <div><dt className="text-[13px] text-fg-muted">MAE</dt><dd className="metric-value text-[26px] font-bold">{fmtNum(m.mae_mca ?? 0, 2)}<span className="ml-1 text-[15px] font-normal">mca</span></dd></div>
                 <div><dt className="text-[13px] text-fg-muted">RMSE</dt><dd className="metric-value text-[26px] font-bold">{fmtNum(m.rmse_mca ?? 0, 2)}<span className="ml-1 text-[15px] font-normal">mca</span></dd></div>
                 <div><dt className="text-[13px] text-fg-muted">Sesgo</dt><dd className="metric-value text-[19px] font-bold"><Delta delta={m.sesgo_mca} /></dd></div>
-                <div><dt className="text-[13px] text-fg-muted">Dentro de ±2 mca</dt><dd className="metric-value text-[26px] font-bold">{m.pct_delta_menor_2mca != null ? `${fmtNum(m.pct_delta_menor_2mca, 0)} %` : "—"}</dd></div>
+                <div>
+                  <dt className="text-[13px] text-fg-muted" title={m.umbrales_validacion.advertencia.regla ?? undefined}>
+                    {m.umbrales_validacion.advertencia.valor != null
+                      ? `Dentro de ±${fmtNum(m.umbrales_validacion.advertencia.valor, 1)} mca`
+                      : "Dentro del umbral de advertencia"}
+                  </dt>
+                  <dd className="metric-value text-[26px] font-bold">
+                    {m.pct_dentro_advertencia != null ? `${fmtNum(m.pct_dentro_advertencia, 0)} %` : "Sin datos"}
+                  </dd>
+                </div>
               </dl>
             )}
             {m && (
