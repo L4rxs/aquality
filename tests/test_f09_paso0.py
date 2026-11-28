@@ -185,11 +185,13 @@ console.log(JSON.stringify(r));
             encoding="utf-8",
         )
         salida = subprocess.run(
-            ["node", "--experimental-strip-types", "--no-warnings", str(guion)],
+            # Ruta absoluta: el entorno del subproceso solo lleva TZ (y PATH mínimo),
+            # y Node no siempre está en /usr/bin (en CI, en la caché de herramientas)
+            [str(shutil.which("node")), "--experimental-strip-types", "--no-warnings", str(guion)],
             capture_output=True,
             text=True,
             timeout=60,
-            env={"TZ": "Asia/Tokyo", "PATH": "/usr/bin:/bin:/opt/node22/bin"},
+            env={"TZ": "Asia/Tokyo", "PATH": "/usr/bin:/bin"},
         )
         assert salida.returncode == 0, salida.stderr
         r = json.loads(salida.stdout)

@@ -55,6 +55,22 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
       
+      # Node 22 para los tests que ejecutan src/lib/format.ts (--experimental-strip-types)
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Cliente de PostgreSQL de la misma versión mayor que el servidor (15): el
+      # test de restauración de F9 hace pg_dump/pg_restore desde el runner, y un
+      # cliente más nuevo emite parámetros (transaction_timeout) que la 15 no conoce.
+      - name: Cliente de PostgreSQL 15
+        run: |
+          sudo apt-get install -y -qq postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-15 >/dev/null
+          echo "/usr/lib/postgresql/15/bin" >> "$GITHUB_PATH"
+
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
