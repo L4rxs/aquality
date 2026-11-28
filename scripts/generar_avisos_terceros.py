@@ -11,6 +11,7 @@ Uso (desde la raíz, con el entorno de Python y los node_modules instalados):
 Falla (código 1) si encuentra una licencia de copyleft fuerte (GPL o AGPL) en
 una dependencia que se distribuye enlazada con el código de Aquality.
 """
+
 from __future__ import annotations
 
 import json
@@ -25,10 +26,29 @@ RAIZ = Path(__file__).resolve().parents[1]
 EXCLUIR_PY = re.compile(r"^(nvidia-.*|cuda-.*|triton|pip-licenses|prettytable|wcwidth)$", re.I)
 # Herramientas de desarrollo y pruebas: no van en ninguna imagen.
 DESARROLLO_PY = {
-    "pytest", "pluggy", "iniconfig", "httpx", "pyyaml", "ruff", "mypy",
-    "mypy-extensions", "pre-commit", "pytest-cov", "coverage", "types-pyyaml",
-    "types-redis", "types-requests", "nodeenv", "identify", "cfgv", "virtualenv",
-    "distlib", "filelock", "platformdirs", "pathspec", "librt",
+    "pytest",
+    "pluggy",
+    "iniconfig",
+    "httpx",
+    "pyyaml",
+    "ruff",
+    "mypy",
+    "mypy-extensions",
+    "pre-commit",
+    "pytest-cov",
+    "coverage",
+    "types-pyyaml",
+    "types-redis",
+    "types-requests",
+    "nodeenv",
+    "identify",
+    "cfgv",
+    "virtualenv",
+    "distlib",
+    "filelock",
+    "platformdirs",
+    "pathspec",
+    "librt",
 }
 COPYLEFT_FUERTE = re.compile(r"\b(A?GPL)(?!.*LGPL)|GNU General Public|Affero", re.I)
 
@@ -127,11 +147,20 @@ def main() -> int:
         CABECERA
         + "\n## Python (API, workers y simulación)\n\n"
         + "Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ninguna imagen.\n\n"
-        + tabla + "\n" + "\n".join(py) + "\n"
+        + tabla
+        + "\n"
+        + "\n".join(py)
+        + "\n"
         + "\n## Frontend de la plataforma (`frontend/aquality-web`, producción)\n\n"
-        + tabla + "\n" + "\n".join(web) + "\n"
+        + tabla
+        + "\n"
+        + "\n".join(web)
+        + "\n"
         + "\n## Página de presentación (`frontend/aquality-landing`, producción)\n\n"
-        + tabla + "\n" + "\n".join(landing) + "\n"
+        + tabla
+        + "\n"
+        + "\n".join(landing)
+        + "\n"
     )
     (RAIZ / "THIRD_PARTY_NOTICES.md").write_text(texto, encoding="utf-8")
     alertas = a1 + a2 + a3

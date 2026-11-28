@@ -1,9 +1,15 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Tareas Celery para refrescar vistas materializadas de BI."""
-from datetime import datetime, timezone
+
+import logging
+from datetime import UTC, datetime
+
 from sqlalchemy import text
-from core.celery_app import celery_app
+
 from api.core.database import SessionLocal
+from core.celery_app import celery_app
+
+logger = logging.getLogger(__name__)
 
 VISTAS_MATERIALIZADAS = [
     "mv_kpis_diarios_por_municipio",
@@ -14,11 +20,12 @@ VISTAS_MATERIALIZADAS = [
     "mv_riesgo_tuberias",
 ]
 
+
 @celery_app.task(name="api.tasks.bi_refresh_tasks.refrescar_vistas_bi")
 def refrescar_vistas_bi():
     """Refresca todas las vistas materializadas de BI."""
     resultados = []
-    ts = datetime.now(timezone.utc)
+    ts = datetime.now(UTC)
 
     with SessionLocal() as db:
         for vista in VISTAS_MATERIALIZADAS:
@@ -28,6 +35,7 @@ def refrescar_vistas_bi():
                 db.commit()
                 resultados.append(f"{vista}: OK")
             except Exception as e:
+                logger.warning("No se pudo refrescar una vista materializada de BI", exc_info=True)
                 db.rollback()
                 resultados.append(f"{vista}: ERROR - {str(e)}")
 

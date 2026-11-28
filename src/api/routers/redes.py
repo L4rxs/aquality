@@ -1,32 +1,32 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-import os
-import shutil
 import logging
-import uuid
+import os
 import re
+import shutil
 from datetime import datetime
-from typing import Optional
-from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query, File, UploadFile, Form
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.core.security import require_role
 from api.deps import get_db
-from api.core.security import get_current_user, require_role
-from src.core.config import ROOT_DIR
+from core.config import ROOT_DIR
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/redes", tags=["Redes"])
 
-@router.post("/upload-inp", response_class=JSONResponse, status_code=202, summary="Sube un archivo .inp para añadir una red")
+
+@router.post(
+    "/upload-inp", response_class=JSONResponse, status_code=202, summary="Sube un archivo .inp para añadir una red"
+)
 async def upload_inp(
     nombre_red: str = Form(...),
-    codigo_red: Optional[str] = Form(None),
-    departamento: Optional[str] = Form(None),
-    poblacion: Optional[int] = Form(None),
+    codigo_red: str | None = Form(None),
+    departamento: str | None = Form(None),
+    poblacion: int | None = Form(None),
     activar_ia: bool = Form(False),
     reemplazar: bool = Form(False),
     file: UploadFile = File(...),
@@ -49,27 +49,33 @@ async def upload_inp(
     if len(content) > 50 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="El archivo .inp supera el límite de 50 MB")
 
-    content_str = content.decode('utf-8', errors='ignore').upper()
-    
+    content_str = content.decode("utf-8", errors="ignore").upper()
+
     # Validar secciones mínimas EPANET
     if "[JUNCTIONS]" not in content_str or "[PIPES]" not in content_str:
-        raise HTTPException(status_code=400, detail="El archivo .inp no tiene las secciones mínimas ([JUNCTIONS] y [PIPES])")
+        raise HTTPException(
+            status_code=400, detail="El archivo .inp no tiene las secciones mínimas ([JUNCTIONS] y [PIPES])"
+        )
 
     # Normalizar codigo_red
     if not codigo_red:
-        codigo_red = re.sub(r'[^a-zA-Z0-9_]', '_', nombre_red.lower())
+        codigo_red = re.sub(r"[^a-zA-Z0-9_]", "_", nombre_red.lower())
     else:
         codigo_red = codigo_red.lower().strip()
 
     # Rechazar path traversal
-    if any(c in codigo_red for c in ['/', '\\', '..']):
+    if any(c in codigo_red for c in ["/", "\\", ".."]):
         raise HTTPException(status_code=400, detail="El código de la red contiene caracteres inválidos para rutas")
 
     if not re.match(r"^[a-z0-9_]+$", codigo_red):
-        raise HTTPException(status_code=400, detail="El código de la red solo puede contener letras minúsculas, números y guiones bajos")
-        
+        raise HTTPException(
+            status_code=400, detail="El código de la red solo puede contener letras minúsculas, números y guiones bajos"
+        )
+
     if len(codigo_red) < 2 or len(codigo_red) > 50:
-        raise HTTPException(status_code=400, detail="La longitud del código de la red debe estar entre 2 y 50 caracteres")
+        raise HTTPException(
+            status_code=400, detail="La longitud del código de la red debe estar entre 2 y 50 caracteres"
+        )
 
     # Verificar si ya existe
     mun_row = db.execute(
@@ -80,19 +86,22 @@ async def upload_inp(
     municipio_id = mun_row[0] if mun_row else None
 
     if municipio_id and not reemplazar:
-        raise HTTPException(status_code=409, detail=f"Ya existe una red con el código '{codigo_red}'. Confirme el reemplazo para sobrescribir.")
+        raise HTTPException(
+            status_code=409,
+            detail=f"Ya existe una red con el código '{codigo_red}'. Confirme el reemplazo para sobrescribir.",
+        )
 
     # Crear carpeta epanet/modelos/<codigo_red>/
-    target_dir = ROOT_DIR / 'epanet' / 'modelos' / codigo_red
+    target_dir = ROOT_DIR / "epanet" / "modelos" / codigo_red
     os.makedirs(target_dir, exist_ok=True)
-    target_path = target_dir / 'red_activa.inp'
+    target_path = target_dir / "red_activa.inp"
 
     # Backup si existe y se reemplaza
     if municipio_id and reemplazar and target_path.exists():
-        backup_dir = target_dir / 'backups'
+        backup_dir = target_dir / "backups"
         os.makedirs(backup_dir, exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        backup_path = backup_dir / f'red_activa_{timestamp}.inp'
+        backup_path = backup_dir / f"red_activa_{timestamp}.inp"
         shutil.copy2(target_path, backup_path)
         logger.info(f"Backup creado: {backup_path}")
 
@@ -104,11 +113,11 @@ async def upload_inp(
     if municipio_id:
         db.execute(
             text("""
-                UPDATE municipios 
+                UPDATE municipios
                 SET nombre = :nombre, departamento = :depto, poblacion = :pob, activo = TRUE
                 WHERE id = :id
             """),
-            {"nombre": nombre_red, "depto": departamento, "pob": poblacion, "id": municipio_id}
+            {"nombre": nombre_red, "depto": departamento, "pob": poblacion, "id": municipio_id},
         )
         db.commit()
     else:
@@ -118,9 +127,9 @@ async def upload_inp(
                 VALUES (:codigo, :nombre, :depto, :pob, TRUE)
                 RETURNING id
             """),
-            {"codigo": codigo_red, "nombre": nombre_red, "depto": departamento, "pob": poblacion}
+            {"codigo": codigo_red, "nombre": nombre_red, "depto": departamento, "pob": poblacion},
         )
-        municipio_id = result.scalar()
+        municipio_id = result.scalar_one()
         db.commit()
 
     # Lanzar pipeline en Celery
@@ -128,8 +137,11 @@ async def upload_inp(
 
     # F3: registro en tareas_async antes de enviar; la cola la decide task_routes
     task_id = encolar(
-        db, "api.tasks.redes_tasks.run_red_upload_pipeline",
-        tipo="upload_red", referencia_id=municipio_id, municipio_id=municipio_id,
+        db,
+        "api.tasks.redes_tasks.run_red_upload_pipeline",
+        tipo="upload_red",
+        referencia_id=municipio_id,
+        municipio_id=municipio_id,
         kwargs={
             "inp_path": str(target_path),
             "municipio_id": municipio_id,
@@ -148,6 +160,6 @@ async def upload_inp(
             "archivo": file.filename,
             "codigo_red": codigo_red,
             "task_id": task_id,
-            "status_url": f"/api/v1/tareas/{task_id}"
+            "status_url": f"/api/v1/tareas/{task_id}",
         },
     )

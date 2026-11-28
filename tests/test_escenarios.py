@@ -19,10 +19,10 @@ Grupos de tests:
 import pytest
 from sqlalchemy import text
 
-
 # =============================================================================
 # HELPERS
 # =============================================================================
+
 
 def _auth(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
@@ -58,6 +58,7 @@ def _escenario_payload(
 # FIXTURE: Escenario de prueba compartido (scope=module)
 # =============================================================================
 
+
 @pytest.fixture(scope="module")
 def escenario_creado(client, admin_token):
     """Crear un escenario de prueba y retornar su ID para uso en tests."""
@@ -76,6 +77,7 @@ def escenario_creado(client, admin_token):
 # =============================================================================
 # TEST GROUP 1: Autenticación y permisos
 # =============================================================================
+
 
 class TestAuthEscenarios:
     """Tests de autenticación y autorización para endpoints de escenarios."""
@@ -117,6 +119,7 @@ class TestAuthEscenarios:
 # =============================================================================
 # TEST GROUP 2: Creación de escenarios
 # =============================================================================
+
 
 class TestCrearEscenario:
     """Tests de validación al crear escenarios."""
@@ -213,6 +216,7 @@ class TestCrearEscenario:
 # TEST GROUP 3: Listado y detalle
 # =============================================================================
 
+
 class TestListarDetalle:
     """Tests de listado y detalle de escenarios."""
 
@@ -257,8 +261,16 @@ class TestListarDetalle:
         assert data["modificaciones"][0]["elemento_id"] == "V-001"
 
         # Verificar estructura completa del detalle
-        for campo in ("id", "nombre", "estado", "municipio_codigo", "creado_en",
-                       "modificaciones", "resultados", "resumen_resultados"):
+        for campo in (
+            "id",
+            "nombre",
+            "estado",
+            "municipio_codigo",
+            "creado_en",
+            "modificaciones",
+            "resultados",
+            "resumen_resultados",
+        ):
             assert campo in data, f"Campo '{campo}' faltante en detalle"
 
     def test_detalle_inexistente_404(self, client, admin_token):
@@ -275,6 +287,7 @@ class TestListarDetalle:
 # =============================================================================
 # TEST GROUP 4: Simulación
 # =============================================================================
+
 
 class TestSimulacion:
     """Tests del trigger de simulación.
@@ -348,6 +361,7 @@ class TestSimulacion:
 # TEST GROUP 5: Eliminación
 # =============================================================================
 
+
 class TestEliminacion:
     """Tests de eliminación de escenarios."""
 
@@ -404,6 +418,7 @@ class TestEliminacion:
 # TEST GROUP 6: Validación de parámetros por tipo
 # =============================================================================
 
+
 class TestValidacionParametros:
     """Tests de validación de parámetros requeridos según tipo de modificación."""
 
@@ -414,9 +429,7 @@ class TestValidacionParametros:
             headers=_auth(admin_token),
             json=_escenario_payload(
                 nombre="Test param faltante diametro",
-                modificaciones=[
-                    {"tipo": "cambiar_diametro", "elemento_id": "P-001", "parametros": {}}
-                ],
+                modificaciones=[{"tipo": "cambiar_diametro", "elemento_id": "P-001", "parametros": {}}],
             ),
         )
         assert resp.status_code == 400
@@ -431,9 +444,7 @@ class TestValidacionParametros:
             headers=_auth(admin_token),
             json=_escenario_payload(
                 nombre="Test param faltante demanda",
-                modificaciones=[
-                    {"tipo": "agregar_demanda", "elemento_id": "J-001", "parametros": {}}
-                ],
+                modificaciones=[{"tipo": "agregar_demanda", "elemento_id": "J-001", "parametros": {}}],
             ),
         )
         assert resp.status_code == 400
@@ -445,6 +456,7 @@ class TestValidacionParametros:
 # =============================================================================
 # TEST GROUP 7: Zero regressions (Fases 1-3)
 # =============================================================================
+
 
 class TestZeroRegressions:
     """Verificar que los módulos de Fases anteriores siguen funcionando."""
@@ -458,10 +470,7 @@ class TestZeroRegressions:
     def test_auth_login_funciona(self, client):
         """POST /auth/login con credenciales válidas → 200 + access_token."""
         # 7.5-hardening: Usa credenciales efímeras en lugar de admin legacy
-        resp = client.post("/api/v1/auth/login", data={
-            "username": "test_admin_75",
-            "password": "SecureTestPass75!"
-        })
+        resp = client.post("/api/v1/auth/login", data={"username": "test_admin_75", "password": "SecureTestPass75!"})
         assert resp.status_code == 200
         assert "access_token" in resp.json()
 

@@ -10,6 +10,7 @@ F4: análisis de cierres en el backend (WNTR + networkx) en vez de epanet-js.
   red_activa.inp sin escribirlo; la fixture de sesión de conftest comprueba
   que su hash no cambie.
 """
+
 import shutil
 import time
 from pathlib import Path
@@ -36,6 +37,7 @@ def _modelo(tmp_path, nombre="m.inp"):
 
 # ── Red sintética con válvulas reales (solo en tmp, nunca en epanet/modelos) ──
 
+
 def _red_con_valvulas(tmp_path, fuente_en_segmento=False):
     """
     R ─P0─ A ─V1─ B ─P1(objetivo)─ C ─V2─ D ─P3─ A (anillo)
@@ -55,8 +57,7 @@ def _red_con_valvulas(tmp_path, fuente_en_segmento=False):
     wn.add_valve("V2", "C", "D", diameter=0.2, valve_type="TCV", initial_setting=0)
     wn.add_pipe("P3", "D", "A", length=100, diameter=0.2, roughness=120)
     if fuente_en_segmento:
-        wn.add_tank("T", elevation=30, init_level=5, min_level=0, max_level=10, diameter=10,
-                    coordinates=(2, 1))
+        wn.add_tank("T", elevation=30, init_level=5, min_level=0, max_level=10, diameter=10, coordinates=(2, 1))
         wn.add_pipe("P4", "T", "B", length=50, diameter=0.2, roughness=120)
     wn.options.time.duration = 4 * 3600
     ruta = tmp_path / ("sintetica_t.inp" if fuente_en_segmento else "sintetica.inp")
@@ -67,6 +68,7 @@ def _red_con_valvulas(tmp_path, fuente_en_segmento=False):
 class TestValvulasDeAislamiento:
     def test_encuentra_las_valvulas_reales_y_aisla_el_segmento(self, tmp_path):
         import wntr
+
         from api.services.cierre import buscar_aislamiento
 
         wn = wntr.network.WaterNetworkModel(_red_con_valvulas(tmp_path))
@@ -79,6 +81,7 @@ class TestValvulasDeAislamiento:
 
     def test_si_el_segmento_tiene_una_fuente_lo_dice_y_no_inventa(self, tmp_path):
         import wntr
+
         from api.services.cierre import buscar_aislamiento
 
         wn = wntr.network.WaterNetworkModel(_red_con_valvulas(tmp_path, fuente_en_segmento=True))
@@ -93,6 +96,7 @@ class TestValvulasDeAislamiento:
 
     def test_v9_no_tiene_valvulas_y_se_cierra_solo_la_tuberia(self, tmp_path):
         import wntr
+
         from api.services.cierre import buscar_aislamiento
 
         wn = wntr.network.WaterNetworkModel(_modelo(tmp_path))
@@ -104,15 +108,20 @@ class TestValvulasDeAislamiento:
         assert a["frontera"] and all(f["tipo"] == "bomba" for f in a["frontera"])
         assert a["fuentes_alcanzables_sin_valvula"]
         assert a["fuentes_en_segmento"] == []
-        assert a["elementos_cerrados"] == [{
-            "id": TUBO_PUENTE_V9, "tipo": "tuberia", "nodo_inicio": "PTAP_DESCARGA",
-            "nodo_fin": "BOMBEO_COR_MARTINEZ",
-            "motivo": "cierre de la tubería sola (no hay válvulas del modelo que la aíslen)",
-        }]
+        assert a["elementos_cerrados"] == [
+            {
+                "id": TUBO_PUENTE_V9,
+                "tipo": "tuberia",
+                "nodo_inicio": "PTAP_DESCARGA",
+                "nodo_fin": "BOMBEO_COR_MARTINEZ",
+                "motivo": "cierre de la tubería sola (no hay válvulas del modelo que la aíslen)",
+            }
+        ]
         assert a["mensaje"].startswith("El modelo de la red no tiene válvulas")
 
     def test_rechaza_lo_que_no_es_una_tuberia(self, tmp_path):
         import wntr
+
         from api.services.cierre import buscar_aislamiento
 
         wn = wntr.network.WaterNetworkModel(_red_con_valvulas(tmp_path))
@@ -140,6 +149,7 @@ class TestAnalisis:
     def test_v9_completo_cubre_todos_los_nodos(self, tmp_path):
         """El "Hecho cuando" de F4: más de 1000 nodos, todos en el resultado."""
         import wntr
+
         from api.services.cierre import analizar_cierre
 
         modelo = _modelo(tmp_path)
@@ -153,8 +163,11 @@ class TestAnalisis:
         assert r["resumen"]["por_estado"]["sin_servicio"] == 72
         assert r["resumen"]["por_estado"]["fuente"] == wn.num_reservoirs + wn.num_tanks
         assert r["simulacion"]["pasos"] > 1
-        caidas = [n for n in r["nodos"] if n["delta_peor_mca"] is not None and n["delta_peor_mca"] <= -0.1
-                  and n["estado"] != "fuente"]
+        caidas = [
+            n
+            for n in r["nodos"]
+            if n["delta_peor_mca"] is not None and n["delta_peor_mca"] <= -0.1 and n["estado"] != "fuente"
+        ]
         assert r["resumen"]["nodos_con_caida"] == len(caidas)
 
     def test_sin_presion_minima_no_clasifica_contra_un_valor_supuesto(self, tmp_path):
@@ -178,10 +191,13 @@ class TestColaYLimites:
 
     def test_presion_minima_sale_de_audit_rules(self, db):
         from api.services.normativo import ServicioNormativo
+
         presion_minima_red = lambda db, pob: ServicioNormativo(db).presion_minima(pob)  # noqa: E731
 
-        reglas = {r.codigo: float(r.valor_min) for r in db.execute(text(
-            "SELECT codigo, valor_min FROM audit_rules WHERE codigo LIKE 'P_MIN_DIN%'"))}
+        reglas = {
+            r.codigo: float(r.valor_min)
+            for r in db.execute(text("SELECT codigo, valor_min FROM audit_rules WHERE codigo LIKE 'P_MIN_DIN%'"))
+        }
         assert presion_minima_red(db, 85000)["valor"] == reglas["P_MIN_DIN_MAS_12500"]
         assert presion_minima_red(db, 8000)["valor"] == reglas["P_MIN_DIN_HASTA_12500"]
         sin = presion_minima_red(db, None)
@@ -189,6 +205,7 @@ class TestColaYLimites:
 
 
 # ── Por la API, con un worker real (como el resto de pruebas de Celery) ──────
+
 
 @pytest.fixture(scope="module")
 def red_v9():
@@ -199,10 +216,13 @@ def red_v9():
     with SessionLocal() as s:
         fila = s.execute(text("SELECT id FROM municipios WHERE codigo = :c"), {"c": V9}).first()
         if not fila:
-            s.execute(text("""
+            s.execute(
+                text("""
                 INSERT INTO municipios (codigo, nombre, departamento, activo)
                 VALUES (:c, 'Cereté v9 (pruebas F4)', 'Córdoba', TRUE)
-            """), {"c": V9})
+            """),
+                {"c": V9},
+            )
             s.commit()
             creada = True
         red_id = s.execute(text("SELECT id FROM municipios WHERE codigo = :c"), {"c": V9}).scalar()
@@ -221,11 +241,14 @@ def red_v9():
 def ingeniero_token(client):
     with SessionLocal() as s:
         rol = s.execute(text("SELECT id FROM roles WHERE nombre = 'ingeniero'")).scalar()
-        s.execute(text("""
+        s.execute(
+            text("""
             INSERT INTO usuarios (username, email, hashed_password, rol_id, activo)
             VALUES ('test_ingeniero_f04', 'ingeniero_f04@test.local', :h, :r, TRUE)
             ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id, activo = TRUE
-        """), {"h": hash_password("ClaveIngenieroF04!"), "r": rol})
+        """),
+            {"h": hash_password("ClaveIngenieroF04!"), "r": rol},
+        )
         s.commit()
     return token_para("test_ingeniero_f04")
 
@@ -246,15 +269,21 @@ class TestEndpoint:
     def test_tuberias_de_v9_sin_limite(self, client, red_v9, ingeniero_token):
         import wntr
 
-        r = client.get("/api/v1/escenarios/cierre/tuberias", params={"red_id": red_v9},
-                       headers={"Authorization": f"Bearer {ingeniero_token}"})
+        r = client.get(
+            "/api/v1/escenarios/cierre/tuberias",
+            params={"red_id": red_v9},
+            headers={"Authorization": f"Bearer {ingeniero_token}"},
+        )
         assert r.status_code == 200
         wn = wntr.network.WaterNetworkModel(str(INP_V9))
         assert r.json()["count"] == wn.num_pipes > 1000
 
     def test_analiza_un_cierre_sobre_v9_completo(self, client, red_v9, ingeniero_token):
-        r = client.post("/api/v1/escenarios/cierre", json={"red_id": red_v9, "tuberia_id": TUBO_PUENTE_V9},
-                        headers={"Authorization": f"Bearer {ingeniero_token}"})
+        r = client.post(
+            "/api/v1/escenarios/cierre",
+            json={"red_id": red_v9, "tuberia_id": TUBO_PUENTE_V9},
+            headers={"Authorization": f"Bearer {ingeniero_token}"},
+        )
         assert r.status_code == 202, r.text
         d = _esperar(client, ingeniero_token, r.json()["task_id"])
         assert d["estado_db"] == "COMPLETED", d
@@ -267,25 +296,38 @@ class TestEndpoint:
         assert [e["id"] for e in res["aislamiento"]["elementos_cerrados"]] == [TUBO_PUENTE_V9]
         assert res["usuarios_afectados"] is None and "Sin datos" in res["nota_usuarios"]
         with SessionLocal() as s:
-            fila = s.execute(text("SELECT tipo_tarea, nombre_tarea, intentos FROM tareas_async WHERE id = :i"),
-                             {"i": r.json()["task_id"]}).first()
+            fila = s.execute(
+                text("SELECT tipo_tarea, nombre_tarea, intentos FROM tareas_async WHERE id = :i"),
+                {"i": r.json()["task_id"]},
+            ).first()
         assert fila == ("cierre", "api.tasks.scenarios.analizar_cierre", 1)
 
     def test_tuberia_inexistente_404(self, client, red_v9, ingeniero_token):
-        r = client.post("/api/v1/escenarios/cierre", json={"red_id": red_v9, "tuberia_id": "NO-EXISTE"},
-                        headers={"Authorization": f"Bearer {ingeniero_token}"})
+        r = client.post(
+            "/api/v1/escenarios/cierre",
+            json={"red_id": red_v9, "tuberia_id": "NO-EXISTE"},
+            headers={"Authorization": f"Bearer {ingeniero_token}"},
+        )
         assert r.status_code == 404
 
     def test_red_inexistente_404(self, client, ingeniero_token):
-        r = client.post("/api/v1/escenarios/cierre", json={"red_id": 999999, "tuberia_id": "X"},
-                        headers={"Authorization": f"Bearer {ingeniero_token}"})
+        r = client.post(
+            "/api/v1/escenarios/cierre",
+            json={"red_id": 999999, "tuberia_id": "X"},
+            headers={"Authorization": f"Bearer {ingeniero_token}"},
+        )
         assert r.status_code == 404
 
     def test_sin_sesion_401_y_operador_puede(self, client, red_v9, operador_token):
-        assert client.post("/api/v1/escenarios/cierre",
-                           json={"red_id": red_v9, "tuberia_id": TUBO_PUENTE_V9}).status_code == 401
-        r = client.get("/api/v1/escenarios/cierre/tuberias", params={"red_id": red_v9},
-                       headers={"Authorization": f"Bearer {operador_token}"})
+        assert (
+            client.post("/api/v1/escenarios/cierre", json={"red_id": red_v9, "tuberia_id": TUBO_PUENTE_V9}).status_code
+            == 401
+        )
+        r = client.get(
+            "/api/v1/escenarios/cierre/tuberias",
+            params={"red_id": red_v9},
+            headers={"Authorization": f"Bearer {operador_token}"},
+        )
         assert r.status_code == 200
 
 
@@ -325,5 +367,6 @@ class TestSinWasmNiPwa:
 
     def test_sync_offline_retirado(self, client):
         from api.main import app
+
         rutas = {getattr(r, "path", "") for r in app.routes}
         assert not any(r.startswith("/api/v1/sync") for r in rutas)

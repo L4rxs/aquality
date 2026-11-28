@@ -60,7 +60,7 @@ jobs:
           python -m pip install --upgrade pip
           # PyTorch solo CPU: evita descargar ~4 GB de CUDA
           pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
-          pip install pytest-cov flake8
+          pip install pytest-cov
 
       # F9: una base nueva con `alembic upgrade head` debe ser idéntica a la
       # creada con la cadena SQL legada (sql/legacy/): esquema, vistas,
@@ -90,10 +90,14 @@ jobs:
             --queues=celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria \
             --concurrency=2 --loglevel=warning > celery-ci.log 2>&1 &
 
-      - name: Lint with flake8
+      # F10a: calidad del backend (pyproject.toml). Bloquean el CI.
+      - name: ruff (lint y formato)
         run: |
-          flake8 src/ tests/ --max-line-length=120 --exclude=__pycache__,.venv
-        continue-on-error: true  # No bloquear por warnings de estilo
+          ruff check .
+          ruff format --check .
+
+      - name: mypy
+        run: mypy
       
       - name: Run pytest
         env:
@@ -116,6 +120,28 @@ jobs:
           flags: backend
           name: backend-coverage
         continue-on-error: true
+
+  # ── CALIDAD: ganchos de pre-commit (F10a) ──────────────────
+  # Los mismos ganchos que se instalan en local (.pre-commit-config.yaml):
+  # fin de línea, YAML/JSON, conflictos, archivos grandes, ruff y gitleaks.
+  # mypy corre en el job de backend, que tiene las dependencias instaladas.
+  pre-commit:
+    name: Calidad (pre-commit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: pre-commit
+        env:
+          SKIP: mypy
+        run: |
+          pip install pre-commit==4.7.0
+          pre-commit run --all-files --show-diff-on-failure
 
   # ── FRONTEND TESTS ─────────────────────────────────────────
   frontend-tests:
@@ -296,18 +322,20 @@ jobs:
   ci-summary:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [backend-tests, frontend-tests, docker-validation, security-scan]
+    needs: [backend-tests, pre-commit, frontend-tests, docker-validation, security-scan]
     if: always()
     
     steps:
       - name: Check job results
         run: |
           echo "Backend Tests: ${{ needs.backend-tests.result }}"
+          echo "Pre-commit: ${{ needs.pre-commit.result }}"
           echo "Frontend Tests: ${{ needs.frontend-tests.result }}"
           echo "Docker Validation: ${{ needs.docker-validation.result }}"
           echo "Security Scan: ${{ needs.security-scan.result }}"
           
           if [[ "${{ needs.backend-tests.result }}" == "failure" ]] || \
+             [[ "${{ needs.pre-commit.result }}" == "failure" ]] || \
              [[ "${{ needs.frontend-tests.result }}" == "failure" ]] || \
              [[ "${{ needs.docker-validation.result }}" == "failure" ]]; then
             echo "❌ CI failed: blocking jobs did not pass"

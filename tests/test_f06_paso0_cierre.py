@@ -15,6 +15,7 @@ F6, paso 0: correcciones de la verificación de F4 en el PC del usuario.
 
 Se trabaja sobre COPIAS del modelo en tmp; `red_activa.inp` no se escribe.
 """
+
 import shutil
 import time
 from pathlib import Path
@@ -40,6 +41,7 @@ def _copia(tmp_path):
 
 def _reglas(db):
     from api.services.normativo import ServicioNormativo
+
     s = ServicioNormativo(db)
     return s.presion_minima(85000)["valor"], s.caida_critica()["valor"]
 
@@ -47,6 +49,7 @@ def _reglas(db):
 class TestClasificacionPura:
     def test_presion_nula_es_sin_servicio_aunque_ya_estuviera_bajo_la_minima(self):
         from api.services.cierre import clasificar_nodo
+
         assert clasificar_nodo(10.6, -4.7, -18.3, 15.0, 5.0) == ("sin_servicio", "presion_nula")
         assert clasificar_nodo(30.0, 0.0, -30.0, 15.0, 5.0) == ("sin_servicio", "presion_nula")
         # Sin regla de presión mínima, la presión ≤ 0 sigue siendo sin servicio
@@ -54,10 +57,12 @@ class TestClasificacionPura:
 
     def test_ya_sin_presion_y_sin_cambio_no_se_atribuye_al_cierre(self):
         from api.services.cierre import clasificar_nodo
+
         assert clasificar_nodo(-1.0, -1.0, 0.0, 15.0, 5.0)[0] == "ya_bajo_minimo"
 
     def test_empeora_bajo_minimo_segun_el_umbral_de_audit_rules(self):
         from api.services.cierre import clasificar_nodo
+
         assert clasificar_nodo(12.1, 6.0, -5.8, 15.0, 5.0)[0] == "empeora_bajo_minimo"
         assert clasificar_nodo(11.1, 7.8, -3.8, 15.0, 5.0)[0] == "ya_bajo_minimo"
         # Sin valor de la regla: cualquier caída por encima de la tolerancia
@@ -66,6 +71,7 @@ class TestClasificacionPura:
 
     def test_los_demas_estados_no_cambian(self):
         from api.services.cierre import clasificar_nodo
+
         assert clasificar_nodo(20.0, 12.0, -8.0, 15.0, 5.0)[0] == "bajo_minimo"
         assert clasificar_nodo(30.0, 25.0, -5.0, 15.0, 5.0)[0] == "con_caida"
         assert clasificar_nodo(30.0, 30.0, 0.0, 15.0, 5.0)[0] == "sin_cambio"
@@ -122,16 +128,20 @@ class TestCereteMatriz02:
 
 # ── Por la API, con el worker real ───────────────────────────────────────────
 
+
 @pytest.fixture(scope="module")
 def ingeniero_token(client):
     usuario = "test_ingeniero_f06_paso0"
     with SessionLocal() as s:
         rol = s.execute(text("SELECT id FROM roles WHERE nombre = 'ingeniero'")).scalar()
-        s.execute(text("""
+        s.execute(
+            text("""
             INSERT INTO usuarios (username, email, hashed_password, rol_id, activo)
             VALUES (:u, :u || '@test.local', :h, :r, TRUE)
             ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id, activo = TRUE
-        """), {"u": usuario, "h": hash_password("ClaveIngenieroF06!"), "r": rol})
+        """),
+            {"u": usuario, "h": hash_password("ClaveIngenieroF06!"), "r": rol},
+        )
         s.commit()
     return token_para(usuario)
 
@@ -161,6 +171,7 @@ def test_api_cierre_de_cerete_marca_los_afectados(client, ingeniero_token):
 
 # ── Restauración: proyecto de compose explícito ──────────────────────────────
 
+
 class TestRestauracionProyecto:
     def test_restore_describe_el_proyecto_antes_de_confirmar(self):
         s = (RAIZ / "scripts" / "restore.sh").read_text(encoding="utf-8")
@@ -175,12 +186,13 @@ class TestRestauracionProyecto:
 
     def test_guia_documenta_compose_project_name_en_5_1(self):
         g = (RAIZ / "docs" / "operacion" / "GUIA_BACKUP_RESTORE.md").read_text(encoding="utf-8")
-        sec = g[g.index("### 5.1"):g.index("### 5.2")]
+        sec = g[g.index("### 5.1") : g.index("### 5.2")]
         assert "COMPOSE_PROJECT_NAME" in sec
         assert "docker compose ls" in sec
 
 
 # ── /watermain exige y muestra la red ────────────────────────────────────────
+
 
 class TestWatermainRed:
     def test_barra_no_ofrece_todas_las_redes_en_watermain(self):

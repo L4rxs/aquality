@@ -25,6 +25,7 @@ Uso:
         --url postgresql://usuario:clave@127.0.0.1:5434/cadena \\
         --pg-dump "docker exec aq_pg15 pg_dump -U usuario -d cadena"
 """
+
 from __future__ import annotations
 
 import argparse
@@ -33,7 +34,6 @@ import shlex
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List, Set
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Connection
@@ -65,7 +65,7 @@ _ANY_VARCHAR = re.compile(
 )
 
 
-def _a_forma_in(m: "re.Match[str]") -> str:
+def _a_forma_in(m: re.Match[str]) -> str:
     literales = re.findall(r"'(?:[^']|'')*'(?=::character varying)", m.group(2))
     return f"({m.group(1)} IN ({', '.join(literales)}))"
 
@@ -89,20 +89,22 @@ def limpiar_volcado(sql: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", texto).strip() + "\n"
 
 
-def orden_por_llaves(conn: Connection, tablas: List[tuple]) -> List[tuple]:
+def orden_por_llaves(conn: Connection, tablas: list[tuple]) -> list[tuple]:
     """Ordena las tablas para que cada una vaya después de las que referencia."""
     nombres = {f"{e}.{t}" for e, t in tablas}
-    deps: Dict[str, Set[str]] = {n: set() for n in nombres}
-    for hijo, padre in conn.execute(text("""
+    deps: dict[str, set[str]] = {n: set() for n in nombres}
+    for hijo, padre in conn.execute(
+        text("""
         SELECT cn.nspname || '.' || c.relname, pn.nspname || '.' || p.relname
           FROM pg_constraint k
           JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace cn ON cn.oid = c.relnamespace
           JOIN pg_class p ON p.oid = k.confrelid JOIN pg_namespace pn ON pn.oid = p.relnamespace
          WHERE k.contype = 'f'
-    """)):
+    """)
+    ):
         if hijo in deps and padre in nombres and padre != hijo:
             deps[hijo].add(padre)
-    orden: List[str] = []
+    orden: list[str] = []
     pendientes = dict(deps)
     while pendientes:
         listos = sorted(n for n, d in pendientes.items() if not (d - set(orden)))
@@ -121,29 +123,33 @@ def _literal(valor: object, tipo: str) -> str:
 
 
 def datos_semilla(conn: Connection) -> str:
-    partes: List[str] = ["-- Datos semilla de la cadena legada (sin las columnas con now() por defecto)."]
+    partes: list[str] = ["-- Datos semilla de la cadena legada (sin las columnas con now() por defecto)."]
     for esquema, tabla in orden_por_llaves(conn, tablas_con_datos(conn)):
         cols = columnas_de_datos(conn, esquema, tabla)
-        identidad_siempre = conn.execute(text("""
+        identidad_siempre = conn.execute(
+            text("""
             SELECT EXISTS (SELECT 1 FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
                             JOIN pg_namespace n ON n.oid = c.relnamespace
                            WHERE n.nspname = :e AND c.relname = :t AND a.attidentity = 'a')
-        """), {"e": esquema, "t": tabla}).scalar()
+        """),
+            {"e": esquema, "t": tabla},
+        ).scalar()
         lista = ", ".join(f'"{c}"' for c, _ in cols)
         texto_cols = ", ".join(f'"{c}"::text' for c, _ in cols)
-        filas = conn.execute(text(
-            f'SELECT {texto_cols} FROM "{esquema}"."{tabla}" ORDER BY ROW({lista})::text'
-        )).fetchall()
+        filas = conn.execute(
+            text(f'SELECT {texto_cols} FROM "{esquema}"."{tabla}" ORDER BY ROW({lista})::text')
+        ).fetchall()
         partes.append(f"\n-- {esquema}.{tabla}: {len(filas)} filas")
         sobre = " OVERRIDING SYSTEM VALUE" if identidad_siempre else ""
         for f in filas:
-            valores = ", ".join(_literal(v, t) for v, (_, t) in zip(f, cols))
+            valores = ", ".join(_literal(v, t) for v, (_, t) in zip(f, cols, strict=True))
             partes.append(f'INSERT INTO "{esquema}"."{tabla}" ({lista}){sobre} VALUES ({valores});')
     return "\n".join(partes) + "\n"
 
 
 def secuencias(conn: Connection) -> str:
-    filas = conn.execute(text("""
+    filas = conn.execute(
+        text("""
         SELECT schemaname, sequencename, last_value
           FROM pg_sequences s
          WHERE schemaname NOT LIKE 'pg\\_%' AND schemaname <> 'information_schema'
@@ -151,19 +157,22 @@ def secuencias(conn: Connection) -> str:
                             AND d.objid = (quote_ident(s.schemaname) || '.' || quote_ident(s.sequencename))::regclass
                             AND d.deptype = 'e')
          ORDER BY 1, 2
-    """)).fetchall()
+    """)
+    ).fetchall()
     partes = ["-- Valor de cada secuencia al terminar la cadena legada."]
     for esquema, nombre, ultimo in filas:
         if ultimo is None:
             continue  # nunca usada: queda como la crea el esquema
-        partes.append(f"SELECT pg_catalog.setval('\"{esquema}\".\"{nombre}\"', {int(ultimo)}, true);")
+        partes.append(f'SELECT pg_catalog.setval(\'"{esquema}"."{nombre}"\', {int(ultimo)}, true);')
     return "\n".join(partes) + "\n"
 
 
 def generar(url: str, pg_dump: str) -> str:
     volcado = subprocess.run(
         shlex.split(pg_dump) + ["--schema-only", "--no-owner", "--no-privileges"],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     engine = create_engine(url)
     with engine.connect() as conn:

@@ -19,12 +19,12 @@ Modelo de sesión:
 Si Redis no responde, la autenticación falla cerrada (503): no se acepta una
 sesión que no se puede verificar.
 """
+
 from __future__ import annotations
 
 import logging
 import secrets
 import time
-from typing import Optional
 
 import redis
 from fastapi import HTTPException, status
@@ -39,7 +39,7 @@ REFRESH_SEGUNDOS = settings.refresh_token_dias * 24 * 3600
 LOGIN_MAX_FALLOS = settings.login_max_fallos
 LOGIN_BLOQUEO_SEGUNDOS = settings.login_bloqueo_minutos * 60
 
-_cliente: Optional[redis.Redis] = None
+_cliente: redis.Redis | None = None
 
 
 def cliente_redis() -> redis.Redis:
@@ -66,6 +66,7 @@ def _servicio_no_disponible(exc: Exception) -> HTTPException:
 # Sesiones
 # =============================================================================
 
+
 def _clave_sesion(sid: str) -> str:
     return f"{PREFIJO}:sesion:{sid}"
 
@@ -80,26 +81,29 @@ def crear_sesion(usuario_id: int) -> tuple[str, str]:
     jti = secrets.token_urlsafe(18)
     try:
         pipe = cliente_redis().pipeline()
-        pipe.hset(_clave_sesion(sid), mapping={
-            "usuario_id": usuario_id,
-            "refresh_jti": jti,
-            "creada": int(time.time()),
-        })
+        pipe.hset(
+            _clave_sesion(sid),
+            mapping={
+                "usuario_id": usuario_id,
+                "refresh_jti": jti,
+                "creada": int(time.time()),
+            },
+        )
         pipe.expire(_clave_sesion(sid), REFRESH_SEGUNDOS)
         pipe.sadd(_clave_sesiones_usuario(usuario_id), sid)
         pipe.expire(_clave_sesiones_usuario(usuario_id), REFRESH_SEGUNDOS)
         pipe.execute()
     except redis.RedisError as exc:
-        raise _servicio_no_disponible(exc)
+        raise _servicio_no_disponible(exc) from exc
     return sid, jti
 
 
-def usuario_de_sesion(sid: str) -> Optional[int]:
+def usuario_de_sesion(sid: str) -> int | None:
     """Id del usuario dueño de la sesión, o None si no existe o fue revocada."""
     try:
         valor = cliente_redis().hget(_clave_sesion(sid), "usuario_id")
     except redis.RedisError as exc:
-        raise _servicio_no_disponible(exc)
+        raise _servicio_no_disponible(exc) from exc
     return int(valor) if valor is not None else None
 
 
@@ -120,13 +124,13 @@ return -1
 """
 
 
-def rotar_refresh(sid: str, jti_presentado: str) -> tuple[int, Optional[str]]:
+def rotar_refresh(sid: str, jti_presentado: str) -> tuple[int, str | None]:
     """Devuelve (resultado, jti nuevo). Ver `_LUA_ROTAR` para los resultados."""
     nuevo = secrets.token_urlsafe(18)
     try:
         r = int(cliente_redis().eval(_LUA_ROTAR, 1, _clave_sesion(sid), jti_presentado, nuevo, REFRESH_SEGUNDOS))
     except redis.RedisError as exc:
-        raise _servicio_no_disponible(exc)
+        raise _servicio_no_disponible(exc) from exc
     return r, (nuevo if r == 1 else None)
 
 
@@ -138,10 +142,10 @@ def revocar_sesion(sid: str) -> None:
         if uid is not None:
             cli.srem(_clave_sesiones_usuario(int(uid)), sid)
     except redis.RedisError as exc:
-        raise _servicio_no_disponible(exc)
+        raise _servicio_no_disponible(exc) from exc
 
 
-def revocar_sesiones_usuario(usuario_id: int, excepto: Optional[str] = None) -> int:
+def revocar_sesiones_usuario(usuario_id: int, excepto: str | None = None) -> int:
     """Revoca todas las sesiones del usuario (p. ej. al cambiar la contraseña)."""
     try:
         cli = cliente_redis()
@@ -151,12 +155,13 @@ def revocar_sesiones_usuario(usuario_id: int, excepto: Optional[str] = None) -> 
             cli.srem(_clave_sesiones_usuario(usuario_id), *sids)
         return len(sids)
     except redis.RedisError as exc:
-        raise _servicio_no_disponible(exc)
+        raise _servicio_no_disponible(exc) from exc
 
 
 # =============================================================================
 # Límite de intentos de login (por IP y por usuario, contadores separados)
 # =============================================================================
+
 
 def _clave_fallos_ip(ip: str) -> str:
     return f"{PREFIJO}:login:fallos:ip:{ip}"
@@ -192,7 +197,7 @@ def bloqueo_login(ip: str, usuario: str) -> int:
     try:
         return max(_segundos_bloqueo(_clave_fallos_ip(ip)), _segundos_bloqueo(_clave_fallos_usuario(usuario)))
     except redis.RedisError as exc:
-        raise _servicio_no_disponible(exc)
+        raise _servicio_no_disponible(exc) from exc
 
 
 def registrar_fallo_login(ip: str, usuario: str) -> int:
@@ -204,7 +209,7 @@ def registrar_fallo_login(ip: str, usuario: str) -> int:
             if int(n) >= LOGIN_MAX_FALLOS:
                 bloqueo = max(bloqueo, max(int(ttl), 1))
     except redis.RedisError as exc:
-        raise _servicio_no_disponible(exc)
+        raise _servicio_no_disponible(exc) from exc
     return bloqueo
 
 
@@ -225,7 +230,7 @@ def descontar_fallo_ip(ip: str) -> int:
     try:
         return int(cliente_redis().eval(_LUA_DESCONTAR, 1, _clave_fallos_ip(ip), LOGIN_MAX_FALLOS))
     except redis.RedisError as exc:
-        raise _servicio_no_disponible(exc)
+        raise _servicio_no_disponible(exc) from exc
 
 
 def contadores_login() -> list[dict]:
@@ -236,25 +241,29 @@ def contadores_login() -> list[dict]:
         cli = cliente_redis()
         for clave in cli.scan_iter(match=prefijo + "*", count=500):
             clave = clave.decode() if isinstance(clave, bytes) else clave
-            tipo, _, valor = clave[len(prefijo):].partition(":")
+            tipo, _, valor = clave[len(prefijo) :].partition(":")
             if tipo not in ("ip", "usuario"):
                 continue
             n = cli.get(clave)
             if n is None:
                 continue
             ttl = cli.ttl(clave)
-            filas.append({
-                "tipo": tipo, "valor": valor, "fallos": int(n),
-                "maximo": LOGIN_MAX_FALLOS,
-                "bloqueado": int(n) >= LOGIN_MAX_FALLOS,
-                "segundos_restantes": max(int(ttl), 0),
-            })
+            filas.append(
+                {
+                    "tipo": tipo,
+                    "valor": valor,
+                    "fallos": int(n),
+                    "maximo": LOGIN_MAX_FALLOS,
+                    "bloqueado": int(n) >= LOGIN_MAX_FALLOS,
+                    "segundos_restantes": max(int(ttl), 0),
+                }
+            )
     except redis.RedisError as exc:
-        raise _servicio_no_disponible(exc)
+        raise _servicio_no_disponible(exc) from exc
     return sorted(filas, key=lambda f: (not f["bloqueado"], f["tipo"], f["valor"]))
 
 
-def desbloquear_login(tipo: str, valor: str) -> Optional[int]:
+def desbloquear_login(tipo: str, valor: str) -> int | None:
     """Borra el contador de una IP o de un usuario. Devuelve los fallos que tenía (None si no había)."""
     clave = _clave_fallos_ip(valor) if tipo == "ip" else _clave_fallos_usuario(valor)
     try:
@@ -262,7 +271,7 @@ def desbloquear_login(tipo: str, valor: str) -> Optional[int]:
         n = cli.get(clave)
         cli.delete(clave)
     except redis.RedisError as exc:
-        raise _servicio_no_disponible(exc)
+        raise _servicio_no_disponible(exc) from exc
     return int(n) if n is not None else None
 
 
@@ -271,4 +280,4 @@ def limpiar_fallos_usuario(usuario: str) -> None:
     try:
         cliente_redis().delete(_clave_fallos_usuario(usuario))
     except redis.RedisError as exc:
-        raise _servicio_no_disponible(exc)
+        raise _servicio_no_disponible(exc) from exc

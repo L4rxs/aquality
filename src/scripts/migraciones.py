@@ -17,6 +17,7 @@ Comando manual (dentro de la imagen, en /app):
     alembic upgrade head                          # base vacía o ya versionada
     alembic stamp 0001_esquema_base               # solo para una base legada completa
 """
+
 from __future__ import annotations
 
 import argparse
@@ -24,14 +25,13 @@ import logging
 import os
 import sys
 from pathlib import Path
-from typing import Optional
 
-from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
+from alembic import command
 from scripts import esquema_legado
 
 log = logging.getLogger("migraciones")
@@ -46,7 +46,7 @@ class BaseNoReconocida(RuntimeError):
     """La base tiene tablas de Aquality pero no el esquema completo anterior a F9 ni Alembic."""
 
 
-def configuracion(url: Optional[str] = None) -> Config:
+def configuracion(url: str | None = None) -> Config:
     """Configuración de Alembic con la URL de la base (por defecto, DATABASE_URL)."""
     cfg = Config(str(RAIZ / "alembic.ini"))
     # Desde Python manda el logging del proceso (init, tests): alembic/env.py no lo reconfigura
@@ -72,24 +72,24 @@ def revisiones_conocidas() -> list[str]:
     return [r.revision for r in script.walk_revisions()]
 
 
-def version_actual(engine: Engine) -> Optional[str]:
+def version_actual(engine: Engine) -> str | None:
     with engine.connect() as conn:
         if not conn.execute(text("SELECT to_regclass('public.alembic_version') IS NOT NULL")).scalar():
             return None
         return conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
 
 
-def actualizar(url: Optional[str] = None) -> None:
+def actualizar(url: str | None = None) -> None:
     """`alembic upgrade head`."""
     command.upgrade(configuracion(url), "head")
 
 
-def estampar(url: Optional[str] = None, revision: str = REVISION_BASE) -> None:
+def estampar(url: str | None = None, revision: str = REVISION_BASE) -> None:
     """`alembic stamp <revision>` (no ejecuta nada: solo registra la versión)."""
     command.stamp(configuracion(url), revision)
 
 
-def migrar_esquema(url: Optional[str] = None) -> str:
+def migrar_esquema(url: str | None = None) -> str:
     """
     Lleva la base a `head` decidiendo el camino (ver el módulo). Devuelve qué
     hizo: "nueva", "estampada" o "versionada".
@@ -136,9 +136,11 @@ def main() -> int:
         engine = create_engine(os.environ["DATABASE_URL"])
         with engine.connect() as conn:
             estado = esquema_legado.describir(conn)
-        print(f"Alembic: {estado['alembic'] or 'sin versión'} · head del código: {revision_head()} · "
-              f"esquema: {'sí' if estado['esquema'] else 'vacía'} · anterior a F9 sin estampar: "
-              f"{'sí' if estado['legada_completa'] else 'no'} · registro legado: {estado['registro_legado']} archivos")
+        print(
+            f"Alembic: {estado['alembic'] or 'sin versión'} · head del código: {revision_head()} · "
+            f"esquema: {'sí' if estado['esquema'] else 'vacía'} · anterior a F9 sin estampar: "
+            f"{'sí' if estado['legada_completa'] else 'no'} · registro legado: {estado['registro_legado']} archivos"
+        )
         return 0
     migrar_esquema()
     return 0

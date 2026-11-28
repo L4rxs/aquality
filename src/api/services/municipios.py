@@ -1,9 +1,11 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-from typing import List, Dict, Optional
-from api.core.database import SessionLocal
+
 from sqlalchemy import text
 
-def listar_activos() -> List[Dict]:
+from api.core.database import SessionLocal
+
+
+def listar_activos() -> list[dict]:
     """Lista todos los municipios activos con conteos y encuadre geografico.
 
     Incluye total_nodos/total_tuberias (solo activos) y bbox/centro calculados
@@ -38,24 +40,24 @@ def listar_activos() -> List[Dict]:
                 d["bbox"] = None
                 d["centro"] = None
             else:
-                d["bbox"] = [float(d.pop("xmin")), float(d.pop("ymin")),
-                             float(d.pop("xmax")), float(d.pop("ymax"))]
-                d["centro"] = [(d["bbox"][0] + d["bbox"][2]) / 2,
-                               (d["bbox"][1] + d["bbox"][3]) / 2]
+                d["bbox"] = [float(d.pop("xmin")), float(d.pop("ymin")), float(d.pop("xmax")), float(d.pop("ymax"))]
+                d["centro"] = [(d["bbox"][0] + d["bbox"][2]) / 2, (d["bbox"][1] + d["bbox"][3]) / 2]
                 d.pop("ymin", None)
                 d.pop("xmax", None)
                 d.pop("ymax", None)
             out.append(d)
         return out
 
-def obtener_por_id(municipio_id: int) -> Optional[Dict]:
+
+def obtener_por_id(municipio_id: int) -> dict | None:
     """Recupera un municipio específico por su ID."""
     with SessionLocal() as db:
         query = text("SELECT * FROM municipios WHERE id = :id;")
         result = db.execute(query, {"id": municipio_id}).mappings().first()
         return dict(result) if result else None
 
-def crear(data: Dict) -> Dict:
+
+def crear(data: dict) -> dict:
     """Crea un nuevo municipio en la base de datos."""
     with SessionLocal() as db:
         query = text("""
@@ -63,12 +65,19 @@ def crear(data: Dict) -> Dict:
             VALUES (:codigo, :nombre, :departamento, :poblacion, :activo)
             RETURNING *;
         """)
-        result = db.execute(query, {
-            "codigo": data.get("codigo"),
-            "nombre": data.get("nombre"),
-            "departamento": data.get("departamento"),
-            "poblacion": data.get("poblacion"),
-            "activo": data.get("activo", True)
-        }).mappings().first()
+        result = (
+            db.execute(
+                query,
+                {
+                    "codigo": data.get("codigo"),
+                    "nombre": data.get("nombre"),
+                    "departamento": data.get("departamento"),
+                    "poblacion": data.get("poblacion"),
+                    "activo": data.get("activo", True),
+                },
+            )
+            .mappings()
+            .first()
+        )
         db.commit()
         return dict(result) if result else {}

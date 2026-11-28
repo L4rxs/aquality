@@ -32,9 +32,10 @@ comprueba que coinciden.
 El acceso es SQLAlchemy Core con `text()`: `db` puede ser una `Session` o una
 `Connection`.
 """
+
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any
 
 from sqlalchemy import text
 
@@ -51,7 +52,7 @@ def _f(v):
     return float(v) if v is not None else None
 
 
-def _normalizar(fila) -> Dict[str, Any]:
+def _normalizar(fila) -> dict[str, Any]:
     d = dict(fila)
     d["valor_min"], d["valor_max"] = _f(d.get("valor_min")), _f(d.get("valor_max"))
     if d.get("actualizado_en") is not None and hasattr(d["actualizado_en"], "isoformat"):
@@ -59,11 +60,11 @@ def _normalizar(fila) -> Dict[str, Any]:
     return d
 
 
-def _nota(regla: Dict) -> str:
+def _nota(regla: dict) -> str:
     return f"{regla.get('norma_referencia') or ''} {regla.get('articulo') or ''}".strip()
 
 
-def elegir_presion_minima(reglas: Dict[str, Dict], poblacion: Optional[int]) -> Optional[Dict]:
+def elegir_presion_minima(reglas: dict[str, dict], poblacion: int | None) -> dict | None:
     """
     Regla del Art. 61 que aplica según la población (función pura).
 
@@ -85,16 +86,24 @@ def elegir_presion_minima(reglas: Dict[str, Dict], poblacion: Optional[int]) -> 
     return max(candidatas, key=lambda r: (r.get("valor_min") is not None, r.get("valor_min") or 0))
 
 
-def _umbral(regla: Optional[Dict], campo: str, sin_regla: str) -> Dict[str, Any]:
+def _umbral(regla: dict | None, campo: str, sin_regla: str) -> dict[str, Any]:
     """{valor, regla, nota, estado} de una regla para un campo (valor_min/valor_max)."""
     if regla is None:
         return {"valor": None, "regla": None, "nota": sin_regla, "estado": None}
     valor = regla.get(campo)
     if valor is None:
-        return {"valor": None, "regla": regla["codigo"], "estado": regla.get("estado_confirmacion"),
-                "nota": f"La regla {regla['codigo']} no tiene valor definido en audit_rules."}
-    return {"valor": float(valor), "regla": regla["codigo"], "estado": regla.get("estado_confirmacion"),
-            "nota": _nota(regla)}
+        return {
+            "valor": None,
+            "regla": regla["codigo"],
+            "estado": regla.get("estado_confirmacion"),
+            "nota": f"La regla {regla['codigo']} no tiene valor definido en audit_rules.",
+        }
+    return {
+        "valor": float(valor),
+        "regla": regla["codigo"],
+        "estado": regla.get("estado_confirmacion"),
+        "nota": _nota(regla),
+    }
 
 
 class ServicioNormativo:
@@ -102,64 +111,76 @@ class ServicioNormativo:
 
     def __init__(self, db):
         self.db = db
-        self._cache: Optional[Dict[str, Dict]] = None
+        self._cache: dict[str, dict] | None = None
 
     # ── Lectura ──────────────────────────────────────────────────────────
-    def reglas(self) -> Dict[str, Dict]:
+    def reglas(self) -> dict[str, dict]:
         """Todas las reglas (panel "Reglas normativas"), por código."""
         if self._cache is None:
             filas = self.db.execute(text("SELECT * FROM audit_rules ORDER BY id")).mappings().all()
             self._cache = {f["codigo"]: _normalizar(f) for f in filas}
         return self._cache
 
-    def reglas_auditoria(self) -> Dict[str, Dict]:
+    def reglas_auditoria(self) -> dict[str, dict]:
         """Reglas que evalúa y congela la auditoría de proyectos (sin las operativas)."""
         return {c: r for c, r in self.reglas().items() if r["escenario"] != ESCENARIO_OPERACION}
 
-    def regla(self, codigo: str) -> Optional[Dict]:
+    def regla(self, codigo: str) -> dict | None:
         r = self.reglas().get(codigo)
         return r if r and r.get("activo", True) else None
 
     # ── Presiones ────────────────────────────────────────────────────────
-    def presion_minima(self, poblacion: Optional[int]) -> Dict[str, Any]:
+    def presion_minima(self, poblacion: int | None) -> dict[str, Any]:
         """Presión dinámica mínima (Art. 61) según la población."""
         if poblacion is None:
-            return {"valor": None, "regla": None, "estado": None,
-                    "nota": "La red no tiene población registrada: no se puede elegir la presión mínima de audit_rules."}
-        return _umbral(elegir_presion_minima(self.reglas(), poblacion), "valor_min",
-                       "No hay regla activa de presión mínima en audit_rules para esta población.")
+            return {
+                "valor": None,
+                "regla": None,
+                "estado": None,
+                "nota": "La red no tiene población registrada: no se puede elegir la presión mínima de audit_rules.",
+            }
+        return _umbral(
+            elegir_presion_minima(self.reglas(), poblacion),
+            "valor_min",
+            "No hay regla activa de presión mínima en audit_rules para esta población.",
+        )
 
-    def presion_maxima(self) -> Dict[str, Any]:
+    def presion_maxima(self) -> dict[str, Any]:
         """Presión estática máxima (Art. 62)."""
-        return _umbral(self.regla(P_MAX_EST), "valor_max",
-                       "No hay regla activa de presión máxima (P_MAX_EST) en audit_rules.")
+        return _umbral(
+            self.regla(P_MAX_EST), "valor_max", "No hay regla activa de presión máxima (P_MAX_EST) en audit_rules."
+        )
 
-    def caida_critica(self) -> Dict[str, Any]:
+    def caida_critica(self) -> dict[str, Any]:
         """Caída de presión (mca, positiva) que se marca crítica en escenarios y telecontrol."""
-        return _umbral(self.regla(CAIDA_CRITICA), "valor_max",
-                       f"No hay regla activa {CAIDA_CRITICA} en audit_rules.")
+        return _umbral(self.regla(CAIDA_CRITICA), "valor_max", f"No hay regla activa {CAIDA_CRITICA} en audit_rules.")
 
-    def caida_riesgo_telecontrol(self) -> Dict[str, Any]:
+    def caida_riesgo_telecontrol(self) -> dict[str, Any]:
         """Caída de presión (mca, positiva) que rechaza una orden de telecontrol."""
-        return _umbral(self.regla(CAIDA_RIESGO_TELECONTROL), "valor_max",
-                       f"No hay regla activa {CAIDA_RIESGO_TELECONTROL} en audit_rules.")
+        return _umbral(
+            self.regla(CAIDA_RIESGO_TELECONTROL),
+            "valor_max",
+            f"No hay regla activa {CAIDA_RIESGO_TELECONTROL} en audit_rules.",
+        )
 
-    def umbrales_validacion(self) -> Dict[str, Dict[str, Any]]:
+    def umbrales_validacion(self) -> dict[str, dict[str, Any]]:
         """|medido − simulado| (mca) que se marca ▲ (advertencia) y ■ (alarma) en la validación de campo."""
         return {
-            "advertencia": _umbral(self.regla(VALIDACION_ADVERTENCIA), "valor_max",
-                                   f"No hay regla activa {VALIDACION_ADVERTENCIA} en audit_rules."),
-            "alarma": _umbral(self.regla(VALIDACION_ALARMA), "valor_max",
-                              f"No hay regla activa {VALIDACION_ALARMA} en audit_rules."),
+            "advertencia": _umbral(
+                self.regla(VALIDACION_ADVERTENCIA),
+                "valor_max",
+                f"No hay regla activa {VALIDACION_ADVERTENCIA} en audit_rules.",
+            ),
+            "alarma": _umbral(
+                self.regla(VALIDACION_ALARMA), "valor_max", f"No hay regla activa {VALIDACION_ALARMA} en audit_rules."
+            ),
         }
 
     # ── Por red ──────────────────────────────────────────────────────────
-    def poblacion_red(self, red_id: int) -> Optional[int]:
-        fila = self.db.execute(text("SELECT poblacion FROM municipios WHERE id = :id"),
-                               {"id": red_id}).first()
+    def poblacion_red(self, red_id: int) -> int | None:
+        fila = self.db.execute(text("SELECT poblacion FROM municipios WHERE id = :id"), {"id": red_id}).first()
         return int(fila[0]) if fila and fila[0] is not None else None
 
-    def umbrales_presion_red(self, red_id: int) -> Dict[str, Dict[str, Any]]:
+    def umbrales_presion_red(self, red_id: int) -> dict[str, dict[str, Any]]:
         """Presión mínima (según la población de la red) y máxima vigentes."""
-        return {"minima": self.presion_minima(self.poblacion_red(red_id)),
-                "maxima": self.presion_maxima()}
+        return {"minima": self.presion_minima(self.poblacion_red(red_id)), "maxima": self.presion_maxima()}

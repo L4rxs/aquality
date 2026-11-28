@@ -25,6 +25,7 @@ Uso (dentro de la imagen):
     python -m scripts.inicializar_plataforma --solo-esquema   # solo migraciones
     python -m scripts.migraciones estado                      # qué tiene la base
 """
+
 from __future__ import annotations
 
 import argparse
@@ -36,6 +37,7 @@ import time
 from pathlib import Path
 
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 # Raíz del proyecto (la carpeta que contiene sql/ y src/)
 RAIZ = Path(__file__).resolve().parents[2]
@@ -45,6 +47,7 @@ from api.core.database import engine  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [init] %(message)s")
 log = logging.getLogger("inicializar_plataforma")
+
 
 def aplicar_esquema() -> str:
     """
@@ -72,9 +75,7 @@ def crear_admin_inicial() -> bool:
 
     email = os.getenv("ADMIN_INICIAL_EMAIL", f"{usuario}@localhost")
     with engine.begin() as conn:
-        existe = conn.execute(
-            text("SELECT 1 FROM usuarios WHERE username = :u"), {"u": usuario}
-        ).first()
+        existe = conn.execute(text("SELECT 1 FROM usuarios WHERE username = :u"), {"u": usuario}).first()
         if existe:
             log.info("Admin inicial: '%s' ya existe; no se modifica", usuario)
             return False
@@ -94,16 +95,18 @@ def sembrar_redes(simular: bool = True) -> list[str]:
     from epanet.importer import get_default_inp_path, importar
 
     with engine.connect() as conn:
-        filas = conn.execute(text("""
+        filas = conn.execute(
+            text("""
             SELECT m.id, m.codigo
             FROM municipios m
             WHERE m.activo = TRUE
               AND NOT EXISTS (SELECT 1 FROM nodos n WHERE n.municipio_id = m.id)
             ORDER BY m.id
-        """)).fetchall()
+        """)
+        ).fetchall()
 
     importadas: list[str] = []
-    for red_id, codigo in filas:
+    for _red_id, codigo in filas:
         ruta = get_default_inp_path(codigo)
         if not ruta.exists():
             log.info("Red %s: sin .inp en %s; queda sin datos", codigo, ruta)
@@ -128,9 +131,7 @@ def _recalcular_confianza() -> None:
     from api.services.confianza import recalcular_niveles
 
     with SessionLocal() as db:
-        ids = [r[0] for r in db.execute(text(
-            "SELECT DISTINCT municipio_id FROM nodos ORDER BY 1"
-        ))]
+        ids = [r[0] for r in db.execute(text("SELECT DISTINCT municipio_id FROM nodos ORDER BY 1"))]
         for red_id in ids:
             recalcular_niveles(db, red_id)
         db.commit()
@@ -157,10 +158,14 @@ def esperar_base(intentos: int | None = None, pausa_s: float | None = None) -> N
             if n > 1:
                 log.info("Base disponible después de %d intentos", n)
             return
-        except Exception as exc:  # OperationalError de psycopg2 envuelto por SQLAlchemy
+        except (OperationalError, OSError) as exc:  # psycopg2 envuelto por SQLAlchemy, o el socket
             ultimo = exc
-            log.warning("Base no disponible (intento %d/%d): %s", n, intentos,
-                        str(exc).strip().splitlines()[0] if str(exc).strip() else exc)
+            log.warning(
+                "Base no disponible (intento %d/%d): %s",
+                n,
+                intentos,
+                str(exc).strip().splitlines()[0] if str(exc).strip() else exc,
+            )
             engine.dispose()
             time.sleep(pausa_s)
     raise RuntimeError(f"La base no respondió después de {intentos} intentos: {ultimo}")

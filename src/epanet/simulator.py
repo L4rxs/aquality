@@ -18,34 +18,28 @@ Uso:
 ================================================================================
 """
 
-import os
-import sys
-import logging
-import argparse
-from pathlib import Path
-from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any
 import json
+import logging
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from core.config import ROOT_DIR, get_database_url
+from db.database import get_municipio_id
 
 # Configuracion de logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    datefmt='%Y-%m-%d %H:%M:%S'
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
 logger = logging.getLogger(__name__)
 
 
-from src.core.config import get_database_url, ROOT_DIR
-from src.db.database import get_municipio_id
-
 def get_default_inp_path(municipio_codigo: str) -> Path:
     """Obtiene la ruta por defecto del archivo .inp"""
-    inp_path = ROOT_DIR / 'epanet' / 'modelos' / municipio_codigo / 'red_activa.inp'
+    inp_path = ROOT_DIR / "epanet" / "modelos" / municipio_codigo / "red_activa.inp"
     return inp_path
 
 
-def get_all_active_municipalities(conn) -> List[Dict[str, Any]]:
+def get_all_active_municipalities(conn) -> list[dict[str, Any]]:
     """Obtiene lista de municipios activos"""
     cur = conn.cursor()
     cur.execute("""
@@ -54,7 +48,7 @@ def get_all_active_municipalities(conn) -> List[Dict[str, Any]]:
         WHERE activo = TRUE
         ORDER BY id
     """)
-    results = [{'id': row[0], 'codigo': row[1], 'nombre': row[2]} for row in cur.fetchall()]
+    results = [{"id": row[0], "codigo": row[1], "nombre": row[2]} for row in cur.fetchall()]
     cur.close()
     return results
 
@@ -68,7 +62,7 @@ class SimulationError(RuntimeError):
     """Fallo real de simulacion. Se propaga para que Celery lo registre y reintente."""
 
 
-def calcular_ventana(now: datetime, duration_hours: int = 24) -> Dict[str, Any]:
+def calcular_ventana(now: datetime, duration_hours: int = 24) -> dict[str, Any]:
     """
     Calcula la ventana movil de resultados alineada con el reloj del patron.
 
@@ -99,7 +93,7 @@ def calcular_ventana(now: datetime, duration_hours: int = 24) -> Dict[str, Any]:
     }
 
 
-def run_simulation(inp_path: str, duration_hours: int = 24) -> Dict[str, Any]:
+def run_simulation(inp_path: str, duration_hours: int = 24) -> dict[str, Any]:
     """
     Corre una simulacion EPANET con WNTR (periodo extendido, paso de 1 h).
 
@@ -111,6 +105,7 @@ def run_simulation(inp_path: str, duration_hours: int = 24) -> Dict[str, Any]:
         Diccionario con el modelo y los resultados de WNTR.
     """
     import tempfile
+
     import wntr
 
     logger.info(f"Cargando modelo desde: {inp_path}")
@@ -130,51 +125,42 @@ def run_simulation(inp_path: str, duration_hours: int = 24) -> Dict[str, Any]:
 
     logger.info("Simulacion completada exitosamente")
 
-    return {
-        'success': True,
-        'wn': wn,
-        'results': results,
-        'duration_hours': duration_hours
-    }
+    return {"success": True, "wn": wn, "results": results, "duration_hours": duration_hours}
 
 
-def extract_results(results: Any, wn: Any, hour: int) -> List[Dict[str, Any]]:
+def extract_results(results: Any, wn: Any, hour: int) -> list[dict[str, Any]]:
     """
     Extrae los resultados de la hora `hour` (desde t=0) de la simulacion.
 
     Lanza SimulationError si la hora no existe en los resultados: preferimos
     un fallo visible a guardar ceros silenciosos.
     """
-    presiones = results.node['pressure']
-    demandas = results.node['demand']
+    presiones = results.node["pressure"]
+    demandas = results.node["demand"]
     t = hour * 3600
 
     if t not in presiones.index:
-        raise SimulationError(
-            f"La hora {hour} (t={t}s) no existe en los resultados de la simulacion"
-        )
+        raise SimulationError(f"La hora {hour} (t={t}s) no existe en los resultados de la simulacion")
 
     fila_p = presiones.loc[t]
     fila_d = demandas.loc[t]
 
     registros = []
     for nodo_id in presiones.columns:
-        registros.append({
-            'nodo_id': nodo_id,
-            'presion': float(fila_p[nodo_id]),
-            'demanda': float(fila_d[nodo_id]) * 1000,  # m3/s -> l/s
-            'calidad': None,
-            'edad_agua': None,
-        })
+        registros.append(
+            {
+                "nodo_id": nodo_id,
+                "presion": float(fila_p[nodo_id]),
+                "demanda": float(fila_d[nodo_id]) * 1000,  # m3/s -> l/s
+                "calidad": None,
+                "edad_agua": None,
+            }
+        )
     return registros
 
 
 def save_results_to_db(
-    conn,
-    municipio_id: int,
-    simulacion_id: int,
-    timestamp: datetime,
-    registros: List[Dict[str, Any]]
+    conn, municipio_id: int, simulacion_id: int, timestamp: datetime, registros: list[dict[str, Any]]
 ) -> int:
     """
     Guarda (UPSERT) los resultados de una hora en resultados_simulacion.
@@ -191,13 +177,14 @@ def save_results_to_db(
         return 0
 
     filas = [
-        (municipio_id, r['nodo_id'], simulacion_id, timestamp,
-         r['presion'], r['demanda'], r['calidad'], r['edad_agua'])
+        (municipio_id, r["nodo_id"], simulacion_id, timestamp, r["presion"], r["demanda"], r["calidad"], r["edad_agua"])
         for r in registros
     ]
     cur = conn.cursor()
     try:
-        execute_values(cur, """
+        execute_values(
+            cur,
+            """
             INSERT INTO resultados_simulacion
             (municipio_id, nodo_id, simulacion_id, timestamp,
              presion, demanda, calidad, edad_agua)
@@ -206,7 +193,10 @@ def save_results_to_db(
                 simulacion_id = EXCLUDED.simulacion_id,
                 presion = EXCLUDED.presion,
                 demanda = EXCLUDED.demanda
-        """, filas, page_size=1000)
+        """,
+            filas,
+            page_size=1000,
+        )
     finally:
         cur.close()
     return len(filas)
@@ -219,29 +209,32 @@ def create_simulation_record(
     duration_hours: int,
     inp_path: str,
     nodos_simulados: int,
-    estado: str = 'completada',
-    error_mensaje: str = None,
-    engine_version: str = 'desconocida',
+    estado: str = "completada",
+    error_mensaje: str | None = None,
+    engine_version: str = "desconocida",
 ) -> int:
     """Crea un registro de simulacion en la base de datos"""
     cur = conn.cursor()
 
-    cur.execute("""
+    cur.execute(
+        """
         INSERT INTO simulaciones
         (municipio_id, timestamp, duracion_horas, archivo_inp, nodos_simulados,
          estado, error_mensaje, parametros)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING id
-    """, (
-        municipio_id,
-        timestamp,
-        duration_hours,
-        inp_path,
-        nodos_simulados,
-        estado,
-        error_mensaje,
-        json.dumps({'engine': f'WNTR {engine_version}', 'version': engine_version})
-    ))
+    """,
+        (
+            municipio_id,
+            timestamp,
+            duration_hours,
+            inp_path,
+            nodos_simulados,
+            estado,
+            error_mensaje,
+            json.dumps({"engine": f"WNTR {engine_version}", "version": engine_version}),
+        ),
+    )
 
     simulacion_id = cur.fetchone()[0]
     # Sin commit aqui: el registro y sus resultados se confirman juntos en
@@ -267,7 +260,7 @@ def _mca(v: float) -> str:
     return f"{v:.1f}".replace(".", ",") + " mca"
 
 
-def _umbrales_red(municipio_id: int) -> Dict[str, Dict[str, Any]]:
+def _umbrales_red(municipio_id: int) -> dict[str, dict[str, Any]]:
     from api.core.database import SessionLocal
     from api.services.normativo import ServicioNormativo
 
@@ -275,8 +268,9 @@ def _umbrales_red(municipio_id: int) -> Dict[str, Dict[str, Any]]:
         return ServicioNormativo(db).umbrales_presion_red(municipio_id)
 
 
-def _alerta_agrupada(tipo: str, umbral: Dict[str, Any], fuera: List[tuple], evaluados: int,
-                     inicio: datetime, fin: datetime) -> Dict[str, Any]:
+def _alerta_agrupada(
+    tipo: str, umbral: dict[str, Any], fuera: list[tuple], evaluados: int, inicio: datetime, fin: datetime
+) -> dict[str, Any]:
     """Texto, severidad y evidencia de la alerta agrupada de un tipo."""
     baja = tipo == "presion_baja"
     peores = fuera[:PEORES_NODOS]
@@ -287,17 +281,22 @@ def _alerta_agrupada(tipo: str, umbral: Dict[str, Any], fuera: List[tuple], eval
         regla += ", regla pendiente de revisión"
     periodo = f"{inicio:%d-%m-%Y %H:%M} a {fin:%d-%m-%Y %H:%M}"
     if baja:
-        texto = (f"Simulación {periodo}: {len(fuera)} de {evaluados} nodos quedan por debajo de "
-                 f"{_mca(umbral['valor'])} ({regla}) en alguna hora.")
+        texto = (
+            f"Simulación {periodo}: {len(fuera)} de {evaluados} nodos quedan por debajo de "
+            f"{_mca(umbral['valor'])} ({regla}) en alguna hora."
+        )
     else:
-        texto = (f"Simulación {periodo}: {len(fuera)} de {evaluados} nodos superan "
-                 f"{_mca(umbral['valor'])} ({regla}) en alguna hora; la presión estática es aún mayor.")
+        texto = (
+            f"Simulación {periodo}: {len(fuera)} de {evaluados} nodos superan "
+            f"{_mca(umbral['valor'])} ({regla}) en alguna hora; la presión estática es aún mayor."
+        )
     texto += " Peores: " + ", ".join(f"{n} ({_mca(p)})" for n, p in peores) + "."
     if indicio_modelo:
-        texto += (f" Con el {round(fraccion * 100)} % de los nodos fuera de norma, la causa probable es el "
-                  "modelo o su calibración (demandas, cotas, rugosidades), no la norma.")
-        accion = ("Revisar la calibración del modelo antes de actuar en campo y medir con manómetro "
-                  "en los peores nodos.")
+        texto += (
+            f" Con el {round(fraccion * 100)} % de los nodos fuera de norma, la causa probable es el "
+            "modelo o su calibración (demandas, cotas, rugosidades), no la norma."
+        )
+        accion = "Revisar la calibración del modelo antes de actuar en campo y medir con manómetro en los peores nodos."
     else:
         accion = "Resultado del modelo, no de una medición: confirmar con manómetro en los nodos señalados."
     return {
@@ -322,8 +321,9 @@ def _alerta_agrupada(tipo: str, umbral: Dict[str, Any], fuera: List[tuple], eval
     }
 
 
-def check_alertas(conn, municipio_id: int, timestamp: datetime,
-                  umbrales: Optional[Dict[str, Dict[str, Any]]] = None) -> int:
+def check_alertas(
+    conn, municipio_id: int, timestamp: datetime, umbrales: dict[str, dict[str, Any]] | None = None
+) -> int:
     """
     Alertas de presión de la ventana simulada (24 h desde ``timestamp``).
 
@@ -343,22 +343,28 @@ def check_alertas(conn, municipio_id: int, timestamp: datetime,
     fin_dia = timestamp + timedelta(hours=24)
     cur = conn.cursor()
 
-    cur.execute("""
+    cur.execute(
+        """
         UPDATE alertas SET activa = FALSE
         WHERE municipio_id = %s AND activa = TRUE AND origen = 'simulacion'
           AND tipo IN ('presion_baja', 'presion_alta')
-    """, (municipio_id,))
+    """,
+        (municipio_id,),
+    )
 
     # Solo uniones (nodos de consumo): en embalses y tanques la "presión" es
     # 0 o el nivel del agua, y la norma no aplica.
-    cur.execute("""
+    cur.execute(
+        """
         SELECT r.nodo_id, MIN(r.presion), MAX(r.presion)
           FROM resultados_simulacion r
           JOIN nodos n ON n.municipio_id = r.municipio_id AND n.id = r.nodo_id
          WHERE r.municipio_id = %s AND r.timestamp >= %s AND r.timestamp < %s
            AND r.presion IS NOT NULL AND n.tipo = 'junction'
          GROUP BY r.nodo_id
-    """, (municipio_id, timestamp, fin_dia))
+    """,
+        (municipio_id, timestamp, fin_dia),
+    )
     filas = [(n, float(pmin), float(pmax)) for n, pmin, pmax in cur.fetchall()]
     evaluados = len(filas)
 
@@ -378,13 +384,24 @@ def check_alertas(conn, municipio_id: int, timestamp: datetime,
         logger.info("Red %s: presión máxima sin evaluar (%s)", municipio_id, maxima["nota"])
 
     for a in lotes:
-        cur.execute("""
+        cur.execute(
+            """
             INSERT INTO alertas
                 (municipio_id, nodo_id, tipo, severidad, umbral_utilizado, valor_actual,
                  descripcion, accion_sugerida, origen, detalle)
             VALUES (%s, NULL, %s, %s, %s, %s, %s, %s, 'simulacion', %s::jsonb)
-        """, (municipio_id, a["tipo"], a["severidad"], a["umbral"], a["valor"],
-              a["descripcion"], a["accion"], json.dumps(a["detalle"])))
+        """,
+            (
+                municipio_id,
+                a["tipo"],
+                a["severidad"],
+                a["umbral"],
+                a["valor"],
+                a["descripcion"],
+                a["accion"],
+                json.dumps(a["detalle"]),
+            ),
+        )
         logger.warning("Alerta %s: %s", a["tipo"], a["descripcion"])
 
     conn.commit()
@@ -396,8 +413,8 @@ def simulate_municipio(
     municipio_codigo: str,
     duration_hours: int = 24,
     test_mode: bool = False,
-    now: Optional[datetime] = None,
-) -> Dict[str, Any]:
+    now: datetime | None = None,
+) -> dict[str, Any]:
     """
     Corre la simulacion de un municipio y persiste la ventana movil de 24 h.
 
@@ -422,10 +439,7 @@ def simulate_municipio(
     ventana = calcular_ventana(now or datetime.now(COL_TZ), duration_hours)
     base = ventana["base"]
     offset = ventana["offset_horas"]
-    logger.info(
-        f"Ventana: {base.isoformat()} +{duration_hours}h "
-        f"(simulacion desde 00:00, offset {offset}h)"
-    )
+    logger.info(f"Ventana: {base.isoformat()} +{duration_hours}h (simulacion desde 00:00, offset {offset}h)")
 
     conn = None
     try:
@@ -440,14 +454,18 @@ def simulate_municipio(
             muni_id = 1
 
         sim_result = run_simulation(str(inp_path), ventana["duracion_sim_horas"])
-        wn = sim_result['wn']
-        results = sim_result['results']
+        wn = sim_result["wn"]
+        results = sim_result["results"]
 
         simulacion_id = 0
         if not test_mode:
             simulacion_id = create_simulation_record(
-                conn, muni_id, base, duration_hours,
-                str(inp_path), len(wn.junction_name_list),
+                conn,
+                muni_id,
+                base,
+                duration_hours,
+                str(inp_path),
+                len(wn.junction_name_list),
                 engine_version=wntr.__version__,
             )
 
@@ -461,22 +479,23 @@ def simulate_municipio(
 
         alertas = 0
         if not test_mode:
+            assert conn is not None
             alertas = check_alertas(conn, muni_id, base)
             conn.commit()
 
         elapsed = (datetime.now() - start_time).total_seconds()
         result = {
-            'success': True,
-            'municipio': municipio_codigo,
-            'municipio_id': muni_id,
-            'simulacion_id': simulacion_id,
-            'nodos': len(wn.junction_name_list),
-            'registros': total_registros,
-            'alertas': alertas,
-            'duracion': duration_hours,
-            'ventana_inicio': base.isoformat(),
-            'tiempo_segundos': round(elapsed, 2),
-            'test_mode': test_mode,
+            "success": True,
+            "municipio": municipio_codigo,
+            "municipio_id": muni_id,
+            "simulacion_id": simulacion_id,
+            "nodos": len(wn.junction_name_list),
+            "registros": total_registros,
+            "alertas": alertas,
+            "duracion": duration_hours,
+            "ventana_inicio": base.isoformat(),
+            "tiempo_segundos": round(elapsed, 2),
+            "test_mode": test_mode,
         }
         logger.info(
             f"SIMULACION COMPLETADA: nodos={result['nodos']} "
@@ -498,7 +517,7 @@ def simulate_municipio(
             conn.close()
 
 
-def simulate_all(duration_hours: int = 24, test_mode: bool = False) -> List[Dict[str, Any]]:
+def simulate_all(duration_hours: int = 24, test_mode: bool = False) -> list[dict[str, Any]]:
     """Corre simulaciones para todos los municipios activos"""
     import psycopg2
 
@@ -513,20 +532,10 @@ def simulate_all(duration_hours: int = 24, test_mode: bool = False) -> List[Dict
     results = []
     for muni in municipios:
         try:
-            result = simulate_municipio(
-                muni['codigo'],
-                duration_hours=duration_hours,
-                test_mode=test_mode
-            )
+            result = simulate_municipio(muni["codigo"], duration_hours=duration_hours, test_mode=test_mode)
             results.append(result)
         except Exception as e:
-            logger.error(f"Error simulando {muni['codigo']}: {e}")
-            results.append({
-                'success': False,
-                'municipio': muni['codigo'],
-                'error': str(e)
-            })
+            logger.error(f"Error simulando {muni['codigo']}: {e}", exc_info=True)
+            results.append({"success": False, "municipio": muni["codigo"], "error": str(e)})
 
     return results
-
-

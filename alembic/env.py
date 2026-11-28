@@ -10,13 +10,15 @@ Entorno de Alembic de Aquality (F9).
 - Cada revisión corre en su propia transacción: si falla, la base queda en la
   revisión anterior.
 """
+
 from __future__ import annotations
 
 import os
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import create_engine, pool
+
+from alembic import context
 
 config = context.config
 if config.config_file_name is not None and not config.attributes.get("sin_logging"):

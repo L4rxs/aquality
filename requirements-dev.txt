@@ -5,3 +5,10 @@ pytest>=7.4.0
 httpx>=0.25.0
 # tests/test_f01_despliegue.py lee el compose de producción
 pyyaml>=6.0
+# F10a: calidad del backend (configuración en pyproject.toml y .pre-commit-config.yaml)
+ruff==0.17.6
+mypy==2.4.1
+pre-commit==4.7.0
+types-PyYAML
+types-redis
+types-requests

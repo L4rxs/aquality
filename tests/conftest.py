@@ -3,13 +3,23 @@ conftest.py — Fixtures compartidas para tests de Aquality Fase 7.5
 Ejecutar dentro del contenedor:
     docker compose exec -e PYTHONPATH=/app/src api python -m pytest tests/ -v
 """
-import sys, os
+
+import os
+import sys
+
 # Inyecta /app/src al path para que pytest resuelva 'from api.core...' dentro de Docker
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
+
+import hashlib
+import shutil
+import uuid
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+
 from api.core.database import SessionLocal
 from api.core.security import hash_password
 from tests.auth_util import token_para
@@ -18,6 +28,7 @@ from tests.auth_util import token_para
 @pytest.fixture(scope="session")
 def client():
     from api.main import app
+
     with TestClient(app, raise_server_exceptions=True) as c:
         yield c
 
@@ -31,6 +42,7 @@ def limpiar_bloqueos_login():
     login de otro.
     """
     from api.core.sesiones import cliente_redis
+
     cli = cliente_redis()
     for clave in cli.scan_iter("aq:login:fallos:*"):
         cli.delete(clave)
@@ -41,12 +53,12 @@ def limpiar_bloqueos_login():
 def clear_client_cookies(client):
     """
     Garantiza aislamiento de cookies HttpOnly entre tests.
-    
+
     Problema resuelto: En Fase 7.5/8, el backend migró JWT a cookies HttpOnly.
     Con scope="session", el TestClient retenía cookies de tests anteriores,
     causando falsos negativos en tests que esperaban 401/403 (recibían 200 OK
     porque el cliente ya estaba autenticado).
-    
+
     Solución: Limpiar cookies antes Y después de cada test (autouse=True).
     Mantiene performance de scope="session" sin contaminación cruzada.
     """
@@ -66,24 +78,24 @@ def admin_token(client):
         rol_row = db.execute(text("SELECT id FROM roles WHERE nombre='admin' LIMIT 1")).fetchone()
         rol_id = rol_row[0] if rol_row else 1
 
-        db.execute(text("""
+        db.execute(
+            text("""
             INSERT INTO usuarios (rol_id, username, email, nombre_completo, hashed_password, activo)
             VALUES (:rol_id, :user, :email, :nombre, :pwd, TRUE)
             ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password, activo = TRUE
-        """), {
-            "rol_id": rol_id,
-            "user": test_user,
-            "email": "test@admin.local",
-            "nombre": "Test Admin 7.5",
-            "pwd": hash_password(test_pass)
-        })
+        """),
+            {
+                "rol_id": rol_id,
+                "user": test_user,
+                "email": "test@admin.local",
+                "nombre": "Test Admin 7.5",
+                "pwd": hash_password(test_pass),
+            },
+        )
         db.commit()
 
     # 2. Login con las credenciales recién creadas
-    resp = client.post("/api/v1/auth/login", data={
-        "username": test_user,
-        "password": test_pass
-    })
+    resp = client.post("/api/v1/auth/login", data={"username": test_user, "password": test_pass})
     assert resp.status_code == 200, f"Login falló: {resp.text}"
     return resp.json()["access_token"]
 
@@ -96,16 +108,19 @@ def operador_token(client):
 
     with SessionLocal() as db:
         rol_id = db.execute(text("SELECT id FROM roles WHERE nombre = 'operador'")).scalar()
-        db.execute(text("""
+        db.execute(
+            text("""
             INSERT INTO usuarios (username, email, hashed_password, rol_id, activo)
             VALUES (:u, :e, :h, :r, TRUE)
             ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id, activo = TRUE
-        """), {
-            "u": test_user,
-            "e": "test_operador@test.local",
-            "h": hash_password(test_pass),
-            "r": rol_id,
-        })
+        """),
+            {
+                "u": test_user,
+                "e": "test_operador@test.local",
+                "h": hash_password(test_pass),
+                "r": rol_id,
+            },
+        )
         db.commit()
 
     # Sesión real (F2): el token lleva el sid de una sesión viva en Redis
@@ -144,14 +159,10 @@ def db():
     finally:
         session.close()
 
+
 # =============================================================================
 # Semana 2: protección de los modelos activos y calibración aislada
 # =============================================================================
-import hashlib
-import shutil
-import uuid
-from pathlib import Path
-from types import SimpleNamespace
 
 _RAIZ = Path(__file__).resolve().parent.parent
 _MODELOS = _RAIZ / "epanet" / "modelos"
@@ -207,5 +218,6 @@ def calibracion_aislada(tmp_path, monkeypatch):
         return SimpleNamespace(id=tid)
 
     monkeypatch.setattr(celery_app, "send_task", send_task_local)
-    return SimpleNamespace(modelos=modelos, calibrados=calibrados, ejecuciones=ejecuciones,
-                           activo=modelos / "cerete" / "red_activa.inp")
+    return SimpleNamespace(
+        modelos=modelos, calibrados=calibrados, ejecuciones=ejecuciones, activo=modelos / "cerete" / "red_activa.inp"
+    )

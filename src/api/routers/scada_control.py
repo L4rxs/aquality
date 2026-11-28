@@ -30,18 +30,18 @@ Versión: 1.0.0
 import json
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.deps import get_db
 from api.core import bitacora
 from api.core.database import SessionLocal
-from api.core.security import rol_de_usuario, require_role, usuario_de_websocket
+from api.core.security import require_role, rol_de_usuario, usuario_de_websocket
+from api.deps import get_db
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +64,7 @@ ROLES_TELECONTROL = ["admin", "ingeniero"]
 
 class OperarValvulaRequest(BaseModel):
     """Solicitud para operar una válvula."""
+
     estado: str = Field(
         ...,
         description="Estado deseado: 'open' o 'closed'",
@@ -81,18 +82,19 @@ class OperarValvulaRequest(BaseModel):
 
 class ComandoResponse(BaseModel):
     """Respuesta de un comando SCADA."""
+
     id: int
     valvula_id: str
     estado_solicitado: str
     estado: str
     riesgo_alto: bool
     nodos_afectados: int
-    delta_max_negativo: Optional[float] = None
-    simulacion_previa: Optional[Dict[str, Any]] = None
-    motivo_rechazo: Optional[str] = None
+    delta_max_negativo: float | None = None
+    simulacion_previa: dict[str, Any] | None = None
+    motivo_rechazo: str | None = None
     creado_en: str
-    simulado_en: Optional[str] = None
-    ejecutado_en: Optional[str] = None
+    simulado_en: str | None = None
+    ejecutado_en: str | None = None
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -168,7 +170,7 @@ def operar_valvula(
             "usuario": current_user["id"],
             "municipio": municipio_id,
         },
-    ).fetchone()
+    ).one()
 
     comando_id = result[0]
     creado_en = result[1]
@@ -192,17 +194,23 @@ def operar_valvula(
 
         logger.info(
             "SCADA: Comando %d creado, simulación encolada: task=%s valvula=%s → %s usuario=%s",
-            comando_id, task.id, valvula_id, data.estado,
+            comando_id,
+            task.id,
+            valvula_id,
+            data.estado,
             current_user.get("username"),
         )
     except Exception as e:
-        logger.error("SCADA: Error encolando simulación para comando %d: %s", comando_id, e)
+        logger.error("SCADA: Error encolando simulación para comando %d: %s", comando_id, e, exc_info=True)
         # No revertimos el comando — quedará en pendiente_simulacion
         # y se puede reintentar manualmente
 
-    bitacora.registrar(bitacora.TELECONTROL_SOLICITADO, request=request, usuario=current_user,
-                       detalle={"comando_id": comando_id, "valvula_id": valvula_id,
-                                "estado_solicitado": data.estado})
+    bitacora.registrar(
+        bitacora.TELECONTROL_SOLICITADO,
+        request=request,
+        usuario=current_user,
+        detalle={"comando_id": comando_id, "valvula_id": valvula_id, "estado_solicitado": data.estado},
+    )
 
     return JSONResponse(
         status_code=202,
@@ -229,7 +237,7 @@ def operar_valvula(
 )
 def listar_comandos(
     municipio_codigo: str = Query(default="cerete"),
-    estado: Optional[str] = Query(default=None),
+    estado: str | None = Query(default=None),
     limite: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_TELECONTROL)),
@@ -261,7 +269,7 @@ def listar_comandos(
         JOIN municipios m ON c.municipio_id = m.id
         WHERE m.codigo = :codigo
     """
-    params: Dict[str, Any] = {"codigo": municipio_codigo}
+    params: dict[str, Any] = {"codigo": municipio_codigo}
 
     if estado:
         query += " AND c.estado = :estado"
@@ -281,9 +289,9 @@ def listar_comandos(
             "riesgo_alto": r[4] or False,
             "nodos_afectados": r[5] or 0,
             "delta_max_negativo": float(r[6]) if r[6] is not None else None,
-            "simulacion_previa": r[7] if isinstance(r[7], dict) else (
-                json.loads(r[7]) if isinstance(r[7], str) else None
-            ),
+            "simulacion_previa": r[7]
+            if isinstance(r[7], dict)
+            else (json.loads(r[7]) if isinstance(r[7], str) else None),
             "motivo_rechazo": r[8],
             "creado_en": r[9].isoformat() if r[9] else None,
             "simulado_en": r[10].isoformat() if r[10] else None,
@@ -405,10 +413,17 @@ def aprobar_comando(
 
     logger.info(
         "SCADA: Comando %d aprobado y ejecutado: %s → %s por %s",
-        comando_id, cmd[2], cmd[3], current_user.get("username"),
+        comando_id,
+        cmd[2],
+        cmd[3],
+        current_user.get("username"),
     )
-    bitacora.registrar(bitacora.TELECONTROL_APROBADO, request=request, usuario=current_user,
-                       detalle={"comando_id": comando_id, "valvula_id": cmd[2], "estado_solicitado": cmd[3]})
+    bitacora.registrar(
+        bitacora.TELECONTROL_APROBADO,
+        request=request,
+        usuario=current_user,
+        detalle={"comando_id": comando_id, "valvula_id": cmd[2], "estado_solicitado": cmd[3]},
+    )
 
     return {
         "mensaje": "Comando aprobado y ejecutado",
@@ -469,8 +484,12 @@ def rechazar_comando(
     db.commit()
 
     logger.info("SCADA: Comando %d rechazado por %s: %s", comando_id, current_user.get("username"), data.motivo)
-    bitacora.registrar(bitacora.TELECONTROL_RECHAZADO, request=request, usuario=current_user,
-                       detalle={"comando_id": comando_id, "motivo": data.motivo})
+    bitacora.registrar(
+        bitacora.TELECONTROL_RECHAZADO,
+        request=request,
+        usuario=current_user,
+        detalle={"comando_id": comando_id, "motivo": data.motivo},
+    )
 
     return {"mensaje": "Comando rechazado", "comando_id": comando_id, "estado": "rechazado"}
 
@@ -480,15 +499,13 @@ def rechazar_comando(
 # ══════════════════════════════════════════════════════════════════════════
 
 # Registro de conexiones WebSocket activas
-_ws_connections: Dict[int, List[WebSocket]] = {}
+_ws_connections: dict[int, list[WebSocket]] = {}
 
 
 async def _rechazar_handshake(websocket: WebSocket, codigo: int, detalle: Any) -> None:
     """Rechaza el handshake con una respuesta HTTP (401/403) en vez de aceptarlo."""
     try:
-        await websocket.send_denial_response(
-            JSONResponse(status_code=codigo, content={"detail": detalle})
-        )
+        await websocket.send_denial_response(JSONResponse(status_code=codigo, content={"detail": detalle}))
     except RuntimeError:
         # Servidor sin la extensión websocket.http.response: cierre de política (HTTP 403)
         await websocket.close(code=1008)
@@ -531,8 +548,9 @@ async def websocket_scada(
         _ws_connections[municipio_id] = []
     _ws_connections[municipio_id].append(websocket)
 
-    logger.info("SCADA WS: Conexión abierta para municipio %d (total: %d)",
-                municipio_id, len(_ws_connections[municipio_id]))
+    logger.info(
+        "SCADA WS: Conexión abierta para municipio %d (total: %d)", municipio_id, len(_ws_connections[municipio_id])
+    )
 
     try:
         import asyncio
@@ -546,16 +564,14 @@ async def websocket_scada(
     except WebSocketDisconnect:
         logger.info("SCADA WS: Conexión cerrada para municipio %d", municipio_id)
     except Exception as e:
-        logger.error("SCADA WS: Error en municipio %d: %s", municipio_id, e)
+        logger.error("SCADA WS: Error en municipio %d: %s", municipio_id, e, exc_info=True)
     finally:
         # Limpiar conexión
         if municipio_id in _ws_connections:
-            _ws_connections[municipio_id] = [
-                ws for ws in _ws_connections[municipio_id] if ws != websocket
-            ]
+            _ws_connections[municipio_id] = [ws for ws in _ws_connections[municipio_id] if ws != websocket]
 
 
-def _obtener_datos_realtime(municipio_id: int) -> Dict[str, Any]:
+def _obtener_datos_realtime(municipio_id: int) -> dict[str, Any]:
     """
     Obtener datos en tiempo real para el WebSocket.
     Lee estado actual de la red desde la BD.
@@ -563,13 +579,16 @@ def _obtener_datos_realtime(municipio_id: int) -> Dict[str, Any]:
     db = SessionLocal()
     try:
         # Comandos pendientes
-        comandos_pendientes = db.execute(
-            text("""
+        comandos_pendientes = (
+            db.execute(
+                text("""
                 SELECT COUNT(*) FROM comandos_scada
                 WHERE municipio_id = :mun AND estado IN ('pendiente_simulacion', 'simulacion_exitosa')
             """),
-            {"mun": municipio_id},
-        ).scalar() or 0
+                {"mun": municipio_id},
+            ).scalar()
+            or 0
+        )
 
         # Alertas activas
         alertas_activas = 0
@@ -583,13 +602,16 @@ def _obtener_datos_realtime(municipio_id: int) -> Dict[str, Any]:
         ).scalar()
 
         if tabla_alertas:
-            alertas_activas = db.execute(
-                text("""
+            alertas_activas = (
+                db.execute(
+                    text("""
                     SELECT COUNT(*) FROM alertas_anomalia
                     WHERE municipio_id = :mun AND atendida = FALSE
                 """),
-                {"mun": municipio_id},
-            ).scalar() or 0
+                    {"mun": municipio_id},
+                ).scalar()
+                or 0
+            )
 
         # Último comando ejecutado
         ultimo_cmd = db.execute(
@@ -612,11 +634,13 @@ def _obtener_datos_realtime(municipio_id: int) -> Dict[str, Any]:
                 "valvula_id": ultimo_cmd[0],
                 "estado": ultimo_cmd[1],
                 "ejecutado_en": ultimo_cmd[2].isoformat() if ultimo_cmd[2] else None,
-            } if ultimo_cmd else None,
+            }
+            if ultimo_cmd
+            else None,
         }
 
     except Exception as e:
-        logger.error("SCADA WS: Error obteniendo datos RT: %s", e)
+        logger.error("SCADA WS: Error obteniendo datos RT: %s", e, exc_info=True)
         return {
             "tipo": "scada_error",
             "municipio_id": municipio_id,

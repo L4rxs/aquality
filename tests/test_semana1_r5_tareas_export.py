@@ -2,15 +2,15 @@
 Semana 1 — R4/R5: errores visibles en Celery, export-inp por código y colas
 WNTR separadas (interactiva vs batch).
 """
+
 import hashlib
 
 import pytest
 from sqlalchemy import text
 
-from core.celery_app import QUEUE_SIM_BATCH, QUEUE_SIM_INTERACTIVA, celery_app
-from epanet.simulator import SimulationError
-from src.epanet.simulator import get_default_inp_path
 from api.tasks.simulation_tasks import simulate_municipio_task
+from core.celery_app import QUEUE_SIM_BATCH, QUEUE_SIM_INTERACTIVA, celery_app
+from epanet.simulator import SimulationError, get_default_inp_path
 
 
 def _auth(token):
@@ -24,8 +24,7 @@ class TestExportInpPorCodigo:
         db.execute(text("UPDATE municipios SET nombre = 'Cereté' WHERE id = :i"), {"i": row[0]})
         db.commit()
         yield row[0]
-        db.execute(text("UPDATE municipios SET nombre = :n WHERE id = :i"),
-                   {"n": row[1], "i": row[0]})
+        db.execute(text("UPDATE municipios SET nombre = :n WHERE id = :i"), {"n": row[1], "i": row[0]})
         db.commit()
 
     def test_export_cerete_con_tilde_resuelve_por_codigo(self, client, admin_token, cerete_con_tilde):
@@ -42,12 +41,14 @@ class TestExportInpPorCodigo:
 class TestCeleryRegistraFallos:
     @pytest.fixture
     def municipio_sin_inp(self, db):
-        mid = db.execute(text("""
+        mid = db.execute(
+            text("""
             INSERT INTO municipios (codigo, nombre, activo)
             VALUES ('test_sin_inp_semana1', 'Test sin INP', FALSE)
             ON CONFLICT (codigo) DO UPDATE SET activo = FALSE
             RETURNING id
-        """)).scalar()
+        """)
+        ).scalar()
         db.commit()
         yield mid
         db.execute(text("DELETE FROM municipios WHERE id = :i"), {"i": mid})
@@ -65,15 +66,18 @@ class TestCeleryRegistraFallos:
 
 
 class TestColasSeparadas:
-    @pytest.mark.parametrize("task_name,cola", [
-        ("tasks.simulation_tasks.simulate_municipio_task", QUEUE_SIM_BATCH),
-        ("tasks.simulation_tasks.simulate_all_municipios_task", QUEUE_SIM_BATCH),
-        ("api.tasks.quality_tasks.simular_calidad_agua", QUEUE_SIM_BATCH),
-        ("api.tasks.scenarios.run_scenario_simulation", QUEUE_SIM_INTERACTIVA),
-        ("api.tasks.calibration.run_calibration_pipeline", QUEUE_SIM_INTERACTIVA),
-        ("api.tasks.scada_tasks.simular_antes_de_operar", QUEUE_SIM_INTERACTIVA),
-        ("api.tasks.redes_tasks.run_red_upload_pipeline", QUEUE_SIM_INTERACTIVA),
-    ])
+    @pytest.mark.parametrize(
+        "task_name,cola",
+        [
+            ("tasks.simulation_tasks.simulate_municipio_task", QUEUE_SIM_BATCH),
+            ("tasks.simulation_tasks.simulate_all_municipios_task", QUEUE_SIM_BATCH),
+            ("api.tasks.quality_tasks.simular_calidad_agua", QUEUE_SIM_BATCH),
+            ("api.tasks.scenarios.run_scenario_simulation", QUEUE_SIM_INTERACTIVA),
+            ("api.tasks.calibration.run_calibration_pipeline", QUEUE_SIM_INTERACTIVA),
+            ("api.tasks.scada_tasks.simular_antes_de_operar", QUEUE_SIM_INTERACTIVA),
+            ("api.tasks.redes_tasks.run_red_upload_pipeline", QUEUE_SIM_INTERACTIVA),
+        ],
+    )
     def test_enrutamiento(self, task_name, cola):
         route = celery_app.amqp.router.route({}, task_name)
         assert route["queue"].name == cola

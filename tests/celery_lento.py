@@ -10,12 +10,13 @@ detiene al empezar el motor hasta que exista el archivo ``liberar`` en
 curso (estado `ejecutando`). Cada intento deja ``inicio_<n>`` con el PID del
 proceso que la ejecuta.
 """
+
 import os
 import time
 from pathlib import Path
 
-from core.celery_app import celery_app  # noqa: F401  (app que arranca el worker)
 from api.services.auditoria import motor
+from core.celery_app import celery_app  # noqa: F401  (app que arranca el worker)
 
 _auditar_real = motor.auditar
 

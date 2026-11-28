@@ -15,4 +15,3 @@ Your environment is connected to multiple MCP Servers (Postgres, Docker, Playwri
 
 ## Frontend Development Workflow Rules
 - **Fast Live Development (HMR)**: Whenever code in `frontend/aquality-web/src` is modified, do NOT execute full heavy Docker container image rebuilds (`docker compose up --build`). Instead, leverage live dev mode (`npm run dev`) or fast isolated reload so UI changes update instantly (~0.2s) in the browser without freezing the system or rebuilding Python/IA containers.
-

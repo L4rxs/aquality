@@ -8,6 +8,7 @@ Vigila lo que no se puede romper sin que el despliegue deje de funcionar:
   puertos internos solo en 127.0.0.1;
 - el paso de arranque (init) es idempotente y conoce todos sus SQL.
 """
+
 import os
 import re
 import subprocess
@@ -23,7 +24,11 @@ def _beat_schedule(ml: str) -> set[str]:
     env = {**os.environ, "ML_HABILITADO": ml, "PYTHONPATH": str(RAIZ / "src")}
     salida = subprocess.run(
         [sys.executable, "-c", "from core.celery_app import celery_app as c; print(' '.join(c.conf.beat_schedule))"],
-        env=env, capture_output=True, text=True, check=True, cwd=RAIZ,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=RAIZ,
     ).stdout
     return set(salida.split())
 
@@ -130,8 +135,8 @@ class TestInitIdempotente:
 
     def test_segunda_ejecucion_no_reaplica_nada(self):
         # F9: el init migra con Alembic; la segunda vez la base ya está versionada
-        from scripts.inicializar_plataforma import aplicar_esquema
         from api.core.database import engine
+        from scripts.inicializar_plataforma import aplicar_esquema
         from scripts.migraciones import revision_head, version_actual
 
         aplicar_esquema()  # la base de pruebas puede venir de antes de F9: se estampa

@@ -1,37 +1,43 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-from fastapi import APIRouter, Query, Depends
-from typing import Optional
-import datetime
-import os
 import json
+import logging
+import os
+
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import text
+
 from api.core.database import SessionLocal
-from api.services import telemetria_ia
 from api.core.security import require_role
+from api.services import telemetria_ia
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/overview", tags=["Overview Dashboard"])
 
+
 @router.get("/dashboard")
 async def get_overview_dashboard(
-    municipio_id: Optional[int] = Query(1),
-    _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"]))
+    municipio_id: int | None = Query(1), _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"]))
 ):
     """
     Retorna los KPIs agregados para el dashboard general del Centro de Operaciones.
     Conecta con BD PostgreSQL para datos reales (Balance, Alertas, EPANET, N-HiTS, STUMPY).
     """
     m_id = municipio_id if municipio_id else 1
-    
+
     with SessionLocal() as db:
         # 1. Balance e IANC (últimos 7 registros)
-        balance_rows = db.execute(text("""
+        balance_rows = db.execute(
+            text("""
             SELECT ianc_pct, perdidas_reales_pct, perdidas_aparentes_pct, consumo_autorizado_pct, cmn_l_con_dia
             FROM balance_hidrico
             WHERE municipio_id = :m
             ORDER BY timestamp DESC
             LIMIT 7
-        """), {"m": m_id}).fetchall()
-        
+        """),
+            {"m": m_id},
+        ).fetchall()
+
         if not balance_rows:
             # Sin datos reales: ceros honestos (nunca mocks). El frontend
             # muestra estado vacio + flag sin_datos.
@@ -42,7 +48,7 @@ async def get_overview_dashboard(
                 "consumo_autorizado_pct": 0.0,
                 "cmn_l_con_dia": 0.0,
                 "historial_7d": [],
-                "recomendaciones": ["Sin datos suficientes en base de datos para generar recomendaciones."]
+                "recomendaciones": ["Sin datos suficientes en base de datos para generar recomendaciones."],
             }
             ianc_pct = 0.0
             ianc_delta = 0.0
@@ -63,15 +69,21 @@ async def get_overview_dashboard(
 
             recomendaciones = []
             if current_balance.ianc_pct is not None and current_balance.ianc_pct > 30:
-                recomendaciones.append("IANC Crítico (>30%). Priorizar detección activa de fugas y revisión de macromedidores.")
+                recomendaciones.append(
+                    "IANC Crítico (>30%). Priorizar detección activa de fugas y revisión de macromedidores."
+                )
             elif current_balance.ianc_pct is not None and current_balance.ianc_pct > 20:
                 recomendaciones.append("IANC Elevado (>20%). Optimizar gestión de presiones en sectores críticos.")
 
             if perd_reales > 15:
-                recomendaciones.append("Pérdidas reales exceden el 15%. Inspeccionar tramos con mayor índice de roturas.")
+                recomendaciones.append(
+                    "Pérdidas reales exceden el 15%. Inspeccionar tramos con mayor índice de roturas."
+                )
 
             if cmn > 1500:
-                recomendaciones.append("Caudal Mínimo Nocturno (CMN) anómalo. Indicio fuerte de fugas activas no reportadas.")
+                recomendaciones.append(
+                    "Caudal Mínimo Nocturno (CMN) anómalo. Indicio fuerte de fugas activas no reportadas."
+                )
 
             if not recomendaciones:
                 recomendaciones.append("Parámetros dentro de los estándares operativos. Mantener monitoreo.")
@@ -84,13 +96,14 @@ async def get_overview_dashboard(
                 "consumo_autorizado_pct": consumo_aut,
                 "cmn_l_con_dia": cmn,
                 "historial_7d": historial,
-                "recomendaciones": recomendaciones
+                "recomendaciones": recomendaciones,
             }
 
         # 2. Demanda total de la simulación más reciente para esta red.
         # Promediar por nodo y limitar a una ventana móvil de una hora hacía
         # que redes grandes reportaran valores cercanos a cero (y 0.0 al redondear).
-        demanda_rows = db.execute(text("""
+        demanda_rows = db.execute(
+            text("""
             SELECT rs.timestamp, SUM(rs.demanda) AS demanda_total
             FROM resultados_simulacion rs
             JOIN nodos n ON rs.nodo_id = n.id AND rs.municipio_id = n.municipio_id
@@ -98,7 +111,9 @@ async def get_overview_dashboard(
             GROUP BY rs.timestamp
             ORDER BY rs.timestamp DESC
             LIMIT 2
-        """), {"m": m_id}).fetchall()
+        """),
+            {"m": m_id},
+        ).fetchall()
 
         demanda_actual_lps = float(demanda_rows[0].demanda_total or 0.0) if demanda_rows else 0.0
         demanda_tendencia = "stable"
@@ -110,55 +125,90 @@ async def get_overview_dashboard(
                 elif demanda_actual_lps < demanda_avg_prev * 0.95:
                     demanda_tendencia = "down"
         # 3. Alertas
-        alertas_rows = db.execute(text("""
+        alertas_rows = db.execute(
+            text("""
             SELECT severidad, COUNT(*) as cnt
-            FROM alertas 
+            FROM alertas
             WHERE activa = TRUE AND municipio_id = :m
             GROUP BY severidad
-        """), {"m": m_id}).fetchall()
-        
-        alertas_rec = db.execute(text("""
+        """),
+            {"m": m_id},
+        ).fetchall()
+
+        alertas_rec = db.execute(
+            text("""
             SELECT id, tipo, severidad, descripcion, origen
             FROM alertas
             WHERE activa = TRUE AND municipio_id = :m
             ORDER BY created_at DESC LIMIT 5
-        """), {"m": m_id}).fetchall()
-        
+        """),
+            {"m": m_id},
+        ).fetchall()
+
         total_alertas = sum(r.cnt for r in alertas_rows)
-        nuevas_24h = db.execute(text("""
-            SELECT COUNT(*) FROM alertas 
+        nuevas_24h = (
+            db.execute(
+                text("""
+            SELECT COUNT(*) FROM alertas
             WHERE created_at > NOW() - INTERVAL '24 hours' AND municipio_id = :m
-        """), {"m": m_id}).scalar() or 0
-        
+        """),
+                {"m": m_id},
+            ).scalar()
+            or 0
+        )
+
         alertas_data = {
             "activas": total_alertas,
             "nuevas_24h": nuevas_24h,
-            "recientes": [{"id": r.id, "tipo": r.tipo, "severidad": r.severidad, "descripcion": r.descripcion, "origen": r.origen} for r in alertas_rec]
+            "recientes": [
+                {"id": r.id, "tipo": r.tipo, "severidad": r.severidad, "descripcion": r.descripcion, "origen": r.origen}
+                for r in alertas_rec
+            ],
         }
-        
+
         # 4. EPANET Model Stats
         nodos_count = db.execute(text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m"), {"m": m_id}).scalar() or 0
-        tuberias_count = db.execute(text("SELECT COUNT(*) FROM tuberias WHERE municipio_id = :m"), {"m": m_id}).scalar() or 0
-        tanques_count = db.execute(text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m AND tipo = 'tank'"), {"m": m_id}).scalar() or 0
-        bombas_count = db.execute(text("SELECT COUNT(*) FROM tuberias WHERE municipio_id = :m AND tipo = 'pump'"), {"m": m_id}).scalar() or 0
-        
-        presion_stats = db.execute(text("""
+        tuberias_count = (
+            db.execute(text("SELECT COUNT(*) FROM tuberias WHERE municipio_id = :m"), {"m": m_id}).scalar() or 0
+        )
+        tanques_count = (
+            db.execute(
+                text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m AND tipo = 'tank'"), {"m": m_id}
+            ).scalar()
+            or 0
+        )
+        bombas_count = (
+            db.execute(
+                text("SELECT COUNT(*) FROM tuberias WHERE municipio_id = :m AND tipo = 'pump'"), {"m": m_id}
+            ).scalar()
+            or 0
+        )
+
+        presion_stats = db.execute(
+            text("""
             SELECT AVG(presion) as avg_p, MIN(presion) as min_p, MAX(presion) as max_p
             FROM resultados_simulacion
             WHERE timestamp > NOW() - INTERVAL '24 hours'
               AND municipio_id = :m
-        """), {"m": m_id}).fetchone()
-        
+        """),
+            {"m": m_id},
+        ).fetchone()
+
         avg_p = float(presion_stats.avg_p) if presion_stats and presion_stats.avg_p else 0.0
         min_p = float(presion_stats.min_p) if presion_stats and presion_stats.min_p else 0.0
         max_p = float(presion_stats.max_p) if presion_stats and presion_stats.max_p else 0.0
 
-        ultima_simulacion = db.execute(text("""
-            SELECT created_at FROM simulaciones 
+        ultima_simulacion = db.execute(
+            text("""
+            SELECT created_at FROM simulaciones
             WHERE municipio_id = :m ORDER BY created_at DESC LIMIT 1
-        """), {"m": m_id}).scalar()
-        
-        version_nombre = db.execute(text("SELECT nombre FROM municipios WHERE id = :m"), {"m": m_id}).scalar() or f"Red {m_id}"
+        """),
+            {"m": m_id},
+        ).scalar()
+
+        version_nombre = (
+            db.execute(text("SELECT nombre FROM municipios WHERE id = :m"), {"m": m_id}).scalar() or f"Red {m_id}"
+        )
 
         epanet_data = {
             "nodos": nodos_count,
@@ -169,9 +219,9 @@ async def get_overview_dashboard(
             "rango_presion": {"min": round(min_p, 1), "max": round(max_p, 1)},
             "version": version_nombre,
             "calibrado": ultima_simulacion is not None,
-            "ultima_carga_inp": ultima_simulacion.isoformat() if ultima_simulacion else None
+            "ultima_carga_inp": ultima_simulacion.isoformat() if ultima_simulacion else None,
         }
-        
+
         # 5. Inteligencia Artificial (N-HiTS y STUMPY), F5: solo sobre
         # telemetría real. Sin metadatos ni datos: None ("Sin datos"), nunca 0.
         ia_precision_mape = None
@@ -189,25 +239,35 @@ async def get_overview_dashboard(
                         ia_precision_mape = round(100.0 - nhits_mape, 1)
                     if "version" in meta:
                         nhits_version = meta["version"]
-            except Exception:
-                pass
+            except (OSError, ValueError, TypeError):
+                # Metadatos del modelo ilegibles: se informa "Sin datos", no un valor supuesto
+                logger.warning("Metadatos de N-HiTS ilegibles en %s", ruta_meta, exc_info=True)
 
         estado_ia = telemetria_ia.estado_telemetria(db, m_id)
-        ultima_pred = db.execute(text("""
+        ultima_pred = db.execute(
+            text("""
             SELECT MAX(timestamp) FROM predicciones_demanda WHERE municipio_id = :m
-        """), {"m": m_id}).scalar()
+        """),
+            {"m": m_id},
+        ).scalar()
         if not estado_ia["pronostico"]["disponible"]:
             ultima_pred = None  # sin telemetría no hay pronóstico vigente
 
         # Anomalías de la IA sobre telemetría real, por severidad (antes el
         # desglose se repartía con fracciones fijas del total).
-        por_severidad = {r.severidad: r.cnt for r in db.execute(text("""
+        por_severidad = {
+            r.severidad: r.cnt
+            for r in db.execute(
+                text("""
             SELECT severidad, COUNT(*) AS cnt
               FROM alertas
              WHERE municipio_id = :m AND origen = 'ia_telemetria'
                AND created_at > NOW() - INTERVAL '7 days'
              GROUP BY severidad
-        """), {"m": m_id})}
+        """),
+                {"m": m_id},
+            )
+        }
         deteccion_ok = estado_ia["deteccion"]["disponible"]
         total_anomalias_7d = sum(por_severidad.values()) if deteccion_ok else None
 
@@ -224,7 +284,9 @@ async def get_overview_dashboard(
                 "critical": por_severidad.get("critical", 0) + por_severidad.get("alta", 0),
                 "warning": por_severidad.get("warning", 0),
                 "info": por_severidad.get("info", 0),
-            } if deteccion_ok else None,
+            }
+            if deteccion_ok
+            else None,
         }
 
         return {
@@ -237,15 +299,15 @@ async def get_overview_dashboard(
             "modelo_epanet": epanet_data,
             "ia": ia_data,
             "balance": balance_data,
-            "alertas": alertas_data
+            "alertas": alertas_data,
         }
 
 
 @router.get("/timeline")
 async def get_overview_timeline(
-    municipio_id: Optional[int] = Query(1),
+    municipio_id: int | None = Query(1),
     limit: int = Query(20),
-    _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"]))
+    _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ):
     """
     Retorna el historial reciente del gemelo digital:
@@ -253,67 +315,87 @@ async def get_overview_timeline(
     """
     m_id = municipio_id if municipio_id else 1
     eventos = []
-    
+
     with SessionLocal() as db:
         # 1. Simulaciones recientes
-        sims = db.execute(text("""
-            SELECT id, estado, created_at FROM simulaciones 
+        sims = db.execute(
+            text("""
+            SELECT id, estado, created_at FROM simulaciones
             WHERE municipio_id = :m ORDER BY created_at DESC LIMIT :l
-        """), {"m": m_id, "l": 5}).fetchall()
+        """),
+            {"m": m_id, "l": 5},
+        ).fetchall()
         for s in sims:
-            eventos.append({
-                "id": f"sim_{s.id}",
-                "tipo": "simulacion",
-                "mensaje": f"Simulación hidráulica {s.estado}",
-                "timestamp": s.created_at.isoformat(),
-                "metadata": f"ID: {s.id}"
-            })
-            
+            eventos.append(
+                {
+                    "id": f"sim_{s.id}",
+                    "tipo": "simulacion",
+                    "mensaje": f"Simulación hidráulica {s.estado}",
+                    "timestamp": s.created_at.isoformat(),
+                    "metadata": f"ID: {s.id}",
+                }
+            )
+
         # 2. Detecciones STUMPY
-        anoms = db.execute(text("""
-            SELECT id, nodo_id, metrica, timestamp FROM detecciones_anomalias 
+        anoms = db.execute(
+            text("""
+            SELECT id, nodo_id, metrica, timestamp FROM detecciones_anomalias
             WHERE is_anomaly = TRUE AND municipio_id = :m ORDER BY timestamp DESC LIMIT :l
-        """), {"m": m_id, "l": 5}).fetchall()
+        """),
+            {"m": m_id, "l": 5},
+        ).fetchall()
         for a in anoms:
-            eventos.append({
-                "id": f"anom_{a.id}",
-                "tipo": "stumpy",
-                "mensaje": f"Anomalía en {a.nodo_id} detectada",
-                "timestamp": a.timestamp.isoformat(),
-                "metadata": f"Métrica: {a.metrica}"
-            })
-            
+            eventos.append(
+                {
+                    "id": f"anom_{a.id}",
+                    "tipo": "stumpy",
+                    "mensaje": f"Anomalía en {a.nodo_id} detectada",
+                    "timestamp": a.timestamp.isoformat(),
+                    "metadata": f"Métrica: {a.metrica}",
+                }
+            )
+
         # 3. Predicciones N-HiTS (agrupamos por hora)
-        preds = db.execute(text("""
-            SELECT MAX(timestamp) as ts, COUNT(DISTINCT nodo_id) as nodos 
-            FROM predicciones_demanda 
-            WHERE municipio_id = :m 
-            GROUP BY DATE_TRUNC('hour', timestamp) 
+        preds = db.execute(
+            text("""
+            SELECT MAX(timestamp) as ts, COUNT(DISTINCT nodo_id) as nodos
+            FROM predicciones_demanda
+            WHERE municipio_id = :m
+            GROUP BY DATE_TRUNC('hour', timestamp)
             ORDER BY ts DESC LIMIT 3
-        """), {"m": m_id}).fetchall()
+        """),
+            {"m": m_id},
+        ).fetchall()
         for i, p in enumerate(preds):
-            eventos.append({
-                "id": f"pred_{i}",
-                "tipo": "nhits",
-                "mensaje": "Predicción de demanda N-HiTS generada",
-                "timestamp": p.ts.isoformat(),
-                "metadata": f"Para {p.nodos} nodos"
-            })
-            
+            eventos.append(
+                {
+                    "id": f"pred_{i}",
+                    "tipo": "nhits",
+                    "mensaje": "Predicción de demanda N-HiTS generada",
+                    "timestamp": p.ts.isoformat(),
+                    "metadata": f"Para {p.nodos} nodos",
+                }
+            )
+
         # 4. Cálculos Balance
-        balances = db.execute(text("""
-            SELECT id, ianc_pct, timestamp FROM balance_hidrico 
+        balances = db.execute(
+            text("""
+            SELECT id, ianc_pct, timestamp FROM balance_hidrico
             WHERE municipio_id = :m ORDER BY timestamp DESC LIMIT 3
-        """), {"m": m_id}).fetchall()
+        """),
+            {"m": m_id},
+        ).fetchall()
         for b in balances:
-            eventos.append({
-                "id": f"bal_{b.id}",
-                "tipo": "balance",
-                "mensaje": "Balance hídrico diario recalculado",
-                "timestamp": b.timestamp.isoformat(),
-                "metadata": f"IANC: {float(b.ianc_pct):.1f}%"
-            })
-            
+            eventos.append(
+                {
+                    "id": f"bal_{b.id}",
+                    "tipo": "balance",
+                    "mensaje": "Balance hídrico diario recalculado",
+                    "timestamp": b.timestamp.isoformat(),
+                    "metadata": f"IANC: {float(b.ianc_pct):.1f}%",
+                }
+            )
+
     # Ordenar globalmente
     eventos.sort(key=lambda x: x["timestamp"], reverse=True)
 

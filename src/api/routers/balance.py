@@ -4,6 +4,7 @@ Fase 6A: Router de Balance Hídrico (IANC).
 Expone endpoint GET /api/v1/balance/ianc con filtro opcional por municipio.
 Protegido con RBAC: admin, gerencia, ingeniero.
 """
+
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query

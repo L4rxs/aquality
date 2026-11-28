@@ -1,0 +1,89 @@
+# Aquality — configuración de herramientas de calidad del backend (F10a).
+# El proyecto no se instala como paquete: el código vive en src/ y se ejecuta
+# con PYTHONPATH=src:. (imágenes, CI y pruebas).
+
+[project]
+name = "aquality"
+version = "10.0.0"
+description = "Aquality: gemelo digital hidráulico para operadores de acueducto en Colombia"
+requires-python = ">=3.11"
+license = { text = "Propietaria. Ver LICENSE" }
+
+# ─── ruff: lint y formato ───────────────────────────────────────────────
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+src = ["src", "."]
+extend-exclude = ["docs/archive", "sql/legacy", "frontend", "alembic/sql"]
+
+[tool.ruff.lint]
+select = [
+  "E", "W",   # pycodestyle
+  "F",        # pyflakes
+  "I",        # orden de imports
+  "B",        # bugbear
+  "UP",       # sintaxis moderna de Python 3.11
+  "T20",      # nada de print()
+  "BLE",      # nada de `except Exception` ciego (sin registrar ni relanzar)
+  "S110",     # nada de `except: pass`
+  "E722",     # nada de `except:` desnudo
+]
+ignore = [
+  "E501",  # el largo de línea lo resuelve `ruff format`; quedan cadenas y SQL largos
+  "B008",  # Depends(...) en los argumentos es el patrón de FastAPI
+  "UP042", # (str, Enum) y StrEnum formatean distinto sus miembros: no se cambia a ciegas
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Los tests usan asserts, fixtures importadas y variables de una letra
+"tests/**" = ["B011", "E741", "F811"]
+# Comandos de línea (init, migraciones, respaldo, generadores): su salida en
+# stdout es su interfaz (la leen bash o una persona), no un log
+"src/scripts/**" = ["T201"]
+"scripts/**" = ["T201"]
+# Revisiones de Alembic: el SQL va en cadenas largas
+"alembic/**" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["api", "core", "db", "epanet", "scripts", "tests"]
+
+[tool.ruff.format]
+line-ending = "auto"
+
+# ─── mypy: tipos ────────────────────────────────────────────────────────
+# Gradual en el código heredado (funciones sin anotar no se revisan por dentro)
+# y estricto en los módulos nuevos o que una fase reescribe (sección 1.5 del
+# plan maestro). Cada fase que toca un módulo lo agrega a la lista estricta.
+[tool.mypy]
+python_version = "3.11"
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+files = ["src", "alembic"]
+explicit_package_bases = true
+namespace_packages = true
+ignore_missing_imports = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+strict_equality = true
+check_untyped_defs = false
+show_error_codes = true
+pretty = false
+
+[[tool.mypy.overrides]]
+module = [
+  "api.core.horario",
+  "api.services.visitas_pdf",
+  "scripts.compat_respaldo",
+]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_untyped_calls = true
+disallow_any_generics = true
+warn_return_any = true
+check_untyped_defs = true
+
+# ─── pytest ─────────────────────────────────────────────────────────────
+[tool.pytest.ini_options]
+testpaths = ["tests"]

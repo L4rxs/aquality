@@ -7,9 +7,9 @@ preservación de vértices, escenarios normativos con WNTR (estático, QMH,
 SHA-256 y verificación, y aislamiento total respecto de red_activa.inp
 (además del guard de sesión de conftest.py).
 """
+
 import hashlib
 import json
-import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -31,8 +31,10 @@ def _auth(t):
 
 
 def _hash_modelos():
-    return {p.name + str(p.parent.name): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in (RAIZ / "epanet" / "modelos").glob("*/red_activa.inp")}
+    return {
+        p.name + str(p.parent.name): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in (RAIZ / "epanet" / "modelos").glob("*/red_activa.inp")
+    }
 
 
 @pytest.fixture
@@ -41,12 +43,16 @@ def auditoria_aislada(tmp_path, monkeypatch, db):
     AUDIT_DIR en tmp_path, la auditoría se ejecuta en este proceso (no en el
     worker) y al final se restauran las reglas y se borran los proyectos.
     """
-    from core.celery_app import celery_app
     from api.tasks.auditoria_tasks import ejecutar_auditoria_task
+    from core.celery_app import celery_app
 
     monkeypatch.setenv("AUDIT_DIR", str(tmp_path / "auditoria"))
-    reglas_orig = [dict(r) for r in db.execute(text(
-        "SELECT codigo, valor_min, valor_max, estado_confirmacion, activo FROM audit_rules")).mappings()]
+    reglas_orig = [
+        dict(r)
+        for r in db.execute(
+            text("SELECT codigo, valor_min, valor_max, estado_confirmacion, activo FROM audit_rules")
+        ).mappings()
+    ]
     antes = {r[0] for r in db.execute(text("SELECT id FROM audit_projects")).fetchall()}
 
     def send_task_local(name, args=None, kwargs=None, **_):
@@ -58,10 +64,13 @@ def auditoria_aislada(tmp_path, monkeypatch, db):
     yield tmp_path / "auditoria"
     db.rollback()
     for r in reglas_orig:
-        db.execute(text("""
+        db.execute(
+            text("""
             UPDATE audit_rules SET valor_min=:valor_min, valor_max=:valor_max,
                    estado_confirmacion=:estado_confirmacion, activo=:activo WHERE codigo=:codigo
-        """), r)
+        """),
+            r,
+        )
     nuevos = {r[0] for r in db.execute(text("SELECT id FROM audit_projects")).fetchall()} - antes
     if nuevos:
         db.execute(text("DELETE FROM audit_projects WHERE id = ANY(:i)"), {"i": list(nuevos)})
@@ -70,8 +79,12 @@ def auditoria_aislada(tmp_path, monkeypatch, db):
 
 def _crear(client, token, contenido, **form):
     data = {"nombre": "Urbanización de prueba", "tipo": "diseno_nuevo", "poblacion_diseno": "20000", **form}
-    return client.post("/api/v1/auditoria/proyectos", headers=_auth(token), data=data,
-                       files={"file": ("proyecto.inp", contenido, "text/plain")})
+    return client.post(
+        "/api/v1/auditoria/proyectos",
+        headers=_auth(token),
+        data=data,
+        files={"file": ("proyecto.inp", contenido, "text/plain")},
+    )
 
 
 def _auditar(client, token, pid):
@@ -89,6 +102,7 @@ def _regla(client, token, codigo, **body):
 
 
 # ───────────────────────────── CRS y geometría ─────────────────────────────
+
 
 class TestCRSyVertices:
     def test_detecta_9377_y_reproyecta_a_4326(self):
@@ -123,7 +137,7 @@ class TestCRSyVertices:
     def test_crs_incoherente_o_desconocido_422(self):
         wn = ingesta.cargar_modelo(red_9377())
         with pytest.raises(ingesta.IngestaError):
-            ingesta.resolver_crs(wn, "EPSG:4326")      # metros leídos como grados
+            ingesta.resolver_crs(wn, "EPSG:4326")  # metros leídos como grados
         wn2 = ingesta.cargar_modelo(red_9377(origen=(10.0, 10.0)))
         with pytest.raises(ingesta.IngestaError) as e:
             ingesta.resolver_crs(wn2, None)
@@ -131,6 +145,7 @@ class TestCRSyVertices:
 
 
 # ───────────────────────────── Saneamiento topológico ──────────────────────
+
 
 class TestTopologia:
     def _diag(self, contenido, tipo="diseno_nuevo", empalmes=()):
@@ -168,18 +183,26 @@ class TestTopologia:
         contenido = red_9377(sin_embalse=True)
         sin = self._diag(contenido, "ampliacion")
         assert {p["codigo"] for p in sin["problemas"]} >= {"COMPONENTE_SIN_FUENTE", "SIN_EMPALMES"}
-        con = self._diag(contenido, "ampliacion",
-                         [{"nodo_proyecto": "J0", "nodo_existente": "X", "distancia_m": 1.0, "confirmado": False}])
+        con = self._diag(
+            contenido,
+            "ampliacion",
+            [{"nodo_proyecto": "J0", "nodo_existente": "X", "distancia_m": 1.0, "confirmado": False}],
+        )
         assert con["apto_para_auditoria"]
 
 
 # ───────────────────────────── API e ingesta ───────────────────────────────
 
+
 class TestApiIngesta:
     def test_diagnostico_no_persiste_nada(self, client, admin_token, db, auditoria_aislada):
         n = db.execute(text("SELECT COUNT(*) FROM audit_projects")).scalar()
-        r = client.post("/api/v1/auditoria/diagnostico", headers=_auth(admin_token),
-                        data={"tipo": "diseno_nuevo"}, files={"file": ("p.inp", red_9377(), "text/plain")})
+        r = client.post(
+            "/api/v1/auditoria/diagnostico",
+            headers=_auth(admin_token),
+            data={"tipo": "diseno_nuevo"},
+            files={"file": ("p.inp", red_9377(), "text/plain")},
+        )
         assert r.status_code == 200
         assert r.json()["crs"]["origen"] == "EPSG:9377"
         assert db.execute(text("SELECT COUNT(*) FROM audit_projects")).scalar() == n
@@ -216,13 +239,17 @@ class TestApiIngesta:
         assert max(len(f["geometry"]["coordinates"]) for f in lineas) == 4
 
     def test_poblacion_obligatoria(self, client, admin_token, auditoria_aislada):
-        r = client.post("/api/v1/auditoria/proyectos", headers=_auth(admin_token),
-                        data={"nombre": "Sin población", "tipo": "diseno_nuevo"},
-                        files={"file": ("p.inp", red_9377(), "text/plain")})
+        r = client.post(
+            "/api/v1/auditoria/proyectos",
+            headers=_auth(admin_token),
+            data={"nombre": "Sin población", "tipo": "diseno_nuevo"},
+            files={"file": ("p.inp", red_9377(), "text/plain")},
+        )
         assert r.status_code == 422
 
 
 # ───────────────────────────── Motor normativo ─────────────────────────────
+
 
 class TestMotorNormativo:
     def test_sobrepresion_estatica_rechaza(self, client, admin_token, auditoria_aislada):
@@ -271,11 +298,12 @@ class TestMotorNormativo:
         res = _auditar(client, admin_token, pid)
         e = res["escenarios"]["eps72"]
         assert e["estado"] == "ejecutado" and e["horas"] == 72 and e["edad_max_h"] > 0.5
-        assert any(h["regla_codigo"] == "EDAD_AGUA_MAX" and h["severidad"] == "advertencia"
-                   for h in res["hallazgos"])
+        assert any(h["regla_codigo"] == "EDAD_AGUA_MAX" and h["severidad"] == "advertencia" for h in res["hallazgos"])
 
     def test_incendio_omitido_sin_parametros_y_ejecutado_con_ellos(self, client, admin_token, auditoria_aislada):
-        _regla(client, admin_token, "INCENDIO_CAUDAL", valor_min=None, estado_confirmacion="pendiente_revision_ingeniero")
+        _regla(
+            client, admin_token, "INCENDIO_CAUDAL", valor_min=None, estado_confirmacion="pendiente_revision_ingeniero"
+        )
         pid = _crear(client, admin_token, red_9377()).json()["id"]
         res = _auditar(client, admin_token, pid)
         assert res["escenarios"]["incendio"]["estado"] == "omitido"
@@ -298,15 +326,18 @@ class TestMotorNormativo:
 
 # ───────────────────────────── Ampliación y empalme ────────────────────────
 
+
 class TestAmpliacion:
     def test_empalme_con_red_existente_sin_tocar_red_activa(self, client, admin_token, db, auditoria_aislada):
-        cer, (lon, lat) = db.execute(text("""
+        cer, (lon, lat) = db.execute(
+            text("""
             SELECT m.id, ARRAY[ST_X(n.geom), ST_Y(n.geom)] FROM nodos n JOIN municipios m ON m.id=n.municipio_id
             WHERE m.codigo='cerete' AND n.id='BQ_BELLA_VISTA'
-        """)).fetchone()
+        """)
+        ).fetchone()
         x, y = Transformer.from_crs(4326, 9377, always_xy=True).transform(lon, lat)
         antes = _hash_modelos()
-        red = red_9377(sin_embalse=True, origen=(x + 1.0, y))           # J0 a ~1 m del nodo existente
+        red = red_9377(sin_embalse=True, origen=(x + 1.0, y))  # J0 a ~1 m del nodo existente
         r = _crear(client, admin_token, red, tipo="ampliacion", target_municipio_id=str(cer), poblacion_diseno="3000")
         assert r.status_code == 201, r.text
         pid = r.json()["id"]
@@ -316,8 +347,9 @@ class TestAmpliacion:
 
         sin = client.post(f"/api/v1/auditoria/proyectos/{pid}/ejecutar", headers=_auth(admin_token))
         assert sin.status_code == 422, "Sin empalmes confirmados no se audita una ampliación"
-        ok = client.put(f"/api/v1/auditoria/proyectos/{pid}/empalmes", headers=_auth(admin_token),
-                        json={"confirmados": ["J0"]})
+        ok = client.put(
+            f"/api/v1/auditoria/proyectos/{pid}/empalmes", headers=_auth(admin_token), json={"confirmados": ["J0"]}
+        )
         assert ok.status_code == 200
 
         res = _auditar(client, admin_token, pid)
@@ -330,12 +362,16 @@ class TestAmpliacion:
 
     def test_empalme_desconocido_422(self, client, admin_token, auditoria_aislada):
         pid = _crear(client, admin_token, red_9377(), tipo="diseno_nuevo").json()["id"]
-        r = client.put(f"/api/v1/auditoria/proyectos/{pid}/empalmes", headers=_auth(admin_token),
-                       json={"confirmados": ["NO_EXISTE"]})
+        r = client.put(
+            f"/api/v1/auditoria/proyectos/{pid}/empalmes",
+            headers=_auth(admin_token),
+            json={"confirmados": ["NO_EXISTE"]},
+        )
         assert r.status_code == 422
 
 
 # ───────────────────────────── Dictamen y verificación ─────────────────────
+
 
 class TestDictamen:
     def test_pdf_hash_y_verificacion_publica(self, client, admin_token, auditoria_aislada):
@@ -370,39 +406,64 @@ class TestDictamen:
 
 # ───────────────────────────── Reglas ──────────────────────────────────────
 
+
 class TestReglas:
     def test_semilla_021_no_inventa_valores(self):
         # La 021 deja SIN VALOR y pendientes los parámetros no verificados;
         # solo la 022 (aprobación de ingeniería) les da valor.
         sql = (RAIZ / "sql" / "legacy" / "021_auditoria_proyectos.sql").read_text(encoding="utf-8")
-        for c in ("V_MIN", "V_MAX", "D_MIN", "INCENDIO_CAUDAL", "INCENDIO_P_RESIDUAL",
-                  "EDAD_AGUA_MAX", "EMPALME_DELTA_MAX"):
-            fila = sql[sql.index(f"('{c}'"):].split("\n  (")[0]
+        for c in (
+            "V_MIN",
+            "V_MAX",
+            "D_MIN",
+            "INCENDIO_CAUDAL",
+            "INCENDIO_P_RESIDUAL",
+            "EDAD_AGUA_MAX",
+            "EMPALME_DELTA_MAX",
+        ):
+            fila = sql[sql.index(f"('{c}'") :].split("\n  (")[0]
             assert "NULL, NULL" in fila and "pendiente_revision_ingeniero" in fila, c
 
     def test_reglas_confirmadas_por_022(self, client, admin_token):
-        reglas = {r["codigo"]: r for r in client.get("/api/v1/auditoria/reglas", headers=_auth(admin_token)).json()["reglas"]}
-        assert reglas["P_MIN_DIN_MAS_12500"]["valor_min"] == 15 and reglas["P_MIN_DIN_MAS_12500"]["articulo"] == "Art. 61"
+        reglas = {
+            r["codigo"]: r for r in client.get("/api/v1/auditoria/reglas", headers=_auth(admin_token)).json()["reglas"]
+        }
+        assert (
+            reglas["P_MIN_DIN_MAS_12500"]["valor_min"] == 15 and reglas["P_MIN_DIN_MAS_12500"]["articulo"] == "Art. 61"
+        )
         assert reglas["P_MIN_DIN_HASTA_12500"]["valor_min"] == 10
         assert reglas["P_MAX_EST"]["valor_max"] == 50 and reglas["P_MAX_EST"]["articulo"] == "Art. 62"
-        esperado = {"V_MIN": ("valor_min", 0.5), "V_MAX": ("valor_max", 3.0), "D_MIN": ("valor_min", 75),
-                    "INCENDIO_CAUDAL": ("valor_min", 5), "INCENDIO_P_RESIDUAL": ("valor_min", 10),
-                    "EDAD_AGUA_MAX": ("valor_max", 72), "EMPALME_DELTA_MAX": ("valor_max", 2)}
+        esperado = {
+            "V_MIN": ("valor_min", 0.5),
+            "V_MAX": ("valor_max", 3.0),
+            "D_MIN": ("valor_min", 75),
+            "INCENDIO_CAUDAL": ("valor_min", 5),
+            "INCENDIO_P_RESIDUAL": ("valor_min", 10),
+            "EDAD_AGUA_MAX": ("valor_max", 72),
+            "EMPALME_DELTA_MAX": ("valor_max", 2),
+        }
         for c, (campo, v) in esperado.items():
             assert reglas[c][campo] == v and reglas[c]["estado_confirmacion"] == "confirmado", c
             assert "022" in (reglas[c]["nota"] or ""), "La procedencia del valor queda registrada"
         # Las reglas de la auditoría están confirmadas. Las operativas de F5
         # (escenario 'operacion': caídas de escenarios y telecontrol) quedan
         # pendientes a propósito, con el valor que antes estaba fijo en el código.
-        assert all(r["estado_confirmacion"] == "confirmado" for r in reglas.values()
-                   if r["activo"] and r["escenario"] != "operacion")
+        assert all(
+            r["estado_confirmacion"] == "confirmado"
+            for r in reglas.values()
+            if r["activo"] and r["escenario"] != "operacion"
+        )
 
     def test_no_se_confirma_sin_valor_ni_con_negativos(self, client, admin_token, auditoria_aislada):
-        r = client.put("/api/v1/auditoria/reglas/V_MIN", headers=_auth(admin_token),
-                       json={"estado_confirmacion": "confirmado"})
+        r = client.put(
+            "/api/v1/auditoria/reglas/V_MIN", headers=_auth(admin_token), json={"estado_confirmacion": "confirmado"}
+        )
         assert r.status_code == 422
-        r = client.put("/api/v1/auditoria/reglas/V_MIN", headers=_auth(admin_token),
-                       json={"valor_min": -1, "estado_confirmacion": "pendiente_revision_ingeniero"})
+        r = client.put(
+            "/api/v1/auditoria/reglas/V_MIN",
+            headers=_auth(admin_token),
+            json={"valor_min": -1, "estado_confirmacion": "pendiente_revision_ingeniero"},
+        )
         assert r.status_code == 422
 
     def test_version_sube_al_editar(self, client, admin_token, db, auditoria_aislada):
@@ -413,17 +474,24 @@ class TestReglas:
     def test_gerencia_no_edita_reglas(self, client, db):
         from api.core.security import hash_password
         from tests.auth_util import token_para
+
         rol = db.execute(text("SELECT id FROM roles WHERE nombre='gerencia'")).scalar()
-        db.execute(text("""
+        db.execute(
+            text("""
             INSERT INTO usuarios (rol_id, username, email, hashed_password, activo)
             VALUES (:r, 'gerente_audit', 'ga@test.local', :h, TRUE)
             ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id
-        """), {"r": rol, "h": hash_password("x-123456")})
+        """),
+            {"r": rol, "h": hash_password("x-123456")},
+        )
         db.commit()
         tok = token_para("gerente_audit")
         assert client.get("/api/v1/auditoria/reglas", headers=_auth(tok)).status_code == 200
-        r = client.put("/api/v1/auditoria/reglas/V_MIN", headers=_auth(tok),
-                       json={"valor_min": 0.3, "estado_confirmacion": "pendiente_revision_ingeniero"})
+        r = client.put(
+            "/api/v1/auditoria/reglas/V_MIN",
+            headers=_auth(tok),
+            json={"valor_min": 0.3, "estado_confirmacion": "pendiente_revision_ingeniero"},
+        )
         assert r.status_code == 403
 
 
@@ -437,15 +505,22 @@ class TestEjemplosDemo:
 
     def test_ejemplos_versionados_coinciden_con_el_generador(self):
         from fixtures.ejemplos_demo import red_demo
+
         assert (EJEMPLOS / "proyecto_nuevo_epsg9377.inp").read_bytes() == red_demo()
         assert (EJEMPLOS / "proyecto_rechazado_epsg9377.inp").read_bytes() == red_demo(
-            50, "Urbanizacion El Prado - etapa 1 (falla controlada T4 50 mm)")
+            50, "Urbanizacion El Prado - etapa 1 (falla controlada T4 50 mm)"
+        )
 
     def test_proyecto_limpio_aprobado_con_cinco_escenarios(self, client, admin_token, auditoria_aislada):
         from fixtures.ejemplos_demo import POBLACION_DEMO
+
         antes = _hash_modelos()
-        r = _crear(client, admin_token, (EJEMPLOS / "proyecto_nuevo_epsg9377.inp").read_bytes(),
-                   poblacion_diseno=str(POBLACION_DEMO))
+        r = _crear(
+            client,
+            admin_token,
+            (EJEMPLOS / "proyecto_nuevo_epsg9377.inp").read_bytes(),
+            poblacion_diseno=str(POBLACION_DEMO),
+        )
         assert r.status_code == 201, r.text
         assert r.json()["diagnostico"]["advertencias"] == 0
         res = _auditar(client, admin_token, r.json()["id"])
@@ -457,14 +532,26 @@ class TestEjemplosDemo:
         assert all(esc[k]["estado"] == "ejecutado" for k in ("estatico", "qmh", "eps72", "incendio"))
         assert esc["empalme"]["estado"] == "no_aplica"
         assert esc["incendio"]["caudal_incendio_lps"] == 5 and esc["incendio"]["presion_residual_min_mca"] >= 10
-        assert {"V_MIN", "V_MAX", "D_MIN", "INCENDIO_P_RESIDUAL", "EDAD_AGUA_MAX", "P_MAX_EST",
-                "P_MIN_DIN_HASTA_12500"} <= set(res["resumen"]["reglas_evaluadas"])
+        assert {
+            "V_MIN",
+            "V_MAX",
+            "D_MIN",
+            "INCENDIO_P_RESIDUAL",
+            "EDAD_AGUA_MAX",
+            "P_MAX_EST",
+            "P_MIN_DIN_HASTA_12500",
+        } <= set(res["resumen"]["reglas_evaluadas"])
         assert _hash_modelos() == antes
 
     def test_proyecto_con_falla_controlada_rechazado(self, client, admin_token, auditoria_aislada):
         from fixtures.ejemplos_demo import POBLACION_DEMO
-        r = _crear(client, admin_token, (EJEMPLOS / "proyecto_rechazado_epsg9377.inp").read_bytes(),
-                   poblacion_diseno=str(POBLACION_DEMO))
+
+        r = _crear(
+            client,
+            admin_token,
+            (EJEMPLOS / "proyecto_rechazado_epsg9377.inp").read_bytes(),
+            poblacion_diseno=str(POBLACION_DEMO),
+        )
         res = _auditar(client, admin_token, r.json()["id"])
         assert res["veredicto"] == "RECHAZADO"
         inc = {(h["regla_codigo"], h["elemento_id"]) for h in res["hallazgos"] if h["severidad"] == "incumple"}

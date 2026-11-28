@@ -13,25 +13,26 @@ Uso: python3 compat_respaldo.py <manifiesto.json> <raíz del repositorio>
 Imprime lo desconocido separado por espacios (vacío si es compatible) y, en la
 segunda línea, "alembic" o "legado" según el tipo de respaldo.
 """
+
 from __future__ import annotations
 
 import json
 import re
 import sys
 from pathlib import Path
-from typing import List, Set, Tuple
+from typing import Any
 
 
-def revisiones(raiz: Path) -> Set[str]:
+def revisiones(raiz: Path) -> set[str]:
     """Revisiones declaradas en alembic/versions (`revision = "..."`)."""
-    salida: Set[str] = set()
+    salida: set[str] = set()
     for archivo in (raiz / "alembic" / "versions").glob("*.py"):
         salida.update(re.findall(r'^revision\s*=\s*["\']([^"\']+)["\']', archivo.read_text(encoding="utf-8"), re.M))
     return salida
 
 
-def desconocidas(manifiesto: dict, raiz: Path) -> Tuple[List[str], str]:
-    faltan: List[str] = []
+def desconocidas(manifiesto: dict[str, Any], raiz: Path) -> tuple[list[str], str]:
+    faltan: list[str] = []
     version = manifiesto.get("alembic_version")
     if version and version not in revisiones(raiz):
         faltan.append(f"alembic:{version}")

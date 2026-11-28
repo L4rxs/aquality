@@ -8,8 +8,9 @@ Hecho cuando:
 La telemetría sintética de estas pruebas vive SOLO en la base de pruebas y se
 borra al terminar (sensor `SENSOR_PRUEBA_F5`).
 """
+
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -65,21 +66,30 @@ class TestSinUmbralesFijos:
             assert not re.search(r"presion\s*[<>]\s*\(?\d", d), f"{vista} tiene un umbral fijo"
 
     def test_lectores_usan_el_servicio_normativo(self):
-        for ruta in ("src/epanet/simulator.py", "src/api/tasks/scenarios.py", "src/api/tasks/scada_tasks.py",
-                     "src/api/tasks/ai_tasks.py", "src/api/services/auditoria/servicio.py",
-                     "src/api/services/auditoria/motor.py"):
+        for ruta in (
+            "src/epanet/simulator.py",
+            "src/api/tasks/scenarios.py",
+            "src/api/tasks/scada_tasks.py",
+            "src/api/tasks/ai_tasks.py",
+            "src/api/services/auditoria/servicio.py",
+            "src/api/services/auditoria/motor.py",
+        ):
             fuente = (RAIZ / ruta).read_text(encoding="utf-8")
             assert "normativo" in fuente, ruta
         # Un solo lector: solo el servicio (y la edición de reglas) leen la tabla
-        lectores = [p for p in (RAIZ / "src").rglob("*.py")
-                    if re.search(r"FROM\s+audit_rules", p.read_text(encoding="utf-8"))]
+        lectores = [
+            p for p in (RAIZ / "src").rglob("*.py") if re.search(r"FROM\s+audit_rules", p.read_text(encoding="utf-8"))
+        ]
         assert [p.name for p in lectores] == ["normativo.py"]
 
     @pytest.mark.parametrize("poblacion", [None, 1000, 12500, 12501, 85000])
     def test_sql_y_python_eligen_la_misma_presion_minima(self, db, poblacion):
-        rid = db.execute(text("""
+        rid = db.execute(
+            text("""
             INSERT INTO municipios (codigo, nombre, departamento, poblacion)
-            VALUES ('prueba_f5_pob', 'Prueba F5', 'Prueba', :p) RETURNING id"""), {"p": poblacion}).scalar()
+            VALUES ('prueba_f5_pob', 'Prueba F5', 'Prueba', :p) RETURNING id"""),
+            {"p": poblacion},
+        ).scalar()
         sql = db.execute(text("SELECT presion_minima_red(:r)"), {"r": rid}).scalar()
         py = ServicioNormativo(db).umbrales_presion_red(rid)["minima"]["valor"]
         assert (float(sql) if sql is not None else None) == py
@@ -105,11 +115,19 @@ class TestSinUmbralesFijos:
 
 # ── 2. Alertas de la simulación: agrupadas y con la regla vigente ───────────
 
+
 def _alertas_simulacion(db, red_id):
-    return db.execute(text("""
+    return (
+        db.execute(
+            text("""
         SELECT tipo, nodo_id, umbral_utilizado, descripcion, detalle
           FROM alertas WHERE municipio_id = :r AND origen = 'simulacion' AND activa
-         ORDER BY tipo"""), {"r": red_id}).mappings().all()
+         ORDER BY tipo"""),
+            {"r": red_id},
+        )
+        .mappings()
+        .all()
+    )
 
 
 class TestAlertasSimulacion:
@@ -133,9 +151,13 @@ class TestAlertasSimulacion:
                 assert f"{d['nodos_afectados']} de {d['nodos_evaluados']} nodos" in f["descripcion"]
         # Solo uniones: embalses y tanques no cuentan
         nodos = {p["nodo_id"] for f in filas for p in f["detalle"]["peores"]}
-        tipos_nodo = {r[0] for r in db.execute(text(
-            "SELECT DISTINCT tipo FROM nodos WHERE municipio_id = :r AND id = ANY(:ids)"),
-            {"r": red["id"], "ids": list(nodos)})}
+        tipos_nodo = {
+            r[0]
+            for r in db.execute(
+                text("SELECT DISTINCT tipo FROM nodos WHERE municipio_id = :r AND id = ANY(:ids)"),
+                {"r": red["id"], "ids": list(nodos)},
+            )
+        }
         assert tipos_nodo <= {"junction"}
 
     def test_cambiar_una_regla_confirmada_cambia_las_alertas(self, db):
@@ -144,8 +166,11 @@ class TestAlertasSimulacion:
 
         red = _red(db, "cerete")
         codigo = ServicioNormativo(db).presion_minima(red["poblacion"])["regla"]
-        original = db.execute(text("SELECT valor_min, version FROM audit_rules WHERE codigo = :c"),
-                              {"c": codigo}).mappings().first()
+        original = (
+            db.execute(text("SELECT valor_min, version FROM audit_rules WHERE codigo = :c"), {"c": codigo})
+            .mappings()
+            .first()
+        )
         try:
             simulate_municipio("cerete")
             antes = {f["tipo"]: f for f in _alertas_simulacion(db, red["id"])}
@@ -158,10 +183,15 @@ class TestAlertasSimulacion:
             assert "presion_baja" in antes
             nuevo = despues.get("presion_baja")
             assert nuevo is None or float(nuevo["umbral_utilizado"]) == 1.0
-            assert nuevo is None or nuevo["detalle"]["nodos_afectados"] < antes["presion_baja"]["detalle"]["nodos_afectados"]
+            assert (
+                nuevo is None
+                or nuevo["detalle"]["nodos_afectados"] < antes["presion_baja"]["detalle"]["nodos_afectados"]
+            )
         finally:
-            db.execute(text("UPDATE audit_rules SET valor_min = :v, version = :ver WHERE codigo = :c"),
-                       {"v": original["valor_min"], "ver": original["version"], "c": codigo})
+            db.execute(
+                text("UPDATE audit_rules SET valor_min = :v, version = :ver WHERE codigo = :c"),
+                {"v": original["valor_min"], "ver": original["version"], "c": codigo},
+            )
             db.commit()
             simulate_municipio("cerete")
 
@@ -170,23 +200,37 @@ class TestAlertasSimulacion:
 
         class _Cur:
             rowcount = 0
-            def __init__(self): self.sql = []
-            def execute(self, q, p=None): self.sql.append(q)
-            def fetchall(self): return [("J1", 2.0, 3.0)]
-            def close(self): pass
+
+            def __init__(self):
+                self.sql = []
+
+            def execute(self, q, p=None):
+                self.sql.append(q)
+
+            def fetchall(self):
+                return [("J1", 2.0, 3.0)]
+
+            def close(self):
+                pass
 
         class _Conn:
-            def __init__(self): self.c = _Cur()
-            def cursor(self): return self.c
-            def commit(self): pass
+            def __init__(self):
+                self.c = _Cur()
+
+            def cursor(self):
+                return self.c
+
+            def commit(self):
+                pass
 
         conn = _Conn()
         sin = {"valor": None, "regla": None, "nota": "sin población", "estado": None}
-        n = check_alertas(conn, 1, datetime.now(timezone.utc), umbrales={"minima": sin, "maxima": sin})
+        n = check_alertas(conn, 1, datetime.now(UTC), umbrales={"minima": sin, "maxima": sin})
         assert n == 0 and not any("INSERT" in q for q in conn.c.sql)
 
 
 # ── 3. IA solo sobre telemetría real ────────────────────────────────────────
+
 
 @pytest.fixture
 def sensor_sintetico():
@@ -197,32 +241,52 @@ def sensor_sintetico():
     global SENSOR
     with SessionLocal() as s:
         red_id = _red(s, "san_carlos")["id"]
-        SENSOR = s.execute(text("SELECT id FROM nodos WHERE municipio_id = :r AND tipo = 'junction' ORDER BY id LIMIT 1"),
-                           {"r": red_id}).scalar()
-        assert not s.execute(text("SELECT 1 FROM telemetria_promedios WHERE municipio_id = :r AND nodo_id = :n"),
-                             {"r": red_id, "n": SENSOR}).first(), "el nodo de prueba ya tiene telemetría"
+        SENSOR = s.execute(
+            text("SELECT id FROM nodos WHERE municipio_id = :r AND tipo = 'junction' ORDER BY id LIMIT 1"),
+            {"r": red_id},
+        ).scalar()
+        assert not s.execute(
+            text("SELECT 1 FROM telemetria_promedios WHERE municipio_id = :r AND nodo_id = :n"),
+            {"r": red_id, "n": SENSOR},
+        ).first(), "el nodo de prueba ya tiene telemetría"
 
     def cargar(valores):
-        ahora = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+        ahora = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
         n = len(valores)
         with SessionLocal() as s:
-            s.execute(text("DELETE FROM telemetria_promedios WHERE municipio_id = :r AND nodo_id = :n"),
-                      {"r": red_id, "n": SENSOR})
-            s.execute(text("""
+            s.execute(
+                text("DELETE FROM telemetria_promedios WHERE municipio_id = :r AND nodo_id = :n"),
+                {"r": red_id, "n": SENSOR},
+            )
+            s.execute(
+                text("""
                 INSERT INTO telemetria_promedios (municipio_id, nodo_id, ventana_inicio, ventana_fin, tipo_sensor,
                                                   valor_prom, valor_min, valor_max, muestras)
                 VALUES (:r, :n, :ini, :fin, 'presion', :v, :v, :v, 12)"""),
-                [{"r": red_id, "n": SENSOR, "ini": ahora - timedelta(hours=n - 1 - i),
-                  "fin": ahora - timedelta(hours=n - 2 - i), "v": float(v)} for i, v in enumerate(valores)])
+                [
+                    {
+                        "r": red_id,
+                        "n": SENSOR,
+                        "ini": ahora - timedelta(hours=n - 1 - i),
+                        "fin": ahora - timedelta(hours=n - 2 - i),
+                        "v": float(v),
+                    }
+                    for i, v in enumerate(valores)
+                ],
+            )
             s.commit()
         return red_id
 
     yield cargar
     with SessionLocal() as s:
-        s.execute(text("DELETE FROM telemetria_promedios WHERE municipio_id = :r AND nodo_id = :n"),
-                  {"r": red_id, "n": SENSOR})
-        s.execute(text("DELETE FROM alertas WHERE municipio_id = :r AND nodo_id = :n AND origen = 'ia_telemetria'"),
-                  {"r": red_id, "n": SENSOR})
+        s.execute(
+            text("DELETE FROM telemetria_promedios WHERE municipio_id = :r AND nodo_id = :n"),
+            {"r": red_id, "n": SENSOR},
+        )
+        s.execute(
+            text("DELETE FROM alertas WHERE municipio_id = :r AND nodo_id = :n AND origen = 'ia_telemetria'"),
+            {"r": red_id, "n": SENSOR},
+        )
         s.commit()
 
 
@@ -238,8 +302,12 @@ class TestIASoloTelemetria:
     def test_red_sin_telemetria_no_produce_alertas_de_ia(self, db, client, admin_token):
         from api.tasks.ai_tasks import detectar_anomalias_stumpy
 
-        con_datos = {r[0] for r in db.execute(text(
-            "SELECT DISTINCT municipio_id FROM telemetria_promedios WHERE tipo_sensor = 'presion'"))}
+        con_datos = {
+            r[0]
+            for r in db.execute(
+                text("SELECT DISTINCT municipio_id FROM telemetria_promedios WHERE tipo_sensor = 'presion'")
+            )
+        }
         antes = db.execute(text("SELECT COUNT(*) FROM alertas WHERE origen = 'ia_telemetria'")).scalar()
         res = detectar_anomalias_stumpy()
         assert res["estado"] == "completado"
@@ -253,8 +321,11 @@ class TestIASoloTelemetria:
         e = client.get(f"/api/v1/ia/estado?red_id={red}", headers={"Authorization": f"Bearer {admin_token}"})
         assert e.status_code == 200
         if red not in con_datos:
-            assert e.json()["deteccion"] == {**e.json()["deteccion"], "disponible": False,
-                                             "mensaje": "Sin datos de sensores: la detección requiere telemetría real"}
+            assert e.json()["deteccion"] == {
+                **e.json()["deteccion"],
+                "disponible": False,
+                "mensaje": "Sin datos de sensores: la detección requiere telemetría real",
+            }
 
     def test_estado_ia_exige_sesion_y_red_existente(self, client, admin_token):
         assert client.get("/api/v1/ia/estado?red_id=1").status_code == 401
@@ -265,8 +336,10 @@ class TestIASoloTelemetria:
         from api.tasks.ai_tasks import entrenar_nhits
 
         red = _red(db, "cerete")["id"]
-        r = client.get(f"/api/v1/kpis/prediccion_demanda?nodos=J-1&red_id={red}",
-                       headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get(
+            f"/api/v1/kpis/prediccion_demanda?nodos=J-1&red_id={red}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
         assert r.status_code == 200 and r.json()["sin_telemetria"] is True
         assert r.json()["predicciones"] == [] and "telemetría real" in r.json()["mensaje"]
         if not db.execute(text("SELECT 1 FROM telemetria_promedios WHERE tipo_sensor = 'caudal' LIMIT 1")).first():
@@ -284,7 +357,12 @@ class TestIASoloTelemetria:
         res = next(r for r in detectar_anomalias_stumpy()["redes"] if r["red_id"] == red)
         assert res["estado"] == "evaluada" and res["sensores"] >= 1
         with SessionLocal() as s:
-            assert s.execute(text("SELECT COUNT(*) FROM alertas WHERE nodo_id = :n AND origen = 'ia_telemetria'"), {"n": SENSOR}).scalar() == 0
+            assert (
+                s.execute(
+                    text("SELECT COUNT(*) FROM alertas WHERE nodo_id = :n AND origen = 'ia_telemetria'"), {"n": SENSOR}
+                ).scalar()
+                == 0
+            )
 
     def test_caida_en_telemetria_genera_alerta_con_evidencia(self, sensor_sintetico):
         from api.tasks.ai_tasks import detectar_anomalias_stumpy
@@ -292,8 +370,14 @@ class TestIASoloTelemetria:
         red = sensor_sintetico(_serie(seed=2, caida=12))
         detectar_anomalias_stumpy()
         with SessionLocal() as s:
-            filas = s.execute(text("SELECT tipo, origen, detalle FROM alertas WHERE nodo_id = :n AND origen = 'ia_telemetria'"),
-                              {"n": SENSOR}).mappings().all()
+            filas = (
+                s.execute(
+                    text("SELECT tipo, origen, detalle FROM alertas WHERE nodo_id = :n AND origen = 'ia_telemetria'"),
+                    {"n": SENSOR},
+                )
+                .mappings()
+                .all()
+            )
             minimo = ServicioNormativo(s).umbrales_presion_red(red)["minima"]
         assert len(filas) == 1 and filas[0]["origen"] == "ia_telemetria"
         d = filas[0]["detalle"]
@@ -302,37 +386,49 @@ class TestIASoloTelemetria:
         # La segunda pasada no duplica
         detectar_anomalias_stumpy()
         with SessionLocal() as s:
-            assert s.execute(text("SELECT COUNT(*) FROM alertas WHERE nodo_id = :n AND origen = 'ia_telemetria'"), {"n": SENSOR}).scalar() == 1
+            assert (
+                s.execute(
+                    text("SELECT COUNT(*) FROM alertas WHERE nodo_id = :n AND origen = 'ia_telemetria'"), {"n": SENSOR}
+                ).scalar()
+                == 1
+            )
 
     @pytest.mark.parametrize("seed", range(10))
     def test_discordia_sintetica(self, seed):
         from api.tasks.ai_tasks import evaluar_discordia
+
         assert evaluar_discordia(_serie(seed)) is None
         assert evaluar_discordia(_serie(seed, caida=12)) is not None
 
     def test_serie_corta_no_se_evalua(self):
         from api.tasks.ai_tasks import evaluar_discordia
+
         assert evaluar_discordia(_serie()[:48]) is None
 
 
 # ── 4. Histórico rotulado y datos honestos ──────────────────────────────────
 
+
 class TestHistoricoYResumen:
     def test_alertas_de_ia_sobre_simulacion_inactivas(self, db):
-        assert db.execute(text(
-            "SELECT COUNT(*) FROM alertas WHERE origen = 'ia_sobre_simulacion' AND activa")).scalar() == 0
+        assert (
+            db.execute(text("SELECT COUNT(*) FROM alertas WHERE origen = 'ia_sobre_simulacion' AND activa")).scalar()
+            == 0
+        )
         assert db.execute(text("SELECT COUNT(*) FROM alertas WHERE origen IS NULL")).scalar() == 0
 
     def test_listado_filtra_por_origen(self, client, admin_token):
-        r = client.get("/api/v1/alertas/?origen=simulacion&limit=200",
-                       headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get(
+            "/api/v1/alertas/?origen=simulacion&limit=200", headers={"Authorization": f"Bearer {admin_token}"}
+        )
         assert r.status_code == 200
         assert all(a["origen"] == "simulacion" for a in r.json()["alertas"])
 
     def test_resumen_sin_desglose_inventado(self, client, admin_token, db):
         red = _red(db, "cerete")["id"]
-        r = client.get(f"/api/v1/overview/dashboard?municipio_id={red}",
-                       headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get(
+            f"/api/v1/overview/dashboard?municipio_id={red}", headers={"Authorization": f"Bearer {admin_token}"}
+        )
         assert r.status_code == 200
         ia = r.json()["ia"]
         if not ia["deteccion_disponible"]:
@@ -347,8 +443,9 @@ class TestHistoricoYResumen:
 class TestUmbralesDelMapa:
     def test_umbrales_presion_de_la_red_salen_de_audit_rules(self, client, admin_token, db):
         red = _red(db, "cerete")
-        r = client.get(f"/api/v1/red/umbrales-presion?red_id={red['id']}",
-                       headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get(
+            f"/api/v1/red/umbrales-presion?red_id={red['id']}", headers={"Authorization": f"Bearer {admin_token}"}
+        )
         assert r.status_code == 200
         esperado = ServicioNormativo(db).umbrales_presion_red(red["id"])
         assert r.json()["minima"]["valor"] == esperado["minima"]["valor"]

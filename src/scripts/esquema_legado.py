@@ -17,12 +17,13 @@ Este módulo se conserva para tres cosas, y nada más:
 No se agregan archivos nuevos aquí: toda migración nueva es una revisión de
 Alembic (regla de la sección 1.1 del plan).
 """
+
 from __future__ import annotations
 
 import hashlib
 import logging
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
@@ -37,7 +38,7 @@ DIR_LEGADO = RAIZ / "sql" / "legacy"
 # 006_fix_nodos_scope_por_municipio.sql (la llave compuesta ya está en schema),
 # 010_bi_materialized_views.sql (errores previos) y 011_bi_readonly_user.sql
 # (crea un rol con contraseña fija). Ver sql/legacy/README.md.
-ORDEN_SQL: List[str] = [
+ORDEN_SQL: list[str] = [
     "schema.sql",
     "013_usuarios_formal.sql",
     "003_calibracion_tables.sql",
@@ -79,11 +80,13 @@ MARCAS_ESQUEMA_ACTUAL = (
 
 def _ejecutar_archivo(conn: Connection, contenido: str) -> None:
     """DDL completo de un archivo, por el cursor del driver y sin parámetros (los '%' y ':' son literales)."""
-    with conn.connection.driver_connection.cursor() as cur:
+    driver = conn.connection.driver_connection
+    assert driver is not None, "conexión del driver no disponible"
+    with driver.cursor() as cur:
         cur.execute(contenido)
 
 
-def aplicar_cadena(engine: Engine, carpeta: Optional[Path] = None) -> None:
+def aplicar_cadena(engine: Engine, carpeta: Path | None = None) -> None:
     """Aplica la cadena completa sobre una base vacía (base de referencia para comparar)."""
     carpeta = carpeta or DIR_LEGADO
     for nombre in ORDEN_SQL:
@@ -103,14 +106,14 @@ def es_base_legada(conn: Connection) -> bool:
     return tiene_esquema(conn) and all(conn.execute(text(q)).scalar() for q in MARCAS_ESQUEMA_ACTUAL)
 
 
-def archivos_registrados(conn: Connection) -> List[str]:
+def archivos_registrados(conn: Connection) -> list[str]:
     """Archivos legados registrados por el `init` anterior a F9 (`migraciones_sql`), si existe."""
     if not conn.execute(text("SELECT to_regclass('public.migraciones_sql') IS NOT NULL")).scalar():
         return []
     return [r[0] for r in conn.execute(text("SELECT archivo FROM migraciones_sql"))]
 
 
-def completar_base_legada(engine: Engine, carpeta: Optional[Path] = None) -> List[str]:
+def completar_base_legada(engine: Engine, carpeta: Path | None = None) -> list[str]:
     """
     Aplica los archivos legados que le faltan a una base instalada con el `init`
     anterior a F9 (registrados en `migraciones_sql`), para dejarla en el estado
@@ -124,7 +127,7 @@ def completar_base_legada(engine: Engine, carpeta: Optional[Path] = None) -> Lis
         ya = set(archivos_registrados(conn))
     if not ya:
         return []
-    aplicados: List[str] = []
+    aplicados: list[str] = []
     for nombre in ORDEN_SQL:
         if nombre in ya:
             continue
@@ -140,7 +143,7 @@ def completar_base_legada(engine: Engine, carpeta: Optional[Path] = None) -> Lis
     return aplicados
 
 
-def migraciones_conocidas() -> List[str]:
+def migraciones_conocidas() -> list[str]:
     """Nombres de la cadena (para validar respaldos anteriores a F9)."""
     return list(ORDEN_SQL)
 

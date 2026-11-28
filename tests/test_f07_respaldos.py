@@ -14,6 +14,7 @@ Cubre lo que se puede probar sin Docker:
 La restauración completa en un compose desechable (el "Hecho cuando") la
 hace scripts/prueba_restauracion.sh, en CI y en el registro de la fase.
 """
+
 import hashlib
 import json
 import os
@@ -36,11 +37,13 @@ SCRIPTS = ["respaldo.sh", "restore.sh", "prueba_restauracion.sh", "lib_respaldo.
 
 
 def _bash(codigo: str, env=None):
-    return subprocess.run(["bash", "-c", codigo], cwd=RAIZ, capture_output=True, text=True,
-                          env={**os.environ, **(env or {})}, timeout=60)
+    return subprocess.run(
+        ["bash", "-c", codigo], cwd=RAIZ, capture_output=True, text=True, env={**os.environ, **(env or {})}, timeout=60
+    )
 
 
 # ───────────────────────────── Scripts del host ─────────────────────────────
+
 
 class TestScripts:
     @pytest.mark.parametrize("nombre", SCRIPTS)
@@ -64,20 +67,26 @@ class TestScripts:
     def test_carpetas_iguales_en_bash_y_python(self):
         s = (RAIZ / "scripts" / "lib_respaldo.sh").read_text(encoding="utf-8")
         linea = next(x for x in s.splitlines() if x.startswith("CARPETAS=("))
-        assert tuple(linea[len("CARPETAS=("):-1].split()) == respaldo.CARPETAS_RESPALDADAS
+        assert tuple(linea[len("CARPETAS=(") : -1].split()) == respaldo.CARPETAS_RESPALDADAS
 
     def test_carpetas_respaldadas_son_los_volumenes_del_compose(self):
         compose = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8"))
         montajes = {v.split(":")[1]: v.split(":")[0] for v in compose["services"]["api"]["volumes"]}
         assert {montajes[f"/app/{c}"] for c in respaldo.CARPETAS_RESPALDADAS} == {
-            "epanet_modelos", "epanet_calibrados", "epanet_auditoria", "reportes_pdf"}
+            "epanet_modelos",
+            "epanet_calibrados",
+            "epanet_auditoria",
+            "reportes_pdf",
+        }
 
     def test_override_del_simulacro_quita_los_puertos(self):
         class Cargador(yaml.SafeLoader):
             pass
+
         Cargador.add_constructor("!reset", lambda loader, nodo: "RESET")
-        override = yaml.load((RAIZ / "scripts" / "compose.prueba-restauracion.yml").read_text(encoding="utf-8"),
-                             Loader=Cargador)
+        override = yaml.load(
+            (RAIZ / "scripts" / "compose.prueba-restauracion.yml").read_text(encoding="utf-8"), Loader=Cargador
+        )
         prod = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8"))
         con_puertos = {s for s, d in prod["services"].items() if d.get("ports") and s != "caddy"}
         assert con_puertos <= set(override["services"])
@@ -96,8 +105,10 @@ class TestConfiguracionRespaldo:
 
     @pytest.mark.skipif(shutil.which("age") is None, reason="requiere age")
     def test_exige_cifrado_salvo_que_se_desactive_a_proposito(self):
-        r = _bash("scripts/respaldo.sh", {"RESPALDO_AGE_DESTINATARIOS": "", "RESPALDO_SIN_CIFRAR": "0",
-                                          "RESPALDO_AGE_DESTINATARIOS_ARCHIVO": ""})
+        r = _bash(
+            "scripts/respaldo.sh",
+            {"RESPALDO_AGE_DESTINATARIOS": "", "RESPALDO_SIN_CIFRAR": "0", "RESPALDO_AGE_DESTINATARIOS_ARCHIVO": ""},
+        )
         assert r.returncode != 0 and "RESPALDO_AGE_DESTINATARIOS" in r.stderr
 
     def test_restore_rechaza_un_nombre_que_no_es_un_respaldo(self, tmp_path):
@@ -109,8 +120,10 @@ class TestConfiguracionRespaldo:
 
 class TestLibreria:
     def test_fecha_del_nombre(self):
-        r = _bash(". scripts/lib_respaldo.sh; epoch_de_nombre /x/aquality_20261123T020304Z.tar.age; "
-                  "epoch_de_nombre otra_cosa.tar || echo no")
+        r = _bash(
+            ". scripts/lib_respaldo.sh; epoch_de_nombre /x/aquality_20261123T020304Z.tar.age; "
+            "epoch_de_nombre otra_cosa.tar || echo no"
+        )
         assert r.stdout.split() == ["1795399384", "no"]
 
     def test_env_solo_variables_de_respaldo_y_el_entorno_manda(self, tmp_path):
@@ -118,15 +131,19 @@ class TestLibreria:
         marca = tmp_path / "ejecutado"
         env_file.write_text(
             f"POSTGRES_PASSWORD=secreta\nRESPALDO_DESTINO=local:/desde/env\n"
-            f"RESPALDO_RETENCION_DIAS='9'\nRESPALDO_X=$(touch {marca})\nAWS_DEFAULT_REGION=eu-west-1\n")
-        r = _bash(f". scripts/lib_respaldo.sh; cargar_config {env_file}; "
-                  "echo \"$RESPALDO_DESTINO|$RESPALDO_RETENCION_DIAS|${POSTGRES_PASSWORD:-}|$AWS_DEFAULT_REGION\"",
-                  {"RESPALDO_DESTINO": "local:/desde/entorno", "POSTGRES_PASSWORD": ""})
+            f"RESPALDO_RETENCION_DIAS='9'\nRESPALDO_X=$(touch {marca})\nAWS_DEFAULT_REGION=eu-west-1\n"
+        )
+        r = _bash(
+            f". scripts/lib_respaldo.sh; cargar_config {env_file}; "
+            'echo "$RESPALDO_DESTINO|$RESPALDO_RETENCION_DIAS|${POSTGRES_PASSWORD:-}|$AWS_DEFAULT_REGION"',
+            {"RESPALDO_DESTINO": "local:/desde/entorno", "POSTGRES_PASSWORD": ""},
+        )
         assert r.stdout.strip() == "local:/desde/entorno|9||eu-west-1"
         assert not marca.exists()  # el .env no se ejecuta como código
 
 
 # ───────────────────────────── scripts.respaldo sobre la base ─────────────────────────────
+
 
 def _sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
@@ -138,17 +155,22 @@ def dictamen(db, tmp_path):
     pdf = tmp_path / "dictamen_run.pdf"
     pdf.write_bytes(b"%PDF-1.4 dictamen F7 " + uuid.uuid4().bytes)
     huella = _sha(uuid.uuid4().bytes)
-    pid = db.execute(text("""
+    pid = db.execute(
+        text("""
         INSERT INTO audit_projects (nombre, tipo, poblacion_diseno, archivo_nombre, archivo_sha256,
                                     archivo_ruta, crs_origen, crs_detectado, diagnostico, geojson_red, estado)
         VALUES ('F7 respaldo', 'diseno_nuevo', 1000, 'p.inp', repeat('0', 64), '', 'EPSG:9377', TRUE,
                 CAST('{}' AS jsonb), CAST('{}' AS jsonb), 'auditado')
         RETURNING id
-    """)).scalar()
-    run_id = db.execute(text("""
+    """)
+    ).scalar()
+    run_id = db.execute(
+        text("""
         INSERT INTO audit_runs (project_id, estado, veredicto, huella_sha256, pdf_ruta, pdf_sha256, completado_en)
         VALUES (:p, 'completado', 'APROBADO', :h, :r, :s, NOW()) RETURNING id
-    """), {"p": pid, "h": huella, "r": str(pdf), "s": _sha(pdf.read_bytes())}).scalar()
+    """),
+        {"p": pid, "h": huella, "r": str(pdf), "s": _sha(pdf.read_bytes())},
+    ).scalar()
     db.commit()
     yield {"run_id": run_id, "huella": huella, "pdf": pdf, "pdf_sha256": _sha(pdf.read_bytes())}
     db.rollback()
@@ -164,6 +186,7 @@ class TestManifiestoYVerificacion:
         assert m["conteos"]["audit_runs"] >= 1
         # F9: la revisión de Alembic; `migraciones` solo en bases de antes de F9
         from scripts.migraciones import revision_head
+
         assert m["alembic_version"] == revision_head()
         assert isinstance(m["migraciones"], list)
         json.dumps(m, default=str)  # serializable
@@ -208,6 +231,7 @@ class TestManifiestoYVerificacion:
         def publica(url_api, huella):
             r = client.get(f"/api/v1/auditoria/verificar/{huella}")
             return {"status": r.status_code, **(r.json() if r.status_code == 200 else {})}
+
         monkeypatch.setattr(respaldo, "_verificar_publica", publica)
         m = respaldo.manifiesto()
         m["dictamenes"] = [d for d in m["dictamenes"] if d["run_id"] == dictamen["run_id"]]
@@ -227,10 +251,13 @@ class TestPostRestauracion:
 
         mia, ajena = f"f07-{uuid.uuid4()}", f"f07-ajena-{uuid.uuid4()}"
         mid = db.execute(text("SELECT id FROM municipios WHERE codigo='cerete'")).scalar()
-        cal = db.execute(text("""
+        cal = db.execute(
+            text("""
             INSERT INTO calibraciones (municipio_id, periodo_mes, periodo_ano, estado, task_id)
             VALUES (:m, 3, 2026, 'ejecutando', :t) RETURNING id
-        """), {"m": mid, "t": mia}).scalar()
+        """),
+            {"m": mid, "t": mia},
+        ).scalar()
         tareas.registrar(db, mia, "api.tasks.calibration.run_calibration_pipeline", "calibracion", cal, mid)
         tareas.registrar(db, ajena, "api.tasks.calibration.run_calibration_pipeline", "calibracion", 0, mid)
         db.commit()
@@ -242,18 +269,23 @@ class TestPostRestauracion:
             assert fila[0] == "FAILED"
             assert "aquality_20261123T020000Z" in fila[1] and "vuelva a lanzarla" in fila[1]
             assert db.execute(text("SELECT estado FROM calibraciones WHERE id=:c"), {"c": cal}).scalar() == "error"
-            assert db.execute(text("SELECT estado FROM tareas_async WHERE id=:t"),
-                              {"t": ajena}).scalar() == "PENDIENTE"
-            reg = db.execute(text("""
+            assert db.execute(text("SELECT estado FROM tareas_async WHERE id=:t"), {"t": ajena}).scalar() == "PENDIENTE"
+            reg = db.execute(
+                text("""
                 SELECT detalle FROM bitacora_accesos
                  WHERE accion = 'restauracion_respaldo' AND recurso = 'aquality_20261123T020000Z'
                  ORDER BY id DESC LIMIT 1
-            """)).scalar()
+            """)
+            ).scalar()
             assert reg["cerradas"]["tareas_async"] == 1
         finally:
             db.rollback()
             db.execute(text("DELETE FROM tareas_async WHERE id IN (:a, :b)"), {"a": mia, "b": ajena})
             db.execute(text("DELETE FROM calibraciones WHERE id = :c"), {"c": cal})
-            db.execute(text("DELETE FROM bitacora_accesos WHERE accion = 'restauracion_respaldo' "
-                            "AND recurso = 'aquality_20261123T020000Z'"))
+            db.execute(
+                text(
+                    "DELETE FROM bitacora_accesos WHERE accion = 'restauracion_respaldo' "
+                    "AND recurso = 'aquality_20261123T020000Z'"
+                )
+            )
             db.commit()

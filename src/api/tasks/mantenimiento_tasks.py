@@ -8,9 +8,10 @@ de tiempo sin terminar, con un mensaje que lo dice. Si Celery reentrega el
 mensaje después, ``TareaRastreada`` lo reintenta y el registro vuelve a
 avanzar; si se agotan las reentregas, queda en error de forma explícita.
 """
+
 import logging
+from collections.abc import Iterable
 from datetime import datetime
-from typing import Dict, Iterable, Optional
 
 from celery import shared_task
 from sqlalchemy import text
@@ -27,12 +28,13 @@ TAREA_ESCENARIO = "api.tasks.scenarios.run_scenario_simulation"
 
 
 def _mensaje(segundos: int) -> str:
-    return (f"Sin respuesta del worker durante más de {segundos} s (2× el límite de la tarea): "
-            f"se marcó como error. Si el worker se reinicia, la tarea se reintenta.")
+    return (
+        f"Sin respuesta del worker durante más de {segundos} s (2× el límite de la tarea): "
+        f"se marcó como error. Si el worker se reinicia, la tarea se reintenta."
+    )
 
 
-def limpiar(ahora: Optional[datetime] = None,
-            ambito: Optional[Dict[str, Iterable]] = None) -> Dict[str, int]:
+def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = None) -> dict[str, int]:
     """
     Marca error en los registros vencidos. ``ahora`` permite fijar el reloj en
     pruebas; por defecto es la hora de la base.
@@ -60,7 +62,9 @@ def limpiar(ahora: Optional[datetime] = None,
 
     with engine.begin() as conn:
         # 1. tareas_async: cada fila con su propio límite (guardado al encolar)
-        vencidas = conn.execute(text(f"""
+        vencidas = (
+            conn.execute(
+                text(f"""
             UPDATE tareas_async
                SET estado = 'FAILED',
                    error = 'Sin respuesta del worker durante más de ' || (2 * COALESCE(limite_s, :lim_def))
@@ -72,41 +76,62 @@ def limpiar(ahora: Optional[datetime] = None,
                AND COALESCE(iniciado_en, creado_en)
                    < {reloj} - make_interval(secs => 2 * COALESCE(limite_s, :lim_def))
          RETURNING id, tipo_tarea, referencia_id, error
-        """), {**params, "lim_def": lim_def}).mappings().all()
+        """),
+                {**params, "lim_def": lim_def},
+            )
+            .mappings()
+            .all()
+        )
         conteo["tareas_async"] = len(vencidas)
         for v in vencidas:
             marcar_dominio_error(conn, v["id"], v["error"])
             if v["tipo_tarea"] == "escenario":
-                conteo["escenarios"] += conn.execute(text("""
+                conteo["escenarios"] += conn.execute(
+                    text("""
                     UPDATE escenarios SET estado = 'error', notas_resultado = :e
                      WHERE id = :id AND estado = 'simulando'
-                """), {"id": v["referencia_id"], "e": v["error"]}).rowcount
+                """),
+                    {"id": v["referencia_id"], "e": v["error"]},
+                ).rowcount
 
         # 2. audit_runs sin fila en tareas_async (anteriores a F3) o ya vencidos
-        proyectos = conn.execute(text(f"""
+        proyectos = (
+            conn.execute(
+                text(f"""
             UPDATE audit_runs
                SET estado = 'error', error = :e, completado_en = NOW()
              WHERE estado IN ('pendiente', 'ejecutando')
                AND (:todo OR id = ANY(CAST(:ids_runs AS int[])))
                AND iniciado_en < {reloj} - make_interval(secs => :s)
          RETURNING project_id
-        """), {**params, "s": 2 * lim_aud, "e": _mensaje(2 * lim_aud)}).scalars().all()
+        """),
+                {**params, "s": 2 * lim_aud, "e": _mensaje(2 * lim_aud)},
+            )
+            .scalars()
+            .all()
+        )
         conteo["audit_runs"] = len(proyectos)
         if proyectos:
-            conn.execute(text("""
+            conn.execute(
+                text("""
                 UPDATE audit_projects p SET estado = 'error'
                  WHERE p.id = ANY(:ids) AND p.estado = 'auditando'
                    AND NOT EXISTS (SELECT 1 FROM audit_runs r
                                     WHERE r.project_id = p.id AND r.estado IN ('pendiente', 'ejecutando'))
-            """), {"ids": list(proyectos)})
+            """),
+                {"ids": list(proyectos)},
+            )
 
         # 3. calibraciones en curso vencidas
-        conteo["calibraciones"] += conn.execute(text(f"""
+        conteo["calibraciones"] += conn.execute(
+            text(f"""
             UPDATE calibraciones SET estado = 'error', completado_en = NOW()
              WHERE estado = 'ejecutando'
                AND (:todo OR id = ANY(CAST(:ids_cal AS int[])))
                AND creado_en < {reloj} - make_interval(secs => :s)
-        """), {**params, "s": 2 * lim_cal}).rowcount
+        """),
+            {**params, "s": 2 * lim_cal},
+        ).rowcount
 
     if any(conteo.values()):
         logger.warning("[LIMPIEZA] Registros colgados marcados como error: %s", conteo)
@@ -114,5 +139,5 @@ def limpiar(ahora: Optional[datetime] = None,
 
 
 @shared_task(name="api.tasks.mantenimiento_tasks.limpiar_tareas_colgadas")
-def limpiar_tareas_colgadas() -> Dict[str, int]:
+def limpiar_tareas_colgadas() -> dict[str, int]:
     return limpiar()

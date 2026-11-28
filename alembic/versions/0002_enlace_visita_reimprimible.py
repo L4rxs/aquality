@@ -15,8 +15,10 @@ Revisión: 0002_enlace_visita_reimprimible
 Anterior: 0001_esquema_base
 Creada: 2026-11-28
 """
-from alembic import op
+
 from sqlalchemy import text
+
+from alembic import op
 
 revision = "0002_enlace_visita_reimprimible"
 down_revision = "0001_esquema_base"
@@ -27,11 +29,13 @@ depends_on = None
 def upgrade() -> None:
     """Agrega la semilla del token a los enlaces de visita."""
     op.execute(text("ALTER TABLE planes_visita_enlaces ADD COLUMN IF NOT EXISTS token_semilla TEXT"))
-    op.execute(text(
-        "COMMENT ON COLUMN planes_visita_enlaces.token_semilla IS "
-        "'Semilla aleatoria (hex) del token: token = HMAC-SHA256(SECRET_KEY, semilla). "
-        "NULL en enlaces anteriores a F10a, que no se pueden reimprimir.'"
-    ))
+    op.execute(
+        text(
+            "COMMENT ON COLUMN planes_visita_enlaces.token_semilla IS "
+            "'Semilla aleatoria (hex) del token: token = HMAC-SHA256(SECRET_KEY, semilla). "
+            "NULL en enlaces anteriores a F10a, que no se pueden reimprimir.'"
+        )
+    )
 
 
 def downgrade() -> None:

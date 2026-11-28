@@ -7,25 +7,25 @@ Dependencias: PyJWT, bcrypt, pydantic
 
 Descripción:
   Funciones criptográficas para autenticación JWT y manejo de contraseñas.
-  
+
   Implementa:
   - Hashing seguro de contraseñas (bcrypt, cost=12)
   - Verificación de contraseñas contra hash almacenado
   - Creación y decodificación de tokens JWT (HS256)
   - Obtención de usuario actual desde token
-  
+
   Patrón de seguridad:
   - SECRET_KEY desde variables de entorno (NUNCA hardcodear)
   - Acceso de 30 min ligado a una sesión en Redis; refresh rotativo (F2)
   - Algoritmo HS256 (estándar industria)
-  
+
   Uso típico en routers:
     from api.core.security import (
         hash_password, verify_password,
         create_access_token, decode_token,
         get_current_user
     )
-    
+
     @router.post("/login")
     def login(form_data: OAuth2PasswordRequestForm = Depends()):
         user = authenticate_user(form_data.username, form_data.password)
@@ -36,31 +36,32 @@ Descripción:
 """
 
 import os
-from datetime import datetime, timedelta, timezone
-from typing import Optional, Dict, Any
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
 import bcrypt
 import jwt
-from jwt import PyJWTError
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, WebSocket, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.orm import Session
+from jwt import PyJWTError
 from sqlalchemy import text
-from api.core.database import SessionLocal
-from api.core import sesiones
 
+from api.core import sesiones
+from api.core.database import SessionLocal
 
 # =============================================================================
 # CONFIGURACIÓN
 # =============================================================================
 
-SECRET_KEY = os.getenv("SECRET_KEY")
+_CLAVE = os.getenv("SECRET_KEY")
 
-if not SECRET_KEY:
+if not _CLAVE:
     raise RuntimeError(
         "SECRET_KEY no encontrada en variables de entorno. "
-        "Agregar al archivo .env con: python -c \"import secrets; print(secrets.token_hex(32))\""
+        'Agregar al archivo .env con: python -c "import secrets; print(secrets.token_hex(32))"'
     )
 
+SECRET_KEY: str = _CLAVE
 ALGORITHM = "HS256"
 
 # Roles que existen en la tabla `roles` (sql/legacy/schema.sql, revisión base de Alembic). Cualquier
@@ -85,6 +86,7 @@ _BCRYPT_MAX_BYTES = 72
 def _pwd_bytes(plain_password: str) -> bytes:
     return plain_password.encode("utf-8")[:_BCRYPT_MAX_BYTES]
 
+
 # Scheme OAuth2 para extraer token del header Authorization: Bearer <token>
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
@@ -93,21 +95,22 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 # FUNCIONES DE PASSWORD (Hashing y Verificación)
 # =============================================================================
 
+
 def hash_password(plain_password: str) -> str:
     """
     Hashea contraseña usando bcrypt (cost=12).
-    
+
     Args:
         plain_password: Contraseña en texto plano del usuario.
-        
+
     Returns:
         str: Hash bcrypt ($2b$12$...60 caracteres aprox).
-        
+
     Example:
         >>> hashed = hash_password("MiPassword123!")
         >>> print(hashed[:10])
         $2b$12$ABC...
-        
+
     Note:
         El hash incluye salt automático (único por contraseña).
         Cost=12 es balance seguridad/rendimiento recomendado para 2025.
@@ -119,18 +122,18 @@ def hash_password(plain_password: str) -> str:
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """
     Verifica contraseña contra hash almacenado.
-    
+
     Args:
         plain_password: Contraseña a verificar (input del usuario).
         hashed_password: Hash almacenado en BD (de columna hashed_password).
-        
+
     Returns:
         bool: True si coincide, False si no.
-        
+
     Security:
         Esta función es resistente a timing attacks (bcrypt implementa esto).
         Siempre retorna True/False, nunca lance excepciones por seguridad.
-        
+
     Example:
         >>> if verify_password("input", stored_hash):
         ...     print("Acceso concedido")
@@ -148,70 +151,71 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 # FUNCIONES JWT (Token Creation y Decoding)
 # =============================================================================
 
-def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta] = None) -> str:
+
+def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = None) -> str:
     """
     Crea token JWT con expiración.
-    
+
     Args:
         data: Payload a codificar (dict con claims como sub, rol_id, etc.).
         expires_delta: Tiempo hasta expiración (default: ACCESS_TOKEN_MINUTOS, 30 min).
-        
+
     Returns:
         str: Token JWT codificado (string largo ~300+ caracteres).
-        
+
     Structure del token:
         Header: {"alg": "HS256", "typ": "JWT"}
         Payload: {"sub": username, "rol_id": 1, "exp": timestamp, "iat": timestamp}
         Signature: HMAC-SHA256 del header+payload con SECRET_KEY
-        
+
     Example:
         >>> token = create_access_token({"sub": "admin", "rol_id": 1})
         >>> print(len(token))
         347  # longitud típica
-        
+
     Note:
         El token expira en 30 minutos por defecto. Para que la API lo acepte
         además debe llevar el `sid` de una sesión viva en Redis: usar
         `emitir_tokens()`, que crea la sesión.
     """
     to_encode = data.copy()
-    
+
     # Calcular fecha expiración
     if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
+        expire = datetime.now(UTC) + expires_delta
     else:
-        expire = datetime.now(timezone.utc) + timedelta(minutes=sesiones.ACCESO_MINUTOS)
-    
+        expire = datetime.now(UTC) + timedelta(minutes=sesiones.ACCESO_MINUTOS)
+
     # Agregar claims estándar JWT
-    to_encode.update({"exp": expire, "iat": datetime.now(timezone.utc)})
-    
+    to_encode.update({"exp": expire, "iat": datetime.now(UTC)})
+
     # Codificar token
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    
+
     return encoded_jwt
 
 
-def decode_token(token: str) -> Dict[str, Any]:
+def decode_token(token: str) -> dict[str, Any]:
     """
     Decodifica y valida token JWT.
-    
+
     Args:
         token: Token JWT string (del header Authorization: Bearer xxx).
-        
+
     Returns:
         dict: Payload decodificado con claims (sub, rol_id, exp, iat).
-        
+
     Raises:
         HTTPException: 401 si token inválido, expirado, o corrupto.
                   Incluye header WWW-Authenticate: Bearer para clientes.
-                  
+
     Example:
         >>> try:
         ...     payload = decode_token(token)
         ...     print(payload["sub"])  # username
         ... except HTTPException as e:
         ...     print(e.detail)  # "Token inválido o expirado"
-        
+
     Security:
         Valida: firma (SECRET_KEY), algoritmo (HS256), expiración (exp).
         Si cualquier validación falla → lanza 401 inmediatamente.
@@ -220,73 +224,74 @@ def decode_token(token: str) -> Dict[str, Any]:
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         return payload
-    except PyJWTError:
+    except PyJWTError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token inválido o expirado",
-            headers={"WWW-Authenticate": "Bearer"}
-        )
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
 
 
 # =============================================================================
 # FUNCIÓN DE AUTENTICACIÓN (Usuario + Password → User dict)
 # =============================================================================
 
-def authenticate_user(username: str, password: str) -> Optional[Dict[str, Any]]:
+
+def authenticate_user(username: str, password: str) -> dict[str, Any] | None:
     """
     Autentica usuario por username/password contra BD.
-    
+
     Args:
         username: Username o email del usuario.
         password: Contraseña en texto plano (se hasheará y comparará).
-        
+
     Returns:
         dict: Datos del usuario si credenciales válidas:
               {"id": int, "username": str, "email": str, "rol_id": int, "rol_nombre": str}
         None: Si credenciales incorrectas o usuario inactivo.
-              
+
     Security:
         - Consulta parameterizada (SQL injection safe)
         - Password verificada con timing-safe comparison (bcrypt)
         - Usuario inactivo retorna None (no error específico por seguridad)
-        
+
     Note:
         Esta función NO crea sesión (stateless). Solo verifica credenciales.
         La "sesión" es el token JWT que se crea después con create_access_token().
     """
     with SessionLocal() as db:
         # Buscar usuario por username O email (login flexible)
-        row = db.execute(text("""
-            SELECT u.id, u.username, u.email, u.hashed_password, 
+        row = db.execute(
+            text("""
+            SELECT u.id, u.username, u.email, u.hashed_password,
                    u.rol_id, u.activo, r.nombre as rol_nombre
             FROM usuarios u
             LEFT JOIN roles r ON u.rol_id = r.id
             WHERE u.username = :uname OR u.email = :uname
-        """), {"uname": username}).fetchone()
-        
+        """),
+            {"uname": username},
+        ).fetchone()
+
         # Usuario no existe
         if not row:
             return None
-            
+
         # Usuario inactivo (cuenta deshabilitada)
         if not row.activo:
             return None
-            
+
         # Verificar contraseña
         if not verify_password(password, row.hashed_password):
             return None
-            
+
         # Retornar datos sin password hash (NUNCA exponer en responses)
         return {
             "id": row.id,
             "username": row.username,
             "email": row.email,
             "rol_id": row.rol_id,
-            "rol_nombre": row.rol_nombre
+            "rol_nombre": row.rol_nombre,
         }
-
-
-from fastapi import Request, WebSocket
 
 
 # =============================================================================
@@ -300,7 +305,7 @@ COOKIE_REFRESH = "refresh_token"
 RUTA_COOKIE_REFRESH = "/api/v1/auth"
 
 
-def emitir_tokens(usuario: Dict[str, Any], sid: Optional[str] = None, jti: Optional[str] = None) -> Dict[str, Any]:
+def emitir_tokens(usuario: dict[str, Any], sid: str | None = None, jti: str | None = None) -> dict[str, Any]:
     """
     Crea (o continúa) una sesión y devuelve el token de acceso y el refresh.
 
@@ -309,23 +314,30 @@ def emitir_tokens(usuario: Dict[str, Any], sid: Optional[str] = None, jti: Optio
     """
     if sid is None:
         sid, jti = sesiones.crear_sesion(usuario["id"])
-    ahora = datetime.now(timezone.utc)
-    acceso = create_access_token({
-        "sub": usuario["username"],
-        "rol_id": usuario.get("rol_id"),
-        "user_id": usuario["id"],
-        "sid": sid,
-        "typ": "access",
-    }, expires_delta=timedelta(minutes=sesiones.ACCESO_MINUTOS))
-    refresh = jwt.encode({
-        "sub": usuario["username"],
-        "user_id": usuario["id"],
-        "sid": sid,
-        "jti": jti,
-        "typ": "refresh",
-        "iat": ahora,
-        "exp": ahora + timedelta(seconds=sesiones.REFRESH_SEGUNDOS),
-    }, SECRET_KEY, algorithm=ALGORITHM)
+    ahora = datetime.now(UTC)
+    acceso = create_access_token(
+        {
+            "sub": usuario["username"],
+            "rol_id": usuario.get("rol_id"),
+            "user_id": usuario["id"],
+            "sid": sid,
+            "typ": "access",
+        },
+        expires_delta=timedelta(minutes=sesiones.ACCESO_MINUTOS),
+    )
+    refresh = jwt.encode(
+        {
+            "sub": usuario["username"],
+            "user_id": usuario["id"],
+            "sid": sid,
+            "jti": jti,
+            "typ": "refresh",
+            "iat": ahora,
+            "exp": ahora + timedelta(seconds=sesiones.REFRESH_SEGUNDOS),
+        },
+        SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
     return {
         "access_token": acceso,
         "refresh_token": refresh,
@@ -343,13 +355,13 @@ def _no_autenticado(detalle: str = "Not authenticated") -> HTTPException:
     )
 
 
-def _sin_prefijo(token: Optional[str]) -> Optional[str]:
+def _sin_prefijo(token: str | None) -> str | None:
     if token and token.startswith("Bearer "):
         return token.split(" ", 1)[1]
     return token or None
 
 
-def token_de_request(request: Request) -> Optional[str]:
+def token_de_request(request: Request) -> str | None:
     """Cookie httpOnly primero; el header Authorization queda para scripts y tests."""
     token = _sin_prefijo(request.cookies.get(COOKIE_ACCESO))
     if token:
@@ -360,7 +372,7 @@ def token_de_request(request: Request) -> Optional[str]:
     return None
 
 
-def usuario_desde_token(token: Optional[str]) -> Dict[str, Any]:
+def usuario_desde_token(token: str | None) -> dict[str, Any]:
     """
     Valida un token de acceso: firma, expiración, tipo, sesión viva en Redis
     y usuario activo en la base. Lanza 401 si algo falla.
@@ -371,7 +383,7 @@ def usuario_desde_token(token: Optional[str]) -> Dict[str, Any]:
 
     if payload.get("typ", "access") != "access":
         raise _no_autenticado("Token inválido o expirado")
-    username: str = payload.get("sub")
+    username: str | None = payload.get("sub")
     if not username:
         raise _no_autenticado("Token sin identidad válida (sin claim 'sub')")
 
@@ -384,11 +396,14 @@ def usuario_desde_token(token: Optional[str]) -> Dict[str, Any]:
         raise _no_autenticado("Sesión cerrada o vencida. Inicia sesión de nuevo.")
 
     with SessionLocal() as db:
-        user = db.execute(text("""
+        user = db.execute(
+            text("""
             SELECT id, username, email, rol_id, activo
             FROM usuarios
             WHERE username = :u
-        """), {"u": username}).fetchone()
+        """),
+            {"u": username},
+        ).fetchone()
 
     if not user or not user.activo or user.id != uid_sesion:
         raise _no_autenticado("Usuario inactivo o no existe")
@@ -402,7 +417,7 @@ def usuario_desde_token(token: Optional[str]) -> Dict[str, Any]:
     }
 
 
-async def get_current_user(request: Request) -> Dict[str, Any]:
+async def get_current_user(request: Request) -> dict[str, Any]:
     """
     Usuario autenticado de la petición (cookie httpOnly o Authorization: Bearer).
 
@@ -414,7 +429,7 @@ async def get_current_user(request: Request) -> Dict[str, Any]:
     return usuario_desde_token(token_de_request(request))
 
 
-def usuario_de_websocket(websocket: WebSocket) -> Dict[str, Any]:
+def usuario_de_websocket(websocket: WebSocket) -> dict[str, Any]:
     """
     Usuario de un WebSocket. Solo se lee la cookie httpOnly: un token en la
     query string termina en los logs del proxy y del servidor.
@@ -422,13 +437,16 @@ def usuario_de_websocket(websocket: WebSocket) -> Dict[str, Any]:
     return usuario_desde_token(_sin_prefijo(websocket.cookies.get(COOKIE_ACCESO)))
 
 
-def rol_de_usuario(usuario_id: int) -> Optional[str]:
+def rol_de_usuario(usuario_id: int) -> str | None:
     with SessionLocal() as db:
-        return db.execute(text("""
+        return db.execute(
+            text("""
             SELECT r.nombre FROM roles r
             JOIN usuarios u ON u.rol_id = r.id
             WHERE u.id = :uid
-        """), {"uid": usuario_id}).scalar()
+        """),
+            {"uid": usuario_id},
+        ).scalar()
 
 
 def require_role(allowed_roles: list):
@@ -457,16 +475,15 @@ def require_role(allowed_roles: list):
         rol_nombre = rol_de_usuario(user["id"])
         if not rol_nombre:
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Rol no encontrado para usuario {user['id']}"
+                status_code=status.HTTP_403_FORBIDDEN, detail=f"Rol no encontrado para usuario {user['id']}"
             )
         if rol_nombre not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Acceso denegado. Rol '{rol_nombre}' no autorizado. "
-                      f"Se requieren roles: {allowed_roles}"
+                detail=f"Acceso denegado. Rol '{rol_nombre}' no autorizado. Se requieren roles: {allowed_roles}",
             )
         return {**user, "rol_nombre": rol_nombre}
 
-    role_checker.roles_permitidos = list(allowed_roles)
+    # El test transversal de F2 lee los roles de cada ruta en este atributo
+    setattr(role_checker, "roles_permitidos", list(allowed_roles))  # noqa: B010
     return role_checker

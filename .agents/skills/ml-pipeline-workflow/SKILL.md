@@ -96,7 +96,7 @@ stages = [
     "feature_engineering",
     "model_training",
     "model_validation",
-    "model_deployment"
+    "model_deployment",
 ]
 
 # 2. Configure dependencies

@@ -18,6 +18,7 @@ violación de una regla 'confirmado' es 'incumple'; de una regla
 'pendiente_revision_ingeniero' es 'advertencia'. Las ampliaciones se acoplan a
 una COPIA en memoria de red_activa.inp, que solo se lee.
 """
+
 from __future__ import annotations
 
 import copy
@@ -26,7 +27,6 @@ import json
 import logging
 import os
 import tempfile
-from typing import Dict, List, Optional, Tuple
 
 from api.services.normativo import elegir_presion_minima
 
@@ -37,6 +37,7 @@ SEG = 3600
 
 
 # ─────────────────────────────── utilidades ───────────────────────────────
+
 
 def _correr(wn, horas: float, calidad_edad: bool = False):
     import wntr
@@ -50,16 +51,16 @@ def _correr(wn, horas: float, calidad_edad: bool = False):
         return wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=os.path.join(d, "a"))
 
 
-def _regla(reglas: Dict[str, Dict], codigo: str) -> Optional[Dict]:
+def _regla(reglas: dict[str, dict], codigo: str) -> dict | None:
     r = reglas.get(codigo)
     return r if r and r.get("activo", True) else None
 
 
-def _sev(regla: Dict) -> str:
+def _sev(regla: dict) -> str:
     return "incumple" if regla["estado_confirmacion"] == "confirmado" else "advertencia"
 
 
-def regla_presion_minima(reglas: Dict[str, Dict], poblacion: Optional[int]) -> Optional[Dict]:
+def regla_presion_minima(reglas: dict[str, dict], poblacion: int | None) -> dict | None:
     """Regla del Art. 61 que aplica según la población de diseño (ServicioNormativo, F5)."""
     return elegir_presion_minima(reglas, poblacion)
 
@@ -67,23 +68,32 @@ def regla_presion_minima(reglas: Dict[str, Dict], poblacion: Optional[int]) -> O
 class Ctx:
     """Estado compartido entre escenarios de una ejecución."""
 
-    def __init__(self, reglas: Dict[str, Dict], coords: Dict[str, Tuple[float, float]]):
+    def __init__(self, reglas: dict[str, dict], coords: dict[str, tuple[float, float]]):
         self.reglas = reglas
         self.coords = coords
-        self.hallazgos: List[Dict] = []
-        self.no_evaluadas: Dict[str, str] = {}
+        self.hallazgos: list[dict] = []
+        self.no_evaluadas: dict[str, str] = {}
         self.evaluadas: set = set()
 
     def hallazgo(self, escenario, regla, severidad, tipo, eid, valor, limite, unidad, hora, msg):
         lon, lat = self.coords.get(eid, (None, None))
-        self.hallazgos.append({
-            "escenario": escenario, "regla_codigo": regla["codigo"] if regla else None,
-            "articulo": regla.get("articulo") if regla else None, "severidad": severidad,
-            "elemento_tipo": tipo, "elemento_id": eid,
-            "valor": None if valor is None else round(float(valor), 4),
-            "limite": None if limite is None else round(float(limite), 4),
-            "unidad": unidad, "hora": hora, "mensaje": msg, "lon": lon, "lat": lat,
-        })
+        self.hallazgos.append(
+            {
+                "escenario": escenario,
+                "regla_codigo": regla["codigo"] if regla else None,
+                "articulo": regla.get("articulo") if regla else None,
+                "severidad": severidad,
+                "elemento_tipo": tipo,
+                "elemento_id": eid,
+                "valor": None if valor is None else round(float(valor), 4),
+                "limite": None if limite is None else round(float(limite), 4),
+                "unidad": unidad,
+                "hora": hora,
+                "mensaje": msg,
+                "lon": lon,
+                "lat": lat,
+            }
+        )
 
     def no_evaluada(self, codigo: str, motivo: str):
         self.no_evaluadas.setdefault(codigo, motivo)
@@ -91,23 +101,25 @@ class Ctx:
 
 # ─────────────────────────────── modelo a auditar ─────────────────────────
 
-def modelo_acoplado(wn_existente, wn_proyecto, empalmes: List[Dict]):
+
+def modelo_acoplado(wn_existente, wn_proyecto, empalmes: list[dict]):
     """
     Copia de la red existente + elementos del proyecto con IDs cortos
     (EPANET admite 31 caracteres) y tuberías de empalme. Devuelve
     (wn, mapa_proyecto{id_original: id_modelo}, supuestos).
     """
     wn = copy.deepcopy(wn_existente)
-    mapa: Dict[str, str] = {}
-    supuestos: List[str] = []
+    mapa: dict[str, str] = {}
+    supuestos: list[str] = []
 
     for k, nombre in enumerate(wn_proyecto.pattern_name_list):
         pat = wn_proyecto.get_pattern(nombre)
         wn.add_pattern(f"PP{k}", list(pat.multipliers))
         mapa[f"pattern:{nombre}"] = f"PP{k}"
     if wn_proyecto.options.time.pattern_timestep != wn.options.time.pattern_timestep:
-        supuestos.append("El paso de los patrones del proyecto difiere del de la red existente; "
-                         "se usó el de la red existente.")
+        supuestos.append(
+            "El paso de los patrones del proyecto difiere del de la red existente; se usó el de la red existente."
+        )
 
     for k, n in enumerate(wn_proyecto.node_name_list):
         nodo = wn_proyecto.get_node(n)
@@ -117,46 +129,64 @@ def modelo_acoplado(wn_existente, wn_proyecto, empalmes: List[Dict]):
             tsl = nodo.demand_timeseries_list
             base = float(tsl[0].base_value) if tsl and len(tsl) else 0.0
             pat = mapa.get(f"pattern:{tsl[0].pattern_name}") if tsl and len(tsl) and tsl[0].pattern_name else None
-            wn.add_junction(nid, base_demand=base, demand_pattern=pat, elevation=nodo.elevation,
-                            coordinates=nodo.coordinates)
+            wn.add_junction(
+                nid, base_demand=base, demand_pattern=pat, elevation=nodo.elevation, coordinates=nodo.coordinates
+            )
         elif nodo.node_type == "Reservoir":
             wn.add_reservoir(nid, base_head=nodo.base_head, coordinates=nodo.coordinates)
         elif nodo.node_type == "Tank":
-            wn.add_tank(nid, elevation=nodo.elevation, init_level=nodo.init_level, min_level=nodo.min_level,
-                        max_level=nodo.max_level, diameter=nodo.diameter, min_vol=nodo.min_vol,
-                        coordinates=nodo.coordinates)
+            wn.add_tank(
+                nid,
+                elevation=nodo.elevation,
+                init_level=nodo.init_level,
+                min_level=nodo.min_level,
+                max_level=nodo.max_level,
+                diameter=nodo.diameter,
+                min_vol=nodo.min_vol,
+                coordinates=nodo.coordinates,
+            )
 
-    for k, l in enumerate(wn_proyecto.link_name_list):
-        link = wn_proyecto.get_link(l)
+    for k, enl in enumerate(wn_proyecto.link_name_list):
+        link = wn_proyecto.get_link(enl)
         if link.link_type != "Pipe":
-            raise ValueError(
-                f"El acople con la red existente aún no admite {link.link_type} ({l}); solo tuberías")
+            raise ValueError(f"El acople con la red existente aún no admite {link.link_type} ({enl}); solo tuberías")
         lid = f"PL{k}"
-        mapa[l] = lid
-        wn.add_pipe(lid, mapa[link.start_node_name], mapa[link.end_node_name], length=link.length,
-                    diameter=link.diameter, roughness=link.roughness, minor_loss=link.minor_loss,
-                    initial_status=link.initial_status)
+        mapa[enl] = lid
+        wn.add_pipe(
+            lid,
+            mapa[link.start_node_name],
+            mapa[link.end_node_name],
+            length=link.length,
+            diameter=link.diameter,
+            roughness=link.roughness,
+            minor_loss=link.minor_loss,
+            initial_status=link.initial_status,
+        )
 
     for k, e in enumerate([e for e in empalmes if e.get("confirmado")]):
         np_, ne = e["nodo_proyecto"], e["nodo_existente"]
         if ne not in wn.node_name_list:
             raise ValueError(f"El nodo existente {ne} del empalme no está en el modelo activo")
-        incid = [wn_proyecto.get_link(x) for x in wn_proyecto.get_links_for_node(np_)
-                 if wn_proyecto.get_link(x).link_type == "Pipe"]
+        incid = [
+            wn_proyecto.get_link(x)
+            for x in wn_proyecto.get_links_for_node(np_)
+            if wn_proyecto.get_link(x).link_type == "Pipe"
+        ]
         ref = max(incid, key=lambda p: p.diameter) if incid else None
         diam = ref.diameter if ref else 0.1
         rug = ref.roughness if ref else 120
-        wn.add_pipe(f"PE{k}", ne, mapa[np_], length=max(float(e["distancia_m"]), 1.0),
-                    diameter=diam, roughness=rug)
+        wn.add_pipe(f"PE{k}", ne, mapa[np_], length=max(float(e["distancia_m"]), 1.0), diameter=diam, roughness=rug)
         supuestos.append(
             f"Empalme {np_}↔{ne}: tubería de {max(float(e['distancia_m']), 1.0):.1f} m, "
-            f"diámetro {diam*1000:.0f} mm y C={rug:.0f} tomados del tramo del proyecto más grande en ese nodo.")
+            f"diámetro {diam * 1000:.0f} mm y C={rug:.0f} tomados del tramo del proyecto más grande en ese nodo."
+        )
     return wn, mapa, supuestos
 
 
 # ─────────────────────────────── escenarios ───────────────────────────────
 
-def esc_estatico(ctx: Ctx, wn, nodos: Dict[str, str]) -> Dict:
+
+def esc_estatico(ctx: Ctx, wn, nodos: dict[str, str]) -> dict:
     regla = _regla(ctx.reglas, "P_MAX_EST")
     w = copy.deepcopy(wn)
     for j in w.junction_name_list:
@@ -167,8 +197,11 @@ def esc_estatico(ctx: Ctx, wn, nodos: Dict[str, str]) -> Dict:
         tk.init_level = tk.max_level
     pres = _correr(w, 0).node["pressure"].iloc[0]
     vals = {orig: float(pres[mid]) for orig, mid in nodos.items()}
-    res = {"estado": "ejecutado", "presion_max_mca": round(max(vals.values()), 3) if vals else None,
-           "descripcion": "Demanda nula y tanques en nivel máximo."}
+    res = {
+        "estado": "ejecutado",
+        "presion_max_mca": round(max(vals.values()), 3) if vals else None,
+        "descripcion": "Demanda nula y tanques en nivel máximo.",
+    }
     if not regla or regla.get("valor_max") is None:
         ctx.no_evaluada("P_MAX_EST", "Regla sin valor máximo definido")
         return res
@@ -176,12 +209,22 @@ def esc_estatico(ctx: Ctx, wn, nodos: Dict[str, str]) -> Dict:
     lim = float(regla["valor_max"])
     for nid, p in vals.items():
         if p > lim:
-            ctx.hallazgo("estatico", regla, _sev(regla), "nodo", nid, p, lim, "mca", 0,
-                         f"Presión estática {p:.2f} mca supera el máximo de {lim:.0f} mca")
+            ctx.hallazgo(
+                "estatico",
+                regla,
+                _sev(regla),
+                "nodo",
+                nid,
+                p,
+                lim,
+                "mca",
+                0,
+                f"Presión estática {p:.2f} mca supera el máximo de {lim:.0f} mca",
+            )
     return res
 
 
-def esc_qmh(ctx: Ctx, wn, nodos: Dict[str, str], tubos: Dict[str, str], poblacion, diametros_mm) -> Dict:
+def esc_qmh(ctx: Ctx, wn, nodos: dict[str, str], tubos: dict[str, str], poblacion, diametros_mm) -> dict:
     r = _correr(copy.deepcopy(wn), 24)
     dem = r.node["demand"][list(nodos.values())].sum(axis=1)
     t_qmh = int(dem.idxmax())
@@ -190,15 +233,21 @@ def esc_qmh(ctx: Ctx, wn, nodos: Dict[str, str], tubos: Dict[str, str], poblacio
     hora = t_qmh / SEG
     vals_p = {o: float(pres[m]) for o, m in nodos.items()}
     vals_v = {o: abs(float(vel[m])) for o, m in tubos.items()}
-    res = {"estado": "ejecutado", "hora_qmh": hora,
-           "demanda_qmh_lps": round(float(dem.loc[t_qmh]) * 1000, 3),
-           "presion_min_mca": round(min(vals_p.values()), 3) if vals_p else None,
-           "velocidad_max_ms": round(max(vals_v.values()), 3) if vals_v else None,
-           "presiones_negativas": sum(1 for p in vals_p.values() if p < 0),
-           "_t_qmh": t_qmh, "_presiones": vals_p}
+    res = {
+        "estado": "ejecutado",
+        "hora_qmh": hora,
+        "demanda_qmh_lps": round(float(dem.loc[t_qmh]) * 1000, 3),
+        "presion_min_mca": round(min(vals_p.values()), 3) if vals_p else None,
+        "velocidad_max_ms": round(max(vals_v.values()), 3) if vals_v else None,
+        "presiones_negativas": sum(1 for p in vals_p.values() if p < 0),
+        "_t_qmh": t_qmh,
+        "_presiones": vals_p,
+    }
     if res["presiones_negativas"]:
-        res["nota"] = ("Hay presiones negativas: en modo DD EPANET no limita la demanda; "
-                       "indican déficit real de presión, no un valor físico.")
+        res["nota"] = (
+            "Hay presiones negativas: en modo DD EPANET no limita la demanda; "
+            "indican déficit real de presión, no un valor físico."
+        )
 
     pmin = regla_presion_minima(ctx.reglas, poblacion)
     if pmin is None or pmin.get("valor_min") is None:
@@ -208,11 +257,23 @@ def esc_qmh(ctx: Ctx, wn, nodos: Dict[str, str], tubos: Dict[str, str], poblacio
         lim = float(pmin["valor_min"])
         for nid, p in vals_p.items():
             if p < lim:
-                ctx.hallazgo("qmh", pmin, _sev(pmin), "nodo", nid, p, lim, "mca", hora,
-                             f"Presión dinámica {p:.2f} mca en QMH (hora {hora:.0f}) bajo el mínimo de {lim:.0f} mca")
+                ctx.hallazgo(
+                    "qmh",
+                    pmin,
+                    _sev(pmin),
+                    "nodo",
+                    nid,
+                    p,
+                    lim,
+                    "mca",
+                    hora,
+                    f"Presión dinámica {p:.2f} mca en QMH (hora {hora:.0f}) bajo el mínimo de {lim:.0f} mca",
+                )
 
-    for cod, campo, cmp_, txt in (("V_MIN", "valor_min", lambda v, l: v < l, "bajo el mínimo"),
-                                  ("V_MAX", "valor_max", lambda v, l: v > l, "sobre el máximo")):
+    for cod, campo, cmp_, txt in (
+        ("V_MIN", "valor_min", lambda v, lim: v < lim, "bajo el mínimo"),
+        ("V_MAX", "valor_max", lambda v, lim: v > lim, "sobre el máximo"),
+    ):
         regla = _regla(ctx.reglas, cod)
         if not regla or regla.get(campo) is None:
             ctx.no_evaluada(cod, "Regla sin valor definido (pendiente del ingeniero civil)")
@@ -221,8 +282,18 @@ def esc_qmh(ctx: Ctx, wn, nodos: Dict[str, str], tubos: Dict[str, str], poblacio
         lim = float(regla[campo])
         for lid, v in vals_v.items():
             if cmp_(v, lim):
-                ctx.hallazgo("qmh", regla, _sev(regla), "tuberia", lid, v, lim, "m/s", hora,
-                             f"Velocidad {v:.2f} m/s {txt} de {lim:.2f} m/s en QMH")
+                ctx.hallazgo(
+                    "qmh",
+                    regla,
+                    _sev(regla),
+                    "tuberia",
+                    lid,
+                    v,
+                    lim,
+                    "m/s",
+                    hora,
+                    f"Velocidad {v:.2f} m/s {txt} de {lim:.2f} m/s en QMH",
+                )
 
     regla = _regla(ctx.reglas, "D_MIN")
     if not regla or regla.get("valor_min") is None:
@@ -232,12 +303,22 @@ def esc_qmh(ctx: Ctx, wn, nodos: Dict[str, str], tubos: Dict[str, str], poblacio
         lim = float(regla["valor_min"])
         for lid, d in diametros_mm.items():
             if d < lim:
-                ctx.hallazgo("diseno", regla, _sev(regla), "tuberia", lid, d, lim, "mm", None,
-                             f"Diámetro {d:.0f} mm menor que el mínimo de {lim:.0f} mm")
+                ctx.hallazgo(
+                    "diseno",
+                    regla,
+                    _sev(regla),
+                    "tuberia",
+                    lid,
+                    d,
+                    lim,
+                    "mm",
+                    None,
+                    f"Diámetro {d:.0f} mm menor que el mínimo de {lim:.0f} mm",
+                )
     return res
 
 
-def esc_eps72(ctx: Ctx, wn, nodos: Dict[str, str], tanques: Dict[str, str]) -> Dict:
+def esc_eps72(ctx: Ctx, wn, nodos: dict[str, str], tanques: dict[str, str]) -> dict:
     w = copy.deepcopy(wn)
     r = _correr(w, 72, calidad_edad=True)
     pres = r.node["pressure"]
@@ -253,17 +334,36 @@ def esc_eps72(ctx: Ctx, wn, nodos: Dict[str, str], tanques: Dict[str, str]) -> D
             vacio = niveles[niveles <= tk.min_level + 1e-3]
             if len(vacio):
                 h = float(vacio.index[0]) / SEG
-                ctx.hallazgo("eps72", regla_c, _sev(regla_c), "tanque", orig, float(niveles.min()),
-                             float(tk.min_level), "m", h,
-                             f"El tanque llega a su nivel mínimo en la hora {h:.0f} de 72")
+                ctx.hallazgo(
+                    "eps72",
+                    regla_c,
+                    _sev(regla_c),
+                    "tanque",
+                    orig,
+                    float(niveles.min()),
+                    float(tk.min_level),
+                    "m",
+                    h,
+                    f"El tanque llega a su nivel mínimo en la hora {h:.0f} de 72",
+                )
         sin_servicio = 0
         for orig, mid in nodos.items():
             neg = pres[mid][pres[mid] <= 0]
             if len(neg):
                 sin_servicio += 1
                 h = float(neg.index[0]) / SEG
-                ctx.hallazgo("eps72", regla_c, _sev(regla_c), "nodo", orig, float(pres[mid].min()), 0.0,
-                             "mca", h, f"Sin servicio (presión ≤ 0) desde la hora {h:.0f} de la simulación de 72 h")
+                ctx.hallazgo(
+                    "eps72",
+                    regla_c,
+                    _sev(regla_c),
+                    "nodo",
+                    orig,
+                    float(pres[mid].min()),
+                    0.0,
+                    "mca",
+                    h,
+                    f"Sin servicio (presión ≤ 0) desde la hora {h:.0f} de la simulación de 72 h",
+                )
         res["nodos_sin_servicio"] = sin_servicio
     res["edad_max_h"] = round(float(edad_h[list(nodos.values())].iloc[-1].max()), 2) if nodos else None
 
@@ -276,17 +376,27 @@ def esc_eps72(ctx: Ctx, wn, nodos: Dict[str, str], tanques: Dict[str, str]) -> D
         for orig, mid in nodos.items():
             e = float(edad_h[mid].iloc[-1])
             if e > lim:
-                ctx.hallazgo("eps72", regla_e, _sev(regla_e), "nodo", orig, e, lim, "h", 72,
-                             f"Edad del agua {e:.1f} h al final de 72 h supera {lim:.0f} h")
+                ctx.hallazgo(
+                    "eps72",
+                    regla_e,
+                    _sev(regla_e),
+                    "nodo",
+                    orig,
+                    e,
+                    lim,
+                    "h",
+                    72,
+                    f"Edad del agua {e:.1f} h al final de 72 h supera {lim:.0f} h",
+                )
     return res
 
 
-def esc_incendio(ctx: Ctx, wn, nodos: Dict[str, str], t_qmh: int, presiones_qmh: Dict[str, float]) -> Dict:
+def esc_incendio(ctx: Ctx, wn, nodos: dict[str, str], t_qmh: int, presiones_qmh: dict[str, float]) -> dict:
     rc, rp = _regla(ctx.reglas, "INCENDIO_CAUDAL"), _regla(ctx.reglas, "INCENDIO_P_RESIDUAL")
     if not rc or rc.get("valor_min") is None or not rp or rp.get("valor_min") is None:
         ctx.no_evaluada("INCENDIO_P_RESIDUAL", "Falta el caudal de incendio o la presión residual (pendientes)")
         return {"estado": "omitido", "motivo": "Parámetros de incendio sin definir"}
-    critico = min(presiones_qmh, key=presiones_qmh.get)
+    critico = min(presiones_qmh, key=lambda n: presiones_qmh[n])
     q_lps = float(rc["valor_min"])
     w = copy.deepcopy(wn)
     w.get_node(nodos[critico]).add_demand(q_lps / 1000.0, None, "incendio")
@@ -299,13 +409,28 @@ def esc_incendio(ctx: Ctx, wn, nodos: Dict[str, str], t_qmh: int, presiones_qmh:
     sev = "incumple" if _sev(rc) == _sev(rp) == "incumple" else "advertencia"
     for nid, p in vals.items():
         if p < lim:
-            ctx.hallazgo("incendio", rp, sev, "nodo", nid, p, lim, "mca", t_qmh / SEG,
-                         f"Con {q_lps:.1f} L/s de incendio en {critico}, presión residual {p:.2f} mca < {lim:.0f} mca")
-    return {"estado": "ejecutado", "nodo_critico": critico, "caudal_incendio_lps": q_lps,
-            "presion_residual_min_mca": round(min(vals.values()), 3), "hora": t_qmh / SEG}
+            ctx.hallazgo(
+                "incendio",
+                rp,
+                sev,
+                "nodo",
+                nid,
+                p,
+                lim,
+                "mca",
+                t_qmh / SEG,
+                f"Con {q_lps:.1f} L/s de incendio en {critico}, presión residual {p:.2f} mca < {lim:.0f} mca",
+            )
+    return {
+        "estado": "ejecutado",
+        "nodo_critico": critico,
+        "caudal_incendio_lps": q_lps,
+        "presion_residual_min_mca": round(min(vals.values()), 3),
+        "hora": t_qmh / SEG,
+    }
 
 
-def esc_empalme(ctx: Ctx, wn_existente, wn_acoplado, poblacion_existente: Optional[int]) -> Dict:
+def esc_empalme(ctx: Ctx, wn_existente, wn_acoplado, poblacion_existente: int | None) -> dict:
     exist = list(wn_existente.junction_name_list)
     solo = _correr(copy.deepcopy(wn_existente), 24)
     dem = solo.node["demand"][exist].sum(axis=1)
@@ -313,8 +438,12 @@ def esc_empalme(ctx: Ctx, wn_existente, wn_acoplado, poblacion_existente: Option
     p_solo = solo.node["pressure"].loc[t][exist]
     p_acop = _correr(copy.deepcopy(wn_acoplado), 24).node["pressure"].loc[t][exist]
     delta = p_acop - p_solo
-    res = {"estado": "ejecutado", "hora": t / SEG, "usuarios_existentes": len(exist),
-           "caida_max_mca": round(float(-delta.min()), 3) if len(delta) else 0.0}
+    res = {
+        "estado": "ejecutado",
+        "hora": t / SEG,
+        "usuarios_existentes": len(exist),
+        "caida_max_mca": round(float(-delta.min()), 3) if len(delta) else 0.0,
+    }
 
     regla_d = _regla(ctx.reglas, "EMPALME_DELTA_MAX")
     if not regla_d or regla_d.get("valor_max") is None:
@@ -324,8 +453,18 @@ def esc_empalme(ctx: Ctx, wn_existente, wn_acoplado, poblacion_existente: Option
         lim = float(regla_d["valor_max"])
         for n, d in delta.items():
             if -d > lim:
-                ctx.hallazgo("empalme", regla_d, _sev(regla_d), "red_existente", n, float(-d), lim, "mca", t / SEG,
-                             f"El proyecto reduce {-d:.2f} mca la presión de este usuario existente (máx. {lim:.1f})")
+                ctx.hallazgo(
+                    "empalme",
+                    regla_d,
+                    _sev(regla_d),
+                    "red_existente",
+                    n,
+                    float(-d),
+                    lim,
+                    "mca",
+                    t / SEG,
+                    f"El proyecto reduce {-d:.2f} mca la presión de este usuario existente (máx. {lim:.1f})",
+                )
 
     pmin = regla_presion_minima(ctx.reglas, poblacion_existente)
     if pmin is None or pmin.get("valor_min") is None:
@@ -334,27 +473,38 @@ def esc_empalme(ctx: Ctx, wn_existente, wn_acoplado, poblacion_existente: Option
         lim = float(pmin["valor_min"])
         afectados = [n for n in exist if p_solo[n] >= lim > p_acop[n]]
         for n in afectados:
-            ctx.hallazgo("empalme", pmin, _sev(pmin), "red_existente", n, float(p_acop[n]), lim, "mca", t / SEG,
-                         f"Usuario existente pasa de {p_solo[n]:.2f} a {p_acop[n]:.2f} mca por el proyecto (mín. {lim:.0f})")
+            ctx.hallazgo(
+                "empalme",
+                pmin,
+                _sev(pmin),
+                "red_existente",
+                n,
+                float(p_acop[n]),
+                lim,
+                "mca",
+                t / SEG,
+                f"Usuario existente pasa de {p_solo[n]:.2f} a {p_acop[n]:.2f} mca por el proyecto (mín. {lim:.0f})",
+            )
         res["usuarios_bajo_minimo_por_proyecto"] = len(afectados)
     return res
 
 
 # ─────────────────────────────── orquestación ─────────────────────────────
 
-def veredicto(hallazgos: List[Dict], reglas: Dict[str, Dict], no_evaluadas: Dict[str, str],
-              escenarios: Dict[str, Dict]) -> str:
+
+def veredicto(
+    hallazgos: list[dict], reglas: dict[str, dict], no_evaluadas: dict[str, str], escenarios: dict[str, dict]
+) -> str:
     if any(h["severidad"] == "incumple" for h in hallazgos):
         return "RECHAZADO"
-    pendientes = any(r["estado_confirmacion"] != "confirmado" and r.get("activo", True)
-                     for r in reglas.values())
+    pendientes = any(r["estado_confirmacion"] != "confirmado" and r.get("activo", True) for r in reglas.values())
     omitidos = any(e.get("estado") != "ejecutado" for e in escenarios.values())
     if hallazgos or no_evaluadas or pendientes or omitidos:
         return "APROBADO_CON_OBSERVACIONES"
     return "APROBADO"
 
 
-def huella(contenido: Dict) -> str:
+def huella(contenido: dict) -> str:
     canon = json.dumps(contenido, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
@@ -362,43 +512,53 @@ def huella(contenido: Dict) -> str:
 def auditar(
     ruta_proyecto: str,
     tipo: str,
-    poblacion: Optional[int],
-    reglas: Dict[str, Dict],
-    coords: Dict[str, Tuple[float, float]],
-    diagnostico: Dict,
-    empalmes: List[Dict],
-    ruta_existente: Optional[str] = None,
-    poblacion_existente: Optional[int] = None,
-) -> Dict:
+    poblacion: int | None,
+    reglas: dict[str, dict],
+    coords: dict[str, tuple[float, float]],
+    diagnostico: dict,
+    empalmes: list[dict],
+    ruta_existente: str | None = None,
+    poblacion_existente: int | None = None,
+) -> dict:
     import wntr
 
     wn_p = wntr.network.WaterNetworkModel(ruta_proyecto)
     ctx = Ctx(reglas, coords)
-    supuestos: List[str] = []
+    supuestos: list[str] = []
 
     for p in diagnostico.get("problemas", []):
         if p["severidad"] == "advertencia":
-            ctx.hallazgos.append({
-                "escenario": "topologia", "regla_codigo": p["codigo"], "articulo": None,
-                "severidad": "advertencia", "elemento_tipo": p["elemento_tipo"], "elemento_id": p["elemento_id"],
-                "valor": p.get("valor"), "limite": None, "unidad": None, "hora": None, "mensaje": p["mensaje"],
-                "lon": coords.get(p["elemento_id"], (None, None))[0],
-                "lat": coords.get(p["elemento_id"], (None, None))[1],
-            })
+            ctx.hallazgos.append(
+                {
+                    "escenario": "topologia",
+                    "regla_codigo": p["codigo"],
+                    "articulo": None,
+                    "severidad": "advertencia",
+                    "elemento_tipo": p["elemento_tipo"],
+                    "elemento_id": p["elemento_id"],
+                    "valor": p.get("valor"),
+                    "limite": None,
+                    "unidad": None,
+                    "hora": None,
+                    "mensaje": p["mensaje"],
+                    "lon": coords.get(p["elemento_id"], (None, None))[0],
+                    "lat": coords.get(p["elemento_id"], (None, None))[1],
+                }
+            )
 
     if tipo == "ampliacion":
-        wn_e = wntr.network.WaterNetworkModel(ruta_existente)   # solo lectura
+        wn_e = wntr.network.WaterNetworkModel(ruta_existente)  # solo lectura
         wn, mapa, supuestos = modelo_acoplado(wn_e, wn_p, empalmes)
     else:
         wn_e, wn = None, wn_p
         mapa = {n: n for n in wn_p.node_name_list + wn_p.link_name_list}
 
     nodos = {j: mapa[j] for j in wn_p.junction_name_list}
-    tubos = {l: mapa[l] for l in wn_p.pipe_name_list}
+    tubos = {enl: mapa[enl] for enl in wn_p.pipe_name_list}
     tanques = {t: mapa[t] for t in wn_p.tank_name_list}
-    diametros = {l: float(wn_p.get_link(l).diameter) * 1000 for l in wn_p.pipe_name_list}
+    diametros = {enl: float(wn_p.get_link(enl).diameter) * 1000 for enl in wn_p.pipe_name_list}
 
-    escenarios: Dict[str, Dict] = {}
+    escenarios: dict[str, dict] = {}
     for nombre, fn in (
         ("estatico", lambda: esc_estatico(ctx, wn, nodos)),
         ("qmh", lambda: esc_qmh(ctx, wn, nodos, tubos, poblacion, diametros)),
@@ -413,11 +573,13 @@ def auditar(
     try:
         escenarios["eps72"] = esc_eps72(ctx, wn, nodos, tanques)
     except Exception as exc:
+        logger.warning("Auditoría: el escenario EPS 72 h falló; queda como error en el dictamen", exc_info=True)
         escenarios["eps72"] = {"estado": "error", "motivo": str(exc)[:300]}
     if q.get("estado") == "ejecutado":
         try:
             escenarios["incendio"] = esc_incendio(ctx, wn, nodos, q["_t_qmh"], q["_presiones"])
         except Exception as exc:
+            logger.warning("Auditoría: el escenario de incendio falló; queda como error en el dictamen", exc_info=True)
             escenarios["incendio"] = {"estado": "error", "motivo": str(exc)[:300]}
     else:
         escenarios["incendio"] = {"estado": "omitido", "motivo": "QMH no se ejecutó"}
@@ -425,6 +587,7 @@ def auditar(
         try:
             escenarios["empalme"] = esc_empalme(ctx, wn_e, wn, poblacion_existente)
         except Exception as exc:
+            logger.warning("Auditoría: el escenario de empalme falló; queda como error en el dictamen", exc_info=True)
             escenarios["empalme"] = {"estado": "error", "motivo": str(exc)[:300]}
     else:
         escenarios["empalme"] = {"estado": "no_aplica", "motivo": "Diseño nuevo sin red existente"}
@@ -440,9 +603,9 @@ def auditar(
         "advertencias": sum(1 for h in ctx.hallazgos if h["severidad"] == "advertencia"),
         "reglas_evaluadas": sorted(ctx.evaluadas),
         "reglas_no_evaluadas": ctx.no_evaluadas,
-        "reglas_pendientes": sorted(c for c, r in reglas.items()
-                                    if r["estado_confirmacion"] != "confirmado" and r.get("activo", True)),
+        "reglas_pendientes": sorted(
+            c for c, r in reglas.items() if r["estado_confirmacion"] != "confirmado" and r.get("activo", True)
+        ),
         "supuestos": supuestos,
     }
-    return {"modo": MODO, "escenarios": escenarios, "hallazgos": ctx.hallazgos,
-            "resumen": resumen, "veredicto": v}
+    return {"modo": MODO, "escenarios": escenarios, "hallazgos": ctx.hallazgos, "resumen": resumen, "veredicto": v}

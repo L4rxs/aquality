@@ -13,17 +13,24 @@ población de diseño de 2 900 hab (≈ 5 L/s medios a 150 L/hab·día):
 
 La variante "rechazado" reduce el tramo final T4 a 50 mm (falla controlada).
 """
+
 import math
 
-X0, Y0 = 4691050.0, 2541076.0          # ≈ (-75.8100, 8.8860) en EPSG:4326
+X0, Y0 = 4691050.0, 2541076.0  # ≈ (-75.8100, 8.8860) en EPSG:4326
 PATRON = "0.6 0.5 0.5 0.6 0.8 1.2 1.6 1.4 1.1 1.0 1.0 1.1 1.2 1.1 1.0 0.9 0.9 1.1 1.4 1.5 1.2 0.9 0.7 0.6"
 POBLACION_DEMO = 2900
 
 
 def red_demo(diam_t4_mm: int = 75, nombre: str = "Urbanizacion El Prado - etapa 1") -> bytes:
     x0, y0 = X0, Y0
-    nodos = {"R1": (x0, y0), "J1": (x0 + 300, y0), "J2": (x0 + 500, y0),
-             "J3": (x0 + 700, y0 + 200), "J4": (x0 + 880, y0 + 200), "J5": (x0 + 300, y0 - 250)}
+    nodos = {
+        "R1": (x0, y0),
+        "J1": (x0 + 300, y0),
+        "J2": (x0 + 500, y0),
+        "J3": (x0 + 700, y0 + 200),
+        "J4": (x0 + 880, y0 + 200),
+        "J5": (x0 + 300, y0 - 250),
+    }
     vert_t3 = [(x0 + 600, y0 + 10), (x0 + 680, y0 + 90)]
 
     def d(a, b):
@@ -35,20 +42,25 @@ def red_demo(diam_t4_mm: int = 75, nombre: str = "Urbanizacion El Prado - etapa 
 
     # (id, elevación m, demanda base L/s)
     juntas = [("J1", 14, 0.5), ("J2", 13, 0.8), ("J3", 12, 1.2), ("J4", 15, 1.5), ("J5", 16, 1.5)]
-    tubos = [("T1", "R1", "J1", largo("R1", "J1"), 100),
-             ("T2", "J1", "J2", largo("J1", "J2"), 100),
-             ("T3", "J2", "J3", largo("J2", "J3", vert_t3), 100),
-             ("T4", "J3", "J4", largo("J3", "J4"), diam_t4_mm),
-             ("T5", "J1", "J5", largo("J1", "J5"), 75)]
+    tubos = [
+        ("T1", "R1", "J1", largo("R1", "J1"), 100),
+        ("T2", "J1", "J2", largo("J1", "J2"), 100),
+        ("T3", "J2", "J3", largo("J2", "J3", vert_t3), 100),
+        ("T4", "J3", "J4", largo("J3", "J4"), diam_t4_mm),
+        ("T5", "J1", "J5", largo("J1", "J5"), 75),
+    ]
     lin = [f"[TITLE]\n{nombre}\n", "[JUNCTIONS]\n;ID Elev Demand Pattern"]
     lin += [f" {i} {e} {q} P1" for i, e, q in juntas]
     lin += ["\n[RESERVOIRS]\n;ID Head", " R1 58"]
     lin += ["\n[PIPES]\n;ID N1 N2 Length Diam Rough Minor Status"]
     lin += [f" {i} {a} {b} {l} {dm} 140 0 Open" for i, a, b, l, dm in tubos]
-    lin += ["\n[PATTERNS]", f" P1 {PATRON}",
-            "\n[OPTIONS]\n Units LPS\n Headloss H-W",
-            "\n[TIMES]\n Duration 24:00\n Hydraulic Timestep 1:00\n Pattern Timestep 1:00",
-            "\n[COORDINATES]"]
+    lin += [
+        "\n[PATTERNS]",
+        f" P1 {PATRON}",
+        "\n[OPTIONS]\n Units LPS\n Headloss H-W",
+        "\n[TIMES]\n Duration 24:00\n Hydraulic Timestep 1:00\n Pattern Timestep 1:00",
+        "\n[COORDINATES]",
+    ]
     lin += [f" {n} {x:.3f} {y:.3f}" for n, (x, y) in nodos.items()]
     lin += ["\n[VERTICES]"] + [f" T3 {x:.3f} {y:.3f}" for x, y in vert_t3]
     lin += ["\n[END]\n"]

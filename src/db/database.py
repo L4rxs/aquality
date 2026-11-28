@@ -1,13 +1,17 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import logging
+
 import psycopg2
-from src.core.config import get_database_url
+
+from core.config import get_database_url
 
 logger = logging.getLogger(__name__)
+
 
 def get_connection():
     """Devuelve una nueva conexión a la base de datos"""
     return psycopg2.connect(get_database_url())
+
 
 def check_database() -> bool:
     """Verifica la conexion a la base de datos y la estructura requerida"""
@@ -54,8 +58,9 @@ def check_database() -> bool:
         return True
 
     except Exception as e:
-        logger.error(f"Error conectando a la base de datos: {e}")
+        logger.error(f"Error conectando a la base de datos: {e}", exc_info=True)
         return False
+
 
 def get_municipio_id(conn, municipio_codigo: str) -> int:
     """Obtiene el ID del municipio por su codigo"""
@@ -63,10 +68,8 @@ def get_municipio_id(conn, municipio_codigo: str) -> int:
     cur.execute("SELECT id FROM municipios WHERE codigo = %s", (municipio_codigo,))
     row = cur.fetchone()
     cur.close()
-    
+
     if not row:
-        raise ValueError(
-            f"Municipio '{municipio_codigo}' no encontrado en la base de datos."
-        )
-        
+        raise ValueError(f"Municipio '{municipio_codigo}' no encontrado en la base de datos.")
+
     return row[0]

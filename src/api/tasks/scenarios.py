@@ -27,7 +27,7 @@ import logging
 import os
 import shutil
 import tempfile
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from celery import shared_task
 from sqlalchemy import text
@@ -52,7 +52,7 @@ def run_scenario_simulation(
     municipio_id: int,
     municipio_codigo: str,
     usuario_id: int,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Ejecutar simulación completa de un escenario what-if.
 
@@ -110,9 +110,7 @@ def run_scenario_simulation(
         if not mods_rows:
             raise ValueError(f"Escenario {escenario_id} no tiene modificaciones")
 
-        logger.info(
-            "[ESC %d] %d modificaciones a aplicar", escenario_id, len(mods_rows)
-        )
+        logger.info("[ESC %d] %d modificaciones a aplicar", escenario_id, len(mods_rows))
 
         # ══════════════════════════════════════════════════════════════════
         # PASO 2 — Obtener ruta .inp BASE
@@ -333,7 +331,7 @@ def run_scenario_simulation(
             )
             db.commit()
         except Exception:
-            logger.error("[ESC %d] No se pudo actualizar estado a error", escenario_id)
+            logger.error("[ESC %d] No se pudo actualizar estado a error", escenario_id, exc_info=True)
 
         # Limpiar temporal incluso si falló
         if temp_dir and os.path.exists(temp_dir):
@@ -348,7 +346,7 @@ def run_scenario_simulation(
 # ─── Funciones auxiliares ────────────────────────────────────────────────────
 
 
-def _obtener_ruta_inp_base(municipio_codigo: str) -> Optional[str]:
+def _obtener_ruta_inp_base(municipio_codigo: str) -> str | None:
     """
     Obtener ruta al archivo .inp activo del municipio.
     Busca en INP_DIR/<municipio_codigo>/*.inp
@@ -374,9 +372,7 @@ def _obtener_ruta_inp_base(municipio_codigo: str) -> Optional[str]:
     return None
 
 
-def _aplicar_modificacion(
-    wn: Any, tipo: str, elem_id: str, params: Dict[str, Any]
-) -> None:
+def _aplicar_modificacion(wn: Any, tipo: str, elem_id: str, params: dict[str, Any]) -> None:
     """
     Aplicar una modificación al modelo WNTR.
 
@@ -422,9 +418,7 @@ def _aplicar_modificacion(
             actual = float(tsl[0].base_value)
             tsl[0].base_value = actual + nueva_dem / 1000.0
         else:
-            logger.warning(
-                "[ESC MOD] Nodo %s sin demand_timeseries_list. Saltando.", elem_id
-            )
+            logger.warning("[ESC MOD] Nodo %s sin demand_timeseries_list. Saltando.", elem_id)
 
     elif tipo == "quitar_demanda":
         nodo = wn.get_node(elem_id)
@@ -453,7 +447,7 @@ def _aplicar_modificacion(
 
 
 @shared_task(name="api.tasks.scenarios.analizar_cierre")
-def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: Optional[int] = None) -> Dict[str, Any]:
+def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None) -> dict[str, Any]:
     """
     Analiza el cierre de una tubería sobre el modelo activo completo de la red.
 
@@ -470,17 +464,23 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: Optional[int] = No
     db = SessionLocal()
     temp_dir = None
     try:
-        red = db.execute(
-            text("SELECT id, codigo, nombre, poblacion FROM municipios WHERE id = :id"),
-            {"id": red_id},
-        ).mappings().first()
+        red = (
+            db.execute(
+                text("SELECT id, codigo, nombre, poblacion FROM municipios WHERE id = :id"),
+                {"id": red_id},
+            )
+            .mappings()
+            .first()
+        )
         if not red:
             return {"estado": "error", "mensaje": f"La red {red_id} no existe"}
 
         inp_base = _obtener_ruta_inp_base(red["codigo"])
         if not inp_base or not os.path.exists(inp_base):
-            return {"estado": "error",
-                    "mensaje": f"No se encontró el modelo activo de la red '{red['codigo']}' en {INP_DIR}"}
+            return {
+                "estado": "error",
+                "mensaje": f"No se encontró el modelo activo de la red '{red['codigo']}' en {INP_DIR}",
+            }
 
         # Copia bajo el mismo candado que los escenarios: nunca se lee un
         # red_activa.inp a medio promover ni se escribe en él.
@@ -505,10 +505,13 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: Optional[int] = No
         # Ubicación de cada nodo desde la base (la misma importación del .inp)
         coords = {
             f["id"]: (f["lon"], f["lat"])
-            for f in db.execute(text("""
+            for f in db.execute(
+                text("""
                 SELECT id, ST_X(geom) AS lon, ST_Y(geom) AS lat
                   FROM nodos WHERE municipio_id = :mun
-            """), {"mun": red_id}).mappings()
+            """),
+                {"mun": red_id},
+            ).mappings()
         }
         sin_ubicacion = 0
         for n in resultado["nodos"]:
@@ -517,23 +520,33 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: Optional[int] = No
             n["lat"] = float(lat) if lat is not None else None
             sin_ubicacion += lon is None
 
-        resultado.update({
-            "estado": "completado",
-            "red": {"id": red["id"], "codigo": red["codigo"], "nombre": red["nombre"]},
-            "tuberia_id": tuberia_id,
-            "regla_presion_minima": minimo,
-            "regla_caida": caida,
-            "nodos_sin_ubicacion": sin_ubicacion,
-            # Ni el modelo ni la base guardan usuarios o población por nodo:
-            # no se estiman.
-            "usuarios_afectados": None,
-            "poblacion_afectada": None,
-            "nota_usuarios": ("Sin datos: el modelo no tiene usuarios ni población por nodo. "
-                              "Se informa la demanda base del modelo en los nodos sin servicio."),
-            "duracion_s": round(time.monotonic() - t0, 2),
-        })
-        logger.info("[CIERRE] red=%s tubería=%s modo=%s nodos=%d en %.2fs", red["codigo"], tuberia_id,
-                    resultado["aislamiento"]["modo"], resultado["resumen"]["total_nodos"], resultado["duracion_s"])
+        resultado.update(
+            {
+                "estado": "completado",
+                "red": {"id": red["id"], "codigo": red["codigo"], "nombre": red["nombre"]},
+                "tuberia_id": tuberia_id,
+                "regla_presion_minima": minimo,
+                "regla_caida": caida,
+                "nodos_sin_ubicacion": sin_ubicacion,
+                # Ni el modelo ni la base guardan usuarios o población por nodo:
+                # no se estiman.
+                "usuarios_afectados": None,
+                "poblacion_afectada": None,
+                "nota_usuarios": (
+                    "Sin datos: el modelo no tiene usuarios ni población por nodo. "
+                    "Se informa la demanda base del modelo en los nodos sin servicio."
+                ),
+                "duracion_s": round(time.monotonic() - t0, 2),
+            }
+        )
+        logger.info(
+            "[CIERRE] red=%s tubería=%s modo=%s nodos=%d en %.2fs",
+            red["codigo"],
+            tuberia_id,
+            resultado["aislamiento"]["modo"],
+            resultado["resumen"]["total_nodos"],
+            resultado["duracion_s"],
+        )
         return resultado
     except Exception as exc:
         db.rollback()

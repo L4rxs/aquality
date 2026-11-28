@@ -37,38 +37,54 @@ MARCA_ANTIGUA = re.compile(r"blue\s?360|blue\s?metrics|bmuser", re.IGNORECASE)
 
 
 def _archivos_versionados() -> list[str]:
-    salida = subprocess.run(
-        ["git", "ls-files"], cwd=RAIZ, capture_output=True, text=True, check=True
-    ).stdout
+    salida = subprocess.run(["git", "ls-files"], cwd=RAIZ, capture_output=True, text=True, check=True).stdout
     return [a for a in salida.splitlines() if a and (RAIZ / a).is_file()]
 
 
 class TestRaizOrdenada:
     def test_sin_historico_ni_artefactos_ni_configs_ajenas(self) -> None:
         for nombre in (
-            "archive", "lightning_logs", "output", "celery", "ia", ".codex", ".cursor",
-            ".cursorrules", ".superpowers", "opencode.json", "skills-lock.json",
-            "install.ps1", ".github/skills", ".github/hooks",
-            "frontend/aquality-web/playwright-report", "frontend/aquality-web/test-results",
-            "frontend/aquality-web/videos", "frontend/blue360platform",
+            "archive",
+            "lightning_logs",
+            "output",
+            "celery",
+            "ia",
+            ".codex",
+            ".cursor",
+            ".cursorrules",
+            ".superpowers",
+            "opencode.json",
+            "skills-lock.json",
+            "install.ps1",
+            ".github/skills",
+            ".github/hooks",
+            "frontend/aquality-web/playwright-report",
+            "frontend/aquality-web/test-results",
+            "frontend/aquality-web/videos",
+            "frontend/blue360platform",
             "frontend/bluemetrics-landing",
         ):
-            assert not (RAIZ / nombre).exists() or not any(
-                a.startswith(nombre) for a in _archivos_versionados()
-            ), nombre
+            assert not (RAIZ / nombre).exists() or not any(a.startswith(nombre) for a in _archivos_versionados()), (
+                nombre
+            )
 
     def test_gitignore_impide_que_vuelvan(self) -> None:
         gi = (RAIZ / ".gitignore").read_text(encoding="utf-8")
-        for patron in ("lightning_logs/", "playwright-report/", "test-results/", "dump.rdb",
-                       "*.dump", ".cursor/", "opencode.json"):
+        for patron in (
+            "lightning_logs/",
+            "playwright-report/",
+            "test-results/",
+            "dump.rdb",
+            "*.dump",
+            ".cursor/",
+            "opencode.json",
+        ):
             assert patron in gi, patron
 
     def test_agents_solo_skills_y_reglas_vigentes(self) -> None:
         versionados = [a for a in _archivos_versionados() if a.startswith(".agents/")]
         assert {a.split("/")[1] for a in versionados} == {"skills", "rules"}
-        assert [a for a in versionados if a.startswith(".agents/rules/")] == [
-            ".agents/rules/aquality.md"
-        ]
+        assert [a for a in versionados if a.startswith(".agents/rules/")] == [".agents/rules/aquality.md"]
         assert (RAIZ / "docs/archive/agents/personas").is_dir()
 
     def test_docs_por_tema(self) -> None:
@@ -80,8 +96,14 @@ class TestRaizOrdenada:
 
 class TestEstructuraSrc:
     def test_una_carpeta_de_tareas_y_sin_codigo_muerto(self) -> None:
-        for ruta in ("src/tasks", "src/db_helpers", "src/schemas", "src/orchestrator",
-                     "src/cli.py", "src/core/database.py"):
+        for ruta in (
+            "src/tasks",
+            "src/db_helpers",
+            "src/schemas",
+            "src/orchestrator",
+            "src/cli.py",
+            "src/core/database.py",
+        ):
             assert not (RAIZ / ruta).exists(), ruta
         assert (RAIZ / "src/api/tasks/simulation_tasks.py").exists()
 
@@ -89,9 +111,11 @@ class TestEstructuraSrc:
         from core.celery_app import celery_app
 
         celery_app.loader.import_default_modules()
-        for nombre in ("tasks.simulation_tasks.simulate_municipio_task",
-                       "tasks.simulation_tasks.simular_red_interactiva",
-                       "tasks.simulation_tasks.simulate_all_municipios_task"):
+        for nombre in (
+            "tasks.simulation_tasks.simulate_municipio_task",
+            "tasks.simulation_tasks.simular_red_interactiva",
+            "tasks.simulation_tasks.simulate_all_municipios_task",
+        ):
             assert nombre in celery_app.tasks, nombre
         assert celery_app.main == "aquality"
 
@@ -152,11 +176,18 @@ class TestMarcaUnica:
 class TestLicencia:
     def test_licencia_propietaria_en_espanol(self) -> None:
         lic = (RAIZ / "LICENSE").read_text(encoding="utf-8")
-        for texto in ("Aquality S.A.S. (en constitución)", "NIT: [COMPLETAR AL CONSTITUIR]",
-                      "Razón social definitiva: [COMPLETAR AL CONSTITUIR]",
-                      "Todos los derechos reservados", "Ley 23 de 1982",
-                      "Decisión Andina 351 de 1993", "ingeniería inversa", "CONFIDENCIALIDAD",
-                      "ceder", "República de Colombia"):
+        for texto in (
+            "Aquality S.A.S. (en constitución)",
+            "NIT: [COMPLETAR AL CONSTITUIR]",
+            "Razón social definitiva: [COMPLETAR AL CONSTITUIR]",
+            "Todos los derechos reservados",
+            "Ley 23 de 1982",
+            "Decisión Andina 351 de 1993",
+            "ingeniería inversa",
+            "CONFIDENCIALIDAD",
+            "ceder",
+            "República de Colombia",
+        ):
             assert texto in lic, texto
         # Nunca se inventa un NIT ni se publica contacto
         assert not re.search(r"\b\d{3}\.?\d{3}\.?\d{3}-\d\b", lic)
@@ -169,8 +200,46 @@ class TestLicencia:
             assert f"| {paquete} |" in avisos, paquete
         assert (RAIZ / "scripts/generar_avisos_terceros.py").exists()
 
-    @pytest.mark.parametrize("archivo", ["src/api/main.py", "src/core/celery_app.py",
-                                         "frontend/aquality-web/src/lib/api/client.ts"])
+    @pytest.mark.parametrize(
+        "archivo", ["src/api/main.py", "src/core/celery_app.py", "frontend/aquality-web/src/lib/api/client.ts"]
+    )
     def test_encabezado_de_propiedad(self, archivo: str) -> None:
         cabeza = (RAIZ / archivo).read_text(encoding="utf-8")[:300]
         assert "Aquality S.A.S. (en constitución). Todos los derechos reservados." in cabeza
+
+
+class TestHerramientasDeCalidad:
+    def test_pyproject_configura_ruff_y_mypy(self) -> None:
+        import tomllib
+
+        conf = tomllib.loads((RAIZ / "pyproject.toml").read_text(encoding="utf-8"))
+        reglas = set(conf["tool"]["ruff"]["lint"]["select"])
+        assert {"E", "F", "I", "B", "UP", "T20", "BLE", "S110", "E722"} <= reglas
+        assert conf["tool"]["mypy"]["files"] == ["src", "alembic"]
+        estrictos = [o for o in conf["tool"]["mypy"]["overrides"] if o.get("disallow_untyped_defs")]
+        assert estrictos and "api.services.visitas_pdf" in estrictos[0]["module"]
+
+    def test_pre_commit_con_ruff_mypy_gitleaks_y_fin_de_linea(self) -> None:
+        import yaml
+
+        conf = yaml.safe_load((RAIZ / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+        ganchos = {h["id"] for r in conf["repos"] for h in r["hooks"]}
+        assert {"ruff-check", "ruff-format", "mypy", "gitleaks", "end-of-file-fixer", "mixed-line-ending"} <= ganchos
+        assert "epanet/" in conf["exclude"]  # red_activa.inp nunca lo toca un gancho
+
+    def test_ci_exige_ruff_mypy_y_pre_commit(self) -> None:
+        ci = (RAIZ / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        for paso in ("ruff check .", "ruff format --check .", "run: mypy", "pre-commit run --all-files"):
+            assert paso in ci, paso
+        assert "flake8" not in ci
+        bloque = ci.split("ruff (lint y formato)")[1].split("- name: Run pytest")[0]
+        assert "continue-on-error" not in bloque
+
+    def test_ruff_en_verde(self) -> None:
+        import shutil
+
+        ruff = shutil.which("ruff")
+        if not ruff:
+            pytest.skip("ruff no está instalado en este entorno (CI lo corre)")
+        r = subprocess.run([ruff, "check", "."], cwd=RAIZ, capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout[-2000:]

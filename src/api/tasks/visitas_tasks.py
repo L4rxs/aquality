@@ -9,6 +9,7 @@ patrón correspondiente a la hora local de la visita y calcula la banda
 p05–p95 Monte Carlo a esa misma hora. El resultado queda en
 planes_visita_puntos; si falla, el plan dice "Sin simulación para esa hora".
 """
+
 import logging
 import os
 import shutil
@@ -31,10 +32,17 @@ def simular_plan_visita(plan_id: int) -> dict:
     db = SessionLocal()
     temp_dir = None
     try:
-        p = db.execute(text("""
+        p = (
+            db.execute(
+                text("""
             SELECT p.id, p.estado, m.codigo FROM planes_visita p JOIN municipios m ON m.id = p.red_id
              WHERE p.id = :p
-        """), {"p": plan_id}).mappings().first()
+        """),
+                {"p": plan_id},
+            )
+            .mappings()
+            .first()
+        )
         if not p:
             return {"estado": "error", "mensaje": f"El plan {plan_id} no existe"}
         db.execute(text("UPDATE planes_visita SET simulacion_estado = 'ejecutando' WHERE id = :p"), {"p": plan_id})
@@ -53,9 +61,12 @@ def simular_plan_visita(plan_id: int) -> dict:
     except Exception as exc:
         db.rollback()
         logger.error("[VISITA] plan=%s: %s", plan_id, exc, exc_info=True)
-        db.execute(text("""
+        db.execute(
+            text("""
             UPDATE planes_visita SET simulacion_estado = 'error', simulacion_error = :e WHERE id = :p
-        """), {"e": f"No se pudo simular el modelo a esa hora ({exc})"[:500], "p": plan_id})
+        """),
+            {"e": f"No se pudo simular el modelo a esa hora ({exc})"[:500], "p": plan_id},
+        )
         db.commit()
         return {"estado": "error", "mensaje": f"No se pudo simular el plan: {exc}"}
     finally:

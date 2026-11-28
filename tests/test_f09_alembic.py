@@ -15,6 +15,7 @@ F9 — Alembic: migraciones versionadas del esquema.
 Las bases de prueba se crean y borran en el mismo servidor de DATABASE_URL
 (el usuario de pruebas puede crear bases, como en CI).
 """
+
 import json
 import os
 import subprocess
@@ -66,17 +67,21 @@ def _cadena(url: str, hasta: int = len(esquema_legado.ORDEN_SQL), con_registro: 
             esquema_legado._ejecutar_archivo(conn, (esquema_legado.DIR_LEGADO / nombre).read_text(encoding="utf-8"))
     if con_registro:
         with engine.begin() as conn:
-            conn.execute(text("""
+            conn.execute(
+                text("""
                 CREATE TABLE migraciones_sql (archivo VARCHAR(120) PRIMARY KEY, sha256 CHAR(64) NOT NULL,
                     modo VARCHAR(20) NOT NULL, aplicada_en TIMESTAMPTZ NOT NULL DEFAULT NOW())
-            """))
+            """)
+            )
             for nombre in esquema_legado.ORDEN_SQL[:hasta]:
-                conn.execute(text("INSERT INTO migraciones_sql VALUES (:a, :h, 'ejecutada')"),
-                             {"a": nombre, "h": "0" * 64})
+                conn.execute(
+                    text("INSERT INTO migraciones_sql VALUES (:a, :h, 'ejecutada')"), {"a": nombre, "h": "0" * 64}
+                )
     engine.dispose()
 
 
 # ─────────────────────────── Revisión base ──────────────────────────────────
+
 
 class TestRevisionBase:
     def test_una_sola_cabeza_y_base_sin_padre(self):
@@ -132,6 +137,7 @@ class TestRevisionBase:
 
 # ─────────────────────────── init: los tres caminos ─────────────────────────
 
+
 class TestInitDetecta:
     def test_base_vacia_upgrade_head(self, base_temporal):
         url = base_temporal()
@@ -173,8 +179,9 @@ class TestInitDetecta:
             engine = create_engine(url)
             with engine.begin() as conn:
                 for ext in ("postgis", "postgis_topology", "fuzzystrmatch", "postgis_tiger_geocoder"):
-                    disponible = conn.execute(text("SELECT 1 FROM pg_available_extensions WHERE name = :n"),
-                                              {"n": ext}).scalar()
+                    disponible = conn.execute(
+                        text("SELECT 1 FROM pg_available_extensions WHERE name = :n"), {"n": ext}
+                    ).scalar()
                     if disponible:
                         conn.execute(text(f'CREATE EXTENSION IF NOT EXISTS "{ext}"'))
             engine.dispose()
@@ -203,12 +210,17 @@ class TestInitDetecta:
 
 # ─────────────────────────── Respaldos (F7) ─────────────────────────────────
 
+
 class TestRespaldos:
     def _compat(self, tmp_path, manifiesto: dict):
         ruta = tmp_path / "manifiesto.json"
         ruta.write_text(json.dumps(manifiesto), encoding="utf-8")
-        r = subprocess.run(["python3", str(RAIZ / "src" / "scripts" / "compat_respaldo.py"), str(ruta), str(RAIZ)],
-                           capture_output=True, text=True, check=True)
+        r = subprocess.run(
+            ["python3", str(RAIZ / "src" / "scripts" / "compat_respaldo.py"), str(ruta), str(RAIZ)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
         faltan, tipo = r.stdout.split("\n")[:2]
         return faltan.split(), tipo
 
@@ -231,15 +243,21 @@ class TestRespaldos:
             pytest.skip("sin pg_dump/pg_restore en el entorno de pruebas")
         origen, destino = base_temporal(), base_temporal()
         _cadena(origen, con_registro=True)
-        volcado = subprocess.run(["pg_dump", "-Fc", "--no-owner", "--no-privileges", "-d", origen],
-                                 capture_output=True, check=True).stdout
-        subprocess.run(["pg_restore", "--no-owner", "--no-privileges", "--single-transaction", "-d", destino],
-                       input=volcado, capture_output=True, check=True)
+        volcado = subprocess.run(
+            ["pg_dump", "-Fc", "--no-owner", "--no-privileges", "-d", origen], capture_output=True, check=True
+        ).stdout
+        subprocess.run(
+            ["pg_restore", "--no-owner", "--no-privileges", "--single-transaction", "-d", destino],
+            input=volcado,
+            capture_output=True,
+            check=True,
+        )
         assert mig.migrar_esquema(destino) == "estampada"
         assert mig.version_actual(create_engine(destino)) == mig.revision_head()
 
 
 # ─────────────────────────── Retiros y reglas ───────────────────────────────
+
 
 class TestRetirosYReglas:
     def test_sin_initdb_en_los_compose(self):

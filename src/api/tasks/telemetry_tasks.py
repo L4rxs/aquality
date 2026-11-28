@@ -7,12 +7,12 @@ Dependencias: celery, sqlalchemy, api.core.database
 
 Descripción:
   Tareas periódicas para el pipeline de telemetría:
-  
+
   1. Agregación: telemetria_raw → telemetria_promedios (ventanas 5min con date_bin PG14+)
   2. Fusión Gemelo-Sensor: compara promedios medidos vs simulación más reciente
   3. Alertas por desviación: si |delta| > 15% → INSERT en tabla alertas tipo 'desviacion_telemetria'
   4. Limpieza: elimina datos crudos > 7 días de antigüedad
-  
+
   Cola: general (celery-general, concurrency=4). NUNCA usar queue 'simulacion'.
   Patrón SQL: text() + dict. JOINs con nodos siempre con PK compuesta (municipio_id, id).
   Timezone: todo en UTC.
@@ -23,7 +23,7 @@ Descripción:
 # =============================================================================
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from celery import shared_task
 from sqlalchemy import text
@@ -37,25 +37,26 @@ logger = logging.getLogger(__name__)
 # 2. TAREA: Agregar + Fusionar + Alertas por Desviación
 # =============================================================================
 
+
 @shared_task(name="api.tasks.telemetry_tasks.agregar_fusionar_telemetria")
 def agregar_fusionar_telemetria():
     """
     Pipeline periódico (cada 5 min vía Celery Beat):
-    
+
     Paso 1 — Agregación:
         Agrupa telemetria_raw (últimos 10 min, calidad='valido')
         en ventanas fijas de 5 min usando date_bin() (PG14+).
         Inserta promedios en telemetria_promedios.
-    
+
     Paso 2 — Fusión Gemelo-Sensor:
         Compara promedios medidos (telemetria_promedios, última hora)
         con la simulación más reciente (resultados_simulacion).
         Usa LEFT JOIN LATERAL para evitar queries N+1.
-    
+
     Paso 3 — Alertas por desviación:
         Si |medido - simulado| / simulado > 15% → inserta alerta
         tipo 'desviacion_telemetria', severidad 'alta'.
-    
+
     Returns:
         dict: {"agregados": "ok", "alertas_desviacion": N}
     """
@@ -69,7 +70,8 @@ def agregar_fusionar_telemetria():
         # tumbling windows alineadas. Prohibido date_trunc-interval por solapamiento.
         # Solo datos calidad='valido' de los últimos 10 min (margen de seguridad).
         # 7.5-hardening: UPSERT Idempotente
-        db.execute(text("""
+        db.execute(
+            text("""
             INSERT INTO telemetria_promedios
                 (municipio_id, nodo_id, ventana_inicio, ventana_fin,
                  tipo_sensor, valor_prom, valor_min, valor_max, muestras)
@@ -92,7 +94,8 @@ def agregar_fusionar_telemetria():
                 valor_min = EXCLUDED.valor_min,
                 valor_max = EXCLUDED.valor_max,
                 muestras = EXCLUDED.muestras
-        """))
+        """)
+        )
         db.commit()
         logger.info("[TELEMETRIA] Paso 1: Agregación completada.")
 
@@ -104,7 +107,8 @@ def agregar_fusionar_telemetria():
         # Solo tipo_sensor='presion' (la variable comparable con resultados_simulacion.presion).
         alertas = 0
 
-        rows = db.execute(text("""
+        rows = db.execute(
+            text("""
             SELECT
                 p.municipio_id,
                 p.nodo_id,
@@ -119,7 +123,8 @@ def agregar_fusionar_telemetria():
                AND r.timestamp = date_bin('1 hour', p.ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00:00+00')
             WHERE p.ventana_fin > NOW() - INTERVAL '1 hour'
               AND p.tipo_sensor = 'presion'
-        """)).fetchall()
+        """)
+        ).fetchall()
 
         # -----------------------------------------------------------------
         # PASO 3: Alertas por desviación > 15%
@@ -129,14 +134,15 @@ def agregar_fusionar_telemetria():
             if row.simulado and row.simulado > 0:
                 delta_pct = abs(row.medido - row.simulado) / row.simulado * 100
                 if delta_pct > 15:
-                    alert_params.append({
-                        "m": row.municipio_id,
-                        "n": row.nodo_id,
-                        "desc": (
-                            f"Desviación {delta_pct:.1f}% "
-                            f"(medido:{row.medido:.2f} simulado:{row.simulado:.2f})"
-                        ),
-                    })
+                    alert_params.append(
+                        {
+                            "m": row.municipio_id,
+                            "n": row.nodo_id,
+                            "desc": (
+                                f"Desviación {delta_pct:.1f}% (medido:{row.medido:.2f} simulado:{row.simulado:.2f})"
+                            ),
+                        }
+                    )
 
         # Batch insert de alertas (evitar loop unitario con INSERT individual)
         if alert_params:
@@ -155,9 +161,7 @@ def agregar_fusionar_telemetria():
 
         db.commit()
 
-    logger.info(
-        "[TELEMETRIA] ✅ Completado: alertas_desviacion=%d", alertas
-    )
+    logger.info("[TELEMETRIA] ✅ Completado: alertas_desviacion=%d", alertas)
     return {"agregados": "ok", "alertas_desviacion": alertas}
 
 
@@ -165,29 +169,32 @@ def agregar_fusionar_telemetria():
 # 3. TAREA: Limpieza de datos crudos (retención 7 días)
 # =============================================================================
 
+
 @shared_task(name="api.tasks.telemetry_tasks.limpiar_telemetria_raw")
 def limpiar_telemetria_raw():
     """
     Elimina registros de telemetria_raw con más de 7 días de antigüedad.
-    
+
     Ejecutar diariamente vía Celery Beat.
     Los datos relevantes ya fueron agregados en telemetria_promedios (retención 2 años).
-    
+
     Returns:
         dict: {"eliminados": N, "timestamp": "ISO-8601"}
     """
     logger.info("[TELEMETRIA] Limpieza de datos crudos > 7 días...")
 
     with SessionLocal() as db:
-        result = db.execute(text("""
+        result = db.execute(
+            text("""
             DELETE FROM telemetria_raw
             WHERE timestamp < NOW() - INTERVAL '7 days'
-        """))
+        """)
+        )
         eliminados = result.rowcount
         db.commit()
 
     logger.info("[TELEMETRIA] ✅ Limpieza: %d registros eliminados", eliminados)
     return {
         "eliminados": eliminados,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     }

@@ -20,6 +20,7 @@ Grupos de tests:
 
 import os
 import time
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -34,6 +35,7 @@ def _aislar_calibracion(calibracion_aislada):
 # =============================================================================
 # HELPERS internos
 # =============================================================================
+
 
 def _auth_header(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
@@ -52,6 +54,7 @@ def _upload(client: TestClient, token: str, csv_fixture: tuple, municipio: str =
 # =============================================================================
 # TEST GROUP 1: Upload CSV — Autenticación y autorización
 # =============================================================================
+
 
 class TestUploadAutenticacion:
     """Tests de seguridad en el endpoint de upload."""
@@ -84,6 +87,7 @@ class TestUploadAutenticacion:
 # =============================================================================
 # TEST GROUP 2: Upload CSV — Validación de archivo
 # =============================================================================
+
 
 class TestUploadValidacion:
     """Tests de validación del contenido y formato del CSV."""
@@ -136,14 +140,13 @@ class TestUploadValidacion:
         assert resp.status_code == 202
         data = resp.json()
         campos_requeridos = {"mensaje", "task_id", "status_url"}
-        assert campos_requeridos.issubset(data.keys()), (
-            f"Faltan campos en respuesta: {campos_requeridos - data.keys()}"
-        )
+        assert campos_requeridos.issubset(data.keys()), f"Faltan campos en respuesta: {campos_requeridos - data.keys()}"
 
 
 # =============================================================================
 # TEST GROUP 3: Historial
 # =============================================================================
+
 
 class TestHistorial:
     """Tests del endpoint GET /api/v1/calibracion/historial."""
@@ -192,9 +195,14 @@ class TestHistorial:
             campos = {"id", "periodo", "estado", "ejecutado_por", "fecha"}
             assert campos.issubset(item.keys()), f"Faltan campos: {campos - item.keys()}"
             assert item["estado"] in (
-                "exitoso", "pechoso", "error", "ejecutando", "borrador",
+                "exitoso",
+                "pechoso",
+                "error",
+                "ejecutando",
+                "borrador",
                 "calibrado_solo_facturacion",  # Semana 1 (R2): sin mediciones de campo
-                "pendiente_aprobacion", "aprobado",  # Semana 2 (019): candidato + aprobación
+                "pendiente_aprobacion",
+                "aprobado",  # Semana 2 (019): candidato + aprobación
             )
 
     def test_historial_crece_despues_de_upload(self, client, admin_token, csv_valido):
@@ -209,7 +217,7 @@ class TestHistorial:
             headers=_auth_header(admin_token),
         )
         assert resp_antes.status_code == 200
-        total_antes = resp_antes.json()["total"]
+        assert "total" in resp_antes.json()
 
         # Upload
         resp_upload = _upload(client, admin_token, csv_valido)
@@ -233,6 +241,7 @@ class TestHistorial:
 # TEST GROUP 4: Detalle de calibración
 # =============================================================================
 
+
 class TestDetalle:
     """Tests del endpoint GET /api/v1/calibracion/historial/{id}."""
 
@@ -252,10 +261,7 @@ class TestDetalle:
 
     def test_detalle_calibracion_existente(self, client, admin_token, db):
         """Si existe calibración con id=1, la respuesta debe tener estructura válida."""
-        from sqlalchemy import text
-        row = db.execute(
-            text("SELECT id FROM calibraciones ORDER BY id LIMIT 1")
-        ).fetchone()
+        row = db.execute(text("SELECT id FROM calibraciones ORDER BY id LIMIT 1")).fetchone()
 
         if row is None:
             pytest.skip("No hay calibraciones en BD para testear detalle")
@@ -279,13 +285,16 @@ class TestDetalle:
 # TEST GROUP 5: Funciones auxiliares del pipeline (unit tests)
 # =============================================================================
 
+
 class TestPipelineUnits:
     """Unit tests de las funciones auxiliares del pipeline (sin BD)."""
 
     def test_agregar_demandas_calculo_lps(self):
         """Verifica la conversión m³/mes → L/s para enero 2025 (31 días)."""
         import calendar
+
         import pandas as pd
+
         from api.tasks.calibration import _agregar_demandas_por_nodo
 
         # Enero 2025: 31 días × 24h × 3600s = 2,678,400 segundos
@@ -293,16 +302,19 @@ class TestPipelineUnits:
         segundos = dias * 24 * 3600  # 2,678,400
 
         # Construir DataFrame mínimo con nodo asignado
-        df = pd.DataFrame({
-            "conexion_id": ["TEST-001"],
-            "periodo_mes": [1],
-            "periodo_ano": [2025],
-            "consumo_m3": [26.784],          # Exactamente 26.784 * 1000 / 2,678,400 = 0.01 L/s
-            "nodo_epanet_id": ["J-TEST-001"],
-        })
+        df = pd.DataFrame(
+            {
+                "conexion_id": ["TEST-001"],
+                "periodo_mes": [1],
+                "periodo_ano": [2025],
+                "consumo_m3": [26.784],  # Exactamente 26.784 * 1000 / 2,678,400 = 0.01 L/s
+                "nodo_epanet_id": ["J-TEST-001"],
+            }
+        )
 
         # Mock de DB: usar MagicMock para evitar conexión real
         from unittest.mock import MagicMock
+
         db_mock = MagicMock()
         db_mock.execute.return_value = MagicMock()
         db_mock.commit.return_value = None
@@ -312,13 +324,12 @@ class TestPipelineUnits:
         assert "J-TEST-001" in demandas
         lps_calculado = demandas["J-TEST-001"]
         lps_esperado = (26.784 * 1000) / segundos
-        assert abs(lps_calculado - lps_esperado) < 1e-6, (
-            f"Esperado {lps_esperado:.6f} L/s, got {lps_calculado:.6f} L/s"
-        )
+        assert abs(lps_calculado - lps_esperado) < 1e-6, f"Esperado {lps_esperado:.6f} L/s, got {lps_calculado:.6f} L/s"
 
     def test_obtener_ruta_inp_cerete_existe(self):
         """Verifica que se encuentra el .inp de Cerete en la ruta correcta del contenedor."""
         from api.tasks.calibration import _obtener_ruta_inp
+
         ruta = _obtener_ruta_inp("cerete")
         assert ruta is not None, "No se encontró .inp para cerete"
         assert ruta.endswith(".inp")
@@ -327,6 +338,7 @@ class TestPipelineUnits:
     def test_obtener_ruta_inp_municipio_inexistente(self):
         """Para municipio sin modelo → retorna None."""
         from api.tasks.calibration import _obtener_ruta_inp
+
         ruta = _obtener_ruta_inp("municipio_sin_modelo_xyz")
         assert ruta is None
 
@@ -340,6 +352,7 @@ class TestPipelineUnits:
 
         # Parchear INP_BACKUP_DIR temporalmente
         import api.tasks.calibration as cal_module
+
         backup_dir_original = cal_module.INP_BACKUP_DIR
         cal_module.INP_BACKUP_DIR = str(tmp_path / "backups")
 
@@ -359,7 +372,7 @@ class TestPipelineUnits:
         """
         # Factor calculado = nueva / base
         # Si nueva = 10x base → factor_raw=10 → factor_limitado=3.0
-        demanda_base = 1.0   # L/s
+        demanda_base = 1.0  # L/s
         demanda_nueva_alta = 10.0
         demanda_nueva_baja = 0.05
 
@@ -382,6 +395,7 @@ class TestPipelineUnits:
 # TEST GROUP 6: Backup .inp en filesystem
 # =============================================================================
 
+
 class TestBackupINP:
     """Verifica que el backup del .inp fue creado durante la validación manual."""
 
@@ -394,14 +408,8 @@ class TestBackupINP:
         if not os.path.exists(backup_dir):
             pytest.skip(f"Directorio de backups no existe: {backup_dir}")
 
-        backups = [
-            f for f in os.listdir(backup_dir)
-            if "backup_" in f
-        ]
-        assert len(backups) > 0, (
-            f"No se encontraron backups en {backup_dir}. "
-            "Ejecutar primero una calibración manual."
-        )
+        backups = [f for f in os.listdir(backup_dir) if "backup_" in f]
+        assert len(backups) > 0, f"No se encontraron backups en {backup_dir}. Ejecutar primero una calibración manual."
 
     def test_backup_inp_es_legible(self):
         """El archivo de backup debe ser un .inp válido (no vacío, contiene [TITLE] o similar)."""
@@ -409,17 +417,14 @@ class TestBackupINP:
         if not os.path.exists(backup_dir):
             pytest.skip("Directorio de backups no existe")
 
-        backups = sorted([
-            os.path.join(backup_dir, f) for f in os.listdir(backup_dir)
-            if "backup_" in f
-        ])
+        backups = sorted([os.path.join(backup_dir, f) for f in os.listdir(backup_dir) if "backup_" in f])
         if not backups:
             pytest.skip("No hay backups para verificar")
 
         ultimo_backup = backups[-1]
         assert os.path.getsize(ultimo_backup) > 0, "El backup está vacío"
 
-        with open(ultimo_backup, "r", encoding="utf-8", errors="replace") as f:
+        with open(ultimo_backup, encoding="utf-8", errors="replace") as f:
             contenido = f.read(500)
         # Un .inp de EPANET siempre empieza con [TITLE] o similar
         assert any(sec in contenido for sec in ("[TITLE]", "[JUNCTIONS]", "[PIPES]")), (

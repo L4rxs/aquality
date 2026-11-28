@@ -5,6 +5,7 @@ Los artefactos LEGACY_* se generaron con la pila anterior
 (passlib 1.7.4 + bcrypt 3.2.2 y python-jose 3.3.0) para demostrar que los
 hashes y tokens ya emitidos siguen siendo válidos tras la migración.
 """
+
 from datetime import timedelta
 
 import jwt as pyjwt
@@ -91,19 +92,21 @@ class TestPyJWT:
 class TestLoginEndToEnd:
     @pytest.fixture
     def usuario_legacy(self, db):
-        db.execute(text("""
+        db.execute(
+            text("""
             INSERT INTO usuarios (rol_id, username, email, hashed_password, activo)
             VALUES (1, 'usuario_legacy_s1', 'legacy_s1@test.local', :h, TRUE)
             ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password
-        """), {"h": LEGACY_PASSLIB_HASH})
+        """),
+            {"h": LEGACY_PASSLIB_HASH},
+        )
         db.commit()
         yield "usuario_legacy_s1"
         db.execute(text("DELETE FROM usuarios WHERE username = 'usuario_legacy_s1'"))
         db.commit()
 
     def test_login_con_hash_passlib_y_uso_del_token(self, client, usuario_legacy):
-        res = client.post("/api/v1/auth/login",
-                          data={"username": usuario_legacy, "password": LEGACY_PASSWORD})
+        res = client.post("/api/v1/auth/login", data={"username": usuario_legacy, "password": LEGACY_PASSWORD})
         assert res.status_code == 200, res.text
         token = res.json()["access_token"]
         client.cookies.clear()
@@ -112,8 +115,7 @@ class TestLoginEndToEnd:
         assert me.json()["username"] == usuario_legacy
 
     def test_login_password_incorrecta_401(self, client, usuario_legacy):
-        res = client.post("/api/v1/auth/login",
-                          data={"username": usuario_legacy, "password": "mala"})
+        res = client.post("/api/v1/auth/login", data={"username": usuario_legacy, "password": "mala"})
         assert res.status_code == 401
 
     def test_ruta_protegida_sin_token_401(self, client):

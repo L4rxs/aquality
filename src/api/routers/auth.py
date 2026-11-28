@@ -7,7 +7,7 @@ Dependencias: fastapi.security, pydantic, sqlalchemy, api.core.security
 
 Descripción:
   Endpoints de autenticación JWT para Aquality.
-  
+
   Expone:
   - POST /api/v1/auth/login    → token de acceso (30 min) + refresh rotativo en cookie httpOnly
   - POST /api/v1/auth/refresh  → renueva la sesión con el refresh (lo rota)
@@ -15,7 +15,7 @@ Descripción:
   - GET  /api/v1/auth/me       → perfil del usuario autenticado
   - GET  /api/v1/auth/sesion   → 204 si hay sesión válida (forward_auth de Caddy para /tiles)
   - GET  /api/v1/auth/accesos  → bitácora de accesos y acciones sensibles (admin)
-  
+
   Flujo de autenticación:
   1. Cliente envía username + password (form-urlencoded o JSON)
   2. Server verifica contra BD (authenticate_user())
@@ -24,7 +24,7 @@ Descripción:
   5. En requests siguientes → Header: Authorization: Bearer <token>
   6. Server decodifica token (decode_token() via get_current_user())
   7. Endpoint ejecuta con usuario identificado
-  
+
   Seguridad implementada (F2):
   - Contraseñas hasheadas con bcrypt (nunca almacenadas en texto plano)
   - Tokens JWT firmados con HS256 (SECRET_KEY del .env)
@@ -38,14 +38,15 @@ Descripción:
 """
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal
+
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import BaseModel, Field, EmailStr
-from sqlalchemy.orm import Session
+from pydantic import BaseModel, Field
 from sqlalchemy import text
-from api.deps import get_db
+from sqlalchemy.orm import Session
+
 from api.core import bitacora, sesiones
 from api.core.security import (
     ALGORITHM,
@@ -61,6 +62,7 @@ from api.core.security import (
     token_de_request,
     verify_password,
 )
+from api.deps import get_db
 from core.config import settings
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
@@ -69,51 +71,46 @@ router = APIRouter(prefix="/auth", tags=["Autenticación"])
 # SCHEMAS PYDANTIC (Respuestas de Auth)
 # =============================================================================
 
+
 class TokenResponse(BaseModel):
     """Schema para respuesta de login exitoso."""
-    
-    access_token: str = Field(
-        ..., 
-        description="Token JWT Bearer (usar en header Authorization)"
-    )
-    token_type: str = Field(
-        default="bearer", 
-        description="Tipo de token (siempre 'bearer' para JWT)"
-    )
+
+    access_token: str = Field(..., description="Token JWT Bearer (usar en header Authorization)")
+    token_type: str = Field(default="bearer", description="Tipo de token (siempre 'bearer' para JWT)")
     expires_in: int = Field(
-        default=1800,
-        description="Tiempo de vida del token de acceso en segundos (30 min por defecto)"
+        default=1800, description="Tiempo de vida del token de acceso en segundos (30 min por defecto)"
     )
-    user_info: dict = Field(
-        ..., 
-        description="Datos básicos del usuario autenticado"
-    )
+    user_info: dict = Field(..., description="Datos básicos del usuario autenticado")
+
 
 class UserResponse(BaseModel):
     """Schema para perfil de usuario (GET /me)."""
-    
+
     id: int
     username: str
-    email: Optional[str]
-    nombre_completo: Optional[str]
+    email: str | None
+    nombre_completo: str | None
     rol_id: int
     rol_nombre: str
-    ultimo_login: Optional[datetime]
+    ultimo_login: datetime | None
+
 
 class ChangePasswordRequest(BaseModel):
     """Schema para cambio de contraseña (futuro)."""
-    
+
     current_password: str = Field(..., min_length=8)
     new_password: str = Field(..., min_length=8, max_length=100)
+
 
 # =============================================================================
 # ENDPOINTS PÚBLICOS (Sin auth requerido)
 # =============================================================================
 
+
 def _fijar_cookies(response: Response, tokens: dict) -> None:
     """Acceso y refresh en cookies httpOnly. El refresh solo viaja a /api/v1/auth."""
     produccion = settings.app_env == "production"
-    samesite = "strict" if produccion else "lax"
+    samesite: Literal["strict", "lax"] = "strict" if produccion else "lax"
     response.set_cookie(
         key=COOKIE_ACCESO,
         value=f"Bearer {tokens['access_token']}",
@@ -161,7 +158,7 @@ def login(
     request: Request,
     response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     """
     Autentica al usuario, abre una sesión y fija las cookies httpOnly.
@@ -191,7 +188,7 @@ def login(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Credenciales incorrectas",
-            headers={"WWW-Authenticate": "Bearer"}
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     sesiones.limpiar_fallos_usuario(usuario_txt)
@@ -199,9 +196,12 @@ def login(
     sesiones.descontar_fallo_ip(ip)
     tokens = emitir_tokens(user_dict)
 
-    db.execute(text("""
+    db.execute(
+        text("""
         UPDATE usuarios SET ultimo_login = NOW() WHERE id = :uid
-    """), {"uid": user_dict["id"]})
+    """),
+        {"uid": user_dict["id"]},
+    )
     db.commit()
 
     _fijar_cookies(response, tokens)
@@ -216,8 +216,8 @@ def login(
             "username": user_dict["username"],
             "email": user_dict.get("email"),
             "rol_id": user_dict["rol_id"],
-            "rol_nombre": user_dict.get("rol_nombre", "desconocido")
-        }
+            "rol_nombre": user_dict.get("rol_nombre", "desconocido"),
+        },
     )
 
 
@@ -236,23 +236,31 @@ def renovar_sesion(request: Request, response: Response, db: Session = Depends(g
         raise HTTPException(status_code=401, detail="Sin sesión para renovar")
     try:
         payload = jwt.decode(crudo, SECRET_KEY, algorithms=[ALGORITHM])
-    except jwt.PyJWTError:
+    except jwt.PyJWTError as exc:
         _borrar_cookies(response)
-        raise HTTPException(status_code=401, detail="Sesión vencida. Inicia sesión de nuevo.")
+        raise HTTPException(status_code=401, detail="Sesión vencida. Inicia sesión de nuevo.") from exc
     if payload.get("typ") != "refresh" or not payload.get("sid") or not payload.get("jti"):
         raise HTTPException(status_code=401, detail="Sesión no válida")
 
     sid = payload["sid"]
     resultado, nuevo_jti = sesiones.rotar_refresh(sid, payload["jti"])
     if resultado == -1:
-        bitacora.registrar(bitacora.REFRESH_REUTILIZADO, request=request,
-                           username=payload.get("sub"), exito=False, detalle={"sesion_revocada": True})
+        bitacora.registrar(
+            bitacora.REFRESH_REUTILIZADO,
+            request=request,
+            username=payload.get("sub"),
+            exito=False,
+            detalle={"sesion_revocada": True},
+        )
     if resultado != 1:
         raise HTTPException(status_code=401, detail="Sesión cerrada o vencida. Inicia sesión de nuevo.")
 
-    row = db.execute(text("""
+    row = db.execute(
+        text("""
         SELECT id, username, email, rol_id, activo FROM usuarios WHERE id = :uid
-    """), {"uid": payload.get("user_id")}).fetchone()
+    """),
+        {"uid": payload.get("user_id")},
+    ).fetchone()
     if not row or not row.activo or row.username != payload.get("sub"):
         sesiones.revocar_sesion(sid)
         raise HTTPException(status_code=401, detail="Usuario inactivo o no existe")
@@ -306,49 +314,48 @@ def verificar_sesion(current_user: dict = Depends(require_role(TODOS_LOS_ROLES))
 
 
 @router.get("/me", response_model=UserResponse)
-def get_perfil_actual(
-    current_user: dict = Depends(require_role(TODOS_LOS_ROLES)),
-    db: Session = Depends(get_db)
-):
+def get_perfil_actual(current_user: dict = Depends(require_role(TODOS_LOS_ROLES)), db: Session = Depends(get_db)):
     """
     Retorna perfil del usuario autenticado actualmente.
-    
+
     Requiere token válido en header: Authorization: Bearer <token>
-    
+
     Args:
         current_user: Dict inyectado por get_current_user() desde token JWT.
         db: Sesión BD.
-        
+
     Returns:
         UserInfo: Datos del usuario (sin password hash).
-        
+
     Raises:
         HTTPException: 401 si token inválido/expirado (via get_current_user).
-                  
+
     Example (curl):
         # Con token válido
         curl -s http://localhost:8000/api/v1/auth/me \\
           -H "Authorization: Bearer $TOKEN" | jq '{username, email, rol}'
-          
+
         # Sin token (debe fallar)
         curl -s http://localhost:8000/api/v1/auth/me | jq '.detail'
         # Output: "Token inválido o expirado" (o similar)
     """
     # Obtener datos completos del usuario (incluyendo rol nombre)
-    row = db.execute(text("""
-        SELECT u.id, u.username, u.email, u.nombre_completo, 
+    row = db.execute(
+        text("""
+        SELECT u.id, u.username, u.email, u.nombre_completo,
                u.rol_id, u.ultimo_login, r.nombre as rol_nombre
         FROM usuarios u
         LEFT JOIN roles r ON u.rol_id = r.id
         WHERE u.id = :uid
-    """), {"uid": current_user["id"]}).fetchone()
-    
+    """),
+        {"uid": current_user["id"]},
+    ).fetchone()
+
     if not row:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Usuario no encontrado (inconsistencia token-BD)"
+            status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado (inconsistencia token-BD)"
         )
-    
+
     return UserResponse(
         id=row.id,
         username=row.username,
@@ -356,7 +363,7 @@ def get_perfil_actual(
         nombre_completo=row.nombre_completo,
         rol_id=row.rol_id,
         rol_nombre=row.rol_nombre or "desconocido",
-        ultimo_login=row.ultimo_login
+        ultimo_login=row.ultimo_login,
     )
 
 
@@ -364,57 +371,62 @@ def get_perfil_actual(
 # ENDPOINTS PROTEGIDOS (Requieren auth + rol específico)
 # =============================================================================
 
+
 @router.post("/cambiar-password", status_code=status.HTTP_200_OK)
 def cambiar_password(
     request: ChangePasswordRequest,
     http_request: Request,
     current_user: dict = Depends(require_role(TODOS_LOS_ROLES)),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     """
     Cambia contraseña del usuario autenticado.
-    
+
     Requiere:
     - Token válido (via get_current_user)
     - Password actual correcto (verificación antes de cambiar)
     - Nueva password cumple políticas (mínimo 8 chars)
-    
+
     Args:
         request: Objeto con current_password y new_password.
         current_user: Usuario autenticado (del token).
         db: Sesión BD.
-        
+
     Returns:
         dict: Confirmación de cambio.
-        
+
     Raises:
         HTTPException: 400 si password actual incorrecta.
         HTTPException: 401 si token inválido.
     """
     # Verificar password actual
-    row = db.execute(text("""
+    row = db.execute(
+        text("""
         SELECT hashed_password FROM usuarios WHERE id = :uid
-    """), {"uid": current_user["id"]}).fetchone()
-    
+    """),
+        {"uid": current_user["id"]},
+    ).fetchone()
+
     if not row or not verify_password(request.current_password, row.hashed_password):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Password actual incorrecta"
-        )
-    
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password actual incorrecta")
+
     # Hashear nueva password y actualizar
     new_hash = hash_password(request.new_password)
-    
-    db.execute(text("""
+
+    db.execute(
+        text("""
         UPDATE usuarios SET hashed_password = :hash WHERE id = :uid
-    """), {"hash": new_hash, "uid": current_user["id"]})
+    """),
+        {"hash": new_hash, "uid": current_user["id"]},
+    )
     db.commit()
 
     # Las demás sesiones del usuario quedan revocadas (401 desde ya); la
     # sesión desde la que se cambió la contraseña sigue abierta.
     revocadas = sesiones.revocar_sesiones_usuario(current_user["id"], excepto=current_user.get("sid"))
-    bitacora.registrar(bitacora.CAMBIO_PASSWORD, request=http_request, usuario=current_user,
-                       detalle={"sesiones_revocadas": revocadas})
+    bitacora.registrar(
+        bitacora.CAMBIO_PASSWORD, request=http_request, usuario=current_user, detalle={"sesiones_revocadas": revocadas}
+    )
 
     return {
         "mensaje": "Password actualizada exitosamente",
@@ -426,6 +438,7 @@ def cambiar_password(
 # =============================================================================
 # Bloqueos de login (F6): ver y levantar desde la interfaz, solo admin
 # =============================================================================
+
 
 class DesbloqueoRequest(BaseModel):
     tipo: str = Field(..., pattern="^(ip|usuario)$", description="ip o usuario")
@@ -439,9 +452,11 @@ def listar_bloqueos(current_user: dict = Depends(require_role(["admin"]))):
     (Redis). `bloqueado` indica que alcanzó el máximo y responde 429 hasta que
     venza `segundos_restantes` o un admin lo levante. Solo `admin`.
     """
-    return {"maximo_fallos": sesiones.LOGIN_MAX_FALLOS,
-            "bloqueo_minutos": sesiones.LOGIN_BLOQUEO_SEGUNDOS // 60,
-            "contadores": sesiones.contadores_login()}
+    return {
+        "maximo_fallos": sesiones.LOGIN_MAX_FALLOS,
+        "bloqueo_minutos": sesiones.LOGIN_BLOQUEO_SEGUNDOS // 60,
+        "contadores": sesiones.contadores_login(),
+    }
 
 
 @router.post("/bloqueos/desbloquear")
@@ -460,10 +475,16 @@ def desbloquear_login(
     if previos is None:
         raise HTTPException(status_code=404, detail=f"No hay intentos fallidos registrados para {body.tipo} '{valor}'")
     bitacora.registrar(
-        bitacora.LOGIN_DESBLOQUEADO, request=request, usuario=current_user,
+        bitacora.LOGIN_DESBLOQUEADO,
+        request=request,
+        usuario=current_user,
         recurso=f"{body.tipo}:{valor}",
-        detalle={"tipo": body.tipo, "valor": valor, "fallos_previos": previos,
-                 "estaba_bloqueado": previos >= sesiones.LOGIN_MAX_FALLOS},
+        detalle={
+            "tipo": body.tipo,
+            "valor": valor,
+            "fallos_previos": previos,
+            "estaba_bloqueado": previos >= sesiones.LOGIN_MAX_FALLOS,
+        },
     )
     return {"tipo": body.tipo, "valor": valor, "fallos_previos": previos, "desbloqueado": True}
 
@@ -471,18 +492,25 @@ def desbloquear_login(
 @router.get("/accesos")
 def listar_accesos(
     limite: int = Query(100, ge=1, le=1000),
-    accion: Optional[str] = Query(None, max_length=60),
-    usuario_id: Optional[int] = Query(None),
+    accion: str | None = Query(None, max_length=60),
+    usuario_id: int | None = Query(None),
     current_user: dict = Depends(require_role(["admin"])),
     db: Session = Depends(get_db),
 ):
     """Bitácora de inicios de sesión y acciones sensibles, la más reciente primero. Solo `admin`."""
-    rows = db.execute(text("""
+    rows = (
+        db.execute(
+            text("""
         SELECT id, fecha, usuario_id, username, ip, accion, exito, recurso, detalle
         FROM bitacora_accesos
         WHERE (CAST(:accion AS TEXT) IS NULL OR accion = :accion)
           AND (CAST(:uid AS INTEGER) IS NULL OR usuario_id = :uid)
         ORDER BY fecha DESC, id DESC
         LIMIT :lim
-    """), {"accion": accion, "uid": usuario_id, "lim": limite}).mappings().all()
+    """),
+            {"accion": accion, "uid": usuario_id, "lim": limite},
+        )
+        .mappings()
+        .all()
+    )
     return {"datos": [dict(r) for r in rows], "total": len(rows)}

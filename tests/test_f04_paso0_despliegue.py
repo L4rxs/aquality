@@ -4,6 +4,7 @@ del usuario). Comprueba la configuración sin levantar contenedores; la
 restauración en sitio real corre en CI (job de producción) y se verificó a
 mano con Docker (ver el registro de F4 en el plan).
 """
+
 import os
 import re
 import shutil
@@ -53,19 +54,23 @@ class TestArranqueDesdeCero:
 
     def test_init_espera_la_base_antes_del_esquema(self):
         fuente = (RAIZ / "src" / "scripts" / "inicializar_plataforma.py").read_text(encoding="utf-8")
-        main = fuente[fuente.index("def main()"):]
+        main = fuente[fuente.index("def main()") :]
         assert main.index("esperar_base()") < main.index("aplicar_esquema()")
 
     def test_init_conecta_con_la_base_real(self):
         from scripts import inicializar_plataforma as init
+
         init.esperar_base(intentos=1, pausa_s=0)
 
 
 class TestPuertos:
     ESPERADOS = {
-        "redis": ("PUERTO_REDIS", "6379"), "api": ("PUERTO_API", "8000"),
-        "flower": ("PUERTO_FLOWER", "5555"), "martin": ("PUERTO_MARTIN", "3100"),
-        "frontend-hub": ("PUERTO_FRONTEND", "3002"), "grafana": ("PUERTO_GRAFANA", "3000"),
+        "redis": ("PUERTO_REDIS", "6379"),
+        "api": ("PUERTO_API", "8000"),
+        "flower": ("PUERTO_FLOWER", "5555"),
+        "martin": ("PUERTO_MARTIN", "3100"),
+        "frontend-hub": ("PUERTO_FRONTEND", "3002"),
+        "grafana": ("PUERTO_GRAFANA", "3000"),
         "uptime-kuma": ("PUERTO_UPTIME_KUMA", "3001"),
     }
 
@@ -92,7 +97,7 @@ class TestPuertos:
         claves = re.findall(r"^([A-Z_][A-Z0-9_]*)=", texto, flags=re.M)
         repetidas = {c for c in claves if claves.count(c) > 1}
         assert not repetidas, repetidas
-        seccion_pg = texto[texto.index("# ── BASE DE DATOS"):texto.index("POSTGRES_PASSWORD=")]
+        seccion_pg = texto[texto.index("# ── BASE DE DATOS") : texto.index("POSTGRES_PASSWORD=")]
         assert "openssl rand -hex 32" in seccion_pg
         assert "openssl rand -base64" not in seccion_pg
 
@@ -106,10 +111,12 @@ class TestComposeDeLosScripts:
                     pytest.fail(f"{nombre}:{i} llama `docker compose` sin -f/-p explícitos: {linea.strip()}")
 
     def test_dc_usa_produccion_por_defecto_y_respeta_el_entorno(self):
-        r = _bash(". scripts/lib_respaldo.sh; docker() { echo \"$@\"; }; dc ps")
+        r = _bash('. scripts/lib_respaldo.sh; docker() { echo "$@"; }; dc ps')
         assert r.stdout.strip() == "compose -f docker-compose.prod.yml ps"
-        r = _bash(". scripts/lib_respaldo.sh; docker() { echo \"$@\"; }; "
-                  "COMPOSE_FILE=a.yml:b.yml COMPOSE_PROJECT_NAME=otro dc ps")
+        r = _bash(
+            '. scripts/lib_respaldo.sh; docker() { echo "$@"; }; '
+            "COMPOSE_FILE=a.yml:b.yml COMPOSE_PROJECT_NAME=otro dc ps"
+        )
         assert r.stdout.strip() == "compose -f a.yml -f b.yml -p otro ps"
 
     @pytest.mark.skipif(shutil.which("docker") is None, reason="requiere el comando docker")
@@ -121,13 +128,13 @@ class TestComposeDeLosScripts:
     def test_guia_y_cron_usan_produccion(self):
         guia = (RAIZ / "docs" / "operacion" / "GUIA_BACKUP_RESTORE.md").read_text(encoding="utf-8")
         assert "COMPOSE_FILE=docker-compose.prod.yml scripts/respaldo.sh" in guia
-        seccion = guia[guia.index("### 5.1"):guia.index("### 5.2")]
+        seccion = guia[guia.index("### 5.1") : guia.index("### 5.2")]
         assert "export COMPOSE_FILE=docker-compose.prod.yml" in seccion
         assert "scripts/humo_produccion.sh" in seccion
 
     def test_ci_restaura_en_sitio_sin_compose_file(self):
         ci = (RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        paso = ci[ci.index("Restauración en sitio"):ci.index("Logs si falla")]
+        paso = ci[ci.index("Restauración en sitio") : ci.index("Logs si falla")]
         assert "unset COMPOSE_FILE" in paso and "scripts/restore.sh --si" in paso
         assert "scripts/humo_produccion.sh" in paso and "401" in paso
 
@@ -139,11 +146,12 @@ class TestBajas:
 
     def test_worker_ml_respeta_las_versiones_de_la_api(self):
         df = (RAIZ / "Dockerfile.prod").read_text(encoding="utf-8")
-        etapa = df[df.index("FROM api AS worker-ml"):df.index("FROM api AS predeterminada")]
+        etapa = df[df.index("FROM api AS worker-ml") : df.index("FROM api AS predeterminada")]
         assert "pip freeze > /tmp/restricciones-api.txt" in etapa
         assert "-c /tmp/restricciones-api.txt -r requirements-ml.txt" in etapa
 
     def test_panel_de_confianza_solo_en_mapa(self):
-        fuente = (RAIZ / "frontend" / "aquality-web" / "src" / "features" / "confianza"
-                  / "ConfianzaLegend.tsx").read_text(encoding="utf-8")
+        fuente = (
+            RAIZ / "frontend" / "aquality-web" / "src" / "features" / "confianza" / "ConfianzaLegend.tsx"
+        ).read_text(encoding="utf-8")
         assert "usePathname" in fuente and '"/mapa"' in fuente

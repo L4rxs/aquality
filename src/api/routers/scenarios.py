@@ -28,7 +28,7 @@ Versión: 1.0.0
 import json
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -36,8 +36,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.core.security import require_role
 from api.deps import get_db
-from api.core.security import get_current_user, require_role
 
 logger = logging.getLogger(__name__)
 
@@ -81,27 +81,21 @@ class ModificacionCreate(BaseModel):
             "cambiar_elevacion, cerrar_bomba"
         ),
     )
-    elemento_id: str = Field(
-        ..., description="ID del elemento (nodo, tubería, válvula o bomba en EPANET)"
-    )
-    parametros: Dict[str, Any] = Field(
+    elemento_id: str = Field(..., description="ID del elemento (nodo, tubería, válvula o bomba en EPANET)")
+    parametros: dict[str, Any] = Field(
         default_factory=dict,
         description="Parámetros específicos según tipo (ej: {diametro_mm: 300})",
     )
-    descripcion: Optional[str] = Field(
-        None, max_length=500, description="Descripción legible de la modificación"
-    )
+    descripcion: str | None = Field(None, max_length=500, description="Descripción legible de la modificación")
 
 
 class EscenarioCreate(BaseModel):
     """Payload para crear un nuevo escenario."""
 
-    nombre: str = Field(
-        ..., min_length=3, max_length=200, description="Nombre del escenario"
-    )
-    descripcion: Optional[str] = Field(None, max_length=1000)
+    nombre: str = Field(..., min_length=3, max_length=200, description="Nombre del escenario")
+    descripcion: str | None = Field(None, max_length=1000)
     municipio_codigo: str = Field("cerete", description="Código del municipio")
-    modificaciones: List[ModificacionCreate] = Field(
+    modificaciones: list[ModificacionCreate] = Field(
         ..., min_length=1, description="Lista de modificaciones (mínimo 1)"
     )
 
@@ -111,12 +105,12 @@ class EscenarioResponse(BaseModel):
 
     id: int
     nombre: str
-    descripcion: Optional[str] = None
+    descripcion: str | None = None
     municipio_codigo: str
     estado: str
     num_modificaciones: int
     creado_en: str
-    simulado_en: Optional[str] = None
+    simulado_en: str | None = None
 
 
 class ModificacionResponse(BaseModel):
@@ -124,8 +118,8 @@ class ModificacionResponse(BaseModel):
 
     tipo: str
     elemento_id: str
-    parametros: Dict[str, Any]
-    descripcion: Optional[str] = None
+    parametros: dict[str, Any]
+    descripcion: str | None = None
 
 
 class EscenarioDetalleResponse(BaseModel):
@@ -133,15 +127,15 @@ class EscenarioDetalleResponse(BaseModel):
 
     id: int
     nombre: str
-    descripcion: Optional[str] = None
+    descripcion: str | None = None
     municipio_codigo: str
     estado: str
-    modificaciones: List[ModificacionResponse]
-    resultados: Optional[List[Dict[str, Any]]] = None
-    resumen_resultados: Optional[Dict[str, Any]] = None
-    notas_resultado: Optional[str] = None
+    modificaciones: list[ModificacionResponse]
+    resultados: list[dict[str, Any]] | None = None
+    resumen_resultados: dict[str, Any] | None = None
+    notas_resultado: str | None = None
     creado_en: str
-    simulado_en: Optional[str] = None
+    simulado_en: str | None = None
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -235,7 +229,7 @@ def crear_escenario(
             "desc": data.descripcion,
             "usuario_id": current_user["id"],
         },
-    ).fetchone()
+    ).one()
 
     escenario_id = result[0]
     creado_en = result[1]
@@ -295,7 +289,7 @@ def crear_escenario(
 )
 def listar_escenarios(
     municipio_codigo: str = Query(default="cerete", min_length=2, max_length=50),
-    estado: Optional[str] = Query(default=None, description="Filtrar: borrador, simulando, completado, error"),
+    estado: str | None = Query(default=None, description="Filtrar: borrador, simulando, completado, error"),
     limite: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
@@ -331,7 +325,7 @@ def listar_escenarios(
         WHERE m.codigo = :codigo
     """
 
-    params: Dict[str, Any] = {"codigo": municipio_codigo}
+    params: dict[str, Any] = {"codigo": municipio_codigo}
 
     if estado:
         query_base += " AND e.estado = :estado"
@@ -349,16 +343,18 @@ def listar_escenarios(
 
     escenarios = []
     for row in rows:
-        escenarios.append({
-            "id": row[0],
-            "nombre": row[1],
-            "descripcion": row[2],
-            "municipio_codigo": row[3],
-            "estado": row[4],
-            "num_modificaciones": row[5],
-            "creado_en": row[6].isoformat() if row[6] else None,
-            "simulado_en": row[7].isoformat() if row[7] else None,
-        })
+        escenarios.append(
+            {
+                "id": row[0],
+                "nombre": row[1],
+                "descripcion": row[2],
+                "municipio_codigo": row[3],
+                "estado": row[4],
+                "num_modificaciones": row[5],
+                "creado_en": row[6].isoformat() if row[6] else None,
+                "simulado_en": row[7].isoformat() if row[7] else None,
+            }
+        )
 
     logger.info(
         "Escenarios listados: municipio=%s total=%d usuario=%s",
@@ -438,12 +434,14 @@ def obtener_escenario(
         elif not isinstance(params, dict):
             params = {}
 
-        modificaciones.append({
-            "tipo": mod[0],
-            "elemento_id": mod[1],
-            "parametros": params,
-            "descripcion": mod[3],
-        })
+        modificaciones.append(
+            {
+                "tipo": mod[0],
+                "elemento_id": mod[1],
+                "parametros": params,
+                "descripcion": mod[3],
+            }
+        )
 
     # Resultados (si estado = completado)
     resultados = None
@@ -561,13 +559,20 @@ def tuberias_para_cierre(
     """
     if not db.execute(text("SELECT 1 FROM municipios WHERE id = :id"), {"id": red_id}).first():
         raise HTTPException(status_code=404, detail=f"La red {red_id} no existe")
-    filas = db.execute(text("""
+    filas = (
+        db.execute(
+            text("""
         SELECT id, nodo_inicio, nodo_fin, diametro_mm, longitud_m, material,
                ST_AsGeoJSON(geom)::json AS geometria
           FROM tuberias
          WHERE municipio_id = :red AND activo AND COALESCE(tipo, 'pipe') = 'pipe'
          ORDER BY id
-    """), {"red": red_id}).mappings().all()
+    """),
+            {"red": red_id},
+        )
+        .mappings()
+        .all()
+    )
     return {
         "type": "FeatureCollection",
         "count": len(filas),
@@ -611,13 +616,15 @@ def analizar_cierre(
     red = db.execute(text("SELECT id, codigo FROM municipios WHERE id = :id"), {"id": data.red_id}).first()
     if not red:
         raise HTTPException(status_code=404, detail=f"La red {data.red_id} no existe")
-    tubo = db.execute(text("""
+    tubo = db.execute(
+        text("""
         SELECT COALESCE(tipo, 'pipe') FROM tuberias
          WHERE municipio_id = :red AND id = :tub AND activo
-    """), {"red": data.red_id, "tub": data.tuberia_id}).first()
+    """),
+        {"red": data.red_id, "tub": data.tuberia_id},
+    ).first()
     if not tubo:
-        raise HTTPException(status_code=404,
-                            detail=f"La tubería '{data.tuberia_id}' no existe en la red {red[1]}")
+        raise HTTPException(status_code=404, detail=f"La tubería '{data.tuberia_id}' no existe en la red {red[1]}")
     if tubo[0] != "pipe":
         raise HTTPException(status_code=400, detail=f"'{data.tuberia_id}' no es una tubería ({tubo[0]})")
 
@@ -625,16 +632,23 @@ def analizar_cierre(
 
     try:
         task_id = encolar(
-            db, "api.tasks.scenarios.analizar_cierre",
-            tipo="cierre", referencia_id=data.red_id, municipio_id=data.red_id,
-            kwargs={"red_id": data.red_id, "tuberia_id": data.tuberia_id,
-                    "usuario_id": current_user.get("id")},
+            db,
+            "api.tasks.scenarios.analizar_cierre",
+            tipo="cierre",
+            referencia_id=data.red_id,
+            municipio_id=data.red_id,
+            kwargs={"red_id": data.red_id, "tuberia_id": data.tuberia_id, "usuario_id": current_user.get("id")},
         )
     except Exception as exc:
         logger.error("No se pudo encolar el análisis de cierre: %s", exc)
-        raise HTTPException(status_code=503, detail="No se pudo encolar el análisis (cola no disponible)")
-    logger.info("Cierre encolado: red=%s tubería=%s task_id=%s usuario=%s",
-                red[1], data.tuberia_id, task_id, current_user.get("username"))
+        raise HTTPException(status_code=503, detail="No se pudo encolar el análisis (cola no disponible)") from exc
+    logger.info(
+        "Cierre encolado: red=%s tubería=%s task_id=%s usuario=%s",
+        red[1],
+        data.tuberia_id,
+        task_id,
+        current_user.get("username"),
+    )
     return {"task_id": task_id, "estado": "encolado", "red_id": data.red_id, "tuberia_id": data.tuberia_id}
 
 
@@ -713,8 +727,11 @@ def simular_escenario(
 
         # F3: registro en tareas_async antes de enviar; la cola la decide task_routes
         task_id = encolar(
-            db, "api.tasks.scenarios.run_scenario_simulation",
-            tipo="escenario", referencia_id=escenario_id, municipio_id=esc[2],
+            db,
+            "api.tasks.scenarios.run_scenario_simulation",
+            tipo="escenario",
+            referencia_id=escenario_id,
+            municipio_id=esc[2],
             kwargs={
                 "escenario_id": escenario_id,
                 "municipio_id": esc[2],
@@ -744,11 +761,8 @@ def simular_escenario(
         )
         raise HTTPException(
             status_code=503,
-            detail={
-                "detail": "No se pudo encolar la simulación",
-                "error_code": "SCENARIO_TASK_ERROR"
-            },
-        )
+            detail={"detail": "No se pudo encolar la simulación", "error_code": "SCENARIO_TASK_ERROR"},
+        ) from e
 
     return JSONResponse(
         status_code=202,
@@ -837,7 +851,7 @@ def eliminar_escenario(
 # ---------------------------------------------------------------------------
 
 
-def _validar_parametros_por_tipo(modificaciones: List[ModificacionCreate]) -> None:
+def _validar_parametros_por_tipo(modificaciones: list[ModificacionCreate]) -> None:
     """
     Valida que cada modificación tenga los parámetros requeridos según su tipo.
     Lanza HTTPException 400 si hay inconsistencias.

@@ -38,6 +38,7 @@ Uso (dentro de la imagen):
     python -m scripts.respaldo post-restauracion --respaldo aquality_20261123T020000Z
     python -m scripts.respaldo verificar --manifiesto - --url-api http://localhost:8000 < manifiesto.json
 """
+
 from __future__ import annotations
 
 import argparse
@@ -47,9 +48,9 @@ import os
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional
 
 from sqlalchemy import text
 
@@ -64,15 +65,25 @@ CARPETAS_RESPALDADAS = ("epanet/modelos", "epanet/calibrados", "epanet/auditoria
 
 # Tablas cuyo conteo se registra; tras restaurar no puede bajar
 TABLAS_CONTEO = (
-    "municipios", "usuarios", "nodos", "tuberias", "audit_projects", "audit_runs",
-    "audit_findings", "reportes_generados", "calibraciones", "escenarios",
-    "mediciones_campo", "bitacora_accesos", "tareas_async",
+    "municipios",
+    "usuarios",
+    "nodos",
+    "tuberias",
+    "audit_projects",
+    "audit_runs",
+    "audit_findings",
+    "reportes_generados",
+    "calibraciones",
+    "escenarios",
+    "mediciones_campo",
+    "bitacora_accesos",
+    "tareas_async",
 )
 
 ESTADOS_TAREA_ABIERTA = ("PENDIENTE", "PENDING", "IN_PROGRESS")
 
 
-def sha256_archivo(ruta: str) -> Optional[str]:
+def sha256_archivo(ruta: str) -> str | None:
     """SHA-256 del archivo o None si no existe."""
     try:
         h = hashlib.sha256()
@@ -86,41 +97,68 @@ def sha256_archivo(ruta: str) -> Optional[str]:
 
 # ─── Lectura de la base ──────────────────────────────────────────────────────
 
-def _dictamenes(conn) -> List[Dict]:
-    filas = conn.execute(text("""
+
+def _dictamenes(conn) -> list[dict]:
+    filas = (
+        conn.execute(
+            text("""
         SELECT id, project_id, veredicto, huella_sha256, pdf_sha256, pdf_ruta
           FROM audit_runs
          WHERE estado = 'completado' AND huella_sha256 IS NOT NULL
          ORDER BY id
-    """)).mappings().all()
-    return [{"run_id": f["id"], "proyecto_id": f["project_id"], "veredicto": f["veredicto"],
-             "huella_sha256": f["huella_sha256"], "pdf_sha256": f["pdf_sha256"],
-             "pdf_ruta": f["pdf_ruta"]} for f in filas]
+    """)
+        )
+        .mappings()
+        .all()
+    )
+    return [
+        {
+            "run_id": f["id"],
+            "proyecto_id": f["project_id"],
+            "veredicto": f["veredicto"],
+            "huella_sha256": f["huella_sha256"],
+            "pdf_sha256": f["pdf_sha256"],
+            "pdf_ruta": f["pdf_ruta"],
+        }
+        for f in filas
+    ]
 
 
-def _reportes(conn) -> List[Dict]:
-    filas = conn.execute(text("""
+def _reportes(conn) -> list[dict]:
+    filas = (
+        conn.execute(
+            text("""
         SELECT id, sha256_hash, ruta_archivo, estado
           FROM reportes_generados
          WHERE ruta_archivo IS NOT NULL
          ORDER BY id
-    """)).mappings().all()
-    return [{"id": f["id"], "sha256": f["sha256_hash"], "ruta": f["ruta_archivo"],
-             "estado": f["estado"]} for f in filas]
+    """)
+        )
+        .mappings()
+        .all()
+    )
+    return [
+        {"id": f["id"], "sha256": f["sha256_hash"], "ruta": f["ruta_archivo"], "estado": f["estado"]} for f in filas
+    ]
 
 
-def _proyectos(conn) -> List[Dict]:
-    filas = conn.execute(text("""
+def _proyectos(conn) -> list[dict]:
+    filas = (
+        conn.execute(
+            text("""
         SELECT id, archivo_sha256, archivo_ruta
           FROM audit_projects
          WHERE COALESCE(archivo_ruta, '') <> ''
          ORDER BY id
-    """)).mappings().all()
-    return [{"id": f["id"], "archivo_sha256": f["archivo_sha256"], "ruta": f["archivo_ruta"]}
-            for f in filas]
+    """)
+        )
+        .mappings()
+        .all()
+    )
+    return [{"id": f["id"], "archivo_sha256": f["archivo_sha256"], "ruta": f["archivo_ruta"]} for f in filas]
 
 
-def _conteos(conn) -> Dict[str, int]:
+def _conteos(conn) -> dict[str, int]:
     conteos = {}
     for tabla in TABLAS_CONTEO:
         # Nombre de tabla de una lista fija del código, nunca de la entrada
@@ -129,21 +167,21 @@ def _conteos(conn) -> Dict[str, int]:
     return conteos
 
 
-def _migraciones(conn) -> List[str]:
+def _migraciones(conn) -> list[str]:
     """Archivos de la cadena legada registrados por el `init` anterior a F9 (vacío en bases nuevas)."""
     if not conn.execute(text("SELECT to_regclass('public.migraciones_sql') IS NOT NULL")).scalar():
         return []
     return [r[0] for r in conn.execute(text("SELECT archivo FROM migraciones_sql ORDER BY archivo"))]
 
 
-def _version_alembic(conn) -> Optional[str]:
+def _version_alembic(conn) -> str | None:
     """Revisión de Alembic de la base (F9); None en una base anterior a F9."""
     if not conn.execute(text("SELECT to_regclass('public.alembic_version') IS NOT NULL")).scalar():
         return None
     return conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
 
 
-def problemas_de_integridad(conn) -> List[str]:
+def problemas_de_integridad(conn) -> list[str]:
     """Archivos registrados en la base que faltan o no coinciden con su SHA-256."""
     problemas = []
     for d in _dictamenes(conn):
@@ -169,13 +207,16 @@ def problemas_de_integridad(conn) -> List[str]:
     return problemas
 
 
-def manifiesto() -> Dict:
+def manifiesto() -> dict:
     with engine.connect() as conn:
-        abiertas = conn.execute(text("""
+        abiertas = conn.execute(
+            text("""
             SELECT COUNT(*) FROM tareas_async WHERE estado = ANY(:e)
-        """), {"e": list(ESTADOS_TAREA_ABIERTA)}).scalar()
+        """),
+            {"e": list(ESTADOS_TAREA_ABIERTA)},
+        ).scalar()
         return {
-            "generado_en": datetime.now(timezone.utc).isoformat(),
+            "generado_en": datetime.now(UTC).isoformat(),
             # F9: revisión de Alembic; `migraciones` queda para respaldos de bases
             # anteriores a F9 (y para las que se estamparon, con su registro viejo)
             "alembic_version": _version_alembic(conn),
@@ -191,12 +232,15 @@ def manifiesto() -> Dict:
 
 # ─── Después de restaurar ────────────────────────────────────────────────────
 
+
 def mensaje_restauracion(respaldo: str) -> str:
-    return (f"Restauración del respaldo {respaldo}: la tarea estaba en cola o en curso cuando se "
-            f"tomó el respaldo y la cola de Redis no se respalda. Se marcó como error; vuelva a lanzarla.")
+    return (
+        f"Restauración del respaldo {respaldo}: la tarea estaba en cola o en curso cuando se "
+        f"tomó el respaldo y la cola de Redis no se respalda. Se marcó como error; vuelva a lanzarla."
+    )
 
 
-def post_restauracion(respaldo: str, ids: Optional[Iterable[str]] = None) -> Dict[str, int]:
+def post_restauracion(respaldo: str, ids: Iterable[str] | None = None) -> dict[str, int]:
     """
     Cierra con error explícito lo que quedó abierto en el respaldo. ``ids``
     limita la acción a esos ``tareas_async.id`` (lo usan las pruebas).
@@ -207,50 +251,75 @@ def post_restauracion(respaldo: str, ids: Optional[Iterable[str]] = None) -> Dic
     filtro = None if ids is None else list(ids)
     conteo = {"tareas_async": 0, "audit_runs": 0, "calibraciones": 0, "escenarios": 0}
     with engine.begin() as conn:
-        abiertas = conn.execute(text("""
+        abiertas = (
+            conn.execute(
+                text("""
             UPDATE tareas_async SET estado = 'FAILED', error = :e, actualizado_en = NOW()
              WHERE estado = ANY(:estados)
                AND (CAST(:ids AS text[]) IS NULL OR id = ANY(CAST(:ids AS text[])))
          RETURNING id, tipo_tarea, referencia_id
-        """), {"e": msg, "estados": list(ESTADOS_TAREA_ABIERTA), "ids": filtro}).mappings().all()
+        """),
+                {"e": msg, "estados": list(ESTADOS_TAREA_ABIERTA), "ids": filtro},
+            )
+            .mappings()
+            .all()
+        )
         conteo["tareas_async"] = len(abiertas)
         for t in abiertas:
             marcar_dominio_error(conn, t["id"], msg)
             if t["tipo_tarea"] == "escenario":
-                conteo["escenarios"] += conn.execute(text("""
+                conteo["escenarios"] += conn.execute(
+                    text("""
                     UPDATE escenarios SET estado = 'error', notas_resultado = :e
                      WHERE id = :id AND estado = 'simulando'
-                """), {"id": t["referencia_id"], "e": msg}).rowcount
+                """),
+                    {"id": t["referencia_id"], "e": msg},
+                ).rowcount
 
         if filtro is None:
             # Runs y calibraciones sin registro de tarea (anteriores a F3)
-            proyectos = conn.execute(text("""
+            proyectos = (
+                conn.execute(
+                    text("""
                 UPDATE audit_runs SET estado = 'error', error = :e, completado_en = NOW()
                  WHERE estado IN ('pendiente', 'ejecutando')
              RETURNING project_id
-            """), {"e": msg}).scalars().all()
+            """),
+                    {"e": msg},
+                )
+                .scalars()
+                .all()
+            )
             conteo["audit_runs"] = len(proyectos)
             if proyectos:
-                conn.execute(text("""
+                conn.execute(
+                    text("""
                     UPDATE audit_projects SET estado = 'error'
                      WHERE id = ANY(:ids) AND estado = 'auditando'
-                """), {"ids": list(proyectos)})
-            conteo["calibraciones"] = conn.execute(text("""
+                """),
+                    {"ids": list(proyectos)},
+                )
+            conteo["calibraciones"] = conn.execute(
+                text("""
                 UPDATE calibraciones SET estado = 'error', completado_en = NOW()
                  WHERE estado = 'ejecutando'
-            """)).rowcount
+            """)
+            ).rowcount
 
-        conn.execute(text("""
+        conn.execute(
+            text("""
             INSERT INTO bitacora_accesos (username, accion, exito, recurso, detalle)
             VALUES ('sistema', :a, TRUE, :r, CAST(:d AS jsonb))
-        """), {"a": RESTAURACION_RESPALDO, "r": respaldo,
-               "d": json.dumps({"respaldo": respaldo, "cerradas": conteo})})
+        """),
+            {"a": RESTAURACION_RESPALDO, "r": respaldo, "d": json.dumps({"respaldo": respaldo, "cerradas": conteo})},
+        )
     return conteo
 
 
 # ─── Verificación ────────────────────────────────────────────────────────────
 
-def _verificar_publica(url_api: str, huella: str) -> Dict:
+
+def _verificar_publica(url_api: str, huella: str) -> dict:
     url = f"{url_api.rstrip('/')}/api/v1/auditoria/verificar/{huella}"
     try:
         with urllib.request.urlopen(url, timeout=20) as r:
@@ -261,9 +330,8 @@ def _verificar_publica(url_api: str, huella: str) -> Dict:
         return {"status": None, "error": str(e)}
 
 
-def verificar(manif: Optional[Dict] = None, url_api: Optional[str] = None,
-              raiz_app: str = "/app") -> Dict:
-    fallos: List[str] = []
+def verificar(manif: dict | None = None, url_api: str | None = None, raiz_app: str = "/app") -> dict:
+    fallos: list[str] = []
     with engine.connect() as conn:
         problemas = problemas_de_integridad(conn)
         dictamenes = {d["run_id"]: d for d in _dictamenes(conn)}
@@ -305,13 +373,19 @@ def verificar(manif: Optional[Dict] = None, url_api: Optional[str] = None,
                 fallos.append(f"verificación pública de {d['huella_sha256'][:16]}…: {r}")
             revisados["verificacion_publica"] += 1
 
-    return {"ok": not fallos, "fallos": fallos, "revisados": revisados,
-            "problemas_origen": sorted(previos), "conteos": conteos}
+    return {
+        "ok": not fallos,
+        "fallos": fallos,
+        "revisados": revisados,
+        "problemas_origen": sorted(previos),
+        "conteos": conteos,
+    }
 
 
 # ─── CLI ─────────────────────────────────────────────────────────────────────
 
-def main(argv: Optional[List[str]] = None) -> int:
+
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="scripts.respaldo", description=__doc__.split("\n")[1])
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("manifiesto")

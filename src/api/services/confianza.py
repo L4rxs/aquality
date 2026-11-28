@@ -16,14 +16,15 @@ las tuberías y la demanda base de cada nodo. Los supuestos se guardan junto a
 la banda (`supuestos_banda`) y se exponen por la API: la banda es una
 estimación de sensibilidad del modelo, NO una medición.
 """
+
 from __future__ import annotations
 
 import json
 import logging
 import os
 import tempfile
-from datetime import datetime, timezone
-from typing import Dict, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 import numpy as np
 from sqlalchemy import text
@@ -44,13 +45,16 @@ VENTANA_VALIDACION_DIAS = 90
 # Supuestos del Monte Carlo (documentados; ajustables por el ingeniero)
 MC_MUESTRAS = 30
 MC_SEMILLA = 20260
-MC_VARIACION_C = 0.15            # C Hazen-Williams uniforme ±15 %
-MC_VARIACION_DEMANDA = {         # desviación relativa de la demanda base por nivel
-    0: 0.20, 1: 0.20, 2: 0.08, 3: 0.08,
+MC_VARIACION_C = 0.15  # C Hazen-Williams uniforme ±15 %
+MC_VARIACION_DEMANDA = {  # desviación relativa de la demanda base por nivel
+    0: 0.20,
+    1: 0.20,
+    2: 0.08,
+    3: 0.08,
 }
 
 
-def recalcular_niveles(db: Session, municipio_id: int) -> Dict[str, int]:
+def recalcular_niveles(db: Session, municipio_id: int) -> dict[str, int]:
     """
     Recalcula el nivel N0–N3 de todos los nodos activos del municipio (solo SQL,
     barato: se llama tras cada simulación, aprobación o medición). No toca la
@@ -123,8 +127,7 @@ def recalcular_niveles(db: Session, municipio_id: int) -> Dict[str, int]:
                 delta_mca = EXCLUDED.delta_mca,
                 actualizado_en = NOW()
         """),
-        {"m": municipio_id, "dias_val": VENTANA_VALIDACION_DIAS,
-         "horas_sim": VENTANA_SIMULACION_HORAS},
+        {"m": municipio_id, "dias_val": VENTANA_VALIDACION_DIAS, "horas_sim": VENTANA_SIMULACION_HORAS},
     )
     # Nodos que dejaron de existir/activos no deben conservar un nivel
     db.execute(
@@ -140,7 +143,7 @@ def recalcular_niveles(db: Session, municipio_id: int) -> Dict[str, int]:
     return resumen_niveles(db, municipio_id)["conteo"]
 
 
-def resumen_niveles(db: Session, municipio_id: int) -> Dict:
+def resumen_niveles(db: Session, municipio_id: int) -> dict:
     rows = db.execute(
         text("""
             SELECT nivel, COUNT(*) FROM confianza_nodo
@@ -173,11 +176,11 @@ def resumen_niveles(db: Session, municipio_id: int) -> Dict:
 
 def calcular_banda_montecarlo(
     ruta_inp: str,
-    niveles: Dict[str, int],
+    niveles: dict[str, int],
     muestras: int = MC_MUESTRAS,
     semilla: int = MC_SEMILLA,
-    hora_objetivo: Optional[int] = None,
-) -> Dict:
+    hora_objetivo: int | None = None,
+) -> dict:
     """
     Banda p05–p95 de presión por nodo en la hora pico del modelo.
 
@@ -223,7 +226,7 @@ def calcular_banda_montecarlo(
 
     rng = np.random.default_rng(semilla)
     duracion = max(hora_pico, 1)
-    valores = {n: [] for n in referencia.index}
+    valores: dict[str, list[float]] = {n: [] for n in referencia.index}
     fallidas = 0
     for _ in range(muestras):
         for p in tuberias:
@@ -238,7 +241,7 @@ def calcular_banda_montecarlo(
                 valores[n].append(float(v))
         except Exception as exc:  # una muestra que EPANET no resuelve no se inventa
             fallidas += 1
-            logger.warning("[CONFIANZA] Muestra Monte Carlo fallida: %s", exc)
+            logger.warning("[CONFIANZA] Muestra Monte Carlo fallida: %s", exc, exc_info=True)
 
     banda = {}
     for n, vs in valores.items():
@@ -260,11 +263,17 @@ def calcular_banda_montecarlo(
     return {"banda": banda, "hora_referencia": hora_pico, "supuestos": supuestos}
 
 
-def guardar_banda(db: Session, municipio_id: int, resultado: Dict) -> int:
+def guardar_banda(db: Session, municipio_id: int, resultado: dict) -> int:
     filas = [
-        {"m": municipio_id, "n": n, "pmin": round(v[0], 4), "pmax": round(v[1], 4),
-         "ref": round(v[2], 4), "h": resultado["hora_referencia"],
-         "sup": json.dumps(resultado["supuestos"])}
+        {
+            "m": municipio_id,
+            "n": n,
+            "pmin": round(v[0], 4),
+            "pmax": round(v[1], 4),
+            "ref": round(v[2], 4),
+            "h": resultado["hora_referencia"],
+            "sup": json.dumps(resultado["supuestos"]),
+        }
         for n, v in resultado["banda"].items()
     ]
     if filas:
@@ -285,23 +294,26 @@ def guardar_banda(db: Session, municipio_id: int, resultado: Dict) -> int:
 def recalcular_confianza(
     db: Session,
     municipio_id: int,
-    ruta_inp: Optional[str] = None,
+    ruta_inp: str | None = None,
     con_banda: bool = True,
     muestras: int = MC_MUESTRAS,
-) -> Dict:
+) -> dict:
     """Niveles + (opcional) banda Monte Carlo del modelo activo."""
     conteo = recalcular_niveles(db, municipio_id)
     bandas = 0
     if con_banda and ruta_inp and os.path.exists(ruta_inp):
-        niveles = dict(db.execute(
-            text("SELECT nodo_id, nivel FROM confianza_nodo WHERE municipio_id = :m"),
-            {"m": municipio_id},
-        ).fetchall())
+        niveles: dict[Any, Any] = {
+            fila[0]: fila[1]
+            for fila in db.execute(
+                text("SELECT nodo_id, nivel FROM confianza_nodo WHERE municipio_id = :m"),
+                {"m": municipio_id},
+            ).fetchall()
+        }
         resultado = calcular_banda_montecarlo(ruta_inp, niveles, muestras=muestras)
         bandas = guardar_banda(db, municipio_id, resultado)
     return {
         "municipio_id": municipio_id,
         "conteo": conteo,
         "nodos_con_banda": bandas,
-        "calculado_en": datetime.now(timezone.utc).isoformat(),
+        "calculado_en": datetime.now(UTC).isoformat(),
     }

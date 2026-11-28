@@ -1,28 +1,32 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import text
-from api.deps import get_db
-from api.core.security import require_role
-from core.celery_app import celery_app
-from celery.result import AsyncResult
 import logging
+
+from celery.result import AsyncResult
+from fastapi import APIRouter, Depends
+from sqlalchemy import text
+
+from api.core.security import require_role
+from api.deps import get_db
+from core.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+
 @router.get("/{task_id}")
 def get_task_status(
     task_id: str,
-    db = Depends(get_db),
-    current_user: dict = Depends(require_role(["admin", "ingeniero", "gerencia", "operador"]))
+    db=Depends(get_db),
+    current_user: dict = Depends(require_role(["admin", "ingeniero", "gerencia", "operador"])),
 ):
     """
     Consulta estado de una tarea asíncrona por su task_id.
     Retorna información fusionada desde Celery y PostgreSQL.
     """
-    row = db.execute(text("SELECT estado, resultado, error, creado_en, intentos FROM tareas_async WHERE id=:id"),
-                     {"id": task_id}).fetchone()
+    row = db.execute(
+        text("SELECT estado, resultado, error, creado_en, intentos FROM tareas_async WHERE id=:id"), {"id": task_id}
+    ).fetchone()
 
     estado_db = row[0] if row else None
 
@@ -30,19 +34,20 @@ def get_task_status(
     # (ej: FAILURE manual sin exc_type), caer al estado de la BD en vez de 500.
     try:
         res = AsyncResult(task_id, app=celery_app)
-        state = res.state if res.state != 'PENDING' else (estado_db or 'PENDING')
+        state = res.state if res.state != "PENDING" else (estado_db or "PENDING")
         ready = res.ready()
         result = res.result if ready else (row[1] if row else None)
         try:
             failed = res.failed()
         except Exception:
-            failed = (estado_db == 'FAILED')
+            logger.warning("Meta de Celery ilegible al consultar si la tarea falló; se usa la base", exc_info=True)
+            failed = estado_db == "FAILED"
         error = str(res.result) if failed else (row[2] if row else None)
         info = res.info
-        progress = info.get('progress', 0) if isinstance(info, dict) else 0
+        progress = info.get("progress", 0) if isinstance(info, dict) else 0
     except Exception as exc:
-        logger.warning(f"Meta de Celery ilegible para tarea {task_id}, usando BD: {exc}")
-        state = estado_db or 'PENDING'
+        logger.warning(f"Meta de Celery ilegible para tarea {task_id}, usando BD: {exc}", exc_info=True)
+        state = estado_db or "PENDING"
         result = row[1] if row else None
         error = row[2] if row else None
         progress = 0
@@ -50,10 +55,10 @@ def get_task_status(
     # F3: la base manda cuando ya cerró la tarea. Si el worker murió, Celery
     # se queda en STARTED; la limpieza periódica (o el límite de reentregas)
     # deja el registro en FAILED con el motivo, y eso es lo que se informa.
-    if estado_db == 'FAILED' and state not in ('SUCCESS', 'FAILURE'):
-        state, error = 'FAILURE', row[2]
-    elif estado_db == 'COMPLETED' and state in ('PENDING', 'STARTED', 'RETRY'):
-        state, result = 'SUCCESS', row[1]
+    if estado_db == "FAILED" and state not in ("SUCCESS", "FAILURE"):
+        state, error = "FAILURE", row[2]
+    elif estado_db == "COMPLETED" and state in ("PENDING", "STARTED", "RETRY"):
+        state, result = "SUCCESS", row[1]
 
     return {
         "task_id": task_id,

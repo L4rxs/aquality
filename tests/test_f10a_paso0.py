@@ -32,6 +32,7 @@ FRONT = RAIZ / "frontend" / "aquality-web"
 # 1. 502 en el primer cierre
 # =============================================================================
 
+
 class TestProxySinCarreraDeKeepAlive:
     def test_uvicorn_cierra_despues_que_caddy(self):
         cmd = (RAIZ / "Dockerfile.prod").read_text(encoding="utf-8")
@@ -62,14 +63,18 @@ class TestEsperasDeTareasEnElFrontend:
     @pytest.mark.parametrize("archivo", ESPERAS)
     def test_toda_espera_usa_la_politica_comun(self, archivo):
         fuente = (FRONT / archivo).read_text(encoding="utf-8")
-        assert '@/lib/tareas/espera' in fuente, archivo
+        assert "@/lib/tareas/espera" in fuente, archivo
         # Plazo explícito: ninguna espera indefinida
         assert "PLAZOS_MS." in fuente, archivo
 
     def test_las_pantallas_ofrecen_reintentar(self):
-        for archivo in ("src/features/watermain/ShutdownResults.tsx", "src/features/calibracion/CalibracionPanel.tsx",
-                        "src/features/auditoria/AuditoriaPanel.tsx", "src/features/reportes/ReportesPanel.tsx",
-                        "src/features/visitas/VisitasPanel.tsx"):
+        for archivo in (
+            "src/features/watermain/ShutdownResults.tsx",
+            "src/features/calibracion/CalibracionPanel.tsx",
+            "src/features/auditoria/AuditoriaPanel.tsx",
+            "src/features/reportes/ReportesPanel.tsx",
+            "src/features/visitas/VisitasPanel.tsx",
+        ):
             assert "ErrorConReintento" in (FRONT / archivo).read_text(encoding="utf-8"), archivo
         assert "min-h-[44px]" in (FRONT / "src/components/ErrorConReintento.tsx").read_text(encoding="utf-8")
 
@@ -85,9 +90,11 @@ class TestEsperasDeTareasEnElFrontend:
 # 2. PDF: nombres de nodo
 # =============================================================================
 
+
 class TestNombresDeNodoEnElPdf:
-    @pytest.mark.parametrize("ident", ["BQ_EL_PROGRESO_1", "BQ_LA_ESPERANZA_2", "TANQUE_NORTE_12",
-                                       "BQ_SANTA_TERESA_1", "N-3", "SECTOR.7"])
+    @pytest.mark.parametrize(
+        "ident", ["BQ_EL_PROGRESO_1", "BQ_LA_ESPERANZA_2", "TANQUE_NORTE_12", "BQ_SANTA_TERESA_1", "N-3", "SECTOR.7"]
+    )
     def test_segmento_corto_nunca_queda_solo(self, ident):
         from api.services.visitas_pdf import partir_identificador
 
@@ -120,15 +127,24 @@ class TestNombresDeNodoEnElPdf:
 # 3. Enlace del PDF reutilizado
 # =============================================================================
 
+
 def _pdf(client, tok, plan_id, **body):
     return client.post(f"/api/v1/visitas/planes/{plan_id}/pdf", headers=_h(tok), json=body or {"dias": 3})
 
 
 def _enlaces(plan_id):
     with SessionLocal() as db:
-        return db.execute(text(
-            "SELECT id, revocado_en IS NULL AND vence_en > NOW() AS vigente, token_semilla, token_sha256 "
-            "FROM planes_visita_enlaces WHERE plan_id = :p ORDER BY id"), {"p": plan_id}).mappings().all()
+        return (
+            db.execute(
+                text(
+                    "SELECT id, revocado_en IS NULL AND vence_en > NOW() AS vigente, token_semilla, token_sha256 "
+                    "FROM planes_visita_enlaces WHERE plan_id = :p ORDER BY id"
+                ),
+                {"p": plan_id},
+            )
+            .mappings()
+            .all()
+        )
 
 
 class TestEnlaceReutilizado:
@@ -151,8 +167,9 @@ class TestEnlaceReutilizado:
     def test_generar_enlace_nuevo_revoca_el_anterior(self, client, tokens, red_id, limpiar):
         d = _crear(client, tokens["ingeniero"], red_id, limpiar, limite=2, nombre="Plan renovación")
         viejo = _pdf(client, tokens["ingeniero"], d["id"]).headers["x-enlace-visita"].split("#t=")[1]
-        r = client.post(f"/api/v1/visitas/planes/{d['id']}/enlaces/renovar",
-                        headers=_h(tokens["ingeniero"]), json={"dias": 5})
+        r = client.post(
+            f"/api/v1/visitas/planes/{d['id']}/enlaces/renovar", headers=_h(tokens["ingeniero"]), json={"dias": 5}
+        )
         assert r.status_code == 201, r.text
         nuevo = r.json()
         assert len(nuevo["revocados"]) == 1 and nuevo["token"] != viejo
@@ -165,8 +182,12 @@ class TestEnlaceReutilizado:
         acciones = _acciones(d["id"])
         assert "enlace_visita_revocado" in acciones and acciones.count("enlace_visita_creado") == 2
         # El operador no puede generar enlaces
-        assert client.post(f"/api/v1/visitas/planes/{d['id']}/enlaces/renovar",
-                           headers=_h(tokens["operador"]), json={"dias": 5}).status_code == 403
+        assert (
+            client.post(
+                f"/api/v1/visitas/planes/{d['id']}/enlaces/renovar", headers=_h(tokens["operador"]), json={"dias": 5}
+            ).status_code
+            == 403
+        )
 
     def test_enlace_anterior_sin_semilla_exige_generar_uno_nuevo(self, client, tokens, red_id, limpiar):
         d = _crear(client, tokens["ingeniero"], red_id, limpiar, limite=2, nombre="Plan enlace antiguo")
@@ -196,9 +217,12 @@ class TestMigracion:
 
         assert mig.revision_head() == "0002_enlace_visita_reimprimible"
         with SessionLocal() as db:
-            assert db.execute(text(
-                "SELECT 1 FROM information_schema.columns "
-                "WHERE table_name = 'planes_visita_enlaces' AND column_name = 'token_semilla'")).first()
+            assert db.execute(
+                text(
+                    "SELECT 1 FROM information_schema.columns "
+                    "WHERE table_name = 'planes_visita_enlaces' AND column_name = 'token_semilla'"
+                )
+            ).first()
 
     def test_bash_y_ci_siguen_validos(self):
         r = subprocess.run(["bash", "-n", str(RAIZ / "scripts/compat_nombres.sh")], capture_output=True)

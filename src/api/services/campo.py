@@ -11,26 +11,29 @@ Mediciones de campo (manómetro puntual y data-logger) — Semana 2.
 - Cada carga recalcula los niveles de confianza: un nodo con medición
   comparada pasa a N3 (validado_campo).
 """
+
 from __future__ import annotations
 
 import io
+import logging
 import math
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional, Tuple
+from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+logger = logging.getLogger(__name__)
+
 FACTORES_A_MCA = {
     "mca": 1.0,
-    "psi": 0.703070,     # 1 psi = 0.70307 m.c.a.
-    "bar": 10.197162,    # 1 bar = 10.197 m.c.a.
-    "kpa": 0.1019716,    # 1 kPa = 0.10197 m.c.a.
+    "psi": 0.703070,  # 1 psi = 0.70307 m.c.a.
+    "bar": 10.197162,  # 1 bar = 10.197 m.c.a.
+    "kpa": 0.1019716,  # 1 kPa = 0.10197 m.c.a.
 }
-RANGO_MCA = (0.0, 150.0)          # rango físico aceptado para un manómetro de red
-RADIO_GPS_M = 50.0                # distancia máxima captura GPS → nodo
+RANGO_MCA = (0.0, 150.0)  # rango físico aceptado para un manómetro de red
+RADIO_GPS_M = 50.0  # distancia máxima captura GPS → nodo
 TOLERANCIA_FUTURO = timedelta(minutes=5)
 ANTIGUEDAD_MAXIMA = timedelta(days=365)
 
@@ -58,20 +61,19 @@ def validar_presion(p_mca: float) -> None:
         raise MedicionError("Presión vacía")
     if not (RANGO_MCA[0] <= p_mca <= RANGO_MCA[1]):
         raise MedicionError(
-            f"Presión {p_mca:.2f} mca fuera del rango físico aceptado "
-            f"[{RANGO_MCA[0]:.0f}, {RANGO_MCA[1]:.0f}] mca"
+            f"Presión {p_mca:.2f} mca fuera del rango físico aceptado [{RANGO_MCA[0]:.0f}, {RANGO_MCA[1]:.0f}] mca"
         )
 
 
-def validar_fecha(fh: datetime, ahora: Optional[datetime] = None) -> datetime:
+def validar_fecha(fh: datetime, ahora: datetime | None = None) -> datetime:
     if fh.tzinfo is None:
         raise MedicionError("fecha_hora debe incluir zona horaria (p. ej. -05:00)")
-    ahora = ahora or datetime.now(timezone.utc)
+    ahora = ahora or datetime.now(UTC)
     if fh > ahora + TOLERANCIA_FUTURO:
         raise MedicionError("fecha_hora está en el futuro")
     if fh < ahora - ANTIGUEDAD_MAXIMA:
         raise MedicionError("fecha_hora tiene más de 365 días")
-    return fh.astimezone(timezone.utc)
+    return fh.astimezone(UTC)
 
 
 def municipio_existe(db: Session, municipio_id: int) -> bool:
@@ -79,9 +81,12 @@ def municipio_existe(db: Session, municipio_id: int) -> bool:
 
 
 def resolver_nodo(
-    db: Session, municipio_id: int, nodo_id: Optional[str],
-    lat: Optional[float], lon: Optional[float],
-) -> Tuple[str, Optional[float]]:
+    db: Session,
+    municipio_id: int,
+    nodo_id: str | None,
+    lat: float | None,
+    lon: float | None,
+) -> tuple[str, float | None]:
     """Nodo explícito o el nudo (junction) más cercano a la coordenada GPS."""
     if nodo_id:
         ok = db.execute(
@@ -118,11 +123,15 @@ def resolver_nodo(
     if not row:
         raise MedicionError(
             f"No hay ningún nudo de la red a menos de {RADIO_GPS_M:.0f} m de la coordenada; "
-            "seleccione el nodo manualmente", 404)
+            "seleccione el nodo manualmente",
+            404,
+        )
     return row[0], float(row[1])
 
 
-def presion_simulada(db: Session, municipio_id: int, nodo_id: str, fh_utc: datetime) -> Tuple[Optional[float], Optional[datetime]]:
+def presion_simulada(
+    db: Session, municipio_id: int, nodo_id: str, fh_utc: datetime
+) -> tuple[float | None, datetime | None]:
     row = db.execute(
         text("""
             SELECT presion, timestamp FROM resultados_simulacion
@@ -136,16 +145,19 @@ def presion_simulada(db: Session, municipio_id: int, nodo_id: str, fh_utc: datet
     return float(row[0]), row[1]
 
 
-def comparar(medido: float, simulado: Optional[float]) -> Dict:
+def comparar(medido: float, simulado: float | None) -> dict:
     if simulado is None:
         return {"presion_simulada_mca": None, "delta_mca": None, "error_porcentual": None}
     delta = medido - simulado
     pct = (delta / simulado * 100.0) if abs(simulado) > 1e-9 else None
-    return {"presion_simulada_mca": round(simulado, 4), "delta_mca": round(delta, 4),
-            "error_porcentual": round(pct, 4) if pct is not None else None}
+    return {
+        "presion_simulada_mca": round(simulado, 4),
+        "delta_mca": round(delta, 4),
+        "error_porcentual": round(pct, 4) if pct is not None else None,
+    }
 
 
-def nivel_nodo(db: Session, municipio_id: int, nodo_id: str) -> Optional[Dict]:
+def nivel_nodo(db: Session, municipio_id: int, nodo_id: str) -> dict | None:
     row = db.execute(
         text("SELECT nivel, nivel_confianza FROM confianza_nodo WHERE municipio_id = :m AND nodo_id = :n"),
         {"m": municipio_id, "n": nodo_id},
@@ -153,7 +165,7 @@ def nivel_nodo(db: Session, municipio_id: int, nodo_id: str) -> Optional[Dict]:
     return {"nivel": int(row[0]), "nivel_confianza": row[1]} if row else None
 
 
-def _insertar(db: Session, fila: Dict) -> Optional[int]:
+def _insertar(db: Session, fila: dict) -> int | None:
     fila.setdefault("plan_visita_id", None)
     return db.execute(
         text("""
@@ -177,23 +189,33 @@ def _insertar(db: Session, fila: Dict) -> Optional[int]:
     ).scalar()
 
 
-def _validar_plan(db: Session, plan_visita_id: Optional[int], municipio_id: int, nodo: str) -> None:
+def _validar_plan(db: Session, plan_visita_id: int | None, municipio_id: int, nodo: str) -> None:
     """F12: una lectura contra un plan debe ser de un punto de ese plan, abierto y de la misma red."""
     if plan_visita_id is None:
         return
     from api.services.visitas import PlanError, validar_lectura
+
     try:
         validar_lectura(db, plan_visita_id, municipio_id, nodo)
     except PlanError as e:
-        raise MedicionError(str(e), e.http_status)
+        raise MedicionError(str(e), e.http_status) from e
 
 
 def registrar_puntual(
-    db: Session, *, municipio_id: int, presion: float, unidad: str, fecha_hora: datetime,
-    instrumento_codigo: str, operario_id: Optional[int], nodo_id: Optional[str] = None,
-    lat: Optional[float] = None, lon: Optional[float] = None, observaciones: Optional[str] = None,
-    plan_visita_id: Optional[int] = None,
-) -> Dict:
+    db: Session,
+    *,
+    municipio_id: int,
+    presion: float,
+    unidad: str,
+    fecha_hora: datetime,
+    instrumento_codigo: str,
+    operario_id: int | None,
+    nodo_id: str | None = None,
+    lat: float | None = None,
+    lon: float | None = None,
+    observaciones: str | None = None,
+    plan_visita_id: int | None = None,
+) -> dict:
     from api.services.confianza import recalcular_niveles
 
     if not municipio_existe(db, municipio_id):
@@ -207,25 +229,42 @@ def registrar_puntual(
 
     sim, sim_ts = presion_simulada(db, municipio_id, nodo, fh)
     cmp = comparar(p_mca, sim)
-    med_id = _insertar(db, {
-        "municipio_id": municipio_id, "nodo_id": nodo, "fecha_hora": fh, "presion_mca": round(p_mca, 4),
-        "tipo_captura": "manometro_puntual", "instrumento_codigo": instrumento_codigo.strip(),
-        "observaciones": observaciones, "operario_id": operario_id, "lat": lat, "lon": lon,
-        "distancia_nodo_m": round(distancia, 2) if distancia is not None else None,
-        "lote_id": None, "simulacion_timestamp": sim_ts, "plan_visita_id": plan_visita_id, **cmp,
-    })
+    med_id = _insertar(
+        db,
+        {
+            "municipio_id": municipio_id,
+            "nodo_id": nodo,
+            "fecha_hora": fh,
+            "presion_mca": round(p_mca, 4),
+            "tipo_captura": "manometro_puntual",
+            "instrumento_codigo": instrumento_codigo.strip(),
+            "observaciones": observaciones,
+            "operario_id": operario_id,
+            "lat": lat,
+            "lon": lon,
+            "distancia_nodo_m": round(distancia, 2) if distancia is not None else None,
+            "lote_id": None,
+            "simulacion_timestamp": sim_ts,
+            "plan_visita_id": plan_visita_id,
+            **cmp,
+        },
+    )
     db.commit()
     recalcular_niveles(db, municipio_id)
     despues = nivel_nodo(db, municipio_id, nodo)
     return {
-        "id": med_id, "municipio_id": municipio_id, "nodo_id": nodo,
-        "fecha_hora": fh.isoformat(), "presion_mca": round(p_mca, 4),
-        "unidad_original": unidad, "distancia_nodo_m": round(distancia, 2) if distancia is not None else None,
+        "id": med_id,
+        "municipio_id": municipio_id,
+        "nodo_id": nodo,
+        "fecha_hora": fh.isoformat(),
+        "presion_mca": round(p_mca, 4),
+        "unidad_original": unidad,
+        "distancia_nodo_m": round(distancia, 2) if distancia is not None else None,
         **cmp,
         "comparada": sim is not None,
-        "motivo_sin_comparacion": None if sim is not None else
-            "No hay simulación guardada para la hora de la medición",
-        "confianza_antes": antes, "confianza_despues": despues,
+        "motivo_sin_comparacion": None if sim is not None else "No hay simulación guardada para la hora de la medición",
+        "confianza_antes": antes,
+        "confianza_despues": despues,
         "plan_visita_id": plan_visita_id,
     }
 
@@ -233,38 +272,53 @@ def registrar_puntual(
 def leer_csv_datalogger(contenido: bytes) -> pd.DataFrame:
     try:
         texto = contenido.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise MedicionError("El CSV debe estar en UTF-8", 400)
+    except UnicodeDecodeError as exc:
+        raise MedicionError("El CSV debe estar en UTF-8", 400) from exc
     sep = ";" if texto.count(";") > texto.count(",") else ","
     try:
         df = pd.read_csv(io.StringIO(texto), sep=sep, dtype=str)
     except Exception as exc:
-        raise MedicionError(f"CSV ilegible: {exc}", 400)
+        raise MedicionError(f"CSV ilegible: {exc}", 400) from exc
     cols = {c.strip().lower(): c for c in df.columns}
     c_fecha = next((cols[a] for a in ALIAS_FECHA if a in cols), None)
     c_pres = next((cols[a] for a in ALIAS_PRESION if a in cols), None)
     if not c_fecha or not c_pres:
         raise MedicionError(
-            "El CSV debe tener una columna de fecha (" + ", ".join(ALIAS_FECHA) +
-            ") y una de presión (" + ", ".join(ALIAS_PRESION) + ")", 400)
+            "El CSV debe tener una columna de fecha ("
+            + ", ".join(ALIAS_FECHA)
+            + ") y una de presión ("
+            + ", ".join(ALIAS_PRESION)
+            + ")",
+            400,
+        )
     return df[[c_fecha, c_pres]].rename(columns={c_fecha: "fecha", c_pres: "presion"})
 
 
 def registrar_datalogger(
-    db: Session, *, municipio_id: int, contenido: bytes, unidad: str, instrumento_codigo: str,
-    operario_id: Optional[int], zona_horaria: str = "America/Bogota", nodo_id: Optional[str] = None,
-    lat: Optional[float] = None, lon: Optional[float] = None, observaciones: Optional[str] = None,
-    plan_visita_id: Optional[int] = None,
-) -> Dict:
+    db: Session,
+    *,
+    municipio_id: int,
+    contenido: bytes,
+    unidad: str,
+    instrumento_codigo: str,
+    operario_id: int | None,
+    zona_horaria: str = "America/Bogota",
+    nodo_id: str | None = None,
+    lat: float | None = None,
+    lon: float | None = None,
+    observaciones: str | None = None,
+    plan_visita_id: int | None = None,
+) -> dict:
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
     from api.services.confianza import recalcular_niveles
 
     if not municipio_existe(db, municipio_id):
         raise MedicionError("Red hidráulica no encontrada", 404)
     try:
         tz = ZoneInfo(zona_horaria)
-    except ZoneInfoNotFoundError:
-        raise MedicionError(f"Zona horaria desconocida: {zona_horaria}", 400)
+    except ZoneInfoNotFoundError as exc:
+        raise MedicionError(f"Zona horaria desconocida: {zona_horaria}", 400) from exc
     if (unidad or "mca").strip().lower() not in FACTORES_A_MCA:
         raise MedicionError(f"Unidad '{unidad}' no soportada. Use: {', '.join(FACTORES_A_MCA)}", 400)
 
@@ -276,8 +330,8 @@ def registrar_datalogger(
     antes = nivel_nodo(db, municipio_id, nodo)
     lote = str(uuid.uuid4())
 
-    rechazadas: List[Dict] = []
-    filas: List[Dict] = []
+    rechazadas: list[dict] = []
+    filas: list[dict] = []
     for i, r in df.iterrows():
         linea = int(i) + 2  # encabezado = línea 1
         try:
@@ -292,18 +346,29 @@ def registrar_datalogger(
             rechazadas.append({"linea": linea, "error": str(e)})
             continue
         except Exception:
+            logger.warning("Campo: fila del CSV con fecha o presión no interpretable; se rechaza", exc_info=True)
             rechazadas.append({"linea": linea, "error": "fecha o presión no interpretable"})
             continue
         sim, sim_ts = presion_simulada(db, municipio_id, nodo, fh)
-        filas.append({
-            "municipio_id": municipio_id, "nodo_id": nodo, "fecha_hora": fh,
-            "presion_mca": round(p_mca, 4), "tipo_captura": "datalogger_csv",
-            "instrumento_codigo": instrumento_codigo.strip(), "observaciones": observaciones,
-            "operario_id": operario_id, "lat": lat, "lon": lon,
-            "distancia_nodo_m": round(distancia, 2) if distancia is not None else None,
-            "lote_id": lote, "simulacion_timestamp": sim_ts, "plan_visita_id": plan_visita_id,
-            **comparar(p_mca, sim),
-        })
+        filas.append(
+            {
+                "municipio_id": municipio_id,
+                "nodo_id": nodo,
+                "fecha_hora": fh,
+                "presion_mca": round(p_mca, 4),
+                "tipo_captura": "datalogger_csv",
+                "instrumento_codigo": instrumento_codigo.strip(),
+                "observaciones": observaciones,
+                "operario_id": operario_id,
+                "lat": lat,
+                "lon": lon,
+                "distancia_nodo_m": round(distancia, 2) if distancia is not None else None,
+                "lote_id": lote,
+                "simulacion_timestamp": sim_ts,
+                "plan_visita_id": plan_visita_id,
+                **comparar(p_mca, sim),
+            }
+        )
 
     insertadas = [f for f in filas if _insertar(db, f) is not None]
     db.commit()
@@ -312,24 +377,31 @@ def registrar_datalogger(
     comparadas = [f for f in insertadas if f["delta_mca"] is not None]
     deltas = [f["delta_mca"] for f in comparadas]
     return {
-        "lote_id": lote, "municipio_id": municipio_id, "nodo_id": nodo,
+        "lote_id": lote,
+        "municipio_id": municipio_id,
+        "nodo_id": nodo,
         "distancia_nodo_m": round(distancia, 2) if distancia is not None else None,
-        "filas_csv": int(len(df)), "insertadas": len(insertadas),
-        "duplicadas": len(filas) - len(insertadas), "rechazadas": rechazadas,
-        "comparadas": len(comparadas), "sin_simulacion": len(insertadas) - len(comparadas),
+        "filas_csv": int(len(df)),
+        "insertadas": len(insertadas),
+        "duplicadas": len(filas) - len(insertadas),
+        "rechazadas": rechazadas,
+        "comparadas": len(comparadas),
+        "sin_simulacion": len(insertadas) - len(comparadas),
         "mae_mca": round(sum(abs(d) for d in deltas) / len(deltas), 4) if deltas else None,
         "sesgo_mca": round(sum(deltas) / len(deltas), 4) if deltas else None,
         "desde": min((f["fecha_hora"] for f in insertadas), default=None),
         "hasta": max((f["fecha_hora"] for f in insertadas), default=None),
-        "confianza_antes": antes, "confianza_despues": nivel_nodo(db, municipio_id, nodo),
+        "confianza_antes": antes,
+        "confianza_despues": nivel_nodo(db, municipio_id, nodo),
         "plan_visita_id": plan_visita_id,
     }
 
 
-def metricas(db: Session, municipio_id: int) -> Dict:
+def metricas(db: Session, municipio_id: int) -> dict:
     # F6: los umbrales |medido − simulado| salen de audit_rules (antes 2 y 5
     # mca fijos). Sin valor de la regla, el porcentaje es "Sin datos" (None).
     from api.services.normativo import ServicioNormativo
+
     validacion = ServicioNormativo(db).umbrales_validacion()
     adv, ala = validacion["advertencia"]["valor"], validacion["alarma"]["valor"]
     r = db.execute(
@@ -348,17 +420,20 @@ def metricas(db: Session, municipio_id: int) -> Dict:
             FROM mediciones_campo WHERE municipio_id = :m
         """),
         {"m": municipio_id, "adv": adv, "ala": ala},
-    ).fetchone()
-    total_nodos = db.execute(
-        text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m AND activo"), {"m": municipio_id}
-    ).scalar() or 0
+    ).one()
+    total_nodos = (
+        db.execute(text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m AND activo"), {"m": municipio_id}).scalar()
+        or 0
+    )
     n_cmp = int(r[1] or 0)
     f = lambda v: round(float(v), 4) if v is not None else None  # noqa: E731
     return {
         "municipio_id": municipio_id,
         "mediciones": int(r[0] or 0),
         "comparadas": n_cmp,
-        "mae_mca": f(r[2]), "rmse_mca": f(r[3]), "sesgo_mca": f(r[4]),
+        "mae_mca": f(r[2]),
+        "rmse_mca": f(r[3]),
+        "sesgo_mca": f(r[4]),
         "nodos_medidos": int(r[5] or 0),
         "total_nodos": int(total_nodos),
         "porcentaje_nodos_medidos": round(100.0 * int(r[5] or 0) / total_nodos, 1) if total_nodos else 0.0,

@@ -7,6 +7,7 @@ pronóstico tienen telemetría real suficiente. Los módulos /stumpy y /nhits lo
 consultan antes de mostrar nada: sin sensores dicen "Sin datos de sensores: la
 detección requiere telemetría real" y no hay alertas de IA.
 """
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import text
 from sqlalchemy.orm import Session

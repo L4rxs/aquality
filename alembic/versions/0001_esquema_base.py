@@ -20,6 +20,7 @@ Revisión: 0001_esquema_base
 Anterior: ninguna
 Creada: 2026-11-24
 """
+
 from pathlib import Path
 
 from alembic import op
@@ -38,7 +39,9 @@ def upgrade() -> None:
     # cursor del driver, sin parámetros, para que no se interpreten como
     # marcadores (text() trataría ':nombre' como un parámetro).
     conn = op.get_bind()
-    with conn.connection.driver_connection.cursor() as cur:
+    driver = conn.connection.driver_connection
+    assert driver is not None, "conexión del driver no disponible"
+    with driver.cursor() as cur:
         cur.execute(SQL.read_text(encoding="utf-8"))
 
 

@@ -11,8 +11,9 @@ F2 — Seguridad de acceso.
 - /auth/sesion (forward_auth de Caddy para /tiles) y configuración de Martin.
 - Bitácora de accesos.
 """
+
 import re
-import time
+from datetime import UTC
 from pathlib import Path
 
 import jwt
@@ -62,6 +63,7 @@ def _hojas(routes):
 
 def _rutas_api():
     from api.main import app
+
     for r in _hojas(app.routes):
         if isinstance(getattr(r, "original_route", r), APIRoute):
             for m in sorted(r.methods):
@@ -70,6 +72,7 @@ def _rutas_api():
 
 def _rutas_ws():
     from api.main import app
+
     rutas = []
     for r in _hojas(app.routes):
         original = getattr(r, "original_route", r)
@@ -98,14 +101,16 @@ def _roles_de(dependant) -> set:
 def _crear_usuario(username: str, password: str, rol: str) -> int:
     with SessionLocal() as db:
         rol_id = db.execute(text("SELECT id FROM roles WHERE nombre = :r"), {"r": rol}).scalar()
-        uid = db.execute(text("""
+        uid = db.execute(
+            text("""
             INSERT INTO usuarios (rol_id, username, email, nombre_completo, hashed_password, activo)
             VALUES (:r, :u, :e, :n, :h, TRUE)
             ON CONFLICT (username) DO UPDATE
               SET hashed_password = EXCLUDED.hashed_password, rol_id = EXCLUDED.rol_id, activo = TRUE
             RETURNING id
-        """), {"r": rol_id, "u": username, "e": f"{username}@test.local", "n": username,
-               "h": hash_password(password)}).scalar()
+        """),
+            {"r": rol_id, "u": username, "e": f"{username}@test.local", "n": username, "h": hash_password(password)},
+        ).scalar()
         db.commit()
     return uid
 
@@ -117,6 +122,7 @@ def _login(client, username, password):
 # =============================================================================
 # Test transversal
 # =============================================================================
+
 
 class TestTransversal:
     def test_rutas_no_publicas_responden_401_sin_token(self, client):
@@ -136,13 +142,15 @@ class TestTransversal:
     def test_rutas_no_publicas_declaran_require_role(self):
         assert len(list(_rutas_api())) > 50, "El recorrido no encontró las rutas de la app"
         faltan = [
-            f"{m} {r.path}" for m, r in _rutas_api()
+            f"{m} {r.path}"
+            for m, r in _rutas_api()
             if (m, r.path) not in RUTAS_PUBLICAS | RUTAS_CON_REFRESH and not _usa_require_role(r.dependant)
         ]
         assert not faltan, "Rutas sin require_role:\n" + "\n".join(faltan)
 
     def test_roles_de_require_role_existen_en_tabla_roles(self, db):
         from api.main import app  # noqa: F401  (importa todos los routers)
+
         existentes = {r[0] for r in db.execute(text("SELECT nombre FROM roles"))}
         usados = set(ROLES_USADOS)
         for _, r in _rutas_api():
@@ -165,12 +173,24 @@ class TestTransversal:
         app (todas responden 401); solo la ruta pública devuelve su plan.
         """
         from api.services import visitas as svc
+
         red_id = db.execute(text("SELECT id FROM municipios ORDER BY id LIMIT 1")).scalar()
-        nodo = db.execute(text("SELECT id FROM nodos WHERE municipio_id = :r AND tipo = 'junction' "
-                               "AND activo ORDER BY id LIMIT 1"), {"r": red_id}).scalar()
-        from datetime import datetime, timezone
-        plan = svc.crear_plan(db, red_id=red_id, nombre="F2 token de visita", notas=None,
-                              fecha_visita=datetime.now(timezone.utc), nodos=[nodo], limite=1, usuario_id=None)
+        nodo = db.execute(
+            text("SELECT id FROM nodos WHERE municipio_id = :r AND tipo = 'junction' AND activo ORDER BY id LIMIT 1"),
+            {"r": red_id},
+        ).scalar()
+        from datetime import datetime
+
+        plan = svc.crear_plan(
+            db,
+            red_id=red_id,
+            nombre="F2 token de visita",
+            notas=None,
+            fecha_visita=datetime.now(UTC),
+            nodos=[nodo],
+            limite=1,
+            usuario_id=None,
+        )
         token = svc.crear_enlace(db, plan["id"], 1, None)["token"]
         db.commit()
         try:
@@ -209,8 +229,7 @@ class TestTransversal:
 
     def test_endpoints_de_nodos_eliminados(self, client, admin_token):
         h = {"Authorization": f"Bearer {admin_token}"}
-        for ruta in ("/api/v1/municipios/1/nodos", "/api/v1/municipios/1/nodos/geojson",
-                     "/api/v1/municipios/1/stats"):
+        for ruta in ("/api/v1/municipios/1/nodos", "/api/v1/municipios/1/nodos/geojson", "/api/v1/municipios/1/stats"):
             assert client.get(ruta, headers=h).status_code == 404, ruta
         assert not (RAIZ / "src" / "api" / "routers" / "nodos.py").exists()
 
@@ -218,6 +237,7 @@ class TestTransversal:
 # =============================================================================
 # Límite de intentos de login
 # =============================================================================
+
 
 class TestLimiteLogin:
     USUARIO = "f2_bloqueo"
@@ -276,6 +296,7 @@ class TestLimiteLogin:
 # =============================================================================
 # Sesiones, refresh y revocación
 # =============================================================================
+
 
 class TestSesiones:
     USUARIO = "f2_sesion"
@@ -352,9 +373,11 @@ class TestSesiones:
     def test_cambiar_password_revoca_las_otras_sesiones(self, client):
         otra = tokens_para(self.USUARIO)["access_token"]
         actual = tokens_para(self.USUARIO)["access_token"]
-        r = client.post("/api/v1/auth/cambiar-password",
-                        json={"current_password": self.CLAVE, "new_password": "OtraClaveF2!2026"},
-                        headers={"Authorization": f"Bearer {actual}"})
+        r = client.post(
+            "/api/v1/auth/cambiar-password",
+            json={"current_password": self.CLAVE, "new_password": "OtraClaveF2!2026"},
+            headers={"Authorization": f"Bearer {actual}"},
+        )
         assert r.status_code == 200, r.text
         assert r.json()["sesiones_revocadas"] >= 1
         assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {otra}"}).status_code == 401
@@ -377,6 +400,7 @@ class TestSesiones:
 # WebSocket de SCADA y verificación de sesión para /tiles
 # =============================================================================
 
+
 class TestWebSocketYTeselas:
     def test_ws_sin_cookie_responde_401(self, client):
         with pytest.raises(WebSocketDenialResponse) as exc:
@@ -392,8 +416,9 @@ class TestWebSocketYTeselas:
 
     def test_ws_ignora_header_authorization(self, client, admin_token):
         with pytest.raises(WebSocketDenialResponse) as exc:
-            with client.websocket_connect("/api/v1/scada/control/ws/1",
-                                          headers={"Authorization": f"Bearer {admin_token}"}):
+            with client.websocket_connect(
+                "/api/v1/scada/control/ws/1", headers={"Authorization": f"Bearer {admin_token}"}
+            ):
                 pass
         assert exc.value.status_code == 401
 
@@ -418,7 +443,7 @@ class TestWebSocketYTeselas:
 
     def test_caddy_protege_tiles_con_forward_auth(self):
         caddy = (RAIZ / "Caddyfile").read_text(encoding="utf-8")
-        bloque = caddy[caddy.index("handle_path /tiles/*"):]
+        bloque = caddy[caddy.index("handle_path /tiles/*") :]
         bloque = bloque[: bloque.index("\n\t}\n")]
         assert "forward_auth" in bloque
         assert "uri /api/v1/auth/sesion" in bloque
@@ -440,6 +465,7 @@ class TestWebSocketYTeselas:
 # Bitácora de accesos
 # =============================================================================
 
+
 class TestBitacora:
     USUARIO = "f2_bitacora"
     CLAVE = "ClaveBitacoraF2!2026"
@@ -449,10 +475,13 @@ class TestBitacora:
         marca = db.execute(text("SELECT COALESCE(MAX(id), 0) FROM bitacora_accesos")).scalar()
         assert _login(client, self.USUARIO, "incorrecta").status_code == 401
         assert _login(client, self.USUARIO, self.CLAVE).status_code == 200
-        filas = db.execute(text("""
+        filas = db.execute(
+            text("""
             SELECT accion, exito, username, ip FROM bitacora_accesos
             WHERE id > :m AND username = :u ORDER BY id
-        """), {"m": marca, "u": self.USUARIO}).fetchall()
+        """),
+            {"m": marca, "u": self.USUARIO},
+        ).fetchall()
         assert [(f.accion, f.exito) for f in filas] == [("login_fallido", False), ("login", True)]
         assert all(f.ip for f in filas)
 
@@ -472,7 +501,10 @@ class TestBitacora:
         body["activo"] = actual.get("activo", True)
         r = client.put(f"/api/v1/auditoria/reglas/{codigo}", json=body, headers=h)
         assert r.status_code == 200, r.text
-        fila = db.execute(text("""
+        fila = db.execute(
+            text("""
             SELECT accion, detalle FROM bitacora_accesos WHERE id > :m AND accion = 'regla_editada'
-        """), {"m": marca}).fetchone()
+        """),
+            {"m": marca},
+        ).fetchone()
         assert fila is not None and fila.detalle["codigo"] == codigo

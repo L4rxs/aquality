@@ -14,11 +14,12 @@ Paso 0 de F9 — correcciones de la verificación de F6 + F12 en el PC del usuar
 6. PDF del plan: "Por qué se mide" a 8 pt sin repetir ni recortar, y nodos sin
    cortes a mitad de palabra.
 """
+
 import json
 import re
 import shutil
 import subprocess
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -39,21 +40,35 @@ def _h(token):
 
 # ─────────────────────────── 1. Capas del mapa ──────────────────────────────
 
+
 class TestCapasMapa:
     def test_ninguna_capa_espera_isStyleLoaded_ni_se_agrega_en_styledata(self):
         """isStyleLoaded() es falso con teselas en vuelo: dejaba capas sin agregar."""
-        capas = [FRONT / "features" / p for p in (
-            "mapa/HydraulicMap.tsx", "mapa/hooks/useAnomaliesLayer.ts", "watermain/ShutdownMapOverlay.tsx",
-            "calibracion/CalibracionMapOverlay.tsx", "visitas/VisitasMapOverlay.tsx",
-            "auditoria/HallazgosLayer.tsx", "confianza/ConfianzaLayer.tsx")]
+        capas = [
+            FRONT / "features" / p
+            for p in (
+                "mapa/HydraulicMap.tsx",
+                "mapa/hooks/useAnomaliesLayer.ts",
+                "watermain/ShutdownMapOverlay.tsx",
+                "calibracion/CalibracionMapOverlay.tsx",
+                "visitas/VisitasMapOverlay.tsx",
+                "auditoria/HallazgosLayer.tsx",
+                "confianza/ConfianzaLayer.tsx",
+            )
+        ]
         for ruta in capas:
             codigo = ruta.read_text(encoding="utf-8")
             assert "isStyleLoaded()" not in codigo, ruta
             assert 'on("styledata"' not in codigo, ruta
 
     def test_overlays_usan_el_hook_comun_con_grupo(self):
-        for p in ("watermain/ShutdownMapOverlay.tsx", "calibracion/CalibracionMapOverlay.tsx",
-                  "visitas/VisitasMapOverlay.tsx", "auditoria/HallazgosLayer.tsx", "confianza/ConfianzaLayer.tsx"):
+        for p in (
+            "watermain/ShutdownMapOverlay.tsx",
+            "calibracion/CalibracionMapOverlay.tsx",
+            "visitas/VisitasMapOverlay.tsx",
+            "auditoria/HallazgosLayer.tsx",
+            "confianza/ConfianzaLayer.tsx",
+        ):
             codigo = (FRONT / "features" / p).read_text(encoding="utf-8")
             assert "useCapaGeoJSON(" in codigo, p
             assert 'grupo: "simbolos"' in codigo or 'grupo: "resultados"' in codigo, p
@@ -69,7 +84,7 @@ class TestCapasMapa:
     def test_red_en_style_load_y_mapa_base_sin_recarga_al_montar(self):
         codigo = (FRONT / "features" / "mapa" / "HydraulicMap.tsx").read_text(encoding="utf-8")
         assert 'map.on("style.load"' in codigo
-        assert 'agregarCapa(map, filterToApply' in codigo and '"red")' in codigo
+        assert "agregarCapa(map, filterToApply" in codigo and '"red")' in codigo
         assert "mapaBaseAplicado.current === baseMap" in codigo
         assert "{ diff: false }" in codigo
 
@@ -91,25 +106,29 @@ class TestCapasMapa:
 
 # ─────────────────────────── 2. Horas de Colombia ───────────────────────────
 
+
 class TestHoras:
     def test_iso_utc_agrega_desfase_a_fechas_sin_zona(self):
         assert iso_utc(datetime(2026, 11, 24, 16, 57)) == "2026-11-24T16:57:00+00:00"
         aware = datetime(2026, 11, 24, 11, 57, tzinfo=timezone(timedelta(hours=-5)))
         assert iso_utc(aware) == "2026-11-24T11:57:00-05:00"
         assert iso_utc(None) is None
-        assert a_utc(datetime(2026, 1, 1)).tzinfo == timezone.utc
+        assert a_utc(datetime(2026, 1, 1)).tzinfo == UTC
 
     def test_fmt_colombia_resta_cinco_horas(self):
         assert fmt_colombia(datetime(2026, 11, 24, 16, 57)) == "24-11-2026 11:57"
-        assert fmt_colombia(datetime(2026, 11, 25, 2, 0, tzinfo=timezone.utc), "%d %H") == "24 21"
+        assert fmt_colombia(datetime(2026, 11, 25, 2, 0, tzinfo=UTC), "%d %H") == "24 21"
 
     def test_historial_de_calibracion_envia_hora_con_desfase(self, client, admin_token):
         with SessionLocal() as db:
             red = db.execute(text("SELECT id FROM municipios ORDER BY id LIMIT 1")).scalar()
-            cid = db.execute(text("""
+            cid = db.execute(
+                text("""
                 INSERT INTO calibraciones (municipio_id, periodo_mes, periodo_ano, estado, creado_en)
                 VALUES (:r, 1, 2026, 'error', TIMESTAMP '2099-11-24 16:57:00') RETURNING id
-            """), {"r": red}).scalar()
+            """),
+                {"r": red},
+            ).scalar()
             db.commit()
         try:
             r = client.get(f"/api/v1/calibracion/historial?red_id={red}", headers=_h(admin_token))
@@ -130,8 +149,10 @@ class TestHoras:
 
     def test_frontend_sin_horas_del_equipo(self):
         """Ninguna hora visible sale de la zona del equipo: todo pasa por lib/format.ts."""
-        prohibido = re.compile(r"getHours\(\)|getMinutes\(\)|getDate\(\)|getMonth\(\)|getFullYear\(\)|"
-                               r'from "date-fns"|toLocaleString\(\)')
+        prohibido = re.compile(
+            r"getHours\(\)|getMinutes\(\)|getDate\(\)|getMonth\(\)|getFullYear\(\)|"
+            r'from "date-fns"|toLocaleString\(\)'
+        )
         for ruta in FRONT.rglob("*.ts*"):
             if "lib/demo" in str(ruta) or ruta.name == "format.ts":
                 continue
@@ -145,8 +166,9 @@ class TestHoras:
     def test_format_ts_convierte_a_colombia(self, tmp_path):
         """Ejecuta src/lib/format.ts con Node (sin dependencias) en una zona distinta."""
         guion = tmp_path / "probar.mjs"
-        guion.write_text(f"""
-import * as f from {json.dumps(str(FRONT / 'lib' / 'format.ts'))};
+        guion.write_text(
+            f"""
+import * as f from {json.dumps(str(FRONT / "lib" / "format.ts"))};
 const r = {{
   hora: f.fmtHour("2026-11-24T16:57:00+00:00"),
   fechaHora: f.fmtDateTime("2026-11-24T16:57:00+00:00"),
@@ -159,10 +181,15 @@ const r = {{
   sello: f.selloColombia(new Date("2026-11-24T16:57:00Z")),
 }};
 console.log(JSON.stringify(r));
-""", encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
         salida = subprocess.run(
             ["node", "--experimental-strip-types", "--no-warnings", str(guion)],
-            capture_output=True, text=True, timeout=60, env={"TZ": "Asia/Tokyo", "PATH": "/usr/bin:/bin:/opt/node22/bin"},
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env={"TZ": "Asia/Tokyo", "PATH": "/usr/bin:/bin:/opt/node22/bin"},
         )
         assert salida.returncode == 0, salida.stderr
         r = json.loads(salida.stdout)
@@ -179,22 +206,31 @@ console.log(JSON.stringify(r));
 
 # ─────────────────────────── 3. Estado de presión ───────────────────────────
 
+
 class TestEstadoPresion:
     def test_conteo_igual_a_la_alerta_y_nodos_de_la_misma_consulta(self):
         with SessionLocal() as db:
-            redes = [r[0] for r in db.execute(text("""
+            redes = [
+                r[0]
+                for r in db.execute(
+                    text("""
                 SELECT DISTINCT municipio_id FROM alertas
                  WHERE activa AND origen = 'simulacion' AND tipo IN ('presion_baja', 'presion_alta')
-            """))]
+            """)
+                )
+            ]
             assert redes, "La base de pruebas no tiene alertas agrupadas de simulación (corre el init)"
             comprobadas = 0
             for red in redes:
                 e = estado_presion_red(db, red)
                 for clave, tipo in (("bajo_minimo", "presion_baja"), ("sobre_maximo", "presion_alta")):
-                    alerta = db.execute(text("""
+                    alerta = db.execute(
+                        text("""
                         SELECT detalle FROM alertas WHERE municipio_id = :r AND activa AND origen = 'simulacion'
                            AND tipo = :t ORDER BY created_at DESC, id DESC LIMIT 1
-                    """), {"r": red, "t": tipo}).scalar()
+                    """),
+                        {"r": red, "t": tipo},
+                    ).scalar()
                     if alerta is None:
                         assert e[clave]["conteo"] in (0, None) and e[clave]["nodos"] == []
                         continue
@@ -208,12 +244,14 @@ class TestEstadoPresion:
                     comprobadas += 1
                     assert len(e[clave]["nodos"]) == alerta["nodos_afectados"]
                     # Los peores de la alerta encabezan la lista del mapa
-                    assert [n["nodo_id"] for n in e[clave]["nodos"][:len(alerta["peores"])]] == \
-                           [p["nodo_id"] for p in alerta["peores"]]
+                    assert [n["nodo_id"] for n in e[clave]["nodos"][: len(alerta["peores"])]] == [
+                        p["nodo_id"] for p in alerta["peores"]
+                    ]
             assert comprobadas > 0
 
     def test_umbrales_de_servicio_normativo(self):
         from api.services.normativo import ServicioNormativo
+
         with SessionLocal() as db:
             red = db.execute(text("SELECT id FROM municipios ORDER BY id LIMIT 1")).scalar()
             e = estado_presion_red(db, red)
@@ -240,17 +278,26 @@ class TestEstadoPresion:
 
 # ─────────────────────────── 5. Motivos ─────────────────────────────────────
 
+
 class TestMotivos:
     def test_sin_banda_se_reescribe_con_la_banda_del_plan(self):
-        motivos = [{"tipo": "confianza", "nivel": 1, "ancho_banda_mca": None,
-                    "texto": "N1 · simulado: nunca se ha medido; sin banda Monte Carlo calculada."}]
+        motivos = [
+            {
+                "tipo": "confianza",
+                "nivel": 1,
+                "ancho_banda_mca": None,
+                "texto": "N1 · simulado: nunca se ha medido; sin banda Monte Carlo calculada.",
+            }
+        ]
         out = svc.motivos_del_punto(motivos, 7.3, 11.4, 12)
         assert "sin banda" not in out[0]["texto"]
         assert "a las 12:00" in out[0]["texto"] and "7,3 mca" in out[0]["texto"] and "11,4 mca" in out[0]["texto"]
         assert out[0]["ancho_banda_mca"] == pytest.approx(4.1)
 
     def test_sin_banda_en_el_plan_se_conserva(self):
-        motivos = [{"tipo": "confianza", "nivel": 0, "ancho_banda_mca": None, "texto": "sin banda Monte Carlo calculada."}]
+        motivos = [
+            {"tipo": "confianza", "nivel": 0, "ancho_banda_mca": None, "texto": "sin banda Monte Carlo calculada."}
+        ]
         assert svc.motivos_del_punto(motivos, None, None, 12)[0]["texto"] == "sin banda Monte Carlo calculada."
 
     def test_textos_repetidos_se_quitan(self):
@@ -261,9 +308,11 @@ class TestMotivos:
 
 # ─────────────────────────── 6. PDF del plan ────────────────────────────────
 
+
 class TestPdfPlan:
     def test_partir_identificador_no_corta_palabras(self):
         from api.services.visitas_pdf import partir_identificador
+
         assert partir_identificador("BQ_SINAI", 90) == ["BQ_SINAI"]
         lineas = partir_identificador("BQ_SANTA_TERESA", 40)
         assert "".join(lineas) == "BQ_SANTA_TERESA"
@@ -273,24 +322,48 @@ class TestPdfPlan:
     @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="sin pdftotext")
     def test_pdf_legible_sin_repetidos_ni_cortes(self, tmp_path):
         from api.services.visitas_pdf import TAM_CELDA, generar_pdf_plan
+
         assert TAM_CELDA >= 8
         texto_alerta = "Alerta vigente de presión baja por simulación #1: entre los peores nodos (4,7 mca)."
         plan = {
-            "id": 1, "nombre": "Prueba PDF", "notas": None, "fecha_visita": "2026-11-25T14:00:00+00:00",
+            "id": 1,
+            "nombre": "Prueba PDF",
+            "notas": None,
+            "fecha_visita": "2026-11-25T14:00:00+00:00",
             "red": {"id": 1, "nombre": "Red de prueba"},
             "simulacion": {"vigente": True, "hora": 9, "motivo": None},
-            "puntos": [{
-                "numero": 1, "nodo_id": "BQ_SANTA_TERESA", "lat": 8.88, "lon": -75.78, "acceso": None,
-                "instrumento": "Manómetro", "presion_esperada_mca": 9.9, "banda_min_mca": 7.3, "banda_max_mca": 11.4,
-                "motivos": svc.motivos_del_punto([
-                    {"tipo": "confianza", "nivel": 1, "ancho_banda_mca": None,
-                     "texto": "N1 · simulado: nunca se ha medido; sin banda Monte Carlo calculada."},
-                    {"tipo": "alerta", "texto": texto_alerta}, {"tipo": "alerta", "texto": texto_alerta},
-                ], 7.3, 11.4, 9),
-            }],
+            "puntos": [
+                {
+                    "numero": 1,
+                    "nodo_id": "BQ_SANTA_TERESA",
+                    "lat": 8.88,
+                    "lon": -75.78,
+                    "acceso": None,
+                    "instrumento": "Manómetro",
+                    "presion_esperada_mca": 9.9,
+                    "banda_min_mca": 7.3,
+                    "banda_max_mca": 11.4,
+                    "motivos": svc.motivos_del_punto(
+                        [
+                            {
+                                "tipo": "confianza",
+                                "nivel": 1,
+                                "ancho_banda_mca": None,
+                                "texto": "N1 · simulado: nunca se ha medido; sin banda Monte Carlo calculada.",
+                            },
+                            {"tipo": "alerta", "texto": texto_alerta},
+                            {"tipo": "alerta", "texto": texto_alerta},
+                        ],
+                        7.3,
+                        11.4,
+                        9,
+                    ),
+                }
+            ],
         }
-        pdf = generar_pdf_plan(plan, [], {"url": "https://ejemplo/visita#t=x", "vence_en": "2026-12-01T00:00:00+00:00"},
-                               "prueba")
+        pdf = generar_pdf_plan(
+            plan, [], {"url": "https://ejemplo/visita#t=x", "vence_en": "2026-12-01T00:00:00+00:00"}, "prueba"
+        )
         ruta = tmp_path / "plan.pdf"
         ruta.write_bytes(pdf)
         texto = subprocess.run(["pdftotext", "-raw", str(ruta), "-"], capture_output=True, text=True).stdout

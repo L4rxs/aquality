@@ -6,6 +6,7 @@ Semana 1 — R2: calibración hidráulica honesta.
 - Sin mediciones reales => 'calibrado_solo_facturacion', nunca validado.
 - Semana 2: el ajuste se escribe en un CANDIDATO; el modelo activo no cambia.
 """
+
 import shutil
 from datetime import datetime, timedelta, timezone
 
@@ -23,7 +24,7 @@ from api.tasks.calibration import (
     lps_a_m3s,
     m3s_a_lps,
 )
-from src.epanet.simulator import get_default_inp_path
+from epanet.simulator import get_default_inp_path
 
 
 @pytest.fixture
@@ -110,33 +111,47 @@ class TestValidacionContraMediciones:
         # Fuentes de "mediciones" de la validación: telemetría y campo (Semana 2)
         db.execute(text("DELETE FROM telemetria_promedios WHERE municipio_id = :m"), {"m": mid})
         db.execute(text("DELETE FROM mediciones_campo WHERE municipio_id = :m"), {"m": mid})
-        db.execute(text("""
+        db.execute(
+            text("""
             DELETE FROM calibraciones WHERE municipio_id = :m AND periodo_ano = 1999
-        """), {"m": mid})
+        """),
+            {"m": mid},
+        )
         db.commit()
 
     def _insertar_medicion(self, db, mid, nodo, hora_local, valor):
         bogota = timezone(timedelta(hours=-5))
         hoy = datetime.now(bogota).replace(minute=0, second=0, microsecond=0)
         ini = (hoy - timedelta(days=1)).replace(hour=hora_local)
-        db.execute(text("""
+        db.execute(
+            text("""
             INSERT INTO telemetria_promedios
                 (municipio_id, nodo_id, ventana_inicio, ventana_fin, tipo_sensor,
                  valor_prom, valor_min, valor_max, muestras)
             VALUES (:m, :n, :i, :f, 'presion', :v, :v, :v, 1)
-        """), {"m": mid, "n": nodo, "i": ini, "f": ini + timedelta(minutes=5), "v": valor})
+        """),
+            {"m": mid, "n": nodo, "i": ini, "f": ini + timedelta(minutes=5), "v": valor},
+        )
         db.commit()
 
     def _validar(self, db, mid, activo, candidato):
-        cal_id = db.execute(text("""
+        cal_id = db.execute(
+            text("""
             INSERT INTO calibraciones (municipio_id, periodo_mes, periodo_ano, estado)
             VALUES (:m, 1, 1999, 'ejecutando') RETURNING id
-        """), {"m": mid}).scalar()
+        """),
+            {"m": mid},
+        ).scalar()
         db.commit()
         wn = wntr.network.WaterNetworkModel(candidato)
         return _validar_y_guardar(
-            db=db, calibracion_id=cal_id, wn=wn, ajustes=[], ruta_activa=activo,
-            ruta_candidato=candidato, municipio_id=mid,
+            db=db,
+            calibracion_id=cal_id,
+            wn=wn,
+            ajustes=[],
+            ruta_activa=activo,
+            ruta_candidato=candidato,
+            municipio_id=mid,
         )
 
     def test_sin_mediciones_no_es_validada(self, db, municipio_cerete, inp_copia):
@@ -146,8 +161,9 @@ class TestValidacionContraMediciones:
         assert res["estado"] == ESTADO_SOLO_FACTURACION
         assert res["advertencia"]
         assert res["mae_despues"] is None
-        guardado = db.execute(text("SELECT estado FROM calibraciones WHERE id = :i"),
-                              {"i": res["calibracion_id"]}).scalar()
+        guardado = db.execute(
+            text("SELECT estado FROM calibraciones WHERE id = :i"), {"i": res["calibracion_id"]}
+        ).scalar()
         assert guardado == ESTADO_SOLO_FACTURACION
 
     def test_mediciones_coherentes_quedan_pendientes_de_aprobacion(self, db, municipio_cerete, inp_copia):
@@ -155,8 +171,7 @@ class TestValidacionContraMediciones:
         shutil.copy2(ruta, candidato)
         nodo, _ = _junction_con_demanda(ruta)
         pres = _simular_presiones(wntr.network.WaterNetworkModel(ruta))
-        self._insertar_medicion(db, municipio_cerete, nodo, 7,
-                                float(pres.loc[7 * 3600, nodo]) + 0.5)
+        self._insertar_medicion(db, municipio_cerete, nodo, 7, float(pres.loc[7 * 3600, nodo]) + 0.5)
         res = self._validar(db, municipio_cerete, ruta, candidato)
         assert res["estado"] == "pendiente_aprobacion"
         assert res["requiere_aprobacion"] is True

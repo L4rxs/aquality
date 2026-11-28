@@ -5,10 +5,12 @@ Los nombres registrados en Celery (``tasks.simulation_tasks.*``) se conservan au
 el módulo vive en ``api.tasks`` desde F10a: el *beat*, ``task_routes`` y los mensajes
 que ya estén en Redis siguen usando esos nombres.
 """
-from core.celery_app import celery_app
+
 import logging
-from epanet.simulator import simulate_municipio, SimulationError  # noqa: F401 (reexportado)
+
 from api.services import municipios
+from core.celery_app import celery_app
+from epanet.simulator import SimulationError, simulate_municipio  # noqa: F401 (reexportado)
 
 logger = logging.getLogger(__name__)
 
@@ -28,11 +30,7 @@ def _simular(tarea, municipio_id: int):
         if not muni:
             raise ValueError(f"Municipio con id {municipio_id} no encontrado")
 
-        result = simulate_municipio(
-            municipio_codigo=muni["codigo"],
-            duration_hours=24,
-            test_mode=False
-        )
+        result = simulate_municipio(municipio_codigo=muni["codigo"], duration_hours=24, test_mode=False)
 
         logger.info(f"[Celery] Simulation completed: {result}")
 
@@ -44,7 +42,7 @@ def _simular(tarea, municipio_id: int):
                 args=[municipio_id],
             )
         except Exception as exc:  # no invalida una simulación ya guardada
-            logger.warning(f"[Celery] No se pudo encolar el recálculo de confianza: {exc}")
+            logger.warning(f"[Celery] No se pudo encolar el recálculo de confianza: {exc}", exc_info=True)
         return result
 
     except ValueError as exc:
@@ -53,12 +51,12 @@ def _simular(tarea, municipio_id: int):
         raise
     except Exception as exc:
         logger.error(f"[Celery] Simulation failed: {exc}")
-        raise tarea.retry(exc=exc)
+        raise tarea.retry(exc=exc) from exc
 
 
 @celery_app.task(
     bind=True,
-    name='tasks.simulation_tasks.simulate_municipio_task',
+    name="tasks.simulation_tasks.simulate_municipio_task",
     max_retries=2,
     default_retry_delay=60,
 )
@@ -69,7 +67,7 @@ def simulate_municipio_task(self, municipio_id: int):
 
 @celery_app.task(
     bind=True,
-    name='tasks.simulation_tasks.simular_red_interactiva',
+    name="tasks.simulation_tasks.simular_red_interactiva",
     max_retries=2,
     default_retry_delay=60,
 )
@@ -82,11 +80,7 @@ def simular_red_interactiva(self, red_id: int):
     return _simular(self, red_id)
 
 
-@celery_app.task(
-    bind=True,
-    name='tasks.simulation_tasks.simulate_all_municipios_task',
-    max_retries=1
-)
+@celery_app.task(bind=True, name="tasks.simulation_tasks.simulate_all_municipios_task", max_retries=1)
 def simulate_all_municipios_task(self):
     """
     Simulate ALL active municipalities.
@@ -100,10 +94,10 @@ def simulate_all_municipios_task(self):
 
     results = []
     for municipio in municipios_list:
-        municipio_id = municipio.get('id')
+        municipio_id = municipio.get("id")
         if municipio_id:
             result = simulate_municipio_task.apply_async(args=[municipio_id])
-            results.append({'municipio_id': municipio_id, 'task_id': result.id})
+            results.append({"municipio_id": municipio_id, "task_id": result.id})
 
     logger.info(f"[Celery] Launched {len(results)} simulation tasks")
     return results

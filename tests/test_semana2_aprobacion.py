@@ -8,6 +8,7 @@ calibrados/{codigo}/calibrado_{id}.inp; solo POST /calibracion/{id}/aprobar
 Todos los tests usan el fixture `calibracion_aislada` (rutas en tmp_path y
 pipeline ejecutado en este proceso, nunca en el worker Celery).
 """
+
 import os
 
 import pytest
@@ -79,9 +80,12 @@ class TestPipelineNoTocaActivo:
         assert r["archivo_candidato"] == str(esperado)
         assert esperado.exists()
 
-        fila = db.execute(text("""
+        fila = db.execute(
+            text("""
             SELECT estado, archivo_inp_candidato, inp_base_sha256 FROM calibraciones WHERE id = :i
-        """), {"i": r["calibracion_id"]}).fetchone()
+        """),
+            {"i": r["calibracion_id"]},
+        ).fetchone()
         assert fila[0] == "calibrado_solo_facturacion"
         assert fila[1] == str(esperado)
         assert fila[2] == cal.sha256_archivo(str(activo))
@@ -95,20 +99,23 @@ class TestPipelineNoTocaActivo:
 class TestAprobacion:
     def test_solo_facturacion_exige_confirmacion_explicita(self, client, admin_token, subir_calibracion):
         r = subir_calibracion()
-        res = client.post(f"/api/v1/calibracion/{r['calibracion_id']}/aprobar",
-                          headers=_auth(admin_token))
+        res = client.post(f"/api/v1/calibracion/{r['calibracion_id']}/aprobar", headers=_auth(admin_token))
         assert res.status_code == 422
         assert "confirmar_sin_validacion" in res.json()["detail"]
 
-    def test_aprobar_promueve_candidato_con_respaldo(self, client, admin_token, subir_calibracion,
-                                                      calibracion_aislada, db):
+    def test_aprobar_promueve_candidato_con_respaldo(
+        self, client, admin_token, subir_calibracion, calibracion_aislada, db
+    ):
         r = subir_calibracion()
         activo = calibracion_aislada.activo
         original = _bytes(activo)
         candidato = _bytes(r["archivo_candidato"])
 
-        res = client.post(f"/api/v1/calibracion/{r['calibracion_id']}/aprobar",
-                          headers=_auth(admin_token), json={"confirmar_sin_validacion": True})
+        res = client.post(
+            f"/api/v1/calibracion/{r['calibracion_id']}/aprobar",
+            headers=_auth(admin_token),
+            json={"confirmar_sin_validacion": True},
+        )
         assert res.status_code == 200, res.text
         body = res.json()
         assert body["estado"] == "aprobado"
@@ -117,39 +124,52 @@ class TestAprobacion:
         assert os.path.exists(body["respaldo"])
         assert _bytes(body["respaldo"]) == original, "El respaldo no es el modelo anterior"
 
-        fila = db.execute(text("""
+        fila = db.execute(
+            text("""
             SELECT estado, aprobado_por, aprobado_en, archivo_inp_respaldo_aprobacion
             FROM calibraciones WHERE id = :i
-        """), {"i": r["calibracion_id"]}).fetchone()
+        """),
+            {"i": r["calibracion_id"]},
+        ).fetchone()
         assert fila[0] == "aprobado" and fila[1] is not None and fila[2] is not None
         assert fila[3] == body["respaldo"]
 
         # Aprobar dos veces no está permitido
-        otra = client.post(f"/api/v1/calibracion/{r['calibracion_id']}/aprobar",
-                           headers=_auth(admin_token), json={"confirmar_sin_validacion": True})
+        otra = client.post(
+            f"/api/v1/calibracion/{r['calibracion_id']}/aprobar",
+            headers=_auth(admin_token),
+            json={"confirmar_sin_validacion": True},
+        )
         assert otra.status_code == 409
 
-    def test_candidato_obsoleto_si_el_activo_cambio(self, client, admin_token, subir_calibracion,
-                                                     calibracion_aislada):
+    def test_candidato_obsoleto_si_el_activo_cambio(self, client, admin_token, subir_calibracion, calibracion_aislada):
         r1 = subir_calibracion()
         r2 = subir_calibracion()
-        ok = client.post(f"/api/v1/calibracion/{r1['calibracion_id']}/aprobar",
-                         headers=_auth(admin_token), json={"confirmar_sin_validacion": True})
+        ok = client.post(
+            f"/api/v1/calibracion/{r1['calibracion_id']}/aprobar",
+            headers=_auth(admin_token),
+            json={"confirmar_sin_validacion": True},
+        )
         assert ok.status_code == 200
         # r2 se construyó sobre el modelo anterior: ya no es aplicable
-        res = client.post(f"/api/v1/calibracion/{r2['calibracion_id']}/aprobar",
-                          headers=_auth(admin_token), json={"confirmar_sin_validacion": True})
+        res = client.post(
+            f"/api/v1/calibracion/{r2['calibracion_id']}/aprobar",
+            headers=_auth(admin_token),
+            json={"confirmar_sin_validacion": True},
+        )
         assert res.status_code == 409
         assert "cambió" in res.json()["detail"]
 
     def test_pechoso_no_es_aprobable(self, client, admin_token, subir_calibracion, db, calibracion_aislada):
         r = subir_calibracion()
-        db.execute(text("UPDATE calibraciones SET estado='pechoso' WHERE id=:i"),
-                   {"i": r["calibracion_id"]})
+        db.execute(text("UPDATE calibraciones SET estado='pechoso' WHERE id=:i"), {"i": r["calibracion_id"]})
         db.commit()
         original = _bytes(calibracion_aislada.activo)
-        res = client.post(f"/api/v1/calibracion/{r['calibracion_id']}/aprobar",
-                          headers=_auth(admin_token), json={"confirmar_sin_validacion": True})
+        res = client.post(
+            f"/api/v1/calibracion/{r['calibracion_id']}/aprobar",
+            headers=_auth(admin_token),
+            json={"confirmar_sin_validacion": True},
+        )
         assert res.status_code == 409
         assert _bytes(calibracion_aislada.activo) == original
 
@@ -160,13 +180,19 @@ class TestAprobacion:
     def test_rol_gerencia_no_puede_aprobar(self, client, subir_calibracion, db):
         r = subir_calibracion()
         rol = db.execute(text("SELECT id FROM roles WHERE nombre='gerencia'")).scalar()
-        db.execute(text("""
+        db.execute(
+            text("""
             INSERT INTO usuarios (rol_id, username, email, hashed_password, activo)
             VALUES (:r, 'gerente_s2', 'gerente_s2@test.local', :h, TRUE)
             ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id
-        """), {"r": rol, "h": hash_password("x-123456")})
+        """),
+            {"r": rol, "h": hash_password("x-123456")},
+        )
         db.commit()
         token = token_para("gerente_s2")
-        res = client.post(f"/api/v1/calibracion/{r['calibracion_id']}/aprobar",
-                          headers=_auth(token), json={"confirmar_sin_validacion": True})
+        res = client.post(
+            f"/api/v1/calibracion/{r['calibracion_id']}/aprobar",
+            headers=_auth(token),
+            json={"confirmar_sin_validacion": True},
+        )
         assert res.status_code == 403

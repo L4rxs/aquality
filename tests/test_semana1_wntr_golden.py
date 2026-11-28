@@ -8,6 +8,7 @@ reproducir presiones y velocidades en todos los nodos/tramos y horas.
 Si el .inp de v9 cambia a propósito, regenerar el golden y actualizar
 INP_SHA256.
 """
+
 import hashlib
 import os
 import tempfile
@@ -60,7 +61,7 @@ def test_presiones_iguales_a_wntr_120(resultados):
     actual = res.node["pressure"]
     assert list(actual.columns.astype(str)) == list(gold.columns)
     assert list(actual.index) == list(gold.index)
-    diff = (actual.values - gold.values)
+    diff = actual.values - gold.values
     assert abs(diff).max() < 1e-3, f"max |Δp| = {abs(diff).max():.4g} mca"
 
 
@@ -69,7 +70,7 @@ def test_velocidades_iguales_a_wntr_120(resultados):
     gold = _golden("red_cerete_profesional_v9_wntr120_v.csv.gz")
     actual = res.link["velocity"]
     assert list(actual.columns.astype(str)) == list(gold.columns)
-    diff = (actual.values - gold.values)
+    diff = actual.values - gold.values
     assert abs(diff).max() < 1e-4, f"max |Δv| = {abs(diff).max():.4g} m/s"
 
 

@@ -7,8 +7,8 @@ IANC% = ((Entrada - Consumido) / Entrada) * 100.
 
 Cola: general (no usa WNTR).
 """
+
 import logging
-from datetime import datetime, timezone
 
 from celery import shared_task
 from sqlalchemy import text
@@ -33,16 +33,17 @@ def calcular_balance_hidrico():
     Returns:
         dict con estado y detalle por municipio.
     """
-    ts = datetime.now(timezone.utc)
     resultados = []
 
     with SessionLocal() as db:
         # Obtener TODOS los municipios con simulaciones (sin depender de config)
-        municipios = db.execute(text("""
+        municipios = db.execute(
+            text("""
             SELECT DISTINCT m.id, m.codigo, m.nombre
             FROM municipios m
             JOIN resultados_simulacion rs ON rs.municipio_id = m.id
-        """)).fetchall()
+        """)
+        ).fetchall()
 
         if not municipios:
             logger.warning("[BALANCE] No hay municipios con datos de simulación")
@@ -54,9 +55,9 @@ def calcular_balance_hidrico():
             mun_nombre = mun_row[2]
 
             # Obtener último timestamp de simulación
-            last_ts_row = db.execute(text(
-                "SELECT MAX(timestamp) FROM resultados_simulacion WHERE municipio_id = :m"
-            ), {"m": mun_id}).fetchone()
+            last_ts_row = db.execute(
+                text("SELECT MAX(timestamp) FROM resultados_simulacion WHERE municipio_id = :m"), {"m": mun_id}
+            ).fetchone()
 
             if not last_ts_row or not last_ts_row[0]:
                 logger.info("[BALANCE] %s: sin datos de simulación", mun_codigo)
@@ -65,7 +66,8 @@ def calcular_balance_hidrico():
             last_ts = last_ts_row[0]
 
             # JOIN COMPUESTO OBLIGATORIO (municipio_id + nodo_id)
-            bal = db.execute(text("""
+            bal = db.execute(
+                text("""
                 SELECT
                     SUM(CASE WHEN n.tipo IN ('reservoir', 'tank')
                         THEN ABS(rs.demanda) ELSE 0 END) AS entrada,
@@ -74,7 +76,9 @@ def calcular_balance_hidrico():
                 FROM resultados_simulacion rs
                 JOIN nodos n ON rs.nodo_id = n.id AND rs.municipio_id = n.municipio_id
                 WHERE rs.municipio_id = :m AND rs.timestamp = :t
-            """), {"m": mun_id, "t": last_ts}).fetchone()
+            """),
+                {"m": mun_id, "t": last_ts},
+            ).fetchone()
 
             if not bal or not bal[0]:
                 logger.info("[BALANCE] %s: sin datos para ts=%s", mun_codigo, last_ts)
@@ -90,7 +94,8 @@ def calcular_balance_hidrico():
             consumo_aut = round((consumido / entrada) * 100, 2) if entrada > 0 else 0.0
 
             # CMN real: minimo caudal horario total (junctions) en 24h previas.
-            cmn_row = db.execute(text("""
+            cmn_row = db.execute(
+                text("""
                 SELECT MIN(suma) FROM (
                     SELECT SUM(rs.demanda) AS suma
                     FROM resultados_simulacion rs
@@ -100,10 +105,13 @@ def calcular_balance_hidrico():
                       AND rs.timestamp <= :t
                     GROUP BY rs.timestamp
                 ) q
-            """), {"m": mun_id, "t": last_ts}).fetchone()
+            """),
+                {"m": mun_id, "t": last_ts},
+            ).fetchone()
             cmn = float(cmn_row[0]) if cmn_row and cmn_row[0] is not None else 0.0
 
-            db.execute(text("""
+            db.execute(
+                text("""
                 INSERT INTO balance_hidrico
                     (municipio_id, timestamp, caudal_entrada_ls,
                      caudal_facturado_ls, caudal_perdido_ls,
@@ -112,24 +120,37 @@ def calcular_balance_hidrico():
                      consumo_autorizado_pct, cmn_l_con_dia)
                 VALUES (:m, :t, :e, :c, :p, :i, :a,
                         0.0, 0.0, :aut, :cmn)
-            """), {
-                "m": mun_id, "t": last_ts,
-                "e": entrada, "c": consumido, "p": perdido,
-                "i": ianc, "a": alerta, "aut": consumo_aut, "cmn": cmn,
-            })
+            """),
+                {
+                    "m": mun_id,
+                    "t": last_ts,
+                    "e": entrada,
+                    "c": consumido,
+                    "p": perdido,
+                    "i": ianc,
+                    "a": alerta,
+                    "aut": consumo_aut,
+                    "cmn": cmn,
+                },
+            )
 
-            resultados.append({
-                "municipio": mun_nombre,
-                "codigo": mun_codigo,
-                "ianc_pct": ianc,
-                "entrada_ls": entrada,
-                "consumido_ls": consumido,
-                "alerta_sspd": alerta,
-            })
+            resultados.append(
+                {
+                    "municipio": mun_nombre,
+                    "codigo": mun_codigo,
+                    "ianc_pct": ianc,
+                    "entrada_ls": entrada,
+                    "consumido_ls": consumido,
+                    "alerta_sspd": alerta,
+                }
+            )
             logger.info(
                 "[BALANCE] %s: IANC=%.2f%% (entrada=%.4f, consumido=%.4f)%s",
-                mun_codigo, ianc, entrada, consumido,
-                " ⚠️ ALERTA REGULATORIA" if alerta else ""
+                mun_codigo,
+                ianc,
+                entrada,
+                consumido,
+                " ⚠️ ALERTA REGULATORIA" if alerta else "",
             )
 
         db.commit()

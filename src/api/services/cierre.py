@@ -47,24 +47,25 @@ el resultado decía "0 sin servicio, 0 bajo el mínimo" porque ya estaban bajo
 - `con_caida`, `ya_bajo_minimo` (bajo la mínima y no empeora más que el
   umbral), `sin_cambio` y `fuente`.
 """
+
 from __future__ import annotations
 
 import math
 import os
 from collections import deque
-from typing import Any, Dict, Iterable, List, Optional, Set
+from collections.abc import Iterable
+from typing import Any
 
 # Diferencia que se considera ruido numérico entre dos simulaciones (mca).
 # No es un umbral normativo: solo separa "sin cambio" de "con caída".
 TOLERANCIA_MCA = 0.1
 
-ESTADOS = ("sin_servicio", "bajo_minimo", "empeora_bajo_minimo", "con_caida", "ya_bajo_minimo",
-           "sin_cambio", "fuente")
+ESTADOS = ("sin_servicio", "bajo_minimo", "empeora_bajo_minimo", "con_caida", "ya_bajo_minimo", "sin_cambio", "fuente")
 # Estados que el cierre afecta (se listan y se dibujan con su forma ■/▲)
 AFECTADOS = ("sin_servicio", "bajo_minimo", "empeora_bajo_minimo")
 
 
-def _r(valor: Optional[float], nd: int = 2) -> Optional[float]:
+def _r(valor: float | None, nd: int = 2) -> float | None:
     if valor is None:
         return None
     v = float(valor)
@@ -77,10 +78,11 @@ def _tipo_enlace(link) -> str:
 
 def _cerrado_en_modelo(link) -> bool:
     from wntr.network import LinkStatus
+
     return link.initial_status == LinkStatus.Closed
 
 
-def buscar_aislamiento(wn, tuberia_id: str) -> Dict[str, Any]:
+def buscar_aislamiento(wn, tuberia_id: str) -> dict[str, Any]:
     """
     Busca, en la topología real del modelo, las válvulas que aíslan la tubería.
 
@@ -95,9 +97,9 @@ def buscar_aislamiento(wn, tuberia_id: str) -> Dict[str, Any]:
         raise ValueError(f"'{tuberia_id}' es una {_tipo_enlace(tubo)}, no una tubería")
 
     grafo = wn.to_graph().to_undirected()
-    segmento_nodos: Set[str] = {tubo.start_node_name, tubo.end_node_name}
-    segmento_tubos: Set[str] = {tuberia_id}
-    frontera: Dict[str, Any] = {}
+    segmento_nodos: set[str] = {tubo.start_node_name, tubo.end_node_name}
+    segmento_tubos: set[str] = {tuberia_id}
+    frontera: dict[str, Any] = {}
     cola = deque(segmento_nodos)
     while cola:
         nodo = cola.popleft()
@@ -126,9 +128,17 @@ def buscar_aislamiento(wn, tuberia_id: str) -> Dict[str, Any]:
     ]
 
     if frontera and not fuentes:
-        cerrados = [dict(v, motivo=("válvula de aislamiento del modelo" if v["tipo"] == "valvula"
-                                    else "bomba del modelo en el límite del segmento (se apaga)"))
-                    for v in valvulas]
+        cerrados = [
+            dict(
+                v,
+                motivo=(
+                    "válvula de aislamiento del modelo"
+                    if v["tipo"] == "valvula"
+                    else "bomba del modelo en el límite del segmento (se apaga)"
+                ),
+            )
+            for v in valvulas
+        ]
         mensaje = (
             f"Se cierran {len(cerrados)} elementos del modelo que aíslan la tubería {tuberia_id}: "
             + ", ".join(f"{v['tipo']} {v['id']}" for v in cerrados)
@@ -149,14 +159,21 @@ def buscar_aislamiento(wn, tuberia_id: str) -> Dict[str, Any]:
     elif not frontera:
         causa = "Ninguna válvula del modelo rodea la tubería"
     else:
-        causa = ("Las válvulas del modelo no aíslan la tubería: desde ella se llega a "
-                 + ", ".join(fuentes[:5]) + (" …" if len(fuentes) > 5 else "")
-                 + " sin pasar por una válvula")
-    cerrados = [{
-        "id": tuberia_id, "tipo": "tuberia",
-        "nodo_inicio": tubo.start_node_name, "nodo_fin": tubo.end_node_name,
-        "motivo": "cierre de la tubería sola (no hay válvulas del modelo que la aíslen)",
-    }]
+        causa = (
+            "Las válvulas del modelo no aíslan la tubería: desde ella se llega a "
+            + ", ".join(fuentes[:5])
+            + (" …" if len(fuentes) > 5 else "")
+            + " sin pasar por una válvula"
+        )
+    cerrados = [
+        {
+            "id": tuberia_id,
+            "tipo": "tuberia",
+            "nodo_inicio": tubo.start_node_name,
+            "nodo_fin": tubo.end_node_name,
+            "motivo": "cierre de la tubería sola (no hay válvulas del modelo que la aíslen)",
+        }
+    ]
     mensaje = (
         f"{causa}. Se simuló cerrando solo la tubería {tuberia_id}, como si hubiera válvulas en sus "
         f"dos extremos ({tubo.start_node_name} y {tubo.end_node_name}); esas válvulas no están en el "
@@ -169,14 +186,15 @@ def buscar_aislamiento(wn, tuberia_id: str) -> Dict[str, Any]:
         "segmento": {"nodos": sorted({tubo.start_node_name, tubo.end_node_name}), "tuberias": [tuberia_id]},
         # El tramo que se cierra es solo la tubería: su segmento son sus dos
         # extremos, y una fuente es "del tramo" solo si es uno de ellos.
-        "fuentes_en_segmento": sorted(n for n in (tubo.start_node_name, tubo.end_node_name)
-                                      if wn.get_node(n).node_type in ("Reservoir", "Tank")),
+        "fuentes_en_segmento": sorted(
+            n for n in (tubo.start_node_name, tubo.end_node_name) if wn.get_node(n).node_type in ("Reservoir", "Tank")
+        ),
         "fuentes_alcanzables_sin_valvula": fuentes,
         "mensaje": mensaje,
     }
 
 
-def nodos_sin_fuente(wn, cerrados: Iterable[str]) -> Set[str]:
+def nodos_sin_fuente(wn, cerrados: Iterable[str]) -> set[str]:
     """Nodos sin ningún camino a un embalse o tanque por enlaces abiertos."""
     import networkx as nx
 
@@ -187,22 +205,23 @@ def nodos_sin_fuente(wn, cerrados: Iterable[str]) -> Set[str]:
         if nombre in cerrados or _cerrado_en_modelo(enlace):
             continue
         g.add_edge(enlace.start_node_name, enlace.end_node_name)
-    con_fuente: Set[str] = set()
+    con_fuente: set[str] = set()
     for fuente in list(wn.reservoir_name_list) + list(wn.tank_name_list):
         if fuente not in con_fuente:
             con_fuente |= nx.node_connected_component(g, fuente)
     return set(wn.node_name_list) - con_fuente
 
 
-def _demanda_base_ls(nodo) -> Optional[float]:
+def _demanda_base_ls(nodo) -> float | None:
     lista = getattr(nodo, "demand_timeseries_list", None)
     if lista is None:
         return None
     return sum(float(d.base_value) for d in lista) * 1000.0  # m3/s → L/s
 
 
-def clasificar_nodo(pb: Optional[float], pc: Optional[float], d: Optional[float],
-                    presion_minima: Optional[float], caida_umbral: Optional[float]) -> tuple:
+def clasificar_nodo(
+    pb: float | None, pc: float | None, d: float | None, presion_minima: float | None, caida_umbral: float | None
+) -> tuple:
     """
     Estado de un nodo de consumo con servicio por topología (función pura).
 
@@ -225,8 +244,9 @@ def clasificar_nodo(pb: Optional[float], pc: Optional[float], d: Optional[float]
     return "sin_cambio", None
 
 
-def analizar_cierre(inp_path: str, tuberia_id: str, presion_minima: Optional[float],
-                    dir_trabajo: str, caida_umbral: Optional[float] = None) -> Dict[str, Any]:
+def analizar_cierre(
+    inp_path: str, tuberia_id: str, presion_minima: float | None, dir_trabajo: str, caida_umbral: float | None = None
+) -> dict[str, Any]:
     """
     Simula la red base y la red con el cierre, y clasifica cada nodo.
 
@@ -265,10 +285,10 @@ def analizar_cierre(inp_path: str, tuberia_id: str, presion_minima: Optional[flo
     idx_peor = delta.idxmin()  # segundos de simulación del peor Δ
     horas = np.asarray(p_base.index, dtype=float) / 3600.0
 
-    nodos: List[Dict[str, Any]] = []
+    nodos: list[dict[str, Any]] = []
     conteo = {e: 0 for e in ESTADOS}
     demanda_sin_servicio = 0.0
-    caidas: List[float] = []
+    caidas: list[float] = []
     for nombre in wn_base.node_name_list:
         nodo = wn_base.get_node(nombre)
         es_fuente = nodo.node_type in ("Reservoir", "Tank")
@@ -281,7 +301,11 @@ def analizar_cierre(inp_path: str, tuberia_id: str, presion_minima: Optional[flo
             pc = _r(cierre_min.get(nombre))
             d = _r(delta_min.get(nombre))
             seg = idx_peor.get(nombre)
-            hora = _r(float(seg) / 3600.0, 2) if seg is not None and not (isinstance(seg, float) and math.isnan(seg)) else None
+            hora = (
+                _r(float(seg) / 3600.0, 2)
+                if seg is not None and not (isinstance(seg, float) and math.isnan(seg))
+                else None
+            )
             if es_fuente:
                 estado = "fuente"
             else:
@@ -293,17 +317,19 @@ def analizar_cierre(inp_path: str, tuberia_id: str, presion_minima: Optional[flo
             if dem:
                 demanda_sin_servicio += dem
         conteo[estado] += 1
-        nodos.append({
-            "id": nombre,
-            "tipo_nodo": nodo.node_type.lower(),
-            "estado": estado,
-            # sin_servicio: "sin_fuente" (topología) o "presion_nula" (≤ 0 mca con el cierre)
-            "motivo_estado": motivo,
-            "presion_base_min_mca": pb,
-            "presion_cierre_min_mca": pc,
-            "delta_peor_mca": d,
-            "hora_peor_h": hora,
-        })
+        nodos.append(
+            {
+                "id": nombre,
+                "tipo_nodo": nodo.node_type.lower(),
+                "estado": estado,
+                # sin_servicio: "sin_fuente" (topología) o "presion_nula" (≤ 0 mca con el cierre)
+                "motivo_estado": motivo,
+                "presion_base_min_mca": pb,
+                "presion_cierre_min_mca": pc,
+                "delta_peor_mca": d,
+                "hora_peor_h": hora,
+            }
+        )
 
     peores = [c for c in caidas if c <= -TOLERANCIA_MCA]
     return {

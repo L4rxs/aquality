@@ -14,55 +14,57 @@ F3 (Celery robusto):
 - La limpieza periódica (``limpiar_tareas_colgadas``) marca ``error`` en lo
   que lleve más del doble de su límite en pendiente o ejecutando.
 """
+
 import os
 
 from celery import Celery
 from celery.schedules import crontab
+
 from core.config import settings
 
 # Colas WNTR (Semana 1, R5). Ambas con concurrency=1 por worker, pero en
 # workers distintos: una simulacion pedida en vivo (escenario, telecontrol,
 # carga de red, calibracion, simulacion manual) no espera detras del beat
 # horario ni de la calidad del agua.
-QUEUE_SIM_INTERACTIVA = 'simulacion_interactiva'
-QUEUE_SIM_BATCH = 'simulacion_batch'
+QUEUE_SIM_INTERACTIVA = "simulacion_interactiva"
+QUEUE_SIM_BATCH = "simulacion_batch"
 # Semana 3: auditoría de proyectos en cola propia (no compite con la operación)
-QUEUE_AUDITORIA = 'auditoria'
-QUEUE_GENERAL = 'general'
-QUEUE_ML = 'ml'
+QUEUE_AUDITORIA = "auditoria"
+QUEUE_GENERAL = "general"
+QUEUE_ML = "ml"
 
 # ─── Límites de tiempo por tarea: (blando, duro) en segundos ────────────────
 LIMITE_POR_DEFECTO = (270, 300)
 LIMITES = {
     # Simulación WNTR
-    'tasks.simulation_tasks.simulate_municipio_task': (240, 300),
-    'tasks.simulation_tasks.simular_red_interactiva': (240, 300),
-    'tasks.simulation_tasks.simulate_all_municipios_task': (100, 120),  # solo encola
-    'api.tasks.quality_tasks.simular_calidad_agua': (270, 300),
-    'api.tasks.confianza_tasks.recalcular_confianza_task': (270, 300),
+    "tasks.simulation_tasks.simulate_municipio_task": (240, 300),
+    "tasks.simulation_tasks.simular_red_interactiva": (240, 300),
+    "tasks.simulation_tasks.simulate_all_municipios_task": (100, 120),  # solo encola
+    "api.tasks.quality_tasks.simular_calidad_agua": (270, 300),
+    "api.tasks.confianza_tasks.recalcular_confianza_task": (270, 300),
     # Interactivas
-    'api.tasks.scenarios.run_scenario_simulation': (270, 300),
+    "api.tasks.scenarios.run_scenario_simulation": (270, 300),
     # F4: dos simulaciones de la red completa (v9, 1592 nodos: unos 2 s)
-    'api.tasks.scenarios.analizar_cierre': (170, 180),
+    "api.tasks.scenarios.analizar_cierre": (170, 180),
     # F12: modelo a la hora de la visita + Monte Carlo (30 muestras) a esa hora
-    'api.tasks.visitas_tasks.simular_plan_visita': (170, 180),
-    'api.tasks.calibration.run_calibration_pipeline': (270, 300),
-    'api.tasks.scada_tasks.simular_antes_de_operar': (120, 180),
-    'api.tasks.redes_tasks.run_red_upload_pipeline': (270, 300),
+    "api.tasks.visitas_tasks.simular_plan_visita": (170, 180),
+    "api.tasks.calibration.run_calibration_pipeline": (270, 300),
+    "api.tasks.scada_tasks.simular_antes_de_operar": (120, 180),
+    "api.tasks.redes_tasks.run_red_upload_pipeline": (270, 300),
     # Auditoría de proyectos (EPS 72 h + incendio)
-    'api.tasks.auditoria_tasks.ejecutar_auditoria_task': (1700, 1800),
+    "api.tasks.auditoria_tasks.ejecutar_auditoria_task": (1700, 1800),
     # General
-    'api.tasks.report_tasks.generar_pdf_semanal': (270, 300),
-    'api.tasks.balance_tasks.calcular_balance_hidrico': (270, 300),
-    'api.tasks.telemetry_tasks.agregar_fusionar_telemetria': (240, 270),  # cada 5 min
-    'api.tasks.telemetry_tasks.limpiar_telemetria_raw': (270, 300),
-    'api.tasks.bi_refresh_tasks.refrescar_vistas_bi': (270, 300),
-    'api.tasks.bi_maintenance_tasks.vacuum_analyze_bi': (270, 300),
-    'api.tasks.mantenimiento_tasks.limpiar_tareas_colgadas': (50, 60),
-    'observability.check_system_health': (50, 60),
+    "api.tasks.report_tasks.generar_pdf_semanal": (270, 300),
+    "api.tasks.balance_tasks.calcular_balance_hidrico": (270, 300),
+    "api.tasks.telemetry_tasks.agregar_fusionar_telemetria": (240, 270),  # cada 5 min
+    "api.tasks.telemetry_tasks.limpiar_telemetria_raw": (270, 300),
+    "api.tasks.bi_refresh_tasks.refrescar_vistas_bi": (270, 300),
+    "api.tasks.bi_maintenance_tasks.vacuum_analyze_bi": (270, 300),
+    "api.tasks.mantenimiento_tasks.limpiar_tareas_colgadas": (50, 60),
+    "observability.check_system_health": (50, 60),
     # IA (solo con el worker del perfil `ml`)
-    'api.tasks.ai_tasks.entrenar_nhits': (270, 300),
-    'api.tasks.ai_tasks.detectar_anomalias_stumpy': (240, 270),  # cada 5 min
+    "api.tasks.ai_tasks.entrenar_nhits": (270, 300),
+    "api.tasks.ai_tasks.detectar_anomalias_stumpy": (240, 270),  # cada 5 min
 }
 
 
@@ -74,63 +76,63 @@ def limite_tarea(nombre: str) -> int:
 # ─── Rutas: única fuente de verdad de las colas ─────────────────────────────
 TASK_ROUTES = {
     # WNTR — periódicas (beat)
-    'tasks.simulation_tasks.simulate_municipio_task': {'queue': QUEUE_SIM_BATCH},
-    'tasks.simulation_tasks.simulate_all_municipios_task': {'queue': QUEUE_SIM_BATCH},
-    'api.tasks.quality_tasks.*': {'queue': QUEUE_SIM_BATCH},
-    'api.tasks.confianza_tasks.*': {'queue': QUEUE_SIM_BATCH},
-    'api.tasks.auditoria_tasks.*': {'queue': QUEUE_AUDITORIA},
+    "tasks.simulation_tasks.simulate_municipio_task": {"queue": QUEUE_SIM_BATCH},
+    "tasks.simulation_tasks.simulate_all_municipios_task": {"queue": QUEUE_SIM_BATCH},
+    "api.tasks.quality_tasks.*": {"queue": QUEUE_SIM_BATCH},
+    "api.tasks.confianza_tasks.*": {"queue": QUEUE_SIM_BATCH},
+    "api.tasks.auditoria_tasks.*": {"queue": QUEUE_AUDITORIA},
     # WNTR — interactivas (disparadas por un usuario)
-    'tasks.simulation_tasks.simular_red_interactiva': {'queue': QUEUE_SIM_INTERACTIVA},
-    'api.tasks.scenarios.*': {'queue': QUEUE_SIM_INTERACTIVA},
-    'api.tasks.visitas_tasks.*': {'queue': QUEUE_SIM_INTERACTIVA},
-    'api.tasks.calibration.*': {'queue': QUEUE_SIM_INTERACTIVA},
-    'api.tasks.scada_tasks.*': {'queue': QUEUE_SIM_INTERACTIVA},
-    'api.tasks.redes_tasks.*': {'queue': QUEUE_SIM_INTERACTIVA},
+    "tasks.simulation_tasks.simular_red_interactiva": {"queue": QUEUE_SIM_INTERACTIVA},
+    "api.tasks.scenarios.*": {"queue": QUEUE_SIM_INTERACTIVA},
+    "api.tasks.visitas_tasks.*": {"queue": QUEUE_SIM_INTERACTIVA},
+    "api.tasks.calibration.*": {"queue": QUEUE_SIM_INTERACTIVA},
+    "api.tasks.scada_tasks.*": {"queue": QUEUE_SIM_INTERACTIVA},
+    "api.tasks.redes_tasks.*": {"queue": QUEUE_SIM_INTERACTIVA},
     # ML (worker del perfil `ml`)
-    'api.tasks.ai_tasks.*': {'queue': QUEUE_ML},
+    "api.tasks.ai_tasks.*": {"queue": QUEUE_ML},
     # General
-    'api.tasks.balance_tasks.*': {'queue': QUEUE_GENERAL},
-    'api.tasks.telemetry_tasks.*': {'queue': QUEUE_GENERAL},
-    'api.tasks.report_tasks.*': {'queue': QUEUE_GENERAL},
-    'api.tasks.bi_refresh_tasks.*': {'queue': QUEUE_GENERAL},
-    'api.tasks.bi_maintenance_tasks.*': {'queue': QUEUE_GENERAL},
-    'api.tasks.mantenimiento_tasks.*': {'queue': QUEUE_GENERAL},
-    'observability.*': {'queue': QUEUE_GENERAL},
+    "api.tasks.balance_tasks.*": {"queue": QUEUE_GENERAL},
+    "api.tasks.telemetry_tasks.*": {"queue": QUEUE_GENERAL},
+    "api.tasks.report_tasks.*": {"queue": QUEUE_GENERAL},
+    "api.tasks.bi_refresh_tasks.*": {"queue": QUEUE_GENERAL},
+    "api.tasks.bi_maintenance_tasks.*": {"queue": QUEUE_GENERAL},
+    "api.tasks.mantenimiento_tasks.*": {"queue": QUEUE_GENERAL},
+    "observability.*": {"queue": QUEUE_GENERAL},
 }
 
 celery_app = Celery(
-    'aquality',
+    "aquality",
     broker=settings.redis_url,
     backend=settings.redis_url,
-    task_cls='core.tareas:TareaRastreada',
+    task_cls="core.tareas:TareaRastreada",
     include=[
-        'api.tasks.simulation_tasks',
-        'api.tasks.calibration',
-        'api.tasks.scenarios',
-        'api.tasks.ai_tasks',
-        'api.tasks.balance_tasks',
-        'api.tasks.quality_tasks',
-        'api.tasks.report_tasks',
-        'api.tasks.telemetry_tasks',
-        'api.tasks.redes_tasks',
-        'api.tasks.scada_tasks',
-        'api.tasks.observability_tasks',
-        'api.tasks.bi_refresh_tasks',
-        'api.tasks.bi_maintenance_tasks',
-        'api.tasks.confianza_tasks',
-        'api.tasks.auditoria_tasks',
-        'api.tasks.mantenimiento_tasks',
-        'api.tasks.visitas_tasks',
-    ]
+        "api.tasks.simulation_tasks",
+        "api.tasks.calibration",
+        "api.tasks.scenarios",
+        "api.tasks.ai_tasks",
+        "api.tasks.balance_tasks",
+        "api.tasks.quality_tasks",
+        "api.tasks.report_tasks",
+        "api.tasks.telemetry_tasks",
+        "api.tasks.redes_tasks",
+        "api.tasks.scada_tasks",
+        "api.tasks.observability_tasks",
+        "api.tasks.bi_refresh_tasks",
+        "api.tasks.bi_maintenance_tasks",
+        "api.tasks.confianza_tasks",
+        "api.tasks.auditoria_tasks",
+        "api.tasks.mantenimiento_tasks",
+        "api.tasks.visitas_tasks",
+    ],
 )
 
 _MAX_LIMITE = max(duro for _, duro in LIMITES.values())
 
 celery_app.conf.update(
-    task_serializer='json',
-    accept_content=['json'],
-    result_serializer='json',
-    timezone='America/Bogota',
+    task_serializer="json",
+    accept_content=["json"],
+    result_serializer="json",
+    timezone="America/Bogota",
     enable_utc=True,
     task_track_started=True,
     # Un worker caído no pierde la tarea: el mensaje se confirma al terminar
@@ -141,16 +143,15 @@ celery_app.conf.update(
     task_soft_time_limit=LIMITE_POR_DEFECTO[0],
     task_time_limit=LIMITE_POR_DEFECTO[1],
     task_annotations={
-        nombre: {'soft_time_limit': blando, 'time_limit': duro}
-        for nombre, (blando, duro) in LIMITES.items()
+        nombre: {"soft_time_limit": blando, "time_limit": duro} for nombre, (blando, duro) in LIMITES.items()
     },
-    result_expires=int(os.getenv('CELERY_RESULT_EXPIRES_S', str(3 * 24 * 3600))),
+    result_expires=int(os.getenv("CELERY_RESULT_EXPIRES_S", str(3 * 24 * 3600))),
     # Redis reentrega un mensaje sin confirmar pasado este tiempo (worker
     # muerto del todo). Debe superar la tarea más larga; va después de la
     # limpieza (2× el límite), así el registro ya está en error cuando se
     # reintenta.
     broker_transport_options={
-        'visibility_timeout': int(os.getenv('CELERY_VISIBILITY_TIMEOUT_S', str(2 * _MAX_LIMITE + 600))),
+        "visibility_timeout": int(os.getenv("CELERY_VISIBILITY_TIMEOUT_S", str(2 * _MAX_LIMITE + 600))),
     },
     worker_prefetch_multiplier=1,
     worker_max_tasks_per_child=1000,
@@ -161,42 +162,42 @@ celery_app.conf.update(
 )
 
 celery_app.conf.beat_schedule = {
-    'simulate-every-hour': {
-        'task': 'tasks.simulation_tasks.simulate_all_municipios_task',
-        'schedule': 3600.0,  # Every 1 hour
+    "simulate-every-hour": {
+        "task": "tasks.simulation_tasks.simulate_all_municipios_task",
+        "schedule": 3600.0,  # Every 1 hour
     },
-    'balance-hidrico': {
-        'task': 'api.tasks.balance_tasks.calcular_balance_hidrico',
-        'schedule': crontab(minute=10),
+    "balance-hidrico": {
+        "task": "api.tasks.balance_tasks.calcular_balance_hidrico",
+        "schedule": crontab(minute=10),
     },
-    'calidad-agua': {
-        'task': 'api.tasks.quality_tasks.simular_calidad_agua',
-        'schedule': crontab(minute=0, hour='*/4'),
+    "calidad-agua": {
+        "task": "api.tasks.quality_tasks.simular_calidad_agua",
+        "schedule": crontab(minute=0, hour="*/4"),
     },
-    'telemetria-agregar-fusion': {
-        'task': 'api.tasks.telemetry_tasks.agregar_fusionar_telemetria',
-        'schedule': crontab(minute='*/5'),  # Cada 5 minutos
+    "telemetria-agregar-fusion": {
+        "task": "api.tasks.telemetry_tasks.agregar_fusionar_telemetria",
+        "schedule": crontab(minute="*/5"),  # Cada 5 minutos
     },
-    'telemetria-limpieza-raw': {
-        'task': 'api.tasks.telemetry_tasks.limpiar_telemetria_raw',
-        'schedule': crontab(minute=0, hour=3),  # Diario a las 3:00 AM
+    "telemetria-limpieza-raw": {
+        "task": "api.tasks.telemetry_tasks.limpiar_telemetria_raw",
+        "schedule": crontab(minute=0, hour=3),  # Diario a las 3:00 AM
     },
-    'check-system-health': {
-        'task': 'observability.check_system_health',
-        'schedule': crontab(minute='*/5'),  # Cada 5 minutos
+    "check-system-health": {
+        "task": "observability.check_system_health",
+        "schedule": crontab(minute="*/5"),  # Cada 5 minutos
     },
-    'refrescar-vistas-bi': {
-        'task': 'api.tasks.bi_refresh_tasks.refrescar_vistas_bi',
-        'schedule': crontab(minute=30),  # Cada hora, minuto 30
+    "refrescar-vistas-bi": {
+        "task": "api.tasks.bi_refresh_tasks.refrescar_vistas_bi",
+        "schedule": crontab(minute=30),  # Cada hora, minuto 30
     },
-    'vacuum-analyze-bi': {
-        'task': 'api.tasks.bi_maintenance_tasks.vacuum_analyze_bi',
-        'schedule': crontab(hour=3, minute=0, day_of_week=0),  # Domingos 3AM
+    "vacuum-analyze-bi": {
+        "task": "api.tasks.bi_maintenance_tasks.vacuum_analyze_bi",
+        "schedule": crontab(hour=3, minute=0, day_of_week=0),  # Domingos 3AM
     },
     # F3: tareas sin respuesta del worker (2× su límite) pasan a error
-    'limpiar-tareas-colgadas': {
-        'task': 'api.tasks.mantenimiento_tasks.limpiar_tareas_colgadas',
-        'schedule': crontab(minute='*/5'),
+    "limpiar-tareas-colgadas": {
+        "task": "api.tasks.mantenimiento_tasks.limpiar_tareas_colgadas",
+        "schedule": crontab(minute="*/5"),
     },
 }
 
@@ -204,16 +205,15 @@ celery_app.conf.beat_schedule = {
 # worker ML va en el perfil `ml` de docker-compose.prod.yml; sin él, programarlas
 # solo acumularía mensajes en Redis que nadie consume.
 TAREAS_BEAT_ML = {
-    'entrenar-nhits': {
-        'task': 'api.tasks.ai_tasks.entrenar_nhits',
-        'schedule': crontab(minute=0, hour='*/6'),  # Cada 6 horas
+    "entrenar-nhits": {
+        "task": "api.tasks.ai_tasks.entrenar_nhits",
+        "schedule": crontab(minute=0, hour="*/6"),  # Cada 6 horas
     },
-    'detectar-anomalias-stumpy': {
-        'task': 'api.tasks.ai_tasks.detectar_anomalias_stumpy',
-        'schedule': crontab(minute='*/5'),  # Cada 5 minutos
+    "detectar-anomalias-stumpy": {
+        "task": "api.tasks.ai_tasks.detectar_anomalias_stumpy",
+        "schedule": crontab(minute="*/5"),  # Cada 5 minutos
     },
 }
 
 if settings.ml_habilitado:
     celery_app.conf.beat_schedule.update(TAREAS_BEAT_ML)
-

@@ -7,11 +7,11 @@ Dependencias: sqlalchemy, python-dotenv, os
 
 Descripción:
   Configura conexión a PostgreSQL/PostGIS usando SQLAlchemy Core síncrono.
-  Provee engine con connection pooling y SessionLocal para inyección 
+  Provee engine con connection pooling y SessionLocal para inyección
   de dependencias en FastAPI endpoints.
-  
+
   Patrón adoptado: SQLAlchemy Core + text() (NO ORM).
-  Justificación: Geoespacial PostGIS optimizado, performance WNTR, 
+  Justificación: Geoespacial PostGIS optimizado, performance WNTR,
   zero regression de Fase 1.
 """
 
@@ -19,12 +19,15 @@ Descripción:
 # 1. IMPORTS (Orden estricto: stdlib → third-party → locales)
 # =============================================================================
 
+import logging
 import os
-from typing import Generator
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker, Session
-from sqlalchemy.pool import NullPool
+from collections.abc import Generator
+
 from dotenv import load_dotenv
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session, sessionmaker
+
+logger = logging.getLogger(__name__)
 
 # =============================================================================
 # 2. CONFIGURACIÓN
@@ -49,11 +52,11 @@ if not DATABASE_URL:
 
 engine = create_engine(
     DATABASE_URL,
-    pool_size=20,              # Máximo 20 conexiones simultáneas
-    max_overflow=10,           # Permitir hasta 10 extra bajo carga
-    pool_pre_ping=True,       # Verificar conexión antes de usar (detectar caídas)
-    pool_recycle=3600,        # Reciclar conexiones cada 1 hora (evitar stale)
-    echo=False                # False en producción (True para debug SQL)
+    pool_size=20,  # Máximo 20 conexiones simultáneas
+    max_overflow=10,  # Permitir hasta 10 extra bajo carga
+    pool_pre_ping=True,  # Verificar conexión antes de usar (detectar caídas)
+    pool_recycle=3600,  # Reciclar conexiones cada 1 hora (evitar stale)
+    echo=False,  # False en producción (True para debug SQL)
 )
 
 # =============================================================================
@@ -61,39 +64,40 @@ engine = create_engine(
 # =============================================================================
 
 SessionLocal = sessionmaker(
-    autocommit=False,         # Requiere commit() explícito (seguro)
-    autoflush=False,          # No auto-flush (control manual)
-    bind=engine               # Usar engine configurado arriba
+    autocommit=False,  # Requiere commit() explícito (seguro)
+    autoflush=False,  # No auto-flush (control manual)
+    bind=engine,  # Usar engine configurado arriba
 )
 
 # =============================================================================
 # 5. DEPENDENCY INJECTION (Para FastAPI routers)
 # =============================================================================
 
+
 def get_db() -> Generator[Session, None, None]:
     """
     Generador de sesiones de base de datos para inyección en FastAPI.
-    
+
     Uso en endpoints:
         @router.get("/ejemplo")
         def endpoint(db: Session = Depends(get_db)):
             rows = db.execute(text("SELECT...")).fetchall()
-    
+
     Yields:
         Session: Sesión SQLAlchemy activa y lista para queries.
-    
+
     Cierra automáticamente la sesión al finalizar el request,
     incluso si ocurre una excepción (garantiza liberar conexión al pool).
-    
+
     Example:
         >>> from app.core.database import get_db
         >>> from fastapi import Depends
-        >>> 
+        >>>
         >>> @app.get("/health")
         >>> def health(db: Session = Depends(get_db)):
         ...     db.execute(text("SELECT 1"))
         ...     return {"status": "ok"}
-        
+
     Note:
         Siempre usar dentro de 'with' o como dependency de FastAPI.
         NUNCA instanciar SessionLocal() directamente en routers.
@@ -104,17 +108,19 @@ def get_db() -> Generator[Session, None, None]:
     finally:
         db.close()
 
+
 # =============================================================================
 # 6. FUNCIÓN DE VERIFICACIÓN (Para tests y health checks)
 # =============================================================================
 
+
 def test_connection() -> bool:
     """
     Verifica que la conexión a PostgreSQL/PostGIS funciona correctamente.
-    
+
     Returns:
         bool: True si la conexión es exitosa, False si hay error.
-        
+
     Example:
         >>> from app.core.database import test_connection
         >>> if test_connection():
@@ -124,11 +130,12 @@ def test_connection() -> bool:
     """
     try:
         with engine.connect() as conn:
-            result = conn.execute(text("SELECT 1"))
+            conn.execute(text("SELECT 1"))
             return True
-    except Exception as e:
-        print(f"Error conectando a BD: {e}")
+    except Exception:
+        logger.exception("No se pudo conectar a la base de datos")
         return False
+
 
 # =============================================================================
 # 7. METADATA (Información de versión para debugging)

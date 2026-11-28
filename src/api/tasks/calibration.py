@@ -21,7 +21,6 @@ import logging
 import os
 import shutil
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
 from celery import shared_task
@@ -44,6 +43,7 @@ if ":" in INP_BACKUP_DIR:
 
 # ─── Punto de entrada Celery ──────────────────────────────────────────────────
 
+
 @shared_task(name="api.tasks.calibration.run_calibration_pipeline", bind=True)
 def run_calibration_pipeline(
     self,
@@ -51,7 +51,7 @@ def run_calibration_pipeline(
     municipio_id: int,
     municipio_codigo: str,
     usuario_id: int,
-) -> Dict:
+) -> dict:
     """
     Pipeline completo de calibración automática.
 
@@ -65,11 +65,11 @@ def run_calibration_pipeline(
         dict con estado, calibracion_id, nodos_ajustados, mae_antes, mae_despues.
     """
     db: Session = SessionLocal()
-    calibracion_id: Optional[int] = None
+    calibracion_id: int | None = None
     # F3: con task_acks_late, Celery reentrega la tarea si el worker muere. El
     # task_id liga la tarea a UNA calibración: una reentrega reutiliza su fila
     # (no duplica) y, si ya había terminado, no se repite.
-    task_id: Optional[str] = getattr(self.request, "id", None)
+    task_id: str | None = getattr(self.request, "id", None)
 
     try:
         if task_id:
@@ -78,9 +78,12 @@ def run_calibration_pipeline(
             ).fetchone()
             if previa and previa[1] not in ("ejecutando", "error"):
                 logger.info("[CAL] La tarea %s ya terminó (calibración %s, %s)", task_id, previa[0], previa[1])
-                return {"estado": previa[1], "calibracion_id": previa[0],
-                        "requiere_aprobacion": previa[1] in ESTADOS_APROBABLES,
-                        "mensaje": "Esta calibración ya había terminado; no se repite."}
+                return {
+                    "estado": previa[1],
+                    "calibracion_id": previa[0],
+                    "requiere_aprobacion": previa[1] in ESTADOS_APROBABLES,
+                    "mensaje": "Esta calibración ya había terminado; no se repite.",
+                }
 
         # ══════════════════════════════════════════════════════════════════════
         # ETAPA 1 — Ingesta y validación del CSV
@@ -122,8 +125,7 @@ def run_calibration_pipeline(
         if asignadas == 0:
             return {
                 "estado": "error",
-                "mensaje": "Ninguna conexión pudo asignarse a un nodo. "
-                           "Incluye columnas latitud/longitud en el CSV.",
+                "mensaje": "Ninguna conexión pudo asignarse a un nodo. Incluye columnas latitud/longitud en el CSV.",
             }
 
         # ══════════════════════════════════════════════════════════════════════
@@ -148,7 +150,7 @@ def run_calibration_pipeline(
             return {
                 "estado": "error",
                 "mensaje": f"Archivo .inp no encontrado para municipio '{municipio_codigo}'. "
-                           f"Buscado en: {INP_DIR}/{municipio_codigo}/",
+                f"Buscado en: {INP_DIR}/{municipio_codigo}/",
             }
 
         # 7.5-hardening: lock transaccional por municipio (un candidato a la vez).
@@ -173,9 +175,16 @@ def run_calibration_pipeline(
                     inp_base_sha256 = EXCLUDED.inp_base_sha256
                 RETURNING id
             """),
-            {"mun": municipio_id, "mes": periodo_mes, "ano": periodo_ano,
-             "activo": ruta_inp, "sha": base_sha, "usr": usuario_id, "tid": task_id},
-        ).scalar()
+            {
+                "mun": municipio_id,
+                "mes": periodo_mes,
+                "ano": periodo_ano,
+                "activo": ruta_inp,
+                "sha": base_sha,
+                "usr": usuario_id,
+                "tid": task_id,
+            },
+        ).scalar_one()
         db.commit()
 
         ruta_candidato = ruta_candidato_calibracion(municipio_codigo, calibracion_id)
@@ -187,8 +196,11 @@ def run_calibration_pipeline(
                 {"id": calibracion_id},
             )
             db.commit()
-            return {"estado": "error", "calibracion_id": calibracion_id,
-                    "mensaje": "Error ajustando modelo WNTR. Ver logs."}
+            return {
+                "estado": "error",
+                "calibracion_id": calibracion_id,
+                "mensaje": "Error ajustando modelo WNTR. Ver logs.",
+            }
 
         logger.info("[CAL] %d nodos ajustados en el candidato %s", len(ajustes), ruta_candidato)
 
@@ -229,9 +241,7 @@ def run_calibration_pipeline(
 # ─── Funciones auxiliares ─────────────────────────────────────────────────────
 
 
-def _asignar_nodos_espacialmente(
-    db: Session, df: pd.DataFrame, municipio_id: int
-) -> pd.DataFrame:
+def _asignar_nodos_espacialmente(db: Session, df: pd.DataFrame, municipio_id: int) -> pd.DataFrame:
     """
     Etapa 2: Asigna nodo_epanet_id al nodo más cercano (≤100 m) vía ST_DWithin.
     """
@@ -281,7 +291,7 @@ def _agregar_demandas_por_nodo(
     municipio_id: int,
     mes: int,
     ano: int,
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """
     Etapa 3: Agrupa consumos por nodo y convierte a L/s.
     Fórmula: SUM(consumo_m3) * 1000 / segundos_en_mes
@@ -293,7 +303,7 @@ def _agregar_demandas_por_nodo(
     df_con_nodo = df[df["nodo_epanet_id"].notna()].copy()
     grouped = df_con_nodo.groupby("nodo_epanet_id")["consumo_m3"].sum()
 
-    demandas: Dict[str, float] = {}
+    demandas: dict[str, float] = {}
 
     for nodo_id, suma_m3 in grouped.items():
         if suma_m3 <= 0:
@@ -326,14 +336,14 @@ def _agregar_demandas_por_nodo(
                 },
             )
         except Exception as exc:
-            logger.warning("[CAL] No se pudo insertar datos_facturacion para nodo %s: %s", nodo_id, exc)
+            logger.warning("[CAL] No se pudo insertar datos_facturacion para nodo %s: %s", nodo_id, exc, exc_info=True)
             db.rollback()
 
     db.commit()
     return demandas
 
 
-def _obtener_ruta_inp(municipio_codigo: str) -> Optional[str]:
+def _obtener_ruta_inp(municipio_codigo: str) -> str | None:
     """
     Etapa 4a: Retorna la ruta al .inp activo de la red o None si no existe.
 
@@ -356,6 +366,7 @@ def _obtener_ruta_inp(municipio_codigo: str) -> Optional[str]:
 
 def sha256_archivo(ruta: str) -> str:
     import hashlib
+
     h = hashlib.sha256()
     with open(ruta, "rb") as f:
         for bloque in iter(lambda: f.read(65536), b""):
@@ -416,9 +427,9 @@ def lps_a_m3s(valor_lps: float) -> float:
 
 def _ajustar_modelo_wntr(
     ruta_inp: str,
-    demandas_nodo: Dict[str, float],
+    demandas_nodo: dict[str, float],
     ruta_salida: str,
-) -> Tuple[Optional[object], List[Dict]]:
+) -> tuple[object | None, list[dict]]:
     """
     Etapa 4c: Lee el modelo activo, aplica factores de demanda y escribe el
     resultado en `ruta_salida` (el candidato). `ruta_inp` solo se LEE.
@@ -437,7 +448,7 @@ def _ajustar_modelo_wntr(
 
     try:
         wn = wntr.network.WaterNetworkModel(ruta_inp)
-        ajustes: List[Dict] = []
+        ajustes: list[dict] = []
 
         for nodo_id_str, demanda_nueva_lps in demandas_nodo.items():
             if nodo_id_str not in wn.node_name_list:
@@ -488,6 +499,7 @@ def _ajustar_modelo_wntr(
 def _simular_presiones(wn) -> "pd.DataFrame":
     """Simula 24 h (paso 1 h) en un directorio temporal aislado. Columnas = nodos."""
     import tempfile
+
     from wntr.sim import EpanetSimulator  # noqa: PLC0415
 
     wn.options.time.duration = 24 * 3600
@@ -500,8 +512,8 @@ def _simular_presiones(wn) -> "pd.DataFrame":
 
 def calcular_mae_vs_mediciones(
     presiones_sim: "pd.DataFrame",
-    mediciones: Dict[Tuple[str, int], float],
-) -> Tuple[Optional[float], int]:
+    mediciones: dict[tuple[str, int], float],
+) -> tuple[float | None, int]:
     """
     MAE (mca) entre presion simulada y medida, emparejando por (nodo, hora del dia).
 
@@ -540,11 +552,11 @@ def _validar_y_guardar(
     db: Session,
     calibracion_id: int,
     wn: object,
-    ajustes: List[Dict],
+    ajustes: list[dict],
     ruta_activa: str,
     ruta_candidato: str,
     municipio_id: int,
-) -> Dict:
+) -> dict:
     """
     Etapa 5: compara candidato vs modelo activo contra MEDICIONES REALES y
     registra el resultado. NUNCA toca el modelo activo.
@@ -555,10 +567,10 @@ def _validar_y_guardar(
       modelo activo; si no, 'pechoso' (no aprobable). El candidato se conserva
       para auditoría en ambos casos.
     """
-    mae_antes: Optional[float] = None
-    mae_despues: Optional[float] = None
+    mae_antes: float | None = None
+    mae_despues: float | None = None
     n_pares = 0
-    advertencia: Optional[str] = None
+    advertencia: str | None = None
     estado = ESTADO_PENDIENTE
 
     try:
@@ -632,10 +644,15 @@ def _validar_y_guardar(
                                              factor_calculado, fue_limitado)
                 VALUES (:cal_id, :nodo_id, :ant, :desp, :factor, :calc, :lim)
             """),
-            {"cal_id": calibracion_id, "nodo_id": aj["nodo_id"],
-             "ant": aj["demanda_antes_lps"], "desp": aj["demanda_despues_lps"],
-             "factor": aj["factor_aplicado"], "calc": aj.get("factor_calculado"),
-             "lim": aj.get("fue_limitado")},
+            {
+                "cal_id": calibracion_id,
+                "nodo_id": aj["nodo_id"],
+                "ant": aj["demanda_antes_lps"],
+                "desp": aj["demanda_despues_lps"],
+                "factor": aj["factor_aplicado"],
+                "calc": aj.get("factor_calculado"),
+                "lim": aj.get("fue_limitado"),
+            },
         )
     db.commit()
     logger.info("[CAL COMPLETA] id=%d estado=%s candidato=%s", calibracion_id, estado, ruta_candidato)
@@ -669,10 +686,10 @@ class AprobacionError(Exception):
 def aprobar_calibracion(
     db: Session,
     calibracion_id: int,
-    usuario_id: Optional[int],
+    usuario_id: int | None,
     confirmar_sin_validacion: bool = False,
-    confirmacion_texto: Optional[str] = None,
-) -> Dict:
+    confirmacion_texto: str | None = None,
+) -> dict:
     """
     Promueve el candidato a red_activa.inp, previo respaldo del modelo activo.
 
@@ -703,23 +720,21 @@ def aprobar_calibracion(
     if estado == ESTADO_SOLO_FACTURACION and not confirmar_sin_validacion:
         raise AprobacionError(
             "Calibración SIN validación de campo: para aprobarla envíe "
-            "confirmar_sin_validacion=true asumiendo esa limitación", 422)
+            "confirmar_sin_validacion=true asumiendo esa limitación",
+            422,
+        )
     texto = (confirmacion_texto or "").strip() or None
     if estado == ESTADO_SOLO_FACTURACION and texto is not None and texto != FRASE_SIN_VALIDACION:
-        raise AprobacionError(
-            f"Para aprobar sin validación de campo escriba exactamente: {FRASE_SIN_VALIDACION}", 422)
+        raise AprobacionError(f"Para aprobar sin validación de campo escriba exactamente: {FRASE_SIN_VALIDACION}", 422)
     if not candidato or not os.path.exists(candidato):
         raise AprobacionError("El archivo candidato ya no existe", 409)
 
-    db.execute(
-        text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": codigo}
-    )
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": codigo})
     ruta_activa = _obtener_ruta_inp(codigo)
     if not ruta_activa:
         raise AprobacionError(f"No existe modelo activo para '{codigo}'", 409)
     if base_sha and sha256_archivo(ruta_activa) != base_sha:
-        raise AprobacionError(
-            "El modelo activo cambió después de generar este candidato; recalibre", 409)
+        raise AprobacionError("El modelo activo cambió después de generar este candidato; recalibre", 409)
 
     respaldo = _hacer_backup_inp(ruta_activa, codigo)
     temporal = f"{ruta_activa}.aprobando_{calibracion_id}"
@@ -734,8 +749,13 @@ def aprobar_calibracion(
                    modelo_aprobado_sha256 = :sha, confirmacion_texto = :txt
             WHERE id = :id
         """),
-        {"usr": usuario_id, "resp": respaldo, "id": calibracion_id, "sha": nuevo_sha,
-         "txt": texto if estado == ESTADO_SOLO_FACTURACION else None},
+        {
+            "usr": usuario_id,
+            "resp": respaldo,
+            "id": calibracion_id,
+            "sha": nuevo_sha,
+            "txt": texto if estado == ESTADO_SOLO_FACTURACION else None,
+        },
     )
     db.commit()
     logger.info("[CAL] Calibración %d aprobada por %s; respaldo %s", calibracion_id, usuario_id, respaldo)
@@ -750,9 +770,7 @@ def aprobar_calibracion(
     }
 
 
-def _obtener_mediciones_presion(
-    db: Session, municipio_id: int, dias: int = 30
-) -> Dict[Tuple[str, int], float]:
+def _obtener_mediciones_presion(db: Session, municipio_id: int, dias: int = 30) -> dict[tuple[str, int], float]:
     """
     Presiones MEDIDAS (telemetria/campo) promediadas por (nodo, hora del dia local).
 
@@ -790,8 +808,4 @@ def _obtener_mediciones_presion(
         ),
         {"mun_id": municipio_id, "dias": dias},
     ).fetchall()
-    return {
-        (str(r[0]), int(r[1])): float(r[2])
-        for r in rows
-        if r[2] is not None
-    }
+    return {(str(r[0]), int(r[1])): float(r[2]) for r in rows if r[2] is not None}

@@ -16,10 +16,11 @@ Constantes de cantidad de datos (no son umbrales de presión):
   `DIAS_DETECCION` días (48 h de patrón + 24 h a evaluar);
 - pronóstico: `MIN_HORAS_PRONOSTICO` horas con lectura de caudal (14 días).
 """
+
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from sqlalchemy import text
 
@@ -57,15 +58,15 @@ _CONTEO_SQL = text("""
 """)
 
 
-def series_horarias(db, red_id: int, tipo: str, dias: int) -> Dict[str, List[Tuple[datetime, float]]]:
+def series_horarias(db, red_id: int, tipo: str, dias: int) -> dict[str, list[tuple[datetime, float]]]:
     """Serie horaria (promedio de las ventanas de cada hora) por sensor."""
-    out: Dict[str, List[Tuple[datetime, float]]] = {}
+    out: dict[str, list[tuple[datetime, float]]] = {}
     for f in db.execute(_SERIES_SQL, {"red": red_id, "tipo": tipo, "dias": dias}).mappings():
         out.setdefault(f["nodo_id"], []).append((f["hora"], float(f["valor"])))
     return out
 
 
-def _cobertura(db, red_id: int, tipo: str, dias: int, minimo: int) -> Dict[str, Any]:
+def _cobertura(db, red_id: int, tipo: str, dias: int, minimo: int) -> dict[str, Any]:
     filas = db.execute(_CONTEO_SQL, {"red": red_id, "tipo": tipo, "dias": dias}).mappings().all()
     aptos = sorted(f["nodo_id"] for f in filas if f["horas"] >= minimo)
     return {
@@ -80,7 +81,7 @@ def _cobertura(db, red_id: int, tipo: str, dias: int, minimo: int) -> Dict[str, 
     }
 
 
-def estado_telemetria(db, red_id: int) -> Dict[str, Any]:
+def estado_telemetria(db, red_id: int) -> dict[str, Any]:
     """
     ¿Puede la IA trabajar sobre esta red?
 
@@ -91,7 +92,7 @@ def estado_telemetria(db, red_id: int) -> Dict[str, Any]:
     presion = _cobertura(db, red_id, "presion", DIAS_DETECCION, MIN_HORAS_DETECCION)
     caudal = _cobertura(db, red_id, "caudal", DIAS_PRONOSTICO, MIN_HORAS_PRONOSTICO)
 
-    def _iso(v: Optional[datetime]):
+    def _iso(v: datetime | None):
         return v.isoformat() if v is not None else None
 
     for c in (presion, caudal):

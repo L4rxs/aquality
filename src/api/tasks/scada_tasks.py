@@ -22,7 +22,7 @@ import logging
 import os
 import shutil
 import tempfile
-from typing import Any, Dict
+from typing import Any
 
 from celery import shared_task
 from sqlalchemy import text
@@ -52,7 +52,7 @@ def simular_antes_de_operar(
     municipio_id: int,
     municipio_codigo: str,
     usuario_id: int,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Simular el impacto de operar una válvula ANTES de ejecutar el comando.
 
@@ -81,7 +81,9 @@ def simular_antes_de_operar(
     try:
         logger.info(
             "[SCADA CMD %d] Simulación previa: válvula=%s → %s",
-            comando_id, valvula_id, nuevo_estado,
+            comando_id,
+            valvula_id,
+            nuevo_estado,
         )
 
         # ── Paso 1: Obtener ruta .inp base ──────────────────────────────
@@ -95,9 +97,7 @@ def simular_antes_de_operar(
                     break
 
         if not inp_base_path or not os.path.exists(inp_base_path):
-            raise FileNotFoundError(
-                f"Archivo .inp no encontrado para municipio '{municipio_codigo}'"
-            )
+            raise FileNotFoundError(f"Archivo .inp no encontrado para municipio '{municipio_codigo}'")
 
         # ── Paso 2: Crear copia temporal y aplicar cambio ────────────────
         # Lock transaccional para evitar race conditions con .inp
@@ -111,7 +111,7 @@ def simular_antes_de_operar(
         db.commit()
 
         import wntr  # noqa: PLC0415
-        from wntr.network import WaterNetworkModel, LinkStatus  # noqa: PLC0415
+        from wntr.network import LinkStatus, WaterNetworkModel  # noqa: PLC0415
 
         wn_mod = WaterNetworkModel(temp_inp_path)
 
@@ -126,7 +126,9 @@ def simular_antes_de_operar(
 
         logger.info(
             "[SCADA CMD %d] Modelo temporal creado: %s → %s",
-            comando_id, valvula_id, nuevo_estado,
+            comando_id,
+            valvula_id,
+            nuevo_estado,
         )
 
         # ── Paso 3: Simular ambos modelos ────────────────────────────────
@@ -142,7 +144,7 @@ def simular_antes_de_operar(
         presiones_base = res_base.node["pressure"]
         presiones_mod = res_mod.node["pressure"]
 
-        deltas = []
+        deltas: list[dict[str, Any]] = []
         num_timesteps = min(len(presiones_base), len(presiones_mod))
 
         for nodo_id in presiones_mod.columns:
@@ -154,11 +156,13 @@ def simular_antes_de_operar(
                     pres_base = float(presiones_base.iloc[hora_idx][nodo_id])
                     pres_mod = float(presiones_mod.iloc[hora_idx][nodo_id])
                     delta = pres_mod - pres_base
-                    deltas.append({
-                        "nodo_id": str(nodo_id),
-                        "hora": hora_idx,
-                        "delta_mca": round(delta, 4),
-                    })
+                    deltas.append(
+                        {
+                            "nodo_id": str(nodo_id),
+                            "hora": hora_idx,
+                            "delta_mca": round(delta, 4),
+                        }
+                    )
                 except (KeyError, IndexError, ValueError):
                     continue
 
@@ -170,8 +174,11 @@ def simular_antes_de_operar(
         normativo = ServicioNormativo(db)
         caida_critica = normativo.caida_critica()
         caida_riesgo = normativo.caida_riesgo_telecontrol()
-        criticos = ([d for d in deltas if d["delta_mca"] <= -caida_critica["valor"]]
-                    if caida_critica["valor"] is not None else [])
+        criticos = (
+            [d for d in deltas if d["delta_mca"] <= -caida_critica["valor"]]
+            if caida_critica["valor"] is not None
+            else []
+        )
         nodos_criticos = len({d["nodo_id"] for d in criticos})
 
         # ── Paso 5: Evaluar riesgo ───────────────────────────────────────
@@ -182,8 +189,10 @@ def simular_antes_de_operar(
             motivo = f"No se puede evaluar el riesgo: {caida_riesgo['nota']}"
         else:
             riesgo_alto = delta_min <= -caida_riesgo["valor"]
-            motivo = (f"Rollback automático: caída de {abs(delta_min):.2f} mca, igual o mayor que "
-                      f"{caida_riesgo['valor']:g} mca ({caida_riesgo['regla']}, audit_rules)")
+            motivo = (
+                f"Rollback automático: caída de {abs(delta_min):.2f} mca, igual o mayor que "
+                f"{caida_riesgo['valor']:g} mca ({caida_riesgo['regla']}, audit_rules)"
+            )
 
         resultado_simulacion = {
             "nodos_afectados": nodos_afectados,
@@ -198,10 +207,7 @@ def simular_antes_de_operar(
         }
 
         # ── Paso 6: Actualizar comando SCADA ─────────────────────────────
-        nuevo_estado_cmd = (
-            "simulacion_exitosa" if not riesgo_alto
-            else "rechazado"
-        )
+        nuevo_estado_cmd = "simulacion_exitosa" if not riesgo_alto else "rechazado"
 
         db.execute(
             text("""
@@ -235,9 +241,11 @@ def simular_antes_de_operar(
             shutil.rmtree(temp_dir, ignore_errors=True)
 
         logger.info(
-            "[SCADA CMD %d] Simulación previa completada: riesgo_alto=%s, "
-            "delta_min=%.2f, nodos_afectados=%d",
-            comando_id, riesgo_alto, delta_min, nodos_afectados,
+            "[SCADA CMD %d] Simulación previa completada: riesgo_alto=%s, delta_min=%.2f, nodos_afectados=%d",
+            comando_id,
+            riesgo_alto,
+            delta_min,
+            nodos_afectados,
         )
 
         return {
@@ -250,7 +258,9 @@ def simular_antes_de_operar(
         db.rollback()
         logger.error(
             "[SCADA CMD %d] ❌ Error en simulación previa: %s",
-            comando_id, exc, exc_info=True,
+            comando_id,
+            exc,
+            exc_info=True,
         )
 
         # Marcar comando como fallo de simulación
@@ -267,7 +277,7 @@ def simular_antes_de_operar(
             )
             db.commit()
         except Exception:
-            logger.error("[SCADA CMD %d] No se pudo actualizar estado a fallido", comando_id)
+            logger.error("[SCADA CMD %d] No se pudo actualizar estado a fallido", comando_id, exc_info=True)
 
         if temp_dir and os.path.exists(temp_dir):
             shutil.rmtree(temp_dir, ignore_errors=True)

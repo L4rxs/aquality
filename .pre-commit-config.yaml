@@ -1,0 +1,47 @@
+# Aquality — ganchos de pre-commit (F10a, plan maestro §1.5)
+# Instalar una vez:  pip install -r requirements-dev.txt && pre-commit install
+# Revisar todo:      pre-commit run --all-files
+# CI corre los mismos ganchos (job "Calidad (pre-commit)").
+# epanet/: modelos hidráulicos (red_activa.inp solo cambia por aprobación humana); .agents/skills: de terceros
+exclude: ^(docs/archive/|sql/legacy/|alembic/sql/|epanet/|\.agents/skills/|frontend/.*/(node_modules|\.next)/)
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: end-of-file-fixer
+        exclude: \.(svg|png|jpg|webp|ico|pdf|inp)$
+      - id: mixed-line-ending
+        # Los archivos del frontend con CRLF lo conservan (plan §1.3): solo se
+        # rechaza un archivo que mezcle LF y CRLF.
+        args: [--fix=no]
+      - id: check-yaml
+        # --unsafe: solo sintaxis (los compose usan etiquetas como !reset)
+        args: [--allow-multiple-documents, --unsafe]
+      - id: check-json
+        exclude: tsconfig.*\.json$
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=2048]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      # mypy necesita las dependencias del proyecto instaladas (requirements.txt):
+      # corre con el Python del entorno de desarrollo.
+      - id: mypy
+        name: mypy
+        entry: mypy
+        language: system
+        types: [python]
+        pass_filenames: false

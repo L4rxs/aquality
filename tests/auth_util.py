@@ -5,6 +5,7 @@ Desde F2 un token de acceso solo vale si lleva el `sid` de una sesión viva en
 Redis, así que los tests ya no firman tokens sueltos con create_access_token:
 abren una sesión real con emitir_tokens().
 """
+
 from sqlalchemy import text
 
 from api.core.database import SessionLocal

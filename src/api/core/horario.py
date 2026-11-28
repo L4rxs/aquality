@@ -13,10 +13,11 @@ Paso 0 de F9 (verificación de F6 en el PC del usuario): `/calibracion` mostraba
   sin zona se toma como UTC (así la guarda Postgres en el contenedor).
 - `fmt_colombia`: texto para PDF y mensajes, en `America/Bogota`.
 """
+
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
-from typing import Any, Optional
+from datetime import UTC, date, datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
 ZONA_COLOMBIA = ZoneInfo("America/Bogota")
@@ -24,10 +25,10 @@ ZONA_COLOMBIA = ZoneInfo("America/Bogota")
 
 def a_utc(v: datetime) -> datetime:
     """Fecha con zona; si no la tiene, se interpreta como UTC."""
-    return v.replace(tzinfo=timezone.utc) if v.tzinfo is None else v
+    return v.replace(tzinfo=UTC) if v.tzinfo is None else v
 
 
-def iso_utc(v: Any) -> Optional[Any]:
+def iso_utc(v: Any) -> Any | None:
     """ISO 8601 con desfase para un `datetime`; las fechas sin hora y otros valores pasan igual."""
     if v is None:
         return None
@@ -38,7 +39,7 @@ def iso_utc(v: Any) -> Optional[Any]:
     return v
 
 
-def fmt_colombia(v: Optional[datetime] = None, formato: str = "%d-%m-%Y %H:%M") -> str:
+def fmt_colombia(v: datetime | None = None, formato: str = "%d-%m-%Y %H:%M") -> str:
     """Fecha y hora en `America/Bogota` (por defecto, ahora)."""
-    momento = a_utc(v) if v is not None else datetime.now(timezone.utc)
+    momento = a_utc(v) if v is not None else datetime.now(UTC)
     return momento.astimezone(ZONA_COLOMBIA).strftime(formato)

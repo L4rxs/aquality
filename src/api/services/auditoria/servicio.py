@@ -6,13 +6,13 @@ ejecución del motor, hallazgos, huella y dictamen PDF.
 Archivos: AUDIT_DIR/{proyecto_id}/proyecto.inp y dictamen_run{id}.pdf
 (AUDIT_DIR por defecto epanet/auditoria/, nunca epanet/modelos/).
 """
+
 from __future__ import annotations
 
 import json
 import logging
 import os
 from pathlib import Path
-from typing import Dict, Optional
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -34,7 +34,7 @@ def url_verificacion(huella: str) -> str:
     return f"{base}/api/v1/auditoria/verificar/{huella}"
 
 
-def reglas_actuales(db: Session) -> Dict[str, Dict]:
+def reglas_actuales(db: Session) -> dict[str, dict]:
     """
     Reglas que evalúa la auditoría, leídas por el ServicioNormativo (F5).
     Las operativas (`escenario='operacion'`) no entran en el dictamen.
@@ -42,7 +42,7 @@ def reglas_actuales(db: Session) -> Dict[str, Dict]:
     return ServicioNormativo(db).reglas_auditoria()
 
 
-def crear_proyecto(db: Session, analisis: Dict, meta: Dict, contenido: bytes, usuario_id: Optional[int]) -> int:
+def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, usuario_id: int | None) -> int:
     pid = db.execute(
         text("""
             INSERT INTO audit_projects (
@@ -57,16 +57,27 @@ def crear_proyecto(db: Session, analisis: Dict, meta: Dict, contenido: bytes, us
             ) RETURNING id
         """),
         {
-            "nombre": meta["nombre"], "tipo": meta["tipo"], "target": meta.get("target_municipio_id"),
-            "pob": meta["poblacion_diseno"], "contratista": meta.get("contratista"),
-            "interventor": meta.get("interventor"), "archivo": meta["archivo_nombre"],
-            "sha": analisis["sha256"], "crs": analisis["crs"]["origen"], "det": analisis["crs"]["detectado"],
-            "uni": analisis["unidades"], "hl": analisis["formula_perdidas"],
-            "nn": analisis["diagnostico"]["resumen"]["nodos"], "nt": analisis["diagnostico"]["resumen"]["tuberias"],
-            "diag": json.dumps(analisis["diagnostico"]), "geo": json.dumps(analisis["geojson"]),
-            "emp": json.dumps(analisis["empalmes"]), "radio": meta.get("radio_empalme_m"), "usr": usuario_id,
+            "nombre": meta["nombre"],
+            "tipo": meta["tipo"],
+            "target": meta.get("target_municipio_id"),
+            "pob": meta["poblacion_diseno"],
+            "contratista": meta.get("contratista"),
+            "interventor": meta.get("interventor"),
+            "archivo": meta["archivo_nombre"],
+            "sha": analisis["sha256"],
+            "crs": analisis["crs"]["origen"],
+            "det": analisis["crs"]["detectado"],
+            "uni": analisis["unidades"],
+            "hl": analisis["formula_perdidas"],
+            "nn": analisis["diagnostico"]["resumen"]["nodos"],
+            "nt": analisis["diagnostico"]["resumen"]["tuberias"],
+            "diag": json.dumps(analisis["diagnostico"]),
+            "geo": json.dumps(analisis["geojson"]),
+            "emp": json.dumps(analisis["empalmes"]),
+            "radio": meta.get("radio_empalme_m"),
+            "usr": usuario_id,
         },
-    ).scalar()
+    ).scalar_one()
     carpeta = audit_dir() / str(pid)
     carpeta.mkdir(parents=True, exist_ok=True)
     ruta = carpeta / "proyecto.inp"
@@ -76,7 +87,7 @@ def crear_proyecto(db: Session, analisis: Dict, meta: Dict, contenido: bytes, us
     return pid
 
 
-def coordenadas_elementos(geojson: Dict) -> Dict[str, tuple]:
+def coordenadas_elementos(geojson: dict) -> dict[str, tuple]:
     """Punto de cada nodo y punto medio (por vértices) de cada tramo, en EPSG:4326."""
     out = {}
     for f in geojson.get("features", []):
@@ -89,7 +100,7 @@ def coordenadas_elementos(geojson: Dict) -> Dict[str, tuple]:
     return out
 
 
-def ejecutar_run(db: Session, run_id: int) -> Dict:
+def ejecutar_run(db: Session, run_id: int) -> dict:
     """
     Corre la auditoría completa de un audit_run. Idempotente por estado (F3):
     un run ya completado devuelve su resultado sin repetirse, y una reentrega
@@ -101,23 +112,31 @@ def ejecutar_run(db: Session, run_id: int) -> Dict:
     if run["estado"] == "completado":
         logger.info("Auditoría %s ya completada: no se repite", run_id)
         resumen = run["resumen"] or {}
-        return {"run_id": run_id, "veredicto": run["veredicto"], "huella_sha256": run["huella_sha256"],
-                "pdf_sha256": run["pdf_sha256"], "incumplimientos": resumen.get("incumplimientos"),
-                "advertencias": resumen.get("advertencias")}
-    pr = dict(db.execute(text("SELECT * FROM audit_projects WHERE id = :i"), {"i": run["project_id"]}).mappings().first())
+        return {
+            "run_id": run_id,
+            "veredicto": run["veredicto"],
+            "huella_sha256": run["huella_sha256"],
+            "pdf_sha256": run["pdf_sha256"],
+            "incumplimientos": resumen.get("incumplimientos"),
+            "advertencias": resumen.get("advertencias"),
+        }
+    pr = dict(db.execute(text("SELECT * FROM audit_projects WHERE id = :i"), {"i": run["project_id"]}).mappings().one())
 
     db.execute(text("DELETE FROM audit_findings WHERE run_id = :i"), {"i": run_id})
-    db.execute(text("UPDATE audit_runs SET estado='ejecutando', error=NULL, completado_en=NULL WHERE id=:i"),
-               {"i": run_id})
+    db.execute(
+        text("UPDATE audit_runs SET estado='ejecutando', error=NULL, completado_en=NULL WHERE id=:i"), {"i": run_id}
+    )
     db.execute(text("UPDATE audit_projects SET estado='auditando' WHERE id=:i"), {"i": pr["id"]})
     db.commit()
     try:
         reglas = reglas_actuales(db)
         ruta_exist, pob_exist, nombre_exist = None, None, None
         if pr["tipo"] == "ampliacion":
-            from src.epanet.simulator import get_default_inp_path
-            m = db.execute(text("SELECT codigo, nombre, poblacion FROM municipios WHERE id=:m"),
-                           {"m": pr["target_municipio_id"]}).fetchone()
+            from epanet.simulator import get_default_inp_path
+
+            m = db.execute(
+                text("SELECT codigo, nombre, poblacion FROM municipios WHERE id=:m"), {"m": pr["target_municipio_id"]}
+            ).fetchone()
             if not m:
                 raise ValueError("La red existente asociada ya no existe")
             ruta_exist = str(get_default_inp_path(m[0]))
@@ -126,17 +145,33 @@ def ejecutar_run(db: Session, run_id: int) -> Dict:
                 raise ValueError(f"No existe el modelo activo de la red '{m[0]}'")
 
         res = motor.auditar(
-            pr["archivo_ruta"], pr["tipo"], pr["poblacion_diseno"], reglas,
-            coordenadas_elementos(pr["geojson_red"]), pr["diagnostico"], pr["empalmes"],
-            ruta_existente=ruta_exist, poblacion_existente=pob_exist,
+            pr["archivo_ruta"],
+            pr["tipo"],
+            pr["poblacion_diseno"],
+            reglas,
+            coordenadas_elementos(pr["geojson_red"]),
+            pr["diagnostico"],
+            pr["empalmes"],
+            ruta_existente=ruta_exist,
+            poblacion_existente=pob_exist,
         )
         snapshot = [reglas[k] for k in reglas]
         contenido = {
-            "proyecto": {"id": pr["id"], "nombre": pr["nombre"], "tipo": pr["tipo"],
-                         "archivo_sha256": pr["archivo_sha256"], "poblacion_diseno": pr["poblacion_diseno"],
-                         "target_municipio_id": pr["target_municipio_id"]},
-            "run_id": run_id, "reglas": snapshot, "modo": res["modo"], "escenarios": res["escenarios"],
-            "hallazgos": res["hallazgos"], "resumen": res["resumen"], "veredicto": res["veredicto"],
+            "proyecto": {
+                "id": pr["id"],
+                "nombre": pr["nombre"],
+                "tipo": pr["tipo"],
+                "archivo_sha256": pr["archivo_sha256"],
+                "poblacion_diseno": pr["poblacion_diseno"],
+                "target_municipio_id": pr["target_municipio_id"],
+            },
+            "run_id": run_id,
+            "reglas": snapshot,
+            "modo": res["modo"],
+            "escenarios": res["escenarios"],
+            "hallazgos": res["hallazgos"],
+            "resumen": res["resumen"],
+            "veredicto": res["veredicto"],
         }
         hu = motor.huella(contenido)
 
@@ -154,10 +189,18 @@ def ejecutar_run(db: Session, run_id: int) -> Dict:
         carpeta = audit_dir() / str(pr["id"])
         carpeta.mkdir(parents=True, exist_ok=True)
         ruta_pdf = str(carpeta / f"dictamen_run{run_id}.pdf")
-        dictamen.generar_pdf(ruta_pdf, {
-            "proyecto": pr, "run": {"id": run_id}, "reglas": snapshot, "resultado": res,
-            "huella": hu, "url_verificacion": url_verificacion(hu), "red_existente": nombre_exist,
-        })
+        dictamen.generar_pdf(
+            ruta_pdf,
+            {
+                "proyecto": pr,
+                "run": {"id": run_id},
+                "reglas": snapshot,
+                "resultado": res,
+                "huella": hu,
+                "url_verificacion": url_verificacion(hu),
+                "red_existente": nombre_exist,
+            },
+        )
         pdf_sha = dictamen.sha256_archivo(ruta_pdf)
 
         db.execute(
@@ -168,19 +211,35 @@ def ejecutar_run(db: Session, run_id: int) -> Dict:
                     pdf_ruta=:pdf, pdf_sha256=:psha, completado_en=NOW()
                 WHERE id=:i
             """),
-            {"modo": res["modo"], "reglas": json.dumps(snapshot, default=str),
-             "esc": json.dumps(res["escenarios"], default=str), "res": json.dumps(res["resumen"], default=str),
-             "ver": res["veredicto"], "hu": hu, "pdf": ruta_pdf, "psha": pdf_sha, "i": run_id},
+            {
+                "modo": res["modo"],
+                "reglas": json.dumps(snapshot, default=str),
+                "esc": json.dumps(res["escenarios"], default=str),
+                "res": json.dumps(res["resumen"], default=str),
+                "ver": res["veredicto"],
+                "hu": hu,
+                "pdf": ruta_pdf,
+                "psha": pdf_sha,
+                "i": run_id,
+            },
         )
         db.execute(text("UPDATE audit_projects SET estado='auditado' WHERE id=:i"), {"i": pr["id"]})
         db.commit()
-        return {"run_id": run_id, "veredicto": res["veredicto"], "huella_sha256": hu, "pdf_sha256": pdf_sha,
-                "incumplimientos": res["resumen"]["incumplimientos"], "advertencias": res["resumen"]["advertencias"]}
+        return {
+            "run_id": run_id,
+            "veredicto": res["veredicto"],
+            "huella_sha256": hu,
+            "pdf_sha256": pdf_sha,
+            "incumplimientos": res["resumen"]["incumplimientos"],
+            "advertencias": res["resumen"]["advertencias"],
+        }
     except Exception as exc:
         db.rollback()
         logger.exception("Auditoría %s falló", run_id)
-        db.execute(text("UPDATE audit_runs SET estado='error', error=:e, completado_en=NOW() WHERE id=:i"),
-                   {"e": str(exc)[:2000], "i": run_id})
+        db.execute(
+            text("UPDATE audit_runs SET estado='error', error=:e, completado_en=NOW() WHERE id=:i"),
+            {"e": str(exc)[:2000], "i": run_id},
+        )
         db.execute(text("UPDATE audit_projects SET estado='error' WHERE id=:i"), {"i": pr["id"]})
         db.commit()
         raise
