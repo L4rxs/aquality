@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from api.core.health import get_health_status
 from api.core.logging import log_requests, setup_logging
+from api.core.problemas import registrar as registrar_problemas
 from api.core.rate_limit import health_limiter
 from api.core.security import require_role
 from api.routers import (
@@ -72,6 +73,9 @@ cors_origins_str = os.getenv(
     "http://localhost:3000,http://localhost:8000,http://localhost:5173,http://localhost:3002,http://127.0.0.1:3002,http://localhost:3003,http://127.0.0.1:3003",
 )
 CORS_ORIGINS = [origin.strip() for origin in cors_origins_str.split(",") if origin.strip()]
+
+# F10a: errores en formato único RFC 9457 (application/problem+json)
+registrar_problemas(app)
 
 app.add_middleware(
     CORSMiddleware,

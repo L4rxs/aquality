@@ -184,7 +184,7 @@ class TestCrearEscenario:
             ),
         )
         assert resp.status_code == 400
-        detail = resp.json()["detail"]
+        detail = resp.json()  # F10a: RFC 9457, error_code es un miembro de extensión
         assert detail["error_code"] == "SCENARIO_INVALID_MOD_TYPE"
         assert "tipos_validos" in detail
 
@@ -199,7 +199,7 @@ class TestCrearEscenario:
             ),
         )
         assert resp.status_code == 404
-        detail = resp.json()["detail"]
+        detail = resp.json()  # F10a: RFC 9457, error_code es un miembro de extensión
         assert detail["error_code"] == "SCENARIO_MUNICIPIO_NOT_FOUND"
 
     def test_crear_nombre_corto_422(self, client, admin_token):
@@ -280,7 +280,7 @@ class TestListarDetalle:
             headers=_auth(admin_token),
         )
         assert resp.status_code == 404
-        detail = resp.json()["detail"]
+        detail = resp.json()  # F10a: RFC 9457, error_code es un miembro de extensión
         assert detail["error_code"] == "SCENARIO_NOT_FOUND"
 
 
@@ -354,7 +354,7 @@ class TestSimulacion:
                 headers=_auth(admin_token),
             )
             assert resp_re.status_code == 400
-            assert resp_re.json()["detail"]["error_code"] == "SCENARIO_INVALID_STATE"
+            assert resp_re.json()["error_code"] == "SCENARIO_INVALID_STATE"
 
 
 # =============================================================================
@@ -433,7 +433,7 @@ class TestValidacionParametros:
             ),
         )
         assert resp.status_code == 400
-        detail = resp.json()["detail"]
+        detail = resp.json()  # F10a: RFC 9457, error_code es un miembro de extensión
         assert detail["error_code"] == "SCENARIO_MISSING_PARAM"
         assert "diametro_mm" in detail["detail"]
 
@@ -448,7 +448,7 @@ class TestValidacionParametros:
             ),
         )
         assert resp.status_code == 400
-        detail = resp.json()["detail"]
+        detail = resp.json()  # F10a: RFC 9457, error_code es un miembro de extensión
         assert detail["error_code"] == "SCENARIO_MISSING_PARAM"
         assert "demanda_ls" in detail["detail"]
 

@@ -243,3 +243,59 @@ class TestHerramientasDeCalidad:
             pytest.skip("ruff no está instalado en este entorno (CI lo corre)")
         r = subprocess.run([ruff, "check", "."], cwd=RAIZ, capture_output=True, text=True)
         assert r.returncode == 0, r.stdout[-2000:]
+
+
+class TestErroresRfc9457:
+    """Un solo formato de error (RFC 9457) con mensajes en español y los mismos códigos."""
+
+    def _es_problema(self, r, status: int) -> dict:
+        assert r.status_code == status
+        assert r.headers["content-type"].startswith("application/problem+json")
+        cuerpo = r.json()
+        assert cuerpo["type"] == "about:blank" and cuerpo["status"] == status
+        assert isinstance(cuerpo["title"], str) and isinstance(cuerpo["detail"], str) and cuerpo["detail"]
+        return cuerpo
+
+    def test_401_sin_sesion(self, client) -> None:
+        c = self._es_problema(client.get("/api/v1/auth/me"), 401)
+        assert c["title"] == "No autenticado" and c["instance"] == "/api/v1/auth/me"
+
+    def test_404_de_ruta_inexistente(self, client) -> None:
+        c = self._es_problema(client.get("/api/v1/no-existe"), 404)
+        assert c["title"] == "No encontrado"
+
+    def test_422_con_campos_en_espanol(self, client, admin_token) -> None:
+        r = client.post("/api/v1/escenarios/", headers={"Authorization": f"Bearer {admin_token}"}, json={})
+        c = self._es_problema(r, 422)
+        assert c["detail"].startswith("La solicitud tiene datos no válidos")
+        assert any(e["mensaje"] == "Campo obligatorio" for e in c["errores"])
+
+    def test_detalle_diccionario_pasa_a_extensiones(self, client, admin_token) -> None:
+        r = client.get("/api/v1/escenarios/999999999", headers={"Authorization": f"Bearer {admin_token}"})
+        c = self._es_problema(r, 404)
+        assert c["error_code"] == "SCENARIO_NOT_FOUND"
+
+    def test_conserva_cabeceras(self) -> None:
+        import asyncio
+
+        from fastapi import HTTPException
+        from starlette.requests import Request
+
+        from api.core.problemas import manejar_http
+
+        req = Request({"type": "http", "method": "POST", "path": "/api/v1/auth/login", "headers": []})
+        r = asyncio.run(manejar_http(req, HTTPException(429, "Demasiados intentos", headers={"Retry-After": "900"})))
+        assert r.status_code == 429 and r.headers["retry-after"] == "900"
+
+    def test_error_no_controlado_sin_traza(self) -> None:
+        import asyncio
+        import json
+
+        from starlette.requests import Request
+
+        from api.core.problemas import manejar_no_controlada
+
+        req = Request({"type": "http", "method": "GET", "path": "/x", "headers": []})
+        r = asyncio.run(manejar_no_controlada(req, RuntimeError("secreto interno")))
+        cuerpo = json.loads(r.body)
+        assert r.status_code == 500 and "secreto" not in cuerpo["detail"]

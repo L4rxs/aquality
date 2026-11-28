@@ -24,6 +24,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core import bitacora
+from api.core.problemas import problema
 from api.core.security import require_role
 from api.deps import get_db
 from api.services.auditoria import ingesta, servicio
@@ -35,8 +36,9 @@ ROLES_EDICION = ["admin", "ingeniero"]
 ROLES_LECTURA = ["admin", "ingeniero", "gerencia"]
 
 
-def _error(e: ingesta.IngestaError):
-    return JSONResponse(status_code=e.http_status, content={"detail": str(e), **e.extra})
+def _error(e: ingesta.IngestaError) -> JSONResponse:
+    """Error de ingesta en formato RFC 9457, con sus datos extra como extensiones."""
+    return problema(None, e.http_status, str(e), **e.extra)
 
 
 async def _leer(file: UploadFile) -> bytes:
@@ -96,10 +98,11 @@ async def crear_proyecto(
     except ingesta.IngestaError as e:
         return _error(e)
     if not a["diagnostico"]["apto_para_auditoria"]:
-        return JSONResponse(
-            status_code=422,
-            content={
-                "detail": "El proyecto tiene errores bloqueantes; corríjalos antes de auditarlo",
+        return problema(
+            None,
+            422,
+            "El proyecto tiene errores bloqueantes; corríjalos antes de auditarlo",
+            **{
                 "diagnostico": a["diagnostico"],
                 "crs": a["crs"],
                 "empalmes": a["empalmes"],

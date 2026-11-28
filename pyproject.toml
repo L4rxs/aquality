@@ -73,6 +73,7 @@ pretty = false
 
 [[tool.mypy.overrides]]
 module = [
+  "api.core.problemas",
   "api.core.horario",
   "api.services.visitas_pdf",
   "scripts.compat_respaldo",
