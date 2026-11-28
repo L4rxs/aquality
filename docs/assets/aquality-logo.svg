@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 124" width="120" height="124" role="img" aria-label="Aquality">
+  <!-- Símbolo de Aquality (frontend/aquality-web/src/components/brand/AqualityLogo.tsx), con los colores de marca del tema claro -->
+  <g fill="#1E6FC4">
+    <polygon points="60,8 12,110 34,110 60,50"/>
+    <polygon points="60,8 108,110 86,110 60,50" fill-opacity="0.5"/>
+  </g>
+  <g fill="#12A4EE">
+    <polygon points="60,58 47,89 60,94"/>
+    <polygon points="60,58 60,94 73,89" fill-opacity="0.62"/>
+    <polygon points="47,89 51,107 60,94" fill-opacity="0.8"/>
+    <polygon points="51,107 60,117 60,94" fill-opacity="0.55"/>
+    <polygon points="60,117 69,107 60,94" fill-opacity="0.32"/>
+    <polygon points="69,107 73,89 60,94" fill-opacity="0.45"/>
+  </g>
+</svg>

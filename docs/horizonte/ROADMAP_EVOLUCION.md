@@ -82,6 +82,13 @@ Las pruebas de las cuatro semanas se corrieron **fuera de Docker**: Postgres 16 
 - **Respaldos (F7):** el manifiesto lleva `alembic_version`. Un respaldo hecho **antes de F9** se restaura en una instalación con F9: `restore.sh` lo acepta y, al arrancar, el `init` estampa la base restaurada y la lleva a `head` (guía de respaldos, sección 5.4).
 - Paso 0 de F9 (verificación de F6 + F12 en el PC): orden fijo de las capas del mapa (red, resultados y ■/▲), menos teselas por pantalla (hasta z14), horas siempre en hora de Colombia (también en los PDF), `/mapa` con una sola fuente de presión (`GET /api/v1/red/estado-presion`), y `/visitas` con puntos numerados, encuadre y vista previa de las sugerencias.
 
+**Desde F10a (rama `fase/F10a-orden-estandar`) la marca es única y cambian valores por defecto:**
+- Marca Aquality en todo el producto. El frontend vive en `frontend/aquality-web` (y la página de presentación en `frontend/aquality-landing`); el repositorio se llama `aquality` (`git remote set-url origin https://github.com/L4rxs/aquality.git`).
+- Valores por defecto `POSTGRES_DB=aquality` y `POSTGRES_USER=aquality_app` (antes la base tenía el nombre anterior del producto y el usuario era obligatorio). El proyecto de compose sigue siendo `aquality`, así que los volúmenes no cambian. **Una instalación anterior a F10a** cuyo `.env` no fija `POSTGRES_DB` debe ejecutar `scripts/compat_nombres.sh --aplicar` antes de actualizar; si no, el `init` se detiene y lo indica (guía de respaldos 5.5). Grafana toma base, usuario y clave del `.env`.
+- Caddy espera a que la API esté sana, cierra las conexiones ociosas hacia la API antes que uvicorn (60 s contra 75 s) y reintenta 10 s la conexión si la API no la acepta: corrige el 502 del primer cierre tras arrancar (paso 0 de F10a).
+- Revisión de Alembic `0002_enlace_visita_reimprimible` (la aplica el `init`): imprimir la hoja de un plan reutiliza su enlace vigente; uno nuevo solo con "Generar enlace nuevo", que revoca el anterior.
+- Errores de la API en formato RFC 9457 (`application/problem+json`, mensajes en español).
+
 Se ejecuta en el servidor del piloto, en este orden, y se registra la fecha y el resultado de cada ítem. Los detalles de V1–V3 están en la sección 1.0.
 
 - [ ] **D1. Código y configuración:** desplegar la rama de la última fase hecha (ver `docs/proximos-pasos/PLAN_MAESTRO.md`). Copiar `.env.example` a `.env` y completar `POSTGRES_PASSWORD`, `SECRET_KEY`, `GRAFANA_ADMIN_PASSWORD`, `DOMAIN`, `PUBLIC_URL`, `ADMIN_INICIAL_USUARIO` y `ADMIN_INICIAL_PASSWORD` (nunca en el repositorio). Si las imágenes están en un registro, fijar `IMAGE_REGISTRY` y `VERSION`; si no, `docker compose -f docker-compose.prod.yml build`.

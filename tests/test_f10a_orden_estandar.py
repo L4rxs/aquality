@@ -88,9 +88,9 @@ class TestRaizOrdenada:
         assert (RAIZ / "docs/archive/agents/personas").is_dir()
 
     def test_docs_por_tema(self) -> None:
-        sueltos = [p.name for p in (RAIZ / "docs").iterdir() if p.is_file()]
+        sueltos = [p.name for p in (RAIZ / "docs").iterdir() if p.is_file() and p.name != "README.md"]
         assert sueltos == [], sueltos
-        for carpeta in ("operacion", "piloto", "proximos-pasos", "archive"):
+        for carpeta in ("arquitectura", "adr", "operacion", "piloto", "proximos-pasos", "archive"):
             assert (RAIZ / "docs" / carpeta).is_dir(), carpeta
 
 
@@ -318,3 +318,32 @@ class TestInitConNombresAntiguos:
         monkeypatch.setattr(init.time, "sleep", lambda s: None)
         with pytest.raises(RuntimeError, match="compat_nombres.sh --aplicar"):
             init.esperar_base(intentos=5, pausa_s=0)
+
+
+class TestDocumentacion:
+    def test_c4_adr_producto_y_readme(self) -> None:
+        c4 = (RAIZ / "docs/arquitectura/README.md").read_text(encoding="utf-8")
+        for nivel in ("## 1. Contexto", "## 2. Contenedores", "## 3. Componentes"):
+            assert nivel in c4
+        adrs = sorted(p.name for p in (RAIZ / "docs/adr").glob("0*.md"))
+        assert len(adrs) >= 6
+        for tema in ("celery", "alembic", "wasm", "martin", "red", "despliegue"):
+            assert any(tema in a for a in adrs), tema
+        producto = (RAIZ / "PRODUCT.md").read_text(encoding="utf-8")
+        assert "WASM" not in producto.replace("motor WASM en el navegador", "")
+        assert "latencia cero" not in producto.replace('"latencia cero"', "")
+        readme = (RAIZ / "README.md").read_text(encoding="utf-8")
+        for seccion in (
+            "Módulos",
+            "Arquitectura",
+            "Requisitos",
+            "Instalación",
+            "Seguridad",
+            "Respaldos",
+            "Normativa colombiana",
+            "Estructura del repositorio",
+            "contribuir",
+            "Licencia",
+        ):
+            assert seccion in readme, seccion
+        assert "docs/assets/aquality-logo.svg" in readme and (RAIZ / "docs/assets/aquality-logo.svg").exists()

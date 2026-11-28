@@ -1,67 +1,119 @@
 <!-- impeccable:product-schema 1 -->
 
-# Aquality — Gemelo Digital Hidráulico
+# Aquality — Gemelo digital hidráulico
+
+> Descripción del producto real después de las fases F1–F12 y F9 (plan maestro,
+> `docs/proximos-pasos/PLAN_MAESTRO.md`). Reemplaza la versión anterior, que
+> describía un motor WASM en el navegador, "latencia cero" e IA activa sobre datos
+> simulados: nada de eso es el producto.
 
 ## Platform
-`web` (responsive, control-room optimized)
+`web` (escritorio para la oficina y la sala de control; vista de celular solo para la
+página pública de la visita de campo). Se instala en servidores del operador o en una
+nube pública con el mismo código (plan §1.2).
 
 ## Users
-**Primary:** Ingenieros hidráulicos y operadores de acueducto en empresas de servicios públicos colombianas (ESP). Trabajan en salas de control SCADA 24/7, en oficinas de ingeniería, y en campo con tablets. Necesitan tomar decisiones operacionales en tiempo real sobre redes de distribución de agua potable con 5,000–200,000+ nodos.
+**Primarios:** ingenieros hidráulicos y operadores de acueducto de operadores de
+servicios públicos colombianos (ESP) y de alcaldías: preparan visitas de campo,
+analizan cierres, calibran el modelo y auditan proyectos de ampliación.
 
-**Secondary:** Directores de operaciones y gerentes de pérdidas (agua no contabilizada / IANC) que revisan KPIs ejecutivos, cumplen regulación SSPD, y autorizan maniobras de aislamiento.
+**Secundarios:** gerencia (indicadores, reportes regulatorios) y la cuadrilla de campo,
+que consulta el plan de visita en el celular por un enlace de solo lectura y registra
+lecturas en `/campo` (rol `operador`).
+
+Roles: `admin`, `gerencia`, `ingeniero` y `operador`.
 
 ## Product Purpose
-Plataforma SaaS de gemelo digital hidráulico que permite a empresas de acueducto simular, monitorear y optimizar sus redes de distribución de agua en tiempo real. Elimina la dependencia de software desktop legacy (WaterGEMS, EPANET standalone) al ofrecer simulación hidráulica en el navegador (EPANET-WASM), pronóstico de demanda con IA (N-HiTS), detección de anomalías (STUMPY), análisis de aislamiento de tuberías, y monitoreo de calidad de agua — todo sobre un mapa GIS interactivo persistente.
+Mantener un modelo hidráulico (EPANET 2.2) **confiable y aprobado por una persona** de
+cada red, y usarlo para decisiones de operación con su nivel de confianza a la vista:
+
+- simular la red cada hora y alertar contra la norma vigente (`audit_rules`, Resolución
+  0330 de 2017);
+- analizar el cierre de una tubería sobre la red completa;
+- preparar la visita de campo desde la oficina, con presión esperada y su banda;
+- calibrar con facturación y lecturas de campo, y aprobar el candidato de forma
+  explícita y registrada;
+- auditar diseños nuevos y ampliaciones con un dictamen PDF con huella SHA-256 y
+  verificación pública.
 
 ## Positioning
-Aquality es el único gemelo digital hidráulico cloud-native latinoamericano que ejecuta simulaciones EPANET directamente en WebAssembly del navegador con latencia cero, combinado con machine learning para pronóstico de demanda y detección de transitorios. A diferencia de Qatium (enfocado en utilities europeas/norteamericanas) o WaterGEMS/InfoWorks (desktop legacy), Aquality está diseñado para el contexto regulatorio colombiano (SSPD, RAS) y las realidades operativas de ESP medianas y grandes.
+Gemelo digital hidráulico para el **mercado colombiano**: normativa RAS / Resolución
+0330 integrada como reglas editables, dictámenes verificables, "sin datos" honesto en
+vez de cifras de ejemplo y aprobación humana de todo cambio del modelo. Pensado para
+operadores medianos y alcaldías, que no pueden sostener software de escritorio costoso
+ni una nube atada a un proveedor.
 
 ## Operating Context
-- **Sala de control SCADA**: Monitores grandes (27"–55"), luz artificial constante, turnos 24/7, múltiples pantallas simultáneas. El operador necesita glancear la red y detectar anomalías en <2 segundos.
-- **Oficina de ingeniería**: Escritorio estándar, simulaciones what-if, análisis de escenarios, reportes regulatorios.
-- **Campo**: Tablet/laptop en exteriores, sol directo, conectividad intermitente. Consulta de maniobras de aislamiento y órdenes de trabajo.
+- **Oficina de ingeniería:** escritorio, pantallas de 1366–1920 px; prepara visitas,
+  cierres, calibraciones y auditorías.
+- **Sala de control:** monitores grandes; revisa alertas agrupadas, presión de la red y
+  telecontrol (hoy un registro de órdenes, no una actuación física).
+- **Campo:** la cuadrilla sale sabiendo qué medir y dónde; consulta el plan en el
+  celular (en línea) y registra la lectura en `/campo` o la transcribe la oficina. **No
+  hay modo sin conexión** (decisión de producto, plan §1.2).
 
 ## Capabilities & Constraints
-### Módulos activos:
-1. **Overview (Hub ejecutivo)**: KPIs de salud del sistema, actividad reciente
-2. **Mapa GIS Hidráulico**: MapLibre GL con tiles vectoriales, simulación 24h, inspección de activos
-3. **Balance Hídrico**: IANC por DMA, pérdidas por sector
-4. **Calidad de Agua**: Cloro residual, edad del agua
-5. **Escenarios What-If**: Modificación virtual de la red, comparación de deltas
-6. **N-HiTS Forecast**: Pronóstico de demanda 24h con deep learning
-7. **STUMPY Anomalías**: Detección de transitorios con Matrix Profiles
-8. **Telecontrol Virtual**: Maniobras de válvulas/bombas con pre-simulación
-9. **Watermain Isolation**: Análisis de corte y afectación
-10. **Reportes SSPD**: Generación de reportes regulatorios PDF
-11. **Añadir Red**: Upload y gestión de modelos .inp
+### Módulos
+1. **Resumen** (`/overview`): estado de la plataforma y de las redes.
+2. **Mapa** (`/mapa`): red con teselas de Martin, presión y confianza N0–N3 por nodo,
+   alertas de presión de la misma fuente que el panel.
+3. **Análisis de cierre** (`/watermain`): válvulas de aislamiento en la topología real,
+   simulación base y con el cierre en el backend (WNTR) sobre todos los nodos.
+4. **Escenarios** (`/escenarios`): modificaciones virtuales y comparación de presiones.
+5. **Telecontrol** (`/telecontrol`): orden con simulación previa y rechazo por riesgo;
+   en la interfaz dice "Orden registrada".
+6. **Visitas de campo** (`/visitas`, `/visita`): sugerencias con su porqué, presión
+   esperada a la hora de la visita, PDF con QR y enlace público de solo lectura.
+7. **Campo** (`/campo`): lecturas de manómetro y *data logger*, medido contra simulado.
+8. **Calibración** (`/calibracion`): CSV de facturación, comparación con el modelo
+   activo y aprobación con confirmación explícita; versiones del modelo.
+9. **Auditoría normativa** (`/auditoria`): diseños nuevos y ampliaciones, cinco
+   escenarios, dictamen PDF con huella y verificación pública.
+10. **Balance y calidad** (`/balance`, `/calidad`): IANC y calidad del agua.
+11. **Reportes regulatorios** (`/reportes`): PDF semanal bloqueado con SHA-256.
+12. **IA** (`/stumpy`, `/nhits`): detección de anomalías y pronóstico **solo sobre
+    telemetría real**; sin sensores dicen "Sin datos de sensores".
+13. **Añadir red** (`/anadir-red`) y **accesos** (`/accesos`, solo `admin`).
 
-### Constraints técnicos:
-- MapLibre GL canvas WebGL siempre montado (nunca se desmonta entre rutas)
-- EPANET-WASM para simulación local sin round-trip al servidor
-- Martin vector tile server para tiles MVT
-- Backend FastAPI + Celery para tareas pesadas
+### Restricciones técnicas
+- Todo cálculo hidráulico en el backend (WNTR/EPANET 2.2, tareas Celery con colas
+  separadas). El navegador no simula.
+- PostgreSQL + PostGIS, esquema solo por Alembic; teselas MVT con Martin detrás de la
+  sesión (Caddy `forward_auth`).
+- `red_activa.inp` solo cambia por una aprobación humana registrada.
+- Sin datos se muestra "Sin datos", nunca 0 ni un valor de ejemplo; una estimación se
+  rotula como estimación.
 
 ## Brand Commitments
-- **Voz**: Técnica, precisa, confiable. Sin jerga de marketing. El lenguaje es el de la ingeniería hidráulica colombiana.
-- **Idioma**: Español (Colombia) como idioma principal de la interfaz.
-- **Nombre**: Aquality / Aquality
-- **Logo**: A de dos planos con gota tallada (`frontend/aquality-web/src/components/brand/AqualityLogo.tsx`). Gris en reposo; azul solo al pasar el cursor o pulsar. Sustituye al logo anterior de dos arcos.
+- **Nombre:** Aquality (marca única desde F10a).
+- **Voz:** técnica, precisa y honesta; el lenguaje de la ingeniería hidráulica
+  colombiana. Sin jerga de marketing.
+- **Idioma:** español de Colombia; formatos `es-CO` y hora de Colombia.
+- **Logo:** A de dos planos con una gota tallada
+  (`frontend/aquality-web/src/components/brand/AqualityLogo.tsx`); gris en reposo, azul
+  solo al pasar el cursor o pulsar.
+- **Diseño:** `DESIGN.md` (el color solo marca estados anormales, ■ alarma y ▲
+  advertencia, objetivos táctiles de 44 px, *tokens*).
 
 ## Evidence on Hand
-- Modelos EPANET reales de redes colombianas (5,000–50,000 nodos)
-- Datos SCADA históricos de presión y caudal
-- Resultados de pronósticos N-HiTS con métricas MAE/RMSE
-- Detecciones de anomalías STUMPY validadas en campo
+- Cinco modelos EPANET de redes reales de Córdoba (Cereté, Ciénaga de Oro, Sahagún,
+  San Carlos y la red profesional de Cereté v9, 1.592 nodos).
+- Reglas de `audit_rules` con su artículo; algunas operativas aún pendientes de revisión
+  del ingeniero civil.
+- **Aún no hay** telemetría real ni una calibración aprobada con campaña de campo: la
+  validación con datos reales es la fase F17.
 
 ## Product Principles
-1. **El mapa es el centro de gravedad** — Toda interacción orbita alrededor del mapa GIS persistente. Los módulos son capas y paneles, no páginas separadas.
-2. **Simulación instantánea** — El operador nunca espera. WASM local para resultados sub-segundo.
-3. **Contexto regulatorio nativo** — Cumplimiento SSPD/RAS integrado, no como afterthought.
-4. **Progresiva complejidad** — Un operador nuevo ve lo esencial; un ingeniero senior accede a la profundidad.
-5. **Confianza visual** — Los datos son sagrados. Nunca decorar a costa de la legibilidad de métricas críticas.
+1. **El modelo manda solo si se aprobó.** Ningún cambio del modelo sin aprobación humana
+   registrada.
+2. **Honestidad antes que apariencia.** "Sin datos" en vez de cifras inventadas; la
+   confianza de cada nodo a la vista.
+3. **Norma colombiana como dato.** Umbrales en `audit_rules`, editables y con su
+   artículo; nunca fijos en el código.
+4. **El mapa es el centro.** Los módulos son paneles y capas sobre el mapa.
+5. **Mismo código en servidores propios y en la nube.**
 
 ## Accessibility & Inclusion
-- WCAG 2.1 AA mínimo
-- Soporte para daltonismo en escalas de color de mapa (deuteranopia-safe)
-- Tamaños de texto legibles en monitores de sala de control a distancia
-- Touch targets ≥44px para uso en campo con tablets
+- WCAG 2.1 AA (verificación con axe en los E2E: F22).
+- Doble codificación con forma (■/▲), no solo color.
+- Objetivos táctiles de 44 px; textos legibles a distancia en la sala de control.

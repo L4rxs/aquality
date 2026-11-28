@@ -1,0 +1,15 @@
+# Decisiones de arquitectura (ADR)
+
+Registro corto de las decisiones importantes. Cada ADR dice el contexto, la decisión y
+sus consecuencias. Una decisión nueva agrega un archivo `NNNN-titulo.md`; una que cambia
+otra la marca como "Reemplazada por".
+
+| ADR | Decisión | Estado |
+|---|---|---|
+| [0001](0001-celery-colas-separadas.md) | Celery + Redis con colas separadas y tareas rastreadas | Aceptada (F3) |
+| [0002](0002-alembic.md) | Alembic como único camino del esquema | Aceptada (F9) |
+| [0003](0003-sin-wasm-ni-pwa.md) | Cálculo hidráulico solo en el backend; sin WASM ni modo sin conexión | Aceptada (F4) |
+| [0004](0004-martin-teselas.md) | Martin para teselas MVT detrás de la sesión | Aceptada (F1, F2) |
+| [0005](0005-red-en-vez-de-municipio.md) | `red` en vez de `municipio` en el dominio | Aceptada; se aplica en F13 |
+| [0006](0006-dos-modos-de-despliegue.md) | Dos modos de despliegue con el mismo código | Aceptada |
+| [0007](0007-errores-rfc9457.md) | Errores de la API en formato RFC 9457 | Aceptada (F10a) |
