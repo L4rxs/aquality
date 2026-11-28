@@ -10,7 +10,7 @@ from sqlalchemy import text
 from core.celery_app import QUEUE_SIM_BATCH, QUEUE_SIM_INTERACTIVA, celery_app
 from epanet.simulator import SimulationError
 from src.epanet.simulator import get_default_inp_path
-from tasks.simulation_tasks import simulate_municipio_task
+from api.tasks.simulation_tasks import simulate_municipio_task
 
 
 def _auth(token):

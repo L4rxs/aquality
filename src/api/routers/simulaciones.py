@@ -1,13 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
 from sqlalchemy.orm import Session
-from schemas.simulacion import Message, SimulacionOut
-from db_helpers import simulaciones, municipios
+from api.schemas.simulacion import Message, SimulacionOut
+from api.services import simulaciones, municipios
 from api.deps import get_db
 from api.core.security import get_current_user, require_role
 import logging
 
-from tasks.simulation_tasks import simular_red_interactiva
+from api.tasks.simulation_tasks import simular_red_interactiva
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["simulaciones"])

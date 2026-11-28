@@ -24,8 +24,6 @@ from api.routers.campo import router as campo_router  # Semana 2
 from api.routers.auditoria import router as auditoria_router  # Semana 3
 from api.routers.ia import router as ia_router  # F5: estado de la IA por red
 from api.routers.visitas import router as visitas_router  # F12: planes de visita de campo
-# TODO (Pre-Fase 7): Desactivado para evitar duplicidad con Celery Beat
-# from src.orchestrator.scheduler import SimulationScheduler
 
 from api.core.logging import setup_logging, log_requests
 from sqlalchemy import text
@@ -41,9 +39,7 @@ logger = structlog.get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Lifespan de la app. SimulationScheduler desactivado: Celery Beat maneja la simulación horaria."""
-    # TODO (Pre-Fase 7): Celery Beat gestiona 'simulate-every-hour' via beat_schedule en celery_app.py
-    # scheduler.start()  # Desactivado — race condition con Celery Beat en escritura de BD
+    """Ciclo de vida de la app. La simulación horaria la programa Celery Beat."""
     logger.info("BlueMetrics API iniciada. Schedulers gestionados por Celery Beat.")
     yield
     # scheduler.stop()  # Desactivado

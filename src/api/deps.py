@@ -20,8 +20,7 @@ Descripción:
         rows = db.execute(text("SELECT * FROM nodos")).fetchall
         return [row._asdict() for row in rows]
   
-  Nota: Los scripts CLI (src/orchestrator/, src/epanet/) continúan 
-  usando psycopg2 directo. Solo la API FastAPI usa esta dependencia.
+  Nota: src/epanet/ todavía usa psycopg2 directo (se unifica en F10b).
 """
 
 from typing import Generator

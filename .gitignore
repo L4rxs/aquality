@@ -55,3 +55,42 @@ epanet/auditoria/
 
 # Subdominios administrativos de Caddy (configuración local de cada instalación)
 caddy/admin/*.caddy
+
+# F10a: lo que no debe volver al repositorio (plan maestro §1.5)
+# Reportes y artefactos de pruebas
+playwright-report/
+test-results/
+blob-report/
+coverage/
+coverage.xml
+.coverage
+htmlcov/
+.ruff_cache/
+.vitest/
+eslint-report.json
+# Grabaciones de pantalla generadas
+frontend/*/videos/
+# Volcados de base de datos y de Redis
+*.dump
+*.sql.gz
+*.sql.backup
+dump.rdb
+appendonly.aof
+# Estado de Celery Beat y artefactos de entrenamiento de IA
+celerybeat-schedule*
+celery/beat-schedule/
+ia/datasets/
+ia/modelos/
+*.ckpt
+*.parquet
+# Configuraciones de herramientas de IA que no son Claude Code
+.codex/
+.cursor/
+.cursorrules
+.superpowers/
+opencode.json
+/skills-lock.json
+.github/skills/
+.github/hooks/
+# Respaldos locales cifrados
+aquality_*.tar.age

@@ -103,7 +103,7 @@ celery_app = Celery(
     backend=settings.redis_url,
     task_cls='core.tareas:TareaRastreada',
     include=[
-        'tasks.simulation_tasks',
+        'api.tasks.simulation_tasks',
         'api.tasks.calibration',
         'api.tasks.scenarios',
         'api.tasks.ai_tasks',
@@ -216,4 +216,3 @@ TAREAS_BEAT_ML = {
 if settings.ml_habilitado:
     celery_app.conf.beat_schedule.update(TAREAS_BEAT_ML)
 
-celery_app.autodiscover_tasks(['tasks'])

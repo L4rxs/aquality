@@ -55,10 +55,7 @@ frontend/
 epanet/calibrados/
 epanet/auditoria/
 reportes/
-archive/
-output/
-lightning_logs/
-celery/
+ia/
 grafana/
 
 # Secrets

@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
 from sqlalchemy.orm import Session
-from schemas.municipio import MunicipioOut, MunicipioBase
-from db_helpers import municipios
+from api.schemas.municipio import MunicipioOut, MunicipioBase
+from api.services import municipios
 from api.deps import get_db
 from api.core.security import get_current_user, require_role
 
