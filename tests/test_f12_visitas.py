@@ -465,9 +465,11 @@ class TestPdf:
         url = r.headers["x-enlace-visita"]
         token = url.split("#t=")[1]
         assert client.post("/api/v1/visitas/enlace", json={"token": token}).status_code == 200
-        # Reusar un enlace vigente: no crea otro ni devuelve el token
+        # Reusar un enlace vigente: no crea otro (paso 0 de F10a: devuelve el
+        # mismo enlace, que el servidor puede volver a escribir)
         r2 = client.post(f"/api/v1/visitas/planes/{d['id']}/pdf", headers=_h(tokens["ingeniero"]), json={"token": token})
-        assert r2.status_code == 200 and "x-enlace-visita" not in r2.headers
+        assert r2.status_code == 200 and r2.headers["x-enlace-visita"] == url
+        assert r2.headers["x-enlace-visita-nuevo"] == "0"
         assert client.post(f"/api/v1/visitas/planes/{d['id']}/pdf", headers=_h(tokens["ingeniero"]),
                            json={"token": "y" * 43}).status_code == 422
         if shutil.which("pdftotext"):

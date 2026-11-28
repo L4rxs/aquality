@@ -23,6 +23,8 @@ import {
   type Veredicto,
 } from "@/hooks/useAuditoria";
 import { describeApiError } from "@/lib/api/errors";
+import { describirErrorEspera } from "@/lib/tareas/espera";
+import ErrorConReintento from "@/components/ErrorConReintento";
 import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
 import { useAuditoriaMapa, type Severidad } from "./store";
 
@@ -283,7 +285,8 @@ function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void;
 // ─────────────────────────────── Proyecto ─────────────────────────────────
 
 function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
-  const { data: p, error, isLoading } = useProyectoAuditoria(id);
+  const proyecto = useProyectoAuditoria(id);
+  const { data: p, error, isLoading } = proyecto;
   const run = p?.ultima_auditoria ?? null;
   const resultado = useResultadoAuditoria(id, run?.estado === "completado" ? run.id : null);
   const ejecutar = useEjecutarAuditoria(id);
@@ -303,7 +306,15 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
     [resultado.data, severidadesVisibles, escenario]);
 
   if (isLoading) return <p className="text-fg-muted">Cargando proyecto…</p>;
-  if (error || !p) return <Alerta>{describeApiError(error)}</Alerta>;
+  if (!p) {
+    return (
+      <ErrorConReintento
+        titulo="No se pudo abrir el proyecto."
+        detalle={error ? describirErrorEspera(error) : null}
+        onReintentar={proyecto.reintentar}
+      />
+    );
+  }
 
   const confirmados = seleccion ?? p.empalmes.filter((e) => e.confirmado).map((e) => e.nodo_proyecto);
   const corriendo = run?.estado === "pendiente" || run?.estado === "ejecutando" || ejecutar.isPending;
@@ -353,6 +364,15 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
       {sinEmpalme && <p className="text-[13px] text-fg-muted">Confirme al menos un empalme para auditar la ampliación.</p>}
       {ejecutar.error != null && <Alerta>{describeApiError(ejecutar.error)}</Alerta>}
       {run?.estado === "error" && <Alerta>La auditoría falló en el servidor: {run.error}</Alerta>}
+      {proyecto.errorEspera && (
+        <ErrorConReintento
+          titulo="No se pudo seguir la auditoría."
+          detalle={proyecto.errorEspera}
+          onReintentar={proyecto.reintentar}
+          textoBoton="Volver a consultar"
+          pista="La auditoría puede seguir corriendo en el servidor; consultar de nuevo no la repite."
+        />
+      )}
 
       {r && run?.estado === "completado" && (
         <section aria-label="Resultado de la auditoría" data-testid="resultado-auditoria" className="flex flex-col gap-3">

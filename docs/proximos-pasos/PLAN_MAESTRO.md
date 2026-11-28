@@ -790,6 +790,14 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Pendiente o hallazgos: …
 ```
 
+### Verificación de F9 en el PC del usuario — 28-nov-2026 — sobre `fase/F09-alembic` (sin commit; correcciones en el paso 0 de F10a)
+- Entorno: Windows + WSL2 + Docker Desktop, con el mapa base real de CARTO.
+- **OK:** la base existente `aquality-f12` (anterior a F9) se estampó y actualizó sola con conteos idénticos; humo 13/13; capas del mapa bien en 11 de 12 cargas, con 0 `ERR_INSUFFICIENT_RESOURCES` (antes, cientos); hora de Colombia en la calibración; `/mapa` coherente; `/visitas` encuadra y numera los puntos; PDF del plan a 8 pt.
+- **FALLAS** (corregidas en el paso 0 de F10a, ver su entrada):
+  - MEDIA: primer cierre tras arrancar en `/watermain`: Caddy devolvió 502 a los 11 s, la API no registró la petición (sin reinicio ni falta de memoria) y la pantalla se quedó esperando sin mostrar el error. No se reprodujo en 3 intentos más.
+  - BAJA: en el PDF del plan, 4 nombres de nodo aún se partían antes del último dígito (`BQ_EL_PROGRESO_` / `1`, y otros `_1`/`_2`).
+  - BAJA: cada impresión del PDF del plan creaba un enlace público nuevo.
+
 ### F9 — 24-nov-2026 — `fase/F09-alembic` — `8032381` (paso 0: `cae5836`)
 - Hecho (desde F12 `95092ae`, sin reutilizar otras ramas):
   - **Paso 0 (verificación de F6 + F12 en el PC del usuario, registrada arriba), commit propio `cae5836`:**

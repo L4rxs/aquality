@@ -5,6 +5,7 @@ import React, { useMemo } from "react";
 import { Check, Layers } from "lucide-react";
 import type { ElementoCerrado, EstadoNodoCierre, FaseCierre, NodoCierre, ResultadoCierre } from "@/hooks/useShutdownAnalysis";
 import { fmtInt, fmtNum } from "@/lib/format";
+import ErrorConReintento from "@/components/ErrorConReintento";
 
 type ShutdownResultsProps = {
   selectedPipeId: string | null;
@@ -13,6 +14,8 @@ type ShutdownResultsProps = {
   resultado: ResultadoCierre | null;
   confirmados: Set<string>;
   onToggleConfirmado: (id: string) => void;
+  /** Reintentar tras un error (paso 0 de F10a). */
+  onReintentar?: () => void;
 };
 
 // Orden y rótulo de los nodos que cambian con el cierre (lo demás no se lista)
@@ -83,6 +86,7 @@ export default function ShutdownResults({
   resultado,
   confirmados,
   onToggleConfirmado,
+  onReintentar,
 }: ShutdownResultsProps) {
   const listados = useMemo<NodoCierre[]>(() => {
     if (!resultado) return [];
@@ -108,11 +112,12 @@ export default function ShutdownResults({
 
   if (fase === "error") {
     return (
-      <div role="alert" className="rounded-lg border border-status-alarm/40 bg-status-alarm/10 p-3 text-xs text-fg">
-        <span className="font-bold text-status-alarm">■ No se pudo analizar el cierre.</span>{" "}
-        {error ?? "Error sin detalle"}. Revise que el worker de simulación interactiva esté activo y vuelva a
-        elegir la tubería.
-      </div>
+      <ErrorConReintento
+        titulo="No se pudo analizar el cierre."
+        detalle={error}
+        onReintentar={onReintentar}
+        pista="Si se repite, revise que la API y el worker de simulación interactiva estén activos."
+      />
     );
   }
 

@@ -78,7 +78,7 @@ app.add_middleware(
     # Retry-After: espera del bloqueo de login (429, F2)
     # X-Enlace-Visita: enlace nuevo del plan de visita que lleva el QR del PDF (F12)
     expose_headers=["X-Content-SHA256", "X-Huella-SHA256", "Content-Disposition", "Retry-After",
-                    "X-Enlace-Visita", "X-Enlace-Visita-Id"],
+                    "X-Enlace-Visita", "X-Enlace-Visita-Id", "X-Enlace-Visita-Nuevo"],
 )
 
 # Inclusión de enrutadores

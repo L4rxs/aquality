@@ -16,6 +16,7 @@ DELETE /visitas/planes/{id}/puntos/{pid}      quitar
 POST   /visitas/planes/{id}/simular           simular de nuevo a la hora prevista
 POST   /visitas/planes/{id}/enlaces           enlace de solo lectura (token una vez)
 POST   /visitas/planes/{id}/enlaces/{eid}/revocar
+POST   /visitas/planes/{id}/enlaces/renovar   "Generar enlace nuevo": revoca los vigentes y crea uno
 POST   /visitas/planes/{id}/pdf               hoja imprimible con QR al enlace
 POST   /visitas/planes/{id}/cerrar            cierre con lo cubierto, lo pendiente y la confianza
 POST   /visitas/enlace                        PÚBLICA: el plan de un token vigente (solo lectura)
@@ -229,6 +230,29 @@ def crear_enlace(plan_id: int, body: EnlaceIn, request: Request, db: Session = D
     return {**e, "aviso": "Guarde o comparta el enlace ahora: el token no se vuelve a mostrar."}
 
 
+@router.post("/planes/{plan_id}/enlaces/renovar", status_code=201)
+def renovar_enlace(plan_id: int, body: EnlaceIn, request: Request, db: Session = Depends(get_db),
+                   current_user: dict = Depends(require_role(ROLES_EDICION))):
+    """
+    "Generar enlace nuevo" (paso 0 de F10a): revoca todos los enlaces vigentes
+    del plan y crea uno. Es la única forma de cambiar el enlace que imprime la
+    hoja del plan; queda en la bitácora (revocados y creado).
+    """
+    try:
+        e = svc.renovar_enlace(db, plan_id, body.dias, current_user["id"])
+        db.commit()
+    except svc.PlanError as ex:
+        db.rollback()
+        raise _http(ex)
+    for rid in e["revocados"]:
+        bitacora.registrar(bitacora.ENLACE_VISITA_REVOCADO, request=request, usuario=current_user,
+                           detalle={"plan_id": plan_id, "enlace_id": rid, "motivo": "renovado", "reemplazo": e["id"]})
+    bitacora.registrar(bitacora.ENLACE_VISITA_CREADO, request=request, usuario=current_user,
+                       detalle={"plan_id": plan_id, "enlace_id": e["id"], "vence_en": e["vence_en"],
+                                "reemplaza": e["revocados"]})
+    return {**e, "aviso": "El enlace anterior quedó revocado: imprima de nuevo la hoja del plan."}
+
+
 @router.post("/planes/{plan_id}/enlaces/{enlace_id}/revocar")
 def revocar_enlace(plan_id: int, enlace_id: int, request: Request, db: Session = Depends(get_db),
                    current_user: dict = Depends(require_role(ROLES_EDICION))):
@@ -254,14 +278,27 @@ def pdf(plan_id: int, body: PdfIn, request: Request, db: Session = Depends(get_d
         vigente = svc.enlace_de_token(db, plan_id, token) if token else None
         if token and not vigente:
             raise svc.PlanError("El enlace indicado no está vigente para este plan", 422)
+        # Paso 0 de F10a: imprimir NO crea enlaces si el plan ya tiene uno
+        # vigente. Se reutiliza; uno nuevo solo con "Generar enlace nuevo".
+        nuevo = False
         if vigente:
             enlace = {"id": vigente["id"], "url": svc.url_enlace(token), "vence_en": vigente["vence_en"].isoformat()}
         else:
-            enlace = svc.crear_enlace(db, plan_id, body.dias, current_user["id"])
-            db.commit()
-            bitacora.registrar(bitacora.ENLACE_VISITA_CREADO, request=request, usuario=current_user,
-                               detalle={"plan_id": plan_id, "enlace_id": enlace["id"],
-                                        "vence_en": enlace["vence_en"], "para": "pdf"})
+            enlace = svc.enlace_reimprimible(db, plan_id)
+            if enlace is None and svc.enlaces_vigentes(db, plan_id):
+                raise svc.PlanError(
+                    "El plan tiene un enlace vigente creado antes de que la hoja se pudiera reimprimir con el "
+                    "mismo enlace. Use «Generar enlace nuevo» (revoca el anterior) y vuelva a imprimir.", 409)
+            if enlace is None:
+                enlace = svc.crear_enlace(db, plan_id, body.dias, current_user["id"])
+                nuevo = True
+                db.commit()
+                bitacora.registrar(bitacora.ENLACE_VISITA_CREADO, request=request, usuario=current_user,
+                                   detalle={"plan_id": plan_id, "enlace_id": enlace["id"],
+                                            "vence_en": enlace["vence_en"], "para": "pdf"})
+        if not nuevo:
+            bitacora.registrar(bitacora.ENLACE_VISITA_REIMPRESO, request=request, usuario=current_user,
+                               detalle={"plan_id": plan_id, "enlace_id": enlace["id"], "para": "pdf"})
         datos = svc.detalle_plan(db, plan_id)
         contenido = generar_pdf_plan(datos, svc.geometria_red(db, p["red_id"]), enlace,
                                      current_user.get("username") or "")
@@ -269,9 +306,8 @@ def pdf(plan_id: int, body: PdfIn, request: Request, db: Session = Depends(get_d
         db.rollback()
         raise _http(e)
     headers = {"Content-Disposition": f'attachment; filename="plan_visita_{plan_id}.pdf"',
-               "X-Enlace-Visita-Id": str(enlace["id"]), "Cache-Control": "no-store"}
-    if not vigente:
-        headers["X-Enlace-Visita"] = enlace["url"]
+               "X-Enlace-Visita-Id": str(enlace["id"]), "X-Enlace-Visita-Nuevo": "1" if nuevo else "0",
+               "Cache-Control": "no-store", "X-Enlace-Visita": enlace["url"]}
     return Response(content=contenido, media_type="application/pdf", headers=headers)
 
 

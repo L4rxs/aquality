@@ -18,6 +18,7 @@ import {
 } from "@/hooks/useCalibracion";
 import { puede, useUsuarioActual } from "@/hooks/useUsuarioActual";
 import { describeApiError } from "@/lib/api/errors";
+import ErrorConReintento from "@/components/ErrorConReintento";
 import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
 
 const ROLES_APRUEBAN = ["admin", "ingeniero"];
@@ -128,8 +129,19 @@ function NuevaCalibracion({ redId, onTerminada }: { redId: number; onTerminada: 
         </button>
       </form>
       {subir.isError && <div className="mt-2"><Alarma>No se pudo subir el CSV. {describeApiError(subir.error)}</Alarma></div>}
-      {taskId && !estadoDb && <Cargando texto="Calibración en cola…" />}
-      {taskId && estadoDb && !["COMPLETED", "FAILED"].includes(estadoDb) && (
+      {taskId && tarea.errorEspera && (
+        <div className="mt-2">
+          <ErrorConReintento
+            titulo="No se pudo seguir la calibración."
+            detalle={tarea.errorEspera}
+            onReintentar={tarea.reintentar}
+            textoBoton="Volver a consultar"
+            pista="La calibración puede seguir corriendo en el servidor; consultar de nuevo no la repite."
+          />
+        </div>
+      )}
+      {taskId && !tarea.errorEspera && !estadoDb && <Cargando texto="Calibración en cola…" />}
+      {taskId && !tarea.errorEspera && estadoDb && !["COMPLETED", "FAILED"].includes(estadoDb) && (
         <div data-testid="calibracion-tarea">
           <Cargando texto={`Calibrando en el worker (${estadoDb === "IN_PROGRESS" ? "en curso" : "en cola"}): asignación de conexiones, demandas y simulación…`} />
         </div>

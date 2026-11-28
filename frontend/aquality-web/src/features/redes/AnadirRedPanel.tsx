@@ -4,6 +4,7 @@
 import React, { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { UploadCloud, FileType, CheckCircle2, AlertCircle, X, RotateCcw } from "lucide-react";
+import { EsperaVencida, PLAZOS_MS, REINTENTOS_TRANSITORIOS, describirErrorEspera, esErrorTransitorio } from "@/lib/tareas/espera";
 import { apiClient } from "@/lib/api/client";
 import { useInvalidateRedes } from "@/hooks/useRedes";
 import { useMapStore } from "@/store/mapStore";
@@ -85,11 +86,20 @@ export default function AnadirRedPanel() {
 
   const pollTaskUntilDone = async (taskId: string) => {
     // El POST solo encola el pipeline; el resultado real llega al completar la tarea.
-    const maxAttempts = 120; // ~6 min con intervalo de 3 s
+    // Paso 0 de F10a: plazo acotado y tolerancia solo a errores transitorios
+    // (502/503/504, red); si persisten, se muestra el error y se puede reintentar.
+    const maxAttempts = Math.ceil(PLAZOS_MS.red / 3000);
+    let fallosSeguidos = 0;
     for (let i = 0; i < maxAttempts; i++) {
       await new Promise((r) => setTimeout(r, 3000));
-      const statusResp = await apiClient.get(`/tareas/${taskId}`);
-      const data = statusResp.data;
+      let data;
+      try {
+        data = (await apiClient.get(`/tareas/${taskId}`)).data;
+        fallosSeguidos = 0;
+      } catch (err) {
+        if (esErrorTransitorio(err) && ++fallosSeguidos <= REINTENTOS_TRANSITORIOS) continue;
+        throw new Error(describirErrorEspera(err));
+      }
       const state: string = data.estado_db || data.state || "PENDING";
 
       if (typeof data.progress === "number" && data.progress > 0) {
@@ -103,7 +113,7 @@ export default function AnadirRedPanel() {
         throw new Error(data.error || "El pipeline de importación falló en el servidor.");
       }
     }
-    throw new Error("La tarea tardó demasiado. Consulta su estado más tarde e intenta de nuevo.");
+    throw new EsperaVencida(PLAZOS_MS.red);
   };
 
   const handleUpload = async () => {

@@ -15,7 +15,7 @@ from __future__ import annotations
 import io
 import math
 from datetime import datetime
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 from reportlab.graphics.barcode.qr import QrCodeWidget
 from reportlab.graphics.shapes import Circle, Drawing, Line, PolyLine, Rect, String
@@ -44,27 +44,47 @@ TAM_CELDA = 8.0
 RELLENO_CELDA = 6.0  # padding izquierdo + derecho de ReportLab (3 + 3 pt)
 
 
+TAM_MINIMO_NODO = 5.5  # letra mínima de la celda del nodo si el id no cabe
+SEGMENTO_CORTO = 2  # un segmento de 1-2 caracteres nunca empieza una línea
+SEPARADORES = "_-."
+
+
+def _trozos_identificador(ident: str) -> List[str]:
+    """Trozos que terminan en `_`, `-` o `.`; los de 1-2 caracteres se pegan al anterior."""
+    trozos: List[str] = []
+    actual = ""
+    for c in ident:
+        actual += c
+        if c in SEPARADORES:
+            trozos.append(actual)
+            actual = ""
+    if actual:
+        trozos.append(actual)
+    # Paso 0 de F10a (verificación de F9): `BQ_EL_PROGRESO_` / `1` partía antes
+    # del último dígito. Un segmento corto (sin su separador) va con el anterior.
+    unidos: List[str] = []
+    for t in trozos:
+        if unidos and len(t.rstrip(SEPARADORES)) <= SEGMENTO_CORTO:
+            unidos[-1] += t
+        else:
+            unidos.append(t)
+    return unidos
+
+
 def partir_identificador(ident: str, ancho_pt: float, fuente: str = "Helvetica",
                          tam: float = TAM_CELDA) -> List[str]:
     """
     Parte un id de nodo en líneas que caben en `ancho_pt` sin cortar palabras.
 
     ReportLab parte por la mitad una palabra más ancha que la columna
-    (`BQ_SANTA_TERES` / `A`). Aquí solo se parte después de `_`, `-` o `.`; si
-    un trozo sigue sin caber, se deja entero (la columna se dimensiona para
-    que no pase con los ids reales).
+    (`BQ_SANTA_TERES` / `A`). Aquí solo se parte después de `_`, `-` o `.`, y
+    nunca deja solo en una línea un segmento de 1-2 caracteres (`_1`, `_12`).
+    Si un trozo sigue sin caber, se deja entero: `ajustar_identificador` reduce
+    entonces la letra de la celda.
     """
     if stringWidth(ident, fuente, tam) <= ancho_pt:
         return [ident]
-    trozos: List[str] = []
-    actual = ""
-    for c in ident:
-        actual += c
-        if c in "_-.":
-            trozos.append(actual)
-            actual = ""
-    if actual:
-        trozos.append(actual)
+    trozos = _trozos_identificador(ident)
     lineas: List[str] = []
     linea = ""
     for t in trozos:
@@ -76,6 +96,22 @@ def partir_identificador(ident: str, ancho_pt: float, fuente: str = "Helvetica",
     if linea:
         lineas.append(linea)
     return lineas
+
+
+def ajustar_identificador(ident: str, ancho_pt: float, fuente: str = "Helvetica",
+                          tam: float = TAM_CELDA) -> Tuple[List[str], float]:
+    """
+    Líneas del id y tamaño de letra con el que todas caben en `ancho_pt`.
+
+    Parte con `partir_identificador` a `tam`; si alguna línea no cabe, baja la
+    letra de esa celda de 0,5 en 0,5 pt hasta `TAM_MINIMO_NODO` (paso 0 de F10a).
+    """
+    t = tam
+    while True:
+        lineas = partir_identificador(ident, ancho_pt, fuente, t)
+        if all(stringWidth(ln, fuente, t) <= ancho_pt for ln in lineas) or t <= TAM_MINIMO_NODO:
+            return lineas, t
+        t = max(TAM_MINIMO_NODO, t - 0.5)
 
 
 def croquis(lineas: List[List[List[float]]], puntos: List[Dict], ancho: float, alto: float) -> Drawing:
@@ -177,9 +213,12 @@ def generar_pdf_plan(plan: Dict, lineas: List[List[List[float]]], enlace: Dict, 
         # Motivos ya sin repetidos y coherentes con la banda de la fila
         # (services.visitas.motivos_del_punto); se imprimen completos.
         motivo = "<br/>".join(_t(m.get("texto", "")) for m in (x["motivos"] or [])) or "Agregado a mano"
-        nodo = "<br/>".join(_t(ln) for ln in partir_identificador(x["nodo_id"], ancho_nodo))
+        lineas_nodo, tam_nodo = ajustar_identificador(x["nodo_id"], ancho_nodo)
+        nodo = "<br/>".join(_t(ln) for ln in lineas_nodo)
+        estilo_nodo = celda if tam_nodo == TAM_CELDA else ParagraphStyle(
+            f"celda_{tam_nodo}", parent=celda, fontSize=tam_nodo, leading=tam_nodo + 1.6)
         filas.append([
-            str(x["numero"]), Paragraph(nodo, celda), Paragraph(coord, celda),
+            str(x["numero"]), Paragraph(nodo, estilo_nodo), Paragraph(coord, celda),
             Paragraph(_t(x["acceso"] or "Sin indicación"), celda), Paragraph(_t(esperada), celda),
             Paragraph(_t(banda), celda), Paragraph(_t(x["instrumento"]), celda), "", "",
             Paragraph(motivo, celda),

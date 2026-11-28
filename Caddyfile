@@ -40,6 +40,17 @@
 	handle @api {
 		reverse_proxy {$API_UPSTREAM:api:8000} {
 			header_up X-Real-IP {remote_host}
+			# Paso 0 de F10a: Caddy cierra las conexiones ociosas a los 60 s,
+			# antes que uvicorn (75 s), para que nunca reutilice una que la API
+			# ya cerró (502 sin registro en la API). Si la API no acepta la
+			# conexión (arranque o reinicio), Caddy reintenta hasta 10 s: es
+			# seguro incluso con POST, porque la petición aún no se envió.
+			transport http {
+				keepalive 60s
+				dial_timeout 3s
+			}
+			lb_try_duration 10s
+			lb_try_interval 500ms
 		}
 	}
 

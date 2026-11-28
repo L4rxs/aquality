@@ -141,6 +141,11 @@ jobs:
       - name: Lint
         working-directory: frontend/aquality-web
         run: npm run lint
+
+      # F10a: tests unitarios de hooks y lógica (Vitest + Testing Library)
+      - name: Tests unitarios (Vitest)
+        working-directory: frontend/aquality-web
+        run: npm run test
       
       - name: Build
         working-directory: frontend/aquality-web

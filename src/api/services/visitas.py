@@ -25,7 +25,9 @@ SQLAlchemy Core síncrono con text() y parámetros en diccionario.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -614,17 +616,73 @@ def simular(db: Session, plan_id: int, ruta_inp: str, sha: str) -> Dict:
 
 # ─────────────────────────────── Enlaces ────────────────────────────────────
 
+def token_de_semilla(semilla: str) -> str:
+    """
+    Token público de un enlace a partir de su semilla (paso 0 de F10a):
+    HMAC-SHA256 con la SECRET_KEY, en base64 URL sin relleno (43 caracteres,
+    256 bits, como `secrets.token_urlsafe(32)`). Sin la clave, la semilla
+    guardada en la base no sirve para abrir el plan.
+    """
+    from api.core.security import SECRET_KEY
+
+    clave = (SECRET_KEY or "").encode("utf-8")
+    firma = hmac.new(clave, b"aquality:enlace-visita:" + semilla.encode("ascii"), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(firma).rstrip(b"=").decode("ascii")
+
+
 def crear_enlace(db: Session, plan_id: int, dias: int, usuario_id: Optional[int]) -> Dict:
     _plan_abierto(db, plan_id)
     if not 1 <= dias <= ENLACE_DIAS_MAX:
         raise PlanError(f"La vigencia debe estar entre 1 y {ENLACE_DIAS_MAX} días", 422)
-    token = secrets.token_urlsafe(32)
+    semilla = secrets.token_hex(32)
+    token = token_de_semilla(semilla)
     vence = datetime.now(timezone.utc) + timedelta(days=dias)
     eid = db.execute(text("""
-        INSERT INTO planes_visita_enlaces (plan_id, token_sha256, creado_por, vence_en)
-        VALUES (:p, :h, :u, :v) RETURNING id
-    """), {"p": plan_id, "h": hash_token(token), "u": usuario_id, "v": vence}).scalar()
+        INSERT INTO planes_visita_enlaces (plan_id, token_sha256, token_semilla, creado_por, vence_en)
+        VALUES (:p, :h, :s, :u, :v) RETURNING id
+    """), {"p": plan_id, "h": hash_token(token), "s": semilla, "u": usuario_id, "v": vence}).scalar()
     return {"id": eid, "token": token, "url": url_enlace(token), "vence_en": vence.isoformat()}
+
+
+def enlace_reimprimible(db: Session, plan_id: int) -> Optional[Dict]:
+    """
+    El enlace vigente más reciente del plan que el servidor puede volver a
+    escribir (tiene semilla y su token coincide con la SECRET_KEY actual), o
+    None. Los enlaces anteriores a F10a no tienen semilla.
+    """
+    filas = db.execute(text("""
+        SELECT id, token_sha256, token_semilla, vence_en FROM planes_visita_enlaces
+         WHERE plan_id = :p AND revocado_en IS NULL AND vence_en > NOW() AND token_semilla IS NOT NULL
+         ORDER BY creado_en DESC, id DESC
+    """), {"p": plan_id}).mappings().all()
+    for f in filas:
+        token = token_de_semilla(f["token_semilla"])
+        if hmac.compare_digest(hash_token(token), f["token_sha256"].strip()):
+            return {"id": f["id"], "token": token, "url": url_enlace(token), "vence_en": f["vence_en"].isoformat()}
+    return None
+
+
+def enlaces_vigentes(db: Session, plan_id: int) -> List[int]:
+    """Ids de los enlaces vigentes (no revocados ni vencidos) del plan."""
+    return [r[0] for r in db.execute(text("""
+        SELECT id FROM planes_visita_enlaces
+         WHERE plan_id = :p AND revocado_en IS NULL AND vence_en > NOW() ORDER BY id
+    """), {"p": plan_id}).all()]
+
+
+def renovar_enlace(db: Session, plan_id: int, dias: int, usuario_id: Optional[int]) -> Dict:
+    """
+    "Generar enlace nuevo": revoca todos los enlaces vigentes del plan y crea
+    uno. Devuelve el enlace nuevo con `revocados` (ids). No confirma la
+    transacción.
+    """
+    _plan_abierto(db, plan_id)
+    revocados = [r[0] for r in db.execute(text("""
+        UPDATE planes_visita_enlaces SET revocado_en = NOW(), revocado_por = :u
+         WHERE plan_id = :p AND revocado_en IS NULL AND vence_en > NOW() RETURNING id
+    """), {"p": plan_id, "u": usuario_id}).all()]
+    nuevo = crear_enlace(db, plan_id, dias, usuario_id)
+    return {**nuevo, "revocados": sorted(revocados)}
 
 
 def enlace_de_token(db: Session, plan_id: int, token: str) -> Optional[Dict]:

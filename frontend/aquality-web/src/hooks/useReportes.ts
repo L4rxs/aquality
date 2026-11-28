@@ -3,6 +3,14 @@ import { useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { describeApiError } from "@/lib/api/errors";
+import {
+  PLAZOS_MS,
+  describirErrorEspera,
+  intervaloMientras,
+  reintentarSiTransitorio,
+  retrasoReintento,
+  usePlazoEspera,
+} from "@/lib/tareas/espera";
 import { toast } from "sonner";
 
 // ──────────────────────────────────────────────────────────────────────
@@ -76,31 +84,38 @@ export function useReportes(redCodigo: string | null) {
     onError: (err) => setErrorGeneracion(describeApiError(err)),
   });
 
-  // Estado real de la tarea en Celery (GET /tareas/{id})
+  // Estado real de la tarea en Celery (GET /tareas/{id}). Paso 0 de F10a:
+  // reintenta solo errores transitorios; si sigue fallando deja de consultar,
+  // muestra el error y permite volver a consultar la misma tarea; tiene plazo.
+  const plazo = usePlazoEspera(activeTaskId, PLAZOS_MS.reporte);
   const tarea = useQuery<{ state: string; error?: string | null } | null>({
     queryKey: ["reporte-task-status", activeTaskId],
     enabled: !!activeTaskId,
     queryFn: async () => {
-      try {
-        const { data } = await apiClient.get(`/tareas/${activeTaskId}`);
-        if (data.state === "SUCCESS") {
-          setActiveTaskId(null);
-          await queryClient.invalidateQueries({ queryKey: ["reportes-historial"] });
-          toast.success("Reporte generado y bloqueado con su huella SHA-256.");
-        } else if (data.state === "FAILURE") {
-          setActiveTaskId(null);
-          setErrorGeneracion(data.error ? `La generación falló en el servidor: ${data.error}` : "La generación falló en el servidor.");
-        }
-        return data;
-      } catch (err) {
+      const { data } = await apiClient.get(`/tareas/${activeTaskId}`);
+      if (data.state === "SUCCESS") {
         setActiveTaskId(null);
-        setErrorGeneracion(describeApiError(err));
-        return null;
+        await queryClient.invalidateQueries({ queryKey: ["reportes-historial"] });
+        toast.success("Reporte generado y bloqueado con su huella SHA-256.");
+      } else if (data.state === "FAILURE") {
+        setActiveTaskId(null);
+        setErrorGeneracion(data.error ? `La generación falló en el servidor: ${data.error}` : "La generación falló en el servidor.");
+      } else {
+        plazo.comprobar();
       }
+      return data;
     },
-    refetchInterval: 2000,
+    retry: reintentarSiTransitorio,
+    retryDelay: retrasoReintento,
+    refetchInterval: (q) => intervaloMientras(true, q.state.status, 2000),
     staleTime: 0,
   });
+  const errorConsulta = activeTaskId && tarea.isError ? describirErrorEspera(tarea.error) : null;
+  const { refetch } = tarea;
+  const reconsultar = useCallback(() => {
+    plazo.reiniciar();
+    void refetch();
+  }, [plazo, refetch]);
 
   /** Descarga el PDF y devuelve el SHA-256 verificado por el servidor. */
   const descargar = useCallback(async (r: ReporteItem): Promise<string> => {
@@ -118,9 +133,9 @@ export function useReportes(redCodigo: string | null) {
 
   const estado: EstadoGeneracion = generar.isPending
     ? "encolado"
-    : activeTaskId
+    : activeTaskId && !errorConsulta
       ? "generando"
-      : errorGeneracion
+      : errorGeneracion || errorConsulta
         ? "error"
         : "idle";
 
@@ -130,7 +145,9 @@ export function useReportes(redCodigo: string | null) {
     errorHistorial: historial.error ? describeApiError(historial.error) : null,
     estado,
     estadoTarea: tarea.data?.state ?? null,
-    errorGeneracion,
+    errorGeneracion: errorGeneracion ?? errorConsulta,
+    /** Vuelve a consultar la tarea cuyo seguimiento falló (no la repite). */
+    reconsultar: errorConsulta ? reconsultar : undefined,
     generar: () => generar.mutate(),
     descargar,
   };

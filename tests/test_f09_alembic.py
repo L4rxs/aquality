@@ -91,6 +91,10 @@ class TestRevisionBase:
         """El criterio de F9: una base nueva con upgrade head es idéntica a la cadena."""
         legado, alembic = base_temporal(), base_temporal()
         _cadena(legado)
+        # F10a: con revisiones después de la base, el camino legado es el del
+        # init (estampar en la base y upgrade head)
+        mig.estampar(legado)
+        mig.actualizar(legado)
         mig.actualizar(alembic)
         a, b = _foto(legado), _foto(alembic)
         assert cmp.diferencias(a, b) == []
@@ -106,6 +110,8 @@ class TestRevisionBase:
     def test_la_comparacion_detecta_diferencias(self, base_temporal):
         legado, alembic = base_temporal(), base_temporal()
         _cadena(legado)
+        mig.estampar(legado)
+        mig.actualizar(legado)
         mig.actualizar(alembic)
         engine = create_engine(alembic)
         with engine.begin() as conn:
@@ -173,6 +179,8 @@ class TestInitDetecta:
                         conn.execute(text(f'CREATE EXTENSION IF NOT EXISTS "{ext}"'))
             engine.dispose()
         _cadena(legado)
+        mig.estampar(legado)  # F10a: camino del init para la base legada
+        mig.actualizar(legado)
         assert mig.migrar_esquema(alembic) == "nueva"
         assert cmp.diferencias(_foto(legado), _foto(alembic)) == []
 

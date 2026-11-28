@@ -44,6 +44,8 @@ ENLACE_VISITA_CREADO = "enlace_visita_creado"
 ENLACE_VISITA_REVOCADO = "enlace_visita_revocado"
 ENLACE_VISITA_USADO = "enlace_visita_usado"
 ENLACE_VISITA_RECHAZADO = "enlace_visita_rechazado"
+# Paso 0 de F10a: la hoja del plan se reimprime con el enlace vigente
+ENLACE_VISITA_REIMPRESO = "enlace_visita_reimpreso"
 
 
 def ip_de(request: Optional[Request]) -> Optional[str]:

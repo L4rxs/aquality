@@ -1,6 +1,14 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import {
+  PLAZOS_MS,
+  describirErrorEspera,
+  intervaloMientras,
+  reintentarSiTransitorio,
+  retrasoReintento,
+  usePlazoEspera,
+} from "@/lib/tareas/espera";
 
 // ──────────────────────────────────────────────────────────────────────
 // Pantalla de calibración (F6). Todo sale del backend:
@@ -170,14 +178,36 @@ export function useSubirCalibracion(redId: number | null) {
   });
 }
 
-/** Sondeo de la tarea de calibración hasta COMPLETED o FAILED. */
+/**
+ * Sondeo de la tarea de calibración hasta COMPLETED o FAILED. Paso 0 de F10a:
+ * reintenta solo errores transitorios, se detiene ante un error, tiene plazo y
+ * expone `errorEspera` y `reintentar` para que la pantalla nunca quede esperando.
+ */
 export function useTareaCalibracion(taskId: string | null) {
-  return useQuery<TareaCalibracion>({
+  const plazo = usePlazoEspera(taskId, PLAZOS_MS.calibracion);
+  const consulta = useQuery<TareaCalibracion>({
     queryKey: ["calibracion-tarea", taskId],
     enabled: !!taskId,
-    queryFn: async () => (await apiClient.get(`/tareas/${taskId}`)).data,
-    refetchInterval: (q) => (q.state.data && TERMINALES.has(q.state.data.estado_db ?? "") ? false : 1500),
+    queryFn: async () => {
+      const t = (await apiClient.get(`/tareas/${taskId}`)).data as TareaCalibracion;
+      if (!TERMINALES.has(t.estado_db ?? "")) plazo.comprobar();
+      return t;
+    },
+    retry: reintentarSiTransitorio,
+    retryDelay: retrasoReintento,
+    refetchInterval: (q) =>
+      intervaloMientras(!(q.state.data && TERMINALES.has(q.state.data.estado_db ?? "")), q.state.status, 1500),
   });
+  const { refetch } = consulta;
+  const reintentar = () => {
+    plazo.reiniciar();
+    void refetch();
+  };
+  return {
+    ...consulta,
+    errorEspera: consulta.isError ? describirErrorEspera(consulta.error) : null,
+    reintentar,
+  };
 }
 
 export function useAprobarCalibracion(redId: number | null) {

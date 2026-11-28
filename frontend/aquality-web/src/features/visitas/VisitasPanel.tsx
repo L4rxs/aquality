@@ -8,13 +8,12 @@ import { useNodosRed } from "@/hooks/useNodosRed";
 import { puede, useUsuarioActual } from "@/hooks/useUsuarioActual";
 import {
   type DetallePlan,
-  type EnlaceCreado,
   type Motivo,
   type PuntoPlan,
   type Sugerencia,
   useAgregarPunto,
   useCerrarPlan,
-  useCrearEnlace,
+  useRenovarEnlace,
   useCrearPlan,
   useDescargarPdf,
   useEditarPunto,
@@ -29,6 +28,7 @@ import { describeApiError } from "@/lib/api/errors";
 import { fmtDateTime, fmtInt, fmtNum, hoyColombia, isoDesdeLocalColombia } from "@/lib/format";
 import type { PuntoMapa } from "@/features/visitas/VisitasMapOverlay";
 import { ANCHO_PANEL_VISITAS } from "@/features/visitas/medidas";
+import ErrorConReintento from "@/components/ErrorConReintento";
 
 const ROLES_EDICION = ["admin", "ingeniero"];
 const SUGERIDOS_POR_DEFECTO = 15;
@@ -332,11 +332,12 @@ function FilaPunto({ p, editable, planId }: { p: PuntoPlan; editable: boolean; p
 }
 
 function Enlaces({ plan, editable }: { plan: DetallePlan; editable: boolean }) {
-  const crear = useCrearEnlace(plan.id);
+  const crear = useRenovarEnlace(plan.id);
   const revocar = useRevocarEnlace(plan.id);
   const pdf = useDescargarPdf(plan.id);
   const [dias, setDias] = useState("7");
-  const [nuevo, setNuevo] = useState<EnlaceCreado | { url: string } | null>(null);
+  const [nuevo, setNuevo] = useState<{ url: string; esNuevo: boolean } | null>(null);
+  const hayVigente = plan.enlaces.some((e) => e.vigente);
   const nDias = Math.min(90, Math.max(1, Number(dias) || 7));
   const abierto = plan.estado === "abierto";
 
@@ -350,17 +351,25 @@ function Enlaces({ plan, editable }: { plan: DetallePlan; editable: boolean }) {
               <input id="enlace-dias" inputMode="numeric" className={campo} value={dias} onChange={(e) => setDias(e.target.value)} />
             </div>
             <button type="button" className={botonPrimario} disabled={pdf.isPending}
-                    onClick={() => pdf.mutate(nDias, { onSuccess: (r) => r.enlace && setNuevo({ url: r.enlace }) })}>
+                    onClick={() =>
+                      pdf.mutate(nDias, { onSuccess: (r) => r.enlace && setNuevo({ url: r.enlace, esNuevo: r.nuevo }) })
+                    }>
               Imprimir hoja (PDF)
             </button>
             <button type="button" className={botonSecundario} disabled={crear.isPending}
-                    onClick={() => crear.mutate(nDias, { onSuccess: setNuevo })}>
-              Crear enlace de solo lectura
+                    onClick={() => {
+                      if (hayVigente && !window.confirm(
+                        "¿Generar un enlace nuevo? El enlace vigente queda revocado: las hojas ya impresas dejan de abrir el plan."
+                      )) return;
+                      crear.mutate(nDias, { onSuccess: (e) => setNuevo({ url: e.url, esNuevo: true }) });
+                    }}>
+              Generar enlace nuevo
             </button>
           </div>
           <p className="mt-1 text-[13px] text-fg-muted">
-            El PDF lleva un QR a un enlace nuevo con esta vigencia. El enlace solo muestra este plan, sin iniciar
-            sesión; se puede revocar y se registra en la bitácora de accesos.
+            El PDF lleva un QR al enlace vigente del plan; si no hay ninguno, crea uno con esta vigencia. Reimprimir
+            no crea enlaces nuevos. «Generar enlace nuevo» revoca el anterior. El enlace solo muestra este plan, sin
+            iniciar sesión, y todo queda en la bitácora de accesos.
           </p>
         </>
       ) : (
@@ -372,7 +381,9 @@ function Enlaces({ plan, editable }: { plan: DetallePlan; editable: boolean }) {
       {crear.error != null && <Alarma>{describeApiError(crear.error)}</Alarma>}
       {nuevo && (
         <div className="mt-2 rounded-md border border-line-strong p-3" data-testid="enlace-nuevo">
-          <p className="text-[13px] font-semibold">Enlace nuevo (cópielo ahora: el token no se vuelve a mostrar)</p>
+          <p className="text-[13px] font-semibold">
+            {nuevo.esNuevo ? "Enlace nuevo del plan" : "Enlace vigente del plan (el mismo de la hoja anterior)"}
+          </p>
           <div className="mt-1 flex gap-2">
             <input readOnly aria-label="Enlace del plan" className={`${campo} font-mono text-[13px]`} value={nuevo.url}
                    data-testid="enlace-url" onFocus={(e) => e.currentTarget.select()} />
@@ -429,7 +440,8 @@ function ResumenCierreVista({ plan }: { plan: DetallePlan }) {
 }
 
 function Detalle({ planId, editable }: { planId: number; editable: boolean }) {
-  const { data: plan, error, isLoading } = usePlan(planId);
+  const consultaPlan = usePlan(planId);
+  const { data: plan, error, isLoading } = consultaPlan;
   const { data: nodos = [] } = useNodosRed(plan?.red.id ?? 0);
   const simular = useSimularPlan(planId);
   const agregar = useAgregarPunto(planId);
@@ -438,8 +450,11 @@ function Detalle({ planId, editable }: { planId: number; editable: boolean }) {
   const [confirmando, setConfirmando] = useState(false);
 
   if (isLoading) return <Cargando texto="Cargando el plan…" />;
-  if (error) return <Alarma>{describeApiError(error)}</Alarma>;
-  if (!plan) return null;
+  if (!plan) {
+    return error ? (
+      <ErrorConReintento titulo="No se pudo abrir el plan." detalle={consultaPlan.errorEspera} onReintentar={consultaPlan.reintentar} />
+    ) : null;
+  }
   const abierto = plan.estado === "abierto";
   const sim = plan.simulacion;
   const enCurso = sim.estado === "pendiente" || sim.estado === "ejecutando";
@@ -456,7 +471,14 @@ function Detalle({ planId, editable }: { planId: number; editable: boolean }) {
       </div>
 
       <div data-testid="estado-simulacion">
-        {enCurso ? (
+        {consultaPlan.errorEspera ? (
+          <ErrorConReintento
+            titulo="No se pudo seguir la simulación del plan."
+            detalle={consultaPlan.errorEspera}
+            onReintentar={consultaPlan.reintentar}
+            textoBoton="Volver a consultar"
+          />
+        ) : enCurso ? (
           <Cargando texto={`Simulando el modelo activo a las ${String(sim.hora).padStart(2, "0")}:00 con su banda Monte Carlo…`} />
         ) : sim.vigente ? (
           <p className="text-[13px] text-fg-muted">

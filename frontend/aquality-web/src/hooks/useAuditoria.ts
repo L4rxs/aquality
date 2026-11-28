@@ -1,6 +1,15 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 import { apiClient } from "@/lib/api/client";
+import {
+  PLAZOS_MS,
+  describirErrorEspera,
+  intervaloMientras,
+  reintentarSiTransitorio,
+  retrasoReintento,
+  usePlazoEspera,
+} from "@/lib/tareas/espera";
 import type { GeoJSONRed, Hallazgo } from "@/features/auditoria/store";
 
 // ──────────────────────────────────────────────────────────────────────
@@ -164,17 +173,47 @@ export function useProyectosAuditoria() {
   });
 }
 
+const AUDITORIA_EN_CURSO = new Set(["pendiente", "ejecutando"]);
+
+/**
+ * Proyecto de auditoría; mientras su última auditoría corre en el worker se
+ * consulta cada 2 s. Paso 0 de F10a: reintenta solo errores transitorios, deja
+ * de consultar ante un error, tiene plazo y expone `errorEspera` y `reintentar`.
+ */
 export function useProyectoAuditoria(id: number | null) {
-  return useQuery<ProyectoDetalle>({
+  const plazo = usePlazoEspera(id, PLAZOS_MS.auditoria);
+  const runVigilado = useRef<number | null>(null);
+  const consulta = useQuery<ProyectoDetalle>({
     queryKey: ["auditoria-proyecto", id],
     enabled: id != null,
-    queryFn: async () => (await apiClient.get(`/auditoria/proyectos/${id}`)).data,
-    // Mientras la auditoría corre en el worker, consultar cada 2 s
-    refetchInterval: (q) => {
-      const est = q.state.data?.ultima_auditoria?.estado;
-      return est === "pendiente" || est === "ejecutando" ? 2000 : false;
+    queryFn: async () => {
+      const p = (await apiClient.get(`/auditoria/proyectos/${id}`)).data as ProyectoDetalle;
+      const run = p.ultima_auditoria;
+      if (run && AUDITORIA_EN_CURSO.has(run.estado)) {
+        // Cada auditoría nueva tiene su propio plazo
+        if (runVigilado.current !== run.id) {
+          runVigilado.current = run.id;
+          plazo.reiniciar();
+        }
+        plazo.comprobar();
+      }
+      return p;
     },
+    retry: reintentarSiTransitorio,
+    retryDelay: retrasoReintento,
+    refetchInterval: (q) =>
+      intervaloMientras(AUDITORIA_EN_CURSO.has(q.state.data?.ultima_auditoria?.estado ?? ""), q.state.status, 2000),
   });
+  const { refetch } = consulta;
+  const reintentar = () => {
+    plazo.reiniciar();
+    void refetch();
+  };
+  return {
+    ...consulta,
+    errorEspera: consulta.isError ? describirErrorEspera(consulta.error) : null,
+    reintentar,
+  };
 }
 
 export function useResultadoAuditoria(pid: number | null, runId: number | null) {

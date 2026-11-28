@@ -1,8 +1,16 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { describeApiError } from "@/lib/api/errors";
+import {
+  PLAZOS_MS,
+  describirErrorEspera,
+  intervaloMientras,
+  reintentarSiTransitorio,
+  retrasoReintento,
+  usePlazoEspera,
+} from "@/lib/tareas/espera";
 
 // ──────────────────────────────────────────────────────────────────────
 // "Analizar un cierre" (/watermain) — F4: todo el cálculo en el backend.
@@ -150,13 +158,34 @@ export function useShutdownAnalysis(pipeId: string | null, redId: number | null)
     !!v && v.red === redId && v.tuberia === pipeId;
   const taskId = vigente(encolada) ? encolada!.id : null;
 
-  // 3. Sondeo de la tarea (la base manda sobre Celery, F3)
+  // 3. Sondeo de la tarea (la base manda sobre Celery, F3). Paso 0 de F10a:
+  // reintenta solo errores transitorios, se detiene ante un error y tiene plazo.
+  const plazo = usePlazoEspera(taskId, PLAZOS_MS.cierre);
   const tarea = useQuery<Tarea>({
     queryKey: ["cierre-tarea", taskId],
     enabled: !!taskId,
-    queryFn: async () => (await apiClient.get(`/tareas/${taskId}`)).data as Tarea,
-    refetchInterval: (q) => (q.state.data && TERMINALES.has(q.state.data.estado_db ?? "") ? false : 1000),
+    queryFn: async () => {
+      const t = (await apiClient.get(`/tareas/${taskId}`)).data as Tarea;
+      if (!TERMINALES.has(t.estado_db ?? "")) plazo.comprobar();
+      return t;
+    },
+    retry: reintentarSiTransitorio,
+    retryDelay: retrasoReintento,
+    refetchInterval: (q) =>
+      intervaloMientras(!(q.state.data && TERMINALES.has(q.state.data.estado_db ?? "")), q.state.status, 1000),
   });
+
+  /** Reintentar tras un error: reenvía el encolado o vuelve a consultar la tarea. */
+  const { refetch } = tarea;
+  const reintentar = useCallback(() => {
+    if (!pipeId || redId == null) return;
+    if (!taskId || tarea.data?.estado_db === "FAILED") {
+      mutate({ red: redId, tuberia: pipeId });
+    } else {
+      plazo.reiniciar();
+      void refetch();
+    }
+  }, [pipeId, redId, taskId, tarea.data?.estado_db, mutate, plazo, refetch]);
 
   const resultado = useMemo<ResultadoCierre | null>(() => {
     const r = tarea.data?.result;
@@ -169,12 +198,12 @@ export function useShutdownAnalysis(pipeId: string | null, redId: number | null)
   if (pipeId) {
     if (encolar.isError && vigente(encolar.variables)) {
       fase = "error";
-      error = describeApiError(encolar.error);
+      error = describirErrorEspera(encolar.error);
     } else if (!taskId) {
       fase = "encolando";
     } else if (tarea.isError) {
       fase = "error";
-      error = describeApiError(tarea.error);
+      error = describirErrorEspera(tarea.error);
     } else if (tarea.data?.estado_db === "FAILED") {
       fase = "error";
       const r = tarea.data.result;
@@ -195,6 +224,7 @@ export function useShutdownAnalysis(pipeId: string | null, redId: number | null)
     redId,
     fase,
     error,
+    reintentar,
     resultado: pipeId && resultado?.tuberia_id === pipeId ? resultado : null,
     tuberias,
     tuberiasGeoJSON: tuberiasQuery.data ?? null,

@@ -1,6 +1,15 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 import { apiClient } from "@/lib/api/client";
+import {
+  PLAZOS_MS,
+  describirErrorEspera,
+  intervaloMientras,
+  reintentarSiTransitorio,
+  retrasoReintento,
+  usePlazoEspera,
+} from "@/lib/tareas/espera";
 
 // ──────────────────────────────────────────────────────────────────────
 // Planes de visita de campo preparados desde la oficina (F12).
@@ -12,6 +21,7 @@ import { apiClient } from "@/lib/api/client";
 //   POST/PATCH/DELETE /visitas/planes/{id}/puntos[/{pid}]
 //   POST   /visitas/planes/{id}/enlaces       enlace de solo lectura (token una vez)
 //   POST   /visitas/planes/{id}/enlaces/{eid}/revocar
+//   POST   /visitas/planes/{id}/enlaces/renovar  generar enlace nuevo (revoca los vigentes)
 //   POST   /visitas/planes/{id}/pdf           hoja imprimible con QR
 //   POST   /visitas/planes/{id}/cerrar        cierre con su resumen de confianza
 // Nada se estima aquí: sin simulación a la hora de la visita el backend
@@ -162,17 +172,51 @@ export function usePlanes(redId: number | null) {
   });
 }
 
+const SIMULACION_EN_CURSO = new Set(["pendiente", "ejecutando"]);
+
+/**
+ * Detalle de un plan; mientras la simulación a la hora de la visita está en
+ * curso, se sondea. Paso 0 de F10a: reintenta solo errores transitorios, deja de
+ * sondear ante un error, tiene plazo y expone `errorEspera` y `reintentar`.
+ */
 export function usePlan(planId: number | null) {
-  return useQuery({
+  const plazo = usePlazoEspera(planId, PLAZOS_MS.visita);
+  const tareaVigilada = useRef<string | null>(null);
+  const consulta = useQuery({
     queryKey: [K, "plan", planId],
-    queryFn: async () => (await apiClient.get(`/visitas/planes/${planId}`)).data as DetallePlan,
+    queryFn: async () => {
+      const d = (await apiClient.get(`/visitas/planes/${planId}`)).data as DetallePlan;
+      if (SIMULACION_EN_CURSO.has(d.simulacion.estado)) {
+        // Cada simulación nueva tiene su propio plazo
+        const clave = `${d.simulacion.calculada_en ?? ""}:${d.simulacion.hora}`;
+        if (tareaVigilada.current !== clave) {
+          tareaVigilada.current = clave;
+          plazo.reiniciar();
+        }
+        plazo.comprobar();
+      } else {
+        tareaVigilada.current = null;
+      }
+      return d;
+    },
     enabled: planId != null,
-    // Mientras la simulación a la hora de la visita está en curso, se sondea
+    retry: reintentarSiTransitorio,
+    retryDelay: retrasoReintento,
     refetchInterval: (q) => {
       const d = q.state.data as DetallePlan | undefined;
-      return d && (d.simulacion.estado === "pendiente" || d.simulacion.estado === "ejecutando") ? 2000 : false;
+      return intervaloMientras(!!d && SIMULACION_EN_CURSO.has(d.simulacion.estado), q.state.status, 2000);
     },
   });
+  const { refetch } = consulta;
+  const reintentar = () => {
+    plazo.reiniciar();
+    void refetch();
+  };
+  return {
+    ...consulta,
+    errorEspera: consulta.isError ? describirErrorEspera(consulta.error) : null,
+    reintentar,
+  };
 }
 
 function useInvalidar() {
@@ -244,6 +288,21 @@ export function useCrearEnlace(planId: number) {
   });
 }
 
+/**
+ * "Generar enlace nuevo" (paso 0 de F10a): revoca los enlaces vigentes del plan
+ * y crea uno. Queda en la bitácora de accesos.
+ */
+export function useRenovarEnlace(planId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (dias: number) =>
+      (await apiClient.post(`/visitas/planes/${planId}/enlaces/renovar`, { dias })).data as EnlaceCreado & {
+        revocados: number[];
+      },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [K, "plan", planId] }),
+  });
+}
+
 export function useRevocarEnlace(planId: number) {
   const inv = useInvalidar();
   return useMutation({
@@ -253,7 +312,11 @@ export function useRevocarEnlace(planId: number) {
   });
 }
 
-/** Descarga la hoja imprimible. Si el backend creó un enlace nuevo para el QR, lo devuelve. */
+/**
+ * Descarga la hoja imprimible y devuelve el enlace de su QR. Paso 0 de F10a:
+ * si el plan ya tiene un enlace vigente, el servidor lo reutiliza (`nuevo:
+ * false`); solo crea uno si no hay ninguno.
+ */
 export function useDescargarPdf(planId: number) {
   const qc = useQueryClient();
   return useMutation({
@@ -267,7 +330,10 @@ export function useDescargarPdf(planId: number) {
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-      return { enlace: (r.headers["x-enlace-visita"] as string | undefined) ?? null };
+      return {
+        enlace: (r.headers["x-enlace-visita"] as string | undefined) ?? null,
+        nuevo: r.headers["x-enlace-visita-nuevo"] === "1",
+      };
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: [K, "plan", planId] }),
   });

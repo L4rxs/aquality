@@ -216,9 +216,9 @@ def _borrar_base(url_admin: str, nombre: str) -> None:
 
 
 def comparar_bases_nuevas(url_admin: str) -> List[str]:
-    """Crea una base con la cadena legada y otra con `upgrade head`, las compara y las borra."""
+    """Base con la cadena legada estampada + `upgrade head` contra una base nueva con `upgrade head`."""
     from scripts.esquema_legado import aplicar_cadena
-    from scripts.migraciones import actualizar
+    from scripts.migraciones import actualizar, estampar
 
     sufijo = uuid.uuid4().hex[:8]
     n_legado, n_alembic = f"aq_cmp_legado_{sufijo}", f"aq_cmp_alembic_{sufijo}"
@@ -227,6 +227,11 @@ def comparar_bases_nuevas(url_admin: str) -> List[str]:
         url_alembic = _crear_base(url_admin, n_alembic)
         e_legado = create_engine(url_legado)
         aplicar_cadena(e_legado)
+        # Camino de una base anterior a F9 (el del init): se estampa en la
+        # revisión base y sigue con las revisiones nuevas (F10a: desde que hay
+        # revisiones después de la base, se compara así y no la cadena sola).
+        estampar(url_legado)
+        actualizar(url_legado)
         actualizar(url_alembic)
         e_alembic = create_engine(url_alembic)
         with e_legado.connect() as ca, e_alembic.connect() as cb:
@@ -251,7 +256,7 @@ def main() -> int:
             log.error("✗ %s", d)
         log.error("Los esquemas NO son idénticos (%d diferencias)", len(dif))
         return 1
-    log.info("✓ upgrade head es idéntico a la cadena legada (esquema, vistas, funciones, triggers, índices y semillas)")
+    log.info("✓ upgrade head es idéntico a la cadena legada estampada y actualizada (esquema, vistas, funciones, triggers, índices y semillas)")
     return 0
 
 

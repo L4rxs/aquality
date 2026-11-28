@@ -86,7 +86,13 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
 
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers", "--forwarded-allow-ips", "*"]
+# Paso 0 de F10a (502 del primer cierre tras arrancar): el keep-alive de uvicorn
+# (75 s) debe ser MAYOR que el de Caddy hacia la API (60 s, Caddyfile) para que
+# sea siempre Caddy quien cierre una conexión ociosa. Con los 5 s por defecto,
+# Caddy podía reutilizar una conexión que uvicorn estaba cerrando y responder 502
+# sin que la petición llegara a la app (Go no reintenta un POST). El chequeo de
+# los procesos hijos se amplía a 30 s para no matar uno ocupado en el arranque.
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers", "--forwarded-allow-ips", "*", "--timeout-keep-alive", "75", "--timeout-worker-healthcheck", "30"]
 
 # ── Etapa 3: imagen opcional `worker-ml` ──────────────────────
 FROM api AS worker-ml

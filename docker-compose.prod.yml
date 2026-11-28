@@ -395,10 +395,15 @@ services:
       - ./caddy/admin:/etc/caddy/admin:ro
       - caddy_data:/data
       - caddy_config:/config
+    # Paso 0 de F10a: Caddy espera a que la API esté sana (antes solo a que el
+    # contenedor arrancara) para no servir 502 durante el arranque en frío.
     depends_on:
-      - api
-      - martin
-      - frontend-hub
+      api:
+        condition: service_healthy
+      martin:
+        condition: service_started
+      frontend-hub:
+        condition: service_started
     logging: *logs
 
   # ── GRAFANA (dashboards operativos) ─────────────────────────

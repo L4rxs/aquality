@@ -18,6 +18,8 @@ type ShutdownPanelProps = {
   onPipeChange: (pipeId: string) => void;
   fase: FaseCierre;
   error: string | null;
+  /** Reintentar tras un error del análisis (paso 0 de F10a). */
+  onReintentar?: () => void;
   resultado: ResultadoCierre | null;
   tuberias: TuberiaCierre[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -35,6 +37,7 @@ export default function ShutdownPanel({
   onPipeChange,
   fase,
   error,
+  onReintentar,
   resultado,
   tuberias,
   tuberiasGeoJSON,
@@ -137,6 +140,7 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid;padding:4px;tex
             selectedPipeId={selectedPipeId}
             fase={fase}
             error={error}
+            onReintentar={onReintentar}
             resultado={resultado}
             confirmados={vigentes}
             onToggleConfirmado={toggle}

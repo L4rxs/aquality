@@ -9,6 +9,7 @@ import { useReportes, type Estadistica, type ReporteItem } from "@/hooks/useRepo
 import { describeApiError } from "@/lib/api/errors";
 import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
 import { useMapStore } from "@/store/mapStore";
+import ErrorConReintento from "@/components/ErrorConReintento";
 
 const campo =
   "h-11 w-full rounded-md border border-line-strong bg-surface-raised px-3 text-[15px] text-fg " +
@@ -107,7 +108,7 @@ export default function ReportesPanel() {
   const [redId, setRedId] = useState<number | null>(null);
   const idEfectivo = redId ?? seleccionGlobal;
   const red = (redes ?? []).find((r) => r.id === idEfectivo) ?? null;
-  const { reportes, cargando, errorHistorial, estado, errorGeneracion, generar, descargar } = useReportes(
+  const { reportes, cargando, errorHistorial, estado, errorGeneracion, reconsultar, generar, descargar } = useReportes(
     red?.codigo ?? null
   );
   const ocupado = estado === "encolado" || estado === "generando";
@@ -145,7 +146,14 @@ export default function ReportesPanel() {
           {ocupado ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
           {ocupado ? "Generando en el servidor…" : "Generar reporte de los últimos 7 días"}
         </button>
-        {errorGeneracion && <Alerta>{errorGeneracion}</Alerta>}
+        {errorGeneracion && (
+          <ErrorConReintento
+            titulo={reconsultar ? "No se pudo seguir la generación del reporte." : "No se generó el reporte."}
+            detalle={errorGeneracion}
+            onReintentar={reconsultar ?? (red ? generar : undefined)}
+            textoBoton={reconsultar ? "Volver a consultar" : "Reintentar"}
+          />
+        )}
 
         <section aria-label="Historial de reportes" className="flex flex-col">
           <h3 className="font-bold">Historial{red ? ` · ${red.nombre}` : ""}</h3>
