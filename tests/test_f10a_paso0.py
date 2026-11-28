@@ -243,3 +243,9 @@ class TestHallazgosDelPrimerCi:
         ci = (RAIZ / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         backend = ci.split("backend-tests:")[1].split("pre-commit:")[0]
         assert "node-version: '22'" in backend and "postgresql-client-15" in backend
+
+    def test_restauracion_en_sitio_limpia_el_bloqueo_del_humo(self):
+        ci = (RAIZ / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        paso = ci.split("Restauración en sitio (guía 5.1)")[1].split("- name:")[0]
+        assert "aq:login:fallos:*" in paso
+        assert paso.index("aq:login:fallos") < paso.index("auth/login")

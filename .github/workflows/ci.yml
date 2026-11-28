@@ -281,9 +281,15 @@ jobs:
           set -a; . ./.env; set +a
           unset COMPOSE_FILE COMPOSE_PROJECT_NAME
           test -f docker-compose.yml
-          token=$(curl -sk https://localhost/api/v1/auth/login \
-            --data-urlencode "username=$ADMIN_INICIAL_USUARIO" --data-urlencode "password=$ADMIN_INICIAL_PASSWORD" \
-            | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+          # El humo con HUMO_BLOQUEO=1 dejó la IP del runner bloqueada 15 min en
+          # el Redis de este despliegue (el simulacro usa otro Redis): se limpian
+          # los contadores de login para poder pedir el token de prueba.
+          docker compose -f docker-compose.prod.yml exec -T redis \
+            sh -c 'redis-cli --scan --pattern "aq:login:fallos:*" | xargs -r redis-cli del' >/dev/null
+          respuesta=$(curl -sk https://localhost/api/v1/auth/login \
+            --data-urlencode "username=$ADMIN_INICIAL_USUARIO" --data-urlencode "password=$ADMIN_INICIAL_PASSWORD")
+          token=$(printf '%s' "$respuesta" | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])') \
+            || { echo "❌ login antes de restaurar: $respuesta"; exit 1; }
           RESPALDO_DESTINO="local:$RUNNER_TEMP/respaldos" \
             RESPALDO_AGE_DESTINATARIOS="$(age-keygen -y "$RUNNER_TEMP/age.txt")" scripts/respaldo.sh
           ultimo=$(ls -t "$RUNNER_TEMP"/respaldos/aquality_*.tar.age | head -n1)
