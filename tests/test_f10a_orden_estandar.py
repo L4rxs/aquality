@@ -299,3 +299,22 @@ class TestErroresRfc9457:
         r = asyncio.run(manejar_no_controlada(req, RuntimeError("secreto interno")))
         cuerpo = json.loads(r.body)
         assert r.status_code == 500 and "secreto" not in cuerpo["detail"]
+
+
+class TestInitConNombresAntiguos:
+    def test_base_inexistente_explica_como_migrar(self, monkeypatch) -> None:
+        from sqlalchemy.exc import OperationalError
+
+        from scripts import inicializar_plataforma as init
+
+        class Falla:
+            def __enter__(self):
+                raise OperationalError("SELECT 1", {}, Exception('FATAL:  database "aquality" does not exist'))
+
+            def __exit__(self, *a):
+                return False
+
+        monkeypatch.setattr(init.engine, "connect", lambda: Falla())
+        monkeypatch.setattr(init.time, "sleep", lambda s: None)
+        with pytest.raises(RuntimeError, match="compat_nombres.sh --aplicar"):
+            init.esperar_base(intentos=5, pausa_s=0)

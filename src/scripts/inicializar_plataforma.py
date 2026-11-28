@@ -160,6 +160,16 @@ def esperar_base(intentos: int | None = None, pausa_s: float | None = None) -> N
             return
         except (OperationalError, OSError) as exc:  # psycopg2 envuelto por SQLAlchemy, o el socket
             ultimo = exc
+            if "does not exist" in str(exc) and "database" in str(exc):
+                # F10a: el servidor responde pero la base no existe. Lo típico es una
+                # instalación anterior a F10a (con el nombre anterior de la base) cuyo .env no fija
+                # POSTGRES_DB: el valor por defecto pasó a `aquality`. Esperar no sirve.
+                raise RuntimeError(
+                    f"La base indicada en DATABASE_URL no existe ({str(exc).strip().splitlines()[0]}). "
+                    "Si la instalación es anterior a F10a, ejecute `scripts/compat_nombres.sh --aplicar` "
+                    "(fija en el .env el nombre anterior de la base) y vuelva a levantar la plataforma. "
+                    "Ver docs/operacion/GUIA_BACKUP_RESTORE.md, sección 5.5."
+                ) from exc
             log.warning(
                 "Base no disponible (intento %d/%d): %s",
                 n,
