@@ -57,6 +57,7 @@
   - **en una nube pública**, AWS **o** Azure, uno solo, elegido según el primer contrato (F21, fase final).
 
   Todo lo que se construya antes debe funcionar en ambos: contenedores sin estado, almacenamiento de objetos detrás de una interfaz (S3 y Azure Blob), configuración por variables de entorno, y nada atado a un proveedor de nube.
+- **Redes de demostración (decisión del usuario, 28-nov-2026):** las redes de Cereté del repositorio (`cerete`, `red_cerete_profesional_v9`) fueron construidas por una IA con información pública y verificadas por el usuario en EPANET, pero **no son el modelo del operador**. Se presentan siempre como "red de demostración", en la interfaz, en los PDF y en el guion. El usuario está construyendo fuera del repositorio una red de demostración más realista (`cerete_demo_v10`), basada en la SSPD (evaluación de UNIAGUAS de 2017), el DANE (manzanas del MGN2018 y proyecciones), OSM y Copernicus GLO-30. Modela el **estado actual aproximado**: 5 sectores, tanques, bombeos, pérdidas de ~66 % y presiones de 8–10 m.c.a., tal como reportó la SSPD. Sus datos derivados de OSM (licencia ODbL) son solo para demostración interna y no se distribuyen como parte del producto.
 - **Telecontrol** es hoy un registro de órdenes, no una actuación física. Mientras no exista F18, en la interfaz se dice "Orden registrada", nunca "ejecutado en campo".
 
 ### 1.3 Forma de trabajo
@@ -138,7 +139,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F9 | Alembic (migraciones versionadas) | F1 | hecha | `fase/F09-alembic` | `8032381` (paso 0: `cae5836`) |
 | F10a | Orden del repositorio y estándar de código | F9 | en curso | `fase/F10a-orden-estandar` | `9c014b6` (paso 0: `f6a64de`); falta: routers a `services/` (ver sección 5) |
 | F10b | Capa de datos única (psycopg 3) | F10a | pendiente | | |
-| F11 | Repositorio de modelos y almacenamiento de objetos | F10b | pendiente | | |
+| F25 | Importación universal de modelos `.inp` (cualquier red de cualquier ciudad) | F10b | pendiente | | |
+| F11 | Repositorio de modelos y almacenamiento de objetos | F25 | pendiente | | |
 | F12 | Preparación de visitas de campo desde la oficina | F4 | hecha | `fase/F12-visitas-campo` | `0bdee50` |
 | F13 | Renombre `municipio` → `red`, organizaciones y RLS | F9, F10b | pendiente | | |
 | F14 | Pronóstico de demanda liviano | F5 | pendiente | | |
@@ -160,7 +162,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1 | F1 → F2 → F3 → F7 | Producción segura |
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
-| 3 | F9 → F10a → (M1: PR en borrador para el CI) → F10b → F8 → F11 → F13 | Base de datos, orden y escala |
+| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b → **F25** → F8 → F11 → F13 | Base de datos, orden, importación universal y escala |
 | 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
@@ -456,6 +458,46 @@ Y la imagen de la API pesa menos de 1 GB.
 
 **Hecho cuando:** `grep -r psycopg2 src/` no devuelve nada y la suite completa queda en verde.
 
+### F25. Importación universal de modelos `.inp`
+**Por qué (revisión del 28-nov-2026 sobre `fase/F09-alembic`):** el objetivo es que **cualquier** `.inp` de **cualquier** ciudad funcione sin editarlo a mano, y hoy no es así:
+- **"Añadir red" supone coordenadas en grados WGS84** (`src/epanet/importer.py` hace `ST_SetSRID(..., 4326)` sin reproyectar). Un modelo en metros MAGNA-SIRGAS, que es lo habitual en Colombia, queda dibujado en un lugar absurdo. La detección de CRS de la auditoría (`services/auditoria/ingesta.py`) no se usa en el alta de la red operativa.
+- La detección solo conoce EPSG:4326, 9377, 3116 y 3115. Faltan los demás orígenes MAGNA-SIRGAS, los modelos con coordenadas locales sin georreferenciar y los `.inp` sin `[COORDINATES]`.
+- El archivo se lee como UTF-8 con `errors="ignore"`: un `.inp` en Latin-1 o Windows-1252 (habitual en EPANET para Windows) pierde tildes y eñes en los identificadores.
+- No hay pruebas con todas las unidades de caudal de EPANET (LPS, LPM, MLD, CMH, CMD, CFS, GPM, MGD, IMGD, AFD) ni con todas las fórmulas de pérdidas (H-W, D-W, C-M); la simulación fuerza pasos de 1 h aunque el modelo diga otra cosa.
+- El frontend limita a 5.000 nodos (`useNodosRed`) y a 1.000 válvulas o bombas (`useTelecontrol`); una ciudad grande los supera.
+- Ningún test usa redes distintas de las propias.
+
+**Alcance:**
+- **Un solo servicio de ingesta** para "Añadir red" y auditoría:
+  - detección de codificación, unidades y CRS;
+  - diagnóstico topológico;
+  - población (Art. 61);
+  - **informe previo y confirmación del usuario antes de activar la red**.
+  Incluye las correcciones de nombres de F13 si llegan antes (sufijo en vez de reemplazo).
+- **Coordenadas:**
+  - todos los orígenes MAGNA-SIRGAS vigentes y WGS84, con elección del usuario si hay ambigüedad;
+  - coordenadas locales con georreferenciación asistida (dos o más puntos de control);
+  - redes sin coordenadas importables, avisando que no tendrán mapa.
+- **Fidelidad del modelo:**
+  - identificadores conservados exactamente;
+  - todas las unidades y fórmulas;
+  - pasos de tiempo, controles, reglas, curvas, válvulas de todos los tipos, emisores y opciones de calidad respetados, o declarados explícitamente cuando no se soporten.
+- **Escala:** sin límites de nodos en la interfaz (teselas y paginación); medición de importación, simulación y mapa con redes de 50.000 a 100.000 nodos (enlaza con F23).
+- **Corpus de pruebas en CI**, con la licencia de cada red verificada y anotada (si una red no se puede redistribuir, se descarga en CI en vez de versionarla):
+  - ejemplos de EPANET (Net1, Net2, Net3) y de WNTR (incluida Net6, unos 3.300 nodos);
+  - redes reales anonimizadas de la Universidad de Kentucky (KY1–KY15);
+  - L-Town (BattLeDIM 2020) y C-Town (BATADAL);
+  - redes del repositorio del Centre for Water Systems de la Universidad de Exeter (por ejemplo Hanoi, Balerma, Modena, Exnet);
+  - casos difíciles sintéticos de test: Latin-1, metros MAGNA-SIRGAS, sin coordenadas, GPM, D-W;
+  - la red de demostración `cerete_demo_v10` del usuario (EPSG:9377, vértices reales, válvulas y sectores).
+- **Marca de "red de demostración":** campo en la red (por ejemplo `es_demostracion`) que la interfaz y los PDF muestran de forma visible. Las redes de Cereté actuales se marcan así.
+
+**Hecho cuando:**
+- todo el corpus se importa, se simula, se dibuja en el mapa y se audita sin editar los archivos;
+- lo no soportado se informa explícitamente en el informe previo;
+- no quedan límites fijos de nodos en el frontend;
+- las redes de demostración están rotuladas en la interfaz y en los PDF.
+
 ### F11. Repositorio de modelos y almacenamiento de objetos
 **Por qué:**
 - los `.inp`, los dictámenes y los reportes viven en volúmenes con nombre compartidos por cinco contenedores, lo que obliga a usar un solo servidor;
@@ -550,11 +592,14 @@ Y la imagen de la API pesa menos de 1 GB.
 - **StatsForecast** (MSTL o AutoETS) como línea base y **LightGBM vía `mlforecast`** con variables de calendario, festivos de Colombia y clima si existe;
 - nivel de sector o DMA, entrenado solo con mediciones reales;
 - métricas honestas (MASE y WAPE sobre un periodo reservado), publicadas junto al pronóstico;
-- N-HiTS queda como opción del worker ML (perfil `ml`) solo si mejora la métrica.
+- N-HiTS queda como opción del worker ML (perfil `ml`) solo si mejora la métrica;
+- para desarrollar y probar sin datos de un cliente, usar los datos de sensores publicados de **L-Town (BattLeDIM 2020)**, rotulados siempre como datos de referencia y nunca mostrados como datos de un cliente.
 
 **Hecho cuando:** el pronóstico corre en la imagen de simulación sin PyTorch y muestra su error real.
 
 ### F15. Detección de fugas por residuo y caudal nocturno
+**Banco de pruebas:** L-Town (BattLeDIM 2020) trae un año de presiones, caudales y lecturas de medidores con fugas conocidas; es el banco de pruebas de referencia para medir detección y falsas alarmas, rotulado como dato de referencia.
+
 **Requiere:** telemetría real de caudal o presión.
 
 **Alcance:**
@@ -577,6 +622,7 @@ Y la imagen de la API pesa menos de 1 GB.
 
 ### F17. Validación con datos reales (no es código)
 Lo que separa un buen código de un buen producto:
+- **primer paso: conseguir el modelo real del operador** del piloto (o su catastro de redes en SIG) mediante convenio o acuerdo de confidencialidad. Según comunicados públicos de 2025 y 2026, el operador actual en Cereté es Aqualia. Con ese modelo se reemplaza la red de demostración;
 - campaña de 15 a 30 manómetros en Cereté, usando F12;
 - calibración con facturación real y aprobación manual (F6);
 - reporte del MAE antes y después;
