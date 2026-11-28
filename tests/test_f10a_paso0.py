@@ -227,3 +227,19 @@ class TestMigracion:
     def test_bash_y_ci_siguen_validos(self):
         r = subprocess.run(["bash", "-n", str(RAIZ / "scripts/compat_nombres.sh")], capture_output=True)
         assert r.returncode == 0
+
+
+class TestHallazgosDelPrimerCi:
+    """Hito M1: el primer CI de GitHub sobre las ramas de fase encontró esto."""
+
+    def test_simulacro_autoriza_restaurar_en_proyecto_vacio(self):
+        # La protección del paso 0 de F6 frena una restauración en un proyecto
+        # vacío si hay otro despliegue; el simulacro lo hace a propósito.
+        script = (RAIZ / "scripts/prueba_restauracion.sh").read_text(encoding="utf-8")
+        linea = next(ln for ln in script.splitlines() if 'scripts/restore.sh" --si' in ln)
+        assert "RESTAURAR_PROYECTO_VACIO=1" in linea
+
+    def test_ci_tiene_node_y_cliente_de_postgres_15(self):
+        ci = (RAIZ / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        backend = ci.split("backend-tests:")[1].split("pre-commit:")[0]
+        assert "node-version: '22'" in backend and "postgresql-client-15" in backend

@@ -50,7 +50,9 @@ trap apagar EXIT
 
 INFORME="$(mktemp -d "${RESPALDO_TMP:-/tmp}/aquality-simulacro.XXXXXX")"
 info "Simulacro en el proyecto $COMPOSE_PROJECT_NAME (volúmenes nuevos), Caddy en $BASE_PRUEBA"
-RESTORE_INFORME_DIR="$INFORME" "$RAIZ_REPO/scripts/restore.sh" --si "$ORIGEN"
+# El simulacro restaura A PROPÓSITO en un proyecto vacío mientras el
+# despliegue real sigue arriba: se autoriza la protección del paso 0 de F6.
+RESTAURAR_PROYECTO_VACIO=1 RESTORE_INFORME_DIR="$INFORME" "$RAIZ_REPO/scripts/restore.sh" --si "$ORIGEN"
 
 # Caddy puede tardar un poco más que la API en emitir el certificado interno
 for _ in $(seq 1 30); do
