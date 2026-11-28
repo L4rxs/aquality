@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Dictamen Técnico de Auditoría en PDF (ReportLab) — Semana 3.
 

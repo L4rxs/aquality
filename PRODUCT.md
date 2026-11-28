@@ -1,6 +1,6 @@
 <!-- impeccable:product-schema 1 -->
 
-# Blue360 — Gemelo Digital Hidráulico
+# Aquality — Gemelo Digital Hidráulico
 
 ## Platform
 `web` (responsive, control-room optimized)
@@ -14,7 +14,7 @@
 Plataforma SaaS de gemelo digital hidráulico que permite a empresas de acueducto simular, monitorear y optimizar sus redes de distribución de agua en tiempo real. Elimina la dependencia de software desktop legacy (WaterGEMS, EPANET standalone) al ofrecer simulación hidráulica en el navegador (EPANET-WASM), pronóstico de demanda con IA (N-HiTS), detección de anomalías (STUMPY), análisis de aislamiento de tuberías, y monitoreo de calidad de agua — todo sobre un mapa GIS interactivo persistente.
 
 ## Positioning
-Blue360 es el único gemelo digital hidráulico cloud-native latinoamericano que ejecuta simulaciones EPANET directamente en WebAssembly del navegador con latencia cero, combinado con machine learning para pronóstico de demanda y detección de transitorios. A diferencia de Qatium (enfocado en utilities europeas/norteamericanas) o WaterGEMS/InfoWorks (desktop legacy), Blue360 está diseñado para el contexto regulatorio colombiano (SSPD, RAS) y las realidades operativas de ESP medianas y grandes.
+Aquality es el único gemelo digital hidráulico cloud-native latinoamericano que ejecuta simulaciones EPANET directamente en WebAssembly del navegador con latencia cero, combinado con machine learning para pronóstico de demanda y detección de transitorios. A diferencia de Qatium (enfocado en utilities europeas/norteamericanas) o WaterGEMS/InfoWorks (desktop legacy), Aquality está diseñado para el contexto regulatorio colombiano (SSPD, RAS) y las realidades operativas de ESP medianas y grandes.
 
 ## Operating Context
 - **Sala de control SCADA**: Monitores grandes (27"–55"), luz artificial constante, turnos 24/7, múltiples pantallas simultáneas. El operador necesita glancear la red y detectar anomalías en <2 segundos.
@@ -44,8 +44,8 @@ Blue360 es el único gemelo digital hidráulico cloud-native latinoamericano que
 ## Brand Commitments
 - **Voz**: Técnica, precisa, confiable. Sin jerga de marketing. El lenguaje es el de la ingeniería hidráulica colombiana.
 - **Idioma**: Español (Colombia) como idioma principal de la interfaz.
-- **Nombre**: Blue360 / BlueMetrics
-- **Logo**: A de dos planos con gota tallada (`frontend/blue360platform/src/components/brand/AqualityLogo.tsx`). Gris en reposo; azul solo al pasar el cursor o pulsar. Sustituye al logo anterior de dos arcos.
+- **Nombre**: Aquality / Aquality
+- **Logo**: A de dos planos con gota tallada (`frontend/aquality-web/src/components/brand/AqualityLogo.tsx`). Gris en reposo; azul solo al pasar el cursor o pulsar. Sustituye al logo anterior de dos arcos.
 
 ## Evidence on Hand
 - Modelos EPANET reales de redes colombianas (5,000–50,000 nodos)

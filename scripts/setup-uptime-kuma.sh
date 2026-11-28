@@ -1,6 +1,6 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════
-# BlueMetrics v9.5.0 — Setup Uptime Kuma Monitors
+# Aquality v9.5.0 — Setup Uptime Kuma Monitors
 # ═══════════════════════════════════════════════════════════════
 # Configura monitores básicos en Uptime Kuma.
 # Provee instrucciones claras para SRE y una guía de automatización.

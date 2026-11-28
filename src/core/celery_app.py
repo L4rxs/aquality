@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Aplicación Celery de Aquality.
 
@@ -98,7 +99,7 @@ TASK_ROUTES = {
 }
 
 celery_app = Celery(
-    'bluemetrics',
+    'aquality',
     broker=settings.redis_url,
     backend=settings.redis_url,
     task_cls='core.tareas:TareaRastreada',

@@ -10,7 +10,7 @@
       {
         "name": "municipio_id",
         "type": "query",
-        "datasource": "BlueMetrics BI (Read-Only)",
+        "datasource": "Aquality BI (Read-Only)",
         "query": "SELECT id AS value, nombre AS text FROM municipios WHERE activo = TRUE ORDER BY nombre",
         "hide": 0,
         "includeAll": false,
@@ -34,7 +34,7 @@
     {
       "title": "IANC Promedio (%)",
       "type": "stat",
-      "datasource": "BlueMetrics BI (Read-Only)",
+      "datasource": "Aquality BI (Read-Only)",
       "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
       "targets": [
         {
@@ -47,7 +47,7 @@
     {
       "title": "IRCA Semanal",
       "type": "timeseries",
-      "datasource": "BlueMetrics BI (Read-Only)",
+      "datasource": "Aquality BI (Read-Only)",
       "gridPos": { "h": 8, "w": 16, "x": 8, "y": 0 },
       "targets": [
         {

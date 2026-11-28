@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Tareas Celery para refrescar vistas materializadas de BI."""
 from datetime import datetime, timezone
 from sqlalchemy import text

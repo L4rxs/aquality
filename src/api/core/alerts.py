@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Sistema de alertas enriquecidas para Telegram y SMTP con fallback a logs JSON."""
 import os
 import requests
@@ -95,7 +96,7 @@ class AlertSender:
         }
         emoji = severity_emoji.get(alert_data["severity"], "⚪")
         
-        text = f"{emoji} *BlueMetrics Alert*\n\n"
+        text = f"{emoji} *Aquality Alert*\n\n"
         text += f"*Severity:* `{alert_data['severity'].upper()}`\n"
         text += f"*Title:* {alert_data['title']}\n\n"
         text += f"{alert_data['message']}\n\n"
@@ -124,9 +125,9 @@ class AlertSender:
         msg = MIMEMultipart()
         msg["From"] = self.smtp_user
         msg["To"] = ", ".join(self.alert_recipients)
-        msg["Subject"] = f"[BlueMetrics {alert_data['severity'].upper()}] {alert_data['title']}"
+        msg["Subject"] = f"[Aquality {alert_data['severity'].upper()}] {alert_data['title']}"
         
-        body = f"BlueMetrics Alert\n\n"
+        body = f"Aquality Alert\n\n"
         body += f"Severity: {alert_data['severity'].upper()}\n"
         body += f"Title: {alert_data['title']}\n\n"
         body += f"{alert_data['message']}\n\n"

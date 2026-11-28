@@ -292,7 +292,7 @@ class TestEndpoint:
 class TestSinWasmNiPwa:
     """Decisión de producto (plan §1.2): sin motor WASM ni modo offline."""
 
-    FRONT = RAIZ / "frontend" / "blue360platform"
+    FRONT = RAIZ / "frontend" / "aquality-web"
 
     def test_frontend_sin_epanet_js(self):
         omitir = {"node_modules", ".next", "test-results", "playwright-report"}

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Bitácora de accesos y acciones sensibles (F2). Tabla `bitacora_accesos`
 (sql/legacy/023_bitacora_accesos.sql, hoy en la revisión base de Alembic).

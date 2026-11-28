@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Sesiones y límite de intentos de login, guardados en Redis (F2).
 

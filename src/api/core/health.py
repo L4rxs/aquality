@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Health check enriquecido con métricas de frescura."""
 from sqlalchemy import text
 from datetime import datetime, timezone

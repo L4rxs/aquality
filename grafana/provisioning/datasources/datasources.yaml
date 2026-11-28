@@ -1,22 +1,22 @@
 # =============================================================================
-# BlueMetrics - Grafana Datasource Provisioning
+# Aquality - Grafana Datasource Provisioning
 # =============================================================================
-# Grafana corre dentro de Docker en la red bluemetrics-net.
+# Grafana corre dentro de Docker en la red aq_red.
 # Se conecta al contenedor 'postgres' por nombre de servicio.
 # =============================================================================
 
 apiVersion: 1
 
 datasources:
-  - name: PostgreSQL BlueMetrics
+  - name: PostgreSQL Aquality
     type: postgres
     uid: PBFA97CFB590B2093
     access: proxy
     url: postgres:5432
-    database: bluemetrics
-    user: bmuser
+    database: ${POSTGRES_DB}
+    user: ${POSTGRES_USER}
     secureJsonData:
-      password: CambiaEstaContrasena2025!
+      password: ${POSTGRES_PASSWORD}
     jsonData:
       sslmode: disable
       timescaledb: false

@@ -1,6 +1,6 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════
-# BlueMetrics v10.3.0 — Setup RBAC en Grafana
+# Aquality v10.3.0 — Setup RBAC en Grafana
 # ═══════════════════════════════════════════════════════
 # Configura roles y usuarios Grafana para BI Self-Service
 # ═══════════════════════════════════════════════════════
@@ -16,7 +16,7 @@ echo "🔐 Configurando RBAC en Grafana..."
 # 1. Crear organization para BI (si no existe)
 curl -s -X POST -u "${GF_ADMIN_USER}:${GF_ADMIN_PASS}" \
   -H "Content-Type: application/json" \
-  -d '{"name":"BlueMetrics BI"}' \
+  -d '{"name":"Aquality BI"}' \
   "${GF_URL}/api/orgs" || true
 
 # 2. Asignar configuración base global para usuarios nuevos si quisiéramos hacerlo vía API

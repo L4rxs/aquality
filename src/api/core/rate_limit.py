@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Rate limiter simple en memoria para endpoints públicos."""
 from fastapi import Request, HTTPException
 from collections import defaultdict

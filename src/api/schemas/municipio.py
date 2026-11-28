@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 from pydantic import BaseModel
 from typing import Optional, List
 from datetime import datetime

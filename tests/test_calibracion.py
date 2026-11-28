@@ -5,10 +5,10 @@ Cubre: router 3A (endpoints REST) + pipeline 3B (funciones auxiliares)
 
 Ejecutar:
     # Dentro del contenedor (recomendado — BD real disponible):
-    docker exec bm_app pytest tests/test_calibracion.py -v
+    docker compose exec api pytest tests/test_calibracion.py -v
 
     # Con cobertura:
-    docker exec bm_app pytest tests/test_calibracion.py -v --tb=short
+    docker compose exec api pytest tests/test_calibracion.py -v --tb=short
 
 Grupos de tests:
     TestUploadCSV      — POST /api/v1/calibracion/upload (7 casos)

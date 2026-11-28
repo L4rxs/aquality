@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Horas de la plataforma: se guardan en UTC y se muestran en hora de Colombia.
 

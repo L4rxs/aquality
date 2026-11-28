@@ -1,0 +1,110 @@
+LICENCIA DE SOFTWARE PROPIETARIO — AQUALITY
+Todos los derechos reservados.
+
+Copyright (c) 2026 Aquality S.A.S. (en constitución)
+Razón social definitiva: [COMPLETAR AL CONSTITUIR]
+NIT: [COMPLETAR AL CONSTITUIR]
+
+1. TITULARIDAD
+
+1.1. Aquality (en adelante, "el Software") comprende el código fuente y objeto, la
+     base de datos y sus migraciones, los modelos y reglas de cálculo, las
+     interfaces, los diseños, la documentación técnica y de usuario, los scripts
+     de despliegue y cualquier obra derivada de ellos contenida en este
+     repositorio.
+
+1.2. El Software es una obra protegida por el derecho de autor como programa de
+     ordenador, conforme a la Ley 23 de 1982, la Decisión Andina 351 de 1993
+     (Régimen Común sobre Derecho de Autor y Derechos Conexos) y demás normas
+     colombianas y tratados internacionales aplicables.
+
+1.3. Mientras la sociedad Aquality S.A.S. se encuentra en constitución, los
+     derechos patrimoniales de autor sobre el Software pertenecen a su autor,
+     persona natural fundadora de la sociedad, quien se obliga a cederlos de
+     forma total y exclusiva a la sociedad mediante documento escrito una vez
+     esta quede constituida. Desde esa cesión, la sociedad será la única
+     titular de los derechos patrimoniales. Los derechos morales del autor se
+     reconocen en los términos de la ley. Toda referencia a "el Titular" en
+     esta licencia designa al autor hasta la cesión y a la sociedad después de
+     ella.
+
+2. RESERVA DE DERECHOS
+
+2.1. El Titular se reserva todos los derechos sobre el Software. Nada en este
+     repositorio ni en su publicación, acceso o entrega otorga licencia,
+     autorización o derecho alguno, expreso o implícito, salvo lo que conste en
+     un contrato de licencia escrito y firmado con el Titular.
+
+2.2. Salvo autorización previa, expresa y escrita del Titular, queda prohibido:
+     a) copiar, reproducir o almacenar el Software, total o parcialmente, por
+        cualquier medio;
+     b) modificar, adaptar, traducir o crear obras derivadas del Software;
+     c) distribuir, publicar, vender, arrendar, prestar, sublicenciar, ceder o
+        poner a disposición de terceros el Software, incluso como servicio
+        alojado;
+     d) descompilar, desensamblar, hacer ingeniería inversa o intentar obtener
+        el código fuente o los algoritmos del Software, salvo en los casos que
+        la ley permita de forma expresa e irrenunciable;
+     e) retirar o alterar los avisos de propiedad, de derecho de autor o de
+        esta licencia.
+
+3. USO BAJO CONTRATO
+
+3.1. El Software solo puede usarse en los términos de un contrato de licencia
+     celebrado con el Titular, que fijará al menos el licenciatario, el número
+     de instalaciones o redes, el modo de despliegue, la duración y las
+     condiciones de soporte. Cualquier uso fuera de esos términos constituye
+     una infracción.
+
+3.2. Las personas que accedan a este repositorio por encargo del Titular
+     (empleados, contratistas o asesores) solo pueden usarlo para cumplir ese
+     encargo y quedan sujetas a la cláusula 4.
+
+4. CONFIDENCIALIDAD
+
+4.1. El código fuente, la arquitectura, la documentación, los datos de prueba y
+     cualquier información técnica o comercial contenida en este repositorio
+     son información confidencial del Titular.
+
+4.2. Quien tenga acceso a ella se obliga a no revelarla a terceros, a usarla
+     solo para el fin autorizado y a protegerla con al menos el mismo cuidado
+     que emplea con su propia información confidencial. Esta obligación
+     subsiste después de terminada la relación con el Titular.
+
+5. COMPONENTES DE TERCEROS
+
+5.1. El Software usa componentes de terceros que se rigen por sus propias
+     licencias, listadas en THIRD_PARTY_NOTICES.md. Esta licencia no modifica
+     esas licencias ni reclama derechos sobre dichos componentes.
+
+6. EXCLUSIÓN DE GARANTÍAS
+
+6.1. En la medida en que lo permita la ley aplicable, y salvo lo que se pacte en
+     un contrato de licencia, el Software se entrega "tal como está", sin
+     garantías de ninguna clase, expresas o implícitas, incluidas las de
+     comerciabilidad, idoneidad para un fin determinado y no infracción.
+
+6.2. Los resultados del Software (simulaciones hidráulicas, auditorías,
+     calibraciones, alertas y reportes) son herramientas de apoyo a la
+     decisión técnica y no sustituyen el criterio, la verificación ni la
+     responsabilidad de los profesionales que los usan.
+
+7. LIMITACIÓN DE RESPONSABILIDAD
+
+7.1. En la medida en que lo permita la ley aplicable, el Titular no será
+     responsable por daños indirectos, lucro cesante, pérdida de datos o de
+     oportunidades de negocio derivados del uso o de la imposibilidad de uso
+     del Software. Cualquier responsabilidad del Titular quedará limitada a lo
+     que establezca el contrato de licencia correspondiente. Nada de lo
+     anterior limita la responsabilidad que la ley no permita excluir, como la
+     derivada de dolo o culpa grave.
+
+8. LEY APLICABLE Y JURISDICCIÓN
+
+8.1. Esta licencia se rige por las leyes de la República de Colombia. Las
+     controversias que surjan de ella se someten a los jueces competentes de
+     Colombia, sin perjuicio de los mecanismos de solución que se pacten en un
+     contrato de licencia.
+
+8.2. La infracción de esta licencia puede dar lugar a las acciones civiles y
+     penales previstas en la legislación colombiana sobre derecho de autor.

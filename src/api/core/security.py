@@ -1,6 +1,6 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Módulo: Security (Autenticación JWT y Hashing)
-Autor: BlueMetrics Agent [Fase 2B - Seguridad Core]
 Fecha: 2025-01-15
 Versión: 2.0.0
 Dependencias: PyJWT, bcrypt, pydantic

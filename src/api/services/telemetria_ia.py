@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Datos de sensores para la IA (F5): la IA solo corre sobre telemetría real.
 

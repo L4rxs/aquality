@@ -8,7 +8,7 @@
 #   /                  → frontend Next.js
 #
 # Variables:
-#   DOMAIN            bluemetrics.empresa.com (Let's Encrypt automático)
+#   DOMAIN            aquality.empresa.com (Let's Encrypt automático)
 #                     localhost (CA interna) · :80 (solo HTTP, pruebas/CI)
 #   API_UPSTREAM      por defecto api:8000          (dentro del compose)
 #   MARTIN_UPSTREAM   por defecto martin:3000

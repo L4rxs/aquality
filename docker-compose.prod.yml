@@ -38,7 +38,7 @@ x-imagen-api: &imagen-api
     target: api
 
 x-entorno-backend: &entorno-backend
-  DATABASE_URL: postgresql://${POSTGRES_USER:?definir POSTGRES_USER}:${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
   REDIS_URL: redis://redis:6379/0
   SECRET_KEY: ${SECRET_KEY:?definir SECRET_KEY}
   JWT_ALGORITHM: HS256
@@ -96,8 +96,8 @@ services:
     image: postgis/postgis:15-3.3
     restart: always
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-bluemetrics}
-      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_DB: ${POSTGRES_DB:-aquality}
+      POSTGRES_USER: ${POSTGRES_USER:-aquality_app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -111,7 +111,7 @@ services:
       # servidor temporal que solo escucha en el socket; por el socket
       # pg_isready diría "listo" antes de tiempo y el `init` fallaría con
       # "Connection refused" (F0.5).
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER:-aquality_app} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -337,7 +337,7 @@ services:
     volumes:
       - ./martin/config.yaml:/etc/martin/config.yaml:ro
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-bluemetrics}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aquality_app}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aquality}
     ports:
       # 3001 es de Uptime Kuma y 3000 de Grafana: Martin queda en 3100
       - "127.0.0.1:${PUERTO_MARTIN:-3100}:3000"
@@ -355,7 +355,7 @@ services:
   frontend-hub:
     image: ${IMAGE_REGISTRY:-aquality}/frontend:${VERSION:-10.0.0}
     build:
-      context: ./frontend/blue360platform
+      context: ./frontend/aquality-web
       dockerfile: Dockerfile
     restart: always
     environment:
@@ -409,6 +409,10 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?definir GRAFANA_ADMIN_PASSWORD}
+      # Los datasources de grafana/provisioning leen estas variables (antes, un usuario fijo)
+      POSTGRES_DB: ${POSTGRES_DB:-aquality}
+      POSTGRES_USER: ${POSTGRES_USER:-aquality_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
     volumes:
       - grafana_data:/var/lib/grafana

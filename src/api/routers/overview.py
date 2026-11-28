@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 from fastapi import APIRouter, Query, Depends
 from typing import Optional
 import datetime

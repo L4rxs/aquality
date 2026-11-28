@@ -1,6 +1,6 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Módulo: Telemetría IoT/SCADA Router
-Autor: BlueMetrics Agent [Fase 7A - Ingesta HTTP]
 Fecha: 2026-05-14
 Versión: 7.0.0
 Dependencias: fastapi, pydantic, sqlalchemy, api.core.database, api.core.security

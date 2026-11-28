@@ -28,7 +28,7 @@ from api.core.security import hash_password
 from tests.auth_util import token_para
 
 RAIZ = Path(__file__).resolve().parents[1]
-FRONT = RAIZ / "frontend" / "blue360platform" / "src"
+FRONT = RAIZ / "frontend" / "aquality-web" / "src"
 
 # El mismo CSV de prueba de la Semana 2 (conexiones cerca de nodos de Cereté).
 CSV = (

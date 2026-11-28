@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 ================================================================================
-BlueMetrics - Script de Importacion de Red EPANET a PostgreSQL/PostGIS
+Aquality - Script de Importacion de Red EPANET a PostgreSQL/PostGIS
 ================================================================================
 MVP Base - Fase 0 "Core Digital Twin Local"
 

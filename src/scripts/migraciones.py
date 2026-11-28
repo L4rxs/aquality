@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Migraciones del esquema con Alembic (F9): el único camino para crear o
 actualizar la base.

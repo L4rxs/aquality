@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Fase 6A: Router de Balance Hídrico (IANC).
 Expone endpoint GET /api/v1/balance/ianc con filtro opcional por municipio.

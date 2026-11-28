@@ -1,6 +1,5 @@
 """
 Tests automatizados — Fase 7: Telemetría IoT/SCADA
-Autor: BlueMetrics Agent [Fase 7C - Tests y Zero Regressions]
 Fecha: 2026-05-14
 
 Cobertura:
@@ -11,7 +10,7 @@ Cobertura:
   - Zero Regressions Fases 1-6 (health, auth, red, calibración, balance, calidad, KPIs)
 
 Ejecutar:
-  docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/test_fase7.py -v --tb=short
+  docker compose exec -e PYTHONPATH=/app/src api python -m pytest tests/test_fase7.py -v --tb=short
 """
 import pytest
 from datetime import datetime, timezone

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Comparación de esquemas (F9): una base nueva con `alembic upgrade head` debe ser
 idéntica a la creada con la cadena SQL legada (`sql/legacy/`).

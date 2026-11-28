@@ -14,7 +14,7 @@
 # que su fila en la base, así que todo lo que la base del respaldo menciona
 # ya está en el disco cuando se copian los archivos.
 #
-# Redis NO se respalda (decisión documentada en docs/GUIA_BACKUP_RESTORE.md):
+# Redis NO se respalda (decisión documentada en docs/operacion/GUIA_BACKUP_RESTORE.md):
 # sesiones, bloqueos de login y contadores son efímeros; las tareas en cola
 # tienen su registro en tareas_async y la restauración las cierra con un
 # error explícito para que se vuelvan a lanzar.
@@ -115,7 +115,7 @@ with tarfile.open(f"{d}/archivos.tar.gz", "r:gz") as t:
             archivos[m.name] = hashlib.sha256(t.extractfile(m).read()).hexdigest()
 manifiesto = {"respaldo": {"nombre": nombre, "creado_en": datetime.now(timezone.utc).isoformat(),
                            "codigo": codigo, "proyecto_compose": proyecto,
-                           "redis": "no se respalda (ver docs/GUIA_BACKUP_RESTORE.md)"},
+                           "redis": "no se respalda (ver docs/operacion/GUIA_BACKUP_RESTORE.md)"},
               **bd, "archivos": archivos}
 with open(f"{d}/manifiesto.json", "w", encoding="utf-8") as f:
     json.dump(manifiesto, f, ensure_ascii=False, indent=1)

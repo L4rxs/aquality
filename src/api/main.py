@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import logging
 from contextlib import asynccontextmanager
 
@@ -40,10 +41,10 @@ logger = structlog.get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Ciclo de vida de la app. La simulación horaria la programa Celery Beat."""
-    logger.info("BlueMetrics API iniciada. Schedulers gestionados por Celery Beat.")
+    logger.info("Aquality API iniciada. Schedulers gestionados por Celery Beat.")
     yield
     # scheduler.stop()  # Desactivado
-    logger.info("BlueMetrics API detenida.")
+    logger.info("Aquality API detenida.")
 
 
 # F6: la documentación interactiva ya no es pública. FastAPI no publica
@@ -51,7 +52,7 @@ async def lifespan(app: FastAPI):
 # `admin` (cookie de sesión o Bearer), así el test transversal de F2 las cubre.
 # El paso 4 de la demostración ya no la usa (pantalla /calibracion).
 app = FastAPI(
-    title="BlueMetrics API",
+    title="Aquality API",
     version="9.5.0",
     description="Gemelo Digital Hidráulico",
     lifespan=lifespan,

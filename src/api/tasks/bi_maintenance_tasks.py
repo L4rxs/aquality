@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Tareas de mantenimiento para BI."""
 from sqlalchemy import text
 from core.celery_app import celery_app

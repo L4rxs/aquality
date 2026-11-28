@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Auditoría e interventoría de proyectos nuevos y ampliaciones (Semana 3).
 

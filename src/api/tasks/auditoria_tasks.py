@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Auditoría normativa de proyectos (cola aislada 'auditoria': WNTR, concurrency=1)."""
 import logging
 

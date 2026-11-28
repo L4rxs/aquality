@@ -1,4 +1,4 @@
-# BlueMetrics - Gemelo Digital Hidráulico
+# Aquality - Gemelo Digital Hidráulico
 
 ## Plataforma de Gemelo Digital Hidráulico para Utilities de Agua
 **Versión 10.5.1 - Fase 10.5.1: Dockerización Frontend Hub**
@@ -26,7 +26,7 @@
 
 ## Descripción
 
-BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para automatizar la gestión de redes de acueducto. Permite la integración de modelos EPANET, la ejecución de simulaciones hidráulicas en tiempo real, la **calibración automática de demandas a partir de datos de facturación**, la **simulación de escenarios hipotéticos what-if** y la visualización de indicadores críticos (presión, demanda, calidad) en dashboards operativos.
+Aquality es una plataforma de **Gemelo Digital Hidráulico** diseñada para automatizar la gestión de redes de acueducto. Permite la integración de modelos EPANET, la ejecución de simulaciones hidráulicas en tiempo real, la **calibración automática de demandas a partir de datos de facturación**, la **simulación de escenarios hipotéticos what-if** y la visualización de indicadores críticos (presión, demanda, calidad) en dashboards operativos.
 
 **Hitos alcanzados:**
 - **Fase 1 — Motor de Simulación:** Simulaciones EPANET/WNTR automáticas con Celery + Redis.
@@ -196,7 +196,7 @@ BlueMetrics es una plataforma de **Gemelo Digital Hidráulico** diseñada para a
 - **Rotador de Secretos:** Utilidad `rotate-secrets.sh` para rotar de manera caliente contraseñas de BD, secretos de JWT e identidades del stack.
 
 ### Fase 9.4 — Estrategia de Respaldo Cloud ✅
-- **Respaldos cifrados fuera de sitio:** reemplazado en F7 por `scripts/respaldo.sh` (base + volúmenes de modelos, candidatos, dictámenes y reportes, cifrado con age, destino local o S3/MinIO, retención), `scripts/restore.sh` y el simulacro `scripts/prueba_restauracion.sh`. Ver `docs/GUIA_BACKUP_RESTORE.md`.
+- **Respaldos cifrados fuera de sitio:** reemplazado en F7 por `scripts/respaldo.sh` (base + volúmenes de modelos, candidatos, dictámenes y reportes, cifrado con age, destino local o S3/MinIO, retención), `scripts/restore.sh` y el simulacro `scripts/prueba_restauracion.sh`. Ver `docs/operacion/GUIA_BACKUP_RESTORE.md`.
 
 ### Fase 9.5 — Observabilidad Pragmática ✅
 - **Salud del Sistema Dinámica:** Endpoint `/health` enriquecido que audita la frescura del gemelo digital, uso de memoria Redis, workers Celery y salud del motor PostgreSQL bajo un rate limiter de 60 req/min.
@@ -519,13 +519,13 @@ CRT-0002-B.5,1,2025,22.15,8.8910,-75.8145
 
 ```bash
 # Ejecutar suite completa (dentro del contenedor)
-docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/ -v --tb=short
+docker compose exec -e PYTHONPATH=/app/src api python -m pytest tests/ -v --tb=short
 
 # Solo tests de telemetría (Fase 7)
-docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/test_fase7.py -v
+docker compose exec -e PYTHONPATH=/app/src api python -m pytest tests/test_fase7.py -v
 
 # Solo tests de IA (Fase 5)
-docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/test_ia.py -v
+docker compose exec -e PYTHONPATH=/app/src api python -m pytest tests/test_ia.py -v
 ```
 
 ### Cobertura actual (Fases 3-7)
@@ -607,4 +607,4 @@ python src/main.py --check
 
 ## Licencia
 Confidencial — Solo para uso interno.
-**BlueMetrics v10.5.1** — 2026.
+**Aquality v10.5.1** — 2026.

@@ -1,5 +1,6 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-BlueMetrics — Router de KPIs e IA
+Aquality — Router de KPIs e IA
 Fase 5: Predicción de demanda con N-HiTS
 """
 import os

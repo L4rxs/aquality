@@ -1,0 +1,176 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
+"""F10a — Orden del repositorio y estándar de código.
+
+Comprueba la raíz ordenada, la estructura de ``src/``, la marca única Aquality
+(con sus rutas de compatibilidad documentadas), la licencia propietaria y los
+avisos de terceros.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+RAIZ = Path(__file__).resolve().parents[1]
+
+# Rutas donde los nombres anteriores (Blue360, BlueMetrics, bmuser) se permiten:
+# histórico, cadena SQL congelada, el plan que documenta el renombre y las rutas
+# de compatibilidad con instalaciones y navegadores anteriores a F10a.
+RUTAS_COMPATIBILIDAD = (
+    "docs/archive/",
+    "sql/legacy/",
+    "alembic/sql/0001_esquema_base.sql",
+    "docs/proximos-pasos/PLAN_MAESTRO.md",
+    "docs/operacion/GUIA_BACKUP_RESTORE.md",
+    "src/scripts/generar_base_alembic.py",
+    "scripts/compat_nombres.sh",
+    "frontend/aquality-web/src/lib/clavesAntiguas.ts",
+    "tests/test_f10a_orden_estandar.py",
+    "tests/test_f07_respaldos.py",
+    "tests/test_f09_alembic.py",
+)
+MARCA_ANTIGUA = re.compile(r"blue\s?360|blue\s?metrics|bmuser", re.IGNORECASE)
+
+
+def _archivos_versionados() -> list[str]:
+    salida = subprocess.run(
+        ["git", "ls-files"], cwd=RAIZ, capture_output=True, text=True, check=True
+    ).stdout
+    return [a for a in salida.splitlines() if a and (RAIZ / a).is_file()]
+
+
+class TestRaizOrdenada:
+    def test_sin_historico_ni_artefactos_ni_configs_ajenas(self) -> None:
+        for nombre in (
+            "archive", "lightning_logs", "output", "celery", "ia", ".codex", ".cursor",
+            ".cursorrules", ".superpowers", "opencode.json", "skills-lock.json",
+            "install.ps1", ".github/skills", ".github/hooks",
+            "frontend/aquality-web/playwright-report", "frontend/aquality-web/test-results",
+            "frontend/aquality-web/videos", "frontend/blue360platform",
+            "frontend/bluemetrics-landing",
+        ):
+            assert not (RAIZ / nombre).exists() or not any(
+                a.startswith(nombre) for a in _archivos_versionados()
+            ), nombre
+
+    def test_gitignore_impide_que_vuelvan(self) -> None:
+        gi = (RAIZ / ".gitignore").read_text(encoding="utf-8")
+        for patron in ("lightning_logs/", "playwright-report/", "test-results/", "dump.rdb",
+                       "*.dump", ".cursor/", "opencode.json"):
+            assert patron in gi, patron
+
+    def test_agents_solo_skills_y_reglas_vigentes(self) -> None:
+        versionados = [a for a in _archivos_versionados() if a.startswith(".agents/")]
+        assert {a.split("/")[1] for a in versionados} == {"skills", "rules"}
+        assert [a for a in versionados if a.startswith(".agents/rules/")] == [
+            ".agents/rules/aquality.md"
+        ]
+        assert (RAIZ / "docs/archive/agents/personas").is_dir()
+
+    def test_docs_por_tema(self) -> None:
+        sueltos = [p.name for p in (RAIZ / "docs").iterdir() if p.is_file()]
+        assert sueltos == [], sueltos
+        for carpeta in ("operacion", "piloto", "proximos-pasos", "archive"):
+            assert (RAIZ / "docs" / carpeta).is_dir(), carpeta
+
+
+class TestEstructuraSrc:
+    def test_una_carpeta_de_tareas_y_sin_codigo_muerto(self) -> None:
+        for ruta in ("src/tasks", "src/db_helpers", "src/schemas", "src/orchestrator",
+                     "src/cli.py", "src/core/database.py"):
+            assert not (RAIZ / ruta).exists(), ruta
+        assert (RAIZ / "src/api/tasks/simulation_tasks.py").exists()
+
+    def test_nombres_de_tareas_de_simulacion_conservados(self) -> None:
+        from core.celery_app import celery_app
+
+        celery_app.loader.import_default_modules()
+        for nombre in ("tasks.simulation_tasks.simulate_municipio_task",
+                       "tasks.simulation_tasks.simular_red_interactiva",
+                       "tasks.simulation_tasks.simulate_all_municipios_task"):
+            assert nombre in celery_app.tasks, nombre
+        assert celery_app.main == "aquality"
+
+
+class TestMarcaUnica:
+    def test_sin_nombres_antiguos_fuera_de_compatibilidad(self) -> None:
+        hallazgos = []
+        for a in _archivos_versionados():
+            if a.startswith(RUTAS_COMPATIBILIDAD):
+                continue
+            try:
+                texto = (RAIZ / a).read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            for n, linea in enumerate(texto.splitlines(), 1):
+                if MARCA_ANTIGUA.search(linea):
+                    hallazgos.append(f"{a}:{n}: {linea.strip()[:100]}")
+        assert hallazgos == [], "\n".join(hallazgos[:30])
+
+    def test_carpetas_y_paquetes_del_frontend(self) -> None:
+        import json
+
+        for carpeta in ("aquality-web", "aquality-landing"):
+            paquete = json.loads((RAIZ / "frontend" / carpeta / "package.json").read_text())
+            assert paquete["name"] == carpeta
+            assert paquete["private"] is True
+
+    def test_valores_por_defecto_nuevos_y_antiguos_por_variable(self) -> None:
+        prod = (RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8")
+        assert "${POSTGRES_DB:-aquality}" in prod
+        assert "${POSTGRES_USER:-aquality_app}" in prod
+        assert "\nname: aquality\n" in prod  # volúmenes aquality_* sin cambios
+        dev = (RAIZ / "docker-compose.yml").read_text(encoding="utf-8")
+        assert "container_name: bm" not in dev
+        ejemplo = (RAIZ / ".env.example").read_text(encoding="utf-8")
+        assert "POSTGRES_DB=aquality" in ejemplo and "POSTGRES_USER=aquality_app" in ejemplo
+
+    def test_grafana_lee_credenciales_del_entorno(self) -> None:
+        for nombre in ("datasources.yaml", "postgres.yml"):
+            ds = (RAIZ / "grafana/provisioning/datasources" / nombre).read_text(encoding="utf-8")
+            assert "${POSTGRES_USER}" in ds and "${POSTGRES_DB}" in ds, nombre
+            assert "password: ${POSTGRES_PASSWORD}" in ds, nombre
+
+    def test_script_de_compatibilidad(self) -> None:
+        script = RAIZ / "scripts/compat_nombres.sh"
+        assert os.access(script, os.X_OK)
+        r = subprocess.run(["bash", "-n", str(script)], capture_output=True)
+        assert r.returncode == 0, r.stderr
+        guia = (RAIZ / "docs/operacion/GUIA_BACKUP_RESTORE.md").read_text(encoding="utf-8")
+        assert "5.5 Instalaciones y respaldos con los nombres antiguos" in guia
+
+    def test_claves_antiguas_del_navegador_se_migran(self) -> None:
+        compat = (RAIZ / "frontend/aquality-web/src/lib/clavesAntiguas.ts").read_text(encoding="utf-8")
+        for clave in ("theme", "alarm-acks", "map-store", "scenario-store"):
+            assert f'"aq-{clave}": "blue360-{clave}"' in compat, clave
+
+
+class TestLicencia:
+    def test_licencia_propietaria_en_espanol(self) -> None:
+        lic = (RAIZ / "LICENSE").read_text(encoding="utf-8")
+        for texto in ("Aquality S.A.S. (en constitución)", "NIT: [COMPLETAR AL CONSTITUIR]",
+                      "Razón social definitiva: [COMPLETAR AL CONSTITUIR]",
+                      "Todos los derechos reservados", "Ley 23 de 1982",
+                      "Decisión Andina 351 de 1993", "ingeniería inversa", "CONFIDENCIALIDAD",
+                      "ceder", "República de Colombia"):
+            assert texto in lic, texto
+        # Nunca se inventa un NIT ni se publica contacto
+        assert not re.search(r"\b\d{3}\.?\d{3}\.?\d{3}-\d\b", lic)
+        assert "@" not in lic
+
+    def test_avisos_de_terceros_sin_copyleft_fuerte_enlazado(self) -> None:
+        avisos = (RAIZ / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+        assert "Ninguna dependencia obliga a abrir el código" in avisos
+        for paquete in ("wntr", "reportlab", "maplibre-gl", "next", "echarts"):
+            assert f"| {paquete} |" in avisos, paquete
+        assert (RAIZ / "scripts/generar_avisos_terceros.py").exists()
+
+    @pytest.mark.parametrize("archivo", ["src/api/main.py", "src/core/celery_app.py",
+                                         "frontend/aquality-web/src/lib/api/client.ts"])
+    def test_encabezado_de_propiedad(self, archivo: str) -> None:
+        cabeza = (RAIZ / archivo).read_text(encoding="utf-8")[:300]
+        assert "Aquality S.A.S. (en constitución). Todos los derechos reservados." in cabeza

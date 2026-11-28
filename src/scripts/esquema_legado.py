@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Cadena SQL anterior a Alembic (F9), congelada en `sql/legacy/`.
 

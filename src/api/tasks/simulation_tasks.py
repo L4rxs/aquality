@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Tareas de simulación horaria y manual de las redes.
 
 Los nombres registrados en Celery (``tasks.simulation_tasks.*``) se conservan aunque

@@ -1,6 +1,6 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Módulo: Red Hidráulica (Nodos y Tuberías)
-Autor: BlueMetrics Agent [Fase 2A - Rutas Públicas]
 Fecha: 2025-01-15
 Versión: 2.0.0
 

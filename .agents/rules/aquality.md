@@ -23,6 +23,6 @@ Si algo de aquí choca con el plan, manda el plan.
   maestro organiza el trabajo por fases que tocan todo el repositorio.
 - "Diseño idéntico a epanet-js/Placemark" y el motor WASM: el producto tiene su propio
   diseño (`DESIGN.md`) y el cálculo hidráulico vive en el backend (plan §1.2).
-- Prefijo `[BLUE360]` en los logs y la marca Blue360/BlueMetrics: la marca única es
+- Prefijo `[AQUALITY]` en los logs y la marca Aquality/Aquality: la marca única es
   Aquality.
 - Límites de imagen de 80 MB con nginx: el frontend usa Next.js `standalone`.

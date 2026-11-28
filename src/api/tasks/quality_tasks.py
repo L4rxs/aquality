@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Fase 6B: Tarea Celery para Simulación de Calidad del Agua.
 Usa WNTR Quality para calcular Cloro Residual y Edad del Agua.

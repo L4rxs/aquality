@@ -1,6 +1,6 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════
-# BlueMetrics v9.3.0 — Rotación de Credenciales
+# Aquality v9.3.0 — Rotación de Credenciales
 # ═══════════════════════════════════════════════════════════════
 # Rota secretos de forma segura:
 #   - SECRET_KEY (JWT)
@@ -16,8 +16,8 @@ YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
 NC='\033[0m'
 
-INSTALL_DIR="/opt/bluemetrics"
-BACKUP_DIR="/var/backups/bluemetrics"
+INSTALL_DIR="${INSTALL_DIR:-/opt/aquality}"
+BACKUP_DIR="${BACKUP_DIR:-/var/backups/aquality}"
 
 log_info() { echo -e "${CYAN}[INFO]${NC} $1"; }
 log_ok() { echo -e "${GREEN}[OK]${NC} $1"; }

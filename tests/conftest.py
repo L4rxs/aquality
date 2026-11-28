@@ -1,7 +1,7 @@
 """
-conftest.py — Fixtures compartidas para tests de BlueMetrics Fase 7.5
+conftest.py — Fixtures compartidas para tests de Aquality Fase 7.5
 Ejecutar dentro del contenedor:
-    docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/ -v
+    docker compose exec -e PYTHONPATH=/app/src api python -m pytest tests/ -v
 """
 import sys, os
 # Inyecta /app/src al path para que pytest resuelva 'from api.core...' dentro de Docker

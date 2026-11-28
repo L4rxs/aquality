@@ -1,6 +1,6 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════
-# BlueMetrics v9.3.0 — Configuración de UFW
+# Aquality v9.3.0 — Configuración de UFW
 # ═══════════════════════════════════════════════════════════════
 # Configura UFW con política restrictiva:
 #   - Default: DENY ALL INCOMING

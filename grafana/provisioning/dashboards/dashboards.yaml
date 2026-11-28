@@ -1,11 +1,11 @@
 # =============================================================================
-# BlueMetrics - Grafana Dashboard Provisioning
+# Aquality - Grafana Dashboard Provisioning
 # =============================================================================
 
 apiVersion: 1
 
 providers:
-  - name: 'BlueMetrics Dashboards'
+  - name: 'Aquality Dashboards'
     orgId: 1
     folder: 'Operations'
     type: file
@@ -13,7 +13,7 @@ providers:
     editable: true
     options:
       path: /etc/grafana/provisioning/dashboards/general
-  - name: 'BlueMetrics BI'
+  - name: 'Aquality BI'
     orgId: 1
     folder: 'BI Self-Service'
     type: file

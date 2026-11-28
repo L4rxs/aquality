@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Pipeline de Calibración Automática - Fase 3B
 5 Etapas: Ingesta → Asignación Espacial → Agregación → WNTR → Validación MAE

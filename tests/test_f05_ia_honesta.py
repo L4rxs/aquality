@@ -356,7 +356,7 @@ class TestUmbralesDelMapa:
         assert client.get(f"/api/v1/red/umbrales-presion?red_id={red['id']}").status_code == 401
 
     def test_frontend_sin_umbrales_de_presion_fijos(self):
-        src = RAIZ / "frontend" / "blue360platform" / "src"
+        src = RAIZ / "frontend" / "aquality-web" / "src"
         hallazgos = []
         patron = re.compile(r"PRESION_(ALARMA|ADVERTENCIA)_MCA|\"presion_actual\"\]\s*,\s*\d")
         for f in list(src.rglob("*.ts")) + list(src.rglob("*.tsx")):

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Revisión base: el esquema de Aquality al empezar F9.
 
 Equivale exactamente a la cadena SQL anterior a Alembic (sql/legacy/:
@@ -43,4 +44,4 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """La base no se deshace: para volver atrás se restaura un respaldo (F7)."""
-    raise NotImplementedError("Para volver atrás, restaure un respaldo (docs/GUIA_BACKUP_RESTORE.md)")
+    raise NotImplementedError("Para volver atrás, restaure un respaldo (docs/operacion/GUIA_BACKUP_RESTORE.md)")

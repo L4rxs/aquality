@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 F12: simulación del plan de visita a la hora prevista (cola
 `simulacion_interactiva` por `task_routes`, límite en `LIMITES`).

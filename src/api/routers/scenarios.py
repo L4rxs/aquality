@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Fase 4A: Módulo de Escenarios Hidráulicos What-If
 Endpoints para crear, listar, simular y eliminar escenarios hipotéticos.
@@ -20,7 +21,6 @@ Roles:
     - Listar/Detalle: admin, gerencia, ingeniero
     - Eliminar: admin
 
-Autor: BlueMetrics Team
 Fecha: 2026-05
 Versión: 1.0.0
 """

@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════
-# BlueMetrics CI Pipeline — Integración Continua
+# Aquality CI Pipeline — Integración Continua
 # ═══════════════════════════════════════════════════════════════
 # Se ejecuta en cada Pull Request y merge a main
 # NO publica imágenes ni crea releases
@@ -24,7 +24,7 @@ jobs:
       postgres:
         image: postgis/postgis:15-3.3
         env:
-          POSTGRES_DB: bluemetrics_test
+          POSTGRES_DB: aquality_test
           POSTGRES_USER: testuser
           POSTGRES_PASSWORD: testpass
         ports:
@@ -72,7 +72,7 @@ jobs:
 
       - name: Inicializar esquema de pruebas (paso de arranque de producción, Alembic)
         env:
-          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/bluemetrics_test
+          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_test
           SECRET_KEY: test-secret-key-for-ci-only
           PYTHONPATH: src:.
           INP_DIR: ${{ github.workspace }}/epanet/modelos
@@ -80,7 +80,7 @@ jobs:
 
       - name: Worker Celery para /health y tareas
         env:
-          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/bluemetrics_test
+          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_test
           REDIS_URL: redis://localhost:6379/0
           SECRET_KEY: test-secret-key-for-ci-only
           PYTHONPATH: src:.
@@ -97,7 +97,7 @@ jobs:
       
       - name: Run pytest
         env:
-          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/bluemetrics_test
+          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_test
           REDIS_URL: redis://localhost:6379/0
           SECRET_KEY: test-secret-key-for-ci-only
           APP_ENV: test
@@ -132,22 +132,22 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
-          cache-dependency-path: frontend/blue360platform/package-lock.json
+          cache-dependency-path: frontend/aquality-web/package-lock.json
       
       - name: Install dependencies
-        working-directory: frontend/blue360platform
+        working-directory: frontend/aquality-web
         run: npm ci
       
       - name: Lint
-        working-directory: frontend/blue360platform
+        working-directory: frontend/aquality-web
         run: npm run lint
       
       - name: Build
-        working-directory: frontend/blue360platform
+        working-directory: frontend/aquality-web
         run: npm run build
       
       - name: Check bundle size
-        working-directory: frontend/blue360platform
+        working-directory: frontend/aquality-web
         run: |
           BUNDLE_SIZE=$(du -sk .next/static | cut -f1)
           echo "Static bundle: ${BUNDLE_SIZE}KB"
@@ -225,7 +225,7 @@ jobs:
             scripts/prueba_restauracion.sh "$(ls "$RUNNER_TEMP"/respaldos/aquality_*.tar.age)"
 
       # Paso 0 de F4 (hallazgo de F0.5): restauración EN SITIO sobre el
-      # despliegue real, siguiendo docs/GUIA_BACKUP_RESTORE.md 5.1 al pie de la
+      # despliegue real, siguiendo docs/operacion/GUIA_BACKUP_RESTORE.md 5.1 al pie de la
       # letra y SIN COMPOSE_FILE: con docker-compose.yml (desarrollo) en la
       # carpeta, los scripts deben usar el de producción. Un token emitido
       # antes debe quedar revocado (Redis se vacía) y el humo pasar otra vez.

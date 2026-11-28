@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 ================================================================================
-BlueMetrics - Script de Simulacion Hidraulica con WNTR
+Aquality - Script de Simulacion Hidraulica con WNTR
 ================================================================================
 MVP Base - Fase 0 "Core Digital Twin Local"
 

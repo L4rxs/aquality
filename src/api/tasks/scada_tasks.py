@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Fase 10.4 Sprint 4: Tarea Celery para simulación previa antes de operar válvula.
 
@@ -12,7 +13,6 @@ Pipeline de simulación previa:
 CRÍTICO: Esta tarea va al queue "simulacion_interactiva" (concurrency=1)
 porque usa WNTR que NO es thread-safe.
 
-Autor: BlueMetrics Team
 Fecha: 2026-05
 Versión: 1.0.0
 """

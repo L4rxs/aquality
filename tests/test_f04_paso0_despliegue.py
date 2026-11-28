@@ -119,7 +119,7 @@ class TestComposeDeLosScripts:
         assert "no tiene el servicio 'api'" in r.stderr
 
     def test_guia_y_cron_usan_produccion(self):
-        guia = (RAIZ / "docs" / "GUIA_BACKUP_RESTORE.md").read_text(encoding="utf-8")
+        guia = (RAIZ / "docs" / "operacion" / "GUIA_BACKUP_RESTORE.md").read_text(encoding="utf-8")
         assert "COMPOSE_FILE=docker-compose.prod.yml scripts/respaldo.sh" in guia
         seccion = guia[guia.index("### 5.1"):guia.index("### 5.2")]
         assert "export COMPOSE_FILE=docker-compose.prod.yml" in seccion
@@ -144,6 +144,6 @@ class TestBajas:
         assert "-c /tmp/restricciones-api.txt -r requirements-ml.txt" in etapa
 
     def test_panel_de_confianza_solo_en_mapa(self):
-        fuente = (RAIZ / "frontend" / "blue360platform" / "src" / "features" / "confianza"
+        fuente = (RAIZ / "frontend" / "aquality-web" / "src" / "features" / "confianza"
                   / "ConfianzaLegend.tsx").read_text(encoding="utf-8")
         assert "usePathname" in fuente and '"/mapa"' in fuente

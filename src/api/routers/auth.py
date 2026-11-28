@@ -1,12 +1,12 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Módulo: Autenticación (Login y Perfil)
-Autor: BlueMetrics Agent [Fase 2C - Auth Router]
 Fecha: 2025-01-15
 Versión: 2.0.0
 Dependencias: fastapi.security, pydantic, sqlalchemy, api.core.security
 
 Descripción:
-  Endpoints de autenticación JWT para BlueMetrics.
+  Endpoints de autenticación JWT para Aquality.
   
   Expone:
   - POST /api/v1/auth/login    → token de acceso (30 min) + refresh rotativo en cookie httpOnly

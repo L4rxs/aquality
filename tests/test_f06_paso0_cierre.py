@@ -29,7 +29,7 @@ from tests.auth_util import token_para
 RAIZ = Path(__file__).resolve().parents[1]
 INP_CERETE = RAIZ / "epanet" / "modelos" / "cerete" / "red_activa.inp"
 TUBO = "P_MATRIZ_02"
-FRONT = RAIZ / "frontend" / "blue360platform" / "src"
+FRONT = RAIZ / "frontend" / "aquality-web" / "src"
 
 
 def _copia(tmp_path):
@@ -174,7 +174,7 @@ class TestRestauracionProyecto:
         assert "describir_proyecto" in s
 
     def test_guia_documenta_compose_project_name_en_5_1(self):
-        g = (RAIZ / "docs" / "GUIA_BACKUP_RESTORE.md").read_text(encoding="utf-8")
+        g = (RAIZ / "docs" / "operacion" / "GUIA_BACKUP_RESTORE.md").read_text(encoding="utf-8")
         sec = g[g.index("### 5.1"):g.index("### 5.2")]
         assert "COMPOSE_PROJECT_NAME" in sec
         assert "docker compose ls" in sec

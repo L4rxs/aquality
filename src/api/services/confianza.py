@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Confianza hidráulica por nodo (Semana 2 — respuesta a MinVivienda).
 

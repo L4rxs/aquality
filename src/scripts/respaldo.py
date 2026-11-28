@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Aquality — Respaldos y restauración (F7): lo que corre dentro de la imagen `api`.
 
@@ -17,7 +18,7 @@ Subcomandos:
     la restauración no las confunda con un daño del respaldo.
 
 ``post-restauracion --respaldo NOMBRE``
-    Redis no se respalda (ver docs/GUIA_BACKUP_RESTORE.md, "Redis"). Las
+    Redis no se respalda (ver docs/operacion/GUIA_BACKUP_RESTORE.md, "Redis"). Las
     tareas que el respaldo dejó en cola o en curso no tienen mensaje en el
     Redis restaurado, así que nunca terminarían: se marcan ``error`` con un
     motivo explícito para que el usuario las vuelva a lanzar. También pasan a

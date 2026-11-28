@@ -1,6 +1,6 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════
-# BlueMetrics v9.3.0 — Instalación de Tailscale
+# Aquality v9.3.0 — Instalación de Tailscale
 # ═══════════════════════════════════════════════════════════════
 # Instala Tailscale VPN para acceso SSH seguro.
 # Después de instalar, SSH solo será accesible vía Tailscale.

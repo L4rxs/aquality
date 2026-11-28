@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 from api.deps import get_db

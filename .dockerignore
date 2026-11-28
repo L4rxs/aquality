@@ -48,7 +48,7 @@ docs/
 temp.*
 *.bak
 
-# Frontend: tiene su propia imagen (frontend/blue360platform/Dockerfile)
+# Frontend: tiene su propia imagen (frontend/aquality-web/Dockerfile)
 frontend/
 
 # Datos y artefactos que no van en la imagen del backend

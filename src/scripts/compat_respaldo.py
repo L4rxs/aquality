@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Compatibilidad de un respaldo con este código (F9). Lo usa `scripts/restore.sh`
 en el host, antes de tocar nada; solo usa la biblioteca estándar.

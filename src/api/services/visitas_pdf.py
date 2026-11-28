@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Hoja imprimible del plan de visita (F12), con ReportLab como el dictamen.
 

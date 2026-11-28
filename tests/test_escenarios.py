@@ -4,7 +4,7 @@ Fase 4C: Tests Automatizados — Módulo de Escenarios Hidráulicos What-If
 Cubre: router 4A (endpoints REST) + validaciones Pydantic
 
 Ejecutar:
-    docker exec -e PYTHONPATH=/app/src bm_app python -m pytest tests/test_escenarios.py -v --tb=short
+    docker compose exec -e PYTHONPATH=/app/src api python -m pytest tests/test_escenarios.py -v --tb=short
 
 Grupos de tests:
     TestAuthEscenarios       — Auth y permisos (401, 403)              [4 tests]

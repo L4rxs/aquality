@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Orquestación de auditorías (Semana 3): persistencia aislada del proyecto,
 ejecución del motor, hallazgos, huella y dictamen PDF.

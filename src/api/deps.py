@@ -1,6 +1,6 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Módulo: deps (Dependencias FastAPI)
-Autor: BlueMetrics Agent [Fase 2 - Migración SQLAlchemy]
 Fecha: 2025-01-15
 Versión: 2.0.0
 

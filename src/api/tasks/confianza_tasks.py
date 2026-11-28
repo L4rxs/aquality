@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Recalculo de confianza hidraulica por nodo (cola simulacion_batch: usa WNTR)."""
 import logging
 

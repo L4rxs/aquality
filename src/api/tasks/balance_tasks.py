@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Fase 6A: Tarea Celery para Balance Hídrico (IANC).
 Entrada = Reservorios/Tanks (ABS(demanda)).

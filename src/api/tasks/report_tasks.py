@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Reporte regulatorio semanal (IANC + calidad del agua) en PDF.
 

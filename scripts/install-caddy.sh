@@ -1,6 +1,6 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════
-# BlueMetrics v9.3.0 — Instalador de Caddy
+# Aquality v9.3.0 — Instalador de Caddy
 # ═══════════════════════════════════════════════════════════════
 # Instala Caddy como paquete del sistema (NO Docker).
 # Configura Caddyfile y servicio systemd.
@@ -174,7 +174,7 @@ case $DOMAIN_OPTION in
         log_ok "Dominio configurado: $DOMAIN (CA interna)"
         ;;
     2)
-        read -p "Ingresa el dominio (ej: bluemetrics.empresa.com): " DOMAIN
+        read -p "Ingresa el dominio (ej: aquality.empresa.com): " DOMAIN
         sed -i "s|^DOMAIN=.*|DOMAIN=$DOMAIN|" /etc/caddy/.env
         log_ok "Dominio configurado: $DOMAIN (Let's Encrypt)"
         ;;

@@ -1,6 +1,6 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Módulo: Tareas Celery de Telemetría IoT/SCADA
-Autor: BlueMetrics Agent [Fase 7B - Agregación, Fusión y Alertas]
 Fecha: 2026-05-14
 Versión: 7.0.0
 Dependencias: celery, sqlalchemy, api.core.database

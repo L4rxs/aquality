@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Fase 10.4 Sprint 4: Router de Tele-Control SCADA Bidireccional.
 
@@ -22,7 +23,6 @@ Seguridad:
     - Confirmación obligatoria (confirmar: true en body)
     - Simulación previa antes de cualquier ejecución
 
-Autor: BlueMetrics Team
 Fecha: 2026-05
 Versión: 1.0.0
 """

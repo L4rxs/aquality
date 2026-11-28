@@ -1,1 +1,1 @@
-# Paquete de tests automatizados BlueMetrics
+# Paquete de tests automatizados Aquality

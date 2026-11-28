@@ -30,7 +30,7 @@ from api.services import visitas as svc
 from api.services.estado_presion import estado_presion_red
 
 RAIZ = Path(__file__).resolve().parent.parent
-FRONT = RAIZ / "frontend" / "blue360platform" / "src"
+FRONT = RAIZ / "frontend" / "aquality-web" / "src"
 
 
 def _h(token):
@@ -83,7 +83,7 @@ class TestCapasMapa:
         assert codigo.count("...LIMITES_TESELAS") == 2
 
     def test_e2e_de_capas_existe(self):
-        e2e = (RAIZ / "frontend" / "blue360platform" / "e2e" / "capas-mapa.spec.ts").read_text(encoding="utf-8")
+        e2e = (RAIZ / "frontend" / "aquality-web" / "e2e" / "capas-mapa.spec.ts").read_text(encoding="utf-8")
         for pantalla in ("/mapa", "/watermain", "/calibracion", "/visitas"):
             assert pantalla in e2e
         assert "requestfailed" in e2e and "comprobarOrden" in e2e

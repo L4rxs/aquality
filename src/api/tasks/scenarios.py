@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Fase 4B: Task de Simulación de Escenarios Hidráulicos What-If.
 
@@ -17,7 +18,6 @@ Semáforo de colores:
     🟡 AMARILLO: -5 < delta ≤ 0  → Leve degradación, aceptable
     🔴 ROJO:     delta ≤ -5 mca  → Caída crítica, riesgo servicio
 
-Autor: BlueMetrics Team
 Fecha: 2026-05
 Versión: 1.0.0
 """

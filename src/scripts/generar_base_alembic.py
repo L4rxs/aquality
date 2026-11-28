@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Genera `alembic/sql/0001_esquema_base.sql`, el SQL de la revisión base de
 Alembic, a partir de una base creada con la cadena legada (F9).

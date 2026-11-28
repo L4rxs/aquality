@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import logging
 import psycopg2
 from src.core.config import get_database_url

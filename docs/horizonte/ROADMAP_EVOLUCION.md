@@ -5,7 +5,7 @@
 - **Última actualización:** 23-nov-2026, al cerrar la Semana 4 (rama `feat/semana4-alistamiento-piloto`). Lo que queda antes de la reunión es la **sección 0**.
 - **Plan post-piloto (fases F1–F19):** [`docs/proximos-pasos/PLAN_MAESTRO.md`](../proximos-pasos/PLAN_MAESTRO.md). Desde ahí se ejecuta el trabajo siguiente; este ROADMAP conserva el historial de las semanas 1–4.
 - **Guion de la demostración:** [`docs/piloto/GUION_DEMO_MINVIVIENDA.md`](../piloto/GUION_DEMO_MINVIVIENDA.md).
-- **Contexto:** [`docs/auditoria/AUDITORIA_AQUALITY_MINVIVIENDA_2026-11.md`](../auditoria/AUDITORIA_AQUALITY_MINVIVIENDA_2026-11.md).
+- **Contexto:** [`docs/archive/auditorias/AUDITORIA_AQUALITY_MINVIVIENDA_2026-11.md`](../auditoria/AUDITORIA_AQUALITY_MINVIVIENDA_2026-11.md).
 
 ## Estado de partida
 
@@ -40,7 +40,7 @@ Las pruebas de las cuatro semanas se corrieron **fuera de Docker**: Postgres 16 
 - El `init` aplica `sql/024_tareas_rastreadas.sql` (intentos, límite e inicio en `tareas_async`; `task_id` en `calibraciones` y `reportes_generados`).
 - Monitoreo opcional: `--profile monitoreo` con `FLOWER_BASIC_AUTH=usuario:clave` en `.env` levanta Flower en `127.0.0.1:5555` (túnel SSH). La interfaz pide la clave; `/metrics` (Prometheus) responde sin ella, por eso el puerto no sale de `127.0.0.1` ni pasa por Caddy.
 
-**Desde F7 (rama `fase/F07-respaldos-restauracion`) hay respaldo y restauración probados** (detalle en [`docs/GUIA_BACKUP_RESTORE.md`](../GUIA_BACKUP_RESTORE.md)):
+**Desde F7 (rama `fase/F07-respaldos-restauracion`) hay respaldo y restauración probados** (detalle en [`docs/operacion/GUIA_BACKUP_RESTORE.md`](../GUIA_BACKUP_RESTORE.md)):
 - `scripts/respaldo.sh` respalda en un solo archivo cifrado con age (`aquality_AAAAMMDDTHHMMSSZ.tar.age`) la base (`pg_dump -Fc`) y los volúmenes `epanet_modelos`, `epanet_calibrados`, `epanet_auditoria` y `reportes_pdf`, con un manifiesto de dictámenes (huella y SHA-256 del PDF), reportes y archivos. Destino `local:/ruta` o `s3://bucket/prefijo` (S3 o MinIO con `RESPALDO_S3_ENDPOINT`), retención por días con un mínimo de respaldos que nunca se borran. Se corre con cron desde el host; las variables `RESPALDO_*` y `AWS_*` van en el `.env`, solo con la clave **pública** age. `scripts/backup-to-s3.sh` se retiró.
 - `scripts/restore.sh` reemplaza la base y esos volúmenes, cierra con error explícito las tareas que el respaldo dejó abiertas, levanta el compose y verifica los SHA-256 y la verificación pública de cada dictamen. Necesita la clave **privada** age (`RESPALDO_AGE_IDENTIDAD`), que se guarda fuera del servidor.
 - **Redis no se respalda:** al restaurar se vacía, todos vuelven a iniciar sesión y las tareas en cola quedan en error con un motivo que pide relanzarlas (`tareas_async` es la fuente de verdad desde F3).
@@ -50,7 +50,7 @@ Las pruebas de las cuatro semanas se corrieron **fuera de Docker**: Postgres 16 
 **Desde F4 (rama `fase/F04-cierres-backend`) cambian el arranque, los puertos, la restauración y los cierres:**
 - **Arranque a la primera con volúmenes nuevos:** el healthcheck de `postgres` comprueba por TCP (`pg_isready -h 127.0.0.1`) y el `init` reintenta la conexión de forma acotada (`INIT_DB_INTENTOS`, 30 × `INIT_DB_PAUSA_S`, 2 s). Antes, en una máquina limpia, el `init` podía fallar con "Connection refused" (hallazgo de F0.5).
 - **Puertos configurables:** todos los puertos de diagnóstico se publican solo en `127.0.0.1` y se cambian en el `.env` (`PUERTO_REDIS` 6379, `PUERTO_API` 8000, `PUERTO_FRONTEND` 3002, `PUERTO_MARTIN` 3100, `PUERTO_GRAFANA` 3000, `PUERTO_UPTIME_KUMA` 3001, `PUERTO_FLOWER` 5555; Caddy sigue con `CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT`). **Postgres ya no se publica**; para un `psql` desde el host: `-f scripts/compose.postgres-host.yml` (`PUERTO_POSTGRES`).
-- **Restauración en sitio:** `respaldo.sh`, `restore.sh` y `prueba_restauracion.sh` usan siempre `docker-compose.prod.yml` con `-f`/`-p` explícitos (o `COMPOSE_FILE`/`COMPOSE_PROJECT_NAME`) y se niegan a correr con el compose de desarrollo. Procedimiento: [`docs/GUIA_BACKUP_RESTORE.md`](../GUIA_BACKUP_RESTORE.md) 5.1 (respaldo previo → restaurar → humo). CI la ejecuta en sitio además del simulacro.
+- **Restauración en sitio:** `respaldo.sh`, `restore.sh` y `prueba_restauracion.sh` usan siempre `docker-compose.prod.yml` con `-f`/`-p` explícitos (o `COMPOSE_FILE`/`COMPOSE_PROJECT_NAME`) y se niegan a correr con el compose de desarrollo. Procedimiento: [`docs/operacion/GUIA_BACKUP_RESTORE.md`](../GUIA_BACKUP_RESTORE.md) 5.1 (respaldo previo → restaurar → humo). CI la ejecuta en sitio además del simulacro.
 - **`worker-ml`:** las librerías de IA se instalan con lo que ya trae la imagen `api` como restricción (pandas 2.2.3 del núcleo, no 3.x).
 - **Uptime Kuma** usa el healthcheck de su imagen (antes salía siempre `unhealthy`).
 - **"Analizar un cierre" (`/watermain`) corre en el backend:** `POST /api/v1/escenarios/cierre` encola `analizar_cierre` en `simulacion_interactiva` (lo atiende `worker-sim-interactivo`), que busca las válvulas de aislamiento del modelo y simula la red completa con WNTR. Se retiraron `epanet-js`, el motor WASM y el endpoint de sincronización offline `/api/v1/sync`; no hay PWA.
@@ -124,7 +124,7 @@ Todo lo entregado en las semanas 1 y 2 se probó **en local**. Estas tres verifi
   ```
   *Hecho cuando:* `calibraciones` tiene `archivo_inp_candidato`, existen `confianza_nodo` y `mediciones_campo`, y cada red con bombas muestra filas `tipo='pump'`.
 - [ ] **V3. Verificar en navegador, contra el servidor Martin MVT real, la capa "Confianza del modelo (N0–N3)".**
-  En `/mapa`, con Martin (`bm_martin`) y el mapa base cargados, abrir Capas → "Confianza del modelo" y comprobar:
+  En `/mapa`, con Martin y el mapa base cargados, abrir Capas → "Confianza del modelo" y comprobar:
   - los círculos se dibujan sobre cada nodo de la red activa;
   - N0 aparece como contorno vacío y N3 con anillo;
   - los N3 con |Δ| > 2 mca llevan ▲ ámbar y los de |Δ| > 5 mca ■ rojo;

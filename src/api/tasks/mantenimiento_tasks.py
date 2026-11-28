@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Limpieza de tareas colgadas (F3, beat cada 5 min, cola general).
 

@@ -14,5 +14,5 @@ This workspace is powered by an extensive library of modular AI Skills.
 Your environment is connected to multiple MCP Servers (Postgres, Docker, Playwright, Fetch, Git, GitHub, Codebase Memory). Use them proactively to index code, run tests in Docker, execute SQL schemas, and search the web for recent documentation.
 
 ## Frontend Development Workflow Rules
-- **Fast Live Development (HMR)**: Whenever code in `frontend/blue360platform/src` is modified, do NOT execute full heavy Docker container image rebuilds (`docker compose up --build`). Instead, leverage live dev mode (`npm run dev`) or fast isolated reload so UI changes update instantly (~0.2s) in the browser without freezing the system or rebuilding Python/IA containers.
+- **Fast Live Development (HMR)**: Whenever code in `frontend/aquality-web/src` is modified, do NOT execute full heavy Docker container image rebuilds (`docker compose up --build`). Instead, leverage live dev mode (`npm run dev`) or fast isolated reload so UI changes update instantly (~0.2s) in the browser without freezing the system or rebuilding Python/IA containers.
 

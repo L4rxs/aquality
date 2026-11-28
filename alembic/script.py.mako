@@ -20,4 +20,4 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Las migraciones de Aquality solo avanzan; para volver atrás se restaura un respaldo (F7)."""
-    raise NotImplementedError("Para volver atrás, restaure un respaldo (docs/GUIA_BACKUP_RESTORE.md)")
+    raise NotImplementedError("Para volver atrás, restaure un respaldo (docs/operacion/GUIA_BACKUP_RESTORE.md)")

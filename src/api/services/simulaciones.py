@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 from typing import List, Dict, Optional
 from api.core.database import SessionLocal
 from sqlalchemy import text

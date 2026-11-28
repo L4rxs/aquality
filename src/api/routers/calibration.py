@@ -1,6 +1,6 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Módulo: Calibración Automática - Router REST (Fase 3A)
-Autor: BlueMetrics Agent [Fase 3A - Calibracion Router]
 Fecha: 2026-04-28
 Versión: 1.0.0
 

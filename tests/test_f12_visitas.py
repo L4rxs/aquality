@@ -627,7 +627,7 @@ class TestGuionYFrontend:
         assert "/calibracion" in guion[guion.index("## Paso 4"):guion.index("## Paso 5")]
 
     def test_pantallas_y_enlace(self):
-        fe = RAIZ / "frontend" / "blue360platform" / "src"
+        fe = RAIZ / "frontend" / "aquality-web" / "src"
         assert (fe / "app" / "(platform)" / "visitas" / "page.tsx").exists()
         publica = fe / "app" / "(publico)" / "visita" / "page.tsx"
         assert publica.exists()

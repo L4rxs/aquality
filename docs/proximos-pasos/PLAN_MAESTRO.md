@@ -72,7 +72,7 @@
 - **Archivos del frontend con fin de línea CRLF:** al editarlos se conserva CRLF. Revisa con `file ruta` antes de editar.
 - **Antes de cerrar una fase deben quedar en verde:**
   - `pytest tests/` completo;
-  - `npm run lint` y `npm run build` en `frontend/blue360platform`;
+  - `npm run lint`, `npm run build` y `npm run test` (Vitest) en `frontend/aquality-web`;
   - los E2E (`npx playwright test --trace off`, con `E2E_USER` y `E2E_PASSWORD` de una cuenta `ingeniero` local; nunca se escriben en el repositorio);
   - el hash de `epanet/modelos/*/red_activa.inp` igual antes y después.
 - **Si una fase cambia el despliegue**, actualiza también la sección 0 de `docs/horizonte/ROADMAP_EVOLUCION.md`.
@@ -197,7 +197,7 @@ Cada fase indica: **Objetivo**, **Por qué** (hallazgo de la auditoría), **Alca
 **Por qué:** `docker-compose.prod.yml` no levanta hoy una plataforma funcional.
 
 **Alcance:**
-- **`Dockerfile.prod:79`:** copia `/frontend-build/dist`, que no existe (Next 16 con `output: "standalone"` genera `.next/standalone`). Hay que quitar la etapa del frontend de la imagen de la API: el frontend ya tiene su propio `frontend/blue360platform/Dockerfile`.
+- **`Dockerfile.prod:79`:** copia `/frontend-build/dist`, que no existe (Next 16 con `output: "standalone"` genera `.next/standalone`). Hay que quitar la etapa del frontend de la imagen de la API: el frontend ya tiene su propio `frontend/blue360platform/Dockerfile` (hoy `frontend/aquality-web/Dockerfile`).
 - **Dependencias separadas:** `requirements-core.txt` (API), `requirements-sim.txt` (WNTR, networkx, pyproj, reportlab), `requirements-ml.txt` (IA) y `requirements-dev.txt` (pytest, httpx). `requirements.txt` queda como agregador para desarrollo.
 - **Imágenes:**
   - `api`: sin PyTorch;
@@ -319,7 +319,7 @@ Y la imagen de la API pesa menos de 1 GB.
 **Alcance:**
 - respaldo de la base y de los volúmenes `epanet_modelos`, `epanet_calibrados`, `epanet_auditoria` y `reportes_pdf`;
 - destino configurable (S3 o MinIO o disco local), con retención y cifrado;
-- `scripts/restore.sh` y un procedimiento probado en `docs/GUIA_BACKUP_RESTORE.md`;
+- `scripts/restore.sh` y un procedimiento probado en `docs/operacion/GUIA_BACKUP_RESTORE.md`;
 - un job de CI o un script que restaura en un entorno limpio y verifica los hashes de dictámenes y reportes.
 
 **Hecho cuando:** una restauración en una máquina limpia reproduce un dictamen con la misma huella SHA-256 y su verificación pública responde.
@@ -754,7 +754,7 @@ Revisar la licencia para el caso SaaS.
   - juego de capturas de alta calidad de cada módulo;
   - video corto de demostración (ya existe un script de grabación en el frontend);
   - guía breve de uso del logo y la marca;
-  - alinear `frontend/bluemetrics-landing/` (la página de presentación) con la marca y el lenguaje nuevos;
+  - alinear `frontend/aquality-landing/` (la página de presentación) con la marca y el lenguaje nuevos;
   - **README de raíz final con logo, capturas y video**.
 
   Las capturas con mapa base real se toman en el PC del usuario o en un entorno con acceso a CARTO.
@@ -997,14 +997,14 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
     - Retención por la fecha del nombre (`RESPALDO_RETENCION_DIAS`, 30) conservando siempre los `RESPALDO_RETENCION_MINIMA` (3) más recientes; con Object Lock el borrado fallido solo avisa. `RESPALDO_AVISO_URL` para un monitor *push* de Uptime Kuma.
     - Lee del `.env` solo `RESPALDO_*` y `AWS_*`, sin ejecutarlo; el entorno manda.
   - **`scripts/restore.sh`:** comprueba el `.sha256` y `SHA256SUMS`, descifra (`RESPALDO_AGE_IDENTIDAD`), rechaza un respaldo con migraciones que el código no conoce (salvo `--forzar`), detiene todo menos postgres y redis, borra y recrea la base y corre `pg_restore --no-owner --no-privileges --single-transaction`, vacía Redis, vacía y extrae los cuatro volúmenes, cierra las tareas abiertas, levanta el compose (el `init` aplica migraciones más nuevas) y verifica: SHA-256 de cada dictamen, reporte y archivo contra el manifiesto, conteos que no bajan y la verificación pública de cada dictamen. Pide escribir RESTAURAR salvo `--si`; `--sin-arrancar` se detiene antes de levantar.
-  - **Decisión sobre Redis** (documentada en `docs/GUIA_BACKUP_RESTORE.md`, sección 2): **no se respalda y la restauración lo vacía.**
+  - **Decisión sobre Redis** (documentada en `docs/operacion/GUIA_BACKUP_RESTORE.md`, sección 2): **no se respalda y la restauración lo vacía.**
     - Las sesiones, los bloqueos de login y los contadores son efímeros. Restaurarlos reviviría sesiones revocadas: después de restaurar todos vuelven a iniciar sesión.
     - Las tareas encoladas no son efímeras, pero desde F3 cada tarea pedida por un usuario está en `tareas_async` antes de llegar a Redis. `python -m scripts.respaldo post-restauracion` las pasa de `PENDIENTE`/`IN_PROGRESS` a `FAILED` con "Restauración del respaldo …: la tarea estaba en cola o en curso … vuelva a lanzarla", y en cascada el run, la calibración o el escenario. Queda en `bitacora_accesos` (`restauracion_respaldo`).
     - No se reencola: el AOF y el `pg_dump` no son simultáneos, `tareas_async` no guarda los argumentos y relanzar a ciegas una calibración vieja es peor que avisar. Las tareas del *beat* se reprograman solas.
   - **`src/scripts/respaldo.py`** (dentro de la imagen `api`): `manifiesto`, `verificar` (con `--manifiesto` y `--url-api`) y `post-restauracion`, con SQLAlchemy Core y `text()`.
   - **`scripts/prueba_restauracion.sh`** + `scripts/compose.prueba-restauracion.yml`: restaura en un proyecto de compose aparte con volúmenes nuevos (sin puertos en `127.0.0.1`, Caddy en 8080/8443), se niega si el proyecto ya tiene volúmenes, comprueba **por Caddy** la verificación pública de cada dictamen y, con `HUMO_USUARIO`/`HUMO_PASSWORD`, corre el humo sobre lo restaurado. Se agregó al job de producción de CI: humo → respaldo cifrado → simulacro con humo.
   - **Hallazgo de F3 corregido:** `limpiar()` acepta `ambito` (`tareas_async`, `audit_runs` y `calibraciones` por id); el *beat* la llama sin él y limpia todo. Los 7 llamados de los tests pasan solo sus ids. La fixture `filas_ajenas` crea en cada test de `TestLimpieza` y `TestWorkerCaidoAMitadDeAuditoria` una tarea, un run, su proyecto y una calibración abiertos y viejos (30 días), y al terminar falla si alguno cambió. Se agregaron `test_fila_ajena_abierta_sigue_intacta` (reloj a +1 año) y `test_sin_ambito_limpia_todo_lo_vencido` (la limpieza global, dentro de una transacción que se deshace).
-  - Se retiró `scripts/backup-to-s3.sh`. README, `RUNBOOK_INCIDENTES.md` (sección 6) y `.env.example` apuntan a los scripts nuevos. `docs/GUIA_BACKUP_RESTORE.md` se reescribió con el procedimiento probado; se quitaron los contactos de soporte inventados.
+  - Se retiró `scripts/backup-to-s3.sh`. README, `RUNBOOK_INCIDENTES.md` (sección 6) y `.env.example` apuntan a los scripts nuevos. `docs/operacion/GUIA_BACKUP_RESTORE.md` se reescribió con el procedimiento probado; se quitaron los contactos de soporte inventados.
   - **Tests:** `tests/test_f07_respaldos.py` (26): sintaxis y permisos de los scripts, sin `bmuser`, carpetas iguales en bash, Python y el compose, override sin puertos, CI, validación de la configuración, lectura segura del `.env`, manifiesto, verificación (PDF alterado, dictamen o archivo faltante, problema previo del origen, verificación pública) y post-restauración sin tocar filas ajenas.
 - Verificación:
   - pytest 351/351 (2 *skips* previos por rutas `/app/...` de calibración), local con Postgres 16 + PostGIS en 5433, Redis y un worker Celery. `tests/test_f03_celery_robusto.py` 31/31, incluidas las dos pruebas con worker real. E2E 12/12 local (`next start` + uvicorn) **sin reintentos** (`--retries=0`), con una cuenta `ingeniero` local (credenciales solo en el entorno). `npm run lint` (0 errores; el aviso previo de `scripts/record-investor-demo.ts`) y `npm run build` OK; el frontend no cambió. `red_activa.inp` intacto (sha256 de las 5 redes igual antes y después).

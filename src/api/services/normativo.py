@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 ServicioNormativo (F5): el único lector de `audit_rules`.
 

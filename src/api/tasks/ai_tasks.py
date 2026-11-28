@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Aquality — Tareas de inteligencia artificial (perfil `ml`).
 

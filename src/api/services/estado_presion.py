@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Estado de presión de una red según la última simulación (paso 0 de F9).
 

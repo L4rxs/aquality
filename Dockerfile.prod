@@ -10,7 +10,7 @@
 #              Opcional: solo se usa con el perfil `ml` del compose.
 #
 # El frontend NO va aquí: tiene su propia imagen en
-# frontend/blue360platform/Dockerfile (Next.js standalone).
+# frontend/aquality-web/Dockerfile (Next.js standalone).
 #
 #   docker build -f Dockerfile.prod --target api       -t aquality-api .
 #   docker build -f Dockerfile.prod --target worker-ml -t aquality-worker-ml .
