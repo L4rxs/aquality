@@ -30,7 +30,7 @@ Ninguna dependencia obliga a abrir el código de Aquality:
 |---|---|---|---|
 | PostgreSQL | `postgis/postgis:15-3.3` | PostgreSQL License | |
 | PostGIS | `postgis/postgis:15-3.3` | GPL-2.0-or-later | Extensión dentro del servidor de base de datos, sin modificar. Al distribuir la imagen (por ejemplo, el paquete fuera de línea de F20) se acompaña de su aviso y del enlace al código fuente. |
-| Redis | `redis:7-alpine` | BSD-3-Clause hasta 7.2; RSALv2/SSPLv1 desde 7.4 | La etiqueta `7-alpine` puede resolver a 7.4 o superior. RSALv2 permite usarlo como parte de un producto, pero prohíbe ofrecer Redis como servicio gestionado. Recomendación para F20/F23: fijar `redis:7.2-alpine` por digest o pasar a Valkey (BSD). |
+| Redis | `redis:7.2-alpine` | BSD-3-Clause hasta 7.2; RSALv2/SSPLv1 desde 7.4 | Desde F10a la etiqueta está fijada en la serie 7.2 (BSD) en los compose y en el CI; `7-alpine` podía resolver a 7.4 o superior. Pendiente para F20/F23: fijarla por digest o pasar a Valkey (BSD). |
 | Martin | `maplibre/martin:v0.8.0` | MIT / Apache-2.0 | |
 | Caddy | `caddy:2.8-alpine` | Apache-2.0 | |
 | Grafana | `grafana/grafana:10.2.0` | AGPL-3.0 | Programa aparte y sin modificar; solo se le entregan archivos de configuración y tableros. Si se modifica Grafana o se ofrece a terceros por red, aplican sus obligaciones. Alternativa si se quiere evitar: quitar el servicio (es opcional). |

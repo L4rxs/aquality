@@ -14,20 +14,18 @@ GET  /auditoria/reglas  ·  PUT /auditoria/reglas/{codigo}
 GET  /auditoria/verificar/{huella}           verificación pública del dictamen (QR)
 """
 
-import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core import bitacora
 from api.core.problemas import problema
 from api.core.security import require_role
 from api.deps import get_db
-from api.services.auditoria import ingesta, servicio
+from api.schemas.auditoria import EmpalmesIn, ReglaIn
+from api.services.auditoria import ingesta, proyectos, servicio
 from api.services.normativo import ServicioNormativo
 
 router = APIRouter(prefix="/auditoria", tags=["Auditoría de proyectos"])
@@ -47,7 +45,7 @@ async def _leer(file: UploadFile) -> bytes:
     return await file.read()
 
 
-@router.post("/diagnostico")
+@router.post("/diagnostico", response_model=None)
 async def diagnostico(
     tipo: str = Form(...),
     crs: str | None = Form(None),
@@ -56,7 +54,7 @@ async def diagnostico(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
+) -> dict[str, Any] | JSONResponse:
     """Saneamiento topológico, CRS y empalmes EN MEMORIA. No guarda nada."""
     contenido = await _leer(file)
     try:
@@ -74,7 +72,7 @@ async def diagnostico(
     }
 
 
-@router.post("/proyectos", status_code=201)
+@router.post("/proyectos", status_code=201, response_model=None)
 async def crear_proyecto(
     nombre: str = Form(..., min_length=3, max_length=200),
     tipo: str = Form(...),
@@ -87,7 +85,7 @@ async def crear_proyecto(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
+) -> dict[str, Any] | JSONResponse:
     """
     Valida en memoria; si hay errores bloqueantes responde 422 con el
     diagnóstico y NO persiste nada. Si no, guarda el proyecto aislado.
@@ -127,138 +125,39 @@ async def crear_proyecto(
     return {"id": pid, "crs": a["crs"], "diagnostico": a["diagnostico"], "empalmes": a["empalmes"]}
 
 
-def _proyecto(db: Session, pid: int) -> dict:
-    row = db.execute(text("SELECT * FROM audit_projects WHERE id = :i"), {"i": pid}).mappings().first()
-    if not row:
-        raise HTTPException(status_code=404, detail="Proyecto de auditoría no encontrado")
-    return dict(row)
+@router.get("/proyectos", response_model=None)
+def listar_proyectos(
+    db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
+) -> dict[str, Any]:
+    """Proyectos, el más reciente primero, con el estado de su última auditoría."""
+    return proyectos.listar(db)
 
 
-def _run_publico(run: dict) -> dict:
-    out = {
-        k: run[k]
-        for k in (
-            "id",
-            "estado",
-            "veredicto",
-            "huella_sha256",
-            "pdf_sha256",
-            "modo_hidraulico",
-            "escenarios",
-            "resumen",
-            "error",
-        )
-    }
-    out["iniciado_en"] = run["iniciado_en"].isoformat() if run.get("iniciado_en") else None
-    out["completado_en"] = run["completado_en"].isoformat() if run.get("completado_en") else None
-    return out
-
-
-@router.get("/proyectos")
-def listar_proyectos(db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))):
-    rows = (
-        db.execute(
-            text("""
-        SELECT p.id, p.nombre, p.tipo, p.estado, p.target_municipio_id, m.nombre AS red_existente,
-               p.n_nodos, p.n_tuberias, p.crs_origen, p.creado_en,
-               r.id AS run_id, r.estado AS run_estado, r.veredicto
-        FROM audit_projects p
-        LEFT JOIN municipios m ON m.id = p.target_municipio_id
-        LEFT JOIN LATERAL (SELECT id, estado, veredicto FROM audit_runs WHERE project_id = p.id
-                           ORDER BY iniciado_en DESC LIMIT 1) r ON true
-        ORDER BY p.creado_en DESC
-    """)
-        )
-        .mappings()
-        .all()
-    )
-    return {"proyectos": [{**dict(r), "creado_en": r["creado_en"].isoformat()} for r in rows]}
-
-
-@router.get("/proyectos/{pid}")
+@router.get("/proyectos/{pid}", response_model=None)
 def detalle_proyecto(
     pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
-):
-    p = _proyecto(db, pid)
-    run = (
-        db.execute(
-            text("""
-        SELECT * FROM audit_runs WHERE project_id = :i ORDER BY iniciado_en DESC LIMIT 1
-    """),
-            {"i": pid},
-        )
-        .mappings()
-        .first()
-    )
-    red = None
-    if p["target_municipio_id"]:
-        red = db.execute(text("SELECT nombre FROM municipios WHERE id = :m"), {"m": p["target_municipio_id"]}).scalar()
-    p.pop("archivo_ruta", None)
-    p["creado_en"] = p["creado_en"].isoformat()
-    p["red_existente"] = red
-    p["ultima_auditoria"] = _run_publico(dict(run)) if run else None
-    return p
+) -> dict[str, Any]:
+    """Detalle del proyecto: GeoJSON, diagnóstico, empalmes y última auditoría."""
+    return proyectos.detalle(db, pid)
 
 
-class EmpalmesIn(BaseModel):
-    confirmados: list[str] = Field(..., description="IDs de nodos del proyecto cuyo empalme se confirma")
-
-
-@router.put("/proyectos/{pid}/empalmes")
+@router.put("/proyectos/{pid}/empalmes", response_model=None)
 def confirmar_empalmes(
     pid: int, body: EmpalmesIn, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_EDICION))
-):
-    p = _proyecto(db, pid)
-    disponibles = {e["nodo_proyecto"] for e in p["empalmes"]}
-    desconocidos = set(body.confirmados) - disponibles
-    if desconocidos:
-        raise HTTPException(status_code=422, detail=f"No son empalmes detectados: {sorted(desconocidos)}")
-    empalmes = [{**e, "confirmado": e["nodo_proyecto"] in set(body.confirmados)} for e in p["empalmes"]]
-    db.execute(
-        text("UPDATE audit_projects SET empalmes = CAST(:e AS jsonb) WHERE id = :i"),
-        {"e": json.dumps(empalmes), "i": pid},
-    )
-    db.commit()
-    return {"id": pid, "empalmes": empalmes}
+) -> dict[str, Any]:
+    """Confirma los empalmes del proyecto con la red existente (422 si alguno no fue detectado)."""
+    return proyectos.confirmar_empalmes(db, pid, body.confirmados)
 
 
-@router.post("/proyectos/{pid}/ejecutar", status_code=202)
-def ejecutar(pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_EDICION))):
-    from core.tareas import encolar
-
-    p = _proyecto(db, pid)
-    if p["estado"] == "auditando":
-        raise HTTPException(status_code=409, detail="Ya hay una auditoría en curso para este proyecto")
-    if p["tipo"] == "ampliacion" and not any(e.get("confirmado") for e in p["empalmes"]):
-        raise HTTPException(status_code=422, detail="Confirme al menos un empalme con la red existente")
-    run_id = db.execute(
-        text("""
-        INSERT INTO audit_runs (project_id, estado, iniciado_por) VALUES (:p, 'pendiente', :u) RETURNING id
-    """),
-        {"p": pid, "u": current_user["id"]},
-    ).scalar_one()
-
-    def _vincular(task_id: str) -> None:
-        db.execute(text("UPDATE audit_runs SET task_id = :t WHERE id = :i"), {"t": task_id, "i": run_id})
-
-    # F3: el run, su task_id y el registro en tareas_async se confirman juntos
-    # antes de enviar la tarea (la limpieza los encuentra si el worker muere).
-    try:
-        task_id = encolar(
-            db,
-            "api.tasks.auditoria_tasks.ejecutar_auditoria_task",
-            tipo="auditoria",
-            referencia_id=run_id,
-            municipio_id=p.get("target_municipio_id"),
-            args=[run_id],
-            antes_de_enviar=_vincular,
-        )
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail="No se pudo encolar la auditoría; intente de nuevo") from exc
-    return {"project_id": pid, "run_id": run_id, "task_id": task_id}
+@router.post("/proyectos/{pid}/ejecutar", status_code=202, response_model=None)
+def ejecutar(
+    pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_EDICION))
+) -> dict[str, Any]:
+    """Encola la auditoría normativa en la cola `auditoria` (409 si ya hay una en curso)."""
+    return proyectos.encolar_ejecucion(db, pid, current_user["id"])
 
 
-@router.get("/proyectos/{pid}/auditorias/{run_id}")
+@router.get("/proyectos/{pid}/auditorias/{run_id}", response_model=None)
 def resultado(
     pid: int,
     run_id: int,
@@ -266,155 +165,56 @@ def resultado(
     escenario: str | None = Query(None),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
-):
-    run = (
-        db.execute(text("SELECT * FROM audit_runs WHERE id = :r AND project_id = :p"), {"r": run_id, "p": pid})
-        .mappings()
-        .first()
-    )
-    if not run:
-        raise HTTPException(status_code=404, detail="Auditoría no encontrada")
-    filtro = ""
-    params: dict[str, Any] = {"r": run_id}
-    if severidad:
-        filtro += " AND severidad = :s"
-        params["s"] = severidad
-    if escenario:
-        filtro += " AND escenario = :e"
-        params["e"] = escenario
-    hall = (
-        db.execute(
-            text(f"""
-        SELECT escenario, regla_codigo, articulo, severidad, elemento_tipo, elemento_id,
-               valor, limite, unidad, hora, mensaje, lon, lat
-        FROM audit_findings WHERE run_id = :r {filtro}
-        ORDER BY CASE severidad WHEN 'incumple' THEN 0 WHEN 'advertencia' THEN 1 ELSE 2 END, escenario, elemento_id
-    """),
-            params,
-        )
-        .mappings()
-        .all()
-    )
-    f = lambda v: float(v) if v is not None else None  # noqa: E731
-    return {
-        **_run_publico(dict(run)),
-        "hallazgos": [
-            {**dict(h), "valor": f(h["valor"]), "limite": f(h["limite"]), "hora": f(h["hora"])} for h in hall
-        ],
-    }
+) -> dict[str, Any]:
+    """Resultado de una auditoría con sus hallazgos, filtrables por severidad y escenario."""
+    return proyectos.resultado(db, pid, run_id, severidad, escenario)
 
 
 @router.get("/proyectos/{pid}/dictamen.pdf")
-def dictamen_pdf(pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))):
-    _proyecto(db, pid)  # 404 si el proyecto no existe
-    run = db.execute(
-        text("""
-        SELECT id, pdf_ruta, pdf_sha256, huella_sha256 FROM audit_runs
-        WHERE project_id = :p AND estado = 'completado' ORDER BY completado_en DESC LIMIT 1
-    """),
-        {"p": pid},
-    ).fetchone()
-    if not run or not run[1]:
-        raise HTTPException(status_code=404, detail="El proyecto aún no tiene un dictamen generado")
+def dictamen_pdf(
+    pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
+) -> FileResponse:
+    """Último dictamen del proyecto en PDF, con su SHA-256 y su huella en las cabeceras."""
+    d = proyectos.dictamen(db, pid)
     return FileResponse(
-        run[1],
+        d["ruta"],
         media_type="application/pdf",
-        filename=f"dictamen_auditoria_{pid}_run{run[0]}.pdf",
-        headers={"X-Content-SHA256": run[2], "X-Huella-SHA256": run[3]},
+        filename=d["nombre"],
+        headers={"X-Content-SHA256": d["pdf_sha256"], "X-Huella-SHA256": d["huella_sha256"]},
     )
 
 
-@router.get("/reglas")
-def listar_reglas(db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))):
+@router.get("/reglas", response_model=None)
+def listar_reglas(
+    db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
+) -> dict[str, Any]:
     """Todas las reglas, incluidas las operativas (escenarios y telecontrol, F5)."""
     return {"reglas": list(ServicioNormativo(db).reglas().values())}
 
 
-class ReglaIn(BaseModel):
-    valor_min: float | None = None
-    valor_max: float | None = None
-    estado_confirmacion: str = Field(..., pattern="^(confirmado|pendiente_revision_ingeniero)$")
-    articulo: str | None = Field(None, max_length=60)
-    nota: str | None = Field(None, max_length=1000)
-    activo: bool = True
-
-
-@router.put("/reglas/{codigo}")
+@router.put("/reglas/{codigo}", response_model=None)
 def actualizar_regla(
     codigo: str,
     body: ReglaIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
+) -> Any:
     """Ajuste de umbrales por un ingeniero; cada cambio sube la versión de la regla."""
-    if body.valor_min is not None and body.valor_max is not None and body.valor_min > body.valor_max:
-        raise HTTPException(status_code=422, detail="valor_min no puede ser mayor que valor_max")
-    if (
-        body.estado_confirmacion == "confirmado"
-        and body.valor_min is None
-        and body.valor_max is None
-        and codigo != "CONTINUIDAD_TANQUES"
-    ):
-        raise HTTPException(status_code=422, detail="No se puede confirmar una regla sin valor")
-    for v in (body.valor_min, body.valor_max):
-        if v is not None and v < 0:
-            raise HTTPException(status_code=422, detail="Los umbrales no pueden ser negativos")
-    row = db.execute(
-        text("""
-        UPDATE audit_rules SET valor_min = :vmin, valor_max = :vmax, estado_confirmacion = :est,
-               articulo = COALESCE(:art, articulo), nota = COALESCE(:nota, nota), activo = :act,
-               version = version + 1, actualizado_por = :u, actualizado_en = NOW()
-        WHERE codigo = :c RETURNING codigo, version
-    """),
-        {
-            "vmin": body.valor_min,
-            "vmax": body.valor_max,
-            "est": body.estado_confirmacion,
-            "art": body.articulo,
-            "nota": body.nota,
-            "act": body.activo,
-            "u": current_user["id"],
-            "c": codigo,
-        },
-    ).fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail="Regla no encontrada")
-    db.commit()
+    version = proyectos.actualizar_regla(db, codigo, body, current_user["id"])
     bitacora.registrar(
         bitacora.REGLA_EDITADA,
         request=request,
         usuario=current_user,
-        detalle={"codigo": codigo, "version": row[1], **body.model_dump()},
+        detalle={"codigo": codigo, "version": version, **body.model_dump()},
     )
     return ServicioNormativo(db).reglas()[codigo]
 
 
-@router.get("/verificar/{huella}")
-def verificar(huella: str, db: Session = Depends(get_db)):
+@router.get("/verificar/{huella}", response_model=None)
+def verificar(huella: str, db: Session = Depends(get_db)) -> dict[str, Any]:
     """
     Verificación pública del dictamen (destino del QR). Solo confirma
     autenticidad: proyecto, veredicto, fecha y SHA-256 del PDF. Sin datos de la red.
     """
-    if len(huella) != 64 or any(c not in "0123456789abcdef" for c in huella.lower()):
-        raise HTTPException(status_code=400, detail="Huella inválida")
-    row = db.execute(
-        text("""
-        SELECT r.id, r.veredicto, r.completado_en, r.pdf_sha256, p.nombre, p.archivo_sha256
-        FROM audit_runs r JOIN audit_projects p ON p.id = r.project_id
-        WHERE r.huella_sha256 = :h AND r.estado = 'completado'
-    """),
-        {"h": huella.lower()},
-    ).fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail="No existe un dictamen con esa huella")
-    return {
-        "valido": True,
-        "auditoria_id": row[0],
-        "proyecto": row[4],
-        "veredicto": row[1],
-        "emitido_en": row[2].isoformat() if row[2] else None,
-        "pdf_sha256": row[3],
-        "archivo_auditado_sha256": row[5],
-        "huella_sha256": huella.lower(),
-    }
+    return proyectos.verificar(db, huella)

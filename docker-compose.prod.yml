@@ -123,7 +123,7 @@ services:
 
   # ── REDIS (broker y resultados de Celery) ───────────────────
   redis:
-    image: redis:7-alpine
+    image: redis:7.2-alpine
     restart: always
     command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
     volumes:

@@ -1,0 +1,297 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
+"""Consultas de la red hidráulica: nodos, tuberías, series y modelo activo (F10a).
+
+Antes vivía en ``api/routers/red.py``. Aquí quedan las consultas GeoJSON (con
+la confianza N0–N3 de cada nodo), la serie simulada de un nodo, el estado
+inicial real de válvulas y bombas leído del ``.inp`` activo (la base no lo
+guarda y nunca se inventa) y la ruta del modelo para descargarlo.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+from pathlib import Path
+from typing import Any
+
+import wntr
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from api.core.errores import ErrorDeDominio
+
+logger = logging.getLogger(__name__)
+
+# Raíz del repositorio (o /app en la imagen): src/api/services/ → tres niveles arriba
+RAIZ = Path(__file__).resolve().parent.parent.parent.parent
+TIPOS_ENLACE = {"pipe", "valve", "pump"}
+
+
+def _num(v: Any) -> float | None:
+    """NUMERIC → float conservando 0.0 (antes `if v` convertía 0 en None)."""
+    return float(v) if v is not None else None
+
+
+def ruta_modelo(codigo_red: str) -> Path:
+    """``epanet/modelos/<codigo>/red_activa.inp`` (la carpeta es el código, nunca el nombre visible)."""
+    return RAIZ / "epanet" / "modelos" / codigo_red / "red_activa.inp"
+
+
+def exigir_red(db: Session, red_id: int, mensaje: str = "Red no encontrada") -> None:
+    """404 con ``mensaje`` si la red no existe."""
+    if not db.execute(text("SELECT 1 FROM municipios WHERE id = :id"), {"id": red_id}).first():
+        raise ErrorDeDominio(404, mensaje)
+
+
+def niveles_de_confianza(niveles: str) -> list[int]:
+    """Lista "0,1,2" → [0, 1, 2]; 400 si no son enteros entre 0 y 3."""
+    try:
+        lista = sorted({int(x) for x in niveles.split(",") if x.strip()})
+    except ValueError as exc:
+        raise ErrorDeDominio(400, "niveles debe ser una lista de enteros 0-3") from exc
+    if any(n < 0 or n > 3 for n in lista):
+        raise ErrorDeDominio(400, "niveles debe estar entre 0 y 3")
+    return lista
+
+
+def nodos(db: Session, red_id: int | None, niveles: str | None, limit: int, offset: int) -> dict[str, Any]:
+    """Nodos activos en GeoJSON con su confianza hidráulica (Semana 2)."""
+    consulta = """
+        SELECT
+            n.id, n.municipio_id, n.tipo, n.elevacion, n.demanda_base,
+            ST_X(ST_Centroid(n.geom)) as longitud,
+            ST_Y(ST_Centroid(n.geom)) as latitud,
+            ST_AsGeoJSON(n.geom)::json as geometry,
+            m.nombre as municipio,
+            c.nivel, c.nivel_confianza, c.presion_min_estimada, c.presion_max_estimada,
+            c.presion_referencia, c.hora_referencia, c.ultima_validacion, c.delta_mca,
+            c.actualizado_en AS confianza_actualizada
+        FROM nodos n
+        LEFT JOIN municipios m ON n.municipio_id = m.id
+        LEFT JOIN confianza_nodo c ON c.municipio_id = n.municipio_id AND c.nodo_id = n.id
+        WHERE n.activo = true
+    """
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    if red_id:
+        consulta += " AND n.municipio_id = :mid"
+        params["mid"] = red_id
+    if niveles:
+        consulta += " AND COALESCE(c.nivel, 0) = ANY(:niveles)"
+        params["niveles"] = niveles_de_confianza(niveles)
+    consulta += " ORDER BY n.id LIMIT :limit OFFSET :offset"
+
+    features = []
+    for row in db.execute(text(consulta), params).fetchall():
+        calculada = row.nivel is not None
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": row.geometry if row.geometry else None,
+                "properties": {
+                    "id": row.id,
+                    "municipio_id": row.municipio_id,
+                    "tipo": row.tipo,
+                    "elevacion": _num(row.elevacion),
+                    "demanda_base": _num(row.demanda_base),
+                    "longitud": _num(row.longitud),
+                    "latitud": _num(row.latitud),
+                    "municipio": row.municipio,
+                    "nivel": int(row.nivel) if calculada else 0,
+                    "nivel_confianza": row.nivel_confianza if calculada else "topologia",
+                    "confianza_calculada": calculada,
+                    "presion_min_estimada": _num(row.presion_min_estimada),
+                    "presion_max_estimada": _num(row.presion_max_estimada),
+                    "presion_referencia": _num(row.presion_referencia),
+                    "hora_referencia": row.hora_referencia,
+                    "ultima_validacion": row.ultima_validacion.isoformat() if row.ultima_validacion else None,
+                    "delta_mca": _num(row.delta_mca),
+                },
+            }
+        )
+    return {"type": "FeatureCollection", "features": features, "count": len(features)}
+
+
+def serie_nodo(db: Session, red_id: int, nodo_id: str, horas: int) -> dict[str, Any]:
+    """Serie horaria simulada del nodo en las últimas ``horas`` hasta la simulación más reciente.
+
+    Lista vacía si no hay simulaciones; nunca se rellenan huecos con valores estimados.
+    """
+    if not db.execute(
+        text("SELECT 1 FROM nodos WHERE municipio_id = :m AND id = :n"), {"m": red_id, "n": nodo_id}
+    ).fetchone():
+        raise ErrorDeDominio(404, f"Nodo '{nodo_id}' no existe en el municipio {red_id}")
+    filas = db.execute(
+        text("""
+        WITH ult AS (
+            SELECT MAX(timestamp) AS t FROM resultados_simulacion
+            WHERE municipio_id = :m AND nodo_id = :n
+        )
+        SELECT r.timestamp, r.presion, r.demanda
+        FROM resultados_simulacion r, ult
+        WHERE r.municipio_id = :m AND r.nodo_id = :n
+          AND ult.t IS NOT NULL
+          AND r.timestamp > ult.t - make_interval(hours => :h)
+        ORDER BY r.timestamp
+    """),
+        {"m": red_id, "n": nodo_id, "h": horas},
+    ).fetchall()
+    return {
+        "nodo_id": nodo_id,
+        "municipio_id": red_id,
+        "fuente": "resultados_simulacion",
+        "puntos": [
+            {"timestamp": r.timestamp.isoformat(), "presion_mca": _num(r.presion), "demanda_lps": _num(r.demanda)}
+            for r in filas
+        ],
+    }
+
+
+def nodo(db: Session, nodo_id: str) -> dict[str, Any]:
+    """Detalle de un nodo activo con su última presión simulada; 404 si no existe."""
+    row = db.execute(
+        text("""
+        SELECT
+            n.id, n.tipo, n.elevacion, n.demanda_base,
+            ST_AsGeoJSON(n.geom)::json as geometry,
+            m.nombre as municipio,
+            rs.presion as ultima_presion,
+            rs.timestamp as ultima_lectura
+        FROM nodos n
+        LEFT JOIN municipios m ON n.municipio_id = m.id
+        LEFT JOIN LATERAL (
+            SELECT presion, timestamp
+            FROM resultados_simulacion
+            WHERE nodo_id = :nid
+            ORDER BY timestamp DESC
+            LIMIT 1
+        ) rs ON true
+        WHERE n.id = :nid AND n.activo = true
+    """),
+        {"nid": nodo_id},
+    ).fetchone()
+    if not row:
+        raise ErrorDeDominio(404, f"Nodo {nodo_id} no encontrado o inactivo")
+    return {
+        "id": row.id,
+        "tipo": row.tipo,
+        "elevacion": float(row.elevacion) if row.elevacion else None,
+        "demanda_base": float(row.demanda_base) if row.demanda_base else 0,
+        "geometry": row.geometry,
+        "municipio": row.municipio,
+        "ultima_presion": float(row.ultima_presion) if row.ultima_presion else None,
+        "ultima_lectura": row.ultima_lectura.isoformat() if row.ultima_lectura else None,
+    }
+
+
+def estados_iniciales_enlaces(codigos: set[str]) -> dict[tuple[str, str], str]:
+    """{(codigo_red, enlace): 'open'|'closed'} de válvulas y bombas, leído del ``.inp`` activo."""
+    from wntr.network import LinkStatus
+
+    estados: dict[tuple[str, str], str] = {}
+    for codigo in codigos:
+        inp = ruta_modelo(codigo)
+        if not inp.exists():
+            continue
+        try:
+            wn = wntr.network.WaterNetworkModel(str(inp))
+        except Exception as e:  # modelo corrupto: no inventar estados
+            logger.warning("No se pudo leer %s para estados de enlaces: %s", inp, e, exc_info=True)
+            continue
+        for name in list(wn.valve_name_list) + list(wn.pump_name_list):
+            st = wn.get_link(name).initial_status
+            estados[(codigo, name)] = "closed" if st == LinkStatus.Closed else "open"
+    return estados
+
+
+def tuberias(db: Session, red_id: int | None, material: str | None, tipo: str | None, limit: int) -> dict[str, Any]:
+    """Enlaces activos en GeoJSON, con el estado inicial real de válvulas y bombas."""
+    consulta = """
+        SELECT
+            t.id,
+            t.nodo_inicio as nodo_inicio_id,
+            t.nodo_fin as nodo_fin_id,
+            t.diametro_mm,
+            t.longitud_m,
+            t.material,
+            t.rugosidad,
+            t.tipo,
+            t.municipio_id,
+            m.codigo as municipio_codigo,
+            ST_AsGeoJSON(t.geom)::json as geometry,
+            ni.id as nodo_inicio_nombre,
+            nf.id as nodo_fin_nombre
+        FROM tuberias t
+        JOIN municipios m ON m.id = t.municipio_id
+        LEFT JOIN nodos ni ON ni.municipio_id = t.municipio_id AND t.nodo_inicio = ni.id
+        LEFT JOIN nodos nf ON nf.municipio_id = t.municipio_id AND t.nodo_fin = nf.id
+        WHERE t.activo = true
+    """
+    params: dict[str, Any] = {"limit": limit}
+    if red_id:
+        consulta += " AND t.municipio_id = :mid"
+        params["mid"] = red_id
+    if material:
+        consulta += " AND UPPER(t.material) LIKE UPPER(:mat)"
+        params["mat"] = f"%{material}%"
+    tipos = [x.strip().lower() for x in tipo.split(",")] if tipo else []
+    if tipos:
+        invalidos = set(tipos) - TIPOS_ENLACE
+        if invalidos:
+            raise ErrorDeDominio(400, f"Tipos inválidos: {sorted(invalidos)}")
+        consulta += " AND t.tipo = ANY(:tipos)"
+        params["tipos"] = tipos
+    consulta += " ORDER BY t.id LIMIT :limit"
+
+    filas = db.execute(text(consulta), params).fetchall()
+    estados = estados_iniciales_enlaces({r.municipio_codigo for r in filas if r.tipo in ("valve", "pump")})
+    features = [
+        {
+            "type": "Feature",
+            "geometry": row.geometry,
+            "properties": {
+                "id": row.id,
+                "nodo_inicio_id": row.nodo_inicio_id,
+                "nodo_fin_id": row.nodo_fin_id,
+                "diametro_mm": float(row.diametro_mm) if row.diametro_mm else None,
+                "longitud_m": float(row.longitud_m) if row.longitud_m else None,
+                "material": row.material,
+                "rugosidad": float(row.rugosidad) if row.rugosidad else None,
+                "nodo_inicio_nombre": row.nodo_inicio_nombre,
+                "nodo_fin_nombre": row.nodo_fin_nombre,
+                "tipo": row.tipo,
+                "municipio_id": row.municipio_id,
+                "estado_inicial": estados.get((row.municipio_codigo, row.id)),
+            },
+        }
+        for row in filas
+    ]
+    return {"type": "FeatureCollection", "features": features, "count": len(features)}
+
+
+def estadisticas(db: Session) -> dict[str, Any]:
+    """Contadores de la red completa, sin GeoJSON."""
+    ultima = db.execute(text("SELECT MAX(timestamp) FROM resultados_simulacion")).scalar()
+    return {
+        "total_nodos": db.execute(text("SELECT COUNT(*) FROM nodos WHERE activo = true")).scalar(),
+        "total_tuberias": db.execute(text("SELECT COUNT(*) FROM tuberias WHERE activo = true")).scalar(),
+        "municipios_activos": db.execute(
+            text("SELECT COUNT(DISTINCT municipio_id) FROM nodos WHERE activo = true")
+        ).scalar(),
+        "ultima_simulacion": ultima.isoformat() if ultima else None,
+        "status": "operativa",
+    }
+
+
+def modelo_para_descarga(db: Session, red_id: int) -> tuple[Path, str]:
+    """Ruta del ``.inp`` activo, comprobado con WNTR, y su SHA-256."""
+    codigo = db.execute(text("SELECT codigo FROM municipios WHERE id = :mid"), {"mid": red_id}).scalar()
+    if not codigo:
+        raise ErrorDeDominio(404, "Red hidráulica no encontrada")
+    ruta = ruta_modelo(codigo)
+    if not ruta.exists():
+        raise ErrorDeDominio(404, f"Modelo INP no encontrado para el municipio '{codigo}'")
+    try:
+        wntr.network.WaterNetworkModel(str(ruta))
+    except Exception as e:
+        raise ErrorDeDominio(500, f"Modelo INP corrupto o inválido: {str(e)}") from e
+    return ruta, hashlib.sha256(ruta.read_bytes()).hexdigest()

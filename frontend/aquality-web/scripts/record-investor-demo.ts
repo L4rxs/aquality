@@ -51,7 +51,7 @@ import fs from 'fs';
       try {
         await page.click(`a[href="${href}"]`);
         await pause(4500); // Pausa estándar de lectura por vista
-      } catch (e) {
+      } catch {
         console.log(`Fallback goto para ${logName}...`);
         await page.goto(`http://localhost:3002${href}`, { waitUntil: 'domcontentloaded', timeout: 90000 });
         await pause(4500);

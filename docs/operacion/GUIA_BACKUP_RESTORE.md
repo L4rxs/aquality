@@ -215,7 +215,7 @@ Si una base no tiene ni `alembic_version` ni el esquema completo anterior a F9 (
 
 ### 5.5 Instalaciones y respaldos con los nombres antiguos (antes de F10a)
 
-Desde F10a la marca única es Aquality y cambiaron los valores por defecto de la base: `POSTGRES_DB=aquality` (antes `bluemetrics`) y `POSTGRES_USER=aquality_app` (antes había que escribirlo siempre en el `.env`; en desarrollo valía `bmuser`). El proyecto de compose de producción sigue llamándose `aquality`, así que los volúmenes (`aquality_postgres_data`, `aquality_epanet_modelos`, …) no cambian. Los nombres antiguos se siguen aceptando por variable de entorno.
+Desde F10a la marca única es Aquality y cambiaron los valores por defecto de la base: `POSTGRES_DB=aquality` (antes `bluemetrics`) y `POSTGRES_USER=aquality_app` (antes había que escribirlo siempre en el `.env`; en desarrollo valía `bmuser`). El proyecto de compose de producción sigue llamándose `aquality`, así que los volúmenes (`aquality_postgres_data`, `aquality_epanet_modelos`, …) no cambian: por decisión del usuario se quedan como `aquality_*` y no se migran a `aq_*` ([ADR 0008](../adr/0008-volumenes-produccion-aquality.md)). Los nombres antiguos se siguen aceptando por variable de entorno.
 
 **Instalación de prueba creada antes de F10a.** Su base se llama `bluemetrics` y su `.env` no suele fijar `POSTGRES_DB`. Antes de levantar la versión nueva:
 

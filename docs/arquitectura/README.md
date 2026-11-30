@@ -98,14 +98,16 @@ flowchart LR
 ```
 
 Servicios principales: `normativo` (único lector de `audit_rules`), `cierre`,
-`confianza`, `campo`, `visitas` y `visitas_pdf`, `estado_presion`, `telemetria_ia`,
-`auditoria/` (ingesta, motor, dictamen), `municipios` y `simulaciones`.
+`confianza`, `campo`, `visitas`, `visitas_flujo` y `visitas_pdf`, `estado_presion`,
+`telemetria_ia`, `auditoria/` (ingesta, motor, dictamen, proyectos), `municipios`,
+`simulaciones` y, desde el cierre de F10a, `escenarios`, `calibracion`, `telecontrol`,
+`red_hidraulica`, `autenticacion`, `alertas` y `panel_general`.
 
 Reglas de capas (plan maestro §1.5): los routers no tienen lógica de negocio; el acceso
 a datos es SQLAlchemy Core con `text()` y parámetros; todo endpoint no público declara
-`require_role`. Pendiente de F10a: pasar a `services/` la lógica que aún vive en los
-routers grandes (`scenarios.py`, `calibration.py`, `scada_control.py`, `red.py`,
-`auth.py`).
+`require_role`. Ningún router pasa de unas 300 líneas ni ejecuta SQL; los servicios no
+importan FastAPI y lanzan `ErrorDeDominio`, que la API responde en RFC 9457
+([ADR 0009](../adr/0009-routers-delgados-y-servicios.md)).
 
 ## 4. Frontend (`frontend/aquality-web`)
 

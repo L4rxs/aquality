@@ -27,6 +27,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from api.core.errores import ErrorDeDominio
+
 logger = logging.getLogger(__name__)
 
 TIPO_PROBLEMA = "application/problem+json"
@@ -149,6 +151,11 @@ async def manejar_http(request: Request, exc: StarletteHTTPException) -> JSONRes
     return problema(request, exc.status_code, mensaje, headers=getattr(exc, "headers", None), **extra)
 
 
+async def manejar_dominio(request: Request, exc: ErrorDeDominio) -> JSONResponse:
+    """Error de dominio de un servicio: mismo formato que un HTTPException con `detail` diccionario."""
+    return problema(request, exc.status, exc.detalle, headers=exc.headers, **exc.extra)
+
+
 async def manejar_validacion(request: Request, exc: RequestValidationError) -> JSONResponse:
     """422 de validación de pydantic, con los campos en `errores`."""
     mensaje, campos = describir_validacion(list(exc.errors()))
@@ -164,5 +171,6 @@ async def manejar_no_controlada(request: Request, exc: Exception) -> JSONRespons
 def registrar(app: FastAPI) -> None:
     """Instala los manejadores de error RFC 9457 en la aplicación."""
     app.add_exception_handler(StarletteHTTPException, manejar_http)  # type: ignore[arg-type]
+    app.add_exception_handler(ErrorDeDominio, manejar_dominio)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, manejar_validacion)  # type: ignore[arg-type]
     app.add_exception_handler(Exception, manejar_no_controlada)

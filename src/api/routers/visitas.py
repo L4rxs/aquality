@@ -22,155 +22,68 @@ POST   /visitas/planes/{id}/cerrar            cierre con lo cubierto, lo pendien
 POST   /visitas/enlace                        PÚBLICA: el plan de un token vigente (solo lectura)
 """
 
-import logging
-from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from api.core import bitacora
 from api.core.security import require_role
 from api.deps import get_db
+from api.schemas.visitas import CierreIn, EnlaceIn, PdfIn, PlanIn, PlanPatch, PuntoIn, PuntoPatch, TokenIn
 from api.services import visitas as svc
+from api.services import visitas_flujo as flujo
 
-logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/visitas", tags=["Visitas de campo"])
 
 ROLES_EDICION = ["admin", "ingeniero"]
 ROLES_LECTURA = ROLES_EDICION + ["operador"]
 
-
-def _http(e: svc.PlanError) -> HTTPException:
-    return HTTPException(status_code=e.http_status, detail=str(e))
-
-
-def _encolar_simulacion(db: Session, plan_id: int, red_id: int) -> str | None:
-    from sqlalchemy import text
-
-    from core.tareas import encolar
-
-    def vincular(tid):
-        db.execute(
-            text("UPDATE planes_visita SET simulacion_task_id = :t, simulacion_estado = 'pendiente' WHERE id = :p"),
-            {"t": tid, "p": plan_id},
-        )
-
-    try:
-        return encolar(
-            db,
-            "api.tasks.visitas_tasks.simular_plan_visita",
-            tipo="plan_visita",
-            referencia_id=plan_id,
-            municipio_id=red_id,
-            args=[plan_id],
-            antes_de_enviar=vincular,
-        )
-    except Exception as exc:
-        logger.error("No se pudo encolar la simulación del plan %s: %s", plan_id, exc, exc_info=True)
-        db.rollback()
-        db.execute(
-            text("UPDATE planes_visita SET simulacion_estado = 'error', simulacion_error = :e WHERE id = :p"),
-            {"e": "la cola de simulación no está disponible", "p": plan_id},
-        )
-        db.commit()
-        return None
+# Las reglas incumplidas (svc.PlanError) llegan al cliente en RFC 9457 con su
+# código; la sesión se cierra sin confirmar, así que lo no confirmado se descarta.
 
 
-class PlanIn(BaseModel):
-    red_id: int
-    nombre: str = Field(..., min_length=3, max_length=160)
-    fecha_visita: datetime = Field(..., description="Fecha y hora prevista, ISO 8601 con zona horaria")
-    notas: str | None = Field(None, max_length=2000)
-    nodos: list[str] | None = Field(
-        None, max_length=svc.MAX_PUNTOS, description="Nodos elegidos; si se omite, se toman las sugerencias"
-    )
-    limite: int = Field(svc.SUGERENCIAS_POR_DEFECTO, ge=1, le=svc.MAX_PUNTOS)
-
-
-class PlanPatch(BaseModel):
-    nombre: str | None = Field(None, min_length=3, max_length=160)
-    fecha_visita: datetime | None = None
-    notas: str | None = Field(None, max_length=2000)
-
-
-class PuntoIn(BaseModel):
-    nodo_id: str = Field(..., min_length=1, max_length=50)
-    acceso: str | None = Field(None, max_length=500)
-    instrumento: str | None = Field(None, max_length=120)
-
-
-class PuntoPatch(BaseModel):
-    acceso: str | None = Field(None, max_length=500)
-    instrumento: str | None = Field(None, max_length=120)
-
-
-class EnlaceIn(BaseModel):
-    dias: int = Field(svc.ENLACE_DIAS_POR_DEFECTO, ge=1, le=svc.ENLACE_DIAS_MAX)
-
-
-class PdfIn(BaseModel):
-    token: str | None = Field(None, max_length=200, description="Enlace vigente a usar en el QR; si no, uno nuevo")
-    dias: int = Field(svc.ENLACE_DIAS_POR_DEFECTO, ge=1, le=svc.ENLACE_DIAS_MAX)
-
-
-class CierreIn(BaseModel):
-    confirmar_pendientes: bool = False
-
-
-class TokenIn(BaseModel):
-    token: str = Field(..., min_length=10, max_length=200)
-
-
-@router.get("/sugerencias")
+@router.get("/sugerencias", response_model=None)
 def sugerencias(
     red_id: int = Query(...),
     limite: int = Query(svc.SUGERENCIAS_POR_DEFECTO, ge=1, le=svc.MAX_PUNTOS),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
-    try:
-        return svc.sugerir(db, red_id, limite)
-    except svc.PlanError as e:
-        raise _http(e) from e
+) -> dict[str, Any]:
+    """Puntos sugeridos para medir en la red, con el porqué de cada uno."""
+    return svc.sugerir(db, red_id, limite)
 
 
-@router.get("/planes")
+@router.get("/planes", response_model=None)
 def listar(
     red_id: int = Query(...), db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
-):
-    try:
-        svc.red(db, red_id)
-    except svc.PlanError as e:
-        raise _http(e) from e
+) -> dict[str, Any]:
+    """Planes de visita de la red."""
+    svc.red(db, red_id)
     return {"red_id": red_id, "planes": svc.listar_planes(db, red_id)}
 
 
-@router.post("/planes", status_code=201)
+@router.post("/planes", status_code=201, response_model=None)
 def crear(
     body: PlanIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
-    try:
-        r = svc.crear_plan(
-            db,
-            red_id=body.red_id,
-            nombre=body.nombre,
-            fecha_visita=body.fecha_visita,
-            notas=body.notas,
-            nodos=body.nodos,
-            limite=body.limite,
-            usuario_id=current_user["id"],
-        )
-        db.commit()
-    except svc.PlanError as e:
-        db.rollback()
-        raise _http(e) from e
-    _encolar_simulacion(db, r["id"], body.red_id)
+) -> dict[str, Any]:
+    """Crea un plan con los nodos elegidos o con las sugerencias y encola su simulación."""
+    r = svc.crear_plan(
+        db,
+        red_id=body.red_id,
+        nombre=body.nombre,
+        fecha_visita=body.fecha_visita,
+        notas=body.notas,
+        nodos=body.nodos,
+        limite=body.limite,
+        usuario_id=current_user["id"],
+    )
+    db.commit()
+    flujo.encolar_simulacion(db, r["id"], body.red_id)
     bitacora.registrar(
         bitacora.PLAN_VISITA_CREADO,
         request=request,
@@ -180,115 +93,100 @@ def crear(
     return svc.detalle_plan(db, r["id"])
 
 
-@router.get("/planes/{plan_id}")
-def detalle(plan_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))):
-    try:
-        return svc.detalle_plan(db, plan_id)
-    except svc.PlanError as e:
-        raise _http(e) from e
+@router.get("/planes/{plan_id}", response_model=None)
+def detalle(
+    plan_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
+) -> dict[str, Any]:
+    """Detalle del plan: puntos, presión esperada y cobertura."""
+    return svc.detalle_plan(db, plan_id)
 
 
-@router.patch("/planes/{plan_id}")
+@router.patch("/planes/{plan_id}", response_model=None)
 def editar(
     plan_id: int,
     body: PlanPatch,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
-    try:
-        resimular = svc.actualizar_plan(
-            db,
-            plan_id,
-            nombre=body.nombre,
-            fecha_visita=body.fecha_visita,
-            notas=body.notas,
-            notas_dadas="notas" in body.model_fields_set,
-        )
-        db.commit()
-    except svc.PlanError as e:
-        db.rollback()
-        raise _http(e) from e
+) -> dict[str, Any]:
+    """Cambia nombre, fecha prevista o notas; si cambia la hora, vuelve a simular."""
+    resimular = svc.actualizar_plan(
+        db,
+        plan_id,
+        nombre=body.nombre,
+        fecha_visita=body.fecha_visita,
+        notas=body.notas,
+        notas_dadas="notas" in body.model_fields_set,
+    )
+    db.commit()
     if resimular:
-        _encolar_simulacion(db, plan_id, svc._plan(db, plan_id)["red_id"])
+        flujo.resimular(db, plan_id)
     return svc.detalle_plan(db, plan_id)
 
 
-@router.post("/planes/{plan_id}/puntos", status_code=201)
+@router.post("/planes/{plan_id}/puntos", status_code=201, response_model=None)
 def agregar_punto(
     plan_id: int,
     body: PuntoIn,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
-    try:
-        svc.agregar_punto(db, plan_id, body.nodo_id, body.acceso, body.instrumento)
-        db.commit()
-    except svc.PlanError as e:
-        db.rollback()
-        raise _http(e) from e
-    _encolar_simulacion(db, plan_id, svc._plan(db, plan_id)["red_id"])
+) -> dict[str, Any]:
+    """Agrega un nodo a mano y vuelve a simular el plan."""
+    svc.agregar_punto(db, plan_id, body.nodo_id, body.acceso, body.instrumento)
+    db.commit()
+    flujo.resimular(db, plan_id)
     return svc.detalle_plan(db, plan_id)
 
 
-@router.patch("/planes/{plan_id}/puntos/{punto_id}")
+@router.patch("/planes/{plan_id}/puntos/{punto_id}", response_model=None)
 def editar_punto(
     plan_id: int,
     punto_id: int,
     body: PuntoPatch,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
-    try:
-        svc.actualizar_punto(db, plan_id, punto_id, body.acceso, "acceso" in body.model_fields_set, body.instrumento)
-        db.commit()
-    except svc.PlanError as e:
-        db.rollback()
-        raise _http(e) from e
+) -> dict[str, Any]:
+    """Cambia el acceso o el instrumento de un punto."""
+    svc.actualizar_punto(db, plan_id, punto_id, body.acceso, "acceso" in body.model_fields_set, body.instrumento)
+    db.commit()
     return svc.detalle_plan(db, plan_id)
 
 
-@router.delete("/planes/{plan_id}/puntos/{punto_id}")
+@router.delete("/planes/{plan_id}/puntos/{punto_id}", response_model=None)
 def quitar_punto(
     plan_id: int,
     punto_id: int,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
-    try:
-        svc.quitar_punto(db, plan_id, punto_id)
-        db.commit()
-    except svc.PlanError as e:
-        db.rollback()
-        raise _http(e) from e
+) -> dict[str, Any]:
+    """Quita un punto que aún no tiene lecturas registradas."""
+    svc.quitar_punto(db, plan_id, punto_id)
+    db.commit()
     return svc.detalle_plan(db, plan_id)
 
 
-@router.post("/planes/{plan_id}/simular", status_code=202)
-def simular(plan_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_EDICION))):
-    try:
-        p = svc._plan_abierto(db, plan_id)
-    except svc.PlanError as e:
-        raise _http(e) from e
-    tid = _encolar_simulacion(db, plan_id, p["red_id"])
+@router.post("/planes/{plan_id}/simular", status_code=202, response_model=None)
+def simular(
+    plan_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_EDICION))
+) -> dict[str, Any]:
+    """Vuelve a simular el plan a la hora prevista (503 si la cola no responde)."""
+    p = svc._plan_abierto(db, plan_id)
+    tid = flujo.encolar_simulacion(db, plan_id, p["red_id"])
     if tid is None:
         raise HTTPException(status_code=503, detail="No se pudo encolar la simulación (cola no disponible)")
     return {"plan_id": plan_id, "task_id": tid}
 
 
-@router.post("/planes/{plan_id}/enlaces", status_code=201)
+@router.post("/planes/{plan_id}/enlaces", status_code=201, response_model=None)
 def crear_enlace(
     plan_id: int,
     body: EnlaceIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
-    try:
-        e = svc.crear_enlace(db, plan_id, body.dias, current_user["id"])
-        db.commit()
-    except svc.PlanError as ex:
-        db.rollback()
-        raise _http(ex) from ex
+) -> dict[str, Any]:
+    """Enlace de solo lectura para la cuadrilla; el token se muestra una sola vez."""
+    e = svc.crear_enlace(db, plan_id, body.dias, current_user["id"])
+    db.commit()
     bitacora.registrar(
         bitacora.ENLACE_VISITA_CREADO,
         request=request,
@@ -298,25 +196,21 @@ def crear_enlace(
     return {**e, "aviso": "Guarde o comparta el enlace ahora: el token no se vuelve a mostrar."}
 
 
-@router.post("/planes/{plan_id}/enlaces/renovar", status_code=201)
+@router.post("/planes/{plan_id}/enlaces/renovar", status_code=201, response_model=None)
 def renovar_enlace(
     plan_id: int,
     body: EnlaceIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
+) -> dict[str, Any]:
     """
     "Generar enlace nuevo" (paso 0 de F10a): revoca todos los enlaces vigentes
     del plan y crea uno. Es la única forma de cambiar el enlace que imprime la
     hoja del plan; queda en la bitácora (revocados y creado).
     """
-    try:
-        e = svc.renovar_enlace(db, plan_id, body.dias, current_user["id"])
-        db.commit()
-    except svc.PlanError as ex:
-        db.rollback()
-        raise _http(ex) from ex
+    e = svc.renovar_enlace(db, plan_id, body.dias, current_user["id"])
+    db.commit()
     for rid in e["revocados"]:
         bitacora.registrar(
             bitacora.ENLACE_VISITA_REVOCADO,
@@ -333,20 +227,17 @@ def renovar_enlace(
     return {**e, "aviso": "El enlace anterior quedó revocado: imprima de nuevo la hoja del plan."}
 
 
-@router.post("/planes/{plan_id}/enlaces/{enlace_id}/revocar")
+@router.post("/planes/{plan_id}/enlaces/{enlace_id}/revocar", response_model=None)
 def revocar_enlace(
     plan_id: int,
     enlace_id: int,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
-    try:
-        svc.revocar_enlace(db, plan_id, enlace_id, current_user["id"])
-        db.commit()
-    except svc.PlanError as e:
-        db.rollback()
-        raise _http(e) from e
+) -> dict[str, Any]:
+    """Revoca un enlace del plan."""
+    svc.revocar_enlace(db, plan_id, enlace_id, current_user["id"])
+    db.commit()
     bitacora.registrar(
         bitacora.ENLACE_VISITA_REVOCADO,
         request=request,
@@ -363,58 +254,9 @@ def pdf(
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
-    from api.services.visitas_pdf import generar_pdf_plan
-
-    try:
-        p = svc._plan_abierto(db, plan_id)
-        token = body.token
-        vigente = svc.enlace_de_token(db, plan_id, token) if token else None
-        if token and not vigente:
-            raise svc.PlanError("El enlace indicado no está vigente para este plan", 422)
-        # Paso 0 de F10a: imprimir NO crea enlaces si el plan ya tiene uno
-        # vigente. Se reutiliza; uno nuevo solo con "Generar enlace nuevo".
-        nuevo = False
-        enlace: dict[str, Any] | None
-        if vigente and token:
-            enlace = {"id": vigente["id"], "url": svc.url_enlace(token), "vence_en": vigente["vence_en"].isoformat()}
-        else:
-            enlace = svc.enlace_reimprimible(db, plan_id)
-            if enlace is None and svc.enlaces_vigentes(db, plan_id):
-                raise svc.PlanError(
-                    "El plan tiene un enlace vigente creado antes de que la hoja se pudiera reimprimir con el "
-                    "mismo enlace. Use «Generar enlace nuevo» (revoca el anterior) y vuelva a imprimir.",
-                    409,
-                )
-            if enlace is None:
-                enlace = svc.crear_enlace(db, plan_id, body.dias, current_user["id"])
-                nuevo = True
-                db.commit()
-                bitacora.registrar(
-                    bitacora.ENLACE_VISITA_CREADO,
-                    request=request,
-                    usuario=current_user,
-                    detalle={
-                        "plan_id": plan_id,
-                        "enlace_id": enlace["id"],
-                        "vence_en": enlace["vence_en"],
-                        "para": "pdf",
-                    },
-                )
-        if not nuevo:
-            bitacora.registrar(
-                bitacora.ENLACE_VISITA_REIMPRESO,
-                request=request,
-                usuario=current_user,
-                detalle={"plan_id": plan_id, "enlace_id": enlace["id"], "para": "pdf"},
-            )
-        datos = svc.detalle_plan(db, plan_id)
-        contenido = generar_pdf_plan(
-            datos, svc.geometria_red(db, p["red_id"]), enlace, current_user.get("username") or ""
-        )
-    except svc.PlanError as e:
-        db.rollback()
-        raise _http(e) from e
+) -> Response:
+    """Hoja imprimible del plan con QR al enlace vigente (o a uno nuevo si no hay)."""
+    contenido, enlace, nuevo = flujo.hoja_pdf(db, request, plan_id, body.token, body.dias, current_user)
     headers = {
         "Content-Disposition": f'attachment; filename="plan_visita_{plan_id}.pdf"',
         "X-Enlace-Visita-Id": str(enlace["id"]),
@@ -425,19 +267,16 @@ def pdf(
     return Response(content=contenido, media_type="application/pdf", headers=headers)
 
 
-@router.post("/planes/{plan_id}/cerrar")
+@router.post("/planes/{plan_id}/cerrar", response_model=None)
 def cerrar(
     plan_id: int,
     body: CierreIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
-):
-    try:
-        resumen = svc.cerrar_plan(db, plan_id, body.confirmar_pendientes, current_user["id"])
-    except svc.PlanError as e:
-        db.rollback()
-        raise _http(e) from e
+) -> dict[str, Any]:
+    """Cierra el plan con lo cubierto, lo pendiente y la confianza ganada."""
+    resumen = svc.cerrar_plan(db, plan_id, body.confirmar_pendientes, current_user["id"])
     bitacora.registrar(
         bitacora.PLAN_VISITA_CERRADO,
         request=request,
@@ -453,8 +292,8 @@ def cerrar(
     return svc.detalle_plan(db, plan_id)
 
 
-@router.post("/enlace")
-def ver_por_enlace(body: TokenIn, request: Request, db: Session = Depends(get_db)):
+@router.post("/enlace", response_model=None)
+def ver_por_enlace(body: TokenIn, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
     """
     ÚNICA ruta pública de F12 (PLAN_MAESTRO §1.1). Devuelve solo el plan del
     token, si está vigente. El token llega en el cuerpo (nunca en la URL, que

@@ -13,3 +13,5 @@ otra la marca como "Reemplazada por".
 | [0005](0005-red-en-vez-de-municipio.md) | `red` en vez de `municipio` en el dominio | Aceptada; se aplica en F13 |
 | [0006](0006-dos-modos-de-despliegue.md) | Dos modos de despliegue con el mismo código | Aceptada |
 | [0007](0007-errores-rfc9457.md) | Errores de la API en formato RFC 9457 | Aceptada (F10a) |
+| [0008](0008-volumenes-produccion-aquality.md) | Volúmenes de producción con el prefijo `aquality_` (no se migran a `aq_`) | Aceptada (F10a, decisión del usuario) |
+| [0009](0009-routers-delgados-y-servicios.md) | Routers delgados; lógica de negocio en `services/` con `ErrorDeDominio` | Aceptada (F10a) |

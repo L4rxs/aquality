@@ -77,6 +77,16 @@ module = [
   "api.core.horario",
   "api.services.visitas_pdf",
   "scripts.compat_respaldo",
+  "api.core.errores",
+  "api.services.escenarios",
+  "api.services.calibracion",
+  "api.services.telecontrol",
+  "api.services.red_hidraulica",
+  "api.services.autenticacion",
+  "api.schemas.escenarios",
+  "api.schemas.calibracion",
+  "api.schemas.telecontrol",
+  "api.schemas.autenticacion",
 ]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

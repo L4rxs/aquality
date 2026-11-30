@@ -39,6 +39,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.core.errores import ErrorDeDominio
+
 ZONA = ZoneInfo("America/Bogota")
 SUGERENCIAS_POR_DEFECTO = 15
 MAX_PUNTOS = 60
@@ -55,9 +57,11 @@ AFECTADOS_CIERRE = {
 NIVEL_TXT = {0: "N0 · topología", 1: "N1 · simulado", 2: "N2 · calibrado", 3: "N3 · validado en campo"}
 
 
-class PlanError(ValueError):
+class PlanError(ErrorDeDominio):
+    """Regla de un plan de visita incumplida (422 por defecto); la API la responde en RFC 9457."""
+
     def __init__(self, mensaje: str, http_status: int = 422):
-        super().__init__(mensaje)
+        super().__init__(http_status, mensaje)
         self.http_status = http_status
 
 
