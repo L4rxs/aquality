@@ -91,11 +91,38 @@ def _crear(client, tok, red_id, limpiar, **extra):
     return r.json()
 
 
+def _esperar_tarea_del_plan(plan_id, limite_s=120.0):
+    """
+    Espera a que termine la simulación que el alta del plan encoló en el worker.
+
+    Sin esto, un worker real que termina después de la simulación en proceso
+    reescribe el estado del plan (p. ej. la huella del modelo que el test
+    alteró a propósito) y el resultado depende de quién llegue último. Sin
+    worker la tarea queda PENDIENTE: se deja de esperar al límite.
+    """
+    import time
+
+    fin = time.monotonic() + limite_s
+    while time.monotonic() < fin:
+        with SessionLocal() as db:
+            estado = db.execute(
+                text("""
+                SELECT t.estado FROM planes_visita p JOIN tareas_async t ON t.id = p.simulacion_task_id
+                 WHERE p.id = :p
+            """),
+                {"p": plan_id},
+            ).scalar()
+        if estado is None or estado in ("COMPLETED", "FAILED"):
+            return
+        time.sleep(0.5)
+
+
 def _simular(plan_id):
-    """Corre la simulación del plan en el proceso (además de la del worker, si lo hay)."""
+    """Corre la simulación del plan en el proceso, después de la del worker si la hay."""
     from api.services.auditoria.dictamen import sha256_archivo
     from api.tasks.scenarios import _obtener_ruta_inp_base
 
+    _esperar_tarea_del_plan(plan_id)
     ruta = _obtener_ruta_inp_base(CODIGO_RED)
     with SessionLocal() as db:
         return svc.simular(db, plan_id, ruta, sha256_archivo(ruta))
