@@ -87,6 +87,19 @@ module = [
   "api.schemas.calibracion",
   "api.schemas.telecontrol",
   "api.schemas.autenticacion",
+  # F10b: capa de datos única y lo que se reescribió sobre ella
+  "api.core.conexion",
+  "api.core.database",
+  "api.core.copia",
+  "api.deps",
+  "epanet.importer",
+  "epanet.simulator",
+  "api.services.municipios",
+  "api.services.simulaciones",
+  "api.services.calidad_agua",
+  "api.services.balance_hidrico",
+  "api.services.telemetria_ingesta",
+  "api.tasks.bi_maintenance_tasks",
 ]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

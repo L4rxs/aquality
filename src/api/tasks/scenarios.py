@@ -32,7 +32,7 @@ from typing import Any
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import SessionLocal
+from api.core.database import sesion_de_tarea
 from api.services.normativo import ServicioNormativo
 
 logger = logging.getLogger(__name__)
@@ -74,273 +74,270 @@ def run_scenario_simulation(
     Returns:
         Dict con resultado: {"estado": "completado"/"error", "resumen": {...}}
     """
-    db = SessionLocal()
-    temp_dir = None
+    with sesion_de_tarea() as db:
+        temp_dir = None
 
-    try:
-        # ══════════════════════════════════════════════════════════════════
-        # PASO 1 — Leer datos del escenario y modificaciones
-        # ══════════════════════════════════════════════════════════════════
-        logger.info("[ESC %d] Paso 1: Leyendo datos del escenario...", escenario_id)
+        try:
+            # ══════════════════════════════════════════════════════════════════
+            # PASO 1 — Leer datos del escenario y modificaciones
+            # ══════════════════════════════════════════════════════════════════
+            logger.info("[ESC %d] Paso 1: Leyendo datos del escenario...", escenario_id)
 
-        esc_row = db.execute(
-            text("""
-                SELECT e.id, e.nombre, m.codigo
-                FROM escenarios e
-                JOIN municipios m ON e.municipio_id = m.id
-                WHERE e.id = :id
-            """),
-            {"id": escenario_id},
-        ).fetchone()
+            esc_row = db.execute(
+                text("""
+                    SELECT e.id, e.nombre, m.codigo
+                    FROM escenarios e
+                    JOIN municipios m ON e.municipio_id = m.id
+                    WHERE e.id = :id
+                """),
+                {"id": escenario_id},
+            ).fetchone()
 
-        if not esc_row:
-            raise ValueError(f"Escenario {escenario_id} no encontrado en BD")
+            if not esc_row:
+                raise ValueError(f"Escenario {escenario_id} no encontrado en BD")
 
-        # Obtener modificaciones
-        mods_rows = db.execute(
-            text("""
-                SELECT tipo, elemento_id, parametros
-                FROM modificaciones_escenario
-                WHERE escenario_id = :id
-                ORDER BY id
-            """),
-            {"id": escenario_id},
-        ).fetchall()
+            # Obtener modificaciones
+            mods_rows = db.execute(
+                text("""
+                    SELECT tipo, elemento_id, parametros
+                    FROM modificaciones_escenario
+                    WHERE escenario_id = :id
+                    ORDER BY id
+                """),
+                {"id": escenario_id},
+            ).fetchall()
 
-        if not mods_rows:
-            raise ValueError(f"Escenario {escenario_id} no tiene modificaciones")
+            if not mods_rows:
+                raise ValueError(f"Escenario {escenario_id} no tiene modificaciones")
 
-        logger.info("[ESC %d] %d modificaciones a aplicar", escenario_id, len(mods_rows))
+            logger.info("[ESC %d] %d modificaciones a aplicar", escenario_id, len(mods_rows))
 
-        # ══════════════════════════════════════════════════════════════════
-        # PASO 2 — Obtener ruta .inp BASE
-        # ══════════════════════════════════════════════════════════════════
-        logger.info("[ESC %d] Paso 2: Localizando modelo base...", escenario_id)
+            # ══════════════════════════════════════════════════════════════════
+            # PASO 2 — Obtener ruta .inp BASE
+            # ══════════════════════════════════════════════════════════════════
+            logger.info("[ESC %d] Paso 2: Localizando modelo base...", escenario_id)
 
-        inp_base_path = _obtener_ruta_inp_base(municipio_codigo)
+            inp_base_path = _obtener_ruta_inp_base(municipio_codigo)
 
-        if not inp_base_path or not os.path.exists(inp_base_path):
-            raise FileNotFoundError(
-                f"Archivo .inp no encontrado para municipio '{municipio_codigo}'. "
-                f"Buscado en: {INP_DIR}/{municipio_codigo}/"
+            if not inp_base_path or not os.path.exists(inp_base_path):
+                raise FileNotFoundError(
+                    f"Archivo .inp no encontrado para municipio '{municipio_codigo}'. "
+                    f"Buscado en: {INP_DIR}/{municipio_codigo}/"
+                )
+
+            logger.info("[ESC %d] Modelo base: %s", escenario_id, inp_base_path)
+
+            # ══════════════════════════════════════════════════════════════════
+            # PASO 3 — Crear copia TEMPORAL (NUNCA modificar .inp base)
+            # ══════════════════════════════════════════════════════════════════
+            logger.info("[ESC %d] Paso 3: Creando copia temporal...", escenario_id)
+
+            # 7.5-hardening: lock transaccional del .inp usando la transaccion implicita de la Session.
+            db.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"),
+                {"mun": municipio_codigo},
+            )
+            temp_dir = tempfile.mkdtemp(prefix=f"escenario_{escenario_id}_")
+            temp_inp_path = os.path.join(temp_dir, "escenario.inp")
+            shutil.copy2(inp_base_path, temp_inp_path)
+            db.commit()
+
+            logger.info("[ESC %d] Copia temporal: %s", escenario_id, temp_inp_path)
+
+            # ══════════════════════════════════════════════════════════════════
+            # PASO 4 — Aplicar modificaciones al modelo temporal
+            # ══════════════════════════════════════════════════════════════════
+            logger.info("[ESC %d] Paso 4: Aplicando modificaciones...", escenario_id)
+
+            import wntr  # noqa: PLC0415
+            from wntr.network import WaterNetworkModel  # noqa: PLC0415
+
+            wn_mod = WaterNetworkModel(temp_inp_path)
+
+            mods_aplicadas = 0
+            for mod_row in mods_rows:
+                tipo = mod_row[0]
+                elem_id = mod_row[1]
+                params = mod_row[2]
+
+                # Parsear JSONB → dict si viene como string
+                if isinstance(params, str):
+                    try:
+                        params = json.loads(params)
+                    except (json.JSONDecodeError, TypeError):
+                        params = {}
+                elif not isinstance(params, dict):
+                    params = {}
+
+                _aplicar_modificacion(wn_mod, tipo, elem_id, params)
+                mods_aplicadas += 1
+
+            # Guardar modelo modificado — WNTR 1.2.0 usa InpFile().write()
+            wntr.epanet.InpFile().write(temp_inp_path, wn_mod)
+            logger.info(
+                "[ESC %d] Modelo modificado guardado (%d mods aplicadas)",
+                escenario_id,
+                mods_aplicadas,
             )
 
-        logger.info("[ESC %d] Modelo base: %s", escenario_id, inp_base_path)
+            # ══════════════════════════════════════════════════════════════════
+            # PASO 5 — Simular AMBOS modelos (base y modificado)
+            # ══════════════════════════════════════════════════════════════════
+            logger.info("[ESC %d] Paso 5: Simulando ambos modelos...", escenario_id)
 
-        # ══════════════════════════════════════════════════════════════════
-        # PASO 3 — Crear copia TEMPORAL (NUNCA modificar .inp base)
-        # ══════════════════════════════════════════════════════════════════
-        logger.info("[ESC %d] Paso 3: Creando copia temporal...", escenario_id)
+            from wntr.sim import EpanetSimulator  # noqa: PLC0415
 
-        # 7.5-hardening: lock transaccional del .inp usando la transaccion implicita de la Session.
-        db.execute(
-            text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"),
-            {"mun": municipio_codigo},
-        )
-        temp_dir = tempfile.mkdtemp(prefix=f"escenario_{escenario_id}_")
-        temp_inp_path = os.path.join(temp_dir, "escenario.inp")
-        shutil.copy2(inp_base_path, temp_inp_path)
-        db.commit()
+            # Simular modelo BASE (sin modificaciones)
+            wn_base = WaterNetworkModel(inp_base_path)
+            res_base = EpanetSimulator(wn_base).run_sim(file_prefix=os.path.join(temp_dir, "base"))
 
-        logger.info("[ESC %d] Copia temporal: %s", escenario_id, temp_inp_path)
+            # Simular modelo MODIFICADO (con cambios)
+            wn_mod_sim = WaterNetworkModel(temp_inp_path)
+            res_mod = EpanetSimulator(wn_mod_sim).run_sim(file_prefix=os.path.join(temp_dir, "mod"))
 
-        # ══════════════════════════════════════════════════════════════════
-        # PASO 4 — Aplicar modificaciones al modelo temporal
-        # ══════════════════════════════════════════════════════════════════
-        logger.info("[ESC %d] Paso 4: Aplicando modificaciones...", escenario_id)
+            logger.info("[ESC %d] Simulación completada", escenario_id)
 
-        import wntr  # noqa: PLC0415
-        from wntr.network import WaterNetworkModel  # noqa: PLC0415
+            # ══════════════════════════════════════════════════════════════════
+            # PASO 6 — Calcular deltas por nodo por hora y guardar en BD
+            # ══════════════════════════════════════════════════════════════════
+            logger.info("[ESC %d] Paso 6: Calculando deltas...", escenario_id)
 
-        wn_mod = WaterNetworkModel(temp_inp_path)
+            presiones_base = res_base.node["pressure"]
+            presiones_mod = res_mod.node["pressure"]
 
-        mods_aplicadas = 0
-        for mod_row in mods_rows:
-            tipo = mod_row[0]
-            elem_id = mod_row[1]
-            params = mod_row[2]
+            # Limpiar resultados anteriores si estamos re-simulando
+            db.execute(
+                text("DELETE FROM resultados_escenario WHERE escenario_id = :id"),
+                {"id": escenario_id},
+            )
 
-            # Parsear JSONB → dict si viene como string
-            if isinstance(params, str):
-                try:
-                    params = json.loads(params)
-                except (json.JSONDecodeError, TypeError):
-                    params = {}
-            elif not isinstance(params, dict):
-                params = {}
+            nodos_procesados = 0
+            nodos_criticos = 0
+            registros_insertados = 0
 
-            _aplicar_modificacion(wn_mod, tipo, elem_id, params)
-            mods_aplicadas += 1
+            # Caída crítica (semáforo ROJO) desde audit_rules (F5): sin regla
+            # activa con valor no se marca ninguna alerta.
+            caida = ServicioNormativo(db).caida_critica()
+            caida_critica = caida["valor"]
+            if caida_critica is None:
+                logger.warning("[ESC %d] %s", escenario_id, caida["nota"])
 
-        # Guardar modelo modificado — WNTR 1.2.0 usa InpFile().write()
-        wntr.epanet.InpFile().write(temp_inp_path, wn_mod)
-        logger.info(
-            "[ESC %d] Modelo modificado guardado (%d mods aplicadas)",
-            escenario_id,
-            mods_aplicadas,
-        )
+            # Determinar horas disponibles (timesteps de la simulación)
+            num_timesteps = min(len(presiones_base), len(presiones_mod))
 
-        # ══════════════════════════════════════════════════════════════════
-        # PASO 5 — Simular AMBOS modelos (base y modificado)
-        # ══════════════════════════════════════════════════════════════════
-        logger.info("[ESC %d] Paso 5: Simulando ambos modelos...", escenario_id)
-
-        from wntr.sim import EpanetSimulator  # noqa: PLC0415
-
-        # Simular modelo BASE (sin modificaciones)
-        wn_base = WaterNetworkModel(inp_base_path)
-        res_base = EpanetSimulator(wn_base).run_sim(file_prefix=os.path.join(temp_dir, "base"))
-
-        # Simular modelo MODIFICADO (con cambios)
-        wn_mod_sim = WaterNetworkModel(temp_inp_path)
-        res_mod = EpanetSimulator(wn_mod_sim).run_sim(file_prefix=os.path.join(temp_dir, "mod"))
-
-        logger.info("[ESC %d] Simulación completada", escenario_id)
-
-        # ══════════════════════════════════════════════════════════════════
-        # PASO 6 — Calcular deltas por nodo por hora y guardar en BD
-        # ══════════════════════════════════════════════════════════════════
-        logger.info("[ESC %d] Paso 6: Calculando deltas...", escenario_id)
-
-        presiones_base = res_base.node["pressure"]
-        presiones_mod = res_mod.node["pressure"]
-
-        # Limpiar resultados anteriores si estamos re-simulando
-        db.execute(
-            text("DELETE FROM resultados_escenario WHERE escenario_id = :id"),
-            {"id": escenario_id},
-        )
-
-        nodos_procesados = 0
-        nodos_criticos = 0
-        registros_insertados = 0
-
-        # Caída crítica (semáforo ROJO) desde audit_rules (F5): sin regla
-        # activa con valor no se marca ninguna alerta.
-        caida = ServicioNormativo(db).caida_critica()
-        caida_critica = caida["valor"]
-        if caida_critica is None:
-            logger.warning("[ESC %d] %s", escenario_id, caida["nota"])
-
-        # Determinar horas disponibles (timesteps de la simulación)
-        num_timesteps = min(len(presiones_base), len(presiones_mod))
-
-        for nodo_id in presiones_mod.columns:
-            if nodo_id not in presiones_base.columns:
-                continue
-
-            for hora_idx in range(num_timesteps):
-                try:
-                    pres_base = float(presiones_base.iloc[hora_idx][nodo_id])
-                    pres_mod = float(presiones_mod.iloc[hora_idx][nodo_id])
-                except (KeyError, IndexError, ValueError):
+            for nodo_id in presiones_mod.columns:
+                if nodo_id not in presiones_base.columns:
                     continue
 
-                delta = pres_mod - pres_base
-                alerta = caida_critica is not None and delta <= -caida_critica
+                for hora_idx in range(num_timesteps):
+                    try:
+                        pres_base = float(presiones_base.iloc[hora_idx][nodo_id])
+                        pres_mod = float(presiones_mod.iloc[hora_idx][nodo_id])
+                    except (KeyError, IndexError, ValueError):
+                        continue
 
-                if alerta:
-                    nodos_criticos += 1
+                    delta = pres_mod - pres_base
+                    alerta = caida_critica is not None and delta <= -caida_critica
 
-                db.execute(
-                    text("""
-                        INSERT INTO resultados_escenario
-                            (escenario_id, nodo_id, hora_simulacion,
-                             presion_base_mca, presion_modificada_mca,
-                             presion_delta_mca, alerta_generada)
-                        VALUES
-                            (:esc_id, :nodo, :hora,
-                             :pres_base, :pres_mod,
-                             :delta, :alerta)
-                    """),
-                    {
-                        "esc_id": escenario_id,
-                        "nodo": str(nodo_id),
-                        "hora": hora_idx,
-                        "pres_base": round(pres_base, 4),
-                        "pres_mod": round(pres_mod, 4),
-                        "delta": round(delta, 4),
-                        "alerta": alerta,
-                    },
-                )
-                registros_insertados += 1
+                    if alerta:
+                        nodos_criticos += 1
 
-            nodos_procesados += 1
+                    db.execute(
+                        text("""
+                            INSERT INTO resultados_escenario
+                                (escenario_id, nodo_id, hora_simulacion,
+                                 presion_base_mca, presion_modificada_mca,
+                                 presion_delta_mca, alerta_generada)
+                            VALUES
+                                (:esc_id, :nodo, :hora,
+                                 :pres_base, :pres_mod,
+                                 :delta, :alerta)
+                        """),
+                        {
+                            "esc_id": escenario_id,
+                            "nodo": str(nodo_id),
+                            "hora": hora_idx,
+                            "pres_base": round(pres_base, 4),
+                            "pres_mod": round(pres_mod, 4),
+                            "delta": round(delta, 4),
+                            "alerta": alerta,
+                        },
+                    )
+                    registros_insertados += 1
 
-        logger.info(
-            "[ESC %d] Deltas calculados: %d nodos, %d registros, %d alertas",
-            escenario_id,
-            nodos_procesados,
-            registros_insertados,
-            nodos_criticos,
-        )
+                nodos_procesados += 1
 
-        # ══════════════════════════════════════════════════════════════════
-        # PASO 7 — Actualizar estado y limpiar temporal
-        # ══════════════════════════════════════════════════════════════════
-        logger.info("[ESC %d] Paso 7: Finalizando...", escenario_id)
+            logger.info(
+                "[ESC %d] Deltas calculados: %d nodos, %d registros, %d alertas",
+                escenario_id,
+                nodos_procesados,
+                registros_insertados,
+                nodos_criticos,
+            )
 
-        notas = (
-            f"Nodos procesados: {nodos_procesados}, "
-            f"Registros: {registros_insertados}, "
-            f"Nodos críticos (delta <= -5mca): {nodos_criticos}"
-        )
+            # ══════════════════════════════════════════════════════════════════
+            # PASO 7 — Actualizar estado y limpiar temporal
+            # ══════════════════════════════════════════════════════════════════
+            logger.info("[ESC %d] Paso 7: Finalizando...", escenario_id)
 
-        db.execute(
-            text("""
-                UPDATE escenarios
-                SET estado = 'completado',
-                    simulado_en = NOW(),
-                    notas_resultado = :notas
-                WHERE id = :id
-            """),
-            {"id": escenario_id, "notas": notas},
-        )
-        db.commit()
+            notas = (
+                f"Nodos procesados: {nodos_procesados}, "
+                f"Registros: {registros_insertados}, "
+                f"Nodos críticos (delta <= -5mca): {nodos_criticos}"
+            )
 
-        # Limpiar archivo temporal
-        if temp_dir and os.path.exists(temp_dir):
-            shutil.rmtree(temp_dir, ignore_errors=True)
-            logger.info("[ESC %d] Temporal limpiado: %s", escenario_id, temp_dir)
-
-        resultado = {
-            "estado": "completado",
-            "escenario_id": escenario_id,
-            "nodos_procesados": nodos_procesados,
-            "registros_insertados": registros_insertados,
-            "nodos_criticos": nodos_criticos,
-            "mensaje": f"Simulación completada. {nodos_criticos} nodos con caída crítica.",
-        }
-
-        logger.info("[ESC %d] ✅ COMPLETADO: %s", escenario_id, resultado)
-        return resultado
-
-    except Exception as exc:
-        db.rollback()
-        logger.error("[ESC %d] ❌ ERROR: %s", escenario_id, exc, exc_info=True)
-
-        # Actualizar estado a error
-        try:
             db.execute(
                 text("""
                     UPDATE escenarios
-                    SET estado = 'error', notas_resultado = :error
+                    SET estado = 'completado',
+                        simulado_en = NOW(),
+                        notas_resultado = :notas
                     WHERE id = :id
                 """),
-                {"id": escenario_id, "error": str(exc)[:500]},
+                {"id": escenario_id, "notas": notas},
             )
             db.commit()
-        except Exception:
-            logger.error("[ESC %d] No se pudo actualizar estado a error", escenario_id, exc_info=True)
 
-        # Limpiar temporal incluso si falló
-        if temp_dir and os.path.exists(temp_dir):
-            shutil.rmtree(temp_dir, ignore_errors=True)
+            # Limpiar archivo temporal
+            if temp_dir and os.path.exists(temp_dir):
+                shutil.rmtree(temp_dir, ignore_errors=True)
+                logger.info("[ESC %d] Temporal limpiado: %s", escenario_id, temp_dir)
 
-        return {"estado": "error", "escenario_id": escenario_id, "mensaje": str(exc)}
+            resultado = {
+                "estado": "completado",
+                "escenario_id": escenario_id,
+                "nodos_procesados": nodos_procesados,
+                "registros_insertados": registros_insertados,
+                "nodos_criticos": nodos_criticos,
+                "mensaje": f"Simulación completada. {nodos_criticos} nodos con caída crítica.",
+            }
 
-    finally:
-        db.close()
+            logger.info("[ESC %d] ✅ COMPLETADO: %s", escenario_id, resultado)
+            return resultado
+
+        except Exception as exc:
+            db.rollback()
+            logger.error("[ESC %d] ❌ ERROR: %s", escenario_id, exc, exc_info=True)
+
+            # Actualizar estado a error
+            try:
+                db.execute(
+                    text("""
+                        UPDATE escenarios
+                        SET estado = 'error', notas_resultado = :error
+                        WHERE id = :id
+                    """),
+                    {"id": escenario_id, "error": str(exc)[:500]},
+                )
+                db.commit()
+            except Exception:
+                logger.error("[ESC %d] No se pudo actualizar estado a error", escenario_id, exc_info=True)
+
+            # Limpiar temporal incluso si falló
+            if temp_dir and os.path.exists(temp_dir):
+                shutil.rmtree(temp_dir, ignore_errors=True)
+
+            return {"estado": "error", "escenario_id": escenario_id, "mensaje": str(exc)}
 
 
 # ─── Funciones auxiliares ────────────────────────────────────────────────────
@@ -461,98 +458,97 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
     from api.services.cierre import analizar_cierre as _analizar
 
     t0 = time.monotonic()
-    db = SessionLocal()
-    temp_dir = None
-    try:
-        red = (
-            db.execute(
-                text("SELECT id, codigo, nombre, poblacion FROM municipios WHERE id = :id"),
-                {"id": red_id},
-            )
-            .mappings()
-            .first()
-        )
-        if not red:
-            return {"estado": "error", "mensaje": f"La red {red_id} no existe"}
-
-        inp_base = _obtener_ruta_inp_base(red["codigo"])
-        if not inp_base or not os.path.exists(inp_base):
-            return {
-                "estado": "error",
-                "mensaje": f"No se encontró el modelo activo de la red '{red['codigo']}' en {INP_DIR}",
-            }
-
-        # Copia bajo el mismo candado que los escenarios: nunca se lee un
-        # red_activa.inp a medio promover ni se escribe en él.
-        db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": red["codigo"]})
-        temp_dir = tempfile.mkdtemp(prefix=f"cierre_{red_id}_")
-        copia = os.path.join(temp_dir, "modelo.inp")
-        shutil.copy2(inp_base, copia)
-        db.commit()
-
-        # Presión mínima del Art. 61 según la población: ServicioNormativo (F5),
-        # el mismo lector que usan la auditoría y las alertas.
-        normativo = ServicioNormativo(db)
-        minimo = normativo.presion_minima(red["poblacion"])
-        # Caída que hace "afectado" a un nodo que ya estaba bajo la mínima
-        # (paso 0 de F6): la misma regla operativa de los escenarios.
-        caida = normativo.caida_critica()
+    with sesion_de_tarea() as db:
+        temp_dir = None
         try:
-            resultado = _analizar(copia, tuberia_id, minimo["valor"], temp_dir, caida["valor"])
-        except ValueError as exc:
-            return {"estado": "error", "mensaje": str(exc)}
+            red = (
+                db.execute(
+                    text("SELECT id, codigo, nombre, poblacion FROM municipios WHERE id = :id"),
+                    {"id": red_id},
+                )
+                .mappings()
+                .first()
+            )
+            if not red:
+                return {"estado": "error", "mensaje": f"La red {red_id} no existe"}
 
-        # Ubicación de cada nodo desde la base (la misma importación del .inp)
-        coords = {
-            f["id"]: (f["lon"], f["lat"])
-            for f in db.execute(
-                text("""
-                SELECT id, ST_X(geom) AS lon, ST_Y(geom) AS lat
-                  FROM nodos WHERE municipio_id = :mun
-            """),
-                {"mun": red_id},
-            ).mappings()
-        }
-        sin_ubicacion = 0
-        for n in resultado["nodos"]:
-            lon, lat = coords.get(n["id"], (None, None))
-            n["lon"] = float(lon) if lon is not None else None
-            n["lat"] = float(lat) if lat is not None else None
-            sin_ubicacion += lon is None
+            inp_base = _obtener_ruta_inp_base(red["codigo"])
+            if not inp_base or not os.path.exists(inp_base):
+                return {
+                    "estado": "error",
+                    "mensaje": f"No se encontró el modelo activo de la red '{red['codigo']}' en {INP_DIR}",
+                }
 
-        resultado.update(
-            {
-                "estado": "completado",
-                "red": {"id": red["id"], "codigo": red["codigo"], "nombre": red["nombre"]},
-                "tuberia_id": tuberia_id,
-                "regla_presion_minima": minimo,
-                "regla_caida": caida,
-                "nodos_sin_ubicacion": sin_ubicacion,
-                # Ni el modelo ni la base guardan usuarios o población por nodo:
-                # no se estiman.
-                "usuarios_afectados": None,
-                "poblacion_afectada": None,
-                "nota_usuarios": (
-                    "Sin datos: el modelo no tiene usuarios ni población por nodo. "
-                    "Se informa la demanda base del modelo en los nodos sin servicio."
-                ),
-                "duracion_s": round(time.monotonic() - t0, 2),
+            # Copia bajo el mismo candado que los escenarios: nunca se lee un
+            # red_activa.inp a medio promover ni se escribe en él.
+            db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": red["codigo"]})
+            temp_dir = tempfile.mkdtemp(prefix=f"cierre_{red_id}_")
+            copia = os.path.join(temp_dir, "modelo.inp")
+            shutil.copy2(inp_base, copia)
+            db.commit()
+
+            # Presión mínima del Art. 61 según la población: ServicioNormativo (F5),
+            # el mismo lector que usan la auditoría y las alertas.
+            normativo = ServicioNormativo(db)
+            minimo = normativo.presion_minima(red["poblacion"])
+            # Caída que hace "afectado" a un nodo que ya estaba bajo la mínima
+            # (paso 0 de F6): la misma regla operativa de los escenarios.
+            caida = normativo.caida_critica()
+            try:
+                resultado = _analizar(copia, tuberia_id, minimo["valor"], temp_dir, caida["valor"])
+            except ValueError as exc:
+                return {"estado": "error", "mensaje": str(exc)}
+
+            # Ubicación de cada nodo desde la base (la misma importación del .inp)
+            coords = {
+                f["id"]: (f["lon"], f["lat"])
+                for f in db.execute(
+                    text("""
+                    SELECT id, ST_X(geom) AS lon, ST_Y(geom) AS lat
+                      FROM nodos WHERE municipio_id = :mun
+                """),
+                    {"mun": red_id},
+                ).mappings()
             }
-        )
-        logger.info(
-            "[CIERRE] red=%s tubería=%s modo=%s nodos=%d en %.2fs",
-            red["codigo"],
-            tuberia_id,
-            resultado["aislamiento"]["modo"],
-            resultado["resumen"]["total_nodos"],
-            resultado["duracion_s"],
-        )
-        return resultado
-    except Exception as exc:
-        db.rollback()
-        logger.error("[CIERRE] red=%s tubería=%s: %s", red_id, tuberia_id, exc, exc_info=True)
-        return {"estado": "error", "mensaje": f"No se pudo simular el cierre: {exc}"}
-    finally:
-        db.close()
-        if temp_dir:
-            shutil.rmtree(temp_dir, ignore_errors=True)
+            sin_ubicacion = 0
+            for n in resultado["nodos"]:
+                lon, lat = coords.get(n["id"], (None, None))
+                n["lon"] = float(lon) if lon is not None else None
+                n["lat"] = float(lat) if lat is not None else None
+                sin_ubicacion += lon is None
+
+            resultado.update(
+                {
+                    "estado": "completado",
+                    "red": {"id": red["id"], "codigo": red["codigo"], "nombre": red["nombre"]},
+                    "tuberia_id": tuberia_id,
+                    "regla_presion_minima": minimo,
+                    "regla_caida": caida,
+                    "nodos_sin_ubicacion": sin_ubicacion,
+                    # Ni el modelo ni la base guardan usuarios o población por nodo:
+                    # no se estiman.
+                    "usuarios_afectados": None,
+                    "poblacion_afectada": None,
+                    "nota_usuarios": (
+                        "Sin datos: el modelo no tiene usuarios ni población por nodo. "
+                        "Se informa la demanda base del modelo en los nodos sin servicio."
+                    ),
+                    "duracion_s": round(time.monotonic() - t0, 2),
+                }
+            )
+            logger.info(
+                "[CIERRE] red=%s tubería=%s modo=%s nodos=%d en %.2fs",
+                red["codigo"],
+                tuberia_id,
+                resultado["aislamiento"]["modo"],
+                resultado["resumen"]["total_nodos"],
+                resultado["duracion_s"],
+            )
+            return resultado
+        except Exception as exc:
+            db.rollback()
+            logger.error("[CIERRE] red=%s tubería=%s: %s", red_id, tuberia_id, exc, exc_info=True)
+            return {"estado": "error", "mensaje": f"No se pudo simular el cierre: {exc}"}
+        finally:
+            if temp_dir:
+                shutil.rmtree(temp_dir, ignore_errors=True)

@@ -289,6 +289,29 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(page).toHaveURL(/\/login\?next=%2Foverview/);
   });
 
+  test("19. refresh inválido → el 401 borra las cookies de sesión del navegador", async ({ page, context, playwright }) => {
+    await login(page, "/overview");
+    const acceso = (await context.cookies()).find((c) => c.name === "access_token");
+    expect(acceso, "El login fija la cookie de acceso").toBeTruthy();
+    // La sesión se revoca en el servidor desde otro cliente (otro dispositivo,
+    // cambio de contraseña…): el navegador conserva sus cookies.
+    const otro = await playwright.request.newContext();
+    const cierre = await otro.post(`${API}/api/v1/auth/logout`, {
+      headers: { Authorization: acceso!.value.replace(/^"|"$/g, "") },
+    });
+    expect(cierre.status()).toBe(204);
+    await otro.dispose();
+    expect((await context.cookies()).some((c) => c.name === "refresh_token")).toBeTruthy();
+
+    const r = await page.request.post(`${API}/api/v1/auth/refresh`);
+    expect(r.status()).toBe(401);
+    const nombres = (await context.cookies()).map((c) => c.name);
+    expect(nombres, "El 401 del refresh debe borrar las dos cookies").not.toContain("refresh_token");
+    expect(nombres).not.toContain("access_token");
+    await page.goto("/overview");
+    await expect(page).toHaveURL(/\/login/);
+  });
+
   test("13. analizar un cierre → backend WNTR sobre la red completa → qué se cerró y todos los nodos", async ({ page }) => {
     test.setTimeout(120_000);
     await login(page, "/watermain");

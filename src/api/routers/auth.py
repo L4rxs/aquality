@@ -40,9 +40,12 @@ Descripción:
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
+from api.core.errores import ErrorDeDominio
+from api.core.problemas import problema
 from api.core.security import (
     COOKIE_ACCESO,
     COOKIE_REFRESH,
@@ -59,10 +62,15 @@ from core.config import settings
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
 
+def _atributos_cookie() -> tuple[bool, Literal["strict", "lax"]]:
+    """``Secure`` y ``SameSite`` de las cookies de sesión según el entorno."""
+    produccion = settings.app_env == "production"
+    return produccion, "strict" if produccion else "lax"
+
+
 def _fijar_cookies(response: Response, tokens: dict[str, Any]) -> None:
     """Acceso y refresh en cookies httpOnly. El refresh solo viaja a /api/v1/auth."""
-    produccion = settings.app_env == "production"
-    samesite: Literal["strict", "lax"] = "strict" if produccion else "lax"
+    produccion, samesite = _atributos_cookie()
     response.set_cookie(
         key=COOKIE_ACCESO,
         value=f"Bearer {tokens['access_token']}",
@@ -84,8 +92,16 @@ def _fijar_cookies(response: Response, tokens: dict[str, Any]) -> None:
 
 
 def _borrar_cookies(response: Response) -> None:
-    response.delete_cookie(COOKIE_ACCESO, path="/")
-    response.delete_cookie(COOKIE_REFRESH, path=RUTA_COOKIE_REFRESH)
+    """
+    Borra las dos cookies de sesión en el navegador.
+
+    Mismo nombre, ruta y atributos con que se fijaron (``Secure``, ``HttpOnly``,
+    ``SameSite``): un navegador puede ignorar el borrado de una cookie
+    ``Secure`` si llega sin esos atributos.
+    """
+    seguro, samesite = _atributos_cookie()
+    response.delete_cookie(COOKIE_ACCESO, path="/", secure=seguro, httponly=True, samesite=samesite)
+    response.delete_cookie(COOKIE_REFRESH, path=RUTA_COOKIE_REFRESH, secure=seguro, httponly=True, samesite=samesite)
 
 
 # =============================================================================
@@ -132,7 +148,9 @@ def login(
 
 
 @router.post("/refresh", status_code=status.HTTP_200_OK, response_model=None)
-def renovar_sesion(request: Request, response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
+def renovar_sesion(
+    request: Request, response: Response, db: Session = Depends(get_db)
+) -> dict[str, Any] | JSONResponse:
     """
     Renueva el token de acceso con el refresh de la cookie httpOnly y lo rota.
 
@@ -140,8 +158,17 @@ def renovar_sesion(request: Request, response: Response, db: Session = Depends(g
     puede estar vencido). 401 si no hay refresh, si venció, si la sesión fue
     revocada o si el refresh ya se había usado (en ese caso se revoca la
     sesión completa: indica que alguien copió la cookie).
+
+    El 401 borra las dos cookies en el navegador (F10b). Antes el borrado se
+    hacía sobre la respuesta de éxito, que se descartaba al lanzar el error,
+    así que la cookie inválida seguía viajando en cada intento.
     """
-    tokens = svc.renovar(db, request, request.cookies.get(COOKIE_REFRESH))
+    try:
+        tokens = svc.renovar(db, request, request.cookies.get(COOKIE_REFRESH))
+    except ErrorDeDominio as exc:
+        error = problema(request, exc.status, exc.detalle, headers=exc.headers, **exc.extra)
+        _borrar_cookies(error)
+        return error
     _fijar_cookies(response, tokens)
     return {"access_token": tokens["access_token"], "token_type": "bearer", "expires_in": tokens["expires_in"]}
 

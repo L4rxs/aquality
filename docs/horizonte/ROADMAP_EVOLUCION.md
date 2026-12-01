@@ -90,6 +90,12 @@ Las pruebas de las cuatro semanas se corrieron **fuera de Docker**: Postgres 16 
 - Revisión de Alembic `0002_enlace_visita_reimprimible` (la aplica el `init`): imprimir la hoja de un plan reutiliza su enlace vigente; uno nuevo solo con "Generar enlace nuevo", que revoca el anterior.
 - Errores de la API en formato RFC 9457 (`application/problem+json`, mensajes en español).
 
+**Desde F10b (rama `fase/F10b-capa-datos`) hay una sola capa de datos (sin cambios de configuración):**
+- Las imágenes `api` y `worker-*` usan el driver **psycopg 3** (`psycopg[binary]`) con SQLAlchemy 2; ya no instalan `psycopg2`. `DATABASE_URL` se sigue escribiendo como `postgresql://usuario:clave@postgres:5432/base` (la leen también `pg_dump` y los scripts de respaldo); la API la traduce sola al dialecto `postgresql+psycopg`.
+- Un solo *pool* de conexiones por proceso (antes el simulador y el importador abrían conexiones aparte). Guardar los resultados de una simulación e importar una red usan `COPY` binario: la importación de v9 pasa de ~0,5 s a ~0,08 s.
+- Con un *refresh* inválido, `POST /api/v1/auth/refresh` responde 401 **y borra** las cookies de sesión del navegador.
+- Respaldos de antes de F10b se restauran igual: el esquema no cambió (sin revisión de Alembic nueva).
+
 Se ejecuta en el servidor del piloto, en este orden, y se registra la fecha y el resultado de cada ítem. Los detalles de V1–V3 están en la sección 1.0.
 
 - [ ] **D1. Código y configuración:** desplegar la rama de la última fase hecha (ver `docs/proximos-pasos/PLAN_MAESTRO.md`). Copiar `.env.example` a `.env` y completar `POSTGRES_PASSWORD`, `SECRET_KEY`, `GRAFANA_ADMIN_PASSWORD`, `DOMAIN`, `PUBLIC_URL`, `ADMIN_INICIAL_USUARIO` y `ADMIN_INICIAL_PASSWORD` (nunca en el repositorio). Si las imágenes están en un registro, fijar `IMAGE_REGISTRY` y `VERSION`; si no, `docker compose -f docker-compose.prod.yml build`.
@@ -257,7 +263,7 @@ Rama `feat/semana4-alistamiento-piloto`.
 - [ ] **Unificación de dominio (`municipio_id` → `network_id`):** migrar el esquema SQL, las consultas, los endpoints y los stores del frontend para que la entidad central sea `network`. Así un mismo municipio puede tener varias redes o proyectos nuevos.
   - Incluye las tablas de la Semana 2 (`confianza_nodo`, `mediciones_campo`) y los de proyectos de la Semana 3.
   - El *código* de la red debe seguir resolviendo la carpeta del modelo (lección de R5).
-- [ ] **Modernización de la capa de datos (psycopg 3 + Alembic):**
+- [x] **Modernización de la capa de datos (psycopg 3 + Alembic):** hecha (Alembic en F9; psycopg 3, `COPY` binario y sesiones únicas en F10b).
   - eliminar los helpers residuales de `psycopg2` directo (`simulator.py`, `importer.py`, `db/database.py`, `core/database.py`);
   - unificar el acceso a PostgreSQL en el *engine* de SQLAlchemy 2.0 con **psycopg 3**, y usar `COPY` para escrituras masivas;
   - adoptar **Alembic** para versionar todas las migraciones DDL, incluidas las tablas de IA `predicciones_demanda` y `detecciones_anomalias`. Hoy el orden de las migraciones se mantiene a mano en `docker-compose.yml` y en `run-migrations.sh`.

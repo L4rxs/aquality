@@ -1,11 +1,13 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
+"""Carga de una red nueva: importación del .inp, encuadre, simulación inicial y confianza."""
+
 import json
 import logging
 
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import SessionLocal
+from api.core.database import sesion_de_tarea
 from epanet.importer import importar
 from epanet.simulator import simulate_municipio
 
@@ -27,7 +29,7 @@ def run_red_upload_pipeline(
     task_id = self.request.id
     logger.info(f"Iniciando pipeline de subida de red para {municipio_codigo} (task_id: {task_id})")
 
-    with SessionLocal() as db:
+    with sesion_de_tarea() as db:
         try:
 
             def update_db_state(estado: str, mensaje: str, progreso: int):
@@ -47,9 +49,9 @@ def run_red_upload_pipeline(
 
             # 2. Llamar importar(inp_path, codigo_red, recreate=True)
             logger.info("Importando red...")
-            import_result = importar(inp_path, municipio_codigo, recreate=True)
-            if not import_result.get("success", False):
-                raise Exception(f"Error importando red: {import_result.get('error', 'Error desconocido')}")
+            # Misma sesión: los nodos se confirman antes de simular.
+            import_result = importar(inp_path, municipio_codigo, recreate=True, db=db)
+            db.commit()
 
             # 3. Actualizar estado -> 'simulando'
             update_db_state("IN_PROGRESS", "Ejecutando simulación inicial", 60)
@@ -86,7 +88,8 @@ def run_red_upload_pipeline(
             logger.info("Simulando red...")
             # simulate_municipio lanza SimulationError si falla (ya no devuelve
             # success=False); el except de abajo registra FAILED en tareas_async.
-            sim_result = simulate_municipio(municipio_codigo)
+            sim_result = simulate_municipio(municipio_codigo, db=db)
+            db.commit()
 
             # Semana 2: niveles de confianza N0–N3 y banda de la red recién cargada
             from api.services.confianza import recalcular_confianza

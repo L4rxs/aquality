@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 import redis
 from sqlalchemy import text
 
-from api.core.database import SessionLocal
+from api.core.database import sesion_de_tarea
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 def check_postgres() -> dict:
     """Verifica conexión a PostgreSQL y métricas básicas."""
     try:
-        with SessionLocal() as db:
+        with sesion_de_tarea() as db:
             # Ping básico
             db.execute(text("SELECT 1"))
 
@@ -92,7 +92,7 @@ def check_celery_workers() -> dict:
 def check_data_freshness() -> dict:
     """Verifica frescura de datos críticos."""
     try:
-        with SessionLocal() as db:
+        with sesion_de_tarea() as db:
             now = datetime.now(UTC)
 
             # Última simulación

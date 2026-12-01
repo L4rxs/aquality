@@ -10,8 +10,9 @@ import os
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
-from api.core.database import SessionLocal
+from api.core.database import get_db
 from api.core.security import require_role
 from api.services import telemetria_ia
 
@@ -54,6 +55,7 @@ class RespuestaPrediccion(BaseModel):
 async def predecir_demanda(
     nodos: str = Query(..., description="Lista de nodos separados por coma, ej: J-105,J-110"),
     red_id: int | None = Query(None, description="Red de los sensores de caudal"),
+    db: Session = Depends(get_db),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ):
     """
@@ -65,8 +67,7 @@ async def predecir_demanda(
 
     # F5: sin telemetría de caudal suficiente no hay pronóstico (antes se
     # "pronosticaba" la demanda simulada por el propio modelo).
-    with SessionLocal() as db:
-        estado = telemetria_ia.estado_telemetria(db, red_id)["pronostico"] if red_id is not None else None
+    estado = telemetria_ia.estado_telemetria(db, red_id)["pronostico"] if red_id is not None else None
     if estado is None or not estado["disponible"]:
         return RespuestaPrediccion(
             modelo_entrenado=os.path.exists(RUTA_MODELO),
@@ -107,8 +108,7 @@ async def predecir_demanda(
     # serie de cada sensor se identifica como "red_id:nodo_id", igual que en
     # el entrenamiento (api.tasks.ai_tasks).
     assert red_id is not None  # sin red no hay estado y ya se respondió arriba
-    with SessionLocal() as db:
-        series = telemetria_ia.series_horarias(db, red_id, "caudal", 2)
+    series = telemetria_ia.series_horarias(db, red_id, "caudal", 2)
     rows = [(f"{red_id}:{n}", ts, v) for n in lista_nodos for ts, v in series.get(n, [])]
 
     if not rows:

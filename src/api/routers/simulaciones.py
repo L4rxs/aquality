@@ -42,7 +42,7 @@ def api_listar_ultimas_simulaciones(
 ):
     """Lista las últimas ejecuciones que terminaron para un municipio."""
     try:
-        resultados = simulaciones.listar_ultimas(municipio_id)
+        resultados = simulaciones.listar_ultimas(db, municipio_id)
         return resultados
     except Exception as e:
         logger.error(f"Error parseando simulación: {str(e)}")
@@ -60,7 +60,7 @@ def api_obtener_resultados(
 ):
     """Obtiene los resultados en formato bruto para graficación analítica manual desde el registro maestro (sim id)."""
     try:
-        return simulaciones.obtener_resultados(sim_id)
+        return simulaciones.obtener_resultados(db, sim_id)
     except Exception as e:
         logger.error(f"Error extrayendo resultados analiticos: {str(e)}")
         raise HTTPException(

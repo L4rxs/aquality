@@ -35,9 +35,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
+from api.core.conexion import crear_engine
 from scripts.comparar_esquemas import columnas_de_datos, tablas_con_datos
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -174,7 +175,7 @@ def generar(url: str, pg_dump: str) -> str:
         text=True,
         check=True,
     ).stdout
-    engine = create_engine(url)
+    engine = crear_engine(url)
     with engine.connect() as conn:
         # Con search_path vacío, format_type() califica los tipos (public.geometry):
         # el volcado también corre con search_path vacío.

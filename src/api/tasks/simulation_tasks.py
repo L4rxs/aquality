@@ -8,6 +8,7 @@ que ya estén en Redis siguen usando esos nombres.
 
 import logging
 
+from api.core.database import sesion_de_tarea
 from api.services import municipios
 from core.celery_app import celery_app
 from epanet.simulator import SimulationError, simulate_municipio  # noqa: F401 (reexportado)
@@ -26,11 +27,11 @@ def _simular(tarea, municipio_id: int):
     logger.info(f"[Celery] Starting simulation for municipio_id={municipio_id}")
 
     try:
-        muni = municipios.obtener_por_id(municipio_id)
-        if not muni:
-            raise ValueError(f"Municipio con id {municipio_id} no encontrado")
-
-        result = simulate_municipio(municipio_codigo=muni["codigo"], duration_hours=24, test_mode=False)
+        with sesion_de_tarea() as db:
+            muni = municipios.obtener_por_id(db, municipio_id)
+            if not muni:
+                raise ValueError(f"Municipio con id {municipio_id} no encontrado")
+            result = simulate_municipio(municipio_codigo=muni["codigo"], duration_hours=24, test_mode=False, db=db)
 
         logger.info(f"[Celery] Simulation completed: {result}")
 
@@ -86,11 +87,10 @@ def simulate_all_municipios_task(self):
     Simulate ALL active municipalities.
     Called by Celery Beat every hour.
     """
-    from api.services.municipios import listar_activos
-
     logger.info("[Celery] Starting scheduled simulation for all municipalities")
 
-    municipios_list = listar_activos()
+    with sesion_de_tarea() as db:
+        municipios_list = municipios.listar_activos(db)
 
     results = []
     for municipio in municipios_list:

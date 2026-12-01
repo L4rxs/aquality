@@ -24,9 +24,10 @@ from pathlib import Path
 
 import pytest
 import yaml
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
+from api.core.conexion import crear_engine
 from scripts import comparar_esquemas as cmp
 from scripts import esquema_legado
 from scripts import migraciones as mig
@@ -52,7 +53,7 @@ def base_temporal():
 
 
 def _foto(url: str) -> dict:
-    engine = create_engine(url)
+    engine = crear_engine(url)
     with engine.connect() as conn:
         foto = cmp.instantanea(conn)
     engine.dispose()
@@ -61,7 +62,7 @@ def _foto(url: str) -> dict:
 
 def _cadena(url: str, hasta: int = len(esquema_legado.ORDEN_SQL), con_registro: bool = False) -> None:
     """Aplica la cadena legada (hasta el archivo N) y, si se pide, el registro del init anterior a F9."""
-    engine = create_engine(url)
+    engine = crear_engine(url)
     for nombre in esquema_legado.ORDEN_SQL[:hasta]:
         with engine.begin() as conn:
             esquema_legado._ejecutar_archivo(conn, (esquema_legado.DIR_LEGADO / nombre).read_text(encoding="utf-8"))
@@ -118,7 +119,7 @@ class TestRevisionBase:
         mig.estampar(legado)
         mig.actualizar(legado)
         mig.actualizar(alembic)
-        engine = create_engine(alembic)
+        engine = crear_engine(alembic)
         with engine.begin() as conn:
             conn.execute(text("UPDATE audit_rules SET nota = 'cambiada' WHERE codigo = 'P_MAX_EST'"))
             conn.execute(text("CREATE INDEX idx_prueba_f09 ON nodos (tipo)"))
@@ -142,12 +143,12 @@ class TestInitDetecta:
     def test_base_vacia_upgrade_head(self, base_temporal):
         url = base_temporal()
         assert mig.migrar_esquema(url) == "nueva"
-        assert mig.version_actual(create_engine(url)) == mig.revision_head()
+        assert mig.version_actual(crear_engine(url)) == mig.revision_head()
 
     def test_base_legada_completa_se_estampa(self, base_temporal):
         url, ref = base_temporal(), base_temporal()
         _cadena(url)
-        engine = create_engine(url)
+        engine = crear_engine(url)
         with engine.connect() as conn:
             assert esquema_legado.es_base_legada(conn)
         assert mig.migrar_esquema(url) == "estampada"
@@ -161,7 +162,7 @@ class TestInitDetecta:
         url, ref = base_temporal(), base_temporal()
         _cadena(url, hasta=len(esquema_legado.ORDEN_SQL) - 2, con_registro=True)
         assert mig.migrar_esquema(url) == "estampada"
-        engine = create_engine(url)
+        engine = crear_engine(url)
         with engine.connect() as conn:
             registrados = set(esquema_legado.archivos_registrados(conn))
         engine.dispose()
@@ -176,7 +177,7 @@ class TestInitDetecta:
         revisión base no debe fallar por eso (verificación con volúmenes nuevos)."""
         legado, alembic = base_temporal(), base_temporal()
         for url in (legado, alembic):
-            engine = create_engine(url)
+            engine = crear_engine(url)
             with engine.begin() as conn:
                 for ext in ("postgis", "postgis_topology", "fuzzystrmatch", "postgis_tiger_geocoder"):
                     disponible = conn.execute(
@@ -201,7 +202,7 @@ class TestInitDetecta:
         _cadena(url, hasta=5)  # esquema a medias y sin registro
         with pytest.raises(mig.BaseNoReconocida, match="alembic stamp 0001_esquema_base"):
             mig.migrar_esquema(url)
-        assert mig.version_actual(create_engine(url)) is None
+        assert mig.version_actual(crear_engine(url)) is None
 
     def test_init_usa_alembic(self):
         fuente = (RAIZ / "src" / "scripts" / "inicializar_plataforma.py").read_text(encoding="utf-8")
@@ -253,7 +254,7 @@ class TestRespaldos:
             check=True,
         )
         assert mig.migrar_esquema(destino) == "estampada"
-        assert mig.version_actual(create_engine(destino)) == mig.revision_head()
+        assert mig.version_actual(crear_engine(destino)) == mig.revision_head()
 
 
 # ─────────────────────────── Retiros y reglas ───────────────────────────────

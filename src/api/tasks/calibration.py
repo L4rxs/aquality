@@ -27,7 +27,7 @@ from celery import shared_task
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.database import SessionLocal
+from api.core.database import sesion_de_tarea
 
 logger = logging.getLogger(__name__)
 
@@ -64,178 +64,176 @@ def run_calibration_pipeline(
     Returns:
         dict con estado, calibracion_id, nodos_ajustados, mae_antes, mae_despues.
     """
-    db: Session = SessionLocal()
-    calibracion_id: int | None = None
-    # F3: con task_acks_late, Celery reentrega la tarea si el worker muere. El
-    # task_id liga la tarea a UNA calibración: una reentrega reutiliza su fila
-    # (no duplica) y, si ya había terminado, no se repite.
-    task_id: str | None = getattr(self.request, "id", None)
+    with sesion_de_tarea() as db:
+        calibracion_id: int | None = None
+        # F3: con task_acks_late, Celery reentrega la tarea si el worker muere. El
+        # task_id liga la tarea a UNA calibración: una reentrega reutiliza su fila
+        # (no duplica) y, si ya había terminado, no se repite.
+        task_id: str | None = getattr(self.request, "id", None)
 
-    try:
-        if task_id:
-            previa = db.execute(
-                text("SELECT id, estado FROM calibraciones WHERE task_id = :t"), {"t": task_id}
-            ).fetchone()
-            if previa and previa[1] not in ("ejecutando", "error"):
-                logger.info("[CAL] La tarea %s ya terminó (calibración %s, %s)", task_id, previa[0], previa[1])
+        try:
+            if task_id:
+                previa = db.execute(
+                    text("SELECT id, estado FROM calibraciones WHERE task_id = :t"), {"t": task_id}
+                ).fetchone()
+                if previa and previa[1] not in ("ejecutando", "error"):
+                    logger.info("[CAL] La tarea %s ya terminó (calibración %s, %s)", task_id, previa[0], previa[1])
+                    return {
+                        "estado": previa[1],
+                        "calibracion_id": previa[0],
+                        "requiere_aprobacion": previa[1] in ESTADOS_APROBABLES,
+                        "mensaje": "Esta calibración ya había terminado; no se repite.",
+                    }
+
+            # ══════════════════════════════════════════════════════════════════════
+            # ETAPA 1 — Ingesta y validación del CSV
+            # ══════════════════════════════════════════════════════════════════════
+            logger.info("[CAL] Etapa 1: Leyendo CSV %s", temp_path)
+
+            df = pd.read_csv(temp_path, encoding="utf-8", sep=",", decimal=".")
+
+            required = ["conexion_id", "periodo_mes", "periodo_ano", "consumo_m3"]
+            for col in required:
+                if col not in df.columns:
+                    raise ValueError(f"Falta columna obligatoria: {col}")
+
+            df = df.dropna(subset=["consumo_m3"])
+            df = df[df["consumo_m3"] >= 0].copy()
+
+            if df.empty:
+                return {"estado": "error", "mensaje": "CSV sin filas válidas (consumo_m3 nulo o negativo)"}
+
+            periodo_mes = int(df["periodo_mes"].iloc[0])
+            periodo_ano = int(df["periodo_ano"].iloc[0])
+            logger.info("[CAL] %d registros válidos — periodo %d/%d", len(df), periodo_mes, periodo_ano)
+
+            # ══════════════════════════════════════════════════════════════════════
+            # ETAPA 2 — Asignación espacial (ST_DWithin 100 m)
+            # ══════════════════════════════════════════════════════════════════════
+            logger.info("[CAL] Etapa 2: Asignación espacial")
+
+            if "latitud" in df.columns and "longitud" in df.columns:
+                df = _asignar_nodos_espacialmente(db, df, municipio_id)
+            else:
+                logger.warning("[CAL] CSV sin coordenadas — asignación espacial omitida")
+                df["nodo_epanet_id"] = None
+
+            asignadas = df["nodo_epanet_id"].notna().sum()
+            total = len(df)
+            logger.info("[CAL] Conexiones asignadas: %d/%d", asignadas, total)
+
+            if asignadas == 0:
                 return {
-                    "estado": previa[1],
-                    "calibracion_id": previa[0],
-                    "requiere_aprobacion": previa[1] in ESTADOS_APROBABLES,
-                    "mensaje": "Esta calibración ya había terminado; no se repite.",
+                    "estado": "error",
+                    "mensaje": "Ninguna conexión pudo asignarse a un nodo. Incluye columnas latitud/longitud en el CSV.",
                 }
 
-        # ══════════════════════════════════════════════════════════════════════
-        # ETAPA 1 — Ingesta y validación del CSV
-        # ══════════════════════════════════════════════════════════════════════
-        logger.info("[CAL] Etapa 1: Leyendo CSV %s", temp_path)
+            # ══════════════════════════════════════════════════════════════════════
+            # ETAPA 3 — Agregación de demandas por nodo
+            # ══════════════════════════════════════════════════════════════════════
+            logger.info("[CAL] Etapa 3: Agregando consumos por nodo")
 
-        df = pd.read_csv(temp_path, encoding="utf-8", sep=",", decimal=".")
+            demandas_nodo = _agregar_demandas_por_nodo(db, df, municipio_id, periodo_mes, periodo_ano)
 
-        required = ["conexion_id", "periodo_mes", "periodo_ano", "consumo_m3"]
-        for col in required:
-            if col not in df.columns:
-                raise ValueError(f"Falta columna obligatoria: {col}")
+            if not demandas_nodo:
+                return {"estado": "error", "mensaje": "No se pudieron calcular demandas por nodo"}
 
-        df = df.dropna(subset=["consumo_m3"])
-        df = df[df["consumo_m3"] >= 0].copy()
+            logger.info("[CAL] Demandas calculadas para %d nodos", len(demandas_nodo))
 
-        if df.empty:
-            return {"estado": "error", "mensaje": "CSV sin filas válidas (consumo_m3 nulo o negativo)"}
+            # ══════════════════════════════════════════════════════════════════════
+            # ETAPA 4 — Ajuste del modelo WNTR
+            # ══════════════════════════════════════════════════════════════════════
+            logger.info("[CAL] Etapa 4: Ajustando modelo WNTR")
 
-        periodo_mes = int(df["periodo_mes"].iloc[0])
-        periodo_ano = int(df["periodo_ano"].iloc[0])
-        logger.info("[CAL] %d registros válidos — periodo %d/%d", len(df), periodo_mes, periodo_ano)
+            ruta_inp = _obtener_ruta_inp(municipio_codigo)
+            if not ruta_inp or not os.path.exists(ruta_inp):
+                return {
+                    "estado": "error",
+                    "mensaje": f"Archivo .inp no encontrado para municipio '{municipio_codigo}'. "
+                    f"Buscado en: {INP_DIR}/{municipio_codigo}/",
+                }
 
-        # ══════════════════════════════════════════════════════════════════════
-        # ETAPA 2 — Asignación espacial (ST_DWithin 100 m)
-        # ══════════════════════════════════════════════════════════════════════
-        logger.info("[CAL] Etapa 2: Asignación espacial")
-
-        if "latitud" in df.columns and "longitud" in df.columns:
-            df = _asignar_nodos_espacialmente(db, df, municipio_id)
-        else:
-            logger.warning("[CAL] CSV sin coordenadas — asignación espacial omitida")
-            df["nodo_epanet_id"] = None
-
-        asignadas = df["nodo_epanet_id"].notna().sum()
-        total = len(df)
-        logger.info("[CAL] Conexiones asignadas: %d/%d", asignadas, total)
-
-        if asignadas == 0:
-            return {
-                "estado": "error",
-                "mensaje": "Ninguna conexión pudo asignarse a un nodo. Incluye columnas latitud/longitud en el CSV.",
-            }
-
-        # ══════════════════════════════════════════════════════════════════════
-        # ETAPA 3 — Agregación de demandas por nodo
-        # ══════════════════════════════════════════════════════════════════════
-        logger.info("[CAL] Etapa 3: Agregando consumos por nodo")
-
-        demandas_nodo = _agregar_demandas_por_nodo(db, df, municipio_id, periodo_mes, periodo_ano)
-
-        if not demandas_nodo:
-            return {"estado": "error", "mensaje": "No se pudieron calcular demandas por nodo"}
-
-        logger.info("[CAL] Demandas calculadas para %d nodos", len(demandas_nodo))
-
-        # ══════════════════════════════════════════════════════════════════════
-        # ETAPA 4 — Ajuste del modelo WNTR
-        # ══════════════════════════════════════════════════════════════════════
-        logger.info("[CAL] Etapa 4: Ajustando modelo WNTR")
-
-        ruta_inp = _obtener_ruta_inp(municipio_codigo)
-        if not ruta_inp or not os.path.exists(ruta_inp):
-            return {
-                "estado": "error",
-                "mensaje": f"Archivo .inp no encontrado para municipio '{municipio_codigo}'. "
-                f"Buscado en: {INP_DIR}/{municipio_codigo}/",
-            }
-
-        # 7.5-hardening: lock transaccional por municipio (un candidato a la vez).
-        db.execute(
-            text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"),
-            {"mun": municipio_codigo},
-        )
-        base_sha = sha256_archivo(ruta_inp)
-
-        # Semana 2: la calibración NUNCA modifica red_activa.inp. Se registra la
-        # calibración y se escribe un CANDIDATO que solo un humano promueve con
-        # POST /api/v1/calibracion/{id}/aprobar.
-        calibracion_id = db.execute(
-            text("""
-                INSERT INTO calibraciones (
-                    municipio_id, periodo_mes, periodo_ano, estado,
-                    archivo_inp_anterior, inp_base_sha256, ejecutado_por, task_id
-                ) VALUES (:mun, :mes, :ano, 'ejecutando', :activo, :sha, :usr, :tid)
-                ON CONFLICT (task_id) WHERE task_id IS NOT NULL DO UPDATE SET
-                    estado = 'ejecutando', completado_en = NULL,
-                    archivo_inp_anterior = EXCLUDED.archivo_inp_anterior,
-                    inp_base_sha256 = EXCLUDED.inp_base_sha256
-                RETURNING id
-            """),
-            {
-                "mun": municipio_id,
-                "mes": periodo_mes,
-                "ano": periodo_ano,
-                "activo": ruta_inp,
-                "sha": base_sha,
-                "usr": usuario_id,
-                "tid": task_id,
-            },
-        ).scalar_one()
-        db.commit()
-
-        ruta_candidato = ruta_candidato_calibracion(municipio_codigo, calibracion_id)
-        wn, ajustes = _ajustar_modelo_wntr(ruta_inp, demandas_nodo, ruta_candidato)
-
-        if wn is None:
+            # 7.5-hardening: lock transaccional por municipio (un candidato a la vez).
             db.execute(
-                text("UPDATE calibraciones SET estado='error', completado_en=NOW() WHERE id=:id"),
-                {"id": calibracion_id},
+                text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"),
+                {"mun": municipio_codigo},
             )
+            base_sha = sha256_archivo(ruta_inp)
+
+            # Semana 2: la calibración NUNCA modifica red_activa.inp. Se registra la
+            # calibración y se escribe un CANDIDATO que solo un humano promueve con
+            # POST /api/v1/calibracion/{id}/aprobar.
+            calibracion_id = db.execute(
+                text("""
+                    INSERT INTO calibraciones (
+                        municipio_id, periodo_mes, periodo_ano, estado,
+                        archivo_inp_anterior, inp_base_sha256, ejecutado_por, task_id
+                    ) VALUES (:mun, :mes, :ano, 'ejecutando', :activo, :sha, :usr, :tid)
+                    ON CONFLICT (task_id) WHERE task_id IS NOT NULL DO UPDATE SET
+                        estado = 'ejecutando', completado_en = NULL,
+                        archivo_inp_anterior = EXCLUDED.archivo_inp_anterior,
+                        inp_base_sha256 = EXCLUDED.inp_base_sha256
+                    RETURNING id
+                """),
+                {
+                    "mun": municipio_id,
+                    "mes": periodo_mes,
+                    "ano": periodo_ano,
+                    "activo": ruta_inp,
+                    "sha": base_sha,
+                    "usr": usuario_id,
+                    "tid": task_id,
+                },
+            ).scalar_one()
             db.commit()
-            return {
-                "estado": "error",
-                "calibracion_id": calibracion_id,
-                "mensaje": "Error ajustando modelo WNTR. Ver logs.",
-            }
 
-        logger.info("[CAL] %d nodos ajustados en el candidato %s", len(ajustes), ruta_candidato)
+            ruta_candidato = ruta_candidato_calibracion(municipio_codigo, calibracion_id)
+            wn, ajustes = _ajustar_modelo_wntr(ruta_inp, demandas_nodo, ruta_candidato)
 
-        # ══════════════════════════════════════════════════════════════════════
-        # ETAPA 5 — Validación contra mediciones y registro (sin promover)
-        # ══════════════════════════════════════════════════════════════════════
-        resultado = _validar_y_guardar(
-            db=db,
-            calibracion_id=calibracion_id,
-            wn=wn,
-            ajustes=ajustes,
-            ruta_activa=ruta_inp,
-            ruta_candidato=ruta_candidato,
-            municipio_id=municipio_id,
-        )
+            if wn is None:
+                db.execute(
+                    text("UPDATE calibraciones SET estado='error', completado_en=NOW() WHERE id=:id"),
+                    {"id": calibracion_id},
+                )
+                db.commit()
+                return {
+                    "estado": "error",
+                    "calibracion_id": calibracion_id,
+                    "mensaje": "Error ajustando modelo WNTR. Ver logs.",
+                }
 
-        # Limpiar CSV temporal
-        if os.path.exists(temp_path):
-            os.remove(temp_path)
-            logger.info("[CAL] CSV temporal eliminado: %s", temp_path)
+            logger.info("[CAL] %d nodos ajustados en el candidato %s", len(ajustes), ruta_candidato)
 
-        return resultado
-
-    except Exception as exc:
-        db.rollback()
-        logger.error("[CAL ERROR] %s", exc, exc_info=True)
-        if calibracion_id is not None:
-            db.execute(
-                text("UPDATE calibraciones SET estado='error', completado_en=NOW() WHERE id=:id"),
-                {"id": calibracion_id},
+            # ══════════════════════════════════════════════════════════════════════
+            # ETAPA 5 — Validación contra mediciones y registro (sin promover)
+            # ══════════════════════════════════════════════════════════════════════
+            resultado = _validar_y_guardar(
+                db=db,
+                calibracion_id=calibracion_id,
+                wn=wn,
+                ajustes=ajustes,
+                ruta_activa=ruta_inp,
+                ruta_candidato=ruta_candidato,
+                municipio_id=municipio_id,
             )
-            db.commit()
-        return {"estado": "error", "calibracion_id": calibracion_id, "mensaje": str(exc)}
-    finally:
-        db.close()
+
+            # Limpiar CSV temporal
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+                logger.info("[CAL] CSV temporal eliminado: %s", temp_path)
+
+            return resultado
+
+        except Exception as exc:
+            db.rollback()
+            logger.error("[CAL ERROR] %s", exc, exc_info=True)
+            if calibracion_id is not None:
+                db.execute(
+                    text("UPDATE calibraciones SET estado='error', completado_en=NOW() WHERE id=:id"),
+                    {"id": calibracion_id},
+                )
+                db.commit()
+            return {"estado": "error", "calibracion_id": calibracion_id, "mensaje": str(exc)}
 
 
 # ─── Funciones auxiliares ─────────────────────────────────────────────────────

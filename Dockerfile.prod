@@ -36,7 +36,7 @@ LABEL org.opencontainers.image.title="aquality-api" \
 
 WORKDIR /app
 
-# Sin paquetes del sistema: las ruedas de psycopg2-binary, pyproj, numpy y
+# Sin paquetes del sistema: las ruedas de psycopg-binary (psycopg 3), pyproj, numpy y
 # WNTR traen sus librerías nativas (no hace falta GDAL). La única que pide
 # libgomp1 es EPANET-MSX (calidad multiespecie), que el proyecto no usa; si se
 # llega a usar, instalar libgomp1 aquí.

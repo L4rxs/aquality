@@ -96,8 +96,7 @@ recomendados (el simulacro de restauración necesita unos 6 GB libres); un domin
 puertos 80 y 443 abiertos para Let's Encrypt. El paquete de instalación para servidores
 del operador se prepara en F20.
 
-**Desarrollo:** Python 3.11 (las versiones fijadas de `psycopg2-binary` y `sqlalchemy` no
-instalan en 3.13), Node.js 20 o superior, PostgreSQL 16 + PostGIS y Redis 7.
+**Desarrollo:** Python 3.11 (como las imágenes), Node.js 20 o superior, PostgreSQL 16 + PostGIS y Redis 7.
 
 ## 5. Instalación y despliegue
 
@@ -180,10 +179,9 @@ completo en [`docs/operacion/GUIA_BACKUP_RESTORE.md`](docs/operacion/GUIA_BACKUP
 
 ```
 src/
-  api/          routers/ (HTTP), services/ (lógica), tasks/ (Celery), core/, schemas/
+  api/          routers/ (HTTP), services/ (lógica), tasks/ (Celery), core/ (incl. la capa de datos única), schemas/
   core/         configuración de Celery, TareaRastreada, configuración general
   epanet/       importador y simulador WNTR
-  db/           conexión psycopg2 heredada (se retira en F10b)
   scripts/      comandos de la imagen: init, migraciones, respaldo, comparación de esquemas
 alembic/        revisiones del esquema (alembic/sql: SQL de la revisión base, congelado)
 sql/legacy/     cadena SQL anterior a F9 (congelada; solo para estampar y comparar)

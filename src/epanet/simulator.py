@@ -15,18 +15,25 @@ Uso:
     python3 simular.py cerete --test      # Simulacion de prueba (sin guardar)
     python3 simular.py cerete --hours 24  # Simulacion de 24 horas
 
+Acceso a datos (F10b): la sesión única de SQLAlchemy 2 + psycopg 3
+(`api.core.database`); los resultados se escriben con COPY binario a una tabla
+temporal y un upsert desde ella (`api.core.copia`).
 ================================================================================
 """
 
 import json
 import logging
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from core.config import ROOT_DIR, get_database_url
-from db.database import get_municipio_id
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from core.config import ROOT_DIR
 
 # Configuracion de logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
@@ -39,18 +46,22 @@ def get_default_inp_path(municipio_codigo: str) -> Path:
     return inp_path
 
 
-def get_all_active_municipalities(conn) -> list[dict[str, Any]]:
-    """Obtiene lista de municipios activos"""
-    cur = conn.cursor()
-    cur.execute("""
-        SELECT id, codigo, nombre
-        FROM municipios
-        WHERE activo = TRUE
-        ORDER BY id
-    """)
-    results = [{"id": row[0], "codigo": row[1], "nombre": row[2]} for row in cur.fetchall()]
-    cur.close()
-    return results
+def get_all_active_municipalities(db: Session) -> list[dict[str, Any]]:
+    """Redes activas (id, código y nombre), en orden de id."""
+    filas = db.execute(text("SELECT id, codigo, nombre FROM municipios WHERE activo = TRUE ORDER BY id")).mappings()
+    return [dict(f) for f in filas]
+
+
+@contextmanager
+def _sesion(db: Session | None) -> Iterator[Session]:
+    """La sesión recibida (sin confirmar: decide quien llama) o una de tarea propia."""
+    if db is not None:
+        yield db
+        return
+    from api.core.database import sesion_de_tarea
+
+    with sesion_de_tarea() as propia:
+        yield propia
 
 
 # Zona horaria operativa: los patrones de demanda EPANET (hora 0 = 00:00)
@@ -159,51 +170,71 @@ def extract_results(results: Any, wn: Any, hour: int) -> list[dict[str, Any]]:
     return registros
 
 
+# Columnas de la carga de resultados (tabla temporal; COPY binario exige el tipo).
+_COLUMNAS_RESULTADOS = (
+    ("nodo_id", "text"),
+    ("timestamp", "timestamptz"),
+    ("presion", "float8"),
+    ("demanda", "float8"),
+    ("calidad", "float8"),
+    ("edad_agua", "float8"),
+)
+
+
 def save_results_to_db(
-    conn, municipio_id: int, simulacion_id: int, timestamp: datetime, registros: list[dict[str, Any]]
+    db: Session, municipio_id: int, simulacion_id: int, timestamp: datetime, registros: list[dict[str, Any]]
 ) -> int:
     """
     Guarda (UPSERT) los resultados de una hora en resultados_simulacion.
 
-    ON CONFLICT DO UPDATE: la simulacion mas reciente prevalece. Antes se usaba
-    DO NOTHING, que descartaba 23 de cada 24 horas y dejaba la serie aplanada
-    con el valor de la ultima hora del patron (auditoria R1).
-
-    Los errores NO se silencian: se propagan y la transaccion se revierte.
+    Ver `guardar_resultados`, que escribe varias horas en una sola carga.
     """
-    from psycopg2.extras import execute_values
+    return guardar_resultados(db, municipio_id, simulacion_id, [(timestamp, registros)])
 
-    if not registros:
-        return 0
+
+def guardar_resultados(
+    db: Session,
+    municipio_id: int,
+    simulacion_id: int,
+    horas: list[tuple[datetime, list[dict[str, Any]]]],
+) -> int:
+    """
+    Guarda (UPSERT) los resultados de varias horas en resultados_simulacion.
+
+    COPY binario de todas las filas a una tabla temporal y un solo
+    ``INSERT … SELECT … ON CONFLICT DO UPDATE`` desde ella: la simulación más
+    reciente prevalece (antes, DO NOTHING descartaba 23 de cada 24 horas y
+    dejaba la serie aplanada, auditoría R1). No confirma: la transacción es
+    de quien llama, junto con el registro de la simulación. Los errores se
+    propagan.
+    """
+    from api.core.copia import copiar_filas, crear_tabla_temporal
 
     filas = [
-        (municipio_id, r["nodo_id"], simulacion_id, timestamp, r["presion"], r["demanda"], r["calidad"], r["edad_agua"])
-        for r in registros
+        (r["nodo_id"], ts, r["presion"], r["demanda"], r["calidad"], r["edad_agua"]) for ts, regs in horas for r in regs
     ]
-    cur = conn.cursor()
-    try:
-        execute_values(
-            cur,
-            """
-            INSERT INTO resultados_simulacion
-            (municipio_id, nodo_id, simulacion_id, timestamp,
-             presion, demanda, calidad, edad_agua)
-            VALUES %s
-            ON CONFLICT (municipio_id, nodo_id, timestamp) DO UPDATE SET
-                simulacion_id = EXCLUDED.simulacion_id,
-                presion = EXCLUDED.presion,
-                demanda = EXCLUDED.demanda
-        """,
-            filas,
-            page_size=1000,
-        )
-    finally:
-        cur.close()
+    if not filas:
+        return 0
+    crear_tabla_temporal(db, "_carga_resultados", _COLUMNAS_RESULTADOS)
+    copiar_filas(db, "_carga_resultados", _COLUMNAS_RESULTADOS, filas)
+    db.execute(
+        text("""
+        INSERT INTO resultados_simulacion
+            (municipio_id, nodo_id, simulacion_id, timestamp, presion, demanda, calidad, edad_agua)
+        SELECT :mun, nodo_id, :sim, timestamp, presion, demanda, calidad, edad_agua
+          FROM _carga_resultados
+        ON CONFLICT (municipio_id, nodo_id, timestamp) DO UPDATE SET
+            simulacion_id = EXCLUDED.simulacion_id,
+            presion = EXCLUDED.presion,
+            demanda = EXCLUDED.demanda
+    """),
+        {"mun": municipio_id, "sim": simulacion_id},
+    )
     return len(filas)
 
 
 def create_simulation_record(
-    conn,
+    db: Session,
     municipio_id: int,
     timestamp: datetime,
     duration_hours: int,
@@ -213,36 +244,32 @@ def create_simulation_record(
     error_mensaje: str | None = None,
     engine_version: str = "desconocida",
 ) -> int:
-    """Crea un registro de simulacion en la base de datos"""
-    cur = conn.cursor()
+    """
+    Crea el registro de la simulación y devuelve su id.
 
-    cur.execute(
-        """
+    Sin commit: el registro y sus resultados se confirman juntos (si falla la
+    escritura no queda una simulación 'completada' sin datos).
+    """
+    simulacion_id = db.execute(
+        text("""
         INSERT INTO simulaciones
-        (municipio_id, timestamp, duracion_horas, archivo_inp, nodos_simulados,
-         estado, error_mensaje, parametros)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            (municipio_id, timestamp, duracion_horas, archivo_inp, nodos_simulados,
+             estado, error_mensaje, parametros)
+        VALUES (:mun, :ts, :dur, :inp, :nodos, :estado, :error, CAST(:parametros AS JSONB))
         RETURNING id
-    """,
-        (
-            municipio_id,
-            timestamp,
-            duration_hours,
-            inp_path,
-            nodos_simulados,
-            estado,
-            error_mensaje,
-            json.dumps({"engine": f"WNTR {engine_version}", "version": engine_version}),
-        ),
-    )
-
-    simulacion_id = cur.fetchone()[0]
-    # Sin commit aqui: el registro y sus resultados se confirman juntos en
-    # simulate_municipio (si falla la escritura no queda una simulacion
-    # 'completada' sin datos).
-    cur.close()
-
-    return simulacion_id
+    """),
+        {
+            "mun": municipio_id,
+            "ts": timestamp,
+            "dur": duration_hours,
+            "inp": inp_path,
+            "nodos": nodos_simulados,
+            "estado": estado,
+            "error": error_mensaje,
+            "parametros": json.dumps({"engine": f"WNTR {engine_version}", "version": engine_version}),
+        },
+    ).scalar_one()
+    return int(simulacion_id)
 
 
 # Alertas de presión de la simulación (F5) ----------------------------------
@@ -260,16 +287,14 @@ def _mca(v: float) -> str:
     return f"{v:.1f}".replace(".", ",") + " mca"
 
 
-def _umbrales_red(municipio_id: int) -> dict[str, dict[str, Any]]:
-    from api.core.database import SessionLocal
+def _umbrales_red(db: Session, municipio_id: int) -> dict[str, dict[str, Any]]:
     from api.services.normativo import ServicioNormativo
 
-    with SessionLocal() as db:
-        return ServicioNormativo(db).umbrales_presion_red(municipio_id)
+    return ServicioNormativo(db).umbrales_presion_red(municipio_id)
 
 
 def _alerta_agrupada(
-    tipo: str, umbral: dict[str, Any], fuera: list[tuple], evaluados: int, inicio: datetime, fin: datetime
+    tipo: str, umbral: dict[str, Any], fuera: list[tuple[str, float]], evaluados: int, inicio: datetime, fin: datetime
 ) -> dict[str, Any]:
     """Texto, severidad y evidencia de la alerta agrupada de un tipo."""
     baja = tipo == "presion_baja"
@@ -322,7 +347,7 @@ def _alerta_agrupada(
 
 
 def check_alertas(
-    conn, municipio_id: int, timestamp: datetime, umbrales: dict[str, dict[str, Any]] | None = None
+    db: Session, municipio_id: int, timestamp: datetime, umbrales: dict[str, dict[str, Any]] | None = None
 ) -> int:
     """
     Alertas de presión de la ventana simulada (24 h desde ``timestamp``).
@@ -337,35 +362,35 @@ def check_alertas(
     - Antes de crear el lote se desactivan las alertas de simulación vigentes
       de la red (el histórico se conserva).
 
+    No confirma: la transacción es de quien llama (`simulate_municipio`).
     Devuelve el número de alertas creadas.
     """
-    umbrales = umbrales or _umbrales_red(municipio_id)
+    umbrales = umbrales or _umbrales_red(db, municipio_id)
     fin_dia = timestamp + timedelta(hours=24)
-    cur = conn.cursor()
 
-    cur.execute(
-        """
+    db.execute(
+        text("""
         UPDATE alertas SET activa = FALSE
-        WHERE municipio_id = %s AND activa = TRUE AND origen = 'simulacion'
+        WHERE municipio_id = :mun AND activa = TRUE AND origen = 'simulacion'
           AND tipo IN ('presion_baja', 'presion_alta')
-    """,
-        (municipio_id,),
+    """),
+        {"mun": municipio_id},
     )
 
     # Solo uniones (nodos de consumo): en embalses y tanques la "presión" es
     # 0 o el nivel del agua, y la norma no aplica.
-    cur.execute(
-        """
+    consulta = db.execute(
+        text("""
         SELECT r.nodo_id, MIN(r.presion), MAX(r.presion)
           FROM resultados_simulacion r
           JOIN nodos n ON n.municipio_id = r.municipio_id AND n.id = r.nodo_id
-         WHERE r.municipio_id = %s AND r.timestamp >= %s AND r.timestamp < %s
+         WHERE r.municipio_id = :mun AND r.timestamp >= :ini AND r.timestamp < :fin
            AND r.presion IS NOT NULL AND n.tipo = 'junction'
          GROUP BY r.nodo_id
-    """,
-        (municipio_id, timestamp, fin_dia),
+    """),
+        {"mun": municipio_id, "ini": timestamp, "fin": fin_dia},
     )
-    filas = [(n, float(pmin), float(pmax)) for n, pmin, pmax in cur.fetchall()]
+    filas = [(n, float(pmin), float(pmax)) for n, pmin, pmax in consulta.all()]
     evaluados = len(filas)
 
     lotes = []
@@ -384,28 +409,26 @@ def check_alertas(
         logger.info("Red %s: presión máxima sin evaluar (%s)", municipio_id, maxima["nota"])
 
     for a in lotes:
-        cur.execute(
-            """
+        db.execute(
+            text("""
             INSERT INTO alertas
                 (municipio_id, nodo_id, tipo, severidad, umbral_utilizado, valor_actual,
                  descripcion, accion_sugerida, origen, detalle)
-            VALUES (%s, NULL, %s, %s, %s, %s, %s, %s, 'simulacion', %s::jsonb)
-        """,
-            (
-                municipio_id,
-                a["tipo"],
-                a["severidad"],
-                a["umbral"],
-                a["valor"],
-                a["descripcion"],
-                a["accion"],
-                json.dumps(a["detalle"]),
-            ),
+            VALUES (:mun, NULL, :tipo, :sev, :umbral, :valor, :desc, :accion, 'simulacion', CAST(:detalle AS JSONB))
+        """),
+            {
+                "mun": municipio_id,
+                "tipo": a["tipo"],
+                "sev": a["severidad"],
+                "umbral": a["umbral"],
+                "valor": a["valor"],
+                "desc": a["descripcion"],
+                "accion": a["accion"],
+                "detalle": json.dumps(a["detalle"]),
+            },
         )
         logger.warning("Alerta %s: %s", a["tipo"], a["descripcion"])
 
-    conn.commit()
-    cur.close()
     return len(lotes)
 
 
@@ -414,18 +437,20 @@ def simulate_municipio(
     duration_hours: int = 24,
     test_mode: bool = False,
     now: datetime | None = None,
+    db: Session | None = None,
 ) -> dict[str, Any]:
     """
     Corre la simulacion de un municipio y persiste la ventana movil de 24 h.
+
+    Con ``db`` escribe en esa sesión y no confirma (la transacción es de quien
+    llama); sin ella abre una sesión de tarea que confirma al terminar o
+    revierte si algo falla. En ``test_mode`` no toca la base.
 
     Raises:
         SimulationError: si falta el .inp, el municipio o falla WNTR/BD.
             Ya no se devuelve {'success': False}: Celery debe ver el fallo
             para marcar FAILURE y reintentar (auditoria R5).
     """
-    import psycopg2
-    import wntr
-
     start_time = datetime.now()
     logger.info("=" * 60)
     logger.info(f"SIMULACION PARA: {municipio_codigo}")
@@ -437,95 +462,94 @@ def simulate_municipio(
         raise SimulationError(f"Archivo .inp no encontrado: {inp_path}")
 
     ventana = calcular_ventana(now or datetime.now(COL_TZ), duration_hours)
-    base = ventana["base"]
-    offset = ventana["offset_horas"]
-    logger.info(f"Ventana: {base.isoformat()} +{duration_hours}h (simulacion desde 00:00, offset {offset}h)")
+    logger.info(
+        f"Ventana: {ventana['base'].isoformat()} +{duration_hours}h "
+        f"(simulacion desde 00:00, offset {ventana['offset_horas']}h)"
+    )
 
-    conn = None
     try:
-        if not test_mode:
-            conn = psycopg2.connect(get_database_url())
-            conn.autocommit = False
-            try:
-                muni_id = get_municipio_id(conn, municipio_codigo)
-            except ValueError as e:
-                raise SimulationError(str(e)) from e
-        else:
-            muni_id = 1
-
-        sim_result = run_simulation(str(inp_path), ventana["duracion_sim_horas"])
-        wn = sim_result["wn"]
-        results = sim_result["results"]
-
-        simulacion_id = 0
-        if not test_mode:
-            simulacion_id = create_simulation_record(
-                conn,
-                muni_id,
-                base,
-                duration_hours,
-                str(inp_path),
-                len(wn.junction_name_list),
-                engine_version=wntr.__version__,
-            )
-
-        total_registros = 0
-        for h in range(duration_hours):
-            registros = extract_results(results, wn, offset + h)
-            if not test_mode:
-                total_registros += save_results_to_db(
-                    conn, muni_id, simulacion_id, base + timedelta(hours=h), registros
-                )
-
-        alertas = 0
-        if not test_mode:
-            assert conn is not None
-            alertas = check_alertas(conn, muni_id, base)
-            conn.commit()
-
-        elapsed = (datetime.now() - start_time).total_seconds()
-        result = {
-            "success": True,
-            "municipio": municipio_codigo,
-            "municipio_id": muni_id,
-            "simulacion_id": simulacion_id,
-            "nodos": len(wn.junction_name_list),
-            "registros": total_registros,
-            "alertas": alertas,
-            "duracion": duration_hours,
-            "ventana_inicio": base.isoformat(),
-            "tiempo_segundos": round(elapsed, 2),
-            "test_mode": test_mode,
-        }
-        logger.info(
-            f"SIMULACION COMPLETADA: nodos={result['nodos']} "
-            f"registros={result['registros']} alertas={alertas} t={elapsed:.2f}s"
-        )
-        return result
-
+        if test_mode:
+            return _simular_y_guardar(None, municipio_codigo, inp_path, ventana, duration_hours, start_time)
+        with _sesion(db) as sesion:
+            return _simular_y_guardar(sesion, municipio_codigo, inp_path, ventana, duration_hours, start_time)
     except SimulationError:
-        if conn:
-            conn.rollback()
         raise
     except Exception as e:
         logger.error(f"Error en simulacion de {municipio_codigo}: {e}", exc_info=True)
-        if conn:
-            conn.rollback()
         raise SimulationError(f"Simulacion de {municipio_codigo} fallo: {e}") from e
-    finally:
-        if conn:
-            conn.close()
+
+
+def _simular_y_guardar(
+    db: Session | None,
+    municipio_codigo: str,
+    inp_path: Path,
+    ventana: dict[str, Any],
+    duration_hours: int,
+    start_time: datetime,
+) -> dict[str, Any]:
+    """Simula con WNTR y, si hay sesión, guarda registro, resultados y alertas."""
+    import wntr
+
+    from api.services.municipios import id_por_codigo
+
+    base = ventana["base"]
+    offset = ventana["offset_horas"]
+    muni_id = 1
+    if db is not None:
+        try:
+            muni_id = id_por_codigo(db, municipio_codigo)
+        except ValueError as e:
+            raise SimulationError(str(e)) from e
+
+    sim_result = run_simulation(str(inp_path), ventana["duracion_sim_horas"])
+    wn = sim_result["wn"]
+    results = sim_result["results"]
+
+    horas = [(base + timedelta(hours=h), extract_results(results, wn, offset + h)) for h in range(duration_hours)]
+
+    simulacion_id = 0
+    total_registros = 0
+    alertas = 0
+    if db is not None:
+        simulacion_id = create_simulation_record(
+            db,
+            muni_id,
+            base,
+            duration_hours,
+            str(inp_path),
+            len(wn.junction_name_list),
+            engine_version=wntr.__version__,
+        )
+        total_registros = guardar_resultados(db, muni_id, simulacion_id, horas)
+        alertas = check_alertas(db, muni_id, base)
+
+    elapsed = (datetime.now() - start_time).total_seconds()
+    result = {
+        "success": True,
+        "municipio": municipio_codigo,
+        "municipio_id": muni_id,
+        "simulacion_id": simulacion_id,
+        "nodos": len(wn.junction_name_list),
+        "registros": total_registros,
+        "alertas": alertas,
+        "duracion": duration_hours,
+        "ventana_inicio": base.isoformat(),
+        "tiempo_segundos": round(elapsed, 2),
+        "test_mode": db is None,
+    }
+    logger.info(
+        f"SIMULACION COMPLETADA: nodos={result['nodos']} "
+        f"registros={result['registros']} alertas={alertas} t={elapsed:.2f}s"
+    )
+    return result
 
 
 def simulate_all(duration_hours: int = 24, test_mode: bool = False) -> list[dict[str, Any]]:
-    """Corre simulaciones para todos los municipios activos"""
-    import psycopg2
+    """Corre la simulación de todas las redes activas, cada una en su propia transacción."""
+    from api.core.database import sesion_de_tarea
 
-    db_url = get_database_url()
-    conn = psycopg2.connect(db_url)
-
-    municipios = get_all_active_municipalities(conn)
-    conn.close()
+    with sesion_de_tarea() as db:
+        municipios = get_all_active_municipalities(db)
 
     logger.info(f"Municipios a simular: {len(municipios)}")
 

@@ -6,7 +6,7 @@ import logging
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import SessionLocal
+from api.core.database import sesion_de_tarea
 from api.services.confianza import recalcular_confianza
 
 logger = logging.getLogger(__name__)
@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 def recalcular_confianza_task(municipio_id: int, con_banda: bool = True) -> dict:
     from epanet.simulator import get_default_inp_path
 
-    with SessionLocal() as db:
+    with sesion_de_tarea() as db:
         codigo = db.execute(text("SELECT codigo FROM municipios WHERE id = :m"), {"m": municipio_id}).scalar()
         if not codigo:
             raise ValueError(f"Municipio {municipio_id} no encontrado")

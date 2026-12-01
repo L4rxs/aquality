@@ -36,7 +36,6 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from api.core import bitacora
-from api.core.database import SessionLocal
 from api.core.security import require_role, rol_de_usuario, usuario_de_websocket
 from api.deps import get_db
 from api.schemas.telecontrol import OperarValvulaRequest, RechazoRequest
@@ -194,14 +193,22 @@ async def _rechazar_handshake(websocket: WebSocket, codigo: int, detalle: Any) -
         await websocket.close(code=1008)
 
 
-def _obtener_datos_realtime(municipio_id: int) -> dict[str, Any]:
-    """Resumen del telecontrol de la red, con una sesión propia (el WebSocket no usa get_db)."""
-    with SessionLocal() as db:
+def _obtener_datos_realtime(db: Session, municipio_id: int) -> dict[str, Any]:
+    """
+    Resumen del telecontrol de la red.
+
+    Termina la transacción de lectura después de cada envío, para que la
+    conexión vuelva al *pool* durante la espera de 5 s (la sesión de
+    ``get_db`` vive lo que dure el WebSocket).
+    """
+    try:
         return svc.datos_tiempo_real(db, municipio_id)
+    finally:
+        db.rollback()
 
 
 @router.websocket("/ws/{municipio_id}")
-async def websocket_scada(websocket: WebSocket, municipio_id: int) -> None:
+async def websocket_scada(websocket: WebSocket, municipio_id: int, db: Session = Depends(get_db)) -> None:
     """
     WebSocket para streaming de datos SCADA en tiempo real.
 
@@ -229,7 +236,7 @@ async def websocket_scada(websocket: WebSocket, municipio_id: int) -> None:
     )
     try:
         while True:
-            await websocket.send_json(_obtener_datos_realtime(municipio_id))
+            await websocket.send_json(_obtener_datos_realtime(db, municipio_id))
             await asyncio.sleep(5)
     except WebSocketDisconnect:
         logger.info("SCADA WS: Conexión cerrada para municipio %d", municipio_id)

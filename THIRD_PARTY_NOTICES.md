@@ -13,8 +13,9 @@ Ninguna dependencia obliga a abrir el código de Aquality:
   del frontend): todas son permisivas (MIT, BSD, Apache-2.0, ISC, PSF, 0BSD,
   BlueOak) o de copyleft débil por archivo o por biblioteca, que se usan sin
   modificar:
-  - `psycopg2-binary` (LGPL-3.0 con excepción): se carga como biblioteca dinámica;
-    se puede reemplazar por otra versión sin recompilar Aquality;
+  - `psycopg` y `psycopg-binary` (LGPL-3.0, driver de PostgreSQL desde F10b): se
+    cargan como biblioteca sin modificar; se pueden reemplazar por otra versión sin
+    recompilar Aquality;
   - `certifi`, `tqdm` y `lightningcss` (MPL-2.0): copyleft por archivo, solo obliga a
     publicar cambios hechos a esos mismos archivos (no se modifican);
   - `@img/sharp-libvips-*` (LGPL-3.0, binario de libvips que usa Next.js para
@@ -114,7 +115,8 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | prompt_toolkit | 3.0.53 | BSD License | https://github.com/prompt-toolkit/python-prompt-toolkit |
 | propcache | 0.5.4 | Apache-2.0 | https://github.com/aio-libs/propcache |
 | protobuf | 7.36.2 | 3-Clause BSD License | https://developers.google.com/protocol-buffers/ |
-| psycopg2-binary | 2.9.9 | GNU Library or Lesser General Public License (LGPL) | https://psycopg.org/ |
+| psycopg | 3.3.8 | LGPL-3.0-only | https://psycopg.org/ |
+| psycopg-binary | 3.3.8 | LGPL-3.0-only | https://psycopg.org/ |
 | pyarrow | 26.0.1 | Apache-2.0 | https://arrow.apache.org/ |
 | pydantic | 2.14.4 | MIT | https://github.com/pydantic/pydantic |
 | pydantic-settings | 2.15.0 | MIT | https://github.com/pydantic/pydantic-settings |

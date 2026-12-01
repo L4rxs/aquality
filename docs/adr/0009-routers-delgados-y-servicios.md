@@ -24,4 +24,4 @@ SQL (`scenarios.py` 902 líneas, `calibration.py` 793, `scada_control.py` 651, `
 **Consecuencias.** Sin cambios de contrato: se comprobó llamando 89 endpoints y casos de
 error con el código anterior y el nuevo sobre la misma base. Cada fase que toque un router
 deja su lógica en el servicio correspondiente (regla del *boy scout*, sección 1.5).
-La sesión de base de datos y los `SessionLocal()` manuales se unifican en F10b.
+La sesión de base de datos y los `SessionLocal()` manuales se unificaron en F10b ([ADR 0010](0010-capa-de-datos-psycopg3.md)).

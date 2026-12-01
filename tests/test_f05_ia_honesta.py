@@ -198,35 +198,15 @@ class TestAlertasSimulacion:
     def test_red_sin_poblacion_no_evalua_presion_minima(self, db):
         from epanet.simulator import check_alertas
 
-        class _Cur:
-            rowcount = 0
-
-            def __init__(self):
-                self.sql = []
-
-            def execute(self, q, p=None):
-                self.sql.append(q)
-
-            def fetchall(self):
-                return [("J1", 2.0, 3.0)]
-
-            def close(self):
-                pass
-
-        class _Conn:
-            def __init__(self):
-                self.c = _Cur()
-
-            def cursor(self):
-                return self.c
-
-            def commit(self):
-                pass
-
-        conn = _Conn()
+        # F10b: check_alertas escribe en la sesión recibida y no confirma
+        antes = db.execute(text("SELECT COUNT(*) FROM alertas WHERE municipio_id = 1")).scalar()
         sin = {"valor": None, "regla": None, "nota": "sin población", "estado": None}
-        n = check_alertas(conn, 1, datetime.now(UTC), umbrales={"minima": sin, "maxima": sin})
-        assert n == 0 and not any("INSERT" in q for q in conn.c.sql)
+        try:
+            n = check_alertas(db, 1, datetime.now(UTC), umbrales={"minima": sin, "maxima": sin})
+            despues = db.execute(text("SELECT COUNT(*) FROM alertas WHERE municipio_id = 1")).scalar()
+            assert n == 0 and despues == antes
+        finally:
+            db.rollback()
 
 
 # ── 3. IA solo sobre telemetría real ────────────────────────────────────────

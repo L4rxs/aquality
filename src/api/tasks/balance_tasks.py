@@ -13,7 +13,7 @@ import logging
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import SessionLocal
+from api.core.database import sesion_de_tarea
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +35,7 @@ def calcular_balance_hidrico():
     """
     resultados = []
 
-    with SessionLocal() as db:
+    with sesion_de_tarea() as db:
         # Obtener TODOS los municipios con simulaciones (sin depender de config)
         municipios = db.execute(
             text("""

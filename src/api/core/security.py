@@ -47,7 +47,7 @@ from jwt import PyJWTError
 from sqlalchemy import text
 
 from api.core import sesiones
-from api.core.database import SessionLocal
+from api.core.database import sesion_de_tarea
 
 # =============================================================================
 # CONFIGURACIÓN
@@ -259,7 +259,7 @@ def authenticate_user(username: str, password: str) -> dict[str, Any] | None:
         Esta función NO crea sesión (stateless). Solo verifica credenciales.
         La "sesión" es el token JWT que se crea después con create_access_token().
     """
-    with SessionLocal() as db:
+    with sesion_de_tarea() as db:
         # Buscar usuario por username O email (login flexible)
         row = db.execute(
             text("""
@@ -395,7 +395,7 @@ def usuario_desde_token(token: str | None) -> dict[str, Any]:
     if uid_sesion is None:
         raise _no_autenticado("Sesión cerrada o vencida. Inicia sesión de nuevo.")
 
-    with SessionLocal() as db:
+    with sesion_de_tarea() as db:
         user = db.execute(
             text("""
             SELECT id, username, email, rol_id, activo
@@ -438,7 +438,7 @@ def usuario_de_websocket(websocket: WebSocket) -> dict[str, Any]:
 
 
 def rol_de_usuario(usuario_id: int) -> str | None:
-    with SessionLocal() as db:
+    with sesion_de_tarea() as db:
         return db.execute(
             text("""
             SELECT r.nombre FROM roles r

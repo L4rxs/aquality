@@ -6,8 +6,9 @@
 # importan WNTR/networkx/pyproj y los reportes usan ReportLab.
 # =============================================================================
 
-# Base de datos PostgreSQL
-psycopg2-binary==2.9.9
+# Base de datos PostgreSQL (F10b): un solo acceso, SQLAlchemy 2 con el driver
+# psycopg 3 (dialecto postgresql+psycopg; COPY binario para cargas masivas).
+psycopg[binary]==3.3.8
 sqlalchemy==2.0.23
 # F9: migraciones versionadas del esquema (alembic/, alembic.ini)
 alembic==1.20.1

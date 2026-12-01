@@ -127,14 +127,13 @@ def sembrar_redes(simular: bool = True) -> list[str]:
 
 
 def _recalcular_confianza() -> None:
-    from api.core.database import SessionLocal
+    from api.core.database import sesion_de_tarea
     from api.services.confianza import recalcular_niveles
 
-    with SessionLocal() as db:
+    with sesion_de_tarea() as db:
         ids = [r[0] for r in db.execute(text("SELECT DISTINCT municipio_id FROM nodos ORDER BY 1"))]
         for red_id in ids:
             recalcular_niveles(db, red_id)
-        db.commit()
     log.info("Confianza recalculada en %d redes", len(ids))
 
 
@@ -158,7 +157,7 @@ def esperar_base(intentos: int | None = None, pausa_s: float | None = None) -> N
             if n > 1:
                 log.info("Base disponible después de %d intentos", n)
             return
-        except (OperationalError, OSError) as exc:  # psycopg2 envuelto por SQLAlchemy, o el socket
+        except (OperationalError, OSError) as exc:  # error del driver envuelto por SQLAlchemy, o el socket
             ultimo = exc
             if "does not exist" in str(exc) and "database" in str(exc):
                 # F10a: el servidor responde pero la base no existe. Lo típico es una

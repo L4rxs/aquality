@@ -38,6 +38,7 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 # Ámbito de las reglas operativas (no se evalúan en la auditoría de proyectos).
 ESCENARIO_OPERACION = "operacion"
@@ -109,7 +110,7 @@ def _umbral(regla: dict | None, campo: str, sin_regla: str) -> dict[str, Any]:
 class ServicioNormativo:
     """Lector único de `audit_rules`. Una instancia por consulta o tarea."""
 
-    def __init__(self, db):
+    def __init__(self, db: Session) -> None:
         self.db = db
         self._cache: dict[str, dict] | None = None
 

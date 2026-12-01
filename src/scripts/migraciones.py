@@ -28,10 +28,11 @@ from pathlib import Path
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from alembic import command
+from api.core.conexion import crear_engine
 from scripts import esquema_legado
 
 log = logging.getLogger("migraciones")
@@ -95,7 +96,7 @@ def migrar_esquema(url: str | None = None) -> str:
     hizo: "nueva", "estampada" o "versionada".
     """
     url = url or os.environ["DATABASE_URL"]
-    engine = create_engine(url)
+    engine = crear_engine(url)
     try:
         if version_actual(engine) is not None:
             camino = "versionada"
@@ -133,7 +134,7 @@ def main() -> int:
     p.add_argument("accion", choices=["estado", "migrar"], help="estado: qué tiene la base; migrar: llevarla a head")
     args = p.parse_args()
     if args.accion == "estado":
-        engine = create_engine(os.environ["DATABASE_URL"])
+        engine = crear_engine(os.environ["DATABASE_URL"])
         with engine.connect() as conn:
             estado = esquema_legado.describir(conn)
         print(

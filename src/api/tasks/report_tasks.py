@@ -21,7 +21,7 @@ from pathlib import Path
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import SessionLocal
+from api.core.database import sesion_de_tarea
 from api.core.horario import ZONA_COLOMBIA, fmt_colombia
 
 logger = logging.getLogger(__name__)
@@ -218,7 +218,7 @@ def generar_pdf_semanal(self, municipio_codigo: str):
     # F3: un task_id reentregado no genera un segundo reporte
     task_id = getattr(self.request, "id", None)
     if task_id:
-        with SessionLocal() as db:
+        with sesion_de_tarea() as db:
             previo = db.execute(
                 text("SELECT id, sha256_hash FROM reportes_generados WHERE task_id = :t"), {"t": task_id}
             ).fetchone()
@@ -232,7 +232,7 @@ def generar_pdf_semanal(self, municipio_codigo: str):
     fin = generado.astimezone(ZONA_COLOMBIA).date()  # el día de Colombia, no el de UTC
     inicio = fin - timedelta(days=DIAS_PERIODO - 1)  # 7 días calendario, ambos inclusive
 
-    with SessionLocal() as db:
+    with sesion_de_tarea() as db:
         row = db.execute(
             text("SELECT id, codigo, nombre FROM municipios WHERE codigo = :c"), {"c": municipio_codigo}
         ).fetchone()

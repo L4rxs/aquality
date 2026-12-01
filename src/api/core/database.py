@@ -1,43 +1,45 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Módulo: database
-Fecha: 2025-01-15
-Versión: 2.0.0
-Dependencias: sqlalchemy, python-dotenv, os
+Acceso único a la base de datos (F10b).
 
-Descripción:
-  Configura conexión a PostgreSQL/PostGIS usando SQLAlchemy Core síncrono.
-  Provee engine con connection pooling y SessionLocal para inyección
-  de dependencias en FastAPI endpoints.
+Un solo *engine* de SQLAlchemy 2 con el driver psycopg 3 y un solo modelo de
+transacción para toda la plataforma: SQLAlchemy Core con ``text()`` y
+parámetros en diccionario (sección 1.1 del plan maestro). No hay otro *pool*
+ni conexiones psycopg directas.
 
-  Patrón adoptado: SQLAlchemy Core + text() (NO ORM).
-  Justificación: Geoespacial PostGIS optimizado, performance WNTR,
-  zero regression de Fase 1.
+Cómo se obtiene una sesión:
+
+- **Routers de FastAPI:** solo ``db: Session = Depends(get_db)``. La sesión se
+  cierra al terminar la petición; el servicio confirma (``db.commit()``)
+  cuando corresponde.
+- **Servicios (`api/services/`):** reciben la sesión como parámetro; nunca la
+  abren.
+- **Tareas de Celery, comandos y procesos sin petición HTTP:** el *context
+  manager* común `sesion_de_tarea`, que confirma al salir sin error y
+  revierte si hay una excepción.
+- **Cargas masivas:** `api.core.copia` (``COPY`` binario de psycopg 3) sobre
+  la misma sesión, dentro de la misma transacción.
 """
 
-# =============================================================================
-# 1. IMPORTS (Orden estricto: stdlib → third-party → locales)
-# =============================================================================
+from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
+
+from api.core.conexion import crear_engine
 
 logger = logging.getLogger(__name__)
 
-# =============================================================================
-# 2. CONFIGURACIÓN
-# =============================================================================
-
-# Cargar variables de entorno desde .env
 load_dotenv()
 
-# Obtener URL de base de datos
-# Soporta DATABASE_URL (para contenedores Docker) o DATABASE_URL_HOST (legacy)
+# DATABASE_URL (contenedores y CI) o DATABASE_URL_HOST (nombre anterior).
 DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("DATABASE_URL_HOST")
 
 if not DATABASE_URL:
@@ -46,61 +48,23 @@ if not DATABASE_URL:
         "Verificar que existe archivo .env con la configuración."
     )
 
-# =============================================================================
-# 3. ENGINE (Conexión global con pooling)
-# =============================================================================
-
-engine = create_engine(
+engine: Engine = crear_engine(
     DATABASE_URL,
-    pool_size=20,  # Máximo 20 conexiones simultáneas
-    max_overflow=10,  # Permitir hasta 10 extra bajo carga
-    pool_pre_ping=True,  # Verificar conexión antes de usar (detectar caídas)
-    pool_recycle=3600,  # Reciclar conexiones cada 1 hora (evitar stale)
-    echo=False,  # False en producción (True para debug SQL)
+    pool_size=20,
+    max_overflow=10,
+    pool_pre_ping=True,  # detecta conexiones caídas antes de usarlas
+    pool_recycle=3600,
 )
 
-# =============================================================================
-# 4. SESSION LOCAL (Fábrica de sesiones)
-# =============================================================================
-
-SessionLocal = sessionmaker(
-    autocommit=False,  # Requiere commit() explícito (seguro)
-    autoflush=False,  # No auto-flush (control manual)
-    bind=engine,  # Usar engine configurado arriba
-)
-
-# =============================================================================
-# 5. DEPENDENCY INJECTION (Para FastAPI routers)
-# =============================================================================
+SessionLocal = sessionmaker(bind=engine, autoflush=False)
 
 
 def get_db() -> Generator[Session, None, None]:
     """
-    Generador de sesiones de base de datos para inyección en FastAPI.
+    Sesión de base de datos para un endpoint (``Depends(get_db)``).
 
-    Uso en endpoints:
-        @router.get("/ejemplo")
-        def endpoint(db: Session = Depends(get_db)):
-            rows = db.execute(text("SELECT...")).fetchall()
-
-    Yields:
-        Session: Sesión SQLAlchemy activa y lista para queries.
-
-    Cierra automáticamente la sesión al finalizar el request,
-    incluso si ocurre una excepción (garantiza liberar conexión al pool).
-
-    Example:
-        >>> from app.core.database import get_db
-        >>> from fastapi import Depends
-        >>>
-        >>> @app.get("/health")
-        >>> def health(db: Session = Depends(get_db)):
-        ...     db.execute(text("SELECT 1"))
-        ...     return {"status": "ok"}
-
-    Note:
-        Siempre usar dentro de 'with' o como dependency de FastAPI.
-        NUNCA instanciar SessionLocal() directamente en routers.
+    La sesión se cierra al terminar la petición, también si hubo una
+    excepción; lo que no se haya confirmado se descarta.
     """
     db = SessionLocal()
     try:
@@ -109,25 +73,29 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
-# =============================================================================
-# 6. FUNCIÓN DE VERIFICACIÓN (Para tests y health checks)
-# =============================================================================
+@contextmanager
+def sesion_de_tarea() -> Iterator[Session]:
+    """
+    Sesión para tareas de Celery, comandos y procesos sin petición HTTP.
+
+    Confirma (``commit``) al salir del bloque sin error y revierte
+    (``rollback``) si sale por una excepción, que se propaga. Lo que el
+    bloque ya confirmó por su cuenta (p. ej. el estado ``error`` de una tarea
+    antes de relanzar) se conserva.
+    """
+    db = SessionLocal()
+    try:
+        yield db
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 
 def test_connection() -> bool:
-    """
-    Verifica que la conexión a PostgreSQL/PostGIS funciona correctamente.
-
-    Returns:
-        bool: True si la conexión es exitosa, False si hay error.
-
-    Example:
-        >>> from app.core.database import test_connection
-        >>> if test_connection():
-        ...     print("BD OK")
-        ... else:
-        ...     print("BD FALLA")
-    """
+    """Devuelve True si la base responde a ``SELECT 1``."""
     try:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
@@ -135,12 +103,3 @@ def test_connection() -> bool:
     except Exception:
         logger.exception("No se pudo conectar a la base de datos")
         return False
-
-
-# =============================================================================
-# 7. METADATA (Información de versión para debugging)
-# =============================================================================
-
-__version__ = "2.0.0"
-__pattern__ = "SQLAlchemy_Core_Sync"  # Patrón adoptado
-__compatibility__ = "PostgreSQL 15+ / PostGIS 3.3+"

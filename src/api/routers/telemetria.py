@@ -10,7 +10,7 @@ Descripción:
 
   Implementa:
   - Validación de rangos físicos por tipo de sensor (Pydantic @field_validator)
-  - Batch INSERT seguro vía SQLAlchemy text() + lista de dicts
+  - Guardado y consultas en api.services.telemetria_ingesta (F10b)
   - RBAC: solo roles 'admin' e 'ingeniero' pueden ingestar datos
   - Datos fuera de rango se marcan como calidad_dato='fuera_rango' pero se persisten
     (nunca rechazar batch; marcar y persistir para auditoría)
@@ -27,14 +27,16 @@ Descripción:
 # 1. IMPORTS (Orden estricto: stdlib → third-party → locales)
 # =============================================================================
 
-from datetime import UTC, datetime
+from datetime import datetime
+from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, field_validator, model_validator
-from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-from api.core.database import SessionLocal
+from api.core.database import get_db
 from api.core.security import require_role
+from api.services import telemetria_ingesta
 
 # =============================================================================
 # 2. ROUTER
@@ -101,149 +103,31 @@ class LecturaSchema(BaseModel):
 # =============================================================================
 
 
-@router.post("/ingesta")
+@router.post("/ingesta", response_model=None)
 def ingesta_telemetria(
-    lecturas: list[LecturaSchema], current_user: dict = Depends(require_role(["admin", "ingeniero"]))
-):
+    lecturas: list[LecturaSchema],
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(["admin", "ingeniero"])),
+) -> dict[str, Any]:
     """
-    Ingesta batch de lecturas de sensores SCADA/IoT.
+    Ingesta en lote de lecturas de sensores SCADA/IoT.
 
-    Recibe un array JSON de lecturas, valida rangos físicos por tipo de sensor,
-    e inserta en telemetria_raw vía batch INSERT (text() + dict).
-
-    - Lecturas fuera de rango se persisten con calidad_dato='fuera_rango'.
-    - Array vacío retorna HTTP 400.
-    - Protegido por RBAC: solo roles 'admin' e 'ingeniero'.
+    - Lecturas fuera de rango se guardan con ``calidad_dato='fuera_rango'``.
+    - Lecturas de nodos inexistentes se rechazan y se informan.
+    - Un arreglo vacío responde 400.
 
     Returns:
-        dict: {"recibidos": N, "errores": [], "timestamp": "ISO-8601 UTC"}
+        dict: {"recibidos": N, "rechazados": N, "errores": [...], "timestamp": "ISO-8601 UTC"}
     """
-    if not lecturas:
-        raise HTTPException(status_code=400, detail="Array de lecturas vacío")
-
-    errores = []
-
-    with SessionLocal() as db:
-        # Validar que cada (municipio_id, nodo_id) exista en el gemelo. Una
-        # lectura de un nodo inexistente rompía después el INSERT de promedios
-        # (FK compuesta) para TODO el lote de 5 min (auditoría R3).
-        pares = {(lec.municipio_id, lec.nodo_id) for lec in lecturas}
-        existentes: set[tuple[int, str]] = set()
-        for mun_id in {m for m, _ in pares}:
-            ids = [n for m, n in pares if m == mun_id]
-            rows = db.execute(
-                text("""
-                SELECT id FROM nodos
-                WHERE municipio_id = :m AND id = ANY(:ids)
-            """),
-                {"m": mun_id, "ids": ids},
-            ).fetchall()
-            existentes.update((mun_id, r[0]) for r in rows)
-
-        validas = []
-        for i, lectura in enumerate(lecturas):
-            if (lectura.municipio_id, lectura.nodo_id) not in existentes:
-                errores.append(
-                    {
-                        "indice": i,
-                        "nodo_id": lectura.nodo_id,
-                        "municipio_id": lectura.municipio_id,
-                        "error": "nodo_inexistente",
-                    }
-                )
-            else:
-                validas.append(lectura)
-
-        if validas:
-            query = text("""
-                INSERT INTO telemetria_raw
-                    (municipio_id, nodo_id, timestamp, tipo_sensor, valor, calidad_dato)
-                VALUES
-                    (:m, :n, :t, :tipo, :v, :c)
-            """)
-            params = [
-                {
-                    "m": lectura.municipio_id,
-                    "n": lectura.nodo_id,
-                    "t": lectura.timestamp.astimezone(UTC),
-                    "tipo": lectura.tipo_sensor,
-                    "v": lectura.valor,
-                    "c": lectura.calidad_dato,
-                }
-                for lectura in validas
-            ]
-            db.execute(query, params)
-            db.commit()
-
-    return {
-        "recibidos": len(lecturas) - len(errores),
-        "rechazados": len(errores),
-        "errores": errores,
-        "timestamp": datetime.now(UTC).isoformat(),
-    }
+    return telemetria_ingesta.ingerir(db, [lec.model_dump() for lec in lecturas])
 
 
-# =============================================================================
-# 5. ENDPOINT: Consulta Fusión Gemelo-Sensor (Fase 7B)
-# =============================================================================
-
-
-@router.get("/fusion/{nodo_id}")
+@router.get("/fusion/{nodo_id}", response_model=None)
 def consultar_fusion(
     nodo_id: str,
     municipio_id: int = Query(..., description="ID del municipio (PK compuesta)"),
+    db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
-):
-    """
-    Consulta fusión gemelo-sensor para un nodo específico.
-
-    Retorna las últimas 24 ventanas de comparación entre:
-    - valor medido (telemetria_promedios, tipo presión)
-    - valor simulado (resultados_simulacion, última simulación)
-    - delta (medido - simulado)
-
-    JOIN con resultados_simulacion usa PK compuesta (municipio_id, nodo_id).
-
-    Args:
-        nodo_id: ID del nodo a consultar
-        municipio_id: ID del municipio (query param, PK compuesta obligatoria)
-
-    Returns:
-        dict: {"datos": [{medido, simulado, delta, tiempo}, ...]}
-    """
-    with SessionLocal() as db:
-        rows = db.execute(
-            text("""
-            SELECT
-                p.valor_prom AS medido,
-                r.presion    AS simulado,
-                p.valor_prom - r.presion AS delta,
-                p.ventana_fin AS tiempo
-            FROM telemetria_promedios p
-            -- Cruce temporal exacto: cada ventana de 5 min se compara con la
-            -- hora simulada que la contiene (date_bin 1 h). Antes el JOIN no
-            -- tenía condición de tiempo y mezclaba cualquier hora (R3).
-            LEFT JOIN resultados_simulacion r
-                ON r.nodo_id = p.nodo_id
-               AND r.municipio_id = p.municipio_id
-               AND r.timestamp = date_bin('1 hour', p.ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00:00+00')
-            WHERE p.nodo_id = :n
-              AND p.municipio_id = :m
-              AND p.tipo_sensor = 'presion'
-            ORDER BY p.ventana_fin DESC
-            LIMIT 24
-        """),
-            {"n": nodo_id, "m": municipio_id},
-        ).fetchall()
-
-    return {
-        "datos": [
-            {
-                "medido": row[0],
-                "simulado": row[1],
-                "delta": row[2],
-                "tiempo": row[3].isoformat() if row[3] else None,
-            }
-            for row in rows
-        ]
-    }
+) -> dict[str, Any]:
+    """Fusión gemelo-sensor de un nodo: presión medida, simulada y su diferencia (últimas 24 ventanas)."""
+    return telemetria_ingesta.fusion(db, nodo_id, municipio_id)

@@ -34,8 +34,10 @@ import sys
 import uuid
 from typing import Any
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.engine import Connection, make_url
+
+from api.core.conexion import crear_engine
 
 log = logging.getLogger("comparar_esquemas")
 
@@ -239,7 +241,7 @@ def diferencias(a: dict[str, Any], b: dict[str, Any], nombre_a: str = "legado", 
 
 
 def _crear_base(url_admin: str, nombre: str) -> str:
-    admin = create_engine(url_admin, isolation_level="AUTOCOMMIT")
+    admin = crear_engine(url_admin, isolation_level="AUTOCOMMIT")
     with admin.connect() as c:
         c.execute(text(f'CREATE DATABASE "{nombre}"'))
     admin.dispose()
@@ -247,7 +249,7 @@ def _crear_base(url_admin: str, nombre: str) -> str:
 
 
 def _borrar_base(url_admin: str, nombre: str) -> None:
-    admin = create_engine(url_admin, isolation_level="AUTOCOMMIT")
+    admin = crear_engine(url_admin, isolation_level="AUTOCOMMIT")
     with admin.connect() as c:
         c.execute(text(f'DROP DATABASE IF EXISTS "{nombre}" WITH (FORCE)'))
     admin.dispose()
@@ -263,7 +265,7 @@ def comparar_bases_nuevas(url_admin: str) -> list[str]:
     try:
         url_legado = _crear_base(url_admin, n_legado)
         url_alembic = _crear_base(url_admin, n_alembic)
-        e_legado = create_engine(url_legado)
+        e_legado = crear_engine(url_legado)
         aplicar_cadena(e_legado)
         # Camino de una base anterior a F9 (el del init): se estampa en la
         # revisión base y sigue con las revisiones nuevas (F10a: desde que hay
@@ -271,7 +273,7 @@ def comparar_bases_nuevas(url_admin: str) -> list[str]:
         estampar(url_legado)
         actualizar(url_legado)
         actualizar(url_alembic)
-        e_alembic = create_engine(url_alembic)
+        e_alembic = crear_engine(url_alembic)
         with e_legado.connect() as ca, e_alembic.connect() as cb:
             dif = diferencias(instantanea(ca), instantanea(cb))
         e_legado.dispose()
