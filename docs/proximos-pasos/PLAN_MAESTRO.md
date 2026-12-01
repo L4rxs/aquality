@@ -66,6 +66,7 @@
   - La rama sale de **la rama de la última fase `hecha`** (ver la columna "Rama" de la tabla). La primera sale de `feat/semana4-alistamiento-piloto`.
 - **No crear PR** salvo que el usuario lo pida.
 - **Integración a `main` (hito M1):** las ramas de fase están encadenadas y `main` no las tiene, así que el CI de GitHub (que corre en PR o en `main`) nunca se ha ejecutado sobre ellas. Al terminar F10a se propone al usuario abrir un PR de la última rama hacia `main`, en borrador, solo para que corra el CI. La fusión la decide siempre el usuario.
+- **CI en cada fase (decisión del usuario, 1-dic-2026):** en cada fase se abre un PR en borrador nuevo solo para el CI y se cierra el anterior, sin fusionar. Nunca se fusiona ni se marca como listo para revisión: eso lo decide el usuario.
 - **Commits:**
   - en español, del tipo `tipo(ámbito): resumen`;
   - sin identificadores de modelos de IA;
@@ -114,7 +115,8 @@ Aplica a todo código nuevo o modificado. El código heredado se lleva a este es
 - `APP_ENV=test` para pytest, como en CI: sin ella las cookies salen `Secure` y los tests de F2 que usan cookies fallan por http.
 - Si se instala `requirements-ml.txt` aparte, hacerlo junto con `requirements-core.txt` (o reinstalar este después): solo, sube pandas a 3.x y fallan los tests de IA (el CI instala `requirements.txt` completo).
 - E2E con un `@playwright/test` distinto del Chromium preinstalado: `PW_CHROMIUM_PATH=/opt/pw-browsers/chromium`.
-- Python 3.11, como las imágenes. Los *pins* de `requirements-core.txt` (`psycopg2-binary`, `sqlalchemy`) no instalan en 3.13.
+- Python 3.11, como las imágenes (hasta F10a los *pins* de `psycopg2-binary` y `sqlalchemy` no instalaban en 3.13; desde F10b el driver es psycopg 3).
+- Sin acceso a `download.pytorch.org` (bloqueado en este entorno), `requirements-ml.txt` no instala completo: basta `stumpy`, `scikit-learn` y `utilsforecast` para la suite (N-HiTS se importa solo dentro de las tareas `ml`).
 - Si la base está vacía o desactualizada:
   - migra con Alembic: `PYTHONPATH=src:. python -m scripts.migraciones migrar` (lo mismo que el `init`: base vacía → `upgrade head`; base anterior a F9 → `stamp` + `upgrade head`) o, con `alembic.ini` en la raíz, `alembic upgrade head`; `python -m scripts.migraciones estado` dice en qué revisión está;
   - importa las redes (`epanet.importer.import_all()`);
@@ -140,7 +142,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F8 | Particionado y simulación incremental | F9 | pendiente | | |
 | F9 | Alembic (migraciones versionadas) | F1 | hecha | `fase/F09-alembic` | `8032381` (paso 0: `cae5836`) |
 | F10a | Orden del repositorio y estándar de código | F9 | hecha | `fase/F10a-orden-estandar` | `411d120` (paso 0: `f6a64de`) |
-| F10b | Capa de datos única (psycopg 3) | F10a | pendiente | | |
+| F10b | Capa de datos única (psycopg 3) | F10a | hecha | `fase/F10b-capa-datos` | `5aaa362` |
 | F25 | Importación universal de modelos `.inp` (cualquier red de cualquier ciudad) | F10b | pendiente | | |
 | F11 | Repositorio de modelos y almacenamiento de objetos | F25 | pendiente | | |
 | F12 | Preparación de visitas de campo desde la oficina | F4 | hecha | `fase/F12-visitas-campo` | `0bdee50` |
@@ -164,7 +166,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1 | F1 → F2 → F3 → F7 | Producción segura |
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
-| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b → **F25** → F8 → F11 → F13 | Base de datos, orden, importación universal y escala |
+| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → **F25** → F8 → F11 → F13 | Base de datos, orden, importación universal y escala |
 | 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
@@ -838,6 +840,41 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### F10b — 1-dic-2026 — `fase/F10b-capa-datos` — `5aaa362`
+- Hecho (desde F10a `412678b`, sin reutilizar otras ramas):
+  - **Un solo acceso a datos ([ADR 0010](../adr/0010-capa-de-datos-psycopg3.md)):** `api.core.conexion.crear_engine` crea el único *engine* de SQLAlchemy 2 con el driver **psycopg 3** (`psycopg[binary]==3.3.8`; `sqlalchemy` sigue en 2.0.23). `DATABASE_URL` se sigue escribiendo como `postgresql://…` (la usan también `pg_dump` y los scripts); `url_sqlalchemy` la traduce a `postgresql+psycopg`. Parámetros enlazados en el cliente (`psycopg.ClientCursor`): con el enlace en el servidor de psycopg 3 fallaban consultas `text()` que reutilizan un parámetro con tipos distintos (`:u` como `varchar` y en `:u || '@…'`), visto en la suite. Lo usan también `alembic/env.py`, `scripts.migraciones`, `comparar_esquemas`, `generar_base_alembic` y los tests de F9.
+  - **psycopg2 eliminado:** `src/db/` borrado, `simulator.py` e `importer.py` reescritos sobre la sesión única, `psycopg2-binary` fuera de `requirements-core.txt`, avisos de terceros (psycopg 3 es LGPL-3.0, sin modificar; la conclusión de licencias no cambia) y `Dockerfile.prod`. `grep -r psycopg2 src/` no devuelve nada (lo comprueba un test).
+  - **COPY binario** (`api.core.copia`): `crear_tabla_temporal` (`ON COMMIT DROP`) + `copiar_filas` (`COPY … FROM STDIN (FORMAT BINARY)`) sobre la conexión de la misma sesión y un `INSERT … SELECT … ON CONFLICT` desde la temporal. Identificadores con `psycopg.sql.Identifier` y tipos de una lista cerrada; los errores del driver salen como excepciones de SQLAlchemy (`IntegrityError`…). Lo usan `simulator.guardar_resultados` (las 24 h en una sola carga) y el importador (nodos y tuberías; los patrones, pocos, con un `INSERT` por lotes).
+  - **Sesiones:** `get_db` es una sola función (`api.deps` la reexporta). Los 9 `SessionLocal()` de routers pasaron a `Depends(get_db)` (`kpis`, `overview`, `balance`, `calidad`, `telemetria` y el WebSocket de `scada_control`, que termina la transacción de lectura en cada envío para devolver la conexión al *pool*); al tocarlos, el SQL de `balance`, `calidad` y `telemetria` pasó a `services/` (`balance_hidrico`, `calidad_agua`, `telemetria_ingesta`, con `ErrorDeDominio`). Los 7 de `services/simulaciones.py` y `services/municipios.py` reciben la sesión como parámetro (se borraron `crear_registro` e `insertar_resultados_bulk`, sin uso; nuevo `municipios.id_por_codigo`). Todas las tareas de Celery, el `init`, `health`, `bitacora` y `security` usan el *context manager* común `api.core.database.sesion_de_tarea()` (commit al salir bien, rollback ante una excepción, conserva lo que la tarea confirmó antes de relanzar). `vacuum_analyze_bi` usa una conexión AUTOCOMMIT del mismo *engine* (VACUUM no corre en transacción; antes mezclaba la sesión con `execution_options(autocommit=True)`). `SessionLocal` solo existe dentro de `api.core.database` (test).
+  - **Simulador:** `simulate_municipio(…, db=None)`: con sesión escribe en la transacción de quien llama sin confirmar; sin ella abre `sesion_de_tarea`. Registro, resultados y alertas se confirman juntos (antes `check_alertas` confirmaba a mitad). `check_alertas` y `ServicioNormativo` usan la misma sesión.
+  - **Importador (sin el alcance de F25):** etapa de lectura (`leer_modelo` → `ModeloRed` con `NodoModelo`, `EnlaceModelo`, `PatronModelo`, `srid`, estadísticas y omitidos) separada de la persistencia (`persistir_modelo(db, red, modelo, recreate)`). **Punto de conexión de F25:** el servicio único de ingesta entregará el mismo `ModeloRed`; la geometría ya se arma con `ST_Transform(ST_SetSRID(…, srid), 4326)` (con 4326 es la de siempre), así que F25 solo informará el SRID detectado. La lectura sigue igual (UTF-8 con `errors="ignore"`, coordenadas tal cual): codificación, unidades y CRS llegan en F25. La carga de una red nueva (`redes_tasks`) importa y simula en la misma sesión con commits explícitos.
+  - **`/auth/refresh` (heredado de F10a):** con un *refresh* inválido, ausente o reutilizado el 401 (RFC 9457) lleva los `Set-Cookie` que borran `access_token` y `refresh_token` (mismo `Path`, `Secure`, `HttpOnly` y `SameSite` con que se fijaron, también en el logout). Antes el borrado se hacía sobre la respuesta de éxito, que se descartaba al lanzar el error.
+  - Documentación: ADR 0010 (y nota en el 0009), README (estructura de `src/`), sección 0 del roadmap ("Desde F10b": sin cambios de configuración) y casilla de la capa de datos del roadmap marcada.
+  - **Tests:** `tests/test_f10b_capa_datos.py` (32): driver psycopg 3, traducción de URL, sin psycopg2 en `src/` ni en dependencias, `src/db` borrado, `SessionLocal` solo en `api.core.database`, routers sin sesiones propias, servicios sin abrir sesión, `get_db` único, `sesion_de_tarea` (confirma, revierte, conserva lo confirmado), COPY en la transacción (rollback la deshace, error de datos como `IntegrityError`, tipo no admitido rechazado, temporal borrada al confirmar), upsert de resultados (gana la simulación más reciente), simulación con y sin sesión, importador (lectura igual a WNTR, **misma red en la base que la importada por el `init`** —nodos, tuberías con geometría y patrones—, idempotente, SRID reproyectado, `importar` con sesión sin confirmar, red inexistente), 401 del refresh con borrado de las dos cookies (sin cookie y con sesión revocada), VACUUM fuera de transacción y parámetros enlazados en el cliente. Adaptado el test de F5 que simulaba una conexión psycopg2 (`check_alertas` sobre la sesión real, sin confirmar). **E2E 19** nuevo: sesión revocada desde otro cliente → `POST /auth/refresh` 401 → el navegador ya no tiene ninguna de las dos cookies → `/overview` lleva al login.
+  - mypy estricto agrega `api.core.conexion`, `database`, `copia`, `api.deps`, `epanet.importer`, `epanet.simulator`, `services.municipios`, `simulaciones`, `calidad_agua`, `balance_hidrico`, `telemetria_ingesta` y `tasks.bi_maintenance_tasks`.
+- **Medición (antes en F10a `412678b` con psycopg2, después con F10b; v9 = `red_cerete_profesional_v9`, 1592 nodos, en una base aparte con Postgres 16 local, mediana de 5 corridas):**
+
+  | Operación | Antes | Después |
+  |---|---|---|
+  | Importar la red v9 (`importar`, incluye leer el `.inp` con WNTR, ~0,04–0,06 s) | 0,511 s | 0,091 s (5,6×) |
+  | Guardar los resultados de una simulación de v9 (24 h, 38 208 filas), inserción en limpio | 1,397 s | 0,863 s (1,6×) |
+  | Lo mismo sobre una ventana ya guardada (*upsert*, el caso horario) | 1,480 s | 0,835 s (1,8×) |
+
+  Desglose del guardado después: el `COPY` de las 38 208 filas tarda ~0,03 s; ~0,82 s son del `INSERT … ON CONFLICT` en el servidor (mantenimiento de índices y claves foráneas de `resultados_simulacion`). **Hallazgo para F8:** la tabla tiene dos restricciones únicas idénticas sobre `(municipio_id, nodo_id, timestamp)` (`resultados_simulacion_municipio_id_nodo_id_timestamp_key` y `uq_resultados_municipio_nodo_ts`): cada fila mantiene dos índices iguales. Quitar una es una revisión de Alembic; queda para F8, que rehace esa tabla (particionado e inserción solo de las horas nuevas).
+- Verificación:
+  - pytest **691 passed, 2 skipped** (los 2 *skips* previos por rutas `/app/...`), con Postgres 16 + PostGIS en 5433, Redis y un worker Celery con el código nuevo; `ruff check`, `ruff format --check`, `mypy` (109 archivos) y `pre-commit run --all-files` en verde.
+  - `npm run lint` (0 problemas), `npm run build` y Vitest 22/22 (el frontend no cambió, salvo el E2E nuevo).
+  - E2E **22/22** sin reintentos (`--retries=0 --trace off`; cuenta `ingeniero` local creada para la corrida, con las credenciales solo en el entorno; Martin real en un contenedor; `E2E_MAPA_BASE_LOCAL=1`).
+  - `red_activa.inp` de las 5 redes con el mismo sha256 antes y después.
+  - "Hecho cuando" de F10b: `grep -r psycopg2 src/` sin resultados (con `__pycache__` borrado: los `.pyc` no se versionan) y suite completa en verde.
+  - **Docker real en este entorno:** imágenes `api` de F10a (864 MB) y de F10b (881 MB; la rueda de psycopg 3 trae su libpq) y `frontend` (286 MB). (1) Compose de producción con **F10a** y volúmenes nuevos: humo OK y **respaldo cifrado con age** (clave desechable) con 1 dictamen, 1 reporte y 8 archivos. (2) `down -v` y compose de producción con **F10b y volúmenes nuevos**: `init` 0, 14 servicios arriba, `scripts/humo_produccion.sh` con `HUMO_BLOQUEO=1` OK (14/14). (3) **Restauración en esa instalación del respaldo anterior a F10b** con `scripts/restore.sh`: "Restauración … verificada" (SHA-256 de dictamen, reporte y archivos y verificación pública), revisión `0002_enlace_visita_reimprimible`, y humo OK después (los registros nuevos siguieron la numeración del respaldo). Como antes, imágenes base de `mirror.gcr.io` y construidas sobre bases con la CA del proxy del entorno (solo local); `worker-ml` no se construyó aquí (PyTorch bloqueado; lo construye el CI).
+- Pendiente o hallazgos:
+  - **CI de GitHub:** PR en borrador nuevo solo para el CI (regla nueva de la sección 1.3); resultado en la línea siguiente.
+  - Para F8: las dos restricciones únicas duplicadas de `resultados_simulacion` (ver la medición).
+  - Para F25: `src/api/routers/redes.py` ("Añadir red") todavía ejecuta SQL en el router; F25 lo reemplaza por el servicio único de ingesta, que se conecta en `epanet.importer.leer_modelo`.
+  - Entorno local: el E2E 15 vuelve a crear `/app/epanet/calibrados` y `/app/reportes` en el host (ya anotado en F10a/F12); hay que borrarlo a mano antes de otra corrida de pytest para que el *skip* de `TestBackupINP` no se vuelva fallo. Aquí no se borró (el entorno exige confirmación humana para borrar `/app`).
+  - **No verificado aquí:** el mapa base de CARTO (bloqueado), la imagen `worker-ml` (la construye el CI) y la medición con Postgres 15 de las imágenes (se midió con el Postgres 16 local).
 
 ### F10a — 30-nov-2026 — `fase/F10a-orden-estandar` — `411d120` (bloques 1–6 hasta `9c014b6`; paso 0: `f6a64de`)
 - **Cierre (30-nov-2026, `411d120`):**
