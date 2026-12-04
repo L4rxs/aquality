@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     # Hay un worker que consume la cola `ml` (perfil `ml` en producción).
     # Si es False, el beat no programa tareas de IA.
     ml_habilitado: bool = False
+    # Particionado mensual (F8). Meses de particiones que se crean por
+    # adelantado y retención en meses completos además del mes en curso
+    # (0 = sin límite: no se borra nada). La telemetría cruda además se
+    # limpia a los 7 días (``limpiar_telemetria_raw``).
+    particiones_meses_adelante: int = 3
+    retencion_resultados_simulacion_meses: int = 0
+    retencion_telemetria_raw_meses: int = 1
+    retencion_mediciones_campo_meses: int = 0
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 

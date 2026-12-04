@@ -112,6 +112,9 @@ module = [
   "api.schemas.redes",
   "api.routers.redes",
   "api.tasks.redes_tasks",
+  # F8: particionado mensual
+  "api.services.particionado",
+  "api.tasks.particiones_tasks",
 ]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

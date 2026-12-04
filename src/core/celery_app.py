@@ -58,6 +58,8 @@ LIMITES = {
     "api.tasks.balance_tasks.calcular_balance_hidrico": (270, 300),
     "api.tasks.telemetry_tasks.agregar_fusionar_telemetria": (240, 270),  # cada 5 min
     "api.tasks.telemetry_tasks.limpiar_telemetria_raw": (270, 300),
+    # F8: crear particiones futuras y aplicar la retención
+    "api.tasks.particiones_tasks.mantener_particiones": (270, 300),
     "api.tasks.bi_refresh_tasks.refrescar_vistas_bi": (270, 300),
     "api.tasks.bi_maintenance_tasks.vacuum_analyze_bi": (270, 300),
     "api.tasks.mantenimiento_tasks.limpiar_tareas_colgadas": (50, 60),
@@ -97,6 +99,7 @@ TASK_ROUTES = {
     "api.tasks.bi_refresh_tasks.*": {"queue": QUEUE_GENERAL},
     "api.tasks.bi_maintenance_tasks.*": {"queue": QUEUE_GENERAL},
     "api.tasks.mantenimiento_tasks.*": {"queue": QUEUE_GENERAL},
+    "api.tasks.particiones_tasks.*": {"queue": QUEUE_GENERAL},
     "observability.*": {"queue": QUEUE_GENERAL},
 }
 
@@ -122,6 +125,7 @@ celery_app = Celery(
         "api.tasks.confianza_tasks",
         "api.tasks.auditoria_tasks",
         "api.tasks.mantenimiento_tasks",
+        "api.tasks.particiones_tasks",
         "api.tasks.visitas_tasks",
     ],
 )
@@ -177,6 +181,11 @@ celery_app.conf.beat_schedule = {
     "telemetria-agregar-fusion": {
         "task": "api.tasks.telemetry_tasks.agregar_fusionar_telemetria",
         "schedule": crontab(minute="*/5"),  # Cada 5 minutos
+    },
+    # F8: particiones mensuales de los próximos meses y retención
+    "particiones-mensuales": {
+        "task": "api.tasks.particiones_tasks.mantener_particiones",
+        "schedule": crontab(minute=20, hour=2),  # Diario a las 2:20
     },
     "telemetria-limpieza-raw": {
         "task": "api.tasks.telemetry_tasks.limpiar_telemetria_raw",

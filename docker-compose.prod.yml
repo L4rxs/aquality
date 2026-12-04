@@ -51,6 +51,12 @@ x-entorno-backend: &entorno-backend
   TZ: America/Bogota
   MUNICIPIOS: ${MUNICIPIOS:-cerete}
   ML_HABILITADO: ${ML_HABILITADO:-false}
+  # F8: particiones mensuales que se crean por adelantado y retención en meses
+  # completos (0 = sin límite). La telemetría cruda además se limpia a los 7 días.
+  PARTICIONES_MESES_ADELANTE: ${PARTICIONES_MESES_ADELANTE:-3}
+  RETENCION_RESULTADOS_SIMULACION_MESES: ${RETENCION_RESULTADOS_SIMULACION_MESES:-0}
+  RETENCION_TELEMETRIA_RAW_MESES: ${RETENCION_TELEMETRIA_RAW_MESES:-1}
+  RETENCION_MEDICIONES_CAMPO_MESES: ${RETENCION_MEDICIONES_CAMPO_MESES:-0}
   # Celery (F3): reentregas si un worker muere a mitad de una tarea
   CELERY_MAX_REENTREGAS: ${CELERY_MAX_REENTREGAS:-2}
   # URL pública con la que se arma el QR de verificación de los dictámenes

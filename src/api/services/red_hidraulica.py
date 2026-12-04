@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -138,21 +139,25 @@ def serie_nodo(db: Session, red_id: int, nodo_id: str, horas: int) -> dict[str, 
         text("SELECT 1 FROM nodos WHERE municipio_id = :m AND id = :n"), {"m": red_id, "n": nodo_id}
     ).fetchone():
         raise ErrorDeDominio(404, f"Nodo '{nodo_id}' no existe en el municipio {red_id}")
-    filas = db.execute(
-        text("""
-        WITH ult AS (
-            SELECT MAX(timestamp) AS t FROM resultados_simulacion
-            WHERE municipio_id = :m AND nodo_id = :n
-        )
-        SELECT r.timestamp, r.presion, r.demanda
-        FROM resultados_simulacion r, ult
-        WHERE r.municipio_id = :m AND r.nodo_id = :n
-          AND ult.t IS NOT NULL
-          AND r.timestamp > ult.t - make_interval(hours => :h)
-        ORDER BY r.timestamp
+    # F8: primero la última hora y luego el rango con valores fijos, para que
+    # el planificador lea solo las particiones mensuales de ese rango.
+    ultima = db.execute(
+        text("SELECT MAX(timestamp) FROM resultados_simulacion WHERE municipio_id = :m AND nodo_id = :n"),
+        {"m": red_id, "n": nodo_id},
+    ).scalar()
+    filas = (
+        db.execute(
+            text("""
+        SELECT timestamp, presion, demanda
+        FROM resultados_simulacion
+        WHERE municipio_id = :m AND nodo_id = :n AND timestamp > :desde AND timestamp <= :hasta
+        ORDER BY timestamp
     """),
-        {"m": red_id, "n": nodo_id, "h": horas},
-    ).fetchall()
+            {"m": red_id, "n": nodo_id, "desde": ultima - timedelta(hours=horas), "hasta": ultima},
+        ).fetchall()
+        if ultima is not None
+        else []
+    )
     return {
         "nodo_id": nodo_id,
         "municipio_id": red_id,

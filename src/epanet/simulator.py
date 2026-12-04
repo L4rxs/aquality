@@ -18,6 +18,12 @@ Uso:
 Acceso a datos (F10b): la sesión única de SQLAlchemy 2 + psycopg 3
 (`api.core.database`); los resultados se escriben con COPY binario a una tabla
 temporal y un upsert desde ella (`api.core.copia`).
+
+Simulación incremental (F8): la ventana móvil de 24 h se simula entera, pero
+solo se escriben las horas que aún no están guardadas para la red (en la
+corrida horaria, la hora nueva: 24 veces menos filas). Si el modelo cambió
+desde la última simulación (otra huella SHA-256 del ``.inp``, p. ej. tras
+aprobar una calibración), se reescribe la ventana completa.
 ================================================================================
 """
 
@@ -291,10 +297,13 @@ def guardar_resultados(
 
     COPY binario de todas las filas a una tabla temporal y un solo
     ``INSERT … SELECT … ON CONFLICT DO UPDATE`` desde ella: la simulación más
-    reciente prevalece (antes, DO NOTHING descartaba 23 de cada 24 horas y
-    dejaba la serie aplanada, auditoría R1). No confirma: la transacción es
-    de quien llama, junto con el registro de la simulación. Los errores se
-    propagan.
+    reciente prevalece en todas las columnas que escribe, también ``calidad``
+    y ``edad_agua`` (antes, DO NOTHING descartaba 23 de cada 24 horas y
+    dejaba la serie aplanada, auditoría R1). Desde F8 la corrida horaria solo
+    pasa aquí las horas nuevas; el conflicto se da al reescribir la ventana
+    porque cambió el modelo, o si dos corridas coinciden. No confirma: la
+    transacción es de quien llama, junto con el registro de la simulación.
+    Los errores se propagan.
     """
     from api.core.copia import copiar_filas, crear_tabla_temporal
 
@@ -323,6 +332,62 @@ def guardar_resultados(
     return len(filas)
 
 
+def horas_guardadas(db: Session, municipio_id: int, desde: datetime, hasta: datetime) -> set[datetime]:
+    """Horas de ``[desde, hasta)`` que ya tienen resultados guardados para la red (lee solo esas particiones)."""
+    filas = db.execute(
+        text("""
+        SELECT DISTINCT timestamp FROM resultados_simulacion
+         WHERE municipio_id = :mun AND timestamp >= :desde AND timestamp < :hasta
+    """),
+        {"mun": municipio_id, "desde": desde, "hasta": hasta},
+    ).scalars()
+    return set(filas)
+
+
+def huella_ultima_simulacion(db: Session, municipio_id: int) -> str | None:
+    """Huella SHA-256 del modelo con que se hizo la última simulación completada de la red (None si no consta)."""
+    huella = db.execute(
+        text("""
+        SELECT parametros->>'modelo_sha256' FROM simulaciones
+         WHERE municipio_id = :mun AND estado = 'completada'
+         ORDER BY id DESC LIMIT 1
+    """),
+        {"mun": municipio_id},
+    ).scalar()
+    return str(huella) if huella else None
+
+
+def _sha256_archivo(ruta: Path) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    with open(ruta, "rb") as f:
+        for bloque in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloque)
+    return h.hexdigest()
+
+
+def horas_por_escribir(
+    horas: list[tuple[datetime, list[dict[str, Any]]]],
+    guardadas: set[datetime],
+    huella_actual: str,
+    huella_anterior: str | None,
+    incremental: bool = True,
+) -> tuple[list[tuple[datetime, list[dict[str, Any]]]], str]:
+    """
+    Horas de la ventana que hay que escribir y el modo (F8).
+
+    - ``incremental`` y el mismo modelo que la última simulación: solo las
+      horas que no están guardadas (la hora nueva y los huecos, si el beat
+      se saltó alguna corrida).
+    - Modelo distinto, sin huella anterior (simulaciones previas a F8) o
+      ``incremental=False``: la ventana completa, que reemplaza lo guardado.
+    """
+    if incremental and huella_anterior is not None and huella_anterior == huella_actual:
+        return [(ts, regs) for ts, regs in horas if ts not in guardadas], "incremental"
+    return list(horas), "ventana_completa"
+
+
 def create_simulation_record(
     db: Session,
     municipio_id: int,
@@ -333,12 +398,15 @@ def create_simulation_record(
     estado: str = "completada",
     error_mensaje: str | None = None,
     engine_version: str = "desconocida",
+    parametros_extra: dict[str, Any] | None = None,
 ) -> int:
     """
     Crea el registro de la simulación y devuelve su id.
 
-    Sin commit: el registro y sus resultados se confirman juntos (si falla la
-    escritura no queda una simulación 'completada' sin datos).
+    ``parametros_extra`` se agrega a ``parametros`` (F8: huella del modelo y
+    modo de escritura). Sin commit: el registro y sus resultados se confirman
+    juntos (si falla la escritura no queda una simulación 'completada' sin
+    datos).
     """
     simulacion_id = db.execute(
         text("""
@@ -356,7 +424,9 @@ def create_simulation_record(
             "nodos": nodos_simulados,
             "estado": estado,
             "error": error_mensaje,
-            "parametros": json.dumps({"engine": f"WNTR {engine_version}", "version": engine_version}),
+            "parametros": json.dumps(
+                {"engine": f"WNTR {engine_version}", "version": engine_version, **(parametros_extra or {})}
+            ),
         },
     ).scalar_one()
     return int(simulacion_id)
@@ -528,11 +598,14 @@ def simulate_municipio(
     test_mode: bool = False,
     now: datetime | None = None,
     db: Session | None = None,
+    incremental: bool = True,
 ) -> dict[str, Any]:
     """
     Corre la simulacion de un municipio y persiste la ventana movil de 24 h.
 
-    Con ``db`` escribe en esa sesión y no confirma (la transacción es de quien
+    Con ``incremental`` (por defecto, F8) solo escribe las horas de la ventana
+    que no estén guardadas, salvo que el modelo haya cambiado desde la última
+    simulación (ver `horas_por_escribir`). Con ``db`` escribe en esa sesión y no confirma (la transacción es de quien
     llama); sin ella abre una sesión de tarea que confirma al terminar o
     revierte si algo falla. En ``test_mode`` no toca la base.
 
@@ -561,7 +634,9 @@ def simulate_municipio(
         if test_mode:
             return _simular_y_guardar(None, municipio_codigo, inp_path, ventana, duration_hours, start_time)
         with _sesion(db) as sesion:
-            return _simular_y_guardar(sesion, municipio_codigo, inp_path, ventana, duration_hours, start_time)
+            return _simular_y_guardar(
+                sesion, municipio_codigo, inp_path, ventana, duration_hours, start_time, incremental
+            )
     except SimulationError:
         raise
     except Exception as e:
@@ -576,8 +651,9 @@ def _simular_y_guardar(
     ventana: dict[str, Any],
     duration_hours: int,
     start_time: datetime,
+    incremental: bool = True,
 ) -> dict[str, Any]:
-    """Simula con WNTR y, si hay sesión, guarda registro, resultados y alertas."""
+    """Simula con WNTR y, si hay sesión, guarda registro, resultados (las horas nuevas) y alertas."""
     import wntr
 
     from api.services.municipios import id_por_codigo
@@ -600,7 +676,15 @@ def _simular_y_guardar(
     simulacion_id = 0
     total_registros = 0
     alertas = 0
+    escritura = "sin_guardar"
+    horas_escritas = 0
     if db is not None:
+        huella = _sha256_archivo(inp_path)
+        guardadas = horas_guardadas(db, muni_id, base, base + timedelta(hours=duration_hours))
+        por_escribir, escritura = horas_por_escribir(
+            horas, guardadas, huella, huella_ultima_simulacion(db, muni_id), incremental
+        )
+        horas_escritas = len(por_escribir)
         simulacion_id = create_simulation_record(
             db,
             muni_id,
@@ -609,8 +693,9 @@ def _simular_y_guardar(
             str(inp_path),
             len(wn.junction_name_list),
             engine_version=wntr.__version__,
+            parametros_extra={"modelo_sha256": huella, "escritura": escritura, "horas_escritas": horas_escritas},
         )
-        total_registros = guardar_resultados(db, muni_id, simulacion_id, horas)
+        total_registros = guardar_resultados(db, muni_id, simulacion_id, por_escribir)
         alertas = check_alertas(db, muni_id, base)
 
     elapsed = (datetime.now() - start_time).total_seconds()
@@ -621,6 +706,8 @@ def _simular_y_guardar(
         "simulacion_id": simulacion_id,
         "nodos": len(wn.junction_name_list),
         "registros": total_registros,
+        "escritura": escritura,
+        "horas_escritas": horas_escritas,
         "alertas": alertas,
         "duracion": duration_hours,
         "ventana_inicio": base.isoformat(),
@@ -629,7 +716,7 @@ def _simular_y_guardar(
     }
     logger.info(
         f"SIMULACION COMPLETADA: nodos={result['nodos']} "
-        f"registros={result['registros']} alertas={alertas} t={elapsed:.2f}s"
+        f"registros={result['registros']} ({escritura}, {horas_escritas} h) alertas={alertas} t={elapsed:.2f}s"
     )
     return result
 

@@ -261,6 +261,16 @@ BASE_URL=https://$DOMAIN HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_producc
 
 En la nube (sección 1.2 del plan) la base es un servicio gestionado con PostgreSQL 18 + PostGIS 3.6 (Amazon RDS o Azure Flexible Server); la migración desde un servidor propio es la misma: respaldo → restauración contra la base gestionada.
 
+### 5.7 Tablas particionadas por mes (desde F8)
+
+Desde F8 (revisión de Alembic `0005_particionado_mensual`, [ADR 0013](../adr/0013-particionado-mensual-y-simulacion-incremental.md)) `resultados_simulacion`, `telemetria_raw` y `mediciones_campo` son tablas particionadas por mes (`<tabla>_pAAAAMM`, más `<tabla>_pdefecto`). El procedimiento de respaldo y restauración **no cambia**:
+
+- `pg_dump -Fc` respalda la tabla madre y todas sus particiones, y `pg_restore` las recrea tal cual; los conteos del manifiesto (`mediciones_campo` entre ellos) se comparan igual.
+- **Respaldo anterior a F8** (tablas sin particionar, revisión `0004_…` o anterior): se restaura con `restore.sh` en una instalación F8 y el `init` aplica la 0005 sobre la base restaurada, que convierte las tablas **con sus datos** (mismas filas, mismos `id`, misma secuencia) en la misma transacción; los logs del `init` dicen "Running upgrade 0004_reglas_hidrantes_y_avisos -> 0005_particionado_mensual" y "Esquema en 0005_particionado_mensual (base versionada)". En una base grande la conversión tarda lo que una copia de las tres tablas (del orden de un minuto por cada 10 millones de filas de resultados) y necesita espacio libre para una segunda copia mientras dura.
+- **Actualizar una instalación existente a F8** es lo mismo que cualquier versión con revisión nueva: respaldo → código F8 → `up -d`; el `init` convierte las tablas. Si algo falla, la transacción se revierte y la base queda en 0004; para volver al código anterior después de convertir, se restaura el respaldo previo (las revisiones solo avanzan).
+- Un respaldo hecho con F8 **no** se restaura en una instalación anterior a F8 (`restore.sh` lo rechaza: el respaldo trae una revisión de Alembic que ese código no conoce).
+- **Retención:** si se configuran `RETENCION_*_MESES` (por defecto solo la telemetría cruda, 1 mes), la tarea diaria borra particiones completas; lo borrado solo vuelve restaurando un respaldo anterior. Por defecto no se borra nada de `resultados_simulacion` ni de `mediciones_campo`, que siguen creciendo con el tamaño del respaldo.
+
 ---
 
 ## 6. Simulacro mensual (y en CI)
@@ -320,6 +330,7 @@ Probado en F26 con Docker real (imágenes construidas localmente): instalación 
 
 | Fecha | Versión | Cambios |
 |---|---|---|
+| 2026-12-04 | F8 | Tablas de series particionadas por mes: los respaldos no cambian; un respaldo anterior a F8 se restaura y el `init` convierte las tablas con sus datos (sección 5.7). |
 | 2026-12-04 | F26 | PostgreSQL 18 + PostGIS 3.6 en un volumen nuevo (`postgres18_data`) y Valkey 9 como broker: procedimiento de actualización desde PostgreSQL 15 (sección 5.6), probado con Docker. |
 | 2026-11-24 | F9 | Migraciones con Alembic: el manifiesto lleva `alembic_version`; `restore.sh` valida la revisión (o los archivos de `sql/legacy/` en respaldos anteriores) y el `init` estampa una base restaurada de antes de F9 (sección 5.4). |
 | 2026-11-23 | F4 (paso 0) | Hallazgos de F0.5: los scripts usan siempre `docker-compose.prod.yml` con `-f`/`-p` explícitos (o `COMPOSE_FILE`/`COMPOSE_PROJECT_NAME`) y rechazan el compose de desarrollo; sección 5.1 y cron corregidos; restauración en sitio en CI. |

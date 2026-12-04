@@ -116,10 +116,16 @@ class TestPersistencia24h:
             assert float(presion) == pytest.approx(float(esperado[nodo_id]), abs=1e-3)
 
     def test_rerun_actualiza_en_vez_de_descartar(self, db, ventana_cerete):
-        """ON CONFLICT DO UPDATE: la última simulación prevalece en las 24 h."""
+        """ON CONFLICT DO UPDATE: al reescribir la ventana, la última simulación prevalece en las 24 h.
+
+        Desde F8 la corrida con el mismo modelo solo escribe las horas nuevas
+        (aquí ninguna); la ventana se reescribe si cambia el modelo o con
+        ``incremental=False``.
+        """
         v, mid = ventana_cerete
         r1 = simulate_municipio("cerete", now=NOW_FIJO)
-        r2 = simulate_municipio("cerete", now=NOW_FIJO)
+        assert simulate_municipio("cerete", now=NOW_FIJO)["registros"] == 0
+        r2 = simulate_municipio("cerete", now=NOW_FIJO, incremental=False)
         assert r2["registros"] == r1["registros"]
 
         ids = db.execute(

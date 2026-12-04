@@ -13,6 +13,9 @@ la API y los workers. Es idempotente: se puede correr en cada despliegue.
      le faltaba algún archivo, `alembic stamp 0001_esquema_base` y
      `upgrade head`;
    - base ya versionada → `alembic upgrade head`.
+   Después asegura las particiones mensuales de los próximos meses y aplica
+   la retención configurada (F8; lo mismo que la tarea diaria), por si la
+   plataforma estuvo apagada.
 2. Crea el usuario administrador inicial si se definieron
    ADMIN_INICIAL_USUARIO y ADMIN_INICIAL_PASSWORD (nunca se escriben en el
    repositorio) y ese usuario no existe todavía.
@@ -59,6 +62,20 @@ def aplicar_esquema() -> str:
     from scripts.migraciones import migrar_esquema
 
     return migrar_esquema(os.environ["DATABASE_URL"])
+
+
+def mantener_particiones() -> dict:
+    """Particiones mensuales futuras y retención (F8), como la tarea diaria del beat."""
+    from api.core.database import sesion_de_tarea
+    from api.services import particionado
+
+    with sesion_de_tarea() as db:
+        resultado = particionado.mantener(db)
+    creadas = sum(len(v) for v in resultado["creadas"].values())
+    log.info(
+        "Particiones mensuales: %d creadas, %d borradas por retención", creadas, sum(resultado["borradas"].values())
+    )
+    return resultado
 
 
 def crear_admin_inicial() -> bool:
@@ -188,6 +205,7 @@ def main() -> int:
 
     esperar_base()
     aplicar_esquema()
+    mantener_particiones()
     if args.solo_esquema:
         return 0
     crear_admin_inicial()
