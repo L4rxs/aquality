@@ -1,0 +1,96 @@
+[TITLE]
+Red sintética Bogotá: cañerías y nudos con tildes y eñes (Latin-1, EPSG:3116)
+
+[JUNCTIONS]
+;ID  Cota  Demanda  Patrón
+ Nudo_Ñ1  20  1.5  P1
+ Cañería2  19  1.5  P1
+ Nudo_Ñ3  18  1.5  P1
+ Cañería4  17  1.5  P1
+ Nudo_Ñ5  20  1.5  P1
+ Cañería6  19  1.5  P1
+ Nudo_Ñ7  18  1.5  P1
+ Cañería8  17  1.5  P1
+ Nudo_Ñ9  20  1.5  P1
+ Cañería10  19  1.5  P1
+ Nudo_Ñ11  18  1.5  P1
+ Cañería12  17  1.5  P1
+
+[RESERVOIRS]
+ Embalse_1  60
+
+[TANKS]
+;ID Cota NivelIni NivelMin NivelMax Diámetro VolMin
+ Tanque_1  40  3  0.5  6  12  0
+
+[PIPES]
+;ID Nudo1 Nudo2 Longitud Diámetro Rugosidad PérdMenor Estado
+ T1  Nudo_Ñ1  Cañería2  150  150  140.0  0  Open
+ T2  Nudo_Ñ1  Nudo_Ñ5  150  150  140.0  0  Open
+ T3  Cañería2  Nudo_Ñ3  150  150  140.0  0  Open
+ T4  Cañería2  Cañería6  150  150  140.0  0  Open
+ T5  Nudo_Ñ3  Cañería4  150  150  140.0  0  Open
+ T6  Nudo_Ñ3  Nudo_Ñ7  150  150  140.0  0  Open
+ T7  Cañería4  Cañería8  150  150  140.0  0  Open
+ T8  Nudo_Ñ5  Cañería6  150  150  140.0  0  Open
+ T9  Nudo_Ñ5  Nudo_Ñ9  150  150  140.0  0  Open
+ T10  Cañería6  Nudo_Ñ7  150  150  140.0  0  Open
+ T11  Cañería6  Cañería10  150  150  140.0  0  Open
+ T12  Nudo_Ñ7  Cañería8  150  150  140.0  0  Open
+ T13  Nudo_Ñ7  Nudo_Ñ11  150  150  140.0  0  Open
+ T14  Cañería8  Cañería12  150  150  140.0  0  Open
+ T15  Nudo_Ñ9  Cañería10  150  150  140.0  0  Open
+ T16  Cañería10  Nudo_Ñ11  150  150  140.0  0  Open
+ T17  Nudo_Ñ11  Cañería12  150  150  140.0  0  Open
+ T18  Tanque_1  Cañería8  150  150  140.0  0  Open
+
+[PUMPS]
+ B1  Embalse_1  Nudo_Ñ5  HEAD C1
+
+[VALVES]
+;ID Nudo1 Nudo2 Diámetro Tipo Consigna PérdMenor
+
+[EMITTERS]
+
+[PATTERNS]
+ P1  0.6  0.5  0.5  0.6  0.8  1.1  1.4  1.5  1.3  1.2  1.1  1.0
+ P1  1.0  1.1  1.2  1.3  1.4  1.5  1.4  1.2  1.0  0.9  0.8  0.7
+
+[CURVES]
+;ID X Y
+ C1  25  45
+
+[CONTROLS]
+ LINK B1 CLOSED IF NODE Tanque_1 ABOVE 5.5
+ LINK B1 OPEN IF NODE Tanque_1 BELOW 1.5
+
+[RULES]
+
+[TIMES]
+ DURATION 24:00
+ HYDRAULIC TIMESTEP 1:00
+ PATTERN TIMESTEP 1:00
+ REPORT TIMESTEP 1:00
+
+[OPTIONS]
+ UNITS LPS
+ HEADLOSS H-W
+
+[COORDINATES]
+;Nudo X Y
+ Nudo_Ñ1  999534.84  1001492.8
+ Cañería2  999684.93  1001493.03
+ Nudo_Ñ3  999835.03  1001493.26
+ Cañería4  999985.12  1001493.49
+ Nudo_Ñ5  999534.61  1001642.9
+ Cañería6  999684.71  1001643.12
+ Nudo_Ñ7  999834.8  1001643.35
+ Cañería8  999984.89  1001643.58
+ Nudo_Ñ9  999534.38  1001792.99
+ Cañería10  999684.48  1001793.22
+ Nudo_Ñ11  999834.57  1001793.44
+ Cañería12  999984.66  1001793.67
+ Embalse_1  999384.52  1001642.67
+ Tanque_1  1000134.76  1001793.9
+
+[END]

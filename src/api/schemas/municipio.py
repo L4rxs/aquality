@@ -12,6 +12,8 @@ class MunicipioBase(BaseModel):
     departamento: str | None = None
     poblacion: int | None = None
     activo: bool = True
+    # F25: red de demostración (no es el modelo del operador)
+    es_demostracion: bool = False
 
 
 class MunicipioOut(MunicipioBase):

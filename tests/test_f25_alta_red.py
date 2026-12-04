@@ -1,0 +1,356 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
+"""
+F25 · "Añadir red" en dos pasos: subir → informe previo → confirmar.
+
+Reemplaza a ``test_redes_upload_inp.py`` (el endpoint ``/redes/upload-inp`` se
+retiró). La carga (importación + simulación) se ejecuta en este proceso con
+las carpetas de modelos en ``tmp_path``: ningún ``red_activa.inp`` real cambia.
+"""
+
+from __future__ import annotations
+
+import uuid
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from sqlalchemy import text
+
+from api.core.database import SessionLocal
+from api.core.security import hash_password
+from api.services import redes_alta
+from tests.auth_util import token_para
+
+SINTETICOS = Path(__file__).resolve().parent / "corpus" / "sinteticos"
+URL = "/api/v1/redes"
+
+
+def _h(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _archivo(nombre: str) -> tuple[str, bytes, str]:
+    return (nombre, (SINTETICOS / nombre).read_bytes(), "application/octet-stream")
+
+
+@pytest.fixture(scope="module")
+def ingeniero_token(client):
+    with SessionLocal() as s:
+        rol = s.execute(text("SELECT id FROM roles WHERE nombre = 'ingeniero'")).scalar()
+        s.execute(
+            text("""
+            INSERT INTO usuarios (username, email, hashed_password, rol_id, activo)
+            VALUES ('test_ingeniero_f25', 'ingeniero_f25@test.local', :h, :r, TRUE)
+            ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id, activo = TRUE
+        """),
+            {"h": hash_password("ClaveIngenieroF25!"), "r": rol},
+        )
+        s.commit()
+    return token_para("test_ingeniero_f25")
+
+
+@pytest.fixture
+def entorno(tmp_path, monkeypatch):
+    """Modelos en tmp_path, Celery capturado y limpieza de las redes creadas."""
+    import epanet.simulator as simulador
+    from core.celery_app import celery_app
+
+    modelos = tmp_path / "modelos"
+    modelos.mkdir()
+    monkeypatch.setattr(redes_alta, "dir_modelos", lambda: modelos)
+    monkeypatch.setattr(simulador, "get_default_inp_path", lambda codigo: modelos / codigo / "red_activa.inp")
+    enviadas: list[dict[str, Any]] = []
+
+    def send_task(name, args=None, kwargs=None, task_id=None, **_opts):
+        enviadas.append({"nombre": name, "kwargs": kwargs or {}, "task_id": task_id})
+        return SimpleNamespace(id=task_id or uuid.uuid4().hex)
+
+    monkeypatch.setattr(celery_app, "send_task", send_task)
+    with SessionLocal() as s:
+        antes = {r[0] for r in s.execute(text("SELECT id FROM municipios"))}
+    yield SimpleNamespace(modelos=modelos, enviadas=enviadas)
+    with SessionLocal() as s:
+        nuevas = [r[0] for r in s.execute(text("SELECT id FROM municipios")) if r[0] not in antes]
+        for red_id in nuevas:
+            for tabla in (
+                "resultados_simulacion",
+                "confianza_nodo",
+                "simulaciones",
+                "nodos",
+                "tuberias",
+                "patrones_demanda",
+            ):
+                s.execute(text(f"DELETE FROM {tabla} WHERE municipio_id = :m"), {"m": red_id})
+            s.execute(text("DELETE FROM tareas_async WHERE municipio_id = :m"), {"m": red_id})
+            s.execute(text("UPDATE importaciones_red SET red_id = NULL WHERE red_id = :m"), {"m": red_id})
+            s.execute(text("DELETE FROM municipios WHERE id = :m"), {"m": red_id})
+        s.commit()
+
+
+def _cargar(enviada: dict[str, Any]) -> dict[str, Any]:
+    """Ejecuta en este proceso la tarea de carga que el alta encoló."""
+    from api.tasks.redes_tasks import run_red_upload_pipeline
+
+    resultado = run_red_upload_pipeline.apply(kwargs=enviada["kwargs"], task_id=enviada["task_id"])
+    assert resultado.successful(), resultado.traceback
+    return resultado.result
+
+
+def _subir(client, nombre, token):
+    r = client.post(f"{URL}/importaciones", files={"file": _archivo(nombre)}, headers=_h(token))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def _confirmar(client, token, imp_id, **cuerpo):
+    datos = {"nombre": "Red F25 de prueba", "poblacion": 30000, **cuerpo}
+    return client.post(f"{URL}/importaciones/{imp_id}/confirmar", json=datos, headers=_h(token))
+
+
+class TestCodigos:
+    @pytest.mark.parametrize(
+        ("nombre", "codigo"),
+        [
+            ("Ciénaga de Oro", "cienaga_de_oro"),
+            ("Peñol – Acueducto", "penol_acueducto"),
+            ("  Bogotá D.C. (Usaquén) ", "bogota_d_c_usaquen"),
+            ("2025 Sahagún", "red_2025_sahagun"),
+            ("Straße", "strasse"),
+            ("¿?", "red"),
+        ],
+    )
+    def test_transliteracion(self, nombre, codigo):
+        assert redes_alta.codigo_desde_nombre(nombre) == codigo
+
+    def test_largo_maximo(self):
+        assert len(redes_alta.codigo_desde_nombre("x" * 300)) == 50
+
+    def test_sufijo_si_choca(self, db):
+        db.execute(text("INSERT INTO municipios (codigo, nombre, activo) VALUES ('red_f25_choque', 'Choque', FALSE)"))
+        try:
+            assert redes_alta.codigo_unico(db, "red_f25_choque") == "red_f25_choque_2"
+            assert redes_alta.codigo_unico(db, "red_f25_libre") == "red_f25_libre"
+        finally:
+            db.rollback()
+
+
+class TestInformePrevio:
+    def test_rechaza_extension(self, client, ingeniero_token):
+        r = client.post(
+            f"{URL}/importaciones", files={"file": ("a.txt", b"x", "text/plain")}, headers=_h(ingeniero_token)
+        )
+        assert r.status_code == 400
+        assert "inp" in r.json()["detail"]
+
+    @pytest.mark.parametrize("contenido", [b"", b"[TITLE]\nRed sin tuberias\n"])
+    def test_rechaza_archivo_vacio_o_sin_red(self, client, ingeniero_token, contenido):
+        r = client.post(
+            f"{URL}/importaciones",
+            files={"file": ("x.inp", contenido, "application/octet-stream")},
+            headers=_h(ingeniero_token),
+        )
+        assert r.status_code in (400, 422)
+        assert r.headers["content-type"].startswith("application/problem+json")
+
+    def test_solo_admin_e_ingeniero(self, client, operador_token):
+        r = client.post(
+            f"{URL}/importaciones", files={"file": _archivo("magna_9377_cerete.inp")}, headers=_h(operador_token)
+        )
+        assert r.status_code == 403
+
+    def test_subir_no_crea_la_red(self, client, ingeniero_token, entorno, db):
+        antes = db.execute(text("SELECT count(*) FROM municipios")).scalar()
+        imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token)
+        assert imp["estado"] == "pendiente"
+        inf = imp["informe"]
+        assert inf["coordenadas"]["estado"] == "detectado"
+        assert inf["coordenadas"]["crs_detectado"] == "EPSG:9377"
+        assert inf["apto"] is True
+        assert inf["elementos"]["nudos"] == 12
+        assert db.execute(text("SELECT count(*) FROM municipios")).scalar() == antes
+        assert entorno.enviadas == []
+        assert list(entorno.modelos.iterdir()) == []
+        r = client.get(f"{URL}/importaciones/{imp['id']}", headers=_h(ingeniero_token))
+        assert r.status_code == 200 and r.json()["informe"]["archivo"]["sha256"] == inf["archivo"]["sha256"]
+
+    def test_descartar(self, client, ingeniero_token, entorno, db):
+        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token)
+        r = client.post(f"{URL}/importaciones/{imp['id']}/descartar", headers=_h(ingeniero_token))
+        assert r.status_code == 200 and r.json()["estado"] == "descartada"
+        assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 409
+        tam = db.execute(
+            text("SELECT octet_length(contenido) FROM importaciones_red WHERE id = :i"), {"i": imp["id"]}
+        ).scalar()
+        assert tam == 0
+
+    def test_importacion_inexistente(self, client, ingeniero_token):
+        assert client.get(f"{URL}/importaciones/no-es-uuid", headers=_h(ingeniero_token)).status_code == 404
+        assert client.get(f"{URL}/importaciones/{uuid.uuid4()}", headers=_h(ingeniero_token)).status_code == 404
+
+
+class TestConfirmar:
+    def test_exige_poblacion_o_confirmar_que_no_se_conoce(self, client, ingeniero_token, entorno):
+        imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token)
+        r = _confirmar(client, ingeniero_token, imp["id"], poblacion=None)
+        assert r.status_code == 422
+        assert "población" in r.json()["detail"].lower()
+
+    def test_crs_ambiguo_exige_elegir(self, client, ingeniero_token, entorno):
+        imp = _subir(client, "magna_3116_bogota_latin1.inp", ingeniero_token)
+        inf = imp["informe"]
+        assert inf["archivo"]["codificacion"].startswith("ISO-8859-1")
+        assert inf["coordenadas"]["estado"] == "ambiguo"
+        assert "EPSG:3116" in [c["codigo"] for c in inf["coordenadas"]["candidatos"]]
+        assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 422
+        r = _confirmar(client, ingeniero_token, imp["id"], crs="EPSG:3116")
+        assert r.status_code == 202, r.text
+
+    def test_modelo_bloqueante_no_se_confirma(self, client, ingeniero_token, entorno):
+        imp = _subir(client, "bloqueante_sin_fuente.inp", ingeniero_token)
+        assert imp["informe"]["apto"] is False
+        assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 422
+        assert entorno.enviadas == []
+
+    def test_alta_completa_magna_sirgas_en_su_lugar(self, client, ingeniero_token, entorno, db):
+        imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token)
+        r = _confirmar(client, ingeniero_token, imp["id"], nombre="Cereté F25 prueba", es_demostracion=True)
+        assert r.status_code == 202, r.text
+        res = r.json()
+        assert res["reemplazo"] is False and res["codigo_red"] == "cerete_f25_prueba"
+        red = db.execute(
+            text("SELECT activo, es_demostracion, crs_origen, poblacion FROM municipios WHERE id = :i"),
+            {"i": res["red_id"]},
+        ).one()
+        # Antes de cargar, la red NO está activa
+        assert red == (False, True, "EPSG:9377", 30000)
+        assert (entorno.modelos / "cerete_f25_prueba" / "red_activa.inp").exists()
+        [enviada] = entorno.enviadas
+        assert enviada["nombre"] == redes_alta.TAREA_CARGA
+
+        carga = _cargar(enviada)
+        assert carga["import_stats"]["nodos"] == 14
+        db.expire_all()
+        assert db.execute(text("SELECT activo FROM municipios WHERE id = :i"), {"i": res["red_id"]}).scalar()
+        # Nodo N1 en Cereté (lon -75.79, lat 8.88), reproyectado a WGS84
+        lon, lat = db.execute(
+            text("SELECT ST_X(geom), ST_Y(geom) FROM nodos WHERE municipio_id = :m AND id = 'N1'"),
+            {"m": res["red_id"]},
+        ).one()
+        assert lon == pytest.approx(-75.7924, abs=1e-4) and lat == pytest.approx(8.8842, abs=1e-4)
+        # Bitácora del alta
+        assert db.execute(
+            text("SELECT count(*) FROM bitacora_accesos WHERE accion = 'red_importada' AND detalle->>'red_id' = :r"),
+            {"r": str(res["red_id"])},
+        ).scalar()
+        # Aparece en /municipios con la marca de demostración
+        listado = client.get("/api/v1/municipios/", headers=_h(ingeniero_token)).json()
+        [mia] = [m for m in listado if m["id"] == res["red_id"]]
+        assert mia["es_demostracion"] is True
+
+    def test_nombre_repetido_crea_otra_red_con_sufijo(self, client, ingeniero_token, entorno):
+        ids = []
+        for _ in range(2):
+            imp = _subir(client, "sin_coordenadas.inp", ingeniero_token)
+            r = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Duplicada", sin_mapa=True)
+            assert r.status_code == 202, r.text
+            ids.append(r.json())
+        assert ids[0]["codigo_red"] == "red_f25_duplicada"
+        assert ids[1]["codigo_red"] == "red_f25_duplicada_2"
+        assert ids[0]["red_id"] != ids[1]["red_id"] and not ids[1]["reemplazo"]
+
+    def test_reemplazo_solo_con_red_elegida_y_nombre_escrito(self, client, ingeniero_token, entorno):
+        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token)
+        primera = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Reemplazo", sin_mapa=True).json()
+        imp2 = _subir(client, "magna_9377_cerete.inp", ingeniero_token)
+        mal = _confirmar(
+            client,
+            ingeniero_token,
+            imp2["id"],
+            nombre="Red F25 Reemplazo",
+            red_existente_id=primera["red_id"],
+            confirmacion_texto="red f25 reemplazo",
+        )
+        assert mal.status_code == 422
+        bien = _confirmar(
+            client,
+            ingeniero_token,
+            imp2["id"],
+            nombre="Red F25 Reemplazo",
+            red_existente_id=primera["red_id"],
+            confirmacion_texto="Red F25 Reemplazo",
+        )
+        assert bien.status_code == 202, bien.text
+        r = bien.json()
+        assert r["reemplazo"] is True and r["red_id"] == primera["red_id"]
+        respaldos = list((entorno.modelos / primera["codigo_red"] / "backups").glob("*.inp"))
+        assert len(respaldos) == 1
+
+    def test_coordenadas_locales_con_puntos_de_control(self, client, ingeniero_token, entorno, db):
+        imp = _subir(client, "coordenadas_locales.inp", ingeniero_token)
+        assert imp["informe"]["coordenadas"]["estado"] == "locales"
+        assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 422
+        # N1 (100, 50) y N4 (250, 50) a 450 m reales: escala 3
+        puntos = [
+            {"nodo": "N1", "lon": -75.7924, "lat": 8.8842},
+            {"nodo": "N4", "lon": -75.788288, "lat": 8.8842},
+            {"nodo": "N9", "lon": -75.7924, "lat": 8.886913},
+        ]
+        r = _confirmar(client, ingeniero_token, imp["id"], puntos_control=puntos)
+        assert r.status_code == 202, r.text
+        geo = r.json()["georreferencia"]
+        assert geo["metodo"] == "puntos_control"
+        assert geo["escala"] == pytest.approx(3, rel=0.01)
+        assert geo["rms_m"] < 5
+        _cargar(entorno.enviadas[-1])
+        lon, lat = db.execute(
+            text("SELECT ST_X(geom), ST_Y(geom) FROM nodos WHERE municipio_id = :m AND id = 'N1'"),
+            {"m": r.json()["red_id"]},
+        ).one()
+        assert lon == pytest.approx(-75.7924, abs=5e-5) and lat == pytest.approx(8.8842, abs=5e-5)
+
+    def test_sin_coordenadas_se_importa_sin_mapa(self, client, ingeniero_token, entorno, db):
+        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token)
+        assert imp["informe"]["coordenadas"]["estado"] == "sin_coordenadas"
+        r = _confirmar(client, ingeniero_token, imp["id"], poblacion=None, poblacion_desconocida=True, sin_mapa=True)
+        assert r.status_code == 202, r.text
+        carga = _cargar(entorno.enviadas[-1])
+        assert carga["import_stats"]["nodos_sin_coordenadas"] == 14
+        red_id = r.json()["red_id"]
+        assert (
+            db.execute(text("SELECT crs_origen FROM municipios WHERE id = :i"), {"i": red_id}).scalar()
+            == "SIN_COORDENADAS"
+        )
+        assert (
+            db.execute(
+                text("SELECT count(*) FROM nodos WHERE municipio_id = :m AND geom IS NULL"), {"m": red_id}
+            ).scalar()
+            == 14
+        )
+        # Se simuló: hay resultados horarios
+        assert db.execute(
+            text("SELECT count(*) FROM resultados_simulacion WHERE municipio_id = :m"), {"m": red_id}
+        ).scalar()
+
+
+class TestOtrosEndpoints:
+    def test_sistemas_de_coordenadas(self, client, ingeniero_token):
+        r = client.get(f"{URL}/sistemas-coordenadas", headers=_h(ingeniero_token))
+        codigos = [s["codigo"] for s in r.json()]
+        assert codigos[:2] == ["EPSG:4326", "EPSG:9377"]
+        for c in ("EPSG:3114", "EPSG:3115", "EPSG:3116", "EPSG:3117", "EPSG:3118", "EPSG:6247", "EPSG:4686"):
+            assert c in codigos
+
+    def test_redes_existentes(self, client, ingeniero_token):
+        r = client.get(f"{URL}/existentes", headers=_h(ingeniero_token))
+        assert r.status_code == 200
+        assert {"id", "codigo", "nombre", "nodos", "es_demostracion"} <= set(r.json()[0])
+
+    def test_editar_red(self, client, ingeniero_token, entorno):
+        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token)
+        red = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Editar", sin_mapa=True).json()
+        r = client.patch(
+            f"{URL}/{red['red_id']}", json={"poblacion": 12345, "es_demostracion": True}, headers=_h(ingeniero_token)
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["poblacion"] == 12345 and r.json()["es_demostracion"] is True

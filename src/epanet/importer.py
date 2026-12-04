@@ -3,20 +3,20 @@
 """
 Importación de una red EPANET (``.inp``) a PostgreSQL/PostGIS.
 
-Desde F10b el importador tiene dos etapas separadas:
+Dos etapas separadas (F10b) conectadas al servicio único de ingesta (F25):
 
-1. **Lectura** (`leer_modelo`): el ``.inp`` se carga con WNTR y se convierte a
-   un `ModeloRed` (nodos, enlaces y patrones en estructuras propias, sin
-   base de datos). **Aquí se conecta F25:** el servicio único de ingesta
-   (detección de codificación, unidades y CRS, diagnóstico e informe previo)
-   producirá el mismo `ModeloRed`, con ``srid`` = sistema de referencia de las
-   coordenadas. En F10b la lectura es la de siempre: coordenadas tal como
-   vienen, declaradas en WGS84 (EPSG:4326).
+1. **Lectura** (`leer_modelo`): el ``.inp`` se lee con
+   `api.services.ingesta.lector.leer_inp` (codificación detectada, secciones
+   no soportadas apartadas y declaradas) y se convierte en un `ModeloRed`. Las
+   coordenadas se reproyectan a WGS84 con la georreferencia de la red
+   (`api.services.ingesta.crs.transformador`): un EPSG del catálogo
+   MAGNA-SIRGAS/WGS84, puntos de control o "sin coordenadas". Sin
+   georreferencia (redes anteriores a F25) se leen como WGS84, como siempre.
 2. **Persistencia** (`persistir_modelo`): ``COPY`` binario de psycopg 3 a
-   tablas temporales y un *upsert* por tabla (`api.core.copia`), sobre la
-   sesión única de SQLAlchemy. La geometría se arma en PostGIS con
-   ``ST_Transform(ST_SetSRID(…, srid), 4326)``: con ``srid`` = 4326 es la de
-   siempre, y F25 solo tendrá que informar el SRID real.
+   tablas temporales y un *upsert* por tabla (`api.core.copia`). La geometría
+   se arma en PostGIS con ``ST_Transform(ST_SetSRID(…, srid), 4326)``; los
+   tramos conservan sus ``[VERTICES]``. Un nodo sin coordenadas queda con
+   geometría nula (la red se simula pero no se dibuja).
 
 Uso típico: ``importar(ruta_inp, codigo_red)`` (abre y confirma su propia
 transacción) o ``importar(ruta_inp, codigo_red, db=sesion)`` (escribe en la
@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -58,8 +58,8 @@ class NodoModelo:
     demanda_base_lps: float
     patron: str | None
     calidad_entrada: float
-    x: float
-    y: float
+    x: float | None
+    y: float | None
 
 
 @dataclass(frozen=True)
@@ -75,10 +75,18 @@ class EnlaceModelo:
     rugosidad: float
     material: str | None
     anio_instalacion: int | None
-    x1: float
-    y1: float
-    x2: float
-    y2: float
+    x1: float | None
+    y1: float | None
+    x2: float | None
+    y2: float | None
+    vertices: tuple[tuple[float, float], ...] = ()
+
+    def wkt(self) -> str | None:
+        """Polilínea inicio → vértices → fin, o ``None`` si falta un extremo."""
+        if self.x1 is None or self.y1 is None or self.x2 is None or self.y2 is None:
+            return None
+        puntos = [(self.x1, self.y1), *self.vertices, (self.x2, self.y2)]
+        return "LINESTRING(" + ", ".join(f"{x!r} {y!r}" for x, y in puntos) + ")"
 
 
 @dataclass(frozen=True)
@@ -99,6 +107,7 @@ class ModeloRed:
     srid: int = SRID_WGS84
     estadisticas: dict[str, int] = field(default_factory=dict)
     omitidos: dict[str, int] = field(default_factory=lambda: {"nodos": 0, "enlaces": 0, "patrones": 0})
+    nodos_sin_coordenadas: int = 0
 
 
 # ─── Utilidades ─────────────────────────────────────────────────────────────
@@ -117,9 +126,9 @@ def validate_inp_file(inp_path: Path) -> bool:
     if inp_path.stat().st_size == 0:
         raise ValueError(f"Archivo vacio: {inp_path}")
 
-    # La detección de codificación llega con F25; aquí solo se buscan secciones.
-    with open(inp_path, encoding="utf-8", errors="ignore") as f:
-        content = f.read().upper()
+    from api.services.ingesta.codificacion import decodificar
+
+    content = decodificar(inp_path.read_bytes()).texto.upper()
 
     missing = [s for s in ("[JUNCTIONS]", "[PIPES]") if s not in content]
     if missing:
@@ -144,56 +153,82 @@ def get_network_stats(wn: Any) -> dict[str, int]:
 # ─── Etapa 1: lectura ───────────────────────────────────────────────────────
 
 
-def _primera_demanda(nodo: Any) -> Any | None:
+Transformar = Callable[[float, float], tuple[float, float]]
+# Rugosidad: WNTR guarda D-W en metros; la base la guarda en mm (numeric(10,4)
+# no alcanza para 0,00015 m). H-W (C) y C-M (n de Manning) van tal cual.
+_FACTOR_RUGOSIDAD = {"D-W": 1000.0}
+
+
+def _demandas(nodo: Any) -> tuple[float, str | None]:
+    """Suma de las demandas base (todas las categorías, en l/s) y el patrón de la primera."""
     serie = getattr(nodo, "demand_timeseries_list", None)
-    return serie[0] if serie and len(serie) > 0 else None
+    if not serie or len(serie) == 0:
+        return 0.0, None
+    total = sum(float(d.base_value) for d in serie) * 1000  # WNTR en m3/s
+    return total, (serie[0].pattern_name or None)
 
 
-def _nodo(wn: Any, nombre: str) -> NodoModelo:
+def _punto(
+    coords: tuple[float, float], transformar: Transformar | None, tiene: bool
+) -> tuple[float | None, float | None]:
+    if transformar is None or not tiene:
+        return None, None
+    x, y = transformar(float(coords[0]), float(coords[1]))
+    return x, y
+
+
+def _nodo(wn: Any, nombre: str, transformar: Transformar | None, tiene_coord: bool) -> NodoModelo:
     nodo = wn.get_node(nombre)
-    x, y = nodo.coordinates
     tipo = type(nodo).__name__.lower()
     if tipo not in ("junction", "reservoir", "tank"):
         tipo = "junction"
-    demanda = _primera_demanda(nodo)
+    demanda, patron = _demandas(nodo)
+    x, y = _punto(nodo.coordinates, transformar, tiene_coord)
     return NodoModelo(
         id=nombre,
         tipo=tipo,
         elevacion=float(getattr(nodo, "elevation", 0) or 0),
-        # WNTR guarda la demanda en m3/s; la base en l/s
-        demanda_base_lps=float(demanda.base_value) * 1000 if demanda is not None else 0.0,
-        patron=(demanda.pattern_name or None) if demanda is not None else None,
+        demanda_base_lps=demanda,
+        patron=patron,
         calidad_entrada=float(getattr(nodo, "initial_quality", 1.0) or 1.0),
-        x=float(x),
-        y=float(y),
+        x=x,
+        y=y,
     )
 
 
-def _enlace(wn: Any, nombre: str) -> EnlaceModelo:
+def _enlace(
+    wn: Any, nombre: str, transformar: Transformar | None, con_coord: set[str] | None, factor_rug: float
+) -> EnlaceModelo:
     link = wn.get_link(nombre)
     # link_type ('Pipe'|'Valve'|'Pump') es la categoría EPANET; el nombre de
     # clase (PowerPump, PRValve…) no sirve para eso.
     tipo = str(link.link_type).lower()
     if tipo not in ("pipe", "valve", "pump"):
         raise ValueError(f"Tipo de enlace desconocido: {link.link_type}")
-    x1, y1 = wn.get_node(link.start_node_name).coordinates
-    x2, y2 = wn.get_node(link.end_node_name).coordinates
+    a, b = link.start_node_name, link.end_node_name
+    x1, y1 = _punto(wn.get_node(a).coordinates, transformar, con_coord is None or a in con_coord)
+    x2, y2 = _punto(wn.get_node(b).coordinates, transformar, con_coord is None or b in con_coord)
+    vertices: tuple[tuple[float, float], ...] = ()
+    if transformar is not None and x1 is not None and x2 is not None:
+        vertices = tuple(transformar(float(v[0]), float(v[1])) for v in (getattr(link, "vertices", None) or []))
     diametro_m = getattr(link, "diameter", 0.1) or 0.1  # WNTR en metros
     anio = getattr(link, "year_installed", None)
+    rugosidad = getattr(link, "roughness", None)
     return EnlaceModelo(
         id=nombre,
         tipo=tipo,
-        nodo_inicio=link.start_node_name,
-        nodo_fin=link.end_node_name,
+        nodo_inicio=a,
+        nodo_fin=b,
         longitud_m=float(getattr(link, "length", 100) or 100),
         diametro_mm=float(diametro_m) * 1000,
-        rugosidad=float(getattr(link, "roughness", 120) or 120),
+        rugosidad=float(rugosidad) * factor_rug if rugosidad is not None else 120.0,
         material=getattr(link, "material", None),
         anio_instalacion=int(anio) if anio is not None else None,
-        x1=float(x1),
-        y1=float(y1),
-        x2=float(x2),
-        y2=float(y2),
+        x1=x1,
+        y1=y1,
+        x2=x2,
+        y2=y2,
+        vertices=vertices,
     )
 
 
@@ -207,23 +242,37 @@ def _patron(wn: Any, nombre: str) -> PatronModelo | None:
     return PatronModelo(nombre=nombre, multiplicadores=[float(v) for v in primeros])
 
 
-def modelo_desde_wntr(wn: Any) -> ModeloRed:
+def modelo_desde_wntr(
+    wn: Any,
+    transformar: Transformar | None = None,
+    con_coordenadas: set[str] | None = None,
+) -> ModeloRed:
     """
-    Convierte un modelo WNTR en `ModeloRed`.
+    Convierte un modelo WNTR en `ModeloRed` con coordenadas WGS84.
 
-    Un elemento que no se puede leer (p. ej. sin coordenadas) se omite, se
-    registra en el log y se cuenta en ``omitidos``, como antes de F10b.
+    ``transformar`` lleva las coordenadas del modelo a (lon, lat); sin ella
+    (red sin coordenadas) ningún elemento tiene geometría. ``con_coordenadas``
+    son los nodos que tienen fila en ``[COORDINATES]`` (``None``: todos). Un
+    elemento que no se puede leer se omite, se registra en el log y se cuenta
+    en ``omitidos``.
     """
+    if transformar is None and con_coordenadas is None:
+        transformar = lambda x, y: (x, y)  # noqa: E731 - compatibilidad: coordenadas tal cual (WGS84)
     modelo = ModeloRed(estadisticas=get_network_stats(wn))
+    factor_rug = _FACTOR_RUGOSIDAD.get(str(wn.options.hydraulic.headloss).upper(), 1.0)
     for nombre in list(wn.junction_name_list) + list(wn.reservoir_name_list) + list(wn.tank_name_list):
         try:
-            modelo.nodos.append(_nodo(wn, nombre))
+            nodo = _nodo(wn, nombre, transformar, con_coordenadas is None or nombre in con_coordenadas)
         except Exception as e:
             logger.error(f"Error leyendo nodo '{nombre}': {e}", exc_info=True)
             modelo.omitidos["nodos"] += 1
+            continue
+        modelo.nodos.append(nodo)
+        if nodo.x is None:
+            modelo.nodos_sin_coordenadas += 1
     for nombre in list(wn.pipe_name_list) + list(wn.valve_name_list) + list(wn.pump_name_list):
         try:
-            modelo.enlaces.append(_enlace(wn, nombre))
+            modelo.enlaces.append(_enlace(wn, nombre, transformar, con_coordenadas, factor_rug))
         except Exception as e:
             logger.error(f"Error leyendo enlace '{nombre}': {e}", exc_info=True)
             modelo.omitidos["enlaces"] += 1
@@ -239,18 +288,26 @@ def modelo_desde_wntr(wn: Any) -> ModeloRed:
     return modelo
 
 
-def leer_modelo(inp_path: str | Path) -> ModeloRed:
+def leer_modelo(inp_path: str | Path, georreferencia: dict[str, Any] | None = None) -> ModeloRed:
     """
-    Lee un ``.inp`` y devuelve el `ModeloRed` a guardar.
+    Lee un ``.inp`` con el servicio único de ingesta y devuelve el `ModeloRed`.
 
-    Punto de conexión de F25: el servicio único de ingesta reemplazará esta
-    lectura (codificación, unidades, CRS e informe previo) y entregará el
-    mismo `ModeloRed`.
+    ``georreferencia`` es la guardada en la red (``municipios.georreferencia``);
+    ``None`` = WGS84 (redes anteriores a F25).
     """
-    import wntr
+    from api.services.ingesta.crs import coordenadas_utiles, transformador
+    from api.services.ingesta.lector import leer_inp
+    from api.services.ingesta.secciones import ids_con_coordenadas
 
-    wn = wntr.network.WaterNetworkModel(str(inp_path))
-    return modelo_desde_wntr(wn)
+    leido = leer_inp(Path(inp_path).read_bytes())
+    transformar = transformador(georreferencia)
+    con_coord = ids_con_coordenadas(leido.seccionado)
+    # node_name_list se arma de nuevo en cada acceso: un conjunto evita O(n²) (12 500 nudos: 30 s)
+    nombres = set(leido.wn.node_name_list)
+    puntos = [tuple(leido.wn.get_node(n).coordinates) for n in con_coord if n in nombres]
+    if not coordenadas_utiles(puntos):
+        transformar = None
+    return modelo_desde_wntr(leido.wn, transformar, con_coord)
 
 
 # ─── Etapa 2: persistencia (COPY binario + upsert) ──────────────────────────
@@ -276,10 +333,7 @@ _COLUMNAS_ENLACES = (
     ("rugosidad", "float8"),
     ("tipo", "text"),
     ("anio_instalacion", "integer"),
-    ("x1", "float8"),
-    ("y1", "float8"),
-    ("x2", "float8"),
-    ("y2", "float8"),
+    ("wkt", "text"),
 )
 
 
@@ -337,10 +391,7 @@ def _guardar_enlaces(db: Session, municipio_id: int, modelo: ModeloRed) -> int:
                 e.rugosidad,
                 e.tipo,
                 e.anio_instalacion,
-                e.x1,
-                e.y1,
-                e.x2,
-                e.y2,
+                e.wkt(),
             )
             for e in modelo.enlaces
         ),
@@ -353,9 +404,7 @@ def _guardar_enlaces(db: Session, municipio_id: int, modelo: ModeloRed) -> int:
                               geom, estado, activo)
         SELECT id, :mun, nodo_inicio, nodo_fin, longitud_m, diametro_mm, diametro_pulgadas,
                material, rugosidad, tipo, anio_instalacion,
-               ST_Transform(
-                   ST_SetSRID(ST_MakeLine(ST_MakePoint(x1, y1), ST_MakePoint(x2, y2)), :srid), 4326
-               ),
+               ST_Transform(ST_GeomFromText(wkt, :srid), 4326),
                'activo', TRUE
           FROM _carga_enlaces
         ON CONFLICT (municipio_id, id) DO UPDATE SET
@@ -409,6 +458,12 @@ def persistir_modelo(db: Session, municipio_id: int, modelo: ModeloRed, recreate
         "tuberias": _guardar_enlaces(db, municipio_id, modelo),
         "patrones": _guardar_patrones(db, municipio_id, modelo),
     }
+    # Estadísticas al día para el planificador (F25): con una red recién
+    # cargada estimaba 1 fila y la consulta de alertas de una red de 3 300
+    # nudos pasaba de 0,2 s a 21 s (bucle anidado). ANALYZE sí cuenta las filas
+    # que esta transacción acaba de insertar.
+    db.execute(text("ANALYZE nodos"))
+    db.execute(text("ANALYZE tuberias"))
     logger.info(
         "Guardados: %s (omitidos al leer: %s)",
         conteo,
@@ -455,7 +510,10 @@ def importar(inp_path: str, municipio_codigo: str, recreate: bool = False, db: S
     with _sesion(db) as sesion:
         municipio_id = id_por_codigo(sesion, municipio_codigo)
         logger.info(f"Municipio ID: {municipio_id}")
-        modelo = leer_modelo(inp_path)
+        georreferencia = sesion.execute(
+            text("SELECT georreferencia FROM municipios WHERE id = :m"), {"m": municipio_id}
+        ).scalar()
+        modelo = leer_modelo(inp_path, georreferencia)
         logger.info(f"Estadisticas de red: {modelo.estadisticas}")
         conteo = persistir_modelo(sesion, municipio_id, modelo, recreate=recreate)
 
@@ -467,6 +525,7 @@ def importar(inp_path: str, municipio_codigo: str, recreate: bool = False, db: S
         "nodos": conteo["nodos"],
         "tuberias": conteo["tuberias"],
         "patrones": conteo["patrones"],
+        "nodos_sin_coordenadas": modelo.nodos_sin_coordenadas,
         "tiempo_segundos": round(elapsed, 2),
         "stats": modelo.estadisticas,
     }

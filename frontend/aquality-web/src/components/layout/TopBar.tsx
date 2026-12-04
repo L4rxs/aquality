@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, Check, Plus, LogOut, LayoutDashboard, ScanSearch } from "lucide-react";
@@ -12,6 +12,7 @@ import { useScenarioStore } from "@/store/scenarioStore";
 import { useAnomalias } from "@/hooks/useAnomalias";
 import { useEstadoPresion } from "@/hooks/useEstadoPresion";
 import { useRedes } from "@/hooks/useRedes";
+import InsigniaDemostracion from "@/components/InsigniaDemostracion";
 import { useUsuarioActual } from "@/hooks/useUsuarioActual";
 import { cerrarSesion } from "@/lib/api/client";
 import AqualityLogo from "@/components/brand/AqualityLogo";
@@ -63,6 +64,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
   const { data: usuario } = useUsuarioActual();
   const modulos = usuario?.rol_nombre === "admin" ? [...MODULES, { path: "/accesos", name: "Accesos" }] : MODULES;
   const router = useRouter();
+  const idAvisoDemo = useId();
 
   const isBackendConnected = useUIStore((s) => s.isBackendConnected);
   const setAlarmCount = useUIStore((s) => s.setAlarmCount);
@@ -143,10 +145,14 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
               ? "Sin red"
               : "Todas las redes"}
           </span>
+          {redActiva?.es_demostracion && <InsigniaDemostracion />}
           <ChevronDown className="h-3.5 w-3.5 text-fg-muted" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56 border border-line bg-surface-raised text-sm text-fg">
           <p className="px-2 pb-1 pt-1.5 text-[13px] font-semibold text-fg-muted">Red / Proyecto</p>
+          <span id={idAvisoDemo} className="sr-only">
+            Red de demostración: no es el modelo del operador
+          </span>
           {!redesError && redes && listaRedes.length === 0 && (
             <p className="px-2 py-2 text-fg-muted">Aún no hay redes cargadas</p>
           )}
@@ -157,8 +163,18 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
             </DropdownMenuItem>
           )}
           {listaRedes.map((r) => (
-            <DropdownMenuItem key={r.id} onClick={() => setNetworkId(r.id)} className="flex cursor-pointer items-center justify-between px-2 py-2">
-              <span>{r.nombre}</span>
+            <DropdownMenuItem
+              key={r.id}
+              onClick={() => setNetworkId(r.id)}
+              // El nombre accesible es el de la red; la insignia queda como descripción
+              aria-label={r.nombre}
+              aria-describedby={r.es_demostracion ? idAvisoDemo : undefined}
+              className="flex cursor-pointer items-center justify-between px-2 py-2"
+            >
+              <span className="flex items-center gap-1.5">
+                {r.nombre}
+                {r.es_demostracion && <InsigniaDemostracion />}
+              </span>
               {networkId === r.id && <Check className="h-4 w-4" aria-hidden />}
             </DropdownMenuItem>
           ))}

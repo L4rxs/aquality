@@ -51,6 +51,7 @@ async def diagnostico(
     crs: str | None = Form(None),
     target_municipio_id: int | None = Form(None),
     radio_empalme_m: float = Form(5.0, gt=0, le=50),
+    puntos_control: str | None = Form(None, description="JSON [{nodo|x,y, lon, lat}] para coordenadas locales"),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
@@ -58,7 +59,9 @@ async def diagnostico(
     """Saneamiento topológico, CRS y empalmes EN MEMORIA. No guarda nada."""
     contenido = await _leer(file)
     try:
-        a = ingesta.analizar(db, contenido, tipo, crs, target_municipio_id, radio_empalme_m)
+        a = ingesta.analizar(
+            db, contenido, tipo, crs, target_municipio_id, radio_empalme_m, ingesta.puntos_de_json(puntos_control)
+        )
     except ingesta.IngestaError as e:
         return _error(e)
     return {
@@ -80,6 +83,7 @@ async def crear_proyecto(
     crs: str | None = Form(None),
     target_municipio_id: int | None = Form(None),
     radio_empalme_m: float = Form(5.0, gt=0, le=50),
+    puntos_control: str | None = Form(None, description="JSON [{nodo|x,y, lon, lat}] para coordenadas locales"),
     contratista: str | None = Form(None, max_length=200),
     interventor: str | None = Form(None, max_length=200),
     file: UploadFile = File(...),
@@ -92,7 +96,9 @@ async def crear_proyecto(
     """
     contenido = await _leer(file)
     try:
-        a = ingesta.analizar(db, contenido, tipo, crs, target_municipio_id, radio_empalme_m)
+        a = ingesta.analizar(
+            db, contenido, tipo, crs, target_municipio_id, radio_empalme_m, ingesta.puntos_de_json(puntos_control)
+        )
     except ingesta.IngestaError as e:
         return _error(e)
     if not a["diagnostico"]["apto_para_auditoria"]:

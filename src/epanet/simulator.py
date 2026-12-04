@@ -104,9 +104,86 @@ def calcular_ventana(now: datetime, duration_hours: int = 24) -> dict[str, Any]:
     }
 
 
+PASO_RESULTADOS_S = 3600
+
+
+def ajustar_tiempos(wn: Any, duration_hours: int) -> dict[str, Any]:
+    """
+    Tiempos de la simulación sin forzar el paso hidráulico del modelo (F25).
+
+    - La duración es la de la ventana (``duration_hours``).
+    - El paso hidráulico, el de patrones, el de calidad, los controles y las
+      reglas son los del modelo. Solo si el paso hidráulico pasa de 1 h se
+      reduce a 1 h (EPANET haría lo mismo con un reporte horario).
+    - El reporte es horario desde la hora 0: EPANET acorta los pasos para caer
+      en cada hora de reporte, así que ``extract_results`` siempre encuentra
+      ``t = h·3600`` y el guardado horario no cambia.
+
+    Devuelve lo que se cambió, para dejarlo en el log.
+    """
+    t = wn.options.time
+    antes = {"hydraulic_timestep": t.hydraulic_timestep, "report_timestep": t.report_timestep}
+    t.duration = duration_hours * 3600
+    if not t.hydraulic_timestep or t.hydraulic_timestep > PASO_RESULTADOS_S:
+        t.hydraulic_timestep = PASO_RESULTADOS_S
+    t.report_timestep = PASO_RESULTADOS_S
+    t.report_start = 0
+    return {"antes": antes, "paso_hidraulico_s": t.hydraulic_timestep}
+
+
+VENTANA_MAXIMA_H = 48  # offset (hasta 23 h) + ventana de 24 h: lo más largo que simula la plataforma
+
+
+def _motivo_epanet(rpt: Path) -> str | None:
+    """Línea de EPANET que explica por qué se detuvo (``EXECUTION HALTED`` o ``Error``)."""
+    if not rpt.exists():
+        return None
+    for linea in rpt.read_text(encoding="utf-8", errors="replace").splitlines():
+        texto = linea.strip()
+        if "HALTED" in texto.upper() or texto.lower().startswith("error"):
+            return texto
+    return None
+
+
+def correr_epanet(wn: Any, carpeta: str) -> tuple[Any, list[str]]:
+    """
+    Corre EPANET (WNTR) en ``carpeta`` y devuelve los resultados y las horas sin convergencia.
+
+    Si EPANET se detiene (p. ej. ``UNBALANCED STOP`` y el sistema queda
+    desbalanceado), lanza `SimulationError` con la explicación en español en
+    vez del error interno de WNTR al leer un archivo de resultados incompleto.
+    """
+    import warnings
+
+    import wntr
+
+    prefijo = os.path.join(carpeta, "sim")
+    with warnings.catch_warnings(record=True) as avisos:
+        warnings.simplefilter("always")
+        try:
+            resultados = wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=prefijo)
+        except Exception as exc:
+            motivo = _motivo_epanet(Path(prefijo + ".rpt"))
+            if motivo and "HALTED" in motivo.upper():
+                raise SimulationError(
+                    f"EPANET detuvo la simulación: {motivo} El modelo tiene UNBALANCED STOP; corríjalo en EPANET "
+                    "(o use UNBALANCED CONTINUE) y vuelva a subirlo."
+                ) from exc
+            raise SimulationError(f"EPANET no pudo simular el modelo: {motivo or exc}") from exc
+    sin_convergencia = [
+        str(a.message).removeprefix("Simulation did not converge at time ").rstrip(".")
+        for a in avisos
+        if "did not converge" in str(a.message)
+    ]
+    return resultados, sin_convergencia
+
+
 def run_simulation(inp_path: str, duration_hours: int = 24) -> dict[str, Any]:
     """
-    Corre una simulacion EPANET con WNTR (periodo extendido, paso de 1 h).
+    Corre una simulacion EPANET con WNTR (periodo extendido, resultados horarios).
+
+    Los pasos de tiempo del modelo se respetan (ver `ajustar_tiempos`); antes
+    de F25 se forzaba un paso hidráulico de 1 h.
 
     Args:
         inp_path: Ruta al archivo .inp
@@ -122,17 +199,17 @@ def run_simulation(inp_path: str, duration_hours: int = 24) -> dict[str, Any]:
     logger.info(f"Cargando modelo desde: {inp_path}")
     wn = wntr.network.WaterNetworkModel(inp_path)
 
-    wn.options.time.duration = duration_hours * 3600
-    wn.options.time.hydraulic_timestep = 3600
-    wn.options.time.report_timestep = 3600
+    tiempos = ajustar_tiempos(wn, duration_hours)
+    logger.info("Tiempos: %s", tiempos)
 
     logger.info(f"Duracion de simulacion: {duration_hours} horas")
 
     # Archivos temporales de EPANET aislados por ejecucion (por defecto WNTR
     # escribe temp.inp/.rpt/.bin en el CWD y dos workers se pisarian).
     with tempfile.TemporaryDirectory(prefix="aq_sim_") as tmpdir:
-        sim = wntr.sim.EpanetSimulator(wn)
-        results = sim.run_sim(file_prefix=os.path.join(tmpdir, "sim"))
+        results, sin_convergencia = correr_epanet(wn, tmpdir)
+    if sin_convergencia:
+        logger.warning("EPANET no convergió en: %s", ", ".join(sin_convergencia))
 
     logger.info("Simulacion completada exitosamente")
 
@@ -155,16 +232,27 @@ def extract_results(results: Any, wn: Any, hour: int) -> list[dict[str, Any]]:
 
     fila_p = presiones.loc[t]
     fila_d = demandas.loc[t]
+    # Calidad (F25): si el modelo pide AGE se guarda como edad del agua (h);
+    # CHEMICAL o TRACE, como calidad (en las unidades del modelo). Sin
+    # parámetro de calidad, NULL ("sin dato", nunca 0).
+    opciones = getattr(wn, "options", None)
+    parametro = str(opciones.quality.parameter).upper() if opciones is not None else "NONE"
+    fila_q = None
+    if parametro in ("AGE", "CHEMICAL", "TRACE") and "quality" in results.node:
+        calidad = results.node["quality"]
+        if t in calidad.index:
+            fila_q = calidad.loc[t]
 
     registros = []
     for nodo_id in presiones.columns:
+        q = float(fila_q[nodo_id]) if fila_q is not None else None
         registros.append(
             {
                 "nodo_id": nodo_id,
                 "presion": float(fila_p[nodo_id]),
                 "demanda": float(fila_d[nodo_id]) * 1000,  # m3/s -> l/s
-                "calidad": None,
-                "edad_agua": None,
+                "calidad": q if parametro in ("CHEMICAL", "TRACE") else None,
+                "edad_agua": q / 3600 if (q is not None and parametro == "AGE") else None,  # s -> h
             }
         )
     return registros
@@ -226,7 +314,9 @@ def guardar_resultados(
         ON CONFLICT (municipio_id, nodo_id, timestamp) DO UPDATE SET
             simulacion_id = EXCLUDED.simulacion_id,
             presion = EXCLUDED.presion,
-            demanda = EXCLUDED.demanda
+            demanda = EXCLUDED.demanda,
+            calidad = EXCLUDED.calidad,
+            edad_agua = EXCLUDED.edad_agua
     """),
         {"mun": municipio_id, "sim": simulacion_id},
     )

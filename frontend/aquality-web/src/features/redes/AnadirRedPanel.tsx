@@ -1,315 +1,342 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { UploadCloud, FileType, CheckCircle2, AlertCircle, X, RotateCcw } from "lucide-react";
-import { EsperaVencida, PLAZOS_MS, REINTENTOS_TRANSITORIOS, describirErrorEspera, esErrorTransitorio } from "@/lib/tareas/espera";
-import { apiClient } from "@/lib/api/client";
+import { AlertCircle, CheckCircle2, FileType, RotateCcw, UploadCloud } from "lucide-react";
+import { toast } from "sonner";
+import { describeApiError } from "@/lib/api/errors";
 import { useInvalidateRedes } from "@/hooks/useRedes";
+import {
+  cuerpoConfirmacion,
+  decisionInicial,
+  esperarCarga,
+  faltantes,
+  useConfirmarImportacion,
+  useDescartarImportacion,
+  useRedesExistentes,
+  useSistemasCoordenadas,
+  useSubirModelo,
+  type Decision,
+  type Importacion,
+} from "@/hooks/useImportacionRed";
 import { useMapStore } from "@/store/mapStore";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { toast } from "sonner";
+import InformePrevioVista from "./InformePrevioVista";
+import CoordenadasForm from "./CoordenadasForm";
 
+type Paso = "subir" | "revisar" | "cargando" | "listo" | "error";
+
+const selectCls =
+  "w-full rounded-md bg-surface-base/20 border border-fg/10 px-3 py-2 text-sm text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-steel";
+
+/**
+ * "Añadir red" (F25): subir → informe previo → confirmar. La red solo se crea
+ * (o se reemplaza, si el usuario elige una y escribe su nombre) al confirmar.
+ */
 export default function AnadirRedPanel() {
-  const [file, setFile] = useState<File | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  
-  const [nombreRed, setNombreRed] = useState("");
-  const [codigoRed, setCodigoRed] = useState("");
-  const [activarIa, setActivarIa] = useState(true);
-  const [reemplazar, setReemplazar] = useState(false);
-  
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadStatus, setUploadStatus] = useState<"idle" | "success" | "error">("idle");
-  const [statusMessage, setStatusMessage] = useState("");
-  
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [paso, setPaso] = useState<Paso>("subir");
+  const [arrastrando, setArrastrando] = useState(false);
+  const [importacion, setImportacion] = useState<Importacion | null>(null);
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const [mensaje, setMensaje] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
   const router = useRouter();
-  const invalidateRedes = useInvalidateRedes();
+  const invalidarRedes = useInvalidateRedes();
   const setNetworkId = useMapStore((s) => s.setNetworkId);
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
+  const subir = useSubirModelo();
+  const confirmar = useConfirmarImportacion();
+  const descartar = useDescartarImportacion();
+  const revisando = paso === "revisar";
+  const { data: redes = [] } = useRedesExistentes(revisando);
+  const { data: sistemas = [] } = useSistemasCoordenadas(revisando);
+
+  const informe = importacion?.informe ?? null;
+  const falta = informe && decision ? faltantes(informe, decision, redes) : [];
+  const cambiar = (parcial: Partial<Decision>) => setDecision((d) => (d ? { ...d, ...parcial } : d));
+
+  const reiniciar = () => {
+    setPaso("subir");
+    setImportacion(null);
+    setDecision(null);
+    setMensaje("");
+    if (inputRef.current) inputRef.current.value = "";
   };
 
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const droppedFile = e.dataTransfer.files[0];
-      validateAndSetFile(droppedFile);
-    }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      validateAndSetFile(e.target.files[0]);
-    }
-  };
-
-  const validateAndSetFile = (selectedFile: File) => {
-    if (!selectedFile.name.toLowerCase().endsWith(".inp")) {
-      toast.error("Formato inválido", { description: "Solo se permiten archivos de EPANET (.inp)" });
+  const analizar = (archivo: File) => {
+    if (!archivo.name.toLowerCase().endsWith(".inp")) {
+      toast.error("Formato inválido", { description: "Solo se aceptan modelos de EPANET (.inp)." });
       return;
     }
-    setFile(selectedFile);
-    setUploadStatus("idle");
-    
-    if (!nombreRed) {
-      const baseName = selectedFile.name.replace(/\.inp$/i, "");
-      setNombreRed(baseName.charAt(0).toUpperCase() + baseName.slice(1));
-    }
+    subir.mutate(archivo, {
+      onSuccess: (imp) => {
+        setImportacion(imp);
+        setDecision(decisionInicial(imp.informe));
+        setPaso("revisar");
+      },
+      onError: (err) => toast.error("No se pudo analizar el archivo", { description: describeApiError(err) }),
+    });
   };
 
-  const resetForm = () => {
-    setFile(null);
-    setNombreRed("");
-    setCodigoRed("");
-    setActivarIa(true);
-    setReemplazar(false);
-    setUploadStatus("idle");
-    setStatusMessage("");
-    if (fileInputRef.current) fileInputRef.current.value = "";
+  const descartarImportacion = () => {
+    if (importacion) descartar.mutate(importacion.id);
+    reiniciar();
   };
 
-  const pollTaskUntilDone = async (taskId: string) => {
-    // El POST solo encola el pipeline; el resultado real llega al completar la tarea.
-    // Paso 0 de F10a: plazo acotado y tolerancia solo a errores transitorios
-    // (502/503/504, red); si persisten, se muestra el error y se puede reintentar.
-    const maxAttempts = Math.ceil(PLAZOS_MS.red / 3000);
-    let fallosSeguidos = 0;
-    for (let i = 0; i < maxAttempts; i++) {
-      await new Promise((r) => setTimeout(r, 3000));
-      let data;
-      try {
-        data = (await apiClient.get(`/tareas/${taskId}`)).data;
-        fallosSeguidos = 0;
-      } catch (err) {
-        if (esErrorTransitorio(err) && ++fallosSeguidos <= REINTENTOS_TRANSITORIOS) continue;
-        throw new Error(describirErrorEspera(err));
+  const confirmarImportacion = () => {
+    if (!importacion || !decision || !informe || falta.length > 0) return;
+    confirmar.mutate(
+      { id: importacion.id, cuerpo: cuerpoConfirmacion(informe, decision) },
+      {
+        onSuccess: async (res) => {
+          setPaso("cargando");
+          setMensaje("Importando la red y ejecutando la simulación inicial…");
+          try {
+            const resultado = await esperarCarga(res.task_id, (p) => setMensaje(`Procesando la red… ${p} %`));
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const stats = (resultado as any)?.import_stats;
+            const resumen = stats
+              ? `Red "${decision.nombre}" cargada: ${stats.nodos ?? "?"} nodos y ${stats.tuberias ?? "?"} tuberías.`
+              : `Red "${decision.nombre}" cargada.`;
+            setMensaje(resumen);
+            setPaso("listo");
+            toast.success(res.reemplazo ? "Red reemplazada" : "Red añadida", { description: resumen });
+            await invalidarRedes();
+            setNetworkId(res.red_id);
+            if (!decision.sinMapa) router.push("/mapa");
+          } catch (err) {
+            setMensaje(err instanceof Error ? err.message : String(err));
+            setPaso("error");
+          }
+        },
+        onError: (err) => toast.error("No se pudo confirmar la importación", { description: describeApiError(err) }),
       }
-      const state: string = data.estado_db || data.state || "PENDING";
-
-      if (typeof data.progress === "number" && data.progress > 0) {
-        setStatusMessage(`Procesando red... ${data.progress}%`);
-      }
-
-      if (state === "COMPLETED" || state === "SUCCESS") {
-        return data.result;
-      }
-      if (state === "FAILED" || state === "FAILURE") {
-        throw new Error(data.error || "El pipeline de importación falló en el servidor.");
-      }
-    }
-    throw new EsperaVencida(PLAZOS_MS.red);
+    );
   };
 
-  const handleUpload = async () => {
-    if (!file || !nombreRed.trim()) {
-      toast.error("Faltan datos", { description: "Por favor adjunta el archivo .inp y especifica el nombre de la red." });
-      return;
-    }
-
-    setIsUploading(true);
-    setUploadStatus("idle");
-    setStatusMessage("Validando archivo e iniciando despliegue...");
-
-    try {
-      const formData = new FormData();
-      formData.append("nombre_red", nombreRed.trim());
-      if (codigoRed.trim()) formData.append("codigo_red", codigoRed.trim());
-      formData.append("activar_ia", activarIa.toString());
-      formData.append("reemplazar", reemplazar.toString());
-      formData.append("file", file);
-
-      const response = await apiClient.post("/redes/upload-inp", formData, {
-        headers: { "Content-Type": "multipart/form-data" }
-      });
-
-      setStatusMessage("Archivo recibido. Importando red y ejecutando simulación inicial...");
-      const result = await pollTaskUntilDone(response.data.task_id);
-      const stats = result?.import_stats;
-      const nuevoMunicipioId: number | null = stats?.municipio_id ?? null;
-      const summary = stats
-        ? `Red desplegada: ${stats.nodos ?? "?"} nodos y ${stats.tuberias ?? "?"} tuberías importados.`
-        : "Red procesada y desplegada exitosamente.";
-
-      setUploadStatus("success");
-      setStatusMessage(summary);
-      toast.success("Red Añadida", { description: summary });
-
-      // La red nueva debe aparecer y centrarse en el mapa sin recarga manual.
-      await invalidateRedes();
-      if (nuevoMunicipioId) {
-        setNetworkId(nuevoMunicipioId);
-        router.push("/mapa");
-      }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (error: any) {
-      setUploadStatus("error");
-      let errorMsg = "Error desconocido al procesar el archivo INP.";
-      const detail = error.response?.data?.detail;
-      if (error?.message === "401_UNAUTHORIZED" || error?.response?.status === 401) {
-        errorMsg = "Sesión requerida: inicia sesión con un usuario autorizado (admin o ingeniero) y vuelve a intentarlo.";
-      } else if (typeof detail === "string" && detail) {
-        errorMsg = detail;
-      } else if (Array.isArray(detail) && detail.length > 0) {
-        errorMsg = detail.map((d) => d.msg || JSON.stringify(d)).join("; ");
-      } else if (typeof error?.message === "string" && error.message && error.message !== "401_UNAUTHORIZED") {
-        errorMsg = error.message;
-      }
-      setStatusMessage(errorMsg);
-      toast.error("Fallo al añadir red", { description: errorMsg });
-    } finally {
-      setIsUploading(false);
-    }
-  };
+  const redElegida = redes.find((r) => r.id === decision?.reemplazarId) ?? null;
 
   return (
     <div className="flex w-full h-full p-6 md:p-12 items-start justify-center overflow-y-auto">
-      <Card className="w-full max-w-2xl bg-surface-raised border-fg/10 text-fg mt-12">
+      <Card className="w-full max-w-3xl bg-surface-raised border-fg/10 text-fg mt-6">
         <CardHeader>
-          <CardTitle className="text-2xl text-steel">Añadir Nueva Red</CardTitle>
+          <CardTitle className="text-2xl text-steel">Añadir red</CardTitle>
           <CardDescription className="text-fg-muted">
-            Sube un archivo de red EPANET (.inp) para instanciar un nuevo Gemelo Digital.
+            {paso === "subir"
+              ? "Suba un modelo de EPANET (.inp). Antes de crear la red verá un informe previo del archivo."
+              : "Revise el informe previo y confirme. La red se crea solo al confirmar."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          
-          <div 
-            className={`
-              relative flex flex-col items-center justify-center p-8 border-2 border-dashed rounded-lg transition-all
-              ${isDragging ? "border-steel bg-steel/10" : "border-fg/20 bg-fg/5"}
-              ${file ? "border-line-strong bg-fg/5" : ""}
-            `}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-          >
-            <input 
-              type="file" 
-              accept=".inp" 
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-              onChange={handleFileChange}
-              ref={fileInputRef}
-            />
-            
-            {!file ? (
-              <>
-                <UploadCloud className={`h-12 w-12 mb-4 ${isDragging ? "text-steel" : "text-fg-muted"}`} />
-                <h3 className="text-lg font-semibold text-fg mb-1">
-                  Arrastra tu archivo .inp aquí
-                </h3>
-                <p className="text-sm text-fg-muted text-center">
-                  o haz clic para explorar en tu computadora.
-                </p>
-                <div className="mt-4 text-xs text-fg/40 bg-fg/5 px-3 py-1 rounded-full">
-                  Solo formatos EPANET (.inp) max 50MB
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-col items-center z-10 pointer-events-none">
-                <FileType className="h-12 w-12 text-fg mb-4" />
-                <h3 className="text-lg font-semibold text-fg mb-1">{file.name}</h3>
-                <p className="text-sm text-fg-muted">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  className="mt-4 pointer-events-auto border-status-alarm/30 text-status-alarm hover:bg-status-alarm/10"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setFile(null);
-                    setUploadStatus("idle");
-                    if (fileInputRef.current) fileInputRef.current.value = "";
-                  }}
-                >
-                  <X className="h-4 w-4 mr-2" /> Remover
-                </Button>
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-4 pt-4 border-t border-fg/10">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="nombreRed" className="text-fg-muted">Nombre de la Red *</Label>
-                <Input 
-                  id="nombreRed" 
-                  value={nombreRed} 
-                  onChange={(e) => setNombreRed(e.target.value)} 
-                  placeholder="Ej: Red Norte" 
-                  className="bg-surface-base/20 border-fg/10 focus-visible:ring-steel"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="codigoRed" className="text-fg-muted">Código interno (opcional)</Label>
-                <Input 
-                  id="codigoRed" 
-                  value={codigoRed} 
-                  onChange={(e) => setCodigoRed(e.target.value)} 
-                  placeholder="Ej: mza_001" 
-                  className="bg-surface-base/20 border-fg/10 focus-visible:ring-steel"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-4 pt-2">
-              <div className="flex items-center justify-between p-3 rounded-lg border border-fg/10 bg-surface-base/20">
-                <div className="space-y-0.5">
-                  <Label className="text-sm font-semibold text-fg">Preparar IA</Label>
-                  <p className="text-xs text-fg-muted">Ejecuta simulaciones previas para calentar los modelos de predicción y escenarios.</p>
-                </div>
-                <Switch checked={activarIa} onCheckedChange={setActivarIa} />
-              </div>
-              
-              <div className="flex items-center justify-between p-3 rounded-lg border border-status-alarm/20 bg-status-alarm/5">
-                <div className="space-y-0.5">
-                  <Label className="text-sm font-semibold text-status-alarm">Forzar Reemplazo</Label>
-                  <p className="text-xs text-status-alarm/70">Sobrescribe el gemelo si el código ya existe. Se creará un backup automático.</p>
-                </div>
-                <Switch checked={reemplazar} onCheckedChange={setReemplazar} />
-              </div>
-            </div>
-          </div>
-
-          {uploadStatus !== "idle" && (
-            <div className={`p-4 rounded-lg flex items-start gap-3 ${
-              uploadStatus === "success" ? "bg-fg/10 border border-line-strong text-fg" :
-              "bg-status-alarm/10 border border-status-alarm/30 text-status-alarm"
-            }`}>
-              {uploadStatus === "success" ? <CheckCircle2 className="h-5 w-5 mt-0.5" /> : <AlertCircle className="h-5 w-5 mt-0.5" />}
-              <div className="flex-1">
-                <h4 className="font-semibold">{uploadStatus === "success" ? "¡Éxito!" : "Error en el Despliegue"}</h4>
-                <p className="text-sm opacity-90 mt-1">{statusMessage}</p>
-              </div>
+          {paso === "subir" && (
+            <div
+              className={`relative flex flex-col items-center justify-center p-8 border-2 border-dashed rounded-lg transition-all ${
+                arrastrando ? "border-steel bg-steel/10" : "border-fg/20 bg-fg/5"
+              }`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setArrastrando(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                setArrastrando(false);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setArrastrando(false);
+                const f = e.dataTransfer.files?.[0];
+                if (f) analizar(f);
+              }}
+            >
+              <input
+                type="file"
+                accept=".inp"
+                data-testid="archivo-inp"
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                disabled={subir.isPending}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) analizar(f);
+                }}
+                ref={inputRef}
+              />
+              {subir.isPending ? (
+                <>
+                  <div className="h-8 w-8 mb-4 animate-spin rounded-full border-2 border-steel border-t-transparent" />
+                  <p className="text-sm text-fg-muted">Analizando el archivo…</p>
+                </>
+              ) : (
+                <>
+                  <UploadCloud className={`h-12 w-12 mb-4 ${arrastrando ? "text-steel" : "text-fg-muted"}`} />
+                  <h3 className="text-lg font-semibold text-fg mb-1">Arrastre su archivo .inp aquí</h3>
+                  <p className="text-sm text-fg-muted text-center">o haga clic para elegirlo.</p>
+                  <div className="mt-4 text-xs text-fg/40 bg-fg/5 px-3 py-1 rounded-full">
+                    EPANET .inp · UTF-8, Latin-1 o Windows-1252 · máx. 50 MB
+                  </div>
+                </>
+              )}
             </div>
           )}
 
-          <div className="flex justify-end gap-3 pt-4">
-            <Button variant="ghost" onClick={resetForm} disabled={isUploading} className="text-fg-muted hover:text-fg">
-              <RotateCcw className="h-4 w-4 mr-2" /> Limpiar
-            </Button>
-            <Button 
-              onClick={handleUpload} 
-              disabled={isUploading || !file || !nombreRed.trim()} 
-              className="bg-steel hover:bg-steel text-surface-base"
+          {revisando && informe && decision && importacion && (
+            <>
+              <div className="flex items-center gap-3 text-sm text-fg-muted">
+                <FileType className="h-5 w-5 text-fg" /> {informe.archivo.nombre}
+              </div>
+              <InformePrevioVista informe={informe} />
+              <CoordenadasForm informe={informe} decision={decision} sistemas={sistemas} cambiar={cambiar} />
+
+              <section className="p-3 rounded-lg border border-fg/10 bg-surface-base/20 space-y-4" data-testid="datos-red">
+                <h4 className="text-sm font-semibold text-fg">Datos de la red</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="nombreRed" className="text-fg-muted">
+                      Nombre *
+                    </Label>
+                    <Input id="nombreRed" value={decision.nombre} onChange={(e) => cambiar({ nombre: e.target.value })} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="departamento" className="text-fg-muted">
+                      Departamento
+                    </Label>
+                    <Input
+                      id="departamento"
+                      value={decision.departamento}
+                      onChange={(e) => cambiar({ departamento: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="poblacion" className="text-fg-muted">
+                      Población servida (Art. 61) *
+                    </Label>
+                    <Input
+                      id="poblacion"
+                      inputMode="numeric"
+                      value={decision.poblacion}
+                      disabled={decision.poblacionDesconocida}
+                      onChange={(e) => cambiar({ poblacion: e.target.value.replace(/\D/g, "") })}
+                      placeholder="Ej.: 98000"
+                    />
+                    <label className="flex items-center gap-2 text-xs text-fg-muted cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={decision.poblacionDesconocida}
+                        onChange={(e) => cambiar({ poblacionDesconocida: e.target.checked })}
+                      />
+                      No se conoce (la presión mínima del Art. 61 quedará “no evaluada”)
+                    </label>
+                  </div>
+                  <div className="space-y-2">
+                    <span className="text-sm text-fg-muted">Tipo de red</span>
+                    <label className="flex items-center gap-2 text-sm text-fg cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={decision.esDemostracion}
+                        onChange={(e) => cambiar({ esDemostracion: e.target.checked })}
+                      />
+                      Red de demostración (no es el modelo del operador)
+                    </label>
+                  </div>
+                </div>
+              </section>
+
+              <section className="p-3 rounded-lg border border-status-alarm/20 bg-status-alarm/5 space-y-3">
+                <h4 className="text-sm font-semibold text-fg">¿Reemplazar una red existente?</h4>
+                <p className="text-xs text-fg-muted">
+                  Por defecto se crea una red nueva; si el nombre coincide con otra, se le agrega un sufijo. Reemplazar
+                  solo ocurre si elige aquí la red y escribe su nombre.
+                </p>
+                <select
+                  className={selectCls}
+                  aria-label="Red a reemplazar"
+                  value={decision.reemplazarId ?? ""}
+                  onChange={(e) =>
+                    cambiar({ reemplazarId: e.target.value ? Number(e.target.value) : null, confirmacionTexto: "" })
+                  }
+                >
+                  <option value="">No, crear una red nueva</option>
+                  {redes.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.nombre} · {r.nodos.toLocaleString("es-CO")} nodos{r.es_demostracion ? " · demostración" : ""}
+                    </option>
+                  ))}
+                </select>
+                {redElegida && (
+                  <div className="space-y-1">
+                    <Label htmlFor="confirmacion" className="text-xs text-status-alarm">
+                      Escriba <strong>{redElegida.nombre}</strong> para confirmar el reemplazo (se guarda respaldo del
+                      .inp anterior)
+                    </Label>
+                    <Input
+                      id="confirmacion"
+                      value={decision.confirmacionTexto}
+                      onChange={(e) => cambiar({ confirmacionTexto: e.target.value })}
+                    />
+                  </div>
+                )}
+              </section>
+
+              {falta.length > 0 && (
+                <ul className="text-xs text-status-alarm space-y-0.5" data-testid="faltantes">
+                  {falta.map((f) => (
+                    <li key={f}>• {f}</li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="flex justify-end gap-3">
+                <Button variant="ghost" onClick={descartarImportacion} disabled={confirmar.isPending}>
+                  Descartar
+                </Button>
+                <Button
+                  onClick={confirmarImportacion}
+                  disabled={falta.length > 0 || confirmar.isPending}
+                  className="bg-steel hover:bg-steel text-surface-base"
+                >
+                  {confirmar.isPending
+                    ? "Confirmando…"
+                    : decision.reemplazarId != null
+                      ? "Reemplazar red"
+                      : "Confirmar y crear la red"}
+                </Button>
+              </div>
+            </>
+          )}
+
+          {(paso === "cargando" || paso === "listo" || paso === "error") && (
+            <div
+              data-testid="estado-carga"
+              className={`p-4 rounded-lg flex items-start gap-3 ${
+                paso === "error"
+                  ? "bg-status-alarm/10 border border-status-alarm/30 text-status-alarm"
+                  : "bg-fg/10 border border-line-strong text-fg"
+              }`}
             >
-              {isUploading ? "Procesando..." : "Desplegar Red"}
-            </Button>
-          </div>
-          
+              {paso === "cargando" ? (
+                <div className="h-5 w-5 mt-0.5 animate-spin rounded-full border-2 border-steel border-t-transparent" />
+              ) : paso === "listo" ? (
+                <CheckCircle2 className="h-5 w-5 mt-0.5" />
+              ) : (
+                <AlertCircle className="h-5 w-5 mt-0.5" />
+              )}
+              <div className="flex-1">
+                <h4 className="font-semibold">
+                  {paso === "cargando" ? "Cargando la red" : paso === "listo" ? "Red lista" : "La carga falló"}
+                </h4>
+                <p className="text-sm opacity-90 mt-1">{mensaje}</p>
+              </div>
+              {paso !== "cargando" && (
+                <Button variant="ghost" onClick={reiniciar}>
+                  <RotateCcw className="h-4 w-4 mr-2" /> Añadir otra
+                </Button>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

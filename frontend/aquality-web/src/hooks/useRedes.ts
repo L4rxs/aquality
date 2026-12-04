@@ -11,6 +11,8 @@ export type RedDisponible = {
   codigo: string;
   nombre: string;
   activo: boolean;
+  /** Red de demostración: no es el modelo del operador (F25). Se muestra en la interfaz y los PDF. */
+  es_demostracion?: boolean;
   total_nodos: number;
   total_tuberias: number;
   // bbox [minx, miny, maxx, maxy] y centro [x, y] en EPSG:4326 (null sin nodos)

@@ -100,6 +100,18 @@ module = [
   "api.services.balance_hidrico",
   "api.services.telemetria_ingesta",
   "api.tasks.bi_maintenance_tasks",
+  # F25: importación universal
+  "api.services.ingesta",
+  "api.services.ingesta.codificacion",
+  "api.services.ingesta.secciones",
+  "api.services.ingesta.crs",
+  "api.services.ingesta.lector",
+  "api.services.ingesta.informe",
+  "api.services.redes_alta",
+  "api.services.auditoria.ingesta",
+  "api.schemas.redes",
+  "api.routers.redes",
+  "api.tasks.redes_tasks",
 ]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

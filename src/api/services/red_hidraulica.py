@@ -54,8 +54,18 @@ def niveles_de_confianza(niveles: str) -> list[int]:
     return lista
 
 
-def nodos(db: Session, red_id: int | None, niveles: str | None, limit: int, offset: int) -> dict[str, Any]:
-    """Nodos activos en GeoJSON con su confianza hidráulica (Semana 2)."""
+PAGINA_MAXIMA = 10000
+
+
+def _siguiente(ids: list[str], limit: int) -> str | None:
+    """Cursor de la próxima página (``None`` si esta fue la última)."""
+    return ids[-1] if len(ids) == limit and ids else None
+
+
+def nodos(
+    db: Session, red_id: int | None, niveles: str | None, limit: int, offset: int, despues_de: str | None = None
+) -> dict[str, Any]:
+    """Nodos activos en GeoJSON con su confianza hidráulica (Semana 2), paginados por cursor (F25)."""
     consulta = """
         SELECT
             n.id, n.municipio_id, n.tipo, n.elevacion, n.demanda_base,
@@ -78,6 +88,9 @@ def nodos(db: Session, red_id: int | None, niveles: str | None, limit: int, offs
     if niveles:
         consulta += " AND COALESCE(c.nivel, 0) = ANY(:niveles)"
         params["niveles"] = niveles_de_confianza(niveles)
+    if despues_de is not None:
+        consulta += " AND n.id > :despues"
+        params["despues"] = despues_de
     consulta += " ORDER BY n.id LIMIT :limit OFFSET :offset"
 
     features = []
@@ -108,7 +121,12 @@ def nodos(db: Session, red_id: int | None, niveles: str | None, limit: int, offs
                 },
             }
         )
-    return {"type": "FeatureCollection", "features": features, "count": len(features)}
+    return {
+        "type": "FeatureCollection",
+        "features": features,
+        "count": len(features),
+        "siguiente": _siguiente([str(f["properties"]["id"]) for f in features], limit),  # type: ignore[index]
+    }
 
 
 def serie_nodo(db: Session, red_id: int, nodo_id: str, horas: int) -> dict[str, Any]:
@@ -203,8 +221,15 @@ def estados_iniciales_enlaces(codigos: set[str]) -> dict[tuple[str, str], str]:
     return estados
 
 
-def tuberias(db: Session, red_id: int | None, material: str | None, tipo: str | None, limit: int) -> dict[str, Any]:
-    """Enlaces activos en GeoJSON, con el estado inicial real de válvulas y bombas."""
+def tuberias(
+    db: Session,
+    red_id: int | None,
+    material: str | None,
+    tipo: str | None,
+    limit: int,
+    despues_de: str | None = None,
+) -> dict[str, Any]:
+    """Enlaces activos en GeoJSON, con el estado inicial real de válvulas y bombas; paginados por cursor (F25)."""
     consulta = """
         SELECT
             t.id,
@@ -240,6 +265,9 @@ def tuberias(db: Session, red_id: int | None, material: str | None, tipo: str | 
             raise ErrorDeDominio(400, f"Tipos inválidos: {sorted(invalidos)}")
         consulta += " AND t.tipo = ANY(:tipos)"
         params["tipos"] = tipos
+    if despues_de is not None:
+        consulta += " AND t.id > :despues"
+        params["despues"] = despues_de
     consulta += " ORDER BY t.id LIMIT :limit"
 
     filas = db.execute(text(consulta), params).fetchall()
@@ -265,7 +293,12 @@ def tuberias(db: Session, red_id: int | None, material: str | None, tipo: str | 
         }
         for row in filas
     ]
-    return {"type": "FeatureCollection", "features": features, "count": len(features)}
+    return {
+        "type": "FeatureCollection",
+        "features": features,
+        "count": len(features),
+        "siguiente": _siguiente([str(r.id) for r in filas], limit),
+    }
 
 
 def estadisticas(db: Session) -> dict[str, Any]:

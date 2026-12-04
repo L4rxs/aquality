@@ -16,7 +16,21 @@ type DeviceListProps = {
 
 // ──────────────────────────────────────────────────────────────────────
 // Tabla de dispositivos de tele-control con filtrado y búsqueda (R13, R23)
+// F25: sin tope de dispositivos; la tabla dibuja de a PASO_FILAS filas
+// (una red real puede tener miles de válvulas).
 // ──────────────────────────────────────────────────────────────────────
+
+export const PASO_FILAS = 200;
+
+/** Filas a dibujar: las primeras `n` y, si está más abajo, la seleccionada. */
+export function filasVisibles(filtrados: Dispositivo[], n: number, seleccionado: string | null): Dispositivo[] {
+  const primeras = filtrados.slice(0, n);
+  if (seleccionado && !primeras.some((d) => d.id === seleccionado)) {
+    const sel = filtrados.find((d) => d.id === seleccionado);
+    if (sel) primeras.push(sel);
+  }
+  return primeras;
+}
 
 export default function DeviceList({
   dispositivos,
@@ -53,6 +67,16 @@ export default function DeviceList({
       return matchesTipo && matchesSearch;
     });
   }, [dispositivos, filterTipo, searchQuery]);
+
+  // Dibujo por tramos: se reinicia al cambiar el filtro o la búsqueda
+  const claveFiltro = `${filterTipo}|${searchQuery}`;
+  const [tramo, setTramo] = useState({ clave: claveFiltro, n: PASO_FILAS });
+  const cuantas = tramo.clave === claveFiltro ? tramo.n : PASO_FILAS;
+  const visibles = useMemo(
+    () => filasVisibles(filteredDevices, cuantas, selectedDeviceId),
+    [filteredDevices, cuantas, selectedDeviceId]
+  );
+  const restantes = Math.max(0, filteredDevices.length - cuantas);
 
   // Centrar mapa en dispositivo seleccionado (R13)
   const handleFlyToDevice = (device: Dispositivo) => {
@@ -140,7 +164,7 @@ export default function DeviceList({
           </div>
         ) : (
           <div className="flex flex-col gap-0.5">
-            {filteredDevices.map((device, index) => {
+            {visibles.map((device, index) => {
               const isSelected = selectedDeviceId === device.id;
               const isOpen = device.estado === "open";
 
@@ -205,6 +229,16 @@ export default function DeviceList({
                 </button>
               );
             })}
+            {restantes > 0 && (
+              <button
+                type="button"
+                onClick={() => setTramo({ clave: claveFiltro, n: cuantas + PASO_FILAS })}
+                className="mt-1 px-2 py-1.5 rounded-lg text-xs font-bold text-status-info border border-status-info/30 hover:bg-status-info/10 cursor-pointer"
+              >
+                Mostrar {Math.min(PASO_FILAS, restantes).toLocaleString("es-CO")} más (quedan{" "}
+                {restantes.toLocaleString("es-CO")})
+              </button>
+            )}
           </div>
         )}
       </div>

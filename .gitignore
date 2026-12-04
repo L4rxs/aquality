@@ -94,3 +94,4 @@ opencode.json
 .github/hooks/
 # Respaldos locales cifrados
 aquality_*.tar.age
+tests/corpus/descargas/

@@ -102,7 +102,9 @@ def hash_token(token: str) -> str:
 
 def red(db: Session, red_id: int) -> dict:
     r = (
-        db.execute(text("SELECT id, codigo, nombre, poblacion FROM municipios WHERE id = :r"), {"r": red_id})
+        db.execute(
+            text("SELECT id, codigo, nombre, poblacion, es_demostracion FROM municipios WHERE id = :r"), {"r": red_id}
+        )
         .mappings()
         .first()
     )
@@ -785,7 +787,12 @@ def detalle_plan(db: Session, plan_id: int) -> dict:
         "nombre": p["nombre"],
         "notas": p["notas"],
         "estado": p["estado"],
-        "red": {"id": r["id"], "codigo": r["codigo"], "nombre": r["nombre"]},
+        "red": {
+            "id": r["id"],
+            "codigo": r["codigo"],
+            "nombre": r["nombre"],
+            "es_demostracion": bool(r.get("es_demostracion")),
+        },
         "fecha_visita": p["fecha_visita"].isoformat(),
         "hora_local": p["simulacion_hora"],
         "creado_por": usuarios.get(p["creado_por"]),

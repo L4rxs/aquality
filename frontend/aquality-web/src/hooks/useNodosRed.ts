@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { traerTodasLasPaginas } from "@/lib/api/paginar";
 import { useMapStore } from "@/store/mapStore";
 
 export type NivelConfianza = 0 | 1 | 2 | 3;
@@ -32,16 +33,14 @@ export function useMunicipioActivoId(): number {
   return selected ?? 1;
 }
 
-/** Nodos REALES de la red activa (GET /red/nodos). */
+/** Nodos REALES de la red activa (GET /red/nodos), todas las páginas: sin tope de tamaño (F25). */
 export function useNodosRed(municipioId: number) {
   return useQuery<NodoRed[]>({
     queryKey: ["nodos-red", municipioId],
     queryFn: async () => {
-      const { data } = await apiClient.get("/red/nodos", {
-        params: { municipio_id: municipioId, limit: 5000 },
-      });
+      const features = await traerTodasLasPaginas("/red/nodos", { municipio_id: municipioId });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return (data?.features ?? []).map((f: any) => {
+      return features.map((f: any) => {
         const p = f.properties ?? {};
         const c = f.geometry?.coordinates;
         return {

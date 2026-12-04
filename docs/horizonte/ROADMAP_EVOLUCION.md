@@ -96,6 +96,12 @@ Las pruebas de las cuatro semanas se corrieron **fuera de Docker**: Postgres 16 
 - Con un *refresh* inválido, `POST /api/v1/auth/refresh` responde 401 **y borra** las cookies de sesión del navegador.
 - Respaldos de antes de F10b se restauran igual: el esquema no cambió (sin revisión de Alembic nueva).
 
+**Desde F25 (rama `fase/F25-importacion-universal`) "Añadir red" acepta cualquier `.inp` y pide confirmación ([ADR 0011](../adr/0011-ingesta-unica-de-modelos.md)):**
+- Revisión de Alembic `0003_importacion_universal` (la aplica el `init`): `municipios.es_demostracion`, `crs_origen` y `georreferencia`, tabla `importaciones_red` y `nodos.geom` opcional (redes sin coordenadas). Las redes `cerete` y `red_cerete_profesional_v9` quedan marcadas como **red de demostración** (barra superior y PDF). Sin variables nuevas en el `.env`.
+- "Añadir red" en dos pasos: subir el `.inp` → **informe previo** (codificación, unidades, fórmula, sistema de coordenadas, diagnóstico, simulación de prueba y lo no soportado) → confirmar nombre, población, coordenadas y la marca de demostración → la carga corre en `worker-sim-interactivo` (límite de 300 s, como antes) y activa la red al terminar. Modelos en metros MAGNA-SIRGAS (Origen Nacional, Gauss-Krüger y cuadrículas urbanas), WGS84, UTM, coordenadas locales con puntos de control y redes sin coordenadas. El nombre nunca pisa otra red (sufijo); reemplazar exige elegir la red y escribir su nombre.
+- Sin límites fijos de nodos en la interfaz: `/api/v1/red/nodos` y `/red/tuberias` paginan por cursor (`despues_de`/`siguiente`).
+- Respaldos de antes de F25 se restauran igual: el `init` (o `alembic upgrade head`) aplica la 0003 sobre la base restaurada.
+
 Se ejecuta en el servidor del piloto, en este orden, y se registra la fecha y el resultado de cada ítem. Los detalles de V1–V3 están en la sección 1.0.
 
 - [ ] **D1. Código y configuración:** desplegar la rama de la última fase hecha (ver `docs/proximos-pasos/PLAN_MAESTRO.md`). Copiar `.env.example` a `.env` y completar `POSTGRES_PASSWORD`, `SECRET_KEY`, `GRAFANA_ADMIN_PASSWORD`, `DOMAIN`, `PUBLIC_URL`, `ADMIN_INICIAL_USUARIO` y `ADMIN_INICIAL_PASSWORD` (nunca en el repositorio). Si las imágenes están en un registro, fijar `IMAGE_REGISTRY` y `VERSION`; si no, `docker compose -f docker-compose.prod.yml build`.

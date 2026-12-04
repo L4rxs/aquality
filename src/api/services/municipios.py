@@ -23,7 +23,7 @@ def listar_activos(db: Session) -> list[dict[str, Any]]:
     hardcodear coordenadas. bbox/centro son None si la red aun no tiene nodos.
     """
     query = text("""
-        SELECT m.id, m.codigo, m.nombre, m.departamento, m.poblacion, m.activo,
+        SELECT m.id, m.codigo, m.nombre, m.departamento, m.poblacion, m.activo, m.es_demostracion,
             (SELECT COUNT(*) FROM nodos n
              WHERE n.municipio_id = m.id AND n.activo = true) AS total_nodos,
             (SELECT COUNT(*) FROM tuberias t

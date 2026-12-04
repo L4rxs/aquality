@@ -31,13 +31,17 @@ ROLES_LECTURA = ["admin", "operador", "ingeniero", "gerencia"]
 def get_nodos(
     municipio_id: int | None = Query(None, description="Filtrar por municipio ID"),
     niveles: str | None = Query(None, description="Filtrar por nivel de confianza, separado por comas (0,1,2,3)"),
-    limit: int = Query(100, ge=1, le=5000),
+    limit: int = Query(100, ge=1, le=svc.PAGINA_MAXIMA),
     offset: int = Query(0, ge=0),
+    despues_de: str | None = Query(None, description="Cursor: id del último nodo de la página anterior"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
 ) -> dict[str, Any]:
     """
-    Nodos activos en GeoJSON, con su **confianza hidráulica** (Semana 2):
+    Nodos activos en GeoJSON, con su **confianza hidráulica** (Semana 2).
+
+    Paginado (F25): sin límite total; cada página trae hasta ``limit`` y
+    ``siguiente`` es el cursor de la próxima (``null`` en la última).
 
     - `nivel` 0–3 y `nivel_confianza` (topologia, simulado,
       calibrado_facturacion, validado_campo). `confianza_calculada=false` si
@@ -46,7 +50,7 @@ def get_nodos(
       p05–p95 en `hora_referencia` (supuestos en GET /red/confianza/resumen).
     - `ultima_validacion` y `delta_mca` de la última medición de campo.
     """
-    return svc.nodos(db, municipio_id, niveles, limit, offset)
+    return svc.nodos(db, municipio_id, niveles, limit, offset, despues_de)
 
 
 @router.get("/confianza/resumen", response_model=dict)
@@ -147,16 +151,18 @@ def get_tuberias(
         None,
         description="Filtrar por tipo de enlace, separado por comas: pipe, valve, pump",
     ),
-    limit: int = Query(100, ge=1, le=1000),
+    limit: int = Query(100, ge=1, le=svc.PAGINA_MAXIMA),
+    despues_de: str | None = Query(None, description="Cursor: id del último enlace de la página anterior"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
 ) -> dict[str, Any]:
     """
     Enlaces de la red en GeoJSON (LineString), con filtros por red, material y
-    tipo. `estado_inicial` de válvulas y bombas es el real del `.inp` activo
+    tipo. Paginado por cursor (F25): ``siguiente`` es el id para pedir la
+    próxima página. `estado_inicial` de válvulas y bombas es el real del `.inp` activo
     (leído con WNTR); la base no lo guarda y nunca se inventa.
     """
-    return svc.tuberias(db, municipio_id, material, tipo, limit)
+    return svc.tuberias(db, municipio_id, material, tipo, limit, despues_de)
 
 
 @router.get("/estadisticas", response_model=None)

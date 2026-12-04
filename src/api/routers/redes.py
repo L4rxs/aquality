@@ -1,165 +1,114 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-import logging
-import os
-import re
-import shutil
-from datetime import datetime
+"""
+"Añadir red" (F25): subir → informe previo → confirmar.
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import JSONResponse
-from sqlalchemy import text
+El router solo recibe, valida y responde; la lógica y el SQL están en
+`api.services.redes_alta` y el análisis del archivo en `api.services.ingesta`.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, File, Request, UploadFile
 from sqlalchemy.orm import Session
 
+from api.core.bitacora import registrar
 from api.core.security import require_role
 from api.deps import get_db
-from core.config import ROOT_DIR
-
-logger = logging.getLogger(__name__)
+from api.schemas.redes import ConfirmarImportacion, EditarRed
+from api.services import redes_alta
 
 router = APIRouter(prefix="/redes", tags=["Redes"])
 
+ROLES_ALTA = ["admin", "ingeniero"]
+
 
 @router.post(
-    "/upload-inp", response_class=JSONResponse, status_code=202, summary="Sube un archivo .inp para añadir una red"
+    "/importaciones", status_code=201, response_model=None, summary="Sube un .inp y devuelve el informe previo"
 )
-async def upload_inp(
-    nombre_red: str = Form(...),
-    codigo_red: str | None = Form(None),
-    departamento: str | None = Form(None),
-    poblacion: int | None = Form(None),
-    activar_ia: bool = Form(False),
-    reemplazar: bool = Form(False),
+async def subir_modelo(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(["admin", "ingeniero"])),
-):
-    """
-    Sube un archivo .inp, crea o actualiza el municipio, y lanza el pipeline de importación en Celery.
-    """
-    # 1. Validar extensión .inp
-    if not (file.filename or "").lower().endswith(".inp"):
-        raise HTTPException(status_code=400, detail="Solo se aceptan archivos con extensión .inp")
+    current_user: dict[str, Any] = Depends(require_role(ROLES_ALTA)),
+) -> dict[str, Any]:
+    """Analiza el archivo (codificación, unidades, coordenadas, diagnóstico). No crea ninguna red."""
+    contenido = await file.read()
+    return redes_alta.crear_importacion(db, contenido, file.filename or "", current_user.get("id"))
 
-    # 2. Leer contenido en memoria y validar que no esté vacío
-    content = await file.read()
-    if len(content) == 0:
-        raise HTTPException(status_code=400, detail="El archivo .inp está vacío")
 
-    # Limit file size (50 MB)
-    if len(content) > 50 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="El archivo .inp supera el límite de 50 MB")
+@router.get("/importaciones/{importacion_id}", response_model=None, summary="Informe previo de una importación")
+def ver_importacion(
+    importacion_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict[str, Any] = Depends(require_role(ROLES_ALTA)),
+) -> dict[str, Any]:
+    """Estado e informe previo."""
+    return redes_alta.obtener_importacion(db, importacion_id)
 
-    content_str = content.decode("utf-8", errors="ignore").upper()
 
-    # Validar secciones mínimas EPANET
-    if "[JUNCTIONS]" not in content_str or "[PIPES]" not in content_str:
-        raise HTTPException(
-            status_code=400, detail="El archivo .inp no tiene las secciones mínimas ([JUNCTIONS] y [PIPES])"
-        )
-
-    # Normalizar codigo_red
-    if not codigo_red:
-        codigo_red = re.sub(r"[^a-zA-Z0-9_]", "_", nombre_red.lower())
-    else:
-        codigo_red = codigo_red.lower().strip()
-
-    # Rechazar path traversal
-    if any(c in codigo_red for c in ["/", "\\", ".."]):
-        raise HTTPException(status_code=400, detail="El código de la red contiene caracteres inválidos para rutas")
-
-    if not re.match(r"^[a-z0-9_]+$", codigo_red):
-        raise HTTPException(
-            status_code=400, detail="El código de la red solo puede contener letras minúsculas, números y guiones bajos"
-        )
-
-    if len(codigo_red) < 2 or len(codigo_red) > 50:
-        raise HTTPException(
-            status_code=400, detail="La longitud del código de la red debe estar entre 2 y 50 caracteres"
-        )
-
-    # Verificar si ya existe
-    mun_row = db.execute(
-        text("SELECT id FROM municipios WHERE codigo = :cod"),
-        {"cod": codigo_red},
-    ).fetchone()
-
-    municipio_id = mun_row[0] if mun_row else None
-
-    if municipio_id and not reemplazar:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Ya existe una red con el código '{codigo_red}'. Confirme el reemplazo para sobrescribir.",
-        )
-
-    # Crear carpeta epanet/modelos/<codigo_red>/
-    target_dir = ROOT_DIR / "epanet" / "modelos" / codigo_red
-    os.makedirs(target_dir, exist_ok=True)
-    target_path = target_dir / "red_activa.inp"
-
-    # Backup si existe y se reemplaza
-    if municipio_id and reemplazar and target_path.exists():
-        backup_dir = target_dir / "backups"
-        os.makedirs(backup_dir, exist_ok=True)
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        backup_path = backup_dir / f"red_activa_{timestamp}.inp"
-        shutil.copy2(target_path, backup_path)
-        logger.info(f"Backup creado: {backup_path}")
-
-    # Guardar archivo red_activa.inp
-    with open(target_path, "wb") as f:
-        f.write(content)
-
-    # Actualizar o Crear registro en municipios
-    if municipio_id:
-        db.execute(
-            text("""
-                UPDATE municipios
-                SET nombre = :nombre, departamento = :depto, poblacion = :pob, activo = TRUE
-                WHERE id = :id
-            """),
-            {"nombre": nombre_red, "depto": departamento, "pob": poblacion, "id": municipio_id},
-        )
-        db.commit()
-    else:
-        result = db.execute(
-            text("""
-                INSERT INTO municipios (codigo, nombre, departamento, poblacion, activo)
-                VALUES (:codigo, :nombre, :depto, :pob, TRUE)
-                RETURNING id
-            """),
-            {"codigo": codigo_red, "nombre": nombre_red, "depto": departamento, "pob": poblacion},
-        )
-        municipio_id = result.scalar_one()
-        db.commit()
-
-    # Lanzar pipeline en Celery
-    from core.tareas import encolar
-
-    # F3: registro en tareas_async antes de enviar; la cola la decide task_routes
-    task_id = encolar(
-        db,
-        "api.tasks.redes_tasks.run_red_upload_pipeline",
-        tipo="upload_red",
-        referencia_id=municipio_id,
-        municipio_id=municipio_id,
-        kwargs={
-            "inp_path": str(target_path),
-            "municipio_id": municipio_id,
-            "municipio_codigo": codigo_red,
-            "activar_ia": activar_ia,
-            "usuario_id": current_user["id"],
+@router.post(
+    "/importaciones/{importacion_id}/confirmar",
+    status_code=202,
+    response_model=None,
+    summary="Confirma la importación: crea o reemplaza la red y encola su carga",
+)
+def confirmar_importacion(
+    importacion_id: str,
+    body: ConfirmarImportacion,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict[str, Any] = Depends(require_role(ROLES_ALTA)),
+) -> dict[str, Any]:
+    """Nombre, población, coordenadas y, solo si se eligió, la red a reemplazar con confirmación escrita."""
+    resultado = redes_alta.confirmar(db, importacion_id, body, current_user)
+    registrar(
+        "red_reemplazada" if resultado["reemplazo"] else "red_importada",
+        request=request,
+        usuario=current_user,
+        detalle={
+            "red_id": resultado["red_id"],
+            "codigo": resultado["codigo_red"],
+            "importacion_id": resultado["importacion_id"],
         },
     )
+    return resultado
 
-    logger.info(f"Pipeline upload_red encolado: task_id={task_id} municipio={codigo_red}")
 
-    return JSONResponse(
-        status_code=202,
-        content={
-            "mensaje": "Archivo recibido. Pipeline de carga y simulación iniciado.",
-            "archivo": file.filename,
-            "codigo_red": codigo_red,
-            "task_id": task_id,
-            "status_url": f"/api/v1/tareas/{task_id}",
-        },
-    )
+@router.post("/importaciones/{importacion_id}/descartar", response_model=None, summary="Descarta una importación")
+def descartar_importacion(
+    importacion_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict[str, Any] = Depends(require_role(ROLES_ALTA)),
+) -> dict[str, Any]:
+    """No se crea nada y el archivo se borra de la base."""
+    return redes_alta.descartar(db, importacion_id)
+
+
+@router.get("/existentes", response_model=None, summary="Redes que se pueden reemplazar")
+def redes_existentes(
+    db: Session = Depends(get_db),
+    current_user: dict[str, Any] = Depends(require_role(ROLES_ALTA)),
+) -> list[dict[str, Any]]:
+    """Nombre, nodos y fecha de cada red, para elegir explícitamente cuál reemplazar."""
+    return redes_alta.redes_existentes(db)
+
+
+@router.get("/sistemas-coordenadas", response_model=None, summary="Catálogo MAGNA-SIRGAS y WGS84")
+def sistemas_coordenadas(current_user: dict[str, Any] = Depends(require_role(ROLES_ALTA))) -> list[dict[str, Any]]:
+    """Sistemas soportados, verificados contra pyproj."""
+    return redes_alta.sistemas_de_coordenadas()
+
+
+@router.patch("/{red_id}", response_model=None, summary="Edita población, departamento o marca de demostración")
+def editar_red(
+    red_id: int,
+    body: EditarRed,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict[str, Any] = Depends(require_role(ROLES_ALTA)),
+) -> dict[str, Any]:
+    """Cambios después del alta (la población se puede corregir; F13)."""
+    red = redes_alta.editar_red(db, red_id, body)
+    registrar("red_editada", request=request, usuario=current_user, detalle={"red_id": red_id, **body.model_dump()})
+    return red

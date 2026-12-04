@@ -447,9 +447,10 @@ def _ajustar_modelo_wntr(
     try:
         wn = wntr.network.WaterNetworkModel(ruta_inp)
         ajustes: list[dict] = []
+        nombres_nodos = set(wn.node_name_list)  # la lista se arma en cada acceso (O(n²) en redes grandes)
 
         for nodo_id_str, demanda_nueva_lps in demandas_nodo.items():
-            if nodo_id_str not in wn.node_name_list:
+            if nodo_id_str not in nombres_nodos:
                 logger.debug("[CAL] Nodo '%s' no en modelo WNTR. Saltando.", nodo_id_str)
                 continue
 
@@ -495,14 +496,14 @@ def _ajustar_modelo_wntr(
 
 
 def _simular_presiones(wn) -> "pd.DataFrame":
-    """Simula 24 h (paso 1 h) en un directorio temporal aislado. Columnas = nodos."""
+    """Simula 24 h (resultados horarios, pasos del modelo; F25) en un directorio temporal. Columnas = nodos."""
     import tempfile
 
     from wntr.sim import EpanetSimulator  # noqa: PLC0415
 
-    wn.options.time.duration = 24 * 3600
-    wn.options.time.hydraulic_timestep = 3600
-    wn.options.time.report_timestep = 3600
+    from epanet.simulator import ajustar_tiempos
+
+    ajustar_tiempos(wn, 24)
     with tempfile.TemporaryDirectory(prefix="aq_cal_") as tmpdir:
         results = EpanetSimulator(wn).run_sim(file_prefix=os.path.join(tmpdir, "cal"))
     return results.node["pressure"]

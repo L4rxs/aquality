@@ -6,10 +6,12 @@ Todo ocurre EN MEMORIA: el archivo se lee en un directorio temporal, se
 diagnostica y solo después (y si no hay bloqueantes) el router lo persiste en
 el directorio de auditoría, nunca en epanet/modelos/.
 
-- CRS: se detecta por plausibilidad geográfica (las coordenadas reproyectadas
-  deben caer en Colombia). EPSG:4326, 9377 (MAGNA-SIRGAS Origen Nacional),
-  3116 (Bogotá) y 3115 (Oeste). Si hay más de un candidato plausible (3116 y
-  3115 comparten falso este/norte) el usuario debe elegir.
+- Lectura y CRS (F25): el mismo servicio único de ingesta que "Añadir red"
+  (`api.services.ingesta`): codificación detectada, secciones no soportadas
+  apartadas, catálogo MAGNA-SIRGAS/WGS84 verificado contra pyproj y
+  georreferenciación por puntos de control. Si hay más de un candidato
+  plausible (los orígenes Gauss-Krüger comparten falso este/norte) el usuario
+  debe elegir.
 - Geometría: cada tramo conserva sus [VERTICES]; las longitudes geométricas se
   calculan geodésicamente (WGS84) sobre la polilínea reproyectada.
 """
@@ -19,21 +21,21 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
-import os
-import tempfile
 from collections import defaultdict
 from typing import Any
 
 import networkx as nx
-from pyproj import Geod, Transformer
+from pyproj import Geod
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.services.ingesta import crs as crs_mod
+from api.services.ingesta.lector import ErrorLectura, ModeloLeido, leer_inp
+
 logger = logging.getLogger(__name__)
 
-CRS_SOPORTADOS = ("EPSG:4326", "EPSG:9377", "EPSG:3116", "EPSG:3115")
-# Colombia continental e insular (incluye San Andrés y Malpelo con margen)
-BBOX_COLOMBIA = (-82.5, -4.5, -66.0, 13.6)
+CRS_SOPORTADOS = tuple(sorted(crs_mod.catalogo()))
+BBOX_COLOMBIA = crs_mod.BBOX_COLOMBIA
 TOL_LONGITUD = 0.10  # 10 % entre longitud declarada y geométrica
 TOL_NODOS_COINCIDENTES_M = 0.5
 MAX_BYTES = 20 * 1024 * 1024
@@ -41,7 +43,7 @@ _GEOD = Geod(ellps="WGS84")
 
 
 class IngestaError(ValueError):
-    def __init__(self, mensaje: str, http_status: int = 422, extra: dict | None = None):
+    def __init__(self, mensaje: str, http_status: int = 422, extra: dict[str, Any] | None = None):
         super().__init__(mensaje)
         self.http_status = http_status
         self.extra = extra or {}
@@ -51,7 +53,7 @@ def sha256_bytes(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
-def escanear_tuberias_texto(texto: str) -> list[dict]:
+def escanear_tuberias_texto(texto: str) -> list[dict[str, Any]]:
     """
     Revisión de [PIPES] sobre el texto crudo. EPANET rechaza el archivo completo
     (Error 200) ante un diámetro o rugosidad no positivos sin decir dónde; esto
@@ -105,96 +107,79 @@ def escanear_tuberias_texto(texto: str) -> list[dict]:
     return problemas
 
 
-def cargar_modelo(contenido: bytes):
-    """WNTR desde bytes vía archivo temporal (WNTR solo lee rutas)."""
-    import wntr
-
-    if not contenido:
-        raise IngestaError("El archivo está vacío", 400)
-    if len(contenido) > MAX_BYTES:
-        raise IngestaError("El archivo supera 20 MB", 400)
-    texto = contenido.decode("utf-8", errors="ignore").upper()
-    if "[JUNCTIONS]" not in texto or "[PIPES]" not in texto:
-        raise IngestaError("No es un modelo EPANET: faltan las secciones [JUNCTIONS] y [PIPES]", 400)
-    with tempfile.TemporaryDirectory(prefix="aq_audit_in_") as d:
-        ruta = os.path.join(d, "proyecto.inp")
-        with open(ruta, "wb") as f:
-            f.write(contenido)
-        try:
-            return wntr.network.WaterNetworkModel(ruta)
-        except Exception as exc:
-            problemas = escanear_tuberias_texto(contenido.decode("utf-8", errors="ignore"))
-            if problemas:
-                raise IngestaError(
-                    "El modelo tiene errores que impiden simularlo; corríjalos y vuelva a cargarlo",
-                    422,
-                    {
-                        "diagnostico": {
-                            "problemas": problemas,
-                            "bloqueantes": len(problemas),
-                            "advertencias": 0,
-                            "apto_para_auditoria": False,
-                        }
-                    },
-                ) from exc
-            raise IngestaError(f"El .inp no pudo leerse con EPANET/WNTR: {exc}", 422) from exc
+def leer_modelo(contenido: bytes) -> ModeloLeido:
+    """Lectura común (F25) con los límites de la auditoría; errores como `IngestaError`."""
+    try:
+        return leer_inp(contenido, MAX_BYTES)
+    except ErrorLectura as exc:
+        if exc.http_status == 400:
+            raise IngestaError(str(exc), 400) from exc
+        problemas = escanear_tuberias_texto(contenido.decode("latin-1"))
+        if problemas:
+            raise IngestaError(
+                "El modelo tiene errores que impiden simularlo; corríjalos y vuelva a cargarlo",
+                422,
+                {
+                    "diagnostico": {
+                        "problemas": problemas,
+                        "bloqueantes": len(problemas),
+                        "advertencias": 0,
+                        "apto_para_auditoria": False,
+                    }
+                },
+            ) from exc
+        raise IngestaError(str(exc), 422, exc.extra) from exc
 
 
-def _todas_las_coordenadas(wn) -> list[tuple[float, float]]:
+def puntos_de_json(texto: str | None) -> list[dict[str, Any]] | None:
+    """Puntos de control enviados como JSON en un formulario (None si no vienen)."""
+    if not texto:
+        return None
+    import json
+
+    try:
+        datos = json.loads(texto)
+    except ValueError as exc:
+        raise IngestaError("puntos_control debe ser una lista JSON de puntos", 422) from exc
+    if not isinstance(datos, list):
+        raise IngestaError("puntos_control debe ser una lista JSON de puntos", 422)
+    return datos
+
+
+def cargar_modelo(contenido: bytes) -> Any:
+    """Modelo WNTR desde bytes (codificación detectada, servicio único de ingesta)."""
+    return leer_modelo(contenido).wn
+
+
+def _todas_las_coordenadas(wn: Any) -> list[tuple[float, float]]:
     pts = [tuple(wn.get_node(n).coordinates) for n in wn.node_name_list]
     for enl in wn.link_name_list:
         pts.extend(tuple(v) for v in (getattr(wn.get_link(enl), "vertices", None) or []))
     return [(float(x), float(y)) for x, y in pts]
 
 
-def _en_colombia(lon: float, lat: float) -> bool:
-    return BBOX_COLOMBIA[0] <= lon <= BBOX_COLOMBIA[2] and BBOX_COLOMBIA[1] <= lat <= BBOX_COLOMBIA[3]
-
-
 def candidatos_crs(puntos: list[tuple[float, float]]) -> list[str]:
-    """CRS soportados en los que TODAS las coordenadas caen en Colombia."""
-    if not puntos:
-        return []
-    xs, ys = [p[0] for p in puntos], [p[1] for p in puntos]
-    esquinas = [(min(xs), min(ys)), (max(xs), max(ys)), (min(xs), max(ys)), (max(xs), min(ys))]
-    out = []
-    for crs in CRS_SOPORTADOS:
-        if crs == "EPSG:4326":
-            ok = all(_en_colombia(x, y) for x, y in esquinas)
-        else:
-            t = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
-            try:
-                ok = all(_en_colombia(*t.transform(x, y)) for x, y in esquinas)
-            except Exception:
-                logger.warning("No se pudo transformar las esquinas del modelo con el CRS candidato", exc_info=True)
-                ok = False
-        if ok:
-            out.append(crs)
-    return out
+    """Sistemas del catálogo con los que todo el modelo cae en Colombia (uno por sitio)."""
+    return [c.codigo for c in crs_mod.candidatos(puntos)]
 
 
-def resolver_crs(wn, crs_solicitado: str | None) -> tuple[str, bool, list[str]]:
+def resolver_crs(wn: Any, crs_solicitado: str | None) -> tuple[str, bool, list[str]]:
     puntos = _todas_las_coordenadas(wn)
     cands = candidatos_crs(puntos)
     if crs_solicitado:
-        crs_solicitado = crs_solicitado.upper().strip()
-        if crs_solicitado not in CRS_SOPORTADOS:
-            raise IngestaError(f"CRS no soportado: {crs_solicitado}. Use uno de {list(CRS_SOPORTADOS)}", 422)
-        if crs_solicitado not in cands:
-            raise IngestaError(
-                f"Con {crs_solicitado} las coordenadas del modelo caen fuera de Colombia",
-                422,
-                {"crs_candidatos": cands},
-            )
-        return crs_solicitado, False, cands
+        try:
+            sistema = crs_mod.validar_elegido(crs_solicitado, puntos)
+        except crs_mod.ErrorCRS as exc:
+            raise IngestaError(str(exc), 422, {"crs_candidatos": cands, **exc.extra}) from exc
+        return sistema.codigo, False, cands
     if len(cands) == 1:
         return cands[0], True, cands
     if not cands:
         raise IngestaError(
-            "No se reconoce el sistema de coordenadas: con ningún CRS soportado el modelo cae en Colombia "
-            f"({list(CRS_SOPORTADOS)})",
+            "No se reconoce el sistema de coordenadas: con ningún sistema MAGNA-SIRGAS o WGS84 el modelo cae en "
+            "Colombia. Georreferéncielo con puntos de control.",
             422,
-            {"crs_candidatos": []},
+            {"crs_candidatos": [], "requiere_puntos_control": True},
         )
     raise IngestaError(
         "El sistema de coordenadas es ambiguo; elija uno de los candidatos",
@@ -203,10 +188,11 @@ def resolver_crs(wn, crs_solicitado: str | None) -> tuple[str, bool, list[str]]:
     )
 
 
-def construir_geojson(wn, crs: str) -> dict:
+def construir_geojson(wn: Any, crs: str, georreferencia: dict[str, Any] | None = None) -> dict[str, Any]:
     """Nodos y tramos en EPSG:4326 conservando los vértices de cada tramo."""
-    t = None if crs == "EPSG:4326" else Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
-    proj = (lambda x, y: (float(x), float(y))) if t is None else (lambda x, y: tuple(map(float, t.transform(x, y))))
+    proj = crs_mod.transformador(georreferencia or {"metodo": "epsg", "crs": crs})
+    if proj is None:
+        raise IngestaError("El modelo no tiene coordenadas: no se puede auditar sobre el mapa", 422)
 
     feats = []
     for n in wn.node_name_list:
@@ -251,7 +237,7 @@ def construir_geojson(wn, crs: str) -> dict:
     return {"type": "FeatureCollection", "features": feats}
 
 
-def detectar_empalmes(db: Session, municipio_id: int, geojson: dict, radio_m: float) -> list[dict]:
+def detectar_empalmes(db: Session, municipio_id: int, geojson: dict[str, Any], radio_m: float) -> list[dict[str, Any]]:
     """Nodo existente más cercano (≤ radio) a cada nodo del proyecto, vía PostGIS."""
     pts = [
         (f["properties"]["id"], f["geometry"]["coordinates"])
@@ -290,11 +276,18 @@ def detectar_empalmes(db: Session, municipio_id: int, geojson: dict, radio_m: fl
     ]
 
 
-def diagnosticar(wn, geojson: dict, tipo: str, empalmes: list[dict]) -> dict:
+def diagnosticar(wn: Any, geojson: dict[str, Any], tipo: str, empalmes: list[dict[str, Any]]) -> dict[str, Any]:
     """Saneamiento topológico: bloqueantes impiden auditar; advertencias se reportan."""
-    problemas: list[dict] = []
+    problemas: list[dict[str, Any]] = []
 
-    def add(codigo, severidad, elemento_tipo, elemento_id, mensaje, valor=None):
+    def add(
+        codigo: str,
+        severidad: str,
+        elemento_tipo: str,
+        elemento_id: str | None,
+        mensaje: str,
+        valor: Any = None,
+    ) -> None:
         problemas.append(
             {
                 "codigo": codigo,
@@ -434,7 +427,8 @@ def analizar(
     crs: str | None,
     target_municipio_id: int | None,
     radio_empalme_m: float,
-) -> dict:
+    puntos_control: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Pipeline completo en memoria. No escribe nada."""
     if tipo not in ("diseno_nuevo", "ampliacion"):
         raise IngestaError("tipo debe ser 'diseno_nuevo' o 'ampliacion'", 422)
@@ -446,14 +440,32 @@ def analizar(
     ):
         raise IngestaError("La red existente indicada no existe", 404)
 
-    wn = cargar_modelo(contenido)
-    crs_origen, detectado, candidatos = resolver_crs(wn, crs)
-    geojson = construir_geojson(wn, crs_origen)
+    leido = leer_modelo(contenido)
+    wn = leido.wn
+    georreferencia = None
+    if puntos_control:
+        from api.services.ingesta.informe import resolver_georreferencia
+
+        try:
+            georreferencia = resolver_georreferencia(leido, puntos_control=puntos_control)
+        except crs_mod.ErrorCRS as exc:
+            raise IngestaError(str(exc), 422, exc.extra) from exc
+        candidatos: list[str] = []
+        crs_origen, detectado = "LOCAL", False
+    else:
+        crs_origen, detectado, candidatos = resolver_crs(wn, crs)
+    geojson = construir_geojson(wn, crs_origen, georreferencia)
     empalmes = detectar_empalmes(db, target_municipio_id, geojson, radio_empalme_m) if target_municipio_id else []
     diag = diagnosticar(wn, geojson, tipo, empalmes)
     return {
         "sha256": sha256_bytes(contenido),
-        "crs": {"origen": crs_origen, "detectado": detectado, "candidatos": candidatos},
+        "crs": {
+            "origen": crs_origen,
+            "detectado": detectado,
+            "candidatos": candidatos,
+            "georreferencia": georreferencia,
+            "codificacion": leido.decodificado.codificacion,
+        },
         "diagnostico": diag,
         "empalmes": empalmes,
         "geojson": geojson,

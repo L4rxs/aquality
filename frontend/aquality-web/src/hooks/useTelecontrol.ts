@@ -2,6 +2,7 @@
 import { useState, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { traerTodasLasPaginas } from "@/lib/api/paginar";
 import { describeApiError } from "@/lib/api/errors";
 import { toast } from "sonner";
 import { fmtDateTime } from "@/lib/format";
@@ -118,11 +119,13 @@ export function useTelecontrol(municipioId: number | null, municipioCodigo: stri
     queryKey: ["telecontrol-enlaces", municipioId],
     enabled: municipioId != null,
     queryFn: async () => {
-      const { data } = await apiClient.get("/red/tuberias", {
-        params: { municipio_id: municipioId, tipo: "valve,pump", limit: 1000 },
+      // Todas las páginas: sin tope de 1 000 válvulas y bombas (F25)
+      const features = await traerTodasLasPaginas("/red/tuberias", {
+        municipio_id: municipioId,
+        tipo: "valve,pump",
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return (data?.features ?? []).map((f: any) => {
+      return features.map((f: any) => {
         const p = f.properties ?? {};
         const coord = primeraCoordenada(f.geometry);
         return {

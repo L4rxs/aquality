@@ -1,0 +1,96 @@
+[TITLE]
+Red sintética Medellín en la grilla urbana MAGNA-SIRGAS (EPSG:6257)
+
+[JUNCTIONS]
+;ID  Cota  Demanda  Patrón
+ N1  20  1.5  P1
+ N2  19  1.5  P1
+ N3  18  1.5  P1
+ N4  17  1.5  P1
+ N5  20  1.5  P1
+ N6  19  1.5  P1
+ N7  18  1.5  P1
+ N8  17  1.5  P1
+ N9  20  1.5  P1
+ N10  19  1.5  P1
+ N11  18  1.5  P1
+ N12  17  1.5  P1
+
+[RESERVOIRS]
+ Embalse_1  60
+
+[TANKS]
+;ID Cota NivelIni NivelMin NivelMax Diámetro VolMin
+ Tanque_1  40  3  0.5  6  12  0
+
+[PIPES]
+;ID Nudo1 Nudo2 Longitud Diámetro Rugosidad PérdMenor Estado
+ T1  N1  N2  150  150  140.0  0  Open
+ T2  N1  N5  150  150  140.0  0  Open
+ T3  N2  N3  150  150  140.0  0  Open
+ T4  N2  N6  150  150  140.0  0  Open
+ T5  N3  N4  150  150  140.0  0  Open
+ T6  N3  N7  150  150  140.0  0  Open
+ T7  N4  N8  150  150  140.0  0  Open
+ T8  N5  N6  150  150  140.0  0  Open
+ T9  N5  N9  150  150  140.0  0  Open
+ T10  N6  N7  150  150  140.0  0  Open
+ T11  N6  N10  150  150  140.0  0  Open
+ T12  N7  N8  150  150  140.0  0  Open
+ T13  N7  N11  150  150  140.0  0  Open
+ T14  N8  N12  150  150  140.0  0  Open
+ T15  N9  N10  150  150  140.0  0  Open
+ T16  N10  N11  150  150  140.0  0  Open
+ T17  N11  N12  150  150  140.0  0  Open
+ T18  Tanque_1  N8  150  150  140.0  0  Open
+
+[PUMPS]
+ B1  Embalse_1  N5  HEAD C1
+
+[VALVES]
+;ID Nudo1 Nudo2 Diámetro Tipo Consigna PérdMenor
+
+[EMITTERS]
+
+[PATTERNS]
+ P1  0.6  0.5  0.5  0.6  0.8  1.1  1.4  1.5  1.3  1.2  1.1  1.0
+ P1  1.0  1.1  1.2  1.3  1.4  1.5  1.4  1.2  1.0  0.9  0.8  0.7
+
+[CURVES]
+;ID X Y
+ C1  25  45
+
+[CONTROLS]
+ LINK B1 CLOSED IF NODE Tanque_1 ABOVE 5.5
+ LINK B1 OPEN IF NODE Tanque_1 BELOW 1.5
+
+[RULES]
+
+[TIMES]
+ DURATION 24:00
+ HYDRAULIC TIMESTEP 1:00
+ PATTERN TIMESTEP 1:00
+ REPORT TIMESTEP 1:00
+
+[OPTIONS]
+ UNITS LPS
+ HEADLOSS H-W
+
+[COORDINATES]
+;Nudo X Y
+ N1  835521.1  1183315.76
+ N2  835671.1  1183316.49
+ N3  835821.11  1183317.23
+ N4  835971.11  1183317.96
+ N5  835520.36  1183465.77
+ N6  835670.37  1183466.5
+ N7  835820.37  1183467.23
+ N8  835970.38  1183467.96
+ N9  835519.63  1183615.77
+ N10  835669.64  1183616.5
+ N11  835819.64  1183617.23
+ N12  835969.65  1183617.97
+ Embalse_1  835370.36  1183465.03
+ Tanque_1  836119.65  1183618.7
+
+[END]

@@ -98,7 +98,8 @@ def _construir_pdf(ruta: Path, red: dict, ind: dict, generado: datetime) -> None
         c.drawString(
             2 * cm,
             1.2 * cm,
-            f"Aquality · Reporte regulatorio semanal · {red['nombre']} · "
+            f"Aquality · Reporte regulatorio semanal · {red['nombre']}"
+            f"{' (red de demostración)' if red.get('es_demostracion') else ''} · "
             f"generado {fmt_colombia(generado, '%Y-%m-%d %H:%M')} (hora de Colombia)",
         )
         c.drawRightString(letter[0] - 2 * cm, 1.2 * cm, f"Página {d.page}")
@@ -120,6 +121,13 @@ def _construir_pdf(ruta: Path, red: dict, ind: dict, generado: datetime) -> None
         Paragraph("Índice de agua no contabilizada (IANC) y calidad del agua en la red", sub),
         Spacer(1, 10),
     ]
+    if red.get("es_demostracion"):
+        story.insert(
+            2,
+            Paragraph(
+                "<b>RED DE DEMOSTRACIÓN:</b> no es el modelo del operador; los indicadores son ilustrativos.", nor
+            ),
+        )
     datos = Table(
         [
             ["Red hidráulica", f"{red['nombre']} ({red['codigo']})"],
@@ -234,12 +242,13 @@ def generar_pdf_semanal(self, municipio_codigo: str):
 
     with sesion_de_tarea() as db:
         row = db.execute(
-            text("SELECT id, codigo, nombre FROM municipios WHERE codigo = :c"), {"c": municipio_codigo}
+            text("SELECT id, codigo, nombre, es_demostracion FROM municipios WHERE codigo = :c"),
+            {"c": municipio_codigo},
         ).fetchone()
         if not row:
             logger.error("[REPORTE] Red %s no encontrada", municipio_codigo)
             return {"error": "Red no encontrada"}
-        red = {"id": row[0], "codigo": row[1], "nombre": row[2]}
+        red = {"id": row[0], "codigo": row[1], "nombre": row[2], "es_demostracion": bool(row[3])}
         ind = calcular_indicadores(db, red["id"], inicio, fin)
 
         ruta = destino / f"reporte_{red['codigo']}_{generado.strftime('%Y%m%dT%H%M%S%f')}.pdf"

@@ -1,8 +1,15 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Carga de una red nueva: importación del .inp, encuadre, simulación inicial y confianza."""
+"""
+Carga de una red confirmada (F25): importación del .inp, encuadre, simulación inicial y confianza.
+
+La red se crea inactiva al confirmar la importación y esta tarea la **activa**
+solo si todo terminó bien; si falla, queda inactiva y la tarea en FAILED con el
+motivo (la pantalla lo muestra).
+"""
 
 import json
 import logging
+from typing import Any
 
 from celery import shared_task
 from sqlalchemy import text
@@ -16,13 +23,13 @@ logger = logging.getLogger(__name__)
 
 @shared_task(name="api.tasks.redes_tasks.run_red_upload_pipeline", bind=True)
 def run_red_upload_pipeline(
-    self,
+    self: Any,
     inp_path: str,
     municipio_id: int,
     municipio_codigo: str,
     activar_ia: bool,
     usuario_id: int,
-) -> dict:
+) -> dict[str, Any]:
     """
     Pipeline de subida de red INP: importación y simulación.
     """
@@ -32,7 +39,7 @@ def run_red_upload_pipeline(
     with sesion_de_tarea() as db:
         try:
 
-            def update_db_state(estado: str, mensaje: str, progreso: int):
+            def update_db_state(estado: str, mensaje: str, progreso: int) -> None:
                 self.update_state(state=estado, meta={"progress": progreso, "mensaje": mensaje})
                 db.execute(
                     text("""
@@ -97,10 +104,9 @@ def run_red_upload_pipeline(
 
             recalcular_confianza(db, municipio_id, str(get_default_inp_path(municipio_codigo)))
 
-            # 5. Si activar_ia, encolar preparación IA
-            if activar_ia:
-                update_db_state("IN_PROGRESS", "Preparando IA con histórico simulado", 80)
-                logger.info("Preparación IA no implementada por completo en esta fase, omitiendo...")
+            # 5. Solo ahora la red queda activa (F25: nada se activa antes de cargar y simular bien)
+            db.execute(text("UPDATE municipios SET activo = TRUE WHERE id = :mid"), {"mid": municipio_id})
+            db.commit()
 
             # 6. Actualizar estado -> 'listo'
             final_result = {

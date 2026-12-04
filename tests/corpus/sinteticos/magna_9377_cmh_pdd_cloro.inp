@@ -1,0 +1,108 @@
+[TITLE]
+Red sintética: CMH, demanda dependiente de la presión (PDA) y cloro
+
+[JUNCTIONS]
+;ID  Cota  Demanda  Patrón
+ N1  20  1.5  P1
+ N2  19  1.5  P1
+ N3  18  1.5  P1
+ N4  17  1.5  P1
+ N5  20  1.5  P1
+ N6  19  1.5  P1
+ N7  18  1.5  P1
+ N8  17  1.5  P1
+ N9  20  1.5  P1
+ N10  19  1.5  P1
+ N11  18  1.5  P1
+ N12  17  1.5  P1
+
+[RESERVOIRS]
+ Embalse_1  60
+
+[TANKS]
+;ID Cota NivelIni NivelMin NivelMax Diámetro VolMin
+ Tanque_1  40  3  0.5  6  12  0
+
+[PIPES]
+;ID Nudo1 Nudo2 Longitud Diámetro Rugosidad PérdMenor Estado
+ T1  N1  N2  150  150  140.0  0  Open
+ T2  N1  N5  150  150  140.0  0  Open
+ T3  N2  N3  150  150  140.0  0  Open
+ T4  N2  N6  150  150  140.0  0  Open
+ T5  N3  N4  150  150  140.0  0  Open
+ T6  N3  N7  150  150  140.0  0  Open
+ T7  N4  N8  150  150  140.0  0  Open
+ T8  N5  N6  150  150  140.0  0  Open
+ T9  N5  N9  150  150  140.0  0  Open
+ T10  N6  N7  150  150  140.0  0  Open
+ T11  N6  N10  150  150  140.0  0  Open
+ T12  N7  N8  150  150  140.0  0  Open
+ T13  N7  N11  150  150  140.0  0  Open
+ T14  N8  N12  150  150  140.0  0  Open
+ T15  N9  N10  150  150  140.0  0  Open
+ T16  N10  N11  150  150  140.0  0  Open
+ T17  N11  N12  150  150  140.0  0  Open
+ T18  Tanque_1  N8  150  150  140.0  0  Open
+
+[PUMPS]
+ B1  Embalse_1  N5  HEAD C1
+
+[VALVES]
+;ID Nudo1 Nudo2 Diámetro Tipo Consigna PérdMenor
+
+[EMITTERS]
+
+[PATTERNS]
+ P1  0.6  0.5  0.5  0.6  0.8  1.1  1.4  1.5  1.3  1.2  1.1  1.0
+ P1  1.0  1.1  1.2  1.3  1.4  1.5  1.4  1.2  1.0  0.9  0.8  0.7
+
+[CURVES]
+;ID X Y
+ C1  25  45
+
+[CONTROLS]
+ LINK B1 CLOSED IF NODE Tanque_1 ABOVE 5.5
+ LINK B1 OPEN IF NODE Tanque_1 BELOW 1.5
+
+[RULES]
+
+[QUALITY]
+ Embalse_1  0.8
+
+[REACTIONS]
+ GLOBAL BULK -0.5
+ GLOBAL WALL -0.1
+
+[TIMES]
+ DURATION 24:00
+ HYDRAULIC TIMESTEP 1:00
+ PATTERN TIMESTEP 1:00
+ REPORT TIMESTEP 1:00
+
+[OPTIONS]
+ UNITS CMH
+ HEADLOSS H-W
+ DEMAND MODEL PDA
+ MINIMUM PRESSURE 2
+ REQUIRED PRESSURE 15
+ PRESSURE EXPONENT 0.5
+ QUALITY Cloro mg/L
+
+[COORDINATES]
+;Nudo X Y
+ N1  4692985.51  2540862.35
+ N2  4693135.51  2540862.35
+ N3  4693285.51  2540862.35
+ N4  4693435.51  2540862.35
+ N5  4692985.51  2541012.35
+ N6  4693135.51  2541012.35
+ N7  4693285.51  2541012.35
+ N8  4693435.51  2541012.35
+ N9  4692985.51  2541162.35
+ N10  4693135.51  2541162.35
+ N11  4693285.51  2541162.35
+ N12  4693435.51  2541162.35
+ Embalse_1  4692835.51  2541012.35
+ Tanque_1  4693585.51  2541162.35
+
+[END]

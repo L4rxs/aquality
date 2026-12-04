@@ -1,0 +1,114 @@
+[TITLE]
+Red sintética Montería: GPM, Darcy-Weisbach, emisores, todas las válvulas, reglas, edad del agua, paso 15 min
+
+[JUNCTIONS]
+;ID  Cota  Demanda  Patrón
+ N1  65.6  23.78  P1
+ N2  62.3  23.78  P1
+ N3  59.1  23.78  P1
+ N4  55.8  23.78  P1
+ N5  65.6  23.78  P1
+ N6  62.3  23.78  P1
+ N7  59.1  23.78  P1
+ N8  55.8  23.78  P1
+ N9  65.6  23.78  P1
+ N10  62.3  23.78  P1
+ N11  59.1  23.78  P1
+ N12  55.8  23.78  P1
+
+[RESERVOIRS]
+ Embalse_1  196.9
+
+[TANKS]
+;ID Cota NivelIni NivelMin NivelMax Diámetro VolMin
+ Tanque_1  131.2  9.8  1.6  19.7  39.4  0
+
+[PIPES]
+;ID Nudo1 Nudo2 Longitud Diámetro Rugosidad PérdMenor Estado
+ T1  N1  N2  492.1  5.9  5.0  0  Open
+ T2  N1  N5  492.1  5.9  5.0  0  Open
+ T3  N2  N3  492.1  5.9  5.0  0  Open
+ T4  N2  N6  492.1  5.9  5.0  0  Open
+ T5  N3  N4  492.1  5.9  5.0  0  Open
+ T6  N3  N7  492.1  5.9  5.0  0  Open
+ T7  N4  N8  492.1  5.9  5.0  0  Open
+ T8  N5  N6  492.1  5.9  5.0  0  Open
+ T9  N5  N9  492.1  5.9  5.0  0  Open
+ T10  N6  N7  492.1  5.9  5.0  0  Open
+ T11  N6  N10  492.1  5.9  5.0  0  Open
+ T12  N7  N8  492.1  5.9  5.0  0  Open
+ T13  N7  N11  492.1  5.9  5.0  0  Open
+ T14  N8  N12  492.1  5.9  5.0  0  Open
+ T15  N9  N10  492.1  5.9  5.0  0  Open
+ T16  N10  N11  492.1  5.9  5.0  0  Open
+ T17  N11  N12  492.1  5.9  5.0  0  Open
+ T18  Tanque_1  N8  492.1  5.9  5.0  0  Open
+
+[PUMPS]
+ B1  Embalse_1  N5  HEAD C1
+
+[VALVES]
+;ID Nudo1 Nudo2 Diámetro Tipo Consigna PérdMenor
+ V_PRV  N1  N2  3.9  PRV  114.8  0
+ V_PSV  N9  N10  3.9  PSV  65.6  0
+ V_PBV  N3  N4  3.9  PBV  6.6  0
+ V_FCV  N5  N6  3.9  FCV  47.55  0
+ V_TCV  N6  N7  3.9  TCV  5  0
+ V_GPV  N7  N8  3.9  GPV  C2  0
+
+[EMITTERS]
+ N10  0.35
+ N11  0.2
+
+[PATTERNS]
+ P1  0.6  0.5  0.5  0.6  0.8  1.1  1.4  1.5  1.3  1.2  1.1  1.0
+ P1  1.0  1.1  1.2  1.3  1.4  1.5  1.4  1.2  1.0  0.9  0.8  0.7
+
+[CURVES]
+;ID X Y
+ C1  396.26  147.6
+ C2  0  0
+ C2  79.25  3.3
+ C2  158.5  13.1
+
+[CONTROLS]
+ LINK B1 CLOSED IF NODE Tanque_1 ABOVE 18.0
+ LINK B1 OPEN IF NODE Tanque_1 BELOW 4.9
+
+[RULES]
+RULE R1
+IF TANK Tanque_1 LEVEL ABOVE 16.4
+THEN VALVE V_TCV STATUS IS CLOSED
+ELSE VALVE V_TCV STATUS IS OPEN
+PRIORITY 1
+
+[TIMES]
+ DURATION 48:00
+ HYDRAULIC TIMESTEP 0:15
+ QUALITY TIMESTEP 0:05
+ PATTERN TIMESTEP 1:00
+ REPORT TIMESTEP 1:00
+
+[OPTIONS]
+ UNITS GPM
+ HEADLOSS D-W
+ QUALITY AGE
+
+[COORDINATES]
+;Nudo X Y
+ N1  -75.8814  8.7479
+ N2  -75.880037  8.74791
+ N3  -75.878675  8.747921
+ N4  -75.877312  8.747931
+ N5  -75.88141  8.749256
+ N6  -75.880048  8.749266
+ N7  -75.878685  8.749276
+ N8  -75.877323  8.749287
+ N9  -75.881421  8.750611
+ N10  -75.880058  8.750622
+ N11  -75.878696  8.750632
+ N12  -75.877333  8.750642
+ Embalse_1  -75.882773  8.749245
+ Tanque_1  -75.87597  8.750653
+
+[END]

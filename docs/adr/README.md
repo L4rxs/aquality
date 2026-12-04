@@ -16,3 +16,4 @@ otra la marca como "Reemplazada por".
 | [0008](0008-volumenes-produccion-aquality.md) | Volúmenes de producción con el prefijo `aquality_` (no se migran a `aq_`) | Aceptada (F10a, decisión del usuario) |
 | [0009](0009-routers-delgados-y-servicios.md) | Routers delgados; lógica de negocio en `services/` con `ErrorDeDominio` | Aceptada (F10a) |
 | [0010](0010-capa-de-datos-psycopg3.md) | Capa de datos única: SQLAlchemy 2 + psycopg 3, `sesion_de_tarea` y `COPY` binario | Aceptada (F10b) |
+| [0011](0011-ingesta-unica-de-modelos.md) | Un solo servicio de ingesta de `.inp`, con informe previo y confirmación antes de activar la red | Aceptada (F25) |

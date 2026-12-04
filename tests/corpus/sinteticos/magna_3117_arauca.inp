@@ -1,0 +1,96 @@
+[TITLE]
+Red sintética Arauca, origen Este Central (EPSG:3117)
+
+[JUNCTIONS]
+;ID  Cota  Demanda  Patrón
+ N1  20  1.5  P1
+ N2  19  1.5  P1
+ N3  18  1.5  P1
+ N4  17  1.5  P1
+ N5  20  1.5  P1
+ N6  19  1.5  P1
+ N7  18  1.5  P1
+ N8  17  1.5  P1
+ N9  20  1.5  P1
+ N10  19  1.5  P1
+ N11  18  1.5  P1
+ N12  17  1.5  P1
+
+[RESERVOIRS]
+ Embalse_1  60
+
+[TANKS]
+;ID Cota NivelIni NivelMin NivelMax Diámetro VolMin
+ Tanque_1  40  3  0.5  6  12  0
+
+[PIPES]
+;ID Nudo1 Nudo2 Longitud Diámetro Rugosidad PérdMenor Estado
+ T1  N1  N2  150  150  140.0  0  Open
+ T2  N1  N5  150  150  140.0  0  Open
+ T3  N2  N3  150  150  140.0  0  Open
+ T4  N2  N6  150  150  140.0  0  Open
+ T5  N3  N4  150  150  140.0  0  Open
+ T6  N3  N7  150  150  140.0  0  Open
+ T7  N4  N8  150  150  140.0  0  Open
+ T8  N5  N6  150  150  140.0  0  Open
+ T9  N5  N9  150  150  140.0  0  Open
+ T10  N6  N7  150  150  140.0  0  Open
+ T11  N6  N10  150  150  140.0  0  Open
+ T12  N7  N8  150  150  140.0  0  Open
+ T13  N7  N11  150  150  140.0  0  Open
+ T14  N8  N12  150  150  140.0  0  Open
+ T15  N9  N10  150  150  140.0  0  Open
+ T16  N10  N11  150  150  140.0  0  Open
+ T17  N11  N12  150  150  140.0  0  Open
+ T18  Tanque_1  N8  150  150  140.0  0  Open
+
+[PUMPS]
+ B1  Embalse_1  N5  HEAD C1
+
+[VALVES]
+;ID Nudo1 Nudo2 Diámetro Tipo Consigna PérdMenor
+
+[EMITTERS]
+
+[PATTERNS]
+ P1  0.6  0.5  0.5  0.6  0.8  1.1  1.4  1.5  1.3  1.2  1.1  1.0
+ P1  1.0  1.1  1.2  1.3  1.4  1.5  1.4  1.2  1.0  0.9  0.8  0.7
+
+[CURVES]
+;ID X Y
+ C1  25  45
+
+[CONTROLS]
+ LINK B1 CLOSED IF NODE Tanque_1 ABOVE 5.5
+ LINK B1 OPEN IF NODE Tanque_1 BELOW 1.5
+
+[RULES]
+
+[TIMES]
+ DURATION 24:00
+ HYDRAULIC TIMESTEP 1:00
+ PATTERN TIMESTEP 1:00
+ REPORT TIMESTEP 1:00
+
+[OPTIONS]
+ UNITS LPS
+ HEADLOSS H-W
+
+[COORDINATES]
+;Nudo X Y
+ N1  1034889.11  1275204.94
+ N2  1035039.12  1275204.32
+ N3  1035189.12  1275203.7
+ N4  1035339.13  1275203.07
+ N5  1034889.73  1275354.95
+ N6  1035039.74  1275354.32
+ N7  1035189.75  1275353.7
+ N8  1035339.75  1275353.08
+ N9  1034890.35  1275504.95
+ N10  1035040.36  1275504.33
+ N11  1035190.37  1275503.71
+ N12  1035340.37  1275503.09
+ Embalse_1  1034739.72  1275355.57
+ Tanque_1  1035490.38  1275502.47
+
+[END]

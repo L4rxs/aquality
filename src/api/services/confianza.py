@@ -193,9 +193,10 @@ def calcular_banda_montecarlo(
     """
     import wntr
 
+    from epanet.simulator import ajustar_tiempos
+
     wn = wntr.network.WaterNetworkModel(ruta_inp)
-    wn.options.time.hydraulic_timestep = 3600
-    wn.options.time.report_timestep = 3600
+    ajustar_tiempos(wn, 24)  # F25: pasos del modelo, resultados horarios
 
     def correr(duracion_h: int):
         wn.options.time.duration = duracion_h * 3600

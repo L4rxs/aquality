@@ -35,6 +35,9 @@ TUBO = colors.HexColor("#7A828B")
 NEGRO = colors.HexColor("#16181B")
 
 
+AVISO_DEMOSTRACION = "RED DE DEMOSTRACIÓN: no es el modelo del operador; los resultados son ilustrativos."
+
+
 def _fecha(iso: str) -> str:
     return datetime.fromisoformat(iso).astimezone(ZONA).strftime("%d-%m-%Y %H:%M")
 
@@ -219,6 +222,8 @@ def generar_pdf_plan(
             p,
         )
     )
+    if plan["red"].get("es_demostracion"):
+        el.append(Paragraph(_t(AVISO_DEMOSTRACION), p))
     if plan.get("notas"):
         el.append(Paragraph(_t(f"Indicaciones: {plan['notas']}"), p))
     if sim["vigente"]:
@@ -348,7 +353,10 @@ def generar_pdf_plan(
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(GRIS)
-        canvas.drawString(1.4 * cm, 0.9 * cm, _t(f"AQUALITY - Plan de visita {plan['id']} - {plan['red']['nombre']}"))
+        demo = " (red de demostración)" if plan["red"].get("es_demostracion") else ""
+        canvas.drawString(
+            1.4 * cm, 0.9 * cm, _t(f"AQUALITY - Plan de visita {plan['id']} - {plan['red']['nombre']}{demo}")
+        )
         canvas.drawRightString(PAGINA[0] - 1.4 * cm, 0.9 * cm, f"Página {d.page}")
         canvas.restoreState()
 

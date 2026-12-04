@@ -1,0 +1,428 @@
+{
+  "descripcion": "Corpus público de redes EPANET para las pruebas de importación (F25). Ver README.md.",
+  "fuentes": {
+    "epyt-2.3.5.4": {
+      "url": "https://files.pythonhosted.org/packages/py3/e/epyt/epyt-2.3.5.4-py3-none-any.whl",
+      "sha256": "a1edb1083795b3bacb47c6e55be5de7ece1b17b8df17f93b08f437f6aa841214",
+      "licencia_paquete": "EUPL-1.2",
+      "nota": "Rueda de PyPI del paquete EPyT (OpenWaterAnalytics); se usa solo como espejo estable de las redes."
+    }
+  },
+  "redes": [
+    {
+      "id": "net1",
+      "grupo": "EPANET",
+      "archivo": "Net1.inp",
+      "origen": {
+        "url": "https://raw.githubusercontent.com/OpenWaterAnalytics/EPANET/dev/example-networks/Net1.inp"
+      },
+      "sha256": "7dc5446f381d1c788ac144860da79e443bff2d80bacf7ed3cc5669a41f92beeb",
+      "bytes": 6043,
+      "licencia": "MIT (repositorio OpenWaterAnalytics/EPANET)",
+      "licencia_verificada": true,
+      "redistribuible": true,
+      "nota": "Redes de ejemplo de EPANET (Rossman, US EPA). El LICENSE del repositorio es MIT."
+    },
+    {
+      "id": "net2",
+      "grupo": "EPANET",
+      "archivo": "Net2.inp",
+      "origen": {
+        "url": "https://raw.githubusercontent.com/OpenWaterAnalytics/EPANET/dev/example-networks/Net2.inp"
+      },
+      "sha256": "8f82ee1a2eba0fd11ccde4ca7aaf0eab1900bf263b1d6891c638b5ee1b30cec4",
+      "bytes": 15189,
+      "licencia": "MIT (repositorio OpenWaterAnalytics/EPANET)",
+      "licencia_verificada": true,
+      "redistribuible": true,
+      "nota": "Redes de ejemplo de EPANET (Rossman, US EPA). El LICENSE del repositorio es MIT."
+    },
+    {
+      "id": "net3",
+      "grupo": "EPANET",
+      "archivo": "Net3.inp",
+      "origen": {
+        "url": "https://raw.githubusercontent.com/OpenWaterAnalytics/EPANET/dev/example-networks/Net3.inp"
+      },
+      "sha256": "d95b068194ba747605bea851d608333e577ac667658aaa1680cf1c07e43faf53",
+      "bytes": 30063,
+      "licencia": "MIT (repositorio OpenWaterAnalytics/EPANET)",
+      "licencia_verificada": true,
+      "redistribuible": true,
+      "nota": "Redes de ejemplo de EPANET (Rossman, US EPA). El LICENSE del repositorio es MIT."
+    },
+    {
+      "id": "net6",
+      "grupo": "WNTR",
+      "archivo": "Net6.inp",
+      "origen": {
+        "url": "https://raw.githubusercontent.com/USEPA/WNTR/main/examples/networks/Net6.inp"
+      },
+      "sha256": "9a2ac6412469d4a5dc6352fc249f0c9841047ad1b908e0b7051faf1b55dcafab",
+      "bytes": 439948,
+      "licencia": "Revised BSD (USEPA/WNTR)",
+      "licencia_verificada": true,
+      "redistribuible": true,
+      "nota": "Red de ejemplo de WNTR (Sandia/US EPA). LICENSE.md del repositorio: Revised BSD."
+    },
+    {
+      "id": "ctown",
+      "grupo": "BATADAL",
+      "archivo": "C-Town.inp",
+      "origen": {
+        "url": "https://raw.githubusercontent.com/afmurillo/DHALSIM/master/examples/ctown_topology/ctown_map.inp"
+      },
+      "sha256": "6a688289b796d78a75f4d2aab9f9ae370826645763cf227a360b447aaf75d2be",
+      "bytes": 114084,
+      "licencia": "MIT del repositorio DHALSIM; la del conjunto BATADAL original no se verificó",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "C-Town (BATADAL, Taormina et al.) tal como lo publica DHALSIM (TU Delft) en examples/ctown_topology. batadal.net no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky1",
+      "grupo": "KY",
+      "archivo": "ky1.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky1.inp"
+      },
+      "sha256": "da9542540ecc0e661287a00ba993912d78fd26c96ff3b3881fed689f1cf0f080",
+      "bytes": 215432,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky2",
+      "grupo": "KY",
+      "archivo": "ky2.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky2.inp"
+      },
+      "sha256": "c2b8f68344988fac2c1bbc92c59933421fbe4615467c26bba39ea337cbd1a89b",
+      "bytes": 266940,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky3",
+      "grupo": "KY",
+      "archivo": "ky3.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky3.inp"
+      },
+      "sha256": "89de075da1a728c19ffd78e851df49fc524e0eb450630c5ae03fb11939fb8d6b",
+      "bytes": 104850,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky4",
+      "grupo": "KY",
+      "archivo": "ky4.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky4.inp"
+      },
+      "sha256": "0f776ada1c8fb17dad50d04b8035b4b96421de5c85ee7756697d6df28d4f2579",
+      "bytes": 397447,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky5",
+      "grupo": "KY",
+      "archivo": "ky5.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky5.inp"
+      },
+      "sha256": "4d61c1314a0cd38a3f5f799d7fa4399e747b7ca7d9a0737b0e52a65502df45a4",
+      "bytes": 136393,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky6",
+      "grupo": "KY",
+      "archivo": "ky6.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky6.inp"
+      },
+      "sha256": "e0b2018897232e3dc6fc2ad48a20959e7bde985c597be471cbdf5ba1765bfaf9",
+      "bytes": 212345,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky7",
+      "grupo": "KY",
+      "archivo": "ky7.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky7.inp"
+      },
+      "sha256": "da6da6be2d3c5b6eb20e682ce82e2936f6fc67c5fdfff15c10e3d5f40fe576f1",
+      "bytes": 197504,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky8",
+      "grupo": "KY",
+      "archivo": "ky8.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky8.inp"
+      },
+      "sha256": "93b5f73f824a3ceb148c59192ea356c013f4fbca032f505e40ed5930907fdc6e",
+      "bytes": 519148,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky9",
+      "grupo": "KY",
+      "archivo": "ky9.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky9.inp"
+      },
+      "sha256": "0a488f22d9168616b7fe18f36d0d149d25ab793250f1a57dcf207fbd908c9f3d",
+      "bytes": 1414844,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky10",
+      "grupo": "KY",
+      "archivo": "ky10.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky10.inp"
+      },
+      "sha256": "1cca0fe154cc80cb6ea63c085d3c34430e2c3dfea9efa99eb130c7288e8ca950",
+      "bytes": 647316,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky11",
+      "grupo": "KY",
+      "archivo": "ky11.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky11.inp"
+      },
+      "sha256": "7b3caa9f9252730224074d9ec58c560c55dbdc004293d5ad29250ef542b63e98",
+      "bytes": 939739,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky12",
+      "grupo": "KY",
+      "archivo": "ky12.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky12.inp"
+      },
+      "sha256": "0c5bcaeb8b2fd504605367ff9af91d1d5efb97c5786d66d96c6595f5efa4b0d1",
+      "bytes": 808782,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky13",
+      "grupo": "KY",
+      "archivo": "ky13.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky13.inp"
+      },
+      "sha256": "b64713ce5af44674419429a33898e69980ce41b49d665d1cde1c31dca097ac66",
+      "bytes": 277147,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky14",
+      "grupo": "KY",
+      "archivo": "ky14.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky14.inp"
+      },
+      "sha256": "ff4e2de9adea2f2f9e5a08ca5796e3ad9f0b217ef8ed29c8293b5c7f035fbfb6",
+      "bytes": 152077,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ky15",
+      "grupo": "KY",
+      "archivo": "ky15.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/ky15.inp"
+      },
+      "sha256": "a7b9e03f58fb1e9623b1c4aa5d117160661bc33e434a63a93e182e1c8dd1c07b",
+      "bytes": 162151,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Water Distribution System Research Database de la Universidad de Kentucky (aportadas por L. Ormsbee, según Sources.md). La copia viene en la rueda epyt 2.3.5.4 (paquete EUPL-1.2), que no cambia la licencia de los datos. La página original (uky.edu) no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "ltown",
+      "grupo": "BattLeDIM",
+      "archivo": "L-TOWN.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/L-TOWN.inp"
+      },
+      "sha256": "a7551b86745f4cc3433c78e60023077fa1386947d4d35372ffd3a0405622b436",
+      "bytes": 412200,
+      "licencia": "La del conjunto BattLeDIM 2020 (KIOS, Universidad de Chipre)",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "L-TOWN v1.2 de la competencia BattLeDIM 2020. Copia de la rueda epyt 2.3.5.4. Zenodo no respondió desde el entorno de desarrollo, así que la licencia del conjunto original no se verificó: no se versiona."
+    },
+    {
+      "id": "exeter_richmond_standard",
+      "grupo": "Exeter CWS",
+      "archivo": "exeter_Richmond_standard.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/exeter-benchmarks/Richmond_standard.inp"
+      },
+      "sha256": "912834faf7a9a3556d4b9ee2b888074b69584cf44a26d434ee16b30888084e85",
+      "bytes": 279929,
+      "licencia": "Sin licencia de datos explícita (Centre for Water Systems, Universidad de Exeter)",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Redes de referencia del Centre for Water Systems de Exeter. Copia de la rueda epyt 2.3.5.4 (carpeta exeter-benchmarks). La página de Exeter no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "exeter_richmond_skeleton",
+      "grupo": "Exeter CWS",
+      "archivo": "exeter_Richmond_skeleton.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/exeter-benchmarks/Richmond_skeleton.inp"
+      },
+      "sha256": "b5c9d246828f9be7656ef97ed30f7985d2b44c8821a0a140a993b5231da0379e",
+      "bytes": 25904,
+      "licencia": "Sin licencia de datos explícita (Centre for Water Systems, Universidad de Exeter)",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Redes de referencia del Centre for Water Systems de Exeter. Copia de la rueda epyt 2.3.5.4 (carpeta exeter-benchmarks). La página de Exeter no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "exeter_anytown_exeter",
+      "grupo": "Exeter CWS",
+      "archivo": "exeter_anytown-exeter.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/exeter-benchmarks/anytown-exeter.inp"
+      },
+      "sha256": "2e514430c8857734e3da84b03eb7543f5450028f4f33e7a5c26a3ca0c3ea90cf",
+      "bytes": 13227,
+      "licencia": "Sin licencia de datos explícita (Centre for Water Systems, Universidad de Exeter)",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Redes de referencia del Centre for Water Systems de Exeter. Copia de la rueda epyt 2.3.5.4 (carpeta exeter-benchmarks). La página de Exeter no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "exeter_hanoi_exeter",
+      "grupo": "Exeter CWS",
+      "archivo": "exeter_hanoi-exeter.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/exeter-benchmarks/hanoi-exeter.inp"
+      },
+      "sha256": "2d3ba8ada3cd566a7a7fa515ee55931f9bd7576fb52fad6094c70cc7bc6b77fe",
+      "bytes": 10099,
+      "licencia": "Sin licencia de datos explícita (Centre for Water Systems, Universidad de Exeter)",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Redes de referencia del Centre for Water Systems de Exeter. Copia de la rueda epyt 2.3.5.4 (carpeta exeter-benchmarks). La página de Exeter no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "exeter_nytun",
+      "grupo": "Exeter CWS",
+      "archivo": "exeter_nytun.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/exeter-benchmarks/nytun.inp"
+      },
+      "sha256": "924fb5a64e274af2c5dc502a80683ce6456e8b61860510defd6fc96558e29568",
+      "bytes": 7219,
+      "licencia": "Sin licencia de datos explícita (Centre for Water Systems, Universidad de Exeter)",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Redes de referencia del Centre for Water Systems de Exeter. Copia de la rueda epyt 2.3.5.4 (carpeta exeter-benchmarks). La página de Exeter no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "exeter_gessler1985",
+      "grupo": "Exeter CWS",
+      "archivo": "exeter_gessler1985.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/exeter-benchmarks/gessler1985.inp"
+      },
+      "sha256": "d7f95cab47491bcddcb2bc55bf161c5a818d2d50668de1366ae26ba85281893e",
+      "bytes": 5026,
+      "licencia": "Sin licencia de datos explícita (Centre for Water Systems, Universidad de Exeter)",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Redes de referencia del Centre for Water Systems de Exeter. Copia de la rueda epyt 2.3.5.4 (carpeta exeter-benchmarks). La página de Exeter no respondió desde el entorno de desarrollo: no se versiona."
+    },
+    {
+      "id": "bwsn2",
+      "grupo": "ASCE TF WDST",
+      "archivo": "BWSN_Network_2.inp",
+      "origen": {
+        "fuente": "epyt-2.3.5.4",
+        "miembro": "epyt/networks/asce-tf-wdst/BWSN_Network_2.inp"
+      },
+      "sha256": "7e43c0ee08e89abe816eda9491a20cce74cc12d27e86ab44527047df895cf75e",
+      "bytes": 2307252,
+      "licencia": "Sin licencia de datos explícita",
+      "licencia_verificada": false,
+      "redistribuible": false,
+      "nota": "Red de la base de datos ASCE TF WDST incluida en la rueda epyt 2.3.5.4; licencia de datos no explícita: no se versiona."
+    }
+  ]
+}

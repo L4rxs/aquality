@@ -57,7 +57,8 @@ class TestEsperasDeTareasEnElFrontend:
         "src/hooks/useAuditoria.ts",
         "src/hooks/useReportes.ts",
         "src/hooks/useVisitas.ts",
-        "src/features/redes/AnadirRedPanel.tsx",
+        # F25: la espera de la carga de una red se movió al hook de "Añadir red"
+        "src/hooks/useImportacionRed.ts",
     ]
 
     @pytest.mark.parametrize("archivo", ESPERAS)
@@ -215,7 +216,8 @@ class TestMigracion:
     def test_revision_de_la_semilla(self):
         from scripts import migraciones as mig
 
-        assert mig.revision_head() == "0002_enlace_visita_reimprimible"
+        # F25 agregó 0003 encima; 0002 sigue en la cadena
+        assert mig.revision_head() in ("0002_enlace_visita_reimprimible", "0003_importacion_universal")
         with SessionLocal() as db:
             assert db.execute(
                 text(

@@ -114,7 +114,21 @@ jobs:
 
       - name: mypy
         run: mypy
-      
+
+      # F25: corpus público de redes (no se versiona: tests/corpus/README.md).
+      # Se descarga de su fuente con SHA-256 fijado; la caché evita bajarlo en
+      # cada ejecución. Si falta un archivo, las pruebas del corpus fallan.
+      - name: Caché del corpus de redes (F25)
+        uses: actions/cache@v4
+        with:
+          path: tests/corpus/descargas
+          key: corpus-${{ hashFiles('tests/corpus/manifiesto.json') }}
+
+      - name: Descargar el corpus de redes (F25)
+        env:
+          CORPUS_OBLIGATORIO: "1"
+        run: python tests/corpus/descargar.py
+
       - name: Run pytest
         env:
           DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_test
@@ -123,6 +137,7 @@ jobs:
           APP_ENV: test
           PYTHONPATH: src:.
           INP_DIR: ${{ github.workspace }}/epanet/modelos
+          CORPUS_OBLIGATORIO: "1"
         run: |
           sha256sum epanet/modelos/*/red_activa.inp > /tmp/red_activa.antes
           python -m pytest tests/ -v --tb=short --cov=src --cov-report=xml
