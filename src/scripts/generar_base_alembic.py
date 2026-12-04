@@ -10,7 +10,7 @@ generado sigue siendo idéntico a la cadena.
 
 Pasos:
 1. Esquema con `pg_dump --schema-only --no-owner --no-privileges` (se pasa el
-   comando, p. ej. por `docker exec` con la imagen postgis/postgis:15-3.3 de los
+   comando, p. ej. por `docker exec` con la imagen postgis/postgis:15-3.3 (F26: 18-3.6) de los
    compose, para que el SQL sea de la misma versión de PostgreSQL).
 2. Datos semilla: un INSERT por fila de cada tabla con datos, en orden de
    llaves foráneas, con cada valor en su texto y su tipo; las columnas con

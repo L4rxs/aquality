@@ -6,13 +6,17 @@ x-backend-base: &backend-base
 
 services:
   postgres:
-    image: postgis/postgis:15-3.3
+    image: postgis/postgis:18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4
     container_name: aq_postgres
     restart: always
     ports:
       - "5433:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # F26: PostgreSQL 18 guarda los datos en /var/lib/postgresql/18/docker y
+      # exige montar /var/lib/postgresql. Volumen nuevo: el de PostgreSQL 15
+      # (postgres_data) queda intacto como vuelta atrás; los datos se pasan con
+      # respaldo → restauración (docs/operacion/GUIA_BACKUP_RESTORE.md).
+      - postgres18_data:/var/lib/postgresql
       # F9: el esquema ya no se crea con docker-entrypoint-initdb.d. Lo crea y
       # actualiza el servicio `migraciones` (Alembic), igual que el `init` de
       # producción.
@@ -459,7 +463,7 @@ services:
       - aq_red
 
 volumes:
-  postgres_data:
+  postgres18_data:
   grafana_data:
 
 networks:

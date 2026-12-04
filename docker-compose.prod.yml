@@ -93,14 +93,18 @@ x-logs: &logs
 services:
   # ── POSTGRESQL + POSTGIS ────────────────────────────────────
   postgres:
-    image: postgis/postgis:15-3.3
+    image: postgis/postgis:18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4
     restart: always
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-aquality}
       POSTGRES_USER: ${POSTGRES_USER:-aquality_app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # F26: PostgreSQL 18 guarda los datos en /var/lib/postgresql/18/docker y
+      # exige montar /var/lib/postgresql. Volumen nuevo: el de PostgreSQL 15
+      # (postgres_data) queda intacto como vuelta atrás; los datos se pasan con
+      # respaldo → restauración (docs/operacion/GUIA_BACKUP_RESTORE.md).
+      - postgres18_data:/var/lib/postgresql
     # Sin puerto en el host (F0.5: el 5432 chocaba con un PostgreSQL local).
     # Nada lo necesita: API, workers, Martin, Grafana, respaldo y restauración
     # usan la red interna o `docker compose exec`. Para un psql desde el host:
@@ -459,7 +463,7 @@ services:
     logging: *logs
 
 volumes:
-  postgres_data:
+  postgres18_data:
   redis_data:
   epanet_modelos:
   epanet_calibrados:
