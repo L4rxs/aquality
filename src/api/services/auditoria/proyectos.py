@@ -206,6 +206,9 @@ def dictamen(db: Session, pid: int) -> dict[str, Any]:
 def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int) -> int:
     """Ajusta los umbrales de una regla y sube su versión; devuelve la versión nueva.
 
+    Guardar la regla es la decisión del ingeniero: borra su ``aviso_revision``
+    (paso 0 de F26, p. ej. la discrepancia del caudal de incendio).
+
     422 si el rango no es válido, si se confirma sin valor (salvo
     ``CONTINUIDAD_TANQUES``) o hay umbrales negativos; 404 si la regla no existe.
     """
@@ -225,7 +228,7 @@ def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int) -
         text("""
         UPDATE audit_rules SET valor_min = :vmin, valor_max = :vmax, estado_confirmacion = :est,
                articulo = COALESCE(:art, articulo), nota = COALESCE(:nota, nota), activo = :act,
-               version = version + 1, actualizado_por = :u, actualizado_en = NOW()
+               aviso_revision = NULL, version = version + 1, actualizado_por = :u, actualizado_en = NOW()
         WHERE codigo = :c RETURNING codigo, version
     """),
         {

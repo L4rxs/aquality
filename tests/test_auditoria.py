@@ -50,7 +50,7 @@ def auditoria_aislada(tmp_path, monkeypatch, db):
     reglas_orig = [
         dict(r)
         for r in db.execute(
-            text("SELECT codigo, valor_min, valor_max, estado_confirmacion, activo FROM audit_rules")
+            text("SELECT codigo, valor_min, valor_max, estado_confirmacion, activo, aviso_revision FROM audit_rules")
         ).mappings()
     ]
     antes = {r[0] for r in db.execute(text("SELECT id FROM audit_projects")).fetchall()}
@@ -67,7 +67,8 @@ def auditoria_aislada(tmp_path, monkeypatch, db):
         db.execute(
             text("""
             UPDATE audit_rules SET valor_min=:valor_min, valor_max=:valor_max,
-                   estado_confirmacion=:estado_confirmacion, activo=:activo WHERE codigo=:codigo
+                   estado_confirmacion=:estado_confirmacion, activo=:activo,
+                   aviso_revision=:aviso_revision WHERE codigo=:codigo
         """),
             r,
         )
@@ -448,11 +449,13 @@ class TestReglas:
         # Las reglas de la auditoría están confirmadas. Las operativas de F5
         # (escenario 'operacion': caídas de escenarios y telecontrol) quedan
         # pendientes a propósito, con el valor que antes estaba fijo en el código.
+        # HIDRANTE_DIST_MAX (F26) entra pendiente hasta que el ingeniero la confirme.
         assert all(
             r["estado_confirmacion"] == "confirmado"
             for r in reglas.values()
-            if r["activo"] and r["escenario"] != "operacion"
+            if r["activo"] and r["escenario"] != "operacion" and r["codigo"] != "HIDRANTE_DIST_MAX"
         )
+        assert reglas["HIDRANTE_DIST_MAX"]["estado_confirmacion"] == "pendiente_revision_ingeniero"
 
     def test_no_se_confirma_sin_valor_ni_con_negativos(self, client, admin_token, auditoria_aislada):
         r = client.put(
@@ -511,9 +514,14 @@ class TestEjemplosDemo:
             50, "Urbanizacion El Prado - etapa 1 (falla controlada T4 50 mm)"
         )
 
-    def test_proyecto_limpio_aprobado_con_cinco_escenarios(self, client, admin_token, auditoria_aislada):
+    def test_proyecto_limpio_aprobado_con_cinco_escenarios(self, client, admin_token, auditoria_aislada, db):
         from fixtures.ejemplos_demo import POBLACION_DEMO
 
+        # HIDRANTE_DIST_MAX entra pendiente en F26 (paso 0); confirmada por el
+        # ingeniero, el ejemplo limpio (con hidrantes) sale APROBADO. La fixture
+        # restaura las reglas al terminar.
+        db.execute(text("UPDATE audit_rules SET estado_confirmacion='confirmado' WHERE codigo='HIDRANTE_DIST_MAX'"))
+        db.commit()
         antes = _hash_modelos()
         r = _crear(
             client,
@@ -540,6 +548,7 @@ class TestEjemplosDemo:
             "EDAD_AGUA_MAX",
             "P_MAX_EST",
             "P_MIN_DIN_HASTA_12500",
+            "HIDRANTE_DIST_MAX",
         } <= set(res["resumen"]["reglas_evaluadas"])
         assert _hash_modelos() == antes
 

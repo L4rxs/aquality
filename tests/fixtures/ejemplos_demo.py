@@ -9,7 +9,9 @@ Dimensionado para cumplir las reglas confirmadas en la migración 022 con una
 población de diseño de 2 900 hab (≈ 5 L/s medios a 150 L/hab·día):
   - todos los tramos ≥ 75 mm y con 0,5–3,0 m/s en la hora de máximo consumo;
   - presión estática ≤ 50 mca y dinámica ≥ 10 mca (Art. 61, ≤ 12 500 hab);
-  - 5 L/s de incendio en el nudo más desfavorable con ≥ 10 mca residuales.
+  - 5 L/s de incendio en el nudo más desfavorable con ≥ 10 mca residuales;
+  - hidrantes ([TAGS] NODE Jn HIDRANTE) en los cinco nudos: ninguno queda a más
+    de 150 m por la red de un hidrante (HIDRANTE_DIST_MAX de 300 m, paso 0 de F26).
 
 La variante "rechazado" reduce el tramo final T4 a 50 mm (falla controlada).
 """
@@ -63,5 +65,6 @@ def red_demo(diam_t4_mm: int = 75, nombre: str = "Urbanizacion El Prado - etapa 
     ]
     lin += [f" {n} {x:.3f} {y:.3f}" for n, (x, y) in nodos.items()]
     lin += ["\n[VERTICES]"] + [f" T3 {x:.3f} {y:.3f}" for x, y in vert_t3]
+    lin += ["\n[TAGS]"] + [f" NODE {i} HIDRANTE" for i, _, _ in juntas]
     lin += ["\n[END]\n"]
     return "\n".join(lin).encode()

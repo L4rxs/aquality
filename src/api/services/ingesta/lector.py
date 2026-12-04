@@ -35,6 +35,19 @@ MAX_BYTES = 50 * 1024 * 1024
 SECCIONES_REINTENTABLES = ("[OPTIONS]", "[TIMES]", "[REPORT]", "[ENERGY]")
 MAX_REINTENTOS = 25
 _RE_LINEA = re.compile(r"at line (\d+)")
+# Límite de EPANET 2.2 (y de WNTR) para los identificadores, en bytes UTF-8.
+MAX_BYTES_ID_EPANET = 31
+# Secciones cuyo primer campo es el identificador de un elemento, patrón o curva
+SECCIONES_CON_ID = (
+    "[JUNCTIONS]",
+    "[RESERVOIRS]",
+    "[TANKS]",
+    "[PIPES]",
+    "[PUMPS]",
+    "[VALVES]",
+    "[PATTERNS]",
+    "[CURVES]",
+)
 
 
 class ErrorLectura(ValueError):
@@ -100,6 +113,24 @@ def validar_bytes(contenido: bytes, max_bytes: int = MAX_BYTES) -> None:
         raise ErrorLectura(f"El archivo supera {max_bytes // (1024 * 1024)} MB", 400)
 
 
+def identificadores_largos(seccionado: TextoSeccionado) -> list[dict[str, Any]]:
+    """Identificadores de más de 31 bytes (límite de EPANET), con su sección y línea.
+
+    WNTR los rechaza con un mensaje en inglés que no dice cuáles son (paso 0 de
+    F26): se buscan antes para que el informe previo los liste.
+    """
+    vistos: dict[str, dict[str, Any]] = {}
+    for seccion in SECCIONES_CON_ID:
+        for num, linea in seccionado.secciones.get(seccion, []):
+            campos = linea.split(";", 1)[0].split()
+            if not campos or campos[0].startswith("["):
+                continue
+            eid = campos[0]
+            if len(eid.encode("utf-8")) > MAX_BYTES_ID_EPANET and eid not in vistos:
+                vistos[eid] = {"id": eid, "caracteres": len(eid), "seccion": seccion, "linea": num}
+    return list(vistos.values())
+
+
 def _cargar(texto: str) -> Any:
     import wntr
 
@@ -126,6 +157,17 @@ def leer_inp(contenido: bytes, max_bytes: int = MAX_BYTES) -> ModeloLeido:
     seccionado = seccionar(decodificado.texto)
     if "[JUNCTIONS]" not in seccionado.secciones or "[PIPES]" not in seccionado.secciones:
         raise ErrorLectura("No es un modelo EPANET: faltan las secciones [JUNCTIONS] y [PIPES]", 400)
+    largos = identificadores_largos(seccionado)
+    if largos:
+        ejemplos = ", ".join(f"{x['id']} ({x['caracteres']}, línea {x['linea']})" for x in largos[:5])
+        raise ErrorLectura(
+            f"{len(largos)} identificador{'es' if len(largos) > 1 else ''} pasa{'n' if len(largos) > 1 else ''} de "
+            f"{MAX_BYTES_ID_EPANET} caracteres, el límite de EPANET: {ejemplos}"
+            + (f" y {len(largos) - 5} más" if len(largos) > 5 else "")
+            + ". Acórtelos en el modelo y vuelva a subirlo.",
+            422,
+            {"identificadores_largos": largos},
+        )
     seccion_de_linea = {num: sec for sec, filas in seccionado.secciones.items() for num, _ in filas}
     lineas = decodificado.texto.splitlines()
 

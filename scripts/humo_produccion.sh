@@ -10,7 +10,8 @@
 #   3. login con un usuario real (cookies httpOnly)
 #   4. tesela de Martin por /tiles con la sesión, con datos de una red
 #      importada; una tabla que Martin no publica responde 404 (F2)
-#   5. auditoría de epanet/ejemplos/proyecto_nuevo_epsg9377.inp → APROBADO,
+#   5. auditoría de epanet/ejemplos/proyecto_nuevo_epsg9377.inp → sin hallazgos (APROBADO
+#      o, con reglas pendientes de confirmar, APROBADO_CON_OBSERVACIONES),
 #      y su tarea registrada en tareas_async como COMPLETED (F3)
 #   6. reporte semanal generado y descargable (tarea COMPLETED, F3)
 #   6b. plan de visita (F12): se crea con las sugerencias, se simula a la hora
@@ -106,14 +107,21 @@ for _ in $(seq 1 "$ESPERA_S"); do
   est=$(echo "$r" | json 'd["estado"]')
   if [[ "$est" == "completado" || "$est" == "error" ]]; then
     veredicto=$(echo "$r" | json 'd.get("veredicto") or d.get("error")')
+    # Sin hallazgos ni reglas sin evaluar; "con observaciones" solo se admite si
+    # la única causa son reglas pendientes de confirmar (HIDRANTE_DIST_MAX entra
+    # pendiente en F26 hasta que el ingeniero la confirme).
+    limpio=$(echo "$r" | json 'int(not d.get("hallazgos") and not d["resumen"]["reglas_no_evaluadas"]
+      and (d["veredicto"] == "APROBADO" or (d["veredicto"] == "APROBADO_CON_OBSERVACIONES"
+      and bool(d["resumen"]["reglas_pendientes"]))))' 2>/dev/null || echo 0)
     break
   fi
   sleep 1
 done
-[[ "$veredicto" == "APROBADO" ]] || falla "auditoría $run: estado=$est veredicto=$veredicto (se esperaba APROBADO)"
+[[ "$limpio" == "1" ]] \
+  || falla "auditoría $run: estado=$est veredicto=$veredicto (se esperaba APROBADO, o con observaciones solo por reglas pendientes)"
 "${CURL[@]}" "${AUTH[@]}" -o /dev/null "$BASE_URL/api/v1/auditoria/proyectos/$pid/dictamen.pdf" \
   || falla "dictamen PDF no disponible"
-ok "auditoría $run del proyecto $pid: APROBADO, dictamen PDF disponible"
+ok "auditoría $run del proyecto $pid: $veredicto sin hallazgos, dictamen PDF disponible"
 for _ in $(seq 1 15); do  # on_success escribe justo después de cerrar el run
   seguimiento=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/tareas/$tarea_aud" \
     | json '"%s/%s" % (d["estado_db"], d["intentos"])')

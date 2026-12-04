@@ -337,6 +337,10 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
       {p.tipo === "ampliacion" && (
         <section aria-label="Empalmes" className="flex flex-col gap-2">
           <h3 className="font-bold">Empalmes con la red existente</h3>
+          <p className="text-[13px] text-fg-muted" data-testid="radio-empalme">
+            Candidatos a {fmtNum(p.radio_empalme_m ?? 2, 1)} m o menos de un nodo existente. Revise la distancia de cada
+            uno antes de confirmarlo.
+          </p>
           {p.empalmes.length === 0 && <p className="text-fg-muted">No se detectaron nodos cercanos.</p>}
           {p.empalmes.map((e) => (
             <label key={e.nodo_proyecto} className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-surface-raised">
@@ -344,7 +348,7 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
                 onChange={() => setSeleccion(confirmados.includes(e.nodo_proyecto)
                   ? confirmados.filter((x) => x !== e.nodo_proyecto) : [...confirmados, e.nodo_proyecto])} />
               <span className="font-mono">{e.nodo_proyecto}</span> ↔ <span className="font-mono">{e.nodo_existente}</span>
-              <span className="ml-auto metric-value text-fg-muted">{fmtNum(e.distancia_m, 1)} m</span>
+              <span className="ml-auto metric-value text-fg-muted">{fmtNum(e.distancia_m, 2)} m</span>
             </label>
           ))}
           {p.empalmes.length > 0 && (
@@ -491,6 +495,11 @@ function FilaRegla({ r }: { r: Regla }) {
           <option value="confirmado">Confirmado</option>
         </select>
       </div>
+      {r.aviso_revision && (
+        <p role="note" className="text-[13px] text-status-warning" data-testid={`aviso-${r.codigo}`}>
+          <span aria-hidden>▲ </span><span className="font-bold">Revisar:</span> {r.aviso_revision}
+        </p>
+      )}
       {r.nota && <p className="text-[13px] text-fg-subtle">{r.nota}</p>}
       {cambiado && (
         <button type="button" className={`${botonSecundario} h-9`} disabled={actualizar.isPending}

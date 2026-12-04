@@ -723,7 +723,8 @@ class TestWorkerCaidoAMitadDeAuditoria:
         assert (cola_aislada.carpeta / "inicio_2").exists()
         fila = _fila(db, aud.tid)
         assert fila["estado"] == "COMPLETED" and fila["intentos"] == 2
-        assert _estado_run(db, aud.run_id)[2] == "APROBADO"
+        # Ejemplo limpio: aprobado (con observaciones solo si hay reglas pendientes, F26)
+        assert _estado_run(db, aud.run_id)[2] in ("APROBADO", "APROBADO_CON_OBSERVACIONES")
 
     def test_muere_el_worker_entero_la_limpieza_marca_error_y_luego_se_reintenta(
         self, client, admin_token, db, cola_aislada, borrar_proyectos

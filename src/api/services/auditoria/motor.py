@@ -11,7 +11,10 @@ Escenarios (WNTR / EpanetSimulator, modo de demanda DD):
   4. incendio  — INCENDIO_CAUDAL en el nudo más desfavorable de QMH →
                  INCENDIO_P_RESIDUAL
   5. empalme   — (ampliaciones) red existente sola vs. red existente + proyecto
-                 → EMPALME_DELTA_MAX y usuarios existentes bajo P_MIN
+                 → EMPALME_DELTA_MAX, usuarios existentes bajo P_MIN y, con dos
+                 o más empalmes, la advertencia MALLA_DE_PASO (paso 0 de F26)
+
+Además, sobre el diseño (sin simular): D_MIN y HIDRANTE_DIST_MAX (paso 0 de F26).
 
 Reglas: una regla sin valor NO se evalúa (queda en reglas_no_evaluadas); una
 violación de una regla 'confirmado' es 'incumple'; de una regla
@@ -27,6 +30,7 @@ import json
 import logging
 import os
 import tempfile
+from typing import Any
 
 from api.services.normativo import elegir_presion_minima
 
@@ -34,6 +38,12 @@ logger = logging.getLogger(__name__)
 
 MODO = "DD (demanda fija, EPANET 2.2 vía WNTR)"
 SEG = 3600
+# Etiqueta de [TAGS] que marca un nudo como hidrante (sin distinguir mayúsculas)
+ETIQUETAS_HIDRANTE = ("HIDRANTE", "HYDRANT")
+# Caudal mínimo para considerar que un empalme entrega agua a la red pública
+# (malla de paso): por debajo es ruido numérico del solucionador.
+TOL_MALLA_PASO_LPS = 0.05
+MALLA_DE_PASO = "MALLA_DE_PASO"
 
 
 # ─────────────────────────────── utilidades ───────────────────────────────
@@ -318,6 +328,107 @@ def esc_qmh(ctx: Ctx, wn, nodos: dict[str, str], tubos: dict[str, str], poblacio
     return res
 
 
+def es_hidrante(nodo: Any) -> bool:
+    """Un nudo es hidrante si su etiqueta de [TAGS] dice HIDRANTE (o HYDRANT)."""
+    etiqueta = str(getattr(nodo, "tag", None) or "").upper()
+    return any(e in etiqueta for e in ETIQUETAS_HIDRANTE)
+
+
+def distancias_a_hidrantes(wn_proyecto: Any) -> tuple[list[str], dict[str, float]]:
+    """Hidrantes del proyecto y distancia por la red (m) de cada nudo al más cercano.
+
+    Dijkstra multifuente sobre las tuberías del proyecto, con su longitud
+    declarada; válvulas y bombas cuentan con longitud 0. Un nudo sin camino a
+    ningún hidrante queda con distancia infinita.
+    """
+    import networkx as nx
+
+    hidrantes = [j for j in wn_proyecto.junction_name_list if es_hidrante(wn_proyecto.get_node(j))]
+    g = nx.Graph()
+    g.add_nodes_from(wn_proyecto.node_name_list)
+    for enl in wn_proyecto.link_name_list:
+        link = wn_proyecto.get_link(enl)
+        largo = float(link.length) if link.link_type == "Pipe" else 0.0
+        a, b = link.start_node_name, link.end_node_name
+        if not g.has_edge(a, b) or g[a][b]["largo"] > largo:
+            g.add_edge(a, b, largo=largo)
+    dist: dict[str, float] = {j: float("inf") for j in wn_proyecto.junction_name_list}
+    if hidrantes:
+        alcanzados = nx.multi_source_dijkstra_path_length(g, hidrantes, weight="largo")
+        for j in dist:
+            if j in alcanzados:
+                dist[j] = float(alcanzados[j])
+    return hidrantes, dist
+
+
+def regla_hidrantes(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
+    """HIDRANTE_DIST_MAX (paso 0 de F26): cobertura de hidrantes del diseño.
+
+    Con hidrantes separados a lo sumo ``D`` metros por la red, ningún nudo queda
+    a más de ``D/2`` del hidrante más cercano. Cada zona conexa de nudos que no
+    cumple produce un hallazgo "falta un hidrante" en su nudo más alejado; un
+    proyecto sin hidrantes (y con más de ``D/2`` de tubería) produce uno solo.
+    """
+    regla = _regla(ctx.reglas, "HIDRANTE_DIST_MAX")
+    if not regla or regla.get("valor_max") is None:
+        ctx.no_evaluada("HIDRANTE_DIST_MAX", "Regla sin valor definido (pendiente del ingeniero civil)")
+        return {"evaluada": False}
+    ctx.evaluadas.add("HIDRANTE_DIST_MAX")
+    d_max = float(regla["valor_max"])
+    radio = d_max / 2
+    hidrantes, dist = distancias_a_hidrantes(wn_proyecto)
+    longitud = sum(float(wn_proyecto.get_link(p).length) for p in wn_proyecto.pipe_name_list)
+    res: dict[str, Any] = {"evaluada": True, "hidrantes": len(hidrantes), "faltantes": 0}
+    if not hidrantes:
+        if longitud > radio:
+            res["faltantes"] = 1
+            ctx.hallazgo(
+                "diseno",
+                regla,
+                _sev(regla),
+                "proyecto",
+                "-",
+                longitud,
+                d_max,
+                "m",
+                None,
+                f"El proyecto no declara hidrantes ([TAGS] NODE <id> HIDRANTE) en {longitud:.0f} m de tubería; "
+                f"la distancia máxima entre hidrantes es {d_max:.0f} m",
+            )
+        return res
+
+    import networkx as nx
+
+    lejanos = {j for j, d in dist.items() if d > radio}
+    g = nx.Graph()
+    g.add_nodes_from(lejanos)
+    for enl in wn_proyecto.link_name_list:
+        link = wn_proyecto.get_link(enl)
+        if link.start_node_name in lejanos and link.end_node_name in lejanos:
+            g.add_edge(link.start_node_name, link.end_node_name)
+    for zona in sorted(nx.connected_components(g), key=lambda z: sorted(z)[0]):
+        peor = max(sorted(zona), key=lambda j: dist[j])
+        d = dist[peor]
+        res["faltantes"] += 1
+        texto = (
+            "sin camino a ningún hidrante" if d == float("inf") else f"a {d:.0f} m por la red del hidrante más cercano"
+        )
+        ctx.hallazgo(
+            "diseno",
+            regla,
+            _sev(regla),
+            "nodo",
+            peor,
+            None if d == float("inf") else d,
+            radio,
+            "m",
+            None,
+            f"Falta un hidrante: el nudo queda {texto} (máx. {radio:.0f} m, hidrantes a ≤ {d_max:.0f} m entre sí)"
+            + (f"; la zona sin cubrir tiene {len(zona)} nudos" if len(zona) > 1 else ""),
+        )
+    return res
+
+
 def esc_eps72(ctx: Ctx, wn, nodos: dict[str, str], tanques: dict[str, str]) -> dict:
     w = copy.deepcopy(wn)
     r = _correr(w, 72, calidad_edad=True)
@@ -430,13 +541,57 @@ def esc_incendio(ctx: Ctx, wn, nodos: dict[str, str], t_qmh: int, presiones_qmh:
     }
 
 
-def esc_empalme(ctx: Ctx, wn_existente, wn_acoplado, poblacion_existente: int | None) -> dict:
+def malla_de_paso(ctx: Ctx, flujos_empalme: Any, empalmes: list[dict]) -> dict[str, Any] | None:
+    """Advierte si el proyecto queda atravesado por caudal de la red pública (paso 0 de F26).
+
+    ``flujos_empalme``: caudal (m³/s, DataFrame tiempo × tubería ``PE{k}``) de las
+    tuberías de empalme, positivo de la red existente hacia el proyecto. Si en
+    algún instante un empalme entrega agua a la red pública mientras otro la
+    recibe, el agua pública pasa por el proyecto ("malla de paso"): el proyecto
+    debería tener un solo empalme o válvulas de retención.
+    """
+    confirmados = [e for e in empalmes if e.get("confirmado")]
+    if len(confirmados) < 2 or flujos_empalme is None or flujos_empalme.empty:
+        return None
+    q = flujos_empalme * 1000.0  # L/s
+    entrada = q.clip(lower=0).sum(axis=1)
+    salida = (-q).clip(lower=0).sum(axis=1)
+    paso = entrada.combine(salida, min)
+    if float(paso.max()) <= TOL_MALLA_PASO_LPS:
+        return {"detectada": False}
+    t = paso.idxmax()
+    q_max = float(paso.loc[t])
+    hora = float(t) / SEG
+    salidas = [c for c in q.columns if float(q.loc[t, c]) < -TOL_MALLA_PASO_LPS]
+    columna = salidas[0] if salidas else q.columns[0]
+    empalme = confirmados[int(str(columna)[2:])]
+    ctx.hallazgo(
+        "empalme",
+        {"codigo": MALLA_DE_PASO, "articulo": None},
+        "advertencia",
+        "nodo",
+        empalme["nodo_proyecto"],
+        q_max,
+        TOL_MALLA_PASO_LPS,
+        "L/s",
+        hora,
+        f"Malla de paso: {q_max:.2f} L/s de la red pública entran por un empalme y salen por "
+        f"{empalme['nodo_proyecto']}↔{empalme['nodo_existente']} (hora {hora:.0f}). "
+        "Use un solo empalme o instale válvulas de retención.",
+    )
+    return {"detectada": True, "caudal_paso_max_lps": round(q_max, 3), "hora": hora}
+
+
+def esc_empalme(
+    ctx: Ctx, wn_existente, wn_acoplado, poblacion_existente: int | None, empalmes: list[dict] | None = None
+) -> dict:
     exist = list(wn_existente.junction_name_list)
     solo = _correr(copy.deepcopy(wn_existente), 24)
     dem = solo.node["demand"][exist].sum(axis=1)
     t = int(dem.idxmax())
     p_solo = solo.node["pressure"].loc[t][exist]
-    p_acop = _correr(copy.deepcopy(wn_acoplado), 24).node["pressure"].loc[t][exist]
+    acop = _correr(copy.deepcopy(wn_acoplado), 24)
+    p_acop = acop.node["pressure"].loc[t][exist]
     delta = p_acop - p_solo
     res = {
         "estado": "ejecutado",
@@ -444,6 +599,10 @@ def esc_empalme(ctx: Ctx, wn_existente, wn_acoplado, poblacion_existente: int | 
         "usuarios_existentes": len(exist),
         "caida_max_mca": round(float(-delta.min()), 3) if len(delta) else 0.0,
     }
+    pe = [c for c in acop.link["flowrate"].columns if str(c).startswith("PE")]
+    malla = malla_de_paso(ctx, acop.link["flowrate"][pe] if pe else None, empalmes or [])
+    if malla is not None:
+        res["malla_de_paso"] = malla
 
     regla_d = _regla(ctx.reglas, "EMPALME_DELTA_MAX")
     if not regla_d or regla_d.get("valor_max") is None:
@@ -569,6 +728,12 @@ def auditar(
             logger.exception("Escenario %s falló", nombre)
             escenarios[nombre] = {"estado": "error", "motivo": str(exc)[:300]}
 
+    try:
+        regla_hidrantes(ctx, wn_p)
+    except Exception:
+        logger.warning("Auditoría: la revisión de hidrantes falló; queda sin evaluar", exc_info=True)
+        ctx.no_evaluada("HIDRANTE_DIST_MAX", "No se pudo revisar la cobertura de hidrantes")
+
     q = escenarios.get("qmh", {})
     try:
         escenarios["eps72"] = esc_eps72(ctx, wn, nodos, tanques)
@@ -585,7 +750,7 @@ def auditar(
         escenarios["incendio"] = {"estado": "omitido", "motivo": "QMH no se ejecutó"}
     if tipo == "ampliacion":
         try:
-            escenarios["empalme"] = esc_empalme(ctx, wn_e, wn, poblacion_existente)
+            escenarios["empalme"] = esc_empalme(ctx, wn_e, wn, poblacion_existente, empalmes)
         except Exception as exc:
             logger.warning("Auditoría: el escenario de empalme falló; queda como error en el dictamen", exc_info=True)
             escenarios["empalme"] = {"estado": "error", "motivo": str(exc)[:300]}

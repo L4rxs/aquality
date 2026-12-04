@@ -183,7 +183,13 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
                     VALUES (:run, :pid, :escenario, :regla_codigo, :articulo, :severidad, :elemento_tipo,
                         :elemento_id, :valor, :limite, :unidad, :hora, :mensaje, :lon, :lat)
                 """),
-                [{**h, "run": run_id, "pid": pr["id"]} for h in res["hallazgos"]],
+                # elemento_id es VARCHAR(80): un identificador más largo (que
+                # EPANET tampoco admite, ID_LARGO_EPANET) se recorta al guardarlo;
+                # el mensaje y el dictamen lo conservan completo.
+                [
+                    {**h, "elemento_id": str(h["elemento_id"])[:80], "run": run_id, "pid": pr["id"]}
+                    for h in res["hallazgos"]
+                ],
             )
 
         carpeta = audit_dir() / str(pr["id"])

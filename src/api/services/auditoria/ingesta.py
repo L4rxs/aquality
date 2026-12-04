@@ -39,6 +39,10 @@ BBOX_COLOMBIA = crs_mod.BBOX_COLOMBIA
 TOL_LONGITUD = 0.10  # 10 % entre longitud declarada y geométrica
 TOL_NODOS_COINCIDENTES_M = 0.5
 MAX_BYTES = 20 * 1024 * 1024
+# Paso 0 de F26: con 5 m aparecieron 3 empalmes falsos en una red densa
+# (cerete_demo_v10) y con 2 m exactamente los declarados. Cada candidato lleva
+# su distancia para que el usuario decida; el radio se puede ampliar por petición.
+RADIO_EMPALME_POR_DEFECTO_M = 2.0
 _GEOD = Geod(ellps="WGS84")
 
 
@@ -114,10 +118,25 @@ def leer_modelo(contenido: bytes) -> ModeloLeido:
     except ErrorLectura as exc:
         if exc.http_status == 400:
             raise IngestaError(str(exc), 400) from exc
-        problemas = escanear_tuberias_texto(contenido.decode("latin-1"))
+        # Paso 0 de F26: cada identificador demasiado largo sale en el informe
+        # previo (diagnóstico) con su sección y línea, no solo en el mensaje.
+        problemas = [
+            {
+                "codigo": "ID_LARGO_EPANET",
+                "severidad": "bloqueante",
+                "elemento_tipo": "tuberia" if x["seccion"] in ("[PIPES]", "[PUMPS]", "[VALVES]") else "nodo",
+                "elemento_id": x["id"],
+                "mensaje": f"Identificador de {x['caracteres']} caracteres en {x['seccion']} (línea {x['linea']}): "
+                "EPANET admite hasta 31",
+                "valor": x["caracteres"],
+            }
+            for x in exc.extra.get("identificadores_largos", [])
+        ] or escanear_tuberias_texto(contenido.decode("latin-1"))
         if problemas:
             raise IngestaError(
-                "El modelo tiene errores que impiden simularlo; corríjalos y vuelva a cargarlo",
+                str(exc)
+                if exc.extra.get("identificadores_largos")
+                else "El modelo tiene errores que impiden simularlo; corríjalos y vuelva a cargarlo",
                 422,
                 {
                     "diagnostico": {

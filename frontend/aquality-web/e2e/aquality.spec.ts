@@ -150,7 +150,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(res.getByTestId("impacto-confianza")).toContainText(/Confianza del nodo: (N[0-3] · [^→]+|sin calcular) → (N[0-3] · |sin calcular)/);
   });
 
-  test("7. auditoría → ejemplo limpio en EPSG:9377 → 5 escenarios → APROBADO → dictamen PDF", async ({ page }) => {
+  test("7. auditoría → ejemplo limpio en EPSG:9377 → 5 escenarios → sin hallazgos → dictamen PDF", async ({ page }) => {
     test.setTimeout(180_000);
     await login(page, "/auditoria");
     await page.getByRole("button", { name: "Nuevo proyecto" }).click();
@@ -171,9 +171,13 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await page.getByRole("button", { name: "Ejecutar auditoría normativa" }).click();
     const res = page.getByTestId("resultado-auditoria");
     await expect(res).toBeVisible({ timeout: 150_000 });
-    // Reglas confirmadas (migración 022) y diseño que las cumple → APROBADO con el incendio ejecutado
-    await expect(res.getByTestId("veredicto")).toHaveText(/^Aprobado$/);
-    await expect(res).toContainText("0 incumplimientos · 0 advertencias · 0 reglas no evaluadas · 0 parámetros por confirmar");
+    // Diseño que cumple todas las reglas, incendio ejecutado y sin hallazgos. Desde F26 la regla
+    // HIDRANTE_DIST_MAX entra pendiente de confirmación del ingeniero (paso 0): mientras lo esté, el
+    // dictamen sale "con observaciones" por ese único parámetro; confirmada, sale "Aprobado".
+    const pendientes = (await (await page.request.get(`${API}/api/v1/auditoria/reglas`)).json()).reglas
+      .filter((r: { estado_confirmacion: string; activo: boolean }) => r.activo && r.estado_confirmacion !== "confirmado").length;
+    await expect(res.getByTestId("veredicto")).toHaveText(pendientes === 0 ? /^Aprobado$/ : /^▲ Con observaciones$/);
+    await expect(res).toContainText(`0 incumplimientos · 0 advertencias · 0 reglas no evaluadas · ${pendientes} parámetros por confirmar`);
     await expect(res.getByRole("row", { name: /Incendio/ })).toContainText("Ejecutado");
     await expect(res.getByRole("row", { name: /Hora de máximo consumo/ })).toContainText("Ejecutado");
     const huella = (await res.getByTestId("huella").locator("span.font-mono").first().textContent())!.trim();

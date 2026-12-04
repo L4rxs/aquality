@@ -106,6 +106,8 @@ export type ProyectoDetalle = {
   diagnostico: Diagnostico;
   geojson_red: GeoJSONRed;
   empalmes: Empalme[];
+  /** Radio con el que se buscaron los empalmes (m); 2 m por defecto desde F26. */
+  radio_empalme_m?: number | null;
   ultima_auditoria: Ejecucion | null;
 };
 
@@ -121,6 +123,8 @@ export type Regla = {
   unidad: string;
   estado_confirmacion: "confirmado" | "pendiente_revision_ingeniero";
   nota: string | null;
+  /** Advertencia para el ingeniero (p. ej. una discrepancia con la norma); se borra al guardar la regla. */
+  aviso_revision?: string | null;
   activo: boolean;
   version: number;
 };
