@@ -110,18 +110,18 @@ Aplica a todo código nuevo o modificado. El código heredado se lleva a este es
 - cada decisión de arquitectura importante deja un ADR corto en `docs/adr/`.
 
 ### 1.4 Entorno local de pruebas (cloud sin Docker)
-- Postgres 16 + PostGIS en el puerto **5433**.
+- PostgreSQL 18 + PostGIS 3.6 en el puerto **5433** (desde F26; con Docker: `postgis/postgis:18-3.6`). Los clientes `pg_dump`/`pg_restore`/`psql` deben ser de la versión 18: si el sistema trae otra y `apt.postgresql.org` está bloqueado, sirven envoltorios que ejecuten los de la imagen (`docker run --rm -i --network host … postgis/postgis:18-3.6 pg_dump …`).
   - Su directorio de datos debe vivir **fuera** de `/tmp/claude-0` (por ejemplo `/var/lib/postgresql/bmdata`), porque el entorno reinicia los permisos de `/tmp/claude-0` y eso tumba el servidor.
-- Redis en el puerto 6379.
+- Valkey 9 o Redis 7.4 en el puerto 6379 (el CI prueba los dos).
 - API: `uvicorn api.main:app --port 8000` con `PYTHONPATH=src:.`.
 - Worker Celery con las colas `celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria`.
 - Frontend: `npm run build && npx next start -p 3002`.
 - Variables útiles: `DATABASE_URL`, `REDIS_URL`, `SECRET_KEY`, `INP_DIR`, `REPORTES_DIR`, `AUDIT_DIR`.
 - `APP_ENV=test` para pytest, como en CI: sin ella las cookies salen `Secure` y los tests de F2 que usan cookies fallan por http.
-- Si se instala `requirements-ml.txt` aparte, hacerlo junto con `requirements-core.txt` (o reinstalar este después): solo, sube pandas a 3.x y fallan los tests de IA (el CI instala `requirements.txt` completo).
+- Desde F26 las versiones exactas están en los `.lock`; instalar un `requirements-*.txt` suelto puede traer otras versiones (por ejemplo pandas 3.x con `requirements-ml.txt`).
 - E2E con un `@playwright/test` distinto del Chromium preinstalado: `PW_CHROMIUM_PATH=/opt/pw-browsers/chromium`.
-- Python 3.11, como las imágenes (hasta F10a los *pins* de `psycopg2-binary` y `sqlalchemy` no instalaban en 3.13; desde F10b el driver es psycopg 3).
-- Sin acceso a `download.pytorch.org` (bloqueado en este entorno), `requirements-ml.txt` no instala completo: basta `stumpy`, `scikit-learn` y `utilsforecast` para la suite (N-HiTS se importa solo dentro de las tareas `ml`).
+- Python 3.14, como las imágenes (desde F26). Instalar con `pip install --require-hashes --no-deps -r requirements-dev.lock --extra-index-url https://download.pytorch.org/whl/cpu`; WNTR 1.5.0 se compila (hace falta gcc/g++).
+- `requirements-dev.lock` necesita `download.pytorch.org` y `download-r2.pytorch.org` (PyTorch CPU); si están bloqueados, pedir que se permitan en la red del entorno.
 - Si la base está vacía o desactualizada:
   - migra con Alembic: `PYTHONPATH=src:. python -m scripts.migraciones migrar` (lo mismo que el `init`: base vacía → `upgrade head`; base anterior a F9 → `stamp` + `upgrade head`) o, con `alembic.ini` en la raíz, `alembic upgrade head`; `python -m scripts.migraciones estado` dice en qué revisión está;
   - importa las redes (`epanet.importer.import_all()`);
@@ -144,7 +144,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F5 | Honestidad de la IA y umbrales únicos | F3 | hecha | `fase/F05-ia-honesta` | `b320e4d` |
 | F6 | Pantalla de calibración | F2 | hecha | `fase/F06-calibracion-ui` | `810fe30` (paso 0: `919a4b6`) |
 | F7 | Respaldos y restauración | F1 | hecha | `fase/F07-respaldos-restauracion` | `65a200f` |
-| F26 | Actualización de la plataforma a versiones recientes y estables (Python 3.14, PostgreSQL/PostGIS, Node 24, etc.) | F25 | pendiente | | |
+| F26 | Actualización de la plataforma a versiones recientes y estables (Python 3.14, PostgreSQL/PostGIS, Node 24, etc.) | F25 | hecha | `fase/F26-actualizacion-plataforma` | `274456b` (paso 0: `143c9d5`) |
 | F8 | Particionado y simulación incremental | F26 | pendiente | | |
 | F9 | Alembic (migraciones versionadas) | F1 | hecha | `fase/F09-alembic` | `8032381` (paso 0: `cae5836`) |
 | F10a | Orden del repositorio y estándar de código | F9 | hecha | `fase/F10a-orden-estandar` | `411d120` (paso 0: `f6a64de`) |
@@ -173,7 +173,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1 | F1 → F2 → F3 → F7 | Producción segura |
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
-| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → **F26** → F8 → F11 → F13 | Base de datos, orden, importación universal, versiones y escala |
+| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → **F8** → F11 → F13 | Base de datos, orden, importación universal, versiones y escala |
 | 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
@@ -900,6 +900,36 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### F26 — 4-dic-2026 — `fase/F26-actualizacion-plataforma` — `274456b`
+- Hecho (desde F25 `c4ed861`, sin reutilizar otras ramas; un commit por bloque):
+  - **Paso 0 (`143c9d5`), mejoras de la auditoría vistas con "Altos de las Acacias":**
+    - regla **`HIDRANTE_DIST_MAX`** (300 m citados de la Res. 0330 de 2017) en el motor normativo, **pendiente de confirmación del ingeniero**: un hidrante es un nudo con la etiqueta `HIDRANTE` en `[TAGS]`; cada zona del proyecto a más de D/2 por la red del hidrante más cercano da un hallazgo "falta un hidrante". Mientras la regla esté pendiente, un diseño sin hallazgos sale "con observaciones" (1 parámetro por confirmar); confirmada, "Aprobado". Los ejemplos de `epanet/ejemplos` llevan hidrantes;
+    - **`INCENDIO_CAUDAL`:** la discrepancia 10 L/s (investigación) frente a 5 L/s (migración 022) **no cambia el valor**: queda anotada en la regla (`audit_rules.aviso_revision`) y "Reglas normativas" la muestra con ▲; guardar la regla (decisión del ingeniero) borra el aviso;
+    - **radio de empalme por defecto de 5 m a 2 m** (con 2 m salían exactamente los empalmes declarados); el panel muestra el radio usado y la distancia de cada candidato;
+    - advertencia **`MALLA_DE_PASO`** si el agua pública entra por un empalme y sale por otro (sugiere un solo empalme o válvulas de retención);
+    - **identificadores de más de 31 caracteres:** el lector común los lista con sección y línea en el informe previo (antes, error en inglés de WNTR); la auditoría los muestra como `ID_LARGO_EPANET`;
+    - revisión de Alembic **`0004_reglas_hidrantes_y_avisos`**.
+  - **Bloqueo de dependencias (`94e837d`):** `requirements-*.txt` solo con rangos (origen; WNTR fijo a propósito); versiones exactas con huellas SHA-256 en `requirements-api.lock`, `requirements-worker-ml.lock` (resuelto con el de la API como restricción: mismas versiones compartidas) y `requirements-dev.lock`, regenerables con `scripts/bloquear_dependencias.sh` (uv). Las imágenes instalan con `pip install --require-hashes --no-deps`.
+  - **Python 3.14 + Debian 13 (`bb4ce67`):** `python:3.14-slim-trixie` en `api` y `worker-ml` (también la de IA: PyTorch 2.15 CPU, neuralforecast 3.4 y numba 0.68 ya soportan 3.14, no hizo falta dejarla en 3.13), ruff/mypy en `py314`, CI en 3.14. Antes de cambiar se comprobó en 3.14 WNTR 1.5.0 (sin rueda: se compila con gcc/g++ en la etapa de construcción), pandas 2.3.3 (no 3.0), NumPy 2.5, psycopg 3.3, pyproj 3.8, Pydantic 2.14, SQLAlchemy 2.1 y Celery 5.7. bcrypt 5.1: el código ya truncaba a 72 bytes de forma explícita (F10a), sin cambios.
+  - **Node 24 LTS (`b43ac2f`):** imágenes del frontend (`node:24.23.0-alpine`), todos los jobs del CI, `engines` `>=24 <25`.
+  - **PostgreSQL 18 + PostGIS 3.6 (`b5eee99`)**, fijada por digest; **volumen nuevo `postgres18_data`** montado en `/var/lib/postgresql` (lo exige la imagen 18); el de 15 queda intacto como vuelta atrás y los datos pasan con respaldo → restauración (guía 5.6).
+  - **Servicios (`3ad4b13`):** Valkey 9.0.8 como broker (el servicio sigue llamándose `redis`; `redis-server`/`redis-cli` existen en las dos imágenes), Martin 1.16.1 (`ghcr.io`, misma configuración), Grafana 12.4.16 (sin descarga de plugins preinstalados), Caddy 2.11.9, Uptime Kuma 2.5.13 (mismo healthcheck); todo por etiqueta y digest, ninguna `latest`; imagen de desarrollo `aquality/backend-dev:f26`. CI: matriz **Valkey 9.0 / Redis 7.4** en el job de backend. Avisos de terceros regenerados desde la imagen `worker-ml`.
+  - **Servicios gestionados (consultado el 4-dic-2026, [ADR 0012](../adr/0012-versiones-de-la-plataforma.md)):** RDS PostgreSQL 18 con PostGIS 3.6.3; Azure Flexible Server PostgreSQL 18 (GA) con PostGIS 3.6.4; ElastiCache Valkey 7.2–9.1 (Redis OSS solo hasta 7.1); Azure Managed Redis 7.4 GA (Azure Cache for Redis en retiro). PostgreSQL 18 + PostGIS 3.6 es la más alta común con PostGIS.
+  - `tests/test_f26_paso0.py` y `tests/test_f26_plataforma.py` (bloqueos con huellas, Python 3.14 sobre trixie, Node 24, compose sin `latest`, volumen de 18, matriz del CI). `scripts/comparar_simulaciones.py`. Documentación: ADR 0012, guía de respaldos 5.6, sección 0 del roadmap, README, arquitectura, sección 1.4 de este plan.
+- Verificación:
+  - **Simulación antes/después** (`scripts/comparar_simulaciones.py`, tolerancia `|d − a| ≤ atol + 1e-6·|a|` con atol 1 mm de presión, 0,001 L/s y 0,001 h de edad): 46 redes (5 de `epanet/modelos`, 13 sintéticas y las 28 públicas del corpus) entre Python 3.11.18 / pandas 2.2.3 / NumPy 2.4.6 y Python 3.14.6 / pandas 2.3.3 / NumPy 2.5.5 con WNTR 1.5.0: **46/46 coinciden, diferencia máxima 0** en presión, caudal y edad.
+  - pytest **872 passed, 2 skipped** en Python 3.14 con PostgreSQL 18.6 + PostGIS 3.6.4 (5433), worker Celery y **Valkey 9.0.8**; otra vez **872 passed, 2 skipped** con **Redis 7.4.12**; `CORPUS_OBLIGATORIO=1` con las 28 redes. `comparar_esquemas` idéntico en PostgreSQL 18. Los clientes `pg_dump`/`pg_restore` de 18 se usaron desde la imagen (apt.postgresql.org bloqueado aquí). `ruff check`, `ruff format --check`, `mypy` (119 archivos) y `pre-commit run --all-files` en verde.
+  - Frontend en **Node 24.23.0** (contenedor oficial): `npm ci`, `npm run lint` (0 problemas), Vitest **36/36** y `npm run build`.
+  - E2E contra el compose de producción de F26 (Caddy en https://localhost, cuenta `ingeniero` local con las credenciales solo en el entorno, `E2E_MAPA_BASE_LOCAL=1`, `--retries=0 --trace off`): primera corrida 21/23 (el E2E 7 contaba también las reglas operativas como pendientes del dictamen: corregido en `274456b`; y el 11, ver hallazgos), después **23/23**.
+  - `red_activa.inp` de las 5 redes con el mismo sha256 antes y después.
+  - **Docker real:** imágenes `api` (863 MB), `worker-ml` (3,1 GB) y `frontend` (336 MB) de F26 construidas con la CA del proxy solo en Dockerfiles temporales fuera del repositorio. Instalación de **F25 con PostgreSQL 15 + Redis 7.2** con datos del humo → respaldo → **actualización a F26** (PostgreSQL 18 en el volumen nuevo, Valkey 9 leyendo el volumen de Redis 7.2): 14 servicios `healthy` (también Martin, Grafana 12 con sus datasources y tableros provisionados, y Uptime Kuma 2), `init` "0004 (base nueva)", humo con `HUMO_BLOQUEO=1` **OK** (incluye `/tiles` 401 sin sesión, tesela con sesión y tabla no publicada en 404 con Martin 1.16); **restauración en sitio del respaldo anterior a F26** "verificada" (1 dictamen, 1 reporte, 8 archivos, verificación pública), mismos conteos que en 15 (77 nodos, 1 848 resultados…), Alembic 0003 → 0004, humo OK y el volumen de 15 intacto; **simulacro** (sección 6 de la guía) OK con el respaldo anterior a F26 y con uno hecho en F26; `worker-ml` (perfil `ml`) arriba en Python 3.14.10.
+- Pendiente o hallazgos:
+  - **CI de GitHub:** PR en borrador hacia `main` solo para el CI (reemplaza al #5, cerrado sin fusionar); resultado en la entrada de seguimiento.
+  - **Reglas pendientes del ingeniero:** confirmar `HIDRANTE_DIST_MAX` (300 m) contra el texto de la Res. 0330 y decidir el caudal de incendio (5 o 10 L/s). Hasta entonces los dictámenes sin hallazgos salen "con observaciones".
+  - **E2E 11 intermitente:** falló una vez (volvió al login tras borrar la cookie de acceso) y pasó solo y en la corrida completa siguiente. Parece una carrera entre la renovación de la sesión de la página anterior y la navegación (el *refresh* es rotativo); se revisa en F23 si reaparece.
+  - **No probado:** la migración de los datos internos de Grafana 10 → 12 y de Uptime Kuma 1 → 2 (por el límite de descargas de Docker Hub en este entorno, la instalación de F25 corrió con esos servicios ya en F26; no se respaldan); servicios gestionados reales en AWS y Azure; la imagen de desarrollo `Dockerfile` no se construyó (sí `Dockerfile.prod`, que comparte base y bloqueo).
+  - **Preexistente, fuera de F26:** el datasource "Aquality BI (Read-Only)" de Grafana usa el rol `grafana_bi`, que a propósito no se crea (`sql/legacy/011_bi_readonly_user.sql`): su prueba de conexión falla. Quitarlo o crear el rol con clave del `.env` queda para F23.
 
 ### F25 — 4-dic-2026 — `fase/F25-importacion-universal` — `877a2cf`
 - Hecho (desde F10b `40f14c8`, sin reutilizar otras ramas):

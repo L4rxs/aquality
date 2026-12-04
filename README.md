@@ -96,7 +96,7 @@ recomendados (el simulacro de restauración necesita unos 6 GB libres); un domin
 puertos 80 y 443 abiertos para Let's Encrypt. El paquete de instalación para servidores
 del operador se prepara en F20.
 
-**Desarrollo:** Python 3.11 (como las imágenes), Node.js 20 o superior, PostgreSQL 16 + PostGIS y Redis 7.
+**Desarrollo:** Python 3.14 (como las imágenes; dependencias exactas en `requirements-dev.lock`), Node.js 24 LTS, PostgreSQL 18 + PostGIS 3.6 y Valkey 9 o Redis 7.4 (versiones y motivos en el [ADR 0012](docs/adr/0012-versiones-de-la-plataforma.md)).
 
 ## 5. Instalación y despliegue
 

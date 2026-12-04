@@ -1,7 +1,7 @@
 # Guía de respaldo y restauración — Aquality
 
-**Versión:** F7 (plan maestro post-piloto)
-**Última actualización:** 2026-11-23
+**Versión:** F26 (plan maestro post-piloto)
+**Última actualización:** 2026-12-04
 **Audiencia:** administradores del servidor
 **Scripts:** `scripts/respaldo.sh`, `scripts/restore.sh`, `scripts/prueba_restauracion.sh`
 
@@ -44,7 +44,7 @@ Caso límite: si se aprueba una calibración justo entre el `pg_dump` y la copia
 
 ## 2. Redis: qué pasa con las sesiones, los bloqueos y las tareas en cola
 
-Redis **no se respalda**, y la restauración lo **vacía** (`FLUSHALL`). Lo que hay en Redis:
+Redis **no se respalda**, y la restauración lo **vacía** (`FLUSHALL`). Desde F26 el servicio `redis` corre Valkey 9 (mismo protocolo; en la nube, ElastiCache Valkey o Azure Managed Redis): todo lo de esta sección vale igual. Lo que hay en Redis:
 
 | Clave | Qué es | Al restaurar |
 |---|---|---|
@@ -231,6 +231,36 @@ El script solo levanta `postgres` para listar las bases; no toca datos. Si la ba
 
 **Migrar del todo una instalación de prueba a los nombres nuevos** (opcional; no hay clientes con los nombres antiguos): respaldo (`scripts/respaldo.sh`), quitar `POSTGRES_DB=bluemetrics` del `.env`, `docker compose -f docker-compose.prod.yml down -v` (borra los volúmenes: solo después de comprobar el respaldo), `up -d` con volúmenes nuevos y `restore.sh` del respaldo (5.1).
 
+### 5.6 Actualizar de PostgreSQL 15 a 18 (instalaciones anteriores a F26)
+
+Desde F26 los compose usan `postgis/postgis:18-3.6` (PostgreSQL 18 + PostGIS 3.6, [ADR 0012](../adr/0012-versiones-de-la-plataforma.md)). Un directorio de datos de PostgreSQL 15 **no** se abre con 18, y la imagen 18 guarda los datos en otra ruta (`/var/lib/postgresql/18/docker`, con el volumen montado en `/var/lib/postgresql`). Por eso F26 usa un **volumen nuevo**, `postgres18_data` (`aquality_postgres18_data` en producción), y **no toca** el de 15 (`aquality_postgres_data`), que queda como vuelta atrás. Los datos pasan con un respaldo y una restauración:
+
+```bash
+cd /opt/aquality
+# 1. Con la versión ANTERIOR todavía instalada y arriba: respaldo (y anotar su nombre)
+scripts/respaldo.sh
+# 2. Detener la versión anterior SIN borrar volúmenes (nunca `down -v`)
+docker compose -f docker-compose.prod.yml down
+# 3. Actualizar el código a F26 y construir o bajar las imágenes
+git pull && docker compose -f docker-compose.prod.yml build   # o pull
+# 4. Levantar: PostgreSQL 18 arranca con su volumen nuevo y vacío, y el init crea una base nueva
+docker compose -f docker-compose.prod.yml up -d
+# 5. Restaurar el respaldo del paso 1 (reemplaza esa base nueva; el init lleva Alembic a head)
+install -m 600 /dev/stdin /dev/shm/aquality.key < /media/usb/aquality-respaldos.key
+RESPALDO_AGE_IDENTIDAD=/dev/shm/aquality.key scripts/restore.sh /var/backups/aquality/aquality_….tar.age
+shred -u /dev/shm/aquality.key
+# 6. Humo sobre lo restaurado
+BASE_URL=https://$DOMAIN HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_produccion.sh
+```
+
+- `restore.sh` termina en "Restauración … verificada" (mismo SHA-256 de cada dictamen, reporte y archivo, y verificación pública) y los logs del `init` dicen "Esquema en 0004_… (base versionada)".
+- **Vuelta atrás:** volver al código anterior (`git checkout` de la versión previa) y `up -d`: el compose anterior monta otra vez `aquality_postgres_data`, intacto. Lo hecho después del respaldo del paso 1 solo está en la base 18.
+- **Borrar el volumen viejo** cuando la versión nueva lleve unos días en servicio y haya un respaldo nuevo probado: `docker volume rm aquality_postgres_data`.
+- Redis no cambia de procedimiento: Valkey 9 lee el volumen `redis_data` que dejó Redis 7.2 (probado), y de todos modos la restauración lo vacía (sección 2).
+- Los respaldos hechos con PostgreSQL 15 se restauran en 18 sin pasos extra: `pg_dump` y `pg_restore` corren dentro del contenedor `postgres` (el `pg_restore` de 18 lee los volcados de 15). Un respaldo hecho con 18 **no** se restaura en una instalación anterior a F26.
+
+En la nube (sección 1.2 del plan) la base es un servicio gestionado con PostgreSQL 18 + PostGIS 3.6 (Amazon RDS o Azure Flexible Server); la migración desde un servidor propio es la misma: respaldo → restauración contra la base gestionada.
+
 ---
 
 ## 6. Simulacro mensual (y en CI)
@@ -280,6 +310,8 @@ Probado en F4 (paso 0) con Docker real: restauración **en sitio** siguiendo la 
 
 Probado en F9 con Docker real: un respaldo **hecho con el código de F12** (antes de F9) sobre una instalación de F12, restaurado en sitio en la instalación ya actualizada a F9: el `init` estampó la base restaurada en `0001_esquema_base`, la verificación pasó (1 dictamen, 1 reporte, 8 archivos, verificación pública) y el humo también. Un respaldo hecho con F9 lleva `alembic_version` y pasó el simulacro de la sección 6.
 
+Probado en F26 con Docker real (imágenes construidas localmente): instalación de F25 (PostgreSQL 15 + PostGIS 3.3, Redis 7.2) con datos del humo (1 dictamen, 1 reporte, 1 plan de visita, 77 nodos, 1 848 resultados); respaldo; actualización a F26 siguiendo 5.6 (PostgreSQL 18.6 + PostGIS 3.6.4 en el volumen nuevo, Valkey 9.0.8 sobre el volumen de Redis 7.2); restauración en sitio "verificada" con los mismos conteos, Alembic de 0003 a 0004 y humo verde; el volumen de 15 quedó intacto. También el simulacro (sección 6) con ese respaldo anterior a F26 y con uno hecho en F26. Limitación: por el límite de descargas de Docker Hub en ese entorno, la instalación de F25 corrió con Caddy, Grafana, Uptime Kuma y Martin de F26 (la base, el broker y el código sí eran los de F25), así que no se probó la migración de los datos internos de Grafana 10 → 12 ni de Uptime Kuma 1 → 2 (no se respaldan: sección 1).
+
 **Pendiente:** un bucket S3 real, un MinIO real y Object Lock; un servidor nuevo con dominio real (sección 5.2); y el job de CI en GitHub, que solo corre en PR o en `main`.
 
 ---
@@ -288,6 +320,7 @@ Probado en F9 con Docker real: un respaldo **hecho con el código de F12** (ante
 
 | Fecha | Versión | Cambios |
 |---|---|---|
+| 2026-12-04 | F26 | PostgreSQL 18 + PostGIS 3.6 en un volumen nuevo (`postgres18_data`) y Valkey 9 como broker: procedimiento de actualización desde PostgreSQL 15 (sección 5.6), probado con Docker. |
 | 2026-11-24 | F9 | Migraciones con Alembic: el manifiesto lleva `alembic_version`; `restore.sh` valida la revisión (o los archivos de `sql/legacy/` en respaldos anteriores) y el `init` estampa una base restaurada de antes de F9 (sección 5.4). |
 | 2026-11-23 | F4 (paso 0) | Hallazgos de F0.5: los scripts usan siempre `docker-compose.prod.yml` con `-f`/`-p` explícitos (o `COMPOSE_FILE`/`COMPOSE_PROJECT_NAME`) y rechazan el compose de desarrollo; sección 5.1 y cron corregidos; restauración en sitio en CI. |
 | 2026-11-23 | F7 | Reescrita: `respaldo.sh`, `restore.sh` y simulacro probados; base + volúmenes, cifrado age, S3/MinIO/local, retención, decisión sobre Redis y verificación por SHA-256. Se retira `backup-to-s3.sh`. |
