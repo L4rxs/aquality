@@ -1,5 +1,6 @@
 # ── STAGE 1: Build ──
-FROM node:20-alpine AS builder
+# F26: Node 24 LTS (Node 20 sin parches desde abril de 2026)
+FROM node:24.23.0-alpine AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
@@ -10,7 +11,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 # ── STAGE 2: Runner ──
-FROM node:20-alpine AS runner
+FROM node:24.23.0-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
