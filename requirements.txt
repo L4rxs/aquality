@@ -1,11 +1,15 @@
 # =============================================================================
 # Aquality — Agregador de dependencias para desarrollo
 # =============================================================================
-# Python 3.11+. Las imágenes de producción instalan solo lo que necesitan:
-#   api / worker-sim : requirements-core.txt + requirements-sim.txt
-#   worker-ml        : lo anterior + requirements-ml.txt
-# Para desarrollo local se instala todo:
-#   pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+# Python 3.14 (F26). Estos son los archivos de ORIGEN, con rangos. Lo que se
+# instala de verdad son los archivos de bloqueo (versiones exactas y huellas,
+# scripts/bloquear_dependencias.sh):
+#   api / worker-sim : requirements-api.lock      (core + sim)
+#   worker-ml        : requirements-worker-ml.lock (core + sim + ml)
+#   CI y desarrollo  : requirements-dev.lock       (todo)
+# Desarrollo local:
+#   pip install --require-hashes --no-deps -r requirements-dev.lock \
+#     --extra-index-url https://download.pytorch.org/whl/cpu
 # =============================================================================
 -r requirements-core.txt
 -r requirements-sim.txt

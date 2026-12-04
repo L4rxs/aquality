@@ -1,14 +1,18 @@
 # =============================================================================
 # Aquality — Dependencias de pruebas (no van en ninguna imagen de producción)
 # =============================================================================
-pytest>=7.4.0
-httpx>=0.25.0
+# ARCHIVO DE ORIGEN (F26): rangos; las versiones exactas con huellas están en
+# requirements-dev.lock (lo instala el CI).
+# =============================================================================
+pytest>=9.2.0,<10
+pytest-cov>=7.1.0,<8
+httpx>=0.29.0,<0.30
 # tests/test_f01_despliegue.py lee el compose de producción
-pyyaml>=6.0
+pyyaml>=6.0.4,<7
 # F10a: calidad del backend (configuración en pyproject.toml y .pre-commit-config.yaml)
 ruff==0.17.6
 mypy==2.4.1
-pre-commit==4.7.0
+pre-commit>=4.7.0,<5
 types-PyYAML
 types-redis
 types-requests

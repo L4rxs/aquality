@@ -147,11 +147,30 @@ class TestBajas:
     def test_worker_ml_respeta_las_versiones_de_la_api(self):
         df = (RAIZ / "Dockerfile.prod").read_text(encoding="utf-8")
         etapa = df[df.index("FROM api AS worker-ml") : df.index("FROM api AS predeterminada")]
-        assert "pip freeze > /tmp/restricciones-api.txt" in etapa
-        assert "-c /tmp/restricciones-api.txt -r requirements-ml.txt" in etapa
+        # F26: el bloqueo de worker-ml se resuelve con requirements-api.lock como
+        # restricción (scripts/bloquear_dependencias.sh) y se instala con huellas
+        assert "--require-hashes" in etapa and "-r requirements-worker-ml.lock" in etapa
+        script = (RAIZ / "scripts" / "bloquear_dependencias.sh").read_text(encoding="utf-8")
+        linea_ml = script[script.index("compilar requirements-worker-ml.lock") :].split("\n\n")[0]
+        assert "-c requirements-api.lock" in linea_ml
+        api = _versiones(RAIZ / "requirements-api.lock")
+        ml = _versiones(RAIZ / "requirements-worker-ml.lock")
+        comunes = set(api) & set(ml)
+        assert {"pandas", "numpy", "scipy", "sqlalchemy", "wntr"} <= comunes
+        assert all(api[p] == ml[p] for p in comunes), {p: (api[p], ml[p]) for p in comunes if api[p] != ml[p]}
 
     def test_panel_de_confianza_solo_en_mapa(self):
         fuente = (
             RAIZ / "frontend" / "aquality-web" / "src" / "features" / "confianza" / "ConfianzaLegend.tsx"
         ).read_text(encoding="utf-8")
         assert "usePathname" in fuente and '"/mapa"' in fuente
+
+
+def _versiones(lock):
+    """Paquete → versión exacta de un archivo de bloqueo (F26)."""
+    out = {}
+    for linea in lock.read_text(encoding="utf-8").splitlines():
+        if "==" in linea and not linea.startswith((" ", "#")):
+            nombre, version = linea.split(" ")[0].split("==")
+            out[nombre.split("[")[0].lower()] = version
+    return out

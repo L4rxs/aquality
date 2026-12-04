@@ -289,7 +289,9 @@ class TestRetirosYReglas:
         for archivo in ("Dockerfile", "Dockerfile.prod"):
             df = (RAIZ / archivo).read_text(encoding="utf-8")
             assert "COPY alembic.ini ./" in df and "COPY alembic/ ./alembic/" in df, archivo
-        assert any(ln.startswith("alembic==") for ln in (RAIZ / "requirements-core.txt").read_text().splitlines())
+        # F26: rango en el archivo de origen y versión exacta con huella en el bloqueo de la imagen
+        assert any(ln.startswith("alembic") for ln in (RAIZ / "requirements-core.txt").read_text().splitlines())
+        assert any(ln.startswith("alembic==") for ln in (RAIZ / "requirements-api.lock").read_text().splitlines())
 
     def test_ci_compara_esquemas(self):
         ci = (RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
