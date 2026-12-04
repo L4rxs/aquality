@@ -52,11 +52,16 @@
   - las tablas `audit_*` → `auditoria_*`;
   - nada de `network_id` ni de spanglish nuevo.
   - El renombre se hace **una sola vez**, en F13, después de Alembic (F9). **Antes de F13 no introduzcas nombres nuevos con `municipio`**. Si creas algo nuevo, usa `red`; si tocas algo existente, deja el nombre como está hasta F13.
-- **Dos modos de despliegue con el mismo código:**
-  - **en servidores propios** del operador (F20);
-  - **en una nube pública**, AWS **o** Azure, uno solo, elegido según el primer contrato (F21, fase final).
+- **Tres destinos de despliegue con las mismas imágenes y el mismo código** (decisión del usuario, 4-dic-2026):
+  - **servidor propio de una empresa u operador**, al estilo de InfoWater: con o sin Internet (F20);
+  - **nube como servicio (SaaS) en AWS**;
+  - **nube como servicio (SaaS) en Azure**, al estilo de Qatium o Info360.
 
-  Todo lo que se construya antes debe funcionar en ambos: contenedores sin estado, almacenamiento de objetos detrás de una interfaz (S3 y Azure Blob), configuración por variables de entorno, y nada atado a un proveedor de nube.
+  **El proveedor de nube se decide al final**, cuando la plataforma esté lista (F21). Hasta entonces, todo debe quedar **preparado para los tres**:
+  - contenedores sin estado y configuración por variables de entorno;
+  - almacenamiento de objetos detrás de una interfaz (S3 y Azure Blob, F11);
+  - versiones de PostgreSQL/PostGIS y de Redis que existan **gestionadas en AWS y en Azure** (F26);
+  - ninguna pieza que dependa de un servicio exclusivo de un proveedor.
 - **Redes de demostración (decisión del usuario, 28-nov-2026):** las redes de Cereté del repositorio (`cerete`, `red_cerete_profesional_v9`) fueron construidas por una IA con información pública y verificadas por el usuario en EPANET, pero **no son el modelo del operador**. Se presentan siempre como "red de demostración", en la interfaz, en los PDF y en el guion. El usuario está construyendo fuera del repositorio una red de demostración más realista (`cerete_demo_v10`), basada en la SSPD (evaluación de UNIAGUAS de 2017), el DANE (manzanas del MGN2018 y proyecciones), OSM y Copernicus GLO-30. Modela el **estado actual aproximado**: 5 sectores, tanques, bombeos, pérdidas de ~66 % y presiones de 8–10 m.c.a., tal como reportó la SSPD. Sus datos derivados de OSM (licencia ODbL) son solo para demostración interna y no se distribuyen como parte del producto.
 - **Telecontrol** es hoy un registro de órdenes, no una actuación física. Mientras no exista F18, en la interfaz se dice "Orden registrada", nunca "ejecutado en campo".
 
@@ -139,7 +144,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F5 | Honestidad de la IA y umbrales únicos | F3 | hecha | `fase/F05-ia-honesta` | `b320e4d` |
 | F6 | Pantalla de calibración | F2 | hecha | `fase/F06-calibracion-ui` | `810fe30` (paso 0: `919a4b6`) |
 | F7 | Respaldos y restauración | F1 | hecha | `fase/F07-respaldos-restauracion` | `65a200f` |
-| F8 | Particionado y simulación incremental | F9 | pendiente | | |
+| F26 | Actualización de la plataforma a versiones recientes y estables (Python 3.14, PostgreSQL/PostGIS, Node 24, etc.) | F25 | pendiente | | |
+| F8 | Particionado y simulación incremental | F26 | pendiente | | |
 | F9 | Alembic (migraciones versionadas) | F1 | hecha | `fase/F09-alembic` | `8032381` (paso 0: `cae5836`) |
 | F10a | Orden del repositorio y estándar de código | F9 | hecha | `fase/F10a-orden-estandar` | `411d120` (paso 0: `f6a64de`) |
 | F10b | Capa de datos única (psycopg 3) | F10a | hecha | `fase/F10b-capa-datos` | `5aaa362` |
@@ -154,7 +160,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F18 | Conector SCADA real (condicional) | F13 | pendiente | | |
 | F19 | TimescaleDB (condicional) | F8 + telemetría real | pendiente | | |
 | F20 | Paquete de instalación en servidores del operador | F9, F11, F13, F22, F23, F24 | pendiente | | |
-| F21 | Despliegue en nube pública (AWS o Azure) — fase final | F20 | pendiente | | |
+| F21a | Despliegue en el proveedor de nube elegido al final (AWS o Azure) | F20 | pendiente | | |
+| F21b | Despliegue validado en el segundo proveedor de nube | F21a | pendiente | | |
 | F22 | Cumplimiento colombiano (datos personales, accesibilidad, regulación del sector) | F13 | pendiente | | |
 | F23 | Calidad continua y vanguardia (observabilidad, seguridad de dependencias, carga, documentación) | F10a | pendiente | | |
 | F24 | Lenguaje visual, animaciones y cartografía de la red (2 chats: F24a y F24b) | F13 | pendiente | | |
@@ -166,11 +173,11 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1 | F1 → F2 → F3 → F7 | Producción segura |
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
-| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → **F8** → F11 → F13 | Base de datos, orden, importación universal y escala |
+| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → **F26** → F8 → F11 → F13 | Base de datos, orden, importación universal, versiones y escala |
 | 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
-| 5 | F20 → F21 | Instalación en servidores del operador y, al final, nube |
+| 5 | F20 → F21a → F21b | Servidor propio y, al final, nube (el proveedor se decide entonces) |
 
 F18 y F19 solo si el negocio lo exige.
 
@@ -334,6 +341,55 @@ Y la imagen de la API pesa menos de 1 GB.
 - **identificador visible no secuencial** para dictámenes y reportes (UUIDv7 o un prefijo de la huella, por ejemplo `AUD-db22807b`), usado en el PDF, el nombre del archivo y la descarga; el `id` serial queda solo como clave interna;
 - `restore.sh` registra en `bitacora_accesos` un evento `restaurado_desde` con el respaldo, su fecha y el último `id` de `audit_runs` y `reportes_generados` que había **antes** de restaurar, y avanza las secuencias por encima de ese valor (`setval`), para que ningún número ya entregado se repita;
 - mientras tanto, el procedimiento de la guía 5.1 indica anotar los dictámenes y reportes emitidos después del respaldo elegido, porque se pierden con la restauración.
+
+### F26. Actualización de la plataforma a versiones recientes y estables
+**Por qué (revisión del 4-dic-2026):** si estamos reconstruyendo la plataforma, las bases se renuevan **antes** de construir encima (F8, F11, F13…), no al final. Hoy hay piezas fuera de soporte o muy atrasadas:
+- Node 20, sin parches desde abril de 2026; además el CI mezcla 20 y 22;
+- Grafana 10.2, de 2023;
+- Martin 0.8.0, de 2023;
+- Python 3.11, que deja de tener soporte en octubre de 2027;
+- PostgreSQL 15 + PostGIS 3.3, con soporte hasta noviembre de 2027;
+- Debian 12 en las imágenes;
+- dependencias de Python con rangos sueltos (FastAPI, Celery, uvicorn, Pydantic, ReportLab, IA);
+- el compose de desarrollo aún usa la imagen `gemelo-hidraulico-backend:latest` (nombre viejo y `latest`).
+
+Las fechas de fin de soporte se confirman contra las páginas oficiales de cada proyecto.
+
+**Criterio de versiones:** las más recientes y estables que **funcionen en los tres destinos** (servidor propio, AWS, Azure; ver la sección 1.2). Lo que va dentro de nuestras imágenes Docker se puede llevar a la última estable. Lo que en la nube será un servicio gestionado (PostgreSQL/PostGIS, Redis) debe existir **gestionado en AWS y en Azure**.
+
+**Paso 0 — mejoras de la auditoría detectadas con la red de demostración** (proyecto "Altos de las Acacias" sobre `cerete_demo_v10`, en el PC del usuario):
+- **Distancia máxima entre hidrantes** como regla del motor normativo (la investigación de la red cita 300 m según la Res. 0330 de 2017; el ingeniero debe confirmarlo contra el texto), con hallazgo por hidrante faltante. Hoy ni la ingesta ni el motor lo revisan.
+- **Discrepancia a resolver con el ingeniero civil:** la investigación de la red cita un caudal de incendio de **10 L/s** en la Res. 0330, pero la regla `INCENDIO_CAUDAL` cargada en la migración 022 ("aprobada por ingeniería") es de **5 L/s**. No se cambia el valor sin su confirmación; se anota en la regla y se avisa en el panel "Reglas normativas".
+- **Radio de empalme por defecto:** con 5 m aparecieron 3 empalmes falsos en una red densa, y con 2 m exactamente los declarados. Revisar el valor por defecto y mostrar la distancia de cada candidato.
+- **Advertencia de "malla de paso":** si un proyecto con dos o más empalmes queda atravesado por caudal de la red pública (entra por un empalme y sale por otro), el motor lo advierte y sugiere un solo empalme o válvulas de retención.
+- **Identificadores de más de 31 caracteres** (límite de EPANET): la ingesta los informa en el informe previo.
+
+**Alcance, en este orden:**
+1. **Archivo de bloqueo** de las dependencias de Python con versiones exactas y huellas (uv o pip-tools), una por imagen. Rangos solo en los archivos de origen.
+2. **Python 3.14** en las imágenes `api` y de simulación, y en el CI, `pyproject.toml`, ruff y mypy.
+   - La revisión del 4-dic-2026 no encontró en el código ningún uso de lo que 3.12–3.14 retiraron. El riesgo está en las dependencias: pandas 2.2.3 no tiene versión para 3.14 (subir a 2.3.x y evitar la 3.0 por sus cambios de comportamiento); WNTR 1.5 debe confirmarse en 3.14 (si no hay versión compilada, compilarla en la etapa de construcción); bcrypt 5 cambió el trato de contraseñas de más de 72 bytes.
+   - **Antes de cambiar nada**, comprobar que WNTR, pandas, NumPy, psycopg, pyproj, Pydantic, SQLAlchemy y Celery instalan y pasan los tests en 3.14. Si algo crítico no está listo, decirlo y proponer la versión más alta viable.
+   - La imagen `worker-ml` puede quedar temporalmente en 3.13 si PyTorch, neuralforecast o numba no soportan 3.14; F14 la reemplaza por librerías más livianas.
+3. **Debian 13** como base de las imágenes Python.
+4. **Node 24 LTS** en la imagen del frontend y en todos los jobs del CI.
+5. **Martin** a la versión estable actual (su configuración cambió entre versiones): volver a probar las teselas, la configuración de dos vistas y la protección por sesión de F2.
+6. **Grafana** 12.x, **Caddy** última 2.x y **Uptime Kuma** 2.x.
+7. **Redis / Valkey:** el código debe funcionar sin cambios con **Valkey** (gestionado en AWS) y con **Redis** (gestionado en Azure). El CI prueba ambos y en servidor propio se usa uno con versión exacta.
+8. **PostgreSQL + PostGIS:** la versión más alta que ofrezcan **con PostGIS** tanto Amazon RDS como Azure Database for PostgreSQL – Flexible Server (meta: PostgreSQL 18 + PostGIS 3.6; si alguno no la ofrece, la más alta común, probablemente 17), comprobado en la documentación oficial y anotado con la fecha. Probar la **actualización de una base existente con datos** (respaldo F7 → restauración en la versión nueva → Alembic `head`), la restauración de un respaldo viejo y el humo.
+9. Corregir la imagen del compose de desarrollo (nombre de marca, sin `latest`).
+
+**Verificación propia de F26:**
+- comparación de resultados de simulación antes y después (presiones, caudales y edad del agua en las redes del corpus de F25 y en las de demostración del repositorio) con una **tolerancia definida y documentada**;
+- además de todo lo de la sección 1.3: humo, E2E, restauración y CI.
+
+**Hecho cuando:**
+- ninguna pieza de la plataforma está fuera de soporte;
+- las dependencias están bloqueadas con huellas;
+- los resultados de simulación coinciden dentro de la tolerancia;
+- una base de la versión anterior se actualiza y se restaura sin pérdida;
+- el CI pasa con Valkey y con Redis.
+
+Dependabot o Renovate (en F23) mantiene esto al día después.
 
 ### F8. Particionado y simulación incremental
 **Por qué:**
@@ -671,10 +727,14 @@ Revisar la licencia para el caso SaaS.
 
 **Hecho cuando:** en una VM Linux limpia y **sin Internet**, el paquete se instala, se actualiza a una versión nueva conservando los datos, y el humo, los E2E y una restauración pasan.
 
-### F21. Despliegue en nube pública (AWS o Azure) — fase final
-**Por qué:** escalar a muchas alcaldías o al Ministerio sin operar servidores propios.
+### F21a y F21b. Despliegue en nube pública (AWS y Azure) — fases finales
+**Por qué:** escalar a muchas alcaldías o al Ministerio sin operar servidores propios, al estilo de Qatium o Info360.
 
-**Decisión previa (del usuario):** **un solo proveedor**, AWS o Azure, según el primer contrato y los requisitos de residencia de datos (Ley 1581 de 2012 y lineamientos de MinTIC). No se implementan los dos a la vez.
+**Decisión (del usuario, 4-dic-2026):** el proveedor **se decide al final**, cuando la plataforma esté lista, según el primer contrato y los requisitos de residencia de datos (Ley 1581 de 2012 y lineamientos de MinTIC).
+- **F21a** despliega y prueba completo el proveedor elegido.
+- **F21b** valida el segundo proveedor con las mismas imágenes y el mismo código, sin bifurcar nada.
+
+La infraestructura como código se escribe con una estructura común y un módulo por proveedor desde F21a.
 
 **Alcance:**
 - **Infraestructura como código** (Terraform u OpenTofu), con entornos separados (pruebas y producción).
@@ -693,7 +753,7 @@ Revisar la licencia para el caso SaaS.
 - **Costos:** estimación por número de redes y alertas de presupuesto.
 
 **Hecho cuando:**
-- la plataforma corre en el proveedor elegido con dos organizaciones de prueba aisladas;
+- la plataforma corre en el proveedor elegido (F21a) y en el segundo (F21b), con dos organizaciones de prueba aisladas;
 - el humo y los E2E pasan contra el dominio público;
 - una restauración en otra región o cuenta reproduce un dictamen con la misma huella;
 - el mismo código sigue instalándose sin Internet con el paquete de F20.
