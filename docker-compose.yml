@@ -1,5 +1,5 @@
 x-backend-base: &backend-base
-  image: gemelo-hidraulico-backend:latest
+  image: aquality/backend-dev:f26
   build:
     context: .
     dockerfile: Dockerfile
@@ -38,7 +38,7 @@ services:
       retries: 5
 
   redis:
-    image: redis:7.2-alpine
+    image: valkey/valkey:9.0.8-alpine@sha256:139d21c97b1a956e42e29b1e4ede4752a6ff52d1a0db9ef0ff4954a570f23976
     container_name: aq_redis
     restart: always
     ports:
@@ -349,12 +349,13 @@ services:
     restart: always
 
   grafana:
-    image: grafana/grafana:10.2.0
+    image: grafana/grafana:12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7
     container_name: aq_grafana
     restart: always
     env_file: .env
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD}
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
       POSTGRES_DB: ${POSTGRES_DB:-aquality}
       POSTGRES_USER: ${POSTGRES_USER:-aquality_app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}
@@ -382,7 +383,7 @@ services:
   # Martin: servidor de vector tiles MVT desde PostGIS — Fase 10.4 (Reactivado para SCADA HMI)
   martin:
     # Misma versión fijada que producción (nunca `latest`)
-    image: maplibre/martin:v0.8.0@sha256:a3685be47e7155a267cb4af662e87d507d92a4a2ee6b7a7065c598c51ce30a08
+    image: ghcr.io/maplibre/martin:1.16.1@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca
     container_name: aq_martin
     restart: always
     # Solo publica las vistas de teselas del mapa (F2)

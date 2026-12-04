@@ -3,7 +3,9 @@
 
 Uso (desde la raíz, con el entorno de Python y los node_modules instalados):
 
-    pip-licenses --format=json --with-urls > /tmp/py.json
+    # Desde F26, dentro de la imagen `worker-ml` (= `api` + IA: todo lo que se distribuye):
+    docker run --rm -u root aquality/worker-ml:VERSION sh -c \
+      'pip install -q pip-licenses==6.0.1 >/dev/null && pip-licenses --format=json --with-urls' > /tmp/py.json
     (cd frontend/aquality-web && npx license-checker-rseidelsohn@4 --production --json) > /tmp/web.json
     (cd frontend/aquality-landing && npx license-checker-rseidelsohn@4 --production --json) > /tmp/landing.json
     python scripts/generar_avisos_terceros.py /tmp/py.json /tmp/web.json /tmp/landing.json
@@ -63,7 +65,9 @@ def python(ruta: str) -> tuple[list[str], list[str]]:
     for p in sorted(json.loads(Path(ruta).read_text()), key=lambda p: p["Name"].lower()):
         if EXCLUIR_PY.match(p["Name"]):
             continue
-        lic = p["License"]
+        # Algunos paquetes (pandas 2.3) ponen el texto completo de la licencia en
+        # los metadatos: basta su primera línea ("BSD 3-Clause License").
+        lic = p["License"].strip().splitlines()[0].strip() if p["License"].strip() else "UNKNOWN"
         if p["Name"].lower() == "wntr" and lic == "UNKNOWN":
             lic = "Revised BSD"
         ambito = " (desarrollo)" if p["Name"].lower() in DESARROLLO_PY else ""
@@ -120,13 +124,13 @@ Ninguna dependencia obliga a abrir el código de Aquality:
 
 | Componente | Imagen | Licencia | Observación |
 |---|---|---|---|
-| PostgreSQL | `postgis/postgis:15-3.3` | PostgreSQL License | |
-| PostGIS | `postgis/postgis:15-3.3` | GPL-2.0-or-later | Extensión dentro del servidor de base de datos, sin modificar. Al distribuir la imagen (por ejemplo, el paquete fuera de línea de F20) se acompaña de su aviso y del enlace al código fuente. |
-| Redis | `redis:7.2-alpine` | BSD-3-Clause hasta 7.2; RSALv2/SSPLv1 desde 7.4 | Desde F10a la etiqueta está fijada en la serie 7.2 (BSD) en los compose y en el CI; `7-alpine` podía resolver a 7.4 o superior. Pendiente para F20/F23: fijarla por digest o pasar a Valkey (BSD). |
-| Martin | `maplibre/martin:v0.8.0` | MIT / Apache-2.0 | |
-| Caddy | `caddy:2.8-alpine` | Apache-2.0 | |
-| Grafana | `grafana/grafana:10.2.0` | AGPL-3.0 | Programa aparte y sin modificar; solo se le entregan archivos de configuración y tableros. Si se modifica Grafana o se ofrece a terceros por red, aplican sus obligaciones. Alternativa si se quiere evitar: quitar el servicio (es opcional). |
-| Uptime Kuma | `louislam/uptime-kuma:1.23.13` | MIT | |
+| PostgreSQL | `postgis/postgis:18-3.6` | PostgreSQL License | |
+| PostGIS | `postgis/postgis:18-3.6` | GPL-2.0-or-later | Extensión dentro del servidor de base de datos, sin modificar. Al distribuir la imagen (por ejemplo, el paquete fuera de línea de F20) se acompaña de su aviso y del enlace al código fuente. |
+| Valkey | `valkey/valkey:9.0.8-alpine` | BSD-3-Clause | Desde F26 es el broker de los compose (fijado por digest), en lugar de `redis:7.2-alpine`. El CI prueba también `redis:7.4-alpine` (RSALv2/SSPLv1) solo para garantizar compatibilidad con Redis gestionado en la nube; esa imagen no se distribuye. |
+| Martin | `ghcr.io/maplibre/martin:1.16.1` | MIT / Apache-2.0 | |
+| Caddy | `caddy:2.11.9-alpine` | Apache-2.0 | |
+| Grafana | `grafana/grafana:12.4.16` | AGPL-3.0 | Programa aparte y sin modificar; solo se le entregan archivos de configuración y tableros. Si se modifica Grafana o se ofrece a terceros por red, aplican sus obligaciones. Alternativa si se quiere evitar: quitar el servicio (es opcional). |
+| Uptime Kuma | `louislam/uptime-kuma:2.5.13` | MIT | |
 | Flower | (imagen `api`, perfil `monitoreo`) | BSD-3-Clause | |
 | EPANET 2.2 | dentro de WNTR | MIT | Motor hidráulico usado por WNTR. |
 

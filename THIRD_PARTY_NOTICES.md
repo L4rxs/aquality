@@ -29,13 +29,13 @@ Ninguna dependencia obliga a abrir el código de Aquality:
 
 | Componente | Imagen | Licencia | Observación |
 |---|---|---|---|
-| PostgreSQL | `postgis/postgis:15-3.3` | PostgreSQL License | |
-| PostGIS | `postgis/postgis:15-3.3` | GPL-2.0-or-later | Extensión dentro del servidor de base de datos, sin modificar. Al distribuir la imagen (por ejemplo, el paquete fuera de línea de F20) se acompaña de su aviso y del enlace al código fuente. |
-| Redis | `redis:7.2-alpine` | BSD-3-Clause hasta 7.2; RSALv2/SSPLv1 desde 7.4 | Desde F10a la etiqueta está fijada en la serie 7.2 (BSD) en los compose y en el CI; `7-alpine` podía resolver a 7.4 o superior. Pendiente para F20/F23: fijarla por digest o pasar a Valkey (BSD). |
-| Martin | `maplibre/martin:v0.8.0` | MIT / Apache-2.0 | |
-| Caddy | `caddy:2.8-alpine` | Apache-2.0 | |
-| Grafana | `grafana/grafana:10.2.0` | AGPL-3.0 | Programa aparte y sin modificar; solo se le entregan archivos de configuración y tableros. Si se modifica Grafana o se ofrece a terceros por red, aplican sus obligaciones. Alternativa si se quiere evitar: quitar el servicio (es opcional). |
-| Uptime Kuma | `louislam/uptime-kuma:1.23.13` | MIT | |
+| PostgreSQL | `postgis/postgis:18-3.6` | PostgreSQL License | |
+| PostGIS | `postgis/postgis:18-3.6` | GPL-2.0-or-later | Extensión dentro del servidor de base de datos, sin modificar. Al distribuir la imagen (por ejemplo, el paquete fuera de línea de F20) se acompaña de su aviso y del enlace al código fuente. |
+| Valkey | `valkey/valkey:9.0.8-alpine` | BSD-3-Clause | Desde F26 es el broker de los compose (fijado por digest), en lugar de `redis:7.2-alpine`. El CI prueba también `redis:7.4-alpine` (RSALv2/SSPLv1) solo para garantizar compatibilidad con Redis gestionado en la nube; esa imagen no se distribuye. |
+| Martin | `ghcr.io/maplibre/martin:1.16.1` | MIT / Apache-2.0 | |
+| Caddy | `caddy:2.11.9-alpine` | Apache-2.0 | |
+| Grafana | `grafana/grafana:12.4.16` | AGPL-3.0 | Programa aparte y sin modificar; solo se le entregan archivos de configuración y tableros. Si se modifica Grafana o se ofrece a terceros por red, aplican sus obligaciones. Alternativa si se quiere evitar: quitar el servicio (es opcional). |
+| Uptime Kuma | `louislam/uptime-kuma:2.5.13` | MIT | |
 | Flower | (imagen `api`, perfil `monitoreo`) | BSD-3-Clause | |
 | EPANET 2.2 | dentro de WNTR | MIT | Motor hidráulico usado por WNTR. |
 
@@ -49,120 +49,114 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 
 | Paquete | Versión | Licencia | Fuente |
 |---|---|---|---|
-| aiohappyeyeballs | 2.7.1 | Python Software Foundation License | https://github.com/aio-libs/aiohappyeyeballs |
+| aiohappyeyeballs | 2.7.1 | PSF-2.0; Python Software Foundation License | https://github.com/aio-libs/aiohappyeyeballs |
 | aiohttp | 3.14.5 | Apache-2.0 AND MIT | https://github.com/aio-libs/aiohttp |
-| aiosignal | 1.4.0 | Apache Software License | https://github.com/aio-libs/aiosignal |
+| aiosignal | 1.4.0 | Apache 2.0; Apache Software License | https://github.com/aio-libs/aiosignal |
 | alembic | 1.20.1 | MIT | https://alembic.sqlalchemy.org |
-| amqp | 5.4.2 | BSD License | http://github.com/celery/py-amqp |
+| amqp | 5.4.2 | BSD; BSD License | http://github.com/celery/py-amqp |
 | annotated-doc | 0.0.7 | MIT | https://github.com/fastapi/annotated-doc |
 | annotated-types | 0.8.0 | MIT | https://github.com/annotated-types/annotated-types |
 | anyio | 4.16.0 | MIT | https://anyio.readthedocs.io/en/stable/versionhistory.html |
 | attrs | 26.1.0 | MIT | https://www.attrs.org/en/stable/changelog.html |
-| bcrypt | 4.2.1 | Apache Software License | https://github.com/pyca/bcrypt/ |
-| billiard | 4.3.2 | BSD License | https://github.com/celery/billiard |
+| bcrypt | 5.1.0 | Apache-2.0 | https://github.com/pyca/bcrypt/ |
+| billiard | 4.3.2 | BSD; BSD License | https://github.com/celery/billiard |
 | celery | 5.7.0 | BSD-3-Clause | https://docs.celeryq.dev/ |
-| certifi | 2026.11.20 | Mozilla Public License 2.0 (MPL 2.0) | https://github.com/certifi/python-certifi |
+| certifi | 2026.11.20 | MPL-2.0; Mozilla Public License 2.0 (MPL 2.0) | https://github.com/certifi/python-certifi |
 | charset-normalizer | 3.5.3 | MIT | https://github.com/jawah/charset_normalizer/blob/master/CHANGELOG.md |
 | click | 8.5.1 | BSD-3-Clause | https://github.com/pallets/click/ |
-| click-didyoumean | 0.3.1 | MIT License | https://github.com/click-contrib/click-didyoumean |
-| click-plugins | 1.1.1.2 | BSD License | https://github.com/click-contrib/click-plugins |
+| click-didyoumean | 0.3.1 | MIT; MIT License | https://github.com/click-contrib/click-didyoumean |
+| click-plugins | 1.1.1.2 | BSD License; New BSD | https://github.com/click-contrib/click-plugins |
 | click-repl | 0.4.1 | MIT | https://github.com/click-contrib/click-repl |
 | cloudpickle | 3.1.3 | BSD-3-Clause | https://github.com/cloudpipe/cloudpickle |
 | colorlog | 6.12.0 | MIT License | https://github.com/borntyping/python-colorlog |
-| contourpy | 1.3.3 | BSD License | https://github.com/contourpy/contourpy |
-| coreforecast | 0.0.20 | Apache Software License | https://nixtla.github.io/coreforecast |
-| cycler | 0.12.1 | BSD License | https://matplotlib.org/cycler/ |
-| fastapi | 0.165.0 | MIT | https://github.com/fastapi/fastapi |
+| contourpy | 1.4.0 | BSD-3-Clause | https://github.com/contourpy/contourpy |
+| coreforecast | 0.0.20 | Apache Software License; Apache-2.0 | https://nixtla.github.io/coreforecast |
+| cycler | 0.12.1 | BSD License; Copyright (c) 2015, matplotlib project | https://matplotlib.org/cycler/ |
+| fastapi | 0.165.1 | MIT | https://github.com/fastapi/fastapi |
 | filelock (desarrollo) | 4.3.2 | MIT | https://github.com/tox-dev/filelock |
-| flower | 2.0.1 | BSD License | https://github.com/mher/flower |
+| flower | 2.2.0 | BSD; BSD License | https://github.com/mher/flower |
 | fonttools | 4.69.1 | MIT | http://github.com/fonttools/fonttools |
 | frozenlist | 1.8.0 | Apache-2.0 | https://github.com/aio-libs/frozenlist |
 | fsspec | 2026.9.0 | BSD-3-Clause | https://github.com/fsspec/filesystem_spec |
-| greenlet | 3.5.6 | MIT AND PSF-2.0 | https://greenlet.readthedocs.io |
-| h11 | 0.16.0 | MIT License | https://github.com/python-hyper/h11 |
-| httpcore | 1.0.9 | BSD-3-Clause | https://www.encode.io/httpcore/ |
+| h11 | 0.16.0 | MIT; MIT License | https://github.com/python-hyper/h11 |
 | httptools | 0.9.0 | MIT | https://github.com/MagicStack/httptools |
-| httpx (desarrollo) | 0.29.0 | BSD-3-Clause | https://github.com/encode/httpx |
 | humanize | 4.17.0 | MIT | https://github.com/python-humanize/humanize |
-| idna | 3.20 | BSD-3-Clause | https://github.com/kjd/idna |
-| iniconfig (desarrollo) | 2.3.1 | MIT | https://github.com/pytest-dev/iniconfig |
+| idna | 3.21 | BSD-3-Clause | https://github.com/kjd/idna |
 | Jinja2 | 3.1.6 | BSD License | https://github.com/pallets/jinja/ |
 | joblib | 1.6.0 | BSD-3-Clause | https://joblib.readthedocs.io |
 | jsonschema | 4.26.0 | MIT | https://github.com/python-jsonschema/jsonschema |
 | jsonschema-specifications | 2025.9.1 | MIT | https://github.com/python-jsonschema/jsonschema-specifications |
-| kiwisolver | 1.5.1 | BSD License | https://github.com/nucleic/kiwi |
+| kiwisolver | 1.5.1 | ========================= | https://github.com/nucleic/kiwi |
 | kombu | 5.7.0 | BSD-3-Clause | https://kombu.readthedocs.io |
 | lightning-utilities | 0.15.3 | Apache-2.0 | https://github.com/Lightning-AI/utilities |
 | llvmlite | 0.50.0 | BSD-2-Clause AND Apache-2.0 WITH LLVM-exception | http://llvmlite.readthedocs.io |
 | Mako | 1.4.3 | MIT | https://www.makotemplates.org/ |
 | MarkupSafe | 3.0.4 | BSD-3-Clause | https://github.com/pallets/markupsafe/ |
-| matplotlib | 3.11.2 | Python Software Foundation License | https://matplotlib.org |
-| mpmath | 1.3.0 | BSD License | http://mpmath.org/ |
+| matplotlib | 3.11.2 | License agreement for matplotlib versions 1.3.0 and later | https://matplotlib.org |
+| mpmath | 1.3.0 | BSD; BSD License | http://mpmath.org/ |
 | msgpack | 1.2.4 | Apache-2.0 | https://msgpack.org/ |
 | multidict | 7.2.1 | Apache-2.0 | https://github.com/aio-libs/multidict |
-| narwhals | 2.29.0 | MIT | https://github.com/narwhals-dev/narwhals |
-| networkx | 3.6.1 | BSD-3-Clause | https://networkx.org/ |
-| neuralforecast | 3.3.0 | Apache Software License | https://github.com/Nixtla/neuralforecast/ |
-| numba | 0.68.1 | BSD License | https://numba.pydata.org |
-| numpy | 2.4.6 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://numpy.org |
-| opentelemetry-api | 1.45.2 | Apache-2.0 | https://github.com/open-telemetry/opentelemetry-python/tree/main/opentelemetry-api |
+| narwhals | 2.30.0 | MIT | https://github.com/narwhals-dev/narwhals |
+| networkx | 3.7 | BSD-3-Clause | https://networkx.org/ |
+| neuralforecast | 3.4.0 | Apache Software License; Apache-2.0 | https://github.com/Nixtla/neuralforecast/ |
+| numba | 0.68.1 | BSD; BSD License | https://numba.pydata.org |
+| numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://numpy.org |
+| opentelemetry-api | 1.45.3 | Apache-2.0 | https://github.com/open-telemetry/opentelemetry-python/tree/main/opentelemetry-api |
 | optuna | 5.1.0 | MIT License | https://optuna.org/ |
 | packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | https://github.com/pypa/packaging |
-| pandas | 2.2.3 | BSD License | https://pandas.pydata.org |
+| pandas | 2.3.3 | BSD 3-Clause License | https://pandas.pydata.org |
 | pillow | 13.0.0 | MIT-CMU | https://python-pillow.org |
-| pluggy (desarrollo) | 1.7.0 | MIT License | https://github.com/pytest-dev/pluggy |
 | prometheus_client | 0.26.0 | Apache-2.0 AND BSD-2-Clause | https://github.com/prometheus/client_python |
 | prompt_toolkit | 3.0.53 | BSD License | https://github.com/prompt-toolkit/python-prompt-toolkit |
 | propcache | 0.5.4 | Apache-2.0 | https://github.com/aio-libs/propcache |
 | protobuf | 7.36.2 | 3-Clause BSD License | https://developers.google.com/protocol-buffers/ |
-| psycopg | 3.3.8 | LGPL-3.0-only | https://psycopg.org/ |
-| psycopg-binary | 3.3.8 | LGPL-3.0-only | https://psycopg.org/ |
+| psycopg | 3.3.9 | LGPL-3.0-only | https://psycopg.org/ |
+| psycopg-binary | 3.3.9 | LGPL-3.0-only | https://psycopg.org/ |
 | pyarrow | 26.0.1 | Apache-2.0 | https://arrow.apache.org/ |
 | pydantic | 2.14.4 | MIT | https://github.com/pydantic/pydantic |
-| pydantic-settings | 2.15.0 | MIT | https://github.com/pydantic/pydantic-settings |
+| pydantic-settings | 2.16.4 | MIT | https://github.com/pydantic/pydantic-settings |
 | pydantic_core | 2.50.5 | MIT | https://github.com/pydantic |
-| Pygments | 2.21.0 | BSD-2-Clause | https://pygments.org |
-| PyJWT | 2.10.1 | MIT License | https://github.com/jpadilla/pyjwt |
+| PyJWT | 2.15.1 | MIT | https://github.com/jpadilla/pyjwt |
 | pyparsing | 3.3.3 | MIT | https://github.com/pyparsing/pyparsing/ |
-| pyproj | 3.7.2 | MIT | https://pyproj4.github.io/pyproj/ |
-| pytest (desarrollo) | 9.2.0 | MIT | https://docs.pytest.org/en/latest/ |
-| python-dateutil | 2.9.0.post0 | Apache Software License; BSD License | https://github.com/dateutil/dateutil |
-| python-dotenv | 1.0.0 | BSD License | https://github.com/theskumar/python-dotenv |
+| pyproj | 3.8.0 | MIT | https://pyproj4.github.io/pyproj/ |
+| python-dateutil | 2.9.0post0 | Apache Software License; BSD License; Dual License | https://github.com/dateutil/dateutil |
+| python-dotenv | 1.2.4 | BSD-3-Clause | https://github.com/theskumar/python-dotenv |
 | python-multipart | 0.0.34 | Apache-2.0 | https://github.com/Kludex/python-multipart |
-| pytorch-lightning | 2.6.6 | Apache Software License | https://github.com/Lightning-AI/lightning |
-| pytz | 2026.6 | MIT License | http://pythonhosted.org/pytz |
-| PyYAML (desarrollo) | 6.0.4 | MIT License | https://pyyaml.org/ |
+| pytorch-lightning | 2.6.6 | Apache Software License; Apache-2.0 | https://github.com/Lightning-AI/lightning |
+| pytz | 2026.6 | MIT; MIT License | http://pythonhosted.org/pytz |
+| PyYAML (desarrollo) | 6.0.4 | MIT; MIT License | https://pyyaml.org/ |
 | ray | 2.60.1 | Apache 2.0 | https://github.com/ray-project/ray |
 | redis | 8.2.0 | MIT | https://github.com/redis/redis-py |
 | referencing | 0.37.0 | MIT | https://github.com/python-jsonschema/referencing |
-| reportlab | 5.1.2 | BSD License | https://www.reportlab.com/ |
-| requests | 2.34.2 | Apache Software License | https://github.com/psf/requests |
+| reportlab | 5.1.3 | BSD License; BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc. | https://www.reportlab.com/ |
+| requests | 2.34.2 | Apache Software License; Apache-2.0 | https://github.com/psf/requests |
 | rpds-py | 2026.9.1 | MIT | https://github.com/crate-py/rpds |
 | safetensors | 0.8.0 | Apache Software License | https://github.com/huggingface/safetensors |
 | scikit-learn | 1.9.1 | BSD-3-Clause | https://scikit-learn.org |
-| scipy | 1.17.1 | BSD License | https://scipy.org/ |
-| six | 1.17.0 | MIT License | https://github.com/benjaminp/six |
-| SQLAlchemy | 2.0.23 | MIT License | https://www.sqlalchemy.org |
+| scipy | 1.18.1 | BSD License; Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers. | https://scipy.org/ |
+| setuptools | 84.2.1 | MIT | https://github.com/pypa/setuptools |
+| six | 1.17.0 | MIT; MIT License | https://github.com/benjaminp/six |
+| SQLAlchemy | 2.1.9 | MIT | https://www.sqlalchemy.org |
 | starlette | 1.10.0 | BSD-3-Clause | https://github.com/Kludex/starlette |
-| structlog | 24.1.0 | MIT OR Apache-2.0 | https://github.com/hynek/structlog/blob/main/CHANGELOG.md |
+| structlog | 26.1.0 | MIT OR Apache-2.0 | https://github.com/hynek/structlog/blob/main/CHANGELOG.md |
 | stumpy | 1.14.1 | BSD-3-Clause | https://github.com/stumpy-dev/stumpy |
-| sympy | 1.14.0 | BSD License | https://sympy.org |
+| sympy | 1.14.0 | BSD; BSD License | https://sympy.org |
 | tensorboardX | 2.6.5 | MIT | https://github.com/lanpa/tensorboardX |
 | threadpoolctl | 3.8.0 | BSD-3-Clause | https://github.com/joblib/threadpoolctl |
-| torch | 2.15.0 | Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib | https://pytorch.org |
-| torchmetrics | 1.9.0 | Apache Software License | https://github.com/Lightning-AI/torchmetrics |
-| tornado | 6.6.1 | Apache Software License | http://www.tornadoweb.org/ |
+| torch | 2.15.0+cpu | Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib | https://pytorch.org |
+| torchmetrics | 1.9.0 | Apache Software License; Apache-2.0 | https://github.com/Lightning-AI/torchmetrics |
+| tornado | 6.6.2 | Apache Software License; Apache-2.0 | http://www.tornadoweb.org/ |
 | tqdm | 4.70.1 | MPL-2.0 AND MIT | https://tqdm.github.io |
 | typing-inspection | 0.4.5 | MIT | https://github.com/pydantic/typing-inspection |
 | typing_extensions | 4.16.0 | PSF-2.0 | https://github.com/python/typing_extensions |
 | tzdata | 2026.6 | Apache-2.0 | https://github.com/python/tzdata |
 | tzlocal | 5.4.5 | MIT | https://github.com/regebro/tzlocal/blob/master/CHANGES.txt |
 | urllib3 | 2.8.0 | MIT | https://github.com/urllib3/urllib3/blob/main/CHANGES.rst |
-| utilsforecast | 0.2.17 | Apache Software License | https://github.com/Nixtla/utilsforecast |
-| uvicorn | 0.54.0 | BSD-3-Clause | https://uvicorn.dev/ |
+| utilsforecast | 0.2.17 | Apache Software License; Apache Software License 2.0 | https://github.com/Nixtla/utilsforecast |
+| uvicorn | 0.55.0 | BSD-3-Clause | https://uvicorn.dev/ |
 | uvloop | 0.23.0 | Apache Software License; MIT License |  |
-| vine | 5.1.0 | BSD License | https://github.com/celery/vine |
-| watchfiles | 1.3.0 | MIT License | https://github.com/samuelcolvin/watchfiles |
+| vine | 5.1.0 | BSD; BSD License | https://github.com/celery/vine |
+| watchfiles | 1.3.0 | MIT; MIT License | https://github.com/samuelcolvin/watchfiles |
 | websockets | 17.4 | BSD-3-Clause | https://github.com/python-websockets/websockets |
 | wntr | 1.5.0 | Revised BSD | https://github.com/USEPA/WNTR |
 | yarl | 1.25.1 | Apache-2.0 | https://github.com/aio-libs/yarl |
@@ -282,7 +276,7 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | @ts-morph/common | 0.27.0 | MIT | https://github.com/dsherret/ts-morph |
 | @types/geojson | 7946.0.16 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
 | @types/maplibre-gl | 1.13.2 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
-| @types/node | 20.19.41 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
+| @types/node | 24.19.4 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
 | @types/react-dom | 19.2.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
 | @types/react | 19.2.15 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
 | @types/set-cookie-parser | 2.4.10 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
@@ -613,7 +607,7 @@ Incluye las dependencias transitivas; las marcadas *(desarrollo)* no van en ning
 | type-fest | 5.6.0 | (MIT OR CC0-1.0) | https://github.com/sindresorhus/type-fest |
 | type-is | 2.1.0 | MIT | https://github.com/jshttp/type-is |
 | typescript | 5.9.3 | Apache-2.0 | https://github.com/microsoft/TypeScript |
-| undici-types | 6.21.0 | MIT | https://github.com/nodejs/undici |
+| undici-types | 7.24.6 | MIT | https://github.com/nodejs/undici |
 | unicorn-magic | 0.3.0 | MIT | https://github.com/sindresorhus/unicorn-magic |
 | universalify | 2.0.1 | MIT | https://github.com/RyanZim/universalify |
 | unpipe | 1.0.0 | MIT | https://github.com/stream-utils/unpipe |

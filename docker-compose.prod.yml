@@ -125,9 +125,13 @@ services:
         limits: { memory: 2G, cpus: "2.0" }
     logging: *logs
 
-  # ── REDIS (broker y resultados de Celery) ───────────────────
+  # ── VALKEY (broker y resultados de Celery; protocolo Redis) ─
+  # El servicio se sigue llamando `redis` (REDIS_URL, scripts). F26: Valkey 9.0
+  # aquí; en la nube vale ElastiCache Valkey o Azure Managed Redis (ADR 0012).
+  # redis-server y redis-cli existen en ambas imágenes: cambiar a redis:7.4 no
+  # exige tocar nada más.
   redis:
-    image: redis:7.2-alpine
+    image: valkey/valkey:9.0.8-alpine@sha256:139d21c97b1a956e42e29b1e4ede4752a6ff52d1a0db9ef0ff4954a570f23976
     restart: always
     command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
     volumes:
@@ -331,10 +335,10 @@ services:
     logging: *logs
 
   # ── MARTIN (teselas vectoriales desde PostGIS) ──────────────
-  # Versión fijada por digest (nunca `latest`). Es la misma 0.8.0 que usa el
+  # Versión fijada por digest (nunca `latest`). Es la misma 1.16.1 que usa el
   # compose de desarrollo; MARTIN_IMAGE permite fijar otra.
   martin:
-    image: ${MARTIN_IMAGE:-maplibre/martin:v0.8.0@sha256:a3685be47e7155a267cb4af662e87d507d92a4a2ee6b7a7065c598c51ce30a08}
+    image: ${MARTIN_IMAGE:-ghcr.io/maplibre/martin:1.16.1@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca}
     restart: always
     # Solo publica las vistas de teselas del mapa (F2); /tiles exige sesión en Caddy
     command: ["--config", "/etc/martin/config.yaml"]
@@ -383,7 +387,7 @@ services:
 
   # ── CADDY (proxy inverso, HTTPS automático) ─────────────────
   caddy:
-    image: caddy:2.8-alpine
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: always
     environment:
       DOMAIN: ${DOMAIN:-localhost}
@@ -412,7 +416,7 @@ services:
 
   # ── GRAFANA (dashboards operativos) ─────────────────────────
   grafana:
-    image: grafana/grafana:10.2.0
+    image: grafana/grafana:12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7
     restart: always
     user: "472:472"
     environment:
@@ -423,6 +427,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-aquality_app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
+      # F26: Grafana 12 intenta descargar al arrancar sus plugins "preinstalados"
+      # desde grafana.com (errores en servidores sin salida); no se usan.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning
@@ -443,7 +450,7 @@ services:
 
   # ── UPTIME KUMA (monitor) ───────────────────────────────────
   uptime-kuma:
-    image: louislam/uptime-kuma:1.23.13
+    image: louislam/uptime-kuma:2.5.13@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e
     restart: always
     volumes:
       - uptime_kuma_data:/app/data
