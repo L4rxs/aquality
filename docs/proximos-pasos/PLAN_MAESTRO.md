@@ -146,7 +146,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F7 | Respaldos y restauración | F1 | hecha | `fase/F07-respaldos-restauracion` | `65a200f` |
 | F26 | Actualización de la plataforma a versiones recientes y estables (Python 3.14, PostgreSQL/PostGIS, Node 24, etc.) | F25 | hecha | `fase/F26-actualizacion-plataforma` | `274456b` (paso 0: `143c9d5`) |
 | F27 | Reglas por tipo de fuente (normativa / criterio) y firma profesional del ingeniero | F26 | pendiente | | |
-| F8 | Particionado y simulación incremental | F27 | pendiente | | |
+| F8 | Particionado y simulación incremental | F27 (adelantada a F27 a pedido del usuario) | hecha | `fase/F08-particionado` | `1f0fb0e` (docs: `38d298a`) |
 | F9 | Alembic (migraciones versionadas) | F1 | hecha | `fase/F09-alembic` | `8032381` (paso 0: `cae5836`) |
 | F10a | Orden del repositorio y estándar de código | F9 | hecha | `fase/F10a-orden-estandar` | `411d120` (paso 0: `f6a64de`) |
 | F10b | Capa de datos única (psycopg 3) | F10a | hecha | `fase/F10b-capa-datos` | `5aaa362` |
@@ -174,7 +174,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1 | F1 → F2 → F3 → F7 | Producción segura |
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
-| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → **F27** → F8 → F11 → F13 | Base de datos, orden, importación universal, versiones y escala |
+| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → **F27** → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 → F13 | Base de datos, orden, importación universal, versiones y escala |
 | 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
@@ -969,6 +969,37 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### F8 — 4-dic-2026 — `fase/F08-particionado` — `1f0fb0e` (docs: `38d298a`)
+- Hecho (desde F26 `14d7e23`, sin reutilizar otras ramas; **se adelantó a F27**, de la que dependía en la tabla, porque el usuario lo pidió expresamente; F8 no usa nada de F27):
+  - **Particionado nativo mensual de PostgreSQL 18** ([ADR 0013](../adr/0013-particionado-mensual-y-simulacion-incremental.md)), sin `pg_partman`, `pg_cron`, TimescaleDB ni ninguna extensión: igual en servidor propio, Amazon RDS y Azure Flexible Server. `resultados_simulacion` y `telemetria_raw` por `timestamp`, `mediciones_campo` por `fecha_hora` (no tiene `timestamp`). Particiones `<tabla>_pAAAAMM` con límites en UTC y una `<tabla>_pdefecto` para que ninguna inserción falle; la clave primaria pasa a `(id, columna de partición)`.
+  - **Revisión de Alembic `0005_particionado_mensual`**, que convierte las tablas **con sus datos** en una transacción: renombra la tabla vieja, crea la particionada, crea las particiones de los meses con datos y de −1 a +3 meses, copia, **comprueba que los conteos coinciden (si no, aborta)**, recrea claves, índices, foráneas, comentarios, permisos y vistas dependientes, conserva la secuencia de `id` y borra la vieja. Solo avanza (como las demás). Funciones SQL propias: `aq_asegurar_particion_mes` (crea el mes y mueve a él lo que hubiera caído en la de defecto), `aq_retener_particiones` (borra particiones completas) y `aq_particion_columna`.
+  - **Mantenimiento automático:** `api.services.particionado` (mypy estricto) y la tarea diaria de Celery `mantener_particiones` (beat 02:20, cola `general`), que también corre en el `init`: crea el mes en curso y los `PARTICIONES_MESES_ADELANTE` siguientes (3), aplica la retención y avisa si hay filas en la partición por defecto. **Retención configurable** por tabla (`RETENCION_RESULTADOS_SIMULACION_MESES`, `RETENCION_TELEMETRIA_RAW_MESES`, `RETENCION_MEDICIONES_CAMPO_MESES`; 0 = sin límite; por defecto solo la telemetría cruda, 1 mes, que ya se borraba a los 7 días con `limpiar_telemetria_raw`). En `docker-compose.prod.yml` y `.env.example`.
+  - **Índice único duplicado (hallazgo de F10b) eliminado:** en `resultados_simulacion` queda solo `uq_resultados_municipio_nodo_ts`. **BRIN evaluado** con 7,2 millones de filas sintéticas (base desechable): en `resultados_simulacion` se queda el btree de `timestamp` (`MAX(timestamp)` 0,44 ms frente a 274 ms con BRIN; la simulación incremental y las series lo usan); en `telemetria_raw`, que solo se consulta por rangos recientes, BRIN reemplaza al btree (240 kB frente a ~12 MB por mes).
+  - **Simulación horaria incremental** (`epanet.simulator`): se sigue simulando la ventana de 24 h completa (EPANET necesita el arranque), pero solo se escriben las horas que no están guardadas. La huella SHA-256 del `.inp` va en `simulaciones.parametros.modelo_sha256`; si el modelo cambió (calibración, reemplazo) se reescribe la ventana completa. `simulate_municipio(..., incremental=False)` fuerza la reescritura. El resultado informa `escritura` (`incremental` / `ventana_completa`) y `horas_escritas`. El `ON CONFLICT` ya actualizaba `calidad` y `edad_agua` en el código de F26 (corregido antes): ahora tiene prueba.
+  - `red_hidraulica.serie_nodo` en dos pasos (último `timestamp` y luego rango fijo) para que el planificador pode particiones.
+  - `scripts/medir_particionado.py` (filas escritas, tiempo de guardado, `EXPLAIN` de las consultas de series con las particiones leídas). `tests/test_f08_particionado.py` (28 pruebas: conversión con datos desde 0004, base vacía, restauración de un `pg_dump` anterior y posterior a F8, portabilidad sin extensiones, mantenimiento y retención, volumen sintético de ~208 000 filas en 2039 con poda verificada y revertido, incremental, `ON CONFLICT`). Documentación: ADR 0013, sección 0 del roadmap ("Desde F8"), guía de respaldos 5.7 y 8.
+- **Medición antes (F26) y después (F8)**, mismo PostgreSQL 18.6, 3 corridas horarias tras la inicial, medianas (`scripts/medir_particionado.py`):
+
+  | Red | Filas escritas por corrida horaria | Guardado | Corrida total |
+  |---|---|---|---|
+  | v9 (1 592 nudos), antes | 38 208 (1 592 nuevas + 36 616 reescritas) | 1,422 s | 2,094 s |
+  | v9, después | **1 592** (24 veces menos) | 0,049 s | 0,614 s |
+  | BWSN2 (12 527 nudos, copia con `UNBALANCED CONTINUE 10`), antes | 300 648 | 10,482 s | 14,381 s |
+  | BWSN2, después | **12 527** (24 veces menos) | 0,383 s | 4,045 s |
+
+  `EXPLAIN (ANALYZE)` después: la serie de un nodo, la ventana de alertas y las horas guardadas leen solo `resultados_simulacion_p202612`; la agregación de telemetría descarta las demás particiones (`Subplans Removed: 2`); con el volumen sintético de los tests, una consulta de un mes lee una sola partición. **Conversión de una tabla grande:** 10 millones de filas sintéticas de `resultados_simulacion` (3,1 GB, 7 meses) en **34 s**; la base queda en 1,9 GB.
+- Verificación:
+  - pytest **900 passed, 2 skipped** (los 2 de `/app` conocidos) con PostgreSQL 18.6 + PostGIS en 5433, Valkey 9.0.8 y un worker Celery con el código nuevo. `ruff check`, `ruff format --check`, `mypy` (122 archivos) y `pre-commit run --all-files` en verde.
+  - Frontend (sin cambios en F8) en Node 24: `npm run lint` (0 problemas), Vitest **36/36** y `npm run build`.
+  - E2E **23/23** sin reintentos (`--retries=0 --trace off`) contra el compose de producción de F8 (https://localhost), cuenta local `ingeniero` creada para la corrida con las credenciales solo en el entorno, `E2E_MAPA_BASE_LOCAL=1`.
+  - `red_activa.inp` de las 5 redes con el mismo sha256 antes y después.
+  - **Docker real** (imágenes `api` y `frontend` de F8 y de F26 construidas con la CA del proxy solo en Dockerfiles temporales fuera del repositorio): compose de producción de F8 con volúmenes nuevos, 14 servicios arriba, `init` "0001 → … → 0005 (base nueva)", humo con `HUMO_BLOQUEO=1` **OK**. **Actualización con datos:** F26 con volúmenes nuevos + humo + filas de prueba en las tres tablas (1 848 resultados, 500 lecturas crudas de oct–dic, 40 mediciones de ago–dic) → respaldo → código F8 `up -d`: `init` 0004 → 0005, las tres tablas particionadas con los mismos conteos (la telemetría de octubre, 167 filas, se borró por la retención de 1 mes, como se espera), humo OK; la primera simulación después de actualizar reescribe la ventana (no hay huella previa) y las siguientes son incrementales. **Restauración en sitio del respaldo anterior a F8** sobre F8: "verificada" (1 dictamen, 1 reporte, 8 archivos, verificación pública), el `init` volvió a convertir con los mismos conteos, humo con bloqueo OK. **Simulacro** (sección 6 de la guía) OK con un respaldo hecho en F8 y con el anterior a F8.
+- Pendiente o hallazgos:
+  - **CI de GitHub:** ver el resultado del PR en borrador más abajo (se completa al cerrar).
+  - **No probado:** PostgreSQL gestionado real (RDS, Azure Flexible Server) con las tablas particionadas; el particionado nativo y las funciones plpgsql no usan nada que esos servicios no ofrezcan, pero no se corrió allí. Volúmenes de cientos de millones de filas reales (solo sintéticos en tests y en bases desechables).
+  - **F27 sigue pendiente** y es la siguiente fase según la tabla (la primera `pendiente` con dependencias cumplidas).
+  - Una base convertida no vuelve a 0004 con Alembic: la vuelta atrás es restaurar el respaldo previo (guía 5.7).
 
 ### F26 — 4-dic-2026 — `fase/F26-actualizacion-plataforma` — `274456b`
 - Hecho (desde F25 `c4ed861`, sin reutilizar otras ramas; un commit por bloque):
