@@ -143,7 +143,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F9 | Alembic (migraciones versionadas) | F1 | hecha | `fase/F09-alembic` | `8032381` (paso 0: `cae5836`) |
 | F10a | Orden del repositorio y estándar de código | F9 | hecha | `fase/F10a-orden-estandar` | `411d120` (paso 0: `f6a64de`) |
 | F10b | Capa de datos única (psycopg 3) | F10a | hecha | `fase/F10b-capa-datos` | `5aaa362` |
-| F25 | Importación universal de modelos `.inp` (cualquier red de cualquier ciudad) | F10b | pendiente | | |
+| F25 | Importación universal de modelos `.inp` (cualquier red de cualquier ciudad) | F10b | hecha | `fase/F25-importacion-universal` | `877a2cf` |
 | F11 | Repositorio de modelos y almacenamiento de objetos | F25 | pendiente | | |
 | F12 | Preparación de visitas de campo desde la oficina | F4 | hecha | `fase/F12-visitas-campo` | `0bdee50` |
 | F13 | Renombre `municipio` → `red`, organizaciones y RLS | F9, F10b | pendiente | | |
@@ -166,7 +166,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1 | F1 → F2 → F3 → F7 | Producción segura |
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
-| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → **F25** → F8 → F11 → F13 | Base de datos, orden, importación universal y escala |
+| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → **F8** → F11 → F13 | Base de datos, orden, importación universal y escala |
 | 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
@@ -840,6 +840,48 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### F25 — 4-dic-2026 — `fase/F25-importacion-universal` — `877a2cf`
+- Hecho (desde F10b `40f14c8`, sin reutilizar otras ramas):
+  - **Un solo servicio de ingesta ([ADR 0011](../adr/0011-ingesta-unica-de-modelos.md))** en `src/api/services/ingesta/` (`codificacion`, `secciones`, `crs`, `lector`, `informe`), usado por "Añadir red" y por la auditoría (`services/auditoria/ingesta.py` ya no tiene detección propia). Codificación: UTF-8 (con o sin BOM), UTF-16, Windows-1252 y Latin-1 sin perder tildes ni eñes. Lo que WNTR no entiende (p. ej. `[LEAKAGE]` de EPANET 2.3) se sanea y se declara en el informe; los avisos de WNTR salen resumidos en español, sin rutas temporales.
+  - **"Añadir red" en dos pasos** (`services/redes_alta.py`, `routers/redes.py` sin SQL, `schemas/redes.py`): `POST /redes/importaciones` → informe previo (codificación, unidades, fórmula, coordenadas, elementos, diagnóstico topológico, simulación de prueba y lo no soportado) sin crear ninguna red → `POST /redes/importaciones/{id}/confirmar` con nombre, población (Art. 61, obligatoria), coordenadas o puntos de control y la marca de demostración → la red se crea inactiva y `redes_tasks` la importa, la simula y la activa. También `GET /importaciones/{id}`, `POST …/descartar`, `GET /redes/existentes`, `GET /redes/sistemas-coordenadas` y `PATCH /redes/{id}`; `require_role` en todos.
+  - **Nombres (alcance de F13 adelantado):** código transliterado (`Cereté` → `cerete`), sufijo único si choca con otra red (`_2`), reemplazo solo eligiendo la red y escribiendo su nombre exacto (el modelo anterior va a `backups/`). Ningún nombre nuevo con `municipio`.
+  - **Coordenadas:** catálogo comprobado contra pyproj al cargarse (9377, 3114–3118, 11114–11118, las 32 cuadrículas urbanas 6244–6275, 4686, 20046, WGS84 y UTM 17N–19N/18S–19S), detección por plausibilidad con elección del usuario si hay ambigüedad (las equivalentes a menos de 10 m se agrupan, p. ej. la cuadrícula de Medellín y el origen Bogotá), coordenadas locales con dos o más puntos de control (Helmert 2D con residuo informado) y redes sin coordenadas (se importan y se simulan, sin mapa). La red se guarda reproyectada a WGS84; el `.inp` conserva sus coordenadas.
+  - **Fidelidad:** unidades (las 10 de EPANET), H-W, D-W (rugosidad en milipies con GPM, como EPANET) y C-M; paso hidráulico, de patrón y de calidad del modelo (no se fuerza 1 h); duración distinta de 24 h informada; controles, reglas, curvas, válvulas de todos los tipos, emisores, calidad (edad, químico, traza) y PDD. La simulación de prueba del informe corre la ventana del modelo hasta 48 h; un alto de EPANET (`HALT`, `UNBALANCED STOP`) sale como "no apto para simular" con el motivo en español (`epanet.simulator.correr_epanet`).
+  - **Escala:** sin límites fijos en el frontend (`useNodosRed` y `useTelecontrol` siguen el cursor con `traerTodasLasPaginas`; la lista de telecontrol muestra de a 200 filas). `/red/nodos` y `/red/tuberias` paginan por cursor (`despues_de` → `siguiente`, hasta 10 000 por página). El mapa de la red sigue en teselas de Martin.
+  - **Rendimiento (encontrado al medir):** el importador hacía pertenencias contra `wn.node_name_list` (WNTR la reconstruye en cada acceso: O(n²)); ahora usa un `set` (BWSN2: 17,6 s → 1,7 s). Justo después de una carga masiva el planificador de Postgres estimaba 1 fila y `check_alertas` tardaba 21 s en Net6: `persistir_modelo` corre `ANALYZE nodos, tuberias` en la misma transacción (0,18 s). Lo mismo en `tasks/calibration.py`.
+  - **Revisión de Alembic `0003_importacion_universal`:** `municipios.es_demostracion` (las redes `cerete` y `red_cerete_profesional_v9` quedan marcadas), `crs_origen`, `georreferencia`, tabla `importaciones_red` y `nodos.geom` opcional.
+  - **Red de demostración visible:** insignia en la barra superior y en el selector de redes (nombre accesible igual al de la red; la marca va como descripción), casilla en "Añadir red", `/municipios` la devuelve, aviso en la hoja de visitas (`visitas_pdf`) y en el reporte PDF (`report_tasks`), con pie "(red de demostración)". El dictamen no cambia (es de un proyecto auditado, no de una red).
+  - **Corpus en CI** (`tests/corpus/`): 13 casos sintéticos versionados (generador con `--revisar`; Latin-1, Windows-1252, los orígenes MAGNA-SIRGAS, cuadrícula urbana, GPM + D-W + emisores + todas las válvulas, CMH + PDD + cloro, sin coordenadas, coordenadas locales, `[LEAKAGE]`, bloqueante) y 28 redes públicas en `manifiesto.json` con fuente, licencia y SHA-256: Net1–3 (MIT), Net6 (BSD), C-Town, KY1–KY15, L-Town, 6 de Exeter y BWSN2 (la más grande, 12 523 nudos). `descargar.py` (solo biblioteca estándar) las baja en el CI con caché; el CI falla si falta una (`CORPUS_OBLIGATORIO=1`). Licencias y cómo cargar `cerete_demo_v10` en `tests/corpus/README.md`.
+  - Frontend: `AnadirRedPanel` reescrito por pasos (`InformePrevioVista`, `CoordenadasForm`, lógica en `useImportacionRed`), `InsigniaDemostracion`, `lib/api/paginar.ts`.
+  - `scripts/medir_importacion.py`: mide informe, importación, simulación de 24 h, nodos paginados, válvulas y teselas de Martin (`MARTIN_URL`).
+  - **Tests:** `test_f25_ingesta.py`, `test_f25_alta_red.py` (flujo completo con la tarea en proceso) y `test_f25_corpus.py` (cada red del corpus: lectura, informe, simulación; se salta lo que no esté descargado salvo con `CORPUS_OBLIGATORIO=1`): 153 en total, incluidas las 10 unidades de caudal de EPANET (el mismo modelo con cada una: se nombra, la demanda se convierte bien y simula). `test_redes_upload_inp.py` (el alta de un paso) se borró. Vitest: `paginar`, `DeviceList`, `useImportacionRed` (36 en total). E2E nuevo `e2e/anadir-red.spec.ts`.
+  - mypy estricto agrega `api.services.ingesta.*`, `redes_alta`, `auditoria.ingesta`, `schemas.redes`, `routers.redes` y `tasks.redes_tasks`.
+  - Documentación: ADR 0011, sección 0 del roadmap ("Desde F25"), `tests/corpus/README.md`.
+- **Medición con la red más grande disponible (BWSN2: 12 523 nudos, 14 831 enlaces; Postgres 16 local, Martin v0.8.0 en contenedor; copia con `UNBALANCED CONTINUE 10` porque el original se detiene, ver hallazgos):**
+
+  | Operación | Tiempo |
+  |---|---|
+  | Informe previo (lectura, CRS, diagnóstico, simulación de prueba) | 2,6 s |
+  | Importación a la base | 1,7 s (antes del arreglo O(n²): 17,6 s) |
+  | Simulación de 24 h y guardado (300 648 resultados) | 12,6 s (antes de los dos arreglos: 209 s) |
+  | `/red/nodos` completo paginado (3 páginas de 5 000) | 0,19 s |
+  | Válvulas y bombas (telecontrol) | 0,006 s |
+  | Teselas de Martin en zoom 14 (9 teselas que cubren la red) | nodos 0,08 s (604 KB), tuberías 0,06 s (637 KB) |
+
+  No hay en el corpus redes públicas de 50 000 a 100 000 nudos con licencia o fuente estable: la medición a esa escala queda para F23 (la tarea de carga tiene el límite de 300 s de `worker-sim-interactivo`; extrapolando BWSN2, una red de 100 000 nudos simularía ~100 s).
+- Verificación:
+  - pytest **826 passed, 1 skipped** con Postgres 16 + PostGIS en 5433, Redis y un worker Celery con el código nuevo, más 1 fallo que no es del código: `test_calibracion.py::TestBackupINP` deja de saltarse porque el E2E 15 crea `/app/epanet/calibrados` en el host (ya anotado en F10a/F12/F10b; aquí tampoco se pudo borrar `/app`, el entorno exige confirmación humana). Los 10 tests de unidades de caudal se agregaron después de esa corrida y pasan aparte (10/10). `ruff check`, `ruff format --check`, `mypy` (118 archivos) y `pre-commit run --all-files` en verde.
+  - `npm run lint` (0 problemas), `npm run build` y Vitest **36/36**.
+  - E2E **23/23** sin reintentos (`--retries=0 --trace off`; cuenta `ingeniero` local creada para la corrida con las credenciales solo en el entorno; Martin real en un contenedor; `E2E_MAPA_BASE_LOCAL=1`), incluido el nuevo `anadir-red.spec.ts`: `.inp` en MAGNA-SIRGAS → informe previo (UTF-8, Hazen-Williams, EPSG:9377) → sin población no deja confirmar → confirmar como demostración → la red queda seleccionada en el mapa con la insignia y su centro en Cereté (−75,79; 8,885). Al correr la suite apareció que la insignia cambiaba el nombre accesible del ítem del selector ("Cerete Demostración") y rompía los E2E 13, 15 y 18a: corregido (`aria-label` con el nombre y la marca como descripción).
+  - `red_activa.inp` de las 5 redes con el mismo sha256 antes y después.
+  - **Docker real en este entorno:** imágenes `api` (885 MB) y `frontend` (285 MB) de F25, construidas con la CA del proxy del entorno solo en las etapas de compilación (Dockerfiles temporales fuera del repositorio; la imagen final no la lleva). Compose de producción con volúmenes nuevos: `init` 0 aplicando `0002 → 0003_importacion_universal`, 14 servicios arriba, `scripts/humo_produccion.sh` con `HUMO_BLOQUEO=1` **OK (14/14)**; el reporte PDF de Cereté sale con "RED DE DEMOSTRACIÓN" y el pie "(red de demostración)". Además, contra la API de producción: subir `magna_9377_cerete.inp` → informe apto con EPSG:9377 → confirmar → la tarea en `worker-sim-interactivo` activó la red en (−75,790; 8,886) marcada como demostración.
+- Pendiente o hallazgos:
+  - **Licencias no verificadas:** KY1–15, L-Town, C-Town (conjunto BATADAL), Exeter y BWSN2 no tienen licencia de datos explícita o su página no respondió desde aquí (uky.edu, exeter.ac.uk, zenodo.org, batadal.net). No se versionan: el CI las descarga y comprueba el SHA-256. Si alguien confirma una licencia por escrito, se actualiza el manifiesto.
+  - **BWSN2 se detiene en EPANET** (`UNBALANCED STOP` a las 27:00, con el modelo tal cual): el informe la marca no apta para simular, con el motivo. Es una propiedad del modelo, no de la importación.
+  - **`cerete_demo_v10`** (ODbL, solo en el PC del usuario) no se sube al repositorio ni se probó aquí: cómo cargarla está en `tests/corpus/README.md`.
+  - **Para la auditoría (fuera de F25):** la ingesta dice "apto" para una variante de proyecto que solo resulta inviable en la simulación acoplada con la red operativa (caso Z4 de `altos_acacias` revisado en otra sesión). La auditoría necesita esa etapa acoplada; el informe previo no la sustituye. EPANET limita los identificadores a 31 caracteres: el informe lo avisa.
+  - Para F8: las restricciones únicas duplicadas de `resultados_simulacion` (anotado en F10b) siguen.
 
 ### F10b — 1-dic-2026 — `fase/F10b-capa-datos` — `5aaa362`
 - Hecho (desde F10a `412678b`, sin reutilizar otras ramas):
