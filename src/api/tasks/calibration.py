@@ -495,7 +495,7 @@ def _ajustar_modelo_wntr(
         return None, []
 
 
-def _simular_presiones(wn) -> "pd.DataFrame":
+def _simular_presiones(wn) -> pd.DataFrame:
     """Simula 24 h (resultados horarios, pasos del modelo; F25) en un directorio temporal. Columnas = nodos."""
     import tempfile
 
@@ -510,7 +510,7 @@ def _simular_presiones(wn) -> "pd.DataFrame":
 
 
 def calcular_mae_vs_mediciones(
-    presiones_sim: "pd.DataFrame",
+    presiones_sim: pd.DataFrame,
     mediciones: dict[tuple[str, int], float],
 ) -> tuple[float | None, int]:
     """

@@ -216,8 +216,9 @@ class TestMigracion:
     def test_revision_de_la_semilla(self):
         from scripts import migraciones as mig
 
-        # F25 agregó 0003 encima; 0002 sigue en la cadena
-        assert mig.revision_head() in ("0002_enlace_visita_reimprimible", "0003_importacion_universal")
+        # Las fases siguientes agregan revisiones encima (F25: 0003, F26: 0004); 0002 sigue en la cadena
+        cadena = set(mig.revisiones_conocidas())
+        assert "0002_enlace_visita_reimprimible" in cadena and mig.revision_head() in cadena
         with SessionLocal() as db:
             assert db.execute(
                 text(
@@ -241,10 +242,12 @@ class TestHallazgosDelPrimerCi:
         linea = next(ln for ln in script.splitlines() if 'scripts/restore.sh" --si' in ln)
         assert "RESTAURAR_PROYECTO_VACIO=1" in linea
 
-    def test_ci_tiene_node_y_cliente_de_postgres_15(self):
+    def test_ci_tiene_node_y_cliente_de_postgres_del_servidor(self):
+        # F26: Node 24 LTS y PostgreSQL 18 (cliente de la misma versión mayor que el servidor)
         ci = (RAIZ / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         backend = ci.split("backend-tests:")[1].split("pre-commit:")[0]
-        assert "node-version: '22'" in backend and "postgresql-client-15" in backend
+        assert "node-version: '24'" in backend and "postgresql-client-18" in backend
+        assert "postgis/postgis:18-3.6" in backend
 
     def test_restauracion_en_sitio_limpia_el_bloqueo_del_humo(self):
         ci = (RAIZ / ".github/workflows/ci.yml").read_text(encoding="utf-8")

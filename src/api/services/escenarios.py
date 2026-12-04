@@ -195,7 +195,7 @@ def _parametros(valor: Any) -> dict[str, Any]:
     if isinstance(valor, str):
         try:
             valor = json.loads(valor)
-        except (json.JSONDecodeError, TypeError):
+        except json.JSONDecodeError, TypeError:
             return {}
     return valor if isinstance(valor, dict) else {}
 

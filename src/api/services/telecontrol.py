@@ -43,7 +43,7 @@ def _simulacion(valor: Any) -> dict[str, Any] | None:
     if isinstance(valor, str):
         try:
             leido = json.loads(valor)
-        except (json.JSONDecodeError, TypeError):
+        except json.JSONDecodeError, TypeError:
             return None
         return leido if isinstance(leido, dict) else None
     return None

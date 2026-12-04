@@ -1,32 +1,28 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
+# Imagen de DESARROLLO (docker-compose.yml): todo lo de requirements-dev.lock,
+# incluidas IA y herramientas de prueba. Producción usa Dockerfile.prod.
+# F26: Python 3.14 sobre Debian 13 (trixie); versiones exactas con huellas.
+
 # ── Builder ──
-FROM python:3.11-slim-bookworm AS builder
+FROM python:3.14-slim-trixie AS builder
 WORKDIR /build
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    libpq-dev \
-    gdal-bin \
-    proj-bin \
-    libgeos-dev \
-    libgomp1 \
+# gcc/g++: WNTR 1.5.0 no publica ruedas para Python 3.14 y se compila aquí.
+# Las demás dependencias traen sus librerías nativas en la rueda.
+RUN apt-get update && apt-get install -y --no-install-recommends gcc g++ \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir --prefix=/install \
-    -r requirements.txt \
+COPY requirements-dev.lock .
+RUN pip install --no-cache-dir --prefix=/install --require-hashes --no-deps \
+    -r requirements-dev.lock \
     --extra-index-url https://download.pytorch.org/whl/cpu
 
 # ── Runtime ──
-FROM python:3.11-slim-bookworm AS runtime
+FROM python:3.14-slim-trixie AS runtime
 WORKDIR /app
 
-# Instalar solo librerías requeridas en tiempo de ejecución
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 \
-    gdal-bin \
-    proj-bin \
-    libgeos-c1v5 \
-    libgomp1 \
+# libgomp1: OpenMP de PyTorch y scikit-learn
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app

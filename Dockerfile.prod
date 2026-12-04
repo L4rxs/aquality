@@ -17,19 +17,30 @@
 # ═══════════════════════════════════════════════════════════════
 
 # ── Etapa 1: dependencias del núcleo y de simulación ──────────
-FROM python:3.11-slim-bookworm AS deps
+# F26: Python 3.14 sobre Debian 13 (trixie). Las dependencias se instalan con
+# las versiones exactas y las huellas SHA-256 de requirements-api.lock
+# (scripts/bloquear_dependencias.sh): pip rechaza cualquier archivo distinto.
+# WNTR 1.5.0 no publica ruedas para 3.14 y se compila aquí (gcc/g++); el
+# compilador no llega a la imagen final.
+ARG PYTHON_IMAGE=python:3.14-slim-trixie
+FROM ${PYTHON_IMAGE} AS deps
 
 WORKDIR /build
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 
-COPY requirements-core.txt requirements-sim.txt ./
-RUN pip install --prefix=/install -r requirements-core.txt -r requirements-sim.txt \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements-api.lock ./
+RUN pip install --prefix=/install --require-hashes --no-deps -r requirements-api.lock \
+    && PYTHONPATH="$(echo /install/lib/python3*/site-packages)" python -c "import wntr.sim.aml, pandas, numpy; print('api: wntr', wntr.__version__, 'pandas', pandas.__version__, 'numpy', numpy.__version__)" \
     # Las suites de pruebas de las librerías (scipy, pandas, numpy…) no se usan en ejecución
     && find /install -depth -type d \( -name tests -o -name testing \) -path "*site-packages/*" \
          -not -path "*/numpy/testing" -not -path "*/pandas/_testing" -exec rm -rf {} +
 
 # ── Etapa 2: imagen `api` ─────────────────────────────────────
-FROM python:3.11-slim-bookworm AS api
+FROM ${PYTHON_IMAGE} AS api
 
 LABEL org.opencontainers.image.title="aquality-api" \
       org.opencontainers.image.description="Aquality — API y workers de simulación (sin IA)"
@@ -104,20 +115,16 @@ LABEL org.opencontainers.image.title="aquality-worker-ml" \
 ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 
 USER root
-COPY requirements-ml.txt ./
-# Las dependencias de IA se instalan con TODO lo que ya trae la imagen `api`
-# como restricción (pip freeze): pandas, numpy, scipy, SQLAlchemy… quedan en
-# las versiones de requirements-core/-sim con las que corre el resto de la
-# plataforma. Sin esto, neuralforecast subía pandas a 3.x (F0.5), distinto
-# de lo que usan la API y los workers con el mismo código. Si una librería
-# de IA nueva exige otra versión, el build falla aquí en vez de cambiarla
-# en silencio. (No sirve `-c requirements-core.txt`: pip no admite extras
-# como uvicorn[standard] en un archivo de restricciones.)
-RUN pip freeze > /tmp/restricciones-api.txt \
-    && pip install --no-cache-dir --extra-index-url "${TORCH_INDEX_URL}" \
-         -c /tmp/restricciones-api.txt -r requirements-ml.txt \
-    && python -c "import pandas, numpy; print('worker-ml: pandas', pandas.__version__, 'numpy', numpy.__version__)" \
-    && rm -f /tmp/restricciones-api.txt
+COPY requirements-worker-ml.lock ./
+# F26: versiones exactas y huellas de requirements-worker-ml.lock, que se
+# resuelve con requirements-api.lock como restricción: pandas, numpy, scipy,
+# SQLAlchemy… quedan en las mismas versiones con las que corre el resto de la
+# plataforma (sin esto, neuralforecast subía pandas a 3.x, F0.5). pip omite lo
+# que la imagen `api` ya trae en la misma versión.
+RUN pip install --no-cache-dir --require-hashes --no-deps --extra-index-url "${TORCH_INDEX_URL}" \
+         -r requirements-worker-ml.lock \
+    && python -c "import pandas, numpy, torch; print('worker-ml: pandas', pandas.__version__, 'numpy', numpy.__version__, 'torch', torch.__version__)" \
+    && rm -f requirements-worker-ml.lock
 USER appuser
 
 HEALTHCHECK NONE

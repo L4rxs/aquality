@@ -232,7 +232,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
                     ia_precision_mape = round(100.0 - nhits_mape, 1)
                 if "version" in meta:
                     nhits_version = meta["version"]
-        except (OSError, ValueError, TypeError):
+        except OSError, ValueError, TypeError:
             # Metadatos del modelo ilegibles: se informa "Sin datos", no un valor supuesto
             logger.warning("Metadatos de N-HiTS ilegibles en %s", ruta_meta, exc_info=True)
 

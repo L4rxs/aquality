@@ -74,7 +74,7 @@ def _json(valor: Any) -> str | None:
         return None
     try:
         return json.dumps(valor, default=str)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return json.dumps({"valor": str(valor)})
 
 
@@ -293,7 +293,7 @@ class TareaRastreada(Task):
         # dejaba el registro en IN_PROGRESS para siempre.)
         try:
             resultado = super().__call__(*args, **kwargs)
-        except (Retry, Ignore, Reject):
+        except Retry, Ignore, Reject:
             raise
         except BaseException as exc:
             _registrar(marcar_error, task_id, f"{type(exc).__name__}: {exc}")

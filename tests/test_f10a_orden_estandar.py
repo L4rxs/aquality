@@ -128,7 +128,7 @@ class TestMarcaUnica:
                 continue
             try:
                 texto = (RAIZ / a).read_text(encoding="utf-8")
-            except (UnicodeDecodeError, OSError):
+            except UnicodeDecodeError, OSError:
                 continue
             for n, linea in enumerate(texto.splitlines(), 1):
                 if MARCA_ANTIGUA.search(linea):

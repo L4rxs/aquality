@@ -6,12 +6,12 @@
 name = "aquality"
 version = "10.0.0"
 description = "Aquality: gemelo digital hidráulico para operadores de acueducto en Colombia"
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 license = { text = "Propietaria. Ver LICENSE" }
 
 # ─── ruff: lint y formato ───────────────────────────────────────────────
 [tool.ruff]
-target-version = "py311"
+target-version = "py314"
 line-length = 120
 src = ["src", "."]
 extend-exclude = ["docs/archive", "sql/legacy", "frontend", "alembic/sql"]
@@ -22,7 +22,7 @@ select = [
   "F",        # pyflakes
   "I",        # orden de imports
   "B",        # bugbear
-  "UP",       # sintaxis moderna de Python 3.11
+  "UP",       # sintaxis moderna de Python 3.14 (F26)
   "T20",      # nada de print()
   "BLE",      # nada de `except Exception` ciego (sin registrar ni relanzar)
   "S110",     # nada de `except: pass`
@@ -55,7 +55,7 @@ line-ending = "auto"
 # y estricto en los módulos nuevos o que una fase reescribe (sección 1.5 del
 # plan maestro). Cada fase que toca un módulo lo agrega a la lista estricta.
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.14"
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
 files = ["src", "alembic"]

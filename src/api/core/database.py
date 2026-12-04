@@ -59,7 +59,7 @@ engine: Engine = crear_engine(
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
 
 
-def get_db() -> Generator[Session, None, None]:
+def get_db() -> Generator[Session]:
     """
     Sesión de base de datos para un endpoint (``Depends(get_db)``).
 

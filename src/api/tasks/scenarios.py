@@ -164,7 +164,7 @@ def run_scenario_simulation(
                 if isinstance(params, str):
                     try:
                         params = json.loads(params)
-                    except (json.JSONDecodeError, TypeError):
+                    except json.JSONDecodeError, TypeError:
                         params = {}
                 elif not isinstance(params, dict):
                     params = {}
@@ -233,7 +233,7 @@ def run_scenario_simulation(
                     try:
                         pres_base = float(presiones_base.iloc[hora_idx][nodo_id])
                         pres_mod = float(presiones_mod.iloc[hora_idx][nodo_id])
-                    except (KeyError, IndexError, ValueError):
+                    except KeyError, IndexError, ValueError:
                         continue
 
                     delta = pres_mod - pres_base

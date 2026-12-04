@@ -345,7 +345,7 @@ class TestSinWasmNiPwa:
             try:
                 if "epanet-js" in ruta.read_text(encoding="utf-8"):
                     encontrados.append(str(ruta.relative_to(RAIZ)))
-            except (UnicodeDecodeError, OSError):
+            except UnicodeDecodeError, OSError:
                 continue
         assert encontrados == []
 

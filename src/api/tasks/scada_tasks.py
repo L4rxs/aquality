@@ -163,7 +163,7 @@ def simular_antes_de_operar(
                                 "delta_mca": round(delta, 4),
                             }
                         )
-                    except (KeyError, IndexError, ValueError):
+                    except KeyError, IndexError, ValueError:
                         continue
 
             # Estadísticas de impacto
