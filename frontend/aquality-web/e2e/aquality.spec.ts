@@ -175,7 +175,9 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     // HIDRANTE_DIST_MAX entra pendiente de confirmación del ingeniero (paso 0): mientras lo esté, el
     // dictamen sale "con observaciones" por ese único parámetro; confirmada, sale "Aprobado".
     const pendientes = (await (await page.request.get(`${API}/api/v1/auditoria/reglas`)).json()).reglas
-      .filter((r: { estado_confirmacion: string; activo: boolean }) => r.activo && r.estado_confirmacion !== "confirmado").length;
+      // Las operativas (escenario "operacion", F5) no entran en el dictamen
+      .filter((r: { estado_confirmacion: string; activo: boolean; escenario: string }) =>
+        r.activo && r.escenario !== "operacion" && r.estado_confirmacion !== "confirmado").length;
     await expect(res.getByTestId("veredicto")).toHaveText(pendientes === 0 ? /^Aprobado$/ : /^▲ Con observaciones$/);
     await expect(res).toContainText(`0 incumplimientos · 0 advertencias · 0 reglas no evaluadas · ${pendientes} parámetros por confirmar`);
     await expect(res.getByRole("row", { name: /Incendio/ })).toContainText("Ejecutado");
