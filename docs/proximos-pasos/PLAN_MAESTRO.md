@@ -145,7 +145,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F6 | Pantalla de calibración | F2 | hecha | `fase/F06-calibracion-ui` | `810fe30` (paso 0: `919a4b6`) |
 | F7 | Respaldos y restauración | F1 | hecha | `fase/F07-respaldos-restauracion` | `65a200f` |
 | F26 | Actualización de la plataforma a versiones recientes y estables (Python 3.14, PostgreSQL/PostGIS, Node 24, etc.) | F25 | hecha | `fase/F26-actualizacion-plataforma` | `274456b` (paso 0: `143c9d5`) |
-| F8 | Particionado y simulación incremental | F26 | pendiente | | |
+| F27 | Reglas por tipo de fuente (normativa / criterio) y firma profesional del ingeniero | F26 | pendiente | | |
+| F8 | Particionado y simulación incremental | F27 | pendiente | | |
 | F9 | Alembic (migraciones versionadas) | F1 | hecha | `fase/F09-alembic` | `8032381` (paso 0: `cae5836`) |
 | F10a | Orden del repositorio y estándar de código | F9 | hecha | `fase/F10a-orden-estandar` | `411d120` (paso 0: `f6a64de`) |
 | F10b | Capa de datos única (psycopg 3) | F10a | hecha | `fase/F10b-capa-datos` | `5aaa362` |
@@ -173,7 +174,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1 | F1 → F2 → F3 → F7 | Producción segura |
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
-| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → **F8** → F11 → F13 | Base de datos, orden, importación universal, versiones y escala |
+| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → **F27** → F8 → F11 → F13 | Base de datos, orden, importación universal, versiones y escala |
 | 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
@@ -390,6 +391,74 @@ Las fechas de fin de soporte se confirman contra las páginas oficiales de cada 
 - el CI pasa con Valkey y con Redis.
 
 Dependabot o Renovate (en F23) mantiene esto al día después.
+
+### F27. Reglas por tipo de fuente y firma profesional del ingeniero
+**Por qué (revisión del 5-dic-2026):**
+- La plataforma trataba como "norma" valores que la Res. 0330 de 2017 no fija (velocidades en redes de distribución, presión residual en incendio, edad del agua, caída por empalme), y con ellos podía **rechazar** proyectos.
+- Algunos valores normativos estaban mal aplicados: un solo caudal de incendio de 5 L/s cuando la norma lo hace depender de la población, y el diámetro mínimo sin distinguir zona urbana y rural.
+- Un dictamen solo tiene valor técnico y legal si lo **firma un ingeniero civil con matrícula profesional**. La plataforma calcula; el ingeniero responsable revisa y firma (decisión del usuario).
+
+**Paso 0 — texto literal de la norma:**
+- El usuario extrae en su PC el texto oficial (los sitios de la CRA y de la Alcaldía de Bogotá están bloqueados desde la nube) y lo entrega.
+- Se guarda en `docs/normativa/RES_0330_2017_extractos.md`: arts. 43, 44 (K1, K2 y pérdidas), 61, 62, 63 (con la Res. 0799/2021) y 71 (hidrantes), con número de artículo y fecha de modificación.
+- Cada regla normativa cita ese texto. Si una cifra del texto difiere de la tabla de abajo, **manda el texto**, y se anota la diferencia.
+
+**Decisiones normativas (5-dic-2026; fuentes: compilaciones de la CRA, el ICBF, el SENA y el SUIT, pendientes de cotejo literal en el paso 0):**
+
+| Regla | Tipo | Valor |
+|---|---|---|
+| Presión mínima dinámica | Normativa (art. 61) | 10 mca hasta 12.500 hab.; 15 mca por encima |
+| Presión estática máxima | Normativa (art. 62) | 50 mca en sistemas nuevos u optimizaciones |
+| Diámetro mínimo | Normativa (art. 63, mod. Res. 0799/2021) | **75 mm urbano y 50 mm rural**, según la zona del proyecto (campo nuevo en el proyecto) |
+| Distancia entre hidrantes | Normativa (art. 71) | **300 m en zona residencial**. En zona comercial, pública o industrial, el valor del cuerpo de bomberos o, en su defecto, del prestador, ingresado por proyecto |
+| Caudal de incendio por hidrante | Normativa (art. 71) | **5 L/s si la población de diseño es menor de 12.500 hab. y 10 L/s si es mayor**, como regla por población, igual que la presión mínima. Reemplaza el valor único de 5 L/s de la migración 022 |
+| Hidrantes en uso simultáneo | Normativa (art. 71) | 2 en zona residencial unifamiliar y 3 en zonas densas, multifamiliares, comerciales o industriales, según el umbral de población del texto literal (las copias difieren: 12.500–60.000 o más de 60.000 hab.). **El motor simula N hidrantes a la vez**, no uno solo |
+| Dotación neta máxima | Normativa (art. 43) | 140 / 130 / 120 L/hab·día por debajo de 1.000 m, entre 1.000 y 2.000 m y por encima de 2.000 m s. n. m. **Nueva comprobación** de la demanda de diseño del proyecto |
+| K1 / K2 | Normativa (parágrafo del art. 44 o 47, según el texto literal) | ≤ 1,3 / 1,6 hasta 12.500 hab.; ≤ 1,2 / 1,5 por encima. Nueva comprobación |
+| Pérdidas técnicas de diseño | Normativa (art. 44) | ≤ 25 %. Nueva comprobación |
+| Velocidad de lavado contra biopelícula | Normativa (Res. 0799/2021) | Comprobación de que la red **puede alcanzar 1,8 m/s** para lavado. No es un límite de diseño en servicio |
+| Velocidad mínima y máxima en servicio | **Criterio técnico** | 0,5 y 3,0 m/s; solo observación |
+| Presión residual en incendio | **Criterio técnico** (la norma no la fija) | 10 mca; solo observación |
+| Edad máxima del agua | **Criterio técnico** | 72 h; solo observación |
+| Caída de presión por empalme | **Criterio técnico** | 2 mca; solo observación. La protección normativa es que ningún usuario existente quede bajo la presión mínima del art. 61 (eso sí rechaza) |
+| Caída crítica en escenarios / rechazo de telecontrol | **Criterio operativo** del prestador | 5 / 10 mca |
+| Umbrales de validación de campo | **Criterio técnico** de calibración | 2 / 5 mca |
+
+- **Interpretación a definir por el ingeniero firmante:** la norma dice que el caudal de incendio **no es adicional** al caudal máximo horario. El motor sigue sumando el incendio en la hora de máximo consumo (criterio más exigente) y lo declara en el dictamen como interpretación.
+
+**Alcance:**
+1. **Tipo de fuente por regla** (`normativa`, `criterio_tecnico`, `criterio_operativo`), con artículo y texto citado si es normativa, o justificación si es criterio.
+   - **Solo un incumplimiento normativo puede producir RECHAZADO.** Los criterios producen observaciones.
+   - El panel de reglas, los hallazgos y el dictamen muestran el tipo.
+   - Migración de Alembic con los valores de la tabla.
+2. **Reglas por población y por zona:** caudal de incendio por población, diámetro mínimo por zona urbana o rural, distancia de hidrantes por tipo de zona.
+3. **Motor de incendio** con N hidrantes simultáneos, elegidos en la zona más desfavorable según la regla.
+4. **Comprobaciones nuevas:** dotación, K1, K2 y pérdidas de diseño declarados en el proyecto (si no se declaran, se piden al cargar el proyecto); capacidad de lavado a 1,8 m/s.
+5. **Perfil profesional del ingeniero:**
+   - nombre completo, profesión, **número de matrícula profesional** (COPNIA; Ley 842 de 2003) y fecha de expedición;
+   - **certificado de vigencia** de la matrícula (PDF) y **firma manuscrita escaneada** (imagen), cargados por el ingeniero;
+   - un `admin` valida el perfil antes de que pueda firmar. Si existe una consulta pública confiable de vigencia del COPNIA, se enlaza como ayuda, sin automatizar lo que no sea oficial;
+   - fecha de vencimiento del certificado y aviso antes de que venza;
+   - estos son datos personales (Ley 1581): consentimiento, finalidad y acceso restringido, enlazado con F22.
+6. **Firma de documentos (firma electrónica, Ley 527 de 1999 y Decreto 2364 de 2012):**
+   - dictamen de auditoría, reporte regulatorio y, opcionalmente, plan de visita y análisis de cierre;
+   - flujo: el documento se genera en estado **"Pendiente de firma"**; el ingeniero lo revisa, acepta una declaración de responsabilidad, **vuelve a autenticarse** (contraseña, y segundo factor cuando exista) y firma;
+   - el PDF definitivo muestra nombre, profesión, matrícula, firma, fecha y hora, y la versión del conjunto de reglas aplicado;
+   - la **huella SHA-256 incluye los datos del firmante**, y la verificación pública por QR muestra quién firmó y con qué matrícula;
+   - firmar, anular o reemplazar queda en `bitacora_accesos`;
+   - un documento firmado es inmutable: corregirlo exige anularlo con motivo y emitir uno nuevo.
+7. **Aval del conjunto de reglas:** un ingeniero validado avala el conjunto de reglas vigente (versión, fecha, matrícula). Cada dictamen indica qué versión avalada usó. Mientras el conjunto no esté avalado, los dictámenes salen marcados "reglas sin aval profesional".
+8. **Preparado para firma digital PAdES** con certificado de una entidad de certificación acreditada por ONAC: el diseño admite agregarla después sin cambiar el flujo.
+9. **Nueva auditoría de los ejemplos** (`epanet/ejemplos/` y las redes de demostración) con las reglas nuevas, actualizando tests y guion si cambian veredictos.
+
+**Texto que la plataforma debe mostrar:** "Los cálculos los realiza Aquality con base en el modelo cargado y las reglas configuradas. La responsabilidad técnica del dictamen corresponde al ingeniero que lo firma con su matrícula profesional."
+
+**Hecho cuando:**
+- ninguna regla de criterio puede producir RECHAZADO;
+- caudal de incendio, diámetro mínimo e hidrantes siguen la población y la zona;
+- un ingeniero con perfil validado firma un dictamen, y el PDF y la verificación por QR muestran su nombre y su matrícula;
+- un documento firmado no se puede modificar, solo anular y reemplazar;
+- los ejemplos se vuelven a auditar y los tests reflejan los nuevos veredictos.
 
 ### F8. Particionado y simulación incremental
 **Por qué:**
