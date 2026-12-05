@@ -32,6 +32,9 @@ RUTAS_COMPATIBILIDAD = (
     "tests/test_f10a_orden_estandar.py",
     "tests/test_f07_respaldos.py",
     "tests/test_f09_alembic.py",
+    # F27: Grafana borra por nombre las fuentes que dejó una instalación anterior
+    "grafana/provisioning/datasources/datasources.yaml",
+    "tests/test_f27_paso0.py",
 )
 MARCA_ANTIGUA = re.compile(r"blue\s?360|blue\s?metrics|bmuser", re.IGNORECASE)
 

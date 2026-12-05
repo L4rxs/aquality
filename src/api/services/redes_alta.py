@@ -29,6 +29,7 @@ import os
 import re
 import shutil
 import unicodedata
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -155,18 +156,18 @@ def crear_importacion(db: Session, contenido: bytes, nombre_archivo: str, usuari
     }
 
 
-def _guardar_progreso(importacion_id: str, etapa: str, porcentaje: int, mensaje: str) -> None:
-    """Progreso del análisis en su propia transacción corta (la pantalla lo lee mientras sigue)."""
-    from api.core.database import engine
-
-    with engine.begin() as conn:
-        conn.execute(
-            text("UPDATE importaciones_red SET progreso = CAST(:p AS JSONB) WHERE id = CAST(:i AS UUID)"),
-            {"p": json.dumps({"etapa": etapa, "porcentaje": porcentaje, "mensaje": mensaje}), "i": importacion_id},
-        )
+def guardar_progreso(db: Session, importacion_id: str, etapa: str, porcentaje: int, mensaje: str) -> None:
+    """Progreso del análisis. Quien llama lo confirma aparte: la pantalla lo lee mientras sigue."""
+    db.execute(
+        text("UPDATE importaciones_red SET progreso = CAST(:p AS JSONB) WHERE id = CAST(:i AS UUID)"),
+        {"p": json.dumps({"etapa": etapa, "porcentaje": porcentaje, "mensaje": mensaje}), "i": importacion_id},
+    )
 
 
-def analizar_importacion(db: Session, importacion_id: str) -> dict[str, Any]:
+ProgresoAnalisis = Callable[[str, int, str], None]
+
+
+def analizar_importacion(db: Session, importacion_id: str, progreso: ProgresoAnalisis | None = None) -> dict[str, Any]:
     """Arma el informe previo de una importación en estado ``analizando`` (lo llama la tarea).
 
     Si el archivo no se puede leer, la importación queda en ``error`` con el
@@ -179,9 +180,10 @@ def analizar_importacion(db: Session, importacion_id: str) -> dict[str, Any]:
         return {"id": importacion_id, "estado": imp["estado"]}
     contenido = bytes(imp["contenido"])
 
-    def progreso(etapa: str, porcentaje: int, mensaje: str) -> None:
-        _guardar_progreso(importacion_id, etapa, porcentaje, mensaje)
+    def en_la_sesion(etapa: str, porcentaje: int, mensaje: str) -> None:
+        guardar_progreso(db, importacion_id, etapa, porcentaje, mensaje)
 
+    progreso = progreso or en_la_sesion
     progreso("lectura", 5, "Leyendo el archivo (codificación, secciones y modelo)")
     try:
         leido = leer_inp(contenido, MAX_BYTES)

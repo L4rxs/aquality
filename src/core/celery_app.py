@@ -51,6 +51,8 @@ LIMITES = {
     "api.tasks.calibration.run_calibration_pipeline": (270, 300),
     "api.tasks.scada_tasks.simular_antes_de_operar": (120, 180),
     "api.tasks.redes_tasks.run_red_upload_pipeline": (270, 300),
+    # F27 paso 0A: informe previo de una importación (lectura, diagnóstico y simulación de prueba)
+    "api.tasks.redes_tasks.analizar_importacion": (270, 300),
     # Auditoría de proyectos (EPS 72 h + incendio)
     "api.tasks.auditoria_tasks.ejecutar_auditoria_task": (1700, 1800),
     # General

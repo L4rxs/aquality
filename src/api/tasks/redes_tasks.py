@@ -43,8 +43,13 @@ def analizar_importacion(self: Any, importacion_id: str) -> dict[str, Any]:
     """Informe previo de una importación en estado ``analizando`` (ver `redes_alta.analizar_importacion`)."""
     from api.services import redes_alta
 
+    def progreso(etapa: str, porcentaje: int, mensaje: str) -> None:
+        # Transacción corta y propia: la pantalla lee el progreso mientras el análisis sigue.
+        with sesion_de_tarea() as corta:
+            redes_alta.guardar_progreso(corta, importacion_id, etapa, porcentaje, mensaje)
+
     with sesion_de_tarea() as db:
-        return redes_alta.analizar_importacion(db, importacion_id)
+        return redes_alta.analizar_importacion(db, importacion_id, progreso)
 
 
 def _encuadre(db: Session, municipio_id: int) -> None:

@@ -199,16 +199,16 @@ class TestInformePrevio:
         assert en_curso["progreso"]["etapa"] == "en_cola"
         assert _confirmar(client, ingeniero_token, cuerpo["id"]).status_code == 409
         etapas: list[str] = []
-        original = redes_alta._guardar_progreso
+        original = redes_alta.guardar_progreso
 
-        def espiar(importacion_id, etapa, porcentaje, mensaje):
+        def espiar(db_, importacion_id, etapa, porcentaje, mensaje):
             etapas.append(etapa)
-            original(importacion_id, etapa, porcentaje, mensaje)
+            original(db_, importacion_id, etapa, porcentaje, mensaje)
 
         import pytest as _pt
 
         with _pt.MonkeyPatch.context() as mp:
-            mp.setattr(redes_alta, "_guardar_progreso", espiar)
+            mp.setattr(redes_alta, "guardar_progreso", espiar)
             imp = _analizar(client, ingeniero_token, cuerpo, entorno.enviadas)
         assert etapas[:2] == ["lectura", "coordenadas"] and "simulacion" in etapas and etapas[-1] == "listo"
         assert imp["estado"] == "pendiente" and imp["progreso"]["porcentaje"] == 100

@@ -322,7 +322,8 @@ class TestPortabilidad:
         fuente = REVISION.read_text(encoding="utf-8")
         assert 'down_revision = "0004_reglas_hidrantes_y_avisos"' in fuente
         assert "NotImplementedError" in fuente
-        assert mig.revision_head() == "0005_particionado_mensual"
+        # Las revisiones posteriores (F27: 0006, 0007) cuelgan de esta
+        assert mig.revision_head()[:4] >= "0005"
 
 
 # ─── Mantenimiento (sobre la base de pruebas, cada test se revierte) ─────────

@@ -105,9 +105,17 @@ def upgrade() -> None:
     op.execute(
         text("""
         ALTER TABLE municipios
-            ADD COLUMN IF NOT EXISTS teselas_version VARCHAR(32) NOT NULL
-                DEFAULT substr(md5(random()::text || clock_timestamp()::text), 1, 12)
+            ADD COLUMN IF NOT EXISTS teselas_version VARCHAR(32) NOT NULL DEFAULT 'inicial'
     """)
+    )
+    # Las redes que ya existían quedan con 'inicial' (determinista: una base
+    # legada y una nueva siguen siendo idénticas, F9); las nuevas y cada
+    # importación toman una versión al azar. La URL también lleva ?red=<id>.
+    op.execute(
+        text(
+            "ALTER TABLE municipios ALTER COLUMN teselas_version "
+            "SET DEFAULT substr(md5(random()::text || clock_timestamp()::text), 1, 12)"
+        )
     )
     op.execute(
         text(
@@ -141,17 +149,7 @@ def upgrade() -> None:
                 "'Teselas de una red (?red=<id>&v=<teselas_version>) con nivel de detalle por zoom (F27).'"
             )
         )
-    op.execute(
-        text("""
-        DO $$
-        BEGIN
-            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bmuser') THEN
-                GRANT EXECUTE ON FUNCTION mvt_red_nodos(integer, integer, integer, json) TO bmuser;
-                GRANT EXECUTE ON FUNCTION mvt_red_tuberias(integer, integer, integer, json) TO bmuser;
-            END IF;
-        END $$
-    """)
-    )
+    # EXECUTE de una función nueva ya es de PUBLIC: Martin las lee con cualquier rol.
 
 
 def downgrade() -> None:
