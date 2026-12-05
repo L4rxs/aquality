@@ -197,3 +197,36 @@ class TestGuia56:
         guia = (RAIZ / "docs" / "operacion" / "GUIA_BACKUP_RESTORE.md").read_text(encoding="utf-8")
         assert "que dejó Redis 7.2 (probado)" not in guia
         assert "valkey_data" in guia and "deleteDatasources" in guia
+
+
+class TestCierreRapido:
+    """Punto 4 del paso 0A: el cierre simula solo presiones del primer día y reutiliza la base."""
+
+    def test_sin_calidad_24_h_y_base_reutilizada(self, tmp_path, monkeypatch):
+        import re
+
+        import wntr
+
+        from api.services import cierre
+
+        monkeypatch.setattr(cierre, "DIR_CACHE_BASE", str(tmp_path / "cache"))
+        texto = generar(120, paso_hidraulico="0:15")
+        texto = texto.replace("[OPTIONS]", "[OPTIONS]\n Quality AGE", 1)
+        texto = re.sub(r"(?im)^\s*Duration\s+.*$", " Duration 72:00", texto)
+        ruta = tmp_path / "red.inp"
+        ruta.write_text(texto, encoding="utf-8")
+        tubo = wntr.network.WaterNetworkModel(str(ruta)).pipe_name_list[10]
+        trabajo = tmp_path / "t"
+        trabajo.mkdir()
+        primero = cierre.analizar_cierre(str(ruta), tubo, 10.0, str(trabajo), 5.0)
+        sim = primero["simulacion"]
+        assert sim["calidad_omitida"] == "AGE" and sim["duracion_modelo_h"] == 72 and sim["duracion_h"] == 24
+        assert sim["base_reutilizada"] is False
+        segundo = cierre.analizar_cierre(str(ruta), tubo, 10.0, str(trabajo), 5.0)
+        assert segundo["simulacion"]["base_reutilizada"] is True
+        assert segundo["resumen"] == primero["resumen"], "La base reutilizada da el mismo resultado"
+        # Otro modelo (otra huella) no usa la base del anterior
+        ruta.write_text(texto.replace("Duration 72:00", "Duration 48:00"), encoding="utf-8")
+        assert (
+            cierre.analizar_cierre(str(ruta), tubo, 10.0, str(trabajo), 5.0)["simulacion"]["base_reutilizada"] is False
+        )

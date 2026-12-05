@@ -50,11 +50,25 @@ el resultado decía "0 sin servicio, 0 bajo el mínimo" porque ya estaban bajo
 
 from __future__ import annotations
 
+import hashlib
+import logging
 import math
 import os
+import tempfile
 from collections import deque
 from collections.abc import Iterable
 from typing import Any
+
+logger = logging.getLogger(__name__)
+
+# Paso 0A de F27: el análisis solo necesita presiones del día de máximo
+# consumo. Con calidad (AGE) y 72 h, una red de 5.000 nodos tardaba 84–131 s en
+# el PC del usuario; sin calidad, en 24 h y con la simulación base reutilizada
+# por versión del modelo, queda en pocos segundos (medición en el plan).
+HORAS_ANALISIS = 24
+# Caché de la simulación base: un .npz por huella del modelo (sin pickle)
+DIR_CACHE_BASE = os.getenv("AQ_CACHE_CIERRE", os.path.join(tempfile.gettempdir(), "aquality_cierre_base"))
+VERSION_CACHE = "1"
 
 # Diferencia que se considera ruido numérico entre dos simulaciones (mca).
 # No es un umbral normativo: solo separa "sin cambio" de "con caída".
@@ -244,6 +258,67 @@ def clasificar_nodo(
     return "sin_cambio", None
 
 
+def preparar_para_presiones(wn: Any) -> dict[str, Any]:
+    """Deja el modelo listo para un análisis de presiones: sin calidad y a lo sumo 24 h.
+
+    Devuelve lo que se cambió (va al resultado: el usuario ve que no se simuló
+    la calidad ni más allá del primer día).
+    """
+    cambios: dict[str, Any] = {}
+    calidad = str(wn.options.quality.parameter or "NONE").upper()
+    if calidad != "NONE":
+        cambios["calidad_omitida"] = calidad
+        wn.options.quality.parameter = "NONE"
+    duracion = float(wn.options.time.duration or 0)
+    if duracion > HORAS_ANALISIS * 3600:
+        cambios["duracion_modelo_h"] = round(duracion / 3600, 2)
+        wn.options.time.duration = HORAS_ANALISIS * 3600
+    return cambios
+
+
+def _huella_modelo(inp_path: str) -> str:
+    h = hashlib.sha256(VERSION_CACHE.encode())
+    with open(inp_path, "rb") as f:
+        for bloque in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloque)
+    return h.hexdigest()
+
+
+def presiones_base(wn_base: Any, inp_path: str, dir_trabajo: str) -> tuple[Any, bool]:
+    """Presiones de la red sin cierre; se reutilizan mientras el modelo no cambie.
+
+    La clave es la huella SHA-256 del ``.inp`` (la copia de ``red_activa.inp``
+    que hace la tarea): un modelo promovido nuevo tiene otra huella y se vuelve
+    a simular. Se guarda un ``.npz`` sin objetos de Python (``allow_pickle``
+    desactivado). Devuelve (DataFrame tiempo × nodo, si salió de la caché).
+    """
+    import numpy as np
+    import pandas as pd
+    from wntr.sim import EpanetSimulator
+
+    ruta = os.path.join(DIR_CACHE_BASE, f"{_huella_modelo(inp_path)}.npz")
+    if os.path.exists(ruta):
+        try:
+            with np.load(ruta, allow_pickle=False) as z:
+                return pd.DataFrame(z["valores"], index=z["tiempos"], columns=z["nodos"].astype(str)), True
+        except Exception:
+            logger.warning("Caché de la simulación base ilegible (%s); se vuelve a simular", ruta, exc_info=True)
+    p = EpanetSimulator(wn_base).run_sim(file_prefix=os.path.join(dir_trabajo, "base")).node["pressure"]
+    try:
+        os.makedirs(DIR_CACHE_BASE, exist_ok=True)
+        temporal = f"{ruta}.{os.getpid()}.tmp.npz"
+        np.savez(
+            temporal,
+            valores=p.to_numpy(dtype=float),
+            tiempos=np.asarray(p.index, dtype=float),
+            nodos=np.asarray([str(c) for c in p.columns]),
+        )
+        os.replace(temporal, ruta)
+    except OSError:
+        logger.warning("No se pudo guardar la caché de la simulación base en %s", DIR_CACHE_BASE, exc_info=True)
+    return p, False
+
+
 def analizar_cierre(
     inp_path: str, tuberia_id: str, presion_minima: float | None, dir_trabajo: str, caida_umbral: float | None = None
 ) -> dict[str, Any]:
@@ -265,17 +340,23 @@ def analizar_cierre(
 
     wn_base = WaterNetworkModel(inp_path)
     aislamiento = buscar_aislamiento(wn_base, tuberia_id)
+    ajustes = preparar_para_presiones(wn_base)
 
     wn_cierre = WaterNetworkModel(inp_path)
+    preparar_para_presiones(wn_cierre)
     for elem in aislamiento["elementos_cerrados"]:
         tipo = {"tuberia": "cerrar_tuberia", "valvula": "cerrar_valvula", "bomba": "cerrar_bomba"}[elem["tipo"]]
         _aplicar_modificacion(wn_cierre, tipo, elem["id"], {})
     ids_cerrados = [e["id"] for e in aislamiento["elementos_cerrados"]]
     sin_fuente = nodos_sin_fuente(wn_cierre, ids_cerrados)
 
-    res_base = EpanetSimulator(wn_base).run_sim(file_prefix=os.path.join(dir_trabajo, "base"))
+    import time
+
+    t0 = time.perf_counter()
+    p_base, base_reutilizada = presiones_base(wn_base, inp_path, dir_trabajo)
+    t_base = time.perf_counter() - t0
     res_cierre = EpanetSimulator(wn_cierre).run_sim(file_prefix=os.path.join(dir_trabajo, "cierre"))
-    p_base = res_base.node["pressure"]
+    t_cierre = time.perf_counter() - t0 - t_base
     p_cierre = res_cierre.node["pressure"].reindex(index=p_base.index, columns=p_base.columns)
 
     delta = p_cierre - p_base
@@ -354,6 +435,12 @@ def analizar_cierre(
             "modelo_demanda": wn_base.options.hydraulic.demand_model,
             "duracion_h": _r(float(horas[-1]) if len(horas) else 0.0),
             "pasos": int(len(horas)),
+            # Paso 0A de F27: solo presiones del primer día; la base se reutiliza por versión del modelo
+            "calidad_omitida": ajustes.get("calidad_omitida"),
+            "duracion_modelo_h": ajustes.get("duracion_modelo_h"),
+            "base_reutilizada": base_reutilizada,
+            "segundos_base": round(t_base, 2),
+            "segundos_cierre": round(t_cierre, 2),
         },
         "nodos": nodos,
     }
