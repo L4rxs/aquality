@@ -47,6 +47,15 @@ ENLACE_VISITA_USADO = "enlace_visita_usado"
 ENLACE_VISITA_RECHAZADO = "enlace_visita_rechazado"
 # Paso 0 de F10a: la hoja del plan se reimprime con el enlace vigente
 ENLACE_VISITA_REIMPRESO = "enlace_visita_reimpreso"
+# F27: perfil profesional, firma electrónica y aval de reglas (sin datos personales en el detalle)
+PERFIL_GUARDADO = "perfil_profesional_guardado"
+PERFIL_VALIDADO = "perfil_profesional_validado"
+PERFIL_RECHAZADO = "perfil_profesional_rechazado"
+DOCUMENTO_FIRMADO = "documento_firmado"
+DOCUMENTO_FIRMA_FALLIDA = "documento_firma_fallida"
+DOCUMENTO_ANULADO = "documento_anulado"
+DOCUMENTO_MODIFICACION_RECHAZADA = "documento_modificacion_rechazada"
+REGLAS_AVALADAS = "reglas_avaladas"
 
 
 def ip_de(request: Request | None) -> str | None:

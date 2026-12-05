@@ -62,7 +62,8 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
   const requireNetwork = requireProp || RUTAS_CON_RED.includes(pathname);
   // "Accesos" (bloqueos de login, F6) solo se ofrece al admin; el backend lo exige igual
   const { data: usuario } = useUsuarioActual();
-  const modulos = usuario?.rol_nombre === "admin" ? [...MODULES, { path: "/accesos", name: "Accesos" }] : MODULES;
+  const firma = usuario?.rol_nombre === "admin" || usuario?.rol_nombre === "ingeniero" ? [{ path: "/firma", name: "Firma" }] : [];
+  const modulos = [...MODULES, ...firma, ...(usuario?.rol_nombre === "admin" ? [{ path: "/accesos", name: "Accesos" }] : [])];
   const router = useRouter();
   const idAvisoDemo = useId();
 

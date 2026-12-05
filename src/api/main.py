@@ -29,6 +29,7 @@ from api.routers.calidad import router as calidad_router  # Fase 6B
 from api.routers.campo import router as campo_router  # Semana 2
 from api.routers.ia import router as ia_router  # F5: estado de la IA por red
 from api.routers.overview import router as overview_router
+from api.routers.perfil_profesional import router as perfil_profesional_router  # F27
 from api.routers.red import router as red_router
 from api.routers.redes import router as redes_router
 from api.routers.reportes import router as reportes_router  # Fase 6C
@@ -104,6 +105,7 @@ app.include_router(kpis.router)
 app.include_router(red_router, prefix="/api/v1")
 app.include_router(alertas_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
+app.include_router(perfil_profesional_router, prefix="/api/v1")  # F27: perfil profesional
 app.include_router(calibration_router, prefix="/api/v1")  # Fase 3A
 app.include_router(scenarios_router, prefix="/api/v1")  # Fase 4A
 app.include_router(balance_router)  # Fase 6A (prefix ya definido en router)
