@@ -18,7 +18,7 @@ Un respaldo es **un solo archivo** `aquality_AAAAMMDDTHHMMSSZ.tar.age` (cifrado 
 | Archivo | Contenido |
 |---|---|
 | `db.dump` | `pg_dump -Fc` de la base completa: redes, nodos, simulaciones, calibraciones, auditorías, reportes, usuarios, `bitacora_accesos`, `tareas_async` y `alembic_version` (desde F9; antes, `migraciones_sql`) |
-| `archivos.tar.gz` | Volúmenes `epanet_modelos` (`red_activa.inp` aprobados), `epanet_calibrados` (candidatos y copias de aprobación), `epanet_auditoria` (`.inp` auditados y dictámenes PDF) y `reportes_pdf` |
+| `archivos.tar.gz` | Volúmenes `epanet_modelos` (`red_activa.inp` aprobados), `epanet_calibrados` (candidatos y copias de aprobación), `epanet_auditoria` (`.inp` auditados, dictámenes PDF y, desde F27, `perfiles/` con el certificado de vigencia y la firma escaneada de cada ingeniero, y `firmados/` con los PDF firmados) y `reportes_pdf` |
 | `manifiesto.json` | Lo que la restauración debe reproducir: cada dictamen con su huella y el SHA-256 del PDF, cada reporte con su SHA-256, el SHA-256 de cada archivo, la revisión de Alembic (`alembic_version`, desde F9) y, en bases de antes de F9, los archivos SQL legados aplicados (`migraciones`), conteos por tabla y las tareas abiertas en ese momento |
 | `SHA256SUMS` | De los tres anteriores |
 
@@ -272,6 +272,16 @@ Desde F8 (revisión de Alembic `0005_particionado_mensual`, [ADR 0013](../adr/00
 - Un respaldo hecho con F8 **no** se restaura en una instalación anterior a F8 (`restore.sh` lo rechaza: el respaldo trae una revisión de Alembic que ese código no conoce).
 - **Retención:** si se configuran `RETENCION_*_MESES` (por defecto solo la telemetría cruda, 1 mes), la tarea diaria y el `init` borran particiones completas; lo borrado solo vuelve restaurando un respaldo anterior. Ojo: el `init` la aplica en el primer arranque después de convertir o restaurar, así que la telemetría cruda de hace más de un mes completo desaparece en ese momento (ya antes de F8 la tarea `limpiar_telemetria_raw` borraba la de más de 7 días: lo agregado queda en `telemetria_promedios`). Por defecto no se borra nada de `resultados_simulacion` ni de `mediciones_campo`, que siguen creciendo con el tamaño del respaldo.
 
+### 5.8 Perfiles profesionales y documentos firmados (desde F27)
+
+Desde F27 (revisiones `0008_cotejo_texto_literal` a `0011_aval_reglas`, [ADR 0014](../adr/0014-firma-electronica-y-preparacion-pades.md)) la base tiene `perfiles_profesionales`, `documentos_firmados` y `avales_reglas`, y el volumen `epanet_auditoria` guarda `perfiles/<usuario>/` (certificado de vigencia y firma escaneada) y `firmados/` (PDF firmados). El procedimiento **no cambia**: `pg_dump` lleva las tablas y `archivos.tar.gz` el volumen, con el SHA-256 de cada archivo en el manifiesto.
+
+- **Datos personales (Ley 1581 de 2012):** el respaldo lleva nombre, matrícula, certificado y firma escaneada de los ingenieros. Por eso va cifrado con age y su clave privada no se guarda en el servidor (sección 3); quien custodia los respaldos custodia esos datos con la misma finalidad declarada en el perfil. Borrar un perfil no lo borra de los respaldos anteriores: se va con la retención.
+- **Inmutabilidad:** `pg_restore` recrea los disparadores `documentos_firmados_inmutable` y `avales_reglas_inmutable` con el resto del esquema; un documento firmado restaurado sigue sin poder modificarse.
+- **PDF firmado alterado o ausente:** si el SHA-256 de un PDF firmado no coincide, `GET /firmas/{id}/pdf` responde 409 y no lo sirve; la verificación pública por la huella de la firma sigue diciendo quién firmó, pero el PDF debe recuperarse de otro respaldo.
+- **Actualizar una instalación anterior a F27** (F8 o posterior): respaldo → código F27 → `up -d`; el `init` aplica 0006 → 0011. Los dictámenes y reportes emitidos antes **no tienen documento firmable**: siguen verificándose por su huella (la verificación pública dice `estado_firma: sin_documento_firmable`) y para firmarlos se vuelve a ejecutar la auditoría, que emite un dictamen nuevo "pendiente de firma". Ninguna regla queda avalada: los dictámenes nuevos dicen "REGLAS SIN AVAL PROFESIONAL" hasta que un ingeniero validado avale la versión vigente.
+- **Respaldo anterior a F27:** se restaura en una instalación F27 y el `init` lleva la base de 0005 a 0011, igual que arriba.
+
 ---
 
 ## 6. Simulacro mensual (y en CI)
@@ -327,6 +337,12 @@ Probado en F8 con Docker real (imágenes construidas localmente): instalación d
 
 Probado en F27 (paso 0A) con Docker real, a partir de la verificación del usuario en su PC: un volumen de `redis:7-alpine` (Redis 7.4.12, RDB v12) hace que Valkey 9.0.8 se detenga con `Can't handle RDB format version 12`; con el compose corregido (`-p prueba`, mismo nombre de proyecto, el volumen viejo presente) Valkey 9.0.8 arranca en `valkey_data`, conserva datos entre reinicios y el volumen viejo queda sin tocar. Grafana: un volumen creado por Grafana 10.2.0 con el aprovisionamiento anterior a F10a hace que Grafana 12.4.16 se detenga con `data source with the same uid already exists`; con `deleteDatasources` arranca sobre ese mismo volumen con las tres fuentes actuales (uid `PBFA97CFB590B2093`) y los 5 tableros, vuelve a arrancar sin error y también arranca con un volumen vacío. Probado con el `docker-compose.prod.yml` real (servicios `redis` y `grafana`).
 
+Probado en F27 (cierre, bloque 5), sin las imágenes de producción (ver abajo): una **instalación de F8** creada con el código de F8 (`401fc24`, en un *worktree* aparte) y su `init` completo sobre PostgreSQL 18.6 + PostGIS 3.6 (contenedor `postgis/postgis:18-3.6`) en una base nueva: 4 redes importadas y simuladas (77 nodos, 1 848 resultados), 3 auditorías con su dictamen PDF y 1 reporte semanal, hechos con la API de F8. Respaldo anterior a F27 (`pg_dump -Fc` de PostgreSQL 18 y los archivos, con `SHA256SUMS`). Después:
+- **actualización en sitio** con el `init` de F27 (`--solo-esquema`): 0005 → 0011 en una transacción, mismos conteos (auditorías, proyectos, reportes, resultados, nodos, usuarios), los 3 dictámenes anteriores se verifican por su huella con el mismo SHA-256 del PDF en disco (`sin_documento_firmable`), y sobre esa base un perfil ficticio validado firma un dictamen nuevo cuya verificación muestra la matrícula;
+- **restauración** de ese respaldo en una base y una carpeta nuevas: sumas verificadas, `pg_restore`, el `init` aplica 0005 → 0011 y la misma verificación pasa.
+
+**No se corrió en F27:** la actualización y la restauración con el `docker-compose.prod.yml` y las imágenes de F8 y F27 construidas localmente (`restore.sh`, Caddy y humo). Lo que se probó es la migración de la base con datos y los archivos con el código de cada versión; el compose de producción con el código de F27 (volúmenes nuevos, humo, respaldo, simulacro y restauración en sitio) lo corre el CI.
+
 **Pendiente:** PostgreSQL gestionado real (Amazon RDS, Azure Flexible Server) con las tablas particionadas; un bucket S3 real, un MinIO real y Object Lock; un servidor nuevo con dominio real (sección 5.2); y el job de CI en GitHub, que solo corre en PR o en `main`.
 
 ---
@@ -335,6 +351,7 @@ Probado en F27 (paso 0A) con Docker real, a partir de la verificación del usuar
 
 | Fecha | Versión | Cambios |
 |---|---|---|
+| 2026-12-05 | F27 | Sección 5.8: perfiles profesionales, documentos firmados y aval de reglas en el respaldo (datos personales cifrados), dictámenes anteriores sin documento firmable; actualización desde F8 con datos y restauración de un respaldo anterior a F27 probadas a nivel de base y archivos (sección 8). |
 | 2026-12-05 | F27 (paso 0A) | Sección 5.6 corregida: Valkey en un volumen nuevo (`valkey_data`), porque Valkey 9 no lee el volumen de Redis 7.4, y aprovisionamiento de Grafana idempotente (`deleteDatasources`) para Grafana 12 sobre el volumen de Grafana 10. Probado con volúmenes reales de las versiones anteriores. |
 | 2026-12-04 | F8 | Tablas de series particionadas por mes: los respaldos no cambian; un respaldo anterior a F8 se restaura y el `init` convierte las tablas con sus datos (sección 5.7). |
 | 2026-12-04 | F26 | PostgreSQL 18 + PostGIS 3.6 en un volumen nuevo (`postgres18_data`) y Valkey 9 como broker: procedimiento de actualización desde PostgreSQL 15 (sección 5.6), probado con Docker. |

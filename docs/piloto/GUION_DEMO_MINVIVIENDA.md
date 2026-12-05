@@ -11,6 +11,7 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 | 3 | Plan de visita desde la oficina y lectura de manómetro → N3 | `/visitas` → `/campo` | 8 min |
 | 4 | Calibración protegida por aprobación | `/calibracion` | 4 min |
 | 5 | Auditoría normativa de un diseño nuevo | `/auditoria` | 8 min |
+| 5b | Firma del dictamen por el ingeniero y aval de reglas | `/firma` | 5 min |
 | 6 | Reporte regulatorio | `/reportes` | 4 min |
 | 7 | Proyecto rechazado y verificación del dictamen | `/auditoria` + QR | 4 min |
 | 8 | Prueba de honestidad: motor caído | cualquier vista | 3 min |
@@ -30,6 +31,7 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 
 - [ ] Una cuenta con rol `ingeniero` para conducir la demo.
 - [ ] Una cuenta con rol `admin` para el paso 1.
+- [ ] **Firma (paso 5b):** el perfil profesional del ingeniero que conduce la demo, cargado en `/firma` (matrícula, certificado de vigencia vigente y firma escaneada) y **validado por el `admin`** con anticipación. En una demo con datos ficticios, la matrícula y el certificado deben decir que son de prueba. Si se quiere mostrar el aval, dejarlo para hacerlo en vivo (paso 5b); si no, avalar la versión vigente de las reglas antes de la reunión.
 
 **Archivos en el portátil** (copiar de `epanet/ejemplos/`):
 
@@ -133,11 +135,25 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
 6. Abrir **Reglas normativas** y mostrar que cada umbral tiene su **tipo de fuente** (normativa con artículo, o criterio técnico u operativo con su justificación), versión y estado. Solo una regla normativa puede rechazar; los criterios solo producen observaciones. Las reglas normativas indican si su cifra ya se cotejó con el texto literal de la norma. Los editan solo los roles admin e ingeniero, y cada cambio sube la versión.
 7. Pulsar **Descargar dictamen técnico (PDF)** y recorrerlo:
    - encabezado y datos del proyecto;
+   - si las reglas no tienen aval, el recuadro **▲ REGLAS SIN AVAL PROFESIONAL** debajo del veredicto;
    - tabla de reglas aplicadas;
    - resumen por escenario y veredicto;
-   - huella SHA-256 y código QR.
+   - huella SHA-256 y código QR;
+   - al final, el recuadro **▲ PENDIENTE DE FIRMA** con el texto de responsabilidad: el dictamen no tiene validez técnica hasta que lo firme el ingeniero (paso 5b).
 
 **Mensaje:** el proyecto se audita **aislado**. Nunca toca la red operativa ni `epanet/modelos/`. Una ampliación se acopla a una copia en memoria solo para simular.
+
+## Paso 5b — Firma del dictamen por el ingeniero y aval de reglas en `/firma` (5 min)
+
+1. En la tarjeta del resultado, el estado del dictamen dice **Pendiente de firma**; pulsar **Ir a firmar** (o **Firma** en la barra).
+2. Mostrar el texto que la plataforma presenta siempre: *"Los cálculos los realiza Aquality con base en el modelo cargado y las reglas configuradas. La responsabilidad técnica del dictamen corresponde al ingeniero que lo firma con su matrícula profesional."*
+3. **Perfil profesional:** estado **Validado** por el administrador, matrícula, vencimiento del certificado (aviso si vence en menos de 30 días) y la finalidad del tratamiento de los datos (Ley 1581). Un perfil sin validar o con el certificado vencido no puede firmar.
+4. **Aval del conjunto de reglas** (opcional en vivo): marcar la declaración, escribir la contraseña y **Avalar versión R-…**. Explicar que el aval es de una versión: si alguien cambia una regla, la versión cambia y los dictámenes nuevos vuelven a decir "reglas sin aval profesional". El panel **Reglas normativas** de `/auditoria` muestra el aval.
+5. **Firmar:** en el documento pendiente, descargar el PDF para revisarlo, marcar la **declaración de responsabilidad**, escribir la contraseña (reautenticación; una contraseña equivocada no firma, y tras 5 intentos se bloquea 15 min) y **Firmar documento**. El estado pasa a **Firmado** con la huella de la firma.
+6. Descargar el PDF firmado: bloque con nombre, profesión, matrícula, firma escaneada, fecha y hora, versión de las reglas y su aval, huella SHA-256 de la firma y **QR**. Escanear el QR: la verificación pública muestra **quién firmó y con qué matrícula**.
+7. **Inmutable:** un documento firmado no se edita. Para corregirlo, **Anular y reemplazar** con motivo: el anulado queda en el historial (su QR dice que fue anulado y por cuál se reemplazó) y el reemplazo nace pendiente de firma. Todo queda en la bitácora de accesos.
+
+**Mensaje:** la plataforma calcula; la responsabilidad técnica es del ingeniero que firma con su matrícula. La firma es electrónica (Ley 527 de 1999, Decreto 2364 de 2012); la firma digital con certificado de una entidad acreditada por el ONAC está prevista sin cambiar el flujo.
 
 ## Paso 6 — Reporte regulatorio en `/reportes` (4 min)
 
@@ -146,7 +162,8 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
 3. Mostrar la tarjeta del reporte:
    - IANC y cloro residual con su número de registros;
    - si no hubo balance o calidad en el periodo, aparece **"Sin datos en el periodo"**, nunca un 0 %;
-   - estado **Bloqueado (inmutable)** y su SHA-256.
+   - estado **Bloqueado (inmutable)** y su SHA-256;
+   - estado de firma **Pendiente de firma**: se firma en `/firma` igual que el dictamen (paso 5b); el bloque "Elaboró / Revisó" del PDF es ahora el bloque de firma.
 4. Descargar el PDF: la descarga se verifica contra la huella registrada. Si el archivo se hubiera alterado en el servidor, no se entrega.
 
 ## Paso 7 — Proyecto rechazado y verificación del dictamen (4 min)
@@ -156,7 +173,7 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
    - **T4** (■ incumple, normativa): diámetro 50 mm, menor que el mínimo de 75 mm en zona urbana (Art. 63);
    - **J4** (▲ observación, criterio técnico): con 5 L/s de incendio, la presión residual es negativa (< 10 mca). Desde F27 no rechaza: la norma no fija la presión residual en incendio.
 3. En el mapa de hallazgos, filtrar por **■ Incumple** y hacer clic en el hallazgo: el mapa vuela al elemento y muestra el artículo.
-4. Escanear el QR del dictamen con un celular: abre la verificación pública de la huella, que muestra proyecto, veredicto, fecha y SHA-256 del PDF. Así cualquier tercero confirma que el documento no fue alterado.
+4. Escanear el QR del dictamen con un celular: abre la verificación pública de la huella, que muestra proyecto, veredicto, fecha, SHA-256 del PDF y el **estado de firma**. Así cualquier tercero confirma que el documento no fue alterado. En un dictamen firmado (paso 5b) el QR muestra además quién firmó y con qué matrícula.
 
 ## Paso 8 — Prueba de honestidad: motor caído (3 min)
 
