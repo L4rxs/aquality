@@ -105,6 +105,8 @@ ok "tesela por red (red=$red_id, v=$red_v): $bytes bytes"
 # ── 4. Auditoría del diseño nuevo de ejemplo ──────────────────
 pid=$("${CURL[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/auditoria/proyectos" \
   -F "nombre=Humo F1 $(date +%Y%m%d-%H%M%S)" -F "tipo=diseno_nuevo" -F "poblacion_diseno=2900" \
+  -F "zona=urbana" -F "tipo_zona=residencial_unifamiliar" \
+  -F "dotacion_neta=120" -F "altitud_msnm=15" -F "k1=1.3" -F "k2=1.6" -F "perdidas_pct=20" \
   -F "file=@$INP;type=text/plain" | json 'd["id"]') || falla "no se pudo crear el proyecto de auditoría"
 lanzada=$("${CURL[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/auditoria/proyectos/$pid/ejecutar") \
   || falla "no se pudo lanzar la auditoría"
@@ -118,8 +120,9 @@ for _ in $(seq 1 "$ESPERA_S"); do
   if [[ "$est" == "completado" || "$est" == "error" ]]; then
     veredicto=$(echo "$r" | json 'd.get("veredicto") or d.get("error")')
     # Sin hallazgos ni reglas sin evaluar; "con observaciones" solo se admite si
-    # la única causa son reglas pendientes de confirmar (HIDRANTE_DIST_MAX entra
-    # pendiente en F26 hasta que el ingeniero la confirme).
+    # la única causa son reglas pendientes de confirmar (desde F27, las de valores
+    # declarados: dotación, K1, K2 y pérdidas, hasta cotejar el texto literal).
+    # El proyecto declara zona, tipo de zona y esos valores, como el formulario.
     limpio=$(echo "$r" | json 'int(not d.get("hallazgos") and not d["resumen"]["reglas_no_evaluadas"]
       and (d["veredicto"] == "APROBADO" or (d["veredicto"] == "APROBADO_CON_OBSERVACIONES"
       and bool(d["resumen"]["reglas_pendientes"]))))' 2>/dev/null || echo 0)

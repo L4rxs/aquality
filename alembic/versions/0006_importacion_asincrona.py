@@ -140,6 +140,16 @@ def upgrade() -> None:
             "ON sectores_hidraulicos (municipio_id, codigo) WHERE codigo IS NOT NULL"
         )
     )
+    # Los sectores salen del modelo (como nodos y tuberías): al borrar la red se
+    # borran con ella. Antes la clave foránea no lo permitía y la red quedaba.
+    op.execute(
+        text("""
+        ALTER TABLE sectores_hidraulicos
+            DROP CONSTRAINT IF EXISTS sectores_hidraulicos_municipio_id_fkey,
+            ADD CONSTRAINT sectores_hidraulicos_municipio_id_fkey
+                FOREIGN KEY (municipio_id) REFERENCES municipios(id) ON DELETE CASCADE
+    """)
+    )
     op.execute(text(FUNCION_NODOS))
     op.execute(text(FUNCION_TUBERIAS))
     for fn in ("mvt_red_nodos", "mvt_red_tuberias"):
