@@ -18,7 +18,8 @@ import {
   useSistemasCoordenadas,
   useSubirModelo,
   type Decision,
-  type Importacion,
+  type ImportacionLista,
+  type ProgresoAnalisis,
 } from "@/hooks/useImportacionRed";
 import { useMapStore } from "@/store/mapStore";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,7 +41,8 @@ const selectCls =
 export default function AnadirRedPanel() {
   const [paso, setPaso] = useState<Paso>("subir");
   const [arrastrando, setArrastrando] = useState(false);
-  const [importacion, setImportacion] = useState<Importacion | null>(null);
+  const [importacion, setImportacion] = useState<ImportacionLista | null>(null);
+  const [progreso, setProgreso] = useState<ProgresoAnalisis | null>(null);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [mensaje, setMensaje] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -63,6 +65,7 @@ export default function AnadirRedPanel() {
   const reiniciar = () => {
     setPaso("subir");
     setImportacion(null);
+    setProgreso(null);
     setDecision(null);
     setMensaje("");
     if (inputRef.current) inputRef.current.value = "";
@@ -73,7 +76,8 @@ export default function AnadirRedPanel() {
       toast.error("Formato inválido", { description: "Solo se aceptan modelos de EPANET (.inp)." });
       return;
     }
-    subir.mutate(archivo, {
+    setProgreso(null);
+    subir.mutate({ archivo, alProgresar: setProgreso }, {
       onSuccess: (imp) => {
         setImportacion(imp);
         setDecision(decisionInicial(imp.informe));
@@ -168,7 +172,12 @@ export default function AnadirRedPanel() {
               {subir.isPending ? (
                 <>
                   <div className="h-8 w-8 mb-4 animate-spin rounded-full border-2 border-steel border-t-transparent" />
-                  <p className="text-sm text-fg-muted">Analizando el archivo…</p>
+                  <p className="text-sm text-fg-muted" role="status" aria-live="polite" data-testid="progreso-analisis">
+                    {progreso ? `${progreso.mensaje}… ${progreso.porcentaje} %` : "Subiendo y poniendo en cola el análisis…"}
+                  </p>
+                  <p className="mt-2 text-xs text-fg/40">
+                    Una red grande puede tardar más de un minuto: puede seguir esperando aquí.
+                  </p>
                 </>
               ) : (
                 <>
@@ -241,6 +250,11 @@ export default function AnadirRedPanel() {
                       />
                       Red de demostración (no es el modelo del operador)
                     </label>
+                    {informe.sugerir_demostracion && (
+                      <p className="text-xs text-fg-muted" data-testid="sugerencia-demostracion">
+                        Propuesta porque el título del modelo dice “demostración”. Desmárquela si no lo es.
+                      </p>
+                    )}
                   </div>
                 </div>
               </section>

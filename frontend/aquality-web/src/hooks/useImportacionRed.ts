@@ -1,7 +1,10 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 // ──────────────────────────────────────────────────────────────────────
 // "Añadir red" en dos pasos (F25)
-//   1. POST /redes/importaciones            → informe previo (no crea la red)
+//   1. POST /redes/importaciones            → encola el informe previo (no crea la red)
+//      GET  /redes/importaciones/{id}       → progreso por etapa hasta tener el informe
+//      (paso 0A de F27: el análisis de una red de 5.000 nodos pasaba de los 30 s
+//      del cliente HTTP; ahora es asíncrono, como el resto desde F10a)
 //   2. POST /redes/importaciones/{id}/confirmar
 //        nombre, población (Art. 61), sistema de coordenadas si es ambiguo,
 //        puntos de control si son locales, y SOLO si el usuario la eligió,
@@ -70,12 +73,29 @@ export type InformePrevio = {
   };
   diagnostico: { problemas: ProblemaDiagnostico[]; bloqueantes: number; advertencias: number; componentes: number };
   simulacion_prueba: { ok: boolean; mensaje: string; segundos?: number };
+  /** Sectores declarados en [TAGS] (paso 0A de F27). */
+  sectores?: { detectados: number; codigos: string[]; nodos_sin_sector: number; criterio: string; mensaje: string };
+  /** El título dice "demostración": se propone marcar la casilla; el usuario confirma. */
+  sugerir_demostracion?: boolean;
+  segundos_analisis?: number;
   respetado: string[];
   no_soportado: Array<{ elemento: string; detalle: string; efecto: string }>;
   apto: boolean;
 };
 
-export type Importacion = { id: string; estado: string; informe: InformePrevio };
+export type ProgresoAnalisis = { etapa: string; porcentaje: number; mensaje: string };
+
+export type Importacion = {
+  id: string;
+  estado: "analizando" | "error" | "pendiente" | "confirmada" | "descartada";
+  informe: InformePrevio | null;
+  progreso?: ProgresoAnalisis | null;
+  error?: string | null;
+  error_detalle?: Record<string, unknown> | null;
+};
+
+/** Importación con su informe ya listo. */
+export type ImportacionLista = Importacion & { informe: InformePrevio };
 
 export type RedExistente = {
   id: number;
@@ -114,7 +134,7 @@ export function decisionInicial(informe: InformePrevio): Decision {
     crs: informe.coordenadas.crs_detectado ?? "",
     puntosControl: [],
     sinMapa: informe.coordenadas.estado === "sin_coordenadas",
-    esDemostracion: false,
+    esDemostracion: informe.sugerir_demostracion === true,
     reemplazarId: null,
     confirmacionTexto: "",
   };
@@ -174,16 +194,58 @@ export type ResultadoConfirmacion = {
   task_id: string;
 };
 
-/** Sube el .inp y devuelve el informe previo. */
+/** El análisis previo terminó con un archivo que no se puede leer (mensaje del servidor, en español). */
+export class AnalisisFallido extends Error {
+  constructor(message: string, public readonly detalle: Record<string, unknown> | null = null) {
+    super(message);
+    this.name = "AnalisisFallido";
+  }
+}
+
+/**
+ * Espera el informe previo (GET /redes/importaciones/{id}) con plazo acotado y
+ * tolerancia solo a errores transitorios, como las demás tareas largas.
+ */
+export async function esperarInforme(
+  id: string,
+  alProgresar: (p: ProgresoAnalisis) => void = () => {},
+  intervaloMs = 1500
+): Promise<ImportacionLista> {
+  const intentos = Math.ceil(PLAZOS_MS.informe / intervaloMs);
+  let fallosSeguidos = 0;
+  for (let i = 0; i < intentos; i++) {
+    let imp: Importacion;
+    try {
+      imp = (await apiClient.get<Importacion>(`/redes/importaciones/${encodeURIComponent(id)}`)).data;
+      fallosSeguidos = 0;
+    } catch (err) {
+      if (esErrorTransitorio(err) && ++fallosSeguidos <= REINTENTOS_TRANSITORIOS) {
+        await new Promise((r) => setTimeout(r, intervaloMs));
+        continue;
+      }
+      throw new Error(describirErrorEspera(err));
+    }
+    if (imp.progreso) alProgresar(imp.progreso);
+    if (imp.estado === "pendiente" && imp.informe) return imp as ImportacionLista;
+    if (imp.estado === "error") {
+      throw new AnalisisFallido(imp.error || "El archivo no se pudo analizar.", imp.error_detalle ?? null);
+    }
+    if (imp.estado !== "analizando") throw new AnalisisFallido(`La importación ya está ${imp.estado}.`);
+    await new Promise((r) => setTimeout(r, intervaloMs));
+  }
+  throw new EsperaVencida(PLAZOS_MS.informe);
+}
+
+/** Sube el .inp y espera su informe previo (asíncrono). */
 export function useSubirModelo() {
-  return useMutation<Importacion, unknown, File>({
-    mutationFn: async (archivo) => {
+  return useMutation<ImportacionLista, unknown, { archivo: File; alProgresar?: (p: ProgresoAnalisis) => void }>({
+    mutationFn: async ({ archivo, alProgresar }) => {
       const form = new FormData();
       form.append("file", archivo);
       const { data } = await apiClient.post<Importacion>("/redes/importaciones", form, {
         headers: { "Content-Type": "multipart/form-data" },
       });
-      return data;
+      return esperarInforme(data.id, alProgresar);
     },
   });
 }

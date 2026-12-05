@@ -27,6 +27,7 @@ export const PLAZOS_MS = {
   reporte: 11 * 60_000,
   visita: 7 * 60_000,
   red: 11 * 60_000,
+  informe: 11 * 60_000,
 } as const;
 
 /** Error que indica que la espera superó su plazo sin que la tarea terminara. */

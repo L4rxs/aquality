@@ -25,14 +25,18 @@ ROLES_ALTA = ["admin", "ingeniero"]
 
 
 @router.post(
-    "/importaciones", status_code=201, response_model=None, summary="Sube un .inp y devuelve el informe previo"
+    "/importaciones",
+    status_code=202,
+    response_model=None,
+    summary="Sube un .inp y encola su informe previo",
 )
 async def subir_modelo(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: dict[str, Any] = Depends(require_role(ROLES_ALTA)),
 ) -> dict[str, Any]:
-    """Analiza el archivo (codificación, unidades, coordenadas, diagnóstico). No crea ninguna red."""
+    """Guarda el archivo y encola el informe previo (codificación, unidades, coordenadas, diagnóstico,
+    simulación de prueba). No crea ninguna red; el avance se sigue con ``GET /importaciones/{id}``."""
     contenido = await file.read()
     return redes_alta.crear_importacion(db, contenido, file.filename or "", current_user.get("id"))
 
@@ -43,7 +47,7 @@ def ver_importacion(
     db: Session = Depends(get_db),
     current_user: dict[str, Any] = Depends(require_role(ROLES_ALTA)),
 ) -> dict[str, Any]:
-    """Estado e informe previo."""
+    """Estado (``analizando``, ``error``, ``pendiente``…), progreso por etapa e informe previo."""
     return redes_alta.obtener_importacion(db, importacion_id)
 
 

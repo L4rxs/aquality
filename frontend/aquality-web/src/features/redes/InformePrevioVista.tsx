@@ -63,6 +63,14 @@ export default function InformePrevioVista({ informe }: { informe: InformePrevio
                 .join(" · ")}
             />
           )}
+          <Fila
+            etiqueta="Sectores ([TAGS])"
+            valor={
+              <span data-testid="sectores-detectados" title={informe.sectores?.criterio}>
+                {informe.sectores ? (informe.sectores.detectados > 0 ? `${informe.sectores.detectados} · ${informe.sectores.codigos.slice(0, 8).join(", ")}` : "No declara") : "Sin datos"}
+              </span>
+            }
+          />
         </div>
       </section>
 

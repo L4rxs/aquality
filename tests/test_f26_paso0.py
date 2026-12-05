@@ -243,8 +243,15 @@ class TestIngesta:
             headers=_auth(admin_token),
             files={"file": ("p.inp", texto.encode(), "text/plain")},
         )
-        assert r.status_code == 422, r.text
-        assert r.json()["identificadores_largos"][0]["id"] == largo
+        # Paso 0A de F27: el análisis es asíncrono; el motivo queda en la importación.
+        assert r.status_code == 202, r.text
+        from api.tasks.redes_tasks import analizar_importacion
+
+        imp_id = r.json()["id"]
+        assert analizar_importacion.apply(kwargs={"importacion_id": imp_id}).successful()
+        imp = client.get(f"/api/v1/redes/importaciones/{imp_id}", headers=_auth(admin_token)).json()
+        assert imp["estado"] == "error" and imp["error_detalle"]["http_status"] == 422
+        assert imp["error_detalle"]["identificadores_largos"][0]["id"] == largo
 
     def test_31_caracteres_se_admiten(self):
         texto = EJEMPLO.read_text().replace("J5", "N" * 31)

@@ -60,6 +60,7 @@ class NodoModelo:
     calidad_entrada: float
     x: float | None
     y: float | None
+    sector: str | None = None  # etiqueta de sector de [TAGS] (paso 0A de F27)
 
 
 @dataclass(frozen=True)
@@ -177,7 +178,9 @@ def _punto(
     return x, y
 
 
-def _nodo(wn: Any, nombre: str, transformar: Transformar | None, tiene_coord: bool) -> NodoModelo:
+def _nodo(
+    wn: Any, nombre: str, transformar: Transformar | None, tiene_coord: bool, sector: str | None = None
+) -> NodoModelo:
     nodo = wn.get_node(nombre)
     tipo = type(nodo).__name__.lower()
     if tipo not in ("junction", "reservoir", "tank"):
@@ -193,6 +196,7 @@ def _nodo(wn: Any, nombre: str, transformar: Transformar | None, tiene_coord: bo
         calidad_entrada=float(getattr(nodo, "initial_quality", 1.0) or 1.0),
         x=x,
         y=y,
+        sector=sector,
     )
 
 
@@ -246,6 +250,7 @@ def modelo_desde_wntr(
     wn: Any,
     transformar: Transformar | None = None,
     con_coordenadas: set[str] | None = None,
+    sectores: dict[str, str] | None = None,
 ) -> ModeloRed:
     """
     Convierte un modelo WNTR en `ModeloRed` con coordenadas WGS84.
@@ -254,15 +259,18 @@ def modelo_desde_wntr(
     (red sin coordenadas) ningún elemento tiene geometría. ``con_coordenadas``
     son los nodos que tienen fila en ``[COORDINATES]`` (``None``: todos). Un
     elemento que no se puede leer se omite, se registra en el log y se cuenta
-    en ``omitidos``.
+    en ``omitidos``. ``sectores`` asigna a cada nudo su sector de ``[TAGS]``.
     """
+    sectores = sectores or {}
     if transformar is None and con_coordenadas is None:
         transformar = lambda x, y: (x, y)  # noqa: E731 - compatibilidad: coordenadas tal cual (WGS84)
     modelo = ModeloRed(estadisticas=get_network_stats(wn))
     factor_rug = _FACTOR_RUGOSIDAD.get(str(wn.options.hydraulic.headloss).upper(), 1.0)
     for nombre in list(wn.junction_name_list) + list(wn.reservoir_name_list) + list(wn.tank_name_list):
         try:
-            nodo = _nodo(wn, nombre, transformar, con_coordenadas is None or nombre in con_coordenadas)
+            nodo = _nodo(
+                wn, nombre, transformar, con_coordenadas is None or nombre in con_coordenadas, sectores.get(nombre)
+            )
         except Exception as e:
             logger.error(f"Error leyendo nodo '{nombre}': {e}", exc_info=True)
             modelo.omitidos["nodos"] += 1
@@ -298,6 +306,7 @@ def leer_modelo(inp_path: str | Path, georreferencia: dict[str, Any] | None = No
     from api.services.ingesta.crs import coordenadas_utiles, transformador
     from api.services.ingesta.lector import leer_inp
     from api.services.ingesta.secciones import ids_con_coordenadas
+    from api.services.ingesta.sectores import sectores_de_tags
 
     leido = leer_inp(Path(inp_path).read_bytes())
     transformar = transformador(georreferencia)
@@ -307,7 +316,7 @@ def leer_modelo(inp_path: str | Path, georreferencia: dict[str, Any] | None = No
     puntos = [tuple(leido.wn.get_node(n).coordinates) for n in con_coord if n in nombres]
     if not coordenadas_utiles(puntos):
         transformar = None
-    return modelo_desde_wntr(leido.wn, transformar, con_coord)
+    return modelo_desde_wntr(leido.wn, transformar, con_coord, sectores_de_tags(leido.wn))
 
 
 # ─── Etapa 2: persistencia (COPY binario + upsert) ──────────────────────────
@@ -321,6 +330,7 @@ _COLUMNAS_NODOS = (
     ("calidad_entrada", "float8"),
     ("x", "float8"),
     ("y", "float8"),
+    ("sector", "text"),
 )
 _COLUMNAS_ENLACES = (
     ("id", "text"),
@@ -347,14 +357,17 @@ def _guardar_nodos(db: Session, municipio_id: int, modelo: ModeloRed) -> int:
         db,
         "_carga_nodos",
         _COLUMNAS_NODOS,
-        ((n.id, n.tipo, n.elevacion, n.demanda_base_lps, n.patron, n.calidad_entrada, n.x, n.y) for n in modelo.nodos),
+        (
+            (n.id, n.tipo, n.elevacion, n.demanda_base_lps, n.patron, n.calidad_entrada, n.x, n.y, n.sector)
+            for n in modelo.nodos
+        ),
     )
     db.execute(
         text("""
         INSERT INTO nodos (id, municipio_id, tipo, elevacion, demanda_base, demanda_patron,
-                           calidad_entrada, geom, activo)
+                           calidad_entrada, geom, activo, sector)
         SELECT id, :mun, tipo, elevacion, demanda_base, demanda_patron, calidad_entrada,
-               ST_Transform(ST_SetSRID(ST_MakePoint(x, y), :srid), 4326), TRUE
+               ST_Transform(ST_SetSRID(ST_MakePoint(x, y), :srid), 4326), TRUE, sector
           FROM _carga_nodos
         ON CONFLICT (municipio_id, id) DO UPDATE SET
             tipo = EXCLUDED.tipo,
@@ -362,7 +375,8 @@ def _guardar_nodos(db: Session, municipio_id: int, modelo: ModeloRed) -> int:
             demanda_base = EXCLUDED.demanda_base,
             demanda_patron = EXCLUDED.demanda_patron,
             calidad_entrada = EXCLUDED.calidad_entrada,
-            geom = EXCLUDED.geom
+            geom = EXCLUDED.geom,
+            sector = EXCLUDED.sector
     """),
         {"mun": municipio_id, "srid": modelo.srid},
     )
@@ -438,6 +452,38 @@ def _guardar_patrones(db: Session, municipio_id: int, modelo: ModeloRed) -> int:
     return len(modelo.patrones)
 
 
+def _guardar_sectores(db: Session, municipio_id: int) -> int:
+    """
+    Un polígono por sector de ``[TAGS]`` en ``sectores_hidraulicos`` (paso 0A de F27).
+
+    El polígono es la envolvente convexa de los nudos del sector con un margen
+    de 30 m (siempre un polígono, aunque el sector tenga uno o dos nudos). Los
+    sectores importados antes que ya no están en el modelo quedan inactivos.
+    """
+    db.execute(
+        text("UPDATE sectores_hidraulicos SET activo = FALSE WHERE municipio_id = :mun AND origen = 'modelo'"),
+        {"mun": municipio_id},
+    )
+    filas = db.execute(
+        text("""
+        INSERT INTO sectores_hidraulicos (municipio_id, codigo, nombre, geom, nodos, origen, activo)
+        SELECT :mun, n.sector, n.sector,
+               CASE WHEN COUNT(n.geom) > 0
+                    THEN ST_Buffer(ST_ConvexHull(ST_Collect(n.geom))::geography, 30)::geometry
+               END,
+               COUNT(*), 'modelo', TRUE
+          FROM nodos n
+         WHERE n.municipio_id = :mun AND n.sector IS NOT NULL
+         GROUP BY n.sector
+        ON CONFLICT (municipio_id, codigo) WHERE codigo IS NOT NULL DO UPDATE SET
+            geom = EXCLUDED.geom, nodos = EXCLUDED.nodos, origen = 'modelo', activo = TRUE
+        RETURNING id
+    """),
+        {"mun": municipio_id},
+    ).fetchall()
+    return len(filas)
+
+
 def borrar_red(db: Session, municipio_id: int) -> None:
     """Borra nodos, tuberías, patrones y resultados de una red (``recreate``)."""
     for tabla in ("resultados_simulacion", "nodos", "tuberias", "patrones_demanda"):
@@ -458,6 +504,16 @@ def persistir_modelo(db: Session, municipio_id: int, modelo: ModeloRed, recreate
         "tuberias": _guardar_enlaces(db, municipio_id, modelo),
         "patrones": _guardar_patrones(db, municipio_id, modelo),
     }
+    conteo["sectores"] = _guardar_sectores(db, municipio_id)
+    # Versión nueva de las teselas de la red (paso 0A de F27): el mapa la agrega
+    # a la URL y Martin no puede devolver una tesela de la versión anterior.
+    db.execute(
+        text(
+            "UPDATE municipios SET teselas_version = substr(md5(random()::text || clock_timestamp()::text), 1, 12) "
+            "WHERE id = :mun"
+        ),
+        {"mun": municipio_id},
+    )
     # Estadísticas al día para el planificador (F25): con una red recién
     # cargada estimaba 1 fila y la consulta de alertas de una red de 3 300
     # nudos pasaba de 0,2 s a 21 s (bucle anidado). ANALYZE sí cuenta las filas

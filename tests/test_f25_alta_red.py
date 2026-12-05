@@ -97,10 +97,32 @@ def _cargar(enviada: dict[str, Any]) -> dict[str, Any]:
     return resultado.result
 
 
-def _subir(client, nombre, token):
-    r = client.post(f"{URL}/importaciones", files={"file": _archivo(nombre)}, headers=_h(token))
-    assert r.status_code == 201, r.text
+def _analizar(client, token, respuesta: dict[str, Any], enviadas: list[dict[str, Any]] | None) -> dict[str, Any]:
+    """Ejecuta en este proceso el análisis previo que encoló la subida y devuelve la importación.
+
+    Paso 0A de F27: el informe previo es asíncrono. La tarea de análisis se saca
+    de las capturadas para que las pruebas sigan viendo solo la de carga.
+    """
+    from api.tasks.redes_tasks import analizar_importacion
+
+    if enviadas is not None:
+        for i, e in enumerate(list(enviadas)):
+            if e["nombre"] == redes_alta.TAREA_ANALISIS and e["kwargs"]["importacion_id"] == respuesta["id"]:
+                enviadas.pop(i)
+                break
+    resultado = analizar_importacion.apply(kwargs={"importacion_id": respuesta["id"]}, task_id=respuesta["task_id"])
+    assert resultado.successful(), resultado.traceback
+    r = client.get(f"{URL}/importaciones/{respuesta['id']}", headers=_h(token))
+    assert r.status_code == 200, r.text
     return r.json()
+
+
+def _subir(client, nombre, token, enviadas: list[dict[str, Any]] | None = None, contenido: bytes | None = None):
+    archivo = _archivo(nombre) if contenido is None else (nombre, contenido, "application/octet-stream")
+    r = client.post(f"{URL}/importaciones", files={"file": archivo}, headers=_h(token))
+    assert r.status_code == 202, r.text
+    assert r.json()["estado"] == "analizando" and r.json()["informe"] is None
+    return _analizar(client, token, r.json(), enviadas)
 
 
 def _confirmar(client, token, imp_id, **cuerpo):
@@ -143,15 +165,55 @@ class TestInformePrevio:
         assert r.status_code == 400
         assert "inp" in r.json()["detail"]
 
-    @pytest.mark.parametrize("contenido", [b"", b"[TITLE]\nRed sin tuberias\n"])
-    def test_rechaza_archivo_vacio_o_sin_red(self, client, ingeniero_token, contenido):
+    def test_rechaza_archivo_vacio_al_subir(self, client, ingeniero_token):
         r = client.post(
             f"{URL}/importaciones",
-            files={"file": ("x.inp", contenido, "application/octet-stream")},
+            files={"file": ("x.inp", b"  \n", "application/octet-stream")},
             headers=_h(ingeniero_token),
         )
-        assert r.status_code in (400, 422)
+        assert r.status_code == 400
         assert r.headers["content-type"].startswith("application/problem+json")
+
+    def test_archivo_sin_red_termina_en_error_con_motivo(self, client, ingeniero_token, entorno):
+        """Paso 0A de F27: lo que no se puede leer se informa en el análisis asíncrono, no como 500."""
+        imp = _subir(client, "x.inp", ingeniero_token, entorno.enviadas, contenido=b"[TITLE]\nRed sin tuberias\n")
+        assert imp["estado"] == "error"
+        assert imp["informe"] is None and imp["error"]
+        assert imp["error_detalle"]["http_status"] in (400, 422)
+        assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 409
+        r = client.post(f"{URL}/importaciones/{imp['id']}/descartar", headers=_h(ingeniero_token))
+        assert r.status_code == 200
+
+    def test_analisis_asincrono_con_progreso(self, client, ingeniero_token, entorno, db):
+        """La subida responde 202 sin informe; la tarea deja el progreso por etapa y luego el informe."""
+        r = client.post(
+            f"{URL}/importaciones", files={"file": _archivo("magna_9377_cerete.inp")}, headers=_h(ingeniero_token)
+        )
+        assert r.status_code == 202
+        cuerpo = r.json()
+        assert cuerpo["task_id"] and cuerpo["status_url"].endswith(cuerpo["id"])
+        enviada = [e for e in entorno.enviadas if e["nombre"] == redes_alta.TAREA_ANALISIS]
+        assert len(enviada) == 1 and enviada[0]["task_id"] == cuerpo["task_id"]
+        en_curso = client.get(f"{URL}/importaciones/{cuerpo['id']}", headers=_h(ingeniero_token)).json()
+        assert en_curso["estado"] == "analizando" and en_curso["informe"] is None
+        assert en_curso["progreso"]["etapa"] == "en_cola"
+        assert _confirmar(client, ingeniero_token, cuerpo["id"]).status_code == 409
+        etapas: list[str] = []
+        original = redes_alta._guardar_progreso
+
+        def espiar(importacion_id, etapa, porcentaje, mensaje):
+            etapas.append(etapa)
+            original(importacion_id, etapa, porcentaje, mensaje)
+
+        import pytest as _pt
+
+        with _pt.MonkeyPatch.context() as mp:
+            mp.setattr(redes_alta, "_guardar_progreso", espiar)
+            imp = _analizar(client, ingeniero_token, cuerpo, entorno.enviadas)
+        assert etapas[:2] == ["lectura", "coordenadas"] and "simulacion" in etapas and etapas[-1] == "listo"
+        assert imp["estado"] == "pendiente" and imp["progreso"]["porcentaje"] == 100
+        assert imp["informe"]["segundos_analisis"] >= 0
+        assert imp["analizado_en"]
 
     def test_solo_admin_e_ingeniero(self, client, operador_token):
         r = client.post(
@@ -161,7 +223,7 @@ class TestInformePrevio:
 
     def test_subir_no_crea_la_red(self, client, ingeniero_token, entorno, db):
         antes = db.execute(text("SELECT count(*) FROM municipios")).scalar()
-        imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token)
+        imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token, entorno.enviadas)
         assert imp["estado"] == "pendiente"
         inf = imp["informe"]
         assert inf["coordenadas"]["estado"] == "detectado"
@@ -175,7 +237,7 @@ class TestInformePrevio:
         assert r.status_code == 200 and r.json()["informe"]["archivo"]["sha256"] == inf["archivo"]["sha256"]
 
     def test_descartar(self, client, ingeniero_token, entorno, db):
-        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token)
+        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.enviadas)
         r = client.post(f"{URL}/importaciones/{imp['id']}/descartar", headers=_h(ingeniero_token))
         assert r.status_code == 200 and r.json()["estado"] == "descartada"
         assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 409
@@ -191,13 +253,13 @@ class TestInformePrevio:
 
 class TestConfirmar:
     def test_exige_poblacion_o_confirmar_que_no_se_conoce(self, client, ingeniero_token, entorno):
-        imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token)
+        imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token, entorno.enviadas)
         r = _confirmar(client, ingeniero_token, imp["id"], poblacion=None)
         assert r.status_code == 422
         assert "población" in r.json()["detail"].lower()
 
     def test_crs_ambiguo_exige_elegir(self, client, ingeniero_token, entorno):
-        imp = _subir(client, "magna_3116_bogota_latin1.inp", ingeniero_token)
+        imp = _subir(client, "magna_3116_bogota_latin1.inp", ingeniero_token, entorno.enviadas)
         inf = imp["informe"]
         assert inf["archivo"]["codificacion"].startswith("ISO-8859-1")
         assert inf["coordenadas"]["estado"] == "ambiguo"
@@ -207,13 +269,13 @@ class TestConfirmar:
         assert r.status_code == 202, r.text
 
     def test_modelo_bloqueante_no_se_confirma(self, client, ingeniero_token, entorno):
-        imp = _subir(client, "bloqueante_sin_fuente.inp", ingeniero_token)
+        imp = _subir(client, "bloqueante_sin_fuente.inp", ingeniero_token, entorno.enviadas)
         assert imp["informe"]["apto"] is False
         assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 422
         assert entorno.enviadas == []
 
     def test_alta_completa_magna_sirgas_en_su_lugar(self, client, ingeniero_token, entorno, db):
-        imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token)
+        imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token, entorno.enviadas)
         r = _confirmar(client, ingeniero_token, imp["id"], nombre="Cereté F25 prueba", es_demostracion=True)
         assert r.status_code == 202, r.text
         res = r.json()
@@ -251,7 +313,7 @@ class TestConfirmar:
     def test_nombre_repetido_crea_otra_red_con_sufijo(self, client, ingeniero_token, entorno):
         ids = []
         for _ in range(2):
-            imp = _subir(client, "sin_coordenadas.inp", ingeniero_token)
+            imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.enviadas)
             r = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Duplicada", sin_mapa=True)
             assert r.status_code == 202, r.text
             ids.append(r.json())
@@ -260,9 +322,9 @@ class TestConfirmar:
         assert ids[0]["red_id"] != ids[1]["red_id"] and not ids[1]["reemplazo"]
 
     def test_reemplazo_solo_con_red_elegida_y_nombre_escrito(self, client, ingeniero_token, entorno):
-        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token)
+        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.enviadas)
         primera = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Reemplazo", sin_mapa=True).json()
-        imp2 = _subir(client, "magna_9377_cerete.inp", ingeniero_token)
+        imp2 = _subir(client, "magna_9377_cerete.inp", ingeniero_token, entorno.enviadas)
         mal = _confirmar(
             client,
             ingeniero_token,
@@ -287,7 +349,7 @@ class TestConfirmar:
         assert len(respaldos) == 1
 
     def test_coordenadas_locales_con_puntos_de_control(self, client, ingeniero_token, entorno, db):
-        imp = _subir(client, "coordenadas_locales.inp", ingeniero_token)
+        imp = _subir(client, "coordenadas_locales.inp", ingeniero_token, entorno.enviadas)
         assert imp["informe"]["coordenadas"]["estado"] == "locales"
         assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 422
         # N1 (100, 50) y N4 (250, 50) a 450 m reales: escala 3
@@ -310,7 +372,7 @@ class TestConfirmar:
         assert lon == pytest.approx(-75.7924, abs=5e-5) and lat == pytest.approx(8.8842, abs=5e-5)
 
     def test_sin_coordenadas_se_importa_sin_mapa(self, client, ingeniero_token, entorno, db):
-        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token)
+        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.enviadas)
         assert imp["informe"]["coordenadas"]["estado"] == "sin_coordenadas"
         r = _confirmar(client, ingeniero_token, imp["id"], poblacion=None, poblacion_desconocida=True, sin_mapa=True)
         assert r.status_code == 202, r.text
@@ -347,7 +409,7 @@ class TestOtrosEndpoints:
         assert {"id", "codigo", "nombre", "nodos", "es_demostracion"} <= set(r.json()[0])
 
     def test_editar_red(self, client, ingeniero_token, entorno):
-        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token)
+        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.enviadas)
         red = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Editar", sin_mapa=True).json()
         r = client.patch(
             f"{URL}/{red['red_id']}", json={"poblacion": 12345, "es_demostracion": True}, headers=_h(ingeniero_token)

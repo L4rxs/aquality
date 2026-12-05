@@ -2,9 +2,12 @@
 """
 "Añadir red" en dos pasos (F25), con nombres sin colisiones (alcance de F13).
 
-1. `crear_importacion`: guarda el archivo y su **informe previo**
-   (`api.services.ingesta.informe`) en ``importaciones_red``. No crea ninguna
-   red ni escribe en ``epanet/modelos``.
+1. `crear_importacion`: guarda el archivo en ``importaciones_red`` en estado
+   ``analizando`` y encola el **informe previo** (`analizar_importacion`, en la
+   tarea ``api.tasks.redes_tasks.analizar_importacion``). El análisis de una red
+   de 5.000 nodos puede pasar de 30 s (paso 0A de F27): la pantalla sigue el
+   progreso con ``GET /redes/importaciones/{id}``. No crea ninguna red ni
+   escribe en ``epanet/modelos``.
 2. `confirmar`: con la decisión del usuario (nombre, población del Art. 61,
    sistema de coordenadas o puntos de control, demostración) crea la red
    inactiva, escribe su ``red_activa.inp`` en UTF-8 y encola la carga; la tarea
@@ -45,6 +48,7 @@ logger = logging.getLogger(__name__)
 LARGO_CODIGO = 50
 MAX_BYTES = 50 * 1024 * 1024
 TAREA_CARGA = "api.tasks.redes_tasks.run_red_upload_pipeline"
+TAREA_ANALISIS = "api.tasks.redes_tasks.analizar_importacion"
 _EXTRA_TRANSLITERACION = {"ß": "ss", "æ": "ae", "ø": "o", "œ": "oe", "đ": "d", "ł": "l", "þ": "th"}
 
 
@@ -93,38 +97,133 @@ def codigo_unico(db: Session, base: str) -> str:
 
 
 def crear_importacion(db: Session, contenido: bytes, nombre_archivo: str, usuario_id: int | None) -> dict[str, Any]:
-    """Analiza el archivo y guarda la importación pendiente con su informe. No crea la red."""
+    """Guarda el archivo y encola su análisis previo. No crea la red.
+
+    Aquí solo se rechaza lo evidente (extensión, archivo vacío, tamaño); la
+    lectura, las coordenadas, el diagnóstico y la simulación de prueba corren en
+    la tarea, que deja el informe o el motivo del error en la importación.
+    """
+    from core.tareas import encolar
+
     if not (nombre_archivo or "").lower().endswith(".inp"):
         raise ErrorDeDominio(400, "Solo se aceptan archivos con extensión .inp")
-    try:
-        leido = leer_inp(contenido, MAX_BYTES)
-    except ErrorLectura as exc:
-        raise ErrorDeDominio(exc.http_status, str(exc), **exc.extra) from exc
-    informe = construir_informe(contenido, nombre_archivo, leido)
-    informe["codigo_sugerido"] = codigo_unico(db, codigo_desde_nombre(informe["nombre_sugerido"]))
+    if not contenido.strip():
+        raise ErrorDeDominio(400, "El archivo está vacío")
+    if len(contenido) > MAX_BYTES:
+        raise ErrorDeDominio(413, f"El archivo supera el máximo de {MAX_BYTES // (1024 * 1024)} MB")
     fila = db.execute(
         text("""
-        INSERT INTO importaciones_red (usuario_id, nombre_archivo, sha256, contenido, informe)
-        VALUES (:u, :n, :sha, :c, CAST(:inf AS JSONB))
+        INSERT INTO importaciones_red (usuario_id, nombre_archivo, sha256, contenido, informe, estado, progreso)
+        VALUES (:u, :n, :sha, :c, NULL, 'analizando', CAST(:prog AS JSONB))
         RETURNING id, creado_en
     """),
         {
             "u": usuario_id,
             "n": nombre_archivo[:255],
-            "sha": informe["archivo"]["sha256"],
+            "sha": sha256_bytes(contenido),
             "c": contenido,
-            "inf": json.dumps(informe, default=str),
+            "prog": json.dumps({"etapa": "en_cola", "porcentaje": 0, "mensaje": "En cola para analizar"}),
         },
     ).one()
+    importacion_id = str(fila[0])
+
+    def vincular(task_id: str) -> None:
+        db.execute(
+            text("UPDATE importaciones_red SET task_id = :t WHERE id = CAST(:i AS UUID)"),
+            {"t": task_id, "i": importacion_id},
+        )
+
+    task_id = encolar(
+        db,
+        TAREA_ANALISIS,
+        tipo="analisis_importacion",
+        referencia_id=0,  # la importación tiene UUID; va en los argumentos
+        municipio_id=None,
+        kwargs={"importacion_id": importacion_id},
+        antes_de_enviar=vincular,
+    )
+    logger.info(
+        "Importación %s: %s (%s bytes) en análisis, tarea %s", importacion_id, nombre_archivo, len(contenido), task_id
+    )
+    return {
+        "id": importacion_id,
+        "estado": "analizando",
+        "creado_en": fila[1].isoformat(),
+        "task_id": task_id,
+        "status_url": f"/api/v1/redes/importaciones/{importacion_id}",
+        "informe": None,
+    }
+
+
+def _guardar_progreso(importacion_id: str, etapa: str, porcentaje: int, mensaje: str) -> None:
+    """Progreso del análisis en su propia transacción corta (la pantalla lo lee mientras sigue)."""
+    from api.core.database import engine
+
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE importaciones_red SET progreso = CAST(:p AS JSONB) WHERE id = CAST(:i AS UUID)"),
+            {"p": json.dumps({"etapa": etapa, "porcentaje": porcentaje, "mensaje": mensaje}), "i": importacion_id},
+        )
+
+
+def analizar_importacion(db: Session, importacion_id: str) -> dict[str, Any]:
+    """Arma el informe previo de una importación en estado ``analizando`` (lo llama la tarea).
+
+    Si el archivo no se puede leer, la importación queda en ``error`` con el
+    motivo en español y sus detalles (p. ej. los identificadores largos); no se
+    lanza nada, porque es un resultado esperado del análisis, no una falla.
+    """
+    imp = _importacion(db, importacion_id)
+    if imp["estado"] != "analizando":
+        logger.info("Importación %s ya está %s: no se vuelve a analizar", importacion_id, imp["estado"])
+        return {"id": importacion_id, "estado": imp["estado"]}
+    contenido = bytes(imp["contenido"])
+
+    def progreso(etapa: str, porcentaje: int, mensaje: str) -> None:
+        _guardar_progreso(importacion_id, etapa, porcentaje, mensaje)
+
+    progreso("lectura", 5, "Leyendo el archivo (codificación, secciones y modelo)")
+    try:
+        leido = leer_inp(contenido, MAX_BYTES)
+    except ErrorLectura as exc:
+        detalle = {"mensaje": str(exc), "http_status": exc.http_status, **exc.extra}
+        db.execute(
+            text("""
+            UPDATE importaciones_red SET estado = 'error', error = :e, progreso = NULL,
+                   informe = CAST(:d AS JSONB), analizado_en = now()
+             WHERE id = CAST(:i AS UUID)
+        """),
+            {"e": str(exc), "d": json.dumps({"error_lectura": detalle}, default=str), "i": importacion_id},
+        )
+        db.commit()
+        logger.info("Importación %s no legible: %s", importacion_id, exc)
+        return {"id": importacion_id, "estado": "error", "error": str(exc)}
+    informe = construir_informe(contenido, imp["nombre_archivo"], leido, progreso=progreso)
+    informe["codigo_sugerido"] = codigo_unico(db, codigo_desde_nombre(informe["nombre_sugerido"]))
+    db.execute(
+        text("""
+        UPDATE importaciones_red SET estado = 'pendiente', informe = CAST(:inf AS JSONB),
+               progreso = CAST(:p AS JSONB), error = NULL, analizado_en = now()
+         WHERE id = CAST(:i AS UUID) AND estado = 'analizando'
+    """),
+        {
+            "inf": json.dumps(informe, default=str),
+            "p": json.dumps({"etapa": "listo", "porcentaje": 100, "mensaje": "Informe previo listo"}),
+            "i": importacion_id,
+        },
+    )
     db.commit()
-    logger.info("Importación %s: %s (%s bytes)", fila[0], nombre_archivo, len(contenido))
-    return {"id": str(fila[0]), "estado": "pendiente", "creado_en": fila[1].isoformat(), "informe": informe}
+    logger.info(
+        "Importación %s analizada en %s s (apto=%s)", importacion_id, informe["segundos_analisis"], informe["apto"]
+    )
+    return {"id": importacion_id, "estado": "pendiente", "apto": informe["apto"]}
 
 
 def _importacion(db: Session, importacion_id: str, para_actualizar: bool = False) -> dict[str, Any]:
     try:
         consulta = (
-            "SELECT id, estado, nombre_archivo, contenido, informe, red_id, decision, creado_en "
+            "SELECT id, estado, nombre_archivo, contenido, informe, red_id, decision, creado_en, "
+            "task_id, progreso, error, analizado_en "
             "FROM importaciones_red WHERE id = CAST(:i AS UUID)"
         )
         fila = db.execute(text(consulta + (" FOR UPDATE" if para_actualizar else "")), {"i": importacion_id})
@@ -147,14 +246,19 @@ def obtener_importacion(db: Session, importacion_id: str) -> dict[str, Any]:
         "creado_en": r["creado_en"].isoformat(),
         "red_id": r["red_id"],
         "decision": r["decision"],
-        "informe": r["informe"],
+        "informe": r["informe"] if r["estado"] != "error" else None,
+        "task_id": r["task_id"],
+        "progreso": r["progreso"],
+        "error": r["error"],
+        "error_detalle": (r["informe"] or {}).get("error_lectura") if r["estado"] == "error" else None,
+        "analizado_en": r["analizado_en"].isoformat() if r["analizado_en"] else None,
     }
 
 
 def descartar(db: Session, importacion_id: str) -> dict[str, Any]:
-    """Descarta una importación pendiente (no se crea nada)."""
+    """Descarta una importación pendiente, en análisis o con error (no se crea nada)."""
     r = _importacion(db, importacion_id, para_actualizar=True)
-    if r["estado"] != "pendiente":
+    if r["estado"] not in ("pendiente", "analizando", "error"):
         raise ErrorDeDominio(409, f"La importación ya está {r['estado']}")
     db.execute(
         text("UPDATE importaciones_red SET estado = 'descartada', contenido = ''::bytea WHERE id = :i"),
@@ -234,6 +338,8 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
     from core.tareas import encolar
 
     imp = _importacion(db, importacion_id, para_actualizar=True)
+    if imp["estado"] == "analizando":
+        raise ErrorDeDominio(409, "El informe previo todavía se está preparando")
     if imp["estado"] != "pendiente":
         raise ErrorDeDominio(409, f"La importación ya está {imp['estado']}")
     informe = imp["informe"]

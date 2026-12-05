@@ -13,7 +13,10 @@ inventar nada, qué se encontró y qué hará la plataforma con cada cosa:
 - coordenadas: sistema detectado, candidatos si hay ambigüedad, coordenadas
   locales o ausentes, y nodos de referencia para los puntos de control;
 - diagnóstico topológico (agregado por código, con ejemplos);
-- simulación de prueba de un instante con EPANET;
+- sectores declarados en ``[TAGS]`` (paso 0A de F27);
+- simulación de prueba con EPANET de la ventana más larga que usa la plataforma;
+- si el título dice "demostración", la sugerencia de marcar la red como tal
+  (el usuario confirma);
 - ``respetado`` y ``no_soportado``: lo que se simula tal cual y lo que se
   aparta, se ignora o se adapta, con su efecto.
 """
@@ -24,9 +27,10 @@ import hashlib
 import logging
 import math
 import os
+import re
 import tempfile
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import networkx as nx
@@ -39,12 +43,16 @@ from api.services.ingesta.secciones import (
     ids_con_coordenadas,
     lineas_de,
 )
+from api.services.ingesta.sectores import resumen_sectores
 
 logger = logging.getLogger(__name__)
 
 LIMITE_EJEMPLOS = 20
 MAX_BYTES_ID_EPANET = 31
 PASO_RESULTADOS_S = 3600
+PATRON_DEMOSTRACION = re.compile(r"\bdemostraci[oó]n\b|\bdemo\b", re.IGNORECASE)
+# Avisa el avance del análisis: (etapa, porcentaje 0–100, mensaje para el usuario)
+Progreso = Callable[[str, int, str], None]
 MODELOS_DEMANDA = {"DD": "DDA", "DDA": "DDA", "PDD": "PDA", "PDA": "PDA"}
 FORMULAS = {"H-W": "Hazen-Williams", "D-W": "Darcy-Weisbach", "C-M": "Chezy-Manning"}
 
@@ -467,16 +475,52 @@ def nombre_sugerido(leido: ModeloLeido, nombre_archivo: str) -> str:
     return base.replace("_", " ").strip()[:100] or "Red"
 
 
-def construir_informe(contenido: bytes, nombre_archivo: str, leido: ModeloLeido | None = None) -> dict[str, Any]:
-    """Lee el archivo y arma el informe previo completo (no escribe nada)."""
-    leido = leido or leer_inp(contenido)
+def sugiere_demostracion(leido: ModeloLeido) -> bool:
+    """¿El título del modelo dice "demostración" (o "demo")? Solo propone la casilla; el usuario confirma."""
+    titulo = " ".join(t for _, t in leido.seccionado.secciones.get("[TITLE]", []))
+    return bool(PATRON_DEMOSTRACION.search(titulo))
+
+
+def _sin_progreso(etapa: str, porcentaje: int, mensaje: str) -> None:
+    """Progreso por defecto: solo el log."""
+
+
+def construir_informe(
+    contenido: bytes,
+    nombre_archivo: str,
+    leido: ModeloLeido | None = None,
+    progreso: Progreso | None = None,
+) -> dict[str, Any]:
+    """Lee el archivo y arma el informe previo completo (no escribe nada).
+
+    ``progreso`` recibe cada etapa (lectura, coordenadas, diagnóstico,
+    simulación de prueba) para que la tarea asíncrona la muestre; cada etapa
+    queda además en el log con su duración.
+    """
+    avisar = progreso or _sin_progreso
+    inicio = time.perf_counter()
+
+    def etapa(nombre: str, porcentaje: int, mensaje: str) -> None:
+        logger.info(
+            "Informe previo %s: %s (%s %%, %.1f s)", nombre_archivo, nombre, porcentaje, time.perf_counter() - inicio
+        )
+        avisar(nombre, porcentaje, mensaje)
+
+    if leido is None:
+        etapa("lectura", 5, "Leyendo el archivo (codificación, secciones y modelo)")
+        leido = leer_inp(contenido)
     opciones = _opciones(leido.wn)
     elementos = _elementos(leido)
+    etapa("coordenadas", 20, f"Detectando el sistema de coordenadas de {len(leido.wn.node_name_list)} nodos")
     coordenadas = informe_coordenadas(leido)
+    etapa("diagnostico", 35, "Diagnóstico topológico y sectores")
     diagnostico = _diagnostico(leido, coordenadas)
+    sectores = resumen_sectores(leido.wn)
+    etapa("simulacion", 45, "Simulación de prueba con EPANET (la ventana más larga que usa la plataforma)")
     prueba = simulacion_prueba(leido.wn)
     fidelidad = _fidelidad(leido, opciones, elementos)
     apto = diagnostico["bloqueantes"] == 0 and prueba["ok"]
+    etapa("listo", 100, "Informe previo listo")
     return {
         "archivo": {
             "nombre": nombre_archivo,
@@ -495,7 +539,10 @@ def construir_informe(contenido: bytes, nombre_archivo: str, leido: ModeloLeido 
         "elementos": elementos,
         "coordenadas": coordenadas,
         "diagnostico": diagnostico,
+        "sectores": sectores,
         "simulacion_prueba": prueba,
+        "sugerir_demostracion": sugiere_demostracion(leido),
+        "segundos_analisis": round(time.perf_counter() - inicio, 2),
         "respetado": fidelidad["respetado"],
         "no_soportado": fidelidad["no_soportado"],
         "apto": apto,
