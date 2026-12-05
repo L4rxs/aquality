@@ -229,7 +229,16 @@ def calcular_banda_montecarlo(
     duracion = max(hora_pico, 1)
     valores: dict[str, list[float]] = {n: [] for n in referencia.index}
     fallidas = 0
-    for _ in range(muestras):
+    logger.info(
+        "[CONFIANZA] Monte Carlo de %s: %s muestras hasta la hora %s (%s nudos)",
+        ruta_inp,
+        muestras,
+        hora_pico,
+        len(juntas),
+    )
+    for i in range(muestras):
+        if i and i % 5 == 0:
+            logger.info("[CONFIANZA] Monte Carlo: %s/%s muestras", i, muestras)
         for p in tuberias:
             wn.get_link(p).roughness = c_orig[p] * rng.uniform(1 - MC_VARIACION_C, 1 + MC_VARIACION_C)
         for j, d0 in d_orig.items():
@@ -264,32 +273,39 @@ def calcular_banda_montecarlo(
     return {"banda": banda, "hora_referencia": hora_pico, "supuestos": supuestos}
 
 
+_COLUMNAS_BANDA = (("n", "text"), ("pmin", "float8"), ("pmax", "float8"), ("ref", "float8"))
+
+
 def guardar_banda(db: Session, municipio_id: int, resultado: dict) -> int:
-    filas = [
-        {
-            "m": municipio_id,
-            "n": n,
-            "pmin": round(v[0], 4),
-            "pmax": round(v[1], 4),
-            "ref": round(v[2], 4),
-            "h": resultado["hora_referencia"],
-            "sup": json.dumps(resultado["supuestos"]),
-        }
-        for n, v in resultado["banda"].items()
-    ]
-    if filas:
-        db.execute(
-            text("""
-                UPDATE confianza_nodo SET
-                    presion_min_estimada = :pmin, presion_max_estimada = :pmax,
-                    presion_referencia = :ref, hora_referencia = :h,
-                    supuestos_banda = CAST(:sup AS JSONB)
-                WHERE municipio_id = :m AND nodo_id = :n
-            """),
-            filas,
-        )
-        db.commit()
-    return len(filas)
+    """Guarda la banda p05–p95 de cada nodo con COPY + un solo UPDATE (paso 0A de F27).
+
+    Con 4.800 nodos, un UPDATE por fila tardaba 2,7 s; así, décimas.
+    """
+    from api.core.copia import copiar_filas, crear_tabla_temporal
+
+    banda = resultado["banda"]
+    if not banda:
+        return 0
+    crear_tabla_temporal(db, "_carga_banda", _COLUMNAS_BANDA)
+    copiar_filas(
+        db,
+        "_carga_banda",
+        _COLUMNAS_BANDA,
+        ((n, round(v[0], 4), round(v[1], 4), round(v[2], 4)) for n, v in banda.items()),
+    )
+    db.execute(
+        text("""
+            UPDATE confianza_nodo c SET
+                presion_min_estimada = b.pmin, presion_max_estimada = b.pmax,
+                presion_referencia = b.ref, hora_referencia = :h,
+                supuestos_banda = CAST(:sup AS JSONB)
+              FROM _carga_banda b
+             WHERE c.municipio_id = :m AND c.nodo_id = b.n
+        """),
+        {"m": municipio_id, "h": resultado["hora_referencia"], "sup": json.dumps(resultado["supuestos"])},
+    )
+    db.commit()
+    return len(banda)
 
 
 def recalcular_confianza(

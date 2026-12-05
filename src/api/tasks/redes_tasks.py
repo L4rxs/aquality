@@ -1,24 +1,75 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Carga de una red confirmada (F25): importación del .inp, encuadre, simulación inicial y confianza.
+Tareas de "Añadir red" (F25; paso 0A de F27).
 
-La red se crea inactiva al confirmar la importación y esta tarea la **activa**
-solo si todo terminó bien; si falla, queda inactiva y la tarea en FAILED con el
-motivo (la pantalla lo muestra).
+- ``analizar_importacion``: informe previo de un ``.inp`` subido (lectura,
+  coordenadas, diagnóstico y simulación de prueba). Corre en la cola
+  interactiva porque la pantalla espera su resultado; con una red de 5.000
+  nodos puede pasar de 30 s, más que el plazo del cliente HTTP.
+- ``run_red_upload_pipeline``: carga de una red confirmada (importación,
+  encuadre, simulación inicial y niveles de confianza). La red se crea inactiva
+  al confirmar y esta tarea la **activa** solo si todo terminó bien; si falla,
+  queda inactiva y la tarea en FAILED con el motivo (la pantalla lo muestra).
+
+Cada etapa de la carga queda en el log con su duración y en el progreso de la
+tarea. La banda Monte Carlo de confianza (≈ 30 simulaciones completas, la mayor
+parte del tiempo en una red grande: era el hueco de ~170 s sin logs que vio el
+usuario) ya no retrasa la activación: se encola aparte en ``simulacion_batch``
+cuando la red ya está lista.
 """
+
+from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import Any
 
 from celery import shared_task
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from api.core.database import sesion_de_tarea
 from epanet.importer import importar
 from epanet.simulator import simulate_municipio
 
 logger = logging.getLogger(__name__)
+
+TAREA_BANDA = "api.tasks.confianza_tasks.recalcular_confianza_task"
+
+
+@shared_task(name="api.tasks.redes_tasks.analizar_importacion", bind=True)
+def analizar_importacion(self: Any, importacion_id: str) -> dict[str, Any]:
+    """Informe previo de una importación en estado ``analizando`` (ver `redes_alta.analizar_importacion`)."""
+    from api.services import redes_alta
+
+    with sesion_de_tarea() as db:
+        return redes_alta.analizar_importacion(db, importacion_id)
+
+
+def _encuadre(db: Session, municipio_id: int) -> None:
+    """``bounding_box`` de la red desde sus nodos (el mapa lo necesita para encuadrar)."""
+    bbox = db.execute(
+        text("""
+        SELECT ST_XMin(ST_Extent(geom)), ST_YMin(ST_Extent(geom)),
+               ST_XMax(ST_Extent(geom)), ST_YMax(ST_Extent(geom))
+        FROM nodos WHERE municipio_id = :mid AND activo = true
+    """),
+        {"mid": municipio_id},
+    ).fetchone()
+    if bbox and bbox[0] is not None:
+        db.execute(
+            text("""
+            UPDATE municipios SET bounding_box = ST_MakeEnvelope(:x1, :y1, :x2, :y2, 4326) WHERE id = :mid
+        """),
+            {
+                "x1": float(bbox[0]),
+                "y1": float(bbox[1]),
+                "x2": float(bbox[2]),
+                "y2": float(bbox[3]),
+                "mid": municipio_id,
+            },
+        )
 
 
 @shared_task(name="api.tasks.redes_tasks.run_red_upload_pipeline", bind=True)
@@ -30,119 +81,101 @@ def run_red_upload_pipeline(
     activar_ia: bool,
     usuario_id: int,
 ) -> dict[str, Any]:
-    """
-    Pipeline de subida de red INP: importación y simulación.
-    """
+    """Importa, encuadra, simula, calcula niveles de confianza y activa la red; luego encola la banda."""
     task_id = self.request.id
-    logger.info(f"Iniciando pipeline de subida de red para {municipio_codigo} (task_id: {task_id})")
+    inicio = time.perf_counter()
+    tiempos: dict[str, float] = {}
+    logger.info("Carga de la red %s (id %s), tarea %s: inicio", municipio_codigo, municipio_id, task_id)
 
     with sesion_de_tarea() as db:
+
+        def etapa(nombre: str, mensaje: str, progreso: int) -> None:
+            """Log con el tiempo acumulado, progreso de Celery y mensaje en tareas_async."""
+            logger.info(
+                "Carga de la red %s: %s (%s %%, %.1f s)",
+                municipio_codigo,
+                mensaje,
+                progreso,
+                time.perf_counter() - inicio,
+            )
+            self.update_state(state="IN_PROGRESS", meta={"progress": progreso, "mensaje": mensaje, "etapa": nombre})
+            db.execute(
+                text("UPDATE tareas_async SET estado = 'IN_PROGRESS', resultado = CAST(:r AS JSONB) WHERE id = :t"),
+                {"r": json.dumps({"mensaje": mensaje, "etapa": nombre, "progreso": progreso}), "t": task_id},
+            )
+            db.commit()
+
+        def medir(nombre: str, t0: float) -> None:
+            tiempos[nombre] = round(time.perf_counter() - t0, 2)
+
         try:
-
-            def update_db_state(estado: str, mensaje: str, progreso: int) -> None:
-                self.update_state(state=estado, meta={"progress": progreso, "mensaje": mensaje})
-                db.execute(
-                    text("""
-                    UPDATE tareas_async
-                    SET estado = :estado, resultado = CAST(:mensaje AS JSONB)
-                    WHERE id = :task_id
-                """),
-                    {"estado": estado, "mensaje": json.dumps({"mensaje": mensaje}), "task_id": task_id},
-                )
-                db.commit()
-
-            # 1. Actualizar estado -> 'importando'
-            update_db_state("IN_PROGRESS", "Importando nodos y tuberías", 20)
-
-            # 2. Llamar importar(inp_path, codigo_red, recreate=True)
-            logger.info("Importando red...")
-            # Misma sesión: los nodos se confirman antes de simular.
+            etapa("importacion", "Importando nodos y tuberías", 10)
+            t0 = time.perf_counter()
             import_result = importar(inp_path, municipio_codigo, recreate=True, db=db)
             db.commit()
+            medir("importacion_s", t0)
 
-            # 3. Actualizar estado -> 'simulando'
-            update_db_state("IN_PROGRESS", "Ejecutando simulación inicial", 60)
+            etapa("encuadre", "Encuadrando la red en el mapa", 30)
+            t0 = time.perf_counter()
+            _encuadre(db, municipio_id)
+            db.commit()
+            medir("encuadre_s", t0)
 
-            # 3b. Calcular bounding_box del municipio desde los nodos importados
-            # (los uploads dejan bounding_box NULL; el mapa lo necesita para encuadrar).
-            bbox = db.execute(
-                text("""
-                SELECT ST_XMin(ST_Extent(geom)), ST_YMin(ST_Extent(geom)),
-                       ST_XMax(ST_Extent(geom)), ST_YMax(ST_Extent(geom))
-                FROM nodos WHERE municipio_id = :mid AND activo = true
-            """),
-                {"mid": municipio_id},
-            ).fetchone()
-            if bbox and bbox[0] is not None:
-                db.execute(
-                    text("""
-                    UPDATE municipios
-                    SET bounding_box = ST_MakeEnvelope(:x1, :y1, :x2, :y2, 4326)
-                    WHERE id = :mid
-                """),
-                    {
-                        "x1": float(bbox[0]),
-                        "y1": float(bbox[1]),
-                        "x2": float(bbox[2]),
-                        "y2": float(bbox[3]),
-                        "mid": municipio_id,
-                    },
-                )
-                db.commit()
-                logger.info(f"bounding_box actualizado para municipio {municipio_id}")
-
-            # 4. Llamar simulate_municipio(codigo_red)
-            logger.info("Simulando red...")
-            # simulate_municipio lanza SimulationError si falla (ya no devuelve
-            # success=False); el except de abajo registra FAILED en tareas_async.
+            etapa("simulacion", "Ejecutando la simulación inicial de 24 h", 40)
+            t0 = time.perf_counter()
+            # simulate_municipio lanza SimulationError si falla; el except registra FAILED.
             sim_result = simulate_municipio(municipio_codigo, db=db)
             db.commit()
+            medir("simulacion_s", t0)
 
-            # Semana 2: niveles de confianza N0–N3 y banda de la red recién cargada
+            etapa("confianza", "Calculando los niveles de confianza N0–N3", 85)
+            t0 = time.perf_counter()
             from api.services.confianza import recalcular_confianza
-            from epanet.simulator import get_default_inp_path
 
-            recalcular_confianza(db, municipio_id, str(get_default_inp_path(municipio_codigo)))
+            confianza = recalcular_confianza(db, municipio_id, con_banda=False)
+            medir("confianza_s", t0)
 
-            # 5. Solo ahora la red queda activa (F25: nada se activa antes de cargar y simular bien)
+            # Solo ahora la red queda activa (F25: nada se activa antes de cargar y simular bien)
             db.execute(text("UPDATE municipios SET activo = TRUE WHERE id = :mid"), {"mid": municipio_id})
             db.commit()
+            tiempos["total_s"] = round(time.perf_counter() - inicio, 2)
 
-            # 6. Actualizar estado -> 'listo'
             final_result = {
                 "success": True,
                 "mensaje": "Red lista y simulada",
                 "import_stats": import_result,
                 "sim_stats": sim_result,
+                "confianza": confianza["conteo"],
+                "tiempos": tiempos,
+                "banda_confianza": "en cola",
             }
-
             self.update_state(state="SUCCESS", meta=final_result)
             db.execute(
-                text("""
-                UPDATE tareas_async
-                SET estado = 'COMPLETED', resultado = CAST(:resultado AS JSONB)
-                WHERE id = :task_id
-            """),
-                {"resultado": json.dumps(final_result), "task_id": task_id},
+                text("UPDATE tareas_async SET estado = 'COMPLETED', resultado = CAST(:r AS JSONB) WHERE id = :t"),
+                {"r": json.dumps(final_result, default=str), "t": task_id},
             )
             db.commit()
-
-            return final_result
-
+            logger.info("Carga de la red %s terminada: %s", municipio_codigo, tiempos)
         except Exception as e:
-            logger.error(f"Error en pipeline de subida de red: {e}")
+            logger.error("Carga de la red %s fallida: %s", municipio_codigo, e, exc_info=True)
             # Rollback de la transacción fallida antes de registrar el error,
             # y NO usar update_state(state='FAILURE') manual: corrompe el meta
             # del backend (falta exc_type) y rompe GET /tareas/{id}.
             # El `raise` final deja que Celery registre el FAILURE correctamente.
             db.rollback()
             db.execute(
-                text("""
-                UPDATE tareas_async
-                SET estado = 'FAILED', error = :msg
-                WHERE id = :task_id
-            """),
-                {"msg": str(e)[:2000], "task_id": task_id},
+                text("UPDATE tareas_async SET estado = 'FAILED', error = :msg WHERE id = :t"),
+                {"msg": str(e)[:2000], "t": task_id},
             )
             db.commit()
             raise
+
+    # La banda de incertidumbre (Monte Carlo) no bloquea la activación: va en la cola batch.
+    try:
+        from core.celery_app import celery_app
+
+        celery_app.send_task(TAREA_BANDA, kwargs={"municipio_id": municipio_id, "con_banda": True})
+        logger.info("Carga de la red %s: banda de confianza encolada en simulacion_batch", municipio_codigo)
+    except Exception:
+        logger.warning("No se pudo encolar la banda de confianza de %s", municipio_codigo, exc_info=True)
+    return final_result
