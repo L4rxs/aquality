@@ -251,7 +251,8 @@ class TestSimulador:
 
         with SessionLocal() as db:
             antes = db.execute(text("SELECT COUNT(*) FROM simulaciones")).scalar()
-            r = simulate_municipio("san_carlos", db=db)
+            # Ventana completa: otra prueba pudo simular ya esta hora (F8 solo escribe horas nuevas)
+            r = simulate_municipio("san_carlos", db=db, incremental=False)
             assert r["registros"] > 0
             assert db.execute(text("SELECT COUNT(*) FROM simulaciones")).scalar() == antes + 1
             db.rollback()
@@ -261,7 +262,7 @@ class TestSimulador:
     def test_simulacion_sin_sesion_confirma_registro_y_resultados(self):
         from epanet.simulator import simulate_municipio
 
-        r = simulate_municipio("san_carlos")
+        r = simulate_municipio("san_carlos", incremental=False)
         with SessionLocal() as db:
             n = db.execute(
                 text("SELECT COUNT(*) FROM resultados_simulacion WHERE simulacion_id = :s"), {"s": r["simulacion_id"]}

@@ -359,13 +359,15 @@ class TestMantenimiento:
 
     def test_filas_de_la_particion_por_defecto_pasan_a_su_mes(self, db):
         try:
+            # Otras pruebas (p. ej. test_fase7) pueden dejar filas confirmadas en la de defecto
+            previas = db.execute(text("SELECT COUNT(*) FROM ONLY telemetria_raw_pdefecto")).scalar()
             db.execute(
                 text("""
                 INSERT INTO telemetria_raw (municipio_id, nodo_id, timestamp, tipo_sensor, valor)
                 VALUES (1, 'X', '2041-05-10 12:00+00', 'presion', 1), (1, 'X', '2041-06-10 12:00+00', 'presion', 2)
             """)
             )
-            assert db.execute(text("SELECT COUNT(*) FROM ONLY telemetria_raw_pdefecto")).scalar() == 2
+            assert db.execute(text("SELECT COUNT(*) FROM ONLY telemetria_raw_pdefecto")).scalar() == previas + 2
             particionado.asegurar_particiones(db, 0, hoy=date(2041, 5, 1), tablas=("telemetria_raw",))
             ubicacion = dict(
                 db.execute(
