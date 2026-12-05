@@ -134,14 +134,17 @@ services:
   # ── VALKEY (broker y resultados de Celery; protocolo Redis) ─
   # El servicio se sigue llamando `redis` (REDIS_URL, scripts). F26: Valkey 9.0
   # aquí; en la nube vale ElastiCache Valkey o Azure Managed Redis (ADR 0012).
-  # redis-server y redis-cli existen en ambas imágenes: cambiar a redis:7.4 no
-  # exige tocar nada más.
+  # redis-server y redis-cli existen en ambas imágenes.
+  # F27 (paso 0A): volumen PROPIO de Valkey, `valkey_data`. Valkey 9 no lee el
+  # RDB v12 que deja Redis 7.4 en `redis_data` ("Can't handle RDB format version
+  # 12", probado) y aquí no hay datos persistentes que conservar (F7: cola,
+  # resultados, contadores y lista de revocación). Guía de respaldo 5.6.
   redis:
     image: valkey/valkey:9.0.8-alpine@sha256:139d21c97b1a956e42e29b1e4ede4752a6ff52d1a0db9ef0ff4954a570f23976
     restart: always
     command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
     volumes:
-      - redis_data:/data
+      - valkey_data:/data
     ports:
       - "127.0.0.1:${PUERTO_REDIS:-6379}:6379"
     healthcheck:
@@ -477,7 +480,7 @@ services:
 
 volumes:
   postgres18_data:
-  redis_data:
+  valkey_data:
   epanet_modelos:
   epanet_calibrados:
   epanet_auditoria:

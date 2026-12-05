@@ -7,6 +7,22 @@
 
 apiVersion: 1
 
+# Paso 0A de F27: aprovisionamiento idempotente. Hasta F10a (28-nov-2026) estos
+# datasources se llamaban "PostgreSQL BlueMetrics", "BlueMetrics PostgreSQL" y
+# "BlueMetrics BI (Read-Only)". Grafana busca por nombre: en un volumen de esa
+# época el datasource viejo conserva el uid PBFA97CFB590B2093 y crear
+# "PostgreSQL Aquality" con el mismo uid fallaba ("data source with the same
+# uid already exists"), y Grafana 12 no arrancaba. Grafana aplica estos borrados
+# antes de crear los datasources de todos los archivos; en un volumen nuevo no
+# hacen nada. Los tableros apuntan al uid, que se conserva.
+deleteDatasources:
+  - name: PostgreSQL BlueMetrics
+    orgId: 1
+  - name: BlueMetrics PostgreSQL
+    orgId: 1
+  - name: BlueMetrics BI (Read-Only)
+    orgId: 1
+
 datasources:
   - name: PostgreSQL Aquality
     type: postgres

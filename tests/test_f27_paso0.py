@@ -5,7 +5,8 @@ F27 · paso 0A: correcciones de la verificación de F25 + F26 + F8 en el PC del 
 - teselas por red y por versión (Martin no sirve teselas viejas tras importar);
 - nivel de detalle por zoom en las teselas;
 - sectores de ``[TAGS]`` importados;
-- sugerencia de "red de demostración" según el título.
+- sugerencia de "red de demostración" según el título;
+- guía 5.6: Valkey en un volumen propio y aprovisionamiento idempotente de Grafana.
 
 Todo dentro de una transacción que se revierte: no queda ninguna red nueva.
 """
@@ -174,3 +175,25 @@ class TestDemostracion:
         informe = construir_informe(generar(60).encode(), "red.inp")
         assert informe["sugerir_demostracion"] is True
         assert informe["sectores"]["detectados"] >= 2
+
+
+class TestGuia56:
+    """Valkey 9 no lee el RDB v12 de Redis 7.4 y Grafana 12 chocaba con las fuentes de Grafana 10."""
+
+    def test_valkey_usa_un_volumen_propio(self):
+        prod = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text())
+        assert prod["services"]["redis"]["volumes"] == ["valkey_data:/data"]
+        assert "valkey_data" in prod["volumes"] and "redis_data" not in prod["volumes"]
+
+    def test_grafana_borra_las_fuentes_antiguas_antes_de_crear(self):
+        ds = yaml.safe_load((RAIZ / "grafana" / "provisioning" / "datasources" / "datasources.yaml").read_text())
+        borradas = {d["name"] for d in ds["deleteDatasources"]}
+        assert borradas == {"PostgreSQL BlueMetrics", "BlueMetrics PostgreSQL", "BlueMetrics BI (Read-Only)"}
+        actuales = {d["name"] for d in ds["datasources"]}
+        assert not borradas & actuales
+        assert all(d.get("orgId") == 1 for d in ds["deleteDatasources"])
+
+    def test_la_guia_ya_no_dice_que_valkey_lee_redis_data(self):
+        guia = (RAIZ / "docs" / "operacion" / "GUIA_BACKUP_RESTORE.md").read_text(encoding="utf-8")
+        assert "que dejó Redis 7.2 (probado)" not in guia
+        assert "valkey_data" in guia and "deleteDatasources" in guia
