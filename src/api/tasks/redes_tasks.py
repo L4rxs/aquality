@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 from typing import Any
 
@@ -80,13 +81,18 @@ def _encuadre(db: Session, municipio_id: int) -> None:
 @shared_task(name="api.tasks.redes_tasks.run_red_upload_pipeline", bind=True)
 def run_red_upload_pipeline(
     self: Any,
-    inp_path: str,
+    inp_path: str | None,
     municipio_id: int,
     municipio_codigo: str,
     activar_ia: bool,
     usuario_id: int,
 ) -> dict[str, Any]:
-    """Importa, encuadra, simula, calcula niveles de confianza y activa la red; luego encola la banda."""
+    """Importa, encuadra, simula, calcula niveles de confianza y activa la red; luego encola la banda.
+
+    F11: el modelo sale del repositorio de modelos (versión activa de la red), no de
+    una ruta del servidor que confirmó la importación; ``inp_path`` queda por
+    compatibilidad con tareas encoladas antes de F11.
+    """
     task_id = self.request.id
     inicio = time.perf_counter()
     tiempos: dict[str, float] = {}
@@ -116,7 +122,10 @@ def run_red_upload_pipeline(
         try:
             etapa("importacion", "Importando nodos y tuberías", 10)
             t0 = time.perf_counter()
-            import_result = importar(inp_path, municipio_codigo, recreate=True, db=db)
+            from api.tasks.modelo_activo import ruta_activa
+
+            ruta = str(ruta_activa(municipio_codigo, db)) if not inp_path or not os.path.exists(inp_path) else inp_path
+            import_result = importar(ruta, municipio_codigo, recreate=True, db=db)
             db.commit()
             medir("importacion_s", t0)
 

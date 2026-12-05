@@ -16,7 +16,7 @@ from datetime import date
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -103,15 +103,21 @@ def validar(
     return p
 
 
-def _archivo(db: Session, perfil_id: int, cual: Literal["certificado", "firma"], usuario: dict) -> FileResponse:
-    ruta, tipo, nombre = servicio.archivo(db, perfil_id, cual, usuario["id"], rol_de_usuario(usuario["id"]) == "admin")
-    return FileResponse(ruta, media_type=tipo, filename=nombre, headers={"Cache-Control": "no-store"})
+def _archivo(db: Session, perfil_id: int, cual: Literal["certificado", "firma"], usuario: dict) -> Response:
+    contenido, tipo, nombre = servicio.archivo(
+        db, perfil_id, cual, usuario["id"], rol_de_usuario(usuario["id"]) == "admin"
+    )
+    return Response(
+        contenido,
+        media_type=tipo,
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"', "Cache-Control": "no-store"},
+    )
 
 
 @router.get("/{perfil_id}/certificado")
 def certificado(
     perfil_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_PERFIL))
-) -> FileResponse:
+) -> Response:
     """Certificado de vigencia (PDF): solo el titular o un admin."""
     return _archivo(db, perfil_id, "certificado", current_user)
 
@@ -119,6 +125,6 @@ def certificado(
 @router.get("/{perfil_id}/firma")
 def firma_escaneada(
     perfil_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_PERFIL))
-) -> FileResponse:
+) -> Response:
     """Firma escaneada: solo el titular o un admin."""
     return _archivo(db, perfil_id, "firma", current_user)

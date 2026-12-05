@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from api.core.errores import ErrorDeDominio
 from api.core.horario import iso_utc
+from api.services import documentos
 
 logger = logging.getLogger(__name__)
 
@@ -141,12 +142,12 @@ def encolar_pipeline(
     codigo = fila["codigo"]
 
     sello = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    # Debe ser una ruta compartida entre la API y los workers Celery
-    carpeta = os.getenv("CALIBRATION_TMP_DIR", os.path.join(os.getcwd(), "tmp"))
-    os.makedirs(carpeta, exist_ok=True)
-    ruta = os.path.join(carpeta, f"facturacion_{codigo}_{sello}_{uuid.uuid4().hex}.csv")
-    with open(ruta, "wb") as f:
-        f.write(csv.contenido)
+    # F11: el CSV va al almacén de objetos (la API y el worker pueden estar en servidores distintos)
+    ruta = documentos.guardar_bytes(
+        f"temporales/calibracion/facturacion_{codigo}_{sello}_{uuid.uuid4().hex}.csv",
+        csv.contenido,
+        tipo_contenido="text/csv",
+    )
     logger.info(
         "CSV recibido para calibración: usuario=%s municipio=%s registros_validos=%d/%d archivo_tmp=%s",
         usuario.get("username"),
@@ -177,7 +178,7 @@ def encolar_pipeline(
 
 
 def sha_activo(codigo: str) -> str | None:
-    """SHA-256 del ``red_activa.inp`` de la red, o None si no existe."""
+    """SHA-256 del modelo activo de la red (F11: versión activa del ``ModelStore``), o None si no tiene."""
     from api.tasks.calibration import _obtener_ruta_inp, sha256_archivo
 
     ruta = _obtener_ruta_inp(codigo)
@@ -327,7 +328,7 @@ def detalle(db: Session, calibracion_id: int) -> dict[str, Any]:
     base_sha = cal.get("inp_base_sha256")
     candidato = cal.get("archivo_inp_candidato")
     obsoleto = bool(base_sha and activo and base_sha != activo and cal["estado"] != "aprobado")
-    candidato_existe = bool(candidato and os.path.exists(candidato))
+    candidato_existe = documentos.existe(candidato)
     aprobable = cal["estado"] in ESTADOS_APROBABLES and not obsoleto and candidato_existe
     mae_antes, mae_despues = _f(cal["mae_antes"]), _f(cal["mae_despues"])
     solo_facturacion = cal["estado"] == ESTADO_SOLO_FACTURACION
@@ -426,7 +427,7 @@ def versiones(db: Session, red_id: int) -> dict[str, Any]:
             "periodo": f"{f['periodo_mes']}/{f['periodo_ano']}",
             "sha256_anterior": f["inp_base_sha256"],
             "sha256": f["modelo_aprobado_sha256"],
-            "respaldo_anterior": os.path.basename(f["archivo_inp_respaldo_aprobacion"])
+            "respaldo_anterior": documentos.nombre_de(f["archivo_inp_respaldo_aprobacion"])
             if f["archivo_inp_respaldo_aprobacion"]
             else None,
             "validado_en_campo": bool(f["pares_validados"]),

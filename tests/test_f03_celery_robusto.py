@@ -505,9 +505,23 @@ class TestLimpieza:
 
 class TestIdempotenciaDominio:
     def test_auditoria_completada_no_se_repite_y_reentrega_no_duplica(self, db, proyecto, monkeypatch, tmp_path):
+        from api.services import documentos
         from api.services.auditoria import servicio
 
         monkeypatch.setenv("AUDIT_DIR", str(tmp_path))
+        # F11: el archivo del proyecto y el dictamen van al almacén de objetos (temporal)
+        monkeypatch.setenv("ALMACEN_DIR", str(tmp_path / "almacen"))
+        monkeypatch.setenv("ALMACEN_CACHE_DIR", str(tmp_path / "cache"))
+        contenido = b"[TITLE]\nF3\n[END]\n"
+        db.execute(
+            text("UPDATE audit_projects SET archivo_ruta = :r, archivo_sha256 = :s WHERE id = :p"),
+            {
+                "r": documentos.guardar_bytes(f"auditoria/{proyecto}/proyecto.inp", contenido),
+                "s": documentos.sha256_bytes(contenido),
+                "p": proyecto,
+            },
+        )
+        db.commit()
         llamadas = []
 
         def auditar(*a, **k):
@@ -558,6 +572,7 @@ class TestIdempotenciaDominio:
         from api.tasks.report_tasks import generar_pdf_semanal
 
         monkeypatch.setenv("REPORTES_DIR", str(tmp_path))
+        monkeypatch.setenv("ALMACEN_DIR", str(tmp_path / "almacen"))  # F11: el PDF va al almacén
         tid = f"f03-{uuid.uuid4()}"
         try:
             a = generar_pdf_semanal.apply(args=["cerete"], task_id=tid).get()
@@ -566,7 +581,7 @@ class TestIdempotenciaDominio:
             assert (
                 db.execute(text("SELECT COUNT(*) FROM reportes_generados WHERE task_id=:t"), {"t": tid}).scalar() == 1
             )
-            assert len(list(tmp_path.glob("*.pdf"))) == 1
+            assert len(list((tmp_path / "almacen" / "reportes").glob("*.pdf"))) == 1
         finally:
             db.rollback()
             db.execute(text("ALTER TABLE reportes_generados DISABLE TRIGGER trigger_reportes_inmutables"))

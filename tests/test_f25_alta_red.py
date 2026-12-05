@@ -52,14 +52,10 @@ def ingeniero_token(client):
 
 @pytest.fixture
 def entorno(tmp_path, monkeypatch):
-    """Modelos en tmp_path, Celery capturado y limpieza de las redes creadas."""
-    import epanet.simulator as simulador
+    """Almacén de objetos en tmp_path (F11), Celery capturado y limpieza de las redes creadas."""
     from core.celery_app import celery_app
+    from tests.conftest import almacen_temporal
 
-    modelos = tmp_path / "modelos"
-    modelos.mkdir()
-    monkeypatch.setattr(redes_alta, "dir_modelos", lambda: modelos)
-    monkeypatch.setattr(simulador, "get_default_inp_path", lambda codigo: modelos / codigo / "red_activa.inp")
     enviadas: list[dict[str, Any]] = []
 
     def send_task(name, args=None, kwargs=None, task_id=None, **_opts):
@@ -69,7 +65,8 @@ def entorno(tmp_path, monkeypatch):
     monkeypatch.setattr(celery_app, "send_task", send_task)
     with SessionLocal() as s:
         antes = {r[0] for r in s.execute(text("SELECT id FROM municipios"))}
-    yield SimpleNamespace(modelos=modelos, enviadas=enviadas)
+    with almacen_temporal(tmp_path, monkeypatch) as raiz:
+        yield SimpleNamespace(almacen=raiz, enviadas=enviadas)
     with SessionLocal() as s:
         nuevas = [r[0] for r in s.execute(text("SELECT id FROM municipios")) if r[0] not in antes]
         for red_id in nuevas:
@@ -223,6 +220,7 @@ class TestInformePrevio:
 
     def test_subir_no_crea_la_red(self, client, ingeniero_token, entorno, db):
         antes = db.execute(text("SELECT count(*) FROM municipios")).scalar()
+        versiones_antes = db.execute(text("SELECT count(*) FROM modelos_version")).scalar()
         imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token, entorno.enviadas)
         assert imp["estado"] == "pendiente"
         inf = imp["informe"]
@@ -232,7 +230,7 @@ class TestInformePrevio:
         assert inf["elementos"]["nudos"] == 12
         assert db.execute(text("SELECT count(*) FROM municipios")).scalar() == antes
         assert entorno.enviadas == []
-        assert list(entorno.modelos.iterdir()) == []
+        assert db.execute(text("SELECT count(*) FROM modelos_version")).scalar() == versiones_antes
         r = client.get(f"{URL}/importaciones/{imp['id']}", headers=_h(ingeniero_token))
         assert r.status_code == 200 and r.json()["informe"]["archivo"]["sha256"] == inf["archivo"]["sha256"]
 
@@ -286,7 +284,12 @@ class TestConfirmar:
         ).one()
         # Antes de cargar, la red NO está activa
         assert red == (False, True, "EPSG:9377", 30000)
-        assert (entorno.modelos / "cerete_f25_prueba" / "red_activa.inp").exists()
+        # F11: el modelo queda como versión activa en el repositorio de modelos
+        from api.services.modelos import ModelStore
+
+        version = ModelStore(db).activo(res["red_id"])
+        assert version is not None and version.origen == "importacion"
+        assert (entorno.almacen / version.clave_objeto).is_file()
         [enviada] = entorno.enviadas
         assert enviada["nombre"] == redes_alta.TAREA_CARGA
 
@@ -321,7 +324,7 @@ class TestConfirmar:
         assert ids[1]["codigo_red"] == "red_f25_duplicada_2"
         assert ids[0]["red_id"] != ids[1]["red_id"] and not ids[1]["reemplazo"]
 
-    def test_reemplazo_solo_con_red_elegida_y_nombre_escrito(self, client, ingeniero_token, entorno):
+    def test_reemplazo_solo_con_red_elegida_y_nombre_escrito(self, client, ingeniero_token, entorno, db):
         imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.enviadas)
         primera = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Reemplazo", sin_mapa=True).json()
         imp2 = _subir(client, "magna_9377_cerete.inp", ingeniero_token, entorno.enviadas)
@@ -345,8 +348,12 @@ class TestConfirmar:
         assert bien.status_code == 202, bien.text
         r = bien.json()
         assert r["reemplazo"] is True and r["red_id"] == primera["red_id"]
-        respaldos = list((entorno.modelos / primera["codigo_red"] / "backups").glob("*.inp"))
-        assert len(respaldos) == 1
+        # F11: el modelo anterior queda en el historial de versiones de la red
+        from api.services.modelos import ModelStore
+
+        versiones = ModelStore(db).versiones(primera["red_id"])
+        assert [v.origen for v in versiones] == ["reemplazo", "importacion"]
+        assert versiones[0].padre_id == versiones[1].id
 
     def test_coordenadas_locales_con_puntos_de_control(self, client, ingeniero_token, entorno, db):
         imp = _subir(client, "coordenadas_locales.inp", ingeniero_token, entorno.enviadas)

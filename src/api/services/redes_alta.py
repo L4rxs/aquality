@@ -7,17 +7,19 @@
    tarea ``api.tasks.redes_tasks.analizar_importacion``). El análisis de una red
    de 5.000 nodos puede pasar de 30 s (paso 0A de F27): la pantalla sigue el
    progreso con ``GET /redes/importaciones/{id}``. No crea ninguna red ni
-   escribe en ``epanet/modelos``.
+   ninguna versión de modelo.
 2. `confirmar`: con la decisión del usuario (nombre, población del Art. 61,
    sistema de coordenadas o puntos de control, demostración) crea la red
-   inactiva, escribe su ``red_activa.inp`` en UTF-8 y encola la carga; la tarea
-   la activa al terminar bien.
+   inactiva, registra el modelo (UTF-8) como versión activa en el repositorio de
+   modelos (F11, ``ModelStore``) y encola la carga; la tarea la activa al
+   terminar bien.
 
 Nombres: el código interno se deriva del nombre con transliteración (``Cereté``
 → ``cerete``, ``Ñuñoa`` → ``nunoa``). Si choca con **otra** red se agrega un
 sufijo único (``red_norte_2``); nunca se ofrece reemplazarla. El reemplazo solo
 ocurre si el usuario eligió explícitamente una red existente y escribió su
-nombre exacto como confirmación; el modelo anterior queda en ``backups/``.
+nombre exacto como confirmación; el modelo anterior queda en el historial de
+versiones de la red (origen ``reemplazo``).
 Hasta F13 (organizaciones) el código es único en toda la instalación.
 """
 
@@ -25,12 +27,9 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
-import shutil
 import unicodedata
 from collections.abc import Callable
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -288,21 +287,21 @@ def redes_existentes(db: Session) -> list[dict[str, Any]]:
     ]
 
 
-def _escribir_modelo(codigo: str, texto: str, respaldar: bool) -> Path:
-    """Escribe ``red_activa.inp`` (UTF-8) de forma atómica; respalda el anterior si se pide."""
-    carpeta = dir_modelos() / codigo
-    carpeta.mkdir(parents=True, exist_ok=True)
-    destino = carpeta / "red_activa.inp"
-    if respaldar and destino.exists():
-        respaldos = carpeta / "backups"
-        respaldos.mkdir(exist_ok=True)
-        copia = respaldos / f"red_activa_{datetime.now():%Y%m%d_%H%M%S}.inp"
-        shutil.copy2(destino, copia)
-        logger.info("Respaldo del modelo anterior: %s", copia)
-    temporal = carpeta / ".red_activa.inp.tmp"
-    temporal.write_text(texto, encoding="utf-8", newline="\n")
-    os.replace(temporal, destino)
-    return destino
+def _registrar_modelo(db: Session, red_id: int, texto: str, reemplazo: bool, usuario_id: int | None) -> int:
+    """Registra el modelo (UTF-8) como versión activa de la red y devuelve el id de la versión.
+
+    F11: reemplaza la escritura de ``epanet/modelos/<código>/red_activa.inp``; el
+    modelo anterior, si lo había, queda en el historial de versiones.
+    """
+    from api.services.modelos import ModelStore
+
+    version = ModelStore(db).promover(
+        red_id,
+        texto.encode("utf-8"),
+        origen="reemplazo" if reemplazo else "importacion",
+        aprobado_por=usuario_id,
+    )
+    return version.id
 
 
 def _poblacion(datos: ConfirmarImportacion) -> int | None:
@@ -394,7 +393,7 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
         """),
             {**campos, "codigo": codigo},
         ).scalar_one()
-    ruta = _escribir_modelo(codigo, leido.texto_wntr, respaldar=reemplazo is not None)
+    version_id = _registrar_modelo(db, red_id, leido.texto_wntr, reemplazo is not None, usuario.get("id"))
     decision = {
         "nombre": nombre,
         "codigo": codigo,
@@ -404,6 +403,7 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
         "georreferencia": georreferencia,
         "reemplaza_red_id": reemplazo["id"] if reemplazo else None,
         "modelo_sha256": sha256_bytes(leido.texto_wntr.encode("utf-8")),
+        "modelo_version_id": version_id,
         "usuario_id": usuario.get("id"),
     }
     db.execute(
@@ -421,7 +421,8 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
         referencia_id=red_id,
         municipio_id=red_id,
         kwargs={
-            "inp_path": str(ruta),
+            # F11: el worker toma la versión activa del repositorio de modelos
+            "inp_path": None,
             "municipio_id": red_id,
             "municipio_codigo": codigo,
             "activar_ia": False,

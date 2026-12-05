@@ -25,10 +25,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import os
 import re
 from datetime import UTC, date, datetime
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
@@ -57,11 +55,6 @@ _MATRICULA = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .\-/]{2,39}$")
 _FIRMA_MAGIA = {b"\x89PNG\r\n\x1a\n": ("image/png", "png"), b"\xff\xd8\xff": ("image/jpeg", "jpg")}
 
 
-def _raiz() -> Path:
-    base = os.getenv("AUDIT_DIR", str(Path(__file__).resolve().parents[3] / "epanet" / "auditoria"))
-    return Path(base) / "perfiles"
-
-
 def _hoy() -> date:
     return datetime.now(UTC).date()
 
@@ -88,11 +81,10 @@ def tipo_de_firma(datos: bytes) -> tuple[str, str]:
 
 
 def _guardar(usuario_id: int, nombre: str, datos: bytes) -> str:
-    carpeta = _raiz() / str(usuario_id)
-    carpeta.mkdir(parents=True, exist_ok=True)
-    ruta = carpeta / nombre
-    ruta.write_bytes(datos)
-    return str(ruta)
+    """F11: certificado y firma en el almacén (``auditoria/perfiles/<usuario>/…``); devuelve la referencia."""
+    from api.services import documentos
+
+    return documentos.guardar_bytes(f"auditoria/perfiles/{usuario_id}/{nombre}", datos)
 
 
 def estado_vigencia(perfil: dict[str, Any], hoy: date | None = None) -> dict[str, Any]:
@@ -316,8 +308,10 @@ def validar(db: Session, perfil_id: int, admin_id: int, aprobar: bool, motivo: s
     return _publico(por_id(db, perfil_id))
 
 
-def archivo(db: Session, perfil_id: int, cual: str, usuario_id: int, es_admin: bool) -> tuple[str, str, str]:
-    """Ruta, tipo y nombre de descarga del certificado o la firma: solo el titular o un admin."""
+def archivo(db: Session, perfil_id: int, cual: str, usuario_id: int, es_admin: bool) -> tuple[bytes, str, str]:
+    """Contenido, tipo y nombre de descarga del certificado o la firma: solo el titular o un admin."""
+    from api.services import documentos
+
     p = por_id(db, perfil_id)
     if not es_admin and p["usuario_id"] != usuario_id:
         raise ErrorDeDominio(403, "Solo el titular o un administrador pueden ver estos archivos")
@@ -327,11 +321,15 @@ def archivo(db: Session, perfil_id: int, cual: str, usuario_id: int, es_admin: b
     else:
         ruta, tipo = p["firma_ruta"], p["firma_tipo"] or "image/png"
         nombre, sha = f"firma_perfil_{perfil_id}.{'png' if tipo == 'image/png' else 'jpg'}", p["firma_sha256"]
-    if not ruta or not os.path.exists(ruta):
+    try:
+        contenido = documentos.leer(ruta) if ruta else None
+    except documentos.DocumentoNoEncontrado:
+        contenido = None
+    if contenido is None:
         raise ErrorDeDominio(404, "El archivo no está disponible")
-    if _sha(Path(ruta).read_bytes()) != sha:
+    if _sha(contenido) != sha:
         raise ErrorDeDominio(409, "El archivo no coincide con su SHA-256 registrado")
-    return ruta, tipo, nombre
+    return contenido, tipo, nombre
 
 
 def por_vencer(db: Session, hoy: date | None = None) -> list[dict[str, Any]]:

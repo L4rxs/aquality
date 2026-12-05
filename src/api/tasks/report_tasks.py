@@ -15,6 +15,8 @@ Semana 4 (piloto MinVivienda):
 import hashlib
 import logging
 import os
+import tempfile
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -237,8 +239,6 @@ def generar_pdf_semanal(self, municipio_codigo: str):
             logger.info("[REPORTE] La tarea %s ya generó el reporte %s", task_id, previo[0])
             return {"estado": "exitoso", "reporte_id": previo[0], "sha256": previo[1]}
 
-    destino = reportes_dir()
-    destino.mkdir(parents=True, exist_ok=True)
     generado = datetime.now(UTC)
     fin = generado.astimezone(ZONA_COLOMBIA).date()  # el día de Colombia, no el de UTC
     inicio = fin - timedelta(days=DIAS_PERIODO - 1)  # 7 días calendario, ambos inclusive
@@ -254,9 +254,15 @@ def generar_pdf_semanal(self, municipio_codigo: str):
         red = {"id": row[0], "codigo": row[1], "nombre": row[2], "es_demostracion": bool(row[3])}
         ind = calcular_indicadores(db, red["id"], inicio, fin)
 
-        ruta = destino / f"reporte_{red['codigo']}_{generado.strftime('%Y%m%dT%H%M%S%f')}.pdf"
-        _construir_pdf(ruta, red, ind, generado)
-        sha = hashlib.sha256(ruta.read_bytes()).hexdigest()
+        # F11: identificador visible no secuencial y PDF en el almacén de objetos
+        id_vis = "REP-" + uuid.uuid4().hex[:12].upper()
+        with tempfile.TemporaryDirectory(prefix="aq_reporte_") as trabajo:
+            local = Path(trabajo) / f"reporte_{red['codigo']}_{id_vis}.pdf"
+            _construir_pdf(local, red, ind, generado)
+            sha = hashlib.sha256(local.read_bytes()).hexdigest()
+            from api.services import documentos
+
+            ruta = documentos.guardar_archivo(local, f"reportes/{local.name}", tipo_contenido="application/pdf")
 
         import json
 
@@ -265,12 +271,22 @@ def generar_pdf_semanal(self, municipio_codigo: str):
         rid = db.execute(
             text("""
             INSERT INTO reportes_generados (municipio_id, plantilla_id, periodo_inicio, periodo_fin,
-                                            ruta_archivo, sha256_hash, estado, indicadores_snapshot, task_id)
+                                            ruta_archivo, sha256_hash, estado, indicadores_snapshot, task_id,
+                                            id_visible)
             VALUES (:m, (SELECT id FROM plantillas_reportes WHERE tipo = 'semanal' ORDER BY id LIMIT 1),
-                    :i, :f, :r, :h, 'bloqueado', CAST(:ind AS JSONB), :t)
+                    :i, :f, :r, :h, 'bloqueado', CAST(:ind AS JSONB), :t, :v)
             RETURNING id
         """),
-            {"m": red["id"], "i": inicio, "f": fin, "r": str(ruta), "h": sha, "ind": json.dumps(ind), "t": task_id},
+            {
+                "m": red["id"],
+                "i": inicio,
+                "f": fin,
+                "r": ruta,
+                "h": sha,
+                "ind": json.dumps(ind),
+                "t": task_id,
+                "v": id_vis,
+            },
         ).scalar_one()
         # F27: el reporte queda pendiente de firma; la huella de su contenido cubre red, periodo e indicadores
         datos_render = json.loads(json.dumps({"red": red, "ind": ind, "generado": generado.isoformat()}, default=str))
@@ -278,14 +294,14 @@ def generar_pdf_semanal(self, municipio_codigo: str):
             db,
             tipo="reporte_regulatorio",
             referencia_id=int(rid),
-            titulo=f"Reporte regulatorio semanal · {red['nombre']} · {inicio} a {fin}",
+            titulo=f"Reporte regulatorio semanal {id_vis} · {red['nombre']} · {inicio} a {fin}",
             huella_contenido=hashlib.sha256(
                 json.dumps(datos_render, sort_keys=True, ensure_ascii=False).encode()
             ).hexdigest(),
             datos_render=datos_render,
-            pdf_base_ruta=str(ruta),
+            pdf_base_ruta=ruta,
         )
         db.commit()
 
     logger.info("[REPORTE] Reporte %s generado para %s en %s", rid, municipio_codigo, ruta)
-    return {"estado": "exitoso", "reporte_id": rid, "sha256": sha}
+    return {"estado": "exitoso", "reporte_id": rid, "id_visible": id_vis, "sha256": sha}

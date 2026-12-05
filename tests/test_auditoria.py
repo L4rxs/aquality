@@ -11,6 +11,7 @@ SHA-256 y verificación, y aislamiento total respecto de red_activa.inp
 import hashlib
 import json
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -47,6 +48,11 @@ def auditoria_aislada(tmp_path, monkeypatch, db):
     from core.celery_app import celery_app
 
     monkeypatch.setenv("AUDIT_DIR", str(tmp_path / "auditoria"))
+    # F11: los proyectos y dictámenes van al almacén de objetos (temporal, con los modelos)
+    from tests.conftest import almacen_temporal
+
+    pila = ExitStack()
+    pila.enter_context(almacen_temporal(tmp_path, monkeypatch))
     reglas_orig = [
         dict(r)
         for r in db.execute(
@@ -76,6 +82,7 @@ def auditoria_aislada(tmp_path, monkeypatch, db):
     if nuevos:
         db.execute(text("DELETE FROM audit_projects WHERE id = ANY(:i)"), {"i": list(nuevos)})
     db.commit()
+    pila.close()
 
 
 def _crear(client, token, contenido, **form):
@@ -230,8 +237,8 @@ class TestApiIngesta:
         assert r.status_code == 201, r.text
         pid = r.json()["id"]
         ruta = db.execute(text("SELECT archivo_ruta FROM audit_projects WHERE id=:i"), {"i": pid}).scalar()
-        assert Path(ruta).is_relative_to(auditoria_aislada)
-        assert "epanet/modelos" not in ruta
+        assert ruta == f"obj:auditoria/{pid}/proyecto.inp"
+        assert (auditoria_aislada.parent / "almacen" / "auditoria" / str(pid) / "proyecto.inp").is_file()
         assert _hash_modelos() == antes
         det = client.get(f"/api/v1/auditoria/proyectos/{pid}", headers=_auth(admin_token)).json()
         assert "archivo_ruta" not in det

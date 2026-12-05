@@ -22,17 +22,11 @@ MUNICIPIOS = settings.municipios.split(",")
 
 
 def obtener_ruta_inp(municipio_codigo: str) -> str | None:
-    """Retorna la ruta al .inp activo del municipio."""
-    inp_dir = settings.inp_dir
-    if not os.path.exists(inp_dir) and os.path.exists("/app/epanet/modelos"):
-        inp_dir = "/app/epanet/modelos"
-    carpeta = os.path.join(inp_dir, municipio_codigo)
-    if not os.path.isdir(carpeta):
-        return None
-    for nombre in os.listdir(carpeta):
-        if nombre.endswith(".inp"):
-            return os.path.join(carpeta, nombre)
-    return None
+    """Ruta local del modelo activo de la red (F11: ``ModelStore``) o None si no tiene."""
+    from api.tasks.modelo_activo import ruta_activa
+
+    ruta = ruta_activa(municipio_codigo)
+    return str(ruta) if ruta.is_file() else None
 
 
 @shared_task(name="api.tasks.quality_tasks.simular_calidad_agua")

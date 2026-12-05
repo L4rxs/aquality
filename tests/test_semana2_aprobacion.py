@@ -9,8 +9,6 @@ Todos los tests usan el fixture `calibracion_aislada` (rutas en tmp_path y
 pipeline ejecutado en este proceso, nunca en el worker Celery).
 """
 
-import os
-
 import pytest
 from sqlalchemy import text
 
@@ -76,9 +74,10 @@ class TestPipelineNoTocaActivo:
         assert r["estado"] == "calibrado_solo_facturacion"  # no hay mediciones de campo
         assert r["requiere_aprobacion"] is True
         assert _bytes(activo) == original, "El pipeline sobrescribió red_activa.inp"
+        # F11: el candidato queda en el almacén de objetos, no en una carpeta compartida
         esperado = calibracion_aislada.calibrados / "cerete" / f"calibrado_{r['calibracion_id']}.inp"
-        assert r["archivo_candidato"] == str(esperado)
         assert esperado.exists()
+        assert esperado.read_bytes() == _bytes(r["archivo_candidato"])
 
         fila = db.execute(
             text("""
@@ -87,7 +86,7 @@ class TestPipelineNoTocaActivo:
             {"i": r["calibracion_id"]},
         ).fetchone()
         assert fila[0] == "calibrado_solo_facturacion"
-        assert fila[1] == str(esperado)
+        assert fila[1] == f"obj:calibrados/cerete/calibrado_{r['calibracion_id']}.inp"
         assert fila[2] == cal.sha256_archivo(str(activo))
 
     def test_ajustar_rechaza_salida_igual_al_activo(self, calibracion_aislada):
@@ -121,8 +120,12 @@ class TestAprobacion:
         assert body["estado"] == "aprobado"
         assert body["validado_en_campo"] is False
         assert _bytes(activo) == candidato, "El candidato no se promovió"
-        assert os.path.exists(body["respaldo"])
-        assert _bytes(body["respaldo"]) == original, "El respaldo no es el modelo anterior"
+        # F11: el modelo anterior es la versión padre en el repositorio de modelos
+        from api.services import documentos
+
+        assert body["respaldo"].startswith("obj:modelos/")
+        assert documentos.leer(body["respaldo"]) == original, "El respaldo no es el modelo anterior"
+        assert body["modelo_version_anterior_id"] != body["modelo_version_id"]
 
         fila = db.execute(
             text("""

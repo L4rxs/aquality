@@ -19,9 +19,13 @@ la API y los workers. Es idempotente: se puede correr en cada despliegue.
 2. Crea el usuario administrador inicial si se definieron
    ADMIN_INICIAL_USUARIO y ADMIN_INICIAL_PASSWORD (nunca se escriben en el
    repositorio) y ese usuario no existe todavía.
-3. Importa las redes activas cuyo `.inp` exista en INP_DIR y que aún no tengan
-   nodos, y las simula 24 h para que el mapa y la confianza tengan datos reales
-   del modelo. Una red ya importada no se toca. Nunca escribe en los `.inp`.
+3. F11: prepara el almacén de objetos, registra el ``red_activa.inp`` de cada
+   red sin versión como su primera versión (mismo SHA-256) y sube al almacén
+   los archivos de los volúmenes anteriores (los PDF firmados con bloqueo de
+   objeto). Ver ``api.services.migracion_almacen``.
+4. Importa las redes activas que tengan modelo y que aún no tengan nodos, y
+   las simula 24 h para que el mapa y la confianza tengan datos reales del
+   modelo. Una red ya importada no se toca. Nunca escribe en los `.inp`.
 
 Uso (dentro de la imagen):
     python -m scripts.inicializar_plataforma            # todo
@@ -105,6 +109,13 @@ def crear_admin_inicial() -> bool:
         )
     log.info("Admin inicial: creado '%s'", usuario)
     return True
+
+
+def migrar_almacen() -> dict:
+    """F11: almacén de objetos, primera versión de cada modelo y archivos de los volúmenes."""
+    from api.services.migracion_almacen import migrar
+
+    return migrar(engine)
 
 
 def sembrar_redes(simular: bool = True) -> list[str]:
@@ -209,6 +220,7 @@ def main() -> int:
     if args.solo_esquema:
         return 0
     crear_admin_inicial()
+    migrar_almacen()
     if os.getenv("INICIALIZAR_REDES", "true").lower() in ("1", "true", "si", "sí"):
         sembrar_redes(simular=not args.sin_simular)
     log.info("Inicialización terminada")

@@ -158,7 +158,7 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
     # 1. Encabezado institucional
     el.append(Paragraph("AQUALITY · Gemelo digital hidráulico", peq))
     el.append(Paragraph("Dictamen Técnico de Auditoría e Interventoría Hidráulica", h1))
-    el.append(Paragraph(_t(f"Auditoría n.º {run['id']} · Generado {gen}"), peq))
+    el.append(Paragraph(_t(f"Auditoría {run.get('id_visible') or run['id']} · Generado {gen}"), peq))
     el.append(Spacer(1, 8))
     el.append(
         _tabla(
@@ -399,7 +399,11 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(GRIS)
-        canvas.drawString(2 * cm, 1.1 * cm, _t(f"Dictamen auditoría {run['id']} - huella {datos['huella'][:16]}…"))
+        canvas.drawString(
+            2 * cm,
+            1.1 * cm,
+            _t(f"Dictamen auditoría {run.get('id_visible') or run['id']} - huella {datos['huella'][:16]}…"),
+        )
         canvas.drawRightString(letter[0] - 2 * cm, 1.1 * cm, f"Página {d.page}")
         canvas.restoreState()
 

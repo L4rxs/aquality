@@ -53,7 +53,7 @@ def simular_plan_visita(plan_id: int) -> dict:
             db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :c))"), {"c": p["codigo"]})
             temp_dir = tempfile.mkdtemp(prefix=f"visita_{plan_id}_")
             copia = os.path.join(temp_dir, "modelo.inp")
-            shutil.copy2(inp, copia)
+            shutil.copyfile(inp, copia)
             db.commit()
             resultado = svc.simular(db, plan_id, copia, sha256_archivo(copia))
             logger.info("[VISITA] plan=%s hora=%s puntos=%s", plan_id, resultado["hora"], resultado["puntos"])

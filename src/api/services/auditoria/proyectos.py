@@ -197,12 +197,25 @@ def resultado(db: Session, pid: int, run_id: int, severidad: str | None, escenar
     }
 
 
+def _contenido_verificado(ref: str, sha: str | None) -> bytes:
+    """PDF del almacén (o de una ruta anterior a F11) comprobado contra su SHA-256; 404 o 409 si no."""
+    from api.services import documentos
+
+    try:
+        contenido = documentos.leer(ref)
+    except documentos.DocumentoNoEncontrado as exc:
+        raise ErrorDeDominio(404, "El PDF del dictamen no está disponible") from exc
+    if sha and documentos.sha256_bytes(contenido) != sha:
+        raise ErrorDeDominio(409, "El PDF no coincide con su SHA-256 registrado: el archivo fue alterado")
+    return contenido
+
+
 def dictamen(db: Session, pid: int) -> dict[str, Any]:
-    """Ruta, huellas y nombre de descarga del último dictamen del proyecto; 404 si no hay."""
+    """Contenido verificado, huellas y nombre de descarga (``dictamen_AUD-….pdf``) del último dictamen."""
     proyecto(db, pid)  # 404 si el proyecto no existe
     run = db.execute(
         text("""
-        SELECT id, pdf_ruta, pdf_sha256, huella_sha256 FROM audit_runs
+        SELECT id, pdf_ruta, pdf_sha256, huella_sha256, id_visible FROM audit_runs
         WHERE project_id = :p AND estado = 'completado' ORDER BY completado_en DESC LIMIT 1
     """),
         {"p": pid},
@@ -212,10 +225,10 @@ def dictamen(db: Session, pid: int) -> dict[str, Any]:
     # F27: si el dictamen ya está firmado, se descarga el PDF firmado (verificado contra su SHA-256)
     doc = firma.de_referencia(db, "dictamen_auditoria", run[0])
     if doc and doc["estado"] == "firmado":
-        ruta, sha, _ = firma.pdf(db, doc["id"])
+        contenido, sha, _ = firma.pdf(db, doc["id"])
         return {
-            "ruta": ruta,
-            "nombre": f"dictamen_auditoria_{pid}_run{run[0]}_firmado.pdf",
+            "contenido": contenido,
+            "nombre": f"dictamen_{run[4]}_firmado.pdf",
             "pdf_sha256": sha,
             "huella_sha256": doc["huella_firma"],
             "documento_id": doc["id"],
@@ -224,8 +237,8 @@ def dictamen(db: Session, pid: int) -> dict[str, Any]:
     return {
         "documento_id": doc["id"] if doc else None,
         "estado_firma": doc["estado"] if doc else None,
-        "ruta": run[1],
-        "nombre": f"dictamen_auditoria_{pid}_run{run[0]}.pdf",
+        "contenido": _contenido_verificado(run[1], run[2]),
+        "nombre": f"dictamen_{run[4]}.pdf",
         "pdf_sha256": run[2],
         "huella_sha256": run[3],
     }

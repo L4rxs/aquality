@@ -10,16 +10,15 @@ Reportes regulatorios (IANC + calidad del agua) — Semana 4.
 """
 
 import hashlib
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.security import require_role
 from api.deps import get_db
-from api.tasks.report_tasks import reportes_dir
+from api.services import documentos
 
 router = APIRouter(prefix="/api/v1/reportes", tags=["Reportes regulatorios"])
 
@@ -65,7 +64,7 @@ def descargar_reporte(
 ):
     row = db.execute(
         text("""
-        SELECT rg.ruta_archivo, rg.municipio_id, rg.sha256_hash, m.codigo, rg.periodo_fin
+        SELECT rg.ruta_archivo, rg.municipio_id, rg.sha256_hash, m.codigo, rg.periodo_fin, rg.id_visible
         FROM reportes_generados rg JOIN municipios m ON m.id = rg.municipio_id WHERE rg.id = :id
     """),
         {"id": reporte_id},
@@ -73,22 +72,26 @@ def descargar_reporte(
     if not row or not row[0]:
         raise HTTPException(404, "Reporte no encontrado o aún procesando")
 
-    ruta = Path(str(row[0])).resolve()
-    if not ruta.is_relative_to(reportes_dir()):
+    # F11: referencia al almacén de objetos; una fila anterior a F11 solo vale si su ruta
+    # está dentro de la carpeta de reportes (se traduce a una clave ``reportes/…``)
+    ref = str(row[0])
+    if not documentos.es_ref(ref) and not (documentos.clave_de(ref) or "").startswith("reportes/"):
         raise HTTPException(403, "Ruta de archivo inválida")
     user_municipio = current_user.get("municipio_id")
     if user_municipio and row[1] != user_municipio:
         raise HTTPException(403, "No tiene permisos para descargar reportes de esta red")
-    if not ruta.is_file():
-        raise HTTPException(404, "El archivo del reporte no está disponible en el servidor")
-    sha = hashlib.sha256(ruta.read_bytes()).hexdigest()
+    try:
+        contenido = documentos.leer(ref)
+    except documentos.DocumentoNoEncontrado:
+        raise HTTPException(404, "El archivo del reporte no está disponible") from None
+    sha = hashlib.sha256(contenido).hexdigest()
     if row[2] and sha != row[2]:
         raise HTTPException(409, "El archivo no coincide con la huella SHA-256 registrada; no se entrega")
-    return FileResponse(
-        str(ruta),
+    nombre = f"reporte_regulatorio_{row[3]}_{row[5]}.pdf"
+    return Response(
+        contenido,
         media_type="application/pdf",
-        filename=f"reporte_regulatorio_{row[3]}_{row[4]}.pdf",
-        headers={"X-Content-SHA256": sha},
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"', "X-Content-SHA256": sha},
     )
 
 

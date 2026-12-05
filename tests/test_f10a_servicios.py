@@ -410,7 +410,7 @@ class TestServicioRedHidraulica:
         fc = red_hidraulica.tuberias(db, 1, None, "pump", 100)
         assert fc["count"] >= 1
         assert all(f["properties"]["estado_inicial"] in ("open", "closed") for f in fc["features"])
-        assert red_hidraulica.estados_iniciales_enlaces({"no_existe"}) == {}
+        assert red_hidraulica.estados_iniciales_enlaces(db, {"no_existe"}) == {}
 
     def test_serie_y_nodo_inexistentes(self, db) -> None:
         with pytest.raises(ErrorDeDominio) as exc:
@@ -421,7 +421,7 @@ class TestServicioRedHidraulica:
 
     def test_modelo_para_descarga_con_su_sha(self, db) -> None:
         ruta, sha = red_hidraulica.modelo_para_descarga(db, 1)
-        assert ruta == red_hidraulica.ruta_modelo("cerete")
+        assert ruta == red_hidraulica.ruta_modelo(db, "cerete")
         assert sha == hashlib.sha256(ruta.read_bytes()).hexdigest()
         with pytest.raises(ErrorDeDominio) as exc:
             red_hidraulica.modelo_para_descarga(db, 99999999)

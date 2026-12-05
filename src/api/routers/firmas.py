@@ -18,7 +18,7 @@ Todo queda en la bitácora, sin datos personales en el detalle.
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -113,10 +113,14 @@ def detalle(
 @router.get("/{doc_id}/pdf")
 def pdf(
     doc_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
-) -> FileResponse:
+) -> Response:
     """PDF vigente del documento; 409 si el archivo no coincide con su SHA-256."""
-    ruta, sha, nombre = servicio.pdf(db, doc_id)
-    return FileResponse(ruta, media_type="application/pdf", filename=nombre, headers={"X-Content-SHA256": sha})
+    contenido, sha, nombre = servicio.pdf(db, doc_id)
+    return Response(
+        contenido,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"', "X-Content-SHA256": sha},
+    )
 
 
 @router.post("/{doc_id}/firmar", response_model=None)

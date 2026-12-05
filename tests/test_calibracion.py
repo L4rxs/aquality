@@ -342,29 +342,6 @@ class TestPipelineUnits:
         ruta = _obtener_ruta_inp("municipio_sin_modelo_xyz")
         assert ruta is None
 
-    def test_hacer_backup_crea_archivo(self, tmp_path):
-        """Verifica que el backup crea una copia del .inp con timestamp."""
-        from api.tasks.calibration import _hacer_backup_inp
-
-        # Crear .inp ficticio en directorio temporal
-        inp_ficticio = tmp_path / "red_test.inp"
-        inp_ficticio.write_text("[TITLE]\nTest network\n")
-
-        # Parchear INP_BACKUP_DIR temporalmente
-        import api.tasks.calibration as cal_module
-
-        backup_dir_original = cal_module.INP_BACKUP_DIR
-        cal_module.INP_BACKUP_DIR = str(tmp_path / "backups")
-
-        try:
-            backup_path = _hacer_backup_inp(str(inp_ficticio), "test_mun")
-        finally:
-            cal_module.INP_BACKUP_DIR = backup_dir_original
-
-        assert os.path.exists(backup_path), f"Backup no creado en: {backup_path}"
-        assert "backup_" in os.path.basename(backup_path)
-        assert os.path.getsize(backup_path) > 0
-
     def test_factor_limitado_entre_03_y_30(self):
         """
         Verifica que el factor [0.3, 3.0] se aplica correctamente.
@@ -396,37 +373,16 @@ class TestPipelineUnits:
 # =============================================================================
 
 
-class TestBackupINP:
-    """Verifica que el backup del .inp fue creado durante la validación manual."""
+class TestModeloActivoEnElRepositorio:
+    """F11: el modelo activo sale del repositorio de modelos y coincide con su SHA-256."""
 
-    def test_backup_inp_existe_en_contenedor(self):
-        """
-        Verifica que existe al menos 1 backup en /app/epanet/calibrados/cerete/.
-        Este test asume que la validación manual de Fase 3C ya generó al menos 1 backup.
-        """
-        backup_dir = "/app/epanet/calibrados/cerete"
-        if not os.path.exists(backup_dir):
-            pytest.skip(f"Directorio de backups no existe: {backup_dir}")
+    def test_version_activa_coincide_con_el_archivo(self, calibracion_aislada, db):
+        import hashlib
 
-        backups = [f for f in os.listdir(backup_dir) if "backup_" in f]
-        assert len(backups) > 0, f"No se encontraron backups en {backup_dir}. Ejecutar primero una calibración manual."
+        from api.services.modelos import ModelStore
 
-    def test_backup_inp_es_legible(self):
-        """El archivo de backup debe ser un .inp válido (no vacío, contiene [TITLE] o similar)."""
-        backup_dir = "/app/epanet/calibrados/cerete"
-        if not os.path.exists(backup_dir):
-            pytest.skip("Directorio de backups no existe")
-
-        backups = sorted([os.path.join(backup_dir, f) for f in os.listdir(backup_dir) if "backup_" in f])
-        if not backups:
-            pytest.skip("No hay backups para verificar")
-
-        ultimo_backup = backups[-1]
-        assert os.path.getsize(ultimo_backup) > 0, "El backup está vacío"
-
-        with open(ultimo_backup, encoding="utf-8", errors="replace") as f:
-            contenido = f.read(500)
-        # Un .inp de EPANET siempre empieza con [TITLE] o similar
-        assert any(sec in contenido for sec in ("[TITLE]", "[JUNCTIONS]", "[PIPES]")), (
-            f"El backup no parece un archivo EPANET válido. Primeros 500 chars:\n{contenido}"
-        )
+        store = ModelStore(db)
+        activa = store.activo("cerete")
+        assert activa is not None
+        assert activa.sha256 == hashlib.sha256(calibracion_aislada.activo.read_bytes()).hexdigest()
+        assert store.versiones("cerete")[0].id == activa.id

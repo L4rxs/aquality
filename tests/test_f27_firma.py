@@ -38,8 +38,12 @@ def _texto_pdf(contenido: bytes) -> str:
 
 
 @pytest.fixture
-def firmante(client):
-    """Ingeniero ficticio con perfil validado por un admin ficticio."""
+def firmante(client, auditoria_aislada):  # noqa: F811
+    """Ingeniero ficticio con perfil validado por un admin ficticio.
+
+    F11: depende del almacén temporal (`auditoria_aislada`) para que la firma
+    escaneada del perfil quede en el mismo almacén que el dictamen.
+    """
     uid = crear_usuario("ing_firma_f27", "ingeniero", CLAVE_ING)
     # Un perfil que ya firmó no se borra (lo referencian documentos inmutables): el PUT lo
     # devuelve a "pendiente de validación" con los datos de prueba.
@@ -190,8 +194,11 @@ class TestFlujoDeFirma:
         ruta = db.execute(
             text("SELECT pdf_base_ruta FROM documentos_firmados WHERE id = :i"), {"i": dictamen_pendiente["doc_id"]}
         ).scalar_one()
-        with open(ruta, "ab") as f:
-            f.write(b"%alterado")
+        # F11: el PDF vive en el almacén de objetos; se altera ahí (pendiente de firma: sin bloqueo)
+        from api.services import documentos
+        from api.services.almacen import almacen
+
+        almacen().guardar(documentos.clave_de(ruta), documentos.leer(ruta) + b"%alterado")
         r = client.get(f"/api/v1/firmas/{dictamen_pendiente['doc_id']}/pdf", headers=auth(admin_token))
         assert r.status_code == 409
 
@@ -228,7 +235,9 @@ class TestReporteFirmable:
         r = report_tasks.generar_pdf_semanal.run("cerete")
         doc = firma.de_referencia(db, "reporte_regulatorio", r["reporte_id"])
         assert doc and doc["estado"] == "pendiente_firma" and doc["reglas_version"] is None
-        texto = " ".join(_texto_pdf(open(doc["pdf_base_ruta"], "rb").read()).split())
+        from api.services import documentos
+
+        texto = " ".join(_texto_pdf(documentos.leer(doc["pdf_base_ruta"])).split())
         assert "PENDIENTE DE FIRMA" in texto and "Elaboró" not in texto
         h = client.get("/api/v1/reportes/historial?municipio=cerete", headers=auth(admin_token)).json()["datos"]
         assert any(x["firma"] and x["firma"]["estado"] == "pendiente_firma" for x in h)

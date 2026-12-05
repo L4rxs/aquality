@@ -31,7 +31,7 @@ import hashlib
 import json
 import logging
 import os
-import shutil
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -42,7 +42,7 @@ from sqlalchemy.orm import Session
 
 from api.core.errores import ErrorDeDominio
 from api.core.security import verify_password
-from api.services import perfil_profesional
+from api.services import documentos, perfil_profesional
 from api.services.firma_pdf import TEXTO_RESPONSABILIDAD
 
 logger = logging.getLogger(__name__)
@@ -56,17 +56,21 @@ MAX_FALLOS_REAUTENTICACION = 5
 VENTANA_FALLOS_S = 15 * 60
 
 
-def _raiz() -> Path:
-    base = os.getenv("AUDIT_DIR", str(Path(__file__).resolve().parents[3] / "epanet" / "auditoria"))
-    return Path(base) / "firmados"
+# F11: los PDF van al almacén de objetos; los firmados con bloqueo de objeto (inmutables
+# también en el almacenamiento, no solo en la base).
+PREFIJO_FIRMADOS = "auditoria/firmados"
 
 
-def _sha_archivo(ruta: str) -> str:
-    h = hashlib.sha256()
-    with open(ruta, "rb") as f:
-        for b in iter(lambda: f.read(65536), b""):
-            h.update(b)
-    return h.hexdigest()
+def _sha_archivo(ref: str) -> str | None:
+    """SHA-256 de una referencia del almacén o de una ruta anterior a F11 (None si no existe)."""
+    return documentos.sha256(ref)
+
+
+def id_visible(db: Session, tipo: str, referencia_id: int) -> str:
+    """Identificador no secuencial del dictamen (``AUD-…``) o del reporte (``REP-…``) (F11)."""
+    tabla = "audit_runs" if tipo == "dictamen_auditoria" else "reportes_generados"
+    v = db.execute(text(f"SELECT id_visible FROM {tabla} WHERE id = :i"), {"i": referencia_id}).scalar()  # noqa: S608
+    return str(v) if v else str(referencia_id)
 
 
 def _canon(datos: Any) -> str:
@@ -230,21 +234,25 @@ def de_referencia(db: Session, tipo: str, referencia_id: int) -> dict[str, Any] 
     return dict(row) if row else None
 
 
-def pdf(db: Session, doc_id: int) -> tuple[str, str, str]:
-    """Ruta, SHA-256 y nombre del PDF vigente del documento (el firmado si lo hay); 409 si el archivo cambió."""
+def pdf(db: Session, doc_id: int) -> tuple[bytes, str, str]:
+    """Contenido, SHA-256 y nombre del PDF vigente del documento (el firmado si lo hay); 409 si cambió."""
     f = _fila(db, doc_id)
-    ruta, sha = (
+    ref, sha = (
         (f["pdf_firmado_ruta"], f["pdf_firmado_sha256"])
         if f["estado"] in ("firmado", "anulado")
         else (f["pdf_base_ruta"], f["pdf_base_sha256"])
     )
-    if not ruta or not os.path.exists(ruta):
+    try:
+        contenido = documentos.leer(ref) if ref else None
+    except documentos.DocumentoNoEncontrado:
+        contenido = None
+    if contenido is None:
         raise ErrorDeDominio(404, "El PDF del documento no está disponible")
-    if _sha_archivo(ruta) != sha:
+    if documentos.sha256_bytes(contenido) != sha:
         logger.error("Documento %s: el PDF no coincide con su SHA-256 registrado", doc_id)
         raise ErrorDeDominio(409, "El PDF no coincide con su SHA-256 registrado: el archivo fue alterado")
     sufijo = {"firmado": "firmado", "anulado": "ANULADO"}.get(f["estado"], "pendiente_firma")
-    return ruta, sha, f"{f['tipo']}_{f['referencia_id']}_doc{doc_id}_{sufijo}.pdf"
+    return contenido, sha, f"{f['tipo']}_{id_visible(db, f['tipo'], f['referencia_id'])}_doc{doc_id}_{sufijo}.pdf"
 
 
 # ─────────────────────────────── firma ────────────────────────────────────
@@ -322,15 +330,15 @@ def firmar(db: Session, doc_id: int, usuario_id: int, password: str, acepta_decl
     }
     aval = estado_aval(db, doc["reglas_version"])
     hu = huella_firma(doc, firmante, aval, firmado_en)
-    carpeta = _raiz()
-    carpeta.mkdir(parents=True, exist_ok=True)
-    ruta = str(carpeta / f"{doc['tipo']}_{doc['referencia_id']}_doc{doc_id}_{hu[:12]}.pdf")
+    nombre = f"{doc['tipo']}_{id_visible(db, doc['tipo'], doc['referencia_id'])}_doc{doc_id}_{hu[:12]}.pdf"
+    trabajo = tempfile.mkdtemp(prefix="aq_firma_")
+    ruta = os.path.join(trabajo, nombre)
     _render(
         doc,
         ruta,
         {
             **firmante,
-            "firma_ruta": perfil["firma_ruta"],
+            "firma_ruta": str(documentos.ruta_local(perfil["firma_ruta"], perfil["firma_sha256"])),
             "firmado_en": firmado_en,
             "huella_firma": hu,
             "url_verificacion": url_verificacion(hu),
@@ -339,7 +347,14 @@ def firmar(db: Session, doc_id: int, usuario_id: int, password: str, acepta_decl
         aval,
     )
     firma_tipo = firma_digital.aplicar(ruta, firmante)
-    sha = _sha_archivo(ruta)
+    contenido = Path(ruta).read_bytes()
+    sha = documentos.sha256_bytes(contenido)
+    # Inmutable en el almacén (bloqueo de objeto) antes de quedar firmado en la base
+    ref = documentos.guardar_bytes(
+        f"{PREFIJO_FIRMADOS}/{nombre}", contenido, inmutable=True, tipo_contenido="application/pdf"
+    )
+    Path(ruta).unlink(missing_ok=True)
+    os.rmdir(trabajo)
     db.execute(
         text("""
             UPDATE documentos_firmados SET estado = 'firmado', firmante_id = :u, perfil_id = :p,
@@ -355,7 +370,7 @@ def firmar(db: Session, doc_id: int, usuario_id: int, password: str, acepta_decl
             "a": _canon(aval),
             "ft": firma_tipo,
             "h": hu,
-            "r": ruta,
+            "r": ref,
             "s": sha,
             "en": firmado_en,
             "i": doc_id,
@@ -397,10 +412,12 @@ def anular_y_reemplazar(db: Session, doc_id: int, usuario_id: int, es_admin: boo
         raise ErrorDeDominio(409, f"Solo se anula un documento firmado (este está {doc['estado']})")
     if not es_admin and doc["firmante_id"] != usuario_id:
         raise ErrorDeDominio(403, "Solo quien firmó el documento o un administrador pueden anularlo")
-    carpeta = _raiz()
-    carpeta.mkdir(parents=True, exist_ok=True)
-    copia = str(carpeta / f"{doc['tipo']}_{doc['referencia_id']}_reemplazo_de_{doc_id}_base.pdf")
-    shutil.copyfile(doc["pdf_base_ruta"], copia)
+    copia = documentos.guardar_bytes(
+        f"{PREFIJO_FIRMADOS}/{doc['tipo']}_{id_visible(db, doc['tipo'], doc['referencia_id'])}"
+        f"_reemplazo_de_{doc_id}_base.pdf",
+        documentos.leer(doc["pdf_base_ruta"]),
+        tipo_contenido="application/pdf",
+    )
     nuevo = registrar_pendiente(
         db,
         tipo=doc["tipo"],

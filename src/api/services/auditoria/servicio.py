@@ -3,8 +3,10 @@
 Orquestación de auditorías (Semana 3): persistencia aislada del proyecto,
 ejecución del motor, hallazgos, huella y dictamen PDF.
 
-Archivos: AUDIT_DIR/{proyecto_id}/proyecto.inp y dictamen_run{id}.pdf
-(AUDIT_DIR por defecto epanet/auditoria/, nunca epanet/modelos/).
+Archivos (F11): en el almacén de objetos, ``auditoria/{proyecto_id}/proyecto.inp``
+y ``auditoria/{proyecto_id}/dictamen_{id_visible}.pdf`` (``AUD-…``, no
+secuencial); nunca junto a los modelos de las redes. La API y los workers no
+comparten ningún volumen.
 """
 
 from __future__ import annotations
@@ -12,13 +14,15 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.services import firma
+from api.services import documentos, firma
 from api.services.auditoria import dictamen, motor
 from api.services.normativo import ServicioNormativo
 
@@ -107,11 +111,8 @@ def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, us
             **{k: meta.get(k) for k in DATOS_DECLARADOS},
         },
     ).scalar_one()
-    carpeta = audit_dir() / str(pid)
-    carpeta.mkdir(parents=True, exist_ok=True)
-    ruta = carpeta / "proyecto.inp"
-    ruta.write_bytes(contenido)
-    db.execute(text("UPDATE audit_projects SET archivo_ruta = :r WHERE id = :i"), {"r": str(ruta), "i": pid})
+    ruta = documentos.guardar_bytes(f"auditoria/{pid}/proyecto.inp", contenido, tipo_contenido="text/plain")
+    db.execute(text("UPDATE audit_projects SET archivo_ruta = :r WHERE id = :i"), {"r": ruta, "i": pid})
     db.commit()
     return pid
 
@@ -174,7 +175,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
                 raise ValueError(f"No existe el modelo activo de la red '{m[0]}'")
 
         res = motor.auditar(
-            pr["archivo_ruta"],
+            str(documentos.ruta_local(pr["archivo_ruta"], pr["archivo_sha256"], ".inp")),
             pr["tipo"],
             pr["poblacion_diseno"],
             reglas,
@@ -229,15 +230,15 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
                 ],
             )
 
-        carpeta = audit_dir() / str(pr["id"])
-        carpeta.mkdir(parents=True, exist_ok=True)
-        ruta_pdf = str(carpeta / f"dictamen_run{run_id}.pdf")
+        id_vis = str(run["id_visible"])
+        trabajo = Path(tempfile.mkdtemp(prefix="aq_dictamen_"))
+        ruta_trabajo = str(trabajo / f"dictamen_{id_vis}.pdf")
         # F27: el dictamen nace "pendiente de firma"; los datos de dibujo se guardan para
         # volver a generarlo con el bloque de firma sin recalcular nada.
         reglas_version = firma.version_reglas(snapshot)
         datos_render = {
             "proyecto": {k: v for k, v in pr.items() if k not in ("geojson_red", "diagnostico", "empalmes")},
-            "run": {"id": run_id},
+            "run": {"id": run_id, "id_visible": id_vis},
             "reglas": snapshot,
             "resultado": res,
             "huella": hu,
@@ -247,7 +248,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
         }
         datos_render = json.loads(json.dumps(datos_render, default=str))
         dictamen.generar_pdf(
-            ruta_pdf,
+            ruta_trabajo,
             {
                 **datos_render,
                 "firma": None,
@@ -255,14 +256,19 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
                 "reglas_version": reglas_version,
             },
         )
-        pdf_sha = dictamen.sha256_archivo(ruta_pdf)
+        pdf_sha = dictamen.sha256_archivo(ruta_trabajo)
+        ruta_pdf = documentos.guardar_archivo(
+            ruta_trabajo, f"auditoria/{pr['id']}/dictamen_{id_vis}.pdf", tipo_contenido="application/pdf"
+        )
+        shutil.rmtree(trabajo, ignore_errors=True)
 
         db.execute(
             text("""
                 UPDATE audit_runs SET estado='completado', modo_hidraulico=:modo,
                     reglas_snapshot=CAST(:reglas AS jsonb), escenarios=CAST(:esc AS jsonb),
                     resumen=CAST(:res AS jsonb), veredicto=:ver, huella_sha256=:hu,
-                    pdf_ruta=:pdf, pdf_sha256=:psha, completado_en=NOW()
+                    pdf_ruta=:pdf, pdf_sha256=:psha, completado_en=NOW(),
+                    modelo_version_id=(SELECT modelo_version_id FROM municipios WHERE id = :target)
                 WHERE id=:i
             """),
             {
@@ -274,6 +280,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
                 "hu": hu,
                 "pdf": ruta_pdf,
                 "psha": pdf_sha,
+                "target": pr["target_municipio_id"],
                 "i": run_id,
             },
         )
@@ -282,7 +289,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
             db,
             tipo="dictamen_auditoria",
             referencia_id=run_id,
-            titulo=f"Dictamen de auditoría n.º {run_id} · {pr['nombre']}",
+            titulo=f"Dictamen de auditoría {id_vis} · {pr['nombre']}",
             huella_contenido=hu,
             datos_render=datos_render,
             pdf_base_ruta=ruta_pdf,

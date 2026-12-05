@@ -33,9 +33,6 @@ from api.services.normativo import ServicioNormativo
 logger = logging.getLogger(__name__)
 
 # Ruta de modelos EPANET (patrón heredado de scenarios.py)
-INP_DIR = os.getenv("INP_DIR_DOCKER", os.getenv("INP_DIR", "/app/epanet/modelos"))
-if ":" in INP_DIR:
-    INP_DIR = "/app/epanet/modelos"
 
 # Los umbrales de caída salen de audit_rules (ServicioNormativo, F5):
 # CAIDA_RIESGO_TELECONTROL rechaza la orden y CAIDA_CRITICA_OPERACION cuenta
@@ -87,14 +84,10 @@ def simular_antes_de_operar(
             )
 
             # ── Paso 1: Obtener ruta .inp base ──────────────────────────────
-            carpeta = os.path.join(INP_DIR, municipio_codigo)
-            inp_base_path = None
+            # F11: el modelo activo sale del repositorio de modelos (sin volumen compartido)
+            from api.tasks.modelo_activo import ruta_activa
 
-            if os.path.isdir(carpeta):
-                for nombre in os.listdir(carpeta):
-                    if nombre.endswith(".inp"):
-                        inp_base_path = os.path.join(carpeta, nombre)
-                        break
+            inp_base_path = str(ruta_activa(municipio_codigo))
 
             if not inp_base_path or not os.path.exists(inp_base_path):
                 raise FileNotFoundError(f"Archivo .inp no encontrado para municipio '{municipio_codigo}'")
@@ -107,7 +100,7 @@ def simular_antes_de_operar(
             )
             temp_dir = tempfile.mkdtemp(prefix=f"scada_cmd_{comando_id}_")
             temp_inp_path = os.path.join(temp_dir, "scada_sim.inp")
-            shutil.copy2(inp_base_path, temp_inp_path)
+            shutil.copyfile(inp_base_path, temp_inp_path)
             db.commit()
 
             import wntr  # noqa: PLC0415

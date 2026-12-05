@@ -3,24 +3,25 @@
 Pipeline de Calibración Automática - Fase 3B
 5 Etapas: Ingesta → Asignación Espacial → Agregación → WNTR → Validación MAE
 
-Semana 2: el pipeline NUNCA modifica red_activa.inp. Genera un candidato en
-epanet/calibrados/{codigo}/calibrado_{id}.inp que solo se promueve con
-aprobar_calibracion() (POST /api/v1/calibracion/{id}/aprobar).
+Semana 2: el pipeline NUNCA modifica el modelo activo. Genera un candidato que
+F11 sube al almacén de objetos (``calibrados/{codigo}/calibrado_{id}.inp``) y
+que solo se promueve con aprobar_calibracion() (POST
+/api/v1/calibracion/{id}/aprobar), como versión nueva del ``ModelStore``.
 
 Correcciones v1.0.1 aplicadas:
 - WNTR 1.x: demand_timeseries_list[0].base_value (público, NO _base_value)
 - WNTR 1.x guardar: wn.write_inpfile(ruta) (NO wn.network.write_inpfile)
 - Factor limitado: max(0.3, min(factor, 3.0))
-- Backup SIEMPRE antes de modificar: shutil.copy2()
+- F11: el modelo anterior queda en el historial del ModelStore (no hay copia aparte)
 - SQL: INTERVAL '7 days' (comilla simple, NO doble)
 - SQLAlchemy: text() + dict de parámetros siempre
 """
 
 import calendar
+import io
 import logging
 import os
-import shutil
-from datetime import datetime
+import tempfile
 
 import pandas as pd
 from celery import shared_task
@@ -28,17 +29,18 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.database import sesion_de_tarea
+from api.services import documentos
+from api.services.almacen import almacen
+from api.services.modelos import ConflictoPromocion, ModelStore, clave_modelo
+from api.tasks.modelo_activo import ruta_activa
 
 logger = logging.getLogger(__name__)
 
-# ─── Rutas de modelos desde entorno ──────────────────────────────────────────
-INP_DIR = os.getenv("INP_DIR_DOCKER", os.getenv("INP_DIR", "/app/epanet/modelos"))
-INP_BACKUP_DIR = os.getenv("INP_BACKUP_DIR_DOCKER", os.getenv("INP_BACKUP_DIR", "/app/epanet/calibrados"))
-# Si la ruta configurada es Windows (contiene ':'), usar la ruta Docker interna
-if ":" in INP_DIR:
-    INP_DIR = "/app/epanet/modelos"
-if ":" in INP_BACKUP_DIR:
-    INP_BACKUP_DIR = "/app/epanet/calibrados"
+# F11: el candidato se escribe en una carpeta de trabajo local del worker y se sube
+# al almacén de objetos; la API lo lee de ahí al aprobar (sin volumen compartido).
+DIR_TRABAJO_CALIBRACION = os.getenv(
+    "CALIBRACION_TRABAJO_DIR", os.path.join(tempfile.gettempdir(), "aquality_calibracion")
+)
 
 
 # ─── Punto de entrada Celery ──────────────────────────────────────────────────
@@ -90,7 +92,7 @@ def run_calibration_pipeline(
             # ══════════════════════════════════════════════════════════════════════
             logger.info("[CAL] Etapa 1: Leyendo CSV %s", temp_path)
 
-            df = pd.read_csv(temp_path, encoding="utf-8", sep=",", decimal=".")
+            df = pd.read_csv(io.BytesIO(documentos.leer(temp_path)), encoding="utf-8", sep=",", decimal=".")
 
             required = ["conexion_id", "periodo_mes", "periodo_ano", "consumo_m3"]
             for col in required:
@@ -149,8 +151,7 @@ def run_calibration_pipeline(
             if not ruta_inp or not os.path.exists(ruta_inp):
                 return {
                     "estado": "error",
-                    "mensaje": f"Archivo .inp no encontrado para municipio '{municipio_codigo}'. "
-                    f"Buscado en: {INP_DIR}/{municipio_codigo}/",
+                    "mensaje": f"La red '{municipio_codigo}' no tiene modelo activo en el repositorio de modelos",
                 }
 
             # 7.5-hardening: lock transaccional por municipio (un candidato a la vez).
@@ -179,7 +180,7 @@ def run_calibration_pipeline(
                     "mun": municipio_id,
                     "mes": periodo_mes,
                     "ano": periodo_ano,
-                    "activo": ruta_inp,
+                    "activo": documentos.ref(clave_modelo(base_sha)),
                     "sha": base_sha,
                     "usr": usuario_id,
                     "tid": task_id,
@@ -217,10 +218,7 @@ def run_calibration_pipeline(
                 municipio_id=municipio_id,
             )
 
-            # Limpiar CSV temporal
-            if os.path.exists(temp_path):
-                os.remove(temp_path)
-                logger.info("[CAL] CSV temporal eliminado: %s", temp_path)
+            _borrar_csv(temp_path)
 
             return resultado
 
@@ -341,30 +339,28 @@ def _agregar_demandas_por_nodo(
     return demandas
 
 
-def _obtener_ruta_inp(municipio_codigo: str) -> str | None:
-    """
-    Etapa 4a: Retorna la ruta al .inp activo de la red o None si no existe.
+def _borrar_csv(temp_path: str) -> None:
+    """Borra el CSV de facturación ya leído (objeto temporal del almacén o archivo anterior a F11)."""
+    clave = documentos.clave_de(temp_path) if documentos.es_ref(temp_path) else None
+    if clave:
+        almacen().borrar(clave)
+    elif os.path.exists(temp_path):
+        os.remove(temp_path)
+    logger.info("[CAL] CSV temporal eliminado: %s", temp_path)
 
-    F6: prefiere `red_activa.inp` (antes tomaba el primer `.inp` en el orden de
-    `os.listdir`, como `_obtener_ruta_inp_base` antes de F4); si no existe, el
-    único `.inp` de la carpeta en orden alfabético.
-    """
-    carpeta = os.path.join(INP_DIR, municipio_codigo)
-    if not os.path.isdir(carpeta):
-        logger.warning("[CAL] Carpeta INP no encontrada: %s", carpeta)
-        return None
-    activa = os.path.join(carpeta, "red_activa.inp")
-    if os.path.isfile(activa):
-        return activa
-    for nombre in sorted(os.listdir(carpeta)):
-        if nombre.endswith(".inp"):
-            return os.path.join(carpeta, nombre)
-    return None
+
+def _obtener_ruta_inp(municipio_codigo: str) -> str | None:
+    """Etapa 4a: ruta local del modelo activo de la red (F11: ``ModelStore``) o None si no tiene."""
+    ruta = ruta_activa(municipio_codigo)
+    return str(ruta) if ruta.is_file() else None
 
 
 def sha256_archivo(ruta: str) -> str:
+    """SHA-256 de un archivo local o de una referencia del almacén (``obj:…``)."""
     import hashlib
 
+    if documentos.es_ref(ruta):
+        return documentos.sha256_bytes(documentos.leer(ruta))
     h = hashlib.sha256()
     with open(ruta, "rb") as f:
         for bloque in iter(lambda: f.read(65536), b""):
@@ -373,28 +369,15 @@ def sha256_archivo(ruta: str) -> str:
 
 
 def ruta_candidato_calibracion(municipio_codigo: str, calibracion_id: int) -> str:
-    """epanet/calibrados/{codigo}/calibrado_{id}.inp (nunca la carpeta del modelo activo)."""
-    carpeta = os.path.join(INP_BACKUP_DIR, municipio_codigo)
+    """Ruta de trabajo local del candidato (se sube al almacén con `clave_candidato`)."""
+    carpeta = os.path.join(DIR_TRABAJO_CALIBRACION, municipio_codigo)
     os.makedirs(carpeta, exist_ok=True)
     return os.path.join(carpeta, f"calibrado_{calibracion_id}.inp")
 
 
-def _hacer_backup_inp(ruta_inp: str, municipio_codigo: str) -> str:
-    """
-    Copia el .inp activo a la carpeta de backups con timestamp.
-    Se usa al APROBAR un candidato, justo antes de reemplazar el modelo activo.
-    """
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    nombre_base = os.path.basename(ruta_inp)
-    backup_nombre = f"{nombre_base}.backup_{timestamp}"
-    backup_dir = os.path.join(INP_BACKUP_DIR, municipio_codigo)
-
-    os.makedirs(backup_dir, exist_ok=True)
-    backup_path = os.path.join(backup_dir, backup_nombre)
-
-    shutil.copy2(ruta_inp, backup_path)
-    logger.info("[CAL] Backup creado: %s", backup_path)
-    return backup_path
+def clave_candidato(municipio_codigo: str, calibracion_id: int) -> str:
+    """Clave del candidato en el almacén: ``calibrados/<código>/calibrado_<id>.inp``."""
+    return f"calibrados/{municipio_codigo}/calibrado_{calibracion_id}.inp"
 
 
 # WNTR trabaja internamente en SI: las demandas base estan en m3/s aunque el
@@ -610,6 +593,12 @@ def _validar_y_guardar(
         factor_prom = round(sum(a["factor_aplicado"] for a in ajustes) / len(ajustes), 4)
 
     candidato_sha = sha256_archivo(ruta_candidato) if os.path.exists(ruta_candidato) else None
+    candidato_ref = None
+    if candidato_sha:
+        codigo = db.execute(text("SELECT codigo FROM municipios WHERE id = :m"), {"m": municipio_id}).scalar_one()
+        candidato_ref = documentos.guardar_archivo(
+            ruta_candidato, clave_candidato(codigo, calibracion_id), tipo_contenido="text/plain"
+        )
     db.execute(
         text("""
             UPDATE calibraciones SET
@@ -629,7 +618,7 @@ def _validar_y_guardar(
             "mae_desp": round(mae_despues, 4) if mae_despues is not None else None,
             "factor": factor_prom,
             "estado": estado,
-            "cand": ruta_candidato,
+            "cand": candidato_ref,
             "pares": n_pares,
         },
     )
@@ -690,21 +679,24 @@ def aprobar_calibracion(
     confirmacion_texto: str | None = None,
 ) -> dict:
     """
-    Promueve el candidato a red_activa.inp, previo respaldo del modelo activo.
+    Promueve el candidato como versión nueva del modelo (F11: ``ModelStore.promover``).
 
     Reglas:
     - Solo 'pendiente_aprobacion' o 'calibrado_solo_facturacion' (este último
       exige confirmar_sin_validacion=True).
     - El modelo activo debe seguir siendo el mismo sobre el que se construyó el
-      candidato (SHA-256); si cambió, el candidato está obsoleto (409).
+      candidato (SHA-256); si cambió, el candidato está obsoleto (409). La
+      comprobación y el cambio de versión ocurren con la fila de la red
+      bloqueada, en la misma transacción que marca la calibración aprobada:
+      dos aprobaciones concurrentes desde la misma base no pueden ganar las dos.
     - F6: si llega `confirmacion_texto` (la pantalla siempre la envía para un
       candidato sin validación), debe ser `FRASE_SIN_VALIDACION`; se guarda.
-    - F6: el reemplazo de `red_activa.inp` es atómico (copia temporal en la
-      misma carpeta y `os.replace`): nunca queda un modelo a medio escribir.
+    - El modelo anterior no se copia: sigue en el historial de versiones.
     """
     row = db.execute(
         text("""
-            SELECT c.id, c.estado, c.archivo_inp_candidato, c.inp_base_sha256, m.codigo
+            SELECT c.id, c.estado, c.archivo_inp_candidato, c.inp_base_sha256, m.codigo, m.id,
+                   c.mae_antes, c.mae_despues, c.pares_validados, c.candidato_sha256
             FROM calibraciones c JOIN municipios m ON m.id = c.municipio_id
             WHERE c.id = :id
         """),
@@ -712,7 +704,7 @@ def aprobar_calibracion(
     ).fetchone()
     if not row:
         raise AprobacionError(f"Calibración {calibracion_id} no encontrada", 404)
-    _, estado, candidato, base_sha, codigo = row
+    _, estado, candidato, base_sha, codigo, red_id, mae_antes, mae_despues, pares, cand_sha = row
 
     if estado not in ESTADOS_APROBABLES:
         raise AprobacionError(f"La calibración está en estado '{estado}' y no se puede aprobar", 409)
@@ -725,46 +717,72 @@ def aprobar_calibracion(
     texto = (confirmacion_texto or "").strip() or None
     if estado == ESTADO_SOLO_FACTURACION and texto is not None and texto != FRASE_SIN_VALIDACION:
         raise AprobacionError(f"Para aprobar sin validación de campo escriba exactamente: {FRASE_SIN_VALIDACION}", 422)
-    if not candidato or not os.path.exists(candidato):
+    if not candidato or not documentos.existe(candidato):
         raise AprobacionError("El archivo candidato ya no existe", 409)
+    contenido = documentos.leer(candidato)
+    if cand_sha and documentos.sha256_bytes(contenido) != cand_sha:
+        raise AprobacionError("El candidato no coincide con su SHA-256 registrado", 409)
 
+    # Compatibilidad con los escenarios y cierres que toman este bloqueo antes de leer el modelo
     db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": codigo})
-    ruta_activa = _obtener_ruta_inp(codigo)
-    if not ruta_activa:
+    store = ModelStore(db)
+    anterior = store.activo(red_id)
+    if anterior is None:
+        anterior = store.adoptar(red_id)  # red sin versión: su red_activa.inp anterior a F11
+    if anterior is None:
         raise AprobacionError(f"No existe modelo activo para '{codigo}'", 409)
-    if base_sha and sha256_archivo(ruta_activa) != base_sha:
-        raise AprobacionError("El modelo activo cambió después de generar este candidato; recalibre", 409)
-
-    respaldo = _hacer_backup_inp(ruta_activa, codigo)
-    temporal = f"{ruta_activa}.aprobando_{calibracion_id}"
-    shutil.copy2(candidato, temporal)
-    os.replace(temporal, ruta_activa)
-    nuevo_sha = sha256_archivo(ruta_activa)
+    try:
+        nueva = store.promover(
+            red_id,
+            contenido,
+            origen="calibracion",
+            padre_esperado=base_sha if base_sha else True,
+            aprobado_por=usuario_id,
+            calibracion_id=calibracion_id,
+            metricas={
+                "mae_antes": float(mae_antes) if mae_antes is not None else None,
+                "mae_despues": float(mae_despues) if mae_despues is not None else None,
+                "pares_validados": pares,
+                "validado_en_campo": estado == ESTADO_PENDIENTE,
+            },
+        )
+    except ConflictoPromocion as exc:
+        raise AprobacionError("El modelo activo cambió después de generar este candidato; recalibre", 409) from exc
+    respaldo = documentos.ref(anterior.clave_objeto)
 
     db.execute(
         text("""
             UPDATE calibraciones SET estado = 'aprobado', aprobado_por = :usr,
                    aprobado_en = NOW(), archivo_inp_respaldo_aprobacion = :resp,
-                   modelo_aprobado_sha256 = :sha, confirmacion_texto = :txt
+                   modelo_aprobado_sha256 = :sha, confirmacion_texto = :txt, modelo_version_id = :ver
             WHERE id = :id
         """),
         {
             "usr": usuario_id,
             "resp": respaldo,
             "id": calibracion_id,
-            "sha": nuevo_sha,
+            "sha": nueva.sha256,
+            "ver": nueva.id,
             "txt": texto if estado == ESTADO_SOLO_FACTURACION else None,
         },
     )
     db.commit()
-    logger.info("[CAL] Calibración %d aprobada por %s; respaldo %s", calibracion_id, usuario_id, respaldo)
+    logger.info(
+        "[CAL] Calibración %d aprobada por %s: versión %d del modelo (antes %d)",
+        calibracion_id,
+        usuario_id,
+        nueva.id,
+        anterior.id,
+    )
     return {
         "calibracion_id": calibracion_id,
         "estado": ESTADO_APROBADO,
         "estado_previo": estado,
-        "modelo_activo": ruta_activa,
+        "modelo_activo": documentos.ref(nueva.clave_objeto),
+        "modelo_version_id": nueva.id,
+        "modelo_version_anterior_id": anterior.id,
         "respaldo": respaldo,
-        "modelo_sha256": nuevo_sha,
+        "modelo_sha256": nueva.sha256,
         "validado_en_campo": estado == ESTADO_PENDIENTE,
     }
 

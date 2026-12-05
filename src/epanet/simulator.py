@@ -39,17 +39,16 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from core.config import ROOT_DIR
-
 # Configuracion de logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
 logger = logging.getLogger(__name__)
 
 
 def get_default_inp_path(municipio_codigo: str) -> Path:
-    """Obtiene la ruta por defecto del archivo .inp"""
-    inp_path = ROOT_DIR / "epanet" / "modelos" / municipio_codigo / "red_activa.inp"
-    return inp_path
+    """Ruta local del modelo activo de la red (F11: ``ModelStore``; adopta ``red_activa.inp`` si no tiene versión)."""
+    from api.tasks.modelo_activo import ruta_activa
+
+    return ruta_activa(municipio_codigo)
 
 
 def get_all_active_municipalities(db: Session) -> list[dict[str, Any]]:

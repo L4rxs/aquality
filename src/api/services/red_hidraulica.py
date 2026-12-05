@@ -33,9 +33,11 @@ def _num(v: Any) -> float | None:
     return float(v) if v is not None else None
 
 
-def ruta_modelo(codigo_red: str) -> Path:
-    """``epanet/modelos/<codigo>/red_activa.inp`` (la carpeta es el código, nunca el nombre visible)."""
-    return RAIZ / "epanet" / "modelos" / codigo_red / "red_activa.inp"
+def ruta_modelo(db: Session, codigo_red: str) -> Path:
+    """Ruta local del modelo activo de la red (F11: ``ModelStore``; la red se identifica por su código)."""
+    from api.services.modelos import ruta_activa_en
+
+    return ruta_activa_en(db, codigo_red)
 
 
 def exigir_red(db: Session, red_id: int, mensaje: str = "Red no encontrada") -> None:
@@ -206,13 +208,13 @@ def nodo(db: Session, nodo_id: str) -> dict[str, Any]:
     }
 
 
-def estados_iniciales_enlaces(codigos: set[str]) -> dict[tuple[str, str], str]:
+def estados_iniciales_enlaces(db: Session, codigos: set[str]) -> dict[tuple[str, str], str]:
     """{(codigo_red, enlace): 'open'|'closed'} de válvulas y bombas, leído del ``.inp`` activo."""
     from wntr.network import LinkStatus
 
     estados: dict[tuple[str, str], str] = {}
     for codigo in codigos:
-        inp = ruta_modelo(codigo)
+        inp = ruta_modelo(db, codigo)
         if not inp.exists():
             continue
         try:
@@ -276,7 +278,7 @@ def tuberias(
     consulta += " ORDER BY t.id LIMIT :limit"
 
     filas = db.execute(text(consulta), params).fetchall()
-    estados = estados_iniciales_enlaces({r.municipio_codigo for r in filas if r.tipo in ("valve", "pump")})
+    estados = estados_iniciales_enlaces(db, {r.municipio_codigo for r in filas if r.tipo in ("valve", "pump")})
     features = [
         {
             "type": "Feature",
@@ -325,7 +327,7 @@ def modelo_para_descarga(db: Session, red_id: int) -> tuple[Path, str]:
     codigo = db.execute(text("SELECT codigo FROM municipios WHERE id = :mid"), {"mid": red_id}).scalar()
     if not codigo:
         raise ErrorDeDominio(404, "Red hidráulica no encontrada")
-    ruta = ruta_modelo(codigo)
+    ruta = ruta_modelo(db, codigo)
     if not ruta.exists():
         raise ErrorDeDominio(404, f"Modelo INP no encontrado para el municipio '{codigo}'")
     try:

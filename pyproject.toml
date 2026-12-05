@@ -115,6 +115,15 @@ module = [
   # F8: particionado mensual
   "api.services.particionado",
   "api.tasks.particiones_tasks",
+  # F11: repositorio de modelos y almacén de objetos
+  "api.services.almacen",
+  "api.services.almacen.local",
+  "api.services.almacen.s3",
+  "api.services.almacen.azure",
+  "api.services.documentos",
+  "api.services.modelos",
+  "api.services.migracion_almacen",
+  "api.tasks.modelo_activo",
 ]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

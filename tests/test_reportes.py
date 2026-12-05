@@ -7,6 +7,8 @@ integridad y de ruta, y control de roles (ingeniero sí, cuadrilla no).
 """
 
 import hashlib
+import os
+from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -28,6 +30,10 @@ def _auth(t):
 def reportes_aislados(tmp_path, monkeypatch, db):
     """REPORTES_DIR temporal; al final se borran los reportes y datos creados."""
     monkeypatch.setenv("REPORTES_DIR", str(tmp_path / "reportes"))
+    from tests.conftest import almacen_temporal
+
+    pila = ExitStack()
+    pila.enter_context(almacen_temporal(tmp_path, monkeypatch))  # F11: PDF en el almacén temporal
     antes = {r[0] for r in db.execute(text("SELECT id FROM reportes_generados")).fetchall()}
     creados = {"balance": [], "calidad": []}
     yield creados
@@ -43,6 +49,7 @@ def reportes_aislados(tmp_path, monkeypatch, db):
     if creados["calidad"]:
         db.execute(text("DELETE FROM resultados_calidad WHERE id = ANY(:i)"), {"i": creados["calidad"]})
     db.commit()
+    pila.close()
 
 
 @pytest.fixture(scope="module")
@@ -134,7 +141,7 @@ class TestReporteSemanal:
         assert RED in r.headers["content-disposition"]
 
         # Un archivo alterado después de bloqueado no se entrega
-        ruta = next(Path(report_tasks.reportes_dir()).glob(f"reporte_{RED}_*.pdf"))
+        ruta = next((Path(os.environ["ALMACEN_DIR"]) / "reportes").glob(f"reporte_{RED}_*.pdf"))
         ruta.write_bytes(ruta.read_bytes() + b"%alterado")
         assert (
             client.get(f"/api/v1/reportes/descargar/{out['reporte_id']}", headers=_auth(admin_token)).status_code == 409

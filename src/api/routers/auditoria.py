@@ -17,7 +17,7 @@ GET  /auditoria/verificar/{huella}           verificación pública del dictamen
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 
 from api.core import bitacora
@@ -207,14 +207,17 @@ def resultado(
 @router.get("/proyectos/{pid}/dictamen.pdf")
 def dictamen_pdf(
     pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
-) -> FileResponse:
+) -> Response:
     """Último dictamen del proyecto en PDF, con su SHA-256 y su huella en las cabeceras."""
     d = proyectos.dictamen(db, pid)
-    return FileResponse(
-        d["ruta"],
+    return Response(
+        d["contenido"],
         media_type="application/pdf",
-        filename=d["nombre"],
-        headers={"X-Content-SHA256": d["pdf_sha256"], "X-Huella-SHA256": d["huella_sha256"]},
+        headers={
+            "Content-Disposition": f'attachment; filename="{d["nombre"]}"',
+            "X-Content-SHA256": d["pdf_sha256"],
+            "X-Huella-SHA256": d["huella_sha256"],
+        },
     )
 
 

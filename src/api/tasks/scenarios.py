@@ -38,9 +38,6 @@ from api.services.normativo import ServicioNormativo
 logger = logging.getLogger(__name__)
 
 # ─── Rutas de modelos desde entorno (patrón heredado de calibration.py) ──────
-INP_DIR = os.getenv("INP_DIR_DOCKER", os.getenv("INP_DIR", "/app/epanet/modelos"))
-if ":" in INP_DIR:
-    INP_DIR = "/app/epanet/modelos"
 # Margen de la zona de cierre alrededor de las tuberías del segmento aislado (m; paso 0A de F27)
 MARGEN_ZONA_CIERRE_M = 15.0
 
@@ -123,8 +120,7 @@ def run_scenario_simulation(
 
             if not inp_base_path or not os.path.exists(inp_base_path):
                 raise FileNotFoundError(
-                    f"Archivo .inp no encontrado para municipio '{municipio_codigo}'. "
-                    f"Buscado en: {INP_DIR}/{municipio_codigo}/"
+                    f"La red '{municipio_codigo}' no tiene modelo activo en el repositorio de modelos"
                 )
 
             logger.info("[ESC %d] Modelo base: %s", escenario_id, inp_base_path)
@@ -141,7 +137,7 @@ def run_scenario_simulation(
             )
             temp_dir = tempfile.mkdtemp(prefix=f"escenario_{escenario_id}_")
             temp_inp_path = os.path.join(temp_dir, "escenario.inp")
-            shutil.copy2(inp_base_path, temp_inp_path)
+            shutil.copyfile(inp_base_path, temp_inp_path)
             db.commit()
 
             logger.info("[ESC %d] Copia temporal: %s", escenario_id, temp_inp_path)
@@ -346,29 +342,11 @@ def run_scenario_simulation(
 
 
 def _obtener_ruta_inp_base(municipio_codigo: str) -> str | None:
-    """
-    Obtener ruta al archivo .inp activo del municipio.
-    Busca en INP_DIR/<municipio_codigo>/*.inp
+    """Ruta local del modelo activo de la red (F11: ``ModelStore``, sin volumen compartido) o None."""
+    from api.tasks.modelo_activo import ruta_activa
 
-    Patrón heredado de calibration.py (_obtener_ruta_inp).
-    """
-    carpeta = os.path.join(INP_DIR, municipio_codigo)
-
-    if not os.path.isdir(carpeta):
-        logger.warning("[ESC] Carpeta INP no encontrada: %s", carpeta)
-        return None
-
-    # El modelo activo es red_activa.inp; os.listdir no tiene orden, así que
-    # con otros .inp en la carpeta podía tomarse uno cualquiera.
-    activa = os.path.join(carpeta, "red_activa.inp")
-    if os.path.isfile(activa):
-        return activa
-
-    for nombre in sorted(os.listdir(carpeta)):
-        if nombre.endswith(".inp"):
-            return os.path.join(carpeta, nombre)
-
-    return None
+    ruta = ruta_activa(municipio_codigo)
+    return str(ruta) if ruta.is_file() else None
 
 
 def _aplicar_modificacion(wn: Any, tipo: str, elem_id: str, params: dict[str, Any]) -> None:
@@ -478,7 +456,7 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
             if not inp_base or not os.path.exists(inp_base):
                 return {
                     "estado": "error",
-                    "mensaje": f"No se encontró el modelo activo de la red '{red['codigo']}' en {INP_DIR}",
+                    "mensaje": f"No se encontró el modelo activo de la red '{red['codigo']}'",
                 }
 
             # Copia bajo el mismo candado que los escenarios: nunca se lee un
@@ -486,7 +464,7 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
             db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": red["codigo"]})
             temp_dir = tempfile.mkdtemp(prefix=f"cierre_{red_id}_")
             copia = os.path.join(temp_dir, "modelo.inp")
-            shutil.copy2(inp_base, copia)
+            shutil.copyfile(inp_base, copia)
             db.commit()
 
             # Presión mínima del Art. 61 según la población: ServicioNormativo (F5),

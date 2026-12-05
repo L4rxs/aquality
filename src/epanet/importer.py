@@ -37,8 +37,6 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from core.config import ROOT_DIR
-
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
 logger = logging.getLogger(__name__)
 
@@ -115,8 +113,10 @@ class ModeloRed:
 
 
 def get_default_inp_path(municipio_codigo: str) -> Path:
-    """Ruta del modelo activo de una red (``epanet/modelos/<código>/red_activa.inp``)."""
-    return ROOT_DIR / "epanet" / "modelos" / municipio_codigo / "red_activa.inp"
+    """Ruta local del modelo activo de la red (F11: ``ModelStore``; adopta ``red_activa.inp`` si no tiene versión)."""
+    from api.tasks.modelo_activo import ruta_activa
+
+    return ruta_activa(municipio_codigo)
 
 
 def validate_inp_file(inp_path: Path) -> bool:

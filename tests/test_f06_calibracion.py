@@ -156,7 +156,7 @@ class TestFlujoPantalla:
         body = ok.json()
         assert _bytes(activo) == _bytes(r["archivo_candidato"])
         assert body["modelo_sha256"] == cal.sha256_archivo(str(activo))
-        assert not list(Path(activo).parent.glob("*.aprobando_*")), "quedó el temporal de la escritura atómica"
+        # F11: la promoción es un cambio de puntero en la base; no hay temporales de escritura
 
         fila = db.execute(
             text("""SELECT estado, modelo_aprobado_sha256, confirmacion_texto
@@ -227,13 +227,18 @@ class TestFlujoPantalla:
         )
         assert client.get("/api/v1/calibracion/versiones?red_id=999999", headers=_auth(admin_token)).status_code == 404
 
-    def test_ruta_del_modelo_prefiere_red_activa(self, tmp_path, monkeypatch):
-        carpeta = tmp_path / "x"
-        carpeta.mkdir()
-        (carpeta / "a_viejo.inp").write_text("[TITLE]\n")
-        (carpeta / "red_activa.inp").write_text("[TITLE]\n")
-        monkeypatch.setattr(cal, "INP_DIR", str(tmp_path))
-        assert cal._obtener_ruta_inp("x") == str(carpeta / "red_activa.inp")
+    def test_ruta_del_modelo_es_la_version_activa(self, calibracion_aislada, db):
+        """F11: la ruta es la copia local de la versión activa del repositorio de modelos."""
+        import hashlib
+
+        from api.services.modelos import ModelStore
+
+        ruta = cal._obtener_ruta_inp("cerete")
+        assert ruta is not None
+        activa = ModelStore(db).activo("cerete")
+        assert activa is not None
+        with open(ruta, "rb") as f:
+            assert hashlib.sha256(f.read()).hexdigest() == activa.sha256
 
 
 class TestDocumentacionSoloAdmin:

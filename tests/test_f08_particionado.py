@@ -100,6 +100,11 @@ def _ejecutar(url: str, sql: str) -> None:
     engine.dispose()
 
 
+# Columnas que añaden revisiones posteriores a F8 (F11: versión del modelo); no forman
+# parte de la huella de los datos convertidos.
+COLUMNAS_POSTERIORES = frozenset({"modelo_version_id"})
+
+
 def _foto(url: str) -> dict:
     """Huella del contenido de las tablas, sus secuencias y la salida de las vistas."""
     engine = crear_engine(url)
@@ -107,8 +112,20 @@ def _foto(url: str) -> dict:
     with engine.connect() as conn:
         for t in TABLAS:
             foto[t] = conn.execute(
-                text(f"SELECT COUNT(*), MAX(id), md5(string_agg(x::text, '|' ORDER BY x.id)) FROM {t} x")  # noqa: S608
+                text(
+                    f"SELECT COUNT(*), MAX(id), md5(string_agg((to_jsonb(x) - CAST(:posteriores AS text[]))::text, "  # noqa: S608
+                    f"'|' ORDER BY x.id)) FROM {t} x"
+                ),
+                {"posteriores": list(COLUMNAS_POSTERIORES)},
             ).one()
+            # Las columnas añadidas por revisiones posteriores nacen vacías en los datos anteriores
+            columnas = set(
+                conn.execute(
+                    text("SELECT column_name FROM information_schema.columns WHERE table_name = :t"), {"t": t}
+                ).scalars()
+            )
+            for c in COLUMNAS_POSTERIORES & columnas:
+                assert conn.execute(text(f"SELECT COUNT({c}) FROM {t}")).scalar() == 0, (t, c)  # noqa: S608
             foto[t + "_seq"] = conn.execute(text(f"SELECT last_value FROM {t}_id_seq")).scalar()  # noqa: S608
         for v in ("vista_ultimos_resultados", "vista_nodos_criticos", "vista_resumen_municipio"):
             foto[v] = conn.execute(

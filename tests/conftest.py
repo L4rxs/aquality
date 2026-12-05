@@ -11,8 +11,8 @@ import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 
 import hashlib
-import shutil
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -185,30 +185,87 @@ def guard_modelos_activos():
     assert not cambiados, f"Los tests modificaron modelos activos reales: {cambiados}"
 
 
+class ModeloActivo:
+    """El modelo activo de una red según el repositorio de modelos (F11), usable como ruta."""
+
+    def __init__(self, codigo: str) -> None:
+        self.codigo = codigo
+
+    def ruta(self) -> Path:
+        from api.tasks.modelo_activo import ruta_activa
+
+        return ruta_activa(self.codigo)
+
+    def __fspath__(self) -> str:
+        return str(self.ruta())
+
+    def __str__(self) -> str:
+        return str(self.ruta())
+
+    def read_bytes(self) -> bytes:
+        return self.ruta().read_bytes()
+
+
+@contextmanager
+def almacen_temporal(tmp_path, monkeypatch):
+    """
+    F11: almacén de objetos local en tmp_path, con los modelos de todas las redes.
+
+    Copia al almacén temporal los objetos de los modelos registrados (direccionados
+    por contenido), así cualquier red se sigue simulando. Al salir, el puntero de
+    la versión activa de cada red vuelve al que tenía y se borran las versiones
+    creadas durante la prueba: ninguna aprobación de prueba cambia el modelo de
+    las demás.
+    """
+    from api.services import almacen as almacen_mod
+
+    almacen_mod.reiniciar()
+    with SessionLocal() as s:
+        maximo = s.execute(text("SELECT COALESCE(MAX(id), 0) FROM modelos_version")).scalar_one()
+        previos = dict(s.execute(text("SELECT id, modelo_version_id FROM municipios")).all())
+        claves = [r[0] for r in s.execute(text("SELECT DISTINCT clave_objeto FROM modelos_version"))]
+    origen = almacen_mod.almacen()
+    objetos = {c: origen.leer(c) for c in claves if origen.existe(c)}
+    raiz = tmp_path / "almacen"
+    monkeypatch.setenv("ALMACEN_TIPO", "local")
+    monkeypatch.setenv("ALMACEN_DIR", str(raiz))
+    monkeypatch.setenv("ALMACEN_CACHE_DIR", str(tmp_path / "cache_objetos"))
+    almacen_mod.reiniciar()
+    destino = almacen_mod.almacen()
+    for clave, datos in objetos.items():
+        destino.guardar(clave, datos, inmutable=True)
+    try:
+        yield raiz
+    finally:
+        with SessionLocal() as s:
+            for red_id, vid in previos.items():
+                s.execute(text("UPDATE municipios SET modelo_version_id = :v WHERE id = :r"), {"v": vid, "r": red_id})
+            s.execute(text("DELETE FROM modelos_version WHERE id > :m"), {"m": maximo})
+            s.commit()
+        almacen_mod.reiniciar()
+
+
+@pytest.fixture
+def almacen_aislado(tmp_path, monkeypatch):
+    """Almacén de objetos temporal para una prueba (ver `almacen_temporal`)."""
+    with almacen_temporal(tmp_path, monkeypatch) as raiz:
+        yield raiz
+
+
 @pytest.fixture
 def calibracion_aislada(tmp_path, monkeypatch):
     """
     Aísla la calibración del repositorio y del worker Celery:
-    - INP_DIR / INP_BACKUP_DIR del pipeline → copias en tmp_path.
-    - CALIBRATION_TMP_DIR → tmp_path.
+    - F11: almacén de objetos en tmp_path (`almacen_temporal`); el puntero de la
+      versión activa se restaura al final.
     - celery_app.send_task: el pipeline de calibración se ejecuta EN ESTE
-      PROCESO (con las rutas parcheadas) en vez de ir al worker, que no ve
+      PROCESO (con el almacén temporal) en vez de ir al worker, que no ve
       los monkeypatch. Las demás tareas no se envían (devuelven un id falso).
     """
     import api.tasks.calibration as cal
     from core.celery_app import celery_app
 
-    modelos = tmp_path / "modelos"
-    calibrados = tmp_path / "calibrados"
-    for codigo in ("cerete",):
-        (modelos / codigo).mkdir(parents=True)
-        shutil.copy2(_MODELOS / codigo / "red_activa.inp", modelos / codigo / "red_activa.inp")
-    calibrados.mkdir()
-
-    monkeypatch.setattr(cal, "INP_DIR", str(modelos))
-    monkeypatch.setattr(cal, "INP_BACKUP_DIR", str(calibrados))
-    monkeypatch.setenv("CALIBRATION_TMP_DIR", str(tmp_path / "csv"))
-
+    monkeypatch.setattr(cal, "DIR_TRABAJO_CALIBRACION", str(tmp_path / "trabajo"))
     ejecuciones = []
 
     def send_task_local(name, args=None, kwargs=None, **_opts):
@@ -218,6 +275,7 @@ def calibracion_aislada(tmp_path, monkeypatch):
         return SimpleNamespace(id=tid)
 
     monkeypatch.setattr(celery_app, "send_task", send_task_local)
-    return SimpleNamespace(
-        modelos=modelos, calibrados=calibrados, ejecuciones=ejecuciones, activo=modelos / "cerete" / "red_activa.inp"
-    )
+    with almacen_temporal(tmp_path, monkeypatch) as raiz:
+        yield SimpleNamespace(
+            almacen=raiz, calibrados=raiz / "calibrados", ejecuciones=ejecuciones, activo=ModeloActivo("cerete")
+        )
