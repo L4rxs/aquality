@@ -149,3 +149,32 @@ export async function descargarDocumento(id: number): Promise<void> {
   a.click();
   URL.revokeObjectURL(a.href);
 }
+
+// ─────────────────────────── aval del conjunto de reglas ───────────────────
+
+export type AvalReglas =
+  | { avalado: false; reglas_version: string }
+  | { avalado: true; reglas_version: string; aval_id: number; nombre: string; matricula: string; fecha: string };
+
+export type EstadoAval = {
+  reglas_version: string;
+  aval: AvalReglas;
+  declaracion: string;
+  historial: { id: number; reglas_version: string; nombre: string; matricula: string; avalado_en: string | null; vigente: boolean }[];
+};
+
+export function useAvalReglas(habilitado = true) {
+  return useQuery<EstadoAval>({
+    queryKey: ["aval-reglas"],
+    enabled: habilitado,
+    queryFn: async () => (await apiClient.get("/firmas/reglas/aval")).data,
+  });
+}
+
+export function useAvalarReglas() {
+  const qc = useQueryClient();
+  return useMutation<EstadoAval, unknown, { reglas_version: string; password: string; acepta_declaracion: boolean }>({
+    mutationFn: async (b) => (await apiClient.post<EstadoAval>("/firmas/reglas/aval", b)).data,
+    onSuccess: (d) => qc.setQueryData(["aval-reglas"], d),
+  });
+}

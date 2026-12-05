@@ -287,6 +287,10 @@ export function useActualizarRegla() {
   const qc = useQueryClient();
   return useMutation<Regla, unknown, { codigo: string; valor_min: number | null; valor_max: number | null; estado_confirmacion: Regla["estado_confirmacion"] }>({
     mutationFn: async ({ codigo, ...body }) => (await apiClient.put(`/auditoria/reglas/${codigo}`, body)).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["auditoria-reglas"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["auditoria-reglas"] });
+      // Cambiar una regla cambia la versión del conjunto: el aval anterior deja de aplicar (F27).
+      qc.invalidateQueries({ queryKey: ["aval-reglas"] });
+    },
   });
 }

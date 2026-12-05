@@ -8,6 +8,8 @@ GET   /firmas/{id}/pdf               PDF vigente (el firmado si lo hay), verific
 POST  /firmas/{id}/firmar            firma: declaración aceptada + reautenticación con contraseña
 PATCH /firmas/{id}                   cambia el título de un pendiente; un firmado es inmutable (409)
 POST  /firmas/{id}/anular            anula un firmado con motivo y emite su reemplazo pendiente
+GET   /firmas/reglas/aval            versión vigente del conjunto de reglas, su aval y el historial
+POST  /firmas/reglas/aval            aval de la versión vigente: perfil validado + declaración + contraseña
 
 La verificación pública por QR sigue en GET /auditoria/verificar/{huella}.
 Todo queda en la bitácora, sin datos personales en el detalle.
@@ -24,6 +26,7 @@ from api.core import bitacora
 from api.core.errores import ErrorDeDominio
 from api.core.security import require_role, rol_de_usuario
 from api.deps import get_db
+from api.services import aval_reglas
 from api.services import firma as servicio
 
 router = APIRouter(prefix="/firmas", tags=["Perfil profesional y firma"])
@@ -45,6 +48,12 @@ class AnularIn(BaseModel):
     motivo: str = Field(..., min_length=5, max_length=1000)
 
 
+class AvalarIn(BaseModel):
+    reglas_version: str = Field(..., min_length=3, max_length=80)
+    password: str = Field(..., min_length=1, max_length=200)
+    acepta_declaracion: bool
+
+
 @router.get("", response_model=None)
 def listar(
     estado: Literal["pendiente_firma", "firmado", "anulado"] | None = Query(None),
@@ -54,6 +63,43 @@ def listar(
 ) -> dict[str, Any]:
     """Documentos firmables, los más recientes primero, y el texto de la declaración de responsabilidad."""
     return servicio.listar(db, estado, tipo)
+
+
+@router.get("/reglas/aval", response_model=None)
+def estado_aval(
+    db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
+) -> dict[str, Any]:
+    """Versión vigente del conjunto de reglas de auditoría y si un ingeniero validado la avaló."""
+    return aval_reglas.estado(db)
+
+
+@router.post("/reglas/aval", response_model=None)
+def avalar(
+    body: AvalarIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_FIRMA)),
+) -> dict[str, Any]:
+    """Aval de la versión vigente; 409 si la versión cambió mientras se revisaba o si ya la avaló."""
+    try:
+        r = aval_reglas.avalar(db, current_user["id"], body.password, body.acepta_declaracion, body.reglas_version)
+    except ErrorDeDominio as e:
+        db.rollback()
+        bitacora.registrar(
+            bitacora.REGLAS_AVALADAS,
+            request=request,
+            usuario=current_user,
+            exito=False,
+            detalle={"reglas_version": body.reglas_version, "estado_http": e.status},
+        )
+        raise
+    bitacora.registrar(
+        bitacora.REGLAS_AVALADAS,
+        request=request,
+        usuario=current_user,
+        detalle={"reglas_version": r["reglas_version"], "aval_id": r["aval"].get("aval_id")},
+    )
+    return r
 
 
 @router.get("/{doc_id}", response_model=None)

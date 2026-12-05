@@ -26,6 +26,7 @@ import {
 import { describeApiError } from "@/lib/api/errors";
 import { describirErrorEspera } from "@/lib/tareas/espera";
 import ErrorConReintento from "@/components/ErrorConReintento";
+import { ResumenAval } from "@/features/firma/AvalReglas";
 import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
 import { TIPO_FUENTE_TXT, useAuditoriaMapa, type Severidad } from "./store";
 
@@ -612,6 +613,7 @@ function ReglasPanel() {
   if (error) return <Alerta>{describeApiError(error)}</Alerta>;
   return (
     <div className="flex flex-col">
+      <ResumenAval />
       <p className="text-[13px] text-fg-muted">
         Solo una regla <strong>normativa</strong> (Res. 0330 de 2017, con su artículo) puede rechazar un proyecto; los
         criterios técnicos y operativos producen observaciones. Una regla sin valor no se evalúa. Mientras esté

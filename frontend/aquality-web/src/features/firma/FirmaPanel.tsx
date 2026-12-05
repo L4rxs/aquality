@@ -5,6 +5,7 @@ import React from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import { useMiPerfil } from "@/hooks/useFirma";
 import { puede, useUsuarioActual } from "@/hooks/useUsuarioActual";
+import AvalReglas from "./AvalReglas";
 import DocumentosFirma from "./DocumentosFirma";
 import PerfilProfesionalForm from "./PerfilProfesional";
 import ValidacionPerfiles from "./ValidacionPerfiles";
@@ -27,6 +28,7 @@ export default function FirmaPanel() {
               <p className="text-[13px] text-fg-muted" data-testid="texto-responsabilidad">{TEXTO_RESPONSABILIDAD}</p>
               <PerfilProfesionalForm />
               <DocumentosFirma puedeFirmar={!!perfil?.perfil?.puede_firmar} />
+              <AvalReglas puedeAvalar={!!perfil?.perfil?.puede_firmar} />
               {puede(usuario, ["admin"]) && <ValidacionPerfiles />}
             </>
           )}

@@ -267,7 +267,7 @@ def reautenticar(db: Session, usuario_id: int, password: str) -> None:
         n = cli.incr(clave)
         if n == 1:
             cli.expire(clave, VENTANA_FALLOS_S)
-        raise ErrorDeDominio(401, "Contraseña incorrecta: no se firmó el documento")
+        raise ErrorDeDominio(401, "Contraseña incorrecta: no se registró la firma")
     cli.delete(clave)
 
 
@@ -304,6 +304,9 @@ def firmar(db: Session, doc_id: int, usuario_id: int, password: str, acepta_decl
         raise ErrorDeDominio(409, "La firma escaneada del perfil no está disponible o fue alterada")
     if _sha_archivo(doc["pdf_base_ruta"]) != doc["pdf_base_sha256"]:
         raise ErrorDeDominio(409, "El PDF pendiente de firma fue alterado: no se firma")
+    from api.services import firma_digital
+
+    firma_digital.proveedor_configurado()  # 503 antes de dibujar si PAdES está pedida sin proveedor
 
     firmado_en = datetime.now(UTC)
     firmante = {
@@ -332,8 +335,6 @@ def firmar(db: Session, doc_id: int, usuario_id: int, password: str, acepta_decl
         },
         aval,
     )
-    from api.services import firma_digital
-
     firma_tipo = firma_digital.aplicar(ruta, firmante)
     sha = _sha_archivo(ruta)
     db.execute(

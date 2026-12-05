@@ -19,3 +19,4 @@ otra la marca como "Reemplazada por".
 | [0011](0011-ingesta-unica-de-modelos.md) | Un solo servicio de ingesta de `.inp`, con informe previo y confirmación antes de activar la red | Aceptada (F25) |
 | [0012](0012-versiones-de-la-plataforma.md) | Versiones de la plataforma (Python 3.14, PostgreSQL 18 + PostGIS 3.6, Node 24, Valkey/Redis) y servicios gestionados equivalentes en AWS y Azure | Aceptada (F26) |
 | [0013](0013-particionado-mensual-y-simulacion-incremental.md) | Particionado mensual nativo de PostgreSQL (sin extensiones) y simulación horaria incremental | Aceptada (F8) |
+| [0014](0014-firma-electronica-y-preparacion-pades.md) | Firma electrónica del dictamen, aval de reglas e interfaz PAdES preparada | Aceptada (F27) |
