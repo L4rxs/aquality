@@ -5,12 +5,15 @@
 # Respalda, en un solo archivo cifrado:
 #   db.dump           pg_dump en formato custom de la base completa
 #   archivos.tar.gz   volúmenes epanet_modelos, epanet_calibrados,
-#                     epanet_auditoria y reportes_pdf
+#                     epanet_auditoria y reportes_pdf (anteriores a F11)
+#   almacen.tar.gz    F11: cada objeto del almacén de objetos (modelos por
+#                     versión, dictámenes, PDF firmados, reportes, perfiles)
+#                     y su índice almacen.json (SHA-256 y si es inmutable)
 #   manifiesto.json   dictámenes (huella y SHA-256 del PDF), reportes,
 #                     SHA-256 de cada archivo, revisión de Alembic y conteos
-#   SHA256SUMS        de los tres anteriores
+#   SHA256SUMS        de los anteriores
 #
-# Orden: manifiesto → base → archivos. Los PDF y los .inp se escriben antes
+# Orden: manifiesto → base → archivos → almacén. Los PDF y los .inp se escriben antes
 # que su fila en la base, así que todo lo que la base del respaldo menciona
 # ya está en el disco cuando se copian los archivos.
 #
@@ -100,6 +103,10 @@ dc exec -T postgres sh -c 'exec pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB
 info "Archivos: ${CARPETAS[*]}"
 en_api tar -C /app -cf - "${CARPETAS[@]}" | gzip -6 > "$D/archivos.tar.gz"
 
+# ── 3b. Almacén de objetos (F11) ──────────────────────────────
+info "Almacén de objetos"
+en_api python -m scripts.respaldo exportar-almacen | gzip -6 > "$D/almacen.tar.gz"
+
 # ── 4. Manifiesto final: base + SHA-256 de cada archivo ───────
 CODIGO="$(git -C "$RAIZ_REPO" rev-parse --short HEAD 2>/dev/null || echo desconocido)"
 python3 - "$D" "$NOMBRE" "$CODIGO" "$PROYECTO" <<'PY'
@@ -113,19 +120,26 @@ with tarfile.open(f"{d}/archivos.tar.gz", "r:gz") as t:
     for m in t:
         if m.isfile():
             archivos[m.name] = hashlib.sha256(t.extractfile(m).read()).hexdigest()
+objetos = {}
+with tarfile.open(f"{d}/almacen.tar.gz", "r:gz") as t:
+    for m in t:
+        if m.name == "almacen.json":
+            objetos = json.load(t.extractfile(m))["objetos"]
 manifiesto = {"respaldo": {"nombre": nombre, "creado_en": datetime.now(timezone.utc).isoformat(),
                            "codigo": codigo, "proyecto_compose": proyecto,
                            "redis": "no se respalda (ver docs/operacion/GUIA_BACKUP_RESTORE.md)"},
-              **bd, "archivos": archivos}
+              **bd, "archivos": archivos, "objetos": objetos}
 with open(f"{d}/manifiesto.json", "w", encoding="utf-8") as f:
     json.dump(manifiesto, f, ensure_ascii=False, indent=1)
 print(f"{len(bd['dictamenes'])} dictámenes, {len(bd['reportes'])} reportes, "
-      f"{len(archivos)} archivos, {bd['tareas_abiertas']} tareas abiertas", file=sys.stderr)
+      f"{len(archivos)} archivos, {len(objetos)} objetos "
+      f"({sum(1 for o in objetos.values() if o['inmutable'])} bloqueados), "
+      f"{bd['tareas_abiertas']} tareas abiertas", file=sys.stderr)
 for p in bd.get("problemas_origen", []):
     print(f"AVISO (ya en el origen): {p}", file=sys.stderr)
 PY
 rm -f "${D:?}/manifiesto_bd.json"
-(cd "$D" && sha256sum db.dump archivos.tar.gz manifiesto.json > SHA256SUMS)
+(cd "$D" && sha256sum db.dump archivos.tar.gz almacen.tar.gz manifiesto.json > SHA256SUMS)
 
 # ── 5. Paquete (cifrado con age) ──────────────────────────────
 if [[ ${#DESTINATARIOS[@]} -gt 0 ]]; then

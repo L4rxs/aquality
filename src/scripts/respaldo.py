@@ -17,19 +17,37 @@ Subcomandos:
     el origen (un archivo faltante, por ejemplo), para que la verificación de
     la restauración no las confunda con un daño del respaldo.
 
-``post-restauracion --respaldo NOMBRE``
+``exportar-almacen`` / ``importar-almacen``
+    F11: los modelos, dictámenes, PDF firmados, reportes y perfiles viven en el
+    almacén de objetos (local, S3 o Azure). ``exportar-almacen`` escribe en
+    stdout un tar con cada objeto (``almacen/<clave>``) y un índice
+    ``almacen.json`` (SHA-256 y si es inmutable). ``importar-almacen`` lo lee de
+    stdin y vuelve a subir cada objeto; los inmutables, con bloqueo. Un objeto
+    bloqueado que ya existe con el mismo contenido no se toca (S3 y Azure no
+    dejan borrarlo); con otro contenido es un fallo.
+
+``secuencias``
+    JSON con el último valor de cada secuencia y el último ``id`` de
+    ``audit_runs`` y ``reportes_generados`` de la base actual. ``restore.sh`` lo
+    toma **antes** de reemplazarla.
+
+``post-restauracion --respaldo NOMBRE [--antes RUTA|-]``
     Redis no se respalda (ver docs/operacion/GUIA_BACKUP_RESTORE.md, "Redis"). Las
     tareas que el respaldo dejó en cola o en curso no tienen mensaje en el
     Redis restaurado, así que nunca terminarían: se marcan ``error`` con un
     motivo explícito para que el usuario las vuelva a lanzar. También pasan a
     error, en cascada, el run de auditoría, la calibración y el escenario
-    ligados. Registra la restauración en ``bitacora_accesos``.
+    ligados. Registra la restauración en ``bitacora_accesos``. Con ``--antes``
+    (la salida de ``secuencias``), avanza cada secuencia por encima del valor
+    que tenía la base reemplazada y registra el evento ``restaurado_desde``:
+    ningún número ya entregado se repite en un documento nuevo (F11).
 
 ``verificar [--manifiesto RUTA|-] [--url-api URL]``
-    Recalcula el SHA-256 de cada dictamen, reporte y `.inp` auditado contra lo
+    Recalcula el SHA-256 de cada dictamen, reporte, documento firmado y `.inp` auditado contra lo
     registrado en la base. Con manifiesto: cada dictamen y reporte del
     respaldo existe con las mismas huellas, cada archivo respaldado tiene el
-    mismo SHA-256 y los conteos no bajan. Con ``--url-api``: la verificación
+    mismo SHA-256, cada objeto del almacén respaldado está con el mismo SHA-256
+    (y bloqueado si lo estaba) y los conteos no bajan. Con ``--url-api``: la verificación
     pública de cada dictamen (``/auditoria/verificar/{huella}``) responde
     ``valido`` con el mismo SHA-256 del PDF. Sale con código 1 si algo falla.
 
@@ -43,9 +61,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import sys
+import tarfile
 import urllib.error
 import urllib.request
 from collections.abc import Iterable
@@ -57,10 +77,13 @@ from sqlalchemy import text
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "src"))
 
-from api.core.bitacora import RESTAURACION_RESPALDO  # noqa: E402
+from api.core.bitacora import RESTAURACION_RESPALDO, RESTAURADO_DESDE  # noqa: E402
 from api.core.database import engine  # noqa: E402
+from api.services import documentos  # noqa: E402
+from api.services.almacen import ObjetoInmutable, almacen  # noqa: E402
 
-# Volúmenes respaldados, relativos a /app en la imagen (ver docker-compose.prod.yml)
+# Volúmenes anteriores a F11, relativos a /app en la imagen: se siguen respaldando para las
+# filas que guardan la ruta vieja y para la migración al almacén (``migracion_almacen``)
 CARPETAS_RESPALDADAS = ("epanet/modelos", "epanet/calibrados", "epanet/auditoria", "reportes")
 
 # Tablas cuyo conteo se registra; tras restaurar no puede bajar
@@ -72,6 +95,8 @@ TABLAS_CONTEO = (
     "audit_projects",
     "audit_runs",
     "audit_findings",
+    "documentos_firmados",
+    "modelos_version",
     "reportes_generados",
     "calibraciones",
     "escenarios",
@@ -84,7 +109,13 @@ ESTADOS_TAREA_ABIERTA = ("PENDIENTE", "PENDING", "IN_PROGRESS")
 
 
 def sha256_archivo(ruta: str) -> str | None:
-    """SHA-256 del archivo o None si no existe."""
+    """SHA-256 del documento o None si no existe.
+
+    F11: una referencia ``obj:`` o una ruta de un volumen anterior se lee del
+    almacén de objetos (y, si no está, del disco); otra ruta, del disco.
+    """
+    if documentos.clave_de(ruta) is not None:
+        return documentos.sha256(ruta)
     try:
         h = hashlib.sha256()
         with open(ruta, "rb") as f:
@@ -140,6 +171,23 @@ def _reportes(conn) -> list[dict]:
     return [
         {"id": f["id"], "sha256": f["sha256_hash"], "ruta": f["ruta_archivo"], "estado": f["estado"]} for f in filas
     ]
+
+
+def _firmados(conn) -> list[dict]:
+    """PDF base y firmado de cada documento de firma (F27)."""
+    if not conn.execute(text("SELECT to_regclass('public.documentos_firmados') IS NOT NULL")).scalar():
+        return []
+    filas = (
+        conn.execute(
+            text("""
+        SELECT id, estado, pdf_base_ruta, pdf_base_sha256, pdf_firmado_ruta, pdf_firmado_sha256
+          FROM documentos_firmados ORDER BY id
+    """)
+        )
+        .mappings()
+        .all()
+    )
+    return [dict(f) for f in filas]
 
 
 def _proyectos(conn) -> list[dict]:
@@ -198,6 +246,16 @@ def problemas_de_integridad(conn) -> list[str]:
             problemas.append(f"reporte {r['id']}: falta {r['ruta']}")
         elif r["sha256"] and sha != r["sha256"]:
             problemas.append(f"reporte {r['id']}: SHA-256 distinto en {r['ruta']}")
+    for f in _firmados(conn):
+        for parte in ("base", "firmado"):
+            ruta, esperado = f[f"pdf_{parte}_ruta"], f[f"pdf_{parte}_sha256"]
+            if not ruta:
+                continue
+            sha = sha256_archivo(ruta)
+            if sha is None:
+                problemas.append(f"documento firmado {f['id']} ({parte}): falta {ruta}")
+            elif esperado and sha != esperado:
+                problemas.append(f"documento firmado {f['id']} ({parte}): SHA-256 distinto en {ruta}")
     for p in _proyectos(conn):
         sha = sha256_archivo(p["ruta"])
         if sha is None:
@@ -225,9 +283,121 @@ def manifiesto() -> dict:
             "dictamenes": _dictamenes(conn),
             "reportes": _reportes(conn),
             "proyectos": _proyectos(conn),
+            "firmados": [
+                {"id": f["id"], "estado": f["estado"], "pdf_firmado_sha256": f["pdf_firmado_sha256"]}
+                for f in _firmados(conn)
+            ],
             "tareas_abiertas": abiertas,
             "problemas_origen": problemas_de_integridad(conn),
         }
+
+
+# ─── Almacén de objetos (F11) ────────────────────────────────────────────────
+
+
+def indice_almacen() -> dict[str, dict]:
+    """{clave: {sha256, inmutable, tamano}} de todos los objetos del almacén."""
+    a = almacen()
+    indice = {}
+    for clave in a.listar(""):
+        datos = a.leer(clave)
+        indice[clave] = {
+            "sha256": hashlib.sha256(datos).hexdigest(),
+            "inmutable": a.es_inmutable(clave),
+            "tamano": len(datos),
+        }
+    return indice
+
+
+def exportar_almacen(salida) -> dict[str, dict]:
+    """Escribe en ``salida`` un tar con cada objeto y el índice ``almacen.json``."""
+    a = almacen()
+    indice: dict[str, dict] = {}
+    with tarfile.open(fileobj=salida, mode="w|") as tar:
+        for clave in a.listar(""):
+            datos = a.leer(clave)
+            indice[clave] = {
+                "sha256": hashlib.sha256(datos).hexdigest(),
+                "inmutable": a.es_inmutable(clave),
+                "tamano": len(datos),
+            }
+            info = tarfile.TarInfo(f"almacen/{clave}")
+            info.size = len(datos)
+            tar.addfile(info, io.BytesIO(datos))
+        cuerpo = json.dumps({"almacen": a.descripcion(), "objetos": indice}, ensure_ascii=False, indent=1).encode()
+        info = tarfile.TarInfo("almacen.json")
+        info.size = len(cuerpo)
+        tar.addfile(info, io.BytesIO(cuerpo))
+    return indice
+
+
+def importar_almacen(entrada) -> dict[str, int]:
+    """Sube los objetos de un tar de `exportar_almacen` (los inmutables, con bloqueo)."""
+    a = almacen()
+    a.preparar()
+    conteo = {"subidos": 0, "iguales": 0, "conflictos": 0}
+    datos_por_clave: dict[str, bytes] = {}
+    indice: dict[str, dict] = {}
+    with tarfile.open(fileobj=entrada, mode="r|") as tar:
+        for m in tar:
+            if not m.isfile():
+                continue
+            f = tar.extractfile(m)
+            contenido = f.read() if f else b""
+            if m.name == "almacen.json":
+                indice = json.loads(contenido)["objetos"]
+            elif m.name.startswith("almacen/"):
+                datos_por_clave[m.name[len("almacen/") :]] = contenido
+    for clave, datos in sorted(datos_por_clave.items()):
+        meta = indice.get(clave, {})
+        if meta.get("sha256") and hashlib.sha256(datos).hexdigest() != meta["sha256"]:
+            raise ValueError(f"El objeto {clave} del respaldo no coincide con su SHA-256")
+        if a.existe(clave) and a.leer(clave) == datos and (not meta.get("inmutable") or a.es_inmutable(clave)):
+            conteo["iguales"] += 1
+            continue
+        try:
+            a.guardar(clave, datos, inmutable=bool(meta.get("inmutable")))
+            conteo["subidos"] += 1
+        except ObjetoInmutable:
+            print(f"CONFLICTO: {clave} ya existe bloqueado con otro contenido", file=sys.stderr)
+            conteo["conflictos"] += 1
+    return conteo
+
+
+def secuencias() -> dict:
+    """Último valor de cada secuencia y último id de dictámenes y reportes de la base actual."""
+    with engine.connect() as conn:
+        seqs = {
+            f"{r[0]}.{r[1]}": int(r[2])
+            for r in conn.execute(
+                text("SELECT schemaname, sequencename, last_value FROM pg_sequences WHERE last_value IS NOT NULL")
+            )
+        }
+        ultimos = {}
+        for tabla in ("audit_runs", "reportes_generados"):
+            if conn.execute(text("SELECT to_regclass(:t) IS NOT NULL"), {"t": f"public.{tabla}"}).scalar():
+                ultimos[tabla] = conn.execute(text(f"SELECT MAX(id) FROM {tabla}")).scalar()  # noqa: S608
+    return {"secuencias": seqs, "ultimo_id": ultimos, "tomado_en": datetime.now(UTC).isoformat()}
+
+
+def avanzar_secuencias(conn, antes: dict) -> dict[str, int]:
+    """Lleva cada secuencia al menos al valor que tenía la base reemplazada; devuelve las que avanzó."""
+    avanzadas = {}
+    actuales = {
+        f"{r[0]}.{r[1]}": r[2]
+        for r in conn.execute(text("SELECT schemaname, sequencename, last_value FROM pg_sequences"))
+    }
+    for nombre, previo in (antes.get("secuencias") or {}).items():
+        if nombre not in actuales:
+            continue
+        if actuales[nombre] is None or int(actuales[nombre]) < int(previo):
+            esquema, seq = nombre.split(".", 1)
+            conn.execute(
+                text("SELECT setval(format('%I.%I', CAST(:e AS text), CAST(:s AS text)), :v, true)"),
+                {"e": esquema, "s": seq, "v": int(previo)},
+            )
+            avanzadas[nombre] = int(previo)
+    return avanzadas
 
 
 # ─── Después de restaurar ────────────────────────────────────────────────────
@@ -240,10 +410,12 @@ def mensaje_restauracion(respaldo: str) -> str:
     )
 
 
-def post_restauracion(respaldo: str, ids: Iterable[str] | None = None) -> dict[str, int]:
+def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: dict | None = None) -> dict[str, int]:
     """
     Cierra con error explícito lo que quedó abierto en el respaldo. ``ids``
-    limita la acción a esos ``tareas_async.id`` (lo usan las pruebas).
+    limita la acción a esos ``tareas_async.id`` (lo usan las pruebas). Con
+    ``antes`` (salida de `secuencias` de la base reemplazada) avanza las
+    secuencias y registra ``restaurado_desde``.
     """
     from core.tareas import marcar_dominio_error
 
@@ -313,7 +485,38 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None) -> dict[s
         """),
             {"a": RESTAURACION_RESPALDO, "r": respaldo, "d": json.dumps({"respaldo": respaldo, "cerradas": conteo})},
         )
+        if antes is not None:
+            avanzadas = avanzar_secuencias(conn, antes)
+            conteo["secuencias_avanzadas"] = len(avanzadas)
+            fecha = _fecha_de_nombre(respaldo)
+            conn.execute(
+                text("""
+                INSERT INTO bitacora_accesos (username, accion, exito, recurso, detalle)
+                VALUES ('sistema', :a, TRUE, :r, CAST(:d AS jsonb))
+            """),
+                {
+                    "a": RESTAURADO_DESDE,
+                    "r": respaldo,
+                    "d": json.dumps(
+                        {
+                            "respaldo": respaldo,
+                            "fecha_respaldo": fecha,
+                            "ultimo_id_antes": antes.get("ultimo_id") or {},
+                            "secuencias_avanzadas": avanzadas,
+                        },
+                        default=str,
+                    ),
+                },
+            )
     return conteo
+
+
+def _fecha_de_nombre(respaldo: str) -> str | None:
+    """Fecha ISO del nombre ``aquality_AAAAMMDDTHHMMSSZ`` (None si no tiene ese formato)."""
+    try:
+        return datetime.strptime(respaldo, "aquality_%Y%m%dT%H%M%SZ").replace(tzinfo=UTC).isoformat()
+    except ValueError:
+        return None
 
 
 # ─── Verificación ────────────────────────────────────────────────────────────
@@ -342,7 +545,7 @@ def verificar(manif: dict | None = None, url_api: str | None = None, raiz_app: s
     nuevos = [p for p in problemas if p not in previos]
     fallos.extend(nuevos)
 
-    revisados = {"dictamenes": 0, "reportes": 0, "archivos": 0, "verificacion_publica": 0}
+    revisados = {"dictamenes": 0, "reportes": 0, "archivos": 0, "objetos": 0, "verificacion_publica": 0}
     if manif:
         for d in manif.get("dictamenes", []):
             actual = dictamenes.get(d["run_id"])
@@ -361,6 +564,15 @@ def verificar(manif: dict | None = None, url_api: str | None = None, raiz_app: s
             if real != sha:
                 fallos.append(f"archivo {ruta}: {'falta' if real is None else 'SHA-256 distinto'}")
             revisados["archivos"] += 1
+        if manif.get("objetos"):
+            a = almacen()
+            for clave, meta in sorted(manif["objetos"].items()):
+                real = hashlib.sha256(a.leer(clave)).hexdigest() if a.existe(clave) else None
+                if real != meta["sha256"]:
+                    fallos.append(f"objeto {clave}: {'falta' if real is None else 'SHA-256 distinto'}")
+                elif meta.get("inmutable") and not a.es_inmutable(clave):
+                    fallos.append(f"objeto {clave}: estaba bloqueado y ya no lo está")
+                revisados["objetos"] += 1
         for tabla, n in manif.get("conteos", {}).items():
             if conteos.get(tabla, 0) < n:
                 fallos.append(f"tabla {tabla}: {conteos.get(tabla, 0)} filas, el respaldo tenía {n}")
@@ -389,8 +601,13 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="scripts.respaldo", description=__doc__.split("\n")[1])
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("manifiesto")
+    sub.add_parser("exportar-almacen")
+    sub.add_parser("importar-almacen")
+    sub.add_parser("indice-almacen")
+    sub.add_parser("secuencias")
     pr = sub.add_parser("post-restauracion")
     pr.add_argument("--respaldo", required=True)
+    pr.add_argument("--antes", help="salida de `secuencias` de la base reemplazada (ruta o -)")
     pv = sub.add_parser("verificar")
     pv.add_argument("--manifiesto")
     pv.add_argument("--url-api")
@@ -400,8 +617,30 @@ def main(argv: list[str] | None = None) -> int:
         json.dump(manifiesto(), sys.stdout, ensure_ascii=False, indent=1, default=str)
         print()
         return 0
+    if a.cmd == "exportar-almacen":
+        indice = exportar_almacen(sys.stdout.buffer)
+        print(f"{len(indice)} objetos exportados", file=sys.stderr)
+        return 0
+    if a.cmd == "importar-almacen":
+        conteo = importar_almacen(sys.stdin.buffer)
+        print(json.dumps(conteo, ensure_ascii=False))
+        return 1 if conteo["conflictos"] else 0
+    if a.cmd == "indice-almacen":
+        json.dump(indice_almacen(), sys.stdout, ensure_ascii=False, indent=1)
+        print()
+        return 0
+    if a.cmd == "secuencias":
+        json.dump(secuencias(), sys.stdout, ensure_ascii=False, default=str)
+        print()
+        return 0
     if a.cmd == "post-restauracion":
-        print(json.dumps(post_restauracion(a.respaldo), ensure_ascii=False))
+        antes = None
+        if a.antes:
+            fuente = sys.stdin if a.antes == "-" else open(a.antes, encoding="utf-8")
+            with fuente:
+                texto = fuente.read().strip()
+            antes = json.loads(texto) if texto else {}
+        print(json.dumps(post_restauracion(a.respaldo, antes=antes), ensure_ascii=False))
         return 0
     manif = None
     if a.manifiesto:

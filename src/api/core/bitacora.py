@@ -36,6 +36,8 @@ TELECONTROL_APROBADO = "telecontrol_aprobado"
 TELECONTROL_RECHAZADO = "telecontrol_rechazado"
 # F7: restauración de un respaldo (la registra scripts.respaldo post-restauracion)
 RESTAURACION_RESPALDO = "restauracion_respaldo"
+# F11: restauración con las secuencias avanzadas por encima de la base reemplazada
+RESTAURADO_DESDE = "restaurado_desde"
 # F6: un admin levanta el bloqueo de login de una IP o de un usuario
 LOGIN_DESBLOQUEADO = "login_desbloqueado"
 # F12: planes de visita y su enlace de solo lectura para la cuadrilla

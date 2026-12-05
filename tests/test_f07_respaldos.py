@@ -289,3 +289,111 @@ class TestPostRestauracion:
                 )
             )
             db.commit()
+
+
+# ─── F11: almacén de objetos y secuencias ────────────────────────────────────
+
+
+class TestAlmacenEnElRespaldo:
+    def _con_almacen(self, monkeypatch, raiz):
+        monkeypatch.setenv("ALMACEN_TIPO", "local")
+        monkeypatch.setenv("ALMACEN_DIR", str(raiz))
+
+    def test_exportar_e_importar_conserva_sha_y_bloqueo(self, monkeypatch, tmp_path):
+        import io
+
+        from api.services.almacen import almacen
+
+        self._con_almacen(monkeypatch, tmp_path / "origen")
+        a = almacen()
+        a.guardar("auditoria/firmados/d.pdf", b"%PDF firmado", inmutable=True)
+        a.guardar("reportes/r.pdf", b"%PDF reporte")
+        buf = io.BytesIO()
+        indice = respaldo.exportar_almacen(buf)
+        assert indice["auditoria/firmados/d.pdf"]["inmutable"] is True
+        assert indice["reportes/r.pdf"] == {"sha256": _sha(b"%PDF reporte"), "inmutable": False, "tamano": 12}
+
+        self._con_almacen(monkeypatch, tmp_path / "destino")
+        buf.seek(0)
+        assert respaldo.importar_almacen(buf) == {"subidos": 2, "iguales": 0, "conflictos": 0}
+        b = almacen()
+        assert b.leer("auditoria/firmados/d.pdf") == b"%PDF firmado" and b.es_inmutable("auditoria/firmados/d.pdf")
+        assert not b.es_inmutable("reportes/r.pdf")
+        # Repetir la importación no cambia nada (un objeto bloqueado igual no se toca)
+        buf.seek(0)
+        assert respaldo.importar_almacen(buf)["iguales"] == 2
+
+        m = {"objetos": indice}
+        assert respaldo.verificar(m)["revisados"]["objetos"] == 2
+        b.borrar("reportes/r.pdf")
+        fallos = respaldo.verificar(m)["fallos"]
+        assert "objeto reportes/r.pdf: falta" in fallos
+
+    def test_objeto_bloqueado_con_otro_contenido_es_conflicto(self, monkeypatch, tmp_path):
+        import io
+
+        from api.services.almacen import almacen
+
+        self._con_almacen(monkeypatch, tmp_path / "origen")
+        almacen().guardar("auditoria/firmados/d.pdf", b"v1", inmutable=True)
+        buf = io.BytesIO()
+        respaldo.exportar_almacen(buf)
+        self._con_almacen(monkeypatch, tmp_path / "destino")
+        almacen().guardar("auditoria/firmados/d.pdf", b"v2", inmutable=True)
+        buf.seek(0)
+        assert respaldo.importar_almacen(buf)["conflictos"] == 1
+        assert almacen().leer("auditoria/firmados/d.pdf") == b"v2"
+
+
+class TestRestauradoDesde:
+    def test_secuencias_avanzan_por_encima_de_la_base_reemplazada(self, db):
+        db.execute(text("CREATE SEQUENCE IF NOT EXISTS public.f11_prueba_seq"))
+        db.execute(text("SELECT setval('public.f11_prueba_seq', 10)"))
+        db.commit()
+        try:
+            antes = respaldo.secuencias()
+            assert antes["secuencias"]["public.f11_prueba_seq"] == 10
+            assert "audit_runs" in antes["ultimo_id"]
+            # La restauración devuelve la secuencia a un valor anterior…
+            db.execute(text("SELECT setval('public.f11_prueba_seq', 3)"))
+            db.commit()
+            from api.core.database import engine
+
+            with engine.begin() as conn:
+                avanzadas = respaldo.avanzar_secuencias(conn, antes)
+            # …y se avanza: el próximo número no repite ninguno ya entregado
+            assert avanzadas.get("public.f11_prueba_seq") == 10
+            assert db.execute(text("SELECT nextval('public.f11_prueba_seq')")).scalar() == 11
+            db.commit()
+        finally:
+            db.rollback()
+            db.execute(text("DROP SEQUENCE IF EXISTS public.f11_prueba_seq"))
+            db.commit()
+
+    def test_post_restauracion_registra_restaurado_desde(self, db):
+        nombre = "aquality_20261201T030000Z"
+        try:
+            conteo = respaldo.post_restauracion(
+                nombre, ids=[], antes={"secuencias": {}, "ultimo_id": {"audit_runs": 77, "reportes_generados": 12}}
+            )
+            assert conteo["secuencias_avanzadas"] == 0
+            db.rollback()
+            det = db.execute(
+                text("""
+                SELECT detalle FROM bitacora_accesos WHERE accion = 'restaurado_desde' AND recurso = :r
+                 ORDER BY id DESC LIMIT 1
+            """),
+                {"r": nombre},
+            ).scalar()
+            assert det["ultimo_id_antes"] == {"audit_runs": 77, "reportes_generados": 12}
+            assert det["fecha_respaldo"].startswith("2026-12-01T03:00:00")
+        finally:
+            db.rollback()
+            db.execute(
+                text(
+                    "DELETE FROM bitacora_accesos WHERE recurso = :r "
+                    "AND accion IN ('restaurado_desde', 'restauracion_respaldo')"
+                ),
+                {"r": nombre},
+            )
+            db.commit()

@@ -13,14 +13,20 @@
 #   2. rechaza un respaldo con migraciones que este código no conoce
 #      (revisión de Alembic o, si es anterior a F9, archivos de sql/legacy/)
 #      (respaldo más nuevo que el código), salvo --forzar;
-#   3. detiene todo menos postgres y redis;
+#   3. detiene todo menos postgres, redis y el almacén de objetos, y anota las
+#      secuencias y el último id de dictámenes y reportes de la base actual;
 #   4. base: DROP/CREATE de la base y pg_restore en una sola transacción;
 #   5. Redis: FLUSHALL. Sesiones, bloqueos y mensajes de Celery del estado
 #      que se descarta no valen para la base restaurada: todos los usuarios
 #      vuelven a iniciar sesión;
-#   6. archivos: vacía los cuatro volúmenes y extrae los del respaldo;
+#   6. archivos: vacía los cuatro volúmenes y extrae los del respaldo; F11:
+#      sube los objetos del respaldo al almacén (los firmados, con bloqueo; un
+#      objeto bloqueado igual no se toca). Un respaldo anterior a F11 no trae
+#      almacén: el `init` sube sus volúmenes al arrancar (migracion_almacen);
 #   7. post-restauración: las tareas que el respaldo dejó en cola o en curso
 #      pasan a error con un motivo explícito (sus mensajes no se respaldan);
+#      las secuencias quedan por encima de las de la base reemplazada y se
+#      registra `restaurado_desde` (ningún número entregado se repite);
 #   8. levanta el compose (el `init` estampa una base anterior a F9 y aplica
 #      con Alembic las revisiones más nuevas) y
 #      verifica: SHA-256 de cada dictamen, reporte y archivo, conteos y la
@@ -144,14 +150,17 @@ if [[ $SI -ne 1 ]]; then
   [[ "$resp" == "RESTAURAR" ]] || falla "cancelado"
 fi
 
-# ── 3. Detener todo menos postgres y redis ────────────────────
-corriendo=$(dc ps --status running --services | grep -vxE 'postgres|redis' || true)
+# ── 3. Detener todo menos postgres, redis y el almacén ───────
+corriendo=$(dc ps --status running --services | grep -vxE 'postgres|redis|almacen' || true)
 if [[ -n "$corriendo" ]]; then
   info "Deteniendo: $(echo "$corriendo" | tr '\n' ' ')"
   # shellcheck disable=SC2086
   dc stop $corriendo >/dev/null
 fi
-dc up -d --no-deps postgres redis >/dev/null
+BASE_SERVICIOS=(postgres redis)
+# F11: servicio del almacén S3 propio (SeaweedFS), si el compose lo tiene
+dc config --services 2>/dev/null | grep -qx almacen && BASE_SERVICIOS+=(almacen)
+dc up -d --no-deps "${BASE_SERVICIOS[@]}" >/dev/null
 # Por TCP: en un volumen nuevo, la imagen inicializa la base con un servidor
 # temporal que solo escucha en el socket y luego lo reinicia; por el socket
 # pg_isready diría "listo" antes de tiempo.
@@ -161,6 +170,10 @@ for _ in $(seq 1 90); do
   sleep 2
 done
 listo || falla "postgres no responde"
+
+# F11: secuencias y últimos ids de la base que se va a reemplazar (vacío en una máquina limpia)
+dc run --rm --no-deps -T api python -m scripts.respaldo secuencias > "$DIR_TRABAJO/secuencias_antes.json" 2>/dev/null \
+  || echo '{}' > "$DIR_TRABAJO/secuencias_antes.json"
 
 # ── 4. Base de datos ──────────────────────────────────────────
 info "Restaurando la base (pg_restore en una sola transacción)"
@@ -182,10 +195,18 @@ dc run --rm --no-deps -T --entrypoint sh api -c '
   set -e
   for d in "$@"; do mkdir -p "/app/$d"; find "/app/$d" -mindepth 1 -delete; done
   tar -xzf - -C /app' sh "${CARPETAS[@]}" < "$D/archivos.tar.gz"
+if [[ -f "$D/almacen.tar.gz" ]]; then
+  info "Restaurando el almacén de objetos (los firmados, con bloqueo)"
+  gzip -dc "$D/almacen.tar.gz" | dc run --rm --no-deps -T api python -m scripts.respaldo importar-almacen >&2 \
+    || falla "no se pudo restaurar el almacén de objetos (ver arriba)"
+else
+  info "Respaldo anterior a F11 (sin almacén): el init subirá sus volúmenes al almacén al arrancar"
+fi
 
 # ── 7. Tareas que quedaron abiertas en el respaldo ────────────
 info "Post-restauración: tareas abiertas del respaldo → error explícito"
-dc run --rm --no-deps -T api python -m scripts.respaldo post-restauracion --respaldo "$NOMBRE" >&2
+dc run --rm --no-deps -T api python -m scripts.respaldo post-restauracion --respaldo "$NOMBRE" --antes - \
+  < "$DIR_TRABAJO/secuencias_antes.json" >&2
 
 if [[ -n "${RESTORE_INFORME_DIR:-}" ]]; then
   mkdir -p "$RESTORE_INFORME_DIR"
@@ -222,6 +243,7 @@ import json, sys
 v = json.load(open(sys.argv[1], encoding="utf-8"))
 r = v["revisados"]
 print(f"  dictámenes {r['dictamenes']} · reportes {r['reportes']} · archivos {r['archivos']} · "
+      f"objetos {r.get('objetos', 0)} · "
       f"verificación pública {r['verificacion_publica']}")
 for f in v["fallos"]:
     print(f"  ✗ {f}")
