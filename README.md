@@ -1,19 +1,50 @@
 <p align="center">
-  <img src="docs/assets/aquality-logo.svg" alt="Aquality" width="96">
+  <img src="docs/assets/aquality-banner.png" alt="Aquality — Gemelo digital hidráulico" width="100%">
 </p>
 
-<h1 align="center">Aquality</h1>
+<p align="center">
+  <b>Gemelo digital hidráulico para acueductos en Colombia.</b><br>
+  Modelos EPANET confiables, auditoría normativa con firma profesional y decisiones de operación con su nivel de confianza a la vista.
+</p>
 
 <p align="center">
-  Gemelo digital hidráulico para operadores de acueducto en Colombia.<br>
-  Software propietario de Aquality S.A.S. (en constitución). Repositorio privado.
+  <img alt="CI" src="https://img.shields.io/badge/CI-7%20trabajos%20en%20verde-2ea44f">
+  <img alt="Pruebas" src="https://img.shields.io/badge/pytest-1.015%20pruebas-2ea44f">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.14-1E6FC4">
+  <img alt="Next.js" src="https://img.shields.io/badge/Next.js-16-111111">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-18%20%2B%20PostGIS%203.6-1E6FC4">
+  <img alt="EPANET" src="https://img.shields.io/badge/EPANET-2.2%20(WNTR)-12A4EE">
+  <img alt="Licencia" src="https://img.shields.io/badge/licencia-propietaria-555555">
+</p>
+
+<p align="center">
+  <img src="docs/assets/aquality-logo.svg" alt="Logo de Aquality" width="56">
 </p>
 
 ---
 
-> **Primera versión del README (F10a).** Las capturas de pantalla finales y el video de
-> demostración se agregan en F24, cuando el lenguaje visual esté terminado. La fuente de
-> verdad del trabajo en curso es [`docs/proximos-pasos/PLAN_MAESTRO.md`](docs/proximos-pasos/PLAN_MAESTRO.md).
+> **In English:** Aquality is a hydraulic digital twin for water utilities in Colombia. It
+> imports any EPANET `.inp` model, keeps a human-approved, versioned model of each network,
+> runs hourly simulations with confidence levels (N0–N3), analyses valve shutdowns on the
+> full network, prepares field visits from the office, and audits new designs against the
+> literal text of Colombian water regulation (RAS, Res. 0330/2017 and 0799/2021), producing
+> a PDF verdict electronically signed by a licensed engineer, with a SHA-256 fingerprint and
+> a public verification QR. Python 3.14 · FastAPI · Celery · WNTR/EPANET 2.2 · PostgreSQL 18 +
+> PostGIS · Next.js 16 · MapLibre · S3/Azure object storage. Same code on-premises or in the
+> cloud (AWS or Azure).
+
+## Lo más destacado
+
+| | |
+|---|---|
+| **Cualquier red, sin preparación** | Importa cualquier modelo EPANET `.inp` (codificaciones Latin-1 y Windows-1252, orígenes MAGNA-SIRGAS, coordenadas locales o sin coordenadas, todas las válvulas, PDD) con un informe previo antes de confirmar. Probado con un corpus de 28 redes públicas de hasta 12.523 nudos. |
+| **El modelo solo cambia con una persona** | Cada red tiene un historial de versiones del modelo, inmutable, con hash, origen y aprobador. Las calibraciones se promueven de forma atómica y solo con aprobación explícita. |
+| **Confianza a la vista** | Cada nodo muestra su nivel N0–N3 (de "solo modelo" a "medido en campo") y su banda de incertidumbre Monte Carlo. Sin datos se dice "Sin datos", nunca un valor inventado. |
+| **Auditoría con la norma literal** | Diseños nuevos y ampliaciones se evalúan en cinco escenarios contra la Res. 0330 de 2017 y la 0799 de 2021, citando el artículo de cada hallazgo. |
+| **Firma profesional verificable** | El dictamen lo firma un ingeniero con matrícula COPNIA validada, con reautenticación, huella SHA-256, QR de verificación pública e inmutabilidad (solo se anula y reemplaza, con bitácora). |
+| **Cierres en segundos** | Encuentra las válvulas reales de aislamiento y simula el cierre sobre la red completa: unos 15 s en una red de 5.000 nodos, con la zona afectada dibujada en el mapa. |
+| **De la oficina al campo** | La oficina prepara la visita (puntos sugeridos por incertidumbre, presión esperada a la hora de la visita, hoja PDF con QR y enlace de solo lectura para el celular) y las lecturas vuelven a subir la confianza del modelo. |
+| **Listo para producción** | Docker Compose de producción, respaldos cifrados con age y restauración verificada, almacén de objetos con bloqueo de retención (SeaweedFS, AWS S3 o Azure Blob) y workers sin estado que escalan en varios servidores. |
 
 ## Índice
 
@@ -29,6 +60,7 @@
 10. [Estructura del repositorio](#10-estructura-del-repositorio)
 11. [Cómo contribuir internamente](#11-cómo-contribuir-internamente)
 12. [Licencia](#12-licencia)
+13. [Estado del proyecto](#13-estado-del-proyecto)
 
 ## 1. Qué es y para quién
 
@@ -36,15 +68,21 @@ Aquality mantiene un modelo hidráulico EPANET 2.2 **confiable y aprobado por un
 persona** de cada red de acueducto, y lo usa para decisiones de operación con su nivel de
 confianza a la vista: simulación horaria con alertas contra la norma, análisis de cierres
 sobre la red completa, visitas de campo preparadas desde la oficina, calibración con
-aprobación explícita y auditoría normativa de proyectos con dictamen verificable.
+aprobación explícita y auditoría normativa de proyectos con dictamen firmado y verificable.
 
-Está pensado para **operadores de servicios públicos (ESP) medianos y alcaldías** de
-Colombia: ingenieros y operadores de oficina, gerencia y cuadrillas de campo. Roles:
-`admin`, `gerencia`, `ingeniero` y `operador`.
+Está pensado para:
+- **operadores de servicios públicos (ESP) medianos y alcaldías:** ingeniería y operación
+  de oficina, gerencia y cuadrillas de campo;
+- **consultores, proyectistas e interventores** que necesitan revisar diseños de redes
+  contra el RAS con un dictamen trazable;
+- **entidades del sector** que reciben y verifican esos dictámenes.
+
+Roles: `admin`, `gerencia`, `ingeniero` y `operador`.
 
 Principios: el modelo solo cambia por una aprobación humana registrada; sin datos se
 muestra "Sin datos", nunca un valor inventado; los umbrales normativos son datos
-editables con su artículo, no constantes del código. Detalle del producto en
+editables con su artículo, no constantes del código; la responsabilidad técnica del
+dictamen es del ingeniero que lo firma. Detalle del producto en
 [`PRODUCT.md`](PRODUCT.md) y del diseño en [`DESIGN.md`](DESIGN.md).
 
 ## 2. Módulos
@@ -52,42 +90,50 @@ editables con su artículo, no constantes del código. Detalle del producto en
 | Módulo | Ruta | Propósito |
 |---|---|---|
 | Resumen | `/overview` | Estado de la plataforma y de las redes. |
-| Mapa | `/mapa` | Red con teselas vectoriales, presión y confianza N0–N3 por nodo, alertas de presión. |
-| Análisis de cierre | `/watermain` | Válvulas de aislamiento en la topología real y simulación base y con el cierre (WNTR) de todos los nodos. |
+| Mapa | `/mapa` | Red con teselas vectoriales por versión del modelo, presión y confianza N0–N3 por nodo, sectores y alertas de presión. |
+| Añadir red | `/anadir-red` | Carga de cualquier `.inp` con informe previo asíncrono (codificación, sistema de coordenadas, sectores, simulación de prueba) antes de confirmar. |
+| Análisis de cierre | `/watermain` | Válvulas de aislamiento en la topología real, simulación base y con el cierre (WNTR) de todos los nodos y polígono de la zona afectada. |
 | Escenarios | `/escenarios` | Modificaciones virtuales de la red y comparación de presiones. |
 | Telecontrol | `/telecontrol` | Orden con simulación previa y rechazo por riesgo. Hoy es un registro de órdenes ("Orden registrada"), no una actuación física. |
 | Visitas de campo | `/visitas`, `/visita` | Puntos sugeridos con su porqué, presión esperada y banda a la hora de la visita, hoja PDF con QR y enlace público de solo lectura. |
 | Campo | `/campo` | Lecturas de manómetro y *data logger*; medido contra simulado. |
 | Calibración | `/calibracion` | CSV de facturación, comparación con el modelo activo, aprobación con confirmación explícita y versiones del modelo. |
-| Auditoría normativa | `/auditoria` | Diseños nuevos y ampliaciones, cinco escenarios, dictamen PDF con huella SHA-256 y verificación pública. |
+| Auditoría normativa | `/auditoria` | Diseños nuevos y ampliaciones, cinco escenarios, reglas por tipo de fuente, población y zona, y dictamen PDF con huella SHA-256 y verificación pública. |
+| Firma profesional | `/firma` | Perfil del ingeniero (matrícula COPNIA, certificado de vigencia, firma escaneada, validación por un administrador), firma de dictámenes y reportes, anulación y reemplazo, y aval del conjunto de reglas. |
 | Balance y calidad | `/balance`, `/calidad` | IANC y calidad del agua. |
-| Reportes regulatorios | `/reportes` | Reporte semanal en PDF bloqueado con SHA-256. |
+| Reportes regulatorios | `/reportes` | Reporte semanal en PDF, firmado e inmutable, con SHA-256. |
 | IA | `/stumpy`, `/nhits` | Anomalías y pronóstico **solo con telemetría real**; sin sensores dice "Sin datos de sensores". |
-| Añadir red / accesos | `/anadir-red`, `/accesos` | Carga de modelos `.inp`; bitácora y desbloqueo de accesos (solo `admin`). |
+| Accesos | `/accesos` | Bitácora y desbloqueo de accesos (solo `admin`). |
 
 ## 3. Arquitectura
 
 ```mermaid
 flowchart LR
     nav["Navegador"] --> caddy["Caddy<br/>TLS y rutas"]
-    caddy -- "/" --> front["Frontend<br/>Next.js"]
+    caddy -- "/" --> front["Frontend<br/>Next.js 16"]
     caddy -- "/api" --> api["API<br/>FastAPI"]
     caddy -- "/tiles (con sesión)" --> martin["Martin<br/>teselas MVT"]
-    api --> pg[("PostgreSQL + PostGIS")]
-    api --> redis[("Redis")]
-    redis --> workers["Workers Celery<br/>simulación, auditoría,<br/>general, IA (opcional)"]
+    api --> pg[("PostgreSQL 18 + PostGIS")]
+    api --> cola[("Valkey / Redis")]
+    api --> obj[("Almacén de objetos<br/>SeaweedFS · S3 · Azure Blob")]
+    cola --> workers["Workers Celery sin estado<br/>simulación, cierres, auditoría,<br/>general, IA (opcional)"]
     workers --> pg
+    workers --> obj
     martin --> pg
 ```
 
-- **Backend:** FastAPI síncrono, SQLAlchemy Core con `text()`, Celery + Redis con colas
-  separadas, WNTR con EPANET 2.2, ReportLab (PDF con SHA-256 y QR).
-- **Base de datos:** PostgreSQL + PostGIS; esquema solo por Alembic.
-- **Frontend:** Next.js + React, TanStack Query, Zustand, MapLibre GL.
-- **Despliegue:** un solo `docker-compose.prod.yml` para servidores propios y nube.
+- **Backend:** FastAPI síncrono, SQLAlchemy Core con `text()` sobre psycopg 3, Celery con
+  colas separadas, WNTR con EPANET 2.2, ReportLab (PDF con SHA-256 y QR).
+- **Datos:** PostgreSQL 18 + PostGIS 3.6 con esquema solo por Alembic y particionado
+  mensual de las series de tiempo; modelos, dictámenes y reportes en un almacén de objetos
+  detrás de una interfaz propia (`AlmacenObjetos`), con bloqueo de retención para los
+  documentos firmados.
+- **Frontend:** Next.js 16 + React 19, TanStack Query, Zustand, MapLibre GL.
+- **Despliegue:** un solo `docker-compose.prod.yml` para servidores propios y nube; el
+  proveedor de almacenamiento se elige por configuración.
 
 Diagramas C4 completos en [`docs/arquitectura/`](docs/arquitectura/README.md) y
-decisiones en [`docs/adr/`](docs/adr/README.md).
+15 decisiones de arquitectura en [`docs/adr/`](docs/adr/README.md).
 
 ## 4. Requisitos
 
@@ -160,18 +206,30 @@ cd frontend/aquality-web && npm ci && npm run dev               # frontend en :3
 
 ## 8. Respaldos
 
-`scripts/respaldo.sh` empaqueta la base, los modelos, los dictámenes y los reportes con un
-manifiesto de SHA-256, cifrado con age, en disco o S3. `scripts/restore.sh` restaura y
+`scripts/respaldo.sh` empaqueta la base, el almacén de objetos (modelos, dictámenes y
+reportes, incluidos los objetos con bloqueo de retención) y un manifiesto de SHA-256,
+cifrado con age, en disco o S3. `scripts/restore.sh` restaura y
 verifica huellas, conteos y la verificación pública de cada dictamen;
 `scripts/prueba_restauracion.sh` hace el simulacro en un entorno aparte. Procedimiento
 completo en [`docs/operacion/GUIA_BACKUP_RESTORE.md`](docs/operacion/GUIA_BACKUP_RESTORE.md).
 
 ## 9. Normativa colombiana
 
-- **Resolución 0330 de 2017 (MVCT, RAS):** presiones mínimas por población (Art. 61) y
-  máxima estática (Art. 62), caudal y presión de incendio, diámetros mínimos. Viven en la
-  tabla `audit_rules`, editables desde "Reglas normativas" y con su artículo; algunas
-  reglas operativas están marcadas como pendientes de revisión del ingeniero civil.
+- **Resolución 0330 de 2017 y Resolución 0799 de 2021 (MVCT, RAS):** las reglas se
+  cotejaron contra el texto literal ([`docs/normativa/`](docs/normativa/)): presión mínima
+  con tolerancias por área (art. 61), presión estática máxima (art. 62), diámetro mínimo
+  (art. 63), dotación (art. 43), pérdidas (art. 44), K1 y K2 (art. 47), incendio con N
+  hidrantes simultáneos según la población (art. 70), disposición y diámetro de hidrantes
+  (arts. 71 y 72) y lavado a 1,8 m/s (art. 92A).
+- **Tipo de fuente por regla:** solo una regla `normativa` puede rechazar un diseño; los
+  `criterio_tecnico` y `criterio_operativo` generan advertencias u observaciones. Cada
+  regla vive en la base de datos con su artículo y es editable; un cambio crea una versión
+  nueva del conjunto de reglas, que queda "sin aval profesional" hasta que un ingeniero la
+  avale.
+- **Firma electrónica (Ley 527 de 1999, Decreto 2364 de 2012) y ejercicio profesional
+  (Ley 842 de 2003):** el dictamen lo firma un ingeniero con matrícula COPNIA validada;
+  interfaz preparada para firma digital PAdES con una entidad acreditada por ONAC
+  ([ADR 0014](docs/adr/0014-firma-electronica-y-preparacion-pades.md)).
 - **Reportes a la SSPD:** IANC y calidad del agua en el reporte semanal.
 - **Datos personales (Ley 1581 de 2012), accesibilidad y regulación del sector:** fase F22.
 
@@ -198,8 +256,9 @@ docs/           arquitectura/, adr/, operacion/, piloto/, proximos-pasos/, horiz
 
 ## 11. Cómo contribuir internamente
 
-1. Lea el plan maestro: cada fase va en su rama `fase/FNN-nombre`, que sale de la última
-   fase hecha. No se trabaja sobre `main` y no se abren PR sin pedirlo.
+1. Lea el plan maestro: cada fase va en su rama `fase/FNN-nombre` y entra a `main`
+   solo por PR con el CI en verde, que fusiona el titular. Nunca se hace push directo a
+   `main`.
 2. Cumpla el estándar de la sección 1.5 del plan: capas (routers → services), tipos,
    ruff, sin `print()` ni `except` vacíos, errores RFC 9457, textos en español de
    Colombia, cada cambio con su test.
@@ -214,3 +273,14 @@ docs/           arquitectura/, adr/, operacion/, piloto/, proximos-pasos/, horiz
 Software propietario y confidencial. Todos los derechos reservados a Aquality S.A.S. (en
 constitución); ver [`LICENSE`](LICENSE). Los componentes de terceros y sus licencias están
 en [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+
+## 13. Estado del proyecto
+
+En desarrollo activo, por fases, hacia un piloto con operadores y entidades del sector. El
+plan, las decisiones tomadas y el registro de cada fase están en
+[`docs/proximos-pasos/PLAN_MAESTRO.md`](docs/proximos-pasos/PLAN_MAESTRO.md). Siguen en
+curso, entre otras: correcciones de la auditoría de proyectos acoplados a redes existentes,
+organizaciones con aislamiento por Row-Level Security, el lenguaje visual final con su
+cartografía, el paquete de instalación para servidores del operador y el despliegue en
+AWS y Azure.
