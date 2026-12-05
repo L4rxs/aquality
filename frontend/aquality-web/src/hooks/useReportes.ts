@@ -51,6 +51,8 @@ export type ReporteItem = {
   sha256: string | null;
   /** Null en reportes anteriores a la Semana 4 (no guardaban indicadores) */
   indicadores: Indicadores | null;
+  /** F27: documento firmable del reporte (null en reportes anteriores a F27) */
+  firma?: { documento_id: number; estado: "pendiente_firma" | "firmado" | "anulado"; huella_firma: string | null } | null;
 };
 
 export type EstadoGeneracion = "idle" | "encolado" | "generando" | "error";

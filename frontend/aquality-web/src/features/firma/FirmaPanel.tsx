@@ -3,7 +3,9 @@
 
 import React from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
+import { useMiPerfil } from "@/hooks/useFirma";
 import { puede, useUsuarioActual } from "@/hooks/useUsuarioActual";
+import DocumentosFirma from "./DocumentosFirma";
 import PerfilProfesionalForm from "./PerfilProfesional";
 import ValidacionPerfiles from "./ValidacionPerfiles";
 
@@ -14,6 +16,7 @@ export const TEXTO_RESPONSABILIDAD =
 export default function FirmaPanel() {
   const { data: usuario, isLoading } = useUsuarioActual();
   const habilitado = puede(usuario, ["admin", "ingeniero"]);
+  const { data: perfil } = useMiPerfil(habilitado);
   return (
     <ModulePanel title="Firma profesional" width={520}>
       <div className="flex h-full flex-col gap-4 overflow-y-auto pb-4 text-[15px] scrollbar-thin" data-testid="firma-panel">
@@ -23,6 +26,7 @@ export default function FirmaPanel() {
             <>
               <p className="text-[13px] text-fg-muted" data-testid="texto-responsabilidad">{TEXTO_RESPONSABILIDAD}</p>
               <PerfilProfesionalForm />
+              <DocumentosFirma puedeFirmar={!!perfil?.perfil?.puede_firmar} />
               {puede(usuario, ["admin"]) && <ValidacionPerfiles />}
             </>
           )}

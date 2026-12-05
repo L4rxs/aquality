@@ -78,12 +78,23 @@ def calcular_indicadores(db, municipio_id: int, inicio: date, fin: date) -> dict
     }
 
 
-def _construir_pdf(ruta: Path, red: dict, ind: dict, generado: datetime) -> None:
+def _construir_pdf(
+    ruta: Path,
+    red: dict,
+    ind: dict,
+    generado: datetime,
+    firma: dict | None = None,
+    aval: dict | None = None,
+    reglas_version: str | None = None,
+) -> None:
+    """PDF del reporte. F27: termina con el bloque de firma (pendiente o firmado) en lugar de líneas en blanco."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import cm
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    from api.services.firma_pdf import bloque_firma
 
     st = getSampleStyleSheet()
     h1 = ParagraphStyle("h1", parent=st["Title"], fontSize=16, alignment=0, spaceAfter=4)
@@ -199,16 +210,8 @@ def _construir_pdf(ruta: Path, red: dict, ind: dict, generado: datetime) -> None
             nor,
         )
     )
-    story += [
-        Spacer(1, 30),
-        Table(
-            [
-                ["_______________________________", "_______________________________"],
-                ["Elaboró (ingeniería)", "Revisó (gerencia)"],
-            ],
-            colWidths=[8.2 * cm, 8.2 * cm],
-        ),
-    ]
+    # F27: las líneas en blanco de "Elaboró / Revisó" pasan a ser el bloque de firma electrónica
+    story += bloque_firma(firma, aval, reglas_version, "reporte")
 
     SimpleDocTemplate(
         str(ruta),
@@ -257,6 +260,8 @@ def generar_pdf_semanal(self, municipio_codigo: str):
 
         import json
 
+        from api.services import firma
+
         rid = db.execute(
             text("""
             INSERT INTO reportes_generados (municipio_id, plantilla_id, periodo_inicio, periodo_fin,
@@ -266,7 +271,20 @@ def generar_pdf_semanal(self, municipio_codigo: str):
             RETURNING id
         """),
             {"m": red["id"], "i": inicio, "f": fin, "r": str(ruta), "h": sha, "ind": json.dumps(ind), "t": task_id},
-        ).scalar()
+        ).scalar_one()
+        # F27: el reporte queda pendiente de firma; la huella de su contenido cubre red, periodo e indicadores
+        datos_render = json.loads(json.dumps({"red": red, "ind": ind, "generado": generado.isoformat()}, default=str))
+        firma.registrar_pendiente(
+            db,
+            tipo="reporte_regulatorio",
+            referencia_id=int(rid),
+            titulo=f"Reporte regulatorio semanal · {red['nombre']} · {inicio} a {fin}",
+            huella_contenido=hashlib.sha256(
+                json.dumps(datos_render, sort_keys=True, ensure_ascii=False).encode()
+            ).hexdigest(),
+            datos_render=datos_render,
+            pdf_base_ruta=str(ruta),
+        )
         db.commit()
 
     logger.info("[REPORTE] Reporte %s generado para %s en %s", rid, municipio_codigo, ruta)

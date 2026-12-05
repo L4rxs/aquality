@@ -1,0 +1,453 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
+"""Firma electrónica de dictámenes y reportes (F27; Ley 527 de 1999 y Decreto 2364 de 2012).
+
+Flujo:
+
+1. Al generarse, el dictamen de auditoría o el reporte regulatorio queda en
+   ``documentos_firmados`` como **pendiente de firma** (:func:`registrar_pendiente`),
+   con su PDF base y los datos para volver a dibujarlo.
+2. El ingeniero lo revisa, **acepta la declaración de responsabilidad**, **vuelve
+   a escribir su contraseña** y firma (:func:`firmar`). Solo firma un perfil
+   profesional validado y con el certificado vigente.
+3. La **huella SHA-256 de la firma** cubre el contenido del documento, los datos
+   del firmante (nombre, profesión, matrícula), la declaración, la versión del
+   conjunto de reglas y su aval, y la fecha de la firma. El PDF firmado lleva
+   el bloque de firma y un QR a la verificación pública.
+4. Un documento firmado es **inmutable** (disparador en la base): corregirlo
+   exige **anularlo con motivo y reemplazarlo** (:func:`anular_y_reemplazar`).
+
+Firmar, fallar la reautenticación, anular e intentar modificar quedan en la
+bitácora (la escribe el router). Ningún mensaje de ``logging`` lleva nombre,
+matrícula ni contraseña.
+
+La firma es **electrónica** (``firma_tipo = 'electronica'``). La firma digital
+PAdES con un certificado de una entidad acreditada por ONAC entra por
+:mod:`api.services.firma_digital` sin cambiar este flujo.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import shutil
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
+
+from api.core.errores import ErrorDeDominio
+from api.core.security import verify_password
+from api.services import perfil_profesional
+from api.services.firma_pdf import TEXTO_RESPONSABILIDAD
+
+logger = logging.getLogger(__name__)
+
+TIPOS = ("dictamen_auditoria", "reporte_regulatorio")
+DECLARACION = (
+    "Declaro que revisé este documento, sus datos de entrada, los escenarios y los resultados, y que asumo la "
+    "responsabilidad técnica de su contenido. " + TEXTO_RESPONSABILIDAD
+)
+MAX_FALLOS_REAUTENTICACION = 5
+VENTANA_FALLOS_S = 15 * 60
+
+
+def _raiz() -> Path:
+    base = os.getenv("AUDIT_DIR", str(Path(__file__).resolve().parents[3] / "epanet" / "auditoria"))
+    return Path(base) / "firmados"
+
+
+def _sha_archivo(ruta: str) -> str:
+    h = hashlib.sha256()
+    with open(ruta, "rb") as f:
+        for b in iter(lambda: f.read(65536), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def _canon(datos: Any) -> str:
+    return json.dumps(datos, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
+
+
+def version_reglas(reglas: list[dict[str, Any]]) -> str:
+    """Versión del conjunto de reglas: huella corta de cada regla (código, versión, valores y estado).
+
+    Cambiar cualquier regla cambia la versión, y con ella se pierde el aval.
+    """
+    claves = ("codigo", "version", "valor_min", "valor_max", "estado_confirmacion", "activo", "tipo_fuente")
+    filas = sorted(
+        ([str(r.get(k)) if r.get(k) is not None else None for k in claves] for r in reglas), key=lambda f: f[0] or ""
+    )
+    return "R-" + hashlib.sha256(_canon(filas).encode()).hexdigest()[:12]
+
+
+def huella_firma(doc: dict[str, Any], firmante: dict[str, Any], aval: dict[str, Any], firmado_en: datetime) -> str:
+    """SHA-256 de lo firmado: contenido del documento + firmante + declaración + reglas y aval + fecha."""
+    return hashlib.sha256(
+        _canon(
+            {
+                "tipo": doc["tipo"],
+                "referencia_id": doc["referencia_id"],
+                "huella_contenido": doc["huella_contenido"],
+                "pdf_base_sha256": doc["pdf_base_sha256"],
+                "reglas_version": doc.get("reglas_version"),
+                "aval": aval,
+                "firmante": firmante,
+                "declaracion": DECLARACION,
+                "firmado_en": firmado_en.isoformat(),
+            }
+        ).encode()
+    ).hexdigest()
+
+
+def url_verificacion(huella: str) -> str:
+    base = os.getenv("PUBLIC_API_URL", "http://localhost:8000").rstrip("/")
+    return f"{base}/api/v1/auditoria/verificar/{huella}"
+
+
+# ─────────────────────────────── aval (F27, bloque 4) ──────────────────────
+
+
+def estado_aval(db: Session, reglas_version: str | None) -> dict[str, Any]:
+    """Aval vigente del conjunto de reglas de esa versión (``{"avalado": False}`` si no lo tiene)."""
+    if not reglas_version:
+        return {"avalado": False}
+    from api.services import aval_reglas
+
+    return aval_reglas.aval_de_version(db, reglas_version)
+
+
+# ─────────────────────────────── registro ─────────────────────────────────
+
+
+def registrar_pendiente(
+    db: Session,
+    *,
+    tipo: str,
+    referencia_id: int,
+    titulo: str,
+    huella_contenido: str,
+    datos_render: dict[str, Any],
+    pdf_base_ruta: str,
+    reglas_version: str | None = None,
+    reemplaza_a: int | None = None,
+) -> int:
+    """Deja el documento recién generado pendiente de firma (no confirma la transacción)."""
+    if tipo not in TIPOS:
+        raise ValueError(f"Tipo de documento firmable desconocido: {tipo}")
+    return int(
+        db.execute(
+            text("""
+                INSERT INTO documentos_firmados (tipo, referencia_id, titulo, huella_contenido, datos_render,
+                                                 pdf_base_ruta, pdf_base_sha256, reglas_version, reemplaza_a)
+                VALUES (:t, :r, :ti, :h, CAST(:d AS jsonb), :p, :ps, :v, :ra)
+                RETURNING id
+            """),
+            {
+                "t": tipo,
+                "r": referencia_id,
+                "ti": titulo[:300],
+                "h": huella_contenido,
+                "d": json.dumps(datos_render, default=str),
+                "p": pdf_base_ruta,
+                "ps": _sha_archivo(pdf_base_ruta),
+                "v": reglas_version,
+                "ra": reemplaza_a,
+            },
+        ).scalar_one()
+    )
+
+
+# ─────────────────────────────── lectura ──────────────────────────────────
+
+_COLUMNAS_PUBLICAS = (
+    "id, tipo, referencia_id, titulo, estado, huella_contenido, reglas_version, firmante, aval_reglas, firma_tipo, "
+    "huella_firma, pdf_firmado_sha256, pdf_base_sha256, firmado_en, anulado_en, motivo_anulacion, reemplaza_a, "
+    "reemplazado_por, creado_en, firmante_id"
+)
+
+
+def _publico(f: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in f.items()}
+    firmante: dict[str, Any] | None = f.get("firmante")
+    if firmante:
+        out["firmante"] = {k: firmante[k] for k in ("nombre", "profesion", "matricula")}
+    return out
+
+
+def listar(db: Session, estado: str | None = None, tipo: str | None = None, limite: int = 100) -> dict[str, Any]:
+    """Documentos firmables, los más recientes primero (sin rutas ni datos de dibujo)."""
+    filas = (
+        db.execute(
+            text(f"""
+            SELECT {_COLUMNAS_PUBLICAS} FROM documentos_firmados
+            WHERE (CAST(:e AS text) IS NULL OR estado = :e) AND (CAST(:t AS text) IS NULL OR tipo = :t)
+            ORDER BY creado_en DESC, id DESC LIMIT :l
+        """),
+            {"e": estado, "t": tipo, "l": limite},
+        )
+        .mappings()
+        .all()
+    )
+    return {"documentos": [_publico(dict(f)) for f in filas], "declaracion": DECLARACION}
+
+
+def _fila(db: Session, doc_id: int, bloquear: bool = False) -> dict[str, Any]:
+    row = (
+        db.execute(
+            text(f"SELECT * FROM documentos_firmados WHERE id = :i{' FOR UPDATE' if bloquear else ''}"), {"i": doc_id}
+        )
+        .mappings()
+        .first()
+    )
+    if not row:
+        raise ErrorDeDominio(404, "Documento no encontrado")
+    return dict(row)
+
+
+def detalle(db: Session, doc_id: int) -> dict[str, Any]:
+    f = _fila(db, doc_id)
+    return _publico({k: f[k] for k in _COLUMNAS_PUBLICAS.replace(" ", "").split(",")})
+
+
+def de_referencia(db: Session, tipo: str, referencia_id: int) -> dict[str, Any] | None:
+    """El documento vigente (el último, no anulado) de un dictamen o reporte."""
+    row = (
+        db.execute(
+            text(f"""
+            SELECT {_COLUMNAS_PUBLICAS}, pdf_base_ruta, pdf_firmado_ruta FROM documentos_firmados
+            WHERE tipo = :t AND referencia_id = :r AND estado <> 'anulado' ORDER BY id DESC LIMIT 1
+        """),
+            {"t": tipo, "r": referencia_id},
+        )
+        .mappings()
+        .first()
+    )
+    return dict(row) if row else None
+
+
+def pdf(db: Session, doc_id: int) -> tuple[str, str, str]:
+    """Ruta, SHA-256 y nombre del PDF vigente del documento (el firmado si lo hay); 409 si el archivo cambió."""
+    f = _fila(db, doc_id)
+    ruta, sha = (
+        (f["pdf_firmado_ruta"], f["pdf_firmado_sha256"])
+        if f["estado"] in ("firmado", "anulado")
+        else (f["pdf_base_ruta"], f["pdf_base_sha256"])
+    )
+    if not ruta or not os.path.exists(ruta):
+        raise ErrorDeDominio(404, "El PDF del documento no está disponible")
+    if _sha_archivo(ruta) != sha:
+        logger.error("Documento %s: el PDF no coincide con su SHA-256 registrado", doc_id)
+        raise ErrorDeDominio(409, "El PDF no coincide con su SHA-256 registrado: el archivo fue alterado")
+    sufijo = {"firmado": "firmado", "anulado": "ANULADO"}.get(f["estado"], "pendiente_firma")
+    return ruta, sha, f"{f['tipo']}_{f['referencia_id']}_doc{doc_id}_{sufijo}.pdf"
+
+
+# ─────────────────────────────── firma ────────────────────────────────────
+
+
+def _clave_fallos(usuario_id: int) -> str:
+    return f"aq:firma:fallos:{usuario_id}"
+
+
+def reautenticar(db: Session, usuario_id: int, password: str) -> None:
+    """Vuelve a comprobar la contraseña del firmante; 401 si no coincide y 429 tras 5 fallos en 15 min."""
+    from api.core.sesiones import cliente_redis
+
+    cli = cliente_redis()
+    clave = _clave_fallos(usuario_id)
+    if int(cli.get(clave) or 0) >= MAX_FALLOS_REAUTENTICACION:
+        raise ErrorDeDominio(429, "Demasiados intentos de firma con contraseña incorrecta: espere 15 minutos")
+    h = db.execute(text("SELECT hashed_password FROM usuarios WHERE id = :u"), {"u": usuario_id}).scalar()
+    if not h or not verify_password(password, h):
+        n = cli.incr(clave)
+        if n == 1:
+            cli.expire(clave, VENTANA_FALLOS_S)
+        raise ErrorDeDominio(401, "Contraseña incorrecta: no se firmó el documento")
+    cli.delete(clave)
+
+
+def _render(doc: dict[str, Any], ruta: str, firma: dict[str, Any] | None, aval: dict[str, Any]) -> None:
+    datos = doc["datos_render"]
+    if doc["tipo"] == "dictamen_auditoria":
+        from api.services.auditoria import dictamen
+
+        dictamen.generar_pdf(ruta, {**datos, "firma": firma, "aval": aval, "reglas_version": doc["reglas_version"]})
+    else:
+        from api.tasks.report_tasks import _construir_pdf
+
+        _construir_pdf(
+            Path(ruta), datos["red"], datos["ind"], datetime.fromisoformat(datos["generado"]), firma, None, None
+        )
+
+
+def firmar(db: Session, doc_id: int, usuario_id: int, password: str, acepta_declaracion: bool) -> dict[str, Any]:
+    """Firma un documento pendiente. 409 si ya está firmado o anulado (es inmutable)."""
+    if not acepta_declaracion:
+        raise ErrorDeDominio(422, "Debe aceptar la declaración de responsabilidad para firmar")
+    doc = _fila(db, doc_id, bloquear=True)
+    if doc["estado"] != "pendiente_firma":
+        raise ErrorDeDominio(
+            409,
+            f"El documento está {doc['estado']}: un documento firmado es inmutable; solo se puede anular y reemplazar",
+        )
+    reautenticar(db, usuario_id, password)
+    perfil = perfil_profesional.perfil_firmante(db, usuario_id)
+    ok, motivo = perfil_profesional.puede_firmar(perfil)
+    if not ok or perfil is None:
+        raise ErrorDeDominio(403, motivo or "No puede firmar")
+    if not perfil["firma_ruta"] or _sha_archivo(perfil["firma_ruta"]) != perfil["firma_sha256"]:
+        raise ErrorDeDominio(409, "La firma escaneada del perfil no está disponible o fue alterada")
+    if _sha_archivo(doc["pdf_base_ruta"]) != doc["pdf_base_sha256"]:
+        raise ErrorDeDominio(409, "El PDF pendiente de firma fue alterado: no se firma")
+
+    firmado_en = datetime.now(UTC)
+    firmante = {
+        "usuario_id": usuario_id,
+        "perfil_id": perfil["id"],
+        "nombre": perfil["nombre_completo"],
+        "profesion": perfil["profesion"],
+        "matricula": perfil["matricula"],
+        "certificado_vence": perfil["certificado_vence"].isoformat(),
+    }
+    aval = estado_aval(db, doc["reglas_version"])
+    hu = huella_firma(doc, firmante, aval, firmado_en)
+    carpeta = _raiz()
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ruta = str(carpeta / f"{doc['tipo']}_{doc['referencia_id']}_doc{doc_id}_{hu[:12]}.pdf")
+    _render(
+        doc,
+        ruta,
+        {
+            **firmante,
+            "firma_ruta": perfil["firma_ruta"],
+            "firmado_en": firmado_en,
+            "huella_firma": hu,
+            "url_verificacion": url_verificacion(hu),
+            "declaracion": DECLARACION,
+        },
+        aval,
+    )
+    from api.services import firma_digital
+
+    firma_tipo = firma_digital.aplicar(ruta, firmante)
+    sha = _sha_archivo(ruta)
+    db.execute(
+        text("""
+            UPDATE documentos_firmados SET estado = 'firmado', firmante_id = :u, perfil_id = :p,
+                firmante = CAST(:f AS jsonb), declaracion = :d, aval_reglas = CAST(:a AS jsonb), firma_tipo = :ft,
+                huella_firma = :h, pdf_firmado_ruta = :r, pdf_firmado_sha256 = :s, firmado_en = :en
+            WHERE id = :i
+        """),
+        {
+            "u": usuario_id,
+            "p": perfil["id"],
+            "f": _canon(firmante),
+            "d": DECLARACION,
+            "a": _canon(aval),
+            "ft": firma_tipo,
+            "h": hu,
+            "r": ruta,
+            "s": sha,
+            "en": firmado_en,
+            "i": doc_id,
+        },
+    )
+    db.commit()
+    logger.info("Documento %s (%s) firmado por el usuario %s", doc_id, doc["tipo"], usuario_id)
+    return detalle(db, doc_id)
+
+
+def modificar_titulo(db: Session, doc_id: int, titulo: str) -> dict[str, Any]:
+    """Cambia el título de un documento pendiente. Uno firmado o anulado lo rechaza la base (409)."""
+    _fila(db, doc_id)
+    try:
+        db.execute(text("UPDATE documentos_firmados SET titulo = :t WHERE id = :i"), {"t": titulo[:300], "i": doc_id})
+        db.commit()
+    except DBAPIError as exc:
+        db.rollback()
+        if "documento_firmado_inmutable" in str(exc.orig):
+            raise ErrorDeDominio(
+                409, "Un documento firmado es inmutable: no se puede modificar, solo anular y reemplazar"
+            ) from exc
+        raise
+    return detalle(db, doc_id)
+
+
+def anular_y_reemplazar(db: Session, doc_id: int, usuario_id: int, es_admin: bool, motivo: str) -> dict[str, Any]:
+    """Anula un documento firmado con su motivo y emite uno nuevo pendiente de firma que lo reemplaza.
+
+    Lo puede hacer quien lo firmó o un admin. El reemplazo arranca con el mismo
+    contenido; el ingeniero lo firma de nuevo (o se vuelve a correr la auditoría
+    o el reporte, que dejan su propio documento pendiente).
+    """
+    motivo = (motivo or "").strip()
+    if len(motivo) < 5:
+        raise ErrorDeDominio(422, "Escriba el motivo de la anulación (al menos 5 caracteres)")
+    doc = _fila(db, doc_id, bloquear=True)
+    if doc["estado"] != "firmado":
+        raise ErrorDeDominio(409, f"Solo se anula un documento firmado (este está {doc['estado']})")
+    if not es_admin and doc["firmante_id"] != usuario_id:
+        raise ErrorDeDominio(403, "Solo quien firmó el documento o un administrador pueden anularlo")
+    carpeta = _raiz()
+    carpeta.mkdir(parents=True, exist_ok=True)
+    copia = str(carpeta / f"{doc['tipo']}_{doc['referencia_id']}_reemplazo_de_{doc_id}_base.pdf")
+    shutil.copyfile(doc["pdf_base_ruta"], copia)
+    nuevo = registrar_pendiente(
+        db,
+        tipo=doc["tipo"],
+        referencia_id=doc["referencia_id"],
+        titulo=doc["titulo"],
+        huella_contenido=doc["huella_contenido"],
+        datos_render=doc["datos_render"],
+        pdf_base_ruta=copia,
+        reglas_version=doc["reglas_version"],
+        reemplaza_a=doc_id,
+    )
+    db.execute(
+        text("""
+            UPDATE documentos_firmados SET estado = 'anulado', anulado_por = :u, anulado_en = NOW(),
+                motivo_anulacion = :m, reemplazado_por = :n
+            WHERE id = :i
+        """),
+        {"u": usuario_id, "m": motivo[:1000], "n": nuevo, "i": doc_id},
+    )
+    db.commit()
+    logger.info("Documento %s anulado por el usuario %s; lo reemplaza el %s", doc_id, usuario_id, nuevo)
+    return {"anulado": detalle(db, doc_id), "reemplazo": detalle(db, nuevo)}
+
+
+def verificar(db: Session, huella: str) -> dict[str, Any] | None:
+    """Verificación pública de un documento firmado por su huella de firma (None si no es una)."""
+    row = (
+        db.execute(text("SELECT * FROM documentos_firmados WHERE huella_firma = :h"), {"h": huella}).mappings().first()
+    )
+    if not row:
+        return None
+    f = dict(row)
+    reemplazo = None
+    if f["reemplazado_por"]:
+        reemplazo = db.execute(
+            text("SELECT estado, huella_firma FROM documentos_firmados WHERE id = :i"), {"i": f["reemplazado_por"]}
+        ).first()
+    return {
+        "valido": f["estado"] == "firmado",
+        "documento": f["tipo"],
+        "titulo": f["titulo"],
+        "estado": f["estado"],
+        "firmado_en": f["firmado_en"].isoformat(),
+        "firma_tipo": f["firma_tipo"],
+        "firmante": {k: f["firmante"][k] for k in ("nombre", "profesion", "matricula")},
+        "reglas_version": f["reglas_version"],
+        "reglas_avaladas": bool((f["aval_reglas"] or {}).get("avalado")),
+        "pdf_sha256": f["pdf_firmado_sha256"],
+        "huella_firma": f["huella_firma"],
+        "huella_contenido": f["huella_contenido"],
+        "anulado_en": f["anulado_en"].isoformat() if f["anulado_en"] else None,
+        "motivo_anulacion": f["motivo_anulacion"],
+        "reemplazado_por": ({"estado": reemplazo[0], "huella_firma": reemplazo[1]} if reemplazo else None),
+    }

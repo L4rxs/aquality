@@ -14,6 +14,7 @@ Integridad:
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime
 
 from reportlab.graphics.barcode.qr import QrCodeWidget
 from reportlab.graphics.shapes import Drawing
@@ -24,6 +25,7 @@ from reportlab.lib.units import cm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from api.core.horario import fmt_colombia
+from api.services.firma_pdf import bloque_firma, marca_sin_aval
 
 VEREDICTO_TXT = {
     "APROBADO": "APROBADO",
@@ -123,7 +125,8 @@ def _tabla(datos: list[list], anchos, cabecera=True, estilos=None) -> Table:
 def generar_pdf(ruta_pdf: str, datos: dict) -> None:
     """
     datos: {proyecto, run, reglas (lista snapshot), resultado (motor.auditar),
-            huella, url_verificacion, red_existente (nombre o None)}
+            huella, url_verificacion, red_existente (nombre o None)} y, desde F27,
+            reglas_version, aval (del conjunto de reglas) y firma (None = pendiente).
     """
     ss = getSampleStyleSheet()
     p = ParagraphStyle("p", parent=ss["Normal"], fontName="Helvetica", fontSize=9, leading=12)
@@ -137,7 +140,8 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
     pr, run, res = datos["proyecto"], datos["run"], datos["resultado"]
     ver = res["veredicto"]
     color_ver = ALARMA if ver == "RECHAZADO" else (ADVERT if ver == "APROBADO_CON_OBSERVACIONES" else colors.black)
-    gen = fmt_colombia(formato="%Y-%m-%d %H:%M") + " (hora de Colombia)"
+    generado = datos.get("generado")
+    gen = fmt_colombia(datetime.fromisoformat(generado) if generado else None, "%Y-%m-%d %H:%M") + " (hora de Colombia)"
 
     doc = SimpleDocTemplate(
         ruta_pdf,
@@ -172,6 +176,7 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
             estilos=[("BOX", (0, 0), (-1, -1), 1, color_ver)],
         )
     )
+    el += marca_sin_aval(datos.get("aval"))
     r = res["resumen"]
     el.append(
         Paragraph(
@@ -387,20 +392,8 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
             )
         )
     )
-    el.append(Spacer(1, 18))
-    el.append(
-        _tabla(
-            [
-                ["Ingeniero(a) responsable de la auditoría", "Interventor(a)"],
-                [
-                    "\n\n_______________________________\nNombre / matrícula profesional",
-                    "\n\n_______________________________\nNombre / entidad",
-                ],
-            ],
-            [8.5 * cm, 8.5 * cm],
-            cabecera=True,
-        )
-    )
+    # 7. Firma electrónica del ingeniero responsable (F27): pendiente o firmada
+    el += bloque_firma(datos.get("firma"), datos.get("aval"), datos.get("reglas_version"), "dictamen")
 
     def pie(canvas, d):
         canvas.saveState()

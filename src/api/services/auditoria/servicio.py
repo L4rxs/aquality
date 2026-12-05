@@ -12,11 +12,13 @@ from __future__ import annotations
 import json
 import logging
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.services import firma
 from api.services.auditoria import dictamen, motor
 from api.services.normativo import ServicioNormativo
 
@@ -230,16 +232,27 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
         carpeta = audit_dir() / str(pr["id"])
         carpeta.mkdir(parents=True, exist_ok=True)
         ruta_pdf = str(carpeta / f"dictamen_run{run_id}.pdf")
+        # F27: el dictamen nace "pendiente de firma"; los datos de dibujo se guardan para
+        # volver a generarlo con el bloque de firma sin recalcular nada.
+        reglas_version = firma.version_reglas(snapshot)
+        datos_render = {
+            "proyecto": {k: v for k, v in pr.items() if k not in ("geojson_red", "diagnostico", "empalmes")},
+            "run": {"id": run_id},
+            "reglas": snapshot,
+            "resultado": res,
+            "huella": hu,
+            "url_verificacion": url_verificacion(hu),
+            "red_existente": nombre_exist,
+            "generado": datetime.now(UTC).isoformat(),
+        }
+        datos_render = json.loads(json.dumps(datos_render, default=str))
         dictamen.generar_pdf(
             ruta_pdf,
             {
-                "proyecto": pr,
-                "run": {"id": run_id},
-                "reglas": snapshot,
-                "resultado": res,
-                "huella": hu,
-                "url_verificacion": url_verificacion(hu),
-                "red_existente": nombre_exist,
+                **datos_render,
+                "firma": None,
+                "aval": firma.estado_aval(db, reglas_version),
+                "reglas_version": reglas_version,
             },
         )
         pdf_sha = dictamen.sha256_archivo(ruta_pdf)
@@ -265,6 +278,16 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
             },
         )
         db.execute(text("UPDATE audit_projects SET estado='auditado' WHERE id=:i"), {"i": pr["id"]})
+        firma.registrar_pendiente(
+            db,
+            tipo="dictamen_auditoria",
+            referencia_id=run_id,
+            titulo=f"Dictamen de auditoría n.º {run_id} · {pr['nombre']}",
+            huella_contenido=hu,
+            datos_render=datos_render,
+            pdf_base_ruta=ruta_pdf,
+            reglas_version=reglas_version,
+        )
         db.commit()
         return {
             "run_id": run_id,

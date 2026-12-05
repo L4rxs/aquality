@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from api.core.errores import ErrorDeDominio
 from api.schemas.auditoria import ReglaIn
+from api.services import firma
 
 CAMPOS_RUN_PUBLICO = (
     "id",
@@ -175,8 +176,21 @@ def resultado(db: Session, pid: int, run_id: int, severidad: str | None, escenar
         .mappings()
         .all()
     )
+    doc = firma.de_referencia(db, "dictamen_auditoria", run_id)
     return {
         **run_publico(dict(run)),
+        # F27: estado de la firma del dictamen de este run
+        "firma": (
+            {
+                "documento_id": doc["id"],
+                "estado": doc["estado"],
+                "huella_firma": doc["huella_firma"],
+                "reglas_version": doc["reglas_version"],
+                "firmante": firma.detalle(db, doc["id"])["firmante"],
+            }
+            if doc
+            else None
+        ),
         "hallazgos": [
             {**dict(h), "valor": _f(h["valor"]), "limite": _f(h["limite"]), "hora": _f(h["hora"])} for h in hallazgos
         ],
@@ -195,7 +209,21 @@ def dictamen(db: Session, pid: int) -> dict[str, Any]:
     ).fetchone()
     if not run or not run[1]:
         raise ErrorDeDominio(404, "El proyecto aún no tiene un dictamen generado")
+    # F27: si el dictamen ya está firmado, se descarga el PDF firmado (verificado contra su SHA-256)
+    doc = firma.de_referencia(db, "dictamen_auditoria", run[0])
+    if doc and doc["estado"] == "firmado":
+        ruta, sha, _ = firma.pdf(db, doc["id"])
+        return {
+            "ruta": ruta,
+            "nombre": f"dictamen_auditoria_{pid}_run{run[0]}_firmado.pdf",
+            "pdf_sha256": sha,
+            "huella_sha256": doc["huella_firma"],
+            "documento_id": doc["id"],
+            "estado_firma": "firmado",
+        }
     return {
+        "documento_id": doc["id"] if doc else None,
+        "estado_firma": doc["estado"] if doc else None,
         "ruta": run[1],
         "nombre": f"dictamen_auditoria_{pid}_run{run[0]}.pdf",
         "pdf_sha256": run[2],
@@ -252,6 +280,10 @@ def verificar(db: Session, huella: str) -> dict[str, Any]:
     """Autenticidad de un dictamen por su huella (destino del QR); sin datos de la red."""
     if len(huella) != 64 or any(c not in "0123456789abcdef" for c in huella.lower()):
         raise ErrorDeDominio(400, "Huella inválida")
+    # F27: la huella del QR de un documento firmado (dictamen o reporte) muestra firmante y estado
+    firmado = firma.verificar(db, huella.lower())
+    if firmado:
+        return firmado
     row = db.execute(
         text("""
         SELECT r.id, r.veredicto, r.completado_en, r.pdf_sha256, p.nombre, p.archivo_sha256
@@ -262,7 +294,11 @@ def verificar(db: Session, huella: str) -> dict[str, Any]:
     ).fetchone()
     if not row:
         raise ErrorDeDominio(404, "No existe un dictamen con esa huella")
+    doc = firma.de_referencia(db, "dictamen_auditoria", row[0])
     return {
+        # F27: sin firma, el dictamen auténtico aún no tiene validez técnica
+        "estado_firma": doc["estado"] if doc else "sin_documento_firmable",
+        "huella_firma": doc["huella_firma"] if doc else None,
         "valido": True,
         "auditoria_id": row[0],
         "proyecto": row[4],

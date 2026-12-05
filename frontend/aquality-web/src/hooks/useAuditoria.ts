@@ -72,6 +72,14 @@ export type Ejecucion = {
   } | null;
   error: string | null;
   completado_en: string | null;
+  /** F27: estado de la firma electrónica del dictamen de esta ejecución */
+  firma?: {
+    documento_id: number;
+    estado: "pendiente_firma" | "firmado" | "anulado";
+    huella_firma: string | null;
+    reglas_version: string | null;
+    firmante: { nombre: string; profesion: string; matricula: string } | null;
+  } | null;
   hallazgos?: Hallazgo[];
 };
 

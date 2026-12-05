@@ -78,3 +78,74 @@ export function useValidarPerfil() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["perfiles-profesionales"] }),
   });
 }
+
+// ── Documentos firmables (F27): /firmas ────────────────────────────────
+
+export type Documento = {
+  id: number;
+  tipo: "dictamen_auditoria" | "reporte_regulatorio";
+  referencia_id: number;
+  titulo: string;
+  estado: "pendiente_firma" | "firmado" | "anulado";
+  reglas_version: string | null;
+  firmante: { nombre: string; profesion: string; matricula: string } | null;
+  aval_reglas: { avalado: boolean } | null;
+  firma_tipo: string | null;
+  huella_firma: string | null;
+  firmado_en: string | null;
+  anulado_en: string | null;
+  motivo_anulacion: string | null;
+  reemplaza_a: number | null;
+  reemplazado_por: number | null;
+  creado_en: string;
+};
+
+export const ESTADO_DOCUMENTO: Record<Documento["estado"], string> = {
+  pendiente_firma: "Pendiente de firma",
+  firmado: "Firmado",
+  anulado: "Anulado",
+};
+export const TIPO_DOCUMENTO: Record<Documento["tipo"], string> = {
+  dictamen_auditoria: "Dictamen de auditoría",
+  reporte_regulatorio: "Reporte regulatorio",
+};
+
+export function useDocumentos(habilitado: boolean) {
+  return useQuery<{ documentos: Documento[]; declaracion: string }>({
+    queryKey: ["firmas"],
+    enabled: habilitado,
+    queryFn: async () => (await apiClient.get("/firmas")).data,
+  });
+}
+
+export function useFirmarDocumento() {
+  const qc = useQueryClient();
+  return useMutation<Documento, unknown, { id: number; password: string; acepta_declaracion: boolean }>({
+    mutationFn: async ({ id, ...b }) => (await apiClient.post<Documento>(`/firmas/${id}/firmar`, b)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["firmas"] });
+      qc.invalidateQueries({ queryKey: ["auditoria"] });
+      qc.invalidateQueries({ queryKey: ["reportes"] });
+    },
+  });
+}
+
+export function useAnularDocumento() {
+  const qc = useQueryClient();
+  return useMutation<{ anulado: Documento; reemplazo: Documento }, unknown, { id: number; motivo: string }>({
+    mutationFn: async ({ id, motivo }) => (await apiClient.post(`/firmas/${id}/anular`, { motivo })).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["firmas"] }),
+  });
+}
+
+/** Descarga el PDF vigente del documento (el firmado si lo hay). */
+export async function descargarDocumento(id: number): Promise<void> {
+  const r = await apiClient.get(`/firmas/${id}/pdf`, { responseType: "blob" });
+  const cd = String(r.headers["content-disposition"] ?? "");
+  const nombre = /filename="?([^";]+)"?/.exec(cd)?.[1] ?? `documento_${id}.pdf`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(r.data as Blob);
+  a.download = nombre;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}

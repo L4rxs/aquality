@@ -102,8 +102,13 @@ def historial_reportes(
     res = db.execute(
         text(f"""
         SELECT rg.id, m.nombre, m.codigo, rg.periodo_inicio, rg.periodo_fin, rg.generado_en,
-               rg.estado, rg.sha256_hash, rg.indicadores_snapshot
+               rg.estado, rg.sha256_hash, rg.indicadores_snapshot, df.id, df.estado, df.huella_firma
         FROM reportes_generados rg JOIN municipios m ON rg.municipio_id = m.id
+        LEFT JOIN LATERAL (
+            SELECT id, estado, huella_firma FROM documentos_firmados
+            WHERE tipo = 'reporte_regulatorio' AND referencia_id = rg.id AND estado <> 'anulado'
+            ORDER BY id DESC LIMIT 1
+        ) df ON TRUE
         {filtro}
         ORDER BY rg.generado_en DESC LIMIT {10 if municipio else 20}
     """),
@@ -124,6 +129,8 @@ def historial_reportes(
                 "estado": r[6],
                 "sha256": r[7],
                 "indicadores": r[8],
+                # F27: documento firmable del reporte (None en reportes anteriores a F27)
+                "firma": {"documento_id": r[9], "estado": r[10], "huella_firma": r[11]} if r[9] else None,
             }
             for r in res
         ],

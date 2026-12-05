@@ -61,6 +61,11 @@ function FilaReporte({ r, descargar }: { r: ReporteItem; descargar: (r: ReporteI
           </p>
           <p className="text-[13px] text-fg-subtle">
             Generado {fmtDateTime(r.generado)} · {r.estado === "bloqueado" ? "Bloqueado (inmutable)" : r.estado}
+            {r.firma && (
+              <span data-testid="estado-firma-reporte">
+                {" · "}{r.firma.estado === "firmado" ? "Firmado" : <>▲ Pendiente de firma (<a href="/firma" className="underline">firmar</a>)</>}
+              </span>
+            )}
           </p>
         </div>
         <button

@@ -1,0 +1,147 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
+"""
+Firma electrónica de dictámenes y reportes (F27; Ley 527 de 1999 y Decreto 2364 de 2012).
+
+GET   /firmas                        documentos firmables (filtro por estado y tipo) y la declaración
+GET   /firmas/{id}                   detalle
+GET   /firmas/{id}/pdf               PDF vigente (el firmado si lo hay), verificado contra su SHA-256
+POST  /firmas/{id}/firmar            firma: declaración aceptada + reautenticación con contraseña
+PATCH /firmas/{id}                   cambia el título de un pendiente; un firmado es inmutable (409)
+POST  /firmas/{id}/anular            anula un firmado con motivo y emite su reemplazo pendiente
+
+La verificación pública por QR sigue en GET /auditoria/verificar/{huella}.
+Todo queda en la bitácora, sin datos personales en el detalle.
+"""
+
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from api.core import bitacora
+from api.core.errores import ErrorDeDominio
+from api.core.security import require_role, rol_de_usuario
+from api.deps import get_db
+from api.services import firma as servicio
+
+router = APIRouter(prefix="/firmas", tags=["Perfil profesional y firma"])
+
+ROLES_FIRMA = ["admin", "ingeniero"]
+ROLES_LECTURA = ["admin", "ingeniero", "gerencia"]
+
+
+class FirmarIn(BaseModel):
+    password: str = Field(..., min_length=1, max_length=200)
+    acepta_declaracion: bool
+
+
+class ModificarIn(BaseModel):
+    titulo: str = Field(..., min_length=3, max_length=300)
+
+
+class AnularIn(BaseModel):
+    motivo: str = Field(..., min_length=5, max_length=1000)
+
+
+@router.get("", response_model=None)
+def listar(
+    estado: Literal["pendiente_firma", "firmado", "anulado"] | None = Query(None),
+    tipo: Literal["dictamen_auditoria", "reporte_regulatorio"] | None = Query(None),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_LECTURA)),
+) -> dict[str, Any]:
+    """Documentos firmables, los más recientes primero, y el texto de la declaración de responsabilidad."""
+    return servicio.listar(db, estado, tipo)
+
+
+@router.get("/{doc_id}", response_model=None)
+def detalle(
+    doc_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
+) -> dict[str, Any]:
+    """Detalle de un documento firmable."""
+    return servicio.detalle(db, doc_id)
+
+
+@router.get("/{doc_id}/pdf")
+def pdf(
+    doc_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
+) -> FileResponse:
+    """PDF vigente del documento; 409 si el archivo no coincide con su SHA-256."""
+    ruta, sha, nombre = servicio.pdf(db, doc_id)
+    return FileResponse(ruta, media_type="application/pdf", filename=nombre, headers={"X-Content-SHA256": sha})
+
+
+@router.post("/{doc_id}/firmar", response_model=None)
+def firmar(
+    doc_id: int,
+    body: FirmarIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_FIRMA)),
+) -> dict[str, Any]:
+    """Firma un documento pendiente: declaración aceptada y contraseña de nuevo; 409 si ya está firmado."""
+    try:
+        d = servicio.firmar(db, doc_id, current_user["id"], body.password, body.acepta_declaracion)
+    except ErrorDeDominio as e:
+        db.rollback()
+        bitacora.registrar(
+            bitacora.DOCUMENTO_FIRMA_FALLIDA,
+            request=request,
+            usuario=current_user,
+            exito=False,
+            detalle={"documento_id": doc_id, "estado_http": e.status},
+        )
+        raise
+    bitacora.registrar(
+        bitacora.DOCUMENTO_FIRMADO,
+        request=request,
+        usuario=current_user,
+        detalle={"documento_id": doc_id, "tipo": d["tipo"], "huella_firma": d["huella_firma"]},
+    )
+    return d
+
+
+@router.patch("/{doc_id}", response_model=None)
+def modificar(
+    doc_id: int,
+    body: ModificarIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_FIRMA)),
+) -> dict[str, Any]:
+    """Cambia el título de un documento pendiente; si está firmado, la base lo rechaza (409)."""
+    try:
+        return servicio.modificar_titulo(db, doc_id, body.titulo)
+    except ErrorDeDominio as e:
+        if e.status == 409:
+            bitacora.registrar(
+                bitacora.DOCUMENTO_MODIFICACION_RECHAZADA,
+                request=request,
+                usuario=current_user,
+                exito=False,
+                detalle={"documento_id": doc_id},
+            )
+        raise
+
+
+@router.post("/{doc_id}/anular", response_model=None)
+def anular(
+    doc_id: int,
+    body: AnularIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_FIRMA)),
+) -> dict[str, Any]:
+    """Anula un documento firmado (quien firmó o un admin) y emite su reemplazo pendiente de firma."""
+    r = servicio.anular_y_reemplazar(
+        db, doc_id, current_user["id"], rol_de_usuario(current_user["id"]) == "admin", body.motivo
+    )
+    bitacora.registrar(
+        bitacora.DOCUMENTO_ANULADO,
+        request=request,
+        usuario=current_user,
+        detalle={"documento_id": doc_id, "reemplazo_id": r["reemplazo"]["id"]},
+    )
+    return r

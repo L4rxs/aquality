@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import Link from "next/link";
 import React, { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, FileDown, Loader2, Play, Plus, ScanSearch } from "lucide-react";
 import ModulePanel from "@/components/layout/ModulePanel";
@@ -520,6 +521,14 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
             <FileDown className="h-4 w-4" aria-hidden /> Descargar dictamen técnico (PDF)
           </button>
           {errDescarga && <Alerta>{errDescarga}</Alerta>}
+          {r.firma && (
+            <p className="text-[13px]" data-testid="estado-firma-dictamen">
+              {r.firma.estado === "firmado" && r.firma.firmante
+                ? `Firmado por ${r.firma.firmante.nombre} (matrícula ${r.firma.firmante.matricula}).`
+                : <>▲ <b>Pendiente de firma</b>: sin validez técnica hasta que lo firme un ingeniero con matrícula vigente. </>}
+              {r.firma.estado !== "firmado" && <Link href="/firma" className="font-semibold underline">Ir a firmar</Link>}
+            </p>
+          )}
           <p className="break-all text-[13px] text-fg-subtle" data-testid="huella">
             Huella SHA-256 del dictamen: <span className="font-mono">{r.huella_sha256}</span>
             {descarga && <> · PDF descargado (SHA-256 <span className="font-mono">{descarga.slice(0, 16)}…</span>)</>}
