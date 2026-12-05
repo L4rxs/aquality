@@ -66,17 +66,42 @@ x-entorno-backend: &entorno-backend
   VISITA_ENLACE_DIAS: ${VISITA_ENLACE_DIAS:-7}
   # Mismo origen detrás de Caddy
   CORS_ORIGINS: ${PUBLIC_URL:-https://localhost}
+  # F11 (ADR 0015): modelos por versión, dictámenes, PDF firmados, reportes y
+  # perfiles en el almacén de objetos. Por defecto, el SeaweedFS propio del
+  # servicio `almacen`; en AWS, ALMACEN_S3_ENDPOINT vacío y el bucket de S3; en
+  # Azure, ALMACEN_TIPO=azure. Los firmados quedan con bloqueo de objeto.
+  ALMACEN_TIPO: ${ALMACEN_TIPO:-s3}
+  ALMACEN_S3_ENDPOINT: ${ALMACEN_S3_ENDPOINT-http://almacen:8333}
+  ALMACEN_S3_BUCKET: ${ALMACEN_S3_BUCKET:-aquality}
+  ALMACEN_S3_REGION: ${ALMACEN_S3_REGION:-us-east-1}
+  ALMACEN_S3_PREFIJO: ${ALMACEN_S3_PREFIJO:-}
+  ALMACEN_S3_ACCESS_KEY: ${ALMACEN_S3_ACCESS_KEY:-}
+  ALMACEN_S3_SECRET_KEY: ${ALMACEN_S3_SECRET_KEY:-}
+  ALMACEN_AZURE_CONEXION: ${ALMACEN_AZURE_CONEXION:-}
+  ALMACEN_AZURE_CUENTA: ${ALMACEN_AZURE_CUENTA:-}
+  ALMACEN_AZURE_CONTENEDOR: ${ALMACEN_AZURE_CONTENEDOR:-aquality}
+  ALMACEN_BLOQUEO: ${ALMACEN_BLOQUEO:-obligatorio}
+  ALMACEN_RETENCION_DIAS: ${ALMACEN_RETENCION_DIAS:-3650}
 
+# F11: los workers y la API NO montan volúmenes de modelos ni de documentos:
+# leen la base y el almacén de objetos (caché local en /tmp verificada por
+# SHA-256). Solo el modelo de IA (perfil ml) sigue en su volumen.
 x-volumenes-backend: &volumenes-backend
+  - ia_modelos:/app/ia/modelos
+
+# Volúmenes anteriores a F11: solo el `init` los monta (escritura: los sube al
+# almacén en cada arranque y la restauración de un respaldo los repone) y la
+# API, en solo lectura, para el respaldo de F7 y las filas que guardan su ruta.
+x-volumenes-legado: &volumenes-legado
   - epanet_modelos:/app/epanet/modelos
   - epanet_calibrados:/app/epanet/calibrados
   - epanet_auditoria:/app/epanet/auditoria
-  - calibration_tmp:/app/tmp
   - reportes_pdf:/app/reportes
-  - ia_modelos:/app/ia/modelos
 
 x-depende-de-init: &depende-de-init
   postgres:
+    condition: service_healthy
+  almacen:
     condition: service_healthy
   redis:
     condition: service_healthy
@@ -157,6 +182,40 @@ services:
         limits: { memory: 512M, cpus: "0.5" }
     logging: *logs
 
+  # ── ALMACÉN DE OBJETOS S3 PROPIO (F11, ADR 0015) ────────────
+  # SeaweedFS (Apache-2.0), imagen oficial de Docker Hub fijada por digest
+  # (multiarquitectura). minio/minio ya no se publica en Docker Hub. Con
+  # Object Lock: los documentos firmados no se pueden borrar ni acortar su
+  # retención. En AWS o Azure este servicio no se usa (ALMACEN_TIPO/endpoint).
+  # Las credenciales S3 son las de ALMACEN_S3_ACCESS_KEY/SECRET_KEY.
+  almacen:
+    image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
+    restart: always
+    # Sin credenciales SeaweedFS aceptaría peticiones anónimas: no arranca
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        test -n "$$AWS_ACCESS_KEY_ID" -a -n "$$AWS_SECRET_ACCESS_KEY"
+        || { echo "Definir ALMACEN_S3_ACCESS_KEY y ALMACEN_S3_SECRET_KEY"; exit 1; };
+        exec /entrypoint.sh server -s3 -dir=/data
+    environment:
+      AWS_ACCESS_KEY_ID: ${ALMACEN_S3_ACCESS_KEY:-}
+      AWS_SECRET_ACCESS_KEY: ${ALMACEN_S3_SECRET_KEY:-}
+    volumes:
+      - almacen_objetos:/data
+    healthcheck:
+      # Sin credenciales responde 403 (AccessDenied): basta con que el S3 conteste
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/ 2>&1 | grep -qE '403|Forbidden' || wget -q -O /dev/null http://127.0.0.1:8333/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { memory: 1G, cpus: "1.0" }
+    logging: *logs
+
   # ── PASO DE ARRANQUE (esquema, admin inicial, redes) ────────
   init:
     <<: *imagen-api
@@ -168,9 +227,11 @@ services:
       ADMIN_INICIAL_PASSWORD: ${ADMIN_INICIAL_PASSWORD:-}
       ADMIN_INICIAL_EMAIL: ${ADMIN_INICIAL_EMAIL:-}
       INICIALIZAR_REDES: ${INICIALIZAR_REDES:-true}
-    volumes: *volumenes-backend
+    volumes: *volumenes-legado
     depends_on:
       postgres:
+        condition: service_healthy
+      almacen:
         condition: service_healthy
     healthcheck:
       disable: true
@@ -182,7 +243,12 @@ services:
     restart: always
     environment:
       <<: *entorno-backend
-    volumes: *volumenes-backend
+    volumes:
+      - ia_modelos:/app/ia/modelos
+      - epanet_modelos:/app/epanet/modelos:ro
+      - epanet_calibrados:/app/epanet/calibrados:ro
+      - epanet_auditoria:/app/epanet/auditoria:ro
+      - reportes_pdf:/app/reportes:ro
     ports:
       - "127.0.0.1:${PUERTO_API:-8000}:8000"
     depends_on: *depende-de-init
@@ -484,8 +550,8 @@ volumes:
   epanet_modelos:
   epanet_calibrados:
   epanet_auditoria:
-  calibration_tmp:
   reportes_pdf:
+  almacen_objetos:
   ia_modelos:
   celery_beat_data:
   caddy_data:

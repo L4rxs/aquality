@@ -191,7 +191,8 @@ dc exec -T redis redis-cli FLUSHALL >/dev/null
 
 # ── 6. Archivos ───────────────────────────────────────────────
 info "Restaurando archivos: ${CARPETAS[*]}"
-dc run --rm --no-deps -T --entrypoint sh api -c '
+# F11: solo el `init` monta los volúmenes anteriores con escritura (la API, en solo lectura)
+dc run --rm --no-deps -T --entrypoint sh init -c '
   set -e
   for d in "$@"; do mkdir -p "/app/$d"; find "/app/$d" -mindepth 1 -delete; done
   tar -xzf - -C /app' sh "${CARPETAS[@]}" < "$D/archivos.tar.gz"

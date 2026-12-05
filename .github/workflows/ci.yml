@@ -123,6 +123,30 @@ jobs:
             --queues=celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria \
             --concurrency=2 --loglevel=warning > celery-ci.log 2>&1 &
 
+      # F11 (ADR 0015): almacenes de objetos de prueba. SeaweedFS (S3 con Object
+      # Lock, el mismo del compose, fijado por digest) y Azurite (Azure Blob; no
+      # implementa la inmutabilidad: se prueba que el almacén falla cerrado).
+      # Credenciales aleatorias de esta ejecución, nunca en el repositorio.
+      - name: Almacenes de objetos de prueba (SeaweedFS y Azurite)
+        run: |
+          s3_clave=$(openssl rand -hex 16); s3_secreto=$(openssl rand -hex 32)
+          az_clave=$(openssl rand -base64 64 | tr -d '\n')
+          echo "::add-mask::$s3_secreto"; echo "::add-mask::$az_clave"
+          docker run -d --name seaweedfs -p 8333:8333 \
+            -e AWS_ACCESS_KEY_ID="$s3_clave" -e AWS_SECRET_ACCESS_KEY="$s3_secreto" \
+            chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d \
+            server -s3 -dir=/data
+          docker run -d --name azurite -p 10000:10000 -e AZURITE_ACCOUNTS="aqprueba:$az_clave" \
+            mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:647c63a91102a9d8e8000aab803436e1fc85fbb285e7ce830a82ee5d6661cf37 \
+            azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck --loose
+          {
+            echo "PRUEBA_S3_ENDPOINT=http://localhost:8333"
+            echo "PRUEBA_S3_ACCESS_KEY=$s3_clave"
+            echo "PRUEBA_S3_SECRET_KEY=$s3_secreto"
+            echo "PRUEBA_AZURE_CONEXION=DefaultEndpointsProtocol=http;AccountName=aqprueba;AccountKey=$az_clave;BlobEndpoint=http://127.0.0.1:10000/aqprueba;"
+          } >> "$GITHUB_ENV"
+          timeout 90 bash -c 'until curl -s -o /dev/null http://localhost:8333/; do sleep 2; done'
+
       # F10a: calidad del backend (pyproject.toml). Bloquean el CI.
       - name: ruff (lint y formato)
         run: |
@@ -155,6 +179,8 @@ jobs:
           PYTHONPATH: src:.
           INP_DIR: ${{ github.workspace }}/epanet/modelos
           CORPUS_OBLIGATORIO: "1"
+          # F11: las pruebas de S3 y Azure no se omiten en CI
+          PRUEBA_ALMACENES_OBLIGATORIO: "1"
         run: |
           sha256sum epanet/modelos/*/red_activa.inp > /tmp/red_activa.antes
           python -m pytest tests/ -v --tb=short --cov=src --cov-report=xml
@@ -255,6 +281,8 @@ jobs:
             echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 12)"
             echo "ADMIN_INICIAL_USUARIO=admin_ci"
             echo "ADMIN_INICIAL_PASSWORD=$(openssl rand -hex 12)"
+            echo "ALMACEN_S3_ACCESS_KEY=$(openssl rand -hex 16)"
+            echo "ALMACEN_S3_SECRET_KEY=$(openssl rand -hex 32)"
             echo "DOMAIN=localhost"
             echo "PUBLIC_URL=https://localhost"
             echo "VERSION=ci-${GITHUB_SHA::7}"

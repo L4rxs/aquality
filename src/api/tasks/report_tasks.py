@@ -9,12 +9,11 @@ Semana 4 (piloto MinVivienda):
     para que el historial muestre la cobertura de cada reporte sin abrir el PDF.
   - Un archivo por reporte (marca de tiempo): un reporte 'bloqueado' es
     inmutable y su SHA-256 debe seguir coincidiendo con el archivo.
-  - Directorio configurable con REPORTES_DIR (en Docker, /app/reportes).
+  - F11: el PDF va al almacén de objetos (reportes/reporte_<red>_<REP-…>.pdf).
 """
 
 import hashlib
 import logging
-import os
 import tempfile
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -29,10 +28,6 @@ from api.core.horario import ZONA_COLOMBIA, fmt_colombia
 logger = logging.getLogger(__name__)
 
 DIAS_PERIODO = 7
-
-
-def reportes_dir() -> Path:
-    return Path(os.getenv("REPORTES_DIR", "/app/reportes")).resolve()
 
 
 def _stats(row) -> dict | None:

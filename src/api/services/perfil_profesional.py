@@ -17,8 +17,8 @@ Datos personales (Ley 1581 de 2012):
 - **nada en los logs**: los mensajes de ``logging`` y el detalle de la bitácora
   llevan identificadores (usuario, perfil), nunca nombre, matrícula ni archivos.
 
-Los archivos van a ``AUDIT_DIR/perfiles/<usuario_id>/`` (volumen
-``epanet_auditoria``, que ya entra en los respaldos de F7).
+Los archivos van al almacén de objetos (F11) con la clave
+``auditoria/perfiles/<usuario_id>/…``, que entra en los respaldos de F7.
 """
 
 from __future__ import annotations

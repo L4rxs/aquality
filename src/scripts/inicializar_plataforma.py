@@ -112,9 +112,22 @@ def crear_admin_inicial() -> bool:
 
 
 def migrar_almacen() -> dict:
-    """F11: almacén de objetos, primera versión de cada modelo y archivos de los volúmenes."""
+    """F11: almacén de objetos, primera versión de cada modelo y archivos de los volúmenes.
+
+    En producción no se acepta el almacén ``local`` (una carpeta del contenedor:
+    se perdería y no la ven otros servidores), salvo ``ALMACEN_LOCAL_PRODUCCION=1``
+    con ``ALMACEN_DIR`` en un volumen.
+    """
+    import os
+
     from api.services.migracion_almacen import migrar
 
+    tipo = (os.getenv("ALMACEN_TIPO") or "local").strip().lower()
+    if os.getenv("APP_ENV") == "production" and tipo == "local" and os.getenv("ALMACEN_LOCAL_PRODUCCION") != "1":
+        raise RuntimeError(
+            "ALMACEN_TIPO=local no sirve en producción: use s3 (SeaweedFS propio o Amazon S3) o azure "
+            "(ver .env.example y docs/adr/0015)"
+        )
     return migrar(engine)
 
 

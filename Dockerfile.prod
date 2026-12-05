@@ -88,7 +88,8 @@ ENV PYTHONPATH=/app/src \
     APP_ENV=production \
     INP_DIR=/app/epanet/modelos \
     INP_BACKUP_DIR=/app/epanet/calibrados \
-    CALIBRATION_TMP_DIR=/app/tmp \
+    CALIBRACION_TRABAJO_DIR=/tmp/aquality_calibracion \
+    ALMACEN_CACHE_DIR=/tmp/aquality_objetos \
     AUDIT_DIR=/app/epanet/auditoria \
     REPORTES_DIR=/app/reportes
 

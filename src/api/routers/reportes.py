@@ -5,8 +5,9 @@ Reportes regulatorios (IANC + calidad del agua) — Semana 4.
 - Generación asíncrona en Celery (cola general) y seguimiento en tareas_async.
 - Historial con estado, SHA-256 e indicadores reales del periodo
   (indicadores_snapshot): un indicador sin registros es null, nunca 0.
-- Descarga solo dentro de REPORTES_DIR y con verificación de integridad: si el
-  archivo ya no coincide con el SHA-256 registrado, no se entrega.
+- Descarga solo de referencias del almacén de objetos (o, en filas anteriores a
+  F11, de rutas del volumen de reportes) y con verificación de integridad: si
+  el archivo ya no coincide con el SHA-256 registrado, no se entrega.
 """
 
 import hashlib

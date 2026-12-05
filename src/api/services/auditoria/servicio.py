@@ -28,13 +28,6 @@ from api.services.normativo import ServicioNormativo
 
 logger = logging.getLogger(__name__)
 
-_RAIZ = Path(__file__).resolve().parents[4]
-
-
-def audit_dir() -> Path:
-    return Path(os.getenv("AUDIT_DIR", str(_RAIZ / "epanet" / "auditoria")))
-
-
 def url_verificacion(huella: str) -> str:
     base = os.getenv("PUBLIC_API_URL", "http://localhost:8000").rstrip("/")
     return f"{base}/api/v1/auditoria/verificar/{huella}"

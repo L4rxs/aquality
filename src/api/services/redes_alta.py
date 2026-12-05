@@ -30,7 +30,6 @@ import logging
 import re
 import unicodedata
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
@@ -41,7 +40,6 @@ from api.schemas.redes import ConfirmarImportacion, EditarRed
 from api.services.ingesta import crs as crs_mod
 from api.services.ingesta.informe import construir_informe, resolver_georreferencia, sha256_bytes
 from api.services.ingesta.lector import ErrorLectura, leer_inp
-from core.config import ROOT_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -50,11 +48,6 @@ MAX_BYTES = 50 * 1024 * 1024
 TAREA_CARGA = "api.tasks.redes_tasks.run_red_upload_pipeline"
 TAREA_ANALISIS = "api.tasks.redes_tasks.analizar_importacion"
 _EXTRA_TRANSLITERACION = {"ß": "ss", "æ": "ae", "ø": "o", "œ": "oe", "đ": "d", "ł": "l", "þ": "th"}
-
-
-def dir_modelos() -> Path:
-    """Carpeta de los modelos activos (la misma que leen el simulador y el importador)."""
-    return ROOT_DIR / "epanet" / "modelos"
 
 
 # ─── Códigos de red ─────────────────────────────────────────────────────────
