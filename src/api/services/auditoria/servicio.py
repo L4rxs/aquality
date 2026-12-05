@@ -28,6 +28,7 @@ from api.services.normativo import ServicioNormativo
 
 logger = logging.getLogger(__name__)
 
+
 def url_verificacion(huella: str) -> str:
     base = os.getenv("PUBLIC_API_URL", "http://localhost:8000").rstrip("/")
     return f"{base}/api/v1/auditoria/verificar/{huella}"

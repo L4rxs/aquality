@@ -133,6 +133,8 @@ class TestPromocionAtomica:
             s.commit()
             assert v1.clave_objeto == v2.clave_objeto == clave_modelo(_sha(contenido))
             assert v2.padre_id == v1.id and v1.padre_id == base.id  # type: ignore[union-attr]
+            # El número de versión cuenta dentro de la red; el id es global
+            assert (v1.numero, v2.numero) == (base.numero + 1, base.numero + 2)  # type: ignore[union-attr]
             assert [v.id for v in store.versiones(RED)][:2] == [v2.id, v1.id]
             assert store.version(v1.id).metricas == {"rmse": 0.5}  # type: ignore[union-attr]
             # El objeto del modelo es inmutable en el almacén
@@ -150,6 +152,9 @@ class TestPromocionAtomica:
         db.rollback()
         with pytest.raises(DBAPIError, match="modelo_version_inmutable"):
             db.execute(text("UPDATE modelos_version SET origen = 'reemplazo' WHERE id = :i"), {"i": vid})
+        db.rollback()
+        with pytest.raises(DBAPIError, match="modelo_version_inmutable"):
+            db.execute(text("UPDATE modelos_version SET numero = numero + 100 WHERE id = :i"), {"i": vid})
         db.rollback()
 
 
@@ -169,6 +174,7 @@ class TestHashSinCambios:
             legado = ruta_legada(codigo).read_bytes()
             if version.origen in ("migracion", "calibracion") and version.padre_id is None:
                 assert version.sha256 == _sha(legado), codigo
+                assert version.numero == 1, codigo
             assert _sha(ruta.read_bytes()) == version.sha256
             comprobadas += 1
         assert comprobadas > 0
@@ -269,6 +275,7 @@ class TestMigracionDeDatos:
         with SessionLocal() as s:
             v = ModelStore(s).activo(instalacion_f27["codigo"])
             assert v is not None and v.origen == "migracion" and v.padre_id is None
+            assert v.numero == 1  # los .inp actuales pasan a versión 1
             assert v.sha256 == _sha(instalacion_f27["modelo"])  # mismo hash que el archivo
         # La ruta anterior (la que guarda la fila firmada) se sigue leyendo y verificando
         assert documentos.sha256(str(firmado)) == sha_firmado

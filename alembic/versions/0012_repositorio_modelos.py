@@ -44,6 +44,8 @@ SQL = """
 CREATE TABLE modelos_version (
     id BIGSERIAL PRIMARY KEY,
     red_id INTEGER NOT NULL REFERENCES municipios(id) ON DELETE CASCADE,
+    -- Número de versión dentro de la red (1, 2, 3…); el id es global
+    numero INTEGER NOT NULL CHECK (numero >= 1),
     sha256 CHAR(64) NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
     padre_id BIGINT REFERENCES modelos_version(id) ON DELETE SET NULL,
     origen VARCHAR(20) NOT NULL CHECK (origen IN ('importacion', 'reemplazo', 'calibracion', 'migracion')),
@@ -52,7 +54,8 @@ CREATE TABLE modelos_version (
     metricas JSONB NOT NULL DEFAULT '{}'::jsonb,
     clave_objeto TEXT NOT NULL,
     tamano_bytes BIGINT NOT NULL CHECK (tamano_bytes >= 0),
-    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_modelos_version_red_numero UNIQUE (red_id, numero)
 );
 CREATE INDEX ix_modelos_version_red ON modelos_version (red_id, id DESC);
 CREATE INDEX ix_modelos_version_sha ON modelos_version (sha256);
@@ -62,6 +65,7 @@ COMMENT ON TABLE modelos_version IS
 CREATE FUNCTION modelos_version_inmutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.sha256 IS DISTINCT FROM OLD.sha256 OR NEW.red_id IS DISTINCT FROM OLD.red_id
+       OR NEW.numero IS DISTINCT FROM OLD.numero
        OR NEW.origen IS DISTINCT FROM OLD.origen OR NEW.clave_objeto IS DISTINCT FROM OLD.clave_objeto
        OR NEW.creado_en IS DISTINCT FROM OLD.creado_en OR NEW.metricas IS DISTINCT FROM OLD.metricas
        OR NEW.tamano_bytes IS DISTINCT FROM OLD.tamano_bytes THEN

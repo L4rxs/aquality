@@ -55,7 +55,7 @@ def adoptar_modelos(engine: Engine) -> list[str]:
             version = ModelStore(conn).adoptar(codigo)
         if version is not None:
             adoptadas.append(codigo)
-            logger.info("Red %s: modelo adoptado como versión %s (%s…)", codigo, version.id, version.sha256[:12])
+            logger.info("Red %s: modelo adoptado como versión %s (%s…)", codigo, version.numero, version.sha256[:12])
     return adoptadas
 
 

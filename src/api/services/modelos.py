@@ -71,6 +71,7 @@ class VersionModelo:
 
     id: int
     red_id: int
+    numero: int
     sha256: str
     padre_id: int | None
     origen: str
@@ -86,6 +87,7 @@ class VersionModelo:
         return {
             "id": self.id,
             "red_id": self.red_id,
+            "numero": self.numero,
             "sha256": self.sha256,
             "padre_id": self.padre_id,
             "origen": self.origen,
@@ -97,7 +99,7 @@ class VersionModelo:
         }
 
 
-_COLUMNAS = "id, red_id, sha256, padre_id, origen, aprobado_por, calibracion_id, clave_objeto, tamano_bytes, creado_en, metricas"
+_COLUMNAS = "id, red_id, numero, sha256, padre_id, origen, aprobado_por, calibracion_id, clave_objeto, tamano_bytes, creado_en, metricas"
 
 
 def _version(fila: Any) -> VersionModelo:
@@ -216,9 +218,10 @@ class ModelStore:
                 )
         fila = self.db.execute(
             text(f"""
-            INSERT INTO modelos_version (red_id, sha256, padre_id, origen, aprobado_por, calibracion_id,
+            INSERT INTO modelos_version (red_id, numero, sha256, padre_id, origen, aprobado_por, calibracion_id,
                                          metricas, clave_objeto, tamano_bytes)
-            VALUES (:r, :s, :p, :o, :a, :c, CAST(:m AS jsonb), :k, :t)
+            SELECT :r, COALESCE(MAX(numero), 0) + 1, :s, :p, :o, :a, :c, CAST(:m AS jsonb), :k, :t
+            FROM modelos_version WHERE red_id = :r
             RETURNING {_COLUMNAS}
         """),  # noqa: S608 (columnas fijas)
             {
@@ -240,10 +243,10 @@ class ModelStore:
         logger.info(
             "Modelo de la red %s: versión %s (%s, %s…) activa; antes %s",
             codigo,
-            nueva.id,
+            nueva.numero,
             origen,
             sha[:12],
-            actual.id if actual else "ninguna",
+            actual.numero if actual else "ninguna",
         )
         return nueva
 
