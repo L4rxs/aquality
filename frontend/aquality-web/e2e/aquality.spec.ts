@@ -165,15 +165,19 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     const nombre = `E2E auditoría ${Date.now()}`;
     await page.fill("#aud-nombre", nombre);
     await page.fill("#aud-poblacion", "2900");
+    // F27: zona y tipo de zona (diámetro mínimo y reglas de hidrantes)
+    await page.selectOption("#aud-zona", "urbana");
+    await page.selectOption("#aud-tipo-zona", "residencial_unifamiliar");
     await page.getByRole("button", { name: "Crear proyecto de auditoría" }).click();
     await expect(page.getByTestId("proyecto-auditoria")).toContainText(nombre);
 
     await page.getByRole("button", { name: "Ejecutar auditoría normativa" }).click();
     const res = page.getByTestId("resultado-auditoria");
     await expect(res).toBeVisible({ timeout: 150_000 });
-    // Diseño que cumple todas las reglas, incendio ejecutado y sin hallazgos. Desde F26 la regla
-    // HIDRANTE_DIST_MAX entra pendiente de confirmación del ingeniero (paso 0): mientras lo esté, el
-    // dictamen sale "con observaciones" por ese único parámetro; confirmada, sale "Aprobado".
+    // Diseño que cumple todas las reglas, incendio ejecutado y sin hallazgos. Desde F27 las
+    // comprobaciones de valores declarados (dotación, K1, K2, pérdidas) entran pendientes porque sus
+    // cifras no se cotejaron con el texto literal: mientras lo estén, el dictamen sale "con
+    // observaciones" por esos parámetros; confirmadas, sale "Aprobado".
     const pendientes = (await (await page.request.get(`${API}/api/v1/auditoria/reglas`)).json()).reglas
       // Las operativas (escenario "operacion", F5) no entran en el dictamen
       .filter((r: { estado_confirmacion: string; activo: boolean; escenario: string }) =>

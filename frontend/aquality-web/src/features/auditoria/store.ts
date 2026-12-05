@@ -2,11 +2,20 @@
 import { create } from "zustand";
 
 export type Severidad = "incumple" | "advertencia" | "informativo";
+export type TipoFuente = "normativa" | "criterio_tecnico" | "criterio_operativo";
+
+export const TIPO_FUENTE_TXT: Record<TipoFuente, string> = {
+  normativa: "Normativa",
+  criterio_tecnico: "Criterio técnico",
+  criterio_operativo: "Criterio operativo",
+};
 
 export type Hallazgo = {
   escenario: string;
   regla_codigo: string | null;
   articulo: string | null;
+  /** F27: tipo de fuente de la regla (solo "normativa" puede rechazar). */
+  tipo_fuente?: TipoFuente | null;
   severidad: Severidad;
   elemento_tipo: string;
   elemento_id: string;

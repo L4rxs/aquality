@@ -10,7 +10,7 @@ import {
   retrasoReintento,
   usePlazoEspera,
 } from "@/lib/tareas/espera";
-import type { GeoJSONRed, Hallazgo } from "@/features/auditoria/store";
+import type { GeoJSONRed, Hallazgo, TipoFuente } from "@/features/auditoria/store";
 
 // ──────────────────────────────────────────────────────────────────────
 // Auditoría de proyectos (Semana 3). Solo datos de la API.
@@ -123,6 +123,12 @@ export type Regla = {
   unidad: string;
   estado_confirmacion: "confirmado" | "pendiente_revision_ingeniero";
   nota: string | null;
+  /** F27: normativa (con artículo; puede rechazar) o criterio (con justificación; solo observa). */
+  tipo_fuente?: TipoFuente;
+  texto_citado?: string | null;
+  texto_literal_cotejado?: boolean;
+  justificacion?: string | null;
+  zona?: string | null;
   /** Advertencia para el ingeniero (p. ej. una discrepancia con la norma); se borra al guardar la regla. */
   aviso_revision?: string | null;
   activo: boolean;

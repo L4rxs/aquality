@@ -14,7 +14,7 @@ GET  /auditoria/reglas  ·  PUT /auditoria/reglas/{codigo}
 GET  /auditoria/verificar/{huella}           verificación pública del dictamen (QR)
 """
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -27,6 +27,8 @@ from api.deps import get_db
 from api.schemas.auditoria import EmpalmesIn, ReglaIn
 from api.services.auditoria import ingesta, proyectos, servicio
 from api.services.normativo import ServicioNormativo
+
+TipoZona = Literal["residencial_unifamiliar", "residencial_multifamiliar", "comercial", "industrial", "publica"]
 
 router = APIRouter(prefix="/auditoria", tags=["Auditoría de proyectos"])
 
@@ -86,6 +88,16 @@ async def crear_proyecto(
     puntos_control: str | None = Form(None, description="JSON [{nodo|x,y, lon, lat}] para coordenadas locales"),
     contratista: str | None = Form(None, max_length=200),
     interventor: str | None = Form(None, max_length=200),
+    zona: Literal["urbana", "rural"] | None = Form(None, description="Diámetro mínimo del art. 63"),
+    tipo_zona: TipoZona | None = Form(None, description="Hidrantes: arts. 70 y 71"),
+    distancia_hidrantes_m: float | None = Form(
+        None, gt=0, le=2000, description="Cuerpo de bomberos o prestador (zonas no residenciales, art. 71)"
+    ),
+    dotacion_neta: float | None = Form(None, gt=0, le=1000, description="L/hab·día (art. 43)"),
+    k1: float | None = Form(None, gt=0, le=5),
+    k2: float | None = Form(None, gt=0, le=5),
+    perdidas_pct: float | None = Form(None, ge=0, lt=100, description="Pérdidas técnicas de diseño (art. 44)"),
+    altitud_msnm: float | None = Form(None, ge=-100, le=6000, description="Elige la dotación del art. 43"),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
@@ -93,6 +105,10 @@ async def crear_proyecto(
     """
     Valida en memoria; si hay errores bloqueantes responde 422 con el
     diagnóstico y NO persiste nada. Si no, guarda el proyecto aislado.
+
+    F27: zona, tipo de zona y los valores de diseño declarados (dotación, K1,
+    K2, pérdidas, altitud) son opcionales; sin ellos las reglas por zona se
+    aplican como observación y las comprobaciones de diseño quedan sin evaluar.
     """
     contenido = await _leer(file)
     try:
@@ -124,6 +140,14 @@ async def crear_proyecto(
             "interventor": interventor,
             "archivo_nombre": file.filename,
             "radio_empalme_m": radio_empalme_m,
+            "zona": zona,
+            "tipo_zona": tipo_zona,
+            "distancia_hidrantes_m": distancia_hidrantes_m,
+            "dotacion_neta": dotacion_neta,
+            "k1": k1,
+            "k2": k2,
+            "perdidas_pct": perdidas_pct,
+            "altitud_msnm": altitud_msnm,
         },
         contenido,
         current_user["id"],

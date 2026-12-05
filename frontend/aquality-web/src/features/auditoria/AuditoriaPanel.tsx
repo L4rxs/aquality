@@ -26,7 +26,7 @@ import { describeApiError } from "@/lib/api/errors";
 import { describirErrorEspera } from "@/lib/tareas/espera";
 import ErrorConReintento from "@/components/ErrorConReintento";
 import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
-import { useAuditoriaMapa, type Severidad } from "./store";
+import { TIPO_FUENTE_TXT, useAuditoriaMapa, type Severidad } from "./store";
 
 const campo =
   "h-11 w-full rounded-md border border-line-strong bg-surface-raised px-3 text-[15px] text-fg " +
@@ -121,6 +121,22 @@ function DiagnosticoVista({ d, crs }: { d: Diagnostico; crs?: ResultadoDiagnosti
 
 // ─────────────────────────────── Nuevo proyecto ───────────────────────────
 
+const TIPOS_ZONA = [
+  ["residencial_unifamiliar", "Residencial unifamiliar"],
+  ["residencial_multifamiliar", "Residencial multifamiliar"],
+  ["comercial", "Comercial"],
+  ["industrial", "Industrial"],
+  ["publica", "Pública"],
+] as const;
+
+const DECLARADOS = [
+  ["dotacion_neta", "Dotación neta (L/hab·día)"],
+  ["altitud_msnm", "Altitud (m s. n. m.)"],
+  ["k1", "K1"],
+  ["k2", "K2"],
+  ["perdidas_pct", "Pérdidas técnicas (%)"],
+] as const;
+
 function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void; onVolver: () => void }) {
   const { data: redes } = useRedes();
   const setRed = useAuditoriaMapa((s) => s.setRed);
@@ -131,6 +147,10 @@ function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void;
   const [poblacion, setPoblacion] = useState("");
   const [contratista, setContratista] = useState("");
   const [interventor, setInterventor] = useState("");
+  const [zona, setZona] = useState("");
+  const [tipoZona, setTipoZona] = useState("");
+  const [distHidrantes, setDistHidrantes] = useState("");
+  const [declarados, setDeclarados] = useState<Record<string, string>>({});
   const [crs, setCrs] = useState("");
   const [archivo, setArchivo] = useState<File | null>(null);
   const [errorForm, setErrorForm] = useState<string | null>(null);
@@ -166,9 +186,19 @@ function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void;
     const pob = Number(poblacion);
     if (nombre.trim().length < 3) return setErrorForm("Escriba el nombre del proyecto.");
     if (!Number.isInteger(pob) || pob <= 0) return setErrorForm("La población de diseño debe ser un entero positivo (Art. 61).");
+    if (!zona) return setErrorForm("Indique si el proyecto está en zona urbana o rural (diámetro mínimo, Art. 63).");
+    if (!tipoZona) return setErrorForm("Indique el tipo de zona (hidrantes, Arts. 70 y 71).");
+    const residencial = tipoZona.startsWith("residencial");
+    const dist = Number(distHidrantes.replace(",", "."));
+    if (!residencial && !(dist > 0))
+      return setErrorForm("Fuera de zona residencial, escriba la distancia entre hidrantes del cuerpo de bomberos o del prestador (Art. 71).");
     const f = base();
     f.append("nombre", nombre.trim());
     f.append("poblacion_diseno", String(pob));
+    f.append("zona", zona);
+    f.append("tipo_zona", tipoZona);
+    if (!residencial) f.append("distancia_hidrantes_m", String(dist));
+    for (const [k, v] of Object.entries(declarados)) if (v.trim()) f.append(k, v.trim().replace(",", "."));
     if (contratista.trim()) f.append("contratista", contratista.trim());
     if (interventor.trim()) f.append("interventor", interventor.trim());
     crear.mutate(f, { onSuccess: (r) => onCreado(r.id) });
@@ -258,6 +288,43 @@ function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void;
                 <input id="aud-poblacion" inputMode="numeric" className={`${campo} metric-value`} value={poblacion}
                   onChange={(e) => setPoblacion(e.target.value.replace(/\D/g, ""))} placeholder="Define la presión mínima (Art. 61)" />
               </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="aud-zona" className={etiqueta}>Zona</label>
+                  <select id="aud-zona" className={campo} value={zona} onChange={(e) => setZona(e.target.value)}>
+                    <option value="">Elegir…</option>
+                    <option value="urbana">Urbana</option>
+                    <option value="rural">Rural</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="aud-tipo-zona" className={etiqueta}>Tipo de zona</label>
+                  <select id="aud-tipo-zona" className={campo} value={tipoZona} onChange={(e) => setTipoZona(e.target.value)}>
+                    <option value="">Elegir…</option>
+                    {TIPOS_ZONA.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                  </select>
+                </div>
+              </div>
+              {tipoZona && !tipoZona.startsWith("residencial") && (
+                <div>
+                  <label htmlFor="aud-dist-hidrantes" className={etiqueta}>Distancia entre hidrantes del cuerpo de bomberos o del prestador (m)</label>
+                  <input id="aud-dist-hidrantes" inputMode="decimal" className={`${campo} metric-value`} value={distHidrantes}
+                    onChange={(e) => setDistHidrantes(e.target.value)} placeholder="Art. 71: fuera de zona residencial" />
+                </div>
+              )}
+              <details>
+                <summary className="cursor-pointer text-[13px] font-semibold">Valores de diseño declarados (opcionales)</summary>
+                <p className="mt-1 text-[13px] text-fg-muted">Sin ellos, las comprobaciones de dotación, K1, K2 y pérdidas quedan sin evaluar.</p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {DECLARADOS.map(([k, t]) => (
+                    <div key={k}>
+                      <label htmlFor={`aud-${k}`} className={etiqueta}>{t}</label>
+                      <input id={`aud-${k}`} inputMode="decimal" className={`${campo} metric-value`} value={declarados[k] ?? ""}
+                        onChange={(e) => setDeclarados((d) => ({ ...d, [k]: e.target.value }))} />
+                    </div>
+                  ))}
+                </div>
+              </details>
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label htmlFor="aud-contratista" className={etiqueta}>Contratista</label>
@@ -432,7 +499,10 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
                     </span>
                     <span className="min-w-0">
                       <span className="font-mono font-semibold">{h.elemento_id}</span>{" "}
-                      <span className="text-fg-subtle">{ESCENARIOS[h.escenario] ?? h.escenario}{h.articulo ? ` · ${h.articulo}` : ""}</span>
+                      <span className="text-fg-subtle">
+                        {ESCENARIOS[h.escenario] ?? h.escenario}{h.articulo ? ` · ${h.articulo}` : ""}
+                        {h.tipo_fuente ? ` · ${TIPO_FUENTE_TXT[h.tipo_fuente]}` : ""}
+                      </span>
                       <span className="block">{h.mensaje}</span>
                     </span>
                   </button>
@@ -480,6 +550,12 @@ function FilaRegla({ r }: { r: Regla }) {
           <p className="text-[13px] text-fg-subtle">
             <span className="font-mono">{r.codigo}</span> · {r.norma_referencia}{r.articulo ? ` ${r.articulo}` : ""} · v{r.version}
           </p>
+          {r.tipo_fuente && (
+            <p className="text-[13px]" data-testid={`tipo-${r.codigo}`}>
+              <span className={r.tipo_fuente === "normativa" ? "font-semibold" : "text-fg-muted"}>{TIPO_FUENTE_TXT[r.tipo_fuente]}</span>
+              {r.tipo_fuente === "normativa" ? " · puede rechazar" : " · solo observación"}
+            </p>
+          )}
         </div>
         {r.estado_confirmacion === "confirmado" ? (
           <span className="shrink-0 text-[13px] text-fg-muted">Confirmado</span>
@@ -500,6 +576,13 @@ function FilaRegla({ r }: { r: Regla }) {
           <span aria-hidden>▲ </span><span className="font-bold">Revisar:</span> {r.aviso_revision}
         </p>
       )}
+      {r.tipo_fuente === "normativa" && r.texto_citado && (
+        <p className="text-[13px] text-fg-subtle">
+          {r.texto_citado}
+          {!r.texto_literal_cotejado && <span className="text-status-warning"> ▲ Sin cotejar con el texto literal de la norma.</span>}
+        </p>
+      )}
+      {r.tipo_fuente !== "normativa" && r.justificacion && <p className="text-[13px] text-fg-subtle">{r.justificacion}</p>}
       {r.nota && <p className="text-[13px] text-fg-subtle">{r.nota}</p>}
       {cambiado && (
         <button type="button" className={`${botonSecundario} h-9`} disabled={actualizar.isPending}
@@ -519,9 +602,10 @@ function ReglasPanel() {
   return (
     <div className="flex flex-col">
       <p className="text-[13px] text-fg-muted">
-        Una regla sin valor no se evalúa. Mientras esté <strong>pendiente</strong>, sus incumplimientos solo advierten y no
-        producen rechazo. Confirme los valores con el ingeniero civil responsable contra el texto vigente. Solo los roles
-        admin e ingeniero pueden guardar.
+        Solo una regla <strong>normativa</strong> (Res. 0330 de 2017, con su artículo) puede rechazar un proyecto; los
+        criterios técnicos y operativos producen observaciones. Una regla sin valor no se evalúa. Mientras esté
+        <strong> pendiente</strong>, sus incumplimientos solo advierten y no producen rechazo. Confirme los valores con el
+        ingeniero civil responsable contra el texto vigente. Solo los roles admin e ingeniero pueden guardar.
       </p>
       <ul data-testid="lista-reglas">{(data ?? []).map((r) => <FilaRegla key={`${r.codigo}-${r.version}`} r={r} />)}</ul>
     </div>

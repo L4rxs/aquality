@@ -42,6 +42,27 @@ def reglas_actuales(db: Session) -> dict[str, dict]:
     return ServicioNormativo(db).reglas_auditoria()
 
 
+DATOS_DECLARADOS = (
+    "zona",
+    "tipo_zona",
+    "distancia_hidrantes_m",
+    "dotacion_neta",
+    "k1",
+    "k2",
+    "perdidas_pct",
+    "altitud_msnm",
+)
+
+
+def datos_declarados(pr: dict) -> dict:
+    """Lo que el proyecto declara para las reglas por zona y las comprobaciones de diseño (F27)."""
+    out: dict = {}
+    for k in DATOS_DECLARADOS:
+        v = pr.get(k)
+        out[k] = float(v) if v is not None and k not in ("zona", "tipo_zona") else v
+    return out
+
+
 def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, usuario_id: int | None) -> int:
     pid = db.execute(
         text("""
@@ -49,11 +70,13 @@ def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, us
                 nombre, tipo, target_municipio_id, poblacion_diseno, contratista, interventor,
                 archivo_nombre, archivo_sha256, archivo_ruta, crs_origen, crs_detectado,
                 unidades_inp, formula_perdidas, n_nodos, n_tuberias, diagnostico, geojson_red,
-                empalmes, radio_empalme_m, creado_por
+                empalmes, radio_empalme_m, creado_por, zona, tipo_zona, distancia_hidrantes_m,
+                dotacion_neta, k1, k2, perdidas_pct, altitud_msnm
             ) VALUES (
                 :nombre, :tipo, :target, :pob, :contratista, :interventor,
                 :archivo, :sha, '', :crs, :det, :uni, :hl, :nn, :nt,
-                CAST(:diag AS jsonb), CAST(:geo AS jsonb), CAST(:emp AS jsonb), :radio, :usr
+                CAST(:diag AS jsonb), CAST(:geo AS jsonb), CAST(:emp AS jsonb), :radio, :usr,
+                :zona, :tipo_zona, :distancia_hidrantes_m, :dotacion_neta, :k1, :k2, :perdidas_pct, :altitud_msnm
             ) RETURNING id
         """),
         {
@@ -76,6 +99,7 @@ def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, us
             "emp": json.dumps(analisis["empalmes"]),
             "radio": meta.get("radio_empalme_m"),
             "usr": usuario_id,
+            **{k: meta.get(k) for k in DATOS_DECLARADOS},
         },
     ).scalar_one()
     carpeta = audit_dir() / str(pid)
@@ -154,6 +178,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
             pr["empalmes"],
             ruta_existente=ruta_exist,
             poblacion_existente=pob_exist,
+            datos=datos_declarados(pr),
         )
         snapshot = [reglas[k] for k in reglas]
         contenido = {
@@ -164,6 +189,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
                 "archivo_sha256": pr["archivo_sha256"],
                 "poblacion_diseno": pr["poblacion_diseno"],
                 "target_municipio_id": pr["target_municipio_id"],
+                "datos_declarados": datos_declarados(pr),
             },
             "run_id": run_id,
             "reglas": snapshot,
@@ -178,16 +204,22 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
         if res["hallazgos"]:
             db.execute(
                 text("""
-                    INSERT INTO audit_findings (run_id, project_id, escenario, regla_codigo, articulo, severidad,
-                        elemento_tipo, elemento_id, valor, limite, unidad, hora, mensaje, lon, lat)
-                    VALUES (:run, :pid, :escenario, :regla_codigo, :articulo, :severidad, :elemento_tipo,
-                        :elemento_id, :valor, :limite, :unidad, :hora, :mensaje, :lon, :lat)
+                    INSERT INTO audit_findings (run_id, project_id, escenario, regla_codigo, articulo, tipo_fuente,
+                        severidad, elemento_tipo, elemento_id, valor, limite, unidad, hora, mensaje, lon, lat)
+                    VALUES (:run, :pid, :escenario, :regla_codigo, :articulo, :tipo_fuente, :severidad,
+                        :elemento_tipo, :elemento_id, :valor, :limite, :unidad, :hora, :mensaje, :lon, :lat)
                 """),
                 # elemento_id es VARCHAR(80): un identificador más largo (que
                 # EPANET tampoco admite, ID_LARGO_EPANET) se recorta al guardarlo;
                 # el mensaje y el dictamen lo conservan completo.
                 [
-                    {**h, "elemento_id": str(h["elemento_id"])[:80], "run": run_id, "pid": pr["id"]}
+                    {
+                        **h,
+                        "tipo_fuente": h.get("tipo_fuente"),
+                        "elemento_id": str(h["elemento_id"])[:80],
+                        "run": run_id,
+                        "pid": pr["id"],
+                    }
                     for h in res["hallazgos"]
                 ],
             )

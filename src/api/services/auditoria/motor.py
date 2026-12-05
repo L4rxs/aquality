@@ -8,18 +8,27 @@ Escenarios (WNTR / EpanetSimulator, modo de demanda DD):
                  V_MAX; D_MIN se evalúa sobre el diseño
   3. eps72     — periodo extendido de 72 h → CONTINUIDAD_TANQUES, servicio
                  (presión ≤ 0) y EDAD_AGUA_MAX
-  4. incendio  — INCENDIO_CAUDAL en el nudo más desfavorable de QMH →
-                 INCENDIO_P_RESIDUAL
+  4. incendio  — caudal de incendio por población (art. 70) en N hidrantes a la
+                 vez (art. 70, por población y tipo de zona), en la zona más
+                 desfavorable de QMH → INCENDIO_P_RESIDUAL (criterio)
   5. empalme   — (ampliaciones) red existente sola vs. red existente + proyecto
                  → EMPALME_DELTA_MAX, usuarios existentes bajo P_MIN y, con dos
                  o más empalmes, la advertencia MALLA_DE_PASO (paso 0 de F26)
 
 Además, sobre el diseño (sin simular): D_MIN y HIDRANTE_DIST_MAX (paso 0 de F26).
 
-Reglas: una regla sin valor NO se evalúa (queda en reglas_no_evaluadas); una
-violación de una regla 'confirmado' es 'incumple'; de una regla
-'pendiente_revision_ingeniero' es 'advertencia'. Las ampliaciones se acoplan a
-una COPIA en memoria de red_activa.inp, que solo se lee.
+Reglas: una regla sin valor NO se evalúa (queda en reglas_no_evaluadas). Desde
+F27 solo una regla **normativa** de diseño, 'confirmado', produce 'incumple'
+(y por tanto RECHAZADO); los criterios técnicos u operativos, las reglas
+'pendiente_revision_ingeniero' y las de operación (lavado, art. 92A) producen
+'advertencia'. ``Ctx.hallazgo`` lo impone para todo hallazgo.
+
+Las presiones de los arts. 61 y 62 admiten tolerancias por área (bandas en
+``audit_rules.tolerancias``): el área de cada nudo es la mitad de la longitud de
+sus tuberías (ver ``docs/normativa/RES_0330_2017_extractos.md``).
+
+Las ampliaciones se acoplan a una COPIA en memoria de red_activa.inp, que solo
+se lee.
 """
 
 from __future__ import annotations
@@ -32,7 +41,7 @@ import os
 import tempfile
 from typing import Any
 
-from api.services.normativo import elegir_presion_minima
+from api.services.normativo import elegir_presion_minima, elegir_regla
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +53,17 @@ ETIQUETAS_HIDRANTE = ("HIDRANTE", "HYDRANT")
 # (malla de paso): por debajo es ruido numérico del solucionador.
 TOL_MALLA_PASO_LPS = 0.05
 MALLA_DE_PASO = "MALLA_DE_PASO"
+# Reglas normativas de operación: se informan, pero no rechazan un diseño (F27)
+ESCENARIOS_DE_OPERACION = ("lavado", "operacion")
+# Tipo de zona del proyecto → zona de las reglas de hidrantes (art. 70 y 71)
+ZONA_HIDRANTES = {
+    "residencial_unifamiliar": "unifamiliar",
+    "residencial_multifamiliar": "densa",
+    "comercial": "densa",
+    "industrial": "densa",
+    "publica": "densa",
+}
+ZONAS_RESIDENCIALES = ("residencial_unifamiliar", "residencial_multifamiliar")
 
 
 # ─────────────────────────────── utilidades ───────────────────────────────
@@ -66,8 +86,77 @@ def _regla(reglas: dict[str, dict], codigo: str) -> dict | None:
     return r if r and r.get("activo", True) else None
 
 
+def puede_rechazar(regla: dict | None) -> bool:
+    """Solo una regla normativa de diseño confirmada puede producir RECHAZADO (F27)."""
+    if not regla:
+        return False
+    return (
+        regla.get("tipo_fuente", "normativa") == "normativa"
+        and regla.get("estado_confirmacion") == "confirmado"
+        and regla.get("escenario") not in ESCENARIOS_DE_OPERACION
+    )
+
+
 def _sev(regla: dict) -> str:
-    return "incumple" if regla["estado_confirmacion"] == "confirmado" else "advertencia"
+    return "incumple" if puede_rechazar(regla) else "advertencia"
+
+
+def areas_nudos(wn: Any) -> dict[str, float]:
+    """Área de cada unión para las tolerancias: la mitad de la longitud de sus tuberías (m)."""
+    area = {j: 0.0 for j in wn.junction_name_list}
+    for nombre in wn.pipe_name_list:
+        tubo = wn.get_link(nombre)
+        mitad = float(tubo.length) / 2
+        for extremo in (tubo.start_node_name, tubo.end_node_name):
+            if extremo in area:
+                area[extremo] += mitad
+    return area
+
+
+def evaluar_tolerancias(
+    valores: dict[str, float], areas: dict[str, float], tolerancias: dict
+) -> tuple[dict[str, tuple[str, int]], list[dict]]:
+    """Clasifica cada nudo fuera del límite según las bandas por área (arts. 61 y 62; F27).
+
+    ``tolerancias``: ``{"direccion": "min"|"max", "bandas": [{"limite", "fraccion_max"}]}``,
+    la primera banda en el límite de la regla. Las bandas se anidan: la fracción del
+    área más allá de cada límite no puede pasar de su ``fraccion_max``. Devuelve
+    ``({nudo: (severidad, banda)}, resumen por banda)``: un nudo es ``incumple`` si
+    alguna banda a la que pertenece supera su fracción; si no, ``advertencia``
+    (dentro de la tolerancia). Sin área (sin tuberías) cada nudo pesa 1.
+    """
+    bandas = tolerancias.get("bandas") or []
+    minimo = tolerancias.get("direccion", "min") == "min"
+    peso = {n: areas.get(n, 0.0) for n in valores}
+    if sum(peso.values()) <= 0:
+        peso = {n: 1.0 for n in valores}
+    total = sum(peso.values()) or 1.0
+
+    def fuera(v: float, limite: float) -> bool:
+        return v < limite if minimo else v > limite
+
+    resumen = []
+    for b in bandas:
+        lim, fmax = float(b["limite"]), float(b["fraccion_max"])
+        nudos = [n for n, v in valores.items() if fuera(v, lim)]
+        frac = sum(peso[n] for n in nudos) / total
+        resumen.append(
+            {
+                "limite": lim,
+                "fraccion_max": fmax,
+                "fraccion": round(frac, 4),
+                "nudos": len(nudos),
+                "cumple": frac <= fmax + 1e-9 and (fmax > 0 or not nudos),
+            }
+        )
+    clasif: dict[str, tuple[str, int]] = {}
+    for n, v in valores.items():
+        pertenece = [i for i, b in enumerate(resumen) if fuera(v, b["limite"])]
+        if not pertenece:
+            continue
+        sev = "incumple" if any(not resumen[i]["cumple"] for i in pertenece) else "advertencia"
+        clasif[n] = (sev, max(pertenece))
+    return clasif, resumen
 
 
 def regla_presion_minima(reglas: dict[str, dict], poblacion: int | None) -> dict | None:
@@ -78,20 +167,32 @@ def regla_presion_minima(reglas: dict[str, dict], poblacion: int | None) -> dict
 class Ctx:
     """Estado compartido entre escenarios de una ejecución."""
 
-    def __init__(self, reglas: dict[str, dict], coords: dict[str, tuple[float, float]]):
+    def __init__(
+        self,
+        reglas: dict[str, dict],
+        coords: dict[str, tuple[float, float]],
+        datos: dict | None = None,
+    ):
         self.reglas = reglas
         self.coords = coords
+        # Datos declarados del proyecto (F27): zona, tipo_zona, distancia_hidrantes_m, dotación, K1, K2…
+        self.datos = datos or {}
+        self.areas: dict[str, float] = {}
         self.hallazgos: list[dict] = []
         self.no_evaluadas: dict[str, str] = {}
         self.evaluadas: set = set()
 
     def hallazgo(self, escenario, regla, severidad, tipo, eid, valor, limite, unidad, hora, msg):
         lon, lat = self.coords.get(eid, (None, None))
+        # F27: ningún criterio (ni regla pendiente o de operación) puede rechazar
+        if severidad == "incumple" and not puede_rechazar(regla):
+            severidad = "advertencia"
         self.hallazgos.append(
             {
                 "escenario": escenario,
                 "regla_codigo": regla["codigo"] if regla else None,
                 "articulo": regla.get("articulo") if regla else None,
+                "tipo_fuente": (regla.get("tipo_fuente") or "normativa") if regla else None,
                 "severidad": severidad,
                 "elemento_tipo": tipo,
                 "elemento_id": eid,
@@ -196,6 +297,45 @@ def modelo_acoplado(wn_existente, wn_proyecto, empalmes: list[dict]):
 # ─────────────────────────────── escenarios ───────────────────────────────
 
 
+def _presiones_con_tolerancia(
+    ctx: Ctx, escenario: str, regla: dict, vals: dict[str, float], hora: float | None, texto: str
+) -> dict[str, Any] | None:
+    """Hallazgos de presión mínima o máxima con las tolerancias por área de la regla (arts. 61 y 62).
+
+    ``texto``: "Presión dinámica … en QMH" o "Presión estática". Sin tolerancias,
+    todo nudo fuera del límite es un hallazgo con la severidad de la regla.
+    Devuelve el resumen por banda (va al escenario y al dictamen) o ``None``.
+    """
+    minimo = regla.get("valor_min") is not None
+    lim = float(regla["valor_min"] if minimo else regla["valor_max"])
+    art = regla.get("articulo") or regla["codigo"]
+    tol = regla.get("tolerancias")
+    if isinstance(tol, str):
+        tol = json.loads(tol)
+    if tol and tol.get("bandas"):
+        clasif, resumen = evaluar_tolerancias(vals, ctx.areas, tol)
+    else:
+        clasif = {n: (_sev(regla), 0) for n, p in vals.items() if (p < lim if minimo else p > lim)}
+        resumen = None
+    for nid in sorted(clasif, key=lambda n: vals[n] if minimo else -vals[n]):
+        sev, banda = clasif[nid]
+        p = vals[nid]
+        if sev == "incumple":
+            sev = _sev(regla)
+        relacion = "bajo el mínimo" if minimo else "sobre el máximo"
+        msg = f"{texto} {p:.2f} mca {relacion} de {lim:.0f} mca"
+        if resumen:
+            b = resumen[banda]
+            signo = "bajo" if minimo else "sobre"
+            estado = "fuera de" if sev == "incumple" else "dentro de"
+            msg += (
+                f"; {estado} la tolerancia del {art}: {b['fraccion'] * 100:.1f} % del área {signo} "
+                f"{b['limite']:.0f} mca (máx. {b['fraccion_max'] * 100:.0f} %)"
+            )
+        ctx.hallazgo(escenario, regla, sev, "nodo", nid, p, lim, "mca", hora, msg)
+    return {"medida_area": "Σ L/2 de las tuberías de cada unión", "bandas": resumen} if resumen else None
+
+
 def esc_estatico(ctx: Ctx, wn, nodos: dict[str, str]) -> dict:
     regla = _regla(ctx.reglas, "P_MAX_EST")
     w = copy.deepcopy(wn)
@@ -207,7 +347,7 @@ def esc_estatico(ctx: Ctx, wn, nodos: dict[str, str]) -> dict:
         tk.init_level = tk.max_level
     pres = _correr(w, 0).node["pressure"].iloc[0]
     vals = {orig: float(pres[mid]) for orig, mid in nodos.items()}
-    res = {
+    res: dict[str, Any] = {
         "estado": "ejecutado",
         "presion_max_mca": round(max(vals.values()), 3) if vals else None,
         "descripcion": "Demanda nula y tanques en nivel máximo.",
@@ -216,21 +356,9 @@ def esc_estatico(ctx: Ctx, wn, nodos: dict[str, str]) -> dict:
         ctx.no_evaluada("P_MAX_EST", "Regla sin valor máximo definido")
         return res
     ctx.evaluadas.add("P_MAX_EST")
-    lim = float(regla["valor_max"])
-    for nid, p in vals.items():
-        if p > lim:
-            ctx.hallazgo(
-                "estatico",
-                regla,
-                _sev(regla),
-                "nodo",
-                nid,
-                p,
-                lim,
-                "mca",
-                0,
-                f"Presión estática {p:.2f} mca supera el máximo de {lim:.0f} mca",
-            )
+    tolerancia = _presiones_con_tolerancia(ctx, "estatico", regla, vals, 0, "Presión estática")
+    if tolerancia:
+        res["tolerancia"] = tolerancia
     return res
 
 
@@ -264,21 +392,11 @@ def esc_qmh(ctx: Ctx, wn, nodos: dict[str, str], tubos: dict[str, str], poblacio
         ctx.no_evaluada("P_MIN_DIN", "Sin población de diseño o regla sin valor")
     else:
         ctx.evaluadas.add(pmin["codigo"])
-        lim = float(pmin["valor_min"])
-        for nid, p in vals_p.items():
-            if p < lim:
-                ctx.hallazgo(
-                    "qmh",
-                    pmin,
-                    _sev(pmin),
-                    "nodo",
-                    nid,
-                    p,
-                    lim,
-                    "mca",
-                    hora,
-                    f"Presión dinámica {p:.2f} mca en QMH (hora {hora:.0f}) bajo el mínimo de {lim:.0f} mca",
-                )
+        tolerancia = _presiones_con_tolerancia(
+            ctx, "qmh", pmin, vals_p, hora, f"Presión dinámica en QMH (hora {hora:.0f}):"
+        )
+        if tolerancia:
+            res["tolerancia"] = tolerancia
 
     for cod, campo, cmp_, txt in (
         ("V_MIN", "valor_min", lambda v, lim: v < lim, "bajo el mínimo"),
@@ -305,27 +423,38 @@ def esc_qmh(ctx: Ctx, wn, nodos: dict[str, str], tubos: dict[str, str], poblacio
                     f"Velocidad {v:.2f} m/s {txt} de {lim:.2f} m/s en QMH",
                 )
 
-    regla = _regla(ctx.reglas, "D_MIN")
-    if not regla or regla.get("valor_min") is None:
-        ctx.no_evaluada("D_MIN", "Regla sin valor definido (pendiente del ingeniero civil)")
-    else:
-        ctx.evaluadas.add("D_MIN")
-        lim = float(regla["valor_min"])
-        for lid, d in diametros_mm.items():
-            if d < lim:
-                ctx.hallazgo(
-                    "diseno",
-                    regla,
-                    _sev(regla),
-                    "tuberia",
-                    lid,
-                    d,
-                    lim,
-                    "mm",
-                    None,
-                    f"Diámetro {d:.0f} mm menor que el mínimo de {lim:.0f} mm",
-                )
+    diametro_minimo(ctx, diametros_mm)
     return res
+
+
+def diametro_minimo(ctx: Ctx, diametros_mm: dict[str, float]) -> None:
+    """Diámetro mínimo según la zona del proyecto (art. 63 mod. 0799: urbana o rural; F27).
+
+    Si el proyecto no declara la zona se aplica el mínimo urbano (el más
+    exigente), pero solo como observación, y el mensaje lo dice.
+    """
+    zona = ctx.datos.get("zona")
+    regla = elegir_regla(ctx.reglas, "diametro", "diseno", zona=zona or "urbana")
+    if not regla or regla.get("valor_min") is None:
+        ctx.no_evaluada("D_MIN", "Regla sin valor definido para la zona del proyecto")
+        return
+    ctx.evaluadas.add(regla["codigo"])
+    lim = float(regla["valor_min"])
+    nota = "" if zona else " (el proyecto no declara si es zona urbana o rural: se aplicó el mínimo urbano)"
+    for lid, d in diametros_mm.items():
+        if d < lim:
+            ctx.hallazgo(
+                "diseno",
+                regla,
+                _sev(regla) if zona else "advertencia",
+                "tuberia",
+                lid,
+                d,
+                lim,
+                "mm",
+                None,
+                f"Diámetro {d:.0f} mm menor que el mínimo de {lim:.0f} mm{nota}",
+            )
 
 
 def es_hidrante(nodo: Any) -> bool:
@@ -344,14 +473,7 @@ def distancias_a_hidrantes(wn_proyecto: Any) -> tuple[list[str], dict[str, float
     import networkx as nx
 
     hidrantes = [j for j in wn_proyecto.junction_name_list if es_hidrante(wn_proyecto.get_node(j))]
-    g = nx.Graph()
-    g.add_nodes_from(wn_proyecto.node_name_list)
-    for enl in wn_proyecto.link_name_list:
-        link = wn_proyecto.get_link(enl)
-        largo = float(link.length) if link.link_type == "Pipe" else 0.0
-        a, b = link.start_node_name, link.end_node_name
-        if not g.has_edge(a, b) or g[a][b]["largo"] > largo:
-            g.add_edge(a, b, largo=largo)
+    g = _grafo(wn_proyecto)
     dist: dict[str, float] = {j: float("inf") for j in wn_proyecto.junction_name_list}
     if hidrantes:
         alcanzados = nx.multi_source_dijkstra_path_length(g, hidrantes, weight="largo")
@@ -370,9 +492,31 @@ def regla_hidrantes(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
     proyecto sin hidrantes (y con más de ``D/2`` de tubería) produce uno solo.
     """
     regla = _regla(ctx.reglas, "HIDRANTE_DIST_MAX")
+    tipo_zona = ctx.datos.get("tipo_zona")
+    nota = ""
+    if tipo_zona and tipo_zona not in ZONAS_RESIDENCIALES:
+        # F27, art. 71: fuera de zona residencial manda el valor del cuerpo de bomberos o del prestador
+        d_proyecto = ctx.datos.get("distancia_hidrantes_m")
+        if d_proyecto is None:
+            ctx.no_evaluada(
+                "HIDRANTE_DIST_MAX",
+                f"Zona {tipo_zona.replace('_', ' ')}: falta la distancia entre hidrantes del cuerpo de bomberos "
+                "o del prestador (art. 71)",
+            )
+            return {"evaluada": False}
+        regla = {
+            **(regla or {"codigo": "HIDRANTE_DIST_MAX", "articulo": "Art. 71", "estado_confirmacion": "confirmado"}),
+            "valor_max": float(d_proyecto),
+            "zona": tipo_zona,
+            "tipo_fuente": "normativa",
+        }
+        nota = " (valor del cuerpo de bomberos o del prestador declarado en el proyecto)"
     if not regla or regla.get("valor_max") is None:
         ctx.no_evaluada("HIDRANTE_DIST_MAX", "Regla sin valor definido (pendiente del ingeniero civil)")
         return {"evaluada": False}
+    if not tipo_zona:
+        nota = " (el proyecto no declara el tipo de zona: se aplicó la distancia residencial, como observación)"
+    sev_regla = _sev(regla) if tipo_zona else "advertencia"
     ctx.evaluadas.add("HIDRANTE_DIST_MAX")
     d_max = float(regla["valor_max"])
     radio = d_max / 2
@@ -385,7 +529,7 @@ def regla_hidrantes(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
             ctx.hallazgo(
                 "diseno",
                 regla,
-                _sev(regla),
+                sev_regla,
                 "proyecto",
                 "-",
                 longitud,
@@ -393,7 +537,7 @@ def regla_hidrantes(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
                 "m",
                 None,
                 f"El proyecto no declara hidrantes ([TAGS] NODE <id> HIDRANTE) en {longitud:.0f} m de tubería; "
-                f"la distancia máxima entre hidrantes es {d_max:.0f} m",
+                f"la distancia máxima entre hidrantes es {d_max:.0f} m{nota}",
             )
         return res
 
@@ -416,7 +560,7 @@ def regla_hidrantes(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
         ctx.hallazgo(
             "diseno",
             regla,
-            _sev(regla),
+            sev_regla,
             "nodo",
             peor,
             None if d == float("inf") else d,
@@ -424,7 +568,8 @@ def regla_hidrantes(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
             "m",
             None,
             f"Falta un hidrante: el nudo queda {texto} (máx. {radio:.0f} m, hidrantes a ≤ {d_max:.0f} m entre sí)"
-            + (f"; la zona sin cubrir tiene {len(zona)} nudos" if len(zona) > 1 else ""),
+            + (f"; la zona sin cubrir tiene {len(zona)} nudos" if len(zona) > 1 else "")
+            + nota,
         )
     return res
 
@@ -502,40 +647,116 @@ def esc_eps72(ctx: Ctx, wn, nodos: dict[str, str], tanques: dict[str, str]) -> d
     return res
 
 
-def esc_incendio(ctx: Ctx, wn, nodos: dict[str, str], t_qmh: int, presiones_qmh: dict[str, float]) -> dict:
-    rc, rp = _regla(ctx.reglas, "INCENDIO_CAUDAL"), _regla(ctx.reglas, "INCENDIO_P_RESIDUAL")
+def _grafo(wn: Any) -> Any:
+    """Grafo no dirigido de la red con la longitud de cada tubería (válvulas y bombas: 0)."""
+    import networkx as nx
+
+    g = nx.Graph()
+    g.add_nodes_from(wn.node_name_list)
+    for enl in wn.link_name_list:
+        link = wn.get_link(enl)
+        largo = float(link.length) if link.link_type == "Pipe" else 0.0
+        a, b = link.start_node_name, link.end_node_name
+        if not g.has_edge(a, b) or g[a][b]["largo"] > largo:
+            g.add_edge(a, b, largo=largo)
+    return g
+
+
+def hidrantes_de_incendio(wn_proyecto: Any, presiones_qmh: dict[str, float], n: int) -> tuple[list[str], str]:
+    """Los ``n`` puntos donde se abre el incendio, en la zona más desfavorable (F27).
+
+    Si el proyecto declara hidrantes ([TAGS] HIDRANTE): el de menor presión en
+    QMH y los ``n − 1`` hidrantes más cercanos a él por la red. Si no declara
+    ninguno: el nudo de menor presión y los ``n − 1`` nudos más cercanos. Devuelve
+    (nudos, criterio en texto para el dictamen).
+    """
+    import networkx as nx
+
+    hidrantes = [j for j in wn_proyecto.junction_name_list if es_hidrante(wn_proyecto.get_node(j))]
+    candidatos = [h for h in hidrantes if h in presiones_qmh] or list(presiones_qmh)
+    peor = min(candidatos, key=lambda c: (presiones_qmh[c], c))
+    dist = nx.single_source_dijkstra_path_length(_grafo(wn_proyecto), peor, weight="largo")
+    cercanos = sorted((c for c in candidatos if c in dist), key=lambda c: (dist[c], c))[: max(n, 1)]
+    tipo = "hidrantes declarados" if hidrantes else "nudos (el proyecto no declara hidrantes)"
+    return cercanos, f"{len(cercanos)} {tipo}: el de menor presión en QMH ({peor}) y los más cercanos por la red"
+
+
+def esc_incendio(ctx: Ctx, wn, wn_proyecto, nodos: dict[str, str], t_qmh: int, presiones_qmh: dict[str, float]) -> dict:
+    """Incendio con N hidrantes a la vez en la hora de máximo consumo (F27, art. 70).
+
+    El caudal por hidrante y el número de hidrantes simultáneos salen de las
+    reglas por población y tipo de zona. La presión residual es un criterio
+    técnico (la norma no la fija): solo produce observaciones.
+    """
+    poblacion = ctx.datos.get("poblacion")
+    tipo_zona = ctx.datos.get("tipo_zona")
+    rc = elegir_regla(ctx.reglas, "caudal_incendio", "incendio", poblacion=poblacion)
+    rp = _regla(ctx.reglas, "INCENDIO_P_RESIDUAL")
     if not rc or rc.get("valor_min") is None or not rp or rp.get("valor_min") is None:
-        ctx.no_evaluada("INCENDIO_P_RESIDUAL", "Falta el caudal de incendio o la presión residual (pendientes)")
-        return {"estado": "omitido", "motivo": "Parámetros de incendio sin definir"}
-    critico = min(presiones_qmh, key=lambda n: presiones_qmh[n])
+        motivo = (
+            "Sin población de diseño para elegir el caudal de incendio (art. 70)"
+            if rc is None and poblacion is None
+            else "Falta el caudal de incendio o la presión residual (pendientes)"
+        )
+        ctx.no_evaluada("INCENDIO_P_RESIDUAL", motivo)
+        return {"estado": "omitido", "motivo": motivo}
+    supuestos: list[str] = []
+    zona_h = ZONA_HIDRANTES.get(tipo_zona or "")
+    rn = elegir_regla(ctx.reglas, "hidrantes_simultaneos", "incendio", poblacion=poblacion, zona=zona_h)
+    if rn is None and tipo_zona is None:
+        rn = elegir_regla(ctx.reglas, "hidrantes_simultaneos", "incendio", poblacion=poblacion, zona="densa")
+        if rn is not None:
+            supuestos.append("El proyecto no declara el tipo de zona: se usó el número de hidrantes de zona densa.")
+    if rn is None or rn.get("valor_min") is None:
+        n = 1
+        supuestos.append("Sin regla de hidrantes simultáneos aplicable (art. 70): se simuló un hidrante.")
+    else:
+        n = int(float(rn["valor_min"]))
+        ctx.evaluadas.add(rn["codigo"])
     q_lps = float(rc["valor_min"])
+    puntos, criterio = hidrantes_de_incendio(wn_proyecto, presiones_qmh, n)
+    if len(puntos) < n:
+        supuestos.append(f"El proyecto solo tiene {len(puntos)} puntos posibles para {n} hidrantes simultáneos.")
     w = copy.deepcopy(wn)
-    w.get_node(nodos[critico]).add_demand(q_lps / 1000.0, None, "incendio")
+    for punto in puntos:
+        w.get_node(nodos[punto]).add_demand(q_lps / 1000.0, None, "incendio")
     r = _correr(w, t_qmh / SEG)
     pres = r.node["pressure"].iloc[-1]
     vals = {o: float(pres[m]) for o, m in nodos.items()}
+    ctx.evaluadas.add(rc["codigo"])
     ctx.evaluadas.add("INCENDIO_P_RESIDUAL")
     lim = float(rp["valor_min"])
-    # Rechaza solo si el caudal Y la presión residual están confirmados
-    sev = "incumple" if _sev(rc) == _sev(rp) == "incumple" else "advertencia"
+    lista = ", ".join(puntos)
     for nid, p in vals.items():
         if p < lim:
             ctx.hallazgo(
                 "incendio",
                 rp,
-                sev,
+                _sev(rp),
                 "nodo",
                 nid,
                 p,
                 lim,
                 "mca",
                 t_qmh / SEG,
-                f"Con {q_lps:.1f} L/s de incendio en {critico}, presión residual {p:.2f} mca < {lim:.0f} mca",
+                f"Con {len(puntos)} × {q_lps:.1f} L/s de incendio ({lista}), presión residual {p:.2f} mca "
+                f"< {lim:.0f} mca (criterio técnico)",
             )
     return {
         "estado": "ejecutado",
-        "nodo_critico": critico,
+        "nodo_critico": puntos[0] if puntos else None,
+        "hidrantes": puntos,
+        "hidrantes_simultaneos": n,
         "caudal_incendio_lps": q_lps,
+        "caudal_total_lps": round(q_lps * len(puntos), 3),
+        "criterio": criterio,
+        "regla_caudal": rc["codigo"],
+        "regla_hidrantes": rn["codigo"] if rn else None,
+        "supuestos": supuestos,
+        "interpretacion": (
+            "La norma dice que el caudal de incendio no es adicional al máximo horario; el motor lo suma en la "
+            "hora de máximo consumo (criterio más exigente). Interpretación a confirmar por el ingeniero firmante."
+        ),
         "presion_residual_min_mca": round(min(vals.values()), 3),
         "hora": t_qmh / SEG,
     }
@@ -567,7 +788,7 @@ def malla_de_paso(ctx: Ctx, flujos_empalme: Any, empalmes: list[dict]) -> dict[s
     empalme = confirmados[int(str(columna)[2:])]
     ctx.hallazgo(
         "empalme",
-        {"codigo": MALLA_DE_PASO, "articulo": None},
+        {"codigo": MALLA_DE_PASO, "articulo": None, "tipo_fuente": "criterio_tecnico"},
         "advertencia",
         "nodo",
         empalme["nodo_proyecto"],
@@ -678,11 +899,15 @@ def auditar(
     empalmes: list[dict],
     ruta_existente: str | None = None,
     poblacion_existente: int | None = None,
+    datos: dict | None = None,
 ) -> dict:
+    """Audita un proyecto. ``datos``: lo que declara el proyecto (F27): zona, tipo_zona,
+    distancia_hidrantes_m, dotacion_neta, k1, k2, perdidas_pct, altitud_msnm."""
     import wntr
 
     wn_p = wntr.network.WaterNetworkModel(ruta_proyecto)
-    ctx = Ctx(reglas, coords)
+    ctx = Ctx(reglas, coords, {**(datos or {}), "poblacion": poblacion})
+    ctx.areas = areas_nudos(wn_p)
     supuestos: list[str] = []
 
     for p in diagnostico.get("problemas", []):
@@ -692,6 +917,7 @@ def auditar(
                     "escenario": "topologia",
                     "regla_codigo": p["codigo"],
                     "articulo": None,
+                    "tipo_fuente": "criterio_tecnico",
                     "severidad": "advertencia",
                     "elemento_tipo": p["elemento_tipo"],
                     "elemento_id": p["elemento_id"],
@@ -742,7 +968,7 @@ def auditar(
         escenarios["eps72"] = {"estado": "error", "motivo": str(exc)[:300]}
     if q.get("estado") == "ejecutado":
         try:
-            escenarios["incendio"] = esc_incendio(ctx, wn, nodos, q["_t_qmh"], q["_presiones"])
+            escenarios["incendio"] = esc_incendio(ctx, wn, wn_p, nodos, q["_t_qmh"], q["_presiones"])
         except Exception as exc:
             logger.warning("Auditoría: el escenario de incendio falló; queda como error en el dictamen", exc_info=True)
             escenarios["incendio"] = {"estado": "error", "motivo": str(exc)[:300]}

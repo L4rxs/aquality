@@ -21,6 +21,8 @@ import math
 X0, Y0 = 4691050.0, 2541076.0  # ≈ (-75.8100, 8.8860) en EPSG:4326
 PATRON = "0.6 0.5 0.5 0.6 0.8 1.2 1.6 1.4 1.1 1.0 1.0 1.1 1.2 1.1 1.0 0.9 0.9 1.1 1.4 1.5 1.2 0.9 0.7 0.6"
 POBLACION_DEMO = 2900
+# F27: lo que el guion declara al cargar los ejemplos (zona urbana residencial unifamiliar)
+DATOS_DEMO = {"zona": "urbana", "tipo_zona": "residencial_unifamiliar"}
 
 
 def red_demo(diam_t4_mm: int = 75, nombre: str = "Urbanizacion El Prado - etapa 1") -> bytes:

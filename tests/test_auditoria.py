@@ -259,7 +259,10 @@ class TestMotorNormativo:
         assert res["estado"] == "completado" and res["veredicto"] == "RECHAZADO"
         est = [h for h in res["hallazgos"] if h["regla_codigo"] == "P_MAX_EST"]
         assert {h["elemento_id"] for h in est} == {"J1", "J2", "J3", "J4"}
-        assert all(h["severidad"] == "incumple" and h["articulo"] == "Art. 62" and h["limite"] == 50 for h in est)
+        assert all(
+            h["severidad"] == "incumple" and h["articulo"].startswith("Art. 62") and h["limite"] == 50 for h in est
+        )
+        assert all(h["tipo_fuente"] == "normativa" and "fuera de la tolerancia" in h["mensaje"] for h in est)
         assert all(h["lon"] is not None for h in est), "Los hallazgos llevan coordenadas para el mapa"
         assert res["escenarios"]["estatico"]["presion_max_mca"] > 50
 
@@ -273,7 +276,8 @@ class TestMotorNormativo:
         assert res["escenarios"]["qmh"]["hora_qmh"] == 6  # pico del patrón (1,6)
         assert res["veredicto"] == "RECHAZADO"
 
-    def test_velocidad_pendiente_advierte_y_confirmada_rechaza(self, client, admin_token, auditoria_aislada):
+    def test_velocidad_es_criterio_y_nunca_rechaza(self, client, admin_token, auditoria_aislada):
+        """F27: la norma no fija velocidades de diseño; ni confirmada la regla puede rechazar."""
         # Estado de partida explícito (la migración 022 confirma las velocidades)
         _regla(client, admin_token, "V_MIN", valor_min=None, estado_confirmacion="pendiente_revision_ingeniero")
         _regla(client, admin_token, "V_MAX", valor_max=None, estado_confirmacion="pendiente_revision_ingeniero")
@@ -290,8 +294,9 @@ class TestMotorNormativo:
 
         _regla(client, admin_token, "V_MAX", valor_max=0.1, estado_confirmacion="confirmado")
         res = _auditar(client, admin_token, pid)
-        assert all(h["severidad"] == "incumple" for h in res["hallazgos"] if h["regla_codigo"] == "V_MAX")
-        assert res["veredicto"] == "RECHAZADO"
+        v = [h for h in res["hallazgos"] if h["regla_codigo"] == "V_MAX"]
+        assert v and all(h["severidad"] == "advertencia" and h["tipo_fuente"] == "criterio_tecnico" for h in v)
+        assert res["veredicto"] == "APROBADO_CON_OBSERVACIONES", "Un criterio técnico no rechaza"
 
     def test_eps72_vacia_tanque_y_edad_del_agua(self, client, admin_token, auditoria_aislada):
         pid = _crear(client, admin_token, red_9377(con_tanque=True)).json()["id"]
@@ -305,7 +310,8 @@ class TestMotorNormativo:
         _regla(
             client, admin_token, "INCENDIO_CAUDAL", valor_min=None, estado_confirmacion="pendiente_revision_ingeniero"
         )
-        pid = _crear(client, admin_token, red_9377()).json()["id"]
+        # 5.000 hab.: aplica INCENDIO_CAUDAL (hasta 12.500 hab., art. 70)
+        pid = _crear(client, admin_token, red_9377(), poblacion_diseno="5000").json()["id"]
         res = _auditar(client, admin_token, pid)
         assert res["escenarios"]["incendio"]["estado"] == "omitido"
         _regla(client, admin_token, "INCENDIO_CAUDAL", valor_min=5, estado_confirmacion="confirmado")
@@ -433,7 +439,7 @@ class TestReglas:
             reglas["P_MIN_DIN_MAS_12500"]["valor_min"] == 15 and reglas["P_MIN_DIN_MAS_12500"]["articulo"] == "Art. 61"
         )
         assert reglas["P_MIN_DIN_HASTA_12500"]["valor_min"] == 10
-        assert reglas["P_MAX_EST"]["valor_max"] == 50 and reglas["P_MAX_EST"]["articulo"] == "Art. 62"
+        assert reglas["P_MAX_EST"]["valor_max"] == 50 and reglas["P_MAX_EST"]["articulo"].startswith("Art. 62")
         esperado = {
             "V_MIN": ("valor_min", 0.5),
             "V_MAX": ("valor_max", 3.0),
@@ -449,13 +455,27 @@ class TestReglas:
         # Las reglas de la auditoría están confirmadas. Las operativas de F5
         # (escenario 'operacion': caídas de escenarios y telecontrol) quedan
         # pendientes a propósito, con el valor que antes estaba fijo en el código.
-        # HIDRANTE_DIST_MAX (F26) entra pendiente hasta que el ingeniero la confirme.
+        # F27: HIDRANTE_DIST_MAX queda confirmada (300 m en zona residencial, art. 71);
+        # las comprobaciones de valores declarados (dotación, K1, K2, pérdidas)
+        # entran pendientes porque sus cifras no se cotejaron con el texto literal.
+        declaradas = {c for c, r in reglas.items() if r["escenario"] == "declarado"}
+        assert declaradas == {
+            "DOTACION_MAX_BAJA",
+            "DOTACION_MAX_MEDIA",
+            "DOTACION_MAX_ALTA",
+            "K1_MAX_HASTA_12500",
+            "K1_MAX_MAS_12500",
+            "K2_MAX_HASTA_12500",
+            "K2_MAX_MAS_12500",
+            "PERDIDAS_MAX",
+        }
         assert all(
             r["estado_confirmacion"] == "confirmado"
             for r in reglas.values()
-            if r["activo"] and r["escenario"] != "operacion" and r["codigo"] != "HIDRANTE_DIST_MAX"
+            if r["activo"] and r["escenario"] not in ("operacion", "declarado")
         )
-        assert reglas["HIDRANTE_DIST_MAX"]["estado_confirmacion"] == "pendiente_revision_ingeniero"
+        assert all(reglas[c]["estado_confirmacion"] == "pendiente_revision_ingeniero" for c in declaradas)
+        assert reglas["HIDRANTE_DIST_MAX"]["estado_confirmacion"] == "confirmado"
 
     def test_no_se_confirma_sin_valor_ni_con_negativos(self, client, admin_token, auditoria_aislada):
         r = client.put(
@@ -515,12 +535,12 @@ class TestEjemplosDemo:
         )
 
     def test_proyecto_limpio_aprobado_con_cinco_escenarios(self, client, admin_token, auditoria_aislada, db):
-        from fixtures.ejemplos_demo import POBLACION_DEMO
+        from fixtures.ejemplos_demo import DATOS_DEMO, POBLACION_DEMO
 
-        # HIDRANTE_DIST_MAX entra pendiente en F26 (paso 0); confirmada por el
-        # ingeniero, el ejemplo limpio (con hidrantes) sale APROBADO. La fixture
-        # restaura las reglas al terminar.
-        db.execute(text("UPDATE audit_rules SET estado_confirmacion='confirmado' WHERE codigo='HIDRANTE_DIST_MAX'"))
+        # F27: con las comprobaciones de valores declarados confirmadas por el
+        # ingeniero, el ejemplo limpio (con hidrantes, zona urbana residencial)
+        # sale APROBADO. La fixture restaura las reglas al terminar.
+        db.execute(text("UPDATE audit_rules SET estado_confirmacion='confirmado' WHERE escenario='declarado'"))
         db.commit()
         antes = _hash_modelos()
         r = _crear(
@@ -528,6 +548,7 @@ class TestEjemplosDemo:
             admin_token,
             (EJEMPLOS / "proyecto_nuevo_epsg9377.inp").read_bytes(),
             poblacion_diseno=str(POBLACION_DEMO),
+            **DATOS_DEMO,
         )
         assert r.status_code == 201, r.text
         assert r.json()["diagnostico"]["advertencias"] == 0
@@ -553,18 +574,22 @@ class TestEjemplosDemo:
         assert _hash_modelos() == antes
 
     def test_proyecto_con_falla_controlada_rechazado(self, client, admin_token, auditoria_aislada):
-        from fixtures.ejemplos_demo import POBLACION_DEMO
+        from fixtures.ejemplos_demo import DATOS_DEMO, POBLACION_DEMO
 
         r = _crear(
             client,
             admin_token,
             (EJEMPLOS / "proyecto_rechazado_epsg9377.inp").read_bytes(),
             poblacion_diseno=str(POBLACION_DEMO),
+            **DATOS_DEMO,
         )
         res = _auditar(client, admin_token, r.json()["id"])
         assert res["veredicto"] == "RECHAZADO"
         inc = {(h["regla_codigo"], h["elemento_id"]) for h in res["hallazgos"] if h["severidad"] == "incumple"}
         assert ("D_MIN", "T4") in inc
-        assert ("INCENDIO_P_RESIDUAL", "J4") in inc
+        # F27: la presión residual en incendio es un criterio técnico (la norma no la fija): observación
+        obs = {(h["regla_codigo"], h["elemento_id"]) for h in res["hallazgos"] if h["severidad"] == "advertencia"}
+        assert ("INCENDIO_P_RESIDUAL", "J4") in obs
+        assert all(h["tipo_fuente"] == "normativa" for h in res["hallazgos"] if h["severidad"] == "incumple")
         pdf = client.get(f"/api/v1/auditoria/proyectos/{r.json()['id']}/dictamen.pdf", headers=_auth(admin_token))
         assert pdf.status_code == 200 and pdf.content[:5] == b"%PDF-"

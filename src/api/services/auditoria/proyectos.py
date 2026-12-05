@@ -165,7 +165,7 @@ def resultado(db: Session, pid: int, run_id: int, severidad: str | None, escenar
     hallazgos = (
         db.execute(
             text(f"""
-        SELECT escenario, regla_codigo, articulo, severidad, elemento_tipo, elemento_id,
+        SELECT escenario, regla_codigo, articulo, tipo_fuente, severidad, elemento_tipo, elemento_id,
                valor, limite, unidad, hora, mensaje, lon, lat
         FROM audit_findings WHERE run_id = :r {filtro}
         ORDER BY CASE severidad WHEN 'incumple' THEN 0 WHEN 'advertencia' THEN 1 ELSE 2 END, escenario, elemento_id

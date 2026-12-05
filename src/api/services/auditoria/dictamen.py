@@ -59,6 +59,13 @@ ALARMA = colors.HexColor("#C81E1E")
 ADVERT = colors.HexColor("#8A5A00")
 
 
+TIPO_FUENTE_TXT = {
+    "normativa": "Normativa",
+    "criterio_tecnico": "Criterio técnico",
+    "criterio_operativo": "Criterio operativo",
+}
+
+
 def _t(s) -> str:
     s = "" if s is None else str(s)
     for a, b in _REEMPLAZOS.items():
@@ -78,6 +85,18 @@ def sha256_archivo(ruta: str) -> str:
         for b in iter(lambda: f.read(65536), b""):
             h.update(b)
     return h.hexdigest()
+
+
+def _tolerancia_txt(escenario: dict) -> str:
+    """Bandas de tolerancia por área (arts. 61 y 62) en una línea para el dictamen."""
+    tol = (escenario.get("tolerancia") or {}).get("bandas")
+    if not tol:
+        return ""
+    partes = [
+        f"{b['fraccion'] * 100:.1f} % del área más allá de {b['limite']:.0f} mca (máx. {b['fraccion_max'] * 100:.0f} %)"
+        for b in tol
+    ]
+    return ". Tolerancia por área: " + "; ".join(partes)
 
 
 def _tabla(datos: list[list], anchos, cabecera=True, estilos=None) -> Table:
@@ -155,7 +174,8 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
     el.append(
         Paragraph(
             _t(
-                f"{r['incumplimientos']} incumplimientos de reglas confirmadas, {r['advertencias']} advertencias, "
+                f"{r['incumplimientos']} incumplimientos de reglas normativas confirmadas, "
+                f"{r['advertencias']} advertencias (observaciones), "
                 f"{len(r['reglas_no_evaluadas'])} reglas no evaluadas y {len(r['reglas_pendientes'])} parámetros "
                 "pendientes de confirmación del ingeniero civil."
             ),
@@ -188,16 +208,19 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
     )
 
     # 3. Reglas aplicadas
-    el.append(Paragraph("2. Reglas normativas aplicadas", h2))
+    el.append(Paragraph("2. Reglas aplicadas", h2))
     el.append(
         Paragraph(
-            "Parámetros marcados <b>PENDIENTE</b> no han sido confirmados por el ingeniero civil "
+            "<b>Tipo de fuente</b> (F27): solo una regla <b>normativa</b> (Res. 0330 de 2017 y sus modificaciones, "
+            "con su artículo) puede producir RECHAZADO. Los <b>criterios técnicos u operativos</b> producen "
+            "observaciones. Parámetros marcados <b>PENDIENTE</b> no han sido confirmados por el ingeniero civil "
             "responsable: sus incumplimientos se reportan como advertencias y no producen rechazo. "
-            "Una regla sin valor no se evalúa.",
+            "Una regla sin valor no se evalúa. Las presiones de los arts. 61 y 62 admiten tolerancias por área "
+            "(área de cada nudo = mitad de la longitud de sus tuberías).",
             peq,
         )
     )
-    filas = [["Código", "Criterio", "Norma / artículo", "Mín.", "Máx.", "Unidad", "Estado"]]
+    filas = [["Código", "Criterio", "Tipo / norma / artículo", "Mín.", "Máx.", "Unidad", "Estado"]]
     for rg in datos["reglas"]:
         if not rg.get("activo", True):
             continue
@@ -208,7 +231,13 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
             [
                 Paragraph(_t(rg["codigo"]), celda),
                 Paragraph(_t(rg["nombre"]), celda),
-                Paragraph(_t(f"{rg['norma_referencia']} {rg.get('articulo') or ''}"), celda),
+                Paragraph(
+                    _t(
+                        f"{TIPO_FUENTE_TXT.get(rg.get('tipo_fuente') or '', '')}: "
+                        f"{rg['norma_referencia']} {rg.get('articulo') or ''}"
+                    ),
+                    celda,
+                ),
                 _num(rg.get("valor_min")),
                 _num(rg.get("valor_max")),
                 _t(rg["unidad"]),
@@ -225,12 +254,13 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
     for k in ("estatico", "qmh", "eps72", "incendio", "empalme"):
         e = res["escenarios"].get(k, {})
         if k == "estatico":
-            det = f"Presión estática máxima {_num(e.get('presion_max_mca'))} mca"
+            det = f"Presión estática máxima {_num(e.get('presion_max_mca'))} mca" + _tolerancia_txt(e)
         elif k == "qmh":
             det = (
                 f"Hora {_num(e.get('hora_qmh'), 0)}: presión mínima {_num(e.get('presion_min_mca'))} mca, "
                 f"velocidad máxima {_num(e.get('velocidad_max_ms'))} m/s, demanda {_num(e.get('demanda_qmh_lps'))} L/s"
             )
+            det += _tolerancia_txt(e)
             if e.get("nota"):
                 det += f". {e['nota']}"
         elif k == "eps72":
@@ -239,14 +269,17 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
                 f"{_num(e.get('edad_max_h'), 1)} h"
             )
         elif k == "incendio":
-            det = (
-                (
-                    f"{_num(e.get('caudal_incendio_lps'), 1)} L/s en {e.get('nodo_critico')}: presión residual mínima "
-                    f"{_num(e.get('presion_residual_min_mca'))} mca"
+            if e.get("estado") == "ejecutado":
+                puntos = e.get("hidrantes") or [e.get("nodo_critico")]
+                det = (
+                    f"{len(puntos)} × {_num(e.get('caudal_incendio_lps'), 1)} L/s a la vez en {', '.join(map(str, puntos))}"
+                    f": presión residual mínima {_num(e.get('presion_residual_min_mca'))} mca (criterio técnico)."
                 )
-                if e.get("estado") == "ejecutado"
-                else e.get("motivo", "")
-            )
+                for extra in [e.get("criterio"), *(e.get("supuestos") or []), e.get("interpretacion")]:
+                    if extra:
+                        det += f" {extra}"
+            else:
+                det = e.get("motivo", "")
         else:
             det = (
                 (
@@ -277,7 +310,13 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
                     else ("ADVERTENCIA" if h["severidad"] == "advertencia" else "INFO"),
                     Paragraph(_t(ESCENARIO_TXT.get(h["escenario"], h["escenario"])), celda),
                     Paragraph(_t(f"{h['elemento_tipo']} {h['elemento_id']}"), celda),
-                    Paragraph(_t(f"{h.get('regla_codigo') or ''} {h.get('articulo') or ''}"), celda),
+                    Paragraph(
+                        _t(
+                            f"{h.get('regla_codigo') or ''} {h.get('articulo') or ''}"
+                            f" ({TIPO_FUENTE_TXT.get(h.get('tipo_fuente') or '', 'sin tipo')})"
+                        ),
+                        celda,
+                    ),
                     _num(h.get("valor")),
                     _num(h.get("limite")),
                     Paragraph(_t(h["mensaje"]), celda),

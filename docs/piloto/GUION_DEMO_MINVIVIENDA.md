@@ -33,7 +33,7 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 
 **Archivos en el portátil** (copiar de `epanet/ejemplos/`):
 
-- [ ] `proyecto_nuevo_epsg9377.inp`: diseño limpio, sale **APROBADO**.
+- [ ] `proyecto_nuevo_epsg9377.inp`: diseño limpio, sale **APROBADO** cuando el ingeniero confirmó las reglas pendientes; si no, **con observaciones** solo por ellas (desde F27, las comprobaciones de dotación, K1, K2 y pérdidas, cuyas cifras no se han cotejado con el texto literal).
 - [ ] `proyecto_rechazado_epsg9377.inp`: mismo diseño con una falla controlada (tramo T4 de 50 mm), sale **RECHAZADO**.
 - [ ] Un CSV de facturación real de la red de la demo (paso 4).
 
@@ -116,19 +116,19 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
    - el sistema de coordenadas se detecta solo: **EPSG:9377 (MAGNA-SIRGAS Origen Nacional)**;
    - la red se reproyecta a WGS84 y aparece sobre el mapa con sus vértices reales (el tramo T3 es curvo);
    - el diagnóstico topológico da **0 bloqueantes y 0 advertencias**: sin nudos huérfanos, componentes sin fuente, longitudes o diámetros inválidos ni cotas en cero.
-3. Escribir el nombre, **población de diseño 2 900 hab.** (define 10 mca por el Art. 61), contratista e interventor. Pulsar **Crear proyecto de auditoría**.
+3. Escribir el nombre, **población de diseño 2 900 hab.** (define 10 mca por el Art. 61 y el caudal de incendio del Art. 70), **zona urbana**, **tipo de zona residencial unifamiliar** (diámetro mínimo y reglas de hidrantes), contratista e interventor. Los valores de diseño declarados (dotación, K1, K2, pérdidas) son opcionales. Pulsar **Crear proyecto de auditoría**.
 4. Pulsar **Ejecutar auditoría normativa**. Corre en la cola Celery aislada `auditoria`, en unos segundos.
-5. Resultado esperado: **Aprobado**, con "0 incumplimientos · 0 advertencias · 0 reglas no evaluadas · 0 parámetros por confirmar". Los escenarios quedan así:
+5. Resultado esperado: **Aprobado**, con "0 incumplimientos · 0 advertencias · 0 reglas no evaluadas · 0 parámetros por confirmar", si el ingeniero confirmó las comprobaciones de valores declarados. Mientras estén pendientes, el veredicto es **Con observaciones** y la cuenta dice cuántos parámetros faltan por confirmar (8 al instalar F27). Los escenarios quedan así:
 
    | Escenario | Qué verifica | Resultado del ejemplo |
    |---|---|---|
-   | Estático | Presión máx. 50 mca (Art. 62) | 46 mca |
-   | Hora de máximo consumo | Presión mín. 10 mca (Art. 61); velocidad 0,5–3,0 m/s; diámetro ≥ 75 mm (Art. 63) | Ejecutado sin hallazgos |
-   | Extendida 72 h | Ningún nodo sin servicio; edad del agua ≤ 72 h | Ejecutado sin hallazgos |
-   | Incendio | 5 L/s en el nudo más desfavorable, residual ≥ 10 mca | Ejecutado, residual mín. ≈ 18,6 mca |
+   | Estático | Presión máx. 50 mca, con tolerancias por área (Art. 62) | 46 mca |
+   | Hora de máximo consumo | Presión mín. 10 mca, con tolerancias por área (Art. 61); diámetro ≥ 75 mm en zona urbana (Art. 63); velocidad 0,5–3,0 m/s (criterio técnico) | Ejecutado sin hallazgos |
+   | Extendida 72 h | Ningún nodo sin servicio; edad del agua ≤ 72 h (criterios técnicos) | Ejecutado sin hallazgos |
+   | Incendio | 5 L/s por hidrante y 1 hidrante a la vez con menos de 12 500 hab. (Art. 70); residual ≥ 10 mca (criterio técnico) | Ejecutado, residual mín. ≈ 18,6 mca |
    | Empalme | Caída ≤ 2 mca en usuarios existentes | No aplica (diseño nuevo) |
 
-6. Abrir **Reglas normativas** y mostrar que cada umbral tiene norma, artículo, versión y estado. Los editan solo los roles admin e ingeniero, y cada cambio sube la versión.
+6. Abrir **Reglas normativas** y mostrar que cada umbral tiene su **tipo de fuente** (normativa con artículo, o criterio técnico u operativo con su justificación), versión y estado. Solo una regla normativa puede rechazar; los criterios solo producen observaciones. Las reglas normativas indican si su cifra ya se cotejó con el texto literal de la norma. Los editan solo los roles admin e ingeniero, y cada cambio sube la versión.
 7. Pulsar **Descargar dictamen técnico (PDF)** y recorrerlo:
    - encabezado y datos del proyecto;
    - tabla de reglas aplicadas;
@@ -149,10 +149,10 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
 
 ## Paso 7 — Proyecto rechazado y verificación del dictamen (4 min)
 
-1. Nuevo proyecto con `proyecto_rechazado_epsg9377.inp` (2 900 hab.) → auditar.
-2. Resultado esperado: **Rechazado**, con dos incumplimientos:
-   - **T4**: diámetro 50 mm, menor que el mínimo de 75 mm (Art. 63);
-   - **J4**: con 5 L/s de incendio, la presión residual es negativa (< 10 mca).
+1. Nuevo proyecto con `proyecto_rechazado_epsg9377.inp` (2 900 hab., zona urbana, residencial unifamiliar) → auditar.
+2. Resultado esperado: **Rechazado**, por un incumplimiento normativo y con observaciones:
+   - **T4** (■ incumple, normativa): diámetro 50 mm, menor que el mínimo de 75 mm en zona urbana (Art. 63);
+   - **J4** (▲ observación, criterio técnico): con 5 L/s de incendio, la presión residual es negativa (< 10 mca). Desde F27 no rechaza: la norma no fija la presión residual en incendio.
 3. En el mapa de hallazgos, filtrar por **■ Incumple** y hacer clic en el hallazgo: el mapa vuela al elemento y muestra el artículo.
 4. Escanear el QR del dictamen con un celular: abre la verificación pública de la huella, que muestra proyecto, veredicto, fecha y SHA-256 del PDF. Así cualquier tercero confirma que el documento no fue alterado.
 
@@ -177,4 +177,4 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
 | La auditoría se queda en "Auditando…" | El worker de la cola `auditoria` no está activo: `docker compose up -d aq_celery_auditoria` (en producción, `celery-auditoria`). |
 | El reporte no termina | El worker de la cola `general` no está activo: `docker compose up -d aq_celery_general` (en producción, `celery-general`). |
 | La lectura de campo queda "Guardada sin comparar" | No hay simulación a esa hora: elegir una hora dentro de la ventana simulada, o explicar el caso como ejemplo de honestidad. |
-| Alguien pregunta por un parámetro normativo | Mostrar la pestaña "Reglas normativas": valor, artículo, versión y la nota con la procedencia (migración 022, aprobada por ingeniería). |
+| Alguien pregunta por un parámetro normativo | Mostrar la pestaña "Reglas normativas": tipo de fuente, valor, artículo, versión, la cita o la justificación y si la cifra ya se cotejó con el texto literal (`docs/normativa/RES_0330_2017_extractos.md`). |

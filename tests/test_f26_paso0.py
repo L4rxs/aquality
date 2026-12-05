@@ -50,11 +50,12 @@ def _wn_ejemplo():
 
 
 class TestMigracion:
-    def test_regla_de_hidrantes_pendiente(self, db):
+    def test_regla_de_hidrantes_confirmada_en_f27(self, db):
+        """Entró pendiente en F26; F27 la confirma: 300 m en zona residencial (art. 71)."""
         r = (
             db.execute(
                 text(
-                    "SELECT valor_min, valor_max, unidad, escenario, estado_confirmacion, activo "
+                    "SELECT valor_min, valor_max, unidad, escenario, estado_confirmacion, activo, zona, articulo "
                     "FROM audit_rules WHERE codigo = 'HIDRANTE_DIST_MAX'"
                 )
             )
@@ -63,12 +64,21 @@ class TestMigracion:
         )
         assert r["valor_min"] is None and float(r["valor_max"]) == 300
         assert r["unidad"] == "m" and r["escenario"] == "diseno" and r["activo"]
-        assert r["estado_confirmacion"] == "pendiente_revision_ingeniero", "El ingeniero debe confirmarla"
+        assert r["estado_confirmacion"] == "confirmado" and r["zona"] == "residencial" and r["articulo"] == "Art. 71"
 
-    def test_caudal_de_incendio_no_cambia_y_queda_anotado(self, db):
-        r = db.execute(text("SELECT valor_min, aviso_revision FROM audit_rules WHERE codigo = 'INCENDIO_CAUDAL'")).one()
-        assert float(r[0]) == 5.0, "No se cambia el valor sin la confirmación del ingeniero"
-        assert r[1] and "10 L/s" in r[1] and "5 L/s" in r[1]
+    def test_caudal_de_incendio_por_poblacion_en_f27(self, db):
+        """F26 anotó la discrepancia 5 / 10 L/s; F27 la resuelve con una regla por población (art. 70)."""
+        filas = db.execute(
+            text("""
+            SELECT codigo, valor_min, poblacion_min, poblacion_max, aviso_revision FROM audit_rules
+             WHERE parametro = 'caudal_incendio' ORDER BY valor_min
+        """)
+        ).fetchall()
+        assert [(f[0], float(f[1]), f[2], f[3]) for f in filas] == [
+            ("INCENDIO_CAUDAL", 5.0, None, 12500),
+            ("INCENDIO_CAUDAL_MAS_12500", 10.0, 12501, None),
+        ]
+        assert all(f[4] is None for f in filas), "El aviso de F26 queda resuelto"
 
 
 class TestAvisoEnElPanel:
@@ -131,9 +141,16 @@ class TestHidrantes:
         for j in wn.junction_name_list:
             wn.get_node(j).tag = None
         reglas = {"HIDRANTE_DIST_MAX": {**REGLA_HIDRANTES["HIDRANTE_DIST_MAX"], "estado_confirmacion": "confirmado"}}
-        ctx = motor.Ctx(reglas, {})
+        # F27: rechaza en zona residencial declarada; sin tipo de zona es una observación
+        ctx = motor.Ctx(reglas, {}, {"tipo_zona": "residencial_unifamiliar"})
         motor.regla_hidrantes(ctx, wn)
         assert ctx.hallazgos[0]["severidad"] == "incumple"
+        ctx = motor.Ctx(reglas, {})
+        motor.regla_hidrantes(ctx, wn)
+        assert (
+            ctx.hallazgos[0]["severidad"] == "advertencia"
+            and "no declara el tipo de zona" in ctx.hallazgos[0]["mensaje"]
+        )
 
     def test_sin_valor_no_se_evalua(self):
         reglas = {"HIDRANTE_DIST_MAX": {**REGLA_HIDRANTES["HIDRANTE_DIST_MAX"], "valor_max": None}}
@@ -261,7 +278,7 @@ class TestIngesta:
 # ───────────────────────────── de punta a punta ───────────────────────────
 
 
-class TestDictamenConReglaPendiente:
+class TestDictamenConReglaPendiente:  # F26; en F27 las pendientes son las comprobaciones declaradas
     def test_ejemplo_limpio_con_observaciones_solo_por_la_regla_pendiente(self, client, admin_token, auditoria_aislada):
         from fixtures.ejemplos_demo import POBLACION_DEMO
 
@@ -270,5 +287,7 @@ class TestDictamenConReglaPendiente:
         res = _auditar(client, admin_token, r.json()["id"])
         assert res["veredicto"] == "APROBADO_CON_OBSERVACIONES"
         assert res["hallazgos"] == [] and res["resumen"]["reglas_no_evaluadas"] == {}
-        assert res["resumen"]["reglas_pendientes"] == ["HIDRANTE_DIST_MAX"]
+        # F27: solo quedan pendientes las comprobaciones de valores declarados (cifras sin cotejar)
+        pendientes = set(res["resumen"]["reglas_pendientes"])
+        assert pendientes and all(c.startswith(("DOTACION_", "K1_", "K2_", "PERDIDAS_")) for c in pendientes)
         assert "HIDRANTE_DIST_MAX" in res["resumen"]["reglas_evaluadas"]

@@ -65,26 +65,69 @@ def _nota(regla: dict) -> str:
     return f"{regla.get('norma_referencia') or ''} {regla.get('articulo') or ''}".strip()
 
 
-def elegir_presion_minima(reglas: dict[str, dict], poblacion: int | None) -> dict | None:
-    """
-    Regla del Art. 61 que aplica según la población (función pura).
+def _aplica(regla: dict, poblacion: int | None, zona: str | None, altitud: float | None) -> bool:
+    """La regla aplica a esa población, zona y altitud (un límite ``None`` no restringe)."""
+    lo, hi = regla.get("poblacion_min"), regla.get("poblacion_max")
+    if lo is not None or hi is not None:
+        if poblacion is None or (lo is not None and poblacion < lo) or (hi is not None and poblacion > hi):
+            return False
+    if regla.get("zona") is not None and regla.get("zona") != zona:
+        return False
+    amin, amax = regla.get("altitud_min_m"), regla.get("altitud_max_m")
+    if amin is not None or amax is not None:
+        if (
+            altitud is None
+            or (amin is not None and altitud < float(amin))
+            or (amax is not None and altitud >= float(amax))
+        ):
+            return False
+    return True
 
-    La usa la auditoría sobre la copia de reglas que congela en el dictamen, y
-    `ServicioNormativo.presion_minima` sobre las reglas vigentes: así hay una
-    sola forma de elegirla. Si varias reglas activas aplican, gana la más
-    exigente (mayor `valor_min`).
+
+def elegir_regla(
+    reglas: dict[str, dict],
+    parametro: str,
+    escenario: str,
+    *,
+    poblacion: int | None = None,
+    zona: str | None = None,
+    altitud: float | None = None,
+) -> dict | None:
     """
-    if poblacion is None:
-        return None
-    candidatas = []
-    for r in reglas.values():
-        if r.get("escenario") == "qmh" and r.get("parametro") == "presion" and r.get("activo", True):
-            lo, hi = r.get("poblacion_min"), r.get("poblacion_max")
-            if (lo is None or poblacion >= lo) and (hi is None or poblacion <= hi):
-                candidatas.append(r)
+    Regla activa de ``parametro``/``escenario`` que aplica según población, zona y altitud (F27; función pura).
+
+    La usan la auditoría (sobre la copia de reglas que congela en el dictamen) y
+    `ServicioNormativo` (sobre las vigentes): hay una sola forma de elegirla.
+    Si varias aplican, gana la más exigente: mayor ``valor_min`` o, si la regla
+    es de máximo, menor ``valor_max``. Sin regla aplicable devuelve ``None``
+    (nunca se supone un valor).
+    """
+    candidatas = [
+        r
+        for r in reglas.values()
+        if r.get("parametro") == parametro
+        and r.get("escenario") == escenario
+        and r.get("activo", True)
+        and _aplica(r, poblacion, zona, altitud)
+    ]
     if not candidatas:
         return None
-    return max(candidatas, key=lambda r: (r.get("valor_min") is not None, r.get("valor_min") or 0))
+
+    def exigencia(r: dict) -> tuple:
+        if r.get("valor_min") is not None:
+            return (2, float(r["valor_min"]))
+        if r.get("valor_max") is not None:
+            return (1, -float(r["valor_max"]))
+        return (0, 0.0)
+
+    return max(candidatas, key=exigencia)
+
+
+def elegir_presion_minima(reglas: dict[str, dict], poblacion: int | None) -> dict | None:
+    """Regla del Art. 61 que aplica según la población (``None`` sin población)."""
+    if poblacion is None:
+        return None
+    return elegir_regla(reglas, "presion", "qmh", poblacion=poblacion)
 
 
 def _umbral(regla: dict | None, campo: str, sin_regla: str) -> dict[str, Any]:
