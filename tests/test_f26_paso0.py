@@ -278,16 +278,14 @@ class TestIngesta:
 # ───────────────────────────── de punta a punta ───────────────────────────
 
 
-class TestDictamenConReglaPendiente:  # F26; en F27 las pendientes son las comprobaciones declaradas
-    def test_ejemplo_limpio_con_observaciones_solo_por_la_regla_pendiente(self, client, admin_token, auditoria_aislada):
+class TestDictamenConReglaPendiente:  # F26; desde el cotejo de F27 (0008) no queda ninguna regla pendiente
+    def test_ejemplo_limpio_aprobado_sin_reglas_pendientes(self, client, admin_token, auditoria_aislada):
         from fixtures.ejemplos_demo import DATOS_DEMO, POBLACION_DEMO
 
         r = _crear(client, admin_token, EJEMPLO.read_bytes(), poblacion_diseno=str(POBLACION_DEMO), **DATOS_DEMO)
         assert r.status_code == 201, r.text
         res = _auditar(client, admin_token, r.json()["id"])
-        assert res["veredicto"] == "APROBADO_CON_OBSERVACIONES"
+        assert res["veredicto"] == "APROBADO", res
         assert res["hallazgos"] == [] and res["resumen"]["reglas_no_evaluadas"] == {}
-        # F27: solo quedan pendientes las comprobaciones de valores declarados (cifras sin cotejar)
-        pendientes = set(res["resumen"]["reglas_pendientes"])
-        assert pendientes and all(c.startswith(("DOTACION_", "K1_", "K2_", "PERDIDAS_")) for c in pendientes)
+        assert res["resumen"]["reglas_pendientes"] == []
         assert "HIDRANTE_DIST_MAX" in res["resumen"]["reglas_evaluadas"]

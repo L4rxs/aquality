@@ -192,6 +192,19 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
         ["Tipo", "Ampliación de red existente" if pr["tipo"] == "ampliacion" else "Diseño nuevo"],
         ["Red existente", datos.get("red_existente") or "No aplica"],
         ["Población de diseño", _num(pr.get("poblacion_diseno"), 0) + " hab."],
+        [
+            "Zona / tipo de zona",
+            f"{pr.get('zona') or 'sin declarar'} / {(pr.get('tipo_zona') or 'sin declarar').replace('_', ' ')}",
+        ],
+        [
+            "Hidrantes (art. 72)",
+            (
+                f"{_num(pr.get('diametro_hidrante_mm'), 0)} mm"
+                if pr.get("diametro_hidrante_mm")
+                else "diámetro sin declarar"
+            )
+            + (f"; densidad {_num(pr.get('densidad_hab_ha'), 0)} hab/ha" if pr.get("densidad_hab_ha") else ""),
+        ],
         ["Contratista / Interventor", f"{pr.get('contratista') or '-'} / {pr.get('interventor') or '-'}"],
         ["Archivo auditado", f"{pr['archivo_nombre']} (SHA-256 {pr['archivo_sha256']})"],
         [

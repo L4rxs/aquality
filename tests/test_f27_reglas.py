@@ -65,15 +65,38 @@ class TestTipoDeFuente:
         assert lavado["tipo_fuente"] == "normativa" and lavado["articulo"].startswith("Art. 92A")
         assert not motor.puede_rechazar(lavado)
 
-    def test_ninguna_cifra_se_da_por_cotejada_sin_texto_literal(self, db):
-        """El texto literal no llegó (paso 0B): ninguna regla se marca cotejada."""
-        assert db.execute(text("SELECT count(*) FROM audit_rules WHERE texto_literal_cotejado")).scalar_one() == 0
+    def test_toda_regla_normativa_esta_cotejada_con_el_texto_literal(self, db):
+        """Revisión 0008: cada regla normativa cita el texto literal y queda cotejada y confirmada."""
+        filas = db.execute(
+            text(
+                "SELECT codigo, texto_citado, texto_literal_cotejado, estado_confirmacion FROM audit_rules "
+                "WHERE tipo_fuente = 'normativa' AND activo"
+            )
+        ).fetchall()
+        assert filas
+        for codigo, cita, cotejado, estado in filas:
+            assert cotejado and estado == "confirmado", codigo
+            assert "RES_0330_2017_texto_literal.md" in cita, codigo
 
-    def test_diametro_de_hidrante_sin_valor_queda_inactivo(self, db):
-        r = db.execute(
-            text("SELECT valor_min, valor_max, activo FROM audit_rules WHERE codigo='HIDRANTE_DIAMETRO'")
-        ).one()
-        assert r == (None, None, False)
+    def test_cifras_del_texto_literal(self, db):
+        valores = dict(db.execute(text("SELECT codigo, COALESCE(valor_min, valor_max) FROM audit_rules")).fetchall())
+        esperado = {
+            "DOTACION_MAX_BAJA": 140,
+            "DOTACION_MAX_MEDIA": 130,
+            "DOTACION_MAX_ALTA": 120,
+            "K1_MAX_HASTA_12500": 1.3,
+            "K2_MAX_HASTA_12500": 1.6,
+            "K1_MAX_MAS_12500": 1.2,
+            "K2_MAX_MAS_12500": 1.5,
+            "PERDIDAS_MAX": 25,
+            "D_MIN": 75,
+            "D_MIN_RURAL": 50,
+            "HIDRANTE_DIAMETRO": 75,
+            "HIDRANTE_DIAMETRO_DENSA": 100,
+            "HIDRANTE_DIAMETRO_TUB150": 150,
+        }
+        for codigo, v in esperado.items():
+            assert float(valores[codigo]) == v, codigo
 
 
 class TestTolerancias:
@@ -226,8 +249,8 @@ class TestComprobaciones:
         assert res["dotacion_neta"]["limite"] == 140 and res["k2"]["limite"] == 1.6
         excedidos = {h["regla_codigo"] for h in ctx.hallazgos}
         assert excedidos == {"DOTACION_MAX_BAJA", "PERDIDAS_MAX"}
-        # Cifras sin cotejar (pendientes): observan, no rechazan
-        assert all(h["severidad"] == "advertencia" for h in ctx.hallazgos)
+        # Cifras cotejadas con el texto literal (0008): el exceso incumple
+        assert all(h["severidad"] == "incumple" for h in ctx.hallazgos)
 
     def test_sin_declarar_queda_sin_evaluar(self, reglas):
         ctx = motor.Ctx(reglas, {}, {"poblacion": 2900, "dotacion_neta": 120})
@@ -244,3 +267,46 @@ class TestComprobaciones:
         res = motor.comprobacion_lavado(ctx, wn, wn, nodos, tubos)
         assert res["estado"] == "ejecutado" and res["sin_capacidad"]
         assert all(h["severidad"] == "advertencia" and h["escenario"] == "lavado" for h in ctx.hallazgos)
+
+
+class TestDiametroDelHidrante:
+    """Art. 72: 75 mm (residencial < 200 hab/ha), 100 mm (comercial, industrial o densa), 150 mm (tubería ≥ 150)."""
+
+    def test_sin_diametro_declarado_no_se_evalua(self, reglas):
+        ctx = motor.Ctx(reglas, {}, {"tipo_zona": "residencial_unifamiliar"})
+        assert motor.diametro_hidrante(ctx, _wn()) == {"evaluada": False}
+        assert "diámetro" in ctx.no_evaluadas["HIDRANTE_DIAMETRO"]
+
+    def test_residencial_baja_densidad_75_mm(self, reglas):
+        ctx = motor.Ctx(
+            reglas, {}, {"tipo_zona": "residencial_unifamiliar", "densidad_hab_ha": 120, "diametro_hidrante_mm": 75}
+        )
+        res = motor.diametro_hidrante(ctx, _wn())
+        assert res["faltantes"] == 0 and ctx.hallazgos == [] and "HIDRANTE_DIAMETRO" in ctx.evaluadas
+
+    def test_comercial_exige_100_mm_y_rechaza(self, reglas):
+        ctx = motor.Ctx(reglas, {}, {"tipo_zona": "comercial", "diametro_hidrante_mm": 75})
+        motor.diametro_hidrante(ctx, _wn())
+        assert ctx.hallazgos and all(h["limite"] == 100 and h["severidad"] == "incumple" for h in ctx.hallazgos)
+
+    def test_densidad_alta_en_residencial(self, reglas):
+        ctx = motor.Ctx(
+            reglas, {}, {"tipo_zona": "residencial_unifamiliar", "densidad_hab_ha": 250, "diametro_hidrante_mm": 75}
+        )
+        motor.diametro_hidrante(ctx, _wn())
+        assert ctx.hallazgos and ctx.hallazgos[0]["limite"] == 100 and ctx.hallazgos[0]["severidad"] == "incumple"
+
+    def test_sin_densidad_el_supuesto_es_observacion(self, reglas):
+        ctx = motor.Ctx(reglas, {}, {"tipo_zona": "residencial_multifamiliar", "diametro_hidrante_mm": 75})
+        motor.diametro_hidrante(ctx, _wn())
+        assert ctx.hallazgos and all(h["severidad"] == "advertencia" for h in ctx.hallazgos)
+        assert "no declara la densidad" in ctx.hallazgos[0]["mensaje"]
+
+    def test_tuberia_de_150_mm_exige_hidrante_de_150(self, reglas):
+        wn = _wn()
+        wn.get_link("T1").diameter = 0.150  # T1 llega a J1
+        ctx = motor.Ctx(
+            reglas, {}, {"tipo_zona": "residencial_unifamiliar", "densidad_hab_ha": 120, "diametro_hidrante_mm": 100}
+        )
+        motor.diametro_hidrante(ctx, wn)
+        assert [(h["elemento_id"], h["limite"]) for h in ctx.hallazgos] == [("J1", 150)]

@@ -135,6 +135,8 @@ const DECLARADOS = [
   ["k1", "K1"],
   ["k2", "K2"],
   ["perdidas_pct", "Pérdidas técnicas (%)"],
+  ["diametro_hidrante_mm", "Diámetro de los hidrantes (mm, Art. 72)"],
+  ["densidad_hab_ha", "Densidad residencial (hab/ha, Art. 72)"],
 ] as const;
 
 function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void; onVolver: () => void }) {

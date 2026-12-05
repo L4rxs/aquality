@@ -15,7 +15,8 @@ Escenarios (WNTR / EpanetSimulator, modo de demanda DD):
                  → EMPALME_DELTA_MAX, usuarios existentes bajo P_MIN y, con dos
                  o más empalmes, la advertencia MALLA_DE_PASO (paso 0 de F26)
 
-Además, sobre el diseño (sin simular): D_MIN y HIDRANTE_DIST_MAX (paso 0 de F26).
+Además, sobre el diseño (sin simular): D_MIN, HIDRANTE_DIST_MAX (paso 0 de F26) y
+el diámetro de los hidrantes (art. 72, F27).
 
 Reglas: una regla sin valor NO se evalúa (queda en reglas_no_evaluadas). Desde
 F27 solo una regla **normativa** de diseño, 'confirmado', produce 'incumple'
@@ -574,6 +575,87 @@ def regla_hidrantes(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
     return res
 
 
+# Art. 72: a partir de este diámetro de tubería el hidrante debe ser de 150 mm
+TUBERIA_HIDRANTE_150_MM = 150.0
+DENSIDAD_ALTA_HAB_HA = 200.0
+
+
+def _zona_diametro_hidrante(datos: dict) -> tuple[str, str]:
+    """Zona del art. 72 ('unifamiliar' = residencial < 200 hab/ha, 'densa' = el resto) y el supuesto, si lo hay."""
+    tipo_zona = datos.get("tipo_zona")
+    densidad = datos.get("densidad_hab_ha")
+    if tipo_zona in ("comercial", "industrial"):
+        return "densa", ""
+    if tipo_zona in ZONAS_RESIDENCIALES:
+        if densidad is not None:
+            return ("unifamiliar" if float(densidad) < DENSIDAD_ALTA_HAB_HA else "densa"), ""
+        zona = "unifamiliar" if tipo_zona == "residencial_unifamiliar" else "densa"
+        return zona, (
+            " (el proyecto no declara la densidad: se supuso "
+            + ("menor" if zona == "unifamiliar" else "mayor o igual")
+            + " de 200 hab/ha, como observación)"
+        )
+    if tipo_zona == "publica":
+        return (
+            "densa",
+            " (el art. 72 no nombra la zona pública: se aplicó el valor de zonas comerciales, como observación)",
+        )
+    return "densa", " (el proyecto no declara el tipo de zona: se aplicó el valor más exigente, como observación)"
+
+
+def diametro_hidrante(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
+    """Diámetro mínimo de los hidrantes (art. 72; F27) frente al que declara el proyecto.
+
+    El mínimo depende de la zona (75 mm residencial < 200 hab/ha; 100 mm comercial,
+    industrial o residencial densa) y de la tubería mayor a la que se conecta el
+    hidrante (150 mm si es de 150 mm o más). Sin hidrantes, o sin el diámetro
+    declarado, la regla queda sin evaluar: nunca se supone un valor.
+    """
+    hidrantes = [j for j in wn_proyecto.junction_name_list if es_hidrante(wn_proyecto.get_node(j))]
+    if not hidrantes:
+        ctx.no_evaluada("HIDRANTE_DIAMETRO", "El proyecto no declara hidrantes")
+        return {"evaluada": False}
+    declarado = ctx.datos.get("diametro_hidrante_mm")
+    if declarado is None:
+        ctx.no_evaluada("HIDRANTE_DIAMETRO", "El proyecto no declara el diámetro de sus hidrantes (art. 72)")
+        return {"evaluada": False}
+    declarado = float(declarado)
+    zona, supuesto = _zona_diametro_hidrante(ctx.datos)
+    tuberia_max: dict[str, float] = {h: 0.0 for h in hidrantes}
+    for nombre in wn_proyecto.pipe_name_list:
+        tubo = wn_proyecto.get_link(nombre)
+        for extremo in (tubo.start_node_name, tubo.end_node_name):
+            if extremo in tuberia_max:
+                tuberia_max[extremo] = max(tuberia_max[extremo], float(tubo.diameter) * 1000)
+    res: dict[str, Any] = {"evaluada": True, "declarado_mm": declarado, "hidrantes": len(hidrantes), "faltantes": 0}
+    for h in hidrantes:
+        if tuberia_max[h] >= TUBERIA_HIDRANTE_150_MM - 0.5:
+            regla, nota = elegir_regla(ctx.reglas, "diametro_hidrante_tub150", "diseno"), ""
+        else:
+            regla, nota = elegir_regla(ctx.reglas, "diametro_hidrante", "diseno", zona=zona), supuesto
+        if not regla or regla.get("valor_min") is None:
+            ctx.no_evaluada("HIDRANTE_DIAMETRO", "Regla del art. 72 sin valor para la zona del proyecto")
+            continue
+        ctx.evaluadas.add(regla["codigo"])
+        lim = float(regla["valor_min"])
+        if declarado < lim:
+            res["faltantes"] += 1
+            ctx.hallazgo(
+                "diseno",
+                regla,
+                "advertencia" if nota else _sev(regla),
+                "nodo",
+                h,
+                declarado,
+                lim,
+                "mm",
+                None,
+                f"Hidrante de {declarado:.0f} mm menor que el mínimo de {lim:.0f} mm del art. 72 "
+                f"(tubería de {tuberia_max[h]:.0f} mm){nota}",
+            )
+    return res
+
+
 def esc_eps72(ctx: Ctx, wn, nodos: dict[str, str], tanques: dict[str, str]) -> dict:
     w = copy.deepcopy(wn)
     r = _correr(w, 72, calidad_edad=True)
@@ -1028,7 +1110,8 @@ def auditar(
     datos: dict | None = None,
 ) -> dict:
     """Audita un proyecto. ``datos``: lo que declara el proyecto (F27): zona, tipo_zona,
-    distancia_hidrantes_m, dotacion_neta, k1, k2, perdidas_pct, altitud_msnm."""
+    distancia_hidrantes_m, dotacion_neta, k1, k2, perdidas_pct, altitud_msnm,
+    diametro_hidrante_mm y densidad_hab_ha."""
     import wntr
 
     wn_p = wntr.network.WaterNetworkModel(ruta_proyecto)
@@ -1085,6 +1168,12 @@ def auditar(
     except Exception:
         logger.warning("Auditoría: la revisión de hidrantes falló; queda sin evaluar", exc_info=True)
         ctx.no_evaluada("HIDRANTE_DIST_MAX", "No se pudo revisar la cobertura de hidrantes")
+
+    try:
+        diametro_hidrante(ctx, wn_p)
+    except Exception:
+        logger.warning("Auditoría: la revisión del diámetro de hidrantes falló; queda sin evaluar", exc_info=True)
+        ctx.no_evaluada("HIDRANTE_DIAMETRO", "No se pudo revisar el diámetro de los hidrantes")
 
     q = escenarios.get("qmh", {})
     try:

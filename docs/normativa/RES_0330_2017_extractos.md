@@ -1,44 +1,41 @@
 # Resolución 0330 de 2017 (RAS), con las modificaciones de la Resolución 0799 de 2021: extractos
 
-> **Estado (5-dic-2026, F27 paso 0B): TEXTO LITERAL PENDIENTE.**
-> El mensaje del usuario traía el marcador `[PEGAR AQUÍ EL CONTENIDO COMPLETO DE RES_0330_extractos.md]` en lugar del texto, y desde la nube no se llega a las fuentes oficiales (la CRA y la Alcaldía de Bogotá están bloqueadas). **Este archivo no reproduce el texto oficial y no inventa ninguna cifra.** Cuando el usuario lo entregue, se pega abajo, en "Texto literal", tal cual, y se vuelve a hacer el cotejo. Si una cifra del texto difiere de lo que aplica la plataforma, **manda el texto** (regla del plan, F27).
+> **Estado (5-dic-2026, F27): TEXTO LITERAL COTEJADO.**
+> El usuario extrajo en su PC el texto oficial (compilación de la CRA con notas de vigencia, contrastada artículo por artículo con la Res. 0799 de 2021) y lo entregó en **[`RES_0330_2017_texto_literal.md`](RES_0330_2017_texto_literal.md)**, con la fuente, el SHA-256 de cada PDF y el método de extracción. Ese archivo es la cita: este resume, coteja y explica cómo lo aplica la plataforma. Si una cifra de aquí difiere de aquel, **manda el texto literal**.
+> La revisión de Alembic `0008_cotejo_texto_literal` pone en cada regla normativa la cita literal (`audit_rules.texto_citado`), la marca `texto_literal_cotejado = TRUE` y confirma las cifras que el texto respalda.
 
-## Precisiones del usuario (5-dic-2026), en sus palabras
+## Tabla de cotejo (texto literal, 5-dic-2026)
 
-El usuario extrajo el texto en su PC "desde la fuente oficial (la compilación de la CRA, cotejada con la Res. 0799 de 2021)" y adelantó estas precisiones, que la plataforma ya aplica:
-
-- art. 61: presión mínima 10/15 mca, con tolerancias por área (hasta el 10 % con ≥ 8/12 y hasta el 5 % con ≥ 5/10);
-- art. 62 (mod. 0799): 50 mca, con 10 % hasta 55 y 5 % hasta 60;
-- K1 y K2 en el art. 47, parágrafo 2;
-- caudal de hidrantes y número de hidrantes simultáneos en el art. 70 (por población del municipio y tipo de zona: menos de 12.500 → 1; 12.500–60.000 → 3 en zonas densas o comerciales y 1 en unifamiliares; más de 60.000 → 3 y 2);
-- distancia de 300 m solo en zona residencial (art. 71);
-- diámetro del hidrante según el art. 72;
-- art. 92A (adicionado por la 0799): velocidad ≥ 1,8 m/s para lavado, que es una regla de operación;
-- la norma no fija velocidades de diseño en la red ni presión residual en incendio;
-- art. 58 (sectorización): usa el texto vigente de la 0799, no el de la compilación.
-
-## Tabla de cotejo
-
-"Valor del plan" es la tabla de decisiones de F27 en `docs/proximos-pasos/PLAN_MAESTRO.md` (fuentes secundarias: compilaciones de la CRA, el ICBF, el SENA y el SUIT). "Valor literal" debería salir del texto oficial; mientras no llegue, se anota la precisión del usuario y se marca **sin texto literal**.
+"Valor del plan" es la tabla de decisiones de F27 en `docs/proximos-pasos/PLAN_MAESTRO.md` (fuentes secundarias). "Valor literal" sale de `RES_0330_2017_texto_literal.md`. Fechas de modificación: la Res. 0799 de 2021 se publicó en el Diario Oficial 51.895 del 21-dic-2021 (régimen de transición: art. 78, adicionado por la Res. 0548 de 2022).
 
 | Regla | Valor del plan | Valor literal | Artículo | Resultado |
 |---|---|---|---|---|
-| Presión mínima dinámica | 10 mca hasta 12.500 hab.; 15 mca por encima; sin tolerancia | Sin texto literal. Precisión: 10/15 mca, con hasta el 10 % del área ≥ 8/12 y hasta el 5 % ≥ 5/10 | 61 | **Difiere**: faltaban las tolerancias por área |
-| Presión estática máxima | 50 mca; sin tolerancia | Sin texto literal. Precisión: 50 mca, con hasta el 10 % del área hasta 55 y el 5 % hasta 60 | 62 (mod. 0799) | **Difiere**: faltaban las tolerancias por área |
-| Diámetro mínimo | 75 mm urbano, 50 mm rural | Sin texto literal ni precisión | 63 (mod. 0799) | **Sin cotejar**: se aplica el valor del plan, marcado "sin texto literal" |
-| Distancia entre hidrantes | 300 m en zona residencial; en otras zonas, el valor del cuerpo de bomberos o del prestador | Sin texto literal. Precisión: 300 m solo en zona residencial | 71 | **Coincide** |
-| Caudal de incendio por hidrante | 5 L/s por debajo de 12.500 hab., 10 L/s por encima | Sin texto literal. Precisión: está en el art. 70, por población y tipo de zona (no da las cifras) | 70 (el plan decía 71) | **Difiere el artículo**; las cifras quedan sin cotejar |
-| Hidrantes en uso simultáneo | 2 en residencial unifamiliar y 3 en zonas densas; umbral dudoso | Sin texto literal. Precisión: < 12.500 hab. → 1; 12.500–60.000 → 3 en zonas densas o comerciales y 1 en unifamiliares; > 60.000 → 3 y 2 | 70 (el plan decía 71) | **Difiere**: el artículo y el número de hidrantes |
-| Diámetro del hidrante | No estaba en la tabla | Sin texto literal. Precisión: lo fija el art. 72 (no da la cifra) | 72 | **Nueva regla** sin valor: no se evalúa hasta tener el texto |
-| Dotación neta máxima | 140 / 130 / 120 L/hab·día bajo 1.000 m, entre 1.000 y 2.000 m y sobre 2.000 m s. n. m. | Sin texto literal ni precisión | 43 | **Sin cotejar** |
-| K1 / K2 | ≤ 1,3 / 1,6 hasta 12.500 hab.; ≤ 1,2 / 1,5 por encima | Sin texto literal. Precisión: art. 47, parágrafo 2 (no da las cifras) | 47 par. 2 (el plan dudaba entre 44 y 47) | **Artículo resuelto**; las cifras quedan sin cotejar |
-| Pérdidas técnicas de diseño | ≤ 25 % | Sin texto literal ni precisión | 44 | **Sin cotejar** |
-| Velocidad de lavado | La red puede alcanzar 1,8 m/s (Res. 0799); no es límite en servicio | Sin texto literal. Precisión: art. 92A, adicionado por la 0799, regla de **operación** | 92A | **Coincide el valor**; es de operación: produce observación, no rechaza un diseño |
-| Velocidad mínima y máxima en servicio | Criterio técnico (0,5 y 3,0 m/s) | Precisión: la norma no las fija | — | **Coincide** (criterio) |
-| Presión residual en incendio | Criterio técnico (10 mca) | Precisión: la norma no la fija | — | **Coincide** (criterio) |
-| Edad máxima del agua | Criterio técnico (72 h) | — | — | Criterio: no hay nada que cotejar |
-| Caída de presión por empalme | Criterio técnico (2 mca) | — | — | Criterio: no hay nada que cotejar |
-| Sectorización | No estaba en la tabla | Precisión: art. 58 en el texto vigente de la 0799, no el de la compilación | 58 (mod. 0799) | **Referencia nueva** sin texto: la plataforma importa los sectores de `[TAGS]` (paso 0A) pero no los evalúa como regla |
+| Presión mínima dinámica | 10 mca hasta 12.500 hab.; 15 mca por encima | 10 m.c.a. "hasta 12.500 habitantes"; 15 m.c.a. "de más de 12.500". Parágrafo: hasta el 10 % del área con ≥ 8 / 12 m.c.a. y hasta el 5 % con ≥ 5 / 10 m.c.a. | 61 (no modificado por la 0799) | **Coincide** (las tolerancias ya se aplicaban desde 0007) |
+| Presión estática máxima | 50 mca | 50 m.c.a. "para sistemas nuevos u optimizaciones". Parágrafo: 10 % del área de la zona de presión hasta 55 m.c.a. y 5 % hasta 60 m.c.a. | 62 (mod. art. 17 Res. 0799/2021) | **Coincide** |
+| Diámetro mínimo | 75 mm urbano, 50 mm rural | "no deberá ser inferior a 75 mm para sectores urbanos, mientras que para sectores rurales no deberán ser inferiores a 50 ms [sic]. En caso contrario, se deben realizar los cálculos necesarios…" | 63 (mod. art. 76 Res. 0799/2021) | **Coincide**. Ver la interpretación 2 |
+| Distancia entre hidrantes | 300 m residencial; en otras zonas, bomberos o prestador | 300 m "para zonas residenciales"; en zonas públicas, comerciales o industriales "determinada por el cuerpo de bomberos local, o en su defecto, por la entidad prestadora" | 71 (no modificado) | **Coincide** |
+| Caudal de incendio por hidrante | 5 L/s < 12.500 hab.; 10 L/s por encima | 5 L/s "poblaciones de diseño menores de 12.500"; 10 L/s "para poblaciones de diseño mayores" | 70 num. 1 (no modificado) | **Coincide** (el plan decía art. 71; ya corregido en 0007) |
+| Hidrantes en uso simultáneo | 2 unifamiliar / 3 densa; umbral dudoso | Municipios < 12.500: 1. 12.500–60.000: 3 en zonas densas, multifamiliares, comerciales e industriales; 1 en unifamiliares. > 60.000: 3 y 2 | 70 nums. 2–4 (no modificado) | **Difiere del plan; coincide con lo que aplica la plataforma desde 0007** |
+| Diámetro del hidrante | No estaba | 75 mm en zonas residenciales < 200 hab/ha y 100 mm en comerciales, industriales o residenciales de alta densidad, para tuberías de hasta 150 mm; 150 mm para tuberías ≥ 150 mm | 72 (no modificado) | **Nueva regla con cifras**: activa desde 0008 (`HIDRANTE_DIAMETRO`, `_DENSA`, `_TUB150`) |
+| Dotación neta máxima | 140 / 130 / 120 L/hab·día | Tabla 1: < 1000 m s. n. m. 140; 1000 – 2000 m s. n. m. 130; > 2000 m s. n. m. 120 L/hab·día | 43 (no modificado) | **Coincide**: confirmada |
+| K1 / K2 | ≤ 1,3 / 1,6 hasta 12.500; ≤ 1,2 / 1,5 por encima | "menores o iguales de 12.500 habitantes […] K1 ≤ 1.3, K2 ≤ 1.6"; "mayores de 12.500 […] K1 ≤ 1.2, K2 ≤ 1.5" | 47 par. 2 (no modificado) | **Coincide**: confirmadas |
+| Pérdidas técnicas de diseño | ≤ 25 % | "no deberá superar el 25%" | 44, parágrafo (no modificado) | **Coincide**: confirmada |
+| Velocidad de lavado | 1,8 m/s, de operación | "no será inferior a 1.8 m/s", con hidrantes, válvulas especiales o tapones en puntos muertos | 92A (adicionado por art. 24 Res. 0799/2021) | **Coincide**; operación: observación, no rechaza |
+| Velocidad mínima y máxima en servicio | Criterio técnico (0,5 y 3,0 m/s) | La norma no las fija para la red de distribución; 0,5 m/s es del art. 56 (aducción y conducción) | 56 (mod. art. 15 Res. 0799/2021) | **Coincide** (criterio) |
+| Presión residual en incendio | Criterio técnico (10 mca) | No la fija ningún artículo (el art. 57 num. 6 remite a los arts. 70–72) | 57 num. 6 | **Coincide** (criterio) |
+| Caudal de incendio y QMH | El motor suma el incendio a la QMH | "No corresponde a un caudal adicional al Caudal Máximo Horario de diseño" | 256 (definiciones, mod. art. 71 Res. 0799/2021) | **Interpretación declarada** en el dictamen (ver la interpretación 1) |
+| Edad máxima del agua | Criterio técnico (72 h) | — | — | Criterio: nada que cotejar |
+| Caída de presión por empalme | Criterio técnico (2 mca) | — | — | Criterio: nada que cotejar |
+| Sectorización | No estaba | Texto vigente de la 0799 (la compilación de la CRA trae por error el de 2017) | 58 (mod. art. 75 Res. 0799/2021) | Referencia: se importan los sectores de `[TAGS]`, no se evalúan como regla |
+| Volumen de tanque para incendios | No estaba | +25 / 20 / 15 % según riesgo alto / medio / bajo (Ley 1523 de 2012, NSR-10 J.3.3) | 81, parágrafo | Referencia: **no se evalúa** (el proyecto no declara el nivel de riesgo) |
+
+### Interpretaciones que debe asumir el ingeniero firmante
+
+1. **Incendio y QMH:** el art. 256 dice que el caudal de incendio no es adicional al QMH. El motor lo suma en la hora de máximo consumo (lectura más exigente) y el dictamen lo declara.
+2. **Diámetro mínimo:** el art. 63 admite un diámetro menor "en caso contrario" si se hacen los cálculos que garanticen las condiciones mínimas. La plataforma no puede verificar esos cálculos: un diámetro menor sigue saliendo como incumplimiento, y el ingeniero puede justificarlo en su firma o en un nuevo dictamen.
+3. **Umbral de 12.500 hab.:** el art. 61 dice "hasta 12.500" en el texto y "menos de 12.500" en el parágrafo; el art. 70 dice "menores de" y "mayores"; el art. 47, "menores o iguales". La plataforma asigna exactamente 12.500 hab. al grupo menor en los arts. 47, 61 y 70 num. 1, y al intermedio en los nums. 2–4 del art. 70 ("entre 12.500 y 60.000").
+4. **Población del art. 70:** los nums. 2–4 hablan de la población del municipio; la plataforma usa la población de diseño del proyecto.
+5. **Densidad del art. 72:** si el proyecto no declara la densidad, se supone < 200 hab/ha en zona unifamiliar y ≥ 200 en multifamiliar, y el hallazgo es observación. La zona pública no aparece en el art. 72: se aplica el valor de zonas comerciales, como observación.
 
 ## Cómo se mide el "área" de las tolerancias (arts. 61 y 62)
 
@@ -50,7 +47,7 @@ La norma admite que una parte del **área** quede por debajo de la presión mín
 - Entran las uniones del proyecto (los hidrantes también). No entran tanques ni embalses.
 - **Fracción** = área de los nudos en la banda ÷ área de todas las uniones evaluadas.
 - Art. 61: se evalúa en la hora de máximo consumo (QMH). Art. 62: en el escenario estático (demanda nula y tanques llenos).
-- **Las bandas se anidan** (lectura más exigente; queda por confirmar con el texto literal). Con mínimo de 10 mca:
+- **Las bandas se anidan** (lectura más exigente, compatible con el parágrafo literal de los arts. 61 y 62). Con mínimo de 10 mca:
   - toda la red ≥ 5 mca;
   - bajo 10 mca, a lo sumo el 10 % del área;
   - bajo 8 mca, a lo sumo el 5 % del área.
@@ -63,4 +60,4 @@ La norma admite que una parte del **área** quede por debajo de la presión mín
 
 ## Texto literal
 
-_Pendiente: el usuario lo entrega y se pega aquí tal cual, con el número de cada artículo y la fecha de su modificación._
+Está en [`RES_0330_2017_texto_literal.md`](RES_0330_2017_texto_literal.md) (arts. 43, 44, 47, 56, 57, 58, 61, 62, 63, 70, 71, 72, 81, 89, 92A y 256), con la fuente, la fecha de descarga (4-dic-2026), el SHA-256 de los PDF y la nota sobre el error del art. 58 en la compilación de la CRA. No se copia aquí para que haya una sola fuente.

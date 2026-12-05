@@ -32,6 +32,9 @@ DATOS_DEMO = {
     "k1": "1.3",
     "k2": "1.6",
     "perdidas_pct": "20",
+    # Art. 72: zona residencial de baja densidad y tuberías < 150 mm → hidrantes de 75 mm
+    "diametro_hidrante_mm": "75",
+    "densidad_hab_ha": "120",
 }
 
 

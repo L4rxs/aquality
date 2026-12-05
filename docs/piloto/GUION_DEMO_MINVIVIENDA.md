@@ -33,7 +33,7 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 
 **Archivos en el portátil** (copiar de `epanet/ejemplos/`):
 
-- [ ] `proyecto_nuevo_epsg9377.inp`: diseño limpio, sale **APROBADO** cuando el ingeniero confirmó las reglas pendientes; si no, **con observaciones** solo por ellas (desde F27, las comprobaciones de dotación, K1, K2 y pérdidas, cuyas cifras no se han cotejado con el texto literal).
+- [ ] `proyecto_nuevo_epsg9377.inp`: diseño limpio, sale **APROBADO** (desde el cotejo con el texto literal de F27 no queda ninguna regla pendiente) si se declaran los valores de diseño, incluido el diámetro de los hidrantes (75 mm, art. 72).
 - [ ] `proyecto_rechazado_epsg9377.inp`: mismo diseño con una falla controlada (tramo T4 de 50 mm), sale **RECHAZADO**.
 - [ ] Un CSV de facturación real de la red de la demo (paso 4).
 
@@ -116,9 +116,9 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
    - el sistema de coordenadas se detecta solo: **EPSG:9377 (MAGNA-SIRGAS Origen Nacional)**;
    - la red se reproyecta a WGS84 y aparece sobre el mapa con sus vértices reales (el tramo T3 es curvo);
    - el diagnóstico topológico da **0 bloqueantes y 0 advertencias**: sin nudos huérfanos, componentes sin fuente, longitudes o diámetros inválidos ni cotas en cero.
-3. Escribir el nombre, **población de diseño 2 900 hab.** (define 10 mca por el Art. 61 y el caudal de incendio del Art. 70), **zona urbana**, **tipo de zona residencial unifamiliar** (diámetro mínimo y reglas de hidrantes), contratista e interventor. En **Valores de diseño declarados** escribir los del ejemplo: dotación neta 120 L/hab·día, altitud 15 m s. n. m., K1 1,3, K2 1,6 y pérdidas 20 % (sin ellos, esas comprobaciones quedan "no evaluadas"). Pulsar **Crear proyecto de auditoría**.
+3. Escribir el nombre, **población de diseño 2 900 hab.** (define 10 mca por el Art. 61 y el caudal de incendio del Art. 70), **zona urbana**, **tipo de zona residencial unifamiliar** (diámetro mínimo y reglas de hidrantes), contratista e interventor. En **Valores de diseño declarados** escribir los del ejemplo: dotación neta 120 L/hab·día, altitud 15 m s. n. m., K1 1,3, K2 1,6, pérdidas 20 %, diámetro de los hidrantes 75 mm y densidad residencial 120 hab/ha (art. 72; sin ellos, esas comprobaciones quedan "no evaluadas"). Pulsar **Crear proyecto de auditoría**.
 4. Pulsar **Ejecutar auditoría normativa**. Corre en la cola Celery aislada `auditoria`, en unos segundos.
-5. Resultado esperado: **Aprobado**, con "0 incumplimientos · 0 advertencias · 0 reglas no evaluadas · 0 parámetros por confirmar", si el ingeniero confirmó las comprobaciones de valores declarados. Mientras estén pendientes, el veredicto es **Con observaciones** y la cuenta dice cuántos parámetros faltan por confirmar (8 al instalar F27). Los escenarios quedan así:
+5. Resultado esperado: **Aprobado**, con "0 incumplimientos · 0 advertencias · 0 reglas no evaluadas · 0 parámetros por confirmar": desde el cotejo con el texto literal (revisión 0008) todas las reglas normativas están confirmadas. Si se deja en blanco el diámetro de los hidrantes, el veredicto es **Con observaciones** por esa regla sin evaluar. Los escenarios quedan así:
 
    | Escenario | Qué verifica | Resultado del ejemplo |
    |---|---|---|

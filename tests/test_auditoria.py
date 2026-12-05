@@ -457,7 +457,7 @@ class TestReglas:
         # pendientes a propósito, con el valor que antes estaba fijo en el código.
         # F27: HIDRANTE_DIST_MAX queda confirmada (300 m en zona residencial, art. 71);
         # las comprobaciones de valores declarados (dotación, K1, K2, pérdidas)
-        # entran pendientes porque sus cifras no se cotejaron con el texto literal.
+        # se confirman en la revisión 0008, al cotejarlas con el texto literal.
         declaradas = {c for c, r in reglas.items() if r["escenario"] == "declarado"}
         assert declaradas == {
             "DOTACION_MAX_BAJA",
@@ -472,9 +472,9 @@ class TestReglas:
         assert all(
             r["estado_confirmacion"] == "confirmado"
             for r in reglas.values()
-            if r["activo"] and r["escenario"] not in ("operacion", "declarado")
+            if r["activo"] and r["escenario"] != "operacion"
         )
-        assert all(reglas[c]["estado_confirmacion"] == "pendiente_revision_ingeniero" for c in declaradas)
+        assert all(reglas[c]["texto_literal_cotejado"] for c in declaradas)
         assert reglas["HIDRANTE_DIST_MAX"]["estado_confirmacion"] == "confirmado"
 
     def test_no_se_confirma_sin_valor_ni_con_negativos(self, client, admin_token, auditoria_aislada):
@@ -537,11 +537,8 @@ class TestEjemplosDemo:
     def test_proyecto_limpio_aprobado_con_cinco_escenarios(self, client, admin_token, auditoria_aislada, db):
         from fixtures.ejemplos_demo import DATOS_DEMO, POBLACION_DEMO
 
-        # F27: con las comprobaciones de valores declarados confirmadas por el
-        # ingeniero, el ejemplo limpio (con hidrantes, zona urbana residencial)
-        # sale APROBADO. La fixture restaura las reglas al terminar.
-        db.execute(text("UPDATE audit_rules SET estado_confirmacion='confirmado' WHERE escenario='declarado'"))
-        db.commit()
+        # F27: con las cifras cotejadas con el texto literal (revisión 0008), el
+        # ejemplo limpio (con hidrantes, zona urbana residencial) sale APROBADO.
         antes = _hash_modelos()
         r = _crear(
             client,
@@ -571,6 +568,11 @@ class TestEjemplosDemo:
             "P_MAX_EST",
             "P_MIN_DIN_HASTA_12500",
             "HIDRANTE_DIST_MAX",
+            "HIDRANTE_DIAMETRO",
+            "DOTACION_MAX_BAJA",
+            "K1_MAX_HASTA_12500",
+            "K2_MAX_HASTA_12500",
+            "PERDIDAS_MAX",
         } <= set(res["resumen"]["reglas_evaluadas"])
         assert _hash_modelos() == antes
 

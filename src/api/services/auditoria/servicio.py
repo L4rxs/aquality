@@ -51,6 +51,8 @@ DATOS_DECLARADOS = (
     "k2",
     "perdidas_pct",
     "altitud_msnm",
+    "diametro_hidrante_mm",
+    "densidad_hab_ha",
 )
 
 
@@ -71,12 +73,13 @@ def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, us
                 archivo_nombre, archivo_sha256, archivo_ruta, crs_origen, crs_detectado,
                 unidades_inp, formula_perdidas, n_nodos, n_tuberias, diagnostico, geojson_red,
                 empalmes, radio_empalme_m, creado_por, zona, tipo_zona, distancia_hidrantes_m,
-                dotacion_neta, k1, k2, perdidas_pct, altitud_msnm
+                dotacion_neta, k1, k2, perdidas_pct, altitud_msnm, diametro_hidrante_mm, densidad_hab_ha
             ) VALUES (
                 :nombre, :tipo, :target, :pob, :contratista, :interventor,
                 :archivo, :sha, '', :crs, :det, :uni, :hl, :nn, :nt,
                 CAST(:diag AS jsonb), CAST(:geo AS jsonb), CAST(:emp AS jsonb), :radio, :usr,
-                :zona, :tipo_zona, :distancia_hidrantes_m, :dotacion_neta, :k1, :k2, :perdidas_pct, :altitud_msnm
+                :zona, :tipo_zona, :distancia_hidrantes_m, :dotacion_neta, :k1, :k2, :perdidas_pct, :altitud_msnm,
+                :diametro_hidrante_mm, :densidad_hab_ha
             ) RETURNING id
         """),
         {

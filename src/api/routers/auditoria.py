@@ -98,6 +98,8 @@ async def crear_proyecto(
     k2: float | None = Form(None, gt=0, le=5),
     perdidas_pct: float | None = Form(None, ge=0, lt=100, description="Pérdidas técnicas de diseño (art. 44)"),
     altitud_msnm: float | None = Form(None, ge=-100, le=6000, description="Elige la dotación del art. 43"),
+    diametro_hidrante_mm: float | None = Form(None, gt=0, le=600, description="Diámetro de los hidrantes (art. 72)"),
+    densidad_hab_ha: float | None = Form(None, gt=0, le=5000, description="Densidad residencial (art. 72, 200 hab/ha)"),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
@@ -107,7 +109,7 @@ async def crear_proyecto(
     diagnóstico y NO persiste nada. Si no, guarda el proyecto aislado.
 
     F27: zona, tipo de zona y los valores de diseño declarados (dotación, K1,
-    K2, pérdidas, altitud) son opcionales; sin ellos las reglas por zona se
+    K2, pérdidas, altitud, diámetro de hidrante y densidad) son opcionales; sin ellos las reglas por zona se
     aplican como observación y las comprobaciones de diseño quedan sin evaluar.
     """
     contenido = await _leer(file)
@@ -148,6 +150,8 @@ async def crear_proyecto(
             "k2": k2,
             "perdidas_pct": perdidas_pct,
             "altitud_msnm": altitud_msnm,
+            "diametro_hidrante_mm": diametro_hidrante_mm,
+            "densidad_hab_ha": densidad_hab_ha,
         },
         contenido,
         current_user["id"],
