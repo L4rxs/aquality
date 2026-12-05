@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { nombreDeDescarga } from "@/lib/api/descargas";
 
 // ──────────────────────────────────────────────────────────────────────
 // F27 · perfil profesional del ingeniero y firma electrónica.
@@ -144,8 +145,7 @@ export function useAnularDocumento() {
 /** Descarga el PDF vigente del documento (el firmado si lo hay). */
 export async function descargarDocumento(id: number): Promise<void> {
   const r = await apiClient.get(`/firmas/${id}/pdf`, { responseType: "blob" });
-  const cd = String(r.headers["content-disposition"] ?? "");
-  const nombre = /filename="?([^";]+)"?/.exec(cd)?.[1] ?? `documento_${id}.pdf`;
+  const nombre = nombreDeDescarga(r.headers["content-disposition"], `documento_${id}.pdf`);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(r.data as Blob);
   a.download = nombre;

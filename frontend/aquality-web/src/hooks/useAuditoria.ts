@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { apiClient } from "@/lib/api/client";
+import { nombreDeDescarga } from "@/lib/api/descargas";
 import {
   PLAZOS_MS,
   describirErrorEspera,
@@ -267,7 +268,8 @@ export async function descargarDictamen(pid: number): Promise<string> {
   const url = URL.createObjectURL(new Blob([r.data], { type: "application/pdf" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = `dictamen_auditoria_${pid}.pdf`;
+  // F11: el nombre lo da el servidor, con el identificador visible no secuencial (AUD-…)
+  a.download = nombreDeDescarga(r.headers["content-disposition"], `dictamen_auditoria_${pid}.pdf`);
   document.body.appendChild(a);
   a.click();
   a.remove();

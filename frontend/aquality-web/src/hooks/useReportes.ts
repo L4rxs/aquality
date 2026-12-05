@@ -2,6 +2,7 @@
 import { useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { nombreDeDescarga } from "@/lib/api/descargas";
 import { describeApiError } from "@/lib/api/errors";
 import {
   PLAZOS_MS,
@@ -125,7 +126,11 @@ export function useReportes(redCodigo: string | null) {
     const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
     const link = document.createElement("a");
     link.href = blobUrl;
-    link.download = `reporte_regulatorio_${r.red_codigo}_${r.periodo_fin}.pdf`;
+    // F11: el nombre lo da el servidor, con el identificador visible no secuencial (REP-…)
+    link.download = nombreDeDescarga(
+      response.headers["content-disposition"],
+      `reporte_regulatorio_${r.red_codigo}_${r.periodo_fin}.pdf`,
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
