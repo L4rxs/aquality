@@ -454,7 +454,8 @@ class TestWebSocketYTeselas:
         pg = conf["postgres"]
         assert pg["auto_publish"] is False
         assert set(pg["tables"]) == {"mvt_nodos", "mvt_tuberias"}
-        assert not pg.get("functions")
+        # Paso 0A de F27: solo las dos funciones de teselas por red (mismos atributos que las vistas)
+        assert set(pg.get("functions") or {}) == {"mvt_red_nodos", "mvt_red_tuberias"}
         for compose in ("docker-compose.prod.yml", "docker-compose.yml"):
             martin = yaml.safe_load((RAIZ / compose).read_text(encoding="utf-8"))["services"]["martin"]
             assert "--config" in martin["command"], compose

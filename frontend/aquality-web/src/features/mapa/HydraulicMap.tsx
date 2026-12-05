@@ -20,6 +20,8 @@ import { agregarCapa, capasListas, EVENTO_RED_LISTA, prepararEstilo, registrarNu
 import {
   nodosSourceSpec,
   tuberiasSourceSpec,
+  urlTeselas,
+  type RedTeselas,
   tuberiasCasingLayerSpec,
   tuberiasCoreLayerSpec,
   nodosHaloLayerSpec,
@@ -43,6 +45,13 @@ const ESTILO_SATELITE: maplibregl.StyleSpecification = {
   },
   layers: [{ id: "satellite-layer", type: "raster", source: "esri-satellite", minzoom: 0, maxzoom: 22 }],
 };
+
+/** Red elegida y versión de sus teselas, leídas del store en el momento (para el alta de las fuentes). */
+function redTeselasActual(): RedTeselas | null {
+  const { selectedNetworkId, networkConfigs } = useMapStore.getState();
+  if (selectedNetworkId == null) return null;
+  return { id: selectedNetworkId, version: networkConfigs[selectedNetworkId]?.teselasVersion ?? null };
+}
 
 export default function HydraulicMap() {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -102,10 +111,12 @@ export default function HydraulicMap() {
       // Otro `style.load` llegó mientras se esperaba: ese se encarga.
       if (esta !== cargaEstilo || !capasListas(map) || map.getSource("nodos")) return;
 
+      // Paso 0A de F27: teselas de la red elegida con su versión (ver urlTeselas)
+      const redTeselas = redTeselasActual();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      map.addSource("nodos", { ...nodosSourceSpec(martinUrl), promoteId: "id" } as any);
+      map.addSource("nodos", { ...nodosSourceSpec(martinUrl, redTeselas), promoteId: "id" } as any);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      map.addSource("tuberias", { ...tuberiasSourceSpec(martinUrl), promoteId: "id" } as any);
+      map.addSource("tuberias", { ...tuberiasSourceSpec(martinUrl, redTeselas), promoteId: "id" } as any);
 
       // Filtro de la red elegida desde el nacimiento de la capa
       const initialNetworkId = useMapStore.getState().selectedNetworkId;
@@ -268,6 +279,26 @@ export default function HydraulicMap() {
     toggleLayers(["nodos-halo-layer", "nodos-junction-layer", "nodos-symbol-layer", "nodos-icon-layer"], showNodos);
     toggleLayers(["tuberias-casing-layer", "tuberias-core-layer", "tuberias-inner-layer"], showTuberias);
   }, [activeLayers, mapInstance]);
+
+  // Paso 0A de F27: al cambiar de red o al reimportarla (versión nueva), las
+  // fuentes piden otras URL; MapLibre descarta las teselas de la anterior.
+  const versionTeselas = activeNetworkConfig?.teselasVersion ?? null;
+  useEffect(() => {
+    if (!mapInstance || !capasListas(mapInstance)) return;
+    let cancelado = false;
+    void cargarConfigEjecucion().then(({ martinUrl }) => {
+      if (cancelado) return;
+      const red = selectedNetworkId != null ? { id: selectedNetworkId, version: versionTeselas } : null;
+      for (const capa of ["nodos", "tuberias"] as const) {
+        const fuente = mapInstance.getSource(capa) as maplibregl.VectorTileSource | undefined;
+        const url = urlTeselas(martinUrl, capa, red);
+        if (fuente && fuente.tiles?.[0] !== url) fuente.setTiles([url]);
+      }
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [mapInstance, selectedNetworkId, versionTeselas]);
 
   // Manejar el filtrado por red (municipio_id)
   useEffect(() => {

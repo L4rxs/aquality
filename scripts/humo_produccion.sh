@@ -91,6 +91,16 @@ ok "tesela mvt_nodos/$TESELA con sesión: $bytes bytes"
 c=$("${ESTADO[@]}" -b "$JAR" "$BASE_URL/tiles/nodos/$TESELA")
 [[ "$c" == "404" ]] || falla "Martin publica la tabla nodos (respondió $c, se esperaba 404)"
 ok "Martin solo publica las vistas de teselas (tabla nodos: 404)"
+# Paso 0A de F27: teselas por red con la versión de su importación
+red_tesela=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/municipios/" \
+  | json '" ".join(str(v) for v in next(((x["id"], x["teselas_version"]) for x in d if x["codigo"] == "cerete"), (d[0]["id"], d[0]["teselas_version"])))') \
+  || falla "/municipios no entrega la versión de las teselas"
+read -r red_id red_v <<<"$red_tesela"
+bytes=$("${CURL[@]}" -b "$JAR" -o /dev/null -w '%{size_download}' \
+  "$BASE_URL/tiles/mvt_red_nodos/$TESELA?red=$red_id&v=$red_v") \
+  || falla "tesela mvt_red_nodos de la red $red_id no responde"
+[[ "$bytes" -gt 0 ]] || falla "tesela mvt_red_nodos de la red $red_id vacía"
+ok "tesela por red (red=$red_id, v=$red_v): $bytes bytes"
 
 # ── 4. Auditoría del diseño nuevo de ejemplo ──────────────────
 pid=$("${CURL[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/auditoria/proyectos" \

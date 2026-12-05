@@ -19,6 +19,8 @@ export type NetworkConfig = {
   name: string;
   center: [number, number];
   zoom: number;
+  /** Versión de las teselas de la red (cambia al importar; paso 0A de F27). */
+  teselasVersion?: string;
 };
 
 type MapState = {

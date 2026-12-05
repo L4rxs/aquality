@@ -18,7 +18,9 @@ de demostración ``cerete_demo_v10`` (4.981 nodos):
   tesela vieja. La versión cambia en cada importación (``epanet.importer``).
   Además, nivel de detalle por zoom para no cargar en el navegador lo que no se
   ve: por debajo de la z13 solo tanques, embalses y tuberías troncales
-  (≥ 150 mm); por debajo de la z11, solo tuberías ≥ 300 mm.
+  (≥ 150 mm); por debajo de la z11, solo tuberías ≥ 300 mm. La capa dentro de
+  la tesela se sigue llamando ``mvt_nodos`` / ``mvt_tuberias``, como en las
+  vistas, para que los estilos del mapa no cambien.
 - **Sectores de ``[TAGS]``.** ``nodos.sector`` guarda la etiqueta de sector del
   modelo (p. ej. ``Z1``…``Z5``) y ``sectores_hidraulicos`` (ya existía, sin uso)
   recibe un polígono por sector con su código y la cantidad de nodos.
@@ -42,7 +44,7 @@ depends_on = None
 FUNCION_NODOS = """
 CREATE OR REPLACE FUNCTION mvt_red_nodos(z integer, x integer, y integer, query json)
 RETURNS bytea AS $$
-    SELECT ST_AsMVT(t, 'mvt_red_nodos', 4096, 'geom')
+    SELECT ST_AsMVT(t, 'mvt_nodos', 4096, 'geom')
       FROM (
         SELECT n.id, n.municipio_id, n.tipo, n.elevacion, n.sector,
                ST_AsMVTGeom(ST_Transform(n.geom, 3857), ST_TileEnvelope(z, x, y), 4096, 64, true) AS geom
@@ -59,7 +61,7 @@ $$ LANGUAGE sql STABLE PARALLEL SAFE
 FUNCION_TUBERIAS = """
 CREATE OR REPLACE FUNCTION mvt_red_tuberias(z integer, x integer, y integer, query json)
 RETURNS bytea AS $$
-    SELECT ST_AsMVT(t, 'mvt_red_tuberias', 4096, 'geom')
+    SELECT ST_AsMVT(t, 'mvt_tuberias', 4096, 'geom')
       FROM (
         SELECT p.id, p.municipio_id, p.tipo, p.diametro_mm, p.material,
                p.roturas_historicas AS riesgo_score,

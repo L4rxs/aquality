@@ -27,6 +27,8 @@ class MunicipioOut(MunicipioBase):
     total_tuberias: int = 0
     bbox: list[float] | None = None
     centro: list[float] | None = None
+    # Paso 0A de F27: versión de las teselas de la red (cambia en cada importación)
+    teselas_version: str | None = None
 
     class Config:
         from_attributes = True

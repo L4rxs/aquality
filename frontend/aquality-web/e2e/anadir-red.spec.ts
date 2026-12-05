@@ -17,7 +17,22 @@ const USER = process.env.E2E_USER ?? "";
 const PASS = process.env.E2E_PASSWORD ?? "";
 const MODELO = path.resolve(__dirname, "../../../tests/corpus/sinteticos/magna_9377_cerete.inp");
 
-type Red = { id: number; nombre: string; es_demostracion?: boolean; centro: [number, number] | null };
+type Red = {
+  id: number;
+  nombre: string;
+  es_demostracion?: boolean;
+  centro: [number, number] | null;
+  teselas_version?: string;
+};
+
+/** Tesela XYZ que contiene un punto (lon, lat). */
+function tesela(lon: number, lat: number, z: number): [number, number, number] {
+  const n = 2 ** z;
+  const x = Math.floor(((lon + 180) / 360) * n);
+  const rad = (lat * Math.PI) / 180;
+  const y = Math.floor(((1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2) * n);
+  return [z, x, y];
+}
 
 test.beforeAll(() => {
   if (!USER || !PASS) throw new Error("Defina E2E_USER y E2E_PASSWORD (usuario admin/ingeniero real).");
@@ -72,4 +87,33 @@ test("10. añadir red: .inp en MAGNA-SIRGAS → informe previo → confirmar →
   expect(red!.centro![0]).toBeCloseTo(-75.79, 1);
   expect(red!.centro![1]).toBeCloseTo(8.885, 1);
   await expect(page.locator("canvas.maplibregl-canvas").first()).toBeVisible();
+
+  // Paso 0A de F27: el mapa pide las teselas de ESTA red con la versión de su
+  // importación (Martin no puede devolver una tesela vieja de su caché) y esas
+  // teselas traen datos sin reiniciar nada.
+  expect(red!.teselas_version, "la API entrega la versión de las teselas").toBeTruthy();
+  const urlFuente = await page.waitForFunction(
+    (id) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const mapa = (window as any).__aqMapa;
+      const url: string | undefined = mapa?.getSource("nodos")?.tiles?.[0];
+      return url && url.includes(`red=${id}&`) ? url : null;
+    },
+    red!.id,
+    { timeout: 30_000 }
+  );
+  const plantilla = (await urlFuente.jsonValue()) as string;
+  expect(plantilla).toContain("/mvt_red_nodos/");
+  expect(plantilla).toContain(`v=${red!.teselas_version}`);
+  const [z, x, y] = tesela(red!.centro![0], red!.centro![1], 14);
+  for (const capa of ["nodos", "tuberias"]) {
+    const url = plantilla
+      .replace("mvt_red_nodos", `mvt_red_${capa}`)
+      .replace("{z}", String(z))
+      .replace("{x}", String(x))
+      .replace("{y}", String(y));
+    const t = await page.request.get(url);
+    expect(t.status(), `tesela ${capa} de la red nueva`).toBe(200);
+    expect((await t.body()).length, `tesela ${capa} con datos`).toBeGreaterThan(0);
+  }
 });

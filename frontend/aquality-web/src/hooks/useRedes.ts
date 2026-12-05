@@ -13,6 +13,8 @@ export type RedDisponible = {
   activo: boolean;
   /** Red de demostración: no es el modelo del operador (F25). Se muestra en la interfaz y los PDF. */
   es_demostracion?: boolean;
+  /** Cambia en cada importación: va en la URL de las teselas de la red (paso 0A de F27). */
+  teselas_version?: string;
   total_nodos: number;
   total_tuberias: number;
   // bbox [minx, miny, maxx, maxy] y centro [x, y] en EPSG:4326 (null sin nodos)
@@ -62,6 +64,7 @@ export function RedesMapSync() {
       name: r.nombre,
       center: r.centro ?? [-75.7924, 8.8842],
       zoom: zoomForBbox(r.bbox),
+      teselasVersion: r.teselas_version,
     }));
     register(configs);
   }, [data, register]);

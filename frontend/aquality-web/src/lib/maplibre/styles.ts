@@ -19,15 +19,34 @@ const baseTeselas = (martinUrl: string) => (DEMO_MODE ? "demo:/" : urlAbsoluta(m
 // forward_auth en Caddy. Ahora acercarse por encima de z14 no pide nada.
 const LIMITES_TESELAS = { maxzoom: 14 } as const;
 
-export const nodosSourceSpec = (martinUrl: string) => ({
+/** Red cuyas teselas se piden: su id y la versión de su modelo importado. */
+export type RedTeselas = { id: number; version?: string | null };
+
+/**
+ * URL de las teselas de una capa (paso 0A de F27).
+ *
+ * Con una red elegida se piden SOLO sus teselas (funciones `mvt_red_*` de
+ * Martin) con `?red=<id>&v=<versión>`: Martin guarda en su caché cada URL por
+ * separado y la versión cambia en cada importación, así que una red recién
+ * importada se ve sin reiniciar Martin. Además la tesela trae una sola red y,
+ * por debajo de la z13, solo lo troncal (menos memoria en el navegador con
+ * redes grandes). Sin red elegida se usan las vistas de todas las redes.
+ */
+export function urlTeselas(martinUrl: string, capa: "nodos" | "tuberias", red: RedTeselas | null): string {
+  if (DEMO_MODE || red == null) return `${baseTeselas(martinUrl)}/mvt_${capa}/{z}/{x}/{y}`;
+  const v = encodeURIComponent(red.version || "0");
+  return `${baseTeselas(martinUrl)}/mvt_red_${capa}/{z}/{x}/{y}?red=${red.id}&v=${v}`;
+}
+
+export const nodosSourceSpec = (martinUrl: string, red: RedTeselas | null = null) => ({
   type: "vector" as const,
-  tiles: [`${baseTeselas(martinUrl)}/mvt_nodos/{z}/{x}/{y}`],
+  tiles: [urlTeselas(martinUrl, "nodos", red)],
   ...LIMITES_TESELAS,
 });
 
-export const tuberiasSourceSpec = (martinUrl: string) => ({
+export const tuberiasSourceSpec = (martinUrl: string, red: RedTeselas | null = null) => ({
   type: "vector" as const,
-  tiles: [`${baseTeselas(martinUrl)}/mvt_tuberias/{z}/{x}/{y}`],
+  tiles: [urlTeselas(martinUrl, "tuberias", red)],
   ...LIMITES_TESELAS,
 });
 

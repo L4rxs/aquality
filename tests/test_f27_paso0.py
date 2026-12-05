@@ -1,0 +1,176 @@
+# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
+"""
+F27 · paso 0A: correcciones de la verificación de F25 + F26 + F8 en el PC del usuario.
+
+- teselas por red y por versión (Martin no sirve teselas viejas tras importar);
+- nivel de detalle por zoom en las teselas;
+- sectores de ``[TAGS]`` importados;
+- sugerencia de "red de demostración" según el título.
+
+Todo dentro de una transacción que se revierte: no queda ninguna red nueva.
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+import pytest
+import yaml
+from sqlalchemy import text
+
+from api.services.ingesta.informe import construir_informe, sugiere_demostracion
+from api.services.ingesta.lector import leer_inp
+from api.services.ingesta.sectores import resumen_sectores, sectores_de_tags
+from epanet.importer import importar
+from scripts.generar_red_grande import CENTRO_LONLAT, generar
+
+RAIZ = Path(__file__).resolve().parent.parent
+
+
+def _tesela(lon: float, lat: float, z: int) -> tuple[int, int, int]:
+    n = 2**z
+    x = int((lon + 180) / 360 * n)
+    y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
+    return z, x, y
+
+
+@pytest.fixture
+def red_temporal(db, tmp_path):
+    """Una red sintética de ~300 nodos importada en una transacción que se revierte."""
+    ruta = tmp_path / "red.inp"
+    ruta.write_text(generar(300, paso_hidraulico="1:00"), encoding="utf-8")
+    mid = db.execute(
+        text("""
+        INSERT INTO municipios (codigo, nombre, activo, georreferencia, crs_origen)
+        VALUES ('red_f27_paso0', 'Red F27 paso 0', FALSE, CAST(:g AS JSONB), 'EPSG:9377') RETURNING id
+    """),
+        {"g": '{"metodo": "epsg", "crs": "EPSG:9377"}'},
+    ).scalar_one()
+    try:
+        yield db, mid, ruta
+    finally:
+        db.rollback()
+
+
+def _bytes_tesela(db, funcion: str, z: int, x: int, y: int, red: int) -> int:
+    return db.execute(
+        text(f"SELECT length({funcion}(:z, :x, :y, json_build_object('red', :r)))"),  # noqa: S608 - nombre fijo
+        {"z": z, "x": x, "y": y, "r": red},
+    ).scalar_one()
+
+
+class TestTeselasPorRed:
+    def test_la_version_cambia_en_cada_importacion(self, red_temporal):
+        db, mid, ruta = red_temporal
+        version = lambda: db.execute(  # noqa: E731
+            text("SELECT teselas_version FROM municipios WHERE id = :m"), {"m": mid}
+        ).scalar_one()
+        antes = version()
+        importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
+        v1 = version()
+        importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
+        assert antes != v1 != version()
+        assert len(v1) == 12
+
+    def test_las_teselas_traen_solo_la_red_pedida(self, red_temporal):
+        db, mid, ruta = red_temporal
+        importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
+        z, x, y = _tesela(*CENTRO_LONLAT, 15)
+        assert _bytes_tesela(db, "mvt_red_nodos", z, x, y, mid) > 0
+        assert _bytes_tesela(db, "mvt_red_tuberias", z, x, y, mid) > 0
+        assert _bytes_tesela(db, "mvt_red_nodos", z, x, y, -1) == 0
+
+    def test_nivel_de_detalle_por_zoom(self, red_temporal):
+        """Por debajo de la z13 no van las uniones ni las tuberías de distribución (< 150 mm)."""
+        db, mid, ruta = red_temporal
+        importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
+        n13 = db.execute(
+            text("""
+            SELECT count(*) FROM nodos WHERE municipio_id = :m AND lower(tipo) IN ('tank', 'reservoir')
+        """),
+            {"m": mid},
+        ).scalar_one()
+        assert n13 == 2
+        z, x, y = _tesela(*CENTRO_LONLAT, 15)
+        alto = _bytes_tesela(db, "mvt_red_nodos", z, x, y, mid)
+        z12 = _tesela(*CENTRO_LONLAT, 12)
+        bajo = _bytes_tesela(db, "mvt_red_nodos", *z12, mid)
+        assert bajo < alto / 10
+        tub_alto = _bytes_tesela(db, "mvt_red_tuberias", *_tesela(*CENTRO_LONLAT, 13), mid)
+        tub_bajo = _bytes_tesela(db, "mvt_red_tuberias", *z12, mid)
+        assert tub_bajo < tub_alto
+
+    def test_martin_publica_las_funciones(self):
+        config = yaml.safe_load((RAIZ / "martin" / "config.yaml").read_text())
+        assert set(config["postgres"]["functions"]) == {"mvt_red_nodos", "mvt_red_tuberias"}
+        assert set(config["postgres"]["tables"]) == {"mvt_nodos", "mvt_tuberias"}
+
+    def test_api_entrega_la_version(self, client, admin_token):
+        r = client.get("/api/v1/municipios/", headers={"Authorization": f"Bearer {admin_token}"})
+        assert r.status_code == 200
+        assert all(isinstance(red.get("teselas_version"), str) for red in r.json())
+
+
+class TestSectores:
+    def test_sectores_de_tags_se_importan_con_poligono(self, red_temporal):
+        db, mid, ruta = red_temporal
+        importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
+        filas = db.execute(
+            text("""
+            SELECT codigo, nodos, ST_GeometryType(geom), activo FROM sectores_hidraulicos
+             WHERE municipio_id = :m ORDER BY codigo
+        """),
+            {"m": mid},
+        ).fetchall()
+        assert [f[0] for f in filas] == ["Z1", "Z2", "Z3", "Z4", "Z5"]
+        assert all(f[2] == "ST_Polygon" and f[3] for f in filas)
+        con_sector = db.execute(
+            text("SELECT count(*) FROM nodos WHERE municipio_id = :m AND sector IS NOT NULL"), {"m": mid}
+        ).scalar_one()
+        assert con_sector == sum(f[1] for f in filas)
+
+    def test_informe_previo_cuenta_los_sectores(self):
+        leido = leer_inp(generar(300).encode())
+        resumen = resumen_sectores(leido.wn)
+        assert resumen["detectados"] == 5 and resumen["codigos"] == ["Z1", "Z2", "Z3", "Z4", "Z5"]
+        assert "5 sectores" in resumen["mensaje"]
+
+    def test_hidrantes_no_son_sectores_y_pocas_etiquetas_no_inventan_sectores(self):
+        texto = generar(300)
+        solo_hidrantes = "\n".join(
+            ln.replace("\tZ1", "\tHIDRANTE").replace("\tZ2", "\tHIDRANTE") if ln.startswith("NODE") else ln
+            for ln in texto.splitlines()
+        )
+        wn = leer_inp(solo_hidrantes.encode()).wn
+        assert "HIDRANTE" not in set(sectores_de_tags(wn).values())
+        un_sector = "\n".join(
+            ln.split("\t")[0] + "\t" + ln.split("\t")[1] + "\tZ1" if ln.startswith("NODE") else ln
+            for ln in texto.splitlines()
+        )
+        assert sectores_de_tags(leer_inp(un_sector.encode()).wn) == {}
+
+    def test_modelo_sin_tags_no_declara_sectores(self):
+        ejemplo = (RAIZ / "tests" / "corpus" / "sinteticos" / "magna_9377_cerete.inp").read_bytes()
+        assert resumen_sectores(leer_inp(ejemplo).wn)["detectados"] == 0
+
+
+class TestDemostracion:
+    @pytest.mark.parametrize(
+        ("titulo", "esperado"),
+        [
+            ("Red de demostración de Cereté v10", True),
+            ("RED DEMOSTRACION", True),
+            ("Demo Cereté", True),
+            ("Acueducto municipal de Sahagún", False),
+            ("Red democrática", False),
+        ],
+    )
+    def test_titulo(self, titulo, esperado):
+        texto = generar(60).replace(generar(60).splitlines()[1], titulo, 1)
+        assert sugiere_demostracion(leer_inp(texto.encode())) is esperado
+
+    def test_informe_lo_propone(self):
+        informe = construir_informe(generar(60).encode(), "red.inp")
+        assert informe["sugerir_demostracion"] is True
+        assert informe["sectores"]["detectados"] >= 2

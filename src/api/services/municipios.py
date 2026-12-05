@@ -21,9 +21,12 @@ def listar_activos(db: Session) -> list[dict[str, Any]]:
     Incluye total_nodos/total_tuberias (solo activos) y bbox/centro calculados
     desde los nodos, para que el frontend pinte/centre redes nuevas sin
     hardcodear coordenadas. bbox/centro son None si la red aun no tiene nodos.
+    ``teselas_version`` cambia en cada importación y va en la URL de las
+    teselas de la red (paso 0A de F27).
     """
     query = text("""
         SELECT m.id, m.codigo, m.nombre, m.departamento, m.poblacion, m.activo, m.es_demostracion,
+            m.teselas_version,
             (SELECT COUNT(*) FROM nodos n
              WHERE n.municipio_id = m.id AND n.activo = true) AS total_nodos,
             (SELECT COUNT(*) FROM tuberias t
