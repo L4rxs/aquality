@@ -38,6 +38,21 @@ test.beforeAll(() => {
   if (!USER || !PASS) throw new Error("Defina E2E_USER y E2E_PASSWORD (usuario admin/ingeniero real).");
 });
 
+/** Sin salida a CARTO (E2E_MAPA_BASE_LOCAL=1), un estilo vacío: sin estilo el mapa no crea las fuentes de la red. */
+async function prepararMapaBase(page: Page) {
+  if (process.env.E2E_MAPA_BASE_LOCAL !== "1") return;
+  await page.route("https://basemaps.cartocdn.com/**", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        version: 8,
+        sources: {},
+        layers: [{ id: "fondo", type: "background", paint: { "background-color": "#141618" } }],
+      }),
+    })
+  );
+}
+
 async function login(page: Page, destino: string) {
   await page.goto(destino);
   await page.waitForSelector("#login-usuario", { timeout: 30_000 });
@@ -52,6 +67,7 @@ test("10. añadir red: .inp en MAGNA-SIRGAS → informe previo → confirmar →
 }) => {
   test.setTimeout(180_000);
   const nombre = `E2E F25 Cereté ${Date.now()}`;
+  await prepararMapaBase(page);
   await login(page, "/anadir-red");
 
   // Paso 1: subir. El informe previo llega sin crear ninguna red.
