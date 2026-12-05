@@ -145,7 +145,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F6 | Pantalla de calibración | F2 | hecha | `fase/F06-calibracion-ui` | `810fe30` (paso 0: `919a4b6`) |
 | F7 | Respaldos y restauración | F1 | hecha | `fase/F07-respaldos-restauracion` | `65a200f` |
 | F26 | Actualización de la plataforma a versiones recientes y estables (Python 3.14, PostgreSQL/PostGIS, Node 24, etc.) | F25 | hecha | `fase/F26-actualizacion-plataforma` | `274456b` (paso 0: `143c9d5`) |
-| F27 | Reglas por tipo de fuente (normativa / criterio) y firma profesional del ingeniero | F26 | en curso | `fase/F27-reglas-y-firma` | `5cd86bc` (reglas y paso 0A; falta perfil, firma y aval) |
+| F27 | Reglas por tipo de fuente (normativa / criterio) y firma profesional del ingeniero | F26 | en curso | `fase/F27-reglas-y-firma` | `2f5f929` (reglas y paso 0A; falta perfil, firma y aval) |
 | F8 | Particionado y simulación incremental | F27 (adelantada a F27 a pedido del usuario) | hecha | `fase/F08-particionado` | `1f0fb0e` (docs: `38d298a`; pruebas: `4c29dde`) |
 | F9 | Alembic (migraciones versionadas) | F1 | hecha | `fase/F09-alembic` | `8032381` (paso 0: `cae5836`) |
 | F10a | Orden del repositorio y estándar de código | F9 | hecha | `fase/F10a-orden-estandar` | `411d120` (paso 0: `f6a64de`) |
@@ -976,7 +976,7 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Pendiente o hallazgos: …
 ```
 
-### F27 (en curso) — 5-dic-2026 — `fase/F27-reglas-y-firma` — `5cd86bc`
+### F27 (en curso) — 5-dic-2026 — `fase/F27-reglas-y-firma` — `2f5f929`
 - **Verificación del usuario en su PC (5-dic-2026) de F25 + F26 + F8** (punto 10 del paso 0A). Lo que encontró y lo que se hizo, punto por punto:
   1. **El informe previo de "Añadir red" agotaba el plazo** con redes de unos 5.000 nodos. Ahora es asíncrono (`087bd67`): la subida responde 202, la tarea `redes_tasks.analizar_importacion` (cola interactiva, límite propio) deja el progreso por etapa y la pantalla lo sondea con plazo y reintentos. Revisión de Alembic `0006_importacion_asincrona`.
   2. **Una red recién importada no se veía hasta reiniciar Martin** (caché en memoria). Teselas por red y por versión (`4053604`): funciones `mvt_red_nodos` / `mvt_red_tuberias` con `?red=<id>&v=<teselas_version>`; la versión cambia en cada importación (las redes que ya existían quedan en `inicial`, determinista). Por debajo de la z13 las teselas traen solo tanques, embalses y troncales.
@@ -1001,13 +1001,17 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
   - Frontend en Node 24.23.0 (contenedor): `npm run lint` (0 problemas), Vitest **43/43**, `npm run build` OK.
   - E2E de Playwright **23/23** sin reintentos (`--retries=0 --trace off`) contra el build de producción de Next (`next start`), la API y un worker con el código de F27 sobre `aquality_dev`, Martin 1.16.1 y `E2E_MAPA_BASE_LOCAL=1`, con una cuenta local de rol ingeniero creada para la corrida (credenciales solo en el entorno). Antes, contra `next dev`, 20/23: el 10 ("Añadir red") esperaba las teselas sin estilo de mapa base (no usaba `E2E_MAPA_BASE_LOCAL`; corregido en `5cd86bc`), y el 17 y el 19 los tapaba el panel de desarrollo de Next. **No hay E2E de firma**: la firma no está hecha. Hallazgo: en una pila sin Docker, el E2E 10 escribe el modelo nuevo en `epanet/modelos/` del repositorio (el código usa `ROOT_DIR/epanet/modelos`, que en Docker es el volumen); se movió fuera al terminar.
   - `red_activa.inp` de las 5 redes con el mismo sha256 antes y después.
+  - **CI de GitHub (PR #8 en borrador, solo para el CI; el #7 se cerró sin fusionar) en verde sobre `2f5f929`:** backend con **Valkey** y con **Redis** (946 passed, 4 skipped en cada uno), pre-commit, frontend (lint, Vitest, build), seguridad y **producción**: imágenes, compose con volúmenes nuevos, humo OK, respaldo, simulacro de restauración OK y restauración en sitio "verificada" con humo OK (respaldos hechos en F27). La primera corrida (`301b3f5`) falló en dos cosas que no se vieron en local y se corrigieron en `2f5f929`:
+    - la clave foránea de `sectores_hidraulicos` sin `ON DELETE`: borrar una red con sectores fallaba (la fixture de v9 no limpiaba y la red quedaba sin la marca de demostración); ahora `ON DELETE CASCADE` como nodos y tuberías;
+    - el humo auditaba el ejemplo sin zona ni valores declarados: con F27 esas comprobaciones quedan sin evaluar. Ahora declara lo mismo que el formulario.
 - **Pendiente (F27 sigue `en curso`):**
   - **Texto literal de la Res. 0330** (lo entrega el usuario): pegarlo en el archivo de extractos, rehacer el cotejo y confirmar o corregir dotación, K1/K2, pérdidas, diámetro mínimo y el diámetro del hidrante (art. 72, hoy inactiva).
   - **Perfil profesional** (matrícula COPNIA, certificado de vigencia, firma escaneada, validación por el administrador, aviso de vencimiento): no empezado.
   - **Firma electrónica del dictamen** (reautenticación, declaración de responsabilidad, huella que incluye al firmante, QR con nombre y matrícula, inmutabilidad con anular/reemplazar, bitácora) y su **E2E de firma** con datos ficticios: no empezados.
   - **Aval del conjunto de reglas**, texto de responsabilidad en la plataforma y preparación para **PAdES**: no empezados.
-  - **Docker de producción de F27:** compose con volúmenes nuevos, `scripts/humo_produccion.sh` y restauración de un respaldo anterior a F27 **no se corrieron** (sí la guía 5.6 con volúmenes viejos reales). Va al cierre de F27.
+  - **Docker de producción de F27 en este entorno:** el compose con volúmenes nuevos, el humo y la restauración en sitio corrieron en el CI (arriba), pero **la actualización desde una instalación de F8 con datos y la restauración de un respaldo anterior a F27 no se corrieron** (sí la guía 5.6 con volúmenes viejos reales de Redis 7.4 y Grafana 10). Va al cierre de F27.
   - Confirmar en el PC del usuario: el cierre en menos de 20 s con su red de 5.000 nodos y la memoria de `/mapa`.
+  - **Siguiente chat:** continuar F27 desde `fase/F27-reglas-y-firma` (la fase siguiente de la tabla no empieza mientras F27 esté `en curso`), en este orden: texto literal y cotejo si el usuario lo trae, perfil profesional, firma electrónica con su E2E, aval de reglas y PAdES, y la verificación Docker que falta.
 
 ### F8 — 4-dic-2026 — `fase/F08-particionado` — `1f0fb0e` (docs: `38d298a`)
 - Hecho (desde F26 `14d7e23`, sin reutilizar otras ramas; **se adelantó a F27**, de la que dependía en la tabla, porque el usuario lo pidió expresamente; F8 no usa nada de F27):
