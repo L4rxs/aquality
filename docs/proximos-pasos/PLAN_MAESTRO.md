@@ -71,7 +71,24 @@
   - La rama sale de **la rama de la última fase `hecha`** (ver la columna "Rama" de la tabla). La primera sale de `feat/semana4-alistamiento-piloto`.
 - **No crear PR** salvo que el usuario lo pida.
 - **Integración a `main` (hito M1):** las ramas de fase están encadenadas y `main` no las tiene, así que el CI de GitHub (que corre en PR o en `main`) nunca se ha ejecutado sobre ellas. Al terminar F10a se propone al usuario abrir un PR de la última rama hacia `main`, en borrador, solo para que corra el CI. La fusión la decide siempre el usuario.
-- **CI en cada fase (decisión del usuario, 1-dic-2026):** en cada fase se abre un PR en borrador nuevo solo para el CI y se cierra el anterior, sin fusionar. Nunca se fusiona ni se marca como listo para revisión: eso lo decide el usuario.
+- **CI en cada fase (decisión del usuario, 1-dic-2026):** en cada fase se abre un PR en borrador nuevo solo para el CI y se cierra el anterior, sin fusionar. Nunca se fusiona ni se marca como listo para revisión: eso lo decide el usuario. **Vale hasta el hito M2.**
+- **Hito M2 — el progreso pasa a `main` (decisión del usuario, 5-dic-2026):** cuando la plataforma esté en estado presentable y funcional, es decir, con **F11, F13, F24a y F24b `hecha`** y la verificación en el PC del usuario posterior a F24b sin defectos altos, el avance se integra en `main` y desde ahí **todo el progreso vive en `main` hasta terminar el plan**.
+  - **Antes de M2:**
+    - el repositorio ya se llama `aquality` (renombrado por el usuario el 5-dic-2026; GitHub redirige el nombre anterior `bluemetrics`);
+    - el README de raíz final de F24b debe estar completo (ver F24, "README de raíz final"), con las capturas reales tomadas en el PC del usuario.
+  - **Cómo se hace M2:**
+    - el chat que cierre F24b (o uno dedicado) abre un PR **normal, no en borrador**, desde la rama de la última fase `hecha` hacia `main`, con un resumen de todo lo que entra (fases, migraciones, cambios de despliegue y cómo actualizar una instalación);
+    - cierra sin fusionar el último PR en borrador del CI, indicando que lo reemplaza;
+    - si `main` tiene commits que la rama no tiene, se fusiona `main` en la rama de fase y se resuelve ahí; **nunca** se hace `push --force` ni push directo a `main`;
+    - el CI completo debe quedar en verde;
+    - **la fusión la hace el usuario en GitHub**; ningún chat fusiona;
+    - se propone al usuario proteger `main` (exigir PR y CI en verde, sin force-push) en **Settings → Branches**.
+  - **Después de M2 (cambia la forma de trabajo):**
+    - cada fase parte de `origin/main` actualizado, no de la rama de la fase anterior: `git fetch origin main && git checkout -B fase/FNN-nombre origin/main`;
+    - al cerrar la fase se abre un PR **normal** hacia `main` (ya no en borrador solo para el CI), con el CI en verde, y el usuario lo fusiona;
+    - la siguiente fase empieza solo cuando el PR de la anterior esté fusionado;
+    - "no tocar `main`" pasa a significar "nunca push directo a `main`: solo por PR que fusiona el usuario";
+    - las ramas de fase anteriores a M2 se conservan como historial y no se borran.
 - **Commits:**
   - en español, del tipo `tipo(ámbito): resumen`;
   - sin identificadores de modelos de IA;
@@ -176,6 +193,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
 | 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → F27 ✅ → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 ✅ → **F13** | Base de datos, orden, importación universal, versiones y escala |
 | 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
+| 3.6 | Verificación en el PC con capturas → **M2: integración en `main`** (PR normal que fusiona el usuario) | Estado presentable y funcional en `main`; desde aquí, cada fase entra a `main` por PR |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
 | 5 | F20 → F21a → F21b | Servidor propio y, al final, nube (el proveedor se decide entonces) |
@@ -941,9 +959,19 @@ La infraestructura como código se escribe con una estructura común y un módul
   - video corto de demostración (ya existe un script de grabación en el frontend);
   - guía breve de uso del logo y la marca;
   - alinear `frontend/aquality-landing/` (la página de presentación) con la marca y el lenguaje nuevos;
-  - **README de raíz final con logo, capturas y video**.
+  - **README de raíz final con logo, capturas y video** (pedido del usuario, 5-dic-2026: "que se haga bien"). Es la portada del producto en `main` desde M2 y debe tener:
+    - logo de Aquality (`docs/assets/aquality-logo.svg`), nombre y una frase de qué es: gemelo digital hidráulico para operadores y proyectistas en Colombia;
+    - una captura grande de la plataforma y, si existe, el video corto o un GIF;
+    - **funciones por módulo**, cada una con su captura real y dos o tres líneas de para qué sirve: mapa de la red, "Añadir red" (importación de cualquier `.inp` con informe previo), simulación y niveles de confianza N0–N3, auditoría normativa con dictamen (Res. 0330 de 2017 y 0799 de 2021), firma profesional del ingeniero, análisis de cierres en `/watermain`, calibración, plan de visitas de campo, mediciones, alertas, reportes regulatorios y lo que agreguen F11 y F13;
+    - para quién es (operadores, consultores e interventores, entidades como MinVivienda) y la base normativa;
+    - arquitectura resumida con el diagrama C4 de contenedores y enlace a `docs/arquitectura/`;
+    - formas de instalación (servidor propio y nube) con enlaces a las guías, y requisitos mínimos;
+    - stack y versiones, calidad (CI, pruebas, cobertura) con insignias;
+    - licencia propietaria y avisos de terceros, sin datos de contacto mientras la empresa no esté constituida;
+    - capturas solo con **redes de demostración rotuladas "red de demostración"** o redes públicas del corpus, nunca datos de un operador, y con la atribución visible del mapa base (© OpenStreetMap, © CARTO);
+    - imágenes en `docs/assets/capturas/`, optimizadas (PNG o WebP) y con texto alternativo.
 
-  Las capturas con mapa base real se toman en el PC del usuario o en un entorno con acceso a CARTO.
+  Las capturas con mapa base real se toman en el PC del usuario o en un entorno con acceso a CARTO, en la verificación previa a M2 (ver sección 1.3): ese chat del PC deja las imágenes listas y el chat de la nube las integra en el README.
 
 **Hecho cuando:**
 - ningún módulo queda en solo texto;
