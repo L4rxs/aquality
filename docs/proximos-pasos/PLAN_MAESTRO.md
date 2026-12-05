@@ -145,7 +145,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F6 | Pantalla de calibración | F2 | hecha | `fase/F06-calibracion-ui` | `810fe30` (paso 0: `919a4b6`) |
 | F7 | Respaldos y restauración | F1 | hecha | `fase/F07-respaldos-restauracion` | `65a200f` |
 | F26 | Actualización de la plataforma a versiones recientes y estables (Python 3.14, PostgreSQL/PostGIS, Node 24, etc.) | F25 | hecha | `fase/F26-actualizacion-plataforma` | `274456b` (paso 0: `143c9d5`) |
-| F27 | Reglas por tipo de fuente (normativa / criterio) y firma profesional del ingeniero | F26 | pendiente | | |
+| F27 | Reglas por tipo de fuente (normativa / criterio) y firma profesional del ingeniero | F26 | en curso | `fase/F27-reglas-y-firma` | `eaef633` (reglas y paso 0A; falta perfil, firma y aval) |
 | F8 | Particionado y simulación incremental | F27 (adelantada a F27 a pedido del usuario) | hecha | `fase/F08-particionado` | `1f0fb0e` (docs: `38d298a`; pruebas: `4c29dde`) |
 | F9 | Alembic (migraciones versionadas) | F1 | hecha | `fase/F09-alembic` | `8032381` (paso 0: `cae5836`) |
 | F10a | Orden del repositorio y estándar de código | F9 | hecha | `fase/F10a-orden-estandar` | `411d120` (paso 0: `f6a64de`) |
@@ -872,6 +872,8 @@ La infraestructura como código se escribe con una estructura común y un módul
   - pruebas de carga (k6 o Locust) de la API y los flujos clave;
   - red sintética grande (unos 50.000 nodos) para medir importación, simulación, teselas y mapa;
   - objetivos de tiempo documentados y vigilados en CI.
+  - **memoria del navegador** en `/mapa`, `/watermain` y `/auditoria` con la red grande (pedido de la verificación de F27, paso 0A, punto 8): medirla con el `JSHeapUsedSize` de Chrome (CDP) en el E2E y vigilar que no crezca entre versiones;
+  - el análisis de cierre en la red grande, con el objetivo de menos de 20 s del paso 0A de F27.
 - **Cobertura:** umbral mínimo en CI para backend y frontend que solo puede subir.
 - **Revisión de módulos heredados** que ninguna fase ha tocado (balance, calidad, telemetría, BI, KPIs, overview, alertas): llevarlos a la sección 1.5, con tests de su lógica.
 - **Documentación de producto:** manual de usuario y manual de administración en español, y la API documentada en español para integradores.
@@ -912,6 +914,10 @@ La infraestructura como código se escribe con una estructura común y un módul
   - transiciones de cámara suaves;
   - rendimiento medido con v9.
 - **Capas existentes** con el lenguaje nuevo: confianza N0–N3, hallazgos de auditoría, cierres, visitas de campo, calibración.
+- **Pedidos de la verificación de F27 (paso 0A, 5-dic-2026):**
+  - símbolos propios para **válvulas** (por tipo: PRV, PSV, FCV, TCV, GPV, de cierre) e **hidrantes** (los nudos marcados en `[TAGS]`), hoy dibujados como círculos genéricos;
+  - el polígono de la **zona del cierre** en `/watermain` (paso 0A, punto 6) y los **sectores** de `[TAGS]` (punto 7) con el lenguaje nuevo;
+  - **memoria del navegador en `/mapa`:** medir de nuevo con v9 y la red grande sintética (ver la entrada de F27 en la sección 5) y no subirla: teselas con nivel de detalle por zoom, nada de GeoJSON completo de la red en memoria, y capas animadas que no dupliquen las fuentes.
 
 **F24b — Módulos, animaciones y material comercial:**
 - **Módulos de solo texto:**
@@ -969,6 +975,39 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### F27 (en curso) — 5-dic-2026 — `fase/F27-reglas-y-firma` — `eaef633`
+- **Verificación del usuario en su PC (5-dic-2026) de F25 + F26 + F8** (punto 10 del paso 0A). Lo que encontró y lo que se hizo, punto por punto:
+  1. **El informe previo de "Añadir red" agotaba el plazo** con redes de unos 5.000 nodos. Ahora es asíncrono (`087bd67`): la subida responde 202, la tarea `redes_tasks.analizar_importacion` (cola interactiva, límite propio) deja el progreso por etapa y la pantalla lo sondea con plazo y reintentos. Revisión de Alembic `0006_importacion_asincrona`.
+  2. **Una red recién importada no se veía hasta reiniciar Martin** (caché en memoria). Teselas por red y por versión (`4053604`): funciones `mvt_red_nodos` / `mvt_red_tuberias` con `?red=<id>&v=<teselas_version>`; la versión cambia en cada importación (las redes que ya existían quedan en `inicial`, determinista). Por debajo de la z13 las teselas traen solo tanques, embalses y troncales.
+  3. **Guía 5.6 equivocada** (`81f3419`): Valkey 9 no lee el RDB v12 de Redis 7.4 → volumen nuevo `valkey_data`; Grafana 12 chocaba con las fuentes que dejó Grafana 10 → `deleteDatasources`. Probado con Docker real sobre volúmenes viejos (guía, sección 8).
+  4. **"Analizar un cierre" tardaba 84–131 s con 5.000 nodos** (`10fc526`): el análisis desactiva la calidad, simula a lo sumo 24 h y reutiliza la simulación base por huella del modelo. Medido aquí con 4.806 nodos, paso de 1 min, AGE, 72 h y reporte de 5 min: **~38 s → 6,5 s (primera vez) y 4,0 s (base reutilizada)**. En el PC del usuario se espera bajo 20 s: **por confirmar allí**.
+  5. **Hueco de ~170 s sin logs al importar** (`1cf290b`): era la banda Monte Carlo de confianza dentro de la carga. Ahora la red se activa tras importar, simular y calcular N0–N3, y la banda va aparte en `simulacion_batch`; cada etapa queda en el log con su duración. 4.806 nodos: hasta activar la red **60,6 s → 10,1 s**.
+  6. **Zona del cierre en `/watermain`** (`c962352`): polígono (envolvente de las tuberías del segmento con 15 m de margen) con doble codificación: relleno y borde continuo de alarma si hay nudos sin servicio, borde discontinuo de advertencia si no.
+  7. **Sectores de `[TAGS]`** (`087bd67`): se importan a `nodos.sector` y `sectores_hidraulicos` con su polígono; el informe previo los cuenta. Los símbolos de válvulas e hidrantes quedan anotados en F24a.
+  8. **Memoria del navegador en `/mapa`:** se está midiendo (se completa en el commit siguiente). Anotado para F23 (medición vigilada) y F24a.
+  9. **Casilla de demostración:** se propone marcada si el título del modelo dice "demostración" o "demo" (`087bd67`).
+- **Paso 0B, norma:** el mensaje traía el marcador `[PEGAR AQUÍ …]` en vez del texto, y desde la nube no se llega a las fuentes oficiales. `docs/normativa/RES_0330_2017_extractos.md` tiene las precisiones del usuario palabra por palabra, la **tabla de cotejo** y cómo se mide el "área" de las tolerancias (Σ L/2 por nudo, bandas anidadas), y **no inventa ninguna cifra**. Resultado: arts. 61 y 62 difieren del plan (faltaban las tolerancias), el caudal y los hidrantes simultáneos están en el art. 70 (no 71) y el número de hidrantes difiere, K1/K2 en el art. 47 par. 2, art. 72 (diámetro del hidrante) es nuevo sin cifra; diámetro mínimo, dotación y pérdidas **sin cotejar**.
+- Hecho de F27 (`b2478fe`, `55e5ee6`; revisión `0007_reglas_tipo_fuente`):
+  - **Tipo de fuente** por regla (normativa, criterio técnico, criterio operativo) con artículo y cita, o justificación; **solo una regla normativa confirmada, de diseño, rechaza**: cualquier otro incumplimiento baja a advertencia (en el motor, no en la vista). Velocidades, presión residual en incendio, edad, empalmes y validaciones pasan a criterio. El hallazgo, el panel y el dictamen muestran el tipo.
+  - **Tolerancias por área** de los arts. 61 y 62 (observación dentro de la banda, incumplimiento fuera).
+  - **Reglas por población, zona y altitud** (`elegir_regla`, la más exigente que aplica): diámetro mínimo urbano/rural, caudal de incendio por población, hidrantes simultáneos por población y tipo de zona, distancia de hidrantes solo en zona residencial (en otras, la que declare el proyecto). La auditoría pide zona y tipo de zona; sin ellos, advertencia con supuesto declarado.
+  - **Incendio con N hidrantes simultáneos** (los N hidrantes con menor presión en QMH, separados por la red), con caudal total, criterio, supuestos e interpretación ("no es adicional a la QMH").
+  - **Comprobaciones de valores declarados** (dotación por altitud, K1, K2, pérdidas; reglas **pendientes** hasta el texto literal) y **capacidad de lavado a 1,8 m/s** (art. 92A, de operación: observación, nunca rechazo).
+  - Nueva auditoría de `epanet/ejemplos` (pruebas): el limpio sale "con observaciones" mientras las reglas declaradas estén pendientes y "Aprobado" al confirmarlas; el rechazado lo es solo por T4 (diámetro), J4 queda como observación. Guion de la demostración actualizado.
+- Verificación:
+  - pytest **948 passed, 2 skipped** (PostgreSQL 18.6 + PostGIS 3.6 en 5433, Valkey 9, worker Celery con el código nuevo). La primera pasada dio 9 fallos de pruebas de guarda (límite de la tarea nueva, sesión propia en `redes_alta`, cabeza de Alembic, nombres antiguos en la compatibilidad de Grafana, `teselas_version` al azar que rompía la igualdad legado/nuevo de F9, y la marca de demostración de la v9 que esta sesión había quitado en la base de pruebas): corregidos en `eaef633`.
+  - `ruff check`, `ruff format --check`, `mypy` (125 archivos) y `pre-commit run --all-files` en verde.
+  - Frontend en Node 24.23.0 (contenedor): `npm run lint` (0 problemas), Vitest **43/43**, `npm run build` OK.
+  - E2E de Playwright: en curso (se completa en el commit siguiente).
+  - `red_activa.inp` de las 5 redes con el mismo sha256 antes y después.
+- **Pendiente (F27 sigue `en curso`):**
+  - **Texto literal de la Res. 0330** (lo entrega el usuario): pegarlo en el archivo de extractos, rehacer el cotejo y confirmar o corregir dotación, K1/K2, pérdidas, diámetro mínimo y el diámetro del hidrante (art. 72, hoy inactiva).
+  - **Perfil profesional** (matrícula COPNIA, certificado de vigencia, firma escaneada, validación por el administrador, aviso de vencimiento): no empezado.
+  - **Firma electrónica del dictamen** (reautenticación, declaración de responsabilidad, huella que incluye al firmante, QR con nombre y matrícula, inmutabilidad con anular/reemplazar, bitácora) y su **E2E de firma** con datos ficticios: no empezados.
+  - **Aval del conjunto de reglas**, texto de responsabilidad en la plataforma y preparación para **PAdES**: no empezados.
+  - **Docker de producción de F27:** compose con volúmenes nuevos, `scripts/humo_produccion.sh` y restauración de un respaldo anterior a F27 **no se corrieron** (sí la guía 5.6 con volúmenes viejos reales). Va al cierre de F27.
+  - Confirmar en el PC del usuario: el cierre en menos de 20 s con su red de 5.000 nodos y la memoria de `/mapa`.
 
 ### F8 — 4-dic-2026 — `fase/F08-particionado` — `1f0fb0e` (docs: `38d298a`)
 - Hecho (desde F26 `14d7e23`, sin reutilizar otras ramas; **se adelantó a F27**, de la que dependía en la tabla, porque el usuario lo pidió expresamente; F8 no usa nada de F27):
