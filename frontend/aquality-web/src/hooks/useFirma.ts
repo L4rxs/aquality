@@ -53,7 +53,10 @@ export function useMiPerfil(habilitado = true) {
 export function useGuardarPerfil() {
   const qc = useQueryClient();
   return useMutation<PerfilProfesional, unknown, FormData>({
-    mutationFn: async (f) => (await apiClient.put<PerfilProfesional>("/perfil-profesional", f)).data,
+    // El cliente envía JSON por defecto: sin este encabezado el FormData llega vacío.
+    mutationFn: async (f) => (await apiClient.put<PerfilProfesional>("/perfil-profesional", f, {
+      headers: { "Content-Type": "multipart/form-data" },
+    })).data,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["perfil-profesional"] }),
   });
 }

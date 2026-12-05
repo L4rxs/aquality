@@ -104,7 +104,9 @@ class TestFlujoDeFirma:
         _validar(client, firmante)
         doc = dictamen_pendiente["doc_id"]
         assert _firmar(client, firmante["token"], doc, acepta=False).status_code == 422
-        assert _firmar(client, firmante["token"], doc, password="incorrecta").status_code == 401
+        r = _firmar(client, firmante["token"], doc, password="incorrecta")
+        # 403 y no 401: la sesión sigue válida (un 401 haría que el cliente la diera por vencida)
+        assert r.status_code == 403 and "Contraseña incorrecta" in r.json()["detail"]
         fallida = db.execute(
             text("SELECT exito FROM bitacora_accesos WHERE accion = 'documento_firma_fallida' ORDER BY id DESC LIMIT 1")
         ).scalar_one()
@@ -212,7 +214,7 @@ class TestFlujoDeFirma:
         cliente_redis().delete(f"aq:firma:fallos:{firmante['id']}")
         _validar(client, firmante)
         for _ in range(firma.MAX_FALLOS_REAUTENTICACION):
-            assert _firmar(client, firmante["token"], dictamen_pendiente["doc_id"], password="mala").status_code == 401
+            assert _firmar(client, firmante["token"], dictamen_pendiente["doc_id"], password="mala").status_code == 403
         assert _firmar(client, firmante["token"], dictamen_pendiente["doc_id"]).status_code == 429
         cliente_redis().delete(f"aq:firma:fallos:{firmante['id']}")
 

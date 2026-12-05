@@ -255,7 +255,10 @@ def _clave_fallos(usuario_id: int) -> str:
 
 
 def reautenticar(db: Session, usuario_id: int, password: str) -> None:
-    """Vuelve a comprobar la contraseña del firmante; 401 si no coincide y 429 tras 5 fallos en 15 min."""
+    """Vuelve a comprobar la contraseña del firmante; 403 si no coincide y 429 tras 5 fallos en 15 min.
+
+    403 y no 401: la sesión sigue válida; un 401 haría que el cliente la diera por vencida.
+    """
     from api.core.sesiones import cliente_redis
 
     cli = cliente_redis()
@@ -267,7 +270,7 @@ def reautenticar(db: Session, usuario_id: int, password: str) -> None:
         n = cli.incr(clave)
         if n == 1:
             cli.expire(clave, VENTANA_FALLOS_S)
-        raise ErrorDeDominio(401, "Contraseña incorrecta: no se registró la firma")
+        raise ErrorDeDominio(403, "Contraseña incorrecta: no se registró la firma")
     cli.delete(clave)
 
 

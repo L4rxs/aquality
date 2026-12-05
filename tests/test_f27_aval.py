@@ -63,7 +63,8 @@ class TestAvalDeReglas:
         assert _avalar(client, firmante["token"], v).status_code == 403  # perfil pendiente de validación
         _validar(client, firmante)
         assert _avalar(client, firmante["token"], v, acepta=False).status_code == 422
-        assert _avalar(client, firmante["token"], v, password="otra-clave-ficticia").status_code == 401
+        r = _avalar(client, firmante["token"], v, password="otra-clave-ficticia")
+        assert r.status_code == 403 and "Contraseña incorrecta" in r.json()["detail"]
         assert _avalar(client, firmante["token"], "R-000000000000").status_code == 409  # versión vieja
         exito = db.execute(
             text("SELECT exito FROM bitacora_accesos WHERE accion = 'reglas_avaladas' ORDER BY id DESC LIMIT 1")

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import secrets
 from datetime import date, timedelta
 from io import BytesIO
 
@@ -11,8 +13,10 @@ from api.core.database import SessionLocal
 from api.core.security import hash_password
 from tests.auth_util import token_para
 
-CLAVE_ING = "ClaveFicticiaIng27!"
-CLAVE_ADMIN = "ClaveFicticiaAdm27!"
+# Ninguna credencial en el repositorio: claves aleatorias por proceso de pruebas (o las de
+# F27_CLAVE_ING / F27_CLAVE_ADMIN si se definen) para usuarios locales efímeros de prueba.
+CLAVE_ING = os.environ.get("F27_CLAVE_ING") or f"Ing-{secrets.token_urlsafe(18)}"
+CLAVE_ADMIN = os.environ.get("F27_CLAVE_ADMIN") or f"Adm-{secrets.token_urlsafe(18)}"
 
 
 def crear_usuario(username: str, rol: str, clave: str) -> int:
