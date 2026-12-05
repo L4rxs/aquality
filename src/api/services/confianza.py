@@ -59,19 +59,29 @@ def recalcular_niveles(db: Session, municipio_id: int) -> dict[str, int]:
     Recalcula el nivel N0–N3 de todos los nodos activos del municipio (solo SQL,
     barato: se llama tras cada simulación, aprobación o medición). No toca la
     banda Monte Carlo ya calculada.
+
+    F11: N2 y N3 cuentan solo para la versión activa del modelo
+    (``municipios.modelo_version_id``): la calibración aprobada debe haber
+    producido esa versión y la medición debe haberse comparado contra ella.
+    Reemplazar o recargar la red los invalida hasta calibrar o medir de nuevo.
     """
     db.execute(
         text("""
-            WITH evidencia AS (
+            WITH red AS (
+                SELECT modelo_version_id AS mv FROM municipios WHERE id = :m
+            ),
+            evidencia AS (
                 SELECT
                     n.municipio_id,
                     n.id AS nodo_id,
+                    red.mv,
                     sim.ult_sim,
                     cal.cal_id,
                     med.med_id,
                     med.fecha_hora AS ult_val,
                     med.delta_mca
                 FROM nodos n
+                CROSS JOIN red
                 LEFT JOIN LATERAL (
                     SELECT MAX(r.timestamp) AS ult_sim
                     FROM resultados_simulacion r
@@ -83,6 +93,8 @@ def recalcular_niveles(db: Session, municipio_id: int) -> dict[str, int]:
                     JOIN calibraciones c ON c.id = na.calibracion_id
                     WHERE c.municipio_id = n.municipio_id AND na.nodo_id = n.id
                       AND c.estado = 'aprobado'
+                      -- F11: N2 solo si la calibración produjo la versión activa del modelo
+                      AND (red.mv IS NULL OR c.modelo_version_id = red.mv)
                     ORDER BY c.aprobado_en DESC NULLS LAST
                     LIMIT 1
                 ) cal ON true
@@ -92,6 +104,8 @@ def recalcular_niveles(db: Session, municipio_id: int) -> dict[str, int]:
                     WHERE m.municipio_id = n.municipio_id AND m.nodo_id = n.id
                       AND m.presion_simulada_mca IS NOT NULL
                       AND m.fecha_hora > NOW() - make_interval(days => :dias_val)
+                      -- F11: N3 solo con mediciones comparadas contra la versión activa
+                      AND (red.mv IS NULL OR m.modelo_version_id = red.mv)
                     ORDER BY m.fecha_hora DESC
                     LIMIT 1
                 ) med ON true
@@ -110,12 +124,12 @@ def recalcular_niveles(db: Session, municipio_id: int) -> dict[str, int]:
             )
             INSERT INTO confianza_nodo (
                 municipio_id, nodo_id, nivel, nivel_confianza, ultima_simulacion,
-                calibracion_id, medicion_id, ultima_validacion, delta_mca, actualizado_en
+                calibracion_id, medicion_id, ultima_validacion, delta_mca, modelo_version_id, actualizado_en
             )
             SELECT municipio_id, nodo_id, nivel,
                    CASE nivel WHEN 3 THEN 'validado_campo' WHEN 2 THEN 'calibrado_facturacion'
                               WHEN 1 THEN 'simulado' ELSE 'topologia' END,
-                   ult_sim, cal_id, med_id, ult_val, delta_mca, NOW()
+                   ult_sim, cal_id, med_id, ult_val, delta_mca, mv, NOW()
             FROM clasif
             ON CONFLICT (municipio_id, nodo_id) DO UPDATE SET
                 nivel = EXCLUDED.nivel,
@@ -125,6 +139,7 @@ def recalcular_niveles(db: Session, municipio_id: int) -> dict[str, int]:
                 medicion_id = EXCLUDED.medicion_id,
                 ultima_validacion = EXCLUDED.ultima_validacion,
                 delta_mca = EXCLUDED.delta_mca,
+                modelo_version_id = EXCLUDED.modelo_version_id,
                 actualizado_en = NOW()
         """),
         {"m": municipio_id, "dias_val": VENTANA_VALIDACION_DIAS, "horas_sim": VENTANA_SIMULACION_HORAS},

@@ -173,14 +173,16 @@ def _insertar(db: Session, fila: dict) -> int | None:
                 municipio_id, nodo_id, fecha_hora, presion_mca, tipo_captura,
                 instrumento_codigo, observaciones, operario_id, geom_captura,
                 distancia_nodo_m, lote_id, presion_simulada_mca, delta_mca,
-                error_porcentual, simulacion_timestamp, plan_visita_id
+                error_porcentual, simulacion_timestamp, plan_visita_id, modelo_version_id
             ) VALUES (
                 :municipio_id, :nodo_id, :fecha_hora, :presion_mca, :tipo_captura,
                 :instrumento_codigo, :observaciones, :operario_id,
                 CASE WHEN :lat IS NULL OR :lon IS NULL THEN NULL
                      ELSE ST_SetSRID(ST_MakePoint(CAST(:lon AS float8), CAST(:lat AS float8)), 4326) END,
                 :distancia_nodo_m, CAST(:lote_id AS uuid), :presion_simulada_mca, :delta_mca,
-                :error_porcentual, :simulacion_timestamp, :plan_visita_id
+                :error_porcentual, :simulacion_timestamp, :plan_visita_id,
+                -- F11: versión del modelo activa al comparar (N3 solo cuenta para esa versión)
+                (SELECT modelo_version_id FROM municipios WHERE id = :municipio_id)
             )
             ON CONFLICT DO NOTHING
             RETURNING id

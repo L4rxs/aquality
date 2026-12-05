@@ -379,3 +379,71 @@ class TestRevision0012:
             assert conn.execute(text("SELECT modelo_version_id FROM mediciones_campo")).scalar() == con.id
         assert migracion_almacen.migrar(eng)["modelos_adoptados"] == []
         eng.dispose()
+
+
+class TestConfianzaPorVersion:
+    """N2 y N3 solo cuentan para la versión activa: reemplazar el modelo los invalida."""
+
+    def test_reemplazo_invalida_n2_y_n3(self, almacen_aislado, db):
+        from api.services.confianza import recalcular_niveles
+
+        mid = db.execute(text("SELECT id FROM municipios WHERE codigo = :c"), {"c": RED}).scalar()
+        nodo = (
+            db.execute(text("SELECT id FROM nodos WHERE municipio_id = :m AND activo ORDER BY id LIMIT 2"), {"m": mid})
+            .scalars()
+            .all()
+        )
+        activo = ModelStore(db).activo(RED)
+        assert activo is not None and len(nodo) == 2
+        cal = db.execute(
+            text("""
+            INSERT INTO calibraciones (municipio_id, periodo_mes, periodo_ano, estado, aprobado_en, modelo_version_id)
+            VALUES (:m, 2, 2026, 'aprobado', NOW(), :v) RETURNING id
+        """),
+            {"m": mid, "v": activo.id},
+        ).scalar()
+        db.execute(
+            text("INSERT INTO nodos_ajustados (calibracion_id, nodo_id, factor_aplicado) VALUES (:c, :n, 1.1)"),
+            {"c": cal, "n": nodo[0]},
+        )
+        med = db.execute(
+            text("""
+            INSERT INTO mediciones_campo (municipio_id, nodo_id, fecha_hora, presion_mca, tipo_captura,
+                                          instrumento_codigo, presion_simulada_mca, delta_mca, modelo_version_id)
+            VALUES (:m, :n, NOW() - interval '1 hour', 20, 'manometro_puntual', 'MAN-F11', 19, 1, :v) RETURNING id
+        """),
+            {"m": mid, "n": nodo[1], "v": activo.id},
+        ).scalar()
+        db.commit()
+        try:
+            recalcular_niveles(db, mid)
+            niveles = dict(
+                db.execute(
+                    text("SELECT nodo_id, nivel FROM confianza_nodo WHERE municipio_id = :m AND nodo_id = ANY(:n)"),
+                    {"m": mid, "n": nodo},
+                ).all()
+            )
+            assert niveles == {nodo[0]: 2, nodo[1]: 3}
+            assert (
+                db.execute(
+                    text("SELECT modelo_version_id FROM confianza_nodo WHERE municipio_id = :m AND nodo_id = :n"),
+                    {"m": mid, "n": nodo[0]},
+                ).scalar()
+                == activo.id
+            )
+            # Se reemplaza el modelo: la calibración y la medición eran de otra versión
+            ModelStore(db).promover(RED, _variante(ModelStore(db).leer(activo.sha256), "conf"), origen="reemplazo")
+            db.commit()
+            recalcular_niveles(db, mid)
+            niveles = dict(
+                db.execute(
+                    text("SELECT nodo_id, nivel FROM confianza_nodo WHERE municipio_id = :m AND nodo_id = ANY(:n)"),
+                    {"m": mid, "n": nodo},
+                ).all()
+            )
+            assert all(n < 2 for n in niveles.values()), niveles
+        finally:
+            db.rollback()
+            db.execute(text("DELETE FROM mediciones_campo WHERE id = :i"), {"i": med})
+            db.execute(text("DELETE FROM calibraciones WHERE id = :c"), {"c": cal})
+            db.commit()

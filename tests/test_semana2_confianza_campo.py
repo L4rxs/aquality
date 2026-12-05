@@ -105,6 +105,17 @@ class TestNiveles:
             db.execute(text("UPDATE calibraciones SET estado='aprobado', aprobado_en=NOW() WHERE id=:c"), {"c": cal_id})
             db.commit()
             recalcular_niveles(db, cerete)
+            # F11: una aprobación que no produjo la versión activa del modelo no da N2
+            assert _nivel(db, cerete)[0] == 1
+            db.execute(
+                text("""
+                UPDATE calibraciones SET modelo_version_id = (SELECT modelo_version_id FROM municipios WHERE id = :m)
+                 WHERE id = :c
+            """),
+                {"c": cal_id, "m": cerete},
+            )
+            db.commit()
+            recalcular_niveles(db, cerete)
             assert tuple(_nivel(db, cerete)) == (2, "calibrado_facturacion")
         finally:
             db.execute(text("DELETE FROM calibraciones WHERE id=:c"), {"c": cal_id})
