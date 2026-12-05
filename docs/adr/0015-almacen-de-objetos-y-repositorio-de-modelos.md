@@ -48,6 +48,10 @@ necesita otra fuente.
   Las credenciales se definen en el entorno (`ALMACEN_S3_ACCESS_KEY/SECRET_KEY`); sin ellas el
   servicio no arranca, para no quedar abierto.
 
+  Con los valores por defecto SeaweedFS crea como mucho 8 volúmenes de 30 GB y cada colección
+  (bucket) reserva 7: el almacén se llenaría sin aprovechar el disco. El compose usa volúmenes
+  de 1 GB y tantos como quepan en el disco (`-master.volumeSizeLimitMB=1024 -volume.max=0`).
+
   Alternativas descartadas:
   - `minio/minio`: ya no se publica la imagen.
   - Compilar MinIO desde el código fuente: es una cadena de suministro propia que habría que
@@ -55,8 +59,9 @@ necesita otra fuente.
   - Imágenes de MinIO publicadas por terceros: no son una fuente confiable.
   - Garage: no implementa Object Lock.
 - **Repositorio de modelos** (`ModelStore`, revisión 0012):
-  - Cada versión es una fila de `modelos_version`: SHA-256, versión padre, origen, quién la
-    aprobó, calibración, métricas y fecha. Un disparador impide modificarla.
+  - Cada versión es una fila de `modelos_version`: número dentro de la red (1, 2, 3…), SHA-256,
+    versión padre, origen, quién la aprobó, calibración, métricas y fecha. Un disparador impide
+    modificarla. Los `red_activa.inp` anteriores a F11 quedan como la versión 1 de su red.
   - El archivo es un objeto **direccionado por contenido** (`modelos/<sha256>.inp`,
     inmutable). La versión activa es `municipios.modelo_version_id`.
   - **Promover** es una transacción:

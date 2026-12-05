@@ -1,7 +1,7 @@
 # Guía de respaldo y restauración — Aquality
 
-**Versión:** F26 (plan maestro post-piloto)
-**Última actualización:** 2026-12-04
+**Versión:** F11 (plan maestro post-piloto)
+**Última actualización:** 2026-12-05
 **Audiencia:** administradores del servidor
 **Scripts:** `scripts/respaldo.sh`, `scripts/restore.sh`, `scripts/prueba_restauracion.sh`
 
@@ -18,16 +18,17 @@ Un respaldo es **un solo archivo** `aquality_AAAAMMDDTHHMMSSZ.tar.age` (cifrado 
 | Archivo | Contenido |
 |---|---|
 | `db.dump` | `pg_dump -Fc` de la base completa: redes, nodos, simulaciones, calibraciones, auditorías, reportes, usuarios, `bitacora_accesos`, `tareas_async` y `alembic_version` (desde F9; antes, `migraciones_sql`) |
-| `archivos.tar.gz` | Volúmenes `epanet_modelos` (`red_activa.inp` aprobados), `epanet_calibrados` (candidatos y copias de aprobación), `epanet_auditoria` (`.inp` auditados, dictámenes PDF y, desde F27, `perfiles/` con el certificado de vigencia y la firma escaneada de cada ingeniero, y `firmados/` con los PDF firmados) y `reportes_pdf` |
-| `manifiesto.json` | Lo que la restauración debe reproducir: cada dictamen con su huella y el SHA-256 del PDF, cada reporte con su SHA-256, el SHA-256 de cada archivo, la revisión de Alembic (`alembic_version`, desde F9) y, en bases de antes de F9, los archivos SQL legados aplicados (`migraciones`), conteos por tabla y las tareas abiertas en ese momento |
-| `SHA256SUMS` | De los tres anteriores |
+| `almacen.tar.gz` | Desde F11: todos los objetos del **almacén de objetos** (SeaweedFS propio, S3 o Azure Blob, [ADR 0015](../adr/0015-almacen-de-objetos-y-repositorio-de-modelos.md)) con su índice (`almacen.json`: SHA-256 de cada objeto y si está bloqueado). Ahí viven desde F11 las versiones del modelo (`modelos/<sha256>.inp`), los dictámenes, los PDF firmados, los reportes, los perfiles profesionales y los candidatos de calibración |
+| `archivos.tar.gz` | Volúmenes `epanet_modelos` (`red_activa.inp` aprobados), `epanet_calibrados` (candidatos y copias de aprobación), `epanet_auditoria` (`.inp` auditados, dictámenes PDF y, desde F27, `perfiles/` con el certificado de vigencia y la firma escaneada de cada ingeniero, y `firmados/` con los PDF firmados) y `reportes_pdf`. Desde F11 solo tienen lo anterior a F11 (el `init` lo subió al almacén y los volúmenes quedan de solo lectura durante la transición) |
+| `manifiesto.json` | Lo que la restauración debe reproducir: cada dictamen con su huella y el SHA-256 del PDF, cada reporte con su SHA-256, el SHA-256 de cada archivo, la revisión de Alembic (`alembic_version`, desde F9) y, en bases de antes de F9, los archivos SQL legados aplicados (`migraciones`), conteos por tabla, las tareas abiertas en ese momento y, desde F11, `objetos` (SHA-256 y bloqueo de cada objeto del almacén) |
+| `SHA256SUMS` | De los anteriores |
 
 **No se respalda (decisión explícita):**
 
 | Qué | Por qué |
 |---|---|
 | **Redis** | Ver la sección 2. |
-| `calibration_tmp` | Archivos de trabajo de una calibración en curso; se regeneran. |
+| Carpetas de trabajo y caché local (`CALIBRACION_TRABAJO_DIR`, `ALMACEN_CACHE_DIR`) | Copias temporales dentro de cada contenedor; desde F11 no hay volumen `calibration_tmp`. La caché se vuelve a bajar del almacén y se comprueba por SHA-256. |
 | `ia_modelos` | Modelos de IA entrenados desde la base (perfil `ml`); se reentrenan. |
 | `celery_beat_data` | Estado del planificador; el *beat* lo recrea. |
 | `caddy_data`, `caddy_config` | Certificados; Caddy los vuelve a pedir a Let's Encrypt. |
@@ -38,7 +39,7 @@ Un respaldo es **un solo archivo** `aquality_AAAAMMDDTHHMMSSZ.tar.age` (cifrado 
 
 El orden es manifiesto → `pg_dump` → archivos. `pg_dump` toma una foto consistente de la base. Los dictámenes, reportes y `.inp` se escriben en el disco **antes** que su fila en la base, así que todo lo que la base del respaldo menciona ya existe cuando se copian los archivos. Un archivo creado entre el `pg_dump` y la copia queda en el respaldo sin fila en la base, y no hace daño.
 
-Caso límite: si se aprueba una calibración justo entre el `pg_dump` y la copia de archivos, el respaldo lleva el `red_activa.inp` nuevo con la base anterior a la aprobación. Por eso conviene programar el respaldo fuera del horario de trabajo (sección 4).
+Desde F11 el caso límite de antes (una calibración aprobada entre el `pg_dump` y la copia, que dejaba el `red_activa.inp` nuevo con la base anterior) ya no existe: cada versión del modelo es un objeto nuevo `modelos/<sha256>.inp` que nunca se reescribe, y la base del respaldo apunta a la versión que estaba activa. Un objeto subido después del `pg_dump` queda en el respaldo sin fila que lo mencione, y no hace daño. Igual conviene respaldar fuera del horario de trabajo (sección 4).
 
 ---
 
@@ -172,7 +173,12 @@ shred -u /dev/shm/aquality.key
 BASE_URL=https://$DOMAIN HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_produccion.sh
 ```
 
-**Números de auditoría y de reporte (comportamiento conocido).** La restauración devuelve las secuencias de la base al estado del respaldo: los dictámenes y reportes emitidos **después** del respaldo elegido se pierden, y sus números (`Dictamen auditoría N`, `dictamen_runN.pdf`, reporte N) se volverán a usar para documentos nuevos distintos. Antes de restaurar, anote los dictámenes y reportes emitidos desde la fecha del respaldo (`GET /api/v1/auditoria/proyectos`, historial de `/reportes`) y avise a quien los tenga: la huella SHA-256 del dictamen sigue distinguiéndolos. La corrección definitiva (identificador no secuencial y registro `restaurado_desde`) está planificada en F11.
+**Números de auditoría y de reporte (corregido en F11).** Los dictámenes y reportes emitidos **después** del respaldo elegido se pierden con la restauración (sus PDF siguen en el almacén, pero ninguna fila los menciona). Desde F11 sus números ya **no se reutilizan**:
+- el PDF, el nombre del archivo y la descarga llevan un identificador visible no secuencial (`AUD-…`, `REP-…`), no el número interno;
+- `restore.sh` anota antes las secuencias del servidor y, después de restaurar, las avanza por encima de lo que ya se había usado: el dictamen siguiente no repite un número entregado;
+- queda un evento `restaurado_desde` en `bitacora_accesos` con el nombre y la fecha del respaldo, el último número de dictamen y de reporte que había antes y las secuencias avanzadas.
+
+Antes de restaurar conviene igual anotar los dictámenes y reportes emitidos desde la fecha del respaldo y avisar a quien los tenga: se pierden. Los dictámenes anteriores a F11 conservan su número en el PDF ("Dictamen auditoría N").
 
 Un respaldo en disco se restaura igual, con la ruta del archivo (`/var/backups/aquality/aquality_…tar.age`; el `.sha256` debe estar al lado).
 
@@ -282,6 +288,18 @@ Desde F27 (revisiones `0008_cotejo_texto_literal` a `0011_aval_reglas`, [ADR 001
 - **Actualizar una instalación anterior a F27** (F8 o posterior): respaldo → código F27 → `up -d`; el `init` aplica 0006 → 0011. Los dictámenes y reportes emitidos antes **no tienen documento firmable**: siguen verificándose por su huella (la verificación pública dice `estado_firma: sin_documento_firmable`) y para firmarlos se vuelve a ejecutar la auditoría, que emite un dictamen nuevo "pendiente de firma". Ninguna regla queda avalada: los dictámenes nuevos dicen "REGLAS SIN AVAL PROFESIONAL" hasta que un ingeniero validado avale la versión vigente.
 - **Respaldo anterior a F27:** se restaura en una instalación F27 y el `init` lleva la base de 0005 a 0011, igual que arriba.
 
+### 5.9 Almacén de objetos y repositorio de modelos (desde F11)
+
+Desde F11 (revisión `0012_repositorio_modelos`, [ADR 0015](../adr/0015-almacen-de-objetos-y-repositorio-de-modelos.md)) los archivos viven en un **almacén de objetos** y no en volúmenes compartidos: los workers no montan nada y pueden correr en otros servidores. En el servidor propio es el servicio `almacen` (SeaweedFS, volumen `almacen_objetos`); en AWS o Azure, el bucket o contenedor que diga `ALMACEN_*` del `.env`.
+
+- **El respaldo lleva el almacén entero** (`almacen.tar.gz`), sea SeaweedFS, S3 o Azure: se exporta por la API del almacén desde el contenedor `api`, sin tocar el volumen. El manifiesto anota el SHA-256 y el bloqueo de cada objeto y la verificación los compara.
+- **Documentos firmados con bloqueo de objeto** (S3 Object Lock en modo COMPLIANCE, política bloqueada en Azure): nadie puede borrarlos ni reemplazarlos antes de que venza la retención (`ALMACEN_RETENCION_DIAS`, 3 650 días por defecto), **ni siquiera una restauración**. Al restaurar, un firmado que ya está en el almacén con el mismo contenido se deja como está; si estuviera bloqueado con **otro** contenido, `restore.sh` lo informa como conflicto y no lo reemplaza (no debería pasar: la clave lleva la huella de la firma). Lo que la restauración no puede borrar tampoco lo vuelve a "aparecer": los objetos posteriores al respaldo quedan en el almacén sin fila que los mencione.
+- **Retención:** fije `ALMACEN_RETENCION_DIAS` según lo que la entidad deba conservar por norma antes de subir el primer firmado; acortarla después no se puede (COMPLIANCE) y alargarla solo vale para los firmados nuevos. Un servidor de pruebas debe usar una retención corta.
+- **Credenciales:** `ALMACEN_S3_ACCESS_KEY`/`ALMACEN_S3_SECRET_KEY` van en el `.env` (con los demás secretos, fuera de los respaldos). Sin ellas el servicio `almacen` no arranca, para no quedar abierto sin autenticación.
+- **Actualizar una instalación de F27 a F11:** respaldo → código F11 → agregar `ALMACEN_S3_ACCESS_KEY` y `ALMACEN_S3_SECRET_KEY` al `.env` → `up -d`. El `init` aplica la 0012, crea el bucket con bloqueo de objetos y sube los volúmenes anteriores con la misma ruta relativa (`legado/modelos/…`, `auditoria/…`, `reportes/…`, `calibrados/…`); los `red_activa.inp` quedan como la **versión 1** de cada red con el mismo SHA-256, los PDF ya emitidos siguen verificando por su SHA-256 y los firmados quedan bloqueados. En los logs del `init`: "Bucket aquality creado con bloqueo de objetos", "Modelo de la red cerete: versión 1 (migracion, a9635766ca61…) activa" y "Almacén s3:…: 4 modelos adoptados; archivos {…, 'conflictos': 0}". La migración es idempotente: los arranques siguientes dicen `ya_estaban`.
+- **Respaldo anterior a F11:** se restaura con `restore.sh` en una instalación F11: repone los volúmenes anteriores (por el contenedor `init`, porque la API los monta en solo lectura) y el `init` los sube al almacén igual que en la actualización.
+- Un respaldo hecho con F11 **no** se restaura en una instalación anterior (revisión de Alembic desconocida).
+
 ---
 
 ## 6. Simulacro mensual (y en CI)
@@ -320,6 +338,9 @@ Este es el criterio "Hecho cuando" de F7: una restauración en un entorno limpio
 | `La base tiene tablas de Aquality pero no el esquema completo anterior a F9…` (logs del `init`) | Base a medio crear y sin registro: no se estampa a ciegas. Restaure un respaldo completo (5.4). |
 | `la verificación de la restauración falló` | Lea la lista: un archivo con otro SHA-256 o un dictamen que falta indica un respaldo dañado; use uno anterior. Las inconsistencias que ya existían en el servidor de origen (por ejemplo, un PDF borrado a mano) quedan en `problemas_origen` del manifiesto y no cuentan como fallo. |
 | `no se pudo borrar … (¿bloqueo de objeto vigente?)` | Normal con Object Lock: el objeto aún no cumple su retención. |
+| `CONFLICTO: … ya existe bloqueado con otro contenido` | Un objeto inmutable del respaldo no coincide con el que ya está bloqueado en el almacén. No se reemplaza (es lo que garantiza el bloqueo); revise de qué documento se trata antes de seguir. |
+| `Definir ALMACEN_S3_ACCESS_KEY y ALMACEN_S3_SECRET_KEY` (logs de `almacen`) | Faltan las credenciales del almacén en el `.env` (sección 5.9). |
+| `ALMACEN_TIPO=local no sirve en producción` (logs del `init`) | El almacén local es solo para desarrollo: use `s3` (SeaweedFS propio o AWS) o `azure`. |
 
 ---
 
@@ -343,7 +364,16 @@ Probado en F27 (cierre, bloque 5), sin las imágenes de producción (ver abajo):
 
 **No se corrió en F27:** la actualización y la restauración con el `docker-compose.prod.yml` y las imágenes de F8 y F27 construidas localmente (`restore.sh`, Caddy y humo). Lo que se probó es la migración de la base con datos y los archivos con el código de cada versión; el compose de producción con el código de F27 (volúmenes nuevos, humo, respaldo, simulacro y restauración en sitio) lo corre el CI.
 
-**Pendiente:** PostgreSQL gestionado real (Amazon RDS, Azure Flexible Server) con las tablas particionadas; un bucket S3 real, un MinIO real y Object Lock; un servidor nuevo con dominio real (sección 5.2); y el job de CI en GitHub, que solo corre en PR o en `main`.
+Probado en F11 con Docker real (imágenes de F27 y de F11 construidas localmente, mismo proyecto `aquality`, Caddy en 8443):
+- **instalación de F27** con volúmenes nuevos: humo (dictamen, reporte y plan de visita) y un reporte **firmado por un perfil ficticio** (nunca datos reales); respaldo con los scripts de F27;
+- **actualización en sitio a F11** con los mismos volúmenes: el `init` aplicó 0011 → 0012, creó el bucket con Object Lock y subió 11 archivos (1 bloqueado); las 4 redes quedaron en la versión 1 con el mismo SHA-256 del `red_activa.inp` del repositorio, el firmado conserva su SHA-256, está bloqueado y su verificación pública por Caddy responde `valido`; el dictamen y el reporte anteriores verifican igual;
+- **dos workers por cola sin ningún volumen** (`worker-auditoria`, `worker-sim-interactivo` y los demás escalados a 2, sin montajes): 8 auditorías APROBADAS y 8 simulaciones repartidas 4 y 4 entre las réplicas, sin fallos, y la API sirve el dictamen que generó un worker;
+- **respaldo de F11** (31 objetos, 5 bloqueados) y **restauración en sitio**: "verificada" (9 dictámenes, 1 reporte, 11 archivos, 31 objetos, verificación pública), evento `restaurado_desde` y humo verde;
+- **restauración del respaldo de F27 sobre la instalación F11**: el `init` vuelve a aplicar la 0012 y adopta los modelos (versión 1, mismo SHA-256), el firmado sigue bloqueado y verificable, y el dictamen siguiente tomó el número **11** (el respaldo llegaba hasta el 1 y el servidor ya había usado hasta el 10): no se reutilizó ningún número.
+
+Limitaciones de ese entorno: el proxy no deja bajar la imagen de Martin (`ghcr.io`), así que Martin corrió como un sustituto que responde 404 y el humo se corrió sin los pasos de teselas (el CI los corre); por el límite de descargas de Docker Hub, Grafana y Uptime Kuma también fueron sustitutos (no se respaldan). La etapa de compilación de la imagen `api` usó `python:3.14-trixie` en lugar de instalar gcc con apt (el proxy bloquea `deb.debian.org`); la imagen final es la misma `python:3.14-slim`.
+
+**Pendiente:** PostgreSQL gestionado real (Amazon RDS, Azure Flexible Server) con las tablas particionadas; un bucket S3 real de AWS con Object Lock y Azure Blob con la política de inmutabilidad bloqueada (Azurite no la implementa: ADR 0015); un almacén de muchos GB (la exportación y la importación del almacén pasan por la memoria del contenedor `api`); un servidor nuevo con dominio real (sección 5.2); y el job de CI en GitHub, que solo corre en PR o en `main`.
 
 ---
 
@@ -351,6 +381,7 @@ Probado en F27 (cierre, bloque 5), sin las imágenes de producción (ver abajo):
 
 | Fecha | Versión | Cambios |
 |---|---|---|
+| 2026-12-05 | F11 | Almacén de objetos en el respaldo (`almacen.tar.gz` y `objetos` en el manifiesto) y sección 5.9: bloqueo de los firmados, retención, credenciales, actualización desde F27 y respaldos anteriores. Los números de dictamen y de reporte ya no se reutilizan tras restaurar (identificador visible, avance de secuencias y evento `restaurado_desde`). Actualización desde F27, dos workers sin volumen y restauraciones probadas con Docker (sección 8). |
 | 2026-12-05 | F27 | Sección 5.8: perfiles profesionales, documentos firmados y aval de reglas en el respaldo (datos personales cifrados), dictámenes anteriores sin documento firmable; actualización desde F8 con datos y restauración de un respaldo anterior a F27 probadas a nivel de base y archivos (sección 8). |
 | 2026-12-05 | F27 (paso 0A) | Sección 5.6 corregida: Valkey en un volumen nuevo (`valkey_data`), porque Valkey 9 no lee el volumen de Redis 7.4, y aprovisionamiento de Grafana idempotente (`deleteDatasources`) para Grafana 12 sobre el volumen de Grafana 10. Probado con volúmenes reales de las versiones anteriores. |
 | 2026-12-04 | F8 | Tablas de series particionadas por mes: los respaldos no cambian; un respaldo anterior a F8 se restaura y el `init` convierte las tablas con sus datos (sección 5.7). |
