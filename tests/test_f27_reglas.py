@@ -216,3 +216,31 @@ class TestIncendioConVariosHidrantes:
         ctx = motor.Ctx(reglas, {}, {"poblacion": None})
         res = motor.esc_incendio(ctx, wn, wn, nodos, 6 * 3600, {j: 30.0 for j in nodos})
         assert res["estado"] == "omitido" and "población" in res["motivo"]
+
+
+class TestComprobaciones:
+    def test_valores_declarados(self, reglas):
+        datos = {"poblacion": 2900, "dotacion_neta": 150, "altitud_msnm": 15, "k1": 1.2, "k2": 1.6, "perdidas_pct": 30}
+        ctx = motor.Ctx(reglas, {}, datos)
+        res = motor.comprobaciones_declaradas(ctx)
+        assert res["dotacion_neta"]["limite"] == 140 and res["k2"]["limite"] == 1.6
+        excedidos = {h["regla_codigo"] for h in ctx.hallazgos}
+        assert excedidos == {"DOTACION_MAX_BAJA", "PERDIDAS_MAX"}
+        # Cifras sin cotejar (pendientes): observan, no rechazan
+        assert all(h["severidad"] == "advertencia" for h in ctx.hallazgos)
+
+    def test_sin_declarar_queda_sin_evaluar(self, reglas):
+        ctx = motor.Ctx(reglas, {}, {"poblacion": 2900, "dotacion_neta": 120})
+        motor.comprobaciones_declaradas(ctx)
+        assert "la altitud" in ctx.no_evaluadas["DOTACION_NETA"]
+        assert {"K1_MAX_HASTA_12500", "K2_MAX_HASTA_12500", "PERDIDAS_MAX"} <= set(ctx.no_evaluadas)
+
+    def test_lavado_es_observacion(self, reglas):
+        wn = _wn()
+        nodos = {j: j for j in wn.junction_name_list}
+        tubos = {p: p for p in wn.pipe_name_list}
+        exigente = {**reglas, "LAVADO_V_MIN": {**reglas["LAVADO_V_MIN"], "valor_min": 25.0}}
+        ctx = motor.Ctx(exigente, {}, {})
+        res = motor.comprobacion_lavado(ctx, wn, wn, nodos, tubos)
+        assert res["estado"] == "ejecutado" and res["sin_capacidad"]
+        assert all(h["severidad"] == "advertencia" and h["escenario"] == "lavado" for h in ctx.hallazgos)

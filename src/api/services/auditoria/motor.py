@@ -762,6 +762,132 @@ def esc_incendio(ctx: Ctx, wn, wn_proyecto, nodos: dict[str, str], t_qmh: int, p
     }
 
 
+# Comprobaciones de valores declarados por el proyecto (F27): (regla, campo, texto, unidad, selector)
+DECLARADOS = (
+    ("dotacion_neta", "dotacion_neta", "Dotación neta declarada", "L/hab·día", "altitud"),
+    ("k1", "k1", "Coeficiente K1 declarado", "", "poblacion"),
+    ("k2", "k2", "Coeficiente K2 declarado", "", "poblacion"),
+    ("perdidas", "perdidas_pct", "Pérdidas técnicas de diseño declaradas", "%", None),
+)
+# Puntos de lavado que se simulan como máximo (uno por simulación)
+MAX_PUNTOS_LAVADO = 30
+
+
+def comprobaciones_declaradas(ctx: Ctx) -> dict[str, Any]:
+    """Dotación (art. 43), K1/K2 (art. 47 par. 2) y pérdidas (art. 44) declaradas por el proyecto (F27).
+
+    Si el proyecto no declara el valor (o la altitud para la dotación), la regla
+    queda "no evaluada" con el motivo: nunca se supone un valor.
+    """
+    res: dict[str, Any] = {}
+    for parametro, campo, texto, unidad, selector in DECLARADOS:
+        valor = ctx.datos.get(campo)
+        if selector == "altitud":
+            altitud = ctx.datos.get("altitud_msnm")
+            regla = elegir_regla(ctx.reglas, parametro, "declarado", altitud=altitud)
+            falta = "la dotación neta" if valor is None else ("la altitud" if altitud is None else None)
+        elif selector == "poblacion":
+            regla = elegir_regla(ctx.reglas, parametro, "declarado", poblacion=ctx.datos.get("poblacion"))
+            falta = texto.lower().replace(" declarado", "") if valor is None else None
+        else:
+            regla = elegir_regla(ctx.reglas, parametro, "declarado")
+            falta = "las pérdidas técnicas de diseño" if valor is None else None
+        codigo = regla["codigo"] if regla else parametro.upper()
+        if falta or valor is None:
+            ctx.no_evaluada(codigo, f"El proyecto no declara {falta or texto.lower()}")
+            continue
+        if not regla or regla.get("valor_max") is None:
+            ctx.no_evaluada(codigo, "Sin regla aplicable con valor")
+            continue
+        ctx.evaluadas.add(codigo)
+        lim = float(regla["valor_max"])
+        valor = float(valor)
+        res[campo] = {"valor": valor, "limite": lim, "regla": codigo}
+        if valor > lim:
+            ctx.hallazgo(
+                "diseno",
+                regla,
+                _sev(regla),
+                "proyecto",
+                "-",
+                valor,
+                lim,
+                unidad or None,
+                None,
+                f"{texto} {valor:g}{(' ' + unidad) if unidad else ''} supera el máximo de {lim:g} "
+                f"({regla.get('articulo')})",
+            )
+    return res
+
+
+def comprobacion_lavado(ctx: Ctx, wn, wn_proyecto, nodos: dict[str, str], tubos: dict[str, str]) -> dict[str, Any]:
+    """¿Puede la red alcanzar 1,8 m/s para lavado (art. 92A, regla de operación; F27)?
+
+    En la hora de menor consumo se abre, uno a la vez, cada hidrante del proyecto
+    (o cada punta muerta si no declara hidrantes) con el caudal que da 1,8 m/s en
+    la tubería más grande que llega a él. Si la presión en ese punto queda
+    negativa, la red no puede entregar ese caudal: observación (no rechaza un
+    diseño). A lo sumo ``MAX_PUNTOS_LAVADO`` puntos; si hay más, se dice.
+    """
+    import math
+
+    regla = _regla(ctx.reglas, "LAVADO_V_MIN")
+    if not regla or regla.get("valor_min") is None:
+        ctx.no_evaluada("LAVADO_V_MIN", "Regla de lavado sin valor")
+        return {"estado": "omitido"}
+    v_lavado = float(regla["valor_min"])
+    hidrantes = [j for j in wn_proyecto.junction_name_list if es_hidrante(wn_proyecto.get_node(j))]
+    puntas = [j for j in wn_proyecto.junction_name_list if len(wn_proyecto.get_links_for_node(j)) == 1]
+    candidatos = hidrantes or puntas
+    if not candidatos:
+        ctx.no_evaluada("LAVADO_V_MIN", "El proyecto no tiene hidrantes ni puntas muertas donde lavar")
+        return {"estado": "omitido"}
+    puntos = sorted(candidatos)[:MAX_PUNTOS_LAVADO]
+    base = _correr(copy.deepcopy(wn), 24)
+    t_min = int(base.node["demand"][list(nodos.values())].sum(axis=1).idxmin())
+    ctx.evaluadas.add("LAVADO_V_MIN")
+    sin_capacidad = []
+    for punto in puntos:
+        tubos_punto = [
+            wn_proyecto.get_link(x)
+            for x in wn_proyecto.get_links_for_node(punto)
+            if wn_proyecto.get_link(x).link_type == "Pipe"
+        ]
+        if not tubos_punto:
+            continue
+        diametro = max(float(t.diameter) for t in tubos_punto)
+        q = v_lavado * math.pi * diametro**2 / 4  # m³/s
+        w = copy.deepcopy(wn)
+        w.get_node(nodos[punto]).add_demand(q, None, "lavado")
+        p = float(_correr(w, t_min / SEG).node["pressure"].iloc[-1][nodos[punto]])
+        if p < 0:
+            sin_capacidad.append(punto)
+            ctx.hallazgo(
+                "lavado",
+                regla,
+                _sev(regla),
+                "nodo",
+                punto,
+                p,
+                0.0,
+                "mca",
+                t_min / SEG,
+                f"Para lavar a {v_lavado:g} m/s la tubería de {diametro * 1000:.0f} mm de {punto} hacen falta "
+                f"{q * 1000:.1f} L/s; con ese caudal la presión queda en {p:.1f} mca (art. 92A, regla de operación)",
+            )
+    return {
+        "estado": "ejecutado",
+        "puntos": len(puntos),
+        "puntos_omitidos": max(0, len(candidatos) - len(puntos)),
+        "sin_capacidad": sin_capacidad,
+        "hora": t_min / SEG,
+        "criterio": (
+            f"{'Hidrantes' if hidrantes else 'Puntas muertas'} abiertos de uno en uno en la hora de menor consumo "
+            f"con el caudal de {v_lavado:g} m/s en su tubería más grande"
+        ),
+    }
+
+
 def malla_de_paso(ctx: Ctx, flujos_empalme: Any, empalmes: list[dict]) -> dict[str, Any] | None:
     """Advierte si el proyecto queda atravesado por caudal de la red pública (paso 0 de F26).
 
@@ -974,6 +1100,16 @@ def auditar(
             escenarios["incendio"] = {"estado": "error", "motivo": str(exc)[:300]}
     else:
         escenarios["incendio"] = {"estado": "omitido", "motivo": "QMH no se ejecutó"}
+    try:
+        escenarios["diseno_declarado"] = {"estado": "ejecutado", **comprobaciones_declaradas(ctx)}
+    except Exception as exc:
+        logger.warning("Auditoría: las comprobaciones declaradas fallaron", exc_info=True)
+        escenarios["diseno_declarado"] = {"estado": "error", "motivo": str(exc)[:300]}
+    try:
+        escenarios["lavado"] = comprobacion_lavado(ctx, wn, wn_p, nodos, tubos)
+    except Exception as exc:
+        logger.warning("Auditoría: la comprobación de lavado falló; queda como error en el dictamen", exc_info=True)
+        escenarios["lavado"] = {"estado": "error", "motivo": str(exc)[:300]}
     if tipo == "ampliacion":
         try:
             escenarios["empalme"] = esc_empalme(ctx, wn_e, wn, poblacion_existente, empalmes)

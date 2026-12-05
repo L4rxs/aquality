@@ -38,6 +38,8 @@ ESCENARIO_TXT = {
     "empalme": "Impacto de empalme",
     "topologia": "Saneamiento topológico",
     "diseno": "Criterios de diseño",
+    "diseno_declarado": "Valores de diseño declarados",
+    "lavado": "Capacidad de lavado (art. 92A)",
 }
 # Helvetica (WinAnsi) no tiene estos glifos: se normalizan para no imprimir cuadros vacíos.
 _REEMPLAZOS = {
@@ -251,7 +253,9 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
     # 4. Escenarios
     el.append(Paragraph("3. Resultados por escenario", h2))
     filas = [["Escenario", "Estado", "Resultado"]]
-    for k in ("estatico", "qmh", "eps72", "incendio", "empalme"):
+    for k in ("estatico", "qmh", "eps72", "incendio", "empalme", "diseno_declarado", "lavado"):
+        if k not in res["escenarios"] and k in ("diseno_declarado", "lavado"):
+            continue  # dictámenes anteriores a F27
         e = res["escenarios"].get(k, {})
         if k == "estatico":
             det = f"Presión estática máxima {_num(e.get('presion_max_mca'))} mca" + _tolerancia_txt(e)
@@ -280,6 +284,21 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
                         det += f" {extra}"
             else:
                 det = e.get("motivo", "")
+        elif k == "diseno_declarado":
+            partes = [
+                f"{c}: {_num(v.get('valor'))} (máx. {_num(v.get('limite'))}, {v.get('regla')})"
+                for c, v in e.items()
+                if isinstance(v, dict)
+            ]
+            det = "; ".join(partes) if partes else "El proyecto no declara dotación, K1, K2 ni pérdidas: sin evaluar."
+        elif k == "lavado":
+            det = (
+                f"{e.get('criterio')}: {e.get('puntos')} puntos, {len(e.get('sin_capacidad') or [])} sin capacidad"
+                + (f" ({e['puntos_omitidos']} puntos más sin simular)" if e.get("puntos_omitidos") else "")
+                + ". Regla de operación: produce observaciones, no rechaza."
+                if e.get("estado") == "ejecutado"
+                else e.get("motivo", "Sin evaluar")
+            )
         else:
             det = (
                 (

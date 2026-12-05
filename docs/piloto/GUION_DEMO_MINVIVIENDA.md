@@ -116,7 +116,7 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
    - el sistema de coordenadas se detecta solo: **EPSG:9377 (MAGNA-SIRGAS Origen Nacional)**;
    - la red se reproyecta a WGS84 y aparece sobre el mapa con sus vértices reales (el tramo T3 es curvo);
    - el diagnóstico topológico da **0 bloqueantes y 0 advertencias**: sin nudos huérfanos, componentes sin fuente, longitudes o diámetros inválidos ni cotas en cero.
-3. Escribir el nombre, **población de diseño 2 900 hab.** (define 10 mca por el Art. 61 y el caudal de incendio del Art. 70), **zona urbana**, **tipo de zona residencial unifamiliar** (diámetro mínimo y reglas de hidrantes), contratista e interventor. Los valores de diseño declarados (dotación, K1, K2, pérdidas) son opcionales. Pulsar **Crear proyecto de auditoría**.
+3. Escribir el nombre, **población de diseño 2 900 hab.** (define 10 mca por el Art. 61 y el caudal de incendio del Art. 70), **zona urbana**, **tipo de zona residencial unifamiliar** (diámetro mínimo y reglas de hidrantes), contratista e interventor. En **Valores de diseño declarados** escribir los del ejemplo: dotación neta 120 L/hab·día, altitud 15 m s. n. m., K1 1,3, K2 1,6 y pérdidas 20 % (sin ellos, esas comprobaciones quedan "no evaluadas"). Pulsar **Crear proyecto de auditoría**.
 4. Pulsar **Ejecutar auditoría normativa**. Corre en la cola Celery aislada `auditoria`, en unos segundos.
 5. Resultado esperado: **Aprobado**, con "0 incumplimientos · 0 advertencias · 0 reglas no evaluadas · 0 parámetros por confirmar", si el ingeniero confirmó las comprobaciones de valores declarados. Mientras estén pendientes, el veredicto es **Con observaciones** y la cuenta dice cuántos parámetros faltan por confirmar (8 al instalar F27). Los escenarios quedan así:
 
@@ -127,6 +127,8 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
    | Extendida 72 h | Ningún nodo sin servicio; edad del agua ≤ 72 h (criterios técnicos) | Ejecutado sin hallazgos |
    | Incendio | 5 L/s por hidrante y 1 hidrante a la vez con menos de 12 500 hab. (Art. 70); residual ≥ 10 mca (criterio técnico) | Ejecutado, residual mín. ≈ 18,6 mca |
    | Empalme | Caída ≤ 2 mca en usuarios existentes | No aplica (diseño nuevo) |
+   | Valores de diseño declarados | Dotación (Art. 43), K1 y K2 (Art. 47 par. 2), pérdidas (Art. 44) | Dentro de los máximos |
+   | Capacidad de lavado | La red puede alcanzar 1,8 m/s en cada hidrante (Art. 92A, regla de operación) | Ejecutado, sin puntos sin capacidad |
 
 6. Abrir **Reglas normativas** y mostrar que cada umbral tiene su **tipo de fuente** (normativa con artículo, o criterio técnico u operativo con su justificación), versión y estado. Solo una regla normativa puede rechazar; los criterios solo producen observaciones. Las reglas normativas indican si su cifra ya se cotejó con el texto literal de la norma. Los editan solo los roles admin e ingeniero, y cada cambio sube la versión.
 7. Pulsar **Descargar dictamen técnico (PDF)** y recorrerlo:

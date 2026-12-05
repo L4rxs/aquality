@@ -280,9 +280,9 @@ class TestIngesta:
 
 class TestDictamenConReglaPendiente:  # F26; en F27 las pendientes son las comprobaciones declaradas
     def test_ejemplo_limpio_con_observaciones_solo_por_la_regla_pendiente(self, client, admin_token, auditoria_aislada):
-        from fixtures.ejemplos_demo import POBLACION_DEMO
+        from fixtures.ejemplos_demo import DATOS_DEMO, POBLACION_DEMO
 
-        r = _crear(client, admin_token, EJEMPLO.read_bytes(), poblacion_diseno=str(POBLACION_DEMO))
+        r = _crear(client, admin_token, EJEMPLO.read_bytes(), poblacion_diseno=str(POBLACION_DEMO), **DATOS_DEMO)
         assert r.status_code == 201, r.text
         res = _auditar(client, admin_token, r.json()["id"])
         assert res["veredicto"] == "APROBADO_CON_OBSERVACIONES"

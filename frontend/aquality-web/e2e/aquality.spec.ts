@@ -168,6 +168,10 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     // F27: zona y tipo de zona (diámetro mínimo y reglas de hidrantes)
     await page.selectOption("#aud-zona", "urbana");
     await page.selectOption("#aud-tipo-zona", "residencial_unifamiliar");
+    // Valores de diseño declarados del ejemplo (los mismos de tests/fixtures/ejemplos_demo.py)
+    await page.getByText("Valores de diseño declarados (opcionales)").click();
+    for (const [campo, valor] of [["dotacion_neta", "120"], ["altitud_msnm", "15"], ["k1", "1.3"], ["k2", "1.6"], ["perdidas_pct", "20"]])
+      await page.fill(`#aud-${campo}`, valor);
     await page.getByRole("button", { name: "Crear proyecto de auditoría" }).click();
     await expect(page.getByTestId("proyecto-auditoria")).toContainText(nombre);
 

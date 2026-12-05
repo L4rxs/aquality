@@ -557,7 +557,8 @@ class TestEjemplosDemo:
         assert res["hallazgos"] == [] and res["resumen"]["reglas_no_evaluadas"] == {}
         assert res["resumen"]["reglas_pendientes"] == []
         esc = res["escenarios"]
-        assert set(esc) == {"estatico", "qmh", "eps72", "incendio", "empalme"}
+        assert set(esc) == {"estatico", "qmh", "eps72", "incendio", "empalme", "diseno_declarado", "lavado"}
+        assert esc["lavado"]["estado"] == "ejecutado" and esc["lavado"]["sin_capacidad"] == []
         assert all(esc[k]["estado"] == "ejecutado" for k in ("estatico", "qmh", "eps72", "incendio"))
         assert esc["empalme"]["estado"] == "no_aplica"
         assert esc["incendio"]["caudal_incendio_lps"] == 5 and esc["incendio"]["presion_residual_min_mca"] >= 10
