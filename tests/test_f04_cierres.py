@@ -295,6 +295,10 @@ class TestEndpoint:
         assert res["aislamiento"]["modo"] == "solo_tuberia"
         assert [e["id"] for e in res["aislamiento"]["elementos_cerrados"]] == [TUBO_PUENTE_V9]
         assert res["usuarios_afectados"] is None and "Sin datos" in res["nota_usuarios"]
+        # Paso 0A de F27: la zona de cierre (envolvente del segmento aislado) para el mapa
+        zona = res["zona_cierre"]
+        assert zona["geometria"]["type"] == "Polygon" and zona["tuberias_con_geometria"] == 1
+        assert res["simulacion"]["base_reutilizada"] in (True, False)
         with SessionLocal() as s:
             fila = s.execute(
                 text("SELECT tipo_tarea, nombre_tarea, intentos FROM tareas_async WHERE id = :i"),

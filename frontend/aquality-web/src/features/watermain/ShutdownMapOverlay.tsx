@@ -12,6 +12,33 @@ const SRC = "cierre-fuente";
 // Tubería, elementos y caídas en "resultados" (encima de la red); ■/▲ en
 // "símbolos", siempre encima de todo lo anterior (ver lib/maplibre/capas.ts).
 const CAPAS: CapaEnGrupo[] = [
+  // Zona de cierre (paso 0A de F27), doble codificación de DESIGN.md: con nodos sin
+  // servicio, bloque relleno rojo y contorno continuo (■); si no, solo contorno
+  // ámbar discontinuo (▲). Debajo de la tubería y de los símbolos.
+  {
+    grupo: "resultados",
+    spec: {
+      id: "cierre-zona-relleno", type: "fill", source: SRC,
+      filter: ["all", ["==", ["get", "rol"], "zona"], ["==", ["get", "nivel"], "alarma"]],
+      paint: { "fill-color": MAP_COLORS.alarm, "fill-opacity": 0.16 },
+    },
+  },
+  {
+    grupo: "resultados",
+    spec: {
+      id: "cierre-zona-alarma", type: "line", source: SRC,
+      filter: ["all", ["==", ["get", "rol"], "zona"], ["==", ["get", "nivel"], "alarma"]],
+      paint: { "line-color": MAP_COLORS.alarm, "line-width": 2.5 },
+    },
+  },
+  {
+    grupo: "resultados",
+    spec: {
+      id: "cierre-zona-advertencia", type: "line", source: SRC,
+      filter: ["all", ["==", ["get", "rol"], "zona"], ["==", ["get", "nivel"], "advertencia"]],
+      paint: { "line-color": MAP_COLORS.warning, "line-width": 2.5, "line-dasharray": [2, 1.5] },
+    },
+  },
   {
     grupo: "resultados",
     spec: {
@@ -66,7 +93,9 @@ type Props = {
 };
 
 /**
- * Impacto del cierre en el mapa (DESIGN.md): la tubería y los elementos que se
+ * Impacto del cierre en el mapa (DESIGN.md): la zona de cierre (envolvente del
+ * segmento aislado: ■ relleno rojo si deja nodos sin servicio, ▲ contorno ámbar
+ * discontinuo si no), la tubería y los elementos que se
  * cierran en gris claro de selección; nodos sin servicio con ■ rojo, bajo el
  * mínimo con ▲ ámbar y con caída como punto neutro. Lo que no cambia no se
  * dibuja encima del mapa base de la red.
@@ -82,6 +111,11 @@ export default function ShutdownMapOverlay({ selectedPipeId, resultado, tuberias
     const g = geomTubo.get(selectedPipeId);
     if (g) features.push({ type: "Feature", geometry: g, properties: { rol: "tubo", id: selectedPipeId } });
     if (resultado) {
+      const zona = resultado.zona_cierre?.geometria;
+      if (zona) {
+        const nivel = resultado.resumen.por_estado.sin_servicio > 0 ? "alarma" : "advertencia";
+        features.push({ type: "Feature", geometry: zona, properties: { rol: "zona", nivel } });
+      }
       const pos = new Map(resultado.nodos.map((n) => [n.id, n]));
       for (const e of resultado.aislamiento.elementos_cerrados) {
         if (e.tipo === "tuberia") {

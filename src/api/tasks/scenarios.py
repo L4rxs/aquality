@@ -41,6 +41,8 @@ logger = logging.getLogger(__name__)
 INP_DIR = os.getenv("INP_DIR_DOCKER", os.getenv("INP_DIR", "/app/epanet/modelos"))
 if ":" in INP_DIR:
     INP_DIR = "/app/epanet/modelos"
+# Margen de la zona de cierre alrededor de las tuberías del segmento aislado (m; paso 0A de F27)
+MARGEN_ZONA_CIERRE_M = 15.0
 
 
 # ─── Punto de entrada Celery ─────────────────────────────────────────────────
@@ -509,6 +511,25 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
                 """),
                     {"mun": red_id},
                 ).mappings()
+            }
+            # Paso 0A de F27: zona de cierre = envolvente convexa de las tuberías del
+            # segmento aislado, con un margen de 15 m (una sola tubería da una franja).
+            tuberias_segmento = resultado["aislamiento"]["segmento"]["tuberias"]
+            zona = db.execute(
+                text("""
+                SELECT ST_AsGeoJSON(ST_Buffer(ST_ConvexHull(ST_Collect(geom))::geography, :margen)::geometry, 6),
+                       count(*)
+                  FROM tuberias WHERE municipio_id = :mun AND id = ANY(:ids) AND geom IS NOT NULL
+            """),
+                {"mun": red_id, "ids": tuberias_segmento, "margen": MARGEN_ZONA_CIERRE_M},
+            ).one()
+            resultado["zona_cierre"] = {
+                "geometria": json.loads(zona[0]) if zona[0] else None,
+                "tuberias_con_geometria": int(zona[1]),
+                "tuberias_segmento": len(tuberias_segmento),
+                "criterio": (
+                    f"Envolvente convexa de las tuberías del segmento aislado, con {MARGEN_ZONA_CIERRE_M:.0f} m de margen"
+                ),
             }
             sin_ubicacion = 0
             for n in resultado["nodos"]:

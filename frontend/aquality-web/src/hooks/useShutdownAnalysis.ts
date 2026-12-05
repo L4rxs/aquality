@@ -70,6 +70,13 @@ export type ResultadoCierre = {
     fuentes_alcanzables_sin_valvula: string[];
     mensaje: string;
   };
+  /** Paso 0A de F27: envolvente de las tuberías del segmento aislado (null sin geometría). */
+  zona_cierre?: {
+    geometria: GeoJSON.Polygon | GeoJSON.MultiPolygon | null;
+    tuberias_con_geometria: number;
+    tuberias_segmento: number;
+    criterio: string;
+  };
   presion_minima_mca: number | null;
   regla_presion_minima: { valor: number | null; regla: string | null; nota: string };
   /** Caída de CAIDA_CRITICA_OPERACION (audit_rules) o null sin valor */
@@ -87,7 +94,16 @@ export type ResultadoCierre = {
     caida_promedio_afectados_mca: number | null;
     nodos_con_caida: number;
   };
-  simulacion: { motor: string; modelo_demanda: string; duracion_h: number; pasos: number };
+  simulacion: {
+    motor: string;
+    modelo_demanda: string;
+    duracion_h: number;
+    pasos: number;
+    /** Paso 0A de F27: el cierre solo simula presiones del primer día y reutiliza la base. */
+    calidad_omitida?: string | null;
+    duracion_modelo_h?: number | null;
+    base_reutilizada?: boolean;
+  };
   nodos: NodoCierre[];
   nodos_sin_ubicacion: number;
   usuarios_afectados: number | null;

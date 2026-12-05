@@ -143,6 +143,9 @@ export default function ShutdownResults({
       <p className="text-fg-muted" data-testid="cierre-cobertura">
         {fmtInt(resumen.total_nodos)} de {fmtInt(resumen.nodos_en_modelo)} nodos analizados · {resultado.simulacion.motor},{" "}
         {fmtNum(resultado.simulacion.duracion_h, 0)} h · {fmtNum(resultado.duracion_s, 1)} s
+        {resultado.simulacion.duracion_modelo_h ? ` · primeras ${fmtNum(resultado.simulacion.duracion_h, 0)} h de ${fmtNum(resultado.simulacion.duracion_modelo_h, 0)}` : ""}
+        {resultado.simulacion.calidad_omitida ? " · solo presiones (sin calidad)" : ""}
+        {resultado.simulacion.base_reutilizada ? " · simulación base reutilizada" : ""}
       </p>
 
       {/* Qué se cerró en realidad */}
@@ -157,6 +160,20 @@ export default function ShutdownResults({
         )}
         <span className="text-fg">{aislamiento.mensaje}</span>
       </div>
+
+      {/* Zona de cierre en el mapa (paso 0A de F27) */}
+      <p className="text-fg-muted" data-testid="cierre-zona">
+        {resultado.zona_cierre?.geometria ? (
+          resumen.por_estado.sin_servicio > 0 ? (
+            <><span className="font-bold text-status-alarm">■ Zona de cierre</span> (relleno rojo): deja nodos sin servicio. </>
+          ) : (
+            <><span className="font-bold text-status-warning">▲ Zona de cierre</span> (contorno ámbar discontinuo). </>
+          )
+        ) : (
+          <>Zona de cierre: sin datos (las tuberías del segmento no tienen geometría). </>
+        )}
+        {resultado.zona_cierre?.criterio}
+      </p>
 
       {/* Métricas */}
       <div className="grid grid-cols-3 gap-2">
