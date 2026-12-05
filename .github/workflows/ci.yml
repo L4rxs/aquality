@@ -292,9 +292,21 @@ jobs:
           docker compose config --quiet
           docker compose -f docker-compose.prod.yml config --quiet
 
+      # F11: con boto3/Azure en api y worker-ml y la imagen de SeaweedFS, las
+      # imágenes y su caché de construcción ya no caben junto a lo preinstalado
+      # en el runner ("No space left on device" al levantar el compose).
+      - name: Liberar espacio en el runner
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af >/dev/null
+          df -h /
+
       - name: Construir imágenes (api, worker-ml, frontend)
         run: |
           docker compose -f docker-compose.prod.yml --profile ml build
+          docker builder prune -af >/dev/null
+          df -h /
           size=$(docker image inspect "aquality/api:ci-${GITHUB_SHA::7}" --format '{{.Size}}')
           echo "Imagen api: $((size / 1024 / 1024)) MB"
           [ "$size" -lt 1000000000 ] || { echo "❌ la imagen api supera 1 GB"; exit 1; }
