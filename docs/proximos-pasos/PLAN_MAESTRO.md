@@ -170,7 +170,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F25 | Importación universal de modelos `.inp` (cualquier red de cualquier ciudad) | F10b | hecha | `fase/F25-importacion-universal` | `877a2cf` |
 | F11 | Repositorio de modelos y almacenamiento de objetos | F25 | hecha | `fase/F11-repositorio-modelos` | `d09247b` (CI: `d6da84a`; almacén `bda1be6`, ModelStore `4613a11`, respaldo `50f9a48`, N2 `a79124b`, despliegue `81971ca`, descargas y medición `f944e65`, número por red `d5cfd61`) |
 | F12 | Preparación de visitas de campo desde la oficina | F4 | hecha | `fase/F12-visitas-campo` | `0bdee50` |
-| F13 | Renombre `municipio` → `red`, organizaciones y RLS | F9, F10b | pendiente | | |
+| F27b | Correcciones de la verificación de F27 + F11 en el PC (auditoría de proyectos acoplados, gestión de usuarios y aval) | F11 | pendiente | | |
+| F13 | Renombre `municipio` → `red`, organizaciones y RLS | F9, F10b, F27b | pendiente | | |
 | F14 | Pronóstico de demanda liviano | F5 | pendiente | | |
 | F15 | Detección de fugas por residuo y caudal nocturno | F14 + telemetría real | pendiente | | |
 | F16 | Calibración de rugosidad por grupos | F6, F11 | pendiente | | |
@@ -191,7 +192,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1 | F1 → F2 → F3 → F7 | Producción segura |
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
-| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → F27 ✅ → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 ✅ → **F13** | Base de datos, orden, importación universal, versiones y escala |
+| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → F27 ✅ → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 ✅ → **F27b** → F13 | Base de datos, orden, importación universal, versiones y escala |
 | 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
 | 3.6 | Verificación en el PC con capturas → **M2: integración en `main`** (PR normal que fusiona el usuario) | Estado presentable y funcional en `main`; desde aquí, cada fase entra a `main` por PR |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
@@ -689,6 +690,77 @@ Dependabot o Renovate (en F23) mantiene esto al día después.
 
 **Hecho cuando:** un plan de 15 puntos se crea, se imprime y se cierra con sus lecturas, y el resumen de confianza refleja los nodos en N3.
 
+### F27b. Correcciones de la verificación de F27 + F11 en el PC
+**Por qué:** la verificación en el PC del usuario (5-dic-2026, registrada en la sección 5) confirmó la firma, el almacén, la actualización F8 → F11, el cierre en menos de 20 s y la importación en 75 s, pero encontró que **la auditoría de proyectos acoplados a una red existente, la función central de la demo, falla o rechaza diseños correctos**:
+- ningún proyecto real se puede acoplar, porque todos llevan válvulas en los empalmes;
+- las 5 variantes de Altos de las Acacias (auditadas con copias sin válvulas) salieron RECHAZADAS, y 3 de ellas solo por defectos de la plataforma.
+
+Va **antes de F13** para corregir el motor de auditoría antes del gran renombre, y porque es imprescindible para la demo.
+
+**Alcance, en orden de prioridad:**
+
+1. **Auditoría de proyectos acoplados (prioridad 1, todos ALTA):**
+   - **D-F11-6 — válvulas en el acople** (`src/api/services/auditoria/motor.py:264` solo admite tuberías):
+     - admitir válvulas (TCV, PRV, PSV, FCV, GPV y de corte) con su estado, ajuste y pérdida;
+     - si un tipo de elemento no se pudiera acoplar, detectarlo en el informe previo al subir el proyecto, antes de crear el proyecto y confirmar empalmes, nunca al ejecutar la auditoría;
+     - prueba con un proyecto que tenga válvulas abiertas y cerradas en los empalmes.
+   - **D-F11-7 — art. 71 mal aplicado:**
+     - el texto literal (`docs/normativa/RES_0330_2017_texto_literal.md:294`) dice "La distancia máxima **entre hidrantes** debe ser de 300 m para zonas residenciales";
+     - la plataforma rechaza por "a 174 m de un hidrante, máximo 150 m";
+     - la regla normativa comprueba la **separación entre hidrantes** (≤ 300 m por la red, solo en zona residencial; en otras zonas, el valor que fije el cuerpo de bomberos o el prestador, configurable);
+     - una cobertura de 150 m, si se conserva, es `criterio_tecnico` (advertencia, nunca rechazo) y se declara como interpretación en el dictamen.
+   - **D-F11-8 — doble conteo de la demanda al acoplar:**
+     - la plataforma suma la demanda del proyecto sin descontar la de la zona que ya existe en la red base;
+     - eso produce caídas falsas en usuarios existentes (15,03 → 14,84 mca en Z1; 15,24 → 14,91 mca en Z4 con refuerzo);
+     - detectar o permitir declarar la demanda existente que el proyecto reemplaza (por ejemplo, los nudos de la red base dentro del polígono del proyecto o en los empalmes), mostrarla en el informe previo y pedir confirmación al usuario.
+   - **D-F11-9 — tolerancias del art. 61 con usuarios existentes:**
+     - aplicar las tolerancias por área (hasta el 10 % del área con ≥ 12 mca y hasta el 5 % con ≥ 10 mca, con la medida de área ya declarada en F27) también al impacto sobre usuarios existentes;
+     - el dictamen explica el cálculo del área afectada.
+   - **D-F11-10 — falsos positivos en nudos de empalme:** un nudo detrás de un empalme cerrado por diseño (sin servicio a propósito) no es un incumplimiento; se excluye o se marca como tal.
+   - **Prueba de aceptación:** un caso sintético de corpus (no los archivos del usuario, que derivan de OSM) que reproduzca las cinco situaciones de Altos de las Acacias, con estos veredictos esperados:
+     - diseño Z1 → aprobado;
+     - Z1 con errores (diámetro de 50 mm y hidrante a 336 m) → rechazado por los arts. 63 y 71;
+     - Z1 con refuerzo → aprobado;
+     - Z4 hipotética con el proyecto a unos 4 mca → rechazado por el art. 61;
+     - Z4 con refuerzo → aprobado.
+2. **Usuarios, perfiles y aval (prioridad 2, MEDIA):**
+   - **D-F11-11:** crear usuarios desde la plataforma (admin), con rol y contraseña inicial que se cambia al primer ingreso; hoy solo se puede por SQL (`GUION_DEMO_MINVIVIENDA.md:30-33`);
+   - **D-F11-13:** desactivar y reactivar usuarios y perfiles profesionales desde la interfaz, conservando documentos firmados y bitácora;
+   - **D-F11-12:** revocar el aval del conjunto de reglas (admin o el propio ingeniero), con motivo y bitácora. Desde la revocación, los dictámenes nuevos vuelven a decir "reglas sin aval profesional"; los firmados no cambian. Un perfil desactivado o con matrícula vencida deja de avalar los dictámenes nuevos;
+   - la bitácora registra el intento de validarse a sí mismo y el motivo de cada firma fallida;
+   - el reporte firmado dice "reporte", no "dictamen";
+   - `/firma` muestra el identificador visible (`AUD-…`, `REP-…`), no el número secuencial.
+3. **Despliegue, importación y rendimiento (prioridad 3):**
+   - **G1 (MEDIA):** el compose de producción monta `grafana_data` (Grafana 10) en lugar de `grafana12_data` (`docker-compose.prod.yml:511` y `:561`; guía 5.9, `GUIA_BACKUP_RESTORE.md:299`), así que seguir la guía migra el volumen viejo; corregir compose y guía;
+   - **D-F11-1 (MEDIA):** el informe previo cuenta 27 sectores en vez de 5, porque mezcla las etiquetas de sector de `[TAGS]` con las de sensores, tanques y la PTAP; detectar solo las de sector o dejar elegir cuáles son sectores;
+   - **D-F11-3 (MEDIA):** la segunda vez, el cierre tarda lo mismo que en frío en el worker (13,2 y 13,3 s); no reutiliza la simulación base en una red recién importada;
+   - **D-F11-2 (MEDIA):** pico de memoria al terminar una importación: la banda de confianza (unos 421 MB, 192 s) coincide con el dibujo de la red nueva; retrasarla o limitar su concurrencia y memoria;
+   - workers con `--max-tasks-per-child` o un límite de memoria (retienen memoria: worker-auditoria 283 → 439 MB, worker-sim-interactivo 286 → 366 MB);
+   - **BAJA:**
+     - `restore.sh` avisa si hay poca memoria libre y la guía dice cuánta pide;
+     - la vista previa de `restore.sh` lista solo los volúmenes que reemplaza;
+     - la guía cubre el salto directo F8 → F11 y recuerda `COMPOSE_PROJECT_NAME` en `build` y `up -d`;
+     - el `init` no se vuelve a ejecutar en cada arranque;
+     - la guía o el ADR 0015 explican cómo revisar el almacén;
+     - el nombre de la red no se corta a 100 caracteres sin avisar;
+     - una cota 0 en todos los nudos se señala con claridad;
+     - confirmar si en `/watermain` no se ven las tuberías de la red y corregirlo.
+
+**Queda para otras fases:**
+- D-F11-4 (dos redes con el mismo nombre visible) → F13 (alta de redes sin colisiones);
+- D-F11-5 (memoria del mapa al acercar con 5.000 nodos, ALTA) → F24a y F23;
+- objetos huérfanos en el almacén tras restaurar → F20 (conciliación);
+- requisitos mínimos de hardware con la tabla de RAM por servicio → F20;
+- la base de datos sigue llamándose `bluemetrics` en instalaciones antiguas → F20.
+
+**Hecho cuando:**
+- un proyecto con válvulas en los empalmes se acopla y se audita;
+- el caso sintético de las cinco variantes da los veredictos esperados;
+- un admin crea, desactiva y reactiva usuarios desde la interfaz;
+- un aval se revoca con motivo;
+- el compose y la guía usan `grafana12_data`;
+- CI en verde.
+
 ### F13. Renombre `municipio` → `red`, organizaciones y RLS
 **Por qué:**
 - `municipio_id` no representa un cliente: un municipio puede tener varias redes y un operador varios municipios;
@@ -1003,6 +1075,20 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### Verificación de F27 + F11 en el PC del usuario — 5-dic-2026 — `fase/F11-repositorio-modelos` — `d6b4538`
+Windows + WSL2 (3,8 GB visibles) + Docker Desktop, con el mapa base real de CARTO, sobre la instalación existente `aquality-f12` (código de F8, Alembic `0005`). Informe completo en el PC: `~/aquality-verificacion/INFORME.md`.
+- **OK:**
+  - actualización en sitio F8 → F11 (`0005` → `0012`, unos 2 s), con respaldo previo verificado, conteos iguales, humo 14/14, las 5 redes en la versión 1 con el mismo SHA-256, los dictámenes antiguos verificándose (ahora `AUD-…`/`REP-…`) y los workers montando solo `ia_modelos`;
+  - importación de `cerete_demo_v10`: informe previo de 39,6 s sin cortes y con progreso; total 75 s (unos 240 s en F8); casilla de demostración propuesta; la red aparece sin reiniciar Martin; se creó como red nueva sin reemplazar nada;
+  - cierre de P00001: 15,4 s en frío y 10,9 s la segunda vez (84 s en F8), con el polígono de la zona;
+  - `/mapa`: carga en 9,7 s, heap 23,8 MB, Chromium 399 → 583 MB; reabrir `/auditoria`: 2,0–3,9 s;
+  - firma completa con datos ficticios: no hay autovalidación; la contraseña equivocada no lleva al login; el PDF tiene la huella correcta, el QR con verificación pública, el texto de responsabilidad y el aviso "sin aval"; modificar da 409; anular y reemplazar funciona; el aval quita el aviso; el reporte semanal también se firmó;
+  - almacén SeaweedFS: el firmado en COMPLIANCE, el borrado y el acortamiento de la retención rechazados, respaldo con `almacen.tar.gz` (46 objetos, 8 bloqueados), restauración en sitio en 3 min 13 s, sin reutilizar números (el siguiente dictamen fue el 16) y con `restaurado_desde`.
+- **Defectos:** todos están en el alcance de **F27b** (sección 3), salvo los que esa sección envía a F13, F20, F23 y F24a. Los cuatro ALTA de la auditoría de proyectos acoplados son la prioridad 1.
+- **Altos de las Acacias** (copias sin válvulas; art. 64 "no evaluable"): las cinco variantes salieron RECHAZADAS. Tras corregir D-F11-7 a D-F11-10 se espera: diseño Z1 viable, Z1 con errores rechazada, Z1 con refuerzo viable, Z4 hipotética rechazada y Z4 con refuerzo viable. Volver a auditar los **originales con válvulas** en la siguiente verificación en el PC.
+- **RAM:** con la pila completa quedan unos 750 MB libres en WSL (3,8 GB); hubo que parar Grafana, Uptime Kuma y worker-sim para medir. La tabla por servicio está en el informe del PC (dato para F20).
+- **Estado del PC:** volúmenes viejos de PG 15, Redis y Grafana 10 borrados; imágenes de F8 y respaldo `aquality_20261205T214930Z` conservados para volver atrás; la pila se levanta con el override `~/aquality-verificacion/f11/compose.f11-grafana12.yml` hasta que F27b corrija G1; cuenta del ingeniero de prueba desactivada (su aval sigue vigente en esa instalación hasta que cambie la versión de las reglas).
 
 ### F11 — 5-dic-2026 — `fase/F11-repositorio-modelos` — `d09247b`
 - **Hecho (desde `9465013` de F27, sin reutilizar otras ramas; un commit por bloque, en el orden pedido):**
