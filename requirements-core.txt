@@ -41,6 +41,12 @@ celery[redis]>=5.7.0,<5.8
 flower>=2.2.0,<2.3
 redis>=6.4,<9
 
+# Almacén de objetos (F11, ADR 0015): API de S3 (SeaweedFS propio o Amazon S3) y
+# Azure Blob Storage; se elige con ALMACEN_TIPO sin tocar código.
+boto3>=1.44,<2
+azure-storage-blob>=12.31,<13
+azure-identity>=1.27,<2
+
 # Seguridad (JWT y hashing). bcrypt>=5 rechaza contraseñas de más de 72 bytes:
 # api.core.security las trunca antes, como hacía passlib.
 PyJWT>=2.15.1,<3

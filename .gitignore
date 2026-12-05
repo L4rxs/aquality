@@ -52,6 +52,7 @@ dist/
 build/
 # Semana 3: proyectos y dictámenes de auditoría (datos, no código)
 epanet/auditoria/
+epanet/almacen/
 
 # Subdominios administrativos de Caddy (configuración local de cada instalación)
 caddy/admin/*.caddy
