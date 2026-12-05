@@ -133,7 +133,8 @@ class TestTareaFusion:
             INSERT INTO telemetria_raw (municipio_id, nodo_id, timestamp, tipo_sensor, valor, calidad_dato)
             VALUES (:m, :n, :t, 'presion', 30.0, 'valido')
         """),
-            {"m": cerete, "n": NODO, "t": ahora - timedelta(minutes=1)},
+            # Dentro de la misma hora aunque la prueba corra en el primer minuto
+            {"m": cerete, "n": NODO, "t": max(hora, ahora - timedelta(minutes=1))},
         )
         db.commit()
 
