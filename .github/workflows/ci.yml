@@ -127,6 +127,8 @@ jobs:
       # Lock, el mismo del compose, fijado por digest) y Azurite (Azure Blob; no
       # implementa la inmutabilidad: se prueba que el almacén falla cerrado).
       # Credenciales aleatorias de esta ejecución, nunca en el repositorio.
+      # Cada bucket de prueba es una colección con sus propios volúmenes: con los
+      # valores por defecto (8 volúmenes de 30 GB) el segundo bucket ya no cabe.
       - name: Almacenes de objetos de prueba (SeaweedFS y Azurite)
         run: |
           s3_clave=$(openssl rand -hex 16); s3_secreto=$(openssl rand -hex 32)
@@ -135,7 +137,7 @@ jobs:
           docker run -d --name seaweedfs -p 8333:8333 \
             -e AWS_ACCESS_KEY_ID="$s3_clave" -e AWS_SECRET_ACCESS_KEY="$s3_secreto" \
             chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d \
-            server -s3 -dir=/data
+            server -s3 -dir=/data -master.volumeSizeLimitMB=64 -volume.max=300
           docker run -d --name azurite -p 10000:10000 -e AZURITE_ACCOUNTS="aqprueba:$az_clave" \
             mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:647c63a91102a9d8e8000aab803436e1fc85fbb285e7ce830a82ee5d6661cf37 \
             azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck --loose
