@@ -86,10 +86,13 @@ class TestCapasMapa:
         assert 'map.on("style.load"' in codigo
         assert "agregarCapa(map, filterToApply" in codigo and '"red")' in codigo
         assert "mapaBaseAplicado.current === baseMap" in codigo
-        assert "{ diff: false }" in codigo
+        # F24a: el cambio de mapa base también pasa transformStyle (glifos propios)
+        assert "diff: false" in codigo
 
     def test_iconos_ya_no_registran_formas_aparte(self):
-        codigo = (FRONT / "lib" / "maplibre" / "iconGenerator.ts").read_text(encoding="utf-8")
+        # F24a: iconGenerator.ts pasó a iconosHidraulicos.ts; ■/▲ siguen solo en capas.ts
+        assert not (FRONT / "lib" / "maplibre" / "iconGenerator.ts").exists()
+        codigo = (FRONT / "lib" / "maplibre" / "iconosHidraulicos.ts").read_text(encoding="utf-8")
         assert "square-sdf" not in codigo and "triangle-sdf" not in codigo
 
     def test_teselas_hasta_z14(self):
