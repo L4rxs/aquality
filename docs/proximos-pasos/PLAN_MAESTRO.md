@@ -1133,6 +1133,9 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - **CI (PR #11 en borrador):** la primera corrida (`9d2380a`) falló por dos defectos que la base local no mostraba porque sus modelos son anteriores a F13; los dos están corregidos en el commit siguiente.
   - En una instalación nueva los modelos quedan bajo `org/<id>/modelos/`, y `ModelStore.leer` en modo sistema (sin organización: beat, `init`) solo buscaba la clave anterior a F13. Ahora usa la clave que registró la versión. Prueba nueva en `test_f13_organizaciones` (falla sin el arreglo). `revisar-almacen` agrupa por `org/<id>/<tipo>`.
   - `humo_produccion.sh` pedía el reporte con `?red=`, cuando el parámetro es `red_codigo`.
+  - Segunda y tercera corrida:
+    - la prueba de Azure lee un modelo sin sesión: `leer` solo consulta la base si hay una;
+    - el respaldo del compose falló porque `scripts.respaldo` corre fuera de la API con el contexto **cerrado** por defecto. Sin permiso sobre `alembic_version` y sin filas, no puede leer nada. `respaldo`, `compat_respaldo` y `migraciones` pasan a modo sistema al arrancar. Prueba nueva en `test_f13_organizaciones` con el contexto cerrado por defecto.
 - **No verificado aquí (dicho explícitamente):**
   - Martin real y el compose de producción completo (imagen de ghcr.io bloqueada por el proxy). Por eso tampoco se probó `restore.sh` completo en Docker ni la actualización de una instalación F27b con Docker; la restauración se probó con `pg_restore` + migración en un PostgreSQL 18 nuevo, y el CI cubre compose, humo y simulacro.
   - `worker-ml`/PyTorch.

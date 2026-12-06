@@ -161,6 +161,9 @@ def preparar_rls(url: str) -> bool:
 
 
 def main() -> int:
+    from api.core import rls
+
+    rls.usar_por_defecto(rls.SISTEMA)  # F13: herramienta del operador, recorre todas las organizaciones
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [migraciones] %(message)s")
     p = argparse.ArgumentParser(description="Migraciones del esquema con Alembic")
     p.add_argument("accion", choices=["estado", "migrar"], help="estado: qué tiene la base; migrar: llevarla a head")

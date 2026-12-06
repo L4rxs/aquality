@@ -42,6 +42,9 @@ def desconocidas(manifiesto: dict[str, Any], raiz: Path) -> tuple[list[str], str
 
 
 def main() -> int:
+    from api.core import rls
+
+    rls.usar_por_defecto(rls.SISTEMA)  # F13: herramienta del operador, recorre todas las organizaciones
     if len(sys.argv) != 3:
         print(__doc__, file=sys.stderr)
         return 2

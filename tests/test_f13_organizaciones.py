@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -781,6 +782,22 @@ class TestVerificacionPublica:
 
 
 # ─── Alias obsoletos ────────────────────────────────────────────────────────
+
+
+class TestScriptsDelOperador:
+    """Respaldo y migraciones corren fuera de la API, con el contexto cerrado por defecto: pasan a sistema."""
+
+    def test_manifiesto_con_el_contexto_cerrado_por_defecto(self, capsys):
+        from scripts import respaldo
+
+        rls.usar_por_defecto(rls.CERRADO)
+        try:
+            assert respaldo.main(["manifiesto"]) == 0
+            assert rls.actual() is rls.SISTEMA
+        finally:
+            rls.usar_por_defecto(rls.SISTEMA)
+        manifiesto = json.loads(capsys.readouterr().out)
+        assert manifiesto["alembic_version"] and manifiesto["conteos"]["redes"] >= 1
 
 
 class TestAliasObsoletos:

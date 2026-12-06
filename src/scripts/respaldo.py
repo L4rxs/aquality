@@ -660,6 +660,9 @@ def verificar(manif: dict | None = None, url_api: str | None = None, raiz_app: s
 
 
 def main(argv: list[str] | None = None) -> int:
+    from api.core import rls
+
+    rls.usar_por_defecto(rls.SISTEMA)  # F13: herramienta del operador, recorre todas las organizaciones
     p = argparse.ArgumentParser(prog="scripts.respaldo", description=__doc__.split("\n")[1])
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("manifiesto")
