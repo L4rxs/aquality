@@ -2,8 +2,8 @@
 """Referencias a archivos en el almacén de objetos (F11).
 
 Las columnas que antes guardaban una ruta absoluta de un volumen
-(``audit_runs.pdf_ruta``, ``reportes_generados.ruta_archivo``,
-``documentos_firmados.pdf_*_ruta``, ``audit_projects.archivo_ruta``,
+(``auditoria_corridas.pdf_ruta``, ``reportes_generados.ruta_archivo``,
+``documentos_firmados.pdf_*_ruta``, ``auditoria_proyectos.archivo_ruta``,
 ``perfiles_profesionales.*_ruta``, ``calibraciones.archivo_inp_*``) guardan
 ahora una **referencia** ``obj:<clave>``.
 
@@ -27,6 +27,7 @@ import os
 import tempfile
 from pathlib import Path
 
+from api.core import rls
 from api.services.almacen import ObjetoNoEncontrado, almacen
 
 logger = logging.getLogger(__name__)
@@ -49,7 +50,51 @@ _VOLUMENES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 
 
 class DocumentoNoEncontrado(FileNotFoundError):
-    """La referencia no está en el almacén ni en el disco."""
+    """La referencia no está en el almacén ni en el disco (o es de otra organización)."""
+
+
+# ─── Separación por organización (F13, ADR 0016) ────────────────────────────
+# Los objetos nuevos van bajo ``org/<id>/…``. Las claves sin ese prefijo son de
+# antes de F13 (no se mueven: las filas firmadas que las nombran no se pueden
+# reescribir) y pertenecen a la organización inicial.
+
+PREFIJO_ORG = "org/"
+
+
+def clave_para_organizacion(clave: str, organizacion_id: int | None = None) -> str:
+    """``org/<id>/<clave>`` con la organización indicada o la del contexto (sin ella, la clave tal cual)."""
+    if clave.startswith(PREFIJO_ORG):
+        return clave
+    org = organizacion_id if organizacion_id is not None else rls.organizacion_actual()
+    return f"{PREFIJO_ORG}{org}/{clave}" if org is not None else clave
+
+
+def organizacion_de_clave(clave: str) -> int | None:
+    """Organización de una clave ``org/<id>/…``; None si es anterior a F13."""
+    if not clave.startswith(PREFIJO_ORG):
+        return None
+    parte = clave[len(PREFIJO_ORG) :].split("/", 1)[0]
+    return int(parte) if parte.isdigit() else -1
+
+
+def sin_prefijo_organizacion(clave: str) -> str:
+    """La clave sin ``org/<id>/`` (para reconocer su tipo: ``reportes/…``, ``auditoria/…``)."""
+    if organizacion_de_clave(clave) is None:
+        return clave
+    return clave[len(PREFIJO_ORG) :].split("/", 1)[1] if "/" in clave[len(PREFIJO_ORG) :] else ""
+
+
+def comprobar_acceso(clave: str) -> None:
+    """DocumentoNoEncontrado si el contexto no puede leer o escribir ``clave`` (no se dice que existe)."""
+    c = rls.actual()
+    if c.modo == "sistema":
+        return
+    org = organizacion_de_clave(clave)
+    if c.modo == "organizacion" and (
+        org == c.organizacion_id or (org is None and c.organizacion_id == rls.organizacion_inicial())
+    ):
+        return
+    raise DocumentoNoEncontrado(f"No existe en el almacén: {clave}")
 
 
 def sha256_bytes(datos: bytes) -> str:
@@ -104,7 +149,9 @@ def clave_de(valor: str | None) -> str | None:
 
 
 def guardar_bytes(clave: str, datos: bytes, *, inmutable: bool = False, tipo_contenido: str | None = None) -> str:
-    """Sube ``datos`` a ``clave`` y devuelve la referencia."""
+    """Sube ``datos`` a ``clave`` (bajo ``org/<id>/`` de la organización del contexto) y devuelve la referencia."""
+    clave = clave_para_organizacion(clave)
+    comprobar_acceso(clave)
     almacen().guardar(clave, datos, inmutable=inmutable, tipo_contenido=tipo_contenido)
     return ref(clave)
 
@@ -118,6 +165,7 @@ def leer(valor: str) -> bytes:
     """Contenido de una referencia o ruta: primero el almacén, después el disco (filas anteriores a F11)."""
     clave = clave_de(valor)
     if clave is not None:
+        comprobar_acceso(clave)
         try:
             return almacen().leer(clave)
         except ObjetoNoEncontrado:
@@ -134,8 +182,13 @@ def existe(valor: str | None) -> bool:
     if not valor:
         return False
     clave = clave_de(valor)
-    if clave is not None and almacen().existe(clave):
-        return True
+    if clave is not None:
+        try:
+            comprobar_acceso(clave)
+        except DocumentoNoEncontrado:
+            return False
+        if almacen().existe(clave):
+            return True
     return not es_ref(valor) and Path(valor).is_file()
 
 
@@ -152,7 +205,10 @@ def sha256(valor: str | None) -> str | None:
 def es_inmutable(valor: str) -> bool:
     """True si el objeto tiene bloqueo vigente en el almacén."""
     clave = clave_de(valor)
-    return clave is not None and almacen().existe(clave) and almacen().es_inmutable(clave)
+    if clave is None:
+        return False
+    comprobar_acceso(clave)
+    return almacen().existe(clave) and almacen().es_inmutable(clave)
 
 
 def dir_cache() -> Path:
@@ -170,6 +226,8 @@ def ruta_local(valor: str, sha256_esperado: str | None = None, sufijo: str = "")
     """
     a = almacen()
     clave = clave_de(valor)
+    if clave is not None:
+        comprobar_acceso(clave)
     ruta_directa = getattr(a, "ruta_de", None)
     if clave is not None and ruta_directa is not None and a.existe(clave):
         directa = Path(ruta_directa(clave))

@@ -50,8 +50,8 @@ DIR_TRABAJO_CALIBRACION = os.getenv(
 def run_calibration_pipeline(
     self,
     temp_path: str,
-    municipio_id: int,
-    municipio_codigo: str,
+    red_id: int,
+    red_codigo: str,
     usuario_id: int,
 ) -> dict:
     """
@@ -59,8 +59,8 @@ def run_calibration_pipeline(
 
     Args:
         temp_path: Ruta al CSV temporal guardado por el router.
-        municipio_id: ID del municipio en BD.
-        municipio_codigo: Código del municipio (ej: 'cerete').
+        red_id: ID de la red en BD.
+        red_codigo: Código de la red (ej: 'cerete').
         usuario_id: ID del usuario que disparó la calibración.
 
     Returns:
@@ -115,7 +115,7 @@ def run_calibration_pipeline(
             logger.info("[CAL] Etapa 2: Asignación espacial")
 
             if "latitud" in df.columns and "longitud" in df.columns:
-                df = _asignar_nodos_espacialmente(db, df, municipio_id)
+                df = _asignar_nodos_espacialmente(db, df, red_id)
             else:
                 logger.warning("[CAL] CSV sin coordenadas — asignación espacial omitida")
                 df["nodo_epanet_id"] = None
@@ -135,7 +135,7 @@ def run_calibration_pipeline(
             # ══════════════════════════════════════════════════════════════════════
             logger.info("[CAL] Etapa 3: Agregando consumos por nodo")
 
-            demandas_nodo = _agregar_demandas_por_nodo(db, df, municipio_id, periodo_mes, periodo_ano)
+            demandas_nodo = _agregar_demandas_por_nodo(db, df, red_id, periodo_mes, periodo_ano)
 
             if not demandas_nodo:
                 return {"estado": "error", "mensaje": "No se pudieron calcular demandas por nodo"}
@@ -147,19 +147,26 @@ def run_calibration_pipeline(
             # ══════════════════════════════════════════════════════════════════════
             logger.info("[CAL] Etapa 4: Ajustando modelo WNTR")
 
-            ruta_inp = _obtener_ruta_inp(municipio_codigo)
+            ruta_inp = _obtener_ruta_inp(red_codigo)
             if not ruta_inp or not os.path.exists(ruta_inp):
                 return {
                     "estado": "error",
-                    "mensaje": f"La red '{municipio_codigo}' no tiene modelo activo en el repositorio de modelos",
+                    "mensaje": f"La red '{red_codigo}' no tiene modelo activo en el repositorio de modelos",
                 }
 
-            # 7.5-hardening: lock transaccional por municipio (un candidato a la vez).
+            # 7.5-hardening: lock transaccional por red (un candidato a la vez).
             db.execute(
                 text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"),
-                {"mun": municipio_codigo},
+                {"mun": red_codigo},
             )
             base_sha = sha256_archivo(ruta_inp)
+            # F13: la clave del modelo activo depende de la organización (org/<id>/modelos/…)
+            version_base = ModelStore(db).activo(red_codigo)
+            clave_base = (
+                version_base.clave_objeto
+                if version_base is not None and version_base.sha256 == base_sha
+                else clave_modelo(base_sha)
+            )
 
             # Semana 2: la calibración NUNCA modifica red_activa.inp. Se registra la
             # calibración y se escribe un CANDIDATO que solo un humano promueve con
@@ -167,7 +174,7 @@ def run_calibration_pipeline(
             calibracion_id = db.execute(
                 text("""
                     INSERT INTO calibraciones (
-                        municipio_id, periodo_mes, periodo_ano, estado,
+                        red_id, periodo_mes, periodo_ano, estado,
                         archivo_inp_anterior, inp_base_sha256, ejecutado_por, task_id
                     ) VALUES (:mun, :mes, :ano, 'ejecutando', :activo, :sha, :usr, :tid)
                     ON CONFLICT (task_id) WHERE task_id IS NOT NULL DO UPDATE SET
@@ -177,10 +184,10 @@ def run_calibration_pipeline(
                     RETURNING id
                 """),
                 {
-                    "mun": municipio_id,
+                    "mun": red_id,
                     "mes": periodo_mes,
                     "ano": periodo_ano,
-                    "activo": documentos.ref(clave_modelo(base_sha)),
+                    "activo": documentos.ref(clave_base),
                     "sha": base_sha,
                     "usr": usuario_id,
                     "tid": task_id,
@@ -188,7 +195,7 @@ def run_calibration_pipeline(
             ).scalar_one()
             db.commit()
 
-            ruta_candidato = ruta_candidato_calibracion(municipio_codigo, calibracion_id)
+            ruta_candidato = ruta_candidato_calibracion(red_codigo, calibracion_id)
             wn, ajustes = _ajustar_modelo_wntr(ruta_inp, demandas_nodo, ruta_candidato)
 
             if wn is None:
@@ -215,7 +222,7 @@ def run_calibration_pipeline(
                 ajustes=ajustes,
                 ruta_activa=ruta_inp,
                 ruta_candidato=ruta_candidato,
-                municipio_id=municipio_id,
+                red_id=red_id,
             )
 
             _borrar_csv(temp_path)
@@ -237,7 +244,7 @@ def run_calibration_pipeline(
 # ─── Funciones auxiliares ─────────────────────────────────────────────────────
 
 
-def _asignar_nodos_espacialmente(db: Session, df: pd.DataFrame, municipio_id: int) -> pd.DataFrame:
+def _asignar_nodos_espacialmente(db: Session, df: pd.DataFrame, red_id: int) -> pd.DataFrame:
     """
     Etapa 2: Asigna nodo_epanet_id al nodo más cercano (≤100 m) vía ST_DWithin.
     """
@@ -252,7 +259,7 @@ def _asignar_nodos_espacialmente(db: Session, df: pd.DataFrame, municipio_id: in
                    ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography
                ) AS distancia_m
         FROM nodos
-        WHERE municipio_id = :mun_id
+        WHERE red_id = :mun_id
           AND geom IS NOT NULL
           AND ST_DWithin(
               geom::geography,
@@ -272,7 +279,7 @@ def _asignar_nodos_espacialmente(db: Session, df: pd.DataFrame, municipio_id: in
             {
                 "lon": float(row["longitud"]),
                 "lat": float(row["latitud"]),
-                "mun_id": municipio_id,
+                "mun_id": red_id,
             },
         ).fetchone()
         if result:
@@ -284,7 +291,7 @@ def _asignar_nodos_espacialmente(db: Session, df: pd.DataFrame, municipio_id: in
 def _agregar_demandas_por_nodo(
     db: Session,
     df: pd.DataFrame,
-    municipio_id: int,
+    red_id: int,
     mes: int,
     ano: int,
 ) -> dict[str, float]:
@@ -313,17 +320,17 @@ def _agregar_demandas_por_nodo(
                 text(
                     """
                     INSERT INTO datos_facturacion
-                        (municipio_id, conexion_id, periodo_mes, periodo_ano,
+                        (red_id, conexion_id, periodo_mes, periodo_ano,
                          consumo_m3, nodo_epanet_id, fuente)
                     VALUES (:mun_id, :conn_id, :mes, :ano, :m3, :nodo_id, 'pipeline_calibracion')
-                    ON CONFLICT (municipio_id, conexion_id, periodo_ano, periodo_mes)
+                    ON CONFLICT (red_id, conexion_id, periodo_ano, periodo_mes)
                     DO UPDATE SET
                         consumo_m3     = EXCLUDED.consumo_m3,
                         nodo_epanet_id = EXCLUDED.nodo_epanet_id
                     """
                 ),
                 {
-                    "mun_id": municipio_id,
+                    "mun_id": red_id,
                     "conn_id": f"AGR_{nodo_id}_{mes}_{ano}",
                     "mes": mes,
                     "ano": ano,
@@ -349,9 +356,9 @@ def _borrar_csv(temp_path: str) -> None:
     logger.info("[CAL] CSV temporal eliminado: %s", temp_path)
 
 
-def _obtener_ruta_inp(municipio_codigo: str) -> str | None:
+def _obtener_ruta_inp(red_codigo: str) -> str | None:
     """Etapa 4a: ruta local del modelo activo de la red (F11: ``ModelStore``) o None si no tiene."""
-    ruta = ruta_activa(municipio_codigo)
+    ruta = ruta_activa(red_codigo)
     return str(ruta) if ruta.is_file() else None
 
 
@@ -368,16 +375,16 @@ def sha256_archivo(ruta: str) -> str:
     return h.hexdigest()
 
 
-def ruta_candidato_calibracion(municipio_codigo: str, calibracion_id: int) -> str:
+def ruta_candidato_calibracion(red_codigo: str, calibracion_id: int) -> str:
     """Ruta de trabajo local del candidato (se sube al almacén con `clave_candidato`)."""
-    carpeta = os.path.join(DIR_TRABAJO_CALIBRACION, municipio_codigo)
+    carpeta = os.path.join(DIR_TRABAJO_CALIBRACION, red_codigo)
     os.makedirs(carpeta, exist_ok=True)
     return os.path.join(carpeta, f"calibrado_{calibracion_id}.inp")
 
 
-def clave_candidato(municipio_codigo: str, calibracion_id: int) -> str:
+def clave_candidato(red_codigo: str, calibracion_id: int) -> str:
     """Clave del candidato en el almacén: ``calibrados/<código>/calibrado_<id>.inp``."""
-    return f"calibrados/{municipio_codigo}/calibrado_{calibracion_id}.inp"
+    return f"calibrados/{red_codigo}/calibrado_{calibracion_id}.inp"
 
 
 # WNTR trabaja internamente en SI: las demandas base estan en m3/s aunque el
@@ -537,7 +544,7 @@ def _validar_y_guardar(
     ajustes: list[dict],
     ruta_activa: str,
     ruta_candidato: str,
-    municipio_id: int,
+    red_id: int,
 ) -> dict:
     """
     Etapa 5: compara candidato vs modelo activo contra MEDICIONES REALES y
@@ -558,7 +565,7 @@ def _validar_y_guardar(
     try:
         import wntr  # noqa: PLC0415
 
-        mediciones = _obtener_mediciones_presion(db, municipio_id)
+        mediciones = _obtener_mediciones_presion(db, red_id)
 
         if not mediciones:
             estado = ESTADO_SOLO_FACTURACION
@@ -595,7 +602,7 @@ def _validar_y_guardar(
     candidato_sha = sha256_archivo(ruta_candidato) if os.path.exists(ruta_candidato) else None
     candidato_ref = None
     if candidato_sha:
-        codigo = db.execute(text("SELECT codigo FROM municipios WHERE id = :m"), {"m": municipio_id}).scalar_one()
+        codigo = db.execute(text("SELECT codigo FROM redes WHERE id = :m"), {"m": red_id}).scalar_one()
         candidato_ref = documentos.guardar_archivo(
             ruta_candidato, clave_candidato(codigo, calibracion_id), tipo_contenido="text/plain"
         )
@@ -697,7 +704,7 @@ def aprobar_calibracion(
         text("""
             SELECT c.id, c.estado, c.archivo_inp_candidato, c.inp_base_sha256, m.codigo, m.id,
                    c.mae_antes, c.mae_despues, c.pares_validados, c.candidato_sha256
-            FROM calibraciones c JOIN municipios m ON m.id = c.municipio_id
+            FROM calibraciones c JOIN redes m ON m.id = c.red_id
             WHERE c.id = :id
         """),
         {"id": calibracion_id},
@@ -787,7 +794,7 @@ def aprobar_calibracion(
     }
 
 
-def _obtener_mediciones_presion(db: Session, municipio_id: int, dias: int = 30) -> dict[tuple[str, int], float]:
+def _obtener_mediciones_presion(db: Session, red_id: int, dias: int = 30) -> dict[tuple[str, int], float]:
     """
     Presiones MEDIDAS (telemetria/campo) promediadas por (nodo, hora del dia local).
 
@@ -808,7 +815,7 @@ def _obtener_mediciones_presion(db: Session, municipio_id: int, dias: int = 30) 
                        EXTRACT(HOUR FROM ventana_inicio AT TIME ZONE 'America/Bogota')::int AS hora,
                        valor_prom AS presion
                 FROM telemetria_promedios
-                WHERE municipio_id = :mun_id
+                WHERE red_id = :mun_id
                   AND tipo_sensor = 'presion'
                   AND ventana_inicio > NOW() - make_interval(days => :dias)
                 UNION ALL
@@ -817,12 +824,12 @@ def _obtener_mediciones_presion(db: Session, municipio_id: int, dias: int = 30) 
                        EXTRACT(HOUR FROM fecha_hora AT TIME ZONE 'America/Bogota')::int AS hora,
                        presion_mca AS presion
                 FROM mediciones_campo
-                WHERE municipio_id = :mun_id
+                WHERE red_id = :mun_id
                   AND fecha_hora > NOW() - make_interval(days => :dias)
             ) med
             GROUP BY nodo_id, hora
             """
         ),
-        {"mun_id": municipio_id, "dias": dias},
+        {"mun_id": red_id, "dias": dias},
     ).fetchall()
     return {(str(r[0]), int(r[1])): float(r[2]) for r in rows if r[2] is not None}
