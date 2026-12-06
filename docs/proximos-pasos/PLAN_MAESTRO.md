@@ -737,6 +737,9 @@ Va **antes de F13** para corregir el motor de auditoría antes del gran renombre
    - **D-F11-3 (MEDIA):** la segunda vez, el cierre tarda lo mismo que en frío en el worker (13,2 y 13,3 s); no reutiliza la simulación base en una red recién importada;
    - **D-F11-2 (MEDIA):** pico de memoria al terminar una importación: la banda de confianza (unos 421 MB, 192 s) coincide con el dibujo de la red nueva; retrasarla o limitar su concurrencia y memoria;
    - workers con `--max-tasks-per-child` o un límite de memoria (retienen memoria: worker-auditoria 283 → 439 MB, worker-sim-interactivo 286 → 366 MB);
+   - **ALTA — atribución del mapa tapada:** en `/mapa` la barra de tiempo inferior oculta "© OpenStreetMap contributors © CARTO", lo que incumple las licencias de OSM y CARTO (hallazgo de las capturas del 6-dic-2026; para la captura se movió con un estilo inyectado). La atribución debe verse siempre, en todas las pantallas con mapa y en los PDF con mapa;
+   - **MEDIA — `/overview` se contradice:** dice "✓ Modelo calibrado" sin ninguna calibración aprobada, "Telemetría en línea" junto a "Sin datos de sensores" y "No hay alarmas sin reconocer" con el contador de alarmas en 1. Cada indicador debe salir del dato real o decir "Sin datos";
+   - **BAJA — plan de visita:** puntos sugeridos a unos 10 m entre sí se superponen en el mapa (agrupar o separar), y "Por qué se mide" no debería citar auditorías anuladas o rechazadas por defectos ya corregidos;
    - **BAJA:**
      - `restore.sh` avisa si hay poca memoria libre y la guía dice cuánta pide;
      - la vista previa de `restore.sh` lista solo los volúmenes que reemplaza;
