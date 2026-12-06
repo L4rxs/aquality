@@ -174,7 +174,10 @@ if [[ -n "$corriendo" ]]; then
 fi
 BASE_SERVICIOS=(postgres redis)
 # F11: servicio del almacén S3 propio (SeaweedFS), si el compose lo tiene
-dc config --services 2>/dev/null | grep -qx almacen && BASE_SERVICIOS+=(almacen)
+# (sin `| grep -q`: con pipefail, grep sale al primer acierto, compose recibe SIGPIPE y
+# la condición falla aunque el servicio exista; pasó en el simulacro del CI de F27b)
+servicios_compose="$(dc config --services 2>/dev/null || true)"
+grep -qx almacen <<< "$servicios_compose" && BASE_SERVICIOS+=(almacen)
 dc up -d --no-deps "${BASE_SERVICIOS[@]}" >/dev/null
 # Por TCP: en un volumen nuevo, la imagen inicializa la base con un servidor
 # temporal que solo escucha en el socket y luego lo reinicia; por el socket

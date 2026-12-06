@@ -85,7 +85,7 @@ describir_proyecto() {
       reemplaza=""; intactos=""
       for v in $volumenes; do
         suf="${v#"${proyecto}"_}"
-        if printf '%s\n' "${VOLUMENES_REEMPLAZADOS[@]}" | grep -qx "$suf"; then
+        if [[ " ${VOLUMENES_REEMPLAZADOS[*]} " == *" $suf "* ]]; then
           reemplaza+="$v "
         elif [[ "$suf" == valkey_data || "$suf" == almacen_objetos ]]; then
           :
@@ -164,7 +164,7 @@ aws_s3() {
 # Comando dentro de la imagen api: en el contenedor que corre, o en uno
 # temporal sin dependencias si la API está detenida.
 en_api() {
-  if dc ps --status running --services 2>/dev/null | grep -qx api; then
+  if grep -qx api <<< "$(dc ps --status running --services 2>/dev/null || true)"; then
     dc exec -T api "$@"
   else
     dc run --rm --no-deps -T api "$@"

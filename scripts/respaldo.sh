@@ -79,7 +79,7 @@ validar_compose
 PROYECTO="$(proyecto_compose)"
 echo "Respaldo de:" >&2
 describir_proyecto || true
-dc ps --status running --services | grep -qx postgres \
+grep -qx postgres <<< "$(dc ps --status running --services || true)" \
   || falla "postgres no está corriendo en el proyecto de compose '$PROYECTO' (si el despliegue tiene otro nombre, exporte COMPOSE_PROJECT_NAME)"
 
 NOMBRE="aquality_$(date -u +%Y%m%dT%H%M%SZ)"
