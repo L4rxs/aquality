@@ -1130,7 +1130,7 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
     | Resultado | 0,60–0,61 s | 0,57–0,74 s |
     | Auditar | ~8 s | ~9 s |
 
-- **CI (PR #11 en borrador):** la primera corrida (`9d2380a`) falló por dos defectos que la base local no mostraba porque sus modelos son anteriores a F13; los dos están corregidos en el commit siguiente.
+- **CI (PR #11 en borrador) en verde sobre `9597700`:** backend con Valkey y con Redis, pre-commit, frontend, seguridad y **producción**: imágenes, compose, humo completo con las teselas por organización (403 para vistas globales y redes ajenas), respaldo, simulacro de restauración "verificada" con humo OK y restauración en sitio "verificada". La PR no tiene conflictos con `main`. La primera corrida (`9d2380a`) falló por dos defectos que la base local no mostraba porque sus modelos son anteriores a F13; los dos están corregidos en el commit siguiente.
   - En una instalación nueva los modelos quedan bajo `org/<id>/modelos/`, y `ModelStore.leer` en modo sistema (sin organización: beat, `init`) solo buscaba la clave anterior a F13. Ahora usa la clave que registró la versión. Prueba nueva en `test_f13_organizaciones` (falla sin el arreglo). `revisar-almacen` agrupa por `org/<id>/<tipo>`.
   - `humo_produccion.sh` pedía el reporte con `?red=`, cuando el parámetro es `red_codigo`.
   - Segunda y tercera corrida:
