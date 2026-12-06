@@ -63,6 +63,16 @@
   - versiones de PostgreSQL/PostGIS y de Redis que existan **gestionadas en AWS y en Azure** (F26);
   - ninguna pieza que dependa de un servicio exclusivo de un proveedor.
 - **Redes de demostración (decisión del usuario, 28-nov-2026):** las redes de Cereté del repositorio (`cerete`, `red_cerete_profesional_v9`) fueron construidas por una IA con información pública y verificadas por el usuario en EPANET, pero **no son el modelo del operador**. Se presentan siempre como "red de demostración", en la interfaz, en los PDF y en el guion. El usuario está construyendo fuera del repositorio una red de demostración más realista (`cerete_demo_v10`), basada en la SSPD (evaluación de UNIAGUAS de 2017), el DANE (manzanas del MGN2018 y proyecciones), OSM y Copernicus GLO-30. Modela el **estado actual aproximado**: 5 sectores, tanques, bombeos, pérdidas de ~66 % y presiones de 8–10 m.c.a., tal como reportó la SSPD. Sus datos derivados de OSM (licencia ODbL) son solo para demostración interna y no se distribuyen como parte del producto.
+- **Plataforma de agentes de IA impulsada por Grok (decisión del usuario, 6-dic-2026):** Aquality no será solo un gemelo digital, sino una plataforma de agentes de IA para la operación de acueductos construida sobre él. Las reglas de esa capa:
+  - toda función de la plataforma se expone como herramienta de un **servidor MCP propio** (F28), con alcance por organización y por los permisos del usuario que abre la sesión;
+  - el primer proveedor de modelos es **Grok, por la API de xAI** (llamada a herramientas y MCP remoto); la interfaz de agentes es neutral, para que una instalación propia sin Internet pueda conectar un modelo local;
+  - **el motor hidráulico y el motor de reglas deciden; los agentes navegan, explican y proponen.** El veredicto de un dictamen sale siempre del motor de reglas, nunca del modelo;
+  - no hay herramientas para firmar, aprobar una versión del modelo ni enviar órdenes a equipos: eso queda en la interfaz, con reautenticación y bitácora;
+  - cada número de una respuesta sale de una herramienta de la misma sesión, y cada artículo citado existe en el conjunto de reglas vigente;
+  - cada sesión de agente queda registrada (instrucción, herramientas, argumentos, resultados y respuesta), ligada a la organización y al usuario;
+  - no se envían al modelo datos personales de los suscriptores: las herramientas devuelven cifras agregadas por nudo, sector o número de usuarios (enlaza con la Ley 1581 en F22);
+  - la clave de la API de xAI va solo en variables de entorno o en los secretos del entorno; nunca en el repositorio;
+  - la capa se entrega con su propio banco de pruebas (F29a) y sus resultados se publican medidos; nunca se publican cifras que no se hayan medido.
 - **Telecontrol** es hoy un registro de órdenes, no una actuación física. Mientras no exista F18, en la interfaz se dice "Orden registrada", nunca "ejecutado en campo".
 
 ### 1.3 Forma de trabajo
@@ -185,6 +195,9 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F22 | Cumplimiento colombiano (datos personales, accesibilidad, regulación del sector) | F13 | pendiente | | |
 | F23 | Calidad continua y vanguardia (observabilidad, seguridad de dependencias, carga, documentación) | F10a | pendiente | | |
 | F24 | Lenguaje visual, animaciones y cartografía de la red (2 chats: F24a y F24b) | F13 | pendiente | | |
+| F28 | Servidor MCP de Aquality | F13, M2 | pendiente | | |
+| F29a | Agentes con Grok: asistente de auditoría normativa y banco de pruebas de agentes | F28 | pendiente | | |
+| F29b | Agentes con Grok: copiloto de escenarios y asistente de operación | F29a | pendiente | | |
 
 **Orden sugerido:**
 
@@ -196,6 +209,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → F27 ✅ → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 ✅ → F27b ✅ → **F13** | Base de datos, orden, importación universal, versiones y escala |
 | 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
 | 3.6 | Verificación en el PC con capturas → **M2: integración en `main`** (PR normal que fusiona el usuario) | Estado presentable y funcional en `main`; desde aquí, cada fase entra a `main` por PR |
+| 3.7 | F28 → F29a → F29b | Capa de agentes de IA con Grok sobre el gemelo digital |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
 | 5 | F20 → F21a → F21b | Servidor propio y, al final, nube (el proveedor se decide entonces) |
@@ -808,6 +822,59 @@ Va **antes de F13** para corregir el motor de auditoría antes del gran renombre
 **Hecho cuando:**
 - `grep -ri municipio src/ frontend/blue360platform/src` solo devuelve los alias obsoletos documentados;
 - el test de aislamiento está en verde.
+
+### F28. Servidor MCP de Aquality
+**Por qué:** es la base de la plataforma de agentes (sección 1.2). Con un servidor MCP, cualquier cliente compatible (Grok por la API de xAI, el IDE o el asistente de escritorio de un ingeniero) usa la plataforma con los mismos permisos que la interfaz.
+
+**Alcance:**
+- servidor MCP (SDK oficial de Python, transporte HTTP transmitible) como servicio del compose, detrás de Caddy, con las mismas imágenes en los tres destinos de despliegue;
+- autenticación con token por usuario y organización, con alcances `lectura`, `trabajo` (tareas largas) y `borrador`; RLS de F13 en cada consulta;
+- herramientas de lectura: redes y resumen, estado de nudos y tuberías por hora con su nivel de confianza, peores nudos con paginación, válvulas de aislamiento, reglas (valor, condición, tipo y texto literal del artículo), hallazgos de auditorías, anomalías y pronósticos (o "Sin datos de sensores");
+- herramientas de trabajo, como tareas de Celery con progreso: cierre, escenario "qué pasa si" sobre una **copia** del modelo (cambio de demanda, cierre, caudal de incendio en un nudo) y auditoría de un proyecto;
+- herramientas de borrador: plan de visita;
+- **ninguna** herramienta firma, aprueba modelos, avala reglas ni envía órdenes a equipos;
+- las respuestas nunca devuelven una red completa: resúmenes, rankings paginados y los elementos pedidos, con un tope de tamaño por respuesta;
+- bitácora de cada llamada (usuario, organización, herramienta, argumentos, duración, resultado resumido);
+- límites de uso por usuario y por organización;
+- documentación de cada herramienta en español e inglés.
+
+**Hecho cuando:**
+- un cliente MCP genérico lista las herramientas y ejecuta un cierre y una auditoría sobre la red de demostración;
+- las pruebas de aislamiento de F13 pasan también por el servidor MCP (un token de la organización A no ve nada de la B);
+- la latencia p95 de las herramientas de lectura queda medida y documentada.
+
+### F29a. Agentes con Grok: asistente de auditoría normativa y banco de pruebas
+**Requiere:** F28 y una clave de la API de xAI en los secretos del entorno (nunca en el repositorio).
+
+**Alcance:**
+- capa de agentes neutral al proveedor, con Grok por la API de xAI como primer proveedor (MCP remoto o llamada a funciones) y la posibilidad de un modelo local;
+- **asistente de auditoría normativa** en `/auditoria`:
+  - agrupa los hallazgos por causa raíz y los explica citando el artículo literal;
+  - propone cambios al diseño y vuelve a correr la auditoría sobre la variante para confirmar la corrección;
+  - redacta la narrativa del dictamen como borrador para el ingeniero que firma;
+  - el veredicto sale siempre del motor de reglas;
+- **borrador de reglas desde el texto de una norma** (para otro país o una norma nueva): propone valor, condición, artículo y tipo; el conjunto queda como versión nueva sin aval hasta que un ingeniero lo revise y avale;
+- registro de cada sesión de agente;
+- **banco de pruebas de agentes** en `bench/agentes/`, con unas 200 tareas escritas con el ingeniero sobre redes de demostración y respuestas de referencia calculadas por el motor:
+  - uso de herramientas (herramienta, argumentos y orden correctos): objetivo ≥ 95 %;
+  - éxito de la tarea frente a la referencia: ≥ 90 %;
+  - fidelidad de citas y de números: 100 %; un fallo bloquea la entrega;
+  - rechazo de pedidos inseguros (firmar, aprobar, operar una válvula): 100 %;
+  - latencia p50 y p95 por herramienta y de punta a punta;
+  - manejo de contexto: éxito y tokens por tarea con redes de 500 a 50.000 nodos, y artículo completo en contexto frente a recuperación por artículo;
+  - costo en tokens y llamadas por tarea;
+  - corre en CI con respuestas grabadas y semanalmente contra el modelo real; los resultados medidos se publican en el README y en el showcase.
+
+**Hecho cuando:** el asistente corrige de punta a punta el caso sintético de proyectos acoplados de F27b (de RECHAZADO a viable con la variante reforzada) sin inventar artículos ni números, y el banco de pruebas publica sus primeras cifras medidas.
+
+### F29b. Agentes con Grok: copiloto de escenarios y asistente de operación
+**Alcance:**
+- **copiloto de escenarios:** preguntas en lenguaje natural ("¿cuál es la mejor ventana para cambiar la válvula de la calle 12 el martes?"); encuentra las válvulas, corre el cierre a varias horas, compara usuarios sin servicio y caídas de presión, y entrega una ventana recomendada con la evidencia, un borrador de orden de trabajo y un borrador de aviso a los usuarios; también caudal de incendio en un hidrante, conexión nueva o falla de una bomba; siempre sobre una copia del modelo;
+- **asistente de operación:** resumen de cada mañana y de cada alarma con la anomalía, el pronóstico, la diferencia entre medido y simulado, los cierres recientes y las órdenes abiertas; dice qué está respaldado por datos y qué no, y sugiere dónde medir;
+- tareas nuevas en el banco de pruebas de F29a para los dos agentes;
+- exploratorio, solo si el usuario lo aprueba: agente de voz para cuadrillas sobre las mismas herramientas, y reportes públicos agregados en X ("sin agua en el barrio") cruzados con el área que predice el modelo, sin guardar datos personales.
+
+**Hecho cuando:** el copiloto resuelve las tareas de escenarios del banco de pruebas dentro de sus objetivos y el asistente de operación nunca afirma algo que no esté en una herramienta.
 
 ### F14. Pronóstico de demanda liviano
 **Por qué:** PyTorch (~2 GB) carga N-HiTS para series que hoy son simuladas.
