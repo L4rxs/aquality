@@ -15,12 +15,14 @@ import { useAnomalias } from "@/hooks/useAnomalias";
 import { useAnomaliesLayer } from "./hooks/useAnomaliesLayer";
 import { useUmbralesPresion } from "@/hooks/useUmbralesPresion";
 import { useEstadoPresion } from "@/hooks/useEstadoPresion";
+import { useUsuarioActual } from "@/hooks/useUsuarioActual";
 import { generateMapIcons } from "@/lib/maplibre/iconGenerator";
 import { agregarCapa, capasListas, EVENTO_RED_LISTA, prepararEstilo, registrarNumerosBajoDemanda } from "@/lib/maplibre/capas";
 import {
   nodosSourceSpec,
   tuberiasSourceSpec,
   urlTeselas,
+  type OrganizacionTeselas,
   type RedTeselas,
   tuberiasCasingLayerSpec,
   tuberiasCoreLayerSpec,
@@ -46,10 +48,25 @@ const ESTILO_SATELITE: maplibregl.StyleSpecification = {
   layers: [{ id: "satellite-layer", type: "raster", source: "esri-satellite", minzoom: 0, maxzoom: 22 }],
 };
 
-/** Red elegida y versión de sus teselas, leídas del store en el momento (para el alta de las fuentes). */
-function redTeselasActual(): RedTeselas | null {
+/** Organización del usuario (F13), para las teselas sin red elegida; la fija el componente. */
+let organizacionDelMapa: number | null = null;
+
+/** Versión conjunta de las teselas de todas las redes cargadas (cambia si se reimporta alguna). */
+function versionDeTodas(): string {
+  const { networkConfigs } = useMapStore.getState();
+  return Object.keys(networkConfigs)
+    .sort()
+    .map((id) => networkConfigs[Number(id)]?.teselasVersion ?? "0")
+    .join("-");
+}
+
+/**
+ * Fuente de las teselas, leída del store en el momento (para el alta de las fuentes): la red
+ * elegida con su versión o, sin red (F13), todas las de la organización del usuario.
+ */
+function redTeselasActual(): RedTeselas | OrganizacionTeselas {
   const { selectedNetworkId, networkConfigs } = useMapStore.getState();
-  if (selectedNetworkId == null) return null;
+  if (selectedNetworkId == null) return { organizacionId: organizacionDelMapa, version: versionDeTodas() };
   return { id: selectedNetworkId, version: networkConfigs[selectedNetworkId]?.teselasVersion ?? null };
 }
 
@@ -123,7 +140,7 @@ export default function HydraulicMap() {
       // Filtro de la red elegida desde el nacimiento de la capa
       const initialNetworkId = useMapStore.getState().selectedNetworkId;
       const initialNetworkFilter = initialNetworkId !== null
-        ? ["==", ["to-number", ["get", "municipio_id"]], initialNetworkId]
+        ? ["==", ["to-number", ["get", "red_id"]], initialNetworkId]
         : null;
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -285,12 +302,18 @@ export default function HydraulicMap() {
   // Paso 0A de F27: al cambiar de red o al reimportarla (versión nueva), las
   // fuentes piden otras URL; MapLibre descarta las teselas de la anterior.
   const versionTeselas = activeNetworkConfig?.teselasVersion ?? null;
+  // F13: sin red elegida, las teselas son las de la organización del usuario
+  const { data: usuario } = useUsuarioActual();
+  const organizacionId = usuario?.organizacion_id ?? null;
+  useEffect(() => {
+    organizacionDelMapa = organizacionId;
+  }, [organizacionId]);
   useEffect(() => {
     if (!mapInstance || !capasListas(mapInstance)) return;
     let cancelado = false;
     void cargarConfigEjecucion().then(({ martinUrl }) => {
       if (cancelado) return;
-      const red = selectedNetworkId != null ? { id: selectedNetworkId, version: versionTeselas } : null;
+      const red = selectedNetworkId != null ? { id: selectedNetworkId, version: versionTeselas } : redTeselasActual();
       for (const capa of ["nodos", "tuberias"] as const) {
         const fuente = mapInstance.getSource(capa) as maplibregl.VectorTileSource | undefined;
         const url = urlTeselas(martinUrl, capa, red);
@@ -300,9 +323,9 @@ export default function HydraulicMap() {
     return () => {
       cancelado = true;
     };
-  }, [mapInstance, selectedNetworkId, versionTeselas]);
+  }, [mapInstance, selectedNetworkId, versionTeselas, organizacionId]);
 
-  // Manejar el filtrado por red (municipio_id)
+  // Manejar el filtrado por red (red_id)
   useEffect(() => {
     if (!mapInstance || !capasListas(mapInstance)) return;
 
@@ -316,8 +339,8 @@ export default function HydraulicMap() {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           mapInstance.setFilter(layerId, (baseFilter as any) || null);
         } else {
-          // Combinar filtro base con el filtro de municipio asegurando casteo a número
-          const networkFilter = ["==", ["to-number", ["get", "municipio_id"]], selectedNetworkId];
+          // Combinar filtro base con el filtro de red asegurando casteo a número
+          const networkFilter = ["==", ["to-number", ["get", "red_id"]], selectedNetworkId];
           if (baseFilter) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             mapInstance.setFilter(layerId, ["all", baseFilter, networkFilter] as any);

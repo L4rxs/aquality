@@ -21,6 +21,8 @@ const LIMITES_TESELAS = { maxzoom: 14 } as const;
 
 /** Red cuyas teselas se piden: su id y la versión de su modelo importado. */
 export type RedTeselas = { id: number; version?: string | null };
+/** Sin red elegida (F13): todas las redes de la organización del usuario. */
+export type OrganizacionTeselas = { organizacionId: number | null; version?: string | null };
 
 /**
  * URL de las teselas de una capa (paso 0A de F27).
@@ -30,21 +32,36 @@ export type RedTeselas = { id: number; version?: string | null };
  * separado y la versión cambia en cada importación, así que una red recién
  * importada se ve sin reiniciar Martin. Además la tesela trae una sola red y,
  * por debajo de la z13, solo lo troncal (menos memoria en el navegador con
- * redes grandes). Sin red elegida se usan las vistas de todas las redes.
+ * redes grandes).
+ *
+ * Sin red elegida (F13) se piden las teselas de todas las redes de la
+ * organización del usuario (`?org=<id>`): las vistas de todas las redes de la
+ * plataforma ya no se publican y Caddy solo deja pasar la organización propia.
+ * Mientras no se sabe la organización se pide `org=0`, que se rechaza (mapa vacío).
  */
-export function urlTeselas(martinUrl: string, capa: "nodos" | "tuberias", red: RedTeselas | null): string {
-  if (DEMO_MODE || red == null) return `${baseTeselas(martinUrl)}/mvt_${capa}/{z}/{x}/{y}`;
-  const v = encodeURIComponent(red.version || "0");
-  return `${baseTeselas(martinUrl)}/mvt_red_${capa}/{z}/{x}/{y}?red=${red.id}&v=${v}`;
+export function urlTeselas(
+  martinUrl: string,
+  capa: "nodos" | "tuberias",
+  fuente: RedTeselas | OrganizacionTeselas | null,
+): string {
+  if (DEMO_MODE) return `${baseTeselas(martinUrl)}/mvt_${capa}/{z}/{x}/{y}`;
+  const v = encodeURIComponent(fuente?.version || "0");
+  if (fuente != null && "id" in fuente) {
+    return `${baseTeselas(martinUrl)}/mvt_red_${capa}/{z}/{x}/{y}?red=${fuente.id}&v=${v}`;
+  }
+  const org = fuente?.organizacionId ?? 0;
+  return `${baseTeselas(martinUrl)}/mvt_red_${capa}/{z}/{x}/{y}?org=${org}&v=${v}`;
 }
 
-export const nodosSourceSpec = (martinUrl: string, red: RedTeselas | null = null) => ({
+type FuenteTeselas = RedTeselas | OrganizacionTeselas | null;
+
+export const nodosSourceSpec = (martinUrl: string, red: FuenteTeselas = null) => ({
   type: "vector" as const,
   tiles: [urlTeselas(martinUrl, "nodos", red)],
   ...LIMITES_TESELAS,
 });
 
-export const tuberiasSourceSpec = (martinUrl: string, red: RedTeselas | null = null) => ({
+export const tuberiasSourceSpec = (martinUrl: string, red: FuenteTeselas = null) => ({
   type: "vector" as const,
   tiles: [urlTeselas(martinUrl, "tuberias", red)],
   ...LIMITES_TESELAS,
@@ -78,7 +95,7 @@ export const CONFIANZA_ESTILO = {
   3: { fill: "#E8EAEC", stroke: "#E8EAEC", radio: 6, etiqueta: "N3 · Validado en campo" },
 } as const;
 // Validación de campo (F6): |medido − simulado| que se marca ▲ y ■. Llegan de
-// audit_rules (VALIDACION_DELTA_ADVERTENCIA / _ALARMA) con
+// auditoria_reglas (VALIDACION_DELTA_ADVERTENCIA / _ALARMA) con
 // GET /red/umbrales-presion (hook useUmbralesValidacion); antes eran 2 y 5 mca
 // fijos aquí. Sin valor de la regla no se marca nada.
 export type UmbralesValidacion = { advertencia: number | null; alarma: number | null };
@@ -91,7 +108,7 @@ export function semaforoDelta(abs: number | null, u: UmbralesValidacion): "alarm
   return null;
 }
 
-// Umbrales de presión en nodos (F5): llegan de audit_rules por la API
+// Umbrales de presión en nodos (F5): llegan de auditoria_reglas por la API
 // (GET /red/umbrales-presion, hook useUmbralesPresion): bajo la mínima del
 // Art. 61 es alarma (■), sobre la máxima estática del Art. 62 advertencia (▲).
 // Sin regla (null) no se marca nada. Aquí no hay ningún valor de presión fijo.

@@ -16,9 +16,9 @@ export type SectorBalance = {
   alerta_sspd: boolean;
 };
 
-export type MunicipioBalance = {
+export type RedBalance = {
   timestamp: string;
-  municipio: string;
+  red: string;
   entrada_ls: number;
   facturado_ls: number;
   perdido_ls: number;
@@ -27,10 +27,10 @@ export type MunicipioBalance = {
 };
 
 export type BalanceCompleto = {
-  municipio: string;
-  ultimoRegistro: MunicipioBalance | null;
+  red: string;
+  ultimoRegistro: RedBalance | null;
   sectores: SectorBalance[];
-  historico: MunicipioBalance[];
+  historico: RedBalance[];
 };
 
 // ──────────────────────────────────────────────────────────────────────
@@ -43,19 +43,19 @@ export type BalanceCompleto = {
 //   de macromedición vs facturación. La UI debe rotularlo como estimación.
 // ──────────────────────────────────────────────────────────────────────
 
-export function useBalanceHidrico(municipioCodigo: string | null) {
+export function useBalanceHidrico(redCodigo: string | null) {
   return useQuery<BalanceCompleto>({
-    queryKey: ["balance-hidrico", municipioCodigo],
-    enabled: !!municipioCodigo,
+    queryKey: ["balance-hidrico", redCodigo],
+    enabled: !!redCodigo,
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const response = await apiClient.get<{ total: number; datos: any[] }>("/balance/ianc", {
-        params: { municipio: municipioCodigo },
+        params: { red_codigo: redCodigo },
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const historico: MunicipioBalance[] = (response.data?.datos ?? []).map((d: any) => ({
+      const historico: RedBalance[] = (response.data?.datos ?? []).map((d: any) => ({
         timestamp: d.timestamp,
-        municipio: d.municipio,
+        red: d.red,
         entrada_ls: d.entrada_ls,
         facturado_ls: d.facturado_ls,
         perdido_ls: d.perdido_ls,
@@ -64,7 +64,7 @@ export function useBalanceHidrico(municipioCodigo: string | null) {
       }));
       const ultimoRegistro = historico[0] ?? null; // orden DESC: el primero es el último
       return {
-        municipio: ultimoRegistro?.municipio ?? municipioCodigo ?? "",
+        red: ultimoRegistro?.red ?? redCodigo ?? "",
         ultimoRegistro,
         sectores: [],
         historico,

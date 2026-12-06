@@ -71,14 +71,14 @@ function calcularResumenCalidad(datos: CalidadNodo[]) {
 
 // Solo datos de GET /calidad/cloro (Semana 1, R4): sin muestras de contingencia.
 // Registros sin cloro o sin edad se descartan del resumen (no se asume 0).
-export function useCalidadAgua(municipioCodigo: string | null) {
+export function useCalidadAgua(redCodigo: string | null) {
   return useQuery<CalidadCompleta>({
-    queryKey: ["calidad-agua", municipioCodigo],
-    enabled: !!municipioCodigo,
+    queryKey: ["calidad-agua", redCodigo],
+    enabled: !!redCodigo,
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const response = await apiClient.get<{ total: number; datos: any[] }>("/calidad/cloro", {
-        params: { municipio: municipioCodigo },
+        params: { red_codigo: redCodigo },
       });
       const datos: CalidadNodo[] = (response.data?.datos ?? [])
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

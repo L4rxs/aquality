@@ -17,8 +17,8 @@ import { toast } from "sonner";
 // ──────────────────────────────────────────────────────────────────────
 // Reportes regulatorios — solo datos del backend (Semana 1, auditoría R4;
 // vista /reportes en la Semana 4).
-//   GET  /reportes/historial?municipio=…   historial con SHA-256 e indicadores
-//   POST /reportes/semanal?municipio=…     generación asíncrona (Celery)
+//   GET  /reportes/historial?red_codigo=…   historial con SHA-256 e indicadores
+//   POST /reportes/semanal?red_codigo=…     generación asíncrona (Celery)
 //   GET  /reportes/descargar/{id}          PDF verificado contra su SHA-256
 // Un indicador sin registros en el periodo llega como null: se muestra
 // "Sin datos", nunca 0.
@@ -68,7 +68,7 @@ export function useReportes(redCodigo: string | null) {
     enabled: !!redCodigo,
     queryFn: async () => {
       const { data } = await apiClient.get<{ total: number; datos: ReporteItem[] }>("/reportes/historial", {
-        params: { municipio: redCodigo },
+        params: { red_codigo: redCodigo },
       });
       return data?.datos ?? [];
     },
@@ -78,7 +78,7 @@ export function useReportes(redCodigo: string | null) {
   const generar = useMutation<{ taskId: string }, unknown, void>({
     mutationFn: async () => {
       if (!redCodigo) throw new Error("Seleccione una red hidráulica");
-      const { data } = await apiClient.post("/reportes/semanal", null, { params: { municipio: redCodigo } });
+      const { data } = await apiClient.post("/reportes/semanal", null, { params: { red_codigo: redCodigo } });
       if (!data?.task_id) throw new Error("El servidor no devolvió un identificador de tarea");
       return { taskId: data.task_id };
     },
