@@ -165,6 +165,16 @@ export const colorPorEstado = (u: UmbralesPresion): Expr =>
 export const formaPorEstado = (u: UmbralesPresion): Expr =>
   ["match", estadoPresion(u), "alarma", "square-sdf", "advertencia", "triangle-sdf", simboloNormal];
 
+/**
+ * Tamaño de un ■/▲ por zoom en cualquier capa de resultados (F24a): la misma
+ * curva que los nudos de la red, para que un estado anormal se lea igual en
+ * el mapa, la confianza, los hallazgos, la calibración y los cierres.
+ */
+export const TAMANO_ESTADO: Expr = ["interpolate", ["linear"], ["zoom"], 10, 0.3, 13, 0.42, 15, 0.6, 18, 1.0];
+
+/** Halo del color del fondo para todo símbolo sobre el mapa (se lee sobre tuberías). */
+export const HALO_SIMBOLO = { "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1.5 } as const;
+
 /** Los anormales se dibujan encima de los normales. */
 export const ordenPorEstado = (u: UmbralesPresion): Expr =>
   ["match", estadoPresion(u), "alarma", 2, "advertencia", 1, 0];

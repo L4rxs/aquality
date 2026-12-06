@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { FUENTES_MAPA, MAP_COLORS } from "@/lib/maplibre/styles";
+import { FUENTES_MAPA, HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO } from "@/lib/maplibre/styles";
 import { encuadrarTrasMargenes, useCapaGeoJSON, verticesDe, type CapaEnGrupo } from "@/lib/maplibre/capas";
 import { PREFIJO_ICONO } from "@/lib/maplibre/iconosHidraulicos";
 import { useCapaSectores } from "@/features/mapa/hooks/useCapaSectores";
@@ -83,7 +83,7 @@ const CAPAS: CapaEnGrupo[] = [
       id: "cierre-elementos", type: "symbol", source: SRC, filter: ["==", ["get", "rol"], "elemento"],
       layout: {
         "icon-image": ["case", ["==", ["get", "tipo"], "bomba"], `${PREFIJO_ICONO}bomba`, `${PREFIJO_ICONO}valvula-cierre-cerrada`],
-        "icon-size": 0.9, "icon-allow-overlap": true, "icon-ignore-placement": true,
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.6, 15, 0.8, 18, 1.1], "icon-allow-overlap": true, "icon-ignore-placement": true,
       },
       paint: { "icon-color": MAP_COLORS.selection, "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 2 },
     },
@@ -106,11 +106,11 @@ const CAPAS: CapaEnGrupo[] = [
       filter: ["all", ["==", ["get", "rol"], "nodo"], ["!=", ["get", "estado"], "con_caida"]],
       layout: {
         "icon-image": ["case", ["==", ["get", "estado"], "sin_servicio"], "square-sdf", "triangle-sdf"],
-        "icon-size": 0.4, "icon-allow-overlap": true, "icon-ignore-placement": true,
+        "icon-size": TAMANO_ESTADO, "icon-allow-overlap": true, "icon-ignore-placement": true,
       },
       paint: {
         "icon-color": ["case", ["==", ["get", "estado"], "sin_servicio"], MAP_COLORS.alarm, MAP_COLORS.warning],
-        "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1,
+        ...HALO_SIMBOLO,
       },
     },
   },

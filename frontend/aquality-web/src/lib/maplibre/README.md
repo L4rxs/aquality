@@ -1,8 +1,8 @@
-# MapLibre Utilities & Layer Styling
+# Utilidades de MapLibre
 
-## Descripción
-Colección de utilidades, helpers y esquemas de estilo para las capas de MapLibre GL JS (R6), optimizados para soportar renderizado en tiempo real a alta tasa de cuadros por segundo.
+- `styles.ts`: estilos de las capas de la red (teselas MVT de Martin): grosor por diámetro, ■/▲ por estado, flujo animado por fases, válvulas y bombas, etiquetas por zoom (F24a). Tokens de mapa compartidos: `MAP_COLORS`, `FUENTES_MAPA`, `TAMANO_ESTADO`, `HALO_SIMBOLO`.
+- `capas.ts`: ranuras de orden (red < resultados < símbolos < herramientas), imágenes SDF base (■, ▲, punto, números, trama de alarma), `useCapaGeoJSON`, `encuadrar` y `encuadrarTrasMargenes`.
+- `iconosHidraulicos.ts`: iconografía hidráulica propia (unión, tanque, embalse, bomba, hidrante, sensor, medidor, válvulas por tipo, flecha), registrada como SDF y con su gemelo SVG en `components/mapa/IconoHidraulico.tsx`.
+- `estiloBase.ts`: estilos del mapa base y `transformarEstilo`, que apunta los glifos a `public/mapa/glifos` (Atkinson Hyperlegible Next y Mono, OFL) para no depender de CARTO.
 
-## Contenido Planeado
-- `styles.ts`: Estilos JSON base y data-driven styling para las fuentes MVT de Martin.
-- `measure.ts`: Utilidad matemática para cálculo geodésico de distancias e instrumentación de regla métrica.
+El catálogo visual está en `DESIGN.md` (sección de cartografía).
