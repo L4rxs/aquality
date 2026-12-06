@@ -1,7 +1,7 @@
 # Guía de respaldo y restauración — Aquality
 
-**Versión:** F11 (plan maestro post-piloto)
-**Última actualización:** 2026-12-05
+**Versión:** F27b (plan maestro post-piloto)
+**Última actualización:** 2026-12-06
 **Audiencia:** administradores del servidor
 **Scripts:** `scripts/respaldo.sh`, `scripts/restore.sh`, `scripts/prueba_restauracion.sh`
 
@@ -405,6 +405,7 @@ Limitaciones de ese entorno: el proxy no deja bajar la imagen de Martin (`ghcr.i
 
 | Fecha | Versión | Cambios |
 |---|---|---|
+| 2026-12-06 | F27b | Grafana 12 en `grafana12_data` (5.6, G1). `restore.sh`: aviso de memoria (`RESTORE_MEMORIA_MIN_MB`) y vista previa que separa lo que se reemplaza, se vacía, recibe objetos o no se toca (5.1). Sección 5.9: arranques del `init` sin releer los volúmenes (`INIT_FORZAR_MIGRACION`), salto directo de F8 (o anterior) a F11 con el mismo `COMPOSE_PROJECT_NAME` en `build` y `up -d`, y `revisar-almacen`. |
 | 2026-12-05 | F11 | Almacén de objetos en el respaldo (`almacen.tar.gz` y `objetos` en el manifiesto) y sección 5.9: bloqueo de los firmados, retención, credenciales, actualización desde F27 y respaldos anteriores. Los números de dictamen y de reporte ya no se reutilizan tras restaurar (identificador visible, avance de secuencias y evento `restaurado_desde`). Actualización desde F27, dos workers sin volumen y restauraciones probadas con Docker (sección 8). |
 | 2026-12-05 | F27 | Sección 5.8: perfiles profesionales, documentos firmados y aval de reglas en el respaldo (datos personales cifrados), dictámenes anteriores sin documento firmable; actualización desde F8 con datos y restauración de un respaldo anterior a F27 probadas a nivel de base y archivos (sección 8). |
 | 2026-12-05 | F27 (paso 0A) | Sección 5.6 corregida: Valkey en un volumen nuevo (`valkey_data`), porque Valkey 9 no lee el volumen de Redis 7.4, y aprovisionamiento de Grafana idempotente (`deleteDatasources`) para Grafana 12 sobre el volumen de Grafana 10. Probado con volúmenes reales de las versiones anteriores. |
