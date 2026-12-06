@@ -81,7 +81,7 @@ def _sha_archivo(ref: str) -> str | None:
 
 def id_visible(db: Session, tipo: str, referencia_id: int) -> str:
     """Identificador no secuencial del dictamen (``AUD-…``) o del reporte (``REP-…``) (F11)."""
-    tabla = "audit_runs" if tipo == "dictamen_auditoria" else "reportes_generados"
+    tabla = "auditoria_corridas" if tipo == "dictamen_auditoria" else "reportes_generados"
     v = db.execute(text(f"SELECT id_visible FROM {tabla} WHERE id = :i"), {"i": referencia_id}).scalar()  # noqa: S608
     return str(v) if v else str(referencia_id)
 
@@ -189,7 +189,7 @@ _COLUMNAS_PUBLICAS = (
 # F27b: /firma muestra el identificador visible (AUD-…, REP-…), no el número secuencial
 _ID_VISIBLE = (
     "CASE tipo WHEN 'dictamen_auditoria' "
-    "THEN (SELECT ar.id_visible FROM audit_runs ar WHERE ar.id = referencia_id) "
+    "THEN (SELECT ar.id_visible FROM auditoria_corridas ar WHERE ar.id = referencia_id) "
     "ELSE (SELECT rg.id_visible FROM reportes_generados rg WHERE rg.id = referencia_id) END AS id_visible"
 )
 

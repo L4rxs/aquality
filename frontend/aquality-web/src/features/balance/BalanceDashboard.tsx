@@ -4,7 +4,7 @@
 import React, { useMemo } from "react";
 import ModulePanel, { ModulePanelSkeleton, ModulePanelMessage } from "@/components/layout/ModulePanel";
 import { useBalanceHidrico } from "@/hooks/useBalanceHidrico";
-import { useCodigoMunicipio, useRedes } from "@/hooks/useRedes";
+import { useCodigoRed, useRedes } from "@/hooks/useRedes";
 import { describeApiError } from "@/lib/api/errors";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useUIStore } from "@/store/uiStore";
@@ -24,11 +24,11 @@ echarts.use([GridComponent, TooltipComponent, BarChart, LineChart, CanvasRendere
 
 // Dimensiones SCADA premium: 1020px de ancho y 580px de alto, flotante (R13, R15)
 export default function BalanceDashboard() {
-  const { activeMunicipioId } = useUIStore();
-  const municipioCodigo = useCodigoMunicipio(activeMunicipioId);
+  const { activeRedId } = useUIStore();
+  const redCodigo = useCodigoRed(activeRedId);
   const { data: redes } = useRedes();
-  const nombreRed = redes?.find((r) => r.codigo === municipioCodigo)?.nombre ?? municipioCodigo ?? "";
-  const { data: balance, isLoading, error } = useBalanceHidrico(municipioCodigo);
+  const nombreRed = redes?.find((r) => r.codigo === redCodigo)?.nombre ?? redCodigo ?? "";
+  const { data: balance, isLoading, error } = useBalanceHidrico(redCodigo);
   const { mapInstance } = useMapInstanceStore();
 
   // ─── 1. Centrar el mapa al seleccionar un sector ───
@@ -152,7 +152,7 @@ export default function BalanceDashboard() {
     };
   }, [balance]);
 
-  // ─── 3. Configuración de ECharts Line Canvas para Histórico del Municipio (R5) ───
+  // ─── 3. Configuración de ECharts Line Canvas para Histórico del Red (R5) ───
   const trendOption = useMemo(() => {
     if (!balance || !balance.historico) return {};
 
@@ -262,14 +262,14 @@ export default function BalanceDashboard() {
 
   return (
     <ModulePanel
-      title={`Balance hídrico · ${nombreRed || balance.municipio}`}
+      title={`Balance hídrico · ${nombreRed || balance.red}`}
       width={1020}
       height={580}
       initialPosition={{ x: 60, y: 70 }}
       className="border-fg/10"
     >
       <div className="flex flex-col gap-4 h-full select-none text-fg">
-        {/* 1. Fila Superior: Resumen de Indicadores Clave del Municipio */}
+        {/* 1. Fila Superior: Resumen de Indicadores Clave del Red */}
         <div className="grid grid-cols-4 gap-4">
           <div className="bg-surface-base/40 border border-fg/5 px-4 py-3 rounded-lg flex flex-col justify-center">
             <span className="text-xs font-bold text-fg-muted">Caudal de Entrada</span>
@@ -412,7 +412,7 @@ export default function BalanceDashboard() {
               </div>
             </div>
 
-            {/* Gráfico 2: Tendencia Histórica del Municipio */}
+            {/* Gráfico 2: Tendencia Histórica del Red */}
             <div className="flex-1 bg-surface-base/20 border border-fg/5 rounded-lg flex flex-col p-2 overflow-hidden">
               <span className="text-xs font-bold text-fg-muted px-2 pt-1 flex items-center gap-1.5 select-none">
                 <TrendingUp className="h-3.5 w-3.5 text-steel" />

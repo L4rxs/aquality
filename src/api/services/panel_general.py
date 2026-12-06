@@ -28,7 +28,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         text("""
         SELECT ianc_pct, perdidas_reales_pct, perdidas_aparentes_pct, consumo_autorizado_pct, cmn_l_con_dia
         FROM balance_hidrico
-        WHERE municipio_id = :m
+        WHERE red_id = :m
         ORDER BY timestamp DESC
         LIMIT 7
     """),
@@ -101,8 +101,8 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         text("""
         SELECT rs.timestamp, SUM(rs.demanda) AS demanda_total
         FROM resultados_simulacion rs
-        JOIN nodos n ON rs.nodo_id = n.id AND rs.municipio_id = n.municipio_id
-        WHERE n.tipo = 'junction' AND rs.municipio_id = :m
+        JOIN nodos n ON rs.nodo_id = n.id AND rs.red_id = n.red_id
+        WHERE n.tipo = 'junction' AND rs.red_id = :m
         GROUP BY rs.timestamp
         ORDER BY rs.timestamp DESC
         LIMIT 2
@@ -124,7 +124,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         text("""
         SELECT severidad, COUNT(*) as cnt
         FROM alertas
-        WHERE activa = TRUE AND municipio_id = :m
+        WHERE activa = TRUE AND red_id = :m
         GROUP BY severidad
     """),
         {"m": m_id},
@@ -134,7 +134,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         text("""
         SELECT id, tipo, severidad, descripcion, origen
         FROM alertas
-        WHERE activa = TRUE AND municipio_id = :m
+        WHERE activa = TRUE AND red_id = :m
         ORDER BY created_at DESC LIMIT 5
     """),
         {"m": m_id},
@@ -145,7 +145,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         db.execute(
             text("""
         SELECT COUNT(*) FROM alertas
-        WHERE created_at > NOW() - INTERVAL '24 hours' AND municipio_id = :m
+        WHERE created_at > NOW() - INTERVAL '24 hours' AND red_id = :m
     """),
             {"m": m_id},
         ).scalar()
@@ -162,19 +162,13 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
     }
 
     # 4. EPANET Model Stats
-    nodos_count = db.execute(text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m"), {"m": m_id}).scalar() or 0
-    tuberias_count = (
-        db.execute(text("SELECT COUNT(*) FROM tuberias WHERE municipio_id = :m"), {"m": m_id}).scalar() or 0
-    )
+    nodos_count = db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = :m"), {"m": m_id}).scalar() or 0
+    tuberias_count = db.execute(text("SELECT COUNT(*) FROM tuberias WHERE red_id = :m"), {"m": m_id}).scalar() or 0
     tanques_count = (
-        db.execute(text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m AND tipo = 'tank'"), {"m": m_id}).scalar()
-        or 0
+        db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = :m AND tipo = 'tank'"), {"m": m_id}).scalar() or 0
     )
     bombas_count = (
-        db.execute(
-            text("SELECT COUNT(*) FROM tuberias WHERE municipio_id = :m AND tipo = 'pump'"), {"m": m_id}
-        ).scalar()
-        or 0
+        db.execute(text("SELECT COUNT(*) FROM tuberias WHERE red_id = :m AND tipo = 'pump'"), {"m": m_id}).scalar() or 0
     )
 
     presion_stats = db.execute(
@@ -182,7 +176,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         SELECT AVG(presion) as avg_p, MIN(presion) as min_p, MAX(presion) as max_p
         FROM resultados_simulacion
         WHERE timestamp > NOW() - INTERVAL '24 hours'
-          AND municipio_id = :m
+          AND red_id = :m
     """),
         {"m": m_id},
     ).fetchone()
@@ -195,7 +189,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
     # última versión del modelo (F11), no la última simulación.
     calibrada = (
         db.execute(
-            text("SELECT 1 FROM calibraciones WHERE municipio_id = :m AND aprobado_en IS NOT NULL LIMIT 1"), {"m": m_id}
+            text("SELECT 1 FROM calibraciones WHERE red_id = :m AND aprobado_en IS NOT NULL LIMIT 1"), {"m": m_id}
         ).first()
         is not None
     )
@@ -203,9 +197,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         text("SELECT max(creado_en) FROM modelos_version WHERE red_id = :m"), {"m": m_id}
     ).scalar()
 
-    version_nombre = (
-        db.execute(text("SELECT nombre FROM municipios WHERE id = :m"), {"m": m_id}).scalar() or f"Red {m_id}"
-    )
+    version_nombre = db.execute(text("SELECT nombre FROM redes WHERE id = :m"), {"m": m_id}).scalar() or f"Red {m_id}"
 
     epanet_data = {
         "nodos": nodos_count,
@@ -243,7 +235,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
     estado_ia = telemetria_ia.estado_telemetria(db, m_id)
     ultima_pred = db.execute(
         text("""
-        SELECT MAX(timestamp) FROM predicciones_demanda WHERE municipio_id = :m
+        SELECT MAX(timestamp) FROM predicciones_demanda WHERE red_id = :m
     """),
         {"m": m_id},
     ).scalar()
@@ -258,7 +250,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
             text("""
         SELECT severidad, COUNT(*) AS cnt
           FROM alertas
-         WHERE municipio_id = :m AND origen = 'ia_telemetria'
+         WHERE red_id = :m AND origen = 'ia_telemetria'
            AND created_at > NOW() - INTERVAL '7 days'
          GROUP BY severidad
     """),
@@ -307,7 +299,7 @@ def linea_de_tiempo(db: Session, m_id: int, limite: int) -> dict[str, Any]:
     sims = db.execute(
         text("""
         SELECT id, estado, created_at FROM simulaciones
-        WHERE municipio_id = :m ORDER BY created_at DESC LIMIT :l
+        WHERE red_id = :m ORDER BY created_at DESC LIMIT :l
     """),
         {"m": m_id, "l": 5},
     ).fetchall()
@@ -326,7 +318,7 @@ def linea_de_tiempo(db: Session, m_id: int, limite: int) -> dict[str, Any]:
     anoms = db.execute(
         text("""
         SELECT id, nodo_id, metrica, timestamp FROM detecciones_anomalias
-        WHERE is_anomaly = TRUE AND municipio_id = :m ORDER BY timestamp DESC LIMIT :l
+        WHERE is_anomaly = TRUE AND red_id = :m ORDER BY timestamp DESC LIMIT :l
     """),
         {"m": m_id, "l": 5},
     ).fetchall()
@@ -346,7 +338,7 @@ def linea_de_tiempo(db: Session, m_id: int, limite: int) -> dict[str, Any]:
         text("""
         SELECT MAX(timestamp) as ts, COUNT(DISTINCT nodo_id) as nodos
         FROM predicciones_demanda
-        WHERE municipio_id = :m
+        WHERE red_id = :m
         GROUP BY DATE_TRUNC('hour', timestamp)
         ORDER BY ts DESC LIMIT 3
     """),
@@ -367,7 +359,7 @@ def linea_de_tiempo(db: Session, m_id: int, limite: int) -> dict[str, Any]:
     balances = db.execute(
         text("""
         SELECT id, ianc_pct, timestamp FROM balance_hidrico
-        WHERE municipio_id = :m ORDER BY timestamp DESC LIMIT 3
+        WHERE red_id = :m ORDER BY timestamp DESC LIMIT 3
     """),
         {"m": m_id},
     ).fetchall()

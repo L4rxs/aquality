@@ -79,7 +79,7 @@ export type ResultadoCierre = {
   };
   presion_minima_mca: number | null;
   regla_presion_minima: { valor: number | null; regla: string | null; nota: string };
-  /** Caída de CAIDA_CRITICA_OPERACION (audit_rules) o null sin valor */
+  /** Caída de CAIDA_CRITICA_OPERACION (auditoria_reglas) o null sin valor */
   caida_umbral_mca: number | null;
   regla_caida: { valor: number | null; regla: string | null; nota: string; estado: string | null };
   resumen: {

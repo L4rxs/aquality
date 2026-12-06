@@ -187,17 +187,17 @@ class TestServicioEscenarios:
     def test_red_inexistente(self, db, usuario) -> None:
         data = EscenarioCreate(
             nombre="Prueba",
-            municipio_codigo="no_existe",
+            red_codigo="no_existe",
             modificaciones=[ModificacionCreate(tipo="x", elemento_id="1")],
         )
         with pytest.raises(ErrorDeDominio) as exc:
             escenarios.crear(db, data, usuario)
-        assert exc.value.status == 404 and exc.value.extra["error_code"] == "SCENARIO_MUNICIPIO_NOT_FOUND"
+        assert exc.value.status == 404 and exc.value.extra["error_code"] == "SCENARIO_RED_NOT_FOUND"
 
     def test_ciclo_crear_listar_detalle_y_eliminar(self, db, usuario) -> None:
         data = EscenarioCreate(
             nombre="Cierre de prueba F10a",
-            municipio_codigo="cerete",
+            red_codigo="cerete",
             modificaciones=[
                 ModificacionCreate(tipo="cerrar_valvula", elemento_id="P1"),
                 ModificacionCreate(tipo="agregar_demanda", elemento_id="N1", parametros={"demanda_ls": 2.5}),
@@ -233,7 +233,7 @@ class TestServicioEscenarios:
     def test_tuberias_para_cierre_sin_limite_y_solo_tuberias(self, db) -> None:
         fc = escenarios.tuberias_para_cierre(db, 1)
         esperadas = db.execute(
-            text("SELECT COUNT(*) FROM tuberias WHERE municipio_id = 1 AND activo AND COALESCE(tipo,'pipe') = 'pipe'")
+            text("SELECT COUNT(*) FROM tuberias WHERE red_id = 1 AND activo AND COALESCE(tipo,'pipe') = 'pipe'")
         ).scalar()
         assert fc["count"] == esperadas == len(fc["features"])
         with pytest.raises(ErrorDeDominio) as exc:
@@ -244,7 +244,7 @@ class TestServicioEscenarios:
         with pytest.raises(ErrorDeDominio) as exc:
             escenarios.encolar_cierre(db, 1, "NO_EXISTE", usuario)
         assert exc.value.status == 404 and "NO_EXISTE" in exc.value.detalle
-        bomba = db.execute(text("SELECT id FROM tuberias WHERE municipio_id = 1 AND tipo = 'pump' LIMIT 1")).scalar()
+        bomba = db.execute(text("SELECT id FROM tuberias WHERE red_id = 1 AND tipo = 'pump' LIMIT 1")).scalar()
         with pytest.raises(ErrorDeDominio) as exc:
             escenarios.encolar_cierre(db, 1, bomba, usuario)
         assert exc.value.status == 400 and "no es una tubería" in exc.value.detalle
@@ -287,7 +287,7 @@ class TestServicioCalibracion:
 
     def test_historial_de_red_inexistente_vacio(self, db) -> None:
         assert calibracion.historial(db, None, "no_existe", 10) == {
-            "municipio": "no_existe",
+            "red": "no_existe",
             "red_id": None,
             "total": 0,
             "calibraciones": [],
@@ -312,7 +312,7 @@ class TestServicioCalibracion:
         with pytest.raises(ErrorDeDominio) as exc:
             calibracion.encolar_pipeline(db, csv, 99999999, "cerete", usuario)
         assert exc.value.detalle == "La red 99999999 no existe"
-        assert exc.value.extra["error_code"] == "CALIBRATION_MUNICIPIO_NOT_FOUND"
+        assert exc.value.extra["error_code"] == "CALIBRATION_RED_NOT_FOUND"
 
     def test_aprobar_inexistente_responde_el_codigo_de_la_aprobacion(self, db, usuario) -> None:
         with pytest.raises(ErrorDeDominio) as exc:
@@ -330,7 +330,7 @@ class TestServicioTelecontrol:
         assert exc.value.extra["error_code"] == "SCADA_NOT_CONFIRMED"
         with pytest.raises(ErrorDeDominio) as exc:
             telecontrol.solicitar(db, "V1", "closed", True, "no_existe", usuario)
-        assert exc.value.status == 404 and exc.value.extra["error_code"] == "SCADA_MUNICIPIO_NOT_FOUND"
+        assert exc.value.status == 404 and exc.value.extra["error_code"] == "SCADA_RED_NOT_FOUND"
 
     def test_solicitar_registra_la_orden(self, db, usuario) -> None:
         orden = telecontrol.solicitar(db, "VALVULA_F10A", "closed", True, "cerete", usuario)
@@ -344,7 +344,7 @@ class TestServicioTelecontrol:
         # Se registra sin encolar: el worker real la simularía en paralelo
         cid = db.execute(
             text("""
-            INSERT INTO comandos_scada (valvula_id, estado_solicitado, estado, usuario_id, municipio_id, creado_en)
+            INSERT INTO comandos_scada (valvula_id, estado_solicitado, estado, usuario_id, red_id, creado_en)
             VALUES ('VALVULA_F10A', 'closed', 'pendiente_simulacion', :u, 1, NOW()) RETURNING id
         """),
             {"u": usuario["id"]},
@@ -379,7 +379,7 @@ class TestServicioTelecontrol:
 
     def test_resumen_del_websocket(self, db) -> None:
         datos = telecontrol.datos_tiempo_real(db, 1)
-        assert datos["tipo"] == "scada_update" and datos["municipio_id"] == 1
+        assert datos["tipo"] == "scada_update" and datos["red_id"] == 1
         assert isinstance(datos["comandos_pendientes"], int) and isinstance(datos["alertas_activas"], int)
 
 
@@ -396,7 +396,7 @@ class TestServicioRedHidraulica:
 
     def test_nodos_con_confianza(self, db) -> None:
         fc = red_hidraulica.nodos(db, 1, None, 5000, 0)
-        activos = db.execute(text("SELECT COUNT(*) FROM nodos WHERE municipio_id = 1 AND activo")).scalar()
+        activos = db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = 1 AND activo")).scalar()
         assert fc["count"] == activos
         props = fc["features"][0]["properties"]
         assert 0 <= props["nivel"] <= 3 and isinstance(props["confianza_calculada"], bool)
@@ -415,7 +415,7 @@ class TestServicioRedHidraulica:
     def test_serie_y_nodo_inexistentes(self, db) -> None:
         with pytest.raises(ErrorDeDominio) as exc:
             red_hidraulica.serie_nodo(db, 1, "NO_EXISTE", 24)
-        assert exc.value.detalle == "Nodo 'NO_EXISTE' no existe en el municipio 1"
+        assert exc.value.detalle == "Nodo 'NO_EXISTE' no existe en la red 1"
         with pytest.raises(ErrorDeDominio):
             red_hidraulica.nodo(db, "NO_EXISTE")
 
@@ -516,7 +516,7 @@ class TestServicioAutenticacion:
 
 class TestServiciosRestantes:
     def test_alertas_crear_atender_y_no_dos_veces(self, db, usuario) -> None:
-        nodo = db.execute(text("SELECT id FROM nodos WHERE municipio_id = 1 LIMIT 1")).scalar()
+        nodo = db.execute(text("SELECT id FROM nodos WHERE red_id = 1 LIMIT 1")).scalar()
         a = alertas.crear(
             db,
             AlertaCreate(nodo_id=nodo, tipo="presion_baja", severidad="warning", descripcion="Prueba de servicio F10a"),
@@ -534,9 +534,9 @@ class TestServiciosRestantes:
 
     def test_alertas_filtros_y_total(self, db) -> None:
         r = alertas.listar(
-            db, severidad=None, tipo=None, atendida=None, municipio_id=1, activa=None, origen=None, limit=5, offset=0
+            db, severidad=None, tipo=None, atendida=None, red_id=1, activa=None, origen=None, limit=5, offset=0
         )
-        total = db.execute(text("SELECT COUNT(*) FROM alertas WHERE municipio_id = 1")).scalar()
+        total = db.execute(text("SELECT COUNT(*) FROM alertas WHERE red_id = 1")).scalar()
         assert r["total"] == total and len(r["alertas"]) <= 5
 
     def test_auditoria_reglas_y_verificacion(self, db) -> None:

@@ -6,7 +6,7 @@ import TopBar from "@/components/layout/TopBar";
 import { useOverviewDashboard } from "@/hooks/useOverviewDashboard";
 import { useAnomalias } from "@/hooks/useAnomalias";
 import { useBalanceHidrico } from "@/hooks/useBalanceHidrico";
-import { useCodigoMunicipio } from "@/hooks/useRedes";
+import { useCodigoRed } from "@/hooks/useRedes";
 import { useTimeline } from "@/hooks/useTimeline";
 import { useMapStore } from "@/store/mapStore";
 import AlarmQueue from "./components/AlarmQueue";
@@ -28,8 +28,8 @@ export default function OverviewDashboard() {
   const networkId = useMapStore((state) => state.selectedNetworkId) ?? 1;
   const { data, isLoading, refetch } = useOverviewDashboard(networkId);
   const { data: anomalias } = useAnomalias(networkId);
-  const municipioCodigo = useCodigoMunicipio(networkId);
-  const { data: balance } = useBalanceHidrico(municipioCodigo);
+  const redCodigo = useCodigoRed(networkId);
+  const { data: balance } = useBalanceHidrico(redCodigo);
   const { data: eventos } = useTimeline(networkId);
 
   return (

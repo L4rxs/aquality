@@ -12,7 +12,7 @@ from core.celery_app import celery_app
 logger = logging.getLogger(__name__)
 
 VISTAS_MATERIALIZADAS = [
-    "mv_kpis_diarios_por_municipio",
+    "mv_kpis_diarios_por_red",
     "mv_ianc_por_sector_diario",
     "mv_calidad_agua_resumen",
     "mv_alertas_por_tipo_semana",

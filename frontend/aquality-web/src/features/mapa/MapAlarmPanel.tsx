@@ -51,7 +51,7 @@ function textoConteo(r: ResumenPresion | undefined): string {
  *
  * Paso 0 de F9: la leyenda y las alertas de presión salen de una sola fuente
  * (`/red/estado-presion`: alertas agrupadas de la última simulación y umbrales
- * de audit_rules), la misma que marca los nodos en el mapa y el contador de la
+ * de auditoria_reglas), la misma que marca los nodos en el mapa y el contador de la
  * barra superior. Antes contaba una presión que las teselas no traen (siempre
  * 0) y solo listaba las alertas de IA.
  */

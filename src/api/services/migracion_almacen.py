@@ -60,7 +60,7 @@ def adoptar_modelos(engine: Engine) -> list[str]:
     from api.services.modelos import ModelStore
 
     with engine.connect() as conn:
-        redes = [r[0] for r in conn.execute(text("SELECT codigo FROM municipios WHERE modelo_version_id IS NULL"))]
+        redes = [r[0] for r in conn.execute(text("SELECT codigo FROM redes WHERE modelo_version_id IS NULL"))]
     adoptadas = []
     for codigo in redes:
         with engine.begin() as conn:

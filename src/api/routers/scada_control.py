@@ -7,7 +7,7 @@ Endpoints:
     GET    /api/v1/scada/control/comandos               → Listar comandos
     POST   /api/v1/scada/control/comandos/{id}/aprobar   → Aprobar comando
     POST   /api/v1/scada/control/comandos/{id}/rechazar  → Rechazar comando
-    WS     /api/v1/scada/ws/{municipio_id}               → Stream tiempo real
+    WS     /api/v1/scada/ws/{red_id}               → Stream tiempo real
 
 Flujo de un comando SCADA:
     1. Ingeniero solicita operar válvula (POST)
@@ -75,7 +75,7 @@ def operar_valvula(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    orden = svc.solicitar(db, valvula_id, data.estado, data.confirmar, data.municipio_codigo, current_user)
+    orden = svc.solicitar(db, valvula_id, data.estado, data.confirmar, data.red_codigo, current_user)
     comando_id = orden["comando_id"]
     bitacora.registrar(
         bitacora.TELECONTROL_SOLICITADO,
@@ -97,9 +97,9 @@ def operar_valvula(
     )
 
 
-@router.get("/comandos", summary="Listar comandos SCADA del municipio", response_model=None)
+@router.get("/comandos", summary="Listar comandos SCADA de la red", response_model=None)
 def listar_comandos(
-    municipio_codigo: str = Query(default="cerete"),
+    red_codigo: str = Query(default="cerete"),
     estado: str | None = Query(default=None),
     limite: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -110,7 +110,7 @@ def listar_comandos(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    return svc.listar(db, municipio_codigo, estado, limite)
+    return svc.listar(db, red_codigo, estado, limite)
 
 
 @router.get("/comandos/{comando_id}", summary="Detalle de un comando SCADA", response_model=None)
@@ -178,7 +178,7 @@ def rechazar_comando(
     return {"mensaje": "Comando rechazado", "comando_id": comando_id, "estado": "rechazado"}
 
 
-# WebSocket /ws/{municipio_id} — resumen del telecontrol cada 5 s
+# WebSocket /ws/{red_id} — resumen del telecontrol cada 5 s
 
 # Registro de conexiones WebSocket activas
 _ws_connections: dict[int, list[WebSocket]] = {}
@@ -193,7 +193,7 @@ async def _rechazar_handshake(websocket: WebSocket, codigo: int, detalle: Any) -
         await websocket.close(code=1008)
 
 
-def _obtener_datos_realtime(db: Session, municipio_id: int) -> dict[str, Any]:
+def _obtener_datos_realtime(db: Session, red_id: int) -> dict[str, Any]:
     """
     Resumen del telecontrol de la red.
 
@@ -202,13 +202,13 @@ def _obtener_datos_realtime(db: Session, municipio_id: int) -> dict[str, Any]:
     ``get_db`` vive lo que dure el WebSocket).
     """
     try:
-        return svc.datos_tiempo_real(db, municipio_id)
+        return svc.datos_tiempo_real(db, red_id)
     finally:
         db.rollback()
 
 
-@router.websocket("/ws/{municipio_id}")
-async def websocket_scada(websocket: WebSocket, municipio_id: int, db: Session = Depends(get_db)) -> None:
+@router.websocket("/ws/{red_id}")
+async def websocket_scada(websocket: WebSocket, red_id: int, db: Session = Depends(get_db)) -> None:
     """
     WebSocket para streaming de datos SCADA en tiempo real.
 
@@ -230,18 +230,16 @@ async def websocket_scada(websocket: WebSocket, municipio_id: int, db: Session =
         return
 
     await websocket.accept()
-    _ws_connections.setdefault(municipio_id, []).append(websocket)
-    logger.info(
-        "SCADA WS: Conexión abierta para municipio %d (total: %d)", municipio_id, len(_ws_connections[municipio_id])
-    )
+    _ws_connections.setdefault(red_id, []).append(websocket)
+    logger.info("SCADA WS: Conexión abierta para red %d (total: %d)", red_id, len(_ws_connections[red_id]))
     try:
         while True:
-            await websocket.send_json(_obtener_datos_realtime(db, municipio_id))
+            await websocket.send_json(_obtener_datos_realtime(db, red_id))
             await asyncio.sleep(5)
     except WebSocketDisconnect:
-        logger.info("SCADA WS: Conexión cerrada para municipio %d", municipio_id)
+        logger.info("SCADA WS: Conexión cerrada para red %d", red_id)
     except Exception as e:
-        logger.error("SCADA WS: Error en municipio %d: %s", municipio_id, e, exc_info=True)
+        logger.error("SCADA WS: Error en red %d: %s", red_id, e, exc_info=True)
     finally:
-        if municipio_id in _ws_connections:
-            _ws_connections[municipio_id] = [ws for ws in _ws_connections[municipio_id] if ws != websocket]
+        if red_id in _ws_connections:
+            _ws_connections[red_id] = [ws for ws in _ws_connections[red_id] if ws != websocket]

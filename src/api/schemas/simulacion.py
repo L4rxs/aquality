@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict
 class SimulacionCreate(BaseModel):
     """Esquema para creación/lanzamiento de simulación."""
 
-    municipio_id: int
+    red_id: int
     duration_hours: int | None = None
 
 
@@ -18,7 +18,7 @@ class SimulacionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    municipio_id: int
+    red_id: int
     timestamp: datetime
     duracion_horas: int | None = None
     tipo: str | None = None

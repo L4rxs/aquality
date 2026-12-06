@@ -114,9 +114,9 @@ def validar_csv(nombre_archivo: str | None, contenido: bytes) -> CsvFacturacion:
 def red(db: Session, red_id: int | None, codigo: str | None) -> dict[str, Any] | None:
     """Fila (id, codigo, nombre) de la red por id (F6) o, si no llega, por código."""
     if red_id is not None:
-        fila = db.execute(text("SELECT id, codigo, nombre FROM municipios WHERE id = :i"), {"i": red_id})
+        fila = db.execute(text("SELECT id, codigo, nombre FROM redes WHERE id = :i"), {"i": red_id})
     else:
-        fila = db.execute(text("SELECT id, codigo, nombre FROM municipios WHERE codigo = :c"), {"c": codigo})
+        fila = db.execute(text("SELECT id, codigo, nombre FROM redes WHERE codigo = :c"), {"c": codigo})
     encontrada = fila.mappings().first()
     return dict(encontrada) if encontrada else None
 
@@ -135,8 +135,8 @@ def encolar_pipeline(
             f"La red {red_id} no existe"
             if red_id is not None
             else f"Red hidráulica con código '{codigo}' no existe en la BD",
-            error_code="CALIBRATION_MUNICIPIO_NOT_FOUND",
-            sugerencia="Consulta GET /api/v1/municipios para ver los códigos válidos",
+            error_code="CALIBRATION_RED_NOT_FOUND",
+            sugerencia="Consulta GET /api/v1/redes para ver los códigos válidos",
         )
     id_red: int = fila["id"]
     codigo = fila["codigo"]
@@ -149,7 +149,7 @@ def encolar_pipeline(
         tipo_contenido="text/csv",
     )
     logger.info(
-        "CSV recibido para calibración: usuario=%s municipio=%s registros_validos=%d/%d archivo_tmp=%s",
+        "CSV recibido para calibración: usuario=%s red=%s registros_validos=%d/%d archivo_tmp=%s",
         usuario.get("username"),
         codigo,
         csv.filas_validas,
@@ -165,11 +165,11 @@ def encolar_pipeline(
         "api.tasks.calibration.run_calibration_pipeline",
         tipo="calibracion",
         referencia_id=id_red,
-        municipio_id=id_red,
-        kwargs={"temp_path": ruta, "municipio_id": id_red, "municipio_codigo": codigo, "usuario_id": usuario["id"]},
+        red_id=id_red,
+        kwargs={"temp_path": ruta, "red_id": id_red, "red_codigo": codigo, "usuario_id": usuario["id"]},
     )
     logger.info(
-        "Pipeline calibración encolado en Celery: task_id=%s municipio=%s usuario_id=%s",
+        "Pipeline calibración encolado en Celery: task_id=%s red=%s usuario_id=%s",
         task_id,
         codigo,
         usuario["id"],
@@ -189,12 +189,12 @@ def historial(db: Session, red_id: int | None, codigo: str, limite: int) -> dict
     """Calibraciones de la red, la más reciente primero, con MAE, estado y usuarios."""
     fila_red = red(db, red_id, codigo)
     if fila_red is None:
-        return {"municipio": codigo, "red_id": red_id, "total": 0, "calibraciones": []}
+        return {"red": codigo, "red_id": red_id, "total": 0, "calibraciones": []}
 
     filas = (
         db.execute(
             text("""
-            SELECT c.id, c.municipio_id, c.periodo_mes, c.periodo_ano, c.nodos_ajustados,
+            SELECT c.id, c.red_id, c.periodo_mes, c.periodo_ano, c.nodos_ajustados,
                    c.mae_antes, c.mae_despues, c.estado, c.ejecutado_por, c.creado_en,
                    c.completado_en, c.task_id, c.pares_validados, c.advertencia,
                    c.aprobado_por, c.aprobado_en,
@@ -202,7 +202,7 @@ def historial(db: Session, red_id: int | None, codigo: str, limite: int) -> dict
             FROM calibraciones c
             LEFT JOIN usuarios ue ON ue.id = c.ejecutado_por
             LEFT JOIN usuarios ua ON ua.id = c.aprobado_por
-            WHERE c.municipio_id = :red
+            WHERE c.red_id = :red
             ORDER BY c.creado_en DESC, c.id DESC
             LIMIT :limite
         """),
@@ -220,7 +220,7 @@ def historial(db: Session, red_id: int | None, codigo: str, limite: int) -> dict
         calibraciones.append(
             {
                 "id": row["id"],
-                "municipio_id": row["municipio_id"],
+                "red_id": row["red_id"],
                 "periodo": f"{row['periodo_mes']}/{row['periodo_ano']}",
                 "nodos_ajustados": row["nodos_ajustados"],
                 "mae_antes": mae_antes,
@@ -240,7 +240,7 @@ def historial(db: Session, red_id: int | None, codigo: str, limite: int) -> dict
             }
         )
     return {
-        "municipio": fila_red["codigo"],
+        "red": fila_red["codigo"],
         "red_id": fila_red["id"],
         "total": len(calibraciones),
         "calibraciones": calibraciones,
@@ -256,7 +256,7 @@ def _nodos_ajustados(db: Session, calibracion_id: int, red_id: int) -> list[dict
                    na.factor_aplicado, na.factor_calculado, na.fue_limitado,
                    ST_X(n.geom) AS lon, ST_Y(n.geom) AS lat
             FROM nodos_ajustados na
-            LEFT JOIN nodos n ON n.id = na.nodo_id AND n.municipio_id = :red
+            LEFT JOIN nodos n ON n.id = na.nodo_id AND n.red_id = :red
             WHERE na.calibracion_id = :cal_id
             ORDER BY abs(na.demanda_despues - na.demanda_antes) DESC, na.nodo_id
         """),
@@ -303,7 +303,7 @@ def detalle(db: Session, calibracion_id: int) -> dict[str, Any]:
             SELECT c.*, m.codigo AS red_codigo, m.nombre AS red_nombre,
                    ue.username AS ejecutado_por_usuario, ua.username AS aprobado_por_usuario
             FROM calibraciones c
-            JOIN municipios m ON m.id = c.municipio_id
+            JOIN redes m ON m.id = c.red_id
             LEFT JOIN usuarios ue ON ue.id = c.ejecutado_por
             LEFT JOIN usuarios ua ON ua.id = c.aprobado_por
             WHERE c.id = :id
@@ -321,7 +321,7 @@ def detalle(db: Session, calibracion_id: int) -> dict[str, Any]:
             sugerencia="Lista disponible en GET /api/v1/calibracion/historial",
         )
 
-    nodos = _nodos_ajustados(db, calibracion_id, cal["municipio_id"])
+    nodos = _nodos_ajustados(db, calibracion_id, cal["red_id"])
     factores = [n["factor_aplicado"] for n in nodos if n["factor_aplicado"] is not None]
     con_dato = [n for n in nodos if n["fue_limitado"] is not None]
     activo = sha_activo(cal["red_codigo"])
@@ -335,7 +335,7 @@ def detalle(db: Session, calibracion_id: int) -> dict[str, Any]:
 
     return {
         "id": cal["id"],
-        "red": {"id": cal["municipio_id"], "codigo": cal["red_codigo"], "nombre": cal["red_nombre"]},
+        "red": {"id": cal["red_id"], "codigo": cal["red_codigo"], "nombre": cal["red_nombre"]},
         "periodo": f"{cal.get('periodo_mes')}/{cal.get('periodo_ano')}",
         "estado": cal["estado"],
         "mensaje": MENSAJE_ESTADO.get(cal["estado"]),
@@ -411,7 +411,7 @@ def versiones(db: Session, red_id: int) -> dict[str, Any]:
                c.confirmacion_texto, c.periodo_mes, c.periodo_ano
         FROM calibraciones c
         LEFT JOIN usuarios ua ON ua.id = c.aprobado_por
-        WHERE c.municipio_id = :red AND c.aprobado_en IS NOT NULL
+        WHERE c.red_id = :red AND c.aprobado_en IS NOT NULL
         ORDER BY c.aprobado_en DESC, c.id DESC
     """),
             {"red": fila_red["id"]},
@@ -481,9 +481,7 @@ def aprobar(
     try:
         from core.celery_app import celery_app
 
-        red_id = db.execute(
-            text("SELECT municipio_id FROM calibraciones WHERE id = :id"), {"id": calibracion_id}
-        ).scalar()
+        red_id = db.execute(text("SELECT red_id FROM calibraciones WHERE id = :id"), {"id": calibracion_id}).scalar()
         task = celery_app.send_task("tasks.simulation_tasks.simular_red_interactiva", args=[red_id])
         resultado["simulacion_task_id"] = task.id
     except Exception as exc:  # broker caído: la aprobación ya quedó registrada

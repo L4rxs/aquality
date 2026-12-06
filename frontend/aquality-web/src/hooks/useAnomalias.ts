@@ -24,13 +24,13 @@ export type Anomalia = {
 };
 
 // Alertas de STUMPY (Matrix Profile) sobre telemetría real
-export function useAnomalias(municipioId: number = 1) {
+export function useAnomalias(redId: number = 1) {
   return useQuery<Anomalia[]>({
-    queryKey: ["anomalias", municipioId],
+    queryKey: ["anomalias", redId],
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const response = await apiClient.get<{ alertas: any[] }>("/alertas", {
-        params: { atendida: false, activa: true, limit: 100, municipio_id: municipioId, origen: "ia_telemetria" },
+        params: { atendida: false, activa: true, limit: 100, red_id: redId, origen: "ia_telemetria" },
       });
       return (response.data.alertas ?? [])
         .filter((a) => a.origen === "ia_telemetria")

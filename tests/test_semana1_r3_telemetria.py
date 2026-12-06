@@ -19,14 +19,14 @@ def _auth(token):
 
 @pytest.fixture
 def cerete(db):
-    mid = db.execute(text("SELECT id FROM municipios WHERE codigo='cerete'")).scalar()
+    mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
     yield mid
     db.rollback()
     for t in ("telemetria_promedios", "telemetria_raw"):
-        db.execute(text(f"DELETE FROM {t} WHERE municipio_id = :m AND nodo_id = :n"), {"m": mid, "n": NODO})
+        db.execute(text(f"DELETE FROM {t} WHERE red_id = :m AND nodo_id = :n"), {"m": mid, "n": NODO})
     db.execute(
         text("""
-        DELETE FROM alertas WHERE municipio_id = :m AND nodo_id = :n
+        DELETE FROM alertas WHERE red_id = :m AND nodo_id = :n
           AND tipo = 'desviacion_telemetria'
     """),
         {"m": mid, "n": NODO},
@@ -34,7 +34,7 @@ def cerete(db):
     db.execute(
         text("""
         DELETE FROM resultados_simulacion
-        WHERE municipio_id = :m AND nodo_id = :n AND simulacion_id IS NULL
+        WHERE red_id = :m AND nodo_id = :n AND simulacion_id IS NULL
     """),
         {"m": mid, "n": NODO},
     )
@@ -44,9 +44,9 @@ def cerete(db):
 def _sim(db, mid, ts, presion):
     db.execute(
         text("""
-        INSERT INTO resultados_simulacion (municipio_id, nodo_id, timestamp, presion, demanda)
+        INSERT INTO resultados_simulacion (red_id, nodo_id, timestamp, presion, demanda)
         VALUES (:m, :n, :t, :p, 0)
-        ON CONFLICT (municipio_id, nodo_id, timestamp)
+        ON CONFLICT (red_id, nodo_id, timestamp)
         DO UPDATE SET presion = EXCLUDED.presion, simulacion_id = NULL
     """),
         {"m": mid, "n": NODO, "t": ts, "p": presion},
@@ -57,7 +57,7 @@ def _promedio(db, mid, ini, valor):
     db.execute(
         text("""
         INSERT INTO telemetria_promedios
-            (municipio_id, nodo_id, ventana_inicio, ventana_fin, tipo_sensor,
+            (red_id, nodo_id, ventana_inicio, ventana_fin, tipo_sensor,
              valor_prom, valor_min, valor_max, muestras)
         VALUES (:m, :n, :i, :f, 'presion', :v, :v, :v, 1)
     """),
@@ -75,9 +75,7 @@ class TestFusionEndpoint:
         _promedio(db, cerete, h + timedelta(minutes=55), 29.0)
         db.commit()
 
-        res = client.get(
-            f"/api/v1/telemetria/fusion/{NODO}", params={"municipio_id": cerete}, headers=_auth(admin_token)
-        )
+        res = client.get(f"/api/v1/telemetria/fusion/{NODO}", params={"red_id": cerete}, headers=_auth(admin_token))
         assert res.status_code == 200
         datos = res.json()["datos"]
         # Una fila por ventana medida (sin producto cartesiano con las 3 horas)
@@ -93,7 +91,7 @@ class TestFusionEndpoint:
         _promedio(db, cerete, h + timedelta(minutes=5), 41.0)
         db.commit()
         datos = client.get(
-            f"/api/v1/telemetria/fusion/{NODO}", params={"municipio_id": cerete}, headers=_auth(admin_token)
+            f"/api/v1/telemetria/fusion/{NODO}", params={"red_id": cerete}, headers=_auth(admin_token)
         ).json()["datos"]
         fila = [d for d in datos if d["tiempo"].startswith("2025-03-11T03:10")]
         assert len(fila) == 1 and fila[0]["simulado"] is None
@@ -103,9 +101,9 @@ class TestIngestaValidaNodos:
     def test_nodo_inexistente_se_rechaza_sin_tumbar_el_lote(self, client, admin_token, cerete):
         ts = datetime.now(UTC).isoformat()
         body = [
-            {"municipio_id": cerete, "nodo_id": NODO, "timestamp": ts, "tipo_sensor": "presion", "valor": 25.0},
+            {"red_id": cerete, "nodo_id": NODO, "timestamp": ts, "tipo_sensor": "presion", "valor": 25.0},
             {
-                "municipio_id": cerete,
+                "red_id": cerete,
                 "nodo_id": "NODO_FANTASMA",
                 "timestamp": ts,
                 "tipo_sensor": "presion",
@@ -130,7 +128,7 @@ class TestTareaFusion:
         _sim(db, cerete, hora + timedelta(hours=5), 30.0)  # "última fila": no debe usarse
         db.execute(
             text("""
-            INSERT INTO telemetria_raw (municipio_id, nodo_id, timestamp, tipo_sensor, valor, calidad_dato)
+            INSERT INTO telemetria_raw (red_id, nodo_id, timestamp, tipo_sensor, valor, calidad_dato)
             VALUES (:m, :n, :t, 'presion', 30.0, 'valido')
         """),
             # Dentro de la misma hora aunque la prueba corra en el primer minuto
@@ -144,7 +142,7 @@ class TestTareaFusion:
         desc = db.execute(
             text("""
             SELECT descripcion FROM alertas
-            WHERE municipio_id = :m AND nodo_id = :n AND tipo = 'desviacion_telemetria'
+            WHERE red_id = :m AND nodo_id = :n AND tipo = 'desviacion_telemetria'
             ORDER BY id DESC LIMIT 1
         """),
             {"m": cerete, "n": NODO},

@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api/v1/balance", tags=["Balance Hídrico"])
 
 @router.get("/ianc", response_model=None)
 def obtener_ianc(
-    municipio: str = Query(None, description="Código municipio (ej: cerete)"),
+    red_codigo: str = Query(None, description="Código red (ej: cerete)"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ) -> dict[str, Any]:
@@ -28,6 +28,6 @@ def obtener_ianc(
     Historial de IANC (Índice de Agua No Contabilizada).
 
     - Sin parámetro: últimos 48 registros de todas las redes.
-    - Con ``municipio``: últimos 24 registros de esa red.
+    - Con ``red_codigo``: últimos 24 registros de esa red.
     """
-    return balance_hidrico.historial_ianc(db, municipio)
+    return balance_hidrico.historial_ianc(db, red_codigo)

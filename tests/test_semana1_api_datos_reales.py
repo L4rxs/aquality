@@ -1,7 +1,7 @@
 """
 Semana 1 — endpoints que alimentan el frontend sin mocks:
 
-- GET /alertas filtra por municipio_id (antes lo ignoraba) y trae lat/lon
+- GET /alertas filtra por red_id (antes lo ignoraba) y trae lat/lon
   reales del nodo (el frontend usaba coordenadas inventadas).
 - GET /calidad/cloro devuelve null cuando no hay dato (antes 0.0 = "sin cloro").
 - GET /escenarios/{id} incluye las coordenadas reales de cada nodo afectado.
@@ -21,9 +21,7 @@ def _auth(token):
 
 @pytest.fixture
 def ids(db):
-    rows = dict(
-        db.execute(text("SELECT codigo, id FROM municipios WHERE codigo IN ('cerete','cienaga_de_oro')")).fetchall()
-    )
+    rows = dict(db.execute(text("SELECT codigo, id FROM redes WHERE codigo IN ('cerete','cienaga_de_oro')")).fetchall())
     return rows["cerete"], rows["cienaga_de_oro"]
 
 
@@ -31,13 +29,13 @@ class TestAlertas:
     @pytest.fixture
     def alertas(self, db, ids):
         cer, cie = ids
-        nodo_cie = db.execute(text("SELECT id FROM nodos WHERE municipio_id=:m LIMIT 1"), {"m": cie}).scalar()
+        nodo_cie = db.execute(text("SELECT id FROM nodos WHERE red_id=:m LIMIT 1"), {"m": cie}).scalar()
         creadas = []
         for m, n in ((cer, "BQ_BELLA_VISTA"), (cie, nodo_cie)):
             creadas.append(
                 db.execute(
                     text("""
-                INSERT INTO alertas (municipio_id, nodo_id, tipo, severidad, descripcion)
+                INSERT INTO alertas (red_id, nodo_id, tipo, severidad, descripcion)
                 VALUES (:m, :n, 'presion_baja', 'warning', 'test semana1')
                 RETURNING id
             """),
@@ -49,16 +47,16 @@ class TestAlertas:
         db.execute(text("DELETE FROM alertas WHERE id = ANY(:i)"), {"i": creadas})
         db.commit()
 
-    def test_filtra_por_municipio_y_trae_coordenadas_reales(self, client, admin_token, db, ids, alertas):
+    def test_filtra_por_red_y_trae_coordenadas_reales(self, client, admin_token, db, ids, alertas):
         cer, _ = ids
-        res = client.get("/api/v1/alertas/", params={"municipio_id": cer, "limit": 200}, headers=_auth(admin_token))
+        res = client.get("/api/v1/alertas/", params={"red_id": cer, "limit": 200}, headers=_auth(admin_token))
         assert res.status_code == 200
         datos = res.json()["alertas"]
-        assert datos and all(a["municipio_id"] == cer for a in datos)
+        assert datos and all(a["red_id"] == cer for a in datos)
         mia = next(a for a in datos if a["id"] == alertas[0])
         lat, lon = db.execute(
             text("""
-            SELECT ST_Y(geom), ST_X(geom) FROM nodos WHERE municipio_id=:m AND id='BQ_BELLA_VISTA'
+            SELECT ST_Y(geom), ST_X(geom) FROM nodos WHERE red_id=:m AND id='BQ_BELLA_VISTA'
         """),
             {"m": cer},
         ).fetchone()
@@ -73,7 +71,7 @@ class TestCalidad:
         cer, _ = ids
         rid = db.execute(
             text("""
-            INSERT INTO resultados_calidad (municipio_id, nodo_id, timestamp, cloro_residual,
+            INSERT INTO resultados_calidad (red_id, nodo_id, timestamp, cloro_residual,
                                             edad_agua_horas, cumple_norma)
             VALUES (:m, 'BQ_BELLA_VISTA', :t, NULL, NULL, NULL) RETURNING id
         """),
@@ -85,7 +83,7 @@ class TestCalidad:
         db.commit()
 
     def test_sin_dato_es_null_no_cero(self, client, admin_token, muestra_sin_cloro):
-        res = client.get("/api/v1/calidad/cloro", params={"municipio": "cerete"}, headers=_auth(admin_token))
+        res = client.get("/api/v1/calidad/cloro", params={"red_codigo": "cerete"}, headers=_auth(admin_token))
         assert res.status_code == 200
         fila = res.json()["datos"][0]  # orden DESC: la de 2099 va primero
         assert fila["cloro_mg"] is None and fila["edad_h"] is None
@@ -100,7 +98,7 @@ class TestEscenarioCoordenadas:
             headers=_auth(admin_token),
             json={
                 "nombre": "Test semana1 coordenadas",
-                "municipio_codigo": "cerete",
+                "red_codigo": "cerete",
                 "modificaciones": [{"tipo": "cerrar_bomba", "elemento_id": "BOMBA_PTAP", "parametros": {}}],
             },
         )
@@ -127,18 +125,18 @@ class TestScadaSimulacionPrevia:
         res = client.post(
             "/api/v1/scada/control/valvula/BOMBA_PTAP",
             headers=_auth(admin_token),
-            json={"estado": "closed", "confirmar": True, "municipio_codigo": "cerete"},
+            json={"estado": "closed", "confirmar": True, "red_codigo": "cerete"},
         )
         assert res.status_code == 202, res.text
         cmd_id = res.json()["comando_id"]
         try:
-            mid = db.execute(text("SELECT id FROM municipios WHERE codigo='cerete'")).scalar()
+            mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
             out = simular_antes_de_operar(
                 comando_id=cmd_id,
                 valvula_id="BOMBA_PTAP",
                 nuevo_estado="closed",
-                municipio_id=mid,
-                municipio_codigo="cerete",
+                red_id=mid,
+                red_codigo="cerete",
                 usuario_id=None,
             )
             assert out["estado"] != "simulacion_fallida", out

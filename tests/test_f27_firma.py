@@ -239,5 +239,5 @@ class TestReporteFirmable:
 
         texto = " ".join(_texto_pdf(documentos.leer(doc["pdf_base_ruta"])).split())
         assert "PENDIENTE DE FIRMA" in texto and "Elaboró" not in texto
-        h = client.get("/api/v1/reportes/historial?municipio=cerete", headers=auth(admin_token)).json()["datos"]
+        h = client.get("/api/v1/reportes/historial?red_codigo=cerete", headers=auth(admin_token)).json()["datos"]
         assert any(x["firma"] and x["firma"]["estado"] == "pendiente_firma" for x in h)

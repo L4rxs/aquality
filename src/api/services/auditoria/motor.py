@@ -25,7 +25,7 @@ F27 solo una regla **normativa** de diseño, 'confirmado', produce 'incumple'
 'advertencia'. ``Ctx.hallazgo`` lo impone para todo hallazgo.
 
 Las presiones de los arts. 61 y 62 admiten tolerancias por área (bandas en
-``audit_rules.tolerancias``): el área de cada nudo es la mitad de la longitud de
+``auditoria_reglas.tolerancias``): el área de cada nudo es la mitad de la longitud de
 sus tuberías (ver ``docs/normativa/RES_0330_2017_extractos.md``).
 
 Las ampliaciones se acoplan a una COPIA en memoria de red_activa.inp, que solo

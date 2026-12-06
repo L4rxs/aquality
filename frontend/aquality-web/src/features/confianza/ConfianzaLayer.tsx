@@ -5,7 +5,7 @@ import { useEffect, useMemo } from "react";
 import type maplibregl from "maplibre-gl";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { useMunicipioActivoId, useNodosRed } from "@/hooks/useNodosRed";
+import { useRedActivaId, useNodosRed } from "@/hooks/useNodosRed";
 import { CONFIANZA_ESTILO, MAP_COLORS } from "@/lib/maplibre/styles";
 import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
 import { useUmbralesValidacion } from "@/hooks/useUmbralesPresion";
@@ -25,10 +25,10 @@ export default function ConfianzaLayer() {
   const niveles = useMapStore((s) => s.confianzaNiveles);
   const selectElement = useMapStore((s) => s.selectElement);
   const { mapInstance } = useMapInstanceStore();
-  const municipioId = useMunicipioActivoId();
-  const { data: nodos } = useNodosRed(municipioId);
-  // F6: umbrales |medido − simulado| de audit_rules (sin valor: no se marca)
-  const { validacion } = useUmbralesValidacion(municipioId);
+  const redId = useRedActivaId();
+  const { data: nodos } = useNodosRed(redId);
+  // F6: umbrales |medido − simulado| de auditoria_reglas (sin valor: no se marca)
+  const { validacion } = useUmbralesValidacion(redId);
 
   const geojson = useMemo<GeoJSON.FeatureCollection>(
     () => ({

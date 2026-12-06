@@ -161,7 +161,7 @@ export default function PropertiesPanel() {
             value={presion}
             min={0}
             max={Math.max(60, umbrales.maxima ?? 0, presion)}
-            // Banda normal = reglas de la red (audit_rules); sin regla no hay banda
+            // Banda normal = reglas de la red (auditoria_reglas); sin regla no hay banda
             bandFrom={umbrales.minima ?? Number.NEGATIVE_INFINITY}
             bandTo={umbrales.maxima ?? Number.POSITIVE_INFINITY}
             outOfBand={estadoDePresion(presion, umbrales) === "alarma" ? "alarm" : "warning"}

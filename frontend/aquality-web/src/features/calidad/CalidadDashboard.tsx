@@ -19,14 +19,14 @@ import { toast } from "sonner";
 // Registrar componentes de dispersión (Scatter plot) y Canvas de ECharts (R5)
 echarts.use([GridComponent, TooltipComponent, VisualMapComponent, ScatterChart, CanvasRenderer]);
 
-import { useCodigoMunicipio } from "@/hooks/useRedes";
+import { useCodigoRed } from "@/hooks/useRedes";
 import { describeApiError } from "@/lib/api/errors";
 import { CHART_THEME } from "@/lib/echarts/theme";
 
 export default function CalidadDashboard() {
-  const { activeMunicipioId } = useUIStore();
-  const municipioCodigo = useCodigoMunicipio(activeMunicipioId);
-  const { data: calidad, isLoading, error } = useCalidadAgua(municipioCodigo);
+  const { activeRedId } = useUIStore();
+  const redCodigo = useCodigoRed(activeRedId);
+  const { data: calidad, isLoading, error } = useCalidadAgua(redCodigo);
   const { mapInstance } = useMapInstanceStore();
   const { selectElement } = useMapStore();
 

@@ -30,7 +30,7 @@ class EscenarioCreate(BaseModel):
 
     nombre: str = Field(..., min_length=3, max_length=200, description="Nombre del escenario")
     descripcion: str | None = Field(None, max_length=1000)
-    municipio_codigo: str = Field("cerete", description="Código del municipio")
+    red_codigo: str = Field("cerete", description="Código de la red")
     modificaciones: list[ModificacionCreate] = Field(
         ..., min_length=1, description="Lista de modificaciones (mínimo 1)"
     )
@@ -42,7 +42,7 @@ class EscenarioResponse(BaseModel):
     id: int
     nombre: str
     descripcion: str | None = None
-    municipio_codigo: str
+    red_codigo: str
     estado: str
     num_modificaciones: int
     creado_en: str
@@ -64,7 +64,7 @@ class EscenarioDetalleResponse(BaseModel):
     id: int
     nombre: str
     descripcion: str | None = None
-    municipio_codigo: str
+    red_codigo: str
     estado: str
     modificaciones: list[ModificacionResponse]
     resultados: list[dict[str, Any]] | None = None
@@ -75,7 +75,7 @@ class EscenarioDetalleResponse(BaseModel):
 
 
 class CierreRequest(BaseModel):
-    """Tubería a cerrar en una red (``red_id`` es el id de la tabla municipios)."""
+    """Tubería a cerrar en una red (``red_id`` es el id de la tabla redes)."""
 
     red_id: int = Field(..., ge=1, description="Id de la red")
     tuberia_id: str = Field(..., min_length=1, max_length=50, description="Id EPANET de la tubería")

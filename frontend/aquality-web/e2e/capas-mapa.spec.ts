@@ -173,7 +173,7 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
     test.setTimeout(180_000);
     await prepararMapaBase(page);
     await login(page, "/mapa");
-    const redes = await api<Red[]>(page, "/municipios/");
+    const redes = await api<Red[]>(page, "/redes/");
     const red = redes.find((r) => r.codigo === "cerete") ?? redes[0];
     await elegirRed(page, red);
     const estado = await api<{ bajo_minimo: { conteo: number | null; evaluados: number | null; nodos: Array<{ nodo_id: string }> } }>(
@@ -211,7 +211,7 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
     test.setTimeout(300_000);
     await prepararMapaBase(page);
     await login(page, "/watermain");
-    const redes = await api<Red[]>(page, "/municipios/");
+    const redes = await api<Red[]>(page, "/redes/");
     const red = redes.find((r) => r.codigo === "cerete") ?? redes[0];
     await elegirRed(page, red);
     const tuberias = await api<{ features: Array<{ properties: { id: string } }> }>(page, `/escenarios/cierre/tuberias?red_id=${red.id}`);
@@ -238,7 +238,7 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
     test.setTimeout(300_000);
     await prepararMapaBase(page);
     await login(page, "/calibracion");
-    const redes = await api<Red[]>(page, "/municipios/");
+    const redes = await api<Red[]>(page, "/redes/");
     const red = redes.find((r) => r.codigo === "cerete");
     test.skip(!red, "El backend no tiene la red cerete (el CSV de prueba es de Cereté)");
     await elegirRed(page, red!);
@@ -272,7 +272,7 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
     test.setTimeout(300_000);
     await prepararMapaBase(page);
     await login(page, "/visitas");
-    const redes = await api<Red[]>(page, "/municipios/");
+    const redes = await api<Red[]>(page, "/redes/");
     const red = redes.find((r) => r.codigo === "cerete") ?? redes[0];
     await elegirRed(page, red);
 

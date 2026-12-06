@@ -36,7 +36,7 @@ Subcomandos:
 
 ``secuencias``
     JSON con el último valor de cada secuencia y el último ``id`` de
-    ``audit_runs`` y ``reportes_generados`` de la base actual. ``restore.sh`` lo
+    ``auditoria_corridas`` y ``reportes_generados`` de la base actual. ``restore.sh`` lo
     toma **antes** de reemplazarla.
 
 ``post-restauracion --respaldo NOMBRE [--antes RUTA|-]``
@@ -96,13 +96,13 @@ CARPETAS_RESPALDADAS = ("epanet/modelos", "epanet/calibrados", "epanet/auditoria
 
 # Tablas cuyo conteo se registra; tras restaurar no puede bajar
 TABLAS_CONTEO = (
-    "municipios",
+    "redes",
     "usuarios",
     "nodos",
     "tuberias",
-    "audit_projects",
-    "audit_runs",
-    "audit_findings",
+    "auditoria_proyectos",
+    "auditoria_corridas",
+    "auditoria_hallazgos",
     "documentos_firmados",
     "modelos_version",
     "reportes_generados",
@@ -142,7 +142,7 @@ def _dictamenes(conn) -> list[dict]:
         conn.execute(
             text("""
         SELECT id, project_id, veredicto, huella_sha256, pdf_sha256, pdf_ruta
-          FROM audit_runs
+          FROM auditoria_corridas
          WHERE estado = 'completado' AND huella_sha256 IS NOT NULL
          ORDER BY id
     """)
@@ -203,7 +203,7 @@ def _proyectos(conn) -> list[dict]:
         conn.execute(
             text("""
         SELECT id, archivo_sha256, archivo_ruta
-          FROM audit_projects
+          FROM auditoria_proyectos
          WHERE COALESCE(archivo_ruta, '') <> ''
          ORDER BY id
     """)
@@ -434,7 +434,7 @@ def secuencias() -> dict:
             )
         }
         ultimos = {}
-        for tabla in ("audit_runs", "reportes_generados"):
+        for tabla in ("auditoria_corridas", "reportes_generados"):
             if conn.execute(text("SELECT to_regclass(:t) IS NOT NULL"), {"t": f"public.{tabla}"}).scalar():
                 ultimos[tabla] = conn.execute(text(f"SELECT MAX(id) FROM {tabla}")).scalar()  # noqa: S608
     return {"secuencias": seqs, "ultimo_id": ultimos, "tomado_en": datetime.now(UTC).isoformat()}
@@ -481,7 +481,7 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
 
     msg = mensaje_restauracion(respaldo)
     filtro = None if ids is None else list(ids)
-    conteo = {"tareas_async": 0, "audit_runs": 0, "calibraciones": 0, "escenarios": 0}
+    conteo = {"tareas_async": 0, "auditoria_corridas": 0, "calibraciones": 0, "escenarios": 0}
     with engine.begin() as conn:
         abiertas = (
             conn.execute(
@@ -513,7 +513,7 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
             proyectos = (
                 conn.execute(
                     text("""
-                UPDATE audit_runs SET estado = 'error', error = :e, completado_en = NOW()
+                UPDATE auditoria_corridas SET estado = 'error', error = :e, completado_en = NOW()
                  WHERE estado IN ('pendiente', 'ejecutando')
              RETURNING project_id
             """),
@@ -522,11 +522,11 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
                 .scalars()
                 .all()
             )
-            conteo["audit_runs"] = len(proyectos)
+            conteo["auditoria_corridas"] = len(proyectos)
             if proyectos:
                 conn.execute(
                     text("""
-                    UPDATE audit_projects SET estado = 'error'
+                    UPDATE auditoria_proyectos SET estado = 'error'
                      WHERE id = ANY(:ids) AND estado = 'auditando'
                 """),
                     {"ids": list(proyectos)},

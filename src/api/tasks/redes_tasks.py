@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 
 from api.core.database import sesion_de_tarea
 from epanet.importer import importar
-from epanet.simulator import simulate_municipio
+from epanet.simulator import simulate_red
 
 logger = logging.getLogger(__name__)
 
@@ -57,27 +57,27 @@ def analizar_importacion(self: Any, importacion_id: str) -> dict[str, Any]:
         return redes_alta.analizar_importacion(db, importacion_id, progreso)
 
 
-def _encuadre(db: Session, municipio_id: int) -> None:
+def _encuadre(db: Session, red_id: int) -> None:
     """``bounding_box`` de la red desde sus nodos (el mapa lo necesita para encuadrar)."""
     bbox = db.execute(
         text("""
         SELECT ST_XMin(ST_Extent(geom)), ST_YMin(ST_Extent(geom)),
                ST_XMax(ST_Extent(geom)), ST_YMax(ST_Extent(geom))
-        FROM nodos WHERE municipio_id = :mid AND activo = true
+        FROM nodos WHERE red_id = :mid AND activo = true
     """),
-        {"mid": municipio_id},
+        {"mid": red_id},
     ).fetchone()
     if bbox and bbox[0] is not None:
         db.execute(
             text("""
-            UPDATE municipios SET bounding_box = ST_MakeEnvelope(:x1, :y1, :x2, :y2, 4326) WHERE id = :mid
+            UPDATE redes SET bounding_box = ST_MakeEnvelope(:x1, :y1, :x2, :y2, 4326) WHERE id = :mid
         """),
             {
                 "x1": float(bbox[0]),
                 "y1": float(bbox[1]),
                 "x2": float(bbox[2]),
                 "y2": float(bbox[3]),
-                "mid": municipio_id,
+                "mid": red_id,
             },
         )
 
@@ -86,8 +86,8 @@ def _encuadre(db: Session, municipio_id: int) -> None:
 def run_red_upload_pipeline(
     self: Any,
     inp_path: str | None,
-    municipio_id: int,
-    municipio_codigo: str,
+    red_id: int,
+    red_codigo: str,
     activar_ia: bool,
     usuario_id: int,
 ) -> dict[str, Any]:
@@ -100,7 +100,7 @@ def run_red_upload_pipeline(
     task_id = self.request.id
     inicio = time.perf_counter()
     tiempos: dict[str, float] = {}
-    logger.info("Carga de la red %s (id %s), tarea %s: inicio", municipio_codigo, municipio_id, task_id)
+    logger.info("Carga de la red %s (id %s), tarea %s: inicio", red_codigo, red_id, task_id)
 
     with sesion_de_tarea() as db:
 
@@ -108,7 +108,7 @@ def run_red_upload_pipeline(
             """Log con el tiempo acumulado, progreso de Celery y mensaje en tareas_async."""
             logger.info(
                 "Carga de la red %s: %s (%s %%, %.1f s)",
-                municipio_codigo,
+                red_codigo,
                 mensaje,
                 progreso,
                 time.perf_counter() - inicio,
@@ -128,21 +128,21 @@ def run_red_upload_pipeline(
             t0 = time.perf_counter()
             from api.tasks.modelo_activo import ruta_activa
 
-            ruta = str(ruta_activa(municipio_codigo, db)) if not inp_path or not os.path.exists(inp_path) else inp_path
-            import_result = importar(ruta, municipio_codigo, recreate=True, db=db)
+            ruta = str(ruta_activa(red_codigo, db)) if not inp_path or not os.path.exists(inp_path) else inp_path
+            import_result = importar(ruta, red_codigo, recreate=True, db=db)
             db.commit()
             medir("importacion_s", t0)
 
             etapa("encuadre", "Encuadrando la red en el mapa", 30)
             t0 = time.perf_counter()
-            _encuadre(db, municipio_id)
+            _encuadre(db, red_id)
             db.commit()
             medir("encuadre_s", t0)
 
             etapa("simulacion", "Ejecutando la simulación inicial de 24 h", 40)
             t0 = time.perf_counter()
-            # simulate_municipio lanza SimulationError si falla; el except registra FAILED.
-            sim_result = simulate_municipio(municipio_codigo, db=db)
+            # simulate_red lanza SimulationError si falla; el except registra FAILED.
+            sim_result = simulate_red(red_codigo, db=db)
             db.commit()
             medir("simulacion_s", t0)
 
@@ -150,11 +150,11 @@ def run_red_upload_pipeline(
             t0 = time.perf_counter()
             from api.services.confianza import recalcular_confianza
 
-            confianza = recalcular_confianza(db, municipio_id, con_banda=False)
+            confianza = recalcular_confianza(db, red_id, con_banda=False)
             medir("confianza_s", t0)
 
             # Solo ahora la red queda activa (F25: nada se activa antes de cargar y simular bien)
-            db.execute(text("UPDATE municipios SET activo = TRUE WHERE id = :mid"), {"mid": municipio_id})
+            db.execute(text("UPDATE redes SET activo = TRUE WHERE id = :mid"), {"mid": red_id})
             db.commit()
             tiempos["total_s"] = round(time.perf_counter() - inicio, 2)
 
@@ -173,9 +173,9 @@ def run_red_upload_pipeline(
                 {"r": json.dumps(final_result, default=str), "t": task_id},
             )
             db.commit()
-            logger.info("Carga de la red %s terminada: %s", municipio_codigo, tiempos)
+            logger.info("Carga de la red %s terminada: %s", red_codigo, tiempos)
         except Exception as e:
-            logger.error("Carga de la red %s fallida: %s", municipio_codigo, e, exc_info=True)
+            logger.error("Carga de la red %s fallida: %s", red_codigo, e, exc_info=True)
             # Rollback de la transacción fallida antes de registrar el error,
             # y NO usar update_state(state='FAILURE') manual: corrompe el meta
             # del backend (falta exc_type) y rompe GET /tareas/{id}.
@@ -192,14 +192,12 @@ def run_red_upload_pipeline(
     try:
         from core.celery_app import celery_app
 
-        celery_app.send_task(
-            TAREA_BANDA, kwargs={"municipio_id": municipio_id, "con_banda": True}, countdown=RETRASO_BANDA_S
-        )
+        celery_app.send_task(TAREA_BANDA, kwargs={"red_id": red_id, "con_banda": True}, countdown=RETRASO_BANDA_S)
         logger.info(
             "Carga de la red %s: banda de confianza encolada en simulacion_batch (empieza en %d s)",
-            municipio_codigo,
+            red_codigo,
             RETRASO_BANDA_S,
         )
     except Exception:
-        logger.warning("No se pudo encolar la banda de confianza de %s", municipio_codigo, exc_info=True)
+        logger.warning("No se pudo encolar la banda de confianza de %s", red_codigo, exc_info=True)
     return final_result

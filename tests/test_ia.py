@@ -52,7 +52,7 @@ class TestETLFormato:
 class TestClasificacionAnomalia:
     """
     _clasificar_anomalia_stumpy (F5): el mínimo de presión llega de
-    audit_rules (ServicioNormativo); ningún valor en mca está fijo.
+    auditoria_reglas (ServicioNormativo); ningún valor en mca está fijo.
     """
 
     MINIMO = {"valor": 15.0, "regla": "P_MIN_DIN_MAS_12500", "nota": "Res. 0330 de 2017 (MVCT) Art. 61"}

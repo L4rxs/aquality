@@ -107,7 +107,7 @@ export default function ScenarioBuilder() {
     try {
       const payload = {
         nombre,
-        municipio_codigo: red.codigo,
+        red_codigo: red.codigo,
         modificaciones,
       };
 

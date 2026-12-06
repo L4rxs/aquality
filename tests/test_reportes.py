@@ -71,13 +71,13 @@ def ingeniero_token():
 
 
 def _historial(client, token, red=RED):
-    r = client.get("/api/v1/reportes/historial", params={"municipio": red}, headers=_auth(token))
+    r = client.get("/api/v1/reportes/historial", params={"red_codigo": red}, headers=_auth(token))
     assert r.status_code == 200, r.text
     return r.json()["datos"]
 
 
 def _mid(db, codigo=RED):
-    return db.execute(text("SELECT id FROM municipios WHERE codigo=:c"), {"c": codigo}).scalar()
+    return db.execute(text("SELECT id FROM redes WHERE codigo=:c"), {"c": codigo}).scalar()
 
 
 class TestReporteSemanal:
@@ -85,8 +85,8 @@ class TestReporteSemanal:
         mid = _mid(db)
         hay = db.execute(
             text("""
-            SELECT (SELECT COUNT(*) FROM balance_hidrico WHERE municipio_id=:m AND timestamp > NOW() - INTERVAL '8 days')
-                 + (SELECT COUNT(*) FROM resultados_calidad WHERE municipio_id=:m AND timestamp > NOW() - INTERVAL '8 days')
+            SELECT (SELECT COUNT(*) FROM balance_hidrico WHERE red_id=:m AND timestamp > NOW() - INTERVAL '8 days')
+                 + (SELECT COUNT(*) FROM resultados_calidad WHERE red_id=:m AND timestamp > NOW() - INTERVAL '8 days')
         """),
             {"m": mid},
         ).scalar()
@@ -102,7 +102,7 @@ class TestReporteSemanal:
 
     def test_indicadores_con_registros_reales(self, client, admin_token, db, reportes_aislados):
         mid = _mid(db)
-        nodo = db.execute(text("SELECT id FROM nodos WHERE municipio_id=:m ORDER BY id LIMIT 1"), {"m": mid}).scalar()
+        nodo = db.execute(text("SELECT id FROM nodos WHERE red_id=:m ORDER BY id LIMIT 1"), {"m": mid}).scalar()
         if nodo is None:
             pytest.skip("La red de prueba no tiene nodos importados")
         ayer = datetime.now(UTC) - timedelta(days=1)
@@ -110,7 +110,7 @@ class TestReporteSemanal:
             reportes_aislados["balance"].append(
                 db.execute(
                     text("""
-                INSERT INTO balance_hidrico (municipio_id, timestamp, ianc_pct) VALUES (:m, :t, :v) RETURNING id
+                INSERT INTO balance_hidrico (red_id, timestamp, ianc_pct) VALUES (:m, :t, :v) RETURNING id
             """),
                     {"m": mid, "t": ayer, "v": v},
                 ).scalar()
@@ -119,7 +119,7 @@ class TestReporteSemanal:
             reportes_aislados["calidad"].append(
                 db.execute(
                     text("""
-                INSERT INTO resultados_calidad (municipio_id, nodo_id, timestamp, cloro_residual, cumple_norma)
+                INSERT INTO resultados_calidad (red_id, nodo_id, timestamp, cloro_residual, cumple_norma)
                 VALUES (:m, :n, :t, :v, :ok) RETURNING id
             """),
                     {"m": mid, "n": nodo, "t": ayer, "v": v, "ok": ok},
@@ -168,7 +168,7 @@ class TestReporteSemanal:
 
 class TestEndpointsReportes:
     def test_red_inexistente_404(self, client, admin_token):
-        r = client.post("/api/v1/reportes/semanal", params={"municipio": "no_existe"}, headers=_auth(admin_token))
+        r = client.post("/api/v1/reportes/semanal", params={"red_codigo": "no_existe"}, headers=_auth(admin_token))
         assert r.status_code == 404 and "Red" in r.json()["detail"]
 
     def test_ingeniero_consulta_y_genera(self, client, ingeniero_token, monkeypatch, db, reportes_aislados):
@@ -183,7 +183,7 @@ class TestEndpointsReportes:
             lambda name, args=None, **kw: enviados.append((name, args)) or SimpleNamespace(id="t-rep-test"),
         )
         assert client.get("/api/v1/reportes/historial", headers=_auth(ingeniero_token)).status_code == 200
-        r = client.post("/api/v1/reportes/semanal", params={"municipio": RED}, headers=_auth(ingeniero_token))
+        r = client.post("/api/v1/reportes/semanal", params={"red_codigo": RED}, headers=_auth(ingeniero_token))
         assert r.status_code == 202
         # F3: la API genera el task_id y registra la tarea ANTES de enviarla
         task_id = r.json()["task_id"]
@@ -199,7 +199,7 @@ class TestEndpointsReportes:
         assert client.get("/api/v1/reportes/historial", headers=_auth(operador_token)).status_code == 403
         assert (
             client.post(
-                "/api/v1/reportes/semanal", params={"municipio": RED}, headers=_auth(operador_token)
+                "/api/v1/reportes/semanal", params={"red_codigo": RED}, headers=_auth(operador_token)
             ).status_code
             == 403
         )

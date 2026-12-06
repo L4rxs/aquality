@@ -121,10 +121,10 @@ class TestHoras:
 
     def test_historial_de_calibracion_envia_hora_con_desfase(self, client, admin_token):
         with SessionLocal() as db:
-            red = db.execute(text("SELECT id FROM municipios ORDER BY id LIMIT 1")).scalar()
+            red = db.execute(text("SELECT id FROM redes ORDER BY id LIMIT 1")).scalar()
             cid = db.execute(
                 text("""
-                INSERT INTO calibraciones (municipio_id, periodo_mes, periodo_ano, estado, creado_en)
+                INSERT INTO calibraciones (red_id, periodo_mes, periodo_ano, estado, creado_en)
                 VALUES (:r, 1, 2026, 'error', TIMESTAMP '2099-11-24 16:57:00') RETURNING id
             """),
                 {"r": red},
@@ -216,7 +216,7 @@ class TestEstadoPresion:
                 r[0]
                 for r in db.execute(
                     text("""
-                SELECT DISTINCT municipio_id FROM alertas
+                SELECT DISTINCT red_id FROM alertas
                  WHERE activa AND origen = 'simulacion' AND tipo IN ('presion_baja', 'presion_alta')
             """)
                 )
@@ -228,7 +228,7 @@ class TestEstadoPresion:
                 for clave, tipo in (("bajo_minimo", "presion_baja"), ("sobre_maximo", "presion_alta")):
                     alerta = db.execute(
                         text("""
-                        SELECT detalle FROM alertas WHERE municipio_id = :r AND activa AND origen = 'simulacion'
+                        SELECT detalle FROM alertas WHERE red_id = :r AND activa AND origen = 'simulacion'
                            AND tipo = :t ORDER BY created_at DESC, id DESC LIMIT 1
                     """),
                         {"r": red, "t": tipo},
@@ -255,14 +255,14 @@ class TestEstadoPresion:
         from api.services.normativo import ServicioNormativo
 
         with SessionLocal() as db:
-            red = db.execute(text("SELECT id FROM municipios ORDER BY id LIMIT 1")).scalar()
+            red = db.execute(text("SELECT id FROM redes ORDER BY id LIMIT 1")).scalar()
             e = estado_presion_red(db, red)
             u = ServicioNormativo(db).umbrales_presion_red(red)
             assert e["umbrales"] == {"minima": u["minima"]["valor"], "maxima": u["maxima"]["valor"]}
 
     def test_endpoint_roles_y_404(self, client, admin_token, operador_token):
         with SessionLocal() as db:
-            red = db.execute(text("SELECT id FROM municipios ORDER BY id LIMIT 1")).scalar()
+            red = db.execute(text("SELECT id FROM redes ORDER BY id LIMIT 1")).scalar()
         assert client.get(f"/api/v1/red/estado-presion?red_id={red}").status_code == 401
         for tok in (admin_token, operador_token):
             r = client.get(f"/api/v1/red/estado-presion?red_id={red}", headers=_h(tok))

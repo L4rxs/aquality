@@ -26,12 +26,12 @@ Descripción:
     curl -X POST http://localhost:8000/api/v1/calibracion/upload \\
       -H "Authorization: Bearer $TOKEN" \\
       -F "file=@test_facturacion.csv" \\
-      -F "municipio_codigo=cerete"
+      -F "red_codigo=cerete"
     # Esperado: 201 Created
 
     curl http://localhost:8000/api/v1/calibracion/historial \\
       -H "Authorization: Bearer $TOKEN" | jq
-    # Esperado: {"municipio": "cerete", "total": 0, "calibraciones": []}
+    # Esperado: {"red": "cerete", "total": 0, "calibraciones": []}
 """
 
 import logging
@@ -63,13 +63,13 @@ ROLES_LECTURA = ["admin", "gerencia", "ingeniero"]
 )
 async def upload_csv_facturacion(
     file: UploadFile = File(..., description="Archivo CSV UTF-8, separador coma"),
-    municipio_codigo: str = Query(
+    red_codigo: str = Query(
         default="cerete",
-        description="Código del municipio (ej: cerete)",
+        description="Código de la red (ej: cerete)",
         min_length=2,
         max_length=50,
     ),
-    red_id: int | None = Query(default=None, ge=1, description="Red (F6); si llega, manda sobre municipio_codigo"),
+    red_id: int | None = Query(default=None, ge=1, description="Red (F6); si llega, manda sobre red_codigo"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ) -> JSONResponse:
@@ -92,7 +92,7 @@ async def upload_csv_facturacion(
     **Roles requeridos:** `admin`, `ingeniero`
     """
     csv = svc.validar_csv(file.filename, await file.read())
-    encolado = svc.encolar_pipeline(db, csv, red_id, municipio_codigo, current_user)
+    encolado = svc.encolar_pipeline(db, csv, red_id, red_codigo, current_user)
     task_id = encolado["task_id"]
     return JSONResponse(
         status_code=202,
@@ -102,7 +102,7 @@ async def upload_csv_facturacion(
             "archivo": file.filename,
             "registros": csv.filas_validas,
             "filas_descartadas": csv.filas_originales - csv.filas_validas,
-            "municipio": encolado["codigo"],
+            "red": encolado["codigo"],
             "task_id": task_id,
             "status_url": f"/api/v1/tareas/{task_id}",
             "estimated_seconds": 600,
@@ -114,8 +114,8 @@ async def upload_csv_facturacion(
 
 @router.get("/historial", summary="Historial de calibraciones de una red", response_model=None)
 def obtener_historial(
-    municipio_codigo: str = Query(default="cerete", min_length=2, max_length=50),
-    red_id: int | None = Query(default=None, ge=1, description="Red (F6); si llega, manda sobre municipio_codigo"),
+    red_codigo: str = Query(default="cerete", min_length=2, max_length=50),
+    red_id: int | None = Query(default=None, ge=1, description="Red (F6); si llega, manda sobre red_codigo"),
     limite: int = Query(default=10, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
@@ -126,10 +126,10 @@ def obtener_historial(
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    respuesta = svc.historial(db, red_id, municipio_codigo, limite)
+    respuesta = svc.historial(db, red_id, red_codigo, limite)
     logger.info(
         "Historial calibraciones consultado: red=%s registros=%d usuario=%s",
-        respuesta["municipio"],
+        respuesta["red"],
         respuesta["total"],
         current_user.get("username"),
     )

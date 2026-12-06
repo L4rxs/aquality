@@ -10,7 +10,7 @@ import { DEMO_REDES, getDemoNetwork } from "./networkDemo";
 
 const haceMin = (min: number) => new Date(Date.now() - min * 60000).toISOString();
 
-// Variación suave por municipio para que cambiar de red cambie las cifras
+// Variación suave por red para que cambiar de red cambie las cifras
 const factor = (id: number) => 1 - (id - 1) * 0.17;
 
 export function getDemoRedes(): RedDisponible[] {
@@ -29,8 +29,8 @@ export function getDemoRedes(): RedDisponible[] {
   });
 }
 
-export function getDemoOverview(municipioId: number | null): OverviewData {
-  const id = municipioId || 1;
+export function getDemoOverview(redId: number | null): OverviewData {
+  const id = redId || 1;
   const { stats } = getDemoNetwork(id);
   const f = factor(id);
   const ianc = Number((30.96 + (id - 1) * 1.9).toFixed(2));

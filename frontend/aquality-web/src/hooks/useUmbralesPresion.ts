@@ -5,7 +5,7 @@ import { apiClient } from "@/lib/api/client";
 import { DEMO_MODE } from "@/lib/demo";
 import type { UmbralesPresion, UmbralesValidacion } from "@/lib/maplibre/styles";
 
-// F5: los umbrales de presión del mapa salen de audit_rules (mínima del
+// F5: los umbrales de presión del mapa salen de auditoria_reglas (mínima del
 // Art. 61 según la población de la red y máxima estática del Art. 62).
 // Sin regla, el valor llega null y no se marca ningún nodo.
 
@@ -46,7 +46,7 @@ export function useUmbralesPresion(redId: number | null | undefined) {
   return { ...q, umbrales };
 }
 
-/** Umbrales de validación de campo de audit_rules (F6), con el mismo pedido que los de presión. */
+/** Umbrales de validación de campo de auditoria_reglas (F6), con el mismo pedido que los de presión. */
 export function useUmbralesValidacion(redId: number | null | undefined) {
   const q = useUmbralesPresion(redId);
   const advertencia = q.data?.validacion?.advertencia.valor ?? null;

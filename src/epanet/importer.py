@@ -112,11 +112,11 @@ class ModeloRed:
 # ─── Utilidades ─────────────────────────────────────────────────────────────
 
 
-def get_default_inp_path(municipio_codigo: str) -> Path:
+def get_default_inp_path(red_codigo: str) -> Path:
     """Ruta local del modelo activo de la red (F11: ``ModelStore``; adopta ``red_activa.inp`` si no tiene versión)."""
     from api.tasks.modelo_activo import ruta_activa
 
-    return ruta_activa(municipio_codigo)
+    return ruta_activa(red_codigo)
 
 
 def validate_inp_file(inp_path: Path) -> bool:
@@ -300,7 +300,7 @@ def leer_modelo(inp_path: str | Path, georreferencia: dict[str, Any] | None = No
     """
     Lee un ``.inp`` con el servicio único de ingesta y devuelve el `ModeloRed`.
 
-    ``georreferencia`` es la guardada en la red (``municipios.georreferencia``);
+    ``georreferencia`` es la guardada en la red (``redes.georreferencia``);
     ``None`` = WGS84 (redes anteriores a F25).
     """
     from api.services.ingesta.crs import coordenadas_utiles, transformador
@@ -347,7 +347,7 @@ _COLUMNAS_ENLACES = (
 )
 
 
-def _guardar_nodos(db: Session, municipio_id: int, modelo: ModeloRed) -> int:
+def _guardar_nodos(db: Session, red_id: int, modelo: ModeloRed) -> int:
     from api.core.copia import copiar_filas, crear_tabla_temporal
 
     if not modelo.nodos:
@@ -364,12 +364,12 @@ def _guardar_nodos(db: Session, municipio_id: int, modelo: ModeloRed) -> int:
     )
     db.execute(
         text("""
-        INSERT INTO nodos (id, municipio_id, tipo, elevacion, demanda_base, demanda_patron,
+        INSERT INTO nodos (id, red_id, tipo, elevacion, demanda_base, demanda_patron,
                            calidad_entrada, geom, activo, sector)
         SELECT id, :mun, tipo, elevacion, demanda_base, demanda_patron, calidad_entrada,
                ST_Transform(ST_SetSRID(ST_MakePoint(x, y), :srid), 4326), TRUE, sector
           FROM _carga_nodos
-        ON CONFLICT (municipio_id, id) DO UPDATE SET
+        ON CONFLICT (red_id, id) DO UPDATE SET
             tipo = EXCLUDED.tipo,
             elevacion = EXCLUDED.elevacion,
             demanda_base = EXCLUDED.demanda_base,
@@ -378,12 +378,12 @@ def _guardar_nodos(db: Session, municipio_id: int, modelo: ModeloRed) -> int:
             geom = EXCLUDED.geom,
             sector = EXCLUDED.sector
     """),
-        {"mun": municipio_id, "srid": modelo.srid},
+        {"mun": red_id, "srid": modelo.srid},
     )
     return len(modelo.nodos)
 
 
-def _guardar_enlaces(db: Session, municipio_id: int, modelo: ModeloRed) -> int:
+def _guardar_enlaces(db: Session, red_id: int, modelo: ModeloRed) -> int:
     from api.core.copia import copiar_filas, crear_tabla_temporal
 
     if not modelo.enlaces:
@@ -413,7 +413,7 @@ def _guardar_enlaces(db: Session, municipio_id: int, modelo: ModeloRed) -> int:
     # anio_instalacion solo se escribe al crear la tubería (como antes de F10b).
     db.execute(
         text("""
-        INSERT INTO tuberias (id, municipio_id, nodo_inicio, nodo_fin, longitud_m, diametro_mm,
+        INSERT INTO tuberias (id, red_id, nodo_inicio, nodo_fin, longitud_m, diametro_mm,
                               diametro_pulgadas, material, rugosidad, tipo, anio_instalacion,
                               geom, estado, activo)
         SELECT id, :mun, nodo_inicio, nodo_fin, longitud_m, diametro_mm, diametro_pulgadas,
@@ -421,7 +421,7 @@ def _guardar_enlaces(db: Session, municipio_id: int, modelo: ModeloRed) -> int:
                ST_Transform(ST_GeomFromText(wkt, :srid), 4326),
                'activo', TRUE
           FROM _carga_enlaces
-        ON CONFLICT (municipio_id, id) DO UPDATE SET
+        ON CONFLICT (red_id, id) DO UPDATE SET
             nodo_inicio = EXCLUDED.nodo_inicio,
             nodo_fin = EXCLUDED.nodo_fin,
             longitud_m = EXCLUDED.longitud_m,
@@ -432,27 +432,27 @@ def _guardar_enlaces(db: Session, municipio_id: int, modelo: ModeloRed) -> int:
             tipo = EXCLUDED.tipo,
             geom = EXCLUDED.geom
     """),
-        {"mun": municipio_id, "srid": modelo.srid},
+        {"mun": red_id, "srid": modelo.srid},
     )
     return len(modelo.enlaces)
 
 
-def _guardar_patrones(db: Session, municipio_id: int, modelo: ModeloRed) -> int:
+def _guardar_patrones(db: Session, red_id: int, modelo: ModeloRed) -> int:
     # Pocas filas por red: un INSERT con lista de parámetros basta.
     if not modelo.patrones:
         return 0
     db.execute(
         text("""
-        INSERT INTO patrones_demanda (municipio_id, nombre, tipo, multipliers, activo)
+        INSERT INTO patrones_demanda (red_id, nombre, tipo, multipliers, activo)
         VALUES (:mun, :nombre, 'residencial', CAST(:mult AS JSONB), TRUE)
-        ON CONFLICT (municipio_id, nombre) DO UPDATE SET multipliers = EXCLUDED.multipliers
+        ON CONFLICT (red_id, nombre) DO UPDATE SET multipliers = EXCLUDED.multipliers
     """),
-        [{"mun": municipio_id, "nombre": p.nombre, "mult": json.dumps(p.multiplicadores)} for p in modelo.patrones],
+        [{"mun": red_id, "nombre": p.nombre, "mult": json.dumps(p.multiplicadores)} for p in modelo.patrones],
     )
     return len(modelo.patrones)
 
 
-def _guardar_sectores(db: Session, municipio_id: int) -> int:
+def _guardar_sectores(db: Session, red_id: int) -> int:
     """
     Un polígono por sector de ``[TAGS]`` en ``sectores_hidraulicos`` (paso 0A de F27).
 
@@ -461,58 +461,58 @@ def _guardar_sectores(db: Session, municipio_id: int) -> int:
     sectores importados antes que ya no están en el modelo quedan inactivos.
     """
     db.execute(
-        text("UPDATE sectores_hidraulicos SET activo = FALSE WHERE municipio_id = :mun AND origen = 'modelo'"),
-        {"mun": municipio_id},
+        text("UPDATE sectores_hidraulicos SET activo = FALSE WHERE red_id = :mun AND origen = 'modelo'"),
+        {"mun": red_id},
     )
     filas = db.execute(
         text("""
-        INSERT INTO sectores_hidraulicos (municipio_id, codigo, nombre, geom, nodos, origen, activo)
+        INSERT INTO sectores_hidraulicos (red_id, codigo, nombre, geom, nodos, origen, activo)
         SELECT :mun, n.sector, n.sector,
                CASE WHEN COUNT(n.geom) > 0
                     THEN ST_Buffer(ST_ConvexHull(ST_Collect(n.geom))::geography, 30)::geometry
                END,
                COUNT(*), 'modelo', TRUE
           FROM nodos n
-         WHERE n.municipio_id = :mun AND n.sector IS NOT NULL
+         WHERE n.red_id = :mun AND n.sector IS NOT NULL
          GROUP BY n.sector
-        ON CONFLICT (municipio_id, codigo) WHERE codigo IS NOT NULL DO UPDATE SET
+        ON CONFLICT (red_id, codigo) WHERE codigo IS NOT NULL DO UPDATE SET
             geom = EXCLUDED.geom, nodos = EXCLUDED.nodos, origen = 'modelo', activo = TRUE
         RETURNING id
     """),
-        {"mun": municipio_id},
+        {"mun": red_id},
     ).fetchall()
     return len(filas)
 
 
-def borrar_red(db: Session, municipio_id: int) -> None:
+def borrar_red(db: Session, red_id: int) -> None:
     """Borra nodos, tuberías, patrones y resultados de una red (``recreate``)."""
     for tabla in ("resultados_simulacion", "nodos", "tuberias", "patrones_demanda"):
-        db.execute(text(f"DELETE FROM {tabla} WHERE municipio_id = :mun"), {"mun": municipio_id})
+        db.execute(text(f"DELETE FROM {tabla} WHERE red_id = :mun"), {"mun": red_id})
 
 
-def persistir_modelo(db: Session, municipio_id: int, modelo: ModeloRed, recreate: bool = False) -> dict[str, int]:
+def persistir_modelo(db: Session, red_id: int, modelo: ModeloRed, recreate: bool = False) -> dict[str, int]:
     """
-    Guarda el modelo en la red ``municipio_id`` dentro de la transacción de ``db``.
+    Guarda el modelo en la red ``red_id`` dentro de la transacción de ``db``.
 
     Con ``recreate`` borra antes lo que la red tenía. No confirma.
     """
     if recreate:
-        logger.warning("Eliminando datos existentes del municipio %s...", municipio_id)
-        borrar_red(db, municipio_id)
+        logger.warning("Eliminando datos existentes de la red %s...", red_id)
+        borrar_red(db, red_id)
     conteo = {
-        "nodos": _guardar_nodos(db, municipio_id, modelo),
-        "tuberias": _guardar_enlaces(db, municipio_id, modelo),
-        "patrones": _guardar_patrones(db, municipio_id, modelo),
+        "nodos": _guardar_nodos(db, red_id, modelo),
+        "tuberias": _guardar_enlaces(db, red_id, modelo),
+        "patrones": _guardar_patrones(db, red_id, modelo),
     }
-    conteo["sectores"] = _guardar_sectores(db, municipio_id)
+    conteo["sectores"] = _guardar_sectores(db, red_id)
     # Versión nueva de las teselas de la red (paso 0A de F27): el mapa la agrega
     # a la URL y Martin no puede devolver una tesela de la versión anterior.
     db.execute(
         text(
-            "UPDATE municipios SET teselas_version = substr(md5(random()::text || clock_timestamp()::text), 1, 12) "
+            "UPDATE redes SET teselas_version = substr(md5(random()::text || clock_timestamp()::text), 1, 12) "
             "WHERE id = :mun"
         ),
-        {"mun": municipio_id},
+        {"mun": red_id},
     )
     # Estadísticas al día para el planificador (F25): con una red recién
     # cargada estimaba 1 fila y la consulta de alertas de una red de 3 300
@@ -542,9 +542,9 @@ def _sesion(db: Session | None) -> Iterator[Session]:
         yield propia
 
 
-def importar(inp_path: str, municipio_codigo: str, recreate: bool = False, db: Session | None = None) -> dict[str, Any]:
+def importar(inp_path: str, red_codigo: str, recreate: bool = False, db: Session | None = None) -> dict[str, Any]:
     """
-    Importa el ``.inp`` en la red ``municipio_codigo``.
+    Importa el ``.inp`` en la red ``red_codigo``.
 
     Con ``db`` escribe en esa sesión sin confirmar; sin ella abre una sesión
     de tarea que confirma al terminar o revierte ante cualquier error.
@@ -552,32 +552,30 @@ def importar(inp_path: str, municipio_codigo: str, recreate: bool = False, db: S
     Returns:
         Diccionario con los conteos, el tiempo y las estadísticas del modelo.
     """
-    from api.services.municipios import id_por_codigo
+    from api.services.redes import id_por_codigo
 
     start_time = datetime.now()
     logger.info("=" * 60)
     logger.info("INICIANDO IMPORTACION DE RED")
-    logger.info(f"Municipio: {municipio_codigo}")
+    logger.info(f"Red: {red_codigo}")
     logger.info(f"Archivo: {inp_path}")
     logger.info("=" * 60)
 
     validate_inp_file(Path(inp_path))
 
     with _sesion(db) as sesion:
-        municipio_id = id_por_codigo(sesion, municipio_codigo)
-        logger.info(f"Municipio ID: {municipio_id}")
-        georreferencia = sesion.execute(
-            text("SELECT georreferencia FROM municipios WHERE id = :m"), {"m": municipio_id}
-        ).scalar()
+        red_id = id_por_codigo(sesion, red_codigo)
+        logger.info(f"Red ID: {red_id}")
+        georreferencia = sesion.execute(text("SELECT georreferencia FROM redes WHERE id = :m"), {"m": red_id}).scalar()
         modelo = leer_modelo(inp_path, georreferencia)
         logger.info(f"Estadisticas de red: {modelo.estadisticas}")
-        conteo = persistir_modelo(sesion, municipio_id, modelo, recreate=recreate)
+        conteo = persistir_modelo(sesion, red_id, modelo, recreate=recreate)
 
     elapsed = (datetime.now() - start_time).total_seconds()
     result: dict[str, Any] = {
         "success": True,
-        "municipio": municipio_codigo,
-        "municipio_id": municipio_id,
+        "red": red_codigo,
+        "red_id": red_id,
         "nodos": conteo["nodos"],
         "tuberias": conteo["tuberias"],
         "patrones": conteo["patrones"],
@@ -600,12 +598,12 @@ def import_all() -> list[dict[str, Any]]:
     from api.core.database import sesion_de_tarea
 
     with sesion_de_tarea() as db:
-        municipios = [r[0] for r in db.execute(text("SELECT codigo FROM municipios WHERE activo = TRUE ORDER BY id"))]
+        redes = [r[0] for r in db.execute(text("SELECT codigo FROM redes WHERE activo = TRUE ORDER BY id"))]
 
-    logger.info(f"Municipios a importar: {municipios}")
+    logger.info(f"Redes a importar: {redes}")
 
     results: list[dict[str, Any]] = []
-    for muni in municipios:
+    for muni in redes:
         inp_path = get_default_inp_path(muni)
         if not inp_path.exists():
             logger.warning(f"Archivo .inp no encontrado para {muni}: {inp_path}")
@@ -614,5 +612,5 @@ def import_all() -> list[dict[str, Any]]:
             results.append(importar(str(inp_path), muni))
         except Exception as e:
             logger.error(f"Error importando {muni}: {e}", exc_info=True)
-            results.append({"municipio": muni, "success": False, "error": str(e)})
+            results.append({"red": muni, "success": False, "error": str(e)})
     return results

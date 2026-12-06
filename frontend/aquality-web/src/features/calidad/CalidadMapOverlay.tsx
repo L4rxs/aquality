@@ -7,17 +7,17 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
 import { useCalidadAgua } from "@/hooks/useCalidadAgua";
-import { useCodigoMunicipio } from "@/hooks/useRedes";
+import { useCodigoRed } from "@/hooks/useRedes";
 import maplibregl from "maplibre-gl";
 import { toast } from "sonner";
 
 // Componente lógico de integración de capas MapLibre para Calidad del Agua (R6, R13, R23)
 export default function CalidadMapOverlay() {
   const { mapInstance } = useMapInstanceStore();
-  const { activeMunicipioId } = useUIStore();
+  const { activeRedId } = useUIStore();
   const { selectElement } = useMapStore();
-  const municipioCodigo = useCodigoMunicipio(activeMunicipioId);
-  const { data: calidad } = useCalidadAgua(municipioCodigo);
+  const redCodigo = useCodigoRed(activeRedId);
+  const { data: calidad } = useCalidadAgua(redCodigo);
 
   useEffect(() => {
     if (!mapInstance || !mapInstance.style || !calidad || !calidad.datos) {

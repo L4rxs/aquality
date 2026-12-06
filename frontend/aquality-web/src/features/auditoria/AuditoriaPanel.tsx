@@ -168,7 +168,7 @@ function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void;
     const f = new FormData();
     f.append("tipo", tipo);
     if (crs) f.append("crs", crs);
-    if (tipo === "ampliacion" && redId) f.append("target_municipio_id", redId);
+    if (tipo === "ampliacion" && redId) f.append("red_objetivo_id", redId);
     f.append("file", archivo as File);
     return f;
   };

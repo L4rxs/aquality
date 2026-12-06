@@ -49,7 +49,7 @@ x-entorno-backend: &entorno-backend
   LOGIN_BLOQUEO_MINUTOS: ${LOGIN_BLOQUEO_MINUTOS:-15}
   APP_ENV: production
   TZ: America/Bogota
-  MUNICIPIOS: ${MUNICIPIOS:-cerete}
+  REDES: ${REDES:-${MUNICIPIOS:-cerete}}
   ML_HABILITADO: ${ML_HABILITADO:-false}
   # F8: particiones mensuales que se crean por adelantado y retención en meses
   # completos (0 = sin límite). La telemetría cruda además se limpia a los 7 días.

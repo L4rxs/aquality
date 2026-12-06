@@ -49,25 +49,25 @@ logger = logging.getLogger("medir_particionado")
 CONSULTAS_SERIES: dict[str, str] = {
     "serie_nodo_24h (red_hidraulica.serie_nodo)": """
         SELECT timestamp, presion, demanda FROM resultados_simulacion
-         WHERE municipio_id = :m AND nodo_id = :n AND timestamp > :desde AND timestamp <= :hasta
+         WHERE red_id = :m AND nodo_id = :n AND timestamp > :desde AND timestamp <= :hasta
          ORDER BY timestamp""",
     "ventana_alertas_24h (simulator.check_alertas)": """
         SELECT r.nodo_id, MIN(r.presion), MAX(r.presion)
           FROM resultados_simulacion r
-          JOIN nodos n ON n.municipio_id = r.municipio_id AND n.id = r.nodo_id
-         WHERE r.municipio_id = :m AND r.timestamp >= :desde AND r.timestamp < :hasta
+          JOIN nodos n ON n.red_id = r.red_id AND n.id = r.nodo_id
+         WHERE r.red_id = :m AND r.timestamp >= :desde AND r.timestamp < :hasta
            AND r.presion IS NOT NULL AND n.tipo = 'junction'
          GROUP BY r.nodo_id""",
     "horas_guardadas_ventana (simulación incremental)": """
         SELECT DISTINCT timestamp FROM resultados_simulacion
-         WHERE municipio_id = :m AND timestamp >= :desde AND timestamp < :hasta""",
+         WHERE red_id = :m AND timestamp >= :desde AND timestamp < :hasta""",
     "telemetria_10min (telemetry_tasks.agregar)": """
-        SELECT municipio_id, nodo_id, tipo_sensor, AVG(valor) FROM telemetria_raw
+        SELECT red_id, nodo_id, tipo_sensor, AVG(valor) FROM telemetria_raw
          WHERE timestamp >= :hasta - INTERVAL '10 minutes' AND timestamp < :hasta AND calidad_dato = 'valido'
-         GROUP BY municipio_id, nodo_id, tipo_sensor""",
+         GROUP BY red_id, nodo_id, tipo_sensor""",
     "mediciones_campo_mes (calibración)": """
         SELECT nodo_id, presion_mca FROM mediciones_campo
-         WHERE municipio_id = :m AND fecha_hora >= :desde AND fecha_hora < :hasta""",
+         WHERE red_id = :m AND fecha_hora >= :desde AND fecha_hora < :hasta""",
 }
 
 
@@ -161,15 +161,13 @@ def medir(ruta: Path, horas: int, continuar_desbalanceado: bool) -> dict[str, An
         red_id = None
         try:
             red_id = db.execute(
-                text("INSERT INTO municipios (codigo, nombre, activo) VALUES (:c, :n, TRUE) RETURNING id"),
+                text("INSERT INTO redes (codigo, nombre, activo) VALUES (:c, :n, TRUE) RETURNING id"),
                 {"c": codigo, "n": f"Medición F8 {ruta.stem}"},
             ).scalar_one()
             db.commit()
             importar(str(archivo), codigo, recreate=True, db=db)
             db.commit()
-            r["nodos"] = db.execute(
-                text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m"), {"m": red_id}
-            ).scalar_one()
+            r["nodos"] = db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = :m"), {"m": red_id}).scalar_one()
 
             t_base = datetime.now(simulador.COL_TZ).replace(minute=30, second=0, microsecond=0)
             corridas = []
@@ -179,7 +177,7 @@ def medir(ruta: Path, horas: int, continuar_desbalanceado: bool) -> dict[str, An
                 # traer conteos aún no volcados de transacciones anteriores.
                 previas = _filas_escritas(db)
                 t0 = time.perf_counter()
-                sim = simulador.simulate_municipio(codigo, now=t_base + timedelta(hours=k), db=db)
+                sim = simulador.simulate_red(codigo, now=t_base + timedelta(hours=k), db=db)
                 total = time.perf_counter() - t0
                 escritas = {k2: v - previas[k2] for k2, v in _filas_escritas(db).items()}
                 db.commit()
@@ -202,7 +200,7 @@ def medir(ruta: Path, horas: int, continuar_desbalanceado: bool) -> dict[str, An
                 }
             db.execute(text("ANALYZE resultados_simulacion"))
             nodo = db.execute(
-                text("SELECT id FROM nodos WHERE municipio_id = :m AND tipo = 'junction' ORDER BY id LIMIT 1"),
+                text("SELECT id FROM nodos WHERE red_id = :m AND tipo = 'junction' ORDER BY id LIMIT 1"),
                 {"m": red_id},
             ).scalar_one()
             hasta = t_base.replace(minute=0) + timedelta(hours=horas)
@@ -222,8 +220,8 @@ def medir(ruta: Path, horas: int, continuar_desbalanceado: bool) -> dict[str, An
                     "tuberias",
                     "patrones_demanda",
                 ):
-                    db.execute(text(f"DELETE FROM {tabla} WHERE municipio_id = :m"), {"m": red_id})  # noqa: S608
-                db.execute(text("DELETE FROM municipios WHERE id = :m"), {"m": red_id})
+                    db.execute(text(f"DELETE FROM {tabla} WHERE red_id = :m"), {"m": red_id})  # noqa: S608
+                db.execute(text("DELETE FROM redes WHERE id = :m"), {"m": red_id})
                 db.commit()
             db.close()
     return r

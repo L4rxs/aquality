@@ -256,7 +256,7 @@ def construir_geojson(wn: Any, crs: str, georreferencia: dict[str, Any] | None =
     return {"type": "FeatureCollection", "features": feats}
 
 
-def detectar_empalmes(db: Session, municipio_id: int, geojson: dict[str, Any], radio_m: float) -> list[dict[str, Any]]:
+def detectar_empalmes(db: Session, red_id: int, geojson: dict[str, Any], radio_m: float) -> list[dict[str, Any]]:
     """Nodo existente más cercano (≤ radio) a cada nodo del proyecto, vía PostGIS."""
     pts = [
         (f["properties"]["id"], f["geometry"]["coordinates"])
@@ -274,7 +274,7 @@ def detectar_empalmes(db: Session, municipio_id: int, geojson: dict[str, Any], r
                 SELECT n.id, ST_Distance(n.geom::geography,
                                          ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326)::geography) AS dist
                 FROM nodos n
-                WHERE n.municipio_id = :m AND n.activo AND n.geom IS NOT NULL
+                WHERE n.red_id = :m AND n.activo AND n.geom IS NOT NULL
                   AND ST_DWithin(n.geom::geography,
                                  ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326)::geography, :r)
                 ORDER BY dist LIMIT 1
@@ -285,7 +285,7 @@ def detectar_empalmes(db: Session, municipio_id: int, geojson: dict[str, Any], r
             "ids": [p[0] for p in pts],
             "lons": [p[1][0] for p in pts],
             "lats": [p[1][1] for p in pts],
-            "m": municipio_id,
+            "m": red_id,
             "r": radio_m,
         },
     ).fetchall()
@@ -300,7 +300,7 @@ MAX_DEMANDA_EXISTENTE = 500
 
 
 def detectar_demanda_existente(
-    db: Session, municipio_id: int, geojson: dict[str, Any], radio_m: float
+    db: Session, red_id: int, geojson: dict[str, Any], radio_m: float
 ) -> list[dict[str, Any]]:
     """Nudos de la red existente con demanda dentro del área del proyecto (F27b, D-F11-8).
 
@@ -319,7 +319,7 @@ def detectar_demanda_existente(
             )
             SELECT n.id, n.demanda_base
             FROM nodos n, area
-            WHERE n.municipio_id = :m AND n.activo AND n.tipo = 'junction' AND n.geom IS NOT NULL
+            WHERE n.red_id = :m AND n.activo AND n.tipo = 'junction' AND n.geom IS NOT NULL
               AND COALESCE(n.demanda_base, 0) > 0
               AND ST_DWithin(n.geom::geography, area.g::geography, :r)
             ORDER BY n.demanda_base DESC, n.id
@@ -328,7 +328,7 @@ def detectar_demanda_existente(
         {
             "lons": [p[0] for p in pts],
             "lats": [p[1] for p in pts],
-            "m": municipio_id,
+            "m": red_id,
             "r": radio_m,
             "lim": MAX_DEMANDA_EXISTENTE,
         },
@@ -517,19 +517,16 @@ def analizar(
     contenido: bytes,
     tipo: str,
     crs: str | None,
-    target_municipio_id: int | None,
+    red_objetivo_id: int | None,
     radio_empalme_m: float,
     puntos_control: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Pipeline completo en memoria. No escribe nada."""
     if tipo not in ("diseno_nuevo", "ampliacion"):
         raise IngestaError("tipo debe ser 'diseno_nuevo' o 'ampliacion'", 422)
-    if tipo == "ampliacion" and not target_municipio_id:
-        raise IngestaError("Una ampliación requiere la red existente (target_municipio_id)", 422)
-    if (
-        target_municipio_id
-        and not db.execute(text("SELECT 1 FROM municipios WHERE id = :m"), {"m": target_municipio_id}).fetchone()
-    ):
+    if tipo == "ampliacion" and not red_objetivo_id:
+        raise IngestaError("Una ampliación requiere la red existente (red_objetivo_id)", 422)
+    if red_objetivo_id and not db.execute(text("SELECT 1 FROM redes WHERE id = :m"), {"m": red_objetivo_id}).fetchone():
         raise IngestaError("La red existente indicada no existe", 404)
 
     leido = leer_modelo(contenido)
@@ -547,10 +544,10 @@ def analizar(
     else:
         crs_origen, detectado, candidatos = resolver_crs(wn, crs)
     geojson = construir_geojson(wn, crs_origen, georreferencia)
-    empalmes = detectar_empalmes(db, target_municipio_id, geojson, radio_empalme_m) if target_municipio_id else []
+    empalmes = detectar_empalmes(db, red_objetivo_id, geojson, radio_empalme_m) if red_objetivo_id else []
     demanda_existente = (
-        detectar_demanda_existente(db, target_municipio_id, geojson, radio_empalme_m)
-        if tipo == "ampliacion" and target_municipio_id
+        detectar_demanda_existente(db, red_objetivo_id, geojson, radio_empalme_m)
+        if tipo == "ampliacion" and red_objetivo_id
         else []
     )
     diag = diagnosticar(wn, geojson, tipo, empalmes)

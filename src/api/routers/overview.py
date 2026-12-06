@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api/v1/overview", tags=["Overview Dashboard"])
 
 @router.get("/dashboard", response_model=None)
 async def get_overview_dashboard(
-    municipio_id: int | None = Query(1),
+    red_id: int | None = Query(1),
     db: Session = Depends(get_db),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ) -> dict[str, Any]:
@@ -24,12 +24,12 @@ async def get_overview_dashboard(
     Retorna los KPIs agregados para el dashboard general del Centro de Operaciones.
     Conecta con BD PostgreSQL para datos reales (Balance, Alertas, EPANET, N-HiTS, STUMPY).
     """
-    return svc.tablero(db, municipio_id if municipio_id else 1)
+    return svc.tablero(db, red_id if red_id else 1)
 
 
 @router.get("/timeline", response_model=None)
 async def get_overview_timeline(
-    municipio_id: int | None = Query(1),
+    red_id: int | None = Query(1),
     limit: int = Query(20),
     db: Session = Depends(get_db),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
@@ -38,4 +38,4 @@ async def get_overview_timeline(
     Retorna el historial reciente del gemelo digital:
     Simulaciones, STUMPY, N-HiTS, Balance.
     """
-    return svc.linea_de_tiempo(db, municipio_id if municipio_id else 1, limit)
+    return svc.linea_de_tiempo(db, red_id if red_id else 1, limit)

@@ -31,7 +31,7 @@ def listar_alertas(
     severidad: str | None = Query(None, pattern=r"^(info|warning|critical|alta)$"),
     tipo: str | None = Query(None),
     atendida: bool | None = Query(None),
-    municipio_id: int | None = Query(None, description="Filtrar por municipio"),
+    red_id: int | None = Query(None, description="Filtrar por red"),
     activa: bool | None = Query(None, description="True = solo alertas vigentes"),
     origen: str | None = Query(
         None,
@@ -46,8 +46,8 @@ def listar_alertas(
     """
     Lista alertas paginadas con filtros opcionales.
 
-    Semana 1: el filtro municipio_id ahora se aplica (antes se ignoraba y se
-    mezclaban municipios) y cada alerta incluye las coordenadas REALES de su
+    Semana 1: el filtro red_id ahora se aplica (antes se ignoraba y se
+    mezclaban redes) y cada alerta incluye las coordenadas REALES de su
     nodo (lat/lon desde nodos.geom, null si el nodo no tiene geometría).
     """
     return svc.listar(
@@ -55,7 +55,7 @@ def listar_alertas(
         severidad=severidad,
         tipo=tipo,
         atendida=atendida,
-        municipio_id=municipio_id,
+        red_id=red_id,
         activa=activa,
         origen=origen,
         limit=limit,

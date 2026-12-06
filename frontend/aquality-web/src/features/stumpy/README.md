@@ -9,4 +9,4 @@ Este módulo proporciona visualización en tiempo real y análisis histórico de
 - `MatrixProfileChart.tsx`: Gráfico interactivo de alta densidad basado en ECharts Canvas (50,000+ puntos de datos) con visualización de Matrix Profile y umbrales de score de discordias.
 
 ## Endpoints Consumidos
-- `GET /api/v1/alertas?tipo=stumpy_anomaly&atendida=false&municipio_id=N` - Consultar anomalías hidráulicas activas detectadas por STUMPY.
+- `GET /api/v1/alertas?tipo=stumpy_anomaly&atendida=false&red_id=N` - Consultar anomalías hidráulicas activas detectadas por STUMPY.

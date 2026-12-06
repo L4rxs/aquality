@@ -70,7 +70,7 @@ def medir(ruta: Path, crs_elegido: str | None, continuar_desbalanceado: bool = F
     from api.services.ingesta.informe import construir_informe, puntos_del_modelo, resolver_georreferencia
     from api.services.ingesta.lector import leer_inp
     from epanet.importer import importar
-    from epanet.simulator import simulate_municipio
+    from epanet.simulator import simulate_red
 
     contenido = ruta.read_bytes()
     r: dict[str, Any] = {"archivo": ruta.name, "bytes": len(contenido)}
@@ -116,7 +116,7 @@ def medir(ruta: Path, crs_elegido: str | None, continuar_desbalanceado: bool = F
         try:
             red_id = db.execute(
                 text("""
-                INSERT INTO municipios (codigo, nombre, activo, crs_origen, georreferencia)
+                INSERT INTO redes (codigo, nombre, activo, crs_origen, georreferencia)
                 VALUES (:c, :n, TRUE, :o, CAST(:g AS JSONB)) RETURNING id
             """),
                 {"c": codigo, "n": f"Medición {ruta.stem}", "o": crs.crs_origen(geo), "g": json.dumps(geo)},
@@ -129,7 +129,7 @@ def medir(ruta: Path, crs_elegido: str | None, continuar_desbalanceado: bool = F
             r["importacion_s"] = round(time.perf_counter() - t, 3)
 
             t = time.perf_counter()
-            sim = simulate_municipio(codigo, db=db)
+            sim = simulate_red(codigo, db=db)
             db.commit()
             r["simulacion_24h_s"] = round(time.perf_counter() - t, 3)
             r["simulacion"] = {k: v for k, v in sim.items() if isinstance(v, (int, float, str))}
@@ -153,7 +153,7 @@ def medir(ruta: Path, crs_elegido: str | None, continuar_desbalanceado: bool = F
             caja = db.execute(
                 text("""
                 SELECT ST_XMin(ST_Extent(geom)), ST_YMin(ST_Extent(geom)), ST_XMax(ST_Extent(geom)),
-                       ST_YMax(ST_Extent(geom)) FROM nodos WHERE municipio_id = :m
+                       ST_YMax(ST_Extent(geom)) FROM nodos WHERE red_id = :m
             """),
                 {"m": red_id},
             ).one()
@@ -174,8 +174,8 @@ def medir(ruta: Path, crs_elegido: str | None, continuar_desbalanceado: bool = F
                     "tuberias",
                     "patrones_demanda",
                 ):
-                    db.execute(text(f"DELETE FROM {tabla} WHERE municipio_id = :m"), {"m": red_id})  # noqa: S608
-                db.execute(text("DELETE FROM municipios WHERE id = :m"), {"m": red_id})
+                    db.execute(text(f"DELETE FROM {tabla} WHERE red_id = :m"), {"m": red_id})  # noqa: S608
+                db.execute(text("DELETE FROM redes WHERE id = :m"), {"m": red_id})
                 db.commit()
             db.close()
     return r

@@ -12,7 +12,7 @@ from api.core.errores import ErrorDeDominio
 
 
 def _id_red(db: Session, codigo: str) -> int:
-    mid = db.execute(text("SELECT id FROM municipios WHERE codigo = :c"), {"c": codigo}).scalar()
+    mid = db.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": codigo}).scalar()
     if mid is None:
         raise ErrorDeDominio(404, "Red hidráulica no encontrada")
     return int(mid)
@@ -26,8 +26,8 @@ def cloro_por_red(db: Session, codigo: str) -> dict[str, Any]:
                c.cumple_norma, c.tipo_alerta,
                ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon
         FROM resultados_calidad c
-        LEFT JOIN nodos n ON n.municipio_id = c.municipio_id AND n.id = c.nodo_id
-        WHERE c.municipio_id = :m
+        LEFT JOIN nodos n ON n.red_id = c.red_id AND n.id = c.nodo_id
+        WHERE c.red_id = :m
         ORDER BY c.timestamp DESC LIMIT 500
     """),
         {"m": _id_red(db, codigo)},

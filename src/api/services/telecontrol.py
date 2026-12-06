@@ -76,22 +76,20 @@ def solicitar(
     """
     if not confirmar:
         raise ErrorDeDominio(400, "Debe confirmar la operación (confirmar: true)", error_code="SCADA_NOT_CONFIRMED")
-    fila = db.execute(text("SELECT id, codigo FROM municipios WHERE codigo = :cod"), {"cod": codigo_red}).fetchone()
+    fila = db.execute(text("SELECT id, codigo FROM redes WHERE codigo = :cod"), {"cod": codigo_red}).fetchone()
     if not fila:
-        raise ErrorDeDominio(
-            404, f"Red hidráulica '{codigo_red}' no encontrada", error_code="SCADA_MUNICIPIO_NOT_FOUND"
-        )
+        raise ErrorDeDominio(404, f"Red hidráulica '{codigo_red}' no encontrada", error_code="SCADA_RED_NOT_FOUND")
     red_id = fila[0]
 
     comando_id, creado_en = db.execute(
         text("""
             INSERT INTO comandos_scada
-                (valvula_id, estado_solicitado, estado, usuario_id, municipio_id, creado_en)
+                (valvula_id, estado_solicitado, estado, usuario_id, red_id, creado_en)
             VALUES
-                (:valvula, :estado, 'pendiente_simulacion', :usuario, :municipio, NOW())
+                (:valvula, :estado, 'pendiente_simulacion', :usuario, :red, NOW())
             RETURNING id, creado_en
         """),
-        {"valvula": valvula_id, "estado": estado, "usuario": usuario["id"], "municipio": red_id},
+        {"valvula": valvula_id, "estado": estado, "usuario": usuario["id"], "red": red_id},
     ).one()
     db.commit()
 
@@ -104,8 +102,8 @@ def solicitar(
                 "comando_id": comando_id,
                 "valvula_id": valvula_id,
                 "nuevo_estado": estado,
-                "municipio_id": red_id,
-                "municipio_codigo": codigo_red,
+                "red_id": red_id,
+                "red_codigo": codigo_red,
                 "usuario_id": usuario["id"],
             },
         )
@@ -135,9 +133,7 @@ def listar(db: Session, codigo_red: str, estado: str | None, limite: int) -> lis
     ).scalar()
     if not tabla_existe:
         return []
-    consulta = (
-        f"SELECT {_COLUMNAS} FROM comandos_scada c JOIN municipios m ON c.municipio_id = m.id WHERE m.codigo = :codigo"
-    )
+    consulta = f"SELECT {_COLUMNAS} FROM comandos_scada c JOIN redes m ON c.red_id = m.id WHERE m.codigo = :codigo"
     params: dict[str, Any] = {"codigo": codigo_red, "limite": limite}
     if estado:
         consulta += " AND c.estado = :estado"
@@ -204,7 +200,7 @@ def datos_tiempo_real(db: Session, red_id: int) -> dict[str, Any]:
             db.execute(
                 text("""
                 SELECT COUNT(*) FROM comandos_scada
-                WHERE municipio_id = :mun AND estado IN ('pendiente_simulacion', 'simulacion_exitosa')
+                WHERE red_id = :mun AND estado IN ('pendiente_simulacion', 'simulacion_exitosa')
             """),
                 {"mun": red_id},
             ).scalar()
@@ -221,7 +217,7 @@ def datos_tiempo_real(db: Session, red_id: int) -> dict[str, Any]:
         ).scalar():
             alertas = (
                 db.execute(
-                    text("SELECT COUNT(*) FROM alertas_anomalia WHERE municipio_id = :mun AND atendida = FALSE"),
+                    text("SELECT COUNT(*) FROM alertas_anomalia WHERE red_id = :mun AND atendida = FALSE"),
                     {"mun": red_id},
                 ).scalar()
                 or 0
@@ -230,14 +226,14 @@ def datos_tiempo_real(db: Session, red_id: int) -> dict[str, Any]:
             text("""
                 SELECT valvula_id, estado_solicitado, ejecutado_en
                 FROM comandos_scada
-                WHERE municipio_id = :mun AND estado = 'ejecutado'
+                WHERE red_id = :mun AND estado = 'ejecutado'
                 ORDER BY ejecutado_en DESC LIMIT 1
             """),
             {"mun": red_id},
         ).fetchone()
         return {
             "tipo": "scada_update",
-            "municipio_id": red_id,
+            "red_id": red_id,
             "timestamp": datetime.now().isoformat(),
             "comandos_pendientes": pendientes,
             "alertas_activas": alertas,
@@ -247,4 +243,4 @@ def datos_tiempo_real(db: Session, red_id: int) -> dict[str, Any]:
         }
     except Exception as e:
         logger.error("SCADA WS: Error obteniendo datos RT: %s", e, exc_info=True)
-        return {"tipo": "scada_error", "municipio_id": red_id, "error": str(e), "timestamp": datetime.now().isoformat()}
+        return {"tipo": "scada_error", "red_id": red_id, "error": str(e), "timestamp": datetime.now().isoformat()}

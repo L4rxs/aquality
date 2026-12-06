@@ -56,7 +56,7 @@ class TestMigracion:
             db.execute(
                 text(
                     "SELECT valor_min, valor_max, unidad, escenario, estado_confirmacion, activo, zona, articulo "
-                    "FROM audit_rules WHERE codigo = 'HIDRANTE_DIST_MAX'"
+                    "FROM auditoria_reglas WHERE codigo = 'HIDRANTE_DIST_MAX'"
                 )
             )
             .mappings()
@@ -70,7 +70,7 @@ class TestMigracion:
         """F26 anotó la discrepancia 5 / 10 L/s; F27 la resuelve con una regla por población (art. 70)."""
         filas = db.execute(
             text("""
-            SELECT codigo, valor_min, poblacion_min, poblacion_max, aviso_revision FROM audit_rules
+            SELECT codigo, valor_min, poblacion_min, poblacion_max, aviso_revision FROM auditoria_reglas
              WHERE parametro = 'caudal_incendio' ORDER BY valor_min
         """)
         ).fetchall()
@@ -83,7 +83,7 @@ class TestMigracion:
 
 class TestAvisoEnElPanel:
     def test_reglas_devuelven_el_aviso_y_guardar_lo_borra(self, client, admin_token, db):
-        aviso = db.execute(text("SELECT aviso_revision FROM audit_rules WHERE codigo='INCENDIO_CAUDAL'")).scalar()
+        aviso = db.execute(text("SELECT aviso_revision FROM auditoria_reglas WHERE codigo='INCENDIO_CAUDAL'")).scalar()
         reglas = client.get("/api/v1/auditoria/reglas", headers=_auth(admin_token)).json()["reglas"]
         incendio = next(r for r in reglas if r["codigo"] == "INCENDIO_CAUDAL")
         assert incendio["aviso_revision"] == aviso
@@ -100,7 +100,7 @@ class TestAvisoEnElPanel:
             db.rollback()
             db.execute(
                 text(
-                    "UPDATE audit_rules SET aviso_revision = :a, actualizado_por = NULL WHERE codigo='INCENDIO_CAUDAL'"
+                    "UPDATE auditoria_reglas SET aviso_revision = :a, actualizado_por = NULL WHERE codigo='INCENDIO_CAUDAL'"
                 ),
                 {"a": aviso},
             )

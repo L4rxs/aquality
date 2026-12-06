@@ -69,12 +69,12 @@ def test_balance_ianc_200_con_token(auth_headers):
 
 # --- TESTS FASE 6B ---
 def test_calidad_cloro_401_sin_token():
-    res = client.get("/api/v1/calidad/cloro?municipio=cerete")
+    res = client.get("/api/v1/calidad/cloro?red_codigo=cerete")
     assert res.status_code == 401
 
 
 def test_calidad_cloro_200_estructura(auth_headers):
-    res = client.get("/api/v1/calidad/cloro?municipio=cerete", headers=auth_headers)
+    res = client.get("/api/v1/calidad/cloro?red_codigo=cerete", headers=auth_headers)
     assert res.status_code == 200
     data = res.json()
     assert "total" in data
@@ -89,7 +89,7 @@ def test_reportes_historial_200(auth_headers):
 
 def test_reportes_trigger_200(auth_headers):
     # 7.5-hardening: generación de reporte puede dispararse async (202 Accepted)
-    res = client.post("/api/v1/reportes/semanal?municipio=cerete", headers=auth_headers)
+    res = client.post("/api/v1/reportes/semanal?red_codigo=cerete", headers=auth_headers)
     assert res.status_code in (200, 202)
 
 

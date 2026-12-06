@@ -15,12 +15,12 @@ describe("traerTodasLasPaginas", () => {
       .mockResolvedValueOnce({ data: { features: [1, 2], siguiente: "N2" } })
       .mockResolvedValueOnce({ data: { features: [3, 4], siguiente: "N4" } })
       .mockResolvedValueOnce({ data: { features: [5], siguiente: null } });
-    const todo = await traerTodasLasPaginas("/red/nodos", { municipio_id: 7 }, 2);
+    const todo = await traerTodasLasPaginas("/red/nodos", { red_id: 7 }, 2);
     expect(todo).toEqual([1, 2, 3, 4, 5]);
     expect(get).toHaveBeenCalledTimes(3);
-    expect(get).toHaveBeenNthCalledWith(1, "/red/nodos", { params: { municipio_id: 7, limit: 2 } });
+    expect(get).toHaveBeenNthCalledWith(1, "/red/nodos", { params: { red_id: 7, limit: 2 } });
     expect(get).toHaveBeenNthCalledWith(3, "/red/nodos", {
-      params: { municipio_id: 7, limit: 2, despues_de: "N4" },
+      params: { red_id: 7, limit: 2, despues_de: "N4" },
     });
   });
 

@@ -27,7 +27,7 @@ MAX_CSV_BYTES = 10 * 1024 * 1024
 
 
 class MedicionPuntualIn(BaseModel):
-    municipio_id: int
+    red_id: int
     nodo_id: str | None = Field(None, max_length=50, description="Nodo; o use lat/lon")
     lat: float | None = Field(None, ge=-90, le=90)
     lon: float | None = Field(None, ge=-180, le=180)
@@ -62,7 +62,7 @@ def registrar_medicion_puntual(
     try:
         return svc.registrar_puntual(
             db,
-            municipio_id=body.municipio_id,
+            red_id=body.red_id,
             presion=body.presion,
             unidad=body.unidad,
             fecha_hora=body.fecha_hora,
@@ -81,7 +81,7 @@ def registrar_medicion_puntual(
 
 @router.post("/mediciones/datalogger", status_code=201)
 async def registrar_datalogger(
-    municipio_id: int = Form(...),
+    red_id: int = Form(...),
     instrumento_codigo: str = Form(..., min_length=2, max_length=60),
     unidad: str = Form("mca"),
     zona_horaria: str = Form("America/Bogota", description="Para fechas sin zona en el CSV"),
@@ -109,7 +109,7 @@ async def registrar_datalogger(
     try:
         return svc.registrar_datalogger(
             db,
-            municipio_id=municipio_id,
+            red_id=red_id,
             contenido=contenido,
             unidad=unidad,
             instrumento_codigo=instrumento_codigo,
@@ -128,7 +128,7 @@ async def registrar_datalogger(
 
 @router.get("/mediciones")
 def listar_mediciones(
-    municipio_id: int = Query(...),
+    red_id: int = Query(...),
     nodo_id: str | None = Query(None),
     limit: int = Query(100, ge=1, le=1000),
     db: Session = Depends(get_db),
@@ -143,15 +143,15 @@ def listar_mediciones(
                    m.lote_id, u.username, m.creado_en, m.plan_visita_id
             FROM mediciones_campo m
             LEFT JOIN usuarios u ON u.id = m.operario_id
-            WHERE m.municipio_id = :m {filtro}
+            WHERE m.red_id = :m {filtro}
             ORDER BY m.fecha_hora DESC
             LIMIT :lim
         """),
-        {"m": municipio_id, "n": nodo_id, "lim": limit},
+        {"m": red_id, "n": nodo_id, "lim": limit},
     ).fetchall()
     f = lambda v: float(v) if v is not None else None  # noqa: E731
     return {
-        "municipio_id": municipio_id,
+        "red_id": red_id,
         "total": len(rows),
         "mediciones": [
             {
@@ -178,11 +178,11 @@ def listar_mediciones(
 
 @router.get("/metricas")
 def metricas_campo(
-    municipio_id: int = Query(...),
+    red_id: int = Query(...),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
 ):
     """Error real del gemelo: MAE, RMSE y sesgo de medido vs simulado (misma hora)."""
-    if not svc.municipio_existe(db, municipio_id):
+    if not svc.red_existe(db, red_id):
         raise HTTPException(status_code=404, detail="Red hidráulica no encontrada")
-    return svc.metricas(db, municipio_id)
+    return svc.metricas(db, red_id)

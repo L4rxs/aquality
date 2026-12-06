@@ -19,7 +19,7 @@ from api.services.confianza import (
     recalcular_niveles,
 )
 from api.tasks.calibration import _obtener_mediciones_presion
-from epanet.simulator import get_default_inp_path, simulate_municipio
+from epanet.simulator import get_default_inp_path, simulate_red
 
 NODO = "BQ_BELLA_VISTA"
 
@@ -31,19 +31,19 @@ def _auth(token):
 @pytest.fixture(scope="module")
 def cerete_simulado():
     """Simulación con la hora actual (como el beat): hay presión simulada reciente."""
-    r = simulate_municipio("cerete")
-    return r["municipio_id"]
+    r = simulate_red("cerete")
+    return r["red_id"]
 
 
 @pytest.fixture
 def cerete(db, cerete_simulado):
     mid = cerete_simulado
-    db.execute(text("DELETE FROM mediciones_campo WHERE municipio_id = :m"), {"m": mid})
+    db.execute(text("DELETE FROM mediciones_campo WHERE red_id = :m"), {"m": mid})
     db.commit()
     recalcular_niveles(db, mid)
     yield mid
     db.rollback()
-    db.execute(text("DELETE FROM mediciones_campo WHERE municipio_id = :m"), {"m": mid})
+    db.execute(text("DELETE FROM mediciones_campo WHERE red_id = :m"), {"m": mid})
     db.commit()
     recalcular_niveles(db, mid)
 
@@ -53,7 +53,7 @@ def _hora_simulada(db, mid, nodo=NODO, horas_atras=3):
     t = db.execute(
         text("""
         SELECT timestamp, presion FROM resultados_simulacion
-        WHERE municipio_id = :m AND nodo_id = :n
+        WHERE red_id = :m AND nodo_id = :n
         ORDER BY timestamp DESC OFFSET :o LIMIT 1
     """),
         {"m": mid, "n": nodo, "o": horas_atras},
@@ -63,7 +63,7 @@ def _hora_simulada(db, mid, nodo=NODO, horas_atras=3):
 
 def _nivel(db, mid, nodo=NODO):
     return db.execute(
-        text("SELECT nivel, nivel_confianza FROM confianza_nodo WHERE municipio_id=:m AND nodo_id=:n"),
+        text("SELECT nivel, nivel_confianza FROM confianza_nodo WHERE red_id=:m AND nodo_id=:n"),
         {"m": mid, "n": nodo},
     ).fetchone()
 
@@ -76,17 +76,17 @@ class TestNiveles:
         assert tuple(_nivel(db, cerete)) == (1, "simulado")
 
     def test_n0_sin_simulacion_reciente(self, db):
-        mid = db.execute(text("SELECT id FROM municipios WHERE codigo='san_carlos'")).scalar()
-        db.execute(text("DELETE FROM resultados_simulacion WHERE municipio_id=:m"), {"m": mid})
+        mid = db.execute(text("SELECT id FROM redes WHERE codigo='san_carlos'")).scalar()
+        db.execute(text("DELETE FROM resultados_simulacion WHERE red_id=:m"), {"m": mid})
         db.commit()
         conteo = recalcular_niveles(db, mid)
-        total = db.execute(text("SELECT COUNT(*) FROM nodos WHERE municipio_id=:m AND activo"), {"m": mid}).scalar()
+        total = db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id=:m AND activo"), {"m": mid}).scalar()
         assert conteo["topologia"] == total and conteo["simulado"] == 0
 
     def test_n2_solo_con_calibracion_aprobada(self, db, cerete):
         cal_id = db.execute(
             text("""
-            INSERT INTO calibraciones (municipio_id, periodo_mes, periodo_ano, estado)
+            INSERT INTO calibraciones (red_id, periodo_mes, periodo_ano, estado)
             VALUES (:m, 1, 2026, 'calibrado_solo_facturacion') RETURNING id
         """),
             {"m": cerete},
@@ -109,7 +109,7 @@ class TestNiveles:
             assert _nivel(db, cerete)[0] == 1
             db.execute(
                 text("""
-                UPDATE calibraciones SET modelo_version_id = (SELECT modelo_version_id FROM municipios WHERE id = :m)
+                UPDATE calibraciones SET modelo_version_id = (SELECT modelo_version_id FROM redes WHERE id = :m)
                  WHERE id = :c
             """),
                 {"c": cal_id, "m": cerete},
@@ -125,7 +125,7 @@ class TestNiveles:
         ts, sim = _hora_simulada(db, cerete)
         r = svc.registrar_puntual(
             db,
-            municipio_id=cerete,
+            red_id=cerete,
             presion=sim + 1.5,
             unidad="mca",
             fecha_hora=ts + timedelta(minutes=20),
@@ -136,7 +136,7 @@ class TestNiveles:
         assert r["confianza_antes"]["nivel"] == 1
         assert r["confianza_despues"] == {"nivel": 3, "nivel_confianza": "validado_campo"}
         fila = db.execute(
-            text("SELECT delta_mca, ultima_validacion FROM confianza_nodo WHERE municipio_id=:m AND nodo_id=:n"),
+            text("SELECT delta_mca, ultima_validacion FROM confianza_nodo WHERE red_id=:m AND nodo_id=:n"),
             {"m": cerete, "n": NODO},
         ).fetchone()
         assert float(fila[0]) == pytest.approx(1.5, abs=1e-3) and fila[1] is not None
@@ -159,7 +159,7 @@ class TestBandaMonteCarlo:
         fila = db.execute(
             text("""
             SELECT presion_min_estimada, presion_max_estimada, hora_referencia, supuestos_banda
-            FROM confianza_nodo WHERE municipio_id=:m AND nodo_id=:n
+            FROM confianza_nodo WHERE red_id=:m AND nodo_id=:n
         """),
             {"m": cerete, "n": NODO},
         ).fetchone()
@@ -172,7 +172,7 @@ class TestApiConfianza:
         ts, sim = _hora_simulada(db, cerete)
         svc.registrar_puntual(
             db,
-            municipio_id=cerete,
+            red_id=cerete,
             presion=sim,
             unidad="mca",
             fecha_hora=ts + timedelta(minutes=5),
@@ -180,9 +180,7 @@ class TestApiConfianza:
             operario_id=None,
             nodo_id=NODO,
         )
-        res = client.get(
-            "/api/v1/red/nodos", params={"municipio_id": cerete, "limit": 5000}, headers=_auth(admin_token)
-        )
+        res = client.get("/api/v1/red/nodos", params={"red_id": cerete, "limit": 5000}, headers=_auth(admin_token))
         assert res.status_code == 200
         props = {f["properties"]["id"]: f["properties"] for f in res.json()["features"]}
         assert props[NODO]["nivel"] == 3 and props[NODO]["nivel_confianza"] == "validado_campo"
@@ -191,12 +189,12 @@ class TestApiConfianza:
             assert k in props[NODO]
 
         solo3 = client.get(
-            "/api/v1/red/nodos", params={"municipio_id": cerete, "niveles": "3"}, headers=_auth(admin_token)
+            "/api/v1/red/nodos", params={"red_id": cerete, "niveles": "3"}, headers=_auth(admin_token)
         ).json()["features"]
         assert [f["properties"]["id"] for f in solo3] == [NODO]
 
         resumen = client.get(
-            "/api/v1/red/confianza/resumen", params={"municipio_id": cerete}, headers=_auth(admin_token)
+            "/api/v1/red/confianza/resumen", params={"red_id": cerete}, headers=_auth(admin_token)
         ).json()
         assert resumen["conteo"]["validado_campo"] == 1
         assert resumen["total_nodos"] == len(props)
@@ -218,7 +216,7 @@ class TestManometroPuntual:
         res = self._post(
             client,
             admin_token,
-            municipio_id=cerete,
+            red_id=cerete,
             nodo_id=NODO,
             presion=sim - 2.0,
             fecha_hora=(ts + timedelta(minutes=40)).isoformat(),
@@ -238,7 +236,7 @@ class TestManometroPuntual:
         res = self._post(
             client,
             admin_token,
-            municipio_id=cerete,
+            red_id=cerete,
             nodo_id=NODO,
             presion=20,
             unidad="psi",
@@ -250,13 +248,13 @@ class TestManometroPuntual:
 
     def test_asignacion_por_gps_al_nudo_mas_cercano(self, client, admin_token, db, cerete):
         lat, lon = db.execute(
-            text("SELECT ST_Y(geom), ST_X(geom) FROM nodos WHERE municipio_id=:m AND id=:n"), {"m": cerete, "n": NODO}
+            text("SELECT ST_Y(geom), ST_X(geom) FROM nodos WHERE red_id=:m AND id=:n"), {"m": cerete, "n": NODO}
         ).fetchone()
         ts, _ = _hora_simulada(db, cerete)
         res = self._post(
             client,
             admin_token,
-            municipio_id=cerete,
+            red_id=cerete,
             lat=float(lat) + 0.0001,
             lon=float(lon),
             presion=15,
@@ -272,7 +270,7 @@ class TestManometroPuntual:
         res = self._post(
             client,
             admin_token,
-            municipio_id=cerete,
+            red_id=cerete,
             lat=4.6,
             lon=-74.08,
             presion=15,
@@ -294,7 +292,7 @@ class TestManometroPuntual:
     )
     def test_validaciones(self, client, admin_token, cerete, cambio, codigo):
         base = dict(
-            municipio_id=cerete,
+            red_id=cerete,
             nodo_id=NODO,
             presion=15,
             fecha_hora=datetime.now(UTC).isoformat(),
@@ -308,7 +306,7 @@ class TestManometroPuntual:
         res = self._post(
             client,
             admin_token,
-            municipio_id=cerete,
+            red_id=cerete,
             nodo_id=NODO,
             presion=15,
             fecha_hora=hace.isoformat(),
@@ -337,7 +335,7 @@ class TestManometroPuntual:
         res = self._post(
             client,
             token_para("gerente_campo"),
-            municipio_id=cerete,
+            red_id=cerete,
             nodo_id=NODO,
             presion=15,
             fecha_hora=datetime.now(UTC).isoformat(),
@@ -351,7 +349,7 @@ class TestManometroPuntual:
 
 class TestDatalogger:
     def _subir(self, client, token, mid, csv, **form):
-        data = {"municipio_id": str(mid), "instrumento_codigo": "LOG-01", "nodo_id": NODO, **form}
+        data = {"red_id": str(mid), "instrumento_codigo": "LOG-01", "nodo_id": NODO, **form}
         return client.post(
             "/api/v1/campo/mediciones/datalogger",
             headers=_auth(token),
@@ -387,7 +385,7 @@ class TestDatalogger:
         for delta, minuto in ((1.0, 5), (-3.0, 25)):
             svc.registrar_puntual(
                 db,
-                municipio_id=cerete,
+                red_id=cerete,
                 presion=sim + delta,
                 unidad="mca",
                 fecha_hora=ts + timedelta(minutes=minuto),
@@ -395,15 +393,13 @@ class TestDatalogger:
                 operario_id=None,
                 nodo_id=NODO,
             )
-        m = client.get("/api/v1/campo/metricas", params={"municipio_id": cerete}, headers=_auth(admin_token)).json()
+        m = client.get("/api/v1/campo/metricas", params={"red_id": cerete}, headers=_auth(admin_token)).json()
         assert m["mediciones"] == 2 and m["comparadas"] == 2
         assert m["mae_mca"] == pytest.approx(2.0, abs=1e-3)
         assert m["rmse_mca"] == pytest.approx((5.0) ** 0.5, abs=1e-3)
         assert m["sesgo_mca"] == pytest.approx(-1.0, abs=1e-3)
         assert m["nodos_medidos"] == 1
-        hist = client.get(
-            "/api/v1/campo/mediciones", params={"municipio_id": cerete}, headers=_auth(admin_token)
-        ).json()
+        hist = client.get("/api/v1/campo/mediciones", params={"red_id": cerete}, headers=_auth(admin_token)).json()
         assert hist["total"] == 2
 
 
@@ -411,7 +407,7 @@ def test_calibracion_valida_con_mediciones_de_campo(db, cerete):
     ts, sim = _hora_simulada(db, cerete)
     svc.registrar_puntual(
         db,
-        municipio_id=cerete,
+        red_id=cerete,
         presion=sim,
         unidad="mca",
         fecha_hora=ts,

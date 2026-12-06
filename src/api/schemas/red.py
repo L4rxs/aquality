@@ -4,8 +4,8 @@ from datetime import datetime
 from pydantic import BaseModel
 
 
-class MunicipioBase(BaseModel):
-    """Esquema base para Municipios."""
+class RedBase(BaseModel):
+    """Esquema base para Redes."""
 
     codigo: str
     nombre: str
@@ -16,8 +16,8 @@ class MunicipioBase(BaseModel):
     es_demostracion: bool = False
 
 
-class MunicipioOut(MunicipioBase):
-    """Esquema de salida para Municipios recuperados de la DB."""
+class RedOut(RedBase):
+    """Esquema de salida para Redes recuperados de la DB."""
 
     id: int
     created_at: datetime | None = None

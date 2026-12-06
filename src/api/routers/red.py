@@ -29,7 +29,7 @@ ROLES_LECTURA = ["admin", "operador", "ingeniero", "gerencia"]
 
 @router.get("/nodos", response_model=dict)
 def get_nodos(
-    municipio_id: int | None = Query(None, description="Filtrar por municipio ID"),
+    red_id: int | None = Query(None, description="Filtrar por red ID"),
     niveles: str | None = Query(None, description="Filtrar por nivel de confianza, separado por comas (0,1,2,3)"),
     limit: int = Query(100, ge=1, le=svc.PAGINA_MAXIMA),
     offset: int = Query(0, ge=0),
@@ -50,25 +50,25 @@ def get_nodos(
       p05–p95 en `hora_referencia` (supuestos en GET /red/confianza/resumen).
     - `ultima_validacion` y `delta_mca` de la última medición de campo.
     """
-    return svc.nodos(db, municipio_id, niveles, limit, offset, despues_de)
+    return svc.nodos(db, red_id, niveles, limit, offset, despues_de)
 
 
 @router.get("/confianza/resumen", response_model=dict)
 def get_resumen_confianza(
-    municipio_id: int = Query(...),
+    red_id: int = Query(...),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
 ) -> dict[str, Any]:
     """Conteo y % de nodos por nivel N0–N3 y supuestos de la banda de incertidumbre."""
     from api.services.confianza import resumen_niveles
 
-    svc.exigir_red(db, municipio_id, "Red hidráulica no encontrada")
-    return resumen_niveles(db, municipio_id)
+    svc.exigir_red(db, red_id, "Red hidráulica no encontrada")
+    return resumen_niveles(db, red_id)
 
 
 @router.post("/confianza/recalcular", status_code=202, response_model=dict)
 def post_recalcular_confianza(
-    municipio_id: int = Query(...),
+    red_id: int = Query(...),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ) -> dict[str, Any]:
@@ -76,10 +76,10 @@ def post_recalcular_confianza(
     from api.services.confianza import recalcular_niveles
     from core.celery_app import celery_app
 
-    svc.exigir_red(db, municipio_id, "Red hidráulica no encontrada")
-    conteo = recalcular_niveles(db, municipio_id)
-    task = celery_app.send_task("api.tasks.confianza_tasks.recalcular_confianza_task", args=[municipio_id])
-    return {"municipio_id": municipio_id, "conteo": conteo, "banda_task_id": task.id}
+    svc.exigir_red(db, red_id, "Red hidráulica no encontrada")
+    conteo = recalcular_niveles(db, red_id)
+    task = celery_app.send_task("api.tasks.confianza_tasks.recalcular_confianza_task", args=[red_id])
+    return {"red_id": red_id, "conteo": conteo, "banda_task_id": task.id}
 
 
 @router.get("/umbrales-presion", response_model=dict)
@@ -89,7 +89,7 @@ def umbrales_presion(
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),
 ) -> dict[str, Any]:
     """
-    Umbrales de presión de la red, de `audit_rules` (F5): mínima del Art. 61
+    Umbrales de presión de la red, de `auditoria_reglas` (F5): mínima del Art. 61
     según la población y máxima estática del Art. 62. El mapa los usa para
     colorear los nodos; sin regla (`valor` null) no se marca ninguno.
 
@@ -110,7 +110,7 @@ def estado_presion(
     """
     Estado de presión de la red según la última simulación (paso 0 de F9): las
     alertas agrupadas vigentes de F5 con su conteo y sus nodos, y los umbrales
-    de `audit_rules`. Es la única fuente del panel de `/mapa`, del contador de
+    de `auditoria_reglas`. Es la única fuente del panel de `/mapa`, del contador de
     la barra superior y de los ■/▲ de presión en el mapa.
     """
     svc.exigir_red(db, red_id)
@@ -120,7 +120,7 @@ def estado_presion(
 @router.get("/nodos/{nodo_id}/serie", response_model=dict)
 def get_serie_nodo(
     nodo_id: str,
-    municipio_id: int = Query(..., description="Municipio (los IDs de nodo se repiten entre redes)"),
+    red_id: int = Query(..., description="Red (los IDs de nodo se repiten entre redes)"),
     horas: int = Query(24, ge=1, le=168),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
@@ -130,7 +130,7 @@ def get_serie_nodo(
     últimas `horas` horas hasta la simulación más reciente. Lista vacía si no hay
     simulaciones; nunca se rellenan huecos con valores estimados.
     """
-    return svc.serie_nodo(db, municipio_id, nodo_id, horas)
+    return svc.serie_nodo(db, red_id, nodo_id, horas)
 
 
 @router.get("/nodos/{nodo_id}", response_model=dict)
@@ -145,7 +145,7 @@ def get_nodo_detalle(
 
 @router.get("/tuberias", response_model=dict)
 def get_tuberias(
-    municipio_id: int | None = Query(None),
+    red_id: int | None = Query(None),
     material: str | None = Query(None, description="Filtrar por material (PVC, Hierro, etc.)"),
     tipo: str | None = Query(
         None,
@@ -162,7 +162,7 @@ def get_tuberias(
     próxima página. `estado_inicial` de válvulas y bombas es el real del `.inp` activo
     (leído con WNTR); la base no lo guarda y nunca se inventa.
     """
-    return svc.tuberias(db, municipio_id, material, tipo, limit, despues_de)
+    return svc.tuberias(db, red_id, material, tipo, limit, despues_de)
 
 
 @router.get("/estadisticas", response_model=None)
@@ -174,9 +174,9 @@ def get_estadisticas_red(
     return svc.estadisticas(db)
 
 
-@router.get("/{municipio_id}/export-inp")
+@router.get("/{red_id}/export-inp")
 def export_inp(
-    municipio_id: int,
+    red_id: int,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
 ) -> FileResponse:
@@ -184,5 +184,5 @@ def export_inp(
     Descarga el modelo .inp activo de la red (copia de lectura; el frontend ya no
     simula: desde F4 el cálculo hidráulico vive solo en el backend).
     """
-    ruta, sha = svc.modelo_para_descarga(db, municipio_id)
+    ruta, sha = svc.modelo_para_descarga(db, red_id)
     return FileResponse(str(ruta), headers={"X-Content-SHA256": sha}, media_type="text/plain")

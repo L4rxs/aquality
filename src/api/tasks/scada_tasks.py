@@ -6,7 +6,7 @@ Pipeline de simulación previa:
     1. Crea escenario temporal con modificación de válvula
     2. Simula modelo base vs modificado con WNTR
     3. Calcula delta presión en nodos críticos
-    4. Evalúa riesgo con CAIDA_RIESGO_TELECONTROL de audit_rules (F5):
+    4. Evalúa riesgo con CAIDA_RIESGO_TELECONTROL de auditoria_reglas (F5):
        una caída mayor → riesgo_alto = True; sin regla con valor se rechaza
     5. Actualiza comando SCADA con resultado
 
@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 # Ruta de modelos EPANET (patrón heredado de scenarios.py)
 
-# Los umbrales de caída salen de audit_rules (ServicioNormativo, F5):
+# Los umbrales de caída salen de auditoria_reglas (ServicioNormativo, F5):
 # CAIDA_RIESGO_TELECONTROL rechaza la orden y CAIDA_CRITICA_OPERACION cuenta
 # nodos críticos. Esta tolerancia no es normativa: solo separa ruido numérico
 # entre dos simulaciones de un cambio real de presión.
@@ -46,27 +46,27 @@ def simular_antes_de_operar(
     comando_id: int,
     valvula_id: str,
     nuevo_estado: str,
-    municipio_id: int,
-    municipio_codigo: str,
+    red_id: int,
+    red_codigo: str,
     usuario_id: int,
 ) -> dict[str, Any]:
     """
     Simular el impacto de operar una válvula ANTES de ejecutar el comando.
 
     Pipeline:
-        1. Cargar modelo .inp base del municipio
+        1. Cargar modelo .inp base de la red
         2. Crear copia temporal y aplicar cambio de válvula
         3. Simular ambos modelos (base y modificado) con WNTR
         4. Calcular delta presión por nodo
-        5. Evaluar riesgo (CAIDA_RIESGO_TELECONTROL de audit_rules)
+        5. Evaluar riesgo (CAIDA_RIESGO_TELECONTROL de auditoria_reglas)
         6. Actualizar comando SCADA con resultado
 
     Args:
         comando_id: ID del comando SCADA en BD
         valvula_id: ID EPANET de la válvula (ej: "V-12")
         nuevo_estado: "open" o "closed"
-        municipio_id: ID del municipio
-        municipio_codigo: Código del municipio (ej: "cerete")
+        red_id: ID de la red
+        red_codigo: Código de la red (ej: "cerete")
         usuario_id: ID del usuario que solicitó la operación
 
     Returns:
@@ -87,16 +87,16 @@ def simular_antes_de_operar(
             # F11: el modelo activo sale del repositorio de modelos (sin volumen compartido)
             from api.tasks.modelo_activo import ruta_activa
 
-            inp_base_path = str(ruta_activa(municipio_codigo))
+            inp_base_path = str(ruta_activa(red_codigo))
 
             if not inp_base_path or not os.path.exists(inp_base_path):
-                raise FileNotFoundError(f"Archivo .inp no encontrado para municipio '{municipio_codigo}'")
+                raise FileNotFoundError(f"Archivo .inp no encontrado para red '{red_codigo}'")
 
             # ── Paso 2: Crear copia temporal y aplicar cambio ────────────────
             # Lock transaccional para evitar race conditions con .inp
             db.execute(
                 text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"),
-                {"mun": municipio_codigo},
+                {"mun": red_codigo},
             )
             temp_dir = tempfile.mkdtemp(prefix=f"scada_cmd_{comando_id}_")
             temp_inp_path = os.path.join(temp_dir, "scada_sim.inp")
@@ -184,7 +184,7 @@ def simular_antes_de_operar(
                 riesgo_alto = delta_min <= -caida_riesgo["valor"]
                 motivo = (
                     f"Rollback automático: caída de {abs(delta_min):.2f} mca, igual o mayor que "
-                    f"{caida_riesgo['valor']:g} mca ({caida_riesgo['regla']}, audit_rules)"
+                    f"{caida_riesgo['valor']:g} mca ({caida_riesgo['regla']}, auditoria_reglas)"
                 )
 
             resultado_simulacion = {

@@ -95,10 +95,10 @@ test("10. añadir red: .inp en MAGNA-SIRGAS → informe previo → confirmar →
   await expect(page.getByTestId("insignia-demostracion").first()).toBeVisible();
 
   // La red quedó reproyectada a WGS84 en Cereté, no en (0, 0) ni en metros.
-  const res = await page.request.get(`${API}/api/v1/municipios/`);
+  const res = await page.request.get(`${API}/api/v1/redes/`);
   expect(res.ok()).toBeTruthy();
   const red = ((await res.json()) as Red[]).find((r) => r.nombre === nombre);
-  expect(red, "la red nueva está activa en /municipios").toBeTruthy();
+  expect(red, "la red nueva está activa en /redes").toBeTruthy();
   expect(red!.es_demostracion).toBe(true);
   expect(red!.centro![0]).toBeCloseTo(-75.79, 1);
   expect(red!.centro![1]).toBeCloseTo(8.885, 1);

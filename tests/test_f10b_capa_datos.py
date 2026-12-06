@@ -196,13 +196,13 @@ class TestCopia:
 def red_temporal(db):
     """Red de prueba con dos nodos, dentro de una transacción que se revierte."""
     mid = db.execute(
-        text("INSERT INTO municipios (codigo, nombre, activo) VALUES (:c, 'F10b', FALSE) RETURNING id"),
+        text("INSERT INTO redes (codigo, nombre, activo) VALUES (:c, 'F10b', FALSE) RETURNING id"),
         {"c": f"f10b_{uuid.uuid4().hex[:6]}"},
     ).scalar_one()
     for n in ("N1", "N2"):
         db.execute(
             text(
-                "INSERT INTO nodos (id, municipio_id, tipo, geom) VALUES (:n, :m, 'junction', ST_SetSRID(ST_MakePoint(0,0),4326))"
+                "INSERT INTO nodos (id, red_id, tipo, geom) VALUES (:n, :m, 'junction', ST_SetSRID(ST_MakePoint(0,0),4326))"
             ),
             {"n": n, "m": mid},
         )
@@ -236,7 +236,7 @@ class TestSimulador:
         filas = db.execute(
             text(
                 "SELECT nodo_id, timestamp, simulacion_id, presion, demanda FROM resultados_simulacion "
-                "WHERE municipio_id = :m ORDER BY timestamp, nodo_id"
+                "WHERE red_id = :m ORDER BY timestamp, nodo_id"
             ),
             {"m": red_temporal},
         ).all()
@@ -246,13 +246,13 @@ class TestSimulador:
         assert filas[0].timestamp == ts
 
     def test_simulacion_con_sesion_no_confirma(self):
-        """Con `db`, simulate_municipio escribe en la transacción de quien llama."""
-        from epanet.simulator import simulate_municipio
+        """Con `db`, simulate_red escribe en la transacción de quien llama."""
+        from epanet.simulator import simulate_red
 
         with SessionLocal() as db:
             antes = db.execute(text("SELECT COUNT(*) FROM simulaciones")).scalar()
             # Ventana completa: otra prueba pudo simular ya esta hora (F8 solo escribe horas nuevas)
-            r = simulate_municipio("san_carlos", db=db, incremental=False)
+            r = simulate_red("san_carlos", db=db, incremental=False)
             assert r["registros"] > 0
             assert db.execute(text("SELECT COUNT(*) FROM simulaciones")).scalar() == antes + 1
             db.rollback()
@@ -260,9 +260,9 @@ class TestSimulador:
             assert db.execute(text("SELECT COUNT(*) FROM simulaciones")).scalar() == antes
 
     def test_simulacion_sin_sesion_confirma_registro_y_resultados(self):
-        from epanet.simulator import simulate_municipio
+        from epanet.simulator import simulate_red
 
-        r = simulate_municipio("san_carlos", incremental=False)
+        r = simulate_red("san_carlos", incremental=False)
         with SessionLocal() as db:
             n = db.execute(
                 text("SELECT COUNT(*) FROM resultados_simulacion WHERE simulacion_id = :s"), {"s": r["simulacion_id"]}
@@ -293,7 +293,7 @@ class TestImportador:
         """La red importada en la base (init) y la persistida ahora tienen los mismos datos."""
         from epanet.importer import get_default_inp_path, leer_modelo, persistir_modelo
 
-        cerete = db.execute(text("SELECT id FROM municipios WHERE codigo = 'cerete'")).scalar_one()
+        cerete = db.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar_one()
         conteo = persistir_modelo(db, red_temporal, leer_modelo(get_default_inp_path("cerete")), recreate=True)
         assert conteo["nodos"] > 0 and conteo["tuberias"] > 0
 
@@ -301,7 +301,7 @@ class TestImportador:
             return db.execute(
                 text(
                     "SELECT id, tipo, elevacion, demanda_base, demanda_patron, calidad_entrada, ST_AsText(geom) "
-                    "FROM nodos WHERE municipio_id = :m ORDER BY id"
+                    "FROM nodos WHERE red_id = :m ORDER BY id"
                 ),
                 {"m": m},
             ).all()
@@ -310,14 +310,14 @@ class TestImportador:
             return db.execute(
                 text(
                     "SELECT id, nodo_inicio, nodo_fin, longitud_m, diametro_mm, diametro_pulgadas, rugosidad, tipo, "
-                    "ST_AsText(geom) FROM tuberias WHERE municipio_id = :m ORDER BY id"
+                    "ST_AsText(geom) FROM tuberias WHERE red_id = :m ORDER BY id"
                 ),
                 {"m": m},
             ).all()
 
         def patrones(m):
             return db.execute(
-                text("SELECT nombre, multipliers::text FROM patrones_demanda WHERE municipio_id = :m ORDER BY nombre"),
+                text("SELECT nombre, multipliers::text FROM patrones_demanda WHERE red_id = :m ORDER BY nombre"),
                 {"m": m},
             ).all()
 
@@ -332,7 +332,7 @@ class TestImportador:
         modelo = leer_modelo(get_default_inp_path("cerete"))
         persistir_modelo(db, red_temporal, modelo, recreate=True)
         persistir_modelo(db, red_temporal, modelo)
-        n = db.execute(text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m"), {"m": red_temporal}).scalar()
+        n = db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = :m"), {"m": red_temporal}).scalar()
         assert n == len(modelo.nodos)
 
     def test_srid_preparado_para_f25(self, db, red_temporal):
@@ -343,7 +343,7 @@ class TestImportador:
         modelo = ModeloRed(nodos=[NodoModelo("P1", "junction", 0.0, 0.0, None, 1.0, 811_000.0, 1_474_000.0)], srid=3116)
         persistir_modelo(db, red_temporal, modelo)
         lon, lat = db.execute(
-            text("SELECT ST_X(geom), ST_Y(geom) FROM nodos WHERE municipio_id = :m AND id = 'P1'"),
+            text("SELECT ST_X(geom), ST_Y(geom) FROM nodos WHERE red_id = :m AND id = 'P1'"),
             {"m": red_temporal},
         ).one()
         assert -77 < lon < -74 and 7 < lat < 10
@@ -353,13 +353,13 @@ class TestImportador:
 
         with SessionLocal() as db:
             mid = db.execute(
-                text("INSERT INTO municipios (codigo, nombre, activo) VALUES ('f10b_imp', 'F10b', FALSE) RETURNING id")
+                text("INSERT INTO redes (codigo, nombre, activo) VALUES ('f10b_imp', 'F10b', FALSE) RETURNING id")
             ).scalar_one()
             r = importar(str(get_default_inp_path("cerete")), "f10b_imp", db=db)
-            assert r["municipio_id"] == mid and r["nodos"] > 0
+            assert r["red_id"] == mid and r["nodos"] > 0
             db.rollback()
         with SessionLocal() as db:
-            assert db.execute(text("SELECT 1 FROM municipios WHERE codigo = 'f10b_imp'")).first() is None
+            assert db.execute(text("SELECT 1 FROM redes WHERE codigo = 'f10b_imp'")).first() is None
 
     def test_red_inexistente(self):
         from epanet.importer import get_default_inp_path, importar

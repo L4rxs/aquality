@@ -61,7 +61,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
 
   test("2. login → vuelve al mapa con las redes reales del backend", async ({ page }) => {
     await login(page, "/mapa");
-    const redes = await api<Array<{ nombre: string }>>(page, "/municipios/");
+    const redes = await api<Array<{ nombre: string }>>(page, "/redes/");
     expect(redes.length, "El backend no tiene redes importadas").toBeGreaterThan(0);
 
     // El selector de red lista exactamente las redes de la API
@@ -77,7 +77,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await login(page, "/telecontrol");
     const enlaces = await api<{ features: Array<{ properties: { id: string } }> }>(
       page,
-      "/red/tuberias?municipio_id=1&tipo=valve,pump&limit=1000"
+      "/red/tuberias?red_id=1&tipo=valve,pump&limit=1000"
     );
     test.skip(enlaces.features.length === 0, "La red 1 no tiene válvulas ni bombas");
     const id = enlaces.features[0].properties.id;
@@ -103,7 +103,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await login(page, "/nhits");
     const nodos = await api<{ features: Array<{ properties: { id: string; tipo: string } }> }>(
       page,
-      "/red/nodos?municipio_id=1&limit=1000"
+      "/red/nodos?red_id=1&limit=1000"
     );
     const junction = nodos.features.find((f) => f.properties.tipo === "junction");
     expect(junction, "La red 1 no tiene nodos de consumo").toBeTruthy();
@@ -128,7 +128,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await login(page, "/campo");
     const nodos = await api<{ features: Array<{ properties: { id: string; tipo: string } }> }>(
       page,
-      "/red/nodos?municipio_id=1&limit=5000"
+      "/red/nodos?red_id=1&limit=5000"
     );
     const nodo = nodos.features.find((f) => f.properties.tipo === "junction")!.properties.id;
 
@@ -211,10 +211,10 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await page.waitForURL(/\/reportes$/);
     await expect(page.getByText("Reportes regulatorios").first()).toBeVisible();
 
-    const redes = await api<Array<{ id: number; codigo: string }>>(page, "/municipios/");
+    const redes = await api<Array<{ id: number; codigo: string }>>(page, "/redes/");
     const red = redes.find((r) => r.codigo === "cerete") ?? redes[0];
     await page.selectOption("#rep-red", String(red.id));
-    const antes = (await api<{ total: number }>(page, `/reportes/historial?municipio=${red.codigo}`)).total;
+    const antes = (await api<{ total: number }>(page, `/reportes/historial?red=${red.codigo}`)).total;
 
     await page.getByRole("button", { name: /Generar reporte/ }).click();
     await expect(page.getByRole("button", { name: /Generar reporte/ })).toBeEnabled({ timeout: 90_000 });
@@ -224,7 +224,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     // Cada indicador muestra un valor real o "Sin datos", nunca un 0 inventado
     const primero = lista.getByTestId("reporte").first();
     const hist = await api<{ datos: Array<{ indicadores: { ianc_pct: unknown; cloro_residual_mg_l: unknown } }> }>(
-      page, `/reportes/historial?municipio=${red.codigo}`);
+      page, `/reportes/historial?red=${red.codigo}`);
     const sinDatos = [hist.datos[0].indicadores.ianc_pct, hist.datos[0].indicadores.cloro_residual_mg_l].filter((v) => v === null).length;
     await expect(primero.getByTestId("sin-datos")).toHaveCount(sinDatos);
 
@@ -331,7 +331,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await login(page, "/watermain");
     // /watermain exige una red concreta (paso 0 de F6): la barra no dice
     // "Todas las redes" y el panel muestra la misma red con la que se calcula
-    const redes = await api<Array<{ id: number; codigo: string; nombre: string }>>(page, "/municipios/");
+    const redes = await api<Array<{ id: number; codigo: string; nombre: string }>>(page, "/redes/");
     const barra = page.getByRole("button", { name: "Seleccionar red hidráulica" });
     await expect(barra).not.toContainText("Todas las redes");
     const objetivo = redes.find((r) => r.codigo === "cerete") ?? redes[0];
@@ -397,7 +397,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     // Barra con enlace propio y la red concreta (sin "Todas las redes")
     await expect(page.getByRole("navigation", { name: "Módulos" }).getByRole("link", { name: "Calibración" }))
       .toHaveAttribute("aria-current", "page");
-    const redes = await api<Array<{ id: number; codigo: string; nombre: string }>>(page, "/municipios/");
+    const redes = await api<Array<{ id: number; codigo: string; nombre: string }>>(page, "/redes/");
     const cerete = redes.find((r) => r.codigo === "cerete");
     test.skip(!cerete, "El backend no tiene la red cerete (el CSV de prueba es de Cereté)");
     const barra = page.getByRole("button", { name: "Seleccionar red hidráulica" });
@@ -582,7 +582,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
       { timeout: 20_000 }
     );
     // Ninguna alerta de IA ni el falso "Red Hidráulica Estable"
-    const alertas = await api<{ total: number }>(page, "/alertas/?municipio_id=1&origen=ia_telemetria&activa=true");
+    const alertas = await api<{ total: number }>(page, "/alertas/?red_id=1&origen=ia_telemetria&activa=true");
     expect(alertas.total).toBe(0);
     await expect(page.locator("body")).not.toContainText(/Red Hidráulica Estable|N-101|advertencia sobre 3,0/);
   });

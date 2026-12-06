@@ -47,12 +47,10 @@ def _h(tok):
 @pytest.fixture(scope="module")
 def red_id():
     with SessionLocal() as db:
-        rid = db.execute(text("SELECT id FROM municipios WHERE codigo = :c"), {"c": CODIGO_RED}).scalar()
+        rid = db.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": CODIGO_RED}).scalar()
         if rid is None:
             pytest.skip(f"La red {CODIGO_RED} no está importada en la base de pruebas")
-        n = db.execute(
-            text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :r AND tipo = 'junction'"), {"r": rid}
-        ).scalar()
+        n = db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = :r AND tipo = 'junction'"), {"r": rid}).scalar()
         assert n >= 15
     return rid
 
@@ -76,7 +74,7 @@ def limpiar(red_id):
         db.execute(text("DELETE FROM mediciones_campo WHERE plan_visita_id = ANY(:p)"), {"p": creados["planes"]})
         db.execute(text("DELETE FROM planes_visita WHERE id = ANY(:p)"), {"p": creados["planes"]})
         db.execute(text("DELETE FROM alertas WHERE id = ANY(:a)"), {"a": creados["alertas"]})
-        db.execute(text("DELETE FROM audit_projects WHERE id = ANY(:a)"), {"a": creados["proyectos"]})
+        db.execute(text("DELETE FROM auditoria_proyectos WHERE id = ANY(:a)"), {"a": creados["proyectos"]})
         db.execute(text("DELETE FROM tareas_async WHERE id = ANY(:t)"), {"t": creados["tareas"]})
         db.commit()
         recalcular_niveles(db, red_id)
@@ -173,7 +171,7 @@ class TestSugerencias:
             nodos = [
                 r[0]
                 for r in db.execute(
-                    text("SELECT id FROM nodos WHERE municipio_id = :r AND tipo = 'junction' AND activo ORDER BY id"),
+                    text("SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' AND activo ORDER BY id"),
                     {"r": red_id},
                 )
             ]
@@ -181,7 +179,7 @@ class TestSugerencias:
             db.execute(
                 text("""
                 UPDATE confianza_nodo SET presion_min_estimada = :a, presion_max_estimada = :b, hora_referencia = 7
-                 WHERE municipio_id = :r AND nodo_id = :n
+                 WHERE red_id = :r AND nodo_id = :n
             """),
                 [
                     {"a": 10, "b": 19, "r": red_id, "n": banda_ancha},
@@ -190,7 +188,7 @@ class TestSugerencias:
             )
             pid = db.execute(
                 text("""
-                INSERT INTO audit_projects (nombre, tipo, target_municipio_id, archivo_nombre, archivo_sha256,
+                INSERT INTO auditoria_proyectos (nombre, tipo, red_objetivo_id, archivo_nombre, archivo_sha256,
                                             archivo_ruta, crs_origen, crs_detectado, diagnostico, geojson_red)
                 VALUES ('Ampliación F12', 'ampliacion', :r, 'x.inp', :h, '/tmp/x.inp', 'EPSG:4326', TRUE, '{}', '{}')
                 RETURNING id
@@ -200,20 +198,20 @@ class TestSugerencias:
             limpiar["proyectos"].append(pid)
             run = db.execute(
                 text("""
-                INSERT INTO audit_runs (project_id, estado, completado_en) VALUES (:p, 'completado', NOW()) RETURNING id
+                INSERT INTO auditoria_corridas (project_id, estado, completado_en) VALUES (:p, 'completado', NOW()) RETURNING id
             """),
                 {"p": pid},
             ).scalar()
             db.execute(
                 text("""
-                INSERT INTO audit_findings (run_id, project_id, escenario, severidad, elemento_tipo, elemento_id, mensaje)
+                INSERT INTO auditoria_hallazgos (run_id, project_id, escenario, severidad, elemento_tipo, elemento_id, mensaje)
                 VALUES (:run, :p, 'empalme', 'incumple', 'red_existente', :n, 'Queda bajo la presión mínima con el empalme')
             """),
                 {"run": run, "p": pid, "n": n_aud},
             )
             aid = db.execute(
                 text("""
-                INSERT INTO alertas (municipio_id, tipo, severidad, descripcion, origen, detalle)
+                INSERT INTO alertas (red_id, tipo, severidad, descripcion, origen, detalle)
                 VALUES (:r, 'presion_baja', 'warning', 'prueba F12', 'simulacion', CAST(:d AS JSONB)) RETURNING id
             """),
                 {"r": red_id, "d": json.dumps({"peores": [{"nodo_id": n_alerta, "presion_mca": 9.1}]})},
@@ -222,7 +220,7 @@ class TestSugerencias:
             tid = f"f12-cierre-{uuid.uuid4()}"
             db.execute(
                 text("""
-                INSERT INTO tareas_async (id, tipo_tarea, referencia_id, municipio_id, estado, resultado)
+                INSERT INTO tareas_async (id, tipo_tarea, referencia_id, red_id, estado, resultado)
                 VALUES (:t, 'cierre', :r, :r, 'COMPLETED', CAST(:res AS JSONB))
             """),
                 {
@@ -245,7 +243,7 @@ class TestSugerencias:
             tid2 = f"f12-cierre-{uuid.uuid4()}"
             db.execute(
                 text("""
-                INSERT INTO tareas_async (id, tipo_tarea, referencia_id, municipio_id, estado, resultado, creado_en)
+                INSERT INTO tareas_async (id, tipo_tarea, referencia_id, red_id, estado, resultado, creado_en)
                 VALUES (:t, 'cierre', :r, :r, 'COMPLETED', CAST(:res AS JSONB), NOW() - INTERVAL '1 day')
             """),
                 {
@@ -282,7 +280,7 @@ class TestSugerencias:
                 db.execute(
                     text("""
                     UPDATE confianza_nodo SET presion_min_estimada = NULL, presion_max_estimada = NULL,
-                           hora_referencia = NULL WHERE municipio_id = :r AND nodo_id = ANY(:n)
+                           hora_referencia = NULL WHERE red_id = :r AND nodo_id = ANY(:n)
                 """),
                     {"r": red_id, "n": [banda_ancha, banda_estrecha]},
                 )
@@ -295,7 +293,7 @@ class TestSugerencias:
             n3 = {
                 r[0]
                 for r in db.execute(
-                    text("SELECT nodo_id FROM confianza_nodo WHERE municipio_id = :r AND nivel >= 2"), {"r": red_id}
+                    text("SELECT nodo_id FROM confianza_nodo WHERE red_id = :r AND nivel >= 2"), {"r": red_id}
                 )
             }
             assert not (n3 & set(cand))
@@ -330,7 +328,7 @@ class TestPlan:
         with SessionLocal() as db:
             libre = db.execute(
                 text("""
-                SELECT id FROM nodos WHERE municipio_id = :r AND tipo = 'junction' AND activo
+                SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' AND activo
                    AND id <> ALL(:ya) ORDER BY id DESC LIMIT 1
             """),
                 {"r": red_id, "ya": [p["nodo_id"] for p in r.json()["puntos"]]},
@@ -353,7 +351,7 @@ class TestPlan:
         )
         with SessionLocal() as db:
             tanque = db.execute(
-                text("SELECT id FROM nodos WHERE municipio_id = :r AND tipo <> 'junction' LIMIT 1"), {"r": red_id}
+                text("SELECT id FROM nodos WHERE red_id = :r AND tipo <> 'junction' LIMIT 1"), {"r": red_id}
             ).scalar()
         assert (
             client.post(
@@ -383,7 +381,7 @@ class TestPlan:
             nodos = [
                 r[0]
                 for r in db.execute(
-                    text("SELECT id FROM nodos WHERE municipio_id = :r AND tipo = 'junction' ORDER BY id LIMIT 3"),
+                    text("SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' ORDER BY id LIMIT 3"),
                     {"r": red_id},
                 )
             ]
@@ -720,7 +718,7 @@ def _hora_simulada(red_id, nodo):
     with SessionLocal() as db:
         return db.execute(
             text("""
-            SELECT MAX(timestamp) FROM resultados_simulacion WHERE municipio_id = :r AND nodo_id = :n
+            SELECT MAX(timestamp) FROM resultados_simulacion WHERE red_id = :r AND nodo_id = :n
         """),
             {"r": red_id, "n": nodo},
         ).scalar()
@@ -734,15 +732,13 @@ class TestLecturasYCierre:
         with SessionLocal() as db:
             fuera = db.execute(
                 text("""
-                SELECT id FROM nodos WHERE municipio_id = :r AND tipo = 'junction' AND id <> ALL(:ya) LIMIT 1
+                SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' AND id <> ALL(:ya) LIMIT 1
             """),
                 {"r": red_id, "ya": [p["nodo_id"] for p in d["puntos"]]},
             ).scalar()
-            otra = db.execute(
-                text("SELECT id FROM municipios WHERE id <> :r ORDER BY id LIMIT 1"), {"r": red_id}
-            ).scalar()
+            otra = db.execute(text("SELECT id FROM redes WHERE id <> :r ORDER BY id LIMIT 1"), {"r": red_id}).scalar()
             nodo_otra = db.execute(
-                text("SELECT id FROM nodos WHERE municipio_id = :r AND tipo = 'junction' LIMIT 1"), {"r": otra}
+                text("SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' LIMIT 1"), {"r": otra}
             ).scalar()
         base = {
             "presion": 20,
@@ -752,24 +748,24 @@ class TestLecturasYCierre:
             "plan_visita_id": d["id"],
         }
         r = client.post(
-            "/api/v1/campo/mediciones/puntual", headers=op, json={**base, "municipio_id": red_id, "nodo_id": fuera}
+            "/api/v1/campo/mediciones/puntual", headers=op, json={**base, "red_id": red_id, "nodo_id": fuera}
         )
         assert r.status_code == 422 and "no es un punto del plan" in r.json()["detail"]
         r = client.post(
-            "/api/v1/campo/mediciones/puntual", headers=op, json={**base, "municipio_id": otra, "nodo_id": nodo_otra}
+            "/api/v1/campo/mediciones/puntual", headers=op, json={**base, "red_id": otra, "nodo_id": nodo_otra}
         )
         assert r.status_code == 422 and "otra red" in r.json()["detail"]
         r = client.post(
             "/api/v1/campo/mediciones/puntual",
             headers=op,
-            json={**base, "municipio_id": red_id, "nodo_id": en_plan, "plan_visita_id": 999999},
+            json={**base, "red_id": red_id, "nodo_id": en_plan, "plan_visita_id": 999999},
         )
         assert r.status_code == 404
         r = client.post(
-            "/api/v1/campo/mediciones/puntual", headers=op, json={**base, "municipio_id": red_id, "nodo_id": en_plan}
+            "/api/v1/campo/mediciones/puntual", headers=op, json={**base, "red_id": red_id, "nodo_id": en_plan}
         )
         assert r.status_code == 201 and r.json()["plan_visita_id"] == d["id"]
-        hist = client.get(f"/api/v1/campo/mediciones?municipio_id={red_id}&nodo_id={en_plan}", headers=op).json()
+        hist = client.get(f"/api/v1/campo/mediciones?red_id={red_id}&nodo_id={en_plan}", headers=op).json()
         assert hist["mediciones"][0]["plan_visita_id"] == d["id"]
         # Con lectura, el punto no se puede quitar
         r = client.delete(
@@ -785,7 +781,7 @@ class TestLecturasYCierre:
         r = client.post(
             "/api/v1/campo/mediciones/datalogger",
             headers=_h(tokens["operador"]),
-            data={"municipio_id": red_id, "instrumento_codigo": "LOG-F12", "nodo_id": nodo, "plan_visita_id": d["id"]},
+            data={"red_id": red_id, "instrumento_codigo": "LOG-F12", "nodo_id": nodo, "plan_visita_id": d["id"]},
             files={"file": ("l.csv", csv, "text/csv")},
         )
         assert r.status_code == 201, r.text
@@ -811,7 +807,7 @@ class TestLecturasYCierre:
                 "/api/v1/campo/mediciones/puntual",
                 headers=op,
                 json={
-                    "municipio_id": red_id,
+                    "red_id": red_id,
                     "nodo_id": p["nodo_id"],
                     "presion": 17.5,
                     "unidad": "mca",
@@ -836,7 +832,7 @@ class TestLecturasYCierre:
                 "/api/v1/campo/mediciones/puntual",
                 headers=ing,
                 json={
-                    "municipio_id": red_id,
+                    "red_id": red_id,
                     "nodo_id": p["nodo_id"],
                     "presion": 16.0,
                     "unidad": "mca",
@@ -871,7 +867,7 @@ class TestLecturasYCierre:
             "/api/v1/campo/mediciones/puntual",
             headers=op,
             json={
-                "municipio_id": red_id,
+                "red_id": red_id,
                 "nodo_id": p["nodo_id"],
                 "presion": 16.0,
                 "unidad": "mca",
@@ -938,7 +934,7 @@ class TestSugerenciasF27b:
     def _proyecto_con_hallazgo(self, db, red_id, nodo, version=None):
         pid = db.execute(
             text("""
-            INSERT INTO audit_projects (nombre, tipo, target_municipio_id, archivo_nombre, archivo_sha256,
+            INSERT INTO auditoria_proyectos (nombre, tipo, red_objetivo_id, archivo_nombre, archivo_sha256,
                                         archivo_ruta, crs_origen, crs_detectado, diagnostico, geojson_red)
             VALUES ('Ampliación F27b', 'ampliacion', :r, 'x.inp', :h, '/tmp/x.inp', 'EPSG:4326', TRUE, '{}', '{}')
             RETURNING id
@@ -947,14 +943,14 @@ class TestSugerenciasF27b:
         ).scalar()
         run = db.execute(
             text("""
-            INSERT INTO audit_runs (project_id, estado, completado_en, modelo_version_id)
+            INSERT INTO auditoria_corridas (project_id, estado, completado_en, modelo_version_id)
             VALUES (:p, 'completado', NOW(), :v) RETURNING id
         """),
             {"p": pid, "v": version},
         ).scalar()
         db.execute(
             text("""
-            INSERT INTO audit_findings (run_id, project_id, escenario, severidad, elemento_tipo, elemento_id, mensaje)
+            INSERT INTO auditoria_hallazgos (run_id, project_id, escenario, severidad, elemento_tipo, elemento_id, mensaje)
             VALUES (:run, :p, 'empalme', 'incumple', 'red_existente', :n, 'Queda bajo la presión mínima')
         """),
             {"run": run, "p": pid, "n": nodo},
@@ -963,7 +959,7 @@ class TestSugerenciasF27b:
 
     def _nodo(self, db, red_id):
         return db.execute(
-            text("SELECT id FROM nodos WHERE municipio_id = :r AND tipo = 'junction' AND activo ORDER BY id LIMIT 1"),
+            text("SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' AND activo ORDER BY id LIMIT 1"),
             {"r": red_id},
         ).scalar()
 
@@ -972,7 +968,9 @@ class TestSugerenciasF27b:
             try:
                 nodo = self._nodo(db, red_id)
                 run = self._proyecto_con_hallazgo(db, red_id, nodo)
-                visible = db.execute(text("SELECT id_visible FROM audit_runs WHERE id = :i"), {"i": run}).scalar()
+                visible = db.execute(
+                    text("SELECT id_visible FROM auditoria_corridas WHERE id = :i"), {"i": run}
+                ).scalar()
                 cand: dict = {}
                 svc._motivos_auditoria(db, red_id, cand)
                 assert any(visible in m["texto"] for m in cand[nodo]["motivos"])
@@ -1008,9 +1006,7 @@ class TestSugerenciasF27b:
     def test_corrida_sobre_otra_version_del_modelo_no_es_motivo(self, red_id):
         with SessionLocal() as db:
             try:
-                activa = db.execute(
-                    text("SELECT modelo_version_id FROM municipios WHERE id = :r"), {"r": red_id}
-                ).scalar()
+                activa = db.execute(text("SELECT modelo_version_id FROM redes WHERE id = :r"), {"r": red_id}).scalar()
                 otra = db.execute(
                     text("SELECT id FROM modelos_version WHERE id IS DISTINCT FROM :a ORDER BY id LIMIT 1"),
                     {"a": activa},

@@ -17,15 +17,15 @@ from core.config import settings
 
 logger = logging.getLogger(__name__)
 
-# Configuración de municipios activos
-MUNICIPIOS = settings.municipios.split(",")
+# Configuración de redes activas
+REDES = settings.redes.split(",")
 
 
-def obtener_ruta_inp(municipio_codigo: str) -> str | None:
+def obtener_ruta_inp(red_codigo: str) -> str | None:
     """Ruta local del modelo activo de la red (F11: ``ModelStore``) o None si no tiene."""
     from api.tasks.modelo_activo import ruta_activa
 
-    ruta = ruta_activa(municipio_codigo)
+    ruta = ruta_activa(red_codigo)
     return str(ruta) if ruta.is_file() else None
 
 
@@ -37,7 +37,7 @@ def simular_calidad_agua():
     resultados = []
 
     with sesion_de_tarea() as db:
-        for mun_codigo in MUNICIPIOS:
+        for mun_codigo in REDES:
             mun_codigo = mun_codigo.strip()
             inp = obtener_ruta_inp(mun_codigo)
             if not inp or not os.path.exists(inp):
@@ -48,7 +48,7 @@ def simular_calidad_agua():
                 text("""
                 SELECT cloro_dosis_entrada, cloro_min_admisible, constante_decaimiento
                 FROM configuracion_calidad
-                WHERE municipio_id = (SELECT id FROM municipios WHERE codigo = :c)
+                WHERE red_id = (SELECT id FROM redes WHERE codigo = :c)
             """),
                 {"c": mun_codigo},
             ).fetchone()
@@ -101,9 +101,7 @@ def simular_calidad_agua():
                 if hora >= len(cloro_df):
                     hora = len(cloro_df) - 1
 
-                mun_id_row = db.execute(
-                    text("SELECT id FROM municipios WHERE codigo = :c"), {"c": mun_codigo}
-                ).fetchone()
+                mun_id_row = db.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": mun_codigo}).fetchone()
                 if not mun_id_row:
                     continue
                 mun_id = mun_id_row[0]
@@ -136,7 +134,7 @@ def simular_calidad_agua():
                 logger.info(f"[CALIDAD] Guardando {len(registros)} registros de calidad para {mun_codigo}...")
                 insert_query = text("""
                     INSERT INTO resultados_calidad
-                    (municipio_id, nodo_id, timestamp, cloro_residual, edad_agua_horas, cumple_norma, tipo_alerta)
+                    (red_id, nodo_id, timestamp, cloro_residual, edad_agua_horas, cumple_norma, tipo_alerta)
                     VALUES (:m, :n, :t, :c, :e, :cum, :a)
                 """)
                 for i in range(0, len(registros), 5000):

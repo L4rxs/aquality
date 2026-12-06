@@ -254,7 +254,7 @@ def test_reglas_de_f27b_y_version_nueva_sin_aval(db):
         r[0]: r[1:]
         for r in db.execute(
             text(
-                "SELECT codigo, tipo_fuente, valor_max, estado_confirmacion, justificacion FROM audit_rules "
+                "SELECT codigo, tipo_fuente, valor_max, estado_confirmacion, justificacion FROM auditoria_reglas "
                 "WHERE codigo IN ('HIDRANTE_DIST_MAX', 'HIDRANTE_COBERTURA')"
             )
         )
@@ -315,7 +315,7 @@ def test_sin_servicio_por_diseno_detras_de_un_elemento_cerrado():
 def test_informe_previo_propone_la_demanda_existente(db):
     cer, (lon, lat) = db.execute(
         text("""
-        SELECT m.id, ARRAY[ST_X(n.geom), ST_Y(n.geom)] FROM nodos n JOIN municipios m ON m.id = n.municipio_id
+        SELECT m.id, ARRAY[ST_X(n.geom), ST_Y(n.geom)] FROM nodos n JOIN redes m ON m.id = n.red_id
         WHERE m.codigo = 'cerete' AND n.id = 'BQ_BELLA_VISTA'
     """)
     ).fetchone()
@@ -333,7 +333,7 @@ def test_informe_previo_propone_la_demanda_existente(db):
 def test_api_confirma_la_demanda_reemplazada_junto_con_los_empalmes(client, admin_token, db, auditoria_aislada):
     cer, (lon, lat) = db.execute(
         text("""
-        SELECT m.id, ARRAY[ST_X(n.geom), ST_Y(n.geom)] FROM nodos n JOIN municipios m ON m.id = n.municipio_id
+        SELECT m.id, ARRAY[ST_X(n.geom), ST_Y(n.geom)] FROM nodos n JOIN redes m ON m.id = n.red_id
         WHERE m.codigo = 'cerete' AND n.id = 'BQ_BELLA_VISTA'
     """)
     ).fetchone()
@@ -343,7 +343,7 @@ def test_api_confirma_la_demanda_reemplazada_junto_con_los_empalmes(client, admi
         admin_token,
         red_9377(sin_embalse=True, origen=(x + 1.0, y)),
         tipo="ampliacion",
-        target_municipio_id=str(cer),
+        red_objetivo_id=str(cer),
         poblacion_diseno="3000",
         radio_empalme_m="50",
     )

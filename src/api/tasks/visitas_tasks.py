@@ -35,7 +35,7 @@ def simular_plan_visita(plan_id: int) -> dict:
             p = (
                 db.execute(
                     text("""
-                SELECT p.id, p.estado, m.codigo FROM planes_visita p JOIN municipios m ON m.id = p.red_id
+                SELECT p.id, p.estado, m.codigo FROM planes_visita p JOIN redes m ON m.id = p.red_id
                  WHERE p.id = :p
             """),
                     {"p": plan_id},

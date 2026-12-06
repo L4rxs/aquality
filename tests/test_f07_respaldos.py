@@ -157,7 +157,7 @@ def dictamen(db, tmp_path):
     huella = _sha(uuid.uuid4().bytes)
     pid = db.execute(
         text("""
-        INSERT INTO audit_projects (nombre, tipo, poblacion_diseno, archivo_nombre, archivo_sha256,
+        INSERT INTO auditoria_proyectos (nombre, tipo, poblacion_diseno, archivo_nombre, archivo_sha256,
                                     archivo_ruta, crs_origen, crs_detectado, diagnostico, geojson_red, estado)
         VALUES ('F7 respaldo', 'diseno_nuevo', 1000, 'p.inp', repeat('0', 64), '', 'EPSG:9377', TRUE,
                 CAST('{}' AS jsonb), CAST('{}' AS jsonb), 'auditado')
@@ -166,7 +166,7 @@ def dictamen(db, tmp_path):
     ).scalar()
     run_id = db.execute(
         text("""
-        INSERT INTO audit_runs (project_id, estado, veredicto, huella_sha256, pdf_ruta, pdf_sha256, completado_en)
+        INSERT INTO auditoria_corridas (project_id, estado, veredicto, huella_sha256, pdf_ruta, pdf_sha256, completado_en)
         VALUES (:p, 'completado', 'APROBADO', :h, :r, :s, NOW()) RETURNING id
     """),
         {"p": pid, "h": huella, "r": str(pdf), "s": _sha(pdf.read_bytes())},
@@ -174,7 +174,7 @@ def dictamen(db, tmp_path):
     db.commit()
     yield {"run_id": run_id, "huella": huella, "pdf": pdf, "pdf_sha256": _sha(pdf.read_bytes())}
     db.rollback()
-    db.execute(text("DELETE FROM audit_projects WHERE id = :p"), {"p": pid})
+    db.execute(text("DELETE FROM auditoria_proyectos WHERE id = :p"), {"p": pid})
     db.commit()
 
 
@@ -183,7 +183,7 @@ class TestManifiestoYVerificacion:
         m = respaldo.manifiesto()
         d = next(x for x in m["dictamenes"] if x["run_id"] == dictamen["run_id"])
         assert (d["huella_sha256"], d["pdf_sha256"]) == (dictamen["huella"], dictamen["pdf_sha256"])
-        assert m["conteos"]["audit_runs"] >= 1
+        assert m["conteos"]["auditoria_corridas"] >= 1
         # F9: la revisión de Alembic; `migraciones` solo en bases de antes de F9
         from scripts.migraciones import revision_head
 
@@ -209,11 +209,11 @@ class TestManifiestoYVerificacion:
 
     def test_detecta_dictamen_que_falta_en_la_base(self, dictamen, db):
         m = respaldo.manifiesto()
-        db.execute(text("DELETE FROM audit_runs WHERE id = :r"), {"r": dictamen["run_id"]})
+        db.execute(text("DELETE FROM auditoria_corridas WHERE id = :r"), {"r": dictamen["run_id"]})
         db.commit()
         v = respaldo.verificar(m)
         assert any(f"run {dictamen['run_id']}: no está en la base restaurada" in f for f in v["fallos"])
-        assert any(f.startswith("tabla audit_runs") for f in v["fallos"])
+        assert any(f.startswith("tabla auditoria_corridas") for f in v["fallos"])
 
     def test_detecta_archivo_que_falta(self, tmp_path):
         m = respaldo.manifiesto()
@@ -250,10 +250,10 @@ class TestPostRestauracion:
         from core import tareas
 
         mia, ajena = f"f07-{uuid.uuid4()}", f"f07-ajena-{uuid.uuid4()}"
-        mid = db.execute(text("SELECT id FROM municipios WHERE codigo='cerete'")).scalar()
+        mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
         cal = db.execute(
             text("""
-            INSERT INTO calibraciones (municipio_id, periodo_mes, periodo_ano, estado, task_id)
+            INSERT INTO calibraciones (red_id, periodo_mes, periodo_ano, estado, task_id)
             VALUES (:m, 3, 2026, 'ejecutando', :t) RETURNING id
         """),
             {"m": mid, "t": mia},
@@ -353,7 +353,7 @@ class TestRestauradoDesde:
         try:
             antes = respaldo.secuencias()
             assert antes["secuencias"]["public.f11_prueba_seq"] == 10
-            assert "audit_runs" in antes["ultimo_id"]
+            assert "auditoria_corridas" in antes["ultimo_id"]
             # La restauración devuelve la secuencia a un valor anterior…
             db.execute(text("SELECT setval('public.f11_prueba_seq', 3)"))
             db.commit()
@@ -374,7 +374,9 @@ class TestRestauradoDesde:
         nombre = "aquality_20261201T030000Z"
         try:
             conteo = respaldo.post_restauracion(
-                nombre, ids=[], antes={"secuencias": {}, "ultimo_id": {"audit_runs": 77, "reportes_generados": 12}}
+                nombre,
+                ids=[],
+                antes={"secuencias": {}, "ultimo_id": {"auditoria_corridas": 77, "reportes_generados": 12}},
             )
             assert conteo["secuencias_avanzadas"] == 0
             db.rollback()
@@ -385,7 +387,7 @@ class TestRestauradoDesde:
             """),
                 {"r": nombre},
             ).scalar()
-            assert det["ultimo_id_antes"] == {"audit_runs": 77, "reportes_generados": 12}
+            assert det["ultimo_id_antes"] == {"auditoria_corridas": 77, "reportes_generados": 12}
             assert det["fecha_respaldo"].startswith("2026-12-01T03:00:00")
         finally:
             db.rollback()

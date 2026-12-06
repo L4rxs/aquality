@@ -65,7 +65,7 @@ class LecturaSchema(BaseModel):
     se marca calidad_dato='fuera_rango' pero NO se rechaza (persistir para auditoría).
     """
 
-    municipio_id: int
+    red_id: int
     nodo_id: str
     timestamp: datetime
     tipo_sensor: str
@@ -125,9 +125,9 @@ def ingesta_telemetria(
 @router.get("/fusion/{nodo_id}", response_model=None)
 def consultar_fusion(
     nodo_id: str,
-    municipio_id: int = Query(..., description="ID del municipio (PK compuesta)"),
+    red_id: int = Query(..., description="ID de la red (PK compuesta)"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ) -> dict[str, Any]:
     """Fusión gemelo-sensor de un nodo: presión medida, simulada y su diferencia (últimas 24 ventanas)."""
-    return telemetria_ingesta.fusion(db, nodo_id, municipio_id)
+    return telemetria_ingesta.fusion(db, nodo_id, red_id)

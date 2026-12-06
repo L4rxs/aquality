@@ -8,7 +8,7 @@ import { ArrowLeft, Crosshair, FileUp, Gauge, Loader2 } from "lucide-react";
 import AqualityLogo from "@/components/brand/AqualityLogo";
 import { useRedes } from "@/hooks/useRedes";
 import { useMapStore } from "@/store/mapStore";
-import { useMunicipioActivoId, useNodosRed, type NodoRed } from "@/hooks/useNodosRed";
+import { useRedActivaId, useNodosRed, type NodoRed } from "@/hooks/useNodosRed";
 import {
   useMedicionesCampo,
   useMetricasCampo,
@@ -69,9 +69,9 @@ function ahoraLocal(): string {
   return localColombia(new Date());
 }
 
-/** Δ medido − simulado con su semáforo (umbrales de audit_rules, F6). */
+/** Δ medido − simulado con su semáforo (umbrales de auditoria_reglas, F6). */
 function Delta({ delta }: { delta: number | null }) {
-  const { validacion } = useUmbralesValidacion(useMunicipioActivoId());
+  const { validacion } = useUmbralesValidacion(useRedActivaId());
   if (delta == null) return <span className="text-fg-subtle">—</span>;
   const txt = `${delta > 0 ? "+" : ""}${fmtNum(delta, 2)} mca`;
   const semaforo = semaforoDelta(Math.abs(delta), validacion);
@@ -320,12 +320,12 @@ export default function CampoPage() {
     if (r && r !== seleccionada) setNetworkId(r);
   }, [params, seleccionada, setNetworkId]);
 
-  const municipioId = seleccionada ?? 1;
-  const red = redes?.find((r) => r.id === municipioId);
-  const { data: nodos = [], isLoading: cargandoNodos } = useNodosRed(municipioId);
-  const metricas = useMetricasCampo(municipioId);
-  const resumen = useResumenConfianza(municipioId);
-  const historial = useMedicionesCampo(municipioId);
+  const redId = seleccionada ?? 1;
+  const red = redes?.find((r) => r.id === redId);
+  const { data: nodos = [], isLoading: cargandoNodos } = useNodosRed(redId);
+  const metricas = useMetricasCampo(redId);
+  const resumen = useResumenConfianza(redId);
+  const historial = useMedicionesCampo(redId);
 
   const [modo, setModo] = useState<"manometro" | "logger">("manometro");
   const [nodoId, setNodoId] = useState(params.get("nodo") ?? "");
@@ -347,7 +347,7 @@ export default function CampoPage() {
     const r = Number(params.get("red"));
     return p && r ? { red: r, id: p } : null;
   });
-  const planId = plan && plan.red === municipioId ? plan.id : null;
+  const planId = plan && plan.red === redId ? plan.id : null;
 
 
   const puntual = useRegistrarPuntual();
@@ -384,7 +384,7 @@ export default function CampoPage() {
       if (valor == null) return setErrorForm("Escriba la presión leída (número).");
       if (!fecha) return setErrorForm("Indique fecha y hora de la lectura.");
       puntual.mutate({
-        municipio_id: municipioId, ...ubicacion, presion: valor, unidad,
+        red_id: redId, ...ubicacion, presion: valor, unidad,
         fecha_hora: isoDesdeLocalColombia(fecha), instrumento_codigo: instrumento.trim(),
         observaciones: obs.trim() || undefined,
         ...(planId != null ? { plan_visita_id: planId } : {}),
@@ -392,7 +392,7 @@ export default function CampoPage() {
     } else {
       if (!archivo) return setErrorForm("Seleccione el archivo CSV del data-logger.");
       const form = new FormData();
-      form.append("municipio_id", String(municipioId));
+      form.append("red_id", String(redId));
       form.append("instrumento_codigo", instrumento.trim());
       form.append("unidad", unidad);
       form.append("zona_horaria", zona);
@@ -442,9 +442,9 @@ export default function CampoPage() {
           </div>
 
           <PlanDeVisita
-            redId={municipioId}
+            redId={redId}
             planId={planId}
-            onPlan={(id) => setPlan({ red: municipioId, id })}
+            onPlan={(id) => setPlan({ red: redId, id })}
             nodoId={nodoId}
             onNodo={(id) => { setNodoId(id); setGps(null); }}
           />

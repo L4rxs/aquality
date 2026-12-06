@@ -60,7 +60,7 @@ class TestClasificacionPura:
 
         assert clasificar_nodo(-1.0, -1.0, 0.0, 15.0, 5.0)[0] == "ya_bajo_minimo"
 
-    def test_empeora_bajo_minimo_segun_el_umbral_de_audit_rules(self):
+    def test_empeora_bajo_minimo_segun_el_umbral_de_auditoria_reglas(self):
         from api.services.cierre import clasificar_nodo
 
         assert clasificar_nodo(12.1, 6.0, -5.8, 15.0, 5.0)[0] == "empeora_bajo_minimo"
@@ -148,7 +148,7 @@ def ingeniero_token(client):
 
 def test_api_cierre_de_cerete_marca_los_afectados(client, ingeniero_token):
     with SessionLocal() as s:
-        red_id = s.execute(text("SELECT id FROM municipios WHERE codigo = 'cerete'")).scalar()
+        red_id = s.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar()
     if red_id is None:
         pytest.skip("la base de pruebas no tiene la red cerete")
     h = {"Authorization": f"Bearer {ingeniero_token}"}
@@ -201,7 +201,7 @@ class TestWatermainRed:
 
     def test_panel_muestra_la_red_y_el_hook_no_supone_un_id(self):
         hook = (FRONT / "hooks" / "useShutdownAnalysis.ts").read_text(encoding="utf-8")
-        assert "useMunicipioActivoId" not in hook
+        assert "useRedActivaId" not in hook
         assert "redId: number | null" in hook
         panel = (FRONT / "features" / "watermain" / "ShutdownPanel.tsx").read_text(encoding="utf-8")
         assert 'data-testid="cierre-red"' in panel

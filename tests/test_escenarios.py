@@ -30,7 +30,7 @@ def _auth(token: str) -> dict:
 
 def _escenario_payload(
     nombre="Test escenario válido",
-    municipio_codigo="cerete",
+    red_codigo="cerete",
     modificaciones=None,
     descripcion=None,
 ):
@@ -46,7 +46,7 @@ def _escenario_payload(
         ]
     payload = {
         "nombre": nombre,
-        "municipio_codigo": municipio_codigo,
+        "red_codigo": red_codigo,
         "modificaciones": modificaciones,
     }
     if descripcion:
@@ -188,19 +188,19 @@ class TestCrearEscenario:
         assert detail["error_code"] == "SCENARIO_INVALID_MOD_TYPE"
         assert "tipos_validos" in detail
 
-    def test_crear_municipio_inexistente_404(self, client, admin_token):
-        """Municipio que no existe en BD → 404."""
+    def test_crear_red_inexistente_404(self, client, admin_token):
+        """Red que no existe en BD → 404."""
         resp = client.post(
             "/api/v1/escenarios/",
             headers=_auth(admin_token),
             json=_escenario_payload(
-                nombre="Test municipio fantasma",
-                municipio_codigo="municipio_inventado_xyz",
+                nombre="Test red fantasma",
+                red_codigo="red_inventado_xyz",
             ),
         )
         assert resp.status_code == 404
         detail = resp.json()  # F10a: RFC 9457, error_code es un miembro de extensión
-        assert detail["error_code"] == "SCENARIO_MUNICIPIO_NOT_FOUND"
+        assert detail["error_code"] == "SCENARIO_RED_NOT_FOUND"
 
     def test_crear_nombre_corto_422(self, client, admin_token):
         """Nombre con menos de 3 caracteres → 422 (Pydantic min_length=3)."""
@@ -223,7 +223,7 @@ class TestListarDetalle:
     def test_listar_retorna_lista(self, client, admin_token):
         """GET /escenarios siempre retorna lista (puede estar vacía)."""
         resp = client.get(
-            "/api/v1/escenarios/?municipio_codigo=cienaga_de_oro",
+            "/api/v1/escenarios/?red_codigo=cienaga_de_oro",
             headers=_auth(admin_token),
         )
         assert resp.status_code == 200
@@ -242,7 +242,7 @@ class TestListarDetalle:
 
         # Verificar estructura de cada item
         esc = data[0]
-        for campo in ("id", "nombre", "estado", "num_modificaciones", "creado_en", "municipio_codigo"):
+        for campo in ("id", "nombre", "estado", "num_modificaciones", "creado_en", "red_codigo"):
             assert campo in esc, f"Campo '{campo}' faltante en respuesta listado"
 
     def test_detalle_existente_200(self, client, admin_token, escenario_creado):
@@ -265,7 +265,7 @@ class TestListarDetalle:
             "id",
             "nombre",
             "estado",
-            "municipio_codigo",
+            "red_codigo",
             "creado_en",
             "modificaciones",
             "resultados",

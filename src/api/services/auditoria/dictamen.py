@@ -8,7 +8,7 @@ Integridad:
   impreso en el PDF y en su QR; GET /api/v1/auditoria/verificar/{huella}
   devuelve el veredicto y el SHA-256 del archivo PDF.
 - El SHA-256 del ARCHIVO PDF no puede ir dentro del propio PDF: se calcula
-  después de generarlo y se guarda en audit_runs.pdf_sha256.
+  después de generarlo y se guarda en auditoria_corridas.pdf_sha256.
 """
 
 from __future__ import annotations

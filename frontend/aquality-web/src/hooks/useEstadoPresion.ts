@@ -6,7 +6,7 @@ import { DEMO_MODE } from "@/lib/demo";
 // Estado de presión de la red según la última simulación (paso 0 de F9).
 // Única fuente del panel de /mapa, del contador de la barra superior y de los
 // ■/▲ de presión en el mapa: las alertas agrupadas vigentes de F5 con sus
-// nodos y los umbrales de audit_rules (GET /red/estado-presion).
+// nodos y los umbrales de auditoria_reglas (GET /red/estado-presion).
 
 export type NodoFuera = { nodo_id: string; presion_mca: number };
 

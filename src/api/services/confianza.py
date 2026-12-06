@@ -54,25 +54,25 @@ MC_VARIACION_DEMANDA = {  # desviación relativa de la demanda base por nivel
 }
 
 
-def recalcular_niveles(db: Session, municipio_id: int) -> dict[str, int]:
+def recalcular_niveles(db: Session, red_id: int) -> dict[str, int]:
     """
-    Recalcula el nivel N0–N3 de todos los nodos activos del municipio (solo SQL,
+    Recalcula el nivel N0–N3 de todos los nodos activos de la red (solo SQL,
     barato: se llama tras cada simulación, aprobación o medición). No toca la
     banda Monte Carlo ya calculada.
 
     F11: N2 y N3 cuentan solo para la versión activa del modelo
-    (``municipios.modelo_version_id``): la calibración aprobada debe haber
+    (``redes.modelo_version_id``): la calibración aprobada debe haber
     producido esa versión y la medición debe haberse comparado contra ella.
     Reemplazar o recargar la red los invalida hasta calibrar o medir de nuevo.
     """
     db.execute(
         text("""
             WITH red AS (
-                SELECT modelo_version_id AS mv FROM municipios WHERE id = :m
+                SELECT modelo_version_id AS mv FROM redes WHERE id = :m
             ),
             evidencia AS (
                 SELECT
-                    n.municipio_id,
+                    n.red_id,
                     n.id AS nodo_id,
                     red.mv,
                     sim.ult_sim,
@@ -85,13 +85,13 @@ def recalcular_niveles(db: Session, municipio_id: int) -> dict[str, int]:
                 LEFT JOIN LATERAL (
                     SELECT MAX(r.timestamp) AS ult_sim
                     FROM resultados_simulacion r
-                    WHERE r.municipio_id = n.municipio_id AND r.nodo_id = n.id
+                    WHERE r.red_id = n.red_id AND r.nodo_id = n.id
                 ) sim ON true
                 LEFT JOIN LATERAL (
                     SELECT c.id AS cal_id
                     FROM nodos_ajustados na
                     JOIN calibraciones c ON c.id = na.calibracion_id
-                    WHERE c.municipio_id = n.municipio_id AND na.nodo_id = n.id
+                    WHERE c.red_id = n.red_id AND na.nodo_id = n.id
                       AND c.estado = 'aprobado'
                       -- F11: N2 solo si la calibración produjo la versión activa del modelo
                       AND (red.mv IS NULL OR c.modelo_version_id = red.mv)
@@ -101,7 +101,7 @@ def recalcular_niveles(db: Session, municipio_id: int) -> dict[str, int]:
                 LEFT JOIN LATERAL (
                     SELECT m.id AS med_id, m.fecha_hora, m.delta_mca
                     FROM mediciones_campo m
-                    WHERE m.municipio_id = n.municipio_id AND m.nodo_id = n.id
+                    WHERE m.red_id = n.red_id AND m.nodo_id = n.id
                       AND m.presion_simulada_mca IS NOT NULL
                       AND m.fecha_hora > NOW() - make_interval(days => :dias_val)
                       -- F11: N3 solo con mediciones comparadas contra la versión activa
@@ -109,7 +109,7 @@ def recalcular_niveles(db: Session, municipio_id: int) -> dict[str, int]:
                     ORDER BY m.fecha_hora DESC
                     LIMIT 1
                 ) med ON true
-                WHERE n.municipio_id = :m AND n.activo = TRUE
+                WHERE n.red_id = :m AND n.activo = TRUE
             ),
             clasif AS (
                 SELECT *,
@@ -123,15 +123,15 @@ def recalcular_niveles(db: Session, municipio_id: int) -> dict[str, int]:
                 FROM evidencia
             )
             INSERT INTO confianza_nodo (
-                municipio_id, nodo_id, nivel, nivel_confianza, ultima_simulacion,
+                red_id, nodo_id, nivel, nivel_confianza, ultima_simulacion,
                 calibracion_id, medicion_id, ultima_validacion, delta_mca, modelo_version_id, actualizado_en
             )
-            SELECT municipio_id, nodo_id, nivel,
+            SELECT red_id, nodo_id, nivel,
                    CASE nivel WHEN 3 THEN 'validado_campo' WHEN 2 THEN 'calibrado_facturacion'
                               WHEN 1 THEN 'simulado' ELSE 'topologia' END,
                    ult_sim, cal_id, med_id, ult_val, delta_mca, mv, NOW()
             FROM clasif
-            ON CONFLICT (municipio_id, nodo_id) DO UPDATE SET
+            ON CONFLICT (red_id, nodo_id) DO UPDATE SET
                 nivel = EXCLUDED.nivel,
                 nivel_confianza = EXCLUDED.nivel_confianza,
                 ultima_simulacion = EXCLUDED.ultima_simulacion,
@@ -142,29 +142,29 @@ def recalcular_niveles(db: Session, municipio_id: int) -> dict[str, int]:
                 modelo_version_id = EXCLUDED.modelo_version_id,
                 actualizado_en = NOW()
         """),
-        {"m": municipio_id, "dias_val": VENTANA_VALIDACION_DIAS, "horas_sim": VENTANA_SIMULACION_HORAS},
+        {"m": red_id, "dias_val": VENTANA_VALIDACION_DIAS, "horas_sim": VENTANA_SIMULACION_HORAS},
     )
     # Nodos que dejaron de existir/activos no deben conservar un nivel
     db.execute(
         text("""
             DELETE FROM confianza_nodo c
-            WHERE c.municipio_id = :m
-              AND NOT EXISTS (SELECT 1 FROM nodos n WHERE n.municipio_id = c.municipio_id
+            WHERE c.red_id = :m
+              AND NOT EXISTS (SELECT 1 FROM nodos n WHERE n.red_id = c.red_id
                               AND n.id = c.nodo_id AND n.activo = TRUE)
         """),
-        {"m": municipio_id},
+        {"m": red_id},
     )
     db.commit()
-    return resumen_niveles(db, municipio_id)["conteo"]
+    return resumen_niveles(db, red_id)["conteo"]
 
 
-def resumen_niveles(db: Session, municipio_id: int) -> dict:
+def resumen_niveles(db: Session, red_id: int) -> dict:
     rows = db.execute(
         text("""
             SELECT nivel, COUNT(*) FROM confianza_nodo
-            WHERE municipio_id = :m GROUP BY nivel
+            WHERE red_id = :m GROUP BY nivel
         """),
-        {"m": municipio_id},
+        {"m": red_id},
     ).fetchall()
     conteo = {NIVELES[i]: 0 for i in range(4)}
     for nivel, n in rows:
@@ -174,12 +174,12 @@ def resumen_niveles(db: Session, municipio_id: int) -> dict:
         text("""
             SELECT MAX(actualizado_en),
                    (ARRAY_AGG(supuestos_banda) FILTER (WHERE supuestos_banda IS NOT NULL))[1]
-            FROM confianza_nodo WHERE municipio_id = :m
+            FROM confianza_nodo WHERE red_id = :m
         """),
-        {"m": municipio_id},
+        {"m": red_id},
     ).fetchone()
     return {
-        "municipio_id": municipio_id,
+        "red_id": red_id,
         "total_nodos": total,
         "conteo": conteo,
         "porcentaje": {k: (round(100.0 * v / total, 1) if total else 0.0) for k, v in conteo.items()},
@@ -291,7 +291,7 @@ def calcular_banda_montecarlo(
 _COLUMNAS_BANDA = (("n", "text"), ("pmin", "float8"), ("pmax", "float8"), ("ref", "float8"))
 
 
-def guardar_banda(db: Session, municipio_id: int, resultado: dict) -> int:
+def guardar_banda(db: Session, red_id: int, resultado: dict) -> int:
     """Guarda la banda p05–p95 de cada nodo con COPY + un solo UPDATE (paso 0A de F27).
 
     Con 4.800 nodos, un UPDATE por fila tardaba 2,7 s; así, décimas.
@@ -315,9 +315,9 @@ def guardar_banda(db: Session, municipio_id: int, resultado: dict) -> int:
                 presion_referencia = b.ref, hora_referencia = :h,
                 supuestos_banda = CAST(:sup AS JSONB)
               FROM _carga_banda b
-             WHERE c.municipio_id = :m AND c.nodo_id = b.n
+             WHERE c.red_id = :m AND c.nodo_id = b.n
         """),
-        {"m": municipio_id, "h": resultado["hora_referencia"], "sup": json.dumps(resultado["supuestos"])},
+        {"m": red_id, "h": resultado["hora_referencia"], "sup": json.dumps(resultado["supuestos"])},
     )
     db.commit()
     return len(banda)
@@ -325,26 +325,26 @@ def guardar_banda(db: Session, municipio_id: int, resultado: dict) -> int:
 
 def recalcular_confianza(
     db: Session,
-    municipio_id: int,
+    red_id: int,
     ruta_inp: str | None = None,
     con_banda: bool = True,
     muestras: int = MC_MUESTRAS,
 ) -> dict:
     """Niveles + (opcional) banda Monte Carlo del modelo activo."""
-    conteo = recalcular_niveles(db, municipio_id)
+    conteo = recalcular_niveles(db, red_id)
     bandas = 0
     if con_banda and ruta_inp and os.path.exists(ruta_inp):
         niveles: dict[Any, Any] = {
             fila[0]: fila[1]
             for fila in db.execute(
-                text("SELECT nodo_id, nivel FROM confianza_nodo WHERE municipio_id = :m"),
-                {"m": municipio_id},
+                text("SELECT nodo_id, nivel FROM confianza_nodo WHERE red_id = :m"),
+                {"m": red_id},
             ).fetchall()
         }
         resultado = calcular_banda_montecarlo(ruta_inp, niveles, muestras=muestras)
-        bandas = guardar_banda(db, municipio_id, resultado)
+        bandas = guardar_banda(db, red_id, resultado)
     return {
-        "municipio_id": municipio_id,
+        "red_id": red_id,
         "conteo": conteo,
         "nodos_con_banda": bandas,
         "calculado_en": datetime.now(UTC).isoformat(),

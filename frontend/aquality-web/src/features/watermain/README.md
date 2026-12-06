@@ -8,7 +8,7 @@ Si el modelo no tiene válvulas que aíslen el tramo, el resultado lo dice y se 
 ## Componentes
 - `ShutdownPanel.tsx`: panel del módulo y borrador imprimible de la orden de trabajo.
 - `ShutdownSelector.tsx`: lista de todas las tuberías de la red; se sincroniza con el clic en el mapa.
-- `ShutdownResults.tsx`: qué se cierra en realidad, cobertura (N de N nodos), métricas y nodos afectados (■ sin servicio, ▲ bajo el mínimo de `audit_rules`).
+- `ShutdownResults.tsx`: qué se cierra en realidad, cobertura (N de N nodos), métricas y nodos afectados (■ sin servicio, ▲ bajo el mínimo de `auditoria_reglas`).
 - `ShutdownMapOverlay.tsx`: capas del cierre en el mapa con los tokens de `MAP_COLORS`.
 - Hook: `src/hooks/useShutdownAnalysis.ts`.
 

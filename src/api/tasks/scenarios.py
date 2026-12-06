@@ -48,8 +48,8 @@ MARGEN_ZONA_CIERRE_M = 15.0
 @shared_task(name="api.tasks.scenarios.run_scenario_simulation")
 def run_scenario_simulation(
     escenario_id: int,
-    municipio_id: int,
-    municipio_codigo: str,
+    red_id: int,
+    red_codigo: str,
     usuario_id: int,
 ) -> dict[str, Any]:
     """
@@ -66,8 +66,8 @@ def run_scenario_simulation(
 
     Args:
         escenario_id: ID del escenario en BD
-        municipio_id: ID del municipio
-        municipio_codigo: Código del municipio (ej: 'cerete')
+        red_id: ID de la red
+        red_codigo: Código de la red (ej: 'cerete')
         usuario_id: ID del usuario que inició la simulación
 
     Returns:
@@ -86,7 +86,7 @@ def run_scenario_simulation(
                 text("""
                     SELECT e.id, e.nombre, m.codigo
                     FROM escenarios e
-                    JOIN municipios m ON e.municipio_id = m.id
+                    JOIN redes m ON e.red_id = m.id
                     WHERE e.id = :id
                 """),
                 {"id": escenario_id},
@@ -116,12 +116,10 @@ def run_scenario_simulation(
             # ══════════════════════════════════════════════════════════════════
             logger.info("[ESC %d] Paso 2: Localizando modelo base...", escenario_id)
 
-            inp_base_path = _obtener_ruta_inp_base(municipio_codigo)
+            inp_base_path = _obtener_ruta_inp_base(red_codigo)
 
             if not inp_base_path or not os.path.exists(inp_base_path):
-                raise FileNotFoundError(
-                    f"La red '{municipio_codigo}' no tiene modelo activo en el repositorio de modelos"
-                )
+                raise FileNotFoundError(f"La red '{red_codigo}' no tiene modelo activo en el repositorio de modelos")
 
             logger.info("[ESC %d] Modelo base: %s", escenario_id, inp_base_path)
 
@@ -133,7 +131,7 @@ def run_scenario_simulation(
             # 7.5-hardening: lock transaccional del .inp usando la transaccion implicita de la Session.
             db.execute(
                 text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"),
-                {"mun": municipio_codigo},
+                {"mun": red_codigo},
             )
             temp_dir = tempfile.mkdtemp(prefix=f"escenario_{escenario_id}_")
             temp_inp_path = os.path.join(temp_dir, "escenario.inp")
@@ -213,7 +211,7 @@ def run_scenario_simulation(
             nodos_criticos = 0
             registros_insertados = 0
 
-            # Caída crítica (semáforo ROJO) desde audit_rules (F5): sin regla
+            # Caída crítica (semáforo ROJO) desde auditoria_reglas (F5): sin regla
             # activa con valor no se marca ninguna alerta.
             caida = ServicioNormativo(db).caida_critica()
             caida_critica = caida["valor"]
@@ -341,11 +339,11 @@ def run_scenario_simulation(
 # ─── Funciones auxiliares ────────────────────────────────────────────────────
 
 
-def _obtener_ruta_inp_base(municipio_codigo: str) -> str | None:
+def _obtener_ruta_inp_base(red_codigo: str) -> str | None:
     """Ruta local del modelo activo de la red (F11: ``ModelStore``, sin volumen compartido) o None."""
     from api.tasks.modelo_activo import ruta_activa
 
-    ruta = ruta_activa(municipio_codigo)
+    ruta = ruta_activa(red_codigo)
     return str(ruta) if ruta.is_file() else None
 
 
@@ -443,7 +441,7 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
         try:
             red = (
                 db.execute(
-                    text("SELECT id, codigo, nombre, poblacion FROM municipios WHERE id = :id"),
+                    text("SELECT id, codigo, nombre, poblacion FROM redes WHERE id = :id"),
                     {"id": red_id},
                 )
                 .mappings()
@@ -485,7 +483,7 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
                 for f in db.execute(
                     text("""
                     SELECT id, ST_X(geom) AS lon, ST_Y(geom) AS lat
-                      FROM nodos WHERE municipio_id = :mun
+                      FROM nodos WHERE red_id = :mun
                 """),
                     {"mun": red_id},
                 ).mappings()
@@ -497,7 +495,7 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
                 text("""
                 SELECT ST_AsGeoJSON(ST_Buffer(ST_ConvexHull(ST_Collect(geom))::geography, :margen)::geometry, 6),
                        count(*)
-                  FROM tuberias WHERE municipio_id = :mun AND id = ANY(:ids) AND geom IS NOT NULL
+                  FROM tuberias WHERE red_id = :mun AND id = ANY(:ids) AND geom IS NOT NULL
             """),
                 {"mun": red_id, "ids": tuberias_segmento, "margen": MARGEN_ZONA_CIERRE_M},
             ).one()

@@ -7,7 +7,7 @@ import ReactECharts from "echarts-for-react";
 import { ChevronLeft, ChevronRight, Activity, TrendingUp, AlertTriangle } from "lucide-react";
 import { useForecast } from "@/hooks/useForecast";
 import { useAnomalias } from "@/hooks/useAnomalias";
-import { useMunicipioActivoId, useSerieNodo } from "@/hooks/useNodosRed";
+import { useRedActivaId, useSerieNodo } from "@/hooks/useNodosRed";
 import { CHART_THEME } from "@/lib/echarts/theme";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -64,10 +64,10 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
   const [activeIndex, setActiveIndex] = useState(0);
 
   // Solo datos reales: serie simulada del nodo, predicción N-HiTS y alertas
-  const municipioId = useMunicipioActivoId();
-  const { data: serie = [], isLoading: isLoadingSerie, isError: serieError } = useSerieNodo(nodeId, municipioId, 24);
+  const redId = useRedActivaId();
+  const { data: serie = [], isLoading: isLoadingSerie, isError: serieError } = useSerieNodo(nodeId, redId, 24);
   const { data: forecast, isLoading: isLoadingForecast, isError: forecastError } = useForecast(nodeId);
-  const { data: anomaliasData, isLoading: isLoadingAnomalias } = useAnomalias(municipioId);
+  const { data: anomaliasData, isLoading: isLoadingAnomalias } = useAnomalias(redId);
 
   const anomaliasNodo = useMemo(() => {
     if (!anomaliasData) return [];

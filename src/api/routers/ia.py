@@ -25,6 +25,6 @@ def estado_ia(
     db: Session = Depends(get_db),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),
 ):
-    if not db.execute(text("SELECT 1 FROM municipios WHERE id = :id"), {"id": red_id}).first():
+    if not db.execute(text("SELECT 1 FROM redes WHERE id = :id"), {"id": red_id}).first():
         raise HTTPException(status_code=404, detail="Red no encontrada")
     return telemetria_ia.estado_telemetria(db, red_id)

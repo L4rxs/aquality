@@ -100,20 +100,20 @@ class TestMAE:
 
 class TestValidacionContraMediciones:
     @pytest.fixture
-    def municipio_cerete(self, db):
-        mid = db.execute(text("SELECT id FROM municipios WHERE codigo='cerete'")).scalar()
+    def red_cerete(self, db):
+        mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
         # Fuentes de "mediciones" de la validación: telemetría y campo (Semana 2)
-        db.execute(text("DELETE FROM telemetria_promedios WHERE municipio_id = :m"), {"m": mid})
-        db.execute(text("DELETE FROM mediciones_campo WHERE municipio_id = :m"), {"m": mid})
+        db.execute(text("DELETE FROM telemetria_promedios WHERE red_id = :m"), {"m": mid})
+        db.execute(text("DELETE FROM mediciones_campo WHERE red_id = :m"), {"m": mid})
         db.commit()
         yield mid
         db.rollback()
         # Fuentes de "mediciones" de la validación: telemetría y campo (Semana 2)
-        db.execute(text("DELETE FROM telemetria_promedios WHERE municipio_id = :m"), {"m": mid})
-        db.execute(text("DELETE FROM mediciones_campo WHERE municipio_id = :m"), {"m": mid})
+        db.execute(text("DELETE FROM telemetria_promedios WHERE red_id = :m"), {"m": mid})
+        db.execute(text("DELETE FROM mediciones_campo WHERE red_id = :m"), {"m": mid})
         db.execute(
             text("""
-            DELETE FROM calibraciones WHERE municipio_id = :m AND periodo_ano = 1999
+            DELETE FROM calibraciones WHERE red_id = :m AND periodo_ano = 1999
         """),
             {"m": mid},
         )
@@ -126,7 +126,7 @@ class TestValidacionContraMediciones:
         db.execute(
             text("""
             INSERT INTO telemetria_promedios
-                (municipio_id, nodo_id, ventana_inicio, ventana_fin, tipo_sensor,
+                (red_id, nodo_id, ventana_inicio, ventana_fin, tipo_sensor,
                  valor_prom, valor_min, valor_max, muestras)
             VALUES (:m, :n, :i, :f, 'presion', :v, :v, :v, 1)
         """),
@@ -137,7 +137,7 @@ class TestValidacionContraMediciones:
     def _validar(self, db, mid, activo, candidato):
         cal_id = db.execute(
             text("""
-            INSERT INTO calibraciones (municipio_id, periodo_mes, periodo_ano, estado)
+            INSERT INTO calibraciones (red_id, periodo_mes, periodo_ano, estado)
             VALUES (:m, 1, 1999, 'ejecutando') RETURNING id
         """),
             {"m": mid},
@@ -151,13 +151,13 @@ class TestValidacionContraMediciones:
             ajustes=[],
             ruta_activa=activo,
             ruta_candidato=candidato,
-            municipio_id=mid,
+            red_id=mid,
         )
 
-    def test_sin_mediciones_no_es_validada(self, db, municipio_cerete, inp_copia):
+    def test_sin_mediciones_no_es_validada(self, db, red_cerete, inp_copia):
         ruta, candidato = inp_copia
         shutil.copy2(ruta, candidato)
-        res = self._validar(db, municipio_cerete, ruta, candidato)
+        res = self._validar(db, red_cerete, ruta, candidato)
         assert res["estado"] == ESTADO_SOLO_FACTURACION
         assert res["advertencia"]
         assert res["mae_despues"] is None
@@ -166,27 +166,27 @@ class TestValidacionContraMediciones:
         ).scalar()
         assert guardado == ESTADO_SOLO_FACTURACION
 
-    def test_mediciones_coherentes_quedan_pendientes_de_aprobacion(self, db, municipio_cerete, inp_copia):
+    def test_mediciones_coherentes_quedan_pendientes_de_aprobacion(self, db, red_cerete, inp_copia):
         ruta, candidato = inp_copia
         shutil.copy2(ruta, candidato)
         nodo, _ = _junction_con_demanda(ruta)
         pres = _simular_presiones(wntr.network.WaterNetworkModel(ruta))
-        self._insertar_medicion(db, municipio_cerete, nodo, 7, float(pres.loc[7 * 3600, nodo]) + 0.5)
-        res = self._validar(db, municipio_cerete, ruta, candidato)
+        self._insertar_medicion(db, red_cerete, nodo, 7, float(pres.loc[7 * 3600, nodo]) + 0.5)
+        res = self._validar(db, red_cerete, ruta, candidato)
         assert res["estado"] == "pendiente_aprobacion"
         assert res["requiere_aprobacion"] is True
         assert res["mae_despues"] == pytest.approx(0.5, abs=0.01)
         assert res["pares_validados"] == 1
 
-    def test_mediciones_lejanas_rechazan_candidato_sin_tocar_activo(self, db, municipio_cerete, inp_copia):
+    def test_mediciones_lejanas_rechazan_candidato_sin_tocar_activo(self, db, red_cerete, inp_copia):
         ruta, candidato = inp_copia
         nodo, base_lps = _junction_con_demanda(ruta)
         original = open(ruta, "rb").read()
         _ajustar_modelo_wntr(ruta, {nodo: base_lps * 3}, candidato)
         pres = _simular_presiones(wntr.network.WaterNetworkModel(ruta))
         # La medición coincide con el modelo ACTIVO: el candidato empeora el ajuste
-        self._insertar_medicion(db, municipio_cerete, nodo, 7, float(pres.loc[7 * 3600, nodo]))
-        res = self._validar(db, municipio_cerete, ruta, candidato)
+        self._insertar_medicion(db, red_cerete, nodo, 7, float(pres.loc[7 * 3600, nodo]))
+        res = self._validar(db, red_cerete, ruta, candidato)
         assert res["estado"] == "pechoso"
         assert res["requiere_aprobacion"] is False
         assert open(ruta, "rb").read() == original, "El modelo activo no debe cambiar"
