@@ -59,6 +59,7 @@ class NodoModelo:
     x: float | None
     y: float | None
     sector: str | None = None  # etiqueta de sector de [TAGS] (paso 0A de F27)
+    etiqueta: str | None = None  # etiqueta cruda de [TAGS] (F24a: hidrante, sensor, medidor…)
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,9 @@ class EnlaceModelo:
     x2: float | None
     y2: float | None
     vertices: tuple[tuple[float, float], ...] = ()
+    tipo_valvula: str | None = None  # PRV, PSV, PBV, FCV, TCV, GPV (F24a)
+    estado_inicial: str | None = None  # abierta | cerrada | activa (F24a, de [STATUS])
+    consigna: float | None = None  # ajuste de la válvula en unidades del modelo (F24a)
 
     def wkt(self) -> str | None:
         """Polilínea inicio → vértices → fin, o ``None`` si falta un extremo."""
@@ -178,6 +182,30 @@ def _punto(
     return x, y
 
 
+_TIPOS_VALVULA = {"PRV", "PSV", "PBV", "FCV", "TCV", "GPV"}
+_ESTADOS = {"OPEN": "abierta", "CLOSED": "cerrada", "ACTIVE": "activa"}
+
+
+def _etiqueta(nodo: Any) -> str | None:
+    """Etiqueta cruda de ``[TAGS]`` (F24a), recortada a la columna; ``None`` si no tiene."""
+    tag = str(getattr(nodo, "tag", None) or "").strip()
+    return tag[:64] or None
+
+
+def _atributos_valvula(link: Any, tipo: str) -> tuple[str | None, str | None, float | None]:
+    """Tipo, estado inicial y consigna de un enlace (F24a). Sin dato, ``None``: nunca un tipo inventado."""
+    estado = _ESTADOS.get(str(getattr(link, "initial_status", "")).split(".")[-1].upper())
+    if tipo != "valve":
+        return None, estado, None
+    tv = str(getattr(link, "valve_type", "") or "").upper()
+    consigna = getattr(link, "initial_setting", None)
+    try:
+        consigna_f = float(consigna) if consigna is not None and tv != "GPV" else None
+    except TypeError, ValueError:
+        consigna_f = None
+    return (tv if tv in _TIPOS_VALVULA else None), estado, consigna_f
+
+
 def _nodo(
     wn: Any, nombre: str, transformar: Transformar | None, tiene_coord: bool, sector: str | None = None
 ) -> NodoModelo:
@@ -197,6 +225,7 @@ def _nodo(
         x=x,
         y=y,
         sector=sector,
+        etiqueta=_etiqueta(nodo),
     )
 
 
@@ -218,6 +247,7 @@ def _enlace(
     diametro_m = getattr(link, "diameter", 0.1) or 0.1  # WNTR en metros
     anio = getattr(link, "year_installed", None)
     rugosidad = getattr(link, "roughness", None)
+    tipo_valvula, estado_inicial, consigna = _atributos_valvula(link, tipo)
     return EnlaceModelo(
         id=nombre,
         tipo=tipo,
@@ -233,6 +263,9 @@ def _enlace(
         x2=x2,
         y2=y2,
         vertices=vertices,
+        tipo_valvula=tipo_valvula,
+        estado_inicial=estado_inicial,
+        consigna=consigna,
     )
 
 
@@ -331,6 +364,7 @@ _COLUMNAS_NODOS = (
     ("x", "float8"),
     ("y", "float8"),
     ("sector", "text"),
+    ("etiqueta", "text"),
 )
 _COLUMNAS_ENLACES = (
     ("id", "text"),
@@ -344,6 +378,9 @@ _COLUMNAS_ENLACES = (
     ("tipo", "text"),
     ("anio_instalacion", "integer"),
     ("wkt", "text"),
+    ("tipo_valvula", "text"),
+    ("estado_inicial", "text"),
+    ("consigna", "float8"),
 )
 
 
@@ -358,16 +395,16 @@ def _guardar_nodos(db: Session, red_id: int, modelo: ModeloRed) -> int:
         "_carga_nodos",
         _COLUMNAS_NODOS,
         (
-            (n.id, n.tipo, n.elevacion, n.demanda_base_lps, n.patron, n.calidad_entrada, n.x, n.y, n.sector)
+            (n.id, n.tipo, n.elevacion, n.demanda_base_lps, n.patron, n.calidad_entrada, n.x, n.y, n.sector, n.etiqueta)
             for n in modelo.nodos
         ),
     )
     db.execute(
         text("""
         INSERT INTO nodos (id, red_id, tipo, elevacion, demanda_base, demanda_patron,
-                           calidad_entrada, geom, activo, sector)
+                           calidad_entrada, geom, activo, sector, etiqueta)
         SELECT id, :mun, tipo, elevacion, demanda_base, demanda_patron, calidad_entrada,
-               ST_Transform(ST_SetSRID(ST_MakePoint(x, y), :srid), 4326), TRUE, sector
+               ST_Transform(ST_SetSRID(ST_MakePoint(x, y), :srid), 4326), TRUE, sector, etiqueta
           FROM _carga_nodos
         ON CONFLICT (red_id, id) DO UPDATE SET
             tipo = EXCLUDED.tipo,
@@ -376,7 +413,8 @@ def _guardar_nodos(db: Session, red_id: int, modelo: ModeloRed) -> int:
             demanda_patron = EXCLUDED.demanda_patron,
             calidad_entrada = EXCLUDED.calidad_entrada,
             geom = EXCLUDED.geom,
-            sector = EXCLUDED.sector
+            sector = EXCLUDED.sector,
+            etiqueta = EXCLUDED.etiqueta
     """),
         {"mun": red_id, "srid": modelo.srid},
     )
@@ -406,6 +444,9 @@ def _guardar_enlaces(db: Session, red_id: int, modelo: ModeloRed) -> int:
                 e.tipo,
                 e.anio_instalacion,
                 e.wkt(),
+                e.tipo_valvula,
+                e.estado_inicial,
+                e.consigna,
             )
             for e in modelo.enlaces
         ),
@@ -415,11 +456,11 @@ def _guardar_enlaces(db: Session, red_id: int, modelo: ModeloRed) -> int:
         text("""
         INSERT INTO tuberias (id, red_id, nodo_inicio, nodo_fin, longitud_m, diametro_mm,
                               diametro_pulgadas, material, rugosidad, tipo, anio_instalacion,
-                              geom, estado, activo)
+                              geom, estado, activo, tipo_valvula, estado_inicial, consigna)
         SELECT id, :mun, nodo_inicio, nodo_fin, longitud_m, diametro_mm, diametro_pulgadas,
                material, rugosidad, tipo, anio_instalacion,
                ST_Transform(ST_GeomFromText(wkt, :srid), 4326),
-               'activo', TRUE
+               'activo', TRUE, tipo_valvula, estado_inicial, consigna
           FROM _carga_enlaces
         ON CONFLICT (red_id, id) DO UPDATE SET
             nodo_inicio = EXCLUDED.nodo_inicio,
@@ -430,7 +471,10 @@ def _guardar_enlaces(db: Session, red_id: int, modelo: ModeloRed) -> int:
             material = EXCLUDED.material,
             rugosidad = EXCLUDED.rugosidad,
             tipo = EXCLUDED.tipo,
-            geom = EXCLUDED.geom
+            geom = EXCLUDED.geom,
+            tipo_valvula = EXCLUDED.tipo_valvula,
+            estado_inicial = EXCLUDED.estado_inicial,
+            consigna = EXCLUDED.consigna
     """),
         {"mun": red_id, "srid": modelo.srid},
     )

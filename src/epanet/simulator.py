@@ -694,6 +694,19 @@ def _simular_y_guardar(
         )
         total_registros = guardar_resultados(db, muni_id, simulacion_id, por_escribir)
         alertas = check_alertas(db, muni_id, base)
+        # F24a: caudal y sentido por enlace para el flujo animado del mapa
+        from epanet.cartografia import actualizar_cartografia
+
+        actualizar_cartografia(
+            db,
+            muni_id,
+            simulacion_id,
+            wn,
+            results,
+            offset * 3600,
+            (offset + duration_hours) * 3600,
+            escritura == "ventana_completa",
+        )
 
     elapsed = (datetime.now() - start_time).total_seconds()
     result = {

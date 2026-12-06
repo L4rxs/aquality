@@ -149,6 +149,23 @@ def obtener_red(
     return result
 
 
+@router.get("/{red_id:int}/sectores", response_model=None, summary="Sectores hidráulicos de una red (GeoJSON)")
+def sectores_red(
+    red_id: int,
+    db: Session = Depends(get_db),
+    current_user: dict[str, Any] = Depends(require_role(ROLES_LECTURA)),
+) -> dict[str, Any]:
+    """Polígonos de los sectores activos de la red (F24a, mapa): pocos por red, sin la geometría de la red.
+
+    404 si la red no existe o es de otra organización (RLS); sin sectores, colección vacía.
+    """
+    if not redes.obtener_por_id(db, red_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Red hidráulica con id {red_id} no encontrada"
+        )
+    return redes.sectores_geojson(db, red_id)
+
+
 @router.post("/", response_model=RedOut, status_code=status.HTTP_201_CREATED, summary="Crea una red vacía")
 def crear_red(
     body: RedBase,

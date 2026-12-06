@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Consultas y alta de redes (tabla `redes` hasta el renombre de F13). La sesión la pasa quien llama."""
 
+import json
 from typing import Any
 
 from sqlalchemy import text
@@ -102,3 +103,32 @@ def crear(db: Session, data: dict[str, Any]) -> dict[str, Any]:
         raise ErrorDeDominio(409, "Ya existe una red con ese nombre o código") from exc
     db.commit()
     return dict(result) if result else {}
+
+
+def sectores_geojson(db: Session, red_id: int) -> dict[str, Any]:
+    """Sectores activos de la red como ``FeatureCollection`` (F24a).
+
+    Geometría simplificada a ~1 m y redondeada a 6 decimales: es para dibujar el
+    contorno, no para medir. Propiedades: ``codigo``, ``nombre`` y ``nodos``.
+    """
+    filas = db.execute(
+        text("""
+        SELECT codigo, nombre, nodos,
+               ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, 0.00001), 6) AS geometria
+          FROM sectores_hidraulicos
+         WHERE red_id = :r AND activo = true AND geom IS NOT NULL
+         ORDER BY nombre
+    """),
+        {"r": red_id},
+    ).mappings()
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "geometry": json.loads(f["geometria"]),
+                "properties": {"codigo": f["codigo"], "nombre": f["nombre"], "nodos": f["nodos"]},
+            }
+            for f in filas
+        ],
+    }
