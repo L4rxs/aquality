@@ -199,6 +199,20 @@ dc exec -T postgres sh -c '
   set -e
   dropdb -U "$POSTGRES_USER" --if-exists --force "$POSTGRES_DB"
   createdb -U "$POSTGRES_USER" -O "$POSTGRES_USER" "$POSTGRES_DB"'
+# F13: las políticas de RLS del respaldo nombran el rol aquality_rls (de todo el servidor,
+# no de la base): en un servidor nuevo hay que crearlo antes, o pg_restore falla. Los
+# permisos del rol no se restauran (--no-privileges): los vuelve a dar el `init`.
+dc exec -T postgres sh -c 'exec psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -q' <<'SQL'
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aquality_rls') THEN
+    CREATE ROLE aquality_rls NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+  IF NOT pg_has_role(current_user, 'aquality_rls', 'MEMBER') THEN
+    EXECUTE format('GRANT aquality_rls TO %I', current_user);
+  END IF;
+END $$;
+SQL
 dc exec -T postgres sh -c \
   'exec pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-privileges --exit-on-error --single-transaction' \
   < "$D/db.dump"

@@ -43,7 +43,7 @@ def red_temporal(db, tmp_path):
     ruta.write_text(generar(300, paso_hidraulico="1:00"), encoding="utf-8")
     mid = db.execute(
         text("""
-        INSERT INTO municipios (codigo, nombre, activo, georreferencia, crs_origen)
+        INSERT INTO redes (codigo, nombre, activo, georreferencia, crs_origen)
         VALUES ('red_f27_paso0', 'Red F27 paso 0', FALSE, CAST(:g AS JSONB), 'EPSG:9377') RETURNING id
     """),
         {"g": '{"metodo": "epsg", "crs": "EPSG:9377"}'},
@@ -65,7 +65,7 @@ class TestTeselasPorRed:
     def test_la_version_cambia_en_cada_importacion(self, red_temporal):
         db, mid, ruta = red_temporal
         version = lambda: db.execute(  # noqa: E731
-            text("SELECT teselas_version FROM municipios WHERE id = :m"), {"m": mid}
+            text("SELECT teselas_version FROM redes WHERE id = :m"), {"m": mid}
         ).scalar_one()
         antes = version()
         importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
@@ -88,7 +88,7 @@ class TestTeselasPorRed:
         importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
         n13 = db.execute(
             text("""
-            SELECT count(*) FROM nodos WHERE municipio_id = :m AND lower(tipo) IN ('tank', 'reservoir')
+            SELECT count(*) FROM nodos WHERE red_id = :m AND lower(tipo) IN ('tank', 'reservoir')
         """),
             {"m": mid},
         ).scalar_one()
@@ -105,10 +105,10 @@ class TestTeselasPorRed:
     def test_martin_publica_las_funciones(self):
         config = yaml.safe_load((RAIZ / "martin" / "config.yaml").read_text())
         assert set(config["postgres"]["functions"]) == {"mvt_red_nodos", "mvt_red_tuberias"}
-        assert set(config["postgres"]["tables"]) == {"mvt_nodos", "mvt_tuberias"}
+        assert not config["postgres"].get("tables")  # F13: sin las vistas de todas las redes
 
     def test_api_entrega_la_version(self, client, admin_token):
-        r = client.get("/api/v1/municipios/", headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get("/api/v1/redes/", headers={"Authorization": f"Bearer {admin_token}"})
         assert r.status_code == 200
         assert all(isinstance(red.get("teselas_version"), str) for red in r.json())
 
@@ -120,14 +120,14 @@ class TestSectores:
         filas = db.execute(
             text("""
             SELECT codigo, nodos, ST_GeometryType(geom), activo FROM sectores_hidraulicos
-             WHERE municipio_id = :m ORDER BY codigo
+             WHERE red_id = :m ORDER BY codigo
         """),
             {"m": mid},
         ).fetchall()
         assert [f[0] for f in filas] == ["Z1", "Z2", "Z3", "Z4", "Z5"]
         assert all(f[2] == "ST_Polygon" and f[3] for f in filas)
         con_sector = db.execute(
-            text("SELECT count(*) FROM nodos WHERE municipio_id = :m AND sector IS NOT NULL"), {"m": mid}
+            text("SELECT count(*) FROM nodos WHERE red_id = :m AND sector IS NOT NULL"), {"m": mid}
         ).scalar_one()
         assert con_sector == sum(f[1] for f in filas)
 

@@ -174,9 +174,9 @@ class TestTransversal:
         """
         from api.services import visitas as svc
 
-        red_id = db.execute(text("SELECT id FROM municipios ORDER BY id LIMIT 1")).scalar()
+        red_id = db.execute(text("SELECT id FROM redes ORDER BY id LIMIT 1")).scalar()
         nodo = db.execute(
-            text("SELECT id FROM nodos WHERE municipio_id = :r AND tipo = 'junction' AND activo ORDER BY id LIMIT 1"),
+            text("SELECT id FROM nodos WHERE red_id = :r AND tipo = 'junction' AND activo ORDER BY id LIMIT 1"),
             {"r": red_id},
         ).scalar()
         from datetime import datetime
@@ -221,7 +221,7 @@ class TestTransversal:
 
     def test_websocket_scada_es_la_unica_ruta_ws_y_esta_protegida(self, client):
         ws = _rutas_ws()
-        assert len(ws) == 1 and ws[0].endswith("/scada/control/ws/{municipio_id}"), ws
+        assert len(ws) == 1 and ws[0].endswith("/scada/control/ws/{red_id}"), ws
         with pytest.raises(WebSocketDenialResponse) as exc:
             with client.websocket_connect("/api/v1/scada/control/ws/1"):
                 pass
@@ -229,7 +229,7 @@ class TestTransversal:
 
     def test_endpoints_de_nodos_eliminados(self, client, admin_token):
         h = {"Authorization": f"Bearer {admin_token}"}
-        for ruta in ("/api/v1/municipios/1/nodos", "/api/v1/municipios/1/nodos/geojson", "/api/v1/municipios/1/stats"):
+        for ruta in ("/api/v1/redes/1/nodos", "/api/v1/redes/1/nodos/geojson", "/api/v1/redes/1/stats"):
             assert client.get(ruta, headers=h).status_code == 404, ruta
         assert not (RAIZ / "src" / "api" / "routers" / "nodos.py").exists()
 
@@ -333,7 +333,7 @@ class TestSesiones:
         assert client.post("/api/v1/auth/logout", headers=h).status_code == 204
         # La firma y el exp siguen siendo válidos, pero la sesión ya no existe
         assert client.get("/api/v1/auth/me", headers=h).status_code == 401
-        assert client.get("/api/v1/red/nodos", params={"municipio_id": 1}, headers=h).status_code == 401
+        assert client.get("/api/v1/red/nodos", params={"red_id": 1}, headers=h).status_code == 401
 
     def test_logout_por_cookie_borra_cookies(self, client):
         assert _login(client, self.USUARIO, self.CLAVE).status_code == 200
@@ -434,7 +434,7 @@ class TestWebSocketYTeselas:
         with client.websocket_connect("/api/v1/scada/control/ws/1") as ws:
             datos = ws.receive_json()
         assert datos["tipo"] == "scada_update"
-        assert datos["municipio_id"] == 1
+        assert datos["red_id"] == 1
 
     def test_sesion_para_teselas(self, client, admin_token):
         assert client.get("/api/v1/auth/sesion").status_code == 401
@@ -446,14 +446,17 @@ class TestWebSocketYTeselas:
         bloque = caddy[caddy.index("handle_path /tiles/*") :]
         bloque = bloque[: bloque.index("\n\t}\n")]
         assert "forward_auth" in bloque
-        assert "uri /api/v1/auth/sesion" in bloque
+        # F13: la API decide además si la red (o la organización) pedida es del usuario
+        assert "uri /api/v1/auth/teselas" in bloque
         assert bloque.index("forward_auth") < bloque.index("reverse_proxy {$MARTIN_UPSTREAM")
 
     def test_martin_solo_publica_las_vistas_de_teselas(self):
         conf = yaml.safe_load((RAIZ / "martin" / "config.yaml").read_text(encoding="utf-8"))
         pg = conf["postgres"]
         assert pg["auto_publish"] is False
-        assert set(pg["tables"]) == {"mvt_nodos", "mvt_tuberias"}
+        # F13: las vistas de todas las redes ya no se publican (no hay forma de filtrar
+        # la organización); solo las funciones por red u organización
+        assert not pg.get("tables")
         # Paso 0A de F27: solo las dos funciones de teselas por red (mismos atributos que las vistas)
         assert set(pg.get("functions") or {}) == {"mvt_red_nodos", "mvt_red_tuberias"}
         for compose in ("docker-compose.prod.yml", "docker-compose.yml"):

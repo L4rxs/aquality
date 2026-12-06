@@ -4,7 +4,8 @@
 # Todo bajo el MISMO dominio (sin CORS):
 #   /api/*  y /health  → API FastAPI
 #   /tiles/*           → Martin (se quita el prefijo /tiles), solo con sesión
-#                        válida: forward_auth contra /api/v1/auth/sesion (F2)
+#                        válida y de una red de su organización: forward_auth
+#                        contra /api/v1/auth/teselas (F2, F13)
 #   /                  → frontend Next.js
 #
 # Variables:
@@ -54,11 +55,12 @@
 		}
 	}
 
-	# Teselas de la red solo con sesión (F2): Caddy consulta a la API con las
-	# cookies de la petición; 401 se devuelve tal cual y Martin no se toca.
+	# Teselas de la red solo con sesión (F2) y de una red u organización visible
+	# para el usuario (F13): Caddy consulta a la API con las cookies y la URI de la
+	# petición (X-Forwarded-Uri); 401/403 se devuelven tal cual y Martin no se toca.
 	handle_path /tiles/* {
 		forward_auth {$API_UPSTREAM:api:8000} {
-			uri /api/v1/auth/sesion
+			uri /api/v1/auth/teselas
 		}
 		reverse_proxy {$MARTIN_UPSTREAM:martin:3000}
 	}
