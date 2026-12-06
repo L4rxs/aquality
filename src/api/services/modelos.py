@@ -185,7 +185,7 @@ class ModelStore:
         """
         org = organizacion_id if organizacion_id is not None else rls.organizacion_actual()
         claves = [clave_modelo(sha256, org)] if org is not None else []
-        if org is None:
+        if org is None and self.db is not None:  # sin sesión: solo el almacén
             registradas = self.db.execute(
                 text("SELECT DISTINCT clave_objeto FROM modelos_version WHERE sha256 = :s ORDER BY clave_objeto"),
                 {"s": sha256},
