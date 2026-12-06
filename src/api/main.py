@@ -8,6 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import JSONResponse
 
+from api.core import rls
+from api.core.compat import AliasObsoletos
 from api.core.health import get_health_status
 from api.core.logging import log_requests, setup_logging
 from api.core.problemas import registrar as registrar_problemas
@@ -15,7 +17,6 @@ from api.core.rate_limit import health_limiter
 from api.core.security import require_role
 from api.routers import (
     kpis,
-    municipios,
     simulaciones,
     tareas,
     telemetria,  # Fase 7A
@@ -98,11 +99,17 @@ app.add_middleware(
         "X-Enlace-Visita-Id",
         "X-Enlace-Visita-Nuevo",
         "X-Debe-Cambiar-Password",  # F27b: contraseña inicial pendiente de cambio
+        "Deprecation",  # F13: alias obsoletos de `municipio`
+        "Link",
     ],
 )
 
+# F13: alias obsoletos de `municipio` (ruta y parámetros) durante una versión.
+# Se agrega al final: es el middleware más externo y traduce antes del enrutado.
+app.add_middleware(AliasObsoletos)
+
+
 # Inclusión de enrutadores
-app.include_router(municipios.router)
 app.include_router(simulaciones.router)
 app.include_router(kpis.router)
 app.include_router(red_router, prefix="/api/v1")
@@ -153,7 +160,8 @@ def health_check(request: Request):
     """Health check enriquecido con rate limiting."""
     health_limiter.check(request)
 
-    health = get_health_status(version=app.version)
+    with rls.contexto(rls.SISTEMA):  # F13: estado de toda la instalación, sin datos de ninguna red
+        health = get_health_status(version=app.version)
 
     if health["status"] == "healthy":
         status_code = 200

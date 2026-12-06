@@ -2,6 +2,7 @@
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.security import require_role
@@ -14,9 +15,10 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["simulaciones"])
 
 
-@router.post("/municipios/{municipio_id}/simulate", response_model=Message)
-async def api_lanzar_simulacion(
-    municipio_id: int,
+@router.post("/redes/{red_id}/simulate", response_model=Message)
+def api_lanzar_simulacion(
+    red_id: int,
+    db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
     current_user: dict = Depends(require_role(["admin", "ingeniero", "gerencia"])),
 ):
@@ -24,25 +26,27 @@ async def api_lanzar_simulacion(
     Launch async hydraulic simulation for a municipality.
     Returns immediately with task ID. Check /simulations for results.
     """
+    # F13: solo redes visibles para el usuario (la tarea también corre en su organización)
+    if not db.execute(text("SELECT 1 FROM redes WHERE id = :r"), {"r": red_id}).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Red no encontrada")
+    db.rollback()
     # Simulacion pedida por un usuario: cola interactiva (no espera al beat);
     # la cola la decide task_routes
-    task = simular_red_interactiva.apply_async(args=[municipio_id])
+    task = simular_red_interactiva.apply_async(args=[red_id])
 
-    return Message(
-        message=f"Simulation launched for municipio {municipio_id}. Task ID: {task.id}. Check /simulations for results."
-    )
+    return Message(message=f"Simulation launched for red {red_id}. Task ID: {task.id}. Check /simulations for results.")
 
 
-@router.get("/municipios/{municipio_id}/simulations", response_model=list[SimulacionOut])
+@router.get("/redes/{red_id}/simulations", response_model=list[SimulacionOut])
 def api_listar_ultimas_simulaciones(
-    municipio_id: int,
+    red_id: int,
     db: Session = Depends(get_db),
     # 7.5-hardening: Protección RBAC
     current_user: dict = Depends(require_role(["admin", "ingeniero", "gerencia", "operador"])),
 ):
-    """Lista las últimas ejecuciones que terminaron para un municipio."""
+    """Lista las últimas ejecuciones que terminaron para una red."""
     try:
-        resultados = simulaciones.listar_ultimas(db, municipio_id)
+        resultados = simulaciones.listar_ultimas(db, red_id)
         return resultados
     except Exception as e:
         logger.error(f"Error parseando simulación: {str(e)}")

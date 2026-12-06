@@ -29,6 +29,20 @@ def get_task_status(
     ).fetchone()
 
     estado_db = row[0] if row else None
+    if row is None:
+        # F13: el registro está bajo RLS, pero el backend de Celery (Redis) no sabe de
+        # organizaciones. Sin registro visible no se consulta: una tarea de otra
+        # organización (o una aún no registrada) se ve como pendiente y sin datos.
+        return {
+            "task_id": task_id,
+            "state": "PENDING",
+            "result": None,
+            "error": None,
+            "progress": 0,
+            "started_at": None,
+            "estado_db": None,
+            "intentos": None,
+        }
 
     # Consultar estado real de Celery. Si el meta del backend está corrupto
     # (ej: FAILURE manual sin exc_type), caer al estado de la BD en vez de 500.

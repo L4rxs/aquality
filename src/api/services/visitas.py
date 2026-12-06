@@ -107,7 +107,7 @@ def hash_token(token: str) -> str:
 def red(db: Session, red_id: int) -> dict:
     r = (
         db.execute(
-            text("SELECT id, codigo, nombre, poblacion, es_demostracion FROM municipios WHERE id = :r"), {"r": red_id}
+            text("SELECT id, codigo, nombre, poblacion, es_demostracion FROM redes WHERE id = :r"), {"r": red_id}
         )
         .mappings()
         .first()
@@ -124,8 +124,8 @@ def _nodos_validos(db: Session, red_id: int, ids: list[str]) -> dict[str, dict]:
         text("""
         SELECT n.id, n.tipo, ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon, c.nivel
           FROM nodos n
-          LEFT JOIN confianza_nodo c ON c.municipio_id = n.municipio_id AND c.nodo_id = n.id
-         WHERE n.municipio_id = :r AND n.activo AND n.id = ANY(:ids)
+          LEFT JOIN confianza_nodo c ON c.red_id = n.red_id AND c.nodo_id = n.id
+         WHERE n.red_id = :r AND n.activo AND n.id = ANY(:ids)
     """),
         {"r": red_id, "ids": list(ids)},
     ).mappings()
@@ -141,8 +141,8 @@ def _motivos_confianza(db: Session, red_id: int, cand: dict[str, dict]) -> None:
             text("""
         SELECT c.nodo_id, c.nivel, c.presion_min_estimada, c.presion_max_estimada, c.hora_referencia
           FROM confianza_nodo c
-          JOIN nodos n ON n.municipio_id = c.municipio_id AND n.id = c.nodo_id
-         WHERE c.municipio_id = :r AND n.activo AND n.tipo = 'junction'
+          JOIN nodos n ON n.red_id = c.red_id AND n.id = c.nodo_id
+         WHERE c.red_id = :r AND n.activo AND n.tipo = 'junction'
     """),
             {"r": red_id},
         )
@@ -200,14 +200,14 @@ def _motivos_auditoria(db: Session, red_id: int, cand: dict[str, dict]) -> None:
         WITH ult AS (
             SELECT DISTINCT ON (r.project_id) r.id, r.project_id, r.completado_en, r.id_visible,
                    r.modelo_version_id, p.nombre
-              FROM audit_runs r JOIN audit_projects p ON p.id = r.project_id
-             WHERE p.target_municipio_id = :r AND r.estado = 'completado'
+              FROM auditoria_corridas r JOIN auditoria_proyectos p ON p.id = r.project_id
+             WHERE p.red_objetivo_id = :r AND r.estado = 'completado'
              ORDER BY r.project_id, r.completado_en DESC NULLS LAST
         )
         SELECT f.elemento_id, f.severidad, f.mensaje, f.regla_codigo, u.id AS run_id, u.id_visible, u.nombre
-          FROM audit_findings f JOIN ult u ON u.id = f.run_id
-          JOIN nodos n ON n.municipio_id = :r AND n.id = f.elemento_id AND n.activo
-          JOIN municipios m ON m.id = :r
+          FROM auditoria_hallazgos f JOIN ult u ON u.id = f.run_id
+          JOIN nodos n ON n.red_id = :r AND n.id = f.elemento_id AND n.activo
+          JOIN redes m ON m.id = :r
          WHERE f.elemento_tipo = 'red_existente' AND f.severidad IN ('incumple', 'advertencia')
            -- F27b: un dictamen anulado (sin otro firmado de la misma corrida) ya no es evidencia
            AND NOT (
@@ -244,7 +244,7 @@ def _motivos_alertas(db: Session, red_id: int, cand: dict[str, dict]) -> None:
             text("""
         SELECT id, tipo, nodo_id, descripcion, detalle, origen, created_at
           FROM alertas
-         WHERE municipio_id = :r AND activa = TRUE
+         WHERE red_id = :r AND activa = TRUE
            AND COALESCE(origen, 'simulacion') IN ('simulacion', 'telemetria', 'ia_telemetria')
     """),
             {"r": red_id},
@@ -252,7 +252,7 @@ def _motivos_alertas(db: Session, red_id: int, cand: dict[str, dict]) -> None:
         .mappings()
         .all()
     )
-    validos = {r[0] for r in db.execute(text("SELECT id FROM nodos WHERE municipio_id = :r AND activo"), {"r": red_id})}
+    validos = {r[0] for r in db.execute(text("SELECT id FROM nodos WHERE red_id = :r AND activo"), {"r": red_id})}
     for a in rows:
         det = a["detalle"] if isinstance(a["detalle"], dict) else (json.loads(a["detalle"]) if a["detalle"] else {})
         nodos = []
@@ -283,7 +283,7 @@ def _motivos_cierres(db: Session, red_id: int, cand: dict[str, dict]) -> None:
             text("""
         SELECT id, creado_en, resultado
           FROM tareas_async
-         WHERE tipo_tarea = 'cierre' AND municipio_id = :r AND estado = 'COMPLETED'
+         WHERE tipo_tarea = 'cierre' AND red_id = :r AND estado = 'COMPLETED'
            AND creado_en > NOW() - make_interval(days => :d) AND resultado IS NOT NULL
          ORDER BY creado_en DESC LIMIT 10
     """),
@@ -295,7 +295,7 @@ def _motivos_cierres(db: Session, red_id: int, cand: dict[str, dict]) -> None:
     validos = {
         r[0]
         for r in db.execute(
-            text("SELECT id FROM nodos WHERE municipio_id = :r AND activo AND tipo = 'junction'"), {"r": red_id}
+            text("SELECT id FROM nodos WHERE red_id = :r AND activo AND tipo = 'junction'"), {"r": red_id}
         )
     }
     vistos = set()  # el mismo tramo analizado varias veces cuenta una vez (el más reciente)
@@ -390,7 +390,7 @@ def sugerir(db: Session, red_id: int, limite: int = SUGERENCIAS_POR_DEFECTO) -> 
     banda = (
         db.execute(
             text("""
-        SELECT COUNT(*) FILTER (WHERE presion_min_estimada IS NOT NULL) FROM confianza_nodo WHERE municipio_id = :r
+        SELECT COUNT(*) FILTER (WHERE presion_min_estimada IS NOT NULL) FROM confianza_nodo WHERE red_id = :r
     """),
             {"r": red_id},
         ).scalar()
@@ -770,8 +770,8 @@ def puntos_plan(db: Session, plan: dict, vigente: bool, motivo: str | None) -> l
             text("""
         SELECT x.*, ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon, c.nivel AS nivel_actual
           FROM planes_visita_puntos x
-          JOIN nodos n ON n.municipio_id = x.red_id AND n.id = x.nodo_id
-          LEFT JOIN confianza_nodo c ON c.municipio_id = x.red_id AND c.nodo_id = x.nodo_id
+          JOIN nodos n ON n.red_id = x.red_id AND n.id = x.nodo_id
+          LEFT JOIN confianza_nodo c ON c.red_id = x.red_id AND c.nodo_id = x.nodo_id
          WHERE x.plan_id = :p ORDER BY x.orden, x.id
     """),
             {"p": plan["id"]},
@@ -891,7 +891,7 @@ def simular(db: Session, plan_id: int, ruta_inp: str, sha: str) -> dict:
     niveles: dict[Any, Any] = {
         fila[0]: fila[1]
         for fila in db.execute(
-            text("SELECT nodo_id, nivel FROM confianza_nodo WHERE municipio_id = :r"), {"r": p["red_id"]}
+            text("SELECT nodo_id, nivel FROM confianza_nodo WHERE red_id = :r"), {"r": p["red_id"]}
         ).fetchall()
     }
     res = calcular_banda_montecarlo(ruta_inp, niveles, hora_objetivo=hora)
@@ -1058,7 +1058,7 @@ def resolver_token(db: Session, token: str) -> dict | None:
             text("""
         UPDATE planes_visita_enlaces SET usos = usos + 1, ultimo_uso_en = NOW()
          WHERE token_sha256 = :h AND revocado_en IS NULL AND vence_en > NOW()
-         RETURNING id, plan_id, vence_en
+         RETURNING id, plan_id, vence_en, organizacion_id
     """),
             {"h": hash_token(token)},
         )
@@ -1195,7 +1195,7 @@ def geometria_red(db: Session, red_id: int) -> list[list[list[float]]]:
     """Tramos de la red (lon, lat) para el croquis del PDF; sin mapa base externo."""
     rows = db.execute(
         text("""
-        SELECT ST_AsGeoJSON(geom) FROM tuberias WHERE municipio_id = :r AND geom IS NOT NULL
+        SELECT ST_AsGeoJSON(geom) FROM tuberias WHERE red_id = :r AND geom IS NOT NULL
     """),
         {"r": red_id},
     ).fetchall()

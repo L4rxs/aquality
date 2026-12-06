@@ -7,6 +7,11 @@ Ejecutar dentro del contenedor:
 import os
 import sys
 
+# F13: las pruebas preparan datos directamente en la base (modo sistema, sin RLS). Las
+# peticiones a la API fijan la organización del usuario como en producción, y las
+# pruebas de aislamiento cambian el modo de forma explícita (tests/test_f13_*).
+os.environ.setdefault("RLS_POR_DEFECTO", "sistema")
+
 # Inyecta /app/src al path para que pytest resuelva 'from api.core...' dentro de Docker
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 
@@ -222,7 +227,7 @@ def almacen_temporal(tmp_path, monkeypatch):
     almacen_mod.reiniciar()
     with SessionLocal() as s:
         maximo = s.execute(text("SELECT COALESCE(MAX(id), 0) FROM modelos_version")).scalar_one()
-        previos = dict(s.execute(text("SELECT id, modelo_version_id FROM municipios")).all())
+        previos = dict(s.execute(text("SELECT id, modelo_version_id FROM redes")).all())
         claves = [r[0] for r in s.execute(text("SELECT DISTINCT clave_objeto FROM modelos_version"))]
     origen = almacen_mod.almacen()
     objetos = {c: origen.leer(c) for c in claves if origen.existe(c)}
@@ -239,7 +244,7 @@ def almacen_temporal(tmp_path, monkeypatch):
     finally:
         with SessionLocal() as s:
             for red_id, vid in previos.items():
-                s.execute(text("UPDATE municipios SET modelo_version_id = :v WHERE id = :r"), {"v": vid, "r": red_id})
+                s.execute(text("UPDATE redes SET modelo_version_id = :v WHERE id = :r"), {"v": vid, "r": red_id})
             s.execute(text("DELETE FROM modelos_version WHERE id > :m"), {"m": maximo})
             s.commit()
         almacen_mod.reiniciar()
@@ -277,5 +282,8 @@ def calibracion_aislada(tmp_path, monkeypatch):
     monkeypatch.setattr(celery_app, "send_task", send_task_local)
     with almacen_temporal(tmp_path, monkeypatch) as raiz:
         yield SimpleNamespace(
-            almacen=raiz, calibrados=raiz / "calibrados", ejecuciones=ejecuciones, activo=ModeloActivo("cerete")
+            almacen=raiz,
+            calibrados=raiz / "org" / "1" / "calibrados",  # F13: prefijo de la organización inicial
+            ejecuciones=ejecuciones,
+            activo=ModeloActivo("cerete"),
         )

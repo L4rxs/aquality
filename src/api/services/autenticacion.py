@@ -141,9 +141,11 @@ def perfil(db: Session, usuario_id: int) -> dict[str, Any]:
     row = db.execute(
         text("""
         SELECT u.id, u.username, u.email, u.nombre_completo,
-               u.rol_id, u.ultimo_login, r.nombre as rol_nombre, u.debe_cambiar_password
+               u.rol_id, u.ultimo_login, r.nombre as rol_nombre, u.debe_cambiar_password,
+               u.organizacion_id, o.nombre AS organizacion_nombre
         FROM usuarios u
         LEFT JOIN roles r ON u.rol_id = r.id
+        LEFT JOIN organizaciones o ON o.id = u.organizacion_id
         WHERE u.id = :uid
     """),
         {"uid": usuario_id},
@@ -156,6 +158,8 @@ def perfil(db: Session, usuario_id: int) -> dict[str, Any]:
         "email": row.email,
         "nombre_completo": row.nombre_completo,
         "rol_id": row.rol_id,
+        "organizacion_id": row.organizacion_id,
+        "organizacion_nombre": row.organizacion_nombre,
         "rol_nombre": row.rol_nombre or "desconocido",
         "ultimo_login": row.ultimo_login,
         "debe_cambiar_password": bool(row.debe_cambiar_password),

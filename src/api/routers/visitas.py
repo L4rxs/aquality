@@ -28,7 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from api.core import bitacora
+from api.core import bitacora, rls
 from api.core.security import require_role
 from api.deps import get_db
 from api.schemas.visitas import CierreIn, EnlaceIn, PdfIn, PlanIn, PlanPatch, PuntoIn, PuntoPatch, TokenIn
@@ -299,8 +299,13 @@ def ver_por_enlace(body: TokenIn, request: Request, db: Session = Depends(get_db
     token, si está vigente. El token llega en el cuerpo (nunca en la URL, que
     queda en los logs) y no sirve como sesión en ninguna otra ruta.
     """
-    e = svc.resolver_token(db, body.token)
-    if not e:
+    # F13: el token dice de qué organización es el plan; se busca en modo sistema y
+    # el plan se lee ya en el contexto de su organización (transacción nueva).
+    with rls.contexto(rls.SISTEMA):
+        e = svc.resolver_token(db, body.token)
+        organizacion = e["organizacion_id"] if e else None
+        db.commit()
+    if not e or organizacion is None:
         bitacora.registrar(
             bitacora.ENLACE_VISITA_RECHAZADO,
             request=request,
@@ -313,4 +318,5 @@ def ver_por_enlace(body: TokenIn, request: Request, db: Session = Depends(get_db
     bitacora.registrar(
         bitacora.ENLACE_VISITA_USADO, request=request, detalle={"plan_id": e["plan_id"], "enlace_id": e["id"]}
     )
-    return svc.vista_publica(db, e["plan_id"], e["vence_en"])
+    with rls.contexto(rls.de_organizacion(organizacion)):
+        return svc.vista_publica(db, e["plan_id"], e["vence_en"])

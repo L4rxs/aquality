@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 
-from api.core import bitacora
+from api.core import bitacora, rls
 from api.core.problemas import problema
 from api.core.security import require_role
 from api.deps import get_db
@@ -51,7 +51,10 @@ async def _leer(file: UploadFile) -> bytes:
 async def diagnostico(
     tipo: str = Form(...),
     crs: str | None = Form(None),
-    target_municipio_id: int | None = Form(None),
+    red_objetivo_id: int | None = Form(None),
+    target_municipio_id: int | None = Form(
+        None, deprecated=True, description="Alias obsoleto de red_objetivo_id (F13)"
+    ),
     radio_empalme_m: float = Form(ingesta.RADIO_EMPALME_POR_DEFECTO_M, gt=0, le=50),
     puntos_control: str | None = Form(None, description="JSON [{nodo|x,y, lon, lat}] para coordenadas locales"),
     file: UploadFile = File(...),
@@ -60,9 +63,10 @@ async def diagnostico(
 ) -> dict[str, Any] | JSONResponse:
     """Saneamiento topológico, CRS y empalmes EN MEMORIA. No guarda nada."""
     contenido = await _leer(file)
+    red_objetivo_id = red_objetivo_id if red_objetivo_id is not None else target_municipio_id
     try:
         a = ingesta.analizar(
-            db, contenido, tipo, crs, target_municipio_id, radio_empalme_m, ingesta.puntos_de_json(puntos_control)
+            db, contenido, tipo, crs, red_objetivo_id, radio_empalme_m, ingesta.puntos_de_json(puntos_control)
         )
     except ingesta.IngestaError as e:
         return _error(e)
@@ -84,7 +88,10 @@ async def crear_proyecto(
     tipo: str = Form(...),
     poblacion_diseno: int = Form(..., gt=0, description="Elige la presión mínima del Art. 61"),
     crs: str | None = Form(None),
-    target_municipio_id: int | None = Form(None),
+    red_objetivo_id: int | None = Form(None),
+    target_municipio_id: int | None = Form(
+        None, deprecated=True, description="Alias obsoleto de red_objetivo_id (F13)"
+    ),
     radio_empalme_m: float = Form(ingesta.RADIO_EMPALME_POR_DEFECTO_M, gt=0, le=50),
     puntos_control: str | None = Form(None, description="JSON [{nodo|x,y, lon, lat}] para coordenadas locales"),
     contratista: str | None = Form(None, max_length=200),
@@ -114,9 +121,10 @@ async def crear_proyecto(
     aplican como observación y las comprobaciones de diseño quedan sin evaluar.
     """
     contenido = await _leer(file)
+    red_objetivo_id = red_objetivo_id if red_objetivo_id is not None else target_municipio_id
     try:
         a = ingesta.analizar(
-            db, contenido, tipo, crs, target_municipio_id, radio_empalme_m, ingesta.puntos_de_json(puntos_control)
+            db, contenido, tipo, crs, red_objetivo_id, radio_empalme_m, ingesta.puntos_de_json(puntos_control)
         )
     except ingesta.IngestaError as e:
         return _error(e)
@@ -137,7 +145,7 @@ async def crear_proyecto(
         {
             "nombre": nombre.strip(),
             "tipo": tipo,
-            "target_municipio_id": target_municipio_id,
+            "red_objetivo_id": red_objetivo_id,
             "poblacion_diseno": poblacion_diseno,
             "contratista": contratista,
             "interventor": interventor,
@@ -261,4 +269,6 @@ def verificar(huella: str, db: Session = Depends(get_db)) -> dict[str, Any]:
     Verificación pública del dictamen (destino del QR). Solo confirma
     autenticidad: proyecto, veredicto, fecha y SHA-256 del PDF. Sin datos de la red.
     """
-    return proyectos.verificar(db, huella)
+    # F13: pública y sin organización; devuelve solo el documento de esa huella
+    with rls.contexto(rls.SISTEMA):
+        return proyectos.verificar(db, huella)

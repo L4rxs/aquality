@@ -18,7 +18,7 @@ from typing import Any
 from fastapi import Request
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
+from api.core.database import sesion_de_sistema
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +87,9 @@ def registrar(
     detalle: dict[str, Any] | None = None,
 ) -> None:
     try:
-        with sesion_de_tarea() as db:
+        # F13: la bitácora siempre se escribe (también antes de conocer la organización);
+        # su organización la completa el disparador desde el usuario.
+        with sesion_de_sistema() as db:
             db.execute(
                 text("""
                 INSERT INTO bitacora_accesos (usuario_id, username, ip, accion, exito, recurso, detalle)

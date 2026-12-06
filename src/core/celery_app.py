@@ -37,9 +37,9 @@ QUEUE_ML = "ml"
 LIMITE_POR_DEFECTO = (270, 300)
 LIMITES = {
     # Simulación WNTR
-    "tasks.simulation_tasks.simulate_municipio_task": (240, 300),
+    "tasks.simulation_tasks.simulate_red_task": (240, 300),
     "tasks.simulation_tasks.simular_red_interactiva": (240, 300),
-    "tasks.simulation_tasks.simulate_all_municipios_task": (100, 120),  # solo encola
+    "tasks.simulation_tasks.simulate_all_redes_task": (100, 120),  # solo encola
     "api.tasks.quality_tasks.simular_calidad_agua": (270, 300),
     "api.tasks.confianza_tasks.recalcular_confianza_task": (270, 300),
     # Interactivas
@@ -80,8 +80,8 @@ def limite_tarea(nombre: str) -> int:
 # ─── Rutas: única fuente de verdad de las colas ─────────────────────────────
 TASK_ROUTES = {
     # WNTR — periódicas (beat)
-    "tasks.simulation_tasks.simulate_municipio_task": {"queue": QUEUE_SIM_BATCH},
-    "tasks.simulation_tasks.simulate_all_municipios_task": {"queue": QUEUE_SIM_BATCH},
+    "tasks.simulation_tasks.simulate_red_task": {"queue": QUEUE_SIM_BATCH},
+    "tasks.simulation_tasks.simulate_all_redes_task": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.quality_tasks.*": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.confianza_tasks.*": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.auditoria_tasks.*": {"queue": QUEUE_AUDITORIA},
@@ -169,7 +169,7 @@ celery_app.conf.update(
 
 celery_app.conf.beat_schedule = {
     "simulate-every-hour": {
-        "task": "tasks.simulation_tasks.simulate_all_municipios_task",
+        "task": "tasks.simulation_tasks.simulate_all_redes_task",
         "schedule": 3600.0,  # Every 1 hour
     },
     "balance-hidrico": {
@@ -228,3 +228,7 @@ TAREAS_BEAT_ML = {
 
 if settings.ml_habilitado:
     celery_app.conf.beat_schedule.update(TAREAS_BEAT_ML)
+
+# F13: las tareas del beat recorren todas las organizaciones y corren en modo sistema
+# (sin RLS) cuando llegan sin contexto; las demás, en el de quien las encoló.
+TAREAS_SISTEMA = frozenset(t["task"] for t in (*celery_app.conf.beat_schedule.values(), *TAREAS_BEAT_ML.values()))
