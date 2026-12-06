@@ -36,7 +36,7 @@ import {
   tuberiasCerradasLayerSpec,
   capasFlujo,
   flujoFlechasLayerSpec,
-  valvulasLayerSpec,
+  capasValvulas,
   bombasFichaLayerSpec,
   bombasIconoLayerSpec,
   etiquetasActivosLayerSpec,
@@ -50,7 +50,8 @@ const CAPAS_TUBERIAS = [
   "tuberias-casing-layer",
   "tuberias-core-layer",
   "tuberias-cerradas-layer",
-  "valvulas-layer",
+  "valvulas-regulacion",
+  "valvulas-cierre",
   "bombas-ficha-layer",
   "bombas-icono-layer",
   "etiquetas-enlaces",
@@ -180,7 +181,7 @@ export default function HydraulicMap() {
       addLayerWithFilter(tuberiasCerradasLayerSpec, filtroDe(tuberiasCerradasLayerSpec));
       for (const capa of capasFlujo) addLayerWithFilter(capa, filtroDe(capa));
       addLayerWithFilter(flujoFlechasLayerSpec, filtroDe(flujoFlechasLayerSpec));
-      addLayerWithFilter(valvulasLayerSpec, filtroDe(valvulasLayerSpec));
+      for (const capa of capasValvulas) addLayerWithFilter(capa, filtroDe(capa));
       addLayerWithFilter(bombasFichaLayerSpec, filtroDe(bombasFichaLayerSpec));
       addLayerWithFilter(bombasIconoLayerSpec, filtroDe(bombasIconoLayerSpec));
       addLayerWithFilter(nodosHaloLayerSpec);
@@ -405,7 +406,7 @@ export default function HydraulicMap() {
       applyNetworkFilter("tuberias-casing-layer");
       applyNetworkFilter("tuberias-core-layer");
       // F24a: capas de la cartografía con su filtro propio
-      for (const capa of [tuberiasCerradasLayerSpec, ...capasFlujo, flujoFlechasLayerSpec, valvulasLayerSpec,
+      for (const capa of [tuberiasCerradasLayerSpec, ...capasFlujo, flujoFlechasLayerSpec, ...capasValvulas,
         bombasFichaLayerSpec, bombasIconoLayerSpec, etiquetasActivosLayerSpec, etiquetasEnlacesLayerSpec,
         etiquetasUnionesLayerSpec]) {
         applyNetworkFilter(capa.id, filtroDe(capa));

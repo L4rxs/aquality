@@ -173,11 +173,15 @@ export const ordenPorEstado = (u: UmbralesPresion): Expr =>
 export const tamanoNodo = (u: UmbralesPresion): Expr => {
   const normal: Expr = ["==", estadoPresion(u), "normal"];
   // El estado anormal manda sobre el símbolo del elemento (doble codificación ■/▲)
+  // F24a: el ■/▲ crece con el zoom más despacio que antes (23 px a tamaño 1).
+  // A zoom bajo los barrios con presión baja eran manchas rojas continuas; ahora
+  // cada nudo se distingue (7 px en la z10, 10 en la z13) y nunca se oculta.
   return [
     "interpolate", ["linear"], ["zoom"],
-    10, ["case", ["all", normal, esElemento], 0.45, normal, 0.22, 0.5],
-    14, ["case", ["all", normal, esElemento], 0.7, normal, 0.36, 0.78],
-    18, ["case", ["all", normal, esElemento], 1.05, normal, 0.6, 1.15],
+    10, ["case", ["all", normal, esElemento], 0.45, normal, 0.22, 0.3],
+    13, ["case", ["all", normal, esElemento], 0.6, normal, 0.3, 0.42],
+    15, ["case", ["all", normal, esElemento], 0.8, normal, 0.42, 0.6],
+    18, ["case", ["all", normal, esElemento], 1.05, normal, 0.6, 1.0],
   ];
 };
 
@@ -518,29 +522,51 @@ export const flujoFlechasLayerSpec: maplibregl.LayerSpecification = {
 // ─────────────────────────────────────────────────────────────────────────────
 // 9. VÁLVULAS Y BOMBAS sobre su enlace (centro del enlace, alineadas con él)
 // ─────────────────────────────────────────────────────────────────────────────
-export const valvulasLayerSpec: maplibregl.LayerSpecification = {
-  id: "valvulas-layer",
+/**
+ * Válvula de regulación: PRV, PSV, PBV, FCV, GPV y TCV con consigna > 0. Son
+ * pocas y cambian el comportamiento de la red: se ven desde la z15. Las de
+ * cierre (TCV con consigna 0) y las que el modelo deja sin tipo son muchas y
+ * solo aíslan: desde la z17.
+ */
+export const esValvulaRegulacion: Expr = [
+  "match", ["upcase", ["coalesce", ["get", "tipo_valvula"], ""]],
+  ["PRV", "PSV", "PBV", "FCV", "GPV"], true,
+  "TCV", [">", ["to-number", ["get", "consigna"], 0], 0],
+  false,
+];
+
+export const ZOOM_VALVULAS_REGULACION = 15;
+export const ZOOM_VALVULAS_CIERRE = 17;
+export const ZOOM_BOMBAS = 15;
+
+const capaValvulas = (id: string, minzoom: number, regulacion: boolean): maplibregl.LayerSpecification => ({
+  id,
   type: "symbol",
   source: "tuberias",
   "source-layer": "mvt_tuberias",
-  minzoom: 14,
-  filter: ["==", tipoEnlace, "valve"],
+  minzoom,
+  filter: ["all", ["==", tipoEnlace, "valve"], regulacion ? esValvulaRegulacion : ["!", esValvulaRegulacion]],
   layout: {
     "symbol-placement": "line-center",
     "icon-image": imagenValvula,
-    "icon-size": ["interpolate", ["linear"], ["zoom"], 14, 0.55, 16, 0.8, 18, 1.1],
+    "icon-size": ["interpolate", ["linear"], ["zoom"], 15, 0.6, 16, 0.8, 18, 1.1],
     "icon-rotation-alignment": "map",
     "icon-allow-overlap": true,
     "icon-ignore-placement": true,
   },
   paint: { "icon-color": MAP_COLORS.selection, "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1.5 },
-};
+});
+
+export const valvulasRegulacionLayerSpec = capaValvulas("valvulas-regulacion", ZOOM_VALVULAS_REGULACION, true);
+export const valvulasCierreLayerSpec = capaValvulas("valvulas-cierre", ZOOM_VALVULAS_CIERRE, false);
+export const capasValvulas = [valvulasRegulacionLayerSpec, valvulasCierreLayerSpec];
 
 export const bombasFichaLayerSpec: maplibregl.LayerSpecification = {
   id: "bombas-ficha-layer",
   type: "symbol",
   source: "tuberias",
   "source-layer": "mvt_tuberias",
+  minzoom: ZOOM_BOMBAS,
   filter: ["==", tipoEnlace, "pump"],
   layout: {
     "symbol-placement": "line-center",
@@ -558,6 +584,7 @@ export const bombasIconoLayerSpec: maplibregl.LayerSpecification = {
   type: "symbol",
   source: "tuberias",
   "source-layer": "mvt_tuberias",
+  minzoom: ZOOM_BOMBAS,
   filter: ["==", tipoEnlace, "pump"],
   layout: {
     "symbol-placement": "line-center",
@@ -572,8 +599,8 @@ export const bombasIconoLayerSpec: maplibregl.LayerSpecification = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 10. ETIQUETAS SEGÚN EL ZOOM: activos desde la z13, válvulas y bombas desde la
-// z16, diámetros desde la z17 e identificadores de uniones desde la z17,5.
+// 10. ETIQUETAS SEGÚN EL ZOOM: activos desde la z13, válvulas de regulación y
+// bombas desde la z16 (las de cierre desde la z17), diámetros desde la z17 e identificadores de uniones desde la z17,5.
 // Texto secundario en gris con halo del fondo; nunca por debajo de 12 px.
 // ─────────────────────────────────────────────────────────────────────────────
 const pinturaEtiqueta = {
@@ -608,7 +635,9 @@ export const etiquetasEnlacesLayerSpec: maplibregl.LayerSpecification = {
   minzoom: 16,
   filter: [
     "any",
-    ["in", tipoEnlace, ["literal", ["valve", "pump"]]],
+    // Rótulos de las válvulas de cierre solo cuando se ven sus iconos (z17)
+    ["all", ["==", tipoEnlace, "valve"], ["any", esValvulaRegulacion, [">=", ["zoom"], ZOOM_VALVULAS_CIERRE]]],
+    ["==", tipoEnlace, "pump"],
     ["all", [">=", ["zoom"], 17], [">", diametroDato, 0]],
   ],
   layout: {

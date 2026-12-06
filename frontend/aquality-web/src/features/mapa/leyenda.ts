@@ -17,11 +17,58 @@ export type EntidadVisible = {
   imagen?: string | null;
 };
 
+/** Familia de la entrada: las de una misma familia se pliegan en una línea si son varias. */
+export type GrupoLeyenda = "fuentes" | "elementos" | "valvulas" | "tuberias" | "flujo";
+
+type Base = {
+  clave: string;
+  texto: string;
+  grupo?: GrupoLeyenda;
+  /** Texto dentro de su grupo desplegado, si el título del grupo ya dice el resto. */
+  corto?: string;
+};
+
 export type EntradaLeyenda =
-  | { clave: string; tipo: "icono"; icono: NombreIcono; cerrada?: boolean; texto: string; ficha?: boolean }
-  | { clave: string; tipo: "tuberia"; texto: string; variante: "diametro" | "sin-diametro" | "cerrada" }
-  | { clave: string; tipo: "flujo"; texto: string }
-  | { clave: string; tipo: "estado"; estado: "alarma" | "advertencia" | "normal"; texto: string };
+  | (Base & { tipo: "icono"; icono: NombreIcono; cerrada?: boolean; ficha?: boolean })
+  | (Base & { tipo: "tuberia"; variante: "diametro" | "sin-diametro" | "cerrada" })
+  | (Base & { tipo: "flujo"; clase: number })
+  | (Base & { tipo: "estado"; estado: "alarma" | "advertencia" | "normal" });
+
+export type LineaLeyenda =
+  | { tipo: "entrada"; entrada: EntradaLeyenda }
+  | { tipo: "grupo"; grupo: GrupoLeyenda; texto: string; muestra: EntradaLeyenda; hijos: EntradaLeyenda[] };
+
+export const TITULO_GRUPO: Record<GrupoLeyenda, string> = {
+  fuentes: "Fuentes y bombeo",
+  elementos: "Elementos de la red",
+  valvulas: "Válvulas",
+  tuberias: "Tuberías",
+  flujo: "Sentido del caudal (última simulación)",
+};
+
+/** Máximo de líneas de la leyenda plegada: 3 estados y 5 familias. */
+export const MAX_LINEAS_LEYENDA = 8;
+
+/**
+ * Pliega cada familia con más de una entrada en una sola línea desplegable
+ * (en el orden de su primera entrada). Así la leyenda no pasa de 8 líneas.
+ */
+export function agruparLeyenda(entradas: EntradaLeyenda[]): LineaLeyenda[] {
+  const porGrupo = new Map<GrupoLeyenda, EntradaLeyenda[]>();
+  for (const e of entradas) if (e.grupo) porGrupo.set(e.grupo, [...(porGrupo.get(e.grupo) ?? []), e]);
+  const out: LineaLeyenda[] = [];
+  const hecho = new Set<GrupoLeyenda>();
+  for (const e of entradas) {
+    const hijos = e.grupo ? porGrupo.get(e.grupo)! : null;
+    if (!e.grupo || !hijos || hijos.length === 1) {
+      out.push({ tipo: "entrada", entrada: e });
+    } else if (!hecho.has(e.grupo)) {
+      hecho.add(e.grupo);
+      out.push({ tipo: "grupo", grupo: e.grupo, texto: `${TITULO_GRUPO[e.grupo]} (${hijos.length})`, muestra: hijos[0], hijos });
+    }
+  }
+  return out;
+}
 
 const num = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
@@ -84,7 +131,7 @@ export function entradasLeyenda(entidades: EntidadVisible[], umbrales?: { minima
       }
     } else if (e.capa === "flujo-flechas") {
       clasesFlujo.add(0);
-    } else if (e.capa === "valvulas-layer") {
+    } else if (e.capa.startsWith("valvulas-")) {
       const icono = iconoValvula(p.tipo_valvula as string | null, num(p.consigna));
       const v = valvulas.get(icono) ?? { abierta: false, cerrada: false };
       if (p.estado_inicial === "cerrada") v.cerrada = true;
@@ -117,27 +164,39 @@ export function entradasLeyenda(entidades: EntidadVisible[], umbrales?: { minima
   }
   if (hayUnion) out.push({ clave: "union", tipo: "estado", estado: "normal", texto: "Unión en rango" });
   for (const a of ["tanque", "embalse", "bomba"] as NombreIcono[]) {
-    if (activos.has(a)) out.push({ clave: a, tipo: "icono", icono: a, ficha: true, texto: a === "embalse" ? "Embalse o captación" : a === "tanque" ? "Tanque" : "Bomba (apunta hacia donde impulsa)" });
+    if (activos.has(a)) out.push({ clave: a, grupo: "fuentes", tipo: "icono", icono: a, ficha: true, texto: a === "embalse" ? "Embalse o captación" : a === "tanque" ? "Tanque" : "Bomba (apunta hacia donde impulsa)" });
   }
   for (const a of ["hidrante", "sensor", "medidor"] as NombreIcono[]) {
-    if (activos.has(a)) out.push({ clave: a, tipo: "icono", icono: a, texto: a === "hidrante" ? "Hidrante" : a === "sensor" ? "Sensor" : "Medidor" });
+    if (activos.has(a)) out.push({ clave: a, grupo: "elementos", tipo: "icono", icono: a, texto: a === "hidrante" ? "Hidrante" : a === "sensor" ? "Sensor" : "Medidor" });
   }
   for (const icono of ORDEN_VALVULAS) {
     const v = valvulas.get(icono);
     if (!v) continue;
-    if (v.abierta) out.push({ clave: icono, tipo: "icono", icono, texto: NOMBRE_VALVULA[icono] });
-    if (v.cerrada) out.push({ clave: `${icono}-cerrada`, tipo: "icono", icono, cerrada: true, texto: `${NOMBRE_VALVULA[icono]}, cerrada` });
+    if (v.abierta) out.push({ clave: icono, grupo: "valvulas", tipo: "icono", icono, texto: NOMBRE_VALVULA[icono] });
+    if (v.cerrada) out.push({ clave: `${icono}-cerrada`, grupo: "valvulas", tipo: "icono", icono, cerrada: true, texto: `${NOMBRE_VALVULA[icono]}, cerrada` });
   }
   if (dmin <= dmax) {
     const rango = dmin === dmax ? `Ø ${mm(dmin)} mm` : `Ø ${mm(dmin)} a ${mm(dmax)} mm`;
-    out.push({ clave: "tuberia", tipo: "tuberia", variante: "diametro", texto: `Tubería, grosor según diámetro (${rango})` });
+    out.push({ clave: "tuberia", grupo: "tuberias", tipo: "tuberia", variante: "diametro", texto: `Tubería, grosor según diámetro (${rango})`, corto: `Grosor según diámetro (${rango})` });
   }
-  if (sinDiametro) out.push({ clave: "tuberia-sin", tipo: "tuberia", variante: "sin-diametro", texto: "Tubería sin diámetro en el modelo" });
-  if (cerrada) out.push({ clave: "tuberia-cerrada", tipo: "tuberia", variante: "cerrada", texto: "Tubería cerrada en el modelo" });
-  if (clasesFlujo.size > 0) {
-    const velocidades = CLASES_VELOCIDAD.filter((c) => clasesFlujo.has(c.clase)).map((c) => c.etiqueta);
-    const detalle = velocidades.length > 0 ? `; más rápido a más velocidad (${velocidades.join(", ")})` : "";
-    out.push({ clave: "flujo", tipo: "flujo", texto: `Sentido del caudal medio de la última simulación${detalle}` });
+  if (sinDiametro) out.push({ clave: "tuberia-sin", grupo: "tuberias", tipo: "tuberia", variante: "sin-diametro", texto: "Tubería sin diámetro en el modelo", corto: "Sin diámetro en el modelo" });
+  if (cerrada) out.push({ clave: "tuberia-cerrada", grupo: "tuberias", tipo: "tuberia", variante: "cerrada", texto: "Tubería cerrada en el modelo", corto: "Cerrada en el modelo" });
+  // Flujo: una entrada por clase de velocidad visible (raya más rápida a más velocidad);
+  // con movimiento reducido (clase 0), flechas fijas
+  if (clasesFlujo.has(0)) {
+    out.push({ clave: "flujo-0", grupo: "flujo", tipo: "flujo", clase: 0, texto: "Flecha: sentido del caudal medio de la última simulación", corto: "Flecha fija" });
+  }
+  for (const c of CLASES_VELOCIDAD) {
+    if (!clasesFlujo.has(c.clase)) continue;
+    const ritmo = c.clase === 1 ? "lenta" : c.clase === 2 ? "media" : "rápida";
+    out.push({
+      clave: `flujo-${c.clase}`,
+      grupo: "flujo",
+      tipo: "flujo",
+      clase: c.clase,
+      texto: `Sentido del caudal medio de la última simulación (raya ${ritmo}: ${c.etiqueta})`,
+      corto: `Raya ${ritmo}: ${c.etiqueta}`,
+    });
   }
   return out;
 }
