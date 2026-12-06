@@ -24,7 +24,9 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 
 - [ ] Contenedores arriba: API, Postgres/PostGIS, Redis, Martin, frontend y los workers Celery de las colas `simulacion_interactiva`, `general` y `auditoria`.
 - [ ] Migraciones hasta la `022_confirmar_reglas_auditoria.sql` aplicadas. En la pestaña "Reglas normativas" de `/auditoria`, todas las reglas deben aparecer como **Confirmado**.
-- [ ] Simulación de las últimas 24 h ejecutada para la red de la demo (la del *beat* horario basta) y confianza recalculada: `POST /api/v1/red/confianza/recalcular?municipio_id=…`.
+- [ ] Simulación de las últimas 24 h ejecutada para la red de la demo (la del *beat* horario basta) y confianza recalculada: `POST /api/v1/red/confianza/recalcular?red_id=…` (desde F13 el parámetro es `red_id`; `municipio_id` todavía se acepta como alias obsoleto).
+- [ ] **Organización (desde F13):** todo lo de la instalación pertenece a una organización (la inicial, con el nombre de `ORGANIZACION_INICIAL_NOMBRE` del `.env`). Las cuentas de la demo son de esa organización y solo ven sus redes, documentos y teselas. Revisar que ese nombre sea el del prestador o el de la demo (`GET /api/v1/auth/me` lo devuelve en `organizacion_nombre`).
+- [ ] **Nombres de red (desde F13):** cada red tiene un nombre visible único en la organización. Si al actualizar había dos redes con el mismo nombre, la segunda pasó a llamarse "… (2)": revisar el selector **Red / Proyecto** antes de la reunión.
 - [ ] El mapa base carga en la sala (probar la conexión del recinto; ver el riesgo "El mapa no carga sin internet" del ROADMAP).
 
 **Cuentas** (desde F27b se crean en la plataforma, sin SQL; nunca compartir contraseñas en las diapositivas):
@@ -51,7 +53,7 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 2. Entrar con la cuenta `admin` y mostrar el avatar con el rol.
 3. Salir y entrar con la cuenta `ingeniero`, que conduce el resto de la demo.
 
-**Mensaje:** el acceso es por roles (`admin`, `gerencia`, `ingeniero`, `operador`). Cada endpoint del backend exige su rol (`require_role`): por ejemplo, gerencia puede leer las reglas normativas pero no editarlas, y un operador de campo no puede generar reportes.
+**Mensaje:** el acceso es por roles (`admin`, `gerencia`, `ingeniero`, `operador`). Cada endpoint del backend exige su rol (`require_role`): por ejemplo, gerencia puede leer las reglas normativas pero no editarlas, y un operador de campo no puede generar reportes. **Desde F13**, además, cada usuario pertenece a una organización y la base de datos (Row-Level Security de PostgreSQL) solo le deja ver las redes, documentos, teselas y archivos de la suya: el mismo código sirve para una instalación propia (una organización) y para la nube (varias).
 
 ## Paso 2 — Red operativa y niveles de confianza (5 min)
 

@@ -172,7 +172,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F11 | Repositorio de modelos y almacenamiento de objetos | F25 | hecha | `fase/F11-repositorio-modelos` | `d09247b` (CI: `d6da84a`; almacén `bda1be6`, ModelStore `4613a11`, respaldo `50f9a48`, N2 `a79124b`, despliegue `81971ca`, descargas y medición `f944e65`, número por red `d5cfd61`) |
 | F12 | Preparación de visitas de campo desde la oficina | F4 | hecha | `fase/F12-visitas-campo` | `0bdee50` |
 | F27b | Correcciones de la verificación de F27 + F11 en el PC (auditoría de proyectos acoplados, gestión de usuarios y aval) | F11 | hecha | `fase/F27b-correcciones-verificacion` | `a199bcc` (CI: `fbf15b0`; acoplados `ae61f19`, usuarios y aval `805029f`, despliegue `b9b5da8` y `a199bcc`) |
-| F13 | Renombre `municipio` → `red`, organizaciones y RLS | F9, F10b, F27b | pendiente | | |
+| F13 | Renombre `municipio` → `red`, organizaciones y RLS | F9, F10b, F27b | hecha | `fase/F13-organizaciones-rls` | `3f4992d` (renombre `92b9907`, RLS `51ae9eb`, almacén `901d30e`, D-F11-4 `5f39850`, frontend `a803e43`, Martin, restauración y aislamiento `3f4992d`) |
 | F14 | Pronóstico de demanda liviano | F5 | pendiente | | |
 | F15 | Detección de fugas por residuo y caudal nocturno | F14 + telemetría real | pendiente | | |
 | F16 | Calibración de rugosidad por grupos | F6, F11 | pendiente | | |
@@ -193,8 +193,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1 | F1 → F2 → F3 → F7 | Producción segura |
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
-| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → F27 ✅ → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 ✅ → F27b ✅ → **F13** | Base de datos, orden, importación universal, versiones y escala |
-| 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
+| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → F27 ✅ → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 ✅ → F27b ✅ → F13 ✅ | Base de datos, orden, importación universal, versiones y escala |
+| 3.5 | **F24a** → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
 | 3.6 | Verificación en el PC con capturas → **M2: integración en `main`** (PR normal que fusiona el usuario) | Estado presentable y funcional en `main`; desde aquí, cada fase entra a `main` por PR |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
@@ -751,7 +751,7 @@ Va **antes de F13** para corregir el motor de auditoría antes del gran renombre
      - confirmar si en `/watermain` no se ven las tuberías de la red y corregirlo.
 
 **Queda para otras fases:**
-- D-F11-4 (dos redes con el mismo nombre visible) → F13 (alta de redes sin colisiones);
+- D-F11-4 (dos redes con el mismo nombre visible) → F13 (alta de redes sin colisiones; **resuelto en F13**);
 - D-F11-5 (memoria del mapa al acercar con 5.000 nodos, ALTA) → F24a y F23;
 - objetos huérfanos en el almacén tras restaurar → F20 (conciliación);
 - requisitos mínimos de hardware con la tabla de RAM por servicio → F20;
@@ -798,7 +798,7 @@ Va **antes de F13** para corregir el motor de auditoría antes del gran renombre
   Hay que corregir:
   - generar el código con transliteración (á→a, ñ→n) y, si choca con una red distinta, agregar un sufijo único en vez de ofrecer el reemplazo;
   - el reemplazo solo se ofrece cuando el usuario eligió **explícitamente** una red existente desde la interfaz, mostrando su nombre, nodos y fecha, con confirmación escrita;
-  - el código es único **por organización**, no global;
+  - el código es único **por organización**, no global; *(F13: se decidió lo contrario, ver la sección 5 y el ADR 0016: el **nombre visible** es único por organización y el **código** sigue único en la plataforma, porque es la clave técnica de rutas, cachés y tareas del beat; el usuario nunca lo escribe)*;
   - el almacenamiento (F11) usa el id de la red, no su nombre, así que renombrar una red no mueve archivos;
   - la población de la red se pide al darla de alta (sin ella, el Art. 61 queda "no evaluado") y se puede editar después;
   - tests con nombres con tildes, eñes, espacios, guiones, mayúsculas, nombres de más de 50 caracteres y dos redes con el mismo nombre en organizaciones distintas.
@@ -1079,6 +1079,63 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### F13 — 6-dic-2026 — `fase/F13-organizaciones-rls` — `3f4992d`
+- **Hecho (desde `a199bcc` de `fase/F27b-correcciones-verificacion`, sin otras ramas; un commit por bloque):**
+  1. **Renombre** (`92b9907`, revisión `0015_renombre_red`, reversible): `municipios` → `redes`, `municipio_id` → `red_id` y `audit_*` → `auditoria_*` en tablas, columnas, vistas, restricciones, índices, secuencias, disparadores y funciones de teselas. Cada cambio queda en `aq_renombres_f13` para deshacerlo exacto (el esquema es idéntico tras subir y bajar). Backend, workers, scripts, Grafana y frontend con los nombres nuevos (`useMunicipioActivoId` → `useRedActivaId`, `red_codigo` en reportes, balance y calidad). **Alias obsoletos durante una versión** (`api.core.compat`, cabeceras `Deprecation` y `Link`): `/api/v1/municipios/…`, `municipio_id`, `municipio_codigo`, `municipio`, `target_municipio_id` en los formularios de `/auditoria` y `MUNICIPIOS` como alias de `REDES`.
+  2. **Organizaciones y RLS** (`51ae9eb`, revisión `0016_organizaciones_rls`, ADR 0016):
+     - `organizaciones`, `redes.organizacion_id`, `usuarios_redes` (lista opcional de redes por usuario) y `organizacion_id` en las tablas con datos de la organización, completado por disparador. Todo lo existente pasa a la organización inicial (`ORGANIZACION_INICIAL_NOMBRE`).
+     - Rol `aquality_rls` sin `BYPASSRLS` y una política por tabla, también en las particionadas (la política en el padre; las particiones sin permisos para el rol). Vistas con `security_invoker`.
+     - `api.core.rls`: contexto por transacción con `set_config(..., true)`, en tres modos (organización, sistema y cerrado). **Cerrado por defecto** en la API y los workers. La API lo fija con el usuario autenticado. Celery lo lleva en las cabeceras de cada tarea, y las del beat corren en modo sistema.
+     - Login, sesión, verificación pública por QR y enlace de visita buscan en modo sistema y devuelven solo lo pedido.
+  3. **Almacén y ModelStore por organización** (`901d30e`): los objetos nuevos van bajo `org/<id>/…`. Las claves anteriores a F13 no se mueven (las filas firmadas las nombran) y son de la organización inicial. Otra organización recibe "no existe".
+  4. **D-F11-4** (`5f39850`): un nombre visible repetido en la organización (sin distinguir mayúsculas ni espacios en los extremos) responde 409 con la red que lo usa. Dos organizaciones sí pueden repetirlo. El código lleva sufijo `_2`, `_3`… si choca.
+  5. **Frontend** (`a803e43`): sin red elegida, el mapa pide `mvt_red_*?org=<id>` de la organización del usuario. `/auth/me` devuelve `organizacion_id` y `organizacion_nombre`.
+  6. **Martin, Caddy, restauración y pruebas** (`3f4992d`):
+     - Martin ya no publica `mvt_nodos`/`mvt_tuberias`. Caddy hace `forward_auth` contra `/api/v1/auth/teselas`, que solo deja pasar `red=<id>` visible u `org=<id>` propia.
+     - `humo_produccion.sh` comprueba la tesela propia y el 403 de las vistas globales, las tablas y las redes ajenas.
+     - `restore.sh` crea el rol `aquality_rls` antes de `pg_restore`: sin eso, restaurar un respaldo de F13 en un servidor nuevo fallaba con `role "aquality_rls" does not exist` (comprobado).
+  7. **Documentación:** ADR 0016 (nuevo), notas en ADR 0005 y 0015, sección 0 del ROADMAP, guía de respaldo (5.10) y guion de la demo.
+- **Fugas encontradas y cerradas por la prueba de aislamiento:**
+  - `/tareas/{id}` devolvía el resultado de Redis de una tarea de otra organización. Ahora responde `PENDING` sin datos si el registro no es visible.
+  - `POST /simulaciones` lanzaba una simulación sobre una red ajena. Ahora da 404.
+- **Desvíos del alcance escrito (decididos aquí, con su porqué):**
+  - **Código de red único en toda la plataforma**, no por organización. Es la clave técnica de rutas locales, cachés, argumentos de tareas y búsquedas del beat (que corren sin organización); repetido entre organizaciones, esas búsquedas serían ambiguas. Lo que el usuario ve y escribe, el **nombre**, es único por organización y se repite entre organizaciones. `aq_codigos_red_ocupados(prefijo)` solo devuelve códigos.
+  - **Sin vistas de compatibilidad** (pasos 1 y 4 del alcance): el renombre se hizo en una sola migración reversible, con los alias en la API. No hay código que lea los nombres viejos en la base, y el downgrade lo deshace exacto.
+  - **Clave `target_municipio_id` en el contenido firmado de los dictámenes:** se conserva para que el formato del hash no cambie y los documentos firmados verifiquen igual (comentado en `servicio.py`). Es el único `municipio` fuera de los alias.
+  - **Grafana** ve todas las organizaciones (usuario de solo lectura del operador). `auditoria_reglas` es un catálogo global. Separarlos, y el alta de organizaciones por la API, quedan para **F21**.
+- **Verificación (local):**
+  - pytest **1085 passed, 8 skipped** con el corpus (los 8: S3 y Azure reales). Después de los últimos cambios (alias de `/auditoria`, clave firmada, `restore.sh`) se repitieron `test_auditoria`, `test_f07` y rendimiento: 66 OK.
+  - **`tests/test_f13_organizaciones.py` (34) en verde.** Usa una organización B ficticia ("prueba-f13-b"): dos redes (una con el mismo nombre que una de A), un admin y un usuario limitado a una red, y alertas, escenario, reporte, tarea, proyecto con dictamen, plan de visita, comando SCADA, documento e importación.
+    - Esquema: toda tabla con `red_id`/`organizacion_id` tiene RLS, particiones sin permisos, vistas `security_invoker`, modo cerrado sin filas, sin fuga de contexto entre transacciones.
+    - **API:** barrido de todas las rutas GET con ids de B, las listas con la red de B y **todas las rutas que modifican** (huella de B igual), creación en la organización propia, límite de `usuarios_redes`.
+    - **Celery:** contexto en cabeceras, tarea con cabeceras de A no toca B, por defecto cerrado, beat en sistema y estado de tareas.
+    - **Martin:** matriz de `forward_auth` y funciones `mvt_red_*` sin mezclar organizaciones.
+    - Almacén y ModelStore cruzados, verificación pública sin datos de otra organización, alias obsoletos.
+    - **Actualización 0014 → head con un documento firmado:** documento idéntico, mismo resultado de `firma.verificar`, nombres repetidos renombrados " (2)", RLS por organización y la vuelta atrás devuelve los nombres originales.
+  - ruff, ruff format, mypy (153 archivos) y pre-commit OK. Frontend: tsc, `npm run lint`, Vitest 62/62 y `npm run build` (Node 24) OK.
+  - **E2E 26/26 sin reintentos** contra uvicorn + Celery + `next start`, con cuentas locales en variables de entorno:
+    - 21 en la corrida completa;
+    - `anadir-red` y `18a`–`18d` de `capas-mapa`, con un sustituto de Caddy + Martin en el mismo origen: un proxy local que hace el `forward_auth` contra `/api/v1/auth/teselas` y sirve las mismas funciones `mvt_red_*`. La imagen de Martin sigue bloqueada aquí. `E2E_MAPA_BASE_LOCAL=1`, cero peticiones fallidas.
+    - Con el proxy local, más lento que Caddy, el login de `capas-mapa` rellenaba el formulario antes de la hidratación. Se corrió con una espera de 3 s en una copia local del spec, sin cambiar el del repositorio.
+    - Cadena de teselas: login 200, organización propia 204/200, organización ajena 403, sin sesión 401, vista global 403.
+  - **`red_activa.inp`:** SHA-256 de las 5 redes igual antes y después.
+  - **"Hecho cuando":** `grep -ri municipio src/ frontend/aquality-web/src` solo devuelve los alias obsoletos documentados (`compat.py`, comentarios de `main.py` y `redes.py`, el alias de configuración, `esquema_legado`) y la clave firmada `target_municipio_id`. El test de aislamiento está en verde.
+  - **Documentos firmados:** en la prueba de migración y en una restauración real de un respaldo anterior a F13 en un servidor nuevo (0014 → 0016), los 42 documentos firmados quedaron idénticos (md5 del volcado igual: SHA-256, identificador visible y verificación pública), los reportes también, todo en la organización 1. La organización 1 ve 42 documentos y 77 nodos; una organización 2 vacía ve 0.
+  - **Rendimiento de `/auditoria` al reabrir** (vigilar de F0.5; cifras ruidosas, sin empeoramiento claro):
+
+    | Medida | F27b | F13 |
+    |---|---|---|
+    | Proyecto | 0,32–0,34 s | 0,31–0,45 s |
+    | Resultado | 0,60–0,61 s | 0,57–0,74 s |
+    | Auditar | ~8 s | ~9 s |
+
+- **No verificado aquí (dicho explícitamente):**
+  - Martin real y el compose de producción completo (imagen de ghcr.io bloqueada por el proxy). Por eso tampoco se probó `restore.sh` completo en Docker ni la actualización de una instalación F27b con Docker; la restauración se probó con `pg_restore` + migración en un PostgreSQL 18 nuevo, y el CI cubre compose, humo y simulacro.
+  - `worker-ml`/PyTorch.
+  - S3 y Azure reales.
+  - El mapa base real de CARTO.
+- **Pendiente para la verificación en el PC:** actualizar la instalación del PC (F27b → F13) y comprobar que los dictámenes firmados verifican por QR igual que antes; ver el mapa con "todas las redes" (teselas `org=`); `humo_produccion.sh` con Martin real.
 
 ### F27b — 6-dic-2026 — `fase/F27b-correcciones-verificacion` — `a199bcc`
 - **Hecho (desde `319dcab` de `fase/F11-repositorio-modelos`, sin otras ramas; un commit por bloque, en el orden pedido):**

@@ -324,6 +324,24 @@ Desde F11 (revisión `0012_repositorio_modelos`, [ADR 0015](../adr/0015-almacen-
 - **Respaldo anterior a F11:** se restaura con `restore.sh` en una instalación F11: repone los volúmenes anteriores (por el contenedor `init`, porque la API los monta en solo lectura) y el `init` los sube al almacén igual que en la actualización.
 - Un respaldo hecho con F11 **no** se restaura en una instalación anterior (revisión de Alembic desconocida).
 
+### 5.10 Organizaciones y Row-Level Security (desde F13)
+
+Desde F13 (revisiones `0015_renombre_red` y `0016_organizaciones_rls`, [ADR 0016](../adr/0016-organizaciones-y-rls.md)) las tablas se llaman `redes`, `red_id` y `auditoria_*`, y cada fila pertenece a una organización. La API y los workers consultan con el rol de PostgreSQL **`aquality_rls`**, que solo ve la organización del usuario. El procedimiento de respaldo **no cambia**: `pg_dump` lleva las tablas, las políticas y la tabla `organizaciones`.
+
+- **El rol es del servidor, no de la base.** `pg_dump` no lo incluye y `pg_restore` no lo crea. Las políticas del respaldo nombran `aquality_rls`, así que en un servidor nuevo `pg_restore` fallaría con `role "aquality_rls" does not exist`. **`restore.sh` lo crea antes de restaurar** (sin contraseña ni login, sin `BYPASSRLS`) y el `init` le vuelve a dar los permisos (`aq_otorgar_rls()`), porque la restauración se hace con `--no-privileges`. Si restaura a mano con `pg_restore`, cree el rol antes:
+
+  ```sql
+  CREATE ROLE aquality_rls NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  GRANT aquality_rls TO <usuario de la aplicación>;
+  ```
+
+  Después corra el `init` (o `python -m scripts.migraciones migrar`), que da los permisos. Sin ese paso la plataforma no ve ningún dato: falla cerrada.
+- **Actualizar una instalación de F27b a F13:** respaldo → código F13 → (opcional) `ORGANIZACION_INICIAL_NOMBRE` en el `.env` con el nombre del prestador → `up -d`. El `init` aplica 0014 → 0016: renombra (`municipios` → `redes`…), crea la organización 1 (`inicial`) y le asigna todo: redes, usuarios, documentos firmados, auditorías, reportes, tareas y la bitácora. Si dos redes tenían el mismo nombre visible (sin distinguir mayúsculas ni espacios), la segunda pasa a "Nombre (2)" y el log del `init` lo dice. Los documentos firmados conservan su SHA-256, su huella, su identificador visible y su verificación por QR. La variable `MUNICIPIOS` del `.env` se sigue leyendo como alias de `REDES`.
+- **Almacén:** los objetos anteriores a F13 se quedan con su clave (`modelos/…`, `auditoria/…`, `reportes/…`) y pertenecen a la organización inicial. Los nuevos van bajo `org/<id>/…`. `revisar-almacen` y el manifiesto los tratan igual.
+- **Respaldo anterior a F13** (F27b o antes) restaurado en una instalación F13: `restore.sh` repone la base y el `init` aplica 0015 y 0016 como en la actualización.
+- **Volver atrás:** las dos revisiones tienen `downgrade` que devuelve los nombres anteriores, los nombres de red originales y las columnas, sin perder filas (`alembic downgrade 0014_gestion_usuarios`). Antes de hacerlo, saque un respaldo. Una instalación con **más de una organización** pierde la separación al volver atrás.
+- **Grafana** lee la base con su propio usuario de solo lectura y ve todas las organizaciones: es del operador de la instalación, no de los clientes.
+
 ---
 
 ## 6. Simulacro mensual (y en CI)
@@ -397,6 +415,13 @@ Probado en F11 con Docker real (imágenes de F27 y de F11 construidas localmente
 
 Limitaciones de ese entorno: el proxy no deja bajar la imagen de Martin (`ghcr.io`), así que Martin corrió como un sustituto que responde 404 y el humo se corrió sin los pasos de teselas (el CI los corre); por el límite de descargas de Docker Hub, Grafana y Uptime Kuma también fueron sustitutos (no se respaldan). La etapa de compilación de la imagen `api` usó `python:3.14-trixie` en lugar de instalar gcc con apt (el proxy bloquea `deb.debian.org`); la imagen final es la misma `python:3.14-slim`.
 
+Probado en F13, a nivel de base (sin el compose de producción: Martin sigue bloqueado aquí):
+- **respaldo anterior a F13:** `pg_dump -Fc` de una base de F27b con datos (4 redes, 77 nodos, 42 documentos firmados, 2 reportes), restaurado en un **servidor PostgreSQL 18 + PostGIS 3.6 nuevo** con los pasos de `restore.sh` (crear el rol y `pg_restore --no-owner --no-privileges --single-transaction`). Después, `python -m scripts.migraciones migrar` aplicó 0014 → 0016. Los 42 firmados quedaron idénticos columna a columna (mismo md5 de las filas, `organizacion_id` aparte), y los reportes igual (identificador visible y SHA-256). Todo quedó en la organización 1. Con el rol `aquality_rls` y la organización 1 se ven los 42 firmados y los 77 nodos; con la organización 2, nada;
+- **respaldo de F13** restaurado en otro servidor nuevo: **sin crear el rol, `pg_restore` falla** (`role "aquality_rls" does not exist`). Con el paso nuevo de `restore.sh` restaura, y el `init` vuelve a dar los permisos (45 políticas, los mismos 42 firmados visibles para la organización 1);
+- `tests/test_f13_organizaciones.py` actualiza una base de F27b con un reporte firmado de 0014 a head: mismo documento, misma verificación pública, nombres repetidos con sufijo y RLS por organización. Después, la vuelta atrás deja el documento y los nombres como estaban.
+
+**No se corrió en F13:** `restore.sh` completo con el compose de producción (el CI lo corre en el PR) ni la actualización de una instalación F27b real con Docker.
+
 **Pendiente:** PostgreSQL gestionado real (Amazon RDS, Azure Flexible Server) con las tablas particionadas; un bucket S3 real de AWS con Object Lock y Azure Blob con la política de inmutabilidad bloqueada (Azurite no la implementa: ADR 0015); un almacén de muchos GB (la exportación y la importación del almacén pasan por la memoria del contenedor `api`); un servidor nuevo con dominio real (sección 5.2); y el job de CI en GitHub, que solo corre en PR o en `main`.
 
 ---
@@ -405,6 +430,7 @@ Limitaciones de ese entorno: el proxy no deja bajar la imagen de Martin (`ghcr.i
 
 | Fecha | Versión | Cambios |
 |---|---|---|
+| 2026-12-06 | F13 | Sección 5.10: rol `aquality_rls` (lo crea `restore.sh` antes de `pg_restore`; el `init` le da los permisos), actualización desde F27b a la organización inicial (`ORGANIZACION_INICIAL_NOMBRE`), nombres de red repetidos, claves del almacén por organización y vuelta atrás. Restauración de un respaldo anterior a F13 y de uno de F13 en servidores nuevos probada a nivel de base (sección 8). |
 | 2026-12-06 | F27b | Grafana 12 en `grafana12_data` (5.6, G1). `restore.sh`: aviso de memoria (`RESTORE_MEMORIA_MIN_MB`) y vista previa que separa lo que se reemplaza, se vacía, recibe objetos o no se toca (5.1). Sección 5.9: arranques del `init` sin releer los volúmenes (`INIT_FORZAR_MIGRACION`), salto directo de F8 (o anterior) a F11 con el mismo `COMPOSE_PROJECT_NAME` en `build` y `up -d`, y `revisar-almacen`. |
 | 2026-12-05 | F11 | Almacén de objetos en el respaldo (`almacen.tar.gz` y `objetos` en el manifiesto) y sección 5.9: bloqueo de los firmados, retención, credenciales, actualización desde F27 y respaldos anteriores. Los números de dictamen y de reporte ya no se reutilizan tras restaurar (identificador visible, avance de secuencias y evento `restaurado_desde`). Actualización desde F27, dos workers sin volumen y restauraciones probadas con Docker (sección 8). |
 | 2026-12-05 | F27 | Sección 5.8: perfiles profesionales, documentos firmados y aval de reglas en el respaldo (datos personales cifrados), dictámenes anteriores sin documento firmable; actualización desde F8 con datos y restauración de un respaldo anterior a F27 probadas a nivel de base y archivos (sección 8). |
