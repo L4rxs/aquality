@@ -43,7 +43,7 @@ from sqlalchemy.orm import Session
 from api.core.errores import ErrorDeDominio
 from api.core.security import verify_password
 from api.services import documentos, perfil_profesional
-from api.services.firma_pdf import TEXTO_RESPONSABILIDAD
+from api.services.firma_pdf import TEXTO_RESPONSABILIDAD, texto_responsabilidad
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +52,19 @@ DECLARACION = (
     "Declaro que revisé este documento, sus datos de entrada, los escenarios y los resultados, y que asumo la "
     "responsabilidad técnica de su contenido. " + TEXTO_RESPONSABILIDAD
 )
+# F27b: el reporte regulatorio firmado dice "reporte", no "dictamen". La declaración de los
+# dictámenes no cambia (los ya firmados guardan la suya y su huella sigue igual).
+DECLARACION_REPORTE = (
+    "Declaro que revisé este documento, sus datos de entrada, los escenarios y los resultados, y que asumo la "
+    "responsabilidad técnica de su contenido. " + texto_responsabilidad("reporte")
+)
+
+
+def declaracion(tipo: str) -> str:
+    """Declaración de responsabilidad que acepta quien firma un documento de ese tipo."""
+    return DECLARACION_REPORTE if tipo == "reporte_regulatorio" else DECLARACION
+
+
 MAX_FALLOS_REAUTENTICACION = 5
 VENTANA_FALLOS_S = 15 * 60
 
@@ -101,7 +114,7 @@ def huella_firma(doc: dict[str, Any], firmante: dict[str, Any], aval: dict[str, 
                 "reglas_version": doc.get("reglas_version"),
                 "aval": aval,
                 "firmante": firmante,
-                "declaracion": DECLARACION,
+                "declaracion": declaracion(doc["tipo"]),
                 "firmado_en": firmado_en.isoformat(),
             }
         ).encode()
@@ -171,7 +184,13 @@ def registrar_pendiente(
 _COLUMNAS_PUBLICAS = (
     "id, tipo, referencia_id, titulo, estado, huella_contenido, reglas_version, firmante, aval_reglas, firma_tipo, "
     "huella_firma, pdf_firmado_sha256, pdf_base_sha256, firmado_en, anulado_en, motivo_anulacion, reemplaza_a, "
-    "reemplazado_por, creado_en, firmante_id"
+    "reemplazado_por, creado_en, firmante_id, declaracion"
+)
+# F27b: /firma muestra el identificador visible (AUD-…, REP-…), no el número secuencial
+_ID_VISIBLE = (
+    "CASE tipo WHEN 'dictamen_auditoria' "
+    "THEN (SELECT ar.id_visible FROM audit_runs ar WHERE ar.id = referencia_id) "
+    "ELSE (SELECT rg.id_visible FROM reportes_generados rg WHERE rg.id = referencia_id) END AS id_visible"
 )
 
 
@@ -188,7 +207,7 @@ def listar(db: Session, estado: str | None = None, tipo: str | None = None, limi
     filas = (
         db.execute(
             text(f"""
-            SELECT {_COLUMNAS_PUBLICAS} FROM documentos_firmados
+            SELECT {_COLUMNAS_PUBLICAS}, {_ID_VISIBLE} FROM documentos_firmados
             WHERE (CAST(:e AS text) IS NULL OR estado = :e) AND (CAST(:t AS text) IS NULL OR tipo = :t)
             ORDER BY creado_en DESC, id DESC LIMIT :l
         """),
@@ -197,7 +216,11 @@ def listar(db: Session, estado: str | None = None, tipo: str | None = None, limi
         .mappings()
         .all()
     )
-    return {"documentos": [_publico(dict(f)) for f in filas], "declaracion": DECLARACION}
+    return {
+        "documentos": [_publico(dict(f)) for f in filas],
+        "declaracion": DECLARACION,
+        "declaraciones": {t: declaracion(t) for t in TIPOS},
+    }
 
 
 def _fila(db: Session, doc_id: int, bloquear: bool = False) -> dict[str, Any]:
@@ -215,7 +238,9 @@ def _fila(db: Session, doc_id: int, bloquear: bool = False) -> dict[str, Any]:
 
 def detalle(db: Session, doc_id: int) -> dict[str, Any]:
     f = _fila(db, doc_id)
-    return _publico({k: f[k] for k in _COLUMNAS_PUBLICAS.replace(" ", "").split(",")})
+    out = _publico({k: f[k] for k in _COLUMNAS_PUBLICAS.replace(" ", "").split(",")})
+    out["id_visible"] = id_visible(db, f["tipo"], f["referencia_id"])
+    return out
 
 
 def de_referencia(db: Session, tipo: str, referencia_id: int) -> dict[str, Any] | None:
@@ -342,7 +367,7 @@ def firmar(db: Session, doc_id: int, usuario_id: int, password: str, acepta_decl
             "firmado_en": firmado_en,
             "huella_firma": hu,
             "url_verificacion": url_verificacion(hu),
-            "declaracion": DECLARACION,
+            "declaracion": declaracion(doc["tipo"]),
         },
         aval,
     )
@@ -366,7 +391,7 @@ def firmar(db: Session, doc_id: int, usuario_id: int, password: str, acepta_decl
             "u": usuario_id,
             "p": perfil["id"],
             "f": _canon(firmante),
-            "d": DECLARACION,
+            "d": declaracion(doc["tipo"]),
             "a": _canon(aval),
             "ft": firma_tipo,
             "h": hu,

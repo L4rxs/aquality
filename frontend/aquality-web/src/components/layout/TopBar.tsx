@@ -63,7 +63,8 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
   // "Accesos" (bloqueos de login, F6) solo se ofrece al admin; el backend lo exige igual
   const { data: usuario } = useUsuarioActual();
   const firma = usuario?.rol_nombre === "admin" || usuario?.rol_nombre === "ingeniero" ? [{ path: "/firma", name: "Firma" }] : [];
-  const modulos = [...MODULES, ...firma, ...(usuario?.rol_nombre === "admin" ? [{ path: "/accesos", name: "Accesos" }] : [])];
+  const admin = usuario?.rol_nombre === "admin" ? [{ path: "/usuarios", name: "Usuarios" }, { path: "/accesos", name: "Accesos" }] : [];
+  const modulos = [...MODULES, ...firma, ...admin];
   const router = useRouter();
   const idAvisoDemo = useId();
 

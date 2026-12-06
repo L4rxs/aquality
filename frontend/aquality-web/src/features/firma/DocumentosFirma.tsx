@@ -70,7 +70,7 @@ function Fila({ doc, declaracion, puedeFirmar }: { doc: Documento; declaracion: 
     <li className="flex flex-col gap-2 border-t border-line pt-2" data-testid={`documento-${doc.id}`}>
       <p className="text-[15px] font-semibold">{doc.titulo}</p>
       <p className="text-[13px]" data-testid="estado-documento">
-        <b>{MARCA[doc.estado]}{ESTADO_DOCUMENTO[doc.estado]}</b> · {TIPO_DOCUMENTO[doc.tipo]} · n.º {doc.id} · {fmtDateTime(doc.creado_en)}
+        <b>{MARCA[doc.estado]}{ESTADO_DOCUMENTO[doc.estado]}</b> · {TIPO_DOCUMENTO[doc.tipo]} · <span className="font-mono" data-testid="id-visible">{doc.id_visible ?? `n.º ${doc.id}`}</span> · {fmtDateTime(doc.creado_en)}
       </p>
       {doc.reglas_version && (
         <p className="text-[13px] text-fg-muted">
@@ -102,7 +102,7 @@ export default function DocumentosFirma({ puedeFirmar }: { puedeFirmar: boolean 
       {isLoading ? <p className="text-[13px] text-fg-muted">Cargando…</p>
         : error ? <p role="alert" className="text-[13px] text-status-alarm">■ {describeApiError(error)}</p>
         : !data?.documentos.length ? <p className="text-[13px] text-fg-muted">No hay documentos firmables todavía.</p>
-        : <ul className="flex flex-col gap-2">{data.documentos.map((d) => <Fila key={d.id} doc={d} declaracion={data.declaracion} puedeFirmar={puedeFirmar} />)}</ul>}
+        : <ul className="flex flex-col gap-2">{data.documentos.map((d) => <Fila key={d.id} doc={d} declaracion={data.declaraciones?.[d.tipo] ?? data.declaracion} puedeFirmar={puedeFirmar} />)}</ul>}
     </section>
   );
 }

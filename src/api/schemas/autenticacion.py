@@ -28,6 +28,7 @@ class UserResponse(BaseModel):
     rol_id: int
     rol_nombre: str
     ultimo_login: datetime | None
+    debe_cambiar_password: bool = False
 
 
 class ChangePasswordRequest(BaseModel):

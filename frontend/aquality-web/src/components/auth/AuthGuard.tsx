@@ -6,8 +6,9 @@ import { Loader2, ServerCrash } from "lucide-react";
 import { apiClient, renovarSesion, RENOVAR_CADA_MS } from "@/lib/api/client";
 import { describeApiError, isUnauthorized } from "@/lib/api/errors";
 import { DEMO_MODE } from "@/lib/demo";
+import CambioPasswordInicial from "./CambioPasswordInicial";
 
-type Estado = "verificando" | "autenticado" | "sin_conexion";
+type Estado = "verificando" | "autenticado" | "cambiar_password" | "sin_conexion";
 
 function irALogin() {
   const next = encodeURIComponent(window.location.pathname + window.location.search);
@@ -35,8 +36,9 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     if (DEMO_MODE) return;
     let vivo = true;
     apiClient
-      .get("/auth/me")
-      .then(() => vivo && setEstado("autenticado"))
+      .get<{ debe_cambiar_password?: boolean }>("/auth/me")
+      // F27b: con la contraseña inicial de un admin, primero se cambia
+      .then((r) => vivo && setEstado(r.data?.debe_cambiar_password ? "cambiar_password" : "autenticado"))
       .catch((err) => {
         if (!vivo) return;
         if (isUnauthorized(err)) {
@@ -78,6 +80,8 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   }, [estado]);
 
   if (estado === "autenticado") return <>{children}</>;
+  if (estado === "cambiar_password")
+    return <CambioPasswordInicial alCambiar={() => { setEstado("verificando"); setIntento((n) => n + 1); }} />;
 
   return (
     <div className="flex h-screen w-screen items-center justify-center bg-surface-base text-fg">

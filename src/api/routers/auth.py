@@ -143,6 +143,7 @@ def login(
             "email": usuario.get("email"),
             "rol_id": usuario["rol_id"],
             "rol_nombre": usuario.get("rol_nombre", "desconocido"),
+            "debe_cambiar_password": bool(usuario.get("debe_cambiar_password")),
         },
     )
 

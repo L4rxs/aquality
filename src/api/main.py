@@ -36,6 +36,7 @@ from api.routers.redes import router as redes_router
 from api.routers.reportes import router as reportes_router  # Fase 6C
 from api.routers.scada_control import router as scada_control_router  # Fase 10.4
 from api.routers.scenarios import router as scenarios_router  # Fase 4A
+from api.routers.usuarios import router as usuarios_router  # F27b
 from api.routers.visitas import router as visitas_router  # F12: planes de visita de campo
 
 # Configurar logs JSON
@@ -96,6 +97,7 @@ app.add_middleware(
         "X-Enlace-Visita",
         "X-Enlace-Visita-Id",
         "X-Enlace-Visita-Nuevo",
+        "X-Debe-Cambiar-Password",  # F27b: contraseña inicial pendiente de cambio
     ],
 )
 
@@ -108,6 +110,7 @@ app.include_router(alertas_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(perfil_profesional_router, prefix="/api/v1")  # F27: perfil profesional
 app.include_router(firmas_router, prefix="/api/v1")  # F27: firma electrónica
+app.include_router(usuarios_router, prefix="/api/v1")  # F27b: gestión de usuarios
 app.include_router(calibration_router, prefix="/api/v1")  # Fase 3A
 app.include_router(scenarios_router, prefix="/api/v1")  # Fase 4A
 app.include_router(balance_router)  # Fase 6A (prefix ya definido en router)

@@ -10,6 +10,7 @@ PATCH /firmas/{id}                   cambia el título de un pendiente; un firma
 POST  /firmas/{id}/anular            anula un firmado con motivo y emite su reemplazo pendiente
 GET   /firmas/reglas/aval            versión vigente del conjunto de reglas, su aval y el historial
 POST  /firmas/reglas/aval            aval de la versión vigente: perfil validado + declaración + contraseña
+POST  /firmas/reglas/aval/{id}/revocar  revoca un aval con motivo (quien lo dio o un admin; F27b)
 
 La verificación pública por QR sigue en GET /auditoria/verificar/{huella}.
 Todo queda en la bitácora, sin datos personales en el detalle.
@@ -45,6 +46,10 @@ class ModificarIn(BaseModel):
 
 
 class AnularIn(BaseModel):
+    motivo: str = Field(..., min_length=5, max_length=1000)
+
+
+class RevocarAvalIn(BaseModel):
     motivo: str = Field(..., min_length=5, max_length=1000)
 
 
@@ -90,7 +95,7 @@ def avalar(
             request=request,
             usuario=current_user,
             exito=False,
-            detalle={"reglas_version": body.reglas_version, "estado_http": e.status},
+            detalle={"reglas_version": body.reglas_version, "estado_http": e.status, "motivo": e.detalle},
         )
         raise
     bitacora.registrar(
@@ -98,6 +103,35 @@ def avalar(
         request=request,
         usuario=current_user,
         detalle={"reglas_version": r["reglas_version"], "aval_id": r["aval"].get("aval_id")},
+    )
+    return r
+
+
+@router.post("/reglas/aval/{aval_id}/revocar", response_model=None)
+def revocar_aval(
+    aval_id: int,
+    body: RevocarAvalIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_FIRMA)),
+) -> dict[str, Any]:
+    """Revoca un aval con motivo (quien lo dio o un admin). Los dictámenes firmados no cambian."""
+    try:
+        r = aval_reglas.revocar(
+            db, aval_id, current_user["id"], rol_de_usuario(current_user["id"]) == "admin", body.motivo
+        )
+    except ErrorDeDominio as e:
+        db.rollback()
+        bitacora.registrar(
+            bitacora.REGLAS_AVAL_REVOCADO,
+            request=request,
+            usuario=current_user,
+            exito=False,
+            detalle={"aval_id": aval_id, "estado_http": e.status, "motivo": e.detalle},
+        )
+        raise
+    bitacora.registrar(
+        bitacora.REGLAS_AVAL_REVOCADO, request=request, usuario=current_user, detalle={"aval_id": aval_id}
     )
     return r
 
@@ -141,7 +175,7 @@ def firmar(
             request=request,
             usuario=current_user,
             exito=False,
-            detalle={"documento_id": doc_id, "estado_http": e.status},
+            detalle={"documento_id": doc_id, "estado_http": e.status, "motivo": e.detalle},
         )
         raise
     bitacora.registrar(

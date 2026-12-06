@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { LineaAval } from "./AvalReglas";
+import { LineaAval, textoHistorial } from "./AvalReglas";
 
 afterEach(cleanup);
 
@@ -27,5 +27,19 @@ describe("LineaAval (F27)", () => {
     const t = screen.getByTestId("estado-aval-reglas").textContent ?? "";
     expect(t).toContain("avalado por Ingeniera Ficticia (matrícula PRUEBA-1-FICT) el 2026-12-05");
     expect(t).not.toContain("sin aval");
+  });
+});
+
+describe("textoHistorial (F27b)", () => {
+  const h = { id: 1, reglas_version: "R-0123456789ab", nombre: "Ingeniera Ficticia", matricula: "PRUEBA-1-FICT", avalado_en: null, vigente: true };
+  it("un aval revocado dice el motivo", () => {
+    expect(textoHistorial({ ...h, revocado_en: "2026-12-06T10:00:00Z", motivo_revocacion: "Revisión del art. 71", avala: false })).toBe(" · revocado: Revisión del art. 71");
+  });
+  it("un aval de un perfil desactivado ya no avala", () => {
+    expect(textoHistorial({ ...h, avala: false, motivo_no_avala: "perfil desactivado" })).toBe(" · ya no avala (perfil desactivado)");
+  });
+  it("vigente o de una versión anterior", () => {
+    expect(textoHistorial({ ...h, avala: true })).toBe(" · vigente");
+    expect(textoHistorial({ ...h, avala: true, vigente: false })).toBe(" · versión anterior");
   });
 });
