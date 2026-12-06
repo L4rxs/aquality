@@ -56,11 +56,7 @@ Reglas del semáforo:
 El logo es el único elemento con azul. Se usa siempre el componente `components/brand/AqualityLogo.tsx`; no se redibuja ni se recolorea.
 
 ### Mapa
-Los valores viven en `MAP_COLORS` (`src/lib/maplibre/styles.ts`), porque MapLibre no lee variables CSS.
-- Tuberías en gris `#7A828B`, con grosor por diámetro (matrices más gruesas). Seleccionada: trazo claro con contorno `steel`.
-- Nodos de consumo por presión: punto gris pequeño (normal, 20 mca o más), triángulo ámbar (de 10 a 20), cuadrado rojo (menos de 10). Un nodo con anomalía activa toma la forma de su severidad.
-- Tanques, bombas, válvulas y captaciones: ficha clara neutra con icono oscuro; no se colorean por presión.
-- Selección: anillo claro. Vista en planta por defecto; el 3D es opcional.
+Los valores viven en `MAP_COLORS` (`src/lib/maplibre/styles.ts`), porque MapLibre no lee variables CSS. El lenguaje completo del mapa está en **Cartografía de la red**, más abajo.
 
 ---
 
@@ -94,14 +90,32 @@ Una sola familia: **Atkinson Hyperlegible Next**, diseñada para legibilidad a d
 - Los paneles de módulo se acoplan a un lado del mapa; no flotan sobre él ni lo tapan.
 - Sin `backdrop-blur` decorativo.
 
+### Elevación y orden de capas
+No hay sombras: la profundidad se lee por superficie (`surface-base` < `surface-card` < `surface-raised`). El orden en el eje z es fijo:
+
+| Nivel | `z-index` | Qué va ahí |
+|---|---|---|
+| Mapa | `z-0` | Lienzo de MapLibre |
+| Superposiciones del mapa | `z-[5]`–`z-10` | Lectura de coordenadas, leyenda, controles del mapa |
+| Paneles acoplados | `z-30` | `ModulePanel` y el inspector |
+| Cromo global | `z-50` | Barra superior y atribución del mapa base (nunca se tapa) |
+| Menús, diálogos, avisos | portal | `components/ui` (por encima de todo) |
+
+Dentro del mapa, los grupos de capas de `lib/maplibre/capas.ts` siguen el orden red → resultados → símbolos: un ■/▲ nunca queda debajo de una tubería o de una zona.
+
 ---
 
 ## Component Affordances
 
 - Estados obligatorios: reposo, hover, foco (anillo de 2 px `steel`), activo, deshabilitado, cargando, error.
-- **Carga**: texto de estado más barra indeterminada fina o skeleton. Sin spinners centrados.
-- **Vacío**: explica qué falta y cuál es el siguiente paso.
-- **Error**: bloque de alarma con ■ y un texto que dice qué pasó y qué hacer.
+
+| Estado | Cómo se ve | Texto |
+|---|---|---|
+| Carga | Texto de estado más barra indeterminada fina o `Skeleton`. Sin spinners centrados. En el mapa, la leyenda y las capas aparecen cuando llegan sus teselas; no se tapa el mapa. | Dice qué se está cargando ("Cargando la red…"). |
+| Vacío | Texto neutro (`fg-muted`), sin ilustración. | Explica qué falta y cuál es el siguiente paso ("Esta red no tiene sectores en [TAGS]"). |
+| Error | Bloque de alarma con ■ (`status-alarm`). | Qué pasó y qué hacer, sin código técnico. |
+| Éxito | Confirmación breve en texto (aviso `sonner` neutro, icono de visto en `fg`). **Sin verde.** | Qué quedó hecho ("Análisis guardado"). |
+| Advertencia | Contorno ámbar con ▲ (`status-warning`). | Qué revisar; no bloquea. |
 - **Indicador con banda normal**: barra con la banda normal en `line-strong` y un puntero; el puntero y la cifra solo toman color si el valor sale de la banda.
 - **Barra superior** (`components/layout/TopBar.tsx`): logo, red activa, módulos como pestañas, chips de alarma, hora. Es el único cromo global.
 - Menús y popovers por portal (componentes de `components/ui`).
@@ -122,7 +136,87 @@ Mínimo y con función. Lo que se mueve es porque cambió de estado.
 
 - Permitido: transición de color del logo, parpadeo por pasos de la alarma sin reconocer, barra de carga indeterminada, vuelo del mapa al ir a un activo.
 - Prohibido: rebote, brillo pulsante, escalado al pasar el cursor, coreografías de entrada, `animate-bounce`, `animate-ping` decorativo.
+- **Cámara del mapa**: `fitBounds`/`flyTo` de 900–1200 ms y `maxZoom` 16–17 al ir a un activo o a una zona. El encuadre espera a que el panel derecho fije los márgenes (`encuadrarTrasMargenes`, `lib/maplibre/capas.ts`), para que lo encuadrado quede centrado en el área visible y no tapado.
+- **Flujo animado**: ver Cartografía. Es la única animación continua permitida y se apaga sola con movimiento reducido o equipo lento.
 - `prefers-reduced-motion`: `MotionProvider` aplica `reducedMotion="user"` a framer-motion y `globals.css` anula animaciones y transiciones CSS.
+
+---
+
+## Visualización de datos (gráficas)
+
+Las gráficas siguen la misma regla que la interfaz: neutras por defecto y color solo en lo anormal.
+
+| Papel | Token | Uso |
+|---|---|---|
+| Serie principal | `fg` | La medida o el escenario actual |
+| Serie secundaria | `data-alt` | La comparación (simulado frente a medido, escenario base) |
+| Banda normal / referencias | `line-strong` | Bandas, rejilla tenue, umbrales normales |
+| Mejora | `steel` | Diferencia favorable en una comparación |
+| Fuera de rango | `status-warning` ▲ / `status-alarm` ■ | Solo los puntos o tramos que salen de la banda, con la forma además del color |
+
+- Máximo dos series neutras por gráfica; si hacen falta más, se divide en gráficas pequeñas.
+- Ejes y rótulos con la letra de la interfaz, 12 px o más, cifras en es-CO con unidad.
+- Leyenda directa sobre la serie cuando cabe; sin degradados ni áreas de color decorativas.
+
+---
+
+## Catálogo de componentes
+
+| Componente | Dónde | Notas |
+|---|---|---|
+| Botón primario / secundario | `components/ui/button.tsx` | Primario claro (`bg-fg text-surface-base`); secundario sobre `surface-raised`. 44 px de alto en acciones. |
+| Menú, selector, diálogo, hoja | `components/ui/*` | Siempre por portal; foco atrapado en diálogos. |
+| Panel de módulo | `components/layout/ModulePanel.tsx` | Acoplado a la izquierda, `z-30`, borde de 1 px hacia el mapa. |
+| Barra superior | `components/layout/TopBar.tsx` | Único cromo global. |
+| Atribución del mapa | `components/layout/AtribucionMapa.tsx` | "© OpenStreetMap © CARTO", 12 px, `z-50`, en toda pantalla con mapa. |
+| Leyenda del mapa | `features/mapa/LeyendaMapa.tsx` | Automática, abajo a la derecha, ≤ 8 líneas (ver Cartografía). |
+| Iconos hidráulicos | `lib/maplibre/iconosHidraulicos.ts`, `components/mapa/IconoHidraulico.tsx` | SDF para el mapa y gemelo SVG para la interfaz: el mismo dibujo en ambos lados. |
+| Indicador con banda | módulos | Banda en `line-strong`, puntero y cifra con color solo fuera de banda. |
+| Logo | `components/brand/AqualityLogo.tsx` | No se redibuja ni se recolorea. |
+
+---
+
+## Cartografía de la red (F24a)
+
+El mapa es una vista de planta de la red, en grises, donde solo lo anormal tiene color. Fuente: teselas MVT propias (`mvt_red_nodos`, `mvt_red_tuberias`), mapa base CARTO Dark Matter con los glifos propios de Atkinson (`public/mapa/glifos`).
+
+### Tuberías
+- Gris `pipe` con **grosor continuo por diámetro** (50 mm → 0,6; 100 → 0,9; 200 → 1,4; 400 → 2,2; 800 → 3,2, multiplicado por la escala del zoom). Sin diámetro en el modelo: trazo fino fijo; no se inventa un diámetro.
+- Cerrada en `[STATUS]`: trazo interrumpido sobre el tubo.
+- Selección: trazo claro con contorno `steel`; hover: `pipeHover`.
+
+### Elementos e iconos
+Ficha clara neutra con icono oscuro, nunca coloreada por presión: unión (punto), tanque, embalse, bomba, hidrante, sensor, medidor y válvulas por tipo (cierre, PRV, PSV, PBV, FCV, TCV, GPV, genérica; cada una con variante cerrada, con el corbatín relleno). El tipo sale del modelo; sin dato, el símbolo genérico.
+
+| Zoom mínimo | Qué aparece |
+|---|---|
+| siempre | Tanques y embalses; troncales (≥ 300 mm por debajo de z11, ≥ 150 mm desde z11) |
+| 13 | Toda la red, uniones, nombres de activos |
+| 14 | Flujo |
+| 15 | Bombas y válvulas de regulación (PRV, PSV, PBV, FCV, GPV y TCV con consigna > 0) |
+| 16 | Etiquetas de enlaces (válvulas de regulación y bombas) |
+| 17 | Válvulas de cierre (TCV con consigna 0) y diámetros |
+| 17,5 | Nombres de uniones |
+
+### Estado (■ / ▲)
+- Nodo bajo el mínimo de presión o sin servicio: ■ rojo; advertencia: ▲ ámbar. Un ■ manda sobre el símbolo del elemento (un hidrante sin presión se ve como ■).
+- Tamaño por zoom con `TAMANO_ESTADO` (0,30 en z10 → 1,0 en z18) y halo `HALO_SIMBOLO` del color del fondo: a zoom bajo no se satura el mapa, pero **nunca se ocultan**. Todas las capas de estado (presión, confianza, hallazgos, calibración, cierre) usan esos dos valores.
+
+### Flujo
+- Raya clara que avanza en el sentido del caudal medio de la última simulación (signo respecto al dibujo de la tubería), desde z14. Tres velocidades: menos de 0,3 m/s; 0,3 a 1; 1 m/s o más (más fases por segundo). Por debajo de 0,01 L/s no se anima.
+- Técnica: 6 fases de `line-dasharray` en capas que comparten geometría; se alterna `line-opacity` (cambiar el dasharray recarga las teselas en MapLibre 5).
+- **Flechas fijas** en lugar de animación con `prefers-reduced-motion` o si el equipo no sostiene 50 fps (dos ventanas seguidas de 2 s). El estado queda en `document.documentElement.dataset.aqFlujo` (`animado`, `flechas-movimiento-reducido`, `flechas-equipo-lento`).
+
+### Sectores y zona de cierre
+- Sectores de `[TAGS]`: contorno discontinuo `fg-subtle`, sin relleno, nombre completo a lo largo del contorno (13 px).
+- Zona de cierre (`/watermain`): con nodos sin servicio, trama diagonal roja con contorno continuo y rótulo "■ Zona de cierre · N sin servicio"; si no, contorno ámbar discontinuo ▲ sin relleno. El encuadre la centra en el área visible.
+
+### Leyenda
+- Automática: explica solo lo que hay en pantalla, con los umbrales reales de la red. Abajo a la derecha, plegable.
+- **Máximo 8 líneas**: las familias (válvulas, flujo, elementos) se pliegan en una entrada desplegable ("Válvulas (7)").
+
+### Atribución
+"© OpenStreetMap © CARTO" visible en toda pantalla con mapa (`AtribucionMapa`, prueba E2E 19d).
 
 ---
 
@@ -146,4 +240,5 @@ Mínimo y con función. Lo que se mueve es porque cambió de estado.
 - Hecho: tokens, tipografía, logo, barra superior, inicio de sesión, hub, mapa y paneles de módulo acoplados (`components/layout/ModulePanel.tsx`).
 - Hecho de forma mecánica en los módulos: colores por token, piso de 12 px, sin mayúsculas espaciadas, sin desenfoque ni sombras de color, letra de la interfaz en las gráficas.
 - Hecho: lo normal ya no lleva verde en ningún módulo ni gráfica (el token `status-normal` se eliminó); en la comparación de escenarios la mejora va en `steel` y el empeoramiento en rojo.
-- Pendiente: rediseñar por dentro cada módulo, colores de gráficas y mapa por token para habilitar el tema claro, series reales en el inspector, flujo en tuberías.
+- Hecho (F24a): cartografía de la red (iconos, grosor por diámetro, flujo, leyenda automática, sectores, zona de cierre) y capas de estado unificadas.
+- Pendiente: rediseñar por dentro cada módulo, colores de gráficas y mapa por token para habilitar el tema claro, series reales en el inspector, estilo del mapa por material, edad o estado, resaltado de rutas.

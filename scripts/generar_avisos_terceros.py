@@ -134,6 +134,13 @@ Ninguna dependencia obliga a abrir el código de Aquality:
 | Flower | (imagen `api`, perfil `monitoreo`) | BSD-3-Clause | |
 | EPANET 2.2 | dentro de WNTR | MIT | Motor hidráulico usado por WNTR. |
 
+- **Recursos incluidos que no son código** (F24a):
+
+| Recurso | Dónde | Licencia | Observación |
+|---|---|---|---|
+| Atkinson Hyperlegible Next y Mono | `next/font` (interfaz) y glifos PBF en `frontend/aquality-web/public/mapa/glifos/` (mapa) | SIL OFL 1.1 | Copyright 2020-2024 The Atkinson Hyperlegible Next / Mono Project Authors. Los glifos son una obra derivada de las fuentes y se distribuyen con `OFL.txt` en la misma carpeta; no se venden por separado. |
+| Mapa base CARTO Dark Matter | servicio externo (`basemaps.cartocdn.com`) | Datos © OpenStreetMap (ODbL); estilo © CARTO | Exige la atribución "© OpenStreetMap © CARTO", visible en todas las pantallas con mapa (prueba E2E 19d). |
+
 Recomendación (no es código): revisión de esta conclusión por un abogado antes de
 la primera venta, junto con la licencia propietaria y el registro del software
 ante la Dirección Nacional de Derecho de Autor (DNDA).

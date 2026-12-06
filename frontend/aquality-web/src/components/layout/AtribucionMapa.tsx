@@ -27,7 +27,7 @@ export default function AtribucionMapa() {
   return (
     <div
       data-testid="atribucion-mapa"
-      className={`absolute right-0 z-50 rounded-tl bg-surface-card/90 px-2 py-0.5 text-[11px] text-fg-muted ${
+      className={`absolute right-0 z-50 rounded-tl bg-surface-card/90 px-2 py-0.5 text-xs text-fg-muted ${
         enMapa ? "bottom-24" : "bottom-0"
       }`}
     >
