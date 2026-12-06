@@ -68,11 +68,13 @@ def codigo_desde_nombre(nombre: str) -> str:
 
 def codigo_unico(db: Session, base: str) -> str:
     """``base`` si está libre; si no, ``base_2``, ``base_3``… sin pasar de 50 caracteres."""
+    # El código es único en toda la plataforma (F13): la RLS solo deja ver las redes de
+    # la organización, así que los ocupados se piden a una función que ve todas.
     existentes = {
         r[0]
         for r in db.execute(
-            text("SELECT codigo FROM municipios WHERE codigo = :b OR codigo LIKE :p"),
-            {"b": base, "p": base[: LARGO_CODIGO - 4] + "%"},
+            text("SELECT aq_codigos_red_ocupados(:p)"),
+            {"p": base[: LARGO_CODIGO - 4]},
         )
     }
     if base not in existentes:
@@ -84,6 +86,24 @@ def codigo_unico(db: Session, base: str) -> str:
         if candidato not in existentes:
             return candidato
         n += 1
+
+
+def nombre_libre(db: Session, nombre: str, excepto: int | None = None) -> None:
+    """409 si otra red de la organización ya usa ese nombre visible (D-F11-4, F13).
+
+    La comparación ignora mayúsculas y espacios en los extremos, como el índice
+    ``uq_redes_organizacion_nombre``. La RLS solo deja ver las redes de la
+    organización, así que dos organizaciones pueden tener una red con el mismo nombre.
+    """
+    otra = db.execute(
+        text(
+            "SELECT id FROM redes WHERE lower(btrim(nombre)) = lower(btrim(:n)) "
+            "AND (CAST(:e AS INTEGER) IS NULL OR id <> :e) LIMIT 1"
+        ),
+        {"n": nombre, "e": excepto},
+    ).scalar()
+    if otra is not None:
+        raise ErrorDeDominio(409, f"Ya hay una red llamada «{nombre.strip()}» en su organización", red_id=int(otra))
 
 
 # ─── Paso 1: informe previo ─────────────────────────────────────────────────
@@ -131,7 +151,7 @@ def crear_importacion(db: Session, contenido: bytes, nombre_archivo: str, usuari
         TAREA_ANALISIS,
         tipo="analisis_importacion",
         referencia_id=0,  # la importación tiene UUID; va en los argumentos
-        municipio_id=None,
+        red_id=None,
         kwargs={"importacion_id": importacion_id},
         antes_de_enviar=vincular,
     )
@@ -270,8 +290,8 @@ def redes_existentes(db: Session) -> list[dict[str, Any]]:
     filas = db.execute(
         text("""
         SELECT m.id, m.codigo, m.nombre, m.activo, m.es_demostracion, m.actualizado_en,
-               (SELECT COUNT(*) FROM nodos n WHERE n.municipio_id = m.id) AS nodos
-          FROM municipios m
+               (SELECT COUNT(*) FROM nodos n WHERE n.red_id = m.id) AS nodos
+          FROM redes m
          ORDER BY m.nombre
     """)
     ).mappings()
@@ -311,7 +331,7 @@ def _red_a_reemplazar(db: Session, datos: ConfirmarImportacion) -> dict[str, Any
     if datos.red_existente_id is None:
         return None
     red = (
-        db.execute(text("SELECT id, codigo, nombre FROM municipios WHERE id = :i"), {"i": datos.red_existente_id})
+        db.execute(text("SELECT id, codigo, nombre FROM redes WHERE id = :i"), {"i": datos.red_existente_id})
         .mappings()
         .first()
     )
@@ -357,6 +377,7 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
         raise ErrorDeDominio(422, str(exc), **exc.extra) from exc
     reemplazo = _red_a_reemplazar(db, datos)
     nombre = datos.nombre.strip()
+    nombre_libre(db, nombre, excepto=int(reemplazo["id"]) if reemplazo else None)
     campos = {
         "nombre": nombre,
         "depto": datos.departamento,
@@ -369,7 +390,7 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
         codigo, red_id = reemplazo["codigo"], int(reemplazo["id"])
         db.execute(
             text("""
-            UPDATE municipios SET nombre = :nombre, departamento = :depto, poblacion = :pob,
+            UPDATE redes SET nombre = :nombre, departamento = :depto, poblacion = :pob,
                    es_demostracion = :demo, crs_origen = :crs, georreferencia = CAST(:georef AS JSONB)
              WHERE id = :id
         """),
@@ -379,7 +400,7 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
         codigo = codigo_unico(db, codigo_desde_nombre(nombre))
         red_id = db.execute(
             text("""
-            INSERT INTO municipios (codigo, nombre, departamento, poblacion, activo,
+            INSERT INTO redes (codigo, nombre, departamento, poblacion, activo,
                                     es_demostracion, crs_origen, georreferencia)
             VALUES (:codigo, :nombre, :depto, :pob, FALSE, :demo, :crs, CAST(:georef AS JSONB))
             RETURNING id
@@ -412,12 +433,12 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
         TAREA_CARGA,
         tipo="upload_red",
         referencia_id=red_id,
-        municipio_id=red_id,
+        red_id=red_id,
         kwargs={
             # F11: el worker toma la versión activa del repositorio de modelos
             "inp_path": None,
-            "municipio_id": red_id,
-            "municipio_codigo": codigo,
+            "red_id": red_id,
+            "red_codigo": codigo,
             "activar_ia": False,
             "usuario_id": usuario.get("id"),
         },
@@ -445,7 +466,7 @@ def editar_red(db: Session, red_id: int, datos: EditarRed) -> dict[str, Any]:
     fila = (
         db.execute(
             text(
-                f"UPDATE municipios SET {asignaciones} WHERE id = :id "  # noqa: S608 - columnas de una lista cerrada
+                f"UPDATE redes SET {asignaciones} WHERE id = :id "  # noqa: S608 - columnas de una lista cerrada
                 "RETURNING id, codigo, nombre, poblacion, departamento, es_demostracion"
             ),
             {**cambios, "id": red_id},
