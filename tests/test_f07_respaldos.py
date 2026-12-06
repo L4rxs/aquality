@@ -405,6 +405,7 @@ class TestRevisarAlmacenF27b:
     """F27b: `revisar-almacen` dice qué hay en el almacén y qué promete la base, sin cambiar nada."""
 
     def test_cuenta_por_prefijo_y_comprueba_los_modelos(self, almacen_aislado, tmp_path, monkeypatch):
+        from api.core import rls
         from api.core.database import engine
         from api.services import almacen as almacen_mod
 
@@ -415,7 +416,10 @@ class TestRevisarAlmacenF27b:
         almacen_mod.almacen().guardar("reportes/x.pdf", b"%PDF reporte")
         r = respaldo.revisar_almacen()
         assert r["por_prefijo"]["reportes"] == {"objetos": 1, "bytes": 12, "bloqueados": 0}
-        assert r["por_prefijo"]["modelos"]["bloqueados"] == r["por_prefijo"]["modelos"]["objetos"] >= 1
+        # Anteriores a F13 bajo modelos/; desde F13 bajo org/<id>/modelos/
+        pre_modelos = str(v.clave_objeto).rsplit("/", 1)[0]
+        assert pre_modelos in ("modelos", f"org/{rls.organizacion_inicial()}/modelos")
+        assert r["por_prefijo"][pre_modelos]["bloqueados"] == r["por_prefijo"][pre_modelos]["objetos"] >= 1
         assert not any(v.clave_objeto in p for p in r["problemas"])  # las versiones están y con su SHA-256
 
         # Un almacén vacío (otro bucket, una restauración incompleta): faltan los modelos y lo dice

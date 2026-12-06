@@ -155,7 +155,7 @@ done
 ok "tarea de auditoría registrada: COMPLETED en 1 intento (F3)"
 
 # ── 5. Reporte semanal ────────────────────────────────────────
-tarea=$("${CURL[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/reportes/semanal?red=$RED" \
+tarea=$("${CURL[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/reportes/semanal?red_codigo=$RED" \
   | json 'd["task_id"]') || falla "no se pudo pedir el reporte"
 estado=""
 for _ in $(seq 1 "$ESPERA_S"); do

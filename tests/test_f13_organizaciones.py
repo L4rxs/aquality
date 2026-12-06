@@ -747,6 +747,9 @@ class TestAlmacen:
             with pytest.raises(ModeloNoEncontrado):
                 store.promover(org_b.red, contenido + b"; A", origen="reemplazo")
         with SessionLocal() as s:
+            # Modo sistema (beat, init): sin organización, lo encuentra por la clave registrada
+            assert rls.organizacion_actual() is None
+            assert ModelStore(s).leer(sha) == contenido
             assert (
                 s.execute(text("SELECT count(*) FROM modelos_version WHERE red_id = :r"), {"r": org_b.red}).scalar()
                 == 1

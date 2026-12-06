@@ -178,10 +178,21 @@ class ModelStore:
         return [_version(f) for f in filas]
 
     def leer(self, sha256: str, organizacion_id: int | None = None) -> bytes:
-        """Contenido de un modelo por su SHA-256 (comprobado), de la organización o anterior a F13."""
+        """Contenido de un modelo por su SHA-256 (comprobado), de la organización o anterior a F13.
+
+        Sin organización en el contexto (modo sistema: tareas programadas, ``init``),
+        usa la clave que registraron sus versiones visibles, que ya dice la organización.
+        """
         org = organizacion_id if organizacion_id is not None else rls.organizacion_actual()
         claves = [clave_modelo(sha256, org)] if org is not None else []
+        if org is None:
+            registradas = self.db.execute(
+                text("SELECT DISTINCT clave_objeto FROM modelos_version WHERE sha256 = :s ORDER BY clave_objeto"),
+                {"s": sha256},
+            ).scalars()
+            claves.extend(str(c).removeprefix("obj:") for c in registradas if c)
         claves.append(clave_modelo(sha256))
+        claves = list(dict.fromkeys(claves))
         datos: bytes | None = None
         for clave in claves:
             try:

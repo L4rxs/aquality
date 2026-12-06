@@ -324,7 +324,9 @@ def revisar_almacen() -> dict:
     claves = set()
     for clave in a.listar(""):
         claves.add(clave)
-        pre = clave.split("/", 1)[0]
+        partes = clave.split("/")
+        # F13: lo nuevo va bajo org/<id>/<tipo>/…; se agrupa por organización y tipo
+        pre = "/".join(partes[:3]) if partes[0] == "org" and len(partes) > 3 else partes[0]
         d = prefijos.setdefault(pre, {"objetos": 0, "bytes": 0, "bloqueados": 0})
         d["objetos"] += 1
         d["bytes"] += len(a.leer(clave))
