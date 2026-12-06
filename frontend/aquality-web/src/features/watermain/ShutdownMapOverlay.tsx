@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { FUENTES_MAPA, MAP_COLORS } from "@/lib/maplibre/styles";
-import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
+import { encuadrarTrasMargenes, useCapaGeoJSON, verticesDe, type CapaEnGrupo } from "@/lib/maplibre/capas";
 import { PREFIJO_ICONO } from "@/lib/maplibre/iconosHidraulicos";
 import { useCapaSectores } from "@/features/mapa/hooks/useCapaSectores";
 import type { ResultadoCierre } from "@/hooks/useShutdownAnalysis";
@@ -203,6 +203,18 @@ export default function ShutdownMapOverlay({ selectedPipeId, resultado, tuberias
   }, [selectedPipeId, resultado, tuberiasGeoJSON]);
 
   useCapaGeoJSON(mapInstance, { fuente: SRC, datos, capas: CAPAS });
+
+  // F24a: con el resultado, la zona de cierre queda centrada en el área visible
+  // (el padding del mapa ya descuenta el panel del módulo y el inspector)
+  const zonaCierre = resultado?.zona_cierre?.geometria ?? null;
+  useEffect(() => {
+    if (!mapInstance || !zonaCierre) return;
+    return encuadrarTrasMargenes(mapInstance, verticesDe(zonaCierre as GeoJSON.Geometry), {
+      padding: 60,
+      maxZoom: 16,
+      duration: 900,
+    });
+  }, [mapInstance, zonaCierre]);
 
   const redCompleta = useMemo<GeoJSON.FeatureCollection | null>(
     () =>

@@ -300,3 +300,33 @@ export function encuadrar(
     { padding, maxZoom, duration }
   );
 }
+
+/**
+ * Tiempo que tardan los paneles en ceder su ancho al mapa (`padding` animado
+ * en 300 ms). Un `easeTo` de padding corta cualquier encuadre en curso, así
+ * que el encuadre que sigue a abrir un panel espera a que termine (F24a).
+ */
+export const ESPERA_MARGENES_MS = 350;
+
+/** `encuadrar` cuando los paneles ya cedieron su ancho; devuelve la cancelación. */
+export function encuadrarTrasMargenes(
+  map: maplibregl.Map,
+  puntos: Array<[number, number]>,
+  opciones: Parameters<typeof encuadrar>[2] = {}
+): () => void {
+  const t = setTimeout(() => encuadrar(map, puntos, opciones), ESPERA_MARGENES_MS);
+  return () => clearTimeout(t);
+}
+
+/** Todos los vértices [lon, lat] de una geometría GeoJSON. */
+export function verticesDe(geom: GeoJSON.Geometry | null | undefined): Array<[number, number]> {
+  if (!geom) return [];
+  if (geom.type === "GeometryCollection") return geom.geometries.flatMap(verticesDe);
+  const out: Array<[number, number]> = [];
+  const recorrer = (c: unknown): void => {
+    if (Array.isArray(c) && typeof c[0] === "number") out.push([c[0] as number, c[1] as number]);
+    else if (Array.isArray(c)) c.forEach(recorrer);
+  };
+  recorrer(geom.coordinates);
+  return out;
+}
