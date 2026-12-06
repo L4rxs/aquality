@@ -16,7 +16,10 @@ import { useAnomaliesLayer } from "./hooks/useAnomaliesLayer";
 import { useUmbralesPresion } from "@/hooks/useUmbralesPresion";
 import { useEstadoPresion } from "@/hooks/useEstadoPresion";
 import { useUsuarioActual } from "@/hooks/useUsuarioActual";
-import { generateMapIcons } from "@/lib/maplibre/iconGenerator";
+import { registrarIconosHidraulicos } from "@/lib/maplibre/iconosHidraulicos";
+import { ESTILO_OSCURO_URL, ESTILO_SATELITE, transformarEstilo } from "@/lib/maplibre/estiloBase";
+import { useFlujoAnimado } from "./hooks/useFlujoAnimado";
+import LeyendaMapa from "./LeyendaMapa";
 import { agregarCapa, capasListas, EVENTO_RED_LISTA, prepararEstilo, registrarNumerosBajoDemanda } from "@/lib/maplibre/capas";
 import {
   nodosSourceSpec,
@@ -30,23 +33,39 @@ import {
   nodosJunctionLayerSpec,
   nodosSymbolLayerSpec,
   nodosIconLayerSpec,
+  tuberiasCerradasLayerSpec,
+  capasFlujo,
+  flujoFlechasLayerSpec,
+  valvulasLayerSpec,
+  bombasFichaLayerSpec,
+  bombasIconoLayerSpec,
+  etiquetasActivosLayerSpec,
+  etiquetasEnlacesLayerSpec,
+  etiquetasUnionesLayerSpec,
+  filtroDe,
 } from "@/lib/maplibre/styles";
+
+/** Capas que dependen de la visibilidad de las tuberías (F24a: flujo, válvulas, bombas y sus etiquetas). */
+const CAPAS_TUBERIAS = [
+  "tuberias-casing-layer",
+  "tuberias-core-layer",
+  "tuberias-cerradas-layer",
+  "valvulas-layer",
+  "bombas-ficha-layer",
+  "bombas-icono-layer",
+  "etiquetas-enlaces",
+];
+/** Capas que dependen de la visibilidad de los nodos. */
+const CAPAS_NODOS = [
+  "nodos-halo-layer",
+  "nodos-junction-layer",
+  "nodos-symbol-layer",
+  "nodos-icon-layer",
+  "etiquetas-activos",
+  "etiquetas-uniones",
+];
 import MapControls from "./MapControls";
 import { AqualityMark } from "@/components/brand/AqualityLogo";
-
-const ESTILO_OSCURO = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
-const ESTILO_SATELITE: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {
-    "esri-satellite": {
-      type: "raster",
-      tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
-      tileSize: 256,
-      attribution: "Tiles &copy; Esri",
-    },
-  },
-  layers: [{ id: "satellite-layer", type: "raster", source: "esri-satellite", minzoom: 0, maxzoom: 22 }],
-};
 
 /** Organización del usuario (F13), para las teselas sin red elegida; la fija el componente. */
 let organizacionDelMapa: number | null = null;
@@ -88,6 +107,8 @@ export default function HydraulicMap() {
   const { umbrales } = useUmbralesPresion(selectedNetworkId ?? 1);
   const { data: estadoPresion } = useEstadoPresion(selectedNetworkId);
   useAnomaliesLayer(mapInstance, anomalias, umbrales, estadoPresion);
+  // F24a: flujo animado de la última simulación (con movimiento reducido, flechas fijas)
+  useFlujoAnimado(mapInstance, activeLayers.includes("tuberias"));
 
   useEffect(() => {
     if (!mapContainerRef.current) return;
@@ -97,7 +118,7 @@ export default function HydraulicMap() {
 
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
-      style: ESTILO_OSCURO,
+      // F24a: el estilo se pone abajo con `transformarEstilo` (glifos propios)
       center: activeNetworkConfig?.center || [-75.7924, 8.8842],
       zoom: activeNetworkConfig?.zoom || 15.0,
       maxZoom: 16.0,
@@ -115,6 +136,7 @@ export default function HydraulicMap() {
     // cada pantalla: se insertan en la ranura "red" (ver lib/maplibre/capas.ts).
     // Se agregan una sola vez por estilo: en `style.load` (inicial y tras cambiar
     // el mapa base), nunca en cada `styledata`.
+    map.setStyle(ESTILO_OSCURO_URL, { transformStyle: transformarEstilo });
     registrarNumerosBajoDemanda(map);
     // Referencia para los E2E de capas (e2e/capas-mapa.spec.ts): permite leer el
     // orden de las capas y sus fuentes. No da acceso a nada que el navegador no
@@ -124,9 +146,9 @@ export default function HydraulicMap() {
     const agregarRed = async () => {
       const esta = ++cargaEstilo;
       prepararEstilo(map); // ranuras y formas ■/▲, síncrono
-      // Íconos de los activos singulares (Lucide → SVG, asíncrono) y URL de Martin
-      // del despliegue (/config.json, leída una vez por página).
-      const [, { martinUrl }] = await Promise.all([generateMapIcons(map), cargarConfigEjecucion()]);
+      registrarIconosHidraulicos(map); // iconografía hidráulica (F24a), síncrona
+      // URL de Martin del despliegue (/config.json, leída una vez por página).
+      const { martinUrl } = await cargarConfigEjecucion();
       // Otro `style.load` llegó mientras se esperaba: ese se encarga.
       if (esta !== cargaEstilo || !capasListas(map) || map.getSource("nodos")) return;
 
@@ -152,9 +174,15 @@ export default function HydraulicMap() {
         agregarCapa(map, filterToApply ? { ...layerSpec, filter: filterToApply } : layerSpec, "red");
       };
 
-      // Orden dentro del grupo "red": tuberías, halo, uniones, activos
+      // Orden dentro del grupo "red": tuberías, flujo, válvulas y bombas, halo, uniones, activos, etiquetas
       addLayerWithFilter(tuberiasCasingLayerSpec);
       addLayerWithFilter(tuberiasCoreLayerSpec);
+      addLayerWithFilter(tuberiasCerradasLayerSpec, filtroDe(tuberiasCerradasLayerSpec));
+      for (const capa of capasFlujo) addLayerWithFilter(capa, filtroDe(capa));
+      addLayerWithFilter(flujoFlechasLayerSpec, filtroDe(flujoFlechasLayerSpec));
+      addLayerWithFilter(valvulasLayerSpec, filtroDe(valvulasLayerSpec));
+      addLayerWithFilter(bombasFichaLayerSpec, filtroDe(bombasFichaLayerSpec));
+      addLayerWithFilter(bombasIconoLayerSpec, filtroDe(bombasIconoLayerSpec));
       addLayerWithFilter(nodosHaloLayerSpec);
       addLayerWithFilter(nodosJunctionLayerSpec, [
         "==", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
@@ -165,6 +193,9 @@ export default function HydraulicMap() {
       addLayerWithFilter(nodosIconLayerSpec, [
         "!=", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
       ]);
+      addLayerWithFilter(etiquetasActivosLayerSpec, filtroDe(etiquetasActivosLayerSpec));
+      addLayerWithFilter(etiquetasEnlacesLayerSpec, filtroDe(etiquetasEnlacesLayerSpec));
+      addLayerWithFilter(etiquetasUnionesLayerSpec, filtroDe(etiquetasUnionesLayerSpec));
 
       // Restaurar estado de visibilidad actual
       const currentActiveLayers = useMapStore.getState().activeLayers;
@@ -173,8 +204,8 @@ export default function HydraulicMap() {
           if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", isVisible ? "visible" : "none");
         });
       };
-      toggleLayers(["nodos-halo-layer", "nodos-junction-layer", "nodos-symbol-layer", "nodos-icon-layer"], currentActiveLayers.includes("nodos"));
-      toggleLayers(["tuberias-casing-layer", "tuberias-core-layer", "tuberias-inner-layer"], currentActiveLayers.includes("tuberias"));
+      toggleLayers(CAPAS_NODOS, currentActiveLayers.includes("nodos"));
+      toggleLayers(CAPAS_TUBERIAS, currentActiveLayers.includes("tuberias"));
 
       map.fire(EVENTO_RED_LISTA);
       setLayersLoaded(true);
@@ -295,8 +326,8 @@ export default function HydraulicMap() {
       });
     };
 
-    toggleLayers(["nodos-halo-layer", "nodos-junction-layer", "nodos-symbol-layer", "nodos-icon-layer"], showNodos);
-    toggleLayers(["tuberias-casing-layer", "tuberias-core-layer", "tuberias-inner-layer"], showTuberias);
+    toggleLayers(CAPAS_NODOS, showNodos);
+    toggleLayers(CAPAS_TUBERIAS, showTuberias);
   }, [activeLayers, mapInstance]);
 
   // Paso 0A de F27: al cambiar de red o al reimportarla (versión nueva), las
@@ -373,7 +404,12 @@ export default function HydraulicMap() {
       // Aplicar a capas
       applyNetworkFilter("tuberias-casing-layer");
       applyNetworkFilter("tuberias-core-layer");
-      applyNetworkFilter("tuberias-inner-layer");
+      // F24a: capas de la cartografía con su filtro propio
+      for (const capa of [tuberiasCerradasLayerSpec, ...capasFlujo, flujoFlechasLayerSpec, valvulasLayerSpec,
+        bombasFichaLayerSpec, bombasIconoLayerSpec, etiquetasActivosLayerSpec, etiquetasEnlacesLayerSpec,
+        etiquetasUnionesLayerSpec]) {
+        applyNetworkFilter(capa.id, filtroDe(capa));
+      }
       applyNetworkFilter("nodos-halo-layer");
       applyNetworkFilter("nodos-junction-layer", [
         "==", ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]], "junction"
@@ -413,13 +449,17 @@ export default function HydraulicMap() {
     if (!mapInstance || mapaBaseAplicado.current === baseMap) return;
     mapaBaseAplicado.current = baseMap;
     setLayersLoaded(false);
-    mapInstance.setStyle(baseMap === "satellite" ? ESTILO_SATELITE : ESTILO_OSCURO, { diff: false });
+    mapInstance.setStyle(baseMap === "satellite" ? ESTILO_SATELITE : ESTILO_OSCURO_URL, {
+      diff: false,
+      transformStyle: transformarEstilo,
+    });
   }, [baseMap, mapInstance]);
 
   return (
     <div className="w-full h-full relative">
       <div ref={mapContainerRef} className="w-full h-full" />
       <MapControls />
+      <LeyendaMapa map={layersLoaded ? mapInstance : null} umbrales={umbrales} />
 
       {/* ── PANTALLA DE CARGA DEL GEMELO DIGITAL ── */}
       <AnimatePresence>

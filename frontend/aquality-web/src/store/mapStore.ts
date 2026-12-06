@@ -72,7 +72,7 @@ export const useMapStore = create<MapState>()(
     (set, get) => ({
       selectedElement: null,
       hoveredElement: null,
-      activeLayers: ["nodos", "tuberias"],
+      activeLayers: ["nodos", "tuberias", "sectores"],
       baseMap: "dark",
       selectedNetworkId: null,
       confianzaNiveles: [0, 1, 2, 3],

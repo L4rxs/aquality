@@ -97,6 +97,30 @@ export function registrarFormas(map: maplibregl.Map): void {
   }
 }
 
+/** Trama diagonal de alarma para rellenar zonas (F24a): deja ver la red debajo. */
+export function registrarTramas(map: maplibregl.Map): void {
+  if (map.hasImage("aq-trama-alarma")) return;
+  const t = 16;
+  const lienzo = document.createElement("canvas");
+  lienzo.width = t;
+  lienzo.height = t;
+  const ctx = lienzo.getContext("2d");
+  if (!ctx) return;
+  ctx.strokeStyle = MAP_COLORS.alarm;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  // Diagonal continua entre baldosas: la línea principal y sus dos esquinas
+  ctx.moveTo(0, t);
+  ctx.lineTo(t, 0);
+  ctx.moveTo(-t / 2, t / 2);
+  ctx.lineTo(t / 2, -t / 2);
+  ctx.moveTo(t / 2, t * 1.5);
+  ctx.lineTo(t * 1.5, t / 2);
+  ctx.stroke();
+  const datos = ctx.getImageData(0, 0, t, t);
+  map.addImage("aq-trama-alarma", { width: t, height: t, data: new Uint8Array(datos.data.buffer) }, { pixelRatio: 2 });
+}
+
 /** Prefijo de los íconos numerados (`aq-num-7`): el número del punto del plan. */
 export const PREFIJO_NUMERO = "aq-num-";
 const TAM_NUMERO = 52;
@@ -157,6 +181,7 @@ export function capasListas(map: maplibregl.Map): boolean {
  */
 export function prepararEstilo(map: maplibregl.Map): void {
   registrarFormas(map);
+  registrarTramas(map);
   for (const grupo of ORDEN_RANURAS) {
     const id = RANURAS[grupo];
     if (!map.getLayer(id)) {

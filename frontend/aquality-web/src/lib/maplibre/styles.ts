@@ -3,6 +3,7 @@ import maplibregl from "maplibre-gl";
 
 import { urlAbsoluta } from "@/lib/config/runtime";
 import { DEMO_MODE } from "@/lib/demo";
+import { PREFIJO_ICONO } from "@/lib/maplibre/iconosHidraulicos";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FUENTES DE DATOS (MVT)
@@ -142,13 +143,27 @@ export function estadoDePresion(valor: number | null | undefined, u: UmbralesPre
   return "normal";
 }
 
-/** Color por estado de presión. */
-export const colorPorEstado = (u: UmbralesPresion): Expr =>
-  ["match", estadoPresion(u), "alarma", MAP_COLORS.alarm, "advertencia", MAP_COLORS.warning, MAP_COLORS.nodeNormal];
+/** Elemento con símbolo propio de la unión (F24a: hidrante, sensor o medidor de `[TAGS]`); "" si no tiene. */
+const elemento: Expr = ["coalesce", ["get", "elemento"], ""];
+const esElemento: Expr = ["!=", elemento, ""];
 
-/** Forma por estado de presión: cuadrado (alarma), triángulo (advertencia), punto (normal). */
+/** Símbolo de una unión en estado normal: punto, o el de su elemento (F24a). */
+const simboloNormal: Expr = [
+  "match", elemento,
+  "hidrante", `${PREFIJO_ICONO}hidrante`,
+  "sensor", `${PREFIJO_ICONO}sensor`,
+  "medidor", `${PREFIJO_ICONO}medidor`,
+  "dot-sdf",
+];
+
+/** Color por estado de presión. Los elementos (hidrante, sensor…) van en el gris claro de los activos. */
+export const colorPorEstado = (u: UmbralesPresion): Expr =>
+  ["match", estadoPresion(u), "alarma", MAP_COLORS.alarm, "advertencia", MAP_COLORS.warning,
+    ["case", esElemento, MAP_COLORS.asset, MAP_COLORS.nodeNormal]];
+
+/** Forma por estado de presión: cuadrado (alarma), triángulo (advertencia), punto o símbolo del elemento (normal). */
 export const formaPorEstado = (u: UmbralesPresion): Expr =>
-  ["match", estadoPresion(u), "alarma", "square-sdf", "advertencia", "triangle-sdf", "dot-sdf"];
+  ["match", estadoPresion(u), "alarma", "square-sdf", "advertencia", "triangle-sdf", simboloNormal];
 
 /** Los anormales se dibujan encima de los normales. */
 export const ordenPorEstado = (u: UmbralesPresion): Expr =>
@@ -157,23 +172,37 @@ export const ordenPorEstado = (u: UmbralesPresion): Expr =>
 /** Tamaño del símbolo de nodo: los normales son discretos, los anormales destacan. */
 export const tamanoNodo = (u: UmbralesPresion): Expr => {
   const normal: Expr = ["==", estadoPresion(u), "normal"];
+  // El estado anormal manda sobre el símbolo del elemento (doble codificación ■/▲)
   return [
     "interpolate", ["linear"], ["zoom"],
-    10, ["case", normal, 0.22, 0.5],
-    14, ["case", normal, 0.36, 0.78],
-    18, ["case", normal, 0.6, 1.15],
+    10, ["case", ["all", normal, esElemento], 0.45, normal, 0.22, 0.5],
+    14, ["case", ["all", normal, esElemento], 0.7, normal, 0.36, 0.78],
+    18, ["case", ["all", normal, esElemento], 1.05, normal, 0.6, 1.15],
   ];
 };
 
-const diametro: Expr = ["coalesce", ["to-number", ["get", "diametro_mm"]], 100];
+const diametroDato: Expr = ["to-number", ["get", "diametro_mm"], 0];
+const tieneDiametro: Expr = [">", diametroDato, 0];
 
-/** Grosor de tubería según diámetro: las matrices se leen antes que la distribución. */
+/** Ancho (px) por diámetro a un zoom: continuo, las matrices se leen antes que la distribución. */
+const anchoPorDiametro = (k: number, extra: number): Expr => [
+  "case",
+  tieneDiametro,
+  ["+", extra, ["*", k, ["interpolate", ["linear"], diametroDato, 50, 0.6, 100, 0.9, 200, 1.4, 400, 2.2, 800, 3.2]]],
+  // Sin diámetro en el modelo: trazo fino fijo (no se inventa un diámetro)
+  ["+", extra, ["*", k, 0.5]],
+];
+
+/** Grosor de tubería según diámetro y zoom (F24a: continuo en lugar de tres clases). */
 const grosorTuberia = (extra: number): Expr =>
-  [
-    "interpolate", ["linear"], ["zoom"],
-    10, ["+", extra * 0.5, ["case", [">=", diametro, 250], 2.2, [">=", diametro, 150], 1.4, 0.8]],
-    16, ["+", extra, ["case", [">=", diametro, 250], 6.5, [">=", diametro, 150], 4.2, 2.6]],
-  ];
+  ["interpolate", ["linear"], ["zoom"], 10, anchoPorDiametro(0.8, extra * 0.5), 16, anchoPorDiametro(2.5, extra)];
+
+/** Ancho de la raya del flujo: una fracción del tubo, nunca menor de 1 px. */
+const grosorFlujo: Expr = [
+  "interpolate", ["linear"], ["zoom"],
+  13, ["max", 1, ["*", 0.45, anchoPorDiametro(1.6, 0)]],
+  16, ["max", 1, ["*", 0.45, anchoPorDiametro(2.5, 0)]],
+];
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. TUBERÍAS: CONTORNO (zona de clic amplia y resalte de selección)
@@ -283,6 +312,9 @@ export const nodosJunctionLayerSpec: maplibregl.LayerSpecification = {
   },
   paint: {
     "icon-color": colorPorEstado(SIN_UMBRALES),
+    // Halo del color del fondo: el símbolo se lee encima de la tubería
+    "icon-halo-color": MAP_COLORS.base,
+    "icon-halo-width": 1,
     "icon-opacity": 1,
   },
 };
@@ -328,17 +360,295 @@ export const nodosIconLayerSpec: maplibregl.LayerSpecification = {
     "icon-image": [
       "match",
       ["downcase", ["coalesce", ["get", "tipo"], ["get", "type"], "junction"]],
-      "reservoir", "icon-reservoir",
-      "tank", "icon-tank",
-      "pump", "icon-pump",
-      "valve", "icon-valve",
-      "icon-junction",
+      "reservoir", `${PREFIJO_ICONO}embalse`,
+      "tank", `${PREFIJO_ICONO}tanque`,
+      `${PREFIJO_ICONO}union`,
     ],
     "icon-size": tamanoActivo,
     "icon-allow-overlap": true,
     "icon-ignore-placement": false,
   },
   paint: {
+    // Ícono SDF en tinta oscura sobre la ficha clara (DESIGN.md)
+    "icon-color": MAP_COLORS.base,
     "icon-opacity": 1.0,
   },
 };
+
+// ═════════════════════════════════════════════════════════════════════════════
+// F24a — CARTOGRAFÍA DE LA RED
+// Todas las capas salen de las MISMAS fuentes de teselas ("tuberias" y "nodos"):
+// el flujo animado, los símbolos y las etiquetas no duplican fuentes ni cargan
+// GeoJSON de la red (memoria acotada en redes grandes, D-F11-5).
+// ═════════════════════════════════════════════════════════════════════════════
+
+/** Tipografías del mapa (glifos propios en /mapa/glifos, ver lib/maplibre/estiloBase.ts). */
+export const FUENTES_MAPA = {
+  texto: ["AtkinsonNext-Regular"],
+  negrita: ["AtkinsonNext-Bold"],
+  // DESIGN.md: monoespaciada solo para identificadores de activos
+  id: ["AtkinsonMono-Regular"],
+} as const;
+
+const tipoEnlace: Expr = ["coalesce", ["get", "tipo"], "pipe"];
+const caudal: Expr = ["to-number", ["get", "caudal_lps"], 0];
+const velocidad: Expr = ["to-number", ["get", "velocidad_ms"], 0];
+
+/** Imagen de la válvula según tipo y consigna, con la variante rellena si está cerrada. */
+const imagenValvula: Expr = [
+  "concat",
+  PREFIJO_ICONO,
+  [
+    "match", ["upcase", ["coalesce", ["get", "tipo_valvula"], ""]],
+    "PRV", "valvula-prv",
+    "PSV", "valvula-psv",
+    "PBV", "valvula-pbv",
+    "FCV", "valvula-fcv",
+    "GPV", "valvula-gpv",
+    // TCV con consigna 0 = compuerta abierta: válvula de aislamiento (ver iconoValvula)
+    "TCV", ["case", [">", ["to-number", ["get", "consigna"], 0], 0], "valvula-tcv", "valvula-cierre"],
+    "valvula-generica",
+  ],
+  ["case", ["==", ["get", "estado_inicial"], "cerrada"], "-cerrada", ""],
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 7. TUBERÍAS CERRADAS ([STATUS] CLOSED): trazo interrumpido sobre el tubo
+// ─────────────────────────────────────────────────────────────────────────────
+export const tuberiasCerradasLayerSpec: maplibregl.LayerSpecification = {
+  id: "tuberias-cerradas-layer",
+  type: "line",
+  source: "tuberias",
+  "source-layer": "mvt_tuberias",
+  filter: ["all", ["==", tipoEnlace, "pipe"], ["==", ["get", "estado_inicial"], "cerrada"]],
+  paint: { "line-color": MAP_COLORS.base, "line-width": grosorTuberia(0.5), "line-dasharray": [1.2, 1.2] },
+  layout: { "line-cap": "butt" },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 8. FLUJO ANIMADO: raya clara que avanza en el sentido del caudal medio de la
+// última simulación. Seis familias sobre la misma fuente (sentido × velocidad),
+// cada una con una capa por fase de la raya (`FASES_RAYA`). La animación solo
+// alterna `line-opacity` (una constante): en MapLibre 5 cambiar
+// `line-dasharray` reprocesa todas las teselas de la fuente en el worker, así
+// que la raya nunca se cambia. Las capas de una familia comparten filtro y
+// layout, y MapLibre las agrupa en un solo bucket: la geometría no se duplica.
+// Con movimiento reducido se ocultan y se muestran flechas fijas.
+// ─────────────────────────────────────────────────────────────────────────────
+export const CLASES_VELOCIDAD = [
+  { clase: 1, desde: 0, hasta: 0.3, etiqueta: "menos de 0,3 m/s" },
+  { clase: 2, desde: 0.3, hasta: 1, etiqueta: "0,3 a 1 m/s" },
+  { clase: 3, desde: 1, hasta: Infinity, etiqueta: "1 m/s o más" },
+] as const;
+
+/** Caudal por debajo del cual no se anima (L/s): tubo prácticamente quieto. */
+export const CAUDAL_MINIMO_FLUJO = 0.01;
+
+export const ZOOM_MINIMO_FLUJO = 14;
+
+/**
+ * Raya de 3 y hueco de 3 (en anchos de línea) desplazada 0..5 unidades en el
+ * sentido de dibujo del tubo. Recorrer las fases hacia arriba hace avanzar la
+ * raya con el dibujo (caudal positivo); hacia abajo, contra él (negativo).
+ */
+export const FASES_RAYA: number[][] = [
+  [3, 3],
+  [0, 1, 3, 2],
+  [0, 2, 3, 1],
+  [0, 3, 3, 0],
+  [1, 3, 2, 0],
+  [2, 3, 1, 0],
+];
+
+export type SentidoFlujo = "pos" | "neg";
+
+export const OPACIDAD_FLUJO = 0.9;
+
+export function idFlujo(sentido: SentidoFlujo, clase: number, fase: number): string {
+  return `flujo-${sentido}-${clase}-f${fase}`;
+}
+
+export const capasFlujo: maplibregl.LayerSpecification[] = (["pos", "neg"] as const).flatMap((sentido) =>
+  CLASES_VELOCIDAD.flatMap(({ clase, desde, hasta }) =>
+    FASES_RAYA.map((raya, fase) => ({
+      id: idFlujo(sentido, clase, fase),
+      type: "line" as const,
+      source: "tuberias",
+      "source-layer": "mvt_tuberias",
+      minzoom: ZOOM_MINIMO_FLUJO,
+      filter: [
+        "all",
+        ["!=", tipoEnlace, "valve"],
+        sentido === "pos" ? [">", caudal, CAUDAL_MINIMO_FLUJO] : ["<", caudal, -CAUDAL_MINIMO_FLUJO],
+        [">=", velocidad, desde],
+        ...(Number.isFinite(hasta) ? [["<", velocidad, hasta]] : []),
+      ] as Expr,
+      paint: {
+        "line-color": MAP_COLORS.pipeHover,
+        "line-width": grosorFlujo,
+        "line-opacity": fase === 0 ? OPACIDAD_FLUJO : 0,
+        "line-opacity-transition": { duration: 0, delay: 0 },
+        "line-dasharray": raya,
+      },
+      layout: { "line-cap": "butt", "line-join": "round" },
+    }))
+  )
+);
+
+export const flujoFlechasLayerSpec: maplibregl.LayerSpecification = {
+  id: "flujo-flechas",
+  type: "symbol",
+  source: "tuberias",
+  "source-layer": "mvt_tuberias",
+  minzoom: 15,
+  filter: ["all", ["!=", tipoEnlace, "valve"], [">", ["abs", caudal], CAUDAL_MINIMO_FLUJO]],
+  layout: {
+    visibility: "none",
+    "symbol-placement": "line",
+    "symbol-spacing": 110,
+    "icon-image": `${PREFIJO_ICONO}flecha`,
+    "icon-size": ["interpolate", ["linear"], ["zoom"], 15, 0.42, 18, 0.62],
+    "icon-rotate": ["case", ["<", caudal, 0], 180, 0],
+    "icon-rotation-alignment": "map",
+    "icon-allow-overlap": true,
+  },
+  paint: { "icon-color": MAP_COLORS.pipeHover, "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1 },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 9. VÁLVULAS Y BOMBAS sobre su enlace (centro del enlace, alineadas con él)
+// ─────────────────────────────────────────────────────────────────────────────
+export const valvulasLayerSpec: maplibregl.LayerSpecification = {
+  id: "valvulas-layer",
+  type: "symbol",
+  source: "tuberias",
+  "source-layer": "mvt_tuberias",
+  minzoom: 14,
+  filter: ["==", tipoEnlace, "valve"],
+  layout: {
+    "symbol-placement": "line-center",
+    "icon-image": imagenValvula,
+    "icon-size": ["interpolate", ["linear"], ["zoom"], 14, 0.55, 16, 0.8, 18, 1.1],
+    "icon-rotation-alignment": "map",
+    "icon-allow-overlap": true,
+    "icon-ignore-placement": true,
+  },
+  paint: { "icon-color": MAP_COLORS.selection, "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1.5 },
+};
+
+export const bombasFichaLayerSpec: maplibregl.LayerSpecification = {
+  id: "bombas-ficha-layer",
+  type: "symbol",
+  source: "tuberias",
+  "source-layer": "mvt_tuberias",
+  filter: ["==", tipoEnlace, "pump"],
+  layout: {
+    "symbol-placement": "line-center",
+    "icon-image": "asset-sdf",
+    "icon-size": tamanoActivo,
+    "icon-rotation-alignment": "map",
+    "icon-allow-overlap": true,
+    "icon-ignore-placement": true,
+  },
+  paint: { "icon-color": MAP_COLORS.asset },
+};
+
+export const bombasIconoLayerSpec: maplibregl.LayerSpecification = {
+  id: "bombas-icono-layer",
+  type: "symbol",
+  source: "tuberias",
+  "source-layer": "mvt_tuberias",
+  filter: ["==", tipoEnlace, "pump"],
+  layout: {
+    "symbol-placement": "line-center",
+    // El triángulo apunta de nodo_inicio a nodo_fin: el sentido en que impulsa
+    "icon-image": `${PREFIJO_ICONO}bomba`,
+    "icon-size": tamanoActivo,
+    "icon-rotation-alignment": "map",
+    "icon-allow-overlap": true,
+    "icon-ignore-placement": true,
+  },
+  paint: { "icon-color": MAP_COLORS.base },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 10. ETIQUETAS SEGÚN EL ZOOM: activos desde la z13, válvulas y bombas desde la
+// z16, diámetros desde la z17 e identificadores de uniones desde la z17,5.
+// Texto secundario en gris con halo del fondo; nunca por debajo de 12 px.
+// ─────────────────────────────────────────────────────────────────────────────
+const pinturaEtiqueta = {
+  "text-color": "#A8AFB7",
+  "text-halo-color": MAP_COLORS.base,
+  "text-halo-width": 1.5,
+};
+
+export const etiquetasActivosLayerSpec: maplibregl.LayerSpecification = {
+  id: "etiquetas-activos",
+  type: "symbol",
+  source: "nodos",
+  "source-layer": "mvt_nodos",
+  minzoom: 13,
+  filter: ["in", ["downcase", ["coalesce", ["get", "tipo"], ""]], ["literal", ["tank", "reservoir"]]],
+  layout: {
+    "text-field": ["get", "id"],
+    "text-font": FUENTES_MAPA.id as unknown as string[],
+    "text-size": 12,
+    "text-offset": [0, 1.6],
+    "text-anchor": "top",
+    "text-optional": true,
+  },
+  paint: pinturaEtiqueta,
+};
+
+export const etiquetasEnlacesLayerSpec: maplibregl.LayerSpecification = {
+  id: "etiquetas-enlaces",
+  type: "symbol",
+  source: "tuberias",
+  "source-layer": "mvt_tuberias",
+  minzoom: 16,
+  filter: [
+    "any",
+    ["in", tipoEnlace, ["literal", ["valve", "pump"]]],
+    ["all", [">=", ["zoom"], 17], [">", diametroDato, 0]],
+  ],
+  layout: {
+    "symbol-placement": "line",
+    "symbol-spacing": 260,
+    "text-field": [
+      "case",
+      ["==", tipoEnlace, "valve"], ["concat", ["coalesce", ["get", "tipo_valvula"], "Válvula"], " · ", ["get", "id"]],
+      ["==", tipoEnlace, "pump"], ["get", "id"],
+      ["concat", "Ø ", ["to-string", ["round", diametroDato]], " mm"],
+    ],
+    "text-font": FUENTES_MAPA.texto as unknown as string[],
+    "text-size": 12,
+    // Válvulas y bombas llevan icono en el centro del enlace: el rótulo se separa más para no taparlo
+    "text-offset": ["case", ["in", tipoEnlace, ["literal", ["valve", "pump"]]], ["literal", [0, -2]], ["literal", [0, -1.1]]],
+    "text-keep-upright": true,
+    "text-optional": true,
+  },
+  paint: pinturaEtiqueta,
+};
+
+export const etiquetasUnionesLayerSpec: maplibregl.LayerSpecification = {
+  id: "etiquetas-uniones",
+  type: "symbol",
+  source: "nodos",
+  "source-layer": "mvt_nodos",
+  minzoom: 17.5,
+  filter: ["==", ["downcase", ["coalesce", ["get", "tipo"], "junction"]], "junction"],
+  layout: {
+    "text-field": ["get", "id"],
+    "text-font": FUENTES_MAPA.id as unknown as string[],
+    "text-size": 12,
+    "text-offset": [0.9, 0],
+    "text-anchor": "left",
+    "text-optional": true,
+  },
+  paint: pinturaEtiqueta,
+};
+
+/** Filtro propio de una capa (las de fondo no tienen). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const filtroDe = (spec: maplibregl.LayerSpecification): any[] | undefined =>
+  "filter" in spec ? (spec.filter as unknown as unknown[]) : undefined;
