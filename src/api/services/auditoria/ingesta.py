@@ -428,9 +428,19 @@ def diagnosticar(wn: Any, geojson: dict[str, Any], tipo: str, empalmes: list[dic
                 float(p.length),
             )
 
-    for j in wn.junction_name_list:
-        if float(wn.get_node(j).elevation) == 0.0:
-            add("COTA_CERO", "advertencia", "nodo", j, "Cota igual a 0 m: verificar si falta el dato")
+    cota_cero = [j for j in wn.junction_name_list if float(wn.get_node(j).elevation) == 0.0]
+    if cota_cero and len(cota_cero) == len(wn.junction_name_list):
+        # F27b: sin ninguna elevación no es "un dato que falta en un nudo"; se dice una vez, primero
+        add(
+            "COTA_CERO_EN_TODOS",
+            "advertencia",
+            "red",
+            None,
+            f"Los {len(cota_cero)} nudos tienen cota 0 m: el modelo no trae elevaciones y las presiones "
+            "calculadas no corresponden al terreno",
+        )
+    for j in cota_cero:
+        add("COTA_CERO", "advertencia", "nodo", j, "Cota igual a 0 m: verificar si falta el dato")
 
     # Nodos casi coincidentes y no conectados entre sí (posible empalme olvidado)
     coords = {

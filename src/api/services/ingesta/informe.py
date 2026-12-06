@@ -410,8 +410,19 @@ def _diagnostico(leido: ModeloLeido, coordenadas: dict[str, Any]) -> dict[str, A
             add("DIAMETRO_NO_POSITIVO", "bloqueante", "Diámetro nulo o negativo", e)
         if not (p.roughness > 0):
             add("RUGOSIDAD_NO_POSITIVA", "bloqueante", "Rugosidad nula o negativa", e)
-    for j in wn.junction_name_list:
-        if float(wn.get_node(j).elevation) == 0.0:
+    cota_cero = [j for j in wn.junction_name_list if float(wn.get_node(j).elevation) == 0.0]
+    if cota_cero and len(cota_cero) == len(wn.junction_name_list):
+        # F27b: un modelo sin elevaciones no es "unos nudos sin dato": las presiones que calcule
+        # EPANET no corresponden al terreno. Se dice una vez y con claridad.
+        add(
+            "COTA_CERO_EN_TODOS",
+            "advertencia",
+            f"Los {len(cota_cero)} nudos tienen cota 0 m: el modelo no trae elevaciones y las presiones "
+            "calculadas no corresponden al terreno. Cargue las cotas antes de usar presiones o alertas",
+            "todos los nudos",
+        )
+    else:
+        for j in cota_cero:
             add("COTA_CERO", "advertencia", "Cota igual a 0 m: verificar si falta el dato", j)
     if coordenadas["nodos_sin_coordenadas"] and coordenadas["estado"] != "sin_coordenadas":
         con = ids_con_coordenadas(leido.seccionado)
@@ -466,13 +477,37 @@ def simulacion_prueba(wn: Any) -> dict[str, Any]:
     }
 
 
-def nombre_sugerido(leido: ModeloLeido, nombre_archivo: str) -> str:
-    """Primera línea de ``[TITLE]`` o el nombre del archivo sin extensión."""
+LARGO_MAXIMO_NOMBRE = 100  # el de ``schemas.redes`` (columna de la red)
+
+
+def _nombre_completo(leido: ModeloLeido, nombre_archivo: str) -> str:
     titulo = leido.seccionado.secciones.get("[TITLE]", [])
     if titulo and titulo[0][1].strip():
-        return titulo[0][1].strip()[:100]
+        return titulo[0][1].strip()
     base = os.path.splitext(os.path.basename(nombre_archivo or "red"))[0]
-    return base.replace("_", " ").strip()[:100] or "Red"
+    return base.replace("_", " ").strip() or "Red"
+
+
+def nombre_sugerido(leido: ModeloLeido, nombre_archivo: str) -> str:
+    """Primera línea de ``[TITLE]`` o el nombre del archivo sin extensión (hasta 100 caracteres)."""
+    return _nombre_completo(leido, nombre_archivo)[:LARGO_MAXIMO_NOMBRE].rstrip()
+
+
+def aviso_nombre(leido: ModeloLeido, nombre_archivo: str) -> dict[str, Any] | None:
+    """F27b: si el nombre sugerido se recortó, el informe lo dice (antes se cortaba sin avisar)."""
+    completo = _nombre_completo(leido, nombre_archivo)
+    if len(completo) <= LARGO_MAXIMO_NOMBRE:
+        return None
+    return {
+        "codigo": "NOMBRE_RECORTADO",
+        "severidad": "advertencia",
+        "mensaje": (
+            f"El nombre del modelo tiene {len(completo)} caracteres y la red admite {LARGO_MAXIMO_NOMBRE}: "
+            "se propone recortado. Revíselo antes de confirmar"
+        ),
+        "total": 1,
+        "ejemplos": [completo[:200]],
+    }
 
 
 def sugiere_demostracion(leido: ModeloLeido) -> bool:
@@ -515,6 +550,10 @@ def construir_informe(
     coordenadas = informe_coordenadas(leido)
     etapa("diagnostico", 35, "Diagnóstico topológico y sectores")
     diagnostico = _diagnostico(leido, coordenadas)
+    recorte = aviso_nombre(leido, nombre_archivo)
+    if recorte:
+        diagnostico["problemas"].append(recorte)
+        diagnostico["advertencias"] += 1
     sectores = resumen_sectores(leido.wn)
     etapa("simulacion", 45, "Simulación de prueba con EPANET (la ventana más larga que usa la plataforma)")
     prueba = simulacion_prueba(leido.wn)

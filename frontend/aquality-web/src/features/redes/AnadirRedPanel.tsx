@@ -207,7 +207,19 @@ export default function AnadirRedPanel() {
                     <Label htmlFor="nombreRed" className="text-fg-muted">
                       Nombre *
                     </Label>
-                    <Input id="nombreRed" value={decision.nombre} onChange={(e) => cambiar({ nombre: e.target.value })} />
+                    <Input
+                      id="nombreRed"
+                      maxLength={100}
+                      aria-describedby="nombreRed-largo"
+                      value={decision.nombre}
+                      onChange={(e) => cambiar({ nombre: e.target.value })}
+                    />
+                    <p id="nombreRed-largo" className="text-xs text-fg-muted">
+                      {decision.nombre.length}/100 caracteres
+                      {informe.diagnostico.problemas.some((p) => p.codigo === "NOMBRE_RECORTADO")
+                        ? " · el nombre del modelo era más largo y se recortó: revíselo"
+                        : ""}
+                    </p>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="departamento" className="text-fg-muted">

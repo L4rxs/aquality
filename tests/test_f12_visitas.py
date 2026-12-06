@@ -913,3 +913,114 @@ class TestGuionYFrontend:
         assert codigo and "apiClient" not in codigo and "AuthGuard" not in codigo
         assert 'credentials: "omit"' in codigo
         assert '{ path: "/visitas", name: "Visitas" }' in (fe / "components" / "layout" / "TopBar.tsx").read_text()
+
+
+# =============================================================================
+# F27b: puntos superpuestos y "Por qué se mide" sin evidencia anulada
+# =============================================================================
+
+
+class TestSugerenciasF27b:
+    def test_cercanos_se_agrupan_en_el_de_mas_evidencia(self):
+        lista = [
+            {"nodo_id": "A", "puntaje": 5.0, "lat": 8.88, "lon": -75.79},
+            {"nodo_id": "B", "puntaje": 4.0, "lat": 8.88 + 9e-5, "lon": -75.79},  # ≈ 10 m al norte
+            {"nodo_id": "C", "puntaje": 3.0, "lat": 8.881, "lon": -75.79},  # ≈ 111 m
+            {"nodo_id": "D", "puntaje": 2.0, "lat": None, "lon": None},  # sin coordenadas: no se agrupa
+        ]
+        elegidas, agrupados = svc.agrupar_cercanos(lista)
+        assert [e["nodo_id"] for e in elegidas] == ["A", "C", "D"]
+        assert agrupados == 1
+        assert elegidas[0]["cercanos"][0]["nodo_id"] == "B"
+        assert 9.0 < elegidas[0]["cercanos"][0]["distancia_m"] < 11.0
+        assert svc.distancia_m(8.88, -75.79, 8.88, -75.79) == 0.0
+
+    def _proyecto_con_hallazgo(self, db, red_id, nodo, version=None):
+        pid = db.execute(
+            text("""
+            INSERT INTO audit_projects (nombre, tipo, target_municipio_id, archivo_nombre, archivo_sha256,
+                                        archivo_ruta, crs_origen, crs_detectado, diagnostico, geojson_red)
+            VALUES ('Ampliación F27b', 'ampliacion', :r, 'x.inp', :h, '/tmp/x.inp', 'EPSG:4326', TRUE, '{}', '{}')
+            RETURNING id
+        """),
+            {"r": red_id, "h": "0" * 64},
+        ).scalar()
+        run = db.execute(
+            text("""
+            INSERT INTO audit_runs (project_id, estado, completado_en, modelo_version_id)
+            VALUES (:p, 'completado', NOW(), :v) RETURNING id
+        """),
+            {"p": pid, "v": version},
+        ).scalar()
+        db.execute(
+            text("""
+            INSERT INTO audit_findings (run_id, project_id, escenario, severidad, elemento_tipo, elemento_id, mensaje)
+            VALUES (:run, :p, 'empalme', 'incumple', 'red_existente', :n, 'Queda bajo la presión mínima')
+        """),
+            {"run": run, "p": pid, "n": nodo},
+        )
+        return run
+
+    def _nodo(self, db, red_id):
+        return db.execute(
+            text("SELECT id FROM nodos WHERE municipio_id = :r AND tipo = 'junction' AND activo ORDER BY id LIMIT 1"),
+            {"r": red_id},
+        ).scalar()
+
+    def test_corrida_vigente_se_cita_con_su_id_visible(self, red_id):
+        with SessionLocal() as db:
+            try:
+                nodo = self._nodo(db, red_id)
+                run = self._proyecto_con_hallazgo(db, red_id, nodo)
+                visible = db.execute(text("SELECT id_visible FROM audit_runs WHERE id = :i"), {"i": run}).scalar()
+                cand: dict = {}
+                svc._motivos_auditoria(db, red_id, cand)
+                assert any(visible in m["texto"] for m in cand[nodo]["motivos"])
+            finally:
+                db.rollback()
+
+    def test_dictamen_anulado_no_es_motivo(self, red_id):
+        with SessionLocal() as db:
+            try:
+                nodo = self._nodo(db, red_id)
+                run = self._proyecto_con_hallazgo(db, red_id, nodo)
+                usuario = db.execute(text("SELECT id FROM usuarios ORDER BY id LIMIT 1")).scalar()
+                perfil = db.execute(text("SELECT id FROM perfiles_profesionales ORDER BY id LIMIT 1")).scalar()
+                if perfil is None:
+                    pytest.skip("Se necesita un perfil profesional en la base de prueba")
+                db.execute(
+                    text("""
+                    INSERT INTO documentos_firmados (tipo, referencia_id, titulo, estado, huella_contenido, datos_render,
+                        pdf_base_ruta, pdf_base_sha256, firmante_id, perfil_id, firmante, declaracion, firma_tipo,
+                        huella_firma, pdf_firmado_ruta, pdf_firmado_sha256, firmado_en, anulado_por, anulado_en,
+                        motivo_anulacion)
+                    VALUES ('dictamen_auditoria', :run, 'Dictamen F27b', 'anulado', :h, '{}', 'x', :h, :u, :p, '{}',
+                        'd', 'electronica', :hf, 'y', :h, NOW(), :u, NOW(), 'Prueba: dictamen anulado')
+                """),
+                    {"run": run, "h": "a" * 64, "hf": uuid.uuid4().hex * 2, "u": usuario, "p": perfil},
+                )
+                cand: dict = {}
+                svc._motivos_auditoria(db, red_id, cand)
+                assert nodo not in cand or all(m["tipo"] != "auditoria" for m in cand[nodo]["motivos"])
+            finally:
+                db.rollback()
+
+    def test_corrida_sobre_otra_version_del_modelo_no_es_motivo(self, red_id):
+        with SessionLocal() as db:
+            try:
+                activa = db.execute(
+                    text("SELECT modelo_version_id FROM municipios WHERE id = :r"), {"r": red_id}
+                ).scalar()
+                otra = db.execute(
+                    text("SELECT id FROM modelos_version WHERE id IS DISTINCT FROM :a ORDER BY id LIMIT 1"),
+                    {"a": activa},
+                ).scalar()
+                if activa is None or otra is None:
+                    pytest.skip("Se necesitan dos versiones de modelo en la base de prueba")
+                nodo = self._nodo(db, red_id)
+                self._proyecto_con_hallazgo(db, red_id, nodo, version=otra)
+                cand: dict = {}
+                svc._motivos_auditoria(db, red_id, cand)
+                assert nodo not in cand or all(m["tipo"] != "auditoria" for m in cand[nodo]["motivos"])
+            finally:
+                db.rollback()

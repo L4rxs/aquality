@@ -22,7 +22,9 @@ la API y los workers. Es idempotente: se puede correr en cada despliegue.
 3. F11: prepara el almacén de objetos, registra el ``red_activa.inp`` de cada
    red sin versión como su primera versión (mismo SHA-256) y sube al almacén
    los archivos de los volúmenes anteriores (los PDF firmados con bloqueo de
-   objeto). Ver ``api.services.migracion_almacen``.
+   objeto). Ver ``api.services.migracion_almacen``. F27b: si los volúmenes
+   no cambiaron desde el arranque anterior (marca en el almacén), no se
+   vuelven a leer; ``INIT_FORZAR_MIGRACION=1`` lo fuerza.
 4. Importa las redes activas que tengan modelo y que aún no tengan nodos, y
    las simula 24 h para que el mapa y la confianza tengan datos reales del
    modelo. Una red ya importada no se toca. Nunca escribe en los `.inp`.

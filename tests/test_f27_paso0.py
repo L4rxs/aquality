@@ -193,6 +193,36 @@ class TestDemostracion:
         assert informe["sectores"]["detectados"] >= 2
 
 
+class TestAvisosDelInformePrevioF27b:
+    """F27b: el nombre no se recorta sin avisar y una red sin cotas se señala con claridad."""
+
+    def test_nombre_largo_se_recorta_con_aviso(self):
+        largo = "Acueducto de prueba " + "x" * 120
+        texto = generar(60).replace(generar(60).splitlines()[1], largo, 1)
+        informe = construir_informe(texto.encode(), "red.inp")
+        assert len(informe["nombre_sugerido"]) <= 100
+        aviso = [p for p in informe["diagnostico"]["problemas"] if p["codigo"] == "NOMBRE_RECORTADO"]
+        assert aviso and aviso[0]["severidad"] == "advertencia"
+        assert f"{len(largo)} caracteres" in aviso[0]["mensaje"]
+        assert informe["apto"]
+
+    def test_nombre_corto_sin_aviso(self):
+        informe = construir_informe(generar(60).encode(), "red.inp")
+        assert all(p["codigo"] != "NOMBRE_RECORTADO" for p in informe["diagnostico"]["problemas"])
+
+    def test_cota_cero_en_todos_los_nudos(self, tmp_path):
+        wn = leer_inp(generar(60).encode()).wn
+        for j in wn.junction_name_list:
+            wn.get_node(j).elevation = 0.0
+        import wntr
+
+        ruta = tmp_path / "cota_cero.inp"
+        wntr.network.write_inpfile(wn, str(ruta))
+        informe = construir_informe(ruta.read_bytes(), "red.inp")
+        codigos = [p["codigo"] for p in informe["diagnostico"]["problemas"]]
+        assert "COTA_CERO_EN_TODOS" in codigos and "COTA_CERO" not in codigos
+
+
 class TestGuia56:
     """Valkey 9 no lee el RDB v12 de Redis 7.4 y Grafana 12 chocaba con las fuentes de Grafana 10."""
 

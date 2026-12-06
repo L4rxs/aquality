@@ -187,6 +187,17 @@ class TestTopologia:
         assert d["apto_para_auditoria"]
         assert [(p["codigo"], p["severidad"]) for p in d["problemas"]] == [("COTA_CERO", "advertencia")]
 
+    def test_cota_cero_en_todos_los_nudos_se_dice_una_vez_y_primero(self):
+        """F27b: un modelo sin elevaciones se señala con claridad, no como N avisos sueltos."""
+        texto = red_9377().decode()
+        for j, z in (("J1", 14), ("J2", 13), ("J3", 12), ("J4", 15)):
+            texto = texto.replace(f" {j} {z} ", f" {j} 0 ")
+        d = self._diag(texto.encode())
+        assert d["apto_para_auditoria"]
+        assert d["problemas"][0]["codigo"] == "COTA_CERO_EN_TODOS"
+        assert "4 nudos tienen cota 0 m" in d["problemas"][0]["mensaje"]
+        assert sum(p["codigo"] == "COTA_CERO_EN_TODOS" for p in d["problemas"]) == 1
+
     def test_ampliacion_sin_fuente_es_valida_solo_con_empalme(self):
         contenido = red_9377(sin_embalse=True)
         sin = self._diag(contenido, "ampliacion")

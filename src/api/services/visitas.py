@@ -30,6 +30,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -45,6 +46,9 @@ ZONA = ZoneInfo("America/Bogota")
 SUGERENCIAS_POR_DEFECTO = 15
 MAX_PUNTOS = 60
 VENTANA_CIERRES_DIAS = 30
+# F27b: sugerencias a menos de esta distancia son el mismo punto de medición en campo
+# (se superponían en el mapa); se agrupan en la de más evidencia.
+RADIO_AGRUPACION_M = 15.0
 ENLACE_DIAS_POR_DEFECTO = int(os.getenv("VISITA_ENLACE_DIAS", "7"))
 ENLACE_DIAS_MAX = 90
 INSTRUMENTO_POR_DEFECTO = "Manómetro"
@@ -194,15 +198,27 @@ def _motivos_auditoria(db: Session, red_id: int, cand: dict[str, dict]) -> None:
         db.execute(
             text("""
         WITH ult AS (
-            SELECT DISTINCT ON (r.project_id) r.id, r.project_id, r.completado_en, p.nombre
+            SELECT DISTINCT ON (r.project_id) r.id, r.project_id, r.completado_en, r.id_visible,
+                   r.modelo_version_id, p.nombre
               FROM audit_runs r JOIN audit_projects p ON p.id = r.project_id
              WHERE p.target_municipio_id = :r AND r.estado = 'completado'
              ORDER BY r.project_id, r.completado_en DESC NULLS LAST
         )
-        SELECT f.elemento_id, f.severidad, f.mensaje, f.regla_codigo, u.id AS run_id, u.nombre
+        SELECT f.elemento_id, f.severidad, f.mensaje, f.regla_codigo, u.id AS run_id, u.id_visible, u.nombre
           FROM audit_findings f JOIN ult u ON u.id = f.run_id
           JOIN nodos n ON n.municipio_id = :r AND n.id = f.elemento_id AND n.activo
+          JOIN municipios m ON m.id = :r
          WHERE f.elemento_tipo = 'red_existente' AND f.severidad IN ('incumple', 'advertencia')
+           -- F27b: un dictamen anulado (sin otro firmado de la misma corrida) ya no es evidencia
+           AND NOT (
+               EXISTS (SELECT 1 FROM documentos_firmados d
+                        WHERE d.tipo = 'dictamen_auditoria' AND d.referencia_id = u.id AND d.estado = 'anulado')
+               AND NOT EXISTS (SELECT 1 FROM documentos_firmados d
+                        WHERE d.tipo = 'dictamen_auditoria' AND d.referencia_id = u.id AND d.estado = 'firmado')
+           )
+           -- ni una corrida sobre otra versión del modelo de la red: el defecto pudo corregirse
+           AND (u.modelo_version_id IS NULL OR m.modelo_version_id IS NULL
+                OR u.modelo_version_id = m.modelo_version_id)
     """),
             {"r": red_id},
         )
@@ -217,7 +233,7 @@ def _motivos_auditoria(db: Session, red_id: int, cand: dict[str, dict]) -> None:
             {
                 "tipo": "auditoria",
                 "severidad": x["severidad"],
-                "texto": f"Auditoría «{x['nombre']}» (run {x['run_id']}): {marca}. {x['mensaje']}",
+                "texto": f"Auditoría «{x['nombre']}» ({x['id_visible'] or x['run_id']}): {marca}. {x['mensaje']}",
             }
         )
 
@@ -308,6 +324,45 @@ def _motivos_cierres(db: Session, red_id: int, cand: dict[str, dict]) -> None:
             )
 
 
+def distancia_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Distancia sobre la esfera (haversine), en metros."""
+    r = 6_371_000.0
+    f1, f2 = math.radians(lat1), math.radians(lat2)
+    df, dl = f2 - f1, math.radians(lon2 - lon1)
+    a = math.sin(df / 2) ** 2 + math.cos(f1) * math.cos(f2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def agrupar_cercanos(lista: list[dict], radio_m: float = RADIO_AGRUPACION_M) -> tuple[list[dict], int]:
+    """F27b: cada sugerencia (ya ordenada por evidencia) absorbe las que están a menos de ``radio_m``.
+
+    La que queda conserva su puntaje y lista en ``cercanos`` los nodos agrupados con su distancia,
+    para que la cuadrilla sepa que esa medición también los cubre. Sin coordenadas no se agrupa.
+    """
+    elegidas: list[dict] = []
+    agrupados = 0
+    for s in lista:
+        s.setdefault("cercanos", [])
+        if s.get("lat") is not None and s.get("lon") is not None:
+            cerca = next(
+                (
+                    (e, d)
+                    for e in elegidas
+                    if e.get("lat") is not None
+                    and e.get("lon") is not None
+                    and (d := distancia_m(s["lat"], s["lon"], e["lat"], e["lon"])) < radio_m
+                ),
+                None,
+            )
+            if cerca:
+                e, d = cerca
+                e["cercanos"].append({"nodo_id": s["nodo_id"], "distancia_m": round(d, 1)})
+                agrupados += 1
+                continue
+        elegidas.append(s)
+    return elegidas, agrupados
+
+
 def sugerir(db: Session, red_id: int, limite: int = SUGERENCIAS_POR_DEFECTO) -> dict:
     red(db, red_id)
     cand: dict[str, dict] = {}
@@ -331,6 +386,7 @@ def sugerir(db: Session, red_id: int, limite: int = SUGERENCIAS_POR_DEFECTO) -> 
             }
         )
     lista.sort(key=lambda x: (-x["puntaje"], x["nodo_id"]))
+    lista, agrupados = agrupar_cercanos(lista)
     banda = (
         db.execute(
             text("""
@@ -345,10 +401,13 @@ def sugerir(db: Session, red_id: int, limite: int = SUGERENCIAS_POR_DEFECTO) -> 
         "candidatos": len(lista),
         "sugerencias": lista[:limite],
         "nodos_con_banda": int(banda),
+        "agrupados": agrupados,
         "criterio": (
-            "Confianza N0/N1 y ancho de la banda Monte Carlo, hallazgos de auditoría sobre la red, "
+            "Confianza N0/N1 y ancho de la banda Monte Carlo, hallazgos de auditoría sobre la red "
+            "(sin dictámenes anulados ni corridas sobre otra versión del modelo), "
             "alertas vigentes y nodos afectados en cierres de los últimos "
-            f"{VENTANA_CIERRES_DIAS} días. Ordenado por la suma de esa evidencia."
+            f"{VENTANA_CIERRES_DIAS} días. Ordenado por la suma de esa evidencia; los nodos a menos de "
+            f"{RADIO_AGRUPACION_M:.0f} m de uno con más evidencia se agrupan en él (un solo punto en campo)."
         ),
     }
 

@@ -26,6 +26,14 @@ Subcomandos:
     bloqueado que ya existe con el mismo contenido no se toca (S3 y Azure no
     dejan borrarlo); con otro contenido es un fallo.
 
+``revisar-almacen``
+    F27b: revisión del almacén sin cambiar nada. Cuenta los objetos por prefijo
+    (cuántos, cuánto ocupan, cuántos bloqueados) y comprueba lo que la base
+    promete: que cada versión de modelo esté en ``modelos/<sha256>.inp`` con
+    ese SHA-256, que cada PDF firmado exista con su SHA-256 y bloqueado. Sale
+    con 1 si falta algo. Los objetos sin fila que los mencione (posteriores a
+    un respaldo restaurado) solo se cuentan; su conciliación queda para F20.
+
 ``secuencias``
     JSON con el último valor de cada secuencia y el último ``id`` de
     ``audit_runs`` y ``reportes_generados`` de la base actual. ``restore.sh`` lo
@@ -307,6 +315,58 @@ def indice_almacen() -> dict[str, dict]:
             "tamano": len(datos),
         }
     return indice
+
+
+def revisar_almacen() -> dict:
+    """Resumen por prefijo y comprobación de modelos y firmados contra la base (solo lectura)."""
+    a = almacen()
+    prefijos: dict[str, dict[str, int]] = {}
+    claves = set()
+    for clave in a.listar(""):
+        claves.add(clave)
+        pre = clave.split("/", 1)[0]
+        d = prefijos.setdefault(pre, {"objetos": 0, "bytes": 0, "bloqueados": 0})
+        d["objetos"] += 1
+        d["bytes"] += len(a.leer(clave))
+        d["bloqueados"] += int(a.es_inmutable(clave))
+    problemas: list[str] = []
+    with engine.connect() as conn:
+        versiones = conn.execute(
+            text("SELECT id, red_id, numero, sha256, clave_objeto FROM modelos_version ORDER BY id")
+        ).all()
+        firmados = conn.execute(
+            text("""
+            SELECT id, pdf_firmado_ruta, pdf_firmado_sha256 FROM documentos_firmados
+             WHERE estado IN ('firmado', 'anulado') AND pdf_firmado_ruta IS NOT NULL ORDER BY id
+        """)
+        ).all()
+    for v in versiones:
+        clave = str(v.clave_objeto)
+        if clave not in claves:
+            problemas.append(f"Modelo versión {v.numero} de la red {v.red_id}: falta {clave}")
+        elif hashlib.sha256(a.leer(clave)).hexdigest() != v.sha256:
+            problemas.append(f"Modelo versión {v.numero} de la red {v.red_id}: {clave} no tiene ese SHA-256")
+    for f in firmados:
+        clave_doc = documentos.clave_de(f.pdf_firmado_ruta)
+        if not clave_doc:
+            continue
+        clave = clave_doc
+        if clave not in claves:
+            problemas.append(f"Documento firmado {f.id}: falta {clave}")
+            continue
+        if hashlib.sha256(a.leer(clave)).hexdigest() != f.pdf_firmado_sha256:
+            problemas.append(f"Documento firmado {f.id}: {clave} no tiene el SHA-256 de la base")
+        if not a.es_inmutable(clave):
+            problemas.append(f"Documento firmado {f.id}: {clave} no está bloqueado")
+    return {
+        "almacen": a.descripcion(),
+        "objetos": len(claves),
+        "por_prefijo": dict(sorted(prefijos.items())),
+        "modelos_en_la_base": len(versiones),
+        "firmados_en_la_base": len(firmados),
+        "problemas": problemas,
+        "ok": not problemas,
+    }
 
 
 def exportar_almacen(salida) -> dict[str, dict]:
@@ -604,6 +664,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("exportar-almacen")
     sub.add_parser("importar-almacen")
     sub.add_parser("indice-almacen")
+    sub.add_parser("revisar-almacen")
     sub.add_parser("secuencias")
     pr = sub.add_parser("post-restauracion")
     pr.add_argument("--respaldo", required=True)
@@ -629,6 +690,11 @@ def main(argv: list[str] | None = None) -> int:
         json.dump(indice_almacen(), sys.stdout, ensure_ascii=False, indent=1)
         print()
         return 0
+    if a.cmd == "revisar-almacen":
+        res = revisar_almacen()
+        json.dump(res, sys.stdout, ensure_ascii=False, indent=1)
+        print()
+        return 0 if res["ok"] else 1
     if a.cmd == "secuencias":
         json.dump(secuencias(), sys.stdout, ensure_ascii=False, default=str)
         print()

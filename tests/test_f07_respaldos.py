@@ -397,3 +397,29 @@ class TestRestauradoDesde:
                 {"r": nombre},
             )
             db.commit()
+
+
+class TestRevisarAlmacenF27b:
+    """F27b: `revisar-almacen` dice qué hay en el almacén y qué promete la base, sin cambiar nada."""
+
+    def test_cuenta_por_prefijo_y_comprueba_los_modelos(self, almacen_aislado, tmp_path, monkeypatch):
+        from api.core.database import engine
+        from api.services import almacen as almacen_mod
+
+        with engine.connect() as conn:
+            v = conn.execute(text("SELECT clave_objeto FROM modelos_version ORDER BY id LIMIT 1")).first()
+        if v is None:
+            pytest.skip("La base de prueba no tiene versiones de modelo")
+        almacen_mod.almacen().guardar("reportes/x.pdf", b"%PDF reporte")
+        r = respaldo.revisar_almacen()
+        assert r["por_prefijo"]["reportes"] == {"objetos": 1, "bytes": 12, "bloqueados": 0}
+        assert r["por_prefijo"]["modelos"]["bloqueados"] == r["por_prefijo"]["modelos"]["objetos"] >= 1
+        assert not any(v.clave_objeto in p for p in r["problemas"])  # las versiones están y con su SHA-256
+
+        # Un almacén vacío (otro bucket, una restauración incompleta): faltan los modelos y lo dice
+        monkeypatch.setenv("ALMACEN_DIR", str(tmp_path / "vacio"))
+        almacen_mod.reiniciar()
+        vacio = respaldo.revisar_almacen()
+        assert vacio["objetos"] == 0 and not vacio["ok"]
+        assert any(f"falta {v.clave_objeto}" in p for p in vacio["problemas"])
+        assert respaldo.main(["revisar-almacen"]) == 1

@@ -199,7 +199,9 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         ).first()
         is not None
     )
-    ultima_carga = db.execute(text("SELECT max(creado_en) FROM modelos_version WHERE red_id = :m"), {"m": m_id}).scalar()
+    ultima_carga = db.execute(
+        text("SELECT max(creado_en) FROM modelos_version WHERE red_id = :m"), {"m": m_id}
+    ).scalar()
 
     version_nombre = (
         db.execute(text("SELECT nombre FROM municipios WHERE id = :m"), {"m": m_id}).scalar() or f"Red {m_id}"

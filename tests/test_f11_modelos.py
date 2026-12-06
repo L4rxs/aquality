@@ -286,10 +286,24 @@ class TestMigracionDeDatos:
         # Los archivos del volumen no se tocan
         assert (vol["INP_DIR"] / instalacion_f27["codigo"] / "red_activa.inp").read_bytes() == instalacion_f27["modelo"]
 
-        # Idempotente: una segunda pasada no adopta ni sube nada nuevo
+        # Idempotente: una segunda pasada no adopta ni sube nada; F27b: sin cambios en los
+        # volúmenes ni siquiera los vuelve a leer (marca con la huella del listado)
         r2 = migracion_almacen.migrar(engine)
         assert r2["modelos_adoptados"] == []
-        assert r2["archivos"]["subidos"] == 0 and r2["archivos"]["conflictos"] == 0
+        assert "omitido" in r2["archivos"]
+        # Un archivo nuevo cambia la huella: se vuelve a recorrer y solo se sube ese
+        (vol["REPORTES_DIR"] / "reporte_cerete_2.pdf").write_bytes(b"%PDF-1.7 otro")
+        r3 = migracion_almacen.migrar(engine)
+        assert r3["archivos"]["subidos"] == 1 and r3["archivos"]["conflictos"] == 0
+        assert documentos.leer(str(vol["REPORTES_DIR"] / "reporte_cerete_2.pdf")) == b"%PDF-1.7 otro"
+        assert "omitido" in migracion_almacen.migrar(engine)["archivos"]
+        # Sin la marca (almacén vaciado o restaurado sin ella) o forzado, vuelve a correr
+        monkeypatch.setenv("INIT_FORZAR_MIGRACION", "1")
+        r4 = migracion_almacen.migrar(engine)
+        assert r4["archivos"]["subidos"] == 0 and r4["archivos"]["ya_estaban"] >= 3
+        monkeypatch.delenv("INIT_FORZAR_MIGRACION")
+        almacen().borrar(migracion_almacen.CLAVE_MARCA)
+        assert "subidos" in migracion_almacen.migrar(engine)["archivos"]
 
     def test_instalacion_nueva_sin_volumenes(self, tmp_path, monkeypatch, almacen_aislado):
         for var in ("AUDIT_DIR", "REPORTES_DIR", "INP_BACKUP_DIR"):

@@ -229,6 +229,8 @@ services:
       ADMIN_INICIAL_PASSWORD: ${ADMIN_INICIAL_PASSWORD:-}
       ADMIN_INICIAL_EMAIL: ${ADMIN_INICIAL_EMAIL:-}
       INICIALIZAR_REDES: ${INICIALIZAR_REDES:-true}
+      # F27b: =1 vuelve a subir al almacén los volúmenes anteriores a F11 aunque no hayan cambiado
+      INIT_FORZAR_MIGRACION: ${INIT_FORZAR_MIGRACION:-0}
     volumes: *volumenes-legado
     depends_on:
       postgres:

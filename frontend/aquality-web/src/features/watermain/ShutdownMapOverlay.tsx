@@ -85,6 +85,21 @@ const CAPAS: CapaEnGrupo[] = [
   },
 ];
 
+// F27b: por debajo de la z13 las teselas solo traen troncales (≥ 150 mm desde z11,
+// ≥ 300 mm más lejos) y una red extensa abre en z11,5: en /watermain, donde hay que
+// elegir una tubería, parecía que la red no tenía tuberías. Hasta la z13 se dibujan
+// todas desde el GeoJSON que el selector ya cargó; desde la z13 las dibujan las teselas.
+const SRC_RED = "cierre-red-completa";
+const CAPAS_RED: CapaEnGrupo[] = [
+  {
+    grupo: "red",
+    spec: {
+      id: "cierre-red-completa", type: "line", source: SRC_RED, maxzoom: 13,
+      paint: { "line-color": MAP_COLORS.pipe, "line-width": 1.2, "line-opacity": 0.9 },
+    },
+  },
+];
+
 type Props = {
   selectedPipeId: string | null;
   resultado: ResultadoCierre | null;
@@ -149,6 +164,20 @@ export default function ShutdownMapOverlay({ selectedPipeId, resultado, tuberias
   }, [selectedPipeId, resultado, tuberiasGeoJSON]);
 
   useCapaGeoJSON(mapInstance, { fuente: SRC, datos, capas: CAPAS });
+
+  const redCompleta = useMemo<GeoJSON.FeatureCollection | null>(
+    () =>
+      tuberiasGeoJSON
+        ? {
+            type: "FeatureCollection",
+            features: tuberiasGeoJSON.features
+              .filter((f) => f.geometry)
+              .map((f) => ({ type: "Feature", geometry: f.geometry, properties: { id: f.properties.id } })),
+          }
+        : null,
+    [tuberiasGeoJSON]
+  );
+  useCapaGeoJSON(mapInstance, { fuente: SRC_RED, datos: redCompleta, capas: CAPAS_RED });
 
   return null;
 }
