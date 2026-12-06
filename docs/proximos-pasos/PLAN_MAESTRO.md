@@ -63,7 +63,7 @@
   - versiones de PostgreSQL/PostGIS y de Redis que existan **gestionadas en AWS y en Azure** (F26);
   - ninguna pieza que dependa de un servicio exclusivo de un proveedor.
 - **Redes de demostración (decisión del usuario, 28-nov-2026):** las redes de Cereté del repositorio (`cerete`, `red_cerete_profesional_v9`) fueron construidas por una IA con información pública y verificadas por el usuario en EPANET, pero **no son el modelo del operador**. Se presentan siempre como "red de demostración", en la interfaz, en los PDF y en el guion. El usuario está construyendo fuera del repositorio una red de demostración más realista (`cerete_demo_v10`), basada en la SSPD (evaluación de UNIAGUAS de 2017), el DANE (manzanas del MGN2018 y proyecciones), OSM y Copernicus GLO-30. Modela el **estado actual aproximado**: 5 sectores, tanques, bombeos, pérdidas de ~66 % y presiones de 8–10 m.c.a., tal como reportó la SSPD. Sus datos derivados de OSM (licencia ODbL) son solo para demostración interna y no se distribuyen como parte del producto.
-- **Plataforma de agentes de IA impulsada por Grok (decisión del usuario, 6-dic-2026):** Aquality no será solo un gemelo digital, sino una plataforma de agentes de IA para la operación de acueductos construida sobre él. Las reglas de esa capa:
+- **De gemelo digital a plataforma de IA para la gestión de acueductos (dirección decidida por el usuario, 6-dic-2026; el cómo lo define F30):** Aquality no será solo un gemelo digital. **Qué significa "administrar un acueducto con IA", el proveedor de modelos (Grok u otro, o modelos locales), si conviene un servidor MCP y la arquitectura se deciden en la fase de análisis F30**, basada en la industria, el mercado y la tecnología de vanguardia. Lo que sigue es la propuesta inicial que se presentó a Grok for Builders; F30 la confirma, la cambia o la descarta, y F28, F29a y F29b se reescriben según su resultado. Reglas de la propuesta inicial:
   - toda función de la plataforma se expone como herramienta de un **servidor MCP propio** (F28), con alcance por organización y por los permisos del usuario que abre la sesión;
   - el primer proveedor de modelos es **Grok, por la API de xAI** (llamada a herramientas y MCP remoto); la interfaz de agentes es neutral, para que una instalación propia sin Internet pueda conectar un modelo local;
   - **el motor hidráulico y el motor de reglas deciden; los agentes navegan, explican y proponen.** El veredicto de un dictamen sale siempre del motor de reglas, nunca del modelo;
@@ -195,9 +195,10 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F22 | Cumplimiento colombiano (datos personales, accesibilidad, regulación del sector) | F13 | pendiente | | |
 | F23 | Calidad continua y vanguardia (observabilidad, seguridad de dependencias, carga, documentación) | F10a | pendiente | | |
 | F24 | Lenguaje visual, animaciones y cartografía de la red (2 chats: F24a y F24b) | F13 | pendiente | | |
-| F28 | Servidor MCP de Aquality | F13, M2 | pendiente | | |
-| F29a | Agentes con Grok: asistente de auditoría normativa y banco de pruebas de agentes | F28 | pendiente | | |
-| F29b | Agentes con Grok: copiloto de escenarios y asistente de operación | F29a | pendiente | | |
+| F30 | Análisis: de gemelo digital a plataforma de IA para la gestión de acueductos (industria, mercado, arquitectura y vanguardia; no es código) | M2 | pendiente | | |
+| F28 | Servidor MCP de Aquality (propuesta inicial; se redefine según F30) | F13, F30 | pendiente | | |
+| F29a | Agentes: asistente de auditoría normativa y banco de pruebas de agentes (propuesta inicial; se redefine según F30) | F28, F30 | pendiente | | |
+| F29b | Agentes: copiloto de escenarios y asistente de operación (propuesta inicial; se redefine según F30) | F29a, F30 | pendiente | | |
 
 **Orden sugerido:**
 
@@ -209,7 +210,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → F27 ✅ → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 ✅ → F27b ✅ → **F13** | Base de datos, orden, importación universal, versiones y escala |
 | 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
 | 3.6 | Verificación en el PC con capturas → **M2: integración en `main`** (PR normal que fusiona el usuario) | Estado presentable y funcional en `main`; desde aquí, cada fase entra a `main` por PR |
-| 3.7 | F28 → F29a → F29b | Capa de agentes de IA con Grok sobre el gemelo digital |
+| 3.7 | **F30** (análisis) → fases que F30 defina (hoy, como propuesta: F28 → F29a → F29b) | De gemelo digital a plataforma de IA para la gestión de acueductos |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
 | 5 | F20 → F21a → F21b | Servidor propio y, al final, nube (el proveedor se decide entonces) |
@@ -823,7 +824,42 @@ Va **antes de F13** para corregir el motor de auditoría antes del gran renombre
 - `grep -ri municipio src/ frontend/blue360platform/src` solo devuelve los alias obsoletos documentados;
 - el test de aislamiento está en verde.
 
+### F30. Análisis: de gemelo digital a plataforma de IA para la gestión de acueductos (no es código)
+**Por qué:** el usuario decidió que Aquality pase de gemelo digital a una plataforma de IA que ayude a administrar acueductos. La propuesta de agentes con Grok y MCP (F28, F29a, F29b) se escribió para la postulación a Grok for Builders y no está validada. Antes de construir, hace falta un análisis exhaustivo que diga qué construir, para quién, con qué arquitectura y en qué orden.
+
+**Reglas:**
+- es una fase de investigación y decisión: no cambia código de la plataforma;
+- cada afirmación sobre la industria, el mercado, la regulación o la tecnología lleva su fuente con fecha de consulta; lo que sea estimación se rotula como estimación; no se inventan cifras de mercado ni de competidores;
+- se parte de lo que la plataforma ya hace (secciones 2 y 5) y de las decisiones de la sección 1.2, y se dice explícitamente cuáles conviene cambiar.
+
+**Alcance:**
+1. **Industria:** qué hacen hoy los productos de referencia en gestión de agua con IA y gemelos digitales (por ejemplo Xylem, Idrica GoAigua, Bentley OpenFlows y WaterSight, Autodesk Info360, Qatium, Royal HaskoningDHV Aquasuite, TaKaDu, Siemens, AVEVA, Veolia y Suez), qué automatizan de verdad, qué dejan al operador, cómo se venden y a qué tamaño de operador apuntan; casos publicados con resultados medidos.
+2. **Mercado y necesidades:**
+   - Colombia: tamaño y tipo de operadores (grandes, medianos, municipales, comunitarios), indicadores de la SSPD (IANC, continuidad, presión, calidad, IRCA), el marco tarifario de la CRA y sus metas de pérdidas, el reporte al SUI, los planes departamentales de agua y el piloto con MinVivienda;
+   - Latinoamérica y otros mercados posibles, para la estrategia de "cualquier país";
+   - problemas concretos que un operador pagaría por resolver (pérdidas, energía de bombeo, continuidad, gestión de presiones, cumplimiento y reportes, falta de personal técnico, conocimiento que se va con las personas), con quién decide la compra y con qué presupuesto;
+   - validar con el ingeniero civil y, si es posible, con uno o dos operadores reales.
+3. **Qué significa "administrar con IA":** niveles de autonomía, desde el apoyo a la decisión hasta el control en lazo cerrado; qué decisiones son aptas para cada nivel (pronóstico, programación de bombas, gestión de presiones, detección de fugas, priorización de inversiones, atención de reclamos, reportes regulatorios); responsabilidad legal y del ingeniero; seguridad de infraestructura crítica (IEC 62443, separación TI/OT); y dónde debe quedar siempre una persona.
+4. **Tecnología y vanguardia:**
+   - agentes con LLM: proveedores (Grok, Claude, GPT, Gemini, modelos abiertos locales), costo, latencia, soberanía de datos y funcionamiento en servidor propio sin Internet;
+   - integración: servidor MCP frente a API propia con llamada a funciones, A2A y otros estándares; cuándo aporta MCP y cuándo no;
+   - IA no generativa: pronóstico, optimización (bombeo, presiones, válvulas reductoras), aprendizaje por refuerzo, aprendizaje automático informado por la física, detección de anomalías y fugas;
+   - datos y estándares: SCADA (OPC UA, Modbus, MQTT), medición inteligente (AMI), SIG, estándares de gemelos digitales, y telemetría escasa como la de los operadores pequeños;
+   - evaluación de agentes: bancos de pruebas, uso de herramientas, latencia, manejo de contexto, fidelidad y seguridad.
+5. **Arquitectura objetivo:** dos o tres opciones con sus ventajas, costos y riesgos, una recomendación y su encaje con lo existente (FastAPI, Celery, PostGIS, almacén de objetos, RLS de F13, los tres destinos de despliegue de la sección 1.2).
+6. **Modelo de negocio y diferenciación:** precio por conexión, por red o por módulo; SaaS frente a instalación propia; qué no puede copiar fácilmente un competidor; riesgos.
+
+**Entregables:**
+- `docs/horizonte/ANALISIS_PLATAFORMA_IA.md`: el análisis completo con fuentes, en español, con un resumen ejecutivo de una página;
+- ADR con las decisiones de arquitectura (proveedor o proveedores de modelos, MCP sí o no, niveles de autonomía, datos que salen o no de la instalación);
+- **replanteo del plan:** reescribir F28, F29a y F29b (o reemplazarlas) y ajustar F14, F15, F16, F18, F19, F20, F22 y F23 si el análisis lo pide, con dependencias y criterios "Hecho cuando";
+- actualizar la decisión de la sección 1.2 y, si cambia la dirección, la sección de agentes y la hoja de ruta del README y del showcase.
+
+**Hecho cuando:** el usuario aprueba el análisis y el plan replanteado. Ninguna fase de agentes empieza antes.
+
 ### F28. Servidor MCP de Aquality
+> **Propuesta inicial, escrita para la postulación a Grok for Builders.** F30 la confirma, la cambia o la reemplaza antes de que empiece.
+
 **Por qué:** es la base de la plataforma de agentes (sección 1.2). Con un servidor MCP, cualquier cliente compatible (Grok por la API de xAI, el IDE o el asistente de escritorio de un ingeniero) usa la plataforma con los mismos permisos que la interfaz.
 
 **Alcance:**
