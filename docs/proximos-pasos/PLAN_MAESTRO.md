@@ -1135,7 +1135,7 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
   - `humo_produccion.sh` pedía el reporte con `?red=`, cuando el parámetro es `red_codigo`.
   - Segunda y tercera corrida:
     - la prueba de Azure lee un modelo sin sesión: `leer` solo consulta la base si hay una;
-    - el respaldo del compose falló porque `scripts.respaldo` corre fuera de la API con el contexto **cerrado** por defecto. Sin permiso sobre `alembic_version` y sin filas, no puede leer nada. `respaldo`, `compat_respaldo` y `migraciones` pasan a modo sistema al arrancar. Prueba nueva en `test_f13_organizaciones` con el contexto cerrado por defecto.
+    - el respaldo del compose falló porque `scripts.respaldo` corre fuera de la API con el contexto **cerrado** por defecto. Sin permiso sobre `alembic_version` y sin filas, no puede leer nada. `respaldo` y `migraciones` pasan a modo sistema al arrancar (`compat_respaldo` no: corre en el host con la biblioteca estándar, y una prueba lo exige). Prueba nueva en `test_f13_organizaciones` con el contexto cerrado por defecto.
 - **No verificado aquí (dicho explícitamente):**
   - Martin real y el compose de producción completo (imagen de ghcr.io bloqueada por el proxy). Por eso tampoco se probó `restore.sh` completo en Docker ni la actualización de una instalación F27b con Docker; la restauración se probó con `pg_restore` + migración en un PostgreSQL 18 nuevo, y el CI cubre compose, humo y simulacro.
   - `worker-ml`/PyTorch.

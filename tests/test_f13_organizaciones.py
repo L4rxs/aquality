@@ -799,6 +799,25 @@ class TestScriptsDelOperador:
         manifiesto = json.loads(capsys.readouterr().out)
         assert manifiesto["alembic_version"] and manifiesto["conteos"]["redes"] >= 1
 
+    def test_compat_respaldo_corre_en_el_host_sin_el_paquete_api(self, tmp_path):
+        """restore.sh lo corre con python3 en el host, antes de tocar nada: solo biblioteca estándar."""
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        raiz = Path(__file__).resolve().parents[1]
+        m = tmp_path / "manifiesto.json"
+        m.write_text(json.dumps({"alembic_version": "0016_organizaciones_rls"}))
+        r = subprocess.run(  # noqa: S603 - intérprete y argumentos fijos de la prueba
+            [sys.executable, "-I", str(raiz / "src/scripts/compat_respaldo.py"), str(m), str(raiz)],
+            capture_output=True,
+            text=True,
+            env={"PATH": os.environ.get("PATH", "")},
+            check=False,
+        )
+        assert r.returncode == 0, r.stderr
+        assert r.stdout.splitlines() == ["", "alembic"]
+
 
 class TestAliasObsoletos:
     def test_municipios_redirige_a_redes_con_aviso(self, client, admin_token):
