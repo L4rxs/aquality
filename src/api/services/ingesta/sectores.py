@@ -19,6 +19,13 @@ la red de demostración del usuario). Criterio, declarado en el informe previo:
 
 Verificación en el PC del usuario (5-dic-2026): una red con 5 sectores y
 etiquetas de sensores, tanques y la PTAP salía con 27 "sectores".
+
+Etiquetas completas (F24a): WNTR guarda solo la primera palabra de la etiqueta
+(``NODE BQ_1 San Jose`` quedaba en "San"), y con comillas guarda la comilla.
+:func:`aplicar_tags` vuelve a leer ``[TAGS]`` del texto y deja en el modelo la
+etiqueta entera: lo que va entre comillas o, sin comillas, el resto de la línea.
+Las que tienen espacios sin comillas se avisan en el informe previo: EPANET
+solo lee su primera palabra, así que el archivo no se comporta igual allí.
 """
 
 from __future__ import annotations
@@ -52,6 +59,67 @@ MIN_SECTORES = 2
 MAX_SECTORES = 200
 COBERTURA_MINIMA = 0.30
 LARGO_MAXIMO = 64
+
+
+def leer_tags(seccionado: Any) -> tuple[dict[tuple[str, str], str], list[dict[str, Any]]]:
+    """
+    ``({(NODE|LINK, id): etiqueta completa}, [etiquetas con espacios sin comillas])``.
+
+    ``seccionado`` es el :class:`TextoSeccionado` del archivo (líneas ya sin
+    comentarios). Cada aviso trae la línea, el elemento y la etiqueta leída.
+    """
+    etiquetas: dict[tuple[str, str], str] = {}
+    sin_comillas: list[dict[str, Any]] = []
+    for num, datos in seccionado.secciones.get("[TAGS]", []):
+        campos = datos.split(None, 2)
+        if len(campos) < 3 or campos[0].upper() not in ("NODE", "LINK"):
+            continue
+        tipo, eid, resto = campos[0].upper(), campos[1], campos[2].strip()
+        if resto.startswith('"'):
+            cierre = resto.find('"', 1)
+            tag = (resto[1:cierre] if cierre > 0 else resto[1:]).strip()
+        else:
+            palabras = resto.split()
+            tag = " ".join(palabras)
+            if len(palabras) > 1:
+                sin_comillas.append({"linea": num, "tipo": tipo, "id": eid, "etiqueta": tag[:LARGO_MAXIMO]})
+        if tag:
+            etiquetas[(tipo, eid)] = tag
+    return etiquetas, sin_comillas
+
+
+def aplicar_tags(wn: Any, seccionado: Any) -> list[dict[str, Any]]:
+    """Deja en ``wn`` la etiqueta completa de cada nudo y enlace; devuelve las que tienen espacios sin comillas."""
+    etiquetas, sin_comillas = leer_tags(seccionado)
+    if not etiquetas:
+        return sin_comillas
+    nudos = set(wn.node_name_list)
+    enlaces = set(wn.link_name_list)
+    for (tipo, eid), tag in etiquetas.items():
+        if tipo == "NODE" and eid in nudos:
+            wn.get_node(eid).tag = tag
+        elif tipo == "LINK" and eid in enlaces:
+            wn.get_link(eid).tag = tag
+    return sin_comillas
+
+
+def aviso_tags_sin_comillas(sin_comillas: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Problema del informe previo para las etiquetas con espacios sin comillas; ``None`` si no hay."""
+    if not sin_comillas:
+        return None
+    distintas = list(dict.fromkeys(x["etiqueta"] for x in sin_comillas))
+    return {
+        "codigo": "ETIQUETAS_CON_ESPACIOS",
+        "severidad": "advertencia",
+        "mensaje": (
+            f"{len(sin_comillas)} etiqueta{'s' if len(sin_comillas) > 1 else ''} de [TAGS] "
+            f"tiene{'n' if len(sin_comillas) > 1 else ''} espacios sin comillas (p. ej. «{distintas[0]}»). "
+            "La plataforma toma la etiqueta completa, pero EPANET solo lee la primera palabra: "
+            'póngalas entre comillas ("San Jose") para que el archivo funcione igual en los dos'
+        ),
+        "total": len(sin_comillas),
+        "ejemplos": [f"línea {x['linea']}: {x['tipo']} {x['id']} {x['etiqueta']}" for x in sin_comillas[:5]],
+    }
 
 
 def _etiqueta_cruda(nodo: Any) -> str | None:

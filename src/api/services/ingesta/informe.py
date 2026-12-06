@@ -43,7 +43,7 @@ from api.services.ingesta.secciones import (
     ids_con_coordenadas,
     lineas_de,
 )
-from api.services.ingesta.sectores import resumen_sectores
+from api.services.ingesta.sectores import aviso_tags_sin_comillas, resumen_sectores
 
 logger = logging.getLogger(__name__)
 
@@ -553,6 +553,10 @@ def construir_informe(
     recorte = aviso_nombre(leido, nombre_archivo)
     if recorte:
         diagnostico["problemas"].append(recorte)
+        diagnostico["advertencias"] += 1
+    etiquetas = aviso_tags_sin_comillas(leido.tags_sin_comillas)
+    if etiquetas:
+        diagnostico["problemas"].append(etiquetas)
         diagnostico["advertencias"] += 1
     sectores = resumen_sectores(leido.wn)
     etapa("simulacion", 45, "Simulación de prueba con EPANET (la ventana más larga que usa la plataforma)")
