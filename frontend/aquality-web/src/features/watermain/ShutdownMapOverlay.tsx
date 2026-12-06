@@ -3,8 +3,10 @@
 
 import { useMemo } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { MAP_COLORS } from "@/lib/maplibre/styles";
+import { FUENTES_MAPA, MAP_COLORS } from "@/lib/maplibre/styles";
 import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
+import { PREFIJO_ICONO } from "@/lib/maplibre/iconosHidraulicos";
+import { useCapaSectores } from "@/features/mapa/hooks/useCapaSectores";
 import type { ResultadoCierre } from "@/hooks/useShutdownAnalysis";
 
 const SRC = "cierre-fuente";
@@ -12,15 +14,16 @@ const SRC = "cierre-fuente";
 // Tubería, elementos y caídas en "resultados" (encima de la red); ■/▲ en
 // "símbolos", siempre encima de todo lo anterior (ver lib/maplibre/capas.ts).
 const CAPAS: CapaEnGrupo[] = [
-  // Zona de cierre (paso 0A de F27), doble codificación de DESIGN.md: con nodos sin
-  // servicio, bloque relleno rojo y contorno continuo (■); si no, solo contorno
-  // ámbar discontinuo (▲). Debajo de la tubería y de los símbolos.
+  // Zona de cierre (paso 0A de F27; lenguaje de F24a). Doble codificación de DESIGN.md:
+  // con nodos sin servicio, trama diagonal roja con contorno continuo y el rótulo
+  // "■ Zona de cierre · N sin servicio"; si no, contorno ámbar discontinuo (▲) sin relleno.
+  // La trama deja ver la red debajo (un relleno liso la tapaba).
   {
     grupo: "resultados",
     spec: {
       id: "cierre-zona-relleno", type: "fill", source: SRC,
       filter: ["all", ["==", ["get", "rol"], "zona"], ["==", ["get", "nivel"], "alarma"]],
-      paint: { "fill-color": MAP_COLORS.alarm, "fill-opacity": 0.16 },
+      paint: { "fill-pattern": "aq-trama-alarma", "fill-opacity": 0.85 },
     },
   },
   {
@@ -40,6 +43,32 @@ const CAPAS: CapaEnGrupo[] = [
     },
   },
   {
+    grupo: "simbolos",
+    spec: {
+      id: "cierre-zona-rotulo", type: "symbol", source: SRC,
+      filter: ["==", ["get", "rol"], "zona"],
+      layout: {
+        "symbol-placement": "point",
+        "text-field": ["get", "rotulo"],
+        "text-font": FUENTES_MAPA.negrita as unknown as string[],
+        "text-size": 14,
+        "text-anchor": "left",
+        "text-offset": [0.9, 0],
+        "icon-image": ["case", ["==", ["get", "nivel"], "alarma"], "square-sdf", "triangle-sdf"],
+        "icon-size": 0.42,
+        "icon-anchor": "right",
+        "icon-allow-overlap": true,
+        "text-allow-overlap": true,
+      },
+      paint: {
+        "text-color": ["case", ["==", ["get", "nivel"], "alarma"], MAP_COLORS.alarm, MAP_COLORS.warning],
+        "text-halo-color": MAP_COLORS.base,
+        "text-halo-width": 2,
+        "icon-color": ["case", ["==", ["get", "nivel"], "alarma"], MAP_COLORS.alarm, MAP_COLORS.warning],
+      },
+    },
+  },
+  {
     grupo: "resultados",
     spec: {
       id: "cierre-tubo", type: "line", source: SRC, filter: ["==", ["get", "rol"], "tubo"],
@@ -50,11 +79,13 @@ const CAPAS: CapaEnGrupo[] = [
   {
     grupo: "resultados",
     spec: {
-      id: "cierre-elementos", type: "circle", source: SRC, filter: ["==", ["get", "rol"], "elemento"],
-      paint: {
-        "circle-radius": 7, "circle-color": MAP_COLORS.base,
-        "circle-stroke-color": MAP_COLORS.selection, "circle-stroke-width": 3,
+      // F24a: la válvula que se cierra se dibuja con el corbatín relleno (cerrada); la bomba, con su ficha
+      id: "cierre-elementos", type: "symbol", source: SRC, filter: ["==", ["get", "rol"], "elemento"],
+      layout: {
+        "icon-image": ["case", ["==", ["get", "tipo"], "bomba"], `${PREFIJO_ICONO}bomba`, `${PREFIJO_ICONO}valvula-cierre-cerrada`],
+        "icon-size": 0.9, "icon-allow-overlap": true, "icon-ignore-placement": true,
       },
+      paint: { "icon-color": MAP_COLORS.selection, "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 2 },
     },
   },
   {
@@ -105,6 +136,8 @@ type Props = {
   resultado: ResultadoCierre | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   tuberiasGeoJSON: { features: Array<{ geometry: any; properties: { id: string } }> } | null;
+  /** Red del análisis, para dibujar sus sectores (F24a). */
+  redId?: number | null;
 };
 
 /**
@@ -115,8 +148,10 @@ type Props = {
  * mínimo con ▲ ámbar y con caída como punto neutro. Lo que no cambia no se
  * dibuja encima del mapa base de la red.
  */
-export default function ShutdownMapOverlay({ selectedPipeId, resultado, tuberiasGeoJSON }: Props) {
+export default function ShutdownMapOverlay({ selectedPipeId, resultado, tuberiasGeoJSON, redId }: Props) {
   const { mapInstance } = useMapInstanceStore();
+  // F24a: sectores de [TAGS] como contexto del cierre
+  useCapaSectores(mapInstance, redId ?? null);
 
   const datos = useMemo<GeoJSON.FeatureCollection | null>(() => {
     if (!selectedPipeId || !tuberiasGeoJSON) return null;
@@ -128,8 +163,12 @@ export default function ShutdownMapOverlay({ selectedPipeId, resultado, tuberias
     if (resultado) {
       const zona = resultado.zona_cierre?.geometria;
       if (zona) {
-        const nivel = resultado.resumen.por_estado.sin_servicio > 0 ? "alarma" : "advertencia";
-        features.push({ type: "Feature", geometry: zona, properties: { rol: "zona", nivel } });
+        const sinServicio = resultado.resumen.por_estado.sin_servicio;
+        const nivel = sinServicio > 0 ? "alarma" : "advertencia";
+        const rotulo = sinServicio > 0
+          ? `Zona de cierre · ${new Intl.NumberFormat("es-CO").format(sinServicio)} sin servicio`
+          : "Zona de cierre · sin nodos sin servicio";
+        features.push({ type: "Feature", geometry: zona, properties: { rol: "zona", nivel, rotulo } });
       }
       const pos = new Map(resultado.nodos.map((n) => [n.id, n]));
       for (const e of resultado.aislamiento.elementos_cerrados) {
@@ -145,7 +184,7 @@ export default function ShutdownMapOverlay({ selectedPipeId, resultado, tuberias
           features.push({
             type: "Feature",
             geometry: { type: "Point", coordinates: [(a.lon + b.lon) / 2, (a.lat + b.lat) / 2] },
-            properties: { rol: "elemento", id: e.id },
+            properties: { rol: "elemento", id: e.id, tipo: e.tipo },
           });
         }
       }

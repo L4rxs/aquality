@@ -44,6 +44,7 @@ export default function WatermainPage() {
         selectedPipeId={selectedPipeId}
         resultado={analisis.resultado}
         tuberiasGeoJSON={analisis.tuberiasGeoJSON}
+        redId={redId}
       />
     </>
   );
