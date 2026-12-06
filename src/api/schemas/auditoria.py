@@ -8,6 +8,11 @@ class EmpalmesIn(BaseModel):
     """Empalmes con la red existente que confirma el ingeniero."""
 
     confirmados: list[str] = Field(..., description="IDs de nodos del proyecto cuyo empalme se confirma")
+    demanda_reemplazada: list[str] | None = Field(
+        None,
+        description="F27b: nudos de la red existente cuya demanda atiende ahora el proyecto (no se cuenta dos veces); "
+        "omitido deja la selección como estaba",
+    )
 
 
 class ReglaIn(BaseModel):

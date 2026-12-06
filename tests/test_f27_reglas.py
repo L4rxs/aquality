@@ -206,8 +206,10 @@ class TestReglasPorPoblacionYZona:
             wn.get_node(j).tag = None
         estricto = motor.Ctx(reglas, {}, {"tipo_zona": "comercial", "distancia_hidrantes_m": 100})
         res = motor.regla_hidrantes(estricto, wn)
-        assert res["faltantes"] >= 1 and estricto.hallazgos[0]["limite"] == 50
-        assert estricto.hallazgos[0]["severidad"] == "incumple"
+        # F27b (D-F11-7): el valor de bomberos limita la separación entre hidrantes (J1–J2 a 200 m)
+        separacion = [h for h in estricto.hallazgos if h["regla_codigo"] == "HIDRANTE_DIST_MAX"]
+        assert res["tramos_excedidos"] >= 1 and separacion[0]["limite"] == 100
+        assert all(h["severidad"] == "incumple" for h in separacion)
 
 
 class TestIncendioConVariosHidrantes:

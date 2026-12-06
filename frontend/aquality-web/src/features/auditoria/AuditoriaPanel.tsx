@@ -278,7 +278,12 @@ function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void;
           <DiagnosticoVista d={d.diagnostico} crs={d.crs} />
           {tipo === "ampliacion" && (
             <p className="text-[15px]">
-              {d.empalmes.length} posibles empalmes con la red existente (≤ 5 m). Se confirman después de crear el proyecto.
+              {d.empalmes.length} posibles empalmes con la red existente. Se confirman después de crear el proyecto.
+              {(d.demanda_existente?.length ?? 0) > 0 && (
+                <> Hay {d.demanda_existente?.length} nudos existentes con{" "}
+                  {fmtNum(d.demanda_existente?.reduce((a, x) => a + x.demanda_lps, 0) ?? 0, 2)} L/s de demanda dentro del área
+                  del proyecto: al confirmar los empalmes indique cuáles reemplaza el proyecto.</>
+              )}
             </p>
           )}
           {d.diagnostico.apto_para_auditoria && (
@@ -364,6 +369,7 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
   const confirmar = useConfirmarEmpalmes(id);
   const { setRed, setHallazgos, severidadesVisibles, toggleSeveridad, setHallazgoActivo } = useAuditoriaMapa();
   const [seleccion, setSeleccion] = useState<string[] | null>(null);
+  const [seleccionDemanda, setSeleccionDemanda] = useState<string[] | null>(null);
   const [escenario, setEscenario] = useState<string>("");
   const [descarga, setDescarga] = useState<string | null>(null);
   const [errDescarga, setErrDescarga] = useState<string | null>(null);
@@ -388,6 +394,10 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
   }
 
   const confirmados = seleccion ?? p.empalmes.filter((e) => e.confirmado).map((e) => e.nodo_proyecto);
+  const demandaExistente = p.demanda_existente ?? [];
+  const reemplazada = seleccionDemanda ?? demandaExistente.filter((d) => d.confirmado).map((d) => d.nodo);
+  const totalReemplazado = demandaExistente.filter((d) => reemplazada.includes(d.nodo)).reduce((a, d) => a + d.demanda_lps, 0);
+  const demandaProyecto = Number(p.diagnostico?.resumen?.demanda_proyecto_lps ?? NaN);
   const corriendo = run?.estado === "pendiente" || run?.estado === "ejecutando" || ejecutar.isPending;
   const sinEmpalme = p.tipo === "ampliacion" && !p.empalmes.some((e) => e.confirmado);
   const r = resultado.data;
@@ -422,10 +432,33 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
               <span className="ml-auto metric-value text-fg-muted">{fmtNum(e.distancia_m, 2)} m</span>
             </label>
           ))}
+          {demandaExistente.length > 0 && (
+            <div className="flex flex-col gap-1" data-testid="demanda-existente">
+              <h4 className="font-bold">Demanda existente que atiende ahora el proyecto</h4>
+              <p className="text-[13px] text-fg-muted">
+                Nudos de la red existente con demanda dentro del área del proyecto. Marque los que el proyecto reemplaza:
+                su demanda no se contará dos veces en la auditoría (la red activa no cambia). Seleccionados:{" "}
+                {fmtNum(totalReemplazado, 2)} L/s
+                {Number.isFinite(demandaProyecto) ? ` · demanda del proyecto: ${fmtNum(demandaProyecto, 2)} L/s` : ""}.
+              </p>
+              {demandaExistente.map((d) => (
+                <label key={d.nodo} className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-surface-raised">
+                  <input type="checkbox" className="h-4 w-4" checked={reemplazada.includes(d.nodo)}
+                    onChange={() => setSeleccionDemanda(reemplazada.includes(d.nodo)
+                      ? reemplazada.filter((x) => x !== d.nodo) : [...reemplazada, d.nodo])} />
+                  <span className="font-mono">{d.nodo}</span>
+                  <span className="ml-auto metric-value text-fg-muted">{fmtNum(d.demanda_lps, 2)} L/s</span>
+                </label>
+              ))}
+            </div>
+          )}
           {p.empalmes.length > 0 && (
             <button type="button" className={botonSecundario} disabled={confirmar.isPending}
-              onClick={() => confirmar.mutate(confirmados, { onSuccess: () => setSeleccion(null) })}>
-              Confirmar empalmes seleccionados
+              onClick={() => confirmar.mutate(
+                { confirmados, ...(demandaExistente.length > 0 ? { demanda_reemplazada: reemplazada } : {}) },
+                { onSuccess: () => { setSeleccion(null); setSeleccionDemanda(null); } },
+              )}>
+              {demandaExistente.length > 0 ? "Confirmar empalmes y demanda reemplazada" : "Confirmar empalmes seleccionados"}
             </button>
           )}
           {confirmar.error != null && <Alerta>{describeApiError(confirmar.error)}</Alerta>}

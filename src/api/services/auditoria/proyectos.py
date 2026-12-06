@@ -92,20 +92,34 @@ def detalle(db: Session, pid: int) -> dict[str, Any]:
     return p
 
 
-def confirmar_empalmes(db: Session, pid: int, confirmados: list[str]) -> dict[str, Any]:
-    """Marca como confirmados los empalmes indicados; 422 si alguno no fue detectado."""
+def confirmar_empalmes(
+    db: Session, pid: int, confirmados: list[str], demanda_reemplazada: list[str] | None = None
+) -> dict[str, Any]:
+    """Marca como confirmados los empalmes indicados y, si viene, la demanda existente que reemplaza el proyecto.
+
+    422 si algún empalme o nudo no fue detectado en el informe previo (F27b, D-F11-8).
+    """
     p = proyecto(db, pid)
     disponibles = {e["nodo_proyecto"] for e in p["empalmes"]}
     desconocidos = set(confirmados) - disponibles
     if desconocidos:
         raise ErrorDeDominio(422, f"No son empalmes detectados: {sorted(desconocidos)}")
     empalmes = [{**e, "confirmado": e["nodo_proyecto"] in set(confirmados)} for e in p["empalmes"]]
+    demanda = list(p.get("demanda_existente") or [])
+    if demanda_reemplazada is not None:
+        candidatos = {d["nodo"] for d in demanda}
+        ajenos = set(demanda_reemplazada) - candidatos
+        if ajenos:
+            raise ErrorDeDominio(422, f"No son nudos con demanda dentro del área del proyecto: {sorted(ajenos)[:20]}")
+        demanda = [{**d, "confirmado": d["nodo"] in set(demanda_reemplazada)} for d in demanda]
     db.execute(
-        text("UPDATE audit_projects SET empalmes = CAST(:e AS jsonb) WHERE id = :i"),
-        {"e": json.dumps(empalmes), "i": pid},
+        text(
+            "UPDATE audit_projects SET empalmes = CAST(:e AS jsonb), demanda_existente = CAST(:d AS jsonb) WHERE id = :i"
+        ),
+        {"e": json.dumps(empalmes), "d": json.dumps(demanda), "i": pid},
     )
     db.commit()
-    return {"id": pid, "empalmes": empalmes}
+    return {"id": pid, "empalmes": empalmes, "demanda_existente": demanda}
 
 
 def encolar_ejecucion(db: Session, pid: int, usuario_id: int) -> dict[str, Any]:

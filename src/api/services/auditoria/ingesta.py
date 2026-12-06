@@ -295,6 +295,56 @@ def detectar_empalmes(db: Session, municipio_id: int, geojson: dict[str, Any], r
     ]
 
 
+# Nudos de la red existente que se listan como demanda posiblemente reemplazada (D-F11-8)
+MAX_DEMANDA_EXISTENTE = 500
+
+
+def detectar_demanda_existente(
+    db: Session, municipio_id: int, geojson: dict[str, Any], radio_m: float
+) -> list[dict[str, Any]]:
+    """Nudos de la red existente con demanda dentro del área del proyecto (F27b, D-F11-8).
+
+    El área es la envolvente convexa de los nudos del proyecto con un margen igual
+    al radio de empalme (incluye los nudos de empalme). Es una propuesta: el
+    usuario confirma cuáles atiende ahora el proyecto; ninguno viene confirmado.
+    """
+    pts = [f["geometry"]["coordinates"] for f in geojson["features"] if f["properties"]["elemento"] == "nodo"]
+    if not pts:
+        return []
+    rows = db.execute(
+        text("""
+            WITH area AS (
+                SELECT ST_ConvexHull(ST_Collect(ST_SetSRID(ST_MakePoint(t.lon, t.lat), 4326))) AS g
+                FROM unnest(CAST(:lons AS float8[]), CAST(:lats AS float8[])) AS t(lon, lat)
+            )
+            SELECT n.id, n.demanda_base
+            FROM nodos n, area
+            WHERE n.municipio_id = :m AND n.activo AND n.tipo = 'junction' AND n.geom IS NOT NULL
+              AND COALESCE(n.demanda_base, 0) > 0
+              AND ST_DWithin(n.geom::geography, area.g::geography, :r)
+            ORDER BY n.demanda_base DESC, n.id
+            LIMIT :lim
+        """),
+        {
+            "lons": [p[0] for p in pts],
+            "lats": [p[1] for p in pts],
+            "m": municipio_id,
+            "r": radio_m,
+            "lim": MAX_DEMANDA_EXISTENTE,
+        },
+    ).fetchall()
+    return [{"nodo": r[0], "demanda_lps": round(float(r[1]), 4), "confirmado": False} for r in rows]
+
+
+def demanda_proyecto_lps(wn: Any) -> float:
+    """Demanda base total de las uniones del proyecto (L/s), para compararla con la existente."""
+    total = 0.0
+    for j in wn.junction_name_list:
+        tsl = wn.get_node(j).demand_timeseries_list
+        total += sum(float(ts.base_value) for ts in tsl) if tsl else 0.0
+    return round(total * 1000, 4)
+
+
 def diagnosticar(wn: Any, geojson: dict[str, Any], tipo: str, empalmes: list[dict[str, Any]]) -> dict[str, Any]:
     """Saneamiento topológico: bloqueantes impiden auditar; advertencias se reportan."""
     problemas: list[dict[str, Any]] = []
@@ -408,6 +458,19 @@ def diagnosticar(wn: Any, geojson: dict[str, Any], tipo: str, empalmes: list[dic
                         round(d, 3),
                     )
 
+    if tipo == "ampliacion":
+        # F27b (D-F11-6): lo que no se pueda acoplar se dice aquí, antes de crear el proyecto
+        from api.services.auditoria.motor import elementos_no_acoplables
+
+        for f in elementos_no_acoplables(wn):
+            add(
+                "ELEMENTO_NO_ACOPLABLE",
+                "bloqueante",
+                "tuberia",
+                f["elemento_id"],
+                f"{f['tipo']} que no se puede acoplar con la red existente: {f['motivo']}",
+            )
+
     if tipo == "ampliacion" and not empalmes:
         add(
             "SIN_EMPALMES",
@@ -475,7 +538,14 @@ def analizar(
         crs_origen, detectado, candidatos = resolver_crs(wn, crs)
     geojson = construir_geojson(wn, crs_origen, georreferencia)
     empalmes = detectar_empalmes(db, target_municipio_id, geojson, radio_empalme_m) if target_municipio_id else []
+    demanda_existente = (
+        detectar_demanda_existente(db, target_municipio_id, geojson, radio_empalme_m)
+        if tipo == "ampliacion" and target_municipio_id
+        else []
+    )
     diag = diagnosticar(wn, geojson, tipo, empalmes)
+    diag["resumen"]["demanda_proyecto_lps"] = demanda_proyecto_lps(wn)
+    diag["resumen"]["demanda_existente_en_area_lps"] = round(sum(d["demanda_lps"] for d in demanda_existente), 4)
     return {
         "sha256": sha256_bytes(contenido),
         "crs": {
@@ -487,6 +557,7 @@ def analizar(
         },
         "diagnostico": diag,
         "empalmes": empalmes,
+        "demanda_existente": demanda_existente,
         "geojson": geojson,
         "unidades": diag["resumen"]["unidades"],
         "formula_perdidas": diag["resumen"]["formula_perdidas"],

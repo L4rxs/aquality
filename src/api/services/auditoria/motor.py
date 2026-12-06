@@ -54,6 +54,8 @@ ETIQUETAS_HIDRANTE = ("HIDRANTE", "HYDRANT")
 # (malla de paso): por debajo es ruido numérico del solucionador.
 TOL_MALLA_PASO_LPS = 0.05
 MALLA_DE_PASO = "MALLA_DE_PASO"
+# Nudos sin servicio por un elemento cerrado del diseño (F27b, D-F11-10)
+SIN_SERVICIO_POR_DISENO = "SIN_SERVICIO_POR_DISENO"
 # Reglas normativas de operación: se informan, pero no rechazan un diseño (F27)
 ESCENARIOS_DE_OPERACION = ("lavado", "operacion")
 # Tipo de zona del proyecto → zona de las reglas de hidrantes (art. 70 y 71)
@@ -214,15 +216,130 @@ class Ctx:
 # ─────────────────────────────── modelo a auditar ─────────────────────────
 
 
-def modelo_acoplado(wn_existente, wn_proyecto, empalmes: list[dict]):
+def _copiar_curva(wn_destino: Any, wn_origen: Any, nombre: str | None, mapa: dict[str, str]) -> str | None:
+    """Copia una curva del proyecto a la red acoplada con un nombre corto (``PC{k}``); ``None`` si no hay."""
+    if not nombre:
+        return None
+    clave = f"curve:{nombre}"
+    if clave not in mapa:
+        curva = wn_origen.get_curve(nombre)
+        nuevo = f"PC{sum(1 for k in mapa if k.startswith('curve:'))}"
+        wn_destino.add_curve(nuevo, curva.curve_type, [tuple(p) for p in curva.points])
+        mapa[clave] = nuevo
+    return mapa[clave]
+
+
+def _agregar_enlace(wn: Any, wn_proyecto: Any, link: Any, lid: str, mapa: dict[str, str]) -> None:
+    """Agrega a la red acoplada una tubería, válvula o bomba del proyecto con su estado y ajuste (D-F11-6).
+
+    Las válvulas (PRV, PSV, PBV, FCV, TCV y GPV) conservan diámetro, consigna,
+    pérdida menor y estado inicial (una válvula cerrada sigue cerrada); las
+    tuberías, su válvula de retención; las bombas, su curva o potencia y su
+    patrón de velocidad. Lanza ``ValueError`` con el tipo si no se puede acoplar.
+    """
+    a, b = mapa[link.start_node_name], mapa[link.end_node_name]
+    tipo = link.link_type
+    if tipo == "Pipe":
+        wn.add_pipe(
+            lid,
+            a,
+            b,
+            length=link.length,
+            diameter=link.diameter,
+            roughness=link.roughness,
+            minor_loss=link.minor_loss,
+            initial_status=link.initial_status,
+            check_valve=bool(getattr(link, "check_valve", False)),
+        )
+    elif tipo == "Valve":
+        if link.valve_type == "GPV":
+            consigna: Any = _copiar_curva(wn, wn_proyecto, link.headloss_curve_name, mapa)
+        else:
+            consigna = link.initial_setting
+        wn.add_valve(
+            lid,
+            a,
+            b,
+            diameter=link.diameter,
+            valve_type=link.valve_type,
+            minor_loss=link.minor_loss,
+            initial_setting=consigna,
+            initial_status=link.initial_status,
+        )
+    elif tipo == "Pump":
+        patron = mapa.get(f"pattern:{link.speed_pattern_name}") if link.speed_pattern_name else None
+        if link.pump_type == "HEAD":
+            parametro: Any = _copiar_curva(wn, wn_proyecto, link.pump_curve_name, mapa)
+        else:
+            parametro = link.power
+        wn.add_pump(
+            lid,
+            a,
+            b,
+            pump_type=link.pump_type,
+            pump_parameter=parametro,
+            speed=link.base_speed,
+            pattern=patron,
+            initial_status=link.initial_status,
+        )
+    else:
+        raise ValueError(f"El acople con la red existente no admite {tipo} ({link.name})")
+
+
+def elementos_no_acoplables(wn_proyecto: Any) -> list[dict[str, str]]:
+    """Enlaces del proyecto que el acople no sabe copiar (D-F11-6): se informan en el informe previo.
+
+    Se prueba de verdad: cada enlace se copia a una red vacía con sus dos nudos.
+    Hoy se acoplan tuberías, válvulas de todos los tipos y bombas; la lista
+    queda vacía salvo un tipo nuevo o un dato que WNTR no acepte.
+    """
+    import wntr
+
+    fallas: list[dict[str, str]] = []
+    for enl in wn_proyecto.link_name_list:
+        link = wn_proyecto.get_link(enl)
+        prueba = wntr.network.WaterNetworkModel()
+        mapa: dict[str, str] = {link.start_node_name: "A", link.end_node_name: "B"}
+        for k, nombre in enumerate(wn_proyecto.pattern_name_list):
+            prueba.add_pattern(f"PP{k}", list(wn_proyecto.get_pattern(nombre).multipliers))
+            mapa[f"pattern:{nombre}"] = f"PP{k}"
+        prueba.add_junction("A")
+        prueba.add_junction("B")
+        try:
+            _agregar_enlace(prueba, wn_proyecto, link, "L", mapa)
+        except Exception as exc:  # noqa: BLE001 — cualquier rechazo de WNTR se informa en el informe previo
+            fallas.append({"elemento_id": enl, "tipo": str(link.link_type), "motivo": str(exc)[:200]})
+    return fallas
+
+
+def modelo_acoplado(wn_existente, wn_proyecto, empalmes: list[dict], demanda_reemplazada: list[str] | None = None):
     """
     Copia de la red existente + elementos del proyecto con IDs cortos
     (EPANET admite 31 caracteres) y tuberías de empalme. Devuelve
     (wn, mapa_proyecto{id_original: id_modelo}, supuestos).
+
+    ``demanda_reemplazada`` (D-F11-8): nudos de la red existente cuya demanda
+    atiende ahora el proyecto, confirmados por el usuario; en la copia su
+    demanda base queda en 0 para no contarla dos veces. ``red_activa.inp`` no se toca.
     """
     wn = copy.deepcopy(wn_existente)
     mapa: dict[str, str] = {}
     supuestos: list[str] = []
+
+    if demanda_reemplazada:
+        quitada = 0.0
+        presentes = [n for n in demanda_reemplazada if n in wn.junction_name_list]
+        for n in presentes:
+            for ts in wn.get_node(n).demand_timeseries_list:
+                quitada += float(ts.base_value)
+                ts.base_value = 0.0
+        faltan = sorted(set(demanda_reemplazada) - set(presentes))
+        supuestos.append(
+            f"Demanda existente reemplazada por el proyecto (confirmada por el usuario): {len(presentes)} nudos, "
+            f"{quitada * 1000:.2f} L/s de demanda base descontados en la copia de la red existente "
+            f"({', '.join(presentes[:20])}{'…' if len(presentes) > 20 else ''})."
+            + (f" No están en el modelo activo: {', '.join(faltan[:10])}." if faltan else "")
+        )
 
     for k, nombre in enumerate(wn_proyecto.pattern_name_list):
         pat = wn_proyecto.get_pattern(nombre)
@@ -260,39 +377,61 @@ def modelo_acoplado(wn_existente, wn_proyecto, empalmes: list[dict]):
 
     for k, enl in enumerate(wn_proyecto.link_name_list):
         link = wn_proyecto.get_link(enl)
-        if link.link_type != "Pipe":
-            raise ValueError(f"El acople con la red existente aún no admite {link.link_type} ({enl}); solo tuberías")
         lid = f"PL{k}"
         mapa[enl] = lid
-        wn.add_pipe(
-            lid,
-            mapa[link.start_node_name],
-            mapa[link.end_node_name],
-            length=link.length,
-            diameter=link.diameter,
-            roughness=link.roughness,
-            minor_loss=link.minor_loss,
-            initial_status=link.initial_status,
+        _agregar_enlace(wn, wn_proyecto, link, lid, mapa)
+    estados = {"closed": "cerrada", "open": "abierta", "active": "activa con su consigna"}
+    valvulas = [
+        f"{v} ({wn_proyecto.get_link(v).valve_type}, "
+        f"{estados.get(str(wn_proyecto.get_link(v).initial_status).lower(), str(wn_proyecto.get_link(v).initial_status))})"
+        for v in wn_proyecto.valve_name_list
+    ]
+    if valvulas:
+        supuestos.append(
+            "Válvulas del proyecto acopladas con su tipo, consigna, pérdida y estado: " + ", ".join(valvulas[:20]) + "."
         )
 
     for k, e in enumerate([e for e in empalmes if e.get("confirmado")]):
         np_, ne = e["nodo_proyecto"], e["nodo_existente"]
         if ne not in wn.node_name_list:
             raise ValueError(f"El nodo existente {ne} del empalme no está en el modelo activo")
-        incid = [
-            wn_proyecto.get_link(x)
-            for x in wn_proyecto.get_links_for_node(np_)
-            if wn_proyecto.get_link(x).link_type == "Pipe"
-        ]
-        ref = max(incid, key=lambda p: p.diameter) if incid else None
+        # D-F11-6: el tramo de referencia puede ser una válvula (tiene diámetro) si es lo único en el nudo
+        incid = [wn_proyecto.get_link(x) for x in wn_proyecto.get_links_for_node(np_)]
+        tubos = [x for x in incid if x.link_type == "Pipe"]
+        con_diametro = tubos or [x for x in incid if x.link_type == "Valve"]
+        ref = max(con_diametro, key=lambda p: p.diameter) if con_diametro else None
         diam = ref.diameter if ref else 0.1
-        rug = ref.roughness if ref else 120
+        rug = max(tubos, key=lambda p: p.diameter).roughness if tubos else 120
         wn.add_pipe(f"PE{k}", ne, mapa[np_], length=max(float(e["distancia_m"]), 1.0), diameter=diam, roughness=rug)
         supuestos.append(
             f"Empalme {np_}↔{ne}: tubería de {max(float(e['distancia_m']), 1.0):.1f} m, "
             f"diámetro {diam * 1000:.0f} mm y C={rug:.0f} tomados del tramo del proyecto más grande en ese nodo."
         )
     return wn, mapa, supuestos
+
+
+def sin_servicio_por_diseno(wn: Any) -> set[str]:
+    """Uniones sin camino a un embalse o tanque cuando se quitan los enlaces cerrados (D-F11-10).
+
+    Un nudo detrás de un empalme o una válvula cerrados por diseño no recibe agua
+    a propósito: su presión no es un incumplimiento. Solo cuenta el estado
+    inicial del ``.inp`` (``Closed``); los controles no se evalúan.
+    """
+    import networkx as nx
+
+    g = nx.Graph()
+    g.add_nodes_from(wn.node_name_list)
+    for enl in wn.link_name_list:
+        link = wn.get_link(enl)
+        if str(link.initial_status).upper() in ("CLOSED", "0", "LINKSTATUS.CLOSED"):
+            continue
+        g.add_edge(link.start_node_name, link.end_node_name)
+    fuentes = set(wn.reservoir_name_list) | set(wn.tank_name_list)
+    alcanzados: set[str] = set()
+    for comp in nx.connected_components(g):
+        if comp & fuentes:
+            alcanzados |= comp
+    return {j for j in wn.junction_name_list if j not in alcanzados}
 
 
 # ─────────────────────────────── escenarios ───────────────────────────────
@@ -484,14 +623,17 @@ def distancias_a_hidrantes(wn_proyecto: Any) -> tuple[list[str], dict[str, float
     return hidrantes, dist
 
 
-def regla_hidrantes(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
-    """HIDRANTE_DIST_MAX (paso 0 de F26): cobertura de hidrantes del diseño.
+INTERPRETACION_ART71 = (
+    "Art. 71 (separación entre hidrantes): la distancia se mide por la red (suma de las longitudes de tubería, "
+    "lectura más exigente que la línea recta) entre hidrantes consecutivos: el árbol de expansión mínima de los "
+    "hidrantes del proyecto no puede tener tramos mayores que la distancia máxima. Solo cuentan los hidrantes del "
+    "proyecto. Sin hidrantes en más tubería que esa distancia, el proyecto incumple (arts. 70 num. 2 y 71). La "
+    "cobertura de cada nudo (la mitad de la distancia) es un criterio técnico: solo produce observaciones."
+)
 
-    Con hidrantes separados a lo sumo ``D`` metros por la red, ningún nudo queda
-    a más de ``D/2`` del hidrante más cercano. Cada zona conexa de nudos que no
-    cumple produce un hallazgo "falta un hidrante" en su nudo más alejado; un
-    proyecto sin hidrantes (y con más de ``D/2`` de tubería) produce uno solo.
-    """
+
+def _regla_distancia_hidrantes(ctx: Ctx) -> tuple[dict | None, str, str]:
+    """Regla del art. 71 según el tipo de zona: (regla, severidad, nota); ``None`` si no se puede evaluar."""
     regla = _regla(ctx.reglas, "HIDRANTE_DIST_MAX")
     tipo_zona = ctx.datos.get("tipo_zona")
     nota = ""
@@ -504,7 +646,7 @@ def regla_hidrantes(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
                 f"Zona {tipo_zona.replace('_', ' ')}: falta la distancia entre hidrantes del cuerpo de bomberos "
                 "o del prestador (art. 71)",
             )
-            return {"evaluada": False}
+            return None, "", ""
         regla = {
             **(regla or {"codigo": "HIDRANTE_DIST_MAX", "articulo": "Art. 71", "estado_confirmacion": "confirmado"}),
             "valor_max": float(d_proyecto),
@@ -514,18 +656,58 @@ def regla_hidrantes(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
         nota = " (valor del cuerpo de bomberos o del prestador declarado en el proyecto)"
     if not regla or regla.get("valor_max") is None:
         ctx.no_evaluada("HIDRANTE_DIST_MAX", "Regla sin valor definido (pendiente del ingeniero civil)")
-        return {"evaluada": False}
+        return None, "", ""
     if not tipo_zona:
         nota = " (el proyecto no declara el tipo de zona: se aplicó la distancia residencial, como observación)"
-    sev_regla = _sev(regla) if tipo_zona else "advertencia"
+    return regla, (_sev(regla) if tipo_zona else "advertencia"), nota
+
+
+def separacion_hidrantes(wn_proyecto: Any, hidrantes: list[str]) -> list[tuple[str, str, float]]:
+    """Tramos del árbol de expansión mínima de los hidrantes, con su distancia por la red (D-F11-7).
+
+    Devuelve ``(hidrante_a, hidrante_b, metros)``; los hidrantes sin camino entre
+    sí (partes del proyecto no conectadas) no forman tramo.
+    """
+    import networkx as nx
+
+    g = _grafo(wn_proyecto)
+    completo = nx.Graph()
+    completo.add_nodes_from(hidrantes)
+    for h in hidrantes:
+        dist = nx.single_source_dijkstra_path_length(g, h, weight="largo")
+        for otro in hidrantes:
+            if otro != h and otro in dist:
+                completo.add_edge(h, otro, largo=float(dist[otro]))
+    arbol = nx.minimum_spanning_tree(completo, weight="largo")
+    return sorted(((a, b, float(d["largo"])) for a, b, d in arbol.edges(data=True)), key=lambda t: (-t[2], t[0]))
+
+
+def regla_hidrantes(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
+    """Hidrantes del diseño: separación normativa (art. 71) y cobertura como criterio (D-F11-7).
+
+    ``HIDRANTE_DIST_MAX`` (normativa): ningún tramo entre hidrantes consecutivos
+    (árbol de expansión mínima, distancias por la red) supera la distancia
+    máxima; sin hidrantes y con más tubería que esa distancia, un hallazgo.
+    ``HIDRANTE_COBERTURA`` (criterio técnico): ningún nudo a más de su valor
+    (150 m) del hidrante más cercano; solo observaciones.
+    """
+    regla, sev_regla, nota = _regla_distancia_hidrantes(ctx)
+    if regla is None:
+        return {"evaluada": False}
     ctx.evaluadas.add("HIDRANTE_DIST_MAX")
     d_max = float(regla["valor_max"])
-    radio = d_max / 2
     hidrantes, dist = distancias_a_hidrantes(wn_proyecto)
     longitud = sum(float(wn_proyecto.get_link(p).length) for p in wn_proyecto.pipe_name_list)
-    res: dict[str, Any] = {"evaluada": True, "hidrantes": len(hidrantes), "faltantes": 0}
+    res: dict[str, Any] = {
+        "evaluada": True,
+        "hidrantes": len(hidrantes),
+        "distancia_max_m": d_max,
+        "tramos_excedidos": 0,
+        "faltantes": 0,
+        "interpretacion": INTERPRETACION_ART71,
+    }
     if not hidrantes:
-        if longitud > radio:
+        if longitud > d_max:
             res["faltantes"] = 1
             ctx.hallazgo(
                 "diseno",
@@ -538,12 +720,47 @@ def regla_hidrantes(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
                 "m",
                 None,
                 f"El proyecto no declara hidrantes ([TAGS] NODE <id> HIDRANTE) en {longitud:.0f} m de tubería; "
-                f"la distancia máxima entre hidrantes es {d_max:.0f} m{nota}",
+                f"la distancia máxima entre hidrantes es {d_max:.0f} m (arts. 70 num. 2 y 71){nota}",
             )
         return res
 
+    tramos = separacion_hidrantes(wn_proyecto, hidrantes)
+    res["separacion_max_m"] = round(tramos[0][2], 1) if tramos else None
+    for a, b, metros in tramos:
+        if metros <= d_max + 1e-6:
+            continue
+        res["tramos_excedidos"] += 1
+        ctx.hallazgo(
+            "diseno",
+            regla,
+            sev_regla,
+            "nodo",
+            b,
+            metros,
+            d_max,
+            "m",
+            None,
+            f"Hidrante {b} a {metros:.0f} m por la red del hidrante más cercano ({a}); la distancia máxima entre "
+            f"hidrantes es {d_max:.0f} m{nota}",
+        )
+    res["cobertura"] = cobertura_hidrantes(ctx, wn_proyecto, dist)
+    return res
+
+
+def cobertura_hidrantes(ctx: Ctx, wn_proyecto: Any, dist: dict[str, float]) -> dict[str, Any]:
+    """``HIDRANTE_COBERTURA`` (criterio técnico, D-F11-7): nudos lejos del hidrante más cercano.
+
+    Cada zona conexa de nudos a más del valor de la regla produce una
+    observación en su nudo más alejado. Nunca rechaza.
+    """
     import networkx as nx
 
+    regla = _regla(ctx.reglas, "HIDRANTE_COBERTURA")
+    if not regla or regla.get("valor_max") is None:
+        ctx.no_evaluada("HIDRANTE_COBERTURA", "Criterio de cobertura sin valor")
+        return {"evaluada": False}
+    ctx.evaluadas.add("HIDRANTE_COBERTURA")
+    radio = float(regla["valor_max"])
     lejanos = {j for j, d in dist.items() if d > radio}
     g = nx.Graph()
     g.add_nodes_from(lejanos)
@@ -551,28 +768,28 @@ def regla_hidrantes(ctx: Ctx, wn_proyecto: Any) -> dict[str, Any]:
         link = wn_proyecto.get_link(enl)
         if link.start_node_name in lejanos and link.end_node_name in lejanos:
             g.add_edge(link.start_node_name, link.end_node_name)
+    zonas = 0
     for zona in sorted(nx.connected_components(g), key=lambda z: sorted(z)[0]):
         peor = max(sorted(zona), key=lambda j: dist[j])
         d = dist[peor]
-        res["faltantes"] += 1
+        zonas += 1
         texto = (
             "sin camino a ningún hidrante" if d == float("inf") else f"a {d:.0f} m por la red del hidrante más cercano"
         )
         ctx.hallazgo(
             "diseno",
             regla,
-            sev_regla,
+            "advertencia",
             "nodo",
             peor,
             None if d == float("inf") else d,
             radio,
             "m",
             None,
-            f"Falta un hidrante: el nudo queda {texto} (máx. {radio:.0f} m, hidrantes a ≤ {d_max:.0f} m entre sí)"
-            + (f"; la zona sin cubrir tiene {len(zona)} nudos" if len(zona) > 1 else "")
-            + nota,
+            f"Cobertura de hidrantes: el nudo queda {texto} (criterio técnico de {radio:.0f} m, no lo fija la norma)"
+            + (f"; la zona tiene {len(zona)} nudos" if len(zona) > 1 else ""),
         )
-    return res
+    return {"evaluada": True, "radio_m": radio, "zonas_lejanas": zonas}
 
 
 # Art. 72: a partir de este diámetro de tubería el hidrante debe ser de 150 mm
@@ -918,8 +1135,8 @@ def comprobacion_lavado(ctx: Ctx, wn, wn_proyecto, nodos: dict[str, str], tubos:
         ctx.no_evaluada("LAVADO_V_MIN", "Regla de lavado sin valor")
         return {"estado": "omitido"}
     v_lavado = float(regla["valor_min"])
-    hidrantes = [j for j in wn_proyecto.junction_name_list if es_hidrante(wn_proyecto.get_node(j))]
-    puntas = [j for j in wn_proyecto.junction_name_list if len(wn_proyecto.get_links_for_node(j)) == 1]
+    hidrantes = [j for j in wn_proyecto.junction_name_list if es_hidrante(wn_proyecto.get_node(j)) and j in nodos]
+    puntas = [j for j in nodos if len(wn_proyecto.get_links_for_node(j)) == 1]
     candidatos = hidrantes or puntas
     if not candidatos:
         ctx.no_evaluada("LAVADO_V_MIN", "El proyecto no tiene hidrantes ni puntas muertas donde lavar")
@@ -1058,26 +1275,140 @@ def esc_empalme(
     if pmin is None or pmin.get("valor_min") is None:
         ctx.no_evaluada("EMPALME_P_MIN", "Sin población registrada de la red existente para elegir el Art. 61")
     else:
-        lim = float(pmin["valor_min"])
-        afectados = [n for n in exist if p_solo[n] >= lim > p_acop[n]]
-        for n in afectados:
-            ctx.hallazgo(
-                "empalme",
+        res.update(
+            impacto_usuarios_existentes(
+                ctx,
                 pmin,
-                _sev(pmin),
-                "red_existente",
-                n,
-                float(p_acop[n]),
-                lim,
-                "mca",
+                {n: float(p_solo[n]) for n in exist},
+                {n: float(p_acop[n]) for n in exist},
+                areas_nudos(wn_existente),
                 t / SEG,
-                f"Usuario existente pasa de {p_solo[n]:.2f} a {p_acop[n]:.2f} mca por el proyecto (mín. {lim:.0f})",
             )
-        res["usuarios_bajo_minimo_por_proyecto"] = len(afectados)
+        )
     return res
 
 
+INTERPRETACION_EMPALME_ART61 = (
+    "Art. 61, parágrafo, sobre los usuarios existentes: el área total es el área servida de la red existente "
+    "(Σ L/2 de sus tuberías por nudo) y solo cuenta el área que el proyecto lleva por debajo de cada banda "
+    "(presión sin el proyecto ≥ límite > presión con el proyecto). Los déficits anteriores al proyecto se informan "
+    "pero no se le atribuyen. Interpretación a confirmar por el ingeniero firmante."
+)
+
+
+def impacto_usuarios_existentes(
+    ctx: Ctx,
+    pmin: dict,
+    p_solo: dict[str, float],
+    p_acop: dict[str, float],
+    areas: dict[str, float],
+    hora: float,
+) -> dict[str, Any]:
+    """Usuarios existentes que el proyecto lleva bajo el mínimo del art. 61, con sus tolerancias (D-F11-9).
+
+    Por cada banda del parágrafo (p. ej. 15 / 12 / 10 mca con hasta 10 / 5 / 0 %
+    del área), la fracción es el área de los nudos que el proyecto empuja por
+    debajo de ese límite sobre el área total de la red existente. Un nudo
+    afectado incumple si alguna banda que cruzó supera su fracción; si no, es
+    una observación "dentro de la tolerancia". Sin tolerancias en la regla,
+    todo usuario llevado bajo el mínimo incumple.
+    """
+    lim = float(pmin["valor_min"])
+    art = pmin.get("articulo") or pmin["codigo"]
+    tol = pmin.get("tolerancias")
+    if isinstance(tol, str):
+        tol = json.loads(tol)
+    bandas = [(float(b["limite"]), float(b["fraccion_max"])) for b in (tol or {}).get("bandas") or []] or [(lim, 0.0)]
+    peso = {n: areas.get(n, 0.0) for n in p_solo}
+    if sum(peso.values()) <= 0:
+        peso = {n: 1.0 for n in p_solo}
+    total = sum(peso.values()) or 1.0
+    resumen = []
+    cruces: dict[str, list[int]] = {}
+    for i, (limite, fmax) in enumerate(bandas):
+        nudos = [n for n in p_solo if p_solo[n] >= limite > p_acop[n]]
+        frac = sum(peso[n] for n in nudos) / total
+        resumen.append(
+            {
+                "limite": limite,
+                "fraccion_max": fmax,
+                "fraccion": round(frac, 4),
+                "nudos": len(nudos),
+                "cumple": frac <= fmax + 1e-9 and (fmax > 0 or not nudos),
+            }
+        )
+        for n in nudos:
+            cruces.setdefault(n, []).append(i)
+    previos = sum(1 for n in p_solo if p_solo[n] < lim)
+    for n in sorted(cruces, key=lambda x: p_acop[x]):
+        incumple = any(not resumen[i]["cumple"] for i in cruces[n])
+        b = resumen[max(cruces[n])]
+        estado = "fuera de" if incumple else "dentro de"
+        ctx.hallazgo(
+            "empalme",
+            pmin,
+            _sev(pmin) if incumple else "advertencia",
+            "red_existente",
+            n,
+            p_acop[n],
+            lim,
+            "mca",
+            hora,
+            f"Usuario existente pasa de {p_solo[n]:.2f} a {p_acop[n]:.2f} mca por el proyecto (mín. {lim:.0f}); "
+            f"{estado} la tolerancia del {art}: el proyecto lleva el {b['fraccion'] * 100:.1f} % del área existente "
+            f"bajo {b['limite']:.0f} mca (máx. {b['fraccion_max'] * 100:.0f} %)",
+        )
+    return {
+        "usuarios_bajo_minimo_por_proyecto": sum(1 for n in cruces if p_solo[n] >= lim > p_acop[n]),
+        "usuarios_bajo_minimo_antes_del_proyecto": previos,
+        "tolerancia_existentes": {
+            "medida_area": "Σ L/2 de las tuberías de cada unión de la red existente",
+            "bandas": resumen,
+            "interpretacion": INTERPRETACION_EMPALME_ART61,
+        },
+    }
+
+
 # ─────────────────────────────── orquestación ─────────────────────────────
+
+
+def registrar_sin_servicio(ctx: Ctx, wn_proyecto: Any, aislados: list[str]) -> dict[str, Any] | None:
+    """Marca los nudos sin servicio por diseño (D-F11-10); los que tienen demanda, como observación."""
+    if not aislados:
+        return None
+    con_demanda = []
+    for j in aislados:
+        tsl = wn_proyecto.get_node(j).demand_timeseries_list
+        base = sum(float(ts.base_value) for ts in tsl) if tsl else 0.0
+        if base > 0:
+            con_demanda.append(j)
+            ctx.hallazgo(
+                "diseno",
+                {"codigo": SIN_SERVICIO_POR_DISENO, "articulo": None, "tipo_fuente": "criterio_tecnico"},
+                "advertencia",
+                "nodo",
+                j,
+                base * 1000,
+                None,
+                "L/s",
+                None,
+                f"El nudo tiene {base * 1000:.2f} L/s de demanda y queda sin servicio por un elemento cerrado del "
+                "diseño: revise si el cierre es intencional",
+            )
+    return {
+        "estado": "no_aplica",
+        "nudos": aislados,
+        "con_demanda": con_demanda,
+        "motivo": "Nudos detrás de un empalme o una válvula cerrados por diseño: sus presiones no se evalúan",
+    }
+
+
+def interpretaciones(escenarios: dict[str, dict], tipo: str) -> list[str]:
+    """Interpretaciones de la norma que aplicó esta auditoría (F27 y F27b), para el dictamen y el firmante."""
+    out = [INTERPRETACION_ART71]
+    if tipo == "ampliacion":
+        out.append(INTERPRETACION_EMPALME_ART61)
+    return out
 
 
 def veredicto(
@@ -1108,10 +1439,12 @@ def auditar(
     ruta_existente: str | None = None,
     poblacion_existente: int | None = None,
     datos: dict | None = None,
+    demanda_reemplazada: list[str] | None = None,
 ) -> dict:
     """Audita un proyecto. ``datos``: lo que declara el proyecto (F27): zona, tipo_zona,
     distancia_hidrantes_m, dotacion_neta, k1, k2, perdidas_pct, altitud_msnm,
-    diametro_hidrante_mm y densidad_hab_ha."""
+    diametro_hidrante_mm y densidad_hab_ha. ``demanda_reemplazada`` (F27b, D-F11-8):
+    nudos de la red existente cuya demanda atiende el proyecto, confirmados por el usuario."""
     import wntr
 
     wn_p = wntr.network.WaterNetworkModel(ruta_proyecto)
@@ -1142,12 +1475,21 @@ def auditar(
 
     if tipo == "ampliacion":
         wn_e = wntr.network.WaterNetworkModel(ruta_existente)  # solo lectura
-        wn, mapa, supuestos = modelo_acoplado(wn_e, wn_p, empalmes)
+        wn, mapa, supuestos = modelo_acoplado(wn_e, wn_p, empalmes, demanda_reemplazada)
     else:
         wn_e, wn = None, wn_p
         mapa = {n: n for n in wn_p.node_name_list + wn_p.link_name_list}
 
-    nodos = {j: mapa[j] for j in wn_p.junction_name_list}
+    # D-F11-10: los nudos sin camino a una fuente por un elemento cerrado no se evalúan por presión
+    aislados_modelo = sin_servicio_por_diseno(wn)
+    aislados = sorted(j for j in wn_p.junction_name_list if mapa[j] in aislados_modelo)
+    sin_servicio = registrar_sin_servicio(ctx, wn_p, aislados)
+    if aislados:
+        supuestos.append(
+            f"{len(aislados)} nudos del proyecto quedan sin servicio por un elemento cerrado del diseño "
+            f"({', '.join(aislados[:15])}{'…' if len(aislados) > 15 else ''}): no se evalúan sus presiones."
+        )
+    nodos = {j: mapa[j] for j in wn_p.junction_name_list if j not in aislados}
     tubos = {enl: mapa[enl] for enl in wn_p.pipe_name_list}
     tanques = {t: mapa[t] for t in wn_p.tank_name_list}
     diametros = {enl: float(wn_p.get_link(enl).diameter) * 1000 for enl in wn_p.pipe_name_list}
@@ -1208,6 +1550,8 @@ def auditar(
     else:
         escenarios["empalme"] = {"estado": "no_aplica", "motivo": "Diseño nuevo sin red existente"}
 
+    if sin_servicio:
+        escenarios["sin_servicio_por_diseno"] = sin_servicio
     for e in escenarios.values():
         for k in [k for k in e if k.startswith("_")]:
             e.pop(k)
@@ -1223,5 +1567,6 @@ def auditar(
             c for c, r in reglas.items() if r["estado_confirmacion"] != "confirmado" and r.get("activo", True)
         ),
         "supuestos": supuestos,
+        "interpretaciones": interpretaciones(escenarios, tipo),
     }
     return {"modo": MODO, "escenarios": escenarios, "hallazgos": ctx.hallazgos, "resumen": resumen, "veredicto": v}

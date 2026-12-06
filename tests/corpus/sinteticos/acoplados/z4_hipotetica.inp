@@ -1,0 +1,53 @@
+[TITLE]
+Proyecto Z4 hipotetica
+
+[JUNCTIONS]
+;ID  Cota  Demanda  Patrón
+ WP0  10  0  P1
+ WP1  17  0.5  P1
+ WP2  17  0.5  P1
+ WP3  17  0.5  P1
+ WP4  17  0.5  P1
+
+[RESERVOIRS]
+;ID  Carga
+
+[PIPES]
+;ID  Nudo1  Nudo2  Longitud  Diámetro  Rugosidad  PérdMenor  Estado
+ W01  WP0  WP1  598  75  130  0  Open
+ W12  WP1  WP2  200  100  130  0  Open
+ W13  WP1  WP3  200  100  130  0  Open
+ W24  WP2  WP4  200  100  130  0  Open
+ W34  WP3  WP4  200  100  130  0  Open
+
+[VALVES]
+;ID  Nudo1  Nudo2  Diámetro  Tipo  Consigna  PérdMenor
+
+[STATUS]
+
+[TAGS]
+ NODE  WP1  HIDRANTE
+ NODE  WP2  HIDRANTE
+ NODE  WP4  HIDRANTE
+
+[PATTERNS]
+ P1  0.6 0.5 0.5 0.6 0.8 1.2 1.6 1.4 1.1 1.0 1.0 1.1 1.2 1.1 1.0 0.9 0.9 1.1 1.4 1.5 1.2 0.9 0.7 0.6
+
+[OPTIONS]
+ Units  LPS
+ Headloss  H-W
+
+[TIMES]
+ Duration  24:00
+ Hydraulic Timestep  1:00
+ Pattern Timestep  1:00
+
+[COORDINATES]
+;Nudo  X  Y
+ WP0  4691850.00  2541378.00
+ WP1  4691850.00  2541976.00
+ WP2  4692050.00  2541976.00
+ WP3  4691850.00  2542176.00
+ WP4  4692050.00  2542176.00
+
+[END]

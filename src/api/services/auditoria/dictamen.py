@@ -322,6 +322,12 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
                 (
                     f"Caída máxima {_num(e.get('caida_max_mca'))} mca en {e.get('usuarios_existentes')} usuarios existentes; "
                     f"{e.get('usuarios_bajo_minimo_por_proyecto', '-')} quedan bajo el mínimo por el proyecto"
+                    + (
+                        f" ({e['usuarios_bajo_minimo_antes_del_proyecto']} ya estaban bajo el mínimo sin el proyecto)"
+                        if e.get("usuarios_bajo_minimo_antes_del_proyecto")
+                        else ""
+                    )
+                    + _tolerancia_txt({"tolerancia": e.get("tolerancia_existentes")})
                 )
                 if e.get("estado") == "ejecutado"
                 else e.get("motivo", "")
@@ -330,6 +336,9 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
     el.append(_tabla(filas, [4.2 * cm, 2.2 * cm, 10.6 * cm]))
     for s_ in r.get("supuestos", []):
         el.append(Paragraph(_t(f"Supuesto: {s_}"), peq))
+    # F27b: interpretaciones de la norma que aplicó esta auditoría (a confirmar por el firmante)
+    for i_ in r.get("interpretaciones", []):
+        el.append(Paragraph(_t(f"Interpretación: {i_}"), peq))
 
     # 5. Hallazgos críticos
     el.append(Paragraph("4. Hallazgos", h2))

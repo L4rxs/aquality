@@ -1,0 +1,101 @@
+[TITLE]
+Red existente sintetica (F27b)
+
+[JUNCTIONS]
+;ID  Cota  Demanda  Patrón
+ E0  10  1.2  P1
+ B0  10  1  P1
+ E1  10  1.2  P1
+ B1  10  1  P1
+ E2  10  1.2  P1
+ B2  10  1  P1
+ E3  10  1.2  P1
+ B3  10  1  P1
+ E4  10  1.2  P1
+ B4  10  1  P1
+ E5  10  1.2  P1
+ B5  10  1  P1
+ E6  10  1.2  P1
+ B6  10  1  P1
+ E7  10.5  1.2  P1
+ B7  10.5  1  P1
+ S1  10  2  P1
+ S2  10  2  P1
+ N1  12  0.3  P1
+
+[RESERVOIRS]
+;ID  Carga
+ R0  32.2
+
+[PIPES]
+;ID  Nudo1  Nudo2  Longitud  Diámetro  Rugosidad  PérdMenor  Estado
+ TR  R0  E0  300  250  130  0  Open
+ TE0  E0  E1  400  200  130  0  Open
+ TB0  B0  B1  400  100  130  0  Open
+ TE1  E1  E2  400  200  130  0  Open
+ TB1  B1  B2  400  100  130  0  Open
+ TE2  E2  E3  400  200  130  0  Open
+ TB2  B2  B3  400  100  130  0  Open
+ TE3  E3  E4  400  200  130  0  Open
+ TB3  B3  B4  400  100  130  0  Open
+ TE4  E4  E5  400  200  130  0  Open
+ TB4  B4  B5  400  100  130  0  Open
+ TE5  E5  E6  400  200  130  0  Open
+ TB5  B5  B6  400  100  130  0  Open
+ TE6  E6  E7  400  200  130  0  Open
+ TB6  B6  B7  400  100  130  0  Open
+ TV0  E0  B0  300  100  130  0  Open
+ TV1  E1  B1  300  100  130  0  Open
+ TV2  E2  B2  300  100  130  0  Open
+ TV3  E3  B3  300  100  130  0  Open
+ TV4  E4  B4  300  100  130  0  Open
+ TV5  E5  B5  300  100  130  0  Open
+ TV6  E6  B6  300  100  130  0  Open
+ TV7  E7  B7  300  100  130  0  Open
+ TS1  E6  S1  156.2  100  130  0  Open
+ TS2  S1  S2  200  75  130  0  Open
+ TN1  B2  N1  400  75  130  0  Open
+
+[VALVES]
+;ID  Nudo1  Nudo2  Diámetro  Tipo  Consigna  PérdMenor
+
+[STATUS]
+
+[TAGS]
+
+[PATTERNS]
+ P1  0.6 0.5 0.5 0.6 0.8 1.2 1.6 1.4 1.1 1.0 1.0 1.1 1.2 1.1 1.0 0.9 0.9 1.1 1.4 1.5 1.2 0.9 0.7 0.6
+
+[OPTIONS]
+ Units  LPS
+ Headloss  H-W
+
+[TIMES]
+ Duration  24:00
+ Hydraulic Timestep  1:00
+ Pattern Timestep  1:00
+
+[COORDINATES]
+;Nudo  X  Y
+ E0  4691050.00  2541076.00
+ B0  4691050.00  2541376.00
+ E1  4691450.00  2541076.00
+ B1  4691450.00  2541376.00
+ E2  4691850.00  2541076.00
+ B2  4691850.00  2541376.00
+ E3  4692250.00  2541076.00
+ B3  4692250.00  2541376.00
+ E4  4692650.00  2541076.00
+ B4  4692650.00  2541376.00
+ E5  4693050.00  2541076.00
+ B5  4693050.00  2541376.00
+ E6  4693450.00  2541076.00
+ B6  4693450.00  2541376.00
+ E7  4693850.00  2541076.00
+ B7  4693850.00  2541376.00
+ S1  4693550.00  2540956.00
+ S2  4693750.00  2540956.00
+ N1  4691850.00  2541776.00
+ R0  4690750.00  2541076.00
+
+[END]

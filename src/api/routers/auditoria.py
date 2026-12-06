@@ -72,6 +72,7 @@ async def diagnostico(
         "crs": a["crs"],
         "diagnostico": a["diagnostico"],
         "empalmes": a["empalmes"],
+        "demanda_existente": a["demanda_existente"],
         "geojson": a["geojson"],
         "radio_empalme_m": radio_empalme_m,
     }
@@ -156,7 +157,13 @@ async def crear_proyecto(
         contenido,
         current_user["id"],
     )
-    return {"id": pid, "crs": a["crs"], "diagnostico": a["diagnostico"], "empalmes": a["empalmes"]}
+    return {
+        "id": pid,
+        "crs": a["crs"],
+        "diagnostico": a["diagnostico"],
+        "empalmes": a["empalmes"],
+        "demanda_existente": a["demanda_existente"],
+    }
 
 
 @router.get("/proyectos", response_model=None)
@@ -180,7 +187,7 @@ def confirmar_empalmes(
     pid: int, body: EmpalmesIn, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_EDICION))
 ) -> dict[str, Any]:
     """Confirma los empalmes del proyecto con la red existente (422 si alguno no fue detectado)."""
-    return proyectos.confirmar_empalmes(db, pid, body.confirmados)
+    return proyectos.confirmar_empalmes(db, pid, body.confirmados, body.demanda_reemplazada)
 
 
 @router.post("/proyectos/{pid}/ejecutar", status_code=202, response_model=None)

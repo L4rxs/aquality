@@ -65,6 +65,11 @@ def datos_declarados(pr: dict) -> dict:
     return out
 
 
+def demanda_reemplazada(pr: dict) -> list[str]:
+    """Nudos existentes cuya demanda atiende el proyecto, confirmados por el usuario (F27b, D-F11-8)."""
+    return [d["nodo"] for d in (pr.get("demanda_existente") or []) if d.get("confirmado")]
+
+
 def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, usuario_id: int | None) -> int:
     pid = db.execute(
         text("""
@@ -72,12 +77,12 @@ def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, us
                 nombre, tipo, target_municipio_id, poblacion_diseno, contratista, interventor,
                 archivo_nombre, archivo_sha256, archivo_ruta, crs_origen, crs_detectado,
                 unidades_inp, formula_perdidas, n_nodos, n_tuberias, diagnostico, geojson_red,
-                empalmes, radio_empalme_m, creado_por, zona, tipo_zona, distancia_hidrantes_m,
+                empalmes, demanda_existente, radio_empalme_m, creado_por, zona, tipo_zona, distancia_hidrantes_m,
                 dotacion_neta, k1, k2, perdidas_pct, altitud_msnm, diametro_hidrante_mm, densidad_hab_ha
             ) VALUES (
                 :nombre, :tipo, :target, :pob, :contratista, :interventor,
                 :archivo, :sha, '', :crs, :det, :uni, :hl, :nn, :nt,
-                CAST(:diag AS jsonb), CAST(:geo AS jsonb), CAST(:emp AS jsonb), :radio, :usr,
+                CAST(:diag AS jsonb), CAST(:geo AS jsonb), CAST(:emp AS jsonb), CAST(:dem AS jsonb), :radio, :usr,
                 :zona, :tipo_zona, :distancia_hidrantes_m, :dotacion_neta, :k1, :k2, :perdidas_pct, :altitud_msnm,
                 :diametro_hidrante_mm, :densidad_hab_ha
             ) RETURNING id
@@ -100,6 +105,7 @@ def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, us
             "diag": json.dumps(analisis["diagnostico"]),
             "geo": json.dumps(analisis["geojson"]),
             "emp": json.dumps(analisis["empalmes"]),
+            "dem": json.dumps(analisis.get("demanda_existente") or []),
             "radio": meta.get("radio_empalme_m"),
             "usr": usuario_id,
             **{k: meta.get(k) for k in DATOS_DECLARADOS},
@@ -179,6 +185,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
             ruta_existente=ruta_exist,
             poblacion_existente=pob_exist,
             datos=datos_declarados(pr),
+            demanda_reemplazada=demanda_reemplazada(pr),
         )
         snapshot = [reglas[k] for k in reglas]
         contenido = {
@@ -190,6 +197,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
                 "poblacion_diseno": pr["poblacion_diseno"],
                 "target_municipio_id": pr["target_municipio_id"],
                 "datos_declarados": datos_declarados(pr),
+                **({"demanda_reemplazada": demanda_reemplazada(pr)} if demanda_reemplazada(pr) else {}),
             },
             "run_id": run_id,
             "reglas": snapshot,
@@ -231,7 +239,9 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
         # volver a generarlo con el bloque de firma sin recalcular nada.
         reglas_version = firma.version_reglas(snapshot)
         datos_render = {
-            "proyecto": {k: v for k, v in pr.items() if k not in ("geojson_red", "diagnostico", "empalmes")},
+            "proyecto": {
+                k: v for k, v in pr.items() if k not in ("geojson_red", "diagnostico", "empalmes", "demanda_existente")
+            },
             "run": {"id": run_id, "id_visible": id_vis},
             "reglas": snapshot,
             "resultado": res,

@@ -36,11 +36,15 @@ export type Diagnostico = {
 
 export type Empalme = { nodo_proyecto: string; nodo_existente: string; distancia_m: number; confirmado: boolean };
 
+/** F27b (D-F11-8): nudo de la red existente con demanda dentro del área del proyecto. */
+export type DemandaExistente = { nodo: string; demanda_lps: number; confirmado: boolean };
+
 export type ResultadoDiagnostico = {
   sha256: string;
   crs: { origen: string; detectado: boolean; candidatos: string[] };
   diagnostico: Diagnostico;
   empalmes: Empalme[];
+  demanda_existente?: DemandaExistente[];
   geojson: GeoJSONRed;
 };
 
@@ -115,6 +119,8 @@ export type ProyectoDetalle = {
   diagnostico: Diagnostico;
   geojson_red: GeoJSONRed;
   empalmes: Empalme[];
+  /** F27b: demanda existente que el proyecto puede reemplazar (se confirma junto con los empalmes). */
+  demanda_existente?: DemandaExistente[];
   /** Radio con el que se buscaron los empalmes (m); 2 m por defecto desde F26. */
   radio_empalme_m?: number | null;
   ultima_auditoria: Ejecucion | null;
@@ -245,9 +251,8 @@ export function useResultadoAuditoria(pid: number | null, runId: number | null) 
 
 export function useConfirmarEmpalmes(pid: number | null) {
   const qc = useQueryClient();
-  return useMutation<unknown, unknown, string[]>({
-    mutationFn: async (confirmados) =>
-      (await apiClient.put(`/auditoria/proyectos/${pid}/empalmes`, { confirmados })).data,
+  return useMutation<unknown, unknown, { confirmados: string[]; demanda_reemplazada?: string[] }>({
+    mutationFn: async (cuerpo) => (await apiClient.put(`/auditoria/proyectos/${pid}/empalmes`, cuerpo)).data,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["auditoria-proyecto", pid] }),
   });
 }
