@@ -121,6 +121,14 @@ class TestConfiguracion:
         for nombre in ("worker-sim", "worker-sim-interactivo", "worker-auditoria"):
             assert "--max-memory-per-child" in svc[nombre]["command"], nombre
 
+    def test_workers_reciclan_el_proceso_hijo(self):
+        """F27b: los workers retenían memoria entre tareas; se reciclan por tareas y por memoria."""
+        svc = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8"))["services"]
+        for nombre in ("worker-general", "worker-sim", "worker-sim-interactivo", "worker-auditoria"):
+            cmd = svc[nombre]["command"]
+            assert "--max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}" in cmd, nombre
+            assert "--max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-800000}" in cmd, nombre
+
     def test_flower_con_credenciales_y_solo_en_localhost(self):
         svc = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8"))["services"]
         flower = svc["flower"]

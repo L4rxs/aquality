@@ -89,6 +89,8 @@ export default function HydraulicMap() {
       bearing: 0,
       pitchWithRotate: true,
       preserveDrawingBuffer: true,
+      // F27b: la atribución la dibuja AtribucionMapa por encima de los paneles (siempre visible)
+      attributionControl: false,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
 

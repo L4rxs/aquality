@@ -191,13 +191,15 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
     min_p = float(presion_stats.min_p) if presion_stats and presion_stats.min_p else 0.0
     max_p = float(presion_stats.max_p) if presion_stats and presion_stats.max_p else 0.0
 
-    ultima_simulacion = db.execute(
-        text("""
-        SELECT created_at FROM simulaciones
-        WHERE municipio_id = :m ORDER BY created_at DESC LIMIT 1
-    """),
-        {"m": m_id},
-    ).scalar()
+    # F27b: "calibrado" solo con una calibración aprobada de esta red, y la última carga es la
+    # última versión del modelo (F11), no la última simulación.
+    calibrada = (
+        db.execute(
+            text("SELECT 1 FROM calibraciones WHERE municipio_id = :m AND aprobado_en IS NOT NULL LIMIT 1"), {"m": m_id}
+        ).first()
+        is not None
+    )
+    ultima_carga = db.execute(text("SELECT max(creado_en) FROM modelos_version WHERE red_id = :m"), {"m": m_id}).scalar()
 
     version_nombre = (
         db.execute(text("SELECT nombre FROM municipios WHERE id = :m"), {"m": m_id}).scalar() or f"Red {m_id}"
@@ -211,8 +213,8 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         "presion_media_mca": round(avg_p, 1),
         "rango_presion": {"min": round(min_p, 1), "max": round(max_p, 1)},
         "version": version_nombre,
-        "calibrado": ultima_simulacion is not None,
-        "ultima_carga_inp": ultima_simulacion.isoformat() if ultima_simulacion else None,
+        "calibrado": calibrada,
+        "ultima_carga_inp": ultima_carga.isoformat() if ultima_carga else None,
     }
 
     # 5. Inteligencia Artificial (N-HiTS y STUMPY), F5: solo sobre

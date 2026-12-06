@@ -72,6 +72,19 @@ export default function InformePrevioVista({ informe }: { informe: InformePrevio
             }
           />
         </div>
+        {informe.sectores && Object.keys(informe.sectores.etiquetas_descartadas ?? {}).length > 0 && (
+          <details className="mt-2 text-xs text-fg-muted" data-testid="etiquetas-descartadas">
+            <summary className="cursor-pointer">
+              {Object.keys(informe.sectores.etiquetas_descartadas ?? {}).length} etiquetas de [TAGS] no se toman como sector
+            </summary>
+            <p className="mt-1">{informe.sectores.criterio}</p>
+            <ul className="mt-1 space-y-0.5">
+              {Object.entries(informe.sectores.etiquetas_descartadas ?? {}).map(([t, motivo]) => (
+                <li key={t}><span className="font-mono text-fg">{t}</span>: {motivo}</li>
+              ))}
+            </ul>
+          </details>
+        )}
       </section>
 
       <section className="p-3 rounded-lg border border-fg/10 bg-surface-base/20 space-y-2">

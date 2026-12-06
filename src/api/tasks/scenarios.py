@@ -536,12 +536,14 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
                 }
             )
             logger.info(
-                "[CIERRE] red=%s tubería=%s modo=%s nodos=%d en %.2fs",
+                "[CIERRE] red=%s tubería=%s modo=%s nodos=%d en %.2fs (base reutilizada: %s; motor: %s)",
                 red["codigo"],
                 tuberia_id,
                 resultado["aislamiento"]["modo"],
                 resultado["resumen"]["total_nodos"],
                 resultado["duracion_s"],
+                resultado["simulacion"]["base_reutilizada"],
+                resultado["simulacion"].get("segundos"),
             )
             return resultado
         except Exception as exc:

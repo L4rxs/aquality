@@ -37,6 +37,10 @@ from epanet.simulator import simulate_municipio
 logger = logging.getLogger(__name__)
 
 TAREA_BANDA = "api.tasks.confianza_tasks.recalcular_confianza_task"
+# F27b (D-F11-2): la banda de confianza (unos 420 MB y 3 min con 5.000 nodos, medido en el PC del
+# usuario) coincidía con el primer dibujo de la red nueva (teselas y API). Se encola con retraso;
+# corre en simulacion_batch, que tiene un solo proceso con límite de memoria y se recicla.
+RETRASO_BANDA_S = int(os.getenv("CONFIANZA_RETRASO_TRAS_IMPORTAR_S", "300"))
 
 
 @shared_task(name="api.tasks.redes_tasks.analizar_importacion", bind=True)
@@ -161,7 +165,7 @@ def run_red_upload_pipeline(
                 "sim_stats": sim_result,
                 "confianza": confianza["conteo"],
                 "tiempos": tiempos,
-                "banda_confianza": "en cola",
+                "banda_confianza": f"en cola: empieza en {RETRASO_BANDA_S} s (F27b)",
             }
             self.update_state(state="SUCCESS", meta=final_result)
             db.execute(
@@ -188,8 +192,14 @@ def run_red_upload_pipeline(
     try:
         from core.celery_app import celery_app
 
-        celery_app.send_task(TAREA_BANDA, kwargs={"municipio_id": municipio_id, "con_banda": True})
-        logger.info("Carga de la red %s: banda de confianza encolada en simulacion_batch", municipio_codigo)
+        celery_app.send_task(
+            TAREA_BANDA, kwargs={"municipio_id": municipio_id, "con_banda": True}, countdown=RETRASO_BANDA_S
+        )
+        logger.info(
+            "Carga de la red %s: banda de confianza encolada en simulacion_batch (empieza en %d s)",
+            municipio_codigo,
+            RETRASO_BANDA_S,
+        )
     except Exception:
         logger.warning("No se pudo encolar la banda de confianza de %s", municipio_codigo, exc_info=True)
     return final_result

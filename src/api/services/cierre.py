@@ -66,8 +66,12 @@ logger = logging.getLogger(__name__)
 # el PC del usuario; sin calidad, en 24 h y con la simulación base reutilizada
 # por versión del modelo, queda en pocos segundos (medición en el plan).
 HORAS_ANALISIS = 24
-# Caché de la simulación base: un .npz por huella del modelo (sin pickle)
-DIR_CACHE_BASE = os.getenv("AQ_CACHE_CIERRE", os.path.join(tempfile.gettempdir(), "aquality_cierre_base"))
+# Caché de la simulación base: un .npz por huella del modelo (sin pickle). F27b (D-F11-3): por
+# defecto junto a la caché de objetos del almacén (ALMACEN_CACHE_DIR), la misma carpeta donde el
+# worker ya guarda la copia local del modelo activo.
+DIR_CACHE_BASE = os.getenv("AQ_CACHE_CIERRE") or os.path.join(
+    os.getenv("ALMACEN_CACHE_DIR") or os.path.join(tempfile.gettempdir(), "aquality_objetos"), "cierre_base"
+)
 VERSION_CACHE = "1"
 
 # Diferencia que se considera ruido numérico entre dos simulaciones (mca).
@@ -331,6 +335,8 @@ def analizar_cierre(
     caída de `CAIDA_CRITICA_OPERACION` (mca, positiva) o None si la regla no
     tiene valor.
     """
+    import time
+
     import numpy as np
     import wntr
     from wntr.network import WaterNetworkModel
@@ -338,6 +344,9 @@ def analizar_cierre(
 
     from api.tasks.scenarios import _aplicar_modificacion
 
+    # F27b (D-F11-3): desglose de tiempos en el resultado y en el log, para saber dónde se va el tiempo
+    tiempos: dict[str, float] = {}
+    t_inicio = time.perf_counter()
     wn_base = WaterNetworkModel(inp_path)
     aislamiento = buscar_aislamiento(wn_base, tuberia_id)
     ajustes = preparar_para_presiones(wn_base)
@@ -349,8 +358,7 @@ def analizar_cierre(
         _aplicar_modificacion(wn_cierre, tipo, elem["id"], {})
     ids_cerrados = [e["id"] for e in aislamiento["elementos_cerrados"]]
     sin_fuente = nodos_sin_fuente(wn_cierre, ids_cerrados)
-
-    import time
+    tiempos["lectura_y_aislamiento"] = round(time.perf_counter() - t_inicio, 2)
 
     t0 = time.perf_counter()
     p_base, base_reutilizada = presiones_base(wn_base, inp_path, dir_trabajo)
@@ -441,6 +449,12 @@ def analizar_cierre(
             "base_reutilizada": base_reutilizada,
             "segundos_base": round(t_base, 2),
             "segundos_cierre": round(t_cierre, 2),
+            "segundos": {
+                **tiempos,
+                "base": round(t_base, 2),
+                "cierre": round(t_cierre, 2),
+                "total_motor": round(time.perf_counter() - t_inicio, 2),
+            },
         },
         "nodos": nodos,
     }

@@ -38,6 +38,7 @@ export function TwinStatus({ data }: { data: OverviewData }) {
   const m = data.modelo_epanet;
   const ia = data.ia;
   const hayModelo = m.nodos > 0;
+  const sinTelemetria = ia.deteccion_disponible === false || ia.stumpy_anomalias_7d == null;
 
   return (
     <section aria-label="Estado del gemelo" className="rounded-lg bg-surface-card px-4 py-3">
@@ -45,7 +46,7 @@ export function TwinStatus({ data }: { data: OverviewData }) {
       <div className="grid grid-cols-[24px_minmax(0,1fr)] gap-x-2.5 gap-y-3 pt-1.5">
         <CheckRow
           ok={hayModelo && m.calibrado}
-          title={!hayModelo ? "Sin modelo cargado" : m.calibrado ? "Modelo calibrado" : "Modelo sin calibrar"}
+          title={!hayModelo ? "Sin modelo cargado" : m.calibrado ? "Modelo calibrado" : "Modelo sin calibración aprobada"}
           detail={
             hayModelo
               ? `${m.version} · ${fmtInt(m.nodos)} nodos · ${fmtInt(m.tuberias)} tuberías`
@@ -89,12 +90,23 @@ export function TwinStatus({ data }: { data: OverviewData }) {
             detail={`STUMPY sobre telemetría · ${ia.stumpy_breakdown.critical} críticas · ${ia.stumpy_breakdown.warning} medias · ${ia.stumpy_breakdown.info} leves`}
           />
         )}
-        <CheckRow
-          ok={isBackendConnected}
-          severity="alarm"
-          title={isBackendConnected ? "Telemetría en línea" : "Sin conexión con el servidor"}
-          detail={DEMO_MODE ? "Datos simulados (modo demo)" : isBackendConnected ? "Recibiendo datos" : "Se muestran los últimos datos recibidos"}
-        />
+        {/* F27b: la conexión con el servidor no es telemetría; sin sensores, se dice */}
+        {isBackendConnected && !DEMO_MODE && sinTelemetria ? (
+          <>
+            <span className="text-fg-muted" aria-hidden>—</span>
+            <div>
+              <div className="font-semibold">Servidor en línea · sin telemetría</div>
+              <div className="metric-value text-sm text-fg-muted">No llegan datos de sensores de esta red</div>
+            </div>
+          </>
+        ) : (
+          <CheckRow
+            ok={isBackendConnected}
+            severity="alarm"
+            title={isBackendConnected ? "Telemetría en línea" : "Sin conexión con el servidor"}
+            detail={DEMO_MODE ? "Datos simulados (modo demo)" : isBackendConnected ? "Recibiendo datos de sensores" : "Se muestran los últimos datos recibidos"}
+          />
+        )}
       </div>
     </section>
   );

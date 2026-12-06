@@ -74,7 +74,15 @@ export type InformePrevio = {
   diagnostico: { problemas: ProblemaDiagnostico[]; bloqueantes: number; advertencias: number; componentes: number };
   simulacion_prueba: { ok: boolean; mensaje: string; segundos?: number };
   /** Sectores declarados en [TAGS] (paso 0A de F27). */
-  sectores?: { detectados: number; codigos: string[]; nodos_sin_sector: number; criterio: string; mensaje: string };
+  sectores?: {
+    detectados: number;
+    codigos: string[];
+    nodos_sin_sector: number;
+    criterio: string;
+    mensaje: string;
+    /** F27b (D-F11-1): etiquetas que no se toman como sector y por qué. */
+    etiquetas_descartadas?: Record<string, string>;
+  };
   /** El título dice "demostración": se propone marcar la casilla; el usuario confirma. */
   sugerir_demostracion?: boolean;
   segundos_analisis?: number;

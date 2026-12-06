@@ -443,3 +443,24 @@ class TestUmbralesDelMapa:
                 if patron.search(linea):
                     hallazgos.append(f"{f.relative_to(RAIZ)}:{n}")
         assert not hallazgos, hallazgos
+
+
+class TestOverviewSinContradicciones:
+    """F27b: "Modelo calibrado" solo con una calibración aprobada; la última carga es la del modelo."""
+
+    def test_calibrado_sale_de_una_calibracion_aprobada(self, client, admin_token, db):
+        red = _red(db, "cerete")["id"]
+        aprobada = (
+            db.execute(
+                text("SELECT 1 FROM calibraciones WHERE municipio_id = :m AND aprobado_en IS NOT NULL"), {"m": red}
+            ).first()
+            is not None
+        )
+        r = client.get(
+            f"/api/v1/overview/dashboard?municipio_id={red}", headers={"Authorization": f"Bearer {admin_token}"}
+        )
+        assert r.status_code == 200
+        m = r.json()["modelo_epanet"]
+        assert m["calibrado"] is aprobada
+        ultima = db.execute(text("SELECT max(creado_en) FROM modelos_version WHERE red_id = :m"), {"m": red}).scalar()
+        assert m["ultima_carga_inp"] == (ultima.isoformat() if ultima else None)

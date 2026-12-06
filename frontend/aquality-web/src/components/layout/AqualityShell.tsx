@@ -3,6 +3,7 @@
 
 import React from "react";
 import TopBar from "./TopBar";
+import AtribucionMapa from "./AtribucionMapa";
 import MapReadout from "./MapReadout";
 import HydraulicMap from "@/features/mapa/HydraulicMap";
 import PropertiesPanel from "@/features/mapa/PropertiesPanel";
@@ -46,6 +47,9 @@ export default function AqualityShell({ children }: AqualityShellProps) {
 
         {/* Posición del cursor y zoom, en la esquina del mapa */}
         <MapReadout />
+
+        {/* F27b: atribución del mapa base, siempre visible (licencias de OSM, CARTO y Esri) */}
+        <AtribucionMapa />
       </main>
 
       {/* Barra superior: marca, red, módulos, alarmas y hora */}
