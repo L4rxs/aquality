@@ -224,3 +224,54 @@ class TestCalidad:
         assert max(cloros) > 0.2, "el cloro no puede ser cero en toda la red"
         assert max(cloros) <= 1.0 + 1e-6, "una fuente en tanque no debe duplicar la dosis"
         assert max(edades) > 0
+
+
+class TestWatermainSinGeoJSONCompleto:
+    """Pendiente de F24a: /watermain no descarga la geometría de toda la red."""
+
+    def test_lista_sin_geometria_y_geometria_solo_de_los_ids(self, client, admin_token):
+        with SessionLocal() as db:
+            red_id = _red(db, "cerete")
+        if red_id is None:
+            pytest.skip("Sin red de Cereté")
+        h = {"Authorization": f"Bearer {admin_token}"}
+        lista = client.get(f"/api/v1/escenarios/cierre/tuberias?red_id={red_id}", headers=h).json()
+        assert lista["count"] > 2 and all(f["geometry"] is None for f in lista["features"])
+        dos = [f["properties"]["id"] for f in lista["features"][:2]]
+        geo = client.get(
+            f"/api/v1/escenarios/cierre/tuberias?red_id={red_id}&geometria=true&ids={','.join(dos)}", headers=h
+        ).json()
+        assert geo["count"] == 2 and sorted(f["properties"]["id"] for f in geo["features"]) == sorted(dos)
+        assert all(f["geometry"]["type"] == "LineString" for f in geo["features"])
+
+    def test_tesela_con_todas_trae_las_tuberias_de_distribucion_bajo_la_z13(self):
+        with SessionLocal() as db:
+            fila = db.execute(
+                text("""
+                SELECT p.red_id, ST_X(c), ST_Y(c) FROM tuberias p,
+                       LATERAL (SELECT ST_Centroid(ST_Transform(p.geom, 3857)) AS c) g
+                 WHERE p.activo AND p.geom IS NOT NULL AND COALESCE(p.tipo, 'pipe') = 'pipe'
+                   AND COALESCE(p.diametro_mm, 0) < 150
+                 ORDER BY p.red_id LIMIT 1
+            """)
+            ).first()
+            if fila is None:
+                pytest.skip("Sin tuberías de distribución con geometría")
+            red_id, mx, my = fila
+            z = 11
+            mitad = 20037508.342789244
+            x = int((mx + mitad) / (2 * mitad) * 2**z)
+            y = int((mitad - my) / (2 * mitad) * 2**z)
+
+            def tesela(consulta: str) -> bytes:
+                return bytes(
+                    db.execute(
+                        text("SELECT mvt_red_tuberias(:z, :x, :y, CAST(:q AS json))"),
+                        {"z": z, "x": x, "y": y, "q": consulta},
+                    ).scalar()
+                    or b""
+                )
+
+            troncales = tesela(f'{{"red": "{red_id}"}}')
+            todas = tesela(f'{{"red": "{red_id}", "todas": "1"}}')
+        assert len(todas) > len(troncales), "con todas=1 la tesela debe traer las tuberías de distribución"

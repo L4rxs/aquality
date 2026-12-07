@@ -27,6 +27,7 @@ export default function ShutdownSelector({
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const encuadrePendiente = useRef<string | null>(null);
 
   // Zustand MapStore y MapInstanceStore
   const { selectedElement, selectElement } = useMapStore();
@@ -80,17 +81,26 @@ export default function ShutdownSelector({
       },
     });
 
-    // 2. Encuadrar la tubería en el área visible (R13), cuando el inspector ya
-    //    cedió su ancho: su easeTo de padding cortaría un encuadre lanzado antes (F24a)
-    if (mapInstance && tuberiasGeoJSON) {
-      const pipeFeature = tuberiasGeoJSON.features?.find(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (f: any) => f.properties?.id === pipeId
-      );
-      const vertices = verticesDe(pipeFeature?.geometry);
-      if (vertices.length > 0) encuadrarTrasMargenes(mapInstance, vertices, { padding: 60, duration: 1200, maxZoom: 17 });
-    }
+    // 2. El encuadre espera a que llegue la geometría de esta tubería (F24b: ya no
+    //    se descarga la de toda la red); ver el efecto de abajo.
+    encuadrePendiente.current = pipeId;
   };
+
+  // Encuadrar la tubería elegida en el selector en el área visible (R13), cuando
+  // llega su geometría y el inspector ya cedió su ancho (F24a). Un clic en el mapa
+  // no reencuadra: la tubería ya está a la vista.
+  useEffect(() => {
+    const id = encuadrePendiente.current;
+    if (!id || !mapInstance || !tuberiasGeoJSON) return;
+    const pipeFeature = tuberiasGeoJSON.features?.find(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (f: any) => f.properties?.id === id
+    );
+    const vertices = verticesDe(pipeFeature?.geometry);
+    if (vertices.length === 0) return;
+    encuadrePendiente.current = null;
+    return encuadrarTrasMargenes(mapInstance, vertices, { padding: 60, duration: 1200, maxZoom: 17 });
+  }, [mapInstance, tuberiasGeoJSON]);
 
   return (
     <div className="relative w-full select-none">

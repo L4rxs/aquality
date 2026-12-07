@@ -274,6 +274,64 @@ export function useCapaGeoJSON(map: maplibregl.Map | null, { fuente, datos, capa
   }, [map, fuente]);
 }
 
+type OpcionesCapaTeselas = {
+  /** Id de la fuente vectorial propia de la pantalla. */
+  fuente: string;
+  /** Plantilla de URL de las teselas; `null` retira la fuente y sus capas. */
+  url: string | null;
+  /** Capas sobre la fuente (memorizadas, como en `useCapaGeoJSON`). */
+  capas: CapaEnGrupo[];
+};
+
+/**
+ * Fuente de teselas vectoriales propia de una pantalla, con sus capas (F24b).
+ * Mismo ciclo que `useCapaGeoJSON`: se agrega cuando el estilo tiene ranuras,
+ * vuelve tras cambiar el mapa base, cambiar la URL solo llama a `setTiles` y se
+ * retira al salir de la pantalla. El navegador guarda solo las teselas que se ven.
+ */
+export function useCapaTeselas(map: maplibregl.Map | null, { fuente, url, capas }: OpcionesCapaTeselas): void {
+  const capasCreadas = useRef<CapaEnGrupo[] | null>(null);
+
+  useEffect(() => {
+    if (!map) return;
+    const ids = capas.map((c) => c.spec.id);
+    if (!url) {
+      retirar(map, fuente, ids);
+      capasCreadas.current = null;
+      return;
+    }
+    const aplicar = () => {
+      if (!capasListas(map)) return;
+      const src = map.getSource(fuente) as maplibregl.VectorTileSource | undefined;
+      if (src) {
+        if (src.tiles?.[0] !== url) src.setTiles([url]);
+      } else map.addSource(fuente, { type: "vector", tiles: [url], minzoom: 0, maxzoom: 14 });
+      if (capasCreadas.current !== capas) {
+        for (const c of capasCreadas.current ?? []) if (map.getLayer(c.spec.id)) map.removeLayer(c.spec.id);
+        capasCreadas.current = capas;
+      }
+      for (const c of capas) agregarCapa(map, c.spec, c.grupo);
+    };
+    const trasNuevoEstilo = () => {
+      capasCreadas.current = null;
+      aplicar();
+    };
+    aplicar();
+    map.on(EVENTO_CAPAS_LISTAS, trasNuevoEstilo);
+    return () => {
+      map.off(EVENTO_CAPAS_LISTAS, trasNuevoEstilo);
+    };
+  }, [map, fuente, url, capas]);
+
+  useEffect(() => {
+    if (!map) return;
+    return () => {
+      retirar(map, fuente, (capasCreadas.current ?? []).map((c) => c.spec.id));
+      capasCreadas.current = null;
+    };
+  }, [map, fuente]);
+}
+
 /**
  * Encuadra el mapa a un conjunto de puntos [lon, lat]. Con un solo punto se
  * centra en él. No hace nada sin puntos.

@@ -1,10 +1,12 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { FUENTES_MAPA, HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO } from "@/lib/maplibre/styles";
-import { encuadrarTrasMargenes, useCapaGeoJSON, verticesDe, type CapaEnGrupo } from "@/lib/maplibre/capas";
+import { useMapStore } from "@/store/mapStore";
+import { cargarConfigEjecucion } from "@/lib/config/runtime";
+import { FUENTES_MAPA, HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO, urlTeselas } from "@/lib/maplibre/styles";
+import { encuadrarTrasMargenes, useCapaGeoJSON, useCapaTeselas, verticesDe, type CapaEnGrupo } from "@/lib/maplibre/capas";
 import { PREFIJO_ICONO } from "@/lib/maplibre/iconosHidraulicos";
 import { useCapaSectores } from "@/features/mapa/hooks/useCapaSectores";
 import type { ResultadoCierre } from "@/hooks/useShutdownAnalysis";
@@ -118,22 +120,40 @@ const CAPAS: CapaEnGrupo[] = [
 
 // F27b: por debajo de la z13 las teselas solo traen troncales (≥ 150 mm desde z11,
 // ≥ 300 mm más lejos) y una red extensa abre en z11,5: en /watermain, donde hay que
-// elegir una tubería, parecía que la red no tenía tuberías. Hasta la z13 se dibujan
-// todas desde el GeoJSON que el selector ya cargó; desde la z13 las dibujan las teselas.
+// elegir una tubería, parecía que la red no tenía tuberías. F24b: hasta la z13 se
+// dibujan todas con la misma tesela pedida con `todas=1` (antes, con el GeoJSON de
+// toda la red, que el navegador guardaba entero); desde la z13 las dibuja el mapa base.
 const SRC_RED = "cierre-red-completa";
 const CAPAS_RED: CapaEnGrupo[] = [
   {
     grupo: "red",
     spec: {
-      id: "cierre-red-completa", type: "line", source: SRC_RED, maxzoom: 13,
+      id: "cierre-red-completa", type: "line", source: SRC_RED, "source-layer": "mvt_tuberias", maxzoom: 13,
+      filter: ["!=", ["get", "tipo"], "pump"],
       paint: { "line-color": MAP_COLORS.pipe, "line-width": 1.2, "line-opacity": 0.9 },
     },
   },
 ];
 
+/** URL de las teselas con todas las tuberías de la red (misma versión que el mapa). */
+function useUrlTodasLasTuberias(redId: number | null | undefined): string | null {
+  const version = useMapStore((s) => (redId != null ? s.networkConfigs[redId]?.teselasVersion ?? null : null));
+  const [martinUrl, setMartinUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void cargarConfigEjecucion().then((c) => vivo && setMartinUrl(c.martinUrl));
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  if (redId == null || martinUrl == null) return null;
+  return `${urlTeselas(martinUrl, "tuberias", { id: redId, version })}&todas=1`;
+}
+
 type Props = {
   selectedPipeId: string | null;
   resultado: ResultadoCierre | null;
+  /** Geometría solo de la tubería elegida y de las que cierra el análisis (F24b). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   tuberiasGeoJSON: { features: Array<{ geometry: any; properties: { id: string } }> } | null;
   /** Red del análisis, para dibujar sus sectores (F24a). */
@@ -216,19 +236,7 @@ export default function ShutdownMapOverlay({ selectedPipeId, resultado, tuberias
     });
   }, [mapInstance, zonaCierre]);
 
-  const redCompleta = useMemo<GeoJSON.FeatureCollection | null>(
-    () =>
-      tuberiasGeoJSON
-        ? {
-            type: "FeatureCollection",
-            features: tuberiasGeoJSON.features
-              .filter((f) => f.geometry)
-              .map((f) => ({ type: "Feature", geometry: f.geometry, properties: { id: f.properties.id } })),
-          }
-        : null,
-    [tuberiasGeoJSON]
-  );
-  useCapaGeoJSON(mapInstance, { fuente: SRC_RED, datos: redCompleta, capas: CAPAS_RED });
+  useCapaTeselas(mapInstance, { fuente: SRC_RED, url: useUrlTodasLasTuberias(redId), capas: CAPAS_RED });
 
   return null;
 }

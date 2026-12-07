@@ -15,7 +15,9 @@ import {
 
 // ──────────────────────────────────────────────────────────────────────
 // "Analizar un cierre" (/watermain) — F4: todo el cálculo en el backend.
-//   GET  /escenarios/cierre/tuberias?red_id=…  todas las tuberías (sin límite)
+//   GET  /escenarios/cierre/tuberias?red_id=…  todas las tuberías (sin límite, sin geometría)
+//   GET  …/cierre/tuberias?red_id=…&geometria=true&ids=a,b  geometría solo de la elegida
+//        y de las que cierra el análisis (F24b: la red se dibuja con teselas)
 //   POST /escenarios/cierre {red_id, tuberia_id} → task_id (cola simulacion_interactiva)
 //   GET  /tareas/{task_id}                       sondeo hasta COMPLETED/FAILED
 // El resultado trae TODOS los nodos del modelo y dice qué se cerró en
@@ -136,22 +138,25 @@ export type FaseCierre = "inactivo" | "encolando" | "simulando" | "listo" | "err
 
 const TERMINALES = new Set(["COMPLETED", "FAILED"]);
 
+type ColeccionTuberias = {
+  type: "FeatureCollection";
+  count: number;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  features: Array<{ type: "Feature"; geometry: any; properties: TuberiaCierre }>;
+};
+
 export function useShutdownAnalysis(pipeId: string | null, redId: number | null) {
   // /watermain exige una red concreta (paso 0 de F6): la página la toma de
   // useRedObligatoria (la misma que muestra la barra superior); sin red no se
   // pide nada.
 
-  // 1. Todas las tuberías de la red (selector y geometría del mapa)
+  // 1. Todas las tuberías de la red, sin geometría (selector). El mapa las dibuja con
+  //    teselas: /watermain ya no descarga la geometría de toda la red (F24b).
   const tuberiasQuery = useQuery({
     queryKey: ["cierre-tuberias", redId],
     queryFn: async () => {
       const { data } = await apiClient.get("/escenarios/cierre/tuberias", { params: { red_id: redId } });
-      return data as {
-        type: "FeatureCollection";
-        count: number;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        features: Array<{ type: "Feature"; geometry: any; properties: TuberiaCierre }>;
-      };
+      return data as ColeccionTuberias;
     },
     staleTime: 5 * 60_000,
     enabled: redId != null,
@@ -235,6 +240,28 @@ export function useShutdownAnalysis(pipeId: string | null, redId: number | null)
     }
   }
 
+  // 4. Geometría solo de lo que se dibuja: la tubería elegida y las que cierra el análisis
+  const resultadoVigente = pipeId && resultado?.tuberia_id === pipeId ? resultado : null;
+  const idsGeometria = useMemo(() => {
+    if (!pipeId) return [];
+    const ids = new Set([pipeId]);
+    for (const e of resultadoVigente?.aislamiento.elementos_cerrados ?? []) if (e.tipo === "tuberia") ids.add(e.id);
+    return [...ids].sort();
+  }, [pipeId, resultadoVigente]);
+  const geometriaQuery = useQuery({
+    queryKey: ["cierre-geometria", redId, idsGeometria.join(",")],
+    queryFn: async () => {
+      const { data } = await apiClient.get("/escenarios/cierre/tuberias", {
+        params: { red_id: redId, geometria: true, ids: idsGeometria.join(",") },
+      });
+      return data as ColeccionTuberias;
+    },
+    staleTime: 5 * 60_000,
+    enabled: redId != null && idsGeometria.length > 0,
+    // Mientras llega la del análisis, se sigue viendo la tubería elegida
+    placeholderData: (previo) => previo,
+  });
+
   const tuberias = useMemo<TuberiaCierre[]>(
     () => tuberiasQuery.data?.features.map((f) => f.properties) ?? [],
     [tuberiasQuery.data]
@@ -246,9 +273,10 @@ export function useShutdownAnalysis(pipeId: string | null, redId: number | null)
     error,
     progreso: progresoDeTarea(tarea.data),
     reintentar,
-    resultado: pipeId && resultado?.tuberia_id === pipeId ? resultado : null,
+    resultado: resultadoVigente,
     tuberias,
-    tuberiasGeoJSON: tuberiasQuery.data ?? null,
+    /** Geometría de la tubería elegida y de las que cierra el análisis (no la de toda la red). */
+    tuberiasGeoJSON: pipeId ? geometriaQuery.data ?? null : null,
     isLoading: tuberiasQuery.isLoading,
     loadError: tuberiasQuery.isError ? describeApiError(tuberiasQuery.error) : null,
   };

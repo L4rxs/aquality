@@ -309,20 +309,31 @@ def detalle(db: Session, escenario_id: int) -> dict[str, Any]:
     }
 
 
-def tuberias_para_cierre(db: Session, red_id: int) -> dict[str, Any]:
-    """Todas las tuberías activas de la red (sin límite), en GeoJSON, para /watermain."""
+def tuberias_para_cierre(
+    db: Session, red_id: int, geometria: bool = False, ids: list[str] | None = None
+) -> dict[str, Any]:
+    """Tuberías activas de la red (sin límite), en GeoJSON, para /watermain.
+
+    F24b (pendiente de F24a): por defecto **sin geometría**. El selector solo
+    necesita los atributos y el mapa dibuja la red con teselas
+    (``mvt_red_tuberias?todas=1``), así que /watermain ya no descarga la geometría
+    de toda la red. La geometría viaja solo con ``geometria=True`` y, si se
+    dan ``ids``, solo de esas tuberías (la elegida y las que cierra el análisis).
+    """
     if not db.execute(text("SELECT 1 FROM redes WHERE id = :id"), {"id": red_id}).first():
         raise ErrorDeDominio(404, f"La red {red_id} no existe")
+    columna_geom = "ST_AsGeoJSON(geom)::json" if geometria else "NULL::json"
+    filtro_ids = "AND id = ANY(:ids)" if ids else ""
     filas = (
         db.execute(
-            text("""
+            text(f"""
         SELECT id, nodo_inicio, nodo_fin, diametro_mm, longitud_m, material,
-               ST_AsGeoJSON(geom)::json AS geometria
+               {columna_geom} AS geometria
           FROM tuberias
-         WHERE red_id = :red AND activo AND COALESCE(tipo, 'pipe') = 'pipe'
+         WHERE red_id = :red AND activo AND COALESCE(tipo, 'pipe') = 'pipe' {filtro_ids}
          ORDER BY id
     """),
-            {"red": red_id},
+            {"red": red_id, "ids": ids or []},
         )
         .mappings()
         .all()

@@ -140,15 +140,22 @@ def obtener_escenario(
 )
 def tuberias_para_cierre(
     red_id: int = Query(..., ge=1),
+    geometria: bool = Query(False, description="Incluir la geometría (por defecto no: el mapa usa teselas)"),
+    ids: str | None = Query(None, max_length=20_000, description="Solo estas tuberías, separadas por comas"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero", "operador", "gerencia"])),
 ) -> dict[str, Any]:
     """
-    Todas las tuberías activas de la red, con su geometría, para el selector y
-    el mapa de /watermain. Sin límite de filas: el selector de antes pedía
-    `/red/tuberias` con `limit=1000` y en v9 (1583 tuberías) faltaban tramos.
+    Todas las tuberías activas de la red para el selector de /watermain. Sin
+    límite de filas: el selector de antes pedía `/red/tuberias` con `limit=1000`
+    y en v9 (1583 tuberías) faltaban tramos.
+
+    F24b: sin geometría por defecto; el mapa dibuja la red con teselas. Con
+    `geometria=true&ids=a,b` trae la geometría de esas tuberías (la elegida y
+    las que el cierre aísla), no la de toda la red.
     """
-    return svc.tuberias_para_cierre(db, red_id)
+    lista = [i.strip() for i in ids.split(",") if i.strip()][:2000] if ids else None
+    return svc.tuberias_para_cierre(db, red_id, geometria=geometria, ids=lista)
 
 
 @router.post(
