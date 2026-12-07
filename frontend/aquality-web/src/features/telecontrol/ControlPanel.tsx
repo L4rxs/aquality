@@ -148,7 +148,7 @@ export default function ControlPanel() {
                       )}
 
                       <div className="flex flex-col gap-0">
-                        <span className="tabular-nums font-bold text-[#E5E7EB]">
+                        <span className="tabular-nums font-bold text-fg">
                           {entry.dispositivoId}
                         </span>
                         <span className="text-xs text-fg-subtle">

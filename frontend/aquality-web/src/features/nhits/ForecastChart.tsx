@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import { useColoresTema } from "@/lib/coloresTema";
 import React, { useMemo } from "react";
 import ReactEChartsCore from "echarts-for-react/lib/core";
 import * as echarts from "echarts/core";
@@ -37,6 +38,7 @@ type ForecastChartProps = {
 };
 
 export default function ForecastChart({ historico, prediccion, nodoId }: ForecastChartProps) {
+  const c = useColoresTema();
   
   // Transformar datos a series de tiempo de ECharts
   const seriesData = useMemo(() => {
@@ -98,7 +100,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
         text: predData.length > 0 ? `N-HiTS — Nodo ${nodoId}` : `Demanda del nodo ${nodoId}`,
         left: "center",
         textStyle: {
-          color: "#A8AFB7",
+          color: c.fgMuted,
           fontSize: 12,
           fontFamily: "var(--font-sans)",
           fontWeight: "bold",
@@ -120,7 +122,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
         itemWidth: 12,
         itemHeight: 8,
         textStyle: {
-          color: "#A8AFB7",
+          color: c.fgMuted,
           fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
@@ -133,11 +135,11 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
       },
       tooltip: {
         trigger: "axis",
-        backgroundColor: "#1B1E21",
-        borderColor: "rgba(255,255,255,0.08)",
+        backgroundColor: c.surfaceRaised,
+        borderColor: c.line,
         borderWidth: 1,
         textStyle: {
-          color: "#E8EAEC",
+          color: c.fg,
           fontFamily: "var(--tabular-nums)",
           fontSize: 12,
         },
@@ -168,14 +170,14 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
             }
           });
 
-          let html = `<span style="color:#A8AFB7; font-size:9px;">Fecha: ${timestamp}</span><br/>`;
+          let html = `<span style="color:${c.fgMuted}; font-size:9px;">Fecha: ${timestamp}</span><br/>`;
           if (histVal !== "N/A") {
-            html += `<span style="color:#8FB8DE;">● Histórico: ${histVal}</span><br/>`;
+            html += `<span style="color:${c.fg};">● Histórico: ${histVal}</span><br/>`;
           }
           if (predVal !== "N/A" && params.length > 1) {
-            html += `<span style="color:#F2B233;">● Predicción: ${predVal}</span><br/>`;
+            html += `<span style="color:${c.dataAlt};">● Predicción: ${predVal}</span><br/>`;
             if (lowerVal !== "N/A" && upperVal !== "N/A") {
-              html += `<span style="color:rgba(245,158,11,0.7); font-size:9px;">● Rango IC 95%: [${lowerVal} - ${upperVal}] L/s</span>`;
+              html += `<span style="color:${c.fgMuted}; font-size:9px;">● Rango IC 95%: [${lowerVal} - ${upperVal}] L/s</span>`;
             }
           }
           return html;
@@ -184,7 +186,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           type: "cross",
           label: { show: false },
           lineStyle: {
-            color: "rgba(255,255,255,0.15)",
+            color: c.lineStrong,
             type: "dashed",
           },
         },
@@ -193,10 +195,10 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
         type: "time",
         boundaryGap: false,
         axisLine: {
-          lineStyle: { color: "rgba(255,255,255,0.08)" },
+          lineStyle: { color: c.line },
         },
         axisLabel: {
-          color: "#A8AFB7",
+          color: c.fgMuted,
           fontSize: 12,
           fontFamily: "var(--font-sans)",
           formatter: (value: number) => {
@@ -205,30 +207,30 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
         },
         splitLine: {
           show: true,
-          lineStyle: { color: "rgba(255,255,255,0.03)" },
+          lineStyle: { color: c.line },
         },
       },
       yAxis: {
         type: "value",
         name: "Caudal (L/s)",
         nameTextStyle: {
-          color: "#A8AFB7",
+          color: c.fgMuted,
           fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
         axisLine: { show: false },
         axisLabel: {
-          color: "#A8AFB7",
+          color: c.fgMuted,
           fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
         splitLine: {
           show: true,
-          lineStyle: { color: "rgba(255,255,255,0.04)" },
+          lineStyle: { color: c.line },
         },
       },
       series: [
-        // 1. Serie: Histórico (Línea Azul)
+        // 1. Serie: Histórico (serie principal, en fg)
         {
           name: "Demanda simulada (48 h)",
           type: "line",
@@ -237,11 +239,11 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           hoverAnimation: false,
           sampling: "lttb",
           lineStyle: {
-            color: "#8FB8DE",
+            color: c.fg,
             width: 1.5,
           },
         },
-        // 2. Serie: Predicción (Línea Naranja Punteada)
+        // 2. Serie: Predicción (secundaria, data-alt punteada)
         {
           name: "Predicción N-HiTS (24h)",
           type: "line",
@@ -249,9 +251,9 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           data: predData,
           hoverAnimation: false,
           lineStyle: {
-            color: "#F2B233",
+            color: c.dataAlt,
             width: 2.0,
-            type: "dashed", // Línea naranja punteada
+            type: "dashed",
           },
           // MarkLine vertical en el timestamp del "Presente"
           markLine: {
@@ -261,14 +263,14 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
               position: "end",
               fontSize: 12,
               fontWeight: "bold",
-              color: "#A8AFB7",
+              color: c.fgMuted,
               formatter: "PRESENTE",
             },
             data: [
               {
                 xAxis: presentTimestamp,
                 lineStyle: {
-                  color: "rgba(107, 114, 128, 0.75)",
+                  color: c.fgSubtle,
                   type: "dashed",
                   width: 1.2,
                 },
@@ -289,7 +291,7 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
             opacity: 0,
           },
         },
-        // 4. Serie: upper_ic (Diferencia pintada con área translúcida naranja)
+        // 4. Serie: upper_ic (diferencia pintada como banda gris)
         {
           name: "Intervalo Confianza (95%)",
           type: "line",
@@ -302,7 +304,8 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
             opacity: 0,
           },
           areaStyle: {
-            color: "rgba(245, 158, 11, 0.15)", // IC 95% área ámbar translúcido
+            color: c.lineStrong, // IC 95%: banda gris (DESIGN: banda en line-strong)
+            opacity: 0.35,
           },
         },
       ],
@@ -319,25 +322,25 @@ export default function ForecastChart({ historico, prediccion, nodoId }: Forecas
           type: "slider",
           bottom: 0,
           height: 12,
-          backgroundColor: "rgba(255,255,255,0.01)",
-          borderColor: "rgba(255,255,255,0.05)",
-          fillerColor: "rgba(59, 130, 246, 0.08)",
+          backgroundColor: "transparent",
+          borderColor: c.line,
+          fillerColor: c.line,
           handleIcon: "path://M10.7,11.9v-1.3H9.3v1.3c-4.9,0.3-8.8,4.4-8.8,9.4c0,5,3.9,9.1,8.8,9.4v1.3h1.3v-1.3c4.9-0.3,8.8-4.4,8.8-9.4C19.5,16.3,15.6,12.2,10.7,11.9z M13.3,24.4H6.7V23h6.7V24.4z M13.3,19.6H6.7v-1.4h6.7V19.6z",
           handleSize: "120%",
           handleStyle: {
-            color: "#8FB8DE",
+            color: c.fg,
             shadowBlur: 3,
             shadowColor: "rgba(0,0,0,0.6)",
           },
           textStyle: {
-            color: "#A8AFB7",
+            color: c.fgMuted,
             fontSize: 12,
             fontFamily: "var(--font-sans)",
           },
         },
       ],
     };
-  }, [seriesData, nodoId]);
+  }, [seriesData, nodoId, c]);
 
   return (
     <div className="w-full h-full p-1 relative overflow-hidden flex flex-col justify-between">

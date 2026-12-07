@@ -201,6 +201,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
         grupos={grupos}
         activo={moduloActivo}
         abierto={lanzadorAbierto}
+        navegando={!!elegido && elegido.desde === pathname && elegido.modulo.path !== deRuta?.path}
         onAbiertoChange={setLanzadorAbierto}
         onElegir={(m) => {
           setElegido({ modulo: m, desde: pathname });

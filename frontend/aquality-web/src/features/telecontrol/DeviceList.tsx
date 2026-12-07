@@ -6,6 +6,7 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
 import { Dispositivo, TipoDispositivo } from "@/hooks/useTelecontrol";
 import { Search, Droplet, Zap, Filter, MapPin } from "lucide-react";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 type DeviceListProps = {
   dispositivos: Dispositivo[];
@@ -98,7 +99,7 @@ export default function DeviceList({
   if (isLoading) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-fg-muted gap-2">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-status-info border-t-transparent" />
+        <OcupadoEnLinea className=" w-10 text-fg-muted" />
         <span className="text-xs tabular-nums">Consultando dispositivos...</span>
       </div>
     );

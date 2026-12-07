@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import React, { useCallback, useEffect, useId, useRef } from "react";
+import React, { useCallback, useEffect, useId, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, LayoutGrid, X } from "lucide-react";
 import { DURACION, MOVIMIENTO } from "@/lib/movimiento";
 import type { GrupoModulos, Modulo } from "./modulos";
+
+const sinSuscripcion = () => () => {};
 
 // Separación entre la entrada de un módulo y el siguiente (pedido: 20–30 ms).
 const ESCALON_S = 0.025;
@@ -18,6 +20,8 @@ type Props = {
   abierto: boolean;
   onAbiertoChange: (abierto: boolean) => void;
   onElegir: (m: Modulo) => void;
+  /** El módulo ya está elegido pero Next aún no muestra su pantalla. */
+  navegando?: boolean;
 };
 
 /**
@@ -28,13 +32,19 @@ type Props = {
  * pastilla en su lugar. Patrón de menú ARIA: flechas, Inicio/Fin, Esc y foco
  * atrapado mientras está abierto.
  */
-export default function LanzadorModulos({ grupos, activo, abierto, onAbiertoChange, onElegir }: Props) {
+export default function LanzadorModulos({ grupos, activo, abierto, onAbiertoChange, onElegir, navegando = false }: Props) {
   const idMenu = useId();
   const idGrupo = useId();
   const reducir = useReducedMotion() ?? false;
   const disparador = useRef<HTMLButtonElement>(null);
   const items = useRef<(HTMLAnchorElement | null)[]>([]);
   const planos = grupos.flatMap((g) => g.modulos);
+  // En Mac el atajo es ⌘K; se decide en el cliente para no desajustar la hidratación.
+  const teclaMod = useSyncExternalStore(
+    sinSuscripcion,
+    () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"),
+    () => "Ctrl"
+  );
 
   const cerrar = useCallback(
     (devolverFoco: boolean) => {
@@ -123,8 +133,16 @@ export default function LanzadorModulos({ grupos, activo, abierto, onAbiertoChan
           <motion.span
             layoutId={activo ? `modulo-${activo.path}` : "modulo-ninguno"}
             transition={transicionPastilla}
-            className="pastilla-modulo flex h-10 items-center gap-2 rounded-full px-3.5 font-semibold max-sm:px-3"
+            aria-busy={navegando || undefined}
+            className="pastilla-modulo relative flex h-10 items-center gap-2 overflow-hidden rounded-full px-3.5 font-semibold max-sm:px-3"
           >
+            {/* Mientras Next prepara la pantalla nueva, la pastilla ya está en su sitio
+                y una línea fina indica que falta poco: sin saltos ni pantallas en blanco. */}
+            {navegando && (
+              <span className="absolute inset-x-3 bottom-1 h-0.5 overflow-hidden rounded-full" aria-hidden>
+                <span className="barra-indeterminada absolute inset-y-0 w-1/3 rounded-full bg-current opacity-70" />
+              </span>
+            )}
             <IconoActivo className="size-[18px] shrink-0" aria-hidden />
             <span className="whitespace-nowrap max-sm:sr-only">{activo?.name ?? "Módulos"}</span>
             <ChevronDown className="size-4 shrink-0 opacity-80" aria-hidden />
@@ -211,8 +229,11 @@ export default function LanzadorModulos({ grupos, activo, abierto, onAbiertoChan
                 </div>
               ))}
             </div>
-            <p className="mx-auto mt-4 max-w-[1180px] px-3 text-[12px] text-fg-subtle max-md:hidden">
-              <kbd className="font-mono">Ctrl K</kbd> abre y cierra · flechas para moverse · <kbd className="font-mono">Esc</kbd> cierra
+            {/* Atajo discreto para que se descubra; solo con el lanzador abierto, nunca en la pastilla */}
+            <p className="absolute right-4 top-3 flex items-center gap-1.5 text-[12px] text-fg-subtle max-md:hidden">
+              <kbd className="rounded border border-line px-1.5 py-px font-mono">{teclaMod}</kbd>
+              <kbd className="rounded border border-line px-1.5 py-px font-mono">K</kbd>
+              <span>abre y cierra · flechas · Esc</span>
             </p>
           </motion.div>
         )}

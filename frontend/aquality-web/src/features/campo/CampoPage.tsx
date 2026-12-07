@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, Crosshair, FileUp, Gauge, Loader2 } from "lucide-react";
+import { ArrowLeft, Crosshair, FileUp, Gauge } from "lucide-react";
 import AqualityLogo from "@/components/brand/AqualityLogo";
 import { useRedes } from "@/hooks/useRedes";
 import { useMapStore } from "@/store/mapStore";
@@ -23,6 +23,7 @@ import { fmtDateTime, fmtInt, fmtNum, isoDesdeLocalColombia, localColombia } fro
 import { semaforoDelta } from "@/lib/maplibre/styles";
 import { useUmbralesValidacion } from "@/hooks/useUmbralesPresion";
 import { usePlan, usePlanes, type DetallePlan } from "@/hooks/useVisitas";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 const NIVEL_TXT: Record<number, string> = {
   0: "N0 · Topología",
@@ -532,7 +533,7 @@ export default function CampoPage() {
             disabled={enviando}
             className="flex h-12 items-center justify-center gap-2 rounded-md bg-fg font-bold text-surface-base hover:bg-fg/90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-steel"
           >
-            {enviando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+            {enviando && <OcupadoEnLinea className="" />}
             {modo === "manometro" ? "Registrar y comparar" : "Subir y comparar"}
           </button>
         </form>

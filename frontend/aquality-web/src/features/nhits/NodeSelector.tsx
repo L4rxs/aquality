@@ -92,7 +92,8 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
 
       const dot = document.createElement("div");
       dot.className = "w-4.5 h-4.5 rounded-full border-2 border-white bg-status-info ";
-      dot.style.boxShadow = "0 0 14px #8FB8DE, 0 0 4px #8FB8DE";
+      // Sin resplandor (DESIGN.md): contorno del color de la superficie para separarlo del mapa
+      dot.style.boxShadow = "0 0 0 2px var(--surface-base)";
 
       pulseContainer.appendChild(wave);
       pulseContainer.appendChild(dot);
@@ -161,7 +162,7 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
                     key={node.id}
                     value={`${node.id} ${describir(node)}`}
                     onSelect={() => handleSelect(node.id)}
-                    className="flex items-center justify-between px-2.5 py-2 hover:bg-fg/5 rounded-lg cursor-pointer text-xs transition-colors data-selected:bg-fg/5 data-selected:text-fg text-[#E5E7EB]"
+                    className="flex items-center justify-between px-2.5 py-2 hover:bg-fg/5 rounded-lg cursor-pointer text-xs transition-colors data-selected:bg-fg/5 data-selected:text-fg text-fg"
                   >
                     <div className="flex flex-col gap-0.5 truncate">
                       <span className="tabular-nums font-bold text-fg">

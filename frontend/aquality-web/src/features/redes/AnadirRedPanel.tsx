@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import InformePrevioVista from "./InformePrevioVista";
 import CoordenadasForm from "./CoordenadasForm";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 type Paso = "subir" | "revisar" | "cargando" | "listo" | "error";
 
@@ -171,7 +172,7 @@ export default function AnadirRedPanel() {
               />
               {subir.isPending ? (
                 <>
-                  <div className="h-8 w-8 mb-4 animate-spin rounded-full border-2 border-steel border-t-transparent" />
+                  <OcupadoEnLinea className="mb-4 w-10 text-fg-muted" />
                   <p className="text-sm text-fg-muted" role="status" aria-live="polite" data-testid="progreso-analisis">
                     {progreso ? `${progreso.mensaje}… ${progreso.porcentaje} %` : "Subiendo y poniendo en cola el análisis…"}
                   </p>
@@ -344,7 +345,7 @@ export default function AnadirRedPanel() {
               }`}
             >
               {paso === "cargando" ? (
-                <div className="h-5 w-5 mt-0.5 animate-spin rounded-full border-2 border-steel border-t-transparent" />
+                <OcupadoEnLinea className="mt-0.5 w-10 text-fg-muted" />
               ) : paso === "listo" ? (
                 <CheckCircle2 className="h-5 w-5 mt-0.5" />
               ) : (

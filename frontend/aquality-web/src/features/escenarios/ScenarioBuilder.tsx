@@ -12,8 +12,9 @@ import { describeApiError } from "@/lib/api/errors";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { Play, Sparkles, CheckCircle, HelpCircle, Loader2, XCircle } from "lucide-react";
+import { Play, Sparkles, CheckCircle, HelpCircle, XCircle } from "lucide-react";
 import { fmtDateTime } from "@/lib/format";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 // Componente principal para construir y simular escenarios What-If — Fase 6 (R13, R23)
 export default function ScenarioBuilder() {
@@ -210,7 +211,7 @@ export default function ScenarioBuilder() {
                 {/* Paso 2: Simulación Celery */}
                 <div className="flex items-center gap-2.5 text-xs">
                   {escenario?.estado === "simulando" ? (
-                    <Loader2 className="h-4.5 w-4.5 text-status-warning animate-spin shrink-0" />
+                    <OcupadoEnLinea className="text-status-warning shrink-0" />
                   ) : escenario?.estado === "completado" ? (
                     <CheckCircle className="h-4.5 w-4.5 text-fg shrink-0" />
                   ) : escenario?.estado === "error" ? (
@@ -251,7 +252,7 @@ export default function ScenarioBuilder() {
             >
               {isCreando ? (
                 <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                  <OcupadoEnLinea className="mr-1.5" />
                   Registrando Escenario...
                 </>
               ) : (
@@ -270,7 +271,7 @@ export default function ScenarioBuilder() {
             >
               {isSimulando ? (
                 <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                  <OcupadoEnLinea className="mr-1.5" />
                   Lanzando en cola...
                 </>
               ) : (

@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, FileDown, Loader2, Play, Plus, ScanSearch } from "lucide-react";
+import { ArrowLeft, FileDown, Play, Plus, ScanSearch } from "lucide-react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import { useRedes } from "@/hooks/useRedes";
 import {
@@ -29,6 +29,7 @@ import ErrorConReintento from "@/components/ErrorConReintento";
 import { ResumenAval } from "@/features/firma/AvalReglas";
 import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
 import { TIPO_FUENTE_TXT, useAuditoriaMapa, type Severidad } from "./store";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 const campo =
   "h-11 w-full rounded-md border border-line-strong bg-surface-raised px-3 text-[15px] text-fg " +
@@ -262,7 +263,7 @@ function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void;
       </div>
 
       <button type="button" className={botonSecundario} onClick={diagnosticar} disabled={diag.isPending}>
-        {diag.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ScanSearch className="h-4 w-4" aria-hidden />}
+        {diag.isPending ? <OcupadoEnLinea className="" /> : <ScanSearch className="h-4 w-4" aria-hidden />}
         Diagnosticar
       </button>
 
@@ -345,7 +346,7 @@ function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void;
                 </div>
               </div>
               <button type="button" className={botonPrimario} onClick={crearProyecto} disabled={crear.isPending}>
-                {crear.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                {crear.isPending && <OcupadoEnLinea className="" />}
                 Crear proyecto de auditoría
               </button>
               {crear.error != null && <Alerta>{mensajeError(crear.error)}</Alerta>}
@@ -466,7 +467,7 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
       )}
 
       <button type="button" className={botonPrimario} disabled={corriendo || sinEmpalme} onClick={() => ejecutar.mutate()}>
-        {corriendo ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
+        {corriendo ? <OcupadoEnLinea className="" /> : <Play className="h-4 w-4" aria-hidden />}
         {corriendo ? "Auditando en el motor hidráulico…" : run ? "Volver a auditar" : "Ejecutar auditoría normativa"}
       </button>
       {sinEmpalme && <p className="text-[13px] text-fg-muted">Confirme al menos un empalme para auditar la ampliación.</p>}

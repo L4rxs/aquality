@@ -14,6 +14,7 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
 import maplibregl from "maplibre-gl";
 import { AlertTriangle, AlertOctagon, Info, RefreshCw } from "lucide-react";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 // Dashboard STUMPY (Anomalías). F5: solo sobre telemetría real; sin sensores
 // suficientes se dice "Sin datos de sensores" y no se muestra ninguna alerta.
@@ -148,7 +149,7 @@ export default function AnomalyDashboard() {
             disabled={isRefreshing}
             className="flex min-h-11 items-center gap-1.5 px-2.5 py-1 rounded bg-fg/5 hover:bg-fg/10 text-xs font-semibold text-fg-muted hover:text-fg border border-fg/5 disabled:opacity-50 transition-all select-none"
           >
-            <RefreshCw className={`h-3 w-3 ${isRefreshing ? "animate-spin" : ""}`} />
+            {isRefreshing ? <OcupadoEnLinea /> : <RefreshCw className="h-3 w-3" />}
             Actualizar
           </button>
         </div>
@@ -209,7 +210,7 @@ export default function AnomalyDashboard() {
           {/* Estado de Carga */}
           {isLoading && (
             <div className="col-span-2 flex flex-col justify-center items-center h-[280px] gap-3 bg-surface-base/10 border border-fg/5 rounded-lg">
-              <div className="h-6 w-6 border-2 border-steel border-t-transparent rounded-full animate-spin"></div>
+              <OcupadoEnLinea className=" w-10 text-fg-muted" />
               <span className="text-xs text-fg-muted tabular-nums">Cargando anomalías…</span>
             </div>
           )}

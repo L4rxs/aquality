@@ -3,6 +3,7 @@
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import React, { useState, useEffect, useMemo } from "react";
+import { useColoresTema } from "@/lib/coloresTema";
 import ReactECharts from "echarts-for-react";
 import { ChevronLeft, ChevronRight, Activity, TrendingUp, AlertTriangle } from "lucide-react";
 import { useForecast } from "@/hooks/useForecast";
@@ -55,12 +56,13 @@ interface NodeChartsCarouselProps {
 }
 
 const TABS = [
-  { id: "presion", label: "Presión 24 h (simulada)", icon: Activity, color: "#8FB8DE" },
-  { id: "demanda", label: "Demanda (N-HiTS)", icon: TrendingUp, color: "#A8AFB7" },
-  { id: "anomalias", label: "Alertas", icon: AlertTriangle, color: "#F2B233" },
+  { id: "presion", label: "Presión 24 h (simulada)", icon: Activity },
+  { id: "demanda", label: "Demanda (N-HiTS)", icon: TrendingUp },
+  { id: "anomalias", label: "Alertas", icon: AlertTriangle },
 ];
 
 export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) {
+  const c = useColoresTema();
   const [activeIndex, setActiveIndex] = useState(0);
 
   // Solo datos reales: serie simulada del nodo, predicción N-HiTS y alertas
@@ -119,22 +121,22 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
       backgroundColor: "transparent",
       tooltip: {
         trigger: "axis",
-        backgroundColor: "rgba(17, 24, 39, 0.9)",
-        borderColor: "rgba(255, 255, 255, 0.1)",
-        textStyle: { color: "#E8EAEC", fontSize: 12 },
+        backgroundColor: c.surfaceRaised,
+        borderColor: c.line,
+        textStyle: { color: c.fg, fontSize: 12 },
       },
       grid: { top: 30, right: 10, bottom: 20, left: 35, containLabel: false },
       xAxis: {
         type: "time",
-        axisLine: { lineStyle: { color: "rgba(255, 255, 255, 0.1)" } },
-        axisLabel: { color: "#A8AFB7", fontSize: 12 },
+        axisLine: { lineStyle: { color: c.line } },
+        axisLabel: { color: c.fgMuted, fontSize: 12 },
         splitLine: { show: false },
       },
       yAxis: {
         type: "value",
         axisLine: { show: false },
-        axisLabel: { color: "#A8AFB7", fontSize: 12 },
-        splitLine: { lineStyle: { color: "rgba(255, 255, 255, 0.05)", type: "dashed" } },
+        axisLabel: { color: c.fgMuted, fontSize: 12 },
+        splitLine: { lineStyle: { color: c.line, type: "dashed" } },
       },
     };
 
@@ -144,7 +146,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
       data: presionData,
       smooth: true,
       symbol: "none",
-      lineStyle: { color: "#8FB8DE", width: 2 },
+      lineStyle: { color: c.fg, width: 2 },
     };
 
     if (activeIndex === 0) return { ...baseOptions, series: [lineaPresion] };
@@ -157,7 +159,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
             name: "Demanda pronosticada (L/s)",
             type: "bar",
             data: prediccionData,
-            itemStyle: { color: "#A8AFB7", borderRadius: [2, 2, 0, 0] },
+            itemStyle: { color: c.fgMuted, borderRadius: [2, 2, 0, 0] },
           },
         ],
       };
@@ -166,12 +168,12 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
     return {
       ...baseOptions,
       series: [
-        { ...lineaPresion, lineStyle: { color: "rgba(245, 158, 11, 0.4)", width: 1, type: "dashed" } },
+        { ...lineaPresion, lineStyle: { color: c.dataAlt, width: 1, type: "dashed" } },
         {
           name: "Alerta registrada",
           type: "scatter",
           data: anomaliaPuntos,
-          itemStyle: { color: "#FF4D4D" },
+          itemStyle: { color: c.alarm },
           symbolSize: 8,
           emphasis: { scale: true },
         },
@@ -205,7 +207,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
                   isActive ? "bg-fg/10 text-fg" : "text-fg-subtle hover:text-fg-muted"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" style={{ color: isActive ? tab.color : "currentColor" }} />
+                <Icon className="h-3.5 w-3.5" />
                 <span className="text-xs font-bold hidden sm:block">
                   {tab.label}
                 </span>
