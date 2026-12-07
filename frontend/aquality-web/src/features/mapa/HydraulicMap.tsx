@@ -470,6 +470,8 @@ export default function HydraulicMap() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.8, ease: "easeInOut" }}
             className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-surface-base"
+            // Centrada en la parte del mapa que no tapa el panel del módulo
+            style={{ paddingLeft: "var(--ancho-panel-modulo, 0px)" }}
           >
             <div className="relative flex flex-col items-center">
               <AqualityMark size={88} className="mb-5" />

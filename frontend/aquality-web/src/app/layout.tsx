@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import QueryProvider from "@/components/QueryProvider";
 import MotionProvider from "@/components/MotionProvider";
+import { Toaster } from "@/components/ui/sonner";
 
 // Atkinson Hyperlegible: pensada para leer a distancia en monitores de sala de control.
 const atkinson = Atkinson_Hyperlegible_Next({
@@ -43,6 +44,8 @@ export default function RootLayout({
               <TooltipProvider>
                 {children}
               </TooltipProvider>
+              {/* F24b: las confirmaciones (toast) no se veían porque no había Toaster montado */}
+              <Toaster position="bottom-right" offset={40} />
             </MotionProvider>
           </QueryProvider>
         </ThemeProvider>
