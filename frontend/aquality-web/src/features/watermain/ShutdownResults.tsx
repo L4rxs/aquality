@@ -286,7 +286,13 @@ export default function ShutdownResults({
             Ningún nodo pierde servicio ni presión con este cierre (tolerancia 0,1 mca).
           </div>
         ) : (
-          <div className="border border-line bg-surface-base/20 rounded-lg overflow-y-auto max-h-56 scrollbar-thin">
+          // Región con scroll alcanzable con el teclado (axe: scrollable-region-focusable)
+          <div
+            className="border border-line bg-surface-base/20 rounded-lg overflow-y-auto max-h-56 scrollbar-thin focus-visible:outline-2 focus-visible:outline-steel"
+            tabIndex={0}
+            role="region"
+            aria-label="Nodos afectados por el cierre"
+          >
             <table className="w-full text-xs text-fg border-collapse">
               <thead className="sticky top-0 bg-surface-card text-fg-muted font-bold border-b border-line z-10">
                 <tr>

@@ -134,10 +134,11 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
       {/* Red activa */}
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label="Seleccionar red hidráulica"
           title="Red / Proyecto"
           className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-surface-raised px-3 font-semibold transition-colors hover:bg-line"
         >
+          {/* F24a (axe, WCAG 2.5.3): el nombre accesible contiene el texto visible */}
+          <span className="sr-only">Seleccionar red hidráulica: </span>
           <span className="max-w-[160px] truncate">
             {redActiva
               ? redActiva.nombre
@@ -258,7 +259,8 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
           </span>
         )}
 
-        <span className="hidden text-xl font-semibold tabular-nums md:inline" aria-label="Hora de Colombia">
+        <span className="hidden text-xl font-semibold tabular-nums md:inline">
+          <span className="sr-only">Hora de Colombia: </span>
           {time ? (
             <>
               {time.hm}
@@ -272,10 +274,11 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
         {/* Cuenta */}
         <DropdownMenu>
           <DropdownMenuTrigger
-            aria-label="Cuenta de Administrador"
             className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-surface-raised text-sm font-semibold transition-colors hover:bg-line"
           >
-            AD
+            {/* Las iniciales son decorativas; el nombre accesible es el texto oculto (WCAG 2.5.3) */}
+            <span aria-hidden>AD</span>
+            <span className="sr-only">Cuenta de Administrador</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60 border border-line bg-surface-raised text-sm text-fg">
             <div className="px-2 py-2">

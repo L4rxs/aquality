@@ -115,20 +115,28 @@ export default function LeyendaMapa({ map, umbrales }: { map: maplibregl.Map | n
     // la leyenda se recalcula como mucho cada 300 ms, nunca se queda sin recalcular
     let vacias = 0;
     let reintento: ReturnType<typeof setTimeout> | null = null;
+    const reintentar = () => {
+      // Una sola cadena de reintentos: cada cálculo anula el reintento pendiente
+      if (reintento) clearTimeout(reintento);
+      reintento = setTimeout(calcular, 500);
+    };
     const calcular = () => {
+      if (reintento) clearTimeout(reintento);
+      reintento = null;
       try {
         const nuevas = entradasLeyenda(leerVisibles(map), umbrales);
         // Vacía mientras las teselas se recargan (cambio de capas o de red): se
         // conserva la leyenda anterior y se vuelve a mirar; vacía de verdad tras 10 intentos
         if (nuevas.length === 0 && vacias < 10) {
           vacias++;
-          reintento = setTimeout(calcular, 500);
+          reintentar();
           return;
         }
         vacias = 0;
         setEntradas(nuevas);
       } catch {
-        // El estilo se está reemplazando (cambio de mapa base): el siguiente evento recalcula
+        // El estilo se está reemplazando (cambio de mapa base): se vuelve a mirar
+        if (vacias++ < 10) reintentar();
       }
     };
     const recalcular = () => {

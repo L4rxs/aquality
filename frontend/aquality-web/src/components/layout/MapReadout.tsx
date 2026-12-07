@@ -19,7 +19,7 @@ export default function MapReadout() {
 
   return (
     <div
-      className={`pointer-events-none absolute left-1/2 z-[5] flex -translate-x-1/2 items-center gap-3 rounded bg-surface-card/90 px-2 py-1 font-mono text-xs text-fg-muted tabular-nums select-none ${
+      className={`pointer-events-none absolute left-1/2 z-[5] flex -translate-x-1/2 items-center gap-3 rounded bg-surface-card px-2 py-1 font-mono text-xs text-fg-muted tabular-nums select-none ${
         enMapa ? "bottom-[104px]" : "bottom-2"
       }`}
     >

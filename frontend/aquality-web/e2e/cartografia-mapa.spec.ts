@@ -26,7 +26,7 @@ const MAX_CRECIMIENTO_MB = Number(process.env.E2E_MEMORIA_MAX_MB ?? "10");
 /** Variación máxima entre las dos últimas muestras: la serie ya es plana. */
 const MAX_FINAL_MB = Number(process.env.E2E_MEMORIA_MAX_FINAL_MB ?? "2.5");
 
-type Red = { id: number; codigo: string; nombre: string };
+type Red = { id: number; codigo: string; nombre: string; centro?: [number, number] | null };
 type Mapa = {
   getSource: (id: string) => unknown;
   getCenter: () => { lng: number; lat: number };
@@ -34,6 +34,8 @@ type Mapa = {
   areTilesLoaded: () => boolean;
   getLayer: (id: string) => unknown;
   getLayoutProperty: (l: string, p: string) => unknown;
+  isMoving: () => boolean;
+  querySourceFeatures: (s: string, o: { sourceLayer: string }) => Array<{ geometry: GeoJSON.Geometry }>;
 };
 
 test.beforeAll(() => {
@@ -92,6 +94,28 @@ const tesela = (page: Page) =>
     .waitForFunction(() => (window as unknown as { __aqMapa: Mapa }).__aqMapa.areTilesLoaded(), null, { timeout: 30_000 })
     .catch(() => undefined);
 
+/**
+ * Lleva la cámara a un punto con red a un zoom. Antes espera a que termine el
+ * vuelo de la selección y elige un vértice de una tubería ya cargada: el centro
+ * del encuadre (o el `centro` de la API, centro de la bbox) puede caer en un
+ * hueco sin red y entonces la leyenda queda vacía, con razón (19c fallaba así).
+ */
+async function irARed(page: Page, red: Red, zoom: number) {
+  await page.waitForFunction(() => !(window as unknown as { __aqMapa: Mapa }).__aqMapa.isMoving(), null, { timeout: 30_000 });
+  await tesela(page);
+  await page.evaluate(
+    ([centro, z]) => {
+      const m = (window as unknown as { __aqMapa: Mapa }).__aqMapa;
+      const tubos = m.querySourceFeatures("tuberias", { sourceLayer: "mvt_tuberias" });
+      const linea = tubos.find((f) => f.geometry.type === "LineString")?.geometry as GeoJSON.LineString | undefined;
+      const punto = linea?.coordinates[Math.floor(linea.coordinates.length / 2)];
+      const c = punto ?? centro ?? [m.getCenter().lng, m.getCenter().lat];
+      m.jumpTo({ center: c as [number, number], zoom: z as number });
+    },
+    [red.centro ?? null, zoom] as const
+  );
+}
+
 test.describe("19. cartografía de la red (F24a)", () => {
   test.describe.configure({ mode: "serial" });
 
@@ -111,6 +135,8 @@ test.describe("19. cartografía de la red (F24a)", () => {
       const { metrics } = await cdp.send("Performance.getMetrics");
       return (metrics.find((m) => m.name === "JSHeapUsedSize")?.value ?? 0) / 1048576;
     };
+    await irARed(page, red, 16);
+    await tesela(page);
     const centro = await page.evaluate(() => {
       const c = (window as unknown as { __aqMapa: Mapa }).__aqMapa.getCenter();
       return [c.lng, c.lat] as [number, number];
@@ -158,10 +184,7 @@ test.describe("19. cartografía de la red (F24a)", () => {
       await login(page, "/mapa");
       const red = await redDemo(page);
       await elegirRed(page, red);
-      await page.evaluate(() => {
-        const m = (window as unknown as { __aqMapa: Mapa }).__aqMapa;
-        m.jumpTo({ center: [m.getCenter().lng, m.getCenter().lat], zoom: 16 });
-      });
+      await irARed(page, red, 16);
       await tesela(page);
       const estado = await page.evaluate(() => document.documentElement.dataset.aqFlujo);
       if (reducedMotion === "reduce") {
@@ -201,10 +224,7 @@ test.describe("19. cartografía de la red (F24a)", () => {
     await login(page, "/mapa");
     const red = await redDemo(page);
     await elegirRed(page, red);
-    await page.evaluate(() => {
-      const m = (window as unknown as { __aqMapa: Mapa }).__aqMapa;
-      m.jumpTo({ center: [m.getCenter().lng, m.getCenter().lat], zoom: 16 });
-    });
+    await irARed(page, red, 16);
     await tesela(page);
     const leyenda = page.getByTestId("leyenda-mapa");
     await expect(leyenda).toBeVisible({ timeout: 15_000 });
