@@ -1,27 +1,27 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import path from "node:path";
-import zlib from "node:zlib";
 import { test, expect, type Browser, type Page } from "@playwright/test";
+import { API, certificadoFicticio, crearIngenieroFicticio, fecha, pngFicticio } from "./apoyo/ingeniero";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // F27 · flujo completo de firma contra el backend real (sin mocks):
 //   perfil profesional → validación del admin → firma con reautenticación →
 //   PDF firmado con QR verificable → intento de modificar rechazado → anular y reemplazar.
 //
-// Cuentas LOCALES de prueba (nunca en el repositorio, solo en variables de entorno):
-//   E2E_ING_USER / E2E_ING_PASSWORD      rol ingeniero (firma)
-//   E2E_ADMIN_USER / E2E_ADMIN_PASSWORD  rol admin (valida el perfil; no puede ser la misma persona)
+// Repetible sobre la misma base (F24b): cada corrida crea su propio ingeniero
+// ficticio con matrícula única (e2e/apoyo/ingeniero.ts); lo firmado y lo anulado
+// quedan como historia inmutable de ese ingeniero, sin limpiar nada.
+// Cuenta LOCAL de prueba (nunca en el repositorio, solo en variables de entorno):
+//   E2E_ADMIN_USER / E2E_ADMIN_PASSWORD  rol admin (crea al ingeniero y valida su perfil)
 // Requiere el worker Celery de la cola auditoria (el dictamen nace "pendiente de firma").
 // Todos los datos del perfil son claramente ficticios.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const API = process.env.E2E_API_URL ?? "http://localhost:8000";
-const ING = { usuario: process.env.E2E_ING_USER ?? "", clave: process.env.E2E_ING_PASSWORD ?? "" };
 const ADMIN = { usuario: process.env.E2E_ADMIN_USER ?? "", clave: process.env.E2E_ADMIN_PASSWORD ?? "" };
 
 test.beforeAll(() => {
-  if (!ING.usuario || !ING.clave || !ADMIN.usuario || !ADMIN.clave)
-    throw new Error("Defina E2E_ING_USER, E2E_ING_PASSWORD, E2E_ADMIN_USER y E2E_ADMIN_PASSWORD (cuentas locales de prueba).");
+  if (!ADMIN.usuario || !ADMIN.clave)
+    throw new Error("Defina E2E_ADMIN_USER y E2E_ADMIN_PASSWORD (cuenta admin local de prueba).");
 });
 
 async function entrar(browser: Browser, cuenta: { usuario: string; clave: string }, destino: string): Promise<Page> {
@@ -35,44 +35,21 @@ async function entrar(browser: Browser, cuenta: { usuario: string; clave: string
   return page;
 }
 
-/** PNG válido de 2×2 px (firma escaneada ficticia). */
-function pngFicticio(): Buffer {
-  const crc = (b: Buffer) => {
-    let c = ~0;
-    for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); }
-    return ~c >>> 0;
-  };
-  const bloque = (tipo: string, datos: Buffer) => {
-    const t = Buffer.concat([Buffer.from(tipo), datos]);
-    const len = Buffer.alloc(4); len.writeUInt32BE(datos.length);
-    const c = Buffer.alloc(4); c.writeUInt32BE(crc(t));
-    return Buffer.concat([len, t, c]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(2, 0); ihdr.writeUInt32BE(2, 4); ihdr[8] = 8; ihdr[9] = 0;
-  const filas = Buffer.from([0, 0, 255, 0, 255, 0]);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    bloque("IHDR", ihdr), bloque("IDAT", zlib.deflateSync(filas)), bloque("IEND", Buffer.alloc(0)),
-  ]);
-}
-
-const fecha = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10);
-
 test("F27 · perfil → validación del admin → firma con reautenticación → PDF con QR → modificación rechazada → anular y reemplazar", async ({ browser }) => {
   test.setTimeout(240_000);
 
-  // 1. El ingeniero registra su perfil profesional (datos ficticios).
+  // 1. Un ingeniero ficticio de esta corrida registra su perfil profesional.
+  const ING = await crearIngenieroFicticio(ADMIN);
   const ing = await entrar(browser, ING, "/firma");
   const perfil = ing.getByTestId("perfil-profesional");
   await expect(perfil).toBeVisible();
-  await ing.fill("#pp-nombre", "Ingeniera Ficticia E2E");
+  await ing.fill("#pp-nombre", ING.nombre);
   await ing.fill("#pp-profesion", "Ingeniera civil (dato de prueba)");
-  await ing.fill("#pp-matricula", "PRUEBA-E2E-FICT");
+  await ing.fill("#pp-matricula", ING.matricula);
   await ing.fill("#pp-matricula-exp", fecha(-3650));
   await ing.fill("#pp-cert-exp", fecha(-5));
   await ing.fill("#pp-cert-vence", fecha(180));
-  await ing.setInputFiles("#pp-certificado", { name: "certificado_ficticio.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% certificado FICTICIO\n%%EOF\n") });
+  await ing.setInputFiles("#pp-certificado", { name: "certificado_ficticio.pdf", mimeType: "application/pdf", buffer: certificadoFicticio() });
   await ing.setInputFiles("#pp-firma", { name: "firma_ficticia.png", mimeType: "image/png", buffer: pngFicticio() });
   await ing.check("#pp-acepto");
   await ing.getByRole("button", { name: "Guardar perfil profesional" }).click();
@@ -130,7 +107,7 @@ test("F27 · perfil → validación del admin → firma con reautenticación →
   expect(pdf.headers()["x-content-sha256"]).toBe(det.pdf_firmado_sha256);
   const ver = await (await ing.request.get(`${API}/api/v1/auditoria/verificar/${huella}`)).json();
   expect(ver.valido).toBe(true);
-  expect(ver.firmante).toMatchObject({ nombre: "Ingeniera Ficticia E2E", matricula: "PRUEBA-E2E-FICT" });
+  expect(ver.firmante).toMatchObject({ nombre: ING.nombre, matricula: ING.matricula });
 
   // 6. Un documento firmado es inmutable.
   const mod = await ing.request.patch(`${API}/api/v1/firmas/${docId}`, { data: { titulo: "Título cambiado tras firmar" } });
