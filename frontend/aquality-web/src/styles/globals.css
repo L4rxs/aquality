@@ -196,7 +196,74 @@
   100% { opacity: 1; }
 }
 
+/* F24b: esqueleto de carga. Respiración lenta de opacidad, sin brillo ni barrido. */
+@keyframes esqueleto-respira {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* F24b: entrada de un panel o pantalla (continuidad, no decoración). */
+@keyframes entrada-suave {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* F24b: marca de carga inicial. Las facetas de la gota aparecen una vez, en gris. */
+@keyframes faceta-aparece {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* F24b: confirmación de éxito: el visto se traza una vez. */
+@keyframes visto-traza {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
 @layer utilities {
+  /* Esqueleto de carga coherente en toda la aplicación (DESIGN.md, "Carga"). */
+  .esqueleto {
+    background-color: var(--surface-raised);
+    animation: esqueleto-respira 1.6s ease-in-out infinite;
+  }
+
+  /* Barra indeterminada fina (DESIGN.md: permitida). */
+  .barra-indeterminada {
+    animation: barra-indeterminada 1.4s ease-in-out infinite;
+  }
+
+  .entrada-suave {
+    animation: entrada-suave var(--duration-slow) var(--ease-out-expo) both;
+  }
+
+  .faceta-carga {
+    opacity: 0;
+    animation: faceta-aparece var(--duration-slow) var(--ease-out-expo) forwards;
+  }
+
+  .visto-trazo {
+    stroke-dasharray: 24;
+    animation: visto-traza var(--duration-slow) var(--ease-out-expo) both;
+  }
+
+  /* Micro-interacción al pulsar: se hunde 1 px. Sin escalado (DESIGN.md lo prohíbe al pasar el cursor). */
+  .pulsable {
+    transition-property: color, background-color, border-color, transform;
+    transition-duration: var(--duration-fast);
+  }
+  .pulsable:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  /* Tarjeta con acción: el fondo sube un nivel de superficie al pasar el cursor. */
+  .tarjeta-interactiva {
+    transition: background-color var(--duration-fast) ease-out;
+  }
+  .tarjeta-interactiva:hover,
+  .tarjeta-interactiva:focus-within {
+    background-color: var(--surface-raised);
+  }
+
   .alarm-unack {
     animation: alarm-blink 1.2s steps(1) infinite;
   }

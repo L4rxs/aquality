@@ -141,3 +141,26 @@ export function useOverviewDashboard(redId: number | null) {
     refetchInterval: 120000, // 2 mins
   });
 }
+
+/** Series horarias de la última simulación (GET /overview/series). Es el modelo, no una medición. */
+export type SeriesSimulacion = {
+  origen: "simulacion";
+  sin_datos: boolean;
+  horas: string[];
+  demanda_lps: (number | null)[];
+  presion_min_mca: (number | null)[];
+  presion_media_mca: (number | null)[];
+};
+
+export function useSeriesSimulacion(redId: number | null) {
+  return useQuery<SeriesSimulacion>({
+    queryKey: ["overview-series", redId],
+    enabled: !DEMO_MODE && redId != null,
+    queryFn: async () => {
+      const { data } = await apiClient.get<SeriesSimulacion>("/overview/series", { params: { red_id: redId } });
+      return data;
+    },
+    staleTime: 60000,
+    refetchInterval: 300000,
+  });
+}

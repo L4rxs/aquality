@@ -3,7 +3,9 @@
 
 import React from "react";
 import TopBar from "@/components/layout/TopBar";
-import { useOverviewDashboard } from "@/hooks/useOverviewDashboard";
+import { useOverviewDashboard, useSeriesSimulacion } from "@/hooks/useOverviewDashboard";
+import { useAlertasActivas } from "@/hooks/useAlertasActivas";
+import AlertasAgrupadas from "./components/AlertasAgrupadas";
 import { useAnomalias } from "@/hooks/useAnomalias";
 import { useBalanceHidrico } from "@/hooks/useBalanceHidrico";
 import { useCodigoRed } from "@/hooks/useRedes";
@@ -16,7 +18,7 @@ import EventTape from "./components/EventTape";
 
 // Bloque de carga con la forma del contenido que va a aparecer.
 function SkeletonPanel({ className = "" }: { className?: string }) {
-  return <div className={`animate-pulse rounded-lg bg-surface-card ${className}`} aria-hidden />;
+  return <div className={`esqueleto rounded-lg ${className}`} aria-hidden />;
 }
 
 /**
@@ -31,6 +33,8 @@ export default function OverviewDashboard() {
   const redCodigo = useCodigoRed(networkId);
   const { data: balance } = useBalanceHidrico(redCodigo);
   const { data: eventos } = useTimeline(networkId);
+  const { data: series } = useSeriesSimulacion(networkId);
+  const { data: alertas, isLoading: cargandoAlertas } = useAlertasActivas(networkId);
 
   return (
     <div className="flex h-screen w-full flex-col overflow-y-auto bg-surface-base text-[15px] text-fg">
@@ -59,7 +63,7 @@ export default function OverviewDashboard() {
           </div>
         </main>
       ) : (
-        <main className="flex flex-1 flex-col gap-3.5 p-3.5 lg:px-5">
+        <main className="entrada-suave flex flex-1 flex-col gap-3.5 p-3.5 lg:px-5">
           {data.sin_datos && (
             <p className="rounded-md border border-status-warning px-4 py-2.5 text-status-warning">
               <span aria-hidden>▲ </span>
@@ -68,14 +72,15 @@ export default function OverviewDashboard() {
           )}
 
           <div className="flex flex-1 flex-wrap items-stretch gap-3.5">
-            <div className="flex min-w-0 flex-[1.25_1_460px] flex-col">
+            <div className="flex min-w-0 flex-[1.25_1_460px] flex-col gap-3.5">
+              <AlertasAgrupadas alertas={alertas} networkId={networkId} cargando={cargandoAlertas} />
               <div className="flex min-h-0 flex-1 flex-col [&>section]:flex-1">
                 <AlarmQueue anomalias={anomalias ?? []} networkId={networkId} />
               </div>
             </div>
 
             <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-3.5">
-              <NetworkVariables data={data} />
+              <NetworkVariables data={data} series={series} />
               <SectorLosses sectores={balance?.sectores} />
             </div>
 

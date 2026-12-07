@@ -379,3 +379,49 @@ def linea_de_tiempo(db: Session, m_id: int, limite: int) -> dict[str, Any]:
 
     # Sin eventos reales: lista vacia honesta (el frontend muestra estado vacio).
     return {"eventos": eventos[:limite], "sin_datos": len(eventos) == 0}
+
+
+_SERIE_SIMULACION_SQL = text("""
+    WITH ultima AS (SELECT MAX(timestamp) AS t FROM resultados_simulacion WHERE red_id = :m)
+    SELECT rs.timestamp,
+           SUM(rs.demanda) FILTER (WHERE n.tipo = 'junction') AS demanda,
+           MIN(rs.presion) FILTER (WHERE n.tipo = 'junction') AS presion_min,
+           AVG(rs.presion) FILTER (WHERE n.tipo = 'junction') AS presion_media
+      FROM resultados_simulacion rs
+      JOIN nodos n ON rs.nodo_id = n.id AND rs.red_id = n.red_id, ultima
+     WHERE rs.red_id = :m
+       AND rs.timestamp > ultima.t - INTERVAL '24 hours'
+       AND rs.timestamp <= ultima.t
+     GROUP BY rs.timestamp
+     ORDER BY rs.timestamp
+""")
+
+
+def series_simulacion(db: Session, m_id: int) -> dict[str, Any]:
+    """Demanda total y presión mínima y media por hora de la última simulación (24 h).
+
+    Es el modelo, no una medición: la respuesta lo dice en ``origen`` y la
+    interfaz lo rotula "simulación". Sin simulación, ``sin_datos``.
+    """
+    filas = db.execute(_SERIE_SIMULACION_SQL, {"m": m_id}).all()
+    if not filas:
+        return {
+            "origen": "simulacion",
+            "sin_datos": True,
+            "horas": [],
+            "demanda_lps": [],
+            "presion_min_mca": [],
+            "presion_media_mca": [],
+        }
+
+    def _r(v: Any) -> float | None:
+        return round(float(v), 2) if v is not None else None
+
+    return {
+        "origen": "simulacion",
+        "sin_datos": False,
+        "horas": [f.timestamp.isoformat() for f in filas],
+        "demanda_lps": [_r(f.demanda) for f in filas],
+        "presion_min_mca": [_r(f.presion_min) for f in filas],
+        "presion_media_mca": [_r(f.presion_media) for f in filas],
+    }

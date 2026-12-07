@@ -19,16 +19,20 @@ def _id_red(db: Session, codigo: str) -> int:
 
 
 def cloro_por_red(db: Session, codigo: str) -> dict[str, Any]:
-    """Últimos 500 resultados de calidad de la red ``codigo``; sin dato es ``None``, nunca 0."""
+    """Último resultado de calidad de cada nudo de la red ``codigo`` (hasta 5000); sin dato es ``None``, nunca 0."""
     filas = db.execute(
         text("""
-        SELECT c.nodo_id, c.timestamp, c.cloro_residual, c.edad_agua_horas,
-               c.cumple_norma, c.tipo_alerta,
-               ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon
-        FROM resultados_calidad c
-        LEFT JOIN nodos n ON n.red_id = c.red_id AND n.id = c.nodo_id
-        WHERE c.red_id = :m
-        ORDER BY c.timestamp DESC LIMIT 500
+        SELECT * FROM (
+            SELECT DISTINCT ON (c.nodo_id)
+                   c.nodo_id, c.timestamp, c.cloro_residual, c.edad_agua_horas,
+                   c.cumple_norma, c.tipo_alerta,
+                   ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon
+            FROM resultados_calidad c
+            LEFT JOIN nodos n ON n.red_id = c.red_id AND n.id = c.nodo_id
+            WHERE c.red_id = :m
+            ORDER BY c.nodo_id, c.timestamp DESC
+        ) ultimo
+        ORDER BY timestamp DESC LIMIT 5000
     """),
         {"m": _id_red(db, codigo)},
     ).all()
@@ -50,4 +54,17 @@ def cloro_por_red(db: Session, codigo: str) -> dict[str, Any]:
         }
         for r in filas
     ]
-    return {"total": len(datos), "datos": datos}
+    cfg = db.execute(
+        text("""
+        SELECT cloro_min_admisible, cloro_max_admisible, edad_agua_max_horas
+        FROM configuracion_calidad WHERE red_id = :m
+    """),
+        {"m": _id_red(db, codigo)},
+    ).first()
+    banda = {
+        "cloro_min": _num(cfg[0]) if cfg else None,
+        "cloro_max": _num(cfg[1]) if cfg else None,
+        "edad_max_h": _num(cfg[2]) if cfg else None,
+    }
+    # F24b: son resultados de la simulación de calidad del modelo, no muestras de laboratorio.
+    return {"total": len(datos), "datos": datos, "banda": banda, "origen": "simulacion"}

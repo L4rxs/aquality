@@ -1,440 +1,231 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import { useRedActivaId } from "@/hooks/useNodosRed";
 import React, { useMemo, useState } from "react";
-import ModulePanel, { ModulePanelSkeleton, ModulePanelMessage } from "@/components/layout/ModulePanel";
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { useCalidadAgua, CalidadNodo } from "@/hooks/useCalidadAgua";
-import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { useMapStore } from "@/store/mapStore";
-import { useUIStore } from "@/store/uiStore";
-import ReactEChartsCore from "echarts-for-react/lib/core";
-import * as echarts from "echarts/core";
-import { ScatterChart } from "echarts/charts";
-import { GridComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
-import { CanvasRenderer } from "echarts/renderers";
-import { Droplet, CheckCircle, ShieldAlert, Sparkles, Filter } from "lucide-react";
-import { toast } from "sonner";
-
-// Registrar componentes de dispersión (Scatter plot) y Canvas de ECharts (R5)
-echarts.use([GridComponent, TooltipComponent, VisualMapComponent, ScatterChart, CanvasRenderer]);
-
-import { useCodigoRed } from "@/hooks/useRedes";
+import ModulePanel, { ModulePanelMessage, ModulePanelSkeleton } from "@/components/layout/ModulePanel";
+import RangeIndicator from "@/components/scada/RangeIndicator";
+import Histograma from "@/components/graficas/Histograma";
+import { useCalidadAgua, type CalidadNodo } from "@/hooks/useCalidadAgua";
+import { useCodigoRed, useRedes } from "@/hooks/useRedes";
 import { describeApiError } from "@/lib/api/errors";
-import { CHART_THEME } from "@/lib/echarts/theme";
+import { fmtFechaHoraCompleta, fmtInt, fmtNum } from "@/lib/format";
+import { useUIStore } from "@/store/uiStore";
 
+type Filtro = "fuera" | "todos";
+
+const MOTIVO: Record<NonNullable<CalidadNodo["alerta"]>, { texto: string; marca: string; clase: string }> = {
+  cloro_bajo: { texto: "Cloro bajo", marca: "■", clase: "text-status-alarm" },
+  cloro_alto: { texto: "Cloro alto", marca: "▲", clase: "text-status-warning" },
+  edad_alta: { texto: "Agua estancada", marca: "▲", clase: "text-status-warning" },
+};
+
+const PRIORIDAD: Record<string, number> = { cloro_bajo: 0, cloro_alto: 1, edad_alta: 2 };
+
+/**
+ * Calidad y edad del agua (F24b): cloro residual y edad por nudo según la
+ * simulación de calidad del modelo, con su banda normal y su distribución.
+ * Son resultados del modelo, no muestras de laboratorio, y así se rotula.
+ */
 export default function CalidadDashboard() {
-  const { activeRedId } = useUIStore();
+  const activeRedId = useRedActivaId();
+  const setMapFocusTarget = useUIStore((s) => s.setMapFocusTarget);
   const redCodigo = useCodigoRed(activeRedId);
-  const { data: calidad, isLoading, error } = useCalidadAgua(redCodigo);
-  const { mapInstance } = useMapInstanceStore();
-  const { selectElement } = useMapStore();
+  const { data: redes } = useRedes();
+  const nombreRed = redes?.find((r) => r.codigo === redCodigo)?.nombre ?? redCodigo ?? "";
+  const { data, isLoading, error } = useCalidadAgua(redCodigo);
+  const [filtro, setFiltro] = useState<Filtro>("fuera");
 
-  // Estados de filtrado
-  const [filtroActivo, setFiltroActivo] = useState<"todos" | "fuera" | "cloro_bajo" | "edad_alta">("todos");
+  const filas = useMemo(() => {
+    const todos = [...(data?.datos ?? [])].sort(
+      (a, b) =>
+        (PRIORIDAD[a.alerta ?? ""] ?? 9) - (PRIORIDAD[b.alerta ?? ""] ?? 9) || a.cloro_mg - b.cloro_mg
+    );
+    return filtro === "fuera" ? todos.filter((d) => d.alerta) : todos;
+  }, [data, filtro]);
 
-  // ─── 1. Centrar y seleccionar un nodo en el mapa MVT ───
-  const focalizarNodo = (nodoId: string, cloroVal: number, edadVal: number, cumple: boolean) => {
-    if (!mapInstance) {
-      toast.error("El mapa base no está disponible.");
-      return;
-    }
-
-    const item = calidad?.datos.find((d) => d.nodo === nodoId);
-    const coords = item && item.lat != null && item.lon != null ? { lat: item.lat, lon: item.lon } : null;
-    if (coords) {
-      toast.success(`Enfocando nodo de calidad: ${nodoId}`, {
-        description: `Cloro: ${cloroVal} mg/L | Edad: ${edadVal} horas.`,
-      });
-
-      // Fly to node
-      mapInstance.flyTo({
-        center: [coords.lon, coords.lat],
-        zoom: 16.0,
-        essential: true,
-        duration: 1500,
-      });
-
-      // Seleccionar elemento en el store global para abrir inspector lateral
-      selectElement({
-        id: nodoId,
-        type: "nodo",
-        properties: {
-          id: nodoId,
-          tipo: "Junction (Punto de Consumo)",
-          cloro_residual: `${cloroVal} mg/L`,
-          edad_agua: `${edadVal} horas`,
-          cumple_norma: cumple ? "Cumple Norma Potabilidad" : "Fuera de Límites",
-        },
-      });
-    } else {
-      toast.warning(`El nodo ${nodoId} no tiene geometría en la base de datos.`);
-    }
-  };
-
-  // ─── 2. Filtrar el dataset según selección del operador ───
-  const datosFiltrados = useMemo(() => {
-    if (!calidad || !calidad.datos) return [];
-
-    return calidad.datos.filter((d) => {
-      if (filtroActivo === "todos") return true;
-      if (filtroActivo === "fuera") return !d.cumple;
-      if (filtroActivo === "cloro_bajo") return d.cloro_mg < 0.2;
-      if (filtroActivo === "edad_alta") return d.edad_h > 72.0;
-      return true;
-    });
-  }, [calidad, filtroActivo]);
-
-  // ─── 3. Configuración de ECharts Scatter Plot (cloro vs edad) en Canvas (R5) ───
-  const scatterOption = useMemo(() => {
-    if (!calidad || !calidad.datos) return {};
-
-    // Transformar datos a formato [edad, cloro, nombre, cumple, alerta]
-    const seriesData = calidad.datos.map((d) => [
-      d.edad_h,
-      d.cloro_mg,
-      d.nodo,
-      d.cumple ? 1 : 0,
-      d.alerta || "ok"
-    ]);
-
-    return {
-      backgroundColor: "transparent",
-      tooltip: {
-        trigger: "item",
-        backgroundColor: "#1B1E21",
-        borderColor: "rgba(255,255,255,0.08)",
-        borderWidth: 1,
-        textStyle: {
-          color: "#E8EAEC",
-          fontFamily: "var(--font-sans)",
-          fontSize: 12,
-        },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        formatter: (params: any) => {
-          const val = params.value;
-          const status = val[3] === 1 ? '<span style="color:#A8AFB7;">Cumple</span>' : '<span style="color:#FF4D4D;">Fuera de Rango</span>';
-          return `<b>Nodo: ${val[2]}</b><br/>
-                  Edad Agua: <b>${val[0]} h</b><br/>
-                  Cloro Residual: <b>${val[1]} mg/L</b><br/>
-                  Estado: ${status}`;
-        },
-      },
-      grid: {
-        top: 25,
-        bottom: 35,
-        left: 40,
-        right: 20,
-      },
-      xAxis: {
-        type: "value",
-        name: "Edad (h)",
-        nameTextStyle: { color: "#A8AFB7", fontSize: 12 },
-        axisLine: { lineStyle: { color: "rgba(255,255,255,0.08)" } },
-        axisLabel: { color: "#A8AFB7", fontSize: 12, fontFamily: "var(--font-sans)" },
-        splitLine: { lineStyle: { color: "rgba(255,255,255,0.04)" } },
-      },
-      yAxis: {
-        type: "value",
-        name: "Cloro (mg/L)",
-        nameTextStyle: { color: "#A8AFB7", fontSize: 12 },
-        axisLine: { show: false },
-        axisLabel: { color: "#A8AFB7", fontSize: 12, fontFamily: "var(--font-sans)" },
-        splitLine: { lineStyle: { color: "rgba(255,255,255,0.04)" } },
-      },
-      series: [
-        {
-          symbolSize: 12,
-          data: seriesData,
-          type: "scatter",
-          itemStyle: {
-            shadowBlur: 8,
-            shadowColor: "rgba(0, 0, 0, 0.5)",
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            color: (params: any) => {
-              const val = params.value;
-              const alert = val[4];
-              if (alert === "cloro_bajo") return "#FF4D4D"; // Rojo (cloro muy bajo)
-              if (alert === "cloro_alto") return "#C6CBD1"; // Púrpura (sobrecloración)
-              if (alert === "edad_alta") return "#F2B233";  // Ámbar (edad excesiva)
-              return "#A8AFB7"; // Verde (cumplimiento normal)
-            },
-          },
-          markArea: {
-            silent: true,
-            itemStyle: {
-              color: "rgba(16, 185, 129, 0.03)", // Sombreado de área óptima de potabilidad
-            },
-            data: [
-              [
-                {
-                  yAxis: 0.2, // Rango mínimo normativo
-                  xAxis: 0,
-                },
-                {
-                  yAxis: 2.0, // Rango máximo normativo
-                  xAxis: 72,  // Límite de estancamiento de edad
-                },
-              ],
-            ],
-          },
-        },
-      ],
-    };
-  }, [calidad]);
-
-  // Manejador del click en puntos del scatter plot
-  const handleChartEvents = {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    click: (params: any) => {
-      const val = params.value;
-      if (val && val.length >= 4) {
-        focalizarNodo(val[2], val[1], val[0], val[3] === 1);
-      }
-    },
-  };
-
-  if (isLoading) {
-    return <ModulePanelSkeleton width={1020} />;
-  }
-
-  if (error || !calidad) {
+  if (isLoading) return <ModulePanelSkeleton width={880} />;
+  if (error || !data) {
     return (
       <ModulePanelMessage
-        width={1020}
+        width={880}
         title="No se pudo cargar la calidad del agua"
         message={error ? describeApiError(error) : "No hay una red seleccionada."}
       />
     );
   }
-
-  if (calidad.total === 0) {
+  if (data.total === 0) {
     return (
       <ModulePanelMessage
-        width={1020}
-        title="Sin datos reales disponibles aún"
-        message="El servidor todavía no ha simulado cloro residual ni edad del agua para esta red."
+        width={880}
+        title="Sin resultados de calidad todavía"
+        message="La simulación de cloro residual y edad del agua aún no ha corrido para esta red. Se ejecuta de forma periódica."
       />
     );
   }
 
-  const res = calidad.resumen;
+  const { banda, resumen } = data;
+  const cloroMin = banda.cloro_min ?? 0.2;
+  const cloroMax = banda.cloro_max ?? 2.0;
+  const edadMax = banda.edad_max_h ?? 72;
+  const cloros = data.datos.map((d) => d.cloro_mg);
+  const edades = data.datos.map((d) => d.edad_h);
+  const peorCloro = Math.min(...cloros);
+  const peorEdad = Math.max(...edades);
+  const fuera = data.datos.filter((d) => d.alerta).length;
 
   return (
-    <ModulePanel
-      title="Calidad y edad del agua"
-      width={1020}
-      height={580}
-      initialPosition={{ x: 60, y: 70 }}
-      className="border-fg/10"
-    >
-      <div className="flex flex-col gap-4 h-full select-none text-fg">
-        {/* 1. Mosaico de KPIs de Calidad en Fila Superior */}
-        <div className="grid grid-cols-4 gap-4">
-          <div className="bg-surface-base/40 border border-fg/5 px-4 py-3 rounded-lg flex flex-col justify-center">
-            <span className="text-xs font-bold text-fg-muted">Potabilidad del Agua</span>
-            <div className="flex items-baseline justify-between mt-1">
-              <div className="flex items-baseline gap-1">
-                <span className={`text-xl font-bold tabular-nums ${res.porcentajeCumplimiento < 90 ? "text-status-warning" : "text-fg"}`}>
-                  {res.porcentajeCumplimiento}%
-                </span>
-              </div>
-              <span className="text-xs font-sans font-bold bg-fg/10 text-fg px-1.5 py-0.5 rounded border border-line-strong">
-                Norma SSPD
-              </span>
-            </div>
-            <span className="text-xs text-fg-muted mt-0.5">Porcentaje de muestras dentro de rango</span>
-          </div>
+    <ModulePanel title={`Calidad y edad del agua · ${nombreRed}`} width={880}>
+      <div className="flex flex-col gap-4 text-fg">
+        <p className="rounded-md border border-line-strong px-3 py-2 text-[13px] text-fg-muted">
+          Resultados de la simulación de calidad del modelo (dosis en las fuentes y decaimiento en tuberías), no muestras
+          de laboratorio. Hora evaluada: {fmtFechaHoraCompleta(data.datos[0].timestamp)}.
+        </p>
 
-          <div className="bg-surface-base/40 border border-fg/5 px-4 py-3 rounded-lg flex flex-col justify-center">
-            <span className="text-xs font-bold text-fg-muted">Cloro Residual Promedio</span>
-            <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-xl font-bold tabular-nums text-steel">{res.cloroPromedio.toFixed(2)}</span>
-              <span className="text-xs text-fg-muted font-semibold">mg/L</span>
-            </div>
-            <span className="text-xs text-fg-muted mt-0.5">Rango normativo: 0.2 - 2.0 mg/L</span>
-          </div>
-
-          <div className="bg-surface-base/40 border border-fg/5 px-4 py-3 rounded-lg flex flex-col justify-center">
-            <span className="text-xs font-bold text-fg-muted">Edad Promedio de Agua</span>
-            <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-xl font-bold tabular-nums text-status-warning">{res.edadPromedio.toFixed(1)}</span>
-              <span className="text-xs text-fg-muted font-semibold">horas</span>
-            </div>
-            <span className="text-xs text-fg-muted mt-0.5">Límite estancamiento recomendado: 72h</span>
-          </div>
-
-          <div className={`border px-4 py-3 rounded-lg flex flex-col justify-center ${
-            res.muestrasNoCumplen > 0
-              ? "bg-status-alarm/5 border-status-alarm/20"
-              : "bg-fg/5 border-line-strong"
-          }`}>
-            <span className="text-xs font-bold text-fg-muted">Alertas Activas</span>
-            <div className="flex items-baseline justify-between mt-1">
-              <span className={`text-xl font-bold tabular-nums ${res.muestrasNoCumplen > 0 ? "text-status-alarm" : "text-fg"}`}>
-                {res.muestrasNoCumplen}
-              </span>
-              {res.muestrasNoCumplen > 0 ? (
-                <ShieldAlert className="h-4.5 w-4.5 text-status-alarm animate-pulse" />
-              ) : (
-                <Sparkles className="h-4.5 w-4.5 text-fg" />
-              )}
-            </div>
-            <span className="text-xs text-fg-muted mt-0.5">Nodos con cloro bajo/alto o edad crítica</span>
-          </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <section aria-label="Cloro residual mínimo" className="rounded-lg bg-surface-base px-4 pb-1">
+            <RangeIndicator
+              label="Cloro residual mínimo"
+              display={fmtNum(peorCloro, 2)}
+              unit="mg/L"
+              value={peorCloro}
+              min={0}
+              max={Math.ceil(Math.max(cloroMax + 0.5, Math.max(...cloros)))}
+              bandFrom={cloroMin}
+              bandTo={cloroMax}
+              observed={{ from: peorCloro, to: Math.max(...cloros) }}
+              outOfBand="alarm"
+              outLabel={peorCloro < cloroMin ? "bajo" : "alto"}
+              caption={`banda ${fmtNum(cloroMin)}–${fmtNum(cloroMax)} mg/L`}
+            />
+          </section>
+          <section aria-label="Edad máxima del agua" className="rounded-lg bg-surface-base px-4 pb-1">
+            <RangeIndicator
+              label="Edad máxima del agua"
+              display={fmtNum(peorEdad)}
+              unit="h"
+              value={peorEdad}
+              min={0}
+              max={Math.ceil(Math.max(edadMax * 1.25, peorEdad))}
+              bandFrom={0}
+              bandTo={edadMax}
+              outOfBand="warning"
+              outLabel="estancada"
+              caption={`normal hasta ${fmtInt(edadMax)} h`}
+            />
+          </section>
+          <section aria-label="Nudos fuera de banda" className="flex flex-col justify-center rounded-lg bg-surface-base px-4 py-3">
+            <span>Nudos fuera de banda</span>
+            <span className={`metric-value text-[32px] font-bold ${fuera > 0 ? "text-status-alarm" : "text-fg"}`}>
+              {fuera > 0 && <span aria-hidden>■ </span>}
+              {fmtInt(fuera)}
+              <span className="ml-1 text-[15px] font-normal text-fg-muted">de {fmtInt(data.total)}</span>
+            </span>
+            <span className="text-[13px] text-fg-muted">{fmtNum(resumen.porcentajeCumplimiento)} % dentro de la banda de cloro</span>
+          </section>
         </div>
 
-        {/* 2. Cuerpo Central: Tabla de Calidad (Izquierda) + Scatter Plot (Derecha) */}
-        <div className="grid grid-cols-12 gap-4 flex-1 overflow-hidden">
-          
-          {/* Tabla de Calidad con Filtros Rápidos (55% de ancho) */}
-          <div className="col-span-7 bg-surface-base/20 border border-fg/5 rounded-lg flex flex-col overflow-hidden">
-            {/* Header + Botones de Filtro */}
-            <div className="px-3.5 py-2.5 bg-surface-base/40 border-b border-fg/5 flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-fg-muted flex items-center gap-1.5">
-                  <Droplet className="h-3.5 w-3.5 text-steel" />
-                  Monitoreo Químico por Nodos de Red
-                </span>
-                <span className="text-xs tabular-nums text-fg-muted bg-fg/5 px-2 py-0.5 rounded">
-                  Muestras: {datosFiltrados.length} / {calidad.total}
-                </span>
-              </div>
-              
-              <div className="flex items-center gap-1.5 select-none mt-0.5">
-                <Filter className="h-3 w-3 text-fg-muted" />
-                <button
-                  onClick={() => setFiltroActivo("todos")}
-                  className={`px-2 py-0.5 text-xs font-bold rounded cursor-pointer transition-colors ${
-                    filtroActivo === "todos"
-                      ? "bg-steel text-surface-base"
-                      : "bg-fg/5 hover:bg-fg/10 text-fg-muted hover:text-fg"
-                  }`}
-                >
-                  Todos
-                </button>
-                <button
-                  onClick={() => setFiltroActivo("fuera")}
-                  className={`px-2 py-0.5 text-xs font-bold rounded cursor-pointer transition-colors ${
-                    filtroActivo === "fuera"
-                      ? "bg-status-alarm text-fg"
-                      : "bg-status-alarm/10 hover:bg-status-alarm/20 text-status-alarm"
-                  }`}
-                >
-                  Fuera de Rango
-                </button>
-                <button
-                  onClick={() => setFiltroActivo("cloro_bajo")}
-                  className={`px-2 py-0.5 text-xs font-bold rounded cursor-pointer transition-colors ${
-                    filtroActivo === "cloro_bajo"
-                      ? "bg-status-alarm text-fg"
-                      : "bg-fg/5 hover:bg-fg/10 text-fg-muted hover:text-fg"
-                  }`}
-                >
-                  Cloro &lt; 0.2
-                </button>
-                <button
-                  onClick={() => setFiltroActivo("edad_alta")}
-                  className={`px-2 py-0.5 text-xs font-bold rounded cursor-pointer transition-colors ${
-                    filtroActivo === "edad_alta"
-                      ? "bg-status-warning text-surface-base"
-                      : "bg-status-warning/10 hover:bg-status-warning/20 text-status-warning"
-                  }`}
-                >
-                  Edad &gt; 72h
-                </button>
-              </div>
-            </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <section aria-label="Distribución del cloro residual" className="rounded-lg bg-surface-base px-4 py-3">
+            <h3 className="mb-2 font-bold">Cloro residual por nudo</h3>
+            <Histograma
+              valores={cloros}
+              paso={cloroMax - cloroMin > 1 ? 0.1 : 0.05}
+              banda={{ min: cloroMin, max: cloroMax }}
+              unidad="mg/L"
+              decimales={2}
+              etiqueta={`Distribución del cloro residual en ${fmtInt(data.total)} nudos, entre ${fmtNum(peorCloro, 2)} y ${fmtNum(Math.max(...cloros), 2)} mg/L`}
+            />
+          </section>
+          <section aria-label="Distribución de la edad del agua" className="rounded-lg bg-surface-base px-4 py-3">
+            <h3 className="mb-2 font-bold">Edad del agua por nudo</h3>
+            <Histograma
+              valores={edades}
+              paso={Math.max(1, Math.ceil(peorEdad / 24))}
+              banda={{ min: null, max: edadMax }}
+              unidad="h"
+              decimales={0}
+              etiqueta={`Distribución de la edad del agua en ${fmtInt(data.total)} nudos, hasta ${fmtNum(peorEdad)} horas`}
+            />
+          </section>
+        </div>
 
-            {/* Listado Virtualizado */}
-            <div className="flex-1 overflow-y-auto">
-              <table className="w-full border-collapse text-left text-xs font-medium">
-                <thead className="bg-surface-base/10 border-b border-fg/5 text-xs text-fg-muted font-bold sticky top-0 bg-surface-card">
-                  <tr>
-                    <th className="px-4 py-2">Nodo ID</th>
-                    <th className="px-3 py-2 text-right">Cloro (mg/L)</th>
-                    <th className="px-3 py-2 text-right">Edad (horas)</th>
-                    <th className="px-3 py-2 text-center">Normativa</th>
-                    <th className="px-4 py-2 text-center">Alerta SSPD</th>
+        <section aria-label="Nudos" className="rounded-lg bg-surface-base px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-bold">Nudos</h3>
+            <div role="group" aria-label="Filtro de nudos" className="flex gap-1">
+              {(
+                [
+                  ["fuera", `Fuera de banda (${fmtInt(fuera)})`],
+                  ["todos", `Todos (${fmtInt(data.total)})`],
+                ] as const
+              ).map(([valor, texto]) => (
+                <button
+                  key={valor}
+                  type="button"
+                  aria-pressed={filtro === valor}
+                  onClick={() => setFiltro(valor)}
+                  className={`h-11 rounded-md px-3 transition-colors ${
+                    filtro === valor ? "bg-surface-raised font-bold text-fg" : "text-fg-muted hover:bg-surface-raised"
+                  }`}
+                >
+                  {texto}
+                </button>
+              ))}
+            </div>
+          </div>
+          {filas.length === 0 ? (
+            <p className="py-3 text-fg-muted">Todos los nudos están dentro de la banda de cloro y de edad.</p>
+          ) : (
+            <div className="mt-2 max-h-[320px] overflow-auto" tabIndex={0} role="region" aria-label="Tabla de nudos">
+              <table className="metric-value w-full border-collapse text-right">
+                <thead className="sticky top-0 bg-surface-base">
+                  <tr className="text-[13px] text-fg-subtle">
+                    <th scope="col" className="py-1.5 text-left font-medium">Nudo</th>
+                    <th scope="col" className="py-1.5 font-medium">Cloro mg/L</th>
+                    <th scope="col" className="py-1.5 font-medium">Edad h</th>
+                    <th scope="col" className="py-1.5 text-left font-medium pl-4">Estado</th>
+                    <th scope="col" className="py-1.5"><span className="sr-only">Acción</span></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-fg/5 tabular-nums">
-                  {datosFiltrados.map((item) => (
-                    <tr 
-                      key={item.nodo}
-                      onClick={() => focalizarNodo(item.nodo, item.cloro_mg, item.edad_h, item.cumple)}
-                      className="hover:bg-fg/5 transition-colors cursor-pointer group"
-                    >
-                      <td className="px-4 py-2.5 font-sans font-semibold text-fg group-hover:text-steel">
-                        Nodo {item.nodo}
-                      </td>
-                      <td className={`px-3 py-2.5 text-right font-bold ${
-                        item.cloro_mg < 0.2 ? "text-status-alarm" : item.cloro_mg > 2.0 ? "text-data-alt" : "text-fg"
-                      }`}>
-                        {item.cloro_mg.toFixed(2)}
-                      </td>
-                      <td className={`px-3 py-2.5 text-right ${item.edad_h > 72 ? "text-status-warning font-bold" : ""}`}>
-                        {item.edad_h.toFixed(1)} h
-                      </td>
-                      <td className="px-3 py-2.5 text-center">
-                        <span className={`px-2 py-0.5 text-xs font-sans font-semibold rounded ${
-                          item.cumple
-                            ? "bg-fg/10 text-fg border border-line-strong"
-                            : "bg-status-alarm/15 text-status-alarm border border-status-alarm/30"
-                        }`}>
-                          {item.cumple ? "Apto" : "No Apto"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5 text-center select-none">
-                        {item.alerta ? (
-                          <span className={`px-1.5 py-0.5 text-xs font-sans font-black   rounded ${
-                            item.alerta === "cloro_bajo"
-                              ? "bg-status-alarm/15 border border-status-alarm/35 text-status-alarm"
-                              : item.alerta === "cloro_alto"
-                              ? "bg-data-alt/15 border border-data-alt/35 text-data-alt"
-                              : "bg-status-warning/15 border border-status-warning/35 text-status-warning"
-                          }`}>
-                            {item.alerta === "cloro_bajo" ? "Cloro Bajo" : item.alerta === "cloro_alto" ? "Cloro Alto" : "Estancado"}
-                          </span>
-                        ) : (
-                          <CheckCircle className="h-4 w-4 text-fg mx-auto" />
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-
-                  {datosFiltrados.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="text-center py-8 text-fg-muted font-sans text-xs">
-                        No hay muestras que coincidan con el filtro seleccionado.
-                      </td>
-                    </tr>
-                  )}
+                <tbody>
+                  {filas.slice(0, 300).map((d) => {
+                    const m = d.alerta ? MOTIVO[d.alerta] : null;
+                    return (
+                      <tr key={d.nodo} className="border-t border-line">
+                        <th scope="row" className="py-1.5 text-left font-mono text-[13px] font-normal">{d.nodo}</th>
+                        <td className={d.alerta?.startsWith("cloro") && m ? `font-bold ${m.clase}` : ""}>{fmtNum(d.cloro_mg, 2)}</td>
+                        <td className={d.alerta === "edad_alta" && m ? `font-bold ${m.clase}` : ""}>{fmtNum(d.edad_h)}</td>
+                        <td className={`pl-4 text-left ${m ? `font-bold ${m.clase}` : "text-fg-muted"}`}>
+                          {m ? (
+                            <>
+                              <span aria-hidden>{m.marca} </span>
+                              {m.texto}
+                            </>
+                          ) : (
+                            "Normal"
+                          )}
+                        </td>
+                        <td className="text-right">
+                          {d.lon != null && d.lat != null && (
+                            <button
+                              type="button"
+                              onClick={() => setMapFocusTarget({ center: [d.lon as number, d.lat as number], zoom: 17 })}
+                              className="h-11 rounded-md px-2 font-sans font-semibold text-fg transition-colors hover:bg-surface-raised"
+                              aria-label={`Ir al nudo ${d.nodo}`}
+                            >
+                              Ir al nudo
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
-          </div>
-
-          {/* Scatter Plot de ECharts (45% de ancho) */}
-          <div className="col-span-5 bg-surface-base/20 border border-fg/5 rounded-lg flex flex-col p-2 overflow-hidden">
-            <span className="text-xs font-bold text-fg-muted px-2 pt-1 flex items-center gap-1.5 select-none">
-              Correlación Hidroquímica: Cloro Residual vs Edad
-            </span>
-            <p className="text-xs text-fg-muted px-2 leading-relaxed select-none">
-              Haz clic en cualquier punto del gráfico para focalizar el nodo y abrir sus atributos. El área sombreada verde representa el estándar ideal.
-            </p>
-            <div className="flex-1 min-h-[220px]">
-              <ReactEChartsCore theme={CHART_THEME}
-                echarts={echarts}
-                option={scatterOption}
-                onEvents={handleChartEvents}
-                style={{ height: "100%", width: "100%" }}
-                opts={{ renderer: "canvas" }}
-              />
-            </div>
-          </div>
-
-        </div>
+          )}
+        </section>
       </div>
     </ModulePanel>
   );

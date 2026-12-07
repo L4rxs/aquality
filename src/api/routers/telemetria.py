@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session
 
 from api.core.database import get_db
 from api.core.security import require_role
-from api.services import telemetria_ingesta
+from api.services import telemetria_ingesta, telemetria_resumen
 
 # =============================================================================
 # 2. ROUTER
@@ -131,3 +131,16 @@ def consultar_fusion(
 ) -> dict[str, Any]:
     """Fusión gemelo-sensor de un nodo: presión medida, simulada y su diferencia (últimas 24 ventanas)."""
     return telemetria_ingesta.fusion(db, nodo_id, red_id)
+
+
+@router.get("/sensores", response_model=None)
+def resumen_sensores(
+    red_id: int = Query(..., description="ID de la red"),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),
+) -> dict[str, Any]:
+    """Tarjetas de sensor: último valor, serie horaria de 24 h, tendencia y estado frente a la banda normal.
+
+    Solo mediciones reales; sin sensores responde ``sin_datos`` con el motivo, nunca series de ejemplo.
+    """
+    return telemetria_resumen.resumen(db, red_id)

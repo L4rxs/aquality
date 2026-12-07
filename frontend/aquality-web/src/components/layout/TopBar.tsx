@@ -28,6 +28,7 @@ import {
 // Módulos de la plataforma, en el orden de uso del operador.
 const MODULES = [
   { path: "/mapa", name: "Mapa" },
+  { path: "/telemetria", name: "Telemetría" },
   { path: "/stumpy", name: "Anomalías" },
   { path: "/nhits", name: "Pronóstico" },
   { path: "/escenarios", name: "Escenarios" },

@@ -234,6 +234,9 @@ def generar_pdf_semanal(self, red_codigo: str):
             logger.info("[REPORTE] La tarea %s ya generó el reporte %s", task_id, previo[0])
             return {"estado": "exitoso", "reporte_id": previo[0], "sha256": previo[1]}
 
+    from api.tasks.progreso import informar
+
+    informar(self, 5, "red", "Leyendo la red")
     generado = datetime.now(UTC)
     fin = generado.astimezone(ZONA_COLOMBIA).date()  # el día de Colombia, no el de UTC
     inicio = fin - timedelta(days=DIAS_PERIODO - 1)  # 7 días calendario, ambos inclusive
@@ -247,13 +250,16 @@ def generar_pdf_semanal(self, red_codigo: str):
             logger.error("[REPORTE] Red %s no encontrada", red_codigo)
             return {"error": "Red no encontrada"}
         red = {"id": row[0], "codigo": row[1], "nombre": row[2], "es_demostracion": bool(row[3])}
+        informar(self, 20, "indicadores", "Calculando IANC y cloro residual del periodo")
         ind = calcular_indicadores(db, red["id"], inicio, fin)
 
         # F11: identificador visible no secuencial y PDF en el almacén de objetos
         id_vis = "REP-" + uuid.uuid4().hex[:12].upper()
         with tempfile.TemporaryDirectory(prefix="aq_reporte_") as trabajo:
             local = Path(trabajo) / f"reporte_{red['codigo']}_{id_vis}.pdf"
+            informar(self, 50, "pdf", "Construyendo el PDF")
             _construir_pdf(local, red, ind, generado)
+            informar(self, 75, "almacen", "Guardando el PDF con su huella SHA-256")
             sha = hashlib.sha256(local.read_bytes()).hexdigest()
             from api.services import documentos
 
@@ -283,6 +289,7 @@ def generar_pdf_semanal(self, red_codigo: str):
                 "v": id_vis,
             },
         ).scalar_one()
+        informar(self, 92, "firma", "Registrando el reporte para firma")
         # F27: el reporte queda pendiente de firma; la huella de su contenido cubre red, periodo e indicadores
         datos_render = json.loads(json.dumps({"red": red, "ind": ind, "generado": generado.isoformat()}, default=str))
         firma.registrar_pendiente(

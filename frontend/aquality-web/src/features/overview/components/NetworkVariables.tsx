@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import React from "react";
-import type { OverviewData } from "@/hooks/useOverviewDashboard";
+import type { OverviewData, SeriesSimulacion } from "@/hooks/useOverviewDashboard";
+import Serie from "@/components/graficas/Serie";
 import type { SectorBalance } from "@/hooks/useBalanceHidrico";
-import { fmtNum } from "@/lib/format";
+import { fmtHour, fmtNum } from "@/lib/format";
 import RangeIndicator from "@/components/scada/RangeIndicator";
 
 // Límite regulatorio de agua no contabilizada (SSPD).
@@ -17,8 +18,20 @@ const TENDENCIA: Record<OverviewData["demanda_tendencia"], string> = {
 };
 
 /** Variables de red con su banda normal. Solo lo que sale de la banda toma color. */
-export function NetworkVariables({ data }: { data: OverviewData }) {
+/** Rótulo de origen de una serie del modelo: nunca se confunde con una medición. */
+function RotuloSimulacion({ horas }: { horas: string[] }) {
+  return (
+    <div className="mt-1 flex justify-between text-[12px] text-fg-subtle">
+      <span>{horas[0] ? fmtHour(horas[0]) : ""}</span>
+      <span>simulación · últimas 24 h</span>
+      <span>{horas.length ? fmtHour(horas[horas.length - 1]) : ""}</span>
+    </div>
+  );
+}
+
+export function NetworkVariables({ data, series }: { data: OverviewData; series?: SeriesSimulacion }) {
   const m = data.modelo_epanet;
+  const conSerie = series && !series.sin_datos && series.horas.length > 1;
   return (
     <section aria-label="Variables de red" className="rounded-lg bg-surface-card px-4 pt-3 pb-4">
       <h2 className="mb-1 text-lg font-bold">Variables de red</h2>
@@ -50,6 +63,20 @@ export function NetworkVariables({ data }: { data: OverviewData }) {
         outLabel="baja"
         caption={`red entre ${fmtNum(m.rango_presion.min)} y ${fmtNum(m.rango_presion.max)} · normal desde ${PRESION_NORMAL_MCA}`}
       />
+      {conSerie && (
+        <div className="border-b border-surface-raised pb-2.5">
+          <div className="text-[13px] text-fg-muted">Presión mínima de la red por hora</div>
+          <Serie
+            valores={series.presion_min_mca}
+            comparacion={series.presion_media_mca}
+            banda={{ min: PRESION_NORMAL_MCA, max: null }}
+            fueraDeBanda={{ bajo: "warning", alto: "warning" }}
+            alto={56}
+            etiqueta={`Presión mínima (línea continua) y media (discontinua) por hora en la última simulación; normal desde ${PRESION_NORMAL_MCA} mca`}
+          />
+          <RotuloSimulacion horas={series.horas} />
+        </div>
+      )}
 
       <div className="border-b border-surface-raised py-2.5">
         <div className="flex items-baseline justify-between gap-2.5">
@@ -60,6 +87,19 @@ export function NetworkVariables({ data }: { data: OverviewData }) {
           </span>
         </div>
         <div className="mt-0.5 text-right text-[13px] text-fg-muted">{TENDENCIA[data.demanda_tendencia]}</div>
+        {conSerie && (
+          <>
+            <Serie
+              className="mt-1"
+              valores={series.demanda_lps}
+              alto={48}
+              etiqueta={`Demanda total por hora en la última simulación, entre ${fmtNum(
+                Math.min(...series.demanda_lps.filter((v): v is number => v != null))
+              )} y ${fmtNum(Math.max(...series.demanda_lps.filter((v): v is number => v != null)))} L/s`}
+            />
+            <RotuloSimulacion horas={series.horas} />
+          </>
+        )}
       </div>
 
       <div className="pt-2.5">
@@ -89,7 +129,7 @@ export function SectorLosses({ sectores }: { sectores: SectorBalance[] | undefin
       {!sectores ? (
         <div className="space-y-2 pt-2" aria-hidden>
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-8 animate-pulse rounded bg-surface-raised" />
+            <div key={i} className="esqueleto h-8 rounded" />
           ))}
         </div>
       ) : ordenados.length === 0 ? (

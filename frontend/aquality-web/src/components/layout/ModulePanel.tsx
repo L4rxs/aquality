@@ -90,7 +90,7 @@ export default function ModulePanel({
     <aside
       ref={ref}
       aria-label={title}
-      className={`absolute top-14 bottom-0 z-30 flex flex-col border-r border-line bg-surface-card text-fg ${className}`}
+      className={`entrada-suave absolute top-14 bottom-0 z-30 flex flex-col border-r border-line bg-surface-card text-fg ${className}`}
       style={{ left: offsetLeft, width: cssWidth }}
     >
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line py-1.5 pr-1.5 pl-4 select-none">
@@ -135,9 +135,13 @@ export function ModulePanelSkeleton({ width = 360, offsetLeft = 0 }: { width?: n
         width: typeof width === "number" ? `min(${width}px, calc(100vw - ${offsetLeft + 360}px))` : width,
       }}
     >
-      <div className="h-7 w-2/5 animate-pulse rounded bg-surface-raised" />
-      <div className="h-24 animate-pulse rounded bg-surface-raised" />
-      <div className="min-h-0 flex-1 animate-pulse rounded bg-surface-raised" />
+      <div className="esqueleto h-7 w-2/5 rounded" />
+      <div className="grid grid-cols-3 gap-3">
+        <div className="esqueleto h-24 rounded-lg" />
+        <div className="esqueleto h-24 rounded-lg" />
+        <div className="esqueleto h-24 rounded-lg" />
+      </div>
+      <div className="esqueleto min-h-0 flex-1 rounded-lg" />
     </div>
   );
 }
@@ -159,7 +163,7 @@ export function ModulePanelMessage({
   return (
     <div
       role="alert"
-      className="absolute top-14 bottom-0 left-0 z-30 flex flex-col items-start gap-2 border-r border-line bg-surface-card p-6 text-fg"
+      className="entrada-suave absolute top-14 bottom-0 left-0 z-30 flex flex-col items-start gap-2 border-r border-line bg-surface-card p-6 text-fg"
       style={{ width: `min(${width}px, calc(100vw - 360px))` }}
     >
       <h2 className="text-lg font-bold">{title}</h2>

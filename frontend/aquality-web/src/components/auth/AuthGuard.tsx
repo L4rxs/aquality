@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import MarcaCarga from "@/components/brand/MarcaCarga";
 import React, { useEffect, useState } from "react";
-import { Loader2, ServerCrash } from "lucide-react";
+import { ServerCrash } from "lucide-react";
 import { apiClient, renovarSesion, RENOVAR_CADA_MS } from "@/lib/api/client";
 import { describeApiError, isUnauthorized } from "@/lib/api/errors";
 import { DEMO_MODE } from "@/lib/demo";
@@ -86,10 +87,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen w-screen items-center justify-center bg-surface-base text-fg">
       {estado === "verificando" ? (
-        <div className="flex items-center gap-2 text-sm text-fg-muted" role="status">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Verificando sesión…
-        </div>
+        <MarcaCarga texto="Verificando sesión…" />
       ) : (
         <div className="flex max-w-md flex-col items-center gap-3 text-center" role="alert">
           <ServerCrash className="h-8 w-8 text-status-alarm" />

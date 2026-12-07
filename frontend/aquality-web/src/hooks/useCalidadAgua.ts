@@ -18,8 +18,12 @@ export type CalidadNodo = {
   lon: number | null;
 };
 
+/** Banda normal de la red (configuracion_calidad); null = sin configurar. */
+export type BandaCalidad = { cloro_min: number | null; cloro_max: number | null; edad_max_h: number | null };
+
 export type CalidadCompleta = {
   total: number;
+  banda: BandaCalidad;
   datos: CalidadNodo[];
   resumen: {
     muestrasTotales: number;
@@ -77,7 +81,7 @@ export function useCalidadAgua(redCodigo: string | null) {
     enabled: !!redCodigo,
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const response = await apiClient.get<{ total: number; datos: any[] }>("/calidad/cloro", {
+      const response = await apiClient.get<{ total: number; datos: any[]; banda?: BandaCalidad }>("/calidad/cloro", {
         params: { red_codigo: redCodigo },
       });
       const datos: CalidadNodo[] = (response.data?.datos ?? [])
@@ -90,11 +94,17 @@ export function useCalidadAgua(redCodigo: string | null) {
           cloro_mg: d.cloro_mg,
           edad_h: d.edad_h,
           cumple: d.cumple,
-          alerta: d.alerta === "cloro_bajo" || d.alerta === "cloro_alto" || d.alerta === "edad_alta" ? d.alerta : null,
+          alerta:
+            d.alerta === "cloro_bajo" || d.alerta === "cloro_alto"
+              ? d.alerta
+              : d.alerta === "edad_alta" || d.alerta === "edad_excesiva"
+                ? "edad_alta"
+                : null,
           lat: typeof d.lat === "number" ? d.lat : null,
           lon: typeof d.lon === "number" ? d.lon : null,
         }));
-      return { total: datos.length, datos, resumen: calcularResumenCalidad(datos) };
+      const banda = response.data?.banda ?? { cloro_min: null, cloro_max: null, edad_max_h: null };
+      return { total: datos.length, banda, datos, resumen: calcularResumenCalidad(datos) };
     },
     refetchInterval: 14400000, // cada 4 h (la cinética de decaimiento es lenta)
     staleTime: 7200000,

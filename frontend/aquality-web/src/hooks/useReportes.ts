@@ -91,7 +91,7 @@ export function useReportes(redCodigo: string | null) {
   // reintenta solo errores transitorios; si sigue fallando deja de consultar,
   // muestra el error y permite volver a consultar la misma tarea; tiene plazo.
   const plazo = usePlazoEspera(activeTaskId, PLAZOS_MS.reporte);
-  const tarea = useQuery<{ state: string; error?: string | null } | null>({
+  const tarea = useQuery<{ state: string; error?: string | null; progress?: number; mensaje?: string | null } | null>({
     queryKey: ["reporte-task-status", activeTaskId],
     enabled: !!activeTaskId,
     queryFn: async () => {
@@ -152,6 +152,12 @@ export function useReportes(redCodigo: string | null) {
     errorHistorial: historial.error ? describeApiError(historial.error) : null,
     estado,
     estadoTarea: tarea.data?.state ?? null,
+    /** F24b: progreso real que publica la tarea (etapa y porcentaje). */
+    progreso: {
+      porcentaje: activeTaskId ? (tarea.data?.progress ?? 0) : 0,
+      mensaje: activeTaskId ? (tarea.data?.mensaje ?? null) : null,
+      enCola: generar.isPending || !tarea.data || tarea.data.state === "PENDING",
+    },
     errorGeneracion: errorGeneracion ?? errorConsulta,
     /** Vuelve a consultar la tarea cuyo seguimiento falló (no la repite). */
     reconsultar: errorConsulta ? reconsultar : undefined,

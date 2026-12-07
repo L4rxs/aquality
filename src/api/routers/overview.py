@@ -39,3 +39,13 @@ async def get_overview_timeline(
     Simulaciones, STUMPY, N-HiTS, Balance.
     """
     return svc.linea_de_tiempo(db, red_id if red_id else 1, limit)
+
+
+@router.get("/series", response_model=None)
+def get_overview_series(
+    red_id: int = Query(1),
+    db: Session = Depends(get_db),
+    _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
+) -> dict[str, Any]:
+    """Series horarias de la última simulación (demanda y presión) para los minigráficos del resumen."""
+    return svc.series_simulacion(db, red_id)

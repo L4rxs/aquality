@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import BarraProgreso from "@/components/estado/BarraProgreso";
 import React, { useState } from "react";
 import { FileDown, FileText, Loader2 } from "lucide-react";
 import ModulePanel from "@/components/layout/ModulePanel";
@@ -113,7 +114,7 @@ export default function ReportesPanel() {
   const [redId, setRedId] = useState<number | null>(null);
   const idEfectivo = redId ?? seleccionGlobal;
   const red = (redes ?? []).find((r) => r.id === idEfectivo) ?? null;
-  const { reportes, cargando, errorHistorial, estado, errorGeneracion, reconsultar, generar, descargar } = useReportes(
+  const { reportes, cargando, errorHistorial, estado, errorGeneracion, reconsultar, generar, descargar, progreso } = useReportes(
     red?.codigo ?? null
   );
   const ocupado = estado === "encolado" || estado === "generando";
@@ -148,9 +149,10 @@ export default function ReportesPanel() {
         {errorRedes != null && <Alerta>{describeApiError(errorRedes)}</Alerta>}
 
         <button type="button" className={botonPrimario} disabled={!red || ocupado} onClick={generar}>
-          {ocupado ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
+          <FileText className="h-4 w-4" aria-hidden />
           {ocupado ? "Generando en el servidor…" : "Generar reporte de los últimos 7 días"}
         </button>
+        {ocupado && <BarraProgreso titulo="Reporte semanal" progreso={progreso} />}
         {errorGeneracion && (
           <ErrorConReintento
             titulo={reconsultar ? "No se pudo seguir la generación del reporte." : "No se generó el reporte."}
