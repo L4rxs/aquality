@@ -128,6 +128,9 @@ export default function DeviceList({
               key={tipo}
               type="button"
               onClick={() => setFilterTipo(tipo)}
+              aria-label={tipo === "todos" ? "Todos los dispositivos" : tipo === "valve" ? "Solo válvulas" : "Solo bombas"}
+              title={tipo === "todos" ? "Todos los dispositivos" : tipo === "valve" ? "Solo válvulas" : "Solo bombas"}
+              aria-pressed={filterTipo === tipo}
               className={`px-2 py-1.5 rounded-md text-xs font-bold   transition-all cursor-pointer border ${
                 filterTipo === tipo
                   ? "bg-status-info/20 border-status-info/50 text-status-info"

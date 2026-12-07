@@ -172,7 +172,7 @@ export default function MapAlarmPanel() {
                     <span className="block font-bold text-fg">
                       {TIPO_PRESION[a.tipo]}: {a.nodos_afectados != null ? fmtInt(a.nodos_afectados) : "Sin datos"} nodos
                     </span>
-                    <span className="block text-[13px] text-fg-muted">
+                    <span className="block text-[13px] text-fg-muted" data-variable-visual>
                       Simulación{a.periodo ? ` ${fmtDateTime(a.periodo.inicio)} a ${fmtDateTime(a.periodo.fin)}` : ""}.
                       Peores:{" "}
                       <span className="font-mono">

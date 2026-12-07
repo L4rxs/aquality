@@ -230,7 +230,7 @@ export default function LanzadorModulos({ grupos, activo, abierto, onAbiertoChan
               ))}
             </div>
             {/* Atajo discreto para que se descubra; solo con el lanzador abierto, nunca en la pastilla */}
-            <p className="absolute right-4 top-3 flex items-center gap-1.5 text-[12px] text-fg-subtle max-md:hidden">
+            <p className="mx-auto mt-4 flex max-w-[1180px] items-center justify-end gap-1.5 px-3 text-[12px] text-fg-subtle max-md:hidden">
               <kbd className="rounded border border-line px-1.5 py-px font-mono">{teclaMod}</kbd>
               <kbd className="rounded border border-line px-1.5 py-px font-mono">K</kbd>
               <span>abre y cierra · flechas · Esc</span>

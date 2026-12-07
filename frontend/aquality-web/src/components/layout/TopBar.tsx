@@ -251,7 +251,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
           </span>
         )}
 
-        <motion.span {...secundario} className="hidden text-xl font-semibold tabular-nums md:inline">
+        <motion.span {...secundario} data-testid="reloj" className="hidden text-xl font-semibold tabular-nums md:inline">
           <span className="sr-only">Hora de Colombia: </span>
           {time ? (
             <>

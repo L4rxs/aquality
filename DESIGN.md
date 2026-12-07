@@ -29,7 +29,7 @@ Todos los colores se usan por token (`src/styles/globals.css`). No se escriben h
 | `line-strong` | `#4A5159` | `#A3A9B0` | Bordes de controles, banda normal de indicadores |
 | `fg` | `#E8EAEC` | `#16181B` | Texto principal; fondo del botón primario |
 | `fg-muted` | `#A8AFB7` | `#4A5159` | Texto secundario |
-| `fg-subtle` | `#868E97` | `#646C75` | Texto terciario (mínimo 4.5:1) |
+| `fg-subtle` | `#868E97` | `#5C646C` | Texto terciario (mínimo 4.5:1; F24b: el claro bajó de `#646C75`, que daba 4,33:1 sobre `surface-base`) |
 
 ### Interacción y semáforo
 | Token | Oscuro | Claro | Uso exclusivo |

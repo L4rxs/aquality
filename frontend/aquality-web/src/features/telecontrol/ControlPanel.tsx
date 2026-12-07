@@ -64,7 +64,7 @@ export default function ControlPanel() {
             <span className="text-xs text-fg-subtle font-bold">
               Dispositivos de Red
             </span>
-            <span className="text-xs text-line-strong tabular-nums">
+            <span className="text-xs text-fg-subtle tabular-nums">
               {dispositivos.filter((d) => d.estado === "open").length} activos / {dispositivos.length} total
             </span>
           </div>

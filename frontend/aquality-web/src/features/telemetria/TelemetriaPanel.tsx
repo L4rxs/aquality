@@ -83,14 +83,14 @@ function TarjetaSensor({ sensor, horas, onIr }: { sensor: Sensor; horas: string[
           sensor.minimo_24h == null ? "sin dato" : fmtNum(sensor.minimo_24h, DECIMALES[sensor.tipo])
         }, máximo ${sensor.maximo_24h == null ? "sin dato" : fmtNum(sensor.maximo_24h, DECIMALES[sensor.tipo])} ${sensor.unidad}`}
       />
-      <div className="flex justify-between text-[12px] text-fg-subtle" aria-hidden>
+      <div className="flex justify-between text-[12px] text-fg-subtle" aria-hidden data-variable-visual>
         <span>{horas[0] ? fmtHour(horas[0]) : ""}</span>
         <span>{horas.length ? fmtHour(horas[horas.length - 1]) : ""}</span>
       </div>
 
       <footer className="flex items-center justify-between gap-2 border-t border-line pt-1.5 text-[13px] text-fg-muted">
         <span className="min-w-0">
-          <span className="block">{timeAgo(sensor.ultima_lectura)}</span>
+          <span className="block" data-variable-visual>{timeAgo(sensor.ultima_lectura)}</span>
           <span className="block truncate">{textoBanda(sensor)}</span>
         </span>
         {onIr && (

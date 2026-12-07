@@ -142,8 +142,9 @@ export default function ModificationForm({
     <div className="flex flex-col gap-4 select-none">
       {/* 1. Selector de Tipo de Modificación */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-bold text-fg-muted">Tipo de Modificación</label>
+        <label htmlFor="modificacion-tipo" className="text-xs font-bold text-fg-muted">Tipo de Modificación</label>
         <select
+          id="modificacion-tipo"
           data-testid="modification-type"
           value={tipo}
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -252,7 +253,7 @@ export default function ModificationForm({
                 onClick={() => setNuevoEstado("closed")}
                 className={`text-xs font-semibold py-1.5 h-8 ${
                   nuevoEstado === "closed"
-                    ? "bg-status-alarm text-fg hover:bg-status-alarm"
+                    ? "bg-fg text-surface-base hover:bg-fg"
                     : "bg-fg/5 border border-fg/10 text-fg-muted hover:bg-fg/10"
                 }`}
               >

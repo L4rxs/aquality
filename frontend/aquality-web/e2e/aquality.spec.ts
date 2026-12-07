@@ -47,6 +47,17 @@ async function api<T>(page: Page, ruta: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/**
+ * F24b: los módulos viven en el lanzador de la barra superior (pastilla del módulo
+ * activo o Ctrl+K). Lo abre y devuelve el menú.
+ */
+async function abrirLanzador(page: Page) {
+  await page.getByRole("button", { name: /cambiar de módulo$/ }).click();
+  const menu = page.getByRole("menu", { name: "Módulos" });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
 test.describe("Aquality — flujos críticos contra el backend real", () => {
   test("1. sin sesión → login obligatorio; credenciales malas muestran error", async ({ page }) => {
     await page.goto("/mapa");
@@ -204,10 +215,10 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     expect((await v.json()).proyecto).toBe(nombre);
   });
 
-  test("8. reportes → enlace de la barra → generar en Celery → historial honesto → PDF", async ({ page }) => {
+  test("8. reportes → lanzador de módulos → generar en Celery → historial honesto → PDF", async ({ page }) => {
     test.setTimeout(120_000);
     await login(page, "/mapa");
-    await page.getByRole("navigation", { name: "Módulos" }).getByRole("link", { name: "Reportes" }).click();
+    await (await abrirLanzador(page)).getByRole("menuitem", { name: "Reportes" }).click();
     await page.waitForURL(/\/reportes$/);
     await expect(page.getByText("Reportes regulatorios").first()).toBeVisible();
 
@@ -234,7 +245,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(primero).toContainText("descarga verificada");
   });
 
-  test("9. sin enlaces rotos en la barra de módulos ni en las acciones de turno", async ({ page }) => {
+  test("9. sin enlaces rotos en el lanzador de módulos ni en las acciones de turno", async ({ page }) => {
     test.setTimeout(120_000);
     await login(page, "/overview");
     const hrefs = new Set<string>();
@@ -245,8 +256,9 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
         (as) => as.map((a) => a.getAttribute("href")!))) hrefs.add(h);
     }
     await page.goto("/mapa");
-    await expect(page.getByRole("navigation", { name: "Módulos" }).getByRole("link", { name: "Reportes" })).toBeVisible();
-    for (const h of await page.getByRole("navigation", { name: "Módulos" }).locator("a[href^='/']").evaluateAll(
+    const menu = await abrirLanzador(page);
+    await expect(menu.getByRole("menuitem", { name: "Reportes" })).toBeVisible();
+    for (const h of await menu.locator("a[href^='/']").evaluateAll(
       (as) => as.map((a) => a.getAttribute("href")!))) hrefs.add(h);
     expect(hrefs.has("/reportes")).toBeTruthy();
 
@@ -394,9 +406,10 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     const aprobarDeVerdad = process.env.E2E_APROBAR_CALIBRACION === "1";
     await login(page, "/calibracion");
 
-    // Barra con enlace propio y la red concreta (sin "Todas las redes")
-    await expect(page.getByRole("navigation", { name: "Módulos" }).getByRole("link", { name: "Calibración" }))
+    // Módulo propio en el lanzador y la red concreta (sin "Todas las redes")
+    await expect((await abrirLanzador(page)).getByRole("menuitem", { name: "Calibración" }))
       .toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("Escape");
     const redes = await api<Array<{ id: number; codigo: string; nombre: string }>>(page, "/redes/");
     const cerete = redes.find((r) => r.codigo === "cerete");
     test.skip(!cerete, "El backend no tiene la red cerete (el CSV de prueba es de Cereté)");
@@ -474,8 +487,9 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
   test("17. visita de campo → plan desde la oficina → PDF → enlace de solo lectura → lecturas en /campo → cierre con confianza", async ({ page, browser }) => {
     test.setTimeout(180_000);
     await login(page, "/visitas");
-    await expect(page.getByRole("navigation", { name: "Módulos" }).getByRole("link", { name: "Visitas" }))
+    await expect((await abrirLanzador(page)).getByRole("menuitem", { name: "Visitas" }))
       .toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("Escape");
 
     // Visita prevista hace 3 h (hora de Colombia): la simulación horaria guardada
     // cubre esa hora, así las lecturas se comparan y pueden subir a N3.
