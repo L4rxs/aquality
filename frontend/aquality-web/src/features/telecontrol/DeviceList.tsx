@@ -213,10 +213,11 @@ export default function DeviceList({
                       className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-bold  ${
                         isOpen
                           ? "bg-fg/15 text-fg border border-line-strong"
-                          : "bg-status-alarm/15 text-status-alarm border border-status-alarm/20"
+                          : "bg-transparent text-fg-muted border border-line-strong"
                       }`}
                     >
-                      <span className={`h-1.5 w-1.5 rounded-full ${isOpen ? "bg-fg" : "bg-status-alarm"}`} />
+                      {/* Cerrada no es una alarma (DESIGN.md): punto hueco y texto neutro, no rojo */}
+                      <span className={`h-1.5 w-1.5 rounded-full ${isOpen ? "bg-fg" : "border border-fg-muted"}`} />
                       {isOpen ? "ABR" : "CER"}
                     </span>
                   </div>

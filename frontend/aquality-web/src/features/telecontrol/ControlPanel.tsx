@@ -163,7 +163,7 @@ export default function ControlPanel() {
                       <span className={`px-1 py-0.5 rounded text-xs font-bold  ${
                         entry.estadoSolicitado === "open"
                           ? "bg-fg/10 text-fg"
-                          : "bg-status-alarm/10 text-status-alarm"
+                          : "border border-line-strong text-fg-muted"
                       }`}>
                         {entry.estadoSolicitado === "open" ? "ABR" : "CER"}
                       </span>
