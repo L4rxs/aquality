@@ -53,7 +53,9 @@ Reglas del semáforo:
 | `brand-a` | `#3B8FE8` | `#1E6FC4` | La A, solo al pasar el cursor, pulsar o recibir foco |
 | `brand-drop` | `#8EE3FF` | `#12A4EE` | La gota en ese mismo estado, más clara, con resplandor suave en oscuro |
 
-El logo es el único elemento con azul. Se usa siempre el componente `components/brand/AqualityLogo.tsx`; no se redibuja ni se recolorea.
+El logo se usa siempre con el componente `components/brand/AqualityLogo.tsx`; no se redibuja ni se recolorea.
+
+**Excepción del azul (F24b):** el indicador del módulo activo es el único uso del azul además del logo; el azul nunca indica un estado de la red. Es la pastilla del lanzador de módulos de la barra superior (utilidad `pastilla-modulo`): en claro, fondo `brand-a` con texto blanco (5,1:1); en oscuro, como el blanco sobre `brand-a` no llega a AA (3,3:1), fondo `brand-a` al 22 %, borde `brand-a` (5,0:1) y texto `fg` (10,1:1).
 
 ### Mapa
 Los valores viven en `MAP_COLORS` (`src/lib/maplibre/styles.ts`), porque MapLibre no lee variables CSS. El lenguaje completo del mapa está en **Cartografía de la red**, más abajo.
@@ -134,6 +136,7 @@ Mínimo y con función. Lo que se mueve es porque cambió de estado.
 | `--duration-slow` | 300 ms | Entrada de paneles |
 | `--ease-out-expo` | `cubic-bezier(0.16, 1, 0.3, 1)` | Elementos que aparecen |
 
+- **Lanzador de módulos (F24b)**: la barra se expande con `--duration-slow` y `--ease-out-expo`; los módulos entran escalonados 25 ms; la pastilla y el módulo elegido comparten `layoutId` de framer-motion (transición de elemento compartido); reloj y cuenta se desvanecen con `--duration-normal`; las alarmas no se ocultan nunca. Con movimiento reducido todo es instantáneo.
 - Permitido: transición de color del logo, parpadeo por pasos de la alarma sin reconocer, barra de carga indeterminada, vuelo del mapa al ir a un activo.
 - Prohibido: rebote, brillo pulsante, escalado al pasar el cursor, coreografías de entrada, `animate-bounce`, `animate-ping` decorativo.
 - **Cámara del mapa**: `fitBounds`/`flyTo` de 900–1200 ms y `maxZoom` 16–17 al ir a un activo o a una zona. El encuadre espera a que el panel derecho fije los márgenes (`encuadrarTrasMargenes`, `lib/maplibre/capas.ts`), para que lo encuadrado quede centrado en el área visible y no tapado.

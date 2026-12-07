@@ -91,6 +91,12 @@
   --brand-a: #3B8FE8;
   --brand-drop: #8EE3FF;
   --brand-drop-glow: rgb(142 227 255 / 0.55);
+  /* Módulo activo (F24b): único uso del azul además del logo. En oscuro el
+     blanco sobre brand-a no llega a AA (3,3:1): fondo translúcido, borde
+     azul (5,0:1) y texto claro (10,1:1). */
+  --modulo-activo-bg: rgb(59 143 232 / 0.22);
+  --modulo-activo-fg: var(--fg);
+  --modulo-activo-borde: var(--brand-a);
 
   --duration-fast: 100ms;
   --duration-normal: 150ms;
@@ -142,6 +148,10 @@
   --brand-a: #1E6FC4;
   --brand-drop: #12A4EE;
   --brand-drop-glow: transparent;
+  /* En claro, blanco sobre brand-a #1E6FC4: 5,1:1 (AA). */
+  --modulo-activo-bg: var(--brand-a);
+  --modulo-activo-fg: #FFFFFF;
+  --modulo-activo-borde: var(--brand-a);
 }
 
 @layer base {
@@ -279,4 +289,11 @@
   .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
+}
+
+/* Indicador del módulo activo (F24b). El azul nunca indica un estado de la red. */
+@utility pastilla-modulo {
+  background-color: var(--modulo-activo-bg);
+  color: var(--modulo-activo-fg);
+  box-shadow: inset 0 0 0 1px var(--modulo-activo-borde);
 }
