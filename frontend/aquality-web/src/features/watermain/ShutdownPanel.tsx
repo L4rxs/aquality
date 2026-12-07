@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import type { ProgresoTarea } from "@/components/estado/BarraProgreso";
 import React, { useState } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import ShutdownSelector from "./ShutdownSelector";
@@ -10,6 +11,7 @@ import type { FaseCierre } from "@/hooks/useShutdownAnalysis";
 import { FileText } from "lucide-react";
 import { toast } from "sonner";
 import { fmtFechaHoraCompleta, selloColombia } from "@/lib/format";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 type ShutdownPanelProps = {
   /** Red sobre la que se analiza (la de la barra superior); null mientras carga */
@@ -17,6 +19,7 @@ type ShutdownPanelProps = {
   selectedPipeId: string | null;
   onPipeChange: (pipeId: string) => void;
   fase: FaseCierre;
+  progreso?: ProgresoTarea;
   error: string | null;
   /** Reintentar tras un error del análisis (paso 0 de F10a). */
   onReintentar?: () => void;
@@ -36,6 +39,7 @@ export default function ShutdownPanel({
   selectedPipeId,
   onPipeChange,
   fase,
+  progreso,
   error,
   onReintentar,
   resultado,
@@ -132,13 +136,14 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid;padding:4px;tex
           </div>
         ) : isLoading ? (
           <div className="flex-1 flex flex-col items-center justify-center text-fg-muted">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-fg-muted border-t-transparent mb-3" />
+            <OcupadoEnLinea className="mb-3 w-10 text-fg-muted" />
             <span className="text-xs">Cargando las tuberías de la red…</span>
           </div>
         ) : (
           <ShutdownResults
             selectedPipeId={selectedPipeId}
             fase={fase}
+            progreso={progreso}
             error={error}
             onReintentar={onReintentar}
             resultado={resultado}

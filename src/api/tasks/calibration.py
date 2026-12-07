@@ -33,6 +33,7 @@ from api.services import documentos
 from api.services.almacen import almacen
 from api.services.modelos import ConflictoPromocion, ModelStore, clave_modelo
 from api.tasks.modelo_activo import ruta_activa
+from api.tasks.progreso import informar
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +93,7 @@ def run_calibration_pipeline(
             # ══════════════════════════════════════════════════════════════════════
             logger.info("[CAL] Etapa 1: Leyendo CSV %s", temp_path)
 
+            informar(self, 10, "archivo", "Leyendo el archivo de consumos")
             df = pd.read_csv(io.BytesIO(documentos.leer(temp_path)), encoding="utf-8", sep=",", decimal=".")
 
             required = ["conexion_id", "periodo_mes", "periodo_ano", "consumo_m3"]
@@ -115,6 +117,7 @@ def run_calibration_pipeline(
             logger.info("[CAL] Etapa 2: Asignación espacial")
 
             if "latitud" in df.columns and "longitud" in df.columns:
+                informar(self, 30, "asignacion", "Asignando los consumos a los nudos")
                 df = _asignar_nodos_espacialmente(db, df, red_id)
             else:
                 logger.warning("[CAL] CSV sin coordenadas — asignación espacial omitida")
@@ -135,6 +138,7 @@ def run_calibration_pipeline(
             # ══════════════════════════════════════════════════════════════════════
             logger.info("[CAL] Etapa 3: Agregando consumos por nodo")
 
+            informar(self, 45, "demanda", "Agregando la demanda por nudo")
             demandas_nodo = _agregar_demandas_por_nodo(db, df, red_id, periodo_mes, periodo_ano)
 
             if not demandas_nodo:
@@ -196,6 +200,7 @@ def run_calibration_pipeline(
             db.commit()
 
             ruta_candidato = ruta_candidato_calibracion(red_codigo, calibracion_id)
+            informar(self, 60, "ajuste", "Ajustando el modelo y simulando 24 h")
             wn, ajustes = _ajustar_modelo_wntr(ruta_inp, demandas_nodo, ruta_candidato)
 
             if wn is None:
@@ -215,6 +220,7 @@ def run_calibration_pipeline(
             # ══════════════════════════════════════════════════════════════════════
             # ETAPA 5 — Validación contra mediciones y registro (sin promover)
             # ══════════════════════════════════════════════════════════════════════
+            informar(self, 85, "validacion", "Validando y guardando el candidato")
             resultado = _validar_y_guardar(
                 db=db,
                 calibracion_id=calibracion_id,

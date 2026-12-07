@@ -12,6 +12,13 @@ export type ProgresoTarea = {
   enCola?: boolean;
 };
 
+/** Progreso a partir de la respuesta de GET /tareas/{id}. */
+export function progresoDeTarea(
+  t: { state?: string | null; progress?: number | null; mensaje?: string | null } | null | undefined
+): ProgresoTarea {
+  return { porcentaje: t?.progress ?? 0, mensaje: t?.mensaje ?? null, enCola: !t || t.state === "PENDING" };
+}
+
 /**
  * Barra de progreso real (F24b). Determinada en cuanto la tarea informa su
  * primera etapa; antes, la barra indeterminada fina de DESIGN.md con el texto

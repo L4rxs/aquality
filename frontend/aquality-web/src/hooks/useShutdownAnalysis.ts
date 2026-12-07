@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { progresoDeTarea } from "@/components/estado/BarraProgreso";
 import { describeApiError } from "@/lib/api/errors";
 import {
   PLAZOS_MS,
@@ -123,6 +124,9 @@ export type TuberiaCierre = {
 
 type Tarea = {
   state: string;
+  /** F24b: etapa y porcentaje que publica la tarea mientras corre. */
+  progress?: number | null;
+  mensaje?: string | null;
   estado_db: string | null;
   error: string | null;
   result: (ResultadoCierre | { estado: "error"; mensaje: string }) | null;
@@ -240,6 +244,7 @@ export function useShutdownAnalysis(pipeId: string | null, redId: number | null)
     redId,
     fase,
     error,
+    progreso: progresoDeTarea(tarea.data),
     reintentar,
     resultado: pipeId && resultado?.tuberia_id === pipeId ? resultado : null,
     tuberias,

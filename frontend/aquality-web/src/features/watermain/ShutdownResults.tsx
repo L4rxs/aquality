@@ -1,15 +1,18 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import BarraProgreso, { type ProgresoTarea } from "@/components/estado/BarraProgreso";
 import React, { useMemo } from "react";
 import { Check, Layers } from "lucide-react";
 import type { ElementoCerrado, EstadoNodoCierre, FaseCierre, NodoCierre, ResultadoCierre } from "@/hooks/useShutdownAnalysis";
 import { fmtInt, fmtNum } from "@/lib/format";
 import ErrorConReintento from "@/components/ErrorConReintento";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 type ShutdownResultsProps = {
   selectedPipeId: string | null;
   fase: FaseCierre;
+  progreso?: ProgresoTarea;
   error: string | null;
   resultado: ResultadoCierre | null;
   confirmados: Set<string>;
@@ -82,6 +85,7 @@ const mca = (v: number | null) => (v == null ? "Sin datos" : fmtNum(v, 1));
 export default function ShutdownResults({
   selectedPipeId,
   fase,
+  progreso,
   error,
   resultado,
   confirmados,
@@ -121,10 +125,18 @@ export default function ShutdownResults({
     );
   }
 
+  if (fase === "simulando" && progreso) {
+    return (
+      <div className="py-8">
+        <BarraProgreso titulo="Análisis del cierre" progreso={progreso} />
+      </div>
+    );
+  }
+
   if (fase !== "listo" || !resultado) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-fg-muted" aria-live="polite">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-fg-muted border-t-transparent mb-3" />
+        <OcupadoEnLinea className="mb-3 w-10 text-fg-muted" />
         <span className="text-xs font-semibold">
           {fase === "encolando" ? "Enviando el análisis al servidor…" : "Simulando la red completa en el servidor (WNTR)…"}
         </span>

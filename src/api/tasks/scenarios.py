@@ -421,8 +421,8 @@ def _aplicar_modificacion(wn: Any, tipo: str, elem_id: str, params: dict[str, An
 # ═══════════════════════════════════════════════════════════════════════════
 
 
-@shared_task(name="api.tasks.scenarios.analizar_cierre")
-def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None) -> dict[str, Any]:
+@shared_task(name="api.tasks.scenarios.analizar_cierre", bind=True)
+def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | None = None) -> dict[str, Any]:
     """
     Analiza el cierre de una tubería sobre el modelo activo completo de la red.
 
@@ -434,6 +434,7 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
     import time
 
     from api.services.cierre import analizar_cierre as _analizar
+    from api.tasks.progreso import informar
 
     t0 = time.monotonic()
     with sesion_de_tarea() as db:
@@ -450,6 +451,7 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
             if not red:
                 return {"estado": "error", "mensaje": f"La red {red_id} no existe"}
 
+            informar(self, 10, "modelo", "Copiando el modelo activo de la red")
             inp_base = _obtener_ruta_inp_base(red["codigo"])
             if not inp_base or not os.path.exists(inp_base):
                 return {
@@ -472,11 +474,13 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
             # Caída que hace "afectado" a un nodo que ya estaba bajo la mínima
             # (paso 0 de F6): la misma regla operativa de los escenarios.
             caida = normativo.caida_critica()
+            informar(self, 30, "simulacion", "Aislando el tramo y simulando la red completa")
             try:
                 resultado = _analizar(copia, tuberia_id, minimo["valor"], temp_dir, caida["valor"])
             except ValueError as exc:
                 return {"estado": "error", "mensaje": str(exc)}
 
+            informar(self, 85, "ubicacion", "Ubicando los nudos y la zona afectada")
             # Ubicación de cada nodo desde la base (la misma importación del .inp)
             coords = {
                 f["id"]: (f["lon"], f["lat"])

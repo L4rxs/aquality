@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import BarraProgreso, { progresoDeTarea } from "@/components/estado/BarraProgreso";
 import React, { useEffect, useMemo, useState } from "react";
 import { FileUp } from "lucide-react";
 import { toast } from "sonner";
@@ -65,7 +66,7 @@ function Cargando({ texto }: { texto: string }) {
     <div className="py-2" aria-live="polite">
       <p className="text-[13px] text-fg-muted">{texto}</p>
       <div className="mt-1.5 h-0.5 w-full overflow-hidden rounded bg-line">
-        <div className="h-full w-1/3 animate-[barra-indeterminada_1.4s_ease-in-out_infinite] bg-fg-muted" />
+        <div className="barra-indeterminada h-full w-1/3 bg-fg-muted" />
       </div>
     </div>
   );
@@ -143,7 +144,9 @@ function NuevaCalibracion({ redId, onTerminada }: { redId: number; onTerminada: 
       {taskId && !tarea.errorEspera && !estadoDb && <Cargando texto="Calibración en cola…" />}
       {taskId && !tarea.errorEspera && estadoDb && !["COMPLETED", "FAILED"].includes(estadoDb) && (
         <div data-testid="calibracion-tarea">
-          <Cargando texto={`Calibrando en el worker (${estadoDb === "IN_PROGRESS" ? "en curso" : "en cola"}): asignación de conexiones, demandas y simulación…`} />
+          <div className="py-2">
+            <BarraProgreso titulo="Calibración" progreso={progresoDeTarea(tarea.data)} />
+          </div>
         </div>
       )}
       {fallo && <div className="mt-2"><Alarma>{fallo}. Revise el CSV y que el worker de calibración esté activo.</Alarma></div>}
