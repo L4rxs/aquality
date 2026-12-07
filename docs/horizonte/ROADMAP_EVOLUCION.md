@@ -154,6 +154,14 @@ Las pruebas de las cuatro semanas se corrieron **fuera de Docker**: Postgres 16 
 - **Almacén:** los objetos nuevos van bajo `org/<id>/` (los anteriores a F13 no se mueven y son de la organización inicial).
 - Grafana sigue viendo todas las organizaciones (es del operador de la instalación); el catálogo de reglas es global. Ambas cosas se revisan en F21.
 
+**Desde F24a (rama `fase/F24a-sistema-visual-cartografia`) — cartografía de la red y sistema visual ([`DESIGN.md`](../../DESIGN.md), sección "Cartografía de la red"):**
+- Revisión de Alembic **`0017_cartografia_red`** (reversible): `tuberias.tipo_valvula`, `tuberias.estado_inicial` y `tuberias.consigna`, `nodos.etiqueta`, tabla `caudales_tuberia` (caudal medio con signo y velocidad de la última simulación, **con RLS** por red) y funciones `mvt_red_nodos`/`mvt_red_tuberias` que entregan esos atributos y `elemento` (hidrante, sensor, medidor). Las bombas viajan también por debajo de la z13. **El `init` la aplica solo**; las redes ya importadas completan válvulas y etiquetas en su próxima simulación, y el flujo aparece desde entonces (no hace falta reimportar).
+- **Importador:** las etiquetas de `[TAGS]` se leen completas, con espacios y con o sin comillas ("San Jose", "20 de Julio"). Si un archivo trae nombres con espacios **sin comillas**, el informe previo lo avisa (`ETIQUETAS_CON_ESPACIOS`, advertencia) con ejemplos de línea; la red se importa igual.
+- **Mapa:** iconos hidráulicos propios (válvulas por tipo, bomba, tanque, embalse, hidrante, sensor, medidor), grosor por diámetro, flujo animado con flechas fijas si el equipo no sostiene 50 fps o con movimiento reducido, leyenda automática de 8 líneas como máximo, sectores con su nombre completo y zona de cierre con trama en `/watermain`.
+- **Glifos del mapa servidos por la plataforma** (`/mapa/glifos/…`, fuentes Atkinson, OFL): el texto del mapa ya no depende de las fuentes de CARTO. El mapa base sigue viniendo de CARTO (`basemaps.cartocdn.com`) y la atribución "© OpenStreetMap © CARTO" está en toda pantalla con mapa.
+- `GET /api/v1/redes/{id}/sectores` (todos los roles de lectura; 404 para redes de otra organización) entrega los polígonos de sector como GeoJSON.
+- Nada cambia en el compose, Caddy, Martin ni las variables de entorno.
+
 Se ejecuta en el servidor del piloto, en este orden, y se registra la fecha y el resultado de cada ítem. Los detalles de V1–V3 están en la sección 1.0.
 
 - [ ] **D1. Código y configuración:** desplegar la rama de la última fase hecha (ver `docs/proximos-pasos/PLAN_MAESTRO.md`). Copiar `.env.example` a `.env` y completar `POSTGRES_PASSWORD`, `SECRET_KEY`, `GRAFANA_ADMIN_PASSWORD`, `DOMAIN`, `PUBLIC_URL`, `ADMIN_INICIAL_USUARIO`, `ADMIN_INICIAL_PASSWORD` y, desde F11, `ALMACEN_S3_ACCESS_KEY` y `ALMACEN_S3_SECRET_KEY` (nunca en el repositorio). Si las imágenes están en un registro, fijar `IMAGE_REGISTRY` y `VERSION`; si no, `docker compose -f docker-compose.prod.yml build`.

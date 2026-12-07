@@ -184,7 +184,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F21b | Despliegue validado en el segundo proveedor de nube | F21a | pendiente | | |
 | F22 | Cumplimiento colombiano (datos personales, accesibilidad, regulación del sector) | F13 | pendiente | | |
 | F23 | Calidad continua y vanguardia (observabilidad, seguridad de dependencias, carga, documentación) | F10a | pendiente | | |
-| F24 | Lenguaje visual, animaciones y cartografía de la red (2 chats: F24a y F24b) | F13 | pendiente | | |
+| F24 | Lenguaje visual, animaciones y cartografía de la red (2 chats: F24a y F24b) | F13 | en curso (F24a hecha; F24b pendiente) | `fase/F24a-sistema-visual-cartografia` | F24a: `def87bc` (datos `0da6fcb`, iconos y glifos `cea06ef`, `/mapa` `67fc7e8`, zona de cierre `a007968`, sectores `9f413d0`, encuadre `6cd2c88`, ajustes aprobados `0b951ae`, E2E `f565181`, capas existentes y Vitest `830216f`, pytest `f3b9057`, DESIGN.md y avisos `e793d0c`, accesibilidad `def87bc`) |
 
 **Orden sugerido:**
 
@@ -194,7 +194,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
 | 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → F27 ✅ → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 ✅ → F27b ✅ → F13 ✅ | Base de datos, orden, importación universal, versiones y escala |
-| 3.5 | **F24a** → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
+| 3.5 | F24a ✅ → **F24b** | Lenguaje visual, animaciones, cartografía y material comercial |
 | 3.6 | Verificación en el PC con capturas → **M2: integración en `main`** (PR normal que fusiona el usuario) | Estado presentable y funcional en `main`; desde aquí, cada fase entra a `main` por PR |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
@@ -1079,6 +1079,71 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### F24a — 7-dic-2026 — `fase/F24a-sistema-visual-cartografia` — `def87bc`
+- **Partida:** `3f4992d` de `fase/F13-organizaciones-rls`, sin otras ramas. Un commit por bloque. La PR #11 (F13) se cierra sin fusionar: su contenido viaja en esta rama.
+- **Forma de trabajo:** prototipo sobre `/mapa` y `/watermain` con capturas de antes y después y ocho propuestas. El usuario aprobó 1, 2, 4, 5, 6, 7 y 8, y la 3 con condiciones. Solo se extendió lo aprobado. Las skills de diseño no se usaron para el estilo; se conservan la paleta, la tipografía, el logo y la regla ■/▲.
+  1. **Iconos hidráulicos propios** (`cea06ef`): unión, tanque, embalse, bomba, hidrante, sensor, medidor y válvulas por tipo (cierre, PRV, PSV, PBV, FCV, TCV, GPV y genérica, cada una con su variante cerrada). Son SDF para el mapa y tienen un gemelo SVG (`IconoHidraulico`) para la interfaz.
+  2. **Grosor continuo por diámetro**; sin diámetro, trazo fino (no se inventa).
+  3. **Flujo animado** (aprobado con condiciones: ≥ 60 fps con v9 y memoria que no crece). Raya clara en el sentido del caudal medio de la última simulación, en tres velocidades, desde z14. Se hace con 6 fases de `line-dasharray` en capas que comparten geometría, alternando `line-opacity`: cambiar el dasharray recargaba todas las teselas en MapLibre 5. Con movimiento reducido o si el equipo no sostiene 50 fps (dos ventanas seguidas de 2 s), pasa a **flechas fijas**.
+  4. **Símbolo por tipo de nudo** desde `[TAGS]` (hidrante, sensor, medidor). Un ■ manda sobre el símbolo.
+  5. **Etiquetas y detalle por zoom.** Válvulas de regulación (PRV, PSV, PBV, FCV, GPV y TCV con consigna > 0) y bombas desde z15; válvulas de cierre desde z17, como pidió el usuario. Los glifos propios de Atkinson se sirven desde `/mapa/glifos` (OFL, con `OFL.txt` y aviso en `THIRD_PARTY_NOTICES.md`).
+  6. **Leyenda automática** de **8 líneas como máximo**: familias plegadas y desplegables ("Válvulas (7)", flujo, fuentes y bombeo), abajo a la derecha.
+  7. **Sectores**: contorno discontinuo y nombre completo a lo largo del contorno; `GET /api/v1/redes/{id}/sectores`.
+  8. **Zona de cierre** con trama roja y rótulo "■ Zona de cierre · N sin servicio". El encuadre automático tiene en cuenta el panel derecho (padding del mapa) y la centra en el área visible.
+- **Ajustes pedidos en la aprobación:**
+  - **Nombres de sector** (`9f413d0`): el importador lee `[TAGS]` completo, con espacios y con o sin comillas. Si vienen sin comillas, el informe previo lo avisa (`ETIQUETAS_CON_ESPACIOS`, advertencia con ejemplos de línea). Hay pruebas, y v9 ya muestra "San Jose", "Bella Vista", "20 de Julio" y "Zona Comercial".
+  - **■ a zoom bajo:** no se oculta. Se reduce por zoom con `TAMANO_ESTADO` (0,30 en z10 → 1,0 en z18) y lleva halo del color del fondo, en todas las capas de estado.
+- **Datos (revisión `0017_cartografia_red`, reversible):**
+  - tipo, estado inicial y consigna de válvula, y `nodos.etiqueta`;
+  - `caudales_tuberia` con RLS, escrita por cada simulación que reescribe la ventana, y cambio de `teselas_version`;
+  - teselas con `elemento`, `caudal_lps`, `velocidad_ms` y atributos de válvula;
+  - las redes ya importadas completan sus atributos en la próxima simulación.
+- **Capas existentes con el lenguaje nuevo** (`830216f`): confianza N0–N3, hallazgos, calibración y cierre usan `TAMANO_ESTADO` y `HALO_SIMBOLO`. Visitas ya cumplía (puntos neutros numerados). Se retiró `iconGenerator.ts`.
+- **`DESIGN.md` ampliado** (`e793d0c`): elevación y orden de capas, estados (carga, vacío, error, éxito y advertencia), movimiento de cámara y flujo, paleta de gráficas, catálogo de componentes y la sección "Cartografía de la red".
+- **Accesibilidad** (`def87bc`): axe WCAG 2.1 A/AA **sin violaciones** en `/mapa` (con la leyenda desplegada), `/watermain` (con resultado), `/calibracion`, `/auditoria` y `/visitas`. Se corrigieron cuatro casos que venían de antes y estaban en esas pantallas:
+  - nombre accesible del selector de red y de la cuenta (2.5.3);
+  - tabla con desplazamiento de `/watermain` sin acceso por teclado;
+  - `aria-label` en el reloj;
+  - lectura de cursor y zoom a 4,05:1 en el peor caso (ahora 5,05:1).
+
+  La atribución del mapa pasó de 11 a 12 px. Quedan "por revisar a mano" los textos sobre paneles encima del canvas: calculados con los tokens, el peor es 5,05:1.
+- **Medición con v9 (D-F11-5):** Chromium headless **sin GPU** (SwiftShader), build de producción.
+  - **Memoria (E2E 19a, CDP `JSHeapUsedSize` tras recolectar basura):** 19,8 → 21,1 → 21,5 → 21,3 → 21,9 → 21,4 MB en 30 ciclos de zoom y desplazamiento. Se estabiliza; el flujo no duplica fuentes. Antes (F13) y con el mismo método, 18,8 → 20,1…20,9 MB: lo nuevo cuesta de 1,4 a 3 MB.
+  - **fps:** con la animación, 15–17 fps de rAF en headless, con JS por cuadro de 4,2 ms de mediana y 6 ms en el p95 (el cuello de botella es el dibujo por software). El vigilante pasa a flechas en unos segundos (E2E 19b: `flechas-equipo-lento`). Con movimiento reducido, 60 fps. **Los ≥ 60 fps con GPU no se pueden verificar aquí:** queda para el PC del usuario (en la consola, `document.documentElement.dataset.aqFlujo` debe decir `animado` tras un minuto de uso). Si no lo cumple, la alternativa aprobada es dejar las flechas fijas para todos.
+- **Verificación (local):**
+  - **pytest:** 1033 passed, 71 skipped, 3 failed, 5 errors en la corrida completa.
+    - Con el corpus descargado después, sus 198 pruebas pasan, así que solo quedan omitidas las 8 de S3 y Azure reales, como en F13.
+    - Los 3 fallos son las pruebas de restauración con `pg_dump`: el contenedor trae el cliente 16 y el servidor es el 18, y no se pudo instalar el cliente 18 aquí. Las cubre el CI.
+    - Los 5 errores son `test_f27_aval` y `test_f27b_usuarios`, que no pueden limpiar una revocación de aval (inmutable por diseño) que dejó la E2E de F27b en la misma base. **Pasan en una base nueva migrada con Alembic.**
+    - Las pruebas nuevas de F24a: `tests/test_f24a_cartografia.py` (17).
+  - ruff, ruff format, mypy (155 archivos) y pre-commit: OK.
+  - Frontend: tsc, `npm run lint`, Vitest 83/83 y `npm run build`: OK. Los 2 avisos de fuentes de la build ya estaban en F13.
+  - **E2E:** 28 passed, 1 failed y 1 skipped en la corrida completa final.
+    - El fallo es `firma.spec.ts`: su matrícula ficticia fija "ya está registrada en otro perfil" al repetirlo sobre la misma base. El omitido depende de él.
+    - Los dos pasaron con una cuenta nueva (8/8 en la repetición aislada de los que habían fallado).
+    - Los 4 E2E nuevos de F24a (19a memoria, 19b flujo o flechas, 19c leyenda ≤ 8 líneas y 19d atribución en `/mapa`, `/watermain`, `/visitas`, `/calibracion` y `/auditoria`) pasaron 3 de 3 veces seguidas.
+    - **Hallazgos al verificar, corregidos:**
+      - 19c fallaba de forma intermitente: el centro de la bbox de v9 cae en un hueco sin red, así que la prueba ahora va a un punto con red;
+      - la leyenda abría varias cadenas de reintento.
+    - Del entorno local, no del código:
+      - el sustituto local de Caddy quitaba el `Host` y no pasaba `/docs` a la API;
+      - pytest y la E2E no deben correr a la vez sobre la misma base.
+  - **`red_activa.inp`:** SHA-256 de las 5 redes igual antes y después.
+  - **Capturas** aprobadas en `docs/assets/capturas/f24a/` (antes y después, WebP, con texto alternativo).
+- **No verificado aquí (dicho explícitamente):**
+  - **60 fps del flujo con GPU real** (ver arriba);
+  - el mapa base real de CARTO: las capturas llevan fondo liso;
+  - Martin real (se usó el sustituto local con las mismas funciones `mvt_red_*`);
+  - Node 24 (aquí Node 22);
+  - `worker-ml`/PyTorch, y S3 y Azure reales.
+- **Pendiente de F24a (no se propuso o no se hizo; se suma a F24b o lo decide el usuario):**
+  - estilo de tubería por material, edad o estado cuando exista el dato;
+  - resaltado de rutas (aguas arriba y aguas abajo);
+  - transiciones de cámara más allá del encuadre (vuelo al activo desde las listas);
+  - densidad de válvulas de cierre en la red sintética a partir de z17;
+  - `/watermain` aún carga el GeoJSON completo de tuberías hasta z13 (F27b), y conviene llevarlo a teselas;
+  - las E2E de F27 (`firma`, `usuarios`) no se pueden repetir sobre la misma base.
 
 ### F13 — 6-dic-2026 — `fase/F13-organizaciones-rls` — `3f4992d`
 - **Hecho (desde `a199bcc` de `fase/F27b-correcciones-verificacion`, sin otras ramas; un commit por bloque):**
