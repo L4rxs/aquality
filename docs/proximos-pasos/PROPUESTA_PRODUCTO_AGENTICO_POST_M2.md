@@ -3110,3 +3110,370 @@ Reglas para Codex y agentes:
 - Imagina Colombia: https://www.imaginacolombia.com/dominios
 
 Los precios cambian y pueden variar por extensión, impuestos, promociones, tipo de cambio y renovación. Consultar el precio final en el momento de compra.
+
+
+---
+
+# 42. Auditoría técnica y de producto del repositorio — corte 8-dic-2026
+
+## 42.1. Alcance, método y límites de esta auditoría
+
+**Repositorio:** `L4rxs/aquality`  
+**Rama examinada:** `fase/F24b-modulos-animaciones`  
+**Commit examinado:** `a04ac50815f53d20714baa3f97d05f7dcdebc8d9`  
+**PR asociado:** #13, abierto y en borrador, hacia `main`.  
+**Fecha de corte:** 8 de diciembre de 2026.
+
+Se examinó el árbol completo del repositorio (1.459 archivos versionados en el árbol de esta revisión), se clasificaron sus principales áreas y se inspeccionaron archivos representativos de producto, arquitectura, infraestructura, frontend, landing, seguridad, pruebas, migraciones, CI y Plan Maestro. Se contrastaron además el estado del PR y los trabajos de CI disponibles en GitHub.
+
+**Importante:** esto es una auditoría remota estática y documental con inspección dirigida de rutas críticas. No equivale a ejecutar el repositorio completo en un entorno limpio, revisar línea por línea los 1.459 archivos, probar contra una base real ni hacer una auditoría de penetración. No se modificó código ni se ejecutaron pruebas localmente. Las conclusiones se clasifican por evidencia y deben actualizarse cuando termine el CI de este commit y se realice la verificación en el PC/servidor.
+
+Distribución del árbol observado:
+
+| Área | Archivos |
+|---|---:|
+| Frontend completo | 440 |
+| Backend `src/` | 139 |
+| Pruebas `tests/` | 86 |
+| Documentación `docs/` | 380 |
+| Migraciones `alembic/` | 21 |
+| Skills y reglas de agentes `.agents/` | 252 |
+| Resto (configuración, infraestructura, modelos y otros) | 161 |
+| **Total** | **1.459** |
+
+Los conteos son archivos versionados, no líneas de código, pruebas ejecutadas ni funcionalidades terminadas.
+
+## 42.2. Resumen ejecutivo: qué existe realmente en el repositorio
+
+El repositorio ya contiene una base de producto sustancial, no un prototipo vacío:
+
+- Backend Python/FastAPI, servicios de dominio, routers, tareas Celery y motor hidráulico EPANET/WNTR.
+- Frontend de aplicación en Next.js 16 + React 19, con rutas de módulos, autenticación, componentes de mapa y pruebas Vitest.
+- Una segunda aplicación separada de landing en React + Vite.
+- PostgreSQL 18 + PostGIS 3.6, migraciones Alembic, Redis/Valkey, Martin, Caddy y workers.
+- Compose de desarrollo y producción, Dockerfiles, scripts de respaldo/restauración y CI con pruebas, seguridad y smoke tests.
+- Corpus y pruebas de importación EPANET, pruebas de seguridad de rutas y módulos funcionales documentados.
+- ADR de arquitectura, Plan Maestro, PRODUCT.md, DESIGN.md y una biblioteca amplia de instrucciones/skills para agentes.
+
+**Conclusión:** el principal trabajo no consiste en empezar Aquality 1.0 desde cero. Consiste en cerrar brechas de validación, coherencia comercial, publicación, evidencia con datos reales y gobernanza del roadmap. La existencia de código o pantallas no demuestra por sí sola que cada función esté lista para producción o que tenga validación de campo.
+
+## 42.3. Matriz de estado observada
+
+Estados utilizados:
+
+- **Existe en repositorio:** se encontró código, configuración o documentación que respalda la capacidad.
+- **Parcial / requiere verificación:** hay implementación o pruebas, pero falta evidencia de extremo a extremo, validación operativa o aceptación.
+- **Pendiente / no demostrado:** no se encontró evidencia suficiente para afirmar que está terminado.
+- **Bloqueante de publicación:** no debe presentarse al mercado como capacidad disponible hasta corregirse.
+
+| Capacidad | Evidencia encontrada | Estado de auditoría | Siguiente acción |
+|---|---|---|---|
+| API y servicios hidráulicos | `src/api`, `src/epanet`, `src/core`, routers, servicios y tasks | Existe en repositorio | Confirmar CI y pruebas completas |
+| Aplicación de operación | `frontend/aquality-web`, Next.js, rutas de overview, mapa, auditoría, campo, calibración, etc. | Existe en repositorio | Validar flujos E2E y aceptación de UX |
+| Landing comercial | `frontend/aquality-landing`, React/Vite, secciones de marketing | Existe, pero es borrador no publicable | Corregir afirmaciones, CTA, navegación e integración |
+| Motor EPANET/WNTR | `src/epanet`, importación, simulación, corpus | Existe; cobertura amplia documentada | Confirmar resultados y licencias del corpus |
+| Multi-organización y RLS | ADR 0016, pruebas F13, rutas y aislamiento descritos | Implementación documentada | Repetir pruebas de aislamiento con CI y despliegue |
+| Autenticación y roles | `tests/test_f02_seguridad_acceso.py`, roles, cookies y rutas públicas definidas | Implementación documentada | Revisión de seguridad y pruebas integrales |
+| Auditoría normativa y firma | `PRODUCT.md`, F27, servicios, reglas y pruebas | Existe con asuntos profesionales pendientes | Validar texto normativo y reglas con ingeniero competente |
+| Telemetría real | PRODUCT.md indica que aún no existe telemetría real | Pendiente | Conseguir datos autorizados y ejecutar F17 |
+| Calibración aprobada con campaña real | PRODUCT.md indica que aún no hay calibración aprobada con campaña de campo | Pendiente | Campaña de medición, calibración y aprobación |
+| Predicción y anomalías IA | N-HiTS/STUMPY condicionados a telemetría real | Parcial / sin evidencia real suficiente | No vender precisión predictiva hasta validarla |
+| SCADA real | F18 condicional | Pendiente | No prometer integración física hasta construir y probar con operador |
+| Telecontrol físico | PRODUCT.md dice que hoy es registro de órdenes, no actuación física | No implementado como control físico | Mantener lenguaje de simulación/registro; no afirmar control remoto real |
+| Aquality Territorio / GovTech | Propuesta de producto y modelo de dominio en este documento; no se evidencia un módulo completo equivalente en el árbol inspeccionado | Propuesta, no producto terminado | Construir MVP territorial después de validar Utility y un adoptante |
+| Instalador/on-prem para operador | Compose de producción y dos modos documentados; F20 sigue pendiente en Plan Maestro | Parcial / pendiente de aceptación operativa | Ejecutar F20, instalación limpia y soporte |
+| Nube AWS/Azure multi-cliente | Arquitectura portable documentada; F21a/F21b pendientes | Parcial / no validado comercial-operativamente | Seleccionar proveedor y validar despliegue, costos y recuperación |
+| Landing y dominio públicos | No se encontró despliegue público conectado a dominio en la configuración examinada | Pendiente | Completar sección 41 y gates de publicación |
+| Agente autónomo Aquality 1.0 | Se describe en esta propuesta, pero no se encontró una implementación integral de orquestador y catálogo de herramientas equivalente a F28 en el árbol inspeccionado | Propuesta de roadmap | Construir por herramientas tipadas, permisos, trazas y evaluación; no anunciarlo como existente |
+
+La matriz separa deliberadamente código, validación técnica, datos de campo y disponibilidad comercial. No se debe cambiar un estado a “hecho” solo porque existe una pantalla, una ruta API o un documento de diseño.
+
+## 42.4. Hallazgos P0: corregir antes de publicar la web o anunciar Aquality 1.0
+
+### P0.1 — Landing con prueba social no demostrada
+
+Archivo: `frontend/aquality-landing/src/components/sections/SocialProofSection.tsx`.
+
+La sección presenta nueve empresas/operadores con el texto **“Confían en Aquality Platform”**. En el código inspeccionado no se encontró evidencia de que sean clientes, usuarios, aliados o entidades que hayan autorizado el uso de sus marcas.
+
+**Acción obligatoria:** retirar esa sección o sustituirla por “Sectores que atendemos” / “Diseñado para operadores y entidades territoriales”, sin logos ni insinuación de relación comercial. Solo reincorporar logos con autorización y relación verificable. No utilizar favicons de terceros como si fueran avales.
+
+### P0.2 — Formulario comercial no envía datos
+
+Archivo: `frontend/aquality-landing/src/components/sections/CTASection.tsx`.
+
+El formulario ejecuta `preventDefault()`, no envía la solicitud a una API, no muestra confirmación real y no registra el contacto. La página invita a “Solicitar acceso prioritario” y habla de una lista de espera, pero no existe evidencia de un flujo funcional.
+
+**Acción obligatoria:** conectar a CRM/API con validación, consentimiento/aviso de privacidad, protección anti-spam y confirmación de envío; o reemplazar temporalmente el formulario por un enlace funcional de correo o agenda. No mostrar lista de espera ni cupos limitados si no existen.
+
+### P0.3 — Navegación y demo llevan a destinos incorrectos
+
+Archivo: `frontend/aquality-landing/src/components/layout/Navbar.tsx` y `HeroSection.tsx`.
+
+Varios enlaces del menú usan `href="#"`. El botón “Ver Demo” apunta a `https://qatium.app`, que es un producto de un tercero, no una demostración de Aquality.
+
+**Acción obligatoria:** reemplazar enlaces vacíos por rutas reales y crear una demo controlada de Aquality. Eliminar el enlace externo a Qatium como CTA de demo. No dar a entender que la demo de otro proveedor es la plataforma propia.
+
+### P0.4 — Afirmaciones de IA y métricas sin evidencia
+
+Archivo: `frontend/aquality-landing/src/components/sections/AISection.tsx`.
+
+La landing afirma que el producto está entrenado con datos históricos y publica “95%” de precisión y detección en “< 1hr”. El gráfico usa valores aleatorios con `Math.random()`. Esto contradice `PRODUCT.md`, que indica que STUMPY/N-HiTS solo se habilitan con telemetría real y que aún no hay telemetría real ni calibración aprobada con campaña de campo.
+
+**Acción obligatoria:** retirar el 95%, el tiempo de detección y cualquier afirmación de predicción validada hasta contar con protocolo, dataset autorizado, conjunto de prueba separado, métrica reproducible, baseline, período y aprobación técnica. Si se conserva un mockup, etiquetarlo explícitamente como “visualización ilustrativa con datos sintéticos”.
+
+### P0.5 — Capacidades de marketing contradicen las restricciones del producto
+
+Archivos: `frontend/aquality-landing/src/components/sections/FeatureGridSection.tsx`, `HeroSection.tsx`, `PRODUCT.md`.
+
+La landing afirma o sugiere:
+- “opera válvulas y bombas de forma remota”;
+- “identifica instantáneamente a los clientes afectados”;
+- reportes SSPD “listos para presentar”;
+- IA de predicción y detección con precisión alta;
+- “sin sensores, sin SCADA” como si eso bastara para habilitar predicción operacional.
+
+PRODUCT.md establece que telecontrol es un registro de órdenes con simulación previa, no actuación física; que los resultados de IA dependen de telemetría real; y que las funciones normativas deben revisarse profesionalmente.
+
+**Acción obligatoria:** reescribir cada afirmación para describir exactamente la capacidad disponible. Distinguir simulación de actuación física, reporte interno de reporte regulatorio validado, anomalía de simulación de fuga confirmada y estimación de resultado medido.
+
+### P0.6 — La landing no está conectada al despliegue de producción ni al CI principal
+
+La landing tiene proyecto propio en `frontend/aquality-landing`, con Vite y scripts propios. El Compose de producción y Caddy examinados publican la aplicación Next.js `frontend-hub` en la raíz del dominio. El workflow CI ejecuta lint, Vitest y build de `frontend/aquality-web`; no se encontró un job equivalente de build/lint para `frontend/aquality-landing`, ni un job de publicación de la landing.
+
+**Acción obligatoria:** decidir si la landing se migra a Next.js, se despliega como servicio estático independiente o se sirve detrás de Caddy. Añadir build, lint, pruebas y despliegue de la landing a CI/CD. No asumir que existe una web pública solo porque hay componentes de landing en el repositorio.
+
+### P0.7 — Metadatos y lenguaje de la landing incompletos
+
+Archivo: `frontend/aquality-landing/index.html`.
+
+El documento HTML declara `lang="en"` y el título “Aquality Platform”, mientras el contenido es español. No se observó en el archivo inspeccionado una estrategia completa de metadatos, canonical, Open Graph y sitemap.
+
+**Acción obligatoria:** configurar idioma correcto, títulos/descripciones por página, favicon final, Open Graph, canonical, sitemap y robots. Evitar indexar la aplicación privada y staging.
+
+## 42.5. Hallazgos P1: arquitectura, publicación y gobierno
+
+### P1.1 — Dos frontends sin decisión de producto/operación consolidada
+
+Hay dos proyectos:
+- `frontend/aquality-web`: aplicación operativa Next.js 16.
+- `frontend/aquality-landing`: web de marketing React/Vite.
+
+La duplicación no es necesariamente incorrecta, pero hoy no hay evidencia de una estrategia completa de publicación, routing, diseño compartido, releases y pruebas coordinadas.
+
+**Decisión requerida:** seleccionar arquitectura oficial de la presencia web. Preferencia: web pública y aplicación separadas, con una sola identidad visual y componentes/tokens compartidos donde aporte valor. Definir dominios y rutas reales antes de configurar DNS.
+
+### P1.2 — La arquitectura actual usa un solo origen
+
+El `Caddyfile` examinado enruta:
+- `/api/*` y `/health` a FastAPI;
+- `/tiles/*` a Martin con `forward_auth`;
+- `/` al frontend Next.js.
+
+La configuración actual documenta un solo `DOMAIN` y un origen compartido. La propuesta de sección 41 plantea `www`, `app`, `api`, etc. como arquitectura objetivo. No son todavía la configuración implementada.
+
+**Acción requerida:** decidir entre:
+1. mismo dominio con landing en raíz y aplicación en `/app` (requiere ajustar routing y evitar colisiones), o
+2. subdominios separados, por ejemplo `www` y `app`, con API detrás de un origen definido.
+
+La opción de subdominios exige revisar cookies de sesión, SameSite/Secure, CORS, CSRF, callbacks OAuth, URLs públicas de QR, enlaces de visita y origen de teselas. No cambiar DNS hasta que esta matriz esté probada.
+
+### P1.3 — Identidad Aquality está distribuida en identificadores técnicos
+
+Se encontraron referencias de marca/nombre en:
+- `pyproject.toml` (`name = "aquality"` y descripción);
+- `frontend/aquality-web/package.json` (`aquality-web`);
+- `frontend/aquality-landing/package.json` (`aquality-landing`);
+- `docker-compose.yml`, `docker-compose.prod.yml`, imágenes y nombre de proyecto;
+- `.env.example` (base de datos, bucket, registry y URL);
+- `Caddyfile`, `Dockerfile.prod`, labels y comentarios;
+- `PRODUCT.md`, `README.md`, assets y componente `AqualityLogo`;
+- eventos y claves frontend como `aq-unauthorized` y `aq-theme`.
+
+**Conclusión sobre Aquarity:** el cambio de marca es viable, pero no debe hacerse con reemplazo global ciego. Separar:
+- identidad visible (logo, textos, metadata, correos, dominio);
+- nombres de paquetes e imágenes;
+- nombres persistentes (bases, buckets, volúmenes, redes, etiquetas, rutas);
+- nombres de eventos y contratos API;
+- historial Git y repositorio.
+
+Mantener nombres persistentes antiguos puede ser la opción segura para instalaciones ya desplegadas. ADR 0008 documenta que los volúmenes de producción con prefijo `aquality_` no se migran a `aq_`. Cualquier renombre debe tener plan de compatibilidad, migración, respaldo y rollback. La identidad comercial no debe obligar a cambiar IDs internos que no ve el cliente.
+
+**Acción requerida:** antes de elegir dominio, ejecutar un inventario automatizado de todas las apariciones en el árbol, variables, workflows, imágenes, infraestructura y documentación. Preparar un mapa de sustitución y pruebas. No reescribir el historial Git salvo decisión explícita.
+
+### P1.4 — README contiene badges estáticos que no son evidencia del CI actual
+
+El README muestra badges de “7 trabajos en verde” y “1.015 pruebas”. Son imágenes/badges estáticos escritos en Markdown; no constituyen por sí solos un reporte dinámico ni prueban el estado del commit actual.
+
+**Acción requerida:** sustituir por badges enlazados a workflows reales o mostrar estado del último workflow con una fuente automática. Publicar número de tests únicamente desde el resultado de ejecución correspondiente, indicando skips cuando proceda.
+
+### P1.5 — Documentación de la landing sigue siendo plantilla
+
+`frontend/aquality-landing/README.md` conserva el texto por defecto de Vite/React. No describe cómo instalar, probar, compilar, configurar ni publicar la landing.
+
+**Acción requerida:** crear README operativo con Node requerido, comandos, variables, pruebas, build, hosting, rutas, analítica y rollback.
+
+### P1.6 — Plan Maestro y propuesta de producto necesitan una decisión de precedencia
+
+`AGENTS.md` y `PLAN_MAESTRO.md` ordenan a los agentes seguir el Plan Maestro como fuente de verdad y tomar la primera fase pendiente. El Plan Maestro sigue titulado “post-piloto” y conserva M2 como puerta de integración; la propuesta de este documento define una visión de producto casi 1.0 antes de piloto, además de Utility/Territorio/Ingeniería y el agente.
+
+**Acción requerida:** no permitir que los agentes ejecuten simultáneamente dos roadmaps contradictorios. Después de la auditoría, el usuario debe aprobar cuál documento gobierna. Hasta entonces, esta propuesta es estrategia y especificación, no autorización para marcar fases hechas ni fusionar PR.
+
+## 42.6. Estado del PR y CI en el momento de la auditoría
+
+PR #13:
+- Estado: abierto, **draft**.
+- Rama: `fase/F24b-modulos-animaciones`.
+- Destino: `main`.
+- 49 commits, 481 archivos modificados, 19.759 adiciones y 4.045 eliminaciones en el momento de la consulta.
+- No fusionado; el Plan Maestro exige aprobación del usuario para M2.
+
+Workflow observado para el commit de corte `a04ac508...`:
+- Frontend Tests (TypeScript/React): **success**.
+- Calidad (pre-commit): **success**.
+- Security Scanning (gitleaks y Trivy): **success**.
+- Backend Tests (Redis): **in_progress**.
+- Backend Tests (Valkey): **in_progress**.
+- E2E (Playwright, axe AA y regresión visual): **in_progress**.
+- Producción (imágenes, Compose, smoke y backup/restore): **in_progress**.
+
+Los pasos iniciales de base de datos y Alembic, inicialización y preparación del worker habían terminado correctamente en los trabajos backend; el job E2E había inicializado plataforma y telemetría de prueba; el job de producción aún estaba construyendo imágenes. **No se debe declarar CI verde ni F24b terminada con estos estados.** Consultar de nuevo el workflow antes de tomar decisiones.
+
+En un workflow anterior de esta rama hubo fallos en backend Redis/Valkey y E2E, según el registro de ejecución ya revisado. La causa raíz no se da por conocida hasta inspeccionar los logs del job fallido.
+
+Enlaces de evidencia:
+- PR: https://github.com/L4rxs/aquality/pull/13
+- Workflow del commit auditado: https://github.com/L4rxs/aquality/actions/runs/48132896559
+- Workflow anterior: https://github.com/L4rxs/aquality/actions/runs/48132456600
+
+## 42.7. Riesgos técnicos que requieren pruebas, no solo lectura documental
+
+| Riesgo | Por qué importa | Prueba necesaria |
+|---|---|---|
+| Aislamiento multi-tenant | Exposición cruzada de redes, activos, archivos o teselas | Tests negativos entre organizaciones para API, SQL/RLS, Celery, Martin y almacén |
+| Sesiones y dominios | Un cambio a subdominios puede romper cookies, CORS o CSRF | E2E con dominio real de staging y cookies seguras |
+| Firma y verificación | Dictámenes tienen responsabilidad profesional y evidencia inmutable | Firma, revocación, QR, hash, permisos y auditoría de extremo a extremo |
+| Modelos hidráulicos | Modelo importado no necesariamente representa la red física | Comparación con mediciones autorizadas, topología y aprobación de ingeniero |
+| CRS / georreferenciación | Datos MAGNA-SIRGAS pueden dañarse si solo se asigna CRS en lugar de reproyectar | Corpus por EPSG, control de coordenadas y puntos de referencia conocidos |
+| Respaldo y restauración | La instalación debe recuperarse sin pérdida silenciosa | Restauración limpia y en sitio, hashes, conteos y smoke tests |
+| Dependencias y supply chain | Versiones nuevas de Python/Node/Postgres requieren compatibilidad | Lockfiles, hashes, escáneres, SBOM y rebuild reproducible |
+| Carga y workers | Simulaciones y auditorías pueden consumir memoria y bloquear colas | Prueba concurrente con redes grandes, límites, colas y recuperación |
+| Licencias de datasets | Algunas redes del corpus no tienen licencia de datos verificada | Matriz de redistribución y exclusión de material no autorizado de demos |
+| Claims comerciales | Prometer capacidades no validadas crea riesgo contractual y reputacional | Matriz claim → función → prueba → evidencia → aprobación |
+
+## 42.8. Backlog de convergencia derivado de la auditoría
+
+Prioridades:
+
+### P0 — Antes de web pública, piloto externo o anuncio de disponibilidad
+
+1. Desactivar la sección de logos/prueba social no autorizada de la landing.
+2. Corregir CTA: enviar realmente, con privacidad y anti-spam, o retirarlo.
+3. Corregir navegación y eliminar la demo enlazada a Qatium.
+4. Retirar métricas predictivas 95% y <1 h no demostradas.
+5. Reescribir afirmaciones de telecontrol, IA, fugas y reportes regulatorios.
+6. Marcar mockups y gráficos sintéticos como ilustrativos.
+7. Elegir y conectar landing con el despliegue de producción.
+8. Añadir build/lint/tests de landing al CI.
+9. Corregir idioma y metadatos SEO.
+10. Cerrar el CI de F24b, inspeccionar fallos y ejecutar verificación local/PC exigida por el Plan Maestro.
+11. Resolver las reglas RAS que el Plan Maestro deja pendientes de revisión profesional antes de usar dictámenes como producto comercial.
+12. Obtener al menos un conjunto de datos reales autorizados y planificar F17 antes de vender predicción o calibración validada.
+
+### P1 — Antes de escalar a clientes y entidades públicas
+
+13. Consolidar arquitectura web pública + aplicación + API y sus dominios.
+14. Completar F20 (instalación on-prem) con instalación limpia, actualización, soporte y rollback.
+15. Completar F22 (protección de datos, accesibilidad y regulación) con revisión legal/técnica.
+16. Completar F23 (observabilidad, seguridad de dependencias, carga y documentación).
+17. Probar multi-tenant de extremo a extremo en un entorno desplegado.
+18. Definir y ejecutar estrategia de migración de marca Aquality/Aquarity antes de compra de dominio.
+19. Crear README real y pipeline de despliegue para landing.
+20. Sustituir badges estáticos por estado CI automático y métricas de tests reales.
+21. Validar costos reales de infraestructura con carga representativa y preparar SLA/soporte.
+
+### P2 — Después de demostrar adopción de Utility
+
+22. Construir Territorio como módulo basado en un adoptante regional y un caso de uso real.
+23. Construir el agente por herramientas tipadas, permisos, trazas y evaluación; no como chatbot superficial.
+24. Avanzar SCADA, telemetría y analítica avanzada solo con operador, protocolos, datos y casos de uso confirmados.
+25. Expandir a PTAR, alcantarillado y drenaje únicamente con modelos y pruebas específicas de esos dominios.
+
+## 42.9. Criterio de aceptación de la auditoría completa
+
+Esta revisión no se considera auditoría técnica final hasta completar:
+
+- [ ] Descargar/checkout del commit exacto en entorno aislado.
+- [ ] Ejecutar todos los jobs del CI y conservar logs/artifacts.
+- [ ] Ejecutar suite backend con Redis y Valkey y explicar cualquier diferencia.
+- [ ] Ejecutar E2E dos veces seguidas, axe AA y regresión visual.
+- [ ] Construir y probar landing de manera independiente.
+- [ ] Ejecutar compose de producción desde entorno limpio.
+- [ ] Completar backup, restauración limpia y restauración en sitio.
+- [ ] Ejecutar escaneo de secretos, dependencias, imágenes y configuración.
+- [ ] Revisar todos los endpoints y roles, incluidos WebSockets si existen.
+- [ ] Revisar RLS y accesos indirectos a través de workers, Martin y almacenamiento.
+- [ ] Revisar migraciones Alembic y compatibilidad de actualización desde instalación anterior.
+- [ ] Ejecutar corpus EPANET completo y registrar redes/licencias.
+- [ ] Hacer prueba de carga y recuperación de workers.
+- [ ] Verificar en PC/servidor con capturas y datos autorizados.
+- [ ] Entregar inventario automatizado de todas las referencias de marca para Aquality → Aquarity.
+- [ ] Registrar defectos con severidad, evidencia, responsable y criterio de cierre.
+
+## 42.10. Diagrama de decisión: de repositorio a producto publicable
+
+~~~mermaid
+flowchart TD
+    REPO[Repositorio y rama exacta] --> STATIC[Auditoría estática y documental]
+    STATIC --> MATRIX[Matriz: existe / parcial / pendiente / bloqueante]
+    MATRIX --> FIXP0[Corregir P0: landing, claims, CI, seguridad]
+    FIXP0 --> CI[CI completo y repetible]
+    CI --> DEPLOY[Compose de producción limpio]
+    DEPLOY --> RESTORE[Backup, restore y rollback]
+    RESTORE --> DATA[Datos reales autorizados y validación de ingeniería]
+    DATA --> GATE{¿Cumple gates técnicos y de producto?}
+    GATE -- No --> BACKLOG[Backlog priorizado con evidencia]
+    BACKLOG --> FIXP0
+    GATE -- Sí --> BRAND[Decisión final de marca y dominio]
+    BRAND --> WEB[Web pública + plataforma publicada]
+    WEB --> PILOT[Piloto externo con alcance y soporte]
+    PILOT --> CONTRACT[Conversión a contrato y renovación]
+~~~
+
+## 42.11. Instrucción para Codex y agentes de IA
+
+Antes de implementar una tarea derivada de esta propuesta:
+
+1. Leer `AGENTS.md`, `docs/proximos-pasos/PLAN_MAESTRO.md`, `PRODUCT.md`, `DESIGN.md` y ADR relacionadas.
+2. Inspeccionar el código existente y sus tests antes de crear archivos o duplicar módulos.
+3. Clasificar la tarea como corrección, refactor, integración, nueva capacidad o documentación.
+4. Identificar qué evidencia demuestra el estado actual.
+5. No inferir que un módulo está terminado por el nombre de una ruta, componente o archivo.
+6. No cambiar datos persistentes, nombres de volúmenes, esquema, contratos API ni DNS con reemplazos globales.
+7. Para cada cambio, añadir pruebas y actualizar documentación que quedó obsoleta.
+8. Ejecutar el subconjunto de pruebas relevante y el CI completo antes de solicitar aceptación.
+9. No marcar fases del Plan Maestro como hechas sin cumplir sus criterios de aceptación y aprobación humana.
+10. Reportar con claridad qué se ejecutó, qué no pudo ejecutarse y qué queda sin verificar.
+
+**Regla central:** el roadmap se deriva de evidencia del repositorio y de validación con usuarios/datos reales. El código existente se reutiliza cuando cumple los criterios; se corrige cuando falla; se reemplaza solo con justificación técnica. No reconstruir por preferencia estética ni anunciar capacidades que todavía no están demostradas.
+
+---
+
+# 43. Orden de trabajo recomendado después de la auditoría
+
+La auditoría cambia el orden de ejecución. No conviene empezar comprando dominios ni construir más módulos de IA/Territorio mientras el producto público y las afirmaciones comerciales no reflejen la capacidad real.
+
+Orden recomendado:
+
+1. **Cerrar la evidencia del commit actual:** terminar CI y registrar causas raíz de los fallos; completar la verificación local exigida para M2.
+2. **Congelar claims comerciales:** retirar logos, métricas y funciones no demostradas de la landing; corregir el formulario y la navegación.
+3. **Decidir la arquitectura de publicación:** elegir landing, app, API, dominios, cookies, correo y despliegue.
+4. **Decidir marca:** verificar Aquality/Aquarity, antecedentes de marca y dominios; luego ejecutar la migración controlada si el usuario confirma el nombre.
+5. **Completar gates operativos:** F20, F22, F23, backup/restore, aislamiento multi-tenant y seguridad.
+6. **Validar con un operador:** obtener datos autorizados, ejecutar F17, documentar límites y construir un caso de uso medible.
+7. **Publicar Aquality/Aquarity 1.0:** solo cuando web, app, seguridad, soporte y contenido sean coherentes.
+8. **Ejecutar piloto externo:** con producto funcional, alcance contractual y soporte definidos.
+9. **Convertir el piloto en contrato recurrente:** medir adopción, tiempo ahorrado, calidad de decisiones, retención y margen.
+10. **Expandir Territorio y agente:** priorizar con evidencia de demanda y capacidad de entrega.
+
+Este orden no cambia automáticamente los estados de `PLAN_MAESTRO.md`; requiere la decisión del usuario sobre cómo reconciliar el plan histórico, M2 y esta propuesta post-M2.
