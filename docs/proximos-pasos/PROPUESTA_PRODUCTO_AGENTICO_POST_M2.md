@@ -2366,3 +2366,365 @@ El trabajo derivado de este documento debe producir:
 La decisión de construir una capacidad debe rastrearse desde el problema del comprador hasta el módulo, la herramienta del agente, los datos necesarios, las pruebas y el indicador de valor.
 
 **Prioridad: construir y vender una plataforma vertical de agua y saneamiento que funcione de extremo a extremo. El mapa comercial debe orientar qué se construye; el producto no debe obligar al mercado a adaptarse a funcionalidades que nadie ha pedido.**
+
+
+---
+
+# 36. Estrategia de convocatorias, financiación no dilutiva y aceleración
+
+## 36.1. Objetivo
+
+Aquality debe mantener una cartera permanente de convocatorias, aceleradoras, fondos de innovación, alianzas de investigación, retos de innovación pública y créditos tecnológicos. Estas oportunidades deben acelerar el producto, I+D+i, pilotos con prestadores y entidades territoriales, acceso a mercado y expansión WaterTech/GovTech.
+
+**Fecha de referencia de esta revisión: 8 de diciembre de 2026.** La inclusión de un programa no significa que esté abierto hoy, que Aquality sea elegible ni que el apoyo sea dinero en efectivo. Cada edición tiene sus propios términos, beneficiarios, plazos, gastos elegibles, contrapartidas y obligaciones.
+
+La función de esta cartera es convertir los programas en objetivos de preparación. No se debe desviar el roadmap para perseguir convocatorias sin encaje.
+
+## 36.2. Clasificación de instrumentos
+
+~~~mermaid
+flowchart TD
+    O[Oportunidades de financiación y aceleración] --> C[Capital semilla y cofinanciación]
+    O --> A[Aceleración y acceso a mercado]
+    O --> R[I+D+i y consorcios]
+    O --> P[Pilotos y retos de innovación]
+    O --> T[Créditos cloud y soporte técnico]
+    O --> I[Financiación de infraestructura pública]
+    C --> FE[Fondo Emprender / iNNpulsa]
+    A --> AL[ALDEA / Apps.co / Imagine H2O]
+    R --> SGR[SGR CTeI / Horizon Europe]
+    P --> BID[BID Lab / CAF / retos GovTech]
+    T --> CL[Google Cloud / Microsoft for Startups]
+    I --> OXI[Obras por Impuestos / GCF / GEF]
+~~~
+
+| Instrumento | Beneficio posible | Acceso habitual |
+|---|---|---|
+| Capital semilla y cofinanciación | financiar actividades empresariales elegibles | empresa o beneficiario que cumple TDR |
+| Aceleración | mentoría, conexiones, validación y preparación comercial | postulación directa |
+| I+D+i | investigación, desarrollo y validación científica | alianza, consorcio y proyecto estructurado |
+| Pilotos | acceso a cliente, sitio de prueba y posible apoyo económico/técnico | entidad adoptante y socio tecnológico |
+| Créditos tecnológicos | nube, IA, datos y soporte de arquitectura | empresa elegible y verificación |
+| Financiación de infraestructura | proyectos públicos de agua donde Aquality puede ser proveedor | entidad pública, contribuyente, agencia acreditada o ejecutor |
+
+## 36.3. Programas de Colombia
+
+### A. Capital semilla, aceleración y emprendimiento digital
+
+| Programa | Encaje para Aquality | Objetivo concreto | Cautelas |
+|---|---|---|---|
+| Fondo Emprender — SENA | creación y puesta en marcha de empresa tecnológica | capital semilla condonable sujeto a metas y plan aprobado | verificar perfil de beneficiario, formación admitida, antigüedad, convocatoria, empleos y gastos. Un título universitario no garantiza elegibilidad |
+| ALDEA / ALDEA+ — iNNpulsa | startup innovadora que requiere acelerar y conectar con mercado | mentoría, diagnóstico, expertos, conexiones y escalamiento | confirmar nombre vigente, edición, etapa, ventas y si existe convocatoria abierta. No asumir que ALDEA+ es una ventanilla permanente |
+| Emprendimiento Digital — MinTIC / MinCIT / iNNpulsa | empresa con producto digital y potencial de escalamiento | acompañamiento, fortalecimiento comercial y recursos si la edición los contempla | verificar requisitos de constitución, ventas y validación. La edición Modelo de Negocio 2026 exigía producto validado y ventas mínimas; sus plazos publicados deben tratarse como históricos |
+| Apps.co — MinTIC | validación de modelo y fortalecimiento de negocio digital | formación, mentoría, acompañamiento y rutas de crecimiento | no es capital semilla ni subvención directa. MinTIC aclara que el programa no entrega financiación directa |
+| Centros ZASCA / Centros de Fortalecimiento Productivo — Tecnologías | apropiación tecnológica y productividad digital | asistencia técnica, capacidades empresariales y adopción tecnológica | no confundir con subvención libre para desarrollar software. Verificar territorio, cupos y perfil de MiPyme/unidad productiva |
+| Colombia Productiva / iNNpulsa — sofisticación e innovación | sofisticación de producto, productividad y mejora tecnológica | convocatorias de cofinanciación o asistencia técnica que admitan empresas de software | comprobar operador, vigencia, contrapartida, tamaño empresarial y gastos elegibles. No asumir que existe una convocatoria permanente bajo el nombre histórico |
+| ATENEA / Secretaría Distrital de Desarrollo Económico / Ruta Bogotá E | emprendimiento tecnológico, CTI y GovTech | programas distritales, retos y acompañamiento | elegibilidad territorial condicionada a Bogotá; confirmar domicilio, operación y población objetivo |
+| SGR CTeI — Minciencias | gemelos digitales, analítica hídrica, IA, resiliencia y capacidades territoriales | proyecto de I+D+i con universidad, empresa, entidad territorial y actores exigidos | no es subvención individual para una startup. Exige alianza, demanda territorial, madurez tecnológica, presupuesto y reglas SGR |
+
+Portales y fuentes:
+- Fondo Emprender: https://www.sena.edu.co/empleabilidad/fondo-emprender
+- Convocatorias iNNpulsa: https://convocatorias.innpulsacolombia.com/
+- Emprendimiento Digital MinTIC: https://www.mintic.gov.co/portal/715/w3-article-433759.html
+- Apps.co y preguntas frecuentes MinTIC: https://mintic.gov.co/portal/inicio/Atencion-y-Servicio-a-la-Ciudadania/Preguntas-frecuentes/
+- ZASCA Tecnologías, ejemplo de oferta territorial: https://convocatorias.innpulsacolombia.com/convocatoria/zasca-tecnologias-arauca-2026-inscribete-150-cupos-disponibles-6iydow
+- Minciencias: https://minciencias.gov.co/convocatorias
+- ATENEA: https://www.agenciaatenea.gov.co/
+- Bogotá, oportunidades de emprendimiento: https://bogota.gov.co/mi-ciudad/educacion/alcaldia-de-bogota-abre-millonaria-convocatoria-para-emprendedores
+
+### B. Instrumentos para proyectos territoriales
+
+| Instrumento | Encaje | Papel de Aquality | Límite |
+|---|---|---|---|
+| Obras por Impuestos — ART / sector agua | proyectos de agua y saneamiento en territorios elegibles | proveedor, consultor, integrador o ejecutor de componente digital aprobado | no es una subvención directa a Aquality; el contribuyente financia un proyecto elegible y se contrata según el mecanismo |
+| PDA y proyectos departamentales | catastro, diagnóstico, seguimiento de obra y fortalecimiento institucional | proveedor de software, ingeniería o implementación | depende de presupuesto, competencia, estructuración y contratación |
+| SGR inversión / CTeI | digitalización territorial, resiliencia hídrica e innovación | socio tecnológico de proyecto estructurado | financia proyectos aprobados, no una licencia comercial aislada |
+| Cooperación climática | resiliencia, adaptación, cuencas, sistemas rurales | proveedor o socio técnico de un proyecto | normalmente canalizado por entidades públicas, agencias o consorcios |
+
+Para Obras por Impuestos, identificar contribuyentes, estructuradores y entidades territoriales con proyectos elegibles. Ofrecer un componente presupuestable y medible —inventario georreferenciado, seguimiento de activos, evidencia de ejecución y transferencia as-built— dentro del proyecto. No asumir que el mecanismo financia el desarrollo general del SaaS.
+
+Fuentes:
+- ART, explicación del mecanismo: https://www.renovacionterritorio.gov.co/atencion-y-servicios-la-ciudadania/preguntas-y-respuestas-frecuentes
+- MinVivienda: https://minvivienda.gov.co/
+
+## 36.4. Programas y oportunidades internacionales
+
+| Programa | Encaje para Aquality | Vía de acceso | Cautelas |
+|---|---|---|---|
+| BID Lab / BID | agua segura, resiliencia de prestadores, innovación pública y tecnología para servicios | retos específicos, alianza con prestador/municipio/empresa social o socio implementador | no hay una subvención universal abierta a cualquier startup. Revisar objeto y beneficiarios de cada llamada |
+| CAF | seguridad hídrica, innovación pública, GovTech y transformación territorial | retos, innovación abierta y alianzas con gobiernos/proyectos | tratar como canal de asociación y proyectos, no como fondo permanente de libre postulación |
+| World Bank — GWSP | evidencia, conocimiento, fortalecimiento institucional y operaciones de agua | socio técnico, proveedor o participante en proyectos y operaciones de país | es una plataforma de conocimiento, asistencia y apoyo a operaciones; no una subvención genérica directa para startups |
+| Imagine H2O | encaje directo con WaterTech y comercialización de tecnología para agua | aceleradora, red de adoptantes, mentores, visibilidad y acceso a pilotos | abierta a startups globales según criterios publicados. Preparar producto, evidencia y disponibilidad para clientes del sector; verificar calendario de cohorte |
+| TNC / Fondos de Agua | datos, sostenibilidad de cuencas y seguridad hídrica | alianza con Fondos de Agua, autoridades ambientales y operadores | no es una aceleradora general de SaaS; proponer caso concreto de datos, monitoreo o gestión de cuenca |
+| Google.org Impact Challenge | IA para gobierno, ciencia, clima e impacto social según reto | postulación al reto temático correspondiente | elegibilidad variable; algunos retos favorecen entidades sin ánimo de lucro o consorcios. Separar Google.org de Google for Startups |
+| Google for Startups Cloud Program | nube, datos, IA y despliegue | solicitud de créditos y soporte cloud | sujeto a etapa y requisitos. Créditos no son efectivo ni pagan nómina o ventas |
+| Microsoft for Startups | Azure, IA, datos, arquitectura y acceso a recursos técnicos | postulación como empresa de software elegible | verificar constitución, propiedad del producto y límites. Los beneficios crecen según verificación y uso; no asumir monto máximo garantizado |
+| UNDP Accelerator Labs | retos de innovación pública, resiliencia y servicios | alianza con laboratorio, ciudad, agencia o convocatoria específica | no es una subvención abierta permanente para startups |
+| UN-Habitat | retos urbanos, servicios básicos, resiliencia y acceso a agua | alianza con ciudad, programa o convocatoria | requiere reto y programa activo; no asumir financiación directa |
+| Green Climate Fund (GCF) | resiliencia hídrica, adaptación y monitoreo climático | socio de proyectos presentados por entidades acreditadas | propuestas canalizadas mediante entidades acreditadas; no es capital semilla directo |
+| Global Environment Facility (GEF) | biodiversidad, aguas internacionales, clima y proyectos ambientales | socio técnico de agencia implementadora, gobierno u organización elegible | financia proyectos ambientales estructurados, no SaaS comercial directamente |
+| Horizon Europe | gemelos digitales, IA, agua, clima, infraestructura y resiliencia | socio tecnológico en consorcio internacional | Colombia puede participar en la mayoría de convocatorias y puede ser elegible a financiación bajo reglas aplicables; cada topic define consorcio, actividades y presupuesto |
+
+Fuentes:
+- BID convocatorias: https://www.iadb.org/es/como-trabajar-juntos/convocatorias
+- CAF: https://www.caf.com/
+- GWSP: https://www.worldbank.org/en/programs/global-water-security-sanitation-partnership
+- Imagine H2O: https://www.imagineh2o.org/accelerator/ y https://www.imagineh2o.org/apply/
+- TNC: https://www.nature.org/
+- Google.org: https://www.google.org/impact-challenges/
+- Google Cloud Startups: https://cloud.google.com/startup
+- Microsoft for Startups: https://www.microsoft.com/en-us/startups
+- Elegibilidad Microsoft: https://learn.microsoft.com/en-us/azure/signups/startup-help
+- UNDP Accelerator Labs: https://acceleratorlabs.undp.org/
+- UN-Habitat: https://unhabitat.org/
+- GCF entidades acreditadas: https://www.greenclimate.fund/partners/accredited-entities
+- GEF: https://www.thegef.org/
+- Horizon Europe y cooperación con América Latina: https://research-and-innovation.ec.europa.eu/strategy/strategy-research-and-innovation/europe-world/international-cooperation/regional-dialogues-and-international-organisations/latin-america-and-caribbean_en
+- Portal Funding & Tenders: https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/home
+
+## 36.5. Correcciones para evitar errores de elegibilidad
+
+1. Apps.co: acompañamiento y validación; no presentarlo como capital semilla.
+2. ZASCA: centros de fortalecimiento productivo y apropiación tecnológica; no asumir dinero libre para desarrollo de software.
+3. Obras por Impuestos: mecanismo para financiar proyectos territoriales; Aquality podría ser proveedor o socio implementador, no beneficiario automático.
+4. GWSP: plataforma de conocimiento, asistencia y apoyo a operaciones del Banco Mundial; no es una convocatoria genérica de subvenciones directas.
+5. GCF y GEF: financiación canalizada mediante entidades y proyectos elegibles; no son capital semilla.
+6. TNC / Fondos de Agua: oportunidad de alianza aplicada a cuencas, no necesariamente aceleradora ni fondo empresarial.
+7. Google.org Impact Challenge: retos temáticos con elegibilidad variable. Google.org ofrece subvenciones de impacto; Google for Startups ofrece apoyo tecnológico/créditos.
+8. Microsoft AI for Earth: no tratar el antiguo nombre como convocatoria vigente separada. Investigar Microsoft for Startups y programas ambientales que anuncie Microsoft.
+9. Horizon Europe: participación internacional posible, pero depende del topic y consorcio. Verificar financiación para entidad colombiana en cada convocatoria.
+10. ALDEA+: confirmar denominación, continuidad, operador y edición. Registrar ALDEA como línea de oportunidad, no como convocatoria abierta sin TDR.
+11. Colombia Productiva: verificar quién opera la oferta vigente, ya que programas y nombres institucionales cambian.
+12. ATENEA / Ruta Bogotá E: confirmar vínculo territorial y requisitos de Bogotá.
+
+---
+
+# 37. Expediente que Aquality debe preparar para postular
+
+No esperar a que se abra una convocatoria para empezar a crear documentos. Mantener un paquete maestro actualizable.
+
+## 37.1. Paquete institucional
+
+- empresa constituida cuando el instrumento lo exija;
+- RUT, NIT, Cámara de Comercio y representación legal;
+- certificaciones tributarias, laborales y de seguridad social aplicables;
+- estados financieros y certificaciones contables;
+- estructura accionaria y beneficiarios finales cuando se soliciten;
+- experiencia y contratos demostrables;
+- hojas de vida y dedicación del equipo;
+- titularidad del software y propiedad intelectual;
+- declaraciones de conflictos, inhabilidades y sanciones;
+- capacidad de contrapartida;
+- políticas de datos, seguridad y cumplimiento.
+
+No fabricar experiencia, ventas, empleos, clientes, cartas de intención ni certificaciones. Diferenciar prototipo, producto desplegado, piloto, contrato y venta.
+
+## 37.2. Paquete técnico
+
+- descripción de Utility, Territorio e Ingeniería;
+- problema, usuarios y propuesta de valor;
+- arquitectura y diagramas;
+- demostración reproducible;
+- APIs e interoperabilidad;
+- arquitectura de IA, controles y evaluaciones;
+- modelo de datos y procedencia;
+- seguridad, privacidad y segregación;
+- despliegue cloud/privado;
+- pruebas y métricas;
+- mantenimiento y soporte;
+- madurez tecnológica (TRL cuando aplique);
+- licencias de terceros y OSS;
+- continuidad, respaldo y portabilidad.
+
+## 37.3. Paquete de impacto
+
+- línea base del sistema o territorio;
+- problema cuantificado y fuente;
+- población y prestadores beneficiarios;
+- indicadores antes/después;
+- reducción de tiempo de diagnóstico e informes;
+- calidad y completitud catastral;
+- trazabilidad de proyectos;
+- detección de inconsistencias;
+- beneficios de continuidad, pérdidas, energía o resiliencia solo cuando se midan;
+- metodología de medición;
+- cartas de interés o compromiso auténticas;
+- sostenibilidad posterior a la financiación.
+
+No afirmar que Aquality reduce pérdidas, mejora continuidad o evita inundaciones sin medición. En etapa temprana, presentarlo como hipótesis y objetivo de validación.
+
+## 37.4. Paquete I+D+i
+
+Preparar líneas de investigación separables:
+
+1. Gemelo hidráulico calibrable con incertidumbre explícita.
+2. Fusión de GIS, telemetría y datos de campo.
+3. Detección de anomalías y pérdidas validada en sistemas reales.
+4. Priorización de inversiones con criterios transparentes.
+5. IA asistiva para expedientes, evidencia y seguimiento de infraestructura.
+6. Resiliencia de sistemas ante sequía, inundación y eventos extremos.
+7. Modelos interoperables para prestadores y territorios.
+
+Cada línea requiere pregunta de investigación, estado del arte, hipótesis, metodología, datos, socio académico, plan de trabajo, presupuesto, TRL, resultados, transferencia y explotación comercial.
+
+---
+
+# 38. Gestión y puntuación de convocatorias
+
+## 38.1. Puntuación sobre 100
+
+| Criterio | Peso |
+|---|---:|
+| Elegibilidad legal e institucional confirmada | 20 |
+| Encaje con producto y objetivo | 20 |
+| Capacidad de cumplir entregables | 15 |
+| Valor económico o estratégico neto | 15 |
+| Tiempo y esfuerzo de postulación | 10 |
+| Acceso a socio, cliente o territorio | 10 |
+| Contrapartida y flujo de caja viables | 5 |
+| Reutilización comercial de resultados | 5 |
+| **Total** | **100** |
+
+Si la elegibilidad no está confirmada, no tratar la oportunidad como lista. Si exige contrapartida sin flujo de caja, clasificar como no viable. No contar recursos como adjudicados hasta tener resolución y condiciones. Los créditos cloud no son ingresos ni efectivo.
+
+## 38.2. Estados de seguimiento
+
+- WATCHLIST: programa identificado, sin convocatoria aplicable confirmada.
+- VERIFYING: comprobando TDR, elegibilidad y fechas.
+- ELIGIBLE: requisitos preliminares confirmados documentalmente.
+- PREPARING: expediente y propuesta en elaboración.
+- SUBMITTED: postulación presentada y comprobante guardado.
+- AWARDED: adjudicación formal verificada.
+- REJECTED: no seleccionado o no elegible.
+- CLOSED: convocatoria cerrada.
+- PARTNER_REQUIRED: requiere consorcio, cliente, universidad, entidad pública o agencia acreditada.
+
+No utilizar estado OPEN sin URL oficial, fechas, zona horaria y TDR vigentes.
+
+## 38.3. Registro obligatorio por oportunidad
+
+- nombre oficial, institución y operador;
+- URL oficial y fecha de última revisión;
+- estado, edición y fechas;
+- país y territorio elegible;
+- tipo de beneficiario;
+- etapa, antigüedad, ventas, empleo o TRL requerido;
+- actividades y costos elegibles;
+- monto y cofinanciación solo si están documentados;
+- contrapartida y flujo de caja;
+- documentos;
+- socio obligatorio;
+- entregables y propiedad intelectual;
+- obligaciones de sostenibilidad;
+- responsable, puntuación y próxima acción;
+- decisión de postular o descartar;
+- fuente de cada dato.
+
+## 38.4. Flujo de inteligencia
+
+~~~mermaid
+flowchart TD
+    SRC[Fuentes oficiales] --> DISC[Detectar oportunidad]
+    DISC --> TDR[Obtener TDR y anexos]
+    TDR --> EL[Evaluar elegibilidad]
+    EL -->|No cumple| NO[Descartar y documentar]
+    EL -->|Falta socio| PART[Buscar universidad, entidad o cliente]
+    EL -->|Cumple| SCORE[Puntuar oportunidad]
+    PART --> SCORE
+    SCORE -->|Baja prioridad| WATCH[Watchlist]
+    SCORE -->|Prioridad aprobada| DOC[Preparar expediente]
+    DOC --> REV[Revisión legal, técnica y financiera]
+    REV --> SUB[Presentar postulación]
+    SUB --> RES[Seguimiento]
+    RES -->|Adjudicada| EXEC[Ejecutar y medir]
+    RES -->|No adjudicada| LEARN[Registrar evaluación y mejorar]
+~~~
+
+## 38.5. Cadencia de vigilancia
+
+- Semanal: SENA/Fondo Emprender, iNNpulsa, MinTIC, Minciencias, MinCIT, ATENEA y Secretaría de Desarrollo Económico de Bogotá.
+- Quincenal: BID/BID Lab, CAF, Imagine H2O, Google for Startups y Microsoft for Startups.
+- Mensual: Horizon Europe, GCF, GEF, GWSP, UNDP, UN-Habitat y TNC.
+- Extraordinaria: cuando una entidad cliente o socio anuncie un reto de innovación relacionado con Aquality.
+
+Vigilar convocatorias con fecha y TDR verificables, no simples noticias de política pública.
+
+---
+
+# 39. Cartera priorizada de objetivos
+
+Esta secuencia orienta la preparación; no promete adjudicación.
+
+## Prioridad inmediata: reducir costos y fortalecer producto
+
+1. Microsoft for Startups: evaluar elegibilidad y solicitar créditos si Aquality cumple; no migrar arquitectura solo por recibirlos.
+2. Google for Startups Cloud: evaluar créditos de nube e IA; evitar duplicar infraestructura.
+3. Apps.co: buscar acompañamiento comercial y validación si hay cohorte adecuada; no presupuestar efectivo.
+4. iNNpulsa / Emprendimiento Digital: preparar empresa, ventas y evidencia para próxima edición pertinente.
+5. Fondo Emprender: confirmar perfil de beneficiario antes de formular plan.
+6. ALDEA: comprobar ruta y convocatoria vigente.
+
+## Prioridad alta: agua, mercado y pilotos
+
+7. Imagine H2O: preparar caso de uso con operador, evidencia del producto y propuesta de piloto.
+8. BID Lab / BID: vigilar retos de agua segura, resiliencia, servicios públicos e innovación subnacional; buscar entidad adoptante.
+9. CAF: mapear programas de seguridad hídrica, innovación pública y proyectos territoriales.
+10. ZASCA: evaluar acceso a centros y acompañamiento donde Aquality cumpla criterios.
+11. ATENEA / Ruta Bogotá E: aplicar solo si se cumplen requisitos territoriales.
+12. Colombia Productiva / iNNpulsa: revisar convocatorias de sofisticación que acepten software B2B.
+
+## Prioridad I+D+i
+
+13. Minciencias / SGR CTeI: formar consorcio con universidad, entidad territorial y prestador. Formular proyecto de gemelo hidráulico, resiliencia o IA aplicada a sistemas reales.
+14. Horizon Europe: buscar consorcio europeo-latinoamericano y topics de agua, clima, digital twins, IA y resiliencia.
+15. TNC / Fondos de Agua: proponer analítica geoespacial y seguimiento de cuencas con socio y caso concreto.
+16. UNDP Accelerator Labs / UN-Habitat: identificar retos urbanos y de acceso a agua.
+17. GWSP: acercarse a operaciones, equipos de agua del Banco Mundial y gobiernos cliente para participar como proveedor o socio técnico.
+
+## Prioridad estratégica de largo plazo
+
+18. Obras por Impuestos: identificar proyectos de agua en municipios elegibles y empresas contribuyentes.
+19. GCF / GEF: desarrollar alianzas con entidades acreditadas y agencias implementadoras.
+20. Google.org Impact Challenge: aplicar solo a retos cuya elegibilidad admita a Aquality o a su consorcio y cuyo objeto coincida.
+
+| Etapa Aquality | Objetivo | Instrumentos | Evidencia necesaria |
+|---|---|---|---|
+| Inicio | validar modelo y financiar costos elegibles | Apps.co, Fondo Emprender si elegible, rutas locales | equipo, plan, problema, prototipo |
+| Empresa constituida / producto inicial | reducir gasto tecnológico y acelerar ventas | Microsoft, Google Cloud, ALDEA, iNNpulsa | sociedad, titularidad, demo y plan |
+| Producto desplegable | conseguir adoptantes y pilotos | Imagine H2O, BID Lab, CAF, retos GovTech | producto estable, caso y socio |
+| I+D+i con aliados | financiar desarrollo científico y validación | SGR CTeI, Horizon Europe, cooperación | universidad, entidad pública, metodología, TRL |
+| Escalamiento | desplegar en territorios | PDA, Obras por Impuestos, GCF/GEF mediante entidades elegibles | referencias, resultados, costos y socio |
+
+---
+
+# 40. Capacidades que debe tener Aquality para competir por estos apoyos
+
+Las convocatorias deben influir en preparación y documentación, no justificar funcionalidades sin demanda.
+
+Mantener estos activos:
+
+1. Demo Utility reproducible: red autorizada, modelo, escenario, análisis e informe.
+2. Demo Territorio: sistema, activos, proyecto, contrato, hitos y evidencia geográfica.
+3. Agente demostrable: tareas con herramientas, permisos, trazas y evaluación.
+4. Caso de impacto: línea base, problema, metodología y resultados medidos.
+5. Dataset de evaluación: datos anonimizados o autorizados y pruebas reproducibles.
+6. Socios: al menos una universidad, un prestador y una entidad territorial potencial.
+7. Cartas institucionales auténticas: interés, colaboración, acceso a datos o intención de piloto; no presentarlas como contratos.
+8. Presupuesto modular: personal, software, nube, datos, equipos, viajes, pruebas, contrapartida y costos indirectos según TDR.
+9. Plan de sostenibilidad: continuidad al terminar la financiación.
+10. Plan de explotación comercial: licencias, implementación, soporte, propiedad intelectual y expansión.
+11. Matriz de madurez tecnológica: estado real y TRL cuando se solicite.
+12. Gobernanza de consorcio: roles, propiedad intelectual, datos, publicaciones, compras, contrapartidas y distribución de resultados.
+
+~~~mermaid
+flowchart LR
+    CALL[Convocatoria y TDR] --> NEED[Problema financiable]
+    NEED --> CASE[Caso de uso Aquality]
+    CASE --> CAP[Capacidad de producto]
+    CAP --> DATA[Datos y socio adoptante]
+    DATA --> PILOT[Piloto y validación]
+    PILOT --> IMP[Indicadores de impacto]
+    IMP --> SCALE[Comercialización y escalamiento]
+~~~
+
+**Regla final:** una convocatoria puede acelerar una parte del roadmap, pero no debe dictar toda la arquitectura ni desviar Aquality de su mercado. La prioridad sigue siendo construir un producto útil para operadores y entidades territoriales, demostrarlo con datos y convertir los pilotos en contratos sostenibles.
