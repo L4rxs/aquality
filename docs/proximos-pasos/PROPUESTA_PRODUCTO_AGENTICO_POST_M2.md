@@ -2728,3 +2728,385 @@ flowchart LR
 ~~~
 
 **Regla final:** una convocatoria puede acelerar una parte del roadmap, pero no debe dictar toda la arquitectura ni desviar Aquality de su mercado. La prioridad sigue siendo construir un producto útil para operadores y entidades territoriales, demostrarlo con datos y convertir los pilotos en contratos sostenibles.
+
+
+---
+
+# 41. Publicación de Aquality 1.0: dominio, web corporativa y plataforma
+
+## 41.1. Objetivo
+
+Aquality debe tener una presencia digital pública y una plataforma operativa accesible desde un dominio propio. La publicación no es un detalle cosmético: es parte de la infraestructura comercial, institucional y técnica del producto.
+
+La presencia pública debe permitir que un operador, municipio, PDA, interventoría, aliado o financiador pueda:
+
+1. Entender qué problema resuelve Aquality y para quién.
+2. Conocer las líneas Utility, Territorio e Ingeniería.
+3. Ver demostraciones controladas del producto y casos de uso.
+4. Solicitar una reunión, demostración o diagnóstico.
+5. Consultar información institucional, seguridad, privacidad y contacto.
+
+La aplicación debe permitir a usuarios autorizados iniciar sesión y trabajar con sus organizaciones, redes, proyectos, activos, evidencias, modelos y agente, según permisos.
+
+**Criterio:** no publicar una web que prometa funciones inexistentes. El contenido comercial debe reflejar capacidades implementadas, probadas y disponibles; diferenciar claramente funcionalidades activas, en beta, demostraciones y roadmap.
+
+## 41.2. Arquitectura de dominios recomendada
+
+Comprar un dominio principal de marca y reservar subdominios para separar los servicios. La disponibilidad de cada nombre debe comprobarse en el registrador antes de comprar; este documento no afirma que ningún dominio esté libre.
+
+Propuesta de estructura:
+
+~~~mermaid
+flowchart TB
+    ROOT[aquality.com] --> WWW[www.aquality.com<br/>Web pública]
+    ROOT --> APP[app.aquality.com<br/>Plataforma SaaS]
+    ROOT --> API[api.aquality.com<br/>API backend]
+    ROOT --> DOCS[docs.aquality.com<br/>Documentación y ayuda]
+    ROOT --> STATUS[status.aquality.com<br/>Estado del servicio]
+    ROOT --> STG[staging.aquality.com<br/>Preproducción privada]
+    ROOT --> MAIL[Correo corporativo<br/>hola@ / soporte@ / seguridad@]
+~~~
+
+La estructura es conceptual. Si el dominio finalmente elegido es `.co` o `.com.co`, todos los subdominios deben usar ese dominio raíz.
+
+Separación recomendada:
+
+- **Web pública:** páginas de producto, segmentos, casos de uso, demostraciones, contacto, documentación comercial y contenido institucional.
+- **Aplicación SaaS:** autenticación, multi-organización, módulos Utility/Territorio/Ingeniería, agente y administración.
+- **API:** endpoints del backend, protegidos por autenticación, autorización, límites de uso y políticas de seguridad.
+- **Documentación:** guías de usuario, onboarding, notas de versión y documentación técnica pública seleccionada. No publicar diagramas sensibles, credenciales, datos de clientes ni detalles de infraestructura crítica.
+- **Status:** disponibilidad de servicios e incidentes sin revelar información operativa sensible.
+- **Staging:** entorno no indexable, con datos sintéticos y acceso restringido.
+- **Correo:** correo corporativo bajo el dominio, separado de cuentas personales.
+
+No es obligatorio crear todos los subdominios el primer día. Se reservan en el diseño para evitar migraciones y mantener una estructura coherente.
+
+## 41.3. Elección y compra del dominio
+
+### Prioridad de extensiones
+
+Orden sugerido:
+
+1. `.com`: primera opción para una marca tecnológica con ambición internacional. Es fácil de reconocer y no limita Aquality al mercado colombiano.
+2. `.co`: alternativa corta y asociada a Colombia, pero también utilizada internacionalmente. Puede ser una compra defensiva si el presupuesto lo permite.
+3. `.com.co`: opción local para reforzar presencia colombiana, pero menos compacta.
+4. Otras extensiones como `.tech`, `.app` o `.io`: solo si tienen sentido de marca, disponibilidad y costo de renovación razonable. No deben reemplazar automáticamente al dominio principal.
+
+**Recomendación:** intentar asegurar primero `aquality.com`. Si no está disponible o su precio de reventa es elevado, evaluar una variante de marca breve y pronunciable, y comprobar también el `.co` correspondiente. No pagar una prima alta por un dominio sin validar antes marca, titularidad y alternativas. No asumir que `aquality.com`, `aquality.co` ni ninguna variante están disponibles.
+
+### Registradores sugeridos
+
+**Primera opción técnica: Cloudflare Registrar**
+
+- Página: https://www.cloudflare.com/products/registrar/
+- Tarifas: https://www.cloudflare.com/products/registrar/ o https://pricing.registrar.cloudflare.com/
+- Cloudflare anuncia registro y renovación al costo mayorista, sin recargo de registrador, e incluye DNS, DNSSEC y redacción de datos WHOIS donde aplique.
+- Es especialmente interesante si Aquality usará Cloudflare para DNS, CDN, WAF y protección perimetral.
+- Restricción operativa importante: Cloudflare Registrar requiere utilizar los nameservers de Cloudflare; tenerlo presente si se desea administrar DNS autoritativo en otro proveedor.
+- La tabla consultada muestra como referencias en USD, sujetas a cambios: `.com` alrededor de USD 11.17/año, `.co` alrededor de USD 30/año y `.com.co` alrededor de USD 15/año. Verificar precio final, impuestos, disponibilidad y condiciones antes de pagar.
+
+**Alternativa sencilla: Namecheap**
+
+- Página: https://www.namecheap.com/domains/
+- Tiene buscador de dominios, gestión de DNS y privacidad de dominio gratuita en extensiones elegibles.
+- Comparar siempre el precio de renovación, no solo la promoción del primer año. Los descuentos de entrada pueden no reflejar el costo recurrente.
+- Es una opción válida si se prefiere un registrador tradicional y no se quiere depender del requisito de nameservers de Cloudflare Registrar.
+
+**Alternativa colombiana: Mi.com.co o Imagina Colombia**
+
+- Mi.com.co: https://mi.com.co/precios
+- Imagina Colombia: https://www.imaginacolombia.com/dominios
+- Ofrecen precios publicados en pesos colombianos y soporte local. Conviene compararlos si se prioriza facturación, atención y acompañamiento local.
+- Revisar precio de renovación, IVA, privacidad, administración DNS, política de transferencia y costos de restauración.
+
+### Regla de compra
+
+No decidir por el precio promocional. Registrar por un período inicial de 1–2 años si el costo es razonable, activar renovación automática y recordatorios, y documentar el costo recurrente. Antes del pago:
+
+- Confirmar disponibilidad y precio de registro y renovación.
+- Verificar que el dominio no tenga historial problemático ni conflictos evidentes de marca.
+- Revisar variantes ortográficas y posibles confusiones al pronunciarlo.
+- Comprobar que el nombre coincida con la marca y redes sociales que Aquality utilizará.
+- Confirmar que la cuenta registrante y los datos de titularidad queden bajo control de la empresa o del fundador designado, nunca de una agencia o desarrollador externo.
+- Guardar factura, comprobante, acceso de recuperación y datos de titularidad en un repositorio seguro.
+
+## 41.4. Propiedad, seguridad y continuidad del dominio
+
+El dominio es un activo crítico de la empresa. Su pérdida puede interrumpir la web, la plataforma, el correo y la confianza comercial.
+
+Controles obligatorios:
+
+1. Cuenta de registrador dedicada a Aquality, con correo corporativo de recuperación que no dependa exclusivamente del propio dominio.
+2. MFA fuerte, preferiblemente llave de seguridad o passkey.
+3. Contraseña única guardada en un gestor empresarial.
+4. Bloqueo de transferencia activado.
+5. Renovación automática y alertas de vencimiento.
+6. DNSSEC activado cuando la configuración y el proveedor lo soporten correctamente.
+7. Acceso administrativo limitado a fundadores y responsables autorizados.
+8. Inventario de dominios, registrador, titular, vencimiento, nameservers y responsables.
+9. Procedimiento de recuperación de cuenta y cambio de titularidad documentado.
+10. No entregar credenciales maestras a contratistas; utilizar permisos delegados.
+
+El registro del dominio no equivale al registro de la marca. Antes de invertir en publicidad y expansión, realizar búsqueda de antecedentes y evaluar el registro de la marca Aquality ante la SIC en Colombia, además de revisar conflictos en mercados objetivo.
+
+## 41.5. Web pública: contenido mínimo de lanzamiento
+
+La web debe ser una herramienta de ventas B2B/GovTech, no solo una página visual.
+
+Mapa de páginas:
+
+| Página | Objetivo | Contenido requerido |
+|---|---|---|
+| Inicio | Explicar la propuesta de valor | Problema, solución, segmentos y CTA de demostración |
+| Plataforma | Presentar el producto | Capturas reales, módulos, arquitectura funcional y límites |
+| Aquality Utility | Operadores de acueducto/alcantarillado | Redes, activos, modelo hidráulico, operación y agente |
+| Aquality Territorio | Entidades territoriales y PDA | Diagnóstico, priorización, proyectos, contratos y evidencias |
+| Aquality Ingeniería | Consultores e interventores | Auditoría, revisión, modelación, trazabilidad e informes |
+| Agente de IA | Explicar la capacidad diferencial | Casos de uso, herramientas, permisos, trazas y aprobación humana |
+| Casos de uso | Aterrizar el valor | Problema, datos requeridos, flujo, resultado y limitaciones |
+| Seguridad y datos | Generar confianza | Aislamiento por organización, control de acceso, auditoría y tratamiento de datos |
+| Recursos | Facilitar evaluación | Guías, notas técnicas, glosario, documentación pública |
+| Nosotros | Legitimidad institucional | Empresa/equipo, propósito, contacto y aliados reales |
+| Contacto | Convertir interés | Formulario, correo corporativo y solicitud de demo |
+
+Requisitos de contenido:
+
+- Redacción en español colombiano, con opción de inglés cuando el producto esté preparado para atender mercado internacional.
+- Evitar cifras de ahorro, precisión o impacto no medidas.
+- No inventar clientes, alianzas, certificaciones, contratos ni testimonios.
+- Diferenciar una demostración con datos sintéticos de un caso real autorizado.
+- No publicar nombres, topología, presiones, vulnerabilidades o datos operativos de redes reales sin autorización expresa.
+- Toda afirmación técnica debe poder relacionarse con una función implementada y una prueba.
+- Incluir llamadas a la acción concretas: solicitar demostración, diagnóstico técnico o reunión institucional.
+
+## 41.6. Plataforma SaaS: publicación y despliegue
+
+La aplicación debe publicarse como producto independiente de la web pública. No se debe confundir el sitio comercial con la plataforma de trabajo.
+
+Arquitectura lógica de publicación:
+
+~~~mermaid
+flowchart TB
+    USER[Usuarios y clientes] --> DNS[DNS y protección perimetral]
+    DNS --> WEB[Web pública]
+    DNS --> APP[Frontend SaaS]
+    APP --> AUTH[Autenticación y sesiones]
+    APP --> API[API FastAPI]
+    API --> DB[(PostgreSQL + PostGIS)]
+    API --> QUEUE[Valkey / cola]
+    QUEUE --> WORKERS[Workers Celery]
+    WORKERS --> EPANET[EPANET / WNTR]
+    API --> MAP[Martin / servicios geoespaciales]
+    API --> AUDIT[Auditoría y trazabilidad]
+    API --> OBS[Logs, métricas y alertas]
+~~~
+
+Principios de despliegue:
+
+- Mantener el backend, base de datos, workers y motor hidráulico en infraestructura controlada y reproducible.
+- La web pública puede utilizar hosting estático o plataforma administrada compatible con el framework elegido.
+- El frontend SaaS debe desplegarse con variables de entorno separadas por entorno.
+- No exponer PostgreSQL, Valkey, paneles administrativos ni servicios internos directamente a Internet.
+- TLS/HTTPS obligatorio.
+- Secretos en gestor de secretos o variables seguras del proveedor, nunca en Git.
+- Migraciones de base de datos versionadas y ejecutadas con procedimiento controlado.
+- Backups automáticos cifrados y pruebas periódicas de restauración.
+- Health checks, monitoreo de errores, latencia, colas, workers, consumo y disponibilidad.
+- Separar desarrollo, staging y producción.
+- Utilizar datos sintéticos o anonimizados en entornos no productivos.
+- Mantener rollback documentado para frontend, backend y migraciones compatibles.
+- Configurar límites de uso y protección contra abuso en API y agente.
+- Aplicar RLS y aislamiento multi-organización de acuerdo con las ADR vigentes.
+
+No elegir proveedor de nube únicamente por créditos gratuitos. Comparar costo recurrente, región y residencia de datos, soporte, disponibilidad, backups, transferencia de datos, facilidad de despliegue y posibilidad de migrar. Los créditos de aceleradoras son temporales y no deben ocultar el costo real de operar Aquality.
+
+## 41.7. Correo corporativo y autenticación del dominio
+
+Configurar cuentas funcionales mínimas:
+
+- `hola@dominio`: contacto comercial.
+- `ventas@dominio`: oportunidades y demostraciones.
+- `soporte@dominio`: soporte de clientes.
+- `seguridad@dominio`: reportes de seguridad y vulnerabilidades.
+- `privacidad@dominio`: solicitudes de privacidad y datos personales.
+
+No es necesario crear una cuenta individual para cada función desde el inicio; se pueden usar alias o grupos con responsables definidos.
+
+Configurar y verificar:
+
+- SPF para autorizar proveedores de envío.
+- DKIM para firmar mensajes.
+- DMARC inicialmente en modo de monitoreo y luego política más estricta cuando los remitentes legítimos estén identificados.
+- MX del proveedor de correo.
+- Revisión periódica de reportes DMARC.
+- MFA para todas las cuentas.
+- Recuperación de acceso que no dependa del mismo buzón que se está recuperando.
+
+No publicar registros SPF, DKIM o MX de ejemplo como si fueran valores reales: deben copiarse exactamente desde el proveedor de correo elegido.
+
+## 41.8. SEO, analítica y conversión comercial
+
+Antes de publicar:
+
+- Definir títulos, descripciones y URLs legibles por cada página.
+- Crear sitemap.xml y robots.txt.
+- Configurar canonical URLs, Open Graph y favicon.
+- Optimizar rendimiento móvil, imágenes y Core Web Vitals.
+- Añadir datos estructurados solo cuando correspondan al contenido real.
+- Verificar Search Console y herramienta de analítica con configuración de privacidad adecuada.
+- Medir eventos: solicitud de demo, envío de contacto, clic en correo, descarga de ficha y registro/inicio de sesión.
+- No instalar rastreadores innecesarios ni recopilar datos personales sin base y aviso adecuados.
+- Evitar indexación de app privada, staging, endpoints y documentación interna.
+
+SEO inicial orientado a búsquedas reales del mercado colombiano: software para acueductos, modelación hidráulica, catastro de redes, gestión de activos de acueducto, diagnóstico de pérdidas, seguimiento técnico de proyectos de agua y saneamiento. No saturar textos con palabras clave ni prometer posicionamiento garantizado.
+
+## 41.9. Cumplimiento, privacidad y confianza institucional
+
+Antes de abrir registros o formularios:
+
+1. Publicar política de tratamiento de datos personales y aviso de privacidad conforme al marco colombiano aplicable, incluida la Ley 1581 de 2012 y sus normas reglamentarias.
+2. Definir responsable del tratamiento, finalidades, canales de consulta/reclamo, retención y medidas de seguridad.
+3. Publicar términos de uso de la plataforma y reglas de uso del agente.
+4. Definir contrato de tratamiento de datos y responsabilidades cuando Aquality procese información por cuenta de un operador o entidad.
+5. Establecer clasificación de datos: públicos, internos, confidenciales y críticos.
+6. Obtener autorización para usar logos, marcas, imágenes, mapas, datos y testimonios de terceros.
+7. Revisar licencias de datos geográficos y atribuciones, incluidas fuentes OpenStreetMap cuando correspondan.
+8. No utilizar datos de infraestructura crítica en demos públicas.
+9. Documentar canales para incidentes, solicitudes de titulares y eliminación/exportación de datos.
+10. Revisar accesibilidad, especialmente navegación por teclado, contraste y formularios.
+
+Los documentos legales deben revisarse con asesoría competente antes de ofrecer el servicio a entidades públicas o procesar datos reales. Una plantilla genérica no reemplaza el análisis contractual y de protección de datos.
+
+## 41.10. Fases de publicación y criterios de aceptación
+
+| Fase | Trabajo | Criterio de salida |
+|---|---|---|
+| D0 — Marca y dominio | Validar nombre, disponibilidad, antecedentes y registrar dominio | Dominio bajo control de Aquality, MFA, bloqueo y renovación |
+| D1 — Infraestructura DNS | Nameservers, DNSSEC, TLS, correo y subdominios | DNS verificado, HTTPS activo y correo autenticado |
+| D2 — Web pública | Diseño, contenido, responsive, SEO, contacto | Páginas completas, enlaces y formularios probados |
+| D3 — Plataforma | Despliegue de frontend, API, base de datos, workers y motor | Entorno de producción reproducible y accesible |
+| D4 — Seguridad y operación | Backups, restore, monitoreo, logs, permisos, rate limits | Pruebas de seguridad y recuperación aprobadas |
+| D5 — Lanzamiento controlado | Invitación a usuarios autorizados y soporte | Sin defectos críticos, onboarding documentado |
+| D6 — Lanzamiento público | Anuncio, demo, canales comerciales y documentación | Sitio indexable, plataforma estable y canal de soporte activo |
+
+## 41.11. Pruebas obligatorias antes del lanzamiento
+
+- Resolución DNS desde diferentes redes.
+- Certificados TLS y redirección HTTP a HTTPS.
+- Funcionamiento de todos los formularios y correos.
+- Pruebas de registro, inicio/cierre de sesión, recuperación y MFA según política.
+- Pruebas de aislamiento entre organizaciones y roles.
+- Pruebas de autorización de API y protección de endpoints.
+- Pruebas de carga representativas y límites de concurrencia.
+- Ejecución de simulaciones EPANET/WNTR en entorno productivo controlado.
+- Manejo de errores de workers, reintentos y colas.
+- Backup y restauración comprobados.
+- Verificación de logs sin contraseñas, tokens ni datos sensibles.
+- Escaneo de dependencias, contenedores y configuración.
+- Accesibilidad básica y rendimiento móvil.
+- Prueba de navegación de extremo a extremo.
+- Prueba de que staging y rutas privadas no se indexen.
+
+El lanzamiento no debe considerarse aprobado solo porque la página carga. La aplicación debe superar pruebas funcionales, de seguridad, recuperación y aislamiento multi-tenant.
+
+## 41.12. Responsables y artefactos que deben quedar construidos
+
+Artefactos de ingeniería:
+
+- Inventario de dominios y DNS.
+- Diagrama de arquitectura de publicación.
+- Infraestructura como código o configuración reproducible.
+- Pipelines CI/CD con gates de pruebas.
+- Configuración documentada de secretos y variables de entorno.
+- Runbooks de despliegue, rollback, backup y restore.
+- Monitorización, alertas y página de estado.
+- Política de acceso y matriz de permisos.
+- Evidencia de pruebas de aislamiento y seguridad.
+
+Artefactos comerciales:
+
+- Web corporativa terminada.
+- Fichas de Utility, Territorio e Ingeniería.
+- Demo guiada con datos sintéticos o autorizados.
+- Video corto de producto cuando exista una versión estable.
+- Formulario y CRM de oportunidades.
+- Presentación institucional y ficha técnica descargable.
+- Política de privacidad, términos y canales de contacto.
+- Manual de onboarding y soporte.
+
+## 41.13. Prioridad y presupuesto
+
+Prioridad P0 antes de presentar Aquality públicamente como plataforma disponible:
+
+- Dominio principal.
+- DNS, HTTPS y correo corporativo.
+- Web pública con afirmaciones verificables.
+- Aplicación publicada en entorno de producción.
+- Seguridad, aislamiento multi-organización, backups y monitoreo.
+- Formularios y canal de soporte funcional.
+- Documentos mínimos de privacidad y términos revisados.
+
+Prioridad P1:
+
+- Dominio defensivo adicional si el presupuesto lo permite.
+- Documentación pública, status page, SEO avanzado y analítica.
+- Video de demostración, recursos y portal de ayuda.
+- Inglés y materiales para alianzas internacionales.
+
+Prioridad P2:
+
+- Blog técnico, centro de recursos ampliado, comunidad y automatizaciones de marketing.
+
+**Presupuesto:** mantener separado el costo anual de dominio/correo del costo mensual de hosting, base de datos, almacenamiento, observabilidad, correo transaccional y soporte. Registrar costos en COP y USD, incluyendo impuestos, renovación y tipo de cambio. No fijar un presupuesto de infraestructura definitivo hasta medir consumo real con cargas representativas.
+
+## 41.14. Secuencia de ejecución para el equipo y agentes de IA
+
+~~~mermaid
+flowchart TD
+    A[Validar nombre y marca] --> B[Consultar disponibilidad y renovación]
+    B --> C[Comprar dominio y asegurar titularidad]
+    C --> D[Configurar DNS, DNSSEC y TLS]
+    D --> E[Configurar correo y autenticación]
+    E --> F[Construir web pública]
+    F --> G[Desplegar plataforma SaaS]
+    G --> H[Configurar monitoreo, backup y seguridad]
+    H --> I[Pruebas funcionales y de aislamiento]
+    I --> J{¿Pasa criterios de lanzamiento?}
+    J -- No --> K[Corregir y repetir pruebas]
+    K --> I
+    J -- Sí --> L[Lanzamiento controlado]
+    L --> M[Publicación y captación comercial]
+~~~
+
+Reglas para Codex y agentes:
+
+- No comprar dominios ni aceptar términos de proveedores sin aprobación humana explícita.
+- No modificar DNS de producción sin revisión y plan de reversión.
+- No publicar secretos, tokens, datos de clientes ni capturas con información sensible.
+- No afirmar que el dominio está disponible sin una consulta real al registrador.
+- No desplegar a producción si fallan gates críticos de CI, seguridad, aislamiento o backup.
+- Mantener cambios de infraestructura revisables y versionados.
+- Toda tarea debe producir evidencia: configuración, prueba, captura, log sanitizado o documento.
+- Separar tareas de web pública, plataforma, DNS, correo, seguridad y operación para que puedan ejecutarse y probarse independientemente.
+
+## 41.15. Decisiones recomendadas
+
+1. Buscar primero `aquality.com`; si no está disponible o tiene precio de reventa desproporcionado, comparar alternativas de marca y asegurar una extensión principal coherente.
+2. Usar Cloudflare como primera opción de registrador/DNS si el dominio y el requisito de nameservers encajan con la arquitectura; comparar Namecheap y registradores colombianos antes de pagar.
+3. Mantener web pública y aplicación SaaS separadas, por ejemplo `www` y `app`.
+4. Publicar solo después de superar los criterios técnicos, de seguridad y de contenido de este apartado.
+5. Tratar el dominio, la marca, las cuentas cloud y las cuentas del registrador como activos empresariales con titularidad y recuperación controladas.
+6. No comprometerse con un gasto alto de nube o una suite de marketing antes de tener usuarios y carga reales.
+
+**Resultado esperado:** Aquality dispone de una identidad digital profesional, dominio propio, web pública que convierte interés en reuniones, plataforma SaaS accesible y segura, correo corporativo y una operación de publicación que puede mantenerse y escalarse sin depender de una sola persona.
+
+### Fuentes de referencia para dominio y registro
+
+- Cloudflare Registrar y características: https://www.cloudflare.com/domains/
+- Tabla de precios de extensiones de Cloudflare: https://pricing.registrar.cloudflare.com/
+- Requisito y proceso de transferencia a Cloudflare: https://developers.cloudflare.com/registrar/get-started/transfer-domain-to-cloudflare/
+- Namecheap y precios de dominios: https://www.namecheap.com/domains/
+- Mi.com.co: https://mi.com.co/precios
+- Imagina Colombia: https://www.imaginacolombia.com/dominios
+
+Los precios cambian y pueden variar por extensión, impuestos, promociones, tipo de cambio y renovación. Consultar el precio final en el momento de compra.
