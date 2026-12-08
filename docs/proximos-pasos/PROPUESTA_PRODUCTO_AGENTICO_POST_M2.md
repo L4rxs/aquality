@@ -3434,6 +3434,43 @@ Antes de implementar una tarea derivada de esta propuesta:
 
 ---
 
+## 42.12. Protocolo permanente de registro y seguimiento de hallazgos
+
+Esta auditoría no debe quedar como una fotografía aislada. Cada revisión posterior del repositorio debe actualizar este mismo documento y conservar un historial comprensible de los problemas relevantes.
+
+### Registro obligatorio por hallazgo
+
+| Campo | Qué debe documentarse |
+|---|---|
+| ID | Identificador estable (por ejemplo, `AUD-001`) |
+| Fecha y revisión | Fecha, rama y commit exacto inspeccionado |
+| Ubicación | Ruta del archivo, módulo, función o flujo afectado; líneas cuando sea posible |
+| Evidencia | Error reproducible, resultado de CI, prueba, configuración o fragmento concreto que sustente el hallazgo |
+| Clasificación | Bug confirmado, vulnerabilidad, riesgo, deuda técnica, inconsistencia documental o capacidad pendiente |
+| Severidad | P0 bloqueante/crítico, P1 alto, P2 medio o P3 bajo |
+| Impacto | Consecuencia técnica, operativa, de seguridad, datos, experiencia o negocio |
+| Reproducción | Pasos, entorno, comando y resultado esperado/observado, cuando aplique |
+| Recomendación | Corrección o mitigación concreta, con dependencias y criterios de aceptación |
+| Estado | Abierto, en análisis, en corrección, corregido, verificado o aceptado con riesgo |
+| Verificación | PR/commit, pruebas ejecutadas y evidencia que demuestra el cierre |
+
+### Reglas para no confundir evidencia con suposiciones
+
+1. No llamar bug confirmado a algo inferido solo por lectura parcial; clasificarlo como riesgo o hipótesis pendiente de verificación.
+2. No declarar una corrección como cerrada porque exista un commit: ejecutar la prueba pertinente y registrar el resultado.
+3. Separar fallas reproducibles de funcionalidades no implementadas, limitaciones conocidas y decisiones deliberadas de arquitectura.
+4. Registrar también fallas detectadas en CI, despliegue, migraciones, dependencias, Docker/Compose, seguridad, permisos multi-tenant, datos, UX y documentación cuando tengan impacto relevante.
+5. Evitar copiar hallazgos duplicados: actualizar el registro existente y conservar su trazabilidad.
+6. No incluir secretos, credenciales, datos personales ni detalles sensibles de infraestructura de clientes en este documento.
+7. En cada auditoría, actualizar la fecha de corte, rama, commit, método, límites y estado del CI. Indicar qué pruebas se ejecutaron realmente y cuáles no.
+8. Mantener una lista de hallazgos abiertos y una lista de cierres verificados; no borrar silenciosamente un problema histórico.
+9. Si un hallazgo cambia de severidad o alcance, explicar por qué y dejar constancia.
+10. Priorizar por riesgo real para usuarios, datos, seguridad y operación, no por facilidad o atractivo técnico.
+
+**Criterio de cierre:** un hallazgo solo pasa a «verificado» cuando existe evidencia suficiente de que la causa fue corregida y las pruebas relevantes pasan en el entorno indicado. Si no puede reproducirse o comprobarse, debe quedar explícitamente como pendiente de validación.
+
+---
+
 # 43. Orden de trabajo recomendado después de la auditoría
 
 La landing antigua se descarta y no se repara. La nueva web comercial se construye desde cero conforme a la sección 44. La presencia pública debe nacer alineada con las capacidades demostrables de Aquality/Aquarity y separada de la aplicación operativa.
