@@ -1523,3 +1523,846 @@ Este documento se elaboró a partir de la documentación existente en la rama F2
 Esta propuesta se incorpora en F24b para que sea revisada al cerrar M2. **No altera el estado de las fases, no declara F28 aprobada, no modifica el orden vigente ni autoriza comenzar un despliegue o una integración con sistemas de un operador.**
 
 Después de M2, el usuario debe decidir si se adopta total o parcialmente. Si se aprueba, el Plan Maestro se actualiza en una fase propia, con dependencias, alcance, criterios de aceptación, decisiones ADR y estado verificable. Hasta entonces, `PLAN_MAESTRO.md` sigue siendo la fuente de verdad operativa.
+
+
+---
+
+# 21. Plan de ejecución comercial y de producto: Aquality 1.0 + GovTech
+
+> Propósito: convertir la visión en capacidades, entregables, cuentas objetivo, decisiones y tareas concretas que puedan ser ejecutadas por el equipo o por agentes de desarrollo e investigación.
+>
+> Regla: ninguna capacidad nueva se aprueba solo porque sea técnicamente atractiva. Debe estar asociada a un actor comprador, un problema verificable, un flujo de trabajo, un resultado medible y un responsable.
+
+## 21.1. Arquitectura de producto y líneas comerciales
+
+Aquality debe conservar un único núcleo tecnológico y ofrecer tres soluciones:
+
+1. **Aquality Utility:** gestión técnica y operativa para prestadores.
+2. **Aquality Territorio:** planeación, diagnóstico, seguimiento y evidencia para departamentos, gestores PDA y municipios.
+3. **Aquality Ingeniería:** herramientas para consultores, diseñadores e interventores.
+
+El agente es transversal. Cambia herramientas, permisos, fuentes y contexto según la organización y el rol. No crear tres productos independientes ni tres agentes con bases de datos separadas sin necesidad demostrada.
+
+~~~mermaid
+flowchart TB
+    U[Usuarios y organizaciones] --> UI[Interfaz Aquality]
+    UI --> AG[Agente Aquality]
+    UI --> UT[Aquality Utility]
+    UI --> TE[Aquality Territorio]
+    UI --> IN[Aquality Ingeniería]
+    AG --> OR[Orquestador y políticas]
+    OR --> TO[Catálogo de herramientas]
+    TO --> HY[Servicios hidráulicos]
+    TO --> GIS[GIS y activos]
+    TO --> PR[Proyectos, contratos y evidencias]
+    TO --> NO[Normativa y procedimientos]
+    TO --> RE[Reportes y analítica]
+    HY --> DB[(Núcleo de datos y PostGIS)]
+    GIS --> DB
+    PR --> DB
+    NO --> KB[(Conocimiento versionado)]
+    RE --> DB
+    OR --> AU[Auditoría, permisos y aprobaciones]
+~~~
+
+### Componentes comunes
+
+- Identidad, organizaciones, roles y permisos.
+- Redes, activos, sistemas, territorios y geometrías.
+- Modelos, simulaciones y resultados hidráulicos.
+- Evidencias, documentos, versiones y trazabilidad.
+- Catálogo de herramientas y ejecución del agente.
+- Auditoría, aprobaciones, notificaciones y reportes.
+- Administración, instalación, observabilidad y seguridad.
+
+### Componentes específicos
+
+| Solución | Contexto y flujos | Límite |
+|---|---|---|
+| Utility | operación, presión, caudal, sectores, pérdidas, campo, calibración y telemetría | no convertirse en SCADA ni ERP del prestador |
+| Territorio | municipios, sistemas rurales, cartera de proyectos, contratos, hitos, interventoría y resultados | no duplicar SINAS, SECOP ni ERP financiero público |
+| Ingeniería | expedientes, diseños, cálculos, auditorías, versiones y entregables | no sustituir firma ni responsabilidad profesional |
+
+**Justificación:** compartir el núcleo reduce costos de desarrollo y mantenimiento. Separar contextos evita que una alcaldía vea información operativa privada de un prestador o que un contratista tenga permisos de supervisor público.
+
+---
+
+# 22. Mapa comercial de Colombia: segmentos, territorios y cuentas objetivo
+
+## 22.1. Naturaleza del mapa
+
+La siguiente priorización es una hipótesis de prospección, no un censo de compradores ni una afirmación de presupuesto disponible. Una brecha de agua no demuestra capacidad de compra.
+
+Cada cuenta debe verificarse en RUPS, SINAS, SECOP II, PAA, presupuesto, PGEI/PAEI, Plan de Desarrollo, web institucional y entrevistas. Registrar fecha y fuente de cada dato.
+
+### Señales oficiales para orientar la prospección
+
+- SINAS tiene como objeto planear, priorizar y monitorear proyectos de inversión en infraestructura de agua y saneamiento: https://sinas.minvivienda.gov.co/
+- Sus módulos oficiales incluyen planeación estratégica, gestión de inversión, gestión de programas y proyectos, monitoreo y evaluación y gestión de infraestructura geográfica: https://ventanilla.minvivienda.gov.co/es/viceministerio-de-agua-y-saneamiento-basico/sinas-sistema-de-inversiones-en-agua-potable-y-saneamiento-basico
+- Los PDA armonizan recursos, regionalización y sostenibilidad de la prestación. Sus instrumentos incluyen PGEI, PAEI, aseguramiento, gestión social, ambiental y del riesgo: https://minvivienda.gov.co/viceministerio-de-agua-y-saneamiento-basico-planes-departamentales-de-agua
+- El monitoreo SGP-APSB 2025 reporta brechas rurales y diferencias entre municipios. Utilizarlo para orientar investigación, no para inferir capacidad de pago: https://ventanilla.minvivienda.gov.co/sites/default/files/2026-07/informe-nacional-monitoreo-sgp-apsb-2025_16072026.pdf
+- El boletín RUPS de Superservicios de octubre de 2025 permite identificar prestadores y categorías; depurar por servicio, municipio, tamaño, estado y duplicados: https://www.superservicios.gov.co/sites/default/files/2025-12/Caracteristicas-de-los-prestadores-de-servicios-publicos-domiciliarios-de-AAA-a-30-de-octubre-2025.pdf
+- SINAS identifica interoperabilidad con SUI y GESPROY-SGR. No asumir APIs públicas sin verificar documentación técnica y autorización: https://sinas.minvivienda.gov.co/
+
+## 22.2. Segmentos y unidad de venta
+
+| Segmento | Unidad de venta | Usuario principal | Comprador económico | Solución |
+|---|---|---|---|---|
+| Prestador grande/mediano | empresa o área de prestación | dirección técnica y operación | gerencia / dirección financiera | Utility |
+| Prestador pequeño | agrupación o esquema regional | operador y equipo técnico | gestor regional / alcaldía / PDA según competencias | Utility compartido |
+| Gestor PDA | departamento y municipios vinculados | equipo PDA y aseguramiento | gerente / estructura competente | Territorio |
+| Gobernación | programa departamental | planeación e infraestructura | ordenador del gasto / dependencia competente | Territorio regional |
+| Alcaldía | municipio | planeación, infraestructura y servicios públicos | ordenador del gasto / secretaría competente | Territorio municipal |
+| Consultora/interventoría | firma o proyecto | ingenieros y directores de proyecto | gerente / director de contrato | Ingeniería |
+| Entidad nacional | programa o entidad | equipo sectorial y de información | dependencia competente | Territorio / interoperabilidad |
+
+## 22.3. Priorización territorial inicial
+
+La prioridad combina brechas sectoriales, posibilidad de agregación mediante PDA, encaje hidráulico/GIS y posibilidad de obtener una referencia. Los niveles son hipótesis que deben validarse con datos y entrevistas.
+
+| Prioridad | Región / departamentos | Razón para investigar | Primer comprador a identificar | Solución |
+|---|---|---|---|---|
+| P0 | Córdoba | cercanía operativa, conocimiento local y posibilidad de primer caso | Aguas de Córdoba S.A. E.S.P. (gestor PDA documentado), Gobernación, alcaldías y prestadores | Utility + Territorio |
+| P1 | Sucre, Bolívar, Magdalena, La Guajira | investigar brechas rurales, saneamiento, continuidad e infraestructura por municipio | gestores PDA, gobernaciones y prestadores ancla | Territorio + Utility |
+| P1 | Chocó, Cauca, Nariño | dispersión territorial y brechas rurales; posible solución regional | gestores PDA, gobernaciones y prestadores | Territorio |
+| P1 | Antioquia | escala y diversidad de prestadores; oportunidad de consultoras y operadores | prestadores medianos/grandes, Gobernación y gestores | Utility + Ingeniería |
+| P2 | Cundinamarca, Boyacá, Santander, Valle del Cauca y Eje Cafetero | ecosistemas de prestadores, consultoría y capacidad técnica | empresas de servicios públicos, gobernaciones y consultoras | Utility + Ingeniería |
+| P2 | Caquetá, Putumayo, Guaviare, Meta, Casanare, Amazonas, Guainía, Vaupés y Vichada | sistemas dispersos, conectividad y sostenibilidad; posible compra agregada | gestores, gobernaciones y programas regionales | Territorio compartido |
+
+P0 y P1 indican orden de investigación, no clasificación oficial de necesidad o presupuesto. Priorizar municipios y sistemas concretos con evidencia.
+
+~~~mermaid
+flowchart TD
+    CO[Colombia: mercado APSB]
+    CO --> CAR[Caribe]
+    CO --> PAC[Pacífico]
+    CO --> AND[Andina]
+    CO --> ORI[Orinoquía y Amazonía]
+    CAR --> C0[Córdoba: primera referencia]
+    CAR --> C1[Sucre, Bolívar, Magdalena, La Guajira]
+    PAC --> P1[Chocó, Cauca, Nariño]
+    AND --> A1[Antioquia]
+    AND --> A2[Cundinamarca, Boyacá, Santander, Valle y Eje Cafetero]
+    ORI --> O1[Meta, Casanare, Caquetá, Putumayo y Amazonía]
+    C0 --> PDA[Gestor PDA + Gobernación + municipios + prestadores]
+    C1 --> PDA
+    P1 --> PDA
+    A1 --> OPS[Operadores y consultoras]
+    A2 --> OPS
+    O1 --> PDA
+~~~
+
+## 22.4. Primera lista de cuentas: Córdoba
+
+Córdoba debe ser el primer territorio de investigación y prospección para reducir costos de desplazamiento, aprovechar conocimiento local y construir una referencia replicable. Esto no implica asumir acceso comercial o institucional.
+
+| Cuenta candidata | Tipo | Problema que investigar | Producto de entrada | Validación obligatoria |
+|---|---|---|---|---|
+| Aguas de Córdoba S.A. E.S.P. | gestor PDA | diagnóstico regional, cartera de proyectos, aseguramiento, seguimiento y evidencia | Territorio | confirmar estructura, contratación, PGEI/PAEI vigente y necesidad prioritaria |
+| Gobernación de Córdoba | entidad territorial | seguimiento departamental y priorización de inversiones | Territorio | identificar dependencia, competencia, presupuesto y proceso |
+| Alcaldía de Cereté | municipio | catastro, diagnóstico, inundación/drenaje donde aplique, proyectos y seguimiento | Territorio / Utility según prestador | identificar prestador, activos, proyectos y responsable |
+| Alcaldía de Montería | municipio | planeación de infraestructura y seguimiento de proyectos | Territorio | identificar dependencia, sistemas y proyectos |
+| Alcaldías de Ciénaga de Oro, Sahagún y San Carlos | municipios | diagnóstico de sistemas, activos, necesidades y proyectos | Territorio | validar datos, gestor, prestador y capacidad de compra |
+| Prestadores activos en RUPS de Cereté, Montería y municipios priorizados | operadores | pérdidas, presión, catastro, modelo y operación | Utility | confirmar razón social, actividad y área de prestación |
+| Consultoras e interventorías con contratos APSB en Córdoba | firmas | auditoría, diseños, evidencia de obra e informes | Ingeniería | identificar procesos SECOP y adjudicatarios vigentes |
+
+Aguas de Córdoba S.A. E.S.P. aparece como gestor del PDA de Córdoba en documentación sectorial oficial. Confirmar vigencia, representante y situación contractual antes de cualquier acercamiento: https://www.minvivienda.gov.co/sites/default/files/documentos/informe-cgr-cdvsb-012-2024-ac-aef-apsb-cordoba_0.pdf
+
+No inventar nombres de prestadores, gerentes, funcionarios, presupuestos ni contactos. Completar la lista desde RUPS vigente y fuentes institucionales.
+
+## 22.5. Cuentas ancla por departamento
+
+Investigar cinco tipos de cuenta en cada departamento:
+
+1. Gobernación: dependencia responsable de agua, infraestructura, planeación o servicios públicos.
+2. Gestor PDA: razón social, naturaleza jurídica, municipios vinculados, gerente vigente, PGEI/PAEI y proyectos.
+3. Prestador ancla: uno o dos operadores con escala, datos y capacidad técnica.
+4. Municipios asociados: tres a cinco con necesidades verificables.
+5. Consultora/interventoría: firma con experiencia reciente en proyectos APSB.
+
+Meta inicial: cartera de 30–50 cuentas investigadas, no envío masivo de mensajes.
+
+---
+
+# 23. Sistema de inteligencia comercial: qué investigar y cómo priorizar
+
+## 23.1. Fuentes de investigación
+
+| Fuente | Datos que extraer | Uso |
+|---|---|---|
+| RUPS / Superservicios | prestadores, servicios, municipios, tamaño y estado | identificar operadores |
+| SINAS / MinVivienda | iniciativas, proyectos, necesidades, metas, reportes y gestores | identificar demanda pública |
+| SUI | indicadores reportados por prestadores y entidades | detectar brechas y calidad de datos |
+| SECOP II | procesos, contratos, objetos, presupuestos, adjudicatarios y cronogramas | identificar compras y aliados |
+| Planes de Desarrollo | metas y programas de agua y saneamiento | vincular con prioridades |
+| PGEI / PAEI de PDA | inversiones, componentes, cronogramas y municipios | encontrar comprador regional |
+| SGP-APSB | monitoreo, uso de recursos e indicadores | priorizar asistencia técnica |
+| DNP / SGR / GESPROY | proyectos financiados con regalías y ejecución | localizar proyectos y actores |
+| POT y gestión del riesgo | expansión, amenazas, inundaciones y ordenamiento | detectar casos GIS/hidráulicos |
+| Informes de gestión | resultados, brechas, proyectos y compromisos | preparar propuesta |
+
+Priorizar descargas públicas, portales oficiales, formatos autorizados y solicitudes institucionales. No utilizar credenciales ajenas ni automatizar accesos contrarios a condiciones de uso.
+
+## 23.2. Registro CRM obligatorio por cuenta
+
+Cada cuenta debe registrar:
+
+- ID, nombre legal y tipo de entidad.
+- NIT cuando sea dato público pertinente.
+- Departamento y municipios atendidos.
+- Sitio web oficial y fuente de verificación.
+- Gestor PDA y relación institucional.
+- Prestadores asociados.
+- Suscriptores o tamaño, solo si está verificado.
+- Sistemas y activos conocidos.
+- Proyectos APSB vigentes.
+- Necesidades identificadas y evidencia.
+- Indicadores disponibles y sus fechas.
+- Presupuesto identificado y vigencia.
+- Plan anual de adquisiciones.
+- Procesos SECOP relacionados.
+- Contratistas e interventores.
+- Dependencia responsable y cargo comprador.
+- Contacto institucional público.
+- Solución propuesta y caso de uso.
+- Madurez de datos y capacidad de compra.
+- Ruta contractual posible.
+- Competidores y sistemas actuales.
+- Próximo paso, responsable y fecha.
+- Estado de relación y confianza de la información.
+
+## 23.3. Puntuación de oportunidad
+
+Puntuar de 0 a 100:
+
+| Factor | Peso |
+|---|---:|
+| Problema técnico y evidencia | 20 |
+| Encaje con Aquality 1.0 | 15 |
+| Capacidad de compra y presupuesto | 15 |
+| Acceso a datos e implementación | 15 |
+| Comprador y patrocinador identificados | 10 |
+| Ruta contractual viable | 10 |
+| Replicación regional | 10 |
+| Ventana temporal de compra | 5 |
+| **Total** | **100** |
+
+- 80–100: cuenta prioritaria para propuesta formal.
+- 60–79: descubrimiento y validación.
+- 40–59: mantener en investigación.
+- Menos de 40: no invertir tiempo comercial significativo.
+
+Una variable desconocida no se puntúa como favorable. Registrar «sin información» y reducir la confianza de la puntuación.
+
+~~~mermaid
+flowchart LR
+    S[Cuenta identificada] --> R[Investigación de fuentes]
+    R --> D[Problema confirmado]
+    D --> B[Comprador y presupuesto]
+    B --> C[Descubrimiento técnico]
+    C --> P[Propuesta y alcance]
+    P --> K[Ruta contractual]
+    K --> V[Contrato o piloto pagado]
+    V --> I[Implementación]
+    I --> M[Medición de resultados]
+    M --> N[Renovación y expansión]
+~~~
+
+No calificar como oportunidad una entidad que solo mostró interés en una demostración. Se requiere problema, responsable, ruta de compra y siguiente acción.
+
+---
+
+# 24. Qué debe construirse para Aquality Territorio
+
+La línea GovTech debe gestionar un ciclo de vida técnico que conecte territorio, infraestructura, inversión y evidencia.
+
+## 24.1. Módulos Territorio
+
+| Módulo | Capacidades mínimas | Resultado |
+|---|---|---|
+| Catálogo territorial | departamentos, municipios, veredas, centros poblados, áreas de prestación y geometría | contexto espacial |
+| Registro de sistemas | acueductos, alcantarillados, soluciones rurales, plantas, tanques, estaciones y fuentes | inventario |
+| Catastro de activos | geometría, atributos, estado, fecha, fuente, precisión y evidencia | activos trazables |
+| Diagnóstico | brechas, riesgos, cobertura, continuidad, calidad y completitud | diagnóstico por sistema |
+| Cartera de proyectos | problema, alternativa, localización, población, costo estimado, etapa y responsable | cartera priorizada |
+| Seguimiento de proyectos | contrato, hitos, cronograma, avance reportado, evidencia y alertas | seguimiento técnico |
+| Visitas y evidencia | formularios, geolocalización, fotos, documentos, mediciones y autoría | evidencia de campo |
+| Interventoría técnica | diseños, cantidades, cambios, pruebas, no conformidades y entregables | expediente técnico |
+| Recepción y as-built | activos entregados, planos, coordenadas, pruebas y transferencia al prestador | catastro actualizado |
+| Indicadores y reportes | metas, indicadores, fuentes, periodo y metodología | reportes verificables |
+| Agente territorial | consulta, análisis, priorización explicable y preparación documental | asistencia al equipo |
+
+## 24.2. Modelo de datos territorial mínimo
+
+Crear entidades de dominio con identificadores, historial, permisos y relaciones. No almacenar todo en un único JSON o documentos sin estructura.
+
+- Territory: departamento, municipio, vereda, centro poblado y geometría.
+- ServiceProvider: prestador, identificación, servicios, áreas de prestación y fuente RUPS.
+- WaterSystem: sistema de acueducto, alcantarillado, saneamiento o solución rural.
+- Asset: activo, tipo, geometría, atributos, estado, fuente y precisión.
+- Project: necesidad, alternativa, objetivo, población beneficiaria, etapa y localización.
+- Contract: proceso, contrato, objeto, valor, plazo, contratista, interventor y fuente pública.
+- ProjectMilestone: hito, fecha planeada, fecha real, estado y responsable.
+- Evidence: archivo, fotografía, acta, medición, ubicación, autor, fecha y hash.
+- FieldVisit: visita, equipo, puntos, hallazgos, mediciones y evidencias.
+- TechnicalReview: revisión, profesional responsable, hallazgos y decisión.
+- FundingSource: fuente, vigencia, valor y condiciones de uso.
+- Indicator: nombre, definición, unidad, fórmula, periodo, fuente y confianza.
+- NormativeSource: norma, artículo, vigencia, ámbito, revisión y fuente oficial.
+- AgentRun: usuario, organización, objetivo, herramientas, resultados, aprobaciones y trazas.
+
+Cada entidad debe soportar procedencia, versionamiento y permisos. Datos públicos y datos operativos sensibles deben clasificarse por separado.
+
+## 24.3. Flujo de proyecto público
+
+~~~mermaid
+flowchart TD
+    N[Necesidad territorial] --> D[Diagnóstico técnico y evidencia]
+    D --> A[Alternativas]
+    A --> P[Priorización y cartera]
+    P --> F[Formulación y estructuración]
+    F --> E[Evaluación y viabilización por autoridad competente]
+    E --> C[Contratación en sistema oficial]
+    C --> O[Ejecución de obra]
+    O --> S[Supervisión e interventoría]
+    S --> R[Pruebas y recibo]
+    R --> AS[As-built y actualización del catastro]
+    AS --> T[Transferencia al prestador]
+    T --> M[Seguimiento del servicio]
+    AG[Agente Aquality] -. asiste con evidencia .-> D
+    AG -. prepara análisis .-> A
+    AG -. revisa consistencia .-> P
+    AG -. organiza documentos .-> F
+    AG -. analiza evidencias .-> S
+    AG -. prepara expediente .-> R
+    AG -. verifica trazabilidad .-> AS
+~~~
+
+Aquality acompaña y documenta el proceso; no sustituye competencias de formulación, evaluación, viabilización, contratación, supervisión o aprobación de la entidad.
+
+## 24.4. Seguimiento de obra: especificación mínima
+
+Construir seguimiento físico y técnico, no una plataforma de contratación pública.
+
+Debe permitir:
+
+- relacionar proyecto con contrato y localización;
+- asociar tramos, activos y frentes de obra;
+- registrar hitos y cronograma base;
+- separar avance reportado de avance verificado;
+- adjuntar actas, fotografías y mediciones georreferenciadas;
+- registrar cantidades, pruebas y no conformidades;
+- comparar diseños aprobados con cambios documentados;
+- registrar interventor, supervisor y responsable de cada evidencia;
+- generar alertas por retrasos, evidencia faltante y discrepancias;
+- preparar informes;
+- conservar historial de cambios y aprobaciones.
+
+No calcular «avance físico real» solo a partir de fotografías o texto del contratista. La regla de medición debe estar definida por el contrato y validada por supervisor/interventor.
+
+## 24.5. Priorización de inversiones: especificación mínima
+
+Soportar criterios configurables y aprobados por la entidad:
+
+- población beneficiaria;
+- brecha de cobertura;
+- continuidad y calidad;
+- riesgo sanitario y ambiental;
+- vulnerabilidad territorial;
+- condición y criticidad de activos;
+- madurez de estudios y diseños;
+- disponibilidad de predios y permisos;
+- costo de ciclo de vida;
+- sostenibilidad operativa;
+- posibilidad de financiación;
+- articulación con PGEI, PAEI, planes de desarrollo y otros instrumentos.
+
+El resultado debe ser una matriz de criterios, pesos, fuentes, datos faltantes y escenarios. El agente puede explicar la clasificación y preparar alternativas, pero no asignar presupuesto ni sustituir al comité o autoridad competente.
+
+---
+
+# 25. Agente transversal: herramientas y casos de uso
+
+## 25.1. Herramientas de dominio candidatas
+
+| Herramienta | Entrada | Salida verificable | Permiso |
+|---|---|---|---|
+| get_territory_context | territorio / organización | contexto y fuentes | lectura |
+| list_service_providers | municipio / servicio | prestadores verificados | lectura |
+| get_water_system | sistema | ficha, activos y calidad | lectura |
+| get_project_record | proyecto | estado, hitos, contrato y evidencia | lectura |
+| compare_project_evidence | proyecto y periodo | discrepancias y faltantes | lectura/análisis |
+| prepare_field_visit | sistema/proyecto/puntos | borrador de visita | crear borrador |
+| run_hydraulic_scenario | red, modelo y escenario | resultado WNTR/EPANET | simulación |
+| query_normative_source | tema, jurisdicción y fecha | fuente y artículos vigentes | lectura |
+| rank_investment_options | proyectos y criterios aprobados | matriz explicable | análisis |
+| draft_technical_report | expediente y fuentes | borrador de informe | crear borrador |
+| create_review_task | hallazgo y responsable | tarea pendiente | crear tarea |
+| export_official_format | conjunto validado | archivo estructurado | exportar |
+
+Son contratos candidatos, no endpoints existentes. Ajustarlos a las convenciones del repositorio.
+
+## 25.2. Casos de uso obligatorios del agente territorial
+
+1. Resumir estado de proyectos de agua del municipio y mostrar fuentes.
+2. Identificar proyectos sin evidencia georreferenciada reciente.
+3. Comparar avance reportado y evidencia por frente de obra.
+4. Preparar visita técnica para verificar activos entregados.
+5. Priorizar alternativas con criterios aprobados.
+6. Identificar información faltante para formular un proyecto.
+7. Preparar borrador de informe para comité.
+8. Relacionar contrato con activos y sistemas que debe entregar.
+9. Detectar diferencias entre diseño aprobado y as-built recibido.
+10. Preparar paquete de actualización catastral y transferencia al prestador.
+
+Cada caso debe tener dataset de prueba, resultado esperado, fuentes, permisos, límites y criterio de aceptación.
+
+## 25.3. Límites del agente territorial
+
+- No certificar viabilidad de proyectos.
+- No declarar cumplimiento legal sin regla y revisión.
+- No modificar presupuestos ni asignar recursos.
+- No adjudicar contratos ni evaluar proponentes autónomamente.
+- No aprobar cuentas, actas o pagos.
+- No reemplazar supervisión o interventoría.
+- No firmar documentos profesionales.
+- No alterar datos oficiales de SINAS, SUI, SECOP o GESPROY.
+- No presentar evidencia no verificada como prueba de ejecución.
+- No crear rankings opacos de municipios o comunidades.
+
+---
+
+# 26. Interoperabilidad con sistemas oficiales
+
+Aquality debe ser una capa complementaria y especializada. No construir un clon de SINAS, SUI, SECOP II ni GESPROY-SGR.
+
+| Sistema | Relación prevista | Qué construir | Restricción |
+|---|---|---|---|
+| SINAS | proyectos, necesidades, metas e infraestructura | importación/exportación autorizada, mapeo y conciliación | no asumir API ni escribir sin autorización |
+| SUI | prestadores e indicadores | conectores de lectura o carga de archivos oficiales | conservar fuente, periodo y corte |
+| SECOP II | procesos, contratos y documentos públicos | consulta y vinculación del expediente | no ejecutar acciones de contratación |
+| GESPROY-SGR | proyectos financiados con regalías | intercambio autorizado y referencias | no duplicar reporte oficial |
+| Datos Abiertos | conjuntos territoriales y sectoriales | ingestión con metadatos, licencia y fecha | respetar licencias y calidad |
+| GIS oficiales | límites y cartografía base | conectores de capas y metadatos | registrar CRS, fuente y vigencia |
+
+### Patrón de adaptadores
+
+Cada adaptador debe registrar origen, responsable, método de acceso, licencia, fecha de actualización, formato, esquema, mapeo, CRS, unidades, validaciones, errores, deduplicación, procedencia y política de actualización.
+
+~~~mermaid
+flowchart LR
+    EXT[Fuentes oficiales: SINAS / SUI / SECOP / SGR / GIS] --> AD[Adaptadores]
+    AD --> VAL[Validación y normalización]
+    VAL --> PR[Procedencia, licencia y fecha]
+    PR --> CORE[Núcleo Aquality]
+    CORE --> UI[Utility / Territorio / Ingeniería]
+    CORE --> AG[Agente]
+    CORE --> EXP[Exportación autorizada]
+    EXP --> EXT
+~~~
+
+No diseñar sincronización bidireccional hasta confirmar que el sistema fuente ofrece mecanismo y autorización. El primer alcance debe ser consulta, importación y exportación de formatos permitidos.
+
+---
+
+# 27. Preparación GovTech y contratación pública
+
+## 27.1. Paquete de contratación que debe existir
+
+Preparar una carpeta técnica y comercial versionada:
+
+- ficha del producto y alcance;
+- arquitectura de referencia;
+- requisitos de infraestructura;
+- modalidad SaaS, nube privada o instalación local;
+- matriz de responsabilidades proveedor/entidad;
+- ficha de seguridad y privacidad;
+- inventario de datos y flujos hacia proveedores de IA;
+- política de tratamiento y acuerdos aplicables;
+- SLA, disponibilidad, soporte y mantenimiento;
+- continuidad, respaldo y restauración;
+- implementación y cronograma;
+- migración e interoperabilidad;
+- manuales de usuario, administración y operación;
+- capacitación;
+- matriz de riesgos;
+- metodología de aceptación;
+- precios y estructura de costos;
+- licenciamiento, propiedad intelectual y portabilidad;
+- plan de salida y exportación;
+- perfiles profesionales;
+- referencias y resultados demostrables.
+
+La documentación debe servir para estudios previos y análisis del sector de cada entidad. No redactar especificaciones restrictivas para direccionar contratación; describir resultados, requisitos y estándares verificables.
+
+## 27.2. Ruta contractual por cuenta
+
+1. Identificar naturaleza jurídica y régimen de contratación.
+2. Identificar dependencia con la necesidad y ordenador del gasto.
+3. Consultar Plan Anual de Adquisiciones y presupuesto.
+4. Consultar procesos SECOP relacionados y contratos anteriores.
+5. Identificar modalidad y requisitos con el equipo contractual.
+6. Definir si se compra software, nube, implementación, consultoría o solución integral.
+7. Identificar aliados e integradores sin simular experiencia o habilitación.
+8. Preparar propuesta funcional, técnica y económica.
+9. Participar en el proceso formal aplicable.
+10. Documentar obligaciones, entregables, aceptación, propiedad de datos y soporte.
+
+No asumir contratación directa por tratarse de software, innovación o IA. La modalidad la determina la entidad según régimen y hechos del proceso.
+
+## 27.3. Seguridad y gobierno de IA pública
+
+Revisar y aplicar el marco que corresponda a cada entidad, incluyendo:
+
+- MSPI;
+- lineamientos MinTIC de seguridad y privacidad para IA publicados en 2026;
+- guía ética para IA en entidades públicas;
+- Ley 1581 de 2012 y regulación complementaria;
+- gestión de riesgos, incidentes, monitoreo y robustez;
+- transparencia sobre el uso de IA;
+- explicabilidad y revisión humana;
+- protección de información reservada e infraestructura crítica.
+
+Fuentes:
+- https://www.mintic.gov.co/portal/715/w3-article-437197.html
+- https://www.mintic.gov.co/portal/715/w3-article-425888.html
+- https://gobiernodigital.mintic.gov.co/seguridadyprivacidad/portal/Estrategias/MSPI/
+- https://www.colombiacompra.gov.co/secop/secop-ii
+
+---
+
+# 28. Plan de trabajo para construir y vender Aquality Territorio
+
+Esta secuencia se activa después de que Aquality 1.0 Utility/Agent supere su puerta de preparación para piloto. El diseño de dominio y contratos puede iniciarse antes, pero no debe retrasar el producto base.
+
+## T0 — Descubrimiento comercial y validación
+
+**Objetivo:** verificar quién tiene el problema, presupuesto, autoridad y ruta de compra.
+
+Tareas:
+- construir base de 30–50 cuentas;
+- descargar y depurar RUPS;
+- consultar reportes SINAS y SGP-APSB;
+- extraer proyectos y procesos SECOP por departamento;
+- identificar gestores PDA vigentes;
+- entrevistar usuarios técnicos y compradores;
+- validar tres problemas prioritarios;
+- documentar sistemas existentes y procesos manuales;
+- identificar presupuesto y ventana de compra;
+- elegir dos cuentas ancla.
+
+Entregables:
+- CRM con fuentes;
+- mapa comercial versionado;
+- matriz de necesidades;
+- mapa de compradores;
+- competidores y sustitutos;
+- hipótesis de precio y contratación;
+- problemas priorizados.
+
+Criterio de salida:
+- dos cuentas con problema, responsable y ruta de descubrimiento confirmados;
+- una oportunidad territorial con comprador institucional identificado;
+- no construir módulos sin evidencia de necesidad.
+
+## T1 — Diseño funcional y modelo territorial
+
+Tareas:
+- definir roles de departamento, PDA, municipio, prestador, contratista, interventor y supervisor;
+- definir segregación;
+- definir entidades territorio, sistema, activo, proyecto, contrato, hito y evidencia;
+- diseñar estados y flujos;
+- definir exportaciones e integraciones;
+- documentar permisos y aprobaciones;
+- prototipar flujos críticos;
+- elaborar ADR.
+
+Entregables: especificación funcional, modelo ER, matriz de roles, contratos API, diagramas, prototipos y ADR aprobados.
+
+## T2 — Núcleo territorial y catastro
+
+Tareas:
+- catálogo territorial;
+- registro de prestadores y sistemas;
+- importación de activos y redes;
+- CRS y transformaciones documentadas;
+- calidad, procedencia y versiones;
+- documentos y evidencias;
+- completitud y vacíos;
+- diagnóstico básico por sistema.
+
+Entregables: inventario territorial, mapa de sistemas, fichas de prestador/activo, informe de calidad e importador validado.
+
+## T3 — Cartera y seguimiento de proyectos
+
+Tareas:
+- cartera de proyectos;
+- relaciones entre proyectos, sistemas, activos y territorios;
+- contratos e interventores;
+- hitos, cronogramas y estados;
+- evidencia de campo;
+- comparación de avance reportado/verificado;
+- cambios, pruebas y no conformidades;
+- informes;
+- cierre y as-built.
+
+Entregables: cartera, seguimiento, expediente digital, visor geográfico, reportes e historial auditable.
+
+## T4 — Agente territorial
+
+Tareas:
+- herramientas territoriales tipadas;
+- recuperación de normas y documentos;
+- diez casos de uso prioritarios;
+- planes de ejecución legibles;
+- borradores y matrices;
+- aprobación de acciones protegidas;
+- evaluaciones y regresión;
+- pruebas de segregación.
+
+Entregables: agente contextual, catálogo de herramientas, evaluaciones, matriz de permisos, bitácora y flujos de informe/priorización.
+
+## T5 — Interoperabilidad y despliegue
+
+Tareas:
+- adaptadores priorizados;
+- formatos y licencias;
+- instalación, actualización y respaldo;
+- integración con sistemas del cliente;
+- soporte y SLA;
+- capacitación;
+- documentación;
+- recuperación e incidentes.
+
+Entregables: conectores, guía de interoperabilidad, paquete de instalación, manuales e informe de aceptación.
+
+## T6 — Piloto territorial controlado
+
+Alcance: un gestor PDA o departamento, dos o tres municipios, sistemas y proyectos delimitados, roles diferenciados, uno o dos flujos de agente y línea base acordada.
+
+Medir:
+- activos con información suficiente;
+- tiempo de diagnóstico e informes;
+- proyectos con evidencia geográfica;
+- discrepancias entre avance reportado y verificado;
+- tareas del agente correctas;
+- horas ahorradas;
+- adopción;
+- costo de implementación y soporte;
+- satisfacción y continuidad.
+
+Criterio de salida: resultados medibles, aceptación institucional, costo conocido, ruta contractual de continuidad y decisión de ampliar/corregir/detener.
+
+---
+
+# 29. Qué construir primero, después y qué no construir
+
+## P0 — necesario para primer caso GovTech
+
+- CRM y mapa comercial con fuentes.
+- Modelo territorial y registro de sistemas.
+- Catastro georreferenciado con procedencia y calidad.
+- Cartera de proyectos APSB.
+- Relación entre proyecto, contrato, activos y territorio.
+- Seguimiento físico y técnico.
+- Evidencia georreferenciada de campo.
+- Reportes y expedientes.
+- Agente para consulta, análisis, visitas e informes.
+- Roles, permisos, segregación y auditoría.
+- Exportación y formatos abiertos.
+- Paquete de contratación y seguridad.
+
+## P1 — después de validar P0
+
+- Adaptadores SINAS/SUI/SECOP/GESPROY según disponibilidad y autorización.
+- Captura offline de campo.
+- Saneamiento rural.
+- Inventario de PTAR y sistemas no convencionales.
+- Riesgo de inundación y drenaje pluvial.
+- Comparación diseño/obra/as-built.
+- Priorización multicriterio configurable.
+- Portal público de transparencia con datos agregados y autorizados.
+
+## P2 — no bloquear producto
+
+- Analítica predictiva territorial avanzada.
+- Simulación regional de múltiples municipios.
+- Modelos especializados por infraestructura.
+- Automatizaciones proactivas de cartera.
+- Agentes especializados múltiples.
+- Escritura a sistemas externos.
+- Control operativo de infraestructura.
+
+## No construir
+
+- Clon de SINAS.
+- Clon de SECOP II.
+- ERP financiero público.
+- Contabilidad, pagos o nómina.
+- Motor autónomo de adjudicación.
+- Firma o certificación profesional del agente.
+- Portal que exponga detalles sensibles de infraestructura.
+- Integraciones no autorizadas o scraping contrario a condiciones de uso.
+- Plataforma genérica de gestión municipal fuera de agua y saneamiento.
+
+**Justificación:** Aquality debe ganar por profundidad sectorial y por unir evidencia técnica con decisiones de infraestructura. Construir sistemas institucionales genéricos aumenta el alcance, el costo y diluye la diferenciación.
+
+---
+
+# 30. Indicadores de producto, mercado y negocio
+
+## Mercado
+- cuentas investigadas con fuente;
+- cuentas con comprador identificado;
+- oportunidades calificadas;
+- reuniones de descubrimiento;
+- propuestas;
+- procesos SECOP relevantes;
+- conversión por segmento;
+- duración del ciclo de venta;
+- costo de adquisición;
+- ventas directas frente a alianzas.
+
+## Utility
+- redes incorporadas y calidad evaluada;
+- modelos calibrados y nivel de confianza;
+- escenarios ejecutados;
+- tiempo de análisis;
+- alertas investigadas;
+- reportes utilizados;
+- horas ahorradas;
+- renovaciones y expansión.
+
+## Territorio
+- municipios y sistemas inventariados;
+- activos con geometría y atributos válidos;
+- proyectos vinculados a sistemas;
+- proyectos con evidencia geográfica;
+- hitos con soporte;
+- discrepancias entre avance reportado y verificado;
+- tiempo de informes;
+- visitas registradas;
+- activos recibidos y transferidos;
+- cobertura de información.
+
+## Agente
+- éxito por flujo;
+- selección correcta de herramientas;
+- exactitud de argumentos;
+- conclusiones con evidencia;
+- abstenciones correctas;
+- errores críticos;
+- invocaciones bloqueadas por permisos;
+- incidentes de privacidad;
+- latencia;
+- costo por tarea;
+- tareas que requieren corrección humana.
+
+## Finanzas
+- ARR y MRR por solución;
+- ingreso de implementación;
+- margen bruto de software y servicios;
+- infraestructura por cliente;
+- costo de modelos por cliente;
+- soporte;
+- tiempo de implantación;
+- renovación y expansión;
+- concentración de ingresos públicos;
+- cartera y tiempo de pago.
+
+Cada indicador debe tener fórmula, unidad, fuente, periodo, responsable y objetivo. No utilizar cantidad de conversaciones o módulos como prueba de éxito comercial.
+
+---
+
+# 31. Plan comercial de 90 días
+
+Este plan es investigación y validación comercial, no cronograma de desarrollo.
+
+| Periodo | Actividades | Entregable |
+|---|---|---|
+| Días 1–15 | recopilar RUPS, SINAS, SGP-APSB, PDA, PGEI/PAEI, PAA y SECOP para Córdoba | base de cuentas Córdoba |
+| Días 16–30 | identificar 10–15 cuentas, responsables, proyectos y problemas | CRM con evidencia |
+| Días 31–45 | entrevistar usuarios técnicos y compradores; validar flujos y datos | mapa de necesidades |
+| Días 46–60 | elegir caso Utility y Territorio; estimar costos y alcance | dos propuestas de descubrimiento |
+| Días 61–75 | preparar demostraciones con datos autorizados y entregables concretos | demo orientada a problema |
+| Días 76–90 | buscar piloto pagado o diagnóstico contratado y alianza de implementación | oportunidad formal |
+
+No iniciar construcción completa de Territorio solo porque el mercado parezca grande. Validar qué módulo se compra primero y quién lo paga.
+
+---
+
+# 32. Reglas para agentes de IA y Codex que ejecuten este plan
+
+1. Separar hechos oficiales, inferencias y supuestos.
+2. Registrar fecha de consulta y URL de cada fuente.
+3. No inventar entidades, funcionarios, presupuestos, contratos o contactos.
+4. No tratar un registro RUPS como cliente único sin depuración.
+5. No interpretar brecha social como capacidad de pago.
+6. No asumir que un proceso SECOP es oportunidad abierta sin revisar estado y cronograma.
+7. No afirmar que SINAS, SUI o SECOP exponen APIs sin comprobar documentación y autorización.
+8. No diseñar integraciones antes de estudiar formatos, licencias y permisos.
+9. No puntuar variables desconocidas como favorables.
+10. No modificar PLAN_MAESTRO.md ni estados de fase sin aprobación explícita.
+11. No crear módulos nuevos sin caso de uso y comprador.
+12. Entregar evidencia, criterios de aceptación, riesgos y decisiones pendientes.
+
+Cada tarea técnica debe incluir: ID, problema y usuario, resultado, evidencia, dependencias, entradas/salidas, permisos, pruebas, criterios de aceptación, fuera de alcance, documentación a actualizar, riesgos y decisión humana requerida.
+
+---
+
+# 33. Decisiones que deben tomarse después de M2
+
+1. Confirmar Utility, Territorio e Ingeniería.
+2. Confirmar aprobación y orden de F28.
+3. Aprobar la puerta de preparación de Aquality 1.0.
+4. Aprobar el alcance mínimo de Territorio.
+5. Decidir si Córdoba será primer territorio de prospección.
+6. Seleccionar primer caso Utility y primer caso GovTech.
+7. Definir despliegue cloud, privado o híbrido.
+8. Definir presupuesto y responsable de investigación comercial.
+9. Aprobar límites de interoperabilidad y lista de no construcción.
+10. Definir qué resultados habilitan el piloto externo.
+
+No aprobar una fase por entusiasmo. Se aprueba cuando hay problema demostrado, usuario y comprador, datos accesibles, solución viable, alcance estimable, riesgos y permisos definidos, resultados medibles y criterio de aceptación.
+
+---
+
+# 34. Fuentes externas de referencia para el mapa comercial
+
+Consultar de nuevo antes de cada ciclo de prospección porque datos, funcionarios, proyectos, gestores, procesos y presupuestos cambian.
+
+- SINAS — MinVivienda: https://sinas.minvivienda.gov.co/
+- Módulos y alcance SINAS: https://ventanilla.minvivienda.gov.co/es/viceministerio-de-agua-y-saneamiento-basico/sinas-sistema-de-inversiones-en-agua-potable-y-saneamiento-basico
+- Planes Departamentales de Agua: https://minvivienda.gov.co/viceministerio-de-agua-y-saneamiento-basico-planes-departamentales-de-agua
+- Boletín RUPS 2025 — Superservicios: https://www.superservicios.gov.co/sites/default/files/2025-12/Caracteristicas-de-los-prestadores-de-servicios-publicos-domiciliarios-de-AAA-a-30-de-octubre-2025.pdf
+- Informe SGP-APSB 2025: https://ventanilla.minvivienda.gov.co/sites/default/files/2026-07/informe-nacional-monitoreo-sgp-apsb-2025_16072026.pdf
+- SECOP II — Colombia Compra Eficiente: https://www.colombiacompra.gov.co/secop/secop-ii
+- Datos Abiertos Colombia: https://www.datos.gov.co/
+- Lineamientos seguridad y privacidad IA — MinTIC: https://www.mintic.gov.co/portal/715/w3-article-437197.html
+- Guía ética IA entidades públicas — MinTIC: https://www.mintic.gov.co/portal/715/w3-article-425888.html
+- Evidencia documental gestor PDA Córdoba: https://www.minvivienda.gov.co/sites/default/files/documentos/informe-cgr-cdvsb-012-2024-ac-aef-apsb-cordoba_0.pdf
+
+Los informes RUPS, SGP-APSB y registros de proyectos corresponden a periodos específicos. Datos históricos de avance PDA no son presupuesto vigente. Verificar estado actual del gestor, PGEI/PAEI, Plan de Desarrollo, PAA, presupuesto y procesos.
+
+---
+
+# 35. Resultado que debe producir esta propuesta
+
+El trabajo derivado de este documento debe producir:
+
+1. **Aquality 1.0:** plataforma Utility/Agent estable, probada e instalable.
+2. **Arquitectura F28:** agente integrado, herramientas, permisos, evaluaciones y autonomía controlada.
+3. **Aquality Territorio:** módulo sectorial para sistemas, proyectos, contratos, evidencia y seguimiento.
+4. **Aquality Ingeniería:** espacio de trabajo para consultores e interventores.
+5. **Base comercial Colombia:** CRM de 30–50 cuentas verificadas y priorizadas.
+6. **Mapa regional:** gestores PDA, gobernaciones, municipios, prestadores y consultoras.
+7. **Paquete GovTech:** seguridad, privacidad, arquitectura, contratación, SLA, soporte y portabilidad.
+8. **Conectores autorizados:** SINAS, SUI, SECOP, GESPROY y GIS según disponibilidad y permisos.
+9. **Dos casos demostrables:** uno Utility y uno Territorio.
+10. **Puerta de piloto:** producto funcional, evidencia, seguridad, aceptación y medición.
+11. **Modelo económico:** precios, implementación, soporte, consumo IA, márgenes y renovación.
+12. **Plan de expansión:** replicación regional basada en referencias y contratos.
+
+La decisión de construir una capacidad debe rastrearse desde el problema del comprador hasta el módulo, la herramienta del agente, los datos necesarios, las pruebas y el indicador de valor.
+
+**Prioridad: construir y vender una plataforma vertical de agua y saneamiento que funcione de extremo a extremo. El mapa comercial debe orientar qué se construye; el producto no debe obligar al mercado a adaptarse a funcionalidades que nadie ha pedido.**
