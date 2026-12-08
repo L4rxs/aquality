@@ -3149,7 +3149,7 @@ El repositorio ya contiene una base de producto sustancial, no un prototipo vac�
 
 - Backend Python/FastAPI, servicios de dominio, routers, tareas Celery y motor hidráulico EPANET/WNTR.
 - Frontend de aplicación en Next.js 16 + React 19, con rutas de módulos, autenticación, componentes de mapa y pruebas Vitest.
-- Una segunda aplicación separada de landing en React + Vite.
+- Una landing antigua separada en React + Vite, que el usuario ha decidido retirar y no mantener. La presencia web comercial se construirá desde cero como un producto nuevo, especificado en la sección 44.
 - PostgreSQL 18 + PostGIS 3.6, migraciones Alembic, Redis/Valkey, Martin, Caddy y workers.
 - Compose de desarrollo y producción, Dockerfiles, scripts de respaldo/restauración y CI con pruebas, seguridad y smoke tests.
 - Corpus y pruebas de importación EPANET, pruebas de seguridad de rutas y módulos funcionales documentados.
@@ -3188,80 +3188,55 @@ Estados utilizados:
 
 La matriz separa deliberadamente código, validación técnica, datos de campo y disponibilidad comercial. No se debe cambiar un estado a “hecho” solo porque existe una pantalla, una ruta API o un documento de diseño.
 
-## 42.4. Hallazgos P0: corregir antes de publicar la web o anunciar Aquality 1.0
+## 42.4. Hallazgos P0: riesgos del producto y criterios obligatorios para la nueva web
 
-### P0.1 — Landing con prueba social no demostrada
+**Decisión del usuario (8-dic-2026):** la landing actual `frontend/aquality-landing` se considera legado desechable. Se eliminará posteriormente y no se invertirá trabajo en corregirla, conectarla al despliegue ni completar sus formularios, navegación, metadatos o diseño. La nueva web comercial se construirá desde cero; su alcance obligatorio está en la sección 44.
 
-Archivo: `frontend/aquality-landing/src/components/sections/SocialProofSection.tsx`.
+Por tanto, los hallazgos que siguen sobre componentes concretos de la landing antigua son **hallazgos históricos del código legado, no tareas de reparación**. No deben bloquear el desarrollo del producto ni generar trabajo de refactor sobre esa aplicación.
 
-La sección presenta nueve empresas/operadores con el texto **“Confían en Aquality Platform”**. En el código inspeccionado no se encontró evidencia de que sean clientes, usuarios, aliados o entidades que hayan autorizado el uso de sus marcas.
+### P0.1 — Retirar la landing antigua sin contaminar la nueva
 
-**Acción obligatoria:** retirar esa sección o sustituirla por “Sectores que atendemos” / “Diseñado para operadores y entidades territoriales”, sin logos ni insinuación de relación comercial. Solo reincorporar logos con autorización y relación verificable. No utilizar favicons de terceros como si fueran avales.
+La aplicación `frontend/aquality-landing` contiene una prueba social no demostrada, CTA no funcional, navegación incompleta, un enlace de demo a Qatium, métricas de IA no verificadas y gráficos aleatorios.
 
-### P0.2 — Formulario comercial no envía datos
+**Acción:** no corregirla. Mantenerla fuera de cualquier despliegue público y, cuando se autorice la limpieza del repositorio, eliminar el proyecto legado, sus assets y dependencias exclusivas, comprobando antes que ningún workflow, Dockerfile, script o documento lo consuma. La nueva web no debe reutilizar sus claims, logos, textos, gráficos ni componentes sin una revisión expresa.
 
-Archivo: `frontend/aquality-landing/src/components/sections/CTASection.tsx`.
+### P0.2 — Claims de producto: requisito para cualquier comunicación nueva
 
-El formulario ejecuta `preventDefault()`, no envía la solicitud a una API, no muestra confirmación real y no registra el contacto. La página invita a “Solicitar acceso prioritario” y habla de una lista de espera, pero no existe evidencia de un flujo funcional.
+La landing antigua afirma 95 % de precisión, detección inferior a una hora, predicción entrenada con históricos y operación remota de válvulas/bombas. Esas afirmaciones no están respaldadas por la evidencia de producto inspeccionada. `PRODUCT.md` condiciona STUMPY/N-HiTS a telemetría real y define telecontrol como registro de órdenes, no como actuación física.
 
-**Acción obligatoria:** conectar a CRM/API con validación, consentimiento/aviso de privacidad, protección anti-spam y confirmación de envío; o reemplazar temporalmente el formulario por un enlace funcional de correo o agenda. No mostrar lista de espera ni cupos limitados si no existen.
+**Acción para la nueva web:** cada afirmación debe pasar por una matriz `claim → capacidad implementada → prueba reproducible → evidencia → aprobación`. No publicar métricas, clientes, logos, resultados, integraciones ni disponibilidad que no estén acreditados. Separar con claridad simulación, estimación, dato medido, alerta y diagnóstico confirmado. Mostrar mocks como ilustrativos y nunca como resultados reales.
 
-### P0.3 — Navegación y demo llevan a destinos incorrectos
+### P0.3 — Nueva web pública separada de la aplicación operativa
 
-Archivo: `frontend/aquality-landing/src/components/layout/Navbar.tsx` y `HeroSection.tsx`.
+La aplicación de producto `frontend/aquality-web` es el frontend operativo Next.js. La nueva web comercial será un proyecto independiente, construido desde cero y con su propio ciclo de diseño, contenido, pruebas y publicación. La decisión final de framework se documenta en la sección 44; no se hereda automáticamente React/Vite de la landing antigua.
 
-Varios enlaces del menú usan `href="#"`. El botón “Ver Demo” apunta a `https://qatium.app`, que es un producto de un tercero, no una demostración de Aquality.
+**Acción:** diseñar y aprobar arquitectura pública, rutas, dominio, despliegue, formularios y medición antes de implementar. Mantener la plataforma privada y sus rutas autenticadas fuera de indexación pública.
 
-**Acción obligatoria:** reemplazar enlaces vacíos por rutas reales y crear una demo controlada de Aquality. Eliminar el enlace externo a Qatium como CTA de demo. No dar a entender que la demo de otro proveedor es la plataforma propia.
+### P0.4 — CI y calidad de la nueva web
 
-### P0.4 — Afirmaciones de IA y métricas sin evidencia
+La landing antigua no tiene un job equivalente de pruebas/build dentro del CI principal. Esto no justifica repararla.
 
-Archivo: `frontend/aquality-landing/src/components/sections/AISection.tsx`.
+**Acción:** la nueva web debe nacer con lint, typecheck, unit tests, build reproducible, pruebas E2E de navegación y formularios, accesibilidad automatizada y validación de enlaces. Añadir estos jobs al CI desde el primer incremento funcional.
 
-La landing afirma que el producto está entrenado con datos históricos y publica “95%” de precisión y detección en “< 1hr”. El gráfico usa valores aleatorios con `Math.random()`. Esto contradice `PRODUCT.md`, que indica que STUMPY/N-HiTS solo se habilitan con telemetría real y que aún no hay telemetría real ni calibración aprobada con campaña de campo.
+### P0.5 — Contacto, privacidad y conversión
 
-**Acción obligatoria:** retirar el 95%, el tiempo de detección y cualquier afirmación de predicción validada hasta contar con protocolo, dataset autorizado, conjunto de prueba separado, métrica reproducible, baseline, período y aprobación técnica. Si se conserva un mockup, etiquetarlo explícitamente como “visualización ilustrativa con datos sintéticos”.
+El formulario antiguo no envía datos y no debe rescatarse.
 
-### P0.5 — Capacidades de marketing contradicen las restricciones del producto
-
-Archivos: `frontend/aquality-landing/src/components/sections/FeatureGridSection.tsx`, `HeroSection.tsx`, `PRODUCT.md`.
-
-La landing afirma o sugiere:
-- “opera válvulas y bombas de forma remota”;
-- “identifica instantáneamente a los clientes afectados”;
-- reportes SSPD “listos para presentar”;
-- IA de predicción y detección con precisión alta;
-- “sin sensores, sin SCADA” como si eso bastara para habilitar predicción operacional.
-
-PRODUCT.md establece que telecontrol es un registro de órdenes con simulación previa, no actuación física; que los resultados de IA dependen de telemetría real; y que las funciones normativas deben revisarse profesionalmente.
-
-**Acción obligatoria:** reescribir cada afirmación para describir exactamente la capacidad disponible. Distinguir simulación de actuación física, reporte interno de reporte regulatorio validado, anomalía de simulación de fuga confirmada y estimación de resultado medido.
-
-### P0.6 — La landing no está conectada al despliegue de producción ni al CI principal
-
-La landing tiene proyecto propio en `frontend/aquality-landing`, con Vite y scripts propios. El Compose de producción y Caddy examinados publican la aplicación Next.js `frontend-hub` en la raíz del dominio. El workflow CI ejecuta lint, Vitest y build de `frontend/aquality-web`; no se encontró un job equivalente de build/lint para `frontend/aquality-landing`, ni un job de publicación de la landing.
-
-**Acción obligatoria:** decidir si la landing se migra a Next.js, se despliega como servicio estático independiente o se sirve detrás de Caddy. Añadir build, lint, pruebas y despliegue de la landing a CI/CD. No asumir que existe una web pública solo porque hay componentes de landing en el repositorio.
-
-### P0.7 — Metadatos y lenguaje de la landing incompletos
-
-Archivo: `frontend/aquality-landing/index.html`.
-
-El documento HTML declara `lang="en"` y el título “Aquality Platform”, mientras el contenido es español. No se observó en el archivo inspeccionado una estrategia completa de metadatos, canonical, Open Graph y sitemap.
-
-**Acción obligatoria:** configurar idioma correcto, títulos/descripciones por página, favicon final, Open Graph, canonical, sitemap y robots. Evitar indexar la aplicación privada y staging.
+**Acción:** la nueva web tendrá un flujo real de contacto/demo: validación, consentimiento y aviso de privacidad, protección anti-spam, registro auditable, entrega al CRM o bandeja comercial y confirmación verificable. Si no existe backend/CRM listo, empezar con un canal de contacto explícito y funcional; no simular una lista de espera.
 
 ## 42.5. Hallazgos P1: arquitectura, publicación y gobierno
 
-### P1.1 — Dos frontends sin decisión de producto/operación consolidada
+## 42.5. Hallazgos P1: arquitectura, publicación y gobierno
 
-Hay dos proyectos:
-- `frontend/aquality-web`: aplicación operativa Next.js 16.
-- `frontend/aquality-landing`: web de marketing React/Vite.
+### P1.1 — Separación entre aplicación operativa y nueva web comercial
 
-La duplicación no es necesariamente incorrecta, pero hoy no hay evidencia de una estrategia completa de publicación, routing, diseño compartido, releases y pruebas coordinadas.
+La arquitectura objetivo será de dos superficies independientes:
+- Aplicación operativa: `frontend/aquality-web`, Next.js 16, con autenticación y datos privados.
+- Nueva web comercial: proyecto nuevo, sin dependencia de la landing antigua, con contenido público, SEO, captación y documentación comercial.
 
-**Decisión requerida:** seleccionar arquitectura oficial de la presencia web. Preferencia: web pública y aplicación separadas, con una sola identidad visual y componentes/tokens compartidos donde aporte valor. Definir dominios y rutas reales antes de configurar DNS.
+La separación es deliberada. Se compartirán tokens de marca, tipografía y principios de diseño cuando convenga, pero no se acoplarán los ciclos de despliegue ni se expondrán componentes internos de la aplicación.
+
+**Decisión requerida:** aprobar el framework y la estrategia de dominio de la nueva web conforme a la sección 44.
 
 ### P1.2 — La arquitectura actual usa un solo origen
 
@@ -3276,7 +3251,7 @@ La configuración actual documenta un solo `DOMAIN` y un origen compartido. La p
 1. mismo dominio con landing en raíz y aplicación en `/app` (requiere ajustar routing y evitar colisiones), o
 2. subdominios separados, por ejemplo `www` y `app`, con API detrás de un origen definido.
 
-La opción de subdominios exige revisar cookies de sesión, SameSite/Secure, CORS, CSRF, callbacks OAuth, URLs públicas de QR, enlaces de visita y origen de teselas. No cambiar DNS hasta que esta matriz esté probada.
+La nueva web comercial debe considerarse un origen público independiente. La opción preferida a evaluar es `www` (o dominio raíz) para la web y `app` para la plataforma, manteniendo API y teselas detrás de la configuración segura del producto. La opción de subdominios exige revisar cookies de sesión, SameSite/Secure, CORS, CSRF, callbacks OAuth, URLs públicas de QR, enlaces de visita y origen de teselas. No cambiar DNS hasta que esta matriz esté probada.
 
 ### P1.3 — Identidad Aquality está distribuida en identificadores técnicos
 
@@ -3365,39 +3340,39 @@ Enlaces de evidencia:
 
 Prioridades:
 
-### P0 — Antes de web pública, piloto externo o anuncio de disponibilidad
+### P0 — Producto, nueva web y publicación
 
-1. Desactivar la sección de logos/prueba social no autorizada de la landing.
-2. Corregir CTA: enviar realmente, con privacidad y anti-spam, o retirarlo.
-3. Corregir navegación y eliminar la demo enlazada a Qatium.
-4. Retirar métricas predictivas 95% y <1 h no demostradas.
-5. Reescribir afirmaciones de telecontrol, IA, fugas y reportes regulatorios.
-6. Marcar mockups y gráficos sintéticos como ilustrativos.
-7. Elegir y conectar landing con el despliegue de producción.
-8. Añadir build/lint/tests de landing al CI.
-9. Corregir idioma y metadatos SEO.
-10. Cerrar el CI de F24b, inspeccionar fallos y ejecutar verificación local/PC exigida por el Plan Maestro.
-11. Resolver las reglas RAS que el Plan Maestro deja pendientes de revisión profesional antes de usar dictámenes como producto comercial.
-12. Obtener al menos un conjunto de datos reales autorizados y planificar F17 antes de vender predicción o calibración validada.
+1. Cerrar el CI de F24b, inspeccionar fallos y ejecutar la verificación local/PC exigida por el Plan Maestro.
+2. No reparar la landing antigua; mantenerla fuera de producción y planificar su eliminación segura del repositorio.
+3. Aprobar identidad, arquitectura de información, diseño y stack de la nueva web según la sección 44.
+4. Construir la nueva web comercial desde cero, con páginas, contenido, navegación y responsive definidos.
+5. Implementar contacto/demo real, privacidad, consentimiento, anti-spam y registro de leads.
+6. Aplicar la matriz de claims: no logos, clientes, cifras de IA, resultados ni integraciones sin evidencia y autorización.
+7. Añadir CI propio para la nueva web: lint, typecheck, tests, build, E2E, accesibilidad y enlaces.
+8. Definir dominio, despliegue, SEO, metadatos, sitemap, robots y analítica respetuosa de privacidad.
+9. Resolver las reglas RAS que el Plan Maestro deja pendientes de revisión profesional antes de usar dictámenes como producto comercial.
+10. Obtener datos reales autorizados y planificar F17 antes de vender predicción o calibración validada.
 
 ### P1 — Antes de escalar a clientes y entidades públicas
 
-13. Consolidar arquitectura web pública + aplicación + API y sus dominios.
-14. Completar F20 (instalación on-prem) con instalación limpia, actualización, soporte y rollback.
-15. Completar F22 (protección de datos, accesibilidad y regulación) con revisión legal/técnica.
-16. Completar F23 (observabilidad, seguridad de dependencias, carga y documentación).
-17. Probar multi-tenant de extremo a extremo en un entorno desplegado.
-18. Definir y ejecutar estrategia de migración de marca Aquality/Aquarity antes de compra de dominio.
-19. Crear README real y pipeline de despliegue para landing.
-20. Sustituir badges estáticos por estado CI automático y métricas de tests reales.
-21. Validar costos reales de infraestructura con carga representativa y preparar SLA/soporte.
+11. Consolidar arquitectura web pública + aplicación + API y sus dominios.
+12. Completar F20 (instalación on-prem) con instalación limpia, actualización, soporte y rollback.
+13. Completar F22 (protección de datos, accesibilidad y regulación) con revisión legal/técnica.
+14. Completar F23 (observabilidad, seguridad de dependencias, carga y documentación).
+15. Probar multi-tenant de extremo a extremo en un entorno desplegado.
+16. Definir y ejecutar estrategia de migración de marca Aquality/Aquarity antes de compra de dominio.
+17. Publicar la nueva web con README, pipeline de despliegue, analítica, monitorización y rollback.
+18. Sustituir badges estáticos por estado CI automático y métricas de tests reales.
+19. Validar costos reales de infraestructura con carga representativa y preparar SLA/soporte.
 
 ### P2 — Después de demostrar adopción de Utility
 
-22. Construir Territorio como módulo basado en un adoptante regional y un caso de uso real.
-23. Construir el agente por herramientas tipadas, permisos, trazas y evaluación; no como chatbot superficial.
-24. Avanzar SCADA, telemetría y analítica avanzada solo con operador, protocolos, datos y casos de uso confirmados.
-25. Expandir a PTAR, alcantarillado y drenaje únicamente con modelos y pruebas específicas de esos dominios.
+20. Construir Territorio como módulo basado en un adoptante regional y un caso de uso real.
+21. Construir el agente por herramientas tipadas, permisos, trazas y evaluación; no como chatbot superficial.
+22. Avanzar SCADA, telemetría y analítica avanzada solo con operador, protocolos, datos y casos de uso confirmados.
+23. Expandir a PTAR, alcantarillado y drenaje únicamente con modelos y pruebas específicas de esos dominios.
+
+**Regla de priorización:** la nueva web es un entregable del lanzamiento 1.0 y debe construirse en paralelo con la preparación comercial, pero no debe retrasar la validación hidráulica, seguridad, instalación y soporte del producto. La landing antigua no forma parte del alcance de reparación.
 
 ## 42.9. Criterio de aceptación de la auditoría completa
 
@@ -3461,19 +3436,296 @@ Antes de implementar una tarea derivada de esta propuesta:
 
 # 43. Orden de trabajo recomendado después de la auditoría
 
-La auditoría cambia el orden de ejecución. No conviene empezar comprando dominios ni construir más módulos de IA/Territorio mientras el producto público y las afirmaciones comerciales no reflejen la capacidad real.
+La landing antigua se descarta y no se repara. La nueva web comercial se construye desde cero conforme a la sección 44. La presencia pública debe nacer alineada con las capacidades demostrables de Aquality/Aquarity y separada de la aplicación operativa.
 
 Orden recomendado:
 
 1. **Cerrar la evidencia del commit actual:** terminar CI y registrar causas raíz de los fallos; completar la verificación local exigida para M2.
-2. **Congelar claims comerciales:** retirar logos, métricas y funciones no demostradas de la landing; corregir el formulario y la navegación.
-3. **Decidir la arquitectura de publicación:** elegir landing, app, API, dominios, cookies, correo y despliegue.
-4. **Decidir marca:** verificar Aquality/Aquarity, antecedentes de marca y dominios; luego ejecutar la migración controlada si el usuario confirma el nombre.
+2. **Congelar claims comerciales:** definir qué capacidades pueden comunicarse con evidencia y qué capacidades siguen en desarrollo.
+3. **Aprobar marca y arquitectura web:** verificar Aquality/Aquarity, antecedentes de marca y dominios; decidir framework, estructura de páginas, hosting y separación `www` / `app`.
+4. **Construir la nueva web desde cero:** UX/UI, contenido, páginas de producto, casos de uso, contacto, privacidad, SEO, accesibilidad, analítica y CI.
 5. **Completar gates operativos:** F20, F22, F23, backup/restore, aislamiento multi-tenant y seguridad.
 6. **Validar con un operador:** obtener datos autorizados, ejecutar F17, documentar límites y construir un caso de uso medible.
-7. **Publicar Aquality/Aquarity 1.0:** solo cuando web, app, seguridad, soporte y contenido sean coherentes.
+7. **Publicar Aquality/Aquarity 1.0:** web pública y aplicación operativa coherentes, con soporte, seguridad y contenido verificable.
 8. **Ejecutar piloto externo:** con producto funcional, alcance contractual y soporte definidos.
 9. **Convertir el piloto en contrato recurrente:** medir adopción, tiempo ahorrado, calidad de decisiones, retención y margen.
 10. **Expandir Territorio y agente:** priorizar con evidencia de demanda y capacidad de entrega.
 
 Este orden no cambia automáticamente los estados de `PLAN_MAESTRO.md`; requiere la decisión del usuario sobre cómo reconciliar el plan histórico, M2 y esta propuesta post-M2.
+
+---
+
+# 44. Nueva web comercial — construir desde cero (reemplazo de la landing heredada)
+
+## 44.1. Decisión de alcance
+
+La landing ubicada en `frontend/aquality-landing` es un artefacto heredado que el usuario planea eliminar. **No se debe reparar, rediseñar ni migrar por partes.** Se construirá una web nueva, desde cero, con identidad, arquitectura de información, sistema visual, contenido y componentes propios.
+
+La nueva web no es la aplicación de operación ni un dashboard público. Su trabajo es explicar el producto, demostrar credibilidad, convertir visitantes relevantes en conversaciones comerciales y servir como puerta de entrada a la plataforma.
+
+Separación de responsabilidades:
+
+- **Web pública:** adquisición, explicación, casos de uso, confianza, documentación comercial y contacto.
+- **Aplicación `app`:** autenticación, datos de operadores, redes, simulaciones, informes, campo y herramientas de ingeniería.
+- **API/servicios:** lógica de negocio y datos; no exponer secretos ni endpoints privados a la web pública.
+
+## 44.2. Objetivos y públicos
+
+Públicos prioritarios:
+1. Empresas de servicios públicos de acueducto y alcantarillado.
+2. Gerencias técnicas, operaciones, planeación, pérdidas y mantenimiento.
+3. Municipios, departamentos, gestores PDA y entidades territoriales.
+4. Consultoras, diseñadores e interventores de proyectos hidráulicos.
+5. Socios tecnológicos, universidades y aliados de implementación.
+
+La web debe permitir que cada público identifique rápidamente:
+- qué problema resuelve la plataforma;
+- para qué tipo de organización sirve;
+- qué datos requiere y qué entrega;
+- qué funciones están disponibles hoy y cuáles dependen de telemetría o integración;
+- cómo se implementa, protege y soporta;
+- cómo solicitar una demostración o diagnóstico.
+
+No debe intentar vender todos los módulos a todos los públicos en la primera pantalla.
+
+## 44.3. Arquitectura de información propuesta
+
+~~~mermaid
+flowchart TD
+    HOME[Inicio] --> SOL[Soluciones]
+    HOME --> PLAT[Plataforma]
+    HOME --> SECT[Industrias y entidades]
+    HOME --> CASOS[Casos de uso]
+    HOME --> RECURSOS[Recursos]
+    HOME --> NOS[Empresa]
+    HOME --> CONTACT[Solicitar diagnóstico / demo]
+    SOL --> UT[Utility]
+    SOL --> TER[Territorio]
+    SOL --> ING[Ingeniería]
+    PLAT --> CORE[Gemelo hidráulico y GIS]
+    PLAT --> AGENT[Agente técnico, cuando esté disponible]
+    PLAT --> DATA[Datos, integraciones y seguridad]
+    SECT --> ESP[Operadores]
+    SECT --> GOV[Municipios y PDA]
+    SECT --> CONS[Consultoras e interventoría]
+    CASOS --> PRESS[Presión y continuidad]
+    CASOS --> CLOSE[Cierres y escenarios]
+    CASOS --> AUD[Auditoría y validación]
+    CASOS --> FIELD[Trabajo de campo]
+    RECURSOS --> DOCS[Guías y documentación]
+    RECURSOS --> INS[Notas técnicas]
+~~~
+
+Páginas mínimas del lanzamiento:
+- **Inicio:** propuesta de valor, problemas, resumen de capacidades verificadas y CTA.
+- **Plataforma:** arquitectura funcional, módulos disponibles, requisitos de datos y límites.
+- **Soluciones:** Utility, Territorio e Ingeniería, presentadas como líneas de producto con estado real claramente indicado.
+- **Casos de uso:** presión, cierres, escenarios, inventario GIS, auditoría, campo y reportes, únicamente cuando exista evidencia demostrable.
+- **Sectores:** operadores, entidades territoriales/PDA y firmas de ingeniería.
+- **Seguridad y despliegue:** aislamiento, control de acceso, trazabilidad, despliegue cloud/on-prem solo en la medida que esté validado.
+- **Recursos:** artículos técnicos, guías, glosario y documentación pública seleccionada.
+- **Empresa:** misión, equipo, contacto institucional y datos legales solo cuando estén confirmados.
+- **Contacto:** solicitar demo, diagnóstico o conversación técnica.
+
+No crear página de precios públicos hasta que exista política comercial y modelo de costos validados. No publicar nombres de clientes, testimonios o casos sin autorización.
+
+## 44.4. Mensaje central y reglas de contenido
+
+Posicionamiento propuesto:
+
+**“Infraestructura digital para entender, modelar y gestionar sistemas de agua.”**
+
+La web debe comunicar que Aquality/Aquarity conecta información geográfica, modelos hidráulicos y flujos de ingeniería para ayudar a operadores y entidades a tomar decisiones con evidencia.
+
+Pilares de mensaje:
+- **Conocimiento de la red:** inventario GIS, estructura de activos y calidad de datos.
+- **Ingeniería hidráulica:** simulación EPANET/WNTR, escenarios y análisis de operación.
+- **Gestión y evidencia:** auditorías, trabajo de campo, trazabilidad y documentación.
+- **Inteligencia asistida:** agente técnico y analítica, solo en las capacidades efectivamente implementadas y validadas.
+- **Gobierno del dato:** permisos, procedencia, confianza, aprobaciones humanas y seguridad.
+
+Matriz obligatoria de contenido:
+
+| Tipo de afirmación | Condición para publicarla |
+|---|---|
+| Funcionalidad disponible | Código implementado + prueba reproducible + demo funcional |
+| Métrica de precisión/ahorro | Dataset, método, baseline, período, métrica y aprobación documentados |
+| Integración con tercero | Integración ejecutada y probada; aclarar alcance y versión |
+| Cliente/aliado/testimonio | Relación real y autorización escrita para publicar |
+| Cumplimiento normativo | Revisión profesional/legal y alcance exacto; no decir “certificado” sin certificación |
+| IA predictiva | Datos reales suficientes, evaluación independiente y límites explicados |
+| Telecontrol | Distinguir simulación, orden registrada y actuación física real |
+| Disponibilidad cloud/on-prem | Instalación, monitoreo, backup, soporte y recuperación probados |
+
+La web debe evitar absolutos como “predice cualquier fuga”, “elimina pérdidas”, “controla toda la red” o “cumple toda la normativa”. Las limitaciones deben explicarse sin debilitar la propuesta: una plataforma de ingeniería seria muestra la procedencia y la confianza de sus resultados.
+
+## 44.5. Diseño y experiencia de usuario
+
+Diseñar un sistema visual nuevo, no una copia de la landing heredada:
+- identidad visual sobria, tecnológica y vinculada al agua/infraestructura;
+- tipografía legible y jerarquía consistente;
+- mapas, redes, diagramas y visualizaciones reales como recursos visuales principales;
+- animación discreta, con respeto a `prefers-reduced-motion`;
+- diseño responsive mobile-first;
+- contraste WCAG 2.2 AA como objetivo de aceptación;
+- componentes accesibles por teclado y lectores de pantalla;
+- evitar dashboards falsos o gráficas aleatorias usadas como prueba del producto.
+
+El diseño debe priorizar claridad y confianza institucional por encima de efectos visuales. Las imágenes de la plataforma deben proceder de una demo real con datos sintéticos claramente identificados o de datos autorizados y anonimizados.
+
+Entregables de diseño:
+1. mapa del sitio y flujos;
+2. wireframes desktop/mobile;
+3. tokens de color, tipografía, espaciado y componentes;
+4. prototipo navegable de páginas principales;
+5. revisión de contenido y claims antes de frontend;
+6. criterios de aceptación de accesibilidad y responsive.
+
+## 44.6. Arquitectura técnica y despliegue
+
+La decisión de framework se toma comparando el stack actual, mantenibilidad, SEO, rendimiento y capacidad del equipo. No se debe heredar automáticamente Vite ni añadir una tercera tecnología por preferencia estética.
+
+Requisitos técnicos:
+- renderizado apropiado para SEO (SSR/SSG según página);
+- TypeScript y componentes mantenibles;
+- contenido desacoplado de componentes cuando facilite actualización;
+- formularios conectados a un backend seguro o proveedor CRM autorizado;
+- validación server-side, rate limiting y anti-spam;
+- consentimiento y política de tratamiento de datos colombiana;
+- analítica con minimización de datos y configuración de privacidad;
+- metadatos, Open Graph, canonical, sitemap.xml y robots.txt;
+- rendimiento Core Web Vitals y optimización de imágenes;
+- CSP y cabeceras seguras compatibles con recursos externos realmente usados;
+- entornos local, staging y producción;
+- secretos solo en backend/gestor de secretos;
+- logs, monitorización, backups de contenido/configuración y rollback.
+
+Arquitectura de dominios objetivo a evaluar:
+- `www.<dominio>` o dominio raíz: web pública.
+- `app.<dominio>`: aplicación operativa.
+- API: mismo origen seguro de la app o subdominio dedicado solo después de probar CORS, cookies, CSRF y autenticación.
+- `docs.<dominio>`: documentación pública opcional.
+
+No fijar dominio, DNS, proveedor ni nombre comercial definitivo hasta completar la revisión de marca y la decisión Aquality/Aquarity. La web pública no debe compartir sesiones, almacenamiento de navegador ni permisos de la aplicación privada.
+
+## 44.7. Captación comercial y CRM
+
+El CTA principal debe ser una acción concreta: **“Solicitar diagnóstico”** o **“Solicitar demostración técnica”**. Elegir una principal y una secundaria; no crear formularios diferentes sin necesidad.
+
+Campos iniciales mínimos:
+- nombre y correo profesional;
+- organización y cargo;
+- tipo de organización;
+- municipio/departamento;
+- necesidad principal;
+- consentimiento de tratamiento de datos.
+
+No solicitar contraseñas, archivos sensibles, planos de redes críticas ni credenciales SCADA mediante el formulario público.
+
+Flujo:
+
+~~~mermaid
+flowchart TD
+    VIS[Visitante] --> FORM[Formulario público]
+    FORM --> VALID[Validación y anti-spam]
+    VALID --> CONS[Registro de consentimiento]
+    CONS --> CRM[CRM / bandeja comercial]
+    CRM --> ACK[Confirmación al visitante]
+    CRM --> TRIAGE[Clasificación por segmento y necesidad]
+    TRIAGE --> MEET[Reunión de descubrimiento]
+    MEET --> QUAL[Calificación técnica y comercial]
+    QUAL --> PILOT[Propuesta de diagnóstico o piloto]
+~~~
+
+El lead debe tener estado, fecha, origen, segmento, necesidad, responsable y próxima acción. La web no debe afirmar “solicitud recibida” si el backend no confirmó el registro.
+
+## 44.8. SEO, analítica y confianza
+
+SEO:
+- investigación de términos por intención: software de gestión de acueductos, modelación hidráulica, gemelo digital hidráulico, GIS de redes, gestión de pérdidas, monitoreo de proyectos de agua;
+- una intención principal por página;
+- títulos/descripciones únicos;
+- enlaces internos claros;
+- datos estructurados solo cuando correspondan;
+- sitemap y Search Console;
+- contenido técnico original, no páginas creadas solo para posicionar.
+
+Analítica:
+- medir visitas por página, CTA, formularios completados y origen de leads;
+- no recopilar datos sensibles de redes, usuarios finales ni infraestructura crítica;
+- documentar cookies y consentimiento cuando aplique;
+- definir retención y acceso a métricas.
+
+Confianza:
+- datos legales y contacto institucional verificados;
+- política de privacidad, tratamiento de datos y términos;
+- página de seguridad con controles reales, no certificaciones inventadas;
+- changelog o novedades cuando haya releases públicas;
+- documentación técnica seleccionada sin revelar topología, credenciales, vulnerabilidades ni detalles operativos de clientes.
+
+## 44.9. Plan de construcción por fases
+
+| Fase | Trabajo | Resultado |
+|---|---|---|
+| W0 — Estrategia | Marca, público, propuesta de valor, claims, dominio y arquitectura | Brief aprobado |
+| W1 — Contenido | Sitemap, textos, casos de uso y matriz de evidencia | Contenido aprobado |
+| W2 — Diseño | Wireframes, sistema visual, responsive y prototipo | Diseño aprobado |
+| W3 — Base técnica | Repositorio/app, framework, CI, hosting de staging, SEO técnico | Esqueleto desplegado |
+| W4 — Páginas | Inicio, plataforma, soluciones, sectores, casos, empresa y contacto | Sitio navegable |
+| W5 — Conversión | Formulario, CRM, privacidad, anti-spam y notificaciones | Captación funcional |
+| W6 — Calidad | E2E, accesibilidad, rendimiento, seguridad, enlaces y SEO | Release candidate |
+| W7 — Publicación | DNS, TLS, analítica, monitorización y rollback | Web pública 1.0 |
+| W8 — Optimización | Analizar leads, entrevistas y conversión; mejorar contenido | Iteración basada en datos |
+
+Cada fase termina con evidencia: PR, tests, capturas, URL de staging o producción y aprobación humana. No declarar terminada una fase solo por haber generado componentes.
+
+## 44.10. Criterios de aceptación de la nueva web 1.0
+
+- [ ] Identidad y dominio aprobados después de revisión de marca.
+- [ ] Sitemap y público objetivo definidos.
+- [ ] Todas las páginas principales implementadas y navegables.
+- [ ] Contenido revisado por producto/ingeniería y claims vinculados a evidencia.
+- [ ] Ningún logo, cliente, cifra o testimonio sin autorización y soporte.
+- [ ] Formularios funcionales, con consentimiento, anti-spam y confirmación real.
+- [ ] Leads llegan al destino comercial acordado y se pueden rastrear.
+- [ ] App privada separada y no indexada.
+- [ ] Diseño responsive en móviles, tabletas y escritorio.
+- [ ] WCAG 2.2 AA revisado con pruebas automáticas y manuales.
+- [ ] SEO técnico, sitemap, robots, canonical y Open Graph.
+- [ ] Rendimiento medido en páginas representativas.
+- [ ] CI: lint, typecheck, tests, build, E2E y accesibilidad.
+- [ ] Staging y producción con TLS, headers, logs y monitorización.
+- [ ] Backups/rollback y responsable de operación definidos.
+- [ ] Política de privacidad, términos y contacto institucional publicados.
+- [ ] README operativo y guía de publicación actualizados.
+
+## 44.11. Eliminación segura de la landing antigua
+
+La eliminación se ejecutará como tarea independiente, después de confirmar referencias:
+
+1. Buscar imports, workflows, Dockerfiles, compose, scripts, documentación y enlaces que mencionen `frontend/aquality-landing`.
+2. Confirmar que no se publica desde ningún entorno y que no contiene contenido o recursos que deban archivarse.
+3. Eliminar el directorio y dependencias exclusivas; actualizar lockfiles y scripts raíz.
+4. Retirar assets duplicados o no autorizados.
+5. Ejecutar CI completo y buscar referencias residuales.
+6. Registrar el cambio en Git; no reescribir historia.
+7. Verificar que el build de la aplicación operativa y despliegue de backend no dependían de la landing.
+
+No borrar el frontend operativo `frontend/aquality-web`. Son aplicaciones distintas.
+
+## 44.12. Instrucción para agentes de IA
+
+Cuando se implemente la nueva web:
+- no leer ni copiar la landing heredada como fuente de diseño o contenido;
+- usar la sección 44 como especificación y pedir aprobación para decisiones no resueltas;
+- inspeccionar el stack y los workflows raíz antes de crear un proyecto;
+- evitar duplicar sistemas de diseño, formularios, analítica o componentes;
+- construir páginas con datos y capturas reales o demos sintéticas claramente rotuladas;
+- nunca inventar clientes, métricas, precios, certificaciones, casos ni integraciones;
+- entregar cada fase con pruebas, capturas y URL verificable;
+- mantener separación estricta entre web pública y aplicación privada.
+
+**Resultado buscado:** una presencia web nueva, profesional y técnicamente coherente, que venda la capacidad real de la plataforma, atraiga operadores y entidades territoriales adecuados y convierta el interés en oportunidades comerciales trazables.
+
+---
+
