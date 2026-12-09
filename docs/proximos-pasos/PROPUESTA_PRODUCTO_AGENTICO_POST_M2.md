@@ -873,7 +873,8 @@ Cada línea debe tener hitos verificables y dependencias explícitas.
 | Orden | Bloque | Resultado esperado | Condición |
 |---|---|---|---|
 | 0 | Cierre M2 | F24b, verificación del PC y fusión a main por el usuario | Según `1.3 del Plan Maestro |
-| 1 | Definición del producto 1.0 y F28a | alcance, arquitectura del agente, flujos, permisos y contratos | antes de implementar el agente |
+| 0.5 | **F29 — investigación integral del ecosistema** | evaluación de los 17 proyectos, código, arquitectura, flujos, datos, licencias y patrones reutilizables; informe y decisiones recomendadas | después de M2; antes de adoptar o incorporar cualquier componente externo; puede ejecutarse en paralelo con planificación no dependiente de estas decisiones |
+| 1 | Definición del producto 1.0 y F28a | alcance, arquitectura del agente, flujos, permisos y contratos | antes de implementar el agente; utilizar las conclusiones de F29 cuando afecten al diseño |
 | 2 | F14, F16 y F15 | analítica útil, calibración y detección con condiciones reales claramente delimitadas | datos de referencia y telemetría |
 | 3 | F17 | modelo real, campaña de campo, calibración y error documentado | convenio y acceso a datos |
 | 4 | F22 — base colombiana | normativa versionada, privacidad, accesibilidad y reportes confirmados | revisión de especialistas |
@@ -3478,15 +3479,16 @@ La landing antigua se descarta y no se repara. La nueva web comercial se constru
 Orden recomendado:
 
 1. **Cerrar la evidencia del commit actual:** terminar CI y registrar causas raíz de los fallos; completar la verificación local exigida para M2.
-2. **Congelar claims comerciales:** definir qué capacidades pueden comunicarse con evidencia y qué capacidades siguen en desarrollo.
-3. **Aprobar marca y arquitectura web:** verificar Aquality/Aquarity, antecedentes de marca y dominios; decidir framework, estructura de páginas, hosting y separación `www` / `app`.
-4. **Construir la nueva web desde cero:** UX/UI, contenido, páginas de producto, casos de uso, contacto, privacidad, SEO, accesibilidad, analítica y CI.
-5. **Completar gates operativos:** F20, F22, F23, backup/restore, aislamiento multi-tenant y seguridad.
-6. **Validar con un operador:** obtener datos autorizados, ejecutar F17, documentar límites y construir un caso de uso medible.
-7. **Publicar Aquality/Aquarity 1.0:** web pública y aplicación operativa coherentes, con soporte, seguridad y contenido verificable.
-8. **Ejecutar piloto externo:** con producto funcional, alcance contractual y soporte definidos.
-9. **Convertir el piloto en contrato recurrente:** medir adopción, tiempo ahorrado, calidad de decisiones, retención y margen.
-10. **Expandir Territorio y agente:** priorizar con evidencia de demanda y capacidad de entrega.
+2. **Ejecutar F29 — investigación del ecosistema tecnológico:** analizar los 17 proyectos con evidencia de repositorio, arquitectura, flujos, código, datos, licencias y mantenimiento. La fase no implementa ni incorpora tecnología; entrega un informe para decidir qué patrones, componentes o estándares merecen una evaluación posterior.
+3. **Congelar claims comerciales:** definir qué capacidades pueden comunicarse con evidencia y qué capacidades siguen en desarrollo.
+4. **Aprobar marca y arquitectura web:** verificar Aquality/Aquarity, antecedentes de marca y dominios; decidir framework, estructura de páginas, hosting y separación `www` / `app`.
+5. **Construir la nueva web desde cero:** UX/UI, contenido, páginas de producto, casos de uso, contacto, privacidad, SEO, accesibilidad, analítica y CI.
+6. **Completar gates operativos:** F20, F22, F23, backup/restore, aislamiento multi-tenant y seguridad.
+7. **Validar con un operador:** obtener datos autorizados, ejecutar F17, documentar límites y construir un caso de uso medible.
+8. **Publicar Aquality/Aquarity 1.0:** web pública y aplicación operativa coherentes, con soporte, seguridad y contenido verificable.
+9. **Ejecutar piloto externo:** con producto funcional, alcance contractual y soporte definidos.
+10. **Convertir el piloto en contrato recurrente:** medir adopción, tiempo ahorrado, calidad de decisiones, retención y margen.
+11. **Expandir Territorio y agente:** priorizar con evidencia de demanda y capacidad de entrega.
 
 Este orden no cambia automáticamente los estados de `PLAN_MAESTRO.md`; requiere la decisión del usuario sobre cómo reconciliar el plan histórico, M2 y esta propuesta post-M2.
 
@@ -3913,3 +3915,250 @@ Reglas de arquitectura:
 
 ---
 
+
+
+# 46. F29 — Investigación integral de proyectos y tecnologías de código abierto para Aquality
+
+**Estado:** fase propuesta; pendiente de aprobación e incorporación formal al `PLAN_MAESTRO.md`.  
+**Tipo de fase:** investigación, arquitectura comparativa, revisión de código y evaluación tecnológica.  
+**Naturaleza:** una sola fase F29, sin subfases F29a/F29b y sin implementación de producto.  
+**Universo de estudio:** los 17 proyectos de la sección 45.  
+**Resultado esperado:** evidencia suficiente para decidir qué debemos aprender, reutilizar legalmente, adaptar, interoperar, tomar como referencia o descartar.
+
+## 46.1. Objetivo
+
+Realizar una investigación técnica profunda y sistemática de los 17 proyectos identificados en la sección 45 para determinar **qué podemos aprovechar de su código, arquitectura, algoritmos, modelos de datos, protocolos, procesos de trabajo, experiencia de usuario, pruebas y decisiones de ingeniería**.
+
+La fase no parte de la premisa de que debamos instalar o integrar esas tecnologías. Su propósito es entender cómo están construidas, cómo se utilizan, qué resuelven bien, qué limitaciones tienen y qué ideas pueden orientar la evolución de Aquality.
+
+La investigación debe comparar cada proyecto con el código y la arquitectura reales de Aquality, identificar duplicaciones y brechas, y producir recomendaciones trazables. Una recomendación de reutilización no equivale a una autorización de integración.
+
+## 46.2. Principios y límites de la fase
+
+1. **Investigar antes de adoptar:** ningún proyecto queda seleccionado para integración por aparecer en la lista ni por la conclusión preliminar de la sección 45.
+2. **Inspeccionar más allá del README:** revisar código, estructura, dependencias, pruebas, documentación de arquitectura, ejemplos, issues y releases disponibles.
+3. **Diferenciar inspiración de reutilización:** una idea de diseño, un patrón arquitectónico, un estándar y una pieza de código tienen implicaciones distintas.
+4. **Comparar contra Aquality real:** estudiar qué ya está resuelto en FastAPI, Celery, WNTR/EPANET, PostgreSQL/PostGIS, Next.js, MapLibre y Martin; evitar duplicar funciones.
+5. **Verificar versión y fecha:** registrar repositorio upstream, versión/tag y commit exacto analizado, fecha de consulta y estado de mantenimiento.
+6. **Tratar licencias como un requisito técnico:** revisar licencia del repositorio, archivos, dependencias, ejemplos y datos por separado; escalar a revisión jurídica cuando exista duda.
+7. **No comprometer la arquitectura:** las conclusiones serán insumos para ADR o decisiones posteriores, no cambios automáticos de arquitectura.
+8. **No comprometer el producto:** no modificar código de Aquality, esquema de base de datos, contratos API, Docker/Compose, dependencias, frontend, infraestructura o despliegues durante F29.
+9. **Experimentos aislados permitidos:** se pueden instalar, ejecutar y medir proyectos en un entorno desechable separado, con datos sintéticos o públicos autorizados. No conectar ese laboratorio a datos de clientes, credenciales, SCADA ni servicios de producción.
+10. **No contribuir ni redistribuir sin autorización:** no publicar forks, parches, imágenes, paquetes o código derivado como parte de Aquality durante esta fase.
+11. **Documentar incertidumbre:** un aspecto no comprobado queda como pendiente de verificación, no como hecho.
+12. **No hay adopción obligatoria:** el resultado válido de investigar un proyecto puede ser no utilizarlo.
+
+**Fuera de alcance explícito:** integrar bibliotecas o servicios en Aquality; desplegar brokers o plataformas IoT; cambiar el motor EPANET; migrar modelos de datos; crear conectores de producción; desarrollar módulos nuevos; rediseñar la interfaz por imitación; habilitar SCADA o telecontrol; contratar licencias; anunciar compatibilidad con terceros; o hacer cambios directos en el Plan Maestro y en el código.
+
+## 46.3. Proyectos incluidos en el estudio
+
+Los 17 proyectos siguientes forman un alcance cerrado para esta fase. Si durante la investigación aparece una dependencia o proyecto adicional, se puede documentar como referencia secundaria, pero no ampliar el alcance principal sin una decisión expresa.
+
+| N.º | Proyecto | Dimensiones específicas que deben investigarse |
+|---:|---|---|
+| 1 | **EPANET (EPA)** | Arquitectura del motor y Toolkit; estructura INP; representación de nodos, tuberías, bombas, válvulas, patrones, controles y calidad; solvers; unidades; límites; pruebas de referencia; compatibilidad y evolución de versiones. |
+| 2 | **OWA-EPANET** | Diferencias de código y comportamiento frente a EPANET EPA; cambios por versión; PDD, FAVAD, válvulas y otras extensiones; API, compilación y bindings; compatibilidad con WNTR; rendimiento y equivalencia numérica sobre el corpus de Aquality. |
+| 3 | **EPANET-UI** | Arquitectura de la aplicación de escritorio; edición de redes; interacción con el motor OWA; importación GIS/CAD/CSV; validación y visualización; flujos de trabajo de modelador; funcionalidades que Aquality podría aprender sin copiar la interfaz. |
+| 4 | **EPANET-RTX** | Diseño del ciclo SCADA–series temporales–modelo; sincronización de observaciones; alineación temporal; calibración/estimación; adaptadores, APIs y supuestos; mecanismos de calidad y tratamiento de datos faltantes; límites de uso y mantenimiento. |
+| 5 | **WNTR** | Arquitectura interna, modelos de red y simulación; integración con EPANET; fugas, roturas, resiliencia, aislamiento y escenarios; algoritmos y estructuras reutilizables; extensibilidad, pruebas, rendimiento y compatibilidad de motores. |
+| 6 | **GISWATER** | Modelo de datos y topología; relaciones entre activos; procesos de edición y validación GIS; reglas de conectividad; integración QGIS/PostGIS; EPANET y SWMM; ciclo de vida de proyectos; formularios, roles, trazabilidad, automatización, APIs y prácticas de ingeniería. |
+| 7 | **DHALSIM** | Arquitectura de co-simulación hidráulica y de control; WNTR/EPANET, Mininet y MiniCPS; representación de PLC/SCADA; escenarios, tráfico, fallos y amenazas; reproducibilidad de experimentos y utilidad para pruebas de ciberseguridad industrial. |
+| 8 | **DigitalTwin-Water-ML** | Procedencia y estructura de datos; preparación de series; variables exógenas; LSTM/Prophet u otros modelos existentes; división temporal de entrenamiento/prueba; prevención de fuga de datos; métricas, baselines, incertidumbre y reproducibilidad. |
+| 9 | **Water Twin** | Alcance real del simulador; modelo físico utilizado y simplificaciones; bucle temporal; separación entre mediciones simuladas y reales; arquitectura de visualización 3D; comunicación entre módulos; utilidad de patrones visuales y limitaciones para representar redes reales. |
+| 10 | **Eclipse Ditto** | Modelo de gemelo y estado reportado/deseado; Thing/Policy; APIs; conectores; MQTT y otros protocolos; sincronización; seguridad; escalabilidad; operación; límites frente al modelo hidráulico y duplicación con el dominio actual de Aquality. |
+| 11 | **FIWARE Smart Data Models / SmartWater** | Entidades, atributos, relaciones, unidades y convenciones; modelos para distribución, consumo, saneamiento y calidad; NGSI-LD/NGSI-v2 cuando corresponda; mapeo con entidades Aquality; interoperabilidad, versionado y validación de esquemas. |
+| 12 | **OpenRemote** | Modelo de activos; reglas y automatizaciones; protocolos y gateways; usuarios y multi-tenancy; mapa y dashboards; APIs; despliegue; extensibilidad; requisitos operativos y consecuencias de licencia. |
+| 13 | **ThingsBoard Community Edition** | Ingesta y almacenamiento de telemetría; perfiles de dispositivos; reglas, alarmas y dashboards; MQTT y otros conectores; multi-tenancy; APIs; arquitectura y consumo de recursos; diferencias por versión y régimen de licencia aplicable. |
+| 14 | **CesiumJS** | Arquitectura del visor; terreno, globo, 3D Tiles, glTF y entidades; sistemas de coordenadas; rendimiento y streaming; integración con React/Next.js; accesibilidad e interacción; valor sobre MapLibre para cada caso 3D propuesto. |
+| 15 | **TerriaJS** | Arquitectura de catálogo; fuentes geoespaciales federadas; configuración de capas; metadatos; tiempo; integración Cesium/2D; extensión y tematización; aplicabilidad para un visor de Aquality Territorio frente a construir sobre MapLibre. |
+| 16 | **Eclipse Mosquitto** | Arquitectura del broker; MQTT 5.0 y 3.1.1; autenticación, autorización y TLS; persistencia, QoS, sesiones, retained messages, bridge y alta disponibilidad; monitorización; operación y límites de responsabilidad frente a la ingesta Aquality. |
+| 17 | **Qatium** | Flujos visibles de importación, preparación de redes, mapa, escenarios y colaboración; onboarding; modelos de interacción; manejo de errores y confianza; comparación funcional con Aquality. Solo benchmark de producto: no se presume acceso a su código propietario ni se intentan eludir restricciones de acceso. |
+
+## 46.4. Método de investigación obligatorio para cada proyecto
+
+Cada uno de los 17 proyectos debe estudiarse con una ficha homogénea que contenga:
+
+### A. Identidad y mantenimiento
+- Nombre oficial, organización, repositorio upstream y documentación primaria.
+- Versión estable más reciente y commit/tag concreto inspeccionado.
+- Fecha de última actividad relevante, cadencia de releases y compatibilidad declarada.
+- Mantenedores, contribuyentes, comunidad, proceso de contribución y señales de continuidad.
+- Issues y pull requests relevantes: abiertos, cerrados, regresiones y problemas sin resolver.
+- Dependencias abandonadas, versiones obsoletas, avisos de seguridad y vulnerabilidades conocidas.
+
+### B. Arquitectura y estructura del código
+- Lenguajes, frameworks, servicios y procesos.
+- Estructura de carpetas y módulos; responsabilidades y límites.
+- Diagramas de componentes, datos y secuencia cuando la complejidad lo amerite.
+- Puntos de entrada, APIs, SDKs, CLI, plugins, extensiones y contratos.
+- Persistencia, modelo de datos, migraciones y estrategias de versionado.
+- Protocolos, formatos de intercambio y mecanismos de integración.
+- Estrategias de configuración, despliegue, observabilidad y recuperación.
+- Decisiones arquitectónicas explícitas e implícitas.
+
+### C. Cómo se utiliza realmente
+- Requisitos previos e instalación reproducible.
+- Flujo completo desde la entrada de datos hasta el resultado.
+- Perfiles de usuario y operaciones que soporta.
+- Caso de uso principal y límites de aplicación.
+- Ejemplos, demos, datasets, formatos de entrada/salida y resultados.
+- Qué parte es interactiva, qué parte es automatizable y qué necesita aprobación humana.
+- Diferencias entre la demostración publicada y las capacidades comprobables.
+
+### D. Revisión de código y calidad
+- Módulos concretos que implementan las capacidades importantes.
+- Algoritmos relevantes, estructuras de datos y decisiones técnicas.
+- Calidad y cobertura de pruebas; pruebas unitarias, integración, E2E y regresión.
+- Reproducibilidad de resultados y posibilidad de validar contra casos conocidos.
+- Rendimiento medido o publicado, configuración del benchmark y límites de comparación.
+- Manejo de errores, concurrencia, estados parciales, idempotencia y recuperación.
+- Seguridad de autenticación, autorización, aislamiento, secretos y comunicaciones.
+- Riesgos de supply chain, dependencias y configuración predeterminada.
+- Código candidato a reutilización y costo de aislarlo de dependencias no deseadas.
+
+### E. Licenciamiento y posibilidad legal de uso
+- Licencia declarada del repositorio y su versión.
+- Licencia de subdirectorios, módulos, assets, ejemplos, fuentes y datasets.
+- Licencias de dependencias directas y transitivas.
+- Obligaciones ante modificación, distribución, uso como servicio de red, atribución, avisos y publicación de código fuente.
+- Restricciones de marca, patentes, datos, modelos entrenados y documentación.
+- Compatibilidad preliminar con el carácter propietario/comercial de Aquality.
+- Riesgo y necesidad de revisión jurídica antes de copiar, modificar, enlazar o distribuir.
+- Ausencia de licencia: tratar como **sin permiso de reutilización** hasta aclaración del titular.
+
+La etiqueta “open source” de una página, un repositorio público o la disponibilidad de descarga no sustituyen la comprobación de licencia. Un software source-available no se debe clasificar automáticamente como open source.
+
+### F. Aplicabilidad a Aquality
+- Qué problema de Aquality podría resolver.
+- Qué capacidad ya existe y qué brecha permanece.
+- Qué patrón, algoritmo, contrato, modelo de datos o flujo se podría aprender.
+- Qué código específico podría reutilizarse, si la licencia lo permite.
+- Qué habría que adaptar y qué dependencias arrastraría.
+- Qué se duplicaría o se volvería más complejo.
+- Qué impacto tendría en rendimiento, seguridad, soporte, operación, costos y experiencia.
+- Si conviene construir internamente, usar como servicio, adoptar un estándar o no hacer nada.
+
+## 46.5. Comparaciones transversales que F29 debe producir
+
+Además de las fichas individuales, la investigación debe resolver comparaciones entre proyectos, con pruebas y evidencia cuando sea viable:
+
+1. **Motores hidráulicos:** EPANET EPA frente a OWA-EPANET; compatibilidad real con WNTR; precisión, comportamiento, tiempos y resultados sobre el mismo corpus INP.
+2. **Edición y gestión de modelos:** EPANET-UI frente a los flujos de GISWATER y los procesos actuales de Aquality.
+3. **Gestión GIS de redes:** modelo de datos, topología, validaciones, edición, historial y reglas de integridad en GISWATER frente a PostGIS/Aquality.
+4. **Integración hidráulica y GIS:** patrones para mantener coherencia entre geometría, topología, identificadores, atributos y archivo INP.
+5. **Telemetría y gemelo vivo:** EPANET-RTX, Mosquitto, Ditto, OpenRemote, ThingsBoard y FIWARE; distinguir transporte, ingesta, estado de activos, contexto, persistencia, motor y visualización.
+6. **Interoperabilidad:** modelos SmartWater de FIWARE frente a entidades y contratos de Aquality; producir una matriz de equivalencias y atributos faltantes.
+7. **Machine Learning:** DigitalTwin-Water-ML frente a los métodos y servicios de Aquality; definir qué datos, baselines, validaciones temporales y métricas se necesitarían para afirmar valor.
+8. **Seguridad ciberfísica:** DHALSIM y patrones relevantes para proteger futuras conexiones con SCADA, PLC, gateways y sensores.
+9. **Visores 2D/3D:** MapLibre actual frente a CesiumJS y TerriaJS; casos en que 3D aporta valor operativo o territorial y costo de complejidad.
+10. **UX y producto comercial:** EPANET-UI, GISWATER y Qatium como referencias de tareas, flujos, feedback y colaboración, respetando sus diferencias y la condición propietaria de Qatium.
+
+Los benchmarks hidráulicos, de ML y rendimiento solo se considerarán válidos cuando el equipo registre datasets, hardware, versiones, configuración, pasos y métricas. Una demo visual no demuestra rendimiento ni precisión.
+
+## 46.6. Matriz de evaluación y clasificación final
+
+Cada proyecto recibirá una evaluación argumentada en estos criterios:
+
+| Criterio | Pregunta que debe responder |
+|---|---|
+| Afinidad de dominio | ¿Resuelve problemas de agua e ingeniería que Aquality necesita? |
+| Calidad de arquitectura | ¿Sus límites y componentes son comprensibles y mantenibles? |
+| Calidad del código | ¿Hay pruebas, tipado, manejo de errores y separación de responsabilidades? |
+| Madurez | ¿Tiene releases, mantenimiento, documentación y comunidad suficientes? |
+| Interoperabilidad | ¿Ofrece formatos y APIs abiertos y estables? |
+| Calidad técnica | ¿Hay evidencia reproducible de exactitud, rendimiento o confiabilidad? |
+| Seguridad | ¿Sus controles y dependencias son adecuados para infraestructura crítica? |
+| Licencia | ¿Es compatible con reutilización y comercialización por Aquality? |
+| Costo total | ¿Qué complejidad de despliegue, soporte, infraestructura y actualización añade? |
+| Diferenciación | ¿Aporta una capacidad que Aquality no resuelve ya? |
+
+No se debe convertir la evaluación en un ranking simplista de popularidad. Se registrará una conclusión y una categoría de decisión:
+
+- **Reutilizar código:** solo si la pieza es técnicamente adecuada y la licencia y dependencias permiten el uso previsto.
+- **Adaptar un patrón o algoritmo:** replicar el enfoque con implementación propia, respetando licencias y derechos aplicables.
+- **Adoptar un estándar o modelo de datos:** interoperar sin importar una plataforma completa.
+- **Consumir como servicio/componente externo:** solo si se demuestra una ventaja y se analiza dependencia, costo, seguridad y salida.
+- **Usar como benchmark de producto:** aprender de flujos y experiencia, sin copiar código o activos.
+- **Mantener en observación:** valor potencial, pero falta madurez, necesidad o evidencia.
+- **Descartar para Aquality:** no encaja, duplica funciones, tiene riesgos o costo mayor que el valor.
+
+Toda puntuación, si se usa, debe incluir criterio, evidencia y justificación. No habrá selección automática por promedio.
+
+## 46.7. Entregables obligatorios de F29
+
+Todos los resultados principales deben quedar incorporados en este mismo documento, en el apartado de resultados de F29, sin dispersar la decisión en notas personales o conversaciones.
+
+1. **17 fichas de investigación:** una por proyecto, con versión/commit, estructura, arquitectura, flujos, código relevante, pruebas, mantenimiento, licencia, riesgos y aplicabilidad.
+2. **Mapa del ecosistema:** diagrama de cómo cada proyecto cubre motores, GIS, datos, telemetría, ML, visualización, seguridad y producto.
+3. **Comparación técnica:** resultados de las comparaciones transversales de la sección 46.5.
+4. **Mapa de capacidades Aquality:** función actual, brecha, referencia investigada, decisión y evidencia.
+5. **Matriz de licencias y dependencias:** repositorio, versión, licencia, módulos, dependencias, obligaciones y dictamen preliminar.
+6. **Inventario de código candidato:** ruta exacta en el repositorio externo, commit, función, dependencias, licencia y razón para revisarlo. No basta recomendar “usar GISWATER”; se debe especificar qué módulo o patrón se estudió y qué aporta.
+7. **Diagramas de arquitectura y procesos:** los necesarios para explicar los enfoques relevantes y compararlos con Aquality.
+8. **Registro de riesgos:** seguridad, mantenimiento, compatibilidad, lock-in, rendimiento, datos, licencias y costo de operación.
+9. **Recomendación por proyecto:** reutilizar, adaptar, adoptar estándar, servicio externo, benchmark, observar o descartar.
+10. **Decisiones pendientes:** preguntas que requieren pruebas adicionales, asesoría legal, datos de operador o aprobación del responsable del producto.
+11. **Propuestas de ADR posteriores:** únicamente cuando una decisión afecte arquitectura; F29 no aprueba ni implementa esas decisiones.
+12. **Conclusión ejecutiva:** qué aprendimos, qué no conviene usar, qué vale la pena probar después y por qué.
+
+## 46.8. Plan de ejecución dentro de la única fase
+
+F29 es una sola fase. Los siguientes frentes son actividades internas de investigación, no subfases ni nuevos identificadores F:
+
+| Frente de trabajo | Actividad | Evidencia/resultado |
+|---|---|---|
+| Inventario | fijar upstream, versiones, commits, licencias y dependencias | registro reproducible de los 17 proyectos |
+| Inspección | leer arquitectura, código, documentación, pruebas, issues y releases | fichas técnicas individuales |
+| Ejecución aislada | levantar ejemplos o demos en laboratorio sin conectarlos a Aquality | notas de reproducción y limitaciones |
+| Ingeniería hidráulica | comparar EPANET, OWA, WNTR, RTX y GISWATER | matriz de capacidades y resultados comparables |
+| GIS y modelos de datos | estudiar GISWATER y FIWARE SmartWater | mapas de entidades, topología y equivalencias |
+| IoT y tiempo real | comparar RTX, Mosquitto, Ditto, OpenRemote, ThingsBoard y FIWARE | diagramas de arquitectura y responsabilidades |
+| IA y resiliencia | estudiar ML y DHALSIM | reproducibilidad, requisitos de datos y seguridad |
+| Visualización y UX | estudiar EPANET-UI, CesiumJS, TerriaJS y Qatium | comparación de tareas, interacción y valor |
+| Síntesis | contrastar todo contra Aquality y clasificar opciones | matriz de decisión y recomendación final |
+
+Se puede paralelizar la investigación, pero toda conclusión debe integrarse en una sola ficha y una sola matriz final. No crear F29a, F29b ni ramas de implementación para cada tecnología.
+
+## 46.9. Criterios de aceptación — Definition of Done
+
+F29 se considera terminada cuando:
+
+- [ ] Los 17 proyectos tienen ficha de investigación completa.
+- [ ] Cada ficha identifica repositorio upstream, versión/commit y fecha inspeccionada.
+- [ ] Se inspeccionó código real en los proyectos con código accesible; cuando no existe acceso al código, como en Qatium, se documenta esa limitación.
+- [ ] Las capacidades declaradas se separan de las observadas y reproducidas.
+- [ ] Se analizaron arquitectura, modelo de datos, APIs, protocolos y forma de uso.
+- [ ] Se investigaron pruebas, mantenimiento, issues, releases y riesgos de seguridad.
+- [ ] La licencia se verificó por versión y se registraron dependencias relevantes; las dudas jurídicas quedaron explícitas.
+- [ ] Se hicieron comparaciones hidráulicas reproducibles donde procedía, con corpus, configuración y resultados documentados.
+- [ ] Se elaboró el mapa de equivalencias GISWATER/FIWARE/Aquality.
+- [ ] Se elaboró el análisis comparativo de telemetría e IoT sin confundir broker, contexto, almacenamiento y motor.
+- [ ] Se evaluaron las necesidades reales de 3D frente al mapa 2D actual.
+- [ ] Cada proyecto tiene una decisión argumentada: reutilizar, adaptar, estándar, servicio, benchmark, observar o descartar.
+- [ ] Cada recomendación identifica beneficios, limitaciones, costo operativo, riesgos y dependencias.
+- [ ] Las recomendaciones que afecten arquitectura se prepararon como propuestas para ADR, sin aplicarlas.
+- [ ] Los resultados y fuentes se incorporaron al mismo documento central.
+- [ ] No se modificó código, base de datos, dependencias, infraestructura ni despliegue de Aquality durante esta fase.
+
+**Criterio de calidad:** una ficha no está completa si solo resume la página del proyecto. Debe permitir a otro ingeniero localizar la versión revisada, repetir las observaciones principales, comprender qué parte del código o proceso se estudió y entender por qué se recomienda o descarta para Aquality.
+
+## 46.10. Resultado y puerta de salida
+
+Al finalizar F29 debe existir una base objetiva para responder:
+
+1. ¿Qué partes de GISWATER vale la pena estudiar como modelo de dominio, topología, GIS y procesos de ingeniería?
+2. ¿Qué capacidades de OWA-EPANET merecen un ensayo frente al motor actual, y qué riesgos introduce su combinación con WNTR?
+3. ¿Qué podemos aprender de EPANET-UI sin abandonar nuestra experiencia web?
+4. ¿Cómo diseñaríamos telemetría real con RTX, MQTT y un pipeline propio, y en qué punto Ditto/OpenRemote/ThingsBoard añadirían valor?
+5. ¿Qué modelos FIWARE SmartWater podemos mapear para interoperar sin ceder el gobierno del modelo de datos?
+6. ¿Qué algoritmos de ML son reproducibles con datos de operadores colombianos y cuáles son solo demostraciones?
+7. ¿Qué casos justifican CesiumJS o TerriaJS frente a MapLibre?
+8. ¿Qué patrones de DHALSIM necesitamos para validar la seguridad de futuras integraciones industriales?
+9. ¿Qué experiencias de Qatium y EPANET-UI mejoran la usabilidad de Aquality sin copiar activos protegidos?
+10. ¿Qué código se puede reutilizar legal y técnicamente, qué se debe reimplementar como patrón y qué conviene no incorporar?
+
+La puerta de salida de F29 es un **informe de investigación aprobado**, no una versión de software. La autorización para integrar, reemplazar o desplegar una tecnología requerirá una decisión posterior, un ADR cuando corresponda, criterios de aceptación, pruebas propias y aprobación del usuario.
+
+**Regla final:** F29 compra conocimiento, no dependencias. Su éxito se mide por la calidad de las decisiones que permite tomar y por evitar integraciones innecesarias, no por la cantidad de repositorios descargados o tecnologías instaladas.
+
+---
