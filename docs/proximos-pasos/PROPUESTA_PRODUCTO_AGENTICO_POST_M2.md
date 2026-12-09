@@ -3766,3 +3766,150 @@ Cuando se implemente la nueva web:
 
 ---
 
+
+
+# 45. Benchmark de proyectos abiertos y referencias para la arquitectura de Aquality
+
+**Fecha de revisión de fuentes:** 8 de diciembre de 2026.  
+**Alcance:** evaluación documental de los 17 proyectos enumerados por el usuario. Se revisaron documentación y repositorios oficiales disponibles; esto no equivale a una auditoría completa de código, pruebas de rendimiento ni revisión jurídica de licencias.
+
+## 45.1. Conclusión ejecutiva
+
+Aquality no debe reemplazar su arquitectura por una de estas plataformas ni instalar todas en paralelo. La lista mezcla motores hidráulicos, bibliotecas científicas, sistemas GIS, plataformas IoT, brokers de mensajería, visores 3D, prototipos académicos y un competidor comercial. No son alternativas equivalentes.
+
+La recomendación es usar un **modelo de referencias por capas**:
+
+- **Motor de cálculo:** mantener EPANET como formato y base de interoperabilidad; evaluar OWA-EPANET 2.3.x como motor avanzado, sin abandonar EPANET 2.2 en producción hasta superar pruebas de regresión.
+- **Automatización y análisis hidráulico:** mantener WNTR como interfaz científica Python y orquestación de simulaciones.
+- **Referencia funcional de gestión integral de redes:** GISWATER, especialmente su modelado de activos, flujos de ingeniería, esquema de datos y conexión GIS–EPANET–SWMM. No copiar su arquitectura completa ni sustituir automáticamente el modelo PostGIS propio de Aquality.
+- **Interoperabilidad:** estudiar y mapear los FIWARE Smart Data Models para agua; adoptar sus conceptos y esquemas donde aporten interoperabilidad.
+- **Web cartográfica:** conservar Next.js + MapLibre + Martin como base 2D actual. Considerar CesiumJS solo para casos 3D que realmente aporten información; evaluar TerriaJS para un portal territorial de capas, no como reemplazo automático de la aplicación de operación.
+- **Telemetría futura:** MQTT/Mosquitto puede ser una capa de transporte. Solo cuando exista telemetría de un operador se debe comparar si basta con un broker y servicios propios o si se necesita una plataforma IoT como OpenRemote, ThingsBoard o Ditto.
+- **Ciberseguridad industrial:** DHALSIM es una referencia para crear un entorno de pruebas de co-simulación hidráulica y redes de control; no es el núcleo funcional de Aquality.
+- **Producto y experiencia de usuario:** Qatium sirve como benchmark comercial de flujos y UX; no es software abierto ni arquitectura para copiar.
+
+**Decisión principal:** si se elige un solo proyecto como referencia de producto de agua, estudiar **GISWATER**. Si se elige la base técnica del gemelo hidráulico, guiarse por la combinación **OWA-EPANET + WNTR**. Son decisiones distintas y complementarias.
+
+## 45.2. Evaluación individual de los 17 proyectos
+
+| N.º | Proyecto | Qué aporta realmente | Evaluación para Aquality | Decisión |
+|---:|---|---|---|---|
+| 1 | EPANET (EPA) | Motor y formato de referencia para hidráulica y calidad del agua en redes a presión; interoperabilidad mediante INP y Toolkit. | Es la base científica y de intercambio que Aquality ya utiliza. | **Conservar como estándar de compatibilidad.** |
+| 2 | OWA-EPANET | Implementación comunitaria del motor con funcionalidades ampliadas. La rama 2.3 incorpora PDD, FAVAD para fugas dependientes de presión, válvula posicional y balance de flujo. | Puede aportar mejoras para modelos avanzados, pero la diferencia de versión importa: Aquality documenta hoy WNTR/EPANET 2.2. | **Evaluar como evolución del motor**, mediante adaptador y pruebas comparativas; no actualizar a ciegas. |
+| 3 | EPANET-UI | Aplicación de escritorio multiplataforma para construir, editar, simular y visualizar modelos; utiliza OWA-EPANET 2.3 y soporta MSX e importación GIS/CAD/CSV. | Es una herramienta de ingeniería de escritorio, no un backend SaaS ni un componente de Next.js. Sirve para estudiar edición, informes y experiencia de modelación. | **Usar como referencia y banco de comparación**, no integrar su UI en Aquality. |
+| 4 | EPANET-RTX | Biblioteca de extensión para mover datos entre una base SCADA, análisis de series temporales y un solver hidráulico. | La descripción como “extensión oficial de la EPA” es imprecisa: el repositorio es de OpenWaterAnalytics y documenta un equipo de varias instituciones y organizaciones. Encaja como referencia futura para el flujo telemetría–modelo. | **Estudiar en F18/F19**, después de definir conectores y datos reales; comprobar compatibilidad y estado de mantenimiento antes de incorporarlo. |
+| 5 | WNTR | Biblioteca Python compatible con EPANET para crear/modificar redes, simular hidráulica y calidad, introducir fugas/averías, probar reparaciones y medir resiliencia. | Encaja directamente con Python, FastAPI, Celery y el motor existente. No es por sí mismo una plataforma de IA ni un detector de fugas entrenado. | **Conservar como pieza central de cálculo y análisis.** |
+| 6 | GISWATER | Solución especializada de ciclo integral del agua construida alrededor de QGIS, PostgreSQL/PostGIS y lógica Python/PL-SQL; conecta EPANET, SWMM, GIS y procesos de ingeniería. | Es el referente de dominio más cercano al producto completo Utility. Su arquitectura está centrada en QGIS y un modelo de base de datos propio; Aquality ya tiene aplicación web y servicios propios. Su licencia principal es GPL-3.0. | **Estudiar a fondo como referencia funcional y de modelo de dominio; no hacer un fork ni importar su esquema completo sin ADR y análisis de licencia.** |
+| 7 | DHALSIM | Co-simulación de WNTR/EPANET con Mininet y MiniCPS para emular sistemas de control industrial y capturar tráfico de PLC, SCADA y equipos de red. | Tiene orientación de investigación y ciberseguridad de sistemas ciberfísicos. No es una plataforma SCADA de producción ni un producto listo para instalar al operador. | **Referencia para laboratorio de seguridad y pruebas de F18/F23.** |
+| 8 | DigitalTwin-Water-ML | Repositorio de investigación con notebooks y modelos LSTM/Prophet para pronóstico de consumo y análisis de fugas, con datos de poblaciones españolas. Licencia MIT indicada en el repositorio. | Puede ayudar a estudiar experimentos de series temporales, variables exógenas y métricas. No demuestra rendimiento generalizable a Colombia ni equivale a un producto de ML desplegable y validado. | **Usar como referencia experimental y baseline**, no copiar sus modelos a producción sin backtesting local. |
+| 9 | Water Twin (juniormeme/watertwin) | Aplicación demostrativa con un modelo hidráulico propio simplificado, interfaz de monitoreo, escenarios y visualización 3D; simula bombas, válvulas y tanques sin sensores físicos. | Es útil para inspirarse en escenarios y presentación 3D, pero la telemetría es simulada y el modelo descrito usa integración Euler Forward y comunicación local por archivos; no es un motor EPANET ni un gemelo validado de una red real. El repositorio pide consultar al autor sobre la licencia. | **No reutilizar código ni tratarlo como referencia de exactitud hidráulica.** Solo inspiración conceptual después de revisión. |
+| 10 | Eclipse Ditto | Framework de gemelos de dispositivos: estado reportado/deseado, APIs HTTP/WebSocket/SSE, conexiones MQTT/Kafka/AMQP y políticas de acceso. Licencia EPL-2.0. | Resuelve estado y sincronización de activos conectados; no ejecuta cálculos hidráulicos, no sustituye WNTR y no es una aplicación water utility terminada. Añadirlo duplicaría parte del dominio y operación actual. | **Mantener como opción futura si la gestión de estado de dispositivos físicos se vuelve compleja.** |
+| 11 | FIWARE | Ecosistema de componentes y estándares para contexto e interoperabilidad. Su repositorio SmartWater contiene modelos para distribución, consumo, aguas residuales, calidad y gestión EPANET. | Los modelos de datos son especialmente relevantes para normalizar intercambio entre operadores, municipios, sensores y sistemas externos. Adoptar FIWARE completo ahora añadiría un context broker y otra arquitectura de datos sin necesidad demostrada. | **Priorizar Smart Data Models como referencia de interoperabilidad**, no desplegar todo FIWARE en el MVP. |
+| 12 | OpenRemote | Plataforma IoT con modelo de activos, reglas, protocolos, APIs, mapas, dashboards, multi-tenancy y gateways. Su núcleo se publica bajo AGPLv3. | Es una solución amplia para administrar IoT y automatizaciones, pero duplicaría usuarios, roles, activos, reglas y parte de la interfaz de Aquality. AGPLv3 requiere evaluar cuidadosamente modificaciones y software que interactúe estrechamente con la plataforma. | **No incorporarla ahora. Compararla en una decisión futura de plataforma IoT.** |
+| 13 | ThingsBoard Community Edition | Plataforma IoT para dispositivos, telemetría, reglas, alarmas y dashboards; soporta MQTT y otros protocolos. | Técnicamente es útil para prototipar adquisición y visualización. Advertencia importante: desde ThingsBoard 4.4 el repositorio declara Business Source License 1.1 (BUSL), una licencia source-available; versiones anteriores a 4.4 permanecen bajo Apache 2.0. No asumir que la edición actual tiene las mismas libertades comerciales de versiones anteriores. | **Solo prueba de concepto aislada, previa revisión de la licencia exacta y sus límites comerciales.** |
+| 14 | CesiumJS | Biblioteca JavaScript para globos, mapas 3D, terreno, 3D Tiles, modelos glTF y visualización espacio-temporal; Apache 2.0. | Puede ser útil para estaciones, plantas, terreno, infraestructura superficial o grandes escenas 3D. No aporta por sí sola modelación hidráulica ni reemplaza GIS/PostGIS. | **Evaluar únicamente ante un caso 3D concreto. MapLibre sigue siendo suficiente para la cartografía 2D actual.** |
+| 15 | TerriaJS | Framework para exploradores de catálogos geoespaciales 2D/3D, federación de capas y datos temporales; se apoya en Cesium y tiene fallback 2D. | Es interesante para un portal Aquality Territorio con muchas capas, fuentes públicas y datos de varias entidades. Puede resultar excesivo para la interfaz técnica de Utility. | **Estudiar como referencia o posible base de un visor territorial separado**, no sumarlo al mapa operativo sin justificarlo. |
+| 16 | Eclipse Mosquitto | Broker MQTT ligero que implementa MQTT 5.0, 3.1.1 y 3.1. | Es una pieza de transporte pub/sub, no una plataforma de gemelo digital, gestor de activos, almacenamiento histórico ni motor hidráulico. Puede convivir con la arquitectura actual. | **Candidato para el futuro pipeline de telemetría**, cuando existan dispositivos y una necesidad operativa real. |
+| 17 | Qatium | Plataforma comercial de agua; ofrece visualización de redes, construcción de modelos desde GIS, conexión AMI/SCADA, anomalías y escenarios. | Es el benchmark comercial más cercano a la experiencia de operador que Aquality quiere ofrecer. No es open source ni una base para reutilización de código. Sus páginas oficiales del plan gratuito muestran límites distintos (una página indica 5.000 puntos/1 usuario y otra Q-one hasta 8.000 puntos/3 usuarios); confirmar condiciones directamente antes de depender de ese plan. | **Usar para benchmarking funcional, UX, onboarding y prioridades de valor. No copiar código ni asumir condiciones comerciales permanentes.** |
+
+## 45.3. Qué significa esta evaluación para la arquitectura actual
+
+La arquitectura documentada de Aquality ya contiene:
+
+- Backend Python/FastAPI y tareas Celery.
+- WNTR/EPANET 2.2 como motor hidráulico.
+- PostgreSQL 18 + PostGIS 3.6.
+- Next.js 16 + React 19.
+- MapLibre GL y Martin para cartografía/teselas.
+- Almacenamiento de objetos y despliegue en Docker Compose.
+
+Por tanto, la integración recomendada no es sustituir componentes, sino definir límites y contratos:
+
+~~~mermaid
+flowchart TB
+    GIS[GIS / Catastro / archivos INP] --> ING[Ingesta y validación Aquality]
+    SDM[FIWARE Smart Water Models] -. mapeo e interoperabilidad .-> ING
+    ING --> PG[(PostgreSQL + PostGIS)]
+    PG --> MODEL[Modelo hidráulico versionado]
+    MODEL --> WNTR[WNTR / EPANET]
+    OWA[OWA-EPANET 2.3.x] -. motor alternativo bajo evaluación .-> WNTR
+    WNTR --> RESULTS[Resultados y métricas verificadas]
+    RESULTS --> API[FastAPI + Celery]
+    API --> WEB[Next.js + MapLibre + Martin]
+    SCADA[SCADA / sensores futuros] --> MQTT[Mosquitto / MQTT]
+    MQTT --> ADAPT[Adaptador de telemetría]
+    ADAPT --> PG
+    ADAPT --> TS[Series temporales y calidad de datos]
+    TS --> RESULTS
+    SECURITY[DHALSIM] -. pruebas de laboratorio .-> SCADA
+    TERRIA[TerriaJS / CesiumJS] -. visor 3D o territorial opcional .-> WEB
+~~~
+
+Reglas de arquitectura:
+
+1. El archivo INP continúa siendo un formato de intercambio, no el único modelo de datos interno de Aquality.
+2. El modelo de red, sus versiones, aprobación, procedencia y confianza continúan bajo gobierno de Aquality.
+3. No debe existir un segundo sistema de verdad para activos hidráulicos si no hay una necesidad explícita.
+4. Los motores hidráulicos deben ejecutarse detrás de contratos y pruebas comparables; el frontend no debe ejecutar cálculos distintos a los del backend.
+5. Los datos de telemetría deben conservar origen, instante, unidad, calidad, dispositivo, organización y trazabilidad antes de alimentar simulaciones o ML.
+6. MQTT transporta eventos; el broker no sustituye la validación, persistencia, normalización ni evaluación hidráulica.
+7. Los agentes de IA deben invocar herramientas de dominio de Aquality con permisos, no operar directamente sobre Ditto, Mosquitto, SCADA o la base de datos.
+8. No añadir dos plataformas que resuelvan la misma capa sin una ADR que justifique el costo y el dueño operativo.
+
+## 45.4. Decisiones recomendadas por horizonte
+
+| Horizonte | Acción | Referencias | Resultado |
+|---|---|---|---|
+| Ahora / F23 | Documentar contratos hidráulicos, corpus y pruebas de regresión para versiones de EPANET | EPANET, OWA-EPANET, WNTR | Motor reproducible y comparabilidad |
+| Ahora / F23 | Comparar procesos de inventario, topología, edición, GIS y ciclo de ingeniería | GISWATER | Backlog funcional basado en prácticas de dominio |
+| Ahora / F22/F28c | Mapear entidades de Aquality a modelos SmartWater | FIWARE Smart Data Models | Interoperabilidad sin cambiar el núcleo |
+| Ahora / producto | Analizar journeys de importación, escenarios, aislamiento y anomalías | EPANET-UI, Qatium | Mejora de UX guiada por tareas |
+| Laboratorio futuro | Reproducir escenarios de pérdida de conectividad, amenazas y tráfico industrial | DHALSIM | Pruebas de seguridad ciberfísica |
+| Cuando haya sensores / F18 | Diseñar ingesta autenticada, MQTT, validación, persistencia y reconciliación de estado | Mosquitto; EPANET-RTX; Ditto | Telemetría real con trazabilidad |
+| Si se requiere IoT amplio | Comparar construir internamente frente a OpenRemote o ThingsBoard con costo total y licencia | OpenRemote, ThingsBoard | Decisión explícita de arquitectura IoT |
+| Cuando exista caso 3D | Prototipo aislado con terreno, plantas o infraestructura 3D | CesiumJS | Validar utilidad antes de añadir complejidad |
+| Desarrollo de Territorio | Prototipo de catálogo de capas y datos federados | TerriaJS; FIWARE | Portal territorial, si el caso de uso lo justifica |
+| I+D / ML | Reproducir baselines, medir contra series locales y comparar con modelos actuales | DigitalTwin-Water-ML; WNTR | Evidencia antes de activar predicciones |
+
+## 45.5. Advertencias de compatibilidad y licencias
+
+- **OWA-EPANET vs WNTR:** las capacidades de OWA 2.3.x no implican que todo el stack WNTR de Aquality pueda cambiar de versión sin ajustes. La documentación consultada de WNTR describe compatibilidad explícita con EPANET 2.0.12 y 2.2; probar el vínculo con OWA 2.3.x por separado.
+- **EPANET-UI:** es una interfaz de escritorio nueva dentro del ecosistema OpenWaterAnalytics, no el frontend web de Aquality. Su código declara MIT y utiliza OWA-EPANET 2.3.
+- **GISWATER:** GPL-3.0. Antes de copiar, modificar o incorporar código o componentes del proyecto en un producto propietario, revisar obligaciones de distribución y arquitectura con asesoría jurídica. Una interoperabilidad por formatos o APIs no debe confundirse automáticamente con incorporar código GPL.
+- **OpenRemote:** AGPLv3; revisar especialmente cualquier modificación, servicio de red o software que interactúe estrechamente con componentes de OpenRemote. La propia página de licenciamiento distingue interacción vía API de integración estrecha.
+- **Eclipse Ditto:** EPL-2.0; revisar avisos y dependencias de terceros para cualquier distribución.
+- **ThingsBoard:** fijar versión exacta y leer licencia aplicable. Desde 4.4, el repositorio declara BUSL 1.1; no tratarlo como Apache 2.0 para nuevos despliegues.
+- **Water Twin:** el README pide contactar al autor sobre licencia. No reutilizar ni distribuir código hasta recibir autorización o una licencia inequívoca.
+- **DigitalTwin-Water-ML:** el repositorio indica MIT, pero la licencia del código no valida la calidad, procedencia o autorización de los datos de ejemplo.
+- **Qatium:** producto propietario. La comparación se limita a capacidades visibles y condiciones comerciales públicas; no se reutilizan sus activos, marca ni código.
+
+## 45.6. Fuentes oficiales consultadas
+
+- [EPA EPANET](https://www.epa.gov/water-research/epanet)
+- [OWA-EPANET y versiones](https://github.com/OpenWaterAnalytics/EPANET/releases)
+- [EPANET-UI de OpenWaterAnalytics](https://github.com/OpenWaterAnalytics/EPANET-UI)
+- [WNTR documentación](https://usepa.github.io/WNTR/)
+- [WNTR compatibilidad y descripción](https://github.com/USEPA/WNTR/blob/main/documentation/overview.rst)
+- [EPANET-RTX](https://github.com/OpenWaterAnalytics/epanet-rtx)
+- [Giswater](https://www.giswater.org/software/)
+- [Giswater repositorios](https://github.com/Giswater)
+- [DHALSIM](https://github.com/Critical-Infrastructure-Systems-Lab/DHALSIM)
+- [DigitalTwin-Water-ML](https://github.com/Homaei/DigitalTwin-Water-ML)
+- [Water Twin](https://github.com/juniormeme/watertwin)
+- [Eclipse Ditto](https://eclipse.dev/ditto/)
+- [FIWARE SmartWater](https://github.com/smart-data-models/SmartWater)
+- [OpenRemote](https://docs.openremote.io/docs/introduction/)
+- [Licenciamiento OpenRemote](https://openremote.io/open-source/)
+- [ThingsBoard](https://github.com/thingsboard/thingsboard)
+- [Licencia y cambios ThingsBoard 4.4](https://thingsboard.io/blog/one-thingsboard-source-available/)
+- [CesiumJS](https://cesium.com/platform/cesiumjs)
+- [TerriaJS](https://docs.terria.io/)
+- [Eclipse Mosquitto](https://mosquitto.org/)
+- [Qatium platform](https://qatium.com/platform/)
+- [Qatium free plan](https://qatium.com/products/free-plan/)
+- [Qatium pricing](https://qatium.com/pricing/)
+
+**Resultado de la decisión:** GISWATER será el principal referente de producto y procesos del dominio; OWA-EPANET + WNTR seguirá siendo la referencia del núcleo hidráulico; FIWARE SmartWater será la referencia de interoperabilidad. El resto se adopta solo como biblioteca, laboratorio, benchmark o componente condicional, evitando convertir Aquality en una colección de plataformas superpuestas.
+
+---
+
