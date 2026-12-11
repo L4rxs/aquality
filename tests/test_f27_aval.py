@@ -29,10 +29,17 @@ AVAL = "/api/v1/firmas/reglas/aval"
 
 @pytest.fixture
 def sin_avales(db):
-    """Los avales son inmutables: la prueba los limpia desactivando el disparador solo para borrar."""
+    """Los avales son inmutables: la prueba los limpia desactivando el disparador solo para borrar.
+
+    Primero borra sus revocaciones (también inmutables, F27b): una E2E de aval corrida
+    antes sobre la misma base deja avales revocados que, si no, no se pueden borrar.
+    """
 
     def limpiar() -> None:
         db.rollback()
+        db.execute(text("ALTER TABLE revocaciones_aval DISABLE TRIGGER tr_revocaciones_aval_inmutable"))
+        db.execute(text("DELETE FROM revocaciones_aval"))
+        db.execute(text("ALTER TABLE revocaciones_aval ENABLE TRIGGER tr_revocaciones_aval_inmutable"))
         db.execute(text("ALTER TABLE avales_reglas DISABLE TRIGGER tr_avales_reglas_inmutable"))
         db.execute(text("DELETE FROM avales_reglas"))
         db.execute(text("ALTER TABLE avales_reglas ENABLE TRIGGER tr_avales_reglas_inmutable"))
