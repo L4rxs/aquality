@@ -273,7 +273,9 @@ jobs:
   # las E2E deben poder repetirse sin limpiar nada (F24b).
   e2e:
     name: E2E (Playwright, axe AA y regresión visual)
-    runs-on: ubuntu-latest
+    # Fijo: Playwright 1.60 no tiene Chromium para ubuntu-latest (26.04) y las capturas
+    # de referencia de la regresión visual dependen del sistema y sus fuentes.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
 
     services:

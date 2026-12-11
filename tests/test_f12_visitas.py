@@ -908,7 +908,11 @@ class TestGuionYFrontend:
         )
         assert codigo and "apiClient" not in codigo and "AuthGuard" not in codigo
         assert 'credentials: "omit"' in codigo
-        assert '{ path: "/visitas", name: "Visitas" }' in (fe / "components" / "layout" / "TopBar.tsx").read_text()
+        # F24b: el enlace está en el catálogo del lanzador de módulos, que usa la barra superior
+        capa = fe / "components" / "layout"
+        tb = (capa / "TopBar.tsx").read_text(encoding="utf-8")
+        assert "gruposPorRol" in tb and "<LanzadorModulos" in tb
+        assert '{ path: "/visitas", name: "Visitas",' in (capa / "modulos.ts").read_text(encoding="utf-8")
 
 
 # =============================================================================

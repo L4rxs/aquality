@@ -412,8 +412,12 @@ class TestUmbralesValidacionEnAuditRules:
 class TestPantalla:
     def test_vista_y_enlace_en_la_barra(self):
         assert (FRONT / "app" / "(platform)" / "calibracion" / "page.tsx").exists()
-        tb = (FRONT / "components" / "layout" / "TopBar.tsx").read_text(encoding="utf-8")
-        assert '"/calibracion"' in tb and "Calibración" in tb
+        # F24b: los módulos viven en el catálogo del lanzador, que la barra superior usa
+        capa = FRONT / "components" / "layout"
+        tb = (capa / "TopBar.tsx").read_text(encoding="utf-8")
+        assert "gruposPorRol" in tb and "<LanzadorModulos" in tb
+        catalogo = (capa / "modulos.ts").read_text(encoding="utf-8")
+        assert '{ path: "/calibracion", name: "Calibración"' in catalogo
 
     def test_guion_paso_4_sin_docs(self):
         g = (RAIZ / "docs" / "piloto" / "GUION_DEMO_MINVIVIENDA.md").read_text(encoding="utf-8")
