@@ -126,14 +126,20 @@ export default function ControlPanel() {
                 <button
                   type="button"
                   onClick={revertirUltimo}
-                  className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-bold text-status-warning bg-status-warning/10 border border-status-warning/20 hover:bg-status-warning/20 transition-all cursor-pointer"
+                  className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-bold text-fg-muted border border-line-strong hover:bg-surface-raised hover:text-fg transition-all cursor-pointer"
                 >
                   <RotateCcw className="h-2.5 w-2.5" />
                   Revertir
                 </button>
               </div>
 
-              <div className="flex flex-col gap-0.5 max-h-[120px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10">
+              <div
+                // Lista con desplazamiento: alcanzable con el teclado (axe: scrollable-region-focusable)
+                role="region"
+                aria-label="Comandos registrados"
+                tabIndex={0}
+                className="flex flex-col gap-0.5 max-h-[120px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
                 {historial.map((entry) => (
                   <div
                     key={entry.id}

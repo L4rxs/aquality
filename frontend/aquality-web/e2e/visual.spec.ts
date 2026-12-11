@@ -47,6 +47,15 @@ const variable = (page: Page) => [
 
 const OPCIONES = { maxDiffPixelRatio: 0.02, animations: "disabled" as const };
 
+/** Espera a que el mapa (MapLibre) termine de cargar su estilo y sus teselas. */
+async function mapaListo(page: Page) {
+  await page.waitForFunction(() => {
+    const m = (window as unknown as { __aqMapa?: { loaded: () => boolean; areTilesLoaded: () => boolean } }).__aqMapa;
+    return !!m && m.loaded() && m.areTilesLoaded();
+  }, undefined, { timeout: 30_000 });
+  await page.waitForTimeout(1500);
+}
+
 for (const tema of ["dark", "light"] as const) {
   test.describe(`regresión visual · ${tema === "dark" ? "oscuro" : "claro"}`, () => {
     test("login", async ({ page }) => {
@@ -79,15 +88,13 @@ for (const tema of ["dark", "light"] as const) {
 
       await page.goto("/mapa");
       await listo(page);
-      await page.waitForFunction(() => {
-        const m = (window as unknown as { __aqMapa?: { loaded: () => boolean; areTilesLoaded: () => boolean } }).__aqMapa;
-        return !!m && m.loaded() && m.areTilesLoaded();
-      }, undefined, { timeout: 30_000 });
-      await page.waitForTimeout(1500);
+      await mapaListo(page);
       await expect(page).toHaveScreenshot(`mapa-${tema}.png`, { ...OPCIONES, mask: variable(page) });
 
+      // Reportes también muestra el mapa a la derecha: se espera igual a sus teselas
       await page.goto("/reportes");
       await listo(page);
+      await mapaListo(page);
       await expect(page).toHaveScreenshot(`reportes-${tema}.png`, {
         ...OPCIONES,
         mask: [...variable(page), page.getByTestId("lista-reportes")],

@@ -311,6 +311,7 @@ jobs:
       E2E_API_URL: http://localhost:8000
       E2E_MAPA_BASE_LOCAL: "1"
       MARTIN_IMAGE: ghcr.io/maplibre/martin:1.16.1@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca
+      PW_IMAGEN: mcr.microsoft.com/playwright:v1.60.0-noble@sha256:9bd26ad900bb5e0f4dee75839e957a89ae89c2b7ab1e76050e559790e946b948
 
     steps:
       - name: Checkout code
@@ -334,12 +335,15 @@ jobs:
       - name: Secretos de prueba
         run: |
           secreto=$(openssl rand -hex 32); clave="E2e-$(openssl rand -hex 12)"
+          inicial="E2e-$(openssl rand -hex 12)"; clave_ing="E2e-$(openssl rand -hex 12)"
           echo "::add-mask::$secreto"; echo "::add-mask::$clave"
+          echo "::add-mask::$inicial"; echo "::add-mask::$clave_ing"
           {
             echo "SECRET_KEY=$secreto"
             echo "ADMIN_INICIAL_USUARIO=admin_e2e"; echo "ADMIN_INICIAL_PASSWORD=$clave"
-            echo "E2E_USER=admin_e2e"; echo "E2E_PASSWORD=$clave"
             echo "E2E_ADMIN_USER=admin_e2e"; echo "E2E_ADMIN_PASSWORD=$clave"
+            # Las E2E de flujos usan una cuenta con rol ingeniero (p. ej. /docs debe dar 403)
+            echo "E2E_USER=ing_e2e"; echo "E2E_PASSWORD=$clave_ing"; echo "E2E_ING_INICIAL=$inicial"
           } >> "$GITHUB_ENV"
 
       - name: Install Python dependencies
@@ -379,17 +383,30 @@ jobs:
           nohup npx next start -p 3002 > ../../next-e2e.log 2>&1 &
           for i in $(seq 60); do curl -fsS localhost:3002/login >/dev/null && break; sleep 2; done
 
-      - name: Navegador de Playwright
-        working-directory: frontend/aquality-web
-        run: npx playwright install --with-deps chromium
+      # Cuenta ingeniero ficticia: la crea el admin por la API y ella cambia su clave inicial
+      - name: Cuenta ingeniero de prueba
+        run: |
+          api=http://localhost:8000/api/v1
+          curl -fsS -c admin.jar -o /dev/null -d "username=$E2E_ADMIN_USER" --data-urlencode "password=$E2E_ADMIN_PASSWORD" "$api/auth/login"
+          jq -n --arg p "$E2E_ING_INICIAL" '{username:"ing_e2e", email:"ing_e2e@prueba.invalid", nombre_completo:"Ingeniera Ficticia CI", rol:"ingeniero", password:$p}' \
+            | curl -fsS -b admin.jar -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$api/usuarios"
+          curl -fsS -c ing.jar -o /dev/null -d "username=ing_e2e" --data-urlencode "password=$E2E_ING_INICIAL" "$api/auth/login"
+          jq -n --arg a "$E2E_ING_INICIAL" --arg n "$E2E_PASSWORD" '{current_password:$a, new_password:$n}' \
+            | curl -fsS -b ing.jar -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$api/auth/cambiar-password"
+          rm -f admin.jar ing.jar
+
+      # Contenedor oficial de Playwright con la versión del proyecto (fijado por digest): el
+      # mismo con el que se generan las capturas de referencia (e2e/contenedor.sh).
+      - name: Contenedor de Playwright
+        run: docker pull "$PW_IMAGEN"
 
       - name: E2E · primera corrida
         working-directory: frontend/aquality-web
-        run: npx playwright test --trace off --retries 0 --output test-results/corrida-1
+        run: e2e/contenedor.sh --trace off --retries 0 --output test-results/corrida-1
 
       - name: E2E · segunda corrida seguida sobre la misma base
         working-directory: frontend/aquality-web
-        run: npx playwright test --trace off --retries 0 --output test-results/corrida-2
+        run: e2e/contenedor.sh --trace off --retries 0 --output test-results/corrida-2
 
       # Con una diferencia visual, las capturas reales y el diff quedan aquí para revisar
       # (y, si el cambio es intencional, para actualizar las referencias).
