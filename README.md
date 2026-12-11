@@ -8,7 +8,9 @@
 </p>
 
 <p align="center">
-  <img alt="CI" src="https://img.shields.io/badge/CI-7%20trabajos%20en%20verde-2ea44f">
+  <img alt="CI" src="https://img.shields.io/badge/CI-8%20trabajos%20en%20verde-2ea44f">
+  <img alt="E2E" src="https://img.shields.io/badge/E2E-Playwright%20×2%20corridas-2ea44f">
+  <img alt="Accesibilidad" src="https://img.shields.io/badge/axe-WCAG%202.2%20AA%20sin%20violaciones-2ea44f">
   <img alt="Pruebas" src="https://img.shields.io/badge/pytest-1.015%20pruebas-2ea44f">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.14-1E6FC4">
   <img alt="Next.js" src="https://img.shields.io/badge/Next.js-16-111111">
@@ -49,7 +51,33 @@
 ## Capturas
 
 Plataforma funcionando con una **red de demostración** (sintética, construida con
-información pública; no son datos de un operador) sobre el mapa base de CARTO.
+información pública; no son datos de un operador). La telemetría de las capturas de
+Telemetría y del centro de operaciones es **de prueba** (`scripts/sembrar_telemetria_prueba`),
+rotulada así en la base; nunca se muestra una serie simulada como medición.
+
+<p align="center">
+  <img src="docs/assets/capturas/f24b/01-centro-operaciones.webp" alt="Centro de operaciones con alarmas, presión de la red y confianza del modelo" width="100%"><br>
+  <sub><b>Centro de operaciones:</b> lo que necesita atención, con su forma (■ alarma, ▲ advertencia) y no solo su color.</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/capturas/f24b/07-lanzador.webp" alt="Lanzador de módulos abierto con los módulos agrupados por tarea"><br><sub><b>Lanzador de módulos (Ctrl+K):</b> todos los módulos agrupados por tarea, con teclado completo.</sub></td>
+    <td width="50%"><img src="docs/assets/capturas/f24b/02-telemetria.webp" alt="Módulo de telemetría con tarjetas por sensor y su banda normal"><br><sub><b>Telemetría:</b> cada sensor con su serie y su banda; sin lecturas dice «Sin datos de sensores».</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/capturas/f24b/03-balance.webp" alt="Balance hídrico con IANC"><br><sub><b>Balance:</b> IANC frente a la banda de la SSPD; sin macromedición dice que es una estimación desde la simulación.</sub></td>
+    <td width="50%"><img src="docs/assets/capturas/f24b/04-calidad.webp" alt="Calidad del agua por punto de muestreo"><br><sub><b>Calidad:</b> cloro residual y edad del agua por nudo según la simulación de calidad del modelo (no son muestras de laboratorio).</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/capturas/f24b/05-reportes.webp" alt="Reportes regulatorios firmados"><br><sub><b>Reportes:</b> PDF semanal firmado e inmutable, con su huella SHA-256.</sub></td>
+    <td width="50%"><img src="docs/assets/capturas/f24b/06-firma.webp" alt="Firma profesional del ingeniero"><br><sub><b>Firma profesional:</b> matrícula COPNIA validada, firma de dictámenes y aval de reglas.</sub></td>
+  </tr>
+</table>
+
+Las capturas con mapa que siguen son de F13 y del mapa base real de CARTO. **Se
+reemplazan por las del lenguaje visual F24 en el PC del titular** (el entorno de desarrollo
+en la nube no alcanza CARTO); la lista exacta está en el plan maestro, sección 5, F24b.
 
 <p align="center">
   <img src="docs/assets/capturas/01-mapa.png" alt="Mapa de la red con presiones por nodo, alarmas y panel de confianza del modelo N0–N3" width="100%"><br>
@@ -108,13 +136,16 @@ Principios: el modelo solo cambia por una aprobación humana registrada; sin dat
 muestra "Sin datos", nunca un valor inventado; los umbrales normativos son datos
 editables con su artículo, no constantes del código; la responsabilidad técnica del
 dictamen es del ingeniero que lo firma. Detalle del producto en
-[`PRODUCT.md`](PRODUCT.md) y del diseño en [`DESIGN.md`](DESIGN.md).
+[`PRODUCT.md`](PRODUCT.md), del diseño en [`DESIGN.md`](DESIGN.md) y de la marca y el
+logo en [`docs/marca/GUIA_DE_MARCA.md`](docs/marca/GUIA_DE_MARCA.md).
 
 ## 2. Módulos
 
 | Módulo | Ruta | Propósito |
 |---|---|---|
-| Resumen | `/overview` | Estado de la plataforma y de las redes. |
+| Centro de operaciones | `/overview` | Lo que necesita atención en la red elegida: alarmas, presión, telemetría y confianza del modelo. Se llega por el logo. |
+| Lanzador de módulos | barra superior, `Ctrl+K` | La pastilla del módulo activo abre todos los módulos agrupados por tarea (Operación, Campo, Modelo, Gestión, Administración), con flechas, `Inicio`/`Fin`, `Esc` y foco atrapado. |
+| Telemetría | `/telemetria` | Una tarjeta por sensor con su serie de 24 h, su banda normal y su estado (■ fuera de banda, sin conexión). **Sin lecturas dice "Sin datos de sensores"** y no dibuja series. |
 | Mapa | `/mapa` | Red con teselas vectoriales por versión del modelo, presión y confianza N0–N3 por nodo, sectores y alertas de presión. |
 | Añadir red | `/anadir-red` | Carga de cualquier `.inp` con informe previo asíncrono (codificación, sistema de coordenadas, sectores, simulación de prueba) antes de confirmar. |
 | Análisis de cierre | `/watermain` | Válvulas de aislamiento en la topología real, simulación base y con el cierre (WNTR) de todos los nodos y polígono de la zona afectada. |
@@ -215,7 +246,8 @@ cd frontend/aquality-web && npm ci && npm run dev               # frontend en :3
 | Lint, formato y tipos | `ruff check .`, `ruff format --check .`, `mypy` (o `make lint-backend`) |
 | Ganchos | `pre-commit run --all-files` |
 | Frontend | `npm run lint`, `npm run build`, `npm run test` (Vitest) en `frontend/aquality-web` |
-| E2E | `npx playwright test --trace off` con `E2E_USER` y `E2E_PASSWORD` de una cuenta `ingeniero` local (nunca en el repositorio) |
+| E2E (flujos, axe WCAG 2.2 AA y regresión visual) | `e2e/contenedor.sh --trace off --retries 0` en `frontend/aquality-web`: corre en el contenedor oficial de Playwright 1.60, igual que el CI, para que las capturas de referencia coincidan. Variables: `E2E_USER`/`E2E_PASSWORD` (cuenta `ingeniero` local), `E2E_ADMIN_USER`/`E2E_ADMIN_PASSWORD` (cuenta `admin` local), nunca en el repositorio. Telemetría de prueba: `python -m scripts.sembrar_telemetria_prueba --red <id>`. La suite se puede correr dos veces seguidas sobre la misma base (el CI lo hace). |
+| Video de demostración | `npx playwright test --config playwright.video.config.ts` (guion en [`docs/marca/video-demo/`](docs/marca/video-demo/README.md)) |
 
 ## 7. Seguridad
 
@@ -270,12 +302,12 @@ alembic/        revisiones del esquema (alembic/sql: SQL de la revisión base, c
 sql/legacy/     cadena SQL anterior a F9 (congelada; solo para estampar y comparar)
 frontend/
   aquality-web/      plataforma (Next.js): src/app, src/features, src/hooks, e2e/
-  aquality-landing/  página de presentación
+  aquality-landing/  landing heredada, en retiro (la web comercial nueva se hace desde cero)
 epanet/         modelos .inp de las redes y ejemplos de auditoría
 scripts/        respaldo, restauración, simulacro, humo, compatibilidad, utilidades de servidor
 grafana/ martin/ caddy/   configuración de servicios
 tests/          pytest (por fase)
-docs/           arquitectura/, adr/, operacion/, piloto/, proximos-pasos/, horizonte/, archive/
+docs/           arquitectura/, adr/, operacion/, piloto/, proximos-pasos/, horizonte/, marca/, archive/
 .agents/        skills de agentes y reglas vigentes
 ```
 
@@ -306,6 +338,5 @@ En desarrollo activo, por fases, hacia un piloto con operadores y entidades del 
 plan, las decisiones tomadas y el registro de cada fase están en
 [`docs/proximos-pasos/PLAN_MAESTRO.md`](docs/proximos-pasos/PLAN_MAESTRO.md). Siguen en
 curso, entre otras: correcciones de la auditoría de proyectos acoplados a redes existentes,
-organizaciones con aislamiento por Row-Level Security, el lenguaje visual final con su
-cartografía, el paquete de instalación para servidores del operador y el despliegue en
+organizaciones con aislamiento por Row-Level Security, el paquete de instalación para servidores del operador y el despliegue en
 AWS y Azure.

@@ -137,6 +137,9 @@ Mínimo y con función. Lo que se mueve es porque cambió de estado.
 | `--ease-out-expo` | `cubic-bezier(0.16, 1, 0.3, 1)` | Elementos que aparecen |
 
 - **Lanzador de módulos (F24b)**: la barra se expande con `--duration-slow` y `--ease-out-expo`; los módulos entran escalonados 25 ms; la pastilla y el módulo elegido comparten `layoutId` de framer-motion (transición de elemento compartido); reloj y cuenta se desvanecen con `--duration-normal`; las alarmas no se ocultan nunca. Con movimiento reducido todo es instantáneo.
+- **Lanzador, navegación lenta (F24b)**: si Next tarda en cargar la pantalla elegida, la pastilla ya dice el módulo nuevo, la barra lleva `aria-busy` y una línea indeterminada fina hasta que la ruta cambia; no hay salto ni pantalla en blanco. El atajo `Ctrl K` se muestra discreto en el pie del lanzador abierto ("abre y cierra · flechas · Esc"), nunca en la pastilla.
+- **Utilidades de movimiento (F24b, `globals.css`)**: `.esqueleto` (respiración lenta de opacidad, sin barrido), `.barra-indeterminada`, `.entrada-suave` (opacidad y 4 px con `--duration-slow`), `.faceta-carga` (las facetas de la gota aparecen una vez en la carga inicial), `.visto-trazo` (el visto de una confirmación se traza una vez), `.pulsable` (se hunde 1 px al pulsar) y `.tarjeta-interactiva` (sube un nivel de superficie). Todas quedan instantáneas con movimiento reducido.
+- **Actividad sin girador (F24b)**: `components/estado/Ocupado.tsx`: `OcupadoEnLinea` dentro de un botón y `OcupadoBloque` con texto (`role="status"`). No se usan giradores.
 - Permitido: transición de color del logo, parpadeo por pasos de la alarma sin reconocer, barra de carga indeterminada, vuelo del mapa al ir a un activo.
 - Prohibido: rebote, brillo pulsante, escalado al pasar el cursor, coreografías de entrada, `animate-bounce`, `animate-ping` decorativo.
 - **Cámara del mapa**: `fitBounds`/`flyTo` de 900–1200 ms y `maxZoom` 16–17 al ir a un activo o a una zona. El encuadre espera a que el panel derecho fije los márgenes (`encuadrarTrasMargenes`, `lib/maplibre/capas.ts`), para que lo encuadrado quede centrado en el área visible y no tapado.
@@ -160,6 +163,8 @@ Las gráficas siguen la misma regla que la interfaz: neutras por defecto y color
 - Máximo dos series neutras por gráfica; si hacen falta más, se divide en gráficas pequeñas.
 - Ejes y rótulos con la letra de la interfaz, 12 px o más, cifras en es-CO con unidad.
 - Leyenda directa sobre la serie cuando cabe; sin degradados ni áreas de color decorativas.
+- Los colores de las gráficas (ECharts y los minigráficos) salen de los tokens del tema activo con `useColoresTema()` (`lib/coloresTema.ts`), nunca de hex escritos a mano: así cambian con el tema claro.
+- **Telemetría (F24b)**: una tarjeta por sensor con su serie de 24 h en `fg`, la banda normal en `line-strong` y, fuera de banda, el tramo y la cifra con ■/▲ y texto ("bajo la banda", "sin conexión"). Una red sin lecturas dice **"Sin datos de sensores"** y no dibuja ninguna serie; jamás se dibuja una serie simulada como medición.
 
 ---
 
@@ -175,7 +180,10 @@ Las gráficas siguen la misma regla que la interfaz: neutras por defecto y color
 | Leyenda del mapa | `features/mapa/LeyendaMapa.tsx` | Automática, abajo a la derecha, ≤ 8 líneas (ver Cartografía). |
 | Iconos hidráulicos | `lib/maplibre/iconosHidraulicos.ts`, `components/mapa/IconoHidraulico.tsx` | SDF para el mapa y gemelo SVG para la interfaz: el mismo dibujo en ambos lados. |
 | Indicador con banda | módulos | Banda en `line-strong`, puntero y cifra con color solo fuera de banda. |
-| Logo | `components/brand/AqualityLogo.tsx` | No se redibuja ni se recolorea. |
+| Logo | `components/brand/AqualityLogo.tsx` | No se redibuja ni se recolorea. Fuera de la plataforma: [`docs/marca/GUIA_DE_MARCA.md`](docs/marca/GUIA_DE_MARCA.md). |
+| Lanzador de módulos | `components/layout/LanzadorModulos.tsx`, catálogo en `components/layout/modulos.ts` | `menu` con `group` por tarea, `menuitem` con `aria-current="page"`, flechas, `Inicio`/`Fin`, foco atrapado, `Esc` devuelve el foco a la pastilla. |
+| Ocupado | `components/estado/Ocupado.tsx` | Barra indeterminada en línea o en bloque; sustituye los giradores. |
+| Lista con desplazamiento | módulos | Si se desplaza, lleva `tabIndex={0}`, `role="region"` y `aria-label` (axe: `scrollable-region-focusable`). |
 
 ---
 
@@ -244,4 +252,5 @@ Ficha clara neutra con icono oscuro, nunca coloreada por presión: unión (punto
 - Hecho de forma mecánica en los módulos: colores por token, piso de 12 px, sin mayúsculas espaciadas, sin desenfoque ni sombras de color, letra de la interfaz en las gráficas.
 - Hecho: lo normal ya no lleva verde en ningún módulo ni gráfica (el token `status-normal` se eliminó); en la comparación de escenarios la mejora va en `steel` y el empeoramiento en rojo.
 - Hecho (F24a): cartografía de la red (iconos, grosor por diámetro, flujo, leyenda automática, sectores, zona de cierre) y capas de estado unificadas.
+- Hecho (F24b): módulos sin pantallas de solo texto (Telemetría nueva, "Sin datos de sensores" sin series simuladas), lanzador de módulos, utilidades de movimiento, axe WCAG 2.2 AA sin violaciones en todas las pantallas en los dos temas y regresión visual en el CI.
 - Pendiente: rediseñar por dentro cada módulo, colores de gráficas y mapa por token para habilitar el tema claro, series reales en el inspector, estilo del mapa por material, edad o estado, resaltado de rutas.

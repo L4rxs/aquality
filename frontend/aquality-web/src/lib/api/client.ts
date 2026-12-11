@@ -56,12 +56,24 @@ const RUTAS_SIN_RENOVACION = ["/auth/login", "/auth/refresh", "/auth/logout"];
 
 let renovacionEnCurso: Promise<boolean> | null = null;
 
+/**
+ * POST /auth/refresh con `fetch` y `keepalive` (F24b). El refresh es rotativo: el
+ * servidor invalida el anterior al responder. Si la página navega mientras la
+ * petición está en vuelo, una petición normal se aborta, la cookie nueva nunca se
+ * guarda y el siguiente intento presenta el refresh ya usado, que el servidor toma
+ * por un robo y revoca la sesión entera. Con `keepalive` la petición termina aunque
+ * la página se vaya y el navegador guarda la cookie nueva.
+ */
+export async function pedirRenovacion(): Promise<boolean> {
+  const { apiUrl } = await cargarConfigEjecucion();
+  const r = await fetch(`${apiUrl}/api/v1/auth/refresh`, { method: "POST", credentials: "include", keepalive: true });
+  return r.ok;
+}
+
 /** Pide un acceso nuevo con el refresh. Varias llamadas simultáneas comparten una sola petición. */
 export function renovarSesion(): Promise<boolean> {
   if (!renovacionEnCurso) {
-    renovacionEnCurso = apiClient
-      .post("/auth/refresh", null, { _sinRenovar: true })
-      .then(() => true)
+    renovacionEnCurso = pedirRenovacion()
       .catch(() => false)
       .finally(() => {
         renovacionEnCurso = null;
