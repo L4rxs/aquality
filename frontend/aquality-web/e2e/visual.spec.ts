@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
+import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { API } from "./apoyo/ingeniero";
 import { ADMIN, entrarComo, mapaBaseVacio } from "./apoyo/pantallas";
@@ -97,7 +98,10 @@ for (const tema of ["dark", "light"] as const) {
       await mapaListo(page);
       await expect(page).toHaveScreenshot(`reportes-${tema}.png`, {
         ...OPCIONES,
-        mask: [...variable(page), page.getByTestId("lista-reportes")],
+        mask: variable(page),
+        // La lista depende de cuántos reportes tenga la base: alto fijo y contenido oculto
+        stylePath: path.join(__dirname, "apoyo", "visual.css"),
+
       });
     });
   });

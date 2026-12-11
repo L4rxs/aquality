@@ -1,0 +1,9 @@
+/* F24b · Solo durante las capturas de la regresión visual (stylePath). La lista de reportes
+   depende de cuántos haya en la base: alto fijo y contenido oculto para que no cambie la captura. */
+[data-testid="lista-reportes"] {
+  visibility: hidden !important;
+  height: 320px !important;
+  max-height: 320px !important;
+  overflow: hidden !important;
+  flex: none !important;
+}
