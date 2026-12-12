@@ -13,4 +13,11 @@ describe("LoginPage", () => {
     expect((screen.getByLabelText("Usuario") as HTMLInputElement).value).toBe("");
     expect(container.querySelector("form")?.getAttribute("data-hidratado")).toBe("true");
   });
+
+  it("F24d (D-M2b-7): orden de foco usuario → contraseña → Mostrar → Ingresar", () => {
+    const { container } = render(<LoginPage />);
+    const enfocables = [...(container.querySelector("form")?.querySelectorAll<HTMLElement>("input, button, a[href]") ?? [])].filter((e) => e.tabIndex >= 0);
+    const nombres = enfocables.map((e) => e.id || e.textContent?.trim());
+    expect(nombres.slice(0, 4)).toEqual(["login-usuario", "login-contrasena", "Mostrar", "Ingresar"]);
+  });
 });

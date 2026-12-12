@@ -170,28 +170,31 @@ export default function LoginPage() {
           </div>
 
           <div className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between">
-              <label htmlFor="login-contrasena" className="font-semibold">Contraseña</label>
+            <label htmlFor="login-contrasena" className="font-semibold">Contraseña</label>
+            {/* F24d (D-M2b-7): "Mostrar" va después del campo en el DOM y en pantalla (dentro del
+                campo, a la derecha), así el orden de foco es usuario → contraseña → Mostrar → Ingresar. */}
+            <div className="relative">
+              <input
+                id="login-contrasena"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Tu contraseña"
+                disabled={loading || success}
+                aria-invalid={error ? true : undefined}
+                className={`${fieldClass} pr-24`}
+              />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-pressed={showPassword}
-                className="rounded-sm text-[15px] text-steel hover:underline"
+                aria-controls="login-contrasena"
+                className="absolute right-1 top-1/2 h-11 -translate-y-1/2 rounded-sm px-3 text-[15px] text-steel hover:underline focus-visible:outline-2 focus-visible:outline-steel"
               >
                 {showPassword ? "Ocultar" : "Mostrar"}
               </button>
             </div>
-            <input
-              id="login-contrasena"
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Tu contraseña"
-              disabled={loading || success}
-              aria-invalid={error ? true : undefined}
-              className={fieldClass}
-            />
           </div>
 
           {error && (
