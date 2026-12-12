@@ -1391,6 +1391,39 @@ def clase_caida(caida: float, umbrales: dict[str, float]) -> str:
     return "despreciable"
 
 
+def ordenar_usuarios_impacto(usuarios: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Orden de la tabla de impacto (F24d, D-M2b-3, ADR 0017).
+
+    Primero, todos los usuarios que cruzan un límite, del límite más bajo que cruzan al más
+    alto y, dentro de cada uno, de mayor a menor caída; después, el resto de mayor a menor
+    caída. Un umbral de variación nunca saca a un cruce del principio de la lista.
+    """
+
+    def clave(f: dict[str, Any]) -> tuple[int, float, float, str]:
+        cruza = f.get("cruza") or []
+        return (0 if cruza else 1, min(cruza) if cruza else 0.0, float(f["variacion_m"]), str(f["nudo"]))
+
+    return sorted(usuarios, key=clave)
+
+
+def cruces_por_limite(usuarios: list[dict[str, Any]], limites: list[float]) -> list[dict[str, Any]]:
+    """Usuarios que cruzan cada límite, del absoluto al más alto (un usuario puede estar en varios)."""
+    out = []
+    for limite in sorted(limites):
+        nudos = [u for u in usuarios if limite in (u.get("cruza") or [])]
+        caidas = [-float(u["variacion_m"]) for u in nudos]
+        out.append(
+            {
+                "limite": limite,
+                "usuarios": len(nudos),
+                "nudos": [u["nudo"] for u in nudos],
+                "caida_min_m": round(min(caidas), 3) if caidas else None,
+                "caida_max_m": round(max(caidas), 3) if caidas else None,
+            }
+        )
+    return out
+
+
 def impacto_incremental(
     ctx: Ctx,
     pmin: dict,
@@ -1429,21 +1462,26 @@ def impacto_incremental(
         peso = {n: 1.0 for n in p_solo}
     total = sum(peso.values()) or 1.0
 
-    # Cuánto aumenta, por el proyecto, el porcentaje del área en cada banda
+    # Área de cada banda. F24d (D-M2b-3): el aumento es el área NUEVA que el proyecto lleva bajo el
+    # límite (>= en A y < en B), no la resta neta de porcentajes: si otros usuarios suben, la resta
+    # neta puede salir negativa aunque el proyecto lleve a alguien bajo el límite. La resta neta se
+    # informa aparte como ``variacion_neta``.
     resumen_bandas = []
     for limite, fmax in bandas:
         a = sum(peso[n] for n in p_solo if p_solo[n] < limite) / total
         b = sum(peso[n] for n in p_solo if p_acop[n] < limite) / total
         llevados = [n for n in p_solo if p_solo[n] >= limite > p_acop[n]]
+        nueva = sum(peso[n] for n in llevados) / total
         resumen_bandas.append(
             {
                 "limite": limite,
                 "fraccion_max": fmax,
                 "fraccion_sin_proyecto": round(a, 4),
                 "fraccion_con_proyecto": round(b, 4),
-                "aumento_por_proyecto": round(b - a, 4),
+                "aumento_por_proyecto": round(nueva, 6),
+                "variacion_neta": round(b - a, 4),
                 "llevados_por_proyecto": len(llevados),
-                "fraccion_llevada": round(sum(peso[n] for n in llevados) / total, 4),
+                "fraccion_llevada": round(nueva, 6),
             }
         )
 
@@ -1531,7 +1569,7 @@ def impacto_incremental(
                 texto,
             )
         usuarios.append(fila)
-    usuarios.sort(key=lambda f: (f["resultado"] != "rechaza", f["variacion_m"]))
+    usuarios = ordenar_usuarios_impacto(usuarios)
     previos = [n for n in p_solo if p_solo[n] < lim]
     return {
         "usuarios_bajo_minimo_por_proyecto": sum(1 for n in p_solo if p_solo[n] >= lim > p_acop[n]),
@@ -1547,8 +1585,10 @@ def impacto_incremental(
                 "significativa": umb["EMPALME_CAIDA_SIGNIFICATIVA"],
             },
             "conteo_por_clase": conteo,
-            "usuarios": usuarios[:500],
+            # F24d (D-M2b-3): sin tope. Los que cruzan un límite van primero y completos.
+            "usuarios": usuarios,
             "usuarios_listados_de": len(usuarios),
+            "cruces_por_limite": cruces_por_limite(usuarios, limites),
             "rechazan": len(rechazan),
             "excepcion_posible": bool(rechazan),
             "deficit_preexistente": {

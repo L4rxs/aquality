@@ -111,6 +111,40 @@ CLASE_TXT = {
 }
 
 
+def _area_nueva(b: dict) -> float:
+    """Área que el proyecto lleva bajo el límite (>= en A, < en B) (F24d, D-M2b-3).
+
+    ``fraccion_llevada`` está en todos los resultados de F24c; antes de F24d,
+    ``aumento_por_proyecto`` era la resta neta y no sirve para esto.
+    """
+    return float(b.get("fraccion_llevada") or 0.0)
+
+
+def _variacion_neta(b: dict) -> float:
+    """Resta neta de porcentajes del área bajo el límite, con y sin el proyecto."""
+    return float(b["fraccion_con_proyecto"]) - float(b["fraccion_sin_proyecto"])
+
+
+def grupos_impacto(imp: dict) -> tuple[list[tuple[float, list[dict]]], list[dict]]:
+    """Cruces de límite agrupados por límite (del absoluto al más alto) y el resto por caída (F24d).
+
+    Se calcula desde la columna ``cruza`` de cada usuario, así que también sirve para los
+    resultados de F24c. Un usuario que cruza dos límites aparece en los dos grupos.
+    """
+    usuarios = imp.get("usuarios") or []
+    limites = sorted({float(c) for u in usuarios for c in u.get("cruza") or []} | set(imp.get("limites_mca") or []))
+    grupos = []
+    for limite in limites:
+        filas = [u for u in usuarios if limite in [float(c) for c in u.get("cruza") or []]]
+        if filas:
+            grupos.append((limite, sorted(filas, key=lambda u: (u["variacion_m"], u["nudo"]))))
+    resto = sorted((u for u in usuarios if not u.get("cruza")), key=lambda u: (u["variacion_m"], u["nudo"]))
+    return grupos, resto
+
+
+RESTO_EN_DICTAMEN = 60
+
+
 def _impacto_txt(imp: dict | None) -> str:
     """Resumen del impacto incremental sobre usuarios existentes (F24c) en una línea."""
     if not imp:
@@ -118,7 +152,8 @@ def _impacto_txt(imp: dict | None) -> str:
     c = imp.get("conteo_por_clase") or {}
     bandas = "; ".join(
         f"bajo {b['limite']:.0f} mca {b['fraccion_sin_proyecto'] * 100:.2f} % -> {b['fraccion_con_proyecto'] * 100:.2f} %"
-        f" del área (+{b['aumento_por_proyecto'] * 100:.2f} %)"
+        f" del área (área nueva por el proyecto {_area_nueva(b) * 100:.3f} %, {b.get('llevados_por_proyecto', 0)}"
+        f" usuarios; variación neta {_variacion_neta(b) * 100:+.2f} %)"
         for b in imp.get("bandas") or []
     )
     d = imp.get("deficit_preexistente") or {}
@@ -134,41 +169,70 @@ def _impacto_txt(imp: dict | None) -> str:
 
 
 def _impacto_tabla(imp: dict | None, celda: ParagraphStyle, peq: ParagraphStyle) -> list:
-    """Usuarios existentes afectados con A, B, variación, clase y los indicadores complementarios (F24c)."""
+    """Usuarios existentes afectados con A, B, variación, clase y los indicadores complementarios.
+
+    F24d (D-M2b-3, ADR 0017): primero, completos y agrupados por límite, los que cruzan un
+    límite, aunque su caída sea despreciable; después, el resto por caída, con un tope
+    declarado (el listado completo está en la plataforma).
+    """
     if not imp or not imp.get("usuarios"):
         return []
-    filas = [["Usuario", "A (mca)", "B (mca)", "Variación", "Clase / cruza", "Media A/B", "Mínimo A/B", "Resultado"]]
-    for u in imp["usuarios"][:60]:
+    grupos, resto = grupos_impacto(imp)
+    cab = ["Usuario", "A (mca)", "B (mca)", "Variación", "Clase / cruza", "Media A/B", "Mínimo A/B", "Resultado"]
+    anchos = [3 * cm, 1.5 * cm, 1.5 * cm, 2.2 * cm, 2.6 * cm, 2.1 * cm, 2.1 * cm, 2 * cm]
+
+    def fila(u: dict) -> list:
         pct = f" ({_num(u.get('variacion_pct'))} %)" if u.get("variacion_pct") is not None else ""
         cruza = ", ".join(f"{c:.0f}" for c in u.get("cruza") or [])
-        filas.append(
-            [
-                Paragraph(_t(u["nudo"] + (" (déficit previo)" if u.get("deficit_previo") else "")), celda),
-                _num(u["presion_a"]),
-                _num(u["presion_b"]),
-                Paragraph(_t(f"{_num(u['variacion_m'])} m{pct}"), celda),
-                Paragraph(_t(CLASE_TXT.get(u["clase"], u["clase"]) + (f"; cruza {cruza}" if cruza else "")), celda),
-                Paragraph(_t(f"{_num(u.get('media_a'))} / {_num(u.get('media_b'))}"), celda),
-                Paragraph(_t(f"{_num(u.get('minimo_a'))} / {_num(u.get('minimo_b'))}"), celda),
-                Paragraph(_t("Requiere corrección" if u["resultado"] == "rechaza" else "Revisión técnica"), celda),
-            ]
-        )
+        return [
+            Paragraph(_t(u["nudo"] + (" (déficit previo)" if u.get("deficit_previo") else "")), celda),
+            _num(u["presion_a"]),
+            _num(u["presion_b"]),
+            Paragraph(_t(f"{_num(u['variacion_m'])} m{pct}"), celda),
+            Paragraph(_t(CLASE_TXT.get(u["clase"], u["clase"]) + (f"; cruza {cruza}" if cruza else "")), celda),
+            Paragraph(_t(f"{_num(u.get('media_a'))} / {_num(u.get('media_b'))}"), celda),
+            Paragraph(_t(f"{_num(u.get('minimo_a'))} / {_num(u.get('minimo_b'))}"), celda),
+            Paragraph(_t("Requiere corrección" if u["resultado"] == "rechaza" else "Revisión técnica"), celda),
+        ]
+
     out: list = [
         Spacer(1, 6),
         Paragraph(
             _t(
                 "Impacto incremental sobre usuarios existentes (criterio técnico del ingeniero civil revisor): presión "
-                "en la hora de máxima demanda sin el proyecto (A) y con él (B). La media diaria y el mínimo del periodo "
-                "simulado son indicadores complementarios: no deciden el veredicto."
+                "en la hora de máxima demanda sin el proyecto (A) y con él (B). Primero, completos, los usuarios que "
+                "cruzan un límite del art. 61, sea cual sea su caída; después, el resto por caída. La media diaria y el "
+                "mínimo del periodo simulado son indicadores complementarios: no deciden el veredicto."
             ),
             peq,
         ),
-        _tabla(filas, [3 * cm, 1.5 * cm, 1.5 * cm, 2.2 * cm, 2.6 * cm, 2.1 * cm, 2.1 * cm, 2 * cm]),
     ]
-    if imp.get("usuarios_listados_de", 0) > 60:
-        out.append(
-            Paragraph(_t(f"Se muestran 60 de {imp['usuarios_listados_de']} usuarios; el resto en la plataforma."), peq)
-        )
+    for limite, filas in grupos:
+        out += [
+            Spacer(1, 4),
+            Paragraph("<b>" + _t(f"Cruzan {limite:.0f} mca: {len(filas)} usuarios") + "</b> (todos)", peq),
+            _tabla([cab] + [fila(u) for u in filas], anchos),
+        ]
+    if resto:
+        mostrados = resto[:RESTO_EN_DICTAMEN]
+        out += [
+            Spacer(1, 4),
+            Paragraph(
+                "<b>" + _t(f"Resto de usuarios con una caída que requiere revisión: {len(resto)}") + "</b>, por caída",
+                peq,
+            ),
+            _tabla([cab] + [fila(u) for u in mostrados], anchos),
+        ]
+        if len(resto) > len(mostrados):
+            out.append(
+                Paragraph(
+                    _t(
+                        f"Se muestran los {len(mostrados)} de mayor caída de esos {len(resto)}; el listado completo "
+                        "está en la plataforma (/auditoria). Los cruces de límite de arriba están completos."
+                    ),
+                    peq,
+                )
+            )
     return out
 
 

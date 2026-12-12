@@ -136,7 +136,12 @@ export type ImpactoExistentes = {
     limite: number;
     fraccion_sin_proyecto: number;
     fraccion_con_proyecto: number;
+    /** F24d (D-M2b-3): área nueva bajo el límite (>= en A, < en B). Antes de F24d era la resta neta. */
     aumento_por_proyecto: number;
+    /** Área nueva bajo el límite; presente desde F24c (la fuente fiable del "aumento"). */
+    fraccion_llevada?: number;
+    /** F24d: resta neta de porcentajes (con − sin proyecto); se muestra aparte. */
+    variacion_neta?: number;
     llevados_por_proyecto: number;
   }[];
   interpretacion: string;

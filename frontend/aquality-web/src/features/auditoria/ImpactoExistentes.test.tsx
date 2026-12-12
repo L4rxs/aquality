@@ -8,7 +8,7 @@ import type { Ejecucion, ImpactoExistentes } from "@/hooks/useAuditoria";
 const post = vi.fn();
 vi.mock("@/lib/api/client", () => ({ apiClient: { post: (...a: unknown[]) => post(...a) } }));
 
-import { ExcepcionVista, FormularioExcepcion, ImpactoExistentesVista } from "./ImpactoExistentes";
+import { ExcepcionVista, FormularioExcepcion, ImpactoExistentesVista, RESTO_POR_PAGINA, agruparImpacto } from "./ImpactoExistentes";
 
 afterEach(() => { cleanup(); post.mockReset(); });
 
@@ -37,9 +37,9 @@ const envolver = (ui: React.ReactElement) =>
 describe("Impacto sobre usuarios existentes (F24c, D-M2-5)", () => {
   it("separa lo que rechaza (■) de la revisión técnica (▲) y muestra el déficit preexistente", () => {
     render(<ImpactoExistentesVista imp={IMPACTO} />);
-    expect(screen.getByTestId("impacto-U1").textContent).toContain("■");
-    expect(screen.getByTestId("impacto-U1").textContent).toContain("Requiere corrección");
-    expect(screen.getByTestId("impacto-U1").textContent).toContain("cruza 10");
+    expect(screen.getByTestId("impacto-10-U1").textContent).toContain("■");
+    expect(screen.getByTestId("impacto-10-U1").textContent).toContain("Requiere corrección");
+    expect(screen.getByTestId("impacto-10-U1").textContent).toContain("cruza 10");
     expect(screen.getByTestId("impacto-K0").textContent).toContain("▲");
     // Sin indicador complementario no se inventa un valor
     expect(screen.getByTestId("impacto-K0").textContent).toContain("—");
@@ -67,5 +67,41 @@ describe("Impacto sobre usuarios existentes (F24c, D-M2-5)", () => {
     const t = screen.getByTestId("excepcion-justificada").textContent ?? "";
     expect(t).toContain("Veredicto automático: Rechazado");
     expect(t).toContain("PRUEBA-1");
+  });
+
+  it("D-M2b-3: los 7 que cruzan 10 mca con 2 cm salen completos y primero; el resto, paginado y con 'Ver todos'", () => {
+    const siete = ["NV02578", "N00143", "NV00859", "NV00861", "N00612", "HID_0239", "N01376"].map((nudo) => ({
+      nudo, presion_a: 10.004, presion_b: 9.984, variacion_m: -0.02, variacion_pct: -0.2, clase: "despreciable" as const,
+      cruza: [10], deficit_previo: true, resultado: "revision_tecnica" as const,
+    }));
+    const muchos = Array.from({ length: 600 }, (_, i) => ({
+      nudo: `S${String(i).padStart(4, "0")}`, presion_a: 25, presion_b: 25 - (0.31 + i / 1000), variacion_m: -(0.31 + i / 1000),
+      variacion_pct: -1.3, clase: "significativa" as const, cruza: [], deficit_previo: false, resultado: "revision_tecnica" as const,
+    }));
+    const imp: ImpactoExistentes = {
+      ...IMPACTO,
+      usuarios: [...muchos, ...siete],
+      usuarios_listados_de: 607,
+      bandas: [{ limite: 10, fraccion_sin_proyecto: 0.31, fraccion_con_proyecto: 0.3073, aumento_por_proyecto: 0.0012,
+        fraccion_llevada: 0.0012, variacion_neta: -0.0027, llevados_por_proyecto: 7 }],
+    };
+    const { grupos, resto } = agruparImpacto(imp);
+    expect(grupos).toHaveLength(1);
+    expect(grupos[0].usuarios.map((u) => u.nudo).sort()).toEqual(siete.map((u) => u.nudo).sort());
+    expect(resto[0].nudo).toBe("S0599");
+
+    render(<ImpactoExistentesVista imp={imp} />);
+    expect(screen.getByTestId("cruzan-10").textContent).toContain("Cruzan 10 mca: 7 usuarios");
+    for (const u of siete) expect(screen.getByTestId(`impacto-10-${u.nudo}`)).toBeTruthy();
+    // El aumento es el área nueva (positiva), la resta neta va aparte
+    const banda = screen.getByTestId("banda-10").textContent ?? "";
+    expect(banda).toContain("0,120 %");
+    expect(banda).toContain("7 usuarios");
+    expect(banda).toContain("-0,27 %");
+    expect(screen.getByTestId("impacto-resto-conteo").textContent).toContain(`${RESTO_POR_PAGINA} de 600`);
+    expect(screen.queryByTestId("impacto-S0000")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ver todos (600)" }));
+    expect(screen.getByTestId("impacto-S0000")).toBeTruthy();
+    expect(screen.queryByTestId("impacto-resto-conteo")).toBeNull();
   });
 });
