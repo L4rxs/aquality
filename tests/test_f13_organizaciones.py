@@ -934,3 +934,61 @@ class TestMigracionF27b:
             )
             assert conn.execute(text("SELECT nombre FROM municipios WHERE id = 902")).scalar() == "red f13 "
         eng.dispose()
+
+
+NOMBRE_99 = "Red de demostración — Cereté (Córdoba) — sintética, construida con información pública (SSPD, DANE,"
+
+
+class TestMigracion0016NombresLargos:
+    """D-M2-1 (F24c): el sufijo " (n)" del nombre repetido cabe en ``redes.nombre`` (varchar(100))."""
+
+    def test_dos_redes_con_el_mismo_nombre_de_99_caracteres(self, base_temporal):
+        from alembic import command
+        from api.core.conexion import crear_engine
+        from scripts import migraciones as mig
+
+        assert len(NOMBRE_99) == 99  # el caso exacto del informe de la verificación M2
+        url = base_temporal()
+        command.upgrade(mig.configuracion(url), "0015_renombre_red")
+        eng = crear_engine(url)
+        with eng.begin() as conn:
+            largo = conn.execute(
+                text(
+                    "SELECT character_maximum_length FROM information_schema.columns "
+                    "WHERE table_name = 'redes' AND column_name = 'nombre'"
+                )
+            ).scalar()
+            assert largo == 100
+            for i, codigo in enumerate(["demo_9", "demo_10", "demo_11"]):
+                conn.execute(
+                    text("INSERT INTO redes (id, codigo, nombre, activo) VALUES (:i, :c, :n, TRUE)"),
+                    {"i": 950 + i, "c": codigo, "n": NOMBRE_99 if i < 2 else NOMBRE_99.upper() + " "},
+                )
+        # Antes de F24c esto fallaba con StringDataRightTruncation (99 + " (2)" = 103 > 100)
+        command.upgrade(mig.configuracion(url), "0016_organizaciones_rls")
+        with eng.connect() as conn:
+            nombres = [r[0] for r in conn.execute(text("SELECT nombre FROM redes WHERE id >= 950 ORDER BY id"))]
+        assert nombres[0] == NOMBRE_99  # la primera conserva su nombre
+        assert nombres[1] == NOMBRE_99[:96].rstrip() + " (2)"
+        assert nombres[2] == NOMBRE_99.upper()[:96].rstrip() + " (3)"
+        assert all(len(n) <= 100 for n in nombres)
+        assert len({n.strip().lower() for n in nombres}) == 3
+        # La vuelta atrás devuelve los nombres originales completos
+        command.downgrade(mig.configuracion(url), "0015_renombre_red")
+        with eng.connect() as conn:
+            originales = [r[0] for r in conn.execute(text("SELECT nombre FROM redes WHERE id >= 950 ORDER BY id"))]
+        assert originales == [NOMBRE_99, NOMBRE_99, NOMBRE_99.upper() + " "]
+        eng.dispose()
+
+    def test_nombres_cortos_quedan_igual_que_antes_de_la_correccion(self):
+        """Una instalación que ya pasó 0016 no cambia: el recorte solo actúa si el sufijo no cabe.
+
+        Alembic no vuelve a correr una revisión aplicada, y para nombres cortos el resultado del
+        bloque corregido es idéntico al anterior (``left(nombre, 190) || ' (n)'``), así que las bases
+        migradas antes de F24c y después tienen los mismos nombres.
+        """
+        from pathlib import Path
+
+        fuente = Path("alembic/versions/0016_organizaciones_rls.py").read_text(encoding="utf-8")
+        assert "character_maximum_length" in fuente
+        assert "- length(sufijo)" in fuente

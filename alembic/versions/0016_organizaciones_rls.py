@@ -269,16 +269,24 @@ def upgrade() -> None:
     op.execute("""
         -- Nombres originales de las redes renombradas, para devolverlos en el downgrade
         CREATE TABLE aq_nombres_red_f13 (red INTEGER PRIMARY KEY, nombre TEXT NOT NULL);
+        -- D-M2-1 (F24c): el sufijo " (n)" debe caber en la columna real. redes.nombre es
+        -- varchar(100) (heredado de municipios.nombre): se recorta el nombre antes de agregar
+        -- el sufijo según el largo declarado de la columna (sin límite si es text).
         DO $$
-        DECLARE r record; n int; candidato text;
+        DECLARE r record; n int; candidato text; sufijo text; largo int;
         BEGIN
+            SELECT character_maximum_length INTO largo
+              FROM information_schema.columns
+             WHERE table_schema = current_schema() AND table_name = 'redes' AND column_name = 'nombre';
             FOR r IN SELECT id, organizacion_id, nombre,
                             row_number() OVER (PARTITION BY organizacion_id, lower(btrim(nombre)) ORDER BY id) AS k
                        FROM redes LOOP
                 IF r.k > 1 THEN
                     n := r.k;
                     LOOP
-                        candidato := left(btrim(r.nombre), 190) || ' (' || n || ')';
+                        sufijo := ' (' || n || ')';
+                        candidato := rtrim(left(btrim(r.nombre), COALESCE(largo, 190 + length(sufijo))
+                                                                 - length(sufijo))) || sufijo;
                         EXIT WHEN NOT EXISTS (SELECT 1 FROM redes WHERE organizacion_id = r.organizacion_id
                                                 AND lower(btrim(nombre)) = lower(candidato));
                         n := n + 1;
