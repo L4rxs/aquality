@@ -413,7 +413,7 @@ GF_ADMIN_PASS="${GF_SECURITY_ADMIN_PASSWORD}"
 # Crear usuarios Viewer (gerentes)
 curl -s -X POST -u "${GF_ADMIN_USER}:${GF_ADMIN_PASS}" \
   -H "Content-Type: application/json" \
-  -d '{"name":"Gerente Cereté","email":"gerente@cerete.gov.co","login":"gerente_cerete","password":"TempPass123!","role":"Viewer"}' \
+  -d '{"name":"Gerente Cereté","email":"gerente@ejemplo.invalid","login":"gerente_demo","password":"<DEFINIR_AL_INSTALAR>","role":"Viewer"}' \
   "${GF_URL}/api/admin/users"
 ```
 
