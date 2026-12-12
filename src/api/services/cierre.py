@@ -280,8 +280,34 @@ def preparar_para_presiones(wn: Any) -> dict[str, Any]:
     return cambios
 
 
+# F24d (D-M2b-6): la caché vive en un volumen (AQ_CACHE_CIERRE) y sobrevive a las
+# actualizaciones; por eso la huella incluye la versión de WNTR (y de su EPANET): con otro
+# motor se vuelve a simular. Se conservan las más recientes.
+MAX_CACHE_BASE = int(os.getenv("AQ_CACHE_CIERRE_MAX", "24"))
+
+
+def _version_motor() -> str:
+    import wntr
+
+    return f"wntr-{wntr.__version__}"
+
+
+def _podar_cache(directorio: str, conservar: int = MAX_CACHE_BASE) -> None:
+    """Deja solo las ``conservar`` simulaciones base más recientes (modelos anteriores)."""
+    try:
+        archivos = sorted(
+            (os.path.join(directorio, f) for f in os.listdir(directorio) if f.endswith(".npz") and ".tmp." not in f),
+            key=os.path.getmtime,
+            reverse=True,
+        )
+        for viejo in archivos[conservar:]:
+            os.remove(viejo)
+    except OSError:
+        logger.warning("No se pudo podar la caché de la simulación base en %s", directorio, exc_info=True)
+
+
 def _huella_modelo(inp_path: str) -> str:
-    h = hashlib.sha256(VERSION_CACHE.encode())
+    h = hashlib.sha256(f"{VERSION_CACHE}|{_version_motor()}".encode())
     with open(inp_path, "rb") as f:
         for bloque in iter(lambda: f.read(1 << 20), b""):
             h.update(bloque)
@@ -303,6 +329,7 @@ def presiones_base(wn_base: Any, inp_path: str, dir_trabajo: str) -> tuple[Any, 
     ruta = os.path.join(DIR_CACHE_BASE, f"{_huella_modelo(inp_path)}.npz")
     if os.path.exists(ruta):
         try:
+            os.utime(ruta)  # la más usada no se poda
             with np.load(ruta, allow_pickle=False) as z:
                 return pd.DataFrame(z["valores"], index=z["tiempos"], columns=z["nodos"].astype(str)), True
         except Exception:
@@ -318,6 +345,7 @@ def presiones_base(wn_base: Any, inp_path: str, dir_trabajo: str) -> tuple[Any, 
             nodos=np.asarray([str(c) for c in p.columns]),
         )
         os.replace(temporal, ruta)
+        _podar_cache(DIR_CACHE_BASE)
     except OSError:
         logger.warning("No se pudo guardar la caché de la simulación base en %s", DIR_CACHE_BASE, exc_info=True)
     return p, False

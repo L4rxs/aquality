@@ -137,3 +137,42 @@ def test_corre_en_su_cola_y_cede_la_cpu_a_la_api():
     assert "simulacion_batch" in sim["command"]
     assert "simulacion_batch" not in compose["services"]["worker-sim-interactivo"]["command"]
     assert int(sim["cpu_shares"]) < 1024 and "cpu_shares" not in compose["services"]["api"]
+
+
+# ─────────────── D-M2b-6: simulación base del cierre persistente ───────────────
+
+
+def test_la_base_del_cierre_vive_en_un_volumen_y_cambia_con_el_motor(tmp_path, monkeypatch):
+    """La caché sobrevive a recrear el contenedor; con otro WNTR se vuelve a simular."""
+    from pathlib import Path
+
+    import yaml
+
+    from api.services import cierre
+
+    raiz = Path(__file__).resolve().parent.parent
+    compose = yaml.safe_load((raiz / "docker-compose.prod.yml").read_text("utf-8"))
+    w = compose["services"]["worker-sim-interactivo"]
+    assert w["environment"]["AQ_CACHE_CIERRE"] == "/app/cache/cierre"
+    assert "cache_cierre:/app/cache/cierre" in w["volumes"]
+    assert "cache_cierre" in compose["volumes"]
+    assert "/app/cache/cierre" in (raiz / "Dockerfile.prod").read_text("utf-8")  # del usuario appuser
+
+    inp = tmp_path / "m.inp"
+    inp.write_text("[TITLE]\nx\n[END]\n", encoding="utf-8")
+    a = cierre._huella_modelo(str(inp))
+    monkeypatch.setattr(cierre, "_version_motor", lambda: "wntr-otra")
+    assert cierre._huella_modelo(str(inp)) != a
+
+
+def test_la_cache_del_cierre_se_poda(tmp_path):
+    import os
+
+    from api.services import cierre
+
+    for i in range(5):
+        f = tmp_path / f"{i}.npz"
+        f.write_bytes(b"x")
+        os.utime(f, (1000 + i, 1000 + i))
+    cierre._podar_cache(str(tmp_path), conservar=2)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["3.npz", "4.npz"]

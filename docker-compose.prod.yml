@@ -328,7 +328,13 @@ services:
       --max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}
     environment:
       <<: *entorno-backend
-    volumes: *volumenes-backend
+      # F24d (D-M2b-6): la simulación base de "Analizar un cierre" se guarda en un volumen:
+      # sobrevive a recrear el contenedor (actualizar), así el primer cierre en frío la
+      # reutiliza si el modelo y el motor no cambiaron (9 s menos en la red de 4.981 nudos).
+      AQ_CACHE_CIERRE: /app/cache/cierre
+    volumes:
+      - ia_modelos:/app/ia/modelos
+      - cache_cierre:/app/cache/cierre
     depends_on: *depende-de-init
     healthcheck: *salud-worker
     deploy:
@@ -574,6 +580,7 @@ volumes:
   reportes_pdf:
   almacen_objetos:
   ia_modelos:
+  cache_cierre:
   celery_beat_data:
   caddy_data:
   caddy_config:

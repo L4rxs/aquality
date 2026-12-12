@@ -78,6 +78,7 @@ RUN find /app/epanet -name desktop.ini -delete \
         /app/ia/modelos \
         /app/ia/datasets \
         /app/celerybeat \
+        /app/cache/cierre \
     && chown -R appuser:appuser /app
 
 USER appuser
