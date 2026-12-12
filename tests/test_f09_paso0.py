@@ -306,9 +306,15 @@ class TestMotivos:
         assert svc.motivos_del_punto(motivos, None, None, 12)[0]["texto"] == "sin banda Monte Carlo calculada."
 
     def test_textos_repetidos_se_quitan(self):
-        m = {"tipo": "alerta", "texto": "Alerta vigente de presión baja"}
+        m = {"tipo": "cierre", "texto": "Cierre de la válvula V1"}
         out = svc.motivos_del_punto([m, dict(m), {"tipo": "cierre", "texto": "Cierre"}], None, None, None)
-        assert [x["texto"] for x in out] == ["Alerta vigente de presión baja", "Cierre"]
+        assert [x["texto"] for x in out] == ["Cierre de la válvula V1", "Cierre"]
+        # F24d (D-M2b-2): la misma alerta repetida es una sola, con su nombre para personas
+        a = {"tipo": "alerta", "alerta_id": 1, "texto": "Alerta vigente de presión baja por simulación #1: x."}
+        out = svc.motivos_del_punto([a, dict(a)], None, None, None)
+        assert [x["texto"] for x in out] == [
+            "Presión baja: alerta vigente por simulación #1; el nodo está entre los peores."
+        ]
 
 
 # ─────────────────────────── 6. PDF del plan ────────────────────────────────
@@ -375,6 +381,6 @@ class TestPdfPlan:
         plano = " ".join(texto.split())
         assert "BQ_SANTA_TERES A" not in plano and "BQ_SANTA_TERES\nA" not in texto
         assert "BQ_SANTA_TERESA" in plano or ("BQ_SANTA_" in plano and "TERESA" in plano)
-        assert plano.count("entre los peores nodos (4,7 mca)") == 1
+        assert plano.count("entre los peores (4,7 mca)") == 1
         assert "sin banda Monte Carlo" not in plano
         assert "Instrumento" in plano

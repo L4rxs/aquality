@@ -262,7 +262,9 @@ def _motivos_alertas(db: Session, red_id: int, cand: dict[str, dict]) -> None:
         for p in det.get("peores") or []:
             nodos.append((p.get("nodo_id"), p.get("presion_mca")))
         origen = "telemetría" if (a["origen"] or "").find("telemetria") >= 0 else "simulación"
-        tipo = {"presion_baja": "presión baja", "presion_alta": "presión alta"}.get(a["tipo"], a["tipo"])
+        # F24d (D-M2b-2): nombre para personas, nunca el código interno
+        nombre = nombre_tipo_alerta(a["tipo"])
+        tipo = nombre[:1].lower() + nombre[1:]
         for nid, p in nodos:
             if nid not in validos:
                 continue
@@ -273,6 +275,8 @@ def _motivos_alertas(db: Session, red_id: int, cand: dict[str, dict]) -> None:
                 {
                     "tipo": "alerta",
                     "alerta_id": a["id"],
+                    "tipo_alerta": a["tipo"],
+                    "origen_alerta": origen,
                     "texto": f"Alerta vigente de {tipo} por {origen} #{a['id']}: entre los peores nodos{valor}.",
                 }
             )
@@ -380,7 +384,7 @@ def sugerir(db: Session, red_id: int, limite: int = SUGERENCIAS_POR_DEFECTO) -> 
             {
                 "nodo_id": nid,
                 "puntaje": round(c["puntaje"], 3),
-                "motivos": c["motivos"],
+                "motivos": agrupar_motivos(c["motivos"]),
                 "nivel": info[nid]["nivel"],
                 "lat": _f(info[nid]["lat"]),
                 "lon": _f(info[nid]["lon"]),
@@ -768,7 +772,8 @@ def agrupar_motivos(motivos: list[dict] | None) -> list[dict]:
     salida: list[dict] = []
     grupos: dict[tuple[str, str], dict] = {}
     for m in motivos or []:
-        if m.get("tipo") != "alerta":
+        # Los ya agrupados (sugerencias de F24d guardadas en un plan) pasan tal cual
+        if m.get("tipo") != "alerta" or "conteo" in m:
             salida.append(m)
             continue
         hallado = _MOTIVO_ALERTA.match(m.get("texto") or "")
@@ -866,7 +871,8 @@ def motivos_del_punto(
             continue
         vistos.add(texto)
         salida.append(m)
-    return salida
+    # F24d (D-M2b-2): una línea por tipo de alerta, con su conteo y su nombre para personas
+    return agrupar_motivos(salida)
 
 
 def puntos_plan(db: Session, plan: dict, vigente: bool, motivo: str | None) -> list[dict]:

@@ -120,3 +120,51 @@ def test_pdf_con_una_fila_mas_alta_que_la_pagina_la_parte_entre_paginas():
     assert _paginas(pdf) >= 2
     texto = _texto(pdf)
     assert "número 0 " in texto and "número 49 " in texto
+
+
+# ─────────────────────────── D-M2b-2: panel y enlace ───────────────────────────
+
+
+def test_motivos_del_punto_agrupan_y_nombran_para_el_panel_y_el_enlace():
+    m = visitas.motivos_del_punto(_alertas(38), None, None, None)
+    assert len(m) == 1 and m[0]["texto"].startswith("Desviación entre telemetría y modelo × 38")
+
+
+def test_agrupar_es_idempotente():
+    una = visitas.agrupar_motivos(_alertas(5))
+    assert visitas.agrupar_motivos(una) == una
+
+
+def test_sugerencias_con_alertas_de_telemetria_usan_el_nombre_y_se_agrupan(db):
+    from sqlalchemy import text
+
+    red = db.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar()
+    nodo = db.execute(
+        text("SELECT id FROM nodos WHERE red_id = :r AND activo ORDER BY id LIMIT 1"), {"r": red}
+    ).scalar()
+    ids = [
+        db.execute(
+            text("""
+            INSERT INTO alertas (red_id, nodo_id, tipo, severidad, descripcion, origen, activa)
+            VALUES (:r, :n, 'desviacion_telemetria', 'alta', 'prueba F24d', 'telemetria', TRUE) RETURNING id
+        """),
+            {"r": red, "n": nodo},
+        ).scalar()
+        for _ in range(6)
+    ]
+    db.commit()
+    try:
+        cand: dict = {}
+        visitas._motivos_alertas(db, red, cand)
+        crudos = [m for m in cand[nodo]["motivos"] if m.get("alerta_id") in ids]
+        assert len(crudos) == 6
+        assert all("desviacion_telemetria" not in m["texto"] for m in crudos)
+        assert all(m["tipo_alerta"] == "desviacion_telemetria" for m in crudos)
+        agrupados = [m for m in visitas.agrupar_motivos(crudos)]
+        assert len(agrupados) == 1 and agrupados[0]["conteo"] == 6
+        assert agrupados[0]["texto"].startswith(
+            "Desviación entre telemetría y modelo × 6: alertas vigentes por telemetría"
+        )
+    finally:
+        db.execute(text("DELETE FROM alertas WHERE id = ANY(:i)"), {"i": ids})
+        db.commit()
