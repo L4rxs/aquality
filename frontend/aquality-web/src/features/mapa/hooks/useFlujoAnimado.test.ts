@@ -2,7 +2,7 @@
 // F24a: el flujo animado avanza por fases de opacidad y cede a flechas si el equipo no llega.
 import { describe, expect, it } from "vitest";
 import { capasFlujo, CLASES_VELOCIDAD, FASES_RAYA, idFlujo } from "@/lib/maplibre/styles";
-import { crearVigilanteFps, faseEn, FASES_POR_SEGUNDO } from "./useFlujoAnimado";
+import { crearVigilanteFps, faseEn, FASES_POR_SEGUNDO, PASO_FLUJO_MS } from "./useFlujoAnimado";
 
 describe("fases de la raya", () => {
   it("todas tienen el mismo periodo (6 anchos) y la raya avanza de 1 en 1", () => {
@@ -32,6 +32,24 @@ describe("fases de la raya", () => {
     const paso = 1000 / FASES_POR_SEGUNDO[1];
     expect([0, 1, 2].map((i) => faseEn(i * paso + 1, 1, "pos"))).toEqual([0, 1, 2]);
     expect([0, 1, 2].map((i) => faseEn(i * paso + 1, 1, "neg"))).toEqual([0, 5, 4]);
+  });
+
+  it("F24c (D-M2-12): todas las clases cambian en el mismo paso, como mucho 10 por segundo", () => {
+    const cambios = new Set<number>();
+    for (let ms = 0; ms < 1000; ms += 1) {
+      for (const clase of [1, 2, 3]) if (faseEn(ms, clase, "pos") !== faseEn(ms + 1, clase, "pos")) cambios.add(ms + 1);
+    }
+    expect(cambios.size).toBeLessThanOrEqual(1000 / PASO_FLUJO_MS);
+    for (const ms of cambios) expect(ms % PASO_FLUJO_MS).toBe(0);
+    for (const f of Object.values(FASES_POR_SEGUNDO)) expect((1000 / PASO_FLUJO_MS) % f).toBe(0);
+  });
+
+  it("el vigilante informa los fps de cada ventana", () => {
+    const medidas: number[] = [];
+    const v = crearVigilanteFps(50, 2000, 2, (f) => medidas.push(f));
+    for (let t = 0; t <= 4100; t += 1000 / 30) v.cuadro(t, true);
+    expect(medidas.length).toBe(2);
+    expect(medidas[0]).toBeCloseTo(30, 0);
   });
 
   it("más velocidad, más fases por segundo", () => {

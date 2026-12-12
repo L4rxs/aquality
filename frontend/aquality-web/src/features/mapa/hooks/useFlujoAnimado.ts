@@ -4,13 +4,22 @@ import type maplibregl from "maplibre-gl";
 import { capasFlujo, CLASES_VELOCIDAD, FASES_RAYA, idFlujo, OPACIDAD_FLUJO, type SentidoFlujo } from "@/lib/maplibre/styles";
 import { capasListas, EVENTO_RED_LISTA } from "@/lib/maplibre/capas";
 
-/** Fases por segundo de cada clase de velocidad: más rápido el agua, más rápida la raya. */
-export const FASES_POR_SEGUNDO: Record<number, number> = { 1: 4, 2: 8, 3: 14 };
+/**
+ * F24c (D-M2-12): el flujo avanza a pasos fijos de `PASO_FLUJO_MS` (10 por segundo) y todas
+ * las familias cambian en el mismo paso. Antes cada clase cambiaba a su ritmo (4, 8 y 14
+ * fases/s, desfasadas) y el mapa se volvía a dibujar entero unas 26 veces por segundo, con
+ * todos sus símbolos; ahora como mucho 10. Las fases por segundo dividen a 10.
+ */
+export const PASO_FLUJO_MS = 100;
 
-/** Fase de la raya para un instante (ms), una clase y un sentido. */
+/** Fases por segundo de cada clase de velocidad: más rápido el agua, más rápida la raya. */
+export const FASES_POR_SEGUNDO: Record<number, number> = { 1: 2, 2: 5, 3: 10 };
+
+/** Fase de la raya para un instante (ms), una clase y un sentido (cuantizado a `PASO_FLUJO_MS`). */
 export function faseEn(ms: number, clase: number, sentido: SentidoFlujo): number {
   const n = FASES_RAYA.length;
-  const i = Math.floor((ms / 1000) * FASES_POR_SEGUNDO[clase]) % n;
+  const paso = Math.floor(ms / PASO_FLUJO_MS);
+  const i = Math.floor((paso * PASO_FLUJO_MS * FASES_POR_SEGUNDO[clase]) / 1000) % n;
   return sentido === "pos" ? i : (n - i) % n;
 }
 
@@ -28,7 +37,12 @@ const CLAVE_DEGRADADO = "aq-flujo-flechas";
 export type EstadoFlujo = "animado" | "flechas-movimiento-reducido" | "flechas-equipo-lento" | "apagado";
 
 /** Lleva la cuenta de las ventanas de fps; `true` cuando hay que dejar de animar. */
-export function crearVigilanteFps(minimo = FPS_MINIMO, ventanaMs = VENTANA_FPS_MS, lentas = VENTANAS_LENTAS) {
+export function crearVigilanteFps(
+  minimo = FPS_MINIMO,
+  ventanaMs = VENTANA_FPS_MS,
+  lentas = VENTANAS_LENTAS,
+  alMedir?: (fps: number) => void
+) {
   let inicio = -1;
   let cuadros = 0;
   let seguidas = 0;
@@ -48,6 +62,7 @@ export function crearVigilanteFps(minimo = FPS_MINIMO, ventanaMs = VENTANA_FPS_M
       cuadros++;
       if (t - inicio < ventanaMs) return false;
       const fps = (cuadros * 1000) / (t - inicio);
+      alMedir?.(fps);
       seguidas = fps < minimo ? seguidas + 1 : 0;
       inicio = t;
       cuadros = 0;
@@ -70,6 +85,23 @@ function marcarEquipoLento(): void {
   } catch {
     // Sin sessionStorage: se vuelve a medir en la próxima carga
   }
+}
+
+/**
+ * F24c (D-M2-12): con `localStorage["aq-flujo-medir"] = "1"` el vigilante mide pero no apaga
+ * la animación, para medir los fps del flujo animado en un equipo (diagnóstico; ver
+ * docs/verificaciones). Los fps de la última ventana quedan en `dataset.aqFlujoFps`.
+ */
+function soloMedir(): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem("aq-flujo-medir") === "1";
+  } catch {
+    return false;
+  }
+}
+
+function publicarFps(fps: number): void {
+  if (typeof document !== "undefined") document.documentElement.dataset.aqFlujoFps = fps.toFixed(1);
 }
 
 /** Estado del flujo, en `document.documentElement.dataset.aqFlujo` (pruebas y diagnóstico). */
@@ -101,11 +133,15 @@ export function useFlujoAnimado(map: maplibregl.Map | null, activo: boolean): vo
     /** Fase encendida de cada familia (clave `sentido-clase`). */
     const encendida = new Map<string, number>();
 
-    const vigilante = crearVigilanteFps();
-    const flechas = () => consulta?.matches === true || equipoLento();
+    const medir = soloMedir();
+    const vigilante = crearVigilanteFps(FPS_MINIMO, VENTANA_FPS_MS, VENTANAS_LENTAS, publicarFps);
+    const flechas = () => consulta?.matches === true || (!medir && equipoLento());
+    let ultimoPaso = -1;
 
     const visibilidad = () => {
-      publicarEstado(!activo ? "apagado" : consulta?.matches ? "flechas-movimiento-reducido" : equipoLento() ? "flechas-equipo-lento" : "animado");
+      publicarEstado(
+        !activo ? "apagado" : consulta?.matches ? "flechas-movimiento-reducido" : !medir && equipoLento() ? "flechas-equipo-lento" : "animado"
+      );
       if (!capasListas(map)) return;
       const reducido = flechas();
       const ver = activo && !reducido ? "visible" : "none";
@@ -118,13 +154,18 @@ export function useFlujoAnimado(map: maplibregl.Map | null, activo: boolean): vo
     };
 
     const animar = (ms: number) => {
-      if (vigilante.cuadro(ms, document.visibilityState === "visible" && !map.isMoving() && map.areTilesLoaded())) {
+      const lento = vigilante.cuadro(ms, document.visibilityState === "visible" && !map.isMoving() && map.areTilesLoaded());
+      if (lento && !medir) {
         // El equipo no sostiene la animación: flechas fijas el resto de la sesión
         marcarEquipoLento();
         visibilidad();
         return;
       }
       cuadro = requestAnimationFrame(animar);
+      // Solo se toca el estilo (y el mapa se redibuja) cuando cambia el paso
+      const paso = Math.floor(ms / PASO_FLUJO_MS);
+      if (paso === ultimoPaso) return;
+      ultimoPaso = paso;
       if (!capasListas(map)) return;
       for (const sentido of ["pos", "neg"] as const) {
         for (const { clase } of CLASES_VELOCIDAD) {
@@ -149,6 +190,7 @@ export function useFlujoAnimado(map: maplibregl.Map | null, activo: boolean): vo
     const reiniciar = () => {
       cancelAnimationFrame(cuadro);
       encendida.clear();
+      ultimoPaso = -1;
       visibilidad();
       if (activo && !flechas()) cuadro = requestAnimationFrame(animar);
     };
