@@ -63,10 +63,27 @@ test.describe("Lanzador de módulos (F24b)", () => {
     const page = await ctx.newPage();
     await mapaBaseVacio(page);
     await entrarComo(page, ADMIN, "/reportes");
+    // F24d: la inestabilidad venía de dos sitios. (1) Ctrl+K antes de que el atajo escuchara
+    // (antes de hidratar) se perdía; ahora se espera la marca del botón. (2) Con movimiento
+    // reducido el lanzador pintaba un primer cuadro con opacidad 0 y la prueba leía tras 40 ms
+    // fijos; ahora el primer cuadro ya es el final, así que se lee en cuanto aparece, sin esperas.
+    await expect(page.locator('button[aria-haspopup="menu"][data-atajo="listo"]')).toHaveCount(1);
     await page.keyboard.press("Control+k");
-    const item = page.getByRole("menu", { name: "Módulos" }).getByRole("menuitem", { name: "Calidad" });
-    await page.waitForTimeout(40);
-    expect(Number(await item.evaluate((el) => getComputedStyle(el.firstElementChild ?? el).opacity))).toBe(1);
+    const menu = page.getByRole("menu", { name: "Módulos" });
+    const item = menu.getByRole("menuitem", { name: "Calidad" });
+    await expect(item).toBeAttached();
+    const estilos = await menu.evaluate((m) => {
+      const it = [...m.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.includes("Calidad"));
+      const span = it?.firstElementChild ?? it;
+      return {
+        item: span ? Number(getComputedStyle(span).opacity) : -1,
+        recorte: getComputedStyle(m).clipPath,
+        animaciones: m.getAnimations({ subtree: true }).length,
+      };
+    });
+    expect(estilos.item).toBe(1);
+    expect(["none", "inset(0px)", "inset(0px 0px 0%)", "inset(0px 0px 0% 0px)"]).toContain(estilos.recorte);
+    expect(estilos.animaciones).toBe(0);
     await ctx.close();
   });
 });

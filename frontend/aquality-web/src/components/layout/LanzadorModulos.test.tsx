@@ -2,6 +2,13 @@
 import React, { useState } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// F24d: se puede forzar la preferencia de movimiento reducido por prueba
+const movimiento = vi.hoisted(() => ({ reducir: false }));
+vi.mock("framer-motion", async (orig) => {
+  const real = await orig<typeof import("framer-motion")>();
+  return { ...real, useReducedMotion: () => movimiento.reducir };
+});
 import LanzadorModulos from "./LanzadorModulos";
 import { gruposPorRol, moduloDeRuta } from "./modulos";
 
@@ -12,7 +19,10 @@ vi.mock("next/link", () => ({
   }),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  movimiento.reducir = false;
+});
 
 function Prueba({ rol = "admin", alElegir = vi.fn() }: { rol?: string; alElegir?: (p: string) => void }) {
   const grupos = gruposPorRol(rol);
@@ -81,5 +91,21 @@ describe("LanzadorModulos (F24b)", () => {
     expect(moduloDeRuta("/", g)?.name).toBe("Mapa");
     expect(moduloDeRuta("/overview", g)?.name).toBe("Centro de operaciones");
     expect(moduloDeRuta("/desconocido", g)).toBeNull();
+  });
+
+  it("F24d: el atajo marca el botón cuando ya escucha", () => {
+    render(<Prueba />);
+    expect(screen.getByRole("button", { name: "Telemetría: cambiar de módulo" }).getAttribute("data-atajo")).toBe("listo");
+  });
+
+  it("F24d: con movimiento reducido el primer cuadro ya es el final (sin opacidad 0)", () => {
+    movimiento.reducir = true;
+    render(<Prueba />);
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const menu = screen.getByRole("menu", { name: "Módulos" });
+    // Sin esperar ningún cuadro: nada empieza transparente ni recortado
+    const transparentes = [...menu.querySelectorAll<HTMLElement>("*"), menu].filter((e) => e.style.opacity === "0");
+    expect(transparentes).toHaveLength(0);
+    expect(menu.style.clipPath).not.toContain("100%");
   });
 });

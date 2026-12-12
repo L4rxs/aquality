@@ -67,6 +67,9 @@ export default function LanzadorModulos({ grupos, activo, abierto, onAbiertoChan
       }
     };
     window.addEventListener("keydown", alPulsar);
+    // F24d: marca en el botón que el atajo ya escucha (las E2E lo esperan antes de pulsar Ctrl+K;
+    // antes de hidratar la tecla se perdía).
+    disparador.current?.setAttribute("data-atajo", "listo");
     return () => window.removeEventListener("keydown", alPulsar);
   }, [abierto, cerrar, onAbiertoChange]);
 
@@ -107,6 +110,10 @@ export default function LanzadorModulos({ grupos, activo, abierto, onAbiertoChan
   };
 
   const t = (base: object) => (reducir ? { duration: 0 } : base);
+  // F24d: con movimiento reducido no hay estado inicial: el primer cuadro ya es el final. Con
+  // `initial` y duración 0, Framer pintaba un cuadro con opacidad 0 antes de animar, y en un
+  // equipo cargado ese cuadro duraba lo bastante para verse (y para que la E2E fallara).
+  const desde = <T,>(inicial: T): T | false => (reducir ? false : inicial);
   const transicionPastilla = { layout: t(MOVIMIENTO.panel) };
   const IconoActivo = activo?.icono ?? LayoutGrid;
 
@@ -157,7 +164,7 @@ export default function LanzadorModulos({ grupos, activo, abierto, onAbiertoChan
             aria-hidden
             onClick={() => cerrar(false)}
             className="fixed inset-x-0 bottom-0 top-14 z-40 bg-surface-base/60"
-            initial={{ opacity: 0 }}
+            initial={desde({ opacity: 0 })}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={t(MOVIMIENTO.normal)}
@@ -172,7 +179,7 @@ export default function LanzadorModulos({ grupos, activo, abierto, onAbiertoChan
             data-testid="app-sidebar"
             onKeyDown={alTeclearEnMenu}
             className="absolute inset-x-0 top-full z-50 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-b border-line bg-surface-card px-4 pb-5 pt-3 shadow-[0_12px_24px_-12px_rgb(0_0_0/0.45)] max-md:rounded-b-xl"
-            initial={{ clipPath: "inset(0 0 100% 0)" }}
+            initial={desde({ clipPath: "inset(0 0 100% 0)" })}
             animate={{ clipPath: "inset(0 0 0% 0)" }}
             exit={{ clipPath: "inset(0 0 100% 0)", transition: t({ duration: DURACION.lenta, ease: MOVIMIENTO.panel.ease }) }}
             transition={t(MOVIMIENTO.panel)}
@@ -183,7 +190,7 @@ export default function LanzadorModulos({ grupos, activo, abierto, onAbiertoChan
                   <motion.p
                     id={`${idGrupo}-${g.id}`}
                     className="px-3 pb-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-fg-subtle"
-                    initial={{ opacity: 0 }}
+                    initial={desde({ opacity: 0 })}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0, transition: t(MOVIMIENTO.rapido) }}
                     transition={t({ ...MOVIMIENTO.normal, delay: 0.04 })}
@@ -213,7 +220,7 @@ export default function LanzadorModulos({ grupos, activo, abierto, onAbiertoChan
                         <motion.span
                           layoutId={`modulo-${m.path}`}
                           transition={{ ...t({ ...MOVIMIENTO.normal, delay: 0.06 + i * ESCALON_S }), ...transicionPastilla }}
-                          initial={esActivo ? false : { opacity: 0, y: -6 }}
+                          initial={esActivo ? false : desde({ opacity: 0, y: -6 })}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, transition: t(MOVIMIENTO.rapido) }}
                           className={`flex h-11 items-center gap-2.5 rounded-full px-3 font-semibold transition-colors duration-[var(--duration-fast)] group-focus-visible/modulo:ring-2 group-focus-visible/modulo:ring-fg ${
