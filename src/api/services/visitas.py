@@ -32,6 +32,7 @@ import hmac
 import json
 import math
 import os
+import re
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -722,6 +723,110 @@ def _lecturas(db: Session, plan_id: int) -> dict[str, dict]:
         }
         for r in rows
     }
+
+
+# F24d (D-M2b-1, D-M2b-2): nombre para personas de cada tipo de alerta (el mismo de
+# frontend/aquality-web/src/hooks/useAlertasActivas.ts, NOMBRE_TIPO); nunca el código interno.
+NOMBRE_TIPO_ALERTA = {
+    "presion_baja": "Presión baja",
+    "presion_alta": "Presión alta",
+    "rotura_probable": "Rotura probable",
+    "demanda_anomala": "Demanda anómala",
+    "patron_atipico": "Patrón atípico",
+    "cloro_bajo": "Cloro bajo",
+    "sin_servicio": "Sin servicio",
+    "desviacion_telemetria": "Desviación entre telemetría y modelo",
+}
+
+_MOTIVO_ALERTA = re.compile(r"^Alerta vigente de (?P<tipo>.+?) por (?P<origen>.+?) #(?P<id>\d+)\b")
+_VALOR_MCA = re.compile(r"\((-?[\d.]*\d(?:,\d+)?) mca\)")
+
+
+def nombre_tipo_alerta(tipo: str) -> str:
+    """Nombre para personas de un tipo de alerta (código o texto ya traducido)."""
+    if tipo in NOMBRE_TIPO_ALERTA:
+        return NOMBRE_TIPO_ALERTA[tipo]
+    t = tipo.replace("_", " ").strip()
+    return t[:1].upper() + t[1:]
+
+
+def _ids_txt(ids: list[int]) -> str:
+    ids = sorted(ids)
+    if len(ids) <= 3:
+        return ", ".join(f"#{i}" for i in ids)
+    return f"#{ids[0]}, #{ids[1]} … #{ids[-1]}"
+
+
+def agrupar_motivos(motivos: list[dict] | None) -> list[dict]:
+    """Agrupa los motivos de alerta de un punto por tipo y origen, con su conteo (F24d).
+
+    Un punto puede acumular decenas de alertas del mismo tipo (D-M2b-1: 38 de desviación de
+    telemetría en un nudo): en lugar de una línea por alerta, una por tipo
+    ("Desviación entre telemetría y modelo × 38: …"). Lee también los motivos guardados antes
+    de F24d, que solo traen el texto. El resto de motivos no cambia ni de orden.
+    """
+    salida: list[dict] = []
+    grupos: dict[tuple[str, str], dict] = {}
+    for m in motivos or []:
+        if m.get("tipo") != "alerta":
+            salida.append(m)
+            continue
+        hallado = _MOTIVO_ALERTA.match(m.get("texto") or "")
+        tipo = m.get("tipo_alerta") or (hallado["tipo"] if hallado else "alerta")
+        origen = m.get("origen_alerta") or (hallado["origen"] if hallado else "simulación")
+        aid = m.get("alerta_id") if m.get("alerta_id") is not None else (int(hallado["id"]) if hallado else None)
+        clave = (nombre_tipo_alerta(tipo), origen)
+        g = grupos.get(clave)
+        if g is None:
+            g = {
+                "tipo": "alerta",
+                "nombre": clave[0],
+                "origen_alerta": origen,
+                "alerta_ids": [],
+                "valores": [],
+                "base": m,
+            }
+            grupos[clave] = g
+            salida.append(g)
+        if aid is not None and aid not in g["alerta_ids"]:
+            g["alerta_ids"].append(aid)
+        v = _VALOR_MCA.search(m.get("texto") or "")
+        if v:
+            g["valores"].append(float(v.group(1).replace(".", "").replace(",", ".")))
+    out: list[dict] = []
+    for m in salida:
+        if "base" not in m:
+            out.append(m)
+            continue
+        n = max(len(m["alerta_ids"]), 1)
+        valores = m["valores"]
+        if valores:
+            lo, hi = min(valores), max(valores)
+            valor = f" ({_mca(lo)})" if lo == hi else f" ({_mca(lo)} a {_mca(hi)})"
+        else:
+            valor = ""
+        if n == 1:
+            ids = f" {_ids_txt(m['alerta_ids'])}" if m["alerta_ids"] else ""
+            texto = (
+                f"{m['nombre']}: alerta vigente por {m['origen_alerta']}{ids}; el nodo está entre los peores{valor}."
+            )
+        else:
+            texto = (
+                f"{m['nombre']} × {n}: alertas vigentes por {m['origen_alerta']} ({_ids_txt(m['alerta_ids'])}); "
+                f"el nodo está entre los peores{valor}."
+            )
+        out.append(
+            {
+                "tipo": "alerta",
+                "tipo_alerta": m["base"].get("tipo_alerta"),
+                "nombre": m["nombre"],
+                "origen_alerta": m["origen_alerta"],
+                "conteo": n,
+                "alerta_ids": sorted(m["alerta_ids"]),
+                "texto": texto,
+            }
+        )
+    return out
 
 
 def motivos_del_punto(

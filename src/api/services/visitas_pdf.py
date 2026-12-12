@@ -28,7 +28,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from api.services.auditoria.dictamen import GRIS, LINEA, _num, _t
-from api.services.visitas import SIN_SIMULACION, ZONA
+from api.services.visitas import SIN_SIMULACION, ZONA, agrupar_motivos
 
 PAGINA = landscape(A4)
 TUBO = colors.HexColor("#7A828B")
@@ -279,7 +279,8 @@ def generar_pdf_plan(
         coord = f"{x['lat']:.6f},<br/>{x['lon']:.6f}" if x["lat"] is not None else "Sin ubicación"
         # Motivos ya sin repetidos y coherentes con la banda de la fila
         # (services.visitas.motivos_del_punto); se imprimen completos.
-        motivo = "<br/>".join(_t(m.get("texto", "")) for m in (x["motivos"] or [])) or "Agregado a mano"
+        # F24d (D-M2b-1): las alertas, agrupadas por tipo con su conteo.
+        motivo = "<br/>".join(_t(m.get("texto", "")) for m in agrupar_motivos(x["motivos"])) or "Agregado a mano"
         lineas_nodo, tam_nodo = ajustar_identificador(x["nodo_id"], ancho_nodo)
         nodo = "<br/>".join(_t(ln) for ln in lineas_nodo)
         estilo_nodo = (
@@ -301,7 +302,9 @@ def generar_pdf_plan(
                 Paragraph(motivo, celda),
             ]
         )
-    tabla = Table(filas, colWidths=[a * cm for a in anchos], repeatRows=1)
+    # F24d (D-M2b-1): una fila más alta que la página se parte entre páginas en lugar de
+    # hacer fallar el PDF (LayoutError).
+    tabla = Table(filas, colWidths=[a * cm for a in anchos], repeatRows=1, splitInRow=1)
     tabla.setStyle(
         TableStyle(
             [
