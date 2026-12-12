@@ -46,6 +46,23 @@ def get_task_status(
             "intentos": None,
         }
 
+    if estado_db == "COMPLETED":
+        # F24c (D-M2-7): la base ya tiene el resultado completo (TareaRastreada lo guarda
+        # antes que Celery). No se vuelve a leer y decodificar de Redis una segunda copia
+        # (el cierre de una red de 5.000 nudos pesa varios MB) en cada consulta.
+        return {
+            "task_id": task_id,
+            "state": "SUCCESS",
+            "result": row[1],
+            "error": row[2],
+            "progress": 100,
+            "etapa": None,
+            "mensaje": None,
+            "started_at": row[3].isoformat() if row[3] else None,
+            "estado_db": estado_db,
+            "intentos": row[4],
+        }
+
     # Consultar estado real de Celery. Si el meta del backend está corrupto
     # (ej: FAILURE manual sin exc_type), caer al estado de la BD en vez de 500.
     try:

@@ -466,6 +466,14 @@ def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | N
             copia = os.path.join(temp_dir, "modelo.inp")
             shutil.copyfile(inp_base, copia)
             db.commit()
+            # F24c (D-M2-7): desglose de la tarea completa (la pantalla suma la cola y el sondeo)
+            etapas = {"copia_modelo": round(time.monotonic() - t0, 2)}
+            espera = db.execute(
+                text("SELECT EXTRACT(EPOCH FROM (now() - creado_en)) FROM tareas_async WHERE id = :id"),
+                {"id": self.request.id},
+            ).scalar()
+            if espera is not None:
+                etapas["cola_y_arranque"] = round(max(0.0, float(espera) - (time.monotonic() - t0)), 2)
 
             # Presión mínima del Art. 61 según la población: ServicioNormativo (F5),
             # el mismo lector que usan la auditoría y las alertas.
@@ -480,6 +488,8 @@ def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | N
             except ValueError as exc:
                 return {"estado": "error", "mensaje": str(exc)}
 
+            etapas["motor"] = resultado["simulacion"]["segundos"]["total_motor"]
+            t_ubicacion = time.monotonic()
             informar(self, 85, "ubicacion", "Ubicando los nudos y la zona afectada")
             # Ubicación de cada nodo desde la base (la misma importación del .inp)
             coords = {
@@ -537,8 +547,11 @@ def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | N
                     "duracion_s": round(time.monotonic() - t0, 2),
                 }
             )
+            etapas["ubicacion"] = round(time.monotonic() - t_ubicacion, 2)
+            etapas["total_tarea"] = resultado["duracion_s"]
+            resultado["simulacion"]["segundos_tarea"] = etapas
             logger.info(
-                "[CIERRE] red=%s tubería=%s modo=%s nodos=%d en %.2fs (base reutilizada: %s; motor: %s)",
+                "[CIERRE] red=%s tubería=%s modo=%s nodos=%d en %.2fs (base reutilizada: %s; motor: %s; tarea: %s)",
                 red["codigo"],
                 tuberia_id,
                 resultado["aislamiento"]["modo"],
@@ -546,6 +559,7 @@ def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | N
                 resultado["duracion_s"],
                 resultado["simulacion"]["base_reutilizada"],
                 resultado["simulacion"].get("segundos"),
+                etapas,
             )
             return resultado
         except Exception as exc:

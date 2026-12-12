@@ -299,6 +299,10 @@ class TestEndpoint:
         zona = res["zona_cierre"]
         assert zona["geometria"]["type"] == "Polygon" and zona["tuberias_con_geometria"] == 1
         assert res["simulacion"]["base_reutilizada"] in (True, False)
+        # F24c (D-M2-7): desglose de la tarea completa, además del del motor
+        etapas = res["simulacion"]["segundos_tarea"]
+        assert {"copia_modelo", "motor", "ubicacion", "total_tarea"} <= set(etapas)
+        assert etapas["total_tarea"] == res["duracion_s"]
         with SessionLocal() as s:
             fila = s.execute(
                 text("SELECT tipo_tarea, nombre_tarea, intentos FROM tareas_async WHERE id = :i"),
