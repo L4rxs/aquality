@@ -195,6 +195,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F22 | Cumplimiento colombiano (datos personales, accesibilidad, regulación del sector) | F13 | pendiente | | |
 | F23 | Calidad continua y vanguardia (observabilidad, seguridad de dependencias, carga, documentación) | F10a | pendiente | | |
 | F24 | Lenguaje visual, animaciones y cartografía de la red (2 chats: F24a y F24b) | F13 | en curso (F24a hecha; F24b terminada y verificada en local, falta el CI en verde: ver la entrada de F24b) | `fase/F24b-modulos-animaciones` | F24b: `8d09a14` (prototipo `0d57535`, avisos y carga del mapa `0beb1cb`, lanzador `da65d81`, progreso `8f750c8`, sin giradores `f303037`, telemetría de prueba `401dad0`, Vitest `d750d1a`, firma y aval repetibles `70640eb`, `/watermain` con teselas `cd3e74d`, E2E `ced6bc3`, CI E2E `992053a`, marca `541ff51`, contenedor y video `ab2c691`, sesión `7f01b52`, Reportes `72954d9`). F24a: `def87bc` (datos `0da6fcb`, iconos y glifos `cea06ef`, `/mapa` `67fc7e8`, zona de cierre `a007968`, sectores `9f413d0`, encuadre `6cd2c88`, ajustes aprobados `0b951ae`, E2E `f565181`, capas existentes y Vitest `830216f`, pytest `f3b9057`, DESIGN.md y avisos `e793d0c`, accesibilidad `def87bc`) |
+| F24c | Correcciones de la verificación en el PC previa a M2 (defectos D-M2-1 a D-M2-12, CI y escáner de secretos) | F24b, verificación en el PC previa a M2 | en curso | `fase/F24c-correcciones-m2` | |
 | F29 | Investigación integral de proyectos y tecnologías de código abierto (sección 46 de la propuesta del 8-dic; no es código) | M2 | pendiente | | |
 | F30 | Análisis y decisión: de gemelo digital a plataforma de IA para la gestión de acueductos (industria, mercado, arquitectura; consolida la propuesta del 8-dic y F29 y replantea el plan; no es código) | M2, F29 | pendiente | | |
 | F28 | Agente Aquality integrado (familia F28a–F28g tentativa de la propuesta del 8-dic; la define F30) | F13, F30 | pendiente | | |
@@ -208,6 +209,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
 | 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → F27 ✅ → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 ✅ → F27b ✅ → F13 ✅ | Base de datos, orden, importación universal, versiones y escala |
 | 3.5 | F24a ✅ → F24b (falta el CI en verde) | Lenguaje visual, animaciones, cartografía y material comercial |
+| 3.55 | **F24c** (correcciones de la verificación en el PC previa a M2, sale de `verificacion/pc-m2`) | Cerrar los defectos D-M2-n antes de repetir la verificación y de M2 |
 | 3.6 | Verificación en el PC con capturas → **M2: integración en `main`** (PR normal que fusiona el usuario) | Estado presentable y funcional en `main`; desde aquí, cada fase entra a `main` por PR |
 | 3.7 | **F29** (investigación de código abierto) → **F30** (análisis y decisión) → fases que defina F30 (hoy, como propuesta: F28a–F28g) | De gemelo digital a plataforma de IA para la gestión de acueductos |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
