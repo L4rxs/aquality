@@ -24,3 +24,13 @@ class ReglaIn(BaseModel):
     articulo: str | None = Field(None, max_length=60)
     nota: str | None = Field(None, max_length=1000)
     activo: bool = True
+    # F24c: obligatoria para cambiar un requisito normativo (solo el admin); queda en la bitácora
+    justificacion_cambio: str | None = Field(None, max_length=2000)
+
+
+class ExcepcionIn(BaseModel):
+    """Excepción justificada del ingeniero firmante (F24c): justificación, mitigación y su contraseña."""
+
+    justificacion: str = Field(..., min_length=20, max_length=4000)
+    mitigacion: str = Field(..., min_length=20, max_length=4000)
+    password: str = Field(..., min_length=1, max_length=200)

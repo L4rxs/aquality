@@ -30,6 +30,9 @@ CAMPOS_RUN_PUBLICO = (
     "escenarios",
     "resumen",
     "error",
+    # F24c: excepción justificada del ingeniero firmante y el veredicto automático que conserva
+    "veredicto_automatico",
+    "excepcion",
 )
 
 
@@ -47,7 +50,7 @@ def proyecto(db: Session, pid: int) -> dict[str, Any]:
 
 def run_publico(run: dict[str, Any]) -> dict[str, Any]:
     """Campos de una auditoría que se muestran al cliente, con fechas ISO."""
-    out = {k: run[k] for k in CAMPOS_RUN_PUBLICO}
+    out = {k: run.get(k) for k in CAMPOS_RUN_PUBLICO}
     out["iniciado_en"] = run["iniciado_en"].isoformat() if run.get("iniciado_en") else None
     out["completado_en"] = run["completado_en"].isoformat() if run.get("completado_en") else None
     return out
@@ -262,7 +265,21 @@ def dictamen(db: Session, pid: int) -> dict[str, Any]:
     }
 
 
-def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int) -> int:
+def _cambia_requisito_normativo(actual: dict[str, Any], body: ReglaIn) -> bool:
+    """¿El cambio toca un requisito normativo (valores, estado o activación)? El artículo y la nota no."""
+
+    def _num(v: Any) -> float | None:
+        return None if v is None else round(float(v), 4)
+
+    return (
+        _num(actual["valor_min"]) != _num(body.valor_min)
+        or _num(actual["valor_max"]) != _num(body.valor_max)
+        or actual["estado_confirmacion"] != body.estado_confirmacion
+        or bool(actual["activo"]) != bool(body.activo)
+    )
+
+
+def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int, rol: str | None = "admin") -> int:
     """Ajusta los umbrales de una regla y sube su versión; devuelve la versión nueva.
 
     Guardar la regla es la decisión del ingeniero: borra su ``aviso_revision``
@@ -283,6 +300,35 @@ def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int) -
     for v in (body.valor_min, body.valor_max):
         if v is not None and v < 0:
             raise ErrorDeDominio(422, "Los umbrales no pueden ser negativos")
+    actual = (
+        db.execute(
+            text(
+                "SELECT tipo_fuente, valor_min, valor_max, estado_confirmacion, activo, articulo "
+                "FROM auditoria_reglas WHERE codigo = :c"
+            ),
+            {"c": codigo},
+        )
+        .mappings()
+        .first()
+    )
+    if not actual:
+        raise ErrorDeDominio(404, "Regla no encontrada")
+    # F24c (D-M2-5, punto 5): los requisitos normativos (p. ej. 15/12/10 mca del art. 61) no los cambia
+    # el ingeniero. Solo el administrador, como versión nueva del conjunto (sin aval hasta que se avale),
+    # con el artículo fuente y la justificación (para otra norma u otro país).
+    if actual["tipo_fuente"] == "normativa" and _cambia_requisito_normativo(dict(actual), body):
+        if rol != "admin":
+            raise ErrorDeDominio(
+                403,
+                "Es un requisito normativo: solo el administrador lo cambia, como versión nueva del conjunto de "
+                "reglas con su artículo fuente y su justificación. El ingeniero ajusta los criterios técnicos",
+            )
+        if not (body.articulo or actual["articulo"]) or len((body.justificacion_cambio or "").strip()) < 10:
+            raise ErrorDeDominio(
+                422,
+                "Para cambiar un requisito normativo indique el artículo fuente y la justificación del cambio "
+                "(justificacion_cambio, al menos 10 caracteres): queda en la bitácora",
+            )
     row = db.execute(
         text("""
         UPDATE auditoria_reglas SET valor_min = :vmin, valor_max = :vmax, estado_confirmacion = :est,

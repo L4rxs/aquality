@@ -553,6 +553,24 @@ def analizar(
     diag = diagnosticar(wn, geojson, tipo, empalmes)
     diag["resumen"]["demanda_proyecto_lps"] = demanda_proyecto_lps(wn)
     diag["resumen"]["demanda_existente_en_area_lps"] = round(sum(d["demanda_lps"] for d in demanda_existente), 4)
+    if tipo == "ampliacion":
+        # F24c (D-M2-5): el límite del art. 61 sobre los usuarios existentes sale de la población de
+        # diseño del sistema existente; sin ella queda como parámetro por confirmar (no se supone).
+        pob = db.execute(text("SELECT poblacion FROM redes WHERE id = :m"), {"m": red_objetivo_id}).scalar()
+        if pob is None:
+            diag["problemas"].append(
+                {
+                    "codigo": "POBLACION_SISTEMA_POR_CONFIRMAR",
+                    "severidad": "advertencia",
+                    "elemento_tipo": "red",
+                    "elemento_id": str(red_objetivo_id),
+                    "mensaje": "Parámetro por confirmar: la red existente no declara su población de diseño; sin ella no "
+                    "se elige el límite del art. 61 (15 o 10 mca) para los usuarios existentes y el impacto queda sin "
+                    "evaluar. Regístrela en la red antes de auditar.",
+                    "valor": None,
+                }
+            )
+            diag["advertencias"] = diag.get("advertencias", 0) + 1
     return {
         "sha256": sha256_bytes(contenido),
         "crs": {

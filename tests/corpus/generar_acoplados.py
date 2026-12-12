@@ -19,6 +19,11 @@ al repositorio):
 - **Z4 con refuerzo**: una segunda conducción de 125 mm desde la red → viable;
   algunos usuarios existentes bajan de 15 mca dentro de la tolerancia (D-F11-9).
 
+F24c (D-M2-5) agrega ``impacto_*.inp``: el impacto incremental sobre un usuario
+existente que ya estaba en el umbral (10,03 mca), con los veredictos del criterio
+del ingeniero civil revisor (despreciable sin cruce, despreciable o menor que
+cruza 10 mca, caída >= 0,10 m bajo el límite absoluto, proyecto bajo el mínimo).
+
 Coordenadas en EPSG:9377 alrededor de Cereté; longitudes iguales al trazado.
 Obra propia de Aquality (se versiona).
 
@@ -44,6 +49,8 @@ POBLACION_PROYECTO = 2000
 SEPARACION_EMPALME = 2.0
 CARGA_EMBALSE = 32.2
 COTA_LOMA = 17.0
+# F24c: cota de U1 que lo deja en 10,03 mca en la hora de máxima demanda sin el proyecto
+COTA_USUARIO_JUSTO = 29.96
 
 
 @dataclass
@@ -173,6 +180,36 @@ def z4(refuerzo: bool = False) -> Red:
     return r
 
 
+def impacto_base() -> Red:
+    """Red existente de F24c (D-M2-5): un usuario (U1) justo en 10,03 mca en la hora de máxima demanda.
+
+    20.000 hab.: límites 15 / 12 / 10 mca y absoluto 10 (art. 61). U1 ya incumple 15 sin el
+    proyecto (déficit preexistente). La caída que causa el proyecto en U1 crece con su demanda
+    porque toda el agua llega por la troncal TR.
+    """
+    r = Red("Red existente sintetica (F24c, impacto incremental)")
+    r.embalses["R0"] = (X0 - 300, Y0, 40.0)
+    r.nudo("K0", 0, 0, 10, 2.0)
+    r.nudo("K1", 400, 0, 10, 2.0)
+    r.nudo("U1", 0, 150, COTA_USUARIO_JUSTO, 0.2)
+    r.tubo("TR", "R0", "K0", 450, 1500)
+    r.tubo("TK", "K0", "K1", 150)
+    r.tubo("TU", "K0", "U1", 150)
+    return r
+
+
+def impacto(demanda: float, mm: int = 100, cota: float = 10) -> Red:
+    """Proyecto de F24c: empalme EP0 en K0 y dos usuarios-hidrante; ``demanda`` en L/s (20 % y 80 %)."""
+    r = Red(f"Proyecto impacto {demanda:g} L/s")
+    r.nudo("EP0", 0, -SEPARACION_EMPALME, cota)
+    r.nudo("EP1", 0, -102, cota, round(0.2 * demanda, 3))
+    r.nudo("EP2", 200, -102, cota, round(0.8 * demanda, 3))
+    r.tubo("EA1", "EP0", "EP1", mm, 100)
+    r.tubo("EA2", "EP1", "EP2", mm, 200)
+    r.hidrantes += ["EP1", "EP2"]
+    return r
+
+
 # Archivo → (red, empalmes [(nodo del proyecto, nodo existente)], veredicto esperado, artículos que rechazan)
 CASOS = {
     "base.inp": (base, [], None, set()),
@@ -182,13 +219,30 @@ CASOS = {
     "z4_hipotetica.inp": (lambda: z4(), [("WP0", "B2")], "RECHAZADO", {"Art. 61"}),
     "z4_refuerzo.inp": (lambda: z4(refuerzo=True), [("WP0", "B2"), ("WR0", "E1")], "viable", set()),
 }
+# F24c (D-M2-5): impacto incremental sobre usuarios existentes. Archivo → (red, veredicto esperado,
+# veredicto con una excepción justificada o None, caída aproximada en U1 en m). Población del
+# sistema existente: POBLACION_EXISTENTE (límite absoluto 10 mca).
+EMPALMES_IMPACTO = [("EP0", "K0")]
+CASOS_IMPACTO = {
+    "impacto_base.inp": (impacto_base, None, None, None),
+    # 10,03 → 10,01: caída despreciable que no cruza ningún límite
+    "impacto_sin_relevancia.inp": (lambda: impacto(3.4), "APROBADO", None, 0.02),
+    # 10,03 → 9,99: caída despreciable (< 0,05 m) que cruza 10 mca
+    "impacto_despreciable_cruza.inp": (lambda: impacto(6.2), "APROBADO_CON_OBSERVACIONES", None, 0.04),
+    # caída de 0,05–0,10 m que cruza 10 mca
+    "impacto_menor_cruza.inp": (lambda: impacto(9.3), "APROBADO_CON_OBSERVACIONES", None, 0.07),
+    # caída >= 0,10 m que deja a U1 bajo 10 mca (límite absoluto)
+    "impacto_bajo_absoluto.inp": (lambda: impacto(20, mm=125), "RECHAZADO", "APROBADO_CON_OBSERVACIONES", 0.22),
+    # nudos propios del proyecto bajo el mínimo (loma a 33 m)
+    "impacto_proyecto_bajo_minimo.inp": (lambda: impacto(3.4, cota=33), "RECHAZADO", None, 0.02),
+}
 # Nudos de la red existente cuya demanda reemplaza cada proyecto (D-F11-8)
 DEMANDA_REEMPLAZADA = {"z1": ["S1", "S2"], "z4": ["N1"]}
 
 
 def generar() -> dict[str, bytes]:
     """Contenido de cada archivo del caso."""
-    return {nombre: fn().texto().encode("utf-8") for nombre, (fn, *_) in CASOS.items()}
+    return {nombre: fn().texto().encode("utf-8") for nombre, (fn, *_) in {**CASOS, **CASOS_IMPACTO}.items()}
 
 
 def main(argv: list[str]) -> int:

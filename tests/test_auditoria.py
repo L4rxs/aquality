@@ -107,6 +107,8 @@ def _auditar(client, token, pid):
 
 
 def _regla(client, token, codigo, **body):
+    # F24c: cambiar un requisito normativo exige la justificación del cambio (solo el admin)
+    body.setdefault("justificacion_cambio", "Prueba automática con datos ficticios")
     r = client.put(f"/api/v1/auditoria/reglas/{codigo}", headers=_auth(token), json=body)
     assert r.status_code == 200, r.text
 
@@ -372,6 +374,10 @@ class TestAmpliacion:
         emp = r.json()["empalmes"]
         assert emp and emp[0]["nodo_proyecto"] == "J0" and emp[0]["nodo_existente"] == "BQ_BELLA_VISTA"
         assert emp[0]["distancia_m"] == pytest.approx(1.0, abs=0.2)
+        # F24c (D-M2-5): sin población de diseño del sistema existente, el informe previo la pide.
+        pob = db.execute(text("SELECT poblacion FROM redes WHERE id=:m"), {"m": cer}).scalar()
+        codigos = {p["codigo"] for p in r.json()["diagnostico"]["problemas"]}
+        assert ("POBLACION_SISTEMA_POR_CONFIRMAR" in codigos) == (pob is None)
 
         sin = client.post(f"/api/v1/auditoria/proyectos/{pid}/ejecutar", headers=_auth(admin_token))
         assert sin.status_code == 422, "Sin empalmes confirmados no se audita una ampliación"

@@ -9,6 +9,7 @@ GET  /auditoria/proyectos/{id}               detalle (geojson, diagnóstico, emp
 PUT  /auditoria/proyectos/{id}/empalmes      confirma los empalmes con la red existente
 POST /auditoria/proyectos/{id}/ejecutar      encola la auditoría normativa (cola 'auditoria')
 GET  /auditoria/proyectos/{id}/auditorias/{run_id}  resultado y hallazgos
+POST /auditoria/proyectos/{id}/auditorias/{run_id}/excepcion  excepción justificada (F24c)
 GET  /auditoria/proyectos/{id}/dictamen.pdf  último dictamen
 GET  /auditoria/reglas  ·  PUT /auditoria/reglas/{codigo}
 GET  /auditoria/verificar/{huella}           verificación pública del dictamen (QR)
@@ -21,11 +22,12 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 
 from api.core import bitacora, rls
+from api.core.errores import ErrorDeDominio
 from api.core.problemas import problema
 from api.core.security import require_role
 from api.deps import get_db
-from api.schemas.auditoria import EmpalmesIn, ReglaIn
-from api.services.auditoria import ingesta, proyectos, servicio
+from api.schemas.auditoria import EmpalmesIn, ExcepcionIn, ReglaIn
+from api.services.auditoria import excepcion, ingesta, proyectos, servicio
 from api.services.normativo import ServicioNormativo
 
 TipoZona = Literal["residencial_unifamiliar", "residencial_multifamiliar", "comercial", "industrial", "publica"]
@@ -219,6 +221,42 @@ def resultado(
     return proyectos.resultado(db, pid, run_id, severidad, escenario)
 
 
+@router.post("/proyectos/{pid}/auditorias/{run_id}/excepcion", response_model=None)
+def excepcion_justificada(
+    pid: int,
+    run_id: int,
+    body: ExcepcionIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_EDICION)),
+) -> dict[str, Any]:
+    """Excepción justificada del ingeniero firmante sobre un dictamen RECHAZADO solo por usuarios existentes (F24c).
+
+    Exige su contraseña y un perfil profesional que pueda firmar; queda en la bitácora con nombre y matrícula.
+    """
+    try:
+        exc = excepcion.emitir(db, pid, run_id, current_user["id"], body.justificacion, body.mitigacion, body.password)
+    except ErrorDeDominio as e:
+        bitacora.registrar(
+            bitacora.EXCEPCION_JUSTIFICADA,
+            request=request,
+            usuario=current_user,
+            exito=False,
+            recurso=f"auditoria:{run_id}",
+            detalle={"motivo": e.detalle},
+        )
+        raise
+    bitacora.registrar(
+        bitacora.EXCEPCION_JUSTIFICADA,
+        request=request,
+        usuario=current_user,
+        recurso=f"auditoria:{run_id}",
+        detalle={k: exc[k] for k in ("nombre", "matricula", "veredicto_automatico", "usuarios_existentes")}
+        | {"justificacion": exc["justificacion"][:500], "mitigacion": exc["mitigacion"][:500]},
+    )
+    return exc
+
+
 @router.get("/proyectos/{pid}/dictamen.pdf")
 def dictamen_pdf(
     pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
@@ -252,8 +290,24 @@ def actualizar_regla(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
 ) -> Any:
-    """Ajuste de umbrales por un ingeniero; cada cambio sube la versión de la regla."""
-    version = proyectos.actualizar_regla(db, codigo, body, current_user["id"])
+    """Ajuste de umbrales; cada cambio sube la versión de la regla y del conjunto (que pierde el aval).
+
+    F24c: un requisito normativo (valores, estado o activación de una regla ``normativa``) solo lo
+    cambia el administrador, con el artículo fuente y la justificación; el ingeniero ajusta los
+    criterios técnicos.
+    """
+    try:
+        version = proyectos.actualizar_regla(db, codigo, body, current_user["id"], current_user.get("rol_nombre"))
+    except ErrorDeDominio as e:
+        if e.status == 403:
+            bitacora.registrar(
+                bitacora.REGLA_NORMATIVA_DENEGADA,
+                request=request,
+                usuario=current_user,
+                exito=False,
+                detalle={"codigo": codigo, "motivo": e.detalle},
+            )
+        raise
     bitacora.registrar(
         bitacora.REGLA_EDITADA,
         request=request,

@@ -134,16 +134,17 @@ def test_z1_acopla_valvulas_abiertas_y_cerradas_y_excluye_el_ramal_cerrado(regla
     assert not any(h["elemento_id"] == "ZF1" for h in res["hallazgos"])
 
 
-def test_z4_con_refuerzo_usa_la_tolerancia_del_art_61_en_usuarios_existentes(reglas):
-    """D-F11-9: los usuarios existentes que bajan de 15 mca quedan dentro de la tolerancia por área."""
+def test_z4_con_refuerzo_marca_los_cruces_de_15_mca_como_revision_tecnica(reglas):
+    """D-F11-9, reemplazado en F24c por D-M2-5: los usuarios existentes que bajan de 15 mca sin quedar
+    bajo el límite absoluto son un cambio de condición normativa (revisión técnica), no un rechazo."""
     res = _auditar_caso(reglas, "z4_refuerzo.inp")
     e = res["escenarios"]["empalme"]
     assert e["usuarios_bajo_minimo_por_proyecto"] >= 1
-    banda = e["tolerancia_existentes"]["bandas"][0]
-    assert banda["limite"] == 15 and 0 < banda["fraccion"] <= banda["fraccion_max"] and banda["cumple"]
-    existentes = [h for h in res["hallazgos"] if h["elemento_tipo"] == "red_existente" and h["regla_codigo"]]
-    assert existentes and all(h["severidad"] == "advertencia" for h in existentes if "P_MIN" in h["regla_codigo"])
-    assert any("dentro de la tolerancia" in h["mensaje"] for h in existentes)
+    banda = e["impacto_existentes"]["bandas"][0]
+    assert banda["limite"] == 15 and banda["aumento_por_proyecto"] > 0 and banda["llevados_por_proyecto"] >= 1
+    existentes = [h for h in res["hallazgos"] if h["elemento_tipo"] == "red_existente"]
+    assert existentes and all(h["severidad"] == "advertencia" for h in existentes)
+    assert any("Cambio de condición normativa" in h["mensaje"] for h in existentes)
     assert motor.INTERPRETACION_EMPALME_ART61 in res["resumen"]["interpretaciones"]
 
 
@@ -272,30 +273,32 @@ def _pmin(reglas: dict) -> dict:
     return motor.regla_presion_minima(reglas, 20000)
 
 
-def test_tolerancia_existentes_cuenta_solo_lo_que_empuja_el_proyecto(reglas):
+def test_impacto_separa_el_deficit_preexistente_de_lo_que_empuja_el_proyecto(reglas):
+    """F24c (D-M2-5): el déficit previo se informa aparte; la variación es del proyecto."""
     ctx = motor.Ctx(reglas, {}, {})
     areas = {f"E{i}": 100.0 for i in range(20)}
     p_solo = {n: 16.0 for n in areas} | {"E0": 11.0}  # E0 ya estaba bajo el mínimo
-    p_acop = dict(p_solo) | {"E1": 14.5, "E0": 10.5}  # el proyecto lleva E1 bajo 15 (5 % del área)
-    res = motor.impacto_usuarios_existentes(ctx, _pmin(reglas), p_solo, p_acop, areas, 6)
+    p_acop = dict(p_solo) | {"E1": 14.5, "E0": 10.5}  # el proyecto lleva E1 bajo 15
+    res = motor.impacto_incremental(ctx, _pmin(reglas), p_solo, p_acop, areas, 6)
     assert res["usuarios_bajo_minimo_por_proyecto"] == 1 and res["usuarios_bajo_minimo_antes_del_proyecto"] == 1
-    assert [h["elemento_id"] for h in ctx.hallazgos] == ["E1"]
-    assert ctx.hallazgos[0]["severidad"] == "advertencia" and "dentro de la tolerancia" in ctx.hallazgos[0]["mensaje"]
+    assert res["impacto_existentes"]["deficit_preexistente"]["nudos"] == ["E0"]
+    assert sorted(h["elemento_id"] for h in ctx.hallazgos) == ["E0", "E1"]
+    assert {h["severidad"] for h in ctx.hallazgos} == {"advertencia"}  # nadie queda bajo 10 mca
 
 
-def test_tolerancia_existentes_superada_o_bajo_la_ultima_banda_incumple(reglas):
+def test_impacto_rechaza_solo_bajo_el_limite_absoluto_con_caida_de_revision(reglas):
+    """Sin tolerancia por área sobre los existentes: el 20 % del área bajo 15 mca es revisión técnica."""
     ctx = motor.Ctx(reglas, {}, {})
     areas = {f"E{i}": 100.0 for i in range(10)}
     p_solo = {n: 16.0 for n in areas}
-    p_acop = dict(p_solo) | {"E1": 14.0, "E2": 14.0}  # 20 % del área bajo 15 (máx. 10 %)
-    motor.impacto_usuarios_existentes(ctx, _pmin(reglas), p_solo, p_acop, areas, 6)
-    assert {h["severidad"] for h in ctx.hallazgos} == {"incumple"}
+    motor.impacto_incremental(ctx, _pmin(reglas), p_solo, dict(p_solo) | {"E1": 14.0, "E2": 14.0}, areas, 6)
+    assert {h["severidad"] for h in ctx.hallazgos} == {"advertencia"}
 
     ctx = motor.Ctx(reglas, {}, {})
     areas = {f"E{i}": 100.0 for i in range(100)}
     p_solo = {n: 16.0 for n in areas}
-    motor.impacto_usuarios_existentes(ctx, _pmin(reglas), p_solo, dict(p_solo) | {"E3": 9.0}, areas, 6)
-    assert [h["severidad"] for h in ctx.hallazgos] == ["incumple"], "Bajo 10 mca no hay tolerancia"
+    motor.impacto_incremental(ctx, _pmin(reglas), p_solo, dict(p_solo) | {"E3": 9.0}, areas, 6)
+    assert [h["severidad"] for h in ctx.hallazgos] == ["incumple"], "Bajo 10 mca con caída >= 0,10 m rechaza"
 
 
 # ───────────────────────────── D-F11-10: elementos cerrados ─────────────────

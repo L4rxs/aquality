@@ -67,6 +67,9 @@ PERFIL_VALIDACION_RECHAZADA = "perfil_profesional_validacion_rechazada"
 PERFIL_DESACTIVADO = "perfil_profesional_desactivado"
 PERFIL_REACTIVADO = "perfil_profesional_reactivado"
 REGLAS_AVAL_REVOCADO = "reglas_aval_revocado"
+# F24c: excepción justificada del ingeniero firmante y cambio de una regla normativa denegado
+EXCEPCION_JUSTIFICADA = "auditoria_excepcion_justificada"
+REGLA_NORMATIVA_DENEGADA = "regla_normativa_denegada"
 
 
 def ip_de(request: Request | None) -> str | None:

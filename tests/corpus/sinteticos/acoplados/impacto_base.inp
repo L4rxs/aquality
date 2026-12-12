@@ -1,0 +1,46 @@
+[TITLE]
+Red existente sintetica (F24c, impacto incremental)
+
+[JUNCTIONS]
+;ID  Cota  Demanda  Patrón
+ K0  10  2  P1
+ K1  10  2  P1
+ U1  29.96  0.2  P1
+
+[RESERVOIRS]
+;ID  Carga
+ R0  40
+
+[PIPES]
+;ID  Nudo1  Nudo2  Longitud  Diámetro  Rugosidad  PérdMenor  Estado
+ TR  R0  K0  1500  450  130  0  Open
+ TK  K0  K1  400  150  130  0  Open
+ TU  K0  U1  150  150  130  0  Open
+
+[VALVES]
+;ID  Nudo1  Nudo2  Diámetro  Tipo  Consigna  PérdMenor
+
+[STATUS]
+
+[TAGS]
+
+[PATTERNS]
+ P1  0.6 0.5 0.5 0.6 0.8 1.2 1.6 1.4 1.1 1.0 1.0 1.1 1.2 1.1 1.0 0.9 0.9 1.1 1.4 1.5 1.2 0.9 0.7 0.6
+
+[OPTIONS]
+ Units  LPS
+ Headloss  H-W
+
+[TIMES]
+ Duration  24:00
+ Hydraulic Timestep  1:00
+ Pattern Timestep  1:00
+
+[COORDINATES]
+;Nudo  X  Y
+ K0  4691050.00  2541076.00
+ K1  4691450.00  2541076.00
+ U1  4691050.00  2541226.00
+ R0  4690750.00  2541076.00
+
+[END]

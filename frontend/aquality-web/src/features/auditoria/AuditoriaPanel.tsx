@@ -30,6 +30,8 @@ import { ResumenAval } from "@/features/firma/AvalReglas";
 import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
 import { TIPO_FUENTE_TXT, useAuditoriaMapa, type Severidad } from "./store";
 import { OcupadoEnLinea } from "@/components/estado/Ocupado";
+import { useUsuarioActual } from "@/hooks/useUsuarioActual";
+import { ExcepcionVista, FormularioExcepcion, ImpactoExistentesVista } from "./ImpactoExistentes";
 
 const campo =
   "h-11 w-full rounded-md border border-line-strong bg-surface-raised px-3 text-[15px] text-fg " +
@@ -495,6 +497,14 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
             {r.resumen?.reglas_pendientes.length ?? 0} parámetros por confirmar
           </p>
 
+          {r.excepcion && <ExcepcionVista e={r.excepcion} />}
+          {r.veredicto === "RECHAZADO" && r.resumen?.excepcion_posible && r.firma?.estado === "pendiente_firma" && (
+            <FormularioExcepcion pid={id} run={r} />
+          )}
+          {r.escenarios?.empalme?.impacto_existentes && (
+            <ImpactoExistentesVista imp={r.escenarios.empalme.impacto_existentes} />
+          )}
+
           <table className="w-full text-left text-[13px]">
             <thead className="text-fg-muted">
               <tr><th className="py-1 font-semibold">Escenario</th><th className="py-1 font-semibold">Estado</th></tr>
@@ -581,8 +591,11 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
 
 // ─────────────────────────────── Reglas ───────────────────────────────────
 
-function FilaRegla({ r }: { r: Regla }) {
+function FilaRegla({ r, esAdmin }: { r: Regla; esAdmin: boolean }) {
   const actualizar = useActualizarRegla();
+  const [justificacion, setJustificacion] = useState("");
+  // F24c: un requisito normativo solo lo cambia el administrador, con su justificación (queda en la bitácora)
+  const bloqueada = r.tipo_fuente === "normativa" && !esAdmin;
   const [min, setMin] = useState(r.valor_min?.toString() ?? "");
   const [max, setMax] = useState(r.valor_max?.toString() ?? "");
   const [estado, setEstado] = useState(r.estado_confirmacion);
@@ -610,9 +623,9 @@ function FilaRegla({ r }: { r: Regla }) {
         )}
       </div>
       <div className="grid grid-cols-[1fr_1fr_1.4fr] gap-2">
-        <input aria-label={`${r.codigo} mínimo`} inputMode="decimal" className={`${campo} h-9 metric-value`} placeholder={`mín. ${r.unidad}`} value={min} onChange={(e) => setMin(e.target.value)} />
-        <input aria-label={`${r.codigo} máximo`} inputMode="decimal" className={`${campo} h-9 metric-value`} placeholder={`máx. ${r.unidad}`} value={max} onChange={(e) => setMax(e.target.value)} />
-        <select aria-label={`${r.codigo} estado`} className={`${campo} h-9 text-[13px]`} value={estado} onChange={(e) => setEstado(e.target.value as Regla["estado_confirmacion"])}>
+        <input aria-label={`${r.codigo} mínimo`} inputMode="decimal" className={`${campo} h-9 metric-value`} placeholder={`mín. ${r.unidad}`} disabled={bloqueada} value={min} onChange={(e) => setMin(e.target.value)} />
+        <input aria-label={`${r.codigo} máximo`} inputMode="decimal" className={`${campo} h-9 metric-value`} placeholder={`máx. ${r.unidad}`} disabled={bloqueada} value={max} onChange={(e) => setMax(e.target.value)} />
+        <select aria-label={`${r.codigo} estado`} disabled={bloqueada} className={`${campo} h-9 text-[13px]`} value={estado} onChange={(e) => setEstado(e.target.value as Regla["estado_confirmacion"])}>
           <option value="pendiente_revision_ingeniero">Pendiente</option>
           <option value="confirmado">Confirmado</option>
         </select>
@@ -630,9 +643,21 @@ function FilaRegla({ r }: { r: Regla }) {
       )}
       {r.tipo_fuente !== "normativa" && r.justificacion && <p className="text-[13px] text-fg-subtle">{r.justificacion}</p>}
       {r.nota && <p className="text-[13px] text-fg-subtle">{r.nota}</p>}
+      {bloqueada && (
+        <p className="text-[13px] text-fg-subtle">Requisito normativo: solo el administrador lo cambia, como versión nueva con su justificación.</p>
+      )}
+      {cambiado && r.tipo_fuente === "normativa" && (
+        <input aria-label={`${r.codigo} justificación del cambio`} className={`${campo} h-9 text-[13px]`}
+          placeholder="Justificación del cambio (artículo fuente, otra norma u otro país)" value={justificacion}
+          onChange={(e) => setJustificacion(e.target.value)} />
+      )}
       {cambiado && (
-        <button type="button" className={`${botonSecundario} h-9`} disabled={actualizar.isPending}
-          onClick={() => actualizar.mutate({ codigo: r.codigo, valor_min: num(min), valor_max: num(max), estado_confirmacion: estado })}>
+        <button type="button" className={`${botonSecundario} h-9`}
+          disabled={actualizar.isPending || (r.tipo_fuente === "normativa" && justificacion.trim().length < 10)}
+          onClick={() => actualizar.mutate({
+            codigo: r.codigo, valor_min: num(min), valor_max: num(max), estado_confirmacion: estado,
+            ...(r.tipo_fuente === "normativa" ? { justificacion_cambio: justificacion } : {}),
+          })}>
           Guardar
         </button>
       )}
@@ -643,6 +668,8 @@ function FilaRegla({ r }: { r: Regla }) {
 
 function ReglasPanel() {
   const { data, error, isLoading } = useReglasAuditoria();
+  const { data: usuario } = useUsuarioActual();
+  const esAdmin = usuario?.rol_nombre === "admin";
   if (isLoading) return <p className="text-fg-muted">Cargando reglas…</p>;
   if (error) return <Alerta>{describeApiError(error)}</Alerta>;
   return (
@@ -652,9 +679,10 @@ function ReglasPanel() {
         Solo una regla <strong>normativa</strong> (Res. 0330 de 2017, con su artículo) puede rechazar un proyecto; los
         criterios técnicos y operativos producen observaciones. Una regla sin valor no se evalúa. Mientras esté
         <strong> pendiente</strong>, sus incumplimientos solo advierten y no producen rechazo. Confirme los valores con el
-        ingeniero civil responsable contra el texto vigente. Solo los roles admin e ingeniero pueden guardar.
+        ingeniero civil responsable contra el texto vigente. El ingeniero ajusta los criterios técnicos; los requisitos
+        normativos solo los cambia el administrador, con su justificación, como versión nueva sin aval.
       </p>
-      <ul data-testid="lista-reglas">{(data ?? []).map((r) => <FilaRegla key={`${r.codigo}-${r.version}`} r={r} />)}</ul>
+      <ul data-testid="lista-reglas">{(data ?? []).map((r) => <FilaRegla key={`${r.codigo}-${r.version}`} r={r} esAdmin={esAdmin} />)}</ul>
     </div>
   );
 }

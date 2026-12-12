@@ -1,0 +1,45 @@
+[TITLE]
+Proyecto impacto 3.4 L/s
+
+[JUNCTIONS]
+;ID  Cota  Demanda  Patrón
+ EP0  10  0  P1
+ EP1  10  0.68  P1
+ EP2  10  2.72  P1
+
+[RESERVOIRS]
+;ID  Carga
+
+[PIPES]
+;ID  Nudo1  Nudo2  Longitud  Diámetro  Rugosidad  PérdMenor  Estado
+ EA1  EP0  EP1  100  100  130  0  Open
+ EA2  EP1  EP2  200  100  130  0  Open
+
+[VALVES]
+;ID  Nudo1  Nudo2  Diámetro  Tipo  Consigna  PérdMenor
+
+[STATUS]
+
+[TAGS]
+ NODE  EP1  HIDRANTE
+ NODE  EP2  HIDRANTE
+
+[PATTERNS]
+ P1  0.6 0.5 0.5 0.6 0.8 1.2 1.6 1.4 1.1 1.0 1.0 1.1 1.2 1.1 1.0 0.9 0.9 1.1 1.4 1.5 1.2 0.9 0.7 0.6
+
+[OPTIONS]
+ Units  LPS
+ Headloss  H-W
+
+[TIMES]
+ Duration  24:00
+ Hydraulic Timestep  1:00
+ Pattern Timestep  1:00
+
+[COORDINATES]
+;Nudo  X  Y
+ EP0  4691050.00  2541074.00
+ EP1  4691050.00  2540974.00
+ EP2  4691250.00  2540974.00
+
+[END]

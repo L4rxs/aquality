@@ -11,9 +11,10 @@ Escenarios (WNTR / EpanetSimulator, modo de demanda DD):
   4. incendio  — caudal de incendio por población (art. 70) en N hidrantes a la
                  vez (art. 70, por población y tipo de zona), en la zona más
                  desfavorable de QMH → INCENDIO_P_RESIDUAL (criterio)
-  5. empalme   — (ampliaciones) red existente sola vs. red existente + proyecto
-                 → EMPALME_DELTA_MAX, usuarios existentes bajo P_MIN y, con dos
-                 o más empalmes, la advertencia MALLA_DE_PASO (paso 0 de F26)
+  5. empalme   — (ampliaciones) A: red existente sola; B: con el proyecto. Impacto
+                 incremental por usuario existente en la hora de máxima demanda
+                 (F24c, D-M2-5: clases de caída y cruces de límite del art. 61) y,
+                 con dos o más empalmes, la advertencia MALLA_DE_PASO (paso 0 de F26)
 
 Además, sobre el diseño (sin simular): D_MIN, HIDRANTE_DIST_MAX (paso 0 de F26) y
 el diámetro de los hidrantes (art. 72, F27).
@@ -1288,13 +1289,21 @@ def malla_de_paso(ctx: Ctx, flujos_empalme: Any, empalmes: list[dict]) -> dict[s
 def esc_empalme(
     ctx: Ctx, wn_existente, wn_acoplado, poblacion_existente: int | None, empalmes: list[dict] | None = None
 ) -> dict:
+    """Escenario A (red existente sola) frente a B (con el proyecto), mismas condiciones (F24c, D-M2-5).
+
+    La comparación se hace en la hora de máxima demanda de la red existente (la condición
+    crítica de diseño); el promedio diario y el mínimo del periodo se informan aparte, sin
+    decidir el veredicto.
+    """
     exist = list(wn_existente.junction_name_list)
     solo = _correr(copy.deepcopy(wn_existente), 24)
     dem = solo.node["demand"][exist].sum(axis=1)
     t = int(dem.idxmax())
-    p_solo = solo.node["pressure"].loc[t][exist]
+    serie_a = solo.node["pressure"][exist]
     acop = _correr(copy.deepcopy(wn_acoplado), 24)
-    p_acop = acop.node["pressure"].loc[t][exist]
+    serie_b = acop.node["pressure"][exist]
+    p_solo = serie_a.loc[t]
+    p_acop = serie_b.loc[t]
     delta = p_acop - p_solo
     res = {
         "estado": "ejecutado",
@@ -1307,68 +1316,103 @@ def esc_empalme(
     if malla is not None:
         res["malla_de_paso"] = malla
 
-    regla_d = _regla(ctx.reglas, "EMPALME_DELTA_MAX")
-    if not regla_d or regla_d.get("valor_max") is None:
-        ctx.no_evaluada("EMPALME_DELTA_MAX", "Umbral de caída de presión sin definir (pendiente)")
-    else:
-        ctx.evaluadas.add("EMPALME_DELTA_MAX")
-        lim = float(regla_d["valor_max"])
-        for n, d in delta.items():
-            if -d > lim:
-                ctx.hallazgo(
-                    "empalme",
-                    regla_d,
-                    _sev(regla_d),
-                    "red_existente",
-                    n,
-                    float(-d),
-                    lim,
-                    "mca",
-                    t / SEG,
-                    f"El proyecto reduce {-d:.2f} mca la presión de este usuario existente (máx. {lim:.1f})",
-                )
-
     pmin = regla_presion_minima(ctx.reglas, poblacion_existente)
     if pmin is None or pmin.get("valor_min") is None:
-        ctx.no_evaluada("EMPALME_P_MIN", "Sin población registrada de la red existente para elegir el Art. 61")
+        ctx.no_evaluada(
+            "EMPALME_P_MIN",
+            "Población de diseño del sistema existente por confirmar: sin ella no se elige el límite del art. 61",
+        )
     else:
         res.update(
-            impacto_usuarios_existentes(
+            impacto_incremental(
                 ctx,
                 pmin,
                 {n: float(p_solo[n]) for n in exist},
                 {n: float(p_acop[n]) for n in exist},
                 areas_nudos(wn_existente),
                 t / SEG,
+                indicadores={
+                    n: (
+                        float(serie_a[n].mean()),
+                        float(serie_a[n].min()),
+                        float(serie_b[n].mean()),
+                        float(serie_b[n].min()),
+                    )
+                    for n in exist
+                },
             )
         )
     return res
 
 
+# F24c (D-M2-5): umbrales técnicos de la caída en usuarios existentes (criterio del ingeniero civil
+# revisor; editables por versión del conjunto de reglas). Si una regla falta, se usa este valor y
+# se declara como no evaluada.
+UMBRALES_CAIDA = {
+    "EMPALME_CAIDA_MENOR": 0.05,
+    "EMPALME_CAIDA_REVISION": 0.10,
+    "EMPALME_CAIDA_SIGNIFICATIVA": 0.30,
+}
+CLASES_CAIDA = ("despreciable", "menor", "requiere_revision", "significativa")
+EXCEPCION_USUARIOS_EXISTENTES = "EMPALME_USUARIOS_EXISTENTES"
+
 INTERPRETACION_EMPALME_ART61 = (
-    "Art. 61, parágrafo, sobre los usuarios existentes: el área total es el área servida de la red existente "
-    "(Σ L/2 de sus tuberías por nudo) y solo cuenta el área que el proyecto lleva por debajo de cada banda "
-    "(presión sin el proyecto ≥ límite > presión con el proyecto). Los déficits anteriores al proyecto se informan "
-    "pero no se le atribuyen. Interpretación a confirmar por el ingeniero firmante."
+    "Criterio técnico del ingeniero civil revisor (F24c), no concepto jurídico: se separa el cumplimiento normativo "
+    "del impacto incremental. El art. 61 se verifica en los nudos de consumo del proyecto, en la hora de máxima "
+    "demanda y con las tolerancias por área. Sobre los usuarios existentes se comparan A (sin el proyecto) y B "
+    "(con el proyecto) en la misma hora: el déficit que ya existía en A es de la red existente y se informa "
+    "aparte; la variación es del proyecto. Todo usuario que pasa de >= a < un límite del art. 61 se marca, sea "
+    "cual sea la caída. Rechaza solo llevar a un usuario por debajo del límite absoluto (la última banda del "
+    "art. 61) con una caída mayor o igual al umbral de revisión."
 )
 
 
-def impacto_usuarios_existentes(
+def _umbrales_caida(ctx: Ctx) -> dict[str, float]:
+    out = {}
+    for cod, defecto in UMBRALES_CAIDA.items():
+        r = _regla(ctx.reglas, cod)
+        if r and r.get("valor_max") is not None:
+            ctx.evaluadas.add(cod)
+            out[cod] = float(r["valor_max"])
+        else:
+            ctx.no_evaluada(cod, f"Umbral técnico sin definir: se usa {defecto:.2f} m (criterio del revisor)")
+            out[cod] = defecto
+    return out
+
+
+def clase_caida(caida: float, umbrales: dict[str, float]) -> str:
+    """Clase de la caída de presión (m) según los umbrales técnicos (bordes: el mayor manda)."""
+    if caida > umbrales["EMPALME_CAIDA_SIGNIFICATIVA"]:
+        return "significativa"
+    if caida >= umbrales["EMPALME_CAIDA_REVISION"]:
+        return "requiere_revision"
+    if caida >= umbrales["EMPALME_CAIDA_MENOR"]:
+        return "menor"
+    return "despreciable"
+
+
+def impacto_incremental(
     ctx: Ctx,
     pmin: dict,
     p_solo: dict[str, float],
     p_acop: dict[str, float],
     areas: dict[str, float],
     hora: float,
+    indicadores: dict[str, tuple[float, float, float, float]] | None = None,
 ) -> dict[str, Any]:
-    """Usuarios existentes que el proyecto lleva bajo el mínimo del art. 61, con sus tolerancias (D-F11-9).
+    """Impacto incremental del proyecto sobre los usuarios existentes (F24c, D-M2-5).
 
-    Por cada banda del parágrafo (p. ej. 15 / 12 / 10 mca con hasta 10 / 5 / 0 %
-    del área), la fracción es el área de los nudos que el proyecto empuja por
-    debajo de ese límite sobre el área total de la red existente. Un nudo
-    afectado incumple si alguna banda que cruzó supera su fracción; si no, es
-    una observación "dentro de la tolerancia". Sin tolerancias en la regla,
-    todo usuario llevado bajo el mínimo incumple.
+    Por usuario: presión A y B en la hora de máxima demanda, variación absoluta y
+    porcentual, clase de la caída y límites del art. 61 que cruza (de >= a <). Los
+    límites y el absoluto (la última banda) son normativos; los umbrales de la caída,
+    criterio técnico. Hallazgos:
+
+    - cruza el absoluto con caída >= revisión → ``incumple`` (art. 61): RECHAZADO,
+      admite una excepción justificada del ingeniero firmante;
+    - cruza un límite con caída menor que revisión, o cae >= revisión sin quedar bajo
+      el absoluto (o ya estaba bajo él en A) → ``advertencia`` (revisión técnica).
+
+    Una caída despreciable o menor que no cruza ningún límite no produce hallazgo.
     """
     lim = float(pmin["valor_min"])
     art = pmin.get("articulo") or pmin["codigo"]
@@ -1376,51 +1420,145 @@ def impacto_usuarios_existentes(
     if isinstance(tol, str):
         tol = json.loads(tol)
     bandas = [(float(b["limite"]), float(b["fraccion_max"])) for b in (tol or {}).get("bandas") or []] or [(lim, 0.0)]
+    limites = [b[0] for b in bandas]
+    absoluto = min(limites)
+    umb = _umbrales_caida(ctx)
+    revision = umb["EMPALME_CAIDA_REVISION"]
     peso = {n: areas.get(n, 0.0) for n in p_solo}
     if sum(peso.values()) <= 0:
         peso = {n: 1.0 for n in p_solo}
     total = sum(peso.values()) or 1.0
-    resumen = []
-    cruces: dict[str, list[int]] = {}
-    for i, (limite, fmax) in enumerate(bandas):
-        nudos = [n for n in p_solo if p_solo[n] >= limite > p_acop[n]]
-        frac = sum(peso[n] for n in nudos) / total
-        resumen.append(
+
+    # Cuánto aumenta, por el proyecto, el porcentaje del área en cada banda
+    resumen_bandas = []
+    for limite, fmax in bandas:
+        a = sum(peso[n] for n in p_solo if p_solo[n] < limite) / total
+        b = sum(peso[n] for n in p_solo if p_acop[n] < limite) / total
+        llevados = [n for n in p_solo if p_solo[n] >= limite > p_acop[n]]
+        resumen_bandas.append(
             {
                 "limite": limite,
                 "fraccion_max": fmax,
-                "fraccion": round(frac, 4),
-                "nudos": len(nudos),
-                "cumple": frac <= fmax + 1e-9 and (fmax > 0 or not nudos),
+                "fraccion_sin_proyecto": round(a, 4),
+                "fraccion_con_proyecto": round(b, 4),
+                "aumento_por_proyecto": round(b - a, 4),
+                "llevados_por_proyecto": len(llevados),
+                "fraccion_llevada": round(sum(peso[n] for n in llevados) / total, 4),
             }
         )
-        for n in nudos:
-            cruces.setdefault(n, []).append(i)
-    previos = sum(1 for n in p_solo if p_solo[n] < lim)
-    for n in sorted(cruces, key=lambda x: p_acop[x]):
-        incumple = any(not resumen[i]["cumple"] for i in cruces[n])
-        b = resumen[max(cruces[n])]
-        estado = "fuera de" if incumple else "dentro de"
-        ctx.hallazgo(
-            "empalme",
-            pmin,
-            _sev(pmin) if incumple else "advertencia",
-            "red_existente",
-            n,
-            p_acop[n],
-            lim,
-            "mca",
-            hora,
-            f"Usuario existente pasa de {p_solo[n]:.2f} a {p_acop[n]:.2f} mca por el proyecto (mín. {lim:.0f}); "
-            f"{estado} la tolerancia del {art}: el proyecto lleva el {b['fraccion'] * 100:.1f} % del área existente "
-            f"bajo {b['limite']:.0f} mca (máx. {b['fraccion_max'] * 100:.0f} %)",
-        )
+
+    conteo = dict.fromkeys(CLASES_CAIDA, 0)
+    usuarios: list[dict[str, Any]] = []
+    rechazan: list[str] = []
+    for n in p_solo:
+        pa, pb = p_solo[n], p_acop[n]
+        caida = pa - pb
+        clase = clase_caida(caida, umb) if caida > 0 else "despreciable"
+        conteo[clase] += 1
+        cruces = [L for L in limites if pa >= L > pb]
+        bajo_absoluto = pb < absoluto
+        if not cruces and clase in ("despreciable", "menor"):
+            continue
+        fila: dict[str, Any] = {
+            "nudo": n,
+            "presion_a": round(pa, 3),
+            "presion_b": round(pb, 3),
+            "variacion_m": round(pb - pa, 3),
+            "variacion_pct": round((pb - pa) / pa * 100, 2) if abs(pa) > 1e-9 else None,
+            "clase": clase,
+            "cruza": cruces,
+            "deficit_previo": pa < lim,
+        }
+        if indicadores and n in indicadores:
+            ma, mina, mb, minb = indicadores[n]
+            fila.update(
+                {
+                    "media_a": round(ma, 3),
+                    "minimo_a": round(mina, 3),
+                    "media_b": round(mb, 3),
+                    "minimo_b": round(minb, 3),
+                }
+            )
+        if absoluto in cruces and caida >= revision:
+            fila["resultado"] = "rechaza"
+            rechazan.append(n)
+            ctx.hallazgo(
+                "empalme",
+                pmin,
+                _sev(pmin),
+                "red_existente",
+                n,
+                pb,
+                absoluto,
+                "mca",
+                hora,
+                f"El proyecto lleva a este usuario existente de {pa:.2f} a {pb:.2f} mca (caída {caida:.2f} m, "
+                f">= {revision:.2f} m), por debajo del límite absoluto de {absoluto:.0f} mca del {art}: requiere "
+                "corrección (o una excepción justificada del ingeniero firmante)",
+            )
+        else:
+            fila["resultado"] = "revision_tecnica"
+            if cruces:
+                texto = (
+                    f"Cambio de condición normativa: el usuario existente pasa de {pa:.2f} a {pb:.2f} mca y cruza "
+                    f"{', '.join(f'{c:.0f}' for c in cruces)} mca ({art}) con una caída de {caida:.2f} m "
+                    f"({clase.replace('_', ' ')}): requiere revisión técnica"
+                )
+            elif bajo_absoluto:
+                texto = (
+                    f"El usuario existente ya estaba bajo {absoluto:.0f} mca sin el proyecto ({pa:.2f} mca) y baja "
+                    f"{caida:.2f} m más ({pb:.2f} mca): empeora un déficit preexistente; requiere revisión técnica"
+                )
+            else:
+                texto = (
+                    f"Caída de {caida:.2f} m ({clase.replace('_', ' ')}) en un usuario existente ({pa:.2f} → "
+                    f"{pb:.2f} mca) sin quedar bajo {absoluto:.0f} mca: requiere revisión técnica"
+                )
+            ctx.hallazgo(
+                "empalme",
+                {
+                    "codigo": "EMPALME_CAIDA_REVISION",
+                    "articulo": art if cruces else None,
+                    "tipo_fuente": "criterio_tecnico",
+                },
+                "advertencia",
+                "red_existente",
+                n,
+                pb,
+                min(cruces) if cruces else None,
+                "mca",
+                hora,
+                texto,
+            )
+        usuarios.append(fila)
+    usuarios.sort(key=lambda f: (f["resultado"] != "rechaza", f["variacion_m"]))
+    previos = [n for n in p_solo if p_solo[n] < lim]
     return {
-        "usuarios_bajo_minimo_por_proyecto": sum(1 for n in cruces if p_solo[n] >= lim > p_acop[n]),
-        "usuarios_bajo_minimo_antes_del_proyecto": previos,
-        "tolerancia_existentes": {
+        "usuarios_bajo_minimo_por_proyecto": sum(1 for n in p_solo if p_solo[n] >= lim > p_acop[n]),
+        "usuarios_bajo_minimo_antes_del_proyecto": len(previos),
+        "impacto_existentes": {
+            "criterio": "F24c: cumplimiento normativo separado del impacto incremental (A sin proyecto, B con él)",
+            "hora": hora,
+            "limites_mca": limites,
+            "limite_absoluto_mca": absoluto,
+            "umbrales_caida_m": {
+                "menor": umb["EMPALME_CAIDA_MENOR"],
+                "requiere_revision": umb["EMPALME_CAIDA_REVISION"],
+                "significativa": umb["EMPALME_CAIDA_SIGNIFICATIVA"],
+            },
+            "conteo_por_clase": conteo,
+            "usuarios": usuarios[:500],
+            "usuarios_listados_de": len(usuarios),
+            "rechazan": len(rechazan),
+            "excepcion_posible": bool(rechazan),
+            "deficit_preexistente": {
+                "usuarios": len(previos),
+                "fraccion_area": round(sum(peso[n] for n in previos) / total, 4),
+                "nudos": sorted(previos, key=lambda x: p_solo[x])[:50],
+            },
+            "bandas": resumen_bandas,
             "medida_area": "Σ L/2 de las tuberías de cada unión de la red existente",
-            "bandas": resumen,
+            "indicadores": "Promedio diario y mínimo del periodo simulado (24 h) en A y en B: informativos",
             "interpretacion": INTERPRETACION_EMPALME_ART61,
         },
     }
@@ -1644,4 +1782,9 @@ def auditar(
         "supuestos": supuestos,
         "interpretaciones": interpretaciones(escenarios, tipo),
     }
+    # F24c (D-M2-5): la excepción justificada solo cabe si todo lo que rechaza son usuarios existentes
+    incumple = [h for h in ctx.hallazgos if h["severidad"] == "incumple"]
+    resumen["excepcion_posible"] = bool(incumple) and all(
+        h["escenario"] == "empalme" and h["elemento_tipo"] == "red_existente" for h in incumple
+    )
     return {"modo": MODO, "escenarios": escenarios, "hallazgos": ctx.hallazgos, "resumen": resumen, "veredicto": v}
