@@ -173,6 +173,22 @@ test.describe("19. cartografía de la red (F24a)", () => {
     expect(Math.abs(ultima - penultima), "La memoria sigue creciendo al final de la serie").toBeLessThan(MAX_FINAL_MB);
   });
 
+  /** Espera a que el mapa publique `dataset.aqFlujo` y a que las capas coincidan con ese estado. */
+  async function esperarFlujo(page: Page) {
+    await page.waitForFunction(
+      () => {
+        const m = (window as unknown as { __aqMapa?: Mapa }).__aqMapa;
+        const e = document.documentElement.dataset.aqFlujo;
+        if (!m || !e || e === "apagado" || !m.getLayer("flujo-flechas") || !m.getLayer("flujo-pos-1-f0")) return false;
+        const flechas = m.getLayoutProperty("flujo-flechas", "visibility");
+        const raya = m.getLayoutProperty("flujo-pos-1-f0", "visibility");
+        return e === "animado" ? flechas === "none" && raya === "visible" : flechas === "visible" && raya === "none";
+      },
+      undefined,
+      { timeout: 30_000 }
+    );
+  }
+
   test("19b. flujo animado o flechas fijas; con movimiento reducido, flechas", async ({ browser }) => {
     test.setTimeout(180_000);
     for (const reducedMotion of ["no-preference", "reduce"] as const) {
@@ -184,19 +200,16 @@ test.describe("19. cartografía de la red (F24a)", () => {
       await elegirRed(page, red);
       await irARed(page, red, 16);
       await tesela(page);
+      // F24d (D-M2b-5): el mapa publica dataset.aqFlujo al montar el efecto del flujo, que en un
+      // equipo lento llega después de la primera tesela. Se espera a que lo publique y a que las
+      // capas ya estén en el estado que dice (sin tiempos fijos).
+      await esperarFlujo(page);
       const estado = await page.evaluate(() => document.documentElement.dataset.aqFlujo);
       if (reducedMotion === "reduce") {
         expect(estado).toBe("flechas-movimiento-reducido");
       } else {
+        // Si el equipo no llega a 50 fps, el vigilante pasa a flechas fijas
         expect(["animado", "flechas-equipo-lento"]).toContain(estado);
-        // Si el equipo no llega a 50 fps, el vigilante pasa a flechas en unos segundos
-        if (estado === "animado") {
-          await page.waitForTimeout(6000);
-          test.info().annotations.push({
-            type: "flujo",
-            description: `Tras 6 s: ${await page.evaluate(() => document.documentElement.dataset.aqFlujo)}`,
-          });
-        }
       }
       const vis = await page.evaluate(() => {
         const m = (window as unknown as { __aqMapa: Mapa }).__aqMapa;
