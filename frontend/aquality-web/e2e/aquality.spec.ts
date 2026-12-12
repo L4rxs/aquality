@@ -101,7 +101,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     if (await resultados.isVisible()) {
       await expect(resultados).toContainText("Nodos Afectados");
       // Cancelar = rechazar el comando en el backend (queda auditado, no se ejecuta)
-      await page.getByRole("button", { name: /Cancelar/ }).click();
+      await resultados.getByRole("button", { name: "Cancelar", exact: true }).click();
     }
     await expect(page.locator("body")).not.toContainText(/N-101|V-01|B-01/);
   });
