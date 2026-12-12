@@ -184,7 +184,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F21b | Despliegue validado en el segundo proveedor de nube | F21a | pendiente | | |
 | F22 | Cumplimiento colombiano (datos personales, accesibilidad, regulación del sector) | F13 | pendiente | | |
 | F23 | Calidad continua y vanguardia (observabilidad, seguridad de dependencias, carga, documentación) | F10a | pendiente | | |
-| F24 | Lenguaje visual, animaciones y cartografía de la red (2 chats: F24a y F24b) | F13 | en curso (F24a hecha; F24b pendiente) | `fase/F24a-sistema-visual-cartografia` | F24a: `def87bc` (datos `0da6fcb`, iconos y glifos `cea06ef`, `/mapa` `67fc7e8`, zona de cierre `a007968`, sectores `9f413d0`, encuadre `6cd2c88`, ajustes aprobados `0b951ae`, E2E `f565181`, capas existentes y Vitest `830216f`, pytest `f3b9057`, DESIGN.md y avisos `e793d0c`, accesibilidad `def87bc`) |
+| F24 | Lenguaje visual, animaciones y cartografía de la red (2 chats: F24a y F24b) | F13 | en curso (F24a hecha; F24b terminada y verificada en local, falta el CI en verde: ver la entrada de F24b) | `fase/F24b-modulos-animaciones` | F24b: `8d09a14` (prototipo `0d57535`, avisos y carga del mapa `0beb1cb`, lanzador `da65d81`, progreso `8f750c8`, sin giradores `f303037`, telemetría de prueba `401dad0`, Vitest `d750d1a`, firma y aval repetibles `70640eb`, `/watermain` con teselas `cd3e74d`, E2E `ced6bc3`, CI E2E `992053a`, marca `541ff51`, contenedor y video `ab2c691`, sesión `7f01b52`, Reportes `72954d9`). F24a: `def87bc` (datos `0da6fcb`, iconos y glifos `cea06ef`, `/mapa` `67fc7e8`, zona de cierre `a007968`, sectores `9f413d0`, encuadre `6cd2c88`, ajustes aprobados `0b951ae`, E2E `f565181`, capas existentes y Vitest `830216f`, pytest `f3b9057`, DESIGN.md y avisos `e793d0c`, accesibilidad `def87bc`) |
 
 **Orden sugerido:**
 
@@ -194,7 +194,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
 | 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → F27 ✅ → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 ✅ → F27b ✅ → F13 ✅ | Base de datos, orden, importación universal, versiones y escala |
-| 3.5 | F24a ✅ → **F24b** | Lenguaje visual, animaciones, cartografía y material comercial |
+| 3.5 | F24a ✅ → F24b (falta el CI en verde) | Lenguaje visual, animaciones, cartografía y material comercial |
 | 3.6 | Verificación en el PC con capturas → **M2: integración en `main`** (PR normal que fusiona el usuario) | Estado presentable y funcional en `main`; desde aquí, cada fase entra a `main` por PR |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
@@ -1079,6 +1079,69 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### F24b — 11-dic-2026 — `fase/F24b-modulos-animaciones` — `8d09a14`
+- **Partida:** `def87bc` de `fase/F24a-sistema-visual-cartografia`, sin cherry-pick ni merge de otras ramas. Única excepción, pedida por el usuario: se fusionaron (`git merge`, sin rebase ni push forzado) sus 9 commits del 8-dic en esta misma rama remota, que solo agregan `docs/proximos-pasos/PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`. Ese documento no se tocó: se revisa después de M2. La PR #12 (F24a) se cierra sin fusionar; la #13 es el borrador nuevo solo para el CI.
+- **Forma de trabajo:** prototipo con capturas de antes y después y videos, y 11 propuestas. El usuario aprobó las 11. Para la 7 pidió grabar las etapas del reporte con una consulta lenta simulada (se hizo con un worker temporal fuera del repositorio). Para la 11 pidió el atajo `Ctrl K` discreto **dentro** del lanzador abierto y que la transición no salte si Next tarda. Se conservan la paleta, la tipografía, el logo y la regla ■/▲.
+  1. **Telemetría** (`/telemetria`, módulo nuevo): una tarjeta por sensor con valor, tendencia por hora, estado y serie de 24 h sobre la banda normal; los tramos fuera de banda llevan ■ (bajo) o ▲ (sobre) y texto. Solo lee `telemetria_promedios`. **Sin lecturas dice "Sin datos de sensores" y no dibuja nada simulado.**
+  2. **Balance:** IANC con su banda hasta el 30 % (SSPD), consumo frente a pérdida en neutro (la pérdida va en rojo solo por encima del 30 %), tendencia con el límite y tabla por sector, rotulado "estimación desde la simulación".
+  3. **Calidad:** cloro mínimo, edad máxima y nudos fuera de banda, dos histogramas con su banda y tabla filtrable, rotulado "simulación, no laboratorio". **Corrección del backend:** la simulación de calidad daba cloro y edad 0 en todos los nudos; ahora simula 72 h con la dosis solo en los embalses.
+  4. **Centro de operaciones (`/overview`):** presión mínima de la red por hora con la media y la banda, y demanda en 24 h, ambas rotuladas "simulación · últimas 24 h".
+  5. **Alertas agrupadas** por tipo y origen ("Presión baja × 37") con ■/▲, tiempo, nudos y "Ver en el mapa". De paso: balance y calidad ya respetan la red elegida.
+  6. **Esqueletos y entrada suave** (respiración de opacidad y 4 px), en lugar de `animate-pulse` y giradores.
+  7. **Progreso real de las tareas largas** (`8f750c8`): reporte, cierres y calibración publican etapa y porcentaje (`informar()`), con barra accesible. La auditoría sigue con su progreso por escenario de antes.
+  8. **Confirmaciones:** éxito con un visto que se traza una vez, sin verde; error ■ y advertencia ▲. **Corrección:** el `<Toaster>` no estaba montado, así que ningún aviso se veía en toda la plataforma (`0beb1cb`).
+  9. **Marca al cargar la sesión:** las facetas de la gota aparecen una vez, en gris.
+  10. **Microinteracciones:** se hunde 1 px al pulsar; las tarjetas con acción suben un nivel de superficie. Indicador de actividad común (`Ocupado`) en lugar de giradores, y gráficas con los tokens del tema (`useColoresTema`), sin colores fijos (`f303037`).
+  11. **Barra superior con lanzador de módulos** (`da65d81`, `f303037`): en reposo, logo · red · el módulo actual como pastilla azul · alarmas · reloj · cuenta. La pastilla o `Ctrl+K` abre los módulos agrupados (Operación, Campo, Modelo, Gestión y Administración según el rol), con entrada escalonada y transición de elemento compartido (`layoutId` de framer-motion, ya dependencia). Menú ARIA con flechas, `Inicio`/`Fin`, foco atrapado y `Esc`; las alarmas no se ocultan nunca. `Ctrl K` aparece en el pie del lanzador abierto ("abre y cierra · flechas · Esc"). Si Next tarda, la pastilla ya dice el módulo nuevo y la barra lleva `aria-busy` y una línea indeterminada hasta que la pantalla está lista (verificado retrasando el RSC 2,5 s). La excepción del azul quedó en `DESIGN.md`.
+  - **Corrección pedida:** el rótulo de carga del mapa se centra fuera del panel del módulo.
+- **Telemetría de prueba en lugar de datos ficticios en la base** (`401dad0`): `scripts/sembrar_telemetria_prueba.py` siembra 24 h de promedios **ficticios** marcados con `muestras = -1` (se borran con `--limpiar` sin tocar lecturas reales) y se niega a correr con `APP_ENV=production`. Lo usan la E2E, la regresión visual, las capturas y el CI.
+- **Pendientes de F24a, en el orden pedido:**
+  1. **Firma E2E repetible** (`70640eb`): cada corrida crea su propia ingeniera ficticia por la API (usuario, clave y matrícula `PRUEBA-E2E-…` únicos); solo hace falta la cuenta admin local.
+  2. **Aval repetible:** la prueba del aval usa otra ingeniera ficticia con perfil validado; avala (200) y revoca, sin depender de `firma.spec`.
+  3. **`/watermain` sin el GeoJSON de toda la red** (`cd3e74d`, revisión `0018_teselas_todas_tuberias`, reversible): la red se dibuja con teselas (`todas=1` entrega todas las tuberías por debajo de la z13); la lista de tuberías viaja sin geometría (4,6 KB en Cereté) y solo se pide la geometría de la tubería elegida y de las cerradas (309 B).
+  4. **Resto de F24a, no hecho** (no cupo; sigue pendiente): estilo de tubería por material, edad o estado; resaltado de rutas aguas arriba y abajo; vuelo de cámara al activo desde las listas; densidad de válvulas de cierre de la red sintética desde z17.
+- **Pruebas nuevas:**
+  - `tests/test_f24b_modulos.py` (telemetría, "Sin datos de sensores", series rotuladas, progreso, calidad sin ceros, `/watermain` sin GeoJSON completo y tesela `todas=1`); Vitest de gráficas, alertas agrupadas, progreso, lanzador y renovación de sesión.
+  - **E2E:** `modulos.spec.ts` (lanzador con teclado y movimiento reducido; telemetría con y sin datos), `accesibilidad.spec.ts` (**axe WCAG 2.2 AA en las 19 pantallas con sesión, el login y el lanzador abierto, en tema oscuro y claro**), `visual.spec.ts` (regresión visual: login, telemetría, lanzador, mapa y reportes en los dos temas, con lo variable enmascarado) y las de E2E existentes adaptadas al lanzador.
+  - **Contenedor de Playwright** (`e2e/contenedor.sh`): la suite corre en `mcr.microsoft.com/playwright:v1.60.0-noble` fijado por digest, igual en local y en el CI, para que las capturas de referencia coincidan.
+  - **CI:** trabajo nuevo **E2E (Playwright, axe AA y regresión visual)** en `ubuntu-24.04` (Playwright 1.60 no tiene Chromium para ubuntu 26.04) con PostGIS, Valkey, Martin 1.16.1 por digest, API, Celery y `next start`; claves aleatorias de la ejecución; una ingeniera ficticia creada por la API; **la suite completa corre dos veces seguidas sobre la misma base**.
+- **Hallazgos al verificar, corregidos:**
+  - **Sesión perdida al navegar durante la renovación** (`7f01b52`, defecto real): si la página navegaba con el `POST /auth/refresh` en vuelo, el navegador lo abortaba; el servidor ya había rotado el refresh, la cookie nueva no llegaba y el intento siguiente presentaba el refresh usado, que el servidor toma por robo y **revoca la sesión**. Con el Chromium del CI pasaba siempre (E2E 11 y 19). La renovación usa ahora `fetch` con `keepalive`; la detección de reutilización del servidor no se tocó.
+  - Contraste: `fg-subtle` claro de `#646C75` a `#5C646C` (4,89:1); "CER" de telecontrol y "Cerrado" de las modificaciones dejaron el rojo (no son estados); etiquetas de formulario y botones de filtro con nombre accesible; el historial de telecontrol con desplazamiento es alcanzable con el teclado; "Revertir" dejó el ámbar.
+  - CI: pruebas de F6 y F12 que buscaban los enlaces en `TopBar.tsx` verifican ahora el catálogo `modulos.ts` y que la barra usa el lanzador; finales de línea de `ForecastChart.tsx`.
+- **Material comercial:**
+  - **Guía de marca y logo:** `docs/marca/GUIA_DE_MARCA.md` con los símbolos SVG (reposo y color, sobre oscuro y claro).
+  - **Capturas** en `docs/assets/capturas/f24b/` (WebP, red de demostración y telemetría de prueba rotulada).
+  - **Video:** guion y script de grabación (`playwright.video.config.ts`, `video/demo.spec.ts`, credenciales solo por entorno) en `docs/marca/video-demo/`; se graba en el PC. Reemplaza `scripts/record-investor-demo.ts`, que ya no correspondía a la interfaz.
+  - **README de raíz final:** capturas F24b, módulos nuevos (centro de operaciones, lanzador, telemetría), insignias de CI, E2E y axe, E2E en contenedor y video, guía de marca, y el aviso de que las capturas con mapa se reemplazan en el PC.
+  - **Landing (`frontend/aquality-landing`): no se alineó.** Por decisión del usuario del 8-dic-2026 (sección 44 de `PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`) es un legado desechable que no se corrige: la web comercial nueva se hará desde cero. La guía de marca y el README lo dicen.
+- **Verificación (local):**
+  - **pytest completo: 1053 passed, 0 failed, 0 errores, 72 omitidas** (el corpus público de redes no está descargado aquí, y S3 y Azure reales). Las 3 de restauración con `pg_dump` pasaron con el cliente 18 tomado del contenedor de PostgreSQL 18 (el del sistema es el 16). Las 5 de aval, que en F24a fallaban sobre una base donde ya había corrido la E2E, pasan: su limpieza borra antes las revocaciones (`8d09a14`).
+  - ruff, ruff format, mypy (158 archivos) y pre-commit: OK.
+  - Frontend: tsc, `npm run lint`, `npm run build` y Vitest (25 archivos, 99 pruebas): OK.
+  - **E2E, la suite completa dos veces seguidas sobre la misma base, en el contenedor de Playwright y sin reintentos: 41/41 y 41/41.** Antes de esas dos corridas se repitieron aparte las de sesión (3 × 3) y la regresión visual (2 de 2).
+  - **`red_activa.inp`:** SHA-256 de las 5 redes igual a la referencia del inicio de la fase.
+  - **CI (PR #13):** en `7f01b52` corrieron los 7 trabajos: backend con Redis y con Valkey, frontend, pre-commit, seguridad y producción (imágenes, compose y humo) en verde; el E2E pasó 39/41 en el contenedor y fallaron solo las dos capturas de Reportes, por el alto de la lista (corregido en `72954d9` y verificado aquí). **Desde `72954d9` GitHub no arranca ningún trabajo:** "recent account payments have failed or your spending limit needs to be increased". Es la facturación de la cuenta, no el código; cuando el usuario la resuelva, hay que volver a correr el CI de la PR #13 y, si queda en verde, marcar F24 como `hecha`.
+- **"Hecho cuando" de F24:**
+  - ningún módulo queda en solo texto: **cumplido** (telemetría, balance, calidad, centro de operaciones y alertas con gráficas; sin datos, "Sin datos de sensores");
+  - el mapa tiene simbología por tipo, diámetro y flujo: **cumplido en F24a**;
+  - animaciones definidas por tokens y con movimiento reducido: **cumplido** (E2E de movimiento reducido);
+  - regresión visual y axe pasan en CI: **pendiente de confirmar**. Pasan en local con el mismo contenedor que usa el CI, y en el CI pasaron axe (las 4 pruebas) y 8 de las 10 capturas antes de la corrección de Reportes. El CI siguiente no arrancó por la facturación de GitHub;
+  - el README y la página de presentación muestran el producto real con su marca: **README cumplido**, con las capturas de mapa por reemplazar en el PC; **la página de presentación queda fuera por la decisión del usuario del 8-dic** (se rehace desde cero).
+- **No verificado aquí (dicho explícitamente):** el mapa base real de CARTO (las pruebas y capturas usan un fondo liso); Martin 1.16.1 de la imagen (aquí Martin 1.14.0 compilado, con la misma configuración; el CI sí usa la imagen 1.16.1); los 60 fps del flujo con GPU; el QR de dictámenes firmados desde un teléfono; el video; `worker-ml`/PyTorch; S3 y Azure reales.
+- **Hallazgos sin corregir:**
+  - **Severidad de "Presión baja" inconsistente:** el centro de operaciones la agrupa como ▲ advertencia (la severidad que guarda la alerta en la base) y el mapa y la barra superior marcan ■ alarma a los nudos bajo la mínima de la Res. 0330 (art. 61). Unificar el criterio es una decisión de producto: se propone que una presión bajo la mínima normativa sea siempre ■.
+  - La auditoría muestra su progreso por escenario, no por etapas como reporte, cierre y calibración.
+- **Verificación en el PC previa a M2 (lista exacta, en este orden):**
+  1. **Actualizar desde F27b/F8 con datos:** sobre la instalación del PC con sus datos, desplegar esta rama; el `init` debe aplicar `0017` y `0018` sin reintentos y conservar redes, dictámenes y reportes. Humo y `e2e/contenedor.sh` en verde.
+  2. **QR de un dictamen firmado:** firmar uno con el perfil validado y abrir su QR desde un teléfono (verificación pública `valido`, nombre y matrícula).
+  3. **Auditoría de Altos de las Acacias original:** auditar las cinco variantes originales, **con sus válvulas**, sobre `cerete_demo_v10`, y comparar los veredictos con los esperados de F27b; de paso, avalar la versión nueva de las reglas si sigue pendiente.
+  4. **Flujo a 60 fps:** en `/mapa` con v9, tras un minuto de uso, `document.documentElement.dataset.aqFlujo` debe decir `animado`. Si dice `flechas-equipo-lento`, decidir si se dejan flechas fijas para todos (alternativa ya aprobada).
+  5. **Capturas del README con el mapa base real** (tema oscuro, 1440×900 a 2×, WebP, red de demostración rotulada y atribución visible), en `docs/assets/capturas/`: `01-mapa` (v9 con presión, ■ y la leyenda), `03-cierre` (zona de cierre en `/watermain`), `04-auditoria` (proyecto acoplado con hallazgos), `02-anadir-red` (informe previo), `07-visitas` (plan con puntos) y `08-calibracion`; además una de `/telemetria` y del lanzador abierto sobre el mapa real. El chat de la nube las integra en el README.
+  6. **Grabar el video** con `docs/marca/video-demo/README.md` y revisarlo completo.
+  7. **Quitar el override de Grafana:** levantar la pila sin `~/aquality-verificacion/f11/compose.f11-grafana12.yml` (ver la entrada de F27) y confirmar que Grafana arranca sano con el compose de producción solo.
+  8. **Medir cierres e importación:** tiempo de "Analizar un cierre" en v9 (meta de unos 15 s en 5.000 nodos) y de "Añadir red" con el `.inp` más grande del usuario, en el PC.
 
 ### F24a — 7-dic-2026 — `fase/F24a-sistema-visual-cartografia` — `def87bc`
 - **Partida:** `3f4992d` de `fase/F13-organizaciones-rls`, sin otras ramas. Un commit por bloque. La PR #11 (F13) se cierra sin fusionar: su contenido viaja en esta rama.
