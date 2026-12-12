@@ -1,0 +1,14 @@
+# Línea base de gitleaks (F24c): falsos positivos conocidos, por huella (archivo:regla:línea).
+# Revisados uno a uno; ninguno es un secreto. Si una línea cambia de número, gitleaks la
+# vuelve a mostrar: se revisa otra vez y se actualiza su huella aquí.
+#
+# Contraseña y clave de EJEMPLO en una guía archivada ("❌ Prohibido": lo que no se debe hacer).
+docs/archive/Fase 9/Fase 9.1/rules/fase-9.1-empaquetado.md:generic-api-key:172
+# Código de una regla normativa (P_MIN_DIN_HASTA_12500) junto a la variable admin_token de la prueba.
+tests/test_f27_aval.py:generic-api-key:130
+# La misma línea en el historial (commit en que entró).
+5df517f24c43e306fc872f26ddb2a8beb72b8d26:tests/test_f27_aval.py:generic-api-key:122
+#
+# NO está aquí, a propósito: el token de GitHub de docs/archive/agents/mcp_servers_template.json
+# (entró en b5eee99, se retiró en 4c576fe). Es un secreto real: debe estar revocado; por eso
+# el CI revisa el árbol actual y los commits nuevos, y un escaneo de todo el historial lo sigue mostrando.

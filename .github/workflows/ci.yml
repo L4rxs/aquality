@@ -13,6 +13,12 @@ on:
   push:
     branches: [main]
 
+# F24c: una sola ejecución viva por rama (o PR). Un push nuevo cancela la anterior, que
+# ya no sirve y gastaba minutos. Los jobs no cambian.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # ── BACKEND TESTS ──────────────────────────────────────────
   backend-tests:
@@ -551,12 +557,32 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      
-      - name: Run gitleaks (secret scanning)
-        uses: gitleaks/gitleaks-action@v2
+        with:
+          fetch-depth: 0
+
+      # F24c: gitleaks con la misma versión que pre-commit, verificada por su suma SHA-256.
+      # Configuración en .gitleaks.toml y falsos positivos conocidos en .gitleaksignore.
+      # Revisa el árbol actual y los commits nuevos de la PR (o del push); un hallazgo detiene el CI.
+      - name: Escáner de secretos (gitleaks 8.30.1)
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        continue-on-error: true
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          BASE_REF: ${{ github.base_ref }}
+          ANTES: ${{ github.event.before }}
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" dir . --redact --no-banner
+          if [[ -n "$BASE_REF" ]]; then
+            rango="origin/${BASE_REF}..HEAD"
+          elif [[ -n "$ANTES" && ! "$ANTES" =~ ^0+$ ]]; then
+            rango="${ANTES}..HEAD"
+          else
+            rango="HEAD~1..HEAD"
+          fi
+          "$RUNNER_TEMP/gitleaks" git . --redact --no-banner --log-opts="$rango"
       
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@master
@@ -595,7 +621,8 @@ jobs:
              [[ "${{ needs.pre-commit.result }}" == "failure" ]] || \
              [[ "${{ needs.frontend-tests.result }}" == "failure" ]] || \
              [[ "${{ needs.e2e.result }}" == "failure" ]] || \
-             [[ "${{ needs.docker-validation.result }}" == "failure" ]]; then
+             [[ "${{ needs.docker-validation.result }}" == "failure" ]] || \
+             [[ "${{ needs.security-scan.result }}" == "failure" ]]; then
             echo "❌ CI failed: blocking jobs did not pass"
             exit 1
           fi
