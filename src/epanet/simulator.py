@@ -442,6 +442,10 @@ PEORES_NODOS = 5
 FRACCION_INDICIO_MODELO = 0.25
 
 
+# F24c (D-M2-9): la misma severidad en /overview, la barra superior y el mapa.
+SEVERIDAD_PRESION = {"presion_baja": "critical", "presion_alta": "warning"}
+
+
 def _mca(v: float) -> str:
     return f"{v:.1f}".replace(".", ",") + " mca"
 
@@ -485,7 +489,9 @@ def _alerta_agrupada(
         accion = "Resultado del modelo, no de una medición: confirmar con manómetro en los nodos señalados."
     return {
         "tipo": tipo,
-        "severidad": "warning",
+        # F24c (D-M2-9): bajo la mínima del art. 61 es un incumplimiento (■ alarma), como en el
+        # mapa y la barra superior; sobre la máxima, advertencia (▲).
+        "severidad": SEVERIDAD_PRESION[tipo],
         "umbral": umbral["valor"],
         "valor": peores[0][1],
         "descripcion": texto,

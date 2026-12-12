@@ -13,6 +13,8 @@ export type AlertaActiva = {
   creada_en: string;
   lat: number | null;
   lon: number | null;
+  /** Alerta agrupada de la simulación: cuántos nudos toca (`detalle.nodos_afectados`). */
+  nodos_afectados?: number | null;
 };
 
 /** Un grupo de alertas del mismo tipo, severidad y origen. */
@@ -24,6 +26,8 @@ export type GrupoAlertas = {
   alertas: AlertaActiva[];
   nodos: string[];
   ultima: string;
+  /** Suma de nudos de las alertas agrupadas de la simulación; null si ninguna lo dice. */
+  nodosAfectados: number | null;
 };
 
 const PRIORIDAD: Record<AlertaActiva["severidad"], number> = { critical: 0, warning: 1, info: 2 };
@@ -46,7 +50,10 @@ export const NOMBRE_ORIGEN: Record<string, string> = {
   manual: "registro manual",
 };
 
-function severidadDe(s: string): AlertaActiva["severidad"] {
+export function severidadDe(s: string, tipo?: string, origen?: string): AlertaActiva["severidad"] {
+  // F24c (D-M2-9): presión bajo la mínima del art. 61 en la simulación es alarma (■), como en
+  // el mapa y la barra superior, aunque la alerta se haya emitido antes como advertencia.
+  if (tipo === "presion_baja" && origen === "simulacion") return "critical";
   return s === "critical" || s === "alta" ? "critical" : s === "warning" ? "warning" : "info";
 }
 
@@ -59,8 +66,18 @@ export function agruparAlertas(alertas: AlertaActiva[]): GrupoAlertas[] {
   const grupos = new Map<string, GrupoAlertas>();
   for (const a of alertas) {
     const clave = `${a.severidad}|${a.tipo}|${a.origen}`;
-    const g = grupos.get(clave) ?? { clave, tipo: a.tipo, severidad: a.severidad, origen: a.origen, alertas: [], nodos: [], ultima: a.creada_en };
+    const g = grupos.get(clave) ?? {
+      clave,
+      tipo: a.tipo,
+      severidad: a.severidad,
+      origen: a.origen,
+      alertas: [],
+      nodos: [],
+      ultima: a.creada_en,
+      nodosAfectados: null,
+    };
     g.alertas.push(a);
+    if (a.nodos_afectados != null) g.nodosAfectados = (g.nodosAfectados ?? 0) + a.nodos_afectados;
     if (a.nodo_id && !g.nodos.includes(a.nodo_id)) g.nodos.push(a.nodo_id);
     if (a.creada_en > g.ultima) g.ultima = a.creada_en;
     grupos.set(clave, g);
@@ -87,12 +104,13 @@ export function useAlertasActivas(redId: number | null) {
         id: a.id,
         nodo_id: a.nodo_id ?? null,
         tipo: a.tipo,
-        severidad: severidadDe(a.severidad),
+        severidad: severidadDe(a.severidad, a.tipo, a.origen ?? "manual"),
         origen: a.origen ?? "manual",
         descripcion: a.descripcion,
         creada_en: a.created_at,
         lat: typeof a.lat === "number" ? a.lat : null,
         lon: typeof a.lon === "number" ? a.lon : null,
+        nodos_afectados: typeof a.detalle?.nodos_afectados === "number" ? a.detalle.nodos_afectados : null,
       }));
     },
     refetchInterval: 60_000,

@@ -99,9 +99,7 @@ def downgrade() -> None:
     En producción las revisiones solo avanzan: para volver atrás se restaura un respaldo (F7).
     """
     op.execute("ALTER TABLE auditoria_corridas DROP COLUMN excepcion, DROP COLUMN veredicto_automatico")
-    op.get_bind().execute(
-        text("DELETE FROM auditoria_reglas WHERE codigo = ANY(:c)"), {"c": [r[0] for r in REGLAS]}
-    )
+    op.get_bind().execute(text("DELETE FROM auditoria_reglas WHERE codigo = ANY(:c)"), {"c": [r[0] for r in REGLAS]})
     op.get_bind().execute(
         text("""
         UPDATE auditoria_reglas SET activo = TRUE, nota = replace(nota, :nota, ''), version = version - 1

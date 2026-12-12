@@ -12,7 +12,7 @@ import {
   type AlertaActiva,
   type GrupoAlertas,
 } from "@/hooks/useAlertasActivas";
-import { timeAgo } from "@/lib/format";
+import { fmtInt, timeAgo } from "@/lib/format";
 import { MOVIMIENTO } from "@/lib/movimiento";
 import { useMapStore } from "@/store/mapStore";
 import { useUIStore } from "@/store/uiStore";
@@ -86,7 +86,12 @@ export default function AlertasAgrupadas({ alertas, networkId, cargando }: { ale
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-baseline gap-x-2">
                         <span className="font-bold">{NOMBRE_TIPO[g.tipo] ?? g.tipo}</span>
-                        <span className="metric-value font-bold">× {g.alertas.length}</span>
+                        {/* F24c (D-M2-9): las alertas agrupadas de la simulación cuentan nodos, como el mapa */}
+                        <span className="metric-value font-bold" data-testid="conteo-grupo">
+                          {g.nodosAfectados != null
+                            ? `${fmtInt(g.nodosAfectados)} ${g.nodosAfectados === 1 ? "nodo" : "nodos"}`
+                            : `× ${g.alertas.length}`}
+                        </span>
                         <span className="sr-only">, {NOMBRE_SEVERIDAD[g.severidad]}</span>
                       </span>
                       <span className="block truncate text-[13px] text-fg-muted">
