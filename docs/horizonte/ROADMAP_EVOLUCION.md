@@ -180,6 +180,13 @@ Las pruebas de las cuatro semanas se corrieron **fuera de Docker**: Postgres 16 
 - **CI:** una ejecución por rama (`concurrency`, cancela la anterior) y escáner de secretos **gitleaks 8.30.1** verificado por SHA-256 en el CI y en pre-commit, con `.gitleaks.toml` y `.gitleaksignore`. **Antes del piloto, revocar el token de GitHub que aparece en el historial** (ver la entrada de F24c del plan).
 - **Mapa:** el flujo animado redibuja como mucho 10 veces por segundo; `localStorage["aq-flujo-medir"]="1"` mide los fps sin apagar la animación (`docs/verificaciones/f24c-fps-mapa.md`).
 
+**Desde F24d (rama `fase/F24d-pulido-m2`) — pulido previo a M2 (defectos de la reverificación M2b):**
+- **Sin migraciones nuevas.** El `init` no cambia.
+- **Compose:** volumen nuevo **`cache_cierre`** montado en `worker-sim-interactivo` (`AQ_CACHE_CIERRE=/app/cache/cierre`, creado en la imagen para `appuser`): la simulación base de "Analizar un cierre" sobrevive a recrear el contenedor, así el primer cierre tras una actualización la reutiliza si el modelo y WNTR no cambiaron. Se poda a las 24 más recientes (`AQ_CACHE_CIERRE_MAX`). No se respalda: es una caché. `worker-sim` (cola `simulacion_batch`) lleva `cpu_shares: 256`: con la CPU escasa, la api y la simulación interactiva van primero.
+- **Confianza:** el Monte Carlo usa el toolkit de EPANET (unas 2,3 veces más rápido, misma banda), no se repite si la huella del modelo y los supuestos no cambió, cierra con las muestras hechas al pasar `CONFIANZA_PRESUPUESTO_S` (200 s por defecto, mínimo 10 muestras, declarado en los supuestos) y deja el tiempo de cada etapa en el log (`[CONFIANZA] … etapas (s)`).
+- **Visitas:** el PDF del plan agrupa las alertas por tipo con su conteo y parte entre páginas una fila que no cabe (antes, 500 con `LayoutError`).
+- **Auditoría:** la tabla de impacto lista primero, completos y por límite, los usuarios que cruzan 15/12/10 mca; el resto, por caída y paginado. El "Aumento" de cada banda es el área nueva bajo el límite; la resta neta va aparte. Los dictámenes ya firmados no cambian.
+
 Se ejecuta en el servidor del piloto, en este orden, y se registra la fecha y el resultado de cada ítem. Los detalles de V1–V3 están en la sección 1.0.
 
 - [ ] **D1. Código y configuración:** desplegar la rama de la última fase hecha (ver `docs/proximos-pasos/PLAN_MAESTRO.md`). Copiar `.env.example` a `.env` y completar `POSTGRES_PASSWORD`, `SECRET_KEY`, `GRAFANA_ADMIN_PASSWORD`, `DOMAIN`, `PUBLIC_URL`, `ADMIN_INICIAL_USUARIO`, `ADMIN_INICIAL_PASSWORD` y, desde F11, `ALMACEN_S3_ACCESS_KEY` y `ALMACEN_S3_SECRET_KEY` (nunca en el repositorio). Si las imágenes están en un registro, fijar `IMAGE_REGISTRY` y `VERSION`; si no, `docker compose -f docker-compose.prod.yml build`.
