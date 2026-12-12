@@ -74,6 +74,8 @@ test("F27b · el admin crea un usuario, la persona cambia la contraseña inicial
 
   // 3. El admin lo desactiva: su sesión se cierra y no puede volver a entrar.
   await adm.reload();
+  // F24c: pide confirmación (cierra sus sesiones)
+  adm.once("dialog", (d) => void d.accept());
   await fila.getByRole("button", { name: "Desactivar usuario" }).click();
   await expect(fila.getByTestId("estado-usuario")).toContainText("Desactivado");
   expect((await persona.request.get(`${API}/api/v1/auth/me`)).status()).toBe(401);

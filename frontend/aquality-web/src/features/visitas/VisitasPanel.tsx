@@ -327,7 +327,11 @@ function FilaPunto({ p, editable, planId }: { p: PuntoPlan; editable: boolean; p
       <td className="py-2">
         {editable && !p.lectura && (
           <button type="button" className="h-11 rounded-md px-3 text-[13px] text-fg-muted hover:bg-surface-raised hover:text-fg"
-                  onClick={() => quitar.mutate(p.id)} disabled={quitar.isPending} aria-label={`Quitar ${p.nodo_id}`}>
+                  onClick={() => {
+                    // F24c: quitar un punto del plan se confirma (se pierde su orden en la ruta)
+                    if (window.confirm(`¿Quitar ${p.nodo_id} del plan de visita?`)) quitar.mutate(p.id);
+                  }}
+                  disabled={quitar.isPending} aria-label={`Quitar ${p.nodo_id}`}>
             Quitar
           </button>
         )}

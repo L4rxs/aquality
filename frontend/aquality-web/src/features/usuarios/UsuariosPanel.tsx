@@ -92,11 +92,18 @@ function Fila({ u, yo, minimo }: { u: Usuario; yo: number | undefined; minimo: n
       {u.id !== yo && (
         <div className="flex flex-wrap gap-2">
           <button type="button" className={botonSecundario} disabled={activar.isPending}
-            onClick={() => activar.mutate({ id: u.id, activo: !u.activo }, {
+            onClick={() => {
+              // F24c: desactivar cierra sus sesiones; se confirma antes (reactivar no lo necesita)
+              if (u.activo && !window.confirm(
+                `¿Desactivar a ${u.username}?\n\nNo podrá entrar y sus sesiones abiertas se cerrarán. ` +
+                "No se borra nada: sus documentos firmados y la bitácora se conservan, y se puede reactivar."
+              )) return;
+              activar.mutate({ id: u.id, activo: !u.activo }, {
               onSuccess: (r) => toast.success(r.activo
                 ? `Usuario ${u.username} reactivado. Quedó en la bitácora.`
                 : `Usuario ${u.username} desactivado: no puede entrar y sus sesiones se cerraron. Sus documentos firmados se conservan.`),
-            })}>
+              });
+            }}>
             {u.activo ? "Desactivar usuario" : "Reactivar usuario"}
           </button>
         </div>
