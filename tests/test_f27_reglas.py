@@ -36,7 +36,7 @@ def _wn():
 
 class TestTipoDeFuente:
     def test_toda_regla_tiene_tipo_y_cita_o_justificacion(self, db):
-        filas = db.execute(text("SELECT codigo, tipo_fuente, articulo, justificacion FROM audit_rules")).fetchall()
+        filas = db.execute(text("SELECT codigo, tipo_fuente, articulo, justificacion FROM auditoria_reglas")).fetchall()
         assert filas
         for codigo, tipo, articulo, justificacion in filas:
             assert tipo in ("normativa", "criterio_tecnico", "criterio_operativo"), codigo
@@ -69,7 +69,7 @@ class TestTipoDeFuente:
         """Revisión 0008: cada regla normativa cita el texto literal y queda cotejada y confirmada."""
         filas = db.execute(
             text(
-                "SELECT codigo, texto_citado, texto_literal_cotejado, estado_confirmacion FROM audit_rules "
+                "SELECT codigo, texto_citado, texto_literal_cotejado, estado_confirmacion FROM auditoria_reglas "
                 "WHERE tipo_fuente = 'normativa' AND activo"
             )
         ).fetchall()
@@ -79,7 +79,9 @@ class TestTipoDeFuente:
             assert "RES_0330_2017_texto_literal.md" in cita, codigo
 
     def test_cifras_del_texto_literal(self, db):
-        valores = dict(db.execute(text("SELECT codigo, COALESCE(valor_min, valor_max) FROM audit_rules")).fetchall())
+        valores = dict(
+            db.execute(text("SELECT codigo, COALESCE(valor_min, valor_max) FROM auditoria_reglas")).fetchall()
+        )
         esperado = {
             "DOTACION_MAX_BAJA": 140,
             "DOTACION_MAX_MEDIA": 130,
@@ -206,8 +208,10 @@ class TestReglasPorPoblacionYZona:
             wn.get_node(j).tag = None
         estricto = motor.Ctx(reglas, {}, {"tipo_zona": "comercial", "distancia_hidrantes_m": 100})
         res = motor.regla_hidrantes(estricto, wn)
-        assert res["faltantes"] >= 1 and estricto.hallazgos[0]["limite"] == 50
-        assert estricto.hallazgos[0]["severidad"] == "incumple"
+        # F27b (D-F11-7): el valor de bomberos limita la separación entre hidrantes (J1–J2 a 200 m)
+        separacion = [h for h in estricto.hallazgos if h["regla_codigo"] == "HIDRANTE_DIST_MAX"]
+        assert res["tramos_excedidos"] >= 1 and separacion[0]["limite"] == 100
+        assert all(h["severidad"] == "incumple" for h in separacion)
 
 
 class TestIncendioConVariosHidrantes:

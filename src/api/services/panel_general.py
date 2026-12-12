@@ -28,7 +28,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         text("""
         SELECT ianc_pct, perdidas_reales_pct, perdidas_aparentes_pct, consumo_autorizado_pct, cmn_l_con_dia
         FROM balance_hidrico
-        WHERE municipio_id = :m
+        WHERE red_id = :m
         ORDER BY timestamp DESC
         LIMIT 7
     """),
@@ -101,8 +101,8 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         text("""
         SELECT rs.timestamp, SUM(rs.demanda) AS demanda_total
         FROM resultados_simulacion rs
-        JOIN nodos n ON rs.nodo_id = n.id AND rs.municipio_id = n.municipio_id
-        WHERE n.tipo = 'junction' AND rs.municipio_id = :m
+        JOIN nodos n ON rs.nodo_id = n.id AND rs.red_id = n.red_id
+        WHERE n.tipo = 'junction' AND rs.red_id = :m
         GROUP BY rs.timestamp
         ORDER BY rs.timestamp DESC
         LIMIT 2
@@ -124,7 +124,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         text("""
         SELECT severidad, COUNT(*) as cnt
         FROM alertas
-        WHERE activa = TRUE AND municipio_id = :m
+        WHERE activa = TRUE AND red_id = :m
         GROUP BY severidad
     """),
         {"m": m_id},
@@ -134,7 +134,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         text("""
         SELECT id, tipo, severidad, descripcion, origen
         FROM alertas
-        WHERE activa = TRUE AND municipio_id = :m
+        WHERE activa = TRUE AND red_id = :m
         ORDER BY created_at DESC LIMIT 5
     """),
         {"m": m_id},
@@ -145,7 +145,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         db.execute(
             text("""
         SELECT COUNT(*) FROM alertas
-        WHERE created_at > NOW() - INTERVAL '24 hours' AND municipio_id = :m
+        WHERE created_at > NOW() - INTERVAL '24 hours' AND red_id = :m
     """),
             {"m": m_id},
         ).scalar()
@@ -162,19 +162,13 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
     }
 
     # 4. EPANET Model Stats
-    nodos_count = db.execute(text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m"), {"m": m_id}).scalar() or 0
-    tuberias_count = (
-        db.execute(text("SELECT COUNT(*) FROM tuberias WHERE municipio_id = :m"), {"m": m_id}).scalar() or 0
-    )
+    nodos_count = db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = :m"), {"m": m_id}).scalar() or 0
+    tuberias_count = db.execute(text("SELECT COUNT(*) FROM tuberias WHERE red_id = :m"), {"m": m_id}).scalar() or 0
     tanques_count = (
-        db.execute(text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m AND tipo = 'tank'"), {"m": m_id}).scalar()
-        or 0
+        db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = :m AND tipo = 'tank'"), {"m": m_id}).scalar() or 0
     )
     bombas_count = (
-        db.execute(
-            text("SELECT COUNT(*) FROM tuberias WHERE municipio_id = :m AND tipo = 'pump'"), {"m": m_id}
-        ).scalar()
-        or 0
+        db.execute(text("SELECT COUNT(*) FROM tuberias WHERE red_id = :m AND tipo = 'pump'"), {"m": m_id}).scalar() or 0
     )
 
     presion_stats = db.execute(
@@ -182,7 +176,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         SELECT AVG(presion) as avg_p, MIN(presion) as min_p, MAX(presion) as max_p
         FROM resultados_simulacion
         WHERE timestamp > NOW() - INTERVAL '24 hours'
-          AND municipio_id = :m
+          AND red_id = :m
     """),
         {"m": m_id},
     ).fetchone()
@@ -191,17 +185,19 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
     min_p = float(presion_stats.min_p) if presion_stats and presion_stats.min_p else 0.0
     max_p = float(presion_stats.max_p) if presion_stats and presion_stats.max_p else 0.0
 
-    ultima_simulacion = db.execute(
-        text("""
-        SELECT created_at FROM simulaciones
-        WHERE municipio_id = :m ORDER BY created_at DESC LIMIT 1
-    """),
-        {"m": m_id},
+    # F27b: "calibrado" solo con una calibración aprobada de esta red, y la última carga es la
+    # última versión del modelo (F11), no la última simulación.
+    calibrada = (
+        db.execute(
+            text("SELECT 1 FROM calibraciones WHERE red_id = :m AND aprobado_en IS NOT NULL LIMIT 1"), {"m": m_id}
+        ).first()
+        is not None
+    )
+    ultima_carga = db.execute(
+        text("SELECT max(creado_en) FROM modelos_version WHERE red_id = :m"), {"m": m_id}
     ).scalar()
 
-    version_nombre = (
-        db.execute(text("SELECT nombre FROM municipios WHERE id = :m"), {"m": m_id}).scalar() or f"Red {m_id}"
-    )
+    version_nombre = db.execute(text("SELECT nombre FROM redes WHERE id = :m"), {"m": m_id}).scalar() or f"Red {m_id}"
 
     epanet_data = {
         "nodos": nodos_count,
@@ -211,8 +207,8 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         "presion_media_mca": round(avg_p, 1),
         "rango_presion": {"min": round(min_p, 1), "max": round(max_p, 1)},
         "version": version_nombre,
-        "calibrado": ultima_simulacion is not None,
-        "ultima_carga_inp": ultima_simulacion.isoformat() if ultima_simulacion else None,
+        "calibrado": calibrada,
+        "ultima_carga_inp": ultima_carga.isoformat() if ultima_carga else None,
     }
 
     # 5. Inteligencia Artificial (N-HiTS y STUMPY), F5: solo sobre
@@ -239,7 +235,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
     estado_ia = telemetria_ia.estado_telemetria(db, m_id)
     ultima_pred = db.execute(
         text("""
-        SELECT MAX(timestamp) FROM predicciones_demanda WHERE municipio_id = :m
+        SELECT MAX(timestamp) FROM predicciones_demanda WHERE red_id = :m
     """),
         {"m": m_id},
     ).scalar()
@@ -254,7 +250,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
             text("""
         SELECT severidad, COUNT(*) AS cnt
           FROM alertas
-         WHERE municipio_id = :m AND origen = 'ia_telemetria'
+         WHERE red_id = :m AND origen = 'ia_telemetria'
            AND created_at > NOW() - INTERVAL '7 days'
          GROUP BY severidad
     """),
@@ -262,6 +258,19 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         )
     }
     deteccion_ok = estado_ia["deteccion"]["disponible"]
+    # F24c (D-M2-11): hay lecturas aunque no alcancen para la detección, y pueden ser solo de
+    # prueba (sembradas con muestras = -1): el panel lo dice en vez de "no llegan datos".
+    presion = estado_ia["deteccion"]["presion"]
+    origen_telemetria = db.execute(
+        text("""
+        SELECT COUNT(DISTINCT nodo_id) AS sensores,
+               COALESCE(BOOL_OR(muestras = -1), FALSE) AS prueba,
+               COALESCE(BOOL_OR(muestras >= 0), FALSE) AS reales
+          FROM telemetria_promedios
+         WHERE red_id = :m AND ventana_inicio > NOW() - make_interval(days => :d)
+    """),
+        {"m": m_id, "d": telemetria_ia.DIAS_DETECCION},
+    ).one()
     total_anomalias_7d = sum(por_severidad.values()) if deteccion_ok else None
 
     ia_data = {
@@ -272,6 +281,11 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         "deteccion_disponible": deteccion_ok,
         "pronostico_disponible": estado_ia["pronostico"]["disponible"],
         "mensaje_sin_sensores": estado_ia["deteccion"]["mensaje"],
+        "telemetria_sensores": int(origen_telemetria.sensores or 0),
+        "telemetria_solo_prueba": bool(origen_telemetria.prueba and not origen_telemetria.reales),
+        "telemetria_con_prueba": bool(origen_telemetria.prueba),
+        "horas_presion": presion["horas_max"],
+        "horas_requeridas_deteccion": presion["horas_requeridas"],
         "stumpy_anomalias_7d": total_anomalias_7d,
         "stumpy_breakdown": {
             "critical": por_severidad.get("critical", 0) + por_severidad.get("alta", 0),
@@ -303,7 +317,7 @@ def linea_de_tiempo(db: Session, m_id: int, limite: int) -> dict[str, Any]:
     sims = db.execute(
         text("""
         SELECT id, estado, created_at FROM simulaciones
-        WHERE municipio_id = :m ORDER BY created_at DESC LIMIT :l
+        WHERE red_id = :m ORDER BY created_at DESC LIMIT :l
     """),
         {"m": m_id, "l": 5},
     ).fetchall()
@@ -322,7 +336,7 @@ def linea_de_tiempo(db: Session, m_id: int, limite: int) -> dict[str, Any]:
     anoms = db.execute(
         text("""
         SELECT id, nodo_id, metrica, timestamp FROM detecciones_anomalias
-        WHERE is_anomaly = TRUE AND municipio_id = :m ORDER BY timestamp DESC LIMIT :l
+        WHERE is_anomaly = TRUE AND red_id = :m ORDER BY timestamp DESC LIMIT :l
     """),
         {"m": m_id, "l": 5},
     ).fetchall()
@@ -342,7 +356,7 @@ def linea_de_tiempo(db: Session, m_id: int, limite: int) -> dict[str, Any]:
         text("""
         SELECT MAX(timestamp) as ts, COUNT(DISTINCT nodo_id) as nodos
         FROM predicciones_demanda
-        WHERE municipio_id = :m
+        WHERE red_id = :m
         GROUP BY DATE_TRUNC('hour', timestamp)
         ORDER BY ts DESC LIMIT 3
     """),
@@ -363,7 +377,7 @@ def linea_de_tiempo(db: Session, m_id: int, limite: int) -> dict[str, Any]:
     balances = db.execute(
         text("""
         SELECT id, ianc_pct, timestamp FROM balance_hidrico
-        WHERE municipio_id = :m ORDER BY timestamp DESC LIMIT 3
+        WHERE red_id = :m ORDER BY timestamp DESC LIMIT 3
     """),
         {"m": m_id},
     ).fetchall()
@@ -383,3 +397,49 @@ def linea_de_tiempo(db: Session, m_id: int, limite: int) -> dict[str, Any]:
 
     # Sin eventos reales: lista vacia honesta (el frontend muestra estado vacio).
     return {"eventos": eventos[:limite], "sin_datos": len(eventos) == 0}
+
+
+_SERIE_SIMULACION_SQL = text("""
+    WITH ultima AS (SELECT MAX(timestamp) AS t FROM resultados_simulacion WHERE red_id = :m)
+    SELECT rs.timestamp,
+           SUM(rs.demanda) FILTER (WHERE n.tipo = 'junction') AS demanda,
+           MIN(rs.presion) FILTER (WHERE n.tipo = 'junction') AS presion_min,
+           AVG(rs.presion) FILTER (WHERE n.tipo = 'junction') AS presion_media
+      FROM resultados_simulacion rs
+      JOIN nodos n ON rs.nodo_id = n.id AND rs.red_id = n.red_id, ultima
+     WHERE rs.red_id = :m
+       AND rs.timestamp > ultima.t - INTERVAL '24 hours'
+       AND rs.timestamp <= ultima.t
+     GROUP BY rs.timestamp
+     ORDER BY rs.timestamp
+""")
+
+
+def series_simulacion(db: Session, m_id: int) -> dict[str, Any]:
+    """Demanda total y presión mínima y media por hora de la última simulación (24 h).
+
+    Es el modelo, no una medición: la respuesta lo dice en ``origen`` y la
+    interfaz lo rotula "simulación". Sin simulación, ``sin_datos``.
+    """
+    filas = db.execute(_SERIE_SIMULACION_SQL, {"m": m_id}).all()
+    if not filas:
+        return {
+            "origen": "simulacion",
+            "sin_datos": True,
+            "horas": [],
+            "demanda_lps": [],
+            "presion_min_mca": [],
+            "presion_media_mca": [],
+        }
+
+    def _r(v: Any) -> float | None:
+        return round(float(v), 2) if v is not None else None
+
+    return {
+        "origen": "simulacion",
+        "sin_datos": False,
+        "horas": [f.timestamp.isoformat() for f in filas],
+        "demanda_lps": [_r(f.demanda) for f in filas],
+        "presion_min_mca": [_r(f.presion_min) for f in filas],
+        "presion_media_mca": [_r(f.presion_media) for f in filas],
+    }

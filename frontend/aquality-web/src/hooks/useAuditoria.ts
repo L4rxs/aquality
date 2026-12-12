@@ -36,11 +36,15 @@ export type Diagnostico = {
 
 export type Empalme = { nodo_proyecto: string; nodo_existente: string; distancia_m: number; confirmado: boolean };
 
+/** F27b (D-F11-8): nudo de la red existente con demanda dentro del área del proyecto. */
+export type DemandaExistente = { nodo: string; demanda_lps: number; confirmado: boolean };
+
 export type ResultadoDiagnostico = {
   sha256: string;
   crs: { origen: string; detectado: boolean; candidatos: string[] };
   diagnostico: Diagnostico;
   empalmes: Empalme[];
+  demanda_existente?: DemandaExistente[];
   geojson: GeoJSONRed;
 };
 
@@ -70,8 +74,13 @@ export type Ejecucion = {
     reglas_no_evaluadas: Record<string, string>;
     reglas_pendientes: string[];
     supuestos: string[];
+    /** F24c: la excepción justificada solo cabe si lo único que rechaza son usuarios existentes */
+    excepcion_posible?: boolean;
   } | null;
   error: string | null;
+  /** F24c: veredicto del motor cuando el ingeniero firmante emitió una excepción justificada */
+  veredicto_automatico?: Veredicto | null;
+  excepcion?: ExcepcionJustificada | null;
   completado_en: string | null;
   /** F27: estado de la firma electrónica del dictamen de esta ejecución */
   firma?: {
@@ -82,6 +91,60 @@ export type Ejecucion = {
     firmante: { nombre: string; profesion: string; matricula: string } | null;
   } | null;
   hallazgos?: Hallazgo[];
+};
+
+/** F24c (D-M2-5): excepción justificada del ingeniero firmante. */
+export type ExcepcionJustificada = {
+  justificacion: string;
+  mitigacion: string;
+  nombre: string;
+  profesion: string;
+  matricula: string;
+  emitida_en: string;
+  veredicto_automatico: Veredicto;
+  usuarios_existentes: string[];
+};
+
+/** F24c (D-M2-5): un usuario existente con impacto relevante del proyecto (A sin proyecto, B con él). */
+export type UsuarioImpacto = {
+  nudo: string;
+  presion_a: number;
+  presion_b: number;
+  variacion_m: number;
+  variacion_pct: number | null;
+  clase: "despreciable" | "menor" | "requiere_revision" | "significativa";
+  cruza: number[];
+  deficit_previo: boolean;
+  resultado: "rechaza" | "revision_tecnica";
+  media_a?: number;
+  media_b?: number;
+  minimo_a?: number;
+  minimo_b?: number;
+};
+
+export type ImpactoExistentes = {
+  hora: number;
+  limites_mca: number[];
+  limite_absoluto_mca: number;
+  umbrales_caida_m: { menor: number; requiere_revision: number; significativa: number };
+  conteo_por_clase: Record<UsuarioImpacto["clase"], number>;
+  usuarios: UsuarioImpacto[];
+  usuarios_listados_de: number;
+  rechazan: number;
+  deficit_preexistente: { usuarios: number; fraccion_area: number; nudos: string[] };
+  bandas: {
+    limite: number;
+    fraccion_sin_proyecto: number;
+    fraccion_con_proyecto: number;
+    /** F24d (D-M2b-3): área nueva bajo el límite (>= en A, < en B). Antes de F24d era la resta neta. */
+    aumento_por_proyecto: number;
+    /** Área nueva bajo el límite; presente desde F24c (la fuente fiable del "aumento"). */
+    fraccion_llevada?: number;
+    /** F24d: resta neta de porcentajes (con − sin proyecto); se muestra aparte. */
+    variacion_neta?: number;
+    llevados_por_proyecto: number;
+  }[];
+  interpretacion: string;
 };
 
 export type ProyectoResumen = {
@@ -115,6 +178,8 @@ export type ProyectoDetalle = {
   diagnostico: Diagnostico;
   geojson_red: GeoJSONRed;
   empalmes: Empalme[];
+  /** F27b: demanda existente que el proyecto puede reemplazar (se confirma junto con los empalmes). */
+  demanda_existente?: DemandaExistente[];
   /** Radio con el que se buscaron los empalmes (m); 2 m por defecto desde F26. */
   radio_empalme_m?: number | null;
   ultima_auditoria: Ejecucion | null;
@@ -245,9 +310,8 @@ export function useResultadoAuditoria(pid: number | null, runId: number | null) 
 
 export function useConfirmarEmpalmes(pid: number | null) {
   const qc = useQueryClient();
-  return useMutation<unknown, unknown, string[]>({
-    mutationFn: async (confirmados) =>
-      (await apiClient.put(`/auditoria/proyectos/${pid}/empalmes`, { confirmados })).data,
+  return useMutation<unknown, unknown, { confirmados: string[]; demanda_reemplazada?: string[] }>({
+    mutationFn: async (cuerpo) => (await apiClient.put(`/auditoria/proyectos/${pid}/empalmes`, cuerpo)).data,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["auditoria-proyecto", pid] }),
   });
 }
@@ -287,12 +351,26 @@ export function useReglasAuditoria() {
 
 export function useActualizarRegla() {
   const qc = useQueryClient();
-  return useMutation<Regla, unknown, { codigo: string; valor_min: number | null; valor_max: number | null; estado_confirmacion: Regla["estado_confirmacion"] }>({
+  return useMutation<Regla, unknown, { codigo: string; valor_min: number | null; valor_max: number | null; estado_confirmacion: Regla["estado_confirmacion"]; justificacion_cambio?: string }>({
     mutationFn: async ({ codigo, ...body }) => (await apiClient.put(`/auditoria/reglas/${codigo}`, body)).data,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["auditoria-reglas"] });
       // Cambiar una regla cambia la versión del conjunto: el aval anterior deja de aplicar (F27).
       qc.invalidateQueries({ queryKey: ["aval-reglas"] });
+    },
+  });
+}
+
+/** F24c: excepción justificada sobre un dictamen RECHAZADO solo por usuarios existentes (exige la contraseña). */
+export function useExcepcionJustificada(pid: number, runId: number | null) {
+  const qc = useQueryClient();
+  return useMutation<ExcepcionJustificada, unknown, { justificacion: string; mitigacion: string; password: string }>({
+    mutationFn: async (body) =>
+      (await apiClient.post(`/auditoria/proyectos/${pid}/auditorias/${runId}/excepcion`, body)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["auditoria-resultado", pid, runId] });
+      qc.invalidateQueries({ queryKey: ["auditoria-proyecto", pid] });
+      qc.invalidateQueries({ queryKey: ["auditoria-proyectos"] });
     },
   });
 }

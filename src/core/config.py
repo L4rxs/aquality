@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings
 
 
@@ -12,7 +13,8 @@ class Settings(BaseSettings):
 
     database_url: str
     redis_url: str = "redis://redis:6379/0"
-    municipios: str = "cerete"
+    # F13: `REDES`; `MUNICIPIOS` se acepta como alias obsoleto durante una versión
+    redes: str = Field(default="cerete", validation_alias=AliasChoices("REDES", "MUNICIPIOS", "redes"))
     inp_dir: str = "/app/epanet/modelos"
     simulation_interval_hours: int = 1
     duration_hours: int = 24

@@ -10,6 +10,7 @@ import ForecastChart from "./ForecastChart";
 import MetricTile from "@/components/scada/MetricTile";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Activity, Brain, ShieldAlert, Cpu } from "lucide-react";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 // ForecastPanel — Fase 5 (R13, R23)
 export default function ForecastPanel() {
@@ -65,7 +66,7 @@ export default function ForecastPanel() {
         <div className="flex-1 min-h-[220px] bg-surface-base/20 border border-fg/5 rounded-lg p-3 overflow-hidden relative">
           {isLoading && (
             <div className="absolute inset-0 flex flex-col justify-center items-center gap-3 bg-surface-base/40 z-10">
-              <div className="h-6 w-6 border-2 border-status-info border-t-transparent rounded-full animate-spin"></div>
+              <OcupadoEnLinea className=" w-10 text-fg-muted" />
               <span className="text-xs text-fg-muted tabular-nums">
                 Ejecutando inferencia neural N-HiTS a 24 horas...
               </span>

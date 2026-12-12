@@ -56,12 +56,24 @@ const RUTAS_SIN_RENOVACION = ["/auth/login", "/auth/refresh", "/auth/logout"];
 
 let renovacionEnCurso: Promise<boolean> | null = null;
 
+/**
+ * POST /auth/refresh con `fetch` y `keepalive` (F24b). El refresh es rotativo: el
+ * servidor invalida el anterior al responder. Si la página navega mientras la
+ * petición está en vuelo, una petición normal se aborta, la cookie nueva nunca se
+ * guarda y el siguiente intento presenta el refresh ya usado, que el servidor toma
+ * por un robo y revoca la sesión entera. Con `keepalive` la petición termina aunque
+ * la página se vaya y el navegador guarda la cookie nueva.
+ */
+export async function pedirRenovacion(): Promise<boolean> {
+  const { apiUrl } = await cargarConfigEjecucion();
+  const r = await fetch(`${apiUrl}/api/v1/auth/refresh`, { method: "POST", credentials: "include", keepalive: true });
+  return r.ok;
+}
+
 /** Pide un acceso nuevo con el refresh. Varias llamadas simultáneas comparten una sola petición. */
 export function renovarSesion(): Promise<boolean> {
   if (!renovacionEnCurso) {
-    renovacionEnCurso = apiClient
-      .post("/auth/refresh", null, { _sinRenovar: true })
-      .then(() => true)
+    renovacionEnCurso = pedirRenovacion()
       .catch(() => false)
       .finally(() => {
         renovacionEnCurso = null;
@@ -79,13 +91,31 @@ export async function cerrarSesion(): Promise<void> {
   }
 }
 
+let navegandoAlLogin = false;
+
+/**
+ * Lleva al login una sola vez (F24c, D-M2-3). Antes, un 401 de /auth/me navegaba dos o
+ * tres veces seguidas (el interceptor, el aviso `aq-unauthorized` y el AuthGuard), y quien
+ * escribía apenas aparecía el formulario perdía lo escrito con la navegación siguiente.
+ * `replace`: el atrás del navegador no vuelve a la pantalla protegida sin sesión.
+ */
+export function irAlLogin(): void {
+  if (typeof window === "undefined" || navegandoAlLogin) return;
+  if (window.location.pathname.startsWith("/login")) return;
+  navegandoAlLogin = true;
+  const next = encodeURIComponent(window.location.pathname + window.location.search);
+  window.location.replace(`/login?next=${next}`);
+}
+
+/** Solo para las pruebas: permite volver a navegar al login. */
+export function _reiniciarNavegacionAlLogin(): void {
+  navegandoAlLogin = false;
+}
+
 function irALoginPorSesionVencida() {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent("aq-unauthorized"));
-  if (!window.location.pathname.startsWith("/login")) {
-    const next = encodeURIComponent(window.location.pathname + window.location.search);
-    window.location.assign(`/login?next=${next}`);
-  }
+  irAlLogin();
 }
 
 // Interceptor de respuesta: renovación de sesión y manejo de errores

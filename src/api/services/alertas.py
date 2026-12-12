@@ -23,7 +23,7 @@ def listar(
     severidad: str | None,
     tipo: str | None,
     atendida: bool | None,
-    municipio_id: int | None,
+    red_id: int | None,
     activa: bool | None,
     origen: str | None,
     limit: int,
@@ -39,9 +39,9 @@ def listar(
     if tipo:
         filtros += " AND a.tipo = :tip"
         params["tip"] = tipo
-    if municipio_id is not None:
-        filtros += " AND a.municipio_id = :mid"
-        params["mid"] = municipio_id
+    if red_id is not None:
+        filtros += " AND a.red_id = :mid"
+        params["mid"] = red_id
     if activa is not None:
         filtros += " AND a.activa = :act"
         params["act"] = activa
@@ -53,12 +53,12 @@ def listar(
 
     rows = db.execute(
         text(f"""
-        SELECT a.id, a.municipio_id, a.nodo_id, a.tipo, a.severidad, a.descripcion,
+        SELECT a.id, a.red_id, a.nodo_id, a.tipo, a.severidad, a.descripcion,
                a.created_at, a.atendida_en, a.atendida_por, a.accion_sugerida,
                a.valor_actual, a.umbral_utilizado, a.origen, a.detalle,
                ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon
         FROM alertas a
-        LEFT JOIN nodos n ON n.municipio_id = a.municipio_id AND n.id = a.nodo_id
+        LEFT JOIN nodos n ON n.red_id = a.red_id AND n.id = a.nodo_id
         WHERE 1=1 {filtros}
         ORDER BY a.created_at DESC LIMIT :limit OFFSET :offset
     """),
@@ -73,7 +73,7 @@ def listar(
         alertas.append(
             {
                 "id": row.id,
-                "municipio_id": row.municipio_id,
+                "red_id": row.red_id,
                 "nodo_id": row.nodo_id,
                 "tipo": row.tipo,
                 "severidad": row.severidad,

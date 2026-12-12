@@ -46,8 +46,8 @@ from fastapi.security import OAuth2PasswordBearer
 from jwt import PyJWTError
 from sqlalchemy import text
 
-from api.core import sesiones
-from api.core.database import sesion_de_tarea
+from api.core import rls, sesiones
+from api.core.database import sesion_de_sistema, sesion_de_tarea
 
 # =============================================================================
 # CONFIGURACIÓN
@@ -259,13 +259,16 @@ def authenticate_user(username: str, password: str) -> dict[str, Any] | None:
         Esta función NO crea sesión (stateless). Solo verifica credenciales.
         La "sesión" es el token JWT que se crea después con create_access_token().
     """
-    with sesion_de_tarea() as db:
+    # F13: antes de conocer la organización (modo sistema; solo se lee este usuario)
+    with sesion_de_sistema() as db:
         # Buscar usuario por username O email (login flexible)
         row = db.execute(
             text("""
             SELECT u.id, u.username, u.email, u.hashed_password,
-                   u.rol_id, u.activo, r.nombre as rol_nombre
+                   u.rol_id, u.activo AND o.activa AS activo, r.nombre as rol_nombre, u.debe_cambiar_password,
+                   u.organizacion_id
             FROM usuarios u
+            JOIN organizaciones o ON o.id = u.organizacion_id
             LEFT JOIN roles r ON u.rol_id = r.id
             WHERE u.username = :uname OR u.email = :uname
         """),
@@ -291,6 +294,8 @@ def authenticate_user(username: str, password: str) -> dict[str, Any] | None:
             "email": row.email,
             "rol_id": row.rol_id,
             "rol_nombre": row.rol_nombre,
+            "debe_cambiar_password": bool(row.debe_cambiar_password),
+            "organizacion_id": row.organizacion_id,
         }
 
 
@@ -395,18 +400,26 @@ def usuario_desde_token(token: str | None) -> dict[str, Any]:
     if uid_sesion is None:
         raise _no_autenticado("Sesión cerrada o vencida. Inicia sesión de nuevo.")
 
-    with sesion_de_tarea() as db:
+    # F13: la organización del usuario aún no se conoce (modo sistema, solo esta fila)
+    with sesion_de_sistema() as db:
         user = db.execute(
             text("""
-            SELECT id, username, email, rol_id, activo
-            FROM usuarios
-            WHERE username = :u
+            SELECT u.id, u.username, u.email, u.rol_id, u.activo, u.debe_cambiar_password,
+                   u.organizacion_id, o.activa AS organizacion_activa
+            FROM usuarios u
+            JOIN organizaciones o ON o.id = u.organizacion_id
+            WHERE u.username = :u
         """),
             {"u": username},
         ).fetchone()
 
     if not user or not user.activo or user.id != uid_sesion:
         raise _no_autenticado("Usuario inactivo o no existe")
+    if not user.organizacion_activa:
+        raise _no_autenticado("La organización del usuario está desactivada")
+
+    # Desde aquí, toda transacción de la petición queda limitada a su organización
+    rls.fijar(rls.de_organizacion(user.organizacion_id, user.id))
 
     return {
         "id": user.id,
@@ -414,6 +427,8 @@ def usuario_desde_token(token: str | None) -> dict[str, Any]:
         "email": user.email,
         "rol_id": user.rol_id,
         "sid": sid,
+        "debe_cambiar_password": bool(user.debe_cambiar_password),
+        "organizacion_id": user.organizacion_id,
     }
 
 
@@ -449,6 +464,11 @@ def rol_de_usuario(usuario_id: int) -> str | None:
         ).scalar()
 
 
+# F27b: con la contraseña inicial puesta por un admin, la API solo deja ver el perfil,
+# cambiar la contraseña y verificar o cerrar la sesión.
+RUTAS_CON_PASSWORD_INICIAL = ("/auth/me", "/auth/cambiar-password", "/auth/sesion")
+
+
 def require_role(allowed_roles: list):
     """
     Generador de dependencias para RBAC (Role-Based Access Control).
@@ -470,8 +490,14 @@ def require_role(allowed_roles: list):
     """
     ROLES_USADOS.update(allowed_roles)
 
-    async def role_checker(user: dict = Depends(get_current_user)):
+    async def role_checker(request: Request, user: dict = Depends(get_current_user)):
         """Valida que el usuario tenga uno de los roles permitidos."""
+        if user.get("debe_cambiar_password") and not request.url.path.endswith(RUTAS_CON_PASSWORD_INICIAL):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Debe cambiar la contraseña inicial antes de continuar",
+                headers={"X-Debe-Cambiar-Password": "1"},
+            )
         rol_nombre = rol_de_usuario(user["id"])
         if not rol_nombre:
             raise HTTPException(

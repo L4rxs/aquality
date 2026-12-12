@@ -132,6 +132,9 @@ export type TareaCalibracion = {
   estado_db: string | null;
   error: string | null;
   intentos?: number;
+  /** F24b: etapa y porcentaje que publica la tarea mientras corre. */
+  progress?: number | null;
+  mensaje?: string | null;
   result: { estado: string; calibracion_id?: number | null; mensaje?: string; advertencia?: string | null } | null;
 };
 

@@ -3,19 +3,19 @@
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import React, { useEffect } from "react";
+import { useRedActivaId } from "@/hooks/useNodosRed";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { useUIStore } from "@/store/uiStore";
 import { useBalanceHidrico } from "@/hooks/useBalanceHidrico";
-import { useCodigoMunicipio } from "@/hooks/useRedes";
+import { useCodigoRed } from "@/hooks/useRedes";
 import maplibregl from "maplibre-gl";
 import { toast } from "sonner";
 
 // Componente lógico de integración de capas MapLibre para Sectores (R6, R13, R23)
 export default function BalanceMapOverlay() {
   const { mapInstance } = useMapInstanceStore();
-  const { activeMunicipioId } = useUIStore();
-  const municipioCodigo = useCodigoMunicipio(activeMunicipioId);
-  const { data: balance } = useBalanceHidrico(municipioCodigo);
+  const activeRedId = useRedActivaId();
+  const redCodigo = useCodigoRed(activeRedId);
+  const { data: balance } = useBalanceHidrico(redCodigo);
 
   useEffect(() => {
     // Sin sectores reales (el backend no sectoriza) no se dibujan polígonos

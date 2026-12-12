@@ -27,18 +27,18 @@ export type NodoRed = {
 
 const num = (v: unknown) => (typeof v === "number" ? v : null);
 
-/** Municipio activo, con el mismo criterio que la TopBar (sin selección → red 1). */
-export function useMunicipioActivoId(): number {
+/** Red activo, con el mismo criterio que la TopBar (sin selección → red 1). */
+export function useRedActivaId(): number {
   const selected = useMapStore((s) => s.selectedNetworkId);
   return selected ?? 1;
 }
 
 /** Nodos REALES de la red activa (GET /red/nodos), todas las páginas: sin tope de tamaño (F25). */
-export function useNodosRed(municipioId: number) {
+export function useNodosRed(redId: number) {
   return useQuery<NodoRed[]>({
-    queryKey: ["nodos-red", municipioId],
+    queryKey: ["nodos-red", redId],
     queryFn: async () => {
-      const features = await traerTodasLasPaginas("/red/nodos", { municipio_id: municipioId });
+      const features = await traerTodasLasPaginas("/red/nodos", { red_id: redId });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return features.map((f: any) => {
         const p = f.properties ?? {};
@@ -69,13 +69,13 @@ export function useNodosRed(municipioId: number) {
 export type PuntoSerie = { timestamp: string; presion_mca: number | null; demanda_lps: number | null };
 
 /** Serie horaria simulada REAL del nodo (GET /red/nodos/{id}/serie). */
-export function useSerieNodo(nodoId: string | null, municipioId: number, horas = 24) {
+export function useSerieNodo(nodoId: string | null, redId: number, horas = 24) {
   return useQuery<PuntoSerie[]>({
-    queryKey: ["serie-nodo", municipioId, nodoId, horas],
+    queryKey: ["serie-nodo", redId, nodoId, horas],
     enabled: !!nodoId,
     queryFn: async () => {
       const { data } = await apiClient.get(`/red/nodos/${encodeURIComponent(nodoId!)}/serie`, {
-        params: { municipio_id: municipioId, horas },
+        params: { red_id: redId, horas },
       });
       return (data?.puntos ?? []) as PuntoSerie[];
     },

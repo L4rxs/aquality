@@ -110,13 +110,14 @@ export default function MapTimeline() {
         </div>
         <div>
           <div className="metric-value text-[26px] leading-none font-bold">
-            {hhmm(simulationHour)} <span className="text-[13px] font-medium text-fg-muted">COT</span>
+            <span data-variable-visual>{hhmm(simulationHour)}</span> <span className="text-[13px] font-medium text-fg-muted">COT</span>
           </div>
           <input
             type="date"
             value={simulationDate}
             onChange={(e) => e.target.value && setSimulationDate(e.target.value)}
             aria-label="Fecha de simulación"
+            data-variable-visual
             className="mt-1 rounded-sm bg-transparent text-sm text-fg-muted [color-scheme:dark]"
           />
         </div>

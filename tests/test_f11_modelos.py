@@ -26,6 +26,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from api.core import rls
 from api.core.database import SessionLocal, engine
 from api.services import documentos, migracion_almacen
 from api.services.almacen import AlmacenError, ObjetoInmutable, ObjetoNoEncontrado, almacen, validar_clave
@@ -131,7 +132,8 @@ class TestPromocionAtomica:
             v1 = store.promover(RED, contenido, origen="reemplazo", metricas={"rmse": 0.5})
             v2 = store.promover(RED, contenido, origen="reemplazo")
             s.commit()
-            assert v1.clave_objeto == v2.clave_objeto == clave_modelo(_sha(contenido))
+            # F13: el objeto va bajo el prefijo de la organización de la red
+            assert v1.clave_objeto == v2.clave_objeto == clave_modelo(_sha(contenido), rls.organizacion_inicial())
             assert v2.padre_id == v1.id and v1.padre_id == base.id  # type: ignore[union-attr]
             # El número de versión cuenta dentro de la red; el id es global
             assert (v1.numero, v2.numero) == (base.numero + 1, base.numero + 2)  # type: ignore[union-attr]
@@ -165,7 +167,7 @@ class TestHashSinCambios:
         assert redes
         comprobadas = 0
         for codigo in redes:
-            existe = db.execute(text("SELECT 1 FROM municipios WHERE codigo = :c"), {"c": codigo}).first()
+            existe = db.execute(text("SELECT 1 FROM redes WHERE codigo = :c"), {"c": codigo}).first()
             if not existe:
                 continue
             ruta = ruta_activa(codigo)
@@ -238,9 +240,9 @@ def instalacion_f27(tmp_path, monkeypatch, almacen_aislado):
     (vol["INP_DIR"] / codigo / "red_activa.inp").write_bytes(modelo)
     # Ningún modelo del repositorio debe adoptarse fuera de esta prueba: solo la red nueva queda sin versión
     with SessionLocal() as s:
-        s.execute(text("DELETE FROM municipios WHERE codigo = :c"), {"c": codigo})
+        s.execute(text("DELETE FROM redes WHERE codigo = :c"), {"c": codigo})
         red_id = s.execute(
-            text("INSERT INTO municipios (codigo, nombre, activo) VALUES (:c, 'Prueba F11', TRUE) RETURNING id"),
+            text("INSERT INTO redes (codigo, nombre, activo) VALUES (:c, 'Prueba F11', TRUE) RETURNING id"),
             {"c": codigo},
         ).scalar_one()
         s.commit()
@@ -248,9 +250,9 @@ def instalacion_f27(tmp_path, monkeypatch, almacen_aislado):
         yield {"vol": vol, "codigo": codigo, "red_id": red_id, "modelo": modelo}
     finally:
         with SessionLocal() as s:
-            s.execute(text("UPDATE municipios SET modelo_version_id = NULL WHERE id = :r"), {"r": red_id})
+            s.execute(text("UPDATE redes SET modelo_version_id = NULL WHERE id = :r"), {"r": red_id})
             s.execute(text("DELETE FROM modelos_version WHERE red_id = :r"), {"r": red_id})
-            s.execute(text("DELETE FROM municipios WHERE id = :r"), {"r": red_id})
+            s.execute(text("DELETE FROM redes WHERE id = :r"), {"r": red_id})
             s.commit()
 
 
@@ -286,10 +288,24 @@ class TestMigracionDeDatos:
         # Los archivos del volumen no se tocan
         assert (vol["INP_DIR"] / instalacion_f27["codigo"] / "red_activa.inp").read_bytes() == instalacion_f27["modelo"]
 
-        # Idempotente: una segunda pasada no adopta ni sube nada nuevo
+        # Idempotente: una segunda pasada no adopta ni sube nada; F27b: sin cambios en los
+        # volúmenes ni siquiera los vuelve a leer (marca con la huella del listado)
         r2 = migracion_almacen.migrar(engine)
         assert r2["modelos_adoptados"] == []
-        assert r2["archivos"]["subidos"] == 0 and r2["archivos"]["conflictos"] == 0
+        assert "omitido" in r2["archivos"]
+        # Un archivo nuevo cambia la huella: se vuelve a recorrer y solo se sube ese
+        (vol["REPORTES_DIR"] / "reporte_cerete_2.pdf").write_bytes(b"%PDF-1.7 otro")
+        r3 = migracion_almacen.migrar(engine)
+        assert r3["archivos"]["subidos"] == 1 and r3["archivos"]["conflictos"] == 0
+        assert documentos.leer(str(vol["REPORTES_DIR"] / "reporte_cerete_2.pdf")) == b"%PDF-1.7 otro"
+        assert "omitido" in migracion_almacen.migrar(engine)["archivos"]
+        # Sin la marca (almacén vaciado o restaurado sin ella) o forzado, vuelve a correr
+        monkeypatch.setenv("INIT_FORZAR_MIGRACION", "1")
+        r4 = migracion_almacen.migrar(engine)
+        assert r4["archivos"]["subidos"] == 0 and r4["archivos"]["ya_estaban"] >= 3
+        monkeypatch.delenv("INIT_FORZAR_MIGRACION")
+        almacen().borrar(migracion_almacen.CLAVE_MARCA)
+        assert "subidos" in migracion_almacen.migrar(engine)["archivos"]
 
     def test_instalacion_nueva_sin_volumenes(self, tmp_path, monkeypatch, almacen_aislado):
         for var in ("AUDIT_DIR", "REPORTES_DIR", "INP_BACKUP_DIR"):
@@ -300,7 +316,7 @@ class TestMigracionDeDatos:
 
 class TestIdentificadoresVisibles:
     def test_formato_no_secuencial_y_unico(self, db):
-        for tabla, prefijo in (("audit_runs", "AUD"), ("reportes_generados", "REP")):
+        for tabla, prefijo in (("auditoria_corridas", "AUD"), ("reportes_generados", "REP")):
             filas = [r[0] for r in db.execute(text(f"SELECT id_visible FROM {tabla}"))]  # noqa: S608
             assert all(re.fullmatch(rf"{prefijo}-[0-9A-F]{{12}}", f) for f in filas), tabla
             assert len(filas) == len(set(filas))
@@ -359,14 +375,16 @@ class TestRevision0012:
 
         command.upgrade(mig.configuracion(url), "head")
         with eng.connect() as conn:
-            runs = conn.execute(text("SELECT id, id_visible, modelo_version_id FROM audit_runs ORDER BY id")).all()
+            runs = conn.execute(
+                text("SELECT id, id_visible, modelo_version_id FROM auditoria_corridas ORDER BY id")
+            ).all()
             assert [r[0] for r in runs] == [9201, 9202]  # los ids no cambian
             assert all(re.fullmatch(r"AUD-[0-9A-F]{12}", r[1]) and r[2] is None for r in runs)
             assert runs[0][1] != runs[1][1]
             rep = conn.execute(text("SELECT id_visible FROM reportes_generados WHERE id = 9301")).scalar()
             assert re.fullmatch(r"REP-[0-9A-F]{12}", rep)
             assert (
-                conn.execute(text("SELECT archivo_ruta FROM audit_projects")).scalar()
+                conn.execute(text("SELECT archivo_ruta FROM auditoria_proyectos")).scalar()
                 == "/app/epanet/auditoria/9101/p.inp"
             )
 
@@ -394,9 +412,9 @@ class TestConfianzaPorVersion:
     def test_reemplazo_invalida_n2_y_n3(self, almacen_aislado, db):
         from api.services.confianza import recalcular_niveles
 
-        mid = db.execute(text("SELECT id FROM municipios WHERE codigo = :c"), {"c": RED}).scalar()
+        mid = db.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": RED}).scalar()
         nodo = (
-            db.execute(text("SELECT id FROM nodos WHERE municipio_id = :m AND activo ORDER BY id LIMIT 2"), {"m": mid})
+            db.execute(text("SELECT id FROM nodos WHERE red_id = :m AND activo ORDER BY id LIMIT 2"), {"m": mid})
             .scalars()
             .all()
         )
@@ -404,7 +422,7 @@ class TestConfianzaPorVersion:
         assert activo is not None and len(nodo) == 2
         cal = db.execute(
             text("""
-            INSERT INTO calibraciones (municipio_id, periodo_mes, periodo_ano, estado, aprobado_en, modelo_version_id)
+            INSERT INTO calibraciones (red_id, periodo_mes, periodo_ano, estado, aprobado_en, modelo_version_id)
             VALUES (:m, 2, 2026, 'aprobado', NOW(), :v) RETURNING id
         """),
             {"m": mid, "v": activo.id},
@@ -415,7 +433,7 @@ class TestConfianzaPorVersion:
         )
         med = db.execute(
             text("""
-            INSERT INTO mediciones_campo (municipio_id, nodo_id, fecha_hora, presion_mca, tipo_captura,
+            INSERT INTO mediciones_campo (red_id, nodo_id, fecha_hora, presion_mca, tipo_captura,
                                           instrumento_codigo, presion_simulada_mca, delta_mca, modelo_version_id)
             VALUES (:m, :n, NOW() - interval '1 hour', 20, 'manometro_puntual', 'MAN-F11', 19, 1, :v) RETURNING id
         """),
@@ -426,14 +444,14 @@ class TestConfianzaPorVersion:
             recalcular_niveles(db, mid)
             niveles = dict(
                 db.execute(
-                    text("SELECT nodo_id, nivel FROM confianza_nodo WHERE municipio_id = :m AND nodo_id = ANY(:n)"),
+                    text("SELECT nodo_id, nivel FROM confianza_nodo WHERE red_id = :m AND nodo_id = ANY(:n)"),
                     {"m": mid, "n": nodo},
                 ).all()
             )
             assert niveles == {nodo[0]: 2, nodo[1]: 3}
             assert (
                 db.execute(
-                    text("SELECT modelo_version_id FROM confianza_nodo WHERE municipio_id = :m AND nodo_id = :n"),
+                    text("SELECT modelo_version_id FROM confianza_nodo WHERE red_id = :m AND nodo_id = :n"),
                     {"m": mid, "n": nodo[0]},
                 ).scalar()
                 == activo.id
@@ -444,7 +462,7 @@ class TestConfianzaPorVersion:
             recalcular_niveles(db, mid)
             niveles = dict(
                 db.execute(
-                    text("SELECT nodo_id, nivel FROM confianza_nodo WHERE municipio_id = :m AND nodo_id = ANY(:n)"),
+                    text("SELECT nodo_id, nivel FROM confianza_nodo WHERE red_id = :m AND nodo_id = ANY(:n)"),
                     {"m": mid, "n": nodo},
                 ).all()
             )

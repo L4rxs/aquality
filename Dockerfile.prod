@@ -78,6 +78,7 @@ RUN find /app/epanet -name desktop.ini -delete \
         /app/ia/modelos \
         /app/ia/datasets \
         /app/celerybeat \
+        /app/cache/cierre \
     && chown -R appuser:appuser /app
 
 USER appuser
@@ -91,11 +92,19 @@ ENV PYTHONPATH=/app/src \
     CALIBRACION_TRABAJO_DIR=/tmp/aquality_calibracion \
     ALMACEN_CACHE_DIR=/tmp/aquality_objetos \
     AUDIT_DIR=/app/epanet/auditoria \
-    REPORTES_DIR=/app/reportes
+    REPORTES_DIR=/app/reportes \
+    MPLCONFIGDIR=/app/.config/matplotlib
+
+# F24c (D-M2-2 y D-M2-7): la caché de fuentes de Matplotlib se genera aquí, una vez,
+# y no en cada contenedor nuevo (antes: minutos de CPU al arrancar la api y los
+# workers, y 26,6 s en el primer cierre). WNTR importa Matplotlib.
+RUN mkdir -p "$MPLCONFIGDIR" && python -c "import matplotlib.font_manager"
 
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+# F24c (D-M2-2): margen de arranque de 180 s en un PC de 8 GB con toda la pila subiendo a la vez.
+# start_period no retrasa el "healthy": solo evita contar fallos mientras arranca.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
 
 # Paso 0 de F10a (502 del primer cierre tras arrancar): el keep-alive de uvicorn

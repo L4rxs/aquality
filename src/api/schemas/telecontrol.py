@@ -18,9 +18,9 @@ class OperarValvulaRequest(BaseModel):
         ...,
         description="Confirmación obligatoria del operador (debe ser true)",
     )
-    municipio_codigo: str = Field(
+    red_codigo: str = Field(
         default="cerete",
-        description="Código del municipio",
+        description="Código de la red",
     )
 
 

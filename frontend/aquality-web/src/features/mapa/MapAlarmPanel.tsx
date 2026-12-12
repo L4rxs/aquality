@@ -12,6 +12,7 @@ import { useAnomalias, type Anomalia } from "@/hooks/useAnomalias";
 import { useUmbralesPresion } from "@/hooks/useUmbralesPresion";
 import { useEstadoPresion, type AlertaPresion, type ResumenPresion } from "@/hooks/useEstadoPresion";
 import { fmtDateTime, fmtInt, fmtNum, timeAgo, instanteColombia } from "@/lib/format";
+import { nombreTipoAlerta } from "@/hooks/useAlertasActivas";
 
 export const ALARM_PANEL_WIDTH = 320;
 
@@ -51,7 +52,7 @@ function textoConteo(r: ResumenPresion | undefined): string {
  *
  * Paso 0 de F9: la leyenda y las alertas de presión salen de una sola fuente
  * (`/red/estado-presion`: alertas agrupadas de la última simulación y umbrales
- * de audit_rules), la misma que marca los nodos en el mapa y el contador de la
+ * de auditoria_reglas), la misma que marca los nodos en el mapa y el contador de la
  * barra superior. Antes contaba una presión que las teselas no traen (siempre
  * 0) y solo listaba las alertas de IA.
  */
@@ -172,7 +173,7 @@ export default function MapAlarmPanel() {
                     <span className="block font-bold text-fg">
                       {TIPO_PRESION[a.tipo]}: {a.nodos_afectados != null ? fmtInt(a.nodos_afectados) : "Sin datos"} nodos
                     </span>
-                    <span className="block text-[13px] text-fg-muted">
+                    <span className="block text-[13px] text-fg-muted" data-variable-visual>
                       Simulación{a.periodo ? ` ${fmtDateTime(a.periodo.inicio)} a ${fmtDateTime(a.periodo.fin)}` : ""}.
                       Peores:{" "}
                       <span className="font-mono">
@@ -222,7 +223,7 @@ export default function MapAlarmPanel() {
                     </span>
                     <span className="min-w-0">
                       <span className={`block text-fg ${reconocida ? "font-semibold" : "font-bold"}`}>
-                        {TIPO_NOMBRE[a.tipo] ?? a.tipo}
+                        {TIPO_NOMBRE[a.tipo] ?? nombreTipoAlerta(a.tipo)}
                       </span>
                       <span className="block truncate font-mono text-[13px] text-fg-muted">{a.nodo_id}</span>
                     </span>

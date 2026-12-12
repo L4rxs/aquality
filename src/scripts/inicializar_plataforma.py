@@ -22,7 +22,9 @@ la API y los workers. Es idempotente: se puede correr en cada despliegue.
 3. F11: prepara el almacén de objetos, registra el ``red_activa.inp`` de cada
    red sin versión como su primera versión (mismo SHA-256) y sube al almacén
    los archivos de los volúmenes anteriores (los PDF firmados con bloqueo de
-   objeto). Ver ``api.services.migracion_almacen``.
+   objeto). Ver ``api.services.migracion_almacen``. F27b: si los volúmenes
+   no cambiaron desde el arranque anterior (marca en el almacén), no se
+   vuelven a leer; ``INIT_FORZAR_MIGRACION=1`` lo fuerza.
 4. Importa las redes activas que tengan modelo y que aún no tengan nodos, y
    las simula 24 h para que el mapa y la confianza tengan datos reales del
    modelo. Una red ya importada no se toca. Nunca escribe en los `.inp`.
@@ -139,9 +141,9 @@ def sembrar_redes(simular: bool = True) -> list[str]:
         filas = conn.execute(
             text("""
             SELECT m.id, m.codigo
-            FROM municipios m
+            FROM redes m
             WHERE m.activo = TRUE
-              AND NOT EXISTS (SELECT 1 FROM nodos n WHERE n.municipio_id = m.id)
+              AND NOT EXISTS (SELECT 1 FROM nodos n WHERE n.red_id = m.id)
             ORDER BY m.id
         """)
         ).fetchall()
@@ -172,7 +174,7 @@ def _recalcular_confianza() -> None:
     from api.services.confianza import recalcular_niveles
 
     with sesion_de_tarea() as db:
-        ids = [r[0] for r in db.execute(text("SELECT DISTINCT municipio_id FROM nodos ORDER BY 1"))]
+        ids = [r[0] for r in db.execute(text("SELECT DISTINCT red_id FROM nodos ORDER BY 1"))]
         for red_id in ids:
             recalcular_niveles(db, red_id)
     log.info("Confianza recalculada en %d redes", len(ids))
@@ -227,6 +229,11 @@ def main() -> int:
     parser.add_argument("--sin-simular", action="store_true", help="Importa redes sin simular")
     args = parser.parse_args()
 
+    # F13: el init trabaja sobre toda la instalación (sin RLS); las redes de ejemplo
+    # se cargan en la organización inicial (ver sembrar_redes).
+    from api.core import rls
+
+    rls.usar_por_defecto(rls.SISTEMA)
     esperar_base()
     aplicar_esquema()
     mantener_particiones()

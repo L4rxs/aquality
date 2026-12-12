@@ -17,8 +17,8 @@ import { toast } from "sonner";
 // ──────────────────────────────────────────────────────────────────────
 // Reportes regulatorios — solo datos del backend (Semana 1, auditoría R4;
 // vista /reportes en la Semana 4).
-//   GET  /reportes/historial?municipio=…   historial con SHA-256 e indicadores
-//   POST /reportes/semanal?municipio=…     generación asíncrona (Celery)
+//   GET  /reportes/historial?red_codigo=…   historial con SHA-256 e indicadores
+//   POST /reportes/semanal?red_codigo=…     generación asíncrona (Celery)
 //   GET  /reportes/descargar/{id}          PDF verificado contra su SHA-256
 // Un indicador sin registros en el periodo llega como null: se muestra
 // "Sin datos", nunca 0.
@@ -68,7 +68,7 @@ export function useReportes(redCodigo: string | null) {
     enabled: !!redCodigo,
     queryFn: async () => {
       const { data } = await apiClient.get<{ total: number; datos: ReporteItem[] }>("/reportes/historial", {
-        params: { municipio: redCodigo },
+        params: { red_codigo: redCodigo },
       });
       return data?.datos ?? [];
     },
@@ -78,7 +78,7 @@ export function useReportes(redCodigo: string | null) {
   const generar = useMutation<{ taskId: string }, unknown, void>({
     mutationFn: async () => {
       if (!redCodigo) throw new Error("Seleccione una red hidráulica");
-      const { data } = await apiClient.post("/reportes/semanal", null, { params: { municipio: redCodigo } });
+      const { data } = await apiClient.post("/reportes/semanal", null, { params: { red_codigo: redCodigo } });
       if (!data?.task_id) throw new Error("El servidor no devolvió un identificador de tarea");
       return { taskId: data.task_id };
     },
@@ -91,7 +91,7 @@ export function useReportes(redCodigo: string | null) {
   // reintenta solo errores transitorios; si sigue fallando deja de consultar,
   // muestra el error y permite volver a consultar la misma tarea; tiene plazo.
   const plazo = usePlazoEspera(activeTaskId, PLAZOS_MS.reporte);
-  const tarea = useQuery<{ state: string; error?: string | null } | null>({
+  const tarea = useQuery<{ state: string; error?: string | null; progress?: number; mensaje?: string | null } | null>({
     queryKey: ["reporte-task-status", activeTaskId],
     enabled: !!activeTaskId,
     queryFn: async () => {
@@ -152,6 +152,12 @@ export function useReportes(redCodigo: string | null) {
     errorHistorial: historial.error ? describeApiError(historial.error) : null,
     estado,
     estadoTarea: tarea.data?.state ?? null,
+    /** F24b: progreso real que publica la tarea (etapa y porcentaje). */
+    progreso: {
+      porcentaje: activeTaskId ? (tarea.data?.progress ?? 0) : 0,
+      mensaje: activeTaskId ? (tarea.data?.mensaje ?? null) : null,
+      enCola: generar.isPending || !tarea.data || tarea.data.state === "PENDING",
+    },
     errorGeneracion: errorGeneracion ?? errorConsulta,
     /** Vuelve a consultar la tarea cuyo seguimiento falló (no la repite). */
     reconsultar: errorConsulta ? reconsultar : undefined,

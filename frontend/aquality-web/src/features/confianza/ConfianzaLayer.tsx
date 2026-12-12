@@ -5,8 +5,8 @@ import { useEffect, useMemo } from "react";
 import type maplibregl from "maplibre-gl";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { useMunicipioActivoId, useNodosRed } from "@/hooks/useNodosRed";
-import { CONFIANZA_ESTILO, MAP_COLORS } from "@/lib/maplibre/styles";
+import { useRedActivaId, useNodosRed } from "@/hooks/useNodosRed";
+import { CONFIANZA_ESTILO, HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO } from "@/lib/maplibre/styles";
 import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
 import { useUmbralesValidacion } from "@/hooks/useUmbralesPresion";
 
@@ -25,10 +25,10 @@ export default function ConfianzaLayer() {
   const niveles = useMapStore((s) => s.confianzaNiveles);
   const selectElement = useMapStore((s) => s.selectElement);
   const { mapInstance } = useMapInstanceStore();
-  const municipioId = useMunicipioActivoId();
-  const { data: nodos } = useNodosRed(municipioId);
-  // F6: umbrales |medido − simulado| de audit_rules (sin valor: no se marca)
-  const { validacion } = useUmbralesValidacion(municipioId);
+  const redId = useRedActivaId();
+  const { data: nodos } = useNodosRed(redId);
+  // F6: umbrales |medido − simulado| de auditoria_reglas (sin valor: no se marca)
+  const { validacion } = useUmbralesValidacion(redId);
 
   const geojson = useMemo<GeoJSON.FeatureCollection>(
     () => ({
@@ -92,14 +92,13 @@ export default function ConfianzaLayer() {
           filter: conForma as any,
           layout: {
             "icon-image": ["case", esAlarma, "square-sdf", "triangle-sdf"] as any,
-            "icon-size": 0.42,
+            "icon-size": TAMANO_ESTADO,
             "icon-allow-overlap": true,
             "icon-ignore-placement": true,
           },
           paint: {
             "icon-color": ["case", esAlarma, MAP_COLORS.alarm, MAP_COLORS.warning] as any,
-            "icon-halo-color": MAP_COLORS.base,
-            "icon-halo-width": 1,
+            ...HALO_SIMBOLO,
           },
         },
       },

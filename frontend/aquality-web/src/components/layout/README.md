@@ -6,4 +6,4 @@ Este directorio contiene los componentes globales de la estructura y cascarón (
 ## Componentes Planeados
 - `AqualityShell.tsx`: Cascarón que gestiona el layout de pantalla completa y los grids de visualización.
 - `AppSidebar.tsx`: Barra lateral compacta de 48px con expansión animada para navegación del operador.
-- `StatusBar.tsx`: Barra de estado inferior flotante sobre el mapa que expone información contextual en tiempo real (coordenadas, zoom, municipio, alarmas, estado de conexión).
+- `StatusBar.tsx`: Barra de estado inferior flotante sobre el mapa que expone información contextual en tiempo real (coordenadas, zoom, red, alarmas, estado de conexión).

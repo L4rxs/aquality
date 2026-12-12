@@ -41,11 +41,11 @@ def _auth_header(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _upload(client: TestClient, token: str, csv_fixture: tuple, municipio: str = "cerete"):
+def _upload(client: TestClient, token: str, csv_fixture: tuple, red: str = "cerete"):
     """Helper reutilizable para POST upload."""
     filename, content, mime = csv_fixture
     return client.post(
-        f"/api/v1/calibracion/upload?municipio_codigo={municipio}",
+        f"/api/v1/calibracion/upload?red_codigo={red}",
         files={"file": (filename, content, mime)},
         headers=_auth_header(token),
     )
@@ -63,7 +63,7 @@ class TestUploadAutenticacion:
         """Sin Authorization header → 401."""
         filename, content, mime = csv_valido
         resp = client.post(
-            "/api/v1/calibracion/upload?municipio_codigo=cerete",
+            "/api/v1/calibracion/upload?red_codigo=cerete",
             files={"file": (filename, content, mime)},
         )
         assert resp.status_code == 401, f"Esperado 401, got {resp.status_code}: {resp.text}"
@@ -72,7 +72,7 @@ class TestUploadAutenticacion:
         """Token corrupto → 401."""
         filename, content, mime = csv_valido
         resp = client.post(
-            "/api/v1/calibracion/upload?municipio_codigo=cerete",
+            "/api/v1/calibracion/upload?red_codigo=cerete",
             files={"file": (filename, content, mime)},
             headers={"Authorization": "Bearer este.token.es.falso"},
         )
@@ -114,7 +114,7 @@ class TestUploadValidacion:
     def test_upload_extension_no_csv_devuelve_400(self, client, admin_token):
         """Archivo con extensión .xlsx → 400 por extensión inválida."""
         resp = client.post(
-            "/api/v1/calibracion/upload?municipio_codigo=cerete",
+            "/api/v1/calibracion/upload?red_codigo=cerete",
             files={"file": ("datos.xlsx", b"fake", "application/octet-stream")},
             headers=_auth_header(admin_token),
         )
@@ -124,9 +124,9 @@ class TestUploadValidacion:
         error_code = detail.get("error_code", "") if isinstance(detail, dict) else ""
         assert "EXT" in error_code or resp.status_code == 400
 
-    def test_upload_municipio_inexistente_devuelve_404(self, client, admin_token, csv_valido):
-        """Municipio que no existe en BD → 404."""
-        resp = _upload(client, admin_token, csv_valido, municipio="municipio_inexistente_xyz")
+    def test_upload_red_inexistente_devuelve_404(self, client, admin_token, csv_valido):
+        """Red que no existe en BD → 404."""
+        resp = _upload(client, admin_token, csv_valido, red="red_inexistente_xyz")
         assert resp.status_code == 404
 
     def test_upload_csv_consumos_negativos_se_descartan(self, client, admin_token, csv_consumos_negativos):
@@ -157,24 +157,24 @@ class TestHistorial:
         assert resp.status_code == 401
 
     def test_historial_estructura_respuesta(self, client, admin_token):
-        """La respuesta debe tener campos: municipio, total, calibraciones."""
+        """La respuesta debe tener campos: red, total, calibraciones."""
         resp = client.get(
-            "/api/v1/calibracion/historial?municipio_codigo=cerete",
+            "/api/v1/calibracion/historial?red_codigo=cerete",
             headers=_auth_header(admin_token),
         )
         assert resp.status_code == 200
         data = resp.json()
-        assert "municipio" in data
+        assert "red" in data
         assert "total" in data
         assert "calibraciones" in data
         assert isinstance(data["calibraciones"], list)
-        assert data["municipio"] == "cerete"
+        assert data["red"] == "cerete"
         assert data["total"] == len(data["calibraciones"])
 
-    def test_historial_municipio_inexistente_retorna_vacio(self, client, admin_token):
-        """Municipio sin calibraciones (o inexistente) → total=0."""
+    def test_historial_red_inexistente_retorna_vacio(self, client, admin_token):
+        """Red sin calibraciones (o inexistente) → total=0."""
         resp = client.get(
-            "/api/v1/calibracion/historial?municipio_codigo=municipio_fantasma",
+            "/api/v1/calibracion/historial?red_codigo=red_fantasma",
             headers=_auth_header(admin_token),
         )
         # Puede ser 200 con lista vacía o 200 con aviso — en cualquier caso no debe ser 500
@@ -185,7 +185,7 @@ class TestHistorial:
     def test_historial_calibracion_tiene_campos_correctos(self, client, admin_token, db):
         """Si hay calibraciones, cada item debe tener los campos del contrato."""
         resp = client.get(
-            "/api/v1/calibracion/historial?municipio_codigo=cerete",
+            "/api/v1/calibracion/historial?red_codigo=cerete",
             headers=_auth_header(admin_token),
         )
         assert resp.status_code == 200
@@ -213,7 +213,7 @@ class TestHistorial:
         """
         # Contar estado inicial
         resp_antes = client.get(
-            "/api/v1/calibracion/historial?municipio_codigo=cerete",
+            "/api/v1/calibracion/historial?red_codigo=cerete",
             headers=_auth_header(admin_token),
         )
         assert resp_antes.status_code == 200
@@ -228,7 +228,7 @@ class TestHistorial:
 
         # El historial debe seguir respondiendo correctamente
         resp_despues = client.get(
-            "/api/v1/calibracion/historial?municipio_codigo=cerete",
+            "/api/v1/calibracion/historial?red_codigo=cerete",
             headers=_auth_header(admin_token),
         )
         assert resp_despues.status_code == 200
@@ -319,7 +319,7 @@ class TestPipelineUnits:
         db_mock.execute.return_value = MagicMock()
         db_mock.commit.return_value = None
 
-        demandas = _agregar_demandas_por_nodo(db_mock, df, municipio_id=1, mes=1, ano=2025)
+        demandas = _agregar_demandas_por_nodo(db_mock, df, red_id=1, mes=1, ano=2025)
 
         assert "J-TEST-001" in demandas
         lps_calculado = demandas["J-TEST-001"]
@@ -335,11 +335,11 @@ class TestPipelineUnits:
         assert ruta.endswith(".inp")
         assert os.path.exists(ruta), f"Ruta .inp no existe en filesystem: {ruta}"
 
-    def test_obtener_ruta_inp_municipio_inexistente(self):
-        """Para municipio sin modelo → retorna None."""
+    def test_obtener_ruta_inp_red_inexistente(self):
+        """Para red sin modelo → retorna None."""
         from api.tasks.calibration import _obtener_ruta_inp
 
-        ruta = _obtener_ruta_inp("municipio_sin_modelo_xyz")
+        ruta = _obtener_ruta_inp("red_sin_modelo_xyz")
         assert ruta is None
 
     def test_factor_limitado_entre_03_y_30(self):

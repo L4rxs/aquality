@@ -30,7 +30,7 @@
         "y": 0
       },
       "id": 1,
-      "title": "Municipios Activos",
+      "title": "Redes Activos",
       "type": "stat",
       "datasource": {
         "type": "postgres",
@@ -45,7 +45,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT COUNT(*) as value FROM municipios WHERE activo = TRUE;",
+          "rawSql": "SELECT COUNT(*) as value FROM redes WHERE activo = TRUE;",
           "refId": "A"
         }
       ],

@@ -21,7 +21,7 @@ import { instanteColombia } from "@/lib/format";
  * triángulo ámbar) aunque su presión esté en rango. El detalle se lee en el
  * inspector al seleccionar el nodo, no en un globo sobre el mapa.
  *
- * F5: el estado por presión usa los umbrales de la red (audit_rules), no
+ * F5: el estado por presión usa los umbrales de la red (auditoria_reglas), no
  * valores fijos.
  */
 export function useAnomaliesLayer(

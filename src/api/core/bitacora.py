@@ -18,7 +18,7 @@ from typing import Any
 from fastapi import Request
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
+from api.core.database import sesion_de_sistema
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +58,18 @@ DOCUMENTO_FIRMA_FALLIDA = "documento_firma_fallida"
 DOCUMENTO_ANULADO = "documento_anulado"
 DOCUMENTO_MODIFICACION_RECHAZADA = "documento_modificacion_rechazada"
 REGLAS_AVALADAS = "reglas_avaladas"
+# F27b: gestión de usuarios y perfiles, revocación del aval y validaciones fallidas
+USUARIO_CREADO = "usuario_creado"
+USUARIO_DESACTIVADO = "usuario_desactivado"
+USUARIO_REACTIVADO = "usuario_reactivado"
+USUARIO_PASSWORD_RESTABLECIDA = "usuario_password_restablecida"
+PERFIL_VALIDACION_RECHAZADA = "perfil_profesional_validacion_rechazada"
+PERFIL_DESACTIVADO = "perfil_profesional_desactivado"
+PERFIL_REACTIVADO = "perfil_profesional_reactivado"
+REGLAS_AVAL_REVOCADO = "reglas_aval_revocado"
+# F24c: excepción justificada del ingeniero firmante y cambio de una regla normativa denegado
+EXCEPCION_JUSTIFICADA = "auditoria_excepcion_justificada"
+REGLA_NORMATIVA_DENEGADA = "regla_normativa_denegada"
 
 
 def ip_de(request: Request | None) -> str | None:
@@ -78,7 +90,9 @@ def registrar(
     detalle: dict[str, Any] | None = None,
 ) -> None:
     try:
-        with sesion_de_tarea() as db:
+        # F13: la bitácora siempre se escribe (también antes de conocer la organización);
+        # su organización la completa el disparador desde el usuario.
+        with sesion_de_sistema() as db:
             db.execute(
                 text("""
                 INSERT INTO bitacora_accesos (usuario_id, username, ip, accion, exito, recurso, detalle)

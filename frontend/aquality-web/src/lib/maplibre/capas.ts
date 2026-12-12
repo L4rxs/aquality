@@ -97,6 +97,30 @@ export function registrarFormas(map: maplibregl.Map): void {
   }
 }
 
+/** Trama diagonal de alarma para rellenar zonas (F24a): deja ver la red debajo. */
+export function registrarTramas(map: maplibregl.Map): void {
+  if (map.hasImage("aq-trama-alarma")) return;
+  const t = 16;
+  const lienzo = document.createElement("canvas");
+  lienzo.width = t;
+  lienzo.height = t;
+  const ctx = lienzo.getContext("2d");
+  if (!ctx) return;
+  ctx.strokeStyle = MAP_COLORS.alarm;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  // Diagonal continua entre baldosas: la línea principal y sus dos esquinas
+  ctx.moveTo(0, t);
+  ctx.lineTo(t, 0);
+  ctx.moveTo(-t / 2, t / 2);
+  ctx.lineTo(t / 2, -t / 2);
+  ctx.moveTo(t / 2, t * 1.5);
+  ctx.lineTo(t * 1.5, t / 2);
+  ctx.stroke();
+  const datos = ctx.getImageData(0, 0, t, t);
+  map.addImage("aq-trama-alarma", { width: t, height: t, data: new Uint8Array(datos.data.buffer) }, { pixelRatio: 2 });
+}
+
 /** Prefijo de los íconos numerados (`aq-num-7`): el número del punto del plan. */
 export const PREFIJO_NUMERO = "aq-num-";
 const TAM_NUMERO = 52;
@@ -157,6 +181,7 @@ export function capasListas(map: maplibregl.Map): boolean {
  */
 export function prepararEstilo(map: maplibregl.Map): void {
   registrarFormas(map);
+  registrarTramas(map);
   for (const grupo of ORDEN_RANURAS) {
     const id = RANURAS[grupo];
     if (!map.getLayer(id)) {
@@ -249,6 +274,64 @@ export function useCapaGeoJSON(map: maplibregl.Map | null, { fuente, datos, capa
   }, [map, fuente]);
 }
 
+type OpcionesCapaTeselas = {
+  /** Id de la fuente vectorial propia de la pantalla. */
+  fuente: string;
+  /** Plantilla de URL de las teselas; `null` retira la fuente y sus capas. */
+  url: string | null;
+  /** Capas sobre la fuente (memorizadas, como en `useCapaGeoJSON`). */
+  capas: CapaEnGrupo[];
+};
+
+/**
+ * Fuente de teselas vectoriales propia de una pantalla, con sus capas (F24b).
+ * Mismo ciclo que `useCapaGeoJSON`: se agrega cuando el estilo tiene ranuras,
+ * vuelve tras cambiar el mapa base, cambiar la URL solo llama a `setTiles` y se
+ * retira al salir de la pantalla. El navegador guarda solo las teselas que se ven.
+ */
+export function useCapaTeselas(map: maplibregl.Map | null, { fuente, url, capas }: OpcionesCapaTeselas): void {
+  const capasCreadas = useRef<CapaEnGrupo[] | null>(null);
+
+  useEffect(() => {
+    if (!map) return;
+    const ids = capas.map((c) => c.spec.id);
+    if (!url) {
+      retirar(map, fuente, ids);
+      capasCreadas.current = null;
+      return;
+    }
+    const aplicar = () => {
+      if (!capasListas(map)) return;
+      const src = map.getSource(fuente) as maplibregl.VectorTileSource | undefined;
+      if (src) {
+        if (src.tiles?.[0] !== url) src.setTiles([url]);
+      } else map.addSource(fuente, { type: "vector", tiles: [url], minzoom: 0, maxzoom: 14 });
+      if (capasCreadas.current !== capas) {
+        for (const c of capasCreadas.current ?? []) if (map.getLayer(c.spec.id)) map.removeLayer(c.spec.id);
+        capasCreadas.current = capas;
+      }
+      for (const c of capas) agregarCapa(map, c.spec, c.grupo);
+    };
+    const trasNuevoEstilo = () => {
+      capasCreadas.current = null;
+      aplicar();
+    };
+    aplicar();
+    map.on(EVENTO_CAPAS_LISTAS, trasNuevoEstilo);
+    return () => {
+      map.off(EVENTO_CAPAS_LISTAS, trasNuevoEstilo);
+    };
+  }, [map, fuente, url, capas]);
+
+  useEffect(() => {
+    if (!map) return;
+    return () => {
+      retirar(map, fuente, (capasCreadas.current ?? []).map((c) => c.spec.id));
+      capasCreadas.current = null;
+    };
+  }, [map, fuente]);
+}
+
 /**
  * Encuadra el mapa a un conjunto de puntos [lon, lat]. Con un solo punto se
  * centra en él. No hace nada sin puntos.
@@ -274,4 +357,34 @@ export function encuadrar(
     ],
     { padding, maxZoom, duration }
   );
+}
+
+/**
+ * Tiempo que tardan los paneles en ceder su ancho al mapa (`padding` animado
+ * en 300 ms). Un `easeTo` de padding corta cualquier encuadre en curso, así
+ * que el encuadre que sigue a abrir un panel espera a que termine (F24a).
+ */
+export const ESPERA_MARGENES_MS = 350;
+
+/** `encuadrar` cuando los paneles ya cedieron su ancho; devuelve la cancelación. */
+export function encuadrarTrasMargenes(
+  map: maplibregl.Map,
+  puntos: Array<[number, number]>,
+  opciones: Parameters<typeof encuadrar>[2] = {}
+): () => void {
+  const t = setTimeout(() => encuadrar(map, puntos, opciones), ESPERA_MARGENES_MS);
+  return () => clearTimeout(t);
+}
+
+/** Todos los vértices [lon, lat] de una geometría GeoJSON. */
+export function verticesDe(geom: GeoJSON.Geometry | null | undefined): Array<[number, number]> {
+  if (!geom) return [];
+  if (geom.type === "GeometryCollection") return geom.geometries.flatMap(verticesDe);
+  const out: Array<[number, number]> = [];
+  const recorrer = (c: unknown): void => {
+    if (Array.isArray(c) && typeof c[0] === "number") out.push([c[0] as number, c[1] as number]);
+    else if (Array.isArray(c)) c.forEach(recorrer);
+  };
+  recorrer(geom.coordinates);
+  return out;
 }

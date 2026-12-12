@@ -115,6 +115,8 @@ def puede_firmar(perfil: dict[str, Any] | None, hoy: date | None = None) -> tupl
     """Un perfil firma solo si está validado y su certificado está vigente."""
     if not perfil:
         return False, "No tiene un perfil profesional. Cárguelo en «Perfil profesional»."
+    if perfil.get("activo") is False:
+        return False, "Su perfil profesional está desactivado por un administrador."
     if perfil["estado"] != "validado":
         return False, "Su perfil profesional no está validado por un administrador."
     if estado_vigencia(perfil, hoy)["vigencia"] in ("vencido", "sin_certificado"):
@@ -308,6 +310,35 @@ def validar(db: Session, perfil_id: int, admin_id: int, aprobar: bool, motivo: s
     return _publico(por_id(db, perfil_id))
 
 
+def cambiar_activo(db: Session, perfil_id: int, admin_id: int, activo: bool, motivo: str | None) -> dict[str, Any]:
+    """F27b (D-F11-13): un admin desactiva (con motivo) o reactiva un perfil profesional.
+
+    Desactivado, no firma ni avala dictámenes nuevos; sus documentos firmados y
+    la bitácora se conservan. 409 si ya estaba en ese estado.
+    """
+    p = por_id(db, perfil_id)
+    if bool(p.get("activo", True)) == activo:
+        raise ErrorDeDominio(409, f"El perfil ya está {'activo' if activo else 'desactivado'}")
+    if not activo and len((motivo or "").strip()) < 5:
+        raise ErrorDeDominio(422, "Indique el motivo de la desactivación (al menos 5 caracteres)")
+    db.execute(
+        text("""
+            UPDATE perfiles_profesionales SET activo = :act,
+                   desactivado_en = CASE WHEN :act THEN NULL ELSE NOW() END,
+                   desactivado_por = CASE WHEN :act THEN NULL ELSE CAST(:a AS INTEGER) END,
+                   motivo_desactivacion = CASE WHEN :act THEN NULL ELSE CAST(:m AS TEXT) END,
+                   actualizado_en = NOW()
+            WHERE id = :i
+        """),
+        {"act": activo, "a": admin_id, "m": (motivo or "").strip() or None, "i": perfil_id},
+    )
+    db.commit()
+    logger.info(
+        "Perfil profesional %s %s por el admin %s", perfil_id, "reactivado" if activo else "desactivado", admin_id
+    )
+    return _publico(por_id(db, perfil_id))
+
+
 def archivo(db: Session, perfil_id: int, cual: str, usuario_id: int, es_admin: bool) -> tuple[bytes, str, str]:
     """Contenido, tipo y nombre de descarga del certificado o la firma: solo el titular o un admin."""
     from api.services import documentos
@@ -335,7 +366,9 @@ def archivo(db: Session, perfil_id: int, cual: str, usuario_id: int, es_admin: b
 def por_vencer(db: Session, hoy: date | None = None) -> list[dict[str, Any]]:
     """Perfiles validados cuyo certificado vence en ≤ 30 días o ya venció (aviso del admin)."""
     filas = (
-        db.execute(text("SELECT * FROM perfiles_profesionales WHERE estado = 'validado' ORDER BY certificado_vence"))
+        db.execute(
+            text("SELECT * FROM perfiles_profesionales WHERE estado = 'validado' AND activo ORDER BY certificado_vence")
+        )
         .mappings()
         .all()
     )

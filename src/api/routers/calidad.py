@@ -15,9 +15,9 @@ router = APIRouter(prefix="/api/v1/calidad", tags=["Calidad Agua"])
 
 @router.get("/cloro", response_model=None)
 def obtener_calidad(
-    municipio: str = Query(..., description="Código municipio"),
+    red_codigo: str = Query(..., description="Código red"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ) -> dict[str, Any]:
     """Últimos resultados de cloro residual y edad del agua de la red."""
-    return calidad_agua.cloro_por_red(db, municipio)
+    return calidad_agua.cloro_por_red(db, red_codigo)

@@ -8,6 +8,11 @@ export type UsuarioActual = {
   username: string;
   nombre_completo: string | null;
   rol_nombre: "admin" | "gerencia" | "ingeniero" | "operador" | string;
+  /** F27b: la contraseña inicial puesta por un admin se cambia antes de usar la plataforma. */
+  debe_cambiar_password?: boolean;
+  /** F13: organización del usuario (sus redes, teselas y documentos). */
+  organizacion_id?: number;
+  organizacion_nombre?: string;
 };
 
 /**

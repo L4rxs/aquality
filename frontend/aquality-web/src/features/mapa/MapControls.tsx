@@ -240,6 +240,10 @@ export default function MapControls() {
               <span>Nodos y activos</span>
               {activeLayers.includes("nodos") && <Check className="h-4 w-4" aria-hidden />}
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => toggleLayer("sectores")} className="flex cursor-pointer items-center justify-between px-2 py-2">
+              <span>Sectores</span>
+              {activeLayers.includes("sectores") && <Check className="h-4 w-4" aria-hidden />}
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => toggleLayer("confianza")} className="flex cursor-pointer items-center justify-between px-2 py-2">
               <span>Confianza del modelo</span>
               {activeLayers.includes("confianza") && <Check className="h-4 w-4" aria-hidden />}

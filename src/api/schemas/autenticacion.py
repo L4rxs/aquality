@@ -28,6 +28,10 @@ class UserResponse(BaseModel):
     rol_id: int
     rol_nombre: str
     ultimo_login: datetime | None
+    debe_cambiar_password: bool = False
+    # F13: organización del usuario (el mapa la usa para las teselas de todas sus redes)
+    organizacion_id: int | None = None
+    organizacion_nombre: str | None = None
 
 
 class ChangePasswordRequest(BaseModel):

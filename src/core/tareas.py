@@ -16,7 +16,10 @@ sin registro y la limpieza periódica puede ver las que quedaron colgadas.
   murió en cada intento) la marca como error de forma explícita y no la corre;
 - al terminar marca COMPLETED o FAILED (antes de que Celery guarde el
   resultado) y, si falla, pasa a `error` el registro de dominio ligado al
-  mismo task_id (`audit_runs`, `calibraciones`).
+  mismo task_id (`auditoria_corridas`, `calibraciones`).
+
+F13: cada tarea viaja con el contexto de organización de quien la encola (cabeceras
+``aq_*``) y corre en él; las del *beat* corren en modo sistema (`contexto_de_tarea`).
 
 La limpieza de las tareas que se quedan sin respuesta vive en
 `api.tasks.mantenimiento_tasks.limpiar_tareas_colgadas`.
@@ -33,7 +36,10 @@ from typing import Any
 
 from celery import Task
 from celery.exceptions import Ignore, Reject, Retry
+from celery.signals import before_task_publish
 from sqlalchemy import text
+
+from api.core import rls
 
 logger = logging.getLogger(__name__)
 
@@ -81,13 +87,13 @@ def _json(valor: Any) -> str | None:
 # ─── Registro y encolado ────────────────────────────────────────────────────
 
 
-def registrar(db, task_id: str, nombre: str, tipo: str, referencia_id: int, municipio_id: int | None) -> None:
+def registrar(db, task_id: str, nombre: str, tipo: str, referencia_id: int, red_id: int | None) -> None:
     """Inserta el registro PENDIENTE de una tarea. Un task_id repetido no duplica."""
     from core.celery_app import limite_tarea
 
     db.execute(
         text("""
-        INSERT INTO tareas_async (id, tipo_tarea, referencia_id, municipio_id, estado,
+        INSERT INTO tareas_async (id, tipo_tarea, referencia_id, red_id, estado,
                                   nombre_tarea, limite_s)
         VALUES (:id, :tipo, :ref, :mun, 'PENDIENTE', :nombre, :lim)
         ON CONFLICT (id) DO NOTHING
@@ -96,7 +102,7 @@ def registrar(db, task_id: str, nombre: str, tipo: str, referencia_id: int, muni
             "id": task_id,
             "tipo": tipo,
             "ref": referencia_id,
-            "mun": municipio_id,
+            "mun": red_id,
             "nombre": nombre,
             "lim": limite_tarea(nombre),
         },
@@ -109,7 +115,7 @@ def encolar(
     *,
     tipo: str,
     referencia_id: int,
-    municipio_id: int | None,
+    red_id: int | None,
     args: Iterable | None = None,
     kwargs: dict | None = None,
     task_id: str | None = None,
@@ -120,13 +126,13 @@ def encolar(
 
     La cola la decide `task_routes` (única fuente de verdad). ``antes_de_enviar``
     recibe el task_id para guardar en la misma transacción el vínculo con un
-    registro de dominio (p. ej. ``audit_runs.task_id``). Si el broker falla, el
+    registro de dominio (p. ej. ``auditoria_corridas.task_id``). Si el broker falla, el
     registro queda FAILED y la excepción se propaga.
     """
     from core.celery_app import celery_app
 
     tid = task_id or str(uuid.uuid4())
-    registrar(db, tid, nombre, tipo, referencia_id, municipio_id)
+    registrar(db, tid, nombre, tipo, referencia_id, red_id)
     if antes_de_enviar is not None:
         antes_de_enviar(tid)
     db.commit()
@@ -197,7 +203,7 @@ def marcar_dominio_error(conn, task_id: str, mensaje: str) -> None:
     proyectos = (
         conn.execute(
             text("""
-        UPDATE audit_runs SET estado = 'error', error = :e, completado_en = NOW()
+        UPDATE auditoria_corridas SET estado = 'error', error = :e, completado_en = NOW()
          WHERE task_id = :t AND estado IN ('pendiente', 'ejecutando')
      RETURNING project_id
     """),
@@ -209,7 +215,7 @@ def marcar_dominio_error(conn, task_id: str, mensaje: str) -> None:
     if proyectos:
         conn.execute(
             text("""
-            UPDATE audit_projects SET estado = 'error'
+            UPDATE auditoria_proyectos SET estado = 'error'
              WHERE id = ANY(:ids) AND estado = 'auditando'
         """),
             {"ids": list(proyectos)},
@@ -252,6 +258,39 @@ def _resultado_fallido(retval: Any) -> str | None:
     return None
 
 
+# ─── Contexto de organización (F13, ADR 0016) ───────────────────────────────
+
+
+@before_task_publish.connect
+def _adjuntar_contexto(sender=None, headers=None, **_kwargs) -> None:
+    """Cada tarea publicada lleva el contexto de organización de quien la encola."""
+    if headers is None:
+        return
+    c = rls.actual()
+    if c.modo != "cerrado" and "aq_modo" not in headers:
+        headers.update(c.cabeceras())
+
+
+def contexto_de_tarea(tarea: Task) -> rls.Contexto:
+    """
+    Contexto en que corre una tarea: el que viajó en sus cabeceras; si no trae, el
+    modo sistema para las tareas del *beat* (recorren todas las organizaciones) y,
+    para las demás, el del proceso (cerrado en los workers: falla cerrado).
+    """
+    peticion = tarea.request
+    cabeceras = {k: getattr(peticion, k, None) for k in ("aq_modo", "aq_organizacion_id", "aq_usuario_id")}
+    if not cabeceras["aq_modo"] and isinstance(getattr(peticion, "headers", None), dict):
+        cabeceras = {k: peticion.headers.get(k) for k in cabeceras}
+    c = rls.desde_cabeceras(cabeceras)
+    if c is not None:
+        return c
+    from core.celery_app import TAREAS_SISTEMA
+
+    if tarea.name in TAREAS_SISTEMA:
+        return rls.SISTEMA
+    return rls.actual()
+
+
 class TareaRastreada(Task):
     """Base de todas las tareas: estado, intentos, idempotencia y error explícito."""
 
@@ -259,7 +298,11 @@ class TareaRastreada(Task):
         task_id = getattr(self.request, "id", None)
         if not task_id:  # llamada directa como función (tests): sin seguimiento
             return super().__call__(*args, **kwargs)
+        # F13: toda la tarea (también su seguimiento en tareas_async) en su organización
+        with rls.contexto(contexto_de_tarea(self)):
+            return self._ejecutar_rastreada(task_id, *args, **kwargs)
 
+    def _ejecutar_rastreada(self, task_id: str, *args, **kwargs):
         reintento = int(getattr(self.request, "retries", 0) or 0)
         ejecuciones = _contar_ejecucion(task_id, reintento)
 
@@ -308,7 +351,8 @@ class TareaRastreada(Task):
     def on_failure(self, exc, task_id, args, kwargs, einfo):
         # Fallos fuera de la ejecución (p. ej. TareaAbandonada) o si __call__
         # no pudo registrar el error.
-        _registrar(marcar_error, task_id, f"{type(exc).__name__}: {exc}")
+        with rls.contexto(contexto_de_tarea(self)):
+            _registrar(marcar_error, task_id, f"{type(exc).__name__}: {exc}")
 
 
 def _registrar(funcion, task_id: str, valor: Any) -> None:

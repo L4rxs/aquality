@@ -26,32 +26,32 @@ def ingerir(db: Session, lecturas: Sequence[dict[str, Any]]) -> dict[str, Any]:
     """
     Guarda en ``telemetria_raw`` las lecturas de nodos existentes y confirma.
 
-    Cada lectura trae ``municipio_id``, ``nodo_id``, ``timestamp`` (con zona),
+    Cada lectura trae ``red_id``, ``nodo_id``, ``timestamp`` (con zona),
     ``tipo_sensor``, ``valor`` y ``calidad_dato``.
     """
     if not lecturas:
         raise ErrorDeDominio(400, "Array de lecturas vacío")
 
-    pares = {(lec["municipio_id"], lec["nodo_id"]) for lec in lecturas}
+    pares = {(lec["red_id"], lec["nodo_id"]) for lec in lecturas}
     existentes: set[tuple[int, str]] = set()
     for mun_id in {m for m, _ in pares}:
         ids = [n for m, n in pares if m == mun_id]
         filas = db.execute(
-            text("SELECT id FROM nodos WHERE municipio_id = :m AND id = ANY(:ids)"), {"m": mun_id, "ids": ids}
+            text("SELECT id FROM nodos WHERE red_id = :m AND id = ANY(:ids)"), {"m": mun_id, "ids": ids}
         ).all()
         existentes.update((mun_id, r[0]) for r in filas)
 
     errores: list[dict[str, Any]] = []
     validas: list[dict[str, Any]] = []
     for i, lec in enumerate(lecturas):
-        if (lec["municipio_id"], lec["nodo_id"]) in existentes:
+        if (lec["red_id"], lec["nodo_id"]) in existentes:
             validas.append(lec)
         else:
             errores.append(
                 {
                     "indice": i,
                     "nodo_id": lec["nodo_id"],
-                    "municipio_id": lec["municipio_id"],
+                    "red_id": lec["red_id"],
                     "error": "nodo_inexistente",
                 }
             )
@@ -59,12 +59,12 @@ def ingerir(db: Session, lecturas: Sequence[dict[str, Any]]) -> dict[str, Any]:
     if validas:
         db.execute(
             text("""
-            INSERT INTO telemetria_raw (municipio_id, nodo_id, timestamp, tipo_sensor, valor, calidad_dato)
+            INSERT INTO telemetria_raw (red_id, nodo_id, timestamp, tipo_sensor, valor, calidad_dato)
             VALUES (:m, :n, :t, :tipo, :v, :c)
         """),
             [
                 {
-                    "m": lec["municipio_id"],
+                    "m": lec["red_id"],
                     "n": lec["nodo_id"],
                     "t": lec["timestamp"].astimezone(UTC),
                     "tipo": lec["tipo_sensor"],
@@ -84,7 +84,7 @@ def ingerir(db: Session, lecturas: Sequence[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def fusion(db: Session, nodo_id: str, municipio_id: int) -> dict[str, Any]:
+def fusion(db: Session, nodo_id: str, red_id: int) -> dict[str, Any]:
     """
     Últimas 24 ventanas de presión medida contra la simulada en la hora que las contiene.
 
@@ -101,13 +101,13 @@ def fusion(db: Session, nodo_id: str, municipio_id: int) -> dict[str, Any]:
         FROM telemetria_promedios p
         LEFT JOIN resultados_simulacion r
             ON r.nodo_id = p.nodo_id
-           AND r.municipio_id = p.municipio_id
+           AND r.red_id = p.red_id
            AND r.timestamp = date_bin('1 hour', p.ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00:00+00')
-        WHERE p.nodo_id = :n AND p.municipio_id = :m AND p.tipo_sensor = 'presion'
+        WHERE p.nodo_id = :n AND p.red_id = :m AND p.tipo_sensor = 'presion'
         ORDER BY p.ventana_fin DESC
         LIMIT 24
     """),
-        {"n": nodo_id, "m": municipio_id},
+        {"n": nodo_id, "m": red_id},
     ).all()
     return {
         "datos": [

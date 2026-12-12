@@ -10,7 +10,7 @@ F6: pantalla de calibración y pendientes que el plan le asignó.
   transversal de F2).
 - Bloqueos de login: un login correcto descuenta un fallo de su IP; un admin
   ve y levanta bloqueos desde la interfaz, registrado en bitacora_accesos.
-- Umbrales de validación de campo (2 y 5 mca del frontend) en audit_rules.
+- Umbrales de validación de campo (2 y 5 mca del frontend) en auditoria_reglas.
 
 Los `red_activa.inp` reales no se escriben: la fixture de sesión de conftest
 comprueba su hash.
@@ -61,7 +61,7 @@ def _usuario(username, rol, clave="ClaveF6Pruebas!2026"):
 
 @pytest.fixture
 def red_cerete(db):
-    rid = db.execute(text("SELECT id FROM municipios WHERE codigo = 'cerete'")).scalar()
+    rid = db.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar()
     if rid is None:
         pytest.skip("la base de pruebas no tiene la red cerete")
     return rid
@@ -70,7 +70,7 @@ def red_cerete(db):
 @pytest.fixture
 def subir(client, admin_token, calibracion_aislada, db, monkeypatch, red_cerete):
     """Sube el CSV por red_id (como la pantalla); el pipeline corre aquí, sobre la copia."""
-    monkeypatch.setattr(cal, "_obtener_mediciones_presion", lambda db, municipio_id, dias=30: {})
+    monkeypatch.setattr(cal, "_obtener_mediciones_presion", lambda db, red_id, dias=30: {})
     creadas = []
 
     def _subir():
@@ -80,7 +80,7 @@ def subir(client, admin_token, calibracion_aislada, db, monkeypatch, red_cerete)
             headers=_auth(admin_token),
         )
         assert res.status_code == 202, res.text
-        assert res.json()["municipio"] == "cerete" and res.json()["task_id"]
+        assert res.json()["red"] == "cerete" and res.json()["task_id"]
         r = calibracion_aislada.ejecuciones[-1]
         creadas.append(r["calibracion_id"])
         return r
@@ -363,7 +363,7 @@ class TestUmbralesValidacionEnAuditRules:
     def test_endpoint_entrega_los_umbrales_de_validacion(self, client, admin_token, red_cerete, db):
         reglas = dict(
             db.execute(
-                text("""SELECT codigo, valor_max FROM audit_rules
+                text("""SELECT codigo, valor_max FROM auditoria_reglas
                                          WHERE codigo LIKE 'VALIDACION_DELTA_%'""")
             ).fetchall()
         )
@@ -377,13 +377,13 @@ class TestUmbralesValidacionEnAuditRules:
         """Dentro de una transacción que se deshace: no deja filas ni reglas cambiadas."""
         from api.services.campo import metricas
 
-        db.execute(text("DELETE FROM mediciones_campo WHERE municipio_id = :m"), {"m": red_cerete})
+        db.execute(text("DELETE FROM mediciones_campo WHERE red_id = :m"), {"m": red_cerete})
         db.execute(
-            text("""INSERT INTO mediciones_campo (municipio_id, nodo_id, fecha_hora, presion_mca,
+            text("""INSERT INTO mediciones_campo (red_id, nodo_id, fecha_hora, presion_mca,
                                                         tipo_captura, instrumento_codigo, delta_mca)
                            SELECT :m, n.id, NOW() - make_interval(mins => (v.d * 10)::int), 20,
                                   'manometro_puntual', 'PRUEBA-F6', v.d
-                           FROM (SELECT id FROM nodos WHERE municipio_id = :m ORDER BY id LIMIT 1) n,
+                           FROM (SELECT id FROM nodos WHERE red_id = :m ORDER BY id LIMIT 1) n,
                                 (VALUES (1.0), (3.0), (6.0)) AS v(d)"""),
             {"m": red_cerete},
         )
@@ -393,9 +393,9 @@ class TestUmbralesValidacionEnAuditRules:
             assert m["umbrales_validacion"]["advertencia"]["valor"] == 2.0
             assert m["pct_dentro_advertencia"] == pytest.approx(33.3)  # |1|
             assert m["pct_dentro_alarma"] == pytest.approx(66.7)  # |1|, |3|
-            db.execute(text("UPDATE audit_rules SET valor_max = 4 WHERE codigo = 'VALIDACION_DELTA_ADVERTENCIA'"))
+            db.execute(text("UPDATE auditoria_reglas SET valor_max = 4 WHERE codigo = 'VALIDACION_DELTA_ADVERTENCIA'"))
             assert metricas(db, red_cerete)["pct_dentro_advertencia"] == pytest.approx(66.7)
-            db.execute(text("UPDATE audit_rules SET valor_max = NULL WHERE codigo = 'VALIDACION_DELTA_ALARMA'"))
+            db.execute(text("UPDATE auditoria_reglas SET valor_max = NULL WHERE codigo = 'VALIDACION_DELTA_ALARMA'"))
             assert metricas(db, red_cerete)["pct_dentro_alarma"] is None  # sin valor: "Sin datos"
         finally:
             db.rollback()
@@ -412,8 +412,12 @@ class TestUmbralesValidacionEnAuditRules:
 class TestPantalla:
     def test_vista_y_enlace_en_la_barra(self):
         assert (FRONT / "app" / "(platform)" / "calibracion" / "page.tsx").exists()
-        tb = (FRONT / "components" / "layout" / "TopBar.tsx").read_text(encoding="utf-8")
-        assert '"/calibracion"' in tb and "Calibración" in tb
+        # F24b: los módulos viven en el catálogo del lanzador, que la barra superior usa
+        capa = FRONT / "components" / "layout"
+        tb = (capa / "TopBar.tsx").read_text(encoding="utf-8")
+        assert "gruposPorRol" in tb and "<LanzadorModulos" in tb
+        catalogo = (capa / "modulos.ts").read_text(encoding="utf-8")
+        assert '{ path: "/calibracion", name: "Calibración"' in catalogo
 
     def test_guion_paso_4_sin_docs(self):
         g = (RAIZ / "docs" / "piloto" / "GUION_DEMO_MINVIVIENDA.md").read_text(encoding="utf-8")

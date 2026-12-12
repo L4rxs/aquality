@@ -37,7 +37,7 @@ _SERIES_SQL = text("""
            date_bin('1 hour', ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00:00+00') AS hora,
            AVG(valor_prom) AS valor
       FROM telemetria_promedios
-     WHERE municipio_id = :red
+     WHERE red_id = :red
        AND tipo_sensor = :tipo
        AND valor_prom IS NOT NULL
        AND ventana_inicio > NOW() - make_interval(days => :dias)
@@ -50,7 +50,7 @@ _CONTEO_SQL = text("""
            COUNT(DISTINCT date_bin('1 hour', ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00:00+00')) AS horas,
            MIN(ventana_inicio) AS desde, MAX(ventana_fin) AS hasta
       FROM telemetria_promedios
-     WHERE municipio_id = :red
+     WHERE red_id = :red
        AND tipo_sensor = :tipo
        AND valor_prom IS NOT NULL
        AND ventana_inicio > NOW() - make_interval(days => :dias)

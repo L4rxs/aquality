@@ -25,7 +25,7 @@ resultado incompleto sin avisar. Aquí:
    cierre es `None` (con demanda fija, EPANET devuelve en esos nodos valores
    sin sentido físico, del orden de -10⁶ mca, que no se muestran).
 
-La presión mínima normativa viene de `audit_rules` (Art. 61, según la
+La presión mínima normativa viene de `auditoria_reglas` (Art. 61, según la
 población de la red), leída por `ServicioNormativo` (F5); no hay umbrales de presión fijos en este módulo. La
 única constante es la tolerancia numérica para decir que la presión "cambió".
 
@@ -40,7 +40,7 @@ el resultado decía "0 sin servicio, 0 bajo el mínimo" porque ya estaban bajo
   que ya estaba en ≤ 0 mca sin el cierre y no empeora (no es atribuible).
 - `bajo_minimo`: cumplía la mínima y con el cierre queda por debajo.
 - `empeora_bajo_minimo`: ya estaba bajo la mínima antes del cierre y empeora
-  más que el umbral de caída de `audit_rules` (`CAIDA_CRITICA_OPERACION`). Se
+  más que el umbral de caída de `auditoria_reglas` (`CAIDA_CRITICA_OPERACION`). Se
   muestra como afectado ("ya bajo la mínima antes del cierre; empeora X mca").
   Sin esa regla, cualquier caída por encima de la tolerancia numérica cuenta
   como empeoramiento (no se supone un umbral) y el resultado lo dice.
@@ -66,8 +66,12 @@ logger = logging.getLogger(__name__)
 # el PC del usuario; sin calidad, en 24 h y con la simulación base reutilizada
 # por versión del modelo, queda en pocos segundos (medición en el plan).
 HORAS_ANALISIS = 24
-# Caché de la simulación base: un .npz por huella del modelo (sin pickle)
-DIR_CACHE_BASE = os.getenv("AQ_CACHE_CIERRE", os.path.join(tempfile.gettempdir(), "aquality_cierre_base"))
+# Caché de la simulación base: un .npz por huella del modelo (sin pickle). F27b (D-F11-3): por
+# defecto junto a la caché de objetos del almacén (ALMACEN_CACHE_DIR), la misma carpeta donde el
+# worker ya guarda la copia local del modelo activo.
+DIR_CACHE_BASE = os.getenv("AQ_CACHE_CIERRE") or os.path.join(
+    os.getenv("ALMACEN_CACHE_DIR") or os.path.join(tempfile.gettempdir(), "aquality_objetos"), "cierre_base"
+)
 VERSION_CACHE = "1"
 
 # Diferencia que se considera ruido numérico entre dos simulaciones (mca).
@@ -240,7 +244,7 @@ def clasificar_nodo(
     Estado de un nodo de consumo con servicio por topología (función pura).
 
     ``pb``/``pc``: presión mínima base y con el cierre (mca); ``d``: peor Δ
-    (negativo si baja); ``caida_umbral``: caída positiva de `audit_rules`
+    (negativo si baja); ``caida_umbral``: caída positiva de `auditoria_reglas`
     (`CAIDA_CRITICA_OPERACION`) o None. Devuelve ``(estado, motivo)``.
     """
     empeora = d is not None and d <= -TOLERANCIA_MCA
@@ -276,8 +280,34 @@ def preparar_para_presiones(wn: Any) -> dict[str, Any]:
     return cambios
 
 
+# F24d (D-M2b-6): la caché vive en un volumen (AQ_CACHE_CIERRE) y sobrevive a las
+# actualizaciones; por eso la huella incluye la versión de WNTR (y de su EPANET): con otro
+# motor se vuelve a simular. Se conservan las más recientes.
+MAX_CACHE_BASE = int(os.getenv("AQ_CACHE_CIERRE_MAX", "24"))
+
+
+def _version_motor() -> str:
+    import wntr
+
+    return f"wntr-{wntr.__version__}"
+
+
+def _podar_cache(directorio: str, conservar: int = MAX_CACHE_BASE) -> None:
+    """Deja solo las ``conservar`` simulaciones base más recientes (modelos anteriores)."""
+    try:
+        archivos = sorted(
+            (os.path.join(directorio, f) for f in os.listdir(directorio) if f.endswith(".npz") and ".tmp." not in f),
+            key=os.path.getmtime,
+            reverse=True,
+        )
+        for viejo in archivos[conservar:]:
+            os.remove(viejo)
+    except OSError:
+        logger.warning("No se pudo podar la caché de la simulación base en %s", directorio, exc_info=True)
+
+
 def _huella_modelo(inp_path: str) -> str:
-    h = hashlib.sha256(VERSION_CACHE.encode())
+    h = hashlib.sha256(f"{VERSION_CACHE}|{_version_motor()}".encode())
     with open(inp_path, "rb") as f:
         for bloque in iter(lambda: f.read(1 << 20), b""):
             h.update(bloque)
@@ -299,6 +329,7 @@ def presiones_base(wn_base: Any, inp_path: str, dir_trabajo: str) -> tuple[Any, 
     ruta = os.path.join(DIR_CACHE_BASE, f"{_huella_modelo(inp_path)}.npz")
     if os.path.exists(ruta):
         try:
+            os.utime(ruta)  # la más usada no se poda
             with np.load(ruta, allow_pickle=False) as z:
                 return pd.DataFrame(z["valores"], index=z["tiempos"], columns=z["nodos"].astype(str)), True
         except Exception:
@@ -314,6 +345,7 @@ def presiones_base(wn_base: Any, inp_path: str, dir_trabajo: str) -> tuple[Any, 
             nodos=np.asarray([str(c) for c in p.columns]),
         )
         os.replace(temporal, ruta)
+        _podar_cache(DIR_CACHE_BASE)
     except OSError:
         logger.warning("No se pudo guardar la caché de la simulación base en %s", DIR_CACHE_BASE, exc_info=True)
     return p, False
@@ -326,11 +358,13 @@ def analizar_cierre(
     Simula la red base y la red con el cierre, y clasifica cada nodo.
 
     ``inp_path`` es una copia del modelo activo (nunca el ``red_activa.inp``:
-    no se escribe en él). ``presion_minima`` es la de `audit_rules` o None si
+    no se escribe en él). ``presion_minima`` es la de `auditoria_reglas` o None si
     la red no tiene población para elegir la regla. ``caida_umbral`` es la
     caída de `CAIDA_CRITICA_OPERACION` (mca, positiva) o None si la regla no
     tiene valor.
     """
+    import time
+
     import numpy as np
     import wntr
     from wntr.network import WaterNetworkModel
@@ -338,6 +372,9 @@ def analizar_cierre(
 
     from api.tasks.scenarios import _aplicar_modificacion
 
+    # F27b (D-F11-3): desglose de tiempos en el resultado y en el log, para saber dónde se va el tiempo
+    tiempos: dict[str, float] = {}
+    t_inicio = time.perf_counter()
     wn_base = WaterNetworkModel(inp_path)
     aislamiento = buscar_aislamiento(wn_base, tuberia_id)
     ajustes = preparar_para_presiones(wn_base)
@@ -349,8 +386,7 @@ def analizar_cierre(
         _aplicar_modificacion(wn_cierre, tipo, elem["id"], {})
     ids_cerrados = [e["id"] for e in aislamiento["elementos_cerrados"]]
     sin_fuente = nodos_sin_fuente(wn_cierre, ids_cerrados)
-
-    import time
+    tiempos["lectura_y_aislamiento"] = round(time.perf_counter() - t_inicio, 2)
 
     t0 = time.perf_counter()
     p_base, base_reutilizada = presiones_base(wn_base, inp_path, dir_trabajo)
@@ -441,6 +477,12 @@ def analizar_cierre(
             "base_reutilizada": base_reutilizada,
             "segundos_base": round(t_base, 2),
             "segundos_cierre": round(t_cierre, 2),
+            "segundos": {
+                **tiempos,
+                "base": round(t_base, 2),
+                "cierre": round(t_cierre, 2),
+                "total_motor": round(time.perf_counter() - t_inicio, 2),
+            },
         },
         "nodos": nodos,
     }

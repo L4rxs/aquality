@@ -24,7 +24,7 @@ def _auth(token):
 def test_importador_guarda_bomba_como_pump(db):
     tipo = db.execute(
         text("""
-        SELECT t.tipo FROM tuberias t JOIN municipios m ON m.id = t.municipio_id
+        SELECT t.tipo FROM tuberias t JOIN redes m ON m.id = t.red_id
         WHERE m.codigo = 'cerete' AND t.id = 'BOMBA_PTAP'
     """)
     ).scalar()
@@ -32,10 +32,8 @@ def test_importador_guarda_bomba_como_pump(db):
 
 
 def test_tuberias_filtra_por_tipo_y_expone_estado_real(client, admin_token, db):
-    mid = db.execute(text("SELECT id FROM municipios WHERE codigo='cerete'")).scalar()
-    res = client.get(
-        "/api/v1/red/tuberias", params={"municipio_id": mid, "tipo": "valve,pump"}, headers=_auth(admin_token)
-    )
+    mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
+    res = client.get("/api/v1/red/tuberias", params={"red_id": mid, "tipo": "valve,pump"}, headers=_auth(admin_token))
     assert res.status_code == 200
     feats = res.json()["features"]
     assert feats, "Cereté tiene una bomba (BOMBA_PTAP)"
@@ -46,7 +44,7 @@ def test_tuberias_filtra_por_tipo_y_expone_estado_real(client, admin_token, db):
         p = f["properties"]
         real = str(wn.get_link(p["id"]).initial_status).lower()
         assert p["estado_inicial"] == ("closed" if real == "closed" else "open")
-        assert p["municipio_id"] == mid
+        assert p["red_id"] == mid
 
 
 def test_tuberias_tipo_invalido_400(client, admin_token):
@@ -66,16 +64,16 @@ def test_agregar_demanda_convierte_lps_a_m3s():
 def test_serie_nodo_devuelve_24h_reales(client, admin_token, db):
     from datetime import datetime, timedelta
 
-    from epanet.simulator import COL_TZ, calcular_ventana, simulate_municipio
+    from epanet.simulator import COL_TZ, calcular_ventana, simulate_red
 
     now = datetime(2026, 2, 10, 9, 15, tzinfo=COL_TZ)
     v = calcular_ventana(now, 24)
-    mid = db.execute(text("SELECT id FROM municipios WHERE codigo='cerete'")).scalar()
-    simulate_municipio("cerete", now=now)
+    mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
+    simulate_red("cerete", now=now)
     try:
         res = client.get(
             "/api/v1/red/nodos/BQ_BELLA_VISTA/serie",
-            params={"municipio_id": mid, "horas": 24},
+            params={"red_id": mid, "horas": 24},
             headers=_auth(admin_token),
         )
         assert res.status_code == 200
@@ -87,16 +85,14 @@ def test_serie_nodo_devuelve_24h_reales(client, admin_token, db):
         db.execute(
             text("""
             DELETE FROM resultados_simulacion
-            WHERE municipio_id = :m AND timestamp >= :a AND timestamp < :b
+            WHERE red_id = :m AND timestamp >= :a AND timestamp < :b
         """),
             {"m": mid, "a": v["base"], "b": v["base"] + timedelta(hours=24)},
         )
-        db.execute(
-            text("DELETE FROM simulaciones WHERE municipio_id = :m AND timestamp = :a"), {"m": mid, "a": v["base"]}
-        )
+        db.execute(text("DELETE FROM simulaciones WHERE red_id = :m AND timestamp = :a"), {"m": mid, "a": v["base"]})
         db.commit()
 
 
 def test_serie_nodo_inexistente_404(client, admin_token):
-    res = client.get("/api/v1/red/nodos/NO_EXISTE/serie", params={"municipio_id": 1}, headers=_auth(admin_token))
+    res = client.get("/api/v1/red/nodos/NO_EXISTE/serie", params={"red_id": 1}, headers=_auth(admin_token))
     assert res.status_code == 404

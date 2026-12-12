@@ -1,0 +1,71 @@
+[TITLE]
+Proyecto Z1
+
+[JUNCTIONS]
+;ID  Cota  Demanda  Patrón
+ ZP0  10  0  P1
+ ZP1  10  0.6  P1
+ ZP2  10  0.6  P1
+ ZP3  10  0.6  P1
+ ZP4  10  0.6  P1
+ ZP5  10  0.6  P1
+ ZP6  10  0.6  P1
+ ZP7  10  0  P1
+ ZF1  10  0  P1
+
+[RESERVOIRS]
+;ID  Carga
+
+[PIPES]
+;ID  Nudo1  Nudo2  Longitud  Diámetro  Rugosidad  PérdMenor  Estado
+ Z12  ZP1  ZP2  200  100  130  0  Open
+ Z23  ZP2  ZP3  200  100  130  0  Open
+ Z14  ZP1  ZP4  200  100  130  0  Open
+ Z25  ZP2  ZP5  200  100  130  0  Open
+ Z36  ZP3  ZP6  200  100  130  0  Open
+ Z45  ZP4  ZP5  200  100  130  0  Open
+ Z56  ZP5  ZP6  200  100  130  0  Open
+
+[VALVES]
+;ID  Nudo1  Nudo2  Diámetro  Tipo  Consigna  PérdMenor
+ VE1  ZP0  ZP1  150  TCV  0  0
+ VE2  ZP7  ZP3  150  TCV  0  0
+ VF1  ZP3  ZF1  100  TCV  0  0
+
+[STATUS]
+ VE2  Closed
+ VF1  Closed
+
+[TAGS]
+ NODE  ZP1  HIDRANTE
+ NODE  ZP2  HIDRANTE
+ NODE  ZP3  HIDRANTE
+ NODE  ZP4  HIDRANTE
+ NODE  ZP5  HIDRANTE
+ NODE  ZP6  HIDRANTE
+
+[PATTERNS]
+ P1  0.6 0.5 0.5 0.6 0.8 1.2 1.6 1.4 1.1 1.0 1.0 1.1 1.2 1.1 1.0 0.9 0.9 1.1 1.4 1.5 1.2 0.9 0.7 0.6
+
+[OPTIONS]
+ Units  LPS
+ Headloss  H-W
+
+[TIMES]
+ Duration  24:00
+ Hydraulic Timestep  1:00
+ Pattern Timestep  1:00
+
+[COORDINATES]
+;Nudo  X  Y
+ ZP0  4693450.00  2541074.00
+ ZP1  4693450.00  2541056.00
+ ZP2  4693650.00  2541056.00
+ ZP3  4693850.00  2541056.00
+ ZP4  4693450.00  2540856.00
+ ZP5  4693650.00  2540856.00
+ ZP6  4693850.00  2540856.00
+ ZP7  4693850.00  2541074.00
+ ZF1  4694050.00  2541056.00
+
+[END]

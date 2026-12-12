@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, FileDown, Loader2, Play, Plus, ScanSearch } from "lucide-react";
+import { ArrowLeft, FileDown, Play, Plus, ScanSearch } from "lucide-react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import { useRedes } from "@/hooks/useRedes";
 import {
@@ -29,6 +29,9 @@ import ErrorConReintento from "@/components/ErrorConReintento";
 import { ResumenAval } from "@/features/firma/AvalReglas";
 import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
 import { TIPO_FUENTE_TXT, useAuditoriaMapa, type Severidad } from "./store";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
+import { useUsuarioActual } from "@/hooks/useUsuarioActual";
+import { ExcepcionVista, FormularioExcepcion, ImpactoExistentesVista } from "./ImpactoExistentes";
 
 const campo =
   "h-11 w-full rounded-md border border-line-strong bg-surface-raised px-3 text-[15px] text-fg " +
@@ -168,7 +171,7 @@ function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void;
     const f = new FormData();
     f.append("tipo", tipo);
     if (crs) f.append("crs", crs);
-    if (tipo === "ampliacion" && redId) f.append("target_municipio_id", redId);
+    if (tipo === "ampliacion" && redId) f.append("red_objetivo_id", redId);
     f.append("file", archivo as File);
     return f;
   };
@@ -262,7 +265,7 @@ function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void;
       </div>
 
       <button type="button" className={botonSecundario} onClick={diagnosticar} disabled={diag.isPending}>
-        {diag.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ScanSearch className="h-4 w-4" aria-hidden />}
+        {diag.isPending ? <OcupadoEnLinea className="" /> : <ScanSearch className="h-4 w-4" aria-hidden />}
         Diagnosticar
       </button>
 
@@ -278,7 +281,12 @@ function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void;
           <DiagnosticoVista d={d.diagnostico} crs={d.crs} />
           {tipo === "ampliacion" && (
             <p className="text-[15px]">
-              {d.empalmes.length} posibles empalmes con la red existente (≤ 5 m). Se confirman después de crear el proyecto.
+              {d.empalmes.length} posibles empalmes con la red existente. Se confirman después de crear el proyecto.
+              {(d.demanda_existente?.length ?? 0) > 0 && (
+                <> Hay {d.demanda_existente?.length} nudos existentes con{" "}
+                  {fmtNum(d.demanda_existente?.reduce((a, x) => a + x.demanda_lps, 0) ?? 0, 2)} L/s de demanda dentro del área
+                  del proyecto: al confirmar los empalmes indique cuáles reemplaza el proyecto.</>
+              )}
             </p>
           )}
           {d.diagnostico.apto_para_auditoria && (
@@ -340,7 +348,7 @@ function NuevoProyecto({ onCreado, onVolver }: { onCreado: (id: number) => void;
                 </div>
               </div>
               <button type="button" className={botonPrimario} onClick={crearProyecto} disabled={crear.isPending}>
-                {crear.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                {crear.isPending && <OcupadoEnLinea className="" />}
                 Crear proyecto de auditoría
               </button>
               {crear.error != null && <Alerta>{mensajeError(crear.error)}</Alerta>}
@@ -364,6 +372,7 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
   const confirmar = useConfirmarEmpalmes(id);
   const { setRed, setHallazgos, severidadesVisibles, toggleSeveridad, setHallazgoActivo } = useAuditoriaMapa();
   const [seleccion, setSeleccion] = useState<string[] | null>(null);
+  const [seleccionDemanda, setSeleccionDemanda] = useState<string[] | null>(null);
   const [escenario, setEscenario] = useState<string>("");
   const [descarga, setDescarga] = useState<string | null>(null);
   const [errDescarga, setErrDescarga] = useState<string | null>(null);
@@ -388,6 +397,10 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
   }
 
   const confirmados = seleccion ?? p.empalmes.filter((e) => e.confirmado).map((e) => e.nodo_proyecto);
+  const demandaExistente = p.demanda_existente ?? [];
+  const reemplazada = seleccionDemanda ?? demandaExistente.filter((d) => d.confirmado).map((d) => d.nodo);
+  const totalReemplazado = demandaExistente.filter((d) => reemplazada.includes(d.nodo)).reduce((a, d) => a + d.demanda_lps, 0);
+  const demandaProyecto = Number(p.diagnostico?.resumen?.demanda_proyecto_lps ?? NaN);
   const corriendo = run?.estado === "pendiente" || run?.estado === "ejecutando" || ejecutar.isPending;
   const sinEmpalme = p.tipo === "ampliacion" && !p.empalmes.some((e) => e.confirmado);
   const r = resultado.data;
@@ -422,10 +435,33 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
               <span className="ml-auto metric-value text-fg-muted">{fmtNum(e.distancia_m, 2)} m</span>
             </label>
           ))}
+          {demandaExistente.length > 0 && (
+            <div className="flex flex-col gap-1" data-testid="demanda-existente">
+              <h4 className="font-bold">Demanda existente que atiende ahora el proyecto</h4>
+              <p className="text-[13px] text-fg-muted">
+                Nudos de la red existente con demanda dentro del área del proyecto. Marque los que el proyecto reemplaza:
+                su demanda no se contará dos veces en la auditoría (la red activa no cambia). Seleccionados:{" "}
+                {fmtNum(totalReemplazado, 2)} L/s
+                {Number.isFinite(demandaProyecto) ? ` · demanda del proyecto: ${fmtNum(demandaProyecto, 2)} L/s` : ""}.
+              </p>
+              {demandaExistente.map((d) => (
+                <label key={d.nodo} className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-surface-raised">
+                  <input type="checkbox" className="h-4 w-4" checked={reemplazada.includes(d.nodo)}
+                    onChange={() => setSeleccionDemanda(reemplazada.includes(d.nodo)
+                      ? reemplazada.filter((x) => x !== d.nodo) : [...reemplazada, d.nodo])} />
+                  <span className="font-mono">{d.nodo}</span>
+                  <span className="ml-auto metric-value text-fg-muted">{fmtNum(d.demanda_lps, 2)} L/s</span>
+                </label>
+              ))}
+            </div>
+          )}
           {p.empalmes.length > 0 && (
             <button type="button" className={botonSecundario} disabled={confirmar.isPending}
-              onClick={() => confirmar.mutate(confirmados, { onSuccess: () => setSeleccion(null) })}>
-              Confirmar empalmes seleccionados
+              onClick={() => confirmar.mutate(
+                { confirmados, ...(demandaExistente.length > 0 ? { demanda_reemplazada: reemplazada } : {}) },
+                { onSuccess: () => { setSeleccion(null); setSeleccionDemanda(null); } },
+              )}>
+              {demandaExistente.length > 0 ? "Confirmar empalmes y demanda reemplazada" : "Confirmar empalmes seleccionados"}
             </button>
           )}
           {confirmar.error != null && <Alerta>{describeApiError(confirmar.error)}</Alerta>}
@@ -433,7 +469,7 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
       )}
 
       <button type="button" className={botonPrimario} disabled={corriendo || sinEmpalme} onClick={() => ejecutar.mutate()}>
-        {corriendo ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
+        {corriendo ? <OcupadoEnLinea className="" /> : <Play className="h-4 w-4" aria-hidden />}
         {corriendo ? "Auditando en el motor hidráulico…" : run ? "Volver a auditar" : "Ejecutar auditoría normativa"}
       </button>
       {sinEmpalme && <p className="text-[13px] text-fg-muted">Confirme al menos un empalme para auditar la ampliación.</p>}
@@ -460,6 +496,14 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
             {Object.keys(r.resumen?.reglas_no_evaluadas ?? {}).length} reglas no evaluadas ·{" "}
             {r.resumen?.reglas_pendientes.length ?? 0} parámetros por confirmar
           </p>
+
+          {r.excepcion && <ExcepcionVista e={r.excepcion} />}
+          {r.veredicto === "RECHAZADO" && r.resumen?.excepcion_posible && r.firma?.estado === "pendiente_firma" && (
+            <FormularioExcepcion pid={id} run={r} />
+          )}
+          {r.escenarios?.empalme?.impacto_existentes && (
+            <ImpactoExistentesVista imp={r.escenarios.empalme.impacto_existentes} />
+          )}
 
           <table className="w-full text-left text-[13px]">
             <thead className="text-fg-muted">
@@ -547,8 +591,11 @@ function ProyectoVista({ id, onVolver }: { id: number; onVolver: () => void }) {
 
 // ─────────────────────────────── Reglas ───────────────────────────────────
 
-function FilaRegla({ r }: { r: Regla }) {
+function FilaRegla({ r, esAdmin }: { r: Regla; esAdmin: boolean }) {
   const actualizar = useActualizarRegla();
+  const [justificacion, setJustificacion] = useState("");
+  // F24c: un requisito normativo solo lo cambia el administrador, con su justificación (queda en la bitácora)
+  const bloqueada = r.tipo_fuente === "normativa" && !esAdmin;
   const [min, setMin] = useState(r.valor_min?.toString() ?? "");
   const [max, setMax] = useState(r.valor_max?.toString() ?? "");
   const [estado, setEstado] = useState(r.estado_confirmacion);
@@ -576,9 +623,9 @@ function FilaRegla({ r }: { r: Regla }) {
         )}
       </div>
       <div className="grid grid-cols-[1fr_1fr_1.4fr] gap-2">
-        <input aria-label={`${r.codigo} mínimo`} inputMode="decimal" className={`${campo} h-9 metric-value`} placeholder={`mín. ${r.unidad}`} value={min} onChange={(e) => setMin(e.target.value)} />
-        <input aria-label={`${r.codigo} máximo`} inputMode="decimal" className={`${campo} h-9 metric-value`} placeholder={`máx. ${r.unidad}`} value={max} onChange={(e) => setMax(e.target.value)} />
-        <select aria-label={`${r.codigo} estado`} className={`${campo} h-9 text-[13px]`} value={estado} onChange={(e) => setEstado(e.target.value as Regla["estado_confirmacion"])}>
+        <input aria-label={`${r.codigo} mínimo`} inputMode="decimal" className={`${campo} h-9 metric-value`} placeholder={`mín. ${r.unidad}`} disabled={bloqueada} value={min} onChange={(e) => setMin(e.target.value)} />
+        <input aria-label={`${r.codigo} máximo`} inputMode="decimal" className={`${campo} h-9 metric-value`} placeholder={`máx. ${r.unidad}`} disabled={bloqueada} value={max} onChange={(e) => setMax(e.target.value)} />
+        <select aria-label={`${r.codigo} estado`} disabled={bloqueada} className={`${campo} h-9 text-[13px]`} value={estado} onChange={(e) => setEstado(e.target.value as Regla["estado_confirmacion"])}>
           <option value="pendiente_revision_ingeniero">Pendiente</option>
           <option value="confirmado">Confirmado</option>
         </select>
@@ -596,9 +643,21 @@ function FilaRegla({ r }: { r: Regla }) {
       )}
       {r.tipo_fuente !== "normativa" && r.justificacion && <p className="text-[13px] text-fg-subtle">{r.justificacion}</p>}
       {r.nota && <p className="text-[13px] text-fg-subtle">{r.nota}</p>}
+      {bloqueada && (
+        <p className="text-[13px] text-fg-subtle">Requisito normativo: solo el administrador lo cambia, como versión nueva con su justificación.</p>
+      )}
+      {cambiado && r.tipo_fuente === "normativa" && (
+        <input aria-label={`${r.codigo} justificación del cambio`} className={`${campo} h-9 text-[13px]`}
+          placeholder="Justificación del cambio (artículo fuente, otra norma u otro país)" value={justificacion}
+          onChange={(e) => setJustificacion(e.target.value)} />
+      )}
       {cambiado && (
-        <button type="button" className={`${botonSecundario} h-9`} disabled={actualizar.isPending}
-          onClick={() => actualizar.mutate({ codigo: r.codigo, valor_min: num(min), valor_max: num(max), estado_confirmacion: estado })}>
+        <button type="button" className={`${botonSecundario} h-9`}
+          disabled={actualizar.isPending || (r.tipo_fuente === "normativa" && justificacion.trim().length < 10)}
+          onClick={() => actualizar.mutate({
+            codigo: r.codigo, valor_min: num(min), valor_max: num(max), estado_confirmacion: estado,
+            ...(r.tipo_fuente === "normativa" ? { justificacion_cambio: justificacion } : {}),
+          })}>
           Guardar
         </button>
       )}
@@ -609,6 +668,8 @@ function FilaRegla({ r }: { r: Regla }) {
 
 function ReglasPanel() {
   const { data, error, isLoading } = useReglasAuditoria();
+  const { data: usuario } = useUsuarioActual();
+  const esAdmin = usuario?.rol_nombre === "admin";
   if (isLoading) return <p className="text-fg-muted">Cargando reglas…</p>;
   if (error) return <Alerta>{describeApiError(error)}</Alerta>;
   return (
@@ -618,9 +679,10 @@ function ReglasPanel() {
         Solo una regla <strong>normativa</strong> (Res. 0330 de 2017, con su artículo) puede rechazar un proyecto; los
         criterios técnicos y operativos producen observaciones. Una regla sin valor no se evalúa. Mientras esté
         <strong> pendiente</strong>, sus incumplimientos solo advierten y no producen rechazo. Confirme los valores con el
-        ingeniero civil responsable contra el texto vigente. Solo los roles admin e ingeniero pueden guardar.
+        ingeniero civil responsable contra el texto vigente. El ingeniero ajusta los criterios técnicos; los requisitos
+        normativos solo los cambia el administrador, con su justificación, como versión nueva sin aval.
       </p>
-      <ul data-testid="lista-reglas">{(data ?? []).map((r) => <FilaRegla key={`${r.codigo}-${r.version}`} r={r} />)}</ul>
+      <ul data-testid="lista-reglas">{(data ?? []).map((r) => <FilaRegla key={`${r.codigo}-${r.version}`} r={r} esAdmin={esAdmin} />)}</ul>
     </div>
   );
 }

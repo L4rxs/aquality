@@ -1,7 +1,7 @@
 # Guía de respaldo y restauración — Aquality
 
-**Versión:** F11 (plan maestro post-piloto)
-**Última actualización:** 2026-12-05
+**Versión:** F27b (plan maestro post-piloto)
+**Última actualización:** 2026-12-06
 **Audiencia:** administradores del servidor
 **Scripts:** `scripts/respaldo.sh`, `scripts/restore.sh`, `scripts/prueba_restauracion.sh`
 
@@ -32,7 +32,7 @@ Un respaldo es **un solo archivo** `aquality_AAAAMMDDTHHMMSSZ.tar.age` (cifrado 
 | `ia_modelos` | Modelos de IA entrenados desde la base (perfil `ml`); se reentrenan. |
 | `celery_beat_data` | Estado del planificador; el *beat* lo recrea. |
 | `caddy_data`, `caddy_config` | Certificados; Caddy los vuelve a pedir a Let's Encrypt. |
-| `grafana_data`, `uptime_kuma_data` | Los tableros de Grafana se aprovisionan desde `grafana/provisioning`. Los monitores de Uptime Kuma se configuran a mano: anótelos o exporte su respaldo desde la interfaz de Uptime Kuma. |
+| `grafana12_data` (antes de F27b, `grafana_data`), `uptime_kuma_data` | Los tableros de Grafana se aprovisionan desde `grafana/provisioning`. Los monitores de Uptime Kuma se configuran a mano: anótelos o exporte su respaldo desde la interfaz de Uptime Kuma. |
 | `.env` | Tiene los secretos. Guárdelo en el gestor de contraseñas de la organización, **no** junto a los respaldos. |
 
 ### Consistencia
@@ -157,6 +157,10 @@ docker compose ls            # columna NAME: el proyecto que tiene los servicios
 
 Antes de pedir que se escriba RESTAURAR, `restore.sh` imprime el proyecto, los archivos de compose, la carpeta, los contenedores y los volúmenes que va a reemplazar. Si ese proyecto no tiene contenedores ni volúmenes pero hay otro proyecto con un servicio `api`, lo avisa y sugiere el `COMPOSE_PROJECT_NAME` correcto; con `--si` (sin pregunta) se detiene en ese caso, salvo `RESTAURAR_PROYECTO_VACIO=1` (restaurar a propósito en un proyecto nuevo). `respaldo.sh` imprime lo mismo antes de empezar.
 
+Desde F27b la vista previa de `restore.sh` separa lo que de verdad cambia: **Se REEMPLAZA** (la base `postgres18_data` y los volúmenes de archivos `epanet_modelos`, `epanet_calibrados`, `epanet_auditoria` y `reportes_pdf`), **Se vacía** (`valkey_data`: sesiones, bloqueos y colas), **Recibe objetos** (el almacén: se suben los del respaldo y no se borra nada bloqueado) y **No se tocan** (los demás volúmenes, como `grafana12_data`, `uptime_kuma_data` o los de Caddy). Antes listaba todos los volúmenes del proyecto como si se fueran a reemplazar.
+
+**Memoria (desde F27b).** La restauración corre `pg_restore`, importa el almacén a través del contenedor `api` (los objetos pasan por su memoria) y vuelve a levantar el `init`, la API y los workers. Si al empezar hay menos de **1,5 GB** de memoria disponible (`MemAvailable` de `/proc/meminfo`; se cambia con `RESTORE_MEMORIA_MIN_MB`), `restore.sh` lo avisa y sugiere detener antes lo que no hace falta (`docker compose stop grafana uptime-kuma worker-ml`) o cerrar otros programas. Es un margen prudente, no una medición; solo avisa y no detiene la restauración. En Docker Desktop con WSL, la memoria que cuenta es la que WSL le da a la máquina virtual (`.wslconfig`), no la del equipo.
+
 ```bash
 cd /opt/aquality
 export COMPOSE_FILE=docker-compose.prod.yml   # el de producción (es el valor por defecto)
@@ -263,7 +267,7 @@ BASE_URL=https://$DOMAIN HUMO_USUARIO=… HUMO_PASSWORD=… scripts/humo_producc
 - **Vuelta atrás:** volver al código anterior (`git checkout` de la versión previa) y `up -d`: el compose anterior monta otra vez `aquality_postgres_data`, intacto. Lo hecho después del respaldo del paso 1 solo está en la base 18.
 - **Borrar el volumen viejo** cuando la versión nueva lleve unos días en servicio y haya un respaldo nuevo probado: `docker volume rm aquality_postgres_data`.
 - **Valkey usa un volumen propio, `valkey_data`** (`aquality_valkey_data`; corregido en F27, paso 0A). Lo que esta guía decía en F26 ("Valkey 9 lee el volumen `redis_data`") solo valía para Redis 7.2: la imagen `redis:7-alpine` de las instalaciones anteriores resolvía a **Redis 7.4**, que escribe el RDB en formato 12, y Valkey 9 no arranca sobre él (`Can't handle RDB format version 12 … AOF loading aborted`, reproducido en el PC del usuario y aquí). En Redis no hay datos que conservar (sección 2: sesiones, contadores, resultados y colas; las tareas pendientes las cierra `restore.sh` en el paso 5), así que el compose ya no monta `redis_data` y no hace falta ningún paso a mano. Efecto: todos vuelven a iniciar sesión, como en cualquier restauración. No hay que rotar `SECRET_KEY`: una sesión que no está en Valkey ya no es válida. El volumen viejo se borra cuando ya no haga falta volver atrás: `docker volume rm aquality_redis_data`.
-- **Grafana 10 → 12 sobre el volumen anterior.** Grafana 12 se detenía con `data source with the same uid already exists`: el volumen de Grafana 10 guarda las fuentes de datos con sus nombres de antes de F10a (`PostgreSQL BlueMetrics`, `BlueMetrics PostgreSQL`, `BlueMetrics BI (Read-Only)`) y el aprovisionamiento nuevo trae otros nombres con el mismo `uid`. Desde F27 `grafana/provisioning/datasources/datasources.yaml` borra primero esas tres (`deleteDatasources`) y después crea las actuales: el aprovisionamiento es idempotente y no hay que borrar el volumen `grafana_data` (los tableros vienen del aprovisionamiento; los usuarios y preferencias que se hayan hecho en Grafana se conservan). Si se agregaron a mano otras fuentes con el mismo `uid`, bórrelas desde Grafana o con `docker volume rm aquality_grafana_data` (Grafana no se respalda: sección 1).
+- **Grafana 10 → 12: volumen propio `grafana12_data` (desde F27b, G1).** Grafana 12 migra sin vuelta atrás la base interna del volumen de Grafana 10, y con el aprovisionamiento anterior a F10a se detenía con `data source with the same uid already exists`. Desde F27b los dos compose montan un volumen nuevo, `grafana12_data`, como Valkey con `valkey_data`: seguir esta guía ya no toca `grafana_data`, que queda intacto para volver a una versión anterior. Grafana arranca vacío y carga del aprovisionamiento las fuentes de datos y los tableros; solo se pierden los usuarios y preferencias creados a mano dentro de Grafana (Grafana no se respalda: sección 1). `grafana/provisioning/datasources/datasources.yaml` sigue borrando primero las tres fuentes viejas (`deleteDatasources`), por si alguien monta el volumen anterior. Cuando la instalación nueva funcione y ya no piense volver atrás: `docker volume rm <proyecto>_grafana_data`. Si venía usando un *override* propio con `grafana12_data` (verificación de F11 en el PC), ya no lo necesita: es el mismo volumen.
 - Los respaldos hechos con PostgreSQL 15 se restauran en 18 sin pasos extra: `pg_dump` y `pg_restore` corren dentro del contenedor `postgres` (el `pg_restore` de 18 lee los volcados de 15). Un respaldo hecho con 18 **no** se restaura en una instalación anterior a F26.
 
 En la nube (sección 1.2 del plan) la base es un servicio gestionado con PostgreSQL 18 + PostGIS 3.6 (Amazon RDS o Azure Flexible Server); la migración desde un servidor propio es la misma: respaldo → restauración contra la base gestionada.
@@ -296,9 +300,47 @@ Desde F11 (revisión `0012_repositorio_modelos`, [ADR 0015](../adr/0015-almacen-
 - **Documentos firmados con bloqueo de objeto** (S3 Object Lock en modo COMPLIANCE, política bloqueada en Azure): nadie puede borrarlos ni reemplazarlos antes de que venza la retención (`ALMACEN_RETENCION_DIAS`, 3 650 días por defecto), **ni siquiera una restauración**. Al restaurar, un firmado que ya está en el almacén con el mismo contenido se deja como está; si estuviera bloqueado con **otro** contenido, `restore.sh` lo informa como conflicto y no lo reemplaza (no debería pasar: la clave lleva la huella de la firma). Lo que la restauración no puede borrar tampoco lo vuelve a "aparecer": los objetos posteriores al respaldo quedan en el almacén sin fila que los mencione.
 - **Retención:** fije `ALMACEN_RETENCION_DIAS` según lo que la entidad deba conservar por norma antes de subir el primer firmado; acortarla después no se puede (COMPLIANCE) y alargarla solo vale para los firmados nuevos. Un servidor de pruebas debe usar una retención corta.
 - **Credenciales:** `ALMACEN_S3_ACCESS_KEY`/`ALMACEN_S3_SECRET_KEY` van en el `.env` (con los demás secretos, fuera de los respaldos). Sin ellas el servicio `almacen` no arranca, para no quedar abierto sin autenticación.
-- **Actualizar una instalación de F27 a F11:** respaldo → código F11 → agregar `ALMACEN_S3_ACCESS_KEY` y `ALMACEN_S3_SECRET_KEY` al `.env` → `up -d`. El `init` aplica la 0012, crea el bucket con bloqueo de objetos y sube los volúmenes anteriores con la misma ruta relativa (`legado/modelos/…`, `auditoria/…`, `reportes/…`, `calibrados/…`); los `red_activa.inp` quedan como la **versión 1** de cada red con el mismo SHA-256, los PDF ya emitidos siguen verificando por su SHA-256 y los firmados quedan bloqueados. En los logs del `init`: "Bucket aquality creado con bloqueo de objetos", "Modelo de la red cerete: versión 1 (migracion, a9635766ca61…) activa" y "Almacén s3:…: 4 modelos adoptados; archivos {…, 'conflictos': 0}". La migración es idempotente: los arranques siguientes dicen `ya_estaban`.
+- **Actualizar una instalación de F27 a F11:** respaldo → código F11 → agregar `ALMACEN_S3_ACCESS_KEY` y `ALMACEN_S3_SECRET_KEY` al `.env` → `up -d`. El `init` aplica la 0012, crea el bucket con bloqueo de objetos y sube los volúmenes anteriores con la misma ruta relativa (`legado/modelos/…`, `auditoria/…`, `reportes/…`, `calibrados/…`); los `red_activa.inp` quedan como la **versión 1** de cada red con el mismo SHA-256, los PDF ya emitidos siguen verificando por su SHA-256 y los firmados quedan bloqueados. En los logs del `init`: "Bucket aquality creado con bloqueo de objetos", "Modelo de la red cerete: versión 1 (migracion, a9635766ca61…) activa" y "Almacén s3:…: 4 modelos adoptados; archivos {…, 'conflictos': 0}". La migración es idempotente; en los arranques siguientes, ver el punto siguiente.
+- **Arranques siguientes (desde F27b):** el `init` corre en cada `up -d` (los demás servicios esperan a que termine), pero ya no vuelve a leer todos los archivos de los volúmenes: al terminar la subida deja en el almacén la marca `sistema/migracion-volumenes.json` con la huella del listado de los volúmenes (ruta, tamaño y fecha de cada archivo) y de los firmados. Si en el arranque siguiente la huella es la misma, el log dice `archivos {'omitido': 'sin cambios en los volúmenes desde el arranque anterior'}` y sigue. Un respaldo anterior a F11 restaurado, un archivo nuevo en un volumen o un almacén vacío cambian la huella (o no tienen la marca) y la subida vuelve a correr. Para forzarla: `INIT_FORZAR_MIGRACION=1` en el `.env` durante un arranque. Las migraciones de Alembic (`upgrade head`, sin trabajo si ya está al día), las particiones y la adopción de modelos sin versión siguen corriendo siempre: son rápidas e idempotentes.
+- **Saltar de F8 (o cualquier versión anterior a F27) directamente a F11:** se puede; el `init` aplica en orden todas las revisiones de Alembic que falten (0005 → … → 0012 y siguientes) y después sube los volúmenes al almacén. Hay que reunir los pasos de cada fase intermedia que no son de la base: **(1)** respaldo con la versión vieja todavía arriba; **(2)** si la instalación es anterior a F10a, `scripts/compat_nombres.sh --aplicar` (5.5); **(3)** si es anterior a F26, el cambio a PostgreSQL 18 y Valkey (5.6: la base nueva arranca vacía y se restaura el respaldo del paso 1); **(4)** las variables nuevas del `.env` (`ALMACEN_S3_ACCESS_KEY`/`ALMACEN_S3_SECRET_KEY` de F11 y las de F27 si las usa, comparando con `.env.example`); **(5)** construir y levantar **con el mismo nombre de proyecto** en los dos comandos:
+
+  ```bash
+  cd /opt/aquality
+  docker compose ls                          # el NAME del despliegue actual (p. ej. aquality)
+  export COMPOSE_PROJECT_NAME=aquality       # el mismo en build, up -d, respaldo y restauración
+  docker compose -f docker-compose.prod.yml build
+  docker compose -f docker-compose.prod.yml up -d
+  docker compose -f docker-compose.prod.yml logs init   # revisiones aplicadas y "Almacén …: N modelos adoptados"
+  ```
+
+  Si `build` y `up -d` usan nombres distintos (uno con `-p`, el otro con el `name:` del compose, o un `COMPOSE_PROJECT_NAME` que solo estaba en una terminal), `up -d` levanta un proyecto **nuevo con volúmenes vacíos** junto al viejo: la plataforma arranca "limpia" y los datos siguen en los volúmenes del otro proyecto. Si pasa, `docker compose -p <nuevo> down` (sin `-v`) y repita con el nombre correcto. **(6)** humo (`scripts/humo_produccion.sh`) y `revisar-almacen` (abajo).
+- **Revisar el almacén (desde F27b).** Para ver qué tiene y si está completo, sin cambiar nada:
+
+  ```bash
+  docker compose -f docker-compose.prod.yml exec api python -m scripts.respaldo revisar-almacen
+  ```
+
+  Imprime el almacén en uso (`s3:…`, `azure:…` o `local:…`), cuántos objetos hay por prefijo (`modelos`, `auditoria`, `reportes`, `calibrados`, `legado`, `sistema`) con su tamaño y cuántos están bloqueados, y comprueba lo que la base promete: que cada versión de modelo esté en `modelos/<sha256>.inp` con ese SHA-256 y que cada PDF firmado exista con su SHA-256 y **bloqueado**. Termina con `"ok": true` o lista cada problema (y sale con código 1). `indice-almacen` da el SHA-256 de cada objeto. En SeaweedFS también se puede mirar desde el host con cualquier cliente S3 (`aws s3 ls --endpoint-url http://localhost:8333 s3://aquality --recursive` con las credenciales `ALMACEN_S3_*`, si publica el puerto en un *override*); el compose no publica el puerto por defecto. Los objetos sin fila que los mencione (posteriores a un respaldo restaurado) no son un error; su conciliación queda para F20.
 - **Respaldo anterior a F11:** se restaura con `restore.sh` en una instalación F11: repone los volúmenes anteriores (por el contenedor `init`, porque la API los monta en solo lectura) y el `init` los sube al almacén igual que en la actualización.
 - Un respaldo hecho con F11 **no** se restaura en una instalación anterior (revisión de Alembic desconocida).
+
+### 5.10 Organizaciones y Row-Level Security (desde F13)
+
+Desde F13 (revisiones `0015_renombre_red` y `0016_organizaciones_rls`, [ADR 0016](../adr/0016-organizaciones-y-rls.md)) las tablas se llaman `redes`, `red_id` y `auditoria_*`, y cada fila pertenece a una organización. La API y los workers consultan con el rol de PostgreSQL **`aquality_rls`**, que solo ve la organización del usuario. El procedimiento de respaldo **no cambia**: `pg_dump` lleva las tablas, las políticas y la tabla `organizaciones`.
+
+- **El rol es del servidor, no de la base.** `pg_dump` no lo incluye y `pg_restore` no lo crea. Las políticas del respaldo nombran `aquality_rls`, así que en un servidor nuevo `pg_restore` fallaría con `role "aquality_rls" does not exist`. **`restore.sh` lo crea antes de restaurar** (sin contraseña ni login, sin `BYPASSRLS`) y el `init` le vuelve a dar los permisos (`aq_otorgar_rls()`), porque la restauración se hace con `--no-privileges`. Si restaura a mano con `pg_restore`, cree el rol antes:
+
+  ```sql
+  CREATE ROLE aquality_rls NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  GRANT aquality_rls TO <usuario de la aplicación>;
+  ```
+
+  Después corra el `init` (o `python -m scripts.migraciones migrar`), que da los permisos. Sin ese paso la plataforma no ve ningún dato: falla cerrada.
+- **Actualizar una instalación de F27b a F13:** respaldo → código F13 → (opcional) `ORGANIZACION_INICIAL_NOMBRE` en el `.env` con el nombre del prestador → `up -d`. El `init` aplica 0014 → 0016: renombra (`municipios` → `redes`…), crea la organización 1 (`inicial`) y le asigna todo: redes, usuarios, documentos firmados, auditorías, reportes, tareas y la bitácora. Si dos redes tenían el mismo nombre visible (sin distinguir mayúsculas ni espacios), la segunda pasa a "Nombre (2)" y el log del `init` lo dice. Los documentos firmados conservan su SHA-256, su huella, su identificador visible y su verificación por QR. La variable `MUNICIPIOS` del `.env` se sigue leyendo como alias de `REDES`.
+- **Almacén:** los objetos anteriores a F13 se quedan con su clave (`modelos/…`, `auditoria/…`, `reportes/…`) y pertenecen a la organización inicial. Los nuevos van bajo `org/<id>/…`. `revisar-almacen` y el manifiesto los tratan igual.
+- **Respaldo anterior a F13** (F27b o antes) restaurado en una instalación F13: `restore.sh` repone la base y el `init` aplica 0015 y 0016 como en la actualización.
+- **Volver atrás:** las dos revisiones tienen `downgrade` que devuelve los nombres anteriores, los nombres de red originales y las columnas, sin perder filas (`alembic downgrade 0014_gestion_usuarios`). Antes de hacerlo, saque un respaldo. Una instalación con **más de una organización** pierde la separación al volver atrás.
+- **Grafana** lee la base con su propio usuario de solo lectura y ve todas las organizaciones: es del operador de la instalación, no de los clientes.
 
 ---
 
@@ -373,6 +415,13 @@ Probado en F11 con Docker real (imágenes de F27 y de F11 construidas localmente
 
 Limitaciones de ese entorno: el proxy no deja bajar la imagen de Martin (`ghcr.io`), así que Martin corrió como un sustituto que responde 404 y el humo se corrió sin los pasos de teselas (el CI los corre); por el límite de descargas de Docker Hub, Grafana y Uptime Kuma también fueron sustitutos (no se respaldan). La etapa de compilación de la imagen `api` usó `python:3.14-trixie` en lugar de instalar gcc con apt (el proxy bloquea `deb.debian.org`); la imagen final es la misma `python:3.14-slim`.
 
+Probado en F13, a nivel de base (sin el compose de producción: Martin sigue bloqueado aquí):
+- **respaldo anterior a F13:** `pg_dump -Fc` de una base de F27b con datos (4 redes, 77 nodos, 42 documentos firmados, 2 reportes), restaurado en un **servidor PostgreSQL 18 + PostGIS 3.6 nuevo** con los pasos de `restore.sh` (crear el rol y `pg_restore --no-owner --no-privileges --single-transaction`). Después, `python -m scripts.migraciones migrar` aplicó 0014 → 0016. Los 42 firmados quedaron idénticos columna a columna (mismo md5 de las filas, `organizacion_id` aparte), y los reportes igual (identificador visible y SHA-256). Todo quedó en la organización 1. Con el rol `aquality_rls` y la organización 1 se ven los 42 firmados y los 77 nodos; con la organización 2, nada;
+- **respaldo de F13** restaurado en otro servidor nuevo: **sin crear el rol, `pg_restore` falla** (`role "aquality_rls" does not exist`). Con el paso nuevo de `restore.sh` restaura, y el `init` vuelve a dar los permisos (45 políticas, los mismos 42 firmados visibles para la organización 1);
+- `tests/test_f13_organizaciones.py` actualiza una base de F27b con un reporte firmado de 0014 a head: mismo documento, misma verificación pública, nombres repetidos con sufijo y RLS por organización. Después, la vuelta atrás deja el documento y los nombres como estaban.
+
+**No se corrió en F13:** `restore.sh` completo con el compose de producción (el CI lo corre en el PR) ni la actualización de una instalación F27b real con Docker.
+
 **Pendiente:** PostgreSQL gestionado real (Amazon RDS, Azure Flexible Server) con las tablas particionadas; un bucket S3 real de AWS con Object Lock y Azure Blob con la política de inmutabilidad bloqueada (Azurite no la implementa: ADR 0015); un almacén de muchos GB (la exportación y la importación del almacén pasan por la memoria del contenedor `api`); un servidor nuevo con dominio real (sección 5.2); y el job de CI en GitHub, que solo corre en PR o en `main`.
 
 ---
@@ -381,6 +430,8 @@ Limitaciones de ese entorno: el proxy no deja bajar la imagen de Martin (`ghcr.i
 
 | Fecha | Versión | Cambios |
 |---|---|---|
+| 2026-12-06 | F13 | Sección 5.10: rol `aquality_rls` (lo crea `restore.sh` antes de `pg_restore`; el `init` le da los permisos), actualización desde F27b a la organización inicial (`ORGANIZACION_INICIAL_NOMBRE`), nombres de red repetidos, claves del almacén por organización y vuelta atrás. Restauración de un respaldo anterior a F13 y de uno de F13 en servidores nuevos probada a nivel de base (sección 8). |
+| 2026-12-06 | F27b | Grafana 12 en `grafana12_data` (5.6, G1). `restore.sh`: aviso de memoria (`RESTORE_MEMORIA_MIN_MB`) y vista previa que separa lo que se reemplaza, se vacía, recibe objetos o no se toca (5.1). Sección 5.9: arranques del `init` sin releer los volúmenes (`INIT_FORZAR_MIGRACION`), salto directo de F8 (o anterior) a F11 con el mismo `COMPOSE_PROJECT_NAME` en `build` y `up -d`, y `revisar-almacen`. |
 | 2026-12-05 | F11 | Almacén de objetos en el respaldo (`almacen.tar.gz` y `objetos` en el manifiesto) y sección 5.9: bloqueo de los firmados, retención, credenciales, actualización desde F27 y respaldos anteriores. Los números de dictamen y de reporte ya no se reutilizan tras restaurar (identificador visible, avance de secuencias y evento `restaurado_desde`). Actualización desde F27, dos workers sin volumen y restauraciones probadas con Docker (sección 8). |
 | 2026-12-05 | F27 | Sección 5.8: perfiles profesionales, documentos firmados y aval de reglas en el respaldo (datos personales cifrados), dictámenes anteriores sin documento firmable; actualización desde F8 con datos y restauración de un respaldo anterior a F27 probadas a nivel de base y archivos (sección 8). |
 | 2026-12-05 | F27 (paso 0A) | Sección 5.6 corregida: Valkey en un volumen nuevo (`valkey_data`), porque Valkey 9 no lee el volumen de Redis 7.4, y aprovisionamiento de Grafana idempotente (`deleteDatasources`) para Grafana 12 sobre el volumen de Grafana 10. Probado con volúmenes reales de las versiones anteriores. |

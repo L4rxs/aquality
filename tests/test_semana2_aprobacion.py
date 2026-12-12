@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import text
 
 import api.tasks.calibration as cal
+from api.core import rls
 from api.core.security import hash_password
 from tests.auth_util import token_para
 
@@ -39,12 +40,12 @@ def subir_calibracion(client, admin_token, calibracion_aislada, db, monkeypatch)
     'calibrado_solo_facturacion'. La validación con mediciones está cubierta
     en test_semana1_r2_calibracion.py.
     """
-    monkeypatch.setattr(cal, "_obtener_mediciones_presion", lambda db, municipio_id, dias=30: {})
+    monkeypatch.setattr(cal, "_obtener_mediciones_presion", lambda db, red_id, dias=30: {})
     creadas = []
 
     def _subir():
         res = client.post(
-            "/api/v1/calibracion/upload?municipio_codigo=cerete",
+            "/api/v1/calibracion/upload?red_codigo=cerete",
             files={"file": ("s2.csv", CSV.encode(), "text/csv")},
             headers=_auth(admin_token),
         )
@@ -86,7 +87,7 @@ class TestPipelineNoTocaActivo:
             {"i": r["calibracion_id"]},
         ).fetchone()
         assert fila[0] == "calibrado_solo_facturacion"
-        assert fila[1] == f"obj:calibrados/cerete/calibrado_{r['calibracion_id']}.inp"
+        assert fila[1] == f"obj:org/1/calibrados/cerete/calibrado_{r['calibracion_id']}.inp"
         assert fila[2] == cal.sha256_archivo(str(activo))
 
     def test_ajustar_rechaza_salida_igual_al_activo(self, calibracion_aislada):
@@ -123,7 +124,7 @@ class TestAprobacion:
         # F11: el modelo anterior es la versión padre en el repositorio de modelos
         from api.services import documentos
 
-        assert body["respaldo"].startswith("obj:modelos/")
+        assert body["respaldo"].startswith(("obj:modelos/", f"obj:org/{rls.organizacion_inicial()}/modelos/"))
         assert documentos.leer(body["respaldo"]) == original, "El respaldo no es el modelo anterior"
         assert body["modelo_version_anterior_id"] != body["modelo_version_id"]
 

@@ -44,4 +44,7 @@ USER appuser
 EXPOSE 8000
 ENV PYTHONPATH=/app/src
 ENV TORCH_CUDA=0
+# F24c (D-M2-2): caché de fuentes de Matplotlib en la imagen, no en cada contenedor
+ENV MPLCONFIGDIR=/app/.config/matplotlib
+RUN mkdir -p "$MPLCONFIGDIR" && python -c "import matplotlib.font_manager"
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-keep-alive", "75"]

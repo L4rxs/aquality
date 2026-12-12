@@ -6,8 +6,9 @@ import React, { useState } from "react";
 import { toast } from "sonner";
 import { describeApiError } from "@/lib/api/errors";
 import { fmtDateTime } from "@/lib/format";
-import { useAvalarReglas, useAvalReglas, type EstadoAval } from "@/hooks/useFirma";
-import { botonPrimario, campo, etiqueta } from "./estilos";
+import { useAvalarReglas, useAvalReglas, useRevocarAval, type EstadoAval } from "@/hooks/useFirma";
+import { useUsuarioActual } from "@/hooks/useUsuarioActual";
+import { botonPrimario, botonSecundario, campo, etiqueta } from "./estilos";
 
 /** Una línea con el estado del aval de la versión vigente (se usa también en el panel de reglas). */
 export function LineaAval({ estado }: { estado: EstadoAval }) {
@@ -36,10 +37,39 @@ export function ResumenAval() {
   );
 }
 
+type Historial = EstadoAval["historial"][number];
+
+/** Estado de un aval del historial: vigente, de otra versión, revocado o sin efecto (F27b). */
+export function textoHistorial(h: Historial): string {
+  if (h.revocado_en) return ` · revocado: ${h.motivo_revocacion ?? ""}`;
+  if (h.avala === false) return ` · ya no avala (${h.motivo_no_avala ?? "sin efecto"})`;
+  return h.vigente ? " · vigente" : " · versión anterior";
+}
+
+/** F27b: revocar un aval con motivo (quien lo dio o un admin). Los dictámenes firmados no cambian. */
+function RevocarAval({ h }: { h: Historial }) {
+  const revocar = useRevocarAval();
+  const [motivo, setMotivo] = useState("");
+  return (
+    <div className="flex flex-col gap-1 pt-1">
+      <label htmlFor={`motivo-revocacion-${h.id}`} className={etiqueta}>Motivo de la revocación del aval</label>
+      <input id={`motivo-revocacion-${h.id}`} className={campo} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+      {revocar.error != null && <p role="alert" className="text-[13px] font-bold text-status-alarm">■ {describeApiError(revocar.error)}</p>}
+      <button type="button" className={botonSecundario} disabled={motivo.trim().length < 5 || revocar.isPending}
+        onClick={() => revocar.mutate({ id: h.id, motivo }, {
+          onSuccess: () => { toast.success("Aval revocado. Los dictámenes nuevos dirán «reglas sin aval profesional»; los firmados no cambian."); setMotivo(""); },
+        })}>
+        Revocar aval
+      </button>
+    </div>
+  );
+}
+
 /** Aval de la versión vigente del conjunto de reglas (F27): perfil validado + declaración + contraseña. */
 export default function AvalReglas({ puedeAvalar }: { puedeAvalar: boolean }) {
   const { data, isLoading, error } = useAvalReglas();
   const avalar = useAvalarReglas();
+  const { data: usuario } = useUsuarioActual();
   const [acepta, setAcepta] = useState(false);
   const [password, setPassword] = useState("");
   const enviar = (e: React.FormEvent) => {
@@ -80,8 +110,9 @@ export default function AvalReglas({ puedeAvalar }: { puedeAvalar: boolean }) {
             {data.historial.length > 0 && (
               <ul className="flex flex-col gap-1 text-[13px] text-fg-muted">
                 {data.historial.map((h) => (
-                  <li key={h.id}>
-                    <span className="font-mono">{h.reglas_version}</span> · {h.nombre} ({h.matricula}) · {fmtDateTime(h.avalado_en)}{h.vigente ? " · vigente" : " · versión anterior"}
+                  <li key={h.id} data-testid={`aval-${h.id}`}>
+                    <span className="font-mono">{h.reglas_version}</span> · {h.nombre} ({h.matricula}) · {fmtDateTime(h.avalado_en)}{textoHistorial(h)}
+                    {!h.revocado_en && usuario && (usuario.rol_nombre === "admin" || usuario.id === h.ingeniero_id) && <RevocarAval h={h} />}
                   </li>
                 ))}
               </ul>

@@ -316,7 +316,7 @@ class TestEscala:
         vistos: list[str] = []
         cursor = None
         for _ in range(100):
-            params = {"municipio_id": 1, "limit": 500, **({"despues_de": cursor} if cursor else {})}
+            params = {"red_id": 1, "limit": 500, **({"despues_de": cursor} if cursor else {})}
             r = client.get("/api/v1/red/nodos", params=params, headers=h)
             assert r.status_code == 200, r.text
             d = r.json()
@@ -325,16 +325,16 @@ class TestEscala:
             if cursor is None:
                 break
         assert len(vistos) == len(set(vistos))
-        total = client.get("/api/v1/red/nodos", params={"municipio_id": 1, "limit": 10000}, headers=h).json()
+        total = client.get("/api/v1/red/nodos", params={"red_id": 1, "limit": 10000}, headers=h).json()
         assert total["count"] == len(vistos)
         assert total["count"] > 0
 
     def test_enlaces_paginados(self, client, admin_token):
         h = {"Authorization": f"Bearer {admin_token}"}
-        r = client.get("/api/v1/red/tuberias", params={"municipio_id": 1, "limit": 2}, headers=h).json()
+        r = client.get("/api/v1/red/tuberias", params={"red_id": 1, "limit": 2}, headers=h).json()
         assert r["count"] == 2 and r["siguiente"] == r["features"][-1]["properties"]["id"]
         r2 = client.get(
-            "/api/v1/red/tuberias", params={"municipio_id": 1, "limit": 2, "despues_de": r["siguiente"]}, headers=h
+            "/api/v1/red/tuberias", params={"red_id": 1, "limit": 2, "despues_de": r["siguiente"]}, headers=h
         ).json()
         assert not {f["properties"]["id"] for f in r2["features"]} & {f["properties"]["id"] for f in r["features"]}
 
@@ -369,9 +369,7 @@ def test_migracion_0003_marca_cereté_como_demostracion(db):
 
     filas = dict(
         db.execute(
-            text(
-                "SELECT codigo, es_demostracion FROM municipios WHERE codigo IN ('cerete', 'red_cerete_profesional_v9')"
-            )
+            text("SELECT codigo, es_demostracion FROM redes WHERE codigo IN ('cerete', 'red_cerete_profesional_v9')")
         ).all()
     )
     assert filas and all(filas.values())

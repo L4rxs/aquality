@@ -10,14 +10,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from sqlalchemy.orm import Session
 
 from api.core.bitacora import registrar
 from api.core.security import require_role
 from api.deps import get_db
+from api.schemas.red import RedBase, RedOut
 from api.schemas.redes import ConfirmarImportacion, EditarRed
-from api.services import redes_alta
+from api.services import redes, redes_alta
 
 router = APIRouter(prefix="/redes", tags=["Redes"])
 
@@ -116,3 +117,63 @@ def editar_red(
     red = redes_alta.editar_red(db, red_id, body)
     registrar("red_editada", request=request, usuario=current_user, detalle={"red_id": red_id, **body.model_dump()})
     return red
+
+
+# ─── Catálogo de redes (antes /api/v1/municipios, alias obsoleto en api.core.compat) ───
+# Van al final: `/{red_id:int}` no debe tapar las rutas fijas de arriba.
+
+ROLES_LECTURA = ["admin", "operador", "ingeniero", "gerencia"]
+
+
+@router.get("/", response_model=list[RedOut], summary="Redes activas de la organización")
+def listar_redes(
+    db: Session = Depends(get_db),
+    current_user: dict[str, Any] = Depends(require_role(ROLES_LECTURA)),
+) -> list[dict[str, Any]]:
+    """Redes activas visibles para el usuario (RLS: solo las de su organización)."""
+    return redes.listar_activos(db)
+
+
+@router.get("/{red_id:int}", response_model=RedOut, summary="Detalle de una red")
+def obtener_red(
+    red_id: int,
+    db: Session = Depends(get_db),
+    current_user: dict[str, Any] = Depends(require_role(ROLES_LECTURA)),
+) -> dict[str, Any]:
+    """Detalle de una red por id; 404 si no existe o es de otra organización."""
+    result = redes.obtener_por_id(db, red_id)
+    if not result:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Red hidráulica con id {red_id} no encontrada"
+        )
+    return result
+
+
+@router.get("/{red_id:int}/sectores", response_model=None, summary="Sectores hidráulicos de una red (GeoJSON)")
+def sectores_red(
+    red_id: int,
+    db: Session = Depends(get_db),
+    current_user: dict[str, Any] = Depends(require_role(ROLES_LECTURA)),
+) -> dict[str, Any]:
+    """Polígonos de los sectores activos de la red (F24a, mapa): pocos por red, sin la geometría de la red.
+
+    404 si la red no existe o es de otra organización (RLS); sin sectores, colección vacía.
+    """
+    if not redes.obtener_por_id(db, red_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Red hidráulica con id {red_id} no encontrada"
+        )
+    return redes.sectores_geojson(db, red_id)
+
+
+@router.post("/", response_model=RedOut, status_code=status.HTTP_201_CREATED, summary="Crea una red vacía")
+def crear_red(
+    body: RedBase,
+    db: Session = Depends(get_db),
+    current_user: dict[str, Any] = Depends(require_role(["admin"])),
+) -> dict[str, Any]:
+    """Crea una red vacía en la organización del usuario."""
+    nueva = redes.crear(db, body.model_dump())
+    if not nueva:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error al insertar la red")
+    return nueva

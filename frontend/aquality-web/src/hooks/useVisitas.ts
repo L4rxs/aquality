@@ -37,6 +37,8 @@ export type Sugerencia = {
   nivel: number | null;
   lat: number | null;
   lon: number | null;
+  /** F27b: nodos a pocos metros agrupados en este punto (una sola medición en campo). */
+  cercanos?: { nodo_id: string; distancia_m: number }[];
 };
 
 export type Lectura = {

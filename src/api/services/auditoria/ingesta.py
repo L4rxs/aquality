@@ -256,7 +256,7 @@ def construir_geojson(wn: Any, crs: str, georreferencia: dict[str, Any] | None =
     return {"type": "FeatureCollection", "features": feats}
 
 
-def detectar_empalmes(db: Session, municipio_id: int, geojson: dict[str, Any], radio_m: float) -> list[dict[str, Any]]:
+def detectar_empalmes(db: Session, red_id: int, geojson: dict[str, Any], radio_m: float) -> list[dict[str, Any]]:
     """Nodo existente más cercano (≤ radio) a cada nodo del proyecto, vía PostGIS."""
     pts = [
         (f["properties"]["id"], f["geometry"]["coordinates"])
@@ -274,7 +274,7 @@ def detectar_empalmes(db: Session, municipio_id: int, geojson: dict[str, Any], r
                 SELECT n.id, ST_Distance(n.geom::geography,
                                          ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326)::geography) AS dist
                 FROM nodos n
-                WHERE n.municipio_id = :m AND n.activo AND n.geom IS NOT NULL
+                WHERE n.red_id = :m AND n.activo AND n.geom IS NOT NULL
                   AND ST_DWithin(n.geom::geography,
                                  ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326)::geography, :r)
                 ORDER BY dist LIMIT 1
@@ -285,7 +285,7 @@ def detectar_empalmes(db: Session, municipio_id: int, geojson: dict[str, Any], r
             "ids": [p[0] for p in pts],
             "lons": [p[1][0] for p in pts],
             "lats": [p[1][1] for p in pts],
-            "m": municipio_id,
+            "m": red_id,
             "r": radio_m,
         },
     ).fetchall()
@@ -293,6 +293,56 @@ def detectar_empalmes(db: Session, municipio_id: int, geojson: dict[str, Any], r
         {"nodo_proyecto": r[0], "nodo_existente": r[1], "distancia_m": round(float(r[2]), 2), "confirmado": False}
         for r in rows
     ]
+
+
+# Nudos de la red existente que se listan como demanda posiblemente reemplazada (D-F11-8)
+MAX_DEMANDA_EXISTENTE = 500
+
+
+def detectar_demanda_existente(
+    db: Session, red_id: int, geojson: dict[str, Any], radio_m: float
+) -> list[dict[str, Any]]:
+    """Nudos de la red existente con demanda dentro del área del proyecto (F27b, D-F11-8).
+
+    El área es la envolvente convexa de los nudos del proyecto con un margen igual
+    al radio de empalme (incluye los nudos de empalme). Es una propuesta: el
+    usuario confirma cuáles atiende ahora el proyecto; ninguno viene confirmado.
+    """
+    pts = [f["geometry"]["coordinates"] for f in geojson["features"] if f["properties"]["elemento"] == "nodo"]
+    if not pts:
+        return []
+    rows = db.execute(
+        text("""
+            WITH area AS (
+                SELECT ST_ConvexHull(ST_Collect(ST_SetSRID(ST_MakePoint(t.lon, t.lat), 4326))) AS g
+                FROM unnest(CAST(:lons AS float8[]), CAST(:lats AS float8[])) AS t(lon, lat)
+            )
+            SELECT n.id, n.demanda_base
+            FROM nodos n, area
+            WHERE n.red_id = :m AND n.activo AND n.tipo = 'junction' AND n.geom IS NOT NULL
+              AND COALESCE(n.demanda_base, 0) > 0
+              AND ST_DWithin(n.geom::geography, area.g::geography, :r)
+            ORDER BY n.demanda_base DESC, n.id
+            LIMIT :lim
+        """),
+        {
+            "lons": [p[0] for p in pts],
+            "lats": [p[1] for p in pts],
+            "m": red_id,
+            "r": radio_m,
+            "lim": MAX_DEMANDA_EXISTENTE,
+        },
+    ).fetchall()
+    return [{"nodo": r[0], "demanda_lps": round(float(r[1]), 4), "confirmado": False} for r in rows]
+
+
+def demanda_proyecto_lps(wn: Any) -> float:
+    """Demanda base total de las uniones del proyecto (L/s), para compararla con la existente."""
+    total = 0.0
+    for j in wn.junction_name_list:
+        tsl = wn.get_node(j).demand_timeseries_list
+        total += sum(float(ts.base_value) for ts in tsl) if tsl else 0.0
+    return round(total * 1000, 4)
 
 
 def diagnosticar(wn: Any, geojson: dict[str, Any], tipo: str, empalmes: list[dict[str, Any]]) -> dict[str, Any]:
@@ -378,9 +428,19 @@ def diagnosticar(wn: Any, geojson: dict[str, Any], tipo: str, empalmes: list[dic
                 float(p.length),
             )
 
-    for j in wn.junction_name_list:
-        if float(wn.get_node(j).elevation) == 0.0:
-            add("COTA_CERO", "advertencia", "nodo", j, "Cota igual a 0 m: verificar si falta el dato")
+    cota_cero = [j for j in wn.junction_name_list if float(wn.get_node(j).elevation) == 0.0]
+    if cota_cero and len(cota_cero) == len(wn.junction_name_list):
+        # F27b: sin ninguna elevación no es "un dato que falta en un nudo"; se dice una vez, primero
+        add(
+            "COTA_CERO_EN_TODOS",
+            "advertencia",
+            "red",
+            None,
+            f"Los {len(cota_cero)} nudos tienen cota 0 m: el modelo no trae elevaciones y las presiones "
+            "calculadas no corresponden al terreno",
+        )
+    for j in cota_cero:
+        add("COTA_CERO", "advertencia", "nodo", j, "Cota igual a 0 m: verificar si falta el dato")
 
     # Nodos casi coincidentes y no conectados entre sí (posible empalme olvidado)
     coords = {
@@ -407,6 +467,19 @@ def diagnosticar(wn: Any, geojson: dict[str, Any], tipo: str, empalmes: list[dic
                         f"Nodos a {d:.2f} m sin tubería entre ellos (¿empalme olvidado?)",
                         round(d, 3),
                     )
+
+    if tipo == "ampliacion":
+        # F27b (D-F11-6): lo que no se pueda acoplar se dice aquí, antes de crear el proyecto
+        from api.services.auditoria.motor import elementos_no_acoplables
+
+        for f in elementos_no_acoplables(wn):
+            add(
+                "ELEMENTO_NO_ACOPLABLE",
+                "bloqueante",
+                "tuberia",
+                f["elemento_id"],
+                f"{f['tipo']} que no se puede acoplar con la red existente: {f['motivo']}",
+            )
 
     if tipo == "ampliacion" and not empalmes:
         add(
@@ -444,19 +517,16 @@ def analizar(
     contenido: bytes,
     tipo: str,
     crs: str | None,
-    target_municipio_id: int | None,
+    red_objetivo_id: int | None,
     radio_empalme_m: float,
     puntos_control: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Pipeline completo en memoria. No escribe nada."""
     if tipo not in ("diseno_nuevo", "ampliacion"):
         raise IngestaError("tipo debe ser 'diseno_nuevo' o 'ampliacion'", 422)
-    if tipo == "ampliacion" and not target_municipio_id:
-        raise IngestaError("Una ampliación requiere la red existente (target_municipio_id)", 422)
-    if (
-        target_municipio_id
-        and not db.execute(text("SELECT 1 FROM municipios WHERE id = :m"), {"m": target_municipio_id}).fetchone()
-    ):
+    if tipo == "ampliacion" and not red_objetivo_id:
+        raise IngestaError("Una ampliación requiere la red existente (red_objetivo_id)", 422)
+    if red_objetivo_id and not db.execute(text("SELECT 1 FROM redes WHERE id = :m"), {"m": red_objetivo_id}).fetchone():
         raise IngestaError("La red existente indicada no existe", 404)
 
     leido = leer_modelo(contenido)
@@ -474,8 +544,33 @@ def analizar(
     else:
         crs_origen, detectado, candidatos = resolver_crs(wn, crs)
     geojson = construir_geojson(wn, crs_origen, georreferencia)
-    empalmes = detectar_empalmes(db, target_municipio_id, geojson, radio_empalme_m) if target_municipio_id else []
+    empalmes = detectar_empalmes(db, red_objetivo_id, geojson, radio_empalme_m) if red_objetivo_id else []
+    demanda_existente = (
+        detectar_demanda_existente(db, red_objetivo_id, geojson, radio_empalme_m)
+        if tipo == "ampliacion" and red_objetivo_id
+        else []
+    )
     diag = diagnosticar(wn, geojson, tipo, empalmes)
+    diag["resumen"]["demanda_proyecto_lps"] = demanda_proyecto_lps(wn)
+    diag["resumen"]["demanda_existente_en_area_lps"] = round(sum(d["demanda_lps"] for d in demanda_existente), 4)
+    if tipo == "ampliacion":
+        # F24c (D-M2-5): el límite del art. 61 sobre los usuarios existentes sale de la población de
+        # diseño del sistema existente; sin ella queda como parámetro por confirmar (no se supone).
+        pob = db.execute(text("SELECT poblacion FROM redes WHERE id = :m"), {"m": red_objetivo_id}).scalar()
+        if pob is None:
+            diag["problemas"].append(
+                {
+                    "codigo": "POBLACION_SISTEMA_POR_CONFIRMAR",
+                    "severidad": "advertencia",
+                    "elemento_tipo": "red",
+                    "elemento_id": str(red_objetivo_id),
+                    "mensaje": "Parámetro por confirmar: la red existente no declara su población de diseño; sin ella no "
+                    "se elige el límite del art. 61 (15 o 10 mca) para los usuarios existentes y el impacto queda sin "
+                    "evaluar. Regístrela en la red antes de auditar.",
+                    "valor": None,
+                }
+            )
+            diag["advertencias"] = diag.get("advertencias", 0) + 1
     return {
         "sha256": sha256_bytes(contenido),
         "crs": {
@@ -487,6 +582,7 @@ def analizar(
         },
         "diagnostico": diag,
         "empalmes": empalmes,
+        "demanda_existente": demanda_existente,
         "geojson": geojson,
         "unidades": diag["resumen"]["unidades"],
         "formula_perdidas": diag["resumen"]["formula_perdidas"],

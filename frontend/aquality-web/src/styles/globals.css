@@ -91,6 +91,12 @@
   --brand-a: #3B8FE8;
   --brand-drop: #8EE3FF;
   --brand-drop-glow: rgb(142 227 255 / 0.55);
+  /* Módulo activo (F24b): único uso del azul además del logo. En oscuro el
+     blanco sobre brand-a no llega a AA (3,3:1): fondo translúcido, borde
+     azul (5,0:1) y texto claro (10,1:1). */
+  --modulo-activo-bg: rgb(59 143 232 / 0.22);
+  --modulo-activo-fg: var(--fg);
+  --modulo-activo-borde: var(--brand-a);
 
   --duration-fast: 100ms;
   --duration-normal: 150ms;
@@ -128,7 +134,7 @@
 
   --fg: #16181B;
   --fg-muted: #4A5159;
-  --fg-subtle: #646C75;
+  --fg-subtle: #5C646C;
 
   --steel: #1E5F99;
 
@@ -142,6 +148,10 @@
   --brand-a: #1E6FC4;
   --brand-drop: #12A4EE;
   --brand-drop-glow: transparent;
+  /* En claro, blanco sobre brand-a #1E6FC4: 5,1:1 (AA). */
+  --modulo-activo-bg: var(--brand-a);
+  --modulo-activo-fg: #FFFFFF;
+  --modulo-activo-borde: var(--brand-a);
 }
 
 @layer base {
@@ -196,7 +206,74 @@
   100% { opacity: 1; }
 }
 
+/* F24b: esqueleto de carga. Respiración lenta de opacidad, sin brillo ni barrido. */
+@keyframes esqueleto-respira {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* F24b: entrada de un panel o pantalla (continuidad, no decoración). */
+@keyframes entrada-suave {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* F24b: marca de carga inicial. Las facetas de la gota aparecen una vez, en gris. */
+@keyframes faceta-aparece {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* F24b: confirmación de éxito: el visto se traza una vez. */
+@keyframes visto-traza {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
 @layer utilities {
+  /* Esqueleto de carga coherente en toda la aplicación (DESIGN.md, "Carga"). */
+  .esqueleto {
+    background-color: var(--surface-raised);
+    animation: esqueleto-respira 1.6s ease-in-out infinite;
+  }
+
+  /* Barra indeterminada fina (DESIGN.md: permitida). */
+  .barra-indeterminada {
+    animation: barra-indeterminada 1.4s ease-in-out infinite;
+  }
+
+  .entrada-suave {
+    animation: entrada-suave var(--duration-slow) var(--ease-out-expo) both;
+  }
+
+  .faceta-carga {
+    opacity: 0;
+    animation: faceta-aparece var(--duration-slow) var(--ease-out-expo) forwards;
+  }
+
+  .visto-trazo {
+    stroke-dasharray: 24;
+    animation: visto-traza var(--duration-slow) var(--ease-out-expo) both;
+  }
+
+  /* Micro-interacción al pulsar: se hunde 1 px. Sin escalado (DESIGN.md lo prohíbe al pasar el cursor). */
+  .pulsable {
+    transition-property: color, background-color, border-color, transform;
+    transition-duration: var(--duration-fast);
+  }
+  .pulsable:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  /* Tarjeta con acción: el fondo sube un nivel de superficie al pasar el cursor. */
+  .tarjeta-interactiva {
+    transition: background-color var(--duration-fast) ease-out;
+  }
+  .tarjeta-interactiva:hover,
+  .tarjeta-interactiva:focus-within {
+    background-color: var(--surface-raised);
+  }
+
   .alarm-unack {
     animation: alarm-blink 1.2s steps(1) infinite;
   }
@@ -212,4 +289,11 @@
   .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
+}
+
+/* Indicador del módulo activo (F24b). El azul nunca indica un estado de la red. */
+@utility pastilla-modulo {
+  background-color: var(--modulo-activo-bg);
+  color: var(--modulo-activo-fg);
+  box-shadow: inset 0 0 0 1px var(--modulo-activo-borde);
 }

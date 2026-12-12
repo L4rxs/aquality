@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 TAREA_AUDITORIA = "api.tasks.auditoria_tasks.ejecutar_auditoria_task"
 TAREA_CALIBRACION = "api.tasks.calibration.run_calibration_pipeline"
 TAREA_ESCENARIO = "api.tasks.scenarios.run_scenario_simulation"
+TAREA_SIMULAR_ORDEN = "api.tasks.scada_tasks.simular_antes_de_operar"
 
 
 def _mensaje(segundos: int) -> str:
@@ -40,7 +41,8 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
     pruebas; por defecto es la hora de la base.
 
     ``ambito`` (solo pruebas) limita la limpieza a los registros indicados:
-    ``{"tareas_async": [task_id…], "audit_runs": [id…], "calibraciones": [id…]}``.
+    ``{"tareas_async": [task_id…], "auditoria_corridas": [id…], "calibraciones": [id…],
+    "comandos_scada": [id…]}``.
     Una clave ausente equivale a una lista vacía. Así un test con el reloj
     adelantado no marca en error las filas abiertas ajenas de la base donde
     corre. El *beat* llama sin ``ambito``: limpia todo.
@@ -51,14 +53,16 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
         "ahora": ahora,
         "todo": todo,
         "ids_tareas": [str(i) for i in ambito.get("tareas_async", [])],
-        "ids_runs": [int(i) for i in ambito.get("audit_runs", [])],
+        "ids_runs": [int(i) for i in ambito.get("auditoria_corridas", [])],
         "ids_cal": [int(i) for i in ambito.get("calibraciones", [])],
+        "ids_cmd": [int(i) for i in ambito.get("comandos_scada", [])],
     }
     reloj = "COALESCE(CAST(:ahora AS timestamptz), NOW())"
     lim_aud = limite_tarea(TAREA_AUDITORIA)
     lim_cal = limite_tarea(TAREA_CALIBRACION)
     lim_def = limite_tarea("")
-    conteo = {"tareas_async": 0, "audit_runs": 0, "calibraciones": 0, "escenarios": 0}
+    lim_orden = limite_tarea(TAREA_SIMULAR_ORDEN)
+    conteo = {"tareas_async": 0, "auditoria_corridas": 0, "calibraciones": 0, "escenarios": 0, "comandos_scada": 0}
 
     with engine.begin() as conn:
         # 1. tareas_async: cada fila con su propio límite (guardado al encolar)
@@ -94,11 +98,11 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
                     {"id": v["referencia_id"], "e": v["error"]},
                 ).rowcount
 
-        # 2. audit_runs sin fila en tareas_async (anteriores a F3) o ya vencidos
+        # 2. auditoria_corridas sin fila en tareas_async (anteriores a F3) o ya vencidos
         proyectos = (
             conn.execute(
                 text(f"""
-            UPDATE audit_runs
+            UPDATE auditoria_corridas
                SET estado = 'error', error = :e, completado_en = NOW()
              WHERE estado IN ('pendiente', 'ejecutando')
                AND (:todo OR id = ANY(CAST(:ids_runs AS int[])))
@@ -110,13 +114,13 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
             .scalars()
             .all()
         )
-        conteo["audit_runs"] = len(proyectos)
+        conteo["auditoria_corridas"] = len(proyectos)
         if proyectos:
             conn.execute(
                 text("""
-                UPDATE audit_projects p SET estado = 'error'
+                UPDATE auditoria_proyectos p SET estado = 'error'
                  WHERE p.id = ANY(:ids) AND p.estado = 'auditando'
-                   AND NOT EXISTS (SELECT 1 FROM audit_runs r
+                   AND NOT EXISTS (SELECT 1 FROM auditoria_corridas r
                                     WHERE r.project_id = p.id AND r.estado IN ('pendiente', 'ejecutando'))
             """),
                 {"ids": list(proyectos)},
@@ -131,6 +135,24 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
                AND creado_en < {reloj} - make_interval(secs => :s)
         """),
             {**params, "s": 2 * lim_cal},
+        ).rowcount
+
+        # 4. F24c (D-M2-10): órdenes de telecontrol sin simulación previa (el worker no la tomó
+        # o murió). Antes quedaban "SIMULANDO" para siempre; se rechazan con el motivo y se
+        # pueden volver a solicitar. Nunca se ejecutan sin simulación.
+        conteo["comandos_scada"] = conn.execute(
+            text(f"""
+            UPDATE comandos_scada
+               SET estado = 'rechazado', motivo_rechazo = :e
+             WHERE estado = 'pendiente_simulacion'
+               AND (:todo OR id = ANY(CAST(:ids_cmd AS int[])))
+               AND creado_en < {reloj} - make_interval(secs => :s)
+        """),
+            {
+                **params,
+                "s": 2 * lim_orden,
+                "e": f"Venció: sin simulación previa en {2 * lim_orden} s. No se ejecutó; vuelva a solicitarla.",
+            },
         ).rowcount
 
     if any(conteo.values()):

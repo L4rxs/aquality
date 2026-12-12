@@ -29,11 +29,11 @@ ROLES_REPORTES = ["admin", "gerencia", "ingeniero"]
 
 @router.post("/semanal")
 def trigger_reporte_semanal(
-    municipio: str = Query(..., description="Código de la red hidráulica"),
+    red_codigo: str = Query(..., description="Código de la red hidráulica"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_REPORTES)),
 ):
-    mun = db.execute(text("SELECT id FROM municipios WHERE codigo = :c"), {"c": municipio}).fetchone()
+    mun = db.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": red_codigo}).fetchone()
     if not mun:
         raise HTTPException(404, "Red hidráulica no encontrada")
 
@@ -44,13 +44,13 @@ def trigger_reporte_semanal(
         "api.tasks.report_tasks.generar_pdf_semanal",
         tipo="reporte_pdf",
         referencia_id=mun[0],
-        municipio_id=mun[0],
-        args=[municipio],
+        red_id=mun[0],
+        args=[red_codigo],
     )
     return JSONResponse(
         status_code=202,
         content={
-            "mensaje": f"Generando el reporte de {municipio}.",
+            "mensaje": f"Generando el reporte de {red_codigo}.",
             "task_id": task_id,
             "status_url": f"/api/v1/tareas/{task_id}",
         },
@@ -65,8 +65,8 @@ def descargar_reporte(
 ):
     row = db.execute(
         text("""
-        SELECT rg.ruta_archivo, rg.municipio_id, rg.sha256_hash, m.codigo, rg.periodo_fin, rg.id_visible
-        FROM reportes_generados rg JOIN municipios m ON m.id = rg.municipio_id WHERE rg.id = :id
+        SELECT rg.ruta_archivo, rg.red_id, rg.sha256_hash, m.codigo, rg.periodo_fin, rg.id_visible
+        FROM reportes_generados rg JOIN redes m ON m.id = rg.red_id WHERE rg.id = :id
     """),
         {"id": reporte_id},
     ).fetchone()
@@ -78,9 +78,7 @@ def descargar_reporte(
     ref = str(row[0])
     if not documentos.es_ref(ref) and not (documentos.clave_de(ref) or "").startswith("reportes/"):
         raise HTTPException(403, "Ruta de archivo inválida")
-    user_municipio = current_user.get("municipio_id")
-    if user_municipio and row[1] != user_municipio:
-        raise HTTPException(403, "No tiene permisos para descargar reportes de esta red")
+    # F13: la fila ya pasó por la RLS (solo reportes de redes visibles para el usuario)
     try:
         contenido = documentos.leer(ref)
     except documentos.DocumentoNoEncontrado:
@@ -98,32 +96,31 @@ def descargar_reporte(
 
 @router.get("/historial")
 def historial_reportes(
-    municipio: str = Query(None, description="Código de la red hidráulica"),
+    red_codigo: str = Query(None, description="Código de la red hidráulica"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_REPORTES)),
 ):
-    filtro = "WHERE m.codigo = :c" if municipio else ""
+    filtro = "WHERE m.codigo = :c" if red_codigo else ""
     res = db.execute(
         text(f"""
         SELECT rg.id, m.nombre, m.codigo, rg.periodo_inicio, rg.periodo_fin, rg.generado_en,
                rg.estado, rg.sha256_hash, rg.indicadores_snapshot, df.id, df.estado, df.huella_firma
-        FROM reportes_generados rg JOIN municipios m ON rg.municipio_id = m.id
+        FROM reportes_generados rg JOIN redes m ON rg.red_id = m.id
         LEFT JOIN LATERAL (
             SELECT id, estado, huella_firma FROM documentos_firmados
             WHERE tipo = 'reporte_regulatorio' AND referencia_id = rg.id AND estado <> 'anulado'
             ORDER BY id DESC LIMIT 1
         ) df ON TRUE
         {filtro}
-        ORDER BY rg.generado_en DESC LIMIT {10 if municipio else 20}
+        ORDER BY rg.generado_en DESC LIMIT {10 if red_codigo else 20}
     """),
-        {"c": municipio} if municipio else {},
+        {"c": red_codigo} if red_codigo else {},
     ).fetchall()
     return {
         "total": len(res),
         "datos": [
             {
                 "id": r[0],
-                "municipio": r[1],
                 "red": r[1],
                 "red_codigo": r[2],
                 "periodo": f"{r[3]} a {r[4]}",

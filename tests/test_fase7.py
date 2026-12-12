@@ -96,11 +96,11 @@ class TestIngestaTelemetria:
         """Lectura normal dentro de rango → 200, recibidos=1.
 
         Semana 1 (R3): los nodos deben existir en el gemelo; se usan nodos
-        reales de Cereté (municipio_id=1) en vez de IDs ficticios.
+        reales de Cereté (red_id=1) en vez de IDs ficticios.
         """
         body = [
             {
-                "municipio_id": 1,
+                "red_id": 1,
                 "nodo_id": "BQ_20_DE_JULIO",
                 "timestamp": "2026-01-01T00:00:00Z",
                 "tipo_sensor": "presion",
@@ -118,21 +118,21 @@ class TestIngestaTelemetria:
         """Batch de 3 lecturas → recibidos=3."""
         body = [
             {
-                "municipio_id": 1,
+                "red_id": 1,
                 "nodo_id": "BQ_20_DE_JULIO",
                 "timestamp": "2026-01-01T01:00:00Z",
                 "tipo_sensor": "presion",
                 "valor": 30.0,
             },
             {
-                "municipio_id": 1,
+                "red_id": 1,
                 "nodo_id": "BQ_BELLA_VISTA",
                 "timestamp": "2026-01-01T01:00:00Z",
                 "tipo_sensor": "caudal",
                 "valor": 10.5,
             },
             {
-                "municipio_id": 1,
+                "red_id": 1,
                 "nodo_id": "BQ_EL_PROGRESO_1",
                 "timestamp": "2026-01-01T01:00:00Z",
                 "tipo_sensor": "cloro",
@@ -150,7 +150,7 @@ class TestIngestaTelemetria:
         """
         body = [
             {
-                "municipio_id": 1,
+                "red_id": 1,
                 "nodo_id": "BQ_20_DE_JULIO",
                 "timestamp": "2026-01-01T02:00:00Z",
                 "tipo_sensor": "presion",
@@ -165,7 +165,7 @@ class TestIngestaTelemetria:
         """tipo_sensor no válido → 422 Validation Error."""
         body = [
             {
-                "municipio_id": 1,
+                "red_id": 1,
                 "nodo_id": "BQ_20_DE_JULIO",
                 "timestamp": "2026-01-01T03:00:00Z",
                 "tipo_sensor": "temperatura",
@@ -189,7 +189,7 @@ class TestLecturaSchema:
         from api.routers.telemetria import LecturaSchema
 
         lectura = LecturaSchema(
-            municipio_id=1,
+            red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
             tipo_sensor="presion",
@@ -203,7 +203,7 @@ class TestLecturaSchema:
         from api.routers.telemetria import LecturaSchema
 
         lectura = LecturaSchema(
-            municipio_id=1,
+            red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
             tipo_sensor="presion",
@@ -216,7 +216,7 @@ class TestLecturaSchema:
         from api.routers.telemetria import LecturaSchema
 
         lectura = LecturaSchema(
-            municipio_id=1,
+            red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
             tipo_sensor="cloro",
@@ -229,7 +229,7 @@ class TestLecturaSchema:
         from api.routers.telemetria import LecturaSchema
 
         lectura = LecturaSchema(
-            municipio_id=1,
+            red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
             tipo_sensor="cloro",
@@ -242,7 +242,7 @@ class TestLecturaSchema:
         from api.routers.telemetria import LecturaSchema
 
         lectura = LecturaSchema(
-            municipio_id=1,
+            red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
             tipo_sensor="caudal",
@@ -258,7 +258,7 @@ class TestLecturaSchema:
 
         with pytest.raises(ValidationError):
             LecturaSchema(
-                municipio_id=1,
+                red_id=1,
                 nodo_id="J-1",
                 timestamp=datetime(2026, 1, 1, tzinfo=UTC),
                 tipo_sensor="ph",
@@ -276,19 +276,19 @@ class TestFusionEndpoint:
 
     def test_fusion_401_sin_token(self, test_client):
         """Sin token → 401."""
-        res = test_client.get("/api/v1/telemetria/fusion/J-1?municipio_id=1")
+        res = test_client.get("/api/v1/telemetria/fusion/J-1?red_id=1")
         assert res.status_code == 401
 
     def test_fusion_200_estructura(self, test_client, auth):
         """Con token válido → 200 con campo 'datos'."""
-        res = test_client.get("/api/v1/telemetria/fusion/J-1?municipio_id=1", headers=auth)
+        res = test_client.get("/api/v1/telemetria/fusion/J-1?red_id=1", headers=auth)
         assert res.status_code == 200
         data = res.json()
         assert "datos" in data
         assert isinstance(data["datos"], list)
 
-    def test_fusion_422_sin_municipio_id(self, test_client, auth):
-        """Sin query param municipio_id → 422."""
+    def test_fusion_422_sin_red_id(self, test_client, auth):
+        """Sin query param red_id → 422."""
         res = test_client.get("/api/v1/telemetria/fusion/J-1", headers=auth)
         assert res.status_code == 422
 
@@ -371,7 +371,7 @@ class TestZeroRegressions:
 
     def test_zr_calidad_cloro(self, test_client, auth):
         """[F6B] Calidad de agua sigue respondiendo."""
-        res = test_client.get("/api/v1/calidad/cloro?municipio=cerete", headers=auth)
+        res = test_client.get("/api/v1/calidad/cloro?red_codigo=cerete", headers=auth)
         assert res.status_code == 200
 
     def test_zr_reportes_historial(self, test_client, auth):

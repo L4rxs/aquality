@@ -124,11 +124,46 @@ def migrar_esquema(url: str | None = None) -> str:
     finally:
         engine.dispose()
     actualizar(url)
+    preparar_rls(url)
     log.info("Esquema en %s (base %s)", revision_head(), camino)
     return camino
 
 
+# F13 (ADR 0016): el rol de la RLS es del servidor, no de la base. Al restaurar un
+# respaldo en un servidor nuevo puede faltar, o faltarle los permisos: el `init` lo
+# crea y los vuelve a otorgar en cada arranque (idempotente).
+_ROL_RLS = """
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aquality_rls') THEN
+        CREATE ROLE aquality_rls NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+    END IF;
+    IF NOT pg_has_role(current_user, 'aquality_rls', 'MEMBER') THEN
+        EXECUTE format('GRANT aquality_rls TO %I', current_user);
+    END IF;
+END $$
+"""
+
+
+def preparar_rls(url: str) -> bool:
+    """Crea el rol ``aquality_rls`` si falta y le otorga los permisos. False si la base es anterior a F13."""
+    engine = crear_engine(url)
+    try:
+        with engine.begin() as conn:
+            if conn.execute(text("SELECT to_regprocedure('aq_otorgar_rls()')")).scalar() is None:
+                return False
+            conn.execute(text(_ROL_RLS))
+            conn.execute(text("SELECT aq_otorgar_rls()"))
+            conn.execute(text("REVOKE INSERT, UPDATE, DELETE ON organizaciones FROM aquality_rls"))
+        return True
+    finally:
+        engine.dispose()
+
+
 def main() -> int:
+    from api.core import rls
+
+    rls.usar_por_defecto(rls.SISTEMA)  # F13: herramienta del operador, recorre todas las organizaciones
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [migraciones] %(message)s")
     p = argparse.ArgumentParser(description="Migraciones del esquema con Alembic")
     p.add_argument("accion", choices=["estado", "migrar"], help="estado: qué tiene la base; migrar: llevarla a head")

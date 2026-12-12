@@ -6,6 +6,7 @@ import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import type { TuberiaCierre } from "@/hooks/useShutdownAnalysis";
 import { fmtNum } from "@/lib/format";
+import { encuadrarTrasMargenes, verticesDe } from "@/lib/maplibre/capas";
 
 export type PipelineInfo = TuberiaCierre;
 
@@ -26,6 +27,7 @@ export default function ShutdownSelector({
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const encuadrePendiente = useRef<string | null>(null);
 
   // Zustand MapStore y MapInstanceStore
   const { selectedElement, selectElement } = useMapStore();
@@ -64,55 +66,41 @@ export default function ShutdownSelector({
     const pipeInfo = tuberias.find((p) => p.id === pipeId);
     if (!pipeInfo) return;
 
-    // 1. Centrar y encuadrar mapa en la tubería seleccionada (fitBounds - R13)
-    if (mapInstance && tuberiasGeoJSON) {
-      const pipeFeature = tuberiasGeoJSON.features?.find(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (f: any) => f.properties?.id === pipeId
-      );
-
-      if (pipeFeature && pipeFeature.geometry?.coordinates) {
-        const coords = pipeFeature.geometry.coordinates;
-        console.log(`[AQUALITY] Calculando bounds para encuadrar tubería: ${pipeId}`);
-
-        // Reducir las coordenadas para calcular la bounding box
-        const bounds = coords.reduce(
-          (acc: number[][], coord: number[]) => {
-            return [
-              [Math.min(acc[0][0], coord[0]), Math.min(acc[0][1], coord[1])],
-              [Math.max(acc[1][0], coord[0]), Math.max(acc[1][1], coord[1])],
-            ];
-          },
-          [
-            [coords[0][0], coords[0][1]],
-            [coords[0][0], coords[0][1]],
-          ]
-        );
-
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        mapInstance.fitBounds(bounds as any, {
-          padding: { top: 120, bottom: 120, left: 240, right: 240 },
-          duration: 1600,
-          essential: true,
-        });
-      }
-
-      // 2. Abrir el inspector con los atributos reales de la base (sin
-      //    material ni rugosidad supuestos: si faltan, el inspector dice "Sin datos")
-      selectElement({
+    // 1. Abrir el inspector con los atributos reales de la base (sin
+    //    material ni rugosidad supuestos: si faltan, el inspector dice "Sin datos")
+    selectElement({
+      id: pipeId,
+      type: "tuberia",
+      properties: {
         id: pipeId,
-        type: "tuberia",
-        properties: {
-          id: pipeId,
-          nodo_inicio_id: pipeInfo.nodo_inicio_id,
-          nodo_fin_id: pipeInfo.nodo_fin_id,
-          diametro_mm: pipeInfo.diametro_mm,
-          longitud_m: pipeInfo.longitud_m,
-          material: pipeInfo.material,
-        },
-      });
-    }
+        nodo_inicio_id: pipeInfo.nodo_inicio_id,
+        nodo_fin_id: pipeInfo.nodo_fin_id,
+        diametro_mm: pipeInfo.diametro_mm,
+        longitud_m: pipeInfo.longitud_m,
+        material: pipeInfo.material,
+      },
+    });
+
+    // 2. El encuadre espera a que llegue la geometría de esta tubería (F24b: ya no
+    //    se descarga la de toda la red); ver el efecto de abajo.
+    encuadrePendiente.current = pipeId;
   };
+
+  // Encuadrar la tubería elegida en el selector en el área visible (R13), cuando
+  // llega su geometría y el inspector ya cedió su ancho (F24a). Un clic en el mapa
+  // no reencuadra: la tubería ya está a la vista.
+  useEffect(() => {
+    const id = encuadrePendiente.current;
+    if (!id || !mapInstance || !tuberiasGeoJSON) return;
+    const pipeFeature = tuberiasGeoJSON.features?.find(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (f: any) => f.properties?.id === id
+    );
+    const vertices = verticesDe(pipeFeature?.geometry);
+    if (vertices.length === 0) return;
+    encuadrePendiente.current = null;
+    return encuadrarTrasMargenes(mapInstance, vertices, { padding: 60, duration: 1200, maxZoom: 17 });
+  }, [mapInstance, tuberiasGeoJSON]);
 
   return (
     <div className="relative w-full select-none">

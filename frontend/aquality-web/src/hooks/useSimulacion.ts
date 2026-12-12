@@ -35,7 +35,7 @@ export const TIPOS_SOPORTADOS: ReadonlySet<Modificacion["tipo"]> = new Set([
 
 export type EscenarioPayload = {
   nombre: string;
-  municipio_codigo: string;
+  red_codigo: string;
   modificaciones: Modificacion[];
 };
 
@@ -65,7 +65,7 @@ export type Escenario = {
   estado: "borrador" | "simulando" | "completado" | "error";
   simulado_en: string | null;
   notas_resultado: string | null;
-  municipio_codigo: string;
+  red_codigo: string;
   resultados?: EscenarioResultPoint[];
   resumen?: ResumenEscenario | null;
 };
@@ -98,7 +98,7 @@ function mapEscenario(data: any): Escenario {
     estado: data.estado,
     simulado_en: data.simulado_en ?? null,
     notas_resultado: data.notas_resultado ?? null,
-    municipio_codigo: data.municipio_codigo,
+    red_codigo: data.red_codigo,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resultados: (data.resultados ?? []).map((x: any) => ({
       nodo_id: x.nodo_id,
@@ -130,7 +130,7 @@ export function useSimulacion() {
       const modificaciones = payload.modificaciones.map(aModificacionBackend);
       const { data } = await apiClient.post("/escenarios", {
         nombre: payload.nombre,
-        municipio_codigo: payload.municipio_codigo,
+        red_codigo: payload.red_codigo,
         modificaciones,
       });
       return mapEscenario(data);

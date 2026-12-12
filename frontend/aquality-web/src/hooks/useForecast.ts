@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { DEMO_MODE } from "@/lib/demo";
 import { getDemoForecast } from "@/lib/demo/overviewDemo";
-import { useMunicipioActivoId } from "@/hooks/useNodosRed";
+import { useRedActivaId } from "@/hooks/useNodosRed";
 
 export type HistoricoPoint = {
   timestamp: string;
@@ -51,17 +51,17 @@ type RespuestaPrediccion = {
  * queda en error. Nunca se rellenan valores.
  */
 export function useForecast(nodoId: string) {
-  const municipioId = useMunicipioActivoId();
+  const redId = useRedActivaId();
 
   return useQuery<ForecastResponse>({
-    queryKey: ["forecast", municipioId, nodoId],
+    queryKey: ["forecast", redId, nodoId],
     queryFn: async () => {
       if (DEMO_MODE) return getDemoForecast(nodoId);
 
       const [predRes, serieRes] = await Promise.all([
-        apiClient.get<RespuestaPrediccion>("/kpis/prediccion_demanda", { params: { nodos: nodoId, red_id: municipioId } }),
+        apiClient.get<RespuestaPrediccion>("/kpis/prediccion_demanda", { params: { nodos: nodoId, red_id: redId } }),
         apiClient.get(`/red/nodos/${encodeURIComponent(nodoId)}/serie`, {
-          params: { municipio_id: municipioId, horas: 48 },
+          params: { red_id: redId, horas: 48 },
         }),
       ]);
 

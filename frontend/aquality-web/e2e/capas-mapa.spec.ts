@@ -1,5 +1,6 @@
 import path from "node:path";
 import { test, expect, type Page, type Request } from "@playwright/test";
+import { llenarLogin } from "./apoyo/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 18. Capas del mapa (paso 0 de F9): cada pantalla con mapa se carga varias
@@ -47,10 +48,7 @@ async function prepararMapaBase(page: Page) {
 async function login(page: Page, destino: string) {
   await page.goto(destino);
   // El guardia redirige a /login en el cliente: se espera el formulario
-  await page.waitForSelector("#login-usuario", { timeout: 30_000 });
-  await page.fill("#login-usuario", USER);
-  await page.fill("#login-contrasena", PASS);
-  await page.click('button[type="submit"]');
+  await llenarLogin(page, USER, PASS);
   await page.waitForURL(new RegExp(destino.replace("/", "\\/")));
 }
 
@@ -173,7 +171,7 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
     test.setTimeout(180_000);
     await prepararMapaBase(page);
     await login(page, "/mapa");
-    const redes = await api<Red[]>(page, "/municipios/");
+    const redes = await api<Red[]>(page, "/redes/");
     const red = redes.find((r) => r.codigo === "cerete") ?? redes[0];
     await elegirRed(page, red);
     const estado = await api<{ bajo_minimo: { conteo: number | null; evaluados: number | null; nodos: Array<{ nodo_id: string }> } }>(
@@ -211,7 +209,7 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
     test.setTimeout(300_000);
     await prepararMapaBase(page);
     await login(page, "/watermain");
-    const redes = await api<Red[]>(page, "/municipios/");
+    const redes = await api<Red[]>(page, "/redes/");
     const red = redes.find((r) => r.codigo === "cerete") ?? redes[0];
     await elegirRed(page, red);
     const tuberias = await api<{ features: Array<{ properties: { id: string } }> }>(page, `/escenarios/cierre/tuberias?red_id=${red.id}`);
@@ -231,6 +229,14 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
       v.parar();
       test.info().annotations.push({ type: `/watermain carga ${i}`, description: `${v.total.length} peticiones, ${v.teselas()} teselas, ${v.canceladas.length} canceladas` });
       expect(v.fallidas, v.fallidas.join("\n")).toEqual([]);
+      // Pendiente de F24a (F24b): sin la geometría de toda la red; hasta la z13 la red
+      // se dibuja con teselas `todas=1` y la geometría solo viaja para lo que se dibuja.
+      const cierre = v.total.filter((u) => u.includes("/escenarios/cierre/tuberias"));
+      expect(cierre.filter((u) => u.includes("geometria=true") && !u.includes("ids=")), cierre.join("\n")).toEqual([]);
+      const fuenteRed = await page.evaluate(() =>
+        (window as unknown as { __aqMapa: { getSource: (id: string) => { tiles?: string[] } | undefined } }).__aqMapa
+          .getSource("cierre-red-completa")?.tiles?.[0] ?? "");
+      expect(fuenteRed).toMatch(/mvt_red_tuberias\/.*[?&]red=\d+.*&todas=1/);
     }
   });
 
@@ -238,7 +244,7 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
     test.setTimeout(300_000);
     await prepararMapaBase(page);
     await login(page, "/calibracion");
-    const redes = await api<Red[]>(page, "/municipios/");
+    const redes = await api<Red[]>(page, "/redes/");
     const red = redes.find((r) => r.codigo === "cerete");
     test.skip(!red, "El backend no tiene la red cerete (el CSV de prueba es de Cereté)");
     await elegirRed(page, red!);
@@ -272,7 +278,7 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
     test.setTimeout(300_000);
     await prepararMapaBase(page);
     await login(page, "/visitas");
-    const redes = await api<Red[]>(page, "/municipios/");
+    const redes = await api<Red[]>(page, "/redes/");
     const red = redes.find((r) => r.codigo === "cerete") ?? redes[0];
     await elegirRed(page, red);
 

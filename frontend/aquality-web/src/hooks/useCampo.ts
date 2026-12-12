@@ -15,7 +15,7 @@ export type ConteoNiveles = {
 };
 
 export type ResumenConfianza = {
-  municipio_id: number;
+  red_id: number;
   total_nodos: number;
   conteo: ConteoNiveles;
   porcentaje: ConteoNiveles;
@@ -30,11 +30,11 @@ export type ResumenConfianza = {
   } | null;
 };
 
-export function useResumenConfianza(municipioId: number) {
+export function useResumenConfianza(redId: number) {
   return useQuery<ResumenConfianza>({
-    queryKey: ["confianza-resumen", municipioId],
+    queryKey: ["confianza-resumen", redId],
     queryFn: async () =>
-      (await apiClient.get("/red/confianza/resumen", { params: { municipio_id: municipioId } })).data,
+      (await apiClient.get("/red/confianza/resumen", { params: { red_id: redId } })).data,
     staleTime: 60000,
   });
 }
@@ -48,7 +48,7 @@ export type MetricasCampo = {
   nodos_medidos: number;
   total_nodos: number;
   porcentaje_nodos_medidos: number;
-  /** % de comparaciones con |Δ| dentro del umbral de advertencia / alarma de audit_rules (F6) */
+  /** % de comparaciones con |Δ| dentro del umbral de advertencia / alarma de auditoria_reglas (F6) */
   pct_dentro_advertencia: number | null;
   pct_dentro_alarma: number | null;
   umbrales_validacion: {
@@ -57,11 +57,11 @@ export type MetricasCampo = {
   };
 };
 
-export function useMetricasCampo(municipioId: number) {
+export function useMetricasCampo(redId: number) {
   return useQuery<MetricasCampo>({
-    queryKey: ["campo-metricas", municipioId],
+    queryKey: ["campo-metricas", redId],
     queryFn: async () =>
-      (await apiClient.get("/campo/metricas", { params: { municipio_id: municipioId } })).data,
+      (await apiClient.get("/campo/metricas", { params: { red_id: redId } })).data,
     staleTime: 30000,
   });
 }
@@ -81,11 +81,11 @@ export type MedicionCampo = {
   operario: string | null;
 };
 
-export function useMedicionesCampo(municipioId: number) {
+export function useMedicionesCampo(redId: number) {
   return useQuery<MedicionCampo[]>({
-    queryKey: ["campo-mediciones", municipioId],
+    queryKey: ["campo-mediciones", redId],
     queryFn: async () =>
-      (await apiClient.get("/campo/mediciones", { params: { municipio_id: municipioId, limit: 50 } }))
+      (await apiClient.get("/campo/mediciones", { params: { red_id: redId, limit: 50 } }))
         .data.mediciones,
     staleTime: 15000,
   });
@@ -126,7 +126,7 @@ export type ResultadoDatalogger = {
 };
 
 export type PayloadPuntual = {
-  municipio_id: number;
+  red_id: number;
   nodo_id?: string;
   lat?: number;
   lon?: number;

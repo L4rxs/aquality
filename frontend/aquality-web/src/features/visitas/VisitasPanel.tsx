@@ -233,6 +233,11 @@ function NuevoPlan({
                   <span className="font-mono text-[15px]">{s.nodo_id}</span>
                   <span className="ml-2 text-[13px] text-fg-subtle">{nivelTxt(s.nivel)}</span>
                   <Motivos motivos={s.motivos} />
+                  {s.cercanos && s.cercanos.length > 0 && (
+                    <span className="block text-[13px] text-fg-muted" data-testid="cercanos">
+                      También cubre {s.cercanos.map((c) => `${c.nodo_id} (${fmtInt(Math.round(c.distancia_m))} m)`).join(", ")}
+                    </span>
+                  )}
                 </span>
               </label>
             </li>
@@ -322,7 +327,11 @@ function FilaPunto({ p, editable, planId }: { p: PuntoPlan; editable: boolean; p
       <td className="py-2">
         {editable && !p.lectura && (
           <button type="button" className="h-11 rounded-md px-3 text-[13px] text-fg-muted hover:bg-surface-raised hover:text-fg"
-                  onClick={() => quitar.mutate(p.id)} disabled={quitar.isPending} aria-label={`Quitar ${p.nodo_id}`}>
+                  onClick={() => {
+                    // F24c: quitar un punto del plan se confirma (se pierde su orden en la ruta)
+                    if (window.confirm(`¿Quitar ${p.nodo_id} del plan de visita?`)) quitar.mutate(p.id);
+                  }}
+                  disabled={quitar.isPending} aria-label={`Quitar ${p.nodo_id}`}>
             Quitar
           </button>
         )}

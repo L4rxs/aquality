@@ -44,14 +44,14 @@ def _stats(row) -> dict | None:
     }
 
 
-def calcular_indicadores(db, municipio_id: int, inicio: date, fin: date) -> dict:
+def calcular_indicadores(db, red_id: int, inicio: date, fin: date) -> dict:
     """Indicadores del periodo [inicio, fin] SOLO con registros reales."""
-    p = {"m": municipio_id, "i": inicio, "f": fin + timedelta(days=1)}
+    p = {"m": red_id, "i": inicio, "f": fin + timedelta(days=1)}
     ianc = db.execute(
         text("""
         SELECT COUNT(*), AVG(ianc_pct), MIN(ianc_pct), MAX(ianc_pct), MIN(timestamp), MAX(timestamp)
         FROM balance_hidrico
-        WHERE municipio_id = :m AND ianc_pct IS NOT NULL AND timestamp >= :i AND timestamp < :f
+        WHERE red_id = :m AND ianc_pct IS NOT NULL AND timestamp >= :i AND timestamp < :f
     """),
         p,
     ).fetchone()
@@ -60,7 +60,7 @@ def calcular_indicadores(db, municipio_id: int, inicio: date, fin: date) -> dict
         SELECT COUNT(*), AVG(cloro_residual), MIN(cloro_residual), MAX(cloro_residual), MIN(timestamp), MAX(timestamp),
                COUNT(*) FILTER (WHERE cumple_norma IS FALSE)
         FROM resultados_calidad
-        WHERE municipio_id = :m AND cloro_residual IS NOT NULL AND timestamp >= :i AND timestamp < :f
+        WHERE red_id = :m AND cloro_residual IS NOT NULL AND timestamp >= :i AND timestamp < :f
     """),
         p,
     ).fetchone()
@@ -222,7 +222,7 @@ def _construir_pdf(
 
 
 @shared_task(name="api.tasks.report_tasks.generar_pdf_semanal", bind=True)
-def generar_pdf_semanal(self, municipio_codigo: str):
+def generar_pdf_semanal(self, red_codigo: str):
     # F3: un task_id reentregado no genera un segundo reporte
     task_id = getattr(self.request, "id", None)
     if task_id:
@@ -234,26 +234,32 @@ def generar_pdf_semanal(self, municipio_codigo: str):
             logger.info("[REPORTE] La tarea %s ya generó el reporte %s", task_id, previo[0])
             return {"estado": "exitoso", "reporte_id": previo[0], "sha256": previo[1]}
 
+    from api.tasks.progreso import informar
+
+    informar(self, 5, "red", "Leyendo la red")
     generado = datetime.now(UTC)
     fin = generado.astimezone(ZONA_COLOMBIA).date()  # el día de Colombia, no el de UTC
     inicio = fin - timedelta(days=DIAS_PERIODO - 1)  # 7 días calendario, ambos inclusive
 
     with sesion_de_tarea() as db:
         row = db.execute(
-            text("SELECT id, codigo, nombre, es_demostracion FROM municipios WHERE codigo = :c"),
-            {"c": municipio_codigo},
+            text("SELECT id, codigo, nombre, es_demostracion FROM redes WHERE codigo = :c"),
+            {"c": red_codigo},
         ).fetchone()
         if not row:
-            logger.error("[REPORTE] Red %s no encontrada", municipio_codigo)
+            logger.error("[REPORTE] Red %s no encontrada", red_codigo)
             return {"error": "Red no encontrada"}
         red = {"id": row[0], "codigo": row[1], "nombre": row[2], "es_demostracion": bool(row[3])}
+        informar(self, 20, "indicadores", "Calculando IANC y cloro residual del periodo")
         ind = calcular_indicadores(db, red["id"], inicio, fin)
 
         # F11: identificador visible no secuencial y PDF en el almacén de objetos
         id_vis = "REP-" + uuid.uuid4().hex[:12].upper()
         with tempfile.TemporaryDirectory(prefix="aq_reporte_") as trabajo:
             local = Path(trabajo) / f"reporte_{red['codigo']}_{id_vis}.pdf"
+            informar(self, 50, "pdf", "Construyendo el PDF")
             _construir_pdf(local, red, ind, generado)
+            informar(self, 75, "almacen", "Guardando el PDF con su huella SHA-256")
             sha = hashlib.sha256(local.read_bytes()).hexdigest()
             from api.services import documentos
 
@@ -265,7 +271,7 @@ def generar_pdf_semanal(self, municipio_codigo: str):
 
         rid = db.execute(
             text("""
-            INSERT INTO reportes_generados (municipio_id, plantilla_id, periodo_inicio, periodo_fin,
+            INSERT INTO reportes_generados (red_id, plantilla_id, periodo_inicio, periodo_fin,
                                             ruta_archivo, sha256_hash, estado, indicadores_snapshot, task_id,
                                             id_visible)
             VALUES (:m, (SELECT id FROM plantillas_reportes WHERE tipo = 'semanal' ORDER BY id LIMIT 1),
@@ -283,6 +289,7 @@ def generar_pdf_semanal(self, municipio_codigo: str):
                 "v": id_vis,
             },
         ).scalar_one()
+        informar(self, 92, "firma", "Registrando el reporte para firma")
         # F27: el reporte queda pendiente de firma; la huella de su contenido cubre red, periodo e indicadores
         datos_render = json.loads(json.dumps({"red": red, "ind": ind, "generado": generado.isoformat()}, default=str))
         firma.registrar_pendiente(
@@ -298,5 +305,5 @@ def generar_pdf_semanal(self, municipio_codigo: str):
         )
         db.commit()
 
-    logger.info("[REPORTE] Reporte %s generado para %s en %s", rid, municipio_codigo, ruta)
+    logger.info("[REPORTE] Reporte %s generado para %s en %s", rid, red_codigo, ruta)
     return {"estado": "exitoso", "reporte_id": rid, "id_visible": id_vis, "sha256": sha}

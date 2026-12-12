@@ -30,7 +30,9 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
+import re
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -45,6 +47,9 @@ ZONA = ZoneInfo("America/Bogota")
 SUGERENCIAS_POR_DEFECTO = 15
 MAX_PUNTOS = 60
 VENTANA_CIERRES_DIAS = 30
+# F27b: sugerencias a menos de esta distancia son el mismo punto de medición en campo
+# (se superponían en el mapa); se agrupan en la de más evidencia.
+RADIO_AGRUPACION_M = 15.0
 ENLACE_DIAS_POR_DEFECTO = int(os.getenv("VISITA_ENLACE_DIAS", "7"))
 ENLACE_DIAS_MAX = 90
 INSTRUMENTO_POR_DEFECTO = "Manómetro"
@@ -103,7 +108,7 @@ def hash_token(token: str) -> str:
 def red(db: Session, red_id: int) -> dict:
     r = (
         db.execute(
-            text("SELECT id, codigo, nombre, poblacion, es_demostracion FROM municipios WHERE id = :r"), {"r": red_id}
+            text("SELECT id, codigo, nombre, poblacion, es_demostracion FROM redes WHERE id = :r"), {"r": red_id}
         )
         .mappings()
         .first()
@@ -120,8 +125,8 @@ def _nodos_validos(db: Session, red_id: int, ids: list[str]) -> dict[str, dict]:
         text("""
         SELECT n.id, n.tipo, ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon, c.nivel
           FROM nodos n
-          LEFT JOIN confianza_nodo c ON c.municipio_id = n.municipio_id AND c.nodo_id = n.id
-         WHERE n.municipio_id = :r AND n.activo AND n.id = ANY(:ids)
+          LEFT JOIN confianza_nodo c ON c.red_id = n.red_id AND c.nodo_id = n.id
+         WHERE n.red_id = :r AND n.activo AND n.id = ANY(:ids)
     """),
         {"r": red_id, "ids": list(ids)},
     ).mappings()
@@ -137,8 +142,8 @@ def _motivos_confianza(db: Session, red_id: int, cand: dict[str, dict]) -> None:
             text("""
         SELECT c.nodo_id, c.nivel, c.presion_min_estimada, c.presion_max_estimada, c.hora_referencia
           FROM confianza_nodo c
-          JOIN nodos n ON n.municipio_id = c.municipio_id AND n.id = c.nodo_id
-         WHERE c.municipio_id = :r AND n.activo AND n.tipo = 'junction'
+          JOIN nodos n ON n.red_id = c.red_id AND n.id = c.nodo_id
+         WHERE c.red_id = :r AND n.activo AND n.tipo = 'junction'
     """),
             {"r": red_id},
         )
@@ -194,15 +199,27 @@ def _motivos_auditoria(db: Session, red_id: int, cand: dict[str, dict]) -> None:
         db.execute(
             text("""
         WITH ult AS (
-            SELECT DISTINCT ON (r.project_id) r.id, r.project_id, r.completado_en, p.nombre
-              FROM audit_runs r JOIN audit_projects p ON p.id = r.project_id
-             WHERE p.target_municipio_id = :r AND r.estado = 'completado'
+            SELECT DISTINCT ON (r.project_id) r.id, r.project_id, r.completado_en, r.id_visible,
+                   r.modelo_version_id, p.nombre
+              FROM auditoria_corridas r JOIN auditoria_proyectos p ON p.id = r.project_id
+             WHERE p.red_objetivo_id = :r AND r.estado = 'completado'
              ORDER BY r.project_id, r.completado_en DESC NULLS LAST
         )
-        SELECT f.elemento_id, f.severidad, f.mensaje, f.regla_codigo, u.id AS run_id, u.nombre
-          FROM audit_findings f JOIN ult u ON u.id = f.run_id
-          JOIN nodos n ON n.municipio_id = :r AND n.id = f.elemento_id AND n.activo
+        SELECT f.elemento_id, f.severidad, f.mensaje, f.regla_codigo, u.id AS run_id, u.id_visible, u.nombre
+          FROM auditoria_hallazgos f JOIN ult u ON u.id = f.run_id
+          JOIN nodos n ON n.red_id = :r AND n.id = f.elemento_id AND n.activo
+          JOIN redes m ON m.id = :r
          WHERE f.elemento_tipo = 'red_existente' AND f.severidad IN ('incumple', 'advertencia')
+           -- F27b: un dictamen anulado (sin otro firmado de la misma corrida) ya no es evidencia
+           AND NOT (
+               EXISTS (SELECT 1 FROM documentos_firmados d
+                        WHERE d.tipo = 'dictamen_auditoria' AND d.referencia_id = u.id AND d.estado = 'anulado')
+               AND NOT EXISTS (SELECT 1 FROM documentos_firmados d
+                        WHERE d.tipo = 'dictamen_auditoria' AND d.referencia_id = u.id AND d.estado = 'firmado')
+           )
+           -- ni una corrida sobre otra versión del modelo de la red: el defecto pudo corregirse
+           AND (u.modelo_version_id IS NULL OR m.modelo_version_id IS NULL
+                OR u.modelo_version_id = m.modelo_version_id)
     """),
             {"r": red_id},
         )
@@ -217,7 +234,7 @@ def _motivos_auditoria(db: Session, red_id: int, cand: dict[str, dict]) -> None:
             {
                 "tipo": "auditoria",
                 "severidad": x["severidad"],
-                "texto": f"Auditoría «{x['nombre']}» (run {x['run_id']}): {marca}. {x['mensaje']}",
+                "texto": f"Auditoría «{x['nombre']}» ({x['id_visible'] or x['run_id']}): {marca}. {x['mensaje']}",
             }
         )
 
@@ -228,7 +245,7 @@ def _motivos_alertas(db: Session, red_id: int, cand: dict[str, dict]) -> None:
             text("""
         SELECT id, tipo, nodo_id, descripcion, detalle, origen, created_at
           FROM alertas
-         WHERE municipio_id = :r AND activa = TRUE
+         WHERE red_id = :r AND activa = TRUE
            AND COALESCE(origen, 'simulacion') IN ('simulacion', 'telemetria', 'ia_telemetria')
     """),
             {"r": red_id},
@@ -236,7 +253,7 @@ def _motivos_alertas(db: Session, red_id: int, cand: dict[str, dict]) -> None:
         .mappings()
         .all()
     )
-    validos = {r[0] for r in db.execute(text("SELECT id FROM nodos WHERE municipio_id = :r AND activo"), {"r": red_id})}
+    validos = {r[0] for r in db.execute(text("SELECT id FROM nodos WHERE red_id = :r AND activo"), {"r": red_id})}
     for a in rows:
         det = a["detalle"] if isinstance(a["detalle"], dict) else (json.loads(a["detalle"]) if a["detalle"] else {})
         nodos = []
@@ -245,7 +262,9 @@ def _motivos_alertas(db: Session, red_id: int, cand: dict[str, dict]) -> None:
         for p in det.get("peores") or []:
             nodos.append((p.get("nodo_id"), p.get("presion_mca")))
         origen = "telemetría" if (a["origen"] or "").find("telemetria") >= 0 else "simulación"
-        tipo = {"presion_baja": "presión baja", "presion_alta": "presión alta"}.get(a["tipo"], a["tipo"])
+        # F24d (D-M2b-2): nombre para personas, nunca el código interno
+        nombre = nombre_tipo_alerta(a["tipo"])
+        tipo = nombre[:1].lower() + nombre[1:]
         for nid, p in nodos:
             if nid not in validos:
                 continue
@@ -256,6 +275,8 @@ def _motivos_alertas(db: Session, red_id: int, cand: dict[str, dict]) -> None:
                 {
                     "tipo": "alerta",
                     "alerta_id": a["id"],
+                    "tipo_alerta": a["tipo"],
+                    "origen_alerta": origen,
                     "texto": f"Alerta vigente de {tipo} por {origen} #{a['id']}: entre los peores nodos{valor}.",
                 }
             )
@@ -267,7 +288,7 @@ def _motivos_cierres(db: Session, red_id: int, cand: dict[str, dict]) -> None:
             text("""
         SELECT id, creado_en, resultado
           FROM tareas_async
-         WHERE tipo_tarea = 'cierre' AND municipio_id = :r AND estado = 'COMPLETED'
+         WHERE tipo_tarea = 'cierre' AND red_id = :r AND estado = 'COMPLETED'
            AND creado_en > NOW() - make_interval(days => :d) AND resultado IS NOT NULL
          ORDER BY creado_en DESC LIMIT 10
     """),
@@ -279,7 +300,7 @@ def _motivos_cierres(db: Session, red_id: int, cand: dict[str, dict]) -> None:
     validos = {
         r[0]
         for r in db.execute(
-            text("SELECT id FROM nodos WHERE municipio_id = :r AND activo AND tipo = 'junction'"), {"r": red_id}
+            text("SELECT id FROM nodos WHERE red_id = :r AND activo AND tipo = 'junction'"), {"r": red_id}
         )
     }
     vistos = set()  # el mismo tramo analizado varias veces cuenta una vez (el más reciente)
@@ -308,6 +329,45 @@ def _motivos_cierres(db: Session, red_id: int, cand: dict[str, dict]) -> None:
             )
 
 
+def distancia_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Distancia sobre la esfera (haversine), en metros."""
+    r = 6_371_000.0
+    f1, f2 = math.radians(lat1), math.radians(lat2)
+    df, dl = f2 - f1, math.radians(lon2 - lon1)
+    a = math.sin(df / 2) ** 2 + math.cos(f1) * math.cos(f2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def agrupar_cercanos(lista: list[dict], radio_m: float = RADIO_AGRUPACION_M) -> tuple[list[dict], int]:
+    """F27b: cada sugerencia (ya ordenada por evidencia) absorbe las que están a menos de ``radio_m``.
+
+    La que queda conserva su puntaje y lista en ``cercanos`` los nodos agrupados con su distancia,
+    para que la cuadrilla sepa que esa medición también los cubre. Sin coordenadas no se agrupa.
+    """
+    elegidas: list[dict] = []
+    agrupados = 0
+    for s in lista:
+        s.setdefault("cercanos", [])
+        if s.get("lat") is not None and s.get("lon") is not None:
+            cerca = next(
+                (
+                    (e, d)
+                    for e in elegidas
+                    if e.get("lat") is not None
+                    and e.get("lon") is not None
+                    and (d := distancia_m(s["lat"], s["lon"], e["lat"], e["lon"])) < radio_m
+                ),
+                None,
+            )
+            if cerca:
+                e, d = cerca
+                e["cercanos"].append({"nodo_id": s["nodo_id"], "distancia_m": round(d, 1)})
+                agrupados += 1
+                continue
+        elegidas.append(s)
+    return elegidas, agrupados
+
+
 def sugerir(db: Session, red_id: int, limite: int = SUGERENCIAS_POR_DEFECTO) -> dict:
     red(db, red_id)
     cand: dict[str, dict] = {}
@@ -324,17 +384,18 @@ def sugerir(db: Session, red_id: int, limite: int = SUGERENCIAS_POR_DEFECTO) -> 
             {
                 "nodo_id": nid,
                 "puntaje": round(c["puntaje"], 3),
-                "motivos": c["motivos"],
+                "motivos": agrupar_motivos(c["motivos"]),
                 "nivel": info[nid]["nivel"],
                 "lat": _f(info[nid]["lat"]),
                 "lon": _f(info[nid]["lon"]),
             }
         )
     lista.sort(key=lambda x: (-x["puntaje"], x["nodo_id"]))
+    lista, agrupados = agrupar_cercanos(lista)
     banda = (
         db.execute(
             text("""
-        SELECT COUNT(*) FILTER (WHERE presion_min_estimada IS NOT NULL) FROM confianza_nodo WHERE municipio_id = :r
+        SELECT COUNT(*) FILTER (WHERE presion_min_estimada IS NOT NULL) FROM confianza_nodo WHERE red_id = :r
     """),
             {"r": red_id},
         ).scalar()
@@ -345,10 +406,13 @@ def sugerir(db: Session, red_id: int, limite: int = SUGERENCIAS_POR_DEFECTO) -> 
         "candidatos": len(lista),
         "sugerencias": lista[:limite],
         "nodos_con_banda": int(banda),
+        "agrupados": agrupados,
         "criterio": (
-            "Confianza N0/N1 y ancho de la banda Monte Carlo, hallazgos de auditoría sobre la red, "
+            "Confianza N0/N1 y ancho de la banda Monte Carlo, hallazgos de auditoría sobre la red "
+            "(sin dictámenes anulados ni corridas sobre otra versión del modelo), "
             "alertas vigentes y nodos afectados en cierres de los últimos "
-            f"{VENTANA_CIERRES_DIAS} días. Ordenado por la suma de esa evidencia."
+            f"{VENTANA_CIERRES_DIAS} días. Ordenado por la suma de esa evidencia; los nodos a menos de "
+            f"{RADIO_AGRUPACION_M:.0f} m de uno con más evidencia se agrupan en él (un solo punto en campo)."
         ),
     }
 
@@ -665,6 +729,111 @@ def _lecturas(db: Session, plan_id: int) -> dict[str, dict]:
     }
 
 
+# F24d (D-M2b-1, D-M2b-2): nombre para personas de cada tipo de alerta (el mismo de
+# frontend/aquality-web/src/hooks/useAlertasActivas.ts, NOMBRE_TIPO); nunca el código interno.
+NOMBRE_TIPO_ALERTA = {
+    "presion_baja": "Presión baja",
+    "presion_alta": "Presión alta",
+    "rotura_probable": "Rotura probable",
+    "demanda_anomala": "Demanda anómala",
+    "patron_atipico": "Patrón atípico",
+    "cloro_bajo": "Cloro bajo",
+    "sin_servicio": "Sin servicio",
+    "desviacion_telemetria": "Desviación entre telemetría y modelo",
+}
+
+_MOTIVO_ALERTA = re.compile(r"^Alerta vigente de (?P<tipo>.+?) por (?P<origen>.+?) #(?P<id>\d+)\b")
+_VALOR_MCA = re.compile(r"\((-?[\d.]*\d(?:,\d+)?) mca\)")
+
+
+def nombre_tipo_alerta(tipo: str) -> str:
+    """Nombre para personas de un tipo de alerta (código o texto ya traducido)."""
+    if tipo in NOMBRE_TIPO_ALERTA:
+        return NOMBRE_TIPO_ALERTA[tipo]
+    t = tipo.replace("_", " ").strip()
+    return t[:1].upper() + t[1:]
+
+
+def _ids_txt(ids: list[int]) -> str:
+    ids = sorted(ids)
+    if len(ids) <= 3:
+        return ", ".join(f"#{i}" for i in ids)
+    return f"#{ids[0]}, #{ids[1]} … #{ids[-1]}"
+
+
+def agrupar_motivos(motivos: list[dict] | None) -> list[dict]:
+    """Agrupa los motivos de alerta de un punto por tipo y origen, con su conteo (F24d).
+
+    Un punto puede acumular decenas de alertas del mismo tipo (D-M2b-1: 38 de desviación de
+    telemetría en un nudo): en lugar de una línea por alerta, una por tipo
+    ("Desviación entre telemetría y modelo × 38: …"). Lee también los motivos guardados antes
+    de F24d, que solo traen el texto. El resto de motivos no cambia ni de orden.
+    """
+    salida: list[dict] = []
+    grupos: dict[tuple[str, str], dict] = {}
+    for m in motivos or []:
+        # Los ya agrupados (sugerencias de F24d guardadas en un plan) pasan tal cual
+        if m.get("tipo") != "alerta" or "conteo" in m:
+            salida.append(m)
+            continue
+        hallado = _MOTIVO_ALERTA.match(m.get("texto") or "")
+        tipo = m.get("tipo_alerta") or (hallado["tipo"] if hallado else "alerta")
+        origen = m.get("origen_alerta") or (hallado["origen"] if hallado else "simulación")
+        aid = m.get("alerta_id") if m.get("alerta_id") is not None else (int(hallado["id"]) if hallado else None)
+        clave = (nombre_tipo_alerta(tipo), origen)
+        g = grupos.get(clave)
+        if g is None:
+            g = {
+                "tipo": "alerta",
+                "nombre": clave[0],
+                "origen_alerta": origen,
+                "alerta_ids": [],
+                "valores": [],
+                "base": m,
+            }
+            grupos[clave] = g
+            salida.append(g)
+        if aid is not None and aid not in g["alerta_ids"]:
+            g["alerta_ids"].append(aid)
+        v = _VALOR_MCA.search(m.get("texto") or "")
+        if v:
+            g["valores"].append(float(v.group(1).replace(".", "").replace(",", ".")))
+    out: list[dict] = []
+    for m in salida:
+        if "base" not in m:
+            out.append(m)
+            continue
+        n = max(len(m["alerta_ids"]), 1)
+        valores = m["valores"]
+        if valores:
+            lo, hi = min(valores), max(valores)
+            valor = f" ({_mca(lo)})" if lo == hi else f" ({_mca(lo)} a {_mca(hi)})"
+        else:
+            valor = ""
+        if n == 1:
+            ids = f" {_ids_txt(m['alerta_ids'])}" if m["alerta_ids"] else ""
+            texto = (
+                f"{m['nombre']}: alerta vigente por {m['origen_alerta']}{ids}; el nodo está entre los peores{valor}."
+            )
+        else:
+            texto = (
+                f"{m['nombre']} × {n}: alertas vigentes por {m['origen_alerta']} ({_ids_txt(m['alerta_ids'])}); "
+                f"el nodo está entre los peores{valor}."
+            )
+        out.append(
+            {
+                "tipo": "alerta",
+                "tipo_alerta": m["base"].get("tipo_alerta"),
+                "nombre": m["nombre"],
+                "origen_alerta": m["origen_alerta"],
+                "conteo": n,
+                "alerta_ids": sorted(m["alerta_ids"]),
+                "texto": texto,
+            }
+        )
+    return out
+
+
 def motivos_del_punto(
     motivos: list[dict] | None, banda_min: float | None, banda_max: float | None, hora: int | None
 ) -> list[dict]:
@@ -702,7 +871,8 @@ def motivos_del_punto(
             continue
         vistos.add(texto)
         salida.append(m)
-    return salida
+    # F24d (D-M2b-2): una línea por tipo de alerta, con su conteo y su nombre para personas
+    return agrupar_motivos(salida)
 
 
 def puntos_plan(db: Session, plan: dict, vigente: bool, motivo: str | None) -> list[dict]:
@@ -711,8 +881,8 @@ def puntos_plan(db: Session, plan: dict, vigente: bool, motivo: str | None) -> l
             text("""
         SELECT x.*, ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon, c.nivel AS nivel_actual
           FROM planes_visita_puntos x
-          JOIN nodos n ON n.municipio_id = x.red_id AND n.id = x.nodo_id
-          LEFT JOIN confianza_nodo c ON c.municipio_id = x.red_id AND c.nodo_id = x.nodo_id
+          JOIN nodos n ON n.red_id = x.red_id AND n.id = x.nodo_id
+          LEFT JOIN confianza_nodo c ON c.red_id = x.red_id AND c.nodo_id = x.nodo_id
          WHERE x.plan_id = :p ORDER BY x.orden, x.id
     """),
             {"p": plan["id"]},
@@ -832,10 +1002,12 @@ def simular(db: Session, plan_id: int, ruta_inp: str, sha: str) -> dict:
     niveles: dict[Any, Any] = {
         fila[0]: fila[1]
         for fila in db.execute(
-            text("SELECT nodo_id, nivel FROM confianza_nodo WHERE municipio_id = :r"), {"r": p["red_id"]}
+            text("SELECT nodo_id, nivel FROM confianza_nodo WHERE red_id = :r"), {"r": p["red_id"]}
         ).fetchall()
     }
-    res = calcular_banda_montecarlo(ruta_inp, niveles, hora_objetivo=hora)
+    # F24d (D-M2b-4): sin transacción abierta mientras simula, y dentro del límite de la tarea (180 s)
+    db.commit()
+    res = calcular_banda_montecarlo(ruta_inp, niveles, hora_objetivo=hora, presupuesto_s=120)
     puntos = [
         r[0] for r in db.execute(text("SELECT nodo_id FROM planes_visita_puntos WHERE plan_id = :p"), {"p": plan_id})
     ]
@@ -999,7 +1171,7 @@ def resolver_token(db: Session, token: str) -> dict | None:
             text("""
         UPDATE planes_visita_enlaces SET usos = usos + 1, ultimo_uso_en = NOW()
          WHERE token_sha256 = :h AND revocado_en IS NULL AND vence_en > NOW()
-         RETURNING id, plan_id, vence_en
+         RETURNING id, plan_id, vence_en, organizacion_id
     """),
             {"h": hash_token(token)},
         )
@@ -1136,7 +1308,7 @@ def geometria_red(db: Session, red_id: int) -> list[list[list[float]]]:
     """Tramos de la red (lon, lat) para el croquis del PDF; sin mapa base externo."""
     rows = db.execute(
         text("""
-        SELECT ST_AsGeoJSON(geom) FROM tuberias WHERE municipio_id = :r AND geom IS NOT NULL
+        SELECT ST_AsGeoJSON(geom) FROM tuberias WHERE red_id = :r AND geom IS NOT NULL
     """),
         {"r": red_id},
     ).fetchall()

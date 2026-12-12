@@ -103,6 +103,12 @@ def _ejecutar(url: str, sql: str) -> None:
 # Columnas que añaden revisiones posteriores a F8 (F11: versión del modelo); no forman
 # parte de la huella de los datos convertidos.
 COLUMNAS_POSTERIORES = frozenset({"modelo_version_id"})
+# F13 (revisión 0015): `municipio_id` se llama `red_id`; la huella usa el nombre anterior.
+_JSON_SIN_RENOMBRE = (
+    "(CASE WHEN to_jsonb(x) ? 'red_id' "
+    "THEN (to_jsonb(x) - 'red_id') || jsonb_build_object('municipio_id', to_jsonb(x) -> 'red_id') "
+    "ELSE to_jsonb(x) END - CAST(:posteriores AS text[]))"
+)
 
 
 def _foto(url: str) -> dict:
@@ -113,7 +119,7 @@ def _foto(url: str) -> dict:
         for t in TABLAS:
             foto[t] = conn.execute(
                 text(
-                    f"SELECT COUNT(*), MAX(id), md5(string_agg((to_jsonb(x) - CAST(:posteriores AS text[]))::text, "  # noqa: S608
+                    f"SELECT COUNT(*), MAX(id), md5(string_agg({_JSON_SIN_RENOMBRE}::text, "  # noqa: S608
                     f"'|' ORDER BY x.id)) FROM {t} x"
                 ),
                 {"posteriores": list(COLUMNAS_POSTERIORES)},
@@ -128,8 +134,10 @@ def _foto(url: str) -> dict:
                 assert conn.execute(text(f"SELECT COUNT({c}) FROM {t}")).scalar() == 0, (t, c)  # noqa: S608
             foto[t + "_seq"] = conn.execute(text(f"SELECT last_value FROM {t}_id_seq")).scalar()  # noqa: S608
         for v in ("vista_ultimos_resultados", "vista_nodos_criticos", "vista_resumen_municipio"):
+            # F13: la vista de resumen se llama vista_resumen_red desde la revisión 0015
+            nombre = v if conn.execute(text("SELECT to_regclass(:v)"), {"v": v}).scalar() else "vista_resumen_red"
             foto[v] = conn.execute(
-                text(f"SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) FROM {v} x")  # noqa: S608
+                text(f"SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) FROM {nombre} x")  # noqa: S608
             ).scalar()
         foto["comentario_tabla"] = conn.execute(
             text("SELECT obj_description('telemetria_raw'::regclass, 'pg_class')")
@@ -203,7 +211,7 @@ class TestMigracionConDatos:
                  WHERE conrelid = 'resultados_simulacion'::regclass AND contype = 'u'
             """)
             ).scalars()
-            assert list(unicas) == ["uq_resultados_municipio_nodo_ts"]
+            assert list(unicas) == ["uq_resultados_red_nodo_ts"]
             indices = set(
                 conn.execute(text("SELECT indexname FROM pg_indexes WHERE tablename = 'telemetria_raw'")).scalars()
             )
@@ -221,8 +229,8 @@ class TestMigracionConDatos:
                 ).scalars()
             )
             assert {
-                "mediciones_campo_municipio_id_fkey",
-                "mediciones_campo_municipio_id_nodo_id_fkey",
+                "mediciones_campo_red_id_fkey",
+                "mediciones_campo_red_id_nodo_id_fkey",
                 "mediciones_campo_operario_id_fkey",
                 "mediciones_campo_plan_visita_id_fkey",
             } <= foraneas
@@ -235,7 +243,7 @@ class TestMigracionConDatos:
             # Un id nuevo sigue la secuencia (ningún id se repite) y cae en su partición
             nuevo = conn.execute(
                 text("""
-                INSERT INTO resultados_simulacion (municipio_id, nodo_id, timestamp, presion)
+                INSERT INTO resultados_simulacion (red_id, nodo_id, timestamp, presion)
                 VALUES (901, 'N3', '2026-07-10 05:00+00', 9.9) RETURNING id, tableoid::regclass::text
             """)
             ).one()
@@ -243,23 +251,23 @@ class TestMigracionConDatos:
             # ON CONFLICT sobre la única de la tabla particionada
             conn.execute(
                 text("""
-                INSERT INTO resultados_simulacion (municipio_id, nodo_id, timestamp, presion)
+                INSERT INTO resultados_simulacion (red_id, nodo_id, timestamp, presion)
                 VALUES (901, 'N3', '2026-07-10 05:00+00', 1.0)
-                ON CONFLICT (municipio_id, nodo_id, timestamp) DO UPDATE SET presion = EXCLUDED.presion
+                ON CONFLICT (red_id, nodo_id, timestamp) DO UPDATE SET presion = EXCLUDED.presion
             """)
             )
         with engine.begin() as conn, pytest.raises(IntegrityError):
             conn.execute(
                 text("""
-                INSERT INTO resultados_simulacion (municipio_id, nodo_id, timestamp) VALUES (901, 'NO_EXISTE', now())
+                INSERT INTO resultados_simulacion (red_id, nodo_id, timestamp) VALUES (901, 'NO_EXISTE', now())
             """)
             )
         with engine.begin() as conn, pytest.raises(IntegrityError):
             # Único parcial de los data-logger, ahora sobre la tabla particionada
             conn.execute(
                 text("""
-                INSERT INTO mediciones_campo (municipio_id, nodo_id, fecha_hora, presion_mca, tipo_captura, instrumento_codigo)
-                SELECT municipio_id, nodo_id, fecha_hora, 1, tipo_captura, instrumento_codigo
+                INSERT INTO mediciones_campo (red_id, nodo_id, fecha_hora, presion_mca, tipo_captura, instrumento_codigo)
+                SELECT red_id, nodo_id, fecha_hora, 1, tipo_captura, instrumento_codigo
                   FROM mediciones_campo WHERE tipo_captura = 'datalogger_csv' LIMIT 1
             """)
             )
@@ -381,7 +389,7 @@ class TestMantenimiento:
             previas = db.execute(text("SELECT COUNT(*) FROM ONLY telemetria_raw_pdefecto")).scalar()
             db.execute(
                 text("""
-                INSERT INTO telemetria_raw (municipio_id, nodo_id, timestamp, tipo_sensor, valor)
+                INSERT INTO telemetria_raw (red_id, nodo_id, timestamp, tipo_sensor, valor)
                 VALUES (1, 'X', '2041-05-10 12:00+00', 'presion', 1), (1, 'X', '2041-06-10 12:00+00', 'presion', 2)
             """)
             )
@@ -412,7 +420,7 @@ class TestMantenimiento:
                 )
             db.execute(
                 text("""
-                INSERT INTO telemetria_raw (municipio_id, nodo_id, timestamp, tipo_sensor, valor)
+                INSERT INTO telemetria_raw (red_id, nodo_id, timestamp, tipo_sensor, valor)
                 VALUES (1, 'X', '2001-01-15 00:00+00', 'presion', 1), (1, 'X', '2000-06-15 00:00+00', 'presion', 1)
             """)
             )
@@ -485,14 +493,10 @@ class TestPodaConVolumenSintetico:
     def volumen(self, db):
         """~200 000 resultados sintéticos en 6 meses de 2039 en una red de prueba; todo se revierte."""
         red = db.execute(
-            text(
-                "INSERT INTO municipios (codigo, nombre, activo) VALUES ('f08_volumen', 'F8 volumen', FALSE) RETURNING id"
-            )
+            text("INSERT INTO redes (codigo, nombre, activo) VALUES ('f08_volumen', 'F8 volumen', FALSE) RETURNING id")
         ).scalar_one()
         db.execute(
-            text(
-                "INSERT INTO nodos (id, municipio_id, tipo) SELECT 'V' || g, :r, 'junction' FROM generate_series(1, 48) g"
-            ),
+            text("INSERT INTO nodos (id, red_id, tipo) SELECT 'V' || g, :r, 'junction' FROM generate_series(1, 48) g"),
             {"r": red},
         )
         for t in TABLAS:
@@ -500,7 +504,7 @@ class TestPodaConVolumenSintetico:
                 db.execute(text("SELECT public.aq_asegurar_particion_mes(:t, :m)"), {"t": t, "m": date(2039, m, 1)})
         db.execute(
             text("""
-            INSERT INTO resultados_simulacion (municipio_id, nodo_id, timestamp, presion, demanda)
+            INSERT INTO resultados_simulacion (red_id, nodo_id, timestamp, presion, demanda)
             SELECT :r, 'V' || n, h, 20 + n % 7, 0.1
               FROM generate_series('2039-01-01 00:00+00'::timestamptz, '2039-06-30 23:00+00', '1 hour') h,
                    generate_series(1, 48) n
@@ -509,7 +513,7 @@ class TestPodaConVolumenSintetico:
         )
         db.execute(
             text("""
-            INSERT INTO telemetria_raw (municipio_id, nodo_id, timestamp, tipo_sensor, valor)
+            INSERT INTO telemetria_raw (red_id, nodo_id, timestamp, tipo_sensor, valor)
             SELECT :r, 'V' || (g % 48 + 1), '2039-01-01 00:00+00'::timestamptz + g * INTERVAL '5 minutes', 'presion', 30
               FROM generate_series(0, 50000) g
         """),
@@ -523,7 +527,7 @@ class TestPodaConVolumenSintetico:
             db.rollback()
 
     def test_volumen_generado(self, db, volumen):
-        n = db.execute(text("SELECT COUNT(*) FROM resultados_simulacion WHERE municipio_id = :r"), {"r": volumen})
+        n = db.execute(text("SELECT COUNT(*) FROM resultados_simulacion WHERE red_id = :r"), {"r": volumen})
         assert n.scalar() == 181 * 24 * 48
 
     def test_serie_de_un_nodo_lee_una_particion(self, db, volumen):
@@ -531,7 +535,7 @@ class TestPodaConVolumenSintetico:
         plan = _plan(
             db,
             """SELECT timestamp, presion FROM resultados_simulacion
-                WHERE municipio_id = :m AND nodo_id = :n AND timestamp > :d AND timestamp <= :h ORDER BY timestamp""",
+                WHERE red_id = :m AND nodo_id = :n AND timestamp > :d AND timestamp <= :h ORDER BY timestamp""",
             {"m": volumen, "n": "V7", "d": hasta - timedelta(hours=24), "h": hasta},
         )
         assert _relaciones(plan, "resultados_simulacion") == {"resultados_simulacion_p203903"}
@@ -541,8 +545,8 @@ class TestPodaConVolumenSintetico:
         plan = _plan(
             db,
             """SELECT r.nodo_id, MIN(r.presion) FROM resultados_simulacion r
-                 JOIN nodos n ON n.municipio_id = r.municipio_id AND n.id = r.nodo_id
-                WHERE r.municipio_id = :m AND r.timestamp >= :d AND r.timestamp < :h GROUP BY r.nodo_id""",
+                 JOIN nodos n ON n.red_id = r.red_id AND n.id = r.nodo_id
+                WHERE r.red_id = :m AND r.timestamp >= :d AND r.timestamp < :h GROUP BY r.nodo_id""",
             {"m": volumen, "d": desde, "h": desde + timedelta(hours=24)},
         )
         assert _relaciones(plan, "resultados_simulacion") == {
@@ -624,13 +628,13 @@ class TestSimulacionIncremental:
 
     def test_corrida_horaria_escribe_24_veces_menos(self, db):
         try:
-            mid = db.execute(text("SELECT id FROM municipios WHERE codigo = 'cerete'")).scalar_one()
-            nodos = db.execute(text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m"), {"m": mid}).scalar_one()
-            primero = simulator.simulate_municipio("cerete", now=self.T, db=db, incremental=False)
+            mid = db.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar_one()
+            nodos = db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = :m"), {"m": mid}).scalar_one()
+            primero = simulator.simulate_red("cerete", now=self.T, db=db, incremental=False)
             assert primero["escritura"] == "ventana_completa" and primero["registros"] == 24 * nodos
 
             antes = _escritas(db)
-            horaria = simulator.simulate_municipio("cerete", now=self.T + timedelta(hours=1), db=db)
+            horaria = simulator.simulate_red("cerete", now=self.T + timedelta(hours=1), db=db)
             escritas = _escritas(db) - antes
             assert horaria["escritura"] == "incremental" and horaria["horas_escritas"] == 1
             assert horaria["registros"] == nodos == escritas
@@ -642,7 +646,7 @@ class TestSimulacionIncremental:
             assert len(horas) == 24
 
             # Misma hora otra vez: nada que escribir
-            repetida = simulator.simulate_municipio("cerete", now=self.T + timedelta(hours=1), db=db)
+            repetida = simulator.simulate_red("cerete", now=self.T + timedelta(hours=1), db=db)
             assert repetida["registros"] == 0 and repetida["horas_escritas"] == 0
 
             # El registro guarda la huella del modelo y el modo de escritura
@@ -655,23 +659,23 @@ class TestSimulacionIncremental:
 
     def test_hueco_del_beat_se_rellena(self, db):
         try:
-            simulator.simulate_municipio("cerete", now=self.T, db=db, incremental=False)
-            r = simulator.simulate_municipio("cerete", now=self.T + timedelta(hours=3), db=db)
+            simulator.simulate_red("cerete", now=self.T, db=db, incremental=False)
+            r = simulator.simulate_red("cerete", now=self.T + timedelta(hours=3), db=db)
             assert r["escritura"] == "incremental" and r["horas_escritas"] == 3
         finally:
             db.rollback()
 
     def test_modelo_cambiado_reescribe_la_ventana(self, db, monkeypatch):
         try:
-            simulator.simulate_municipio("cerete", now=self.T, db=db, incremental=False)
+            simulator.simulate_red("cerete", now=self.T, db=db, incremental=False)
             monkeypatch.setattr(simulator, "_sha256_archivo", lambda _ruta: "f" * 64)
-            r = simulator.simulate_municipio("cerete", now=self.T + timedelta(hours=1), db=db)
+            r = simulator.simulate_red("cerete", now=self.T + timedelta(hours=1), db=db)
             assert r["escritura"] == "ventana_completa" and r["horas_escritas"] == 24
-            mid = r["municipio_id"]
+            mid = r["red_id"]
             ids = db.execute(
                 text("""
                 SELECT DISTINCT simulacion_id FROM resultados_simulacion
-                 WHERE municipio_id = :m AND timestamp >= :a AND timestamp < :b
+                 WHERE red_id = :m AND timestamp >= :a AND timestamp < :b
             """),
                 {
                     "m": mid,
@@ -685,8 +689,8 @@ class TestSimulacionIncremental:
 
     def test_on_conflict_actualiza_calidad_y_edad(self, db):
         try:
-            mid = db.execute(text("SELECT id FROM municipios WHERE codigo = 'cerete'")).scalar_one()
-            nodo = db.execute(text("SELECT id FROM nodos WHERE municipio_id = :m LIMIT 1"), {"m": mid}).scalar_one()
+            mid = db.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar_one()
+            nodo = db.execute(text("SELECT id FROM nodos WHERE red_id = :m LIMIT 1"), {"m": mid}).scalar_one()
             ts = datetime(2038, 3, 10, 5, tzinfo=simulator.COL_TZ)
             s1 = simulator.create_simulation_record(db, mid, ts, 1, "x.inp", 1)
             s2 = simulator.create_simulation_record(db, mid, ts, 1, "x.inp", 1)
@@ -698,7 +702,7 @@ class TestSimulacionIncremental:
             r = db.execute(
                 text("""
                 SELECT simulacion_id, presion, calidad, edad_agua FROM resultados_simulacion
-                 WHERE municipio_id = :m AND nodo_id = :n AND timestamp = :t
+                 WHERE red_id = :m AND nodo_id = :n AND timestamp = :t
             """),
                 {"m": mid, "n": nodo, "t": ts},
             ).one()

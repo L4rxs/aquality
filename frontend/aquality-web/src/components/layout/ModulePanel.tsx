@@ -33,6 +33,21 @@ function applyMapPadding(map: maplibregl.Map | null) {
  * Sustituye a los paneles flotantes: no tapa el mapa, lo acompaña. El mapa
  * se desplaza para que la red siga visible a la derecha del panel.
  */
+/**
+ * Publica en `--ancho-panel-modulo` cuánto tapa el panel por la izquierda, para
+ * que lo que se centra sobre el mapa (la pantalla de carga) quede en la parte visible.
+ */
+function usePublicarAnchoPanel(ancho: string | null) {
+  useEffect(() => {
+    if (!ancho) return;
+    const raiz = document.documentElement;
+    raiz.style.setProperty("--ancho-panel-modulo", ancho);
+    return () => {
+      if (raiz.style.getPropertyValue("--ancho-panel-modulo") === ancho) raiz.style.removeProperty("--ancho-panel-modulo");
+    };
+  }, [ancho]);
+}
+
 export default function ModulePanel({
   title,
   children,
@@ -49,6 +64,7 @@ export default function ModulePanel({
   // Nunca más ancho que la ventana menos el espacio del mapa y del inspector
   const cssWidth =
     typeof width === "number" ? `min(${width}px, calc(100vw - ${offsetLeft + 360}px))` : width;
+  usePublicarAnchoPanel(open ? `calc(${offsetLeft}px + ${cssWidth})` : null);
 
   useEffect(() => {
     const el = ref.current;
@@ -90,7 +106,7 @@ export default function ModulePanel({
     <aside
       ref={ref}
       aria-label={title}
-      className={`absolute top-14 bottom-0 z-30 flex flex-col border-r border-line bg-surface-card text-fg ${className}`}
+      className={`entrada-suave absolute top-14 bottom-0 z-30 flex flex-col max-md:!left-0 max-md:!w-full border-r border-line bg-surface-card text-fg ${className}`}
       style={{ left: offsetLeft, width: cssWidth }}
     >
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line py-1.5 pr-1.5 pl-4 select-none">
@@ -125,19 +141,25 @@ export default function ModulePanel({
 
 /** Marcador de carga con la forma del panel que va a aparecer. */
 export function ModulePanelSkeleton({ width = 360, offsetLeft = 0 }: { width?: number | string; offsetLeft?: number }) {
+  const cssWidth = typeof width === "number" ? `min(${width}px, calc(100vw - ${offsetLeft + 360}px))` : width;
+  usePublicarAnchoPanel(`calc(${offsetLeft}px + ${cssWidth})`);
   return (
     <div
       aria-busy="true"
       aria-label="Cargando el módulo"
-      className="absolute top-14 bottom-0 z-30 flex flex-col gap-4 border-r border-line bg-surface-card p-4"
+      className="absolute top-14 bottom-0 z-30 flex flex-col gap-4 max-md:!left-0 max-md:!w-full border-r border-line bg-surface-card p-4"
       style={{
         left: offsetLeft,
-        width: typeof width === "number" ? `min(${width}px, calc(100vw - ${offsetLeft + 360}px))` : width,
+        width: cssWidth,
       }}
     >
-      <div className="h-7 w-2/5 animate-pulse rounded bg-surface-raised" />
-      <div className="h-24 animate-pulse rounded bg-surface-raised" />
-      <div className="min-h-0 flex-1 animate-pulse rounded bg-surface-raised" />
+      <div className="esqueleto h-7 w-2/5 rounded" />
+      <div className="grid grid-cols-3 gap-3">
+        <div className="esqueleto h-24 rounded-lg" />
+        <div className="esqueleto h-24 rounded-lg" />
+        <div className="esqueleto h-24 rounded-lg" />
+      </div>
+      <div className="esqueleto min-h-0 flex-1 rounded-lg" />
     </div>
   );
 }
@@ -156,10 +178,11 @@ export function ModulePanelMessage({
   onAction?: () => void;
   width?: number;
 }) {
+  usePublicarAnchoPanel(`min(${width}px, calc(100vw - 360px))`);
   return (
     <div
       role="alert"
-      className="absolute top-14 bottom-0 left-0 z-30 flex flex-col items-start gap-2 border-r border-line bg-surface-card p-6 text-fg"
+      className="entrada-suave absolute top-14 bottom-0 left-0 z-30 flex flex-col items-start gap-2 max-md:!w-full border-r border-line bg-surface-card p-6 text-fg"
       style={{ width: `min(${width}px, calc(100vw - 360px))` }}
     >
       <h2 className="text-lg font-bold">{title}</h2>

@@ -65,19 +65,24 @@ def datos_declarados(pr: dict) -> dict:
     return out
 
 
+def demanda_reemplazada(pr: dict) -> list[str]:
+    """Nudos existentes cuya demanda atiende el proyecto, confirmados por el usuario (F27b, D-F11-8)."""
+    return [d["nodo"] for d in (pr.get("demanda_existente") or []) if d.get("confirmado")]
+
+
 def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, usuario_id: int | None) -> int:
     pid = db.execute(
         text("""
-            INSERT INTO audit_projects (
-                nombre, tipo, target_municipio_id, poblacion_diseno, contratista, interventor,
+            INSERT INTO auditoria_proyectos (
+                nombre, tipo, red_objetivo_id, poblacion_diseno, contratista, interventor,
                 archivo_nombre, archivo_sha256, archivo_ruta, crs_origen, crs_detectado,
                 unidades_inp, formula_perdidas, n_nodos, n_tuberias, diagnostico, geojson_red,
-                empalmes, radio_empalme_m, creado_por, zona, tipo_zona, distancia_hidrantes_m,
+                empalmes, demanda_existente, radio_empalme_m, creado_por, zona, tipo_zona, distancia_hidrantes_m,
                 dotacion_neta, k1, k2, perdidas_pct, altitud_msnm, diametro_hidrante_mm, densidad_hab_ha
             ) VALUES (
                 :nombre, :tipo, :target, :pob, :contratista, :interventor,
                 :archivo, :sha, '', :crs, :det, :uni, :hl, :nn, :nt,
-                CAST(:diag AS jsonb), CAST(:geo AS jsonb), CAST(:emp AS jsonb), :radio, :usr,
+                CAST(:diag AS jsonb), CAST(:geo AS jsonb), CAST(:emp AS jsonb), CAST(:dem AS jsonb), :radio, :usr,
                 :zona, :tipo_zona, :distancia_hidrantes_m, :dotacion_neta, :k1, :k2, :perdidas_pct, :altitud_msnm,
                 :diametro_hidrante_mm, :densidad_hab_ha
             ) RETURNING id
@@ -85,7 +90,7 @@ def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, us
         {
             "nombre": meta["nombre"],
             "tipo": meta["tipo"],
-            "target": meta.get("target_municipio_id"),
+            "target": meta.get("red_objetivo_id"),
             "pob": meta["poblacion_diseno"],
             "contratista": meta.get("contratista"),
             "interventor": meta.get("interventor"),
@@ -100,13 +105,14 @@ def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, us
             "diag": json.dumps(analisis["diagnostico"]),
             "geo": json.dumps(analisis["geojson"]),
             "emp": json.dumps(analisis["empalmes"]),
+            "dem": json.dumps(analisis.get("demanda_existente") or []),
             "radio": meta.get("radio_empalme_m"),
             "usr": usuario_id,
             **{k: meta.get(k) for k in DATOS_DECLARADOS},
         },
     ).scalar_one()
     ruta = documentos.guardar_bytes(f"auditoria/{pid}/proyecto.inp", contenido, tipo_contenido="text/plain")
-    db.execute(text("UPDATE audit_projects SET archivo_ruta = :r WHERE id = :i"), {"r": ruta, "i": pid})
+    db.execute(text("UPDATE auditoria_proyectos SET archivo_ruta = :r WHERE id = :i"), {"r": ruta, "i": pid})
     db.commit()
     return pid
 
@@ -130,7 +136,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
     un run ya completado devuelve su resultado sin repetirse, y una reentrega
     de Celery (worker caído) borra los hallazgos parciales antes de rehacerlo.
     """
-    run = db.execute(text("SELECT * FROM audit_runs WHERE id = :i"), {"i": run_id}).mappings().first()
+    run = db.execute(text("SELECT * FROM auditoria_corridas WHERE id = :i"), {"i": run_id}).mappings().first()
     if not run:
         raise ValueError(f"Auditoría {run_id} no encontrada")
     if run["estado"] == "completado":
@@ -144,13 +150,16 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
             "incumplimientos": resumen.get("incumplimientos"),
             "advertencias": resumen.get("advertencias"),
         }
-    pr = dict(db.execute(text("SELECT * FROM audit_projects WHERE id = :i"), {"i": run["project_id"]}).mappings().one())
-
-    db.execute(text("DELETE FROM audit_findings WHERE run_id = :i"), {"i": run_id})
-    db.execute(
-        text("UPDATE audit_runs SET estado='ejecutando', error=NULL, completado_en=NULL WHERE id=:i"), {"i": run_id}
+    pr = dict(
+        db.execute(text("SELECT * FROM auditoria_proyectos WHERE id = :i"), {"i": run["project_id"]}).mappings().one()
     )
-    db.execute(text("UPDATE audit_projects SET estado='auditando' WHERE id=:i"), {"i": pr["id"]})
+
+    db.execute(text("DELETE FROM auditoria_hallazgos WHERE run_id = :i"), {"i": run_id})
+    db.execute(
+        text("UPDATE auditoria_corridas SET estado='ejecutando', error=NULL, completado_en=NULL WHERE id=:i"),
+        {"i": run_id},
+    )
+    db.execute(text("UPDATE auditoria_proyectos SET estado='auditando' WHERE id=:i"), {"i": pr["id"]})
     db.commit()
     try:
         reglas = reglas_actuales(db)
@@ -159,7 +168,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
             from epanet.simulator import get_default_inp_path
 
             m = db.execute(
-                text("SELECT codigo, nombre, poblacion FROM municipios WHERE id=:m"), {"m": pr["target_municipio_id"]}
+                text("SELECT codigo, nombre, poblacion FROM redes WHERE id=:m"), {"m": pr["red_objetivo_id"]}
             ).fetchone()
             if not m:
                 raise ValueError("La red existente asociada ya no existe")
@@ -179,6 +188,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
             ruta_existente=ruta_exist,
             poblacion_existente=pob_exist,
             datos=datos_declarados(pr),
+            demanda_reemplazada=demanda_reemplazada(pr),
         )
         snapshot = [reglas[k] for k in reglas]
         contenido = {
@@ -188,8 +198,11 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
                 "tipo": pr["tipo"],
                 "archivo_sha256": pr["archivo_sha256"],
                 "poblacion_diseno": pr["poblacion_diseno"],
-                "target_municipio_id": pr["target_municipio_id"],
+                # Clave del formato del contenido firmado (entra en la huella): se conserva
+                # el nombre anterior a F13 para que la misma auditoría dé el mismo SHA-256.
+                "target_municipio_id": pr["red_objetivo_id"],
                 "datos_declarados": datos_declarados(pr),
+                **({"demanda_reemplazada": demanda_reemplazada(pr)} if demanda_reemplazada(pr) else {}),
             },
             "run_id": run_id,
             "reglas": snapshot,
@@ -204,7 +217,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
         if res["hallazgos"]:
             db.execute(
                 text("""
-                    INSERT INTO audit_findings (run_id, project_id, escenario, regla_codigo, articulo, tipo_fuente,
+                    INSERT INTO auditoria_hallazgos (run_id, project_id, escenario, regla_codigo, articulo, tipo_fuente,
                         severidad, elemento_tipo, elemento_id, valor, limite, unidad, hora, mensaje, lon, lat)
                     VALUES (:run, :pid, :escenario, :regla_codigo, :articulo, :tipo_fuente, :severidad,
                         :elemento_tipo, :elemento_id, :valor, :limite, :unidad, :hora, :mensaje, :lon, :lat)
@@ -231,7 +244,9 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
         # volver a generarlo con el bloque de firma sin recalcular nada.
         reglas_version = firma.version_reglas(snapshot)
         datos_render = {
-            "proyecto": {k: v for k, v in pr.items() if k not in ("geojson_red", "diagnostico", "empalmes")},
+            "proyecto": {
+                k: v for k, v in pr.items() if k not in ("geojson_red", "diagnostico", "empalmes", "demanda_existente")
+            },
             "run": {"id": run_id, "id_visible": id_vis},
             "reglas": snapshot,
             "resultado": res,
@@ -258,11 +273,11 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
 
         db.execute(
             text("""
-                UPDATE audit_runs SET estado='completado', modo_hidraulico=:modo,
+                UPDATE auditoria_corridas SET estado='completado', modo_hidraulico=:modo,
                     reglas_snapshot=CAST(:reglas AS jsonb), escenarios=CAST(:esc AS jsonb),
                     resumen=CAST(:res AS jsonb), veredicto=:ver, huella_sha256=:hu,
                     pdf_ruta=:pdf, pdf_sha256=:psha, completado_en=NOW(),
-                    modelo_version_id=(SELECT modelo_version_id FROM municipios WHERE id = :target)
+                    modelo_version_id=(SELECT modelo_version_id FROM redes WHERE id = :target)
                 WHERE id=:i
             """),
             {
@@ -274,11 +289,11 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
                 "hu": hu,
                 "pdf": ruta_pdf,
                 "psha": pdf_sha,
-                "target": pr["target_municipio_id"],
+                "target": pr["red_objetivo_id"],
                 "i": run_id,
             },
         )
-        db.execute(text("UPDATE audit_projects SET estado='auditado' WHERE id=:i"), {"i": pr["id"]})
+        db.execute(text("UPDATE auditoria_proyectos SET estado='auditado' WHERE id=:i"), {"i": pr["id"]})
         firma.registrar_pendiente(
             db,
             tipo="dictamen_auditoria",
@@ -302,9 +317,9 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
         db.rollback()
         logger.exception("Auditoría %s falló", run_id)
         db.execute(
-            text("UPDATE audit_runs SET estado='error', error=:e, completado_en=NOW() WHERE id=:i"),
+            text("UPDATE auditoria_corridas SET estado='error', error=:e, completado_en=NOW() WHERE id=:i"),
             {"e": str(exc)[:2000], "i": run_id},
         )
-        db.execute(text("UPDATE audit_projects SET estado='error' WHERE id=:i"), {"i": pr["id"]})
+        db.execute(text("UPDATE auditoria_proyectos SET estado='error' WHERE id=:i"), {"i": pr["id"]})
         db.commit()
         raise

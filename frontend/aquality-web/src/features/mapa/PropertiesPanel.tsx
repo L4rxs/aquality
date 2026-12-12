@@ -14,6 +14,7 @@ import NodoConfianza from "@/features/confianza/NodoConfianza";
 import { estadoDePresion } from "@/lib/maplibre/styles";
 import { useUmbralesPresion } from "@/hooks/useUmbralesPresion";
 import { fmtHour, fmtNum, timeAgo } from "@/lib/format";
+import { nombreTipoAlerta } from "@/hooks/useAlertasActivas";
 
 const NodeChartsCarousel = dynamic(() => import("./NodeChartsCarousel"), { ssr: false });
 
@@ -133,7 +134,7 @@ export default function PropertiesPanel() {
           <div className="min-w-0 flex-1">
             <div className="font-bold">
               <span aria-hidden>{anomalia.severidad === "critical" ? "■ " : "▲ "}</span>
-              {TIPO_ANOMALIA[anomalia.tipo] ?? anomalia.tipo}
+              {TIPO_ANOMALIA[anomalia.tipo] ?? nombreTipoAlerta(anomalia.tipo)}
               {ackAt ? ` · reconocida ${fmtHour(ackAt)}` : " · sin reconocer"}
             </div>
             <div className="text-sm">Desde las {fmtHour(anomalia.creada_en)} · {timeAgo(anomalia.creada_en)}</div>
@@ -161,7 +162,7 @@ export default function PropertiesPanel() {
             value={presion}
             min={0}
             max={Math.max(60, umbrales.maxima ?? 0, presion)}
-            // Banda normal = reglas de la red (audit_rules); sin regla no hay banda
+            // Banda normal = reglas de la red (auditoria_reglas); sin regla no hay banda
             bandFrom={umbrales.minima ?? Number.NEGATIVE_INFINITY}
             bandTo={umbrales.maxima ?? Number.POSITIVE_INFINITY}
             outOfBand={estadoDePresion(presion, umbrales) === "alarma" ? "alarm" : "warning"}

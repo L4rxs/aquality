@@ -56,7 +56,7 @@ class TestMigracion:
             db.execute(
                 text(
                     "SELECT valor_min, valor_max, unidad, escenario, estado_confirmacion, activo, zona, articulo "
-                    "FROM audit_rules WHERE codigo = 'HIDRANTE_DIST_MAX'"
+                    "FROM auditoria_reglas WHERE codigo = 'HIDRANTE_DIST_MAX'"
                 )
             )
             .mappings()
@@ -70,7 +70,7 @@ class TestMigracion:
         """F26 anotó la discrepancia 5 / 10 L/s; F27 la resuelve con una regla por población (art. 70)."""
         filas = db.execute(
             text("""
-            SELECT codigo, valor_min, poblacion_min, poblacion_max, aviso_revision FROM audit_rules
+            SELECT codigo, valor_min, poblacion_min, poblacion_max, aviso_revision FROM auditoria_reglas
              WHERE parametro = 'caudal_incendio' ORDER BY valor_min
         """)
         ).fetchall()
@@ -83,7 +83,7 @@ class TestMigracion:
 
 class TestAvisoEnElPanel:
     def test_reglas_devuelven_el_aviso_y_guardar_lo_borra(self, client, admin_token, db):
-        aviso = db.execute(text("SELECT aviso_revision FROM audit_rules WHERE codigo='INCENDIO_CAUDAL'")).scalar()
+        aviso = db.execute(text("SELECT aviso_revision FROM auditoria_reglas WHERE codigo='INCENDIO_CAUDAL'")).scalar()
         reglas = client.get("/api/v1/auditoria/reglas", headers=_auth(admin_token)).json()["reglas"]
         incendio = next(r for r in reglas if r["codigo"] == "INCENDIO_CAUDAL")
         assert incendio["aviso_revision"] == aviso
@@ -100,7 +100,7 @@ class TestAvisoEnElPanel:
             db.rollback()
             db.execute(
                 text(
-                    "UPDATE audit_rules SET aviso_revision = :a, actualizado_por = NULL WHERE codigo='INCENDIO_CAUDAL'"
+                    "UPDATE auditoria_reglas SET aviso_revision = :a, actualizado_por = NULL WHERE codigo='INCENDIO_CAUDAL'"
                 ),
                 {"a": aviso},
             )
@@ -113,19 +113,31 @@ class TestAvisoEnElPanel:
 class TestHidrantes:
     def test_ejemplo_con_hidrantes_cumple(self):
         ctx = motor.Ctx(REGLA_HIDRANTES, {})
-        assert motor.regla_hidrantes(ctx, _wn_ejemplo()) == {"evaluada": True, "hidrantes": 5, "faltantes": 0}
+        res = motor.regla_hidrantes(ctx, _wn_ejemplo())
+        # F27b (D-F11-7): el art. 71 mide la separación entre hidrantes consecutivos por la red
+        assert res["evaluada"] and res["hidrantes"] == 5 and res["tramos_excedidos"] == 0 and res["faltantes"] == 0
+        assert res["separacion_max_m"] < 300
         assert ctx.hallazgos == [] and "HIDRANTE_DIST_MAX" in ctx.evaluadas
 
     def test_zona_sin_cubrir_un_hallazgo_en_el_nudo_mas_lejano(self):
         wn = _wn_ejemplo()
         for j in ("J3", "J4"):
             wn.get_node(j).tag = None
-        ctx = motor.Ctx(REGLA_HIDRANTES, {})
-        assert motor.regla_hidrantes(ctx, wn)["faltantes"] == 1
+        cobertura = {
+            "codigo": "HIDRANTE_COBERTURA",
+            "valor_max": 150.0,
+            "tipo_fuente": "criterio_tecnico",
+            "estado_confirmacion": "confirmado",
+            "activo": True,
+        }
+        ctx = motor.Ctx({**REGLA_HIDRANTES, "HIDRANTE_COBERTURA": cobertura}, {})
+        assert motor.regla_hidrantes(ctx, wn)["cobertura"]["zonas_lejanas"] == 1
         (h,) = ctx.hallazgos
-        # J4 está a 200 + 325,44 + 180 m de J2 por la red: el más lejano de la zona {J3, J4}
-        assert h["elemento_id"] == "J4" and h["severidad"] == "advertencia" and h["limite"] == 150
-        assert h["valor"] == pytest.approx(505.4, abs=1) and "Falta un hidrante" in h["mensaje"]
+        # F27b: la cobertura es un criterio técnico. J4 está a 274,5 + 202,2 m de J2 por la red:
+        # el más lejano de la zona {J3, J4}
+        assert h["regla_codigo"] == "HIDRANTE_COBERTURA" and h["elemento_id"] == "J4"
+        assert h["severidad"] == "advertencia" and h["limite"] == 150
+        assert h["valor"] == pytest.approx(476.7, abs=1) and "Cobertura de hidrantes" in h["mensaje"]
 
     def test_sin_hidrantes_un_solo_hallazgo_del_proyecto(self):
         wn = _wn_ejemplo()

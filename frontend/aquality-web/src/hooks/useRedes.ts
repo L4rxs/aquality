@@ -24,14 +24,14 @@ export type RedDisponible = {
 
 export const REDES_QUERY_KEY = ["redes-disponibles"];
 
-/** Lista dinamica de redes desde GET /api/v1/municipios/. */
+/** Lista dinamica de redes desde GET /api/v1/redes/. */
 export function useRedes() {
   return useQuery<RedDisponible[]>({
     queryKey: REDES_QUERY_KEY,
     queryFn: async () => {
       if (DEMO_MODE) return getDemoRedes();
 
-      const { data } = await apiClient.get<RedDisponible[]>("/municipios/");
+      const { data } = await apiClient.get<RedDisponible[]>("/redes/");
       return data;
     },
     staleTime: 60000,
@@ -71,9 +71,9 @@ export function RedesMapSync() {
   return null;
 }
 
-/** Código de municipio (p. ej. 'cerete') para un id, resuelto con las redes reales. */
-export function useCodigoMunicipio(municipioId: number | null | undefined): string | null {
+/** Código de red (p. ej. 'cerete') para un id, resuelto con las redes reales. */
+export function useCodigoRed(redId: number | null | undefined): string | null {
   const { data } = useRedes();
-  if (municipioId == null) return null;
-  return data?.find((r) => r.id === municipioId)?.codigo ?? null;
+  if (redId == null) return null;
+  return data?.find((r) => r.id === redId)?.codigo ?? null;
 }

@@ -4,7 +4,7 @@
 Cada versión del modelo ``.inp`` de una red es una fila de ``modelos_version``
 y un objeto **direccionado por contenido** en el almacén
 (``modelos/<sha256>.inp``, inmutable). La versión activa es
-``municipios.modelo_version_id``.
+``redes.modelo_version_id``.
 
 - `ModelStore.activo` y `ModelStore.versiones` leen el historial.
 - `ModelStore.promover` sube el contenido (idempotente: mismo contenido, misma
@@ -39,6 +39,7 @@ from typing import Any
 from sqlalchemy import Connection, text
 from sqlalchemy.orm import Session
 
+from api.core import rls
 from api.core.errores import ErrorDeDominio
 from api.services import documentos
 from api.services.almacen import almacen
@@ -109,9 +110,15 @@ def _version(fila: Any) -> VersionModelo:
     return VersionModelo(**m)
 
 
-def clave_modelo(sha256: str) -> str:
-    """Clave del objeto de un modelo: ``modelos/<sha256>.inp`` (direccionado por contenido)."""
-    return f"modelos/{sha256}.inp"
+def clave_modelo(sha256: str, organizacion_id: int | None = None) -> str:
+    """Clave del objeto de un modelo, direccionado por contenido.
+
+    F13: ``org/<id>/modelos/<sha256>.inp`` (cada organización tiene sus modelos); sin
+    organización, ``modelos/<sha256>.inp`` (versiones anteriores a F13 y adopción del
+    ``red_activa.inp`` en el ``init``, de la organización inicial).
+    """
+    base = f"modelos/{sha256}.inp"
+    return documentos.clave_para_organizacion(base, organizacion_id) if organizacion_id is not None else base
 
 
 def dir_inp_legado() -> Path:
@@ -135,14 +142,18 @@ class ModelStore:
 
     # ── lectura ───────────────────────────────────────────────────────────
     def _red(self, red: int | str, bloquear: bool = False) -> tuple[int, str, int | None]:
+        red_id, codigo, vid, _org = self._red_y_organizacion(red, bloquear)
+        return red_id, codigo, vid
+
+    def _red_y_organizacion(self, red: int | str, bloquear: bool = False) -> tuple[int, str, int | None, int]:
         campo = "id" if isinstance(red, int) else "codigo"
-        sql = f"SELECT id, codigo, modelo_version_id FROM municipios WHERE {campo} = :r"  # noqa: S608 (campo fijo)
+        sql = f"SELECT id, codigo, modelo_version_id, organizacion_id FROM redes WHERE {campo} = :r"  # noqa: S608
         if bloquear:
             sql += " FOR UPDATE"
         fila = self.db.execute(text(sql), {"r": red}).first()
         if fila is None:
             raise ModeloNoEncontrado(f"La red {red!r} no existe")
-        return int(fila[0]), str(fila[1]), (int(fila[2]) if fila[2] is not None else None)
+        return int(fila[0]), str(fila[1]), (int(fila[2]) if fila[2] is not None else None), int(fila[3])
 
     def version(self, version_id: int) -> VersionModelo | None:
         """Versión por id."""
@@ -166,9 +177,31 @@ class ModelStore:
         ).all()
         return [_version(f) for f in filas]
 
-    def leer(self, sha256: str) -> bytes:
-        """Contenido de un modelo por su SHA-256 (comprobado)."""
-        datos = almacen().leer(clave_modelo(sha256))
+    def leer(self, sha256: str, organizacion_id: int | None = None) -> bytes:
+        """Contenido de un modelo por su SHA-256 (comprobado), de la organización o anterior a F13.
+
+        Sin organización en el contexto (modo sistema: tareas programadas, ``init``),
+        usa la clave que registraron sus versiones visibles, que ya dice la organización.
+        """
+        org = organizacion_id if organizacion_id is not None else rls.organizacion_actual()
+        claves = [clave_modelo(sha256, org)] if org is not None else []
+        if org is None and self.db is not None:  # sin sesión: solo el almacén
+            registradas = self.db.execute(
+                text("SELECT DISTINCT clave_objeto FROM modelos_version WHERE sha256 = :s ORDER BY clave_objeto"),
+                {"s": sha256},
+            ).scalars()
+            claves.extend(str(c).removeprefix("obj:") for c in registradas if c)
+        claves.append(clave_modelo(sha256))
+        claves = list(dict.fromkeys(claves))
+        datos: bytes | None = None
+        for clave in claves:
+            try:
+                datos = documentos.leer(documentos.ref(clave))
+                break
+            except documentos.DocumentoNoEncontrado:
+                continue
+        if datos is None:
+            raise documentos.DocumentoNoEncontrado(f"No existe el modelo {sha256[:12]}… en el almacén")
         if documentos.sha256_bytes(datos) != sha256:
             raise ValueError(f"El modelo {sha256[:12]}… del almacén no coincide con su SHA-256")
         return datos
@@ -180,10 +213,12 @@ class ModelStore:
 
     # ── escritura ─────────────────────────────────────────────────────────
     @staticmethod
-    def subir(contenido: bytes) -> str:
-        """Sube el contenido a ``modelos/<sha256>.inp`` (inmutable, idempotente) y devuelve el SHA-256."""
+    def subir(contenido: bytes, organizacion_id: int | None = None) -> str:
+        """Sube el contenido a ``[org/<id>/]modelos/<sha256>.inp`` (inmutable, idempotente) y devuelve el SHA-256."""
         sha = documentos.sha256_bytes(contenido)
-        almacen().guardar(clave_modelo(sha), contenido, inmutable=True, tipo_contenido="text/plain")
+        clave = clave_modelo(sha, organizacion_id)
+        documentos.comprobar_acceso(clave)
+        almacen().guardar(clave, contenido, inmutable=True, tipo_contenido="text/plain")
         return sha
 
     def promover(
@@ -207,7 +242,8 @@ class ModelStore:
         """
         if origen not in ORIGENES:
             raise ValueError(f"Origen de versión desconocido: {origen}")
-        sha = self.subir(contenido)
+        _, _, _, organizacion = self._red_y_organizacion(red)
+        sha = self.subir(contenido, organizacion)
         red_id, codigo, vid = self._red(red, bloquear=True)
         actual = self.version(vid) if vid is not None else None
         if padre_esperado is not True:
@@ -232,14 +268,12 @@ class ModelStore:
                 "a": aprobado_por,
                 "c": calibracion_id,
                 "m": json.dumps(metricas or {}, default=str),
-                "k": clave_modelo(sha),
+                "k": clave_modelo(sha, organizacion),
                 "t": len(contenido),
             },
         ).one()
         nueva = _version(fila)
-        self.db.execute(
-            text("UPDATE municipios SET modelo_version_id = :v WHERE id = :r"), {"v": nueva.id, "r": red_id}
-        )
+        self.db.execute(text("UPDATE redes SET modelo_version_id = :v WHERE id = :r"), {"v": nueva.id, "r": red_id})
         logger.info(
             "Modelo de la red %s: versión %s (%s, %s…) activa; antes %s",
             codigo,
@@ -268,7 +302,7 @@ class ModelStore:
         cal = self.db.execute(
             text("""
             SELECT id, aprobado_por FROM calibraciones
-             WHERE municipio_id = :r AND estado = 'aprobado' AND modelo_aprobado_sha256 = :s
+             WHERE red_id = :r AND estado = 'aprobado' AND modelo_aprobado_sha256 = :s
              ORDER BY aprobado_en DESC NULLS LAST, id DESC LIMIT 1
         """),
             {"r": red_id, "s": sha},
@@ -288,9 +322,7 @@ class ModelStore:
             )
         # Mediciones y confianza anteriores se comparaban contra este mismo modelo
         self.db.execute(
-            text(
-                "UPDATE mediciones_campo SET modelo_version_id = :v WHERE municipio_id = :r AND modelo_version_id IS NULL"
-            ),
+            text("UPDATE mediciones_campo SET modelo_version_id = :v WHERE red_id = :r AND modelo_version_id IS NULL"),
             {"v": version.id, "r": red_id},
         )
         return version
@@ -316,5 +348,5 @@ def ruta_activa_en(db: Bd, codigo: str) -> Path:
 
 def version_activa_id(db: Bd, red_id: int) -> int | None:
     """Id de la versión activa del modelo de la red (None si no tiene)."""
-    v = db.execute(text("SELECT modelo_version_id FROM municipios WHERE id = :r"), {"r": red_id}).scalar()
+    v = db.execute(text("SELECT modelo_version_id FROM redes WHERE id = :r"), {"r": red_id}).scalar()
     return int(v) if v is not None else None

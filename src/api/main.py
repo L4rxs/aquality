@@ -8,6 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import JSONResponse
 
+from api.core import rls
+from api.core.compat import AliasObsoletos
 from api.core.health import get_health_status
 from api.core.logging import log_requests, setup_logging
 from api.core.problemas import registrar as registrar_problemas
@@ -15,7 +17,6 @@ from api.core.rate_limit import health_limiter
 from api.core.security import require_role
 from api.routers import (
     kpis,
-    municipios,
     simulaciones,
     tareas,
     telemetria,  # Fase 7A
@@ -36,6 +37,7 @@ from api.routers.redes import router as redes_router
 from api.routers.reportes import router as reportes_router  # Fase 6C
 from api.routers.scada_control import router as scada_control_router  # Fase 10.4
 from api.routers.scenarios import router as scenarios_router  # Fase 4A
+from api.routers.usuarios import router as usuarios_router  # F27b
 from api.routers.visitas import router as visitas_router  # F12: planes de visita de campo
 
 # Configurar logs JSON
@@ -96,11 +98,18 @@ app.add_middleware(
         "X-Enlace-Visita",
         "X-Enlace-Visita-Id",
         "X-Enlace-Visita-Nuevo",
+        "X-Debe-Cambiar-Password",  # F27b: contraseña inicial pendiente de cambio
+        "Deprecation",  # F13: alias obsoletos de `municipio`
+        "Link",
     ],
 )
 
+# F13: alias obsoletos de `municipio` (ruta y parámetros) durante una versión.
+# Se agrega al final: es el middleware más externo y traduce antes del enrutado.
+app.add_middleware(AliasObsoletos)
+
+
 # Inclusión de enrutadores
-app.include_router(municipios.router)
 app.include_router(simulaciones.router)
 app.include_router(kpis.router)
 app.include_router(red_router, prefix="/api/v1")
@@ -108,6 +117,7 @@ app.include_router(alertas_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(perfil_profesional_router, prefix="/api/v1")  # F27: perfil profesional
 app.include_router(firmas_router, prefix="/api/v1")  # F27: firma electrónica
+app.include_router(usuarios_router, prefix="/api/v1")  # F27b: gestión de usuarios
 app.include_router(calibration_router, prefix="/api/v1")  # Fase 3A
 app.include_router(scenarios_router, prefix="/api/v1")  # Fase 4A
 app.include_router(balance_router)  # Fase 6A (prefix ya definido en router)
@@ -150,7 +160,8 @@ def health_check(request: Request):
     """Health check enriquecido con rate limiting."""
     health_limiter.check(request)
 
-    health = get_health_status(version=app.version)
+    with rls.contexto(rls.SISTEMA):  # F13: estado de toda la instalación, sin datos de ninguna red
+        health = get_health_status(version=app.version)
 
     if health["status"] == "healthy":
         status_code = 200

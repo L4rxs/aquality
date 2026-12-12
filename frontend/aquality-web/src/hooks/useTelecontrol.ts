@@ -105,7 +105,7 @@ function primeraCoordenada(geometry: unknown): [number, number] | null {
   return null;
 }
 
-export function useTelecontrol(municipioId: number | null, municipioCodigo: string | null) {
+export function useTelecontrol(redId: number | null, redCodigo: string | null) {
   const queryClient = useQueryClient();
 
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
@@ -116,12 +116,12 @@ export function useTelecontrol(municipioId: number | null, municipioCodigo: stri
 
   // ─── 1. Enlaces controlables reales (válvulas y bombas) ───
   const enlacesQuery = useQuery({
-    queryKey: ["telecontrol-enlaces", municipioId],
-    enabled: municipioId != null,
+    queryKey: ["telecontrol-enlaces", redId],
+    enabled: redId != null,
     queryFn: async () => {
       // Todas las páginas: sin tope de 1 000 válvulas y bombas (F25)
       const features = await traerTodasLasPaginas("/red/tuberias", {
-        municipio_id: municipioId,
+        red_id: redId,
         tipo: "valve,pump",
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -144,11 +144,11 @@ export function useTelecontrol(municipioId: number | null, municipioCodigo: stri
 
   // ─── 2. Comandos SCADA persistidos (historial real) ───
   const comandosQuery = useQuery<ComandoApi[]>({
-    queryKey: ["telecontrol-comandos", municipioCodigo],
-    enabled: !!municipioCodigo,
+    queryKey: ["telecontrol-comandos", redCodigo],
+    enabled: !!redCodigo,
     queryFn: async () => {
       const { data } = await apiClient.get("/scada/control/comandos", {
-        params: { municipio_codigo: municipioCodigo },
+        params: { red_codigo: redCodigo },
       });
       return (data?.comandos ?? data ?? []) as ComandoApi[];
     },
@@ -212,10 +212,10 @@ export function useTelecontrol(municipioId: number | null, municipioCodigo: stri
     { dispositivoId: string; nuevoEstado: EstadoDispositivo }
   >({
     mutationFn: async ({ dispositivoId, nuevoEstado }) => {
-      if (!municipioCodigo) throw new Error("No hay una red seleccionada");
+      if (!redCodigo) throw new Error("No hay una red seleccionada");
       const { data } = await apiClient.post(
         `/scada/control/valvula/${encodeURIComponent(dispositivoId)}`,
-        { estado: nuevoEstado, confirmar: true, municipio_codigo: municipioCodigo }
+        { estado: nuevoEstado, confirmar: true, red_codigo: redCodigo }
       );
       if (typeof data?.comando_id !== "number") {
         throw new Error("El backend no devolvió un comando_id");
@@ -305,6 +305,25 @@ export function useTelecontrol(municipioId: number | null, municipioCodigo: stri
     }
   }, [comandoActivo, limpiar, queryClient]);
 
+  // ─── 6b. F24c (D-M2-10): cancelar desde la lista una orden que no terminó ───
+  // (p. ej. "SIMULANDO" sin worker). Pide confirmación; queda rechazada y auditada.
+  const cancelarComando = useCallback(
+    async (id: number, dispositivo: string) => {
+      if (!window.confirm(`¿Cancelar la orden de ${dispositivo}?\n\nQuedará rechazada en el registro y no se ejecutará.`)) return;
+      try {
+        await apiClient.post(`/scada/control/comandos/${id}/rechazar`, {
+          motivo: "Cancelada por el operador desde la lista de comandos",
+        });
+        toast.info("Orden cancelada y registrada como rechazada.");
+      } catch (err) {
+        fallar(err, "No se pudo cancelar la orden");
+      } finally {
+        queryClient.invalidateQueries({ queryKey: ["telecontrol-comandos"] });
+      }
+    },
+    [queryClient, fallar]
+  );
+
   // ─── 7. Revertir último ejecutado = nuevo comando inverso con simulación ───
   const revertirUltimo = useCallback(() => {
     const ultimo = (comandosQuery.data ?? []).find((c) => c.estado === "ejecutado");
@@ -344,5 +363,6 @@ export function useTelecontrol(municipioId: number | null, municipioCodigo: stri
     aplicarCambio,
     revertirUltimo,
     cancelarOperacion,
+    cancelarComando,
   };
 }

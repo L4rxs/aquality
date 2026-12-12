@@ -5,13 +5,42 @@ import React, { useState } from "react";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api/client";
 import { describeApiError } from "@/lib/api/errors";
-import { ESTADO_PERFIL, usePerfilesAdmin, useValidarPerfil, type PerfilProfesional } from "@/hooks/useFirma";
+import { ESTADO_PERFIL, useActivarPerfil, usePerfilesAdmin, useValidarPerfil, type PerfilProfesional } from "@/hooks/useFirma";
 import { AvisoVigencia } from "./PerfilProfesional";
 import { botonSecundario, campo } from "./estilos";
 
 async function abrirArchivo(id: number, cual: "certificado" | "firma") {
   const r = await apiClient.get(`/perfil-profesional/${id}/${cual}`, { responseType: "blob" });
   window.open(URL.createObjectURL(r.data as Blob), "_blank", "noopener");
+}
+
+/** F27b: desactivar (con motivo) o reactivar un perfil; sus documentos firmados se conservan. */
+function Activacion({ p }: { p: PerfilProfesional }) {
+  const activar = useActivarPerfil();
+  const [motivo, setMotivo] = useState("");
+  const activo = p.activo !== false;
+  return (
+    <div className="flex flex-col gap-2">
+      {activo ? (
+        <>
+          <input aria-label={`Motivo de desactivación del perfil ${p.id}`} className={campo} value={motivo}
+            onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo de la desactivación" />
+          <button type="button" className={botonSecundario} disabled={motivo.trim().length < 5 || activar.isPending}
+            onClick={() => activar.mutate({ id: p.id, activo: false, motivo }, {
+              onSuccess: () => { toast.success("Perfil desactivado: ya no firma ni avala. Quedó en la bitácora."); setMotivo(""); },
+            })}>
+            Desactivar perfil
+          </button>
+        </>
+      ) : (
+        <button type="button" className={botonSecundario} disabled={activar.isPending}
+          onClick={() => activar.mutate({ id: p.id, activo: true }, { onSuccess: () => toast.success("Perfil reactivado. Quedó en la bitácora.") })}>
+          Reactivar perfil
+        </button>
+      )}
+      {activar.error != null && <p role="alert" className="text-[13px] font-bold text-status-alarm">■ {describeApiError(activar.error)}</p>}
+    </div>
+  );
 }
 
 function Fila({ p }: { p: PerfilProfesional }) {
@@ -24,7 +53,8 @@ function Fila({ p }: { p: PerfilProfesional }) {
   return (
     <li className="flex flex-col gap-2 border-t border-line pt-2" data-testid={`perfil-${p.id}`}>
       <p className="text-[15px] font-semibold">{p.nombre_completo} · {p.matricula}</p>
-      <p className="text-[13px] text-fg-muted">{p.profesion} · usuario {p.username} · {ESTADO_PERFIL[p.estado]} · certificado hasta {p.certificado_vence ?? "—"}</p>
+      <p className="text-[13px] text-fg-muted">{p.profesion} · usuario {p.username} · {ESTADO_PERFIL[p.estado]}{p.activo === false ? " · desactivado" : ""} · certificado hasta {p.certificado_vence ?? "—"}</p>
+      {p.activo === false && p.motivo_desactivacion && <p className="text-[13px] text-fg-muted">Motivo de la desactivación: {p.motivo_desactivacion}</p>}
       <AvisoVigencia perfil={p} />
       <div className="flex gap-2">
         <button type="button" className={botonSecundario} onClick={() => abrirArchivo(p.id, "certificado")}>Ver certificado</button>
@@ -39,6 +69,7 @@ function Fila({ p }: { p: PerfilProfesional }) {
           </div>
         </div>
       )}
+      <Activacion p={p} />
       {validar.error != null && <p role="alert" className="text-[13px] font-bold text-status-alarm">■ {describeApiError(validar.error)}</p>}
     </li>
   );

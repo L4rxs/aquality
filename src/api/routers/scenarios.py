@@ -80,25 +80,25 @@ def crear_escenario(
 
 @router.get("/", summary="Listar escenarios existentes", response_model=None)
 def listar_escenarios(
-    municipio_codigo: str = Query(default="cerete", min_length=2, max_length=50),
+    red_codigo: str = Query(default="cerete", min_length=2, max_length=50),
     estado: str | None = Query(default=None, description="Filtrar: borrador, simulando, completado, error"),
     limite: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ) -> list[dict[str, Any]]:
     """
-    Listar escenarios existentes para un municipio.
+    Listar escenarios existentes para una red.
 
     **Filtros opcionales:**
     - `estado`: 'borrador', 'simulando', 'completado', 'error'
-    - `municipio_codigo`: código del municipio (default: cerete)
+    - `red_codigo`: código de la red (default: cerete)
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    escenarios = svc.listar(db, municipio_codigo, estado, limite)
+    escenarios = svc.listar(db, red_codigo, estado, limite)
     logger.info(
-        "Escenarios listados: municipio=%s total=%d usuario=%s",
-        municipio_codigo,
+        "Escenarios listados: red=%s total=%d usuario=%s",
+        red_codigo,
         len(escenarios),
         current_user.get("username"),
     )
@@ -140,15 +140,22 @@ def obtener_escenario(
 )
 def tuberias_para_cierre(
     red_id: int = Query(..., ge=1),
+    geometria: bool = Query(False, description="Incluir la geometría (por defecto no: el mapa usa teselas)"),
+    ids: str | None = Query(None, max_length=20_000, description="Solo estas tuberías, separadas por comas"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero", "operador", "gerencia"])),
 ) -> dict[str, Any]:
     """
-    Todas las tuberías activas de la red, con su geometría, para el selector y
-    el mapa de /watermain. Sin límite de filas: el selector de antes pedía
-    `/red/tuberias` con `limit=1000` y en v9 (1583 tuberías) faltaban tramos.
+    Todas las tuberías activas de la red para el selector de /watermain. Sin
+    límite de filas: el selector de antes pedía `/red/tuberias` con `limit=1000`
+    y en v9 (1583 tuberías) faltaban tramos.
+
+    F24b: sin geometría por defecto; el mapa dibuja la red con teselas. Con
+    `geometria=true&ids=a,b` trae la geometría de esas tuberías (la elegida y
+    las que el cierre aísla), no la de toda la red.
     """
-    return svc.tuberias_para_cierre(db, red_id)
+    lista = [i.strip() for i in ids.split(",") if i.strip()][:2000] if ids else None
+    return svc.tuberias_para_cierre(db, red_id, geometria=geometria, ids=lista)
 
 
 @router.post(

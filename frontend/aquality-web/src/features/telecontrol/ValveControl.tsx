@@ -4,7 +4,8 @@
 import React, { useState, useEffect } from "react";
 import { Dispositivo, EstadoDispositivo, SimulacionImpacto } from "@/hooks/useTelecontrol";
 import StatusIndicator from "@/components/scada/StatusIndicator";
-import { Power, ShieldCheck, ShieldAlert, ShieldX, Loader2, X, AlertTriangle } from "lucide-react";
+import { Power, ShieldCheck, ShieldAlert, ShieldX, X, AlertTriangle } from "lucide-react";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 type ValveControlProps = {
   dispositivo: Dispositivo;
@@ -142,8 +143,8 @@ export default function ValveControl({
 
       {/* ─── Estado de simulación ─── */}
       {telecontrolState === "simulando" && (
-        <div className="flex items-center justify-center gap-2 py-3 rounded-lg bg-status-warning/5 border border-status-warning/20 animate-pulse">
-          <Loader2 className="h-4 w-4 text-status-warning animate-spin" />
+        <div className="flex items-center justify-center gap-2 py-3 rounded-lg bg-status-warning/5 border border-status-warning/20">
+          <OcupadoEnLinea className="text-status-warning" />
           <span className="text-xs text-status-warning font-bold">
             Simulando impacto en red hidráulica...
           </span>

@@ -43,7 +43,7 @@ def red_temporal(db, tmp_path):
     ruta.write_text(generar(300, paso_hidraulico="1:00"), encoding="utf-8")
     mid = db.execute(
         text("""
-        INSERT INTO municipios (codigo, nombre, activo, georreferencia, crs_origen)
+        INSERT INTO redes (codigo, nombre, activo, georreferencia, crs_origen)
         VALUES ('red_f27_paso0', 'Red F27 paso 0', FALSE, CAST(:g AS JSONB), 'EPSG:9377') RETURNING id
     """),
         {"g": '{"metodo": "epsg", "crs": "EPSG:9377"}'},
@@ -65,7 +65,7 @@ class TestTeselasPorRed:
     def test_la_version_cambia_en_cada_importacion(self, red_temporal):
         db, mid, ruta = red_temporal
         version = lambda: db.execute(  # noqa: E731
-            text("SELECT teselas_version FROM municipios WHERE id = :m"), {"m": mid}
+            text("SELECT teselas_version FROM redes WHERE id = :m"), {"m": mid}
         ).scalar_one()
         antes = version()
         importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
@@ -88,7 +88,7 @@ class TestTeselasPorRed:
         importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
         n13 = db.execute(
             text("""
-            SELECT count(*) FROM nodos WHERE municipio_id = :m AND lower(tipo) IN ('tank', 'reservoir')
+            SELECT count(*) FROM nodos WHERE red_id = :m AND lower(tipo) IN ('tank', 'reservoir')
         """),
             {"m": mid},
         ).scalar_one()
@@ -105,10 +105,10 @@ class TestTeselasPorRed:
     def test_martin_publica_las_funciones(self):
         config = yaml.safe_load((RAIZ / "martin" / "config.yaml").read_text())
         assert set(config["postgres"]["functions"]) == {"mvt_red_nodos", "mvt_red_tuberias"}
-        assert set(config["postgres"]["tables"]) == {"mvt_nodos", "mvt_tuberias"}
+        assert not config["postgres"].get("tables")  # F13: sin las vistas de todas las redes
 
     def test_api_entrega_la_version(self, client, admin_token):
-        r = client.get("/api/v1/municipios/", headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get("/api/v1/redes/", headers={"Authorization": f"Bearer {admin_token}"})
         assert r.status_code == 200
         assert all(isinstance(red.get("teselas_version"), str) for red in r.json())
 
@@ -120,14 +120,14 @@ class TestSectores:
         filas = db.execute(
             text("""
             SELECT codigo, nodos, ST_GeometryType(geom), activo FROM sectores_hidraulicos
-             WHERE municipio_id = :m ORDER BY codigo
+             WHERE red_id = :m ORDER BY codigo
         """),
             {"m": mid},
         ).fetchall()
         assert [f[0] for f in filas] == ["Z1", "Z2", "Z3", "Z4", "Z5"]
         assert all(f[2] == "ST_Polygon" and f[3] for f in filas)
         con_sector = db.execute(
-            text("SELECT count(*) FROM nodos WHERE municipio_id = :m AND sector IS NOT NULL"), {"m": mid}
+            text("SELECT count(*) FROM nodos WHERE red_id = :m AND sector IS NOT NULL"), {"m": mid}
         ).scalar_one()
         assert con_sector == sum(f[1] for f in filas)
 
@@ -150,6 +150,22 @@ class TestSectores:
             for ln in texto.splitlines()
         )
         assert sectores_de_tags(leer_inp(un_sector.encode()).wn) == {}
+
+    def test_sensores_tanques_y_puntos_aislados_no_son_sectores(self):
+        """F27b (D-F11-1): 5 sectores con etiquetas de sensores, la PTAP y puntos sueltos siguen siendo 5."""
+        lineas, n = [], 0
+        for ln in generar(300).splitlines():
+            if ln.startswith("NODE") and n < 22:
+                partes = ln.split("\t")
+                tag = ["SENSOR_P", "PTAP_", "MP", "TANQUE_"][n % 4] + str(n)
+                ln, n = f"{partes[0]}\t{partes[1]}\t{tag}", n + 1
+            lineas.append(ln)
+        resumen = resumen_sectores(leer_inp("\n".join(lineas).encode()).wn)
+        assert resumen["detectados"] == 5 and resumen["codigos"] == ["Z1", "Z2", "Z3", "Z4", "Z5"]
+        assert len(resumen["etiquetas_descartadas"]) == 22
+        assert any("un punto, no un sector" in m for m in resumen["etiquetas_descartadas"].values())
+        assert any("elemento o instrumento" in m for m in resumen["etiquetas_descartadas"].values())
+        assert "no se toman como sector" in resumen["mensaje"]
 
     def test_modelo_sin_tags_no_declara_sectores(self):
         ejemplo = (RAIZ / "tests" / "corpus" / "sinteticos" / "magna_9377_cerete.inp").read_bytes()
@@ -177,6 +193,36 @@ class TestDemostracion:
         assert informe["sectores"]["detectados"] >= 2
 
 
+class TestAvisosDelInformePrevioF27b:
+    """F27b: el nombre no se recorta sin avisar y una red sin cotas se señala con claridad."""
+
+    def test_nombre_largo_se_recorta_con_aviso(self):
+        largo = "Acueducto de prueba " + "x" * 120
+        texto = generar(60).replace(generar(60).splitlines()[1], largo, 1)
+        informe = construir_informe(texto.encode(), "red.inp")
+        assert len(informe["nombre_sugerido"]) <= 100
+        aviso = [p for p in informe["diagnostico"]["problemas"] if p["codigo"] == "NOMBRE_RECORTADO"]
+        assert aviso and aviso[0]["severidad"] == "advertencia"
+        assert f"{len(largo)} caracteres" in aviso[0]["mensaje"]
+        assert informe["apto"]
+
+    def test_nombre_corto_sin_aviso(self):
+        informe = construir_informe(generar(60).encode(), "red.inp")
+        assert all(p["codigo"] != "NOMBRE_RECORTADO" for p in informe["diagnostico"]["problemas"])
+
+    def test_cota_cero_en_todos_los_nudos(self, tmp_path):
+        wn = leer_inp(generar(60).encode()).wn
+        for j in wn.junction_name_list:
+            wn.get_node(j).elevation = 0.0
+        import wntr
+
+        ruta = tmp_path / "cota_cero.inp"
+        wntr.network.write_inpfile(wn, str(ruta))
+        informe = construir_informe(ruta.read_bytes(), "red.inp")
+        codigos = [p["codigo"] for p in informe["diagnostico"]["problemas"]]
+        assert "COTA_CERO_EN_TODOS" in codigos and "COTA_CERO" not in codigos
+
+
 class TestGuia56:
     """Valkey 9 no lee el RDB v12 de Redis 7.4 y Grafana 12 chocaba con las fuentes de Grafana 10."""
 
@@ -184,6 +230,15 @@ class TestGuia56:
         prod = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text())
         assert prod["services"]["redis"]["volumes"] == ["valkey_data:/data"]
         assert "valkey_data" in prod["volumes"] and "redis_data" not in prod["volumes"]
+
+    def test_grafana_usa_un_volumen_propio_de_grafana12(self):
+        """F27b (G1): seguir la guía no migra el volumen de Grafana 10."""
+        for archivo in ("docker-compose.prod.yml", "docker-compose.yml"):
+            c = yaml.safe_load((RAIZ / archivo).read_text())
+            assert "grafana12_data:/var/lib/grafana" in c["services"]["grafana"]["volumes"], archivo
+            assert "grafana12_data" in c["volumes"] and "grafana_data" not in c["volumes"], archivo
+        guia = (RAIZ / "docs" / "operacion" / "GUIA_BACKUP_RESTORE.md").read_text(encoding="utf-8")
+        assert "grafana12_data" in guia
 
     def test_grafana_borra_las_fuentes_antiguas_antes_de_crear(self):
         ds = yaml.safe_load((RAIZ / "grafana" / "provisioning" / "datasources" / "datasources.yaml").read_text())
@@ -224,6 +279,9 @@ class TestCierreRapido:
         assert sim["base_reutilizada"] is False
         segundo = cierre.analizar_cierre(str(ruta), tubo, 10.0, str(trabajo), 5.0)
         assert segundo["simulacion"]["base_reutilizada"] is True
+        # F27b (D-F11-3): el desglose de tiempos queda en el resultado
+        assert set(segundo["simulacion"]["segundos"]) == {"lectura_y_aislamiento", "base", "cierre", "total_motor"}
+        assert segundo["simulacion"]["segundos"]["base"] < sim["segundos"]["base"]
         assert segundo["resumen"] == primero["resumen"], "La base reutilizada da el mismo resultado"
         # Otro modelo (otra huella) no usa la base del anterior
         ruta.write_text(texto.replace("Duration 72:00", "Duration 48:00"), encoding="utf-8")

@@ -21,11 +21,11 @@ def check_postgres() -> dict:
             db.execute(text("SELECT 1"))
 
             # Conteos rápidos
-            municipios = db.execute(text("SELECT COUNT(*) FROM municipios WHERE activo = TRUE")).scalar()
+            redes = db.execute(text("SELECT COUNT(*) FROM redes WHERE activo = TRUE")).scalar()
 
             nodos = db.execute(text("SELECT COUNT(*) FROM nodos WHERE activo = TRUE")).scalar()
 
-            return {"status": "healthy", "municipios_activos": municipios, "nodos_activos": nodos}
+            return {"status": "healthy", "redes_activas": redes, "nodos_activos": nodos}
     except Exception as e:
         logger.warning("Salud: la base de datos no responde", exc_info=True)
         return {"status": "unhealthy", "error": str(e)}

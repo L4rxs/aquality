@@ -121,7 +121,7 @@ services:
   aq_celery_general:
     <<: *backend-base
     container_name: aq_celery_general
-    command: celery -A src.core.celery_app worker --loglevel=info --queues=celery,general --concurrency=4
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=celery,general --concurrency=4 --max-tasks-per-child=20 --max-memory-per-child=800000
     volumes:
       - ./src:/app/src:cached
       - ./epanet:/app/epanet:cached
@@ -159,7 +159,7 @@ services:
   aq_celery_wntr:
     <<: *backend-base
     container_name: aq_celery_wntr
-    command: celery -A src.core.celery_app worker --loglevel=info --queues=simulacion_batch,simulacion --concurrency=1
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=simulacion_batch,simulacion --concurrency=1 --max-tasks-per-child=20 --max-memory-per-child=800000
     mem_limit: 2g
     volumes:
       - ./src:/app/src:cached
@@ -199,7 +199,7 @@ services:
   aq_celery_wntr_interactivo:
     <<: *backend-base
     container_name: aq_celery_wntr_interactivo
-    command: celery -A src.core.celery_app worker --loglevel=info --queues=simulacion_interactiva --concurrency=1
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=simulacion_interactiva --concurrency=1 --max-tasks-per-child=20 --max-memory-per-child=800000
     mem_limit: 2g
     volumes:
       - ./src:/app/src:cached
@@ -238,7 +238,7 @@ services:
   aq_celery_auditoria:
     <<: *backend-base
     container_name: aq_celery_auditoria
-    command: celery -A src.core.celery_app worker --loglevel=info --queues=auditoria --concurrency=1
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=auditoria --concurrency=1 --max-tasks-per-child=20 --max-memory-per-child=800000
     mem_limit: 2g
     volumes:
       - ./src:/app/src:cached
@@ -278,7 +278,7 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: aq_celery_ml
-    command: celery -A src.core.celery_app worker --loglevel=info --queues=ml --concurrency=2
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=ml --concurrency=2 --max-tasks-per-child=20 --max-memory-per-child=800000
     volumes:
       - ./src:/app/src:cached
       - ./epanet:/app/epanet:cached
@@ -360,7 +360,10 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-aquality_app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-YOUR_SECURE_PASSWORD}
     volumes:
-      - grafana_data:/var/lib/grafana
+      # F27b (G1): volumen PROPIO de Grafana 12, `grafana12_data`. El volumen de
+      # Grafana 10 (`grafana_data`) queda sin tocar para poder volver atrás; Grafana
+      # no se respalda (tableros y fuentes vienen de grafana/provisioning). Guía 5.6.
+      - grafana12_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning
     ports:
       - "3000:3000"
@@ -465,7 +468,7 @@ services:
 
 volumes:
   postgres18_data:
-  grafana_data:
+  grafana12_data:
 
 networks:
   aq_red:

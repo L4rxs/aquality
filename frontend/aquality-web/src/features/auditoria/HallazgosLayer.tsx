@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { MAP_COLORS } from "@/lib/maplibre/styles";
+import { HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO } from "@/lib/maplibre/styles";
 import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
 import { useAuditoriaMapa, type Hallazgo, type Severidad } from "./store";
 
@@ -42,9 +42,9 @@ const CAPAS: CapaEnGrupo[] = [
       filter: ["all", ["==", ["geometry-type"], "Point"], ["!=", ["get", "estado"], "cumple"]],
       layout: {
         "icon-image": ["case", ["==", ["get", "estado"], "incumple"], "square-sdf", "triangle-sdf"],
-        "icon-size": 0.45, "icon-allow-overlap": true, "icon-ignore-placement": true,
+        "icon-size": TAMANO_ESTADO, "icon-allow-overlap": true, "icon-ignore-placement": true,
       },
-      paint: { "icon-color": COLOR_ESTADO as any, "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1 },
+      paint: { "icon-color": COLOR_ESTADO as any, ...HALO_SIMBOLO },
     },
   },
 ];

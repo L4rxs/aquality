@@ -28,6 +28,7 @@ from typing import Any
 
 from api.services.ingesta.codificacion import TextoDecodificado, decodificar
 from api.services.ingesta.secciones import TextoSeccionado, quitar_linea, seccionar
+from api.services.ingesta.sectores import aplicar_tags
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,8 @@ class ModeloLeido:
     texto_wntr: str
     lineas_apartadas: list[dict[str, Any]] = field(default_factory=list)
     avisos_wntr: list[str] = field(default_factory=list)
+    # F24a: etiquetas de [TAGS] con espacios sin comillas (ver ingesta.sectores.aplicar_tags)
+    tags_sin_comillas: list[dict[str, Any]] = field(default_factory=list)
 
 
 # Avisos que WNTR emite al leer cualquier modelo de ese tipo y que no indican
@@ -213,6 +216,7 @@ def leer_inp(contenido: bytes, max_bytes: int = MAX_BYTES) -> ModeloLeido:
             avisos = [str(w.message) for w in capturados]
     finally:
         registro_wntr.removeHandler(recolector)
+    tags_sin_comillas = aplicar_tags(wn, seccionado)
     return ModeloLeido(
         wn=wn,
         decodificado=decodificado,
@@ -222,4 +226,5 @@ def leer_inp(contenido: bytes, max_bytes: int = MAX_BYTES) -> ModeloLeido:
         avisos_wntr=_traducir_avisos(
             [a for a in dict.fromkeys(avisos + recolector.mensajes) if not _aviso_sin_efecto(a)]
         ),
+        tags_sin_comillas=tags_sin_comillas,
     )

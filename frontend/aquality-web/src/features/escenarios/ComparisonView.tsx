@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import { useColoresTema } from "@/lib/coloresTema";
 import React, { useMemo } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import { useEscenarioStatus, useEscenarioComparacion } from "@/hooks/useSimulacion";
@@ -23,6 +24,7 @@ import { CHART_THEME } from "@/lib/echarts/theme";
 echarts.use([GridComponent, TooltipComponent, BarChart, CanvasRenderer]);
 
 export default function ComparisonView() {
+  const c = useColoresTema();
   const { activeScenarioId } = useScenarioStore();
   const { data: escenario } = useEscenarioStatus(activeScenarioId);
   const { data: comparacion } = useEscenarioComparacion(activeScenarioId);
@@ -43,11 +45,11 @@ export default function ComparisonView() {
       backgroundColor: "transparent",
       tooltip: {
         trigger: "item",
-        backgroundColor: "#1B1E21",
-        borderColor: "rgba(255,255,255,0.08)",
+        backgroundColor: c.surfaceRaised,
+        borderColor: c.line,
         borderWidth: 1,
         textStyle: {
-          color: "#E8EAEC",
+          color: c.fg,
           fontFamily: "var(--font-sans)",
           fontSize: 12,
         },
@@ -63,10 +65,10 @@ export default function ComparisonView() {
         type: "category",
         data: ["Mejoran", "Leve / sin cambio", "Crítica"],
         axisLine: {
-          lineStyle: { color: "rgba(255,255,255,0.08)" },
+          lineStyle: { color: c.line },
         },
         axisLabel: {
-          color: "#A8AFB7",
+          color: c.fgMuted,
           fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
@@ -75,21 +77,21 @@ export default function ComparisonView() {
         type: "value",
         axisLine: { show: false },
         axisLabel: {
-          color: "#A8AFB7",
+          color: c.fgMuted,
           fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
         splitLine: {
           show: true,
-          lineStyle: { color: "rgba(255,255,255,0.04)" },
+          lineStyle: { color: c.line },
         },
       },
       series: [
         {
           data: [
-            { value: comparacion.nodos_mejoran, itemStyle: { color: "#8FB8DE" } },       // Verde oscuro
-            { value: comparacion.nodos_empeoran_leve, itemStyle: { color: "#FF6D00" } },  // Naranja
-            { value: comparacion.nodos_empeoran_critico, itemStyle: { color: "#D50000" } }, // Rojo
+            { value: comparacion.nodos_mejoran, itemStyle: { color: c.steel } },       // mejora: steel (DESIGN)
+            { value: comparacion.nodos_empeoran_leve, itemStyle: { color: c.warning } },  // empeora leve: advertencia
+            { value: comparacion.nodos_empeoran_critico, itemStyle: { color: c.alarm } }, // empeora crítico: alarma
           ],
           type: "bar",
           barWidth: "40%",
@@ -99,7 +101,7 @@ export default function ComparisonView() {
         },
       ],
     };
-  }, [comparacion]);
+  }, [comparacion, c]);
 
   // Activar la Capa Delta e inyectar visualización GIS en el mapa
   const handleToggleDelta = () => {
@@ -161,7 +163,7 @@ export default function ComparisonView() {
               <span className="text-lg font-bold text-fg-subtle">—</span>
             ) : (
               <span className={`text-lg font-bold tabular-nums ${
-                comparacion.presion_promedio_delta >= 0 ? "text-fg" : "text-[#FF6D00]"
+                comparacion.presion_promedio_delta >= 0 ? "text-fg" : "text-status-warning"
               }`}>
                 {comparacion.presion_promedio_delta > 0 ? "+" : ""}
                 {comparacion.presion_promedio_delta.toFixed(2)} mca
@@ -199,7 +201,7 @@ export default function ComparisonView() {
             unit=""
             iconName="TrendingDown"
             deltaType="negative"
-            className="w-full bg-[#FF6D00]/5 border-[#FF6D00]/15 hover:border-[#FF6D00]/25!"
+            className="w-full bg-status-warning/5 border-status-warning/15 hover:border-status-warning/25!"
           />
 
           {/* Degradación Crítica */}
@@ -209,7 +211,7 @@ export default function ComparisonView() {
             unit=""
             iconName="AlertOctagon"
             deltaType="negative"
-            className="w-full bg-[#D50000]/5 border-[#D50000]/15 hover:border-[#D50000]/25!"
+            className="w-full bg-status-alarm/5 border-status-alarm/15 hover:border-status-alarm/25!"
           />
         </div>
 
@@ -229,7 +231,7 @@ export default function ComparisonView() {
             onClick={handleToggleDelta}
             className={`w-full text-xs font-semibold py-2.5 flex items-center justify-center gap-1.5  transition-all cursor-pointer ${
               isDeltaActive
-                ? "bg-[#D50000]/20 hover:bg-[#D50000]/30 border border-[#D50000]/40 text-status-alarm"
+                ? "bg-status-alarm/20 hover:bg-status-alarm/30 border border-status-alarm/40 text-status-alarm"
                 : "bg-fg hover:bg-fg/90 text-surface-base"
             }`}
           >

@@ -51,6 +51,8 @@
 #                              el docker-compose.yml de desarrollo)
 #   COMPOSE_PROJECT_NAME       proyecto (por defecto el `name:` del compose,
 #                              `aquality`)
+#   RESTORE_MEMORIA_MIN_MB     memoria disponible que se recomienda (1536 MB);
+#                              con menos, avisa antes de empezar (F27b)
 # ═══════════════════════════════════════════════════════════════
 set -euo pipefail
 # shellcheck source=scripts/lib_respaldo.sh
@@ -139,9 +141,22 @@ validar_compose
 # ── Confirmación ──────────────────────────────────────────────
 PROYECTO="$(proyecto_compose)"
 echo "Restauración del respaldo $NOMBRE sobre:" >&2
-if ! describir_proyecto; then
+if ! describir_proyecto restaurar; then
   [[ $SI -eq 1 && "${RESTAURAR_PROYECTO_VACIO:-0}" != 1 ]] \
     && falla "el proyecto '$PROYECTO' está vacío y hay otro despliegue: defina COMPOSE_PROJECT_NAME (o RESTAURAR_PROYECTO_VACIO=1 si es a propósito)"
+fi
+# F27b: aviso de memoria. La restauración corre pg_restore, importa el almacén
+# por el contenedor `api` (pasa por su memoria) y vuelve a levantar init, API y
+# workers. RESTORE_MEMORIA_MIN_MB (1536 MB) es un margen prudente, no una
+# medición: con menos, conviene parar antes lo que no hace falta (Grafana,
+# Uptime Kuma, worker-ml). Solo avisa; no detiene la restauración.
+MEMORIA_MIN_MB="${RESTORE_MEMORIA_MIN_MB:-1536}"
+if [[ -r /proc/meminfo ]]; then
+  disponible_mb=$(( $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) / 1024 ))
+  if (( disponible_mb < MEMORIA_MIN_MB )); then
+    info "AVISO: solo hay ${disponible_mb} MB de memoria disponible (se recomiendan ${MEMORIA_MIN_MB} MB)."
+    info "       Detenga lo que no necesite (grafana, uptime-kuma, worker-ml) o cierre otros programas antes de seguir."
+  fi
 fi
 if [[ $SI -ne 1 ]]; then
   echo "Se REEMPLAZARÁN la base y los volúmenes de archivos del proyecto '$PROYECTO' por el respaldo $NOMBRE." >&2
@@ -159,7 +174,10 @@ if [[ -n "$corriendo" ]]; then
 fi
 BASE_SERVICIOS=(postgres redis)
 # F11: servicio del almacén S3 propio (SeaweedFS), si el compose lo tiene
-dc config --services 2>/dev/null | grep -qx almacen && BASE_SERVICIOS+=(almacen)
+# (sin `| grep -q`: con pipefail, grep sale al primer acierto, compose recibe SIGPIPE y
+# la condición falla aunque el servicio exista; pasó en el simulacro del CI de F27b)
+servicios_compose="$(dc config --services 2>/dev/null || true)"
+grep -qx almacen <<< "$servicios_compose" && BASE_SERVICIOS+=(almacen)
 dc up -d --no-deps "${BASE_SERVICIOS[@]}" >/dev/null
 # Por TCP: en un volumen nuevo, la imagen inicializa la base con un servidor
 # temporal que solo escucha en el socket y luego lo reinicia; por el socket
@@ -181,6 +199,20 @@ dc exec -T postgres sh -c '
   set -e
   dropdb -U "$POSTGRES_USER" --if-exists --force "$POSTGRES_DB"
   createdb -U "$POSTGRES_USER" -O "$POSTGRES_USER" "$POSTGRES_DB"'
+# F13: las políticas de RLS del respaldo nombran el rol aquality_rls (de todo el servidor,
+# no de la base): en un servidor nuevo hay que crearlo antes, o pg_restore falla. Los
+# permisos del rol no se restauran (--no-privileges): los vuelve a dar el `init`.
+dc exec -T postgres sh -c 'exec psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -q' <<'SQL'
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aquality_rls') THEN
+    CREATE ROLE aquality_rls NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+  IF NOT pg_has_role(current_user, 'aquality_rls', 'MEMBER') THEN
+    EXECUTE format('GRANT aquality_rls TO %I', current_user);
+  END IF;
+END $$;
+SQL
 dc exec -T postgres sh -c \
   'exec pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-privileges --exit-on-error --single-transaction' \
   < "$D/db.dump"

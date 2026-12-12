@@ -5,7 +5,7 @@ import React from "react";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { useMapStore } from "@/store/mapStore";
-import { useMunicipioActivoId } from "@/hooks/useNodosRed";
+import { useRedActivaId } from "@/hooks/useNodosRed";
 import { useResumenConfianza, type ConteoNiveles } from "@/hooks/useCampo";
 import { describeApiError } from "@/lib/api/errors";
 import { CONFIANZA_ESTILO } from "@/lib/maplibre/styles";
@@ -46,9 +46,9 @@ export default function ConfianzaLegend() {
   const toggleLayer = useMapStore((s) => s.toggleLayer);
   const niveles = useMapStore((s) => s.confianzaNiveles);
   const toggleNivel = useMapStore((s) => s.toggleConfianzaNivel);
-  const municipioId = useMunicipioActivoId();
-  const { data, isLoading, error } = useResumenConfianza(municipioId);
-  const { validacion } = useUmbralesValidacion(municipioId);
+  const redId = useRedActivaId();
+  const { data, isLoading, error } = useResumenConfianza(redId);
+  const { validacion } = useUmbralesValidacion(redId);
   const pathname = usePathname();
 
   // Solo en /mapa: el mapa y la capa viven en el cascarón y la capa sigue
@@ -123,8 +123,8 @@ export default function ConfianzaLegend() {
                 {validacion.advertencia != null || validacion.alarma != null
                   ? `En N3, ámbar ▲ si |medido − simulado| supera ${
                       validacion.advertencia != null ? `${fmtNum(validacion.advertencia, 1)} mca` : "(sin regla)"
-                    } y rojo ■ si supera ${validacion.alarma != null ? `${fmtNum(validacion.alarma, 1)} mca` : "(sin regla)"} (audit_rules).`
-                  : "Sin umbrales de validación de campo en audit_rules: los nodos en N3 no se marcan."}
+                    } y rojo ■ si supera ${validacion.alarma != null ? `${fmtNum(validacion.alarma, 1)} mca` : "(sin regla)"} (auditoria_reglas).`
+                  : "Sin umbrales de validación de campo en auditoria_reglas: los nodos en N3 no se marcan."}
                 {data.supuestos_banda && (
                   <>
                     {" "}Banda de incertidumbre: Monte Carlo de {data.supuestos_banda.muestras} corridas

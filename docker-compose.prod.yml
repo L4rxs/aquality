@@ -49,7 +49,7 @@ x-entorno-backend: &entorno-backend
   LOGIN_BLOQUEO_MINUTOS: ${LOGIN_BLOQUEO_MINUTOS:-15}
   APP_ENV: production
   TZ: America/Bogota
-  MUNICIPIOS: ${MUNICIPIOS:-cerete}
+  REDES: ${REDES:-${MUNICIPIOS:-cerete}}
   ML_HABILITADO: ${ML_HABILITADO:-false}
   # F8: particiones mensuales que se crean por adelantado y retención en meses
   # completos (0 = sin límite). La telemetría cruda además se limpia a los 7 días.
@@ -113,7 +113,8 @@ x-salud-worker: &salud-worker
   interval: 60s
   timeout: 20s
   retries: 3
-  start_period: 30s
+  # F24c (D-M2-2): margen de arranque (precalentamiento de WNTR y EPANET, D-M2-7)
+  start_period: 120s
 
 x-logs: &logs
   driver: json-file
@@ -229,6 +230,8 @@ services:
       ADMIN_INICIAL_PASSWORD: ${ADMIN_INICIAL_PASSWORD:-}
       ADMIN_INICIAL_EMAIL: ${ADMIN_INICIAL_EMAIL:-}
       INICIALIZAR_REDES: ${INICIALIZAR_REDES:-true}
+      # F27b: =1 vuelve a subir al almacén los volúmenes anteriores a F11 aunque no hayan cambiado
+      INIT_FORZAR_MIGRACION: ${INIT_FORZAR_MIGRACION:-0}
     volumes: *volumenes-legado
     depends_on:
       postgres:
@@ -259,12 +262,16 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      # F24c (D-M2-2): 3 min 20 s de arranque medidos en el PC de 8 GB
+      start_period: 180s
     deploy:
       resources:
         limits: { memory: 2G, cpus: "2.0" }
     logging: *logs
 
+  # F27b: cada proceso hijo se recicla tras CELERY_MAX_TAREAS_HIJO tareas o al pasar
+  # CELERY_MAX_MEMORIA_HIJO_KB (verificación de F11: worker-auditoria 283 → 439 MB y
+  # worker-sim-interactivo 286 → 366 MB retenidos). El reciclaje ocurre entre tareas.
   # ── WORKER GENERAL (reportes, balance, telemetría, BI) ──────
   worker-general:
     <<: *imagen-api
@@ -273,6 +280,8 @@ services:
       celery -A core.celery_app worker
       --queues=celery,general,alertas,reportes,balance
       --concurrency=2 --loglevel=info
+      --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-800000}
+      --max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}
     environment:
       <<: *entorno-backend
     volumes: *volumenes-backend
@@ -284,14 +293,19 @@ services:
     logging: *logs
 
   # ── WORKER DE SIMULACIÓN BATCH (beat horario, calidad) ──────
+  # F24d (D-M2b-4): el Monte Carlo de la confianza corre aquí, en segundo plano. Con
+  # cpu_shares bajo, cuando la CPU escasea la api y la simulación interactiva van primero
+  # (sin carga no limita nada: el tope sigue siendo `cpus`).
   worker-sim:
     <<: *imagen-api
     restart: always
+    cpu_shares: 256
     command: >
       celery -A core.celery_app worker
       --queues=simulacion_batch,simulacion
       --concurrency=1 --loglevel=info
-      --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-1500000}
+      --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-800000}
+      --max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}
     environment:
       <<: *entorno-backend
     volumes: *volumenes-backend
@@ -310,10 +324,17 @@ services:
       celery -A core.celery_app worker
       --queues=simulacion_interactiva
       --concurrency=1 --loglevel=info
-      --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-1500000}
+      --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-800000}
+      --max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}
     environment:
       <<: *entorno-backend
-    volumes: *volumenes-backend
+      # F24d (D-M2b-6): la simulación base de "Analizar un cierre" se guarda en un volumen:
+      # sobrevive a recrear el contenedor (actualizar), así el primer cierre en frío la
+      # reutiliza si el modelo y el motor no cambiaron (9 s menos en la red de 4.981 nudos).
+      AQ_CACHE_CIERRE: /app/cache/cierre
+    volumes:
+      - ia_modelos:/app/ia/modelos
+      - cache_cierre:/app/cache/cierre
     depends_on: *depende-de-init
     healthcheck: *salud-worker
     deploy:
@@ -329,7 +350,8 @@ services:
       celery -A core.celery_app worker
       --queues=auditoria
       --concurrency=1 --loglevel=info
-      --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-1500000}
+      --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-800000}
+      --max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}
     environment:
       <<: *entorno-backend
     volumes: *volumenes-backend
@@ -508,7 +530,10 @@ services:
       # desde grafana.com (errores en servidores sin salida); no se usan.
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
     volumes:
-      - grafana_data:/var/lib/grafana
+      # F27b (G1): volumen PROPIO de Grafana 12, `grafana12_data`. El volumen de
+      # Grafana 10 (`grafana_data`) queda sin tocar para poder volver atrás; Grafana
+      # no se respalda (tableros y fuentes vienen de grafana/provisioning). Guía 5.6.
+      - grafana12_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning
     ports:
       - "127.0.0.1:${PUERTO_GRAFANA:-3000}:3000"
@@ -555,8 +580,9 @@ volumes:
   reportes_pdf:
   almacen_objetos:
   ia_modelos:
+  cache_cierre:
   celery_beat_data:
   caddy_data:
   caddy_config:
-  grafana_data:
+  grafana12_data:
   uptime_kuma_data:

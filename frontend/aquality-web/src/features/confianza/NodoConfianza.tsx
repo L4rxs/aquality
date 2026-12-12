@@ -4,7 +4,7 @@
 import React from "react";
 import Link from "next/link";
 import { Gauge } from "lucide-react";
-import { useMunicipioActivoId, useNodosRed } from "@/hooks/useNodosRed";
+import { useRedActivaId, useNodosRed } from "@/hooks/useNodosRed";
 import { CONFIANZA_ESTILO, semaforoDelta } from "@/lib/maplibre/styles";
 import { useUmbralesValidacion } from "@/hooks/useUmbralesPresion";
 import { fmtDateTime, fmtNum } from "@/lib/format";
@@ -18,10 +18,10 @@ const QUE_SIGNIFICA: Record<number, string> = {
 
 /** Nivel de confianza del dato del nodo (N0–N3), banda y última validación. */
 export default function NodoConfianza({ nodoId }: { nodoId: string }) {
-  const municipioId = useMunicipioActivoId();
-  const { data, isLoading, isError } = useNodosRed(municipioId);
-  // F6: |medido − simulado| que se marca ▲/■ sale de audit_rules
-  const { validacion } = useUmbralesValidacion(municipioId);
+  const redId = useRedActivaId();
+  const { data, isLoading, isError } = useNodosRed(redId);
+  // F6: |medido − simulado| que se marca ▲/■ sale de auditoria_reglas
+  const { validacion } = useUmbralesValidacion(redId);
   const nodo = data?.find((n) => n.id === nodoId);
 
   if (isLoading) return <p className="mt-4 text-sm text-fg-muted">Cargando confianza del dato…</p>;
@@ -79,7 +79,7 @@ export default function NodoConfianza({ nodoId }: { nodoId: string }) {
       </dl>
 
       <Link
-        href={`/campo?nodo=${encodeURIComponent(nodo.id)}&red=${municipioId}`}
+        href={`/campo?nodo=${encodeURIComponent(nodo.id)}&red=${redId}`}
         className="mt-2 flex h-11 items-center justify-center gap-2 rounded-md border border-line-strong text-sm font-semibold hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-steel"
       >
         <Gauge className="h-4 w-4" aria-hidden />

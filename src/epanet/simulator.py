@@ -10,8 +10,8 @@ Este script corre simulaciones EPANET usando WNTR y guarda los resultados
 en PostgreSQL para su visualizacion en Grafana.
 
 Uso:
-    python3 simular.py cerete              # Un municipio especifico
-    python3 simular.py todos              # Todos los municipios
+    python3 simular.py cerete              # Una red especifico
+    python3 simular.py todos              # Todos las redes
     python3 simular.py cerete --test      # Simulacion de prueba (sin guardar)
     python3 simular.py cerete --hours 24  # Simulacion de 24 horas
 
@@ -44,16 +44,16 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 
-def get_default_inp_path(municipio_codigo: str) -> Path:
+def get_default_inp_path(red_codigo: str) -> Path:
     """Ruta local del modelo activo de la red (F11: ``ModelStore``; adopta ``red_activa.inp`` si no tiene versión)."""
     from api.tasks.modelo_activo import ruta_activa
 
-    return ruta_activa(municipio_codigo)
+    return ruta_activa(red_codigo)
 
 
 def get_all_active_municipalities(db: Session) -> list[dict[str, Any]]:
     """Redes activas (id, código y nombre), en orden de id."""
-    filas = db.execute(text("SELECT id, codigo, nombre FROM municipios WHERE activo = TRUE ORDER BY id")).mappings()
+    filas = db.execute(text("SELECT id, codigo, nombre FROM redes WHERE activo = TRUE ORDER BY id")).mappings()
     return [dict(f) for f in filas]
 
 
@@ -275,19 +275,19 @@ _COLUMNAS_RESULTADOS = (
 
 
 def save_results_to_db(
-    db: Session, municipio_id: int, simulacion_id: int, timestamp: datetime, registros: list[dict[str, Any]]
+    db: Session, red_id: int, simulacion_id: int, timestamp: datetime, registros: list[dict[str, Any]]
 ) -> int:
     """
     Guarda (UPSERT) los resultados de una hora en resultados_simulacion.
 
     Ver `guardar_resultados`, que escribe varias horas en una sola carga.
     """
-    return guardar_resultados(db, municipio_id, simulacion_id, [(timestamp, registros)])
+    return guardar_resultados(db, red_id, simulacion_id, [(timestamp, registros)])
 
 
 def guardar_resultados(
     db: Session,
-    municipio_id: int,
+    red_id: int,
     simulacion_id: int,
     horas: list[tuple[datetime, list[dict[str, Any]]]],
 ) -> int:
@@ -316,42 +316,42 @@ def guardar_resultados(
     db.execute(
         text("""
         INSERT INTO resultados_simulacion
-            (municipio_id, nodo_id, simulacion_id, timestamp, presion, demanda, calidad, edad_agua)
+            (red_id, nodo_id, simulacion_id, timestamp, presion, demanda, calidad, edad_agua)
         SELECT :mun, nodo_id, :sim, timestamp, presion, demanda, calidad, edad_agua
           FROM _carga_resultados
-        ON CONFLICT (municipio_id, nodo_id, timestamp) DO UPDATE SET
+        ON CONFLICT (red_id, nodo_id, timestamp) DO UPDATE SET
             simulacion_id = EXCLUDED.simulacion_id,
             presion = EXCLUDED.presion,
             demanda = EXCLUDED.demanda,
             calidad = EXCLUDED.calidad,
             edad_agua = EXCLUDED.edad_agua
     """),
-        {"mun": municipio_id, "sim": simulacion_id},
+        {"mun": red_id, "sim": simulacion_id},
     )
     return len(filas)
 
 
-def horas_guardadas(db: Session, municipio_id: int, desde: datetime, hasta: datetime) -> set[datetime]:
+def horas_guardadas(db: Session, red_id: int, desde: datetime, hasta: datetime) -> set[datetime]:
     """Horas de ``[desde, hasta)`` que ya tienen resultados guardados para la red (lee solo esas particiones)."""
     filas = db.execute(
         text("""
         SELECT DISTINCT timestamp FROM resultados_simulacion
-         WHERE municipio_id = :mun AND timestamp >= :desde AND timestamp < :hasta
+         WHERE red_id = :mun AND timestamp >= :desde AND timestamp < :hasta
     """),
-        {"mun": municipio_id, "desde": desde, "hasta": hasta},
+        {"mun": red_id, "desde": desde, "hasta": hasta},
     ).scalars()
     return set(filas)
 
 
-def huella_ultima_simulacion(db: Session, municipio_id: int) -> str | None:
+def huella_ultima_simulacion(db: Session, red_id: int) -> str | None:
     """Huella SHA-256 del modelo con que se hizo la última simulación completada de la red (None si no consta)."""
     huella = db.execute(
         text("""
         SELECT parametros->>'modelo_sha256' FROM simulaciones
-         WHERE municipio_id = :mun AND estado = 'completada'
+         WHERE red_id = :mun AND estado = 'completada'
          ORDER BY id DESC LIMIT 1
     """),
-        {"mun": municipio_id},
+        {"mun": red_id},
     ).scalar()
     return str(huella) if huella else None
 
@@ -389,7 +389,7 @@ def horas_por_escribir(
 
 def create_simulation_record(
     db: Session,
-    municipio_id: int,
+    red_id: int,
     timestamp: datetime,
     duration_hours: int,
     inp_path: str,
@@ -410,13 +410,13 @@ def create_simulation_record(
     simulacion_id = db.execute(
         text("""
         INSERT INTO simulaciones
-            (municipio_id, timestamp, duracion_horas, archivo_inp, nodos_simulados,
+            (red_id, timestamp, duracion_horas, archivo_inp, nodos_simulados,
              estado, error_mensaje, parametros)
         VALUES (:mun, :ts, :dur, :inp, :nodos, :estado, :error, CAST(:parametros AS JSONB))
         RETURNING id
     """),
         {
-            "mun": municipio_id,
+            "mun": red_id,
             "ts": timestamp,
             "dur": duration_hours,
             "inp": inp_path,
@@ -432,7 +432,7 @@ def create_simulation_record(
 
 
 # Alertas de presión de la simulación (F5) ----------------------------------
-# Los umbrales salen de audit_rules por ServicioNormativo; aquí no hay ningún
+# Los umbrales salen de auditoria_reglas por ServicioNormativo; aquí no hay ningún
 # valor de presión fijo. Una alerta por red, tipo y periodo simulado (no una
 # por nodo y hora): en v9, 1213 de 1592 nodos quedan bajo 15 mca en la
 # simulación base, y una alerta por nodo inundaba la interfaz.
@@ -442,14 +442,18 @@ PEORES_NODOS = 5
 FRACCION_INDICIO_MODELO = 0.25
 
 
+# F24c (D-M2-9): la misma severidad en /overview, la barra superior y el mapa.
+SEVERIDAD_PRESION = {"presion_baja": "critical", "presion_alta": "warning"}
+
+
 def _mca(v: float) -> str:
     return f"{v:.1f}".replace(".", ",") + " mca"
 
 
-def _umbrales_red(db: Session, municipio_id: int) -> dict[str, dict[str, Any]]:
+def _umbrales_red(db: Session, red_id: int) -> dict[str, dict[str, Any]]:
     from api.services.normativo import ServicioNormativo
 
-    return ServicioNormativo(db).umbrales_presion_red(municipio_id)
+    return ServicioNormativo(db).umbrales_presion_red(red_id)
 
 
 def _alerta_agrupada(
@@ -485,7 +489,9 @@ def _alerta_agrupada(
         accion = "Resultado del modelo, no de una medición: confirmar con manómetro en los nodos señalados."
     return {
         "tipo": tipo,
-        "severidad": "warning",
+        # F24c (D-M2-9): bajo la mínima del art. 61 es un incumplimiento (■ alarma), como en el
+        # mapa y la barra superior; sobre la máxima, advertencia (▲).
+        "severidad": SEVERIDAD_PRESION[tipo],
         "umbral": umbral["valor"],
         "valor": peores[0][1],
         "descripcion": texto,
@@ -506,13 +512,13 @@ def _alerta_agrupada(
 
 
 def check_alertas(
-    db: Session, municipio_id: int, timestamp: datetime, umbrales: dict[str, dict[str, Any]] | None = None
+    db: Session, red_id: int, timestamp: datetime, umbrales: dict[str, dict[str, Any]] | None = None
 ) -> int:
     """
     Alertas de presión de la ventana simulada (24 h desde ``timestamp``).
 
     - Umbrales: presión mínima del Art. 61 según la población de la red y
-      máxima estática del Art. 62, de `audit_rules` (ServicioNormativo). Sin
+      máxima estática del Art. 62, de `auditoria_reglas` (ServicioNormativo). Sin
       regla aplicable (p. ej. red sin población) ese tipo no se evalúa.
     - Solo uniones: embalses y tanques no tienen presión de servicio.
     - Una alerta por red, tipo y periodo, con el conteo de nodos, los peores
@@ -521,19 +527,19 @@ def check_alertas(
     - Antes de crear el lote se desactivan las alertas de simulación vigentes
       de la red (el histórico se conserva).
 
-    No confirma: la transacción es de quien llama (`simulate_municipio`).
+    No confirma: la transacción es de quien llama (`simulate_red`).
     Devuelve el número de alertas creadas.
     """
-    umbrales = umbrales or _umbrales_red(db, municipio_id)
+    umbrales = umbrales or _umbrales_red(db, red_id)
     fin_dia = timestamp + timedelta(hours=24)
 
     db.execute(
         text("""
         UPDATE alertas SET activa = FALSE
-        WHERE municipio_id = :mun AND activa = TRUE AND origen = 'simulacion'
+        WHERE red_id = :mun AND activa = TRUE AND origen = 'simulacion'
           AND tipo IN ('presion_baja', 'presion_alta')
     """),
-        {"mun": municipio_id},
+        {"mun": red_id},
     )
 
     # Solo uniones (nodos de consumo): en embalses y tanques la "presión" es
@@ -542,12 +548,12 @@ def check_alertas(
         text("""
         SELECT r.nodo_id, MIN(r.presion), MAX(r.presion)
           FROM resultados_simulacion r
-          JOIN nodos n ON n.municipio_id = r.municipio_id AND n.id = r.nodo_id
-         WHERE r.municipio_id = :mun AND r.timestamp >= :ini AND r.timestamp < :fin
+          JOIN nodos n ON n.red_id = r.red_id AND n.id = r.nodo_id
+         WHERE r.red_id = :mun AND r.timestamp >= :ini AND r.timestamp < :fin
            AND r.presion IS NOT NULL AND n.tipo = 'junction'
          GROUP BY r.nodo_id
     """),
-        {"mun": municipio_id, "ini": timestamp, "fin": fin_dia},
+        {"mun": red_id, "ini": timestamp, "fin": fin_dia},
     )
     filas = [(n, float(pmin), float(pmax)) for n, pmin, pmax in consulta.all()]
     evaluados = len(filas)
@@ -559,24 +565,24 @@ def check_alertas(
         if fuera:
             lotes.append(_alerta_agrupada("presion_baja", minima, fuera, evaluados, timestamp, fin_dia))
     else:
-        logger.info("Red %s: presión mínima sin evaluar (%s)", municipio_id, minima["nota"])
+        logger.info("Red %s: presión mínima sin evaluar (%s)", red_id, minima["nota"])
     if maxima["valor"] is not None:
         fuera = sorted(((n, pmax) for n, _, pmax in filas if pmax > maxima["valor"]), key=lambda x: -x[1])
         if fuera:
             lotes.append(_alerta_agrupada("presion_alta", maxima, fuera, evaluados, timestamp, fin_dia))
     else:
-        logger.info("Red %s: presión máxima sin evaluar (%s)", municipio_id, maxima["nota"])
+        logger.info("Red %s: presión máxima sin evaluar (%s)", red_id, maxima["nota"])
 
     for a in lotes:
         db.execute(
             text("""
             INSERT INTO alertas
-                (municipio_id, nodo_id, tipo, severidad, umbral_utilizado, valor_actual,
+                (red_id, nodo_id, tipo, severidad, umbral_utilizado, valor_actual,
                  descripcion, accion_sugerida, origen, detalle)
             VALUES (:mun, NULL, :tipo, :sev, :umbral, :valor, :desc, :accion, 'simulacion', CAST(:detalle AS JSONB))
         """),
             {
-                "mun": municipio_id,
+                "mun": red_id,
                 "tipo": a["tipo"],
                 "sev": a["severidad"],
                 "umbral": a["umbral"],
@@ -591,8 +597,8 @@ def check_alertas(
     return len(lotes)
 
 
-def simulate_municipio(
-    municipio_codigo: str,
+def simulate_red(
+    red_codigo: str,
     duration_hours: int = 24,
     test_mode: bool = False,
     now: datetime | None = None,
@@ -600,7 +606,7 @@ def simulate_municipio(
     incremental: bool = True,
 ) -> dict[str, Any]:
     """
-    Corre la simulacion de un municipio y persiste la ventana movil de 24 h.
+    Corre la simulacion de una red y persiste la ventana movil de 24 h.
 
     Con ``incremental`` (por defecto, F8) solo escribe las horas de la ventana
     que no estén guardadas, salvo que el modelo haya cambiado desde la última
@@ -609,17 +615,17 @@ def simulate_municipio(
     revierte si algo falla. En ``test_mode`` no toca la base.
 
     Raises:
-        SimulationError: si falta el .inp, el municipio o falla WNTR/BD.
+        SimulationError: si falta el .inp, la red o falla WNTR/BD.
             Ya no se devuelve {'success': False}: Celery debe ver el fallo
             para marcar FAILURE y reintentar (auditoria R5).
     """
     start_time = datetime.now()
     logger.info("=" * 60)
-    logger.info(f"SIMULACION PARA: {municipio_codigo}")
+    logger.info(f"SIMULACION PARA: {red_codigo}")
     logger.info(f"Duracion: {duration_hours} horas | Modo test: {test_mode}")
     logger.info("=" * 60)
 
-    inp_path = get_default_inp_path(municipio_codigo)
+    inp_path = get_default_inp_path(red_codigo)
     if not inp_path.exists():
         raise SimulationError(f"Archivo .inp no encontrado: {inp_path}")
 
@@ -631,21 +637,19 @@ def simulate_municipio(
 
     try:
         if test_mode:
-            return _simular_y_guardar(None, municipio_codigo, inp_path, ventana, duration_hours, start_time)
+            return _simular_y_guardar(None, red_codigo, inp_path, ventana, duration_hours, start_time)
         with _sesion(db) as sesion:
-            return _simular_y_guardar(
-                sesion, municipio_codigo, inp_path, ventana, duration_hours, start_time, incremental
-            )
+            return _simular_y_guardar(sesion, red_codigo, inp_path, ventana, duration_hours, start_time, incremental)
     except SimulationError:
         raise
     except Exception as e:
-        logger.error(f"Error en simulacion de {municipio_codigo}: {e}", exc_info=True)
-        raise SimulationError(f"Simulacion de {municipio_codigo} fallo: {e}") from e
+        logger.error(f"Error en simulacion de {red_codigo}: {e}", exc_info=True)
+        raise SimulationError(f"Simulacion de {red_codigo} fallo: {e}") from e
 
 
 def _simular_y_guardar(
     db: Session | None,
-    municipio_codigo: str,
+    red_codigo: str,
     inp_path: Path,
     ventana: dict[str, Any],
     duration_hours: int,
@@ -655,14 +659,14 @@ def _simular_y_guardar(
     """Simula con WNTR y, si hay sesión, guarda registro, resultados (las horas nuevas) y alertas."""
     import wntr
 
-    from api.services.municipios import id_por_codigo
+    from api.services.redes import id_por_codigo
 
     base = ventana["base"]
     offset = ventana["offset_horas"]
     muni_id = 1
     if db is not None:
         try:
-            muni_id = id_por_codigo(db, municipio_codigo)
+            muni_id = id_por_codigo(db, red_codigo)
         except ValueError as e:
             raise SimulationError(str(e)) from e
 
@@ -696,12 +700,25 @@ def _simular_y_guardar(
         )
         total_registros = guardar_resultados(db, muni_id, simulacion_id, por_escribir)
         alertas = check_alertas(db, muni_id, base)
+        # F24a: caudal y sentido por enlace para el flujo animado del mapa
+        from epanet.cartografia import actualizar_cartografia
+
+        actualizar_cartografia(
+            db,
+            muni_id,
+            simulacion_id,
+            wn,
+            results,
+            offset * 3600,
+            (offset + duration_hours) * 3600,
+            escritura == "ventana_completa",
+        )
 
     elapsed = (datetime.now() - start_time).total_seconds()
     result = {
         "success": True,
-        "municipio": municipio_codigo,
-        "municipio_id": muni_id,
+        "red": red_codigo,
+        "red_id": muni_id,
         "simulacion_id": simulacion_id,
         "nodos": len(wn.junction_name_list),
         "registros": total_registros,
@@ -725,17 +742,17 @@ def simulate_all(duration_hours: int = 24, test_mode: bool = False) -> list[dict
     from api.core.database import sesion_de_tarea
 
     with sesion_de_tarea() as db:
-        municipios = get_all_active_municipalities(db)
+        redes = get_all_active_municipalities(db)
 
-    logger.info(f"Municipios a simular: {len(municipios)}")
+    logger.info(f"Redes a simular: {len(redes)}")
 
     results = []
-    for muni in municipios:
+    for muni in redes:
         try:
-            result = simulate_municipio(muni["codigo"], duration_hours=duration_hours, test_mode=test_mode)
+            result = simulate_red(muni["codigo"], duration_hours=duration_hours, test_mode=test_mode)
             results.append(result)
         except Exception as e:
             logger.error(f"Error simulando {muni['codigo']}: {e}", exc_info=True)
-            results.append({"success": False, "municipio": muni["codigo"], "error": str(e)})
+            results.append({"success": False, "red": muni["codigo"], "error": str(e)})
 
     return results

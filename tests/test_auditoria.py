@@ -56,10 +56,12 @@ def auditoria_aislada(tmp_path, monkeypatch, db):
     reglas_orig = [
         dict(r)
         for r in db.execute(
-            text("SELECT codigo, valor_min, valor_max, estado_confirmacion, activo, aviso_revision FROM audit_rules")
+            text(
+                "SELECT codigo, valor_min, valor_max, estado_confirmacion, activo, aviso_revision FROM auditoria_reglas"
+            )
         ).mappings()
     ]
-    antes = {r[0] for r in db.execute(text("SELECT id FROM audit_projects")).fetchall()}
+    antes = {r[0] for r in db.execute(text("SELECT id FROM auditoria_proyectos")).fetchall()}
 
     def send_task_local(name, args=None, kwargs=None, **_):
         if name == "api.tasks.auditoria_tasks.ejecutar_auditoria_task":
@@ -72,15 +74,15 @@ def auditoria_aislada(tmp_path, monkeypatch, db):
     for r in reglas_orig:
         db.execute(
             text("""
-            UPDATE audit_rules SET valor_min=:valor_min, valor_max=:valor_max,
+            UPDATE auditoria_reglas SET valor_min=:valor_min, valor_max=:valor_max,
                    estado_confirmacion=:estado_confirmacion, activo=:activo,
                    aviso_revision=:aviso_revision WHERE codigo=:codigo
         """),
             r,
         )
-    nuevos = {r[0] for r in db.execute(text("SELECT id FROM audit_projects")).fetchall()} - antes
+    nuevos = {r[0] for r in db.execute(text("SELECT id FROM auditoria_proyectos")).fetchall()} - antes
     if nuevos:
-        db.execute(text("DELETE FROM audit_projects WHERE id = ANY(:i)"), {"i": list(nuevos)})
+        db.execute(text("DELETE FROM auditoria_proyectos WHERE id = ANY(:i)"), {"i": list(nuevos)})
     db.commit()
     pila.close()
 
@@ -105,6 +107,8 @@ def _auditar(client, token, pid):
 
 
 def _regla(client, token, codigo, **body):
+    # F24c: cambiar un requisito normativo exige la justificación del cambio (solo el admin)
+    body.setdefault("justificacion_cambio", "Prueba automática con datos ficticios")
     r = client.put(f"/api/v1/auditoria/reglas/{codigo}", headers=_auth(token), json=body)
     assert r.status_code == 200, r.text
 
@@ -187,6 +191,17 @@ class TestTopologia:
         assert d["apto_para_auditoria"]
         assert [(p["codigo"], p["severidad"]) for p in d["problemas"]] == [("COTA_CERO", "advertencia")]
 
+    def test_cota_cero_en_todos_los_nudos_se_dice_una_vez_y_primero(self):
+        """F27b: un modelo sin elevaciones se señala con claridad, no como N avisos sueltos."""
+        texto = red_9377().decode()
+        for j, z in (("J1", 14), ("J2", 13), ("J3", 12), ("J4", 15)):
+            texto = texto.replace(f" {j} {z} ", f" {j} 0 ")
+        d = self._diag(texto.encode())
+        assert d["apto_para_auditoria"]
+        assert d["problemas"][0]["codigo"] == "COTA_CERO_EN_TODOS"
+        assert "4 nudos tienen cota 0 m" in d["problemas"][0]["mensaje"]
+        assert sum(p["codigo"] == "COTA_CERO_EN_TODOS" for p in d["problemas"]) == 1
+
     def test_ampliacion_sin_fuente_es_valida_solo_con_empalme(self):
         contenido = red_9377(sin_embalse=True)
         sin = self._diag(contenido, "ampliacion")
@@ -204,7 +219,7 @@ class TestTopologia:
 
 class TestApiIngesta:
     def test_diagnostico_no_persiste_nada(self, client, admin_token, db, auditoria_aislada):
-        n = db.execute(text("SELECT COUNT(*) FROM audit_projects")).scalar()
+        n = db.execute(text("SELECT COUNT(*) FROM auditoria_proyectos")).scalar()
         r = client.post(
             "/api/v1/auditoria/diagnostico",
             headers=_auth(admin_token),
@@ -213,16 +228,16 @@ class TestApiIngesta:
         )
         assert r.status_code == 200
         assert r.json()["crs"]["origen"] == "EPSG:9377"
-        assert db.execute(text("SELECT COUNT(*) FROM audit_projects")).scalar() == n
+        assert db.execute(text("SELECT COUNT(*) FROM auditoria_proyectos")).scalar() == n
         assert not auditoria_aislada.exists()
 
     def test_bloqueantes_impiden_crear_y_no_persisten(self, client, admin_token, db, auditoria_aislada):
-        n = db.execute(text("SELECT COUNT(*) FROM audit_projects")).scalar()
+        n = db.execute(text("SELECT COUNT(*) FROM auditoria_proyectos")).scalar()
         contenido = red_9377(problemas=True).decode().replace(" T9 J3 J4 180 0 130 0 Open", "").encode()
         r = _crear(client, admin_token, contenido)
         assert r.status_code == 422
         assert r.json()["diagnostico"]["bloqueantes"] == 3
-        assert db.execute(text("SELECT COUNT(*) FROM audit_projects")).scalar() == n
+        assert db.execute(text("SELECT COUNT(*) FROM auditoria_proyectos")).scalar() == n
 
     def test_crs_ambiguo_responde_candidatos(self, client, admin_token, auditoria_aislada):
         x, y = Transformer.from_crs(4326, 3116, always_xy=True).transform(-74.08, 4.61)
@@ -236,9 +251,10 @@ class TestApiIngesta:
         r = _crear(client, admin_token, red_9377())
         assert r.status_code == 201, r.text
         pid = r.json()["id"]
-        ruta = db.execute(text("SELECT archivo_ruta FROM audit_projects WHERE id=:i"), {"i": pid}).scalar()
-        assert ruta == f"obj:auditoria/{pid}/proyecto.inp"
-        assert (auditoria_aislada.parent / "almacen" / "auditoria" / str(pid) / "proyecto.inp").is_file()
+        ruta = db.execute(text("SELECT archivo_ruta FROM auditoria_proyectos WHERE id=:i"), {"i": pid}).scalar()
+        # F13: bajo el prefijo de la organización del usuario (la inicial)
+        assert ruta == f"obj:org/1/auditoria/{pid}/proyecto.inp"
+        assert (auditoria_aislada.parent / "almacen" / "org" / "1" / "auditoria" / str(pid) / "proyecto.inp").is_file()
         assert _hash_modelos() == antes
         det = client.get(f"/api/v1/auditoria/proyectos/{pid}", headers=_auth(admin_token)).json()
         assert "archivo_ruta" not in det
@@ -345,19 +361,23 @@ class TestAmpliacion:
     def test_empalme_con_red_existente_sin_tocar_red_activa(self, client, admin_token, db, auditoria_aislada):
         cer, (lon, lat) = db.execute(
             text("""
-            SELECT m.id, ARRAY[ST_X(n.geom), ST_Y(n.geom)] FROM nodos n JOIN municipios m ON m.id=n.municipio_id
+            SELECT m.id, ARRAY[ST_X(n.geom), ST_Y(n.geom)] FROM nodos n JOIN redes m ON m.id=n.red_id
             WHERE m.codigo='cerete' AND n.id='BQ_BELLA_VISTA'
         """)
         ).fetchone()
         x, y = Transformer.from_crs(4326, 9377, always_xy=True).transform(lon, lat)
         antes = _hash_modelos()
         red = red_9377(sin_embalse=True, origen=(x + 1.0, y))  # J0 a ~1 m del nodo existente
-        r = _crear(client, admin_token, red, tipo="ampliacion", target_municipio_id=str(cer), poblacion_diseno="3000")
+        r = _crear(client, admin_token, red, tipo="ampliacion", red_objetivo_id=str(cer), poblacion_diseno="3000")
         assert r.status_code == 201, r.text
         pid = r.json()["id"]
         emp = r.json()["empalmes"]
         assert emp and emp[0]["nodo_proyecto"] == "J0" and emp[0]["nodo_existente"] == "BQ_BELLA_VISTA"
         assert emp[0]["distancia_m"] == pytest.approx(1.0, abs=0.2)
+        # F24c (D-M2-5): sin población de diseño del sistema existente, el informe previo la pide.
+        pob = db.execute(text("SELECT poblacion FROM redes WHERE id=:m"), {"m": cer}).scalar()
+        codigos = {p["codigo"] for p in r.json()["diagnostico"]["problemas"]}
+        assert ("POBLACION_SISTEMA_POR_CONFIRMAR" in codigos) == (pob is None)
 
         sin = client.post(f"/api/v1/auditoria/proyectos/{pid}/ejecutar", headers=_auth(admin_token))
         assert sin.status_code == 422, "Sin empalmes confirmados no se audita una ampliación"
@@ -497,9 +517,9 @@ class TestReglas:
         assert r.status_code == 422
 
     def test_version_sube_al_editar(self, client, admin_token, db, auditoria_aislada):
-        v0 = db.execute(text("SELECT version FROM audit_rules WHERE codigo='D_MIN'")).scalar()
+        v0 = db.execute(text("SELECT version FROM auditoria_reglas WHERE codigo='D_MIN'")).scalar()
         _regla(client, admin_token, "D_MIN", valor_min=50, estado_confirmacion="pendiente_revision_ingeniero")
-        assert db.execute(text("SELECT version FROM audit_rules WHERE codigo='D_MIN'")).scalar() == v0 + 1
+        assert db.execute(text("SELECT version FROM auditoria_reglas WHERE codigo='D_MIN'")).scalar() == v0 + 1
 
     def test_gerencia_no_edita_reglas(self, client, db):
         from api.core.security import hash_password

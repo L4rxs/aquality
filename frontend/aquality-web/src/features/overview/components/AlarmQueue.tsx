@@ -8,6 +8,7 @@ import { useAlarmAckStore } from "@/store/alarmAckStore";
 import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
 import { fmtHour, timeAgo } from "@/lib/format";
+import { nombreTipoAlerta } from "@/hooks/useAlertasActivas";
 
 const TIPO_NOMBRE: Record<Anomalia["tipo"], string> = {
   presion_baja: "Presión baja",
@@ -65,6 +66,8 @@ export default function AlarmQueue({ anomalias, networkId }: Props) {
   );
 
   const pendientes = ordenadas.filter((a) => !acks[a.id]);
+  const alarmCount = useUIStore((s) => s.activeAlarmCount);
+  const otrasVigentes = Math.max(0, alarmCount - pendientes.length);
   const reconocidas = ordenadas.filter((a) => acks[a.id]);
   const visibles = filtro === "pendientes" ? pendientes : filtro === "reconocidas" ? reconocidas : ordenadas;
 
@@ -108,8 +111,17 @@ export default function AlarmQueue({ anomalias, networkId }: Props) {
         <div className="px-4 py-10 text-fg-muted">
           {filtro === "pendientes" ? (
             <>
-              <p className="font-semibold text-fg">No hay alarmas sin reconocer.</p>
-              <p className="mt-1">Las nuevas aparecerán aquí, ordenadas por prioridad.</p>
+              <p className="font-semibold text-fg">No hay alarmas sin reconocer en esta cola.</p>
+              {/* F27b: el contador de la barra también suma las reconocidas y las alertas de presión de la simulación */}
+              {otrasVigentes > 0 ? (
+                <p className="mt-1" data-testid="alarmas-fuera-de-cola">
+                  El contador de la barra suma {otrasVigentes} {otrasVigentes === 1 ? "alarma vigente" : "alarmas vigentes"} que no
+                  {otrasVigentes === 1 ? " está" : " están"} pendientes aquí (ya reconocidas o alertas de presión de la última
+                  simulación): véalas en el mapa.
+                </p>
+              ) : (
+                <p className="mt-1">Las nuevas aparecerán aquí, ordenadas por prioridad.</p>
+              )}
             </>
           ) : filtro === "reconocidas" ? (
             <p>Aún no se ha reconocido ninguna alarma en este puesto.</p>
@@ -144,7 +156,7 @@ export default function AlarmQueue({ anomalias, networkId }: Props) {
                   <div className="min-w-0 flex-1 basis-72">
                     <div className="flex flex-wrap items-baseline gap-x-2.5">
                       <h2 className={`text-[17px] text-fg ${ackAt ? "font-semibold" : "font-bold"}`}>
-                        {TIPO_NOMBRE[a.tipo] ?? a.tipo}
+                        {TIPO_NOMBRE[a.tipo] ?? nombreTipoAlerta(a.tipo)}
                       </h2>
                       <span className="font-mono text-[13px] text-fg-muted">{a.nodo_id}</span>
                       <span className="text-[13px] text-fg-subtle">{timeAgo(a.creada_en)}</span>

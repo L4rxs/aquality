@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 // Generador determinista de redes hidráulicas SINTÉTICAS para el modo demo.
-// No representa la red real de ningún municipio: es una malla tipo "manzanas"
+// No representa la red real de ninguna red: es una malla tipo "manzanas"
 // con troncales, un tanque, un embalse, una bomba y algunas válvulas.
 
 export type DemoRed = {
@@ -127,7 +127,7 @@ function buildNetwork(red: DemoRed): DemoNetwork {
     if (esJunta) presiones.push(p);
     n.props = {
       id: n.id,
-      municipio_id: red.id,
+      red_id: red.id,
       tipo: n.tipo,
       elevacion: round(14 + rand() * 9 + (n.tipo === "tank" ? 22 : 0)),
       demanda_base: esJunta ? round(0.15 + rand() * 0.9) : 0,
@@ -147,7 +147,7 @@ function buildNetwork(red: DemoRed): DemoNetwork {
       geometry: { type: "LineString", coordinates: [toLngLat(a.x, a.y), toLngLat(b.x, b.y)] },
       properties: {
         id: `${pref}-P${pseq++}`,
-        municipio_id: red.id,
+        red_id: red.id,
         tipo: "pipe",
         nodo_inicio: a.id,
         nodo_fin: b.id,
@@ -215,8 +215,8 @@ function buildNetwork(red: DemoRed): DemoNetwork {
 
 const cache = new Map<number, DemoNetwork>();
 
-export function getDemoNetwork(municipioId: number): DemoNetwork {
-  const red = DEMO_REDES.find((r) => r.id === municipioId) ?? DEMO_REDES[0];
+export function getDemoNetwork(redId: number): DemoNetwork {
+  const red = DEMO_REDES.find((r) => r.id === redId) ?? DEMO_REDES[0];
   let net = cache.get(red.id);
   if (!net) {
     net = buildNetwork(red);
@@ -225,7 +225,7 @@ export function getDemoNetwork(municipioId: number): DemoNetwork {
   return net;
 }
 
-/** Todas las redes demo unidas (el mapa filtra por municipio_id). */
+/** Todas las redes demo unidas (el mapa filtra por red_id). */
 export function getAllDemoFeatures(): { nodos: FC; tuberias: FC } {
   const nets = DEMO_REDES.map((r) => getDemoNetwork(r.id));
   return {

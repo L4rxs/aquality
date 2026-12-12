@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from api.core.errores import ErrorDeDominio
 from api.schemas.auditoria import ReglaIn
 from api.services import firma
+from api.services.normativo import ServicioNormativo
 
 CAMPOS_RUN_PUBLICO = (
     "id",
@@ -30,6 +31,9 @@ CAMPOS_RUN_PUBLICO = (
     "escenarios",
     "resumen",
     "error",
+    # F24c: excepción justificada del ingeniero firmante y el veredicto automático que conserva
+    "veredicto_automatico",
+    "excepcion",
 )
 
 
@@ -39,7 +43,7 @@ def _f(v: Any) -> float | None:
 
 def proyecto(db: Session, pid: int) -> dict[str, Any]:
     """Fila del proyecto; 404 si no existe."""
-    row = db.execute(text("SELECT * FROM audit_projects WHERE id = :i"), {"i": pid}).mappings().first()
+    row = db.execute(text("SELECT * FROM auditoria_proyectos WHERE id = :i"), {"i": pid}).mappings().first()
     if not row:
         raise ErrorDeDominio(404, "Proyecto de auditoría no encontrado")
     return dict(row)
@@ -47,7 +51,7 @@ def proyecto(db: Session, pid: int) -> dict[str, Any]:
 
 def run_publico(run: dict[str, Any]) -> dict[str, Any]:
     """Campos de una auditoría que se muestran al cliente, con fechas ISO."""
-    out = {k: run[k] for k in CAMPOS_RUN_PUBLICO}
+    out = {k: run.get(k) for k in CAMPOS_RUN_PUBLICO}
     out["iniciado_en"] = run["iniciado_en"].isoformat() if run.get("iniciado_en") else None
     out["completado_en"] = run["completado_en"].isoformat() if run.get("completado_en") else None
     return out
@@ -58,12 +62,12 @@ def listar(db: Session) -> dict[str, Any]:
     rows = (
         db.execute(
             text("""
-        SELECT p.id, p.nombre, p.tipo, p.estado, p.target_municipio_id, m.nombre AS red_existente,
+        SELECT p.id, p.nombre, p.tipo, p.estado, p.red_objetivo_id, m.nombre AS red_existente,
                p.n_nodos, p.n_tuberias, p.crs_origen, p.creado_en,
                r.id AS run_id, r.estado AS run_estado, r.veredicto
-        FROM audit_projects p
-        LEFT JOIN municipios m ON m.id = p.target_municipio_id
-        LEFT JOIN LATERAL (SELECT id, estado, veredicto FROM audit_runs WHERE project_id = p.id
+        FROM auditoria_proyectos p
+        LEFT JOIN redes m ON m.id = p.red_objetivo_id
+        LEFT JOIN LATERAL (SELECT id, estado, veredicto FROM auditoria_corridas WHERE project_id = p.id
                            ORDER BY iniciado_en DESC LIMIT 1) r ON true
         ORDER BY p.creado_en DESC
     """)
@@ -78,13 +82,15 @@ def detalle(db: Session, pid: int) -> dict[str, Any]:
     """Proyecto (sin la ruta del archivo) con su red existente y su última auditoría."""
     p = proyecto(db, pid)
     run = (
-        db.execute(text("SELECT * FROM audit_runs WHERE project_id = :i ORDER BY iniciado_en DESC LIMIT 1"), {"i": pid})
+        db.execute(
+            text("SELECT * FROM auditoria_corridas WHERE project_id = :i ORDER BY iniciado_en DESC LIMIT 1"), {"i": pid}
+        )
         .mappings()
         .first()
     )
     red = None
-    if p["target_municipio_id"]:
-        red = db.execute(text("SELECT nombre FROM municipios WHERE id = :m"), {"m": p["target_municipio_id"]}).scalar()
+    if p["red_objetivo_id"]:
+        red = db.execute(text("SELECT nombre FROM redes WHERE id = :m"), {"m": p["red_objetivo_id"]}).scalar()
     p.pop("archivo_ruta", None)
     p["creado_en"] = p["creado_en"].isoformat()
     p["red_existente"] = red
@@ -92,20 +98,34 @@ def detalle(db: Session, pid: int) -> dict[str, Any]:
     return p
 
 
-def confirmar_empalmes(db: Session, pid: int, confirmados: list[str]) -> dict[str, Any]:
-    """Marca como confirmados los empalmes indicados; 422 si alguno no fue detectado."""
+def confirmar_empalmes(
+    db: Session, pid: int, confirmados: list[str], demanda_reemplazada: list[str] | None = None
+) -> dict[str, Any]:
+    """Marca como confirmados los empalmes indicados y, si viene, la demanda existente que reemplaza el proyecto.
+
+    422 si algún empalme o nudo no fue detectado en el informe previo (F27b, D-F11-8).
+    """
     p = proyecto(db, pid)
     disponibles = {e["nodo_proyecto"] for e in p["empalmes"]}
     desconocidos = set(confirmados) - disponibles
     if desconocidos:
         raise ErrorDeDominio(422, f"No son empalmes detectados: {sorted(desconocidos)}")
     empalmes = [{**e, "confirmado": e["nodo_proyecto"] in set(confirmados)} for e in p["empalmes"]]
+    demanda = list(p.get("demanda_existente") or [])
+    if demanda_reemplazada is not None:
+        candidatos = {d["nodo"] for d in demanda}
+        ajenos = set(demanda_reemplazada) - candidatos
+        if ajenos:
+            raise ErrorDeDominio(422, f"No son nudos con demanda dentro del área del proyecto: {sorted(ajenos)[:20]}")
+        demanda = [{**d, "confirmado": d["nodo"] in set(demanda_reemplazada)} for d in demanda]
     db.execute(
-        text("UPDATE audit_projects SET empalmes = CAST(:e AS jsonb) WHERE id = :i"),
-        {"e": json.dumps(empalmes), "i": pid},
+        text(
+            "UPDATE auditoria_proyectos SET empalmes = CAST(:e AS jsonb), demanda_existente = CAST(:d AS jsonb) WHERE id = :i"
+        ),
+        {"e": json.dumps(empalmes), "d": json.dumps(demanda), "i": pid},
     )
     db.commit()
-    return {"id": pid, "empalmes": empalmes}
+    return {"id": pid, "empalmes": empalmes, "demanda_existente": demanda}
 
 
 def encolar_ejecucion(db: Session, pid: int, usuario_id: int) -> dict[str, Any]:
@@ -122,12 +142,14 @@ def encolar_ejecucion(db: Session, pid: int, usuario_id: int) -> dict[str, Any]:
     if p["tipo"] == "ampliacion" and not any(e.get("confirmado") for e in p["empalmes"]):
         raise ErrorDeDominio(422, "Confirme al menos un empalme con la red existente")
     run_id = db.execute(
-        text("INSERT INTO audit_runs (project_id, estado, iniciado_por) VALUES (:p, 'pendiente', :u) RETURNING id"),
+        text(
+            "INSERT INTO auditoria_corridas (project_id, estado, iniciado_por) VALUES (:p, 'pendiente', :u) RETURNING id"
+        ),
         {"p": pid, "u": usuario_id},
     ).scalar_one()
 
     def _vincular(task_id: str) -> None:
-        db.execute(text("UPDATE audit_runs SET task_id = :t WHERE id = :i"), {"t": task_id, "i": run_id})
+        db.execute(text("UPDATE auditoria_corridas SET task_id = :t WHERE id = :i"), {"t": task_id, "i": run_id})
 
     # F3: el run, su task_id y el registro en tareas_async se confirman juntos
     # antes de enviar la tarea (la limpieza los encuentra si el worker muere).
@@ -137,7 +159,7 @@ def encolar_ejecucion(db: Session, pid: int, usuario_id: int) -> dict[str, Any]:
             "api.tasks.auditoria_tasks.ejecutar_auditoria_task",
             tipo="auditoria",
             referencia_id=run_id,
-            municipio_id=p.get("target_municipio_id"),
+            red_id=p.get("red_objetivo_id"),
             args=[run_id],
             antes_de_enviar=_vincular,
         )
@@ -149,7 +171,7 @@ def encolar_ejecucion(db: Session, pid: int, usuario_id: int) -> dict[str, Any]:
 def resultado(db: Session, pid: int, run_id: int, severidad: str | None, escenario: str | None) -> dict[str, Any]:
     """Auditoría con sus hallazgos (los que incumplen primero), con filtros opcionales."""
     run = (
-        db.execute(text("SELECT * FROM audit_runs WHERE id = :r AND project_id = :p"), {"r": run_id, "p": pid})
+        db.execute(text("SELECT * FROM auditoria_corridas WHERE id = :r AND project_id = :p"), {"r": run_id, "p": pid})
         .mappings()
         .first()
     )
@@ -168,7 +190,7 @@ def resultado(db: Session, pid: int, run_id: int, severidad: str | None, escenar
             text(f"""
         SELECT escenario, regla_codigo, articulo, tipo_fuente, severidad, elemento_tipo, elemento_id,
                valor, limite, unidad, hora, mensaje, lon, lat
-        FROM audit_findings WHERE run_id = :r {filtro}
+        FROM auditoria_hallazgos WHERE run_id = :r {filtro}
         ORDER BY CASE severidad WHEN 'incumple' THEN 0 WHEN 'advertencia' THEN 1 ELSE 2 END, escenario, elemento_id
     """),
             params,
@@ -215,7 +237,7 @@ def dictamen(db: Session, pid: int) -> dict[str, Any]:
     proyecto(db, pid)  # 404 si el proyecto no existe
     run = db.execute(
         text("""
-        SELECT id, pdf_ruta, pdf_sha256, huella_sha256, id_visible FROM audit_runs
+        SELECT id, pdf_ruta, pdf_sha256, huella_sha256, id_visible FROM auditoria_corridas
         WHERE project_id = :p AND estado = 'completado' ORDER BY completado_en DESC LIMIT 1
     """),
         {"p": pid},
@@ -244,7 +266,21 @@ def dictamen(db: Session, pid: int) -> dict[str, Any]:
     }
 
 
-def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int) -> int:
+def _cambia_requisito_normativo(actual: dict[str, Any], body: ReglaIn) -> bool:
+    """¿El cambio toca un requisito normativo (valores, estado o activación)? El artículo y la nota no."""
+
+    def _num(v: Any) -> float | None:
+        return None if v is None else round(float(v), 4)
+
+    return (
+        _num(actual["valor_min"]) != _num(body.valor_min)
+        or _num(actual["valor_max"]) != _num(body.valor_max)
+        or actual["estado_confirmacion"] != body.estado_confirmacion
+        or bool(actual["activo"]) != bool(body.activo)
+    )
+
+
+def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int, rol: str | None = "admin") -> int:
     """Ajusta los umbrales de una regla y sube su versión; devuelve la versión nueva.
 
     Guardar la regla es la decisión del ingeniero: borra su ``aviso_revision``
@@ -265,9 +301,29 @@ def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int) -
     for v in (body.valor_min, body.valor_max):
         if v is not None and v < 0:
             raise ErrorDeDominio(422, "Los umbrales no pueden ser negativos")
+    # Un solo lector de la tabla (F5): el servicio normativo; reglas() incluye las inactivas
+    actual = ServicioNormativo(db).reglas().get(codigo)
+    if not actual:
+        raise ErrorDeDominio(404, "Regla no encontrada")
+    # F24c (D-M2-5, punto 5): los requisitos normativos (p. ej. 15/12/10 mca del art. 61) no los cambia
+    # el ingeniero. Solo el administrador, como versión nueva del conjunto (sin aval hasta que se avale),
+    # con el artículo fuente y la justificación (para otra norma u otro país).
+    if actual["tipo_fuente"] == "normativa" and _cambia_requisito_normativo(dict(actual), body):
+        if rol != "admin":
+            raise ErrorDeDominio(
+                403,
+                "Es un requisito normativo: solo el administrador lo cambia, como versión nueva del conjunto de "
+                "reglas con su artículo fuente y su justificación. El ingeniero ajusta los criterios técnicos",
+            )
+        if not (body.articulo or actual["articulo"]) or len((body.justificacion_cambio or "").strip()) < 10:
+            raise ErrorDeDominio(
+                422,
+                "Para cambiar un requisito normativo indique el artículo fuente y la justificación del cambio "
+                "(justificacion_cambio, al menos 10 caracteres): queda en la bitácora",
+            )
     row = db.execute(
         text("""
-        UPDATE audit_rules SET valor_min = :vmin, valor_max = :vmax, estado_confirmacion = :est,
+        UPDATE auditoria_reglas SET valor_min = :vmin, valor_max = :vmax, estado_confirmacion = :est,
                articulo = COALESCE(:art, articulo), nota = COALESCE(:nota, nota), activo = :act,
                aviso_revision = NULL, version = version + 1, actualizado_por = :u, actualizado_en = NOW()
         WHERE codigo = :c RETURNING codigo, version
@@ -300,7 +356,7 @@ def verificar(db: Session, huella: str) -> dict[str, Any]:
     row = db.execute(
         text("""
         SELECT r.id, r.veredicto, r.completado_en, r.pdf_sha256, p.nombre, p.archivo_sha256
-        FROM audit_runs r JOIN audit_projects p ON p.id = r.project_id
+        FROM auditoria_corridas r JOIN auditoria_proyectos p ON p.id = r.project_id
         WHERE r.huella_sha256 = :h AND r.estado = 'completado'
     """),
         {"h": huella.lower()},

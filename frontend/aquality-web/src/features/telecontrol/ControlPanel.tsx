@@ -33,6 +33,7 @@ export default function ControlPanel() {
     dispositivos,
     isLoadingDispositivos,
     historial,
+    cancelarComando,
     impacto,
     errorMensaje,
     errorCarga,
@@ -64,7 +65,7 @@ export default function ControlPanel() {
             <span className="text-xs text-fg-subtle font-bold">
               Dispositivos de Red
             </span>
-            <span className="text-xs text-line-strong tabular-nums">
+            <span className="text-xs text-fg-subtle tabular-nums">
               {dispositivos.filter((d) => d.estado === "open").length} activos / {dispositivos.length} total
             </span>
           </div>
@@ -126,14 +127,20 @@ export default function ControlPanel() {
                 <button
                   type="button"
                   onClick={revertirUltimo}
-                  className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-bold text-status-warning bg-status-warning/10 border border-status-warning/20 hover:bg-status-warning/20 transition-all cursor-pointer"
+                  className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-bold text-fg-muted border border-line-strong hover:bg-surface-raised hover:text-fg transition-all cursor-pointer"
                 >
                   <RotateCcw className="h-2.5 w-2.5" />
                   Revertir
                 </button>
               </div>
 
-              <div className="flex flex-col gap-0.5 max-h-[120px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10">
+              <div
+                // Lista con desplazamiento: alcanzable con el teclado (axe: scrollable-region-focusable)
+                role="region"
+                aria-label="Comandos registrados"
+                tabIndex={0}
+                className="flex flex-col gap-0.5 max-h-[120px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
                 {historial.map((entry) => (
                   <div
                     key={entry.id}
@@ -148,7 +155,7 @@ export default function ControlPanel() {
                       )}
 
                       <div className="flex flex-col gap-0">
-                        <span className="tabular-nums font-bold text-[#E5E7EB]">
+                        <span className="tabular-nums font-bold text-fg">
                           {entry.dispositivoId}
                         </span>
                         <span className="text-xs text-fg-subtle">
@@ -163,13 +170,25 @@ export default function ControlPanel() {
                       <span className={`px-1 py-0.5 rounded text-xs font-bold  ${
                         entry.estadoSolicitado === "open"
                           ? "bg-fg/10 text-fg"
-                          : "bg-status-alarm/10 text-status-alarm"
+                          : "border border-line-strong text-fg-muted"
                       }`}>
                         {entry.estadoSolicitado === "open" ? "ABR" : "CER"}
                       </span>
                       <span className="text-xs text-fg-subtle">
                         {ETIQUETA_COMANDO[entry.estadoComando] ?? entry.estadoComando.toUpperCase()}
                       </span>
+
+                      {/* F24c (D-M2-10): una orden sin terminar se puede cancelar desde aquí */}
+                      {(entry.estadoComando === "pendiente_simulacion" || entry.estadoComando === "simulacion_exitosa") && (
+                        <button
+                          type="button"
+                          onClick={() => cancelarComando(entry.comandoId, entry.dispositivoId)}
+                          aria-label={`Cancelar la orden de ${entry.dispositivoId}`}
+                          className="ml-1 min-h-6 rounded border border-line-strong px-1.5 text-xs font-bold text-fg-muted hover:bg-surface-raised hover:text-fg"
+                        >
+                          Cancelar
+                        </button>
+                      )}
 
                       {/* Delta de presión (mca, simulación previa real) */}
                       {entry.deltaPMax != null && entry.deltaPMax < 0 && (

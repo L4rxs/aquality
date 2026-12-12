@@ -42,7 +42,7 @@ def ruta_modelo(db: Session, codigo_red: str) -> Path:
 
 def exigir_red(db: Session, red_id: int, mensaje: str = "Red no encontrada") -> None:
     """404 con ``mensaje`` si la red no existe."""
-    if not db.execute(text("SELECT 1 FROM municipios WHERE id = :id"), {"id": red_id}).first():
+    if not db.execute(text("SELECT 1 FROM redes WHERE id = :id"), {"id": red_id}).first():
         raise ErrorDeDominio(404, mensaje)
 
 
@@ -71,22 +71,22 @@ def nodos(
     """Nodos activos en GeoJSON con su confianza hidráulica (Semana 2), paginados por cursor (F25)."""
     consulta = """
         SELECT
-            n.id, n.municipio_id, n.tipo, n.elevacion, n.demanda_base,
+            n.id, n.red_id, n.tipo, n.elevacion, n.demanda_base,
             ST_X(ST_Centroid(n.geom)) as longitud,
             ST_Y(ST_Centroid(n.geom)) as latitud,
             ST_AsGeoJSON(n.geom)::json as geometry,
-            m.nombre as municipio,
+            m.nombre as red,
             c.nivel, c.nivel_confianza, c.presion_min_estimada, c.presion_max_estimada,
             c.presion_referencia, c.hora_referencia, c.ultima_validacion, c.delta_mca,
             c.actualizado_en AS confianza_actualizada
         FROM nodos n
-        LEFT JOIN municipios m ON n.municipio_id = m.id
-        LEFT JOIN confianza_nodo c ON c.municipio_id = n.municipio_id AND c.nodo_id = n.id
+        LEFT JOIN redes m ON n.red_id = m.id
+        LEFT JOIN confianza_nodo c ON c.red_id = n.red_id AND c.nodo_id = n.id
         WHERE n.activo = true
     """
     params: dict[str, Any] = {"limit": limit, "offset": offset}
     if red_id:
-        consulta += " AND n.municipio_id = :mid"
+        consulta += " AND n.red_id = :mid"
         params["mid"] = red_id
     if niveles:
         consulta += " AND COALESCE(c.nivel, 0) = ANY(:niveles)"
@@ -105,13 +105,13 @@ def nodos(
                 "geometry": row.geometry if row.geometry else None,
                 "properties": {
                     "id": row.id,
-                    "municipio_id": row.municipio_id,
+                    "red_id": row.red_id,
                     "tipo": row.tipo,
                     "elevacion": _num(row.elevacion),
                     "demanda_base": _num(row.demanda_base),
                     "longitud": _num(row.longitud),
                     "latitud": _num(row.latitud),
-                    "municipio": row.municipio,
+                    "red": row.red,
                     "nivel": int(row.nivel) if calculada else 0,
                     "nivel_confianza": row.nivel_confianza if calculada else "topologia",
                     "confianza_calculada": calculada,
@@ -138,13 +138,13 @@ def serie_nodo(db: Session, red_id: int, nodo_id: str, horas: int) -> dict[str, 
     Lista vacía si no hay simulaciones; nunca se rellenan huecos con valores estimados.
     """
     if not db.execute(
-        text("SELECT 1 FROM nodos WHERE municipio_id = :m AND id = :n"), {"m": red_id, "n": nodo_id}
+        text("SELECT 1 FROM nodos WHERE red_id = :m AND id = :n"), {"m": red_id, "n": nodo_id}
     ).fetchone():
-        raise ErrorDeDominio(404, f"Nodo '{nodo_id}' no existe en el municipio {red_id}")
+        raise ErrorDeDominio(404, f"Nodo '{nodo_id}' no existe en la red {red_id}")
     # F8: primero la última hora y luego el rango con valores fijos, para que
     # el planificador lea solo las particiones mensuales de ese rango.
     ultima = db.execute(
-        text("SELECT MAX(timestamp) FROM resultados_simulacion WHERE municipio_id = :m AND nodo_id = :n"),
+        text("SELECT MAX(timestamp) FROM resultados_simulacion WHERE red_id = :m AND nodo_id = :n"),
         {"m": red_id, "n": nodo_id},
     ).scalar()
     filas = (
@@ -152,7 +152,7 @@ def serie_nodo(db: Session, red_id: int, nodo_id: str, horas: int) -> dict[str, 
             text("""
         SELECT timestamp, presion, demanda
         FROM resultados_simulacion
-        WHERE municipio_id = :m AND nodo_id = :n AND timestamp > :desde AND timestamp <= :hasta
+        WHERE red_id = :m AND nodo_id = :n AND timestamp > :desde AND timestamp <= :hasta
         ORDER BY timestamp
     """),
             {"m": red_id, "n": nodo_id, "desde": ultima - timedelta(hours=horas), "hasta": ultima},
@@ -162,7 +162,7 @@ def serie_nodo(db: Session, red_id: int, nodo_id: str, horas: int) -> dict[str, 
     )
     return {
         "nodo_id": nodo_id,
-        "municipio_id": red_id,
+        "red_id": red_id,
         "fuente": "resultados_simulacion",
         "puntos": [
             {"timestamp": r.timestamp.isoformat(), "presion_mca": _num(r.presion), "demanda_lps": _num(r.demanda)}
@@ -178,11 +178,11 @@ def nodo(db: Session, nodo_id: str) -> dict[str, Any]:
         SELECT
             n.id, n.tipo, n.elevacion, n.demanda_base,
             ST_AsGeoJSON(n.geom)::json as geometry,
-            m.nombre as municipio,
+            m.nombre as red,
             rs.presion as ultima_presion,
             rs.timestamp as ultima_lectura
         FROM nodos n
-        LEFT JOIN municipios m ON n.municipio_id = m.id
+        LEFT JOIN redes m ON n.red_id = m.id
         LEFT JOIN LATERAL (
             SELECT presion, timestamp
             FROM resultados_simulacion
@@ -202,7 +202,7 @@ def nodo(db: Session, nodo_id: str) -> dict[str, Any]:
         "elevacion": float(row.elevacion) if row.elevacion else None,
         "demanda_base": float(row.demanda_base) if row.demanda_base else 0,
         "geometry": row.geometry,
-        "municipio": row.municipio,
+        "red": row.red,
         "ultima_presion": float(row.ultima_presion) if row.ultima_presion else None,
         "ultima_lectura": row.ultima_lectura.isoformat() if row.ultima_lectura else None,
     }
@@ -247,20 +247,20 @@ def tuberias(
             t.material,
             t.rugosidad,
             t.tipo,
-            t.municipio_id,
-            m.codigo as municipio_codigo,
+            t.red_id,
+            m.codigo as red_codigo,
             ST_AsGeoJSON(t.geom)::json as geometry,
             ni.id as nodo_inicio_nombre,
             nf.id as nodo_fin_nombre
         FROM tuberias t
-        JOIN municipios m ON m.id = t.municipio_id
-        LEFT JOIN nodos ni ON ni.municipio_id = t.municipio_id AND t.nodo_inicio = ni.id
-        LEFT JOIN nodos nf ON nf.municipio_id = t.municipio_id AND t.nodo_fin = nf.id
+        JOIN redes m ON m.id = t.red_id
+        LEFT JOIN nodos ni ON ni.red_id = t.red_id AND t.nodo_inicio = ni.id
+        LEFT JOIN nodos nf ON nf.red_id = t.red_id AND t.nodo_fin = nf.id
         WHERE t.activo = true
     """
     params: dict[str, Any] = {"limit": limit}
     if red_id:
-        consulta += " AND t.municipio_id = :mid"
+        consulta += " AND t.red_id = :mid"
         params["mid"] = red_id
     if material:
         consulta += " AND UPPER(t.material) LIKE UPPER(:mat)"
@@ -278,7 +278,7 @@ def tuberias(
     consulta += " ORDER BY t.id LIMIT :limit"
 
     filas = db.execute(text(consulta), params).fetchall()
-    estados = estados_iniciales_enlaces(db, {r.municipio_codigo for r in filas if r.tipo in ("valve", "pump")})
+    estados = estados_iniciales_enlaces(db, {r.red_codigo for r in filas if r.tipo in ("valve", "pump")})
     features = [
         {
             "type": "Feature",
@@ -294,8 +294,8 @@ def tuberias(
                 "nodo_inicio_nombre": row.nodo_inicio_nombre,
                 "nodo_fin_nombre": row.nodo_fin_nombre,
                 "tipo": row.tipo,
-                "municipio_id": row.municipio_id,
-                "estado_inicial": estados.get((row.municipio_codigo, row.id)),
+                "red_id": row.red_id,
+                "estado_inicial": estados.get((row.red_codigo, row.id)),
             },
         }
         for row in filas
@@ -314,9 +314,7 @@ def estadisticas(db: Session) -> dict[str, Any]:
     return {
         "total_nodos": db.execute(text("SELECT COUNT(*) FROM nodos WHERE activo = true")).scalar(),
         "total_tuberias": db.execute(text("SELECT COUNT(*) FROM tuberias WHERE activo = true")).scalar(),
-        "municipios_activos": db.execute(
-            text("SELECT COUNT(DISTINCT municipio_id) FROM nodos WHERE activo = true")
-        ).scalar(),
+        "redes_activas": db.execute(text("SELECT COUNT(DISTINCT red_id) FROM nodos WHERE activo = true")).scalar(),
         "ultima_simulacion": ultima.isoformat() if ultima else None,
         "status": "operativa",
     }
@@ -324,12 +322,12 @@ def estadisticas(db: Session) -> dict[str, Any]:
 
 def modelo_para_descarga(db: Session, red_id: int) -> tuple[Path, str]:
     """Ruta del ``.inp`` activo, comprobado con WNTR, y su SHA-256."""
-    codigo = db.execute(text("SELECT codigo FROM municipios WHERE id = :mid"), {"mid": red_id}).scalar()
+    codigo = db.execute(text("SELECT codigo FROM redes WHERE id = :mid"), {"mid": red_id}).scalar()
     if not codigo:
         raise ErrorDeDominio(404, "Red hidráulica no encontrada")
     ruta = ruta_modelo(db, codigo)
     if not ruta.exists():
-        raise ErrorDeDominio(404, f"Modelo INP no encontrado para el municipio '{codigo}'")
+        raise ErrorDeDominio(404, f"Modelo INP no encontrado para la red '{codigo}'")
     try:
         wntr.network.WaterNetworkModel(str(ruta))
     except Exception as e:

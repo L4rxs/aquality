@@ -29,6 +29,39 @@ def get_task_status(
     ).fetchone()
 
     estado_db = row[0] if row else None
+    if row is None:
+        # F13: el registro está bajo RLS, pero el backend de Celery (Redis) no sabe de
+        # organizaciones. Sin registro visible no se consulta: una tarea de otra
+        # organización (o una aún no registrada) se ve como pendiente y sin datos.
+        return {
+            "task_id": task_id,
+            "state": "PENDING",
+            "result": None,
+            "error": None,
+            "progress": 0,
+            "etapa": None,
+            "mensaje": None,
+            "started_at": None,
+            "estado_db": None,
+            "intentos": None,
+        }
+
+    if estado_db == "COMPLETED":
+        # F24c (D-M2-7): la base ya tiene el resultado completo (TareaRastreada lo guarda
+        # antes que Celery). No se vuelve a leer y decodificar de Redis una segunda copia
+        # (el cierre de una red de 5.000 nudos pesa varios MB) en cada consulta.
+        return {
+            "task_id": task_id,
+            "state": "SUCCESS",
+            "result": row[1],
+            "error": row[2],
+            "progress": 100,
+            "etapa": None,
+            "mensaje": None,
+            "started_at": row[3].isoformat() if row[3] else None,
+            "estado_db": estado_db,
+            "intentos": row[4],
+        }
 
     # Consultar estado real de Celery. Si el meta del backend está corrupto
     # (ej: FAILURE manual sin exc_type), caer al estado de la BD en vez de 500.
@@ -45,12 +78,15 @@ def get_task_status(
         error = str(res.result) if failed else (row[2] if row else None)
         info = res.info
         progress = info.get("progress", 0) if isinstance(info, dict) else 0
+        etapa = info.get("etapa") if isinstance(info, dict) and not ready else None
+        mensaje = info.get("mensaje") if isinstance(info, dict) and not ready else None
     except Exception as exc:
         logger.warning(f"Meta de Celery ilegible para tarea {task_id}, usando BD: {exc}", exc_info=True)
         state = estado_db or "PENDING"
         result = row[1] if row else None
         error = row[2] if row else None
         progress = 0
+        etapa = mensaje = None
 
     # F3: la base manda cuando ya cerró la tarea. Si el worker murió, Celery
     # se queda en STARTED; la limpieza periódica (o el límite de reentregas)
@@ -65,7 +101,9 @@ def get_task_status(
         "state": state,
         "result": result,
         "error": error,
-        "progress": progress,
+        "progress": 100 if state == "SUCCESS" else progress,
+        "etapa": etapa,
+        "mensaje": mensaje,
         "started_at": row[3].isoformat() if row and row[3] else None,
         "estado_db": estado_db,
         "intentos": row[4] if row else None,

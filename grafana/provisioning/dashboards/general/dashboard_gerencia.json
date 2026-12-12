@@ -234,14 +234,14 @@
           "group": [],
           "metricColumn": "none",
           "rawQuery": true,
-          "rawSql": "SELECT COUNT(DISTINCT municipio_id) as municipios_activos\nFROM resultados_simulacion\nWHERE timestamp > NOW() - INTERVAL '1 day'",
+          "rawSql": "SELECT COUNT(DISTINCT red_id) as redes_activas\nFROM resultados_simulacion\nWHERE timestamp > NOW() - INTERVAL '1 day'",
           "refId": "A",
           "select": [[{"params": ["value"], "type": "param"}]],
           "timeColumn": "time",
           "where": []
         }
       ],
-      "title": "Municipios Simulando",
+      "title": "Redes Simulando",
       "type": "stat"
     },
     {
@@ -420,13 +420,13 @@
           "format": "time_series",
           "group": [
             {
-              "params": ["municipio_id"],
+              "params": ["red_id"],
               "type": "param"
             }
           ],
           "metricColumn": "none",
           "rawQuery": true,
-          "rawSql": "SELECT\n  timestamp as time,\n  ROUND(AVG(presion)::numeric, 2) as presion_promedio,\n  m.nombre as municipio\nFROM resultados_simulacion r\nJOIN municipios m ON m.id = r.municipio_id\nWHERE $__timeFilter(timestamp)\nGROUP BY timestamp, municipio\nORDER BY timestamp",
+          "rawSql": "SELECT\n  timestamp as time,\n  ROUND(AVG(presion)::numeric, 2) as presion_promedio,\n  m.nombre as red\nFROM resultados_simulacion r\nJOIN redes m ON m.id = r.red_id\nWHERE $__timeFilter(timestamp)\nGROUP BY timestamp, red\nORDER BY timestamp",
           "refId": "A",
           "select": [[{"params": ["presion"], "type": "column"}]],
           "timeColumn": "timestamp",
@@ -525,13 +525,13 @@
           "format": "time_series",
           "group": [
             {
-              "params": ["municipio_id"],
+              "params": ["red_id"],
               "type": "param"
             }
           ],
           "metricColumn": "none",
           "rawQuery": true,
-          "rawSql": "SELECT\n  timestamp as time,\n  ROUND(SUM(demanda)::numeric, 2) as demanda_total_lps,\n  m.nombre as municipio\nFROM resultados_simulacion r\nJOIN municipios m ON m.id = r.municipio_id\nWHERE $__timeFilter(timestamp)\nGROUP BY timestamp, municipio\nORDER BY timestamp",
+          "rawSql": "SELECT\n  timestamp as time,\n  ROUND(SUM(demanda)::numeric, 2) as demanda_total_lps,\n  m.nombre as red\nFROM resultados_simulacion r\nJOIN redes m ON m.id = r.red_id\nWHERE $__timeFilter(timestamp)\nGROUP BY timestamp, red\nORDER BY timestamp",
           "refId": "A",
           "select": [[{"params": ["demanda"], "type": "column"}]],
           "timeColumn": "timestamp",
@@ -666,7 +666,7 @@
           "group": [],
           "metricColumn": "none",
           "rawQuery": true,
-          "rawSql": "SELECT\n  a.created_at as \"Fecha\",\n  m.nombre as \"Municipio\",\n  a.nodo_id as \"Nodo\",\n  a.tipo as \"Tipo\",\n  a.severidad as \"Severidad\",\n  a.descripcion as \"Descripcion\"\nFROM alertas a\nJOIN municipios m ON m.id = a.municipio_id\nWHERE a.activa = TRUE\nORDER BY a.created_at DESC\nLIMIT 50",
+          "rawSql": "SELECT\n  a.created_at as \"Fecha\",\n  m.nombre as \"Red\",\n  a.nodo_id as \"Nodo\",\n  a.tipo as \"Tipo\",\n  a.severidad as \"Severidad\",\n  a.descripcion as \"Descripcion\"\nFROM alertas a\nJOIN redes m ON m.id = a.red_id\nWHERE a.activa = TRUE\nORDER BY a.created_at DESC\nLIMIT 50",
           "refId": "A",
           "select": [[{"params": ["value"], "type": "param"}]],
           "timeColumn": "time",
@@ -693,14 +693,14 @@
           "type": "postgres",
           "uid": "PBFA97CFB590B2093"
         },
-        "definition": "SELECT nombre FROM municipios ORDER BY nombre",
+        "definition": "SELECT nombre FROM redes ORDER BY nombre",
         "hide": 0,
         "includeAll": true,
-        "label": "Municipio",
+        "label": "Red",
         "multi": false,
-        "name": "municipio",
+        "name": "red",
         "options": [],
-        "query": "SELECT nombre FROM municipios ORDER BY nombre",
+        "query": "SELECT nombre FROM redes ORDER BY nombre",
         "refresh": 1,
         "regex": "",
         "skipUrlSync": false,

@@ -14,7 +14,7 @@ Descripción:
   4. Limpieza: elimina datos crudos > 7 días de antigüedad
 
   Cola: general (celery-general, concurrency=4). NUNCA usar queue 'simulacion'.
-  Patrón SQL: text() + dict. JOINs con nodos siempre con PK compuesta (municipio_id, id).
+  Patrón SQL: text() + dict. JOINs con nodos siempre con PK compuesta (red_id, id).
   Timezone: todo en UTC.
 """
 
@@ -73,10 +73,10 @@ def agregar_fusionar_telemetria():
         db.execute(
             text("""
             INSERT INTO telemetria_promedios
-                (municipio_id, nodo_id, ventana_inicio, ventana_fin,
+                (red_id, nodo_id, ventana_inicio, ventana_fin,
                  tipo_sensor, valor_prom, valor_min, valor_max, muestras)
             SELECT
-                municipio_id,
+                red_id,
                 nodo_id,
                 date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') AS v_ini,
                 date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') + INTERVAL '5 minutes' AS v_fin,
@@ -88,8 +88,8 @@ def agregar_fusionar_telemetria():
             FROM telemetria_raw
             WHERE timestamp > NOW() - INTERVAL '10 minutes'
               AND calidad_dato = 'valido'
-            GROUP BY municipio_id, nodo_id, v_ini, v_fin, tipo_sensor
-            ON CONFLICT (municipio_id, nodo_id, tipo_sensor, ventana_inicio) DO UPDATE SET
+            GROUP BY red_id, nodo_id, v_ini, v_fin, tipo_sensor
+            ON CONFLICT (red_id, nodo_id, tipo_sensor, ventana_inicio) DO UPDATE SET
                 valor_prom = EXCLUDED.valor_prom,
                 valor_min = EXCLUDED.valor_min,
                 valor_max = EXCLUDED.valor_max,
@@ -102,7 +102,7 @@ def agregar_fusionar_telemetria():
         # -----------------------------------------------------------------
         # PASO 2: Fusión gemelo-sensor (presión: medido vs simulado)
         # -----------------------------------------------------------------
-        # JOIN por (municipio, nodo, hora): cada promedio medido se compara
+        # JOIN por (red, nodo, hora): cada promedio medido se compara
         # con la presión simulada de su misma hora.
         # Solo tipo_sensor='presion' (la variable comparable con resultados_simulacion.presion).
         alertas = 0
@@ -110,7 +110,7 @@ def agregar_fusionar_telemetria():
         rows = db.execute(
             text("""
             SELECT
-                p.municipio_id,
+                p.red_id,
                 p.nodo_id,
                 p.valor_prom AS medido,
                 r.presion    AS simulado
@@ -119,7 +119,7 @@ def agregar_fusionar_telemetria():
             -- ventana medida, no "la última fila simulada" del nodo.
             LEFT JOIN resultados_simulacion r
                 ON r.nodo_id = p.nodo_id
-               AND r.municipio_id = p.municipio_id
+               AND r.red_id = p.red_id
                AND r.timestamp = date_bin('1 hour', p.ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00:00+00')
             WHERE p.ventana_fin > NOW() - INTERVAL '1 hour'
               AND p.tipo_sensor = 'presion'
@@ -136,7 +136,7 @@ def agregar_fusionar_telemetria():
                 if delta_pct > 15:
                     alert_params.append(
                         {
-                            "m": row.municipio_id,
+                            "m": row.red_id,
                             "n": row.nodo_id,
                             "desc": (
                                 f"Desviación {delta_pct:.1f}% (medido:{row.medido:.2f} simulado:{row.simulado:.2f})"
@@ -149,7 +149,7 @@ def agregar_fusionar_telemetria():
             db.execute(
                 text("""
                     INSERT INTO alertas
-                        (municipio_id, nodo_id, tipo, severidad,
+                        (red_id, nodo_id, tipo, severidad,
                          descripcion, accion_sugerida, origen)
                     VALUES
                         (:m, :n, 'desviacion_telemetria', 'alta',

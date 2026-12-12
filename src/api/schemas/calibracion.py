@@ -10,7 +10,7 @@ class UploadResponse(BaseModel):
     mensaje: str
     archivo: str
     registros: int
-    municipio: str
+    red: str
     proximo_paso: str
     nota: str
 
@@ -19,7 +19,7 @@ class CalibracionResumen(BaseModel):
     """Item en el historial de calibraciones."""
 
     id: int
-    municipio_id: int
+    red_id: int
     periodo: str  # "MM/AAAA"
     nodos_ajustados: int | None = None
     mae_antes: float | None = None

@@ -44,8 +44,8 @@ def _nodos_fuera(db: Session, red_id: int, tipo: str, umbral: float, inicio: str
         text(f"""
         SELECT r.nodo_id, {agregado} AS presion
           FROM resultados_simulacion r
-          JOIN nodos n ON n.municipio_id = r.municipio_id AND n.id = r.nodo_id
-         WHERE r.municipio_id = :red AND r.timestamp >= :ini AND r.timestamp < :fin
+          JOIN nodos n ON n.red_id = r.red_id AND n.id = r.nodo_id
+         WHERE r.red_id = :red AND r.timestamp >= :ini AND r.timestamp < :fin
            AND r.presion IS NOT NULL AND n.tipo = 'junction'
          GROUP BY r.nodo_id
         HAVING {agregado} {comparacion} :umbral
@@ -64,7 +64,7 @@ def estado_presion_red(db: Session, red_id: int) -> dict[str, Any]:
             text("""
         SELECT id, tipo, severidad, descripcion, accion_sugerida, created_at, detalle
           FROM alertas
-         WHERE municipio_id = :red AND activa AND origen = 'simulacion' AND tipo IN ('presion_baja', 'presion_alta')
+         WHERE red_id = :red AND activa AND origen = 'simulacion' AND tipo IN ('presion_baja', 'presion_alta')
          ORDER BY created_at DESC, id DESC
     """),
             {"red": red_id},
@@ -129,7 +129,7 @@ def estado_presion_red(db: Session, red_id: int) -> dict[str, Any]:
 
     return {
         "red_id": red_id,
-        "fuente": "Alertas agrupadas de la última simulación (F5) con los umbrales de audit_rules",
+        "fuente": "Alertas agrupadas de la última simulación (F5) con los umbrales de auditoria_reglas",
         "umbrales": {"minima": umbrales["minima"].get("valor"), "maxima": umbrales["maxima"].get("valor")},
         "bajo_minimo": resumen("presion_baja", "minima"),
         "sobre_maximo": resumen("presion_alta", "maxima"),

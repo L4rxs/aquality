@@ -120,20 +120,20 @@ export default function MetricTile({
           <div className="h-4"></div>
         )}
 
-        {/* Mini Sparkline SVG neon */}
+        {/* Minigráfico en fg (serie principal) */}
         {sparklineData.length > 1 && (
           <div className="w-[100px] h-[30px] opacity-75">
             <svg viewBox="0 0 120 30" width="100%" height="100%" className="overflow-visible">
               <defs>
                 <linearGradient id={`spark-grad-${title.replace(/\s+/g, "-")}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#8FB8DE" stopOpacity="0.3" />
-                  <stop offset="100%" stopColor="#8FB8DE" stopOpacity="0" />
+                  <stop offset="0%" className="[stop-color:var(--fg)]" stopOpacity="0.3" />
+                  <stop offset="100%" className="[stop-color:var(--fg)]" stopOpacity="0" />
                 </linearGradient>
               </defs>
               {/* Degradado translúcido de relleno */}
               <path d={area} fill={`url(#spark-grad-${title.replace(/\s+/g, "-")})`} />
-              {/* Trazo neon */}
-              <path d={line} fill="none" stroke="#8FB8DE" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              {/* Trazo */}
+              <path d={line} fill="none" className="stroke-fg" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
         )}

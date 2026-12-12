@@ -10,7 +10,7 @@ otra la marca como "Reemplazada por".
 | [0002](0002-alembic.md) | Alembic como único camino del esquema | Aceptada (F9) |
 | [0003](0003-sin-wasm-ni-pwa.md) | Cálculo hidráulico solo en el backend; sin WASM ni modo sin conexión | Aceptada (F4) |
 | [0004](0004-martin-teselas.md) | Martin para teselas MVT detrás de la sesión | Aceptada (F1, F2) |
-| [0005](0005-red-en-vez-de-municipio.md) | `red` en vez de `municipio` en el dominio | Aceptada; se aplica en F13 |
+| [0005](0005-red-en-vez-de-municipio.md) | `red` en vez de `municipio` en el dominio | Aceptada; aplicada en F13 |
 | [0006](0006-dos-modos-de-despliegue.md) | Dos modos de despliegue con el mismo código | Aceptada |
 | [0007](0007-errores-rfc9457.md) | Errores de la API en formato RFC 9457 | Aceptada (F10a) |
 | [0008](0008-volumenes-produccion-aquality.md) | Volúmenes de producción con el prefijo `aquality_` (no se migran a `aq_`) | Aceptada (F10a, decisión del usuario) |
@@ -21,3 +21,5 @@ otra la marca como "Reemplazada por".
 | [0013](0013-particionado-mensual-y-simulacion-incremental.md) | Particionado mensual nativo de PostgreSQL (sin extensiones) y simulación horaria incremental | Aceptada (F8) |
 | [0014](0014-firma-electronica-y-preparacion-pades.md) | Firma electrónica del dictamen, aval de reglas e interfaz PAdES preparada | Aceptada (F27) |
 | [0015](0015-almacen-de-objetos-y-repositorio-de-modelos.md) | Almacén de objetos propio (SeaweedFS), interfaz `AlmacenObjetos` (S3/Azure) y repositorio de modelos con promoción atómica | Aceptada (F11) |
+| [0016](0016-organizaciones-y-rls.md) | Organizaciones y aislamiento con Row-Level Security de PostgreSQL (API, Celery, Martin y almacén) | Aceptada (F13) |
+| [0017](0017-impacto-incremental-sobre-usuarios-existentes.md) | Art. 61 en el proyecto (hora de máxima demanda, área) e impacto incremental sobre usuarios existentes, con excepción justificada (criterio técnico del ingeniero civil revisor) | Aceptada (F24c) |

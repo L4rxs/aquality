@@ -17,7 +17,11 @@ describe("urlTeselas", () => {
     expect(a).not.toBe(b);
   });
 
-  it("sin red elegida usa las vistas de todas las redes", () => {
-    expect(urlTeselas("https://x.co/tiles", "tuberias", null)).toBe("https://x.co/tiles/mvt_tuberias/{z}/{x}/{y}");
+  it("sin red elegida pide las redes de la organización del usuario", () => {
+    // F13: sin red, todas las de la organización del usuario (ya no las vistas globales)
+    expect(urlTeselas("https://x.co/tiles", "tuberias", { organizacionId: 3, version: "a-b" })).toBe(
+      "https://x.co/tiles/mvt_red_tuberias/{z}/{x}/{y}?org=3&v=a-b"
+    );
+    expect(urlTeselas("https://x.co/tiles", "nodos", null)).toBe("https://x.co/tiles/mvt_red_nodos/{z}/{x}/{y}?org=0&v=0");
   });
 });

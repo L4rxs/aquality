@@ -9,4 +9,4 @@ Monitoreo predictivo y espacial de la calidad del agua en la red de distribució
 - `useCalidadAgua.ts`: Hook reactivo (TanStack Query) para consultar el cloro residual y edad de agua por nodo con fallback mock resiliente.
 
 ## Endpoints Consumidos
-- `GET /api/v1/calidad/cloro?municipio=X` - Consultar cloro residual y edad de agua calculados en los nodos del sistema.
+- `GET /api/v1/calidad/cloro?red=X` - Consultar cloro residual y edad de agua calculados en los nodos del sistema.

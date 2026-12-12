@@ -83,7 +83,7 @@ class TestConfiguracion:
 
     def test_simulacion_manual_va_a_la_cola_interactiva(self):
         assert _cola("tasks.simulation_tasks.simular_red_interactiva") == "simulacion_interactiva"
-        assert _cola("tasks.simulation_tasks.simulate_municipio_task") == "simulacion_batch"
+        assert _cola("tasks.simulation_tasks.simulate_red_task") == "simulacion_batch"
 
     def test_nadie_fija_la_cola_fuera_de_task_routes(self):
         """`queue=` solo puede aparecer en core/celery_app.py (task_routes)."""
@@ -120,6 +120,14 @@ class TestConfiguracion:
         svc = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8"))["services"]
         for nombre in ("worker-sim", "worker-sim-interactivo", "worker-auditoria"):
             assert "--max-memory-per-child" in svc[nombre]["command"], nombre
+
+    def test_workers_reciclan_el_proceso_hijo(self):
+        """F27b: los workers retenían memoria entre tareas; se reciclan por tareas y por memoria."""
+        svc = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8"))["services"]
+        for nombre in ("worker-general", "worker-sim", "worker-sim-interactivo", "worker-auditoria"):
+            cmd = svc[nombre]["command"]
+            assert "--max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}" in cmd, nombre
+            assert "--max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-800000}" in cmd, nombre
 
     def test_flower_con_credenciales_y_solo_en_localhost(self):
         svc = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8"))["services"]
@@ -223,7 +231,7 @@ class TestTareaRastreada:
         run_id = _run(db, proyecto, tarea_registrada, "ejecutando")
         _eco.apply(args=["x"], kwargs={"fallar": True}, task_id=tarea_registrada)
         db.rollback()
-        run = db.execute(text("SELECT estado, error FROM audit_runs WHERE id = :r"), {"r": run_id}).fetchone()
+        run = db.execute(text("SELECT estado, error FROM auditoria_corridas WHERE id = :r"), {"r": run_id}).fetchone()
         assert run[0] == "error" and "fallo provocado" in run[1]
 
     def test_encolar_registra_antes_de_enviar(self, db, monkeypatch):
@@ -242,7 +250,7 @@ class TestTareaRastreada:
             "api.tasks.report_tasks.generar_pdf_semanal",
             tipo="reporte_pdf",
             referencia_id=0,
-            municipio_id=None,
+            red_id=None,
             args=["x"],
         )
         try:
@@ -261,7 +269,7 @@ class TestTareaRastreada:
         monkeypatch.setattr(celery_app, "send_task", send_task)
         tid = str(uuid.uuid4())
         with pytest.raises(ConnectionError):
-            tareas.encolar(db, "tests.f03.eco", tipo="prueba", referencia_id=0, municipio_id=None, task_id=tid)
+            tareas.encolar(db, "tests.f03.eco", tipo="prueba", referencia_id=0, red_id=None, task_id=tid)
         try:
             fila = _fila(db, tid)
             assert fila["estado"] == "FAILED" and "broker caído" in fila["error"]
@@ -277,7 +285,7 @@ class TestTareaRastreada:
 def proyecto(db):
     pid = db.execute(
         text("""
-        INSERT INTO audit_projects (nombre, tipo, poblacion_diseno, archivo_nombre, archivo_sha256,
+        INSERT INTO auditoria_proyectos (nombre, tipo, poblacion_diseno, archivo_nombre, archivo_sha256,
                                     archivo_ruta, crs_origen, crs_detectado, diagnostico, geojson_red,
                                     estado)
         VALUES ('F3 prueba', 'diseno_nuevo', 1000, 'p.inp', repeat('0', 64), '', 'EPSG:9377', TRUE,
@@ -288,14 +296,14 @@ def proyecto(db):
     db.commit()
     yield pid
     db.rollback()
-    db.execute(text("DELETE FROM audit_projects WHERE id = :p"), {"p": pid})
+    db.execute(text("DELETE FROM auditoria_proyectos WHERE id = :p"), {"p": pid})
     db.commit()
 
 
 def _run(db, pid, tid, estado):
     run_id = db.execute(
         text("""
-        INSERT INTO audit_runs (project_id, estado, task_id) VALUES (:p, :e, :t) RETURNING id
+        INSERT INTO auditoria_corridas (project_id, estado, task_id) VALUES (:p, :e, :t) RETURNING id
     """),
         {"p": pid, "e": estado, "t": tid},
     ).scalar()
@@ -312,10 +320,10 @@ def filas_ajenas(db):
     estas siguen abiertas.
     """
     tid = f"ajena-{uuid.uuid4()}"
-    mid = db.execute(text("SELECT id FROM municipios WHERE codigo='cerete'")).scalar()
+    mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
     pid = db.execute(
         text("""
-        INSERT INTO audit_projects (nombre, tipo, poblacion_diseno, archivo_nombre, archivo_sha256,
+        INSERT INTO auditoria_proyectos (nombre, tipo, poblacion_diseno, archivo_nombre, archivo_sha256,
                                     archivo_ruta, crs_origen, crs_detectado, diagnostico, geojson_red,
                                     estado)
         VALUES ('F7 fila ajena', 'diseno_nuevo', 1000, 'p.inp', repeat('0', 64), '', 'EPSG:9377', TRUE,
@@ -325,7 +333,7 @@ def filas_ajenas(db):
     ).scalar()
     run_id = db.execute(
         text("""
-        INSERT INTO audit_runs (project_id, estado, task_id, iniciado_en)
+        INSERT INTO auditoria_corridas (project_id, estado, task_id, iniciado_en)
         VALUES (:p, 'ejecutando', :t, NOW() - INTERVAL '30 days') RETURNING id
     """),
         {"p": pid, "t": tid},
@@ -341,7 +349,7 @@ def filas_ajenas(db):
     )
     cid = db.execute(
         text("""
-        INSERT INTO calibraciones (municipio_id, periodo_mes, periodo_ano, estado, task_id, creado_en)
+        INSERT INTO calibraciones (red_id, periodo_mes, periodo_ano, estado, task_id, creado_en)
         VALUES (:m, 2, 2026, 'ejecutando', :t, NOW() - INTERVAL '30 days') RETURNING id
     """),
         {"m": mid, "t": f"ajena-{uuid.uuid4()}"},
@@ -357,7 +365,7 @@ def filas_ajenas(db):
     finally:
         db.execute(text("DELETE FROM tareas_async WHERE id = :t"), {"t": tid})
         db.execute(text("DELETE FROM calibraciones WHERE id = :c"), {"c": cid})
-        db.execute(text("DELETE FROM audit_projects WHERE id = :p"), {"p": pid})
+        db.execute(text("DELETE FROM auditoria_proyectos WHERE id = :p"), {"p": pid})
         db.commit()
 
 
@@ -365,8 +373,8 @@ def _estados_ajenos(db, a):
     db.rollback()
     return (
         db.execute(text("SELECT estado FROM tareas_async WHERE id = :t"), {"t": a.tid}).scalar(),
-        db.execute(text("SELECT estado FROM audit_runs WHERE id = :r"), {"r": a.run_id}).scalar(),
-        db.execute(text("SELECT estado FROM audit_projects WHERE id = :p"), {"p": a.proyecto}).scalar(),
+        db.execute(text("SELECT estado FROM auditoria_corridas WHERE id = :r"), {"r": a.run_id}).scalar(),
+        db.execute(text("SELECT estado FROM auditoria_proyectos WHERE id = :p"), {"p": a.proyecto}).scalar(),
         db.execute(text("SELECT estado FROM calibraciones WHERE id = :c"), {"c": a.calibracion}).scalar(),
     )
 
@@ -382,17 +390,18 @@ class TestLimpieza:
         ahora = db.execute(text("SELECT NOW()")).scalar()
         doble = 2 * limite_tarea(AUDITORIA)
         try:
-            mias = {"tareas_async": [tid], "audit_runs": [run_id]}
+            mias = {"tareas_async": [tid], "auditoria_corridas": [run_id]}
             limpiar(ahora=ahora + timedelta(seconds=doble - 60), ambito=mias)
             assert _fila(db, tid)["estado"] == "IN_PROGRESS"
 
             limpiar(ahora=ahora + timedelta(seconds=doble + 5), ambito=mias)
             fila = _fila(db, tid)
             assert fila["estado"] == "FAILED" and f"{doble} s" in fila["error"]
-            run = db.execute(text("SELECT estado, error FROM audit_runs WHERE id=:r"), {"r": run_id}).fetchone()
+            run = db.execute(text("SELECT estado, error FROM auditoria_corridas WHERE id=:r"), {"r": run_id}).fetchone()
             assert run[0] == "error" and "Sin respuesta del worker" in run[1]
             assert (
-                db.execute(text("SELECT estado FROM audit_projects WHERE id=:p"), {"p": proyecto}).scalar() == "error"
+                db.execute(text("SELECT estado FROM auditoria_proyectos WHERE id=:p"), {"p": proyecto}).scalar()
+                == "error"
             )
         finally:
             db.execute(text("DELETE FROM tareas_async WHERE id = :t"), {"t": tid})
@@ -414,15 +423,17 @@ class TestLimpieza:
     def test_run_sin_registro_de_tarea_tambien_se_limpia(self, db, proyecto):
         run_id = _run(db, proyecto, None, "pendiente")
         ahora = db.execute(text("SELECT NOW()")).scalar()
-        limpiar(ahora=ahora + timedelta(seconds=2 * limite_tarea(AUDITORIA) + 5), ambito={"audit_runs": [run_id]})
+        limpiar(
+            ahora=ahora + timedelta(seconds=2 * limite_tarea(AUDITORIA) + 5), ambito={"auditoria_corridas": [run_id]}
+        )
         db.rollback()
-        assert db.execute(text("SELECT estado FROM audit_runs WHERE id=:r"), {"r": run_id}).scalar() == "error"
+        assert db.execute(text("SELECT estado FROM auditoria_corridas WHERE id=:r"), {"r": run_id}).scalar() == "error"
 
     def test_calibracion_colgada_pasa_a_error(self, db):
-        mid = db.execute(text("SELECT id FROM municipios WHERE codigo='cerete'")).scalar()
+        mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
         cid = db.execute(
             text("""
-            INSERT INTO calibraciones (municipio_id, periodo_mes, periodo_ano, estado, task_id)
+            INSERT INTO calibraciones (red_id, periodo_mes, periodo_ano, estado, task_id)
             VALUES (:m, 1, 2026, 'ejecutando', :t) RETURNING id
         """),
             {"m": mid, "t": f"f03-{uuid.uuid4()}"},
@@ -451,7 +462,13 @@ class TestLimpieza:
         try:
             ahora = db.execute(text("SELECT NOW()")).scalar()
             conteo = limpiar(ahora=ahora + timedelta(days=365), ambito={"tareas_async": [tid]})
-            assert conteo == {"tareas_async": 1, "audit_runs": 0, "calibraciones": 0, "escenarios": 0}
+            assert conteo == {
+                "tareas_async": 1,
+                "auditoria_corridas": 0,
+                "calibraciones": 0,
+                "escenarios": 0,
+                "comandos_scada": 0,
+            }
             assert _fila(db, tid)["estado"] == "FAILED"
             assert _estados_ajenos(db, filas_ajenas) == ("IN_PROGRESS", "ejecutando", "auditando", "ejecutando")
         finally:
@@ -478,7 +495,7 @@ class TestLimpieza:
             limpiar()
             visto = lambda sql, p: conn.execute(text(sql), p).scalar()  # noqa: E731
             assert visto("SELECT estado FROM tareas_async WHERE id=:t", {"t": filas_ajenas.tid}) == "FAILED"
-            assert visto("SELECT estado FROM audit_runs WHERE id=:r", {"r": filas_ajenas.run_id}) == "error"
+            assert visto("SELECT estado FROM auditoria_corridas WHERE id=:r", {"r": filas_ajenas.run_id}) == "error"
             assert visto("SELECT estado FROM calibraciones WHERE id=:c", {"c": filas_ajenas.calibracion}) == "error"
         finally:
             externa.rollback()
@@ -514,7 +531,7 @@ class TestIdempotenciaDominio:
         monkeypatch.setenv("ALMACEN_CACHE_DIR", str(tmp_path / "cache"))
         contenido = b"[TITLE]\nF3\n[END]\n"
         db.execute(
-            text("UPDATE audit_projects SET archivo_ruta = :r, archivo_sha256 = :s WHERE id = :p"),
+            text("UPDATE auditoria_proyectos SET archivo_ruta = :r, archivo_sha256 = :s WHERE id = :p"),
             {
                 "r": documentos.guardar_bytes(f"auditoria/{proyecto}/proyecto.inp", contenido),
                 "s": documentos.sha256_bytes(contenido),
@@ -554,7 +571,7 @@ class TestIdempotenciaDominio:
         run_id = _run(db, proyecto, None, "ejecutando")  # como si el worker hubiera muerto a mitad
         db.execute(
             text("""
-            INSERT INTO audit_findings (run_id, project_id, escenario, regla_codigo, articulo, severidad,
+            INSERT INTO auditoria_hallazgos (run_id, project_id, escenario, regla_codigo, articulo, severidad,
                                         elemento_tipo, elemento_id, mensaje)
             VALUES (:r, :p, 'estatico', 'P_MAX_EST', 'x', 'incumple', 'nodo', 'N1', 'parcial')
         """),
@@ -565,7 +582,7 @@ class TestIdempotenciaDominio:
         servicio.ejecutar_run(db, run_id)
         servicio.ejecutar_run(db, run_id)
         assert llamadas == [1], "un run completado no se vuelve a auditar"
-        n = db.execute(text("SELECT COUNT(*) FROM audit_findings WHERE run_id=:r"), {"r": run_id}).scalar()
+        n = db.execute(text("SELECT COUNT(*) FROM auditoria_hallazgos WHERE run_id=:r"), {"r": run_id}).scalar()
         assert n == 1, "la reentrega borró los hallazgos parciales del intento caído"
 
     def test_reporte_con_el_mismo_task_id_no_se_duplica(self, db, monkeypatch, tmp_path):
@@ -686,7 +703,7 @@ def _auditoria_encolada(client, token, db, cola):
     tid = str(uuid.uuid4())
     run_id = db.execute(
         text("""
-        INSERT INTO audit_runs (project_id, estado, task_id) VALUES (:p, 'pendiente', :t) RETURNING id
+        INSERT INTO auditoria_corridas (project_id, estado, task_id) VALUES (:p, 'pendiente', :t) RETURNING id
     """),
         {"p": pid, "t": tid},
     ).scalar()
@@ -698,24 +715,26 @@ def _auditoria_encolada(client, token, db, cola):
 
 def _estado_run(db, run_id):
     db.rollback()
-    return db.execute(text("SELECT estado, error, veredicto FROM audit_runs WHERE id=:r"), {"r": run_id}).fetchone()
+    return db.execute(
+        text("SELECT estado, error, veredicto FROM auditoria_corridas WHERE id=:r"), {"r": run_id}
+    ).fetchone()
 
 
 @pytest.fixture
 def borrar_proyectos(db):
-    antes = {r[0] for r in db.execute(text("SELECT id FROM audit_projects")).fetchall()}
+    antes = {r[0] for r in db.execute(text("SELECT id FROM auditoria_proyectos")).fetchall()}
     yield
     db.rollback()
-    nuevos = {r[0] for r in db.execute(text("SELECT id FROM audit_projects")).fetchall()} - antes
+    nuevos = {r[0] for r in db.execute(text("SELECT id FROM auditoria_proyectos")).fetchall()} - antes
     if nuevos:
         db.execute(
             text(
                 "DELETE FROM tareas_async WHERE tipo_tarea='auditoria' AND referencia_id IN "
-                "(SELECT id FROM audit_runs WHERE project_id = ANY(:i))"
+                "(SELECT id FROM auditoria_corridas WHERE project_id = ANY(:i))"
             ),
             {"i": list(nuevos)},
         )
-        db.execute(text("DELETE FROM audit_projects WHERE id = ANY(:i)"), {"i": list(nuevos)})
+        db.execute(text("DELETE FROM auditoria_proyectos WHERE id = ANY(:i)"), {"i": list(nuevos)})
         db.commit()
 
 
@@ -755,10 +774,10 @@ class TestWorkerCaidoAMitadDeAuditoria:
 
         # Antes del tiempo de limpieza no se toca; pasado 2× el límite, error explícito.
         # El run cuenta desde su creación y la tarea desde que el worker la empezó.
-        creado = db.execute(text("SELECT iniciado_en FROM audit_runs WHERE id=:r"), {"r": aud.run_id}).scalar()
+        creado = db.execute(text("SELECT iniciado_en FROM auditoria_corridas WHERE id=:r"), {"r": aud.run_id}).scalar()
         iniciado = _fila(db, aud.tid)["iniciado_en"]
         doble = 2 * limite_tarea(AUDITORIA)
-        mias = {"tareas_async": [aud.tid], "audit_runs": [aud.run_id]}
+        mias = {"tareas_async": [aud.tid], "auditoria_corridas": [aud.run_id]}
         limpiar(ahora=creado + timedelta(seconds=doble - 1), ambito=mias)
         assert _estado_run(db, aud.run_id)[0] == "ejecutando"
         assert _fila(db, aud.tid)["estado"] == "IN_PROGRESS"

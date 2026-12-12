@@ -2,12 +2,17 @@
 # Aquality — Configuración de Martin (F2)
 # ═══════════════════════════════════════════════════════════════
 # Sin esta configuración Martin publica TODAS las tablas y vistas con
-# geometría (nodos, tuberias, mediciones_campo, ordenes, municipios...).
+# geometría (nodos, tuberias, mediciones_campo, ordenes, redes...).
 # Aquí solo se publican las dos vistas de teselas que usa el mapa
 # (sql/legacy/011_tiles_views.sql, hoy en la revisión base de Alembic), con sus atributos estáticos.
 #
 # Además, en producción Caddy exige una sesión válida antes de entregar
 # cualquier tesela (forward_auth contra /api/v1/auth/sesion).
+#
+# F13 (ADR 0016): las vistas mvt_nodos/mvt_tuberias (todas las redes de todas las
+# organizaciones) ya no se publican. Solo quedan las funciones, con `?red=<id>` o
+# `?org=<id>` (todas las redes de esa organización); Caddy pregunta antes a la API
+# (/api/v1/auth/teselas) si la red u organización es visible para el usuario.
 #
 # Paso 0A de F27: el mapa usa las funciones por red `mvt_red_nodos` y
 # `mvt_red_tuberias` con `?red=<id>&v=<teselas_version>`. La caché en memoria de
@@ -20,37 +25,6 @@
 postgres:
   connection_string: ${DATABASE_URL}
   auto_publish: false
-  tables:
-    mvt_nodos:
-      schema: public
-      table: mvt_nodos
-      srid: 4326
-      geometry_column: geom
-      geometry_type: POINT
-      extent: 4096
-      buffer: 64
-      clip_geom: true
-      properties:
-        id: varchar
-        municipio_id: int4
-        tipo: varchar
-        elevacion: numeric
-    mvt_tuberias:
-      schema: public
-      table: mvt_tuberias
-      srid: 4326
-      geometry_column: geom
-      geometry_type: LINESTRING
-      extent: 4096
-      buffer: 64
-      clip_geom: true
-      properties:
-        id: varchar
-        municipio_id: int4
-        tipo: varchar
-        diametro_mm: numeric
-        material: varchar
-        riesgo_score: int4
   functions:
     mvt_red_nodos:
       schema: public

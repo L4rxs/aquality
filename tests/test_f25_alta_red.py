@@ -64,11 +64,11 @@ def entorno(tmp_path, monkeypatch):
 
     monkeypatch.setattr(celery_app, "send_task", send_task)
     with SessionLocal() as s:
-        antes = {r[0] for r in s.execute(text("SELECT id FROM municipios"))}
+        antes = {r[0] for r in s.execute(text("SELECT id FROM redes"))}
     with almacen_temporal(tmp_path, monkeypatch) as raiz:
         yield SimpleNamespace(almacen=raiz, enviadas=enviadas)
     with SessionLocal() as s:
-        nuevas = [r[0] for r in s.execute(text("SELECT id FROM municipios")) if r[0] not in antes]
+        nuevas = [r[0] for r in s.execute(text("SELECT id FROM redes")) if r[0] not in antes]
         for red_id in nuevas:
             for tabla in (
                 "resultados_simulacion",
@@ -78,10 +78,10 @@ def entorno(tmp_path, monkeypatch):
                 "tuberias",
                 "patrones_demanda",
             ):
-                s.execute(text(f"DELETE FROM {tabla} WHERE municipio_id = :m"), {"m": red_id})
-            s.execute(text("DELETE FROM tareas_async WHERE municipio_id = :m"), {"m": red_id})
+                s.execute(text(f"DELETE FROM {tabla} WHERE red_id = :m"), {"m": red_id})
+            s.execute(text("DELETE FROM tareas_async WHERE red_id = :m"), {"m": red_id})
             s.execute(text("UPDATE importaciones_red SET red_id = NULL WHERE red_id = :m"), {"m": red_id})
-            s.execute(text("DELETE FROM municipios WHERE id = :m"), {"m": red_id})
+            s.execute(text("DELETE FROM redes WHERE id = :m"), {"m": red_id})
         s.commit()
 
 
@@ -146,7 +146,7 @@ class TestCodigos:
         assert len(redes_alta.codigo_desde_nombre("x" * 300)) == 50
 
     def test_sufijo_si_choca(self, db):
-        db.execute(text("INSERT INTO municipios (codigo, nombre, activo) VALUES ('red_f25_choque', 'Choque', FALSE)"))
+        db.execute(text("INSERT INTO redes (codigo, nombre, activo) VALUES ('red_f25_choque', 'Choque', FALSE)"))
         try:
             assert redes_alta.codigo_unico(db, "red_f25_choque") == "red_f25_choque_2"
             assert redes_alta.codigo_unico(db, "red_f25_libre") == "red_f25_libre"
@@ -219,7 +219,7 @@ class TestInformePrevio:
         assert r.status_code == 403
 
     def test_subir_no_crea_la_red(self, client, ingeniero_token, entorno, db):
-        antes = db.execute(text("SELECT count(*) FROM municipios")).scalar()
+        antes = db.execute(text("SELECT count(*) FROM redes")).scalar()
         versiones_antes = db.execute(text("SELECT count(*) FROM modelos_version")).scalar()
         imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token, entorno.enviadas)
         assert imp["estado"] == "pendiente"
@@ -228,7 +228,7 @@ class TestInformePrevio:
         assert inf["coordenadas"]["crs_detectado"] == "EPSG:9377"
         assert inf["apto"] is True
         assert inf["elementos"]["nudos"] == 12
-        assert db.execute(text("SELECT count(*) FROM municipios")).scalar() == antes
+        assert db.execute(text("SELECT count(*) FROM redes")).scalar() == antes
         assert entorno.enviadas == []
         assert db.execute(text("SELECT count(*) FROM modelos_version")).scalar() == versiones_antes
         r = client.get(f"{URL}/importaciones/{imp['id']}", headers=_h(ingeniero_token))
@@ -279,7 +279,7 @@ class TestConfirmar:
         res = r.json()
         assert res["reemplazo"] is False and res["codigo_red"] == "cerete_f25_prueba"
         red = db.execute(
-            text("SELECT activo, es_demostracion, crs_origen, poblacion FROM municipios WHERE id = :i"),
+            text("SELECT activo, es_demostracion, crs_origen, poblacion FROM redes WHERE id = :i"),
             {"i": res["red_id"]},
         ).one()
         # Antes de cargar, la red NO está activa
@@ -296,10 +296,10 @@ class TestConfirmar:
         carga = _cargar(enviada)
         assert carga["import_stats"]["nodos"] == 14
         db.expire_all()
-        assert db.execute(text("SELECT activo FROM municipios WHERE id = :i"), {"i": res["red_id"]}).scalar()
+        assert db.execute(text("SELECT activo FROM redes WHERE id = :i"), {"i": res["red_id"]}).scalar()
         # Nodo N1 en Cereté (lon -75.79, lat 8.88), reproyectado a WGS84
         lon, lat = db.execute(
-            text("SELECT ST_X(geom), ST_Y(geom) FROM nodos WHERE municipio_id = :m AND id = 'N1'"),
+            text("SELECT ST_X(geom), ST_Y(geom) FROM nodos WHERE red_id = :m AND id = 'N1'"),
             {"m": res["red_id"]},
         ).one()
         assert lon == pytest.approx(-75.7924, abs=1e-4) and lat == pytest.approx(8.8842, abs=1e-4)
@@ -308,21 +308,28 @@ class TestConfirmar:
             text("SELECT count(*) FROM bitacora_accesos WHERE accion = 'red_importada' AND detalle->>'red_id' = :r"),
             {"r": str(res["red_id"])},
         ).scalar()
-        # Aparece en /municipios con la marca de demostración
-        listado = client.get("/api/v1/municipios/", headers=_h(ingeniero_token)).json()
+        # Aparece en /redes con la marca de demostración
+        listado = client.get("/api/v1/redes/", headers=_h(ingeniero_token)).json()
         [mia] = [m for m in listado if m["id"] == res["red_id"]]
         assert mia["es_demostracion"] is True
 
-    def test_nombre_repetido_crea_otra_red_con_sufijo(self, client, ingeniero_token, entorno):
-        ids = []
-        for _ in range(2):
-            imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.enviadas)
-            r = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Duplicada", sin_mapa=True)
-            assert r.status_code == 202, r.text
-            ids.append(r.json())
-        assert ids[0]["codigo_red"] == "red_f25_duplicada"
-        assert ids[1]["codigo_red"] == "red_f25_duplicada_2"
-        assert ids[0]["red_id"] != ids[1]["red_id"] and not ids[1]["reemplazo"]
+    def test_nombre_repetido_se_rechaza_y_codigo_repetido_lleva_sufijo(self, client, ingeniero_token, entorno):
+        # F13 (D-F11-4): el nombre visible es único en la organización
+        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.enviadas)
+        r = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Duplicada", sin_mapa=True)
+        assert r.status_code == 202, r.text
+        primera = r.json()
+        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.enviadas)
+        r = _confirmar(client, ingeniero_token, imp["id"], nombre="  red f25 DUPLICADA ", sin_mapa=True)
+        assert r.status_code == 409, r.text
+        assert r.json()["red_id"] == primera["red_id"]
+        # Otro nombre que da el mismo código interno: el código lleva sufijo
+        r = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Duplicada!", sin_mapa=True)
+        assert r.status_code == 202, r.text
+        segunda = r.json()
+        assert primera["codigo_red"] == "red_f25_duplicada"
+        assert segunda["codigo_red"] == "red_f25_duplicada_2"
+        assert primera["red_id"] != segunda["red_id"] and not segunda["reemplazo"]
 
     def test_reemplazo_solo_con_red_elegida_y_nombre_escrito(self, client, ingeniero_token, entorno, db):
         imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.enviadas)
@@ -373,7 +380,7 @@ class TestConfirmar:
         assert geo["rms_m"] < 5
         _cargar(entorno.enviadas[-1])
         lon, lat = db.execute(
-            text("SELECT ST_X(geom), ST_Y(geom) FROM nodos WHERE municipio_id = :m AND id = 'N1'"),
+            text("SELECT ST_X(geom), ST_Y(geom) FROM nodos WHERE red_id = :m AND id = 'N1'"),
             {"m": r.json()["red_id"]},
         ).one()
         assert lon == pytest.approx(-75.7924, abs=5e-5) and lat == pytest.approx(8.8842, abs=5e-5)
@@ -387,19 +394,14 @@ class TestConfirmar:
         assert carga["import_stats"]["nodos_sin_coordenadas"] == 14
         red_id = r.json()["red_id"]
         assert (
-            db.execute(text("SELECT crs_origen FROM municipios WHERE id = :i"), {"i": red_id}).scalar()
-            == "SIN_COORDENADAS"
+            db.execute(text("SELECT crs_origen FROM redes WHERE id = :i"), {"i": red_id}).scalar() == "SIN_COORDENADAS"
         )
         assert (
-            db.execute(
-                text("SELECT count(*) FROM nodos WHERE municipio_id = :m AND geom IS NULL"), {"m": red_id}
-            ).scalar()
+            db.execute(text("SELECT count(*) FROM nodos WHERE red_id = :m AND geom IS NULL"), {"m": red_id}).scalar()
             == 14
         )
         # Se simuló: hay resultados horarios
-        assert db.execute(
-            text("SELECT count(*) FROM resultados_simulacion WHERE municipio_id = :m"), {"m": red_id}
-        ).scalar()
+        assert db.execute(text("SELECT count(*) FROM resultados_simulacion WHERE red_id = :m"), {"m": red_id}).scalar()
 
 
 class TestOtrosEndpoints:

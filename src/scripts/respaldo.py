@@ -26,9 +26,17 @@ Subcomandos:
     bloqueado que ya existe con el mismo contenido no se toca (S3 y Azure no
     dejan borrarlo); con otro contenido es un fallo.
 
+``revisar-almacen``
+    F27b: revisión del almacén sin cambiar nada. Cuenta los objetos por prefijo
+    (cuántos, cuánto ocupan, cuántos bloqueados) y comprueba lo que la base
+    promete: que cada versión de modelo esté en ``modelos/<sha256>.inp`` con
+    ese SHA-256, que cada PDF firmado exista con su SHA-256 y bloqueado. Sale
+    con 1 si falta algo. Los objetos sin fila que los mencione (posteriores a
+    un respaldo restaurado) solo se cuentan; su conciliación queda para F20.
+
 ``secuencias``
     JSON con el último valor de cada secuencia y el último ``id`` de
-    ``audit_runs`` y ``reportes_generados`` de la base actual. ``restore.sh`` lo
+    ``auditoria_corridas`` y ``reportes_generados`` de la base actual. ``restore.sh`` lo
     toma **antes** de reemplazarla.
 
 ``post-restauracion --respaldo NOMBRE [--antes RUTA|-]``
@@ -88,13 +96,13 @@ CARPETAS_RESPALDADAS = ("epanet/modelos", "epanet/calibrados", "epanet/auditoria
 
 # Tablas cuyo conteo se registra; tras restaurar no puede bajar
 TABLAS_CONTEO = (
-    "municipios",
+    "redes",
     "usuarios",
     "nodos",
     "tuberias",
-    "audit_projects",
-    "audit_runs",
-    "audit_findings",
+    "auditoria_proyectos",
+    "auditoria_corridas",
+    "auditoria_hallazgos",
     "documentos_firmados",
     "modelos_version",
     "reportes_generados",
@@ -134,7 +142,7 @@ def _dictamenes(conn) -> list[dict]:
         conn.execute(
             text("""
         SELECT id, project_id, veredicto, huella_sha256, pdf_sha256, pdf_ruta
-          FROM audit_runs
+          FROM auditoria_corridas
          WHERE estado = 'completado' AND huella_sha256 IS NOT NULL
          ORDER BY id
     """)
@@ -195,7 +203,7 @@ def _proyectos(conn) -> list[dict]:
         conn.execute(
             text("""
         SELECT id, archivo_sha256, archivo_ruta
-          FROM audit_projects
+          FROM auditoria_proyectos
          WHERE COALESCE(archivo_ruta, '') <> ''
          ORDER BY id
     """)
@@ -309,6 +317,60 @@ def indice_almacen() -> dict[str, dict]:
     return indice
 
 
+def revisar_almacen() -> dict:
+    """Resumen por prefijo y comprobación de modelos y firmados contra la base (solo lectura)."""
+    a = almacen()
+    prefijos: dict[str, dict[str, int]] = {}
+    claves = set()
+    for clave in a.listar(""):
+        claves.add(clave)
+        partes = clave.split("/")
+        # F13: lo nuevo va bajo org/<id>/<tipo>/…; se agrupa por organización y tipo
+        pre = "/".join(partes[:3]) if partes[0] == "org" and len(partes) > 3 else partes[0]
+        d = prefijos.setdefault(pre, {"objetos": 0, "bytes": 0, "bloqueados": 0})
+        d["objetos"] += 1
+        d["bytes"] += len(a.leer(clave))
+        d["bloqueados"] += int(a.es_inmutable(clave))
+    problemas: list[str] = []
+    with engine.connect() as conn:
+        versiones = conn.execute(
+            text("SELECT id, red_id, numero, sha256, clave_objeto FROM modelos_version ORDER BY id")
+        ).all()
+        firmados = conn.execute(
+            text("""
+            SELECT id, pdf_firmado_ruta, pdf_firmado_sha256 FROM documentos_firmados
+             WHERE estado IN ('firmado', 'anulado') AND pdf_firmado_ruta IS NOT NULL ORDER BY id
+        """)
+        ).all()
+    for v in versiones:
+        clave = str(v.clave_objeto)
+        if clave not in claves:
+            problemas.append(f"Modelo versión {v.numero} de la red {v.red_id}: falta {clave}")
+        elif hashlib.sha256(a.leer(clave)).hexdigest() != v.sha256:
+            problemas.append(f"Modelo versión {v.numero} de la red {v.red_id}: {clave} no tiene ese SHA-256")
+    for f in firmados:
+        clave_doc = documentos.clave_de(f.pdf_firmado_ruta)
+        if not clave_doc:
+            continue
+        clave = clave_doc
+        if clave not in claves:
+            problemas.append(f"Documento firmado {f.id}: falta {clave}")
+            continue
+        if hashlib.sha256(a.leer(clave)).hexdigest() != f.pdf_firmado_sha256:
+            problemas.append(f"Documento firmado {f.id}: {clave} no tiene el SHA-256 de la base")
+        if not a.es_inmutable(clave):
+            problemas.append(f"Documento firmado {f.id}: {clave} no está bloqueado")
+    return {
+        "almacen": a.descripcion(),
+        "objetos": len(claves),
+        "por_prefijo": dict(sorted(prefijos.items())),
+        "modelos_en_la_base": len(versiones),
+        "firmados_en_la_base": len(firmados),
+        "problemas": problemas,
+        "ok": not problemas,
+    }
+
+
 def exportar_almacen(salida) -> dict[str, dict]:
     """Escribe en ``salida`` un tar con cada objeto y el índice ``almacen.json``."""
     a = almacen()
@@ -374,7 +436,7 @@ def secuencias() -> dict:
             )
         }
         ultimos = {}
-        for tabla in ("audit_runs", "reportes_generados"):
+        for tabla in ("auditoria_corridas", "reportes_generados"):
             if conn.execute(text("SELECT to_regclass(:t) IS NOT NULL"), {"t": f"public.{tabla}"}).scalar():
                 ultimos[tabla] = conn.execute(text(f"SELECT MAX(id) FROM {tabla}")).scalar()  # noqa: S608
     return {"secuencias": seqs, "ultimo_id": ultimos, "tomado_en": datetime.now(UTC).isoformat()}
@@ -421,7 +483,7 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
 
     msg = mensaje_restauracion(respaldo)
     filtro = None if ids is None else list(ids)
-    conteo = {"tareas_async": 0, "audit_runs": 0, "calibraciones": 0, "escenarios": 0}
+    conteo = {"tareas_async": 0, "auditoria_corridas": 0, "calibraciones": 0, "escenarios": 0}
     with engine.begin() as conn:
         abiertas = (
             conn.execute(
@@ -453,7 +515,7 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
             proyectos = (
                 conn.execute(
                     text("""
-                UPDATE audit_runs SET estado = 'error', error = :e, completado_en = NOW()
+                UPDATE auditoria_corridas SET estado = 'error', error = :e, completado_en = NOW()
                  WHERE estado IN ('pendiente', 'ejecutando')
              RETURNING project_id
             """),
@@ -462,11 +524,11 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
                 .scalars()
                 .all()
             )
-            conteo["audit_runs"] = len(proyectos)
+            conteo["auditoria_corridas"] = len(proyectos)
             if proyectos:
                 conn.execute(
                     text("""
-                    UPDATE audit_projects SET estado = 'error'
+                    UPDATE auditoria_proyectos SET estado = 'error'
                      WHERE id = ANY(:ids) AND estado = 'auditando'
                 """),
                     {"ids": list(proyectos)},
@@ -598,12 +660,16 @@ def verificar(manif: dict | None = None, url_api: str | None = None, raiz_app: s
 
 
 def main(argv: list[str] | None = None) -> int:
+    from api.core import rls
+
+    rls.usar_por_defecto(rls.SISTEMA)  # F13: herramienta del operador, recorre todas las organizaciones
     p = argparse.ArgumentParser(prog="scripts.respaldo", description=__doc__.split("\n")[1])
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("manifiesto")
     sub.add_parser("exportar-almacen")
     sub.add_parser("importar-almacen")
     sub.add_parser("indice-almacen")
+    sub.add_parser("revisar-almacen")
     sub.add_parser("secuencias")
     pr = sub.add_parser("post-restauracion")
     pr.add_argument("--respaldo", required=True)
@@ -629,6 +695,11 @@ def main(argv: list[str] | None = None) -> int:
         json.dump(indice_almacen(), sys.stdout, ensure_ascii=False, indent=1)
         print()
         return 0
+    if a.cmd == "revisar-almacen":
+        res = revisar_almacen()
+        json.dump(res, sys.stdout, ensure_ascii=False, indent=1)
+        print()
+        return 0 if res["ok"] else 1
     if a.cmd == "secuencias":
         json.dump(secuencias(), sys.stdout, ensure_ascii=False, default=str)
         print()

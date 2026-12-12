@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-ServicioNormativo (F5): el único lector de `audit_rules`.
+ServicioNormativo (F5): el único lector de `auditoria_reglas`.
 
 Todo umbral normativo u operativo de presión sale de aquí:
 
@@ -140,7 +140,7 @@ def _umbral(regla: dict | None, campo: str, sin_regla: str) -> dict[str, Any]:
             "valor": None,
             "regla": regla["codigo"],
             "estado": regla.get("estado_confirmacion"),
-            "nota": f"La regla {regla['codigo']} no tiene valor definido en audit_rules.",
+            "nota": f"La regla {regla['codigo']} no tiene valor definido en auditoria_reglas.",
         }
     return {
         "valor": float(valor),
@@ -151,7 +151,7 @@ def _umbral(regla: dict | None, campo: str, sin_regla: str) -> dict[str, Any]:
 
 
 class ServicioNormativo:
-    """Lector único de `audit_rules`. Una instancia por consulta o tarea."""
+    """Lector único de `auditoria_reglas`. Una instancia por consulta o tarea."""
 
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -161,7 +161,7 @@ class ServicioNormativo:
     def reglas(self) -> dict[str, dict]:
         """Todas las reglas (panel "Reglas normativas"), por código."""
         if self._cache is None:
-            filas = self.db.execute(text("SELECT * FROM audit_rules ORDER BY id")).mappings().all()
+            filas = self.db.execute(text("SELECT * FROM auditoria_reglas ORDER BY id")).mappings().all()
             self._cache = {f["codigo"]: _normalizar(f) for f in filas}
         return self._cache
 
@@ -181,30 +181,32 @@ class ServicioNormativo:
                 "valor": None,
                 "regla": None,
                 "estado": None,
-                "nota": "La red no tiene población registrada: no se puede elegir la presión mínima de audit_rules.",
+                "nota": "La red no tiene población registrada: no se puede elegir la presión mínima de auditoria_reglas.",
             }
         return _umbral(
             elegir_presion_minima(self.reglas(), poblacion),
             "valor_min",
-            "No hay regla activa de presión mínima en audit_rules para esta población.",
+            "No hay regla activa de presión mínima en auditoria_reglas para esta población.",
         )
 
     def presion_maxima(self) -> dict[str, Any]:
         """Presión estática máxima (Art. 62)."""
         return _umbral(
-            self.regla(P_MAX_EST), "valor_max", "No hay regla activa de presión máxima (P_MAX_EST) en audit_rules."
+            self.regla(P_MAX_EST), "valor_max", "No hay regla activa de presión máxima (P_MAX_EST) en auditoria_reglas."
         )
 
     def caida_critica(self) -> dict[str, Any]:
         """Caída de presión (mca, positiva) que se marca crítica en escenarios y telecontrol."""
-        return _umbral(self.regla(CAIDA_CRITICA), "valor_max", f"No hay regla activa {CAIDA_CRITICA} en audit_rules.")
+        return _umbral(
+            self.regla(CAIDA_CRITICA), "valor_max", f"No hay regla activa {CAIDA_CRITICA} en auditoria_reglas."
+        )
 
     def caida_riesgo_telecontrol(self) -> dict[str, Any]:
         """Caída de presión (mca, positiva) que rechaza una orden de telecontrol."""
         return _umbral(
             self.regla(CAIDA_RIESGO_TELECONTROL),
             "valor_max",
-            f"No hay regla activa {CAIDA_RIESGO_TELECONTROL} en audit_rules.",
+            f"No hay regla activa {CAIDA_RIESGO_TELECONTROL} en auditoria_reglas.",
         )
 
     def umbrales_validacion(self) -> dict[str, dict[str, Any]]:
@@ -213,16 +215,18 @@ class ServicioNormativo:
             "advertencia": _umbral(
                 self.regla(VALIDACION_ADVERTENCIA),
                 "valor_max",
-                f"No hay regla activa {VALIDACION_ADVERTENCIA} en audit_rules.",
+                f"No hay regla activa {VALIDACION_ADVERTENCIA} en auditoria_reglas.",
             ),
             "alarma": _umbral(
-                self.regla(VALIDACION_ALARMA), "valor_max", f"No hay regla activa {VALIDACION_ALARMA} en audit_rules."
+                self.regla(VALIDACION_ALARMA),
+                "valor_max",
+                f"No hay regla activa {VALIDACION_ALARMA} en auditoria_reglas.",
             ),
         }
 
     # ── Por red ──────────────────────────────────────────────────────────
     def poblacion_red(self, red_id: int) -> int | None:
-        fila = self.db.execute(text("SELECT poblacion FROM municipios WHERE id = :id"), {"id": red_id}).first()
+        fila = self.db.execute(text("SELECT poblacion FROM redes WHERE id = :id"), {"id": red_id}).first()
         return int(fila[0]) if fila and fila[0] is not None else None
 
     def umbrales_presion_red(self, red_id: int) -> dict[str, dict[str, Any]]:

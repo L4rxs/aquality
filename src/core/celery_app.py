@@ -19,6 +19,7 @@ import os
 
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import worker_init
 
 from core.config import settings
 
@@ -37,9 +38,9 @@ QUEUE_ML = "ml"
 LIMITE_POR_DEFECTO = (270, 300)
 LIMITES = {
     # Simulación WNTR
-    "tasks.simulation_tasks.simulate_municipio_task": (240, 300),
+    "tasks.simulation_tasks.simulate_red_task": (240, 300),
     "tasks.simulation_tasks.simular_red_interactiva": (240, 300),
-    "tasks.simulation_tasks.simulate_all_municipios_task": (100, 120),  # solo encola
+    "tasks.simulation_tasks.simulate_all_redes_task": (100, 120),  # solo encola
     "api.tasks.quality_tasks.simular_calidad_agua": (270, 300),
     "api.tasks.confianza_tasks.recalcular_confianza_task": (270, 300),
     # Interactivas
@@ -80,8 +81,8 @@ def limite_tarea(nombre: str) -> int:
 # ─── Rutas: única fuente de verdad de las colas ─────────────────────────────
 TASK_ROUTES = {
     # WNTR — periódicas (beat)
-    "tasks.simulation_tasks.simulate_municipio_task": {"queue": QUEUE_SIM_BATCH},
-    "tasks.simulation_tasks.simulate_all_municipios_task": {"queue": QUEUE_SIM_BATCH},
+    "tasks.simulation_tasks.simulate_red_task": {"queue": QUEUE_SIM_BATCH},
+    "tasks.simulation_tasks.simulate_all_redes_task": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.quality_tasks.*": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.confianza_tasks.*": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.auditoria_tasks.*": {"queue": QUEUE_AUDITORIA},
@@ -169,7 +170,7 @@ celery_app.conf.update(
 
 celery_app.conf.beat_schedule = {
     "simulate-every-hour": {
-        "task": "tasks.simulation_tasks.simulate_all_municipios_task",
+        "task": "tasks.simulation_tasks.simulate_all_redes_task",
         "schedule": 3600.0,  # Every 1 hour
     },
     "balance-hidrico": {
@@ -228,3 +229,58 @@ TAREAS_BEAT_ML = {
 
 if settings.ml_habilitado:
     celery_app.conf.beat_schedule.update(TAREAS_BEAT_ML)
+
+# F13: las tareas del beat recorren todas las organizaciones y corren en modo sistema
+# (sin RLS) cuando llegan sin contexto; las demás, en el de quien las encoló.
+TAREAS_SISTEMA = frozenset(t["task"] for t in (*celery_app.conf.beat_schedule.values(), *TAREAS_BEAT_ML.values()))
+
+
+def precalentar() -> dict[str, float]:
+    """
+    F24c (D-M2-7): paga en el arranque del worker lo que antes pagaba el primer cierre.
+
+    En la verificación previa a M2, la "lectura" del primer cierre en un worker recién
+    arrancado tardó 26,6 s: importar WNTR arrastra pandas, SciPy y Matplotlib (que
+    además generaba su caché de fuentes en cada contenedor, D-M2-2), y la primera
+    simulación cargaba la biblioteca de EPANET. Se hace en el proceso principal, antes
+    de crear los hijos (prefork): los hijos, y los que reemplazan a un hijo reciclado
+    por ``--max-tasks-per-child``, heredan los módulos ya cargados. Devuelve los
+    segundos de cada etapa; un fallo aquí no impide arrancar.
+    """
+    import logging
+    import tempfile
+    import time
+
+    tiempos: dict[str, float] = {}
+    t = time.perf_counter()
+    import matplotlib.font_manager  # noqa: F401  (caché de fuentes: en la imagen desde F24c)
+    import pandas  # noqa: F401
+    import wntr
+    from wntr.sim import EpanetSimulator
+
+    import api.services.cierre  # noqa: F401
+    import api.tasks.scenarios  # noqa: F401
+
+    tiempos["importar"] = round(time.perf_counter() - t, 2)
+    t = time.perf_counter()
+    wn = wntr.network.WaterNetworkModel()
+    wn.add_reservoir("R", base_head=30.0)
+    wn.add_junction("J", base_demand=0.001, elevation=0.0)
+    wn.add_pipe("P", "R", "J", length=10.0, diameter=0.1, roughness=100.0)
+    with tempfile.TemporaryDirectory(prefix="precalentar_") as d:
+        EpanetSimulator(wn).run_sim(file_prefix=f"{d}/p")
+    tiempos["epanet"] = round(time.perf_counter() - t, 2)
+    logging.getLogger(__name__).info("[ARRANQUE] worker precalentado: %s", tiempos)
+    return tiempos
+
+
+@worker_init.connect
+def _precalentar_worker(**_: object) -> None:
+    if os.getenv("CELERY_PRECALENTAR", "1") != "1":
+        return
+    try:
+        precalentar()
+    except Exception:  # pragma: no cover - solo en arranques con el entorno roto
+        import logging
+
+        logging.getLogger(__name__).warning("No se pudo precalentar el worker", exc_info=True)

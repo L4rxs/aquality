@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import BarraProgreso from "@/components/estado/BarraProgreso";
 import React, { useState } from "react";
-import { FileDown, FileText, Loader2 } from "lucide-react";
+import { FileDown, FileText } from "lucide-react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import { useRedes } from "@/hooks/useRedes";
 import { useReportes, type Estadistica, type ReporteItem } from "@/hooks/useReportes";
@@ -10,6 +11,7 @@ import { describeApiError } from "@/lib/api/errors";
 import { fmtDateTime, fmtInt, fmtNum } from "@/lib/format";
 import { useMapStore } from "@/store/mapStore";
 import ErrorConReintento from "@/components/ErrorConReintento";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 const campo =
   "h-11 w-full rounded-md border border-line-strong bg-surface-raised px-3 text-[15px] text-fg " +
@@ -84,7 +86,7 @@ function FilaReporte({ r, descargar }: { r: ReporteItem; descargar: (r: ReporteI
           }}
           className="flex h-11 shrink-0 items-center gap-2 rounded-md border border-line-strong px-3 font-semibold hover:bg-surface-raised disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-steel"
         >
-          {bajando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileDown className="h-4 w-4" aria-hidden />}
+          {bajando ? <OcupadoEnLinea className="" /> : <FileDown className="h-4 w-4" aria-hidden />}
           PDF
         </button>
       </div>
@@ -113,7 +115,7 @@ export default function ReportesPanel() {
   const [redId, setRedId] = useState<number | null>(null);
   const idEfectivo = redId ?? seleccionGlobal;
   const red = (redes ?? []).find((r) => r.id === idEfectivo) ?? null;
-  const { reportes, cargando, errorHistorial, estado, errorGeneracion, reconsultar, generar, descargar } = useReportes(
+  const { reportes, cargando, errorHistorial, estado, errorGeneracion, reconsultar, generar, descargar, progreso } = useReportes(
     red?.codigo ?? null
   );
   const ocupado = estado === "encolado" || estado === "generando";
@@ -148,9 +150,10 @@ export default function ReportesPanel() {
         {errorRedes != null && <Alerta>{describeApiError(errorRedes)}</Alerta>}
 
         <button type="button" className={botonPrimario} disabled={!red || ocupado} onClick={generar}>
-          {ocupado ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
+          <FileText className="h-4 w-4" aria-hidden />
           {ocupado ? "Generando en el servidor…" : "Generar reporte de los últimos 7 días"}
         </button>
+        {ocupado && <BarraProgreso titulo="Reporte semanal" progreso={progreso} />}
         {errorGeneracion && (
           <ErrorConReintento
             titulo={reconsultar ? "No se pudo seguir la generación del reporte." : "No se generó el reporte."}

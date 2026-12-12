@@ -1,5 +1,6 @@
 import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
+import { llenarLogin } from "./apoyo/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // E2E REALES contra FastAPI (Semana 2): sin ?test=true ni mocks.
@@ -25,10 +26,7 @@ test.beforeAll(() => {
 
 async function login(page: Page, destino = "/overview") {
   await page.goto(destino);
-  await page.waitForURL(/\/login/);
-  await page.fill("#login-usuario", USER);
-  await page.fill("#login-contrasena", PASS);
-  await page.click('button[type="submit"]');
+  await llenarLogin(page, USER, PASS);
   await page.waitForURL(new RegExp(destino.replace("/", "\\/")));
 }
 
@@ -47,21 +45,30 @@ async function api<T>(page: Page, ruta: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/**
+ * F24b: los módulos viven en el lanzador de la barra superior (pastilla del módulo
+ * activo o Ctrl+K). Lo abre y devuelve el menú.
+ */
+async function abrirLanzador(page: Page) {
+  await page.getByRole("button", { name: /cambiar de módulo$/ }).click();
+  const menu = page.getByRole("menu", { name: "Módulos" });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
 test.describe("Aquality — flujos críticos contra el backend real", () => {
   test("1. sin sesión → login obligatorio; credenciales malas muestran error", async ({ page }) => {
     await page.goto("/mapa");
     await expect(page).toHaveURL(/\/login\?next=%2Fmapa/);
 
-    await page.fill("#login-usuario", USER);
-    await page.fill("#login-contrasena", "clave-incorrecta-e2e");
-    await page.click('button[type="submit"]');
+    await llenarLogin(page, USER, "clave-incorrecta-e2e");
     await expect(page.getByRole("alert").filter({ hasText: "Credenciales incorrectas" })).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
   });
 
   test("2. login → vuelve al mapa con las redes reales del backend", async ({ page }) => {
     await login(page, "/mapa");
-    const redes = await api<Array<{ nombre: string }>>(page, "/municipios/");
+    const redes = await api<Array<{ nombre: string }>>(page, "/redes/");
     expect(redes.length, "El backend no tiene redes importadas").toBeGreaterThan(0);
 
     // El selector de red lista exactamente las redes de la API
@@ -77,7 +84,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await login(page, "/telecontrol");
     const enlaces = await api<{ features: Array<{ properties: { id: string } }> }>(
       page,
-      "/red/tuberias?municipio_id=1&tipo=valve,pump&limit=1000"
+      "/red/tuberias?red_id=1&tipo=valve,pump&limit=1000"
     );
     test.skip(enlaces.features.length === 0, "La red 1 no tiene válvulas ni bombas");
     const id = enlaces.features[0].properties.id;
@@ -94,7 +101,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     if (await resultados.isVisible()) {
       await expect(resultados).toContainText("Nodos Afectados");
       // Cancelar = rechazar el comando en el backend (queda auditado, no se ejecuta)
-      await page.getByRole("button", { name: /Cancelar/ }).click();
+      await resultados.getByRole("button", { name: "Cancelar", exact: true }).click();
     }
     await expect(page.locator("body")).not.toContainText(/N-101|V-01|B-01/);
   });
@@ -103,7 +110,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await login(page, "/nhits");
     const nodos = await api<{ features: Array<{ properties: { id: string; tipo: string } }> }>(
       page,
-      "/red/nodos?municipio_id=1&limit=1000"
+      "/red/nodos?red_id=1&limit=1000"
     );
     const junction = nodos.features.find((f) => f.properties.tipo === "junction");
     expect(junction, "La red 1 no tiene nodos de consumo").toBeTruthy();
@@ -128,7 +135,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await login(page, "/campo");
     const nodos = await api<{ features: Array<{ properties: { id: string; tipo: string } }> }>(
       page,
-      "/red/nodos?municipio_id=1&limit=5000"
+      "/red/nodos?red_id=1&limit=5000"
     );
     const nodo = nodos.features.find((f) => f.properties.tipo === "junction")!.properties.id;
 
@@ -204,17 +211,17 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     expect((await v.json()).proyecto).toBe(nombre);
   });
 
-  test("8. reportes → enlace de la barra → generar en Celery → historial honesto → PDF", async ({ page }) => {
+  test("8. reportes → lanzador de módulos → generar en Celery → historial honesto → PDF", async ({ page }) => {
     test.setTimeout(120_000);
     await login(page, "/mapa");
-    await page.getByRole("navigation", { name: "Módulos" }).getByRole("link", { name: "Reportes" }).click();
+    await (await abrirLanzador(page)).getByRole("menuitem", { name: "Reportes" }).click();
     await page.waitForURL(/\/reportes$/);
     await expect(page.getByText("Reportes regulatorios").first()).toBeVisible();
 
-    const redes = await api<Array<{ id: number; codigo: string }>>(page, "/municipios/");
+    const redes = await api<Array<{ id: number; codigo: string }>>(page, "/redes/");
     const red = redes.find((r) => r.codigo === "cerete") ?? redes[0];
     await page.selectOption("#rep-red", String(red.id));
-    const antes = (await api<{ total: number }>(page, `/reportes/historial?municipio=${red.codigo}`)).total;
+    const antes = (await api<{ total: number }>(page, `/reportes/historial?red=${red.codigo}`)).total;
 
     await page.getByRole("button", { name: /Generar reporte/ }).click();
     await expect(page.getByRole("button", { name: /Generar reporte/ })).toBeEnabled({ timeout: 90_000 });
@@ -224,7 +231,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     // Cada indicador muestra un valor real o "Sin datos", nunca un 0 inventado
     const primero = lista.getByTestId("reporte").first();
     const hist = await api<{ datos: Array<{ indicadores: { ianc_pct: unknown; cloro_residual_mg_l: unknown } }> }>(
-      page, `/reportes/historial?municipio=${red.codigo}`);
+      page, `/reportes/historial?red=${red.codigo}`);
     const sinDatos = [hist.datos[0].indicadores.ianc_pct, hist.datos[0].indicadores.cloro_residual_mg_l].filter((v) => v === null).length;
     await expect(primero.getByTestId("sin-datos")).toHaveCount(sinDatos);
 
@@ -234,7 +241,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await expect(primero).toContainText("descarga verificada");
   });
 
-  test("9. sin enlaces rotos en la barra de módulos ni en las acciones de turno", async ({ page }) => {
+  test("9. sin enlaces rotos en el lanzador de módulos ni en las acciones de turno", async ({ page }) => {
     test.setTimeout(120_000);
     await login(page, "/overview");
     const hrefs = new Set<string>();
@@ -245,8 +252,9 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
         (as) => as.map((a) => a.getAttribute("href")!))) hrefs.add(h);
     }
     await page.goto("/mapa");
-    await expect(page.getByRole("navigation", { name: "Módulos" }).getByRole("link", { name: "Reportes" })).toBeVisible();
-    for (const h of await page.getByRole("navigation", { name: "Módulos" }).locator("a[href^='/']").evaluateAll(
+    const menu = await abrirLanzador(page);
+    await expect(menu.getByRole("menuitem", { name: "Reportes" })).toBeVisible();
+    for (const h of await menu.locator("a[href^='/']").evaluateAll(
       (as) => as.map((a) => a.getAttribute("href")!))) hrefs.add(h);
     expect(hrefs.has("/reportes")).toBeTruthy();
 
@@ -271,9 +279,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
       })
     );
     await page.goto("/login");
-    await page.fill("#login-usuario", USER);
-    await page.fill("#login-contrasena", "cualquier-clave");
-    await page.click('button[type="submit"]');
+    await llenarLogin(page, USER, "cualquier-clave");
     const alerta = page.getByRole("alert").filter({ hasText: "Demasiados intentos fallidos" });
     await expect(alerta).toContainText("Demasiados intentos fallidos");
     await expect(alerta).toContainText("bloqueado temporalmente");
@@ -331,7 +337,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await login(page, "/watermain");
     // /watermain exige una red concreta (paso 0 de F6): la barra no dice
     // "Todas las redes" y el panel muestra la misma red con la que se calcula
-    const redes = await api<Array<{ id: number; codigo: string; nombre: string }>>(page, "/municipios/");
+    const redes = await api<Array<{ id: number; codigo: string; nombre: string }>>(page, "/redes/");
     const barra = page.getByRole("button", { name: "Seleccionar red hidráulica" });
     await expect(barra).not.toContainText("Todas las redes");
     const objetivo = redes.find((r) => r.codigo === "cerete") ?? redes[0];
@@ -394,10 +400,11 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     const aprobarDeVerdad = process.env.E2E_APROBAR_CALIBRACION === "1";
     await login(page, "/calibracion");
 
-    // Barra con enlace propio y la red concreta (sin "Todas las redes")
-    await expect(page.getByRole("navigation", { name: "Módulos" }).getByRole("link", { name: "Calibración" }))
+    // Módulo propio en el lanzador y la red concreta (sin "Todas las redes")
+    await expect((await abrirLanzador(page)).getByRole("menuitem", { name: "Calibración" }))
       .toHaveAttribute("aria-current", "page");
-    const redes = await api<Array<{ id: number; codigo: string; nombre: string }>>(page, "/municipios/");
+    await page.keyboard.press("Escape");
+    const redes = await api<Array<{ id: number; codigo: string; nombre: string }>>(page, "/redes/");
     const cerete = redes.find((r) => r.codigo === "cerete");
     test.skip(!cerete, "El backend no tiene la red cerete (el CSV de prueba es de Cereté)");
     const barra = page.getByRole("button", { name: "Seleccionar red hidráulica" });
@@ -474,8 +481,9 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
   test("17. visita de campo → plan desde la oficina → PDF → enlace de solo lectura → lecturas en /campo → cierre con confianza", async ({ page, browser }) => {
     test.setTimeout(180_000);
     await login(page, "/visitas");
-    await expect(page.getByRole("navigation", { name: "Módulos" }).getByRole("link", { name: "Visitas" }))
+    await expect((await abrirLanzador(page)).getByRole("menuitem", { name: "Visitas" }))
       .toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("Escape");
 
     // Visita prevista hace 3 h (hora de Colombia): la simulación horaria guardada
     // cubre esa hora, así las lecturas se comparan y pueden subir a N3.
@@ -582,7 +590,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
       { timeout: 20_000 }
     );
     // Ninguna alerta de IA ni el falso "Red Hidráulica Estable"
-    const alertas = await api<{ total: number }>(page, "/alertas/?municipio_id=1&origen=ia_telemetria&activa=true");
+    const alertas = await api<{ total: number }>(page, "/alertas/?red_id=1&origen=ia_telemetria&activa=true");
     expect(alertas.total).toBe(0);
     await expect(page.locator("body")).not.toContainText(/Red Hidráulica Estable|N-101|advertencia sobre 3,0/);
   });

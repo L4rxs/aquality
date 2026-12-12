@@ -8,7 +8,7 @@ Integridad:
   impreso en el PDF y en su QR; GET /api/v1/auditoria/verificar/{huella}
   devuelve el veredicto y el SHA-256 del archivo PDF.
 - El SHA-256 del ARCHIVO PDF no puede ir dentro del propio PDF: se calcula
-  después de generarlo y se guarda en audit_runs.pdf_sha256.
+  después de generarlo y se guarda en auditoria_corridas.pdf_sha256.
 """
 
 from __future__ import annotations
@@ -103,6 +103,139 @@ def _tolerancia_txt(escenario: dict) -> str:
     return ". Tolerancia por área: " + "; ".join(partes)
 
 
+CLASE_TXT = {
+    "despreciable": "despreciable",
+    "menor": "menor",
+    "requiere_revision": "requiere revisión",
+    "significativa": "significativa",
+}
+
+
+def _area_nueva(b: dict) -> float:
+    """Área que el proyecto lleva bajo el límite (>= en A, < en B) (F24d, D-M2b-3).
+
+    ``fraccion_llevada`` está en todos los resultados de F24c; antes de F24d,
+    ``aumento_por_proyecto`` era la resta neta y no sirve para esto.
+    """
+    return float(b.get("fraccion_llevada") or 0.0)
+
+
+def _variacion_neta(b: dict) -> float:
+    """Resta neta de porcentajes del área bajo el límite, con y sin el proyecto."""
+    return float(b["fraccion_con_proyecto"]) - float(b["fraccion_sin_proyecto"])
+
+
+def grupos_impacto(imp: dict) -> tuple[list[tuple[float, list[dict]]], list[dict]]:
+    """Cruces de límite agrupados por límite (del absoluto al más alto) y el resto por caída (F24d).
+
+    Se calcula desde la columna ``cruza`` de cada usuario, así que también sirve para los
+    resultados de F24c. Un usuario que cruza dos límites aparece en los dos grupos.
+    """
+    usuarios = imp.get("usuarios") or []
+    limites = sorted({float(c) for u in usuarios for c in u.get("cruza") or []} | set(imp.get("limites_mca") or []))
+    grupos = []
+    for limite in limites:
+        filas = [u for u in usuarios if limite in [float(c) for c in u.get("cruza") or []]]
+        if filas:
+            grupos.append((limite, sorted(filas, key=lambda u: (u["variacion_m"], u["nudo"]))))
+    resto = sorted((u for u in usuarios if not u.get("cruza")), key=lambda u: (u["variacion_m"], u["nudo"]))
+    return grupos, resto
+
+
+RESTO_EN_DICTAMEN = 60
+
+
+def _impacto_txt(imp: dict | None) -> str:
+    """Resumen del impacto incremental sobre usuarios existentes (F24c) en una línea."""
+    if not imp:
+        return ""
+    c = imp.get("conteo_por_clase") or {}
+    bandas = "; ".join(
+        f"bajo {b['limite']:.0f} mca {b['fraccion_sin_proyecto'] * 100:.2f} % -> {b['fraccion_con_proyecto'] * 100:.2f} %"
+        f" del área (área nueva por el proyecto {_area_nueva(b) * 100:.3f} %, {b.get('llevados_por_proyecto', 0)}"
+        f" usuarios; variación neta {_variacion_neta(b) * 100:+.2f} %)"
+        for b in imp.get("bandas") or []
+    )
+    d = imp.get("deficit_preexistente") or {}
+    return (
+        f". Impacto incremental (A sin proyecto, B con él, hora de máxima demanda): caídas despreciables "
+        f"{c.get('despreciable', 0)}, menores {c.get('menor', 0)}, que requieren revisión "
+        f"{c.get('requiere_revision', 0)} y significativas {c.get('significativa', 0)}; {imp.get('rechazan', 0)} "
+        f"usuarios llevados bajo el límite absoluto de {imp.get('limite_absoluto_mca', 0):.0f} mca con caída "
+        f">= {imp['umbrales_caida_m']['requiere_revision']:.2f} m. Área por banda: {bandas}. Déficit preexistente "
+        f"(de la red existente, no del proyecto): {d.get('usuarios', 0)} usuarios, "
+        f"{d.get('fraccion_area', 0) * 100:.2f} % del área"
+    )
+
+
+def _impacto_tabla(imp: dict | None, celda: ParagraphStyle, peq: ParagraphStyle) -> list:
+    """Usuarios existentes afectados con A, B, variación, clase y los indicadores complementarios.
+
+    F24d (D-M2b-3, ADR 0017): primero, completos y agrupados por límite, los que cruzan un
+    límite, aunque su caída sea despreciable; después, el resto por caída, con un tope
+    declarado (el listado completo está en la plataforma).
+    """
+    if not imp or not imp.get("usuarios"):
+        return []
+    grupos, resto = grupos_impacto(imp)
+    cab = ["Usuario", "A (mca)", "B (mca)", "Variación", "Clase / cruza", "Media A/B", "Mínimo A/B", "Resultado"]
+    anchos = [3 * cm, 1.5 * cm, 1.5 * cm, 2.2 * cm, 2.6 * cm, 2.1 * cm, 2.1 * cm, 2 * cm]
+
+    def fila(u: dict) -> list:
+        pct = f" ({_num(u.get('variacion_pct'))} %)" if u.get("variacion_pct") is not None else ""
+        cruza = ", ".join(f"{c:.0f}" for c in u.get("cruza") or [])
+        return [
+            Paragraph(_t(u["nudo"] + (" (déficit previo)" if u.get("deficit_previo") else "")), celda),
+            _num(u["presion_a"]),
+            _num(u["presion_b"]),
+            Paragraph(_t(f"{_num(u['variacion_m'])} m{pct}"), celda),
+            Paragraph(_t(CLASE_TXT.get(u["clase"], u["clase"]) + (f"; cruza {cruza}" if cruza else "")), celda),
+            Paragraph(_t(f"{_num(u.get('media_a'))} / {_num(u.get('media_b'))}"), celda),
+            Paragraph(_t(f"{_num(u.get('minimo_a'))} / {_num(u.get('minimo_b'))}"), celda),
+            Paragraph(_t("Requiere corrección" if u["resultado"] == "rechaza" else "Revisión técnica"), celda),
+        ]
+
+    out: list = [
+        Spacer(1, 6),
+        Paragraph(
+            _t(
+                "Impacto incremental sobre usuarios existentes (criterio técnico del ingeniero civil revisor): presión "
+                "en la hora de máxima demanda sin el proyecto (A) y con él (B). Primero, completos, los usuarios que "
+                "cruzan un límite del art. 61, sea cual sea su caída; después, el resto por caída. La media diaria y el "
+                "mínimo del periodo simulado son indicadores complementarios: no deciden el veredicto."
+            ),
+            peq,
+        ),
+    ]
+    for limite, filas in grupos:
+        out += [
+            Spacer(1, 4),
+            Paragraph("<b>" + _t(f"Cruzan {limite:.0f} mca: {len(filas)} usuarios") + "</b> (todos)", peq),
+            _tabla([cab] + [fila(u) for u in filas], anchos),
+        ]
+    if resto:
+        mostrados = resto[:RESTO_EN_DICTAMEN]
+        out += [
+            Spacer(1, 4),
+            Paragraph(
+                "<b>" + _t(f"Resto de usuarios con una caída que requiere revisión: {len(resto)}") + "</b>, por caída",
+                peq,
+            ),
+            _tabla([cab] + [fila(u) for u in mostrados], anchos),
+        ]
+        if len(resto) > len(mostrados):
+            out.append(
+                Paragraph(
+                    _t(
+                        f"Se muestran los {len(mostrados)} de mayor caída de esos {len(resto)}; el listado completo "
+                        "está en la plataforma (/auditoria). Los cruces de límite de arriba están completos."
+                    ),
+                    peq,
+                )
+            )
+    return out
+
+
 def _tabla(datos: list[list], anchos, cabecera=True, estilos=None) -> Table:
     t = Table(datos, colWidths=anchos, repeatRows=1 if cabecera else 0)
     st = [
@@ -176,6 +309,58 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
             estilos=[("BOX", (0, 0), (-1, -1), 1, color_ver)],
         )
     )
+    exc = res.get("excepcion")
+    if exc:
+        # F24c: la excepción justificada conserva el veredicto automático original
+        el.append(Spacer(1, 4))
+        el.append(
+            _tabla(
+                [
+                    [
+                        Paragraph("<b>Veredicto automático</b>", p),
+                        Paragraph(_t(VEREDICTO_TXT.get(exc["veredicto_automatico"], exc["veredicto_automatico"])), p),
+                    ],
+                    [
+                        Paragraph("<b>Excepción justificada</b>", p),
+                        Paragraph(
+                            _t(
+                                f"Emitida por {exc['nombre']} ({exc['profesion']}, matrícula {exc['matricula']}) el "
+                                f"{exc['emitida_en'][:16].replace('T', ' ')} UTC. Usuarios existentes: "
+                                f"{', '.join(exc.get('usuarios_existentes') or []) or '-'}."
+                            ),
+                            celda,
+                        ),
+                    ],
+                    [Paragraph("<b>Justificación técnica</b>", p), Paragraph(_t(exc["justificacion"]), celda)],
+                    [Paragraph("<b>Medidas de mitigación</b>", p), Paragraph(_t(exc["mitigacion"]), celda)],
+                ],
+                [5 * cm, 12 * cm],
+                cabecera=False,
+                estilos=[("BOX", (0, 0), (-1, -1), 0.8, ADVERT)],
+            )
+        )
+    revision = sorted(
+        {
+            h["elemento_id"]
+            for h in res["hallazgos"]
+            if h["escenario"] == "empalme" and h["elemento_tipo"] == "red_existente" and h["severidad"] == "advertencia"
+        }
+    )
+    if revision and ver != "RECHAZADO":
+        # F24c: cruces de límite o caídas que requieren revisión en usuarios existentes
+        el.append(
+            Paragraph(
+                _t(
+                    f"<b>Requiere revisión técnica</b> ({len(revision)} usuarios existentes): "
+                    + ", ".join(revision[:40])
+                    + ("…" if len(revision) > 40 else "")
+                    + "."
+                )
+                .replace("&lt;b&gt;", "<b>")
+                .replace("&lt;/b&gt;", "</b>"),
+                p,
+            )
+        )
     el += marca_sin_aval(datos.get("aval"))
     r = res["resumen"]
     el.append(
@@ -322,14 +507,25 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
                 (
                     f"Caída máxima {_num(e.get('caida_max_mca'))} mca en {e.get('usuarios_existentes')} usuarios existentes; "
                     f"{e.get('usuarios_bajo_minimo_por_proyecto', '-')} quedan bajo el mínimo por el proyecto"
+                    + (
+                        f" ({e['usuarios_bajo_minimo_antes_del_proyecto']} ya estaban bajo el mínimo sin el proyecto)"
+                        if e.get("usuarios_bajo_minimo_antes_del_proyecto")
+                        else ""
+                    )
+                    + _tolerancia_txt({"tolerancia": e.get("tolerancia_existentes")})
+                    + _impacto_txt(e.get("impacto_existentes"))
                 )
                 if e.get("estado") == "ejecutado"
                 else e.get("motivo", "")
             )
         filas.append([Paragraph(_t(ESCENARIO_TXT[k]), celda), _t(e.get("estado", "-")), Paragraph(_t(det), celda)])
     el.append(_tabla(filas, [4.2 * cm, 2.2 * cm, 10.6 * cm]))
+    el += _impacto_tabla((res["escenarios"].get("empalme") or {}).get("impacto_existentes"), celda, peq)
     for s_ in r.get("supuestos", []):
         el.append(Paragraph(_t(f"Supuesto: {s_}"), peq))
+    # F27b: interpretaciones de la norma que aplicó esta auditoría (a confirmar por el firmante)
+    for i_ in r.get("interpretaciones", []):
+        el.append(Paragraph(_t(f"Interpretación: {i_}"), peq))
 
     # 5. Hallazgos críticos
     el.append(Paragraph("4. Hallazgos", h2))

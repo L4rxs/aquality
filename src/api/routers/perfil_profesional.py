@@ -6,6 +6,7 @@ GET  /perfil-profesional                      el perfil del usuario y la finalid
 PUT  /perfil-profesional                      crea o actualiza (vuelve a pendiente de validación)
 GET  /perfil-profesional/todos                admin: todos los perfiles y los que vencen pronto
 POST /perfil-profesional/{id}/validacion      admin: valida o rechaza (nunca el propio)
+POST /perfil-profesional/{id}/activacion      admin: desactiva (con motivo) o reactiva (F27b)
 GET  /perfil-profesional/{id}/certificado     titular o admin
 GET  /perfil-profesional/{id}/firma           titular o admin
 
@@ -21,6 +22,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from api.core import bitacora
+from api.core.errores import ErrorDeDominio
 from api.core.security import require_role, rol_de_usuario
 from api.deps import get_db
 from api.services import perfil_profesional as servicio
@@ -32,6 +34,11 @@ ROLES_PERFIL = ["admin", "ingeniero"]
 
 class ValidacionIn(BaseModel):
     aprobar: bool
+    motivo: str | None = Field(None, max_length=500)
+
+
+class ActivacionIn(BaseModel):
+    activo: bool
     motivo: str | None = Field(None, max_length=500)
 
 
@@ -92,10 +99,43 @@ def validar(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin"])),
 ) -> dict[str, Any]:
-    """Admin: valida o rechaza un perfil pendiente (403 si es el propio)."""
-    p = servicio.validar(db, perfil_id, current_user["id"], body.aprobar, body.motivo)
+    """Admin: valida o rechaza un perfil pendiente (403 si es el propio).
+
+    F27b: el intento fallido (validarse a sí mismo incluido) queda en la bitácora con su motivo.
+    """
+    try:
+        p = servicio.validar(db, perfil_id, current_user["id"], body.aprobar, body.motivo)
+    except ErrorDeDominio as e:
+        db.rollback()
+        bitacora.registrar(
+            bitacora.PERFIL_VALIDACION_RECHAZADA,
+            request=request,
+            usuario=current_user,
+            exito=False,
+            detalle={"perfil_id": perfil_id, "aprobar": body.aprobar, "estado_http": e.status, "motivo": e.detalle},
+        )
+        raise
     bitacora.registrar(
         bitacora.PERFIL_VALIDADO if body.aprobar else bitacora.PERFIL_RECHAZADO,
+        request=request,
+        usuario=current_user,
+        detalle={"perfil_id": perfil_id},
+    )
+    return p
+
+
+@router.post("/{perfil_id}/activacion", response_model=None)
+def activacion(
+    perfil_id: int,
+    body: ActivacionIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(["admin"])),
+) -> dict[str, Any]:
+    """Admin: desactiva (con motivo) o reactiva un perfil; los documentos firmados se conservan."""
+    p = servicio.cambiar_activo(db, perfil_id, current_user["id"], body.activo, body.motivo)
+    bitacora.registrar(
+        bitacora.PERFIL_REACTIVADO if body.activo else bitacora.PERFIL_DESACTIVADO,
         request=request,
         usuario=current_user,
         detalle={"perfil_id": perfil_id},

@@ -141,9 +141,11 @@ def perfil(db: Session, usuario_id: int) -> dict[str, Any]:
     row = db.execute(
         text("""
         SELECT u.id, u.username, u.email, u.nombre_completo,
-               u.rol_id, u.ultimo_login, r.nombre as rol_nombre
+               u.rol_id, u.ultimo_login, r.nombre as rol_nombre, u.debe_cambiar_password,
+               u.organizacion_id, o.nombre AS organizacion_nombre
         FROM usuarios u
         LEFT JOIN roles r ON u.rol_id = r.id
+        LEFT JOIN organizaciones o ON o.id = u.organizacion_id
         WHERE u.id = :uid
     """),
         {"uid": usuario_id},
@@ -156,8 +158,11 @@ def perfil(db: Session, usuario_id: int) -> dict[str, Any]:
         "email": row.email,
         "nombre_completo": row.nombre_completo,
         "rol_id": row.rol_id,
+        "organizacion_id": row.organizacion_id,
+        "organizacion_nombre": row.organizacion_nombre,
         "rol_nombre": row.rol_nombre or "desconocido",
         "ultimo_login": row.ultimo_login,
+        "debe_cambiar_password": bool(row.debe_cambiar_password),
     }
 
 
@@ -166,8 +171,10 @@ def cambiar_password(db: Session, request: Request, usuario: dict[str, Any], act
     row = db.execute(text("SELECT hashed_password FROM usuarios WHERE id = :uid"), {"uid": usuario["id"]}).fetchone()
     if not row or not verify_password(actual, row.hashed_password):
         raise ErrorDeDominio(400, "Password actual incorrecta")
+    if verify_password(nueva, row.hashed_password):
+        raise ErrorDeDominio(400, "La contraseña nueva debe ser distinta de la actual")
     db.execute(
-        text("UPDATE usuarios SET hashed_password = :hash WHERE id = :uid"),
+        text("UPDATE usuarios SET hashed_password = :hash, debe_cambiar_password = FALSE WHERE id = :uid"),
         {"hash": hash_password(nueva), "uid": usuario["id"]},
     )
     db.commit()

@@ -98,3 +98,9 @@ hasta probar con una cuenta de Azure (F21).
   instalación.
 - Los volúmenes anteriores a F11 siguen montados solo en el `init` (con escritura) y en la
   API (en solo lectura) durante la transición.
+
+**Separación por organización (F13, ADR 0016).** Los objetos nuevos se guardan bajo
+`org/<id>/…` (modelos: `org/<id>/modelos/<sha256>.inp`). Las claves anteriores a F13 no se
+mueven y pertenecen a la organización inicial. `documentos.comprobar_acceso` responde "no
+existe" a cualquier otra organización, y el `ModelStore` lee primero la clave de la organización
+de la red y después la anterior a F13.

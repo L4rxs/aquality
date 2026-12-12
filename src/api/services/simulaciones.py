@@ -7,15 +7,15 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 
-def listar_ultimas(db: Session, municipio_id: int, limit: int = 10) -> list[dict[str, Any]]:
+def listar_ultimas(db: Session, red_id: int, limit: int = 10) -> list[dict[str, Any]]:
     """Últimas ``limit`` simulaciones de una red, de la más reciente a la más antigua."""
     query = text("""
         SELECT * FROM simulaciones
-        WHERE municipio_id = :mun_id
+        WHERE red_id = :mun_id
         ORDER BY timestamp DESC
         LIMIT :limit
     """)
-    return [dict(r) for r in db.execute(query, {"mun_id": municipio_id, "limit": limit}).mappings().all()]
+    return [dict(r) for r in db.execute(query, {"mun_id": red_id, "limit": limit}).mappings().all()]
 
 
 def obtener_resultados(db: Session, sim_id: int) -> list[dict[str, Any]]:
@@ -23,7 +23,7 @@ def obtener_resultados(db: Session, sim_id: int) -> list[dict[str, Any]]:
     query = text("""
         SELECT rs.*, n.descripcion AS nodo_descripcion
         FROM resultados_simulacion rs
-        JOIN nodos n ON rs.nodo_id = n.id AND rs.municipio_id = n.municipio_id
+        JOIN nodos n ON rs.nodo_id = n.id AND rs.red_id = n.red_id
         WHERE rs.simulacion_id = :sim_id
         ORDER BY rs.timestamp ASC, n.id ASC
     """)

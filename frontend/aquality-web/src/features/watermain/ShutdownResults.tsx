@@ -1,15 +1,18 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import BarraProgreso, { type ProgresoTarea } from "@/components/estado/BarraProgreso";
 import React, { useMemo } from "react";
 import { Check, Layers } from "lucide-react";
 import type { ElementoCerrado, EstadoNodoCierre, FaseCierre, NodoCierre, ResultadoCierre } from "@/hooks/useShutdownAnalysis";
 import { fmtInt, fmtNum } from "@/lib/format";
 import ErrorConReintento from "@/components/ErrorConReintento";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 type ShutdownResultsProps = {
   selectedPipeId: string | null;
   fase: FaseCierre;
+  progreso?: ProgresoTarea;
   error: string | null;
   resultado: ResultadoCierre | null;
   confirmados: Set<string>;
@@ -82,6 +85,7 @@ const mca = (v: number | null) => (v == null ? "Sin datos" : fmtNum(v, 1));
 export default function ShutdownResults({
   selectedPipeId,
   fase,
+  progreso,
   error,
   resultado,
   confirmados,
@@ -121,10 +125,18 @@ export default function ShutdownResults({
     );
   }
 
+  if (fase === "simulando" && progreso) {
+    return (
+      <div className="py-8">
+        <BarraProgreso titulo="Análisis del cierre" progreso={progreso} />
+      </div>
+    );
+  }
+
   if (fase !== "listo" || !resultado) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-fg-muted" aria-live="polite">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-fg-muted border-t-transparent mb-3" />
+        <OcupadoEnLinea className="mb-3 w-10 text-fg-muted" />
         <span className="text-xs font-semibold">
           {fase === "encolando" ? "Enviando el análisis al servidor…" : "Simulando la red completa en el servidor (WNTR)…"}
         </span>
@@ -194,7 +206,7 @@ export default function ShutdownResults({
             className="text-fg-muted"
             title={`${resultado.regla_presion_minima.regla ?? ""} ${resultado.regla_presion_minima.nota}`.trim()}
           >
-            {minimo == null ? "sin regla de presión" : `< ${fmtNum(minimo, 0)} mca (audit_rules)`}
+            {minimo == null ? "sin regla de presión" : `< ${fmtNum(minimo, 0)} mca (auditoria_reglas)`}
           </span>
         </div>
         <div className="p-2.5 rounded-lg border border-line bg-surface-raised/35 flex flex-col gap-1">
@@ -224,8 +236,8 @@ export default function ShutdownResults({
               {empeoran > 0 && <span className="font-bold text-status-warning">▲ </span>}
               {fmtInt(empeoran)} nodos empeoran{" "}
               {caida == null
-                ? "(sin valor de CAIDA_CRITICA_OPERACION en audit_rules: se cuenta cualquier caída)"
-                : `más de ${fmtNum(caida, 1)} mca (${resultado.regla_caida.regla ?? "audit_rules"}${
+                ? "(sin valor de CAIDA_CRITICA_OPERACION en auditoria_reglas: se cuenta cualquier caída)"
+                : `más de ${fmtNum(caida, 1)} mca (${resultado.regla_caida.regla ?? "auditoria_reglas"}${
                     resultado.regla_caida.estado === "pendiente_revision_ingeniero" ? ", pendiente de revisión" : ""
                   })`}
             </>
@@ -286,7 +298,13 @@ export default function ShutdownResults({
             Ningún nodo pierde servicio ni presión con este cierre (tolerancia 0,1 mca).
           </div>
         ) : (
-          <div className="border border-line bg-surface-base/20 rounded-lg overflow-y-auto max-h-56 scrollbar-thin">
+          // Región con scroll alcanzable con el teclado (axe: scrollable-region-focusable)
+          <div
+            className="border border-line bg-surface-base/20 rounded-lg overflow-y-auto max-h-56 scrollbar-thin focus-visible:outline-2 focus-visible:outline-steel"
+            tabIndex={0}
+            role="region"
+            aria-label="Nodos afectados por el cierre"
+          >
             <table className="w-full text-xs text-fg border-collapse">
               <thead className="sticky top-0 bg-surface-card text-fg-muted font-bold border-b border-line z-10">
                 <tr>

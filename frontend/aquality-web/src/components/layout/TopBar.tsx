@@ -5,6 +5,10 @@ import React, { useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, Check, Plus, LogOut, LayoutDashboard, ScanSearch } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import LanzadorModulos from "@/components/layout/LanzadorModulos";
+import { gruposPorRol, moduloDeRuta, type Modulo } from "@/components/layout/modulos";
+import { MOVIMIENTO } from "@/lib/movimiento";
 import { DEMO_MODE } from "@/lib/demo";
 import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
@@ -25,29 +29,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-// Módulos de la plataforma, en el orden de uso del operador.
-const MODULES = [
-  { path: "/mapa", name: "Mapa" },
-  { path: "/stumpy", name: "Anomalías" },
-  { path: "/nhits", name: "Pronóstico" },
-  { path: "/escenarios", name: "Escenarios" },
-  { path: "/watermain", name: "Cierres" },
-  { path: "/telecontrol", name: "Telecontrol" },
-  { path: "/visitas", name: "Visitas" },
-  { path: "/campo", name: "Campo" },
-  { path: "/calibracion", name: "Calibración" },
-  { path: "/auditoria", name: "Auditoría" },
-  { path: "/balance", name: "Balance" },
-  { path: "/calidad", name: "Calidad" },
-  { path: "/reportes", name: "Reportes" },
-];
-
 // Módulos que trabajan sobre una sola red: la barra no ofrece "Todas las
 // redes" y muestra la red con la que se calcula (paso 0 de F6).
 const RUTAS_CON_RED = ["/watermain", "/calibracion", "/visitas"];
 
 /**
- * Barra superior de la sala de control: marca, red activa, módulos, alarmas y hora.
+ * Barra superior de la sala de control: marca, red activa, módulo actual (lanzador), alarmas y hora.
  * Es todo grafito; el color aparece solo cuando hay algo anormal (alarmas, sin conexión).
  */
 type TopBarProps = {
@@ -60,10 +47,23 @@ type TopBarProps = {
 export default function TopBar({ floating = true, requireNetwork: requireProp = false }: TopBarProps) {
   const pathname = usePathname();
   const requireNetwork = requireProp || RUTAS_CON_RED.includes(pathname);
-  // "Accesos" (bloqueos de login, F6) solo se ofrece al admin; el backend lo exige igual
+  // Firma, Usuarios y Accesos dependen del rol; el backend los exige igual.
   const { data: usuario } = useUsuarioActual();
-  const firma = usuario?.rol_nombre === "admin" || usuario?.rol_nombre === "ingeniero" ? [{ path: "/firma", name: "Firma" }] : [];
-  const modulos = [...MODULES, ...firma, ...(usuario?.rol_nombre === "admin" ? [{ path: "/accesos", name: "Accesos" }] : [])];
+  const grupos = useMemo(() => gruposPorRol(usuario?.rol_nombre), [usuario?.rol_nombre]);
+  const [lanzadorAbierto, setLanzadorAbierto] = useState(false);
+  // Módulo recién elegido: la pastilla lo muestra mientras la ruta termina de cambiar.
+  // Se guarda con la ruta desde la que se eligió: al cambiar la ruta deja de aplicar.
+  const [elegido, setElegido] = useState<{ modulo: Modulo; desde: string } | null>(null);
+  const deRuta = moduloDeRuta(pathname, grupos);
+  const moduloActivo = elegido && elegido.desde === pathname ? elegido.modulo : deRuta;
+  const reducir = useReducedMotion() ?? false;
+  // Con el lanzador abierto, el reloj y la cuenta se desvanecen; las alarmas nunca.
+  const secundario = {
+    animate: { opacity: lanzadorAbierto ? 0 : 1 },
+    transition: reducir ? { duration: 0 } : MOVIMIENTO.normal,
+    style: { pointerEvents: lanzadorAbierto ? ("none" as const) : undefined },
+    "aria-hidden": lanzadorAbierto || undefined,
+  };
   const router = useRouter();
   const idAvisoDemo = useId();
 
@@ -124,7 +124,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
 
   return (
     <header
-      className={`z-50 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface-card px-4 text-[15px] text-fg select-none ${
+      className={`z-50 flex h-14 shrink-0 items-center gap-3 max-sm:gap-2 max-sm:px-2.5 border-b border-line bg-surface-card px-4 text-[15px] text-fg select-none ${
         floating ? "absolute inset-x-0 top-0" : "relative"
       }`}
     >
@@ -133,11 +133,12 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
       {/* Red activa */}
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label="Seleccionar red hidráulica"
           title="Red / Proyecto"
           className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-surface-raised px-3 font-semibold transition-colors hover:bg-line"
         >
-          <span className="max-w-[160px] truncate">
+          {/* F24a (axe, WCAG 2.5.3): el nombre accesible contiene el texto visible */}
+          <span className="sr-only">Seleccionar red hidráulica: </span>
+          <span className="max-w-[160px] truncate max-sm:max-w-[84px]">
             {redActiva
               ? redActiva.nombre
               : redesError
@@ -146,7 +147,11 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
               ? "Sin red"
               : "Todas las redes"}
           </span>
-          {redActiva?.es_demostracion && <InsigniaDemostracion />}
+          {redActiva?.es_demostracion && (
+            <span className="max-sm:hidden">
+              <InsigniaDemostracion />
+            </span>
+          )}
           <ChevronDown className="h-3.5 w-3.5 text-fg-muted" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56 border border-line bg-surface-raised text-sm text-fg">
@@ -191,30 +196,19 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Módulos */}
-      <nav
-        data-testid="app-sidebar"
-        aria-label="Módulos"
-        className="scrollbar-none flex min-w-0 flex-1 items-stretch gap-0.5 self-stretch overflow-x-auto whitespace-nowrap"
-      >
-        {modulos.map((m) => {
-          const isActive = pathname === m.path || (pathname === "/" && m.path === "/mapa");
-          return (
-            <Link
-              key={m.path}
-              href={m.path}
-              aria-current={isActive ? "page" : undefined}
-              className={`flex items-center border-b-[3px] px-3 pt-[3px] transition-colors ${
-                isActive
-                  ? "border-fg font-bold text-fg"
-                  : "border-transparent text-fg-muted hover:text-fg"
-              }`}
-            >
-              {m.name}
-            </Link>
-          );
-        })}
-      </nav>
+      {/* Módulo actual y lanzador de módulos (F24b) */}
+      <LanzadorModulos
+        grupos={grupos}
+        activo={moduloActivo}
+        abierto={lanzadorAbierto}
+        navegando={!!elegido && elegido.desde === pathname && elegido.modulo.path !== deRuta?.path}
+        onAbiertoChange={setLanzadorAbierto}
+        onElegir={(m) => {
+          setElegido({ modulo: m, desde: pathname });
+          setLanzadorAbierto(false);
+        }}
+      />
+      <div className="flex-1" />
 
       {/* Estado: alarmas, conexión, hora */}
       <div data-testid="status-bar" className="flex shrink-0 items-center gap-2.5">
@@ -257,7 +251,8 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
           </span>
         )}
 
-        <span className="hidden text-xl font-semibold tabular-nums md:inline" aria-label="Hora de Colombia">
+        <motion.span {...secundario} data-testid="reloj" className="hidden text-xl font-semibold tabular-nums md:inline">
+          <span className="sr-only">Hora de Colombia: </span>
           {time ? (
             <>
               {time.hm}
@@ -266,15 +261,17 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
           ) : (
             <span className="text-fg-subtle">--:--</span>
           )}
-        </span>
+        </motion.span>
 
         {/* Cuenta */}
+        <motion.div {...secundario}>
         <DropdownMenu>
           <DropdownMenuTrigger
-            aria-label="Cuenta de Administrador"
             className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-surface-raised text-sm font-semibold transition-colors hover:bg-line"
           >
-            AD
+            {/* Las iniciales son decorativas; el nombre accesible es el texto oculto (WCAG 2.5.3) */}
+            <span aria-hidden>AD</span>
+            <span className="sr-only">Cuenta de Administrador</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60 border border-line bg-surface-raised text-sm text-fg">
             <div className="px-2 py-2">
@@ -299,6 +296,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        </motion.div>
       </div>
     </header>
   );

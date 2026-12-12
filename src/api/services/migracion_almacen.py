@@ -17,11 +17,23 @@ disco y aquí pasan al almacén):
    reescribir) se siguen leyendo y verificando con su SHA-256. Los PDF
    **firmados** (y los anulados, que fueron firmados) se suben con bloqueo de
    objeto: su inmutabilidad se mantiene también en el almacenamiento.
+
+F27b: el paso 3 lee todos los archivos y los compara con el almacén, lo que en
+una instalación con años de reportes alarga cada arranque. Al terminar se deja
+en el almacén una marca (``CLAVE_MARCA``) con la huella del listado de los
+volúmenes (ruta, tamaño y fecha de cada archivo, sin leerlos) y de las claves
+firmadas. Si en el arranque siguiente la huella es la misma, no hay nada nuevo
+que subir y el paso se omite. Un respaldo restaurado, un archivo nuevo o un
+almacén vacío cambian la huella (o borran la marca) y el paso vuelve a correr.
+``INIT_FORZAR_MIGRACION=1`` lo fuerza.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
+import os
 from typing import Any
 
 from sqlalchemy import Engine, text
@@ -48,7 +60,7 @@ def adoptar_modelos(engine: Engine) -> list[str]:
     from api.services.modelos import ModelStore
 
     with engine.connect() as conn:
-        redes = [r[0] for r in conn.execute(text("SELECT codigo FROM municipios WHERE modelo_version_id IS NULL"))]
+        redes = [r[0] for r in conn.execute(text("SELECT codigo FROM redes WHERE modelo_version_id IS NULL"))]
     adoptadas = []
     for codigo in redes:
         with engine.begin() as conn:
@@ -57,6 +69,39 @@ def adoptar_modelos(engine: Engine) -> list[str]:
             adoptadas.append(codigo)
             logger.info("Red %s: modelo adoptado como versión %s (%s…)", codigo, version.numero, version.sha256[:12])
     return adoptadas
+
+
+CLAVE_MARCA = "sistema/migracion-volumenes.json"
+
+
+def huella_volumenes(engine: Engine) -> str:
+    """Huella del listado de los volúmenes y de las claves firmadas (sin leer los archivos)."""
+    with engine.connect() as conn:
+        firmadas = sorted(claves_firmadas(conn))
+    h = hashlib.sha256()
+    for prefijo in documentos.prefijos_volumen():
+        raiz = next((r for r in documentos.raices_volumen(prefijo) if r.is_dir()), None)
+        if raiz is None:
+            continue
+        for ruta in sorted(p for p in raiz.rglob("*") if p.is_file()):
+            relativa = ruta.relative_to(raiz)
+            if any(parte.startswith(".") for parte in relativa.parts):
+                continue
+            st = ruta.stat()
+            h.update(f"{prefijo}/{relativa.as_posix()}\0{st.st_size}\0{st.st_mtime_ns}\n".encode())
+    h.update(b"firmadas\n")
+    for clave in firmadas:
+        h.update(f"{clave}\n".encode())
+    return h.hexdigest()
+
+
+def _marca_vigente(a: Any, huella: str) -> bool:
+    if os.getenv("INIT_FORZAR_MIGRACION") == "1" or not a.existe(CLAVE_MARCA):
+        return False
+    try:
+        return bool(json.loads(a.leer(CLAVE_MARCA)).get("huella") == huella)
+    except ValueError, AttributeError:
+        return False
 
 
 def subir_volumenes(engine: Engine) -> dict[str, int]:
@@ -101,7 +146,16 @@ def migrar(engine: Engine) -> dict[str, Any]:
     a = almacen()
     a.preparar()
     adoptadas = adoptar_modelos(engine)
-    archivos = subir_volumenes(engine)
+    huella = huella_volumenes(engine)
+    if _marca_vigente(a, huella):
+        archivos: dict[str, Any] = {"omitido": "sin cambios en los volúmenes desde el arranque anterior"}
+    else:
+        archivos = subir_volumenes(engine)
+        a.guardar(
+            CLAVE_MARCA,
+            json.dumps({"huella": huella, "archivos": archivos}).encode(),
+            tipo_contenido="application/json",
+        )
     resultado = {"almacen": a.descripcion(), "modelos_adoptados": adoptadas, "archivos": archivos}
     logger.info(
         "Almacén %s: %d modelos adoptados; archivos %s",

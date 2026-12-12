@@ -8,7 +8,8 @@
 #   2. sin sesión: /tiles y el WebSocket de SCADA responden 401 (F2), y
 #      /docs y /openapi.json también (solo admin desde F6)
 #   3. login con un usuario real (cookies httpOnly)
-#   4. tesela de Martin por /tiles con la sesión, con datos de una red
+#   4. tesela de Martin por /tiles con la sesión, con datos de una red de su
+#      organización; las vistas globales y las redes ajenas, 403 (F13)
 #      importada; una tabla que Martin no publica responde 404 (F2)
 #   5. auditoría de epanet/ejemplos/proyecto_nuevo_epsg9377.inp → sin hallazgos (APROBADO
 #      o, con reglas pendientes de confirmar, APROBADO_CON_OBSERVACIONES),
@@ -84,17 +85,25 @@ AUTH=(-H "Authorization: Bearer $token")
 ok "login de '$USUARIO'"
 
 # ── 4. Tesela de Martin con la sesión (cookie httpOnly) ───────
-bytes=$("${CURL[@]}" -b "$JAR" -o /dev/null -w '%{size_download}' "$BASE_URL/tiles/mvt_nodos/$TESELA") \
-  || falla "tesela mvt_nodos/$TESELA no responde con sesión"
-[[ "$bytes" -gt 0 ]] || falla "tesela mvt_nodos/$TESELA vacía (¿red importada?)"
-ok "tesela mvt_nodos/$TESELA con sesión: $bytes bytes"
-c=$("${ESTADO[@]}" -b "$JAR" "$BASE_URL/tiles/nodos/$TESELA")
-[[ "$c" == "404" ]] || falla "Martin publica la tabla nodos (respondió $c, se esperaba 404)"
-ok "Martin solo publica las vistas de teselas (tabla nodos: 404)"
+# F13: solo las funciones mvt_red_* con una red u organización visible para el usuario
+org_id=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/auth/me" | json 'd["organizacion_id"]') \
+  || falla "/auth/me no entrega la organización"
+bytes=$("${CURL[@]}" -b "$JAR" -o /dev/null -w '%{size_download}' "$BASE_URL/tiles/mvt_red_nodos/$TESELA?org=$org_id") \
+  || falla "tesela mvt_red_nodos/$TESELA de la organización no responde con sesión"
+[[ "$bytes" -gt 0 ]] || falla "tesela mvt_red_nodos/$TESELA vacía (¿red importada?)"
+ok "tesela de todas las redes de la organización $org_id con sesión: $bytes bytes"
+for fuente in mvt_nodos nodos; do
+  c=$("${ESTADO[@]}" -b "$JAR" "$BASE_URL/tiles/$fuente/$TESELA")
+  [[ "$c" == "403" ]] || falla "/tiles/$fuente respondió $c (se esperaba 403: no se publica, F13)"
+done
+ok "las vistas globales y las tablas no se publican (403)"
+c=$("${ESTADO[@]}" -b "$JAR" "$BASE_URL/tiles/mvt_red_nodos/$TESELA?red=2147483647")
+[[ "$c" == "403" ]] || falla "tesela de una red ajena respondió $c (se esperaba 403, F13)"
+ok "tesela de una red que no es de la organización: 403"
 # Paso 0A de F27: teselas por red con la versión de su importación
-red_tesela=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/municipios/" \
+red_tesela=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/redes/" \
   | json '" ".join(str(v) for v in next(((x["id"], x["teselas_version"]) for x in d if x["codigo"] == "cerete"), (d[0]["id"], d[0]["teselas_version"])))') \
-  || falla "/municipios no entrega la versión de las teselas"
+  || falla "/redes no entrega la versión de las teselas"
 read -r red_id red_v <<<"$red_tesela"
 bytes=$("${CURL[@]}" -b "$JAR" -o /dev/null -w '%{size_download}' \
   "$BASE_URL/tiles/mvt_red_nodos/$TESELA?red=$red_id&v=$red_v") \
@@ -146,7 +155,7 @@ done
 ok "tarea de auditoría registrada: COMPLETED en 1 intento (F3)"
 
 # ── 5. Reporte semanal ────────────────────────────────────────
-tarea=$("${CURL[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/reportes/semanal?municipio=$RED" \
+tarea=$("${CURL[@]}" "${AUTH[@]}" -X POST "$BASE_URL/api/v1/reportes/semanal?red_codigo=$RED" \
   | json 'd["task_id"]') || falla "no se pudo pedir el reporte"
 estado=""
 for _ in $(seq 1 "$ESPERA_S"); do
@@ -168,7 +177,7 @@ rid=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/reportes/historial" \
 ok "reporte semanal de $RED generado (id $rid) y descargable"
 
 # ── 6b. Plan de visita de campo y su enlace de solo lectura (F12) ──
-red_id=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/municipios/" \
+red_id=$("${CURL[@]}" "${AUTH[@]}" "$BASE_URL/api/v1/redes/" \
   | json "[r['id'] for r in d if r['codigo'] == '$RED'][0]") || falla "la red $RED no existe"
 fecha=$(python3 -c "from datetime import datetime,timezone,timedelta; print((datetime.now(timezone.utc)-timedelta(hours=3)).isoformat())")
 plan=$("${CURL[@]}" "${AUTH[@]}" -H "Content-Type: application/json" -X POST "$BASE_URL/api/v1/visitas/planes" \

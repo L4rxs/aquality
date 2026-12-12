@@ -38,7 +38,7 @@ def encolar_simulacion(db: Session, plan_id: int, red_id: int) -> str | None:
             "api.tasks.visitas_tasks.simular_plan_visita",
             tipo="plan_visita",
             referencia_id=plan_id,
-            municipio_id=red_id,
+            red_id=red_id,
             args=[plan_id],
             antes_de_enviar=vincular,
         )

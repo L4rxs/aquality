@@ -76,13 +76,13 @@ def validar_fecha(fh: datetime, ahora: datetime | None = None) -> datetime:
     return fh.astimezone(UTC)
 
 
-def municipio_existe(db: Session, municipio_id: int) -> bool:
-    return db.execute(text("SELECT 1 FROM municipios WHERE id = :m"), {"m": municipio_id}).fetchone() is not None
+def red_existe(db: Session, red_id: int) -> bool:
+    return db.execute(text("SELECT 1 FROM redes WHERE id = :m"), {"m": red_id}).fetchone() is not None
 
 
 def resolver_nodo(
     db: Session,
-    municipio_id: int,
+    red_id: int,
     nodo_id: str | None,
     lat: float | None,
     lon: float | None,
@@ -90,8 +90,8 @@ def resolver_nodo(
     """Nodo explícito o el nudo (junction) más cercano a la coordenada GPS."""
     if nodo_id:
         ok = db.execute(
-            text("SELECT 1 FROM nodos WHERE municipio_id = :m AND id = :n AND activo"),
-            {"m": municipio_id, "n": nodo_id},
+            text("SELECT 1 FROM nodos WHERE red_id = :m AND id = :n AND activo"),
+            {"m": red_id, "n": nodo_id},
         ).fetchone()
         if not ok:
             raise MedicionError(f"El nodo '{nodo_id}' no existe en la red", 404)
@@ -100,9 +100,9 @@ def resolver_nodo(
         dist = db.execute(
             text("""
                 SELECT ST_Distance(geom::geography, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography)
-                FROM nodos WHERE municipio_id = :m AND id = :n
+                FROM nodos WHERE red_id = :m AND id = :n
             """),
-            {"m": municipio_id, "n": nodo_id, "lat": lat, "lon": lon},
+            {"m": red_id, "n": nodo_id, "lat": lat, "lon": lon},
         ).scalar()
         return nodo_id, float(dist) if dist is not None else None
 
@@ -113,12 +113,12 @@ def resolver_nodo(
             SELECT id, ST_Distance(geom::geography,
                                    ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography) AS d
             FROM nodos
-            WHERE municipio_id = :m AND activo AND tipo = 'junction' AND geom IS NOT NULL
+            WHERE red_id = :m AND activo AND tipo = 'junction' AND geom IS NOT NULL
               AND ST_DWithin(geom::geography,
                              ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, :radio)
             ORDER BY d LIMIT 1
         """),
-        {"m": municipio_id, "lat": lat, "lon": lon, "radio": RADIO_GPS_M},
+        {"m": red_id, "lat": lat, "lon": lon, "radio": RADIO_GPS_M},
     ).fetchone()
     if not row:
         raise MedicionError(
@@ -129,16 +129,14 @@ def resolver_nodo(
     return row[0], float(row[1])
 
 
-def presion_simulada(
-    db: Session, municipio_id: int, nodo_id: str, fh_utc: datetime
-) -> tuple[float | None, datetime | None]:
+def presion_simulada(db: Session, red_id: int, nodo_id: str, fh_utc: datetime) -> tuple[float | None, datetime | None]:
     row = db.execute(
         text("""
             SELECT presion, timestamp FROM resultados_simulacion
-            WHERE municipio_id = :m AND nodo_id = :n
+            WHERE red_id = :m AND nodo_id = :n
               AND timestamp = date_bin('1 hour', CAST(:t AS timestamptz), TIMESTAMPTZ '2000-01-01 00:00:00+00')
         """),
-        {"m": municipio_id, "n": nodo_id, "t": fh_utc},
+        {"m": red_id, "n": nodo_id, "t": fh_utc},
     ).fetchone()
     if not row or row[0] is None:
         return None, None
@@ -157,10 +155,10 @@ def comparar(medido: float, simulado: float | None) -> dict:
     }
 
 
-def nivel_nodo(db: Session, municipio_id: int, nodo_id: str) -> dict | None:
+def nivel_nodo(db: Session, red_id: int, nodo_id: str) -> dict | None:
     row = db.execute(
-        text("SELECT nivel, nivel_confianza FROM confianza_nodo WHERE municipio_id = :m AND nodo_id = :n"),
-        {"m": municipio_id, "n": nodo_id},
+        text("SELECT nivel, nivel_confianza FROM confianza_nodo WHERE red_id = :m AND nodo_id = :n"),
+        {"m": red_id, "n": nodo_id},
     ).fetchone()
     return {"nivel": int(row[0]), "nivel_confianza": row[1]} if row else None
 
@@ -170,19 +168,19 @@ def _insertar(db: Session, fila: dict) -> int | None:
     return db.execute(
         text("""
             INSERT INTO mediciones_campo (
-                municipio_id, nodo_id, fecha_hora, presion_mca, tipo_captura,
+                red_id, nodo_id, fecha_hora, presion_mca, tipo_captura,
                 instrumento_codigo, observaciones, operario_id, geom_captura,
                 distancia_nodo_m, lote_id, presion_simulada_mca, delta_mca,
                 error_porcentual, simulacion_timestamp, plan_visita_id, modelo_version_id
             ) VALUES (
-                :municipio_id, :nodo_id, :fecha_hora, :presion_mca, :tipo_captura,
+                :red_id, :nodo_id, :fecha_hora, :presion_mca, :tipo_captura,
                 :instrumento_codigo, :observaciones, :operario_id,
                 CASE WHEN :lat IS NULL OR :lon IS NULL THEN NULL
                      ELSE ST_SetSRID(ST_MakePoint(CAST(:lon AS float8), CAST(:lat AS float8)), 4326) END,
                 :distancia_nodo_m, CAST(:lote_id AS uuid), :presion_simulada_mca, :delta_mca,
                 :error_porcentual, :simulacion_timestamp, :plan_visita_id,
                 -- F11: versión del modelo activa al comparar (N3 solo cuenta para esa versión)
-                (SELECT modelo_version_id FROM municipios WHERE id = :municipio_id)
+                (SELECT modelo_version_id FROM redes WHERE id = :red_id)
             )
             ON CONFLICT DO NOTHING
             RETURNING id
@@ -191,14 +189,14 @@ def _insertar(db: Session, fila: dict) -> int | None:
     ).scalar()
 
 
-def _validar_plan(db: Session, plan_visita_id: int | None, municipio_id: int, nodo: str) -> None:
+def _validar_plan(db: Session, plan_visita_id: int | None, red_id: int, nodo: str) -> None:
     """F12: una lectura contra un plan debe ser de un punto de ese plan, abierto y de la misma red."""
     if plan_visita_id is None:
         return
     from api.services.visitas import PlanError, validar_lectura
 
     try:
-        validar_lectura(db, plan_visita_id, municipio_id, nodo)
+        validar_lectura(db, plan_visita_id, red_id, nodo)
     except PlanError as e:
         raise MedicionError(str(e), e.http_status) from e
 
@@ -206,7 +204,7 @@ def _validar_plan(db: Session, plan_visita_id: int | None, municipio_id: int, no
 def registrar_puntual(
     db: Session,
     *,
-    municipio_id: int,
+    red_id: int,
     presion: float,
     unidad: str,
     fecha_hora: datetime,
@@ -220,21 +218,21 @@ def registrar_puntual(
 ) -> dict:
     from api.services.confianza import recalcular_niveles
 
-    if not municipio_existe(db, municipio_id):
+    if not red_existe(db, red_id):
         raise MedicionError("Red hidráulica no encontrada", 404)
     p_mca = a_mca(presion, unidad)
     validar_presion(p_mca)
     fh = validar_fecha(fecha_hora)
-    nodo, distancia = resolver_nodo(db, municipio_id, nodo_id, lat, lon)
-    _validar_plan(db, plan_visita_id, municipio_id, nodo)
-    antes = nivel_nodo(db, municipio_id, nodo)
+    nodo, distancia = resolver_nodo(db, red_id, nodo_id, lat, lon)
+    _validar_plan(db, plan_visita_id, red_id, nodo)
+    antes = nivel_nodo(db, red_id, nodo)
 
-    sim, sim_ts = presion_simulada(db, municipio_id, nodo, fh)
+    sim, sim_ts = presion_simulada(db, red_id, nodo, fh)
     cmp = comparar(p_mca, sim)
     med_id = _insertar(
         db,
         {
-            "municipio_id": municipio_id,
+            "red_id": red_id,
             "nodo_id": nodo,
             "fecha_hora": fh,
             "presion_mca": round(p_mca, 4),
@@ -252,11 +250,11 @@ def registrar_puntual(
         },
     )
     db.commit()
-    recalcular_niveles(db, municipio_id)
-    despues = nivel_nodo(db, municipio_id, nodo)
+    recalcular_niveles(db, red_id)
+    despues = nivel_nodo(db, red_id, nodo)
     return {
         "id": med_id,
-        "municipio_id": municipio_id,
+        "red_id": red_id,
         "nodo_id": nodo,
         "fecha_hora": fh.isoformat(),
         "presion_mca": round(p_mca, 4),
@@ -299,7 +297,7 @@ def leer_csv_datalogger(contenido: bytes) -> pd.DataFrame:
 def registrar_datalogger(
     db: Session,
     *,
-    municipio_id: int,
+    red_id: int,
     contenido: bytes,
     unidad: str,
     instrumento_codigo: str,
@@ -315,7 +313,7 @@ def registrar_datalogger(
 
     from api.services.confianza import recalcular_niveles
 
-    if not municipio_existe(db, municipio_id):
+    if not red_existe(db, red_id):
         raise MedicionError("Red hidráulica no encontrada", 404)
     try:
         tz = ZoneInfo(zona_horaria)
@@ -327,9 +325,9 @@ def registrar_datalogger(
     df = leer_csv_datalogger(contenido)
     if df.empty:
         raise MedicionError("El CSV no tiene filas", 400)
-    nodo, distancia = resolver_nodo(db, municipio_id, nodo_id, lat, lon)
-    _validar_plan(db, plan_visita_id, municipio_id, nodo)
-    antes = nivel_nodo(db, municipio_id, nodo)
+    nodo, distancia = resolver_nodo(db, red_id, nodo_id, lat, lon)
+    _validar_plan(db, plan_visita_id, red_id, nodo)
+    antes = nivel_nodo(db, red_id, nodo)
     lote = str(uuid.uuid4())
 
     rechazadas: list[dict] = []
@@ -351,10 +349,10 @@ def registrar_datalogger(
             logger.warning("Campo: fila del CSV con fecha o presión no interpretable; se rechaza", exc_info=True)
             rechazadas.append({"linea": linea, "error": "fecha o presión no interpretable"})
             continue
-        sim, sim_ts = presion_simulada(db, municipio_id, nodo, fh)
+        sim, sim_ts = presion_simulada(db, red_id, nodo, fh)
         filas.append(
             {
-                "municipio_id": municipio_id,
+                "red_id": red_id,
                 "nodo_id": nodo,
                 "fecha_hora": fh,
                 "presion_mca": round(p_mca, 4),
@@ -374,13 +372,13 @@ def registrar_datalogger(
 
     insertadas = [f for f in filas if _insertar(db, f) is not None]
     db.commit()
-    recalcular_niveles(db, municipio_id)
+    recalcular_niveles(db, red_id)
 
     comparadas = [f for f in insertadas if f["delta_mca"] is not None]
     deltas = [f["delta_mca"] for f in comparadas]
     return {
         "lote_id": lote,
-        "municipio_id": municipio_id,
+        "red_id": red_id,
         "nodo_id": nodo,
         "distancia_nodo_m": round(distancia, 2) if distancia is not None else None,
         "filas_csv": int(len(df)),
@@ -394,13 +392,13 @@ def registrar_datalogger(
         "desde": min((f["fecha_hora"] for f in insertadas), default=None),
         "hasta": max((f["fecha_hora"] for f in insertadas), default=None),
         "confianza_antes": antes,
-        "confianza_despues": nivel_nodo(db, municipio_id, nodo),
+        "confianza_despues": nivel_nodo(db, red_id, nodo),
         "plan_visita_id": plan_visita_id,
     }
 
 
-def metricas(db: Session, municipio_id: int) -> dict:
-    # F6: los umbrales |medido − simulado| salen de audit_rules (antes 2 y 5
+def metricas(db: Session, red_id: int) -> dict:
+    # F6: los umbrales |medido − simulado| salen de auditoria_reglas (antes 2 y 5
     # mca fijos). Sin valor de la regla, el porcentaje es "Sin datos" (None).
     from api.services.normativo import ServicioNormativo
 
@@ -419,18 +417,17 @@ def metricas(db: Session, municipio_id: int) -> dict:
                    COUNT(*) FILTER (WHERE ABS(delta_mca) <= CAST(:adv AS NUMERIC)),
                    COUNT(*) FILTER (WHERE ABS(delta_mca) <= CAST(:ala AS NUMERIC)),
                    MIN(fecha_hora), MAX(fecha_hora)
-            FROM mediciones_campo WHERE municipio_id = :m
+            FROM mediciones_campo WHERE red_id = :m
         """),
-        {"m": municipio_id, "adv": adv, "ala": ala},
+        {"m": red_id, "adv": adv, "ala": ala},
     ).one()
     total_nodos = (
-        db.execute(text("SELECT COUNT(*) FROM nodos WHERE municipio_id = :m AND activo"), {"m": municipio_id}).scalar()
-        or 0
+        db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = :m AND activo"), {"m": red_id}).scalar() or 0
     )
     n_cmp = int(r[1] or 0)
     f = lambda v: round(float(v), 4) if v is not None else None  # noqa: E731
     return {
-        "municipio_id": municipio_id,
+        "red_id": red_id,
         "mediciones": int(r[0] or 0),
         "comparadas": n_cmp,
         "mae_mca": f(r[2]),

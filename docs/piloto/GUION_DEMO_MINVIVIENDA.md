@@ -24,19 +24,21 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 
 - [ ] Contenedores arriba: API, Postgres/PostGIS, Redis, Martin, frontend y los workers Celery de las colas `simulacion_interactiva`, `general` y `auditoria`.
 - [ ] Migraciones hasta la `022_confirmar_reglas_auditoria.sql` aplicadas. En la pestaña "Reglas normativas" de `/auditoria`, todas las reglas deben aparecer como **Confirmado**.
-- [ ] Simulación de las últimas 24 h ejecutada para la red de la demo (la del *beat* horario basta) y confianza recalculada: `POST /api/v1/red/confianza/recalcular?municipio_id=…`.
+- [ ] Simulación de las últimas 24 h ejecutada para la red de la demo (la del *beat* horario basta) y confianza recalculada: `POST /api/v1/red/confianza/recalcular?red_id=…` (desde F13 el parámetro es `red_id`; `municipio_id` todavía se acepta como alias obsoleto).
+- [ ] **Organización (desde F13):** todo lo de la instalación pertenece a una organización (la inicial, con el nombre de `ORGANIZACION_INICIAL_NOMBRE` del `.env`). Las cuentas de la demo son de esa organización y solo ven sus redes, documentos y teselas. Revisar que ese nombre sea el del prestador o el de la demo (`GET /api/v1/auth/me` lo devuelve en `organizacion_nombre`).
+- [ ] **Nombres de red (desde F13):** cada red tiene un nombre visible único en la organización. Si al actualizar había dos redes con el mismo nombre, la segunda pasó a llamarse "… (2)": revisar el selector **Red / Proyecto** antes de la reunión.
 - [ ] El mapa base carga en la sala (probar la conexión del recinto; ver el riesgo "El mapa no carga sin internet" del ROADMAP).
 
-**Cuentas** (crearlas desde administración; nunca compartir contraseñas en las diapositivas):
+**Cuentas** (desde F27b se crean en la plataforma, sin SQL; nunca compartir contraseñas en las diapositivas):
 
-- [ ] Una cuenta con rol `ingeniero` para conducir la demo.
-- [ ] Una cuenta con rol `admin` para el paso 1.
-- [ ] **Firma (paso 5b):** el perfil profesional del ingeniero que conduce la demo, cargado en `/firma` (matrícula, certificado de vigencia vigente y firma escaneada) y **validado por el `admin`** con anticipación. En una demo con datos ficticios, la matrícula y el certificado deben decir que son de prueba. Si se quiere mostrar el aval, dejarlo para hacerlo en vivo (paso 5b); si no, avalar la versión vigente de las reglas antes de la reunión.
+- [ ] Una cuenta con rol `admin` para el paso 1 (la primera la crea el `init` con `ADMIN_INICIAL_USUARIO`/`ADMIN_INICIAL_PASSWORD` del `.env`).
+- [ ] Una cuenta con rol `ingeniero` para conducir la demo: el `admin` entra a **Usuarios** (enlace de la barra superior, solo para `admin`), llena **Crear usuario** (usuario, correo, nombre, rol y una contraseña inicial de al menos 10 caracteres) y se la entrega a la persona por un canal aparte. Al entrar por primera vez, la plataforma le pide cambiarla antes de mostrar cualquier dato. Desde la misma pantalla el `admin` puede desactivar una cuenta (su sesión se cierra en el acto), reactivarla o poner una contraseña temporal.
+- [ ] **Firma (paso 5b):** el perfil profesional del ingeniero que conduce la demo, cargado en `/firma` (matrícula, certificado de vigencia vigente y firma escaneada) y **validado por el `admin`** con anticipación. En una demo con datos ficticios, la matrícula y el certificado deben decir que son de prueba. Si se quiere mostrar el aval, dejarlo para hacerlo en vivo (paso 5b); si no, avalar la versión vigente de las reglas antes de la reunión. **Desde F27b la versión vigente es nueva** (revisión `0013`: separación entre hidrantes del art. 71, proyectos acoplados y tolerancias en usuarios existentes) y queda **sin aval** aunque la anterior estuviera avalada: los dictámenes nuevos lo dicen hasta que un ingeniero la avale. Los documentos ya firmados no cambian (mismo SHA-256 y misma verificación pública). Un aval se puede revocar con motivo desde `/firma`.
 
 **Archivos en el portátil** (copiar de `epanet/ejemplos/`):
 
-- [ ] `proyecto_nuevo_epsg9377.inp`: diseño limpio, sale **APROBADO** (desde el cotejo con el texto literal de F27 no queda ninguna regla pendiente) si se declaran los valores de diseño, incluido el diámetro de los hidrantes (75 mm, art. 72).
-- [ ] `proyecto_rechazado_epsg9377.inp`: mismo diseño con una falla controlada (tramo T4 de 50 mm), sale **RECHAZADO**.
+- [ ] `proyecto_nuevo_epsg9377.inp`: diseño limpio, sale **APROBADO** (desde el cotejo con el texto literal de F27 no queda ninguna regla pendiente) si se declaran los valores de diseño, incluido el diámetro de los hidrantes (75 mm, art. 72). **Geometría cambiada en F27b:** el art. 71 se comprueba ahora como separación entre hidrantes consecutivos por la red (máximo 300 m), y el tramo J2–J3 medía 325 m. El nudo J3 se movió a (4 691 730; 2 541 246): T3 mide ahora 274,49 m y T4 202,24 m. Quien tenga una copia anterior del archivo en el portátil debe reemplazarla; con la vieja, la separación J2–J3 (325 m) supera los 300 m del art. 71 y el limpio ya no sale aprobado.
+- [ ] `proyecto_rechazado_epsg9377.inp`: mismo diseño (con la misma geometría nueva) y una falla controlada (tramo T4 de 50 mm), sale **RECHAZADO**.
 - [ ] Un CSV de facturación real de la red de la demo (paso 4).
 
 **Lectura de campo:** un manómetro y un nodo accesible de la red. Si no hay visita a campo, el ingeniero del prestador trae una lectura reciente **real** con su fecha y hora. No se inventa una lectura para la demo.
@@ -51,7 +53,7 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 2. Entrar con la cuenta `admin` y mostrar el avatar con el rol.
 3. Salir y entrar con la cuenta `ingeniero`, que conduce el resto de la demo.
 
-**Mensaje:** el acceso es por roles (`admin`, `gerencia`, `ingeniero`, `operador`). Cada endpoint del backend exige su rol (`require_role`): por ejemplo, gerencia puede leer las reglas normativas pero no editarlas, y un operador de campo no puede generar reportes.
+**Mensaje:** el acceso es por roles (`admin`, `gerencia`, `ingeniero`, `operador`). Cada endpoint del backend exige su rol (`require_role`): por ejemplo, gerencia puede leer las reglas normativas pero no editarlas, y un operador de campo no puede generar reportes. **Desde F13**, además, cada usuario pertenece a una organización y la base de datos (Row-Level Security de PostgreSQL) solo le deja ver las redes, documentos, teselas y archivos de la suya: el mismo código sirve para una instalación propia (una organización) y para la nube (varias).
 
 ## Paso 2 — Red operativa y niveles de confianza (5 min)
 

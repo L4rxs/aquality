@@ -48,8 +48,8 @@ MARGEN_ZONA_CIERRE_M = 15.0
 @shared_task(name="api.tasks.scenarios.run_scenario_simulation")
 def run_scenario_simulation(
     escenario_id: int,
-    municipio_id: int,
-    municipio_codigo: str,
+    red_id: int,
+    red_codigo: str,
     usuario_id: int,
 ) -> dict[str, Any]:
     """
@@ -66,8 +66,8 @@ def run_scenario_simulation(
 
     Args:
         escenario_id: ID del escenario en BD
-        municipio_id: ID del municipio
-        municipio_codigo: Código del municipio (ej: 'cerete')
+        red_id: ID de la red
+        red_codigo: Código de la red (ej: 'cerete')
         usuario_id: ID del usuario que inició la simulación
 
     Returns:
@@ -86,7 +86,7 @@ def run_scenario_simulation(
                 text("""
                     SELECT e.id, e.nombre, m.codigo
                     FROM escenarios e
-                    JOIN municipios m ON e.municipio_id = m.id
+                    JOIN redes m ON e.red_id = m.id
                     WHERE e.id = :id
                 """),
                 {"id": escenario_id},
@@ -116,12 +116,10 @@ def run_scenario_simulation(
             # ══════════════════════════════════════════════════════════════════
             logger.info("[ESC %d] Paso 2: Localizando modelo base...", escenario_id)
 
-            inp_base_path = _obtener_ruta_inp_base(municipio_codigo)
+            inp_base_path = _obtener_ruta_inp_base(red_codigo)
 
             if not inp_base_path or not os.path.exists(inp_base_path):
-                raise FileNotFoundError(
-                    f"La red '{municipio_codigo}' no tiene modelo activo en el repositorio de modelos"
-                )
+                raise FileNotFoundError(f"La red '{red_codigo}' no tiene modelo activo en el repositorio de modelos")
 
             logger.info("[ESC %d] Modelo base: %s", escenario_id, inp_base_path)
 
@@ -133,7 +131,7 @@ def run_scenario_simulation(
             # 7.5-hardening: lock transaccional del .inp usando la transaccion implicita de la Session.
             db.execute(
                 text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"),
-                {"mun": municipio_codigo},
+                {"mun": red_codigo},
             )
             temp_dir = tempfile.mkdtemp(prefix=f"escenario_{escenario_id}_")
             temp_inp_path = os.path.join(temp_dir, "escenario.inp")
@@ -213,7 +211,7 @@ def run_scenario_simulation(
             nodos_criticos = 0
             registros_insertados = 0
 
-            # Caída crítica (semáforo ROJO) desde audit_rules (F5): sin regla
+            # Caída crítica (semáforo ROJO) desde auditoria_reglas (F5): sin regla
             # activa con valor no se marca ninguna alerta.
             caida = ServicioNormativo(db).caida_critica()
             caida_critica = caida["valor"]
@@ -341,11 +339,11 @@ def run_scenario_simulation(
 # ─── Funciones auxiliares ────────────────────────────────────────────────────
 
 
-def _obtener_ruta_inp_base(municipio_codigo: str) -> str | None:
+def _obtener_ruta_inp_base(red_codigo: str) -> str | None:
     """Ruta local del modelo activo de la red (F11: ``ModelStore``, sin volumen compartido) o None."""
     from api.tasks.modelo_activo import ruta_activa
 
-    ruta = ruta_activa(municipio_codigo)
+    ruta = ruta_activa(red_codigo)
     return str(ruta) if ruta.is_file() else None
 
 
@@ -423,8 +421,8 @@ def _aplicar_modificacion(wn: Any, tipo: str, elem_id: str, params: dict[str, An
 # ═══════════════════════════════════════════════════════════════════════════
 
 
-@shared_task(name="api.tasks.scenarios.analizar_cierre")
-def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None) -> dict[str, Any]:
+@shared_task(name="api.tasks.scenarios.analizar_cierre", bind=True)
+def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | None = None) -> dict[str, Any]:
     """
     Analiza el cierre de una tubería sobre el modelo activo completo de la red.
 
@@ -436,6 +434,7 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
     import time
 
     from api.services.cierre import analizar_cierre as _analizar
+    from api.tasks.progreso import informar
 
     t0 = time.monotonic()
     with sesion_de_tarea() as db:
@@ -443,7 +442,7 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
         try:
             red = (
                 db.execute(
-                    text("SELECT id, codigo, nombre, poblacion FROM municipios WHERE id = :id"),
+                    text("SELECT id, codigo, nombre, poblacion FROM redes WHERE id = :id"),
                     {"id": red_id},
                 )
                 .mappings()
@@ -452,6 +451,7 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
             if not red:
                 return {"estado": "error", "mensaje": f"La red {red_id} no existe"}
 
+            informar(self, 10, "modelo", "Copiando el modelo activo de la red")
             inp_base = _obtener_ruta_inp_base(red["codigo"])
             if not inp_base or not os.path.exists(inp_base):
                 return {
@@ -466,6 +466,14 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
             copia = os.path.join(temp_dir, "modelo.inp")
             shutil.copyfile(inp_base, copia)
             db.commit()
+            # F24c (D-M2-7): desglose de la tarea completa (la pantalla suma la cola y el sondeo)
+            etapas = {"copia_modelo": round(time.monotonic() - t0, 2)}
+            espera = db.execute(
+                text("SELECT EXTRACT(EPOCH FROM (now() - creado_en)) FROM tareas_async WHERE id = :id"),
+                {"id": self.request.id},
+            ).scalar()
+            if espera is not None:
+                etapas["cola_y_arranque"] = round(max(0.0, float(espera) - (time.monotonic() - t0)), 2)
 
             # Presión mínima del Art. 61 según la población: ServicioNormativo (F5),
             # el mismo lector que usan la auditoría y las alertas.
@@ -474,18 +482,22 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
             # Caída que hace "afectado" a un nodo que ya estaba bajo la mínima
             # (paso 0 de F6): la misma regla operativa de los escenarios.
             caida = normativo.caida_critica()
+            informar(self, 30, "simulacion", "Aislando el tramo y simulando la red completa")
             try:
                 resultado = _analizar(copia, tuberia_id, minimo["valor"], temp_dir, caida["valor"])
             except ValueError as exc:
                 return {"estado": "error", "mensaje": str(exc)}
 
+            etapas["motor"] = resultado["simulacion"]["segundos"]["total_motor"]
+            t_ubicacion = time.monotonic()
+            informar(self, 85, "ubicacion", "Ubicando los nudos y la zona afectada")
             # Ubicación de cada nodo desde la base (la misma importación del .inp)
             coords = {
                 f["id"]: (f["lon"], f["lat"])
                 for f in db.execute(
                     text("""
                     SELECT id, ST_X(geom) AS lon, ST_Y(geom) AS lat
-                      FROM nodos WHERE municipio_id = :mun
+                      FROM nodos WHERE red_id = :mun
                 """),
                     {"mun": red_id},
                 ).mappings()
@@ -497,7 +509,7 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
                 text("""
                 SELECT ST_AsGeoJSON(ST_Buffer(ST_ConvexHull(ST_Collect(geom))::geography, :margen)::geometry, 6),
                        count(*)
-                  FROM tuberias WHERE municipio_id = :mun AND id = ANY(:ids) AND geom IS NOT NULL
+                  FROM tuberias WHERE red_id = :mun AND id = ANY(:ids) AND geom IS NOT NULL
             """),
                 {"mun": red_id, "ids": tuberias_segmento, "margen": MARGEN_ZONA_CIERRE_M},
             ).one()
@@ -535,13 +547,19 @@ def analizar_cierre(red_id: int, tuberia_id: str, usuario_id: int | None = None)
                     "duracion_s": round(time.monotonic() - t0, 2),
                 }
             )
+            etapas["ubicacion"] = round(time.monotonic() - t_ubicacion, 2)
+            etapas["total_tarea"] = resultado["duracion_s"]
+            resultado["simulacion"]["segundos_tarea"] = etapas
             logger.info(
-                "[CIERRE] red=%s tubería=%s modo=%s nodos=%d en %.2fs",
+                "[CIERRE] red=%s tubería=%s modo=%s nodos=%d en %.2fs (base reutilizada: %s; motor: %s; tarea: %s)",
                 red["codigo"],
                 tuberia_id,
                 resultado["aislamiento"]["modo"],
                 resultado["resumen"]["total_nodos"],
                 resultado["duracion_s"],
+                resultado["simulacion"]["base_reutilizada"],
+                resultado["simulacion"].get("segundos"),
+                etapas,
             )
             return resultado
         except Exception as exc:

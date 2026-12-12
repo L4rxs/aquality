@@ -27,10 +27,16 @@ from reportlab.platypus import Flowable, Image, KeepTogether, Paragraph, Spacer,
 
 from api.core.horario import fmt_colombia
 
-TEXTO_RESPONSABILIDAD = (
-    "Los cálculos los realiza Aquality con base en el modelo cargado y las reglas configuradas. "
-    "La responsabilidad técnica del dictamen corresponde al ingeniero que lo firma con su matrícula profesional."
-)
+
+def texto_responsabilidad(etiqueta: str = "dictamen") -> str:
+    """Responsabilidad técnica del documento; ``etiqueta`` es "dictamen" o "reporte" (F27b)."""
+    return (
+        "Los cálculos los realiza Aquality con base en el modelo cargado y las reglas configuradas. "
+        f"La responsabilidad técnica del {etiqueta} corresponde al ingeniero que lo firma con su matrícula profesional."
+    )
+
+
+TEXTO_RESPONSABILIDAD = texto_responsabilidad("dictamen")
 SIN_AVAL = "REGLAS SIN AVAL PROFESIONAL"
 
 GRIS = colors.HexColor("#4A5159")
@@ -116,7 +122,7 @@ def bloque_firma(
                 )
             ],
             *([[Paragraph(_esc(texto_aval(aval, reglas_version)), p)]] if reglas_version else []),
-            [Paragraph(_esc(TEXTO_RESPONSABILIDAD), peq)],
+            [Paragraph(_esc(texto_responsabilidad(etiqueta)), peq)],
         ]
         t = Table(filas, colWidths=[17 * cm])
         t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 1, ADVERT), ("TOPPADDING", (0, 0), (-1, -1), 3)]))
@@ -149,5 +155,5 @@ def bloque_firma(
     out.append(KeepTogether(t))
     out.append(Spacer(1, 4))
     out.append(Paragraph(_esc("Declaración aceptada por el firmante: " + firma["declaracion"]), peq))
-    out.append(Paragraph(_esc(TEXTO_RESPONSABILIDAD), peq))
+    out.append(Paragraph(_esc(texto_responsabilidad(etiqueta)), peq))
     return out

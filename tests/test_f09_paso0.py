@@ -86,10 +86,13 @@ class TestCapasMapa:
         assert 'map.on("style.load"' in codigo
         assert "agregarCapa(map, filterToApply" in codigo and '"red")' in codigo
         assert "mapaBaseAplicado.current === baseMap" in codigo
-        assert "{ diff: false }" in codigo
+        # F24a: el cambio de mapa base también pasa transformStyle (glifos propios)
+        assert "diff: false" in codigo
 
     def test_iconos_ya_no_registran_formas_aparte(self):
-        codigo = (FRONT / "lib" / "maplibre" / "iconGenerator.ts").read_text(encoding="utf-8")
+        # F24a: iconGenerator.ts pasó a iconosHidraulicos.ts; ■/▲ siguen solo en capas.ts
+        assert not (FRONT / "lib" / "maplibre" / "iconGenerator.ts").exists()
+        codigo = (FRONT / "lib" / "maplibre" / "iconosHidraulicos.ts").read_text(encoding="utf-8")
         assert "square-sdf" not in codigo and "triangle-sdf" not in codigo
 
     def test_teselas_hasta_z14(self):
@@ -121,10 +124,10 @@ class TestHoras:
 
     def test_historial_de_calibracion_envia_hora_con_desfase(self, client, admin_token):
         with SessionLocal() as db:
-            red = db.execute(text("SELECT id FROM municipios ORDER BY id LIMIT 1")).scalar()
+            red = db.execute(text("SELECT id FROM redes ORDER BY id LIMIT 1")).scalar()
             cid = db.execute(
                 text("""
-                INSERT INTO calibraciones (municipio_id, periodo_mes, periodo_ano, estado, creado_en)
+                INSERT INTO calibraciones (red_id, periodo_mes, periodo_ano, estado, creado_en)
                 VALUES (:r, 1, 2026, 'error', TIMESTAMP '2099-11-24 16:57:00') RETURNING id
             """),
                 {"r": red},
@@ -216,7 +219,7 @@ class TestEstadoPresion:
                 r[0]
                 for r in db.execute(
                     text("""
-                SELECT DISTINCT municipio_id FROM alertas
+                SELECT DISTINCT red_id FROM alertas
                  WHERE activa AND origen = 'simulacion' AND tipo IN ('presion_baja', 'presion_alta')
             """)
                 )
@@ -228,7 +231,7 @@ class TestEstadoPresion:
                 for clave, tipo in (("bajo_minimo", "presion_baja"), ("sobre_maximo", "presion_alta")):
                     alerta = db.execute(
                         text("""
-                        SELECT detalle FROM alertas WHERE municipio_id = :r AND activa AND origen = 'simulacion'
+                        SELECT detalle FROM alertas WHERE red_id = :r AND activa AND origen = 'simulacion'
                            AND tipo = :t ORDER BY created_at DESC, id DESC LIMIT 1
                     """),
                         {"r": red, "t": tipo},
@@ -255,14 +258,14 @@ class TestEstadoPresion:
         from api.services.normativo import ServicioNormativo
 
         with SessionLocal() as db:
-            red = db.execute(text("SELECT id FROM municipios ORDER BY id LIMIT 1")).scalar()
+            red = db.execute(text("SELECT id FROM redes ORDER BY id LIMIT 1")).scalar()
             e = estado_presion_red(db, red)
             u = ServicioNormativo(db).umbrales_presion_red(red)
             assert e["umbrales"] == {"minima": u["minima"]["valor"], "maxima": u["maxima"]["valor"]}
 
     def test_endpoint_roles_y_404(self, client, admin_token, operador_token):
         with SessionLocal() as db:
-            red = db.execute(text("SELECT id FROM municipios ORDER BY id LIMIT 1")).scalar()
+            red = db.execute(text("SELECT id FROM redes ORDER BY id LIMIT 1")).scalar()
         assert client.get(f"/api/v1/red/estado-presion?red_id={red}").status_code == 401
         for tok in (admin_token, operador_token):
             r = client.get(f"/api/v1/red/estado-presion?red_id={red}", headers=_h(tok))
@@ -303,9 +306,15 @@ class TestMotivos:
         assert svc.motivos_del_punto(motivos, None, None, 12)[0]["texto"] == "sin banda Monte Carlo calculada."
 
     def test_textos_repetidos_se_quitan(self):
-        m = {"tipo": "alerta", "texto": "Alerta vigente de presión baja"}
+        m = {"tipo": "cierre", "texto": "Cierre de la válvula V1"}
         out = svc.motivos_del_punto([m, dict(m), {"tipo": "cierre", "texto": "Cierre"}], None, None, None)
-        assert [x["texto"] for x in out] == ["Alerta vigente de presión baja", "Cierre"]
+        assert [x["texto"] for x in out] == ["Cierre de la válvula V1", "Cierre"]
+        # F24d (D-M2b-2): la misma alerta repetida es una sola, con su nombre para personas
+        a = {"tipo": "alerta", "alerta_id": 1, "texto": "Alerta vigente de presión baja por simulación #1: x."}
+        out = svc.motivos_del_punto([a, dict(a)], None, None, None)
+        assert [x["texto"] for x in out] == [
+            "Presión baja: alerta vigente por simulación #1; el nodo está entre los peores."
+        ]
 
 
 # ─────────────────────────── 6. PDF del plan ────────────────────────────────
@@ -372,6 +381,6 @@ class TestPdfPlan:
         plano = " ".join(texto.split())
         assert "BQ_SANTA_TERES A" not in plano and "BQ_SANTA_TERES\nA" not in texto
         assert "BQ_SANTA_TERESA" in plano or ("BQ_SANTA_" in plano and "TERESA" in plano)
-        assert plano.count("entre los peores nodos (4,7 mca)") == 1
+        assert plano.count("entre los peores (4,7 mca)") == 1
         assert "sin banda Monte Carlo" not in plano
         assert "Instrumento" in plano

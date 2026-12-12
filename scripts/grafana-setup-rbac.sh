@@ -23,7 +23,7 @@ curl -s -X POST -u "${GF_ADMIN_USER}:${GF_ADMIN_PASS}" \
 # Sin embargo, crearemos un usuario de ejemplo Viewer:
 curl -s -X POST -u "${GF_ADMIN_USER}:${GF_ADMIN_PASS}" \
   -H "Content-Type: application/json" \
-  -d '{"name":"Gerente Cereté","email":"gerente@cerete.gov.co","login":"gerente_cerete","password":"TempPass123!","role":"Viewer"}' \
+  -d '{"name":"Gerente Cereté","email":"gerente@ejemplo.invalid","login":"gerente_demo","password":"'"${GRAFANA_VIEWER_PASSWORD:?definir GRAFANA_VIEWER_PASSWORD}"'","role":"Viewer"}' \
   "${GF_URL}/api/admin/users" || echo "Usuario ya existe o error en creación"
 
 echo "✅ RBAC configurado. Crear usuarios manualmente desde UI según perfil:"

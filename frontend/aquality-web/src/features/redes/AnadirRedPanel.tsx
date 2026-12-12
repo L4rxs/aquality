@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import InformePrevioVista from "./InformePrevioVista";
 import CoordenadasForm from "./CoordenadasForm";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 type Paso = "subir" | "revisar" | "cargando" | "listo" | "error";
 
@@ -161,6 +162,7 @@ export default function AnadirRedPanel() {
                 type="file"
                 accept=".inp"
                 data-testid="archivo-inp"
+                aria-label="Archivo del modelo EPANET (.inp)"
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                 disabled={subir.isPending}
                 onChange={(e) => {
@@ -171,11 +173,11 @@ export default function AnadirRedPanel() {
               />
               {subir.isPending ? (
                 <>
-                  <div className="h-8 w-8 mb-4 animate-spin rounded-full border-2 border-steel border-t-transparent" />
+                  <OcupadoEnLinea className="mb-4 w-10 text-fg-muted" />
                   <p className="text-sm text-fg-muted" role="status" aria-live="polite" data-testid="progreso-analisis">
                     {progreso ? `${progreso.mensaje}… ${progreso.porcentaje} %` : "Subiendo y poniendo en cola el análisis…"}
                   </p>
-                  <p className="mt-2 text-xs text-fg/40">
+                  <p className="mt-2 text-xs text-fg-subtle">
                     Una red grande puede tardar más de un minuto: puede seguir esperando aquí.
                   </p>
                 </>
@@ -184,7 +186,7 @@ export default function AnadirRedPanel() {
                   <UploadCloud className={`h-12 w-12 mb-4 ${arrastrando ? "text-steel" : "text-fg-muted"}`} />
                   <h3 className="text-lg font-semibold text-fg mb-1">Arrastre su archivo .inp aquí</h3>
                   <p className="text-sm text-fg-muted text-center">o haga clic para elegirlo.</p>
-                  <div className="mt-4 text-xs text-fg/40 bg-fg/5 px-3 py-1 rounded-full">
+                  <div className="mt-4 text-xs text-fg-muted bg-fg/5 px-3 py-1 rounded-full">
                     EPANET .inp · UTF-8, Latin-1 o Windows-1252 · máx. 50 MB
                   </div>
                 </>
@@ -207,7 +209,19 @@ export default function AnadirRedPanel() {
                     <Label htmlFor="nombreRed" className="text-fg-muted">
                       Nombre *
                     </Label>
-                    <Input id="nombreRed" value={decision.nombre} onChange={(e) => cambiar({ nombre: e.target.value })} />
+                    <Input
+                      id="nombreRed"
+                      maxLength={100}
+                      aria-describedby="nombreRed-largo"
+                      value={decision.nombre}
+                      onChange={(e) => cambiar({ nombre: e.target.value })}
+                    />
+                    <p id="nombreRed-largo" className="text-xs text-fg-muted">
+                      {decision.nombre.length}/100 caracteres
+                      {informe.diagnostico.problemas.some((p) => p.codigo === "NOMBRE_RECORTADO")
+                        ? " · el nombre del modelo era más largo y se recortó: revíselo"
+                        : ""}
+                    </p>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="departamento" className="text-fg-muted">
@@ -332,7 +346,7 @@ export default function AnadirRedPanel() {
               }`}
             >
               {paso === "cargando" ? (
-                <div className="h-5 w-5 mt-0.5 animate-spin rounded-full border-2 border-steel border-t-transparent" />
+                <OcupadoEnLinea className="mt-0.5 w-10 text-fg-muted" />
               ) : paso === "listo" ? (
                 <CheckCircle2 className="h-5 w-5 mt-0.5" />
               ) : (

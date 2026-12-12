@@ -94,7 +94,7 @@ export default function TankLevel({
             transition={{ type: "spring", stiffness: 60, damping: 15 }}
           >
             {/* Efecto de oleaje superficial */}
-            <div className="absolute top-0 left-0 right-0 h-1 bg-fg/30 animate-pulse rounded-t-full"></div>
+            <div className="absolute top-0 left-0 right-0 h-1 bg-fg/30 rounded-t-full"></div>
           </motion.div>
         </div>
 
@@ -113,12 +113,12 @@ export default function TankLevel({
       {/* Alerta de estado operacional (R13) */}
       <div className="mt-3 text-center h-4">
         {status === "high" && (
-          <span className="text-xs font-bold text-status-alarm animate-pulse">
+          <span className="text-xs font-bold text-status-alarm">
             ⚠️ Alarma Rebose
           </span>
         )}
         {status === "low" && (
-          <span className="text-xs font-bold text-status-alarm animate-pulse">
+          <span className="text-xs font-bold text-status-alarm">
             ⚠️ Alarma Vacío
           </span>
         )}

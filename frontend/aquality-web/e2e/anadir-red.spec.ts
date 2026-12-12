@@ -1,5 +1,6 @@
 import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
+import { llenarLogin } from "./apoyo/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // F25 · "Añadir red" en dos pasos con un .inp en MAGNA-SIRGAS (metros):
@@ -55,10 +56,7 @@ async function prepararMapaBase(page: Page) {
 
 async function login(page: Page, destino: string) {
   await page.goto(destino);
-  await page.waitForSelector("#login-usuario", { timeout: 30_000 });
-  await page.fill("#login-usuario", USER);
-  await page.fill("#login-contrasena", PASS);
-  await page.click('button[type="submit"]');
+  await llenarLogin(page, USER, PASS);
   await page.waitForURL(new RegExp(destino.replace("/", "\\/")));
 }
 
@@ -95,10 +93,10 @@ test("10. añadir red: .inp en MAGNA-SIRGAS → informe previo → confirmar →
   await expect(page.getByTestId("insignia-demostracion").first()).toBeVisible();
 
   // La red quedó reproyectada a WGS84 en Cereté, no en (0, 0) ni en metros.
-  const res = await page.request.get(`${API}/api/v1/municipios/`);
+  const res = await page.request.get(`${API}/api/v1/redes/`);
   expect(res.ok()).toBeTruthy();
   const red = ((await res.json()) as Red[]).find((r) => r.nombre === nombre);
-  expect(red, "la red nueva está activa en /municipios").toBeTruthy();
+  expect(red, "la red nueva está activa en /redes").toBeTruthy();
   expect(red!.es_demostracion).toBe(true);
   expect(red!.centro![0]).toBeCloseTo(-75.79, 1);
   expect(red!.centro![1]).toBeCloseTo(8.885, 1);

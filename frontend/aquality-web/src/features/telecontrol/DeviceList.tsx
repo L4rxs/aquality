@@ -6,6 +6,7 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
 import { Dispositivo, TipoDispositivo } from "@/hooks/useTelecontrol";
 import { Search, Droplet, Zap, Filter, MapPin } from "lucide-react";
+import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 
 type DeviceListProps = {
   dispositivos: Dispositivo[];
@@ -98,7 +99,7 @@ export default function DeviceList({
   if (isLoading) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-fg-muted gap-2">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-status-info border-t-transparent" />
+        <OcupadoEnLinea className=" w-10 text-fg-muted" />
         <span className="text-xs tabular-nums">Consultando dispositivos...</span>
       </div>
     );
@@ -127,6 +128,9 @@ export default function DeviceList({
               key={tipo}
               type="button"
               onClick={() => setFilterTipo(tipo)}
+              aria-label={tipo === "todos" ? "Todos los dispositivos" : tipo === "valve" ? "Solo válvulas" : "Solo bombas"}
+              title={tipo === "todos" ? "Todos los dispositivos" : tipo === "valve" ? "Solo válvulas" : "Solo bombas"}
+              aria-pressed={filterTipo === tipo}
               className={`px-2 py-1.5 rounded-md text-xs font-bold   transition-all cursor-pointer border ${
                 filterTipo === tipo
                   ? "bg-status-info/20 border-status-info/50 text-status-info"
@@ -209,10 +213,11 @@ export default function DeviceList({
                       className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-bold  ${
                         isOpen
                           ? "bg-fg/15 text-fg border border-line-strong"
-                          : "bg-status-alarm/15 text-status-alarm border border-status-alarm/20"
+                          : "bg-transparent text-fg-muted border border-line-strong"
                       }`}
                     >
-                      <span className={`h-1.5 w-1.5 rounded-full ${isOpen ? "bg-fg" : "bg-status-alarm"}`} />
+                      {/* Cerrada no es una alarma (DESIGN.md): punto hueco y texto neutro, no rojo */}
+                      <span className={`h-1.5 w-1.5 rounded-full ${isOpen ? "bg-fg" : "border border-fg-muted"}`} />
                       {isOpen ? "ABR" : "CER"}
                     </span>
                   </div>

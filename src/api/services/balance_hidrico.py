@@ -15,7 +15,7 @@ _CONSULTA = """
            b.caudal_facturado_ls, b.caudal_perdido_ls,
            b.ianc_pct, b.alerta_regulatoria
     FROM balance_hidrico b
-    JOIN municipios m ON b.municipio_id = m.id
+    JOIN redes m ON b.red_id = m.id
 """
 
 
@@ -26,7 +26,7 @@ def historial_ianc(db: Session, codigo: str | None) -> dict[str, Any]:
     Una red inexistente es un 404; sin registros se dice tal cual (sin ceros).
     """
     if codigo:
-        if db.execute(text("SELECT 1 FROM municipios WHERE codigo = :c"), {"c": codigo}).first() is None:
+        if db.execute(text("SELECT 1 FROM redes WHERE codigo = :c"), {"c": codigo}).first() is None:
             raise ErrorDeDominio(404, "Red hidráulica no encontrada")
         filas = db.execute(
             text(_CONSULTA + " WHERE m.codigo = :c ORDER BY b.timestamp DESC LIMIT 24"), {"c": codigo}
@@ -42,7 +42,7 @@ def historial_ianc(db: Session, codigo: str | None) -> dict[str, Any]:
     datos = [
         {
             "timestamp": r[0].isoformat(),
-            "municipio": r[1],
+            "red": r[1],
             "entrada_ls": float(r[2]),
             "facturado_ls": float(r[3]),
             "perdido_ls": float(r[4]),

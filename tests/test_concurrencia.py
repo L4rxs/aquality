@@ -15,13 +15,13 @@ class TestConcurrenciaINP:
 
     def test_simulaciones_simultaneas_no_fallan(self, client, admin_token):
         """
-        Lanza múltiples simulaciones al mismo tiempo sobre el mismo municipio
+        Lanza múltiples simulaciones al mismo tiempo sobre el misma red
         para garantizar que los locks a nivel BD protegen la lectura/escritura.
         """
         # 1. Crear un escenario base válido
         payload = {
             "nombre": "Concurrencia Escenario Base",
-            "municipio_codigo": "cerete",
+            "red_codigo": "cerete",
             "modificaciones": [
                 {
                     "tipo": "cerrar_valvula",
@@ -62,7 +62,7 @@ class TestConcurrenciaINP:
         # Verificar que existe enrutamiento para simulación
         assert any("simulation_tasks" in k for k in routes), "Falta ruta para simulation_tasks"
         for tarea in (
-            "tasks.simulation_tasks.simulate_municipio_task",
-            "tasks.simulation_tasks.simulate_all_municipios_task",
+            "tasks.simulation_tasks.simulate_red_task",
+            "tasks.simulation_tasks.simulate_all_redes_task",
         ):
             assert celery_app.amqp.router.route({}, tarea)["queue"].name == "simulacion_batch", tarea

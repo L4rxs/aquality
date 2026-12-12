@@ -12,14 +12,14 @@ export type TimelineEvent = {
   metadata?: string;
 };
 
-export function useTimeline(municipioId: number = 1) {
+export function useTimeline(redId: number = 1) {
   return useQuery<TimelineEvent[]>({
-    queryKey: ["timeline", municipioId],
+    queryKey: ["timeline", redId],
     queryFn: async () => {
       if (DEMO_MODE) return getDemoTimeline();
 
       const response = await apiClient.get<{ eventos: TimelineEvent[] }>("/overview/timeline", {
-        params: { municipio_id: municipioId, limit: 20 },
+        params: { red_id: redId, limit: 20 },
       });
       // Timeline vacío real: [] honesto (nunca eventos inventados). Un fallo
       // de la API queda como error de la consulta, no como "sin eventos".

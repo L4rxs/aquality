@@ -3,7 +3,7 @@
 
 import { useMemo } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { MAP_COLORS } from "@/lib/maplibre/styles";
+import { HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO } from "@/lib/maplibre/styles";
 import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
 import type { DetalleCalibracion } from "@/hooks/useCalibracion";
 
@@ -26,8 +26,8 @@ const CAPAS: CapaEnGrupo[] = [
     grupo: "simbolos",
     spec: {
       id: "calibracion-nodos-limitados", type: "symbol", source: SRC, filter: ["==", ["get", "limitado"], true],
-      layout: { "icon-image": "triangle-sdf", "icon-size": 0.4, "icon-allow-overlap": true, "icon-ignore-placement": true },
-      paint: { "icon-color": MAP_COLORS.warning, "icon-halo-color": MAP_COLORS.base, "icon-halo-width": 1 },
+      layout: { "icon-image": "triangle-sdf", "icon-size": TAMANO_ESTADO, "icon-allow-overlap": true, "icon-ignore-placement": true },
+      paint: { "icon-color": MAP_COLORS.warning, ...HALO_SIMBOLO },
     },
   },
 ];

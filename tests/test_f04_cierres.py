@@ -189,14 +189,14 @@ class TestColaYLimites:
         assert ruta["queue"].name == "simulacion_interactiva"
         assert nombre in LIMITES
 
-    def test_presion_minima_sale_de_audit_rules(self, db):
+    def test_presion_minima_sale_de_auditoria_reglas(self, db):
         from api.services.normativo import ServicioNormativo
 
         presion_minima_red = lambda db, pob: ServicioNormativo(db).presion_minima(pob)  # noqa: E731
 
         reglas = {
             r.codigo: float(r.valor_min)
-            for r in db.execute(text("SELECT codigo, valor_min FROM audit_rules WHERE codigo LIKE 'P_MIN_DIN%'"))
+            for r in db.execute(text("SELECT codigo, valor_min FROM auditoria_reglas WHERE codigo LIKE 'P_MIN_DIN%'"))
         }
         assert presion_minima_red(db, 85000)["valor"] == reglas["P_MIN_DIN_MAS_12500"]
         assert presion_minima_red(db, 8000)["valor"] == reglas["P_MIN_DIN_HASTA_12500"]
@@ -214,26 +214,26 @@ def red_v9():
 
     creada = False
     with SessionLocal() as s:
-        fila = s.execute(text("SELECT id FROM municipios WHERE codigo = :c"), {"c": V9}).first()
+        fila = s.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": V9}).first()
         if not fila:
             s.execute(
                 text("""
-                INSERT INTO municipios (codigo, nombre, departamento, activo)
+                INSERT INTO redes (codigo, nombre, departamento, activo)
                 VALUES (:c, 'Cereté v9 (pruebas F4)', 'Córdoba', TRUE)
             """),
                 {"c": V9},
             )
             s.commit()
             creada = True
-        red_id = s.execute(text("SELECT id FROM municipios WHERE codigo = :c"), {"c": V9}).scalar()
-        nodos = s.execute(text("SELECT count(*) FROM nodos WHERE municipio_id = :m"), {"m": red_id}).scalar()
+        red_id = s.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": V9}).scalar()
+        nodos = s.execute(text("SELECT count(*) FROM nodos WHERE red_id = :m"), {"m": red_id}).scalar()
     if not nodos:
         importar(str(INP_V9), V9)
     yield red_id
     if creada:
         with SessionLocal() as s:
-            s.execute(text("DELETE FROM tareas_async WHERE municipio_id = :m"), {"m": red_id})
-            s.execute(text("DELETE FROM municipios WHERE id = :m"), {"m": red_id})
+            s.execute(text("DELETE FROM tareas_async WHERE red_id = :m"), {"m": red_id})
+            s.execute(text("DELETE FROM redes WHERE id = :m"), {"m": red_id})
             s.commit()
 
 
@@ -299,6 +299,10 @@ class TestEndpoint:
         zona = res["zona_cierre"]
         assert zona["geometria"]["type"] == "Polygon" and zona["tuberias_con_geometria"] == 1
         assert res["simulacion"]["base_reutilizada"] in (True, False)
+        # F24c (D-M2-7): desglose de la tarea completa, además del del motor
+        etapas = res["simulacion"]["segundos_tarea"]
+        assert {"copia_modelo", "motor", "ubicacion", "total_tarea"} <= set(etapas)
+        assert etapas["total_tarea"] == res["duracion_s"]
         with SessionLocal() as s:
             fila = s.execute(
                 text("SELECT tipo_tarea, nombre_tarea, intentos FROM tareas_async WHERE id = :i"),

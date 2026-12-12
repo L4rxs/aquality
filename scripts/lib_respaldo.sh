@@ -62,8 +62,15 @@ validar_compose() {
 # archivos, sus contenedores y sus volúmenes, y avisa si ese proyecto no
 # tiene nada mientras otro proyecto de compose sí tiene un servicio `api`.
 # Devuelve 1 en ese caso (el llamador decide si se detiene).
+# Sufijos de los volúmenes cuyo contenido reemplaza restore.sh (F27b: la vista
+# previa lista solo esos; los demás no se tocan).
+VOLUMENES_REEMPLAZADOS=(postgres18_data epanet_modelos epanet_calibrados epanet_auditoria reportes_pdf)
+
+# describir_proyecto [restaurar]: con "restaurar", lista por separado los
+# volúmenes que se reemplazan, los que se vacían o reciben objetos y cuántos
+# no se tocan.
 describir_proyecto() {
-  local proyecto contenedores volumenes otros
+  local modo="${1:-}" proyecto contenedores volumenes otros v suf reemplaza intactos
   proyecto="$(proyecto_compose)"
   contenedores="$(docker ps -a --filter "label=com.docker.compose.project=$proyecto" \
                     --format '{{.Label "com.docker.compose.service"}} ({{.State}})' 2>/dev/null | sort)"
@@ -74,7 +81,25 @@ describir_proyecto() {
     echo "  Carpeta             : $RAIZ_REPO"
     echo "  Contenedores        : $(grep -c . <<< "${contenedores:-}" || true)"
     [[ -n "$contenedores" ]] && sed 's/^/                        /' <<< "$contenedores"
-    echo "  Volúmenes           : ${volumenes:+$(tr '\n' ' ' <<< "$volumenes")}"
+    if [[ "$modo" == restaurar ]]; then
+      reemplaza=""; intactos=""
+      for v in $volumenes; do
+        suf="${v#"${proyecto}"_}"
+        if [[ " ${VOLUMENES_REEMPLAZADOS[*]} " == *" $suf "* ]]; then
+          reemplaza+="$v "
+        elif [[ "$suf" == valkey_data || "$suf" == almacen_objetos ]]; then
+          :
+        else
+          intactos+="$suf "
+        fi
+      done
+      echo "  Se REEMPLAZA        : ${reemplaza:-(ningún volumen todavía: servidor nuevo)}"
+      echo "  Se vacía            : ${proyecto}_valkey_data (sesiones, bloqueos y colas)"
+      echo "  Recibe objetos      : el almacén (${proyecto}_almacen_objetos o el bucket de ALMACEN_*); nada bloqueado se borra"
+      echo "  No se tocan         : ${intactos:-ninguno}"
+    else
+      echo "  Volúmenes           : ${volumenes:+$(tr '\n' ' ' <<< "$volumenes")}"
+    fi
   } >&2
   if [[ -z "$contenedores" && -z "$volumenes" ]]; then
     otros="$(docker ps -a --filter "label=com.docker.compose.service=api" \
@@ -139,7 +164,7 @@ aws_s3() {
 # Comando dentro de la imagen api: en el contenedor que corre, o en uno
 # temporal sin dependencias si la API está detenida.
 en_api() {
-  if dc ps --status running --services 2>/dev/null | grep -qx api; then
+  if grep -qx api <<< "$(dc ps --status running --services 2>/dev/null || true)"; then
     dc exec -T api "$@"
   else
     dc run --rm --no-deps -T api "$@"

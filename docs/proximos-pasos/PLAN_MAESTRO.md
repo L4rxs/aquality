@@ -63,6 +63,16 @@
   - versiones de PostgreSQL/PostGIS y de Redis que existan **gestionadas en AWS y en Azure** (F26);
   - ninguna pieza que dependa de un servicio exclusivo de un proveedor.
 - **Redes de demostración (decisión del usuario, 28-nov-2026):** las redes de Cereté del repositorio (`cerete`, `red_cerete_profesional_v9`) fueron construidas por una IA con información pública y verificadas por el usuario en EPANET, pero **no son el modelo del operador**. Se presentan siempre como "red de demostración", en la interfaz, en los PDF y en el guion. El usuario está construyendo fuera del repositorio una red de demostración más realista (`cerete_demo_v10`), basada en la SSPD (evaluación de UNIAGUAS de 2017), el DANE (manzanas del MGN2018 y proyecciones), OSM y Copernicus GLO-30. Modela el **estado actual aproximado**: 5 sectores, tanques, bombeos, pérdidas de ~66 % y presiones de 8–10 m.c.a., tal como reportó la SSPD. Sus datos derivados de OSM (licencia ODbL) son solo para demostración interna y no se distribuyen como parte del producto.
+- **De gemelo digital a plataforma de IA para la gestión de acueductos (dirección decidida por el usuario, 6-dic-2026):** Aquality no será solo un gemelo digital, sino una plataforma de ingeniería y operación de acueductos con un agente de IA nativo que trabaja bajo permisos, evidencia y aprobación humana. **El cómo se decide después de M2**, en F29 y F30. Las entradas son:
+  - `docs/proximos-pasos/PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`, la propuesta del usuario del 8-dic-2026: agente integrado F28a–F28g, autonomía progresiva, producto casi final antes del piloto, auditoría del repositorio, web nueva y la investigación F29 de su sección 46;
+  - la visión de agentes con Grok y servidor MCP publicada en el README del showcase para Grok for Builders, que es solo una propuesta.
+
+  Lo que ya no se discute:
+  - el motor hidráulico y el motor de reglas deciden; el agente consulta, explica, prepara y ejecuta solo lo autorizado;
+  - firmar, aprobar un modelo, avalar reglas y actuar sobre equipos físicos siempre exigen a una persona, reautenticación y bitácora;
+  - no se envían al modelo datos personales de los suscriptores;
+  - el proveedor de modelos no está decidido (Grok, otros o modelos locales) y debe poder funcionar en servidor propio sin Internet;
+  - ninguna cifra de evaluación se publica sin haberse medido.
 - **Telecontrol** es hoy un registro de órdenes, no una actuación física. Mientras no exista F18, en la interfaz se dice "Orden registrada", nunca "ejecutado en campo".
 
 ### 1.3 Forma de trabajo
@@ -171,8 +181,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F25 | Importación universal de modelos `.inp` (cualquier red de cualquier ciudad) | F10b | hecha | `fase/F25-importacion-universal` | `877a2cf` |
 | F11 | Repositorio de modelos y almacenamiento de objetos | F25 | hecha | `fase/F11-repositorio-modelos` | `d09247b` (CI: `d6da84a`; almacén `bda1be6`, ModelStore `4613a11`, respaldo `50f9a48`, N2 `a79124b`, despliegue `81971ca`, descargas y medición `f944e65`, número por red `d5cfd61`) |
 | F12 | Preparación de visitas de campo desde la oficina | F4 | hecha | `fase/F12-visitas-campo` | `0bdee50` |
-| F27b | Correcciones de la verificación de F27 + F11 en el PC (auditoría de proyectos acoplados, gestión de usuarios y aval) | F11 | pendiente | | |
-| F13 | Renombre `municipio` → `red`, organizaciones y RLS | F9, F10b, F27b | pendiente | | |
+| F27b | Correcciones de la verificación de F27 + F11 en el PC (auditoría de proyectos acoplados, gestión de usuarios y aval) | F11 | hecha | `fase/F27b-correcciones-verificacion` | `a199bcc` (CI: `fbf15b0`; acoplados `ae61f19`, usuarios y aval `805029f`, despliegue `b9b5da8` y `a199bcc`) |
+| F13 | Renombre `municipio` → `red`, organizaciones y RLS | F9, F10b, F27b | hecha | `fase/F13-organizaciones-rls` | `3f4992d` (renombre `92b9907`, RLS `51ae9eb`, almacén `901d30e`, D-F11-4 `5f39850`, frontend `a803e43`, Martin, restauración y aislamiento `3f4992d`) |
 | F14 | Pronóstico de demanda liviano | F5 | pendiente | | |
 | F15 | Detección de fugas por residuo y caudal nocturno | F14 + telemetría real | pendiente | | |
 | F16 | Calibración de rugosidad por grupos | F6, F11 | pendiente | | |
@@ -184,7 +194,12 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F21b | Despliegue validado en el segundo proveedor de nube | F21a | pendiente | | |
 | F22 | Cumplimiento colombiano (datos personales, accesibilidad, regulación del sector) | F13 | pendiente | | |
 | F23 | Calidad continua y vanguardia (observabilidad, seguridad de dependencias, carga, documentación) | F10a | pendiente | | |
-| F24 | Lenguaje visual, animaciones y cartografía de la red (2 chats: F24a y F24b) | F13 | pendiente | | |
+| F24 | Lenguaje visual, animaciones y cartografía de la red (2 chats: F24a y F24b) | F13 | en curso (F24a hecha; F24b terminada y verificada en local, falta el CI en verde: ver la entrada de F24b) | `fase/F24b-modulos-animaciones` | F24b: `8d09a14` (prototipo `0d57535`, avisos y carga del mapa `0beb1cb`, lanzador `da65d81`, progreso `8f750c8`, sin giradores `f303037`, telemetría de prueba `401dad0`, Vitest `d750d1a`, firma y aval repetibles `70640eb`, `/watermain` con teselas `cd3e74d`, E2E `ced6bc3`, CI E2E `992053a`, marca `541ff51`, contenedor y video `ab2c691`, sesión `7f01b52`, Reportes `72954d9`). F24a: `def87bc` (datos `0da6fcb`, iconos y glifos `cea06ef`, `/mapa` `67fc7e8`, zona de cierre `a007968`, sectores `9f413d0`, encuadre `6cd2c88`, ajustes aprobados `0b951ae`, E2E `f565181`, capas existentes y Vitest `830216f`, pytest `f3b9057`, DESIGN.md y avisos `e793d0c`, accesibilidad `def87bc`) |
+| F24c | Correcciones de la verificación en el PC previa a M2 (defectos D-M2-1 a D-M2-12, CI y escáner de secretos) | F24b, verificación en el PC previa a M2 | terminada; reverificada en el PC (M2b, `verificacion/pc-m2b`): sus defectos D-M2b-n se cierran en F24d. La PR #14 se cierra sin fusionar | `fase/F24c-correcciones-m2` | `92dd24c` (plan `e8d137f`, D-M2-1 `1d7dd0b`, D-M2-6 `191cb7a`, D-M2-5 `956d25d` y `9818b76`, D-M2-2 `c4767a4`, D-M2-7 `2c537b9`, D-M2-9 `061f299`, D-M2-3/4 `c5f181b`, D-M2-10 `79ee210`, D-M2-8 `facd03c`, D-M2-11 `4e7c9b9`, confirmaciones `a1c26e8`, CI y secretos `93dabfd`, D-M2-12 `282f814`, E2E `92dd24c`) |
+| F24d | Pulido previo a M2 (defectos de la reverificación M2b) | F24c, reverificación en el PC M2b | terminada, verificada en local; CI en la PR en borrador; falta la verificación M2 en el PC (ver la entrada de F24d) | `fase/F24d-pulido-m2` | plan `5b8c77f`, D-M2b-3 `218db91`, D-M2b-1 `ca281a7`, D-M2b-4 `d2a319f`, D-M2b-2 `b6ff1c3`, D-M2b-5 `07301a4`, lanzador `c065318`, D-M2b-7 `8e540f5`, D-M2b-6 `622aea1`, README `56e5216` |
+| F29 | Investigación integral de proyectos y tecnologías de código abierto (sección 46 de la propuesta del 8-dic; no es código) | M2 | pendiente | | |
+| F30 | Análisis y decisión: de gemelo digital a plataforma de IA para la gestión de acueductos (industria, mercado, arquitectura; consolida la propuesta del 8-dic y F29 y replantea el plan; no es código) | M2, F29 | pendiente | | |
+| F28 | Agente Aquality integrado (familia F28a–F28g tentativa de la propuesta del 8-dic; la define F30) | F13, F30 | pendiente | | |
 
 **Orden sugerido:**
 
@@ -193,9 +208,12 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 1 | F1 → F2 → F3 → F7 | Producción segura |
 | 1.5 | F0.5 (en el PC del usuario, en paralelo con F4) | Verificar lo que la nube no permite probar |
 | 2 | F4 → F5 → F6 → F12 | Exactitud y flujo de trabajo |
-| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → F27 ✅ → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 ✅ → **F27b** → F13 | Base de datos, orden, importación universal, versiones y escala |
-| 3.5 | F24a → F24b | Lenguaje visual, animaciones, cartografía y material comercial |
+| 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → F27 ✅ → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 ✅ → F27b ✅ → F13 ✅ | Base de datos, orden, importación universal, versiones y escala |
+| 3.5 | F24a ✅ → F24b (falta el CI en verde) | Lenguaje visual, animaciones, cartografía y material comercial |
+| 3.55 | **F24c** (correcciones de la verificación en el PC previa a M2, sale de `verificacion/pc-m2`) | Cerrar los defectos D-M2-n antes de repetir la verificación y de M2 |
+| 3.57 | **F24d** (pulido previo a M2: defectos D-M2b-n de la reverificación en el PC, sale de `verificacion/pc-m2b`) | Cerrar los defectos de la reverificación M2b y dejar el README de raíz como portada antes de M2 |
 | 3.6 | Verificación en el PC con capturas → **M2: integración en `main`** (PR normal que fusiona el usuario) | Estado presentable y funcional en `main`; desde aquí, cada fase entra a `main` por PR |
+| 3.7 | **F29** (investigación de código abierto) → **F30** (análisis y decisión) → fases que defina F30 (hoy, como propuesta: F28a–F28g) | De gemelo digital a plataforma de IA para la gestión de acueductos |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
 | 5 | F20 → F21a → F21b | Servidor propio y, al final, nube (el proveedor se decide entonces) |
@@ -751,7 +769,7 @@ Va **antes de F13** para corregir el motor de auditoría antes del gran renombre
      - confirmar si en `/watermain` no se ven las tuberías de la red y corregirlo.
 
 **Queda para otras fases:**
-- D-F11-4 (dos redes con el mismo nombre visible) → F13 (alta de redes sin colisiones);
+- D-F11-4 (dos redes con el mismo nombre visible) → F13 (alta de redes sin colisiones; **resuelto en F13**);
 - D-F11-5 (memoria del mapa al acercar con 5.000 nodos, ALTA) → F24a y F23;
 - objetos huérfanos en el almacén tras restaurar → F20 (conciliación);
 - requisitos mínimos de hardware con la tabla de RAM por servicio → F20;
@@ -798,7 +816,7 @@ Va **antes de F13** para corregir el motor de auditoría antes del gran renombre
   Hay que corregir:
   - generar el código con transliteración (á→a, ñ→n) y, si choca con una red distinta, agregar un sufijo único en vez de ofrecer el reemplazo;
   - el reemplazo solo se ofrece cuando el usuario eligió **explícitamente** una red existente desde la interfaz, mostrando su nombre, nodos y fecha, con confirmación escrita;
-  - el código es único **por organización**, no global;
+  - el código es único **por organización**, no global; *(F13: se decidió lo contrario, ver la sección 5 y el ADR 0016: el **nombre visible** es único por organización y el **código** sigue único en la plataforma, porque es la clave técnica de rutas, cachés y tareas del beat; el usuario nunca lo escribe)*;
   - el almacenamiento (F11) usa el id de la red, no su nombre, así que renombrar una red no mueve archivos;
   - la población de la red se pide al darla de alta (sin ella, el Art. 61 queda "no evaluado") y se puede editar después;
   - tests con nombres con tildes, eñes, espacios, guiones, mayúsculas, nombres de más de 50 caracteres y dos redes con el mismo nombre en organizaciones distintas.
@@ -808,6 +826,48 @@ Va **antes de F13** para corregir el motor de auditoría antes del gran renombre
 **Hecho cuando:**
 - `grep -ri municipio src/ frontend/blue360platform/src` solo devuelve los alias obsoletos documentados;
 - el test de aislamiento está en verde.
+
+### F29. Investigación integral de proyectos y tecnologías de código abierto (no es código)
+El alcance, las reglas y los entregables están en la **sección 46 de `docs/proximos-pasos/PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`**: una sola fase, sin subfases, que no modifica el producto. Sus resultados se escriben en ese mismo documento y son entrada de F30.
+
+### F30. Análisis y decisión: de gemelo digital a plataforma de IA para la gestión de acueductos (no es código)
+**Por qué:** la dirección está decidida (sección 1.2), pero no el cómo. Hay dos propuestas sin validar: la del usuario del 8-dic y la de Grok y MCP del showcase. Antes de construir hace falta un análisis que diga qué construir, para quién, con qué arquitectura y en qué orden.
+
+**Reglas:**
+- no cambia el código de la plataforma;
+- cada afirmación sobre industria, mercado, regulación o tecnología lleva fuente y fecha de consulta;
+- lo estimado se rotula como estimación, y no se inventan cifras;
+- parte de lo que la plataforma ya hace (secciones 2 y 5), de la sección 1.2, de la propuesta del 8-dic y de los resultados de F29.
+
+**Alcance:**
+1. **Industria:** qué automatizan de verdad los productos de referencia (Xylem, Idrica GoAigua, Bentley WaterSight, Autodesk Info360, Qatium, Aquasuite, TaKaDu, Siemens, AVEVA, Veolia, Suez), qué dejan al operador, cómo se venden y qué resultados publicados tienen.
+2. **Mercado:**
+   - Colombia: tipos de operador; indicadores de la SSPD (IANC, continuidad, presión, IRCA); metas de pérdidas de la CRA; SUI; planes departamentales de agua; piloto MinVivienda;
+   - Latinoamérica y otros países;
+   - qué pagaría un operador por resolver, quién decide la compra y con qué presupuesto;
+   - validarlo con el ingeniero civil y, si es posible, con uno o dos operadores.
+3. **"Administrar con IA":**
+   - niveles de autonomía;
+   - qué decisiones caben en cada nivel;
+   - responsabilidad del ingeniero;
+   - seguridad de infraestructura crítica (IEC 62443, separación entre TI y OT);
+   - dónde queda siempre una persona.
+4. **Tecnología:**
+   - proveedores de modelos (Grok, Claude, GPT, Gemini o modelos abiertos locales): costo, latencia, soberanía y funcionamiento sin Internet;
+   - herramientas tipadas, servidor MCP o API propia;
+   - IA no generativa: pronóstico, optimización de bombeo y presiones, aprendizaje por refuerzo, modelos informados por la física;
+   - SCADA (OPC UA, MQTT) y medición inteligente;
+   - evaluación de agentes: uso de herramientas, latencia, manejo de contexto, fidelidad y seguridad.
+5. **Arquitectura objetivo:** dos o tres opciones con costos y riesgos, una recomendación y su encaje con lo existente (FastAPI, Celery, PostGIS, almacén de objetos, RLS de F13 y los tres destinos de despliegue).
+6. **Negocio:** precio, SaaS o servidor propio, diferenciación y riesgos; se cruza con las secciones de estrategia, convocatorias y lanzamiento de la propuesta del 8-dic.
+
+**Entregables:**
+- `docs/horizonte/ANALISIS_PLATAFORMA_IA.md`, con un resumen ejecutivo de una página;
+- los ADR de las decisiones de arquitectura;
+- el **plan replanteado**: definir F28 (o reemplazarla) con dependencias y criterios "Hecho cuando", y ajustar F14–F23 si hace falta;
+- actualizar la sección 1.2 y, si cambia la dirección, el README y el showcase.
+
+**Hecho cuando:** el usuario aprueba el análisis y el plan replanteado. Ninguna fase de agente empieza antes.
 
 ### F14. Pronóstico de demanda liviano
 **Por qué:** PyTorch (~2 GB) carga N-HiTS para series que hoy son simuladas.
@@ -1079,6 +1139,282 @@ Cada fase cerrada agrega una entrada aquí, la más reciente arriba, con este fo
 - Verificación: pytest N/N, E2E N/N, lint/build OK, red_activa intacto.
 - Pendiente o hallazgos: …
 ```
+
+### F24d — 12-dic-2026 — `fase/F24d-pulido-m2` — ver la tabla
+- **Partida:** `origin/verificacion/pc-m2b` (informe de la reverificación en el PC, defectos D-M2b-1 a D-M2b-7), sin cherry-pick ni merge de otras ramas. La PR #14 (F24c) se cierra sin fusionar; la PR nueva en borrador es solo para el CI. **Sin migraciones nuevas.**
+- **Defectos corregidos, en el orden pedido (un commit por defecto):**
+  - **D-M2b-3 (`218db91`), según el ADR 0017:** la tabla de impacto sobre usuarios existentes lista **primero y completos** los usuarios que cruzan un límite, agrupados por límite (15/12/10 mca, "Cruzan 10 mca: N usuarios"); el resto va ordenado por caída, paginado ("Ver 50 más" / "Ver todos"), sin el tope silencioso de 500. El "Aumento" de cada banda es el **área nueva** bajo el límite por el proyecto (≥ A y < B) y la **variación neta** (B − A) va en su propia columna. El dictamen lista todos los cruces y, del resto, los 60 de mayor caída diciendo cuántos son y dónde está el listado completo. Los resultados ya guardados de F24c se agrupan igual (se deriva de `cruza`). Prueba con 7 usuarios que cruzan 10 mca por 2 cm entre cientos con caídas mayores.
+  - **D-M2b-1 (`ca281a7`):** el PDF del plan de visitas ya no falla con 38 motivos: las alertas se agrupan por tipo y origen con su conteo y la tabla parte una fila que no cabe en la página (`splitInRow`). Prueba con 50 motivos (sin el arreglo da `LayoutError`).
+  - **D-M2b-4 (`d2a319f`):** el recálculo de confianza de la red de ~5.000 nudos se mide por etapas (`[CONFIANZA] … etapas (s)` en el log). El Monte Carlo usa el toolkit de EPANET sobre un `.inp` escrito una vez (unas 2,3 veces más rápido por muestra, banda igual a la de antes con diferencias < 1 mm), no se repite si la **huella** del modelo y los supuestos no cambió, cierra con las muestras hechas al pasar `CONFIANZA_PRESUPUESTO_S` (200 s, mínimo 10, declarado en los supuestos) y **confirma la transacción antes** de simular (ya no deja una transacción abierta que frene a la api). Va en la cola `simulacion_batch` (`worker-sim`, `cpu_shares: 256`): la api y la simulación interactiva tienen prioridad de CPU. Prueba de rendimiento `tests/test_f24d_rendimiento_confianza.py` (< 60 s aquí).
+  - **D-M2b-2 (`b6ff1c3`):** los motivos de las visitas usan el nombre para personas de la alerta ("Presión baja", no `low_pressure`) y se agrupan igual en el panel, el enlace del técnico y el PDF.
+  - **D-M2b-5 (`07301a4`):** la E2E 19b espera a que el mapa publique `dataset.aqFlujo` y a que las capas del flujo existan con la visibilidad de ese estado; sin esperas fijas.
+  - **Lanzador con movimiento reducido (`c065318`):** la E2E intermitente "el lanzador abre sin animación" tenía dos causas: con movimiento reducido el primer cuadro de framer-motion todavía era opacidad 0 (la prueba miraba a los 40 ms) y `Ctrl K` podía llegar antes de la hidratación. Ahora, con movimiento reducido, `initial` es `false` (el primer cuadro ya es el final) y el botón marca `data-atajo="listo"` cuando el atajo escucha; la E2E espera esa marca y comprueba que no hay animaciones (`getAnimations`), sin reintentos ni tiempos fijos. Vitest con `useReducedMotion` simulado.
+  - **D-M2b-7 (`8e540f5`):** el foco del login va usuario → contraseña → "Mostrar" → "Ingresar" ("Mostrar" va dentro del campo, después de la contraseña). Capturas de referencia `login-*` regeneradas en el contenedor de Playwright (las anteriores eran de antes de F24c y pasaban por el margen del 2 %).
+  - **D-M2b-6 (`622aea1`):** la simulación base del cierre se guarda en el volumen **`cache_cierre`** del `worker-sim-interactivo`, con la versión de WNTR en la huella y poda a las 24 más recientes: tras recrear el contenedor el primer cierre la reutiliza si el modelo no cambió. Es seguro porque la huella incluye el `.inp`, los parámetros y el motor; si cambia cualquiera se recalcula.
+  - **README (`56e5216`):** capturas WebP 01–08 del lenguaje visual F24 integradas con texto alternativo y explicación (en el mapa, la nota de las presiones bajas de 8–10 m.c.a. frente a la SSPD), sin los PNG que ya no se usaban, y "Estado del proyecto" en M2.
+- **Pruebas nuevas:** `tests/test_f24d_impacto_tabla.py`, `test_f24d_visitas_motivos.py`, `test_f24d_rendimiento_confianza.py` (24 en total); Vitest de impacto, lanzador y login.
+- **Verificación (local):**
+  - **pytest completo: 1114 passed, 0 failed, 71 omitidas** (las mismas de F24c).
+  - ruff, ruff format, mypy (161 archivos) y pre-commit (incluido gitleaks): OK.
+  - Frontend: `npm run lint`, `npm run build` y Vitest (29 archivos, 115 pruebas): OK.
+  - **E2E, la suite completa dos veces seguidas sobre la misma base, en el contenedor de Playwright y sin reintentos: 41/41 y 41/41** (incluye axe WCAG 2.2 AA sin violaciones en el login, las pantallas con sesión y el lanzador, en ambos temas, y la regresión visual con las referencias del login regeneradas).
+  - **`red_activa.inp`:** SHA-256 de las 5 redes igual al del inicio de la fase. Documentos firmados y el informe de la reverificación sin cambios.
+- **No verificado aquí (dicho explícitamente):** los tiempos del recálculo de confianza, del cierre en frío tras actualizar y de la api durante el Monte Carlo **en el PC** con la red de 4.981 nudos; las auditorías reales de Altos de las Acacias; la imagen de producción construida (se verificó el compose por prueba); Martin de la imagen (aquí el binario 1.16.1).
+- **Para la verificación M2 en el PC:**
+  1. Actualizar a esta rama: el `init` no tiene migraciones nuevas; el compose crea el volumen `cache_cierre`.
+  2. Recalcular la confianza de la red de 5.000 nudos y anotar las etapas del log; la api debe responder durante el cálculo.
+  3. Cierre en frío tras `up -d` (segundo cierre de la misma red tras recrear el worker): debe reutilizar la base.
+  4. PDF del plan de visitas con muchas alertas; auditoría Z1/Z4 mirando la tabla de impacto.
+  5. **Volver a tomar la captura `04-auditoria`** después de M2: la tabla de impacto cambió de forma visible (grupos de cruces primero y columnas "Aumento (área nueva)" y "Variación neta"). Conviene retomar también `02-anadir-red`, que aún muestra "Sistema detectado" repetido (corregido en F24c).
+  6. Sigue pendiente **revocar el token de GitHub** del historial (ver F24c).
+
+### F24c — 12-dic-2026 — `fase/F24c-correcciones-m2` — `92dd24c`
+- **Partida:** `origin/verificacion/pc-m2` (informe de la verificación en el PC previa a M2, `docs/verificaciones/2026-12-12-m2/`), sin cherry-pick ni merge de otras ramas. La PR #13 (F24b) se cierra sin fusionar; la PR nueva en borrador es solo para el CI.
+- **Defectos corregidos, en el orden pedido:**
+  - **D-M2-1 (ALTA, `1d7dd0b`):** la revisión `0016` recortaba el nombre repetido a 190 caracteres antes de agregar " (n)", pero `redes.nombre` es `varchar(100)`: con dos redes de 99 caracteres la actualización F11 → F24b fallaba. Ahora recorta según el largo real de la columna; para nombres cortos el resultado es idéntico, así que una base que ya pasó `0016` no cambia. Prueba con el caso exacto del informe.
+  - **D-M2-6 (ALTA, `191cb7a`):** los nudos de empalme confirmados sin demanda y las uniones sin demanda que solo se alimentan por la red existente o por un tanque son **frontera del proyecto**: no se evalúan como usuarios (presión estática, QMH, incendio) y se informan aparte (escenario `frontera_proyecto`, con su presión en QMH). Un empalme con demanda sigue siendo usuario.
+  - **D-M2-5 (ALTA, `956d25d`, `9818b76`), con el criterio técnico del ingeniero civil revisor aprobado por el usuario (ADR 0017):**
+    1. el art. 61 se aplica **literal** a los nudos de consumo del proyecto en la hora de máxima demanda, con sus tolerancias por área; si falta la población del sistema existente, el informe previo lo dice ("por confirmar", advertencia) y no se inventa;
+    2. sobre los usuarios existentes se calcula el **impacto incremental A/B** (sin y con el proyecto) por usuario, con clases de caída editables (0,05/0,10/0,30 m), los cruces de un límite siempre marcados, el aumento de área por banda y el **déficit preexistente aparte** (no se le atribuye al proyecto);
+    3. **RECHAZADO** solo si el proyecto incumple el art. 61 o deja usuarios existentes bajo el límite absoluto con una caída de clase de revisión; si no, APROBADO CON OBSERVACIONES con el detalle;
+    4. **excepción justificada** del ingeniero firmante (`POST /proyectos/{pid}/auditorias/{run_id}/excepcion`), con bitácora y un dictamen nuevo que la cita; no cambia el veredicto técnico;
+    5. los requisitos **normativos** solo los cambia el administrador con fuente y justificación; las clases técnicas las edita el ingeniero;
+    6. revisión `0019_impacto_incremental_empalme` (reglas técnicas, `EMPALME_DELTA_MAX` inactiva, columnas de la excepción), vista "Impacto sobre usuarios existentes" en `/auditoria` y corpus sintético con una variante por rama del veredicto. La regla a proteger se lee con `ServicioNormativo` (prueba de F5: un solo lector).
+  - **D-M2-7 (MEDIA, `2c537b9`):** el cierre en frío de la red de 4.981 nudos tardaba 26,6 s porque WNTR importa Matplotlib y la primera importación construía la caché de fuentes. El worker se **precalienta** al arrancar (`worker_init`: Matplotlib, pandas, WNTR, el servicio de cierre y una simulación mínima; `CELERY_PRECALENTAR=0` lo apaga) y la tarea guarda su desglose en `resultado.simulacion.segundos_tarea` (copia del modelo, cola y arranque, motor, ubicación, total), también en el log. `/tareas` devuelve el resultado de la base cuando la tarea ya está `COMPLETED`. Aquí, en frío y en un proceso nuevo: unos 6 s. Prueba de rendimiento `tests/test_f24c_rendimiento_cierre.py` (< 20 s en frío).
+  - **D-M2-9 (MEDIA, `061f299`):** "Presión baja" es **■ alarma en todas partes** (decisión ya propuesta en F24b): la simulación la guarda `critical` (`SEVERIDAD_PRESION`), la revisión `0020_presion_baja_alarma` corrige las alertas activas, `/overview` la agrupa como ■ y el grupo dice "N nodos" con el mismo conteo que el mapa.
+  - **D-M2-2 (MEDIA, `c4767a4`):** la caché de fuentes de Matplotlib se construye **en la imagen** (`MPLCONFIGDIR=/app/.config/matplotlib`, como `appuser`), y los healthchecks de la api (180 s) y de los workers (120 s) tienen `start_period` suficiente para el primer `up -d` tras actualizar.
+  - **D-M2-3 y D-M2-4 (MEDIA, `c5f181b`):** una sola navegación al login (`irAlLogin`), el usuario empieza vacío, el formulario marca `data-hidratado` y los E2E (`e2e/apoyo/login.ts`) esperan la hidratación y comprueban lo escrito antes de enviar; `video/demo.spec.ts` igual.
+  - **D-M2-12 (MEDIA, `282f814`):** el flujo avanza a pasos fijos de 100 ms con todas las clases en el mismo paso: el mapa se redibuja como mucho 10 veces por segundo en lugar de unas 26; se conserva la degradación automática a flechas fijas. **Modo medición:** `localStorage["aq-flujo-medir"]="1"` mantiene la animación y publica los fps en `dataset.aqFlujoFps`. Mediciones en `docs/verificaciones/f24c-fps-mapa.md`: con GL por software (sin GPU) cualquier redibujo cuesta 60–100 ms, los ■ pesan poco en v9 y cerca de un 30 % en la red de 5.000; `fadeDuration: 0` y sacar los nudos del índice de colisiones no mejoraron nada medible y se descartaron. **La medición que decide es la del PC con GPU.**
+  - **D-M2-10 (BAJA, `79ee210`):** las órdenes de telecontrol que quedan en "SIMULANDO" vencen solas (la limpieza periódica las rechaza pasado el doble del límite de `simular_antes_de_operar`, 360 s, con el motivo "Venció…; vuelva a solicitarla") y se pueden cancelar desde la lista con confirmación.
+  - **D-M2-8 (BAJA, `facd03c`):** "Sistema detectado" sale una sola vez en el informe previo de "Añadir red".
+  - **D-M2-11 (BAJA, `4e7c9b9`):** las alertas muestran su nombre para personas ("Desviación entre telemetría y modelo") en `/overview`, la cinta de eventos, la cola de alarmas y el mapa; el estado del gemelo distingue sensores reales de telemetría de prueba.
+  - **Confirmaciones (`a1c26e8`):** "Desactivar usuario" y "Quitar punto" de un plan piden confirmación.
+- **CI y secretos (`93dabfd`):** `concurrency` por rama con `cancel-in-progress: true` (los trabajos no cambian); el trabajo de seguridad usa **gitleaks 8.30.1 descargado y verificado por SHA-256** (sin la acción de terceros), revisa el árbol y los commits de la PR y bloquea el resumen si falla; `.gitleaks.toml` (reglas por defecto, rutas generadas y la clave de ejemplo del RFC 6455) y `.gitleaksignore` como línea base de los falsos positivos conocidos. pre-commit ya tenía gitleaks 8.30.1. **Hallazgo:** en el historial queda un token real de GitHub en `docs/archive/agents/mcp_servers_template.json` (agregado en `b5eee99`, borrado en `4c576fe`); no se puso en la línea base a propósito: **hay que revocarlo en GitHub** (reescribir el historial no basta si ya se publicó).
+- **Pruebas nuevas:** `tests/test_f24c_impacto.py` (20), `test_f24c_presion_baja.py`, `test_f24c_rendimiento_cierre.py`, `test_f24c_ci.py`, la de `0016` con nombres de 99 caracteres, las de frontera del proyecto y del vencimiento de órdenes; Vitest de `irAlLogin`, login, alertas, impacto, telemetría y flujo.
+- **Verificación (local):**
+  - **pytest completo: 1090 passed, 0 failed, 71 omitidas** (corpus público no descargado, S3 y Azure reales). Las 3 de restauración pasan con el cliente `pg_dump` 18 del contenedor de PostgreSQL 18 (el del sistema es el 16).
+  - ruff, ruff format, mypy (161 archivos) y pre-commit (incluido gitleaks): OK.
+  - Frontend: `npm run lint`, `npm run build` y Vitest (29 archivos, 111 pruebas): OK.
+  - **E2E, la suite completa dos veces seguidas sobre la misma base, en el contenedor de Playwright y sin reintentos: **41/41 y 41/41** (incluye axe WCAG 2.2 AA sin violaciones en las 19 pantallas, el login y el lanzador, y la regresión visual)**.
+  - **`red_activa.inp`:** SHA-256 de las 5 redes igual a la referencia del inicio de la fase. Documentos firmados del repositorio y el informe de la verificación sin cambios.
+  - **CI (PR #14, borrador, en `24d6d3e`): los 8 trabajos en verde** (backend con Redis y con Valkey, frontend, pre-commit, seguridad con gitleaks, producción, E2E y resumen). El de Redis falló la primera vez antes de correr nada, porque `apt-get` del runner recibió un 403 de `packages.microsoft.com`; se volvió a lanzar solo ese trabajo y pasó. La PR #13 (F24b) quedó cerrada sin fusionar.
+- **Hallazgos al verificar, corregidos (`92dd24c`):** la E2E de telecontrol tomaba el "Cancelar" nuevo de la lista de órdenes en lugar del de los resultados; la captura de referencia `mapa-dark` del repositorio se había tomado con la tipografía de reserva (la del tema claro ya tenía Atkinson Hyperlegible) y se regeneró en el contenedor.
+- **No verificado aquí (dicho explícitamente):** las cinco auditorías de Altos de las Acacias (solo en el PC, con las redes reales); el tiempo del cierre en el PC; los fps con GPU; el login y la captura `04-auditoria` en el PC; la imagen de producción construida (se verificó el Dockerfile y el compose por prueba, no se construyó aquí); el mapa base real de CARTO; Martin de la imagen (aquí el binario 1.16.1).
+- **Reverificación en el PC (lista corta, en este orden):**
+  1. **Actualizar** la instalación del PC a esta rama: el `init` aplica `0016` (si faltaba), `0019` y `0020` sin reintentos; el primer `up -d` queda `healthy` sin repetirlo.
+  2. **Las cinco auditorías de Altos de las Acacias** sobre `cerete_demo_v10`, con sus válvulas. Resultados esperados con el criterio aprobado:
+     - Z1 diseño: **APROBADO CON OBSERVACIONES**;
+     - Z1 con errores: **RECHAZADO**;
+     - Z1 con refuerzo: **APROBADO CON OBSERVACIONES**;
+     - Z4 hipotética: **RECHAZADO**;
+     - Z4 con refuerzo: **RECHAZADO**, salvo excepción justificada del ingeniero firmante (queda en la bitácora y en un dictamen nuevo; el veredicto técnico no cambia).
+     Si alguna sale distinta, anotar la variante, el veredicto y los hallazgos del dictamen.
+  3. **Cierre** en la red de 4.981 nudos con el worker recién arrancado: < 20 s; anotar `segundos_tarea` del resultado o del log del worker.
+  4. **fps** en Chrome con GPU, v9 y la red de 5.000, un minuto en `/mapa`: `dataset.aqFlujo` = `animado`; con `localStorage["aq-flujo-medir"]="1"`, anotar `dataset.aqFlujoFps` con y sin la capa de nodos (`docs/verificaciones/f24c-fps-mapa.md`). Si sigue `flechas-equipo-lento`, decidir flechas fijas para todos.
+  5. **Login:** la pantalla abre con el usuario vacío, entra a la primera y `e2e/contenedor.sh` pasa completo dos veces seguidas.
+  6. **Captura `04-auditoria`** con un proyecto acoplado que muestre el impacto sobre usuarios existentes.
+  7. **Revocar el token de GitHub** que aparece en el historial (ver CI y secretos).
+
+### F24b — 11-dic-2026 — `fase/F24b-modulos-animaciones` — `8d09a14`
+- **Partida:** `def87bc` de `fase/F24a-sistema-visual-cartografia`, sin cherry-pick ni merge de otras ramas. Única excepción, pedida por el usuario: se fusionaron (`git merge`, sin rebase ni push forzado) sus 9 commits del 8-dic en esta misma rama remota, que solo agregan `docs/proximos-pasos/PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`. Ese documento no se tocó: se revisa después de M2. La PR #12 (F24a) se cierra sin fusionar; la #13 es el borrador nuevo solo para el CI.
+- **Forma de trabajo:** prototipo con capturas de antes y después y videos, y 11 propuestas. El usuario aprobó las 11. Para la 7 pidió grabar las etapas del reporte con una consulta lenta simulada (se hizo con un worker temporal fuera del repositorio). Para la 11 pidió el atajo `Ctrl K` discreto **dentro** del lanzador abierto y que la transición no salte si Next tarda. Se conservan la paleta, la tipografía, el logo y la regla ■/▲.
+  1. **Telemetría** (`/telemetria`, módulo nuevo): una tarjeta por sensor con valor, tendencia por hora, estado y serie de 24 h sobre la banda normal; los tramos fuera de banda llevan ■ (bajo) o ▲ (sobre) y texto. Solo lee `telemetria_promedios`. **Sin lecturas dice "Sin datos de sensores" y no dibuja nada simulado.**
+  2. **Balance:** IANC con su banda hasta el 30 % (SSPD), consumo frente a pérdida en neutro (la pérdida va en rojo solo por encima del 30 %), tendencia con el límite y tabla por sector, rotulado "estimación desde la simulación".
+  3. **Calidad:** cloro mínimo, edad máxima y nudos fuera de banda, dos histogramas con su banda y tabla filtrable, rotulado "simulación, no laboratorio". **Corrección del backend:** la simulación de calidad daba cloro y edad 0 en todos los nudos; ahora simula 72 h con la dosis solo en los embalses.
+  4. **Centro de operaciones (`/overview`):** presión mínima de la red por hora con la media y la banda, y demanda en 24 h, ambas rotuladas "simulación · últimas 24 h".
+  5. **Alertas agrupadas** por tipo y origen ("Presión baja × 37") con ■/▲, tiempo, nudos y "Ver en el mapa". De paso: balance y calidad ya respetan la red elegida.
+  6. **Esqueletos y entrada suave** (respiración de opacidad y 4 px), en lugar de `animate-pulse` y giradores.
+  7. **Progreso real de las tareas largas** (`8f750c8`): reporte, cierres y calibración publican etapa y porcentaje (`informar()`), con barra accesible. La auditoría sigue con su progreso por escenario de antes.
+  8. **Confirmaciones:** éxito con un visto que se traza una vez, sin verde; error ■ y advertencia ▲. **Corrección:** el `<Toaster>` no estaba montado, así que ningún aviso se veía en toda la plataforma (`0beb1cb`).
+  9. **Marca al cargar la sesión:** las facetas de la gota aparecen una vez, en gris.
+  10. **Microinteracciones:** se hunde 1 px al pulsar; las tarjetas con acción suben un nivel de superficie. Indicador de actividad común (`Ocupado`) en lugar de giradores, y gráficas con los tokens del tema (`useColoresTema`), sin colores fijos (`f303037`).
+  11. **Barra superior con lanzador de módulos** (`da65d81`, `f303037`): en reposo, logo · red · el módulo actual como pastilla azul · alarmas · reloj · cuenta. La pastilla o `Ctrl+K` abre los módulos agrupados (Operación, Campo, Modelo, Gestión y Administración según el rol), con entrada escalonada y transición de elemento compartido (`layoutId` de framer-motion, ya dependencia). Menú ARIA con flechas, `Inicio`/`Fin`, foco atrapado y `Esc`; las alarmas no se ocultan nunca. `Ctrl K` aparece en el pie del lanzador abierto ("abre y cierra · flechas · Esc"). Si Next tarda, la pastilla ya dice el módulo nuevo y la barra lleva `aria-busy` y una línea indeterminada hasta que la pantalla está lista (verificado retrasando el RSC 2,5 s). La excepción del azul quedó en `DESIGN.md`.
+  - **Corrección pedida:** el rótulo de carga del mapa se centra fuera del panel del módulo.
+- **Telemetría de prueba en lugar de datos ficticios en la base** (`401dad0`): `scripts/sembrar_telemetria_prueba.py` siembra 24 h de promedios **ficticios** marcados con `muestras = -1` (se borran con `--limpiar` sin tocar lecturas reales) y se niega a correr con `APP_ENV=production`. Lo usan la E2E, la regresión visual, las capturas y el CI.
+- **Pendientes de F24a, en el orden pedido:**
+  1. **Firma E2E repetible** (`70640eb`): cada corrida crea su propia ingeniera ficticia por la API (usuario, clave y matrícula `PRUEBA-E2E-…` únicos); solo hace falta la cuenta admin local.
+  2. **Aval repetible:** la prueba del aval usa otra ingeniera ficticia con perfil validado; avala (200) y revoca, sin depender de `firma.spec`.
+  3. **`/watermain` sin el GeoJSON de toda la red** (`cd3e74d`, revisión `0018_teselas_todas_tuberias`, reversible): la red se dibuja con teselas (`todas=1` entrega todas las tuberías por debajo de la z13); la lista de tuberías viaja sin geometría (4,6 KB en Cereté) y solo se pide la geometría de la tubería elegida y de las cerradas (309 B).
+  4. **Resto de F24a, no hecho** (no cupo; sigue pendiente): estilo de tubería por material, edad o estado; resaltado de rutas aguas arriba y abajo; vuelo de cámara al activo desde las listas; densidad de válvulas de cierre de la red sintética desde z17.
+- **Pruebas nuevas:**
+  - `tests/test_f24b_modulos.py` (telemetría, "Sin datos de sensores", series rotuladas, progreso, calidad sin ceros, `/watermain` sin GeoJSON completo y tesela `todas=1`); Vitest de gráficas, alertas agrupadas, progreso, lanzador y renovación de sesión.
+  - **E2E:** `modulos.spec.ts` (lanzador con teclado y movimiento reducido; telemetría con y sin datos), `accesibilidad.spec.ts` (**axe WCAG 2.2 AA en las 19 pantallas con sesión, el login y el lanzador abierto, en tema oscuro y claro**), `visual.spec.ts` (regresión visual: login, telemetría, lanzador, mapa y reportes en los dos temas, con lo variable enmascarado) y las de E2E existentes adaptadas al lanzador.
+  - **Contenedor de Playwright** (`e2e/contenedor.sh`): la suite corre en `mcr.microsoft.com/playwright:v1.60.0-noble` fijado por digest, igual en local y en el CI, para que las capturas de referencia coincidan.
+  - **CI:** trabajo nuevo **E2E (Playwright, axe AA y regresión visual)** en `ubuntu-24.04` (Playwright 1.60 no tiene Chromium para ubuntu 26.04) con PostGIS, Valkey, Martin 1.16.1 por digest, API, Celery y `next start`; claves aleatorias de la ejecución; una ingeniera ficticia creada por la API; **la suite completa corre dos veces seguidas sobre la misma base**.
+- **Hallazgos al verificar, corregidos:**
+  - **Sesión perdida al navegar durante la renovación** (`7f01b52`, defecto real): si la página navegaba con el `POST /auth/refresh` en vuelo, el navegador lo abortaba; el servidor ya había rotado el refresh, la cookie nueva no llegaba y el intento siguiente presentaba el refresh usado, que el servidor toma por robo y **revoca la sesión**. Con el Chromium del CI pasaba siempre (E2E 11 y 19). La renovación usa ahora `fetch` con `keepalive`; la detección de reutilización del servidor no se tocó.
+  - Contraste: `fg-subtle` claro de `#646C75` a `#5C646C` (4,89:1); "CER" de telecontrol y "Cerrado" de las modificaciones dejaron el rojo (no son estados); etiquetas de formulario y botones de filtro con nombre accesible; el historial de telecontrol con desplazamiento es alcanzable con el teclado; "Revertir" dejó el ámbar.
+  - CI: pruebas de F6 y F12 que buscaban los enlaces en `TopBar.tsx` verifican ahora el catálogo `modulos.ts` y que la barra usa el lanzador; finales de línea de `ForecastChart.tsx`.
+- **Material comercial:**
+  - **Guía de marca y logo:** `docs/marca/GUIA_DE_MARCA.md` con los símbolos SVG (reposo y color, sobre oscuro y claro).
+  - **Capturas** en `docs/assets/capturas/f24b/` (WebP, red de demostración y telemetría de prueba rotulada).
+  - **Video:** guion y script de grabación (`playwright.video.config.ts`, `video/demo.spec.ts`, credenciales solo por entorno) en `docs/marca/video-demo/`; se graba en el PC. Reemplaza `scripts/record-investor-demo.ts`, que ya no correspondía a la interfaz.
+  - **README de raíz final:** capturas F24b, módulos nuevos (centro de operaciones, lanzador, telemetría), insignias de CI, E2E y axe, E2E en contenedor y video, guía de marca, y el aviso de que las capturas con mapa se reemplazan en el PC.
+  - **Landing (`frontend/aquality-landing`): no se alineó.** Por decisión del usuario del 8-dic-2026 (sección 44 de `PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`) es un legado desechable que no se corrige: la web comercial nueva se hará desde cero. La guía de marca y el README lo dicen.
+- **Verificación (local):**
+  - **pytest completo: 1053 passed, 0 failed, 0 errores, 72 omitidas** (el corpus público de redes no está descargado aquí, y S3 y Azure reales). Las 3 de restauración con `pg_dump` pasaron con el cliente 18 tomado del contenedor de PostgreSQL 18 (el del sistema es el 16). Las 5 de aval, que en F24a fallaban sobre una base donde ya había corrido la E2E, pasan: su limpieza borra antes las revocaciones (`8d09a14`).
+  - ruff, ruff format, mypy (158 archivos) y pre-commit: OK.
+  - Frontend: tsc, `npm run lint`, `npm run build` y Vitest (25 archivos, 99 pruebas): OK.
+  - **E2E, la suite completa dos veces seguidas sobre la misma base, en el contenedor de Playwright y sin reintentos: 41/41 y 41/41.** Antes de esas dos corridas se repitieron aparte las de sesión (3 × 3) y la regresión visual (2 de 2).
+  - **`red_activa.inp`:** SHA-256 de las 5 redes igual a la referencia del inicio de la fase.
+  - **CI (PR #13):** en `7f01b52` corrieron los 7 trabajos: backend con Redis y con Valkey, frontend, pre-commit, seguridad y producción (imágenes, compose y humo) en verde; el E2E pasó 39/41 en el contenedor y fallaron solo las dos capturas de Reportes, por el alto de la lista (corregido en `72954d9` y verificado aquí). **Desde `72954d9` GitHub no arranca ningún trabajo:** "recent account payments have failed or your spending limit needs to be increased". Es la facturación de la cuenta, no el código; cuando el usuario la resuelva, hay que volver a correr el CI de la PR #13 y, si queda en verde, marcar F24 como `hecha`.
+- **"Hecho cuando" de F24:**
+  - ningún módulo queda en solo texto: **cumplido** (telemetría, balance, calidad, centro de operaciones y alertas con gráficas; sin datos, "Sin datos de sensores");
+  - el mapa tiene simbología por tipo, diámetro y flujo: **cumplido en F24a**;
+  - animaciones definidas por tokens y con movimiento reducido: **cumplido** (E2E de movimiento reducido);
+  - regresión visual y axe pasan en CI: **pendiente de confirmar**. Pasan en local con el mismo contenedor que usa el CI, y en el CI pasaron axe (las 4 pruebas) y 8 de las 10 capturas antes de la corrección de Reportes. El CI siguiente no arrancó por la facturación de GitHub;
+  - el README y la página de presentación muestran el producto real con su marca: **README cumplido**, con las capturas de mapa por reemplazar en el PC; **la página de presentación queda fuera por la decisión del usuario del 8-dic** (se rehace desde cero).
+- **No verificado aquí (dicho explícitamente):** el mapa base real de CARTO (las pruebas y capturas usan un fondo liso); Martin 1.16.1 de la imagen (aquí Martin 1.14.0 compilado, con la misma configuración; el CI sí usa la imagen 1.16.1); los 60 fps del flujo con GPU; el QR de dictámenes firmados desde un teléfono; el video; `worker-ml`/PyTorch; S3 y Azure reales.
+- **Hallazgos sin corregir:**
+  - **Severidad de "Presión baja" inconsistente:** el centro de operaciones la agrupa como ▲ advertencia (la severidad que guarda la alerta en la base) y el mapa y la barra superior marcan ■ alarma a los nudos bajo la mínima de la Res. 0330 (art. 61). Unificar el criterio es una decisión de producto: se propone que una presión bajo la mínima normativa sea siempre ■.
+  - La auditoría muestra su progreso por escenario, no por etapas como reporte, cierre y calibración.
+- **Verificación en el PC previa a M2 (lista exacta, en este orden):**
+  1. **Actualizar desde F27b/F8 con datos:** sobre la instalación del PC con sus datos, desplegar esta rama; el `init` debe aplicar `0017` y `0018` sin reintentos y conservar redes, dictámenes y reportes. Humo y `e2e/contenedor.sh` en verde.
+  2. **QR de un dictamen firmado:** firmar uno con el perfil validado y abrir su QR desde un teléfono (verificación pública `valido`, nombre y matrícula).
+  3. **Auditoría de Altos de las Acacias original:** auditar las cinco variantes originales, **con sus válvulas**, sobre `cerete_demo_v10`, y comparar los veredictos con los esperados de F27b; de paso, avalar la versión nueva de las reglas si sigue pendiente.
+  4. **Flujo a 60 fps:** en `/mapa` con v9, tras un minuto de uso, `document.documentElement.dataset.aqFlujo` debe decir `animado`. Si dice `flechas-equipo-lento`, decidir si se dejan flechas fijas para todos (alternativa ya aprobada).
+  5. **Capturas del README con el mapa base real** (tema oscuro, 1440×900 a 2×, WebP, red de demostración rotulada y atribución visible), en `docs/assets/capturas/`: `01-mapa` (v9 con presión, ■ y la leyenda), `03-cierre` (zona de cierre en `/watermain`), `04-auditoria` (proyecto acoplado con hallazgos), `02-anadir-red` (informe previo), `07-visitas` (plan con puntos) y `08-calibracion`; además una de `/telemetria` y del lanzador abierto sobre el mapa real. El chat de la nube las integra en el README.
+  6. **Grabar el video** con `docs/marca/video-demo/README.md` y revisarlo completo.
+  7. **Quitar el override de Grafana:** levantar la pila sin `~/aquality-verificacion/f11/compose.f11-grafana12.yml` (ver la entrada de F27) y confirmar que Grafana arranca sano con el compose de producción solo.
+  8. **Medir cierres e importación:** tiempo de "Analizar un cierre" en v9 (meta de unos 15 s en 5.000 nodos) y de "Añadir red" con el `.inp` más grande del usuario, en el PC.
+
+### F24a — 7-dic-2026 — `fase/F24a-sistema-visual-cartografia` — `def87bc`
+- **Partida:** `3f4992d` de `fase/F13-organizaciones-rls`, sin otras ramas. Un commit por bloque. La PR #11 (F13) se cierra sin fusionar: su contenido viaja en esta rama.
+- **Forma de trabajo:** prototipo sobre `/mapa` y `/watermain` con capturas de antes y después y ocho propuestas. El usuario aprobó 1, 2, 4, 5, 6, 7 y 8, y la 3 con condiciones. Solo se extendió lo aprobado. Las skills de diseño no se usaron para el estilo; se conservan la paleta, la tipografía, el logo y la regla ■/▲.
+  1. **Iconos hidráulicos propios** (`cea06ef`): unión, tanque, embalse, bomba, hidrante, sensor, medidor y válvulas por tipo (cierre, PRV, PSV, PBV, FCV, TCV, GPV y genérica, cada una con su variante cerrada). Son SDF para el mapa y tienen un gemelo SVG (`IconoHidraulico`) para la interfaz.
+  2. **Grosor continuo por diámetro**; sin diámetro, trazo fino (no se inventa).
+  3. **Flujo animado** (aprobado con condiciones: ≥ 60 fps con v9 y memoria que no crece). Raya clara en el sentido del caudal medio de la última simulación, en tres velocidades, desde z14. Se hace con 6 fases de `line-dasharray` en capas que comparten geometría, alternando `line-opacity`: cambiar el dasharray recargaba todas las teselas en MapLibre 5. Con movimiento reducido o si el equipo no sostiene 50 fps (dos ventanas seguidas de 2 s), pasa a **flechas fijas**.
+  4. **Símbolo por tipo de nudo** desde `[TAGS]` (hidrante, sensor, medidor). Un ■ manda sobre el símbolo.
+  5. **Etiquetas y detalle por zoom.** Válvulas de regulación (PRV, PSV, PBV, FCV, GPV y TCV con consigna > 0) y bombas desde z15; válvulas de cierre desde z17, como pidió el usuario. Los glifos propios de Atkinson se sirven desde `/mapa/glifos` (OFL, con `OFL.txt` y aviso en `THIRD_PARTY_NOTICES.md`).
+  6. **Leyenda automática** de **8 líneas como máximo**: familias plegadas y desplegables ("Válvulas (7)", flujo, fuentes y bombeo), abajo a la derecha.
+  7. **Sectores**: contorno discontinuo y nombre completo a lo largo del contorno; `GET /api/v1/redes/{id}/sectores`.
+  8. **Zona de cierre** con trama roja y rótulo "■ Zona de cierre · N sin servicio". El encuadre automático tiene en cuenta el panel derecho (padding del mapa) y la centra en el área visible.
+- **Ajustes pedidos en la aprobación:**
+  - **Nombres de sector** (`9f413d0`): el importador lee `[TAGS]` completo, con espacios y con o sin comillas. Si vienen sin comillas, el informe previo lo avisa (`ETIQUETAS_CON_ESPACIOS`, advertencia con ejemplos de línea). Hay pruebas, y v9 ya muestra "San Jose", "Bella Vista", "20 de Julio" y "Zona Comercial".
+  - **■ a zoom bajo:** no se oculta. Se reduce por zoom con `TAMANO_ESTADO` (0,30 en z10 → 1,0 en z18) y lleva halo del color del fondo, en todas las capas de estado.
+- **Datos (revisión `0017_cartografia_red`, reversible):**
+  - tipo, estado inicial y consigna de válvula, y `nodos.etiqueta`;
+  - `caudales_tuberia` con RLS, escrita por cada simulación que reescribe la ventana, y cambio de `teselas_version`;
+  - teselas con `elemento`, `caudal_lps`, `velocidad_ms` y atributos de válvula;
+  - las redes ya importadas completan sus atributos en la próxima simulación.
+- **Capas existentes con el lenguaje nuevo** (`830216f`): confianza N0–N3, hallazgos, calibración y cierre usan `TAMANO_ESTADO` y `HALO_SIMBOLO`. Visitas ya cumplía (puntos neutros numerados). Se retiró `iconGenerator.ts`.
+- **`DESIGN.md` ampliado** (`e793d0c`): elevación y orden de capas, estados (carga, vacío, error, éxito y advertencia), movimiento de cámara y flujo, paleta de gráficas, catálogo de componentes y la sección "Cartografía de la red".
+- **Accesibilidad** (`def87bc`): axe WCAG 2.1 A/AA **sin violaciones** en `/mapa` (con la leyenda desplegada), `/watermain` (con resultado), `/calibracion`, `/auditoria` y `/visitas`. Se corrigieron cuatro casos que venían de antes y estaban en esas pantallas:
+  - nombre accesible del selector de red y de la cuenta (2.5.3);
+  - tabla con desplazamiento de `/watermain` sin acceso por teclado;
+  - `aria-label` en el reloj;
+  - lectura de cursor y zoom a 4,05:1 en el peor caso (ahora 5,05:1).
+
+  La atribución del mapa pasó de 11 a 12 px. Quedan "por revisar a mano" los textos sobre paneles encima del canvas: calculados con los tokens, el peor es 5,05:1.
+- **Medición con v9 (D-F11-5):** Chromium headless **sin GPU** (SwiftShader), build de producción.
+  - **Memoria (E2E 19a, CDP `JSHeapUsedSize` tras recolectar basura):** 19,8 → 21,1 → 21,5 → 21,3 → 21,9 → 21,4 MB en 30 ciclos de zoom y desplazamiento. Se estabiliza; el flujo no duplica fuentes. Antes (F13) y con el mismo método, 18,8 → 20,1…20,9 MB: lo nuevo cuesta de 1,4 a 3 MB.
+  - **fps:** con la animación, 15–17 fps de rAF en headless, con JS por cuadro de 4,2 ms de mediana y 6 ms en el p95 (el cuello de botella es el dibujo por software). El vigilante pasa a flechas en unos segundos (E2E 19b: `flechas-equipo-lento`). Con movimiento reducido, 60 fps. **Los ≥ 60 fps con GPU no se pueden verificar aquí:** queda para el PC del usuario (en la consola, `document.documentElement.dataset.aqFlujo` debe decir `animado` tras un minuto de uso). Si no lo cumple, la alternativa aprobada es dejar las flechas fijas para todos.
+- **Verificación (local):**
+  - **pytest:** 1033 passed, 71 skipped, 3 failed, 5 errors en la corrida completa.
+    - Con el corpus descargado después, sus 198 pruebas pasan, así que solo quedan omitidas las 8 de S3 y Azure reales, como en F13.
+    - Los 3 fallos son las pruebas de restauración con `pg_dump`: el contenedor trae el cliente 16 y el servidor es el 18, y no se pudo instalar el cliente 18 aquí. Las cubre el CI.
+    - Los 5 errores son `test_f27_aval` y `test_f27b_usuarios`, que no pueden limpiar una revocación de aval (inmutable por diseño) que dejó la E2E de F27b en la misma base. **Pasan en una base nueva migrada con Alembic.**
+    - Las pruebas nuevas de F24a: `tests/test_f24a_cartografia.py` (17).
+  - ruff, ruff format, mypy (155 archivos) y pre-commit: OK.
+  - Frontend: tsc, `npm run lint`, Vitest 83/83 y `npm run build`: OK. Los 2 avisos de fuentes de la build ya estaban en F13.
+  - **E2E:** 28 passed, 1 failed y 1 skipped en la corrida completa final.
+    - El fallo es `firma.spec.ts`: su matrícula ficticia fija "ya está registrada en otro perfil" al repetirlo sobre la misma base. El omitido depende de él.
+    - Los dos pasaron con una cuenta nueva (8/8 en la repetición aislada de los que habían fallado).
+    - Los 4 E2E nuevos de F24a (19a memoria, 19b flujo o flechas, 19c leyenda ≤ 8 líneas y 19d atribución en `/mapa`, `/watermain`, `/visitas`, `/calibracion` y `/auditoria`) pasaron 3 de 3 veces seguidas.
+    - **Hallazgos al verificar, corregidos:**
+      - 19c fallaba de forma intermitente: el centro de la bbox de v9 cae en un hueco sin red, así que la prueba ahora va a un punto con red;
+      - la leyenda abría varias cadenas de reintento.
+    - Del entorno local, no del código:
+      - el sustituto local de Caddy quitaba el `Host` y no pasaba `/docs` a la API;
+      - pytest y la E2E no deben correr a la vez sobre la misma base.
+  - **`red_activa.inp`:** SHA-256 de las 5 redes igual antes y después.
+  - **Capturas** aprobadas en `docs/assets/capturas/f24a/` (antes y después, WebP, con texto alternativo).
+- **No verificado aquí (dicho explícitamente):**
+  - **60 fps del flujo con GPU real** (ver arriba);
+  - el mapa base real de CARTO: las capturas llevan fondo liso;
+  - Martin real (se usó el sustituto local con las mismas funciones `mvt_red_*`);
+  - Node 24 (aquí Node 22);
+  - `worker-ml`/PyTorch, y S3 y Azure reales.
+- **Pendiente de F24a (no se propuso o no se hizo; se suma a F24b o lo decide el usuario):**
+  - estilo de tubería por material, edad o estado cuando exista el dato;
+  - resaltado de rutas (aguas arriba y aguas abajo);
+  - transiciones de cámara más allá del encuadre (vuelo al activo desde las listas);
+  - densidad de válvulas de cierre en la red sintética a partir de z17;
+  - `/watermain` aún carga el GeoJSON completo de tuberías hasta z13 (F27b), y conviene llevarlo a teselas;
+  - las E2E de F27 (`firma`, `usuarios`) no se pueden repetir sobre la misma base.
+
+### F13 — 6-dic-2026 — `fase/F13-organizaciones-rls` — `3f4992d`
+- **Hecho (desde `a199bcc` de `fase/F27b-correcciones-verificacion`, sin otras ramas; un commit por bloque):**
+  1. **Renombre** (`92b9907`, revisión `0015_renombre_red`, reversible): `municipios` → `redes`, `municipio_id` → `red_id` y `audit_*` → `auditoria_*` en tablas, columnas, vistas, restricciones, índices, secuencias, disparadores y funciones de teselas. Cada cambio queda en `aq_renombres_f13` para deshacerlo exacto (el esquema es idéntico tras subir y bajar). Backend, workers, scripts, Grafana y frontend con los nombres nuevos (`useMunicipioActivoId` → `useRedActivaId`, `red_codigo` en reportes, balance y calidad). **Alias obsoletos durante una versión** (`api.core.compat`, cabeceras `Deprecation` y `Link`): `/api/v1/municipios/…`, `municipio_id`, `municipio_codigo`, `municipio`, `target_municipio_id` en los formularios de `/auditoria` y `MUNICIPIOS` como alias de `REDES`.
+  2. **Organizaciones y RLS** (`51ae9eb`, revisión `0016_organizaciones_rls`, ADR 0016):
+     - `organizaciones`, `redes.organizacion_id`, `usuarios_redes` (lista opcional de redes por usuario) y `organizacion_id` en las tablas con datos de la organización, completado por disparador. Todo lo existente pasa a la organización inicial (`ORGANIZACION_INICIAL_NOMBRE`).
+     - Rol `aquality_rls` sin `BYPASSRLS` y una política por tabla, también en las particionadas (la política en el padre; las particiones sin permisos para el rol). Vistas con `security_invoker`.
+     - `api.core.rls`: contexto por transacción con `set_config(..., true)`, en tres modos (organización, sistema y cerrado). **Cerrado por defecto** en la API y los workers. La API lo fija con el usuario autenticado. Celery lo lleva en las cabeceras de cada tarea, y las del beat corren en modo sistema.
+     - Login, sesión, verificación pública por QR y enlace de visita buscan en modo sistema y devuelven solo lo pedido.
+  3. **Almacén y ModelStore por organización** (`901d30e`): los objetos nuevos van bajo `org/<id>/…`. Las claves anteriores a F13 no se mueven (las filas firmadas las nombran) y son de la organización inicial. Otra organización recibe "no existe".
+  4. **D-F11-4** (`5f39850`): un nombre visible repetido en la organización (sin distinguir mayúsculas ni espacios en los extremos) responde 409 con la red que lo usa. Dos organizaciones sí pueden repetirlo. El código lleva sufijo `_2`, `_3`… si choca.
+  5. **Frontend** (`a803e43`): sin red elegida, el mapa pide `mvt_red_*?org=<id>` de la organización del usuario. `/auth/me` devuelve `organizacion_id` y `organizacion_nombre`.
+  6. **Martin, Caddy, restauración y pruebas** (`3f4992d`):
+     - Martin ya no publica `mvt_nodos`/`mvt_tuberias`. Caddy hace `forward_auth` contra `/api/v1/auth/teselas`, que solo deja pasar `red=<id>` visible u `org=<id>` propia.
+     - `humo_produccion.sh` comprueba la tesela propia y el 403 de las vistas globales, las tablas y las redes ajenas.
+     - `restore.sh` crea el rol `aquality_rls` antes de `pg_restore`: sin eso, restaurar un respaldo de F13 en un servidor nuevo fallaba con `role "aquality_rls" does not exist` (comprobado).
+  7. **Documentación:** ADR 0016 (nuevo), notas en ADR 0005 y 0015, sección 0 del ROADMAP, guía de respaldo (5.10) y guion de la demo.
+- **Fugas encontradas y cerradas por la prueba de aislamiento:**
+  - `/tareas/{id}` devolvía el resultado de Redis de una tarea de otra organización. Ahora responde `PENDING` sin datos si el registro no es visible.
+  - `POST /simulaciones` lanzaba una simulación sobre una red ajena. Ahora da 404.
+- **Desvíos del alcance escrito (decididos aquí, con su porqué):**
+  - **Código de red único en toda la plataforma**, no por organización. Es la clave técnica de rutas locales, cachés, argumentos de tareas y búsquedas del beat (que corren sin organización); repetido entre organizaciones, esas búsquedas serían ambiguas. Lo que el usuario ve y escribe, el **nombre**, es único por organización y se repite entre organizaciones. `aq_codigos_red_ocupados(prefijo)` solo devuelve códigos.
+  - **Sin vistas de compatibilidad** (pasos 1 y 4 del alcance): el renombre se hizo en una sola migración reversible, con los alias en la API. No hay código que lea los nombres viejos en la base, y el downgrade lo deshace exacto.
+  - **Clave `target_municipio_id` en el contenido firmado de los dictámenes:** se conserva para que el formato del hash no cambie y los documentos firmados verifiquen igual (comentado en `servicio.py`). Es el único `municipio` fuera de los alias.
+  - **Grafana** ve todas las organizaciones (usuario de solo lectura del operador). `auditoria_reglas` es un catálogo global. Separarlos, y el alta de organizaciones por la API, quedan para **F21**.
+- **Verificación (local):**
+  - pytest **1085 passed, 8 skipped** con el corpus (los 8: S3 y Azure reales). Después de los últimos cambios (alias de `/auditoria`, clave firmada, `restore.sh`) se repitieron `test_auditoria`, `test_f07` y rendimiento: 66 OK.
+  - **`tests/test_f13_organizaciones.py` (34) en verde.** Usa una organización B ficticia ("prueba-f13-b"): dos redes (una con el mismo nombre que una de A), un admin y un usuario limitado a una red, y alertas, escenario, reporte, tarea, proyecto con dictamen, plan de visita, comando SCADA, documento e importación.
+    - Esquema: toda tabla con `red_id`/`organizacion_id` tiene RLS, particiones sin permisos, vistas `security_invoker`, modo cerrado sin filas, sin fuga de contexto entre transacciones.
+    - **API:** barrido de todas las rutas GET con ids de B, las listas con la red de B y **todas las rutas que modifican** (huella de B igual), creación en la organización propia, límite de `usuarios_redes`.
+    - **Celery:** contexto en cabeceras, tarea con cabeceras de A no toca B, por defecto cerrado, beat en sistema y estado de tareas.
+    - **Martin:** matriz de `forward_auth` y funciones `mvt_red_*` sin mezclar organizaciones.
+    - Almacén y ModelStore cruzados, verificación pública sin datos de otra organización, alias obsoletos.
+    - **Actualización 0014 → head con un documento firmado:** documento idéntico, mismo resultado de `firma.verificar`, nombres repetidos renombrados " (2)", RLS por organización y la vuelta atrás devuelve los nombres originales.
+  - ruff, ruff format, mypy (153 archivos) y pre-commit OK. Frontend: tsc, `npm run lint`, Vitest 62/62 y `npm run build` (Node 24) OK.
+  - **E2E 26/26 sin reintentos** contra uvicorn + Celery + `next start`, con cuentas locales en variables de entorno:
+    - 21 en la corrida completa;
+    - `anadir-red` y `18a`–`18d` de `capas-mapa`, con un sustituto de Caddy + Martin en el mismo origen: un proxy local que hace el `forward_auth` contra `/api/v1/auth/teselas` y sirve las mismas funciones `mvt_red_*`. La imagen de Martin sigue bloqueada aquí. `E2E_MAPA_BASE_LOCAL=1`, cero peticiones fallidas.
+    - Con el proxy local, más lento que Caddy, el login de `capas-mapa` rellenaba el formulario antes de la hidratación. Se corrió con una espera de 3 s en una copia local del spec, sin cambiar el del repositorio.
+    - Cadena de teselas: login 200, organización propia 204/200, organización ajena 403, sin sesión 401, vista global 403.
+  - **`red_activa.inp`:** SHA-256 de las 5 redes igual antes y después.
+  - **"Hecho cuando":** `grep -ri municipio src/ frontend/aquality-web/src` solo devuelve los alias obsoletos documentados (`compat.py`, comentarios de `main.py` y `redes.py`, el alias de configuración, `esquema_legado`) y la clave firmada `target_municipio_id`. El test de aislamiento está en verde.
+  - **Documentos firmados:** en la prueba de migración y en una restauración real de un respaldo anterior a F13 en un servidor nuevo (0014 → 0016), los 42 documentos firmados quedaron idénticos (md5 del volcado igual: SHA-256, identificador visible y verificación pública), los reportes también, todo en la organización 1. La organización 1 ve 42 documentos y 77 nodos; una organización 2 vacía ve 0.
+  - **Rendimiento de `/auditoria` al reabrir** (vigilar de F0.5; cifras ruidosas, sin empeoramiento claro):
+
+    | Medida | F27b | F13 |
+    |---|---|---|
+    | Proyecto | 0,32–0,34 s | 0,31–0,45 s |
+    | Resultado | 0,60–0,61 s | 0,57–0,74 s |
+    | Auditar | ~8 s | ~9 s |
+
+- **CI (PR #11 en borrador) en verde sobre `9597700`:** backend con Valkey y con Redis, pre-commit, frontend, seguridad y **producción**: imágenes, compose, humo completo con las teselas por organización (403 para vistas globales y redes ajenas), respaldo, simulacro de restauración "verificada" con humo OK y restauración en sitio "verificada". La PR no tiene conflictos con `main`. La primera corrida (`9d2380a`) falló por dos defectos que la base local no mostraba porque sus modelos son anteriores a F13; los dos están corregidos en el commit siguiente.
+  - En una instalación nueva los modelos quedan bajo `org/<id>/modelos/`, y `ModelStore.leer` en modo sistema (sin organización: beat, `init`) solo buscaba la clave anterior a F13. Ahora usa la clave que registró la versión. Prueba nueva en `test_f13_organizaciones` (falla sin el arreglo). `revisar-almacen` agrupa por `org/<id>/<tipo>`.
+  - `humo_produccion.sh` pedía el reporte con `?red=`, cuando el parámetro es `red_codigo`.
+  - Segunda y tercera corrida:
+    - la prueba de Azure lee un modelo sin sesión: `leer` solo consulta la base si hay una;
+    - el respaldo del compose falló porque `scripts.respaldo` corre fuera de la API con el contexto **cerrado** por defecto. Sin permiso sobre `alembic_version` y sin filas, no puede leer nada. `respaldo` y `migraciones` pasan a modo sistema al arrancar (`compat_respaldo` no: corre en el host con la biblioteca estándar, y una prueba lo exige). Prueba nueva en `test_f13_organizaciones` con el contexto cerrado por defecto.
+- **No verificado aquí (dicho explícitamente):**
+  - Martin real y el compose de producción completo (imagen de ghcr.io bloqueada por el proxy). Por eso tampoco se probó `restore.sh` completo en Docker ni la actualización de una instalación F27b con Docker; la restauración se probó con `pg_restore` + migración en un PostgreSQL 18 nuevo, y el CI cubre compose, humo y simulacro.
+  - `worker-ml`/PyTorch.
+  - S3 y Azure reales.
+  - El mapa base real de CARTO.
+- **Pendiente para la verificación en el PC:** actualizar la instalación del PC (F27b → F13) y comprobar que los dictámenes firmados verifican por QR igual que antes; ver el mapa con "todas las redes" (teselas `org=`); `humo_produccion.sh` con Martin real.
+
+### F27b — 6-dic-2026 — `fase/F27b-correcciones-verificacion` — `a199bcc`
+- **Hecho (desde `319dcab` de `fase/F11-repositorio-modelos`, sin otras ramas; un commit por bloque, en el orden pedido):**
+  1. **Proyectos acoplados** (`ae61f19`, revisión `0013_auditoria_acoplada`): D-F11-6 (el acople copia válvulas de todos los tipos con estado, consigna y pérdida, bombas y retenciones; lo que no se puede acoplar es bloqueante en el informe previo), D-F11-7 (art. 71 literal: separación entre hidrantes consecutivos por la red; la cobertura de 150 m pasa al criterio técnico `HIDRANTE_COBERTURA`, solo observación), D-F11-8 (demanda existente dentro del área propuesta en el informe previo; el usuario confirma cuál reemplaza), D-F11-9 (tolerancias por área del art. 61 sobre los usuarios existentes) y D-F11-10 (nudos detrás de un elemento cerrado por diseño no se evalúan por presión). Caso sintético de corpus con las cinco variantes (`tests/corpus/sinteticos/acoplados/`) y sus veredictos; no se usaron los archivos de Altos de las Acacias ni la red de Cereté del PC. **Nueva versión del conjunto de reglas, sin aval** hasta que un ingeniero la avale (el dictamen lo dice); los documentos firmados existentes no cambian. El ejemplo limpio movió J3 (T3 274,49 m, T4 202,24 m) porque J2–J3 medía 325 m entre hidrantes.
+  2. **Usuarios, perfiles y aval** (`805029f`, revisión `0014_gestion_usuarios`): `/usuarios` (solo `admin`) crea usuarios con contraseña inicial que la persona cambia al entrar (403 con `X-Debe-Cambiar-Password` en todo lo demás), desactiva (revoca sus sesiones; no a sí mismo ni al último admin activo), reactiva y pone contraseña temporal. El admin desactiva y reactiva perfiles profesionales con motivo (un perfil desactivado no firma y su aval deja de contar). El ingeniero (o un admin) **revoca un aval** con motivo (`revocaciones_aval`, inmutable). Bitácora: autovalidaciones rechazadas y firmas y avales fallidos con su motivo, y cada acción sobre usuarios. El reporte firmado dice "reporte" en la declaración y el bloque de firma (la del dictamen no cambia: mismos SHA-256). `/firma` muestra el identificador visible.
+  3. **Despliegue, importación y rendimiento** (`b9b5da8`, `a199bcc`): G1 (`grafana12_data` en los dos compose y en la guía 5.6); atribución del mapa siempre visible (`AtribucionMapa`, también sobre la barra de `/mapa`); `/overview` sin contradicciones (calibración aprobada, "Servidor en línea · sin telemetría", contador de alarmas explicado); D-F11-1 (sectores solo de etiquetas de nudos con un mínimo de 3 nudos o 1 %; las descartadas se listan); D-F11-3 (caché de la simulación base en `ALMACEN_CACHE_DIR/cierre_base` y tiempos por etapa en el resultado); D-F11-2 (la banda de confianza tras importar se encola con `CONFIANZA_RETRASO_TRAS_IMPORTAR_S`, 300 s); workers con `--max-memory-per-child` y `--max-tasks-per-child`. BAJA: `restore.sh` con aviso de memoria y vista previa de lo que reemplaza; guía con el salto F8 → F11 y `COMPOSE_PROJECT_NAME` en `build` y `up -d`; el `init` ya no relee los volúmenes si no cambiaron (marca en el almacén, `INIT_FORZAR_MIGRACION`); `scripts.respaldo revisar-almacen`; aviso de nombre recortado a 100 caracteres y de cota 0 en todos los nudos; `/watermain` (confirmado: por debajo de la z13 las teselas solo traen troncales y una red extensa abre en z11,5) dibuja todas las tuberías desde el GeoJSON hasta la z13, y las demás pantallas avisan "solo troncales"; plan de visita con sugerencias a menos de 15 m agrupadas y sin citar dictámenes anulados ni corridas sobre otra versión del modelo.
+- **Verificación (local):** pytest **1052 passed, 8 skipped** (los 8: S3 y Azure reales, sin servidor de prueba aquí); ruff, ruff format, mypy (149 archivos) y pre-commit OK; `npm run lint` y `npm run build` OK; Vitest 62/62. **E2E** contra uvicorn + Celery + `next start` con una base nueva inicializada por el `init` y cuentas locales en variables de entorno (la del ingeniero creada por la API de usuarios, sin SQL): **21 OK** sin reintentos, incluidos los dos nuevos de `e2e/usuarios.spec.ts` (crear → cambio de contraseña inicial → desactivar → reactivar; revocar el aval → "Reglas sin aval profesional") y el de firma. Fallan solo por el entorno `anadir-red` (pide una tesela a Martin) y `18a` de `capas-mapa` (y `18b`–`18d`, en serie, no corren): Martin no se pudo levantar aquí (la imagen de ghcr.io está bloqueada por el proxy). `/watermain` se comprobó aparte con Playwright y un sustituto de Martin que llama a las mismas funciones `mvt_red_*` de la base: a z11,5 las teselas dibujan 16 tuberías y la capa nueva las 24 de la red. `init` dos veces seguidas: la segunda dice `omitido`. `red_activa.inp`: SHA-256 de las 5 redes igual antes y después.
+- **CI de GitHub (PR #10 en borrador) en verde sobre `fbf15b0`:** backend con Valkey y con Redis, pre-commit, frontend (lint, Vitest, build), seguridad y **producción** (imágenes, compose con `grafana12_data`, humo OK, respaldo, simulacro de restauración "verificada" con humo OK y restauración en sitio "verificada" con humo OK). La primera corrida (`310a991`) falló en el simulacro: `restore.sh` no levantó `almacen` porque `dc config --services | grep -qx almacen` con `pipefail` da falso cuando grep sale antes y compose recibe SIGPIPE (6 de 30 corridas aquí); corregido en `fbf15b0` (lista en una variable, también en `respaldo.sh` y `lib_respaldo.sh`).
+- **No verificado aquí (dicho explícitamente):** actualización de una instalación F11 con datos a F27b y restauración de un respaldo hecho en F11 (Docker de producción no se pudo levantar aquí: Martin bloqueado; el CI cubre compose, humo y restauración de un respaldo hecho en esta rama); `worker-ml` y pruebas de IA (PyTorch bloqueado); D-F11-3 con los tiempos del PC (aquí, con una red sintética de 5 000 nudos, 3,0 s en frío y 1,6 s la segunda vez: confirmar en el PC con `cerete_demo_v10`); el mapa base real de CARTO; los originales de Altos de las Acacias con válvulas.
+- **Pendiente para la próxima verificación en el PC:** auditar los originales con válvulas de Altos de las Acacias; avalar la versión nueva de las reglas; quitar el override de Grafana; medir de nuevo cierres e importación.
 
 ### Verificación de F27 + F11 en el PC del usuario — 5-dic-2026 — `fase/F11-repositorio-modelos` — `d6b4538`
 Windows + WSL2 (3,8 GB visibles) + Docker Desktop, con el mapa base real de CARTO, sobre la instalación existente `aquality-f12` (código de F8, Alembic `0005`). Informe completo en el PC: `~/aquality-verificacion/INFORME.md`.

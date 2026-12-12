@@ -37,6 +37,12 @@ export type OverviewData = {
     deteccion_disponible?: boolean;
     pronostico_disponible?: boolean;
     mensaje_sin_sensores?: string | null;
+    /** F24c (D-M2-11): sensores con lecturas en 7 días y si son solo de prueba (sembradas) */
+    telemetria_sensores?: number;
+    telemetria_solo_prueba?: boolean;
+    telemetria_con_prueba?: boolean;
+    horas_presion?: number;
+    horas_requeridas_deteccion?: number;
     /** null = sin telemetría (no "0 anomalías") */
     stumpy_anomalias_7d: number | null;
     stumpy_breakdown: { critical: number; warning: number; info: number } | null;
@@ -113,18 +119,18 @@ const defaultMockData: OverviewData = {
   },
 };
 
-export function useOverviewDashboard(municipioId: number | null) {
+export function useOverviewDashboard(redId: number | null) {
   return useQuery<OverviewData>({
-    queryKey: ["overview-dashboard", municipioId],
+    queryKey: ["overview-dashboard", redId],
     queryFn: async () => {
       // Modo demo: datos simulados, sin llamar al backend
-      if (DEMO_MODE) return getDemoOverview(municipioId);
+      if (DEMO_MODE) return getDemoOverview(redId);
 
       // Si la API falla, la consulta queda en error y el dashboard muestra
       // "No se pudo cargar el estado de la red" (antes devolvía ceros como si
       // la red estuviera vacía, ocultando la caída del backend).
       const { data } = await apiClient.get<OverviewData>("/overview/dashboard", {
-        params: { municipio_id: municipioId || 1 }
+        params: { red_id: redId || 1 }
       });
 
       // Compatibilidad de esquema: campos ausentes quedan en su estado vacío
@@ -139,5 +145,28 @@ export function useOverviewDashboard(municipioId: number | null) {
     },
     staleTime: 60000,
     refetchInterval: 120000, // 2 mins
+  });
+}
+
+/** Series horarias de la última simulación (GET /overview/series). Es el modelo, no una medición. */
+export type SeriesSimulacion = {
+  origen: "simulacion";
+  sin_datos: boolean;
+  horas: string[];
+  demanda_lps: (number | null)[];
+  presion_min_mca: (number | null)[];
+  presion_media_mca: (number | null)[];
+};
+
+export function useSeriesSimulacion(redId: number | null) {
+  return useQuery<SeriesSimulacion>({
+    queryKey: ["overview-series", redId],
+    enabled: !DEMO_MODE && redId != null,
+    queryFn: async () => {
+      const { data } = await apiClient.get<SeriesSimulacion>("/overview/series", { params: { red_id: redId } });
+      return data;
+    },
+    staleTime: 60000,
+    refetchInterval: 300000,
   });
 }

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/api/client";
 import AqualityLogo from "@/components/brand/AqualityLogo";
@@ -48,14 +48,24 @@ function mensajeBloqueo(retryAfter: unknown): string {
   );
 }
 
+const suscribirNada = () => () => {};
+
 export default function LoginPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-  const [username, setUsername] = useState("admin");
+  // F24c (D-M2-4): vacío; antes traía "admin" escrito (pista para fuerza bruta y "admin<usuario>")
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  // F24c (D-M2-3): true solo en el cliente ya hidratado. Las pruebas E2E esperan
+  // `form[data-hidratado="true"]` antes de escribir: lo escrito antes de hidratar se perdía.
+  const hidratado = useSyncExternalStore(
+    suscribirNada,
+    () => true,
+    () => false
+  );
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,7 +148,7 @@ export default function LoginPage() {
 
       {/* ── FORMULARIO ── */}
       <section className="flex flex-1 items-center justify-center border-t border-line bg-surface-card px-6 py-11 lg:border-t-0 lg:border-l">
-        <form onSubmit={handleLogin} noValidate className="flex w-full max-w-[400px] flex-col gap-5">
+        <form onSubmit={handleLogin} noValidate data-hidratado={hidratado ? "true" : "false"} className="flex w-full max-w-[400px] flex-col gap-5">
           <div>
             <h2 className="text-3xl font-bold tracking-[-0.01em]">Iniciar sesión</h2>
             <p className="mt-1.5 text-fg-muted">Ingresa con la cuenta de tu empresa de acueducto.</p>
@@ -160,28 +170,31 @@ export default function LoginPage() {
           </div>
 
           <div className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between">
-              <label htmlFor="login-contrasena" className="font-semibold">Contraseña</label>
+            <label htmlFor="login-contrasena" className="font-semibold">Contraseña</label>
+            {/* F24d (D-M2b-7): "Mostrar" va después del campo en el DOM y en pantalla (dentro del
+                campo, a la derecha), así el orden de foco es usuario → contraseña → Mostrar → Ingresar. */}
+            <div className="relative">
+              <input
+                id="login-contrasena"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Tu contraseña"
+                disabled={loading || success}
+                aria-invalid={error ? true : undefined}
+                className={`${fieldClass} pr-24`}
+              />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-pressed={showPassword}
-                className="rounded-sm text-[15px] text-steel hover:underline"
+                aria-controls="login-contrasena"
+                className="absolute right-1 top-1/2 h-11 -translate-y-1/2 rounded-sm px-3 text-[15px] text-steel hover:underline focus-visible:outline-2 focus-visible:outline-steel"
               >
                 {showPassword ? "Ocultar" : "Mostrar"}
               </button>
             </div>
-            <input
-              id="login-contrasena"
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Tu contraseña"
-              disabled={loading || success}
-              aria-invalid={error ? true : undefined}
-              className={fieldClass}
-            />
           </div>
 
           {error && (

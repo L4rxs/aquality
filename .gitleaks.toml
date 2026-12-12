@@ -1,0 +1,17 @@
+# Aquality — configuración del escáner de secretos gitleaks (F24c).
+# La misma versión fijada en pre-commit (.pre-commit-config.yaml) y en CI (job "Security Scanning").
+# Reglas: las de gitleaks por defecto. Falsos positivos conocidos: aquí (patrones públicos) y en
+# .gitleaksignore (huellas de líneas concretas). Un secreto de verdad nunca se silencia aquí:
+# se retira del repositorio y se revoca.
+title = "Aquality"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Salidas locales de compilación y dependencias (no están en el repositorio)"
+paths = ['''(^|/)\.next/''', '''(^|/)node_modules/''', '''(^|/)test-results/''', '''(^|/)playwright-report/''']
+
+[[allowlists]]
+description = "Clave de ejemplo del RFC 6455 para el apretón de manos de WebSocket (pública, no es un secreto)"
+regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''']

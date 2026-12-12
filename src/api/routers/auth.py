@@ -44,6 +44,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
+from api.core import rls
 from api.core.errores import ErrorDeDominio
 from api.core.problemas import problema
 from api.core.security import (
@@ -57,6 +58,7 @@ from api.core.security import (
 from api.deps import get_db
 from api.schemas.autenticacion import ChangePasswordRequest, DesbloqueoRequest, TokenResponse, UserResponse
 from api.services import autenticacion as svc
+from api.services import teselas
 from core.config import settings
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
@@ -131,7 +133,9 @@ def login(
 
     Body (application/x-www-form-urlencoded): username=...&password=...
     """
-    usuario, tokens = svc.iniciar_sesion(db, request, form_data.username, form_data.password)
+    # F13: el login ocurre antes de conocer la organización (modo sistema; solo lee ese usuario)
+    with rls.contexto(rls.SISTEMA):
+        usuario, tokens = svc.iniciar_sesion(db, request, form_data.username, form_data.password)
     _fijar_cookies(response, tokens)
     return TokenResponse(
         access_token=tokens["access_token"],
@@ -143,6 +147,7 @@ def login(
             "email": usuario.get("email"),
             "rol_id": usuario["rol_id"],
             "rol_nombre": usuario.get("rol_nombre", "desconocido"),
+            "debe_cambiar_password": bool(usuario.get("debe_cambiar_password")),
         },
     )
 
@@ -164,7 +169,8 @@ def renovar_sesion(
     así que la cookie inválida seguía viajando en cada intento.
     """
     try:
-        tokens = svc.renovar(db, request, request.cookies.get(COOKIE_REFRESH))
+        with rls.contexto(rls.SISTEMA):  # F13: la cookie de refresh dice quién es
+            tokens = svc.renovar(db, request, request.cookies.get(COOKIE_REFRESH))
     except ErrorDeDominio as exc:
         error = problema(request, exc.status, exc.detalle, headers=exc.headers, **exc.extra)
         _borrar_cookies(error)
@@ -182,7 +188,8 @@ def cerrar_sesion(request: Request, response: Response) -> Response:
     Identifica la sesión por el token de acceso o, si ya venció, por el
     refresh. 401 si no hay ninguna sesión que cerrar.
     """
-    svc.cerrar_sesion(request, token_de_request(request), request.cookies.get(COOKIE_REFRESH))
+    with rls.contexto(rls.SISTEMA):
+        svc.cerrar_sesion(request, token_de_request(request), request.cookies.get(COOKIE_REFRESH))
     _borrar_cookies(response)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
@@ -196,6 +203,24 @@ def verificar_sesion(current_user: dict = Depends(require_role(TODOS_LOS_ROLES))
     Lo usa Caddy (`forward_auth`) antes de entregar cada tesela de Martin en
     `/tiles`: sin sesión no hay teselas de la red.
     """
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/teselas", status_code=status.HTTP_204_NO_CONTENT)
+def autorizar_teselas(
+    request: Request,
+    current_user: dict[str, Any] = Depends(require_role(TODOS_LOS_ROLES)),
+    db: Session = Depends(get_db),
+) -> Response:
+    """
+    204 si la tesela pedida es de una red visible para el usuario; 401/403 si no (F13).
+
+    Caddy la llama (``forward_auth``) antes de pasar a Martin cada petición de
+    ``/tiles``; Martin no puede fijar la organización por petición, así que el
+    aislamiento entre organizaciones de las teselas se decide aquí, con la URI
+    original que Caddy envía en ``X-Forwarded-Uri``.
+    """
+    teselas.autorizar(db, current_user, request.headers.get("X-Forwarded-Uri", ""))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

@@ -32,6 +32,7 @@ export default function WatermainPage() {
         selectedPipeId={selectedPipeId}
         onPipeChange={setSelectedPipeId}
         fase={analisis.fase}
+        progreso={analisis.progreso}
         error={analisis.error}
         onReintentar={analisis.reintentar}
         resultado={analisis.resultado}
@@ -44,6 +45,7 @@ export default function WatermainPage() {
         selectedPipeId={selectedPipeId}
         resultado={analisis.resultado}
         tuberiasGeoJSON={analisis.tuberiasGeoJSON}
+        redId={redId}
       />
     </>
   );

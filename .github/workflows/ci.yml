@@ -13,6 +13,12 @@ on:
   push:
     branches: [main]
 
+# F24c: una sola ejecución viva por rama (o PR). Un push nuevo cancela la anterior, que
+# ya no sirve y gastaba minutos. Los jobs no cambian.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # ── BACKEND TESTS ──────────────────────────────────────────
   backend-tests:
@@ -264,6 +270,165 @@ jobs:
           fi
 
   # ── PRODUCCIÓN: IMÁGENES REALES + COMPOSE + HUMO (F1) ──────
+  # ── E2E: PLAYWRIGHT CONTRA EL BACKEND REAL, AXE AA Y REGRESIÓN VISUAL (F24b) ──
+  # Toda la suite de e2e/ contra API, Celery, Martin y el frontend de producción
+  # (next build + start) sobre una base nueva inicializada como en producción
+  # (redes de demostración importadas y simuladas). Incluye axe-core sin
+  # violaciones WCAG 2.2 AA en todas las pantallas y la regresión visual
+  # (toHaveScreenshot). La suite se corre DOS veces seguidas sobre la misma base:
+  # las E2E deben poder repetirse sin limpiar nada (F24b).
+  e2e:
+    name: E2E (Playwright, axe AA y regresión visual)
+    # Fijo: Playwright 1.60 no tiene Chromium para ubuntu-latest (26.04) y las capturas
+    # de referencia de la regresión visual dependen del sistema y sus fuentes.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_DB: aquality_e2e
+          POSTGRES_USER: testuser
+          POSTGRES_PASSWORD: testpass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: valkey/valkey:9.0.8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_e2e
+      REDIS_URL: redis://localhost:6379/0
+      PYTHONPATH: src:.
+      INP_DIR: ${{ github.workspace }}/epanet/modelos
+      APP_ENV: development
+      E2E_API_URL: http://localhost:8000
+      E2E_MAPA_BASE_LOCAL: "1"
+      MARTIN_IMAGE: ghcr.io/maplibre/martin:1.16.1@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca
+      PW_IMAGEN: mcr.microsoft.com/playwright:v1.60.0-noble@sha256:9bd26ad900bb5e0f4dee75839e957a89ae89c2b7ab1e76050e559790e946b948
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.lock
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/aquality-web/package-lock.json
+
+      # Secretos aleatorios de esta ejecución (nunca en el repositorio)
+      - name: Secretos de prueba
+        run: |
+          secreto=$(openssl rand -hex 32); clave="E2e-$(openssl rand -hex 12)"
+          inicial="E2e-$(openssl rand -hex 12)"; clave_ing="E2e-$(openssl rand -hex 12)"
+          echo "::add-mask::$secreto"; echo "::add-mask::$clave"
+          echo "::add-mask::$inicial"; echo "::add-mask::$clave_ing"
+          {
+            echo "SECRET_KEY=$secreto"
+            echo "ADMIN_INICIAL_USUARIO=admin_e2e"; echo "ADMIN_INICIAL_PASSWORD=$clave"
+            echo "E2E_ADMIN_USER=admin_e2e"; echo "E2E_ADMIN_PASSWORD=$clave"
+            # Las E2E de flujos usan una cuenta con rol ingeniero (p. ej. /docs debe dar 403)
+            echo "E2E_USER=ing_e2e"; echo "E2E_PASSWORD=$clave_ing"; echo "E2E_ING_INICIAL=$inicial"
+          } >> "$GITHUB_ENV"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --require-hashes --no-deps -r requirements-dev.lock \
+            --extra-index-url https://download.pytorch.org/whl/cpu
+
+      - name: Inicializar la plataforma (esquema, admin inicial, redes importadas y simuladas)
+        run: python -m scripts.inicializar_plataforma
+
+      # Telemetría de PRUEBA (muestras = -1) en Cereté, para el módulo de
+      # Telemetría y la regresión visual. Nunca en producción.
+      - name: Sembrar la telemetría de prueba
+        run: |
+          red=$(python -c "import os, sqlalchemy as s; print(s.create_engine(os.environ['DATABASE_URL']).connect().execute(s.text(\"SELECT id FROM redes WHERE codigo = 'cerete'\")).scalar() or '')")
+          test -n "$red"
+          python -m scripts.sembrar_telemetria_prueba --red "$red"
+
+      - name: Martin (teselas), API y worker Celery
+        run: |
+          docker run -d --name martin --network host -e DATABASE_URL \
+            -v "$PWD/martin/config.yaml:/etc/martin/config.yaml:ro" \
+            "$MARTIN_IMAGE" --config /etc/martin/config.yaml --listen-addresses 0.0.0.0:3001
+          nohup uvicorn api.main:app --port 8000 > api-e2e.log 2>&1 &
+          nohup celery -A core.celery_app worker \
+            --queues=celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria \
+            --concurrency=2 --loglevel=warning > celery-e2e.log 2>&1 &
+          for i in $(seq 60); do curl -fsS localhost:8000/health >/dev/null && curl -fsS localhost:3001/catalog >/dev/null && break; sleep 2; done
+          curl -fsS localhost:8000/health >/dev/null && curl -fsS localhost:3001/catalog | head -c 300
+
+      - name: Frontend de producción (next build + start)
+        working-directory: frontend/aquality-web
+        run: |
+          npm ci
+          npm run build
+          nohup npx next start -p 3002 > ../../next-e2e.log 2>&1 &
+          for i in $(seq 60); do curl -fsS localhost:3002/login >/dev/null && break; sleep 2; done
+
+      # Cuenta ingeniero ficticia: la crea el admin por la API y ella cambia su clave inicial
+      - name: Cuenta ingeniero de prueba
+        run: |
+          api=http://localhost:8000/api/v1
+          curl -fsS -c admin.jar -o /dev/null -d "username=$E2E_ADMIN_USER" --data-urlencode "password=$E2E_ADMIN_PASSWORD" "$api/auth/login"
+          jq -n --arg p "$E2E_ING_INICIAL" '{username:"ing_e2e", email:"ing_e2e@prueba.invalid", nombre_completo:"Ingeniera Ficticia CI", rol:"ingeniero", password:$p}' \
+            | curl -fsS -b admin.jar -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$api/usuarios"
+          curl -fsS -c ing.jar -o /dev/null -d "username=ing_e2e" --data-urlencode "password=$E2E_ING_INICIAL" "$api/auth/login"
+          jq -n --arg a "$E2E_ING_INICIAL" --arg n "$E2E_PASSWORD" '{current_password:$a, new_password:$n}' \
+            | curl -fsS -b ing.jar -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$api/auth/cambiar-password"
+          rm -f admin.jar ing.jar
+
+      # Contenedor oficial de Playwright con la versión del proyecto (fijado por digest): el
+      # mismo con el que se generan las capturas de referencia (e2e/contenedor.sh).
+      - name: Contenedor de Playwright
+        run: docker pull "$PW_IMAGEN"
+
+      - name: E2E · primera corrida
+        working-directory: frontend/aquality-web
+        run: e2e/contenedor.sh --trace off --retries 0 --output test-results/corrida-1
+
+      - name: E2E · segunda corrida seguida sobre la misma base
+        working-directory: frontend/aquality-web
+        run: e2e/contenedor.sh --trace off --retries 0 --output test-results/corrida-2
+
+      # Con una diferencia visual, las capturas reales y el diff quedan aquí para revisar
+      # (y, si el cambio es intencional, para actualizar las referencias).
+      - name: Resultados de Playwright
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-resultados
+          path: |
+            frontend/aquality-web/test-results
+            frontend/aquality-web/playwright-report
+            api-e2e.log
+            celery-e2e.log
+            next-e2e.log
+          retention-days: 7
+
   docker-validation:
     name: Producción (imágenes, compose y humo)
     runs-on: ubuntu-latest
@@ -392,12 +557,32 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      
-      - name: Run gitleaks (secret scanning)
-        uses: gitleaks/gitleaks-action@v2
+        with:
+          fetch-depth: 0
+
+      # F24c: gitleaks con la misma versión que pre-commit, verificada por su suma SHA-256.
+      # Configuración en .gitleaks.toml y falsos positivos conocidos en .gitleaksignore.
+      # Revisa el árbol actual y los commits nuevos de la PR (o del push); un hallazgo detiene el CI.
+      - name: Escáner de secretos (gitleaks 8.30.1)
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        continue-on-error: true
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          BASE_REF: ${{ github.base_ref }}
+          ANTES: ${{ github.event.before }}
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" dir . --redact --no-banner
+          if [[ -n "$BASE_REF" ]]; then
+            rango="origin/${BASE_REF}..HEAD"
+          elif [[ -n "$ANTES" && ! "$ANTES" =~ ^0+$ ]]; then
+            rango="${ANTES}..HEAD"
+          else
+            rango="HEAD~1..HEAD"
+          fi
+          "$RUNNER_TEMP/gitleaks" git . --redact --no-banner --log-opts="$rango"
       
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@master
@@ -419,7 +604,7 @@ jobs:
   ci-summary:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [backend-tests, pre-commit, frontend-tests, docker-validation, security-scan]
+    needs: [backend-tests, pre-commit, frontend-tests, e2e, docker-validation, security-scan]
     if: always()
     
     steps:
@@ -428,13 +613,16 @@ jobs:
           echo "Backend Tests: ${{ needs.backend-tests.result }}"
           echo "Pre-commit: ${{ needs.pre-commit.result }}"
           echo "Frontend Tests: ${{ needs.frontend-tests.result }}"
+          echo "E2E: ${{ needs.e2e.result }}"
           echo "Docker Validation: ${{ needs.docker-validation.result }}"
           echo "Security Scan: ${{ needs.security-scan.result }}"
           
           if [[ "${{ needs.backend-tests.result }}" == "failure" ]] || \
              [[ "${{ needs.pre-commit.result }}" == "failure" ]] || \
              [[ "${{ needs.frontend-tests.result }}" == "failure" ]] || \
-             [[ "${{ needs.docker-validation.result }}" == "failure" ]]; then
+             [[ "${{ needs.e2e.result }}" == "failure" ]] || \
+             [[ "${{ needs.docker-validation.result }}" == "failure" ]] || \
+             [[ "${{ needs.security-scan.result }}" == "failure" ]]; then
             echo "❌ CI failed: blocking jobs did not pass"
             exit 1
           fi

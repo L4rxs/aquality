@@ -10,8 +10,8 @@ población de diseño de 2 900 hab (≈ 5 L/s medios a 150 L/hab·día):
   - todos los tramos ≥ 75 mm y con 0,5–3,0 m/s en la hora de máximo consumo;
   - presión estática ≤ 50 mca y dinámica ≥ 10 mca (Art. 61, ≤ 12 500 hab);
   - 5 L/s de incendio en el nudo más desfavorable con ≥ 10 mca residuales;
-  - hidrantes ([TAGS] NODE Jn HIDRANTE) en los cinco nudos: ninguno queda a más
-    de 150 m por la red de un hidrante (HIDRANTE_DIST_MAX de 300 m, paso 0 de F26).
+  - hidrantes ([TAGS] NODE Jn HIDRANTE) en los cinco nudos, a menos de 300 m entre
+    sí por la red (art. 71, separación entre hidrantes; F27b).
 
 La variante "rechazado" reduce el tramo final T4 a 50 mm (falla controlada).
 """
@@ -44,11 +44,13 @@ def red_demo(diam_t4_mm: int = 75, nombre: str = "Urbanizacion El Prado - etapa 
         "R1": (x0, y0),
         "J1": (x0 + 300, y0),
         "J2": (x0 + 500, y0),
-        "J3": (x0 + 700, y0 + 200),
+        "J3": (x0 + 680, y0 + 170),
         "J4": (x0 + 880, y0 + 200),
         "J5": (x0 + 300, y0 - 250),
     }
-    vert_t3 = [(x0 + 600, y0 + 10), (x0 + 680, y0 + 90)]
+    # F27b: el tramo curvo J2→J3 mide ~275 m; antes medía 325 m y, con el art. 71 leído como
+    # separación entre hidrantes (≤ 300 m), el ejemplo limpio habría incumplido
+    vert_t3 = [(x0 + 580, y0 + 10), (x0 + 650, y0 + 80)]
 
     def d(a, b):
         return math.hypot(a[0] - b[0], a[1] - b[1])
