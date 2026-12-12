@@ -113,7 +113,8 @@ x-salud-worker: &salud-worker
   interval: 60s
   timeout: 20s
   retries: 3
-  start_period: 30s
+  # F24c (D-M2-2): margen de arranque (precalentamiento de WNTR y EPANET, D-M2-7)
+  start_period: 120s
 
 x-logs: &logs
   driver: json-file
@@ -261,7 +262,8 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      # F24c (D-M2-2): 3 min 20 s de arranque medidos en el PC de 8 GB
+      start_period: 180s
     deploy:
       resources:
         limits: { memory: 2G, cpus: "2.0" }
