@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from api.core.errores import ErrorDeDominio
 from api.schemas.auditoria import ReglaIn
 from api.services import firma
+from api.services.normativo import ServicioNormativo
 
 CAMPOS_RUN_PUBLICO = (
     "id",
@@ -300,17 +301,8 @@ def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int, r
     for v in (body.valor_min, body.valor_max):
         if v is not None and v < 0:
             raise ErrorDeDominio(422, "Los umbrales no pueden ser negativos")
-    actual = (
-        db.execute(
-            text(
-                "SELECT tipo_fuente, valor_min, valor_max, estado_confirmacion, activo, articulo "
-                "FROM auditoria_reglas WHERE codigo = :c"
-            ),
-            {"c": codigo},
-        )
-        .mappings()
-        .first()
-    )
+    # Un solo lector de la tabla (F5): el servicio normativo; reglas() incluye las inactivas
+    actual = ServicioNormativo(db).reglas().get(codigo)
     if not actual:
         raise ErrorDeDominio(404, "Regla no encontrada")
     # F24c (D-M2-5, punto 5): los requisitos normativos (p. ej. 15/12/10 mca del art. 61) no los cambia
