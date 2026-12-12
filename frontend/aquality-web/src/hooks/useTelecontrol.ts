@@ -305,6 +305,25 @@ export function useTelecontrol(redId: number | null, redCodigo: string | null) {
     }
   }, [comandoActivo, limpiar, queryClient]);
 
+  // ─── 6b. F24c (D-M2-10): cancelar desde la lista una orden que no terminó ───
+  // (p. ej. "SIMULANDO" sin worker). Pide confirmación; queda rechazada y auditada.
+  const cancelarComando = useCallback(
+    async (id: number, dispositivo: string) => {
+      if (!window.confirm(`¿Cancelar la orden de ${dispositivo}?\n\nQuedará rechazada en el registro y no se ejecutará.`)) return;
+      try {
+        await apiClient.post(`/scada/control/comandos/${id}/rechazar`, {
+          motivo: "Cancelada por el operador desde la lista de comandos",
+        });
+        toast.info("Orden cancelada y registrada como rechazada.");
+      } catch (err) {
+        fallar(err, "No se pudo cancelar la orden");
+      } finally {
+        queryClient.invalidateQueries({ queryKey: ["telecontrol-comandos"] });
+      }
+    },
+    [queryClient, fallar]
+  );
+
   // ─── 7. Revertir último ejecutado = nuevo comando inverso con simulación ───
   const revertirUltimo = useCallback(() => {
     const ultimo = (comandosQuery.data ?? []).find((c) => c.estado === "ejecutado");
@@ -344,5 +363,6 @@ export function useTelecontrol(redId: number | null, redCodigo: string | null) {
     aplicarCambio,
     revertirUltimo,
     cancelarOperacion,
+    cancelarComando,
   };
 }

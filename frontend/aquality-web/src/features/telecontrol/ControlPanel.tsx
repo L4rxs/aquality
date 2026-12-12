@@ -33,6 +33,7 @@ export default function ControlPanel() {
     dispositivos,
     isLoadingDispositivos,
     historial,
+    cancelarComando,
     impacto,
     errorMensaje,
     errorCarga,
@@ -176,6 +177,18 @@ export default function ControlPanel() {
                       <span className="text-xs text-fg-subtle">
                         {ETIQUETA_COMANDO[entry.estadoComando] ?? entry.estadoComando.toUpperCase()}
                       </span>
+
+                      {/* F24c (D-M2-10): una orden sin terminar se puede cancelar desde aquí */}
+                      {(entry.estadoComando === "pendiente_simulacion" || entry.estadoComando === "simulacion_exitosa") && (
+                        <button
+                          type="button"
+                          onClick={() => cancelarComando(entry.comandoId, entry.dispositivoId)}
+                          aria-label={`Cancelar la orden de ${entry.dispositivoId}`}
+                          className="ml-1 min-h-6 rounded border border-line-strong px-1.5 text-xs font-bold text-fg-muted hover:bg-surface-raised hover:text-fg"
+                        >
+                          Cancelar
+                        </button>
+                      )}
 
                       {/* Delta de presión (mca, simulación previa real) */}
                       {entry.deltaPMax != null && entry.deltaPMax < 0 && (

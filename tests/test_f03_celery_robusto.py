@@ -462,7 +462,13 @@ class TestLimpieza:
         try:
             ahora = db.execute(text("SELECT NOW()")).scalar()
             conteo = limpiar(ahora=ahora + timedelta(days=365), ambito={"tareas_async": [tid]})
-            assert conteo == {"tareas_async": 1, "auditoria_corridas": 0, "calibraciones": 0, "escenarios": 0}
+            assert conteo == {
+                "tareas_async": 1,
+                "auditoria_corridas": 0,
+                "calibraciones": 0,
+                "escenarios": 0,
+                "comandos_scada": 0,
+            }
             assert _fila(db, tid)["estado"] == "FAILED"
             assert _estados_ajenos(db, filas_ajenas) == ("IN_PROGRESS", "ejecutando", "auditando", "ejecutando")
         finally:

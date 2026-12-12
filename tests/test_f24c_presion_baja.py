@@ -54,3 +54,38 @@ def test_la_migracion_corrige_las_alertas_vigentes(db):
         assert sev == {True: "warning", False: "warning"}
     finally:
         db.rollback()
+
+
+def test_orden_de_telecontrol_sin_simulacion_vence_y_se_rechaza(db):
+    """D-M2-10: una orden en "SIMULANDO" sin worker no queda así para siempre."""
+    from datetime import timedelta
+
+    from api.tasks.mantenimiento_tasks import TAREA_SIMULAR_ORDEN, limpiar
+    from core.celery_app import limite_tarea
+
+    uid = db.execute(text("SELECT id FROM usuarios ORDER BY id LIMIT 1")).scalar()
+    cid, creado = db.execute(
+        text("""
+        INSERT INTO comandos_scada (valvula_id, estado_solicitado, estado, usuario_id, red_id, creado_en)
+        VALUES ('VALVULA_F24C', 'closed', 'pendiente_simulacion', :u, 1, NOW()) RETURNING id, creado_en
+    """),
+        {"u": uid},
+    ).one()
+    db.commit()
+    doble = 2 * limite_tarea(TAREA_SIMULAR_ORDEN)
+    try:
+        assert (
+            limpiar(ahora=creado + timedelta(seconds=doble - 5), ambito={"comandos_scada": [cid]})["comandos_scada"]
+            == 0
+        )
+        assert (
+            limpiar(ahora=creado + timedelta(seconds=doble + 5), ambito={"comandos_scada": [cid]})["comandos_scada"]
+            == 1
+        )
+        estado, motivo = db.execute(
+            text("SELECT estado, motivo_rechazo FROM comandos_scada WHERE id = :i"), {"i": cid}
+        ).one()
+        assert estado == "rechazado" and "No se ejecutó" in motivo
+    finally:
+        db.execute(text("DELETE FROM comandos_scada WHERE id = :i"), {"i": cid})
+        db.commit()
