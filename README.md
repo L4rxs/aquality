@@ -50,52 +50,51 @@
 
 ## Capturas
 
-Plataforma funcionando con una **red de demostración** (sintética, construida con
-información pública; no son datos de un operador). La telemetría de las capturas de
-Telemetría y del centro de operaciones es **de prueba** (`scripts/sembrar_telemetria_prueba`),
-rotulada así en la base; nunca se muestra una serie simulada como medición.
+Plataforma funcionando con una **red de demostración** de Cereté (Córdoba): sintética,
+construida con información pública (SSPD, DANE, OSM); no son datos de un operador. La
+telemetría de las capturas es **de prueba** (`scripts/sembrar_telemetria_prueba`), rotulada
+así en la base; nunca se muestra una serie simulada como medición. Tema oscuro, mapa base
+de CARTO con datos de OpenStreetMap.
 
 <p align="center">
-  <img src="docs/assets/capturas/f24b/01-centro-operaciones.webp" alt="Centro de operaciones con alarmas, presión de la red y confianza del modelo" width="100%"><br>
-  <sub><b>Centro de operaciones:</b> lo que necesita atención, con su forma (■ alarma, ▲ advertencia) y no solo su color.</sub>
+  <img src="docs/assets/capturas/01-mapa.webp" alt="Mapa de la red de demostración de Cereté con miles de nodos marcados con un cuadrado rojo de alarma por presión bajo 15 m.c.a., panel de alarmas a la izquierda, leyenda y línea de tiempo de la simulación de 24 horas" width="100%"><br>
+  <sub><b>Mapa:</b> la presión de cada nodo frente a la norma (Res. 0330, art. 61), con su forma (■ alarma, ▲ advertencia) y no solo su color, la leyenda automática y la línea de tiempo de la simulación.
+  La red de demostración reproduce las presiones bajas que reporta la SSPD para el sistema (8–10 m.c.a.): por eso tantas alarmas, 4.096 de 4.975 nodos bajo el mínimo de 15 m.c.a.</sub>
 </p>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/capturas/f24b/07-lanzador.webp" alt="Lanzador de módulos abierto con los módulos agrupados por tarea"><br><sub><b>Lanzador de módulos (Ctrl+K):</b> todos los módulos agrupados por tarea, con teclado completo.</sub></td>
-    <td width="50%"><img src="docs/assets/capturas/f24b/02-telemetria.webp" alt="Módulo de telemetría con tarjetas por sensor y su banda normal"><br><sub><b>Telemetría:</b> cada sensor con su serie y su banda; sin lecturas dice «Sin datos de sensores».</sub></td>
+    <td width="50%"><img src="docs/assets/capturas/06-lanzador-mapa.webp" alt="Lanzador de módulos abierto sobre el mapa, con los módulos agrupados en Operación, Campo, Modelo, Gestión y Administración"><br><sub><b>Lanzador de módulos (Ctrl+K):</b> todos los módulos agrupados por tarea, sin salir del mapa.
+    Se maneja entero con el teclado (flechas, Inicio/Fin, Esc) y respeta el movimiento reducido del sistema.</sub></td>
+    <td width="50%"><img src="docs/assets/capturas/02-anadir-red.webp" alt="Informe previo al añadir una red EPANET: archivo, elementos, diagnóstico topológico, lo que se respeta y lo que no, y el sistema de coordenadas detectado"><br><sub><b>Añadir red:</b> cualquier modelo EPANET <code>.inp</code> pasa por un informe previo antes de confirmar: unidades, elementos, sistema de coordenadas, topología y una simulación de prueba.
+    Dice qué respeta del modelo y qué no usa; nada se carga sin que una persona lo confirme.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/assets/capturas/f24b/03-balance.webp" alt="Balance hídrico con IANC"><br><sub><b>Balance:</b> IANC frente a la banda de la SSPD; sin macromedición dice que es una estimación desde la simulación.</sub></td>
-    <td width="50%"><img src="docs/assets/capturas/f24b/04-calidad.webp" alt="Calidad del agua por punto de muestreo"><br><sub><b>Calidad:</b> cloro residual y edad del agua por nudo según la simulación de calidad del modelo (no son muestras de laboratorio).</sub></td>
+    <td width="50%"><img src="docs/assets/capturas/03-cierre.webp" alt="Análisis del cierre de una tubería: válvulas reales que la aíslan, zona de cierre en el mapa y nodos sin servicio"><br><sub><b>Cierres:</b> encuentra las válvulas reales que aíslan una tubería y simula el cierre sobre los 4.981 nodos de la red, en segundos.
+    Muestra los nodos sin servicio, los que quedan bajo el mínimo y la zona afectada, y prepara el borrador de la orden de trabajo.</sub></td>
+    <td width="50%"><img src="docs/assets/capturas/04-auditoria.webp" alt="Auditoría de un proyecto acoplado a la red existente con veredicto Con observaciones y la sección Impacto sobre usuarios existentes"><br><sub><b>Auditoría normativa:</b> un proyecto nuevo, acoplado a la red existente, se evalúa contra la Res. 0330 citando el artículo de cada hallazgo.
+    El impacto sobre los usuarios existentes compara la presión sin y con el proyecto (ADR 0017); el dictamen lo firma un ingeniero con matrícula.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/assets/capturas/f24b/05-reportes.webp" alt="Reportes regulatorios firmados"><br><sub><b>Reportes:</b> PDF semanal firmado e inmutable, con su huella SHA-256.</sub></td>
-    <td width="50%"><img src="docs/assets/capturas/f24b/06-firma.webp" alt="Firma profesional del ingeniero"><br><sub><b>Firma profesional:</b> matrícula COPNIA validada, firma de dictámenes y aval de reglas.</sub></td>
+    <td width="50%"><img src="docs/assets/capturas/05-telemetria.webp" alt="Módulo de telemetría con seis tarjetas de sensores de presión, caudal y cloro residual, cada una con su serie de 24 horas y su banda normal"><br><sub><b>Telemetría:</b> cada sensor con su serie de 24 horas, su tendencia y su banda normal; lo que sale de la banda o pierde conexión se dice con texto.
+    Una red sin lecturas dice «Sin datos de sensores» y no dibuja series simuladas.</sub></td>
+    <td width="50%"><img src="docs/assets/capturas/07-visitas.webp" alt="Plan de visita de campo con los puntos a medir, la presión esperada con su banda y por qué se mide cada uno"><br><sub><b>Visitas de campo:</b> la oficina elige qué medir y por qué (incertidumbre del modelo, alertas, auditorías), con la presión esperada a la hora de la visita.
+    La cuadrilla sale con una hoja PDF con QR y un enlace de solo lectura; las lecturas vuelven a subir la confianza del modelo.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/capturas/08-calibracion.webp" alt="Calibración del modelo con la carga del CSV de facturación y el historial de versiones del modelo activo"><br><sub><b>Calibración:</b> con la facturación del último periodo se genera un modelo candidato aparte; el modelo activo no cambia.
+    Solo una aprobación explícita lo promueve, y cada versión queda en un historial inmutable con su huella.</sub></td>
+    <td width="50%"><img src="docs/assets/capturas/f24b/01-centro-operaciones.webp" alt="Centro de operaciones con alarmas, presión de la red y confianza del modelo"><br><sub><b>Centro de operaciones:</b> lo que necesita atención ahora, con su forma (■ alarma, ▲ advertencia), la presión de la red y la confianza del modelo.
+    Es el punto de partida del operador de turno.</sub></td>
   </tr>
 </table>
 
-Las capturas con mapa que siguen son de F13 y del mapa base real de CARTO. **Se
-reemplazan por las del lenguaje visual F24 en el PC del titular** (el entorno de desarrollo
-en la nube no alcanza CARTO); la lista exacta está en el plan maestro, sección 5, F24b.
-
-<p align="center">
-  <img src="docs/assets/capturas/01-mapa.png" alt="Mapa de la red con presiones por nodo, alarmas y panel de confianza del modelo N0–N3" width="100%"><br>
-  <sub><b>Mapa:</b> presión de cada nodo frente a la norma, alarmas y confianza del modelo (N0–N3), con línea de tiempo de la simulación.</sub>
-</p>
-
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/capturas/03-cierre.png" alt="Análisis de cierre de una tubería con válvulas reales y zona de cierre"><br><sub><b>Cierres:</b> válvulas reales de aislamiento, nodos sin servicio y zona afectada, sobre los 4.981 nodos de la red.</sub></td>
-    <td width="50%"><img src="docs/assets/capturas/04-auditoria.png" alt="Auditoría normativa de un proyecto con hallazgos en el mapa"><br><sub><b>Auditoría normativa:</b> proyecto acoplado a la red existente, seis escenarios y hallazgos con su artículo de la Res. 0330.</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/assets/capturas/02-anadir-red.png" alt="Informe previo al añadir una red EPANET"><br><sub><b>Añadir red:</b> informe previo de cualquier <code>.inp</code> (sistema de coordenadas, topología, simulación de prueba) antes de confirmar.</sub></td>
-    <td width="50%"><img src="docs/assets/capturas/07-visitas.png" alt="Plan de visita de campo con puntos de medición"><br><sub><b>Visitas de campo:</b> la oficina elige qué medir y por qué; hoja PDF con QR y enlace de solo lectura para la cuadrilla.</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/assets/capturas/08-calibracion.png" alt="Calibración del modelo con versiones"><br><sub><b>Calibración:</b> comparación con el modelo activo y promoción solo con aprobación explícita, con historial de versiones.</sub></td>
-    <td width="50%"></td>
+    <td width="25%"><img src="docs/assets/capturas/f24b/03-balance.webp" alt="Balance hídrico con IANC"><br><sub><b>Balance:</b> IANC frente a la banda de la SSPD; sin macromedición dice que es una estimación.</sub></td>
+    <td width="25%"><img src="docs/assets/capturas/f24b/04-calidad.webp" alt="Calidad del agua por punto de muestreo"><br><sub><b>Calidad:</b> cloro residual y edad del agua según la simulación de calidad (no son muestras de laboratorio).</sub></td>
+    <td width="25%"><img src="docs/assets/capturas/f24b/05-reportes.webp" alt="Reportes regulatorios firmados"><br><sub><b>Reportes:</b> PDF semanal firmado e inmutable, con su huella SHA-256.</sub></td>
+    <td width="25%"><img src="docs/assets/capturas/f24b/06-firma.webp" alt="Firma profesional del ingeniero"><br><sub><b>Firma profesional:</b> matrícula COPNIA validada, firma de dictámenes y aval de reglas.</sub></td>
   </tr>
 </table>
 
@@ -334,9 +333,16 @@ en [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## 13. Estado del proyecto
 
-En desarrollo activo, por fases, hacia un piloto con operadores y entidades del sector. El
-plan, las decisiones tomadas y el registro de cada fase están en
-[`docs/proximos-pasos/PLAN_MAESTRO.md`](docs/proximos-pasos/PLAN_MAESTRO.md). Siguen en
-curso, entre otras: correcciones de la auditoría de proyectos acoplados a redes existentes,
-organizaciones con aislamiento por Row-Level Security, el paquete de instalación para servidores del operador y el despliegue en
-AWS y Azure.
+**Hito M2:** la plataforma está en un estado presentable y funcional, verificada en el PC
+del titular con la red de demostración de 4.981 nodos (actualización de una instalación
+con datos, auditorías de proyectos acoplados, cierres, visitas de campo, login, E2E con
+axe WCAG 2.2 AA) y con el CI en verde. Desde M2 todo el progreso entra a `main` por pull
+request que fusiona el titular.
+
+Lo que sigue, en este orden: una investigación de proyectos y tecnologías de código
+abierto (F29) y el análisis que lleva Aquality de gemelo digital a plataforma de IA para
+la gestión de acueductos (F30); después, la analítica con datos reales (pronóstico,
+fugas, calibración por grupos), la calidad continua y el cumplimiento colombiano, el
+paquete de instalación en servidores del operador y el despliegue en AWS y Azure. El plan,
+las decisiones tomadas y el registro de cada fase están en
+[`docs/proximos-pasos/PLAN_MAESTRO.md`](docs/proximos-pasos/PLAN_MAESTRO.md).
