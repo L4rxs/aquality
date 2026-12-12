@@ -154,6 +154,12 @@ class TestBandaMonteCarlo:
         assert pmax - pmin > 0, "Perturbar C y demanda debe producir dispersión"
 
     def test_recalcular_guarda_banda_en_tabla(self, db, cerete):
+        # F24d: sin la huella guardada, el Monte Carlo se repite (si no, la banda sigue vigente)
+        db.execute(
+            text("UPDATE confianza_nodo SET supuestos_banda = supuestos_banda - 'huella' WHERE red_id = :m"),
+            {"m": cerete},
+        )
+        db.commit()
         out = recalcular_confianza(db, cerete, str(get_default_inp_path("cerete")), muestras=8)
         assert out["nodos_con_banda"] > 0
         fila = db.execute(

@@ -293,9 +293,13 @@ services:
     logging: *logs
 
   # ── WORKER DE SIMULACIÓN BATCH (beat horario, calidad) ──────
+  # F24d (D-M2b-4): el Monte Carlo de la confianza corre aquí, en segundo plano. Con
+  # cpu_shares bajo, cuando la CPU escasea la api y la simulación interactiva van primero
+  # (sin carga no limita nada: el tope sigue siendo `cpus`).
   worker-sim:
     <<: *imagen-api
     restart: always
+    cpu_shares: 256
     command: >
       celery -A core.celery_app worker
       --queues=simulacion_batch,simulacion

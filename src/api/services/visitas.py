@@ -999,7 +999,9 @@ def simular(db: Session, plan_id: int, ruta_inp: str, sha: str) -> dict:
             text("SELECT nodo_id, nivel FROM confianza_nodo WHERE red_id = :r"), {"r": p["red_id"]}
         ).fetchall()
     }
-    res = calcular_banda_montecarlo(ruta_inp, niveles, hora_objetivo=hora)
+    # F24d (D-M2b-4): sin transacción abierta mientras simula, y dentro del límite de la tarea (180 s)
+    db.commit()
+    res = calcular_banda_montecarlo(ruta_inp, niveles, hora_objetivo=hora, presupuesto_s=120)
     puntos = [
         r[0] for r in db.execute(text("SELECT nodo_id FROM planes_visita_puntos WHERE plan_id = :p"), {"p": plan_id})
     ]

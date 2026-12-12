@@ -21,5 +21,5 @@ def recalcular_confianza_task(red_id: int, con_banda: bool = True) -> dict:
         if not codigo:
             raise ValueError(f"Red {red_id} no encontrado")
         resultado = recalcular_confianza(db, red_id, str(get_default_inp_path(codigo)), con_banda=con_banda)
-    logger.info("[CONFIANZA] red=%s %s", red_id, resultado["conteo"])
+    logger.info("[CONFIANZA] red=%s %s etapas (s) %s", red_id, resultado["conteo"], resultado.get("etapas_s"))
     return resultado
