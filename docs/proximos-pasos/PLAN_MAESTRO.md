@@ -63,6 +63,16 @@
   - versiones de PostgreSQL/PostGIS y de Redis que existan **gestionadas en AWS y en Azure** (F26);
   - ninguna pieza que dependa de un servicio exclusivo de un proveedor.
 - **Redes de demostración (decisión del usuario, 28-nov-2026):** las redes de Cereté del repositorio (`cerete`, `red_cerete_profesional_v9`) fueron construidas por una IA con información pública y verificadas por el usuario en EPANET, pero **no son el modelo del operador**. Se presentan siempre como "red de demostración", en la interfaz, en los PDF y en el guion. El usuario está construyendo fuera del repositorio una red de demostración más realista (`cerete_demo_v10`), basada en la SSPD (evaluación de UNIAGUAS de 2017), el DANE (manzanas del MGN2018 y proyecciones), OSM y Copernicus GLO-30. Modela el **estado actual aproximado**: 5 sectores, tanques, bombeos, pérdidas de ~66 % y presiones de 8–10 m.c.a., tal como reportó la SSPD. Sus datos derivados de OSM (licencia ODbL) son solo para demostración interna y no se distribuyen como parte del producto.
+- **De gemelo digital a plataforma de IA para la gestión de acueductos (dirección decidida por el usuario, 6-dic-2026):** Aquality no será solo un gemelo digital, sino una plataforma de ingeniería y operación de acueductos con un agente de IA nativo que trabaja bajo permisos, evidencia y aprobación humana. **El cómo se decide después de M2**, en F29 y F30. Las entradas son:
+  - `docs/proximos-pasos/PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`, la propuesta del usuario del 8-dic-2026: agente integrado F28a–F28g, autonomía progresiva, producto casi final antes del piloto, auditoría del repositorio, web nueva y la investigación F29 de su sección 46;
+  - la visión de agentes con Grok y servidor MCP publicada en el README del showcase para Grok for Builders, que es solo una propuesta.
+
+  Lo que ya no se discute:
+  - el motor hidráulico y el motor de reglas deciden; el agente consulta, explica, prepara y ejecuta solo lo autorizado;
+  - firmar, aprobar un modelo, avalar reglas y actuar sobre equipos físicos siempre exigen a una persona, reautenticación y bitácora;
+  - no se envían al modelo datos personales de los suscriptores;
+  - el proveedor de modelos no está decidido (Grok, otros o modelos locales) y debe poder funcionar en servidor propio sin Internet;
+  - ninguna cifra de evaluación se publica sin haberse medido.
 - **Telecontrol** es hoy un registro de órdenes, no una actuación física. Mientras no exista F18, en la interfaz se dice "Orden registrada", nunca "ejecutado en campo".
 
 ### 1.3 Forma de trabajo
@@ -185,6 +195,9 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | F22 | Cumplimiento colombiano (datos personales, accesibilidad, regulación del sector) | F13 | pendiente | | |
 | F23 | Calidad continua y vanguardia (observabilidad, seguridad de dependencias, carga, documentación) | F10a | pendiente | | |
 | F24 | Lenguaje visual, animaciones y cartografía de la red (2 chats: F24a y F24b) | F13 | en curso (F24a hecha; F24b terminada y verificada en local, falta el CI en verde: ver la entrada de F24b) | `fase/F24b-modulos-animaciones` | F24b: `8d09a14` (prototipo `0d57535`, avisos y carga del mapa `0beb1cb`, lanzador `da65d81`, progreso `8f750c8`, sin giradores `f303037`, telemetría de prueba `401dad0`, Vitest `d750d1a`, firma y aval repetibles `70640eb`, `/watermain` con teselas `cd3e74d`, E2E `ced6bc3`, CI E2E `992053a`, marca `541ff51`, contenedor y video `ab2c691`, sesión `7f01b52`, Reportes `72954d9`). F24a: `def87bc` (datos `0da6fcb`, iconos y glifos `cea06ef`, `/mapa` `67fc7e8`, zona de cierre `a007968`, sectores `9f413d0`, encuadre `6cd2c88`, ajustes aprobados `0b951ae`, E2E `f565181`, capas existentes y Vitest `830216f`, pytest `f3b9057`, DESIGN.md y avisos `e793d0c`, accesibilidad `def87bc`) |
+| F29 | Investigación integral de proyectos y tecnologías de código abierto (sección 46 de la propuesta del 8-dic; no es código) | M2 | pendiente | | |
+| F30 | Análisis y decisión: de gemelo digital a plataforma de IA para la gestión de acueductos (industria, mercado, arquitectura; consolida la propuesta del 8-dic y F29 y replantea el plan; no es código) | M2, F29 | pendiente | | |
+| F28 | Agente Aquality integrado (familia F28a–F28g tentativa de la propuesta del 8-dic; la define F30) | F13, F30 | pendiente | | |
 
 **Orden sugerido:**
 
@@ -196,6 +209,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`.
 | 3 | F9 → F10a → (M1: PR en borrador para el CI ✅) → F10b ✅ → F25 ✅ → F26 ✅ → F27 ✅ → F8 ✅ (adelantada a F27 a pedido del usuario) → F11 ✅ → F27b ✅ → F13 ✅ | Base de datos, orden, importación universal, versiones y escala |
 | 3.5 | F24a ✅ → F24b (falta el CI en verde) | Lenguaje visual, animaciones, cartografía y material comercial |
 | 3.6 | Verificación en el PC con capturas → **M2: integración en `main`** (PR normal que fusiona el usuario) | Estado presentable y funcional en `main`; desde aquí, cada fase entra a `main` por PR |
+| 3.7 | **F29** (investigación de código abierto) → **F30** (análisis y decisión) → fases que defina F30 (hoy, como propuesta: F28a–F28g) | De gemelo digital a plataforma de IA para la gestión de acueductos |
 | 4 | F14 → F16 → F15 | Analítica con datos reales |
 | 4.5 | F23 → F22 | Calidad continua y cumplimiento colombiano |
 | 5 | F20 → F21a → F21b | Servidor propio y, al final, nube (el proveedor se decide entonces) |
@@ -808,6 +822,48 @@ Va **antes de F13** para corregir el motor de auditoría antes del gran renombre
 **Hecho cuando:**
 - `grep -ri municipio src/ frontend/blue360platform/src` solo devuelve los alias obsoletos documentados;
 - el test de aislamiento está en verde.
+
+### F29. Investigación integral de proyectos y tecnologías de código abierto (no es código)
+El alcance, las reglas y los entregables están en la **sección 46 de `docs/proximos-pasos/PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`**: una sola fase, sin subfases, que no modifica el producto. Sus resultados se escriben en ese mismo documento y son entrada de F30.
+
+### F30. Análisis y decisión: de gemelo digital a plataforma de IA para la gestión de acueductos (no es código)
+**Por qué:** la dirección está decidida (sección 1.2), pero no el cómo. Hay dos propuestas sin validar: la del usuario del 8-dic y la de Grok y MCP del showcase. Antes de construir hace falta un análisis que diga qué construir, para quién, con qué arquitectura y en qué orden.
+
+**Reglas:**
+- no cambia el código de la plataforma;
+- cada afirmación sobre industria, mercado, regulación o tecnología lleva fuente y fecha de consulta;
+- lo estimado se rotula como estimación, y no se inventan cifras;
+- parte de lo que la plataforma ya hace (secciones 2 y 5), de la sección 1.2, de la propuesta del 8-dic y de los resultados de F29.
+
+**Alcance:**
+1. **Industria:** qué automatizan de verdad los productos de referencia (Xylem, Idrica GoAigua, Bentley WaterSight, Autodesk Info360, Qatium, Aquasuite, TaKaDu, Siemens, AVEVA, Veolia, Suez), qué dejan al operador, cómo se venden y qué resultados publicados tienen.
+2. **Mercado:**
+   - Colombia: tipos de operador; indicadores de la SSPD (IANC, continuidad, presión, IRCA); metas de pérdidas de la CRA; SUI; planes departamentales de agua; piloto MinVivienda;
+   - Latinoamérica y otros países;
+   - qué pagaría un operador por resolver, quién decide la compra y con qué presupuesto;
+   - validarlo con el ingeniero civil y, si es posible, con uno o dos operadores.
+3. **"Administrar con IA":**
+   - niveles de autonomía;
+   - qué decisiones caben en cada nivel;
+   - responsabilidad del ingeniero;
+   - seguridad de infraestructura crítica (IEC 62443, separación entre TI y OT);
+   - dónde queda siempre una persona.
+4. **Tecnología:**
+   - proveedores de modelos (Grok, Claude, GPT, Gemini o modelos abiertos locales): costo, latencia, soberanía y funcionamiento sin Internet;
+   - herramientas tipadas, servidor MCP o API propia;
+   - IA no generativa: pronóstico, optimización de bombeo y presiones, aprendizaje por refuerzo, modelos informados por la física;
+   - SCADA (OPC UA, MQTT) y medición inteligente;
+   - evaluación de agentes: uso de herramientas, latencia, manejo de contexto, fidelidad y seguridad.
+5. **Arquitectura objetivo:** dos o tres opciones con costos y riesgos, una recomendación y su encaje con lo existente (FastAPI, Celery, PostGIS, almacén de objetos, RLS de F13 y los tres destinos de despliegue).
+6. **Negocio:** precio, SaaS o servidor propio, diferenciación y riesgos; se cruza con las secciones de estrategia, convocatorias y lanzamiento de la propuesta del 8-dic.
+
+**Entregables:**
+- `docs/horizonte/ANALISIS_PLATAFORMA_IA.md`, con un resumen ejecutivo de una página;
+- los ADR de las decisiones de arquitectura;
+- el **plan replanteado**: definir F28 (o reemplazarla) con dependencias y criterios "Hecho cuando", y ajustar F14–F23 si hace falta;
+- actualizar la sección 1.2 y, si cambia la dirección, el README y el showcase.
+
+**Hecho cuando:** el usuario aprueba el análisis y el plan replanteado. Ninguna fase de agente empieza antes.
 
 ### F14. Pronóstico de demanda liviano
 **Por qué:** PyTorch (~2 GB) carga N-HiTS para series que hoy son simuladas.
