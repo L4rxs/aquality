@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { test, expect, type Page } from "@playwright/test";
+import { esperarFormularioLogin } from "../e2e/apoyo/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // F24b · Video de demostración (≈ 2 min, 1920×1080). Se graba en el PC del usuario,
@@ -59,10 +60,14 @@ test("video de demostración de Aquality", async ({ page }) => {
 
   // 1. Entrada
   await page.goto("/login");
-  await page.waitForSelector("#login-usuario");
+  // F24c (D-M2-3/D-M2-4): se espera el formulario hidratado y se vacía el campo antes de
+  // teclear (antes traía "admin" y quedaba "adminadmin").
+  await esperarFormularioLogin(page);
   await rotulo(page, "Aquality · gemelo digital hidráulico para acueductos en Colombia");
   await pausa(page, 3);
+  await page.locator("#login-usuario").clear();
   await page.locator("#login-usuario").pressSequentially(USUARIO, { delay: 70 });
+  await expect(page.locator("#login-usuario")).toHaveValue(USUARIO);
   await page.fill("#login-contrasena", CLAVE);
   await page.click('button[type="submit"]');
   await page.waitForURL(/\/overview/, { timeout: 60_000 });

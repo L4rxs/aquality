@@ -1,5 +1,6 @@
 import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
+import { llenarLogin } from "./apoyo/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // E2E REALES contra FastAPI (Semana 2): sin ?test=true ni mocks.
@@ -25,10 +26,7 @@ test.beforeAll(() => {
 
 async function login(page: Page, destino = "/overview") {
   await page.goto(destino);
-  await page.waitForURL(/\/login/);
-  await page.fill("#login-usuario", USER);
-  await page.fill("#login-contrasena", PASS);
-  await page.click('button[type="submit"]');
+  await llenarLogin(page, USER, PASS);
   await page.waitForURL(new RegExp(destino.replace("/", "\\/")));
 }
 
@@ -63,9 +61,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
     await page.goto("/mapa");
     await expect(page).toHaveURL(/\/login\?next=%2Fmapa/);
 
-    await page.fill("#login-usuario", USER);
-    await page.fill("#login-contrasena", "clave-incorrecta-e2e");
-    await page.click('button[type="submit"]');
+    await llenarLogin(page, USER, "clave-incorrecta-e2e");
     await expect(page.getByRole("alert").filter({ hasText: "Credenciales incorrectas" })).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
   });
@@ -283,9 +279,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
       })
     );
     await page.goto("/login");
-    await page.fill("#login-usuario", USER);
-    await page.fill("#login-contrasena", "cualquier-clave");
-    await page.click('button[type="submit"]');
+    await llenarLogin(page, USER, "cualquier-clave");
     const alerta = page.getByRole("alert").filter({ hasText: "Demasiados intentos fallidos" });
     await expect(alerta).toContainText("Demasiados intentos fallidos");
     await expect(alerta).toContainText("bloqueado temporalmente");

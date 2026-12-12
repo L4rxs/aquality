@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { llenarLogin } from "./apoyo/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 19. Cartografía de la red (F24a)
@@ -58,10 +59,7 @@ async function prepararMapaBase(page: Page) {
 
 async function login(page: Page, destino: string) {
   await page.goto(destino);
-  await page.waitForSelector("#login-usuario", { timeout: 30_000 });
-  await page.fill("#login-usuario", USER);
-  await page.fill("#login-contrasena", PASS);
-  await page.click('button[type="submit"]');
+  await llenarLogin(page, USER, PASS);
   await page.waitForURL(new RegExp(destino.replace("/", "\\/")));
 }
 

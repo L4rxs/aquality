@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { expect, type Page } from "@playwright/test";
 import type { Cuenta } from "./ingeniero";
+import { entrarEn } from "./login";
 
 // Ayudas comunes de las E2E de F24b (accesibilidad, regresión visual, lanzador y telemetría).
 
@@ -31,12 +32,7 @@ export async function mapaBaseVacio(page: Page) {
 
 export async function entrarComo(page: Page, cuenta: Cuenta, destino: string) {
   exigirAdmin();
-  await page.goto(destino);
-  await page.waitForSelector("#login-usuario", { timeout: 30_000 });
-  await page.fill("#login-usuario", cuenta.usuario);
-  await page.fill("#login-contrasena", cuenta.clave);
-  await page.click('button[type="submit"]');
-  await page.waitForURL(new RegExp(destino.replace("/", "\\/")));
+  await entrarEn(page, cuenta.usuario, cuenta.clave, destino);
   await expect(page.getByTestId("status-bar")).toBeVisible({ timeout: 30_000 }).catch(() => {});
 }
 

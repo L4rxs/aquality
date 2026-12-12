@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import { API, aleatoria, ingenieroConPerfilValidado, sufijoCorrida } from "./apoyo/ingeniero";
+import { llenarLogin } from "./apoyo/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // F27b · gestión de usuarios y revocación del aval contra el backend real (sin mocks):
@@ -31,9 +32,7 @@ async function abrirLogin(browser: Browser, destino: string): Promise<Page> {
 }
 
 async function ingresar(page: Page, usuario: string, clave: string) {
-  await page.fill("#login-usuario", usuario);
-  await page.fill("#login-contrasena", clave);
-  await page.click('button[type="submit"]');
+  await llenarLogin(page, usuario, clave);
 }
 
 async function entrar(browser: Browser, cuenta: { usuario: string; clave: string }, destino: string): Promise<Page> {

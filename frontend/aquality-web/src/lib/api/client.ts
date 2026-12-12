@@ -91,13 +91,31 @@ export async function cerrarSesion(): Promise<void> {
   }
 }
 
+let navegandoAlLogin = false;
+
+/**
+ * Lleva al login una sola vez (F24c, D-M2-3). Antes, un 401 de /auth/me navegaba dos o
+ * tres veces seguidas (el interceptor, el aviso `aq-unauthorized` y el AuthGuard), y quien
+ * escribía apenas aparecía el formulario perdía lo escrito con la navegación siguiente.
+ * `replace`: el atrás del navegador no vuelve a la pantalla protegida sin sesión.
+ */
+export function irAlLogin(): void {
+  if (typeof window === "undefined" || navegandoAlLogin) return;
+  if (window.location.pathname.startsWith("/login")) return;
+  navegandoAlLogin = true;
+  const next = encodeURIComponent(window.location.pathname + window.location.search);
+  window.location.replace(`/login?next=${next}`);
+}
+
+/** Solo para las pruebas: permite volver a navegar al login. */
+export function _reiniciarNavegacionAlLogin(): void {
+  navegandoAlLogin = false;
+}
+
 function irALoginPorSesionVencida() {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent("aq-unauthorized"));
-  if (!window.location.pathname.startsWith("/login")) {
-    const next = encodeURIComponent(window.location.pathname + window.location.search);
-    window.location.assign(`/login?next=${next}`);
-  }
+  irAlLogin();
 }
 
 // Interceptor de respuesta: renovación de sesión y manejo de errores

@@ -1,5 +1,6 @@
 import path from "node:path";
 import { test, expect, type Page, type Request } from "@playwright/test";
+import { llenarLogin } from "./apoyo/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 18. Capas del mapa (paso 0 de F9): cada pantalla con mapa se carga varias
@@ -47,10 +48,7 @@ async function prepararMapaBase(page: Page) {
 async function login(page: Page, destino: string) {
   await page.goto(destino);
   // El guardia redirige a /login en el cliente: se espera el formulario
-  await page.waitForSelector("#login-usuario", { timeout: 30_000 });
-  await page.fill("#login-usuario", USER);
-  await page.fill("#login-contrasena", PASS);
-  await page.click('button[type="submit"]');
+  await llenarLogin(page, USER, PASS);
   await page.waitForURL(new RegExp(destino.replace("/", "\\/")));
 }
 

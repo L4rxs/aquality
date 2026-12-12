@@ -2,6 +2,7 @@
 import path from "node:path";
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import { API, certificadoFicticio, crearIngenieroFicticio, fecha, pngFicticio } from "./apoyo/ingeniero";
+import { llenarLogin } from "./apoyo/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // F27 · flujo completo de firma contra el backend real (sin mocks):
@@ -27,10 +28,7 @@ test.beforeAll(() => {
 async function entrar(browser: Browser, cuenta: { usuario: string; clave: string }, destino: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto(destino);
-  await page.waitForURL(/\/login/);
-  await page.fill("#login-usuario", cuenta.usuario);
-  await page.fill("#login-contrasena", cuenta.clave);
-  await page.click('button[type="submit"]');
+  await llenarLogin(page, cuenta.usuario, cuenta.clave);
   await page.waitForURL(new RegExp(destino.replace("/", "\\/")));
   return page;
 }

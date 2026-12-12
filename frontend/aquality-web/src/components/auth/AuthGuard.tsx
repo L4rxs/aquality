@@ -4,17 +4,15 @@
 import MarcaCarga from "@/components/brand/MarcaCarga";
 import React, { useEffect, useState } from "react";
 import { ServerCrash } from "lucide-react";
-import { apiClient, renovarSesion, RENOVAR_CADA_MS } from "@/lib/api/client";
+import { apiClient, irAlLogin, renovarSesion, RENOVAR_CADA_MS } from "@/lib/api/client";
 import { describeApiError, isUnauthorized } from "@/lib/api/errors";
 import { DEMO_MODE } from "@/lib/demo";
 import CambioPasswordInicial from "./CambioPasswordInicial";
 
 type Estado = "verificando" | "autenticado" | "cambiar_password" | "sin_conexion";
 
-function irALogin() {
-  const next = encodeURIComponent(window.location.pathname + window.location.search);
-  window.location.replace(`/login?next=${next}`);
-}
+// F24c (D-M2-3): una sola navegación al login aunque avisen el interceptor y el guardián
+const irALogin = irAlLogin;
 
 /**
  * Bloquea las rutas de la plataforma hasta confirmar con el backend

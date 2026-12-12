@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/api/client";
 import AqualityLogo from "@/components/brand/AqualityLogo";
@@ -48,14 +48,24 @@ function mensajeBloqueo(retryAfter: unknown): string {
   );
 }
 
+const suscribirNada = () => () => {};
+
 export default function LoginPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-  const [username, setUsername] = useState("admin");
+  // F24c (D-M2-4): vacío; antes traía "admin" escrito (pista para fuerza bruta y "admin<usuario>")
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  // F24c (D-M2-3): true solo en el cliente ya hidratado. Las pruebas E2E esperan
+  // `form[data-hidratado="true"]` antes de escribir: lo escrito antes de hidratar se perdía.
+  const hidratado = useSyncExternalStore(
+    suscribirNada,
+    () => true,
+    () => false
+  );
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,7 +148,7 @@ export default function LoginPage() {
 
       {/* ── FORMULARIO ── */}
       <section className="flex flex-1 items-center justify-center border-t border-line bg-surface-card px-6 py-11 lg:border-t-0 lg:border-l">
-        <form onSubmit={handleLogin} noValidate className="flex w-full max-w-[400px] flex-col gap-5">
+        <form onSubmit={handleLogin} noValidate data-hidratado={hidratado ? "true" : "false"} className="flex w-full max-w-[400px] flex-col gap-5">
           <div>
             <h2 className="text-3xl font-bold tracking-[-0.01em]">Iniciar sesión</h2>
             <p className="mt-1.5 text-fg-muted">Ingresa con la cuenta de tu empresa de acueducto.</p>
