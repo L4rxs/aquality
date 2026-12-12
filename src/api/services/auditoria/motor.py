@@ -434,6 +434,52 @@ def sin_servicio_por_diseno(wn: Any) -> set[str]:
     return {j for j in wn.junction_name_list if j not in alcanzados}
 
 
+def _demanda_base(nodo: Any) -> float:
+    """Suma de las demandas base de una unión (m³/s); 0 si no tiene."""
+    tsl = nodo.demand_timeseries_list
+    return sum(float(ts.base_value) for ts in tsl) if tsl else 0.0
+
+
+def frontera_del_proyecto(wn_proyecto: Any, empalmes: list[dict], excluir: set[str] | list[str]) -> list[str]:
+    """Uniones del proyecto que son frontera y no usuarios (D-M2-6, F24c).
+
+    Se excluyen de las presiones del proyecto (estática, QMH e incendio) y se informan aparte:
+
+    1. los nudos de empalme confirmados (``nodo_proyecto``) **sin demanda**: su presión es la de
+       la red existente o la lámina del tanque al que se unen, y su efecto ya se mide en el
+       escenario de empalme, en el nudo existente;
+    2. en general, las uniones sin demanda cuyo único camino a una fuente pasa por la red
+       existente o por un tanque o embalse sin atravesar a ningún usuario del proyecto. Se mide
+       así: en el grafo del proyecto con sus enlaces abiertos y sin tanques ni embalses, la
+       componente de la unión no tiene ninguna unión con demanda.
+
+    Interpretaciones declaradas: un nudo de empalme **con** demanda sigue siendo un usuario y se
+    evalúa; si el proyecto no declara demanda en ninguna unión, la regla 2 no se aplica (si no,
+    no quedaría nada que evaluar). ``excluir``: nudos ya excluidos (sin servicio por diseño).
+    """
+    import networkx as nx
+
+    excluir = set(excluir)
+    juntas = [j for j in wn_proyecto.junction_name_list if j not in excluir]
+    con_demanda = {j for j in juntas if _demanda_base(wn_proyecto.get_node(j)) > 0}
+    sin_demanda = set(juntas) - con_demanda
+    frontera = {e["nodo_proyecto"] for e in empalmes if e.get("confirmado")} & sin_demanda
+    if con_demanda:
+        g = nx.Graph()
+        g.add_nodes_from(juntas)
+        for enl in wn_proyecto.link_name_list:
+            link = wn_proyecto.get_link(enl)
+            if str(link.initial_status).upper() in ("CLOSED", "0", "LINKSTATUS.CLOSED"):
+                continue
+            a, b = link.start_node_name, link.end_node_name
+            if a in g and b in g:
+                g.add_edge(a, b)
+        for comp in nx.connected_components(g):
+            if not comp & con_demanda:
+                frontera |= comp & sin_demanda
+    return sorted(frontera)
+
+
 # ─────────────────────────────── escenarios ───────────────────────────────
 
 
@@ -502,7 +548,15 @@ def esc_estatico(ctx: Ctx, wn, nodos: dict[str, str]) -> dict:
     return res
 
 
-def esc_qmh(ctx: Ctx, wn, nodos: dict[str, str], tubos: dict[str, str], poblacion, diametros_mm) -> dict:
+def esc_qmh(
+    ctx: Ctx,
+    wn,
+    nodos: dict[str, str],
+    tubos: dict[str, str],
+    poblacion,
+    diametros_mm,
+    frontera: dict[str, str] | None = None,
+) -> dict:
     r = _correr(copy.deepcopy(wn), 24)
     dem = r.node["demand"][list(nodos.values())].sum(axis=1)
     t_qmh = int(dem.idxmax())
@@ -521,6 +575,9 @@ def esc_qmh(ctx: Ctx, wn, nodos: dict[str, str], tubos: dict[str, str], poblacio
         "_t_qmh": t_qmh,
         "_presiones": vals_p,
     }
+    if frontera:
+        # D-M2-6: los nudos frontera no son usuarios; su presión se informa aparte
+        res["_presiones_frontera"] = {o: round(float(pres[m]), 3) for o, m in frontera.items()}
     if res["presiones_negativas"]:
         res["nota"] = (
             "Hay presiones negativas: en modo DD EPANET no limita la demanda; "
@@ -1489,15 +1546,25 @@ def auditar(
             f"{len(aislados)} nudos del proyecto quedan sin servicio por un elemento cerrado del diseño "
             f"({', '.join(aislados[:15])}{'…' if len(aislados) > 15 else ''}): no se evalúan sus presiones."
         )
+    frontera = frontera_del_proyecto(wn_p, empalmes if tipo == "ampliacion" else [], aislados)
+    if frontera:
+        supuestos.append(
+            f"{len(frontera)} nudos del proyecto son frontera, no usuarios (empalmes sin demanda o uniones sin "
+            f"demanda que solo se alimentan por la red existente o un tanque): {', '.join(frontera[:15])}"
+            f"{'…' if len(frontera) > 15 else ''}. Se excluyen de las presiones del proyecto (estática, QMH e "
+            "incendio) y se informan aparte; su efecto se mide en el escenario de empalme."
+        )
     nodos = {j: mapa[j] for j in wn_p.junction_name_list if j not in aislados}
+    nodos_presion = {j: m for j, m in nodos.items() if j not in frontera}
+    nodos_frontera = {j: nodos[j] for j in frontera}
     tubos = {enl: mapa[enl] for enl in wn_p.pipe_name_list}
     tanques = {t: mapa[t] for t in wn_p.tank_name_list}
     diametros = {enl: float(wn_p.get_link(enl).diameter) * 1000 for enl in wn_p.pipe_name_list}
 
     escenarios: dict[str, dict] = {}
     for nombre, fn in (
-        ("estatico", lambda: esc_estatico(ctx, wn, nodos)),
-        ("qmh", lambda: esc_qmh(ctx, wn, nodos, tubos, poblacion, diametros)),
+        ("estatico", lambda: esc_estatico(ctx, wn, nodos_presion)),
+        ("qmh", lambda: esc_qmh(ctx, wn, nodos_presion, tubos, poblacion, diametros, nodos_frontera)),
     ):
         try:
             escenarios[nombre] = fn()
@@ -1525,7 +1592,7 @@ def auditar(
         escenarios["eps72"] = {"estado": "error", "motivo": str(exc)[:300]}
     if q.get("estado") == "ejecutado":
         try:
-            escenarios["incendio"] = esc_incendio(ctx, wn, wn_p, nodos, q["_t_qmh"], q["_presiones"])
+            escenarios["incendio"] = esc_incendio(ctx, wn, wn_p, nodos_presion, q["_t_qmh"], q["_presiones"])
         except Exception as exc:
             logger.warning("Auditoría: el escenario de incendio falló; queda como error en el dictamen", exc_info=True)
             escenarios["incendio"] = {"estado": "error", "motivo": str(exc)[:300]}
@@ -1552,6 +1619,14 @@ def auditar(
 
     if sin_servicio:
         escenarios["sin_servicio_por_diseno"] = sin_servicio
+    if frontera:
+        escenarios["frontera_proyecto"] = {
+            "estado": "no_aplica",
+            "nudos": frontera,
+            "presiones_qmh_mca": q.get("_presiones_frontera", {}),
+            "motivo": "Nudos de empalme o de conexión sin demanda: no son usuarios del proyecto; sus presiones "
+            "se informan aquí y no se evalúan contra el art. 61",
+        }
     for e in escenarios.values():
         for k in [k for k in e if k.startswith("_")]:
             e.pop(k)
