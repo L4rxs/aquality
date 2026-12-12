@@ -37,6 +37,12 @@ export type OverviewData = {
     deteccion_disponible?: boolean;
     pronostico_disponible?: boolean;
     mensaje_sin_sensores?: string | null;
+    /** F24c (D-M2-11): sensores con lecturas en 7 días y si son solo de prueba (sembradas) */
+    telemetria_sensores?: number;
+    telemetria_solo_prueba?: boolean;
+    telemetria_con_prueba?: boolean;
+    horas_presion?: number;
+    horas_requeridas_deteccion?: number;
     /** null = sin telemetría (no "0 anomalías") */
     stumpy_anomalias_7d: number | null;
     stumpy_breakdown: { critical: number; warning: number; info: number } | null;

@@ -52,3 +52,11 @@ describe("agruparAlertas (F24b)", () => {
     expect(severidadDe("warning", "presion_baja", "telemetria")).toBe("warning");
   });
 });
+
+describe("nombreTipoAlerta (F24c, D-M2-11)", () => {
+  it("nunca muestra el código interno", async () => {
+    const { nombreTipoAlerta } = await import("./useAlertasActivas");
+    expect(nombreTipoAlerta("desviacion_telemetria")).toBe("Desviación entre telemetría y modelo");
+    expect(nombreTipoAlerta("tipo_nuevo_x")).toBe("Tipo nuevo x");
+  });
+});

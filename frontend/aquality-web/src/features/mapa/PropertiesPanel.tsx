@@ -14,6 +14,7 @@ import NodoConfianza from "@/features/confianza/NodoConfianza";
 import { estadoDePresion } from "@/lib/maplibre/styles";
 import { useUmbralesPresion } from "@/hooks/useUmbralesPresion";
 import { fmtHour, fmtNum, timeAgo } from "@/lib/format";
+import { nombreTipoAlerta } from "@/hooks/useAlertasActivas";
 
 const NodeChartsCarousel = dynamic(() => import("./NodeChartsCarousel"), { ssr: false });
 
@@ -133,7 +134,7 @@ export default function PropertiesPanel() {
           <div className="min-w-0 flex-1">
             <div className="font-bold">
               <span aria-hidden>{anomalia.severidad === "critical" ? "■ " : "▲ "}</span>
-              {TIPO_ANOMALIA[anomalia.tipo] ?? anomalia.tipo}
+              {TIPO_ANOMALIA[anomalia.tipo] ?? nombreTipoAlerta(anomalia.tipo)}
               {ackAt ? ` · reconocida ${fmtHour(ackAt)}` : " · sin reconocer"}
             </div>
             <div className="text-sm">Desde las {fmtHour(anomalia.creada_en)} · {timeAgo(anomalia.creada_en)}</div>

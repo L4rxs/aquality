@@ -40,7 +40,15 @@ export const NOMBRE_TIPO: Record<string, string> = {
   patron_atipico: "Patrón atípico",
   cloro_bajo: "Cloro bajo",
   sin_servicio: "Sin servicio",
+  desviacion_telemetria: "Desviación entre telemetría y modelo",
 };
+
+/** F24c (D-M2-11): nombre para personas de un tipo de alerta; nunca el código interno. */
+export function nombreTipoAlerta(tipo: string): string {
+  if (NOMBRE_TIPO[tipo]) return NOMBRE_TIPO[tipo];
+  const texto = tipo.replace(/_/g, " ").trim();
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
 
 export const NOMBRE_ORIGEN: Record<string, string> = {
   simulacion: "simulación",

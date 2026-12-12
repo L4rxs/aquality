@@ -8,7 +8,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   agruparAlertas,
   NOMBRE_ORIGEN,
-  NOMBRE_TIPO,
+  nombreTipoAlerta,
   type AlertaActiva,
   type GrupoAlertas,
 } from "@/hooks/useAlertasActivas";
@@ -85,7 +85,7 @@ export default function AlertasAgrupadas({ alertas, networkId, cargando }: { ale
                   >
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="font-bold">{NOMBRE_TIPO[g.tipo] ?? g.tipo}</span>
+                        <span className="font-bold">{nombreTipoAlerta(g.tipo)}</span>
                         {/* F24c (D-M2-9): las alertas agrupadas de la simulación cuentan nodos, como el mapa */}
                         <span className="metric-value font-bold" data-testid="conteo-grupo">
                           {g.nodosAfectados != null

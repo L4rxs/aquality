@@ -89,3 +89,37 @@ def test_orden_de_telecontrol_sin_simulacion_vence_y_se_rechaza(db):
     finally:
         db.execute(text("DELETE FROM comandos_scada WHERE id = :i"), {"i": cid})
         db.commit()
+
+
+def test_overview_distingue_telemetria_de_prueba(client, admin_token, db):
+    """D-M2-11: con lecturas de prueba, /overview no dice "no llegan datos de sensores"."""
+    red = db.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar()
+    nodo = db.execute(text("SELECT id FROM nodos WHERE red_id = :r LIMIT 1"), {"r": red}).scalar()
+    antes = db.execute(
+        text("SELECT COUNT(*) FROM telemetria_promedios WHERE red_id = :r AND muestras >= 0"), {"r": red}
+    ).scalar()
+    db.execute(
+        text("""
+        INSERT INTO telemetria_promedios
+            (red_id, nodo_id, ventana_inicio, ventana_fin, tipo_sensor, valor_prom, valor_min, valor_max, muestras)
+        VALUES (:r, :n, NOW() - INTERVAL '1 hour', NOW(), 'presion', 21.5, 21.0, 22.0, -1)
+    """),
+        {"r": red, "n": nodo},
+    )
+    db.commit()
+    try:
+        r = client.get(f"/api/v1/overview/dashboard?red_id={red}", headers={"Authorization": f"Bearer {admin_token}"})
+        assert r.status_code == 200, r.text
+        ia = r.json()["ia"]
+        assert ia["telemetria_sensores"] >= 1 and ia["telemetria_con_prueba"] is True
+        assert ia["telemetria_solo_prueba"] is (antes == 0)
+        assert ia["horas_requeridas_deteccion"] == 72 and ia["horas_presion"] >= 1
+    finally:
+        db.execute(
+            text(
+                "DELETE FROM telemetria_promedios WHERE red_id = :r AND nodo_id = :n AND muestras = -1"
+                " AND valor_prom = 21.5 AND ventana_inicio > NOW() - INTERVAL '3 hours'"
+            ),
+            {"r": red, "n": nodo},
+        )
+        db.commit()

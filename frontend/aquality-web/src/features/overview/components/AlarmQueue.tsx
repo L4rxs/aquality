@@ -8,6 +8,7 @@ import { useAlarmAckStore } from "@/store/alarmAckStore";
 import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
 import { fmtHour, timeAgo } from "@/lib/format";
+import { nombreTipoAlerta } from "@/hooks/useAlertasActivas";
 
 const TIPO_NOMBRE: Record<Anomalia["tipo"], string> = {
   presion_baja: "Presión baja",
@@ -155,7 +156,7 @@ export default function AlarmQueue({ anomalias, networkId }: Props) {
                   <div className="min-w-0 flex-1 basis-72">
                     <div className="flex flex-wrap items-baseline gap-x-2.5">
                       <h2 className={`text-[17px] text-fg ${ackAt ? "font-semibold" : "font-bold"}`}>
-                        {TIPO_NOMBRE[a.tipo] ?? a.tipo}
+                        {TIPO_NOMBRE[a.tipo] ?? nombreTipoAlerta(a.tipo)}
                       </h2>
                       <span className="font-mono text-[13px] text-fg-muted">{a.nodo_id}</span>
                       <span className="text-[13px] text-fg-subtle">{timeAgo(a.creada_en)}</span>

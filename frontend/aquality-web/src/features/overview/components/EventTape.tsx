@@ -5,6 +5,7 @@ import React, { useEffect, useState } from "react";
 import type { Anomalia } from "@/hooks/useAnomalias";
 import type { TimelineEvent } from "@/hooks/useTimeline";
 import { fmtHour, timeAgo } from "@/lib/format";
+import { nombreTipoAlerta } from "@/hooks/useAlertasActivas";
 
 const VENTANA_MS = 24 * 60 * 60 * 1000;
 
@@ -81,7 +82,7 @@ export default function EventTape({ anomalias, eventos }: Props) {
         {anomalias.map((a) => {
           const left = pct(a.creada_en);
           if (left === null) return null;
-          const title = `${fmtHour(a.creada_en)} · ${TIPO_NOMBRE[a.tipo] ?? a.tipo} · ${a.nodo_id}`;
+          const title = `${fmtHour(a.creada_en)} · ${TIPO_NOMBRE[a.tipo] ?? nombreTipoAlerta(a.tipo)} · ${a.nodo_id}`;
           if (a.severidad === "critical") {
             return (
               <span
@@ -123,7 +124,7 @@ export default function EventTape({ anomalias, eventos }: Props) {
       {/* Equivalente textual para lectores de pantalla */}
       <ul className="sr-only">
         {anomalias.map((a) => (
-          <li key={a.id}>{`${fmtHour(a.creada_en)}: ${TIPO_NOMBRE[a.tipo] ?? a.tipo} en ${a.nodo_id}`}</li>
+          <li key={a.id}>{`${fmtHour(a.creada_en)}: ${TIPO_NOMBRE[a.tipo] ?? nombreTipoAlerta(a.tipo)} en ${a.nodo_id}`}</li>
         ))}
         {eventos.map((e) => (
           <li key={e.id}>{`${fmtHour(e.timestamp)}: ${e.mensaje}`}</li>

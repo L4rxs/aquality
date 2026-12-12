@@ -258,6 +258,19 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         )
     }
     deteccion_ok = estado_ia["deteccion"]["disponible"]
+    # F24c (D-M2-11): hay lecturas aunque no alcancen para la detección, y pueden ser solo de
+    # prueba (sembradas con muestras = -1): el panel lo dice en vez de "no llegan datos".
+    presion = estado_ia["deteccion"]["presion"]
+    origen_telemetria = db.execute(
+        text("""
+        SELECT COUNT(DISTINCT nodo_id) AS sensores,
+               COALESCE(BOOL_OR(muestras = -1), FALSE) AS prueba,
+               COALESCE(BOOL_OR(muestras >= 0), FALSE) AS reales
+          FROM telemetria_promedios
+         WHERE red_id = :m AND ventana_inicio > NOW() - make_interval(days => :d)
+    """),
+        {"m": m_id, "d": telemetria_ia.DIAS_DETECCION},
+    ).one()
     total_anomalias_7d = sum(por_severidad.values()) if deteccion_ok else None
 
     ia_data = {
@@ -268,6 +281,11 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         "deteccion_disponible": deteccion_ok,
         "pronostico_disponible": estado_ia["pronostico"]["disponible"],
         "mensaje_sin_sensores": estado_ia["deteccion"]["mensaje"],
+        "telemetria_sensores": int(origen_telemetria.sensores or 0),
+        "telemetria_solo_prueba": bool(origen_telemetria.prueba and not origen_telemetria.reales),
+        "telemetria_con_prueba": bool(origen_telemetria.prueba),
+        "horas_presion": presion["horas_max"],
+        "horas_requeridas_deteccion": presion["horas_requeridas"],
         "stumpy_anomalias_7d": total_anomalias_7d,
         "stumpy_breakdown": {
             "critical": por_severidad.get("critical", 0) + por_severidad.get("alta", 0),

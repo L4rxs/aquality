@@ -12,6 +12,7 @@ import { useAnomalias, type Anomalia } from "@/hooks/useAnomalias";
 import { useUmbralesPresion } from "@/hooks/useUmbralesPresion";
 import { useEstadoPresion, type AlertaPresion, type ResumenPresion } from "@/hooks/useEstadoPresion";
 import { fmtDateTime, fmtInt, fmtNum, timeAgo, instanteColombia } from "@/lib/format";
+import { nombreTipoAlerta } from "@/hooks/useAlertasActivas";
 
 export const ALARM_PANEL_WIDTH = 320;
 
@@ -222,7 +223,7 @@ export default function MapAlarmPanel() {
                     </span>
                     <span className="min-w-0">
                       <span className={`block text-fg ${reconocida ? "font-semibold" : "font-bold"}`}>
-                        {TIPO_NOMBRE[a.tipo] ?? a.tipo}
+                        {TIPO_NOMBRE[a.tipo] ?? nombreTipoAlerta(a.tipo)}
                       </span>
                       <span className="block truncate font-mono text-[13px] text-fg-muted">{a.nodo_id}</span>
                     </span>
