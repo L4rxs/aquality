@@ -38,7 +38,8 @@ export default function CoordenadasForm({ informe, decision, sistemas, cambiar }
       <h4 className="text-sm font-semibold text-fg flex items-center gap-1.5">
         <MapPinned className="h-4 w-4" /> Coordenadas
       </h4>
-      <p className="text-sm text-fg-muted">{coordenadas.mensaje}</p>
+      {/* F24c (D-M2-8): con el sistema detectado, el mensaje del informe repite la línea de abajo */}
+      {coordenadas.estado !== "detectado" && <p className="text-sm text-fg-muted">{coordenadas.mensaje}</p>}
 
       {coordenadas.estado === "detectado" && (
         <p className="text-sm text-fg">
