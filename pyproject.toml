@@ -14,7 +14,7 @@ license = { text = "Propietaria. Ver LICENSE" }
 target-version = "py314"
 line-length = 120
 src = ["src", "."]
-extend-exclude = ["docs/archive", "sql/legacy", "frontend", "alembic/sql"]
+extend-exclude = ["docs/archive", "docs/horizonte/guia-tecnica", "sql/legacy", "frontend", "alembic/sql"]
 
 [tool.ruff.lint]
 select = [
