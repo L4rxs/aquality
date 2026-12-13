@@ -1,0 +1,26 @@
+# Spike VERSIONES — eclipse-mosquitto y telegraf: docker pull + versión + licencia dentro de la imagen
+# Fecha: 2026-12-12T22:18:59Z
+HUB eclipse-mosquitto:2.0.23 last_updated=2026-11-17 digest_indice=sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9 amd64_size_MB=8
+HUB eclipse-mosquitto:2.0.23-openssl last_updated=2026-11-17 digest_indice=sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9 amd64_size_MB=8
+HUB telegraf:1.40.4 last_updated=2026-11-26 digest_indice=sha256:ed12bf60e0d634c48d403ed02ae8b67fb3f885cbd939c4d4ba7ea05c05a4741a amd64_size_MB=183
+HUB telegraf:1.40.4-alpine last_updated=2026-11-26 digest_indice=sha256:cf86d98a43dc341ef551f0ed9e7d0e77363ef8be1de2fb6de4fb4103fb415da1 amd64_size_MB=100
+## docker pull eclipse-mosquitto:2.0.23
+docker.io/library/eclipse-mosquitto:2.0.23
+RepoDigests=[eclipse-mosquitto@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9] Created=2026-11-17T18:04:01.023203818Z Size=24162340 Labels={"org.opencontainers.image.authors":"Roger Light <roger@atchoo.org>","org.opencontainers.image.description":"Eclipse Mosquitto MQTT Broker","org.opencontainers.image.documentation":"https://mosquitto.org/documentation/","org.opencontainers.image.licenses":"EPL-2.0 OR BSD-3-Clause","org.opencontainers.image.source":"https://github.com/eclipse-mosquitto/mosquitto","org.opencontainers.image.title":"eclipse-mosquitto","org.opencontainers.image.url":"https://mosquitto.org/","org.opencontainers.image.version":"2.0.23"}
+mosquitto version 2.0.23
+mosquitto
+/sys/module/kernel/parameters/panic_console_replay
+/usr/share/licenses/mosquitto/edl-v10
+/usr/share/licenses/mosquitto/epl-v20
+## docker pull telegraf:1.40.4-alpine
+docker.io/library/telegraf:1.40.4-alpine
+RepoDigests=[telegraf@sha256:cf86d98a43dc341ef551f0ed9e7d0e77363ef8be1de2fb6de4fb4103fb415da1] Created=2026-11-26T01:17:59.829217701Z Size=457737215
+Telegraf 1.40.4 (git: HEAD@c1b3d7f7)
+  modbus
+  mqtt_consumer
+  opcua
+  http
+  postgresql
+## Licencias en el código fuente (raw.githubusercontent.com)
+mosquitto v2.0.23 LICENSE.txt: This project is dual licensed under the Eclipse Public License 2.0 and the Eclipse Distribution License 1.0 as described in the epl-v20 and edl-v10 files. 
+telegraf v1.40.4 LICENSE: The MIT License (MIT)

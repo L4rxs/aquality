@@ -1,0 +1,29 @@
+fecha: 2026-12-12
+comando: python 03_wntr_rugosidad_grupos.py
+python: 3.14.6
+  wntr==1.5.0
+  scipy==1.18.1
+  numpy==2.5.5
+  pandas==2.3.3
+red: wntr/library/networks/Net3.inp (incluida en wntr, Revised BSD)
+MEDICIONES SINTÉTICAS DE PRUEBA (semilla 20261212 , ruido 0.2 m) — no son lecturas de campo reales
+tuberías por grupo: {'G1_pequenas': 25, 'G2_medianas': 64, 'G3_grandes': 25}
+sensores de ajuste: ['125', '251', '201', '207', '177', '139', '151', '127']
+sensores reservados: ['105', '159', '109', '209']
+
+una simulación de 24 h (EpanetSimulator): 0.017 s
+MAE nominal (factores 1,0): ajuste 0.212 m | reservados 0.326 m
+
+sensibilidad (|Δp| medio en sensores por factor 0,9 en un grupo):
+  G1_pequenas: 0.027 m
+  G2_medianas: 0.112 m
+  G3_grandes: 0.707 m
+
+scipy.optimize.minimize(Powell, bounds=(0.5, 1.3)): éxito=True (Optimization terminated successfully.)
+evaluaciones: 144 simulaciones en 3.1 s
+factor recuperado vs verdad:
+  G1_pequenas: 0.731 (verdad 0.75); C nominal 130 -> 95.0
+  G2_medianas: 0.935 (verdad 0.90); C nominal 130 -> 121.6
+  G3_grandes: 0.999 (verdad 1.00); C nominal 130 -> 129.8
+MAE calibrado: ajuste 0.157 m | reservados 0.171 m
+MAE con la rugosidad verdadera (piso por ruido): ajuste 0.158 m | reservados 0.150 m

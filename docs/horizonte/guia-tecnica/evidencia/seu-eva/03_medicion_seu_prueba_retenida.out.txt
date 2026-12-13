@@ -1,0 +1,282 @@
+# fecha: 2026-12-12 | Python 3.14.6 | presidio-analyzer 2.2.366, presidio-anonymizer 2.2.366, spacy 3.8.21, xx_ent_wiki_sm 3.8.0 (MIT), es_core_news_sm 3.8.0 (GPL-3.0, SOLO REFERENCIA, descartado)
+# comando: python 02_medir.py corpus_seu_prueba.jsonl   (en /home/claude/spikes/seu-eva/seu, venv uv con Python 3.14.6)
+# corpus: documentos: 24 spans por tipo: {'CEDULA': 4, 'CORREO': 3, 'CUENTA': 4, 'DIRECCION': 6, 'MEDIDOR': 2, 'NIT': 1, 'PERSONA': 12, 'TECNICO': 25, 'TELEFONO': 4}
+{
+ "corpus": "corpus_seu_prueba.jsonl",
+ "documentos": 24,
+ "A_regex_propio": {
+  "recall_por_tipo_cobertura_total": {
+   "CEDULA": "4/4",
+   "CORREO": "3/3",
+   "CUENTA": "3/4",
+   "DIRECCION": "3/6",
+   "MEDIDOR": "1/2",
+   "NIT": "1/1",
+   "PERSONA": "2/12",
+   "TELEFONO": "4/4"
+  },
+  "parciales_por_tipo": {},
+  "recall_global_cobertura_total": 0.583,
+  "precision_global_cualquier_pii": 1.0,
+  "precision_tipo_por_etiqueta_predicha": {
+   "CEDULA": "4/5",
+   "CORREO": "3/3",
+   "CUENTA": "2/2",
+   "DIRECCION": "3/3",
+   "MEDIDOR": "1/1",
+   "NIT": "1/1",
+   "PERSONA": "2/2",
+   "TELEFONO": "4/4"
+  },
+  "tecnicos_danados": "0/25",
+  "decision": {
+   "bloqueados": 1,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 10,
+   "FUGAS_permitidas_con_pii": 13,
+   "motivos": {
+    "digitos_largos": 1
+   }
+  },
+  "decision_guardia_estricta": {
+   "bloqueados": 12,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 10,
+   "FUGAS_permitidas_con_pii": 2
+  },
+  "fugas_guardia_estricta": [
+   "['KX-2231-77']",
+   "['wilmer banquett']"
+  ],
+  "ms_por_documento": 0.16,
+  "ejemplos_fn": [
+   "PERSONA omitido: 'Yeison Arrieta'",
+   "FUGA permitida: ['Yeison Arrieta']",
+   "PERSONA omitido: 'Leidy Causil'",
+   "FUGA permitida: ['Leidy Causil']",
+   "MEDIDOR omitido: 'KX-2231-77'",
+   "FUGA permitida: ['KX-2231-77']",
+   "PERSONA omitido: 'wilmer banquett'",
+   "FUGA permitida: ['wilmer banquett']",
+   "DIRECCION omitido: 'Mz 4 Lt 12 urbanización El Recreo'",
+   "FUGA permitida: ['Mz 4 Lt 12 urbanización El Recreo']",
+   "DIRECCION omitido: 'Cra 7 con Calle 32 esquina'",
+   "FUGA permitida: ['Cra 7 con Calle 32 esquina']"
+  ],
+  "ejemplos_fp": []
+ },
+ "B_presidio_reglas": {
+  "recall_por_tipo_cobertura_total": {
+   "CEDULA": "4/4",
+   "CORREO": "3/3",
+   "CUENTA": "3/4",
+   "DIRECCION": "3/6",
+   "MEDIDOR": "1/2",
+   "NIT": "1/1",
+   "PERSONA": "2/12",
+   "TELEFONO": "4/4"
+  },
+  "parciales_por_tipo": {},
+  "recall_global_cobertura_total": 0.583,
+  "precision_global_cualquier_pii": 1.0,
+  "precision_tipo_por_etiqueta_predicha": {
+   "CEDULA": "4/5",
+   "CORREO": "3/3",
+   "CUENTA": "2/2",
+   "DIRECCION": "3/3",
+   "MEDIDOR": "1/1",
+   "NIT": "1/1",
+   "PERSONA": "2/2",
+   "TELEFONO": "4/4"
+  },
+  "tecnicos_danados": "0/25",
+  "decision": {
+   "bloqueados": 1,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 10,
+   "FUGAS_permitidas_con_pii": 13,
+   "motivos": {
+    "digitos_largos": 1
+   }
+  },
+  "decision_guardia_estricta": {
+   "bloqueados": 12,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 10,
+   "FUGAS_permitidas_con_pii": 2
+  },
+  "fugas_guardia_estricta": [
+   "['KX-2231-77']",
+   "['wilmer banquett']"
+  ],
+  "ms_por_documento": 11.99,
+  "ejemplos_fn": [
+   "PERSONA omitido: 'Yeison Arrieta'",
+   "FUGA permitida: ['Yeison Arrieta']",
+   "PERSONA omitido: 'Leidy Causil'",
+   "FUGA permitida: ['Leidy Causil']",
+   "MEDIDOR omitido: 'KX-2231-77'",
+   "FUGA permitida: ['KX-2231-77']",
+   "PERSONA omitido: 'wilmer banquett'",
+   "FUGA permitida: ['wilmer banquett']",
+   "DIRECCION omitido: 'Mz 4 Lt 12 urbanización El Recreo'",
+   "FUGA permitida: ['Mz 4 Lt 12 urbanización El Recreo']",
+   "DIRECCION omitido: 'Cra 7 con Calle 32 esquina'",
+   "FUGA permitida: ['Cra 7 con Calle 32 esquina']"
+  ],
+  "ejemplos_fp": [],
+  "s_carga_motor": 1.49,
+  "reconocedores_es": [
+   "CreditCardRecognizer",
+   "CryptoRecognizer",
+   "EmailRecognizer",
+   "EsNieRecognizer",
+   "EsNifRecognizer",
+   "IbanRecognizer",
+   "IpRecognizer",
+   "MacAddressRecognizer",
+   "MedicalLicenseRecognizer",
+   "PhoneRecognizer",
+   "ReglasAquality",
+   "UrlRecognizer",
+   "UuidRecognizer"
+  ]
+ },
+ "C_presidio_ner_mit": {
+  "recall_por_tipo_cobertura_total": {
+   "CEDULA": "4/4",
+   "CORREO": "3/3",
+   "CUENTA": "3/4",
+   "DIRECCION": "3/6",
+   "MEDIDOR": "1/2",
+   "NIT": "1/1",
+   "PERSONA": "8/12",
+   "TELEFONO": "4/4"
+  },
+  "parciales_por_tipo": {},
+  "recall_global_cobertura_total": 0.75,
+  "precision_global_cualquier_pii": 0.931,
+  "precision_tipo_por_etiqueta_predicha": {
+   "CEDULA": "4/5",
+   "CORREO": "3/3",
+   "CUENTA": "2/2",
+   "DIRECCION": "3/3",
+   "MEDIDOR": "1/1",
+   "NIT": "1/1",
+   "PERSONA": "8/10",
+   "TELEFONO": "4/4"
+  },
+  "tecnicos_danados": "0/25",
+  "decision": {
+   "bloqueados": 1,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 15,
+   "FUGAS_permitidas_con_pii": 8,
+   "motivos": {
+    "digitos_largos": 1
+   }
+  },
+  "decision_guardia_estricta": {
+   "bloqueados": 9,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 13,
+   "FUGAS_permitidas_con_pii": 2
+  },
+  "fugas_guardia_estricta": [
+   "['KX-2231-77']",
+   "['wilmer banquett']"
+  ],
+  "ms_por_documento": 3.23,
+  "ejemplos_fn": [
+   "MEDIDOR omitido: 'KX-2231-77'",
+   "FUGA permitida: ['KX-2231-77']",
+   "PERSONA omitido: 'wilmer banquett'",
+   "FUGA permitida: ['wilmer banquett']",
+   "DIRECCION omitido: 'Mz 4 Lt 12 urbanización El Recreo'",
+   "FUGA permitida: ['Mz 4 Lt 12 urbanización El Recreo']",
+   "DIRECCION omitido: 'Cra 7 con Calle 32 esquina'",
+   "FUGA permitida: ['Cra 7 con Calle 32 esquina']",
+   "DIRECCION omitido: 'Km 5 vía Cereté vereda El Quemado'",
+   "FUGA permitida: ['Km 5 vía Cereté vereda El Quemado']",
+   "PERSONA omitido: 'Ovidio Montes'",
+   "FUGA permitida: ['Ovidio Montes']"
+  ],
+  "ejemplos_fp": [
+   "PERSON sin oro: 'Teléfono'",
+   "PERSON sin oro: 'Ref'"
+  ],
+  "s_carga_motor": 1.54
+ },
+ "D_ref_ner_gpl": {
+  "recall_por_tipo_cobertura_total": {
+   "CEDULA": "4/4",
+   "CORREO": "3/3",
+   "CUENTA": "3/4",
+   "DIRECCION": "3/6",
+   "MEDIDOR": "2/2",
+   "NIT": "1/1",
+   "PERSONA": "10/12",
+   "TELEFONO": "4/4"
+  },
+  "parciales_por_tipo": {
+   "DIRECCION": 1
+  },
+  "recall_global_cobertura_total": 0.833,
+  "precision_global_cualquier_pii": 0.912,
+  "precision_tipo_por_etiqueta_predicha": {
+   "CEDULA": "4/5",
+   "CORREO": "3/3",
+   "CUENTA": "2/2",
+   "DIRECCION": "3/3",
+   "MEDIDOR": "1/1",
+   "NIT": "1/1",
+   "PERSONA": "10/15",
+   "TELEFONO": "4/4"
+  },
+  "tecnicos_danados": "0/25",
+  "decision": {
+   "bloqueados": 1,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 19,
+   "FUGAS_permitidas_con_pii": 4,
+   "motivos": {
+    "digitos_largos": 1
+   }
+  },
+  "decision_guardia_estricta": {
+   "bloqueados": 7,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 17,
+   "FUGAS_permitidas_con_pii": 0
+  },
+  "fugas_guardia_estricta": [],
+  "ms_por_documento": 5.44,
+  "ejemplos_fn": [
+   "PERSONA omitido: 'Yeison Arrieta'",
+   "FUGA permitida: ['Yeison Arrieta']",
+   "DIRECCION omitido: 'Mz 4 Lt 12 urbanización El Recreo'",
+   "FUGA permitida: ['Mz 4 Lt 12 urbanización El Recreo']",
+   "DIRECCION parcial: 'Cra 7 con Calle 32 esquina'",
+   "DIRECCION omitido: 'Km 5 vía Cereté vereda El Quemado'",
+   "FUGA permitida: ['Km 5 vía Cereté vereda El Quemado']",
+   "CUENTA omitido: '7788123'",
+   "PERSONA omitido: 'la señora Edilberta'",
+   "FUGA permitida: ['la señora Edilberta']"
+  ],
+  "ejemplos_fp": [
+   "PERSON sin oro: 'Mocarí'",
+   "PERSON sin oro: 'Dirección'",
+   "PERSON sin oro: 'Según'"
+  ],
+  "s_carga_motor": 0.36
+ },
+ "ida_y_vuelta": {
+  "enviado_a_nube": "Se programó visita al predio de <PERSONA_1> en la <DIRECCION_1>; teléfono <TELEFONO_1>. El modelo indica 28,4 mca en J-12.",
+  "respuesta_simulada": "Resumen: se visitará a <PERSONA_1>.",
+  "rehidratada": "Resumen: se visitará a Ana González Díaz.",
+  "rehidratacion_exacta": true
+ },
+ "conexiones_salientes_durante_todo": [],
+ "TLDEXTRACT_PUBLIC_SUFFIX_LIST_URLS": "''"
+}
+# tiempo total de pared (incluye importar y cargar 3 motores): 4.626287434 s

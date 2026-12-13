@@ -1,0 +1,17 @@
+# Fecha: 2026-12-13T00:38:36Z
+# Comando: scripts/17_regla_modelos_head.sh herramientas/gitleaks gitleaks-modelos/gitleaks.toml gitleaks-modelos/gitleaksignore-propuesto
+# gitleaks 8.30.1 (el mismo binario verificado en 06); configuración = archivos/gitleaks.propuesto.toml y archivos/gitleaksignore.propuesto
+
+HEAD: f9aa21f
+== (a) HEAD tal cual, con la regla y la línea base propuestas
+exit=0
+hallazgos: 0
+== (b) HEAD + borradores de la guía en docs/horizonte/guia-tecnica/
+00-INDICE.md 01-BASE-ACTUAL.md 02-VERSIONES.md 03-E0-PUESTA-EN-PILOTO.md 05-E2-HERRAMIENTAS-MCP.md 06-E3-ASISTENTE-LOCAL.md _T-ANA.md _T-HER-MCP-REG.md _T-ORQ-MOD-NUB.md _T-SEU-EVA.md evidencia versiones.yaml 
+exit=0
+hallazgos: 0
+== (c) (b) + la carpeta de evidencia de la guía en borrador (/home/claude/guia/evidencia)
+archivos de evidencia: 263
+exit=1
+hallazgos: 1
+   docs/horizonte/guia-tecnica/evidencia/e0/scripts/env.sh 3 generic-api-key

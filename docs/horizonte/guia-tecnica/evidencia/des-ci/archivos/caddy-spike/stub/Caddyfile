@@ -1,0 +1,10 @@
+:8000 {
+	respond /health `{"status":"ok","fuente":"stub-spike"}` 200
+	respond 404
+}
+:3000 {
+	respond "martin-stub" 200
+}
+:3002 {
+	respond "frontend-stub" 200
+}

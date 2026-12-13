@@ -1,0 +1,56 @@
+# Fecha: 2026-12-12T22:20:10Z
+# Fuente: repositorio oficial de docs.github.com (github/docs) en el commit 9fb65586695730468eb620cc391d312f00094793
+#   (docs.github.com responde 403 desde este entorno; su contenido fuente sí es legible en GitHub)
+# Comando: git clone --depth 1 --filter=blob:none --sparse https://github.com/github/docs; grep/sed sobre los archivos citados
+#   y esquema OpenAPI oficial github/rest-api-description@0c949b6ae5e662b4f8bbb697f0a73bb543e400fc (descriptions/api.github.com/api.github.com.json)
+
+== content/actions/reference/workflows-and-actions/events-that-trigger-workflows.md:523
+> * {% data reusables.developer-site.multiple_activity_types %} For information about each activity type, see [AUTOTITLE](/webhooks/webhook-events-and-payloads#pull_request). By default, a workflow only runs when a `pull_request` event's activity type is `opened`, `synchronize`, or `reopened`. To trigger workflows by different activity types, use the `types` keyword. For more information, see [AUTOTITLE](/actions/reference/workflows-and-actions/workflow-syntax#onevent_nametypes).
+== ídem:724 (tipos de actividad de pull_request; recortado)
+| [`pull_request`](/webhooks/webhook-events-and-payloads#pull_request) | - `assigned`<br/>- `unassigned`<br/>- `labeled`<br/>- `unlabeled`<br/>- `opened`<br/>- `edited`<br/>- `closed`<br/>- `reopened`<br/>- `synchronize`<br/>- `converted_to_draft`<br/>- `ready_for_review`<br/>- `locked`<br/>- `unlocked` <br/>{% ifversion fpt or ghec %}- `enqueued`<br/>- `dequeued`<br/>{% endif %}- `review_requested` <br/>- `review_re
+== ídem:524 (conflictos de fusión)
+> * Workflows will not run on `pull_request` activity if the pull request has a merge conflict. The merge conflict must be resolved first. Conversely, workflows with the `pull_request_target` event wi
+== content/actions/reference/workflows-and-actions/expressions.md:111
+`contains(github.event.issue.labels.*.name, 'bug')` returns `true` if the issue related to the event has a label "bug".
+== data/reusables/actions/actions-group-concurrency.md (cancel-in-progress)
+11:To also cancel any currently running job or workflow in the same concurrency group, specify `cancel-in-progress: true`. To conditionally cancel currently running jobs or workflows in the same concurrency group, you can specify `cancel-in-progress` as an expression with any of the allowed expression contexts.
+20:The combination of `queue: max` and `cancel-in-progress: true` is not allowed and will result in a workflow validation error.
+== content/actions/reference/security/secure-use.md:143
+* **Pin actions to a full-length commit SHA**
+== ídem:246 y :248 (ejecutores autoalojados; recortado)
+{% ifversion fpt or ghec %}**Self-hosted**{% elsif ghes %}Self-hosted{% endif %} runners for {% data variables.product.github %} do not have guarantees around running in ephemeral clean virtual machines, and can be persistently compromised by untrusted code in
+{% ifversion fpt or ghec %}As a result, self-hosted runners should almost [never be used for public repositories](/actions/reference/security/secure-use) on {% data variables.product.github %}, because any user can open pull requests against the repository and compromise the environment. Similarly, be{% elsif ghes %}Be{% endif %} cautious when using self-hosted runners on private or internal repositories, as anyone who can fork the repository and open a pull request (generally those with read access to the repository) are able to compromise the self-hosted runner environment, including gaining access to secrets and the `GITHUB_TOKEN
+== data/reusables/billing/compute-allowance-model.md
+Your {% data variables.product.github %} plan includes a monthly amount of **included compute usage**. Each product measures usage in its own units and applies its own rate. {% data variables.product.github %} calculates the cost of that usage, which counts against the included compute usage. After the included amount is consumed, additional usage is billed to your account. The included amount resets at the start of each billing cycle.
+The following usage can draw from the same included compute usage:
+* **Standard {% data variables.actions.github_hosted_runners %}** for private or internal repositories, and **cloud sandbox compute and memory**, on all plans.
+* **{% data variables.actions.hosted_runners_caps %}**, where available, when the billing account uses {% data variables.product.prodname_team %} or {% data variables.product.prodname_ghe_cloud %}.
+No eligible usage type has priority over another when drawing from the shared included compute usage.
+The following usage remains free independently and does not reduce the included compute usage:
+* Standard {% data variables.actions.github_hosted_runners %} in public repositories. See [AUTOTITLE](/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job#standard-github-hosted-runners-for-public-repositories).
+* Self-hosted runners.
+{% data variables.actions.hosted_runners_caps %} are billed for public repositories.
+== data/reusables/billing/actions-included-quotas.md
+| Plan | Artifact storage | {% ifversion fpt or ghec %}Included compute usage (per month){% else %}Minutes (per month){% endif %} | Cache storage (per repository) | Custom image storage |
+| ------- | ------- | --------- | ------- | ------- |
+| {% data variables.product.prodname_free_user %} | 500 MB | {% ifversion fpt or ghec %}$12 USD{% else %}2,000{% endif %} | 10 GB | Not applicable |
+| {% data variables.product.prodname_pro %} | 1 GB | {% ifversion fpt or ghec %}$18 USD{% else %}3,000{% endif %} | 10 GB | Not applicable |
+| {% data variables.product.prodname_free_team %} for organizations | 500 MB | {% ifversion fpt or ghec %}$12 USD{% else %}2,000{% endif %} | 10 GB | Not applicable |
+| {% data variables.product.prodname_team %} | 2 GB | {% ifversion fpt or ghec %}$18 USD{% else %}3,000{% endif %} | 10 GB | 75 GB |
+| {% data variables.product.prodname_ghe_cloud %} | 50 GB | {% ifversion fpt or ghec %}$300 USD{% else %}50,000{% endif %} | 10 GB | 150 GB |
+== data/reusables/billing/actions-standard-runner-prices.md (primeras filas)
+| Operating system                     | Billing SKU           | Per-minute rate (USD) |
+| ------------------------------------ | --------------------- | --------------------- |
+| Linux 1-core (x64)                   | `actions_linux_slim`  | $0.002                |
+| Linux 2-core (x64)                   | `actions_linux`       | $0.006                |
+== data/reusables/billing/default-over-quota-behavior.md
+If your account does not have a valid payment method on file, usage is blocked once you use up your quota.
+
+If you have a valid payment method on file, spending may be limited by one or more budgets. Check the budgets set for your account to ensure they are appropriate for your usage needs. See [AUTOTITLE](/billing/how-tos/set-up-budgets).
+== content/billing/concepts/budgets-and-alerts.md (Stopping usage, metered)
+20:For metered products such as {% data variables.product.prodname_actions %}, {% data variables.product.prodname_copilot_short %} {% data variables.product.prodname_ai_credits_short %}, or cloud sandboxes, you can set budgets to prevent usage once the budget threshold is reached.
+== OpenAPI: propiedad draft de pull_request en los webhooks
+webhook-pull-request-opened -> pull_request.draft = {'description': 'Indicates whether or not the pull request is a draft.', 'example': False, 'type': 'boolean'}
+webhook-pull-request-synchronize -> pull_request.draft = {'description': 'Indicates whether or not the pull request is a draft.', 'type': 'boolean'}
+webhook-pull-request-ready-for-review -> pull_request.draft = {'description': 'Indicates whether or not the pull request is a draft.', 'example': False, 'type': 'boolean'}
+webhook-pull-request-labeled -> pull_request.draft = {'description': 'Indicates whether or not the pull request is a draft.', 'type': 'boolean'}

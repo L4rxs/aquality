@@ -1,0 +1,225 @@
+# fecha: 2026-12-12 | Python 3.14.6 | presidio-analyzer 2.2.366, presidio-anonymizer 2.2.366, spacy 3.8.21, xx_ent_wiki_sm 3.8.0 (MIT), es_core_news_sm 3.8.0 (GPL-3.0, SOLO REFERENCIA, descartado)
+# comando: python 02_medir.py corpus_seu.jsonl   (en /home/claude/spikes/seu-eva/seu, venv uv con Python 3.14.6)
+# corpus: documentos: 72 spans por tipo: {'CEDULA': 12, 'CORREO': 12, 'CUENTA': 18, 'DIRECCION': 18, 'MEDIDOR': 12, 'NIT': 12, 'PERSONA': 42, 'TECNICO': 132, 'TELEFONO': 12}
+{
+ "corpus": "corpus_seu.jsonl",
+ "documentos": 72,
+ "A_regex_propio": {
+  "recall_por_tipo_cobertura_total": {
+   "CEDULA": "12/12",
+   "CORREO": "12/12",
+   "CUENTA": "18/18",
+   "DIRECCION": "18/18",
+   "MEDIDOR": "12/12",
+   "NIT": "12/12",
+   "PERSONA": "42/42",
+   "TELEFONO": "12/12"
+  },
+  "parciales_por_tipo": {},
+  "recall_global_cobertura_total": 1.0,
+  "precision_global_cualquier_pii": 1.0,
+  "precision_tipo_por_etiqueta_predicha": {
+   "CEDULA": "12/12",
+   "CORREO": "12/12",
+   "CUENTA": "18/18",
+   "DIRECCION": "18/18",
+   "MEDIDOR": "12/12",
+   "NIT": "12/12",
+   "PERSONA": "42/42",
+   "TELEFONO": "12/12"
+  },
+  "tecnicos_danados": "0/132",
+  "decision": {
+   "bloqueados": 0,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 72,
+   "FUGAS_permitidas_con_pii": 0,
+   "motivos": {}
+  },
+  "decision_guardia_estricta": {
+   "bloqueados": 5,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 67,
+   "FUGAS_permitidas_con_pii": 0
+  },
+  "fugas_guardia_estricta": [],
+  "ms_por_documento": 0.21,
+  "ejemplos_fn": [],
+  "ejemplos_fp": []
+ },
+ "B_presidio_reglas": {
+  "recall_por_tipo_cobertura_total": {
+   "CEDULA": "12/12",
+   "CORREO": "12/12",
+   "CUENTA": "18/18",
+   "DIRECCION": "18/18",
+   "MEDIDOR": "12/12",
+   "NIT": "12/12",
+   "PERSONA": "42/42",
+   "TELEFONO": "12/12"
+  },
+  "parciales_por_tipo": {},
+  "recall_global_cobertura_total": 1.0,
+  "precision_global_cualquier_pii": 1.0,
+  "precision_tipo_por_etiqueta_predicha": {
+   "CEDULA": "12/12",
+   "CORREO": "12/12",
+   "CUENTA": "18/18",
+   "DIRECCION": "18/18",
+   "MEDIDOR": "12/12",
+   "NIT": "12/12",
+   "PERSONA": "42/42",
+   "TELEFONO": "12/12"
+  },
+  "tecnicos_danados": "0/132",
+  "decision": {
+   "bloqueados": 0,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 72,
+   "FUGAS_permitidas_con_pii": 0,
+   "motivos": {}
+  },
+  "decision_guardia_estricta": {
+   "bloqueados": 5,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 67,
+   "FUGAS_permitidas_con_pii": 0
+  },
+  "fugas_guardia_estricta": [],
+  "ms_por_documento": 6.93,
+  "ejemplos_fn": [],
+  "ejemplos_fp": [],
+  "s_carga_motor": 2.0,
+  "reconocedores_es": [
+   "CreditCardRecognizer",
+   "CryptoRecognizer",
+   "EmailRecognizer",
+   "EsNieRecognizer",
+   "EsNifRecognizer",
+   "IbanRecognizer",
+   "IpRecognizer",
+   "MacAddressRecognizer",
+   "MedicalLicenseRecognizer",
+   "PhoneRecognizer",
+   "ReglasAquality",
+   "UrlRecognizer",
+   "UuidRecognizer"
+  ]
+ },
+ "C_presidio_ner_mit": {
+  "recall_por_tipo_cobertura_total": {
+   "CEDULA": "12/12",
+   "CORREO": "12/12",
+   "CUENTA": "18/18",
+   "DIRECCION": "18/18",
+   "MEDIDOR": "12/12",
+   "NIT": "12/12",
+   "PERSONA": "42/42",
+   "TELEFONO": "12/12"
+  },
+  "parciales_por_tipo": {},
+  "recall_global_cobertura_total": 1.0,
+  "precision_global_cualquier_pii": 0.939,
+  "precision_tipo_por_etiqueta_predicha": {
+   "CEDULA": "12/12",
+   "CORREO": "12/12",
+   "CUENTA": "18/18",
+   "DIRECCION": "18/18",
+   "MEDIDOR": "12/12",
+   "NIT": "12/12",
+   "PERSONA": "42/51",
+   "TELEFONO": "12/12"
+  },
+  "tecnicos_danados": "1/132",
+  "decision": {
+   "bloqueados": 0,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 72,
+   "FUGAS_permitidas_con_pii": 0,
+   "motivos": {}
+  },
+  "decision_guardia_estricta": {
+   "bloqueados": 5,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 67,
+   "FUGAS_permitidas_con_pii": 0
+  },
+  "fugas_guardia_estricta": [],
+  "ms_por_documento": 3.77,
+  "ejemplos_fn": [],
+  "ejemplos_fp": [
+   "PERSON sin oro: 'Queja'",
+   "TECNICO tocado: 'Res. CRA 1032 de 2025'",
+   "PERSON sin oro: 'Queja'",
+   "PERSON sin oro: 'Queja'",
+   "PERSON sin oro: 'Queja'",
+   "PERSON sin oro: 'Queja'",
+   "PERSON sin oro: 'N.'",
+   "PERSON sin oro: 'Queja'",
+   "PERSON sin oro: 'N.'"
+  ],
+  "s_carga_motor": 2.49
+ },
+ "D_ref_ner_gpl": {
+  "recall_por_tipo_cobertura_total": {
+   "CEDULA": "12/12",
+   "CORREO": "12/12",
+   "CUENTA": "18/18",
+   "DIRECCION": "18/18",
+   "MEDIDOR": "12/12",
+   "NIT": "12/12",
+   "PERSONA": "42/42",
+   "TELEFONO": "12/12"
+  },
+  "parciales_por_tipo": {},
+  "recall_global_cobertura_total": 1.0,
+  "precision_global_cualquier_pii": 0.945,
+  "precision_tipo_por_etiqueta_predicha": {
+   "CEDULA": "10/10",
+   "CORREO": "12/12",
+   "CUENTA": "18/18",
+   "DIRECCION": "18/18",
+   "MEDIDOR": "12/12",
+   "NIT": "12/12",
+   "PERSONA": "42/52",
+   "TELEFONO": "12/12"
+  },
+  "tecnicos_danados": "4/132",
+  "decision": {
+   "bloqueados": 0,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 72,
+   "FUGAS_permitidas_con_pii": 0,
+   "motivos": {}
+  },
+  "decision_guardia_estricta": {
+   "bloqueados": 5,
+   "bloqueados_sin_pii": 0,
+   "permitidos_limpios": 67,
+   "FUGAS_permitidas_con_pii": 0
+  },
+  "fugas_guardia_estricta": [],
+  "ms_por_documento": 6.1,
+  "ejemplos_fn": [],
+  "ejemplos_fp": [
+   "TECNICO tocado: 'J-2997'",
+   "TECNICO tocado: 'Res. CRA 1032 de 2025'",
+   "PERSON sin oro: 'Según'",
+   "TECNICO tocado: 'Res. CRA 1032 de 2025'",
+   "PERSON sin oro: 'Según'",
+   "PERSON sin oro: 'Según'",
+   "TECNICO tocado: 'V-47'",
+   "PERSON sin oro: 'Según'"
+  ],
+  "s_carga_motor": 0.67
+ },
+ "ida_y_vuelta": {
+  "enviado_a_nube": "Se programó visita al predio de <PERSONA_1> en la <DIRECCION_1>; teléfono <TELEFONO_1>. El modelo indica 28,4 mca en J-12.",
+  "respuesta_simulada": "Resumen: se visitará a <PERSONA_1>.",
+  "rehidratada": "Resumen: se visitará a Ana González Díaz.",
+  "rehidratacion_exacta": true
+ },
+ "conexiones_salientes_durante_todo": [],
+ "TLDEXTRACT_PUBLIC_SUFFIX_LIST_URLS": "''"
+}
+# tiempo total de pared (incluye importar y cargar 3 motores): 6.605677708 s

@@ -1,0 +1,9 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-13T00:41:27Z
+# Comando: psql -c "SELECT ..." en spk-ser-partman (expresión del CHECK con motivo NULL)
+# Versiones: PostgreSQL 18.6
+# Origen en el spike: ser/salida_check_motivo.txt
+
+# 2026-12-13T00:41:27Z comprobación de la expresión del CHECK con motivo NULL (psql en spk-ser-partman, PostgreSQL 18.6)
+versión del spike anterior (sin coalesce): NULL  -> el CHECK lo acepta
+versión corregida (con coalesce): false  -> el CHECK lo rechaza

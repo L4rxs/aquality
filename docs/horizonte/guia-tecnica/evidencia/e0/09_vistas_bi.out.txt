@@ -1,0 +1,22 @@
+# Fecha: 2026-12-12 · Comando: python ../scripts/09_bi.py · Python 3.14.6, SQLAlchemy 2.1.9, psycopg 3.3.9, PostgreSQL 18, base en 0025
+ALTER ROLE ... PASSWORD :p con ClientCursor: aceptado
+REFRESH CONCURRENTLY mv_kpis_diarios_por_red: ok, 8 filas
+REFRESH CONCURRENTLY mv_ianc_por_sector_diario: ok, 0 filas
+REFRESH CONCURRENTLY mv_calidad_agua_resumen: ok, 0 filas
+REFRESH CONCURRENTLY mv_alertas_por_tipo_semana: ok, 4 filas
+REFRESH CONCURRENTLY mv_consumo_facturado_mensual: ok, 0 filas
+REFRESH CONCURRENTLY mv_riesgo_tuberias: ok, 4 filas
+aquality_rls lee las vistas BI: InsufficientPrivilege permission denied for materialized view mv_kpis_diarios_por_red
+grafana_bi statement_timeout: 5s
+grafana_bi SELECT mv_kpis_diarios_por_red: 8
+grafana_bi SELECT mv_ianc_por_sector_diario: 0
+grafana_bi SELECT mv_calidad_agua_resumen: 0
+grafana_bi SELECT mv_alertas_por_tipo_semana: 4
+grafana_bi SELECT mv_consumo_facturado_mensual: 0
+grafana_bi SELECT mv_riesgo_tuberias: 4
+grafana_bi redes (id, codigo, nombre): 4
+grafana_bi 'SELECT * FROM redes': InsufficientPrivilege permission denied for table redes
+grafana_bi 'SELECT count(*) FROM usuarios': InsufficientPrivilege permission denied for table usuarios
+grafana_bi 'SELECT count(*) FROM bitacora_accesos': InsufficientPrivilege permission denied for table bitacora_accesos
+grafana_bi 'SELECT pg_sleep(6)': QueryCanceled canceling statement due to statement timeout
+refrescar_vistas_bi() -> Refresh completado 2026-12-12T22:27:44.133442+00:00: mv_kpis_diarios_por_red: OK | mv_ianc_por_sector_diario: OK | mv_calidad_agua_resumen: OK | mv_alertas_por_tipo_semana: OK | mv_consumo_facturado_mensual: OK | mv_riesgo_tuberias: OK

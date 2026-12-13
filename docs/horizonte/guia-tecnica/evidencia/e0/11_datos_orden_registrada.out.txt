@@ -1,0 +1,12 @@
+# Fecha: 2026-12-12 · Comando: datos de 'ejecutado' a través de 0023 (downgrade 0022, insertar, upgrade head, downgrade 0022, upgrade head) · Alembic 1.20.1, PostgreSQL 18
+3
+antes de 0023: id=4 estado=ejecutado ejecutado_en no nulo=true
+INSERT 0 1
+3
+después de 0023: estado=orden_registrada registrada_en no nulo=true aprobado_por=NULL
+ERROR:  new row for relation "comandos_scada" violates check constraint "comandos_scada_estado_check"
+DETAIL:  Failing row contains (4, V-SPIKE, closed, null, ejecutado, null, f, null, 0, null, 2026-12-12 22:28:08.482843+00, null, 2026-12-12 22:28:08.482843+00, 1, 1, null).
+3
+tras downgrade: estado=ejecutado
+DELETE 1
+22:28:10 [alembic] Running upgrade 0024_cuentas_servicio -> 0025_vistas_bi, E0.8 (R-EST-04.03, R-EST-02.16): vistas de BI y rol ``grafana_bi`` en la cadena de Alembic.

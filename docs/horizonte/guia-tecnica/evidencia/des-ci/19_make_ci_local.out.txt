@@ -1,0 +1,43 @@
+# Fecha: 2026-12-13T00:40:39Z
+# Comando: scripts/19_make_ci_local.sh   (GNU Make 4.3; gitleaks 8.30.1; actionlint 1.7.12)
+# Copia repo-ci = f9e802d + ci.yml, .gitleaks.toml y .gitleaksignore propuestos + archivos/ci-local.mk al final del Makefile
+
+== 1) make help (líneas nuevas)
+ci-liviano       Trabajos livianos del CI
+ci-pesado        Trabajos pesados del CI que no necesitan un despliegue
+flujos           actionlint sobre .github/workflows (sin shellcheck: 3 avisos ya existentes)
+pre-commit-todo  Ganchos de pre-commit en todo el árbol (mypy va en lint-backend)
+secretos-rama    gitleaks sobre los commits de la rama frente a BASE
+secretos         gitleaks sobre el árbol actual (.gitleaks.toml y .gitleaksignore)
+== make -n ci-liviano
+ruff check .
+ruff format --check .
+mypy
+SKIP=mypy pre-commit run --all-files
+cd frontend/aquality-web && npm run lint
+cd frontend/aquality-web && npm run test
+<herramientas>/gitleaks dir . --redact --no-banner
+<herramientas>/gitleaks git . --redact --no-banner --log-opts="origin/main..HEAD"
+<herramientas>/actionlint -shellcheck= .github/workflows/*.yml
+== make -n ci-pesado
+sha256sum epanet/modelos/*/red_activa.inp > /tmp/aq_red_activa.antes
+python -m pytest tests/ -q
+sha256sum -c /tmp/aq_red_activa.antes
+docker compose config --quiet
+docker compose -f docker-compose.prod.yml config --quiet
+docker compose -f docker-compose.prod.yml build
+cd frontend/aquality-web && npm run build
+== 2) make secretos (árbol con la regla y la línea base propuestas)
+/home/claude/spikes/des-ci/herramientas/gitleaks dir . --redact --no-banner
+12:40AM INF scanned ~18597003 bytes (18.60 MB) in 743ms
+12:40AM INF no leaks found
+exit=0
+== make flujos (ci.yml propuesto)
+/home/claude/spikes/des-ci/herramientas/actionlint -shellcheck= .github/workflows/*.yml
+exit=0
+== 3) make secretos-rama en un git temporal
+RuleID:      identificador-modelo-ia
+File:        docs/prueba_modelo.md
+Line:        1
+12:40AM WRN leaks found: 1
+exit=2

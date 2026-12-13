@@ -1,0 +1,24 @@
+# Fecha: 2026-12-13 · Comando: alembic downgrade 0025_vistas_bi && verificación && alembic upgrade head && verificación · alembic 1.20.1, PostgreSQL 18.6 + PostGIS 3.6 (postgis/postgis:18-3.6)
+00:41:10 [alembic] Context impl PostgresqlImpl.
+00:41:10 [alembic] Will assume transactional DDL.
+00:41:10 [alembic] Running downgrade 0029_e1_balance_ipuf -> 0028_e1_rugosidad, E1 (R-ETA-01, R-MER-08, R-BRE-09): balance en IPUF con datos agregados y umbrales del IANC.
+00:41:10 [alembic] Running downgrade 0028_e1_rugosidad -> 0027_e1_deteccion_mnf, E1 · F16 (R-ETA-01, R-BRE-05, R-MER-04.03): calibración de rugosidad por grupos.
+00:41:10 [alembic] Running downgrade 0027_e1_deteccion_mnf -> 0026_e1_pronostico, E1 · F15 (R-ETA-01, R-MAT-01.10): residuo modelo-medición con CUSUM y caudal mínimo nocturno.
+00:41:10 [alembic] Running downgrade 0026_e1_pronostico -> 0025_vistas_bi, E1 · F14 (R-ETA-01, R-BRE-06, R-SOB-01): corridas de pronóstico con su error medido.
+--- tras downgrade:
+0025_vistas_bi
+tablas E1 que quedan: 0
+filas aq_permisos_rls: bitacora_accesos,cuentas_servicio,organizaciones
+reglas E1: 0
+columna corrida_id: 0
+columnas nuevas en calibraciones: 0
+00:41:11 [alembic] Context impl PostgresqlImpl.
+00:41:11 [alembic] Will assume transactional DDL.
+00:41:11 [alembic] Running upgrade 0025_vistas_bi -> 0026_e1_pronostico, E1 · F14 (R-ETA-01, R-BRE-06, R-SOB-01): corridas de pronóstico con su error medido.
+00:41:11 [alembic] Running upgrade 0026_e1_pronostico -> 0027_e1_deteccion_mnf, E1 · F15 (R-ETA-01, R-MAT-01.10): residuo modelo-medición con CUSUM y caudal mínimo nocturno.
+00:41:11 [alembic] Running upgrade 0027_e1_deteccion_mnf -> 0028_e1_rugosidad, E1 · F16 (R-ETA-01, R-BRE-05, R-MER-04.03): calibración de rugosidad por grupos.
+00:41:11 [alembic] Running upgrade 0028_e1_rugosidad -> 0029_e1_balance_ipuf, E1 (R-ETA-01, R-MER-08, R-BRE-09): balance en IPUF con datos agregados y umbrales del IANC.
+--- tras upgrade:
+0029_e1_balance_ipuf
+filas aq_permisos_rls: balance_ipuf={SELECT,INSERT} bitacora_accesos={SELECT,INSERT} cuentas_servicio={SELECT,INSERT,UPDATE} organizaciones={SELECT} pronostico_corridas={SELECT,INSERT}
+longitud máxima de revisión E1: 21

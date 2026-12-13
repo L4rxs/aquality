@@ -1,0 +1,4 @@
+# fecha: 2026-12-12T22:25:08Z; Python 3.14.6; pydantic-ai-slim 2.81.0; pydantic 2.14.4
+BLOQUEADO: SEU encontró 1 posible(s) dato(s) personal(es); llamada bloqueada | peticiones que llegaron al proveedor: 0
+mensaje limpio -> llegó al proveedor: 4 petición(es); ModelServerError
+EjecucionOut: {"ejecucion_id":1,"estado":"esperando_aprobacion","respuesta":null,"procedencia":[],"aprobaciones":[{"aprobacion_id":1,"herramienta":"preparar_orden_trabajo","a

@@ -1,0 +1,23 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-13
+# Comando: montado en /mosquitto/config/mosquitto.conf del contenedor spk-ing-mosq2
+# Versiones: Python 3.14.6; aiomqtt 2.5.1, paho-mqtt 2.2.0; broker eclipse-mosquitto:2.0.23@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9
+# Origen en el spike: mqtt2/conf/mosquitto.conf
+
+# Spike ING-b2 (2026-12-13). eclipse-mosquitto 2.0.23 fijado por digest. Solo un listener, con TLS.
+listener 8883
+cafile /mosquitto/config/tls/ca.crt
+certfile /mosquitto/config/tls/servidor.crt
+keyfile /mosquitto/config/tls/servidor.key
+tls_version tlsv1.2
+allow_anonymous false
+password_file /mosquitto/config/passwd
+acl_file /mosquitto/config/acl
+max_packet_size 262144
+max_queued_messages 1000
+persistence false
+log_dest stdout
+log_type error
+log_type warning
+log_type notice
+log_type subscribe

@@ -1,0 +1,73 @@
+# Fecha: 2026-12-12 · Comando: python -m pytest tests/test_e0_spike_cuentas_servicio.py -v -s -p no:logging · Python 3.14.6, pytest 9.2.0, FastAPI 0.165.1, httpx 0.29.0, base en 0025 (spk-e0-pg), Redis spk-e0-redis
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /home/claude/spikes/e0/.venv, got /home/claude/spikes/e0/repo/../.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/claude/spikes/e0/.venv, got /home/claude/spikes/e0/repo/../.venv
+============================= test session starts ==============================
+platform linux -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0 -- /home/claude/spikes/e0/repo/../.venv/bin/python
+rootdir: /home/claude/spikes/e0/repo
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 2 items
+tests/test_e0_spike_cuentas_servicio.py::test_ciclo_completo Using selector: EpollSelector 
+2026-12-12T22:27:00.985962Z [info     ] Aquality API iniciada. Schedulers gestionados por Celery Beat. [api.main]
+Failed to enable maintenance notifications: unknown subcommand 'MAINT_NOTIFICATIONS'. Try CLIENT HELP.
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 200 OK"
+respuesta con la cuenta de B: {'cuenta': 'mcp-b', 'org': '9', 'rol': 'aquality_rls', 'redes': 1}
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 403 Forbidden"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+PASSED
+tests/test_e0_spike_cuentas_servicio.py::test_limite_de_fallos Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 401 Unauthorized"
+Using selector: EpollSelector 
+HTTP Request: GET http://testserver/spike/redes "HTTP/1.1 429 Too Many Requests"
+PASSED2026-12-12T22:27:01.183008Z [info     ] Aquality API detenida.         [api.main]
+=============================== warnings summary ===============================
+../.venv/lib/python3.14/site-packages/fastapi/testclient.py:1
+tests/test_e0_spike_cuentas_servicio.py::test_ciclo_completo
+tests/test_e0_spike_cuentas_servicio.py::test_ciclo_completo
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 2 passed, 3 warnings in 1.68s =========================

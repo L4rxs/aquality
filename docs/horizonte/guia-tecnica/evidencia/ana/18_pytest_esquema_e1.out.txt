@@ -1,0 +1,65 @@
+# Fecha: 2026-12-13
+# Comando: dos corridas de 'python -m pytest tests/test_f13_organizaciones.py tests/test_f05_ia_honesta.py tests/test_ia.py -q -p no:cacheprovider' sobre bases recreadas con 'python -m scripts.inicializar_plataforma --solo-esquema':
+#   (a) copia de f9e802d + migraciones 0021–0025 de E0 + 0026–0029 de E1; (b) lo mismo SIN 0026–0029. Código del repo SIN cambios (ni los parches de E0).
+# Python 3.14.6 · pytest 9.2.0 · PostgreSQL 18.6 + PostGIS 3.6 · Valkey 9.0.8 · sin STUMPY ni worker Celery
+
+== (con_e1)
+22 failed, 72 passed, 29 warnings in 10.72s
+FAILED tests/test_f05_ia_honesta.py::TestAlertasSimulacion::test_cambiar_una_regla_confirmada_cambia_las_alertas
+FAILED tests/test_f05_ia_honesta.py::TestAlertasSimulacion::test_una_alerta_por_red_y_tipo
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_caida_en_telemetria_genera_alerta_con_evidencia
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[0]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[1]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[2]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[3]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[4]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[5]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[6]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[7]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[8]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[9]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_patron_repetido_no_es_anomalia
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_red_sin_telemetria_no_produce_alertas_de_ia
+FAILED tests/test_f13_organizaciones.py::TestApi::test_get_con_ids_de_b_transversal
+FAILED tests/test_f13_organizaciones.py::TestApi::test_listados_con_la_red_de_b_transversal
+FAILED tests/test_f13_organizaciones.py::TestEsquema::test_las_vistas_usan_los_permisos_de_quien_consulta
+FAILED tests/test_ia.py::TestETLFormato::test_y_esta_entre_0_y_1
+FAILED tests/test_ia.py::TestStumpyCalculo::test_discordancia_es_maximo
+FAILED tests/test_ia.py::TestStumpyCalculo::test_stumpy_retorna_matrix_profile
+FAILED tests/test_ia.py::TestZeroRegressions::test_health_still_works
+
+== (sin_e1)
+22 failed, 72 passed, 29 warnings in 10.40s
+FAILED tests/test_f05_ia_honesta.py::TestAlertasSimulacion::test_cambiar_una_regla_confirmada_cambia_las_alertas
+FAILED tests/test_f05_ia_honesta.py::TestAlertasSimulacion::test_una_alerta_por_red_y_tipo
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_caida_en_telemetria_genera_alerta_con_evidencia
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[0]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[1]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[2]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[3]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[4]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[5]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[6]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[7]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[8]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_discordia_sintetica[9]
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_patron_repetido_no_es_anomalia
+FAILED tests/test_f05_ia_honesta.py::TestIASoloTelemetria::test_red_sin_telemetria_no_produce_alertas_de_ia
+FAILED tests/test_f13_organizaciones.py::TestApi::test_get_con_ids_de_b_transversal
+FAILED tests/test_f13_organizaciones.py::TestApi::test_listados_con_la_red_de_b_transversal
+FAILED tests/test_f13_organizaciones.py::TestEsquema::test_las_vistas_usan_los_permisos_de_quien_consulta
+FAILED tests/test_ia.py::TestETLFormato::test_y_esta_entre_0_y_1
+FAILED tests/test_ia.py::TestStumpyCalculo::test_discordancia_es_maximo
+FAILED tests/test_ia.py::TestStumpyCalculo::test_stumpy_retorna_matrix_profile
+FAILED tests/test_ia.py::TestZeroRegressions::test_health_still_works
+
+== diff de las listas de FAILED (vacío = mismas fallas):
+(sin diferencias)
+
+Causas de las 22 fallas (iguales en (a) y (b); ninguna nombra una tabla o columna de E1), leídas del detalle de pytest:
+- STUMPY/scikit-learn no instalados en el venv del spike: test_discordia_sintetica[0-9], test_patron_repetido, test_red_sin_telemetria ('sin_libreria'), TestStumpyCalculo x2, TestETLFormato ('No module named sklearn').
+- La base se creó con --solo-esquema, sin importar la red 'cerete': TestAlertasSimulacion x2 (ForeignKeyViolation resultados_simulacion → nodos).
+- Migración 0023 de E0 aplicada sin los parches de código de E0: TestApi x2 de F13 ('column c.ejecutado_en does not exist').
+- Vistas materializadas de 0025 de E0 (hallazgo G-E0-43): test_las_vistas_usan_los_permisos_de_quien_consulta.
+- test_caida_en_telemetria_genera_alerta_con_evidencia: NotNullViolation en telemetria_promedios.nodo_id al preparar sus datos (causa no investigada; ocurre igual en (b), sin E1).
+- Sin worker Celery: test_health_still_works.

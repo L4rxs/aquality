@@ -1,0 +1,86 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-12T22:18:17Z
+# Comando: python medir_ser.py partman 55461
+# Versiones: Python 3.14.6; psycopg 3.3.9; contenedores postgis/postgis:18-3.6 + pg_partman 5.5.1 (puerto 55461) y timescale/timescaledb-ha:pg18 = pg18.7-ts2.32.3 (puerto 55462), --memory 1g
+# Origen en el spike: ser/salida_partman.txt
+
+# Spike SER — motor=partman puerto=55461 fecha=2026-12-12T22:18:17+00:00
+PostgreSQL: PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+Extensiones: pg_partman 5.5.1, plpgsql 1.0, postgis 3.6.4
+shared_buffers = 256MB
+work_mem = 8MB
+effective_cache_size = 768MB
+max_parallel_workers_per_gather = 2
+
+## 1. Carga masiva sintética (INSERT ... SELECT generate_series, como superusuario)
+filas=3094800 tiempo=15.7 s ritmo=197,737 filas/s
+ANALYZE 1.0 s; tamaño total (tabla + índices) = 511.3 MB
+particiones (incluida la de defecto): 12
+filas en telemetria_raw_default: 0
+
+## 2. Inserción por la ruta de la aplicación (aquality_rls, org 1, executemany de 1000 filas)
+1.er envío: 100800 filas en 4.4 s (22,689 filas/s); filas de caudal = 100800
+2.º envío idéntico (reintento): 3.7 s; filas de caudal = 100800 (duplicadas insertadas = 0)
+
+## 3. RLS con el rol de la aplicación
+org=   1: filas, redes, min(red), max(red) = (1648200, 1, 1, 1)
+org=   2: filas, redes, min(red), max(red) = (1547400, 1, 2, 2)
+org=None: filas, redes, min(red), max(red) = (0, 0, None, None)
+INSERT en red de la org 2 con contexto org 1: rechazado -> InsufficientPrivilege: new row violates row-level security policy for table "telemetria_raw"
+SELECT directo a telemetria_raw_p20261201 como aquality_rls org 1: rechazado -> permission denied for table telemetria_raw_p20261201
+
+## 4. Promedio horario de un punto, últimos 7 días: 168 horas, 2.1 ms (cliente, 2.ª ejecución)
+    GroupAggregate (actual time=1.101..1.482 rows=168.00 loops=1)
+      Group Key: (date_bin('01:00:00'::interval, telemetria_raw."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone))
+      Buffers: shared hit=1065
+      InitPlan 1
+        ->  Result (actual time=0.027..0.027 rows=1.00 loops=1)
+              Buffers: shared hit=1
+      ->  Sort (actual time=1.094..1.192 rows=2016.00 loops=1)
+            Sort Key: (date_bin('01:00:00'::interval, telemetria_raw."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone))
+            Sort Method: quicksort  Memory: 112kB
+            Buffers: shared hit=1065
+            ->  Bitmap Heap Scan on telemetria_raw_p20261201 telemetria_raw (actual time=0.259..0.922 rows=2016.00 loops=1)
+                  Recheck Cond: ((red_id = ANY ((InitPlan 1).col1)) AND (red_id = 1) AND ((nodo_id)::text = 'N001'::text) AND ((tipo_sensor)::text = 'presion'::text) AND ("timestamp" >= '2026-12-05 21:00:00+00'::timestamp with time zone) AND ("timestamp" < '2026-12-12 21:00:00+00'::timestamp with time zone))
+                  Heap Blocks: exact=1040
+                  Buffers: shared hit=1065
+                  ->  Bitmap Index Scan on telemetria_raw_p20261201_pkey (actual time=0.154..0.154 rows=2016.00 loops=1)
+                        Index Cond: ((red_id = ANY ((InitPlan 1).col1)) AND (red_id = 1) AND ((nodo_id)::text = 'N001'::text) AND ((tipo_sensor)::text = 'presion'::text) AND ("timestamp" >= '2026-12-05 21:00:00+00'::timestamp with time zone) AND ("timestamp" < '2026-12-12 21:00:00+00'::timestamp with time zone))
+                        Index Searches: 1
+                        Buffers: shared hit=25
+    Planning:
+      Buffers: shared hit=1
+    Planning Time: 0.125 ms
+    Execution Time: 1.508 ms
+
+## 4b. Promedio horario de un punto, 7 días de julio: 168 horas, 1.9 ms (cliente, 2.ª ejecución)
+    Sort (actual time=1.365..1.373 rows=168.00 loops=1)
+      Sort Key: (date_bin('01:00:00'::interval, telemetria_raw."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone))
+      Sort Method: quicksort  Memory: 31kB
+      Buffers: shared hit=1064
+      InitPlan 1
+        ->  Result (actual time=0.029..0.029 rows=1.00 loops=1)
+              Buffers: shared hit=1
+      ->  HashAggregate (actual time=1.291..1.342 rows=168.00 loops=1)
+            Group Key: date_bin('01:00:00'::interval, telemetria_raw."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone)
+            Batches: 1  Memory Usage: 153kB
+            Buffers: shared hit=1064
+            ->  Bitmap Heap Scan on telemetria_raw_p20260701 telemetria_raw (actual time=0.246..0.936 rows=2016.00 loops=1)
+                  Recheck Cond: ((red_id = ANY ((InitPlan 1).col1)) AND (red_id = 1) AND ((nodo_id)::text = 'N001'::text) AND ((tipo_sensor)::text = 'presion'::text) AND ("timestamp" >= '2026-07-01 00:00:00+00'::timestamp with time zone) AND ("timestamp" < '2026-07-08 00:00:00+00'::timestamp with time zone))
+                  Heap Blocks: exact=1039
+                  Buffers: shared hit=1064
+                  ->  Bitmap Index Scan on telemetria_raw_p20260701_pkey (actual time=0.151..0.151 rows=2016.00 loops=1)
+                        Index Cond: ((red_id = ANY ((InitPlan 1).col1)) AND (red_id = 1) AND ((nodo_id)::text = 'N001'::text) AND ((tipo_sensor)::text = 'presion'::text) AND ("timestamp" >= '2026-07-01 00:00:00+00'::timestamp with time zone) AND ("timestamp" < '2026-07-08 00:00:00+00'::timestamp with time zone))
+                        Index Searches: 1
+                        Buffers: shared hit=25
+    Planning:
+      Buffers: shared hit=1
+    Planning Time: 0.119 ms
+    Execution Time: 1.420 ms
+
+## 7. Retención (borrar datos anteriores a 2026-08-01)
+antes: filas, mínimo = (3195600, datetime.datetime(2026, 5, 12, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='Etc/UTC')))
+particiones 12 -> 9 (retention = '4 months' desde now() = 2026-12-12)
+tiempo: 136 ms
+después: filas, mínimo = (2029200, datetime.datetime(2026, 8, 1, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='Etc/UTC')))
+tamaño total final = 333.7 MB

@@ -1,0 +1,16 @@
+# Fecha: 2026-12-12T22:27:45Z
+# Comando: (cd ci-logica && ../scripts/09_logica_disparo.sh ../herramientas/act ../eventos)
+# act 0.2.99 (release oficial nektos/act, SHA-256 244abf6b011257ae959be907d618a8243863991020190c9107e151b545e32cdd verificado; MIT).
+# ci-logica/.github/workflows/ci.yml (copiado como 09_ci_logica.yml) = ci.yml propuesto con los mismos on/concurrency/needs/if/strategy y cada trabajo reducido a echo.
+# Eventos sintéticos (eventos/*.json): borrador sí/no, etiquetas, push a main, workflow_dispatch. Limitación: es el motor de expresiones de act, no el de GitHub.
+# Esperado: livianos siempre = calidad-python pre-commit frontend-tests security-scan; pesados = backend-tests e2e docker-validation banco-eva; ci-summary siempre (if: always()).
+
+1_borrador_abierto (pull_request): calidad-python ci-summary frontend-tests pre-commit security-scan 
+2_lista_abierta (pull_request): backend-tests banco-eva calidad-python ci-summary docker-validation e2e frontend-tests pre-commit security-scan 
+3_borrador_con_etiqueta (pull_request): backend-tests banco-eva calidad-python ci-summary docker-validation e2e frontend-tests pre-commit security-scan 
+4_etiqueta_ajena (pull_request): backend-tests banco-eva calidad-python ci-summary docker-validation e2e frontend-tests pre-commit security-scan 
+4b_etiqueta_ajena_borrador (pull_request): calidad-python ci-summary frontend-tests pre-commit security-scan 
+5_etiqueta_ci_completo (pull_request): backend-tests banco-eva calidad-python ci-summary docker-validation e2e frontend-tests pre-commit security-scan 
+6_push_main (push): backend-tests banco-eva calidad-python ci-summary docker-validation e2e frontend-tests pre-commit security-scan 
+7_workflow_dispatch (workflow_dispatch): backend-tests banco-eva calidad-python ci-summary docker-validation e2e frontend-tests pre-commit security-scan 
+8_lista_para_revision (pull_request): backend-tests banco-eva calidad-python ci-summary docker-validation e2e frontend-tests pre-commit security-scan 

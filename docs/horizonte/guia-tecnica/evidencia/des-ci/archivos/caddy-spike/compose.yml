@@ -1,0 +1,36 @@
+# Spike DES-CI 03 (no es el compose de Aquality): Caddy 2.11.9 del repo con su Caddyfile
+# (más dos import) y servicios sustitutos con los nombres api, martin y frontend-hub.
+name: spkdes
+services:
+  api:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    volumes: ["./stub/Caddyfile:/etc/caddy/Caddyfile:ro"]
+    networks: { default: { aliases: [martin, frontend-hub] } }
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    container_name: spk-des-caddy
+    environment:
+      DOMAIN: aquality.operador.internal
+    ports: ["55480:443", "55482:80"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./global:/etc/caddy/global:ro
+      - ./tls:/etc/caddy/tls:ro
+      - ./admin:/etc/caddy/admin:ro
+      - caddy_data:/data
+    depends_on: [api]
+  caddy-operador:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    container_name: spk-des-caddy-op
+    environment:
+      DOMAIN: aquality.operador.internal
+    ports: ["55481:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./global-vacio:/etc/caddy/global:ro
+      - ./tls-operador:/etc/caddy/tls:ro
+      - ./admin:/etc/caddy/admin:ro
+      - ./certs:/etc/caddy/certs:ro
+    depends_on: [api]
+volumes:
+  caddy_data:

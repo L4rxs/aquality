@@ -1,0 +1,33 @@
+# Fecha: 2026-12-13 · Comando: python -m scripts.comparar_esquemas --url-admin postgresql://aquality_app:<contraseña del spike>@localhost:55540/postgres (cwd = copia de f9e802d + migraciones 0021–0025 de E0 + 0026–0029 de E1) · Python 3.14.6, alembic 1.20.1, PostgreSQL 18.6 + PostGIS 3.6 · rc=0
+# (se omiten las líneas de upgrade 0001–0014, iguales en las dos bases)
+Running upgrade 0014_gestion_usuarios -> 0015_renombre_red, F13 (1/2): renombre ``municipio`` → ``red`` y ``audit_*`` → ``auditoria_*`` (ADR 0005).
+Running upgrade 0015_renombre_red -> 0016_organizaciones_rls, F13 (2/2): organizaciones, pertenencia y aislamiento con Row-Level Security (ADR 0016).
+Running upgrade 0016_organizaciones_rls -> 0017_cartografia_red, F24a: atributos para la cartografía de la red (simbología por tipo y flujo animado).
+Running upgrade 0017_cartografia_red -> 0018_teselas_todas_tuberias, F24b (pendiente de F24a): ``mvt_red_tuberias`` con ``?todas=1``.
+Running upgrade 0018_teselas_todas_tuberias -> 0019_impacto_incremental_empalme, F24c (D-M2-5): cumplimiento normativo separado del impacto incremental en el empalme.
+Running upgrade 0019_impacto_incremental_empalme -> 0020_presion_baja_alarma, F24c (D-M2-9): "Presión baja" de la simulación es una alarma (■), no una advertencia.
+Running upgrade 0020_presion_baja_alarma -> 0021_bitacora_inmutable, E0.2 (R-EST-03.03): ``bitacora_accesos`` inmutable, mismo patrón que ``documentos_firmados``.
+Running upgrade 0021_bitacora_inmutable -> 0022_bitacora_encadenada, E0.2 (opcional, preparación de REG): ``bitacora_accesos`` encadenada por hash SHA-256.
+Running upgrade 0022_bitacora_encadenada -> 0023_orden_registrada, E0.4 (R-EST-03.02, R-CON-08): el telecontrol registra órdenes; nunca dice "ejecutado".
+Running upgrade 0023_orden_registrada -> 0024_cuentas_servicio, E0.6 (R-EST-03.06): cuentas de servicio por organización, sin sesión humana.
+Running upgrade 0024_cuentas_servicio -> 0025_vistas_bi, E0.8 (R-EST-04.03, R-EST-02.16): vistas de BI y rol ``grafana_bi`` en la cadena de Alembic.
+Running upgrade 0025_vistas_bi -> 0026_e1_pronostico, E1 · F14 (R-ETA-01, R-BRE-06, R-SOB-01): corridas de pronóstico con su error medido.
+Running upgrade 0026_e1_pronostico -> 0027_e1_deteccion_mnf, E1 · F15 (R-ETA-01, R-MAT-01.10): residuo modelo-medición con CUSUM y caudal mínimo nocturno.
+Running upgrade 0027_e1_deteccion_mnf -> 0028_e1_rugosidad, E1 · F16 (R-ETA-01, R-BRE-05, R-MER-04.03): calibración de rugosidad por grupos.
+Running upgrade 0028_e1_rugosidad -> 0029_e1_balance_ipuf, E1 (R-ETA-01, R-MER-08, R-BRE-09): balance en IPUF con datos agregados y umbrales del IANC.
+Running upgrade 0014_gestion_usuarios -> 0015_renombre_red, F13 (1/2): renombre ``municipio`` → ``red`` y ``audit_*`` → ``auditoria_*`` (ADR 0005).
+Running upgrade 0015_renombre_red -> 0016_organizaciones_rls, F13 (2/2): organizaciones, pertenencia y aislamiento con Row-Level Security (ADR 0016).
+Running upgrade 0016_organizaciones_rls -> 0017_cartografia_red, F24a: atributos para la cartografía de la red (simbología por tipo y flujo animado).
+Running upgrade 0017_cartografia_red -> 0018_teselas_todas_tuberias, F24b (pendiente de F24a): ``mvt_red_tuberias`` con ``?todas=1``.
+Running upgrade 0018_teselas_todas_tuberias -> 0019_impacto_incremental_empalme, F24c (D-M2-5): cumplimiento normativo separado del impacto incremental en el empalme.
+Running upgrade 0019_impacto_incremental_empalme -> 0020_presion_baja_alarma, F24c (D-M2-9): "Presión baja" de la simulación es una alarma (■), no una advertencia.
+Running upgrade 0020_presion_baja_alarma -> 0021_bitacora_inmutable, E0.2 (R-EST-03.03): ``bitacora_accesos`` inmutable, mismo patrón que ``documentos_firmados``.
+Running upgrade 0021_bitacora_inmutable -> 0022_bitacora_encadenada, E0.2 (opcional, preparación de REG): ``bitacora_accesos`` encadenada por hash SHA-256.
+Running upgrade 0022_bitacora_encadenada -> 0023_orden_registrada, E0.4 (R-EST-03.02, R-CON-08): el telecontrol registra órdenes; nunca dice "ejecutado".
+Running upgrade 0023_orden_registrada -> 0024_cuentas_servicio, E0.6 (R-EST-03.06): cuentas de servicio por organización, sin sesión humana.
+Running upgrade 0024_cuentas_servicio -> 0025_vistas_bi, E0.8 (R-EST-04.03, R-EST-02.16): vistas de BI y rol ``grafana_bi`` en la cadena de Alembic.
+Running upgrade 0025_vistas_bi -> 0026_e1_pronostico, E1 · F14 (R-ETA-01, R-BRE-06, R-SOB-01): corridas de pronóstico con su error medido.
+Running upgrade 0026_e1_pronostico -> 0027_e1_deteccion_mnf, E1 · F15 (R-ETA-01, R-MAT-01.10): residuo modelo-medición con CUSUM y caudal mínimo nocturno.
+Running upgrade 0027_e1_deteccion_mnf -> 0028_e1_rugosidad, E1 · F16 (R-ETA-01, R-BRE-05, R-MER-04.03): calibración de rugosidad por grupos.
+Running upgrade 0028_e1_rugosidad -> 0029_e1_balance_ipuf, E1 (R-ETA-01, R-MER-08, R-BRE-09): balance en IPUF con datos agregados y umbrales del IANC.
+✓ upgrade head es idéntico a la cadena legada estampada y actualizada (esquema, vistas, funciones, triggers, índices y semillas)

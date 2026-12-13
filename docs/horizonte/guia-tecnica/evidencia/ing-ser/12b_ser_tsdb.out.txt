@@ -1,0 +1,105 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-12T22:21:30Z
+# Comando: python medir_ser.py tsdb 55462
+# Versiones: Python 3.14.6; psycopg 3.3.9; contenedores postgis/postgis:18-3.6 + pg_partman 5.5.1 (puerto 55461) y timescale/timescaledb-ha:pg18 = pg18.7-ts2.32.3 (puerto 55462), --memory 1g
+# Origen en el spike: ser/salida_tsdb.txt
+
+# Spike SER — motor=tsdb puerto=55462 fecha=2026-12-12T22:21:30+00:00
+PostgreSQL: PostgreSQL 18.7 (Ubuntu 18.7-1.pgdg22.04+5) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0, 64-bit
+Extensiones: plpgsql 1.0, postgis 3.7.0, timescaledb 2.32.3, timescaledb_toolkit 1.30.0
+shared_buffers = 256MB
+work_mem = 8MB
+effective_cache_size = 768MB
+max_parallel_workers_per_gather = 2
+
+## 1. Carga masiva sintética (INSERT ... SELECT generate_series, como superusuario)
+filas=3094800 tiempo=16.6 s ritmo=186,377 filas/s
+ANALYZE 3.2 s; tamaño total (tabla + índices) = 544.6 MB
+chunks: 32
+
+## 2. Inserción por la ruta de la aplicación (aquality_rls, org 1, executemany de 1000 filas)
+1.er envío: 100800 filas en 4.8 s (21,115 filas/s); filas de caudal = 100800
+2.º envío idéntico (reintento): 4.4 s; filas de caudal = 100800 (duplicadas insertadas = 0)
+
+## 3. RLS con el rol de la aplicación
+org=   1: filas, redes, min(red), max(red) = (1648200, 1, 1, 1)
+org=   2: filas, redes, min(red), max(red) = (1547400, 1, 2, 2)
+org=None: filas, redes, min(red), max(red) = (0, 0, None, None)
+INSERT en red de la org 2 con contexto org 1: rechazado -> InsufficientPrivilege: new row violates row-level security policy for table "telemetria_raw"
+SELECT directo a _timescaledb_internal._hyper_1_9_chunk como aquality_rls org 1: (100800, 2) (filas, redes)
+
+## 4. Promedio horario de un punto, últimos 7 días: 168 horas, 2.7 ms (cliente, 2.ª ejecución)
+    Sort (actual time=1.718..1.728 rows=168.00 loops=1)
+      Sort Key: (date_bin('01:00:00'::interval, telemetria_raw."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone))
+      Sort Method: quicksort  Memory: 31kB
+      Buffers: shared hit=1066
+      InitPlan 1
+        ->  Result (actual time=0.044..0.045 rows=1.00 loops=1)
+              Buffers: shared hit=1
+      ->  Finalize HashAggregate (actual time=1.627..1.687 rows=168.00 loops=1)
+            Group Key: (date_bin('01:00:00'::interval, telemetria_raw."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone))
+            Batches: 1  Memory Usage: 153kB
+            Buffers: shared hit=1066
+            ->  Custom Scan (ChunkAppend) on telemetria_raw (actual time=0.882..1.535 rows=168.00 loops=1)
+                  Hypertables excluded during runtime: 0
+                  Buffers: shared hit=1066
+                  ->  Partial HashAggregate (actual time=0.830..0.857 rows=99.00 loops=1)
+                        Group Key: date_bin('01:00:00'::interval, _hyper_1_31_chunk."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone)
+                        Batches: 1  Memory Usage: 73kB
+                        Buffers: shared hit=627
+                        ->  Index Scan using "31_telemetria_raw_pkey" on _hyper_1_31_chunk (actual time=0.028..0.594 rows=1188.00 loops=1)
+                              Index Cond: ((red_id = ANY ((InitPlan 1).col1)) AND (red_id = 1) AND ((nodo_id)::text = 'N001'::text) AND ((tipo_sensor)::text = 'presion'::text) AND ("timestamp" >= '2026-12-05 21:00:00+00'::timestamp with time zone) AND ("timestamp" < '2026-12-12 21:00:00+00'::timestamp with time zone))
+                              Index Searches: 1
+                              Buffers: shared hit=627
+                  ->  Partial HashAggregate (actual time=0.594..0.611 rows=69.00 loops=1)
+                        Group Key: date_bin('01:00:00'::interval, _hyper_1_32_chunk."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone)
+                        Batches: 1  Memory Usage: 73kB
+                        Buffers: shared hit=438
+                        ->  Index Scan using "32_telemetria_raw_pkey" on _hyper_1_32_chunk (actual time=0.018..0.424 rows=828.00 loops=1)
+                              Index Cond: ((red_id = ANY ((InitPlan 1).col1)) AND (red_id = 1) AND ((nodo_id)::text = 'N001'::text) AND ((tipo_sensor)::text = 'presion'::text) AND ("timestamp" >= '2026-12-05 21:00:00+00'::timestamp with time zone) AND ("timestamp" < '2026-12-12 21:00:00+00'::timestamp with time zone))
+                              Index Searches: 1
+                              Buffers: shared hit=438
+    Planning:
+      Buffers: shared hit=27
+    Planning Time: 0.334 ms
+    Execution Time: 1.844 ms
+
+## 4b. Promedio horario de un punto, 7 días de julio: 168 horas, 2.2 ms (cliente, 2.ª ejecución)
+    Sort (actual time=1.319..1.327 rows=168.00 loops=1)
+      Sort Key: (date_bin('01:00:00'::interval, telemetria_raw."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone))
+      Sort Method: quicksort  Memory: 31kB
+      Buffers: shared hit=1067
+      InitPlan 1
+        ->  Result (actual time=0.042..0.042 rows=1.00 loops=1)
+              Buffers: shared hit=1
+      ->  Finalize HashAggregate (actual time=1.217..1.293 rows=168.00 loops=1)
+            Group Key: (date_bin('01:00:00'::interval, telemetria_raw."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone))
+            Batches: 1  Memory Usage: 153kB
+            Buffers: shared hit=1067
+            ->  Custom Scan (ChunkAppend) on telemetria_raw (actual time=0.228..1.167 rows=168.00 loops=1)
+                  Hypertables excluded during runtime: 0
+                  Buffers: shared hit=1067
+                  ->  Partial HashAggregate (actual time=0.179..0.214 rows=24.00 loops=1)
+                        Group Key: date_bin('01:00:00'::interval, _hyper_1_8_chunk."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone)
+                        Batches: 1  Memory Usage: 48kB
+                        Buffers: shared hit=154
+                        ->  Index Scan using "8_telemetria_raw_pkey" on _hyper_1_8_chunk (actual time=0.015..0.127 rows=288.00 loops=1)
+                              Index Cond: ((red_id = ANY ((InitPlan 1).col1)) AND (red_id = 1) AND ((nodo_id)::text = 'N001'::text) AND ((tipo_sensor)::text = 'presion'::text) AND ("timestamp" >= '2026-07-01 00:00:00+00'::timestamp with time zone) AND ("timestamp" < '2026-07-08 00:00:00+00'::timestamp with time zone))
+                              Index Searches: 1
+                              Buffers: shared hit=154
+                  ->  Partial HashAggregate (actual time=0.859..0.890 rows=144.00 loops=1)
+                        Group Key: date_bin('01:00:00'::interval, _hyper_1_9_chunk."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone)
+                        Batches: 1  Memory Usage: 121kB
+                        Buffers: shared hit=912
+                        ->  Index Scan using "9_telemetria_raw_pkey" on _hyper_1_9_chunk (actual time=0.016..0.605 rows=1728.00 loops=1)
+                              Index Cond: ((red_id = ANY ((InitPlan 1).col1)) AND (red_id = 1) AND ((nodo_id)::text = 'N001'::text) AND ((tipo_sensor)::text = 'presion'::text) AND ("timestamp" >= '2026-07-01 00:00:00+00'::timestamp with time zone) AND ("timestamp" < '2026-07-08 00:00:00+00'::timestamp with time zone))
+                              Index Searches: 1
+                              Buffers: shared hit=912
+    Planning:
+      Buffers: shared hit=25
+    Planning Time: 0.308 ms
+    Execution Time: 1.383 ms
+
+## 5. Compresión columnar (TSL) con RLS activa en la hypertable
+ERROR FeatureNotSupported: columnstore cannot be used on table with row security
+(compresión, agregado continuo y retención: ver medir_tsdb_extra.py)

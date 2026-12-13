@@ -1,0 +1,43 @@
+fecha: 2026-12-13
+comando: PYTHONPATH=src python 14_e1_flujo_rls.py  (cwd = copia de f9e802d + migraciones 0021–0029)
+python 3.14.6 | statsforecast 2.1.1 | utilsforecast 0.2.17 | SQLAlchemy 2.1.9 | psycopg 3.3.9
+DATOS SINTÉTICOS DE PRUEBA (semilla 20261213 )
+
+1) series_horarias en contexto org A: red A -> 1440 horas; red B -> {}
+2) cross_validation (h=24, 7 ventanas): 2.9 s; MAE SNaive24 2.63, SNaive168 1.92, MSTL 1.44 L/s (sintético)
+   corrida 1 supera_base = True | predicciones guardadas: 24
+
+3) permisos de aquality_rls (antes)
+   pronostico_corridas: INSERT,SELECT
+   balance_ipuf: INSERT,SELECT
+   caudal_minimo_nocturno: DELETE,INSERT,SELECT,UPDATE
+   calibracion_grupos_rugosidad: DELETE,INSERT,SELECT,UPDATE
+   UPDATE pronostico_corridas: RECHAZADO -> InsufficientPrivilege: permission denied for table pronostico_corridas
+   DELETE balance_ipuf: RECHAZADO -> InsufficientPrivilege: permission denied for table balance_ipuf
+
+3) permisos de aquality_rls (después de volver a correr aq_otorgar_rls())
+   pronostico_corridas: INSERT,SELECT
+   balance_ipuf: INSERT,SELECT
+   caudal_minimo_nocturno: DELETE,INSERT,SELECT,UPDATE
+   calibracion_grupos_rugosidad: DELETE,INSERT,SELECT,UPDATE
+   UPDATE pronostico_corridas: RECHAZADO -> InsufficientPrivilege: permission denied for table pronostico_corridas
+   DELETE balance_ipuf: RECHAZADO -> InsufficientPrivilege: permission denied for table balance_ipuf
+
+4) aislamiento al escribir y leer
+   INSERT balance_ipuf en la red de B desde A: RECHAZADO -> InsufficientPrivilege: new row violates row-level security policy for table "balance_ipuf"
+   INSERT balance_ipuf con fuente 'simulacion': RECHAZADO -> CheckViolation: new row for relation "balance_ipuf" violates check constraint "balance_ipuf_fuente_entrada_check"
+   org B ve corridas: 0 | balances: 0
+   contexto cerrado ve corridas: 0
+
+5) caudal mínimo nocturno y alerta 'analitica'
+   noches guardadas (dos pasadas): 60
+   alerta 'analitica' insertada; organizacion_id completado por el disparador = 2 (org A = 2 )
+   alerta con tipo no permitido: RECHAZADO -> CheckViolation: new row for relation "alertas" violates check constraint "alertas_tipo_check"
+
+6) invariante de test_f13 (toda tabla con red_id u organizacion_id tiene RLS y política)
+   tablas revisadas: 68 | sin RLS: [] | sin política: []
+   reglas E1 en auditoria_reglas: CUSUM_H=/5.0000, CUSUM_K=/0.5000, DESVIACION_TELEMETRIA_PCT=/15.0000, IANC_TECNICO_CRITICO=/30.0000, IANC_TECNICO_ELEVADO=/20.0000, MNF_HORAS_MIN=2.0000/, MNF_VENTANA=2.0000/5.0000, PERDIDAS_REALES_TECNICO=/15.0000, RUGOSIDAD_C_HW=40.0000/150.0000, RUGOSIDAD_FACTOR=0.5000/1.3000
+
+7) borrar la red A con el rol aquality_rls (cascada sobre tablas sin DELETE para el rol)
+   DELETE FROM redes (red A): OK (1 filas)
+   filas E1 de la red A que quedan: {'pronostico_corridas': 0, 'predicciones_demanda': 0, 'balance_ipuf': 0, 'caudal_minimo_nocturno': 0}

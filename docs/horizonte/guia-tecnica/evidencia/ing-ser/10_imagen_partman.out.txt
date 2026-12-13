@@ -1,0 +1,28 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-13T00:40:08Z
+# Comando: ./correr_imagen.sh
+# Versiones: docker 29.10.1, buildx v0.39.1
+# Origen en el spike: imagen_partman/salida_imagen.txt
+
+# 2026-12-13T00:40:08Z  docker 29.10.1  buildx v0.39.1
+# comando: docker build -t spk-ser/postgis-partman:18-3.6-5.5.1 .
+imagen sha256:d0a913b9f883…
+archivos pg_partman* en el directorio de extensiones: 103
+sha256 del SQL generado: ab62c00f04e5f2da
+sha256 del SQL del spike anterior (build_partman): ab62c00f04e5f2da
+CREATE SCHEMA
+CREATE EXTENSION
+fuzzystrmatch 1.2
+pg_partman 5.5.1
+plpgsql 1.0
+postgis 3.6.4
+postgis_tiger_geocoder 3.6.4
+postgis_topology 3.6.4
+PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+47
+create_parent
+create_partition
+run_maintenance
+undo_partition
+bibliotecas pg_partman_bgw: 0
+tamaño local: 968MB

@@ -1,0 +1,20 @@
+# 14_imagen_servidor_modelo — fecha: 2026-12-12T22:36:24Z; github.com/docker/buildx v0.39.1
+# Solo lectura del manifiesto en Docker Hub (sin pull). El tag 'latest' NO es una versión fijada: la fija G-MOD.
+$ docker buildx imagetools inspect ollama/ollama:latest   (índice)
+digest índice: sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+  linux amd64 sha256:427a038b83452dcc780021326c41efad71d50a025602bb2afa61d7551948a3fd
+  linux arm64 sha256:14ba5b5d249fbd8d1dc80f588765c4a44d5dd45efe6d958b887c437450e220fc
+$ docker buildx imagetools inspect ollama/ollama@<manifiesto linux/amd64> --raw | suma de capas
+capas 4 ; bytes comprimidos 3456273571
+$ … --format '{{json .Image}}'  (linux/amd64: created y Env)
+created 2026-12-11T05:02:00.780293806Z
+Env ['PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'LD_LIBRARY_PATH=/usr/local/nvidia/lib:/usr/local/nvidia/lib64', 'NVIDIA_DRIVER_CAPABILITIES=compute,utility', 'NVIDIA_VISIBLE_DEVICES=all', 'OLLAMA_HOST=0.0.0.0:11434']
+# Lectura: la imagen amd64 trae bibliotecas para GPU (variables NVIDIA_*); ~3,5 GB comprimidos sin contar pesos del modelo.
+
+# 14b — fecha: 2026-12-13T00:47:18Z; Docker 29.10.1 almacén containerd
+$ docker image inspect ollama/ollama:0.40.22 --format '{{.Id}} {{.Size}}'
+sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06 8556084639
+$ docker save ollama/ollama:0.40.22 | wc -c   (tiempo)
+3456305664
+segundos: 128
+# Nota: con el almacén containerd, docker save entrega las capas ya comprimidas (como en 07: api 235658752 sin gzip vs 234183873 con gzip -1); gzip extra no reduce.

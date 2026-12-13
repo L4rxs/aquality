@@ -1,0 +1,31 @@
+Fecha: 2026-12-13T00:39:15Z (UTC)
+Comando: ./consulta.sh
+Python: 3.14.6 (uv, /home/claude/spikes/e5/.venv; requirements-api.lock con --require-hashes)
+Paquetes: alembic==1.20.1, SQLAlchemy==2.1.9, psycopg==3.3.9, pydantic==2.14.4, fastapi==0.165.1, celery==5.7.0, pytest==9.2.0
+PostgreSQL: PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu; PostGIS: 3.6.4 (imagen postgis/postgis:18-3.6, contenedor spk-e5-pg, --memory 1g)
+Base del repo: copia por git archive de /home/claude/aquality (HEAD 32967c4 = f9e802d + roadmap) en /home/claude/spikes/e5/repo, más las migraciones E0 0021..0025 de guia/evidencia/e0/migraciones
+----------------------------------------------------------------------
+NOTICE:  database "aq_e5_consulta" does not exist, skipping
+migraciones aplicadas: 28
+# Esquemas
+OK     | Citas válidas | auditar_proyecto
+RECHAZO| Citas sin salidas | 1 error(es): ('salidas',) List should have at least 1 item after validation, not 0
+RECHAZO| Cita con herramienta fuera del catálogo | 1 error(es): ('salidas', 0, 'herramienta') Input should be 'simular_red', 'analizar_cierre', 'calcular_banda_confianza', 'auditar_proyecto', 'consultar_norma', 'informe_importacion', 'comparar_campo', 'series_telemetria', 'sugerir_visitas', 'verificar_firma' or 'calcular_balance_ipuf'
+RECHAZO| Verificación ok con cifra sin trazar | 1 error(es): () Value error, ok=True exige todas las cifras trazadas y ningún artículo fuera de vigencia
+OK     | Verificación ok coherente | True
+RECHAZO| Decisión sin contraseña | 1 error(es): ('password',) String should have at least 1 character
+OK     | Decisión válida | 2
+RECHAZO| Descartar con motivo corto | 1 error(es): ('motivo',) String should have at least 5 characters
+RECHAZO| Aprobar orden con prioridad inválida | 1 error(es): ('prioridad',) Input should be 'baja', 'normal', 'alta' or 'critica'
+OK     | Cerrar alerta válida | descartada
+RECHAZO| Cerrar alerta sin motivo | 1 error(es): ('motivo',) String should have at least 5 characters
+RECHAZO| ConsultarNormaIn con código mal formado | 1 error(es): ('codigo',) String should match pattern '^[A-Z]{2,6}(-[A-Z]{2,6})?-[0-9]{3,5}-[0-9]{4}$'
+OK     | JSON Schema de ConsultarNormaIn (propiedades) | ['articulo', 'codigo', 'fecha']
+
+# consultar_norma contra la base del spike
+OK     | consultar_norma {'codigo': 'MVCT-RES-0330-2017', 'articulo': 'Art. 62'} | {"codigo": "MVCT-RES-0330-2017", "titulo": null, "version_registro": 1, "estado_vigencia": "vigente_modificada", "vigente_desde": null, "vigente_hasta": null, "en_vigor_en_fecha": null, "estado_verificacion": "pendiente_cotejo", "fuente_url": "https://normas.cra.gov.co/gestor/docs/pdf/resolucion_minviviendact_0330_2017.pdf", "fuente_consultada_en": "2026-12-04", "articulo": {"articulo": "Art. 62", "version": 1, "titulo": "Presiones de servicio máximas", "estado": "modificado", "modificado_por": "MVCT-RES-0799-2021 Art. 17", "texto_ref": "docs/normativa/RES_0330_2017_texto_literal.md#art-62", "texto_ref_sha256": "be3e170e1cee9e093f18bf5d9e979a9c654f204381c4b6ca5e36d8c7c6ae4025", "pagina_fuente": "pág. 55", "extracto": "ARTÍCULO 62. PRESIONES DE SERVICIO MÁXIMAS EN LA RED DE DISTRIBUCIÓN.\n\n<Artículo modificad…"}, "advertencias": ["Metadatos pendiente_cotejo: no citar como verificados ante terceros"]}
+OK     | consultar_norma {'codigo': 'MVCT-RES-0330-2017', 'articulo': 'Art. 92A'} | {"codigo": "MVCT-RES-0330-2017", "titulo": null, "version_registro": 1, "estado_vigencia": "vigente_modificada", "vigente_desde": null, "vigente_hasta": null, "en_vigor_en_fecha": null, "estado_verificacion": "pendiente_cotejo", "fuente_url": "https://normas.cra.gov.co/gestor/docs/pdf/resolucion_minviviendact_0330_2017.pdf", "fuente_consultada_en": "2026-12-04", "articulo": {"articulo": "Art. 92A", "version": 1, "titulo": "Velocidad de 1,8 m/s para remoción de biopelículas", "estado": "adicionado", "modificado_por": "MVCT-RES-0799-2021 Art. 24", "texto_ref": "docs/normativa/RES_0330_2017_texto_literal.md#art-92a", "texto_ref_sha256": "be3e170e1cee9e093f18bf5d9e979a9c654f204381c4b6ca5e36d8c7c6ae4025", "pagina_fuente": "pág. 69", "extracto": "ARTÍCULO 92A. OPERACIÓN Y MANTENIMIENTO DE LAS REDES DE DISTRIBUCIÓN.\n\n<Artículo adicionad…"}, "advertencias": ["Metadatos pendiente_cotejo: no citar como verificados ante terceros"]}
+OK     | consultar_norma {'codigo': 'MVCT-RES-0330-2017', 'articulo': 'Art. 999'} | {"codigo": "MVCT-RES-0330-2017", "titulo": null, "version_registro": 1, "estado_vigencia": "vigente_modificada", "vigente_desde": null, "vigente_hasta": null, "en_vigor_en_fecha": null, "estado_verificacion": "pendiente_cotejo", "fuente_url": "https://normas.cra.gov.co/gestor/docs/pdf/resolucion_minviviendact_0330_2017.pdf", "fuente_consultada_en": "2026-12-04", "articulo": null, "advertencias": ["Metadatos pendiente_cotejo: no citar como verificados ante terceros", "Art. 999 no está cargado: no se cita"]}
+OK     | consultar_norma {'codigo': 'CRA-RES-1032-2026', 'fecha': '2026-12-12'} | {"codigo": "CRA-RES-1032-2026", "titulo": null, "version_registro": 1, "estado_vigencia": "por_verificar", "vigente_desde": "2026-07-01", "vigente_hasta": null, "en_vigor_en_fecha": null, "estado_verificacion": "pendiente_cotejo", "fuente_url": "https://normas.cra.gov.co/Gestor/docs/resolucion_cra_1032_2026.htm", "fuente_consultada_en": "2026-12-12", "articulo": null, "advertencias": ["Metadatos pendiente_cotejo: no citar como verificados ante terceros", "Vigencia por verificar en la fuente oficial"]}
+OK     | consultar_norma {'codigo': 'LEY-1581-2012'} | {"codigo": "LEY-1581-2012", "titulo": null, "version_registro": 1, "estado_vigencia": "por_verificar", "vigente_desde": null, "vigente_hasta": null, "en_vigor_en_fecha": null, "estado_verificacion": "no_verificado", "fuente_url": null, "fuente_consultada_en": null, "articulo": null, "advertencias": ["Metadatos no_verificado: no citar como verificados ante terceros", "Vigencia por verificar en la fuente oficial"]}
+ERROR  | consultar_norma {'codigo': 'MVCT-RES-9999-2030'} | LookupError: norma MVCT-RES-9999-2030 no está en el registro normativo

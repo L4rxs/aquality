@@ -1,0 +1,52 @@
+Fecha: 2026-12-13T00:38:30Z (UTC)
+Comando: ./bajar_y_subir.sh
+Python: 3.14.6 (uv, /home/claude/spikes/e5/.venv; requirements-api.lock con --require-hashes)
+Paquetes: alembic==1.20.1, SQLAlchemy==2.1.9, psycopg==3.3.9, pydantic==2.14.4, fastapi==0.165.1, celery==5.7.0, pytest==9.2.0
+PostgreSQL: PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu; PostGIS: 3.6.4 (imagen postgis/postgis:18-3.6, contenedor spk-e5-pg, --memory 1g)
+Base del repo: copia por git archive de /home/claude/aquality (HEAD 32967c4 = f9e802d + roadmap) en /home/claude/spikes/e5/repo, más las migraciones E0 0021..0025 de guia/evidencia/e0/migraciones
+----------------------------------------------------------------------
+## filas antes de bajar
+borradores_agente|5
+ordenes|1
+normas_articulos|18
+## alembic downgrade 0020_presion_baja_alarma
+Running downgrade 9003_ordenes_trabajo -> 9002_borradores_agente, E5 (R-SOB-02, R-AUT-02.04, R-AUT-02.07): órdenes de trabajo desde alertas y cierre de alertas con motivo.
+Running downgrade 9002_borradores_agente -> 9001_registro_normativo, E5 (A2, R-AUT-02.06): borradores del asistente y su único camino a documento oficial.
+Running downgrade 9001_registro_normativo -> 0025_vistas_bi, E5 (F22, P-42 a P-44): registro normativo versionado.
+Running downgrade 0025_vistas_bi -> 0024_cuentas_servicio, E0.8 (R-EST-04.03, R-EST-02.16): vistas de BI y rol ``grafana_bi`` en la cadena de Alembic.
+Running downgrade 0024_cuentas_servicio -> 0023_orden_registrada, E0.6 (R-EST-03.06): cuentas de servicio por organización, sin sesión humana.
+Running downgrade 0023_orden_registrada -> 0022_bitacora_encadenada, E0.4 (R-EST-03.02, R-CON-08): el telecontrol registra órdenes; nunca dice "ejecutado".
+Running downgrade 0022_bitacora_encadenada -> 0021_bitacora_inmutable, E0.2 (opcional, preparación de REG): ``bitacora_accesos`` encadenada por hash SHA-256.
+Running downgrade 0021_bitacora_inmutable -> 0020_presion_baja_alarma, E0.2 (R-EST-03.03): ``bitacora_accesos`` inmutable, mismo patrón que ``documentos_firmados``.
+## diferencias de esquema: 0020 original vs 0020 tras bajar (diff -u, solo líneas +/-)
+-    supervisor character varying(100),
+-    telefono character varying(20),
+-    created_at timestamp with time zone DEFAULT now()
++    created_at timestamp with time zone DEFAULT now(),
++    supervisor character varying(100),
++    telefono character varying(20)
+## alembic downgrade 0014_gestion_usuarios
+pasos de bajada: 6
+## alembic upgrade head (las filas de ordenes que dejó la bajada hacen abortar 9003 a propósito)
+Running upgrade 0014_gestion_usuarios -> 0015_renombre_red, F13 (1/2): renombre ``municipio`` → ``red`` y ``audit_*`` 
+Running upgrade 0015_renombre_red -> 0016_organizaciones_rls, F13 (2/2): organizaciones, pertenencia y aislamiento con R
+Running upgrade 0016_organizaciones_rls -> 0017_cartografia_red, F24a: atributos para la cartografía de la red (simbolo
+Running upgrade 0017_cartografia_red -> 0018_teselas_todas_tuberias, F24b (pendiente de F24a): ``mvt_red_tuberias`` con 
+Running upgrade 0018_teselas_todas_tuberias -> 0019_impacto_incremental_empalme, F24c (D-M2-5): cumplimiento normativo s
+Running upgrade 0019_impacto_incremental_empalme -> 0020_presion_baja_alarma, F24c (D-M2-9): "Presión baja" de la simul
+Running upgrade 0020_presion_baja_alarma -> 0021_bitacora_inmutable, E0.2 (R-EST-03.03): ``bitacora_accesos`` inmutable,
+Running upgrade 0021_bitacora_inmutable -> 0022_bitacora_encadenada, E0.2 (opcional, preparación de REG): ``bitacora_ac
+Running upgrade 0022_bitacora_encadenada -> 0023_orden_registrada, E0.4 (R-EST-03.02, R-CON-08): el telecontrol registra
+Running upgrade 0023_orden_registrada -> 0024_cuentas_servicio, E0.6 (R-EST-03.06): cuentas de servicio por organizació
+Running upgrade 0024_cuentas_servicio -> 0025_vistas_bi, E0.8 (R-EST-04.03, R-EST-02.16): vistas de BI y rol ``grafana_b
+Running upgrade 0025_vistas_bi -> 9001_registro_normativo, E5 (F22, P-42 a P-44): registro normativo versionado.
+Running upgrade 9001_registro_normativo -> 9002_borradores_agente, E5 (A2, R-AUT-02.06): borradores del asistente y su �
+Running upgrade 9002_borradores_agente -> 9003_ordenes_trabajo, E5 (R-SOB-02, R-AUT-02.04, R-AUT-02.07): órdenes de tra
+psycopg.errors.RaiseException: ordenes tiene filas: expórtelas antes de convertir la tabla en el registro de órdenes d
+sqlalchemy.exc.ProgrammingError: (psycopg.errors.RaiseException) ordenes tiene filas: expórtelas antes de convertir la 
+9002_borradores_agente
+## se exportan/vacían las órdenes de prueba y se vuelve a subir
+5
+DELETE 1
+Running upgrade 9002_borradores_agente -> 9003_ordenes_trabajo, E5 (R-SOB-02, R-AUT-02.04, R-AUT-02.07): órdenes de tra
+9003_ordenes_trabajo (head)

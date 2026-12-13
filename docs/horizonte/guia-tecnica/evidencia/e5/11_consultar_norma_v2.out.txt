@@ -1,0 +1,14 @@
+Fecha: 2026-12-13T00:42:17Z (UTC)
+Comando: ./consulta_v2.sh
+Python: 3.14.6 (uv, /home/claude/spikes/e5/.venv; requirements-api.lock con --require-hashes)
+Paquetes: alembic==1.20.1, SQLAlchemy==2.1.9, psycopg==3.3.9, pydantic==2.14.4, fastapi==0.165.1, celery==5.7.0, pytest==9.2.0
+PostgreSQL: PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu; PostGIS: 3.6.4 (imagen postgis/postgis:18-3.6, contenedor spk-e5-pg, --memory 1g)
+Base del repo: copia por git archive de /home/claude/aquality (HEAD 32967c4 = f9e802d + roadmap) en /home/claude/spikes/e5/repo, más las migraciones E0 0021..0025 de guia/evidencia/e0/migraciones
+----------------------------------------------------------------------
+OK      | regla (forma E2) | ConsultaRegla {'consulta': 'regla', 'codigo': 'P_MIN_DIN_HASTA_12500'}
+OK      | norma con artículo | ConsultaNorma {'consulta': 'norma', 'codigo': 'MVCT-RES-0330-2017', 'articulo': 'Art. 62', 'fecha': None}
+OK      | norma con fecha | ConsultaNorma {'consulta': 'norma', 'codigo': 'CRA-RES-1032-2026', 'articulo': None, 'fecha': '2026-12-12'}
+RECHAZO | sin discriminador | ('peticion',) Unable to extract tag using discriminator 'consulta'
+RECHAZO | código de norma en la forma regla | ('peticion', 'regla', 'codigo') String should match pattern '^[A-Z0-9_]{3,40}$'
+RECHAZO | campo suelto | ('peticion', 'norma', 'texto') Extra inputs are not permitted
+JSON Schema de peticion: {"oneOf": [{"$ref": "#/$defs/ConsultaRegla"}, {"$ref": "#/$defs/ConsultaNorma"}], "discriminator": {"mapping": {"norma": "#/$defs/ConsultaNorma", "regla": "#/$defs/ConsultaRegla"}, "propertyName": "consulta"}}

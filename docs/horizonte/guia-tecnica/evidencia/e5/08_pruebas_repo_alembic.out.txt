@@ -1,0 +1,16 @@
+Fecha: 2026-12-13T00:38:40Z (UTC)
+Comando: ./pruebas_repo.sh
+Python: 3.14.6 (uv, /home/claude/spikes/e5/.venv; requirements-api.lock con --require-hashes)
+Paquetes: alembic==1.20.1, SQLAlchemy==2.1.9, psycopg==3.3.9, pydantic==2.14.4, fastapi==0.165.1, celery==5.7.0, pytest==9.2.0
+PostgreSQL: PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu; PostGIS: 3.6.4 (imagen postgis/postgis:18-3.6, contenedor spk-e5-pg, --memory 1g)
+Base del repo: copia por git archive de /home/claude/aquality (HEAD 32967c4 = f9e802d + roadmap) en /home/claude/spikes/e5/repo, más las migraciones E0 0021..0025 de guia/evidencia/e0/migraciones
+----------------------------------------------------------------------
+## pytest --noconftest tests/test_f13_organizaciones.py::TestMigracionF27b tests/test_f09_alembic.py
+.......................                                                  [100%]
+23 passed in 26.96s
+## python -m scripts.comparar_esquemas --url-admin .../postgres (paso de CI)
+Running upgrade 0024_cuentas_servicio -> 0025_vistas_bi, E0.8 (R-EST-04.03, R-EST-02.16): vistas de BI y rol ``grafana_bi`` en la cadena de Alembic.
+Running upgrade 0025_vistas_bi -> 9001_registro_normativo, E5 (F22, P-42 a P-44): registro normativo versionado.
+Running upgrade 9001_registro_normativo -> 9002_borradores_agente, E5 (A2, R-AUT-02.06): borradores del asistente y su único camino a documento oficial.
+Running upgrade 9002_borradores_agente -> 9003_ordenes_trabajo, E5 (R-SOB-02, R-AUT-02.04, R-AUT-02.07): órdenes de trabajo desde alertas y cierre de alertas con motivo.
+✓ upgrade head es idéntico a la cadena legada estampada y actualizada (esquema, vistas, funciones, triggers, índices y semillas)

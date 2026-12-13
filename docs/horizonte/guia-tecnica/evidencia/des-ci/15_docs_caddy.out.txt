@@ -1,0 +1,43 @@
+# 15_docs_caddy — fecha: 2026-12-12T22:37:06Z
+# Fuente: repositorio oficial del sitio caddyserver.com (caddyserver/website) rama master @ fef9d0c271efaaac54f69be5e75a360701150ac0
+#   (caddyserver.com bloqueado en este entorno). Archivos: src/docs/markdown/{automatic-https.md,caddyfile/options.md,caddyfile/directives/tls.md}
+# Versión de Caddy del repo: 2.11.9 (tag v2.11.9 = 0d98caea58f794f88e709b1bef2880996a471bca). Los docs no son por versión; el comportamiento se verificó [EJECUTADO] en 03/03b.
+
+## directives/tls.md
+tls [internal|force_automate|<email>] | [<cert_file> <key_file>] {
+- **internal** means to use Caddy's internal, locally-trusted CA to produce certificates for this site. To further configure the [`internal`](#internal) issuer, use the [`issuer`](#issuer) subdirective.
+- **lifetime** <span id="lifetime"/> is a [duration value](/docs/conventions#durations) that sets the validity period for internally issued leaf certificates. Default: `12h`. It is NOT recommended to change this, unless absolutely necessary. It must be shorter than the intermediate's lifetime.
+
+## options.md (L553-554, L563-564, L1459-1462)
+##### `local_certs`
+Causes **all** certificates to be issued internally by default, rather than through a (public) ACME CA such as Let's Encrypt. This is useful as a quick toggle in development environments.
+##### `skip_install_trust`
+Skips the attempts to install the local CA's root into the system trust store, as well as into Java and Mozilla Firefox trust stores.
+##### `intermediate_lifetime`
+The [duration](/docs/conventions#durations) for which intermediate certificates are valid. This value **must** be less than the lifetime of the root cert (`3600d` or 10 years).
+
+Default: `7d`. It is _not recommended_ to change this unless absolutely necessary. Raising the issued certificates' lifetime is one such case. Check [`lifetime` in the `acme_server` syntax documentation](/docs/caddyfile/directives/acme_server#syntax) for more details.
+
+## automatic-https.md
+Caddy keeps all managed certificates renewed and redirects HTTP (default port `80`) to HTTPS (default port `443`) automatically.
+These are common requirements for any basic production website, not just Caddy. The main difference is to set your DNS records properly **before** running Caddy so it can provision certificates.
+
+</aside>
+
+
+- If your domain's A/AAAA records point to your server,
+- ports `80` and `443` are open externally,
+In addition, hostnames qualify for publicly-trusted certificates if they:
+
+- are not localhost (including `.localhost`, `.local`, `.internal` and `.home.arpa` TLDs)
+- are not an IP address
+- have only a single wildcard `*` as the left-most label
+
+
+## Local HTTPS
+
+Caddy uses HTTPS automatically for all sites with a host (domain, IP, or hostname) specified, including internal and local hosts. Some hosts are either not public (e.g. `127.0.0.1`, `localhost`) or do not generally qualify for publicly-trusted certificates (e.g. IP addresses -- you can get certificates for them, but only from some CAs). These are still served over HTTPS unless disabled.
+Note that automatically installing the certificate into the local trust stores is for convenience only and isn't guaranteed to work, especially if containers are being used or if Caddy is being run as an unprivileged system service. Ultimately, if you are relying on internal PKI, it is the system administrator's responsibility to ensure Caddy's root CA is properly added to the necessary trust stores (this is outside the scope of the web server).
+The HTTP challenge performs an authoritative DNS lookup for the candidate hostname's A/AAAA record, then requests a temporary cryptographic resource over port `80` using HTTP. If the CA sees the expected resource, a certificate is issued.
+
+This challenge requires port `80` to be externally accessible. If Caddy cannot listen on port 80, packets from port `80` must be forwarded to Caddy's [HTTP port](/docs/json/apps/http/http_port/).

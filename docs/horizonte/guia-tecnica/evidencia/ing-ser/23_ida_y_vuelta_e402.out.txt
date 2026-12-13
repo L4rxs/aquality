@@ -1,0 +1,11 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-13T00:53:19Z
+# Comando: python ida_y_vuelta_e402.py
+# Versiones: Python 3.14.6; alembic 1.20.1, sqlalchemy 2.1.9, psycopg 3.3.9
+# Origen en el spike: e2e/salida_ida_y_vuelta.txt
+
+# 2026-12-13T00:53:19Z  comando: cd repo_e4 && source env.sh && cd src && python ida_y_vuelta_e402.py  (Python 3.14.6, alembic 1.20.1, sqlalchemy 2.1.9, psycopg 3.3.9; BD aq_e401 en spk-ing-pg)
+head: versión=e402_telemetria_partman pg_partman=1 pk=PRIMARY KEY (red_id, nodo_id, tipo_sensor, "timestamp") particiones=telemetria_raw_default,telemetria_raw_p20261201,telemetria_raw_p20270101,telemetria_raw_p20270201,telemetria_raw_p20270301
+tras downgrade a e401: versión=e401_telemetria_conector pg_partman=0 pk=PRIMARY KEY (id, "timestamp") particiones=telemetria_raw_p202611,telemetria_raw_p202612,telemetria_raw_p202701,telemetria_raw_p202702,telemetria_raw_p202703,telemetria_raw_pdefecto
+de nuevo head: versión=e402_telemetria_partman pg_partman=1 pk=PRIMARY KEY (red_id, nodo_id, tipo_sensor, "timestamp") particiones=telemetria_raw_default,telemetria_raw_p20261201,telemetria_raw_p20270101,telemetria_raw_p20270201,telemetria_raw_p20270301
+# además: tests/test_f13_organizaciones.py::TestMigracionF27b (baja de head a 0014 y vuelve) — ver 21_pytest_e4.out.txt

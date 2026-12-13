@@ -1,0 +1,14 @@
+# Fecha: 2026-12-12T22:16:32Z
+# Comando: scripts/03b_caddy_sin_local_certs.sh (tras 03; mismo daemon sin red; Caddy 2.11.9 del repo)
+# Dominio ficticio de ejemplo; sin local_certs (global/ vacío)
+
+== logs (tls.obtain / tls.issuance / error), primeras líneas
+"logger":"tls.obtain","msg":"acquiring lock","identifier":"aquality.operador-ejemplo.com.co"
+"logger":"tls.obtain","msg":"lock acquired","identifier":"aquality.operador-ejemplo.com.co"
+"logger":"tls.obtain","msg":"obtaining certificate","identifier":"aquality.operador-ejemplo.com.co"
+"logger":"tls.obtain","msg":"could not get certificate from issuer","identifier":"aquality.operador-ejemplo.com.co"
+"logger":"tls.obtain","msg":"will retry"
+== handshake TLS en 55483 (no hay certificado que servir)
+curl: (35) OpenSSL/3.0.13: error:0A000438:SSL routines::tlsv1 alert internal error
+== detalle del error de emisión (segunda corrida idéntica, 15 s; campo error literal):
+acme-v02.api.letsencrypt.org-directory | registering account [] with server: provisioning client: performing request: Get "https://acme-v02.api.letsencrypt.org/directory": dial tcp: lookup acme-v02.api.letsencrypt.org on 127.0.0.11:53: server misbehaving

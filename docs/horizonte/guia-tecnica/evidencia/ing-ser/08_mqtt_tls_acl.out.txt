@@ -1,0 +1,34 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-13T00:38:31Z
+# Comando: ./correr_mqtt_tls.sh
+# Versiones: Python 3.14.6; aiomqtt 2.5.1, paho-mqtt 2.2.0; broker eclipse-mosquitto:2.0.23@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9
+# Origen en el spike: mqtt2/salida_mqtt_tls.txt
+
+# 2026-12-13T00:38:31Z  imagen eclipse-mosquitto:2.0.23@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9
+# mosquitto version 2.0.23
+# Python 3.14.6  aiomqtt 2.5.1  paho-mqtt 2.2.0  OpenSSL 3.0.13
+# comando: /home/claude/spikes/ing-ser/mqtt/.venv/bin/python prueba_mqtt_tls.py 55466 tls/ca.crt
+1. aquality_ingesta SUBSCRIBE aquality/+/+/telemetria/# -> ['Granted QoS 1']
+2. dmz_red101 PUBLISH en su tema (QoS1) -> sin excepción
+3. dmz_red101 SUBSCRIBE aquality/# -> ['Granted QoS 1']  (el broker concede la suscripción, pero la ACL no le entrega nada)
+4. dmz_red101 PUBLISH en tema ajeno -> sin excepción; mensajes recibidos por dmz_red101: 0
+5. aquality_ingesta recibió 1 mensaje(s): ['aquality/org1/red101/telemetria/N001-presion']
+6. aquality_ingesta PUBLISH -> sin excepción; ¿le llegó su propia publicación? 0
+7. usuario=None con TLS: conexión rechazada -> [code:135] Not authorized
+7. usuario='dmz_red101' con TLS: conexión rechazada -> [code:135] Not authorized
+8. sin TLS contra el listener TLS: rechazado -> MqttError
+9. cliente que no confía en la CA del broker: rechazado -> MqttError
+10. paho dmz_red101 -> aquality/org1/red101/telemetria/N001-presion: PUBACK reason = No matching subscribers
+10. paho dmz_red101 -> aquality/org2/red201/telemetria/X: PUBACK reason = Not authorized
+10. paho aquality_ingesta -> aquality/org1/red101/telemetria/N001-presion: PUBACK reason = Not authorized
+11. sesión persistente (SessionExpiryInterval=3600, clean_start=False): 3 publicados con el consumidor desconectado; al reconectar recibió 3: ['lote-0', 'lote-1', 'lote-2']
+== log del broker (filtrado) ==
+      1 Client <unknown> disconnected: Protocol error.
+      1 Client connection from 172.17.0.1 failed: error:0A00010B:SSL routines::wrong version number.
+      2 Client spk-x disconnected, not authorised.
+      1 OpenSSL Error[0]: error:0A000418:SSL routines::tlsv1 alert unknown ca
+      1 Warning: Address family not supported by protocol
+== passwd: solo usuario y prefijo del algoritmo ==
+dmz_red101:$7$<resto omitido>
+aquality_ingesta:$7$<resto omitido>
+spk-ing-mosq2 2.195MiB / 256MiB

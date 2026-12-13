@@ -1,0 +1,14 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-12
+# Comando: docker run ... timescale/timescaledb-ha:pg18 postgres -c timescaledb.telemetry_level=off; psql -c 'show timescaledb.telemetry_level'
+# Versiones: timescale/timescaledb-ha:pg18 (pg18.7-ts2.32.3)
+# Origen en el spike: ser/salida_tsdb_telemetria_off.txt
+
+# 2026-12-12 — comprobación: telemetry_level=off por línea de comandos en timescale/timescaledb-ha:pg18
+# docker run -d --name spk-ser-tsdb2 --memory 512m -p 55463:5432 -e POSTGRES_PASSWORD=cambiar-en-instalacion timescale/timescaledb-ha:pg18 postgres -c timescaledb.telemetry_level=off
+# Entrypoint imagen: ["/docker-entrypoint.sh"] Cmd ["postgres"] User "postgres"
+show timescaledb.telemetry_level -> off
+show shared_preload_libraries   -> timescaledb,pg_textsearch
+extensiones en BD postgres: timescaledb (1)
+extensiones en template1: plpgsql, timescaledb, timescaledb_toolkit
+(contenedor eliminado tras la prueba)

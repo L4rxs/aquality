@@ -1,0 +1,93 @@
+# Fecha: 2026-12-12 · Comando: docker exec -i spk-e0-pg psql -U aquality_app -d aquality -X -e < sql/06_cuentas_servicio.sql · base en 0025 (0024 corregida: coalesce en ck_cuentas_servicio_revocada)
+== alcance fuera de la lista: lo rechaza el CHECK
+INSERT INTO cuentas_servicio (nombre, alcances, token_sha256, token_prefijo, creada_por)
+VALUES ('integracion-x', '{telemetria:borrar}', repeat('a', 64), 'aqs_xxxx', 1);
+ERROR:  new row for relation "cuentas_servicio" violates check constraint "ck_cuentas_servicio_alcances"
+== hash que no es hexadecimal de 64: lo rechaza el CHECK
+INSERT INTO cuentas_servicio (nombre, alcances, token_sha256, token_prefijo, creada_por)
+VALUES ('integracion-x', '{telemetria:escribir}', 'no-es-hash', 'aqs_xxxx', 1);
+ERROR:  new row for relation "cuentas_servicio" violates check constraint "ck_cuentas_servicio_hash"
+== alta válida: la organización la completa el disparador desde creada_por
+INSERT INTO cuentas_servicio (nombre, alcances, token_sha256, token_prefijo, creada_por)
+VALUES ('scada-planta', '{telemetria:escribir}', repeat('b', 64), 'aqs_bbbb', 1)
+RETURNING id, organizacion_id, alcances, revocada_en;
+ id | organizacion_id |       alcances        | revocada_en 
+----+-----------------+-----------------------+-------------
+  3 |               1 | {telemetria:escribir} | 
+(1 row)
+
+INSERT 0 1
+== nombre repetido entre cuentas vigentes de la misma organización: índice único
+INSERT INTO cuentas_servicio (nombre, alcances, token_sha256, token_prefijo, creada_por)
+VALUES (' SCADA-planta ', '{telemetria:escribir}', repeat('c', 64), 'aqs_cccc', 1);
+ERROR:  duplicate key value violates unique constraint "uq_cuentas_servicio_nombre"
+== cambiar alcances o el hash: lo rechaza el disparador
+UPDATE cuentas_servicio SET alcances = '{telemetria:escribir,herramientas:calcular}' WHERE nombre = 'scada-planta';
+ERROR:  cuenta_servicio_protegida: solo se anota el último uso o se revoca
+UPDATE cuentas_servicio SET token_sha256 = repeat('d', 64) WHERE nombre = 'scada-planta';
+ERROR:  cuenta_servicio_protegida: solo se anota el último uso o se revoca
+== último uso: permitido
+UPDATE cuentas_servicio SET ultimo_uso_en = now() WHERE nombre = 'scada-planta' RETURNING id, ultimo_uso_en IS NOT NULL AS usado;
+ id | usado 
+----+-------
+  3 | t
+(1 row)
+
+UPDATE 1
+== revocar sin motivo: CHECK; revocar bien: permitido; volver a revocar o borrar: rechazado
+UPDATE cuentas_servicio SET revocada_en = now(), revocada_por = 1 WHERE nombre = 'scada-planta';
+ERROR:  new row for relation "cuentas_servicio" violates check constraint "ck_cuentas_servicio_revocada"
+UPDATE cuentas_servicio SET revocada_en = now(), revocada_por = 1, motivo_revocacion = 'rotación de credencial' WHERE nombre = 'scada-planta' RETURNING id, revocada_en IS NOT NULL AS revocada;
+ id | revocada 
+----+----------
+  3 | t
+(1 row)
+
+UPDATE 1
+UPDATE cuentas_servicio SET revocada_en = now(), motivo_revocacion = 'otra vez' WHERE nombre = 'scada-planta';
+ERROR:  cuenta_servicio_protegida: la cuenta 3 ya está revocada
+DELETE FROM cuentas_servicio WHERE nombre = 'scada-planta';
+ERROR:  cuenta_servicio_protegida: una cuenta de servicio no se borra; se revoca
+== RLS: con otra organización fijada la cuenta no se ve; con la suya sí
+BEGIN;
+BEGIN
+SELECT set_config('role', 'aquality_rls', true), set_config('app.organizacion_id', '999', true);
+  set_config  | set_config 
+--------------+------------
+ aquality_rls | 999
+(1 row)
+
+SELECT count(*) AS visibles_org_999 FROM cuentas_servicio;
+ visibles_org_999 
+------------------
+                0
+(1 row)
+
+ROLLBACK;
+ROLLBACK
+BEGIN;
+BEGIN
+SELECT set_config('role', 'aquality_rls', true), set_config('app.organizacion_id', '1', true);
+  set_config  | set_config 
+--------------+------------
+ aquality_rls | 1
+(1 row)
+
+SELECT count(*) AS visibles_org_1 FROM cuentas_servicio;
+ visibles_org_1 
+----------------
+              1
+(1 row)
+
+DELETE FROM cuentas_servicio;
+ERROR:  permission denied for table cuentas_servicio
+ROLLBACK;
+ROLLBACK
+== permisos de aquality_rls (esperado: INSERT,SELECT,UPDATE)
+SELECT string_agg(privilege_type, ',' ORDER BY privilege_type) FROM information_schema.role_table_grants
+ WHERE table_name = 'cuentas_servicio' AND grantee = 'aquality_rls';
+      string_agg      
+----------------------
+ INSERT,SELECT,UPDATE
+(1 row)
+

@@ -1,0 +1,31 @@
+# Fecha: 2026-12-12T22:13:54Z
+# Comando: scripts/02_cargar_sin_red.sh paquete
+# Daemon externo: Docker 29.10.1; daemon sin red: imagen docker:29-dind (docker@sha256:4dda1d83098d4c558ba4699e172b396c85b8c1f93e2f7bd8ad58ab266d902b34)
+
+== red spk-des-sinred: internal=true
+== daemon interno: 29.10.2; store: [[driver-type io.containerd.snapshotter.v1]]
+== prueba de egreso desde el daemon interno (debe fallar)
+Error response from daemon: failed to resolve reference "docker.io/library/alpine:3.22": failed to do request: Head "https://registry-1.docker.io/v2/library/alpine/manifests/3.22": dial tcp: lookup registry-1.docker.io on 127.0.0.11:53: server misbehaving
+wget: bad address 'registry-1.docker.io'
+EGRESO: no (correcto)
+== copiar paquete
+== verificar integridad dentro del servidor sin red
+imagenes/caddy.tar.gz: OK
+imagenes/postgis.tar.gz: OK
+imagenes/valkey.tar.gz: OK
+imagenes.lst: OK
+== docker load
+Loaded image: caddy:2.11.9-alpine
+Loaded image: valkey/valkey:9.0.8-alpine
+Loaded image: postgis/postgis:18-3.6
+== imágenes cargadas (id = digest del índice en el almacén containerd)
+valkey/valkey:9.0.8-alpine sha256:139d21c97b1a956e42e29b1e4ede4752a6ff52d1a0db9ef0ff4954a570f23976 139d21c97b1a
+caddy:2.11.9-alpine sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 003a97808e78
+postgis/postgis:18-3.6 sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4 4a43e3c3e5d5
+== comparar con imagenes.lst
+caddy: id igual (sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0)
+valkey: id igual (sha256:139d21c97b1a956e42e29b1e4ede4752a6ff52d1a0db9ef0ff4954a570f23976)
+postgis: id igual (sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4)
+== arrancar por referencia etiqueta@digest con --pull=never (como en el compose)
+Valkey server v=9.0.8 sha=00000000:1 malloc=jemalloc-5.3.0 bits=64 build=453458d0a61e5ac8
+postgres (PostgreSQL) 18.6 (Debian 18.6-1.pgdg13+2)

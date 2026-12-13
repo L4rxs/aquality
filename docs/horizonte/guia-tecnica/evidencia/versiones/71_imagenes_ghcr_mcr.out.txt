@@ -1,0 +1,59 @@
+# Spike VERSIONES — imágenes en ghcr.io / mcr.microsoft.com: digest del índice y etiquetas (sin descargar capas)
+# Fecha: 2026-12-12T22:17:20Z
+## docker buildx imagetools inspect ghcr.io/maplibre/martin:1.16.1
+Name:      ghcr.io/maplibre/martin:1.16.1
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca
+           
+Manifests: 
+  Name:        ghcr.io/maplibre/martin:1.16.1@sha256:3b32a18f61c5aeca40b35f665b0f7dc6a0e9459598de23396365ea7e65ccff76
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/amd64
+               
+  Name:        ghcr.io/maplibre/martin:1.16.1@sha256:62e47a0de2b7aab7de2cbd7784afb460e857f1f677192e1fd20b12622332c33d
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/arm64
+### config linux/amd64 (labels, version)
+ERROR: failed to copy: httpReadSeeker: failed open: failed to do request: Get "https://pkg-containers.githubusercontent.com/ghcrblobs08/blobs/sha256:9e8084402e2884e980e5faabc1e43f72ae6ae772f8b966192997f5cc367d1f53?<firma-temporal-redactada>": Forbidden (agent proxy: no rule or network setting allows this host)
+## docker buildx imagetools inspect ghcr.io/ggml-org/llama.cpp:server
+Name:      ghcr.io/ggml-org/llama.cpp:server
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:1eef6a3a759a0c400eb31cd67ce1a2b881be9fb5f0e1d35368909d2f14fd3316
+           
+Manifests: 
+  Name:      ghcr.io/ggml-org/llama.cpp:server@sha256:28ef61a023450018ad55203d02bdf71a47b948090cc0b571490a3c99f92a9b7a
+  MediaType: application/vnd.oci.image.manifest.v1+json
+  Platform:  linux/amd64
+             
+  Name:      ghcr.io/ggml-org/llama.cpp:server@sha256:a9817cfa84a827fd90b9a869317e7c3fa0a35d989ae95f526aed3f6e6fd7283b
+  MediaType: application/vnd.oci.image.manifest.v1+json
+  Platform:  linux/arm64
+### config linux/amd64 (labels, version)
+ERROR: failed to copy: httpReadSeeker: failed open: failed to do request: Get "https://pkg-containers.githubusercontent.com/ghcrblobs16/blobs/sha256:4ab7f74989d7b2eb9e95402a4a157120323a41b3c8f32fb7d4399c7a8f19a1d4?<firma-temporal-redactada>": Forbidden (agent proxy: no rule or network setting allows this host)
+## docker buildx imagetools inspect mcr.microsoft.com/playwright:v1.60.0-noble
+Name:      mcr.microsoft.com/playwright:v1.60.0-noble
+MediaType: application/vnd.docker.distribution.manifest.list.v2+json
+Digest:    sha256:9bd26ad900bb5e0f4dee75839e957a89ae89c2b7ab1e76050e559790e946b948
+           
+Manifests: 
+  Name:      mcr.microsoft.com/playwright:v1.60.0-noble@sha256:83192064c7510f7ee73dd63dc5f22a5e01a92c81a2e6a9c715d9e3fe55471fd9
+  MediaType: application/vnd.docker.distribution.manifest.v2+json
+  Platform:  linux/amd64
+             
+  Name:      mcr.microsoft.com/playwright:v1.60.0-noble@sha256:beddddcf96f19abec078cd2f3da676f40abd460e0e734ad5eed73627ce161d33
+  MediaType: application/vnd.docker.distribution.manifest.v2+json
+  Platform:  linux/arm64
+### config linux/amd64 (labels, version)
+{
+  "org.opencontainers.image.version": "24.04"
+} created=2026-05-11 19:24:30.538544858 +0000 UTC
+## llama.cpp: etiquetas del registro ghcr.io (API /v2/ggml-org/llama.cpp/tags/list paginada, token anónimo) — 2026-12-12
+páginas 15, etiquetas 14277; server-bNNNN más altas: server-b13043 server-b13119 server-b13151 server-b13186 server-b13209
+## digest de server-b13209 y de :server
+Name:      ghcr.io/ggml-org/llama.cpp:server-b13209
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:1eef6a3a759a0c400eb31cd67ce1a2b881be9fb5f0e1d35368909d2f14fd3316
+Name:      ghcr.io/ggml-org/llama.cpp:server
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:1eef6a3a759a0c400eb31cd67ce1a2b881be9fb5f0e1d35368909d2f14fd3316
+## Nota: las capas (blobs) de ghcr.io se sirven desde pkg-containers.githubusercontent.com, bloqueado en esta sesión: no se pudo descargar ni ejecutar la imagen.

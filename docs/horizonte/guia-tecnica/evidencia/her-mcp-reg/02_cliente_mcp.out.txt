@@ -1,0 +1,415 @@
+# Fecha: 2026-12-12
+# Comando: .venv/bin/python scripts/01_servidor_mcp_http.py 55401 /tmp/spk_her_tok_a &  y luego  .venv/bin/python scripts/02_cliente_mcp.py http://127.0.0.1:55401/mcp /tmp/spk_her_tok_a
+# Python 3.14.6 | mcp 2.3.0, mcp-types 2.3.0, pydantic 2.14.4, starlette 1.10.0, uvicorn 0.55.0, httpx2 2.18.1, wntr 1.5.0, pandas 2.3.3, numpy 2.5.5, anyio 4.16.0
+# Red: Net3 (EPANET, licencia MIT; copia en wntr/library/networks, Revised BSD). Tokens sintéticos generados al vuelo, no se imprimen.
+
+protocolo negociado: 2026-07-28
+### tools/list -> ['analizar_cierre', 'consultar_norma', 'simular_red']
+
+### Herramienta publicada (simular_red), JSON:
+{
+ "name": "simular_red",
+ "title": "Simular red (periodo extendido)",
+ "description": "Simula la red con EPANET 2.2 vía WNTR y devuelve un resumen agregado de presiones en la hora pedida. No guarda resultados oficiales.",
+ "inputSchema": {
+  "type": "object",
+  "properties": {
+   "red": {
+    "const": "Net3",
+    "description": "En el producto: red_id (int) visible para la organización",
+    "title": "Red",
+    "type": "string"
+   },
+   "duracion_horas": {
+    "default": 24,
+    "maximum": 72,
+    "minimum": 1,
+    "title": "Duracion Horas",
+    "type": "integer"
+   },
+   "hora": {
+    "default": 0,
+    "description": "Hora del patrón a resumir",
+    "maximum": 72,
+    "minimum": 0,
+    "title": "Hora",
+    "type": "integer"
+   },
+   "presion_minima_mca": {
+    "anyOf": [
+     {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "number"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Presion Minima Mca"
+   }
+  },
+  "required": [
+   "red"
+  ],
+  "title": "simular_redArguments"
+ },
+ "outputSchema": {
+  "$defs": {
+   "Clasificacion": {
+    "description": "De dónde sale el dato de la salida (R-AUT-03).",
+    "enum": [
+     "medido",
+     "importado",
+     "simulado",
+     "estimado"
+    ],
+    "title": "Clasificacion",
+    "type": "string"
+   },
+   "NudoPresion": {
+    "additionalProperties": false,
+    "properties": {
+     "nodo_id": {
+      "title": "Nodo Id",
+      "type": "string"
+     },
+     "presion_mca": {
+      "title": "Presion Mca",
+      "type": "number"
+     }
+    },
+    "required": [
+     "nodo_id",
+     "presion_mca"
+    ],
+    "title": "NudoPresion",
+    "type": "object"
+   },
+   "Procedencia": {
+    "additionalProperties": false,
+    "description": "Procedencia obligatoria en TODA salida (R-AUT-03).",
+    "properties": {
+     "herramienta": {
+      "title": "Herramienta",
+      "type": "string"
+     },
+     "version_herramienta": {
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+      "title": "Version Herramienta",
+      "type": "string"
+     },
+     "modelo_version_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "modelos_version.id de la red usada; None si no aplica",
+      "title": "Modelo Version Id"
+     },
+     "huella_modelo_sha256": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Huella Modelo Sha256"
+     },
+     "version_motor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "p. ej. 'wntr 1.5.0 / EPANET 2.2'",
+      "title": "Version Motor"
+     },
+     "reglas_version": {
+      "anyOf": [
+       {
+        "pattern": "^R-[0-9a-f]{12}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Reglas Version"
+     },
+     "datos_hasta": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Fecha del dato más reciente usado",
+      "title": "Datos Hasta"
+     },
+     "calculado_en": {
+      "format": "date-time",
+      "title": "Calculado En",
+      "type": "string"
+     },
+     "clasificacion": {
+      "$ref": "#/$defs/Clasificacion"
+     },
+     "nota": {
+      "anyOf": [
+       {
+        "maxLength": 300,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Nota"
+     }
+    },
+    "required": [
+     "herramienta",
+     "version_herramienta",
+     "calculado_en",
+     "clasificacion"
+    ],
+    "title": "Procedencia",
+    "type": "object"
+   }
+  },
+  "additionalProperties": false,
+  "properties": {
+   "procedencia": {
+    "$ref": "#/$defs/Procedencia"
+   },
+   "hora": {
+    "title": "Hora",
+    "type": "integer"
+   },
+   "total_nudos": {
+    "title": "Total Nudos",
+    "type": "integer"
+   },
+   "presion_min_mca": {
+    "title": "Presion Min Mca",
+    "type": "number"
+   },
+   "presion_media_mca": {
+    "title": "Presion Media Mca",
+    "type": "number"
+   },
+   "presion_max_mca": {
+    "title": "Presion Max Mca",
+    "type": "number"
+   },
+   "nudos_bajo_minimo": {
+    "anyOf": [
+     {
+      "type": "integer"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "None si no se dio presion_minima_mca",
+    "title": "Nudos Bajo Minimo"
+   },
+   "peores_nudos": {
+    "items": {
+     "$ref": "#/$defs/NudoPresion"
+    },
+    "maxItems": 10,
+    "title": "Peores Nudos",
+    "type": "array"
+   },
+   "avisos_sin_convergencia": {
+    "title": "Avisos Sin Convergencia",
+    "type": "integer"
+   }
+  },
+  "required": [
+   "procedencia",
+   "hora",
+   "total_nudos",
+   "presion_min_mca",
+   "presion_media_mca",
+   "presion_max_mca",
+   "nudos_bajo_minimo",
+   "peores_nudos",
+   "avisos_sin_convergencia"
+  ],
+  "title": "SalidaSimularRed",
+  "type": "object"
+ },
+ "annotations": {
+  "readOnlyHint": true,
+  "destructiveHint": false,
+  "idempotentHint": true,
+  "openWorldHint": false
+ },
+ "_meta": {
+  "aquality/version": "1.0.0",
+  "aquality/nivel": "A1",
+  "aquality/alcance": "herramientas:calcular",
+  "aquality/modo": "sincrona",
+  "aquality/requiere_aprobacion": false
+ }
+}
+
+### simular_red OK
+is_error: False
+structured_content: {
+ "procedencia": {
+  "herramienta": "simular_red",
+  "version_herramienta": "1.0.0",
+  "modelo_version_id": null,
+  "huella_modelo_sha256": "ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52",
+  "version_motor": "wntr 1.5.0 / EpanetSimulator (EPANET 2.2)",
+  "reglas_version": null,
+  "datos_hasta": null,
+  "calculado_en": "2026-12-12T22:25:50.532534Z",
+  "clasificacion": "simulado",
+  "nota": "Red de ejemplo Net3 (EPANET, MIT). Presiones de demanda fija (DD)."
+ },
+ "hora": 12,
+ "total_nudos": 92,
+ "presion_min_mca": 6.68,
+ "presion_media_mca": 42.674,
+ "presion_max_mca": 65.79,
+ "nudos_bajo_minimo": 3,
+ "peores_nudos": [
+  {
+   "nodo_id": "40",
+   "presion_mca": 6.68
+  },
+  {
+   "nodo_id": "50",
+   "presion_mca": 8.424
+  },
+  {
+   "nodo_id": "20",
+   "presion_mca": 10.443
+  },
+  {
+   "nodo_id": "153",
+   "presion_mca": 28.766
+  },
+  {
+   "nodo_id": "10",
+   "presion_mca": 28.857
+  },
+  {
+   "nodo_id": "127",
+   "presion_mca": 32.657
+  },
+  {
+   "nodo_id": "253",
+   "presion_mca": 32.948
+  },
+  {
+   "nodo_id": "129",
+   "presion_mca": 34.179
+  },
+  {
+   "nodo_id": "251",
+   "presion_mca": 34.803
+  },
+  {
+   "nodo_id": "255",
+   "presion_mca": 35.703
+  }
+ ],
+ "avisos_sin_convergencia": 0
+}
+
+### simular_red error de esquema (duracion_horas=500)
+is_error: True
+texto: Error executing tool simular_red: 1 validation error for simular_redArguments
+duracion_horas
+  Input should be less than or equal to 72 [type=less_than_equal, input_value=500, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.14/v/less_than_equal
+
+### simular_red error de validador de modelo (hora>duracion)
+is_error: True
+texto: Error executing tool simular_red: Entrada inválida: 1 error(es): : Value error, hora no puede ser mayor que duracion_horas
+
+### simular_red campo desconocido
+is_error: True
+texto: Argumentos no permitidos: cedula
+
+### consultar_norma
+is_error: False
+structured_content: {
+ "procedencia": {
+  "herramienta": "consultar_norma",
+  "version_herramienta": "1.0.0",
+  "modelo_version_id": null,
+  "huella_modelo_sha256": null,
+  "version_motor": null,
+  "reglas_version": "R-7e66ae315fcf",
+  "datos_hasta": null,
+  "calculado_en": "2026-12-12T22:25:50.591870Z",
+  "clasificacion": "importado",
+  "nota": "Reglas sintéticas del spike"
+ },
+ "codigo": "P_MIN_DIN_SINTETICA",
+ "encontrada": true,
+ "articulo": "art. X (sintético)",
+ "valor_min": 15.0,
+ "valor_max": null,
+ "unidad": "mca"
+}
+
+### analizar_cierre 1
+is_error: False
+structured_content: {
+ "procedencia": {
+  "herramienta": "analizar_cierre",
+  "version_herramienta": "1.0.0",
+  "modelo_version_id": null,
+  "huella_modelo_sha256": null,
+  "version_motor": null,
+  "reglas_version": null,
+  "datos_hasta": null,
+  "calculado_en": "2026-12-12T22:25:50.603028Z",
+  "clasificacion": "simulado",
+  "nota": "Tarea encolada (simulacro en el spike)"
+ },
+ "task_id": "9f357adc-ba51-5a37-be73-d0821521dc5a",
+ "estado": "PENDIENTE",
+ "sondear_con": "estado_tarea",
+ "reutilizada": false
+}
+
+### idempotencia: mismo task_id en 1 y 2: True | reutilizada en 2: True | distinto en 3: True
+
+### simular_red con cuenta solo 'herramientas:leer'
+is_error: True
+texto: Error executing tool simular_red: La cuenta de servicio no tiene el alcance 'herramientas:calcular'
+
+# --- log del servidor ---
+StreamableHTTP session manager started
+Tool 'simular_red' rejected arguments: ['duracion_horas']
+Tool 'simular_red' failed: 'Error executing tool simular_red: Entrada inválida: 1 error(es): : Value error, hora no puede ser mayor que duracion_horas'
+Tool 'simular_red' failed: "Error executing tool simular_red: La cuenta de servicio no tiene el alcance 'herramientas:calcular'"

@@ -1,0 +1,34 @@
+# Spike VERSIONES — 30_asyncua
+# Fecha: 2026-12-12T22:15:06Z
+# Comando: uv venv --python 3.14 .venv && uv pip install --python .venv/bin/python asyncua==2.2.0
+# Python: Python 3.14.6 (main, Jul 18 2026, 17:01:31) [Clang 22.1.3 ]
+## Instalación
+Resolved 12 packages in 177ms
+Prepared 3 packages in 79ms
+Installed 12 packages in 10ms
+ + aiosqlite==0.22.1
+ + anyio==4.16.0
+ + asyncua==2.2.0
+ + cffi==2.1.1
+ + cryptography==51.0.1
+ + idna==3.22
+ + pycparser==3.12
+ + python-dateutil==4.0.0
+ + pytz==2026.6
+ + sortedcontainers==2.4.0
+ + typing-extensions==4.16.0
+ + tzdata==2026.6
+# segundos de instalación: 1
+## Import
+META asyncua==2.2.0 | License-Expression=None | License='GNU Lesser General Public License v3 or later' | Classifier=['GNU Lesser General Public License v3 or later (LGPLv3+)'] | archivos=['asyncua-2.2.0.dist-info/licenses/COPYING']
+META cryptography==51.0.1 | License-Expression=Apache-2.0 OR BSD-3-Clause | License=None | Classifier=[] | archivos=['cryptography-51.0.1.dist-info/licenses/LICENSE', 'cryptography-51.0.1.dist-info/licenses/LICENSE.APACHE', 'cryptography-51.0.1.dist-info/licenses/LICENSE.BSD']
+META aiofiles: NO INSTALADO
+asyncua 2.2.0
+Client OK
+# código de salida del import: 0
+## Peso
+du -sh .venv/lib/python3.14/site-packages: 45M
+du -sm (MB): 45
+uv pip list | tail -n +3 | wc -l (paquetes instalados, incluido el propio): 12
+## Paquetes resueltos
+aiosqlite==0.22.1 anyio==4.16.0 asyncua==2.2.0 cffi==2.1.1 cryptography==51.0.1 idna==3.22 pycparser==3.12 python-dateutil==4.0.0 pytz==2026.6 sortedcontainers==2.4.0 typing-extensions==4.16.0 tzdata==2026.6 

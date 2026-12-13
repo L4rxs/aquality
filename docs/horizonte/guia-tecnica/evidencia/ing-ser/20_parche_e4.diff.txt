@@ -1,0 +1,394 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-13
+# Comando: diff -u <repo f9e802d + E0> <copia repo_e4> para los archivos tocados por E4
+# Versiones: Python 3.14.6; fastapi 0.165.1, starlette 1.10.0, pydantic 2.14.4, sqlalchemy 2.1.9, alembic 1.20.1, psycopg 3.3.9, pytest 9.2.0, httpx 0.29.0, uvicorn 0.55.0
+# Origen en el spike: e2e/parche_e4.diff
+
+--- a/src/api/core/cuentas_servicio.py (repo f9e802d + E0)
++++ b/src/api/core/cuentas_servicio.py (spike E4)
+@@ -147,3 +147,29 @@
+         return cuenta
+ 
+     return dependencia
++
++
++def usuario_o_cuenta(roles: list[str], alcance: str) -> Callable[[Request], Awaitable[dict[str, Any]]]:
++    """SPIKE E4: dependencia combinada para endpoints que aceptan una persona o una cuenta de servicio.
++
++    - ``Authorization: Bearer aqs_...`` → camino de cuenta de servicio (``requiere_cuenta_servicio``),
++      revisado ANTES de intentar el JWT (un token ``aqs_`` no es un JWT y daría 401).
++    - Cualquier otra cosa (cookie httpOnly o Bearer JWT) → el camino de siempre:
++      ``get_current_user`` + ``require_role(roles)``, sin cambios.
++    """
++    from api.core.security import get_current_user, require_role
++
++    por_rol = require_role(roles)
++    por_cuenta = requiere_cuenta_servicio(alcance)
++
++    async def dependencia(request: Request) -> dict[str, Any]:
++        if request.headers.get("Authorization", "").startswith("Bearer " + PREFIJO_TOKEN):
++            cuenta = await por_cuenta(request)
++            return {"tipo": "cuenta_servicio", "id": None, "cuenta_servicio": cuenta,
++                    "organizacion_id": cuenta["organizacion_id"]}
++        usuario = await por_rol(request, await get_current_user(request))
++        return {"tipo": "usuario", **usuario}
++
++    # El test transversal de F2 lee los roles de cada ruta en este atributo
++    setattr(dependencia, "roles_permitidos", list(roles))  # noqa: B010
++    return dependencia
+--- a/src/api/routers/telemetria.py (repo f9e802d + E0)
++++ b/src/api/routers/telemetria.py (spike E4)
+@@ -27,13 +27,15 @@
+ # 1. IMPORTS (Orden estricto: stdlib → third-party → locales)
+ # =============================================================================
+ 
++import uuid
+ from datetime import datetime
+-from typing import Any
++from typing import Any, Literal
+ 
+ from fastapi import APIRouter, Depends, Query
+-from pydantic import BaseModel, field_validator, model_validator
++from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
+ from sqlalchemy.orm import Session
+ 
++from api.core.cuentas_servicio import usuario_o_cuenta
+ from api.core.database import get_db
+ from api.core.security import require_role
+ from api.services import telemetria_ingesta, telemetria_resumen
+@@ -70,7 +72,11 @@
+     timestamp: datetime
+     tipo_sensor: str
+     valor: float
+-    calidad_dato: str = "valido"
++    # E4: lista cerrada (la misma del CHECK de telemetria_raw) y código de calidad de la fuente
++    calidad_dato: Literal[
++        "valido", "fuera_rango", "salto", "dudoso_origen", "malo_origen", "desconectado", "calibrando"
++    ] = "valido"
++    calidad_origen: int | None = Field(default=None, ge=0, le=0xFFFFFFFF)
+ 
+     @field_validator("tipo_sensor")
+     @classmethod
+@@ -98,6 +104,26 @@
+         return self
+ 
+ 
++class LecturaLote(LecturaSchema):
++    """E4: lectura dentro de un lote del conector; la hora debe traer zona horaria."""
++
++    timestamp: AwareDatetime
++
++
++class LoteTelemetria(BaseModel):
++    """E4: lote del conector de la DMZ. Un lote es de una sola red; ``id_lote`` lo hace idempotente."""
++
++    id_lote: uuid.UUID
++    conector: str = Field(min_length=1, max_length=100)
++    lecturas: list[LecturaLote] = Field(min_length=1, max_length=5000)
++
++    @model_validator(mode="after")
++    def una_sola_red(self):
++        if len({lec.red_id for lec in self.lecturas}) != 1:
++            raise ValueError("Un lote debe traer lecturas de una sola red")
++        return self
++
++
+ # =============================================================================
+ # 4. ENDPOINTS
+ # =============================================================================
+@@ -105,9 +131,9 @@
+ 
+ @router.post("/ingesta", response_model=None)
+ def ingesta_telemetria(
+-    lecturas: list[LecturaSchema],
++    cuerpo: list[LecturaSchema] | LoteTelemetria,
+     db: Session = Depends(get_db),
+-    current_user: dict = Depends(require_role(["admin", "ingeniero"])),
++    current_user: dict = Depends(usuario_o_cuenta(["admin", "ingeniero"], "telemetria:escribir")),
+ ) -> dict[str, Any]:
+     """
+     Ingesta en lote de lecturas de sensores SCADA/IoT.
+@@ -119,7 +145,11 @@
+     Returns:
+         dict: {"recibidos": N, "rechazados": N, "errores": [...], "timestamp": "ISO-8601 UTC"}
+     """
+-    return telemetria_ingesta.ingerir(db, [lec.model_dump() for lec in lecturas])
++    cuenta = current_user.get("cuenta_servicio")
++    if isinstance(cuerpo, LoteTelemetria):
++        lote = {"id_lote": cuerpo.id_lote, "conector": cuerpo.conector}
++        return telemetria_ingesta.ingerir(db, [lec.model_dump() for lec in cuerpo.lecturas], lote=lote, cuenta=cuenta)
++    return telemetria_ingesta.ingerir(db, [lec.model_dump() for lec in cuerpo], cuenta=cuenta)
+ 
+ 
+ @router.get("/fusion/{nodo_id}", response_model=None)
+--- a/src/api/services/telemetria_ingesta.py (repo f9e802d + E0)
++++ b/src/api/services/telemetria_ingesta.py (spike E4)
+@@ -12,6 +12,7 @@
+ 
+ from __future__ import annotations
+ 
++import json
+ from collections.abc import Sequence
+ from datetime import UTC, datetime
+ from typing import Any
+@@ -22,12 +23,21 @@
+ from api.core.errores import ErrorDeDominio
+ 
+ 
+-def ingerir(db: Session, lecturas: Sequence[dict[str, Any]]) -> dict[str, Any]:
++def ingerir(
++    db: Session,
++    lecturas: Sequence[dict[str, Any]],
++    lote: dict[str, Any] | None = None,
++    cuenta: dict[str, Any] | None = None,
++) -> dict[str, Any]:
+     """
+     Guarda en ``telemetria_raw`` las lecturas de nodos existentes y confirma.
+ 
+     Cada lectura trae ``red_id``, ``nodo_id``, ``timestamp`` (con zona),
+-    ``tipo_sensor``, ``valor`` y ``calidad_dato``.
++    ``tipo_sensor``, ``valor``, ``calidad_dato`` y, opcional, ``calidad_origen``.
++
++    E4 (spike): la clave natural ``(red_id, nodo_id, tipo_sensor, timestamp)`` hace
++    idempotente el reenvío (``ON CONFLICT DO NOTHING``); con ``lote`` se registra una fila
++    en ``telemetria_lotes`` (idempotente por ``id_lote``).
+     """
+     if not lecturas:
+         raise ErrorDeDominio(400, "Array de lecturas vacío")
+@@ -56,11 +66,13 @@
+                 }
+             )
+ 
++    aceptadas = 0
+     if validas:
+-        db.execute(
++        res = db.execute(
+             text("""
+-            INSERT INTO telemetria_raw (red_id, nodo_id, timestamp, tipo_sensor, valor, calidad_dato)
+-            VALUES (:m, :n, :t, :tipo, :v, :c)
++            INSERT INTO telemetria_raw (red_id, nodo_id, timestamp, tipo_sensor, valor, calidad_dato, calidad_origen)
++            VALUES (:m, :n, :t, :tipo, :v, :c, :co)
++            ON CONFLICT (red_id, nodo_id, tipo_sensor, "timestamp") DO NOTHING
+         """),
+             [
+                 {
+@@ -70,17 +82,51 @@
+                     "tipo": lec["tipo_sensor"],
+                     "v": lec["valor"],
+                     "c": lec["calidad_dato"],
++                    "co": lec.get("calidad_origen"),
+                 }
+                 for lec in validas
+             ],
+         )
+-        db.commit()
++        aceptadas = res.rowcount
++
++    salida: dict[str, Any] = {}
++    if lote is not None:
++        tiempos = [lec["timestamp"].astimezone(UTC) for lec in lecturas]
++        fila = db.execute(
++            text("""
++            INSERT INTO telemetria_lotes (red_id, cuenta_servicio_id, id_lote, conector, lecturas, aceptadas,
++                                          duplicadas, rechazadas, marcadas, ts_min, ts_max, retraso_max_s, errores)
++            VALUES (:red, :cs, :id, :con, :n, :a, :d, :r, :mk, :tmin, :tmax,
++                    CAST(EXTRACT(EPOCH FROM now() - CAST(:tmin AS timestamptz)) AS integer), CAST(:err AS jsonb))
++            ON CONFLICT (organizacion_id, id_lote) DO NOTHING
++            RETURNING id
++        """),
++            {
++                "red": lecturas[0]["red_id"],
++                "cs": cuenta["id"] if cuenta else None,
++                "id": lote["id_lote"],
++                "con": lote["conector"],
++                "n": len(lecturas),
++                "a": aceptadas,
++                "d": len(validas) - aceptadas,
++                "r": len(errores),
++                "mk": sum(1 for lec in validas if lec["calidad_dato"] != "valido"),
++                "tmin": min(tiempos),
++                "tmax": max(tiempos),
++                "err": json.dumps(errores) if errores else None,
++            },
++        ).first()
++        salida = {"id_lote": str(lote["id_lote"]), "lote_repetido": fila is None}
++    db.commit()
+ 
+     return {
+         "recibidos": len(lecturas) - len(errores),
++        "aceptadas": aceptadas,
++        "duplicadas": len(validas) - aceptadas,
+         "rechazados": len(errores),
+         "errores": errores,
+         "timestamp": datetime.now(UTC).isoformat(),
++        **salida,
+     }
+ 
+ 
+--- a/src/api/services/particionado.py (repo f9e802d + E0)
++++ b/src/api/services/particionado.py (spike E4)
+@@ -36,7 +36,9 @@
+ 
+ logger = logging.getLogger(__name__)
+ 
+-TABLAS_PARTICIONADAS = ("resultados_simulacion", "telemetria_raw", "mediciones_campo")
++TABLAS_PARTICIONADAS = ("resultados_simulacion", "mediciones_campo")
++# E4 (SI R-DEC-04 = pg_partman): telemetria_raw la mantiene pg_partman (partman.run_maintenance)
++TABLAS_PARTMAN = ("public.telemetria_raw",)
+ 
+ 
+ def _sumar_meses(mes: date, n: int) -> date:
+@@ -101,7 +103,6 @@
+ 
+     return {
+         "resultados_simulacion": settings.retencion_resultados_simulacion_meses,
+-        "telemetria_raw": settings.retencion_telemetria_raw_meses,
+         "mediciones_campo": settings.retencion_mediciones_campo_meses,
+     }
+ 
+@@ -142,6 +143,7 @@
+     adelante = settings.particiones_meses_adelante if meses_adelante is None else meses_adelante
+     creadas = asegurar_particiones(db, adelante, hoy)
+     borradas = aplicar_retencion(db, politica_configurada())
++    partman = mantener_partman(db, settings.retencion_telemetria_raw_meses)
+     situacion = estado(db)
+     for tabla, e in situacion.items():
+         if e["filas_en_defecto"]:
+@@ -150,7 +152,24 @@
+                 tabla,
+                 e["filas_en_defecto"],
+             )
+-    return {"creadas": creadas, "borradas": borradas, "estado": situacion}
++    return {"creadas": creadas, "borradas": borradas, "estado": situacion, "partman": partman}
++
++
++def mantener_partman(db: Session, retencion_meses: int) -> dict[str, Any]:
++    """E4: retención y particiones de las tablas de pg_partman; luego los permisos de aquality_rls. No confirma."""
++    if db.execute(text("SELECT to_regclass('partman.part_config')")).scalar() is None:
++        return {}
++    for tabla in TABLAS_PARTMAN:
++        db.execute(
++            text("UPDATE partman.part_config SET retention = :r, retention_keep_table = false WHERE parent_table = :t"),
++            {"r": f"{retencion_meses} months" if retencion_meses > 0 else None, "t": tabla},
++        )
++        db.execute(text("SELECT partman.run_maintenance(:t)"), {"t": tabla})
++    db.execute(text("SELECT aq_otorgar_rls()"))  # RLS activada y sin permisos en las particiones nuevas
++    return {
++        t: db.execute(text("SELECT count(*) FROM partman.show_partitions(:t)"), {"t": t}).scalar_one()
++        for t in TABLAS_PARTMAN
++    }
+ 
+ 
+ def _defecto(tabla: str) -> str:
+--- a/src/api/tasks/telemetry_tasks.py (repo f9e802d + E0)
++++ b/src/api/tasks/telemetry_tasks.py (spike E4)
+@@ -72,23 +72,25 @@
+         # 7.5-hardening: UPSERT Idempotente
+         db.execute(
+             text("""
++            WITH ventanas AS (
++                -- E4: las ventanas que tocó lo RECIBIDO en los últimos 10 min, aunque la
++                -- lectura sea de hace días (búfer del conector tras un corte)
++                SELECT DISTINCT red_id, nodo_id, tipo_sensor,
++                       date_bin('5 minutes', "timestamp", TIMESTAMPTZ '2000-01-01 00:00:00+00') AS v_ini
++                  FROM telemetria_raw
++                 WHERE recibido_en > NOW() - INTERVAL '10 minutes'
++            )
+             INSERT INTO telemetria_promedios
+                 (red_id, nodo_id, ventana_inicio, ventana_fin,
+                  tipo_sensor, valor_prom, valor_min, valor_max, muestras)
+-            SELECT
+-                red_id,
+-                nodo_id,
+-                date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') AS v_ini,
+-                date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') + INTERVAL '5 minutes' AS v_fin,
+-                tipo_sensor,
+-                AVG(valor),
+-                MIN(valor),
+-                MAX(valor),
+-                COUNT(*)
+-            FROM telemetria_raw
+-            WHERE timestamp > NOW() - INTERVAL '10 minutes'
+-              AND calidad_dato = 'valido'
+-            GROUP BY red_id, nodo_id, v_ini, v_fin, tipo_sensor
++            SELECT t.red_id, t.nodo_id, v.v_ini, v.v_ini + INTERVAL '5 minutes', t.tipo_sensor,
++                   AVG(t.valor), MIN(t.valor), MAX(t.valor), COUNT(*)
++              FROM ventanas v
++              JOIN telemetria_raw t
++                ON t.red_id = v.red_id AND t.nodo_id = v.nodo_id AND t.tipo_sensor = v.tipo_sensor
++               AND t."timestamp" >= v.v_ini AND t."timestamp" < v.v_ini + INTERVAL '5 minutes'
++             WHERE t.calidad_dato = 'valido'
++             GROUP BY t.red_id, t.nodo_id, v.v_ini, t.tipo_sensor
+             ON CONFLICT (red_id, nodo_id, tipo_sensor, ventana_inicio) DO UPDATE SET
+                 valor_prom = EXCLUDED.valor_prom,
+                 valor_min = EXCLUDED.valor_min,
+--- a/src/api/schemas/alertas.py (repo f9e802d + E0)
++++ b/src/api/schemas/alertas.py (spike E4)
+@@ -2,6 +2,7 @@
+ """Esquemas de las alertas operativas."""
+ 
+ from datetime import datetime
++from typing import Literal
+ 
+ from pydantic import BaseModel, Field, field_validator
+ 
+@@ -32,6 +33,9 @@
+     atendida_en: datetime | None = Field(None, description="Fecha/hora de atención")
+     atendida_por: str | None = Field(None, max_length=100, description="Usuario o cuadrilla que atiende")
+     accion_sugerida: str | None = Field(None, max_length=500, description="Qué acción se sugiere o realizó")
++    # E4 (R-AUT-02.07): cerrar una alerta exige resultado y motivo; la persona es la de la sesión
++    cierre_resultado: Literal["atendida", "descartada", "falsa_alarma"] = "atendida"
++    cierre_motivo: str | None = Field(None, max_length=1000, description="Motivo del cierre (mínimo 10 caracteres)")
+ 
+ 
+ class AlertaResponse(BaseModel):
+--- a/src/api/services/alertas.py (repo f9e802d + E0)
++++ b/src/api/services/alertas.py (spike E4)
+@@ -176,19 +176,30 @@
+     if alerta.atendida_en:
+         raise ErrorDeDominio(400, f"Alerta {alerta_id} YA fue atendida el {alerta.atendida_en.isoformat()}")
+ 
++    # E4 (R-AUT-02.07): resultado, motivo y persona; la BD lo exige con ck_alertas_cierre_con_motivo
++    motivo = (update.cierre_motivo or "").strip()
++    if len(motivo) < 10:
++        raise ErrorDeDominio(422, "Cerrar una alerta exige un motivo de al menos 10 caracteres")
++
+     # Actualizar
+     db.execute(
+         text("""
+         UPDATE alertas
+         SET atendida_en = COALESCE(:atend, NOW()),
+             atendida_por = :por,
+-            accion_sugerida = :accion
++            accion_sugerida = :accion,
++            cierre_resultado = :res,
++            cierre_motivo = :mot,
++            cerrada_por_id = :uid
+         WHERE id = :aid
+     """),
+         {
+             "atend": update.atendida_en,
+             "por": update.atendida_por or usuario.get("username"),
+             "accion": update.accion_sugerida,
++            "res": update.cierre_resultado,
++            "mot": motivo,
++            "uid": usuario.get("id"),
+             "aid": alerta_id,
+         },
+     )
+--- a/tests/test_f10a_servicios.py (repo f9e802d + E0)
++++ b/tests/test_f10a_servicios.py (spike E4)
+@@ -534,7 +534,12 @@
+         )
+         assert a["creado_por"] == usuario["username"]
+         assert alertas.detalle(db, a["id"])["tipo"] == "presion_baja"
+-        r = alertas.atender(db, a["id"], AlertaUpdate(accion_sugerida="Revisar"), usuario)
++        with pytest.raises(ErrorDeDominio) as exc:  # E4: sin motivo no se cierra (R-AUT-02.07)
++            alertas.atender(db, a["id"], AlertaUpdate(accion_sugerida="Revisar"), usuario)
++        assert exc.value.status == 422
++        r = alertas.atender(
++            db, a["id"], AlertaUpdate(accion_sugerida="Revisar", cierre_motivo="Revisada en campo, sin fuga"), usuario
++        )
+         assert r["alerta_id"] == a["id"]
+         with pytest.raises(ErrorDeDominio) as exc:
+             alertas.atender(db, a["id"], AlertaUpdate(), usuario)

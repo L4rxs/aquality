@@ -1,0 +1,25 @@
+# Spike VERSIONES — Docker Hub API: fecha de la etiqueta y digest del índice
+# Fecha: 2026-12-12T22:17:08Z
+# Comando: python3 -I scripts/hub.py <imagen:etiqueta> (https://hub.docker.com/v2/repositories/<ns>/<repo>/tags/<tag>)
+## ACTUALES
+HUB postgis/postgis:18-3.6 last_updated=2026-10-26 digest_indice=sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4 amd64_size_MB=240
+HUB valkey/valkey:9.0.8-alpine last_updated=2026-12-05 digest_indice=sha256:872ac731782f040b1ce95c35b67e48bdcaaee7f229a314378e3124877940803a amd64_size_MB=21
+HUB grafana/grafana:12.4.16 last_updated=2026-11-24 digest_indice=sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7 amd64_size_MB=298
+HUB chrislusf/seaweedfs:4.56 last_updated=2026-11-30 digest_indice=sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d amd64_size_MB=297
+HUB caddy:2.11.9-alpine last_updated=2026-11-13 digest_indice=sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 amd64_size_MB=25
+HUB louislam/uptime-kuma:2.5.13 last_updated=2026-12-01 digest_indice=sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e amd64_size_MB=619
+HUB node:24.23.0-alpine last_updated=2026-12-04 digest_indice=sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 amd64_size_MB=63
+HUB node:24.23.0-trixie-slim last_updated=2026-12-01 digest_indice=sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 amd64_size_MB=83
+HUB python:3.14-slim-trixie last_updated=2026-12-11 digest_indice=sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e amd64_size_MB=53
+HUB redis:7.4.12-alpine last_updated=2026-11-12 digest_indice=sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe amd64_size_MB=16
+## NUEVAS / candidatas
+HUB eclipse-mosquitto etiquetas ~2\.\d+\.\d+ (más recientes primero): [('2.0.23', '2026-11-17'), ('2.0.22', '2026-11-05'), ('2.0.21', '2025-03-06'), ('2.0.20', '2025-02-14'), ('2.0.19', '2024-10-03'), ('2.0.18', '2024-09-07'), ('2.0.17', '2023-08-22'), ('2.0.16', '2023-08-17')]
+HUB eclipse-mosquitto etiquetas ~2\.\d+\.\d+-openssl (más recientes primero): [('2.0.23-openssl', '2026-11-17'), ('2.0.22-openssl', '2026-11-05'), ('2.0.21-openssl', '2025-03-06'), ('2.0.20-openssl', '2025-02-14'), ('2.0.19-openssl', '2024-10-03'), ('2.0.18-openssl', '2024-09-07'), ('2.0.17-openssl', '2023-08-22'), ('2.0.16-openssl', '2023-08-17')]
+HUB telegraf etiquetas ~1\.\d+\.\d+ (más recientes primero): [('1.40.4', '2026-11-26'), ('1.40.3', '2026-11-24'), ('1.39.3', '2026-11-24'), ('1.38.4', '2026-11-24'), ('1.40.2', '2026-10-28'), ('1.40.1', '2026-10-06'), ('1.40.0', '2026-09-19'), ('1.37.3', '2026-08-25')]
+HUB timescale/timescaledb-ha etiquetas ~pg18.* (más recientes primero): [('pg18.7-ts2.32.3', '2026-12-10'), ('pg18.7-ts2.32.3-all', '2026-12-10'), ('pg18-ts2.32-all', '2026-12-10'), ('pg18-ts2.32', '2026-12-10'), ('pg18-all', '2026-12-10'), ('pg18', '2026-12-10'), ('pg18.7-ts2.32.3-oss', '2026-12-10'), ('pg18.7-ts2.32.3-all-oss', '2026-12-10')]
+HUB timescale/timescaledb-ha:pg18 last_updated=2026-12-10 digest_indice=sha256:861802f3d46d81490052e5a5f01be902ea4a276e90e7644164b13338483120b2 amd64_size_MB=841
+HUB timescale/timescaledb etiquetas ~2\.\d+\.\d+-pg18 (más recientes primero): [('2.32.3-pg18', '2026-12-10'), ('2.32.2-pg18', '2026-12-01'), ('2.31.2-pg18', '2026-11-23'), ('2.30.3-pg18', '2026-11-23'), ('2.29.3-pg18', '2026-11-23'), ('2.28.5-pg18', '2026-11-23'), ('2.27.3-pg18', '2026-11-23'), ('2.32.1-pg18', '2026-11-19')]
+HUB ollama/ollama etiquetas ~0\.\d+\.\d+ (más recientes primero): [('0.40.22', '2026-12-11'), ('0.40.21', '2026-12-04'), ('0.40.20', '2026-12-04'), ('0.40.19', '2026-11-27'), ('0.40.18', '2026-11-24'), ('0.40.17', '2026-11-21'), ('0.40.16', '2026-11-09'), ('0.40.15', '2026-11-06')]
+HUB ollama/ollama:0.40.22 last_updated=2026-12-11 digest_indice=sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06 amd64_size_MB=3456
+HUB vllm/vllm-openai etiquetas ~v\d+\.\d+\.\d+ (más recientes primero): [('v0.35.0', '2026-12-09')]
+HUB postgis/postgis etiquetas ~18-3\.6.* (más recientes primero): [('18-3.6-alpine', '2026-10-26'), ('18-3.6', '2026-10-26')]

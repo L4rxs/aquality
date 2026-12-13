@@ -1,0 +1,17 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-13
+# Comando: docker build -t spk-ser/postgis-partman:18-3.6-5.5.1 . (contexto con pg_partman-v5.5.1/ del tag v5.5.1, commit e0a6c384a6c77846d2560f9251089339c9637814)
+# Versiones: docker 29.10.1, buildx v0.39.1
+# Origen en el spike: imagen_partman/Dockerfile
+
+# Spike SER (2026-12-13): imagen de PostgreSQL con pg_partman 5.5.1 (solo SQL, sin el background worker).
+# El contexto trae sql/, updates/, pg_partman.control y LICENSE.txt de la etiqueta v5.5.1
+# (commit e0a6c384a6c77846d2560f9251089339c9637814).
+FROM postgis/postgis:18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4 AS partman
+COPY pg_partman-v5.5.1/ /src/
+# Misma regla que el Makefile de la etiqueta: cat sql/types sql/tables sql/functions sql/procedures
+RUN cd /src && cat sql/types/*.sql sql/tables/*.sql sql/functions/*.sql sql/procedures/*.sql > pg_partman--5.5.1.sql
+
+FROM postgis/postgis:18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4
+COPY --from=partman /src/pg_partman.control /src/pg_partman--5.5.1.sql /src/updates/ /usr/share/postgresql/18/extension/
+COPY --from=partman /src/LICENSE.txt /usr/share/doc/pg_partman/LICENSE.txt

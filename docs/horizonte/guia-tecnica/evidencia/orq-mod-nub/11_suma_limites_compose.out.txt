@@ -1,0 +1,18 @@
+# fecha: 2026-12-12T22:30:26Z; comando: python3 11_suma_limites_compose.py /home/claude/aquality/docker-compose.prod.yml (base f9e802d); Python 3.13.18
+postgres {'perfil': None, 'memoria': '2G'}
+almacen {'perfil': None, 'memoria': '1G'}
+redis {'perfil': None, 'memoria': '512M'}
+api {'perfil': None, 'memoria': '2G'}
+worker-general {'perfil': None, 'memoria': '2G'}
+worker-sim {'perfil': None, 'memoria': '4G'}
+worker-sim-interactivo {'perfil': None, 'memoria': '4G'}
+worker-auditoria {'perfil': None, 'memoria': '4G'}
+worker-ml {'perfil': '["ml"]', 'memoria': '4G'}
+flower {'perfil': '["monitoreo"]', 'memoria': '256M'}
+beat {'perfil': None, 'memoria': '256M'}
+martin {'perfil': None, 'memoria': '512M'}
+frontend-hub {'perfil': None, 'memoria': '512M'}
+grafana {'perfil': None, 'memoria': '512M'}
+uptime-kuma {'perfil': None, 'memoria': '512M'}
+servicios sin límite de memoria: ['almacen_objetos', 'build', 'cache_cierre', 'caddy', 'caddy_config', 'caddy_data', 'celery_beat_data', 'epanet_auditoria', 'epanet_calibrados', 'epanet_modelos', 'grafana12_data', 'ia_modelos', 'init', 'options', 'postgres18_data', 'reportes_pdf', 'uptime_kuma_data', 'valkey_data']
+suma de límites de servicios sin perfil (GiB): 21.75

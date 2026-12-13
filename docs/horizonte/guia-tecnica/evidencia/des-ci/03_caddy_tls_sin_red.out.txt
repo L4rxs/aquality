@@ -1,0 +1,73 @@
+# Fecha: 2026-12-12T22:15:43Z
+# Comando: scripts/03_caddy_tls_sin_red.sh caddy-spike   (tras 02; daemon spk-des-dind en red --internal)
+# Caddy: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 (la del docker-compose.prod.yml); curl 8.5.0 con --noproxy (sin el proxy del entorno); OpenSSL 3.0.13
+# Certificado del operador: CA y certificado SINTÉTICOS generados con openssl para el spike (no se guardan)
+
+== compose config (valida el YAML) y up sin descargas (--pull never)
+config OK
+ Container spkdes-api-1 Started 
+ Container spk-des-caddy-op Starting 
+ Container spk-des-caddy Starting 
+ Container spk-des-caddy-op Started 
+ Container spk-des-caddy Started 
+spk-des-caddy Up 6 seconds 443/udp, 2019/tcp, 0.0.0.0:55482->80/tcp, 0.0.0.0:55480->443/tcp
+spk-des-caddy-op Up 6 seconds 80/tcp, 2019/tcp, 443/udp, 0.0.0.0:55481->443/tcp
+spkdes-api-1 Up 6 seconds 80/tcp, 443/tcp, 2019/tcp, 443/udp
+== logs de spk-des-caddy (CA interna): líneas con pki/tls/acme/error
+"logger":"http.auto_https","msg":"server is listening only on the HTTPS port but has no TLS connection policies; adding one to enable TLS","server_name":"srv0","https_port":443
+"logger":"tls.cache.maintenance","msg":"started background certificate maintenance","cache":"0x3c38ebf9fd00"
+"logger":"http","msg":"HTTP/2 skipped because it requires TLS","network":"tcp","addr":":80"
+"logger":"http","msg":"HTTP/3 skipped because it requires TLS","network":"tcp","addr":":80"
+"logger":"http","msg":"enabling automatic TLS certificate management","domains":["aquality.operador.internal"]
+"logger":"pki.ca.local","msg":"root certificate trust store installation disabled; unconfigured clients may show warnings","path":"storage:pki/authorities/local/root.crt"
+"logger":"tls.obtain","msg":"acquiring lock","identifier":"aquality.operador.internal"
+"logger":"tls.obtain","msg":"lock acquired","identifier":"aquality.operador.internal"
+"logger":"tls.obtain","msg":"obtaining certificate","identifier":"aquality.operador.internal"
+"logger":"tls","msg":"cleaning storage unit","storage":"FileStorage:/data/caddy"
+"logger":"tls","msg":"finished cleaning storage units"
+"logger":"tls.obtain","msg":"certificate obtained successfully","identifier":"aquality.operador.internal","issuer":"local"
+"logger":"tls.obtain","msg":"releasing lock","identifier":"aquality.operador.internal"
+== ¿algún intento ACME? (debe ser 0)
+0
+== raíz de la CA interna (ruta del volumen de datos de Caddy)
+intermediate.crt
+intermediate.key
+root.crt
+root.key
+subject=CN = Caddy Local Authority - 2026 ECC Root
+issuer=CN = Caddy Local Authority - 2026 ECC Root
+notBefore=Dec 12 22:15:44 2026 GMT
+notAfter=Oct 20 22:15:44 2036 GMT
+== cliente en la LAN del operador (anfitrión → 172.18.0.2), DNS interno simulado con --resolve
+-- 55480 (local_certs), verificando con la raíz interna:
+{"status":"ok","fuente":"stub-spike"}
+HTTP 200 · TLS 0 (0 = verificado)
+-- certificado servido en 55480:
+subject=
+issuer=CN = Caddy Local Authority - ECC Intermediate
+notBefore=Dec 12 22:15:44 2026 GMT
+notAfter=Dec 13 10:15:44 2026 GMT
+X509v3 Subject Alternative Name: critical
+    DNS:aquality.operador.internal
+-- 55480 sin la raíz (debe fallar la verificación):
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+-- 55481 (certificado del operador), verificando con la CA del operador:
+{"status":"ok","fuente":"stub-spike"}
+HTTP 200 · TLS 0
+subject=CN = aquality.operador.internal
+issuer=CN = CA Operador Spike
+-- cabeceras de seguridad del Caddyfile del repo en 55480:
+HTTP/2 200 
+referrer-policy: strict-origin-when-cross-origin
+strict-transport-security: max-age=31536000; includeSubDomains
+x-content-type-options: nosniff
+x-frame-options: SAMEORIGIN
+-- 55482 (HTTP) redirige a HTTPS:
+HTTP 308 → https://aquality.operador.internal/health
+== egreso desde el contenedor Caddy (debe fallar)
+wget: bad address 'acme-v02.api.letsencrypt.org'
+EGRESO: no (correcto)
+== intermedio de la CA interna:
+subject=CN = Caddy Local Authority - ECC Intermediate
+notBefore=Dec 12 22:15:44 2026 GMT
+notAfter=Dec 19 22:15:44 2026 GMT

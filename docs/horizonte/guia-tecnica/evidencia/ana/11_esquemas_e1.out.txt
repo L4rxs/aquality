@@ -1,0 +1,12 @@
+fecha: 2026-12-12
+comando: python 11_esquemas_e1.py
+python: 3.14.6 | pydantic 2.14.4 | pydantic-core 2.50.5
+RespuestaPronostico OK: True
+RespuestaPronostico sin telemetría OK: True
+DeteccionResiduo OK: cusum_mnf
+ResultadoRugosidad OK: 1
+EntradaBalanceIpuf OK: 5000
+rechaza ['suscriptores_facturados'] -> greater_than
+rechaza ['fuente_entrada'] -> literal_error
+rechaza ['periodo_fin'] -> value_error
+ResultadoBalanceIpuf con ipuf=None OK: None

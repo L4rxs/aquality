@@ -1,0 +1,20 @@
+# fecha: 2026-12-12 | fuente: microsoft/presidio tag 2.2.366 (raw.githubusercontent.com) y tldextract 5.4.0 instalado
+## LICENSE HTTP 200
+The MIT License (MIT)
+
+Copyright (c) Presidio Contributors.
+## presidio-analyzer/presidio_analyzer/predefined_recognizers/generic/email_recognizer.py HTTP 200
+3:import tldextract
+52:        result = tldextract.extract(pattern_text)
+## presidio-analyzer/presidio_analyzer/conf/spacy_multilingual.yaml HTTP 200
+10:    lang_code: es
+11-    model_name: es_core_news_md
+## presidio-analyzer/presidio_analyzer/pattern_recognizer.py HTTP 200
+59:        global_regex_flags: Optional[int] = re.DOTALL | re.MULTILINE | re.IGNORECASE,
+## presidio-anonymizer/presidio_anonymizer/operators/custom.py HTTP 200
+16:    LAMBDA = "lambda"
+## tldextract 5.4.0 instalado: URLs y variable de entorno
+71:    "https://publicsuffix.org/list/public_suffix_list.dat",
+355:        newline-delimited environment variable `TLDEXTRACT_PUBLIC_SUFFIX_LIST_URLS`.
+356:        An empty value disables HTTP requests. Entries naming existing local
+630:    raw = os.environ.get("TLDEXTRACT_PUBLIC_SUFFIX_LIST_URLS")

@@ -1,0 +1,24 @@
+Fecha: 2026-12-12T22:32:22Z (UTC)
+Comando: /home/claude/spikes/e5/.venv/bin/python gen_carga_res0330.py repo/docs/normativa/RES_0330_2017_texto_literal.md repo/alembic/sql/9001_carga_res0330.sql
+Python: 3.14.6 (uv, /home/claude/spikes/e5/.venv; requirements-api.lock con --require-hashes)
+Paquetes: alembic==1.20.1, SQLAlchemy==2.1.9, psycopg==3.3.9, pydantic==2.14.4, fastapi==0.165.1, celery==5.7.0, pytest==9.2.0
+PostgreSQL: PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu; PostGIS: 3.6.4 (imagen postgis/postgis:18-3.6, contenedor spk-e5-pg, --memory 1g)
+Base del repo: copia por git archive de /home/claude/aquality (HEAD 32967c4 = f9e802d + roadmap) en /home/claude/spikes/e5/repo
+----------------------------------------------------------------------
+Art. 43        original    mod=-       pag=pág. 42                                  chars=1067
+Art. 44        original    mod=-       pag=págs. 42–43                              chars=662
+Art. 47        original    mod=-       pag=pág. 45                                  chars=1396
+Art. 56        modificado  mod=Art. 15 pag=págs. 48–50                              chars=975
+Art. 57        original    mod=-       pag=pág. 52                                  chars=1718
+Art. 58        modificado  mod=Art. 75 pag=texto vigente tomado de la 0799, pág. 81–82 chars=1002
+Art. 61        original    mod=-       pag=págs. 54–55                              chars=877
+Art. 62        modificado  mod=Art. 17 pag=pág. 55                                  chars=821
+Art. 63        modificado  mod=Art. 76 pag=pág. 56                                  chars=540
+Art. 70        original    mod=-       pag=págs. 58–59                              chars=1470
+Art. 71        original    mod=-       pag=pág. 59                                  chars=501
+Art. 72        original    mod=-       pag=pág. 59                                  chars=502
+Art. 81 par.   original    mod=-       pag=pág. 67                                  chars=611
+Art. 89        modificado  mod=Art. 23 pag=pág. 68                                  chars=633
+Art. 92A       adicionado  mod=Art. 24 pag=pág. 69                                  chars=464
+Art. 256       modificado  mod=Art. 71 pag=pág. 197                                 chars=301
+total=16 sha256_md=be3e170e1cee9e093f18bf5d9e979a9c654f204381c4b6ca5e36d8c7c6ae4025

@@ -1,0 +1,18 @@
+# Fecha: 2026-12-13T00:41:39Z
+# Comando: scripts/21_respaldo_ca_interna.sh   (Docker 29.10.1; Caddy 2.11.9 por digest; OpenSSL 3.0.13)
+# Caddyfile del spike: archivos/ca-respaldo.Caddyfile (local_certs + skip_install_trust, nombre .internal)
+
+== a) volumen v1, primer arranque
+raíz v1: 18:95:8F:58:F4:A5:D8:B0:7F:E3:09:B3:4F:57:D6:6D:BD:18:6B:86:7D:16:F0:C4:3B:57:3A:85:A6:6C:DB:F7
+aquality.operador.internal
+== a) recrear el contenedor con el mismo volumen
+raíz v1 tras recrear: 18:95:8F:58:F4:A5:D8:B0:7F:E3:09:B3:4F:57:D6:6D:BD:18:6B:86:7D:16:F0:C4:3B:57:3A:85:A6:6C:DB:F7
+MISMA raíz (correcto)
+== respaldo de /data/caddy/pki (tar a stdout; propuesta G-DES: cifrarlo con age como el resto del respaldo)
+tar: 7 entradas
+== b) volumen nuevo v2 sin restaurar
+raíz v2: B1:C0:D0:38:22:B7:E4:82:01:E7:E3:3A:7C:CF:42:17:02:55:AF:A9:40:BA:36:42:1B:64:AB:3C:97:7D:BD:DD
+OTRA raíz (los clientes deben volver a confiar)
+== c) volumen nuevo v3 con el tar restaurado antes de arrancar
+raíz v3: 18:95:8F:58:F4:A5:D8:B0:7F:E3:09:B3:4F:57:D6:6D:BD:18:6B:86:7D:16:F0:C4:3B:57:3A:85:A6:6C:DB:F7
+MISMA raíz que v1 (restauración correcta)

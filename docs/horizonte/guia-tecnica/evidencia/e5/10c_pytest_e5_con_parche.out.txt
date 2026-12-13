@@ -1,0 +1,28 @@
+Fecha: 2026-12-13T00:45:35Z (UTC)
+Comando: ./firma/pytest_firma.sh con_parche head
+Python: 3.14.6 (uv, /home/claude/spikes/e5/.venv; requirements-api.lock con --require-hashes)
+Paquetes: alembic==1.20.1, SQLAlchemy==2.1.9, psycopg==3.3.9, pydantic==2.14.4, fastapi==0.165.1, celery==5.7.0, pytest==9.2.0
+PostgreSQL: PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu; PostGIS: 3.6.4 (imagen postgis/postgis:18-3.6, contenedor spk-e5-pg, --memory 1g)
+Base del repo: copia por git archive de /home/claude/aquality (HEAD 32967c4 = f9e802d + roadmap) en /home/claude/spikes/e5/repo, más las migraciones E0 0021..0025 de guia/evidencia/e0/migraciones
+----------------------------------------------------------------------
+## firma.reautenticar: con_parche
+310:        text("SELECT set_config('app.reautenticacion', :v, true)"),
+alembic upgrade head
+migraciones aplicadas: 28
+preparar_rls True
+## pytest tests/test_f27_firma.py tests/test_f27_aval.py tests/test_f24c_impacto.py tests/test_f27_reglas.py tests/test_f27b_acoplados.py tests/test_f24c_presion_baja.py tests/test_f10a_servicios.py
+12 failed, 162 passed, 2 warnings, 5 errors in 45.12s
+FAILED tests/test_f10a_servicios.py::TestServicioEscenarios::test_cierre_valida_la_tuberia
+FAILED tests/test_f10a_servicios.py::TestServicioRedHidraulica::test_estado_inicial_real_de_las_bombas
+FAILED tests/test_f10a_servicios.py::TestServicioRedHidraulica::test_nodos_con_confianza
+FAILED tests/test_f10a_servicios.py::TestServicioTelecontrol::test_ciclo_de_una_orden
+FAILED tests/test_f10a_servicios.py::TestServicioTelecontrol::test_inexistente
+FAILED tests/test_f10a_servicios.py::TestServicioTelecontrol::test_resumen_del_websocket
+FAILED tests/test_f10a_servicios.py::TestServiciosRestantes::test_alertas_crear_atender_y_no_dos_veces
+FAILED tests/test_f10a_servicios.py::TestServiciosRestantes::test_panel_general
+FAILED tests/test_f24c_impacto.py::test_sin_poblacion_del_sistema_existente_el_informe_previo_la_pide
+FAILED tests/test_f24c_presion_baja.py::test_overview_distingue_telemetria_de_prueba
+FAILED tests/test_f27b_acoplados.py::test_api_confirma_la_demanda_reemplazada_junto_con_los_empalmes
+FAILED tests/test_f27b_acoplados.py::test_informe_previo_propone_la_demanda_existente
+líneas con firma_sin_reautenticacion en la salida: 0
+# Nota: además de los paquetes del encabezado, httpx==0.29.0 (versión de requirements-dev.lock) para el TestClient. La base del spike está vacía (sin la red de demostración 'cerete').

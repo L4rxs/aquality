@@ -1,0 +1,22 @@
+fecha: 2026-12-12
+comando: bash 05_datasets_referencia.sh
+== GET https://zenodo.org/api/records/4017659
+HTTP 000
+== GET https://zenodo.org/api/records/4017658
+HTTP 000
+== GET https://zenodo.org/api/records/13985057
+HTTP 000
+== README de KIOS-Research/BattLeDIM (raw.githubusercontent.com): líneas sobre licencia/Zenodo
+(sin menciones de licencia ni de Zenodo)
+== README de KIOS-Research/LeakDB: líneas sobre licencia/Zenodo
+3:[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.1313116.svg)](https://doi.org/10.5281/zenodo.1313116)
+15:The complete dataset is provided: [DATASET](https://zenodo.org/records/13985057)
+== water-benchmark-hub 0.5.4 (PyPI, MIT): URLs de descarga que usa su cargador
+water_benchmark_hub/battledim/battledim.py:313: url_data = "https://zenodo.org/records/4017659/files/2018_SCADA.xlsx?download=1"
+water_benchmark_hub/battledim/battledim.py:316: url_data = "https://zenodo.org/records/4017659/files/2019_SCADA.xlsx?download=1"
+water_benchmark_hub/battledim/battledim.py:380: A large file (approx. 4GB) will be downloaded and loaded into memory --
+water_benchmark_hub/battledim/battledim.py:421: url_data = "https://filedn.com/lumBFq2P9S74PNoLPWtzxG4/EPyT-Flow/BattLeDIM/"
+water_benchmark_hub/leakdb/leakdb.py:188: All scenarios together are a huge data set -- approx. 8GB for Net1 and 25GB for Hanoi.
+water_benchmark_hub/leakdb/leakdb.py:230: url_data = "https://filedn.com/lumBFq2P9S74PNoLPWtzxG4/EPyT-Flow/LeakDB-Original/" +\
+water_benchmark_hub/leakdb/leakdb.py:363: url_data = "https://filedn.com/lumBFq2P9S74PNoLPWtzxG4/EPyT-Flow/LeakDB/" +\
+NOTA: HTTP 000 = el proxy de la sesión rechazó la conexión a zenodo.org (connect_rejected, HTTP 403 'this session's network settings don't allow this host').

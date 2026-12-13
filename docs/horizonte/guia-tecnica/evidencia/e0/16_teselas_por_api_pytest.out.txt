@@ -1,0 +1,6 @@
+# Fecha: 2026-12-12 · Comando: python -m pytest tests/test_e0_spike_teselas_api.py -v -s -p no:logging · Python 3.14.6, pytest 9.2.0, FastAPI 0.165.1 · base en 0025 (spk-e0-pg)
+admin de la org inicial pide ?red=35: HTTP 200, 0 bytes
+admin de la org inicial pide ?org=17: HTTP 200, 0 bytes
+usuario de B pide ?red=35: HTTP 200, 104 bytes, application/vnd.mapbox-vector-tile
+PASSED2026-12-12T22:35:50.149504Z [info     ] Aquality API detenida.         [api.main]
+======================== 1 passed, 3 warnings in 2.63s =========================

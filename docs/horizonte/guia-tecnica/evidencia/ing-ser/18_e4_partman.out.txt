@@ -1,0 +1,73 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-13T00:55:25Z
+# Comando: ./correr.sh partman 55461 spk-ser-partman
+# Versiones: Python 3.14.6; alembic 1.20.1, sqlalchemy 2.1.9, psycopg 3.3.9
+# Origen en el spike: ser/salida_e4_partman.txt
+
+# 2026-12-13T00:55:25Z ./correr.sh partman 55461 spk-ser-partman — cadena 0001-0020 del repo + 0021-0025 de E0 + {{MIG:E4:1}} + {{MIG:E4:2}} ruta partman; imagen spk-ser/postgis-partman:18-3.6-5.5.1; Python 3.14.6, alembic 1.20.1, sqlalchemy 2.1.9, psycopg 3.3.9
+00:55:27 [alembic] Running upgrade 0019_impacto_incremental_empalme -> 0020_presion_baja_alarma, F24c (D-M2-9): "Presión baja" de la simulación es una alarma (■), no una advertencia.
+ setval 
+--------
+      2
+(1 row)
+
+ filas_previas 
+---------------
+          1132
+(1 row)
+
+00:55:27 [alembic] Running upgrade 0020_presion_baja_alarma -> 0021_bitacora_inmutable, E0.2 (R-EST-03.03): ``bitacora_accesos`` inmutable, mismo patrón que ``
+00:55:27 [alembic] Running upgrade 0021_bitacora_inmutable -> 0022_bitacora_encadenada, E0.2 (opcional, preparación de REG): ``bitacora_accesos`` encadenada po
+00:55:27 [alembic] Running upgrade 0022_bitacora_encadenada -> 0023_orden_registrada, E0.4 (R-EST-03.02, R-CON-08): el telecontrol registra órdenes; nunca dice
+00:55:27 [alembic] Running upgrade 0023_orden_registrada -> 0024_cuentas_servicio, E0.6 (R-EST-03.06): cuentas de servicio por organización, sin sesión humana
+00:55:27 [alembic] Running upgrade 0024_cuentas_servicio -> 0025_vistas_bi, E0.8 (R-EST-04.03, R-EST-02.16): vistas de BI y rol ``grafana_bi`` en la cadena de A
+00:55:27 [alembic] Running upgrade 0025_vistas_bi -> e401_telemetria_conector, E4 (F18): puntos de telemetría, registro de lotes de ingesta y cierre de alertas
+00:55:27 [alembic] Running upgrade e401_telemetria_conector -> e402_telemetria_partman, E4 (F19, SI R-DEC-04 = pg_partman): ``telemetria_raw`` con clave natural
+# Verificación E4 — ruta=partman — 2026-12-13T00:55:28+00:00
+alembic_version: e402_telemetria_partman
+
+## Puntos y lotes (RLS por red / organización)
+org 1 crea punto en red 101: ok rowcount=1
+org 1 crea punto en red 102 (de la org 2): ERROR InsufficientPrivilege: new row violates row-level security policy for table "puntos_telemetria"
+org 2 ve puntos: [(0,)]
+org 1 registra lote: [(1,)]
+mismo id_lote otra vez: ERROR UniqueViolation: duplicate key value violates unique constraint "uq_telemetria_lotes_id_lote"
+org 2 ve lotes: [(0,)]
+org 1 corrige un lote (aq_permisos_rls = SELECT, INSERT): ERROR InsufficientPrivilege: permission denied for table telemetria_lotes
+
+## Lecturas por la ruta de la aplicación (INSERT … ON CONFLICT DO NOTHING en telemetria_raw)
+1.er envío (12 lecturas + 1 de hace 3 días): ok
+reenvío idéntico: ok
+filas del punto (deben ser 13): [(13,)]
+org 1 escribe en red 102: ERROR InsufficientPrivilege: new row violates row-level security policy for table "telemetria_raw"
+calidad no admitida: ERROR CheckViolation: new row for relation "telemetria_raw_p20261201" violates check constraint "telemetria_raw_calidad_check"
+telemetria_raw visible para org=1: [(578, [101])]
+telemetria_raw visible para org=2: [(565, [102])]
+telemetria_raw visible para org=None: [(0, None)]
+modo sistema (beat) ve todas las redes: [(1143, [101, 102])]
+
+## Promedios de 5 min
+agregación por ventanas tocadas por lo recibido (modo sistema): ok rowcount=1143
+ventana de hace 3 días agregada (dato tardío): [(1,)]
+
+## Alertas A3 con evidencia y cierre con motivo (R-AUT-02.07)
+alerta calidad_dato creada: [(1,)]
+cerrar sin motivo: ERROR CheckViolation: new row for relation "alertas" violates check constraint "ck_alertas_cierre_con_motivo"
+cerrar con resultado y persona pero motivo NULL: ERROR CheckViolation: new row for relation "alertas" violates check constraint "ck_alertas_cierre_con_motivo"
+cerrar con motivo de 9 caracteres: ERROR CheckViolation: new row for relation "alertas" violates check constraint "ck_alertas_cierre_con_motivo"
+cerrar con resultado, motivo y persona: ok rowcount=1
+borrar a la persona que cerró la alerta: ERROR RestrictViolation: update or delete on table "usuarios" violates RESTRICT setting of foreign key constraint "alertas_cerrada_por_id_fkey" on table "alertas"
+tipo nuevo ingesta_detenida admitido: ok rowcount=1
+
+## Mantenimiento de pg_partman + aq_otorgar_rls()
+  partición nueva tras run_maintenance, ANTES de aq_otorgar_rls(): ('telemetria_raw_p20270501', False, False)
+  partición nueva tras run_maintenance, ANTES de aq_otorgar_rls(): ('telemetria_raw_p20270401', False, False)
+  partición: ('telemetria_raw_default', True, False)
+  partición: ('telemetria_raw_p20261201', True, False)
+  partición: ('telemetria_raw_p20270101', True, False)
+  partición: ('telemetria_raw_p20270201', True, False)
+  partición: ('telemetria_raw_p20270301', True, False)
+  partición: ('telemetria_raw_p20270401', True, False)
+  partición: ('telemetria_raw_p20270501', True, False)
+SELECT directo a una partición: ERROR InsufficientPrivilege: permission denied for table telemetria_raw_p20261201
+part_config: (5, True, '13 months', False)

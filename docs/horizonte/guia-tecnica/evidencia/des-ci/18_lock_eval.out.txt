@@ -1,0 +1,31 @@
+# Fecha: 2026-12-13T00:39:22Z
+# Comando: scripts/18_lock_eval.sh   (uv 0.11.32 (x86_64-unknown-linux-gnu))
+# Archivo de origen: lock-eval/requirements-eval.txt = inspect-ai==0.3.297, openai==3.68.0 (versiones de 02-VERSIONES)
+
+requirements-eval.lock: 85 paquetes; 191849 bytes
+aiobotocore==3.10.0 \
+boto3==1.43.117 \
+botocore==1.43.117 \
+debugpy==1.8.22 \
+httpx==0.29.0 \
+inspect-ai==0.3.297 \
+openai==3.68.0 \
+pydantic==2.14.4 \
+textual==8.2.8 \
+tiktoken==0.14.0 \
+Python 3.14.6
+import OK: inspect_ai 0.3.297 · openai 3.68.0
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+Checked 84 packages in 1ms
+All installed packages are compatible
+venv: 279 MB
+== ¿choca con el lock de la api? (mismo método que G-VER-14: -c requirements-api.lock)
+      aiobotocore==2.18.0 depends on botocore>=1.36.0,<1.36.2, we can conclude
+      And because aiobotocore==2.19.0 depends on botocore>=1.36.0,<1.36.4
+      and aiobotocore==2.20.0 depends on botocore>=1.36.20,<1.36.24, we can
+
+# 18b — fecha: 2026-12-13T00:46:45Z; mismo método con -c requirements-dev.lock (entorno de backend-tests). Sin el índice de PyTorch (bloqueado aquí; torch no entra en esta resolución)
+$ uv pip compile --universal --python-version 3.14 requirements-eval.txt -c requirements-dev.lock
+# en requirements-dev.lock: boto3==1.44.19
+# en requirements-dev.lock: botocore==1.44.19
+      requirements are unsatisfiable.

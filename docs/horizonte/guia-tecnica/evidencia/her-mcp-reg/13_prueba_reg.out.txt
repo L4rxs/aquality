@@ -1,0 +1,65 @@
+# Fecha: 2026-12-12 | Python 3.14.6 | psycopg 3.3.9 | PostgreSQL 18.6 (imagen postgis/postgis:18-3.6, contenedor spk-her-pg, --memory 1g, puerto 55400) | datos sintéticos
+# Comando: .venv/bin/python sql/13_prueba_reg.py postgresql://postgres:<contraseña-de-spike>@127.0.0.1:55400/aquality_spike_c   (base nueva con CREATE EXTENSION postgis; 11_registro_agente.sql con la política aq_cabeza_cerrada)
+
+aplicado 10_base_simulada.sql
+aplicado 11_registro_agente.sql
+
+1) Permisos tras aq_otorgar_rls() SIN el REVOKE nuevo (UPDATE/DELETE otorgados al rol):
+   aquality_rls UPDATE: SIN ERROR -> 0 filas (sin política de UPDATE/DELETE: 0 filas visibles)
+   aquality_rls DELETE: SIN ERROR -> 0 filas (sin política de UPDATE/DELETE: 0 filas visibles)
+aplicado 12_permisos.sql
+
+2) 400 inserciones concurrentes: 2 organizaciones x 4 hilos x 50, cada una en su transacción
+   errores: ninguno
+   org 1: filas=201 secuencia 1..201 distintas=201
+   org 2: filas=200 secuencia 1..200 distintas=200
+
+3) Inmutabilidad y aislamiento
+   aquality_rls org1 UPDATE: ERROR 42501 permission denied for table registro_agente
+   aquality_rls org1 DELETE: ERROR 42501 permission denied for table registro_agente
+   aquality_rls org1 TRUNCATE: ERROR 42501 permission denied for table registro_agente
+   dueño (modo sistema) UPDATE: ERROR 23514 registro_agente_inmutable: el registro de agentes no se modifica ni se borra (UPDATE)
+   dueño (modo sistema) DELETE: ERROR 23514 registro_agente_inmutable: el registro de agentes no se modifica ni se borra (DELETE)
+   dueño (modo sistema) TRUNCATE: ERROR 23514 registro_agente_inmutable: el registro de agentes no se modifica ni se borra (TRUNCATE)
+   dueño DELETE en la cabeza: ERROR 23514 registro_agente_inmutable: el registro de agentes no se modifica ni se borra (DELETE)
+   aquality_rls org1 lee la cabeza: ERROR 42501 permission denied for table registro_agente_cabeza
+   aquality_rls org1 inserta fila de org2: ERROR 42501 new row violates row-level security policy for table "registro_agente"
+   aquality_rls org1 cuenta lo que ve: SIN ERROR -> [(1, 201)]
+   aquality_rls sin organización (modo cerrado) cuenta: SIN ERROR -> [(0,)]
+   aprobación sin reautenticación: ERROR 23514 new row for relation "registro_agente" violates check constraint "ck_registro_agente_aprobacion"
+   aprobación con reautenticación: SIN ERROR -> [(202,)]
+
+4) Verificación de la cadena íntegra (y ancla externa guardada)
+organización 1: 202 filas, cadena OK
+organización 2: 200 filas, cadena OK
+RESULTADO: cadena íntegra
+ código de salida: 0
+5) Superusuario altera filas saltándose los disparadores (session_replication_role = replica)
+   alterada org1 secuencia 17 (detalle) y borrada org2 secuencia 30
+organización 1: 202 filas, cadena ROTA
+   - secuencia 17: hash_fila no corresponde al contenido (fila alterada)
+   - secuencia 17: aq_registro_agente_hash() no coincide
+organización 2: 199 filas, cadena ROTA
+   - secuencia 31: se esperaba 30 (fila borrada o insertada)
+   - secuencia 31: hash_anterior no enlaza con la fila previa
+RESULTADO: CADENA ROTA
+ código de salida: 1
+6) Superusuario reescribe TODA la cadena de org1 recalculando los hashes (ataque de reescritura)
+   sin ancla externa:
+ organización 1: 202 filas, cadena OK
+organización 2: 199 filas, cadena ROTA
+   - secuencia 31: se esperaba 30 (fila borrada o insertada)
+   - secuencia 31: hash_anterior no enlaza con la fila previa
+RESULTADO: CADENA ROTA
+ código de salida: 1
+   con el ancla externa del paso 4:
+ organización 1: 202 filas, cadena ROTA
+   - secuencia 202: no coincide con el ancla externa (cadena reescrita)
+organización 2: 199 filas, cadena ROTA
+   - secuencia 31: se esperaba 30 (fila borrada o insertada)
+   - secuencia 31: hash_anterior no enlaza con la fila previa
+RESULTADO: CADENA ROTA
+ código de salida: 1
+7) Comprobación transversal copiada de tests/test_f13_organizaciones.py:321 (RLS y política en toda tabla con organizacion_id)
+   registro_agente: rls=True politicas=2 -> OK
+   registro_agente_cabeza: rls=True politicas=1 -> OK

@@ -1,0 +1,694 @@
+# ═══════════════════════════════════════════════════════════════
+# Aquality CI Pipeline — Integración Continua
+# ═══════════════════════════════════════════════════════════════
+# Trabajos livianos (calidad-python, pre-commit, frontend-tests, security-scan) en cada
+# evento. Trabajos pesados (backend-tests, e2e, docker-validation, banco-eva) solo si:
+# la PR no es borrador, es un push a main, es workflow_dispatch o la PR tiene la etiqueta
+# `ci-completo` (G-CI de la guía técnica).
+# NO publica imágenes ni crea releases
+# ═══════════════════════════════════════════════════════════════
+
+name: CI Pipeline
+
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# F24c: una sola ejecución viva por rama (o PR). Un push nuevo cancela la anterior, que
+# ya no sirve y gastaba minutos. Los jobs no cambian.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── CALIDAD PYTHON (liviano: siempre) ──────────────────────
+  # ruff y mypy salen de las pruebas del backend para correr también en borradores.
+  calidad-python:
+    name: Calidad Python (ruff y mypy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.lock
+      # mypy usa el plugin de Pydantic: necesita las dependencias del proyecto
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --require-hashes --no-deps -r requirements-dev.lock \
+            --extra-index-url https://download.pytorch.org/whl/cpu
+      # F10a: calidad del backend (pyproject.toml). Bloquean el CI.
+      - name: ruff (lint y formato)
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: mypy
+        run: mypy
+
+  # ── BACKEND TESTS ──────────────────────────────────────────
+  backend-tests:
+    name: Backend Tests (Python, ${{ matrix.broker.nombre }})
+    needs: [calidad-python]
+    # Pesado: PR lista para revisión, push a main, workflow_dispatch o etiqueta ci-completo
+    if: >-
+      github.event_name != 'pull_request' || github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci-completo')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # F26: el código debe funcionar sin cambios con Valkey (gestionado en AWS
+    # ElastiCache y el de servidor propio) y con Redis (Azure Managed Redis 7.4).
+    strategy:
+      fail-fast: false
+      matrix:
+        broker:
+          - { nombre: valkey, imagen: "valkey/valkey:9.0.8-alpine" }
+          - { nombre: redis, imagen: "redis:7.4.12-alpine" }
+
+    services:
+      postgres:
+        # F26: PostgreSQL 18 + PostGIS 3.6, la más alta gestionada con PostGIS en
+        # Amazon RDS y en Azure Database for PostgreSQL (ver ADR 0012)
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_DB: aquality_test
+          POSTGRES_USER: testuser
+          POSTGRES_PASSWORD: testpass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: ${{ matrix.broker.imagen }}
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      
+      - name: Set up Python 3.14
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.lock
+
+      # Node 24 LTS (F26) para los tests que ejecutan src/lib/format.ts (--experimental-strip-types)
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+
+      # Cliente de PostgreSQL de la misma versión mayor que el servidor (18): el
+      # test de restauración de F9 hace pg_dump/pg_restore desde el runner, y un
+      # cliente de otra versión mayor emite o rechaza parámetros que el servidor no conoce.
+      - name: Cliente de PostgreSQL 18
+        run: |
+          sudo apt-get install -y -qq postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-18 >/dev/null
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+
+      # F26: versiones exactas con huellas (requirements-dev.lock). WNTR 1.5.0 no
+      # publica ruedas para Python 3.14 y se compila aquí (gcc del runner).
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # PyTorch solo CPU: evita descargar ~4 GB de CUDA
+          pip install --require-hashes --no-deps -r requirements-dev.lock \
+            --extra-index-url https://download.pytorch.org/whl/cpu
+          pip check
+
+      - name: Versión del broker
+        run: docker run --rm --network host ${{ matrix.broker.imagen }} redis-cli -h 127.0.0.1 info server | grep -E "^(redis|valkey)_version"
+
+      # F9: una base nueva con `alembic upgrade head` debe ser idéntica a la
+      # creada con la cadena SQL legada (sql/legacy/): esquema, vistas,
+      # funciones, triggers, índices y datos semilla. Crea y borra dos bases.
+      - name: Comparación de esquemas (Alembic vs. cadena legada)
+        env:
+          PYTHONPATH: src:.
+        run: python -m scripts.comparar_esquemas --url-admin postgresql://testuser:testpass@localhost:5432/postgres
+
+      - name: Inicializar esquema de pruebas (paso de arranque de producción, Alembic)
+        env:
+          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_test
+          SECRET_KEY: test-secret-key-for-ci-only
+          PYTHONPATH: src:.
+          INP_DIR: ${{ github.workspace }}/epanet/modelos
+        run: python -m scripts.inicializar_plataforma
+
+      - name: Worker Celery para /health y tareas
+        env:
+          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_test
+          REDIS_URL: redis://localhost:6379/0
+          SECRET_KEY: test-secret-key-for-ci-only
+          PYTHONPATH: src:.
+          INP_DIR: ${{ github.workspace }}/epanet/modelos
+        run: |
+          nohup celery -A core.celery_app worker \
+            --queues=celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria \
+            --concurrency=2 --loglevel=warning > celery-ci.log 2>&1 &
+
+      # F11 (ADR 0015): almacenes de objetos de prueba. SeaweedFS (S3 con Object
+      # Lock, el mismo del compose, fijado por digest) y Azurite (Azure Blob; no
+      # implementa la inmutabilidad: se prueba que el almacén falla cerrado).
+      # Credenciales aleatorias de esta ejecución, nunca en el repositorio.
+      # Cada bucket de prueba es una colección con sus propios volúmenes: con los
+      # valores por defecto (8 volúmenes de 30 GB) el segundo bucket ya no cabe.
+      - name: Almacenes de objetos de prueba (SeaweedFS y Azurite)
+        run: |
+          s3_clave=$(openssl rand -hex 16); s3_secreto=$(openssl rand -hex 32)
+          az_clave=$(openssl rand -base64 64 | tr -d '\n')
+          echo "::add-mask::$s3_secreto"; echo "::add-mask::$az_clave"
+          docker run -d --name seaweedfs -p 8333:8333 \
+            -e AWS_ACCESS_KEY_ID="$s3_clave" -e AWS_SECRET_ACCESS_KEY="$s3_secreto" \
+            chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d \
+            server -s3 -dir=/data -master.volumeSizeLimitMB=64 -volume.max=300
+          docker run -d --name azurite -p 10000:10000 -e AZURITE_ACCOUNTS="aqprueba:$az_clave" \
+            mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:647c63a91102a9d8e8000aab803436e1fc85fbb285e7ce830a82ee5d6661cf37 \
+            azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck --loose
+          {
+            echo "PRUEBA_S3_ENDPOINT=http://localhost:8333"
+            echo "PRUEBA_S3_ACCESS_KEY=$s3_clave"
+            echo "PRUEBA_S3_SECRET_KEY=$s3_secreto"
+            echo "PRUEBA_AZURE_CONEXION=DefaultEndpointsProtocol=http;AccountName=aqprueba;AccountKey=$az_clave;BlobEndpoint=http://127.0.0.1:10000/aqprueba;"
+          } >> "$GITHUB_ENV"
+          timeout 90 bash -c 'until curl -s -o /dev/null http://localhost:8333/; do sleep 2; done'
+
+      # F25: corpus público de redes (no se versiona: tests/corpus/README.md).
+      # Se descarga de su fuente con SHA-256 fijado; la caché evita bajarlo en
+      # cada ejecución. Si falta un archivo, las pruebas del corpus fallan.
+      - name: Caché del corpus de redes (F25)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: tests/corpus/descargas
+          key: corpus-${{ hashFiles('tests/corpus/manifiesto.json') }}
+
+      - name: Descargar el corpus de redes (F25)
+        env:
+          CORPUS_OBLIGATORIO: "1"
+        run: python tests/corpus/descargar.py
+
+      - name: Run pytest
+        env:
+          DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_test
+          REDIS_URL: redis://localhost:6379/0
+          SECRET_KEY: test-secret-key-for-ci-only
+          APP_ENV: test
+          PYTHONPATH: src:.
+          INP_DIR: ${{ github.workspace }}/epanet/modelos
+          CORPUS_OBLIGATORIO: "1"
+          # F11: las pruebas de S3 y Azure no se omiten en CI
+          PRUEBA_ALMACENES_OBLIGATORIO: "1"
+        run: |
+          sha256sum epanet/modelos/*/red_activa.inp > /tmp/red_activa.antes
+          python -m pytest tests/ -v --tb=short --cov=src --cov-report=xml
+          # red_activa.inp solo cambia por aprobación humana registrada
+          sha256sum -c /tmp/red_activa.antes
+      
+      - name: Upload coverage to Codecov
+        if: matrix.broker.nombre == 'valkey'
+        uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4.6.0
+        with:
+          file: ./coverage.xml
+          flags: backend
+          name: backend-coverage
+        continue-on-error: true
+
+  # ── CALIDAD: ganchos de pre-commit (F10a) ──────────────────
+  # Los mismos ganchos que se instalan en local (.pre-commit-config.yaml):
+  # fin de línea, YAML/JSON, conflictos, archivos grandes, ruff y gitleaks.
+  # mypy corre en el job de backend, que tiene las dependencias instaladas.
+  pre-commit:
+    name: Calidad (pre-commit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.14'
+      - name: pre-commit
+        env:
+          SKIP: mypy
+        run: |
+          pip install pre-commit==4.7.0
+          pre-commit run --all-files --show-diff-on-failure
+
+  # ── FRONTEND TESTS ─────────────────────────────────────────
+  frontend-tests:
+    name: Frontend Tests (TypeScript/React)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/aquality-web/package-lock.json
+      
+      - name: Install dependencies
+        working-directory: frontend/aquality-web
+        run: npm ci
+      
+      - name: Lint
+        working-directory: frontend/aquality-web
+        run: npm run lint
+
+      # F10a: tests unitarios de hooks y lógica (Vitest + Testing Library)
+      - name: Tests unitarios (Vitest)
+        working-directory: frontend/aquality-web
+        run: npm run test
+      
+      - name: Build
+        working-directory: frontend/aquality-web
+        run: npm run build
+      
+      - name: Check bundle size
+        working-directory: frontend/aquality-web
+        run: |
+          BUNDLE_SIZE=$(du -sk .next/static | cut -f1)
+          echo "Static bundle: ${BUNDLE_SIZE}KB"
+          if [ "$BUNDLE_SIZE" -gt 5000 ]; then
+            echo "⚠️  Warning: static bundle exceeds 5MB"
+          fi
+
+  # ── PRODUCCIÓN: IMÁGENES REALES + COMPOSE + HUMO (F1) ──────
+  # ── E2E: PLAYWRIGHT CONTRA EL BACKEND REAL, AXE AA Y REGRESIÓN VISUAL (F24b) ──
+  # Toda la suite de e2e/ contra API, Celery, Martin y el frontend de producción
+  # (next build + start) sobre una base nueva inicializada como en producción
+  # (redes de demostración importadas y simuladas). Incluye axe-core sin
+  # violaciones WCAG 2.2 AA en todas las pantallas y la regresión visual
+  # (toHaveScreenshot). La suite se corre DOS veces seguidas sobre la misma base:
+  # las E2E deben poder repetirse sin limpiar nada (F24b).
+  e2e:
+    name: E2E (Playwright, axe AA y regresión visual)
+    needs: [calidad-python]
+    if: >-
+      github.event_name != 'pull_request' || github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci-completo')
+    # Fijo: Playwright 1.60 no tiene Chromium para ubuntu-latest (26.04) y las capturas
+    # de referencia de la regresión visual dependen del sistema y sus fuentes.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_DB: aquality_e2e
+          POSTGRES_USER: testuser
+          POSTGRES_PASSWORD: testpass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: valkey/valkey:9.0.8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://testuser:testpass@localhost:5432/aquality_e2e
+      REDIS_URL: redis://localhost:6379/0
+      PYTHONPATH: src:.
+      INP_DIR: ${{ github.workspace }}/epanet/modelos
+      APP_ENV: development
+      E2E_API_URL: http://localhost:8000
+      E2E_MAPA_BASE_LOCAL: "1"
+      MARTIN_IMAGE: ghcr.io/maplibre/martin:1.16.1@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca
+      PW_IMAGEN: mcr.microsoft.com/playwright:v1.60.0-noble@sha256:9bd26ad900bb5e0f4dee75839e957a89ae89c2b7ab1e76050e559790e946b948
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.lock
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/aquality-web/package-lock.json
+
+      # Secretos aleatorios de esta ejecución (nunca en el repositorio)
+      - name: Secretos de prueba
+        run: |
+          secreto=$(openssl rand -hex 32); clave="E2e-$(openssl rand -hex 12)"
+          inicial="E2e-$(openssl rand -hex 12)"; clave_ing="E2e-$(openssl rand -hex 12)"
+          echo "::add-mask::$secreto"; echo "::add-mask::$clave"
+          echo "::add-mask::$inicial"; echo "::add-mask::$clave_ing"
+          {
+            echo "SECRET_KEY=$secreto"
+            echo "ADMIN_INICIAL_USUARIO=admin_e2e"; echo "ADMIN_INICIAL_PASSWORD=$clave"
+            echo "E2E_ADMIN_USER=admin_e2e"; echo "E2E_ADMIN_PASSWORD=$clave"
+            # Las E2E de flujos usan una cuenta con rol ingeniero (p. ej. /docs debe dar 403)
+            echo "E2E_USER=ing_e2e"; echo "E2E_PASSWORD=$clave_ing"; echo "E2E_ING_INICIAL=$inicial"
+          } >> "$GITHUB_ENV"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --require-hashes --no-deps -r requirements-dev.lock \
+            --extra-index-url https://download.pytorch.org/whl/cpu
+
+      - name: Inicializar la plataforma (esquema, admin inicial, redes importadas y simuladas)
+        run: python -m scripts.inicializar_plataforma
+
+      # Telemetría de PRUEBA (muestras = -1) en Cereté, para el módulo de
+      # Telemetría y la regresión visual. Nunca en producción.
+      - name: Sembrar la telemetría de prueba
+        run: |
+          red=$(python -c "import os, sqlalchemy as s; print(s.create_engine(os.environ['DATABASE_URL']).connect().execute(s.text(\"SELECT id FROM redes WHERE codigo = 'cerete'\")).scalar() or '')")
+          test -n "$red"
+          python -m scripts.sembrar_telemetria_prueba --red "$red"
+
+      - name: Martin (teselas), API y worker Celery
+        run: |
+          docker run -d --name martin --network host -e DATABASE_URL \
+            -v "$PWD/martin/config.yaml:/etc/martin/config.yaml:ro" \
+            "$MARTIN_IMAGE" --config /etc/martin/config.yaml --listen-addresses 0.0.0.0:3001
+          nohup uvicorn api.main:app --port 8000 > api-e2e.log 2>&1 &
+          nohup celery -A core.celery_app worker \
+            --queues=celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria \
+            --concurrency=2 --loglevel=warning > celery-e2e.log 2>&1 &
+          for i in $(seq 60); do curl -fsS localhost:8000/health >/dev/null && curl -fsS localhost:3001/catalog >/dev/null && break; sleep 2; done
+          curl -fsS localhost:8000/health >/dev/null && curl -fsS localhost:3001/catalog | head -c 300
+
+      - name: Frontend de producción (next build + start)
+        working-directory: frontend/aquality-web
+        run: |
+          npm ci
+          npm run build
+          nohup npx next start -p 3002 > ../../next-e2e.log 2>&1 &
+          for i in $(seq 60); do curl -fsS localhost:3002/login >/dev/null && break; sleep 2; done
+
+      # Cuenta ingeniero ficticia: la crea el admin por la API y ella cambia su clave inicial
+      - name: Cuenta ingeniero de prueba
+        run: |
+          api=http://localhost:8000/api/v1
+          curl -fsS -c admin.jar -o /dev/null -d "username=$E2E_ADMIN_USER" --data-urlencode "password=$E2E_ADMIN_PASSWORD" "$api/auth/login"
+          jq -n --arg p "$E2E_ING_INICIAL" '{username:"ing_e2e", email:"ing_e2e@prueba.invalid", nombre_completo:"Ingeniera Ficticia CI", rol:"ingeniero", password:$p}' \
+            | curl -fsS -b admin.jar -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$api/usuarios"
+          curl -fsS -c ing.jar -o /dev/null -d "username=ing_e2e" --data-urlencode "password=$E2E_ING_INICIAL" "$api/auth/login"
+          jq -n --arg a "$E2E_ING_INICIAL" --arg n "$E2E_PASSWORD" '{current_password:$a, new_password:$n}' \
+            | curl -fsS -b ing.jar -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$api/auth/cambiar-password"
+          rm -f admin.jar ing.jar
+
+      # Contenedor oficial de Playwright con la versión del proyecto (fijado por digest): el
+      # mismo con el que se generan las capturas de referencia (e2e/contenedor.sh).
+      - name: Contenedor de Playwright
+        run: docker pull "$PW_IMAGEN"
+
+      - name: E2E · primera corrida
+        working-directory: frontend/aquality-web
+        run: e2e/contenedor.sh --trace off --retries 0 --output test-results/corrida-1
+
+      - name: E2E · segunda corrida seguida sobre la misma base
+        working-directory: frontend/aquality-web
+        run: e2e/contenedor.sh --trace off --retries 0 --output test-results/corrida-2
+
+      # Con una diferencia visual, las capturas reales y el diff quedan aquí para revisar
+      # (y, si el cambio es intencional, para actualizar las referencias).
+      - name: Resultados de Playwright
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-resultados
+          path: |
+            frontend/aquality-web/test-results
+            frontend/aquality-web/playwright-report
+            api-e2e.log
+            celery-e2e.log
+            next-e2e.log
+          retention-days: 7
+
+  docker-validation:
+    name: Producción (imágenes, compose y humo)
+    needs: [calidad-python]
+    if: >-
+      github.event_name != 'pull_request' || github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci-completo')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Generar .env de prueba (secretos aleatorios, nunca en el repo)
+        run: |
+          umask 077
+          {
+            echo "POSTGRES_USER=aquality"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "SECRET_KEY=$(openssl rand -hex 32)"
+            echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 12)"
+            echo "ADMIN_INICIAL_USUARIO=admin_ci"
+            echo "ADMIN_INICIAL_PASSWORD=$(openssl rand -hex 12)"
+            echo "ALMACEN_S3_ACCESS_KEY=$(openssl rand -hex 16)"
+            echo "ALMACEN_S3_SECRET_KEY=$(openssl rand -hex 32)"
+            echo "DOMAIN=localhost"
+            echo "PUBLIC_URL=https://localhost"
+            echo "VERSION=ci-${GITHUB_SHA::7}"
+          } > .env
+          docker compose config --quiet
+          docker compose -f docker-compose.prod.yml config --quiet
+
+      # F11: con boto3/Azure en api y worker-ml y la imagen de SeaweedFS, las
+      # imágenes y su caché de construcción ya no caben junto a lo preinstalado
+      # en el runner ("No space left on device" al levantar el compose).
+      - name: Liberar espacio en el runner
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af >/dev/null
+          df -h /
+
+      - name: Construir imágenes (api, worker-ml, frontend)
+        run: |
+          docker compose -f docker-compose.prod.yml --profile ml build
+          docker builder prune -af >/dev/null
+          df -h /
+          size=$(docker image inspect "aquality/api:ci-${GITHUB_SHA::7}" --format '{{.Size}}')
+          echo "Imagen api: $((size / 1024 / 1024)) MB"
+          [ "$size" -lt 1000000000 ] || { echo "❌ la imagen api supera 1 GB"; exit 1; }
+
+      - name: Levantar el compose de producción
+        run: |
+          # Volúmenes nuevos y una sola orden: debe arrancar a la primera (F0.5)
+          docker compose -f docker-compose.prod.yml up -d
+          timeout 300 bash -c 'until curl -skf https://localhost/health >/dev/null; do sleep 5; done'
+          docker compose -f docker-compose.prod.yml ps -a
+          init_id=$(docker compose -f docker-compose.prod.yml ps -a -q init)
+          [ "$(docker inspect -f '{{.State.ExitCode}}' "$init_id")" = 0 ] || { echo "❌ init no terminó bien"; exit 1; }
+
+      - name: Humo (health, 401 sin sesión, login, tesela, auditoría APROBADO, reporte, logout, bloqueo 429)
+        run: |
+          set -a; . ./.env; set +a
+          # HUMO_BLOQUEO=1: el compose de CI es desechable, se puede bloquear su IP
+          BASE_URL=https://localhost HUMO_USUARIO="$ADMIN_INICIAL_USUARIO" \
+            HUMO_PASSWORD="$ADMIN_INICIAL_PASSWORD" HUMO_BLOQUEO=1 scripts/humo_produccion.sh
+
+      # F7: respaldo cifrado del despliegue (con el dictamen y el reporte del
+      # humo) y restauración en un compose aparte con volúmenes nuevos: mismo
+      # SHA-256 de dictámenes, reportes y archivos, verificación pública por
+      # Caddy y humo otra vez sobre lo restaurado.
+      - name: Respaldo cifrado (F7)
+        run: |
+          sudo apt-get install -y -qq age >/dev/null
+          umask 077
+          age-keygen -o "$RUNNER_TEMP/age.txt"
+          RESPALDO_DESTINO="local:$RUNNER_TEMP/respaldos" \
+            RESPALDO_AGE_DESTINATARIOS="$(age-keygen -y "$RUNNER_TEMP/age.txt")" scripts/respaldo.sh
+
+      - name: Simulacro de restauración en un entorno limpio (F7)
+        run: |
+          set -a; . ./.env; set +a
+          RESPALDO_AGE_IDENTIDAD="$RUNNER_TEMP/age.txt" HUMO_USUARIO="$ADMIN_INICIAL_USUARIO" \
+            HUMO_PASSWORD="$ADMIN_INICIAL_PASSWORD" \
+            scripts/prueba_restauracion.sh "$(ls "$RUNNER_TEMP"/respaldos/aquality_*.tar.age)"
+
+      # Paso 0 de F4 (hallazgo de F0.5): restauración EN SITIO sobre el
+      # despliegue real, siguiendo docs/operacion/GUIA_BACKUP_RESTORE.md 5.1 al pie de la
+      # letra y SIN COMPOSE_FILE: con docker-compose.yml (desarrollo) en la
+      # carpeta, los scripts deben usar el de producción. Un token emitido
+      # antes debe quedar revocado (Redis se vacía) y el humo pasar otra vez.
+      - name: Restauración en sitio (guía 5.1)
+        run: |
+          set -a; . ./.env; set +a
+          unset COMPOSE_FILE COMPOSE_PROJECT_NAME
+          test -f docker-compose.yml
+          # El humo con HUMO_BLOQUEO=1 dejó la IP del runner bloqueada 15 min en
+          # el Redis de este despliegue (el simulacro usa otro Redis): se limpian
+          # los contadores de login para poder pedir el token de prueba.
+          docker compose -f docker-compose.prod.yml exec -T redis \
+            sh -c 'redis-cli --scan --pattern "aq:login:fallos:*" | xargs -r redis-cli del' >/dev/null
+          respuesta=$(curl -sk https://localhost/api/v1/auth/login \
+            --data-urlencode "username=$ADMIN_INICIAL_USUARIO" --data-urlencode "password=$ADMIN_INICIAL_PASSWORD")
+          token=$(printf '%s' "$respuesta" | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])') \
+            || { echo "❌ login antes de restaurar: $respuesta"; exit 1; }
+          RESPALDO_DESTINO="local:$RUNNER_TEMP/respaldos" \
+            RESPALDO_AGE_DESTINATARIOS="$(age-keygen -y "$RUNNER_TEMP/age.txt")" scripts/respaldo.sh
+          ultimo=$(ls -t "$RUNNER_TEMP"/respaldos/aquality_*.tar.age | head -n1)
+          RESPALDO_AGE_IDENTIDAD="$RUNNER_TEMP/age.txt" scripts/restore.sh --si "$ultimo"
+          codigo=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/v1/auth/me -H "Authorization: Bearer $token")
+          [ "$codigo" = 401 ] || { echo "❌ el token anterior a la restauración responde $codigo"; exit 1; }
+          # El simulacro ya probó el bloqueo 429; aquí no se repite
+          BASE_URL=https://localhost HUMO_USUARIO="$ADMIN_INICIAL_USUARIO" \
+            HUMO_PASSWORD="$ADMIN_INICIAL_PASSWORD" scripts/humo_produccion.sh
+
+      - name: Logs si falla
+        if: failure()
+        run: docker compose -f docker-compose.prod.yml logs --tail=200
+
+      - name: Apagar
+        if: always()
+        run: docker compose -f docker-compose.prod.yml down -v
+
+  # ── BANCO DE EVALUACIÓN DE IA (pesado, R-ARQ-02 EVA) ───────
+  # Se activa cuando exista tests/evaluacion_ia/ (E2). Punto de entrada acordado con el
+  # componente EVA: tests/evaluacion_ia/correr_ci.sh. Sin Internet para el modelo: los
+  # pesos NO están en el repositorio (R-PRI-06); su origen y SHA-256 van en variables.
+  banco-eva:
+    name: Banco de evaluación de IA (EVA)
+    needs: [calidad-python]
+    if: >-
+      github.event_name != 'pull_request' || github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci-completo')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: ¿Existe el banco?
+        id: banco
+        run: |
+          if [ -x tests/evaluacion_ia/correr_ci.sh ]; then
+            echo "existe=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "existe=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::tests/evaluacion_ia/correr_ci.sh todavía no existe (E2); se omite el banco"
+          fi
+      - name: Correr el banco con el modelo pequeño local
+        if: steps.banco.outputs.existe == 'true'
+        run: tests/evaluacion_ia/correr_ci.sh
+
+  # ── SECURITY SCANNING ──────────────────────────────────────
+  security-scan:
+    name: Security Scanning
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+
+      # F24c: gitleaks con la misma versión que pre-commit, verificada por su suma SHA-256.
+      # Configuración en .gitleaks.toml y falsos positivos conocidos en .gitleaksignore.
+      # Revisa el árbol actual y los commits nuevos de la PR (o del push); un hallazgo detiene el CI.
+      - name: Escáner de secretos (gitleaks 8.30.1)
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          BASE_REF: ${{ github.base_ref }}
+          ANTES: ${{ github.event.before }}
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" dir . --redact --no-banner
+          if [[ -n "$BASE_REF" ]]; then
+            rango="origin/${BASE_REF}..HEAD"
+          elif [[ -n "$ANTES" && ! "$ANTES" =~ ^0+$ ]]; then
+            rango="${ANTES}..HEAD"
+          else
+            rango="HEAD~1..HEAD"
+          fi
+          "$RUNNER_TEMP/gitleaks" git . --redact --no-banner --log-opts="$rango"
+      
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+        continue-on-error: true
+      
+      - name: Upload Trivy scan results to GitHub Security
+        uses: github/codeql-action/upload-sarif@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3.39.6
+        if: always()
+        with:
+          sarif_file: 'trivy-results.sarif'
+        continue-on-error: true
+
+  # ── CI SUMMARY ─────────────────────────────────────────────
+  ci-summary:
+    name: CI Summary
+    runs-on: ubuntu-latest
+    needs: [calidad-python, backend-tests, pre-commit, frontend-tests, e2e, docker-validation, banco-eva, security-scan]
+    if: always()
+    
+    steps:
+      - name: Check job results
+        run: |
+          echo "Calidad Python: ${{ needs.calidad-python.result }}"
+          echo "Backend Tests: ${{ needs.backend-tests.result }}"
+          echo "Pre-commit: ${{ needs.pre-commit.result }}"
+          echo "Frontend Tests: ${{ needs.frontend-tests.result }}"
+          echo "E2E: ${{ needs.e2e.result }}"
+          echo "Docker Validation: ${{ needs.docker-validation.result }}"
+          echo "Banco EVA: ${{ needs.banco-eva.result }}"
+          echo "Security Scan: ${{ needs.security-scan.result }}"
+          
+          if [[ "${{ needs.calidad-python.result }}" == "failure" ]] || \
+             [[ "${{ needs.backend-tests.result }}" == "failure" ]] || \
+             [[ "${{ needs.pre-commit.result }}" == "failure" ]] || \
+             [[ "${{ needs.frontend-tests.result }}" == "failure" ]] || \
+             [[ "${{ needs.e2e.result }}" == "failure" ]] || \
+             [[ "${{ needs.docker-validation.result }}" == "failure" ]] || \
+             [[ "${{ needs.banco-eva.result }}" == "failure" ]] || \
+             [[ "${{ needs.security-scan.result }}" == "failure" ]]; then
+            echo "❌ CI failed: blocking jobs did not pass"
+            exit 1
+          fi
+          
+          echo "✅ CI passed: all blocking jobs succeeded"

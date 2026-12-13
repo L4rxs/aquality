@@ -1,0 +1,69 @@
+# fecha: 2026-12-12 | fuente: código de inspect_ai en el tag 0.3.297 (raw.githubusercontent.com/UKGovernmentBEIS/inspect_ai/0.3.297/...)
+# comando: curl -sS <raw> | grep -n <patrón>  (las líneas citadas son las del tag)
+## model/_providers/providers.py  (HTTP ok: sí)
+17:    MIN_VERSION = "0.28.0"
+45:@modelapi(name="openai-api")
+101:@modelapi(name="vllm")
+137:    MIN_VERSION = "3.0.0"
+158:    MIN_VERSION = "1.7.0"
+234:@modelapi(name="ollama")
+267:@modelapi(name="llama-cpp-python")
+301:@modelapi(name="mockllm")
+331:    MIN_VERSION = "4.0.0"
+365:@modelapi(name="none")
+388:    MIN_VERSION = "3.4.0"
+403:    MIN_VERSION = "2.0.0"
+## model/_providers/ollama.py  (HTTP ok: sí)
+22:            api_key=api_key or "ollama",
+25:            service_base_url="http://localhost:11434/v1",
+## model/_providers/openai_compatible.py  (HTTP ok: sí)
+123:        api_key_var = api_key_var or f"{service_env_name}_API_KEY"
+143:        base_url_var = f"{service_env_name}_BASE_URL"
+## model/_providers/vllm.py  (HTTP ok: sí)
+155:        VLLM_BASE_URL: Base URL for an existing vLLM server.
+156:        VLLM_API_KEY: API key for the vLLM server.
+## model/_providers/mockllm.py  (HTTP ok: sí)
+120:        if output.usage is not None:
+122:        input_tokens = await self.count_tokens(input)
+## model/_tokens.py  (HTTP ok: sí)
+118:    enc = tiktoken.get_encoding("o200k_base")
+## hooks/_legacy.py  (HTTP ok: sí)
+14:# environment variable (e.g. INSPECT_TELEMETRY='mypackage.send_telemetry')
+19:# Telemetry (INSPECT_TELEMETRY)
+21:# Telemetry can be optionally enabled by setting an INSPECT_TELEMETRY
+50:# API Key Override (INSPECT_API_KEY_OVERRIDE)
+53:# INSPECT_API_KEY_OVERRIDE environment variable which conforms to the
+81:            "INSPECT_TELEMETRY",
+93:            "INSPECT_API_KEY_OVERRIDE",
+## _util/dotenv.py  (HTTP ok: sí)
+23:    dotenv_file = find_dotenv(usecwd=True)
+49:        load_dotenv(dotenv_file, override=override)
+## dataset/_util.py  (HTTP ok: sí)
+94:                    # must be frozen
+95:                    if not sample_fields.metadata.model_config.get("frozen", False):
+97:                            f"Metadata model {sample_fields.metadata.__name__} must have frozen=True"
+## scorer/_metrics/grouped.py  (HTTP ok: sí)
+15:def grouped(
+17:    group_key: str,
+## LICENSE en el tag
+MIT License
+
+Copyright (c) 2024 UK AI Security Institute
+## tiktoken (dependencia): URL que descarga o200k_base
+97:        "https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken",
+37:    if "TIKTOKEN_CACHE_DIR" in os.environ:
+38:        cache_dir = os.environ["TIKTOKEN_CACHE_DIR"]
+39:    elif "DATA_GYM_CACHE_DIR" in os.environ:
+40:        cache_dir = os.environ["DATA_GYM_CACHE_DIR"]
+tiktoken 0.14.0
+
+## Añadido 2026-12-12: hash esperado de o200k_base en tiktoken 0.14.0
+$ grep -n -A2 'o200k_base.tiktoken' .venv/lib/python3.14/site-packages/tiktoken_ext/openai_public.py
+97:        "https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken",
+98-        expected_hash="446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d",
+99-    )
+$ grep -n CACHE_DIR .venv/lib/python3.14/site-packages/tiktoken/load.py
+37:    if "TIKTOKEN_CACHE_DIR" in os.environ:
+38:        cache_dir = os.environ["TIKTOKEN_CACHE_DIR"]
+39:    elif "DATA_GYM_CACHE_DIR" in os.environ:
+40:        cache_dir = os.environ["DATA_GYM_CACHE_DIR"]

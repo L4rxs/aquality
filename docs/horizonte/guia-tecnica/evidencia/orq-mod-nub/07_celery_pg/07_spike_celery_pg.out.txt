@@ -1,0 +1,59 @@
+# fecha: 2026-12-12T22:20:57Z
+# python: Python 3.14.6
+# paquetes: celery 5.7.0;mcp 2.3.0;psycopg 3.3.9;psycopg-binary 3.3.9;pydantic-ai-slim 2.81.0;redis 8.2.0;
+# postgres: PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2)
+== migración: base mínima + upgrade + downgrade + upgrade ==
+upgrade/downgrade/upgrade OK
+                    List of tables
+ Schema |           Name           | Type  |  Owner   
+--------+--------------------------+-------+----------
+ public | asistente_aprobaciones   | table | postgres
+ public | asistente_conversaciones | table | postgres
+ public | asistente_ejecuciones    | table | postgres
+(3 rows)
+
+                  List of tables
+ Schema |         Name         | Type  |  Owner   
+--------+----------------------+-------+----------
+ public | ia_nube_activaciones | table | postgres
+(1 row)
+
+
+######## Flujo con decisión = aprobada ########
+1. encolada ejecutar_asistente task_id = 6e61c370 ...
+   estado tras ejecutar: esperando_aprobacion | resultado: {'estado': 'esperando_aprobacion', 'pid_worker': 28434}
+   aprobaciones: [('preparar_orden_trabajo', 'pendiente', {'motivo': 'cierre programado', 'red_id': 9, 'tuberia_id': 'P-118'})]
+2. aprobar con contraseña errónea -> 403 Contraseña incorrecta (no se toca la BD)
+3. aprobar con reautenticación correcta -> filas actualizadas: 1
+4. encolada reanudar_asistente; estado final: completada | resultado: {'estado': 'completada', 'pid_worker': 28434}
+   respuesta: Al cerrar P-118 quedan 17 nudos afectados, 3 sin servicio; caída máxima -18,42 mca (mínima normativa 15.0 mca). Orden: {'borrador_id': 501, 'estado': 'borrador', 'texto': 'Orden registrada como borrador'}
+   fidelidad: {'ok': True, 'respaldados': ['17', '3', '-18,42', '15.0', '501'], 'violaciones': [], 'eco_pregunta': []}
+5. cambiar una decisión ya registrada -> RaiseException La aprobación 1 ya fue decidida (aprobada): es inmutable
+
+######## Flujo con decisión = rechazada ########
+1. encolada ejecutar_asistente task_id = 7174db21 ...
+   estado tras ejecutar: esperando_aprobacion | resultado: {'estado': 'esperando_aprobacion', 'pid_worker': 28434}
+   aprobaciones: [('preparar_orden_trabajo', 'pendiente', {'motivo': 'cierre programado', 'red_id': 9, 'tuberia_id': 'P-118'})]
+2. aprobar con contraseña errónea -> 403 Contraseña incorrecta (no se toca la BD)
+3. aprobar con reautenticación correcta -> filas actualizadas: 1
+4. encolada reanudar_asistente; estado final: completada | resultado: {'estado': 'completada', 'pid_worker': 28434}
+   respuesta: Al cerrar P-118 quedan 17 nudos afectados, 3 sin servicio; caída máxima -18,42 mca (mínima normativa 15.0 mca). Orden: Rechazado por una persona: prueba del spike
+   fidelidad: {'ok': True, 'respaldados': ['17', '3', '-18,42', '15.0'], 'violaciones': [], 'eco_pregunta': []}
+5. cambiar una decisión ya registrada -> RaiseException La aprobación 2 ya fue decidida (rechazada): es inmutable
+
+######## RLS: la organización B no ve las ejecuciones de A ########
+filas visibles para org 2: 0 | aprobaciones: 0
+filas visibles para org 1: 2
+
+######## NUB: apagado por defecto; activación solo inserción con reautenticación ########
+estado NUB org 1 sin filas: [] (sin filas = apagado)
+activar sin reautenticación -> CheckViolation new row for relation "ia_nube_activaciones" violates check constraint "ia_nube_activaciones_reautenticado_check"
+estado NUB org 1 tras activar: [(1, True, 'perfil_nube_1')]
+borrar el historial de NUB -> InsufficientPrivilege permission denied for table ia_nube_activaciones
+
+== ejecuciones registradas por el servidor MCP (por flujo: aprobado = 2, rechazado = 1) ==
+{"t": 1797114069.71673, "herramienta": "analizar_cierre", "args": {"red_id": 9, "tuberia_id": "P-118"}}
+{"t": 1797114070.1936424, "herramienta": "preparar_orden_trabajo", "args": {"red_id": 9, "tuberia_id": "P-118", "motivo"
+{"t": 1797114070.7309763, "herramienta": "analizar_cierre", "args": {"red_id": 9, "tuberia_id": "P-118"}}
+== errores en el log del worker: 1 ==
+limpio: 0

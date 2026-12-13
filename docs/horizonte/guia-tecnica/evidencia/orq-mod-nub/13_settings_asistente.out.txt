@@ -1,0 +1,3 @@
+# fecha: 2026-12-12T22:37:17Z; comando: .venv/bin/python 13_settings_asistente.py; Python 3.14.6; pydantic 2.14.4; pydantic-settings 2.16.4
+por defecto: {'asistente_habilitado': False, 'asistente_url_mcp': 'http://api:8000/mcp', 'asistente_token_mcp': None, 'asistente_perfil_local': None, 'asistente_perfiles_nube': {}, 'asistente_request_limit': 8, 'asistente_tool_calls_limit': 6, 'asistente_tool_timeout_s': 200.0, 'asistente_aprobacion_horas': 24}
+desde entorno: habilitado= True | local= base_url='http://modelo:11434/v1' modelo='<modelo-redactado>' clave_env=None | perfiles nube= ['perfil_nube_1']

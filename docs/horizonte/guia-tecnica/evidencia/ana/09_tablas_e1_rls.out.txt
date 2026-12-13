@@ -1,0 +1,68 @@
+fecha: 2026-12-12
+comando: docker exec -i spk-ana-pg psql -U postgres -d spike < 09_tablas_e1_rls.sql  (imagen postgis/postgis:18-3.6)
+                                                      version                                                       
+--------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+(1 row)
+
+CREATE ROLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE TABLE
+CREATE INDEX
+COMMENT
+ALTER TABLE
+CREATE INDEX
+ALTER TABLE
+CREATE TABLE
+ALTER TABLE
+CREATE TABLE
+CREATE TABLE
+DO
+GRANT
+GRANT
+INSERT 0 2
+INSERT 0 2
+INSERT 0 2
+INSERT 0 2
+BEGIN
+  set_config  | set_config 
+--------------+------------
+ aquality_rls | 1
+(1 row)
+
+          prueba           | redes 
+---------------------------+-------
+ org1 ve corridas de redes | {1}
+(1 row)
+
+          prueba           | redes 
+---------------------------+-------
+ org1 ve balances de redes | {1}
+(1 row)
+
+SAVEPOINT
+ERROR:  new row violates row-level security policy for table "balance_ipuf"
+ROLLBACK
+COMMIT
+BEGIN
+  set_config  | set_config 
+--------------+------------
+ aquality_rls | 
+(1 row)
+
+   prueba   | filas 
+------------+-------
+ cerrado ve |     0
+(1 row)
+
+COMMIT

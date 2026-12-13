@@ -1,0 +1,36 @@
+fecha: 2026-12-12
+comando: python 02_mlforecast_lgbm.py
+python: 3.14.6
+  mlforecast==1.1.0
+  lightgbm==4.7.0
+  utilsforecast==0.2.17
+  coreforecast==0.0.20
+  scikit-learn==1.10.0
+  holidays==0.109
+  pandas==2.3.3
+  numpy==2.5.5
+DATOS SINTÉTICOS DE PRUEBA (semilla 20261212 ) — festivos sintéticos: ['2026-01-12', '2026-02-16', '2026-03-23', '2026-04-02', '2026-04-03', '2026-04-29']
+holidays.country_holidays('CO', years=2026): 19 festivos; primeros 3: [('2026-01-01', 'Año Nuevo'), ('2026-01-12', 'Día de los Reyes Magos (observado)'), ('2026-03-23', 'Día de San José (observado)')]
+/home/claude/spikes/ana/02_mlforecast_lgbm.py:57: DeprecationWarning: The 'generic' unit for NumPy timedelta is deprecated, and will raise an error in the future. This includes implicit conversion of bare integers (e.g. `+ 1`). Please use a specific unit instead.
+  int(df[df["ds"] > df["ds"].max() - pd.Timedelta(hours=H * N_VENTANAS)]["festivo"].max()))
+filas: 2880 festivo en el periodo reservado: 1
+LGBM_con_festivo: cross_validation 1.30 s
+LGBM_sin_festivo: cross_validation 1.16 s
+/home/claude/spikes/ana/02_mlforecast_lgbm.py:83: DeprecationWarning: The 'generic' unit for NumPy timedelta is deprecated, and will raise an error in the future. This includes implicit conversion of bare integers (e.g. `+ 1`). Please use a specific unit instead.
+  base["SNaive168"] = base["ds"].map(lambda t: hist.get(t - pd.Timedelta(hours=168)))
+
+MAE y sMAPE (utilsforecast.losses, sMAPE en escala 0–1) sobre 7 ventanas de 24 h:
+                     SNaive168  LGBM_sin_festivo  LGBM_con_festivo
+      unique_id                                                   
+mae   org1:sector_A     2.9733            3.0308            1.6640
+smape org1:sector_A     0.0431            0.0432            0.0234
+
+Solo las horas del festivo del periodo reservado:
+               SNaive168  LGBM_sin_festivo  LGBM_con_festivo
+unique_id                                                   
+org1:sector_A     7.8896             7.932            2.0174
+/home/claude/spikes/ana/02_mlforecast_lgbm.py:99: DeprecationWarning: The 'generic' unit for NumPy timedelta is deprecated, and will raise an error in the future. This includes implicit conversion of bare integers (e.g. `+ 1`). Please use a specific unit instead.
+  "ds": pd.date_range(df["ds"].max() + pd.Timedelta(hours=1), periods=H, freq="h")})
+
+fit + predict h=24 con X_df: 0.18 s; columnas=['unique_id', 'ds', 'LGBM']
+maxrss del proceso: 228 MB

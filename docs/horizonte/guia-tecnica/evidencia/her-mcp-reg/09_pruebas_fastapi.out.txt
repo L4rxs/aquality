@@ -1,0 +1,56 @@
+# Fecha: 2026-12-12
+# Comandos: .venv/bin/python scripts/08_fastapi_mcp.py 55402 /tmp/spk_her_tok_b.json <dsn aquality_spike_b> &
+#           .venv/bin/python scripts/09_pruebas_fastapi.py http://127.0.0.1:55402 /tmp/spk_her_tok_b.json
+#           .venv/bin/python sql/14_verificar_cadena.py <dsn aquality_spike_b>
+# Python 3.14.6 | fastapi 0.165.1, starlette 1.10.0, mcp 2.3.0, pydantic 2.14.4, uvicorn 0.55.0, httpx 0.29.0, httpx2 2.18.1, psycopg 3.3.9, wntr 1.5.0
+# PostgreSQL 18.6 (postgis/postgis:18-3.6), base aquality_spike_b preparada con 10_base_simulada.sql, 11_registro_agente.sql, CREATE EXTENSION postgis, 12_permisos.sql
+
+1) La API FastAPI sigue respondiendo: {'status': 'ok'}
+2) Autenticación y transporte (peticiones HTTP crudas):
+   sin Authorization: HTTP 401 {'www-authenticate': 'Bearer error="invalid_token", error_description="Authentication required"'} '{"error": "invalid_token", "error_description": "Authentication required"}'
+   token inválido: HTTP 401 {'www-authenticate': 'Bearer error="invalid_token", error_description="Authentication required"'} '{"error": "invalid_token", "error_description": "Authentication required"}'
+   token válido (JSON-RPC sin _meta del protocolo 2026-07-28): HTTP 400 {} '{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"params._meta must be an object carrying the required \'io.modelcontextprotocol/protocolVersion\' and \'io'
+      mensaje completo: params._meta must be an object carrying the required 'io.modelcontextprotocol/protocolVersion' and 'io.modelcontextprotocol/clientCapabilities' envelope keys
+   token sin el alcance requerido por el servidor (solo telemetria:escribir): HTTP 403 {'www-authenticate': 'Bearer error="insufficient_scope", error_description="Required scope: herramientas:leer"'} '{"error": "insufficient_scope", "error_description": "Required scope: herramientas:leer"}'
+   ruta sin barra final /mcp: HTTP 307 {'location': 'http://127.0.0.1:55402/mcp/'} ''
+   Host api:8000 (permitido): HTTP 400 {} '{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"params._meta must be an object carrying the required \'io.modelcontextprotocol/protocolVersion\' and \'io'
+   Host otro:8000 (no permitido): HTTP 421 {} 'Invalid Host header'
+   cuerpo de 300 KiB (máximo 256 KiB): HTTP 413 {} 'Request body too large'
+3) Cliente MCP del SDK por el montaje, con la cuenta de la organización 1:
+   tools/list: ['analizar_cierre', 'consultar_norma', 'eco_contexto', 'simular_red']
+   simular_red: is_error False | presion_min_mca 6.269 | nudos_bajo_minimo 3
+   salida demasiado grande: is_error True | Error executing tool eco_contexto: Salida de 29226 bytes supera el máximo de 2000
+4) Contexto de organización por llamada: 20 llamadas concurrentes mezclando org 1 y org 2:
+   (esperada, vista): [(1, 1), (2, 2), (1, 1), (2, 2), (1, 1), (2, 2), (1, 1), (2, 2), (1, 1), (2, 2), (1, 1), (2, 2), (1, 1), (2, 2), (1, 1), (2, 2), (1, 1), (2, 2), (1, 1), (2, 2)] | todas correctas: True
+5) Alcances y revocación:
+   cuenta solo 'leer' llama simular_red: is_error True | Error executing tool simular_red: La cuenta de servicio no tiene el alcance 'herramientas:calcular'
+   revocar 'a-revocar': {'revocada': 'a-revocar'}
+   token revocado: HTTP 401 {'www-authenticate': 'Bearer error="invalid_token", error_description="Authentication required"'} '{"error": "invalid_token", "error_description": "Authentication required"}'
+6) Límite de tasa (40 por minuto por token) con 'lector-a':
+   petición 0: HTTP 400 {} '{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"params._meta must be an object carrying the required \'io.modelcontextprotocol/protocolVersion\' and \'io'
+   petición 44: HTTP 429 {'retry-after': '60'} '{"type":"about:blank","title":"Demasiadas peticiones","status":429}'
+   códigos: {400: 38, 429: 7}
+
+# --- registro_agente tras las pruebas ---
+ organizacion_id | cuenta_servicio_id | herramienta  | es_error | count 
+-----------------+--------------------+--------------+----------+-------
+               1 |                  1 | eco_contexto | f        |    10
+               1 |                  1 | eco_contexto | t        |     1
+               1 |                  1 | simular_red  | f        |     1
+               2 |                  2 | eco_contexto | f        |    10
+(4 rows)
+
+# --- verificación de la cadena ---
+organización 1: 12 filas, cadena OK
+organización 2: 10 filas, cadena OK
+RESULTADO: cadena íntegra
+
+# --- log del servidor ---
+StreamableHTTP session manager started
+Invalid Host header: otro:8000
+Tool 'eco_contexto' failed: 'Error executing tool eco_contexto: Salida de 29226 bytes supera el máximo de 2000'
+Tool 'simular_red' failed: "Error executing tool simular_red: La cuenta de servicio no tiene el alcance 'herramientas:calcular'"
+
+# --- Nota de una corrida anterior (misma base antes de CREATE EXTENSION postgis): aq_otorgar_rls() falló por falta de spatial_ref_sys,
+# el rol no tenía INSERT y la escritura en REG lanzó psycopg.errors.InsufficientPrivilege: permission denied for table registro_agente;
+# el cliente recibió is_error=True ('Error executing tool simular_red'): sin registro no hay resultado (falla cerrada).
