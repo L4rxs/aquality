@@ -1,0 +1,97 @@
+Fecha: 2026-12-13T00:38:26Z (UTC)
+Comando: ./ejecutar_spike.sh
+Python: 3.14.6 (uv, /home/claude/spikes/e5/.venv; requirements-api.lock con --require-hashes)
+Paquetes: alembic==1.20.1, SQLAlchemy==2.1.9, psycopg==3.3.9, pydantic==2.14.4, fastapi==0.165.1, celery==5.7.0, pytest==9.2.0
+PostgreSQL: PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu; PostGIS: 3.6.4 (imagen postgis/postgis:18-3.6, contenedor spk-e5-pg, --memory 1g)
+Base del repo: copia por git archive de /home/claude/aquality (HEAD 32967c4 = f9e802d + roadmap) en /home/claude/spikes/e5/repo, más las migraciones E0 0021..0025 de guia/evidencia/e0/migraciones
+----------------------------------------------------------------------
+## alembic upgrade 0020_presion_baja_alarma
+00:38:27 [alembic] Running upgrade 0019_impacto_incremental_empalme -> 0020_presion_baja_alarma, F24c (D-M2-9): "Presión baja" de la simulación es una alarma (■), no una advertencia.
+## alembic upgrade head (E0: 0021..0025; E5: 9001, 9002, 9003)
+Running upgrade 0020_presion_baja_alarma -> 0021_bitacora_inmutable, E0.2 (R-EST-03.03): ``bitacora_accesos`` inmutable, mismo patrón que ``documentos_firmados``.
+Running upgrade 0021_bitacora_inmutable -> 0022_bitacora_encadenada, E0.2 (opcional, preparación de REG): ``bitacora_accesos`` encadenada por hash SHA-256.
+Running upgrade 0022_bitacora_encadenada -> 0023_orden_registrada, E0.4 (R-EST-03.02, R-CON-08): el telecontrol registra órdenes; nunca dice "ejecutado".
+Running upgrade 0023_orden_registrada -> 0024_cuentas_servicio, E0.6 (R-EST-03.06): cuentas de servicio por organización, sin sesión humana.
+Running upgrade 0024_cuentas_servicio -> 0025_vistas_bi, E0.8 (R-EST-04.03, R-EST-02.16): vistas de BI y rol ``grafana_bi`` en la cadena de Alembic.
+Running upgrade 0025_vistas_bi -> 9001_registro_normativo, E5 (F22, P-42 a P-44): registro normativo versionado.
+Running upgrade 9001_registro_normativo -> 9002_borradores_agente, E5 (A2, R-AUT-02.06): borradores del asistente y su único camino a documento oficial.
+Running upgrade 9002_borradores_agente -> 9003_ordenes_trabajo, E5 (R-SOB-02, R-AUT-02.04, R-AUT-02.07): órdenes de trabajo desde alertas y cierre de alertas con motivo.
+## preparar_rls (src/scripts/migraciones.py)
+True
+## alembic current
+9003_ordenes_trabajo (head)
+## pruebas
+# Spike E5 — pruebas de borradores, registro normativo, órdenes y alertas
+PASA | 01 el asistente crea un borrador (contexto de quien pidió + app.agente_ejecucion) | ok 1
+PASA | 02 la revisión 1 queda con autor 'agente' | ok 'agente'
+PASA | 03 no se inserta un borrador ya 'oficial' | CheckViolation: borrador_invalido: un borrador nace en estado borrador (o rechazado_verificacion), versión 1 y sin decisión
+PASA | 04 un borrador con cifras sin trazar no nace como 'borrador' | CheckViolation: new row for relation "borradores_agente" violates check constraint "ck_ba_verificacion"
+PASA | 05 queda como 'rechazado_verificacion' | ok 4
+PASA | 06 un rechazado no se puede editar ni aprobar | CheckViolation: borrador_inmutable: el borrador 4 está rechazado_verificacion
+PASA | 07 un borrador sin salidas de herramientas citadas se rechaza | CheckViolation: new row for relation "borradores_agente" violates check constraint "ck_ba_citas"
+PASA | 08 UPDATE directo borrador → oficial (persona) | CheckViolation: borrador_sin_firma: un borrador solo se vuelve oficial cuando se firma el documento donde se incorporó
+PASA | 09 UPDATE directo borrador → oficial (dueño del esquema, sin RLS) | CheckViolation: borrador_sin_firma: un borrador solo se vuelve oficial cuando se firma el documento donde se incorporó
+PASA | 10 una cuenta de servicio no edita el borrador | CheckViolation: borrador_edicion: solo una persona edita el contenido, subiendo la versión
+PASA | 10b el asistente (con el contexto de la persona) no edita el borrador | CheckViolation: borrador_edicion: solo una persona edita el contenido, subiendo la versión
+PASA | 11 la persona edita: versión 2 | ok 2
+PASA | 12 la revisión 2 queda con autor 'persona' y su usuario | ok ('persona', True)
+PASA | 13 incorporar sin reautenticación | InsufficientPrivilege: borrador_sin_reautenticacion: incorporar exige reautenticación
+PASA | 14 incorporar con decidido_por distinto de la persona del contexto | InsufficientPrivilege: borrador_decision: decide la persona con sesión (decidido_por = app.usuario_id)
+PASA | 15 incorporar con cuenta de servicio | InsufficientPrivilege: borrador_decision: decide la persona con sesión (decidido_por = app.usuario_id)
+PASA | 15b incorporar desde una ejecución del asistente (aun con la marca de reautenticación) | InsufficientPrivilege: borrador_decision: decide la persona con sesión (decidido_por = app.usuario_id)
+PASA | 16 incorporar con la reautenticación de otra persona | InsufficientPrivilege: borrador_sin_reautenticacion: incorporar exige reautenticación
+PASA | 17 incorporar en el dictamen de otra corrida | CheckViolation: borrador_incorporacion: el dictamen pendiente de la corrida no tiene la huella incorporada
+PASA | 18 incorporar (persona + reautenticación) | ok 'incorporado'
+PASA | 19 incorporado → oficial sin firmar el documento | CheckViolation: borrador_sin_firma: el documento 1 no está firmado con el contenido incorporado
+PASA | 20 incorporado no se vuelve a editar | CheckViolation: borrador_inmutable: un borrador incorporado solo se firma (vía el documento) o se descarta
+PASA | 21 otra organización no ve el borrador | ok 0
+PASA | 22 otra organización no lo descarta (0 filas) | ok 0
+PASA | 23 la base rechaza un 'firmado' incompleto (sin perfil) | CheckViolation: new row for relation "documentos_firmados" violates check constraint "ck_doc_firmado_completo"
+PASA | 23b pasar el documento a 'firmado' sin reautenticación | InsufficientPrivilege: firma_sin_reautenticacion: firma la persona con sesión, reautenticada en esta transacción
+PASA | 23c el asistente no firma (aun con la marca de reautenticación) | InsufficientPrivilege: firma_sin_reautenticacion: firma la persona con sesión, reautenticada en esta transacción
+PASA | 23d otra persona no firma a nombre del firmante | InsufficientPrivilege: firma_sin_reautenticacion: firma la persona con sesión, reautenticada en esta transacción
+PASA | 24 al firmar el documento, el borrador incorporado pasa solo a 'oficial' | ok [('oficial', True)]
+PASA | 25 un borrador oficial es inmutable (descartar) | CheckViolation: borrador_inmutable: el borrador 1 está oficial
+PASA | 26 un borrador no se borra | CheckViolation: borrador_inmutable: un borrador no se borra (se descarta con motivo)
+PASA | 27 una revisión de borrador no se modifica | CheckViolation: revision_inmutable: una revisión de borrador no se modifica ni se borra
+PASA | 28 segundo borrador | ok 6
+PASA | 29 incorporar el segundo borrador | ok
+PASA | 30 el pendiente cambia de contenido después de incorporar | ok 1
+PASA | 31 se firma el documento con otra huella: el borrador NO pasa a oficial | ok [('incorporado', False)]
+PASA | 32 registro normativo: sin persona en el contexto no se escribe | InsufficientPrivilege: solo_personas: normas_articulos solo lo cambia una persona con sesión (no una cuenta de servicio ni el asistente)
+PASA | 33 registro normativo: una cuenta de servicio no escribe | InsufficientPrivilege: solo_personas: normas_articulos solo lo cambia una persona con sesión (no una cuenta de servicio ni el asistente)
+PASA | 33b registro normativo: el asistente no escribe (P-44) | InsufficientPrivilege: solo_personas: normas_articulos solo lo cambia una persona con sesión (no una cuenta de servicio ni el asistente)
+PASA | 34 registro normativo: la persona agrega una versión del art. 61 | ok 21
+PASA | 35 registro normativo: UPDATE rechazado | CheckViolation: registro_normativo_inmutable: normas no se modifica ni se borra; agregue una versión nueva
+PASA | 36 registro normativo: DELETE rechazado | CheckViolation: registro_normativo_inmutable: normas_versiones no se modifica ni se borra; agregue una versión nueva
+PASA | 37 P-44: las reglas del art. 61 quedan 'por revisar' (no cambian) | ok [('P_MIN_DIN_HASTA_12500', 'articulo_cambio'), ('P_MIN_DIN_MAS_12500', 'articulo_cambio')]
+PASA | 37b una persona cambia la regla P_MAX_EST (versión+1): queda 'regla_cambio' | ok ('regla_cambio',)
+PASA | 37c borrador de actualización normativa | ok (1, 7)
+PASA | 37d aprobar la actualización normativa sin reautenticación | InsufficientPrivilege: borrador_sin_reautenticacion: aprobar exige reautenticación
+PASA | 37e aprobada con reautenticación: todas las reglas de la norma quedan 'norma_no_vigente' | ok [('norma_no_vigente', 25)]
+PASA | 38 una cuenta de servicio no cambia auditoria_reglas | InsufficientPrivilege: solo_personas: auditoria_reglas solo lo cambia una persona con sesión (no una cuenta de servicio ni el asistente)
+PASA | 39 sin persona en el contexto tampoco | InsufficientPrivilege: solo_personas: auditoria_reglas solo lo cambia una persona con sesión (no una cuenta de servicio ni el asistente)
+PASA | 40 borrador de orden desde una alerta | ok 8
+PASA | 41 registrar la orden sin reautenticación | InsufficientPrivilege: orden_registro: la registra la persona con sesión, reautenticada, en estado registrada
+PASA | 42 una orden no nace 'ejecutado' (la rechaza el disparador antes que el CHECK) | InsufficientPrivilege: orden_registro: la registra la persona con sesión, reautenticada, en estado registrada
+PASA | 43 una cuenta de servicio no registra órdenes | InsufficientPrivilege: orden_registro: la registra la persona con sesión, reautenticada, en estado registrada
+PASA | 43b el asistente no registra órdenes (R-AUT-04) | InsufficientPrivilege: orden_registro: la registra la persona con sesión, reautenticada, en estado registrada
+PASA | 44 la persona reautenticada registra la orden (estado 'registrada') y aprueba el borrador | ok (5, 'registrada')
+PASA | 45 lo registrado de una orden no cambia | CheckViolation: orden_inmutable: lo registrado de una orden no cambia
+PASA | 46 registrada → completada directo no es válido | CheckViolation: orden_transicion: de registrada a completada no es válido
+PASA | 47 cancelar sin motivo | CheckViolation: new row for relation "ordenes" violates check constraint "ck_ordenes_cancelada"
+PASA | 48 la orden no se borra | CheckViolation: orden_inmutable: una orden registrada no se borra (se cancela con motivo)
+PASA | 49 cerrar una alerta sin motivo | CheckViolation: new row for relation "alertas" violates check constraint "ck_alertas_cierre"
+PASA | 50 una cuenta de servicio no cierra alertas | InsufficientPrivilege: alerta_cierre: la cierra la persona con sesión (cerrada_por = app.usuario_id)
+PASA | 50b el asistente no cierra alertas (R-AUT-01, A3) | InsufficientPrivilege: alerta_cierre: la cierra la persona con sesión (cerrada_por = app.usuario_id)
+PASA | 51 la persona cierra la alerta con motivo | ok 1
+PASA | 52 una alerta cerrada no cambia | CheckViolation: alerta_cerrada: la alerta 1 ya se cerró (descartada); no cambia
+PASA | 53 la desactivación automática del simulador no toca alertas cerradas | ok 0
+PASA | 54 TRUNCATE reglas_articulos como dueño del esquema | CheckViolation: registro_normativo_inmutable: reglas_articulos no se modifica ni se borra; agregue una versión nueva
+PASA | 54 TRUNCATE borradores_agente_revisiones como dueño del esquema | CheckViolation: revision_inmutable: una revisión de borrador no se modifica ni se borra
+PASA | 54 TRUNCATE normas CASCADE como dueño del esquema | CheckViolation: registro_normativo_inmutable: normas no se modifica ni se borra; agregue una versión nueva
+PASA | 54 TRUNCATE borradores_agente CASCADE como dueño del esquema | CheckViolation: borrador_inmutable: un borrador no se borra (se descarta con motivo)
+PASA | 54 TRUNCATE ordenes CASCADE como dueño del esquema | CheckViolation: orden_inmutable: una orden registrada no se borra (se cancela con motivo)
+PASA | 55 tras aq_otorgar_rls(): aquality_rls sin DELETE/TRUNCATE en las 7 tablas y sin UPDATE salvo borradores_agente y ordenes | concedidos=['borradores_agente:INSERT', 'borradores_agente:SELECT', 'borradores_agente:UPDATE', 'borradores_agente_revisiones:INSERT', 'borradores_agente_revisiones:SELECT', 'normas:INSERT', 'normas:SELECT', 'normas_articulos:INSERT', 'normas_articulos:SELECT', 'normas_versiones:INSERT', 'normas_versiones:SELECT', 'ordenes:INSERT', 'ordenes:SELECT', 'ordenes:UPDATE', 'reglas_articulos:INSERT', 'reglas_articulos:SELECT']
+
+Total: 71 casos, 71 pasan, 0 fallan

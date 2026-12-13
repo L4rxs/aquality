@@ -1,0 +1,14 @@
+--- a/src/api/services/firma.py	2026-12-13 00:39:51.017221455 +0000
++++ b/src/api/services/firma.py	2026-12-13 00:39:51.018643318 +0000
+@@ -305,6 +305,11 @@
+             cli.expire(clave, VENTANA_FALLOS_S)
+         raise ErrorDeDominio(403, "Contraseña incorrecta: no se registró la firma")
+     cli.delete(clave)
++    # E5: marca de reautenticación local a la transacción; la leen los disparadores de firma, borradores y órdenes
++    db.execute(
++        text("SELECT set_config('app.reautenticacion', :v, true)"),
++        {"v": f"{usuario_id}:{datetime.now(UTC).isoformat()}"},
++    )
+ 
+ 
+ def _render(doc: dict[str, Any], ruta: str, firma: dict[str, Any] | None, aval: dict[str, Any]) -> None:
