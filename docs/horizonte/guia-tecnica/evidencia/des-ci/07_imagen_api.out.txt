@@ -1,0 +1,33 @@
+# Fecha: 2026-12-12T22:24:37Z
+# Comando: docker build -f Dockerfile.spike --target api -t spk-des/aquality-api:f9e802d .   (en una copia: git -C /home/claude/aquality archive HEAD | tar -x)
+# Dockerfile.spike = Dockerfile.prod con 2 cambios SOLO en la etapa deps (diff abajo): imagen python:3.14-trixie (trae gcc; apt bloqueado aquí) y la CA del proxy del entorno para pip. La etapa final 'api' es idéntica.
+# Docker 29.10.1, almacén containerd; tiempo de construcción: 1m35.299s
+
+== diff Dockerfile.prod Dockerfile.spike
+26c26
+< FROM ${PYTHON_IMAGE} AS deps
+---
+> FROM python:3.14-trixie AS deps
+31,33c31,34
+< RUN apt-get update \
+<     && apt-get install -y --no-install-recommends gcc g++ \
+<     && rm -rf /var/lib/apt/lists/*
+---
+> # SPIKE: la imagen completa trae gcc/g++ (apt bloqueado en este entorno)
+> # SPIKE: CA del proxy del entorno solo en la etapa de construcción (no llega a la imagen final)
+> COPY spike-ca.crt /tmp/spike-ca.crt
+> ENV PIP_CERT=/tmp/spike-ca.crt
+
+== docker image inspect .Size (bytes)
+985920950
+== docker save | gzip -1 (bytes, segundos)
+234183873
+segundos: 8
+== docker save sin comprimir (bytes)
+235658752
+== la imagen final no lleva la CA ni PIP_CERT del spike
+sin /tmp/spike-ca.crt
+0
+== arranque mínimo sin red: importar la app (sin base de datos)
+{"event": "setup plugin alembic.ext.checkconstraint_byname"}
+import api.main OK; wntr 1.5.0

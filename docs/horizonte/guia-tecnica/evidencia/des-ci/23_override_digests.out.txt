@@ -1,0 +1,67 @@
+# Fecha: 2026-12-13T00:44:10Z
+# Comando: scripts/23_override_digests.sh   (Docker Compose 5.8.1; docker-compose.prod.yml de f9e802d; secretos de spike = cambiar-en-instalacion)
+
+# Generado por el empaquetado (G-DES-04). Fija por digest las imágenes propias.
+services:
+  api:
+    image: aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b
+    pull_policy: never
+  beat:
+    image: aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b
+    pull_policy: never
+  flower:
+    image: aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b
+    pull_policy: never
+  frontend-hub:
+    image: aquality/frontend:10.0.0@sha256:9cc5d296fb16bd760232cfadf310c102ea15f96b2b567a785a99917aa13d77db
+    pull_policy: never
+  init:
+    image: aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b
+    pull_policy: never
+  worker-auditoria:
+    image: aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b
+    pull_policy: never
+  worker-general:
+    image: aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b
+    pull_policy: never
+  worker-sim:
+    image: aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b
+    pull_policy: never
+  worker-sim-interactivo:
+    image: aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b
+    pull_policy: never
+== docker compose -f docker-compose.prod.yml -f docker-compose.paquete.yml --profile monitoreo config
+almacen                  chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466  pull_policy=(por defecto)
+api                      aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b  pull_policy=never
+beat                     aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b  pull_policy=never
+caddy                    caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0  pull_policy=(por defecto)
+flower                   aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b  pull_policy=never
+frontend-hub             aquality/frontend:10.0.0@sha256:9cc5d296fb16bd760232cfadf310c102ea15f96b2b567a785a99917aa13d77d  pull_policy=never
+grafana                  grafana/grafana:12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7  pull_policy=(por defecto)
+init                     aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b  pull_policy=never
+martin                   ghcr.io/maplibre/martin:1.16.1@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090b  pull_policy=(por defecto)
+postgres                 postgis/postgis:18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4  pull_policy=(por defecto)
+redis                    valkey/valkey:9.0.8-alpine@sha256:139d21c97b1a956e42e29b1e4ede4752a6ff52d1a0db9ef0ff4954a570f23  pull_policy=(por defecto)
+uptime-kuma              louislam/uptime-kuma:2.5.13@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb  pull_policy=(por defecto)
+worker-auditoria         aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b  pull_policy=never
+worker-general           aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b  pull_policy=never
+worker-sim               aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b  pull_policy=never
+worker-sim-interactivo   aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b  pull_policy=never
+servicios sin digest: ninguno
+== COMPOSE_FILE con ':' (como lo aceptan respaldo.sh y restore.sh, GUIA_BACKUP_RESTORE §4)
+config OK con COMPOSE_FILE
+
+# 23b — fecha: 2026-12-13T00:44:27Z; anfitrión Docker 29.10.1, Compose 5.8.1
+# compose.yml de la prueba (el Dockerfile del contexto es 'FROM scratch / RUN false': si se construyera, fallaría):
+#   name: spkdes23
+#   services:
+#     api:
+#       image: aquality/api:10.0.0@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b
+#       pull_policy: never
+#       build:
+#         context: .
+#       command: ["python", "-c", "print('sin construir: usa la imagen cargada')"]
+== 23b) servicio con build: (Dockerfile que fallaría) + image etiqueta@digest + pull_policy: never
+api-1  | sin construir: usa la imagen cargada
+api-1 exited with code 0
+exit=0

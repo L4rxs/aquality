@@ -1,0 +1,29 @@
+# Fecha: 2026-12-12T22:27:30Z
+# actionlint 1.7.12 (release oficial rhysd/actionlint v1.7.12, SHA-256 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 verificado contra actionlint_1.7.12_checksums.txt; licencia MIT)
+# shellcheck 0.11.0 (PyPI shellcheck-py==0.11.0.1), en PATH para que actionlint revise los run:
+# Archivos: repo/.github/workflows/ci.yml (f9e802d) y ci-propuesto/.github/workflows/ci.yml (G-CI; diff en la guía)
+
+== 1) ci.yml actual, con shellcheck
+repo/.github/workflows/ci.yml:373:9: shellcheck reported issue in this script: SC2034:warning:8:1: i appears unused. Verify use (or export if used externally) [shellcheck]
+repo/.github/workflows/ci.yml:386:9: shellcheck reported issue in this script: SC2034:warning:4:1: i appears unused. Verify use (or export if used externally) [shellcheck]
+repo/.github/workflows/ci.yml:520:9: shellcheck reported issue in this script: SC2012:info:15:10: Use find instead of ls to better handle non-alphanumeric filenames [shellcheck]
+exit=1
+
+== 2) ci.yml propuesto, con shellcheck
+ci-propuesto/.github/workflows/ci.yml:404:9: shellcheck reported issue in this script: SC2034:warning:8:1: i appears unused. Verify use (or export if used externally) [shellcheck]
+ci-propuesto/.github/workflows/ci.yml:417:9: shellcheck reported issue in this script: SC2034:warning:4:1: i appears unused. Verify use (or export if used externally) [shellcheck]
+ci-propuesto/.github/workflows/ci.yml:554:9: shellcheck reported issue in this script: SC2012:info:15:10: Use find instead of ls to better handle non-alphanumeric filenames [shellcheck]
+exit=1
+
+== 3) sin shellcheck (sintaxis, expresiones, contextos, entradas de acciones, needs)
+actual exit=0
+propuesto exit=0
+
+Conclusión: los 3 avisos de shellcheck (SC2034 ×2, SC2012) existen ya en el actual; el diff no agrega ninguno.
+
+== 4) prueba negativa: un contexto mal escrito en el if: de los trabajos pesados
+exit=1
+../../../../tmp/ci-malo.yml:61:48: property "evento" is not defined
+../../../../tmp/ci-malo.yml:311:48: property "evento" is not defined
+../../../../tmp/ci-malo.yml:466:48: property "evento" is not defined
+../../../../tmp/ci-malo.yml:592:48: property "evento" is not defined

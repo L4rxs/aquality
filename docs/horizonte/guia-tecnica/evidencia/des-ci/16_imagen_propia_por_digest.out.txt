@@ -1,0 +1,30 @@
+# Fecha: 2026-12-13T00:37:32Z
+# Comando: scripts/16_imagen_propia_por_digest.sh paquete-propio
+# Docker anfitrión 29.10.1, almacén containerd; daemon sin red docker:29-dind@sha256:4dda1d83098d4c558ba4699e172b396c85b8c1f93e2f7bd8ad58ab266d902b34
+# Imagen: spk-des/aquality-api:f9e802d del spike 07 (Dockerfile.prod etapa api; ver 07_imagen_api.out.txt)
+
+== imagen local aquality/api:spike  id=sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b
+== RepoDigests (en el almacén containerd una imagen local también los tiene, sin haberse subido): ["aquality/api@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b","spk-des/aquality-api@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b"]
+4663337a02a1819c7fb269d718843791321f64beab9ea7f285c931bc9776d2d4  imagenes/api.tar.gz
+e119621d3928ec7077f8fdba21bfb5af38c3df5b2e52093c1e6cbf629dd32c11  imagenes.lst
+== red spk-des-sinred: internal=true
+== daemon interno 29.10.2; store [[driver-type io.containerd.snapshotter.v1]]
+wget: bad address 'registry-1.docker.io'
+EGRESO: no (correcto)
+imagenes/api.tar.gz: OK
+imagenes.lst: OK
+Loaded image: aquality/api:spike
+id cargado igual: sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa48b
+== docker run --pull=never por etiqueta@digest
+Python 3.14.11
+== compose con image: etiqueta@digest y pull_policy: never
+config OK
+api-1  | compose OK 3.14.11
+api-1 exited with code 0
+== prueba negativa: digest alterado (último dígito cambiado)
+docker: Error response from daemon: No such image: aquality/api:spike@sha256:7f3d46a4e4f0fc18259d294982b1ad57a007a7be31106c4a1c12e2d038daa480
+
+
+real	0m36.168s
+user	0m6.889s
+sys	0m1.138s

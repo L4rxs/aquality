@@ -1,0 +1,22 @@
+# 12_tamanos_resto — fecha: 2026-12-12T22:32:43Z; Docker 29.10.1 (almacén containerd), plataforma linux/amd64
+# Imágenes de terceros de docker-compose.prod.yml no medidas en 01: pull por digest, .Size y docker save | gzip -1 | wc -c
+
+$ docker pull chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
+pull OK
+Size: 1118416593
+save|gzip -1 bytes: 296346823
+
+$ docker pull ghcr.io/maplibre/martin:1.16.1@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca
+pull FALLÓ: failed to copy: httpReadSeeker: failed open: failed to do request: Get "https://pkg-containers.githubusercontent.com/<url-firmada-redactada>": dial tcp: lookup pkg-containers.githubusercontent.com on 203.0.113.53:53: no such host
+
+$ docker pull grafana/grafana:12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7
+pull OK
+Size: 1185347953
+save|gzip -1 bytes: 296579331
+
+$ docker pull louislam/uptime-kuma:2.5.13@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e
+pull OK
+Size: 2537276010
+save|gzip -1 bytes: 613603838
+
+# martin 1.16.1 (ghcr.io): [NO VERIFICADO] — el anfitrión de blobs de ghcr no resuelve desde este entorno.

@@ -1,0 +1,61 @@
+# Fecha: 2026-12-12T22:18:37Z
+# Comando: git ls-remote https://github.com/<repo> refs/tags/<tag> refs/tags/<tag>^{}  (etiquetas ligeras: el SHA es el del commit)
+#          y curl https://raw.githubusercontent.com/<repo>/<sha>/action.yml (entradas y runtime)
+# (gh api a esos repositorios respondió 403 en este entorno; se usó git ls-remote, que lee las etiquetas del propio GitHub)
+
+== actions/checkout v7.0.1 → 3d3c42e5aac5ba805825da76410c181273ba90b1  (esperado 3d3c42e5aac5ba805825da76410c181273ba90b1)
+   runs.using: node24
+   entradas: allow-unsafe-pr-checkout, clean, fetch-depth, fetch-tags, filter, github-server-url, lfs, path, persist-credentials, ref, repository, set-safe-directory, show-progress, sparse-checkout, sparse-checkout-cone-mode, ssh-key, ssh-known-hosts, ssh-strict, ssh-user, submodules, token
+== actions/setup-python v7.1.0 → 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  (esperado 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0)
+   runs.using: node24
+   entradas: allow-prereleases, architecture, cache, cache-dependency-path, check-latest, freethreaded, mirror, mirror-token, pip-version, python-version, python-version-file, token, update-environment
+== actions/setup-node v7.2.0 → 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  (esperado 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce)
+   runs.using: node24
+   entradas: allow-alpha, architecture, cache, cache-dependency-path, check-latest, mirror, mirror-token, node-version, node-version-file, package-manager-cache, registry-url, scope, token
+== actions/cache v6.1.0 → 55cc8345863c7cc4c66a329aec7e433d2d1c52a9  (esperado 55cc8345863c7cc4c66a329aec7e433d2d1c52a9)
+   runs.using: node24
+   entradas: enableCrossOsArchive, fail-on-cache-miss, key, lookup-only, path, restore-keys, save-always, upload-chunk-size
+== actions/upload-artifact v7.0.2 → cf430e030ddbb5b0abf93d22962f4752f3646cd9  (esperado cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+   runs.using: node24
+   entradas: archive, compression-level, if-no-files-found, include-hidden-files, name, overwrite, path, retention-days
+== docker/setup-buildx-action v4.4.1 → f87e5991a6d7451dcb8d9637bfbc97413f497069  (esperado f87e5991a6d7451dcb8d9637bfbc97413f497069)
+   runs.using: node24
+   entradas: append, buildkitd-config, buildkitd-config-inline, buildkitd-flags, cache-binary, cleanup, driver, driver-opts, endpoint, keep-state, name, platforms, use, version
+== docker/build-push-action v7.4.0 → c3c9e263c25d99ce0380d002d59b67737d91b0dc  (esperado c3c9e263c25d99ce0380d002d59b67737d91b0dc)
+   runs.using: node24
+   entradas: add-hosts, allow, annotations, attests, build-args, build-contexts, builder, cache-from, cache-to, call, cgroup-parent, context, file, github-token, labels, load, network, no-cache, no-cache-filters, outputs, platforms, provenance, pull, push, sbom, secret-envs, secret-files, secrets, shm-size, ssh, tags, target, ulimit
+== astral-sh/setup-uv v10.4.2 → 36300bab3f61b84e19f32b6bd26b7897f3c7e951  (esperado 36300bab3f61b84e19f32b6bd26b7897f3c7e951)
+   runs.using: node24
+   entradas: activate-environment, add-problem-matchers, cache-dependency-glob, cache-local-path, cache-python, cache-suffix, checksum, download-from-astral-mirror, enable-cache, github-token, ignore-empty-workdir, ignore-nothing-to-cache, manifest-file, no-project, prune-cache, python-arch, python-version, quiet, require-checksums, resolution-strategy, restore-cache, save-cache, tool-bin-dir, tool-dir, venv-path, version, version-file, working-directory
+
+== Mismas versiones MAYORES que usa hoy ci.yml (diff mínimo), última etiqueta de cada mayor:
+== actions/checkout v4.3.1 → commit 34e114876b0b11c390a56381ad16ebd13914f8d5
+   runs.using: node20
+   entradas: clean, fetch-depth, fetch-tags, filter, github-server-url, lfs, path, persist-credentials, ref, repository, set-safe-directory, show-progress, sparse-checkout, sparse-checkout-cone-mode, ssh-key, ssh-known-hosts, ssh-strict, ssh-user, submodules, token
+== actions/setup-python v5.6.0 → commit a26af69be951a213d495a4c3e4e4022e16d87065
+   runs.using: node20
+   entradas: allow-prereleases, architecture, cache, cache-dependency-path, check-latest, freethreaded, python-version, python-version-file, token, update-environment
+== actions/setup-node v4.4.0 → commit 49933ea5288caeca8642d1e84afbd3f7d6820020
+   runs.using: node20
+   entradas: always-auth, architecture, cache, cache-dependency-path, check-latest, mirror, mirror-token, node-version, node-version-file, registry-url, scope, token
+== actions/cache v4.3.0 → commit 0057852bfaa89a56745cba8c7296529d2fc39830
+   runs.using: node20
+   entradas: enableCrossOsArchive, fail-on-cache-miss, key, lookup-only, path, restore-keys, save-always, upload-chunk-size
+== actions/upload-artifact v4.6.2 → commit ea165f8d65b6e75b540449e92b4886f43607fa02
+   runs.using: node20
+   entradas: compression-level, if-no-files-found, include-hidden-files, name, overwrite, path, retention-days
+== codecov/codecov-action v4.6.0 → commit b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238
+   runs.using: node20
+   entradas: codecov_yml_path, commit_parent, directory, disable_file_fixes, disable_safe_directory, disable_search, dry_run, env_vars, exclude, fail_ci_if_error, file, files, flags, git_service, handle_no_reports_found, job_code, name, network_filter, network_prefix, os, override_branch, override_build, override_build_url, override_commit, override_pr, plugin, plugins, report_code, root_dir, slug, token, url,
+== github/codeql-action v3.39.6 → commit bd1677e6543e453c6fa94c1e3b3227af5a7d69d6
+   runs.using: node20
+   entradas: category, checkout_path, matrix, ref, sarif_file, sha, token, wait-for-processing
+== aquasecurity/trivy-action v0.36.0 → commit ed142fd0673e97e23eac54620cfb913e5ce36c25
+curl: (22) The requested URL returned error: 404
+Traceback (most recent call last):
+  File "<string>", line 3, in <module>
+    d=yaml.safe_load(sys.stdin); print("   runs.using:", d.get("runs",{}).get("using")); print("   entradas:", ", ".join(sorted((d.get("inputs") or {}).keys()))[:400])
+                                                         ^^^^^
+AttributeError: 'NoneType' object has no attribute 'get'
+   (action.yaml) runs.using: composite
+   entradas: cache, cache-dir, docker-host, exit-code, format, github-pat, hide-progress, ignore-policy, ignore-unfixed, image-ref, input, limit-severities-for-sarif, list-all-pkgs, output, scan-ref, scan-type, scanners, severity, skip-dirs, skip-files, skip-setup-trivy, template, tf-vars, timeout, token-setup-trivy, trivy-config, trivyignores, version, vuln-type

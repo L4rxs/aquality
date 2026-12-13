@@ -1,0 +1,4 @@
+# Banco de evaluación de IA (EVA): solo para el trabajo de CI y la corrida local del banco.
+# Nunca en las imágenes. No cabe en requirements-api.lock (G-VER-14): bloqueo propio.
+inspect-ai==0.3.297
+openai==3.68.0

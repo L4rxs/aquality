@@ -1,0 +1,14 @@
+# Fecha: 2026-12-13T00:41:12Z
+# Comando: scripts/20_acciones_node24.sh   (actionlint 1.7.12; Python 3.13.18 con PyYAML del sistema; action.yml leídos de raw.githubusercontent.com en cada SHA)
+
+== líneas cambiadas: 17
+actions/cache@55cc8345863c runs.using=node24 entradas usadas=['key', 'path'] faltan=ninguna
+actions/checkout@3d3c42e5aac5 runs.using=node24 entradas usadas=['fetch-depth'] faltan=ninguna
+actions/setup-node@8fccf151e3ba runs.using=node24 entradas usadas=['cache', 'cache-dependency-path', 'node-version'] faltan=ninguna
+actions/setup-python@6d4fd22b2046 runs.using=node24 entradas usadas=['cache', 'cache-dependency-path', 'python-version'] faltan=ninguna
+actions/upload-artifact@cf430e030ddb runs.using=node24 entradas usadas=['name', 'path', 'retention-days'] faltan=ninguna
+== actionlint -shellcheck= (variante node24)
+exit=0
+
+# [DOC: https://raw.githubusercontent.com/nodejs/Release/main/schedule.json , rama main @ 6065a837c0c151577f449c666fec019069ffba77, consultado 2026-12-13]
+# v20: end 2026-04-30 · v24: end 2028-04-30 (los mayores v4/v5 de 04 usan runs.using node20)

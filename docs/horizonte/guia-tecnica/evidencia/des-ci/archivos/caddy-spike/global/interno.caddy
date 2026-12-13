@@ -1,0 +1,4 @@
+# Servidor del operador sin Internet: todos los certificados de la CA interna de Caddy,
+# sin ACME, y sin intentar instalar la raíz en el almacén de confianza del contenedor.
+local_certs
+skip_install_trust

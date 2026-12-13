@@ -1,0 +1,2 @@
+# Certificado y clave entregados por el operador (su CA corporativa)
+tls /etc/caddy/certs/servidor.crt /etc/caddy/certs/servidor.key

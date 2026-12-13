@@ -1,0 +1,32 @@
+# Fecha: 2026-12-13T00:45:39Z
+# Comando: scripts/24_gitleaks_paquete.sh herramientas/gitleaks gitleaks-modelos/gitleaks.toml escaneo/control.tar.gz spk-des/control:1 spk-des/aquality-api:f9e802d spk-des/aquality-frontend:f9e802d
+# gitleaks 8.30.1; spk-des/control:1 = caddy 2.11.9 + /etc/aquality/config.txt con un identificador FICTICIO (versión 99); api y frontend de Aquality construidos en 07 y 11 (f9e802d)
+
+== Parte 1: docker save | gzip del control, --max-archive-depth 8
+   exit=0 · scanned ~12514 bytes (12.51 KB)
+   hallazgos: 0
+== Parte 2: sistema de archivos exportado
+-- spk-des/control:1 (árbol exportado: 65M)
+   (a) todo el árbol
+   exit=1 · scanned ~588429 bytes (588.43 KB)
+   hallazgos: 1
+       1  identificador-modelo-ia    /tmp/tmp.47ZySboZR3/etc/aquality/config.txt
+   (b) solo /etc/aquality
+   exit=1 · scanned ~24 bytes (24 bytes)
+   hallazgos: 1
+       1  identificador-modelo-ia    /tmp/tmp.47ZySboZR3/etc/aquality/config.txt
+-- spk-des/aquality-api:f9e802d (árbol exportado: 686M)
+   (a) todo el árbol
+   exit=0 · scanned ~16370580 bytes (16.37 MB)
+   hallazgos: 0
+   (b) solo /app
+   exit=0 · scanned ~2303256 bytes (2.30 MB)
+   hallazgos: 0
+-- spk-des/aquality-frontend:f9e802d (árbol exportado: 242M)
+   (a) todo el árbol
+   exit=1 · scanned ~12954734 bytes (12.95 MB)
+   hallazgos: 1
+       1  generic-api-key            /tmp/tmp.j9preLWifn/usr/local/include
+   (b) solo /app
+   exit=0 · scanned ~436397 bytes (436.40 KB)
+   hallazgos: 0

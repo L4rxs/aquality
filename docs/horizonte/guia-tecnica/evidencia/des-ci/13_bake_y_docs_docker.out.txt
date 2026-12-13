@@ -1,0 +1,68 @@
+# 13_bake_y_docs_docker — fecha: 2026-12-12T22:34:36Z
+# github.com/docker/buildx v0.39.1 334b63fe2bb0f0e89a8fd067704a0d113f57ec25; Docker 29.10.1
+# Copia de f9e802d; variables obligatorias con el valor de spike 'cambiar-en-instalacion'
+
+## Requeridas por docker-compose.prod.yml (${VAR:?…})
+GRAFANA_ADMIN_PASSWORD
+POSTGRES_PASSWORD
+SECRET_KEY
+
+## $ docker buildx bake -f docker-compose.prod.yml --print  (resumen de targets)
+default: ['api', 'beat', 'flower', 'frontend-hub', 'init', 'worker-auditoria', 'worker-general', 'worker-ml', 'worker-sim', 'worker-sim-interactivo']
+api                      context=. dockerfile=Dockerfile.prod target=api tags=['aquality/api:10.0.0']
+beat                     context=. dockerfile=Dockerfile.prod target=api tags=['aquality/api:10.0.0']
+flower                   context=. dockerfile=Dockerfile.prod target=api tags=['aquality/api:10.0.0']
+frontend-hub             context=frontend/aquality-web dockerfile=Dockerfile target=None tags=['aquality/frontend:10.0.0']
+init                     context=. dockerfile=Dockerfile.prod target=api tags=['aquality/api:10.0.0']
+worker-auditoria         context=. dockerfile=Dockerfile.prod target=api tags=['aquality/api:10.0.0']
+worker-general           context=. dockerfile=Dockerfile.prod target=api tags=['aquality/api:10.0.0']
+worker-ml                context=. dockerfile=Dockerfile.prod target=worker-ml tags=['aquality/worker-ml:10.0.0']
+worker-sim               context=. dockerfile=Dockerfile.prod target=api tags=['aquality/api:10.0.0']
+worker-sim-interactivo   context=. dockerfile=Dockerfile.prod target=api tags=['aquality/api:10.0.0']
+# Observación: 8 targets construyen la misma etapa 'api' con la misma etiqueta aquality/api:10.0.0.
+
+## $ docker save --help | grep platform
+      --platform strings   Save only the given platform(s). Formatted as
+                           a comma-separated list of
+
+## [DOC] docker/docs @ 79433868d4795f4a5a72c5d036f22ef3f191e856 (docs.docker.com no probado; fuente en GitHub)
+### content/manuals/build/cache/backends/gha.md
+The GitHub Actions cache utilizes the
+[GitHub-provided Action's cache](https://github.com/actions/cache) or other
+cache services supporting the GitHub Actions cache protocol. This is the
+recommended cache to use inside your GitHub Actions workflows, as long as your
+use case falls within the
+[size and usage limits set by GitHub](https://docs.github.com/en/actions/using-workflows/caching-dependencies-to-speed-up-workflows#usage-limits-and-eviction-policy).
+```console
+$ docker buildx build --push -t <registry>/<image> \
+  --cache-to type=gha[,parameters...] \
+  --cache-from type=gha[,parameters...] .
+```
+| `url`          | `cache-to`,`cache-from` | String      | `$ACTIONS_CACHE_URL` or `$ACTIONS_RESULTS_URL` | Cache server URL, see [authentication][1] and [version][4].           |
+| `url_v2`       | `cache-to`,`cache-from` | String      | `$ACTIONS_RESULTS_URL`                         | Cache v2 server URL, see [authentication][1].                        |
+| `token`        | `cache-to`,`cache-from` | String      | `$ACTIONS_RUNTIME_TOKEN`                       | Access token, see [authentication][1].                               |
+| `scope`        | `cache-to`,`cache-from` | String      | `buildkit`                                     | Which scope cache object belongs to, see [scope][2]                  |
+### content/manuals/build/bake/compose-file.md
+Bake supports the [Compose file format](/reference/compose-file/_index.md)
+to parse a Compose file and translate each service to a [target](reference.md#target).
+
+The compose format has some limitations compared to the HCL format:
+
+- Specifying variables or global scope attributes is not supported
+- `inherits` service field is not supported, but you can use [YAML anchors](/reference/compose-file/fragments.md)
+  to reference other services, as demonstrated in the previous example with `&build-dev`.
+
+### content/manuals/engine/network/packet-filtering-firewalls.md (mismo commit)
+## Docker and ufw
+
+[Uncomplicated Firewall](https://launchpad.net/ufw)
+(ufw) is a frontend that ships with Ubuntu, and it lets you manage firewall
+rules. Docker and ufw use firewall rules in ways that make them incompatible
+with each other.
+
+When you publish a container's ports using Docker, traffic to and from that
+container gets diverted before it goes through the ufw firewall settings.
+Docker routes container traffic in the `nat` table, which means that packets
+are diverted before it reaches the `INPUT` and `OUTPUT` chains that ufw uses.
+Packets are routed before the firewall rules can be applied,
+effectively ignoring your firewall configuration.

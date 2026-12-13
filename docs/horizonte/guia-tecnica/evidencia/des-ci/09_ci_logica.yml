@@ -1,0 +1,95 @@
+name: CI Pipeline
+'on':
+  pull_request:
+    branches:
+    - main
+    - develop
+    types:
+    - opened
+    - synchronize
+    - reopened
+    - ready_for_review
+    - labeled
+  push:
+    branches:
+    - main
+  workflow_dispatch: null
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+jobs:
+  calidad-python:
+    runs-on: ubuntu-latest
+    name: Calidad Python (ruff y mypy)
+    steps:
+    - run: echo "CORRE calidad-python"
+  backend-tests:
+    runs-on: ubuntu-latest
+    name: Backend Tests (Python, ${{ matrix.broker.nombre }})
+    needs:
+    - calidad-python
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci-completo')
+    strategy:
+      fail-fast: false
+      matrix:
+        broker:
+        - nombre: valkey
+          imagen: valkey/valkey:9.0.8-alpine
+        - nombre: redis
+          imagen: redis:7.4.12-alpine
+    steps:
+    - run: echo "CORRE backend-tests"
+  pre-commit:
+    runs-on: ubuntu-latest
+    name: Calidad (pre-commit)
+    steps:
+    - run: echo "CORRE pre-commit"
+  frontend-tests:
+    runs-on: ubuntu-latest
+    name: Frontend Tests (TypeScript/React)
+    steps:
+    - run: echo "CORRE frontend-tests"
+  e2e:
+    runs-on: ubuntu-latest
+    name: E2E (Playwright, axe AA y regresión visual)
+    needs:
+    - calidad-python
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci-completo')
+    steps:
+    - run: echo "CORRE e2e"
+  docker-validation:
+    runs-on: ubuntu-latest
+    name: Producción (imágenes, compose y humo)
+    needs:
+    - calidad-python
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci-completo')
+    steps:
+    - run: echo "CORRE docker-validation"
+  banco-eva:
+    runs-on: ubuntu-latest
+    name: Banco de evaluación de IA (EVA)
+    needs:
+    - calidad-python
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'ci-completo')
+    steps:
+    - run: echo "CORRE banco-eva"
+  security-scan:
+    runs-on: ubuntu-latest
+    name: Security Scanning
+    steps:
+    - run: echo "CORRE security-scan"
+  ci-summary:
+    runs-on: ubuntu-latest
+    name: CI Summary
+    needs:
+    - calidad-python
+    - backend-tests
+    - pre-commit
+    - frontend-tests
+    - e2e
+    - docker-validation
+    - banco-eva
+    - security-scan
+    if: always()
+    steps:
+    - run: echo "CORRE ci-summary"

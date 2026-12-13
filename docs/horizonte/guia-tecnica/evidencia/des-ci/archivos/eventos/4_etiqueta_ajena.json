@@ -1,0 +1,1 @@
+{"action": "labeled", "number": 1, "pull_request": {"number": 1, "draft": false, "labels": [{"name": "documentacion"}], "head": {"ref": "fase/x", "sha": "0000000000000000000000000000000000000000"}, "base": {"ref": "main", "sha": "0000000000000000000000000000000000000000"}}, "label": {"name": "documentacion"}}

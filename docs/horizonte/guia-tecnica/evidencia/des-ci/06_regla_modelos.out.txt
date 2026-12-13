@@ -1,0 +1,23 @@
+# Fecha: 2026-12-12T22:24:06Z
+# Comando: scripts/06_regla_modelos.sh herramientas/gitleaks gitleaks-modelos/gitleaks.toml gitleaks-modelos/prueba repo $PWD/gitleaks-modelos/gitleaksignore-propuesto
+# gitleaks 8.30.1 (tarball oficial, SHA-256 551f6fc8…70eb verificado, el mismo de ci.yml); árbol: git archive de HEAD (f9e802d + roadmap)
+# Configuración probada = .gitleaks.toml del repo + la regla nueva (texto exacto en la guía, G-CI); se imprimen solo archivo/línea, nunca el texto encontrado
+# Revisión manual de los 4 hallazgos de texto del paso 2: PLAN_MAESTRO.md:142 (×2) es la ruta /tmp/<carpeta>-0 de un entorno (falso positivo);
+#   AQUALITY_ROADMAP.md:1091 y :1094 son la familia y su generación dentro de URL/ruta de fuentes R-FUE (no un identificador de despliegue); el .webp es binario.
+
+== 1) archivo sintético
+10:24PM INF scanned ~414 bytes (414 bytes) in 4.4ms
+10:24PM WRN leaks found: 8
+exit=1
+hallazgos: 8
+reglas: ['identificador-modelo-ia']
+líneas: [2, 3, 4, 5, 6, 7, 8, 9]
+== 2) árbol del repositorio (solo la regla nueva cuenta aquí)
+exit=1
+hallazgos de identificador-modelo-ia: 4
+    2  repo/docs/proximos-pasos/PLAN_MAESTRO.md
+    2  repo/docs/horizonte/AQUALITY_ROADMAP.md
+hallazgos de otras reglas (por defecto + .gitleaksignore no aplicado en dir sin --gitleaks-ignore-path): 2
+== 3) mismo árbol, como en CI (gitleaks dir . desde la raíz) con la regla ajustada y la línea base propuesta
+exit=0 (0 = sin hallazgos)
+hallazgos: 0 []

@@ -1,0 +1,45 @@
+# 11_imagen_frontend — fecha: 2026-12-12T22:32:26Z
+# Docker 29.10.1; base node:24.23.0-alpine; next 16.2.6 (package.json:30)
+# Contexto: git archive de f9e802d (frontend/aquality-web) + Dockerfile.spike = Dockerfile del repo con la CA del proxy del entorno solo en la etapa builder.
+
+## Intento 1 (red de construcción por defecto): falla en 'npm run build'
+$ docker build -f Dockerfile.spike -t spk-des/aquality-frontend:f9e802d .
+Error while requesting resource
+There was an issue establishing a connection while requesting https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@200..800&display=swap
+Error while requesting resource
+There was an issue establishing a connection while requesting https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@200..800&display=swap
+> Build error occurred
+Failed to fetch `Atkinson Hyperlegible Mono` from Google Fonts.
+Failed to fetch `Atkinson Hyperlegible Next` from Google Fonts.
+#12 ERROR: process "/bin/sh -c npm run build" did not complete successfully: exit code: 1
+# Causa: src/app/layout.tsx:3 importa next/font/google; next/font descarga las fuentes de fonts.googleapis.com DURANTE la construcción.
+
+## Intento 2: misma construcción con salida a Internet por el proxy (NODE_USE_ENV_PROXY=1, --network host)
+$ docker build --network host --build-arg HTTPS_PROXY=… -f Dockerfile.spike -t spk-des/aquality-frontend:f9e802d .
+real	0m46.893s
+user	0m0.176s
+$ docker image inspect spk-des/aquality-frontend:f9e802d --format '{{.Id}} {{.Size}}'
+sha256:9cc5d296fb16bd760232cfadf310c102ea15f96b2b567a785a99917aa13d77db 337142020
+$ docker save spk-des/aquality-frontend:f9e802d | gzip -1 | wc -c
+84817274
+
+## En ejecución con --network none: las fuentes quedan autoalojadas
+$ wget -qO- http://127.0.0.1:3002/ | grep -o 'fonts.g…|cartocdn…|/_next/static/media/*.woff2' | sort | uniq -c
+      2 /_next/static/media/50a63ac321745c44.p.0nfbuvh12bb63.woff2
+      2 /_next/static/media/847c6af3f14ca2aa.p.0robg4pd0_tz5.woff2
+$ env | grep -c NODE_EXTRA_CA_CERTS   (imagen final)
+0
+
+## Hosts externos en el paquete JS servido al navegador
+$ grep -rho 'https://<host>' /app/.next/static | sort | uniq -c
+     32 https://nextjs.org
+      3 https://github.com
+      2 https://maplibre.org
+      1 https://www.openstreetmap.org
+      1 https://www.esri.com
+      1 https://server.arcgisonline.com
+      1 https://radix-ui.com
+      1 https://carto.com
+      1 https://basemaps.cartocdn.com
+      1 https://base-ui.com
+# basemaps.cartocdn.com y server.arcgisonline.com vienen de src/lib/maplibre/estiloBase.ts:16 y :23 (mapa base por Internet).

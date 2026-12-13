@@ -1,0 +1,26 @@
+# Fecha: 2026-12-12T22:13:18Z
+# Comando: scripts/01_empaquetar.sh paquete
+# Docker: servidor 29.10.1, cliente 29.10.1, almacén de imágenes containerd; gzip gzip 1.12
+
+== caddy: caddy:2.11.9-alpine  id=sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+   guardada en 1 s; tamaño 24M
+== valkey: valkey/valkey:9.0.8-alpine  id=sha256:139d21c97b1a956e42e29b1e4ede4752a6ff52d1a0db9ef0ff4954a570f23976
+   guardada en 1 s; tamaño 20M
+== postgis: postgis/postgis:18-3.6  id=sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4
+   guardada en 7 s; tamaño 227M
+== SHA256SUMS
+543c9b55dd7f2442e8600872ecf3b3dc5fdf0101d0f220f0bf289986198bf27a  imagenes/caddy.tar.gz
+645ab2217bfa8a626b34adac78ed48ecf8d013aceb2d81a58e435f1a549fdbe4  imagenes/postgis.tar.gz
+51d619483bbe675463996d1a1c8e9c77b5e73e664da5de67942ca00ad85b9694  imagenes/valkey.tar.gz
+3b3c17f55fe3bf11758bee03a5d0974df537b43c648eec7f5edfbf845dd764ed  imagenes.lst
+== verificación
+imagenes/caddy.tar.gz: OK
+imagenes/postgis.tar.gz: OK
+imagenes/valkey.tar.gz: OK
+imagenes.lst: OK
+== total
+270M	paquete/imagenes
+== tamaño sin comprimir según docker image inspect (bytes)
+caddy 91673747
+valkey 72529062
+postgis 958640553

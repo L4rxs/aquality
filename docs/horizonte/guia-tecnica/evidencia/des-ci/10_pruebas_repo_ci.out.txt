@@ -1,0 +1,63 @@
+# 10_pruebas_repo_ci — fecha: 2026-12-12T22:30:34Z
+# Pruebas del repo que leen .github/workflows/ci.yml, sin conftest (necesita Redis/PG).
+# Python: Python 3.14.6; pytest pytest 9.0.2
+# Selección: tests/test_f24c_ci.py tests/test_f26_plataforma.py::TestCi tests/test_f10a_orden_estandar.py tests/test_f04_paso0_despliegue.py -k 'ci or Ci or gitleaks or linea_base'
+
+## Árbol: repo (ci.yml actual, f9e802d)
+$ (cd repo && python -m pytest --noconftest -q -p no:cacheprovider tests/test_f24c_ci.py tests/test_f26_plataforma.py::TestCi tests/test_f10a_orden_estandar.py tests/test_f04_paso0_despliegue.py -k 'ci or Ci or gitleaks or linea_base')
+PASSED tests/test_f24c_ci.py::test_una_ejecucion_por_rama_que_cancela_la_anterior
+PASSED tests/test_f24c_ci.py::test_gitleaks_con_la_misma_version_y_suma_en_ci_y_pre_commit
+PASSED tests/test_f24c_ci.py::test_la_linea_base_no_silencia_el_token_retirado
+PASSED tests/test_f26_plataforma.py::TestCi::test_matriz_valkey_y_redis
+PASSED tests/test_f26_plataforma.py::TestCi::test_python_314_y_node_24
+PASSED tests/test_f10a_orden_estandar.py::TestMarcaUnica::test_grafana_lee_credenciales_del_entorno
+PASSED tests/test_f10a_orden_estandar.py::TestLicencia::test_licencia_propietaria_en_espanol
+PASSED tests/test_f10a_orden_estandar.py::TestLicencia::test_avisos_de_terceros_sin_copyleft_fuerte_enlazado
+PASSED tests/test_f10a_orden_estandar.py::TestLicencia::test_encabezado_de_propiedad[src/api/main.py]
+PASSED tests/test_f10a_orden_estandar.py::TestLicencia::test_encabezado_de_propiedad[src/core/celery_app.py]
+PASSED tests/test_f10a_orden_estandar.py::TestLicencia::test_encabezado_de_propiedad[frontend/aquality-web/src/lib/api/client.ts]
+PASSED tests/test_f10a_orden_estandar.py::TestHerramientasDeCalidad::test_pre_commit_con_ruff_mypy_gitleaks_y_fin_de_linea
+PASSED tests/test_f10a_orden_estandar.py::TestHerramientasDeCalidad::test_ci_exige_ruff_mypy_y_pre_commit
+PASSED tests/test_f10a_orden_estandar.py::TestDocumentacion::test_c4_adr_producto_y_readme
+PASSED tests/test_f04_paso0_despliegue.py::TestComposeDeLosScripts::test_dc_usa_produccion_por_defecto_y_respeta_el_entorno
+PASSED tests/test_f04_paso0_despliegue.py::TestComposeDeLosScripts::test_guia_y_cron_usan_produccion
+PASSED tests/test_f04_paso0_despliegue.py::TestComposeDeLosScripts::test_ci_restaura_en_sitio_sin_compose_file
+ERROR tests/test_f10a_orden_estandar.py::TestErroresRfc9457::test_detalle_diccionario_pasa_a_extensiones
+FAILED tests/test_f10a_orden_estandar.py::TestEstructuraSrc::test_nombres_de_tareas_de_simulacion_conservados
+1 failed, 17 passed, 31 deselected, 1 error in 0.24s
+
+## Árbol: repo-ci (ci.yml propuesto)
+$ (cd repo-ci && python -m pytest --noconftest -q -p no:cacheprovider tests/test_f24c_ci.py tests/test_f26_plataforma.py::TestCi tests/test_f10a_orden_estandar.py tests/test_f04_paso0_despliegue.py -k 'ci or Ci or gitleaks or linea_base')
+PASSED tests/test_f24c_ci.py::test_una_ejecucion_por_rama_que_cancela_la_anterior
+PASSED tests/test_f24c_ci.py::test_gitleaks_con_la_misma_version_y_suma_en_ci_y_pre_commit
+PASSED tests/test_f24c_ci.py::test_la_linea_base_no_silencia_el_token_retirado
+PASSED tests/test_f26_plataforma.py::TestCi::test_matriz_valkey_y_redis
+PASSED tests/test_f26_plataforma.py::TestCi::test_python_314_y_node_24
+PASSED tests/test_f10a_orden_estandar.py::TestMarcaUnica::test_grafana_lee_credenciales_del_entorno
+PASSED tests/test_f10a_orden_estandar.py::TestLicencia::test_licencia_propietaria_en_espanol
+PASSED tests/test_f10a_orden_estandar.py::TestLicencia::test_avisos_de_terceros_sin_copyleft_fuerte_enlazado
+PASSED tests/test_f10a_orden_estandar.py::TestLicencia::test_encabezado_de_propiedad[src/api/main.py]
+PASSED tests/test_f10a_orden_estandar.py::TestLicencia::test_encabezado_de_propiedad[src/core/celery_app.py]
+PASSED tests/test_f10a_orden_estandar.py::TestLicencia::test_encabezado_de_propiedad[frontend/aquality-web/src/lib/api/client.ts]
+PASSED tests/test_f10a_orden_estandar.py::TestHerramientasDeCalidad::test_pre_commit_con_ruff_mypy_gitleaks_y_fin_de_linea
+PASSED tests/test_f10a_orden_estandar.py::TestHerramientasDeCalidad::test_ci_exige_ruff_mypy_y_pre_commit
+PASSED tests/test_f10a_orden_estandar.py::TestDocumentacion::test_c4_adr_producto_y_readme
+PASSED tests/test_f04_paso0_despliegue.py::TestComposeDeLosScripts::test_dc_usa_produccion_por_defecto_y_respeta_el_entorno
+PASSED tests/test_f04_paso0_despliegue.py::TestComposeDeLosScripts::test_guia_y_cron_usan_produccion
+PASSED tests/test_f04_paso0_despliegue.py::TestComposeDeLosScripts::test_ci_restaura_en_sitio_sin_compose_file
+ERROR tests/test_f10a_orden_estandar.py::TestErroresRfc9457::test_detalle_diccionario_pasa_a_extensiones
+FAILED tests/test_f10a_orden_estandar.py::TestEstructuraSrc::test_nombres_de_tareas_de_simulacion_conservados
+1 failed, 17 passed, 31 deselected, 1 error in 0.14s
+
+## Nota
+# El FAILED (import de core.celery_app, sin dependencias de la app en el venv) y el ERROR (fixture de conftest,
+# desactivado con --noconftest) no leen ci.yml y aparecen igual en ambos árboles.
+# No ejecutadas (importan api.core/sqlalchemy al cargar el módulo; requieren el entorno completo con PG/Redis):
+#   tests/test_f10a_paso0*.py (bloque backend-tests: node 24, postgresql-client-18, postgis; paso "Restauración en sitio")
+#   tests/test_f09*.py (comparar_esquemas), tests/test_f07*.py (scripts de respaldo)
+# Comprobación textual equivalente para test_f10a_paso0 sobre el ci.yml propuesto:
+#   "node-version: '24'" en bloque backend-tests..pre-commit: True
+#   'postgresql-client-18' en bloque backend-tests..pre-commit: True
+#   'postgis' en bloque backend-tests..pre-commit: True
+#   'Restauración en sitio (guía 5.1)' en ci.yml: True
+#   'aq:login:fallos' en ci.yml: True
