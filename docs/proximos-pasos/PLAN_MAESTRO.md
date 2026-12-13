@@ -1000,3 +1000,114 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 - **Compuertas humanas:** decisión **`R-DEC-05 = nube`** confirmada por contrato real; aprobación de costos de nube y PR final por el usuario.
 - **Riesgos:** introducir acoplamientos específicos de proveedor que rompan la portabilidad offline de `E6b` (`ADR 0006`); exposición involuntaria de puertos internos (`/mcp/`, PostgreSQL, Valkey).
 - **Tamaño `[ESTIMACIÓN]`:** 1,2–1,6 semanas-persona (si aplica por contrato; 1 PR).
+
+---
+
+## 5. Hitos de verificación (nube primero y comprobación ligera en el PC)
+
+Dado el límite de memoria del PC del usuario (`8 GB` totales / `5 GB` en WSL2, `§1.3`), toda carga de suite completa, contenedores pesados, almacenamiento de objetos, evaluación `EVA` o modelo local corre **en la nube**. El PC queda reservado exclusivamente para comprobaciones de experiencia visual real y validación manual imposible de simular en entorno remoto, **siempre sin levantar los perfiles pesados (`--profile ml`, `--profile monitoreo`, `--profile modelo`)**.
+
+| Hito | Cuándo | Qué corre en la nube (obligatorio) | Qué verifica el usuario en su PC (ligero) o campo | Compuerta asociada |
+|---|---|---|---|---|
+| **`M2c`** | Al cerrar **`E0p`** | Suite completa sobre `main` (`pytest`, `mypy`, `ruff`, `Vitest`, `e2e/contenedor.sh`, `humo_produccion.sh`, `prueba_restauracion.sh`), medición en frío de `4.981` nudos (`cerete_v9`), SHA-256 `red_activa.inp` | Capturas `04-auditoria` y `02-anadir-red` con CARTO real (puede adelantarse aquí o cerrarse en `E0d`), conversión a MP4 del video y rotación de contraseñas locales `admin`/Grafana | Informe `m2-nube` + respuestas `G-HAL-04` `#1`–`#4` |
+| **`M3`** | Al cerrar **`E0d`** (`E0` completa) | Regresión total de `E0a`–`E0c` (`bitacora`, `Orden registrada`, teselas API RLS, `statement_timeout`, cuentas `aqs_`, vistas BI `grafana_bi`, `0001`–`0025` reversibles hasta `0014`) | Revisión visual de teselas API en Chrome + `f24c-fps-mapa.md`, lectura de QR desde teléfono, aval del `100 %` de reglas (incluida `R-67d1dbf676d2`), campaña real `F17` y verificación del acta del operador + convenio Ley 1581 | **`R-COMP-01`** (abre piloto `E1`–`E6`) |
+| **`M4`** | Al cerrar **`E1c`** (`E1` completa) | `pytest`, aislamiento A/B en pronóstico (`SeasonalNaive`, `MSTL`, `MLForecast`), MNF/CUSUM sin falsas alarmas en control de 365 noches, rugosidad por grupos, `balance_ipuf` sin PII, `0026`–`0029` reversibles, imagen `api` bajo techo acordado | Inspección visual opcional en navegador de `/nhits` (con aviso `supera_base`), `/calibracion` (grupos), caudal nocturno y `/balance` ("indicador técnico") + aval del ingeniero de reglas `CUSUM_*`/`RUGOSIDAD_*`/`IANC_*` | Cierre de `E1`; activación en piloto solo si `R-COMP-01` está aprobada |
+| **`M5`** | Al cerrar **`E3c`** (`E2` + `E3` completas) | `HER` (11 herramientas), `/mcp/` bajo carga A/B, `REG` verificada, `EVA` modo `(a)` `mockllm` y **modo `(b)` contra `MOD` real en hardware/nube `R-DEC-03` sin egreso** (`100 %` fidelidad y rechazo negativos), `SEU`, `NUB` apagado, `e2e/contenedor.sh` | **No correr `MOD` en PC de 8 GB.** Solo inspección visual ligera del flujo de `/asistente` y `/herramientas` contra API remota/túnel, más aprobación del informe `M5` y `umbrales.json` | Validación `M5` de ingeniería y usuario |
+| **`M6`** | Al cerrar **`E4b`** (`E4` completa) | Ingesta idempotente `aqs_`, vigilancia `A3`, cierre motivado de alertas, particionado `0033` (`pg_partman` o `TimescaleDB`), corte de enlace DMZ sin duplicados, prueba negativa prohibiendo escritura OT y volumen sintético equivalente al piloto | Validación en campo con equipo OT del operador de que la DMZ solo abre flujo saliente HTTPS y prueba de cierre de alerta en UI | Conformidad OT del operador e informe `M6` |
+| **`M7`** | Al cerrar **`E5b`** y **`E6b`** | `0034`–`0036` reversibles hasta `0014`, guardias transaccionales BD `app.reautenticacion`/`app.agente_ejecucion`, `EVA` A2 (`borrador_a2.jsonl`), revisión de ≥ 10 borradores, instalación completa sin Internet en `docker:29-dind` con `SHA256SUMS`, PKI Caddy + `prueba_restauracion.sh`, mapa offline y `actionlint`/`gitleaks` | Revisión cualitativa humana de ≥ 10 borradores `A2` por el ingeniero del piloto, lectura final de `GUIA_INSTALACION_SIN_INTERNET.md` y firma de aceptación de liberación comercial (y `E6c` solo si `R-DEC-05 = nube`) | Liberación operativa 1.0 (y contrato de nube si `E6c` aplica) |
+
+---
+
+## 6. Correspondencia de las fases viejas pendientes
+
+Todas las fases que seguían `pendiente` o `en curso` en la versión anterior del Plan Maestro quedan contabilizadas sin omitir ninguna (las ya terminadas de `F0.5` a `F24d` pasan a la historia en `§7`):
+
+| Fase / ítem anterior | Estado previo | Destino en este plan | Explicación exacta |
+|---|---|---|---|
+| `F29` — Investigación OSS (sec. 46 propuesta) | `hecha` en PR #16 | Cubierta (`e9f8713`) | Materializada en [`docs/horizonte/guia-tecnica/`](../horizonte/guia-tecnica/00-INDICE.md) y `AQUALITY_ROADMAP.md` (`PR #16`); `R-DEC-01` aprobada. |
+| `F30` — Análisis y decisión de plataforma IA | `hecha` en PR #16 | Cubierta (`e9f8713`) | Materializada en [`AQUALITY_ROADMAP.md`](../horizonte/AQUALITY_ROADMAP.md) (`R-PRO`, `R-AUT`, `R-ARQ-02`, `R-ETA`). |
+| `F24` (`F24a`, `F24b`), `F24c`, `F24d` — Lenguaje visual, cartografía y pulido M2 | Integrada en M2 (`PR #15`) | Cerrada en `main`; 3 ítems de PC → `E0d` (`§2.2`) | El código quedó fusionado en `f9e802d`. Las 2 capturas con mapa base real, el video MP4 y la remedición de 4.981 nudos se cierran en `E0p`/`E0d`. |
+| `F14` — Pronóstico de demanda liviano | `pendiente` | **Absorbida por `E1a`** | Retira N-HiTS/PyTorch del camino principal y añade `SeasonalNaive`, `MSTL` y `MLForecast` aislados por organización con migración `0026_e1_pronostico`. |
+| `F15` — Detección de fugas por residuo y caudal nocturno | `pendiente` | **Absorbida por `E1b`** | Añade MNF nocturno idempotente, residuo modelo–medición, CUSUM guiado por `auditoria_reglas` y migración `0027_e1_deteccion_mnf`. |
+| `F16` — Calibración de rugosidad por grupos | `pendiente` | **Absorbida por `E1c`** | Incorpora calibración Hazen-Williams por grupos (`0028_e1_rugosidad`), balance IPUF sin PII (`0029_e1_balance_ipuf`) y pantallas/alertas `E1`. |
+| `F17` — Validación con datos reales (operativa) | `pendiente` | **Absorbida por `E0d`** | Campaña real de presión y caudal del operador piloto, MAE real medido y compuerta `R-COMP-01` antes de activar `E1`–`E6` en producción. |
+| `F18` — Conector SCADA real (condicional) | `pendiente` | **Absorbida por `E4p` + `E4b`** | Acuerdo OT (`C1a` OPC UA o `C1b` MQTT) en `E4p`, ingesta idempotente en `E4a` y conector DMZ de solo lectura `conectores/dmz/` en `E4b` (`R-AUT-04`). |
+| `F19` — TimescaleDB (condicional) | `pendiente` | **Absorbida por `E4p` + `E4b`** | Deliberación `R-DEC-04` en `E4p` (`pg_partman 5.5.1` vs `TimescaleDB 2.32.3`) y migración reversible `0033` en `E4b`. |
+| `F20` — Paquete de instalación en servidores del operador | `pendiente` | **Absorbida por `E6p` + `E6b`** | Definición de TLS offline, mapa sin Internet y licencias en `E6p`; instalador/actualizador con `SHA256SUMS` y prueba en VM limpia (`M7`) en `E6b`. |
+| `F21a` — Despliegue en nube pública (primer contrato) | `pendiente` | **Absorbida por `E6c`** *(condicional)* | Se ejecuta solo si `R-DEC-05 = nube` para el primer contrato firmado (`ADR 0006`, misma imagen sin bifurcar). Si es solo local, pasa a `descartada`. |
+| `F21b` — Despliegue validado en segundo proveedor de nube | `pendiente` | **Retirada con motivo** | `R-ETA-06` y `11-HALLAZGOS.md`: mantener IaC y validación para un segundo proveedor sin cliente contratado duplica trabajo sin retorno; solo el primer contrato define proveedor. |
+| `F22` — Cumplimiento colombiano (PII, accesibilidad, regulación) | `pendiente` | **Repartida y absorbida por `E0c`, `E0d`, `E1c`, `E2a`, `E2c`, `E3b` y `E5a`** | Se volvió transversal (`G-IND`): `aqs_`/landing/ley 1581 en `E0c`–`E0d`; cero PII en IPUF/HER/EVA (`E1c`–`E2c`); filtro `SEU` (`E3b`); registro normativo versionado `0034` (`E5a`). |
+| `F23` — Calidad continua y vanguardia (observabilidad, seguridad, CI, docs) | `pendiente` | **Repartida y absorbida por `E0b`/`E0c`, `E2c`, `E6a`, `E6p`/`E6b`** | `banco-eva` entra en `E2c`; separación CI liviano/pesado, SHA en Actions, regla `gitleaks` modelos y `make ci-*` en `E6a` *(adelantable desde `E0`)*; TLS/observabilidad en `E6p`–`E6b`. |
+| `F28` (`F28a`) — Arquitectura, contratos y diseño del agente | `pendiente` *(tentativa)* | **Absorbida por `R-ARQ-02` + `E2a`, `E2b` y `E3p`** | Contratos Pydantic/anti-PII (`HER`), registro `REG` (`0030`), servidor `/mcp/` y ADR 0019 de modelo/privacidad. |
+| `F28` (`F28b`) — Fundamento técnico y experiencia nativa | `pendiente` *(tentativa)* | **Absorbida por `E3a` y `E3b`** | Sesiones `0031_asistente`, cola `agentes`, `ORQ` (`pydantic-ai-slim`), pantalla `/asistente` con tarjetas de procedencia. |
+| `F28` (`F28c`) — Conocimiento colombiano y recuperación de evidencia | `pendiente` *(tentativa)* | **Absorbida por `E5a`** *(y base `HER` en `E2a`)* | Registro normativo versionado (`0034_registro_normativo`) y `consultar_norma` 2.0.0 cotejado contra textos oficiales (`Res. 0330`/`Res. 0799`). |
+| `F28` (`F28d`) — Flujos de ingeniería supervisados | `pendiente` *(tentativa)* | **Absorbida por `E3a` (A1 cierre) + `E5a`/`E5b` (A2 borradores y órdenes)** | Primer flujo A1 en análisis de cierres (`E3a`), borradores `A2` (`0035`) en `E5a` y órdenes de trabajo (`0036`) desde alertas en `E5b`. |
+| `F28` (`F28e`) — Evaluación, seguridad y confiabilidad del agente | `pendiente` *(tentativa)* | **Absorbida por `E2c`, `E3a`, `E3b` y `E3c` (`M5`)** | Banco `EVA` (`inspect-ai`), verificador determinista numérico post-turno, `SEU` + `NUB` apagado, guardia BD transaccional (`E5a`) y prueba offline `MOD` (`M5`). |
+| `F28` (`F28f`) — Autonomía operativa limitada | `pendiente` *(tentativa)* | **Absorbida parcialmente por `E4a` (`A3`) y `E5a`–`E5b` (`A2`); `A4` retirado** | `A2` y vigilancia `A3` con cierre motivado quedan en `E4`–`E5`; toda autonomía `A4` (escritura directa sobre infraestructura o promoción automática) queda **prohibida** (`R-AUT-04`). |
+| `F28` (`F28g`) — Optimización y especialización avanzada | `pendiente` *(tentativa)* | **Retirada con motivo** | Evaluada en `R-PRO` del roadmap: fuera de alcance de `E0`–`E6` para evitar expansión sin validación en campo; requeriría un nuevo roadmap tras `M7`. |
+| Propuesta Territorio (`T0`–`T6`), Web comercial y líneas Finanzas/I+D+i de `PROPUESTA_*` | No eran fases aprobadas | **Evaluadas en `R-PRO`; diferidas fuera de `E0`–`E6`** | El roadmap confirmó que la plataforma hidráulica multiorganización debe madurar hasta `M7` antes de abrir líneas territoriales o comerciales paralelas. |
+
+---
+
+## 7. Historia resumida hasta M2 (`F0.5` a `F24d`), decisiones `D-…`, ADR y verificaciones
+
+El historial detallado, las bitácoras de commit, los listados de defecto por defecto y las sesiones previas completas viven intactos en [`docs/archive/PLAN_MAESTRO_HASTA_M2.md`](../archive/PLAN_MAESTRO_HASTA_M2.md).
+
+### 7.1 Fases completadas hasta `M2` y cierre de arquitectura (`F29`–`F30`)
+
+| Fase | Resumen de lo entregado | Commit / PR |
+|---|---|---|
+| `F0.5` | Verificación inicial completa en PC del usuario (base antes de producción) | `817c5a2` *(base)* |
+| `F1` | Imágenes multi-etapa, `docker-compose.prod.yml`, Caddy, entorno Next.js independiente | `8e964e2` |
+| `F2` | Seguridad de acceso: cookies `httpOnly`, CSRF, limitador Redis, roles y bloqueo de registro público | `4a56b53` |
+| `F3` | Celery robusto: 5 colas separadas, tarea rastreada en Redis y espera con retroceso en UI | `a3b7982` |
+| `F4` | Análisis de cierres en backend (`WNTR` + `PostgreSQL`) y retiro de `epanet-js`/WASM y PWA (`ADR 0003`) | `23930ac` |
+| `F5` | Honestidad IA: sin lecturas simuladas disfrazadas de sensores, mensajes explícitos `"Sin datos"` y umbrales en BD | `b320e4d` |
+| `F6` | Pantalla de calibración (`POST /calibracion/calibrar` y aprobación profesional) | `810fe30` |
+| `F7` | Respaldos automáticos (`age`), restauración y simulacro automatizado (`prueba_restauracion.sh`) | `65a200f` |
+| `F26` | Actualización de pila: Python 3.14, FastAPI 0.165, PostgreSQL 18 + PostGIS 3.6, Node 24, Next.js 16, MapLibre 5 | `274456b` |
+| `F27` | Reglas normativas vs criterio, firma electrónica PDF/QR y perfiles profesionales (`0007`–`0011`, `0014`) | `9465013` |
+| `F8` | Particionado mensual en `telemetria_lecturas` (`0005`) e impacto incremental en cierres | `1f0fb0e` |
+| `F9` | Cadena Alembic desde `0001_esquema_base` con `comparar_esquemas.py` y `downgrade()` real | `8032381` |
+| `F10a` | Orden del repositorio, `ruff`, `mypy`, Vitest, tokens de diseño y bloqueo de nombre comercial anterior | `411d120` |
+| `F10b` | Capa única SQLAlchemy Core + `psycopg 3` síncrono (`ADR 0010`) | `5aaa362` |
+| `F25` | Importación universal de cualquier `.inp` (`0003`, `0006`) y auditoría acoplada | `877a2cf` |
+| `F11` | Repositorio de modelos (`0012`) y almacenamiento abstracción SeaweedFS / S3 / Azure Blob | `d09247b` |
+| `F12` | Enlaces temporales sin inicio de sesión y preparación de visitas de campo desde oficina (`0002`) | `0bdee50` |
+| `F27b` | Remediación de verificación F27 + F11 (`D-F11-1` a `D-F11-13`): gestión usuarios (`0014`), aval reglas | `a199bcc` |
+| `F13` | Renombre total a `redes`/`red_id` (`0015`), organizaciones multitenant y RLS real (`0016`–`0017`) | `3f4992d` |
+| `F24a`–`F24b` | Sistema visual `DESIGN.md`, doble codificación, cartografía (`0018`), animaciones con freno de movimiento | `def87bc` / `8d09a14` |
+| `F24c` | Cierre de defectos `M2` (`D-M2-1` a `D-M2-12`), impacto incremental (`0019`, ADR 0017), alarma baja presión (`0020`) y CI | `92dd24c` |
+| `F24d` | Pulido de reverificación `M2b` (`D-M2b-1` a `D-M2b-7`) e integración consolidada **`M2`** | `f9e802d` (`PR #15`) |
+| `F29`–`F30` | Investigación OSS, mapa de producto, `AQUALITY_ROADMAP.md` (`R-…`) y `guia-tecnica/` (`G-…`) | `e9f8713` (`PR #16`) |
+
+### 7.2 Hallazgos y decisiones operativas `D-…` resueltas hasta `M2`
+- **`D-F11-1` a `D-F11-13` (F27b):** corregidos 13 defectos tras la verificación de F27 + F11 (gestión de usuarios `0014`, auditoría acoplada `0013`, aval explícito de reglas y descarga real desde almacén).
+- **`D-M2-1` a `D-M2-12` (F24c):** resueltos los 12 defectos de la verificación `M2` del 12-dic-2026 (`verificaciones/2026-12-12-m2/DEFECTOS.md`), incluyendo firma PDF/QR, impacto incremental sobre usuarios existentes (`ADR 0017`, migración `0019`), alarma por presión baja (`0020`), teselas para toda la red (`0018`), y separación del esqueleto de CI.
+- **`D-M2b-1` a `D-M2b-7` (F24d):** resueltos los 7 defectos de forma/UX detectados en la reverificación `M2b` del 12-dic-2026 (`verificaciones/2026-12-12-m2b/INFORME.md`).
+
+### 7.3 Decisiones de arquitectura (`ADR`) vigentes y verificaciones publicadas
+- **Índice completo de ADRs:** [`docs/adr/README.md`](../adr/README.md) (`0001`–`0017` en `main`):
+  - [`0001-celery-colas-separadas.md`](../adr/0001-celery-colas-separadas.md) · [`0002-alembic.md`](../adr/0002-alembic.md) · [`0003-sin-wasm-ni-pwa.md`](../adr/0003-sin-wasm-ni-pwa.md) · [`0004-martin-teselas.md`](../adr/0004-martin-teselas.md) *(candidato a reemplazo en prod por `0018` en `E0b`)* · [`0005-red-en-vez-de-municipio.md`](../adr/0005-red-en-vez-de-municipio.md) · [`0006-dos-modos-de-despliegue.md`](../adr/0006-dos-modos-de-despliegue.md) · [`0007-errores-rfc9457.md`](../adr/0007-errores-rfc9457.md) · [`0008-volumenes-produccion-aquality.md`](../adr/0008-volumenes-produccion-aquality.md) · [`0009-routers-delgados-y-servicios.md`](../adr/0009-routers-delgados-y-servicios.md) · [`0010-capa-de-datos-psycopg3.md`](../adr/0010-capa-de-datos-psycopg3.md) · [`0011-ingesta-unica-de-modelos.md`](../adr/0011-ingesta-unica-de-modelos.md) · [`0012-versiones-de-la-plataforma.md`](../adr/0012-versiones-de-la-plataforma.md) · [`0013-particionado-mensual-y-simulacion-incremental.md`](../adr/0013-particionado-mensual-y-simulacion-incremental.md) · [`0014-firma-electronica-y-preparacion-pades.md`](../adr/0014-firma-electronica-y-preparacion-pades.md) · [`0015-almacen-de-objetos-y-repositorio-de-modelos.md`](../adr/0015-almacen-de-objetos-y-repositorio-de-modelos.md) · [`0016-organizaciones-y-rls.md`](../adr/0016-organizaciones-y-rls.md) · [`0017-impacto-incremental-sobre-usuarios-existentes.md`](../adr/0017-impacto-incremental-sobre-usuarios-existentes.md).
+- **Informes de verificación publicados:**
+  - [`docs/verificaciones/2026-12-12-m2/INFORME_M2.md`](../verificaciones/2026-12-12-m2/INFORME_M2.md) y [`DEFECTOS.md`](../verificaciones/2026-12-12-m2/DEFECTOS.md);
+  - [`docs/verificaciones/2026-12-12-m2b/INFORME.md`](../verificaciones/2026-12-12-m2b/INFORME.md);
+  - [`docs/verificaciones/f24c-fps-mapa.md`](../verificaciones/f24c-fps-mapa.md).
+
+---
+
+## 8. Contradicciones resueltas entre roadmap, guía técnica y plan previo
+
+Regla aplicada: en **orden, alcance y principios** manda [`AQUALITY_ROADMAP.md`](../horizonte/AQUALITY_ROADMAP.md); en el **CÓMO técnico, versiones y contratos reales** manda [`docs/horizonte/guia-tecnica/11-HALLAZGOS.md`](../horizonte/guia-tecnica/11-HALLAZGOS.md) junto con `01`–`10` y `main`.
+
+1. **Paralelismo de etapas en el roadmap (`E1`/`E2`, `E3`/`E4`) vs. secuencia única de migraciones (`G-IND-07`):** El roadmap plantea desarrollos paralelos entre etapas, pero `00-INDICE.md` impone una cadena lineal única `0021`–`0036` sin colisiones. **Resolución:** se conserva una cadena Alembic estrictamente lineal en `main` (`E0a` `0021–0023` → `E0c` `0024–0025` → `E1a–E1c` `0026–0029` → `E2a` `0030` → `E3a` `0031` → `E4a–E4b` `0032–0033` → `E5a–E5b` `0034–0036`), permitiendo solo adelantar el desarrollo de `E1` en rama detrás de `ANALITICA_HABILITADA=false` si `E0d` espera al operador.
+2. **`NotImplementedError` en `downgrade()` (`G-REG-02`, `G-SER-22`) vs. contrato `TestMigracionF27b` (`H-E4-04`):** Los fragmentos `G-REG-02` (`0030`) y `G-SER-22` (`0033` TimescaleDB) mostraban `NotImplementedError` en `downgrade()`, contradiciendo la prueba obligatoria hasta `0014_gestion_usuarios` en `tests/test_f13_organizaciones.py`. **Resolución:** prevalece `11-HALLAZGOS.md` (`H-E4-04`, `H-E5-10`): todas las migraciones `0021`–`0036` llevan **`downgrade()` real verificable hasta `0014`**.
+3. **Brechas de contrato entre etapas (`G-HAL-02`, `G-E5-24`, `H-ING-01`):** Faltaba propagar `app.cuenta_servicio_id` desde `E0c` (`H-E5-03`), unificar `app.agente_ejecucion` y `ejecucion_uuid` entre `E3a` y `E5a` (`H-E5-02`/`H-E5-06`), evitar duplicar columnas de cierre de `alertas` en `0036` ya añadidas en `0032` (`G-E5-24`), y añadir entradas explícitas de `aq_permisos_rls` + vistas `security_barrier` si `TimescaleDB` resultase elegida en `E4b` (`H-ING-01`). **Resolución:** cada fase afectada (`E0c`, `E3a`, `E4a`, `E4b`, `E5a`, `E5b`) incorpora explícitamente el contrato cruzado.
+4. **Ubicación e instalación de `EVA` (`G-EVA-10` vs. `G-CI-07`):** `G-EVA-10` sugería pruebas de *scorers* descubribles en el entorno común, pero `inspect-ai` entra en conflicto de versión con `boto3` en `requirements-api.lock` / `requirements-dev.lock` (`G-CI-07`). **Resolución:** `EVA` usa su propio `requirements-eval.lock` (`E2c`) en entorno virtual aislado y el directorio `tests/evaluacion_ia/` evita el prefijo `test_` salvo en `test_scorers.py` ejecutado por el trabajo `banco-eva` (o protegido con `importorskip`).
+5. **Capacidad de corredores públicos / PC de 8 GB vs. corrida de modelo local `MOD` (`R-ARQ-02` vs. `G-CI-07`):** Los runners estándar (~8 GB RAM / 14 GB disco) y el PC del usuario no soportan inferencia real de modelos de pesos abiertos. **Resolución:** la prueba rutinaria y de CI usa `EVA` modo `(a)` (`mockllm` vía `/mcp/`); el modo `(b)` con `MOD` real corre únicamente en el entorno/hardware de nube definido en `R-DEC-03` (`E3c` / `M5`), jamás en el PC personal.
+6. **Momento de cambios de CI (`00-INDICE.md` vs. `R-ETA-06` `F23`) y regla antigua de PR normal:** `00-INDICE.md` ubica mejoras de CI desde el inicio, el roadmap sitúa `F23` en `E6`, y el viejo plan §1.3 hablaba de "PR normal". **Resolución:** se mantiene la regla vigente de **PR en borrador** para no disparar CI pesado (`§1.3`), el trabajo `banco-eva` entra en `E2c`, el grueso de `F23` queda como `E6a` **explícitamente adelantable desde `E0`** por solicitud del usuario, y `make ci-rapido`/`make ci-completo` permiten ejecución en nube cuando GitHub Actions esté pausado (`G-CI-09`).
+7. **Retención contradictoria de telemetría cruda (`7 días` vs. `13 meses`) y datos tardíos (`H-ING-03`–`H-ING-05`):** `.env.example` documentaba 1 mes, `limpiar_telemetria_raw` poda a 7 días y `E4` asume 13 meses para analítica; además, mediciones retrasadas > 10 min hoy se ignoran sin marca. **Resolución:** `E4p` (`G-HAL-04 #16`) cierra la política única de retención con el usuario e ingeniero, y `E4a` retira/ajusta la poda a 7 días añadiendo clasificación explícita de lecturas tardías.
+8. **Fórmula oficial de `IPUF` (`R-ETA-01` vs. `H-E1-03` `[NO VERIFICADO]`):** El roadmap pide IPUF en `E1`, pero los textos numéricos exactos CRA 688/943/1032/1038 quedaron `[NO VERIFICADO]` en los *spikes*. **Resolución:** mientras el texto oficial no sea transcrito literalmente con aval de ingeniero (`G-HAL-03`), `E1c` crea la estructura sin PII y devuelve `ipuf = NULL` / `formula_version = NULL` con rótulo explícito (`R-PRI-01`, `R-PRI-05`).
+9. **Respaldo PKI de Caddy y dependencia externa de mapas base (`GUIA_BACKUP_RESTORE.md` vs. `G-DES-12` y `G-DES-14`):** Faltaba respaldo de `/data/caddy/pki` y la UI consulta estilos CARTO/ArcGIS. **Resolución:** `E6p` decide la estrategia offline (`ADR 0021`) y `E6b` añade el respaldo/restauración obligatorio de PKI + el modo `NEXT_PUBLIC_MAPA_SIN_INTERNET=1` verificado sin egreso.
+10. **Nomenclatura de opciones de `R-DEC-05`:** Se citaba indistintamente como `servidor_operador` vs `nube` / `servidor gestionado con dominio`. **Resolución:** `plan.yaml` y todas las ramas condicionales usan `servidor_operador` o `nube`.
+11. **Destino de `frontend/aquality-landing` (`F24b` vs. `E0.7` / `R-DEC-10`) y referencias menores (`G-HAL-01`, `H-ANA-05`–`06`):** `F24b` sugirió descartar la landing mientras `03-E0` detalló 17 correcciones (`G-E0-27`). **Resolución:** queda modelado como **`R-DEC-10`** abierto en `E0c` con dos ramas explícitas (`corregir` vs. `retirar`); se adopta `consultar_norma` 2.0.0 en `E5a`, `CalibracionPanel.tsx` como nombre real (`R-CON-16`) y el workflow manual `BattLeDIM` desactivado hasta validar sumas/licencia CC BY 4.0 en Zenodo.
