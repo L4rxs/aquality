@@ -2,9 +2,10 @@
 
 Aquality is a hydraulic engineering and water-network operations platform for the Colombian market (Python 3.14 / FastAPI / WNTR / Celery / PostgreSQL 18 + PostGIS 3.6 + RLS / Valkey-Redis / Martin / Next.js 16 + MapLibre GL).
 
-## Context & Token Discipline
+## Context & Code Exploration Discipline
 
 - **Do NOT read roadmap documents unless the user explicitly asks to consult the roadmap or execute a stage/phase.** This applies to `docs/horizonte/AQUALITY_ROADMAP.md`, `docs/horizonte/guia-tecnica/`, `docs/proximos-pasos/PLAN_MAESTRO.md`, and `docs/proximos-pasos/PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`. When asked, read only the target stage/section—never load entire historical logs or `evidencia/` directories unnecessarily.
+- **High-precision exploration (quality first):** If a code-graph or LSP MCP server (e.g., `codebase-memory-mcp`, `codegraph`, or `Serena`) is connected in the current session, use it to map cross-file callers, dependencies, and blast radius before refactoring. Always complement it with exhaustive `rg` searches for raw SQL inside `text()`, Celery `task_routes`, environment variables, and renames, and always read the full target file/function before editing.
 - **On-demand skills only (progressive disclosure):** Skills live in `.agents/skills/<name>/SKILL.md`. Load a skill **only** when the current task directly matches its description. Never preload or scan all skills speculatively.
 - Always-on engineering constraints live in `.agents/rules/aquality.md`.
 
