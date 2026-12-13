@@ -106,10 +106,88 @@ fases:
       - "scripts/humo_produccion.sh y scripts/prueba_restauracion.sh pasan en nube, con informe m2-nube y SHA-256 intacto de red_activa.inp"
       - "El usuario confirma por escrito respuestas G-HAL-04 #1 a #4"
 
+  - id: "E0i1"
+    nombre: "ADR 0018 de código/esquema en inglés, glosario canónico es → en, actualización de AGENTS.md y adaptación de guia-tecnica/"
+    etapa: "E0"
+    depends_on: ["E0p"]
+    bloqueada_por: []
+    confirmaciones_previas: ["SUGERENCIAS_MEJORA.md_si_se_aporta"]
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-00", "R-CON-10", "R-PRI-02", "R-PRI-03", "R-PRI-06"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/00-INDICE.md#G-IND-01..08"
+      - "docs/horizonte/guia-tecnica/01-BASE-ACTUAL.md#G-BAS-01..14"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-01..48"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-01..07"
+    hecho_cuando:
+      - "docs/adr/0018-codigo-y-esquema-en-ingles.md y docs/arquitectura/GLOSARIO_CODIGO_INGLES.md aprobados sin ambigüedades ni sinónimos"
+      - "AGENTS.md, .agents/rules/aquality.md y .agents/skills/aquality-backend-patterns/SKILL.md actualizados sin carpetas extras en .agents/"
+      - "docs/horizonte/guia-tecnica/ (00-11), PLAN_MAESTRO.md (E0a-E6c) y plan.yaml adaptados al glosario canónico y python -m yaml.safe_load verde"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_orden_estandar.py -q y gitleaks dir . --redact --no-banner pasan"
+
+  - id: "E0i2"
+    nombre: "Migración reversible del esquema PostgreSQL al inglés (0020b_english_schema) y consultas SQL text() / Grafana"
+    etapa: "E0"
+    depends_on: ["E0i1"]
+    bloqueada_por: []
+    confirmaciones_previas: []
+    migraciones: ["0020b_english_schema"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-00", "R-CON-10", "R-EST-03.04"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/01-BASE-ACTUAL.md#G-BAS-01..14"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-41..45"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E4-04"
+    hecho_cuando:
+      - "alembic/versions/0020b_english_schema.py (<= 32 chars) ejecuta upgrade head y downgrade 0014_gestion_usuarios reversible con exactitud"
+      - "PYTHONPATH=src:. python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa tras adaptar esquema_legado/comparar_esquemas"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/ && ruff check . && mypy verdes en la nube manteniendo contrato HTTP sin cambios"
+
+  - id: "E0i3"
+    nombre: "Estandarización al inglés del código interno Python (src/, scripts/, tests/), tareas Celery, comentarios y docstrings"
+    etapa: "E0"
+    depends_on: ["E0i2"]
+    bloqueada_por: []
+    confirmaciones_previas: []
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-00", "R-CON-10", "R-PRI-05", "R-PRI-06"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/01-BASE-ACTUAL.md#G-BAS-01..14"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-CI-09"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-01..07"
+    hecho_cuando:
+      - "Módulos, clases, funciones, tareas/colas Celery, docstrings y comentarios internos en src/, scripts/ y tests/ en inglés sin spanglish"
+      - "Textos humanos RFC 9457, PDFs y literales regulatorios conservados en es-CO y SHA-256 intacto en epanet/modelos/*/red_activa.inp"
+      - "ruff check . && ruff format --check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ verdes en la nube"
+
+  - id: "E0i4"
+    nombre: "Estandarización al inglés de rutas/JSON de la API, código Frontend TypeScript/React y guardia automática anti-Spanglish"
+    etapa: "E0"
+    depends_on: ["E0i3"]
+    bloqueada_por: []
+    confirmaciones_previas: []
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-00", "R-CON-10", "R-PRI-02", "R-PRI-06"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/01-BASE-ACTUAL.md#G-BAS-01..14"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-08"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-CI-09"
+    hecho_cuando:
+      - "Rutas REST/WS, esquemas JSON y frontend TS/React estandarizados al inglés conservando CRLF, UI es-CO y compatibilidad SHA-256 en dictámenes ya firmados"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_english_code_standard.py tests/ pasa con 0 alertas de Spanglish"
+      - "cd frontend/aquality-web && npm run lint && npm run build && npm run test y e2e/contenedor.sh verdes en la nube"
+
   - id: "E0a"
     nombre: "Bitácora inmutable y encadenada, reautenticación en calibración/telecontrol y \"Orden registrada\""
     etapa: "E0"
-    depends_on: ["E0p"]
+    depends_on: ["E0i4"]
     bloqueada_por: []
     confirmaciones_previas: ["G-HAL-04#2", "G-HAL-04#3"]
     migraciones: ["0021_bitacora_inmutable", "0022_bitacora_encadenada", "0023_orden_registrada"]
@@ -126,7 +204,7 @@ fases:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-05..08"
     hecho_cuando:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_reautenticacion.py tests/test_e0_bitacora.py tests/test_e0_telecontrol_texto.py tests/test_e0_revisiones.py -q pasa"
-      - "PYTHONPATH=src:. alembic downgrade 0020_presion_baja_alarma && alembic upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa"
+      - "PYTHONPATH=src:. alembic downgrade 0020b_english_schema && alembic upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa"
       - "rg -n 'ejecutad' en telecontrol frontend vacío y npm run lint && npm run build && npm run test verde"
       - "ruff check . && ruff format --check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ y e2e/contenedor.sh verdes en nube"
 
@@ -337,7 +415,7 @@ fases:
       - "docs/horizonte/guia-tecnica/02-VERSIONES.md#G-VER-09..13"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
     hecho_cuando:
-      - "docs/adr/0019-arquitectura-modelo-y-privacidad.md aprobado cerrando R-DEC-03, postura R-DEC-06 y G-HAL-04 #10..15"
+      - "docs/adr/0020-arquitectura-modelo-y-privacidad.md aprobado cerrando R-DEC-03, postura R-DEC-06 y G-HAL-04 #10..15"
       - "gitleaks dir . --redact --no-banner && APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_orden_estandar.py -q pasa"
 
   - id: "E3a"
@@ -417,7 +495,7 @@ fases:
       - "docs/horizonte/guia-tecnica/02-VERSIONES.md#G-VER-14..18"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
     hecho_cuando:
-      - "docs/adr/0020-telemetria-dmz-y-series.md aprobado cerrando R-DEC-04, conducto C1a/C1b y retención G-HAL-04#16"
+      - "docs/adr/0021-telemetria-dmz-y-series.md aprobado cerrando R-DEC-04, conducto C1a/C1b y retención G-HAL-04#16"
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_orden_estandar.py -q y prueba de volumen en nube documentada"
 
   - id: "E4a"
@@ -537,7 +615,7 @@ fases:
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-DES-01..18"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
     hecho_cuando:
-      - "docs/adr/0021-paquete-sin-internet-y-tls-local.md aprobado cerrando R-DEC-05, mapa base sin Internet, TLS y G-HAL-04#19"
+      - "docs/adr/0022-paquete-sin-internet-y-tls-local.md aprobado cerrando R-DEC-05, mapa base sin Internet, TLS y G-HAL-04#19"
       - "PYTHONPATH=src:. python scripts/generar_avisos_terceros.py --verificar valida licencias sin ODbL ni deuda abierta"
 
   - id: "E6b"
