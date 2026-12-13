@@ -1,0 +1,17 @@
+# Fecha: 2026-12-12 | Comando: .venv/bin/python scripts/00_version_sdk.py | Python 3.14.6
+# Además: el código de src/mcp/server/mcpserver/server.py del tag v2.3.0 en GitHub (raw.githubusercontent.com) es idéntico byte a byte al instalado (diff sin diferencias).
+# PyPI: mcp 2.3.0 subida 2026-10-02T22:06:52; 1.30.0 (rama 1.x) 2026-09-07; licencia MIT (metadata PyPI y LICENSE del tag).
+
+mcp 2.3.0 | mcp-types 2.3.0
+  HANDSHAKE_PROTOCOL_VERSIONS = ('2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25')
+  KNOWN_PROTOCOL_VERSIONS = ('2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25', '2026-07-28')
+  LATEST_HANDSHAKE_VERSION = 2025-11-25
+  LATEST_MODERN_VERSION = 2026-07-28
+  LATEST_PROTOCOL_VERSION = 2026-07-28
+  MODERN_PROTOCOL_VERSIONS = ('2026-07-28',)
+  OLDEST_SUPPORTED_VERSION = 2024-11-05
+  SUPPORTED_PROTOCOL_VERSIONS = ('2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25', '2026-07-28')
+  is_version_at_least = <function is_version_at_least at 0x7f275433f060>
+import mcp.server.fastmcp -> ModuleNotFoundError : No module named 'mcp.server.fastmcp'. This is mcp 2.x, where FastMCP was renamed to MCPServer (from mcp.server.mcpserver import MCPServer) and other APIs changed; see the migration guide at https://py
+from mcp.server.mcpserver import MCPServer -> mcp.server.mcpserver.server
+TokenVerifier/AccessToken en mcp.server.auth.provider: OK

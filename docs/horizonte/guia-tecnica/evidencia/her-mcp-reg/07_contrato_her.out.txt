@@ -1,0 +1,27 @@
+# Fecha: 2026-12-12
+# Comando: .venv/bin/python scripts/07_contrato_her.py
+# Python 3.14.6 | pydantic 2.14.4, mcp 2.3.0, wntr 1.5.0
+
+1) Toda herramienta tiene esquema de entrada y salida, alcance, nivel y versión:
+   analizar_cierre  v1.0.0 herramientas:calcular  A1 tarea     -> OK
+   consultar_norma  v1.0.0 herramientas:leer      A0 sincrona  -> OK
+   simular_red      v1.0.0 herramientas:calcular  A1 sincrona  -> OK
+2) Ningún esquema de salida publica campos personales:
+   analizar_cierre  prohibidos=[]
+   consultar_norma  prohibidos=[]
+   simular_red      prohibidos=[]
+   esquema sintético malo -> ['conexion_id', 'consumo_m3']
+   valores sintéticos malos -> ['nota.<correo>', 'nota.<telefono_co>', 'resumen.suscriptor']
+3) Invariantes del contrato rechazan definiciones incoherentes:
+   tarea sin tarea_celery: rechazada -> Value error, una herramienta 'tarea' debe nombrar su tarea Celery
+   A2 sin requiere_aprobacion: rechazada -> Value error, A2 exige requiere_aprobacion=True (R-AUT-02)
+   escritura sin aprobación: rechazada -> Value error, toda herramienta que cambia algo requiere aprobación (R-AUT-02)
+   versión no semántica: rechazada -> String should match pattern '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$'
+   nombre con mayúsculas: rechazada -> String should match pattern '^[a-z][a-z0-9_]{2,63}$'
+4) Clave de idempotencia determinista y distinta por organización:
+   misma entrada, mismo orden distinto: True | otra organización distinta: True
+   task_id(k1): 9f357adc-ba51-5a37-be73-d0821521dc5a | reintento tras FAILED: 1a41dc54-4400-58e1-b6a9-5ca89060b5a7
+5) Catálogo para el endpoint de administración (resumen):
+   {'nombre': 'analizar_cierre', 'version': '1.0.0', 'alcance': 'herramientas:calcular', 'nivel': 'A1', 'modo': 'tarea', 'solo_lectura': True, 'requiere_aprobacion': False}
+   {'nombre': 'consultar_norma', 'version': '1.0.0', 'alcance': 'herramientas:leer', 'nivel': 'A0', 'modo': 'sincrona', 'solo_lectura': True, 'requiere_aprobacion': False}
+   {'nombre': 'simular_red', 'version': '1.0.0', 'alcance': 'herramientas:calcular', 'nivel': 'A1', 'modo': 'sincrona', 'solo_lectura': True, 'requiere_aprobacion': False}

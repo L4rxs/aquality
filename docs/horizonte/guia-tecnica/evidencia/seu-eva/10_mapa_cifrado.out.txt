@@ -1,0 +1,5 @@
+# fecha: 2026-12-12 | Python 3.14.6 | cryptography 50.0.2
+# comando: python 10_mapa_cifrado.py
+bytes cifrados: 91 | contiene texto plano: False
+ida y vuelta exacta: True
+descifrar con otra sesión/organización falla: InvalidTag

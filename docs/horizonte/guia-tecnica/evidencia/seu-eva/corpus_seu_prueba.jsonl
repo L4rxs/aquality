@@ -1,0 +1,24 @@
+{"id": "prueba000", "texto": "Buenas, soy Yeison Arrieta del barrio Mocarí, mi número es 3015552233 y no llega agua.", "spans": [[12, 26, "PERSONA"], [59, 69, "TELEFONO"]]}
+{"id": "prueba001", "texto": "¿Cuánto bajaría la presión en J-77 si cierro P-118? Me lo pidió Leidy Causil.", "spans": [[30, 34, "TECNICO"], [45, 50, "TECNICO"], [64, 76, "PERSONA"]]}
+{"id": "prueba002", "texto": "El cliente con cédula 1067889012 pide revisión del contador KX-2231-77.", "spans": [[22, 32, "CEDULA"], [60, 70, "MEDIDOR"]]}
+{"id": "prueba003", "texto": "Hablé con wilmer banquett (sin mayúsculas en el formulario) sobre la fuga en sector 3.", "spans": [[10, 25, "PERSONA"], [77, 85, "TECNICO"]]}
+{"id": "prueba004", "texto": "Dirección de entrega: Mz 4 Lt 12 urbanización El Recreo, referencia de pago 00451239.", "spans": [[22, 55, "DIRECCION"], [76, 84, "CUENTA"]]}
+{"id": "prueba005", "texto": "La visita quedó para la Cra 7 con Calle 32 esquina; contacto nayibe_d@correo.example.", "spans": [[24, 50, "DIRECCION"], [61, 84, "CORREO"]]}
+{"id": "prueba006", "texto": "Finca en el Km 5 vía Cereté vereda El Quemado, propietaria Dayana Pacheco Galeano.", "spans": [[12, 45, "DIRECCION"], [59, 81, "PERSONA"]]}
+{"id": "prueba007", "texto": "Según el art. 62 de la Res. 0330 de 2017, la presión mínima es 15 mca y la red tiene 1 250 nudos.", "spans": [[9, 40, "TECNICO"], [63, 69, "TECNICO"], [85, 96, "TECNICO"]]}
+{"id": "prueba008", "texto": "La simulación del 2026-12-01 dio 12,4 L/s en P-2045 y 28,1 mca en J-1033.", "spans": [[18, 28, "TECNICO"], [33, 41, "TECNICO"], [45, 51, "TECNICO"], [54, 62, "TECNICO"], [66, 72, "TECNICO"]]}
+{"id": "prueba009", "texto": "Teléfono fijo (604) 789 4512 y celular +57 300-123-4567 de Ovidio Montes.", "spans": [[14, 28, "TELEFONO"], [39, 55, "TELEFONO"], [59, 72, "PERSONA"]]}
+{"id": "prueba010", "texto": "Ref. 7788123 — titular fallecido, hija Yuranis Doria solicita cambio de nombre.", "spans": [[5, 12, "CUENTA"], [39, 52, "PERSONA"]]}
+{"id": "prueba011", "texto": "Pasar por donde la señora Edilberta en la Calle 41 #8-22, frente al tanque T-2.", "spans": [[16, 35, "PERSONA"], [42, 56, "DIRECCION"], [75, 78, "TECNICO"]]}
+{"id": "prueba012", "texto": "NIT 900.373.413-3 de la constructora; su representante Ovidio Petro firmó el acta.", "spans": [[4, 17, "NIT"], [55, 67, "PERSONA"]]}
+{"id": "prueba013", "texto": "Correo recibido de quejas.barrio.granada@mail.example.co sobre el sector 7.", "spans": [[19, 56, "CORREO"], [66, 74, "TECNICO"]]}
+{"id": "prueba014", "texto": "Medidor A21BC004512 con lectura anómala; usuario Nayibe Montes, CC 30.665.441.", "spans": [[8, 19, "MEDIDOR"], [49, 62, "PERSONA"], [67, 77, "CEDULA"]]}
+{"id": "prueba015", "texto": "El tramo de diámetro de 150 mm entre J-12 y J-13 mide 340 m de tubería.", "spans": [[12, 30, "TECNICO"], [37, 41, "TECNICO"], [44, 48, "TECNICO"], [54, 70, "TECNICO"]]}
+{"id": "prueba016", "texto": "Mi documento es 1.003.456.789 y vivo en la Diagonal 15B # 4-10 apto 201.", "spans": [[16, 29, "CEDULA"], [43, 71, "DIRECCION"]]}
+{"id": "prueba017", "texto": "Reportó Wilmer Causil, whatsapp 318 777 6655.", "spans": [[8, 21, "PERSONA"], [32, 44, "TELEFONO"]]}
+{"id": "prueba018", "texto": "La población servida es de 95000 habitantes según el código DANE 23001.", "spans": [[27, 43, "TECNICO"], [53, 70, "TECNICO"]]}
+{"id": "prueba019", "texto": "Contrato 4501239 suspendido por mora; enviar aviso a dayana77@ejemplo.com.co.", "spans": [[9, 16, "CUENTA"], [53, 76, "CORREO"]]}
+{"id": "prueba020", "texto": "Ayer Leidy del sector 2 dijo que la V-07 estaba cerrada.", "spans": [[5, 10, "PERSONA"], [15, 23, "TECNICO"], [36, 40, "TECNICO"]]}
+{"id": "prueba021", "texto": "En la Transversal 9 # 12A-05 vive Edilberto Galeano, cédula 78.123.456.", "spans": [[6, 28, "DIRECCION"], [34, 51, "PERSONA"], [60, 70, "CEDULA"]]}
+{"id": "prueba022", "texto": "Revisar con la Res. CRA 1032 de 2025 el cobro del suscriptor 3399120.", "spans": [[15, 36, "TECNICO"], [61, 68, "CUENTA"]]}
+{"id": "prueba023", "texto": "La pérdida estimada del sector 4 es 18 % con caudal nocturno de 6,2 L/s.", "spans": [[24, 32, "TECNICO"], [36, 40, "TECNICO"], [45, 71, "TECNICO"]]}

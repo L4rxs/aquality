@@ -1,0 +1,4 @@
+# fecha: 2026-12-12T22:31:04Z; comando: .venv/bin/python 12_filtro_herramientas.py http://127.0.0.1:55421/mcp (servidor: servidor_mcp_spike.py); Python 3.14.6; pydantic-ai-slim 2.81.0; mcp 2.3.0
+filtrado=False: herramientas que ve el modelo=['analizar_cierre', 'preparar_orden_trabajo'] | salida=str:'ok'
+filtrado=True: herramientas que ve el modelo=['analizar_cierre'] | salida=str:'ok'
+ejecuciones registradas en el servidor:       2 "herramienta": "analizar_cierre" 

@@ -1,0 +1,32 @@
+# Fecha: 2026-12-12 | Python 3.14.6 (uv venv --python 3.14) | venv vacío + uv pip install 'mcp==2.3.0' en /tmp/spk_her_mcponly
+# Comando: .venv/bin/python 16_sdk_dependencias_y_limites.py
+# du -sh site-packages recién instalado: 33M; du -sm tras ejecutar (con __pycache__): 39
+
+distribuciones instaladas: 28
+  annotated-types==0.8.0 anyio==4.16.0 attrs==26.1.0 cffi==2.1.1 click==8.5.1 cryptography==51.0.1 h11==0.16.0 httpcore2==2.18.1 httpx2==2.18.1 idna==3.22 jsonschema==4.26.0 jsonschema-specifications==2025.9.1 mcp==2.3.0 mcp-types==2.3.0 opentelemetry-api==1.46.1 pycparser==3.12 pydantic==2.14.4 pydantic_core==2.50.5 pyjwt==2.15.1 python-multipart==0.0.34 referencing==0.37.0 rpds-py==2026.9.1 sse-starlette==3.7.2 starlette==1.10.0 truststore==0.10.5 typing-inspection==0.4.5 typing_extensions==4.16.0 uvicorn==0.56.0
+requires('mcp'):
+   anyio>=4.10; python_version >= '3.14'
+   anyio>=4.9; python_version < '3.14'
+   httpx2>=2.10.0
+   jsonschema>=4.20.0
+   mcp-types==2.3.0
+   opentelemetry-api>=1.28.0
+   pydantic>=2.12.0
+   pyjwt[crypto]>=2.10.1
+   python-multipart>=0.0.9
+   pywin32>=311; sys_platform == 'win32'
+   sse-starlette>=3.0.0
+   starlette>=0.27; python_version < '3.14'
+   starlette>=0.48.0; python_version >= '3.14'
+   typing-extensions>=4.13.0
+   typing-inspection>=0.4.1
+   uvicorn>=0.31.1; sys_platform != 'emscripten'
+   python-dotenv>=1.0.0; extra == 'cli'
+   typer>=0.16.0; extra == 'cli'
+   rich>=13.9.4; extra == 'rich'
+AccessToken campos: ['token', 'client_id', 'scopes', 'expires_at', 'resource', 'subject', 'claims']
+AuthSettings campos obligatorios: ['issuer_url', 'resource_server_url']
+coincidencias de límite de tasa en mcp (1):
+   mcp/client/auth/oauth2.py:656: if discovery_response.status_code >= 500 or discovery_response.status_code == 429:
+coincidencias de límite de tasa en starlette (1):
+   starlette/status.py:145: HTTP_429_TOO_MANY_REQUESTS = 429

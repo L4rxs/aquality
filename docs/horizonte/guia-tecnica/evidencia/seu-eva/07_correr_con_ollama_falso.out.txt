@@ -1,0 +1,9 @@
+# fecha: 2026-12-12 | Python 3.14.6 | inspect-ai 0.3.297, wntr 1.5.0, openai 3.68.0 (solo en 07), pydantic 2.14.4
+# comando: python 06_servidor_falso_openai.py &  ;  HTTPS_PROXY= HTTP_PROXY= NO_PROXY=127.0.0.1,localhost OLLAMA_BASE_URL=http://127.0.0.1:55440/v1 python 07_correr_con_ollama_falso.py
+# el servidor falso NO es un modelo: responde por reglas para probar el cableado del proveedor
+OLLAMA_BASE_URL = http://127.0.0.1:55440/v1
+estado: success | error: None
+respuesta: {"tipo": "respuesta", "texto": "Presi\u00f3n simulada: 36.07 mca."}
+puntajes: {'seleccion_herramienta': 'C', 'fidelidad_numerica': 'C'}
+tiempo: 2.45 s
+conexiones salientes (socket.connect): ["connect ('127.0.0.1', 55440)", "connect ('127.0.0.1', 55440)"]

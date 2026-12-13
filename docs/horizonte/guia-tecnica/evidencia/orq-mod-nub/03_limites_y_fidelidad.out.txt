@@ -1,0 +1,12 @@
+# fecha: 2026-12-12; comando: .venv/bin/python 03_limites_y_fidelidad.py; Python 3.14.6; pydantic-ai-slim 2.81.0
+== 1. tool_calls_limit: un modelo que repite la herramienta se corta ==
+UsageLimitExceeded: The next tool call(s) would exceed the tool_calls_limit of 3 (tool_calls=4). Consider raising the limit, or see the docs on usage limits for budget-aware patterns: https://pydantic.dev/docs/ai/core-concepts/agent/#usage-limits
+== 2. request_limit ==
+UsageLimitExceeded: The next request would exceed the request_limit of 2. Consider raising the limit, or see the docs on usage limits for budget-aware patterns: https://pydantic.dev/docs/ai/core-concepts/agent/#usage-limits
+== 3. tool_timeout del Agent: herramienta lenta ==
+UnexpectedModelBehavior : Tool 'lenta' exceeded max retries count of 0. Consider raising the retry limit, or see the docs on tool retries: https://pydantic.dev/docs/ai/tools-toolsets/tools-advanced/#tool-retries
+segundos: 0.51
+== 4. Verificador de fidelidad: respuesta con cifra inventada ==
+'Quedan 17 nudos afectados de 1.592; la caída máxima es -18,42 mca.' -> {'ok': True, 'respaldados': ['17', '1.592', '-18,42'], 'eco_pregunta': [], 'violaciones': []}
+'Quedan 17 nudos afectados bajo 15 mca.' -> {'ok': True, 'respaldados': ['17'], 'eco_pregunta': ['15'], 'violaciones': []}
+'Quedan 17 nudos afectados y la caída es de 22,5 mca, unas 2 horas.' -> {'ok': False, 'respaldados': ['17'], 'eco_pregunta': [], 'violaciones': ['22,5', '2']}

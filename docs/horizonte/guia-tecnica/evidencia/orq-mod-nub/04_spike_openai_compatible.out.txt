@@ -1,0 +1,20 @@
+# fecha: 2026-12-12T22:17:38Z
+# python: Python 3.14.6
+# paquetes: fastapi 0.165.1;mcp 2.3.0;openai 3.68.0;pydantic-ai-slim 2.81.0;uvicorn 0.56.0;
+== OpenAIProvider ==
+respuesta: Cerrar P-118 deja 17 nudos afectados y 3 sin servicio.
+fidelidad: {'ok': True, 'respaldados': ['17', '3'], 'eco_pregunta': [], 'violaciones': []}
+peticiones al stub: 2 | auth: ['Bearer cambia', 'Bearer cambia']
+claves del cuerpo: ['messages', 'model', 'parallel_tool_calls', 'stream', 'temperature', 'tool_choice', 'tools']
+herramientas enviadas: ['analizar_cierre', 'preparar_orden_trabajo']
+esquema enviado de analizar_cierre: {"type": "object", "properties": {"red_id": {"type": "integer"}, "tuberia_id": {"type": "string"}}, "required": ["red_id", "tuberia_id"], "additionalProperties": false}
+roles 2.ª petición: ['system', 'user', 'assistant', 'tool']
+== OllamaProvider ==
+respuesta: Cerrar P-118 deja 17 nudos afectados y 3 sin servicio.
+fidelidad: {'ok': True, 'respaldados': ['17', '3'], 'eco_pregunta': [], 'violaciones': []}
+peticiones al stub: 2 | auth: ['Bearer api-ke', 'Bearer api-ke']
+claves del cuerpo: ['messages', 'model', 'parallel_tool_calls', 'stream', 'temperature', 'tool_choice', 'tools']
+herramientas enviadas: ['analizar_cierre', 'preparar_orden_trabajo']
+esquema enviado de analizar_cierre: {"type": "object", "properties": {"red_id": {"type": "integer"}, "tuberia_id": {"type": "string"}}, "required": ["red_id", "tuberia_id"], "additionalProperties": false}
+roles 2.ª petición: ['system', 'user', 'assistant', 'tool']
+ejecuciones MCP: 2

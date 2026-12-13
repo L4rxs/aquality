@@ -1,0 +1,22 @@
+# fecha: 2026-12-12T22:23:49Z
+# docker compose: 5.8.1
+== config sin perfil (el servicio modelo NO arranca por defecto) ==
+== config con --profile modelo ==
+modelo
+worker-agentes
+ Container spkorq-modelo-1 Waiting 
+ Container spkorq-worker-agentes-1 Healthy 
+ Container spkorq-modelo-1 Healthy 
+aq_modelo Internal=true
+== worker -> modelo (red interna) ==
+{"version":"0.40.22"}
+== modelo -> Internet (debe fallar) ==
+Error: pull model manifest: Get "https://registry.ollama.ai/v2/library/modelo-inexistente-de-prueba/manifests/latest": dial tcp: lookup registry.ollama.ai on 127.0.0.11:53: server misbehaving
+== worker -> Internet por la red default (la tiene; el aislamiento del worker es otro control, ver G-E3) ==
+000
+== límite de memoria efectivo del modelo ==
+Memory=2147483648 NanoCpus=2000000000
+modelo-1  | time=2026-12-12T22:23:49.863Z level=INFO source=routes.go:2519 msg="Ollama cloud disabled: true"
+ Network spkorq_default Removed 
+limpio: 0
+# NOTA: en este entorno de spikes la red bridge por defecto tampoco tiene salida directa a Internet (solo el demonio Docker sale por un proxy), por eso el 000 de la línea 'worker -> Internet' NO demuestra nada sobre la red default; lo que sí demuestra el spike es que aq_modelo es internal=true y que modelo<->worker se hablan.

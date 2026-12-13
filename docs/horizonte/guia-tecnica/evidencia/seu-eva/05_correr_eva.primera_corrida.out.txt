@@ -1,0 +1,26 @@
+# fecha: 2026-12-12 | Python 3.14.6 | inspect-ai 0.3.297, wntr 1.5.0, openai 3.68.0 (solo en 07), pydantic 2.14.4
+# comando: python 05_correr_eva.py   (en /home/claude/spikes/seu-eva/eva; eva_spike.py = 05_eva_spike.py de esta carpeta)
+# PRIMERA corrida (antes de fijar usage en el asistente falso). Extracto del log JSON de inspect:
+status: error
+error: ProxyError(MaxRetryError("HTTPSConnectionPool(host='openaipublic.blob.core.windows.net', port=443): Max retries exceeded with url: /encodings/o200k_base.tiktoken (Caused by ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 403 Forbidden (agent proxy: no rule or network setting allows this host)')))"))
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/inspect_ai/model/_model.py", line 1270, in generate
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/inspect_ai/model/_model.py", line 1337, in _generate_prepared
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/inspect_ai/model/_model.py", line 2545, in _generate
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/inspect_ai/model/_model.py", line 2348, in generate
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/inspect_ai/model/_model.py", line 2263, in send
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/inspect_ai/model/_providers/mockllm.py", line 105, in generate
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/inspect_ai/model/_providers/mockllm.py", line 122, in _ensure_default_usage
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/inspect_ai/model/_model.py", line 639, in count_tokens
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/inspect_ai/model/_tokens.py", line 100, in count_tokens
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/inspect_ai/model/_model.py", line 651, in count_text_tokens
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/inspect_ai/model/_tokens.py", line 118, in count_text_tokens
+    enc = tiktoken.get_encoding("o200k_base")
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/tiktoken/registry.py", line 86, in get_encoding
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/tiktoken_ext/openai_public.py", line 96, in o200k_base
+    mergeable_ranks = load_tiktoken_bpe(
+        "https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken",
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/tiktoken/load.py", line 161, in load_tiktoken_bpe
+    contents = read_file_cached(tiktoken_bpe_file, expected_hash)
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/tiktoken/load.py", line 66, in read_file_cached
+  File "/home/claude/spikes/seu-eva/eva/.venv/lib/python3.14/site-packages/tiktoken/load.py", line 17, in read_file
+requests.exceptions.ProxyError: HTTPSConnectionPool(host='openaipublic.blob.core.windows.net', port=443): Max retries exceeded with url: /encodings/o200k_base.tiktoken (Caused by Prox

@@ -1,0 +1,62 @@
+# fecha: 2026-12-12T22:15:07Z
+# docker: 29.10.1
+# imagen ollama: ollama/ollama@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+# imagen curl: curlimages/curl@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+
+== 1. Red interna (sin egreso) ==
+322f3fcb5c94e405d332da6c4925f33477c0fecb1e55ae8d563fead19967e4d7
+Internal=true Driver=bridge
+
+== 2. Ollama con OLLAMA_NO_CLOUD=1, --memory 2g, -p 127.0.0.1:55420:11434, solo en la red interna ==
+HostConfig.Memory=2147483648 Redes=spk-orq-int  Puertos={"11434/tcp":null}
+
+== 3. Desde otro contenedor de la red interna: GET /api/version y /v1/models ==
+{"version":"0.40.22"}
+{"object":"list","data":[]}
+
+{"models":[]}
+
+== 4. Desde la red interna hacia Internet (debe fallar) ==
+curl: (6) Could not resolve host: ollama.com
+000
+exit=6
+curl: (7) Failed to connect to 1.1.1.1:443 after 0 ms: Could not connect to server
+000
+exit=7
+
+== 5. Puerto publicado desde el host (contenedor solo en red internal) ==
+curl: (7) Failed to connect to 127.0.0.1 port 55420 after 0 ms: Couldn't connect to server
+exit=7
+
+== 6. ollama pull dentro de la red interna (debe fallar por red; no se descargan pesos) ==
+[?2026h[?25l[1Gpulling manifest [K[?25h[?2026l
+Error: pull model manifest: Get "https://registry.ollama.ai/v2/library/modelo-inexistente-de-prueba/manifests/latest": dial tcp: lookup registry.ollama.ai on 127.0.0.11:53: server misbehaving
+exit=1
+
+== 7. Log de arranque de Ollama CON OLLAMA_NO_CLOUD=1 (líneas relevantes) ==
+time=2026-12-12T22:15:09.940Z level=INFO source=routes.go:2517 msg="server config" env="map[CUDA_VISIBLE_DEVICES: GGML_VK_VISIBLE_DEVICES: GPU_DEVICE_ORDINAL: HIP_VISIBLE_DEVICES: HSA_OVERRIDE_GFX_VERSION: HTTPS_PROXY: HTTP_PROXY: LLAMA_ARG_FIT: LLAMA_ARG_FIT_TARGET: NO_PROXY: OLLAMA_CONTEXT_LENGTH:
+time=2026-12-12T22:15:09.941Z level=INFO source=routes.go:2519 msg="Ollama cloud disabled: true"
+time=2026-12-12T22:15:09.942Z level=DEBUG source=model_recommendations.go:57 msg="starting model recommendations cache" default_recommendations=6 refresh_interval=4h0m0s fetch_timeout=3s
+time=2026-12-12T22:15:09.942Z level=INFO source=routes.go:2577 msg="Listening on 0.0.0.0:11434 (version 0.40.22)"
+time=2026-12-12T22:15:09.943Z level=DEBUG source=model_recommendations.go:247 msg="model recommendations snapshot not found" path=/root/.ollama/cache/model-recommendations.json
+time=2026-12-12T22:15:09.943Z level=DEBUG source=model_recommendations.go:165 msg="skipping model recommendations refresh because cloud is disabled"
+time=2026-12-12T22:15:09.943Z level=INFO source=model_recommendations.go:177 msg="model recommendations cache sleep scheduled" wait=3h32m39.393866943s consecutive_failures=0
+time=2026-12-12T22:15:09.943Z level=DEBUG source=model_show_cache.go:142 msg="skipping model show cloud cache hydration because cloud is disabled"
+time=2026-12-12T22:15:10.467Z level=INFO source=types.go:50 msg="inference compute" id=cpu library=cpu compute="" name=cpu description=cpu libdirs=ollama driver="" pci_id="" type="" total="15.7 GiB" available="14.3 GiB"
+time=2026-12-12T22:15:19.942Z level=INFO source=images.go:1697 msg="request failed: Get \"https://registry.ollama.ai/v2/library/modelo-inexistente-de-prueba/manifests/latest\": dial tcp: lookup registry.ollama.ai on 127.0.0.11:53: server misbehaving"
+
+== 8. Contraste: Ollama SIN OLLAMA_NO_CLOUD en la misma red interna ==
+time=2026-12-12T22:15:20.203Z level=INFO source=routes.go:2517 msg="server config" env="map[CUDA_VISIBLE_DEVICES: GGML_VK_VISIBLE_DEVICES: GPU_DEVICE_ORDINAL: HIP_VISIBLE_DEVICES: HSA_OVERRIDE_GFX_VERSION: HTTPS_PROXY: HTTP_PROXY: LLAMA_ARG_FIT: LLAMA_ARG_FIT_TARGET: NO_PROXY: OLLAMA_CONTEXT_LENGTH:
+time=2026-12-12T22:15:20.204Z level=INFO source=routes.go:2519 msg="Ollama cloud disabled: false"
+time=2026-12-12T22:15:20.205Z level=DEBUG source=model_recommendations.go:57 msg="starting model recommendations cache" default_recommendations=6 refresh_interval=4h0m0s fetch_timeout=3s
+time=2026-12-12T22:15:20.205Z level=DEBUG source=model_recommendations.go:247 msg="model recommendations snapshot not found" path=/root/.ollama/cache/model-recommendations.json
+time=2026-12-12T22:15:20.205Z level=DEBUG source=model_recommendations.go:192 msg="refreshing model recommendations from remote" url=https://ollama.com/api/experimental/model-recommendations
+time=2026-12-12T22:15:20.206Z level=WARN source=model_recommendations.go:168 msg="model recommendations refresh failed" error="Get \"https://ollama.com/api/experimental/model-recommendations?ts=1797113720\": dial tcp: lookup ollama.com on 127.0.0.11:53: server misbehaving"
+time=2026-12-12T22:15:20.206Z level=INFO source=model_recommendations.go:177 msg="model recommendations cache sleep scheduled" wait=5m36.676114564s consecutive_failures=1
+time=2026-12-12T22:15:20.206Z level=WARN source=model_show_cache.go:144 msg="model show cloud cache hydration failed" error="Get \"https://ollama.com:443/api/tags?ts=1797113720\": dial tcp: lookup ollama.com on 127.0.0.11:53: server misbehaving"
+
+== 9. Uso de memoria del contenedor sin modelo cargado ==
+spk-orq-ollama 308.8MiB / 2GiB
+spk-orq-ollama-nube 112.9MiB / 2GiB
+
+== Limpieza hecha: 0 contenedores spk-orq restantes ==

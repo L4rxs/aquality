@@ -1,0 +1,40 @@
+# fecha: 2026-12-12T22:16:41Z
+# python: Python 3.14.6
+# paquetes: fastmcp-slim 4.2.5;mcp 2.3.0;openai 3.68.0;pydantic 2.14.4;pydantic-ai-slim 2.81.0;
+# entorno: PYDANTIC_AI_NO_VERSION_CHECK=1 PYDANTIC_AI_NO_BANNER=1 (fijados en agente_spike.py)
+[12/12/26 22:16:43] INFO     StreamableHTTP       streamable_http_manager.py:162
+                             session manager                                    
+                             started                                            
+
+== 0. Sin token el servidor MCP responde 401 ==
+401
+
+== 1. Proceso A: corre hasta pedir aprobación ==
+tipo de salida: DeferredToolRequests
+aprobaciones pendientes: [('preparar_orden_trabajo', 'pyd_ai_9aacfe895365424a895e759d3fec0261', {'red_id': 9, 'tuberia_id': 'P-118', 'motivo': 'cierre programado'})]
+validated_args: {'pyd_ai_9aacfe895365424a895e759d3fec0261': {'red_id': 9, 'tuberia_id': 'P-118', 'motivo': 'cierre programado'}}
+estado serializado (bytes): 3951
+ejecuciones en el servidor MCP tras A: ['analizar_cierre']
+uso: RunUsage(input_tokens=158, output_tokens=24, requests=2, tool_calls=1)
+
+== 2. Proceso B (otro proceso): reanuda APROBANDO ==
+historial cargado: mensajes = 4 | pendientes = ['preparar_orden_trabajo']
+tipo de salida: str
+respuesta: Al cerrar P-118 quedan 17 nudos afectados, 3 sin servicio; caída máxima -18,42 mca (mínima normativa 15.0 mca). Orden: {'borrador_id': 501, 'estado': 'borrador', 'texto': 'Orden registrada como borrador'}
+retorno de la herramienta diferida visto por el modelo: [({'borrador_id': 501, 'estado': 'borrador', 'texto': 'Orden registrada como borrador'}, 'usuario:7')]
+ejecuciones en el servidor MCP tras aprobar : ['analizar_cierre', 'preparar_orden_trabajo']
+fidelidad numérica: {'ok': True, 'respaldados': ['17', '3', '-18,42', '15.0', '501'], 'eco_pregunta': [], 'violaciones': []}
+
+== 3. Proceso C (otro proceso, mismo estado guardado): reanuda RECHAZANDO ==
+historial cargado: mensajes = 4 | pendientes = ['preparar_orden_trabajo']
+tipo de salida: str
+respuesta: Al cerrar P-118 quedan 17 nudos afectados, 3 sin servicio; caída máxima -18,42 mca (mínima normativa 15.0 mca). Orden: Rechazado por el ingeniero: no corresponde
+retorno de la herramienta diferida visto por el modelo: [('Rechazado por el ingeniero: no corresponde', 'usuario:7')]
+ejecuciones en el servidor MCP tras rechazar : ['analizar_cierre']
+fidelidad numérica: {'ok': True, 'respaldados': ['17', '3', '-18,42', '15.0'], 'eco_pregunta': [], 'violaciones': []}
+
+== 4. Extracto del estado serializado (primeros 600 caracteres) ==
+{"historial": [{"parts": [{"content": "¿Qué pasa si cierro la tubería P-118 de la red 9? Prepara la orden.", "timestamp": "2026-12-12T22:16:48.233727Z", "part_kind": "user-prompt"}], "timestamp": "2026-12-12T22:16:48.234123Z", "instructions": "Asistente de Aquality. Toda cifra sale de una herramienta.", "kind": "request", "run_id": "01a26c54-8549-73ad-8fdd-8ae50a67dcbe", "conversation_id": "01a26c54-8549-73ad-8fdd-8ae670ba2071", "metadata": null, "state": "complete"}, {"parts": [{"tool_name": "analizar_cierre", "args": {"red_id": 9, "tuberia_id": "P-118"}, "tool_call_id": "pyd_ai_7e048da0dd
+[12/12/26 22:16:52] INFO     StreamableHTTP       streamable_http_manager.py:166
+                             session manager                                    
+                             shutting down                                      

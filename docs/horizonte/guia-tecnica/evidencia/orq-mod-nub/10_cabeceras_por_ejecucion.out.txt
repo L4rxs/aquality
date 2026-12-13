@@ -1,0 +1,24 @@
+# fecha: 2026-12-12T22:29:14Z; comando: .venv/bin/python 10_cabeceras_por_ejecucion.py; Python 3.14.6; pydantic-ai-slim 2.81.0; mcp 2.3.0; uvicorn 0.56.0
+[12/12/26 22:29:16] INFO     StreamableHTTP       streamable_http_manager.py:162
+                             session manager                                    
+                             started                                            
+                    INFO     HTTP Request: POST                  _client.py:1926
+                             http://127.0.0.1:55425/mcp                         
+                             "HTTP/1.1 200 OK"                                  
+                    INFO     HTTP Request: POST                  _client.py:1926
+                             http://127.0.0.1:55425/mcp                         
+                             "HTTP/1.1 200 OK"                                  
+                    INFO     HTTP Request: POST                  _client.py:1926
+                             http://127.0.0.1:55425/mcp                         
+                             "HTTP/1.1 200 OK"                                  
+ejecución 101: salida='listo' | peticiones HTTP al MCP=3 | cabeceras vistas=['{"x-aquality-ejecucion": "101", "x-aquality-usuario": "7"}']
+                    INFO     HTTP Request: POST                  _client.py:1926
+                             http://127.0.0.1:55425/mcp                         
+                             "HTTP/1.1 200 OK"                                  
+                    INFO     HTTP Request: POST                  _client.py:1926
+                             http://127.0.0.1:55425/mcp                         
+                             "HTTP/1.1 200 OK"                                  
+                    INFO     HTTP Request: POST                  _client.py:1926
+                             http://127.0.0.1:55425/mcp                         
+                             "HTTP/1.1 200 OK"                                  
+ejecución 102: salida='listo' | peticiones HTTP al MCP=3 | cabeceras vistas=['{"x-aquality-ejecucion": "102", "x-aquality-usuario": "8"}']

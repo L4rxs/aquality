@@ -1,0 +1,12 @@
+# fecha: 2026-12-12 | python Python 3.14.6 | presidio-analyzer 2.2.366, tldextract 5.4.0
+# comando: python 04_red_tldextract.py  (primero sin la variable, luego con TLDEXTRACT_PUBLIC_SUFFIX_LIST_URLS=)
+--- sin variable
+requests.exceptions.ProxyError: HTTPSConnectionPool(host='publicsuffix.org', port=443): Max retries exceeded with url: /list/public_suffix_list.dat (Caused by ProxyError('Unable to connect to proxy', NewConnectionError("HTTPSConnection(host='127.0.0.1', port=37865): Failed to establish a new connection: red cortada en la prueba")))
+requests.exceptions.ProxyError: HTTPSConnectionPool(host='raw.githubusercontent.com', port=443): Max retries exceeded with url: /publicsuffix/list/master/public_suffix_list.dat (Caused by ProxyError('Unable to connect to proxy', NewConnectionError("HTTPSConnection(host='127.0.0.1', port=37865): Failed to establish a new connection: red cortada en la prueba")))
+TLDEXTRACT_PUBLIC_SUFFIX_LIST_URLS = None
+intentos de resolución DNS: ['127.0.0.1', '127.0.0.1']
+correo detectado: [('EMAIL_ADDRESS', 37, 57, 1.0)]
+--- con TLDEXTRACT_PUBLIC_SUFFIX_LIST_URLS vacía
+TLDEXTRACT_PUBLIC_SUFFIX_LIST_URLS = ''
+intentos de resolución DNS: []
+correo detectado: [('EMAIL_ADDRESS', 37, 57, 1.0)]
