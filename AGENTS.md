@@ -1,17 +1,31 @@
-# Master AI Agents & Skills Configuration
+# AGENTS.md — Aquality
 
-> **Plan de trabajo vigente:** antes de empezar cualquier tarea de evolución del producto, lee `docs/proximos-pasos/PLAN_MAESTRO.md` (fases, reglas, decisiones ya tomadas y estado). Si el usuario pide "la siguiente fase", es la primera `pendiente` de su tabla con las dependencias cumplidas.
+Aquality is a hydraulic engineering and water-network operations platform for the Colombian market (Python 3.14 / FastAPI / WNTR / Celery / PostgreSQL 18 + PostGIS 3.6 + RLS / Valkey-Redis / Martin / Next.js 16 + MapLibre GL).
 
-This workspace is powered by an extensive library of modular AI Skills. 
+## Context & Token Discipline
 
-## For all AI Agents (OpenCode, Codex, Roo, Cline, Cursor, Antigravity)
+- **Do NOT read roadmap documents unless the user explicitly asks to consult the roadmap or execute a stage/phase.** This applies to `docs/horizonte/AQUALITY_ROADMAP.md`, `docs/horizonte/guia-tecnica/`, `docs/proximos-pasos/PLAN_MAESTRO.md`, and `docs/proximos-pasos/PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`. When asked, read only the target stage/section—never load entire historical logs or `evidencia/` directories unnecessarily.
+- **On-demand skills only (progressive disclosure):** Skills live in `.agents/skills/<name>/SKILL.md`. Load a skill **only** when the current task directly matches its description. Never preload or scan all skills speculatively.
+- Always-on engineering constraints live in `.agents/rules/aquality.md`.
 
-1. **Skills Directory**: All active skills for this project are located in the `.agents/skills/` directory.
-2. **Behavior**: Before generating code or planning a feature, you MUST scan `.agents/skills/` for relevant skills based on the user's prompt. 
-3. **Execution**: If a skill matches the user's intent (e.g., they ask for a FastAPI endpoint and there is a `fastapi-python` skill), you MUST read the `SKILL.md` file inside that skill folder and adhere strictly to its instructions, templates, and constraints.
+## Non-Negotiable Guardrails
 
-## Pre-configured MCP Servers
-Your environment is connected to multiple MCP Servers (Postgres, Docker, Playwright, Fetch, Git, GitHub, Codebase Memory). Use them proactively to index code, run tests in Docker, execute SQL schemas, and search the web for recent documentation.
+- **Database:** Synchronous SQLAlchemy Core with `psycopg 3` and parameterized `text()` queries (`{"param": value}`). Never use declarative ORM or f-strings with user data in SQL.
+- **Schema migrations:** Always use Alembic (`alembic/versions/`) with manual `op.execute(text(...))`, revision IDs ≤ 32 chars, a real `downgrade()` (required after `0014`), and tests. Never add files to `sql/` or edit `sql/legacy/` or `alembic/sql/0001_esquema_base.sql`.
+- **Auth & multi-tenancy:** Every non-public endpoint requires `require_role([...])` using valid roles (`admin`, `gerencia`, `ingeniero`, `operador`) and respects RLS (`red_id`).
+- **Hydraulic & AI safety:** Never modify `epanet/modelos/*/red_activa.inp` without explicit human approval (guarded by `tests/conftest.py`). Never fabricate data—missing data is `"Sin datos"`, never `0` or mock values. Never write to OT/SCADA infrastructure, never emit ungrounded figures from an LLM, and never commit secrets, AI model identifiers, or OSM-derived files.
+- **Language & conventions:** User-facing UI, API messages (RFC 9457), docstrings, and domain naming use Colombian Spanish (`es-CO`, `red`/`red_id`, `auditoria_*`, no new `municipio` or Spanglish). Agent configuration in `.agents/` and `AGENTS.md` is maintained in English.
+- **Frontend workflow:** Preserve CRLF line endings on existing files in `frontend/aquality-web/` (check with `file <path>`). Use fast HMR (`npm run dev`) for UI iteration—never trigger full Docker image rebuilds for `frontend/aquality-web/src` edits.
 
-## Frontend Development Workflow Rules
-- **Fast Live Development (HMR)**: Whenever code in `frontend/aquality-web/src` is modified, do NOT execute full heavy Docker container image rebuilds (`docker compose up --build`). Instead, leverage live dev mode (`npm run dev`) or fast isolated reload so UI changes update instantly (~0.2s) in the browser without freezing the system or rebuilding Python/IA containers.
+## Verification Commands
+
+- **Backend lint & types:** `ruff check .` · `ruff format --check .` · `mypy`
+- **Backend tests:** `APP_ENV=test PYTHONPATH=src:. pytest tests/`
+- **Frontend:** `cd frontend/aquality-web && npm run lint && npm run build && npm run test`
+- **E2E:** `cd frontend/aquality-web && npx playwright test --trace off` (requires local `E2E_USER` / `E2E_PASSWORD`, never committed)
+
+## Git Workflow (Post-M2)
+
+- **Never push directly to `main` unless explicitly requested by the user.** Branch from updated `origin/main` (`git checkout -B <branch> origin/main`).
+- **Commits:** Spanish conventional style `tipo(ámbito): resumen` with no AI model identifiers.
+- **PRs:** Open a PR only when requested or when closing a roadmap stage. Never merge PRs automatically without explicit user approval.

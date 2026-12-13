@@ -1,28 +1,27 @@
-# Reglas vigentes para agentes (Aquality)
+# Aquality Engineering Rules
 
-La fuente de verdad es `docs/proximos-pasos/PLAN_MAESTRO.md` (secciones 1.1 a 1.5).
-Este archivo solo conserva, de las reglas de agentes anteriores
-(`docs/archive/agents/rules/`), las que siguen vigentes y no contradicen el plan.
-Si algo de aquí choca con el plan, manda el plan.
+Always-on invariants for all coding agents. When the user explicitly invokes `docs/horizonte/AQUALITY_ROADMAP.md` or `docs/horizonte/guia-tecnica/00-INDICE.md` for a stage (E0–E6), those stage rules and human gates take precedence.
 
-## Frontend (`frontend/aquality-web`)
-- TypeScript `strict`; sin `any` nuevo salvo justificado en un comentario.
-- Mapas con MapLibre GL (nunca Mapbox GL) y teselas de Martin.
-- Estado global con Zustand; datos del servidor con TanStack Query.
-- Peticiones con el cliente común (`src/lib/api/client.ts`), con cookies httpOnly
-  (`withCredentials`) y la configuración leída en ejecución (`/config.json`), nunca
-  URLs escritas en el código.
-- Sondeo de tareas de Celery adaptativo: se detiene cuando la tarea termina o falla.
-- Toda operación que cambie el modelo o registre una orden pide confirmación explícita.
-- Todo error de la API se muestra al usuario con un mensaje claro en español.
-- Comentarios y textos en español de Colombia; formatos con `src/lib/format.ts`.
-- Diseño: `DESIGN.md` (color solo en estados anormales, ■/▲, 44 px, tokens).
+## Backend (`src/`, `alembic/`)
 
-## Reglas retiradas (y por qué)
-- "Backend intocable", "CI independiente" y "no tocar fuera del frontend": el plan
-  maestro organiza el trabajo por fases que tocan todo el repositorio.
-- "Diseño idéntico a epanet-js/Placemark" y el motor WASM: el producto tiene su propio
-  diseño (`DESIGN.md`) y el cálculo hidráulico vive en el backend (plan §1.2).
-- Prefijo `[AQUALITY]` en los logs y la marca Aquality/Aquality: la marca única es
-  Aquality.
-- Límites de imagen de 80 MB con nginx: el frontend usa Next.js `standalone`.
+- **Layering:** `src/api/routers/` handles request/response validation only; business logic lives in `src/api/services/`; async jobs live in `src/api/tasks/`; data access uses synchronous SQLAlchemy Core (`text()` + bound parameter dicts).
+- **Typing & linting:** Annotate all public functions (`mypy` clean on touched modules); keep `ruff check` and `ruff format` clean without new ignores.
+- **Error handling & logging:** Never use `print()` or bare `except:` / `except Exception: pass`. Log with structured `logging` context. Return API errors in RFC 9457 (`application/problem+json`) with Spanish messages.
+- **Security:** Every route except explicitly public ones (`/health`, `/auth/login`, `/auditoria/verificar/{huella}`, `POST /visitas/enlace`) must declare `require_role([...])` with valid roles (`admin`, `gerencia`, `ingeniero`, `operador`). Keep `tests/test_f02_seguridad_acceso.py` green.
+- **Portability:** Keep containers stateless, offline-capable (no mandatory Internet), and env-configured without cloud-vendor lock-in (on-prem, AWS, Azure with identical images).
+
+## Frontend (`frontend/aquality-web/`)
+
+- **Stack:** Next.js 16 (`standalone`), React 19, TypeScript `strict` (no new `any` without an inline justification), Tailwind CSS 4.
+- **Mapping & state:** Use MapLibre GL (never Mapbox GL) with Martin vector tiles; global state in Zustand; server data in TanStack Query.
+- **API client:** Route all requests through `src/lib/api/client.ts` with `withCredentials` (httpOnly cookies) and runtime URLs from `/config.json`—never hardcode API/tile URLs.
+- **Design (`DESIGN.md`):** Strict compliance—color reserved for abnormal states, shape double-coding (■ alarm, ▲ warning), 44 px touch targets, semantic tokens only.
+- **UX safety:** Adaptive Celery task polling (stops on completion/failure); explicit user confirmation for any action that modifies a model or registers a control order; clear Spanish (`es-CO`) error messages and formatting via `src/lib/format.ts`.
+- **No client-side hydraulics:** All EPANET/WNTR computation runs on the backend; never reintroduce `epanet-js`, WASM, or offline PWA modes.
+
+## Domain, AI & Governance Invariants
+
+- **Immutable active model:** `epanet/modelos/*/red_activa.inp` changes only through recorded human approval.
+- **Human gates & OT safety:** Never skip human gates (`R-COMP-01`, `R-DEC-01`, `R-DEC-03..05`), never approve/sign models or rules automatically, and never add routes or tools that write to OT/SCADA field equipment.
+- **Honest analytics & grounded AI:** Never invent data or fall back to `0` when telemetry is missing; display `"Sin datos"` and label estimates explicitly. Numeric claims in agent responses must come strictly from tool outputs, never LLM generation.
+- **Privacy & repo hygiene:** Label telecontrol entries `"Orden registrada"`. Never send subscriber PII externally. Never commit secrets, AI model identifiers, or OSM-derived files. Preserve proprietary headers (`Aquality S.A.S.`) and keep `.agents/` restricted to `rules/aquality.md` and `skills/` (`tests/test_f10a_orden_estandar.py`).
