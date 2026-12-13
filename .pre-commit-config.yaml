@@ -28,7 +28,9 @@ repos:
     rev: v0.17.6
     hooks:
       - id: ruff-check
+        exclude: ^docs/horizonte/guia-tecnica/evidencia/
       - id: ruff-format
+        exclude: ^docs/horizonte/guia-tecnica/evidencia/
 
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
