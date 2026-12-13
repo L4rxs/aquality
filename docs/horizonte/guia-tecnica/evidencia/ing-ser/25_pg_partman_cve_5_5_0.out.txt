@@ -1,0 +1,9 @@
+# 2026-12-13T00:58:15Z  comando: curl -s https://raw.githubusercontent.com/pgpartman/pg_partman/v5.5.1/CHANGELOG.md > partman_changelog.md; grep -nE '^5\.5\.0|CVE-' partman_changelog.md | cut -c1-240
+# sha256 del archivo completo: 10aef63292582cd7…
+
+17:5.5.0
+22: - When using a target retention schema, the schema must now be owned by the same role that owns the child table. This is to help prevent table ownership takover in multi-tenant environments where multiple roles are allowed to use pg_par
+35: - When running maintenance, an error in a single partition set's run will no longer stop maintenance from continuing on to run on other partition sets. A warning is now issued in the PostgreSQL logs when this occurs and the last_run col
+39: - Fix sql injection/privilege escalation vulnerability when using time encoder/decoder functions (CVE-2026-61781, CVE-2026-61817, CVE-2026-61818)
+40: - Fix sql injection/privilege escalation vulnerability when using the pg_jobmon extension (CVE-2026-61819)
+41: - Fix sql injection/privilege escalation vulnerability when inheriting properties from the template table (CVE-2026-61820)

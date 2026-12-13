@@ -1,0 +1,95 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-13T00:39:28Z
+# Comando: python3 -I licencias.py
+# Versiones: Python 3.13.18 (sistema), solo biblioteca estándar
+# Origen en el spike: licencias/salida_licencias.txt
+
+# 2026-12-13T00:39:28Z  comando: python3 -I licencias.py  (Python 3.13.18; solo biblioteca estándar)
+## asyncua 2.2.0
+https://raw.githubusercontent.com/FreeOpcUa/opcua-asyncio/v2.2.0/COPYING
+HTTP 200  bytes=7651  sha256=da7eabb7bafdf7d3…
+   | GNU LESSER GENERAL PUBLIC LICENSE
+   | Version 3, 29 June 2007
+
+## mosquitto 2.0.23
+https://raw.githubusercontent.com/eclipse-mosquitto/mosquitto/v2.0.23/LICENSE.txt
+HTTP 200  bytes=155  sha256=d3c4ccace4e5d3cc…
+   | This project is dual licensed under the Eclipse Public License 2.0 and the
+   | Eclipse Distribution License 1.0 as described in the epl-v20 and edl-v10 files.
+
+## paho-mqtt 2.2.0
+https://raw.githubusercontent.com/eclipse-paho/paho.mqtt.python/v2.2.0/LICENSE.txt
+HTTP 200  bytes=156  sha256=66408b049249c3bd…
+   | This project is dual licensed under the Eclipse Public License 2.0 and the
+   | Eclipse Distribution License 1.0 as described in the epl-v20 and edl-v10 files.
+
+## aiomqtt 2.5.1
+https://raw.githubusercontent.com/empicano/aiomqtt/v2.5.1/LICENSE
+HTTP 200  bytes=1464  sha256=2cdee9e997c75974…
+   | Copyright 2020 (c) SBT Instruments
+   | Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+   | 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+## telegraf 1.40.4
+https://raw.githubusercontent.com/influxdata/telegraf/v1.40.4/LICENSE
+HTTP 200  bytes=1087  sha256=c435b0efb886c4b0…
+   | The MIT License (MIT)
+   | Copyright (c) 2015-2025 InfluxData Inc.
+   | Permission is hereby granted, free of charge, to any person obtaining a copy
+
+## pg_partman 5.5.1
+https://raw.githubusercontent.com/pgpartman/pg_partman/v5.5.1/LICENSE.txt
+HTTP 200  bytes=1201  sha256=657cd7bde17fc758…
+   | LICENSE AND COPYRIGHT
+   | ---------------------
+   | PG Partition Manager (pg_partman) is released under the PostgreSQL License, a liberal Open Source license, similar to the BSD or MIT licenses.
+
+## timescaledb 2.32.3 (raíz)
+https://raw.githubusercontent.com/timescale/timescaledb/2.32.3/LICENSE
+HTTP 200  bytes=807  sha256=0378e0948feefd85…
+   | Source code in this repository is variously licensed under the Apache License
+   | Version 2.0, an Apache compatible license, or the Timescale License.
+   | All source code should have information at the beginning of its respective file
+   | which specifies its licensing information.
+   | * Outside of the "tsl" directory, source code in a given file is licensed
+   | under the Apache License Version 2.0, unless otherwise noted (e.g., an
+   | Apache-compatible license).
+   | * Within the "tsl" folder, source code in a given file is licensed under the
+   | Timescale License, unless otherwise noted.
+   | When built, separate shared object files are generated for the Apache-licensed
+   | source code and the Timescale-licensed source code. The shared object binaries
+   | that contain `-tsl` in their name are licensed under the Timescale License.
+
+## timescaledb 2.32.3 (tsl/)
+https://raw.githubusercontent.com/timescale/timescaledb/2.32.3/tsl/LICENSE-TIMESCALE
+HTTP 200  bytes=17914  sha256=8691e074dcdbc2e5…
+   | TIMESCALE LICENSE AGREEMENT
+   | Posted Date:  September 24, 2020
+   | PLEASE READ CAREFULLY THIS TIMESCALE LICENSE AGREEMENT ("TSL Agreement"), WHICH
+   >  2.2 Prohibitions.  Notwithstanding any other provision in this TSL
+   >  Agreement, You are prohibited from (i) using any TSL Licensed Software to
+   >  provide time-sharing services or database-as-a-service services, or to
+   >  provide any form of software-as-a-service or service offering in which the
+   >  TSL Licensed Software is offered or made available to third parties to
+   >  provide time-series database functions or operations, other than as part of
+   >  Your Value Added Products or Services, or (ii) copying or distributing any
+   >  TSL Licensed Software for use in any of the foregoing ways.  In addition,
+   >  You agree not to, except as expressly permitted in Section 2.1(d), prepare
+
+## emqx (rama master)
+https://raw.githubusercontent.com/emqx/emqx/master/LICENSE
+HTTP 200  bytes=3557  sha256=0e90e2b83808ce33…
+   | Business Source License 1.1
+   | License text copyright (c) 2020 MariaDB Corporation Ab, All Rights Reserved.
+   | "Business Source License" is a trademark of MariaDB Corporation Ab.
+
+## hivemq-community-edition (rama master)
+https://raw.githubusercontent.com/hivemq/hivemq-community-edition/master/LICENSE
+HTTP 200  bytes=11348  sha256=440e9d50fe9e4899…
+   | Apache License
+   | Version 2.0, January 2004
+   | http://www.apache.org/licenses/
+
+PyPI asyncua/2.2.0: license_expression=None license='GNU Lesser General Public License v3 or later' clasificadores=['License :: OSI Approved :: GNU Lesser General Public License v3 or later (LGPLv3+)']
+PyPI aiomqtt/2.5.1: license_expression=None license='' clasificadores=['License :: OSI Approved :: BSD License']
+PyPI paho-mqtt/2.2.0: license_expression='EPL-2.0 OR BSD-3-Clause' license='' clasificadores=[]

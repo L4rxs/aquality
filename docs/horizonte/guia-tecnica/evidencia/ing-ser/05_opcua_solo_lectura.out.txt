@@ -1,0 +1,31 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-12T22:32:30Z
+# Comando: ./correr_opcua.sh
+# Versiones: Python 3.14.6; asyncua 2.2.0, fastapi 0.165.1, httpx 0.29.0, cryptography 51.0.1
+# Origen en el spike: opcua/salida_opcua.txt
+
+# 2026-12-12T22:32:30Z  Python 3.14.6  asyncua 2.2.0  fastapi 0.165.1  httpx 0.29.0  cryptography 51.0.1
+# token: generado al vuelo; el endpoint solo conoce su SHA-256 (prefijo 1528e8c8…)
+cert cliente listo
+SERVIDOR_LISTO nodo=ns=2;s=Red101.N001.presion
+== 1. lector de solo lectura: lee, se suscribe, empuja lotes ==
+Requested session timeout to be 3600000ms, got 600000ms instead
+lectura puntual: valor=33.408 status=Good SourceTimestamp=datetime.datetime(2026, 12, 12, 22, 32, 34, 864380, tzinfo=datetime.timezone.utc)
+  429 contrapresión; Retry-After=1.0s
+lote 049a815d n=5 -> 202 {'id_lote': '049a815d-abac-4b0c-8644-612bb38ec855', 'aceptadas': 5, 'duplicadas': 0, 'lote_repetido': False, 'total_guardadas': 5}
+lote 3fc3907d n=6 -> 202 {'id_lote': '3fc3907d-bcc1-4f34-b9ad-f73d6228765f', 'aceptadas': 6, 'duplicadas': 0, 'lote_repetido': False, 'total_guardadas': 11}
+lote 0b070d6c n=4 -> 202 {'id_lote': '0b070d6c-8e18-49ab-a2aa-ad07433b3a10', 'aceptadas': 4, 'duplicadas': 0, 'lote_repetido': False, 'total_guardadas': 15}
+lote c0ed07d6 n=4 -> 202 {'id_lote': 'c0ed07d6-bf29-40e4-93d1-d076629bdca8', 'aceptadas': 4, 'duplicadas': 0, 'lote_repetido': False, 'total_guardadas': 19}
+REENVÍO del último lote -> 200 {'id_lote': 'c0ed07d6-bf29-40e4-93d1-d076629bdca8', 'aceptadas': 0, 'duplicadas': 4, 'lote_repetido': True, 'total_guardadas': 19}
+token falso -> 401 {'detail': 'token no válido'}
+timestamp sin zona -> 422 timezone_aware
+== 2. prueba negativa de escritura ==
+lector: write_value(99.9) RECHAZADO -> BadUserAccessDenied User does not have permission to perform the requested operation.(BadUserAccessDenied)
+lector: Call RECHAZADO/ERROR -> BadUserAccessDenied User does not have permission to perform the requested operation.(BadUserAccessDenied)
+operador: write_value(77.7) ACEPTADO; ahora lee 27.459
+operador: Call RECHAZADO/ERROR -> BadNothingToDo No processing could be done because there was nothing to do.(BadNothingToDo)
+sin cifrado: rechazado -> UaError
+== 3. grep de llamadas de escritura en el lector ==
+lector_solo_lectura.py: 0 coincidencias de escritura
+== log del servidor (rechazos) ==
+      2 sending service fault response: User does not have permission to perform the requested operation. (BadUserAccessDenied)

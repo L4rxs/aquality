@@ -1,0 +1,12 @@
+# Evidencia ING/SER (guía Aquality)
+# 2026-12-13T00:58:10Z  comando: curl -s 'https://hub.docker.com/v2/repositories/<repo>/tags/?page_size=20&name=<filtro>' | python3 -I (solo biblioteca estándar, Python 3.13.18)
+timescale/timescaledb-ha:pg18.7-ts2.32.3 sha256:861802f3d46d81490052e5a5f01be902ea4a276e90e7644164b13338483120b2 2026-12-10T21:35:11.935382Z ['amd64', 'arm64']
+timescale/timescaledb-ha:pg18.7-ts2.32.3-all sha256:5b8f33e81651f32a6d93470bb3f21a032fcfccfd2540cea8364e09afc6c0bd63 2026-12-10T21:35:10.982468Z ['amd64', 'arm64']
+timescale/timescaledb-ha:pg18.7-ts2.32.3-oss sha256:7a1b275bbd78542b26fa49fceb7de34673517c84b0b9d9214374560f1fe3ef13 2026-12-10T21:35:07.411876Z ['amd64', 'arm64']
+timescale/timescaledb-ha:pg18.7-ts2.32.3-all-oss sha256:d37e5b576d860cb317f72f97e14c17f010868ba73846d0234beb57bcbbe3d1bf 2026-12-10T21:35:05.893605Z ['amd64', 'arm64']
+timescale/timescaledb-ha:pg18.7-ts2.32.3-all-r638.1 sha256:5b8f33e81651f32a6d93470bb3f21a032fcfccfd2540cea8364e09afc6c0bd63 2026-12-10T21:35:05.809643Z ['amd64', 'arm64']
+timescale/timescaledb-ha:pg18.7-ts2.32.3-r638.1 sha256:861802f3d46d81490052e5a5f01be902ea4a276e90e7644164b13338483120b2 2026-12-10T21:35:05.708957Z ['amd64', 'arm64']
+timescale/timescaledb-ha:pg18.7-ts2.32.3-oss-r638.1 sha256:7a1b275bbd78542b26fa49fceb7de34673517c84b0b9d9214374560f1fe3ef13 2026-12-10T21:35:02.110206Z ['amd64', 'arm64']
+timescale/timescaledb-ha:pg18.7-ts2.32.3-all-oss-r638.1 sha256:d37e5b576d860cb317f72f97e14c17f010868ba73846d0234beb57bcbbe3d1bf 2026-12-10T21:35:00.659652Z ['amd64', 'arm64']
+timescale/timescaledb:2.32.3-pg18 sha256:4deb92527e98e7d694a5726f8a667d9ab40f04f8e38c3dc7f8c778f5cad430e9 2026-12-10T17:52:44.615193Z ['386', 'amd64', 'arm', 'arm64']
+timescale/timescaledb:2.32.3-pg18-oss sha256:5a5ffbf915cbbf5dddd5faa4f3b184d7f0a2e986480b3b66bd2baee9f4379fb7 2026-12-10T17:52:41.176625Z ['386', 'amd64', 'arm', 'arm64']

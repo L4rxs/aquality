@@ -1,0 +1,125 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-12T22:22:02Z
+# Comando: python medir_tsdb_extra.py 55462
+# Versiones: Python 3.14.6; psycopg 3.3.9; contenedores postgis/postgis:18-3.6 + pg_partman 5.5.1 (puerto 55461) y timescale/timescaledb-ha:pg18 = pg18.7-ts2.32.3 (puerto 55462), --memory 1g
+# Origen en el spike: ser/salida_tsdb_extra.txt
+
+# Spike SER TimescaleDB (continuación) — 2026-12-12T22:22:02+00:00
+timescaledb 2.32.3
+
+## A. Fuga por chunks con RLS en la hypertable
+_timescaledb_internal._hyper_1_31_chunk: relrowsecurity, relacl = (False, '{postgres=arwdDxtm/postgres,aquality_rls=arwd/postgres}')
+SELECT directo al chunk, org 1: (100800, 2)
+UPDATE directo al chunk de una fila de la org 2 con contexto org 1: ok rowcount=2016
+tras REVOKE ALL en el chunk -> SELECT directo: ERROR InsufficientPrivilege: permission denied for table _hyper_1_31_chunk
+tras REVOKE -> SELECT por la hypertable, org 1: (85775,)
+tras REVOKE -> INSERT por la hypertable en chunk existente, org 1: ok rowcount=1
+INSERT que crea un chunk nuevo (2027-02), org 1: ok rowcount=1
+chunk nuevo _timescaledb_internal._hyper_1_33_chunk: relrowsecurity, relacl = (False, '{postgres=arwdDxtm/postgres,aquality_rls=arwd/postgres}') (hereda los GRANT de la hypertable)
+
+## B. Compresión con RLS activa
+enable_columnstore con RLS: ERROR FeatureNotSupported: columnstore cannot be used on table with row security
+
+## C. Variante sin RLS en la hypertable: acceso solo por vista filtrada (patrón security_barrier)
+permisos de otro chunk (_timescaledb_internal._hyper_1_1_chunk) tras REVOKE en la hypertable: {postgres=arwdDxtm/postgres}
+vista, org=1: (1648200, 1)
+vista, org=2: (1547400, 1)
+vista, org=None: (0, 0)
+tabla directa, org 1: ERROR InsufficientPrivilege: permission denied for table telemetria_raw
+otro chunk directo, org 1: ERROR InsufficientPrivilege: permission denied for table _hyper_1_1_chunk
+INSERT ... ON CONFLICT por la vista, red 1 con org 1: ok rowcount=1
+mismo INSERT repetido: ok rowcount=0
+INSERT por la vista en red 2 con org 1: ERROR WithCheckOptionViolation: new row violates check option for view "telemetria_raw_visible"
+
+## D. Compresión columnar (TSL) sin RLS
+chunks comprimidos=30 en 5.2 s; tamaño 559.9 MB -> 47.7 MB (11.7x)
+hypertable_compression_stats: (32, 30, 560783360, 23109632)
+ENABLE ROW LEVEL SECURITY con columnstore activo: ERROR operation not supported on hypertables that have columnstore enabled
+vista sobre chunks comprimidos (antes de agosto), org=1: (583200, 1)
+vista sobre chunks comprimidos (antes de agosto), org=2: (583200, 1)
+vista sobre chunks comprimidos (antes de agosto), org=None: (0, 0)
+reintento de una lectura ya guardada en chunk comprimido: ok rowcount=0
+valor guardado (no debe ser 99): (Decimal('32.3162'),)
+
+## D2. Promedio horario de julio (comprimido) por la vista: 168 horas, 1.7 ms (2.ª ejecución)
+    Sort (actual time=1.253..1.261 rows=168.00 loops=1)
+      Sort Key: (date_bin('01:00:00'::interval, telemetria_raw_visible."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone))
+      Sort Method: quicksort  Memory: 31kB
+      Buffers: shared hit=14
+      ->  HashAggregate (actual time=1.186..1.229 rows=168.00 loops=1)
+            Group Key: date_bin('01:00:00'::interval, telemetria_raw_visible."timestamp", '2000-01-01 00:00:00+00'::timestamp with time zone)
+            Batches: 1  Memory Usage: 88kB
+            Buffers: shared hit=14
+            ->  Subquery Scan on telemetria_raw_visible (actual time=0.062..0.906 rows=2016.00 loops=1)
+                  Buffers: shared hit=14
+                  ->  Result (actual time=0.061..0.730 rows=2016.00 loops=1)
+                        Buffers: shared hit=14
+                        InitPlan 1
+                          ->  Result (actual time=0.030..0.030 rows=1.00 loops=1)
+                                Buffers: shared hit=1
+                        ->  Custom Scan (ChunkAppend) on telemetria_raw (actual time=0.061..0.534 rows=2016.00 loops=1)
+                              Hypertables excluded during runtime: 0
+                              Buffers: shared hit=14
+                              ->  Custom Scan (ColumnarScan) on _hyper_1_8_chunk (actual time=0.025..0.045 rows=288.00 loops=1)
+                                    Vectorized Filter: (("timestamp" >= '2026-07-01 00:00:00+00'::timestamp with time zone) AND ("timestamp" < '2026-07-08 00:00:00+00'::timestamp with time zone))
+                                    Rows Removed by Filter: 712
+                                    Buffers: shared hit=4
+                                    ->  Index Scan using _hyper_1_8_chunk_compressed_red_id_nodo_id_tipo_sensor__ts__idx on _hyper_1_8_chunk_compressed (actual time=0.009..0.009 rows=1.00 loops=1)
+                                          Index Cond: ((red_id = ANY ((InitPlan 1).col1)) AND (red_id = 1) AND ((nodo_id)::text = 'N001'::text) AND ((tipo_sensor)::text = 'presion'::text) AND (_ts_meta_v2_first_timestamp >= '2026-07-01 00:00:00+00'::timestamp with time zone) AND (_ts_meta_v2_last_timestamp < '2026-07-08 00:00:00+00'::timestamp with time zone))
+                                          Index Searches: 1
+                                          Buffers: shared hit=2
+                              ->  Custom Scan (ColumnarScan) on _hyper_1_9_chunk (actual time=0.021..0.311 rows=1728.00 loops=1)
+                                    Filter: ((red_id = 1) AND ((nodo_id)::text = 'N001'::text) AND ((tipo_sensor)::text = 'presion'::text) AND (red_id = ANY ((InitPlan 1).col1)))
+                                    Rows Removed by Filter: 288
+                                    Vectorized Filter: (("timestamp" >= '2026-07-01 00:00:00+00'::timestamp with time zone) AND ("timestamp" < '2026-07-08 00:00:00+00'::timestamp with time zone))
+                                    Buffers: shared hit=7
+                                    ->  Index Scan using _hyper_1_9_chunk_compressed_red_id_nodo_id_tipo_sensor__ts__idx on _hyper_1_9_chunk_compressed (actual time=0.004..0.005 rows=3.00 loops=1)
+                                          Index Cond: ((red_id = ANY ((InitPlan 1).col1)) AND (red_id = 1) AND ((nodo_id)::text = 'N001'::text) AND ((tipo_sensor)::text = 'presion'::text) AND (_ts_meta_v2_first_timestamp >= '2026-07-01 00:00:00+00'::timestamp with time zone) AND (_ts_meta_v2_last_timestamp < '2026-07-08 00:00:00+00'::timestamp with time zone))
+                                          Index Searches: 1
+                                          Buffers: shared hit=2
+                              ->  Index Scan using "9_telemetria_raw_pkey" on _hyper_1_9_chunk (actual time=0.003..0.003 rows=0.00 loops=1)
+                                    Index Cond: ((red_id = ANY ((InitPlan 1).col1)) AND (red_id = 1) AND ((nodo_id)::text = 'N001'::text) AND ((tipo_sensor)::text = 'presion'::text) AND ("timestamp" >= '2026-07-01 00:00:00+00'::timestamp with time zone) AND ("timestamp" < '2026-07-08 00:00:00+00'::timestamp with time zone))
+                                    Index Searches: 1
+                                    Buffers: shared hit=2
+    Planning:
+      Buffers: shared hit=30
+    Planning Time: 0.388 ms
+    Execution Time: 1.341 ms
+
+## E. Agregado continuo horario (TSL) y aislamiento
+CREATE MATERIALIZED VIEW ... WITH (timescaledb.continuous) ... WITH DATA: 2.8 s
+agregado con GRANT directo, org=1: (266301, 2)
+agregado con GRANT directo, org=2: (266301, 2)
+RLS en el agregado continuo: ERROR FeatureNotSupported: cannot alter only SET options of a continuous aggregate
+vista filtrada del agregado, org=1: (137351, 1)
+vista filtrada del agregado, org=2: (128950, 1)
+vista filtrada del agregado, org=None: (0, 0)
+agregado directo sin GRANT, org 1: ERROR InsufficientPrivilege: permission denied for view telemetria_horaria
+add_continuous_aggregate_policy job_id = 1000
+promedio horario de julio desde el agregado: 168 horas, 3.1 ms
+
+## F. Retención: drop_chunks anteriores a 2026-08-01 (y política)
+antes: (3195601, datetime.datetime(2026, 5, 12, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='Etc/UTC')))
+chunks borrados=12 en 15 ms
+después: (2058001, datetime.datetime(2026, 7, 30, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='Etc/UTC')))
+agregado continuo tras drop_chunks (conserva lo materializado): (datetime.datetime(2026, 5, 12, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='Etc/UTC')), 137351)
+add_retention_policy job_id = 1001
+CALL add_columnstore_policy: ok
+  job: (1, 'Telemetry Reporter [1]', 'policy_telemetry', '24:00:00')
+  job: (3, 'Job History Log Retention Policy [3]', 'policy_job_stat_history_retention', '06:00:00')
+  job: (1000, 'Refresh Continuous Aggregate Policy [1000]', 'policy_refresh_continuous_aggregate', '00:05:00')
+  job: (1001, 'Retention Policy [1001]', 'policy_retention', '1 day')
+  job: (1002, 'Columnstore Policy [1002]', 'policy_compression', '12:00:00')
+tamaño final: 39.0 MB
+
+## G. ¿Qué exige la licencia TSL? (timescaledb.license = 'apache')
+timescaledb.license = apache
+  create_hypertable: OK
+  time_bucket: OK
+  drop_chunks: OK
+  add_retention_policy: ERROR FeatureNotSupported: function "add_retention_policy" is not supported under the current "apache" license
+  enable_columnstore: ERROR FeatureNotSupported: functionality not supported under the current "apache" license. Learn more at https://tsdb.co/pdbir1r3
+  compress_chunk: ERROR FeatureNotSupported: function "compress_chunk" is not supported under the current "apache" license
+  agregado continuo: ERROR FeatureNotSupported: functionality not supported under the current "apache" license. Learn more at https://tsdb.co/pdbir1r3
+  leer agregado existente: OK
+  leer chunk comprimido: ERROR FeatureNotSupported: querying compressed data is not supported under the current "timescaledb.license"

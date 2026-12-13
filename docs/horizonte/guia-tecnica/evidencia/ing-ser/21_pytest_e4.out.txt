@@ -1,0 +1,50 @@
+# Evidencia ING/SER (guía Aquality, spike aislado; no es código del repo)
+# Fecha: 2026-12-13T01:14:25Z
+# Comando: ver líneas Comando 1 y Comando 2
+# Versiones: Python 3.14.6; fastapi 0.165.1, starlette 1.10.0, pydantic 2.14.4, sqlalchemy 2.1.9, alembic 1.20.1, psycopg 3.3.9, pytest 9.2.0, httpx 0.29.0
+# Origen en el spike: repo_e4/salida_pytest_e4.txt (re-ejecución sobre base recreada; sustituye a la del 2026-12-13T00:55Z, en la que la prueba 2b falló y no se mostró)
+
+# Fecha: 2026-12-13T01:11:43Z
+# Comando 1: cd repo_e4 && source env.sh && python -m pytest tests/test_e4_spike_ingesta.py -q -s -rfE -p no:cacheprovider   (se muestran solo las líneas numeradas del propio test y el resumen)
+# Comando 2: python -m pytest tests/test_semana1_r3_telemetria.py tests/test_f02_seguridad_acceso.py tests/test_f13_organizaciones.py tests/test_e0_spike_cuentas_servicio.py tests/test_f10a_servicios.py tests/test_f08_particionado.py -q -rfE -p no:cacheprovider   (se muestra el resumen)
+# Python: Python 3.14.6
+# Paquetes: fastapi 0.165.1, starlette 1.10.0, pydantic 2.14.4, sqlalchemy 2.1.9, alembic 1.20.1, psycopg 3.3.9, pytest 9.2.0, httpx 0.29.0
+# BD: contenedor de prueba spk-ing-pg recreado y preparado con 'python -m scripts.inicializar_plataforma' (paso de arranque de producción, como en CI), imagen spk-ser/postgis-partman:18-3.6-5.5.1 (postgis/postgis:18-3.6 + SQL de pg_partman 5.5.1); Redis: valkey 9.0.8-alpine; sin worker de Celery
+# Código: copia del repo en f9e802d + parches del spike E0 (0021-0025) + parches del spike E4 (ver 20_parche_e4.diff.txt; e401, e402 ruta pg_partman)
+# Tokens: generados en cada ejecución; no se imprimen.
+
+== Comando 1 ==
+1. lista heredada con cuenta: 200 {'recibidos': 3, 'aceptadas': 3, 'duplicadas': 0, 'rechazados': 0, 'errores': []}
+2. reenvío idéntico: 200 {'recibidos': 3, 'aceptadas': 0, 'duplicadas': 3, 'rechazados': 0, 'errores': []}
+2b. 3 repetidas + 1 nueva (rowcount con executemany): 200 {'recibidos': 4, 'aceptadas': 1, 'duplicadas': 3, 'rechazados': 0, 'errores': []}
+3. lote nuevo (lecturas de hace 2 días): 200 {'recibidos': 4, 'aceptadas': 4, 'duplicadas': 0, 'rechazados': 0, 'errores': [], 'id_lote': '6f86b5bb-1e70-46f7-b59f-e31d1697b685', 'lote_repetido': False}
+4. mismo id_lote: 200 {'recibidos': 4, 'aceptadas': 0, 'duplicadas': 4, 'rechazados': 0, 'errores': [], 'id_lote': '6f86b5bb-1e70-46f7-b59f-e31d1697b685', 'lote_repetido': True}
+5. telemetria_lotes: (1, 1, 28, 4, 4, 0, 0, True)
+6. lote con hora sin zona: 422
+7. lote con dos redes: 422
+8. cuenta de la org B escribe en la red de A: 200 2 nodo_inexistente
+9. cuenta sin el alcance telemetria:escribir: 403
+10. token aqs_ inventado: 401
+11. calidad_dato fuera de la lista: 422
+12. usuario admin con JWT (camino de siempre): 200 1
+13. usuario operador con JWT: 403
+14. la cuenta en un endpoint solo de personas (require_role): 401
+15. cuenta revocada: 401
+16. ventanas de hace 3 días agregadas por la tarea: 1
+4 passed, 5 warnings in 2.98s
+
+== Comando 2 ==
+9 failed, 173 passed, 65 warnings in 63.52s (0:01:03)
+FAILED tests/test_f13_organizaciones.py::TestApi::test_listados_con_la_red_de_b_transversal
+FAILED tests/test_f08_particionado.py::TestMigracionConDatos::test_convierte_y_conserva_todo
+FAILED tests/test_f08_particionado.py::TestMigracionConDatos::test_restauracion_de_respaldo_anterior_a_f8
+FAILED tests/test_f08_particionado.py::TestMigracionConDatos::test_respaldo_de_f8_se_restaura_con_sus_particiones
+FAILED tests/test_f08_particionado.py::TestMantenimiento::test_asegura_particiones_futuras_idempotente
+FAILED tests/test_f08_particionado.py::TestMantenimiento::test_filas_de_la_particion_por_defecto_pasan_a_su_mes
+FAILED tests/test_f08_particionado.py::TestMantenimiento::test_retencion_borra_particiones_viejas_y_respeta_sin_limite
+FAILED tests/test_f08_particionado.py::TestMantenimiento::test_tarea_y_mantener_en_la_base
+FAILED tests/test_f08_particionado.py::TestPodaConVolumenSintetico::test_consulta_con_now_poda_al_ejecutar
+# Causa por prueba (líneas E del informe, resumidas por el script que guardó esta salida):
+#  - 7 de test_f08: telemetria_raw ya no es partición nativa de F8 (ruta pg_partman): 'telemetria_raw no es una tabla particionada de la plataforma', 'column "id" does not exist', 'relation "telemetria_raw_pdefecto" does not exist', conjunto TABLAS distinto.
+#  - test_f08 ...test_restauracion_de_respaldo_anterior_a_f8: subprocess.CalledProcessError: Command '['pg_dump', '-Fc', '--no-owner', '--no-privileges', '-d', 'postgresql://…@localhost:55467/aq_f08_a6653b5e7b']' returned non-zero exit status 1  (pg_dump del entorno: pg_dump (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1); servidor 18)
+#  - test_f13 TestApi::test_listados_con_la_red_de_b_transversal: [('/health', 503)] (sin worker de Celery en el spike)
