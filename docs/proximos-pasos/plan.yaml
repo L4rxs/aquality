@@ -1,0 +1,579 @@
+version: 2
+actualizado: "2026-12-13"
+estado_plan: "vigente_post_m2"
+fuente_plan: "docs/proximos-pasos/PLAN_MAESTRO.md"
+fuente_roadmap: "docs/horizonte/AQUALITY_ROADMAP.md"
+fuente_guia_tecnica: "docs/horizonte/guia-tecnica/00-INDICE.md"
+historial_archivado: "docs/archive/PLAN_MAESTRO_HASTA_M2.md"
+
+hito_base:
+  nombre: "M2"
+  pr: 15
+  commit: "f9e802d"
+  verificado_pc: "2026-12-12"
+  investigacion_arquitectura:
+    pr: 16
+    commit: "e9f8713"
+    fases_cubiertas: ["F29", "F30"]
+  rama_plan_actual: "docs/plan-maestro-v2"
+
+estrategia_ejecucion:
+  entorno_pruebas_defecto: "nube"
+  pc_usuario_ram_gb: 8
+  pc_wsl2_ram_gb: 5
+  regla_ci_pesado:
+    disparadores: ["ready_for_review", "push_main", "workflow_dispatch", "etiqueta:ci-completo"]
+    pr_inicial: "borrador"
+  siguiente_fase_ejecutable: "E0p"
+
+decisiones_estrategicas:
+  R-DEC-01:
+    descripcion: "Aprobar AQUALITY_ROADMAP.md (cubre F30 y replanteamiento de producto)"
+    estado: "aprobada"
+    referencia_cierre: "PR #16 (e9f8713)"
+    quien_decide: "usuario"
+    bloquea: []
+  R-DEC-02:
+    descripcion: "Operador del piloto, red .inp/GIS real y convenio Ley 1581"
+    estado: "abierta"
+    quien_decide: "usuario + operador"
+    bloquea: ["E0d"]
+  R-DEC-03:
+    descripcion: "Hardware y entorno del modelo local (servidor_operador_cpu | equipo_nuevo_dedicado | gpu_nvidia)"
+    estado: "abierta"
+    quien_decide: "usuario (con análisis en E3p)"
+    bloquea: ["E3p", "E3c", "E6b"]
+  R-DEC-04:
+    descripcion: "Motor de series de tiempo en E4 (pg_partman | TimescaleDB)"
+    estado: "abierta"
+    quien_decide: "usuario + asesor jurídico si TimescaleDB (con análisis en E4p)"
+    bloquea: ["E4p", "E4b"]
+  R-DEC-05:
+    descripcion: "Modo de despliegue del piloto y producción (servidor_operador | nube)"
+    estado: "abierta"
+    quien_decide: "usuario + operador"
+    bloquea: ["E0d", "E6p", "E6b", "E6c"]
+  R-DEC-06:
+    descripcion: "Proveedor de modelo en la nube opcional detrás de SEU (con ZDR y EVA)"
+    estado: "abierta"
+    opcional: true
+    quien_decide: "usuario"
+    bloquea: []
+  R-DEC-07:
+    descripcion: "Puntos de campo (F17), alcance normativo avalado y revisión jurídica Ley 1581"
+    estado: "abierta"
+    quien_decide: "ingeniero del piloto + asesor jurídico + usuario"
+    bloquea: ["E0d", "E5a"]
+  R-DEC-08:
+    descripcion: "Esquema de precios y comercialización"
+    estado: "abierta"
+    quien_decide: "usuario"
+    bloquea: []
+  R-DEC-09:
+    descripcion: "Búsqueda manual de procesos SECOP II de referencia"
+    estado: "abierta"
+    quien_decide: "usuario"
+    bloquea: []
+  R-DEC-10:
+    descripcion: "Destino de frontend/aquality-landing (corregir | retirar)"
+    estado: "abierta"
+    quien_decide: "usuario"
+    bloquea: ["E0c"]
+
+fases:
+  - id: "E0p"
+    nombre: "Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales"
+    etapa: "E0"
+    depends_on: []
+    bloqueada_por: []
+    confirmaciones_previas: ["G-HAL-04#1", "G-HAL-04#2", "G-HAL-04#3", "G-HAL-04#4"]
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-00", "R-CON-15", "R-MED-02", "R-BRE-12", "R-PRI-05"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/01-BASE-ACTUAL.md#G-BAS-01..14"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-29"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-30"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-CI-09"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-06"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/ pasa con 0 fallos (PRUEBA_ALMACENES_OBLIGATORIO=1 y worker activo)"
+      - "ruff check . && ruff format --check . && mypy pasa con 0 errores"
+      - "cd frontend/aquality-web && npm run lint && npm run build && npm run test pasa sin errores"
+      - "frontend/aquality-web/e2e/contenedor.sh pasa la suite completa dos veces seguidas"
+      - "scripts/humo_produccion.sh y scripts/prueba_restauracion.sh pasan en nube, con informe m2-nube y SHA-256 intacto de red_activa.inp"
+      - "El usuario confirma por escrito respuestas G-HAL-04 #1 a #4"
+
+  - id: "E0a"
+    nombre: "Bitácora inmutable y encadenada, reautenticación en calibración/telecontrol y \"Orden registrada\""
+    etapa: "E0"
+    depends_on: ["E0p"]
+    bloqueada_por: []
+    confirmaciones_previas: ["G-HAL-04#2", "G-HAL-04#3"]
+    migraciones: ["0021_bitacora_inmutable", "0022_bitacora_encadenada", "0023_orden_registrada"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-00", "R-EST-03.01", "R-EST-03.02", "R-EST-03.03", "R-AUT-02.02", "R-AUT-02.03", "R-AUT-02.04", "R-PRI-02"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-20"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-21"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-23"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-31..33"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-36"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-40..41"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-05..08"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_reautenticacion.py tests/test_e0_bitacora.py tests/test_e0_telecontrol_texto.py tests/test_e0_revisiones.py -q pasa"
+      - "PYTHONPATH=src:. alembic downgrade 0020_presion_baja_alarma && alembic upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa"
+      - "rg -n 'ejecutad' en telecontrol frontend vacío y npm run lint && npm run build && npm run test verde"
+      - "ruff check . && ruff format --check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ y e2e/contenedor.sh verdes en nube"
+
+  - id: "E0b"
+    nombre: "Teselas vectoriales con RLS y statement_timeout por servicio"
+    etapa: "E0"
+    depends_on: ["E0a"]
+    bloqueada_por: []
+    confirmaciones_previas: ["G-HAL-04#1", "G-HAL-04#4"]
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-00", "R-EST-03.04", "R-EST-03.07", "R-BRE-11"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-22"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-25"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-09..10"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-43..46"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_teselas.py tests/test_e0_timeout.py tests/test_f13_organizaciones.py -q pasa"
+      - "make compose-config && scripts/humo_produccion.sh pasa sin puertos de Martin publicados"
+      - "ruff check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ y e2e/contenedor.sh verdes en nube"
+
+  - id: "E0c"
+    nombre: "Cuentas de servicio por organización (aqs_), vistas BI en Alembic y honestidad en landing"
+    etapa: "E0"
+    depends_on: ["E0b"]
+    bloqueada_por: ["R-DEC-10"]
+    confirmaciones_previas: ["G-HAL-04#5"]
+    migraciones: ["0024_cuentas_servicio", "0025_vistas_bi"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-00", "R-EST-03.06", "R-EST-04.03", "R-BRE-07", "R-BRE-10", "R-PRI-05", "R-DEC-10"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-26..28"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-34..37"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-43..47"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E5-03"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_cuentas_servicio.py tests/test_e0_bi.py tests/test_f13_organizaciones.py -q pasa"
+      - "PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && alembic upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa"
+      - "Si R-DEC-10=corregir: landing libre de cifras no medidas L1-L17; si retirar: reemplazo seguro verificando test_f10a_orden_estandar.py"
+      - "ruff check . && ruff format --check . && mypy && pytest tests/, frontend lint/build/test y e2e/contenedor.sh verdes en nube"
+
+  - id: "E0d"
+    nombre: "Hito M3, puesta en marcha del piloto con campaña real (F17) y compuerta R-COMP-01 (operativa)"
+    etapa: "E0"
+    depends_on: ["E0c"]
+    bloqueada_por: ["R-DEC-02", "R-DEC-05", "R-DEC-07", "aval_reglas_100pct", "acta_operador"]
+    confirmaciones_previas: []
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-00", "R-COMP-01", "R-DEC-02", "R-DEC-05", "R-DEC-07", "R-EST-04", "R-MED-02", "R-MER-04.07"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-29..30"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-38"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-14"
+    hecho_cuando:
+      - "BASE_URL=https://<dominio> scripts/humo_produccion.sh verde en servidor del piloto"
+      - "0 cuentas demo en organización piloto y 100 % reglas activas avaladas (incluida R-67d1dbf676d2)"
+      - "Calibración con red real aprobada con contraseña, MAE real medido y sectores en N3"
+      - "Convenio Ley 1581 y acta escrita del operador archivados fuera del repositorio"
+      - "docs/verificaciones/<fecha>-piloto/INFORME.md completo, capturas CARTO actualizadas y video MP4 generado"
+
+  - id: "E1a"
+    nombre: "Pronóstico de demanda liviano por organización y retiro de N-HiTS del camino principal (F14)"
+    etapa: "E1"
+    depends_on: ["E0d"]
+    bloqueada_por: []
+    confirmaciones_previas: ["G-HAL-04#6", "G-HAL-04#7", "G-HAL-04#8"]
+    nota_orden: "Código desarrollable en rama tras E0c manteniendo ANALITICA_HABILITADA=false hasta superar R-COMP-01"
+    migraciones: ["0026_e1_pronostico"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-01", "R-SOB-01", "R-BRE-06", "R-PRI-01", "R-PRI-04", "R-PRI-05"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-20"
+      - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-24..25"
+      - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-05..13"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ANA-01..06"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E1-01"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E1-06..07"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_pronostico.py tests/test_f01_despliegue.py -q pasa sin torch"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_aislamiento.py tests/test_e1_migraciones.py tests/test_f13_organizaciones.py -q pasa"
+      - "docker compose -f docker-compose.prod.yml build api respeta techo acordado e importa statsforecast/mlforecast/holidays"
+      - "ruff check . && mypy && pytest tests/ y alembic downgrade 0025_vistas_bi && upgrade head verdes en nube"
+
+  - id: "E1b"
+    nombre: "Detección de anomalías por residuo modelo–medición y caudal mínimo nocturno con CUSUM (F15)"
+    etapa: "E1"
+    depends_on: ["E1a"]
+    bloqueada_por: []
+    confirmaciones_previas: ["revision_ingeniero_parametros_cusum_mnf"]
+    migraciones: ["0027_e1_deteccion_mnf"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-01", "R-PRI-01", "R-PRI-05"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-21"
+      - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-05..13"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ANA-07..08"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_deteccion.py -q detecta fuga sintética sin umbrales quemados"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_aislamiento.py tests/test_e1_migraciones.py tests/test_f13_organizaciones.py -q pasa"
+      - "ruff check . && mypy && pytest tests/ y alembic downgrade 0026_e1_pronostico && upgrade head verdes en nube"
+
+  - id: "E1c"
+    nombre: "Calibración de rugosidad por grupos (F16), balance hídrico IPUF y pantallas de analítica"
+    etapa: "E1"
+    depends_on: ["E1b"]
+    bloqueada_por: []
+    confirmaciones_previas: ["formula_ipuf_oficial_o_null", "revision_reglas_rugosidad_ianc"]
+    migraciones: ["0028_e1_rugosidad", "0029_e1_balance_ipuf"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-01", "R-BRE-05", "R-BRE-09", "R-MER-08", "R-CON-16", "R-PRI-01", "R-PRI-05"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-22..23"
+      - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-26..27"
+      - "docs/horizonte/guia-tecnica/04-E1-ANALITICA.md#G-E1-05..14"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ANA-09..13"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_rugosidad.py -q pasa sin tocar red_activa.inp"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e1_balance_ipuf.py tests/test_e1_migraciones.py -q pasa sin PII e inmutable"
+      - "M4 en nube: ruff check . && mypy && pytest tests/, frontend lint/build/test, e2e/contenedor.sh y alembic downgrade 0027 && upgrade head verdes"
+
+  - id: "E2a"
+    nombre: "Registro encadenado de agentes (REG) y catálogo de 11 herramientas con contrato (HER)"
+    etapa: "E2"
+    depends_on: ["E1c"]
+    bloqueada_por: []
+    confirmaciones_previas: ["G-HAL-04#11", "G-HAL-04#13", "G-HAL-04#14"]
+    migraciones: ["0030_registro_agente"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-02", "R-ARQ-02", "R-CON-10", "R-EST-05.01", "R-EST-05.02", "R-PRI-01", "R-PRI-03"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/05-E2-HERRAMIENTAS-MCP.md#G-E2-03..07"
+      - "docs/horizonte/guia-tecnica/05-E2-HERRAMIENTAS-MCP.md#G-E2-13..14"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-HER-01..12"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-REG-01..10"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-02"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e2_herramientas_contrato.py tests/test_e2_sin_datos_personales.py -q pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e2_registro_agente.py -q && python -m scripts.verificar_registro_agente pasa"
+      - "PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && alembic upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa"
+      - "ruff check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ verde en nube"
+
+  - id: "E2b"
+    nombre: "Servidor MCP interno (/mcp/), response_model en 15 endpoints vinculados y pantalla /herramientas"
+    etapa: "E2"
+    depends_on: ["E2a"]
+    bloqueada_por: []
+    confirmaciones_previas: []
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-02", "R-ARQ-02", "R-EST-03.09", "R-PRI-03", "R-PRI-06"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/05-E2-HERRAMIENTAS-MCP.md#G-E2-03..12"
+      - "docs/horizonte/guia-tecnica/05-E2-HERRAMIENTAS-MCP.md#G-E2-14"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-MCP-01..10"
+      - "docs/horizonte/guia-tecnica/02-VERSIONES.md#G-VER-08"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e2_mcp.py -q pasa con 401/403/413/421/429"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e2_rls_herramientas.py tests/test_f13_organizaciones.py -q pasa en concurrencia"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e2_openapi_contratos.py -q valida los 15 endpoints"
+      - "make lint-backend && make test-frontend && make compose-config && frontend/aquality-web/e2e/contenedor.sh verdes en nube"
+
+  - id: "E2c"
+    nombre: "Banco de evaluación (EVA) en bloqueo aislado (requirements-eval.lock), >= 100 muestras y banco-eva"
+    etapa: "E2"
+    depends_on: ["E2b"]
+    bloqueada_por: ["revision_ingeniero_100_muestras"]
+    confirmaciones_previas: ["G-HAL-04#9"]
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-02", "R-ARQ-02", "R-AUT-03", "R-CON-02", "R-PRI-04", "R-PRI-05", "R-PRI-06"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-EVA-01..16"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-CI-07"
+      - "docs/horizonte/guia-tecnica/05-E2-HERRAMIENTAS-MCP.md#G-E2-13..14"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-02"
+    hecho_cuando:
+      - "requirements-eval.lock instala con --require-hashes --no-deps y uv pip check pasa en Python 3.14"
+      - "pytest tests/evaluacion_ia/test_scorers.py dentro del venv EVA valida control negativo y >= 100 muestras"
+      - "tests/evaluacion_ia/correr_ci.sh (modo mockllm vía MCP) logra 100 % fidelidad y rechazo negativo sin salida a Internet"
+      - "ruff check . && gitleaks dir . --redact --no-banner limpios en nube"
+
+  - id: "E3p"
+    nombre: "Deliberación y elección tecnológica agéntica: hardware/servidor de modelo local, SEU y NUB (ADR)"
+    etapa: "E3"
+    depends_on: ["E2c"]
+    bloqueada_por: ["R-DEC-03"]
+    confirmaciones_previas: ["R-DEC-06_postura", "G-HAL-04#10..15"]
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-03", "R-DEC-03", "R-DEC-06", "R-ARQ-02", "R-PRI-03", "R-PRI-04", "R-PRI-06"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-MOD-01..08"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-SEU-01..07"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-NUB-01..06"
+      - "docs/horizonte/guia-tecnica/06-E3-ASISTENTE-LOCAL.md#G-E3-01..05"
+      - "docs/horizonte/guia-tecnica/02-VERSIONES.md#G-VER-09..13"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
+    hecho_cuando:
+      - "docs/adr/0019-arquitectura-modelo-y-privacidad.md aprobado cerrando R-DEC-03, postura R-DEC-06 y G-HAL-04 #10..15"
+      - "gitleaks dir . --redact --no-banner && APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_orden_estandar.py -q pasa"
+
+  - id: "E3a"
+    nombre: "Sesiones del asistente, cola agentes y orquestador ORQ con verificador numérico y aprobaciones diferidas"
+    etapa: "E3"
+    depends_on: ["E3p"]
+    bloqueada_por: []
+    confirmaciones_previas: []
+    migraciones: ["0031_asistente"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-03", "R-ARQ-02", "R-AUT-01", "R-PRI-01", "R-PRI-02", "R-PRI-03"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/06-E3-ASISTENTE-LOCAL.md#G-E3-06..15"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ORQ-01..10"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-02"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_verificador.py tests/test_e3_orquestador.py -q pasa con 100 % bloqueo de cifras inventadas"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_migraciones.py tests/test_f13_organizaciones.py -q && alembic downgrade 0014_gestion_usuarios && upgrade head pasa"
+      - "ruff check . && mypy && gitleaks dir . --redact --no-banner && pytest tests/ verde en nube"
+
+  - id: "E3b"
+    nombre: "Filtro de seudonimización (SEU), adaptador de nube apagado por defecto (NUB) e interfaz /asistente"
+    etapa: "E3"
+    depends_on: ["E3a"]
+    bloqueada_por: []
+    confirmaciones_previas: []
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-03", "R-ARQ-02", "R-PRI-01", "R-PRI-03", "R-PRI-04", "R-DEC-06"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/06-E3-ASISTENTE-LOCAL.md#G-E3-13..17"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-SEU-01..09"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-NUB-01..06"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_seudonimizacion.py tests/test_e3_nube_apagada.py -q pasa"
+      - "cd frontend/aquality-web && npm run lint && npm run build && npm run test y e2e/contenedor.sh verdes en nube"
+      - "ruff check . && mypy && gitleaks dir . --redact --no-banner && pytest tests/ verde en nube"
+
+  - id: "E3c"
+    nombre: "Servicio de modelo local (MOD) sin egreso y corrida del banco EVA con modelo real sin Internet (M5)"
+    etapa: "E3"
+    depends_on: ["E3b"]
+    bloqueada_por: ["R-DEC-03"]
+    confirmaciones_previas: []
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-03", "R-ARQ-02", "R-DEC-03", "R-PRI-01", "R-PRI-04", "R-PRI-05", "R-PRI-06"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-MOD-01..10"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-EVA-08..16"
+      - "docs/horizonte/guia-tecnica/06-E3-ASISTENTE-LOCAL.md#G-E3-14..15"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-02"
+    hecho_cuando:
+      - "make compose-config && APP_ENV=test PYTHONPATH=src:. pytest tests/test_e3_mod_aislamiento.py -q pasa"
+      - "MODO_EVALUACION=local RED_CORTADA=1 tests/evaluacion_ia/correr_ci.sh obtiene 100 % fidelidad y rechazo negativos en hardware R-DEC-03"
+      - "umbrales.json actualizado con cifras medidas, informe M5 publicado y ruff/mypy/gitleaks limpios"
+
+  - id: "E4p"
+    nombre: "Deliberación tecnológica de motor de series de tiempo y conducto DMZ OT con el operador (ADR)"
+    etapa: "E4"
+    depends_on: ["E3c"]
+    bloqueada_por: ["R-DEC-04", "acuerdo_tecnico_operador"]
+    confirmaciones_previas: ["G-HAL-04#16"]
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-04", "R-DEC-04", "R-PRI-04", "R-AUT-04"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-SER-22"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-SER-30"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ING-01..05"
+      - "docs/horizonte/guia-tecnica/07-E4-TELEMETRIA.md#G-E4-01..06"
+      - "docs/horizonte/guia-tecnica/02-VERSIONES.md#G-VER-14..18"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
+    hecho_cuando:
+      - "docs/adr/0020-telemetria-dmz-y-series.md aprobado cerrando R-DEC-04, conducto C1a/C1b y retención G-HAL-04#16"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_orden_estandar.py -q y prueba de volumen en nube documentada"
+
+  - id: "E4a"
+    nombre: "Ingesta idempotente por lotes, calidad de datos, vigilancia A3 y cierre humano de alertas"
+    etapa: "E4"
+    depends_on: ["E4p"]
+    bloqueada_por: []
+    confirmaciones_previas: []
+    migraciones: ["0032_telemetria_conector"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-04", "R-ARQ-02", "R-AUT-01.03", "R-PRI-01", "R-PRI-05"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/07-E4-TELEMETRIA.md#G-E4-07..18"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ING-01..12"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-02"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-E5-24"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e4_ingesta.py tests/test_e4_vigilancia_a3.py tests/test_e4_alertas_cierre.py tests/test_f13_organizaciones.py -q pasa"
+      - "PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && alembic upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa"
+      - "frontend lint/build/test, e2e/contenedor.sh, ruff check ., mypy y pytest tests/ verdes en nube"
+
+  - id: "E4b"
+    nombre: "Particionado de series (F19), conector DMZ de solo lectura (F18) y prueba con volumen real (M6)"
+    etapa: "E4"
+    depends_on: ["E4a"]
+    bloqueada_por: ["R-DEC-04", "prueba_negativa_ot_operador"]
+    confirmaciones_previas: []
+    migraciones: ["0033_telemetria_partman | 0033_telemetria_timescaledb"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-04", "R-AUT-04", "R-DEC-04", "R-PRI-04", "R-PRI-05"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/07-E4-TELEMETRIA.md#G-E4-19..28"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-SER-01..30"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-ING-06..15"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E4-04"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e4_particionado.py tests/test_f13_organizaciones.py -q && alembic downgrade 0014_gestion_usuarios && upgrade head pasa"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e4_conector_dmz.py -q pasa con corte de enlace y prueba negativa sin escritura OT"
+      - "PYTHONPATH=src:. python scripts/medir_particionado.py, ruff, mypy, gitleaks y pytest tests/ verdes e informe M6 publicado"
+
+  - id: "E5a"
+    nombre: "Marca transaccional de reautenticación, registro normativo versionado (F22) y motor de borradores A2"
+    etapa: "E5"
+    depends_on: ["E3c", "E4b"]
+    bloqueada_por: ["R-DEC-07"]
+    confirmaciones_previas: []
+    migraciones: ["0034_registro_normativo", "0035_borradores_agente"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-05", "R-AUT-01.02", "R-PRI-01", "R-PRI-02", "R-DEC-07"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/08-E5-FLUJOS-APROBACION.md#G-E5-01..16"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-REG-01..10"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-HER-12"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#H-E5-01..06"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e5_guardias_bd.py tests/test_e5_borradores.py -q bloquea autopromoción A2"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e5_normativa.py tests/test_e2_herramientas_contrato.py -q valida consultar_norma 2.0.0"
+      - "alembic downgrade 0014_gestion_usuarios && upgrade head && ruff check . && mypy && pytest tests/ verdes en nube"
+
+  - id: "E5b"
+    nombre: "Órdenes de trabajo desde alertas sin escritura OT, pantallas /borradores y /ordenes, EVA A2 y revisión"
+    etapa: "E5"
+    depends_on: ["E5a"]
+    bloqueada_por: ["revision_ingeniero_10_borradores"]
+    confirmaciones_previas: ["G-HAL-04#17", "G-HAL-04#18"]
+    migraciones: ["0036_ordenes_trabajo"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-05", "R-AUT-01.02", "R-AUT-04", "R-PRI-01", "R-PRI-02", "R-PRI-05"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/08-E5-FLUJOS-APROBACION.md#G-E5-17..31"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-EVA-07"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-EVA-14"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-E5-24"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e5_ordenes.py tests/test_f13_organizaciones.py -q pasa"
+      - "alembic downgrade 0014_gestion_usuarios && upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa hasta 0036"
+      - "frontend lint/build/test, e2e/contenedor.sh y tests/evaluacion_ia/correr_ci.sh (A2) verdes en nube"
+      - "Revisión de >= 10 borradores por el ingeniero del piloto registrada en informe e5-borradores"
+
+  - id: "E6a"
+    nombre: "Calidad continua (F23): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos make ci-*"
+    etapa: "E6"
+    depends_on: ["E3c"]
+    bloqueada_por: []
+    confirmaciones_previas: []
+    nota_orden: "Adelantable desde E0 a pedido del usuario sin migraciones"
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-06", "R-CON-10", "R-PRI-06"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-CI-01..10"
+      - "docs/horizonte/guia-tecnica/09-E6-DESPLIEGUE.md#G-E6-01..05"
+      - "docs/horizonte/guia-tecnica/02-VERSIONES.md#G-VER-19..20"
+    hecho_cuando:
+      - "actionlint .github/workflows/ci.yml pasa con acciones fijadas por SHA"
+      - "gitleaks dir . --redact --no-banner con regla identificador-modelo-ia devuelve 0 hallazgos"
+      - "make ci-rapido y make ci-completo ejecutan de punta a punta en nube"
+
+  - id: "E6p"
+    nombre: "Deliberación tecnológica de despliegue, mapa base sin Internet, TLS offline y licencias de paquete (ADR)"
+    etapa: "E6"
+    depends_on: ["E6a", "E5b"]
+    bloqueada_por: ["R-DEC-05"]
+    confirmaciones_previas: ["G-HAL-04#19"]
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-06", "R-DEC-05", "R-PRI-04", "R-PRI-06"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/09-E6-DESPLIEGUE.md#G-E6-06..09"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-DES-01..18"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-04"
+    hecho_cuando:
+      - "docs/adr/0021-paquete-sin-internet-y-tls-local.md aprobado cerrando R-DEC-05, mapa base sin Internet, TLS y G-HAL-04#19"
+      - "PYTHONPATH=src:. python scripts/generar_avisos_terceros.py --verificar valida licencias sin ODbL ni deuda abierta"
+
+  - id: "E6b"
+    nombre: "Paquete de instalación sin Internet (F20), TLS sin ACME, respaldo PKI Caddy y prueba en VM limpia (M7)"
+    etapa: "E6"
+    depends_on: ["E6p"]
+    bloqueada_por: ["R-DEC-05", "R-DEC-03"]
+    confirmaciones_previas: []
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-06", "R-PRI-04", "R-PRI-06", "R-DEC-03", "R-DEC-05"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/09-E6-DESPLIEGUE.md#G-E6-10..17"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-DES-01..18"
+    hecho_cuando:
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_paquete_override.py tests/test_f01_despliegue.py -q pasa"
+      - "SIN_INTERNET=1 bash scripts/paquete_instalar.sh --verificar-prueba && scripts/prueba_restauracion.sh pasa en docker:29-dind/VM limpia con PKI Caddy"
+      - "Mapa y UI sin llamadas externas en frontend lint/build/test y e2e/contenedor.sh"
+      - "ruff check . && mypy && gitleaks dir . --redact --no-banner limpios e informe M7 publicado"
+
+  - id: "E6c"
+    nombre: "Despliegue en nube pública en el proveedor del primer contrato (F21a, fase final condicional)"
+    etapa: "E6"
+    depends_on: ["E6b"]
+    bloqueada_por: ["R-DEC-05"]
+    confirmaciones_previas: []
+    condicional: "Solo si R-DEC-05 = nube; si es solo servidor_operador, pasa a descartada"
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-06", "R-PRI-03", "R-PRI-04", "R-PRI-06", "R-DEC-05"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/09-E6-DESPLIEGUE.md#G-E6-15..17"
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-DES-01..18"
+    hecho_cuando:
+      - "Si R-DEC-05=nube: BASE_URL=https://<dominio> scripts/humo_produccion.sh && scripts/prueba_restauracion.sh verdes con la misma imagen de E6b"
+      - "/mcp/ y MOD inaccesibles desde el perímetro externo"
+      - "ruff check . && gitleaks dir . --redact --no-banner limpios"
