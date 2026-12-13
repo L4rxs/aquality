@@ -1,6 +1,8 @@
 # Propuesta de evolución de Aquality después de M2
 ## Plataforma de ingeniería hidráulica colombiana operada parcialmente por un agente de IA
 
+> **Nota de vigencia (post-PR #16):** esta propuesta fue evaluada formalmente en la sección `R-PRO` de [`docs/horizonte/AQUALITY_ROADMAP.md`](../horizonte/AQUALITY_ROADMAP.md) (`PR #16`, `e9f8713`) y **no es fuente operativa de trabajo**. La única fuente operativa vigente es [`docs/proximos-pasos/PLAN_MAESTRO.md`](PLAN_MAESTRO.md) junto con su espejo [`docs/proximos-pasos/plan.yaml`](plan.yaml).
+
 > **Tipo de documento:** propuesta estratégica, de producto y arquitectura para la siguiente versión del Plan Maestro  
 > **Estado:** propuesta; no es una fase aprobada ni una especificación de implementación cerrada  
 > **Ubicación prevista:** `docs/proximos-pasos/PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`  

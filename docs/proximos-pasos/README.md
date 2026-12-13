@@ -1,11 +1,14 @@
 # Próximos pasos
 
-- [`PLAN_MAESTRO.md`](PLAN_MAESTRO.md): fases F1–F19, su estado y el registro de avance. **Es la fuente de verdad.**
+- [`PLAN_MAESTRO.md`](PLAN_MAESTRO.md): plan operativo único post-M2 (etapas `E0`–`E6`, fases `E0p`–`E6c`), alineado con [`AQUALITY_ROADMAP.md`](../horizonte/AQUALITY_ROADMAP.md) (`R-…`) y [`docs/horizonte/guia-tecnica/`](../horizonte/guia-tecnica/00-INDICE.md) (`G-…`). **Es la fuente de verdad operativa.**
+- [`plan.yaml`](plan.yaml): espejo legible por máquina de la tabla de fases (`§2.3` de `PLAN_MAESTRO.md`), dependencias, decisiones `R-DEC`, IDs y criterios `"Hecho cuando"`.
+- [`PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md`](PROPUESTA_PRODUCTO_AGENTICO_POST_M2.md): documento antecedente evaluado en `R-PRO` del roadmap (**no** es fuente operativa de trabajo).
+- [`../archive/PLAN_MAESTRO_HASTA_M2.md`](../archive/PLAN_MAESTRO_HASTA_M2.md): archivo histórico íntegro con las fases `F0.5`–`F24d`, decisiones `D-…` y bitácoras hasta `M2`.
 
 ## Cómo arrancar un chat nuevo
 
-Pega este mensaje (cambia la fase si quieres una concreta):
+Pega este mensaje (cambia la fase si quieres adelantar una autorizada explícitamente):
 
-> Lee `docs/proximos-pasos/PLAN_MAESTRO.md`. Ejecuta la siguiente fase pendiente cuyas dependencias estén hechas (o la fase **FNN** si la indico), siguiendo las reglas de su sección 1. Al terminar, actualiza la tabla de estado y el registro de avance del plan, haz commit y push en la rama de la fase y resúmeme qué hiciste y qué quedó pendiente.
+> Lee `docs/proximos-pasos/PLAN_MAESTRO.md` (`§0`–`§3`) y `docs/proximos-pasos/plan.yaml`. Toma la primera fase en estado `pendiente` cuyas dependencias (`Depende de`) estén en `hecha` y sin una decisión `R-DEC` bloqueante abierta (o la fase **`<ID>`** si la indico), siguiendo la regla de parada obligatoria de `§0`. Lee únicamente los `R-…` y `G-…` citados en su subsección de `§4`. Al terminar, actualiza `PLAN_MAESTRO.md` y `plan.yaml`, haz commits limpios en la rama `fase/<id>-<tema>` desde `main`, abre un PR en borrador y resúmeme qué hiciste, qué ejecutaste en la nube y qué verificación o decisión pendiente requiere mi PC o aprobación.
 
-Una fase por chat. Si una fase no cabe en un chat (la F13 es la más grande), el agente la deja `en curso` y escribe en el registro exactamente qué falta, para que el siguiente chat continúe.
+Una fase por chat y un PR revisable por fase. Si una fase alcanza el límite del chat, deja el bloque consistente cerrado y anota el estado exacto antes de entregar.
