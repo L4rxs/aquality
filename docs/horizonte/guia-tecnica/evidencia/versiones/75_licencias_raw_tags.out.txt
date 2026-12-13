@@ -1,0 +1,120 @@
+# Spike VERSIONES — archivo de licencia en el tag de la versión fijada (raw.githubusercontent.com)
+# Fecha: 2026-12-12T22:19:20Z
+# Comando: curl -s https://raw.githubusercontent.com/<owner>/<repo>/<tag>/<archivo> | head
+### https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/LICENSE
+The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed un
+Contributions for which relicensing consent has been obtained are licensed under Apache-2.0. Contributions made by authors who originally licensed their work under the MIT License and who have not yet
+No rights beyond those granted by the applicable original license are conveyed for such contributions.
+---
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+   1. Definitions.
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+      "Licensor" shall mean the copyright owner or entity authorized by
+[HTTP 200]
+### https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/v2.3.0/LICENSE
+MIT License
+Copyright (c) 2024 Anthropic, PBC
+Permission is hereby granted, free of charge, to any person obtaining a copy
+[HTTP 200]
+### https://raw.githubusercontent.com/pydantic/pydantic-ai/v2.81.0/LICENSE
+The MIT License (MIT)
+Copyright (c) Pydantic Services Inc. 2024 to present
+Permission is hereby granted, free of charge, to any person obtaining a copy
+[HTTP 200]
+### https://raw.githubusercontent.com/ollama/ollama/v0.40.22/LICENSE
+MIT License
+Copyright (c) Ollama
+Permission is hereby granted, free of charge, to any person obtaining a copy
+[HTTP 200]
+### https://raw.githubusercontent.com/ggml-org/llama.cpp/b13209/LICENSE
+MIT License
+Copyright (c) 2023-2026 The ggml authors
+Permission is hereby granted, free of charge, to any person obtaining a copy
+[HTTP 200]
+### https://raw.githubusercontent.com/vllm-project/vllm/v0.35.0/LICENSE
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+[HTTP 200]
+### https://raw.githubusercontent.com/postgis/postgis/3.6.4/LICENSE.TXT
+PostGIS Licensing
+==================
+This file attempts to include all licenses that apply within the PostGIS
+source tree, in particular any that are supposed to be exposed to the end
+user for credit requirements for instance.
+PostGIS General
+----------------
+In general PostGIS may be distributed and/or modified under the conditions
+of the GNU General Public License, either version 2 or (at your option) any
+later version. Please refer to the COPYING file for details.
+PostGIS has dependencies on other libraries which are not under GPL and
+that are commonly distributed with PostGIS core libraries.  In general
+[HTTP 200]
+### https://raw.githubusercontent.com/valkey-io/valkey/9.0.8/COPYING
+# License 1
+SPDX-License-Identifier: BSD-3-Clause
+BSD 3-Clause License
+Copyright (c) 2024-present, Valkey contributors
+[HTTP 200]
+### https://raw.githubusercontent.com/grafana/grafana/v12.4.16/LICENSE
+                    GNU AFFERO GENERAL PUBLIC LICENSE
+                       Version 3, 19 November 2007
+ Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
+ Everyone is permitted to copy and distribute verbatim copies
+[HTTP 200]
+### https://raw.githubusercontent.com/maplibre/martin/v1.16.1/LICENSE-MIT
+404: Not Found
+[HTTP 404]
+[HTTP 404]
+### https://raw.githubusercontent.com/maplibre/martin/martin-v1.16.1/LICENSE-MIT
+MIT License
+Copyright (c) 2018 Urbica
+[HTTP 200]
+### https://raw.githubusercontent.com/seaweedfs/seaweedfs/4.56/LICENSE
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+[HTTP 200]
+### https://raw.githubusercontent.com/caddyserver/caddy/v2.11.9/LICENSE
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+[HTTP 200]
+### https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.13/LICENSE
+MIT License
+Copyright (c) 2021 Louis Lam
+Permission is hereby granted, free of charge, to any person obtaining a copy
+[HTTP 200]
+### https://raw.githubusercontent.com/redis/redis/7.4.12/LICENSE.txt
+Starting on March 20th, 2024, Redis follows a dual-licensing model with all Redis project code
+contributions under version 7.4 and subsequent releases governed by the Redis Software Grant and
+Contributor License Agreement. After this date, contributions are subject to the user's choice of
+the Redis Source Available License v2 (RSALv2) or the Server Side Public License v1 (SSPLv1), as
+follows:
+1. Redis Source Available License 2.0 (RSALv2) Agreement
+========================================================
+Last Update: December 30, 2023
+[HTTP 200]
+### https://raw.githubusercontent.com/microsoft/presidio/main/LICENSE
+The MIT License (MIT)
+Copyright (c) Presidio Contributors.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+[HTTP 200]
+### https://raw.githubusercontent.com/explosion/spacy-models/master/LICENSE
+404: Not Found
+[HTTP 404]
+[HTTP 404]
+### https://raw.githubusercontent.com/USEPA/WNTR/1.5.0/LICENSE.md
+Copyright Notice
+=================
+Copyright 2024 National Technology & Engineering Solutions of Sandia, LLC 
+[HTTP 200]
+### https://raw.githubusercontent.com/FreeOpcUa/opcua-asyncio/v2.2.0/COPYING
+                   GNU LESSER GENERAL PUBLIC LICENSE
+                       Version 3, 29 June 2007
+ Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/>
+[HTTP 200]

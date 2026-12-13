@@ -1,0 +1,21 @@
+# Spike VERSIONES — modelos de spaCy en español: versión compatible con spacy 3.8 y licencia (meta.json oficial)
+# Fecha: 2026-12-12T22:15:33Z
+# Fuentes: https://raw.githubusercontent.com/explosion/spacy-models/master/compatibility.json y .../master/meta/<modelo>-<ver>.json
+## compatibility.json → spacy 3.8 → modelos es_core_news_*
+3.8 {'es_core_news_lg': ['3.8.0'], 'es_core_news_md': ['3.8.0'], 'es_core_news_sm': ['3.8.0'], 'es_dep_news_trf': ['3.8.0']}
+## meta/es_core_news_sm-3.8.0.json
+{'name': 'core_news_sm', 'version': '3.8.0', 'spacy_version': '>=3.8.0,<3.9.0', 'license': 'GNU GPL 3.0', 'author': 'Explosion', 'url': 'https://explosion.ai'}
+sources: [('UD Spanish AnCora v2.8', 'GNU GPL 3.0'), ('WikiNER', 'CC BY 4.0'), ('spaCy lookups data', 'MIT')]
+pipeline: ['tok2vec', 'morphologizer', 'parser', 'attribute_ruler', 'lemmatizer', 'ner']
+## meta/es_core_news_md-3.8.0.json
+{'name': 'core_news_md', 'version': '3.8.0', 'spacy_version': '>=3.8.0,<3.9.0', 'license': 'GNU GPL 3.0', 'author': 'Explosion', 'url': 'https://explosion.ai'}
+sources: [('UD Spanish AnCora v2.8', 'GNU GPL 3.0'), ('WikiNER', 'CC BY 4.0'), ('spaCy lookups data', 'MIT'), ('Explosion fastText Vectors (cbow, OSCAR Common Crawl + Wikipedia)', 'CC0')]
+pipeline: ['tok2vec', 'morphologizer', 'parser', 'attribute_ruler', 'lemmatizer', 'ner']
+## meta/es_core_news_lg-3.8.0.json
+{'name': 'core_news_lg', 'version': '3.8.0', 'spacy_version': '>=3.8.0,<3.9.0', 'license': 'GNU GPL 3.0', 'author': 'Explosion', 'url': 'https://explosion.ai'}
+sources: [('UD Spanish AnCora v2.8', 'GNU GPL 3.0'), ('WikiNER', 'CC BY 4.0'), ('spaCy lookups data', 'MIT'), ('Explosion fastText Vectors (cbow, OSCAR Common Crawl + Wikipedia)', 'CC0')]
+pipeline: ['tok2vec', 'morphologizer', 'parser', 'attribute_ruler', 'lemmatizer', 'ner']
+## meta/es_dep_news_trf-3.8.0.json
+{'name': 'dep_news_trf', 'version': '3.8.0', 'spacy_version': '>=3.8.0,<3.9.0', 'license': 'GNU GPL 3.0', 'author': 'Explosion', 'url': 'https://explosion.ai'}
+sources: [('UD Spanish AnCora v2.8', 'GNU GPL 3.0'), ('spaCy lookups data', 'MIT'), ('dccuchile/bert-base-spanish-wwm-cased', '')]
+pipeline: ['transformer', 'morphologizer', 'parser', 'attribute_ruler', 'lemmatizer']

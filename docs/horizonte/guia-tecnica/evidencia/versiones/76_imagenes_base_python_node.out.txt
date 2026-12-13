@@ -1,0 +1,13 @@
+# Spike VERSIONES — imágenes base del backend y del frontend (tag sin digest en los Dockerfile)
+# Fecha: 2026-12-12T22:20:22Z
+## docker pull python:3.14-slim-trixie
+docker.io/library/python:3.14-slim-trixie
+RepoDigests=[python@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e] Created=2026-12-08T22:15:53.539461586Z
+## docker pull node:24.23.0-alpine
+docker.io/library/node:24.23.0-alpine
+RepoDigests=[node@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54] Created=2026-12-04T17:44:19.164089397Z
+Python 3.14.11 (main, Dec  8 2026, 22:14:53) [GCC 14.2.0]
+13.8
+v24.23.0
+11.21.3
+3.25.0

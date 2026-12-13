@@ -1,0 +1,2497 @@
+# Generado desde los spikes de VERSIONES (2026-12-12). No contiene secretos ni identificadores de modelos de IA.
+documento: versiones.yaml — matriz de versiones fijadas de Aquality (guía técnica, área VER)
+version_documento: '0.1'
+fecha: '2026-12-12'
+base: f9e802d
+estado_documento: borrador para revisión
+convenciones:
+  apta_propietario: si | condicional | no (no = no se puede incorporar, enlazar ni modificar dentro del código propietario; ver condiciones)
+  python_314: si = instalado e importado en CPython 3.14.6 en un spike [EJECUTADO]; no_verificado = no instalado; no_aplica = no es paquete Python
+  node_24: no_verificado = no se ejecutó con Node 24 (la sesión tiene Node 22.23.5); ver engines en notas
+  peso_instalado_mb: du -sm de site-packages de un venv con solo ese paquete (o grupo indicado en notas)
+  dependencias_transitivas: paquetes instalados en ese venv menos el propio (uv pip list)
+  evidencia: ruta relativa desde /home/claude/guia/
+componentes:
+- nombre: fastapi
+  tipo: pypi
+  version: 0.165.1
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/fastapi/0.165.1/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-03'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/fastapi/0.165.1/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:552 (origen: requirements-core.txt:32)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: uvicorn
+  tipo: pypi
+  version: 0.55.0
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/uvicorn/0.55.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-28'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/uvicorn/0.55.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:2043 (origen: requirements-core.txt:33)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: starlette
+  tipo: pypi
+  version: 1.10.0
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/starlette/1.10.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-10-24'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/starlette/1.10.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1948 (origen: transitiva de fastapi)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: pydantic
+  tipo: pypi
+  version: 2.14.4
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/pydantic/2.14.4/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-19'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/pydantic/2.14.4/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1460 (origen: requirements-core.txt:28)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: pydantic-core
+  tipo: pypi
+  version: 2.50.5
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/pydantic-core/2.50.5/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-19'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/pydantic-core/2.50.5/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1467 (origen: transitiva de pydantic)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: pydantic-settings
+  tipo: pypi
+  version: 2.16.4
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/pydantic-settings/2.16.4/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-03'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/pydantic-settings/2.16.4/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1609 (origen: requirements-core.txt:29)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: sqlalchemy
+  tipo: pypi
+  version: 2.1.9
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/sqlalchemy/2.1.9/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-16'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/sqlalchemy/2.1.9/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1872 (origen: requirements-core.txt:16)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: psycopg
+  tipo: pypi
+  version: 3.3.9
+  licencia_spdx: LGPL-3.0-only
+  licencia_fuente_url: https://pypi.org/pypi/psycopg/3.3.9/json
+  apta_propietario: condicional
+  condiciones: 'LGPL: usar como biblioteca sin modificar, reemplazable sin recompilar; ya documentado en THIRD_PARTY_NOTICES.md:16-18'
+  fecha_publicacion: '2026-11-12'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/psycopg/3.3.9/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1384 (origen: requirements-core.txt:15)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: psycopg-binary
+  tipo: pypi
+  version: 3.3.9
+  licencia_spdx: LGPL-3.0-only
+  licencia_fuente_url: https://pypi.org/pypi/psycopg-binary/3.3.9/json
+  apta_propietario: condicional
+  condiciones: Igual que psycopg (binario precompilado de la misma biblioteca)
+  fecha_publicacion: '2026-11-12'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/psycopg-binary/3.3.9/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1388 (origen: requirements-core.txt:15 (extra binary))'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: alembic
+  tipo: pypi
+  version: 1.20.1
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/alembic/1.20.1/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-10-22'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/alembic/1.20.1/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:3 (origen: requirements-core.txt:18)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: celery
+  tipo: pypi
+  version: 5.7.0
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/celery/5.7.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-05'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/celery/5.7.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:100 (origen: requirements-core.txt:39)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: kombu
+  tipo: pypi
+  version: 5.7.0
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/kombu/5.7.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-03'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/kombu/5.7.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:914 (origen: transitiva de celery)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: redis
+  tipo: pypi
+  version: 8.2.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/redis/8.2.0/json
+  apta_propietario: si
+  condiciones: Es el cliente Python (MIT); no confundir con el servidor Redis 7.4+ (RSALv2/SSPLv1)
+  fecha_publicacion: '2026-11-23'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/redis/8.2.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1782 (origen: requirements-core.txt:42)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: flower
+  tipo: pypi
+  version: 2.2.0
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/flower/2.2.0/json
+  apta_propietario: si
+  condiciones: Metadatos dicen 'BSD' + clasificador BSD License
+  fecha_publicacion: '2026-09-22'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/flower/2.2.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:556 (origen: requirements-core.txt:41)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: boto3
+  tipo: pypi
+  version: 1.44.19
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/boto3/1.44.19/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-04'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/boto3/1.44.19/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:90 (origen: requirements-core.txt:46)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: azure-storage-blob
+  tipo: pypi
+  version: 12.31.1
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/azure-storage-blob/12.31.1/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-10-29'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/azure-storage-blob/12.31.1/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:36 (origen: requirements-core.txt:47)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: azure-identity
+  tipo: pypi
+  version: 1.27.1
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/azure-identity/1.27.1/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-01'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/azure-identity/1.27.1/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:32 (origen: requirements-core.txt:48)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: pyjwt
+  tipo: pypi
+  version: 2.15.1
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/pyjwt/2.15.1/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-09-28'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/pyjwt/2.15.1/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1613 (origen: requirements-core.txt:52)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: bcrypt
+  tipo: pypi
+  version: 5.1.0
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/bcrypt/5.1.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-01'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/bcrypt/5.1.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:40 (origen: requirements-core.txt:53)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: cryptography
+  tipo: pypi
+  version: 50.0.2
+  licencia_spdx: Apache-2.0 OR BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/cryptography/50.0.2/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-09-30'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/cryptography/50.0.2/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:483 (origen: transitiva (azure-identity, msal, pyjwt))'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: structlog
+  tipo: pypi
+  version: 26.1.0
+  licencia_spdx: MIT OR Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/structlog/26.1.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-06-06'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/structlog/26.1.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1952 (origen: requirements-core.txt:56)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: requests
+  tipo: pypi
+  version: 2.34.2
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/requests/2.34.2/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-14'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/requests/2.34.2/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1792 (origen: requirements-core.txt:58)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: python-multipart
+  tipo: pypi
+  version: 0.0.34
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/python-multipart/0.0.34/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-16'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/python-multipart/0.0.34/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1695 (origen: requirements-core.txt:35)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: python-dotenv
+  tipo: pypi
+  version: 1.2.4
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/python-dotenv/1.2.4/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-10-01'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/python-dotenv/1.2.4/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1688 (origen: requirements-core.txt:27)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: certifi
+  tipo: pypi
+  version: 2026.11.20
+  licencia_spdx: MPL-2.0
+  licencia_fuente_url: https://pypi.org/pypi/certifi/2026.11.20/json
+  apta_propietario: condicional
+  condiciones: 'MPL-2.0: copyleft por archivo; solo obliga si se modifican sus archivos (THIRD_PARTY_NOTICES.md:19-20)'
+  fecha_publicacion: '2026-11-20'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/certifi/2026.11.20/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:106 (origen: transitiva de requests)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: pandas
+  tipo: pypi
+  version: 2.3.3
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/pandas/2.3.3/json
+  apta_propietario: si
+  condiciones: 'Versión estable más reciente: 3.1.2 (2026-11-30); el repo se queda en 2.3.x a propósito (requirements-core.txt:20-21) y statsforecast 2.1.1 exige pandas<3'
+  fecha_publicacion: '2025-09-29'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/pandas/2.3.3/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1230 (origen: requirements-core.txt:23)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: numpy
+  tipo: pypi
+  version: 2.5.5
+  licencia_spdx: BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
+  licencia_fuente_url: https://pypi.org/pypi/numpy/2.5.5/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-15'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/numpy/2.5.5/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1146 (origen: requirements-core.txt:24)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: scipy
+  tipo: pypi
+  version: 1.18.1
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/scipy/1.18.1/json
+  apta_propietario: si
+  condiciones: 'Metadatos: texto de licencia BSD + clasificador ''BSD License'''
+  fecha_publicacion: '2026-08-21'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/scipy/1.18.1/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1803 (origen: transitiva de wntr)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: matplotlib
+  tipo: pypi
+  version: 3.11.2
+  licencia_spdx: LicenseRef-Matplotlib (basada en PSF)
+  licencia_fuente_url: https://pypi.org/pypi/matplotlib/3.11.2/json
+  apta_propietario: si
+  condiciones: Licencia propia de matplotlib, permisiva, derivada de la PSF
+  fecha_publicacion: '2026-09-11'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/matplotlib/3.11.2/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1075 (origen: transitiva de wntr)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: networkx
+  tipo: pypi
+  version: '3.7'
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/networkx/3.7/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-09-21'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/networkx/3.7/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1140 (origen: requirements-sim.txt:17)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: pyproj
+  tipo: pypi
+  version: 3.8.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/pyproj/3.8.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-09-05'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/pyproj/3.8.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1623 (origen: requirements-sim.txt:18)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: reportlab
+  tipo: pypi
+  version: 5.1.3
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/reportlab/5.1.3/json
+  apta_propietario: si
+  condiciones: 'Metadatos: ''BSD license (see license.txt)'''
+  fecha_publicacion: '2026-12-01'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/reportlab/5.1.3/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1788 (origen: requirements-sim.txt:21)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: wntr
+  tipo: pypi
+  version: 1.5.0
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/wntr/1.5.0/json
+  apta_propietario: si
+  condiciones: 'Revised BSD. PyPI solo publica sdist: se compila en la imagen (Dockerfile.prod:23-24). Importa ''six'' sin declararlo'
+  fecha_publicacion: '2026-07-01'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/wntr/1.5.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:2339 (origen: requirements-sim.txt:12)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: six
+  tipo: pypi
+  version: 1.17.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/six/1.17.0/json
+  apta_propietario: si
+  condiciones: Declarado a mano porque wntr lo importa sin declararlo (ver 04_wntr_sin_six)
+  fecha_publicacion: '2024-12-04'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/six/1.17.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1866 (origen: requirements-sim.txt:14)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: pillow
+  tipo: pypi
+  version: 13.0.0
+  licencia_spdx: MIT-CMU
+  licencia_fuente_url: https://pypi.org/pypi/pillow/13.0.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-10-16'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/pillow/13.0.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1289 (origen: transitiva de matplotlib/reportlab)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: prometheus-client
+  tipo: pypi
+  version: 0.26.0
+  licencia_spdx: Apache-2.0 AND BSD-2-Clause
+  licencia_fuente_url: https://pypi.org/pypi/prometheus-client/0.26.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-07-24'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/prometheus-client/0.26.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1376 (origen: transitiva de flower)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: opentelemetry-api
+  tipo: pypi
+  version: 1.45.3
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/opentelemetry-api/1.45.3/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-01'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/opentelemetry-api/1.45.3/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1220 (origen: transitiva)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: uvloop
+  tipo: pypi
+  version: 0.23.0
+  licencia_spdx: MIT OR Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/uvloop/0.23.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-10-01'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/uvloop/0.23.0/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:2047 (origen: transitiva de uvicorn[standard])'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: pyyaml
+  tipo: pypi
+  version: 6.0.4
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/pyyaml/6.0.4/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-20'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/pyyaml/6.0.4/
+  evidencia: evidencia/versiones/03_actuales_api_lock_py314.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-api.lock:1705 (origen: transitiva (uvicorn[standard]); directa en requirements-dev.txt:11)'
+  notas: 'Licencia leída de importlib.metadata del wheel instalado; fecha = upload_time de PyPI (06_pypi_metadatos). Peso medido por imagen: requirements-api.lock completo = 544 MB y 83 paquetes en Python
+    3.14.6'
+- nombre: torch
+  tipo: pypi
+  version: 2.15.0+cpu
+  licencia_spdx: Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib
+  licencia_fuente_url: https://pypi.org/pypi/torch/2.15.0/json
+  apta_propietario: si
+  condiciones: BSL-1.0 aquí es Boost Software License (permisiva), no Business Source License
+  fecha_publicacion: '2026-10-28'
+  python_314: no_verificado
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://download.pytorch.org/whl/cpu
+  evidencia: evidencia/versiones/06_pypi_metadatos.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-worker-ml.lock:3289 (origen: requirements-ml.txt:9)'
+  notas: No instalado en este spike (PyTorch excluido por recursos); PyPI publica rueda cp314. Licencia de PyPI JSON
+- nombre: neuralforecast
+  tipo: pypi
+  version: 3.4.0
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/neuralforecast/3.4.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-24'
+  python_314: no_verificado
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/neuralforecast/3.4.0/
+  evidencia: evidencia/versiones/06_pypi_metadatos.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-worker-ml.lock:1903 (origen: requirements-ml.txt:10)'
+  notas: No instalado en este spike (PyTorch excluido por recursos); PyPI publica rueda cp314. Licencia de PyPI JSON
+- nombre: stumpy
+  tipo: pypi
+  version: 1.14.1
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/stumpy/1.14.1/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-02-08'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/stumpy/1.14.1/
+  evidencia: evidencia/versiones/08_actuales_ml_sin_torch.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-worker-ml.lock:3260 (origen: requirements-ml.txt:11)'
+  notas: Instalado e importado en Python 3.14.6 (versión fijada, resolución libre de transitivas)
+- nombre: utilsforecast
+  tipo: pypi
+  version: 0.2.17
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/utilsforecast/0.2.17/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-10-05'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/utilsforecast/0.2.17/
+  evidencia: evidencia/versiones/08_actuales_ml_sin_torch.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-worker-ml.lock:3429 (origen: requirements-ml.txt:12)'
+  notas: Instalado e importado en Python 3.14.6 (versión fijada, resolución libre de transitivas)
+- nombre: scikit-learn
+  tipo: pypi
+  version: 1.9.1
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/scikit-learn/1.9.1/json
+  apta_propietario: si
+  condiciones: 'Estable más reciente: 1.10.0 (2026-12-09)'
+  fecha_publicacion: '2026-09-10'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/scikit-learn/1.9.1/
+  evidencia: evidencia/versiones/08_actuales_ml_sin_torch.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-worker-ml.lock:3046 (origen: requirements-ml.txt:13)'
+  notas: Instalado e importado en Python 3.14.6 (versión fijada, resolución libre de transitivas)
+- nombre: numba
+  tipo: pypi
+  version: 0.68.1
+  licencia_spdx: BSD-2-Clause
+  licencia_fuente_url: https://pypi.org/pypi/numba/0.68.1/json
+  apta_propietario: si
+  condiciones: 'Metadatos: ''BSD'' + clasificador BSD License'
+  fecha_publicacion: '2026-10-27'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/numba/0.68.1/
+  evidencia: evidencia/versiones/08_actuales_ml_sin_torch.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-worker-ml.lock:1907 (origen: transitiva de stumpy)'
+  notas: Instalado e importado en Python 3.14.6 (versión fijada, resolución libre de transitivas)
+- nombre: ray
+  tipo: pypi
+  version: 2.60.1
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/ray/2.60.1/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-23'
+  python_314: no_verificado
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/ray/2.60.1/
+  evidencia: evidencia/versiones/06_pypi_metadatos.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-worker-ml.lock:2843 (origen: transitiva de neuralforecast)'
+  notas: No instalado en este spike (PyTorch excluido por recursos); PyPI publica rueda cp314. Licencia de PyPI JSON
+- nombre: pytorch-lightning
+  tipo: pypi
+  version: 2.6.6
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/pytorch-lightning/2.6.6/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-09-10'
+  python_314: no_verificado
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/pytorch-lightning/2.6.6/
+  evidencia: evidencia/versiones/06_pypi_metadatos.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-worker-ml.lock:2750 (origen: transitiva de neuralforecast)'
+  notas: No instalado en este spike (PyTorch excluido por recursos); PyPI publica rueda cp314. Licencia de PyPI JSON
+- nombre: pytest
+  tipo: pypi
+  version: 9.2.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/pytest/9.2.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-10-27'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/pytest/9.2.0/
+  evidencia: evidencia/versiones/07_actuales_dev_herramientas.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-dev.lock:3197 (origen: requirements-dev.txt:7)'
+  notas: Solo CI y desarrollo; no va en imágenes de producción
+- nombre: pytest-cov
+  tipo: pypi
+  version: 7.1.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/pytest-cov/7.1.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-03-21'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/pytest-cov/7.1.0/
+  evidencia: evidencia/versiones/07_actuales_dev_herramientas.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-dev.lock:3203 (origen: requirements-dev.txt:8)'
+  notas: Solo CI y desarrollo; no va en imágenes de producción
+- nombre: httpx
+  tipo: pypi
+  version: 0.29.0
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/httpx/0.29.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-26'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/httpx/0.29.0/
+  evidencia: evidencia/versiones/07_actuales_dev_herramientas.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-dev.lock:1390 (origen: requirements-dev.txt:9)'
+  notas: Solo CI y desarrollo; no va en imágenes de producción
+- nombre: ruff
+  tipo: pypi
+  version: 0.17.6
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/ruff/0.17.6/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-19'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/ruff/0.17.6/
+  evidencia: evidencia/versiones/07_actuales_dev_herramientas.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-dev.lock:3514 (origen: requirements-dev.txt:13)'
+  notas: Solo CI y desarrollo; no va en imágenes de producción
+- nombre: mypy
+  tipo: pypi
+  version: 2.4.1
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/mypy/2.4.1/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-10-28'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/mypy/2.4.1/
+  evidencia: evidencia/versiones/07_actuales_dev_herramientas.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-dev.lock:2259 (origen: requirements-dev.txt:14)'
+  notas: Solo CI y desarrollo; no va en imágenes de producción
+- nombre: pre-commit
+  tipo: pypi
+  version: 4.7.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/pre-commit/4.7.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-10-12'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/pre-commit/4.7.0/
+  evidencia: evidencia/versiones/07_actuales_dev_herramientas.out.txt
+  estado: actual
+  componente: base
+  fijado_en: 'requirements-dev.lock:2657 (origen: requirements-dev.txt:15)'
+  notas: Solo CI y desarrollo; no va en imágenes de producción
+- nombre: next
+  tipo: npm
+  version: 16.2.6
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/next
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-07'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/next/v/16.2.6
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:30; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'Fijado exacto en package.json; última 16.5.1; engines: node >=20.9.0. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: react
+  tipo: npm
+  version: 19.2.4
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/react
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-01-26'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/react/v/19.2.4
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:32; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'Fijado exacto; la landing resuelve 19.2.7 (inconsistencia menor); engines: node >=0.10.0. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: react-dom
+  tipo: npm
+  version: 19.2.4
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/react-dom
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-01-26'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/react-dom/v/19.2.4
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:33; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: maplibre-gl
+  tipo: npm
+  version: 5.24.0
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://registry.npmjs.org/maplibre-gl
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-04-23'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/maplibre-gl/v/5.24.0
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:29; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'Rango ^5.24.0; última 6.22.0 (mayor); engines: node >=16.14.0. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: '@tanstack/react-query'
+  tipo: npm
+  version: 5.100.14
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/@tanstack/react-query
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-23'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/@tanstack/react-query/v/5.100.14
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:16; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: '@tanstack/react-table'
+  tipo: npm
+  version: 8.21.3
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/@tanstack/react-table
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2025-04-14'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/@tanstack/react-table/v/8.21.3
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:17; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: node >=12. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: '@tanstack/react-virtual'
+  tipo: npm
+  version: 3.13.26
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/@tanstack/react-virtual
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-25'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/@tanstack/react-virtual/v/3.13.26
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:18; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: zustand
+  tipo: npm
+  version: 5.0.14
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/zustand
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-28'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/zustand/v/5.0.14
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:38; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: node >=12.20.0. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: axios
+  tipo: npm
+  version: 1.16.1
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/axios
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-13'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/axios/v/1.16.1
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:20; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: echarts
+  tipo: npm
+  version: 6.1.0
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://registry.npmjs.org/echarts
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-19'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/echarts/v/6.1.0
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:25; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: echarts-for-react
+  tipo: npm
+  version: 3.0.6
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/echarts-for-react
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-01-21'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/echarts-for-react/v/3.0.6
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:26; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: framer-motion
+  tipo: npm
+  version: 12.40.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/framer-motion
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-21'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/framer-motion/v/12.40.0
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:27; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'La landing resuelve 12.42.2; engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: '@base-ui/react'
+  tipo: npm
+  version: 1.5.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/@base-ui/react
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-19'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/@base-ui/react/v/1.5.0
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:15; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: node >=14.0.0. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: shadcn
+  tipo: npm
+  version: 4.8.2
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/shadcn
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-27'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/shadcn/v/4.8.2
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:34; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: lucide-react
+  tipo: npm
+  version: 1.17.0
+  licencia_spdx: ISC
+  licencia_fuente_url: https://registry.npmjs.org/lucide-react
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-28'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/lucide-react/v/1.17.0
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:28; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: date-fns
+  tipo: npm
+  version: 4.3.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/date-fns
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-22'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/date-fns/v/4.3.0
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:24; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: tailwindcss
+  tipo: npm
+  version: 4.3.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/tailwindcss
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-08'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/tailwindcss/v/4.3.0
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:52; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'La landing resuelve 4.3.1; engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: '@types/maplibre-gl'
+  tipo: npm
+  version: 1.13.2
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/@types/maplibre-gl
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2021-07-08'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/@types/maplibre-gl/v/1.13.2
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:19; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'Tipos de la API 1.x de 2021; maplibre-gl 5 trae sus propios tipos: candidato a retirar (hallazgo); engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node
+    24 (.github/workflows/ci.yml:79)'
+- nombre: sharp
+  tipo: npm
+  version: 0.34.5
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://registry.npmjs.org/sharp
+  apta_propietario: condicional
+  condiciones: Arrastra @img/sharp-libvips-* 1.2.4 (LGPL-3.0-or-later), biblioteca dinámica sin modificar (THIRD_PARTY_NOTICES.md:21-22)
+  fecha_publicacion: '2025-11-06'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/sharp/v/0.34.5
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: transitiva opcional de next; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: node ^18.17.0 || ^20.3.0 || >=21.0.0. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: vitest
+  tipo: npm
+  version: 3.2.7
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/vitest
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-07-06'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/vitest/v/3.2.7
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:54; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'Desarrollo; última 5.1.2; engines: node ^18 || ^20 || >=22. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: '@vitest/coverage-v8'
+  tipo: npm
+  version: 3.2.7
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/@vitest/coverage-v8
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-07-06'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/@vitest/coverage-v8/v/3.2.7
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:48; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'Desarrollo; engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: '@playwright/test'
+  tipo: npm
+  version: 1.60.0
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://registry.npmjs.org/@playwright/test
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-11'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/@playwright/test/v/1.60.0
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:41; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'Desarrollo/E2E; la imagen E2E fija v1.60.0 (e2e/contenedor.sh:16); engines: node >=18. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: typescript
+  tipo: npm
+  version: 5.9.3
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://registry.npmjs.org/typescript
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2025-09-30'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/typescript/v/5.9.3
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:53; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'Rango ^5; la landing usa 6.0.3; engines: node >=14.17. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: eslint
+  tipo: npm
+  version: 9.39.4
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/eslint
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-03-06'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/eslint/v/9.39.4
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:49; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'npm la marca ''deprecated: This version is no longer supported'' (hallazgo); la landing usa 10.5.0; engines: node ^18.18.0 || ^20.9.0 || >=21.1.0. Node 24 no ejecutado aquí (la sesión tiene Node
+    22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: eslint-config-next
+  tipo: npm
+  version: 16.2.6
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/eslint-config-next
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-07'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/eslint-config-next/v/16.2.6
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:50; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'engines: sin declarar. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: jsdom
+  tipo: npm
+  version: 26.1.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/jsdom
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2025-04-13'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/jsdom/v/26.1.0
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/package.json:51; versión resuelta en frontend/aquality-web/package-lock.json
+  notas: 'Desarrollo; engines: node >=18. Node 24 no ejecutado aquí (la sesión tiene Node 22.23.5); el CI usa Node 24 (.github/workflows/ci.yml:79)'
+- nombre: react
+  tipo: npm
+  version: 19.2.7
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/react
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-06-01'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/react/v/19.2.7
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-landing/package.json:15; resuelta en frontend/aquality-landing/package-lock.json
+  notas: 'Landing. engines: node >=0.10.0'
+- nombre: vite
+  tipo: npm
+  version: 8.0.16
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/vite
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-06-01'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/vite/v/8.0.16
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-landing/package.json:31; resuelta en frontend/aquality-landing/package-lock.json
+  notas: 'Landing. engines: node ^20.19.0 || >=22.12.0'
+- nombre: typescript
+  tipo: npm
+  version: 6.0.3
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://registry.npmjs.org/typescript
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-04-16'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/typescript/v/6.0.3
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-landing/package.json:29; resuelta en frontend/aquality-landing/package-lock.json
+  notas: 'Landing. engines: node >=14.17'
+- nombre: eslint
+  tipo: npm
+  version: 10.5.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/eslint
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-06-12'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/eslint/v/10.5.0
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-landing/package.json:25; resuelta en frontend/aquality-landing/package-lock.json
+  notas: 'Landing. engines: node ^20.19.0 || ^22.13.0 || >=24'
+- nombre: '@vitejs/plugin-react'
+  tipo: npm
+  version: 6.0.2
+  licencia_spdx: MIT
+  licencia_fuente_url: https://registry.npmjs.org/@vitejs/plugin-react
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-05-14'
+  python_314: no_aplica
+  node_24: no_verificado
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://www.npmjs.com/package/@vitejs/plugin-react/v/6.0.2
+  evidencia: evidencia/versiones/80_npm_registro.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-landing/package.json:24; resuelta en frontend/aquality-landing/package-lock.json
+  notas: 'Landing. engines: node ^20.19.0 || >=22.12.0'
+- nombre: postgis/postgis
+  tipo: imagen
+  version: 18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4
+  licencia_spdx: PostgreSQL AND GPL-2.0-or-later
+  licencia_fuente_url: https://raw.githubusercontent.com/postgis/postgis/3.6.4/LICENSE.TXT
+  apta_propietario: 'no'
+  condiciones: 'PostGIS es GPL-2.0-or-later: no se puede enlazar ni modificar dentro del código propietario. Su uso actual como servidor aparte sin modificar está documentado (THIRD_PARTY_NOTICES.md:33)
+    y exige acompañar aviso y enlace al código fuente al distribuir la imagen; revisión legal recomendada'
+  fecha_publicacion: '2026-10-26'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/postgis/postgis
+  evidencia: evidencia/versiones/72_imagenes_locales.out.txt
+  estado: actual
+  componente: base
+  fijado_en: docker-compose.yml:9; docker-compose.prod.yml:128; .github/workflows/ci.yml:41 (sin digest)
+  notas: 'Dentro: PostgreSQL 18.6, PostGIS 3.6.4 (paquetes PGDG). No trae pg_partman'
+- nombre: valkey/valkey
+  tipo: imagen
+  version: 9.0.8-alpine@sha256:139d21c97b1a956e42e29b1e4ede4752a6ff52d1a0db9ef0ff4954a570f23976
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://raw.githubusercontent.com/valkey-io/valkey/9.0.8/COPYING
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: 2026-12-05 (fecha de la etiqueta republicada; la del digest fijado no se obtuvo)
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/valkey/valkey
+  evidencia: evidencia/versiones/72_imagenes_locales.out.txt
+  estado: actual
+  componente: base
+  fijado_en: docker-compose.yml:41; docker-compose.prod.yml:169; .github/workflows/ci.yml:34 (sin digest)
+  notas: valkey-server v=9.0.8. Docker Hub volvió a publicar la etiqueta el 2026-12-05 con otro digest (sha256:872ac731…); el compose sigue fijado al digest anterior
+- nombre: grafana/grafana
+  tipo: imagen
+  version: 12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7
+  licencia_spdx: AGPL-3.0-only
+  licencia_fuente_url: https://raw.githubusercontent.com/grafana/grafana/v12.4.16/LICENSE
+  apta_propietario: 'no'
+  condiciones: 'AGPL-3.0: no incorporable ni modificable en el producto propietario. Uso actual: programa aparte sin modificar y opcional (THIRD_PARTY_NOTICES.md:37); si se modifica o se ofrece por red
+    a terceros aplican sus obligaciones'
+  fecha_publicacion: '2026-11-24'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/grafana/grafana
+  evidencia: evidencia/versiones/70_imagenes_hub.out.txt
+  estado: actual
+  componente: base
+  fijado_en: docker-compose.yml:352; docker-compose.prod.yml:518
+  notas: Digest de Docker Hub coincide con el fijado
+- nombre: ghcr.io/maplibre/martin
+  tipo: imagen
+  version: 1.16.1@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca
+  licencia_spdx: MIT OR Apache-2.0
+  licencia_fuente_url: https://raw.githubusercontent.com/maplibre/martin/martin-v1.16.1/LICENSE-MIT
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: no_verificado
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://ghcr.io/maplibre/martin
+  evidencia: evidencia/versiones/71_imagenes_ghcr_mcr.out.txt
+  estado: actual
+  componente: base
+  fijado_en: docker-compose.yml:389; docker-compose.prod.yml:440
+  notas: 'Digest del índice en ghcr coincide con el fijado. Fecha y ejecución no verificadas: las capas de ghcr.io se sirven desde un host bloqueado en la sesión'
+- nombre: chrislusf/seaweedfs
+  tipo: imagen
+  version: 4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://raw.githubusercontent.com/seaweedfs/seaweedfs/4.56/LICENSE
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-30'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/chrislusf/seaweedfs
+  evidencia: evidencia/versiones/70_imagenes_hub.out.txt
+  estado: actual
+  componente: base
+  fijado_en: docker-compose.prod.yml:193
+  notas: No aparece en la tabla de servicios de THIRD_PARTY_NOTICES.md (hallazgo)
+- nombre: caddy
+  tipo: imagen
+  version: 2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://raw.githubusercontent.com/caddyserver/caddy/v2.11.9/LICENSE
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-13'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/_/caddy
+  evidencia: evidencia/versiones/72_imagenes_locales.out.txt
+  estado: actual
+  componente: base
+  fijado_en: docker-compose.prod.yml:489
+  notas: caddy version → v2.11.9
+- nombre: louislam/uptime-kuma
+  tipo: imagen
+  version: 2.5.13@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e
+  licencia_spdx: MIT
+  licencia_fuente_url: https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.13/LICENSE
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-01'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/louislam/uptime-kuma
+  evidencia: evidencia/versiones/70_imagenes_hub.out.txt
+  estado: actual
+  componente: base
+  fijado_en: docker-compose.prod.yml:555
+  notas: ''
+- nombre: python
+  tipo: imagen
+  version: 3.14-slim-trixie
+  licencia_spdx: PSF-2.0
+  licencia_fuente_url: https://docs.python.org/3/license.html
+  apta_propietario: si
+  condiciones: Licencia de CPython; paquetes Debian con sus licencias
+  fecha_publicacion: '2026-12-11'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/_/python
+  evidencia: evidencia/versiones/76_imagenes_base_python_node.out.txt
+  estado: actual
+  componente: base
+  fijado_en: Dockerfile:7,21; Dockerfile.prod:25 (etiqueta sin digest)
+  notas: 'Dentro hoy: Python 3.14.11 sobre Debian 13.8. La etiqueta flota (sin digest): cada build puede traer otro parche'
+- nombre: node
+  tipo: imagen
+  version: 24.23.0-alpine
+  licencia_spdx: MIT
+  licencia_fuente_url: https://github.com/nodejs/node/blob/v24.23.0/LICENSE
+  apta_propietario: si
+  condiciones: Licencia de Node.js; paquetes Alpine con sus licencias
+  fecha_publicacion: '2026-12-04'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/_/node
+  evidencia: evidencia/versiones/76_imagenes_base_python_node.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/Dockerfile:3,14 (sin digest)
+  notas: 'Dentro: node v24.23.0, npm 11.21.3, Alpine 3.25.0'
+- nombre: node
+  tipo: imagen
+  version: 24.23.0-trixie-slim
+  licencia_spdx: MIT
+  licencia_fuente_url: https://github.com/nodejs/node/blob/v24.23.0/LICENSE
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-01'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/_/node
+  evidencia: evidencia/versiones/70_imagenes_hub.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/Dockerfile.dev:3 (sin digest)
+  notas: Solo desarrollo
+- nombre: mcr.microsoft.com/playwright
+  tipo: imagen
+  version: v1.60.0-noble@sha256:9bd26ad900bb5e0f4dee75839e957a89ae89c2b7ab1e76050e559790e946b948
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://github.com/microsoft/playwright/blob/v1.60.0/LICENSE
+  apta_propietario: si
+  condiciones: Solo pruebas E2E; no se distribuye
+  fecha_publicacion: '2026-05-11'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://mcr.microsoft.com/playwright
+  evidencia: evidencia/versiones/71_imagenes_ghcr_mcr.out.txt
+  estado: actual
+  componente: base
+  fijado_en: frontend/aquality-web/e2e/contenedor.sh:16
+  notas: Digest del índice coincide; fecha = created de la config linux/amd64
+- nombre: redis
+  tipo: imagen
+  version: 7.4.12-alpine
+  licencia_spdx: RSALv2 OR SSPL-1.0
+  licencia_fuente_url: https://raw.githubusercontent.com/redis/redis/7.4.12/LICENSE.txt
+  apta_propietario: 'no'
+  condiciones: 'Redis 7.4+ es RSALv2/SSPLv1: no apto para empaquetar. Solo se usa en la matriz del CI para probar compatibilidad con Redis gestionado; no se distribuye (THIRD_PARTY_NOTICES.md:34)'
+  fecha_publicacion: '2026-11-12'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/_/redis
+  evidencia: evidencia/versiones/75_licencias_raw_tags.out.txt
+  estado: actual
+  componente: base
+  fijado_en: .github/workflows/ci.yml:35
+  notas: ''
+- nombre: mcp
+  tipo: pypi
+  version: 2.3.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/v2.3.0/LICENSE
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-10-02'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 39
+  dependencias_transitivas: 27
+  fuente_url: https://pypi.org/project/mcp/2.3.0/
+  evidencia: evidencia/versiones/10_mcp.out.txt
+  estado: nueva
+  componente: MCP
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: 'Coincide con el roadmap. En v2 no existe mcp.server.fastmcp: la clase es MCPServer (from mcp.server.mcpserver import MCPServer). Cabe en requirements-api.lock sin mover versiones (05_compat)'
+- nombre: Especificación MCP
+  tipo: especificacion
+  version: '2026-07-28'
+  licencia_spdx: Apache-2.0 (contribuciones nuevas) / MIT (contribuciones sin reliciencia); documentación CC-BY-4.0 según el roadmap
+  licencia_fuente_url: https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/LICENSE
+  apta_propietario: si
+  condiciones: Es una especificación que se implementa, no código que se incorpora
+  fecha_publicacion: 2026-07-28 (identificador de versión)
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/schema/2026-07-28/schema.ts
+  evidencia: evidencia/versiones/18_mcp_especificacion.out.txt
+  estado: nueva
+  componente: MCP
+  fijado_en: (nuevo) la fija el SDK mcp==2.3.0 (LATEST_PROTOCOL_VERSION)
+  notas: mcp-types 2.3.0 declara LATEST_PROTOCOL_VERSION = 2026-07-28 y DEFAULT_NEGOTIATED_VERSION = 2025-03-26
+- nombre: fastmcp
+  tipo: pypi
+  version: 4.2.9
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/fastmcp/4.2.9/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-12'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 70
+  dependencias_transitivas: 60
+  fuente_url: https://pypi.org/project/fastmcp/4.2.9/
+  evidencia: evidencia/versiones/11_fastmcp.out.txt
+  estado: nueva
+  componente: MCP
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: 'Solo referencia (roadmap). Publicada el mismo día de la consulta: muy cambiante'
+- nombre: pydantic-ai-slim[openai,mcp]
+  tipo: pypi
+  version: 2.81.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://raw.githubusercontent.com/pydantic/pydantic-ai/v2.81.0/LICENSE
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-11'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 130
+  dependencias_transitivas: 59
+  fuente_url: https://pypi.org/project/pydantic-ai-slim/2.81.0/
+  evidencia: evidencia/versiones/12_pydantic_ai_slim_openai_mcp.out.txt
+  estado: nueva
+  componente: ORQ
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Recomendado sobre pydantic-ai completo. El extra openai sirve para Ollama/vLLM/llama.cpp con API compatible OpenAI (proveedores ollama, vllm y openai_compatible presentes). Arrastra mcp 2.3.0,
+    fastmcp-slim 4.2.5, openai 3.68.0, tiktoken 0.14.0. La API MCP del paquete es MCPToolset (no hay clases MCPServer*). Cabe en el lock api (05_compat)
+- nombre: pydantic-ai
+  tipo: pypi
+  version: 2.81.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/pydantic-ai/2.81.0/json
+  apta_propietario: si
+  condiciones: 'No recomendado: arrastra SDK de varios proveedores en la nube y logfire (telemetría) que no se usan (R-PRI-04)'
+  fecha_publicacion: '2026-12-11'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 181
+  dependencias_transitivas: 93
+  fuente_url: https://pypi.org/project/pydantic-ai/2.81.0/
+  evidencia: evidencia/versiones/13_pydantic_ai_completo.out.txt
+  estado: nueva
+  componente: ORQ
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: 'Paquete completo: 149 paquetes al co-resolver con el lock api (anthropic, google-genai, logfire, opentelemetry-sdk…)'
+- nombre: openai
+  tipo: pypi
+  version: 3.68.0
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/openai/3.68.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-12'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/openai/3.68.0/
+  evidencia: evidencia/versiones/12_pydantic_ai_slim_openai_mcp.out.txt
+  estado: nueva
+  componente: ORQ
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Transitiva de pydantic-ai-slim[openai]; cliente HTTP genérico, no implica usar la nube
+- nombre: langgraph
+  tipo: pypi
+  version: 1.3.3
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/langgraph/1.3.3/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-12'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 68
+  dependencias_transitivas: 37
+  fuente_url: https://pypi.org/project/langgraph/1.3.3/
+  evidencia: evidencia/versiones/14_langgraph.out.txt
+  estado: nueva
+  componente: ORQ
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Alternativa (solo versión/licencia). Arrastra langsmith (cliente de servicio en la nube)
+- nombre: inspect-ai
+  tipo: pypi
+  version: 0.3.297
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/inspect-ai/0.3.297/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-09'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 255
+  dependencias_transitivas: 78
+  fuente_url: https://pypi.org/project/inspect-ai/0.3.297/
+  evidencia: evidencia/versiones/15_inspect_ai.out.txt
+  estado: nueva
+  componente: EVA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: 'NO cabe en requirements-api.lock: exige aiobotocore → botocore 1.43.x, incompatible con boto3==1.44.19 (05_compat). Debe ir en un lock propio de evaluación (G-VER-15). Arrastra tiktoken, textual,
+    debugpy'
+- nombre: presidio-analyzer
+  tipo: pypi
+  version: 2.2.366
+  licencia_spdx: MIT
+  licencia_fuente_url: https://raw.githubusercontent.com/microsoft/presidio/main/LICENSE
+  apta_propietario: condicional
+  condiciones: Licencia MIT, pero (1) exige numpy<2.5.0 y el lock fija numpy 2.5.5 (no cabe en requirements-api.lock); (2) el reconocimiento de nombres en español con spaCy requiere un modelo español, y
+    los de spaCy son GPL-3.0
+  fecha_publicacion: '2026-10-27'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 233
+  dependencias_transitivas: 55
+  fuente_url: https://pypi.org/project/presidio-analyzer/2.2.366/
+  evidencia: evidencia/versiones/16_presidio.out.txt
+  estado: nueva
+  componente: SEU
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: 'El roadmap define SEU como ''código propio con pruebas''; Presidio es solo candidato. requires_python <3.15. URL de proyecto declarada en PyPI: github.com/data-privacy-stack/presidio'
+- nombre: presidio-anonymizer
+  tipo: pypi
+  version: 2.2.366
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/presidio-anonymizer/2.2.366/json
+  apta_propietario: condicional
+  condiciones: Mismas condiciones que presidio-analyzer (se instalan juntos)
+  fecha_publicacion: '2026-10-27'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/presidio-anonymizer/2.2.366/
+  evidencia: evidencia/versiones/16_presidio.out.txt
+  estado: nueva
+  componente: SEU
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: ''
+- nombre: spacy
+  tipo: pypi
+  version: 3.8.21
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/spacy/3.8.21/json
+  apta_propietario: si
+  condiciones: El paquete es MIT; los modelos en español NO (ver fila siguiente)
+  fecha_publicacion: '2026-12-09'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 179
+  dependencias_transitivas: 44
+  fuente_url: https://pypi.org/project/spacy/3.8.21/
+  evidencia: evidencia/versiones/17_spacy.out.txt
+  estado: nueva
+  componente: SEU
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Rueda cp314. spacy.blank('es') funciona sin modelo (solo tokenizador). Cabe en el lock api (05_compat)
+- nombre: Modelo de spaCy en español (es_core_news_sm / _md / _lg; es_dep_news_trf)
+  tipo: pypi
+  version: 3.8.0
+  licencia_spdx: 'GPL-3.0 (meta.json: ''GNU GPL 3.0''; fuente de entrenamiento UD Spanish AnCora v2.8 GPL-3.0)'
+  licencia_fuente_url: https://raw.githubusercontent.com/explosion/spacy-models/master/meta/es_core_news_md-3.8.0.json
+  apta_propietario: 'no'
+  condiciones: GPL-3.0 en los cuatro modelos españoles compatibles con spaCy 3.8 (sm, md, lg y trf). No se empaqueta ni se distribuye con el producto. Además el generador de avisos del repo falla al ver
+    'GPL' (scripts/generar_avisos_terceros.py:55)
+  fecha_publicacion: no_verificado
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: 0
+  fuente_url: https://github.com/explosion/spacy-models/releases/tag/es_core_news_sm-3.8.0
+  evidencia: evidencia/versiones/60_spacy_modelos_es_licencia.out.txt
+  estado: nueva
+  componente: SEU
+  fijado_en: '(no se fija: descartado)'
+  notas: 'Rueda de 13 MB del modelo pequeño instalada e importada en 3.14 (61_spacy_modelo_es_sm_instalado) y luego desinstalada; metadatos instalados: License ''GNU GPL 3.0''. Fecha de publicación de la
+    release no verificada (la API de GitHub no está disponible en la sesión)'
+- nombre: stanza
+  tipo: pypi
+  version: 1.15.1
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/stanza/1.15.1/json
+  apta_propietario: condicional
+  condiciones: Código Apache-2.0, pero exige torch y descarga sus modelos desde huggingface.co (bloqueado aquí); licencia de los modelos españoles no verificada
+  fecha_publicacion: '2026-11-14'
+  python_314: no_verificado
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: 12
+  fuente_url: https://pypi.org/project/stanza/1.15.1/
+  evidencia: evidencia/versiones/06_pypi_metadatos.out.txt
+  estado: nueva
+  componente: SEU
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: '[DOC] solo: no se instaló porque arrastra PyTorch (12 dependencias núcleo, entre ellas torch>=1.13.0 y huggingface-hub)'
+- nombre: statsforecast
+  tipo: pypi
+  version: 2.1.1
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/statsforecast/2.1.1/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-07-16'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 477
+  dependencias_transitivas: 25
+  fuente_url: https://pypi.org/project/statsforecast/2.1.1/
+  evidencia: evidencia/versiones/20_statsforecast.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Exige pandas<3.0.0 (compatible con el pandas 2.3.3 fijado). Arrastra statsmodels 0.15.0, pyarrow 26.0.1, fugue. Ya no depende de numba. Cabe en el lock api
+- nombre: mlforecast
+  tipo: pypi
+  version: 1.1.0
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/mlforecast/1.1.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-07-10'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 323
+  dependencias_transitivas: 25
+  fuente_url: https://pypi.org/project/mlforecast/1.1.0/
+  evidencia: evidencia/versiones/21_mlforecast_lightgbm.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Medido junto con lightgbm 4.7.0. Arrastra optuna 5.1.0 y scikit-learn. Cabe en el lock api
+- nombre: utilsforecast
+  tipo: pypi
+  version: 0.2.17
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/utilsforecast/0.2.17/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-10-05'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/utilsforecast/0.2.17/
+  evidencia: evidencia/versiones/21_mlforecast_lightgbm.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Ya fijada en requirements-worker-ml.lock:3429; transitiva de statsforecast y mlforecast
+- nombre: coreforecast
+  tipo: pypi
+  version: 0.0.20
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/coreforecast/0.0.20/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-03'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/coreforecast/0.0.20/
+  evidencia: evidencia/versiones/20_statsforecast.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Transitiva (rueda cp314); versión 0.0.x
+- nombre: lightgbm
+  tipo: pypi
+  version: 4.7.0
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/lightgbm/4.7.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-07-18'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/lightgbm/4.7.0/
+  evidencia: evidencia/versiones/21_mlforecast_lightgbm.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Rueda py3-none-manylinux (binario sin ABI de CPython)
+- nombre: scikit-learn
+  tipo: pypi
+  version: 1.10.0
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/scikit-learn/1.10.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-09'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 213
+  dependencias_transitivas: 6
+  fuente_url: https://pypi.org/project/scikit-learn/1.10.0/
+  evidencia: evidencia/versiones/22_scikit_learn.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Estable más reciente; el repo fija 1.9.1 en el lock ML. Ambas caben en el lock api
+- nombre: epanet-plus
+  tipo: pypi
+  version: 0.3.3
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/epanet-plus/0.3.3/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-27'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 110
+  dependencias_transitivas: 3
+  fuente_url: https://pypi.org/project/epanet-plus/0.3.3/
+  evidencia: evidencia/versiones/23_epanet_plus.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: EPANET 2.3 + MSX. Rueda cp314. Arrastra sympy y mpmath. Cabe en el lock api
+- nombre: asyncua
+  tipo: pypi
+  version: 2.2.0
+  licencia_spdx: LGPL-3.0-or-later
+  licencia_fuente_url: https://raw.githubusercontent.com/FreeOpcUa/opcua-asyncio/v2.2.0/COPYING
+  apta_propietario: condicional
+  condiciones: 'LGPL: importar sin modificar; se instala del lado del operador (DMZ), no en Aquality'
+  fecha_publicacion: '2026-12-06'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 45
+  dependencias_transitivas: 11
+  fuente_url: https://pypi.org/project/asyncua/2.2.0/
+  evidencia: evidencia/versiones/30_asyncua.out.txt
+  estado: nueva
+  componente: ING
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Arrastra cryptography 51.0.1 en resolución libre; con el lock api resuelve a 50.0.2 (05_compat)
+- nombre: aiomqtt
+  tipo: pypi
+  version: 2.5.1
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/aiomqtt/2.5.1/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-03-05'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 1
+  dependencias_transitivas: 1
+  fuente_url: https://pypi.org/project/aiomqtt/2.5.1/
+  evidencia: evidencia/versiones/31_mqtt.out.txt
+  estado: nueva
+  componente: ING
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Medido junto con paho-mqtt 2.2.0
+- nombre: paho-mqtt
+  tipo: pypi
+  version: 2.2.0
+  licencia_spdx: EPL-2.0 OR BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/paho-mqtt/2.2.0/json
+  apta_propietario: condicional
+  condiciones: 'Licencia dual: usar bajo BSD-3-Clause (EDL-1.0) y conservar avisos'
+  fecha_publicacion: '2026-11-04'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: 0
+  fuente_url: https://pypi.org/project/paho-mqtt/2.2.0/
+  evidencia: evidencia/versiones/31_mqtt.out.txt
+  estado: nueva
+  componente: ING
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: ''
+- nombre: pymodbus
+  tipo: pypi
+  version: 3.16.3
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/pymodbus/3.16.3/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-04'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 2
+  dependencias_transitivas: 0
+  fuente_url: https://pypi.org/project/pymodbus/3.16.3/
+  evidencia: evidencia/versiones/32_pymodbus.out.txt
+  estado: nueva
+  componente: ING
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Sin dependencias
+- nombre: pyomo
+  tipo: pypi
+  version: 6.11.0
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/pyomo/6.11.0/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-19'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 97
+  dependencias_transitivas: 2
+  fuente_url: https://pypi.org/project/pyomo/6.11.0/
+  evidencia: evidencia/versiones/40_pyomo_highspy.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: 'Optimización: fuera de las etapas E0–E6 del asistente; marcar como I+D hasta que una etapa lo pida. Medido con highspy 1.16.1; SolverFactory(''appsi_highs'').available() = True'
+- nombre: highspy
+  tipo: pypi
+  version: 1.16.1
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/highspy/1.16.1/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-12-02'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/highspy/1.16.1/
+  evidencia: evidencia/versiones/40_pyomo_highspy.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Solver HiGHS (MIP/LP) para Pyomo y Chama
+- nombre: ortools
+  tipo: pypi
+  version: 9.15.6755
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/ortools/9.15.6755/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-01-14'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 196
+  dependencias_transitivas: 8
+  fuente_url: https://pypi.org/project/ortools/9.15.6755/
+  evidencia: evidencia/versiones/41_ortools.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: I+D (alternativa a Pyomo). Arrastra protobuf 6.33.6; en resolución libre trae pandas 3.1.2, con el lock api cabe con pandas 2.3.3
+- nombre: pymoo
+  tipo: pypi
+  version: 0.6.2
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://pypi.org/pypi/pymoo/0.6.2/json
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-06-28'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 288
+  dependencias_transitivas: 23
+  fuente_url: https://pypi.org/project/pymoo/0.6.2/
+  evidencia: evidencia/versiones/42_pymoo.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: I+D. Arrastra matplotlib, autograd, cma
+- nombre: chama
+  tipo: pypi
+  version: 0.3.0
+  licencia_spdx: BSD-3-Clause
+  licencia_fuente_url: https://pypi.org/pypi/chama/0.3.0/json
+  apta_propietario: si
+  condiciones: Poco mantenimiento (última versión 2023-11-27); usar en worker aislado
+  fecha_publicacion: '2023-11-27'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 277
+  dependencias_transitivas: 6
+  fuente_url: https://pypi.org/project/chama/0.3.0/
+  evidencia: evidencia/versiones/43_chama.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: I+D. Puro Python; importa en 3.14. No declara wntr como dependencia
+- nombre: epyt-flow
+  tipo: pypi
+  version: 0.17.5
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/epyt-flow/0.17.5/json
+  apta_propietario: si
+  condiciones: Solo I+D en entorno separado (roadmap); descarga datos de un host externo
+  fecha_publicacion: '2026-12-03'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: 539
+  dependencias_transitivas: 41
+  fuente_url: https://pypi.org/project/epyt-flow/0.17.5/
+  evidencia: evidencia/versiones/44_epyt_flow.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: requires_python '!=3.14.1,>=3.10'. Arrastra geopandas, falcon, scikit-learn 1.10.0
+- nombre: vllm
+  tipo: pypi
+  version: 0.35.0
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://raw.githubusercontent.com/vllm-project/vllm/v0.35.0/LICENSE
+  apta_propietario: si
+  condiciones: Solo con GPU (roadmap); requires_python <3.15
+  fecha_publicacion: '2026-12-08'
+  python_314: no_verificado
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: 78
+  fuente_url: https://pypi.org/project/vllm/0.35.0/
+  evidencia: evidencia/versiones/06_pypi_metadatos.out.txt
+  estado: nueva
+  componente: MOD
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: '[DOC] solo, no instalado (prohibido por recursos). Rueda abi3. 78 dependencias núcleo (transformers, huggingface_hub, torch…). Imagen vllm/vllm-openai:v0.35.0 (2026-12-09, 70_imagenes_hub)'
+- nombre: eclipse-mosquitto
+  tipo: imagen
+  version: 2.0.23@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9
+  licencia_spdx: EPL-2.0 OR BSD-3-Clause
+  licencia_fuente_url: https://raw.githubusercontent.com/eclipse-mosquitto/mosquitto/v2.0.23/LICENSE.txt
+  apta_propietario: condicional
+  condiciones: 'Dual EPL-2.0 / EDL-1.0 (texto BSD-3-Clause): usar bajo EDL-1.0 y conservar avisos (/usr/share/licenses/mosquitto/)'
+  fecha_publicacion: '2026-11-17'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/_/eclipse-mosquitto
+  evidencia: evidencia/versiones/74_mosquitto_telegraf.out.txt
+  estado: nueva
+  componente: ING
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: mosquitto version 2.0.23; la etiqueta -openssl apunta al mismo digest; 8 MB comprimida
+- nombre: telegraf
+  tipo: imagen
+  version: 1.40.4-alpine@sha256:cf86d98a43dc341ef551f0ed9e7d0e77363ef8be1de2fb6de4fb4103fb415da1
+  licencia_spdx: MIT
+  licencia_fuente_url: https://raw.githubusercontent.com/influxdata/telegraf/v1.40.4/LICENSE
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: '2026-11-26'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/_/telegraf
+  evidencia: evidencia/versiones/74_mosquitto_telegraf.out.txt
+  estado: nueva
+  componente: ING
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: Opcional, en el borde del operador. Trae entradas opcua, modbus, mqtt_consumer y salidas postgresql, http. 100 MB comprimida
+- nombre: timescale/timescaledb-ha
+  tipo: imagen
+  version: pg18.7-ts2.32.3 (= pg18@sha256:861802f3d46d81490052e5a5f01be902ea4a276e90e7644164b13338483120b2)
+  licencia_spdx: Apache-2.0 AND LicenseRef-Timescale (TSL) AND GPL-2.0-or-later (PostGIS) AND PostgreSQL
+  licencia_fuente_url: https://raw.githubusercontent.com/timescale/timescaledb/2.32.3/LICENSE
+  apta_propietario: condicional
+  condiciones: 'Trae los módulos timescaledb-tsl-*.so (Timescale License: prohíbe ofrecerlo como DBaaS y que el cliente modifique el esquema por DDL de Timescale) y timescaledb_toolkit; incluye PostGIS
+    3.7.0 (GPL). Existe la variante ''-oss'' (pg18.7-ts2.32.3-oss) solo Apache-2.0. Decisión R-DEC-04 con revisión legal'
+  fecha_publicacion: '2026-12-10'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/timescale/timescaledb-ha
+  evidencia: evidencia/versiones/72_imagenes_locales.out.txt
+  estado: nueva
+  componente: SER
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: PostgreSQL 18.7 (Ubuntu 22.04 PGDG), timescaledb 2.32.3, toolkit 1.30.0, PostGIS 3.7.0, vectorscale 0.9.1, Patroni 4.1.5, pgBackRest 2.60.1; sin pg_partman. 841 MB comprimida / 4,07 GB local. Base
+    distinta de postgis/postgis:18-3.6 (Debian, PostGIS 3.6.4)
+- nombre: timescaledb (extensión)
+  tipo: extension_pg
+  version: 2.32.3
+  licencia_spdx: Apache-2.0 (fuera de tsl/) + LicenseRef-Timescale (tsl/)
+  licencia_fuente_url: https://raw.githubusercontent.com/timescale/timescaledb/2.32.3/tsl/LICENSE-TIMESCALE
+  apta_propietario: condicional
+  condiciones: Los binarios con '-tsl' en el nombre están bajo la Timescale License (LICENSE del tag 2.32.3)
+  fecha_publicacion: '2026-12-10'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/timescale/timescaledb/tags
+  evidencia: evidencia/versiones/73_pg_partman_timescaledb_fuentes.out.txt
+  estado: nueva
+  componente: SER
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: 'Soporte PG 16/17/18 según CHANGELOG 2.29.0 (roadmap R-CAT-05). Imagen ligera alternativa: timescale/timescaledb:2.32.3-pg18 (2026-12-10)'
+- nombre: pg_partman (extensión)
+  tipo: extension_pg
+  version: 5.5.1
+  licencia_spdx: PostgreSQL
+  licencia_fuente_url: https://raw.githubusercontent.com/pgpartman/pg_partman/v5.5.1/LICENSE.txt
+  apta_propietario: si
+  condiciones: 'Usar ≥ 5.5.0: corrige CVE-2026-61781, 61817–61822 (inyección SQL / escalamiento de privilegios)'
+  fecha_publicacion: no_verificado
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://github.com/pgpartman/pg_partman/tree/v5.5.1
+  evidencia: evidencia/versiones/73_pg_partman_timescaledb_fuentes.out.txt
+  estado: nueva
+  componente: SER
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: 'Versión de la rama por defecto ''development'' (pg_partman.control default_version = ''5.5.1''; la rama master está en 5.1.0). No viene en postgis/postgis:18-3.6 ni en timescaledb-ha:pg18. Paquete
+    PGDG postgresql-18-partman: NO VERIFICADO (apt.postgresql.org bloqueado en la sesión). Fecha de la etiqueta no verificada (API de GitHub no disponible)'
+- nombre: ollama/ollama
+  tipo: imagen
+  version: 0.40.22@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+  licencia_spdx: MIT (Ollama) + licencias de terceros incluidas (llama.cpp MIT, CUDA/cuDNN de NVIDIA, MLX…)
+  licencia_fuente_url: https://raw.githubusercontent.com/ollama/ollama/v0.40.22/LICENSE
+  apta_propietario: condicional
+  condiciones: 'Ollama es MIT, pero la imagen trae 4,4 GB en /usr/lib/ollama con bibliotecas CUDA v12/v13 y cuDNN (CUDNN_LICENSE.txt): revisar los términos de NVIDIA antes de redistribuir la imagen en un
+    paquete fuera de línea. Forzar OLLAMA_NO_CLOUD=1 (roadmap)'
+  fecha_publicacion: '2026-12-11'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/ollama/ollama
+  evidencia: evidencia/versiones/72_imagenes_locales.out.txt
+  estado: nueva
+  componente: MOD
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: ollama --version → 0.40.22. 3,46 GB comprimida (amd64) / 8,56 GB local
+- nombre: ghcr.io/ggml-org/llama.cpp
+  tipo: imagen
+  version: server-b13209@sha256:1eef6a3a759a0c400eb31cd67ce1a2b881be9fb5f0e1d35368909d2f14fd3316
+  licencia_spdx: MIT
+  licencia_fuente_url: https://raw.githubusercontent.com/ggml-org/llama.cpp/b13209/LICENSE
+  apta_propietario: si
+  condiciones: ''
+  fecha_publicacion: no_verificado
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://github.com/ggml-org/llama.cpp/blob/master/docs/docker.md
+  evidencia: evidencia/versiones/71_imagenes_ghcr_mcr.out.txt
+  estado: nueva
+  componente: MOD
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: La etiqueta móvil :server apunta hoy al mismo digest que server-b13209 (la más alta de 14.277 etiquetas). Imagen documentada en docs/docker.md ('only includes the llama-server executable'). No
+    se pudo descargar ni ejecutar (capas en host bloqueado)
+- nombre: vllm/vllm-openai
+  tipo: imagen
+  version: v0.35.0
+  licencia_spdx: Apache-2.0
+  licencia_fuente_url: https://raw.githubusercontent.com/vllm-project/vllm/v0.35.0/LICENSE
+  apta_propietario: si
+  condiciones: Solo con GPU (R-DEC-03). No descargada
+  fecha_publicacion: '2026-12-09'
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://hub.docker.com/r/vllm/vllm-openai
+  evidencia: evidencia/versiones/70_imagenes_hub.out.txt
+  estado: nueva
+  componente: MOD
+  fijado_en: (nuevo) ver reglas de fijación G-VER-15
+  notas: '[DOC]; digest no registrado'

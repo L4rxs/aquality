@@ -1,0 +1,34 @@
+# Spike VERSIONES — ¿wntr==1.5.0 importa sin six en Python 3.14? (roadmap R-CAT-02)
+# Fecha: 2026-12-12T22:13:55Z
+# Python: Python 3.14.6 (main, Jul 18 2026, 17:01:31) [Clang 22.1.3 ]
+## 1) Requires-Dist declarados por wntr 1.5.0 (PyPI JSON)
+['numpy>=2.2.6', 'scipy', 'networkx', 'pandas>=2.0', 'matplotlib', 'plotly<6.0; extra == "optional"', 'folium; extra == "optional"', 'utm; extra == "optional"', 'openpyxl; extra == "optional"', 'geopandas; extra == "optional"', 'rasterio; extra == "optional"', 'rtree; extra == "optional"', 'sphinx; extra == "doc"', 'sphinx_design; extra == "doc"', 'sphinx_rtd_theme; extra == "doc"', 'pydata_sphinx_theme; extra == "doc"', 'sphinxcontrib-bibtex; extra == "doc"', 'pytest; extra == "test"', 'nbformat; extra == "test"', 'nbconvert; extra == "test"', 'ipykernel; extra == "test"', 'coverage; extra == "test"']
+## 2) uv pip install 'wntr==1.5.0' (resolución libre)
+Resolved 15 packages in 9ms
+Installed 15 packages in 32ms
+ + numpy==2.5.5
+ + pandas==3.1.2
+ + python-dateutil==4.0.0
+ + wntr==1.5.0
+## 3) ¿Quién trae six? (uv pip show six → Required-by)
+## 4) import wntr tras la resolución libre (six NO quedó instalado: python-dateutil 4.0.0 ya no lo arrastra)
+  File "/home/claude/spikes/versiones/wntr-six/.venv/lib/python3.14/site-packages/wntr/epanet/io.py", line 18, in <module>
+    import six
+ModuleNotFoundError: No module named 'six'
+## 5) Confirmación: uv pip uninstall six (no hay nada que desinstalar) y nuevo import
+warning: No packages to uninstall
+    ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/claude/spikes/versiones/wntr-six/.venv/lib/python3.14/site-packages/wntr/epanet/io.py", line 18, in <module>
+    import six
+ModuleNotFoundError: No module named 'six'
+## 6) ¿Dónde importa wntr six? (grep en el paquete instalado)
+.venv/lib/python3.14/site-packages/wntr/network/controls.py:10:import six
+.venv/lib/python3.14/site-packages/wntr/network/model.py:13:import six
+.venv/lib/python3.14/site-packages/wntr/sim/aml/expr.py:7:from six import with_metaclass
+.venv/lib/python3.14/site-packages/wntr/network/base.py:6:import six
+.venv/lib/python3.14/site-packages/wntr/network/base.py:7:from six import string_types
+## 7) Con six==1.17.0 añadido (como hace [AQUALITY] requirements-sim.txt:14)
+ + six==1.17.0
+OK wntr 1.5.0
+Version: 4.0.0
+Requires: tzdata

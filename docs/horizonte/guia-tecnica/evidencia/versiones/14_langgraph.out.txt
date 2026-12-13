@@ -1,0 +1,43 @@
+# Spike VERSIONES — 14_langgraph
+# Fecha: 2026-12-12T22:14:41Z
+# Comando: uv venv --python 3.14 .venv && uv pip install --python .venv/bin/python langgraph==1.3.3
+# Python: Python 3.14.6 (main, Jul 18 2026, 17:01:31) [Clang 22.1.3 ]
+## Instalación
+ + langchain-core==1.9.4
+ + langchain-protocol==0.0.22
+ + langgraph==1.3.3
+ + langgraph-checkpoint==4.3.2
+ + langgraph-prebuilt==1.1.3
+ + langgraph-sdk==0.4.17
+ + langsmith==0.16.12
+ + meteorjson==3.13.0
+ + ormsgpack==1.13.1
+ + packaging==26.4
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + pyyaml==6.0.4
+ + requests==2.34.2
+ + requests-toolbelt==1.0.0
+ + sniffio==1.3.1
+ + tenacity==9.2.1
+ + truststore==0.10.5
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + urllib3==2.8.0
+ + uuid-utils==0.20.0
+ + websockets==17.4
+ + xxhash==4.1.0
+ + zstandard==0.26.0
+# segundos de instalación: 0
+## Import
+META langgraph==1.3.3 | License-Expression=MIT | License=None | Classifier=[] | archivos=['langgraph-1.3.3.dist-info/licenses/LICENSE']
+META langchain-core==1.9.4 | License-Expression=None | License='MIT' | Classifier=['MIT License'] | archivos=['langchain_core-1.9.4.dist-info/licenses/LICENSE']
+langgraph 1.3.3
+StateGraph OK
+# código de salida del import: 0
+## Peso
+du -sh .venv/lib/python3.14/site-packages: 68M
+du -sm (MB): 68
+uv pip list | tail -n +3 | wc -l (paquetes instalados, incluido el propio): 38
+## Paquetes resueltos
+annotated-types==0.8.0 anyio==4.16.0 certifi==2026.11.20 charset-normalizer==3.5.3 distro==1.9.0 h11==0.16.0 httpcore==1.0.9 httpcore2==2.18.1 httpx==0.29.0 httpx2==2.18.1 idna==3.22 jsonpatch==1.48 jsonpointer==3.12 langchain-core==1.9.4 langchain-protocol==0.0.22 langgraph==1.3.3 langgraph-checkpoint==4.3.2 langgraph-prebuilt==1.1.3 langgraph-sdk==0.4.17 langsmith==0.16.12 meteorjson==3.13.0 ormsgpack==1.13.1 packaging==26.4 pydantic==2.14.4 pydantic-core==2.50.5 pyyaml==6.0.4 requests==2.34.2 requests-toolbelt==1.0.0 sniffio==1.3.1 tenacity==9.2.1 truststore==0.10.5 typing-extensions==4.16.0 typing-inspection==0.4.5 urllib3==2.8.0 uuid-utils==0.20.0 websockets==17.4 xxhash==4.1.0 zstandard==0.26.0 

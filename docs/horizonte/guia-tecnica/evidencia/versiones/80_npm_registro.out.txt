@@ -1,0 +1,40 @@
+# Spike VERSIONES — npm registry: versiones resueltas en package-lock.json (frontend/aquality-web y aquality-landing)
+# Fecha: 2026-12-12T22:19:44Z
+# Comando: python3 -I scripts/npm_info.py <paquete@versión> (https://registry.npmjs.org/<paquete>)
+## aquality-web
+NPM next@16.2.6	publicado=2026-05-07	license=MIT	engines=>=20.9.0	deprecated=''	latest=16.5.1
+NPM react@19.2.4	publicado=2026-01-26	license=MIT	engines=>=0.10.0	deprecated=''	latest=19.3.1
+NPM react-dom@19.2.4	publicado=2026-01-26	license=MIT	engines=	deprecated=''	latest=19.3.1
+NPM maplibre-gl@5.24.0	publicado=2026-04-23	license=BSD-3-Clause	engines=>=16.14.0	deprecated=''	latest=6.22.0
+NPM @tanstack/react-query@5.100.14	publicado=2026-05-23	license=MIT	engines=	deprecated=''	latest=5.108.7
+NPM @tanstack/react-table@8.21.3	publicado=2025-04-14	license=MIT	engines=>=12	deprecated=''	latest=9.3.1
+NPM @tanstack/react-virtual@3.13.26	publicado=2026-05-25	license=MIT	engines=	deprecated=''	latest=3.14.34
+NPM zustand@5.0.14	publicado=2026-05-28	license=MIT	engines=>=12.20.0	deprecated=''	latest=5.1.0
+NPM axios@1.16.1	publicado=2026-05-13	license=MIT	engines=	deprecated=''	latest=1.22.0
+NPM echarts@6.1.0	publicado=2026-05-19	license=Apache-2.0	engines=	deprecated=''	latest=6.1.0
+NPM echarts-for-react@3.0.6	publicado=2026-01-21	license=MIT	engines=	deprecated=''	latest=3.1.0
+NPM framer-motion@12.40.0	publicado=2026-05-21	license=MIT	engines=	deprecated=''	latest=15.0.2
+NPM @base-ui/react@1.5.0	publicado=2026-05-19	license=MIT	engines=>=14.0.0	deprecated=''	latest=1.9.0
+NPM shadcn@4.8.2	publicado=2026-05-27	license=MIT	engines=	deprecated=''	latest=4.24.1
+NPM lucide-react@1.17.0	publicado=2026-05-28	license=ISC	engines=	deprecated=''	latest=1.91.0
+NPM date-fns@4.3.0	publicado=2026-05-22	license=MIT	engines=	deprecated=''	latest=4.4.0
+NPM tailwindcss@4.3.0	publicado=2026-05-08	license=MIT	engines=	deprecated=''	latest=4.3.5
+NPM @types/maplibre-gl@1.13.2	publicado=2021-07-08	license=MIT	engines=	deprecated=''	latest=1.14.0
+NPM vitest@3.2.7	publicado=2026-07-06	license=MIT	engines=^18.0.0 || ^20.0.0 || >=22.0.0	deprecated=''	latest=5.1.2
+NPM @vitest/coverage-v8@3.2.7	publicado=2026-07-06	license=MIT	engines=	deprecated=''	latest=5.1.2
+NPM @playwright/test@1.60.0	publicado=2026-05-11	license=Apache-2.0	engines=>=18	deprecated=''	latest=1.66.0
+NPM typescript@5.9.3	publicado=2025-09-30	license=Apache-2.0	engines=>=14.17	deprecated=''	latest=7.0.2
+NPM eslint@9.39.4	publicado=2026-03-06	license=MIT	engines=^18.18.0 || ^20.9.0 || >=21.1.0	deprecated='This version is no longer supported. Please see https://eslint.org/version-support for oth'	latest=10.17.0
+NPM eslint-config-next@16.2.6	publicado=2026-05-07	license=MIT	engines=	deprecated=''	latest=16.5.1
+NPM jsdom@26.1.0	publicado=2025-04-13	license=MIT	engines=>=18	deprecated=''	latest=31.2.0
+NPM sharp@0.34.5	publicado=2025-11-06	license=Apache-2.0	engines=^18.17.0 || ^20.3.0 || >=21.0.0	deprecated=''	latest=0.35.6
+## aquality-landing
+NPM react@19.2.7	publicado=2026-06-01	license=MIT	engines=>=0.10.0	deprecated=''	latest=19.3.1
+NPM vite@8.0.16	publicado=2026-06-01	license=MIT	engines=^20.19.0 || >=22.12.0	deprecated=''	latest=8.4.2
+NPM typescript@6.0.3	publicado=2026-04-16	license=Apache-2.0	engines=>=14.17	deprecated=''	latest=7.0.2
+NPM tailwindcss@4.3.1	publicado=2026-06-12	license=MIT	engines=	deprecated=''	latest=4.3.5
+NPM framer-motion@12.42.2	publicado=2026-06-30	license=MIT	engines=	deprecated=''	latest=15.0.2
+NPM eslint@10.5.0	publicado=2026-06-12	license=MIT	engines=^20.19.0 || ^22.13.0 || >=24	deprecated=''	latest=10.17.0
+NPM @vitejs/plugin-react@6.0.2	publicado=2026-05-14	license=MIT	engines=^20.19.0 || >=22.12.0	deprecated=''	latest=6.3.1
+## node local de la sesión (el repo pide >=24 <25)
+v22.23.5

@@ -1,0 +1,18 @@
+# Spike VERSIONES — instalar el modelo de spaCy en español, tamaño pequeño, 3.8.0, y leer su licencia instalada
+# Fecha: 2026-12-12T22:16:47Z
+# Fuente: https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl
+# sha256: e451a83d6df79b87e9eed0cb553f03e99e36a3bab18a7b79f0dcfd1fdf875e12  tamaño: 13M
+# Python: Python 3.14.6 (main, Jul 18 2026, 17:01:31) [Clang 22.1.3 ]; spacy==3.8.21
+ + es-core-news-sm==3.8.0 (from file:///home/claude/spikes/versiones/grupos/17_spacy/dl/es_core_news_sm-3.8.0-py3-none-any.whl)
+META es-core-news-sm==3.8.0 | License-Expression=None | License='GNU GPL 3.0' | Classifier=[] | archivos=['es_core_news_sm-3.8.0.dist-info/LICENSE', 'es_core_news_sm-3.8.0.dist-info/LICENSES_SOURCES', 'es_core_news_sm/es_core_news_sm-3.8.0/LICENSE', 'es_core_news_sm/es_core_news_sm-3.8.0/LICENSES_SOURCES']
+Metadata License: GNU GPL 3.0
+meta.license: GNU GPL 3.0
+pipeline: ['tok2vec', 'morphologizer', 'parser', 'attribute_ruler', 'lemmatizer', 'ner']
+entidades (texto sintético): [('Juan Pérez', 'PER'), ('Calle 10', 'LOC'), ('Montería', 'PER')]
+## Se desinstala para no dejar el modelo GPL en el venv de spike
+ - es-core-news-sm==3.8.0 (from file:///home/claude/spikes/versiones/grupos/17_spacy/dl/es_core_news_sm-3.8.0-py3-none-any.whl)
+## ¿El generador de avisos del repo detectaría la licencia del modelo? Regex copiado de [AQUALITY] scripts/generar_avisos_terceros.py:55
+'GNU GPL 3.0' → copyleft fuerte
+'MIT' → no
+'GNU Lesser General Public License v3 or later' → no
+'LGPL-3.0-only' → no

@@ -1,0 +1,22 @@
+# Spike VERSIONES — 31_mqtt
+# Fecha: 2026-12-12T22:15:08Z
+# Comando: uv venv --python 3.14 .venv && uv pip install --python .venv/bin/python aiomqtt==2.5.1 paho-mqtt==2.2.0
+# Python: Python 3.14.6 (main, Jul 18 2026, 17:01:31) [Clang 22.1.3 ]
+## Instalación
+Resolved 2 packages in 114ms
+Prepared 2 packages in 24ms
+Installed 2 packages in 1ms
+ + aiomqtt==2.5.1
+ + paho-mqtt==2.2.0
+# segundos de instalación: 0
+## Import
+META aiomqtt==2.5.1 | License-Expression=None | License=None | Classifier=['BSD License'] | archivos=['aiomqtt-2.5.1.dist-info/licenses/LICENSE']
+META paho-mqtt==2.2.0 | License-Expression=EPL-2.0 OR BSD-3-Clause | License=None | Classifier=[] | archivos=['paho_mqtt-2.2.0.dist-info/licenses/LICENSE.txt', 'paho_mqtt-2.2.0.dist-info/licenses/edl-v10', 'paho_mqtt-2.2.0.dist-info/licenses/epl-v20']
+aiomqtt 2.5.1 paho-mqtt 2.2.0
+# código de salida del import: 0
+## Peso
+du -sh .venv/lib/python3.14/site-packages: 916K
+du -sm (MB): 1
+uv pip list | tail -n +3 | wc -l (paquetes instalados, incluido el propio): 2
+## Paquetes resueltos
+aiomqtt==2.5.1 paho-mqtt==2.2.0 

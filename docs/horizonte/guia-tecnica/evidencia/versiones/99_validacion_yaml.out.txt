@@ -1,0 +1,8 @@
+# Validación de /home/claude/guia/versiones.yaml
+# Fecha: 2026-12-12T22:25:33Z
+# Comando: python -I -c 'import yaml…' (PyYAML 6.0.4, Python 3.14.6)
+YAML parsea: OK; componentes: 135 ; errores de esquema: 0
+por estado/tipo: {('actual', 'pypi'): 53, ('actual', 'npm'): 31, ('actual', 'imagen'): 12, ('nueva', 'pypi'): 30, ('nueva', 'especificacion'): 1, ('nueva', 'imagen'): 6, ('nueva', 'extension_pg'): 2}
+apta_propietario: {'si': 118, 'condicional': 13, 'no': 4}
+python_314 (solo pypi): {'si': 77, 'no_verificado': 6}
+NO aptas: ['postgis/postgis', 'grafana/grafana', 'redis', 'Modelo de spaCy en español (es_core_news_sm / _md / _lg; es_dep_news_trf)']

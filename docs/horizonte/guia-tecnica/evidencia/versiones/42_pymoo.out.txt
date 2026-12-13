@@ -1,0 +1,42 @@
+# Spike VERSIONES — 42_pymoo
+# Fecha: 2026-12-12T22:15:13Z
+# Comando: uv venv --python 3.14 .venv && uv pip install --python .venv/bin/python pymoo==0.6.2
+# Python: Python 3.14.6 (main, Jul 18 2026, 17:01:31) [Clang 22.1.3 ]
+## Instalación
+Installed 24 packages in 27ms
+ + about-time==4.2.1
+ + alive-progress==3.3.0
+ + autograd==1.9.1
+ + cffi==2.1.1
+ + cma==4.6.0
+ + contourpy==1.4.0
+ + cycler==0.12.1
+ + deprecated==3.0.1
+ + fonttools==4.69.1
+ + graphemeu==0.7.2
+ + kiwisolver==1.5.1
+ + matplotlib==3.11.2
+ + moocore==0.3.2
+ + numpy==2.5.5
+ + packaging==26.4
+ + pillow==13.0.0
+ + platformdirs==4.14.10
+ + pycparser==3.12
+ + pymoo==0.6.2
+ + pyparsing==3.3.3
+ + python-dateutil==4.0.0
+ + scipy==1.18.1
+ + tzdata==2026.6
+ + wrapt==2.5.2
+# segundos de instalación: 1
+## Import
+META pymoo==0.6.2 | License-Expression=Apache-2.0 | License=None | Classifier=[] | archivos=['pymoo-0.6.2.dist-info/licenses/LICENSE']
+pymoo 0.6.2
+NSGA2 OK
+# código de salida del import: 0
+## Peso
+du -sh .venv/lib/python3.14/site-packages: 288M
+du -sm (MB): 288
+uv pip list | tail -n +3 | wc -l (paquetes instalados, incluido el propio): 24
+## Paquetes resueltos
+about-time==4.2.1 alive-progress==3.3.0 autograd==1.9.1 cffi==2.1.1 cma==4.6.0 contourpy==1.4.0 cycler==0.12.1 deprecated==3.0.1 fonttools==4.69.1 graphemeu==0.7.2 kiwisolver==1.5.1 matplotlib==3.11.2 moocore==0.3.2 numpy==2.5.5 packaging==26.4 pillow==13.0.0 platformdirs==4.14.10 pycparser==3.12 pymoo==0.6.2 pyparsing==3.3.3 python-dateutil==4.0.0 scipy==1.18.1 tzdata==2026.6 wrapt==2.5.2 

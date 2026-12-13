@@ -1,0 +1,36 @@
+# Fecha: 2026-12-12
+# Comando: cd <copia de f9e802d> && DATABASE_URL=postgresql://aquality_app:***@<pg>:5432/aq alembic upgrade head && alembic current && alembic history | head
+# Python 3.14.6; alembic 1.20.1, SQLAlchemy 2.1.9, psycopg 3.3.9; servidor postgis/postgis:18-3.6
+
+22:15:48 [alembic] Context impl PostgresqlImpl.
+22:15:48 [alembic] Will assume transactional DDL.
+22:15:48 [alembic] Running upgrade  -> 0001_esquema_base, Revisión base: el esquema de Aquality al empezar F9.
+22:15:48 [alembic] Running upgrade 0001_esquema_base -> 0002_enlace_visita_reimprimible, Enlace de visita reimprimible (paso 0 de F10a).
+22:15:48 [alembic] Running upgrade 0002_enlace_visita_reimprimible -> 0003_importacion_universal, Importación universal de modelos .inp (F25).
+22:15:48 [alembic] Running upgrade 0003_importacion_universal -> 0004_reglas_hidrantes_y_avisos, Paso 0 de F26: distancia entre hidrantes y avisos de revisión en las reglas.
+22:15:48 [alembic] Running upgrade 0004_reglas_hidrantes_y_avisos -> 0005_particionado_mensual, F8: particionado mensual de las series de tiempo.
+22:15:48 [alembic] Running upgrade 0005_particionado_mensual -> 0006_importacion_asincrona, Paso 0A de F27: informe previo asíncrono, teselas por red y versión, y sectores.
+22:15:48 [alembic] Running upgrade 0006_importacion_asincrona -> 0007_reglas_tipo_fuente, F27: tipo de fuente de cada regla, reglas por población y por zona, y datos del proyecto.
+22:15:48 [alembic] Running upgrade 0007_reglas_tipo_fuente -> 0008_cotejo_texto_literal, F27: cotejo de las reglas con el texto literal de la Res. 0330 de 2017.
+22:15:48 [alembic] Running upgrade 0008_cotejo_texto_literal -> 0009_perfil_profesional, F27: perfil profesional del ingeniero que firma.
+22:15:48 [alembic] Running upgrade 0009_perfil_profesional -> 0010_documentos_firmados, F27: firma electrónica de dictámenes y reportes (Ley 527 de 1999, Decreto 2364 de 2012).
+22:15:48 [alembic] Running upgrade 0010_documentos_firmados -> 0011_aval_reglas, F27: aval profesional del conjunto de reglas.
+22:15:48 [alembic] Running upgrade 0011_aval_reglas -> 0012_repositorio_modelos, F11: repositorio de modelos, identificadores visibles y versión del modelo en N2.
+22:15:48 [alembic] Running upgrade 0012_repositorio_modelos -> 0013_auditoria_acoplada, F27b: auditoría de proyectos acoplados a una red existente.
+22:15:48 [alembic] Running upgrade 0013_auditoria_acoplada -> 0014_gestion_usuarios, F27b: gestión de usuarios, perfiles profesionales y revocación del aval.
+22:15:48 [alembic] Running upgrade 0014_gestion_usuarios -> 0015_renombre_red, F13 (1/2): renombre ``municipio`` → ``red`` y ``audit_*`` → ``auditoria_*`` (ADR 0005).
+22:15:48 [alembic] Running upgrade 0015_renombre_red -> 0016_organizaciones_rls, F13 (2/2): organizaciones, pertenencia y aislamiento con Row-Level Security (ADR 0016).
+22:15:48 [alembic] Running upgrade 0016_organizaciones_rls -> 0017_cartografia_red, F24a: atributos para la cartografía de la red (simbología por tipo y flujo animado).
+22:15:48 [alembic] Running upgrade 0017_cartografia_red -> 0018_teselas_todas_tuberias, F24b (pendiente de F24a): ``mvt_red_tuberias`` con ``?todas=1``.
+22:15:48 [alembic] Running upgrade 0018_teselas_todas_tuberias -> 0019_impacto_incremental_empalme, F24c (D-M2-5): cumplimiento normativo separado del impacto incremental en el empalme.
+22:15:48 [alembic] Running upgrade 0019_impacto_incremental_empalme -> 0020_presion_baja_alarma, F24c (D-M2-9): "Presión baja" de la simulación es una alarma (■), no una advertencia.
+--- alembic current
+22:15:48 [alembic] Will assume transactional DDL.
+0020_presion_baja_alarma (head)
+--- alembic history (últimas)
+0019_impacto_incremental_empalme -> 0020_presion_baja_alarma (head), F24c (D-M2-9): "Presión baja" de la simulación es una alarma (■), no una advertencia.
+0018_teselas_todas_tuberias -> 0019_impacto_incremental_empalme, F24c (D-M2-5): cumplimiento normativo separado del impacto incremental en el empalme.
+0017_cartografia_red -> 0018_teselas_todas_tuberias, F24b (pendiente de F24a): ``mvt_red_tuberias`` con ``?todas=1``.
+0016_organizaciones_rls -> 0017_cartografia_red, F24a: atributos para la cartografía de la red (simbología por tipo y flujo animado).
+0015_renombre_red -> 0016_organizaciones_rls, F13 (2/2): organizaciones, pertenencia y aislamiento con Row-Level Security (ADR 0016).
+0014_gestion_usuarios -> 0015_renombre_red, F13 (1/2): renombre ``municipio`` → ``red`` y ``audit_*`` → ``auditoria_*`` (ADR 0005).

@@ -1,0 +1,43 @@
+# Spike VERSIONES — 44_epyt_flow
+# Fecha: 2026-12-12T22:15:20Z
+# Comando: uv venv --python 3.14 .venv && uv pip install --python .venv/bin/python epyt-flow==0.17.5
+# Python: Python 3.14.6 (main, Jul 18 2026, 17:01:31) [Clang 22.1.3 ]
+## Instalación
+ + mpmath==1.3.0
+ + multiprocess==0.70.19
+ + narwhals==2.31.0
+ + networkx==3.7
+ + numpy==2.5.5
+ + openpyxl==3.1.5
+ + packaging==26.4
+ + pandas==3.1.2
+ + pillow==13.0.0
+ + psutil==7.2.2
+ + pyogrio==0.13.0
+ + pyparsing==3.3.3
+ + pyproj==3.8.0
+ + python-dateutil==4.0.0
+ + requests==2.34.2
+ + scikit-learn==1.10.0
+ + scipy==1.18.1
+ + shapely==2.2.0
+ + sympy==1.14.0
+ + threadpoolctl==3.8.0
+ + tqdm==4.70.1
+ + tzdata==2026.6
+ + u-msgpack-python==2.9.0
+ + urllib3==2.8.0
+ + wrapt==2.5.2
+# segundos de instalación: 1
+## Import
+META epyt-flow==0.17.5 | License-Expression=MIT | License=None | Classifier=[] | archivos=['epyt_flow-0.17.5.dist-info/licenses/LICENSE']
+META epanet-plus==0.3.3 | License-Expression=MIT | License=None | Classifier=[] | archivos=['epanet-src/LICENSE', 'epanet_plus-0.3.3.dist-info/licenses/LICENSE']
+META scikit-learn==1.10.0 | License-Expression=BSD-3-Clause | License=None | Classifier=[] | archivos=['scikit_learn-1.10.0.dist-info/licenses/COPYING', 'sklearn/externals/array_api_compat/LICENSE', 'sklearn/externals/array_api_extra/LICENSE']
+epyt-flow 0.17.5
+# código de salida del import: 0
+## Peso
+du -sh .venv/lib/python3.14/site-packages: 539M
+du -sm (MB): 539
+uv pip list | tail -n +3 | wc -l (paquetes instalados, incluido el propio): 42
+## Paquetes resueltos
+certifi==2026.11.20 charset-normalizer==3.5.3 cloudpickle==3.1.3 contourpy==1.4.0 cycler==0.12.1 deprecated==3.0.1 dill==0.4.1 epanet-plus==0.3.3 epyt-flow==0.17.5 et-xmlfile==2.0.0 falcon==4.4.0 fonttools==4.69.1 geopandas==1.2.1 idna==3.22 joblib==1.6.0 kiwisolver==1.5.1 matplotlib==3.11.2 mpmath==1.3.0 multiprocess==0.70.19 narwhals==2.31.0 networkx==3.7 numpy==2.5.5 openpyxl==3.1.5 packaging==26.4 pandas==3.1.2 pillow==13.0.0 psutil==7.2.2 pyogrio==0.13.0 pyparsing==3.3.3 pyproj==3.8.0 python-dateutil==4.0.0 requests==2.34.2 scikit-learn==1.10.0 scipy==1.18.1 shapely==2.2.0 sympy==1.14.0 threadpoolctl==3.8.0 tqdm==4.70.1 tzdata==2026.6 u-msgpack-python==2.9.0 urllib3==2.8.0 wrapt==2.5.2 

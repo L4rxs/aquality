@@ -1,0 +1,110 @@
+# Spike VERSIONES — co-resolución de cada paquete nuevo con requirements-core.txt + requirements-sim.txt usando requirements-api.lock como RESTRICCIONES (-c)
+# Fecha: 2026-12-12T22:16:24Z
+# Comando por grupo: uv pip compile --python-version 3.14 --python-platform x86_64-manylinux_2_28 requirements-core.txt requirements-sim.txt nuevo.in -c restricciones_api_lock.txt
+# Resultado OK = cabe sin mover ninguna versión fijada; FALLA = conflicto (se muestra la causa)
+
+## mcp  (mcp==2.3.0)
+OK: 94 paquetes en total (lock actual: 83); nuevos respecto del lock:
+attrs==26.1.0 httpcore2==2.18.1 httpx2==2.18.1 jsonschema==4.26.0 jsonschema-specifications==2025.9.1 mcp==2.3.0 mcp-types==2.3.0 referencing==0.37.0 rpds-py==2026.9.1 sse-starlette==3.7.2 truststore==0.10.5 
+
+## fastmcp  (fastmcp==4.2.9)
+OK: 120 paquetes en total (lock actual: 83); nuevos respecto del lock:
+aiofile==3.12.3 attrs==26.1.0 beartype==0.23.1 cachetools==8.0.5 caio==0.12.10 cyclopts==5.7.5 dnspython==2.9.2 docstring-parser==0.18.0 email-validator==2.4.0 exceptiongroup==1.3.2 fastmcp==4.2.9 fastmcp-slim==4.2.9 griffelib==2.4.1 httpcore2==2.18.1 httpx2==2.18.1 joserfc==1.8.0 jsonref==1.1.0 jsonschema==4.26.0 jsonschema-path==0.5.0 jsonschema-specifications==2025.9.1 markdown-it-py==4.3.0 mcp==2.3.0 mcp-types==2.3.0 mdurl==0.1.2 openapi-pydantic==0.6.0 pathable==0.6.0 platformdirs==4.14.10 py-key-value-aio==0.5.0 pygments==2.21.0 pyperclip==1.11.0 referencing==0.37.0 rich==15.0.0 rich-rst==2.2.0 rpds-py==2026.9.1 sse-starlette==3.7.2 truststore==0.10.5 uncalled-for==0.6.4 
+
+## pydantic-ai-slim  (pydantic-ai-slim[openai,mcp]==2.81.0)
+OK: 120 paquetes en total (lock actual: 83); nuevos respecto del lock:
+aiofile==3.12.3 attrs==26.1.0 authlib==1.9.11 beartype==0.23.1 cachetools==8.0.5 caio==0.12.10 dnspython==2.9.2 email-validator==2.4.0 exceptiongroup==1.3.2 fastmcp-slim==4.2.5 genai-prices==0.3.0 griffelib==2.4.1 httpcore2==2.18.1 httpx2==2.18.1 jiter==0.19.0 joserfc==1.8.0 jsonschema==4.26.0 jsonschema-specifications==2025.9.1 logfire-api==6.2.0 markdown-it-py==4.3.0 mcp==2.3.0 mcp-types==2.3.0 mdurl==0.1.2 openai==3.68.0 platformdirs==4.14.10 py-key-value-aio==0.5.0 pydantic-ai-slim==2.81.0 pydantic-graph==2.81.0 pygments==2.21.0 referencing==0.37.0 regex==2026.12.10 rich==15.0.0 rpds-py==2026.9.1 sniffio==1.3.1 sse-starlette==3.7.2 tiktoken==0.14.0 truststore==0.10.5 
+
+## pydantic-ai  (pydantic-ai==2.81.0)
+OK: 149 paquetes en total (lock actual: 83); nuevos respecto del lock:
+aiofile==3.12.3 anthropic==2.20.0 argcomplete==3.9.1 attrs==26.1.0 authlib==1.9.11 beartype==0.23.1 cachetools==8.0.5 caio==0.12.10 distro==1.9.0 dnspython==2.9.2 docstring-parser==0.18.0 email-validator==2.4.0 exceptiongroup==1.3.2 executing==2.3.0 fastmcp-slim==4.2.5 genai-prices==0.3.0 google-auth==2.63.5 google-genai==3.9.0 googleapis-common-protos==1.76.0 griffelib==2.4.1 httpcore2==2.18.1 httpx2==2.18.1 jiter==0.19.0 joserfc==1.8.0 jsonschema==4.26.0 jsonschema-specifications==2025.9.1 logfire==6.2.0 logfire-api==6.2.0 logfire-cli==0.1.22 logfire-sdk==6.2.0 markdown-it-py==4.3.0 mcp==2.3.0 mcp-types==2.3.0 mdurl==0.1.2 openai==3.68.0 opentelemetry-exporter-http-transport==0.66b3 opentelemetry-exporter-otlp-common==0.66b3 opentelemetry-exporter-otlp-proto-common==1.45.3 opentelemetry-exporter-otlp-proto-http==1.45.3 opentelemetry-instrumentation==0.66b3 opentelemetry-instrumentation-httpx==0.66b3 opentelemetry-proto==1.45.3 opentelemetry-sdk==1.45.3 opentelemetry-semantic-conventions==0.66b3 opentelemetry-util-http==0.66b3 platformdirs==4.14.10 protobuf==7.37.0 py-key-value-aio==0.5.0 pyasn1==0.6.5 pyasn1-modules==0.4.2 pydantic-ai==2.81.0 pydantic-ai-slim==2.81.0 pydantic-evals==2.81.0 pydantic-graph==2.81.0 pygments==2.21.0 pyperclip==1.11.0 referencing==0.37.0 regex==2026.12.10 rich==15.0.0 rpds-py==2026.9.1 sniffio==1.3.1 sse-starlette==3.7.2 tenacity==9.1.4 tiktoken==0.14.0 truststore==0.10.5 wrapt==2.5.2 
+
+## langgraph  (langgraph==1.3.3)
+OK: 106 paquetes en total (lock actual: 83); nuevos respecto del lock:
+distro==1.9.0 httpcore==1.0.9 httpcore2==2.18.1 httpx==0.29.0 httpx2==2.18.1 jsonpatch==1.48 jsonpointer==3.12 langchain-core==1.9.4 langchain-protocol==0.0.22 langgraph==1.3.3 langgraph-checkpoint==4.3.2 langgraph-prebuilt==1.1.3 langgraph-sdk==0.4.17 langsmith==0.16.12 meteorjson==3.13.0 ormsgpack==1.13.1 requests-toolbelt==1.0.0 sniffio==1.3.1 tenacity==9.2.1 truststore==0.10.5 uuid-utils==0.20.0 xxhash==4.1.0 zstandard==0.26.0 
+
+## inspect-ai  (inspect-ai==0.3.297)
+FALLA:
+  × No solution found when resolving dependencies:
+  ╰─▶ Because there is no version of aiobotocore==2.20.1.dev0 and
+      aiobotocore==2.18.0 depends on botocore>=1.36.0,<1.36.2, we can conclude
+      that all of:
+          aiobotocore==2.18.0
+          aiobotocore==2.20.1.dev0
+      depend on botocore>=1.36.0,<1.36.2.
+      And because aiobotocore==2.19.0 depends on botocore>=1.36.0,<1.36.4
+      and aiobotocore==2.20.0 depends on botocore>=1.36.20,<1.36.24, we can
+      conclude that aiobotocore>=2.18.0,<=2.20.1.dev0 depends on one of:
+          botocore>=1.36.0,<1.36.4
+          botocore>=1.36.20,<1.36.24
+
+      And because aiobotocore>=2.21.0,<=2.21.1 depends on
+
+## presidio  (presidio-analyzer==2.2.366 presidio-anonymizer==2.2.366)
+FALLA:
+  × No solution found when resolving dependencies:
+  ╰─▶ Because presidio-analyzer>=2.2.366 depends on numpy>=1.19.0,<2.5.0 and
+      you require numpy==2.5.5, we can conclude that your requirements and
+      presidio-analyzer>=2.2.366 are incompatible.
+      And because you require presidio-analyzer==2.2.366, we can conclude that
+      your requirements are unsatisfiable.
+
+## spacy  (spacy==3.8.21)
+OK: 111 paquetes en total (lock actual: 83); nuevos respecto del lock:
+blis==1.3.4 catalogue==2.0.10 cloudpathlib==0.26.0 confection==1.3.4 cymem==2.0.16 httpcore2==2.18.1 httpx2==2.18.1 jinja2==3.1.6 markdown-it-py==4.3.0 mdurl==0.1.2 murmurhash==1.0.16 preshed==3.0.16 pygments==2.21.0 rich==15.0.0 setuptools==84.2.1 shellingham==1.5.4 smart-open==10.0.4 spacy==3.8.21 spacy-legacy==3.0.12 spacy-loggers==1.0.5 srsly==2.5.6 thinc==10.0.0 tqdm==4.70.1 truststore==0.10.5 typer==0.29.3 wasabi==1.1.3 weasel==1.1.0 wrapt==2.5.2 
+
+## statsforecast  (statsforecast==2.1.1)
+OK: 100 paquetes en total (lock actual: 83); nuevos respecto del lock:
+adagio==0.2.6 cloudpickle==3.1.3 coreforecast==0.0.20 formulaic==1.2.2 fsspec==2026.9.0 fugue==0.9.9 interface-meta==2.0.1 narwhals==2.31.0 patsy==1.0.3 pyarrow==26.0.1 statsforecast==2.1.1 statsmodels==0.15.0 threadpoolctl==3.8.0 tqdm==4.70.1 triad==1.0.4 utilsforecast==0.2.17 wrapt==2.5.2 
+
+## mlforecast+lightgbm  (mlforecast==1.1.0 lightgbm==4.7.0)
+OK: 96 paquetes en total (lock actual: 83); nuevos respecto del lock:
+cloudpickle==3.1.3 colorlog==6.12.0 coreforecast==0.0.20 fsspec==2026.9.0 joblib==1.6.0 lightgbm==4.7.0 mlforecast==1.1.0 narwhals==2.31.0 optuna==5.1.0 scikit-learn==1.10.0 threadpoolctl==3.8.0 tqdm==4.70.1 utilsforecast==0.2.17 
+
+## scikit-learn-1.9.1  (scikit-learn==1.9.1)
+OK: 88 paquetes en total (lock actual: 83); nuevos respecto del lock:
+cloudpickle==3.1.3 joblib==1.6.0 narwhals==2.31.0 scikit-learn==1.9.1 threadpoolctl==3.8.0 
+
+## scikit-learn-1.10.0  (scikit-learn==1.10.0)
+OK: 88 paquetes en total (lock actual: 83); nuevos respecto del lock:
+cloudpickle==3.1.3 joblib==1.6.0 narwhals==2.31.0 scikit-learn==1.10.0 threadpoolctl==3.8.0 
+
+## epanet-plus  (epanet-plus==0.3.3)
+OK: 86 paquetes en total (lock actual: 83); nuevos respecto del lock:
+epanet-plus==0.3.3 mpmath==1.3.0 sympy==1.14.0 
+
+## asyncua  (asyncua==2.2.0)
+OK: 86 paquetes en total (lock actual: 83); nuevos respecto del lock:
+aiosqlite==0.22.1 asyncua==2.2.0 sortedcontainers==2.4.0 
+
+## mqtt  (aiomqtt==2.5.1 paho-mqtt==2.2.0)
+OK: 85 paquetes en total (lock actual: 83); nuevos respecto del lock:
+aiomqtt==2.5.1 paho-mqtt==2.2.0 
+
+## pymodbus  (pymodbus==3.16.3)
+OK: 84 paquetes en total (lock actual: 83); nuevos respecto del lock:
+pymodbus==3.16.3 
+
+## pyomo+highspy  (pyomo==6.11.0 highspy==1.16.1)
+OK: 85 paquetes en total (lock actual: 83); nuevos respecto del lock:
+highspy==1.16.1 pyomo==6.11.0 
+
+## ortools  (ortools==9.15.6755)
+OK: 87 paquetes en total (lock actual: 83); nuevos respecto del lock:
+absl-py==2.5.1 immutabledict==4.3.1 ortools==9.15.6755 protobuf==6.33.6 
+
+## pymoo  (pymoo==0.6.2)
+OK: 93 paquetes en total (lock actual: 83); nuevos respecto del lock:
+about-time==4.2.1 alive-progress==3.3.0 autograd==1.9.1 cma==4.6.0 deprecated==3.0.1 graphemeu==0.7.2 moocore==0.3.2 platformdirs==4.14.10 pymoo==0.6.2 wrapt==2.5.2 
+
+## chama  (chama==0.3.0)
+OK: 85 paquetes en total (lock actual: 83); nuevos respecto del lock:
+chama==0.3.0 pyomo==6.11.0 
+
+## epyt-flow  (epyt-flow==0.17.5)
+OK: 105 paquetes en total (lock actual: 83); nuevos respecto del lock:
+cloudpickle==3.1.3 deprecated==3.0.1 dill==0.4.1 epanet-plus==0.3.3 epyt-flow==0.17.5 et-xmlfile==2.0.0 falcon==4.4.0 geopandas==1.2.1 joblib==1.6.0 mpmath==1.3.0 multiprocess==0.70.19 narwhals==2.31.0 openpyxl==3.1.5 psutil==7.2.2 pyogrio==0.13.0 scikit-learn==1.10.0 shapely==2.2.0 sympy==1.14.0 threadpoolctl==3.8.0 tqdm==4.70.1 u-msgpack-python==2.9.0 wrapt==2.5.2 
+
+## ORQ+MCP+SEU+ANA(juntos)  (mcp==2.3.0 pydantic-ai-slim[openai,mcp]==2.81.0 statsforecast==2.1.1 mlforecast==1.1.0 lightgbm==4.7.0 epanet-plus==0.3.3)
+OK: 146 paquetes en total (lock actual: 83); nuevos respecto del lock:
+adagio==0.2.6 aiofile==3.12.3 attrs==26.1.0 authlib==1.9.11 beartype==0.23.1 cachetools==8.0.5 caio==0.12.10 cloudpickle==3.1.3 colorlog==6.12.0 coreforecast==0.0.20 dnspython==2.9.2 email-validator==2.4.0 epanet-plus==0.3.3 exceptiongroup==1.3.2 fastmcp-slim==4.2.5 formulaic==1.2.2 fsspec==2026.9.0 fugue==0.9.9 genai-prices==0.3.0 griffelib==2.4.1 httpcore2==2.18.1 httpx2==2.18.1 interface-meta==2.0.1 jiter==0.19.0 joblib==1.6.0 joserfc==1.8.0 jsonschema==4.26.0 jsonschema-specifications==2025.9.1 lightgbm==4.7.0 logfire-api==6.2.0 markdown-it-py==4.3.0 mcp==2.3.0 mcp-types==2.3.0 mdurl==0.1.2 mlforecast==1.1.0 mpmath==1.3.0 narwhals==2.31.0 openai==3.68.0 optuna==5.1.0 patsy==1.0.3 platformdirs==4.14.10 py-key-value-aio==0.5.0 pyarrow==26.0.1 pydantic-ai-slim==2.81.0 pydantic-graph==2.81.0 pygments==2.21.0 referencing==0.37.0 regex==2026.12.10 rich==15.0.0 rpds-py==2026.9.1 scikit-learn==1.10.0 sniffio==1.3.1 sse-starlette==3.7.2 statsforecast==2.1.1 statsmodels==0.15.0 sympy==1.14.0 threadpoolctl==3.8.0 tiktoken==0.14.0 tqdm==4.70.1 triad==1.0.4 truststore==0.10.5 utilsforecast==0.2.17 wrapt==2.5.2 

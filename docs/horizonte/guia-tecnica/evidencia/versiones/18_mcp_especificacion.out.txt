@@ -1,0 +1,13 @@
+# Spike VERSIONES — versión vigente de la especificación MCP
+# Fecha: 2026-12-12T22:21:35Z
+## SDK mcp==2.3.0 / mcp-types==2.3.0 en Python 3.14.6
+mcp-types 2.3.0 LATEST_PROTOCOL_VERSION = 2026-07-28 | DEFAULT_NEGOTIATED_VERSION = 2025-03-26
+## Repositorio de la especificación (rama main): carpetas schema/<versión>/schema.ts
+2026-07-28 → HTTP 200
+2025-11-25 → HTTP 200
+2025-06-18 → HTTP 200
+draft → HTTP 200
+## Constante en schema/2026-07-28/schema.ts y en schema/draft/schema.ts
+30:export const LATEST_PROTOCOL_VERSION = "2026-07-28";
+30:export const LATEST_PROTOCOL_VERSION = "2026-07-28";
+## Licencia del repositorio de la especificación: ver 75_licencias_raw_tags.out.txt (transición MIT → Apache-2.0)

@@ -1,0 +1,119 @@
+# Fecha: 2026-12-12T22:19:33Z
+# Comando: docker exec -i spk-base-pg sh -c 'psql -U aquality_app -d aq -a 2>&1' < 02_rls_inmutabilidad.sql
+# Base: esquema aplicado con alembic upgrade head (0001..0020) sobre copia git archive f9e802d
+# Servidor: PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+# PostGIS: 3.6.4
+# Python (venv del spike, usado para alembic): Python 3.14.6; alembic 1.20.1, sqlalchemy 2.1.9, psycopg 3.3.9
+# El usuario aquality_app es superusuario de la imagen (POSTGRES_USER); el rol aquality_rls se toma con set_config('role',...)
+
+-- Spike BASE 02: patrón RLS de 0017 e inmutabilidad de avales_reglas (0011).
+-- Se ejecuta en la base de spike (no en producción). Todo dentro de transacciones con ROLLBACK.
+-- Nota: TRUNCATE incluye revocaciones_aval porque tiene FK hacia avales_reglas.
+\set ON_ERROR_STOP 0
+\echo '== A. Tabla nueva con el patrón de 0017 (GRANT + ENABLE RLS + POLICY aq_aislamiento) =='
+== A. Tabla nueva con el patrón de 0017 (GRANT + ENABLE RLS + POLICY aq_aislamiento) ==
+BEGIN;
+BEGIN
+CREATE TABLE spk_tabla_red (id serial PRIMARY KEY, red_id integer NOT NULL REFERENCES redes(id), valor text);
+CREATE TABLE
+GRANT SELECT, INSERT, UPDATE, DELETE ON spk_tabla_red TO aquality_rls;
+GRANT
+GRANT USAGE ON SEQUENCE spk_tabla_red_id_seq TO aquality_rls;
+GRANT
+ALTER TABLE spk_tabla_red ENABLE ROW LEVEL SECURITY;
+ALTER TABLE
+CREATE POLICY aq_aislamiento ON spk_tabla_red TO aquality_rls USING (red_id = ANY ((SELECT aq_redes_visibles())::integer[]));
+CREATE POLICY
+INSERT INTO spk_tabla_red (red_id, valor) SELECT id, codigo FROM redes;
+INSERT 0 4
+\echo 'A1 modo sistema (rol none): filas visibles'
+A1 modo sistema (rol none): filas visibles
+SELECT count(*) FROM spk_tabla_red;
+ count 
+-------
+     4
+(1 row)
+
+\echo 'A2 modo cerrado (rol aquality_rls, sin organizacion): filas visibles'
+A2 modo cerrado (rol aquality_rls, sin organizacion): filas visibles
+SELECT set_config('role','aquality_rls',true), set_config('app.organizacion_id','',true), set_config('app.usuario_id','',true) \gset
+SELECT count(*) FROM spk_tabla_red;
+ count 
+-------
+     0
+(1 row)
+
+\echo 'A3 modo organizacion=1: filas visibles'
+A3 modo organizacion=1: filas visibles
+SELECT set_config('app.organizacion_id','1',true) \gset
+SELECT count(*) FROM spk_tabla_red;
+ count 
+-------
+     4
+(1 row)
+
+\echo 'A4 modo organizacion=999 (inexistente): filas visibles'
+A4 modo organizacion=999 (inexistente): filas visibles
+SELECT set_config('app.organizacion_id','999',true) \gset
+SELECT count(*) FROM spk_tabla_red;
+ count 
+-------
+     0
+(1 row)
+
+ROLLBACK;
+ROLLBACK
+\echo '== B. Inmutabilidad de avales_reglas (disparador tr_avales_reglas_inmutable) =='
+== B. Inmutabilidad de avales_reglas (disparador tr_avales_reglas_inmutable) ==
+BEGIN;
+BEGIN
+INSERT INTO usuarios (rol_id, username, email, hashed_password, organizacion_id)
+SELECT (SELECT min(id) FROM roles), 'spk_ing', 'spk@example.invalid', 'no-es-hash', 1;
+INSERT 0 1
+INSERT INTO perfiles_profesionales (usuario_id, nombre_completo, profesion, matricula, matricula_expedida, consentimiento_en, finalidad_version, organizacion_id)
+SELECT id, 'Spike', 'Ingeniería', 'SPK-0', current_date, now(), 'v1', 1 FROM usuarios WHERE username = 'spk_ing';
+INSERT 0 1
+INSERT INTO avales_reglas (reglas_version, reglas, ingeniero_id, perfil_id, ingeniero, declaracion, organizacion_id)
+SELECT 'R-spike', '{}'::jsonb, u.id, p.id, '{}'::jsonb, 'spike', 1
+FROM usuarios u JOIN perfiles_profesionales p ON p.usuario_id = u.id WHERE u.username = 'spk_ing';
+INSERT 0 1
+SELECT count(*) AS avales_insertados FROM avales_reglas;
+ avales_insertados 
+-------------------
+                 1
+(1 row)
+
+SAVEPOINT s1;
+SAVEPOINT
+\echo 'B1 UPDATE'
+B1 UPDATE
+UPDATE avales_reglas SET declaracion = 'x';
+ERROR:  aval_inmutable: un aval de reglas no se modifica ni se borra
+CONTEXT:  PL/pgSQL function avales_reglas_inmutable() line 3 at RAISE
+ROLLBACK TO SAVEPOINT s1;
+ROLLBACK
+\echo 'B2 DELETE'
+B2 DELETE
+DELETE FROM avales_reglas;
+ERROR:  aval_inmutable: un aval de reglas no se modifica ni se borra
+CONTEXT:  PL/pgSQL function avales_reglas_inmutable() line 3 at RAISE
+ROLLBACK TO SAVEPOINT s1;
+ROLLBACK
+\echo 'B3 TRUNCATE (los disparadores FOR EACH ROW no se disparan)'
+B3 TRUNCATE (los disparadores FOR EACH ROW no se disparan)
+TRUNCATE avales_reglas, revocaciones_aval;
+TRUNCATE TABLE
+SELECT count(*) AS filas_tras_truncate FROM avales_reglas;
+ filas_tras_truncate 
+---------------------
+                   0
+(1 row)
+
+ROLLBACK;
+ROLLBACK
+
+# Anexo (mismo día): privilegios del rol aquality_rls y de PUBLIC sobre avales_reglas
+# Comando: psql -Atc "select has_table_privilege(...)"
+aquality_rls TRUNCATE=false UPDATE=true DELETE=true INSERT=true
+aquality_app superuser=true
+aquality_rls bypassrls=false

@@ -1,0 +1,61 @@
+# Spike VERSIONES — pg_partman y timescaledb: versión y licencia desde el código fuente (raw.githubusercontent.com)
+# Fecha: 2026-12-12T22:18:23Z
+## pg_partman master: pg_partman.control
+default_version = '5.1.0'
+comment = 'Extension to manage partitioned tables by time or ID'
+relocatable = false
+## pg_partman master: CHANGELOG.md (primeras líneas con versión)
+5.1.0
+4.8.0
+5.0.0 & 5.0.1
+## pg_partman master: LICENSE.txt (primeras líneas)
+LICENSE AND COPYRIGHT
+---------------------
+
+## pg_partman: soporte de PostgreSQL 18 en README/CHANGELOG
+## timescaledb tag 2.32.3: LICENSE (primeras líneas)
+Source code in this repository is variously licensed under the Apache License
+Version 2.0, an Apache compatible license, or the Timescale License.
+
+All source code should have information at the beginning of its respective file
+which specifies its licensing information.
+
+* Outside of the "tsl" directory, source code in a given file is licensed
+  under the Apache License Version 2.0, unless otherwise noted (e.g., an
+  Apache-compatible license).
+
+* Within the "tsl" folder, source code in a given file is licensed under the
+  Timescale License, unless otherwise noted.
+
+When built, separate shared object files are generated for the Apache-licensed
+source code and the Timescale-licensed source code. The shared object binaries
+that contain `-tsl` in their name are licensed under the Timescale License.
+## timescaledb tag 2.32.3: tsl/LICENSE-TIMESCALE (primeras líneas)
+TIMESCALE LICENSE AGREEMENT
+
+Posted Date:  September 24, 2020
+
+PLEASE READ CAREFULLY THIS TIMESCALE LICENSE AGREEMENT ("TSL Agreement"), WHICH
+CONSTITUTES A LEGALLY BINDING AGREEMENT AND GOVERNS USE OF THE TIMESCALE
+TIME-SERIES DATABASE SOFTWARE AND RELATED SOFTWARE THAT IS PROVIDED SUBJECT TO
+THIS TSL AGREEMENT.  BY INSTALLING OR USING SUCH SOFTWARE, YOU AGREE THAT YOU
+## pg_partman: rama por defecto real ('development') y etiquetas
+rama development: default_version = '5.5.1'
+rama master: default_version = '5.1.0'
+etiqueta v5.5.1 → HTTP 200
+etiqueta v5.5.0 → HTTP 200
+etiqueta v5.6.0 → HTTP 404
+## development: CHANGELOG.md (cabecera y CVE corregidas)
+5.5.1
+=====
+BUG FIXES
+17:5.5.0
+22: - When using a target retention schema, the schema must now be owned by the same role that owns the child table. This is to help prevent table ownership takover in multi-tenant environments where multiple roles are allowed to use pg_partman for their own partition sets. (CVE-2026-61821)
+26: - [IMPORTANT DOCUMENTATION UPDATES](https://github.com/pgpartman/pg_partman/blob/development/README.md#setup) - The CVE fixes in this update pointed out vulnerabilities around running the background worker as a superuser. Additional instructions have been added for how to run pg_partman without any superuser at all, with and/or without the background worker. Additional instructions have also been added for using Row Level Security (RLS) to limit user interaction with the partman configuration tables.
+35: - When running maintenance, an error in a single partition set's run will no longer stop maintenance from continuing on to run on other partition sets. A warning is now issued in the PostgreSQL logs when this occurs and the last_run column in the configuration table is set to NULL. (CVE-2026-61822)
+39: - Fix sql injection/privilege escalation vulnerability when using time encoder/decoder functions (CVE-2026-61781, CVE-2026-61817, CVE-2026-61818)
+40: - Fix sql injection/privilege escalation vulnerability when using the pg_jobmon extension (CVE-2026-61819)
+41: - Fix sql injection/privilege escalation vulnerability when inheriting properties from the template table (CVE-2026-61820)
+44:5.4.3
+## v5.5.1: LICENSE.txt (línea 4)
+PG Partition Manager (pg_partman) is released under the PostgreSQL License, a liberal Open Source license, similar to the BSD or MIT licenses.

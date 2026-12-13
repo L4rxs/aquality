@@ -1,0 +1,44 @@
+# Spike VERSIONES — 10_mcp
+# Fecha: 2026-12-12T22:14:29Z
+# Comando: uv venv --python 3.14 .venv && uv pip install --python .venv/bin/python mcp==2.3.0
+# Python: Python 3.14.6 (main, Jul 18 2026, 17:01:31) [Clang 22.1.3 ]
+## Instalación
+ + cffi==2.1.1
+ + click==8.5.1
+ + cryptography==51.0.1
+ + h11==0.16.0
+ + httpcore2==2.18.1
+ + httpx2==2.18.1
+ + idna==3.22
+ + jsonschema==4.26.0
+ + jsonschema-specifications==2025.9.1
+ + mcp==2.3.0
+ + mcp-types==2.3.0
+ + opentelemetry-api==1.46.1
+ + pycparser==3.12
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + pyjwt==2.15.1
+ + python-multipart==0.0.34
+ + referencing==0.37.0
+ + rpds-py==2026.9.1
+ + sse-starlette==3.7.2
+ + starlette==1.10.0
+ + truststore==0.10.5
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + uvicorn==0.56.0
+# segundos de instalación: 0
+## Import
+META mcp==2.3.0 | License-Expression=None | License='MIT' | Classifier=['MIT License'] | archivos=['mcp-2.3.0.dist-info/licenses/LICENSE']
+mcp 2.3.0
+submódulos mcp.server: ['__main__', '_otel', '_streamable_http_modern', 'apps', 'auth', 'caching', 'connection', 'context', 'elicitation', 'extension', 'fastmcp', 'lowlevel', 'mcpserver', 'models', 'request_state', 'runner', 'session', 'sse', 'stdio', 'streamable_http', 'streamable_http_manager', 'subscriptions', 'transport_security', 'validation']
+mcp.server.fastmcp.FastMCP: NO ModuleNotFoundError No module named 'mcp.server.fastmcp'. This is mcp 2.x, where FastMCP was renamed to MCPServer (from mcp.server.mcpserver import MCPServer) and other APIs changed; see the migration guide at https://py.sdk.modelcontextprotocol.io/v2/migration/#fastmcp-renamed-to-mcpserver or pin 'mcp<2' to keep running v1 code.
+mcp.server.MCPServer: existe
+# código de salida del import: 0
+## Peso
+du -sh .venv/lib/python3.14/site-packages: 39M
+du -sm (MB): 39
+uv pip list | tail -n +3 | wc -l (paquetes instalados, incluido el propio): 28
+## Paquetes resueltos
+annotated-types==0.8.0 anyio==4.16.0 attrs==26.1.0 cffi==2.1.1 click==8.5.1 cryptography==51.0.1 h11==0.16.0 httpcore2==2.18.1 httpx2==2.18.1 idna==3.22 jsonschema==4.26.0 jsonschema-specifications==2025.9.1 mcp==2.3.0 mcp-types==2.3.0 opentelemetry-api==1.46.1 pycparser==3.12 pydantic==2.14.4 pydantic-core==2.50.5 pyjwt==2.15.1 python-multipart==0.0.34 referencing==0.37.0 rpds-py==2026.9.1 sse-starlette==3.7.2 starlette==1.10.0 truststore==0.10.5 typing-extensions==4.16.0 typing-inspection==0.4.5 uvicorn==0.56.0 

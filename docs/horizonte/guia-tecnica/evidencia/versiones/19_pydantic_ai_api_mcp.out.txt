@@ -1,0 +1,9 @@
+# Spike VERSIONES — nombres públicos de la integración MCP en pydantic-ai-slim 2.81.0
+# Fecha: 2026-12-12
+# Comando: /home/claude/spikes/versiones/grupos/12_pydantic_ai_slim_openai_mcp/.venv/bin/python -I -c '<listar nombres públicos de pydantic_ai.mcp y pydantic_ai.toolsets>'
+# Versiones: CPython 3.14.6, pydantic-ai-slim==2.81.0, mcp==2.3.0 (venv de 12_pydantic_ai_slim_openai_mcp)
+pydantic_ai 2.81.0
+pydantic_ai.mcp __all__= ('MCPToolset', 'MCPToolsetClient', 'MCPAuthFunc', 'MCPHeadersFunc', 'load_mcp_toolsets', 'MCPError', 'Resource', 'ResourceAnnotations', 'ResourceTemplate', 'ServerCapabilities', 'ProcessToolCallback', 'CallToolFunc', 'ToolResult', 'Prompt', 'PromptArgument', 'PromptMessage', 'PromptResult', 'Icon', 'ResourceLink', 'EmbeddedResource', 'ContentBlock', 'PromptRole', 'MCPAppToolResult')
+pydantic_ai.mcp nombres con MCP: ['FastMCP', 'FastMCPClient', 'MCPAppToolResult', 'MCPAuthFunc', 'MCPConfigTransport', 'MCPError', 'MCPHeadersFunc', 'MCPToolset', 'MCPToolsetClient', 'MCP_APP_METADATA_KEY', 'McpError', 'load_mcp_toolsets', 'mcp_field', 'mcp_optional_field', 'mcp_types', 'mcp_validated_field']
+pydantic_ai.toolsets __all__= ('AbstractToolset', 'AgentToolset', 'ApprovalRequiredToolset', 'CombinedToolset', 'DeferredLoadingToolset', 'DynamicToolset', 'ExternalToolset', 'FilteredToolset', 'FunctionToolset', 'IncludeReturnSchemasToolset', 'PrefixedToolset', 'PreparedToolset', 'RenamedToolset', 'SetMetadataToolset', 'ToolsetFunc', 'ToolsetTool', 'WrapperToolset')
+pydantic_ai.toolsets nombres con MCP: []
