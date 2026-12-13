@@ -1,0 +1,17 @@
+fecha: 2026-12-12
+comando: python 04_mnf_cusum.py
+python: 3.14.6 | numpy 2.5.5 | pandas 2.3.3
+DATOS SINTÉTICOS DE PRUEBA (semilla 20261212 ) — fuga inyectada de 2.0 L/s desde 2026-03-15 14:00:00
+
+MNF base (primeras 28 noches): mediana 23.28 L/s, sigma robusta 1.49 L/s
+MNF medio antes de la fuga 22.62 L/s; después 24.34 L/s
+CUSUM MNF (k=0.5, h=5.0): falsas alarmas antes de la fuga = 0
+  primera alarma tras la fuga: noche del 2026-04-02 (retraso 17 days 10:00:00, 17.4 días)
+
+residuo horario base: media -0.10 L/s, sigma 1.87; residuo diario base: media -0.10, sigma 0.47
+CUSUM residuo diario (k=0.5, h=5.0): falsas alarmas antes = 0
+  primera alarma tras la fuga: 2026-03-17 (retraso 2 days 09:00:00 hasta el cierre del día)
+
+control sin fuga, 365 noches: 0 falsas alarmas del CUSUM MNF (0.00 por mes)
+fuga de 1.0 L/s: sigma MNF 1.58; primera alarma ninguna en la ventana; falsas antes 0
+fuga de 0.5 L/s: sigma MNF 1.58; primera alarma ninguna en la ventana; falsas antes 0

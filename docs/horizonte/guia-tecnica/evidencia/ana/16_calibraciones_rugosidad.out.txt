@@ -1,0 +1,36 @@
+# Fecha: 2026-12-13 · Comando: psql -f 16_calibraciones_rugosidad.sql sobre la base del spike en 0029_e1_balance_ipuf · PostgreSQL 18.6 · grupos y cifras tomados de 03_wntr_rugosidad_grupos.out.txt (Net3, mediciones sintéticas)
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+ id |  tipo   | calibracion_base_id 
+----+---------+---------------------
+  1 | demanda |                    
+
+INSERT 0 1
+ERROR:  new row for relation "calibraciones" violates check constraint "ck_calibraciones_base_rugosidad"
+DETAIL:  Failing row contains (3, 13, 11, 2026, 0, null, null, null, borrador, null, null, 2026-12-13 00:42:07.809046, null, null, null, null, null, null, null, null, null, null, null, null, null, demanda, 2, null, null).
+ERROR:  new row for relation "calibraciones" violates check constraint "ck_calibraciones_tipo"
+DETAIL:  Failing row contains (4, 13, 11, 2026, 0, null, null, null, borrador, null, null, 2026-12-13 00:42:07.809283, null, null, null, null, null, null, null, null, null, null, null, null, null, demanda_y_rugosidad, null, null, null).
+BEGIN
+  set_config  | set_config 
+--------------+------------
+ aquality_rls | 6
+
+INSERT 0 3
+    grupo    | n_tuberias | factor | identificable | sensibilidad_m 
+-------------+------------+--------+---------------+----------------
+ G1_pequenas |         25 | 0.7310 | t             |         0.0270
+ G2_medianas |         64 | 0.9350 | t             |         0.1120
+ G3_grandes  |         25 | 0.9990 | t             |         0.7070
+
+COMMIT
+BEGIN
+  set_config  | set_config 
+--------------+------------
+ aquality_rls | 1
+
+          ?column?           
+-----------------------------
+ organización 1 ve grupos: 0
+
+COMMIT

@@ -1,0 +1,28 @@
+fecha: 2026-12-12
+comando: python (inline) — tamaño en disco de los paquetes del venv del spike que NO están en requirements-api.lock (f9e802d)
+python: 3.14.6 (venv del spike)
+pyarrow==26.0.1: 171.4 MB
+statsmodels==0.15.0: 41.8 MB
+scikit-learn==1.10.0: 34.5 MB
+lightgbm==4.7.0: 9.7 MB
+holidays==0.110: 5.3 MB
+narwhals==2.31.0: 2.1 MB
+statsforecast==2.1.1: 1.7 MB
+optuna==5.1.0: 1.6 MB
+mlforecast==1.1.0: 1.1 MB
+fugue==0.9.9: 1.1 MB
+wrapt==2.5.2: 1.0 MB
+coreforecast==0.0.20: 1.0 MB
+joblib==1.6.0: 0.9 MB
+fsspec==2026.9.0: 0.8 MB
+patsy==1.0.3: 0.8 MB
+formulaic==1.2.2: 0.4 MB
+tqdm==4.70.1: 0.2 MB
+triad==1.0.4: 0.2 MB
+utilsforecast==0.2.17: 0.2 MB
+threadpoolctl==3.8.0: 0.1 MB
+cloudpickle==3.1.3: 0.1 MB
+adagio==0.2.6: 0.1 MB
+interface-meta==2.0.1: 0.0 MB
+colorlog==6.12.0: 0.0 MB
+TOTAL nuevos: 276 MB

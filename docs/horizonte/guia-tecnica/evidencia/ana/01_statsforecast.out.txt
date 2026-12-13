@@ -1,0 +1,38 @@
+fecha: 2026-12-12
+comando: python 01_statsforecast.py
+python: 3.14.6 x86_64
+  statsforecast==2.1.1
+  utilsforecast==0.2.17
+  coreforecast==0.0.20
+  statsmodels==0.15.0
+  pandas==2.3.3
+  numpy==2.5.5
+  scipy==1.18.1
+DATOS SINTÉTICOS DE PRUEBA (semilla 20261212 ) — no son mediciones de ningún operador
+
+== organización 1: 2 series, 5760 filas, ids=['org1:sector_A', 'org1:sector_B']
+cross_validation h=24 n_windows=7 step_size=24: 38.69 s; pico tracemalloc 2.1 MB
+                      SNaive24  SNaive168  AutoETS    MSTL
+unique_id     metric                                      
+org1:sector_A mae       2.7607     2.0928   2.3007  1.6254
+              mase      1.2021     0.9112   1.0018  0.7077
+              smape     0.0388     0.0300   0.0314  0.0229
+org1:sector_B mae       0.9115     0.7791   0.7588  0.5730
+              mase      1.3518     1.1553   1.1253  0.8498
+              smape     0.0410     0.0351   0.0336  0.0258
+forecast h=24 (ajuste completo): 5.59 s; columnas=['unique_id', 'ds', 'SNaive24', 'SNaive168', 'AutoETS', 'MSTL']
+
+== organización 2: 1 series, 2880 filas, ids=['org2:sector_X']
+cross_validation h=24 n_windows=7 step_size=24: 20.20 s; pico tracemalloc 2.0 MB
+                      SNaive24  SNaive168  AutoETS    MSTL
+unique_id     metric                                      
+org2:sector_X mae       1.6848     1.2863   1.5074  1.0675
+              mase      1.2045     0.9196   1.0776  0.7632
+              smape     0.0365     0.0287   0.0328  0.0232
+forecast h=24 (ajuste completo): 2.79 s; columnas=['unique_id', 'ds', 'SNaive24', 'SNaive168', 'AutoETS', 'MSTL']
+forecast una serie, modelo SNaive24: 0.00 s
+forecast una serie, modelo SNaive168: 0.00 s
+forecast una serie, modelo AutoETS: 2.05 s
+forecast una serie, modelo MSTL: 0.78 s
+
+maxrss del proceso: 223 MB

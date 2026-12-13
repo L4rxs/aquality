@@ -1,0 +1,12 @@
+# Fecha: 2026-12-13 · Comando: psql (consultas al catálogo) sobre la base del spike recreada con 'inicializar_plataforma --solo-esquema' en 0025_vistas_bi (f9e802d + E0) · PostgreSQL 18.6
+## CHECKs de tareas_async (vacío = ninguno):
+## CHECKs de auditoria_reglas:
+auditoria_reglas_escenario_check :: CHECK (((escenario)::text = ANY ((ARRAY['estatico'::character varying, 'qmh'::character varying, 'eps72'::character varying, 'incendio'::character varying, 'empalme'::character varying, 'diseno'::character varying, 'operacion'::character varying, 'declarado'::character varying, 'lavado'::character varying])::text[])))
+auditoria_reglas_estado_confirmacion_check :: CHECK (((estado_confirmacion)::text = ANY ((ARRAY['confirmado'::character varying, 'pendiente_revision_ingeniero'::character varying])::text[])))
+auditoria_reglas_tipo_fuente_check :: CHECK (((tipo_fuente)::text = ANY ((ARRAY['normativa'::character varying, 'criterio_tecnico'::character varying, 'criterio_operativo'::character varying])::text[])))
+auditoria_reglas_zona_check :: CHECK (((zona IS NULL) OR ((zona)::text = ANY ((ARRAY['urbana'::character varying, 'rural'::character varying, 'residencial'::character varying, 'unifamiliar'::character varying, 'densa'::character varying])::text[]))))
+ck_auditoria_reglas_criterio_justificado :: CHECK ((((tipo_fuente)::text = 'normativa'::text) OR (justificacion IS NOT NULL)))
+ck_auditoria_reglas_normativa_articulo :: CHECK ((((tipo_fuente)::text <> 'normativa'::text) OR (articulo IS NOT NULL)))
+## columnas NOT NULL de calibraciones sin valor por defecto:
+periodo_mes
+periodo_ano

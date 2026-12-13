@@ -1,0 +1,7 @@
+fecha: 2026-12-12
+comando: bash 10_slim_sin_lightgbm.sh
+Python 3.14.11
+
+(libgomp1 del sistema: no está)
+libgomp-6a29c32d.so.1.0.0
+mlforecast + HistGradientBoostingRegressor sin LightGBM ni libgomp1 del sistema: OK (24, 3)

@@ -1,0 +1,5 @@
+fecha: 2026-12-13
+comando: python -c (cuenta de tuberías y coeficientes C de Net3 en wntr 1.5.0)
+python: 3.14.6 | wntr 1.5.0
+red: wntr/library/networks/Net3.inp (Revised BSD)
+tuberías 117 | con C=130: 97 | otros C: {110: 1, 140: 4, 141: 12, 199: 3} | headloss: H-W

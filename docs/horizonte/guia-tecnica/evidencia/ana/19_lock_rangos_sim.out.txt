@@ -1,0 +1,23 @@
+# Fecha: 2026-12-13 · Comando: uv pip compile --generate-hashes --universal --python-version 3.14 --no-header --quiet -c requirements-api.lock requirements-core.txt requirements-sim.txt (requirements-sim.txt de f9e802d + 5 rangos de E1, sin '==') · uv 0.11.32
+## líneas añadidas a requirements-sim.txt:
+# E1 (F14): pronóstico estadístico sin PyTorch (R-SOB-01). holidays <0.110: la 0.110
+# pide python-dateutil>=4 y Celery fija 2.9.0.post0.
+statsforecast>=2.1.1,<2.2
+mlforecast>=1.1.0,<1.2
+utilsforecast>=0.2.17,<0.3
+lightgbm>=4.7.0,<5
+holidays>=0.109,<0.110
+## resultado: rc=0 ; paquetes en el lock nuevo: 109 (hoy: 83)
+## versiones de E1 en el lock nuevo:
+fugue==0.9.8 ; python_full_version >= '3.15' \
+fugue==0.9.9 ; python_full_version < '3.15' \
+holidays==0.109 \
+lightgbm==4.7.0 \
+mlforecast==1.1.0 \
+pyarrow==26.0.1 \
+statsforecast==2.1.1 \
+utilsforecast==0.2.17 \
+## paquetes existentes que cambian de versión (debe quedar vacío):
+{}
+eliminados: []
+## numba o torch en el lock nuevo: 0 (la línea de fugue lleva marcadores: 0.9.9 en Python < 3.15)
