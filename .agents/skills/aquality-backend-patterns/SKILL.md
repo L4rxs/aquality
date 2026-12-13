@@ -18,10 +18,14 @@ Follow these concrete patterns whenever modifying `src/` or `alembic/`.
 
 - Use synchronous SQLAlchemy Core `text()` with bound dictionary parameters:
   ```python
-  row = conn.execute(
-      text("SELECT id, nombre FROM redes WHERE id = :red_id"),
-      {"red_id": red_id},
-  ).mappings().first()
+  row = (
+      conn.execute(
+          text("SELECT id, nombre FROM redes WHERE id = :red_id"),
+          {"red_id": red_id},
+      )
+      .mappings()
+      .first()
+  )
   ```
 - Never interpolate variables into SQL strings, never introduce declarative ORM models, and always preserve tenant isolation (`organizacion_id` / RLS context) and `red_id` domain naming.
 
