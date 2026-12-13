@@ -1,0 +1,425 @@
+diff -ruN -x __pycache__ aquality/src/api/core/cuentas_servicio.py spikes/e0/repo/src/api/core/cuentas_servicio.py
+--- aquality/src/api/core/cuentas_servicio.py	1970-01-01 00:00:00.000000000 +0000
++++ spikes/e0/repo/src/api/core/cuentas_servicio.py	2026-12-12 22:26:41.958935601 +0000
+@@ -0,0 +1,149 @@
++# Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
++"""
++E0.6 (R-EST-03.06), SPIKE: cuentas de servicio por organización (conectores, servidor MCP).
++
++- El token se genera con ``secrets``, se muestra una sola vez y en la base solo queda
++  su SHA-256 (``cuentas_servicio.token_sha256``).
++- Una petición con ``Authorization: Bearer aqs_...`` se autentica buscando el hash en
++  modo sistema (aún no se conoce la organización) y desde ahí fija la RLS en modo
++  ``organizacion`` sin usuario, con el mismo mecanismo que `api.core.security`.
++- Los fallos por IP se cuentan en Redis con el mismo guion Lua del login.
++"""
++
++from __future__ import annotations
++
++import hashlib
++import secrets
++from collections.abc import Awaitable, Callable, Iterable
++from datetime import datetime
++from typing import Any
++
++from fastapi import Request
++from sqlalchemy import text
++from sqlalchemy.orm import Session
++
++from api.core import rls, sesiones
++from api.core.database import sesion_de_sistema
++from api.core.errores import ErrorDeDominio
++
++PREFIJO_TOKEN = "aqs_"
++ALCANCES = frozenset({"telemetria:escribir", "herramientas:leer", "herramientas:calcular"})
++MAX_FALLOS_IP = 20
++VENTANA_FALLOS_S = 15 * 60
++ULTIMO_USO_CADA_S = 60
++
++
++def huella(token: str) -> str:
++    return hashlib.sha256(token.encode("utf-8")).hexdigest()
++
++
++def generar_token() -> tuple[str, str, str]:
++    """(token en claro, su SHA-256, prefijo visible para reconocerlo en listados)."""
++    token = PREFIJO_TOKEN + secrets.token_urlsafe(32)
++    return token, huella(token), token[:12]
++
++
++def crear(
++    db: Session, *, nombre: str, alcances: Iterable[str], creada_por: int, expira_en: datetime | None = None
++) -> dict[str, Any]:
++    """Crea la cuenta en la organización del contexto vigente; devuelve el token una sola vez."""
++    alcances = sorted(set(alcances))
++    if not alcances or not set(alcances) <= ALCANCES:
++        raise ErrorDeDominio(422, f"Alcances válidos: {', '.join(sorted(ALCANCES))}")
++    token, sha, prefijo = generar_token()
++    fila = db.execute(
++        text("""
++        INSERT INTO cuentas_servicio (nombre, alcances, token_sha256, token_prefijo, creada_por, expira_en)
++        VALUES (:n, :a, :h, :p, :u, :e)
++        RETURNING id, organizacion_id, nombre, alcances, token_prefijo, creada_en, expira_en
++    """),
++        {"n": nombre.strip(), "a": alcances, "h": sha, "p": prefijo, "u": creada_por, "e": expira_en},
++    ).mappings().one()
++    return {**fila, "token": token}
++
++
++def listar(db: Session) -> list[dict[str, Any]]:
++    """Cuentas de la organización vigente (la RLS filtra); nunca devuelve el hash."""
++    return [
++        dict(f)
++        for f in db.execute(
++            text("""
++        SELECT id, nombre, alcances, token_prefijo, creada_por, creada_en, expira_en,
++               revocada_en, revocada_por, motivo_revocacion, ultimo_uso_en
++        FROM cuentas_servicio ORDER BY id
++    """)
++        ).mappings()
++    ]
++
++
++def revocar(db: Session, cuenta_id: int, revocada_por: int, motivo: str) -> dict[str, Any]:
++    fila = db.execute(
++        text("""
++        UPDATE cuentas_servicio SET revocada_en = now(), revocada_por = :u, motivo_revocacion = :m
++        WHERE id = :id AND revocada_en IS NULL
++        RETURNING id, nombre, revocada_en
++    """),
++        {"id": cuenta_id, "u": revocada_por, "m": motivo.strip()},
++    ).mappings().first()
++    if fila is None:
++        raise ErrorDeDominio(404, "Cuenta de servicio no encontrada o ya revocada")
++    return dict(fila)
++
++
++def autenticar(token: str | None) -> dict[str, Any]:
++    """Cuenta vigente del token; 401 si no existe, está revocada, venció o su organización está inactiva."""
++    if not token or not token.startswith(PREFIJO_TOKEN):
++        raise ErrorDeDominio(401, "Credencial de servicio inválida")
++    with sesion_de_sistema() as db:  # la organización aún no se conoce: solo esta fila
++        fila = db.execute(
++            text("""
++            SELECT c.id, c.organizacion_id, c.nombre, c.alcances, c.ultimo_uso_en,
++                   (c.ultimo_uso_en IS NULL OR c.ultimo_uso_en < now() - make_interval(secs => :cada)) AS anotar
++            FROM cuentas_servicio c
++            JOIN organizaciones o ON o.id = c.organizacion_id
++            WHERE c.token_sha256 = :h AND c.revocada_en IS NULL
++              AND (c.expira_en IS NULL OR c.expira_en > now()) AND o.activa
++        """),
++            {"h": huella(token), "cada": ULTIMO_USO_CADA_S},
++        ).mappings().first()
++        if fila is None:
++            raise ErrorDeDominio(401, "Credencial de servicio inválida")
++        if fila["anotar"]:
++            db.execute(text("UPDATE cuentas_servicio SET ultimo_uso_en = now() WHERE id = :id"), {"id": fila["id"]})
++    return {"id": fila["id"], "organizacion_id": fila["organizacion_id"], "nombre": fila["nombre"],
++            "alcances": list(fila["alcances"])}
++
++
++def _clave_fallos(ip: str) -> str:
++    return f"{sesiones.PREFIJO}:servicio:fallos:ip:{ip}"
++
++
++def requiere_cuenta_servicio(alcance: str) -> Callable[[Request], Awaitable[dict[str, Any]]]:
++    """Dependencia de FastAPI: exige un Bearer de cuenta de servicio con ``alcance``.
++
++    Es asíncrona, como ``get_current_user``, para que el ContextVar de la RLS llegue
++    a los endpoints síncronos.
++    """
++    if alcance not in ALCANCES:
++        raise ValueError(f"Alcance desconocido: {alcance}")
++
++    async def dependencia(request: Request) -> dict[str, Any]:
++        ip = request.client.host if request.client else "desconocida"
++        cli = sesiones.cliente_redis()
++        clave = _clave_fallos(ip)
++        if int(cli.get(clave) or 0) >= MAX_FALLOS_IP:
++            raise ErrorDeDominio(429, "Demasiados intentos con credenciales de servicio inválidas")
++        cabecera = request.headers.get("Authorization", "")
++        token = cabecera.split(" ", 1)[1] if cabecera.startswith("Bearer ") else None
++        try:
++            cuenta = autenticar(token)
++        except ErrorDeDominio:
++            cli.eval(sesiones._LUA_FALLO, 1, clave, MAX_FALLOS_IP, VENTANA_FALLOS_S)
++            raise
++        if alcance not in cuenta["alcances"]:
++            raise ErrorDeDominio(403, f"La cuenta de servicio no tiene el alcance {alcance}")
++        rls.fijar(rls.de_organizacion(cuenta["organizacion_id"], None))
++        request.state.cuenta_servicio = cuenta
++        return cuenta
++
++    return dependencia
+diff -ruN -x __pycache__ aquality/src/api/routers/calibration.py spikes/e0/repo/src/api/routers/calibration.py
+--- aquality/src/api/routers/calibration.py	2026-12-12 22:03:55.684667630 +0000
++++ spikes/e0/repo/src/api/routers/calibration.py	2026-12-12 22:29:09.418435484 +0000
+@@ -42,6 +42,7 @@
+ from sqlalchemy.orm import Session
+ 
+ from api.core import bitacora
++from api.core.errores import ErrorDeDominio
+ from api.core.security import require_role
+ from api.deps import get_db
+ from api.schemas.calibracion import AprobarRequest
+@@ -186,7 +187,7 @@
+ def aprobar_calibracion_endpoint(
+     calibracion_id: int,
+     request: Request,
+-    body: AprobarRequest | None = None,
++    body: AprobarRequest,
+     db: Session = Depends(get_db),
+     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
+ ) -> dict[str, Any]:
+@@ -199,9 +200,20 @@
+ 
+     **Roles:** `admin`, `ingeniero`
+     """
+-    confirmar = bool(body and body.confirmar_sin_validacion)
+-    texto = body.confirmacion_texto if body else None
+-    resultado = svc.aprobar(db, calibracion_id, current_user, confirmar, texto)
++    confirmar = body.confirmar_sin_validacion
++    texto = body.confirmacion_texto
++    try:
++        resultado = svc.aprobar(db, calibracion_id, current_user, confirmar, texto, body.password)
++    except ErrorDeDominio as e:
++        db.rollback()
++        bitacora.registrar(
++            bitacora.CALIBRACION_APROBADA,
++            request=request,
++            usuario=current_user,
++            exito=False,
++            detalle={"calibracion_id": calibracion_id, "estado_http": e.status, "motivo": e.detalle},
++        )
++        raise
+     bitacora.registrar(
+         bitacora.CALIBRACION_APROBADA,
+         request=request,
+diff -ruN -x __pycache__ aquality/src/api/routers/scada_control.py spikes/e0/repo/src/api/routers/scada_control.py
+--- aquality/src/api/routers/scada_control.py	2026-12-12 22:03:55.684667630 +0000
++++ spikes/e0/repo/src/api/routers/scada_control.py	2026-12-12 22:29:00.293980878 +0000
+@@ -36,9 +36,10 @@
+ from sqlalchemy.orm import Session
+ 
+ from api.core import bitacora
++from api.core.errores import ErrorDeDominio
+ from api.core.security import require_role, rol_de_usuario, usuario_de_websocket
+ from api.deps import get_db
+-from api.schemas.telecontrol import OperarValvulaRequest, RechazoRequest
++from api.schemas.telecontrol import AprobarComandoRequest, OperarValvulaRequest, RechazoRequest
+ from api.services import telecontrol as svc
+ 
+ logger = logging.getLogger(__name__)
+@@ -127,9 +128,10 @@
+     return svc.obtener(db, comando_id)
+ 
+ 
+-@router.post("/comandos/{comando_id}/aprobar", summary="Aprobar y ejecutar comando SCADA", response_model=None)
++@router.post("/comandos/{comando_id}/aprobar", summary="Aprobar y registrar una orden de telecontrol", response_model=None)
+ def aprobar_comando(
+     comando_id: int,
++    body: AprobarComandoRequest,
+     request: Request,
+     db: Session = Depends(get_db),
+     current_user: dict = Depends(require_role(ROLES_TELECONTROL)),
+@@ -141,7 +143,18 @@
+ 
+     **Roles requeridos:** `admin`, `ingeniero`
+     """
+-    orden = svc.aprobar(db, comando_id, current_user)
++    try:
++        orden = svc.aprobar(db, comando_id, current_user, body.password)
++    except ErrorDeDominio as e:
++        db.rollback()
++        bitacora.registrar(
++            bitacora.TELECONTROL_APROBADO,
++            request=request,
++            usuario=current_user,
++            exito=False,
++            detalle={"comando_id": comando_id, "estado_http": e.status, "motivo": e.detalle},
++        )
++        raise
+     bitacora.registrar(
+         bitacora.TELECONTROL_APROBADO,
+         request=request,
+@@ -152,7 +165,7 @@
+             "estado_solicitado": orden["estado_solicitado"],
+         },
+     )
+-    return {"mensaje": "Comando aprobado y ejecutado", **orden, "estado": "ejecutado"}
++    return {"mensaje": "Orden registrada", **orden, "estado": "orden_registrada"}
+ 
+ 
+ @router.post("/comandos/{comando_id}/rechazar", summary="Rechazar comando SCADA", response_model=None)
+diff -ruN -x __pycache__ aquality/src/api/schemas/calibracion.py spikes/e0/repo/src/api/schemas/calibracion.py
+--- aquality/src/api/schemas/calibracion.py	2026-12-12 22:03:55.685517493 +0000
++++ spikes/e0/repo/src/api/schemas/calibracion.py	2026-12-12 22:29:00.294416969 +0000
+@@ -48,3 +48,4 @@
+             "Si llega, debe ser exactamente la de `frase_confirmacion` del detalle."
+         ),
+     )
++    password: str = Field(..., min_length=1, max_length=200, description="E0.1: contraseña de quien aprueba (reautenticación).")
+diff -ruN -x __pycache__ aquality/src/api/schemas/telecontrol.py spikes/e0/repo/src/api/schemas/telecontrol.py
+--- aquality/src/api/schemas/telecontrol.py	2026-12-12 22:03:55.685517493 +0000
++++ spikes/e0/repo/src/api/schemas/telecontrol.py	2026-12-12 22:28:52.677117892 +0000
+@@ -38,10 +38,17 @@
+     motivo_rechazo: str | None = None
+     creado_en: str
+     simulado_en: str | None = None
+-    ejecutado_en: str | None = None
++    registrada_en: str | None = None
++    aprobado_por: int | None = None
+ 
+ 
+ class RechazoRequest(BaseModel):
+     """Rechazo manual de una orden, con su motivo."""
+ 
+     motivo: str = Field(..., min_length=5, max_length=500)
++
++
++class AprobarComandoRequest(BaseModel):
++    """Aprobación de una orden: exige volver a escribir la contraseña (E0.1)."""
++
++    password: str = Field(..., min_length=1, max_length=200)
+diff -ruN -x __pycache__ aquality/src/api/services/calibracion.py spikes/e0/repo/src/api/services/calibracion.py
+--- aquality/src/api/services/calibracion.py	2026-12-12 22:03:55.685973198 +0000
++++ spikes/e0/repo/src/api/services/calibracion.py	2026-12-12 22:29:00.295128111 +0000
+@@ -457,6 +457,7 @@
+     usuario: dict[str, Any],
+     confirmar_sin_validacion: bool,
+     confirmacion_texto: str | None,
++    password: str,
+ ) -> dict[str, Any]:
+     """Promueve el candidato a modelo activo y encola la re-simulación interactiva.
+ 
+@@ -464,8 +465,10 @@
+     código. Si el broker no responde, la aprobación ya quedó registrada y
+     ``simulacion_task_id`` es None.
+     """
++    from api.services.firma import reautenticar
+     from api.tasks.calibration import AprobacionError, aprobar_calibracion
+ 
++    reautenticar(db, usuario["id"], password, accion="la aprobación de la calibración")
+     try:
+         resultado: dict[str, Any] = aprobar_calibracion(
+             db,
+diff -ruN -x __pycache__ aquality/src/api/services/firma.py spikes/e0/repo/src/api/services/firma.py
+--- aquality/src/api/services/firma.py	2026-12-12 22:03:55.685973198 +0000
++++ spikes/e0/repo/src/api/services/firma.py	2026-12-12 22:28:52.675220978 +0000
+@@ -287,7 +287,7 @@
+     return f"aq:firma:fallos:{usuario_id}"
+ 
+ 
+-def reautenticar(db: Session, usuario_id: int, password: str) -> None:
++def reautenticar(db: Session, usuario_id: int, password: str, *, accion: str = "la firma") -> None:
+     """Vuelve a comprobar la contraseña del firmante; 403 si no coincide y 429 tras 5 fallos en 15 min.
+ 
+     403 y no 401: la sesión sigue válida; un 401 haría que el cliente la diera por vencida.
+@@ -297,13 +297,13 @@
+     cli = cliente_redis()
+     clave = _clave_fallos(usuario_id)
+     if int(cli.get(clave) or 0) >= MAX_FALLOS_REAUTENTICACION:
+-        raise ErrorDeDominio(429, "Demasiados intentos de firma con contraseña incorrecta: espere 15 minutos")
++        raise ErrorDeDominio(429, "Demasiados intentos con contraseña incorrecta: espere 15 minutos")
+     h = db.execute(text("SELECT hashed_password FROM usuarios WHERE id = :u"), {"u": usuario_id}).scalar()
+     if not h or not verify_password(password, h):
+         n = cli.incr(clave)
+         if n == 1:
+             cli.expire(clave, VENTANA_FALLOS_S)
+-        raise ErrorDeDominio(403, "Contraseña incorrecta: no se registró la firma")
++        raise ErrorDeDominio(403, f"Contraseña incorrecta: no se registró {accion}")
+     cli.delete(clave)
+ 
+ 
+diff -ruN -x __pycache__ aquality/src/api/services/telecontrol.py spikes/e0/repo/src/api/services/telecontrol.py
+--- aquality/src/api/services/telecontrol.py	2026-12-12 22:03:55.687628874 +0000
++++ spikes/e0/repo/src/api/services/telecontrol.py	2026-12-12 22:28:52.676783824 +0000
+@@ -22,13 +22,13 @@
+ 
+ logger = logging.getLogger(__name__)
+ 
+-ESTADOS_FINALES = ("ejecutado", "rechazado", "rollback")
++ESTADOS_FINALES = ("orden_registrada", "rechazado", "rollback")
+ 
+ _COLUMNAS = """
+     c.id, c.valvula_id, c.estado_solicitado, c.estado,
+     c.riesgo_alto, c.nodos_afectados, c.delta_max_negativo,
+     c.simulacion_previa, c.motivo_rechazo,
+-    c.creado_en, c.simulado_en, c.ejecutado_en
++    c.creado_en, c.simulado_en, c.registrada_en, c.aprobado_por
+ """
+ 
+ 
+@@ -62,7 +62,8 @@
+         "motivo_rechazo": r[8],
+         "creado_en": _iso(r[9]),
+         "simulado_en": _iso(r[10]),
+-        "ejecutado_en": _iso(r[11]),
++        "registrada_en": _iso(r[11]),
++        "aprobado_por": r[12],
+     }
+ 
+ 
+@@ -150,10 +151,15 @@
+     return _comando(fila)
+ 
+ 
+-def aprobar(db: Session, comando_id: int, usuario: dict[str, Any]) -> dict[str, Any]:
+-    """Aprueba una orden en ``simulacion_exitosa`` y la registra como ``ejecutado``."""
++def aprobar(db: Session, comando_id: int, usuario: dict[str, Any], password: str) -> dict[str, Any]:
++    """Aprueba una orden en ``simulacion_exitosa`` tras reautenticar y la deja en ``orden_registrada``.
++
++    No hay actuador: la plataforma registra la orden; nunca la da por ejecutada (E0.4).
++    """
++    from api.services.firma import reautenticar
++
+     cmd = db.execute(
+-        text("SELECT id, estado, valvula_id, estado_solicitado FROM comandos_scada WHERE id = :id"),
++        text("SELECT id, estado, valvula_id, estado_solicitado FROM comandos_scada WHERE id = :id FOR UPDATE"),
+         {"id": comando_id},
+     ).fetchone()
+     if not cmd:
+@@ -164,13 +170,17 @@
+             f"Comando en estado '{cmd[1]}', solo se puede aprobar desde 'simulacion_exitosa'",
+             error_code="SCADA_INVALID_STATE",
+         )
++    reautenticar(db, usuario["id"], password, accion="la aprobación de la orden")
+     db.execute(
+-        text("UPDATE comandos_scada SET estado = 'ejecutado', ejecutado_en = NOW() WHERE id = :id"),
+-        {"id": comando_id},
++        text(
++            "UPDATE comandos_scada SET estado = 'orden_registrada', registrada_en = NOW(), aprobado_por = :u "
++            "WHERE id = :id"
++        ),
++        {"id": comando_id, "u": usuario["id"]},
+     )
+     db.commit()
+     logger.info(
+-        "SCADA: Comando %d aprobado y ejecutado: %s → %s por %s", comando_id, cmd[2], cmd[3], usuario.get("username")
++        "SCADA: orden %d aprobada y registrada: %s → %s por %s", comando_id, cmd[2], cmd[3], usuario.get("username")
+     )
+     return {"comando_id": comando_id, "valvula_id": cmd[2], "estado_solicitado": cmd[3]}
+ 
+@@ -224,10 +234,10 @@
+             )
+         ultimo = db.execute(
+             text("""
+-                SELECT valvula_id, estado_solicitado, ejecutado_en
++                SELECT valvula_id, estado_solicitado, registrada_en
+                 FROM comandos_scada
+-                WHERE red_id = :mun AND estado = 'ejecutado'
+-                ORDER BY ejecutado_en DESC LIMIT 1
++                WHERE red_id = :mun AND estado = 'orden_registrada'
++                ORDER BY registrada_en DESC LIMIT 1
+             """),
+             {"mun": red_id},
+         ).fetchone()
+@@ -237,7 +247,7 @@
+             "timestamp": datetime.now().isoformat(),
+             "comandos_pendientes": pendientes,
+             "alertas_activas": alertas,
+-            "ultimo_comando": {"valvula_id": ultimo[0], "estado": ultimo[1], "ejecutado_en": _iso(ultimo[2])}
++            "ultimo_comando": {"valvula_id": ultimo[0], "estado": ultimo[1], "registrada_en": _iso(ultimo[2])}
+             if ultimo
+             else None,
+         }

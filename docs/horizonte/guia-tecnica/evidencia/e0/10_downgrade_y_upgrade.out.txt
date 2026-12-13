@@ -1,0 +1,29 @@
+# Fecha: 2026-12-12 · Comando: alembic downgrade 0020_presion_baja_alarma && verificación && alembic upgrade head · Alembic 1.20.1, PostgreSQL 18
+22:27:53 [alembic] Context impl PostgresqlImpl.
+22:27:53 [alembic] Will assume transactional DDL.
+22:27:53 [alembic] Running downgrade 0025_vistas_bi -> 0024_cuentas_servicio, E0.8 (R-EST-04.03, R-EST-02.16): vistas de BI y rol ``grafana_bi`` en la cadena de Alembic.
+22:27:53 [alembic] Running downgrade 0024_cuentas_servicio -> 0023_orden_registrada, E0.6 (R-EST-03.06): cuentas de servicio por organización, sin sesión humana.
+22:27:53 [alembic] Running downgrade 0023_orden_registrada -> 0022_bitacora_encadenada, E0.4 (R-EST-03.02, R-CON-08): el telecontrol registra órdenes; nunca dice "ejecutado".
+22:27:53 [alembic] Running downgrade 0022_bitacora_encadenada -> 0021_bitacora_inmutable, E0.2 (opcional, preparación de REG): ``bitacora_accesos`` encadenada por hash SHA-256.
+22:27:53 [alembic] Running downgrade 0021_bitacora_inmutable -> 0020_presion_baja_alarma, E0.2 (R-EST-03.03): ``bitacora_accesos`` inmutable, mismo patrón que ``documentos_firmados``.
+22:27:54 [alembic] Context impl PostgresqlImpl.
+22:27:54 [alembic] Will assume transactional DDL.
+0020_presion_baja_alarma
+permisos aquality_rls bitacora: DELETE,INSERT,SELECT,UPDATE
+permisos aquality_rls organizaciones: SELECT
+tablas nuevas que quedan: 0
+disparadores de bitacora: 1
+estados comandos: CHECK (((estado)::text = ANY ((ARRAY['pendiente_simulacion'::character varying, 'simulacion_exitosa'::character varying, 'simulacion_fallida'::character varying, 'pendiente_aprobacion'::character varying, 'aprobado'::character varying, 'ejecutado'::character varying, 'rechazado'::character varying, 'rollback'::character varying])::text[])))
+columna ejecutado_en: 1
+22:27:54 [alembic] Context impl PostgresqlImpl.
+22:27:54 [alembic] Will assume transactional DDL.
+22:27:54 [alembic] Running upgrade 0020_presion_baja_alarma -> 0021_bitacora_inmutable, E0.2 (R-EST-03.03): ``bitacora_accesos`` inmutable, mismo patrón que ``documentos_firmados``.
+22:27:54 [alembic] Running upgrade 0021_bitacora_inmutable -> 0022_bitacora_encadenada, E0.2 (opcional, preparación de REG): ``bitacora_accesos`` encadenada por hash SHA-256.
+22:27:54 [alembic] Running upgrade 0022_bitacora_encadenada -> 0023_orden_registrada, E0.4 (R-EST-03.02, R-CON-08): el telecontrol registra órdenes; nunca dice "ejecutado".
+22:27:54 [alembic] Running upgrade 0023_orden_registrada -> 0024_cuentas_servicio, E0.6 (R-EST-03.06): cuentas de servicio por organización, sin sesión humana.
+22:27:54 [alembic] Running upgrade 0024_cuentas_servicio -> 0025_vistas_bi, E0.8 (R-EST-04.03, R-EST-02.16): vistas de BI y rol ``grafana_bi`` en la cadena de Alembic.
+22:27:55 [alembic] Context impl PostgresqlImpl.
+22:27:55 [alembic] Will assume transactional DDL.
+0025_vistas_bi (head)
+cadena tras re-upgrade, problemas: 0
+filas bitacora: 5, posiciones: 1-5

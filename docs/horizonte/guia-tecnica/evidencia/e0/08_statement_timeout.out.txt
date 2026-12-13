@@ -1,0 +1,7 @@
+# Fecha: 2026-12-12 · Comando: python ../scripts/08_statement_timeout.py · Python 3.14.6, SQLAlchemy 2.1.9, psycopg 3.3.9, PostgreSQL 18
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /home/claude/spikes/e0/.venv, got /home/claude/spikes/e0/repo/../.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/claude/spikes/e0/.venv, got /home/claude/spikes/e0/repo/../.venv
+modo sistema (dueño): rol=aquality_app timeout=1500ms -> QueryCanceled tras 1.50s: canceling statement due to statement timeout
+modo organización (aquality_rls): rol=aquality_rls timeout=1500ms -> QueryCanceled tras 1.50s: canceling statement due to statement timeout
+SET LOCAL statement_timeout=0 (tarea larga): rol=aquality_app timeout=0 -> terminó en 2.00s
+sin options, con ALTER ROLE aquality_rls SET 1s, en modo organización: rol=aquality_rls timeout=0 -> terminó en 1.50s

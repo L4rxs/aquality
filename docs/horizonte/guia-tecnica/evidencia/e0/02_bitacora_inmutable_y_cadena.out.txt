@@ -1,0 +1,113 @@
+# Fecha: 2026-12-12 · Comando: docker exec -i spk-e0-pg psql -U aquality_app -d aquality -X -e < sql/02_bitacora.sql · PostgreSQL 18 + PostGIS 3.6, base en 0025_vistas_bi
+== permisos de aquality_rls sobre bitacora_accesos (esperado: ar)
+SELECT grantee, string_agg(privilege_type, ',' ORDER BY privilege_type) FROM information_schema.role_table_grants
+ WHERE table_name = 'bitacora_accesos' AND grantee = 'aquality_rls' GROUP BY grantee;
+   grantee    |  string_agg   
+--------------+---------------
+ aquality_rls | INSERT,SELECT
+(1 row)
+
+== el init vuelve a llamar aq_otorgar_rls(): los permisos no vuelven
+SELECT aq_otorgar_rls();
+ aq_otorgar_rls 
+----------------
+ 
+(1 row)
+
+SELECT grantee, string_agg(privilege_type, ',' ORDER BY privilege_type) FROM information_schema.role_table_grants
+ WHERE table_name = 'bitacora_accesos' AND grantee = 'aquality_rls' GROUP BY grantee;
+   grantee    |  string_agg   
+--------------+---------------
+ aquality_rls | INSERT,SELECT
+(1 row)
+
+== como aquality_rls (organización 1): INSERT funciona; UPDATE y DELETE fallan por permiso
+BEGIN;
+BEGIN
+SELECT set_config('role', 'aquality_rls', true), set_config('app.organizacion_id', '1', true);
+  set_config  | set_config 
+--------------+------------
+ aquality_rls | 1
+(1 row)
+
+INSERT INTO bitacora_accesos (username, accion, detalle) VALUES ('spike_rls', 'spike_e0', '{"n": 1}') RETURNING id, organizacion_id, cadena_pos, left(hash_anterior, 12) AS ant, left(hash_fila, 12) AS fila;
+ id | organizacion_id | cadena_pos |     ant      |     fila     
+----+-----------------+------------+--------------+--------------
+  4 |               1 |          4 | 6739c2409aec | 1774622318d4
+(1 row)
+
+INSERT 0 1
+COMMIT;
+COMMIT
+BEGIN;
+BEGIN
+SELECT set_config('role', 'aquality_rls', true), set_config('app.organizacion_id', '1', true);
+  set_config  | set_config 
+--------------+------------
+ aquality_rls | 1
+(1 row)
+
+UPDATE bitacora_accesos SET accion = 'alterada' WHERE username = 'spike_rls';
+ERROR:  permission denied for table bitacora_accesos
+ROLLBACK;
+ROLLBACK
+BEGIN;
+BEGIN
+SELECT set_config('role', 'aquality_rls', true), set_config('app.organizacion_id', '1', true);
+  set_config  | set_config 
+--------------+------------
+ aquality_rls | 1
+(1 row)
+
+DELETE FROM bitacora_accesos WHERE username = 'spike_rls';
+ERROR:  permission denied for table bitacora_accesos
+ROLLBACK;
+ROLLBACK
+== como dueño del esquema (modo sistema): el disparador rechaza UPDATE, DELETE y TRUNCATE
+UPDATE bitacora_accesos SET accion = 'alterada' WHERE username = 'spike_rls';
+ERROR:  bitacora_inmutable: el registro 4 de la bitácora no se modifica ni se borra
+DELETE FROM bitacora_accesos WHERE username = 'spike_rls';
+ERROR:  bitacora_inmutable: el registro 4 de la bitácora no se modifica ni se borra
+TRUNCATE bitacora_accesos;
+ERROR:  bitacora_inmutable: la bitácora de accesos no se vacía
+== ON DELETE SET NULL de usuarios sigue funcionando (única excepción)
+INSERT INTO usuarios (username, email, hashed_password, nombre_completo, rol_id, activo, organizacion_id)
+VALUES ('spike_borrable', 'spike_borrable@prueba.local', 'x', 'Spike E0', 4, true, 1) RETURNING id AS uid 
+INSERT 0 1
+INSERT INTO bitacora_accesos (usuario_id, username, accion) VALUES (10, 'spike_borrable', 'spike_e0_fk');
+INSERT 0 1
+DELETE FROM usuarios WHERE id = 10;
+DELETE 1
+SELECT usuario_id, username, accion FROM bitacora_accesos WHERE username = 'spike_borrable';
+ usuario_id |    username    |   accion    
+------------+----------------+-------------
+            | spike_borrable | spike_e0_fk
+(1 row)
+
+== cadena íntegra (esperado: 0 filas)
+SELECT count(*) AS filas, max(cadena_pos) AS ultima_pos FROM bitacora_accesos;
+ filas | ultima_pos 
+-------+------------
+     5 |          5
+(1 row)
+
+SELECT * FROM aq_verificar_bitacora();
+ cadena_pos | id | problema 
+------------+----+----------
+(0 rows)
+
+== alteración con el disparador suspendido (dueño): la verificación la detecta
+BEGIN;
+BEGIN
+ALTER TABLE bitacora_accesos DISABLE TRIGGER tr_bitacora_accesos_inmutable;
+ALTER TABLE
+UPDATE bitacora_accesos SET detalle = '{"n": 2}' WHERE username = 'spike_rls';
+UPDATE 1
+SELECT * FROM aq_verificar_bitacora();
+ cadena_pos | id |   problema    
+------------+----+---------------
+          4 |  4 | hash alterado
+(1 row)
+
+ROLLBACK;
+ROLLBACK

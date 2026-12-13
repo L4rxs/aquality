@@ -1,0 +1,37 @@
+# Fecha: 2026-12-12 · Comando: docker exec -i spk-e0-pg psql -U aquality_app -d aquality -X < sql/14_teselas_tiempo.sql · red 1 (cerete, 19 nudos, del repo) · PostgreSQL 18 + PostGIS 3.6, contenedor de 1 GB
+Timing is on.
+Time: 28.762 ms
+ bytes_nodos_dueno 
+-------------------
+               654
+(1 row)
+
+Time: 16.404 ms
+ bytes_tuberias_dueno 
+----------------------
+                 1722
+(1 row)
+
+Time: 2.238 ms
+BEGIN
+Time: 0.102 ms
+  set_config  | set_config 
+--------------+------------
+ aquality_rls | 1
+(1 row)
+
+Time: 0.199 ms
+ bytes_nodos_rls 
+-----------------
+             654
+(1 row)
+
+Time: 1.724 ms
+ bytes_tuberias_rls 
+--------------------
+               1722
+(1 row)
+
+Time: 1.011 ms
+ROLLBACK
+Time: 0.089 ms

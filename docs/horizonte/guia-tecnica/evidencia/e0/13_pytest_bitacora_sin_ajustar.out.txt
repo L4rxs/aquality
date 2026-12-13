@@ -1,0 +1,9 @@
+# Fecha: 2026-12-12 · Comando: python -m pytest tests/test_f07_respaldos.py tests/test_semana1_seguridad.py tests/test_f27b_usuarios.py -q -rfE (sin ajustar: mide el efecto de la bitácora inmutable)
+      1             assert fila[0] == "FAILED"
+      1 2 failed, 54 passed, 5 warnings in 18.86s
+      1 E           psycopg.errors.CheckViolation: bitacora_inmutable: el registro 201 de la bitácora no se modifica ni se borra
+      1 E           psycopg.errors.CheckViolation: bitacora_inmutable: el registro 202 de la bitácora no se modifica ni se borra
+      1 E           sqlalchemy.exc.IntegrityError: (psycopg.errors.CheckViolation) bitacora_inmutable: el registro 201 de la bitácora no se modifica ni se borra
+      1 E           sqlalchemy.exc.IntegrityError: (psycopg.errors.CheckViolation) bitacora_inmutable: el registro 202 de la bitácora no se modifica ni se borra
+      1 FAILED tests/test_f07_respaldos.py::TestPostRestauracion::test_cierra_las_tareas_abiertas_con_motivo_y_no_toca_ajenas
+      1 FAILED tests/test_f07_respaldos.py::TestRestauradoDesde::test_post_restauracion_registra_restaurado_desde

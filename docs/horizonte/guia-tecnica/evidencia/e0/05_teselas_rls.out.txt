@@ -1,0 +1,62 @@
+# Fecha: 2026-12-12 · Comando: docker exec -i spk-e0-pg psql -U aquality_app -d aquality -X -e < sql/05_teselas.sql · PostgreSQL 18 + PostGIS 3.6, base en 0025
+INSERT INTO organizaciones (codigo, nombre) VALUES ('spike_b', 'Organización B (spike)') RETURNING id AS org_b 
+INSERT 0 1
+INSERT INTO redes (codigo, nombre, organizacion_id) VALUES ('spike_red_b', 'Red B', 5) RETURNING id AS red_b 
+INSERT 0 1
+INSERT INTO nodos (id, red_id, tipo, geom) VALUES ('B-T1', 17, 'tank', ST_SetSRID(ST_MakePoint(-75.8800, 8.7500), 4326));
+INSERT 0 1
+SELECT floor((-75.88 + 180) / 360 * 2^14)::int AS tx,
+       floor((1 - ln(tan(radians(8.75)) + 1 / cos(radians(8.75))) / pi()) / 2 * 2^14)::int AS ty 
+== como dueño (rol de conexión de Martin hoy), usuario de la org 1 pide ?org=B
+SELECT current_user, 5 AS org_b, length(mvt_red_nodos(14, 4738, 7792, json_build_object('org', 5))) AS bytes_tesela;
+ current_user | org_b | bytes_tesela 
+--------------+-------+--------------
+ aquality_app |     5 |          104
+(1 row)
+
+== como aquality_rls con app.organizacion_id = 1 (la API con la RLS de la petición)
+BEGIN;
+BEGIN
+SELECT set_config('role', 'aquality_rls', true), set_config('app.organizacion_id', '1', true);
+  set_config  | set_config 
+--------------+------------
+ aquality_rls | 1
+(1 row)
+
+SELECT current_user, length(mvt_red_nodos(14, 4738, 7792, json_build_object('org', 5))) AS bytes_tesela_forjada;
+ current_user | bytes_tesela_forjada 
+--------------+----------------------
+ aquality_rls |                    0
+(1 row)
+
+SELECT length(mvt_red_nodos(14, 4738, 7792, json_build_object('red', 17))) AS bytes_tesela_forjada_por_red;
+ bytes_tesela_forjada_por_red 
+------------------------------
+                            0
+(1 row)
+
+ROLLBACK;
+ROLLBACK
+== control: como aquality_rls con la org B, la tesela sí trae el nodo
+BEGIN;
+BEGIN
+SELECT set_config('role', 'aquality_rls', true), set_config('app.organizacion_id', '5', true);
+  set_config  | set_config 
+--------------+------------
+ aquality_rls | 5
+(1 row)
+
+SELECT length(mvt_red_nodos(14, 4738, 7792, json_build_object('org', 5))) AS bytes_tesela_propia;
+ bytes_tesela_propia 
+---------------------
+                 104
+(1 row)
+
+ROLLBACK;
+ROLLBACK
+DELETE FROM nodos WHERE red_id = 17;
+DELETE 1
+DELETE FROM redes WHERE id = 17;
+DELETE 1
+DELETE FROM organizaciones WHERE id = 5;
+DELETE 1
