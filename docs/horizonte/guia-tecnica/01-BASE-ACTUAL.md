@@ -10,7 +10,7 @@
 
 **Para qué sirve.** Describe cómo está hecho hoy el código, para que quien programe las etapas E0 a E6 copie sus patrones y no invente otros. No propone diseño nuevo. Cuando el código y una skill genérica de `.agents/skills` no coinciden, manda el código (ver G-BAS-14).
 
-**Cómo leer las citas.** `[AQUALITY] ruta:línea` es una línea del repositorio en `f9e802d`, comprobada con `grep`/`sed`. `[EJECUTADO](evidencia/base/…)` es una salida guardada. Las rutas son relativas a la raíz del repositorio (`/home/claude/aquality`).
+**Cómo leer las citas.** `[AQUALITY] ruta:línea` es una línea del repositorio en `f9e802d`, comprobada con `grep`/`sed`. `[EJECUTADO](evidencia/base/…)` es una salida guardada. Las rutas son relativas a la raíz del repositorio (una copia local del repositorio).
 
 **Roadmap que cubre:** describe el estado que el roadmap llama `R-EST-02`, `R-EST-03` y `R-EST-05`, y da la base de código de `R-ETA-00` (E0) y `R-ARQ-02` (componentes HER/MCP/ORQ).
 

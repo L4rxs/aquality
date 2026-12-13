@@ -10,7 +10,7 @@ convenciones:
   node_24: no_verificado = no se ejecutó con Node 24 (la sesión tiene Node 22.23.5); ver engines en notas
   peso_instalado_mb: du -sm de site-packages de un venv con solo ese paquete (o grupo indicado en notas)
   dependencias_transitivas: paquetes instalados en ese venv menos el propio (uv pip list)
-  evidencia: ruta relativa desde /home/claude/guia/
+  evidencia: ruta relativa desde docs/horizonte/guia-tecnica/
 componentes:
 - nombre: fastapi
   tipo: pypi
@@ -2495,3 +2495,39 @@ componentes:
   componente: MOD
   fijado_en: (nuevo) ver reglas de fijación G-VER-15
   notas: '[DOC]; digest no registrado'
+- nombre: holidays
+  tipo: pypi
+  version: '0.109'
+  licencia_spdx: MIT
+  licencia_fuente_url: https://pypi.org/pypi/holidays/0.109/json
+  apta_propietario: si
+  condiciones: 'No usar 0.110: choca con celery 5.7.0 por python-dateutil (H-ANA-01)'
+  fecha_publicacion: '2026-11-17'
+  python_314: si
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://pypi.org/project/holidays/0.109/
+  evidencia: evidencia/ana/08_lock_api_analitica.out.txt
+  estado: nueva
+  componente: ANA
+  fijado_en: requirements-sim.txt (rango) y requirements-api.lock
+  notas: 'Añadida al integrar E1 (G-VER-18)'
+- nombre: actionlint
+  tipo: binario
+  version: 1.7.12
+  licencia_spdx: MIT
+  licencia_fuente_url: https://github.com/rhysd/actionlint/blob/v1.7.12/LICENSE.txt
+  apta_propietario: si
+  condiciones: 'Solo herramienta de CI y local; no va en las imágenes'
+  fecha_publicacion: null
+  python_314: no_aplica
+  node_24: no_aplica
+  peso_instalado_mb: null
+  dependencias_transitivas: null
+  fuente_url: https://github.com/rhysd/actionlint/releases/tag/v1.7.12
+  evidencia: evidencia/des-ci/08_actionlint.out.txt
+  estado: nueva
+  componente: CI
+  fijado_en: Makefile (objetivo flujos, G-CI-06)
+  notas: 'Añadida al integrar E6 (G-VER-18)'

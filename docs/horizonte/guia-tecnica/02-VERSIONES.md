@@ -467,6 +467,19 @@ Cumple `R-PRI-01` (por extensión: lo determinista no lo decide un modelo), `R-P
 
 ---
 
+## G-VER-18 Versiones añadidas al integrar las etapas
+
+Estas versiones aparecieron al escribir las etapas (03 a 09) y el transversal (10), después de cerrar `G-VER-03`. Siguen las reglas de `G-VER-15` y `G-VER-16`.
+
+| Componente | Versión | Licencia | Apta | Dónde se usa | Evidencia |
+|---|---|---|---|---|---|
+| `holidays` (PyPI) | `0.109` | MIT (`license_expression` de PyPI; publicada 2026-11-17) | Sí | ANA, festivos de Colombia como variable exógena. **No usar 0.110**: choca con Celery 5.7.0 por `python-dateutil` (`H-ANA-01`) | [EJECUTADO](evidencia/ana/08_lock_api_analitica.out.txt); [DOC: https://pypi.org/pypi/holidays/0.109/json , consultado 2026-12-13] |
+| `actionlint` | `1.7.12` | MIT | Sí | CI: validar los flujos de GitHub Actions (`make flujos`, `G-CI-06`) | [EJECUTADO](evidencia/des-ci/08_actionlint.out.txt) |
+| Acciones de GitHub fijadas por SHA (paso 1 y paso 2 node24) | ver `G-CI-04` | `[NO VERIFICADO]` (`gh api` dio 403) | — | CI | [EJECUTADO](evidencia/des-ci/04_versiones_acciones.out.txt) |
+| `requirements-eval.lock` (inspect-ai `0.3.297`, cliente compatible con OpenAI `3.68.0`) | lock propio, 85 paquetes | MIT (inspect-ai); ver `G-VER-09` | Sí | Banco EVA, solo en CI y en local, nunca en las imágenes | [EJECUTADO](evidencia/des-ci/18_lock_eval.out.txt) |
+
+**Precisión sobre `asyncua`.** `G-VER-11` lo ubica del lado del operador. `G-ING-07` (parte 5 de `10-TRANSVERSAL.md`) diseña el conector como una imagen que entrega Aquality: en ese caso Aquality **distribuye** asyncua (LGPL-3.0-or-later) y debe ir en `THIRD_PARTY_NOTICES.md`, sin modificarlo (`G-HAL-01`).
+
 ## Hallazgos para 11-HALLAZGOS
 
 **Contradicciones o correcciones al roadmap (con fuente):**
