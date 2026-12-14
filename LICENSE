@@ -1,16 +1,28 @@
+===============================================================================
 LICENCIA DE SOFTWARE PROPIETARIO — AQUALITY
 Todos los derechos reservados.
+===============================================================================
 
 Copyright (c) 2026 Aquality S.A.S. (en constitución)
 Razón social definitiva: [COMPLETAR AL CONSTITUIR]
-NIT: [COMPLETAR AL CONSTITUIR]
+NIT:                     [COMPLETAR AL CONSTITUIR]
+Jurisdicción aplicable:  República de Colombia
+
+RESUMEN INFORMATIVO (NO SUSTITUYE EL TEXTO LEGAL):
+Este repositorio contiene software propietario y confidencial. Sin un contrato
+de licencia escrito y firmado con el Titular, no está permitido copiar,
+modificar, redistribuir, desplegar ni ofrecer este software como servicio.
+Los componentes de terceros conservan sus propias licencias en
+THIRD_PARTY_NOTICES.md.
+
+-------------------------------------------------------------------------------
 
 1. TITULARIDAD
 
-1.1. Aquality (en adelante, "el Software") comprende el código fuente y objeto, la
-     base de datos y sus migraciones, los modelos y reglas de cálculo, las
-     interfaces, los diseños, la documentación técnica y de usuario, los scripts
-     de despliegue y cualquier obra derivada de ellos contenida en este
+1.1. Aquality (en adelante, "el Software") comprende el código fuente y objeto,
+     la base de datos y sus migraciones, los modelos y reglas de cálculo, las
+     interfaces, los diseños, la documentación técnica y de usuario, los
+     scripts de despliegue y cualquier obra derivada de ellos contenida en este
      repositorio.
 
 1.2. El Software es una obra protegida por el derecho de autor como programa de
@@ -41,7 +53,7 @@ NIT: [COMPLETAR AL CONSTITUIR]
      b) modificar, adaptar, traducir o crear obras derivadas del Software;
      c) distribuir, publicar, vender, arrendar, prestar, sublicenciar, ceder o
         poner a disposición de terceros el Software, incluso como servicio
-        alojado;
+        alojado (SaaS);
      d) descompilar, desensamblar, hacer ingeniería inversa o intentar obtener
         el código fuente o los algoritmos del Software, salvo en los casos que
         la ley permita de forma expresa e irrenunciable;
@@ -77,10 +89,10 @@ NIT: [COMPLETAR AL CONSTITUIR]
      licencias, listadas en THIRD_PARTY_NOTICES.md. Esta licencia no modifica
      esas licencias ni reclama derechos sobre dichos componentes.
 
-6. EXCLUSIÓN DE GARANTÍAS
+6. EXCLUSIÓN DE GARANTÍAS Y ALCANCE TÉCNICO
 
-6.1. En la medida en que lo permita la ley aplicable, y salvo lo que se pacte en
-     un contrato de licencia, el Software se entrega "tal como está", sin
+6.1. En la medida en que lo permita la ley aplicable, y salvo lo que se pacte
+     en un contrato de licencia, el Software se entrega "tal como está", sin
      garantías de ninguna clase, expresas o implícitas, incluidas las de
      comerciabilidad, idoneidad para un fin determinado y no infracción.
 
@@ -108,3 +120,9 @@ NIT: [COMPLETAR AL CONSTITUIR]
 
 8.2. La infracción de esta licencia puede dar lugar a las acciones civiles y
      penales previstas en la legislación colombiana sobre derecho de autor.
+
+9. LICENCIAMIENTO Y CONSULTAS
+
+9.1. Para solicitudes de licenciamiento comercial, acuerdos de evaluación o
+     consultas sobre autorizaciones de uso, comuníquese directamente con el
+     Titular a través de los canales oficiales de Aquality.
