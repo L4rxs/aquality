@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aquality · Propuestas 4 y 5 del lanzador (Sala de Control)</title>
+<script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+<style>
+  /* Tokens de src/styles/globals.css (sistema "Sala de Control", DESIGN.md). Solo dentro del maquetado. */
+  .aq{--surface-base:#141618;--surface-card:#1B1E21;--surface-raised:#23272B;--line:#32373D;--line-strong:#4A5159;
+      --fg:#E8EAEC;--fg-muted:#A8AFB7;--fg-subtle:#868E97;--steel:#8FB8DE;
+      --status-warning:#F2B233;--status-alarm:#FF4D4D;--brand-rest:#B4BAC1;--brand-a:#3B8FE8;--brand-drop:#8EE3FF;
+      --modulo-activo-bg:rgb(59 143 232 / .22);--modulo-activo-fg:var(--fg);--modulo-activo-borde:var(--brand-a);
+      background:var(--surface-base);color:var(--fg);
+      font-family:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",-apple-system,"Segoe UI",system-ui,sans-serif;font-size:15px}
+  .aq.light{--surface-base:#E6E8EA;--surface-card:#F2F3F4;--surface-raised:#FFFFFF;--line:#C9CDD2;--line-strong:#A3A9B0;
+      --fg:#16181B;--fg-muted:#4A5159;--fg-subtle:#5C646C;--steel:#1E5F99;--status-warning:#8A5A00;--status-alarm:#C81E1E;
+      --brand-rest:#4A5159;--brand-a:#1E6FC4;--brand-drop:#12A4EE;--modulo-activo-bg:var(--brand-a);--modulo-activo-fg:#FFFFFF}
+  .s-base{background:var(--surface-base)} .s-card{background:var(--surface-card)} .s-raised{background:var(--surface-raised)}
+  .t-fg{color:var(--fg)} .t-m{color:var(--fg-muted)} .t-s{color:var(--fg-subtle)}
+  .bd{border-color:var(--line)} .bd-s{border-color:var(--line-strong)}
+  .mono{font-family:"Atkinson Hyperlegible Mono",ui-monospace,Consolas,monospace}
+  .num{font-variant-numeric:tabular-nums}
+  /* Íconos: estructura en el color heredado, el acento lleva el estado */
+  .ico{display:inline-block;flex:none}
+  .ico .a{stroke:var(--acc,var(--fg))} .ico .af{fill:var(--acc,var(--fg));stroke:none} .ico .n{fill:currentColor;stroke:none}
+  .item{color:var(--fg-muted);border:1px solid transparent;border-radius:6px;transition:background-color 100ms,color 100ms}
+  .item .nm{color:var(--fg)}
+  .item:hover{background:var(--surface-raised);color:var(--fg)}
+  .item.on{background:var(--modulo-activo-bg);border-color:var(--modulo-activo-borde);color:var(--modulo-activo-fg);--acc:var(--modulo-activo-fg)}
+  .item.on .nm,.item.on .ds{color:var(--modulo-activo-fg)}
+  .w{--acc:var(--status-warning)} .x{--acc:var(--status-alarm)}
+  .gw{color:var(--status-warning)} .gx{color:var(--status-alarm)}
+  .kbd{font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace;font-size:12px;border:1px solid var(--line-strong);border-radius:4px;padding:0 5px;color:var(--fg-muted)}
+  .tab[aria-selected=true]{background:var(--primary);color:var(--primary-foreground)}
+  .ficha{background:var(--fg);color:var(--surface-base);--acc:var(--surface-base);border-radius:6px}
+  .ficha.on{outline:2px solid var(--brand-a);outline-offset:2px}
+  .rail{transition:width 300ms cubic-bezier(.16,1,.3,1)}
+  input.q{background:var(--surface-base);border:1px solid var(--line);border-radius:6px;color:var(--fg);outline:none}
+  input.q:focus{outline:2px solid var(--steel);outline-offset:1px}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<style>
+  /* Página fuera de la plataforma: tokens de "Sala de Control" (tema oscuro) para el marco del documento */
+  :root{--background:#141618;--foreground:#E8EAEC;--card:#1B1E21;--card-border:#32373D;--border:#32373D;
+        --muted-foreground:#A8AFB7;--primary:#E8EAEC;--primary-foreground:#141618}
+  body{font-family:"Atkinson Hyperlegible Next",-apple-system,"Segoe UI",system-ui,sans-serif;font-size:14px}
+</style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+<div class="max-w-[1200px] mx-auto px-4 py-5 space-y-4">
+
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-semibold">Lanzador de módulos en el sistema Sala de Control</h1>
+      <p class="text-sm text-[var(--muted-foreground)] max-w-3xl">Dos propuestas que respetan las reglas de <code>DESIGN.md</code>: grafito neutro, nada de colores por grupo, el azul solo para el módulo activo, y color únicamente cuando algo es anormal (▲ ámbar, ■ rojo, siempre con forma y texto). Los íconos propios se mantienen; su elemento de acento ahora es el que muestra el estado.</p>
+    </div>
+    <button id="themeBtn" class="text-xs px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)]">Tema: oscuro</button>
+  </header>
+
+  <nav class="overflow-x-auto whitespace-nowrap flex gap-1 p-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-sm" role="tablist">
+    <button class="tab px-3 py-1.5 rounded-md" data-t="0" aria-selected="true">Íconos en Sala de Control</button>
+    <button class="tab px-3 py-1.5 rounded-md" data-t="4" aria-selected="false">4 · Tablero de turno</button>
+    <button class="tab px-3 py-1.5 rounded-md" data-t="5" aria-selected="false">5 · Esquema de la red</button>
+  </nav>
+
+  <section data-p="0" class="space-y-3">
+    <p class="text-sm text-[var(--muted-foreground)] max-w-3xl">Mismo dibujo que ya aprobaste. Cambia cómo se colorean: la estructura va en <i>fg-muted</i> y el acento en <i>fg</i>. Cuando el módulo tiene algo anormal, solo el acento cambia a ámbar o rojo, y siempre va acompañado de ▲ o ■. El módulo activo usa el azul de <i>modulo-activo</i>.</p>
+    <div class="aq rounded-lg p-4" id="sheet"></div>
+  </section>
+
+  <section data-p="4" class="hidden space-y-3">
+    <p class="text-sm text-[var(--muted-foreground)] max-w-3xl"><b class="text-[var(--foreground)]">Tablero de turno.</b> El lanzador ocupa la pantalla y prioriza lo que necesita atención: a la derecha, solo los módulos con novedades (■ primero y luego ▲), con texto explícito y “Sin datos” cuando falta información. A la izquierda, el catálogo completo en lista. Podría reemplazar al Centro de operaciones como página de inicio del turno.</p>
+    <div class="aq rounded-lg overflow-hidden"><div data-chrome></div><div class="overflow-x-auto"><div id="p4" class="min-w-[1000px]"></div></div></div>
+  </section>
+
+  <section data-p="5" class="hidden space-y-3">
+    <p class="text-sm text-[var(--muted-foreground)] max-w-3xl"><b class="text-[var(--foreground)]">Esquema de la red.</b> El lanzador se dibuja con el mismo lenguaje que la cartografía (F24a): una troncal gris, los grupos como uniones y cada módulo como una acometida que termina en una <i>ficha clara neutra con ícono oscuro</i>, igual a los elementos del mapa. Las novedades se marcan como en el mapa: un ■ manda sobre el símbolo. Es la opción más propia de Aquality.</p>
+    <div class="aq rounded-lg overflow-hidden"><div data-chrome></div><div class="overflow-x-auto"><div id="p5" class="min-w-[1100px]"></div></div></div>
+  </section>
+
+  <p class="text-xs text-[var(--muted-foreground)]">Los estados ▲/■ del maquetado son ilustrativos y no traen cifras. En producción salen del backend y, sin dato, se escribe “Sin datos”. La letra es Atkinson Hyperlegible si está instalada en el equipo; si no, se usa la letra del sistema.</p>
+</div>
+
+<script>
+const I = {
+ centro:`<path d="M12 4v4.5M12 15.5V20M5 8l4 2.2M15 13.8l4 2.2M5 16l4-2.2M15 10.2L19 8"/><circle class="n" cx="12" cy="4" r="1.3"/><circle class="n" cx="12" cy="20" r="1.3"/><circle class="n" cx="5" cy="8" r="1.3"/><circle class="n" cx="19" cy="16" r="1.3"/><circle class="n" cx="5" cy="16" r="1.3"/><circle class="n" cx="19" cy="8" r="1.3"/><path class="af" d="M12 8.6s-3 3.2-3 5a3 3 0 0 0 6 0c0-1.8-3-5-3-5z"/>`,
+ mapa:`<rect x="2.8" y="2.8" width="18.4" height="18.4" rx="3" stroke-dasharray="2 2.5" opacity=".45"/><path d="M5.5 17.5L9.5 12.5L15 14.5L18.5 7.5M9.5 12.5L8 6.5M15 14.5l1.5 4"/><circle class="n" cx="5.5" cy="17.5" r="1.3"/><circle class="n" cx="9.5" cy="12.5" r="1.3"/><circle class="n" cx="8" cy="6.5" r="1.3"/><circle class="n" cx="18.5" cy="7.5" r="1.3"/><circle class="a" cx="15" cy="14.5" r="2.2"/>`,
+ telemetria:`<path d="M2.5 20h19M12 20v-5.5"/><circle cx="12" cy="10" r="4.2"/><path d="M12 10l2.3-2"/><circle class="n" cx="12" cy="10" r=".9"/><path class="a" d="M18.2 3.6a6.5 6.5 0 0 1 1.9 4.4M16.6 5.3a4 4 0 0 1 1.1 2.6"/>`,
+ anomalias:`<path d="M2.5 15.5l3-2 3 1.5 2.5-1L13 5l2 12 2-4 4.5 1"/><rect class="a" x="10.6" y="3" width="6.6" height="17.5" rx="1.5" stroke-dasharray="2.2 2"/>`,
+ pronostico:`<path d="M2.5 17l3.5-3.5 3 1.5 3-4.5"/><path d="M12 3.5v17" stroke-dasharray="1.5 2.5" opacity=".55"/><path class="af" d="M12 10.5L21.5 5v11z" opacity=".28"/><path class="a" d="M12 10.5L21.5 9" stroke-dasharray="2 2"/><circle class="n" cx="12" cy="10.5" r="1.4"/>`,
+ escenarios:`<path d="M2.5 12H8"/><path d="M8 12c4 0 3.5-6 7.5-6h4"/><path class="a" d="M8 12c4 0 3.5 6 7.5 6h4"/><circle class="n" cx="8" cy="12" r="1.5"/><circle class="n" cx="20" cy="6" r="1.3"/><circle class="af" cx="20" cy="18" r="1.5"/>`,
+ cierres:`<path d="M2 12h4.5M17.5 12H22M12 12V5.5M9 5.5h6"/><path class="af" d="M6.5 8.2L12 12l-5.5 3.8zM17.5 8.2L12 12l5.5 3.8z"/><path class="a" d="M6.5 8.2L12 12l-5.5 3.8zM17.5 8.2L12 12l5.5 3.8z"/><path d="M4 19.5h16" stroke-dasharray="2 2" opacity=".55"/>`,
+ telecontrol:`<path d="M2 14h4.5M17.5 14H22M12 14V9"/><path d="M6.5 10.5L12 14l-5.5 3.5zM17.5 10.5L12 14l5.5 3.5z"/><rect class="a" x="9" y="4" width="6" height="5" rx="1.2"/><path class="a" d="M17.5 3a3.5 3.5 0 0 1 2 2.5"/>`,
+ visitas:`<path d="M4 19.5c4 0 3-6.5 7.5-6.5 2.4 0 3.4-1.4 4-2.8" stroke-dasharray="2.2 2.2"/><circle class="n" cx="4" cy="19.5" r="1.4"/><circle class="n" cx="11.5" cy="13" r="1.3"/><path class="a" d="M18 2.8a3.6 3.6 0 0 1 3.6 3.6c0 2.6-3.6 5.9-3.6 5.9s-3.6-3.3-3.6-5.9A3.6 3.6 0 0 1 18 2.8z"/><circle class="af" cx="18" cy="6.4" r="1.1"/>`,
+ campo:`<path d="M9 6.5a3 3 0 0 1 6 0M8 6.5h8M9 6.5V18M15 6.5V18M7 18h10v2.5H7zM12 2.5v1"/><rect class="a" x="4.5" y="9.5" width="4.5" height="3.5" rx="1"/><rect class="a" x="15" y="9.5" width="4.5" height="3.5" rx="1"/>`,
+ calibracion:`<path d="M3.5 3.5v17h17" opacity=".6"/><path d="M6 17.5L19.5 6"/><circle class="af" cx="8" cy="14.2" r="1.3"/><circle class="af" cx="10.8" cy="13.4" r="1.3"/><circle class="af" cx="13" cy="10.2" r="1.3"/><circle class="af" cx="16" cy="9.4" r="1.3"/><circle class="af" cx="18.3" cy="6" r="1.3"/>`,
+ auditoria:`<path d="M3.5 6L8.5 3.5M8.5 3.5L10 9M3.5 6l1 7"/><circle class="n" cx="3.5" cy="6" r="1.3"/><circle class="n" cx="8.5" cy="3.5" r="1.3"/><circle class="n" cx="4.5" cy="13" r="1.3"/><circle class="a" cx="14.5" cy="13.5" r="4.8"/><path class="a" d="M18 17l3.5 3.5"/><circle class="n" cx="14.5" cy="13.5" r="1.4"/>`,
+ balance:`<path d="M2.5 12H8" stroke-width="4.5"/><path d="M8 10.8c5 0 5.5-4.3 13.5-4.3" stroke-width="3"/><path class="a" d="M8 13.6c5 0 5.5 4 13.5 4" stroke-width="1.6"/>`,
+ calidad:`<path d="M12 2.8S5 10.3 5 14.6a7 7 0 0 0 14 0C19 10.3 12 2.8 12 2.8z"/><path class="a" d="M10.2 15.6l3.6-2M13.8 13.6v3.9"/><circle class="af" cx="10" cy="15.7" r="1.4"/><circle class="af" cx="13.9" cy="13.4" r="1.2"/><circle class="af" cx="13.9" cy="17.6" r="1"/>`,
+ reportes:`<path d="M5.5 2.8h8.5l4.5 4.5V12M14 2.8v4.5h4.5M5.5 2.8v18.4h7"/><path d="M8.5 17v-3M11 17v-5.5M13.5 17V14" /><circle class="a" cx="17.5" cy="18" r="3.4"/><path class="a" d="M16 18l1 1 1.8-2"/>`,
+ firma:`<path d="M3 17.5c1.5-3.5 3-3.5 3.5 0 .6-2.3 2-2.6 3-.8.6 1 1.6.9 2.5-.2"/><path d="M3 21h13" opacity=".5"/><path class="a" d="M13 15.5l1-3.4 6.4-6.4a1.7 1.7 0 0 1 2.4 2.4l-6.4 6.4z"/>`,
+ usuarios:`<circle cx="9" cy="11" r="3.2"/><path d="M3.2 20.5a5.8 5.8 0 0 1 11.6 0"/><path class="a" d="M5.2 8.6a3.8 3.8 0 0 1 7.6 0M4.4 8.6h9.2"/><circle cx="16.8" cy="9.5" r="2.4" opacity=".6"/><path d="M16 14.3a4.6 4.6 0 0 1 5.2 4.5" opacity=".6"/>`,
+ accesos:`<path d="M12 2.8l7.2 3v5.4c0 4.8-3.1 8.4-7.2 9.9-4.1-1.5-7.2-5.1-7.2-9.9V5.8z"/><circle class="a" cx="12" cy="10.5" r="2.1"/><path class="a" d="M12 12.6v3.4"/>`,
+ pin:`<path d="M9 3.5h6M10 3.5v6l-3 3.5h10l-3-3.5v-6M12 13v7.5"/>`,
+ pinOn:`<path class="af" d="M10 3.5h4v6l3 3.5H7l3-3.5z"/><path d="M9 3.5h6M12 13v7.5"/>`,
+ chev:`<path d="M9 6l6 6-6 6"/>`,
+};
+const svg=(d,s=20,cls='')=>`<svg class="ico ${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
+const GR=[{id:'operacion',r:'Operación'},{id:'campo',r:'Campo'},{id:'modelo',r:'Modelo'},{id:'gestion',r:'Gestión'},{id:'administracion',r:'Administración'}];
+/* e: estado ilustrativo  w = ▲ advertencia, x = ■ alarma, s = sin datos */
+const M=[
+ {k:'mapa',n:'Mapa',g:'operacion',p:'/mapa',d:'Red, presiones y sectores'},
+ {k:'telemetria',n:'Telemetría',g:'operacion',p:'/telemetria',d:'Sensores y señales',e:'x',et:'Alarma sin reconocer'},
+ {k:'anomalias',n:'Anomalías',g:'operacion',p:'/stumpy',d:'Discordancias en series',e:'w',et:'Hallazgos sin revisar'},
+ {k:'pronostico',n:'Pronóstico',g:'operacion',p:'/nhits',d:'Demanda a 24–72 h'},
+ {k:'escenarios',n:'Escenarios',g:'operacion',p:'/escenarios',d:'Simulación ¿y si…?'},
+ {k:'cierres',n:'Cierres',g:'operacion',p:'/watermain',d:'Cortes y afectados',e:'w',et:'Cierre programado hoy'},
+ {k:'telecontrol',n:'Telecontrol',g:'operacion',p:'/telecontrol',d:'Válvulas y bombas'},
+ {k:'visitas',n:'Visitas',g:'campo',p:'/visitas',d:'Órdenes y rutas'},
+ {k:'campo',n:'Campo',g:'campo',p:'/campo',d:'Captura en terreno'},
+ {k:'calibracion',n:'Calibración',g:'modelo',p:'/calibracion',d:'Modelo frente a medido'},
+ {k:'auditoria',n:'Auditoría',g:'modelo',p:'/auditoria',d:'Consistencia de la red'},
+ {k:'balance',n:'Balance',g:'gestion',p:'/balance',d:'Balance hídrico IWA'},
+ {k:'calidad',n:'Calidad',g:'gestion',p:'/calidad',d:'Cloro, turbiedad, IRCA',e:'s',et:'Sin datos de cloro residual'},
+ {k:'reportes',n:'Reportes',g:'gestion',p:'/reportes',d:'Informes regulatorios'},
+ {k:'firma',n:'Firma',g:'administracion',p:'/firma',d:'Firma de informes'},
+ {k:'usuarios',n:'Usuarios',g:'administracion',p:'/usuarios',d:'Personas y roles'},
+ {k:'accesos',n:'Accesos',g:'administracion',p:'/accesos',d:'Permisos por red'},
+];
+const mod=k=>M.find(m=>m.k===k);
+let activo='mapa';
+const est=m=>m.e==='x'?'x':m.e==='w'?'w':'';
+const glifo=m=>m.e==='x'?'<span class="gx text-[13px] leading-none" title="Alarma">■</span>':m.e==='w'?'<span class="gw text-[13px] leading-none" title="Advertencia">▲</span>':'';
+const logo=s=>`<svg viewBox="0 0 120 124" width="${s}" height="${Math.round(s*124/120)}" aria-hidden="true"><g style="fill:var(--brand-rest)"><polygon points="60,8 12,110 34,110 60,50"/><polygon points="60,8 108,110 86,110 60,50" fill-opacity=".5"/></g><g style="fill:var(--brand-rest)"><polygon points="60,58 47,89 60,94"/><polygon points="60,58 60,94 73,89" fill-opacity=".62"/><polygon points="47,89 51,107 60,94" fill-opacity=".8"/><polygon points="51,107 60,117 60,94" fill-opacity=".55"/><polygon points="60,117 69,107 60,94" fill-opacity=".32"/><polygon points="69,107 73,89 60,94" fill-opacity=".45"/></g></svg>`;
+const red=`<span class="flex items-center gap-2 h-9 px-3 rounded-md s-card text-[15px] font-semibold">Red de demostración <span class="text-[12px] px-1.5 rounded border gw" style="border-color:var(--status-warning)">Demostración</span></span>`;
+const alarma=`<span class="flex items-center gap-1.5 h-9 px-3 rounded-md font-semibold text-[15px]" style="background:var(--status-alarm);color:var(--surface-base)">■ 1</span>`;
+const hora=`<span class="num t-m text-[15px]">12:00 <span class="t-s text-[13px]">COT</span></span>`;
+function chrome(pastilla){return `<div class="flex items-center gap-2 px-3 h-14 border-b bd s-base">${logo(24)}${red}${pastilla}<div class="flex-1"></div>${hora}${alarma}</div>`;}
+const pastillaAbierta=`<span class="flex items-center gap-2 h-10 px-3.5 rounded-full border bd t-m font-semibold">✕ Módulos</span>`;
+document.querySelectorAll('[data-chrome]').forEach(el=>{el.outerHTML=chrome(el.dataset.chrome==='rail'?'':pastillaAbierta)});
+
+/* ---------- 0. Hoja de íconos en Sala de Control ---------- */
+(function(){
+ const estados=[['Reposo','item',''],['Hover','item','background:var(--surface-raised);color:var(--fg)'],['Activo','item on',''],['Advertencia','item w',''],['Alarma','item x','']];
+ document.getElementById('sheet').innerHTML=`
+ <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+  ${[{k:'centro',n:'Centro de operaciones'},...M].map(m=>`<div class="item flex flex-col items-center gap-2 py-3 px-2 s-card"><span class="w-11 h-11 grid place-items-center">${svg(I[m.k],28)}</span><span class="nm text-[13px] text-center">${m.n}</span></div>`).join('')}
+ </div>
+ <div class="mt-5 text-[13px] font-semibold t-s mb-2">Estados del ícono en el lanzador</div>
+ <div class="flex flex-wrap gap-3">
+  ${estados.map(([t,c,s])=>`<div class="${c} flex items-center gap-2.5 h-11 px-3 s-card" style="${s}">${svg(I.cierres,20)}<span class="nm text-[15px] font-semibold">Cierres</span>${c.includes(' w')?'<span class="gw">▲</span>':c.includes(' x')?'<span class="gx">■</span>':''}<span class="t-s text-[12px] ml-2">${t}</span></div>`).join('')}
+ </div>
+ <div class="mt-5 text-[13px] font-semibold t-s mb-2">Como ficha del mapa (clara, ícono oscuro), igual que los elementos de F24a</div>
+ <div class="flex flex-wrap gap-3">${['telemetria','cierres','telecontrol','campo','calidad','balance'].map(k=>`<span class="ficha w-9 h-9 grid place-items-center">${svg(I[k],22)}</span>`).join('')}</div>`;
+})();
+
+/* ---------- 4. Tablero de turno ---------- */
+function p4(){const atn=[...M.filter(m=>m.e==='x'),...M.filter(m=>m.e==='w'),...M.filter(m=>m.e==='s')];
+ document.getElementById('p4').innerHTML=`<div class="s-base p-6"><div class="max-w-[1120px] mx-auto">
+  <div class="flex items-end justify-between mb-5"><div><div class="text-[28px] font-bold" style="letter-spacing:-.02em">Turno de la mañana</div><div class="text-[15px] t-m">Lunes 14 de diciembre de 2026 · Red de demostración</div></div>
+   <input class="q h-10 w-72 px-3 text-[15px]" placeholder="Ir a un módulo o activo"/></div>
+  <div class="grid grid-cols-[1fr_380px] gap-5">
+   <div class="s-card rounded-lg p-4 grid grid-cols-3 gap-x-5 gap-y-5">
+    ${GR.map(g=>`<div><div class="text-[13px] font-semibold t-s px-2 mb-1">${g.r}</div>${M.filter(m=>m.g===g.id).map(m=>`<a data-go="${m.k}" class="item ${m.k===activo?'on':''} ${est(m)} flex items-center gap-2.5 h-10 px-2 cursor-pointer">${svg(I[m.k],18)}<span class="nm text-[15px] flex-1">${m.n}</span>${glifo(m)}</a>`).join('')}</div>`).join('')}
+   </div>
+   <div class="s-card rounded-lg p-4"><div class="text-[17px] font-bold mb-3">Requiere atención</div>
+    ${atn.map(m=>`<a data-go="${m.k}" class="item ${est(m)} flex items-start gap-3 p-3 mb-2 cursor-pointer border ${m.e==='x'?'':'bd'}" style="${m.e==='x'?'border-color:var(--status-alarm)':m.e==='w'?'border-color:var(--status-warning)':''}">
+      ${svg(I[m.k],22,'mt-0.5')}<span class="flex-1"><span class="flex items-center gap-2 text-[15px] font-semibold ${m.e==='x'?'gx':m.e==='w'?'gw':'t-m'}">${m.e==='x'?'■':m.e==='w'?'▲':''} ${m.et}</span><span class="block text-[13px] t-s">${m.n} · ${m.d}</span></span>
+      <span class="text-[13px] t-m self-center whitespace-nowrap">Ir al módulo</span></a>`).join('')}
+    <div class="text-[13px] t-s mt-3">Lo demás funciona dentro de su banda normal, así que no lleva color.</div></div>
+  </div></div></div>`;}
+document.getElementById('p4').addEventListener('click',e=>{const go=e.target.closest('[data-go]');if(go){activo=go.dataset.go;p4();}});
+p4();
+
+/* ---------- 5. Esquema de la red ---------- */
+function p5(){document.getElementById('p5').innerHTML=`<div class="s-card border-b bd px-6 pt-6 pb-6">
+ <div class="flex items-start">
+  <a class="flex flex-col items-center mr-2 cursor-pointer" title="Centro de operaciones" style="margin-top:6px">
+   <span class="ficha w-12 h-12 grid place-items-center">${svg(I.centro,28)}</span><span class="text-[13px] t-m mt-2 text-center leading-tight w-20">Centro de operaciones</span></a>
+  ${GR.map((g,gi)=>{const ms=M.filter(m=>m.g===g.id);return `
+   <div class="flex-1 min-w-0" style="flex-grow:${ms.length}">
+    <div class="text-[13px] font-semibold t-s h-5 pl-3">${g.r}</div>
+    <div class="relative h-[14px]"><div class="absolute inset-x-0 top-[6px] h-[3px]" style="background:var(--line-strong)"></div>
+     <span class="absolute left-0 top-[1px] w-[13px] h-[13px] rounded-full" style="background:var(--fg-muted);box-shadow:0 0 0 3px var(--surface-card)"></span></div>
+    <div class="flex">${ms.map(m=>`<a data-go="${m.k}" class="flex-1 flex flex-col items-center cursor-pointer group">
+      <span class="w-[1.5px] h-5" style="background:var(--line-strong)"></span>
+      <span class="relative">${m.e==='x'?`<span class="w-10 h-10 grid place-items-center text-[30px] leading-none gx">■</span>`:`<span class="ficha ${m.k===activo?'on':''} w-10 h-10 grid place-items-center">${svg(I[m.k],24)}</span>`}
+       ${m.e==='w'?'<span class="absolute -right-2 -top-2 text-[13px] gw">▲</span>':''}</span>
+      <span class="text-[13px] mt-2 ${m.k===activo?'t-fg font-semibold':'t-m'} group-hover:text-[var(--fg)] text-center leading-tight">${m.n}</span>
+      ${m.e?`<span class="text-[12px] text-center leading-tight mt-0.5 ${m.e==='x'?'gx':m.e==='w'?'gw':'t-s'}">${m.et}</span>`:''}</a>`).join('')}</div>
+   </div>`}).join('')}
+ </div>
+ <div class="flex justify-between items-center mt-6 text-[13px] t-s"><span>Ficha clara = módulo · ■ manda sobre el símbolo, como en el mapa · contorno azul = módulo actual</span><span class="flex items-center gap-1"><span class="kbd">Ctrl</span><span class="kbd">K</span> · flechas · <span class="kbd">Esc</span></span></div>
+ </div><div class="h-24 s-base"></div>`;}
+document.getElementById('p5').addEventListener('click',e=>{const go=e.target.closest('[data-go]');if(go){activo=go.dataset.go;p5();}});
+p5();
+
+/* ---------- Pestañas y tema ---------- */
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===b));
+ document.querySelectorAll('[data-p]').forEach(s=>s.classList.toggle('hidden',s.dataset.p!==b.dataset.t));});
+const tb=document.getElementById('themeBtn');tb.onclick=()=>{const l=!document.querySelector('.aq').classList.contains('light');
+ document.querySelectorAll('.aq').forEach(e=>e.classList.toggle('light',l));tb.textContent='Tema: '+(l?'claro':'oscuro');};
+</script>
+</body>
+</html>
