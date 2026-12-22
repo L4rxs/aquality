@@ -415,8 +415,8 @@ class TestPantalla:
         # F24b: los módulos viven en el catálogo del lanzador, que la barra superior usa
         capa = FRONT / "components" / "layout"
         tb = (capa / "TopBar.tsx").read_text(encoding="utf-8")
-        assert "gruposPorRol" in tb and "<LanzadorModulos" in tb
-        catalogo = (capa / "modulos.ts").read_text(encoding="utf-8")
+        assert "groupsForRole" in tb and "<ModuleLauncher" in tb
+        catalogo = (capa / "modules.ts").read_text(encoding="utf-8")
         assert '{ path: "/calibracion", name: "Calibración"' in catalogo
 
     def test_guion_paso_4_sin_docs(self):

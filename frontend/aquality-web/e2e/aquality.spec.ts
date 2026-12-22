@@ -301,7 +301,7 @@ test.describe("Aquality — flujos críticos contra el backend real", () => {
   test("12. cerrar sesión → la sesión queda revocada en el servidor", async ({ page }) => {
     await login(page, "/overview");
     expect((await page.request.get(`${API}/api/v1/auth/me`)).ok()).toBeTruthy();
-    await page.getByRole("button", { name: "Cuenta de Administrador" }).click();
+    await page.getByRole("button", { name: /^Cuenta de / }).click();
     await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
     await page.waitForURL(/\/login/);
     expect((await page.request.get(`${API}/api/v1/auth/me`)).status()).toBe(401);

@@ -23,7 +23,7 @@ test.describe("Lanzador de módulos (F24b)", () => {
     await entrarComo(page, ADMIN, "/telemetria");
     const pastilla = page.getByRole("button", { name: "Telemetría: cambiar de módulo" });
     await expect(pastilla).toHaveAttribute("aria-expanded", "false");
-    await expect(pastilla).toHaveAttribute("aria-haspopup", "menu");
+    await expect(pastilla).toHaveAttribute("aria-haspopup", "dialog");
 
     // Ctrl+K abre: el foco va al módulo activo, el reloj y la cuenta se apartan, las alarmas no
     await page.keyboard.press("Control+k");
@@ -36,14 +36,42 @@ test.describe("Lanzador de módulos (F24b)", () => {
     for (const grupo of ["Operación", "Campo", "Modelo", "Gestión", "Administración"])
       await expect(menu.getByRole("group", { name: grupo })).toBeVisible();
     // Atajo discreto dentro del lanzador abierto (no en la pastilla)
-    await expect(menu.getByText("abre y cierra · flechas · Esc")).toBeVisible();
+    const tablero = page.getByRole("dialog", { name: "Tablero de turno" });
+    await expect(tablero.getByText("abre y cierra · escriba para buscar · flechas · Esc")).toBeVisible();
 
-    // Flechas y foco atrapado: Tab desde el último vuelve al primero
-    await page.keyboard.press("ArrowDown");
+    // Ocupa toda la pantalla bajo la barra y no necesita desplazamiento
+    const caja = (await tablero.boundingBox())!;
+    const ventana = page.viewportSize()!;
+    expect([caja.x, caja.y + caja.height, caja.width]).toEqual([0, ventana.height, ventana.width]);
+    expect(await tablero.evaluate((t) => t.scrollHeight - t.clientHeight)).toBeLessThanOrEqual(0);
+
+    // Lo que requiere atención sale del backend, con lo más grave primero
+    const red = await page.evaluate(() => JSON.parse(sessionStorage.getItem("aq-map-store") ?? "{}").state?.selectedNetworkId ?? null);
+    const estado = (await (await page.request.get(`${API}/api/v1/modules/attention${red ? `?network_id=${red}` : ""}`)).json()) as {
+      items: { module: string; message: string }[];
+      unavailable: string[];
+    };
+    expect(estado.unavailable).toEqual([]);
+    const pendientes = page.getByTestId("attention-panel").getByRole("listitem");
+    await expect(pendientes).toHaveCount(estado.items.length);
+    for (const [i, item] of estado.items.entries()) await expect(pendientes.nth(i)).toContainText(item.message);
+
+    // Flechas: a la derecha el siguiente; abajo, la ficha de la misma columna
+    await page.keyboard.press("ArrowRight");
     await expect(menu.getByRole("menuitem", { name: "Anomalías" })).toBeFocused();
-    await page.keyboard.press("End");
+    const antes = (await menu.getByRole("menuitem", { name: "Anomalías" }).boundingBox())!;
+    await page.keyboard.press("ArrowDown");
+    const despues = (await menu.locator(":focus").boundingBox())!;
+    expect(despues.y).toBeGreaterThan(antes.y);
+    expect(Math.abs(despues.x - antes.x)).toBeLessThan(5);
+
+    // Foco atrapado: Tab desde el catálogo vuelve al buscador; escribir filtra y Enter elige
     await page.keyboard.press("Tab");
-    await expect(menu.getByRole("menuitem").first()).toBeFocused();
+    const buscador = page.getByRole("textbox", { name: "Buscar módulo" });
+    await expect(buscador).toBeFocused();
+    await page.keyboard.type("telemetria");
+    await expect(menu.getByRole("menuitem")).toHaveCount(1);
+    await buscador.fill("");
 
     // Esc cierra y devuelve el foco a la pastilla
     await page.keyboard.press("Escape");
@@ -67,7 +95,7 @@ test.describe("Lanzador de módulos (F24b)", () => {
     // (antes de hidratar) se perdía; ahora se espera la marca del botón. (2) Con movimiento
     // reducido el lanzador pintaba un primer cuadro con opacidad 0 y la prueba leía tras 40 ms
     // fijos; ahora el primer cuadro ya es el final, así que se lee en cuanto aparece, sin esperas.
-    await expect(page.locator('button[aria-haspopup="menu"][data-atajo="listo"]')).toHaveCount(1);
+    await expect(page.locator('button[data-atajo="listo"]')).toHaveCount(1);
     await page.keyboard.press("Control+k");
     const menu = page.getByRole("menu", { name: "Módulos" });
     const item = menu.getByRole("menuitem", { name: "Calidad" });

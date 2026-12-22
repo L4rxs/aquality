@@ -1,6 +1,6 @@
 # Lanzador de módulos: íconos y propuestas de diseño
 
-Propuestas visuales para reemplazar los íconos genéricos (Lucide) del lanzador de módulos (`frontend/aquality-web/src/components/layout/LanzadorModulos.tsx`, catálogo en `modulos.ts`). Son maquetas HTML autocontenidas: se abren directamente en el navegador. Todavía no son código de la plataforma.
+Propuestas visuales para reemplazar los íconos genéricos (Lucide) del lanzador de módulos (`frontend/aquality-web/src/components/layout/ModuleLauncher.tsx`, catálogo en `modules.ts`). Son maquetas HTML autocontenidas: se abren directamente en el navegador. **Elegida: la propuesta 4 (Tablero de turno)**, ya implementada con un reparto que llena la pantalla (`ModuleLauncher.tsx` y `components/icons/moduleIcons.tsx`). Estas maquetas quedan como referencia.
 
 | Archivo | Contenido |
 |---|---|
@@ -13,7 +13,7 @@ Propuestas visuales para reemplazar los íconos genéricos (Lucide) del lanzador
 - La estructura del ícono va en el color del texto. Un único elemento de acento muestra qué hace el módulo, por ejemplo la válvula cerrada en Cierres o la rama de pérdidas en Balance.
 - En la plataforma, ese acento también indica el estado del módulo: queda neutro en reposo y pasa a ▲ ámbar o ■ rojo cuando hay una novedad. El módulo activo usa el azul de `--modulo-activo-*`.
 
-## Pendiente de decisión
+## Propuestas no elegidas y reglas
 
 - **Propuestas A y B.** Usan un color por grupo y un acento cian, lo que contradice `DESIGN.md` (prohíbe el color por grupo y el cian neón). Se conservan como referencia de composición. Si se elige alguna, hay que adaptarla a los tokens de "Sala de Control", como se hizo con la 4 y la 5.
 - **Propuestas 4 y 5.** Cumplen los tokens y las reglas de `DESIGN.md`.

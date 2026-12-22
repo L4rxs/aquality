@@ -913,8 +913,8 @@ class TestGuionYFrontend:
         # F24b: el enlace está en el catálogo del lanzador de módulos, que usa la barra superior
         capa = fe / "components" / "layout"
         tb = (capa / "TopBar.tsx").read_text(encoding="utf-8")
-        assert "gruposPorRol" in tb and "<LanzadorModulos" in tb
-        assert '{ path: "/visitas", name: "Visitas",' in (capa / "modulos.ts").read_text(encoding="utf-8")
+        assert "groupsForRole" in tb and "<ModuleLauncher" in tb
+        assert '{ path: "/visitas", name: "Visitas",' in (capa / "modules.ts").read_text(encoding="utf-8")
 
 
 # =============================================================================
