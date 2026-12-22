@@ -41,6 +41,15 @@ repos:
 
   - repo: local
     hooks:
+      # Errores que ya pasaron una vez: red supuesta, dato inventado, prueba que se cuelga,
+      # nombres nuevos en español y plan que no coincide con su YAML.
+      - id: guardrails
+        name: guardrails (errores que ya pasaron)
+        entry: python scripts/guardrails.py
+        language: python
+        additional_dependencies: [pyyaml==6.0.4]
+        pass_filenames: false
+        always_run: true
       # mypy necesita las dependencias del proyecto instaladas (requirements.txt):
       # corre con el Python del entorno de desarrollo.
       - id: mypy
