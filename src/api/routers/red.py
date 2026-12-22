@@ -74,12 +74,20 @@ def post_recalcular_confianza(
 ) -> dict[str, Any]:
     """Niveles inmediatos (SQL) y banda Monte Carlo encolada en simulacion_batch."""
     from api.services.confianza import recalcular_niveles
-    from core.celery_app import celery_app
+    from core.tareas import encolar
 
     svc.exigir_red(db, red_id, "Red hidráulica no encontrada")
     conteo = recalcular_niveles(db, red_id)
-    task = celery_app.send_task("api.tasks.confianza_tasks.recalcular_confianza_task", args=[red_id])
-    return {"red_id": red_id, "conteo": conteo, "banda_task_id": task.id}
+    # S0 (P1-02): registrada en tareas_async, para que GET /tareas/{banda_task_id} informe su avance
+    task_id = encolar(
+        db,
+        "api.tasks.confianza_tasks.recalcular_confianza_task",
+        tipo="confianza",
+        referencia_id=red_id,
+        red_id=red_id,
+        args=[red_id],
+    )
+    return {"red_id": red_id, "conteo": conteo, "banda_task_id": task_id}
 
 
 @router.get("/umbrales-presion", response_model=dict)

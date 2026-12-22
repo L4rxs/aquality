@@ -1008,6 +1008,9 @@ def simular(db: Session, plan_id: int, ruta_inp: str, sha: str) -> dict:
     # F24d (D-M2b-4): sin transacción abierta mientras simula, y dentro del límite de la tarea (180 s)
     db.commit()
     res = calcular_banda_montecarlo(ruta_inp, niveles, hora_objetivo=hora, presupuesto_s=120)
+    # El plan se bloquea antes que sus puntos, en el mismo orden que un borrado en cascada: al revés,
+    # borrar el plan mientras termina la simulación acaba en un interbloqueo (S0)
+    db.execute(text("SELECT 1 FROM planes_visita WHERE id = :p FOR UPDATE"), {"p": plan_id})
     puntos = [
         r[0] for r in db.execute(text("SELECT nodo_id FROM planes_visita_puntos WHERE plan_id = :p"), {"p": plan_id})
     ]

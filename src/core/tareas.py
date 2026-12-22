@@ -32,6 +32,7 @@ import logging
 import os
 import uuid
 from collections.abc import Iterable
+from functools import lru_cache
 from typing import Any
 
 from celery import Task
@@ -67,12 +68,22 @@ def _engine():
     return engine
 
 
-def _redis():
+@lru_cache(maxsize=2)
+def _cliente_redis(url: str):
     import redis
 
+    return redis.Redis.from_url(url, socket_timeout=5)
+
+
+def _redis():
+    """Cliente de Redis del proceso (S0, P2-03): uno por URL, no un *pool* nuevo en cada tarea.
+
+    redis-py descarta las conexiones heredadas tras un *fork*, así que los hijos del worker
+    (prefork) abren las suyas.
+    """
     from core.config import settings
 
-    return redis.Redis.from_url(settings.redis_url, socket_timeout=5)
+    return _cliente_redis(settings.redis_url)
 
 
 def _json(valor: Any) -> str | None:
@@ -253,7 +264,7 @@ def _contar_ejecucion(task_id: str, reintento: int) -> int | None:
 
 def _resultado_fallido(retval: Any) -> str | None:
     """Algunas tareas devuelven {'estado': 'error', 'mensaje': ...} en vez de lanzar."""
-    if isinstance(retval, dict) and retval.get("estado") == "error":
+    if isinstance(retval, dict) and retval.get("estado") in ("error", "simulacion_fallida"):
         return str(retval.get("mensaje") or retval.get("error") or "La tarea terminó con error")
     return None
 
@@ -322,6 +333,7 @@ class TareaRastreada(Task):
                 f"seguidos. No se reintenta más; revise el worker y vuelva a lanzarla."
             )
             logger.error("[TAREAS] %s (%s): %s", self.name, task_id, mensaje)
+            self._registrar_error(task_id, f"TareaAbandonada: {mensaje}")
             raise TareaAbandonada(mensaje)
 
         if ejecuciones and ejecuciones > 1:
@@ -339,7 +351,7 @@ class TareaRastreada(Task):
         except Retry, Ignore, Reject:
             raise
         except BaseException as exc:
-            _registrar(marcar_error, task_id, f"{type(exc).__name__}: {exc}")
+            self._registrar_error(task_id, f"{type(exc).__name__}: {exc}")
             raise
         fallo = _resultado_fallido(resultado)
         if fallo:
@@ -348,15 +360,24 @@ class TareaRastreada(Task):
             _registrar(marcar_completada, task_id, resultado)
         return resultado
 
+    def _registrar_error(self, task_id: str, mensaje: str) -> None:
+        """Guarda el error antes que Celery y lo anota para que `on_failure` no lo escriba otra vez."""
+        self.request.aq_error_registrado = _registrar(marcar_error, task_id, mensaje)
+
     def on_failure(self, exc, task_id, args, kwargs, einfo):
-        # Fallos fuera de la ejecución (p. ej. TareaAbandonada) o si __call__
-        # no pudo registrar el error.
+        # Fallos fuera de la ejecución (p. ej. el worker murió) o si __call__ no pudo
+        # registrar el error. Lo ya registrado no se repite (S0, P2-07).
+        if getattr(self.request, "aq_error_registrado", False):
+            return
         with rls.contexto(contexto_de_tarea(self)):
             _registrar(marcar_error, task_id, f"{type(exc).__name__}: {exc}")
 
 
-def _registrar(funcion, task_id: str, valor: Any) -> None:
+def _registrar(funcion, task_id: str, valor: Any) -> bool:
+    """Escribe el estado de la tarea; False si no se pudo."""
     try:
         funcion(task_id, valor)
+        return True
     except Exception as exc:  # el seguimiento nunca tumba la tarea
         logger.warning("[TAREAS] No se pudo registrar el estado de %s: %s", task_id, exc, exc_info=True)
+        return False

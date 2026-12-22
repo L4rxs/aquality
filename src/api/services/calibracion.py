@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from api.core.errores import ErrorDeDominio
 from api.core.horario import iso_utc
 from api.services import documentos
+from core.tareas import encolar
 
 logger = logging.getLogger(__name__)
 
@@ -156,8 +157,6 @@ def encolar_pipeline(
         csv.filas_originales,
         ruta,
     )
-
-    from core.tareas import encolar
 
     # F3: registro en tareas_async antes de enviar; la cola la decide task_routes
     task_id = encolar(
@@ -479,11 +478,17 @@ def aprobar(
         raise ErrorDeDominio(e.http_status, str(e)) from e
 
     try:
-        from core.celery_app import celery_app
-
-        red_id = db.execute(text("SELECT red_id FROM calibraciones WHERE id = :id"), {"id": calibracion_id}).scalar()
-        task = celery_app.send_task("tasks.simulation_tasks.simular_red_interactiva", args=[red_id])
-        resultado["simulacion_task_id"] = task.id
+        red_id = db.execute(
+            text("SELECT red_id FROM calibraciones WHERE id = :id"), {"id": calibracion_id}
+        ).scalar_one()
+        resultado["simulacion_task_id"] = encolar(
+            db,
+            "tasks.simulation_tasks.simular_red_interactiva",
+            tipo="simulacion",
+            referencia_id=red_id,
+            red_id=red_id,
+            args=[red_id],
+        )
     except Exception as exc:  # broker caído: la aprobación ya quedó registrada
         logger.warning("No se pudo encolar la re-simulación tras aprobar %s: %s", calibracion_id, exc, exc_info=True)
         resultado["simulacion_task_id"] = None
