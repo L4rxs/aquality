@@ -5,12 +5,22 @@ import { DEMO_MODE } from "@/lib/demo";
 
 export type AttentionLevel = "alarm" | "warning" | "notice" | "no_data";
 
+/** One pending thing: what it is, where and since when. */
+export type AttentionDetail = {
+  title: string;
+  note: string | null;
+  network: string | null;
+  since: string | null;
+};
+
 export type AttentionItem = {
   /** Module route without the leading slash. */
   module: string;
   level: AttentionLevel;
   count: number | null;
   message: string;
+  /** Only the first ones, worst first; `count` is the real total. */
+  details: AttentionDetail[];
 };
 
 export type ModuleAttention = {

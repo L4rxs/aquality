@@ -77,6 +77,7 @@ for (const tema of ["dark", "light"] as const) {
       await esperarCarga(page);
       await page.keyboard.press("Control+k");
       await expect(page.getByRole("menu", { name: "Módulos" })).toBeVisible();
+      await page.getByTestId("attention-panel").getByRole("button").first().click();
       for (const v of await revisar(page)) fallos.push(`lanzador abierto: ${v}`);
       expect(fallos, fallos.join("\n")).toEqual([]);
     });

@@ -664,7 +664,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 - **Qué `R-…` cumple:** `R-ETA-00`, `R-PRI-05`. **Qué `G-…` sigue:** `G-E0-08` en [`docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md`](../horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md) y [`DESIGN.md`](../../DESIGN.md).
 - **Qué quedó hecho (`HorizonF1`):**
   1. 18 íconos propios (`components/icons/moduleIcons.tsx`) cuyo acento se enciende con el estado del módulo.
-  2. Tablero a pantalla completa (`ModuleLauncher.tsx`, `AttentionPanel.tsx`, catálogo `modules.ts`): fichas sin huecos, buscador, teclado y panel "Requiere atención" con lo más grave primero.
+  2. Tablero a pantalla completa (`ModuleLauncher.tsx`, `AttentionPanel.tsx`, catálogo `modules.ts`): fichas sin huecos, buscador, teclado y panel "Requiere atención" con lo más grave primero; cada tarjeta se despliega para ver hasta cinco pendientes con su red, su valor y su hora.
   3. `GET /api/v1/modules/attention` (`module_attention.py`): solo lectura, bajo RLS y por rol, con 2 s de límite por módulo. Un módulo que no se pudo consultar se dice; no se da por sano.
 - **Migraciones:** Ninguna.
 - **Pruebas:** `tests/test_module_attention.py`, Vitest del lanzador, `axe` y regresión visual en E2E.

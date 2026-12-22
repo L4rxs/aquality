@@ -112,7 +112,7 @@ export default function ModuleLauncher(props: Props) {
             aria-modal="true"
             aria-label="Tablero de turno"
             data-testid="shift-board"
-            className="absolute inset-x-0 top-full z-50 h-[calc(100dvh-3.5rem)] overflow-y-auto bg-surface-base"
+            className="absolute inset-x-0 top-14 z-50 h-[calc(100dvh-3.5rem)] overflow-y-auto bg-surface-base"
             // Reduced motion has no initial state: the first frame is already the final one.
             initial={reduceMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -127,19 +127,28 @@ export default function ModuleLauncher(props: Props) {
   );
 }
 
-/** Closest tile above or below, keeping the column the user is in. */
-function verticalNeighbour(tiles: HTMLElement[], from: HTMLElement, direction: 1 | -1): HTMLElement | undefined {
+type Direction = "ArrowRight" | "ArrowLeft" | "ArrowDown" | "ArrowUp";
+
+/** Closest tile in that direction, preferring the row or column the user is in. */
+function neighbour(tiles: HTMLElement[], from: HTMLElement, direction: Direction): HTMLElement | undefined {
+  const horizontal = direction === "ArrowRight" || direction === "ArrowLeft";
+  const forward = direction === "ArrowRight" || direction === "ArrowDown";
+  const span = (r: DOMRect) => (horizontal ? { start: r.left, end: r.right } : { start: r.top, end: r.bottom });
+  const across = (r: DOMRect) => (horizontal ? r.top + r.height / 2 : r.left + r.width / 2);
   const origin = from.getBoundingClientRect();
-  const center = (r: DOMRect) => r.left + r.width / 2;
   return tiles
+    .filter((el) => el !== from)
     .map((el) => ({ el, rect: el.getBoundingClientRect() }))
-    .filter(({ rect }) => (direction === 1 ? rect.top >= origin.bottom - 1 : rect.bottom <= origin.top + 1))
+    .filter(({ rect }) => (forward ? span(rect).start >= span(origin).end - 1 : span(rect).end <= span(origin).start + 1))
     .sort(
       (a, b) =>
-        Math.round(direction * (a.rect.top - b.rect.top)) ||
-        Math.abs(center(a.rect) - center(origin)) - Math.abs(center(b.rect) - center(origin))
+        Math.round((forward ? 1 : -1) * (span(a.rect).start - span(b.rect).start)) ||
+        Math.abs(across(a.rect) - across(origin)) - Math.abs(across(b.rect) - across(origin))
     )[0]?.el;
 }
+
+const COLUMN_SPAN = { 1: "", 2: "lg:col-span-2", 4: "lg:col-span-4" };
+const TILE_COLUMNS = { 1: "lg:grid-cols-1", 2: "", 4: "lg:grid-cols-4" };
 
 function ShiftBoard({ groups, active, open, onSelect, networkId, networkName }: Props) {
   const [query, setQuery] = useState("");
@@ -158,12 +167,18 @@ function ShiftBoard({ groups, active, open, onSelect, networkId, networkName }: 
   const visible = filterGroups(groups, query);
   const matches = visible.flatMap((g) => g.modules);
   const searching = query.trim() !== "";
-  // The first group fills its own rows; the others go in pairs so no column is left half empty.
-  const rows: ModuleGroup[][] = searching
+  // Same-width columns with no gaps: the first group takes two and the rest share the others.
+  const others = groups.slice(1);
+  const half = Math.ceil(others.length / 2);
+  const columns: { span: 1 | 2 | 4; groups: ModuleGroup[] }[] = searching
     ? matches.length > 0
-      ? [[{ id: "results", label: "Resultados", modules: matches }]]
+      ? [{ span: 4, groups: [{ id: "results", label: "Resultados", modules: matches }] }]
       : []
-    : [groups.slice(0, 1), groups.slice(1, 3), groups.slice(3)].filter((r) => r.length > 0);
+    : [
+        { span: 2 as const, groups: groups.slice(0, 1) },
+        { span: 1 as const, groups: others.slice(0, half) },
+        { span: 1 as const, groups: others.slice(half) },
+      ].filter((c) => c.groups.length > 0);
   // One tab stop for the whole catalogue: the current module, or the first one shown.
   const tabStop = matches.find((m) => m.path === active?.path) ?? matches[0];
   const statusOf = (m: Module) =>
@@ -214,10 +229,10 @@ function ShiftBoard({ groups, active, open, onSelect, networkId, networkName }: 
     const at = all.indexOf(focused);
     if (at === -1) return;
     const target: Record<string, () => HTMLElement | null | undefined> = {
-      ArrowRight: () => all[(at + 1) % all.length],
-      ArrowLeft: () => all[(at - 1 + all.length) % all.length],
-      ArrowDown: () => verticalNeighbour(all, focused, 1),
-      ArrowUp: () => verticalNeighbour(all, focused, -1) ?? search.current,
+      ArrowRight: () => neighbour(all, focused, "ArrowRight") ?? all[(at + 1) % all.length],
+      ArrowLeft: () => neighbour(all, focused, "ArrowLeft") ?? all[(at - 1 + all.length) % all.length],
+      ArrowDown: () => neighbour(all, focused, "ArrowDown"),
+      ArrowUp: () => neighbour(all, focused, "ArrowUp") ?? search.current,
       Home: () => all[0],
       End: () => all.at(-1),
     };
@@ -240,7 +255,7 @@ function ShiftBoard({ groups, active, open, onSelect, networkId, networkName }: 
             {shift.date} · {networkName}
           </p>
         </div>
-        <label className="flex h-11 w-full items-center gap-2.5 rounded-md border border-line-strong bg-surface-card px-3 focus-within:ring-2 focus-within:ring-fg sm:w-80">
+        <label className="flex h-11 w-full items-center gap-2.5 rounded-md border border-line-strong bg-surface-card px-3 focus-within:ring-2 focus-within:ring-fg sm:w-[340px] xl:w-[400px] 2xl:w-[460px]">
           <Search className="size-4 shrink-0 text-fg-muted" aria-hidden />
           <span className="sr-only">Buscar módulo</span>
           <input
@@ -254,56 +269,45 @@ function ShiftBoard({ groups, active, open, onSelect, networkId, networkName }: 
         </label>
       </header>
 
-      <div className="grid flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_380px]">
-        <AttentionPanel attention={attention} modules={modules} onSelect={select} />
+      <div className="grid flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px] 2xl:grid-cols-[minmax(0,1fr)_460px]">
+        <AttentionPanel attention={attention} modules={modules} showNetwork={networkId === null} onSelect={select} />
 
-        <div className="flex flex-col lg:col-start-1 lg:row-start-1">
-          <div role="menu" aria-label="Módulos" className="flex flex-1 flex-col gap-4">
-            {rows.map((row) => {
-              const columns = searching ? 4 : Math.min(4, row[0].modules.length) + (row[1]?.modules.length ?? 0);
-              return (
-                <div
-                  key={row[0].id}
-                  role="none"
-                  style={
-                    {
-                      "--columns": columns,
-                      flexGrow: searching ? 0 : Math.ceil(row[0].modules.length / 4),
-                    } as React.CSSProperties
-                  }
-                  className="flex flex-col gap-4 lg:grid lg:grid-cols-[repeat(var(--columns),minmax(0,1fr))] lg:gap-3"
-                >
-                  {row.map((g) => (
-                    <div
-                      key={g.id}
-                      role="group"
-                      aria-labelledby={`${labelId}-${g.id}`}
-                      style={{ "--span": Math.min(columns, g.modules.length) } as React.CSSProperties}
-                      className="flex flex-col lg:col-[span_var(--span)]"
-                    >
-                      <p id={`${labelId}-${g.id}`} className="pb-1.5 text-sm font-semibold text-fg-muted">
-                        {g.label}
-                      </p>
-                      <div
-                        role="none"
-                        className="grid flex-1 auto-rows-fr grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-[repeat(var(--span),minmax(0,1fr))]"
-                      >
-                        {g.modules.map((m) => (
-                          <ModuleTile
-                            key={m.path}
-                            module={m}
-                            active={m.path === active?.path}
-                            tabStop={m === tabStop}
-                            status={statusOf(m)}
-                            onSelect={select}
-                          />
-                        ))}
-                      </div>
+        <div className="flex flex-col lg:col-start-1 lg:row-start-1 lg:rounded-lg lg:border lg:border-line lg:bg-surface-card lg:p-4">
+          <div
+            role="menu"
+            aria-label="Módulos"
+            className={`flex flex-col gap-4 lg:grid lg:grid-cols-4 ${searching ? "" : "flex-1"}`}
+          >
+            {columns.map((column) => (
+              <div key={column.groups[0].id} role="none" className={`flex flex-col gap-4 ${COLUMN_SPAN[column.span]}`}>
+                {column.groups.map((g) => (
+                  <div
+                    key={g.id}
+                    role="group"
+                    aria-labelledby={`${labelId}-${g.id}`}
+                    // Height by number of rows, so neighbouring columns line up
+                    style={{ flexGrow: Math.ceil(g.modules.length / column.span) }}
+                    className="flex flex-col"
+                  >
+                    <p id={`${labelId}-${g.id}`} className="pb-2 text-sm font-semibold text-fg-muted">
+                      {g.label}
+                    </p>
+                    <div role="none" className={`grid flex-1 auto-rows-fr grid-cols-2 gap-2 ${TILE_COLUMNS[column.span]}`}>
+                      {g.modules.map((m) => (
+                        <ModuleTile
+                          key={m.path}
+                          module={m}
+                          active={m.path === active?.path}
+                          tabStop={m === tabStop}
+                          status={statusOf(m)}
+                          onSelect={select}
+                        />
+                      ))}
                     </div>
-                  ))}
-                </div>
-              );
-            })}
+                  </div>
+                ))}
+              </div>
+            ))}
           </div>
           <p role="status" className={searching && matches.length === 0 ? "py-6 text-fg-muted" : "sr-only"}>
             {searching ? (matches.length === 0 ? `Ningún módulo coincide con “${query.trim()}”.` : `${matches.length} módulos`) : ""}
@@ -346,21 +350,21 @@ function ModuleTile({
       onClick={(e) => onSelect(e, m)}
       // The icon's accent lights up with the module's status; otherwise it stays neutral.
       style={
-        status && ({ "--icon-accent": status.level === "alarm" ? "var(--status-alarm)" : "var(--status-warning)" } as React.CSSProperties)
+        mark && !active ? ({ "--icon-accent": mark.accent } as React.CSSProperties) : undefined
       }
-      className={`pulsable relative flex min-h-16 items-center gap-3 rounded-lg px-3 py-2.5 outline-none transition-colors duration-[var(--duration-fast)] focus-visible:ring-2 focus-visible:ring-fg lg:min-h-24 lg:flex-col lg:items-start lg:justify-between lg:px-4 ${
-        active ? "pastilla-modulo" : "border border-line bg-surface-card hover:border-line-strong hover:bg-surface-raised"
+      className={`pulsable relative flex min-h-16 items-center gap-3 rounded-lg px-3 py-2.5 outline-none transition-colors duration-[var(--duration-fast)] focus-visible:ring-2 focus-visible:ring-fg lg:flex-col lg:items-start lg:justify-center lg:gap-2 xl:flex-row xl:items-center xl:justify-start xl:gap-4 xl:px-4 ${
+        active ? "pastilla-modulo" : "border border-line bg-surface-base hover:border-line-strong hover:bg-surface-raised"
       }`}
     >
-      <m.icon className="size-8 shrink-0 [@media(min-width:1024px)_and_(min-height:840px)]:size-10" />
+      <m.icon className="size-8 shrink-0 xl:size-9 2xl:size-11" />
       {mark && (
-        <span className="absolute right-3 top-3 text-sm font-bold tabular-nums" aria-hidden>
-          {/* The count keeps the text color: red text fails AA on the active blue tile */}
-          <span className={mark.color}>{mark.shape}</span> {status.count}
+        <span className="absolute right-3 top-2 text-sm font-bold tabular-nums" aria-hidden>
+          {/* On the active blue tile red is hard to tell apart: shape and count keep the text color */}
+          <span className={active ? "" : mark.color}>{mark.shape}</span> {status.count}
         </span>
       )}
       <span className="min-w-0">
-        <span className="block font-semibold leading-tight lg:text-base">{m.name}</span>
+        <span className="block font-semibold leading-tight 2xl:text-lg">{m.name}</span>
         <span id={descriptionId} className={`mt-0.5 text-sm leading-snug max-xl:sr-only xl:block ${active ? "" : "text-fg-muted"}`}>
           {m.description}
         </span>

@@ -48,13 +48,23 @@ test.describe("Lanzador de módulos (F24b)", () => {
     // Lo que requiere atención sale del backend, con lo más grave primero
     const red = await page.evaluate(() => JSON.parse(sessionStorage.getItem("aq-map-store") ?? "{}").state?.selectedNetworkId ?? null);
     const estado = (await (await page.request.get(`${API}/api/v1/modules/attention${red ? `?network_id=${red}` : ""}`)).json()) as {
-      items: { module: string; message: string }[];
+      items: { module: string; message: string; details: { title: string }[] }[];
       unavailable: string[];
     };
     expect(estado.unavailable).toEqual([]);
     const pendientes = page.getByTestId("attention-panel").getByRole("listitem");
     await expect(pendientes).toHaveCount(estado.items.length);
     for (const [i, item] of estado.items.entries()) await expect(pendientes.nth(i)).toContainText(item.message);
+
+    // Cada tarjeta es breve; desplegada dice qué pasa, y el tablero sigue cabiendo en la pantalla
+    const conDetalle = estado.items.findIndex((i) => i.details.length > 0);
+    expect(conDetalle, "la red de prueba tiene alertas").toBeGreaterThanOrEqual(0);
+    const detalle = pendientes.nth(conDetalle).getByText(estado.items[conDetalle].details[0].title).first();
+    await expect(detalle).toBeHidden();
+    await pendientes.nth(conDetalle).getByRole("button").click();
+    await expect(detalle).toBeVisible();
+    expect(await tablero.evaluate((t) => t.scrollHeight - t.clientHeight)).toBeLessThanOrEqual(0);
+    await menu.getByRole("menuitem", { name: "Telemetría" }).focus();
 
     // Flechas: a la derecha el siguiente; abajo, la ficha de la misma columna
     await page.keyboard.press("ArrowRight");

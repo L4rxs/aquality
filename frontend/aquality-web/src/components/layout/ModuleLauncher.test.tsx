@@ -23,6 +23,7 @@ import ModuleLauncher from "./ModuleLauncher";
 import { filterGroups, groupsForRole, moduleForPath } from "./modules";
 
 beforeEach(() => {
+  vi.restoreAllMocks();
   motionPreference.reduce = false;
   attention.value = { data: { network_id: 1, items: [], unavailable: [] }, isError: false, refetch: vi.fn() };
 });
@@ -72,10 +73,17 @@ describe("ModuleLauncher", () => {
   });
 
   it("Ctrl+K enfoca el módulo actual, las flechas navegan y Esc devuelve el foco", async () => {
+    // jsdom has no layout: tiles in two columns, as the first group of the board
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const at = [...document.querySelectorAll('[role="menuitem"]')].indexOf(this);
+      return new DOMRect((at % 2) * 100, Math.floor(at / 2) * 50, 90, 40);
+    });
     await openBoard();
     expect(focusedName()).toBe("Telemetría");
     fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
     expect(focusedName()).toBe("Anomalías");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(focusedName()).toBe("Escenarios");
     fireEvent.keyDown(document.activeElement!, { key: "Home" });
     expect(focusedName()).toBe("Centro de operaciones");
     fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
@@ -113,26 +121,38 @@ describe("ModuleLauncher", () => {
     attention.value.data = {
       network_id: 1,
       items: [
-        { module: "mapa", level: "alarm", count: 2, message: "2 alertas sin atender" },
-        { module: "telecontrol", level: "notice", count: 1, message: "1 orden por decidir" },
-        { module: "calidad", level: "no_data", count: null, message: "Sin datos de cloro residual" },
+        { module: "mapa", level: "alarm", count: 2, message: "2 alertas sin atender", details: [{ title: "Presión baja · nodo J-12", note: "3 mca", network: "Red A", since: null }] },
+        { module: "telecontrol", level: "notice", count: 1, message: "1 orden por decidir", details: [] },
+        { module: "calidad", level: "no_data", count: null, message: "Sin datos de cloro residual", details: [] },
       ],
       unavailable: ["stumpy"],
     };
     const onSelect = vi.fn();
     await openBoard({ onSelect });
     const panel = within(screen.getByRole("region", { name: /Requiere atención/ }));
-    expect(panel.getAllByRole("listitem").map((l) => l.textContent)).toEqual([
-      "■Alarma: Mapa2 alertas sin atender",
-      "•Pendiente: Telecontrol1 orden por decidir",
-      "–Sin datos: CalidadSin datos de cloro residual",
+    const cards = panel.getAllByRole("listitem");
+    expect(cards.map((c) => c.firstElementChild!.textContent)).toEqual([
+      "Alarma: ■ 2 alertas sin atenderMapaIr al módulo",
+      "Pendiente: 1 orden por decidirTelecontrolIr al módulo",
+      "Sin datos: Sin datos de cloro residualCalidadIr al módulo",
     ]);
+    // Short by default; the details open on demand and say what is left in the module
+    const toggle = panel.getByRole("button", { name: /2 alertas sin atender/ });
+    expect(panel.getAllByRole("button")).toHaveLength(1);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    const details = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(details.hidden).toBe(true);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(details.hidden).toBe(false);
+    // The network is only named when all of them are shown at once
+    expect(details.textContent).toBe("Presión baja · nodo J-123 mcaHay 1 más en el módulo.");
     expect(panel.getByText(/No se pudo consultar: Anomalías/)).toBeTruthy();
     const tile = screen.getByRole("menuitem", { name: "Mapa: 2 alertas sin atender" });
     expect(tile.style.getPropertyValue("--icon-accent")).toBe("var(--status-alarm)");
     // A routine task or missing data is not abnormal: no colour
     expect(screen.getByRole("menuitem", { name: "Telecontrol" }).style.getPropertyValue("--icon-accent")).toBe("");
-    fireEvent.click(panel.getAllByRole("link")[1], { button: 0 });
+    fireEvent.click(panel.getByRole("link", { name: "Ir al módulo Telecontrol" }), { button: 0 });
     expect(onSelect).toHaveBeenCalledWith("/telecontrol");
   });
 

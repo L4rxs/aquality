@@ -55,14 +55,28 @@ def _order(db, red_id, status, high_risk):
     )
 
 
-def _visit(db, red_id, days):
+def _visit(db, red_id, days, hour="08:00"):
     db.execute(
         text("""
         INSERT INTO planes_visita (red_id, nombre, fecha_visita, estado)
-        VALUES (:r, 'prueba', (NOW() AT TIME ZONE 'America/Bogota')::date + CAST(:d AS integer), 'abierto')
+        VALUES (:r, 'prueba',
+                ((NOW() AT TIME ZONE 'America/Bogota')::date + CAST(:d AS integer) + CAST(:h AS time))
+                AT TIME ZONE 'America/Bogota', 'abierto')
     """),
-        {"r": red_id, "d": days},
+        {"r": red_id, "d": days, "h": hour},
     )
+
+
+def _sensor(status):
+    return {
+        "estado": status,
+        "nombre": "Presión",
+        "nodo_id": "N1",
+        "unidad": "mca",
+        "valor": 8.25,
+        "banda": {"min": 15.0, "max": 50.0},
+        "ultima_lectura": "2026-12-22T10:00:00+00:00",
+    }
 
 
 def test_nothing_pending_only_reports_missing_data(db, red_id):
@@ -100,7 +114,9 @@ def test_overdue_visits_win_over_todays_and_future_ones_are_silent(db, red_id):
         "notice",
         "1 visita para hoy",
     )
-    _visit(db, red_id, -1)
+    _visit(db, red_id, 0, "23:30")  # already tomorrow in UTC
+    assert _by_module(db, red_id)["visitas"].message == "2 visitas para hoy"
+    _visit(db, red_id, -1, "23:30")
     assert _by_module(db, red_id)["visitas"].message == "1 visita vencida sin cerrar"
 
 
@@ -114,10 +130,34 @@ def test_overdue_visits_win_over_todays_and_future_ones_are_silent(db, red_id):
     ],
 )
 def test_telemetry_uses_the_status_of_its_own_screen(db, red_id, monkeypatch, states, level, message):
-    sensors = {"sensores": [{"estado": s} for s in states]}
+    sensors = {"sensores": [_sensor(s) for s in states]}
     monkeypatch.setattr(svc.telemetria_resumen, "resumen", lambda _db, _red: sensors)
     item = _by_module(db, red_id).get("telemetria")
     assert (item and item.level, item and item.message) == (level, message)
+
+
+def test_details_say_what_where_and_put_the_worst_first(db, red_id, monkeypatch):
+    _alert(db, red_id, "simulacion", "critical")
+    db.execute(text("UPDATE alertas SET valor_actual = 3.32, umbral_utilizado = 15 WHERE red_id = :r"), {"r": red_id})
+    for _ in range(svc.MAX_DETAILS + 1):
+        _alert(db, red_id, "simulacion", "warning")
+    _order(db, red_id, "simulacion_exitosa", True)
+    monkeypatch.setattr(
+        svc.telemetria_resumen, "resumen", lambda _db, _red: {"sensores": [_sensor("sin_conexion"), _sensor("bajo")]}
+    )
+    items = _by_module(db, red_id)
+    alerts = items["mapa"]
+    assert (alerts.level, alerts.count, len(alerts.details)) == ("alarm", svc.MAX_DETAILS + 2, svc.MAX_DETAILS)
+    assert (alerts.details[0].title, alerts.details[0].note) == (
+        "Presión baja",
+        "Baja hasta 3,3 mca; el límite es 15,0 mca.",
+    )
+    assert alerts.details[1].note == "prueba"  # without both values, the alert's own text
+    assert alerts.details[0].network and alerts.details[0].since
+    assert items["telecontrol"].details[0].title == "Cerrar la válvula V1"
+    assert "Riesgo alto" in items["telecontrol"].details[0].note
+    # One kind at a time: the count, the message and the details always speak of the same thing
+    assert [d.note for d in items["telemetria"].details] == ["8,2 mca. Por debajo de 15,0 mca"]
 
 
 def test_most_severe_first(db, red_id):

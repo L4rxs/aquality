@@ -61,10 +61,13 @@ async function mapaListo(page: Page) {
 const ATENCION = {
   network_id: null,
   items: [
-    { module: "mapa", level: "alarm", count: 2, message: "2 alertas sin atender" },
-    { module: "telemetria", level: "warning", count: 1, message: "1 sensor sin conexión" },
-    { module: "telecontrol", level: "notice", count: 1, message: "1 orden por decidir" },
-    { module: "calidad", level: "no_data", count: null, message: "Sin datos de cloro residual" },
+    { module: "mapa", level: "alarm", count: 2, message: "2 alertas sin atender", details: [
+      { title: "Presión baja · nodo J-12", note: "3,3 mca. Por debajo de 15,0 mca", network: "Cereté", since: null },
+      { title: "Presión alta · nodo J-20", note: "52,6 mca. Por encima de 50,0 mca", network: "Cereté", since: null },
+    ] },
+    { module: "telemetria", level: "warning", count: 1, message: "1 sensor sin conexión", details: [{ title: "Presión · nodo J-3", note: "Sin lecturas recientes", network: "Cereté", since: null }] },
+    { module: "telecontrol", level: "notice", count: 1, message: "1 orden por decidir", details: [] },
+    { module: "calidad", level: "no_data", count: null, message: "Sin datos de cloro residual", details: [] },
   ],
   unavailable: [],
 };
@@ -93,6 +96,8 @@ for (const tema of ["dark", "light"] as const) {
       await expect(page.getByRole("menu", { name: "Módulos" })).toBeVisible();
       await page.waitForTimeout(300);
       await expect(page.getByTestId("attention-panel").getByRole("listitem")).toHaveCount(ATENCION.items.length);
+      // La primera tarjeta se captura desplegada: se comparan los dos estados a la vez
+      await page.getByRole("button", { name: /2 alertas sin atender/ }).click();
       await expect(page).toHaveScreenshot(`lanzador-${tema}.png`, {
         ...OPCIONES,
         mask: [...variable(page), page.getByTestId("shift-heading")],
