@@ -454,6 +454,7 @@ class TestPresionEsperada:
 
     def test_sin_simulacion_lo_dice_y_no_estima(self, client, tokens, red_id, limpiar):
         d = _crear(client, tokens["ingeniero"], red_id, limpiar, limite=2)
+        _esperar_tarea_del_plan(d["id"])
         with SessionLocal() as db:
             db.execute(
                 text("UPDATE planes_visita SET simulacion_estado = 'error', simulacion_error = 'prueba' WHERE id = :p"),
@@ -689,6 +690,7 @@ class TestPdf:
 
     def test_pdf_sin_simulacion_lo_dice(self, client, tokens, red_id, limpiar):
         d = _crear(client, tokens["ingeniero"], red_id, limpiar, limite=2)
+        _esperar_tarea_del_plan(d["id"])
         with SessionLocal() as db:
             db.execute(
                 text("UPDATE planes_visita SET simulacion_estado = 'error', simulacion_error = 'prueba' WHERE id = :p"),

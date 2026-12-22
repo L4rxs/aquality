@@ -178,7 +178,8 @@ class TestMarcaUnica:
 
 class TestLicencia:
     def test_licencia_propietaria_en_espanol(self) -> None:
-        lic = (RAIZ / "LICENSE").read_text(encoding="utf-8")
+        # Los campos van alineados en columnas: se comparan sin contar los espacios
+        lic = re.sub(r"\s+", " ", (RAIZ / "LICENSE").read_text(encoding="utf-8"))
         for texto in (
             "Aquality S.A.S. (en constitución)",
             "NIT: [COMPLETAR AL CONSTITUIR]",
@@ -337,7 +338,7 @@ class TestDocumentacion:
         assert "latencia cero" not in producto.replace('"latencia cero"', "")
         readme = (RAIZ / "README.md").read_text(encoding="utf-8")
         for seccion in (
-            "Módulos",
+            "módulos",
             "Arquitectura",
             "Requisitos",
             "Instalación",
