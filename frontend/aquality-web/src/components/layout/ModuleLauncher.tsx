@@ -204,10 +204,12 @@ function ShiftBoard({ groups, active, open, onSelect, networkId, networkName }: 
     if (e.key === "Tab") {
       // Focus stays inside the board while it is open.
       const stops = [...board.current!.querySelectorAll<HTMLElement>('input, button, a:not([tabindex="-1"])')];
-      const edge = e.shiftKey ? stops[0] : stops.at(-1);
-      if (focused === edge) {
+      // The catalogue is one stop (the last) whichever tile the arrows have reached.
+      const onTile = focused.getAttribute("role") === "menuitem";
+      const next = (onTile ? stops.length - 1 : stops.indexOf(focused)) + (e.shiftKey ? -1 : 1);
+      if (onTile || next < 0 || next >= stops.length) {
         e.preventDefault();
-        (e.shiftKey ? stops.at(-1) : stops[0])?.focus();
+        stops.at(next % stops.length)?.focus();
       }
       return;
     }
@@ -352,7 +354,7 @@ function ModuleTile({
       style={
         mark && !active ? ({ "--icon-accent": mark.accent } as React.CSSProperties) : undefined
       }
-      className={`pulsable relative flex min-h-16 items-center gap-3 rounded-lg px-3 py-2.5 outline-none transition-colors duration-[var(--duration-fast)] focus-visible:ring-2 focus-visible:ring-fg lg:flex-col lg:items-start lg:justify-center lg:gap-2 xl:flex-row xl:items-center xl:justify-start xl:gap-4 xl:px-4 ${
+      className={`pulsable relative flex min-h-16 items-center gap-3 rounded-lg px-3 py-2.5 outline-none transition-colors duration-[var(--duration-fast)] focus-visible:ring-2 focus-visible:ring-fg lg:min-h-14 lg:flex-col lg:items-start lg:justify-center lg:gap-2 xl:flex-row xl:items-center xl:justify-start xl:gap-4 xl:px-4 ${
         active ? "pastilla-modulo" : "border border-line bg-surface-base hover:border-line-strong hover:bg-surface-raised"
       }`}
     >
@@ -365,7 +367,7 @@ function ModuleTile({
       )}
       <span className="min-w-0">
         <span className="block font-semibold leading-tight 2xl:text-lg">{m.name}</span>
-        <span id={descriptionId} className={`mt-0.5 text-sm leading-snug max-xl:sr-only xl:block ${active ? "" : "text-fg-muted"}`}>
+        <span id={descriptionId} className={`mt-0.5 text-sm leading-snug max-xl:sr-only xl:[@media(min-height:760px)]:block xl:[@media(max-height:759px)]:sr-only ${active ? "" : "text-fg-muted"}`}>
           {m.description}
         </span>
       </span>

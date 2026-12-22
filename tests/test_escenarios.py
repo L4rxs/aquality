@@ -233,7 +233,7 @@ class TestListarDetalle:
     def test_listar_con_datos(self, client, admin_token, escenario_creado):
         """Después de crear escenario, listado para cerete tiene ≥ 1 item."""
         resp = client.get(
-            "/api/v1/escenarios/",
+            "/api/v1/escenarios/?red_codigo=cerete",
             headers=_auth(admin_token),
         )
         assert resp.status_code == 200
@@ -485,7 +485,7 @@ class TestZeroRegressions:
     def test_calibracion_historial_funciona(self, client, admin_token):
         """GET /calibracion/historial → 200."""
         resp = client.get(
-            "/api/v1/calibracion/historial",
+            "/api/v1/calibracion/historial?red_codigo=cerete",
             headers=_auth(admin_token),
         )
         assert resp.status_code == 200

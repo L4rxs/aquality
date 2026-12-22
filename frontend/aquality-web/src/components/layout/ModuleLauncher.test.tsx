@@ -100,6 +100,10 @@ describe("ModuleLauncher", () => {
     expect(document.activeElement).toBe(search);
     fireEvent.keyDown(search, { key: "Tab", shiftKey: true });
     expect(focusedName()).toBe("Telemetría");
+    // Also from a tile reached with the arrows, which is not the tab stop
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+    expect(document.activeElement).toBe(search);
   });
 
   it("escribir lleva al buscador, filtra sin tildes y Enter elige el primero", async () => {

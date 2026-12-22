@@ -43,7 +43,11 @@ test.describe("Lanzador de módulos (F24b)", () => {
     const caja = (await tablero.boundingBox())!;
     const ventana = page.viewportSize()!;
     expect([caja.x, caja.y + caja.height, caja.width]).toEqual([0, ventana.height, ventana.width]);
-    expect(await tablero.evaluate((t) => t.scrollHeight - t.clientHeight)).toBeLessThanOrEqual(0);
+    // …tampoco en un portátil de 1366×768 con las barras del navegador (unos 650 px útiles) ni en un monitor grande
+    for (const tamano of [{ width: 1366, height: 650 }, { width: 1366, height: 768 }, { width: 1920, height: 1080 }, ventana]) {
+      await page.setViewportSize(tamano);
+      expect(await tablero.evaluate((t) => t.scrollHeight - t.clientHeight), `${tamano.width}×${tamano.height}`).toBeLessThanOrEqual(0);
+    }
 
     // Las columnas vecinas quedan a la misma altura aunque un texto parta en dos líneas
     for (const [a, b] of [["Visitas", "Calibración"], ["Campo", "Auditoría"], ["Reportes", "Accesos"]]) {
