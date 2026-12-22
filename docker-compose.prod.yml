@@ -284,6 +284,8 @@ services:
       --max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}
     environment:
       <<: *entorno-backend
+      # S0 (P2-04): no simula con WNTR; precalentarlo solo gastaba memoria y arranque
+      CELERY_PRECALENTAR: "0"
     volumes: *volumenes-backend
     depends_on: *depende-de-init
     healthcheck: *salud-worker
@@ -375,6 +377,7 @@ services:
     restart: always
     environment:
       <<: *entorno-backend
+      CELERY_PRECALENTAR: "0"
     volumes: *volumenes-backend
     depends_on: *depende-de-init
     healthcheck: *salud-worker

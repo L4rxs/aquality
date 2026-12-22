@@ -298,7 +298,7 @@
           "group": [],
           "metricColumn": "none",
           "rawQuery": true,
-          "rawSql": "SELECT COUNT(DISTINCT nodo_id)\nFROM nodos\nWHERE activo = TRUE",
+          "rawSql": "SELECT COUNT(*)\nFROM nodos\nWHERE activo = TRUE",
           "refId": "A",
           "select": [[{"params": ["value"], "type": "param"}]],
           "timeColumn": "time",
