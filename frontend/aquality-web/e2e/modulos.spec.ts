@@ -45,6 +45,12 @@ test.describe("Lanzador de módulos (F24b)", () => {
     expect([caja.x, caja.y + caja.height, caja.width]).toEqual([0, ventana.height, ventana.width]);
     expect(await tablero.evaluate((t) => t.scrollHeight - t.clientHeight)).toBeLessThanOrEqual(0);
 
+    // Las columnas vecinas quedan a la misma altura aunque un texto parta en dos líneas
+    for (const [a, b] of [["Visitas", "Calibración"], ["Campo", "Auditoría"], ["Reportes", "Accesos"]]) {
+      const [y1, y2] = await Promise.all([a, b].map(async (n) => (await menu.getByRole("menuitem", { name: n }).boundingBox())!.y));
+      expect(Math.abs(y1 - y2), `${a} y ${b}`).toBeLessThan(2);
+    }
+
     // Lo que requiere atención sale del backend, con lo más grave primero
     const red = await page.evaluate(() => JSON.parse(sessionStorage.getItem("aq-map-store") ?? "{}").state?.selectedNetworkId ?? null);
     const estado = (await (await page.request.get(`${API}/api/v1/modules/attention${red ? `?network_id=${red}` : ""}`)).json()) as {

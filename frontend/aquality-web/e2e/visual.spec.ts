@@ -100,7 +100,8 @@ for (const tema of ["dark", "light"] as const) {
       await page.getByRole("button", { name: /2 alertas sin atender/ }).click();
       await expect(page).toHaveScreenshot(`lanzador-${tema}.png`, {
         ...OPCIONES,
-        mask: [...variable(page), page.getByTestId("shift-heading")],
+        // Solo lo que se ve: lo variable de la pantalla de atrás taparía fichas del tablero
+        mask: [page.getByTestId("reloj"), page.getByTestId("shift-heading")],
       });
       await page.keyboard.press("Escape");
 

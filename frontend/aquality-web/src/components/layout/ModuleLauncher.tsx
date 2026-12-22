@@ -285,8 +285,8 @@ function ShiftBoard({ groups, active, open, onSelect, networkId, networkName }: 
                     key={g.id}
                     role="group"
                     aria-labelledby={`${labelId}-${g.id}`}
-                    // Height by number of rows, so neighbouring columns line up
-                    style={{ flexGrow: Math.ceil(g.modules.length / column.span) }}
+                    // Height only by number of rows (basis 0): a text that wraps never misaligns the columns
+                    style={{ flex: `${Math.ceil(g.modules.length / column.span)} 1 0` }}
                     className="flex flex-col"
                   >
                     <p id={`${labelId}-${g.id}`} className="pb-2 text-sm font-semibold text-fg-muted">
