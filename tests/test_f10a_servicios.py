@@ -508,7 +508,7 @@ class TestServicioAutenticacion:
         assert r == {"tipo": "ip", "valor": "10.9.8.6", "fallos_previos": 1, "desbloqueado": True}
         accesos = autenticacion.accesos(db, 10, "login_desbloqueado", usuario["id"])
         assert accesos["total"] >= 1 and accesos["datos"][0]["recurso"] == "ip:10.9.8.6"
-        assert autenticacion.bloqueos()["maximo_fallos"] == sesiones.LOGIN_MAX_FALLOS
+        assert autenticacion.bloqueos(usuario)["maximo_fallos"] == sesiones.LOGIN_MAX_FALLOS
 
 
 # ─── Alertas, auditoría, panel general y visitas ─────────────────────────────

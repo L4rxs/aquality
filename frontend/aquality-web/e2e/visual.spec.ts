@@ -51,11 +51,26 @@ const OPCIONES = { maxDiffPixelRatio: 0.02, animations: "disabled" as const };
 /** Espera a que el mapa (MapLibre) termine de cargar su estilo y sus teselas. */
 async function mapaListo(page: Page) {
   await page.waitForFunction(() => {
-    const m = (window as unknown as { __aqMapa?: { loaded: () => boolean; areTilesLoaded: () => boolean } }).__aqMapa;
-    return !!m && m.loaded() && m.areTilesLoaded();
+    const m = (window as unknown as { __aqMapa?: { isMoving: () => boolean; areTilesLoaded: () => boolean } }).__aqMapa;
+    return !!m && !m.isMoving() && m.areTilesLoaded();
   }, undefined, { timeout: 30_000 });
   await page.waitForTimeout(1500);
 }
+
+// Estado fijo del tablero de turno: aquí se compara el aspecto; los datos reales los prueba modulos.spec.ts.
+const ATENCION = {
+  network_id: null,
+  items: [
+    { module: "mapa", level: "alarm", count: 2, message: "2 alertas sin atender", details: [
+      { title: "Presión baja · nodo J-12", note: "3,3 mca. Por debajo de 15,0 mca", network: "Cereté", since: null },
+      { title: "Presión alta · nodo J-20", note: "52,6 mca. Por encima de 50,0 mca", network: "Cereté", since: null },
+    ] },
+    { module: "telemetria", level: "warning", count: 1, message: "1 sensor sin conexión", details: [{ title: "Presión · nodo J-3", note: "Sin lecturas recientes", network: "Cereté", since: null }] },
+    { module: "telecontrol", level: "notice", count: 1, message: "1 orden por decidir", details: [] },
+    { module: "calidad", level: "no_data", count: null, message: "Sin datos de cloro residual", details: [] },
+  ],
+  unavailable: [],
+};
 
 for (const tema of ["dark", "light"] as const) {
   test.describe(`regresión visual · ${tema === "dark" ? "oscuro" : "claro"}`, () => {
@@ -69,6 +84,7 @@ for (const tema of ["dark", "light"] as const) {
     test("telemetría, lanzador abierto, mapa y cierre", async ({ page }) => {
       test.setTimeout(180_000);
       await preparar(page, tema);
+      await page.route("**/api/v1/modules/attention*", (r) => r.fulfill({ json: ATENCION }));
       await entrarComo(page, ADMIN, "/overview");
       await elegirCerete(page);
 
@@ -79,11 +95,13 @@ for (const tema of ["dark", "light"] as const) {
       await page.keyboard.press("Control+k");
       await expect(page.getByRole("menu", { name: "Módulos" })).toBeVisible();
       await page.waitForTimeout(300);
-      // Solo la barra y el lanzador (debajo queda la pantalla atenuada, que ya se comparó)
-      const caja = (await page.getByRole("menu", { name: "Módulos" }).boundingBox())!;
+      await expect(page.getByTestId("attention-panel").getByRole("listitem")).toHaveCount(ATENCION.items.length);
+      // La primera tarjeta se captura desplegada: se comparan los dos estados a la vez
+      await page.getByRole("button", { name: /2 alertas sin atender/ }).click();
       await expect(page).toHaveScreenshot(`lanzador-${tema}.png`, {
         ...OPCIONES,
-        clip: { x: 0, y: 0, width: 1440, height: Math.ceil(caja.y + caja.height) },
+        // Solo lo que se ve: lo variable de la pantalla de atrás taparía fichas del tablero
+        mask: [page.getByTestId("reloj"), page.getByTestId("shift-heading")],
       });
       await page.keyboard.press("Escape");
 

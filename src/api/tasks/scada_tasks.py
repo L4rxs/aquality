@@ -200,6 +200,8 @@ def simular_antes_de_operar(
             }
 
             # ── Paso 6: Actualizar comando SCADA ─────────────────────────────
+            # Solo si sigue pendiente (S0, P2-01): una orden rechazada mientras se simulaba, o una
+            # reentrega de la tarea después de aprobarla, no puede volver a "simulacion_exitosa".
             nuevo_estado_cmd = "simulacion_exitosa" if not riesgo_alto else "rechazado"
 
             db.execute(
@@ -215,7 +217,7 @@ def simular_antes_de_operar(
                             WHEN :riesgo THEN :motivo
                             ELSE NULL
                         END
-                    WHERE id = :id
+                    WHERE id = :id AND estado = 'pendiente_simulacion'
                 """),
                 {
                     "estado": nuevo_estado_cmd,
@@ -264,7 +266,7 @@ def simular_antes_de_operar(
                         SET estado = 'simulacion_fallida',
                             motivo_rechazo = :error,
                             simulado_en = NOW()
-                        WHERE id = :id
+                        WHERE id = :id AND estado = 'pendiente_simulacion'
                     """),
                     {"id": comando_id, "error": str(exc)[:500]},
                 )

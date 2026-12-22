@@ -221,7 +221,8 @@ def _nodo(
         elevacion=float(getattr(nodo, "elevation", 0) or 0),
         demanda_base_lps=demanda,
         patron=patron,
-        calidad_entrada=float(getattr(nodo, "initial_quality", 1.0) or 1.0),
+        # S0 (P1-04): el valor del archivo; EPANET define 0 si [QUALITY] no trae el nodo (antes, 1.0)
+        calidad_entrada=float(nodo.initial_quality or 0.0),
         x=x,
         y=y,
         sector=sector,

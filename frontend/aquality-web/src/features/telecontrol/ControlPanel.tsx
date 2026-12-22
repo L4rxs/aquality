@@ -6,7 +6,7 @@ import ModulePanel from "@/components/layout/ModulePanel";
 import DeviceList from "./DeviceList";
 import ValveControl from "./ValveControl";
 import { useTelecontrol } from "@/hooks/useTelecontrol";
-import { useMapStore } from "@/store/mapStore";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { useRedes } from "@/hooks/useRedes";
 import { RotateCcw, History, ArrowRightLeft, Droplet, Zap } from "lucide-react";
 
@@ -24,10 +24,9 @@ const ETIQUETA_COMANDO: Record<string, string> = {
 };
 
 export default function ControlPanel() {
-  const networkId = useMapStore((s) => s.selectedNetworkId);
+  const networkId = useActiveNetworkId();
   const { data: redes } = useRedes();
-  // Mismo criterio que la TopBar: sin selección explícita se muestra la red 1
-  const red = redes?.find((r) => r.id === (networkId ?? 1)) ?? null;
+  const red = redes?.find((r) => r.id === networkId) ?? null;
 
   const {
     dispositivos,

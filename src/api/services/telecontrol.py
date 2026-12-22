@@ -19,6 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.errores import ErrorDeDominio
+from core.tareas import encolar
 
 logger = logging.getLogger(__name__)
 
@@ -94,10 +95,12 @@ def solicitar(
     db.commit()
 
     try:
-        from core.celery_app import celery_app
-
-        task = celery_app.send_task(
+        task_id = encolar(
+            db,
             "api.tasks.scada_tasks.simular_antes_de_operar",
+            tipo="telecontrol",
+            referencia_id=comando_id,
+            red_id=red_id,
             kwargs={
                 "comando_id": comando_id,
                 "valvula_id": valvula_id,
@@ -110,7 +113,7 @@ def solicitar(
         logger.info(
             "SCADA: Comando %d creado, simulación encolada: task=%s valvula=%s → %s usuario=%s",
             comando_id,
-            task.id,
+            task_id,
             valvula_id,
             estado,
             usuario.get("username"),
@@ -122,17 +125,7 @@ def solicitar(
 
 
 def listar(db: Session, codigo_red: str, estado: str | None, limite: int) -> list[dict[str, Any]]:
-    """Órdenes de la red, la más reciente primero; lista vacía si la tabla no existe."""
-    tabla_existe = db.execute(
-        text("""
-            SELECT EXISTS (
-                SELECT 1 FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name = 'comandos_scada'
-            )
-        """)
-    ).scalar()
-    if not tabla_existe:
-        return []
+    """Órdenes de la red, la más reciente primero."""
     consulta = f"SELECT {_COLUMNAS} FROM comandos_scada c JOIN redes m ON c.red_id = m.id WHERE m.codigo = :codigo"
     params: dict[str, Any] = {"codigo": codigo_red, "limite": limite}
     if estado:
@@ -150,42 +143,53 @@ def obtener(db: Session, comando_id: int) -> dict[str, Any]:
     return _comando(fila)
 
 
+def _estado(db: Session, comando_id: int) -> str:
+    estado = db.execute(text("SELECT estado FROM comandos_scada WHERE id = :id"), {"id": comando_id}).scalar()
+    if estado is None:
+        raise ErrorDeDominio(404, "Comando no encontrado")
+    return str(estado)
+
+
 def aprobar(db: Session, comando_id: int, usuario: dict[str, Any]) -> dict[str, Any]:
-    """Aprueba una orden en ``simulacion_exitosa`` y la registra como ``ejecutado``."""
+    """
+    Aprueba una orden en ``simulacion_exitosa`` y la registra (estado ``ejecutado`` en la base).
+
+    No actúa sobre ningún equipo. El estado se comprueba en el mismo ``UPDATE`` (S0, P2-01): si otra
+    persona aprueba o rechaza la orden a la vez, la segunda petición espera y no cambia nada.
+    """
     cmd = db.execute(
-        text("SELECT id, estado, valvula_id, estado_solicitado FROM comandos_scada WHERE id = :id"),
+        text("""
+        UPDATE comandos_scada SET estado = 'ejecutado', ejecutado_en = NOW()
+         WHERE id = :id AND estado = 'simulacion_exitosa'
+        RETURNING valvula_id, estado_solicitado
+    """),
         {"id": comando_id},
     ).fetchone()
     if not cmd:
-        raise ErrorDeDominio(404, "Comando no encontrado")
-    if cmd[1] != "simulacion_exitosa":
         raise ErrorDeDominio(
             400,
-            f"Comando en estado '{cmd[1]}', solo se puede aprobar desde 'simulacion_exitosa'",
+            f"Comando en estado '{_estado(db, comando_id)}', solo se puede aprobar desde 'simulacion_exitosa'",
             error_code="SCADA_INVALID_STATE",
         )
-    db.execute(
-        text("UPDATE comandos_scada SET estado = 'ejecutado', ejecutado_en = NOW() WHERE id = :id"),
-        {"id": comando_id},
-    )
     db.commit()
     logger.info(
-        "SCADA: Comando %d aprobado y ejecutado: %s → %s por %s", comando_id, cmd[2], cmd[3], usuario.get("username")
+        "SCADA: Orden %d aprobada y registrada: %s → %s por %s", comando_id, cmd[0], cmd[1], usuario.get("username")
     )
-    return {"comando_id": comando_id, "valvula_id": cmd[2], "estado_solicitado": cmd[3]}
+    return {"comando_id": comando_id, "valvula_id": cmd[0], "estado_solicitado": cmd[1]}
 
 
 def rechazar(db: Session, comando_id: int, motivo: str, usuario: dict[str, Any]) -> None:
-    """Rechaza una orden que aún no está en un estado final."""
-    cmd = db.execute(text("SELECT id, estado FROM comandos_scada WHERE id = :id"), {"id": comando_id}).fetchone()
+    """Rechaza una orden que aún no está en un estado final (atómico: ver `aprobar`)."""
+    cmd = db.execute(
+        text("""
+        UPDATE comandos_scada SET estado = 'rechazado', motivo_rechazo = :motivo
+         WHERE id = :id AND estado <> ALL(:finales)
+        RETURNING id
+    """),
+        {"id": comando_id, "motivo": motivo, "finales": list(ESTADOS_FINALES)},
+    ).fetchone()
     if not cmd:
-        raise ErrorDeDominio(404, "Comando no encontrado")
-    if cmd[1] in ESTADOS_FINALES:
-        raise ErrorDeDominio(400, f"Comando ya en estado final '{cmd[1]}'")
-    db.execute(
-        text("UPDATE comandos_scada SET estado = 'rechazado', motivo_rechazo = :motivo WHERE id = :id"),
-        {"id": comando_id, "motivo": motivo},
-    )
+        raise ErrorDeDominio(400, f"Comando ya en estado final '{_estado(db, comando_id)}'")
     db.commit()
     logger.info("SCADA: Comando %d rechazado por %s: %s", comando_id, usuario.get("username"), motivo)
 
@@ -193,7 +197,7 @@ def rechazar(db: Session, comando_id: int, motivo: str, usuario: dict[str, Any])
 def datos_tiempo_real(db: Session, red_id: int) -> dict[str, Any]:
     """Resumen que envía el WebSocket: órdenes pendientes, alertas activas y última orden ejecutada.
 
-    Un error de lectura no corta el WebSocket: se envía ``scada_error`` con el mensaje.
+    Un error de lectura no corta el WebSocket: se envía ``scada_error`` con un mensaje fijo y el detalle queda en el log.
     """
     try:
         pendientes = (
@@ -206,22 +210,11 @@ def datos_tiempo_real(db: Session, red_id: int) -> dict[str, Any]:
             ).scalar()
             or 0
         )
-        alertas = 0
-        if db.execute(
-            text("""
-                SELECT EXISTS (
-                    SELECT 1 FROM information_schema.tables
-                    WHERE table_schema = 'public' AND table_name = 'alertas_anomalia'
-                )
-            """)
-        ).scalar():
-            alertas = (
-                db.execute(
-                    text("SELECT COUNT(*) FROM alertas_anomalia WHERE red_id = :mun AND atendida = FALSE"),
-                    {"mun": red_id},
-                ).scalar()
-                or 0
-            )
+        # S0 (P1-01): antes se contaba en una tabla que no existe y siempre daba 0
+        alertas = db.execute(
+            text("SELECT COUNT(*) FROM alertas WHERE red_id = :red AND activa = TRUE AND atendida_en IS NULL"),
+            {"red": red_id},
+        ).scalar_one()
         ultimo = db.execute(
             text("""
                 SELECT valvula_id, estado_solicitado, ejecutado_en
@@ -243,4 +236,9 @@ def datos_tiempo_real(db: Session, red_id: int) -> dict[str, Any]:
         }
     except Exception as e:
         logger.error("SCADA WS: Error obteniendo datos RT: %s", e, exc_info=True)
-        return {"tipo": "scada_error", "red_id": red_id, "error": str(e), "timestamp": datetime.now().isoformat()}
+        return {
+            "tipo": "scada_error",
+            "red_id": red_id,
+            "error": "No fue posible consultar el estado del telecontrol",
+            "timestamp": datetime.now().isoformat(),
+        }

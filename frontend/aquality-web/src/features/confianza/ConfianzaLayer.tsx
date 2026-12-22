@@ -5,7 +5,8 @@ import { useEffect, useMemo } from "react";
 import type maplibregl from "maplibre-gl";
 import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
-import { useRedActivaId, useNodosRed } from "@/hooks/useNodosRed";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
+import { useNodosRed } from "@/hooks/useNodosRed";
 import { CONFIANZA_ESTILO, HALO_SIMBOLO, MAP_COLORS, TAMANO_ESTADO } from "@/lib/maplibre/styles";
 import { useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
 import { useUmbralesValidacion } from "@/hooks/useUmbralesPresion";
@@ -25,7 +26,7 @@ export default function ConfianzaLayer() {
   const niveles = useMapStore((s) => s.confianzaNiveles);
   const selectElement = useMapStore((s) => s.selectElement);
   const { mapInstance } = useMapInstanceStore();
-  const redId = useRedActivaId();
+  const redId = useActiveNetworkId();
   const { data: nodos } = useNodosRed(redId);
   // F6: umbrales |medido − simulado| de auditoria_reglas (sin valor: no se marca)
   const { validacion } = useUmbralesValidacion(redId);

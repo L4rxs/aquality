@@ -97,24 +97,22 @@ function vigilarPeticiones(page: Page) {
   };
 }
 
-/** Espera a que el mapa tenga la red y quede quieto (sin teselas en vuelo). */
+/**
+ * Espera a que el mapa tenga la red y quede quieto (sin teselas en vuelo).
+ * No sirve el evento `idle` ni `loaded()`: con el flujo animado el mapa repinta
+ * siempre y nunca ocurren. La prueba solo pasaba si el equipo era lento y el
+ * vigilante de fluidez apagaba la animación.
+ */
 async function esperarMapa(page: Page) {
   await page.waitForFunction(
     (capas) => {
-      const m = (window as unknown as { __aqMapa?: { getLayer: (id: string) => unknown } }).__aqMapa;
-      return !!m && capas.every((c: string) => !!m.getLayer(c));
+      const m = (window as unknown as {
+        __aqMapa?: { getLayer: (id: string) => unknown; isMoving: () => boolean; areTilesLoaded: () => boolean };
+      }).__aqMapa;
+      return !!m && capas.every((c: string) => !!m.getLayer(c)) && !m.isMoving() && m.areTilesLoaded();
     },
     CAPAS_RED,
-    { timeout: 30_000 }
-  );
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        const m = (window as unknown as { __aqMapa: { loaded: () => boolean; once: (e: string, f: () => void) => void } })
-          .__aqMapa;
-        if (m.loaded()) resolve();
-        else m.once("idle", () => resolve());
-      })
+    { timeout: 60_000 }
   );
 }
 
@@ -315,6 +313,21 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
         test.info().annotations.push({ type: `/visitas carga ${i}`, description: `${v.total.length} peticiones, ${v.teselas()} teselas, ${v.canceladas.length} canceladas` });
         expect(v.fallidas, v.fallidas.join("\n")).toEqual([]);
       }
+
+      // Una lista de redes que llega tarde (o se refresca) no se lleva el mapa a otra parte
+      await page.route("**/api/v1/redes/", async (ruta) => {
+        await new Promise((r) => setTimeout(r, 4000));
+        await ruta.continue().catch(() => {});
+      });
+      const redesTarde = page.waitForResponse((r) => r.url().endsWith("/api/v1/redes/") && r.ok());
+      await page.reload();
+      await esperarMapa(page);
+      await page.selectOption("#plan-elegido", String(plan.id));
+      await expect.poll(() => dibujadas(page, "visitas-puntos-numero"), { timeout: 15_000 }).toBe(3);
+      await redesTarde;
+      await page.waitForTimeout(2500); // lo que duraría el vuelo a la red (1,5 s) y algo más
+      expect(await dibujadas(page, "visitas-puntos-numero")).toBe(3);
+      await page.unroute("**/api/v1/redes/");
 
       // Antes de crear un plan, las sugerencias ya están en el mapa (las elegidas numeradas)
       await page.getByRole("button", { name: "Nuevo plan" }).click();

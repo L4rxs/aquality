@@ -27,8 +27,10 @@ from api.core.security import (
     ALGORITHM,
     SECRET_KEY,
     authenticate_user,
+    cuentas_solo_de,
     emitir_tokens,
     hash_password,
+    instalacion_de_una_organizacion,
     verify_password,
 )
 
@@ -106,9 +108,15 @@ def renovar(db: Session, request: Request, refresh: str | None) -> dict[str, Any
         raise ErrorDeDominio(401, "Sesión cerrada o vencida. Inicia sesión de nuevo.")
 
     row = db.execute(
-        text("SELECT id, username, email, rol_id, activo FROM usuarios WHERE id = :uid"),
+        text("""
+            SELECT u.id, u.username, u.email, u.rol_id, u.activo AND o.activa AS activo
+            FROM usuarios u
+            JOIN organizaciones o ON o.id = u.organizacion_id
+            WHERE u.id = :uid
+        """),
         {"uid": payload.get("user_id")},
     ).fetchone()
+    # S0 (P2-02): desactivar la organización también corta la renovación de sus sesiones
     if not row or not row.activo or row.username != payload.get("sub"):
         sesiones.revocar_sesion(sid)
         raise ErrorDeDominio(401, "Usuario inactivo o no existe")
@@ -189,18 +197,48 @@ def cambiar_password(db: Session, request: Request, usuario: dict[str, Any], act
     }
 
 
-def bloqueos() -> dict[str, Any]:
-    """Contadores de intentos fallidos vigentes, por IP y por usuario."""
+def bloqueos(usuario: dict[str, Any]) -> dict[str, Any]:
+    """
+    Contadores de intentos fallidos vigentes que puede ver el admin ``usuario``.
+
+    Los contadores viven en Redis y son de toda la instalación. Con varias organizaciones, un
+    admin solo ve los de las cuentas de la suya; los de IP y los de usuarios inexistentes no se
+    pueden atribuir a una organización y se ocultan (``ip_visibles`` es False). S0, P0-02.
+    """
+    contadores = sesiones.contadores_login()
+    unica = instalacion_de_una_organizacion()
+    if not unica:
+        propias = cuentas_solo_de(
+            [c["valor"] for c in contadores if c["tipo"] == "usuario"], usuario["organizacion_id"]
+        )
+        contadores = [c for c in contadores if c["tipo"] == "usuario" and c["valor"] in propias]
     return {
         "maximo_fallos": sesiones.LOGIN_MAX_FALLOS,
         "bloqueo_minutos": sesiones.LOGIN_BLOQUEO_SEGUNDOS // 60,
-        "contadores": sesiones.contadores_login(),
+        "ip_visibles": unica,
+        "contadores": contadores,
     }
 
 
 def desbloquear(request: Request, usuario: dict[str, Any], tipo: str, valor: str) -> dict[str, Any]:
-    """Borra el contador de una IP o de un usuario y lo registra; 404 si no había contador."""
+    """
+    Borra el contador de una IP o de un usuario y lo registra; 404 si no había contador.
+
+    Con varias organizaciones: 403 para una IP (es compartida; el bloqueo vence solo) y el mismo
+    404 para una cuenta ajena que para una sin contador, para no revelar que existe.
+    """
     valor = valor.strip()
+    if tipo == "usuario":
+        valor = valor.lower()
+    if not instalacion_de_una_organizacion():
+        if tipo == "ip":
+            raise ErrorDeDominio(
+                403,
+                "Los bloqueos por IP son comunes a todas las organizaciones de la instalación: "
+                f"vencen solos en {sesiones.LOGIN_BLOQUEO_SEGUNDOS // 60} min.",
+            )
+        if valor not in cuentas_solo_de([valor], usuario["organizacion_id"]):
+            raise ErrorDeDominio(404, f"No hay intentos fallidos registrados para {tipo} '{valor}'")
     previos = sesiones.desbloquear_login(tipo, valor)
     if previos is None:
         raise ErrorDeDominio(404, f"No hay intentos fallidos registrados para {tipo} '{valor}'")

@@ -23,3 +23,4 @@ otra la marca como "Reemplazada por".
 | [0015](0015-almacen-de-objetos-y-repositorio-de-modelos.md) | Almacén de objetos propio (SeaweedFS), interfaz `AlmacenObjetos` (S3/Azure) y repositorio de modelos con promoción atómica | Aceptada (F11) |
 | [0016](0016-organizaciones-y-rls.md) | Organizaciones y aislamiento con Row-Level Security de PostgreSQL (API, Celery, Martin y almacén) | Aceptada (F13) |
 | [0017](0017-impacto-incremental-sobre-usuarios-existentes.md) | Art. 61 en el proyecto (hora de máxima demanda, área) e impacto incremental sobre usuarios existentes, con excepción justificada (criterio técnico del ingeniero civil revisor) | Aceptada (F24c) |
+| [0018](0018-codigo-y-esquema-en-ingles.md) | El código nuevo se escribe en inglés, con glosario y comprobación automática; lo anterior se traduce una sola vez | Aceptada (HorizonF1) |

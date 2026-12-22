@@ -130,7 +130,7 @@ Esto se puede revisar en E5 o más adelante si el banco mide latencias que lo ju
 | `.env.example` | Variables de G-E3-09 con marcadores, junto a `ML_HABILITADO` [AQUALITY] .env.example:153-155 |
 | `.github/workflows/ci.yml` | Añadir `agentes` a la lista `--queues` del worker de CI [AQUALITY] .github/workflows/ci.yml:120-131 |
 | `requirements-*.txt` / `.lock` | `pydantic-ai-slim[openai,mcp]==2.81.0` (lo integra G-VER; G-ORQ-02) |
-| `frontend/aquality-web/src/components/layout/modulos.ts` | Módulo "Asistente" en el grupo `operacion` [AQUALITY] frontend/aquality-web/src/components/layout/modulos.ts:29-40 |
+| `frontend/aquality-web/src/components/layout/modules.ts` | Módulo "Asistente" en el grupo `operations` [AQUALITY] frontend/aquality-web/src/components/layout/modules.ts:36 |
 | `frontend/aquality-web/src/lib/tareas/espera.ts` | `PLAZOS_MS.asistente` [AQUALITY] frontend/aquality-web/src/lib/tareas/espera.ts:23 |
 | `tests/conftest.py` | `pydantic_ai.models.ALLOW_MODEL_REQUESTS = False` para las pruebas que no son del banco (G-ORQ-14) |
 
@@ -263,7 +263,7 @@ class ActivarNubeIn(BaseModel):
 
 **Ruta y navegación:**
 - Página `/asistente`, en `src/app/(platform)/asistente/page.tsx`, igual que `/watermain` y `/firma`. [AQUALITY] frontend/aquality-web/src/app/(platform)/watermain/page.tsx
-- Entrada "Asistente" en el grupo `operacion` del lanzador. [AQUALITY] frontend/aquality-web/src/components/layout/modulos.ts:29-40. El icono sale de `lucide-react`, que ya está instalado; el nombre exacto se verifica en la versión fijada del `package.json`.
+- Entrada "Asistente" en el grupo `operations` del lanzador. [AQUALITY] frontend/aquality-web/src/components/layout/modules.ts:36. El ícono se dibuja en `components/icons/moduleIcons.tsx`, con la misma rejilla que los demás.
 - La entrada solo se muestra si `GET /api/v1/asistente/…` no responde 503 (asistente deshabilitado). `[ESTIMACIÓN]`
 
 **1. Chat con procedencia (`ChatAsistente`):**

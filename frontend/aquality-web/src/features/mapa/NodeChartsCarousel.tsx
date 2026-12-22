@@ -8,7 +8,8 @@ import ReactECharts from "echarts-for-react";
 import { ChevronLeft, ChevronRight, Activity, TrendingUp, AlertTriangle } from "lucide-react";
 import { useForecast } from "@/hooks/useForecast";
 import { useAnomalias } from "@/hooks/useAnomalias";
-import { useRedActivaId, useSerieNodo } from "@/hooks/useNodosRed";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
+import { useSerieNodo } from "@/hooks/useNodosRed";
 import { CHART_THEME } from "@/lib/echarts/theme";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -66,7 +67,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
   const [activeIndex, setActiveIndex] = useState(0);
 
   // Solo datos reales: serie simulada del nodo, predicción N-HiTS y alertas
-  const redId = useRedActivaId();
+  const redId = useActiveNetworkId();
   const { data: serie = [], isLoading: isLoadingSerie, isError: serieError } = useSerieNodo(nodeId, redId, 24);
   const { data: forecast, isLoading: isLoadingForecast, isError: forecastError } = useForecast(nodeId);
   const { data: anomaliasData, isLoading: isLoadingAnomalias } = useAnomalias(redId);

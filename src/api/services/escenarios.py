@@ -145,18 +145,7 @@ def crear(db: Session, data: EscenarioCreate, usuario: dict[str, Any]) -> dict[s
 
 
 def listar(db: Session, codigo_red: str, estado: str | None, limite: int) -> list[dict[str, Any]]:
-    """Escenarios de la red, el más reciente primero; lista vacía si la tabla no existe."""
-    tabla_existe = db.execute(
-        text("""
-            SELECT EXISTS (
-                SELECT 1 FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name = 'escenarios'
-            )
-        """)
-    ).scalar()
-    if not tabla_existe:
-        return []
-
+    """Escenarios de la red, el más reciente primero; lista vacía si no hay."""
     consulta = """
         SELECT e.id, e.nombre, e.descripcion, m.codigo, e.estado,
                COUNT(me.id) as num_mods, e.creado_en, e.simulado_en

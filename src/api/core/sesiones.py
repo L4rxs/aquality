@@ -264,7 +264,12 @@ def contadores_login() -> list[dict]:
 
 
 def desbloquear_login(tipo: str, valor: str) -> int | None:
-    """Borra el contador de una IP o de un usuario. Devuelve los fallos que tenía (None si no había)."""
+    """
+    Borra el contador de una IP o de un usuario. Devuelve los fallos que tenía (None si no había).
+
+    Los contadores son de toda la instalación: a qué organización pertenecen y quién puede
+    levantarlos lo decide ``api.services.autenticacion`` (S0, P0-02).
+    """
     clave = _clave_fallos_ip(valor) if tipo == "ip" else _clave_fallos_usuario(valor)
     try:
         cli = cliente_redis()

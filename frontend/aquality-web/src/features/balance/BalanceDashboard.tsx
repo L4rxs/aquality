@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import { useRedActivaId } from "@/hooks/useNodosRed";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import React from "react";
 import ModulePanel, { ModulePanelSkeleton, ModulePanelMessage } from "@/components/layout/ModulePanel";
 import RangeIndicator from "@/components/scada/RangeIndicator";
@@ -69,7 +69,7 @@ function BarraBalance({ registro }: { registro: RedBalance }) {
  * (no hay macromedición ni facturación conectadas) y así se rotula.
  */
 export default function BalanceDashboard() {
-  const activeRedId = useRedActivaId();
+  const activeRedId = useActiveNetworkId();
   const redCodigo = useCodigoRed(activeRedId);
   const { data: redes } = useRedes();
   const nombreRed = redes?.find((r) => r.codigo === redCodigo)?.nombre ?? redCodigo ?? "";

@@ -164,7 +164,7 @@ function Plan({ plan }: { plan: PlanPublico }) {
                 <>
                   Presión esperada <strong className="text-[19px]">{fmtNum(p.presion_esperada_mca, 1)} mca</strong>{" "}
                   <span className="text-fg-muted">
-                    (banda {fmtNum(p.banda_min_mca ?? 0, 1)}–{fmtNum(p.banda_max_mca ?? 0, 1)} mca)
+                    (banda {fmtNum(p.banda_min_mca, 1)}–{fmtNum(p.banda_max_mca, 1)} mca)
                   </span>
                 </>
               ) : (

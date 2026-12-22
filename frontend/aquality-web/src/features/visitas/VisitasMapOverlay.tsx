@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { MAP_COLORS } from "@/lib/maplibre/styles";
-import { encuadrar, PREFIJO_NUMERO, useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
+import { encuadrarTrasMargenes, PREFIJO_NUMERO, useCapaGeoJSON, type CapaEnGrupo } from "@/lib/maplibre/capas";
 
 const SRC = "visitas-puntos";
 
@@ -77,10 +77,14 @@ export default function VisitasMapOverlay({ puntos, clave }: { puntos: PuntoMapa
 
   // Encuadrar a los puntos una vez por plan o vista previa
   const encuadrado = useRef<string | null>(null);
+  const cancelar = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelar.current?.(), []);
   useEffect(() => {
     if (!mapInstance || !clave || conUbicacion.length === 0 || encuadrado.current === clave) return;
     encuadrado.current = clave;
-    encuadrar(
+    // El sondeo trae puntos nuevos cada pocos segundos: solo se cancela al salir o por otro plan
+    cancelar.current?.();
+    cancelar.current = encuadrarTrasMargenes(
       mapInstance,
       conUbicacion.map((p) => [p.lon, p.lat]),
       // A la derecha va la columna de controles del mapa (≈ 70 px): margen mayor

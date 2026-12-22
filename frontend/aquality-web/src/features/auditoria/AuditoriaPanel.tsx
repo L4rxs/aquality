@@ -95,9 +95,9 @@ function DiagnosticoVista({ d, crs }: { d: Diagnostico; crs?: ResultadoDiagnosti
       )}
       {r && (
         <p className="text-[13px] text-fg-muted">
-          {fmtInt(Number(r.nudos ?? 0))} nudos · {fmtInt(Number(r.tuberias ?? 0))} tuberías ·{" "}
-          {fmtInt(Number(r.embalses ?? 0))} embalses · {fmtInt(Number(r.tanques ?? 0))} tanques ·{" "}
-          {fmtInt(Number(r.tramos_con_vertices ?? 0))} tramos con vértices · {String(r.unidades ?? "")} / {String(r.formula_perdidas ?? "")}
+          {fmtInt(r.nudos as number | undefined)} nudos · {fmtInt(r.tuberias as number | undefined)} tuberías ·{" "}
+          {fmtInt(r.embalses as number | undefined)} embalses · {fmtInt(r.tanques as number | undefined)} tanques ·{" "}
+          {fmtInt(r.tramos_con_vertices as number | undefined)} tramos con vértices · {String(r.unidades ?? "")} / {String(r.formula_perdidas ?? "")}
         </p>
       )}
       {d.problemas.length === 0 ? (

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
+import { SIN_DATOS } from "@/lib/format";
 import React, { useState, useEffect } from "react";
 import { Dispositivo, EstadoDispositivo, SimulacionImpacto } from "@/hooks/useTelecontrol";
 import StatusIndicator from "@/components/scada/StatusIndicator";
@@ -61,8 +62,8 @@ export default function ValveControl({
   const handleConfirm = () => {
     const confirmado = window.confirm(
       `[AQUALITY] ¿Confirma ${accionLabel.toLowerCase()} ${tipoLabel.toLowerCase()} ${dispositivo.id}?\n\n` +
-      `Nodos afectados: ${impacto?.nodosAfectados ?? 0}\n` +
-      `Delta máximo de presión: ${impacto?.deltaPresionMax ?? 0} mca\n` +
+      `Nodos afectados: ${impacto?.nodosAfectados ?? SIN_DATOS}\n` +
+      `Delta máximo de presión: ${impacto?.deltaPresionMax != null ? `${impacto.deltaPresionMax} mca` : SIN_DATOS}\n` +
       `Riesgo: ${impacto?.riesgo?.toUpperCase() ?? "DESCONOCIDO"}\n\n` +
       `Telecontrol virtual: el comando queda registrado y auditado; no actúa sobre equipos físicos.`
     );
@@ -76,6 +77,7 @@ export default function ValveControl({
   // Colores según riesgo
   const riesgoConfig = {
     bajo: { color: "text-fg", bg: "bg-fg/10", border: "border-line-strong", icon: ShieldCheck, label: "BAJO" },
+    desconocido: { color: "text-fg-muted", bg: "bg-fg/10", border: "border-line-strong", icon: ShieldAlert, label: "SIN DATOS" },
     medio: { color: "text-status-warning", bg: "bg-status-warning/10", border: "border-status-warning/30", icon: ShieldAlert, label: "MEDIO" },
     alto: { color: "text-status-alarm", bg: "bg-status-alarm/10", border: "border-status-alarm/30", icon: ShieldX, label: "ALTO" },
   };
@@ -158,13 +160,13 @@ export default function ValveControl({
           <div className="grid grid-cols-3 gap-1.5">
             {/* Nodos afectados */}
             <div className="flex flex-col items-center gap-1 p-2 rounded-lg bg-surface-base/60 border border-fg/5">
-              <span className="text-[15px] font-bold text-fg tabular-nums">{impacto.nodosAfectados}</span>
+              <span className="text-[15px] font-bold text-fg tabular-nums">{impacto.nodosAfectados ?? SIN_DATOS}</span>
               <span className="text-xs text-fg-subtle font-bold text-center leading-tight">Nodos Afectados</span>
             </div>
 
             {/* Delta de presión */}
             <div className="flex flex-col items-center gap-1 p-2 rounded-lg bg-surface-base/60 border border-fg/5">
-              <span className="text-[15px] font-bold text-fg tabular-nums">{impacto.deltaPresionMax}</span>
+              <span className="text-[15px] font-bold text-fg tabular-nums">{impacto.deltaPresionMax ?? SIN_DATOS}</span>
               <span className="text-xs text-fg-subtle font-bold text-center leading-tight">Delta Máx (mca)</span>
             </div>
 
@@ -197,9 +199,9 @@ export default function ValveControl({
             <button
               type="button"
               onClick={handleConfirm}
-              disabled={impacto.riesgo === "alto"}
+              disabled={impacto.riesgo === "alto" || impacto.riesgo === "desconocido"}
               className={`flex-1 py-2 rounded-lg font-bold text-xs   transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                impacto.riesgo === "alto"
+                impacto.riesgo === "alto" || impacto.riesgo === "desconocido"
                   ? "bg-line text-fg-subtle cursor-not-allowed opacity-50"
                   : "bg-fg/20 text-fg border border-line-strong hover:bg-fg/90 active:scale-[0.98]"
               }`}

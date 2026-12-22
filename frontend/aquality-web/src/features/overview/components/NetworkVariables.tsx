@@ -11,7 +11,7 @@ const LIMITE_IANC_PCT = 30;
 // Presión mínima considerada normal en la red (misma referencia que la leyenda del mapa).
 const PRESION_NORMAL_MCA = 20;
 
-const TENDENCIA: Record<OverviewData["demanda_tendencia"], string> = {
+const TENDENCIA: Record<NonNullable<OverviewData["demanda_tendencia"]>, string> = {
   up: "Tendencia al alza",
   down: "Tendencia a la baja",
   stable: "Estable",
@@ -31,6 +31,8 @@ function RotuloSimulacion({ horas }: { horas: string[] }) {
 
 export function NetworkVariables({ data, series }: { data: OverviewData; series?: SeriesSimulacion }) {
   const m = data.modelo_epanet;
+  const { min: pMin, max: pMax } = m.rango_presion;
+  const rango = pMin != null && pMax != null ? { from: pMin, to: pMax } : null;
   const conSerie = series && !series.sin_datos && series.horas.length > 1;
   return (
     <section aria-label="Variables de red" className="rounded-lg bg-surface-card px-4 pt-3 pb-4">
@@ -38,7 +40,7 @@ export function NetworkVariables({ data, series }: { data: OverviewData; series?
 
       <RangeIndicator
         label="IANC global"
-        display={`${fmtNum(data.ianc_pct, 2)} %`}
+        display={data.ianc_pct == null ? "Sin datos" : `${fmtNum(data.ianc_pct, 2)} %`}
         value={data.ianc_pct}
         min={0}
         max={50}
@@ -51,17 +53,21 @@ export function NetworkVariables({ data, series }: { data: OverviewData; series?
 
       <RangeIndicator
         label="Presión media"
-        display={fmtNum(m.presion_media_mca)}
-        unit="mca"
+        display={m.presion_media_mca == null ? "Sin datos" : fmtNum(m.presion_media_mca)}
+        unit={m.presion_media_mca == null ? undefined : "mca"}
         value={m.presion_media_mca}
         min={0}
         max={60}
         bandFrom={PRESION_NORMAL_MCA}
         bandTo={60}
-        observed={{ from: m.rango_presion.min, to: m.rango_presion.max }}
+        observed={rango ?? undefined}
         outOfBand="warning"
         outLabel="baja"
-        caption={`red entre ${fmtNum(m.rango_presion.min)} y ${fmtNum(m.rango_presion.max)} · normal desde ${PRESION_NORMAL_MCA}`}
+        caption={
+          rango
+            ? `red entre ${fmtNum(rango.from)} y ${fmtNum(rango.to)} · normal desde ${PRESION_NORMAL_MCA}`
+            : `sin simulación en las últimas 24 h · normal desde ${PRESION_NORMAL_MCA}`
+        }
       />
       {conSerie && (
         <div className="border-b border-surface-raised pb-2.5">
@@ -82,11 +88,15 @@ export function NetworkVariables({ data, series }: { data: OverviewData; series?
         <div className="flex items-baseline justify-between gap-2.5">
           <span>Demanda actual</span>
           <span className="whitespace-nowrap">
-            <span className="metric-value text-[26px] font-bold">{fmtNum(data.demanda_actual_lps)}</span>
-            <span className="ml-1 text-fg-muted">L/s</span>
+            <span className="metric-value text-[26px] font-bold">
+              {data.demanda_actual_lps == null ? "Sin datos" : fmtNum(data.demanda_actual_lps)}
+            </span>
+            {data.demanda_actual_lps != null && <span className="ml-1 text-fg-muted">L/s</span>}
           </span>
         </div>
-        <div className="mt-0.5 text-right text-[13px] text-fg-muted">{TENDENCIA[data.demanda_tendencia]}</div>
+        <div className="mt-0.5 text-right text-[13px] text-fg-muted">
+          {data.demanda_tendencia == null ? "Sin tendencia: faltan horas simuladas" : TENDENCIA[data.demanda_tendencia]}
+        </div>
         {conSerie && (
           <>
             <Serie

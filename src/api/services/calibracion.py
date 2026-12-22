@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from api.core.errores import ErrorDeDominio
 from api.core.horario import iso_utc
 from api.services import documentos
+from core.tareas import encolar
 
 logger = logging.getLogger(__name__)
 
@@ -112,7 +113,9 @@ def validar_csv(nombre_archivo: str | None, contenido: bytes) -> CsvFacturacion:
 
 
 def red(db: Session, red_id: int | None, codigo: str | None) -> dict[str, Any] | None:
-    """Fila (id, codigo, nombre) de la red por id (F6) o, si no llega, por código."""
+    """Fila (id, codigo, nombre) de la red por id (F6) o, si no llega, por código. Nunca se supone una red."""
+    if red_id is None and codigo is None:
+        raise ErrorDeDominio(422, "Indique la red: red_id o red_codigo", error_code="CALIBRATION_RED_REQUIRED")
     if red_id is not None:
         fila = db.execute(text("SELECT id, codigo, nombre FROM redes WHERE id = :i"), {"i": red_id})
     else:
@@ -122,7 +125,7 @@ def red(db: Session, red_id: int | None, codigo: str | None) -> dict[str, Any] |
 
 
 def encolar_pipeline(
-    db: Session, csv: CsvFacturacion, red_id: int | None, codigo: str, usuario: dict[str, Any]
+    db: Session, csv: CsvFacturacion, red_id: int | None, codigo: str | None, usuario: dict[str, Any]
 ) -> dict[str, Any]:
     """Guarda el CSV en la carpeta compartida con el worker y encola el *pipeline*.
 
@@ -157,8 +160,6 @@ def encolar_pipeline(
         ruta,
     )
 
-    from core.tareas import encolar
-
     # F3: registro en tareas_async antes de enviar; la cola la decide task_routes
     task_id = encolar(
         db,
@@ -185,7 +186,7 @@ def sha_activo(codigo: str) -> str | None:
     return sha256_archivo(ruta) if ruta and os.path.exists(ruta) else None
 
 
-def historial(db: Session, red_id: int | None, codigo: str, limite: int) -> dict[str, Any]:
+def historial(db: Session, red_id: int | None, codigo: str | None, limite: int) -> dict[str, Any]:
     """Calibraciones de la red, la más reciente primero, con MAE, estado y usuarios."""
     fila_red = red(db, red_id, codigo)
     if fila_red is None:
@@ -267,14 +268,16 @@ def _nodos_ajustados(db: Session, calibracion_id: int, red_id: int) -> list[dict
     )
     nodos = []
     for row in filas:
-        antes, despues = _f(row["demanda_antes"]) or 0.0, _f(row["demanda_despues"]) or 0.0
+        antes, despues = _f(row["demanda_antes"]), _f(row["demanda_despues"])
         nodos.append(
             {
                 "nodo_id": row["nodo_id"],
                 "tipo": row["tipo"],
                 "demanda_antes_lps": antes,
                 "demanda_despues_lps": despues,
-                "cambio_porcentual": f"{((despues - antes) / antes * 100):+.1f}%" if antes else None,
+                "cambio_porcentual": f"{((despues - antes) / antes * 100):+.1f}%"
+                if antes and despues is not None
+                else None,
                 "factor_aplicado": _f(row["factor_aplicado"]),
                 "factor_calculado": _f(row["factor_calculado"]),
                 # None en calibraciones anteriores a F6: no se sabe (no se supone)
@@ -479,11 +482,17 @@ def aprobar(
         raise ErrorDeDominio(e.http_status, str(e)) from e
 
     try:
-        from core.celery_app import celery_app
-
-        red_id = db.execute(text("SELECT red_id FROM calibraciones WHERE id = :id"), {"id": calibracion_id}).scalar()
-        task = celery_app.send_task("tasks.simulation_tasks.simular_red_interactiva", args=[red_id])
-        resultado["simulacion_task_id"] = task.id
+        red_id = db.execute(
+            text("SELECT red_id FROM calibraciones WHERE id = :id"), {"id": calibracion_id}
+        ).scalar_one()
+        resultado["simulacion_task_id"] = encolar(
+            db,
+            "tasks.simulation_tasks.simular_red_interactiva",
+            tipo="simulacion",
+            referencia_id=red_id,
+            red_id=red_id,
+            args=[red_id],
+        )
     except Exception as exc:  # broker caído: la aprobación ya quedó registrada
         logger.warning("No se pudo encolar la re-simulación tras aprobar %s: %s", calibracion_id, exc, exc_info=True)
         resultado["simulacion_task_id"] = None

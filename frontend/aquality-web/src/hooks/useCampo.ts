@@ -30,9 +30,10 @@ export type ResumenConfianza = {
   } | null;
 };
 
-export function useResumenConfianza(redId: number) {
+export function useResumenConfianza(redId: number | null) {
   return useQuery<ResumenConfianza>({
     queryKey: ["confianza-resumen", redId],
+    enabled: redId != null,
     queryFn: async () =>
       (await apiClient.get("/red/confianza/resumen", { params: { red_id: redId } })).data,
     staleTime: 60000,
@@ -57,9 +58,10 @@ export type MetricasCampo = {
   };
 };
 
-export function useMetricasCampo(redId: number) {
+export function useMetricasCampo(redId: number | null) {
   return useQuery<MetricasCampo>({
     queryKey: ["campo-metricas", redId],
+    enabled: redId != null,
     queryFn: async () =>
       (await apiClient.get("/campo/metricas", { params: { red_id: redId } })).data,
     staleTime: 30000,
@@ -81,9 +83,10 @@ export type MedicionCampo = {
   operario: string | null;
 };
 
-export function useMedicionesCampo(redId: number) {
+export function useMedicionesCampo(redId: number | null) {
   return useQuery<MedicionCampo[]>({
     queryKey: ["campo-mediciones", redId],
+    enabled: redId != null,
     queryFn: async () =>
       (await apiClient.get("/campo/mediciones", { params: { red_id: redId, limit: 50 } }))
         .data.mediciones,

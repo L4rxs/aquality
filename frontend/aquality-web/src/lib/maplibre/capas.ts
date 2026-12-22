@@ -26,6 +26,7 @@
  */
 import { useEffect, useRef } from "react";
 import type maplibregl from "maplibre-gl";
+import { markFramed } from "./networkCamera";
 import { MAP_COLORS } from "@/lib/maplibre/styles";
 
 export type GrupoCapa = "red" | "resultados" | "simbolos" | "herramientas";
@@ -350,6 +351,7 @@ export function encuadrar(
     maxy = Math.max(maxy, y);
   }
   const { padding = 80, maxZoom = 16, duration = 800 } = opciones;
+  markFramed(map);
   map.fitBounds(
     [
       [minx, miny],

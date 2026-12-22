@@ -43,7 +43,8 @@ class ResultadoOut(BaseModel):
     edad_agua: float | None = None
 
 
-class Message(BaseModel):
-    """Esquema genérico para respuestas de operaciones (mensajes del sistema)."""
+class SimulacionLanzada(BaseModel):
+    """Respuesta al lanzar una simulación: el avance se consulta en `GET /tareas/{task_id}`."""
 
     message: str
+    task_id: str

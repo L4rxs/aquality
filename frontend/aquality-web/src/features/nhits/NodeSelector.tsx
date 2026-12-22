@@ -9,7 +9,8 @@ import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, Command
 import { Check, ChevronsUpDown, Search, MapPin } from "lucide-react";
 import maplibregl from "maplibre-gl";
 
-import { useRedActivaId, useNodosRed, type NodoRed } from "@/hooks/useNodosRed";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
+import { useNodosRed, type NodoRed } from "@/hooks/useNodosRed";
 
 function describir(n: NodoRed): string {
   const elev = n.elevacion != null ? `Elev. ${n.elevacion.toFixed(1)} m` : "Elev. s/d";
@@ -26,7 +27,7 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Nodos reales de la red activa (antes: 9 nodos ficticios N-101…N-400)
-  const redId = useRedActivaId();
+  const redId = useActiveNetworkId();
   const { data: nodos = [], isLoading, isError } = useNodosRed(redId);
   const junctions = useMemo(() => nodos.filter((n) => n.tipo === "junction"), [nodos]);
 

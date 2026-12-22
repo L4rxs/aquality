@@ -30,7 +30,7 @@ class EscenarioCreate(BaseModel):
 
     nombre: str = Field(..., min_length=3, max_length=200, description="Nombre del escenario")
     descripcion: str | None = Field(None, max_length=1000)
-    red_codigo: str = Field("cerete", description="Código de la red")
+    red_codigo: str = Field(..., description="Código de la red")
     modificaciones: list[ModificacionCreate] = Field(
         ..., min_length=1, description="Lista de modificaciones (mínimo 1)"
     )

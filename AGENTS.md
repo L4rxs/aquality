@@ -15,18 +15,19 @@ Aquality is a hydraulic engineering and water-network operations platform for th
 - **Schema migrations:** Always use Alembic (`alembic/versions/`) with manual `op.execute(text(...))`, revision IDs ≤ 32 chars, a real `downgrade()` (required after `0014`), and tests. Never add files to `sql/` or edit `sql/legacy/` or `alembic/sql/0001_esquema_base.sql`.
 - **Auth & multi-tenancy:** Every non-public endpoint requires `require_role([...])` using valid roles (`admin`, `gerencia`, `ingeniero`, `operador`) and respects RLS (`red_id`).
 - **Hydraulic & AI safety:** Never modify `epanet/modelos/*/red_activa.inp` without explicit human approval (guarded by `tests/conftest.py`). Never fabricate data—missing data is `"Sin datos"`, never `0` or mock values. Never write to OT/SCADA infrastructure, never emit ungrounded figures from an LLM, and never commit secrets, AI model identifiers, or OSM-derived files.
-- **Language & conventions:** User-facing UI, API messages (RFC 9457), docstrings, and domain naming use Colombian Spanish (`es-CO`, `red`/`red_id`, `auditoria_*`, no new `municipio` or Spanglish). Agent configuration in `.agents/` and `AGENTS.md` is maintained in English.
+- **Language & conventions:** User-facing UI, API messages (RFC 9457) and docstrings use Colombian Spanish (`es-CO`). **New code is named in English** (files, functions, types, tables, routes) with the terms in `docs/arquitectura/GLOSARIO_CODIGO_INGLES.md` (ADR 0018); existing Spanish names (`red_id`, `auditoria_*`) are used as they are, never aliased or half-translated. Agent configuration in `.agents/` and `AGENTS.md` is maintained in English.
 - **Frontend workflow:** Preserve CRLF line endings on existing files in `frontend/aquality-web/` (check with `file <path>`). Use fast HMR (`npm run dev`) for UI iteration—never trigger full Docker image rebuilds for `frontend/aquality-web/src` edits.
 
 ## Verification Commands
 
 - **Backend lint & types:** `ruff check .` · `ruff format --check .` · `mypy`
 - **Backend tests:** `APP_ENV=test PYTHONPATH=src:. pytest tests/`
+- **Guardrails (mistakes already made once):** `python scripts/guardrails.py` · install the hooks once with `pre-commit install`. When you fix a bug that can be spotted by reading code, add a rule there.
 - **Frontend:** `cd frontend/aquality-web && npm run lint && npm run build && npm run test`
 - **E2E:** `cd frontend/aquality-web && npx playwright test --trace off` (requires local `E2E_USER` / `E2E_PASSWORD`, never committed)
 
 ## Git Workflow (Post-M2)
 
-- **Never push directly to `main` unless explicitly requested by the user.** Branch from updated `origin/main` (`git checkout -B <branch> origin/main`).
+- **Never push directly to `main` unless explicitly requested by the user.** Develop in `HorizonF1`, `HorizonF2`… branched from updated `origin/Horizon`; they enter `Horizon` by PR, and `Horizon` enters `main` by PR once stable.
 - **Commits:** Spanish conventional style `tipo(ámbito): resumen` with no AI model identifiers.
 - **PRs:** Open a PR only when requested or when closing a roadmap stage. Never merge PRs automatically without explicit user approval.

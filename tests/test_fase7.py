@@ -355,7 +355,7 @@ class TestZeroRegressions:
 
     def test_zr_calibracion_historial(self, test_client, auth):
         """[F3] Historial de calibración sigue respondiendo."""
-        res = test_client.get("/api/v1/calibracion/historial", headers=auth)
+        res = test_client.get("/api/v1/calibracion/historial?red_codigo=cerete", headers=auth)
         assert res.status_code == 200
 
     def test_zr_kpis_prediccion(self, test_client, auth):

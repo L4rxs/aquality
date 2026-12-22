@@ -181,7 +181,8 @@ Las gráficas siguen la misma regla que la interfaz: neutras por defecto y color
 | Iconos hidráulicos | `lib/maplibre/iconosHidraulicos.ts`, `components/mapa/IconoHidraulico.tsx` | SDF para el mapa y gemelo SVG para la interfaz: el mismo dibujo en ambos lados. |
 | Indicador con banda | módulos | Banda en `line-strong`, puntero y cifra con color solo fuera de banda. |
 | Logo | `components/brand/AqualityLogo.tsx` | No se redibuja ni se recolorea. Fuera de la plataforma: [`docs/marca/GUIA_DE_MARCA.md`](docs/marca/GUIA_DE_MARCA.md). |
-| Lanzador de módulos | `components/layout/LanzadorModulos.tsx`, catálogo en `components/layout/modulos.ts` | `menu` con `group` por tarea, `menuitem` con `aria-current="page"`, flechas, `Inicio`/`Fin`, foco atrapado, `Esc` devuelve el foco a la pastilla. |
+| Lanzador de módulos ("Tablero de turno") | `components/layout/ModuleLauncher.tsx`, `AttentionPanel.tsx`, catálogo en `modules.ts` | Pantalla completa. Cuatro columnas del mismo ancho a la izquierda (Operación ocupa dos) y "Requiere atención" a la derecha: una tarjeta breve por módulo, lo más grave primero, que se despliega para ver cada alerta. En la ficha azul activa la marca va en el color del texto. `dialog` con un `menu` por grupos, buscador, flechas, foco atrapado y `Esc`. |
+| Íconos de módulo | `components/icons/moduleIcons.tsx` | Rejilla de 24 px y trazo de 1,5 px. Un solo acento por ícono: neutro en reposo; `status-warning` o `status-alarm` si el módulo tiene una novedad. |
 | Ocupado | `components/estado/Ocupado.tsx` | Barra indeterminada en línea o en bloque; sustituye los giradores. |
 | Lista con desplazamiento | módulos | Si se desplaza, lleva `tabIndex={0}`, `role="region"` y `aria-label` (axe: `scrollable-region-focusable`). |
 

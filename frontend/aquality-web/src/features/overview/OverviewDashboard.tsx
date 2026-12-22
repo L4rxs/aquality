@@ -8,9 +8,10 @@ import { useAlertasActivas } from "@/hooks/useAlertasActivas";
 import AlertasAgrupadas from "./components/AlertasAgrupadas";
 import { useAnomalias } from "@/hooks/useAnomalias";
 import { useBalanceHidrico } from "@/hooks/useBalanceHidrico";
-import { useCodigoRed } from "@/hooks/useRedes";
+import { useCodigoRed, useRedes } from "@/hooks/useRedes";
 import { useTimeline } from "@/hooks/useTimeline";
-import { useMapStore } from "@/store/mapStore";
+import Link from "next/link";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import AlarmQueue from "./components/AlarmQueue";
 import { NetworkVariables, SectorLosses } from "./components/NetworkVariables";
 import { TwinStatus, ShiftActions } from "./components/TwinStatus";
@@ -27,7 +28,8 @@ function SkeletonPanel({ className = "" }: { className?: string }) {
  * y sectores), si se puede confiar en el gemelo (estado) y qué pasó hoy (cinta).
  */
 export default function OverviewDashboard() {
-  const networkId = useMapStore((state) => state.selectedNetworkId) ?? 1;
+  const networkId = useActiveNetworkId();
+  const { isPending: networksPending, isError: networksError, refetch: refetchNetworks } = useRedes();
   const { data, isLoading, refetch } = useOverviewDashboard(networkId);
   const { data: anomalias } = useAnomalias(networkId);
   const redCodigo = useCodigoRed(networkId);
@@ -40,13 +42,26 @@ export default function OverviewDashboard() {
     <div className="flex h-screen w-full flex-col overflow-y-auto bg-surface-base text-[15px] text-fg">
       <TopBar floating={false} requireNetwork />
 
-      {isLoading ? (
+      {isLoading || (networkId === null && networksPending) ? (
         <main className="flex flex-1 flex-wrap gap-3.5 p-3.5 lg:px-5" aria-busy="true" aria-label="Cargando el centro de operaciones">
           <SkeletonPanel className="min-h-[420px] flex-[1.25_1_460px]" />
           <SkeletonPanel className="min-h-[420px] flex-[1_1_420px]" />
           <SkeletonPanel className="min-h-[420px] flex-[0.8_1_300px]" />
         </main>
-      ) : !data ? (
+      ) : networkId === null && !networksError ? (
+        <main className="flex flex-1 items-center justify-center p-6">
+          <div className="max-w-md rounded-lg bg-surface-card p-6">
+            <h1 className="text-lg font-bold">Aún no hay redes cargadas</h1>
+            <p className="mt-1.5 text-fg-muted">Añada la primera red hidráulica para ver aquí su estado.</p>
+            <Link
+              href="/anadir-red"
+              className="mt-4 inline-flex h-11 items-center rounded-md bg-fg px-4 font-bold text-surface-base transition-colors hover:bg-fg/90"
+            >
+              Añadir red hidráulica
+            </Link>
+          </div>
+        </main>
+      ) : networkId === null || !data ? (
         <main className="flex flex-1 items-center justify-center p-6">
           <div className="max-w-md rounded-lg bg-surface-card p-6">
             <h1 className="text-lg font-bold">No se pudo cargar el estado de la red</h1>
@@ -55,7 +70,7 @@ export default function OverviewDashboard() {
             </p>
             <button
               type="button"
-              onClick={() => refetch()}
+              onClick={() => void (networkId === null ? refetchNetworks() : refetch())}
               className="mt-4 h-11 rounded-md bg-fg px-4 font-bold text-surface-base transition-colors hover:bg-fg/90"
             >
               Reintentar

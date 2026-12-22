@@ -107,7 +107,7 @@ function PresionEsperada({ p }: { p: PuntoPlan }) {
     <span className="metric-value">
       {fmtNum(p.presion_esperada_mca, 1)} mca
       <span className="block text-[13px] text-fg-muted">
-        banda {fmtNum(p.banda_min_mca ?? 0, 1)}–{fmtNum(p.banda_max_mca ?? 0, 1)}
+        banda {fmtNum(p.banda_min_mca, 1)}–{fmtNum(p.banda_max_mca, 1)}
       </span>
     </span>
   );
@@ -313,7 +313,7 @@ function FilaPunto({ p, editable, planId }: { p: PuntoPlan; editable: boolean; p
       <td className="py-2 pr-2" data-testid="lectura-punto">
         {p.lectura ? (
           <span className="metric-value">
-            {fmtNum(p.lectura.presion_mca ?? 0, 1)} mca
+            {fmtNum(p.lectura.presion_mca, 1)} mca
             <span className="block text-[13px] text-fg-muted">{fmtDateTime(p.lectura.fecha_hora)}</span>
           </span>
         ) : (
@@ -451,7 +451,7 @@ function ResumenCierreVista({ plan }: { plan: DetallePlan }) {
 function Detalle({ planId, editable }: { planId: number; editable: boolean }) {
   const consultaPlan = usePlan(planId);
   const { data: plan, error, isLoading } = consultaPlan;
-  const { data: nodos = [] } = useNodosRed(plan?.red.id ?? 0);
+  const { data: nodos = [] } = useNodosRed(plan?.red.id ?? null);
   const simular = useSimularPlan(planId);
   const agregar = useAgregarPunto(planId);
   const cerrar = useCerrarPlan(planId);

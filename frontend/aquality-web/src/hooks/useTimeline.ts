@@ -12,9 +12,10 @@ export type TimelineEvent = {
   metadata?: string;
 };
 
-export function useTimeline(redId: number = 1) {
+export function useTimeline(redId: number | null) {
   return useQuery<TimelineEvent[]>({
     queryKey: ["timeline", redId],
+    enabled: redId != null,
     queryFn: async () => {
       if (DEMO_MODE) return getDemoTimeline();
 

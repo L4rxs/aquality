@@ -35,8 +35,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from api.core import bitacora
-from api.core.security import require_role, rol_de_usuario, usuario_de_websocket
+from api.core import bitacora, tiempo_real
+from api.core.security import require_role
 from api.deps import get_db
 from api.schemas.telecontrol import OperarValvulaRequest, RechazoRequest
 from api.services import telecontrol as svc
@@ -99,7 +99,7 @@ def operar_valvula(
 
 @router.get("/comandos", summary="Listar comandos SCADA de la red", response_model=None)
 def listar_comandos(
-    red_codigo: str = Query(default="cerete"),
+    red_codigo: str = Query(...),
     estado: str | None = Query(default=None),
     limite: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -127,7 +127,9 @@ def obtener_comando(
     return svc.obtener(db, comando_id)
 
 
-@router.post("/comandos/{comando_id}/aprobar", summary="Aprobar y ejecutar comando SCADA", response_model=None)
+@router.post(
+    "/comandos/{comando_id}/aprobar", summary="Aprobar y registrar una orden de telecontrol", response_model=None
+)
 def aprobar_comando(
     comando_id: int,
     request: Request,
@@ -152,7 +154,7 @@ def aprobar_comando(
             "estado_solicitado": orden["estado_solicitado"],
         },
     )
-    return {"mensaje": "Comando aprobado y ejecutado", **orden, "estado": "ejecutado"}
+    return {"mensaje": "Orden aprobada y registrada", **orden, "estado": "ejecutado"}
 
 
 @router.post("/comandos/{comando_id}/rechazar", summary="Rechazar comando SCADA", response_model=None)
@@ -180,6 +182,8 @@ def rechazar_comando(
 
 # WebSocket /ws/{red_id} — resumen del telecontrol cada 5 s
 
+INTERVALO_WS_S = 5.0
+
 # Registro de conexiones WebSocket activas
 _ws_connections: dict[int, list[WebSocket]] = {}
 
@@ -193,40 +197,23 @@ async def _rechazar_handshake(websocket: WebSocket, codigo: int, detalle: Any) -
         await websocket.close(code=1008)
 
 
-def _obtener_datos_realtime(db: Session, red_id: int) -> dict[str, Any]:
-    """
-    Resumen del telecontrol de la red.
-
-    Termina la transacción de lectura después de cada envío, para que la
-    conexión vuelva al *pool* durante la espera de 5 s (la sesión de
-    ``get_db`` vive lo que dure el WebSocket).
-    """
-    try:
-        return svc.datos_tiempo_real(db, red_id)
-    finally:
-        db.rollback()
-
-
 @router.websocket("/ws/{red_id}")
-async def websocket_scada(websocket: WebSocket, red_id: int, db: Session = Depends(get_db)) -> None:
+async def websocket_scada(websocket: WebSocket, red_id: int) -> None:
     """
     WebSocket para streaming de datos SCADA en tiempo real.
 
-    Envía cada 5 segundos las órdenes pendientes, las alertas activas y la
-    última orden ejecutada. Si la conexión falla, el frontend usa sondeo HTTP.
+    Envía cada INTERVALO_WS_S segundos las órdenes pendientes, las alertas activas y la
+    última orden registrada. Si la conexión falla, el frontend usa sondeo HTTP.
 
-    Seguridad (F2): exige la sesión de la cookie httpOnly `access_token`
-    (nunca un token en la query string, que termina en los logs) y un rol de
-    ROLES_TELECONTROL. Sin sesión válida el handshake responde 401; con un
-    rol no permitido, 403. No se acepta la conexión en ningún caso.
+    Seguridad (F2 y S0): exige la sesión de la cookie httpOnly `access_token`
+    (nunca un token en la query string, que termina en los logs). Ver `api.core.tiempo_real`:
+    los rechazos del handshake y la comprobación del acceso en cada envío (cierre 1008).
+    El trabajo síncrono (Redis y PostgreSQL) corre en un hilo: no bloquea el *event loop*.
     """
     try:
-        usuario = usuario_de_websocket(websocket)
+        usuario = await asyncio.to_thread(tiempo_real.autorizar, websocket, ROLES_TELECONTROL, red_id)
     except HTTPException as exc:
         await _rechazar_handshake(websocket, exc.status_code, exc.detail)
-        return
-    if rol_de_usuario(usuario["id"]) not in ROLES_TELECONTROL:
-        await _rechazar_handshake(websocket, 403, "Tu rol no tiene acceso al telecontrol")
         return
 
     await websocket.accept()
@@ -234,12 +221,23 @@ async def websocket_scada(websocket: WebSocket, red_id: int, db: Session = Depen
     logger.info("SCADA WS: Conexión abierta para red %d (total: %d)", red_id, len(_ws_connections[red_id]))
     try:
         while True:
-            await websocket.send_json(_obtener_datos_realtime(db, red_id))
-            await asyncio.sleep(5)
+            datos = await asyncio.to_thread(
+                tiempo_real.consultar, usuario, ROLES_TELECONTROL, red_id, svc.datos_tiempo_real
+            )
+            if datos is None:
+                logger.info("SCADA WS: Acceso terminado de %s a la red %d", usuario["username"], red_id)
+                await websocket.close(code=1008)
+                return
+            await websocket.send_json(datos)
+            await asyncio.sleep(INTERVALO_WS_S)
     except WebSocketDisconnect:
         logger.info("SCADA WS: Conexión cerrada para red %d", red_id)
     except Exception as e:
+        # Sin poder comprobar el acceso (p. ej. Redis caído) no se sigue enviando
         logger.error("SCADA WS: Error en red %d: %s", red_id, e, exc_info=True)
     finally:
-        if red_id in _ws_connections:
-            _ws_connections[red_id] = [ws for ws in _ws_connections[red_id] if ws != websocket]
+        restantes = [ws for ws in _ws_connections.get(red_id, []) if ws != websocket]
+        if restantes:
+            _ws_connections[red_id] = restantes
+        else:
+            _ws_connections.pop(red_id, None)

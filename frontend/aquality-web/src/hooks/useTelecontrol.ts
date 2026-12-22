@@ -50,10 +50,11 @@ export type HistorialEntry = {
 };
 
 export type SimulacionImpacto = {
-  nodosAfectados: number;
-  nodosCriticos: number;
-  deltaPresionMax: number;
-  riesgo: "bajo" | "medio" | "alto";
+  /** `null`: la simulación no dio el dato (nunca 0 supuesto). */
+  nodosAfectados: number | null;
+  nodosCriticos: number | null;
+  deltaPresionMax: number | null;
+  riesgo: "bajo" | "medio" | "alto" | "desconocido";
   detalles: Array<{ nodo_id: string; presion_delta_mca: number }>;
 };
 
@@ -65,7 +66,7 @@ type ComandoApi = {
   estado_solicitado: EstadoDispositivo;
   estado: string;
   riesgo_alto: boolean;
-  nodos_afectados: number;
+  nodos_afectados: number | null;
   delta_max_negativo: number | null;
   simulacion_previa: {
     nodos_criticos?: number;
@@ -82,13 +83,13 @@ const ESTADOS_FINALES_SIMULACION = new Set(["simulacion_exitosa", "rechazado", "
 
 function impactoDesdeComando(cmd: ComandoApi): SimulacionImpacto {
   const sim = cmd.simulacion_previa ?? {};
-  const deltaMin = sim.delta_min_mca ?? cmd.delta_max_negativo ?? 0;
-  const deltaAbs = Math.abs(Math.min(0, deltaMin));
+  const deltaMin = sim.delta_min_mca ?? cmd.delta_max_negativo;
+  const deltaAbs = deltaMin == null ? null : Math.abs(Math.min(0, deltaMin));
   return {
-    nodosAfectados: cmd.nodos_afectados ?? 0,
-    nodosCriticos: sim.nodos_criticos ?? 0,
-    deltaPresionMax: Number(deltaAbs.toFixed(2)),
-    riesgo: cmd.riesgo_alto ? "alto" : deltaAbs > 5 ? "medio" : "bajo",
+    nodosAfectados: cmd.nodos_afectados ?? null,
+    nodosCriticos: sim.nodos_criticos ?? null,
+    deltaPresionMax: deltaAbs == null ? null : Number(deltaAbs.toFixed(2)),
+    riesgo: cmd.riesgo_alto ? "alto" : deltaAbs == null ? "desconocido" : deltaAbs > 5 ? "medio" : "bajo",
     detalles: (sim.top_criticos ?? []).map((d) => ({
       nodo_id: d.nodo_id,
       presion_delta_mca: d.delta_mca,

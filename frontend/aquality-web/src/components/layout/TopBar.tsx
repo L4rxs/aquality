@@ -6,18 +6,20 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, Check, Plus, LogOut, LayoutDashboard, ScanSearch } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
-import LanzadorModulos from "@/components/layout/LanzadorModulos";
-import { gruposPorRol, moduloDeRuta, type Modulo } from "@/components/layout/modulos";
+import ModuleLauncher from "@/components/layout/ModuleLauncher";
+import { groupsForRole, moduleForPath, type Module } from "@/components/layout/modules";
 import { MOVIMIENTO } from "@/lib/movimiento";
 import { DEMO_MODE } from "@/lib/demo";
 import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
 import { useScenarioStore } from "@/store/scenarioStore";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { useAnomalias } from "@/hooks/useAnomalias";
 import { useEstadoPresion } from "@/hooks/useEstadoPresion";
 import { useRedes } from "@/hooks/useRedes";
 import InsigniaDemostracion from "@/components/InsigniaDemostracion";
 import { useUsuarioActual } from "@/hooks/useUsuarioActual";
+import { NOMBRE_ROL } from "@/hooks/useUsuarios";
 import { cerrarSesion } from "@/lib/api/client";
 import AqualityLogo from "@/components/brand/AqualityLogo";
 import { instanteColombia } from "@/lib/format";
@@ -32,6 +34,11 @@ import {
 // Módulos que trabajan sobre una sola red: la barra no ofrece "Todas las
 // redes" y muestra la red con la que se calcula (paso 0 de F6).
 const RUTAS_CON_RED = ["/watermain", "/calibracion", "/visitas"];
+
+/** Primeras letras de hasta dos palabras del nombre. */
+function iniciales(nombre: string): string {
+  return nombre.trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
+}
 
 /**
  * Barra superior de la sala de control: marca, red activa, módulo actual (lanzador), alarmas y hora.
@@ -49,12 +56,15 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
   const requireNetwork = requireProp || RUTAS_CON_RED.includes(pathname);
   // Firma, Usuarios y Accesos dependen del rol; el backend los exige igual.
   const { data: usuario } = useUsuarioActual();
-  const grupos = useMemo(() => gruposPorRol(usuario?.rol_nombre), [usuario?.rol_nombre]);
-  const [lanzadorAbierto, setLanzadorAbierto] = useState(false);
+  const grupos = useMemo(() => groupsForRole(usuario?.rol_nombre), [usuario?.rol_nombre]);
+  // Se guarda la ruta en la que se abrió: si la ruta cambia (p. ej. por el chip de alarmas), queda cerrado.
+  const nombreCuenta = usuario?.nombre_completo || usuario?.username || "usuario";
+  const [lanzadorEn, setLanzadorEn] = useState<string | null>(null);
+  const lanzadorAbierto = lanzadorEn === pathname;
   // Módulo recién elegido: la pastilla lo muestra mientras la ruta termina de cambiar.
   // Se guarda con la ruta desde la que se eligió: al cambiar la ruta deja de aplicar.
-  const [elegido, setElegido] = useState<{ modulo: Modulo; desde: string } | null>(null);
-  const deRuta = moduloDeRuta(pathname, grupos);
+  const [elegido, setElegido] = useState<{ modulo: Module; desde: string } | null>(null);
+  const deRuta = moduleForPath(pathname, grupos);
   const moduloActivo = elegido && elegido.desde === pathname ? elegido.modulo : deRuta;
   const reducir = useReducedMotion() ?? false;
   // Con el lanzador abierto, el reloj y la cuenta se desvanecen; las alarmas nunca.
@@ -77,11 +87,12 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
   // Solo redes reales del backend (sin lista quemada si la API falla)
   const { data: redes, isError: redesError } = useRedes();
   const listaRedes = redes ?? [];
-  const networkId = requireNetwork ? selectedNetworkId ?? 1 : selectedNetworkId;
+  const redTrabajo = useActiveNetworkId();
+  const networkId = requireNetwork ? redTrabajo : selectedNetworkId;
   const redActiva = listaRedes.find((r) => r.id === networkId);
 
-  const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
-  const { data: estadoPresion } = useEstadoPresion(selectedNetworkId);
+  const { data: anomalias } = useAnomalias(networkId);
+  const { data: estadoPresion } = useEstadoPresion(networkId);
 
   // Alarmas vigentes a la hora de simulación, separadas por severidad
   const conteo = useMemo(() => {
@@ -197,15 +208,17 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
       </DropdownMenu>
 
       {/* Módulo actual y lanzador de módulos (F24b) */}
-      <LanzadorModulos
-        grupos={grupos}
-        activo={moduloActivo}
-        abierto={lanzadorAbierto}
-        navegando={!!elegido && elegido.desde === pathname && elegido.modulo.path !== deRuta?.path}
-        onAbiertoChange={setLanzadorAbierto}
-        onElegir={(m) => {
+      <ModuleLauncher
+        groups={grupos}
+        active={moduloActivo}
+        open={lanzadorAbierto}
+        navigating={!!elegido && elegido.desde === pathname && elegido.modulo.path !== deRuta?.path}
+        networkId={networkId}
+        networkName={redActiva?.nombre ?? (networkId === null ? "Todas las redes" : "Red sin nombre disponible")}
+        onOpenChange={(abierto) => setLanzadorEn(abierto ? pathname : null)}
+        onSelect={(m) => {
           setElegido({ modulo: m, desde: pathname });
-          setLanzadorAbierto(false);
+          setLanzadorEn(null);
         }}
       />
       <div className="flex-1" />
@@ -215,6 +228,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
         {conteo.critical > 0 && (
           <Link
             href="/mapa"
+            onClick={() => setLanzadorEn(null)}
             className="inline-flex h-9 items-center gap-1.5 rounded-md bg-status-alarm px-3 font-bold text-surface-base"
             aria-label={`${conteo.critical} alarmas críticas. Ver en el mapa`}
           >
@@ -225,6 +239,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
         {conteo.warning > 0 && (
           <Link
             href="/mapa"
+            onClick={() => setLanzadorEn(null)}
             className="inline-flex h-9 items-center gap-1.5 rounded-md border border-status-warning px-3 font-semibold text-status-warning"
             aria-label={`${conteo.warning} advertencias. Ver en el mapa`}
           >
@@ -233,7 +248,10 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
           </Link>
         )}
         {conteo.critical === 0 && conteo.warning === 0 && (
-          <span className="hidden text-sm text-fg-muted lg:inline">Sin alarmas</span>
+          <span className="hidden text-sm text-fg-muted lg:inline">
+            {/* "Sin alarmas" solo si de verdad se consultaron las de una red */}
+            {networkId === null ? "Elija una red para ver sus alarmas" : anomalias && estadoPresion ? "Sin alarmas" : ""}
+          </span>
         )}
 
         {!isBackendConnected && (
@@ -270,13 +288,13 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
             className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-surface-raised text-sm font-semibold transition-colors hover:bg-line"
           >
             {/* Las iniciales son decorativas; el nombre accesible es el texto oculto (WCAG 2.5.3) */}
-            <span aria-hidden>AD</span>
-            <span className="sr-only">Cuenta de Administrador</span>
+            <span aria-hidden>{iniciales(nombreCuenta)}</span>
+            <span className="sr-only">Cuenta de {nombreCuenta}</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60 border border-line bg-surface-raised text-sm text-fg">
             <div className="px-2 py-2">
-              <div className="font-semibold">Administrador</div>
-              <div className="text-fg-muted">Sesión activa</div>
+              <div className="font-semibold">{nombreCuenta}</div>
+              <div className="text-fg-muted">{usuario ? (NOMBRE_ROL as Record<string, string>)[usuario.rol_nombre] ?? usuario.rol_nombre : "Sesión activa"}</div>
             </div>
             <DropdownMenuSeparator className="bg-line" />
             <DropdownMenuItem onClick={() => router.push("/overview")} className="flex cursor-pointer items-center gap-2 px-2 py-2">

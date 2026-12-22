@@ -80,7 +80,7 @@ def crear_escenario(
 
 @router.get("/", summary="Listar escenarios existentes", response_model=None)
 def listar_escenarios(
-    red_codigo: str = Query(default="cerete", min_length=2, max_length=50),
+    red_codigo: str = Query(..., min_length=2, max_length=50),
     estado: str | None = Query(default=None, description="Filtrar: borrador, simulando, completado, error"),
     limite: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -91,7 +91,7 @@ def listar_escenarios(
 
     **Filtros opcionales:**
     - `estado`: 'borrador', 'simulando', 'completado', 'error'
-    - `red_codigo`: código de la red (default: cerete)
+    - `red_codigo`: código de la red (obligatorio)
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """

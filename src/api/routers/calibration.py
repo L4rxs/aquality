@@ -63,9 +63,9 @@ ROLES_LECTURA = ["admin", "gerencia", "ingeniero"]
 )
 async def upload_csv_facturacion(
     file: UploadFile = File(..., description="Archivo CSV UTF-8, separador coma"),
-    red_codigo: str = Query(
-        default="cerete",
-        description="Código de la red (ej: cerete)",
+    red_codigo: str | None = Query(
+        default=None,
+        description="Código de la red (ej: cerete); obligatorio si no llega red_id",
         min_length=2,
         max_length=50,
     ),
@@ -114,7 +114,7 @@ async def upload_csv_facturacion(
 
 @router.get("/historial", summary="Historial de calibraciones de una red", response_model=None)
 def obtener_historial(
-    red_codigo: str = Query(default="cerete", min_length=2, max_length=50),
+    red_codigo: str | None = Query(default=None, min_length=2, max_length=50),
     red_id: int | None = Query(default=None, ge=1, description="Red (F6); si llega, manda sobre red_codigo"),
     limite: int = Query(default=10, ge=1, le=100),
     db: Session = Depends(get_db),

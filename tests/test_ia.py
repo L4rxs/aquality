@@ -167,5 +167,7 @@ class TestZeroRegressions:
 
     def test_calibracion_historial_still_works(self, client, admin_token):
         """El historial de calibración sigue funcionando."""
-        response = client.get("/api/v1/calibracion/historial", headers={"Authorization": f"Bearer {admin_token}"})
+        response = client.get(
+            "/api/v1/calibracion/historial?red_codigo=cerete", headers={"Authorization": f"Bearer {admin_token}"}
+        )
         assert response.status_code == 200

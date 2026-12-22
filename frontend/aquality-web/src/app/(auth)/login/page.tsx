@@ -5,6 +5,7 @@ import React, { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/api/client";
 import AqualityLogo from "@/components/brand/AqualityLogo";
+import { destinoInterno } from "@/lib/destinoInterno";
 
 // Capacidades reales del producto (ver PRODUCT.md), con el motor que las respalda.
 const CAPACIDADES = [
@@ -90,7 +91,7 @@ export default function LoginPage() {
       }
       // Volver a la ruta protegida que pidió el login (solo rutas internas)
       const next = new URLSearchParams(window.location.search).get("next");
-      const destino = next && next.startsWith("/") && !next.startsWith("//") ? next : "/overview";
+      const destino = destinoInterno(next);
       setTimeout(() => {
         router.push(destino);
       }, 500);

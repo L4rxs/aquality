@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { DEMO_MODE } from "@/lib/demo";
 import { getDemoForecast } from "@/lib/demo/overviewDemo";
-import { useRedActivaId } from "@/hooks/useNodosRed";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 
 export type HistoricoPoint = {
   timestamp: string;
@@ -51,7 +51,7 @@ type RespuestaPrediccion = {
  * queda en error. Nunca se rellenan valores.
  */
 export function useForecast(nodoId: string) {
-  const redId = useRedActivaId();
+  const redId = useActiveNetworkId();
 
   return useQuery<ForecastResponse>({
     queryKey: ["forecast", redId, nodoId],
@@ -99,6 +99,6 @@ export function useForecast(nodoId: string) {
     },
     refetchInterval: 3600000,
     staleTime: 1800000,
-    enabled: !!nodoId,
+    enabled: !!nodoId && (DEMO_MODE || redId != null),
   });
 }
