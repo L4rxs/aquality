@@ -45,6 +45,7 @@ from fastapi import Depends, HTTPException, Request, WebSocket, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt import PyJWTError
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from api.core import rls, sesiones
 from api.core.database import sesion_de_sistema, sesion_de_tarea
@@ -462,6 +463,53 @@ def rol_de_usuario(usuario_id: int) -> str | None:
         """),
             {"uid": usuario_id},
         ).scalar()
+
+
+def instalacion_de_una_organizacion() -> bool:
+    """True si la instalación tiene una sola organización (todos los contadores son suyos)."""
+    with sesion_de_sistema() as db:
+        return db.execute(text("SELECT aq_org_unica()")).scalar() is not None
+
+
+def cuentas_solo_de(valores: list[str], organizacion_id: int) -> set[str]:
+    """
+    De los nombres de usuario o correos dados (en minúsculas), los que son **solo** de la organización.
+
+    Se consulta en modo sistema para ver también las cuentas ajenas: si un mismo texto es el
+    usuario de una organización y el correo de otra, el contador es compartido y ninguna lo ve.
+    """
+    if not valores:
+        return set()
+    with sesion_de_sistema() as db:
+        filas = db.execute(
+            text("""
+                SELECT v.valor
+                  FROM unnest(CAST(:valores AS text[])) AS v(valor)
+                  JOIN usuarios u ON lower(u.username) = v.valor OR lower(u.email) = v.valor
+                 GROUP BY v.valor
+                HAVING bool_and(u.organizacion_id = :org)
+            """),
+            {"valores": valores, "org": organizacion_id},
+        )
+        return set(filas.scalars())
+
+
+def rol_vigente(db: Session, usuario_id: int) -> str | None:
+    """
+    Rol del usuario si aún puede usar la plataforma; None si no (S0, P1-03).
+
+    Para conexiones largas (WebSocket): la cuenta y su organización siguen activas y no
+    quedó con una contraseña inicial por cambiar.
+    """
+    return db.execute(
+        text("""
+        SELECT r.nombre FROM usuarios u
+        JOIN roles r ON r.id = u.rol_id
+        JOIN organizaciones o ON o.id = u.organizacion_id
+        WHERE u.id = :uid AND u.activo AND o.activa AND NOT COALESCE(u.debe_cambiar_password, FALSE)
+    """),
+        {"uid": usuario_id},
+    ).scalar()
 
 
 # F27b: con la contraseña inicial puesta por un admin, la API solo deja ver el perfil,

@@ -18,7 +18,8 @@ type Contador = {
   bloqueado: boolean;
   segundos_restantes: number;
 };
-type Bloqueos = { maximo_fallos: number; bloqueo_minutos: number; contadores: Contador[] };
+/** `ip_visibles` es false si la instalación tiene varias organizaciones: las IP son compartidas. */
+type Bloqueos = { maximo_fallos: number; bloqueo_minutos: number; ip_visibles: boolean; contadores: Contador[] };
 type Evento = { id: number; fecha: string; username: string | null; ip: string | null; accion: string; recurso: string | null };
 
 const minutos = (s: number) => `${fmtInt(Math.max(1, Math.ceil(s / 60)))} min`;
@@ -69,6 +70,8 @@ export default function AccesosPanel() {
                 : ""}
               Un ingreso correcto descuenta un fallo de su IP. Detrás de una misma IP (NAT de la alcaldía) varias personas
               comparten el contador.
+              {bloqueos.data?.ip_visibles === false &&
+                " Esta instalación atiende a varias organizaciones: aquí solo se ven las cuentas de la tuya; los bloqueos por IP vencen solos."}
             </p>
 
             <section className="border-t border-line pt-3">
@@ -127,7 +130,7 @@ export default function AccesosPanel() {
                   className="min-h-11 rounded-md border border-line-strong bg-surface-raised px-2 text-[15px] focus:outline-none focus:ring-2 focus:ring-steel"
                 >
                   <option value="usuario">Usuario</option>
-                  <option value="ip">IP</option>
+                  {bloqueos.data?.ip_visibles !== false && <option value="ip">IP</option>}
                 </select>
                 <input
                   value={manual.valor}

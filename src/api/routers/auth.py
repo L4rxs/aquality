@@ -264,9 +264,11 @@ def listar_bloqueos(current_user: dict = Depends(require_role(["admin"]))) -> di
     """
     Contadores de intentos fallidos de login vigentes, por IP y por usuario
     (Redis). `bloqueado` indica que alcanzó el máximo y responde 429 hasta que
-    venza `segundos_restantes` o un admin lo levante. Solo `admin`.
+    venza `segundos_restantes` o un admin lo levante. Solo `admin`. Si la
+    instalación tiene varias organizaciones, solo las cuentas de la propia
+    (`ip_visibles` es false).
     """
-    return svc.bloqueos()
+    return svc.bloqueos(current_user)
 
 
 @router.post("/bloqueos/desbloquear", response_model=None)
@@ -278,7 +280,8 @@ def desbloquear_login(
     """
     Levanta el bloqueo (borra el contador) de una IP o de un usuario. Queda en
     `bitacora_accesos` (`login_desbloqueado`) con quién, a quién y cuántos
-    fallos tenía. 404 si no había contador. Solo `admin`.
+    fallos tenía. 404 si no había contador o la cuenta es de otra organización;
+    403 para una IP si hay varias organizaciones. Solo `admin`.
     """
     return svc.desbloquear(request, current_user, body.tipo, body.valor)
 
