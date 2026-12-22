@@ -21,6 +21,33 @@ from api.services import telemetria_ia
 logger = logging.getLogger(__name__)
 
 
+def _numero(valor: Any, decimales: int | None = None) -> float | None:
+    """El valor como float (redondeado si se pide); None si no hay dato. Un 0 medido sigue siendo 0."""
+    if valor is None:
+        return None
+    return float(valor) if decimales is None else round(float(valor), decimales)
+
+
+def _recomendaciones(ianc_pct: float | None, perd_reales: float | None, cmn: float | None) -> list[str]:
+    """Recomendaciones del balance; sin ningún indicador no se afirma que la red esté bien."""
+    if ianc_pct is None and perd_reales is None and cmn is None:
+        return ["Sin datos suficientes en base de datos para generar recomendaciones."]
+    lista = []
+    if ianc_pct is not None and ianc_pct > 30:
+        lista.append("IANC Crítico (>30%). Priorizar detección activa de fugas y revisión de macromedidores.")
+    elif ianc_pct is not None and ianc_pct > 20:
+        lista.append("IANC Elevado (>20%). Optimizar gestión de presiones en sectores críticos.")
+    if perd_reales is not None and perd_reales > 15:
+        lista.append("Pérdidas reales exceden el 15%. Inspeccionar tramos con mayor índice de roturas.")
+    if cmn is not None and cmn > 1500:
+        lista.append("Caudal Mínimo Nocturno (CMN) anómalo. Indicio fuerte de fugas activas no reportadas.")
+    if lista:
+        return lista
+    if ianc_pct is None:
+        return ["Sin IANC calculado: no se puede evaluar el nivel de pérdidas."]
+    return ["Parámetros dentro de los estándares operativos. Mantener monitoreo."]
+
+
 def tablero(db: Session, m_id: int) -> dict[str, Any]:
     """KPIs agregados del panel general para la red ``m_id``."""
     # 1. Balance e IANC (últimos 7 registros)
@@ -35,64 +62,23 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         {"m": m_id},
     ).fetchall()
 
-    if not balance_rows:
-        # Sin datos reales: ceros honestos (nunca mocks). El frontend
-        # muestra estado vacio + flag sin_datos.
-        balance_data = {
-            "ianc_pct": 0.0,
-            "perdidas_reales_pct": 0.0,
-            "perdidas_aparentes_pct": 0.0,
-            "consumo_autorizado_pct": 0.0,
-            "cmn_l_con_dia": 0.0,
-            "historial_7d": [],
-            "recomendaciones": ["Sin datos suficientes en base de datos para generar recomendaciones."],
-        }
-        ianc_pct = 0.0
-        ianc_delta = 0.0
-    else:
-        current_balance = balance_rows[0]
+    # S0 (P1-04): sin registros o con la columna vacía es None ("Sin datos"), nunca 0
+    actual = balance_rows[0] if balance_rows else None
+    ianc_pct = _numero(actual.ianc_pct) if actual else None
+    perd_reales = _numero(actual.perdidas_reales_pct) if actual else None
+    cmn = _numero(actual.cmn_l_con_dia) if actual else None
+    ianc_previo = _numero(balance_rows[1].ianc_pct) if len(balance_rows) > 1 else None
+    ianc_delta = round(ianc_pct - ianc_previo, 2) if ianc_pct is not None and ianc_previo is not None else None
+    balance_data = {
+        "ianc_pct": ianc_pct,
+        "perdidas_reales_pct": perd_reales,
+        "perdidas_aparentes_pct": _numero(actual.perdidas_aparentes_pct) if actual else None,
+        "consumo_autorizado_pct": _numero(actual.consumo_autorizado_pct) if actual else None,
+        "cmn_l_con_dia": cmn,
         # Historial cronológico (del más viejo al más nuevo)
-        historial = [float(r.ianc_pct) for r in reversed(balance_rows) if r.ianc_pct is not None]
-
-        # Columnas opcionales que el job de balance no siempre llena (NULL -> 0.0)
-        perd_reales = float(current_balance.perdidas_reales_pct or 0.0)
-        perd_aparentes = float(current_balance.perdidas_aparentes_pct or 0.0)
-        consumo_aut = float(current_balance.consumo_autorizado_pct or 0.0)
-        cmn = float(current_balance.cmn_l_con_dia or 0.0)
-
-        ianc_delta = 0.0
-        if len(historial) > 1:
-            ianc_delta = round(float(historial[-1] - historial[-2]), 2)
-
-        recomendaciones = []
-        if current_balance.ianc_pct is not None and current_balance.ianc_pct > 30:
-            recomendaciones.append(
-                "IANC Crítico (>30%). Priorizar detección activa de fugas y revisión de macromedidores."
-            )
-        elif current_balance.ianc_pct is not None and current_balance.ianc_pct > 20:
-            recomendaciones.append("IANC Elevado (>20%). Optimizar gestión de presiones en sectores críticos.")
-
-        if perd_reales > 15:
-            recomendaciones.append("Pérdidas reales exceden el 15%. Inspeccionar tramos con mayor índice de roturas.")
-
-        if cmn > 1500:
-            recomendaciones.append(
-                "Caudal Mínimo Nocturno (CMN) anómalo. Indicio fuerte de fugas activas no reportadas."
-            )
-
-        if not recomendaciones:
-            recomendaciones.append("Parámetros dentro de los estándares operativos. Mantener monitoreo.")
-
-        ianc_pct = float(current_balance.ianc_pct) if current_balance.ianc_pct is not None else 0.0
-        balance_data = {
-            "ianc_pct": ianc_pct,
-            "perdidas_reales_pct": perd_reales,
-            "perdidas_aparentes_pct": perd_aparentes,
-            "consumo_autorizado_pct": consumo_aut,
-            "cmn_l_con_dia": cmn,
-            "historial_7d": historial,
-            "recomendaciones": recomendaciones,
-        }
+        "historial_7d": [float(r.ianc_pct) for r in reversed(balance_rows) if r.ianc_pct is not None],
+        "recomendaciones": _recomendaciones(ianc_pct, perd_reales, cmn),
+    }
 
     # 2. Demanda total de la simulación más reciente para esta red.
     # Promediar por nodo y limitar a una ventana móvil de una hora hacía
@@ -110,15 +96,16 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         {"m": m_id},
     ).fetchall()
 
-    demanda_actual_lps = float(demanda_rows[0].demanda_total or 0.0) if demanda_rows else 0.0
-    demanda_tendencia = "stable"
-    if len(demanda_rows) > 1:
-        demanda_avg_prev = float(demanda_rows[1].demanda_total or 0.0)
-        if demanda_avg_prev > 0:
-            if demanda_actual_lps > demanda_avg_prev * 1.05:
-                demanda_tendencia = "up"
-            elif demanda_actual_lps < demanda_avg_prev * 0.95:
-                demanda_tendencia = "down"
+    demanda_actual_lps = _numero(demanda_rows[0].demanda_total, 1) if demanda_rows else None
+    demanda_previa = _numero(demanda_rows[1].demanda_total) if len(demanda_rows) > 1 else None
+    demanda_tendencia = None  # sin dos horas simuladas no hay tendencia
+    if demanda_actual_lps is not None and demanda_previa is not None:
+        demanda = float(demanda_rows[0].demanda_total)
+        demanda_tendencia = "stable"
+        if demanda_previa > 0 and demanda > demanda_previa * 1.05:
+            demanda_tendencia = "up"
+        elif demanda_previa > 0 and demanda < demanda_previa * 0.95:
+            demanda_tendencia = "down"
     # 3. Alertas
     alertas_rows = db.execute(
         text("""
@@ -179,11 +166,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
           AND red_id = :m
     """),
         {"m": m_id},
-    ).fetchone()
-
-    avg_p = float(presion_stats.avg_p) if presion_stats and presion_stats.avg_p else 0.0
-    min_p = float(presion_stats.min_p) if presion_stats and presion_stats.min_p else 0.0
-    max_p = float(presion_stats.max_p) if presion_stats and presion_stats.max_p else 0.0
+    ).one()
 
     # F27b: "calibrado" solo con una calibración aprobada de esta red, y la última carga es la
     # última versión del modelo (F11), no la última simulación.
@@ -204,8 +187,8 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         "tuberias": tuberias_count,
         "tanques": tanques_count,
         "bombas": bombas_count,
-        "presion_media_mca": round(avg_p, 1),
-        "rango_presion": {"min": round(min_p, 1), "max": round(max_p, 1)},
+        "presion_media_mca": _numero(presion_stats.avg_p, 1),
+        "rango_presion": {"min": _numero(presion_stats.min_p, 1), "max": _numero(presion_stats.max_p, 1)},
         "version": version_nombre,
         "calibrado": calibrada,
         "ultima_carga_inp": ultima_carga.isoformat() if ultima_carga else None,
@@ -300,7 +283,7 @@ def tablero(db: Session, m_id: int) -> dict[str, Any]:
         "sin_datos": not balance_rows,
         "ianc_pct": ianc_pct,
         "ianc_delta": ianc_delta,
-        "demanda_actual_lps": round(demanda_actual_lps, 1),
+        "demanda_actual_lps": demanda_actual_lps,
         "demanda_tendencia": demanda_tendencia,
         "ia_precision_mape": ia_precision_mape,
         "modelo_epanet": epanet_data,
@@ -388,7 +371,7 @@ def linea_de_tiempo(db: Session, m_id: int, limite: int) -> dict[str, Any]:
                 "tipo": "balance",
                 "mensaje": "Balance hídrico diario recalculado",
                 "timestamp": b.timestamp.isoformat(),
-                "metadata": f"IANC: {float(b.ianc_pct):.1f}%",
+                "metadata": f"IANC: {float(b.ianc_pct):.1f}%" if b.ianc_pct is not None else "IANC: Sin datos",
             }
         )
 

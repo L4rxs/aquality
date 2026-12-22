@@ -7,10 +7,11 @@ import { getDemoOverview } from "@/lib/demo/overviewDemo";
 export type OverviewData = {
   // Pulso del gemelo
   sin_datos?: boolean;
-  ianc_pct: number;
-  ianc_delta: number;
-  demanda_actual_lps: number;
-  demanda_tendencia: 'up' | 'down' | 'stable';
+  /** S0: en los indicadores, null = sin datos (nunca 0) */
+  ianc_pct: number | null;
+  ianc_delta: number | null;
+  demanda_actual_lps: number | null;
+  demanda_tendencia: 'up' | 'down' | 'stable' | null;
   /** null = sin pronósticos evaluados (nunca 0) */
   ia_precision_mape: number | null;
 
@@ -20,8 +21,8 @@ export type OverviewData = {
     tuberias: number;
     tanques: number;
     bombas: number;
-    presion_media_mca: number;
-    rango_presion: { min: number; max: number };
+    presion_media_mca: number | null;
+    rango_presion: { min: number | null; max: number | null };
     version: string;
     calibrado: boolean;
     ultima_carga_inp: string | null;
@@ -50,11 +51,11 @@ export type OverviewData = {
 
   // Balance Detallado
   balance: {
-    ianc_pct: number;
-    perdidas_reales_pct: number;
-    perdidas_aparentes_pct: number;
-    consumo_autorizado_pct: number;
-    cmn_l_con_dia: number;
+    ianc_pct: number | null;
+    perdidas_reales_pct: number | null;
+    perdidas_aparentes_pct: number | null;
+    consumo_autorizado_pct: number | null;
+    cmn_l_con_dia: number | null;
     historial_7d: number[];
     recomendaciones: string[];
   };
@@ -67,15 +68,13 @@ export type OverviewData = {
   };
 };
 
-// Estado vacio honesto: ceros y nulos, nunca datos inventados.
-// Se usa antes del primer fetch y si el backend esta offline.
-// Estado vacío (sin_datos) usado solo para completar campos ausentes del backend
+// Estado vacío (sin_datos): conteos en cero e indicadores nulos, nunca datos inventados. Usado solo para completar campos ausentes del backend
 const defaultMockData: OverviewData = {
   sin_datos: true,
-  ianc_pct: 0,
-  ianc_delta: 0,
-  demanda_actual_lps: 0,
-  demanda_tendencia: 'stable',
+  ianc_pct: null,
+  ianc_delta: null,
+  demanda_actual_lps: null,
+  demanda_tendencia: null,
   ia_precision_mape: null,
 
   modelo_epanet: {
@@ -83,8 +82,8 @@ const defaultMockData: OverviewData = {
     tuberias: 0,
     tanques: 0,
     bombas: 0,
-    presion_media_mca: 0,
-    rango_presion: { min: 0, max: 0 },
+    presion_media_mca: null,
+    rango_presion: { min: null, max: null },
     version: "Sin datos",
     calibrado: false,
     ultima_carga_inp: null,
@@ -103,11 +102,11 @@ const defaultMockData: OverviewData = {
   },
 
   balance: {
-    ianc_pct: 0,
-    perdidas_reales_pct: 0,
-    perdidas_aparentes_pct: 0,
-    consumo_autorizado_pct: 0,
-    cmn_l_con_dia: 0,
+    ianc_pct: null,
+    perdidas_reales_pct: null,
+    perdidas_aparentes_pct: null,
+    consumo_autorizado_pct: null,
+    cmn_l_con_dia: null,
     historial_7d: [],
     recomendaciones: ["Sin datos suficientes en base de datos para generar recomendaciones."],
   },

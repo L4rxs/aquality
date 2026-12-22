@@ -6,7 +6,8 @@ type Props = {
   /** Valor ya formateado para mostrar. */
   display: string;
   unit?: string;
-  value: number;
+  /** null = sin datos: no se dibuja el puntero ni se evalúa la banda. */
+  value: number | null;
   /** Extremos de la escala. */
   min: number;
   max: number;
@@ -32,7 +33,7 @@ const clampPct = (v: number, min: number, max: number) =>
 export default function RangeIndicator({
   label, display, unit, value, min, max, bandFrom, bandTo, observed, outOfBand = "alarm", outLabel, caption,
 }: Props) {
-  const isOut = value < bandFrom || value > bandTo;
+  const isOut = value != null && (value < bandFrom || value > bandTo);
   const tone = isOut ? (outOfBand === "alarm" ? "text-status-alarm" : "text-status-warning") : "text-fg";
   const pointer = isOut ? (outOfBand === "alarm" ? "bg-status-alarm" : "bg-status-warning") : "bg-fg";
   const mark = outOfBand === "alarm" ? "■" : "▲";
@@ -73,10 +74,13 @@ export default function RangeIndicator({
             }}
           />
         )}
-        <div
-          className={`absolute -inset-y-[5px] w-1 -translate-x-1/2 ${pointer}`}
-          style={{ left: `${clampPct(value, min, max)}%` }}
-        />
+        {value != null && (
+          <div
+            data-testid="puntero"
+            className={`absolute -inset-y-[5px] w-1 -translate-x-1/2 ${pointer}`}
+            style={{ left: `${clampPct(value, min, max)}%` }}
+          />
+        )}
       </div>
       <div className="metric-value mt-1.5 flex justify-between text-[13px] text-fg-subtle">
         <span>{min}</span>
