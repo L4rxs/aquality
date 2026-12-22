@@ -106,6 +106,44 @@ fases:
       - "cd frontend/aquality-web && npm run lint && npm run build && npm run test sin fallos"
       - "SHA-256 intacto en epanet/modelos/*/red_activa.inp"
 
+  - id: "E0u"
+    nombre: "Lanzador de módulos \"Tablero de turno\" e íconos propios de la plataforma"
+    etapa: "E0"
+    depends_on: ["S0"]
+    bloqueada_por: []
+    confirmaciones_previas: []
+    migraciones: []
+    estado: "hecha"
+    pr: "HorizonF1"
+    r_ids: ["R-ETA-00", "R-PRI-05"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-08"
+    hecho_cuando:
+      - "Resumen por módulo aislado por organización y rol, sin cifras inventadas, con pytest en verde"
+      - "frontend lint/build/test y e2e/contenedor.sh sin violaciones de axe"
+      - "El usuario aprueba las capturas en claro y oscuro"
+
+  - id: "E0i1"
+    nombre: "ADR 0018 de código/esquema en inglés, glosario canónico es → en, actualización de AGENTS.md y adaptación de guia-tecnica/"
+    etapa: "E0"
+    depends_on: ["S0"]
+    bloqueada_por: []
+    confirmaciones_previas: ["SUGERENCIAS_MEJORA.md_si_se_aporta"]
+    migraciones: []
+    estado: "en curso"
+    pr: null
+    r_ids: ["R-ETA-00", "R-CON-10", "R-PRI-02", "R-PRI-03", "R-PRI-06"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/00-INDICE.md#G-IND-01..08"
+      - "docs/horizonte/guia-tecnica/01-BASE-ACTUAL.md#G-BAS-01..14"
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-01..48"
+      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-01..07"
+    hecho_cuando:
+      - "docs/adr/0018-codigo-y-esquema-en-ingles.md y docs/arquitectura/GLOSARIO_CODIGO_INGLES.md aprobados sin ambigüedades ni sinónimos, con GUC, sufijos de partición y retiro de alias municipio (R-ING-02, R-ING-08)"
+      - "AGENTS.md, .agents/rules/aquality.md y .agents/skills/aquality-backend-patterns/SKILL.md actualizados sin carpetas extras en .agents/"
+      - "docs/horizonte/guia-tecnica/ (00-11), PLAN_MAESTRO.md (E0a-E6c) y plan.yaml adaptados al glosario canónico y python -m yaml.safe_load verde"
+      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_orden_estandar.py -q y gitleaks dir . --redact --no-banner pasan"
+
   - id: "E0p"
     nombre: "Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales"
     etapa: "E0"
@@ -153,31 +191,40 @@ fases:
       - "make ci-rapido y make ci-completo ejecutan de punta a punta en nube"
       - "El informe del PR compara los minutos de Actions por corrida antes y después"
 
-  - id: "E0i1"
-    nombre: "ADR 0018 de código/esquema en inglés, glosario canónico es → en, actualización de AGENTS.md y adaptación de guia-tecnica/"
+  - id: "E0m"
+    nombre: "Modo contingencia: falla de bomba, captación o tubería, con sectores sin agua, horas de reserva, orden de restablecimiento y aviso a usuarios"
     etapa: "E0"
-    depends_on: ["E6a"]
+    depends_on: ["E0i1", "E6a"]
     bloqueada_por: []
-    confirmaciones_previas: ["SUGERENCIAS_MEJORA.md_si_se_aporta"]
+    confirmaciones_previas: ["criterios_reserva_y_prioridad_ingeniero_civil"]
     migraciones: []
     estado: "pendiente"
     pr: null
-    r_ids: ["R-ETA-00", "R-CON-10", "R-PRI-02", "R-PRI-03", "R-PRI-06"]
-    g_ids:
-      - "docs/horizonte/guia-tecnica/00-INDICE.md#G-IND-01..08"
-      - "docs/horizonte/guia-tecnica/01-BASE-ACTUAL.md#G-BAS-01..14"
-      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-01..48"
-      - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-01..07"
+    r_ids: ["R-ETA-00", "R-PRI-01", "R-PRI-05"]
+    g_ids: []
     hecho_cuando:
-      - "docs/adr/0018-codigo-y-esquema-en-ingles.md y docs/arquitectura/GLOSARIO_CODIGO_INGLES.md aprobados sin ambigüedades ni sinónimos, con GUC, sufijos de partición y retiro de alias municipio (R-ING-02, R-ING-08)"
-      - "AGENTS.md, .agents/rules/aquality.md y .agents/skills/aquality-backend-patterns/SKILL.md actualizados sin carpetas extras en .agents/"
-      - "docs/horizonte/guia-tecnica/ (00-11), PLAN_MAESTRO.md (E0a-E6c) y plan.yaml adaptados al glosario canónico y python -m yaml.safe_load verde"
-      - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_orden_estandar.py -q y gitleaks dir . --redact --no-banner pasan"
+      - "En la red sintética, los nodos sin servicio y las horas de reserva coinciden con el cálculo a mano"
+      - "Todo resultado dice que es simulado, con qué modelo y a qué hora"
+
+  - id: "E0n"
+    nombre: "Pérdidas por tramo: comparar lo que entra y lo que sale entre macromedidores"
+    etapa: "E0"
+    depends_on: ["E0m"]
+    bloqueada_por: []
+    confirmaciones_previas: ["tolerancia_balance_ingeniero_civil"]
+    migraciones: ["0020a_flow_zones"]
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-00", "R-PRI-01", "R-PRI-05"]
+    g_ids: []
+    hecho_cuando:
+      - "Con una pérdida sintética conocida, el tramo correcto queda primero y el valor coincide"
+      - "Con un hueco de lecturas, el periodo dice Sin datos"
 
   - id: "E0i2"
     nombre: "Migración reversible del esquema PostgreSQL al inglés (0020b_english_schema) y consultas SQL text() / Grafana"
     etapa: "E0"
-    depends_on: ["E0i1"]
+    depends_on: ["E0i1", "E0n"]
     bloqueada_por: []
     confirmaciones_previas: []
     migraciones: ["0020b_english_schema"]
@@ -301,27 +348,10 @@ fases:
       - "Si R-DEC-10=corregir: landing libre de cifras no medidas L1-L17; si retirar: reemplazo seguro verificando test_f10a_orden_estandar.py"
       - "ruff check . && ruff format --check . && mypy && pytest tests/, frontend lint/build/test y e2e/contenedor.sh verdes en nube"
 
-  - id: "E0u"
-    nombre: "Lanzador de módulos \"Tablero de turno\" e íconos propios de la plataforma"
-    etapa: "E0"
-    depends_on: ["E0c"]
-    bloqueada_por: ["eleccion_usuario_propuesta_4_o_5"]
-    confirmaciones_previas: []
-    migraciones: []
-    estado: "pendiente"
-    pr: null
-    r_ids: ["R-ETA-00", "R-PRI-05"]
-    g_ids:
-      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-08"
-    hecho_cuando:
-      - "Resumen por módulo aislado por organización y rol, sin cifras inventadas, con pytest en verde"
-      - "frontend lint/build/test y e2e/contenedor.sh sin violaciones de axe"
-      - "El usuario aprueba las capturas en claro y oscuro"
-
   - id: "E0e"
     nombre: "Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador"
     etapa: "E0"
-    depends_on: ["E0u"]
+    depends_on: ["E0c"]
     bloqueada_por: []
     confirmaciones_previas: []
     migraciones: []

@@ -79,9 +79,10 @@ Principios citados literalmente de [`docs/horizonte/AQUALITY_ROADMAP.md`](../hor
 
 ### 1.3 Forma de trabajo, flujo Git/CI y estrategia de pruebas en la nube (PC con poca RAM)
 - **Una fase por chat.** Si una fase resulta inabarcable en el límite del chat, se cierra el bloque consistente alcanzado y se deja estado y pendiente exacto antes de entregar.
-- **Rama por fase desde `main`:** `git fetch origin main && git checkout -B fase/<id>-<tema> origin/main` (nunca encadenar ramas viejas ni empujar directo a `main`). Para entregas puramente documentales autorizadas fuera de fase de código: `docs/<tema>`.
+- **Ramas `Horizon` (desde diciembre de 2026):** `main` solo recibe lo estable. `Horizon` integra; cada bloque se desarrolla en `HorizonF1`, `HorizonF2`… creada desde `Horizon` (`git fetch origin Horizon && git checkout -B HorizonF2 origin/Horizon`), entra a `Horizon` por PR y `Horizon` pasa a `main` por PR con el CI en verde. Los nombres van sin barra porque git no admite a la vez `Horizon` y `Horizon/F1`. Nunca se empuja directo a `main`.
+- **Errores que no se repiten:** al corregir un defecto, además de su prueba, se agrega una regla a `scripts/guardrails.py` si se puede detectar leyendo el código. Corre en cada commit (`pre-commit install`) y en el CI. Para entregas puramente documentales autorizadas fuera de fase de código: `docs/<tema>`.
 - **Commits:** pequeños, lógicos y en español convencional (`tipo(ámbito): resumen`), con el correo `noreply` de GitHub del usuario, sin identificadores de modelos de IA ni *trailers* de herramientas.
-- **PR en borrador para el CI:** al abrir avance para validación, abrir un **PR en borrador** hacia `main`.
+- **PR en borrador para el CI:** al abrir avance para validación, abrir un **PR en borrador** hacia `Horizon` (o hacia `main` cuando `Horizon` ya es estable).
 - **Regla de disparo del CI pesado (`G-CI-03`):** los trabajos livianos (`calidad-python`, `pre-commit`, `frontend-tests`, `security-scan`) corren en cada actualización del PR; **los trabajos pesados (`backend-tests`, `e2e`, `docker-validation`, `banco-eva`) solo corren cuando el PR está listo para revisión (`ready_for_review`), en `push` a `main`, con `workflow_dispatch` o cuando el PR lleva la etiqueta `ci-completo`**. Mientras GitHub Actions esté pausado en el repositorio privado, se ejecutan las comprobaciones equivalentes en la nube según `G-CI-09` y se deja la salida en el PR.
 - **Solo el usuario fusiona a `main`:** ninguna IA fusiona un PR sin aprobación explícita del usuario. La fase siguiente no empieza hasta integrarse o confirmarse el cierre de la anterior.
 - **Estrategia nube-primero (PC del usuario con poca RAM, 8 GB / 5 GB WSL2):**
@@ -147,7 +148,7 @@ Los cuatro pendientes heredados tras M2 + los dos operativos de verificación de
 | 4 | Cambiar las contraseñas por defecto de `admin` y de Grafana en la instalación del PC | Acción manual del usuario en su PC (sin tocar el repositorio), **cuanto antes**; cierra **`M2c`** | Abierto |
 | 5 | Token clásico de GitHub del historial (`R-EST-03.05`, `E0.5`) | Confirmado por el usuario el 12-dic-2026 que ya no existe en su cuenta (`G-E0-24`) | **Cerrado** |
 | 6 | Leer QR de dictamen firmado desde teléfono (`R-EST-04.02`) y avalar regla `R-67d1dbf676d2` (`R-EST-04.05`) | QR: en **`E0e`** (servidor de ensayo con HTTPS). Aval: ingeniero con matrícula en **`E0d` (`M3`)** | Abierto |
-| 7 | GitHub Actions no arranca ningún trabajo por pago o límite de gasto (`P0-01` de la auditoría) | Acción manual del usuario en GitHub → *Settings* → *Billing and plans*. Mientras tanto rige `G-CI-09` (la misma batería en la nube, con la salida en el PR) | **Abierto, urgente** |
+| 7 | GitHub Actions no arrancaba ningún trabajo por pago o límite de gasto (`P0-01` de la auditoría) | Resuelto por el usuario en diciembre de 2026: el CI volvió a correr en el `PR #21` | **Cerrado** |
 
 ### 2.3 Tabla de estado de las fases nuevas (`S0` a `E6c`)
 
@@ -156,17 +157,19 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | ID | Nombre | Etapa | Depende de | Bloqueada por (`R-DEC` / compuertas) | Migraciones | Estado | PR |
 |---|---|---|---|---|---|---|---|
 | `S0` | Saneamiento previo de la auditoría: aislamiento, WebSocket, colas, datos fabricados y pruebas rotas | `E0` | `—` | `—` | Ninguna | `hecha` | `PR #21` |
+| `E0u` | Lanzador de módulos "Tablero de turno" e íconos propios de la plataforma | `E0` | `S0` | `—` | Ninguna | `hecha` | `HorizonF1` |
+| `E0i1` | ADR 0018 de código/esquema en inglés, glosario canónico `es → en`, actualización de `AGENTS.md` y adaptación de `guia-tecnica/` | `E0` | `S0` | `—` | Ninguna | `en curso` | `—` |
 | `E0p` | Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales | `E0` | `S0` | `—` | Ninguna | `pendiente` | `—` |
 | `E6a` | Calidad continua (`F23`): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos `make ci-*` | `E6` | `E0p` | `—` | Ninguna | `pendiente` | `—` |
-| `E0i1` | ADR 0018 de código/esquema en inglés, glosario canónico `es → en`, actualización de `AGENTS.md` y adaptación de `guia-tecnica/` | `E0` | `E6a` | `—` | Ninguna | `pendiente` | `—` |
-| `E0i2` | Migración reversible del esquema PostgreSQL al inglés (`0020b_english_schema`) y consultas SQL `text()` / Grafana | `E0` | `E0i1` | `—` | `0020b_english_schema` | `pendiente` | `—` |
+| `E0m` | Modo contingencia: falla de bomba, captación o tubería, con sectores sin agua, horas de reserva, orden de restablecimiento y aviso a usuarios | `E0` | `E0i1`, `E6a` | `—` *(criterios de reserva y prioridad: un ingeniero civil)* | Ninguna | `pendiente` | `—` |
+| `E0n` | Pérdidas por tramo: comparar lo que entra y lo que sale entre macromedidores | `E0` | `E0m` | `—` *(tolerancia del balance: un ingeniero civil)* | `0020a_flow_zones` | `pendiente` | `—` |
+| `E0i2` | Migración reversible del esquema PostgreSQL al inglés (`0020b_english_schema`) y consultas SQL `text()` / Grafana | `E0` | `E0i1`, `E0n` | `—` | `0020b_english_schema` | `pendiente` | `—` |
 | `E0i3` | Estandarización al inglés del código interno Python (`src/`, `scripts/`, `tests/`), tareas Celery, comentarios y docstrings | `E0` | `E0i2` | `—` | Ninguna | `pendiente` | `—` |
 | `E0i4` | Estandarización al inglés de rutas/JSON de la API, código Frontend TypeScript/React y guardia automática anti-Spanglish | `E0` | `E0i3` | `—` | `0020c_mvt_english` | `pendiente` | `—` |
 | `E0a` | Bitácora inmutable y encadenada, reautenticación en calibración/telecontrol y `"Orden registrada"` | `E0` | `E0i4` | `—` *(cierra pregunta `G-HAL-04` #3 antes de empezar)* | `0021_bitacora_inmutable`, `0022_bitacora_encadenada`, `0023_orden_registrada` | `pendiente` | `—` |
 | `E0b` | Teselas vectoriales con RLS y `statement_timeout` por servicio | `E0` | `E0a` | `—` *(cierra pregunta `G-HAL-04` #1 antes de empezar)* | Ninguna | `pendiente` | `—` |
 | `E0c` | Cuentas de servicio por organización (`aqs_`), vistas BI en Alembic y honestidad en landing | `E0` | `E0b` | `R-DEC-10` | `0024_cuentas_servicio`, `0025_vistas_bi` | `pendiente` | `—` |
-| `E0u` | Lanzador de módulos "Tablero de turno" e íconos propios de la plataforma | `E0` | `E0c` | Elección del usuario entre las propuestas 4 y 5 | Ninguna | `pendiente` | `—` |
-| `E0e` | Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador | `E0` | `E0u` | `—` *(el servidor con dominio es opcional; ver la fase)* | Ninguna | `pendiente` | `—` |
+| `E0e` | Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador | `E0` | `E0c` | `—` *(el servidor con dominio es opcional; ver la fase)* | Ninguna | `pendiente` | `—` |
 | `E0d` | Hito `M3`, puesta en marcha del piloto con campaña real (`F17`) y compuerta `R-COMP-01` *(operativa)* | `E0` | `E0e` | `R-DEC-02`, `R-DEC-05`, `R-DEC-07`, aval 100 % reglas y acta del operador | Ninguna | `pendiente` | `—` |
 | `E1a` | Pronóstico de demanda liviano por organización y retiro de N-HiTS del camino principal (`F14`) | `E1` | `E0e` | `—` *(no necesita operador; se activa solo tras `R-COMP-01`; confirma `G-HAL-04` #6–8)* | `0026_e1_pronostico` | `pendiente` | `—` |
 | `E1b` | Detección de anomalías por residuo modelo–medición y caudal mínimo nocturno con CUSUM (`F15`) | `E1` | `E1a` | `—` | `0027_e1_deteccion_mnf` | `pendiente` | `—` |
@@ -193,7 +196,7 @@ Fuente: [`docs/auditorias/2026-12-14-auditoria-pre-plan-maestro.md`](../auditori
 
 | Hallazgo | Qué era | Fase | Estado |
 |---|---|---|---|
-| `P0-01` | GitHub Actions no arranca (pago o límite de gasto) | Usuario (`§2.2` #7) y `E6a` (menos minutos por PR) | **Abierto** |
+| `P0-01` | GitHub Actions no arrancaba (pago o límite de gasto) | Usuario (`§2.2` #7); `E6a` baja los minutos por PR | Cerrado |
 | `P0-02` | Un `admin` veía y levantaba bloqueos de otras organizaciones | `S0` | Cerrado |
 | `P1-01`, `P1-02`, `P1-03`, `P1-05` | Alertas siempre en 0; tareas en `PENDING` sin fin; WebSocket sin revalidar; errores internos en la respuesta | `S0` | Cerrado |
 | `P1-04` | `0,0` fabricado sin datos | `S0`; valores asumidos del importador en `E0p` (fila siguiente) | Cerrado en el panel y en la calidad inicial |
@@ -210,6 +213,10 @@ Encontrados durante `S0` y ausentes en la auditoría:
 
 | Hallazgo | Fase | Estado |
 |---|---|---|
+| El mapa volvía a volar a la red cada vez que se refrescaba la lista de redes y deshacía lo que el usuario estaba viendo (visto como fallo intermitente de la E2E 18d) | `HorizonF1` | Cerrado, con prueba |
+| Ocho pantallas y cinco rutas de la API suponían la red 1 o `cerete` si no se indicaba ninguna, también al registrar una orden de válvula | `HorizonF1` | Cerrado, con regla en `guardrails` |
+| La barra decía "Sin alarmas" con "Todas las redes" sin haberlas consultado, y mostraba "Administrador" a cualquier usuario | `HorizonF1` | Cerrado |
+| Datos ausentes que salían como `0` (impacto de una orden de válvula, bandas, lecturas) y límites de cloro y edad supuestos cuando la red no los tiene | `HorizonF1` | Cerrado, con regla en `guardrails` |
 | 2 pruebas de `tests/test_f10a_orden_estandar.py` rotas en `main` desde `bc168d5`, sin que nadie lo viera porque el CI no corre | `S0` | Cerrado |
 | Una orden de telecontrol rechazada o aprobada volvía a "pendiente de aprobación" si su simulación terminaba después o se reentregaba | `S0` | Cerrado |
 | Interbloqueo al borrar un plan de visita mientras termina su simulación (orden de bloqueo invertido) | `S0` | Cerrado |
@@ -254,15 +261,17 @@ Fuente: [`docs/horizonte/AQUALITY_ROADMAP.md`](../horizonte/AQUALITY_ROADMAP.md#
 
 | Tramo | ¿Necesita operador? | Qué lo detiene entonces |
 |---|---|---|
-| `S0` → `E0p` → `E6a` → `E0i1`–`E0i4` → `E0a` → `E0b` | No | `G-HAL-04` #1–#4 (las responde el usuario en `E0p`) |
-| `E0c` → `E0u` → `E0e` | No | `R-DEC-10` y la elección del lanzador |
+| `S0` → `E0u` → `E0i1` → `E0p` → `E6a` | No | `G-HAL-04` #1–#4 (las responde el usuario en `E0p`) |
+| `E0m` → `E0n` | No: red de demostración, siempre rotulada | Un ingeniero civil fija los criterios de reserva, prioridad y tolerancia |
+| `E0i2`–`E0i4` → `E0a` → `E0b` | No | `G-HAL-04` #1–#4 |
+| `E0c` → `E0e` | No | `R-DEC-10` |
 | `E1a`–`E1c`, `E2a`–`E2c` | No: datos sintéticos y públicos, siempre rotulados | `G-HAL-04` #6–#8 y un ingeniero civil con matrícula para las muestras de `E2c` y las reglas de `E1b`/`E1c` |
 | `E3p`–`E3c` | No | `R-DEC-03` (dónde corre el modelo local) |
 | **`E0d` y `R-COMP-01`** | **Sí** | `R-DEC-02`, `R-DEC-05`, `R-DEC-07` |
 | **`E4p` en adelante** (`E4`, `E5`, `E6p`–`E6c`) | **Sí** | Acuerdo OT, volumen real y modo de despliegue de un cliente concreto |
 
 - **Tope sin operador: `E3c`.** Todo lo desarrollado hasta ahí está probado, pero **no validado en campo**: no se publica ninguna métrica de precisión ni se habla de piloto (`R-PRI-05`, roadmap `§9.2`).
-- **`E0i1`–`E0i4` va antes de `E0a` precisamente porque no hay operador:** renombrar el esquema con un cliente en producción cuesta una ventana de mantenimiento y más riesgo. Si aparece un operador antes de empezar `E0i2`, la IA se detiene y pregunta si se pospone el renombre.
+- **El código nuevo ya nace en inglés (`E0i1`, `ADR 0018`), así que `E0i2`–`E0i4` traducen una sola vez lo anterior.** Van después de `E0n` y antes de `E0a` precisamente porque no hay operador: renombrar el esquema con un cliente en producción cuesta una ventana de mantenimiento y más riesgo. Si aparece un operador antes de empezar `E0i2`, la IA se detiene y pregunta si se pospone el renombre.
 - **Si aparece un operador en cualquier momento:** se termina la fase en curso y se da prioridad a cerrar `E0a`–`E0e` y pasar a `E0d`. Las fases de `E1` en adelante esperan.
 - **Trabajo del usuario en paralelo (no es código):**
   1. **Buscar operador (`R-DEC-02`), que es la ruta crítica del producto:** con el paquete de `E0e` y los tres tipos de carta de [`GUIA_CONVOCATORIAS.md`](../horizonte/GUIA_CONVOCATORIAS.md) `§2.3`.
@@ -369,6 +378,8 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 
 ### E0i1. ADR 0018 de código/esquema en inglés, glosario canónico `es → en`, actualización de `AGENTS.md` y adaptación de `guia-tecnica/`
 
+- **Estado (`HorizonF1`):** hechos el `ADR 0018`, el glosario con los términos de uso diario, la regla en `AGENTS.md` y la comprobación automática (`scripts/guardrails.py`). **Falta, y es requisito de `E0i2`:** completar en el glosario la tabla 1:1 de tablas, columnas, GUC y sufijos de partición, y adaptar `guia-tecnica/`.
+
 - **Por qué:** el repositorio mezcla ~76 % de código y 100 % de esquema SQL en español (`ADR 0005`) con ~24 % heredado en inglés (`scenarios.py`, `calibration.py`, `telemetry_tasks.py`, `AlarmQueue.tsx`) y tareas híbridas en Spanglish (`simulate_red_task`, `simulate_all_redes_task`). Fijar primero el contrato único en un glosario canónico y adaptar `AGENTS.md` + `guia-tecnica/` impide mezclas, sinónimos inconsistentes y conflictos durante el renombre de BD, Python, API y Frontend (`E0i2`–`E0i4`).
 - **Qué `R-…` cumple:** `R-ETA-00` (orden interno previo a `E0.1`), `R-CON-10`, `R-PRI-02`, `R-PRI-03`, `R-PRI-06`.
 - **Qué `G-…` debe seguir:**
@@ -396,6 +407,46 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 - **Compuertas humanas:** revisión y aprobación por el usuario de **`ADR 0018`** y de `GLOSARIO_CODIGO_INGLES.md` (y puntos de `SUGERENCIAS_MEJORA.md` si se aportó) antes de tocar BD o código en `E0i2`.
 - **Riesgos:** ambigüedad entre dos traducciones posibles (p. ej. `bitacora` vs `access_logs` / `audit_logs`, mitigado fijando lista única cerrada en `GLOSARIO_CODIGO_INGLES.md`); romper invariantes documentales de `test_f09_alembic.py` / `test_f10a_orden_estandar.py` (verificadas antes de `E0i3`).
 - **Tamaño `[ESTIMACIÓN]`:** 0,5–0,8 semanas-persona (1 PR documental).
+
+---
+
+### E0m. Modo contingencia: falla de bomba, captación o tubería, con sectores sin agua, horas de reserva, orden de restablecimiento y aviso a usuarios
+
+- **Por qué:** es el problema que más sienten los usuarios de un acueducto como el de Cereté: se daña una bomba, la captación o una tubería y nadie sabe quién se queda sin agua, por cuánto tiempo ni qué responder. Hoy Aquality analiza cierres de tuberías, pero no fallas de bombas ni de captación, y no redacta avisos.
+- **Qué `R-…` cumple:** `R-ETA-00`, `R-PRI-01`, `R-PRI-05`, `R-AUT-04`.
+- **Alcance:**
+  1. **Elegir la falla:** bomba, embalse o captación, tanque o tubería, con hora de inicio y duración estimada. Se simula sobre una copia del modelo; `red_activa.inp` no se toca.
+  2. **Quién se queda sin agua y desde cuándo:** nodos y sectores por hora, reutilizando el motor de `cierre.py` y la clasificación por presión con las reglas vigentes.
+  3. **Horas de reserva** de cada tanque según su nivel inicial y la demanda simulada. Sin nivel o volumen en el modelo, "Sin datos".
+  4. **Orden de restablecimiento** calculado con un criterio fijo y visible, no con IA.
+  5. **Aviso a usuarios** en español, listo para copiar, con sectores y horas. Lo publica una persona: Aquality no envía mensajes.
+- **Fuera de alcance:** accionar equipos, enviar mensajes a usuarios, datos personales de suscriptores.
+- **Migraciones:** Ninguna (el resultado vive en la tarea, como en los cierres).
+- **Pruebas:** red sintética con respuesta conocida (bomba única, dos bombas en paralelo, tanque que se vacía), aislamiento A/B, roles, "Sin datos" y E2E del flujo completo.
+- **Criterios "Hecho cuando":**
+  1. En la red sintética, los nodos sin servicio y las horas de reserva coinciden con el cálculo a mano.
+  2. Todo resultado dice que es simulado, con qué modelo y a qué hora.
+- **Compuertas humanas:** un ingeniero civil confirma el criterio de reserva y el de prioridad. Mientras tanto, el orden se muestra como "criterio propuesto, sin aval".
+- **Riesgos:** un modelo sin calibrar da horas engañosas (se muestra el nivel de confianza `N0`–`N3` junto al resultado).
+
+---
+
+### E0n. Pérdidas por tramo: comparar lo que entra y lo que sale entre macromedidores
+
+- **Por qué:** el balance hídrico actual dice cuánta agua se pierde en toda la red, no dónde. Con macromedidores en la entrada y la salida de un tramo se sabe en cuál buscar la fuga.
+- **Qué `R-…` cumple:** `R-ETA-00`, `R-PRI-01`, `R-PRI-05`.
+- **Alcance:**
+  1. **Definir tramos:** qué macromedidores entran y cuáles salen, comprobado contra la topología de la red.
+  2. **Comparar:** entrada menos salida menos consumo del tramo por hora y por día. Si falta un medidor o una lectura, "Sin datos" para ese periodo; nunca se completa.
+  3. **Mostrar** los tramos ordenados por pérdida en el mapa y en Balance, y avisar en el tablero de turno.
+- **Fuera de alcance:** el indicador regulatorio `IPUF` y el caudal mínimo nocturno (`E1b`, `E1c`), que se apoyan en estos tramos.
+- **Migraciones:** `0020a_flow_zones` (tramos y sus medidores, con RLS y `downgrade()` real).
+- **Pruebas:** series sintéticas con pérdida conocida, huecos y relojes desfasados; aislamiento A/B; `downgrade()` y `upgrade` sobre datos.
+- **Criterios "Hecho cuando":**
+  1. Con una pérdida sintética conocida, el tramo correcto queda primero y el valor coincide.
+  2. Con un hueco de lecturas, el periodo dice "Sin datos".
+- **Compuertas humanas:** un ingeniero civil fija la tolerancia (error de los medidores) por debajo de la cual una diferencia no es pérdida.
+- **Riesgos:** sin macromedidores reales solo se demuestra con datos de prueba, siempre rotulados.
 
 ---
 
@@ -608,27 +659,16 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 
 ### E0u. Lanzador de módulos "Tablero de turno" e íconos propios de la plataforma
 
-- **Por qué:** el lanzador usa íconos genéricos y no dice qué módulo necesita atención. El usuario aprobó los íconos propios y pidió dedicarle una fase completa. Va después de `E0i4` para no diseñar sobre nombres que cambian, y antes del ensayo `E0e` para que las capturas y la demostración muestren la interfaz definitiva.
-- **Qué `R-…` cumple:** `R-ETA-00`, `R-PRI-05`.
-- **Qué `G-…` debe seguir:** `G-E0-08` (accesibilidad y CRLF) en [`docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md`](../horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md); [`DESIGN.md`](../../DESIGN.md); y las maquetas de [`docs/proposals/lanzador-modulos/`](../proposals/lanzador-modulos/README.md).
-- **Alcance:**
-  1. **Íconos:** los 17 módulos y el Centro de operaciones como componentes SVG (rejilla de 24 px, trazo de 1,5 px), con el único elemento de acento de la maqueta.
-  2. **Composición elegida por el usuario:**
-     - **SI elige la 4 (Tablero de turno, recomendada):** los módulos se ordenan por lo que pide atención en el turno.
-     - **SI elige la 5 (Esquema de la red):** los módulos se ubican sobre un esquema del acueducto.
-  3. **Estados reales, sin cifras inventadas:** servicio de solo lectura que resume por módulo si hay algo pendiente en las redes del usuario (alertas activas, órdenes por aprobar, documentos por firmar, visitas abiertas), bajo RLS y según el rol. `▲` o `■` solo con dato; sin dato, "Sin datos".
-  4. **Uso completo:** `Ctrl+K`, teclado, lector de pantalla, 44 px, tema claro y oscuro y `prefers-reduced-motion`.
-- **Fuera de alcance:** módulos nuevos, cambios de `DESIGN.md`, propuestas A y B (contradicen `DESIGN.md`).
-- **Archivos principales:** `frontend/aquality-web/src/components/layout/LanzadorModulos.tsx` y `modulos.ts` (con el nombre que les deje `E0i4`), íconos *(nuevos)*, un *router* y un servicio de resumen *(nuevos)*, E2E y capturas de regresión visual.
+- **Por qué:** el lanzador usaba íconos genéricos y no decía qué módulo necesitaba atención.
+- **Decisión del usuario:** propuesta 4, rediseñada para que quepa mejor sin dejar de ocupar toda la pantalla.
+- **Qué `R-…` cumple:** `R-ETA-00`, `R-PRI-05`. **Qué `G-…` sigue:** `G-E0-08` en [`docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md`](../horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md) y [`DESIGN.md`](../../DESIGN.md).
+- **Qué quedó hecho (`HorizonF1`):**
+  1. 18 íconos propios (`components/icons/moduleIcons.tsx`) cuyo acento se enciende con el estado del módulo.
+  2. Tablero a pantalla completa (`ModuleLauncher.tsx`, `AttentionPanel.tsx`, catálogo `modules.ts`): fichas sin huecos, buscador, teclado y panel "Requiere atención" con lo más grave primero.
+  3. `GET /api/v1/modules/attention` (`module_attention.py`): solo lectura, bajo RLS y por rol, con 2 s de límite por módulo. Un módulo que no se pudo consultar se dice; no se da por sano.
 - **Migraciones:** Ninguna.
-- **Pruebas:** Vitest del lanzador, aislamiento A/B y por rol del resumen, `axe` y regresión visual en E2E.
-- **Criterios "Hecho cuando":**
-  1. Un usuario de la organización A no ve pendientes de B, y cada rol ve solo sus módulos: `pytest` de la fase.
-  2. `cd frontend/aquality-web && npm run lint && npm run build && npm run test` y `frontend/aquality-web/e2e/contenedor.sh` sin violaciones de `axe`.
-  3. El usuario aprueba las capturas en claro y oscuro.
-- **Compuertas humanas:** elección entre la 4 y la 5 **antes** de empezar; aprobación visual y del PR.
-- **Riesgos:** que el resumen haga lenta la apertura (una sola consulta con límite de tiempo); que el acento de color se use sin una condición anormal real.
-- **Tamaño `[ESTIMACIÓN]`:** 0,8–1,2 semanas-persona (1 PR).
+- **Pruebas:** `tests/test_module_attention.py`, Vitest del lanzador, `axe` y regresión visual en E2E.
+- **Pendiente para otra fase:** buscar activos (tuberías, nodos) desde el tablero; hoy busca módulos.
 
 ---
 
@@ -837,7 +877,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
   - `requirements-core.txt`, `requirements-api.lock`, `requirements-dev.lock`, `THIRD_PARTY_NOTICES.md`, `.env.example`, `docker-compose.yml`, `docker-compose.prod.yml`;
   - `src/api/mcp/__init__.py` *(nuevo)*, `servidor.py` *(nuevo)*, `auth.py` *(nuevo)*, `limite_tasa.py` *(nuevo)*;
   - `src/api/main.py`, `src/core/config.py`, `src/api/routers/herramientas.py` *(nuevo)*, `src/api/schemas/herramientas.py` *(nuevo)* y los 10 routers de `G-E2-06`;
-  - `frontend/aquality-web/src/app/(platform)/herramientas/page.tsx` *(nuevo)*, `src/features/herramientas/HerramientasPanel.tsx` *(nuevo)*, `src/components/layout/modulos.ts`;
+  - `frontend/aquality-web/src/app/(platform)/herramientas/page.tsx` *(nuevo)*, `src/features/herramientas/HerramientasPanel.tsx` *(nuevo)*, `src/components/layout/modules.ts`;
   - `tests/test_e2_mcp.py` *(nuevo)*, `tests/test_e2_rls_herramientas.py` *(nuevo)*, `tests/test_e2_openapi_contratos.py` *(nuevo)*.
 - **Migraciones:** Ninguna (`0030` ya creada en `E2a`).
 - **Pruebas:** `tests/test_e2_mcp.py` (401/403/413/421/429 y humo con middlewares reales de `api.main`), `tests/test_e2_rls_herramientas.py` (A/B secuencial y concurrente con `to_thread` sobre base real), `tests/test_e2_openapi_contratos.py` (`openapi.json` en los 15 endpoints), Vitest de `HerramientasPanel` y E2E de carga con `admin`. En la nube.
@@ -972,7 +1012,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 - **Archivos principales:**
   - `src/api/services/asistente/seudonimizacion.py` *(nuevo)*, `nube.py` *(nuevo)*, `orquestador.py`;
   - `src/core/config.py`, `.env.example`;
-  - `frontend/aquality-web/src/app/(platform)/asistente/page.tsx` *(nuevo)*, `src/features/asistente/AsistentePanel.tsx` *(nuevo)*, `src/hooks/useAsistente.ts` *(nuevo)*, `src/components/layout/modulos.ts`;
+  - `frontend/aquality-web/src/app/(platform)/asistente/page.tsx` *(nuevo)*, `src/features/asistente/AsistentePanel.tsx` *(nuevo)*, `src/hooks/useAsistente.ts` *(nuevo)*, `src/components/layout/modules.ts`;
   - `tests/test_e3_seudonimizacion.py` *(nuevo)*, `tests/test_e3_nube_apagada.py` *(nuevo)*, pruebas Vitest y E2E en `frontend/aquality-web/e2e/`.
 - **Migraciones:** Ninguna.
 - **Pruebas:** `tests/test_e3_seudonimizacion.py` (corpus sintético colombiano de cédulas/direcciones/correos/contratos, reversible en memoria y bloqueante si queda patrón PII), `tests/test_e3_nube_apagada.py` (sin red externa / DNS bloqueado cuando `ASISTENTE_NUBE_HABILITADA=false` e imposibilidad de saltar `SEU`), Vitest + `axe` + `e2e/contenedor.sh` en la nube.
@@ -1172,7 +1212,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 - **Archivos principales:**
   - `alembic/versions/0036_ordenes_trabajo.py` *(nuevo)*;
   - `src/api/services/ordenes_trabajo.py` *(nuevo)*, `src/api/routers/ordenes.py` *(nuevo)*, `src/api/schemas/ordenes.py` *(nuevo)*, `src/api/main.py`;
-  - `frontend/aquality-web/src/app/(platform)/borradores/page.tsx` *(nuevo)*, `normativa/page.tsx` *(nuevo)*, `ordenes/page.tsx` *(nuevo)*, `src/features/borradores/*` *(nuevo)*, `src/features/ordenes/*` *(nuevo)*, `src/components/layout/modulos.ts`;
+  - `frontend/aquality-web/src/app/(platform)/borradores/page.tsx` *(nuevo)*, `normativa/page.tsx` *(nuevo)*, `ordenes/page.tsx` *(nuevo)*, `src/features/borradores/*` *(nuevo)*, `src/features/ordenes/*` *(nuevo)*, `src/components/layout/modules.ts`;
   - `tests/test_e5_ordenes.py` *(nuevo)*, `tests/evaluacion_ia/datasets/borrador_a2.jsonl` *(nuevo)*, `docs/verificaciones/<fecha>-e5-borradores/INFORME.md` *(nuevo)*.
 - **Migraciones:** `0036_ordenes_trabajo` (cabeza completa del esquema V2).
 - **Pruebas:** `tests/test_e5_ordenes.py` (RLS A/B, flujo completo alerta → orden → `"Reportada como completada"` sin tocar SCADA), Vitest + `axe` + `e2e/contenedor.sh` sobre `/borradores`, `/normativa` y `/ordenes`, corrida de `EVA` modo `(a)`/`(b)` en la nube y `downgrade 0014` → `upgrade head`.

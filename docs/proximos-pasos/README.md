@@ -10,6 +10,6 @@
 
 Pega este mensaje (cambia la fase si quieres adelantar una autorizada explícitamente):
 
-> Lee `docs/proximos-pasos/PLAN_MAESTRO.md` (`§0`–`§3`) y `docs/proximos-pasos/plan.yaml`. Toma la primera fase en estado `pendiente` cuyas dependencias (`Depende de`) estén en `hecha` y sin una decisión `R-DEC` bloqueante abierta (o la fase **`<ID>`** si la indico), siguiendo la regla de parada obligatoria de `§0`. Lee únicamente los `R-…` y `G-…` citados en su subsección de `§4`. Al terminar, actualiza `PLAN_MAESTRO.md` y `plan.yaml`, haz commits limpios en la rama `fase/<id>-<tema>` desde `main`, abre un PR en borrador y resúmeme qué hiciste, qué ejecutaste en la nube y qué verificación o decisión pendiente requiere mi PC o aprobación.
+> Lee `docs/proximos-pasos/PLAN_MAESTRO.md` (`§0`–`§3`) y `docs/proximos-pasos/plan.yaml`. Toma la primera fase en estado `pendiente` cuyas dependencias (`Depende de`) estén en `hecha` y sin una decisión `R-DEC` bloqueante abierta (o la fase **`<ID>`** si la indico), siguiendo la regla de parada obligatoria de `§0`. Lee únicamente los `R-…` y `G-…` citados en su subsección de `§4`. Al terminar, actualiza `PLAN_MAESTRO.md` y `plan.yaml`, haz commits limpios en la rama `HorizonF<n>` creada desde `Horizon`, abre un PR en borrador y resúmeme qué hiciste, qué ejecutaste en la nube y qué verificación o decisión pendiente requiere mi PC o aprobación.
 
 Una fase por chat y un PR revisable por fase. Si una fase alcanza el límite del chat, deja el bloque consistente cerrado y anota el estado exacto antes de entregar.

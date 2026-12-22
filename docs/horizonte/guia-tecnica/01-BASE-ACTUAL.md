@@ -624,7 +624,7 @@ export default function FirmaPage() {
 }
 ```
 
-**4. Menú** en [AQUALITY] frontend/aquality-web/src/components/layout/modulos.ts: `GRUPOS` (:28) para los módulos operativos, y `gruposPorRol` (:73-80) para los que dependen del rol. Ejemplo: `if (rol === "admin" || rol === "ingeniero") administracion.push({ path: "/firma", name: "Firma", icono: PenLine });`. La autorización real la decide siempre el backend.
+**4. Menú** en [AQUALITY] frontend/aquality-web/src/components/layout/modules.ts: `GROUPS` (:34) para los módulos operativos, y `groupsForRole` (:77) para los que dependen del rol. La autorización real la decide siempre el backend.
 
 **5. Pruebas:** Vitest junto al código (`src/**/*.test.{ts,tsx}`) y E2E en `e2e/` con axe (G-BAS-11).
 

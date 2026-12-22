@@ -10,7 +10,7 @@
 <p align="center">
   <img alt="E2E" src="https://img.shields.io/badge/E2E-Playwright%20×2%20corridas-2ea44f">
   <img alt="Accesibilidad" src="https://img.shields.io/badge/axe-WCAG%202.2%20AA%20sin%20violaciones-2ea44f">
-  <img alt="Pruebas" src="https://img.shields.io/badge/pytest-1.215%20pruebas-2ea44f">
+  <img alt="Pruebas" src="https://img.shields.io/badge/pytest-1.260%20pruebas-2ea44f">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.14-1E6FC4">
   <img alt="Next.js" src="https://img.shields.io/badge/Next.js-16-111111">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-18%20%2B%20PostGIS%203.6-1E6FC4">
@@ -292,7 +292,7 @@ flowchart TB
 - **Frontend:** Next.js 16 + React 19, TanStack Query, Zustand, MapLibre GL y ECharts.
 - **Despliegue:** un único `docker-compose.prod.yml` para servidores propios y nube; el proveedor de almacenamiento se selecciona por configuración.
 
-Diagramas C4 completos en [`docs/arquitectura/`](docs/arquitectura/README.md) y **17 decisiones de arquitectura (ADR)** en [`docs/adr/`](docs/adr/README.md).
+Diagramas C4 completos en [`docs/arquitectura/`](docs/arquitectura/README.md) y **18 decisiones de arquitectura (ADR)** en [`docs/adr/`](docs/adr/README.md).
 
 ---
 
@@ -428,11 +428,12 @@ LICENSE         licencia de software propietario
 
 ## 11. Cómo contribuir internamente
 
-1. Trabaje en una rama propia desde `origin/main` y haga entrar los cambios a `main` solo por PR con el CI en verde, fusionado por el titular. Nunca se hace push directo a `main`.
+1. Trabaje en una rama `HorizonF<n>` desde `Horizon`; entra a `Horizon` por PR y `Horizon` pasa a `main` por PR con el CI en verde, fusionado por el titular. Nunca se hace push directo a `main`.
 2. Cumpla el estándar de arquitectura: routers delgados → servicios, tipado estricto, `ruff`, sin `print()` ni `except` vacíos, errores RFC 9457, textos en español de Colombia y pruebas automatizadas por cada cambio.
 3. Commits en español (`tipo(ámbito): resumen`), sin identificadores de modelos de IA.
 4. Toda migración del esquema es una revisión de Alembic con `downgrade()` real y su prueba. `red_activa.inp` solo cambia por una aprobación humana registrada.
-5. Antes de cerrar: `pytest`, `ruff`, `mypy`, build y Vitest de frontend, E2E y verificación del hash de `red_activa.inp`; si el cambio toca despliegue, también el humo de producción.
+5. Instale los ganchos una vez (`pre-commit install`). `scripts/guardrails.py` detiene errores que ya ocurrieron: red supuesta, dato inventado, nombres nuevos en español.
+6. Antes de cerrar: `pytest`, `ruff`, `mypy`, build y Vitest de frontend, E2E y verificación del hash de `red_activa.inp`; si el cambio toca despliegue, también el humo de producción.
 
 ---
 
