@@ -11,6 +11,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    setupFiles: ["./vitest.setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     restoreMocks: true,
     coverage: { provider: "v8", include: ["src/hooks/**", "src/lib/**"], reporter: ["text-summary"] },
