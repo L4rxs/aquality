@@ -10,11 +10,13 @@ repos:
     rev: v6.0.0
     hooks:
       - id: end-of-file-fixer
-        exclude: \.(svg|png|jpg|webp|ico|pdf|inp)$
+        # evidencia/: salidas de comandos guardadas tal cual, no se reformatean
+        exclude: (\.(svg|png|jpg|webp|ico|pdf|inp)$|^docs/horizonte/guia-tecnica/evidencia/.*\.out\.txt$)
       - id: mixed-line-ending
         # Los archivos del frontend con CRLF lo conservan (plan §1.3): solo se
         # rechaza un archivo que mezcle LF y CRLF.
         args: [--fix=no]
+        exclude: ^docs/horizonte/guia-tecnica/evidencia/.*\.out\.txt$
       - id: check-yaml
         # --unsafe: solo sintaxis (los compose usan etiquetas como !reset)
         args: [--allow-multiple-documents, --unsafe]
