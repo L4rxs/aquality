@@ -3,7 +3,7 @@
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import React, { useEffect } from "react";
-import { useRedActivaId } from "@/hooks/useNodosRed";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useBalanceHidrico } from "@/hooks/useBalanceHidrico";
 import { useCodigoRed } from "@/hooks/useRedes";
@@ -13,7 +13,7 @@ import { toast } from "sonner";
 // Componente lógico de integración de capas MapLibre para Sectores (R6, R13, R23)
 export default function BalanceMapOverlay() {
   const { mapInstance } = useMapInstanceStore();
-  const activeRedId = useRedActivaId();
+  const activeRedId = useActiveNetworkId();
   const redCodigo = useCodigoRed(activeRedId);
   const { data: balance } = useBalanceHidrico(redCodigo);
 

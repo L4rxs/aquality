@@ -753,7 +753,13 @@ class TestWorkerCaidoAMitadDeAuditoria:
         os.kill(int(inicio.read_text()), signal.SIGKILL)  # muere el proceso que audita
         (cola_aislada.carpeta / "liberar").touch()
 
-        _esperar(lambda: _estado_run(db, aud.run_id)[0] == "completado", 180, "el reintento")
+        # El run se completa dentro de la tarea; la fila de tareas_async, al salir de ella
+        # (TareaRastreada → marcar_completada): se esperan las dos, no solo el run.
+        _esperar(
+            lambda: _estado_run(db, aud.run_id)[0] == "completado" and _fila(db, aud.tid)["estado"] == "COMPLETED",
+            180,
+            "el reintento",
+        )
         assert (cola_aislada.carpeta / "inicio_2").exists()
         fila = _fila(db, aud.tid)
         assert fila["estado"] == "COMPLETED" and fila["intentos"] == 2
@@ -795,6 +801,12 @@ class TestWorkerCaidoAMitadDeAuditoria:
         cola_aislada.workers.append(
             _Worker(cola_aislada.nombre, cola_aislada.carpeta, {"CELERY_VISIBILITY_TIMEOUT_S": "3"})
         )
-        _esperar(lambda: _estado_run(db, aud.run_id)[0] == "completado", 180, "la reentrega")
+        # El run se completa dentro de la tarea; la fila de tareas_async, al salir de ella
+        # (TareaRastreada → marcar_completada): se esperan las dos, no solo el run.
+        _esperar(
+            lambda: _estado_run(db, aud.run_id)[0] == "completado" and _fila(db, aud.tid)["estado"] == "COMPLETED",
+            180,
+            "la reentrega",
+        )
         fila = _fila(db, aud.tid)
         assert fila["estado"] == "COMPLETED" and fila["intentos"] == 2

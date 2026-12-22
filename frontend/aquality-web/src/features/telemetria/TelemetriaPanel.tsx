@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import { useRedActivaId } from "@/hooks/useNodosRed";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import React, { useMemo } from "react";
 import ModulePanel, { ModulePanelMessage, ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 import IconoHidraulico from "@/components/mapa/IconoHidraulico";
@@ -113,7 +113,7 @@ function TarjetaSensor({ sensor, horas, onIr }: { sensor: Sensor; horas: string[
  * sensores, el módulo lo dice y no dibuja series.
  */
 export default function TelemetriaPanel() {
-  const activeRedId = useRedActivaId();
+  const activeRedId = useActiveNetworkId();
   const setMapFocusTarget = useUIStore((s) => s.setMapFocusTarget);
   const { data: redes } = useRedes();
   const nombreRed = redes?.find((r) => r.id === activeRedId)?.nombre ?? "";

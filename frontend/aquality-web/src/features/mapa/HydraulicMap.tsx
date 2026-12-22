@@ -10,6 +10,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useUIStore } from "@/store/uiStore";
 import { useMapStore } from "@/store/mapStore";
+import { markFramed, shouldFlyToNetwork } from "@/lib/maplibre/networkCamera";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useAnomalias } from "@/hooks/useAnomalias";
 import { useAnomaliesLayer } from "./hooks/useAnomaliesLayer";
@@ -102,10 +103,10 @@ export default function HydraulicMap() {
   const [layersLoaded, setLayersLoaded] = React.useState(false);
 
   // Consultar anomalías hidráulicas activas
-  const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
+  const { data: anomalias } = useAnomalias(selectedNetworkId);
 
   // Hook especializado para la capa dinámica de anomalías interactiva (SRP)
-  const { umbrales } = useUmbralesPresion(selectedNetworkId ?? 1);
+  const { umbrales } = useUmbralesPresion(selectedNetworkId);
   const { data: estadoPresion } = useEstadoPresion(selectedNetworkId);
   useAnomaliesLayer(mapInstance, anomalias, umbrales, estadoPresion);
   // F24a: flujo animado de la última simulación (con movimiento reducido, flechas fijas)
@@ -423,7 +424,8 @@ export default function HydraulicMap() {
       ]);
 
       // Mover la cámara dinámicamente según la configuración de la red actual (Multi-tenancy)
-      if (activeNetworkConfig) {
+      // (solo una vez por red y sin deshacer un encuadre: ver networkCamera)
+      if (shouldFlyToNetwork(mapInstance, selectedNetworkId, activeNetworkConfig !== null) && activeNetworkConfig) {
         mapInstance.flyTo({ center: activeNetworkConfig.center, zoom: activeNetworkConfig.zoom, duration: 1500 });
       }
 
@@ -436,6 +438,7 @@ export default function HydraulicMap() {
   // Va despues del efecto de red para que este vuelo sea el que prevalece.
   useEffect(() => {
     if (!mapInstance || !layersLoaded || !mapFocusTarget) return;
+    markFramed(mapInstance);
     mapInstance.flyTo({ center: mapFocusTarget.center, zoom: mapFocusTarget.zoom, duration: 1500 });
     setMapFocusTarget(null);
   }, [mapFocusTarget, mapInstance, layersLoaded, setMapFocusTarget]);

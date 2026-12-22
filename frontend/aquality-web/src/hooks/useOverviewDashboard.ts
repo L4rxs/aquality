@@ -121,6 +121,7 @@ const defaultMockData: OverviewData = {
 export function useOverviewDashboard(redId: number | null) {
   return useQuery<OverviewData>({
     queryKey: ["overview-dashboard", redId],
+    enabled: DEMO_MODE || redId != null,
     queryFn: async () => {
       // Modo demo: datos simulados, sin llamar al backend
       if (DEMO_MODE) return getDemoOverview(redId);
@@ -129,7 +130,7 @@ export function useOverviewDashboard(redId: number | null) {
       // "No se pudo cargar el estado de la red" (antes devolvía ceros como si
       // la red estuviera vacía, ocultando la caída del backend).
       const { data } = await apiClient.get<OverviewData>("/overview/dashboard", {
-        params: { red_id: redId || 1 }
+        params: { red_id: redId }
       });
 
       // Compatibilidad de esquema: campos ausentes quedan en su estado vacío

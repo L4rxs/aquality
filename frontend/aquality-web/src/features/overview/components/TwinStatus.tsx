@@ -44,7 +44,7 @@ export function TwinStatus({ data }: { data: OverviewData }) {
   const origenLecturas = ia.telemetria_solo_prueba ? " (solo datos de prueba)" : ia.telemetria_con_prueba ? " (incluye datos de prueba)" : "";
   const faltanHoras =
     sensores > 0 && ia.horas_requeridas_deteccion != null
-      ? `${fmtInt(sensores)} ${sensores === 1 ? "sensor" : "sensores"} con lecturas${origenLecturas}, pero la detección necesita ${fmtInt(ia.horas_requeridas_deteccion)} h de presión en 7 días (hay ${fmtInt(ia.horas_presion ?? 0)} h)`
+      ? `${fmtInt(sensores)} ${sensores === 1 ? "sensor" : "sensores"} con lecturas${origenLecturas}, pero la detección necesita ${fmtInt(ia.horas_requeridas_deteccion)} h de presión en 7 días (hay ${fmtInt(ia.horas_presion)} h)`
       : null;
 
   return (

@@ -63,8 +63,8 @@ export default function PropertiesPanel() {
   const mapInstance = useMapInstanceStore((s) => s.mapInstance);
   const acks = useAlarmAckStore((s) => s.acks);
   const acknowledge = useAlarmAckStore((s) => s.acknowledge);
-  const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
-  const { umbrales } = useUmbralesPresion(selectedNetworkId ?? 1);
+  const { data: anomalias } = useAnomalias(selectedNetworkId);
+  const { umbrales } = useUmbralesPresion(selectedNetworkId);
   const router = useRouter();
   const pathname = usePathname();
 

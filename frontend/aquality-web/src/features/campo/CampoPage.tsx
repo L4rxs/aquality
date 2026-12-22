@@ -7,8 +7,9 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Crosshair, FileUp, Gauge } from "lucide-react";
 import AqualityLogo from "@/components/brand/AqualityLogo";
 import { useRedes } from "@/hooks/useRedes";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { useMapStore } from "@/store/mapStore";
-import { useRedActivaId, useNodosRed, type NodoRed } from "@/hooks/useNodosRed";
+import { useNodosRed, type NodoRed } from "@/hooks/useNodosRed";
 import {
   useMedicionesCampo,
   useMetricasCampo,
@@ -72,7 +73,7 @@ function ahoraLocal(): string {
 
 /** Δ medido − simulado con su semáforo (umbrales de auditoria_reglas, F6). */
 function Delta({ delta }: { delta: number | null }) {
-  const { validacion } = useUmbralesValidacion(useRedActivaId());
+  const { validacion } = useUmbralesValidacion(useActiveNetworkId());
   if (delta == null) return <span className="text-fg-subtle">—</span>;
   const txt = `${delta > 0 ? "+" : ""}${fmtNum(delta, 2)} mca`;
   const semaforo = semaforoDelta(Math.abs(delta), validacion);
@@ -229,7 +230,7 @@ function PlanDeVisita({
           {punto && (
             <p className="text-[13px] text-fg-muted">
               {punto.presion_esperada_mca != null
-                ? `Presión esperada ${fmtNum(punto.presion_esperada_mca, 1)} mca (banda ${fmtNum(punto.banda_min_mca ?? 0, 1)}–${fmtNum(punto.banda_max_mca ?? 0, 1)}), simulada; no es una medición.`
+                ? `Presión esperada ${fmtNum(punto.presion_esperada_mca, 1)} mca (banda ${fmtNum(punto.banda_min_mca, 1)}–${fmtNum(punto.banda_max_mca, 1)}), simulada; no es una medición.`
                 : "Sin simulación para esa hora."}
               {punto.acceso ? ` Acceso: ${punto.acceso}.` : ""} Instrumento: {punto.instrumento}.
             </p>
@@ -321,7 +322,7 @@ export default function CampoPage() {
     if (r && r !== seleccionada) setNetworkId(r);
   }, [params, seleccionada, setNetworkId]);
 
-  const redId = seleccionada ?? 1;
+  const redId = useActiveNetworkId();
   const red = redes?.find((r) => r.id === redId);
   const { data: nodos = [], isLoading: cargandoNodos } = useNodosRed(redId);
   const metricas = useMetricasCampo(redId);
@@ -375,6 +376,7 @@ export default function CampoPage() {
   const enviar = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorForm(null);
+    if (redId === null) return setErrorForm("Elija la red en la que tomó la lectura.");
     if (!nodoId && !gps) return setErrorForm("Elija el nodo o use su ubicación GPS.");
     if (!instrumento.trim()) return setErrorForm("Indique el código del instrumento.");
     guardarStorage(CLAVE_INSTRUMENTO, instrumento.trim());
@@ -442,13 +444,15 @@ export default function CampoPage() {
             ))}
           </div>
 
-          <PlanDeVisita
-            redId={redId}
-            planId={planId}
-            onPlan={(id) => setPlan({ red: redId, id })}
-            nodoId={nodoId}
-            onNodo={(id) => { setNodoId(id); setGps(null); }}
-          />
+          {redId !== null && (
+            <PlanDeVisita
+              redId={redId}
+              planId={planId}
+              onPlan={(id) => setPlan({ red: redId, id })}
+              nodoId={nodoId}
+              onNodo={(id) => { setNodoId(id); setGps(null); }}
+            />
+          )}
 
           <SelectorNodo
             key={nodoId}
@@ -555,8 +559,8 @@ export default function CampoPage() {
               </p>
             ) : (
               <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div><dt className="text-[13px] text-fg-muted">MAE</dt><dd className="metric-value text-[26px] font-bold">{fmtNum(m.mae_mca ?? 0, 2)}<span className="ml-1 text-[15px] font-normal">mca</span></dd></div>
-                <div><dt className="text-[13px] text-fg-muted">RMSE</dt><dd className="metric-value text-[26px] font-bold">{fmtNum(m.rmse_mca ?? 0, 2)}<span className="ml-1 text-[15px] font-normal">mca</span></dd></div>
+                <div><dt className="text-[13px] text-fg-muted">MAE</dt><dd className="metric-value text-[26px] font-bold">{fmtNum(m.mae_mca, 2)}<span className="ml-1 text-[15px] font-normal">mca</span></dd></div>
+                <div><dt className="text-[13px] text-fg-muted">RMSE</dt><dd className="metric-value text-[26px] font-bold">{fmtNum(m.rmse_mca, 2)}<span className="ml-1 text-[15px] font-normal">mca</span></dd></div>
                 <div><dt className="text-[13px] text-fg-muted">Sesgo</dt><dd className="metric-value text-[19px] font-bold"><Delta delta={m.sesgo_mca} /></dd></div>
                 <div>
                   <dt className="text-[13px] text-fg-muted" title={m.umbrales_validacion.advertencia.regla ?? undefined}>

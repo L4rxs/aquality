@@ -11,9 +11,9 @@ type Props = {
   /** Extremos de la escala. */
   min: number;
   max: number;
-  /** Banda normal dentro de la escala. */
-  bandFrom: number;
-  bandTo: number;
+  /** Banda normal dentro de la escala; `null` si la red no tiene ese límite configurado. */
+  bandFrom: number | null;
+  bandTo: number | null;
   /** Rango observado en la red (se dibuja como corchete), opcional. */
   observed?: { from: number; to: number };
   /** Severidad que toma el indicador si el valor sale de la banda normal. */
@@ -33,7 +33,7 @@ const clampPct = (v: number, min: number, max: number) =>
 export default function RangeIndicator({
   label, display, unit, value, min, max, bandFrom, bandTo, observed, outOfBand = "alarm", outLabel, caption,
 }: Props) {
-  const isOut = value != null && (value < bandFrom || value > bandTo);
+  const isOut = value != null && ((bandFrom != null && value < bandFrom) || (bandTo != null && value > bandTo));
   const tone = isOut ? (outOfBand === "alarm" ? "text-status-alarm" : "text-status-warning") : "text-fg";
   const pointer = isOut ? (outOfBand === "alarm" ? "bg-status-alarm" : "bg-status-warning") : "bg-fg";
   const mark = outOfBand === "alarm" ? "■" : "▲";
@@ -58,13 +58,15 @@ export default function RangeIndicator({
         role="img"
         aria-label={`${label}: ${display}${unit ? ` ${unit}` : ""}. ${caption}${isOut ? ". Fuera de la banda normal" : ""}`}
       >
-        <div
-          className="absolute inset-y-0 bg-line-strong"
-          style={{
-            left: `${clampPct(bandFrom, min, max)}%`,
-            width: `${clampPct(bandTo, min, max) - clampPct(bandFrom, min, max)}%`,
-          }}
-        />
+        {(bandFrom != null || bandTo != null) && (
+          <div
+            className="absolute inset-y-0 bg-line-strong"
+            style={{
+              left: `${clampPct(bandFrom ?? min, min, max)}%`,
+              width: `${clampPct(bandTo ?? max, min, max) - clampPct(bandFrom ?? min, min, max)}%`,
+            }}
+          />
+        )}
         {observed && (
           <div
             className="absolute top-[3px] h-2 border border-fg-muted"

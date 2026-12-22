@@ -5,7 +5,7 @@ import React from "react";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { useMapStore } from "@/store/mapStore";
-import { useRedActivaId } from "@/hooks/useNodosRed";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { useResumenConfianza, type ConteoNiveles } from "@/hooks/useCampo";
 import { describeApiError } from "@/lib/api/errors";
 import { CONFIANZA_ESTILO } from "@/lib/maplibre/styles";
@@ -46,7 +46,7 @@ export default function ConfianzaLegend() {
   const toggleLayer = useMapStore((s) => s.toggleLayer);
   const niveles = useMapStore((s) => s.confianzaNiveles);
   const toggleNivel = useMapStore((s) => s.toggleConfianzaNivel);
-  const redId = useRedActivaId();
+  const redId = useActiveNetworkId();
   const { data, isLoading, error } = useResumenConfianza(redId);
   const { validacion } = useUmbralesValidacion(redId);
   const pathname = usePathname();

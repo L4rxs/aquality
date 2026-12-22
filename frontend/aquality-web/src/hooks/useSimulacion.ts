@@ -110,10 +110,10 @@ function mapEscenario(data: any): Escenario {
     })),
     resumen: r
       ? {
-          total_nodos: r.total_nodos ?? 0,
-          nodos_mejoran: r.nodos_mejoran_verde ?? 0,
-          nodos_empeoran_leve: r.nodos_leve_amarillo ?? 0,
-          nodos_empeoran_critico: r.nodos_criticos_rojo ?? 0,
+          total_nodos: r.total_nodos,
+          nodos_mejoran: r.nodos_mejoran_verde,
+          nodos_empeoran_leve: r.nodos_leve_amarillo,
+          nodos_empeoran_critico: r.nodos_criticos_rojo,
           delta_min_mca: r.delta_min_mca ?? null,
           delta_max_mca: r.delta_max_mca ?? null,
           presion_promedio_delta: r.delta_promedio_mca ?? null,

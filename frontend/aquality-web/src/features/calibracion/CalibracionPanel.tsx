@@ -285,7 +285,7 @@ function Comparacion({ id, redId, puedeAprobar }: { id: number; redId: number; p
         <dd className="metric-value text-right">{fmtInt(d.factores.aplicados)}</dd>
         <dt className="text-fg-muted">Factor aplicado (mín.–máx.)</dt>
         <dd className="metric-value text-right">
-          {d.factores.minimo == null ? "Sin datos" : `${fmtNum(d.factores.minimo, 2)}–${fmtNum(d.factores.maximo ?? 0, 2)}`}
+          {d.factores.minimo == null ? "Sin datos" : `${fmtNum(d.factores.minimo, 2)}–${fmtNum(d.factores.maximo, 2)}`}
         </dd>
         <dt className="text-fg-muted">
           Limitados al rango {fmtNum(d.factores.rango[0], 1)}–{fmtNum(d.factores.rango[1], 1)}

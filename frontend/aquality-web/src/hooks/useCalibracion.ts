@@ -50,8 +50,8 @@ export type CalibracionResumen = {
 export type NodoAjustado = {
   nodo_id: string;
   tipo: string | null;
-  demanda_antes_lps: number;
-  demanda_despues_lps: number;
+  demanda_antes_lps: number | null;
+  demanda_despues_lps: number | null;
   factor_aplicado: number | null;
   factor_calculado: number | null;
   /** null en calibraciones anteriores a F6 (no se sabe; no se supone) */

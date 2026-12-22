@@ -1,16 +1,21 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 // Formato de cifras y tiempos para la interfaz (español de Colombia).
 
-/** Número con coma decimal y los decimales indicados: 6.4 -> "6,4". */
-export function fmtNum(value: number, digits = 1): string {
+/** Lo que se muestra cuando no hay valor: nunca un 0 supuesto. */
+export const SIN_DATOS = "Sin datos";
+
+/** Número con coma decimal y los decimales indicados: 6.4 -> "6,4". Sin valor, "Sin datos". */
+export function fmtNum(value: number | null | undefined, digits = 1): string {
+  if (value == null) return SIN_DATOS;
   return value.toLocaleString("es-CO", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
 }
 
-/** Entero con separador de miles: 1920 -> "1.920". */
-export function fmtInt(value: number): string {
+/** Entero con separador de miles: 1920 -> "1.920". Sin valor, "Sin datos". */
+export function fmtInt(value: number | null | undefined): string {
+  if (value == null) return SIN_DATOS;
   return Math.round(value).toLocaleString("es-CO");
 }
 

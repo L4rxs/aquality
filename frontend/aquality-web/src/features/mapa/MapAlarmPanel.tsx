@@ -62,7 +62,7 @@ export default function MapAlarmPanel() {
   const simulationDate = useScenarioStore((s) => s.simulationDate);
   const simulationHour = useScenarioStore((s) => s.simulationHour);
   const acks = useAlarmAckStore((s) => s.acks);
-  const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
+  const { data: anomalias } = useAnomalias(selectedNetworkId);
   // Solo para el nombre de la regla en la ayuda; los valores vienen del estado
   const { data: reglas } = useUmbralesPresion(selectedNetworkId);
   const umbrales = estadoUmbrales(selectedNetworkId, reglas);

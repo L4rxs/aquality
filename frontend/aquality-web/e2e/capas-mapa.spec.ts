@@ -314,6 +314,21 @@ test.describe("18. capas del mapa: orden determinista y sin peticiones fallidas"
         expect(v.fallidas, v.fallidas.join("\n")).toEqual([]);
       }
 
+      // Una lista de redes que llega tarde (o se refresca) no se lleva el mapa a otra parte
+      await page.route("**/api/v1/redes/", async (ruta) => {
+        await new Promise((r) => setTimeout(r, 4000));
+        await ruta.continue().catch(() => {});
+      });
+      const redesTarde = page.waitForResponse((r) => r.url().endsWith("/api/v1/redes/") && r.ok());
+      await page.reload();
+      await esperarMapa(page);
+      await page.selectOption("#plan-elegido", String(plan.id));
+      await expect.poll(() => dibujadas(page, "visitas-puntos-numero"), { timeout: 15_000 }).toBe(3);
+      await redesTarde;
+      await page.waitForTimeout(2500); // lo que duraría el vuelo a la red (1,5 s) y algo más
+      expect(await dibujadas(page, "visitas-puntos-numero")).toBe(3);
+      await page.unroute("**/api/v1/redes/");
+
       // Antes de crear un plan, las sugerencias ya están en el mapa (las elegidas numeradas)
       await page.getByRole("button", { name: "Nuevo plan" }).click();
       await expect(page.getByTestId("sugerencias").locator("li").first()).toBeVisible();

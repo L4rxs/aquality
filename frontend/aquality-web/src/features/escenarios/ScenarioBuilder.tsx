@@ -6,7 +6,7 @@ import ModulePanel from "@/components/layout/ModulePanel";
 import ModificationForm from "./ModificationForm";
 import { useSimulacion, useEscenarioStatus, Modificacion } from "@/hooks/useSimulacion";
 import { useScenarioStore } from "@/store/scenarioStore";
-import { useMapStore } from "@/store/mapStore";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { useRedes } from "@/hooks/useRedes";
 import { describeApiError } from "@/lib/api/errors";
 import { Input } from "@/components/ui/input";
@@ -22,10 +22,10 @@ export default function ScenarioBuilder() {
   const [modificaciones, setModificaciones] = useState<Modificacion[]>([]);
   const prevEstadoRef = useRef<string | null>(null);
 
-  // Red activa real (mismo criterio que la TopBar: sin selección → red 1)
-  const selectedNetworkId = useMapStore((s) => s.selectedNetworkId);
+  // Red activa real
+  const activeNetworkId = useActiveNetworkId();
   const { data: redes } = useRedes();
-  const red = redes?.find((r) => r.id === (selectedNetworkId ?? 1)) ?? null;
+  const red = redes?.find((r) => r.id === activeNetworkId) ?? null;
 
   // Hooks de simulación y Store global
   const { crearEscenario, isCreando, simularEscenario, isSimulando } = useSimulacion();

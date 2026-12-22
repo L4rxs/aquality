@@ -2,7 +2,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { traerTodasLasPaginas } from "@/lib/api/paginar";
-import { useMapStore } from "@/store/mapStore";
 
 export type NivelConfianza = 0 | 1 | 2 | 3;
 
@@ -27,16 +26,11 @@ export type NodoRed = {
 
 const num = (v: unknown) => (typeof v === "number" ? v : null);
 
-/** Red activo, con el mismo criterio que la TopBar (sin selección → red 1). */
-export function useRedActivaId(): number {
-  const selected = useMapStore((s) => s.selectedNetworkId);
-  return selected ?? 1;
-}
-
 /** Nodos REALES de la red activa (GET /red/nodos), todas las páginas: sin tope de tamaño (F25). */
-export function useNodosRed(redId: number) {
+export function useNodosRed(redId: number | null) {
   return useQuery<NodoRed[]>({
     queryKey: ["nodos-red", redId],
+    enabled: redId != null,
     queryFn: async () => {
       const features = await traerTodasLasPaginas("/red/nodos", { red_id: redId });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -69,10 +63,10 @@ export function useNodosRed(redId: number) {
 export type PuntoSerie = { timestamp: string; presion_mca: number | null; demanda_lps: number | null };
 
 /** Serie horaria simulada REAL del nodo (GET /red/nodos/{id}/serie). */
-export function useSerieNodo(nodoId: string | null, redId: number, horas = 24) {
+export function useSerieNodo(nodoId: string | null, redId: number | null, horas = 24) {
   return useQuery<PuntoSerie[]>({
     queryKey: ["serie-nodo", redId, nodoId, horas],
-    enabled: !!nodoId,
+    enabled: !!nodoId && redId != null,
     queryFn: async () => {
       const { data } = await apiClient.get(`/red/nodos/${encodeURIComponent(nodoId!)}/serie`, {
         params: { red_id: redId, horas },

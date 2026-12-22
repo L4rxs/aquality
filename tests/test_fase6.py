@@ -114,8 +114,10 @@ def test_zero_regression_red_geojson(auth_headers):
 
 
 def test_zero_regression_calibracion_historial(auth_headers):
-    res = client.get("/api/v1/calibracion/historial", headers=auth_headers)
+    res = client.get("/api/v1/calibracion/historial?red_codigo=cerete", headers=auth_headers)
     assert res.status_code == 200
+    # Sin red no se supone ninguna (antes respondía la de Cereté)
+    assert client.get("/api/v1/calibracion/historial", headers=auth_headers).status_code == 422
 
 
 def test_zero_regression_kpis_ia(auth_headers):

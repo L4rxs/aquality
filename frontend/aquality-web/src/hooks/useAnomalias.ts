@@ -24,7 +24,7 @@ export type Anomalia = {
 };
 
 // Alertas de STUMPY (Matrix Profile) sobre telemetría real
-export function useAnomalias(redId: number = 1) {
+export function useAnomalias(redId: number | null) {
   return useQuery<Anomalia[]>({
     queryKey: ["anomalias", redId],
     queryFn: async () => {
@@ -53,6 +53,7 @@ export function useAnomalias(redId: number = 1) {
           lon: typeof a.lon === "number" ? a.lon : null,
         }));
     },
+    enabled: redId != null, // sin red no se supone ninguna
     refetchInterval: 60000, // Refrescar automáticamente cada minuto (Regla R12 / Polling inteligente)
     staleTime: 45000,
   });

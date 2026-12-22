@@ -3,7 +3,7 @@
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import React, { useEffect } from "react";
-import { useRedActivaId } from "@/hooks/useNodosRed";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
 import { useCalidadAgua } from "@/hooks/useCalidadAgua";
@@ -14,7 +14,7 @@ import { toast } from "sonner";
 // Componente lógico de integración de capas MapLibre para Calidad del Agua (R6, R13, R23)
 export default function CalidadMapOverlay() {
   const { mapInstance } = useMapInstanceStore();
-  const activeRedId = useRedActivaId();
+  const activeRedId = useActiveNetworkId();
   const { selectElement } = useMapStore();
   const redCodigo = useCodigoRed(activeRedId);
   const { data: calidad } = useCalidadAgua(redCodigo);

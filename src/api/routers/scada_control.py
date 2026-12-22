@@ -99,7 +99,7 @@ def operar_valvula(
 
 @router.get("/comandos", summary="Listar comandos SCADA de la red", response_model=None)
 def listar_comandos(
-    red_codigo: str = Query(default="cerete"),
+    red_codigo: str = Query(...),
     estado: str | None = Query(default=None),
     limite: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),

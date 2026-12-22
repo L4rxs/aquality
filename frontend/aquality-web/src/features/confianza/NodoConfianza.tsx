@@ -4,7 +4,8 @@
 import React from "react";
 import Link from "next/link";
 import { Gauge } from "lucide-react";
-import { useRedActivaId, useNodosRed } from "@/hooks/useNodosRed";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
+import { useNodosRed } from "@/hooks/useNodosRed";
 import { CONFIANZA_ESTILO, semaforoDelta } from "@/lib/maplibre/styles";
 import { useUmbralesValidacion } from "@/hooks/useUmbralesPresion";
 import { fmtDateTime, fmtNum } from "@/lib/format";
@@ -18,7 +19,7 @@ const QUE_SIGNIFICA: Record<number, string> = {
 
 /** Nivel de confianza del dato del nodo (N0–N3), banda y última validación. */
 export default function NodoConfianza({ nodoId }: { nodoId: string }) {
-  const redId = useRedActivaId();
+  const redId = useActiveNetworkId();
   const { data, isLoading, isError } = useNodosRed(redId);
   // F6: |medido − simulado| que se marca ▲/■ sale de auditoria_reglas
   const { validacion } = useUmbralesValidacion(redId);

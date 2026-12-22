@@ -5,7 +5,7 @@ import React, { useState } from "react";
 import ModulePanel from "@/components/layout/ModulePanel";
 import { useAnomalias, Anomalia } from "@/hooks/useAnomalias";
 import { useEstadoIA, SIN_SENSORES_DETECCION } from "@/hooks/useEstadoIA";
-import { useRedActivaId } from "@/hooks/useNodosRed";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { MAP_COLORS } from "@/lib/maplibre/styles";
 import { fmtNum } from "@/lib/format";
 import AnomalyTable from "./AnomalyTable";
@@ -19,7 +19,7 @@ import { OcupadoEnLinea } from "@/components/estado/Ocupado";
 // Dashboard STUMPY (Anomalías). F5: solo sobre telemetría real; sin sensores
 // suficientes se dice "Sin datos de sensores" y no se muestra ninguna alerta.
 export default function AnomalyDashboard() {
-  const redId = useRedActivaId();
+  const redId = useActiveNetworkId();
   const estado = useEstadoIA(redId);
   const sinSensores = !!estado.data && !estado.data.deteccion.disponible;
   const { data: anomaliasApi = [], isLoading: cargandoAlertas, isError: errorAlertas, refetch } = useAnomalias(redId);

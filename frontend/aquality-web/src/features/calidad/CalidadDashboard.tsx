@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 "use client";
 
-import { useRedActivaId } from "@/hooks/useNodosRed";
+import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import React, { useMemo, useState } from "react";
 import ModulePanel, { ModulePanelMessage, ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 import RangeIndicator from "@/components/scada/RangeIndicator";
@@ -28,7 +28,7 @@ const PRIORIDAD: Record<string, number> = { cloro_bajo: 0, cloro_alto: 1, edad_a
  * Son resultados del modelo, no muestras de laboratorio, y así se rotula.
  */
 export default function CalidadDashboard() {
-  const activeRedId = useRedActivaId();
+  const activeRedId = useActiveNetworkId();
   const setMapFocusTarget = useUIStore((s) => s.setMapFocusTarget);
   const redCodigo = useCodigoRed(activeRedId);
   const { data: redes } = useRedes();
@@ -65,9 +65,8 @@ export default function CalidadDashboard() {
   }
 
   const { banda, resumen } = data;
-  const cloroMin = banda.cloro_min ?? 0.2;
-  const cloroMax = banda.cloro_max ?? 2.0;
-  const edadMax = banda.edad_max_h ?? 72;
+  // Sin límites configurados no se dibuja banda: no se supone un valor normativo
+  const { cloro_min: cloroMin, cloro_max: cloroMax, edad_max_h: edadMax } = banda;
   const cloros = data.datos.map((d) => d.cloro_mg);
   const edades = data.datos.map((d) => d.edad_h);
   const peorCloro = Math.min(...cloros);
@@ -90,13 +89,17 @@ export default function CalidadDashboard() {
               unit="mg/L"
               value={peorCloro}
               min={0}
-              max={Math.ceil(Math.max(cloroMax + 0.5, Math.max(...cloros)))}
+              max={Math.ceil(Math.max(cloroMax != null ? cloroMax + 0.5 : 1, Math.max(...cloros)))}
               bandFrom={cloroMin}
               bandTo={cloroMax}
               observed={{ from: peorCloro, to: Math.max(...cloros) }}
               outOfBand="alarm"
-              outLabel={peorCloro < cloroMin ? "bajo" : "alto"}
-              caption={`banda ${fmtNum(cloroMin)}–${fmtNum(cloroMax)} mg/L`}
+              outLabel={cloroMin != null && peorCloro < cloroMin ? "bajo" : "alto"}
+              caption={
+                cloroMin != null && cloroMax != null
+                  ? `banda ${fmtNum(cloroMin)}–${fmtNum(cloroMax)} mg/L`
+                  : "Sin límites configurados"
+              }
             />
           </section>
           <section aria-label="Edad máxima del agua" className="rounded-lg bg-surface-base px-4 pb-1">
@@ -106,12 +109,12 @@ export default function CalidadDashboard() {
               unit="h"
               value={peorEdad}
               min={0}
-              max={Math.ceil(Math.max(edadMax * 1.25, peorEdad))}
+              max={Math.ceil(Math.max(edadMax != null ? edadMax * 1.25 : 1, peorEdad))}
               bandFrom={0}
               bandTo={edadMax}
               outOfBand="warning"
               outLabel="estancada"
-              caption={`normal hasta ${fmtInt(edadMax)} h`}
+              caption={edadMax != null ? `normal hasta ${fmtInt(edadMax)} h` : "Sin límite configurado"}
             />
           </section>
           <section aria-label="Nudos fuera de banda" className="flex flex-col justify-center rounded-lg bg-surface-base px-4 py-3">
@@ -130,7 +133,7 @@ export default function CalidadDashboard() {
             <h3 className="mb-2 font-bold">Cloro residual por nudo</h3>
             <Histograma
               valores={cloros}
-              paso={cloroMax - cloroMin > 1 ? 0.1 : 0.05}
+              paso={cloroMin != null && cloroMax != null && cloroMax - cloroMin <= 1 ? 0.05 : 0.1}
               banda={{ min: cloroMin, max: cloroMax }}
               unidad="mg/L"
               decimales={2}

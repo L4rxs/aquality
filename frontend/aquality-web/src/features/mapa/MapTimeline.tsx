@@ -30,7 +30,7 @@ const HORAS = [0, 3, 6, 9, 12, 15, 18, 21, 24];
 export default function MapTimeline() {
   const { simulationDate, simulationHour, setSimulationDate, setSimulationHour } = useScenarioStore();
   const selectedNetworkId = useMapStore((s) => s.selectedNetworkId);
-  const { data: anomalias } = useAnomalias(selectedNetworkId || 1);
+  const { data: anomalias } = useAnomalias(selectedNetworkId);
   const [reproduciendo, setReproduciendo] = useState(false);
 
   // Reproducción: avanza la hora hasta el final del día y se detiene
