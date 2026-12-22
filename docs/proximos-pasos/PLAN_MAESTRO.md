@@ -155,7 +155,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 
 | ID | Nombre | Etapa | Depende de | Bloqueada por (`R-DEC` / compuertas) | Migraciones | Estado | PR |
 |---|---|---|---|---|---|---|---|
-| `S0` | Saneamiento previo de la auditoría: aislamiento, WebSocket, colas, datos fabricados y pruebas rotas | `E0` | `—` | `—` | Ninguna | `hecha` | `PR_S0` |
+| `S0` | Saneamiento previo de la auditoría: aislamiento, WebSocket, colas, datos fabricados y pruebas rotas | `E0` | `—` | `—` | Ninguna | `hecha` | `PR #21` |
 | `E0p` | Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales | `E0` | `S0` | `—` | Ninguna | `pendiente` | `—` |
 | `E6a` | Calidad continua (`F23`): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos `make ci-*` | `E6` | `E0p` | `—` | Ninguna | `pendiente` | `—` |
 | `E0i1` | ADR 0018 de código/esquema en inglés, glosario canónico `es → en`, actualización de `AGENTS.md` y adaptación de `guia-tecnica/` | `E0` | `E6a` | `—` | Ninguna | `pendiente` | `—` |
@@ -1360,7 +1360,7 @@ El historial detallado, las bitácoras de commit, los listados de defecto por de
 | `F24c` | Cierre de defectos `M2` (`D-M2-1` a `D-M2-12`), impacto incremental (`0019`, ADR 0017), alarma baja presión (`0020`) y CI | `92dd24c` |
 | `F24d` | Pulido de reverificación `M2b` (`D-M2b-1` a `D-M2b-7`) e integración consolidada **`M2`** | `f9e802d` (`PR #15`) |
 | `F29`–`F30` | Investigación OSS, mapa de producto, `AQUALITY_ROADMAP.md` (`R-…`) y `guia-tecnica/` (`G-…`) | `e9f8713` (`PR #16`) |
-| `S0` | Saneamiento de la auditoría del 14-dic-2026: aislamiento de bloqueos, WebSocket revalidado, "Sin datos" en vez de `0`, colas con seguimiento y 2 pruebas rotas en `main` | `PR_S0` |
+| `S0` | Saneamiento de la auditoría del 14-dic-2026: aislamiento de bloqueos, WebSocket revalidado, "Sin datos" en vez de `0`, colas con seguimiento y 2 pruebas rotas en `main` | `PR #21` |
 
 ### 7.2 Hallazgos y decisiones operativas `D-…` resueltas hasta `M2`
 - **`D-F11-1` a `D-F11-13` (F27b):** corregidos 13 defectos tras la verificación de F27 + F11 (gestión de usuarios `0014`, auditoría acoplada `0013`, aval explícito de reglas y descarga real desde almacén).

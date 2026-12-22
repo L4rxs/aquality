@@ -97,7 +97,7 @@ fases:
     confirmaciones_previas: []
     migraciones: []
     estado: "hecha"
-    pr: PR_S0
+    pr: 21
     r_ids: ["R-ETA-00", "R-EST-03", "R-AUT-04", "R-PRI-02", "R-PRI-05"]
     g_ids:
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-CI-09"
