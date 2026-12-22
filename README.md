@@ -8,10 +8,9 @@
 </p>
 
 <p align="center">
-  <img alt="CI" src="https://img.shields.io/badge/CI-8%20trabajos%20en%20verde-2ea44f">
   <img alt="E2E" src="https://img.shields.io/badge/E2E-Playwright%20×2%20corridas-2ea44f">
   <img alt="Accesibilidad" src="https://img.shields.io/badge/axe-WCAG%202.2%20AA%20sin%20violaciones-2ea44f">
-  <img alt="Pruebas" src="https://img.shields.io/badge/pytest-1.114%20pruebas-2ea44f">
+  <img alt="Pruebas" src="https://img.shields.io/badge/pytest-1.215%20pruebas-2ea44f">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.14-1E6FC4">
   <img alt="Next.js" src="https://img.shields.io/badge/Next.js-16-111111">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-18%20%2B%20PostGIS%203.6-1E6FC4">
@@ -45,7 +44,7 @@
 | **Confianza a la vista** | Cada nodo muestra su nivel N0–N3 (de «solo modelo» a «medido en campo») y su banda de incertidumbre Monte Carlo. Sin datos se dice «Sin datos», nunca un valor inventado. |
 | **Auditoría con la norma literal** | Diseños nuevos y ampliaciones se evalúan en cinco escenarios contra la Res. 0330 de 2017 y la 0799 de 2021, citando el artículo de cada hallazgo. |
 | **Firma profesional verificable** | El dictamen lo firma un ingeniero con matrícula COPNIA validada, con reautenticación, huella SHA-256, QR de verificación pública e inmutabilidad (solo se anula y reemplaza, con bitácora). |
-| **Cierres en segundos** | Encuentra las válvulas reales de aislamiento y simula el cierre sobre la red completa: unos 15 s en una red de 5.000 nodos, con la zona afectada dibujada en el mapa. |
+| **Cierres en segundos** | Encuentra las válvulas reales de aislamiento y simula el cierre sobre la red completa: en una red de 4.981 nodos, 7,9 s con la simulación base ya guardada y 20,8 s en frío ([medido en un PC de 8 GB](docs/verificaciones/2026-12-12-m2b/INFORME.md)), con la zona afectada dibujada en el mapa. |
 | **De la oficina al campo** | La oficina prepara la visita (puntos sugeridos por incertidumbre, presión esperada a la hora de la visita, hoja PDF con QR y enlace de solo lectura para el celular) y las lecturas vuelven a subir la confianza del modelo. |
 | **Listo para producción** | Docker Compose de producción, aislamiento multi-organización con PostgreSQL RLS, respaldos cifrados con `age` y restauración verificada, almacén de objetos con bloqueo de retención (SeaweedFS, AWS S3 o Azure Blob) y workers sin estado. |
 
@@ -459,4 +458,4 @@ Consulta los términos completos, limitaciones de responsabilidad y jurisdicció
 
 ## 13. Estado del proyecto
 
-**Hito M2 completado:** la plataforma está en estado funcional y verificada con la red de demostración de 4.981 nodos (actualización sobre instalación con datos, auditorías de proyectos acoplados, cierres, visitas de campo, aislamiento RLS, autenticación, E2E con axe WCAG 2.2 AA y CI en verde). Desde M2 todo el progreso entra a `main` mediante pull request revisado y fusionado por el titular.
+**Hito M2 completado:** la plataforma está en estado funcional y verificada con la red de demostración de 4.981 nodos (actualización sobre instalación con datos, auditorías de proyectos acoplados, cierres, visitas de campo, aislamiento RLS, autenticación, y E2E con axe WCAG 2.2 AA). Después de M2 se corrigieron los hallazgos de la [auditoría del 14-dic-2026](docs/auditorias/README.md) (fase S0). Todavía no hay un operador piloto: ninguna cifra de este documento proviene de una red en operación. El estado y el orden de lo que sigue están en el [plan maestro](docs/proximos-pasos/PLAN_MAESTRO.md). Desde M2 todo el progreso entra a `main` mediante pull request revisado y fusionado por el titular.

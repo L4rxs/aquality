@@ -5,6 +5,7 @@
 - **Hitos de referencia:** `M2` (PR `#15`, `f9e802d`), investigación arquitectónica `F29`–`F30` (PR `#16`, `e9f8713`) y Plan Maestro operativo post-M2 (PR `#20`: `E0p` → `E0i1`–`E0i4` → `E0a`–`E6c`)
 - **Modo de auditoría:** Inspección exhaustiva de solo lectura sobre código fuente, migraciones, infraestructura, configuración y suites de pruebas, respaldada por rastreo sistemático de referencias cruzadas.
 - **Veredicto ejecutivo:** **`GO CON CONDICIONES`**
+- **Seguimiento (2026-12-22):** condiciones de código cumplidas en la fase `S0`. Ver [§7](#7-cierre-y-correcciones-posteriores-2026-12-22). Las secciones 1 a 6 se conservan como se escribieron.
 
 ---
 
@@ -26,6 +27,7 @@
    - [Tabla resumen de hallazgos](#45-tabla-resumen-de-hallazgos)
 5. [Mapa de acoplamientos y riesgos para la transición al inglés (E0i1–E0i4)](#5-mapa-de-acoplamientos-y-riesgos-para-la-transición-al-inglés-e0i1e0i4)
 6. [Plan de acción propuesto (Saneamiento previo a E0p / E0i1)](#6-plan-de-acción-propuesto-saneamiento-previo-a-e0p--e0i1)
+7. [Cierre y correcciones posteriores (2026-12-22)](#7-cierre-y-correcciones-posteriores-2026-12-22)
 
 ---
 
@@ -679,3 +681,28 @@ flowchart LR
   ```
 
 Una vez fusionada la PR de saneamiento `S0` con el `CI Pipeline` en verde, el repositorio queda en condición **`GO` pleno** para ejecutar `E0p` y abordar sin deuda oculta la transición integral al inglés (`E0i1`–`E0i4`).
+
+---
+
+## 7. Cierre y correcciones posteriores (2026-12-22)
+
+La fase `S0` del [plan maestro](../proximos-pasos/PLAN_MAESTRO.md) reprodujo los hallazgos contra PostgreSQL 18, Valkey y *workers* reales, los corrigió y dejó una prueba por cada uno (`tests/test_s0_saneamiento.py` y Vitest). La fase asignada a cada punto abierto está en `§2.4` del plan.
+
+| Hallazgo | Estado | Nota |
+|---|---|---|
+| `P0-01` | **Abierto** | Depende del pago o límite de gasto de GitHub, no del código |
+| `P0-02`, `P1-01`, `P1-02`, `P1-03`, `P1-05` | Cerrado | |
+| `P1-04` | Cerrado en el panel y en la calidad inicial | El importador también asume diámetro, longitud y rugosidad ausentes: `E0p` |
+| `P1-06` | Parcial | Consulta corregida; el usuario de base de datos de Grafana cambia en `E0c` |
+| `P2-01`, `P2-02`, `P2-04`, `P2-06`, `P2-07`, `P3-03` | Cerrado | |
+| `P2-03`, `P3-01` | Parcial | Contraseña de Valkey y proxy de confianza: `E0b`, antes del piloto y no en `E6` |
+| `P3-02` | Parcial | Mensaje de la API corregido; el estado guardado y la interfaz cambian en `E0a` |
+| `P2-05` | Abierto | `E0i3` y `E0i4` |
+| `R-ING-01`–`08` | Abierto | Son riesgos del renombre: `E0i1`–`E0i4` |
+
+**Correcciones a este documento:**
+
+1. **`P0-01`:** no todas las corridas citadas fallaron completas. La `49015862569` (`f9e802d`, cierre de M2) tuvo 7 trabajos en verde; el que no arrancó fue `CI Summary`. El bloqueo total empezó después.
+2. **`R-ING-04`:** ninguna migración crea las seis vistas `mv_*`. No hay nada que renombrar en `E0i2`, y los tableros `bi/` de Grafana no muestran datos hasta `E0c`.
+3. **Pruebas (`§2`):** la auditoría no pudo correr `pytest`. Al correrlo aparecieron **2 pruebas rotas en `main`** desde `bc168d5` (`test_licencia_propietaria_en_espanol` y `test_c4_adr_producto_y_readme`), corregidas en `S0`.
+4. **Defectos que no detectó**, corregidos en `S0`: una orden de telecontrol ya decidida volvía a quedar por aprobar si su simulación terminaba después, y el borrado de un plan de visita podía interbloquearse con su simulación.

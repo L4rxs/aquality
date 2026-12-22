@@ -1,5 +1,5 @@
 version: 2
-actualizado: "2026-12-13"
+actualizado: "2026-12-22"
 estado_plan: "vigente_post_m2"
 fuente_plan: "docs/proximos-pasos/PLAN_MAESTRO.md"
 fuente_roadmap: "docs/horizonte/AQUALITY_ROADMAP.md"
@@ -15,7 +15,10 @@ hito_base:
     pr: 16
     commit: "e9f8713"
     fases_cubiertas: ["F29", "F30"]
-  rama_plan_actual: "docs/plan-maestro-v2"
+  auditoria_previa:
+    documento: "docs/auditorias/2026-12-14-auditoria-pre-plan-maestro.md"
+    veredicto: "GO CON CONDICIONES"
+    saneamiento: "S0"
 
 estrategia_ejecucion:
   entorno_pruebas_defecto: "nube"
@@ -25,6 +28,9 @@ estrategia_ejecucion:
     disparadores: ["ready_for_review", "push_main", "workflow_dispatch", "etiqueta:ci-completo"]
     pr_inicial: "borrador"
   siguiente_fase_ejecutable: "E0p"
+  operador_piloto: "sin_operador"
+  tope_sin_operador: "E3c"
+  regla_activacion: "E1a en adelante se desarrolla apagada (ANALITICA_HABILITADA=false); solo se activa en un piloto tras R-COMP-01 (E0d)"
 
 decisiones_estrategicas:
   R-DEC-01:
@@ -36,6 +42,7 @@ decisiones_estrategicas:
   R-DEC-02:
     descripcion: "Operador del piloto, red .inp/GIS real y convenio Ley 1581"
     estado: "abierta"
+    nota: "Sin operador al 2026-12-22, confirmado por el usuario; ver PLAN_MAESTRO.md §3.3"
     quien_decide: "usuario + operador"
     bloquea: ["E0d"]
   R-DEC-03:
@@ -77,14 +84,32 @@ decisiones_estrategicas:
   R-DEC-10:
     descripcion: "Destino de frontend/aquality-landing (corregir | retirar)"
     estado: "abierta"
+    recomendacion: "corregir"
     quien_decide: "usuario"
     bloquea: ["E0c"]
 
 fases:
+  - id: "S0"
+    nombre: "Saneamiento previo de la auditoría: aislamiento, WebSocket, colas, datos fabricados y pruebas rotas"
+    etapa: "E0"
+    depends_on: []
+    bloqueada_por: []
+    confirmaciones_previas: []
+    migraciones: []
+    estado: "hecha"
+    pr: PR_S0
+    r_ids: ["R-ETA-00", "R-EST-03", "R-AUT-04", "R-PRI-02", "R-PRI-05"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-CI-09"
+    hecho_cuando:
+      - "ruff check . && ruff format --check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ sin fallos"
+      - "cd frontend/aquality-web && npm run lint && npm run build && npm run test sin fallos"
+      - "SHA-256 intacto en epanet/modelos/*/red_activa.inp"
+
   - id: "E0p"
     nombre: "Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales"
     etapa: "E0"
-    depends_on: []
+    depends_on: ["S0"]
     bloqueada_por: []
     confirmaciones_previas: ["G-HAL-04#1", "G-HAL-04#2", "G-HAL-04#3", "G-HAL-04#4"]
     migraciones: []
@@ -104,12 +129,34 @@ fases:
       - "cd frontend/aquality-web && npm run lint && npm run build && npm run test pasa sin errores"
       - "frontend/aquality-web/e2e/contenedor.sh pasa la suite completa dos veces seguidas"
       - "scripts/humo_produccion.sh y scripts/prueba_restauracion.sh pasan en nube, con informe m2-nube y SHA-256 intacto de red_activa.inp"
+      - "El informe de importación declara los valores asumidos de diámetro, longitud y rugosidad, con prueba"
       - "El usuario confirma por escrito respuestas G-HAL-04 #1 a #4"
+
+  - id: "E6a"
+    nombre: "Calidad continua (F23): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos make ci-*"
+    etapa: "E6"
+    depends_on: ["E0p"]
+    bloqueada_por: []
+    confirmaciones_previas: []
+    nota_orden: "Se ejecuta justo después de E0p; conserva su ID"
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-06", "R-CON-10", "R-PRI-06"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-CI-01..10"
+      - "docs/horizonte/guia-tecnica/09-E6-DESPLIEGUE.md#G-E6-01..05"
+      - "docs/horizonte/guia-tecnica/02-VERSIONES.md#G-VER-19..20"
+    hecho_cuando:
+      - "actionlint .github/workflows/ci.yml pasa con acciones fijadas por SHA"
+      - "gitleaks dir . --redact --no-banner con regla identificador-modelo-ia devuelve 0 hallazgos"
+      - "make ci-rapido y make ci-completo ejecutan de punta a punta en nube"
+      - "El informe del PR compara los minutos de Actions por corrida antes y después"
 
   - id: "E0i1"
     nombre: "ADR 0018 de código/esquema en inglés, glosario canónico es → en, actualización de AGENTS.md y adaptación de guia-tecnica/"
     etapa: "E0"
-    depends_on: ["E0p"]
+    depends_on: ["E6a"]
     bloqueada_por: []
     confirmaciones_previas: ["SUGERENCIAS_MEJORA.md_si_se_aporta"]
     migraciones: []
@@ -122,7 +169,7 @@ fases:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-01..48"
       - "docs/horizonte/guia-tecnica/11-HALLAZGOS.md#G-HAL-01..07"
     hecho_cuando:
-      - "docs/adr/0018-codigo-y-esquema-en-ingles.md y docs/arquitectura/GLOSARIO_CODIGO_INGLES.md aprobados sin ambigüedades ni sinónimos"
+      - "docs/adr/0018-codigo-y-esquema-en-ingles.md y docs/arquitectura/GLOSARIO_CODIGO_INGLES.md aprobados sin ambigüedades ni sinónimos, con GUC, sufijos de partición y retiro de alias municipio (R-ING-02, R-ING-08)"
       - "AGENTS.md, .agents/rules/aquality.md y .agents/skills/aquality-backend-patterns/SKILL.md actualizados sin carpetas extras en .agents/"
       - "docs/horizonte/guia-tecnica/ (00-11), PLAN_MAESTRO.md (E0a-E6c) y plan.yaml adaptados al glosario canónico y python -m yaml.safe_load verde"
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_f10a_orden_estandar.py -q y gitleaks dir . --redact --no-banner pasan"
@@ -144,6 +191,7 @@ fases:
     hecho_cuando:
       - "alembic/versions/0020b_english_schema.py (<= 32 chars) ejecuta upgrade head y downgrade 0014_gestion_usuarios reversible con exactitud"
       - "PYTHONPATH=src:. python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa tras adaptar esquema_legado/comparar_esquemas"
+      - "Disparadores TG_ARGV, particiones, teselas y restauración de un respaldo en 0020 probados tras el renombre (R-ING-01..06)"
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/ && ruff check . && mypy verdes en la nube manteniendo contrato HTTP sin cambios"
 
   - id: "E0i3"
@@ -163,6 +211,7 @@ fases:
     hecho_cuando:
       - "Módulos, clases, funciones, tareas/colas Celery, docstrings y comentarios internos en src/, scripts/ y tests/ en inglés sin spanglish"
       - "Textos humanos RFC 9457, PDFs y literales regulatorios conservados en es-CO y SHA-256 intacto en epanet/modelos/*/red_activa.inp"
+      - "Colas de TASK_ROUTES iguales a las de cada Compose y ci.yml (R-ING-07) y sin SQL en routers/ (P2-05), con prueba"
       - "ruff check . && ruff format --check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ verdes en la nube"
 
   - id: "E0i4"
@@ -171,7 +220,7 @@ fases:
     depends_on: ["E0i3"]
     bloqueada_por: []
     confirmaciones_previas: []
-    migraciones: []
+    migraciones: ["0020c_mvt_english"]
     estado: "pendiente"
     pr: null
     r_ids: ["R-ETA-00", "R-CON-10", "R-PRI-02", "R-PRI-06"]
@@ -180,6 +229,7 @@ fases:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-08"
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-CI-09"
     hecho_cuando:
+      - "0 usos de any en frontend/aquality-web/src antes de cambiar el JSON (P2-05, R-ING-08)"
       - "Rutas REST/WS, esquemas JSON y frontend TS/React estandarizados al inglés conservando CRLF, UI es-CO y compatibilidad SHA-256 en dictámenes ya firmados"
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_english_code_standard.py tests/ pasa con 0 alertas de Spanglish"
       - "cd frontend/aquality-web && npm run lint && npm run build && npm run test y e2e/contenedor.sh verdes en la nube"
@@ -204,7 +254,7 @@ fases:
       - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-05..08"
     hecho_cuando:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_reautenticacion.py tests/test_e0_bitacora.py tests/test_e0_telecontrol_texto.py tests/test_e0_revisiones.py -q pasa"
-      - "PYTHONPATH=src:. alembic downgrade 0020b_english_schema && alembic upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa"
+      - "PYTHONPATH=src:. alembic downgrade 0020c_mvt_english && alembic upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa"
       - "rg -n 'ejecutad' en telecontrol frontend vacío y npm run lint && npm run build && npm run test verde"
       - "ruff check . && ruff format --check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ y e2e/contenedor.sh verdes en nube"
 
@@ -226,6 +276,7 @@ fases:
     hecho_cuando:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_teselas.py tests/test_e0_timeout.py tests/test_f13_organizaciones.py -q pasa"
       - "make compose-config && scripts/humo_produccion.sh pasa sin puertos de Martin publicados"
+      - "Valkey rechaza conexiones sin contraseña y un X-Forwarded-For falso no cambia la IP registrada (P2-03, P3-01)"
       - "ruff check . && mypy && APP_ENV=test PYTHONPATH=src:. pytest tests/ y e2e/contenedor.sh verdes en nube"
 
   - id: "E0c"
@@ -246,13 +297,49 @@ fases:
     hecho_cuando:
       - "APP_ENV=test PYTHONPATH=src:. pytest tests/test_e0_cuentas_servicio.py tests/test_e0_bi.py tests/test_f13_organizaciones.py -q pasa"
       - "PYTHONPATH=src:. alembic downgrade 0014_gestion_usuarios && alembic upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa"
+      - "Ninguna fuente de Grafana usa POSTGRES_USER y la prueba P1-06 cubre también los tableros bi/"
       - "Si R-DEC-10=corregir: landing libre de cifras no medidas L1-L17; si retirar: reemplazo seguro verificando test_f10a_orden_estandar.py"
       - "ruff check . && ruff format --check . && mypy && pytest tests/, frontend lint/build/test y e2e/contenedor.sh verdes en nube"
+
+  - id: "E0u"
+    nombre: "Lanzador de módulos \"Tablero de turno\" e íconos propios de la plataforma"
+    etapa: "E0"
+    depends_on: ["E0c"]
+    bloqueada_por: ["eleccion_usuario_propuesta_4_o_5"]
+    confirmaciones_previas: []
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-00", "R-PRI-05"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-08"
+    hecho_cuando:
+      - "Resumen por módulo aislado por organización y rol, sin cifras inventadas, con pytest en verde"
+      - "frontend lint/build/test y e2e/contenedor.sh sin violaciones de axe"
+      - "El usuario aprueba las capturas en claro y oscuro"
+
+  - id: "E0e"
+    nombre: "Ensayo de puesta en marcha sin operador: servidor HTTPS, red de demostración, línea base y paquete para el operador"
+    etapa: "E0"
+    depends_on: ["E0u"]
+    bloqueada_por: []
+    confirmaciones_previas: []
+    migraciones: []
+    estado: "pendiente"
+    pr: null
+    r_ids: ["R-ETA-00", "R-EST-04.02", "R-MED-02", "R-BRE-12", "R-PRI-05"]
+    g_ids:
+      - "docs/horizonte/guia-tecnica/03-E0-PUESTA-EN-PILOTO.md#G-E0-29..30"
+    hecho_cuando:
+      - "BASE_URL=https://<ensayo> scripts/humo_produccion.sh verde siguiendo solo la guía de producción"
+      - "scripts/prueba_restauracion.sh verde en otra máquina"
+      - "docs/verificaciones/<fecha>-ensayo/INFORME.md con línea base técnica y pendientes que exigen operador"
+      - "docs/piloto/ revisado por el usuario; no abre R-COMP-01"
 
   - id: "E0d"
     nombre: "Hito M3, puesta en marcha del piloto con campaña real (F17) y compuerta R-COMP-01 (operativa)"
     etapa: "E0"
-    depends_on: ["E0c"]
+    depends_on: ["E0e"]
     bloqueada_por: ["R-DEC-02", "R-DEC-05", "R-DEC-07", "aval_reglas_100pct", "acta_operador"]
     confirmaciones_previas: []
     migraciones: []
@@ -268,15 +355,15 @@ fases:
       - "0 cuentas demo en organización piloto y 100 % reglas activas avaladas (incluida R-67d1dbf676d2)"
       - "Calibración con red real aprobada con contraseña, MAE real medido y sectores en N3"
       - "Convenio Ley 1581 y acta escrita del operador archivados fuera del repositorio"
-      - "docs/verificaciones/<fecha>-piloto/INFORME.md completo, capturas CARTO actualizadas y video MP4 generado"
+      - "docs/verificaciones/<fecha>-piloto/INFORME.md completo con línea base N7; M2c cerrado antes de empezar"
 
   - id: "E1a"
     nombre: "Pronóstico de demanda liviano por organización y retiro de N-HiTS del camino principal (F14)"
     etapa: "E1"
-    depends_on: ["E0d"]
+    depends_on: ["E0e"]
     bloqueada_por: []
     confirmaciones_previas: ["G-HAL-04#6", "G-HAL-04#7", "G-HAL-04#8"]
-    nota_orden: "Código desarrollable en rama tras E0c manteniendo ANALITICA_HABILITADA=false hasta superar R-COMP-01"
+    nota_orden: "No necesita operador; se fusiona con ANALITICA_HABILITADA=false y solo se activa tras R-COMP-01"
     migraciones: ["0026_e1_pronostico"]
     estado: "pendiente"
     pr: null
@@ -480,7 +567,7 @@ fases:
   - id: "E4p"
     nombre: "Deliberación tecnológica de motor de series de tiempo y conducto DMZ OT con el operador (ADR)"
     etapa: "E4"
-    depends_on: ["E3c"]
+    depends_on: ["E3c", "E0d"]
     bloqueada_por: ["R-DEC-04", "acuerdo_tecnico_operador"]
     confirmaciones_previas: ["G-HAL-04#16"]
     migraciones: []
@@ -579,26 +666,6 @@ fases:
       - "alembic downgrade 0014_gestion_usuarios && upgrade head && python -m scripts.comparar_esquemas --url-admin $DATABASE_URL pasa hasta 0036"
       - "frontend lint/build/test, e2e/contenedor.sh y tests/evaluacion_ia/correr_ci.sh (A2) verdes en nube"
       - "Revisión de >= 10 borradores por el ingeniero del piloto registrada en informe e5-borradores"
-
-  - id: "E6a"
-    nombre: "Calidad continua (F23): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos make ci-*"
-    etapa: "E6"
-    depends_on: ["E3c"]
-    bloqueada_por: []
-    confirmaciones_previas: []
-    nota_orden: "Adelantable desde E0 a pedido del usuario sin migraciones"
-    migraciones: []
-    estado: "pendiente"
-    pr: null
-    r_ids: ["R-ETA-06", "R-CON-10", "R-PRI-06"]
-    g_ids:
-      - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-CI-01..10"
-      - "docs/horizonte/guia-tecnica/09-E6-DESPLIEGUE.md#G-E6-01..05"
-      - "docs/horizonte/guia-tecnica/02-VERSIONES.md#G-VER-19..20"
-    hecho_cuando:
-      - "actionlint .github/workflows/ci.yml pasa con acciones fijadas por SHA"
-      - "gitleaks dir . --redact --no-banner con regla identificador-modelo-ia devuelve 0 hallazgos"
-      - "make ci-rapido y make ci-completo ejecutan de punta a punta en nube"
 
   - id: "E6p"
     nombre: "Deliberación tecnológica de despliegue, mapa base sin Internet, TLS offline y licencias de paquete (ADR)"
