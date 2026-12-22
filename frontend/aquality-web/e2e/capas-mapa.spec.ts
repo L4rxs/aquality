@@ -97,24 +97,22 @@ function vigilarPeticiones(page: Page) {
   };
 }
 
-/** Espera a que el mapa tenga la red y quede quieto (sin teselas en vuelo). */
+/**
+ * Espera a que el mapa tenga la red y quede quieto (sin teselas en vuelo).
+ * No sirve el evento `idle` ni `loaded()`: con el flujo animado el mapa repinta
+ * siempre y nunca ocurren. La prueba solo pasaba si el equipo era lento y el
+ * vigilante de fluidez apagaba la animación.
+ */
 async function esperarMapa(page: Page) {
   await page.waitForFunction(
     (capas) => {
-      const m = (window as unknown as { __aqMapa?: { getLayer: (id: string) => unknown } }).__aqMapa;
-      return !!m && capas.every((c: string) => !!m.getLayer(c));
+      const m = (window as unknown as {
+        __aqMapa?: { getLayer: (id: string) => unknown; isMoving: () => boolean; areTilesLoaded: () => boolean };
+      }).__aqMapa;
+      return !!m && capas.every((c: string) => !!m.getLayer(c)) && !m.isMoving() && m.areTilesLoaded();
     },
     CAPAS_RED,
-    { timeout: 30_000 }
-  );
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        const m = (window as unknown as { __aqMapa: { loaded: () => boolean; once: (e: string, f: () => void) => void } })
-          .__aqMapa;
-        if (m.loaded()) resolve();
-        else m.once("idle", () => resolve());
-      })
+    { timeout: 60_000 }
   );
 }
 
