@@ -19,6 +19,7 @@ const CAPAS_LEYENDA = [
   "bombas-icono-layer",
   "nodos-icon-layer",
   "nodos-junction-layer",
+  "contingency-nodes",
 ];
 
 /** Límite de entidades que se leen para la leyenda (basta una muestra; acota el costo con redes grandes). */

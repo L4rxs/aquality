@@ -22,6 +22,7 @@ export const REINTENTOS_TRANSITORIOS = 3;
 /** Plazos de espera por flujo (2× el límite duro de la tarea + margen). */
 export const PLAZOS_MS = {
   cierre: 7 * 60_000,
+  contingency: 7 * 60_000,
   calibracion: 11 * 60_000,
   auditoria: 65 * 60_000,
   reporte: 11 * 60_000,

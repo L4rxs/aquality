@@ -495,6 +495,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `calibracion` | `calibrations` |
 | `calidad` | `quality` |
 | `campo` | `field-measurements` |
+| `contingency` | sin cambio |
 | `escenarios` | `scenarios` |
 | `firmas` | `signatures` |
 | `ia` | `ai` |

@@ -537,7 +537,12 @@ jobs:
       - name: Levantar el compose de producción
         run: |
           # Volúmenes nuevos y una sola orden: debe arrancar a la primera (F0.5)
-          docker compose -f docker-compose.prod.yml up -d
+          docker compose -f docker-compose.prod.yml up -d || {
+            # 23-dic-2026: el 443 del runner estaba ocupado y el log no decía por quién
+            echo "Quién usa los puertos 80 y 443 del runner:"
+            sudo ss -ltnp '( sport = :80 or sport = :443 )'
+            exit 1
+          }
           timeout 300 bash -c 'until curl -skf https://localhost/health >/dev/null; do sleep 5; done'
           docker compose -f docker-compose.prod.yml ps -a
           init_id=$(docker compose -f docker-compose.prod.yml ps -a -q init)

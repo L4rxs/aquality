@@ -66,11 +66,23 @@ GitHub cobra cada trabajo redondeado al minuto siguiente. Corrida 51123501061 so
 | **Total** | **48** |
 
 Con `E6a`, un PR en borrador o que solo toca planes e informes corre los trabajos livianos y omite los pesados (42 de los 48
-minutos). Un PR listo cuesta lo mismo más el trabajo nuevo de ruff y mypy, que si falla evita gastar los pesados. El
-consumo real se mide en el primer PR.
+minutos). Un PR listo cuesta lo mismo más el trabajo nuevo de ruff y mypy, que si falla evita gastar los pesados.
 
-## Pendiente para cerrar `E0p`
+Medido en el PR #22 (corrida 51385154212):
 
-- Corrida completa en GitHub Actions de esta rama, que incluye humo y restauración con el importador corregido.
+| Tipo de PR | Antes | Ahora |
+|---|---|---|
+| En borrador o que solo toca planes e informes | 48 | 9 |
+| Listo para revisar | 48 | 54 |
+
+Un PR listo cuesta 6 minutos más: 3 del trabajo nuevo y el resto por variación entre equipos (E2E 19 en vez de 17,
+producción 10 en vez de 8). El ahorro está en los borradores y en los documentos. La corrida gastó además 8 minutos en un
+intento fallido de producción: el puerto 443 del equipo de GitHub estaba ocupado. La repetición pasó sin cambiar nada, y
+desde `HorizonF3` el registro dice qué programa lo ocupa.
+
+## Cierre de `E0p`
+
+El PR #22 pasó completo en GitHub Actions: servidor con Valkey y con Redis, navegador, imágenes, humo, respaldo cifrado y
+restauración, con el importador corregido.
 
 El usuario respondió `G-HAL-04` #1 a #4 el 2026-12-23: sí a las cuatro (plan maestro, §3.2).

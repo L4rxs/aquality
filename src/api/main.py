@@ -28,6 +28,7 @@ from api.routers.balance import router as balance_router  # Fase 6A
 from api.routers.calibration import router as calibration_router  # Fase 3A
 from api.routers.calidad import router as calidad_router  # Fase 6B
 from api.routers.campo import router as campo_router  # Semana 2
+from api.routers.contingency import router as contingency_router
 from api.routers.firmas import router as firmas_router  # F27
 from api.routers.ia import router as ia_router  # F5: estado de la IA por red
 from api.routers.modules import router as modules_router
@@ -133,6 +134,7 @@ app.include_router(campo_router, prefix="/api/v1")  # Semana 2: mediciones de ca
 app.include_router(auditoria_router, prefix="/api/v1")  # Semana 3: auditoría de proyectos
 app.include_router(ia_router, prefix="/api/v1")  # F5
 app.include_router(visitas_router, prefix="/api/v1")  # F12
+app.include_router(contingency_router, prefix="/api/v1")  # E0m: modo contingencia
 app.include_router(modules_router, prefix="/api/v1")  # Lanzador: módulos que requieren atención
 
 

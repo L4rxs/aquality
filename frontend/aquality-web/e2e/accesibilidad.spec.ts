@@ -19,7 +19,7 @@ const NORMAS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 /** Todas las pantallas con sesión (las del lanzador, el centro de operaciones y las de alta). */
 export const PANTALLAS = [
-  "/overview", "/mapa", "/telemetria", "/stumpy", "/nhits", "/escenarios", "/watermain", "/telecontrol",
+  "/overview", "/mapa", "/telemetria", "/stumpy", "/nhits", "/escenarios", "/watermain", "/contingency", "/telecontrol",
   "/visitas", "/campo", "/calibracion", "/auditoria", "/balance", "/calidad", "/reportes",
   "/firma", "/usuarios", "/accesos", "/anadir-red",
 ];

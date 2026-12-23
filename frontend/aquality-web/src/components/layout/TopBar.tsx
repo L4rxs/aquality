@@ -33,7 +33,7 @@ import {
 
 // Módulos que trabajan sobre una sola red: la barra no ofrece "Todas las
 // redes" y muestra la red con la que se calcula (paso 0 de F6).
-const RUTAS_CON_RED = ["/watermain", "/calibracion", "/visitas"];
+const RUTAS_CON_RED = ["/watermain", "/contingency", "/calibracion", "/visitas"];
 
 /** Primeras letras de hasta dos palabras del nombre. */
 function iniciales(nombre: string): string {
