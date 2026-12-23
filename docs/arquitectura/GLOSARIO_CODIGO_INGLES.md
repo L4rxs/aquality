@@ -1,6 +1,6 @@
 # Glosario español → inglés
 
-Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas y rutas) van en inglés, con estos términos. Los textos que ve el usuario siguen en español de Colombia. Decisión: [ADR 0018](../adr/0018-codigo-y-esquema-en-ingles.md).
+Los nombres **nuevos** en el código (archivos, clases, funciones, tipos, tablas y rutas) van en inglés, con estos términos. Los textos que ve el usuario siguen en español de Colombia. Decisión: [ADR 0018](../adr/0018-codigo-y-esquema-en-ingles.md). Los nombres completos de tablas, columnas y rutas están en [GLOSARIO_ESQUEMA_INGLES.md](GLOSARIO_ESQUEMA_INGLES.md).
 
 `scripts/guardrails.py` lee esta tabla: un archivo nuevo que defina un nombre con un término de la primera columna no pasa el commit. Si falta un término, se agrega aquí. No se listan palabras que también existen en inglés (`red`, `panel`, `control`, `error`); `red` se escribe `network` y `red_id`, `network_id`.
 
