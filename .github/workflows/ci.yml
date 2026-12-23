@@ -1,7 +1,11 @@
 # ═══════════════════════════════════════════════════════════════
 # Aquality CI Pipeline — Integración Continua
 # ═══════════════════════════════════════════════════════════════
-# Se ejecuta en cada Pull Request y merge a main
+# Livianos (siempre): python-quality, pre-commit, frontend-tests, security-scan.
+# Pesados: backend-tests, e2e y docker-validation. Corren cuando los livianos de Python
+# pasan y el PR no es borrador (o lleva la etiqueta ci-completo), en main y a mano.
+# Un PR que solo toca planes e informes de docs/ no corre los pesados.
+# Las acciones van fijadas por SHA (E6a); la etiqueta del comentario es la versión.
 # NO publica imágenes ni crea releases
 # ═══════════════════════════════════════════════════════════════
 
@@ -11,8 +15,13 @@ on:
   pull_request:
     # Horizon: integración de las fases HorizonF1, HorizonF2… antes de pasar a main
     branches: [main, Horizon]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   push:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 # F24c: una sola ejecución viva por rama (o PR). Un push nuevo cancela la anterior, que
 # ya no sirve y gastaba minutos. Los jobs no cambian.
@@ -21,9 +30,62 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ── CALIDAD DEL BACKEND: RUFF Y MYPY (E6a) ─────────────────
+  # Si falla, no se gastan los minutos de los trabajos pesados.
+  python-quality:
+    name: Calidad (ruff y mypy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      heavy: ${{ steps.scope.outputs.heavy }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      # En un PR, HEAD es la fusión con la rama base: HEAD^1..HEAD son los cambios del PR.
+      # Solo cuentan como documentación las carpetas que ninguna prueba lee.
+      - name: ¿Hacen falta los trabajos pesados?
+        id: scope
+        env:
+          DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci-completo') }}
+        run: |
+          heavy=true
+          if [[ "$DRAFT" == "true" ]]; then
+            heavy=false
+          elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]] && ! git diff --name-only HEAD^1 HEAD \
+            | grep -qvE '^docs/(horizonte|proximos-pasos|verificaciones|auditorias)/'; then
+            heavy=false
+          fi
+          echo "heavy=$heavy" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.lock
+
+      - name: Install Python dependencies
+        run: |
+          pip install --require-hashes --no-deps -r requirements-dev.lock \
+            --extra-index-url https://download.pytorch.org/whl/cpu
+
+      # F10a: calidad del backend (pyproject.toml). Bloquean el CI.
+      - name: ruff (lint y formato)
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: mypy
+        run: mypy
+
   # ── BACKEND TESTS ──────────────────────────────────────────
   backend-tests:
     name: Backend Tests (Python, ${{ matrix.broker.nombre }})
+    needs: [python-quality]
+    if: needs.python-quality.outputs.heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # F26: el código debe funcionar sin cambios con Valkey (gestionado en AWS
@@ -64,10 +126,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       
       - name: Set up Python 3.14
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
           cache: 'pip'
@@ -75,7 +137,7 @@ jobs:
 
       # Node 24 LTS (F26) para los tests que ejecutan src/lib/format.ts (--experimental-strip-types)
       - name: Set up Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 
@@ -156,20 +218,11 @@ jobs:
           } >> "$GITHUB_ENV"
           timeout 90 bash -c 'until curl -s -o /dev/null http://localhost:8333/; do sleep 2; done'
 
-      # F10a: calidad del backend (pyproject.toml). Bloquean el CI.
-      - name: ruff (lint y formato)
-        run: |
-          ruff check .
-          ruff format --check .
-
-      - name: mypy
-        run: mypy
-
       # F25: corpus público de redes (no se versiona: tests/corpus/README.md).
       # Se descarga de su fuente con SHA-256 fijado; la caché evita bajarlo en
       # cada ejecución. Si falta un archivo, las pruebas del corpus fallan.
       - name: Caché del corpus de redes (F25)
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tests/corpus/descargas
           key: corpus-${{ hashFiles('tests/corpus/manifiesto.json') }}
@@ -198,7 +251,7 @@ jobs:
       
       - name: Upload coverage to Codecov
         if: matrix.broker.nombre == 'valkey'
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4.6.0
         with:
           file: ./coverage.xml
           flags: backend
@@ -208,16 +261,16 @@ jobs:
   # ── CALIDAD: ganchos de pre-commit (F10a) ──────────────────
   # Los mismos ganchos que se instalan en local (.pre-commit-config.yaml):
   # fin de línea, YAML/JSON, conflictos, archivos grandes, ruff y gitleaks.
-  # mypy corre en el job de backend, que tiene las dependencias instaladas.
+  # mypy corre en python-quality, que tiene las dependencias instaladas.
   pre-commit:
     name: Calidad (pre-commit)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
       - name: pre-commit
@@ -235,10 +288,10 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       
       - name: Set up Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: 'npm'
@@ -280,6 +333,8 @@ jobs:
   # las E2E deben poder repetirse sin limpiar nada (F24b).
   e2e:
     name: E2E (Playwright, axe AA y regresión visual)
+    needs: [python-quality]
+    if: needs.python-quality.outputs.heavy == 'true'
     # Fijo: Playwright 1.60 no tiene Chromium para ubuntu-latest (26.04) y las capturas
     # de referencia de la regresión visual dependen del sistema y sus fuentes.
     runs-on: ubuntu-24.04
@@ -322,17 +377,17 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.14
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
           cache: 'pip'
           cache-dependency-path: requirements-dev.lock
 
       - name: Set up Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: 'npm'
@@ -419,7 +474,7 @@ jobs:
       # (y, si el cambio es intencional, para actualizar las referencias).
       - name: Resultados de Playwright
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-resultados
           path: |
@@ -432,12 +487,14 @@ jobs:
 
   docker-validation:
     name: Producción (imágenes, compose y humo)
+    needs: [python-quality]
+    if: needs.python-quality.outputs.heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Generar .env de prueba (secretos aleatorios, nunca en el repo)
         run: |
@@ -552,12 +609,15 @@ jobs:
   # ── SECURITY SCANNING ──────────────────────────────────────
   security-scan:
     name: Security Scanning
+    permissions:
+      contents: read
+      security-events: write # subir el informe de Trivy
     runs-on: ubuntu-latest
     timeout-minutes: 10
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -586,7 +646,7 @@ jobs:
           "$RUNNER_TEMP/gitleaks" git . --redact --no-banner --log-opts="$rango"
       
       - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -595,7 +655,7 @@ jobs:
         continue-on-error: true
       
       - name: Upload Trivy scan results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3.39.6
         if: always()
         with:
           sarif_file: 'trivy-results.sarif'
@@ -605,12 +665,13 @@ jobs:
   ci-summary:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [backend-tests, pre-commit, frontend-tests, e2e, docker-validation, security-scan]
+    needs: [python-quality, backend-tests, pre-commit, frontend-tests, e2e, docker-validation, security-scan]
     if: always()
     
     steps:
       - name: Check job results
         run: |
+          echo "Python Quality: ${{ needs.python-quality.result }}"
           echo "Backend Tests: ${{ needs.backend-tests.result }}"
           echo "Pre-commit: ${{ needs.pre-commit.result }}"
           echo "Frontend Tests: ${{ needs.frontend-tests.result }}"
@@ -618,12 +679,8 @@ jobs:
           echo "Docker Validation: ${{ needs.docker-validation.result }}"
           echo "Security Scan: ${{ needs.security-scan.result }}"
           
-          if [[ "${{ needs.backend-tests.result }}" == "failure" ]] || \
-             [[ "${{ needs.pre-commit.result }}" == "failure" ]] || \
-             [[ "${{ needs.frontend-tests.result }}" == "failure" ]] || \
-             [[ "${{ needs.e2e.result }}" == "failure" ]] || \
-             [[ "${{ needs.docker-validation.result }}" == "failure" ]] || \
-             [[ "${{ needs.security-scan.result }}" == "failure" ]]; then
+          # Un pesado omitido (borrador o solo documentación) no es un fallo
+          if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" ]]; then
             echo "❌ CI failed: blocking jobs did not pass"
             exit 1
           fi

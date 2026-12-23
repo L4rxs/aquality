@@ -15,3 +15,17 @@ paths = ['''(^|/)\.next/''', '''(^|/)node_modules/''', '''(^|/)test-results/''',
 [[allowlists]]
 description = "Clave de ejemplo del RFC 6455 para el apretón de manos de WebSocket (pública, no es un secreto)"
 regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''']
+
+# R-PRI-06: ningún identificador de modelo de IA en el repositorio (solo familia y licencia).
+# Detecta una familia seguida, como máximo tras un separador, de un número de versión o
+# tamaño (p. ej. «familia3.1:8b», «familia-4o»). Los nombres de familia solos no se detectan.
+[[rules]]
+id = "identificador-modelo-ia"
+description = "Identificador de modelo de IA (R-PRI-06): usar familia + licencia"
+regex = '''(?i)\b(?:gpt-oss|gpt|claude(?:-(?:opus|sonnet|haiku|instant))?|gemini|gemma|llama|codellama|qwen|qwq|mistral|mixtral|grok|deepseek(?:-r|-v|-coder)?|phi)[-_.:]?\d'''
+keywords = ["gpt", "claude", "gemini", "gemma", "llama", "qwen", "qwq", "mistral", "mixtral", "grok", "deepseek", "phi"]
+tags = ["r-pri-06"]
+
+    [[rules.allowlists]]
+    description = "La propia regla y archivos binarios (imágenes, PDF)"
+    paths = ['''(^|/)\.gitleaks\.toml$''', '''\.(webp|png|jpe?g|gif|ico|pdf)$''']

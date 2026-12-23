@@ -9,7 +9,7 @@ FRONT := frontend/aquality-web
 PY ?= python
 export PYTHONPATH := src:.
 
-.PHONY: help test test-backend test-frontend lint lint-backend lint-frontend formato build compose-config humo
+.PHONY: help test test-backend test-frontend lint lint-backend lint-frontend formato build compose-config humo pre-commit-todo secretos flujos ci-rapido ci-completo
 
 help: ## Mostrar ayuda
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
@@ -49,3 +49,25 @@ compose-config: ## Valida los dos compose
 
 humo: ## Humo contra un despliegue (BASE_URL, HUMO_USUARIO, HUMO_PASSWORD)
 	scripts/humo_produccion.sh
+
+# ── CI sin GitHub Actions (E6a) ─────────────────────────────
+# Las mismas comprobaciones que .github/workflows/ci.yml, para verificar un PR cuando
+# Actions está pausado. Herramientas: gitleaks 8.30.1 y actionlint 1.7.12.
+BASE ?= origin/main
+
+pre-commit-todo: ## Ganchos de pre-commit en todo el árbol (mypy va en lint-backend)
+	SKIP=mypy pre-commit run --all-files
+
+secretos: ## gitleaks sobre el árbol y los commits de la rama frente a BASE
+	gitleaks dir . --redact --no-banner
+	gitleaks git . --redact --no-banner --log-opts="$(BASE)..HEAD"
+
+flujos: ## actionlint sobre los flujos de GitHub Actions
+	actionlint -shellcheck= .github/workflows/*.yml
+
+ci-rapido: lint pre-commit-todo test-frontend secretos flujos ## Trabajos livianos del CI
+	cd $(FRONT) && npm run build
+
+# E2E, humo y restauración necesitan la plataforma levantada: ver los trabajos e2e y
+# docker-validation de ci.yml.
+ci-completo: ci-rapido test-backend compose-config ## Livianos y suite del backend

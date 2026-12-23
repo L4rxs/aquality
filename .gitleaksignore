@@ -8,6 +8,11 @@ docs/archive/Fase 9/Fase 9.1/rules/fase-9.1-empaquetado.md:generic-api-key:172
 tests/test_f27_aval.py:generic-api-key:130
 # La misma línea en el historial (commit en que entró).
 5df517f24c43e306fc872f26ddb2a8beb72b8d26:tests/test_f27_aval.py:generic-api-key:122
+# E6a: coincidencias de la regla identificador-modelo-ia que no nombran un modelo usado aquí: la
+# ruta de una carpeta temporal y la URL y la ruta de la licencia de una familia (R-FUE).
+docs/archive/PLAN_MAESTRO_HASTA_M2.md:identificador-modelo-ia:142
+docs/horizonte/AQUALITY_ROADMAP.md:identificador-modelo-ia:1091
+docs/horizonte/AQUALITY_ROADMAP.md:identificador-modelo-ia:1094
 #
 # NO está aquí, a propósito: el token de GitHub de docs/archive/agents/mcp_servers_template.json
 # (entró en b5eee99, se retiró en 4c576fe). Es un secreto real: debe estar revocado; por eso
