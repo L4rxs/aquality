@@ -247,10 +247,10 @@ Fuente: [`docs/horizonte/AQUALITY_ROADMAP.md`](../horizonte/AQUALITY_ROADMAP.md#
 
 | Pregunta (`G-HAL-04`) | Cuándo se confirma | Opciones registradas | Impacto en las fases |
 |---|---|---|---|
-| `#1` Teselas por la API (`E0.3` opción B) vs. Martin con ticket HMAC (opción A) | En `E0p` (antes de `E0b`) | Opción B recomendada (reemplaza Martin en prod + ADR 0019) vs. Opción A | Define `E0b` |
-| `#2` ¿Reautenticación también en `aval_reglas.revocar`? (`G-E0-40`) | En `E0p` (antes de `E0a`) | Agregar `reautenticar(..., accion="la revocación del aval")` vs. dejarlo para E5 | Afecta `E0a` |
-| `#3` ¿Mantener `0022_bitacora_encadenada` en `E0a` o diferirla a `REG` (`E2a`)? | En `E0p` (antes de `E0a`) | Incluir `0022` en `E0a` (como diseña `03-E0`) vs. omitirla y encadenar solo `REG` | Afecta `E0a` |
-| `#4` ¿Separar usuario de migraciones del usuario de aplicación (`G-E0-45`)? | En `E0p` / `E0c` | Mantener `aquality_app` + `SET ROLE aquality_rls` vs. rol de app sin `BYPASSRLS` | Afecta `E0b`/`E0c` |
+| `#1` Teselas por la API (`E0.3` opción B) vs. Martin con ticket HMAC (opción A) | **Decidido (2026-12-23): opción B**, teselas por la API; un solo control de permisos (ADR 0019 en `E0b`) | Opción B recomendada (reemplaza Martin en prod + ADR 0019) vs. Opción A | Define `E0b` |
+| `#2` ¿Reautenticación también en `aval_reglas.revocar`? (`G-E0-40`) | **Decidido (2026-12-23): sí**, revocar pide reautenticación, como avalar | Agregar `reautenticar(..., accion="la revocación del aval")` vs. dejarlo para E5 | Afecta `E0a` |
+| `#3` ¿Mantener `0022_bitacora_encadenada` en `E0a` o diferirla a `REG` (`E2a`)? | **Decidido (2026-12-23): sí**, `0022` se queda en `E0a` | Incluir `0022` en `E0a` (como diseña `03-E0`) vs. omitirla y encadenar solo `REG` | Afecta `E0a` |
+| `#4` ¿Separar usuario de migraciones del usuario de aplicación (`G-E0-45`)? | **Decidido (2026-12-23): sí**, rol de aplicación sin `BYPASSRLS`, separado del de migraciones | Mantener `aquality_app` + `SET ROLE aquality_rls` vs. rol de app sin `BYPASSRLS` | Afecta `E0b`/`E0c` |
 | `#5` Firma legal en pie de página de landing (`G-E0-48`, si `R-DEC-10 = corregir`) | En `E0c` | `"Aquality S.A.S. (en constitución)"` vs. nombre anterior | Afecta `E0c` |
 | `#6`–`#8` `libgomp1` en `Dockerfile.prod`, límite de 1 GB de `api` (+≈276 MB) y `ON DELETE RESTRICT` en tablas de evidencia | En `E1a` (antes de dependencias/migración `0026`) | `LightGBM` + `libgomp1` vs. `HistGradientBoosting`; subir límite CI vs. imagen sim; `RESTRICT` en `red_id` | Afecta `E1a` |
 | `#10`–`#15` Huella SHA-256 de pesos en `EVA`, alcance de `SEU` sobre personal, guardia estricta, `auditar_proyecto` en E2, retención de preguntas y roles de `/asistente` | En `E3p` (y `#13` en `E2a`) | Documentado como opciones en `E2a` y `E3p` | Define `E2a` y `E3a`–`E3c` |

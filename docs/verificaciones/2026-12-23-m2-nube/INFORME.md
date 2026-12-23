@@ -71,5 +71,6 @@ consumo real se mide en el primer PR.
 
 ## Pendiente para cerrar `E0p`
 
-- Respuestas del usuario a `G-HAL-04` #1 a #4.
 - Corrida completa en GitHub Actions de esta rama, que incluye humo y restauración con el importador corregido.
+
+El usuario respondió `G-HAL-04` #1 a #4 el 2026-12-23: sí a las cuatro (plan maestro, §3.2).
