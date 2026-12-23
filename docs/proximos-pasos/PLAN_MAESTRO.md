@@ -159,8 +159,8 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `S0` | Saneamiento previo de la auditoría: aislamiento, WebSocket, colas, datos fabricados y pruebas rotas | `E0` | `—` | `—` | Ninguna | `hecha` | `PR #21` |
 | `E0u` | Lanzador de módulos "Tablero de turno" e íconos propios de la plataforma | `E0` | `S0` | `—` | Ninguna | `hecha` | `HorizonF1` |
 | `E0i1` | ADR 0018 de código/esquema en inglés, glosario canónico `es → en`, actualización de `AGENTS.md` y adaptación de `guia-tecnica/` | `E0` | `S0` | `—` | Ninguna | `en curso` | `—` |
-| `E0p` | Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales | `E0` | `S0` | `—` | Ninguna | `pendiente` | `—` |
-| `E6a` | Calidad continua (`F23`): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos `make ci-*` | `E6` | `E0p` | `—` | Ninguna | `pendiente` | `—` |
+| `E0p` | Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales | `E0` | `S0` | `—` | Ninguna | `en curso` | `HorizonF2` |
+| `E6a` | Calidad continua (`F23`): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos `make ci-*` | `E6` | `E0p` | `—` | Ninguna | `en curso` | `HorizonF2` |
 | `E0m` | Modo contingencia: falla de bomba, captación o tubería, con sectores sin agua, horas de reserva, orden de restablecimiento y aviso a usuarios | `E0` | `E0i1`, `E6a` | `—` *(criterios de reserva y prioridad: un ingeniero civil)* | Ninguna | `pendiente` | `—` |
 | `E0n` | Pérdidas por tramo: comparar lo que entra y lo que sale entre macromedidores | `E0` | `E0m` | `—` *(tolerancia del balance: un ingeniero civil)* | `0020a_flow_zones` | `pendiente` | `—` |
 | `E0i2` | Migración reversible del esquema PostgreSQL al inglés (`0020b_english_schema`) y consultas SQL `text()` / Grafana | `E0` | `E0i1`, `E0n` | `—` | `0020b_english_schema` | `pendiente` | `—` |
@@ -200,7 +200,7 @@ Fuente: [`docs/auditorias/2026-12-14-auditoria-pre-plan-maestro.md`](../auditori
 | `P0-02` | Un `admin` veía y levantaba bloqueos de otras organizaciones | `S0` | Cerrado |
 | `P1-01`, `P1-02`, `P1-03`, `P1-05` | Alertas siempre en 0; tareas en `PENDING` sin fin; WebSocket sin revalidar; errores internos en la respuesta | `S0` | Cerrado |
 | `P1-04` | `0,0` fabricado sin datos | `S0`; valores asumidos del importador en `E0p` (fila siguiente) | Cerrado en el panel y en la calidad inicial |
-| Importador (residual de `P1-04`) | Tubería sin diámetro, longitud o rugosidad: `src/epanet/importer.py` asume 100 mm, 100 m y C = 120 sin decirlo | `E0p` | Abierto |
+| Importador (residual de `P1-04`) | Válvulas y bombas se guardaban con 100 m, 100 mm y C = 120 que el `.inp` no trae (las tuberías ya se rechazaban) | `E0p`: quedan «Sin datos» y el informe previo lo dice | Cerrado; las redes ya importadas se corrigen al reimportarlas |
 | `P1-06` | Consulta inválida del tablero de gerencia de Grafana | `S0` (consulta) y `E0c` (usuario de solo lectura) | Parcial |
 | `P2-01`, `P2-02`, `P2-04`, `P2-06`, `P2-07` | Carrera al aprobar órdenes; organización inactiva; memoria de *workers*; pruebas faltantes; registro de fallos | `S0` | Cerrado |
 | `P2-03` | Un cliente Redis por tarea; Valkey sin contraseña | `S0` (cliente) y `E0b` (contraseña) | Parcial |
@@ -358,7 +358,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
   2. **Workflow `.github/workflows/ci.yml` (`G-CI-03`, `G-CI-07`, `G-CI-08`):** fijar todas las acciones `uses:` a SHA inmutables verificados (`actionlint 1.7.12`), separar claramente trabajos livianos (`calidad-python`, `pre-commit`, `frontend-tests`, `security-scan`) de pesados (`backend-tests`, `e2e`, `docker-validation` y, cuando exista en `E2c`, `banco-eva`, condicionados a `ready_for_review`, `push main`, `workflow_dispatch` o etiqueta `ci-completo`) y mantener `PIP_AUDIT_OPTS` / exclusiones justificadas.
   3. **Objetivos en `Makefile` (`G-CI-09`):** añadir `ci-rapido` y `ci-completo` reproducibles en entorno Linux de nube con Docker/PostgreSQL/Valkey para no depender exclusivamente de los minutos gratuitos de GitHub.
   4. **Actualización de `.pre-commit-config.yaml` (si existe/aplica):** validar hooks con `actionlint` y `gitleaks`.
-  5. **Gastar menos minutos:** `concurrency` con `cancel-in-progress` en ramas, cachés de dependencias, `paths-ignore` para cambios solo de `docs/` y la matriz doble (Valkey y Redis) solo en el CI pesado. Comparar con los minutos medidos en `E0p`.
+  5. **Gastar menos minutos:** `concurrency` con `cancel-in-progress` en ramas, cachés de dependencias, omitir los pesados cuando un PR solo toca planes e informes de `docs/` (no `paths-ignore`: el escáner de secretos debe correr siempre) y la matriz doble (Valkey y Redis) solo en el CI pesado. Comparar con los minutos medidos en `E0p`.
 - **Fuera de alcance:** empaquetado sin Internet (`E6b`), scripts de instalación (`E6b`), despliegue en nube pública (`E6c`).
 - **Archivos principales:**
   - `.github/workflows/ci.yml`, `.gitleaks.toml`, `.gitleaksignore`, `Makefile`;
