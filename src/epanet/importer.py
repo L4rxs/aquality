@@ -70,9 +70,9 @@ class EnlaceModelo:
     tipo: str  # pipe | valve | pump
     nodo_inicio: str
     nodo_fin: str
-    longitud_m: float
-    diametro_mm: float
-    rugosidad: float
+    longitud_m: float | None  # None en válvulas y bombas: EPANET no define su longitud
+    diametro_mm: float | None  # None en bombas: EPANET no define su diámetro
+    rugosidad: float | None  # solo tuberías
     material: str | None
     anio_instalacion: int | None
     x1: float | None
@@ -206,6 +206,12 @@ def _atributos_valvula(link: Any, tipo: str) -> tuple[str | None, str | None, fl
     return (tv if tv in _TIPOS_VALVULA else None), estado, consigna_f
 
 
+def _medida(link: Any, atributo: str) -> float | None:
+    """Medida positiva del enlace en unidades SI, o ``None`` si el modelo no la trae: nunca un valor asumido."""
+    valor = getattr(link, atributo, None)
+    return float(valor) if valor is not None and float(valor) > 0 else None
+
+
 def _nodo(
     wn: Any, nombre: str, transformar: Transformar | None, tiene_coord: bool, sector: str | None = None
 ) -> NodoModelo:
@@ -245,18 +251,18 @@ def _enlace(
     vertices: tuple[tuple[float, float], ...] = ()
     if transformar is not None and x1 is not None and x2 is not None:
         vertices = tuple(transformar(float(v[0]), float(v[1])) for v in (getattr(link, "vertices", None) or []))
-    diametro_m = getattr(link, "diameter", 0.1) or 0.1  # WNTR en metros
+    diametro_m = _medida(link, "diameter")
     anio = getattr(link, "year_installed", None)
-    rugosidad = getattr(link, "roughness", None)
+    rugosidad = _medida(link, "roughness")
     tipo_valvula, estado_inicial, consigna = _atributos_valvula(link, tipo)
     return EnlaceModelo(
         id=nombre,
         tipo=tipo,
         nodo_inicio=a,
         nodo_fin=b,
-        longitud_m=float(getattr(link, "length", 100) or 100),
-        diametro_mm=float(diametro_m) * 1000,
-        rugosidad=float(rugosidad) * factor_rug if rugosidad is not None else 120.0,
+        longitud_m=_medida(link, "length"),
+        diametro_mm=diametro_m * 1000 if diametro_m is not None else None,
+        rugosidad=rugosidad * factor_rug if rugosidad is not None else None,
         material=getattr(link, "material", None),
         anio_instalacion=int(anio) if anio is not None else None,
         x1=x1,
@@ -439,7 +445,7 @@ def _guardar_enlaces(db: Session, red_id: int, modelo: ModeloRed) -> int:
                 e.nodo_fin,
                 e.longitud_m,
                 e.diametro_mm,
-                e.diametro_mm / 25.4,
+                e.diametro_mm / 25.4 if e.diametro_mm is not None else None,
                 e.material,
                 e.rugosidad,
                 e.tipo,

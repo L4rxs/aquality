@@ -49,6 +49,11 @@ LINE_RULES: tuple[tuple[re.Pattern[str], re.Pattern[str], str], ...] = (
         re.compile(r"""\.once\(\s*["']idle["']|\.loaded\(\)"""),
         "con la animación de flujo el mapa nunca queda en reposo y la prueba se cuelga: use esperarMapa()",
     ),
+    (
+        re.compile(r"^src/epanet/.*\.py$"),
+        re.compile(r"getattr\(\s*link\s*,\s*[\"']\w+[\"']\s*,\s*[\d.]+\s*\)"),
+        'se inventa una medida que el .inp no trae: use None (la ficha dice "Sin datos")',
+    ),
 )
 
 
