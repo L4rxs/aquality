@@ -10,7 +10,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 - `mca` (metros de columna de agua) pasa a `mwc`. `ianc` pasa a `nrw` (agua no contabilizada).
 - **Los valores guardados no se traducen** (`'pendiente'`, `'APROBADO'`, los roles `gerencia` o `ingeniero`, los códigos de reglas): forman parte de documentos firmados y de lo que ve el usuario. Lo mismo vale para las claves dentro de los JSON ya firmados.
 - Índices, restricciones, secuencias, disparadores y políticas siguen el nombre de su tabla y sus columnas.
-- `aq_nombres_red_f13` y `aq_renombres_f13` son registros de la migración `0015` y su `downgrade` los lee: no se tocan. Las columnas `red` y `nombre` de la primera, y `orden`, `clase`, `tabla`, `viejo` y `nuevo` de la segunda, tampoco cambian.
+- `aq_nombres_red_f13` y `aq_renombres_f13` son registros de las migraciones `0016` y `0015`, y su `downgrade` los lee: no se tocan. Las columnas `red` y `nombre` de la primera, y `orden`, `clase`, `tabla`, `viejo` y `nuevo` de la segunda, tampoco cambian.
 - `ordenes` pasa a `field_orders`, no a `work_orders`: ese nombre está reservado para las órdenes de trabajo de `E5`.
 
 ## Tablas y vistas
