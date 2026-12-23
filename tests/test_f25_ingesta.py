@@ -103,21 +103,14 @@ class TestMissingMeasures:
         problems = {p["codigo"]: p for p in construir_informe(contents, "v.inp")["diagnostico"]["problemas"]}
         assert problems["VALVULA_SIN_DIAMETRO"]["ejemplos"] == ["V1"]
 
-    @pytest.mark.parametrize(
-        ("row", "code"),
-        [
-            ("0  150  140.0", "LONGITUD_NO_POSITIVA"),
-            ("150  150  0", "RUGOSIDAD_NO_POSITIVA"),
-        ],
-    )
-    def test_pipe_with_zero_measure_blocks_the_import(self, row, code):
-        contents = _cerete_with("T1  N1  N2  150  150  140.0", f"T1  N1  N2  {row}")
-        report = construir_informe(contents, "t.inp")
+    def test_pipe_with_zero_length_blocks_the_import(self):
+        report = construir_informe(_cerete_with("T1  N1  N2  150  150  140.0", "T1  N1  N2  0  150  140.0"), "t.inp")
         assert not report["apto"]
-        assert {p["codigo"]: p["ejemplos"] for p in report["diagnostico"]["problemas"]}[code] == ["T1"]
+        problems = {p["codigo"]: p["ejemplos"] for p in report["diagnostico"]["problemas"]}
+        assert problems["LONGITUD_NO_POSITIVA"] == ["T1"]
 
-    @pytest.mark.parametrize("row", ["150  150", "150", "150  0  140.0"])
-    def test_pipe_with_missing_column_or_zero_diameter_is_not_read(self, row):
+    @pytest.mark.parametrize("row", ["150  150", "150", "150  0  140.0", "150  150  0"])
+    def test_pipe_with_missing_or_zero_diameter_or_roughness_is_not_read(self, row):
         with pytest.raises(ErrorLectura):
             leer_inp(_cerete_with("T1  N1  N2  150  150  140.0  0  Open", f"T1  N1  N2  {row}"))
 
