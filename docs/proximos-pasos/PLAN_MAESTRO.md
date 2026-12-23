@@ -160,7 +160,7 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 | `E0u` | Lanzador de módulos "Tablero de turno" e íconos propios de la plataforma | `E0` | `S0` | `—` | Ninguna | `hecha` | `HorizonF1` |
 | `E0i1` | ADR 0018 de código/esquema en inglés, glosario canónico `es → en`, actualización de `AGENTS.md` y adaptación de `guia-tecnica/` | `E0` | `S0` | `—` | Ninguna | `en curso` | `HorizonF3` |
 | `E0p` | Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales | `E0` | `S0` | `—` | Ninguna | `hecha` | `HorizonF2` |
-| `E6a` | Calidad continua (`F23`): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos `make ci-*` | `E6` | `E0p` | `—` | Ninguna | `en curso` | `HorizonF2` |
+| `E6a` | Calidad continua (`F23`): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos `make ci-*` | `E6` | `E0p` | `—` | Ninguna | `hecha` | `HorizonF2` |
 | `E0m` | Modo contingencia: falla de bomba, captación o tubería, con sectores sin agua, horas de reserva, orden de restablecimiento y aviso a usuarios | `E0` | `E0i1`, `E6a` | `—` *(criterios de reserva y prioridad: un ingeniero civil)* | Ninguna | `en curso` | `HorizonF3` |
 | `E0n` | Pérdidas por tramo: comparar lo que entra y lo que sale entre macromedidores | `E0` | `E0m` | `—` *(tolerancia del balance: un ingeniero civil)* | `0020a_flow_zones` | `pendiente` | `—` |
 | `E0i2` | Migración reversible del esquema PostgreSQL al inglés (`0020b_english_schema`) y consultas SQL `text()` / Grafana | `E0` | `E0i1`, `E0n` | `—` | `0020b_english_schema` | `pendiente` | `—` |

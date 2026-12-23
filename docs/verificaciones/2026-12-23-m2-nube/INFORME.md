@@ -86,3 +86,9 @@ El PR #22 pasó completo en GitHub Actions: servidor con Valkey y con Redis, nav
 restauración, con el importador corregido.
 
 El usuario respondió `G-HAL-04` #1 a #4 el 2026-12-23: sí a las cuatro (plan maestro, §3.2).
+
+## Cierre de `E6a`
+
+`make ci-completo` pasa de principio a fin (1.313 pruebas del servidor y 156 de interfaz). Al correrlo entero por primera
+vez aparecieron dos errores del propio comando: probaba el servidor sin `APP_ENV=test`, y validar los contenedores exigía
+un `.env`. Queda un límite: si el equipo tiene un `.env` real, `make secretos` lo marca, aunque git lo ignora.
