@@ -12,7 +12,7 @@ crates.io, porque la red de esta máquina bloquea sus servidores; Node es 22 y n
 | `ruff`, formato, `mypy`, `guardrails.py`, ESLint | Sin errores |
 | `pytest tests/` (con almacenes, *worker* y corpus) | 1.271 pasan, 1 omitida, 2 fallan; las 2 explicadas abajo y en verde al repetir sus archivos (87 de 87) |
 | Vitest | 147 de 147 |
-| E2E, dos corridas seguidas | En curso; se completa al terminar |
+| E2E, dos corridas seguidas | 41 de 41 en cada una, sin reintentos (6,2 y 6,7 min) |
 | Humo, respaldo, simulacro de restauración y restauración en sitio | En verde sobre `29c0ddb` en GitHub Actions (corrida 51123501061). No se repitieron en esta máquina |
 | `red_activa.inp` | SHA-256 iguales antes y después |
 
