@@ -38,6 +38,8 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `detecciones_anomalias` | `anomaly_detections` |
 | `documentos_firmados` | `signed_documents` |
 | `escenarios` | `scenarios` |
+| `flow_zone_meters` | sin cambio |
+| `flow_zones` | sin cambio |
 | `importaciones_red` | `network_imports` |
 | `mediciones_campo` | `field_measurements` |
 | `modelos_version` | `model_versions` |
@@ -446,7 +448,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 
 ### Columnas que no cambian
 
-`anomaly_score`, `assigned_at`, `bounding_box`, `completed_at`, `created_at`, `decision`, `email`, `error`, `geom`, `hashed_password`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `k1`, `k2`, `lat`, `lon`, `material`, `multipliers`, `nit`, `pdf_sha256`, `plan_id`, `project_id`, `run_id`, `sector`, `sector_id`, `sha256`, `supervisor`, `task_id`, `timestamp`, `token_sha256`, `updated_at`, `username`, `version`, `version_num`
+`anomaly_score`, `assigned_at`, `bounding_box`, `completed_at`, `created_at`, `created_by`, `decision`, `direction`, `email`, `error`, `geom`, `hashed_password`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `k1`, `k2`, `lat`, `lon`, `material`, `multipliers`, `name`, `nit`, `node_id`, `pdf_sha256`, `pipe_id`, `plan_id`, `project_id`, `reading_interval_min`, `run_id`, `sector`, `sector_id`, `sha256`, `supervisor`, `task_id`, `timestamp`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `updated_at`, `username`, `version`, `version_num`, `zone_id`
 
 ## Funciones
 
@@ -498,6 +500,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `contingency` | sin cambio |
 | `escenarios` | `scenarios` |
 | `firmas` | `signatures` |
+| `flow-zones` | sin cambio |
 | `ia` | `ai` |
 | `kpis` | sin cambio |
 | `modules` | sin cambio |

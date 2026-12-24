@@ -13,12 +13,12 @@ const BalanceDashboard = dynamic(() => import("@/features/balance/BalanceDashboa
 });
 
 // Página del Módulo de Balance Hídrico (R13, R15, R23)
-// Visualiza el IANC de Cereté distribuido en 4 polígonos de sectores con análisis estadístico.
+// IANC de toda la red y pérdidas por tramo entre macromedidores.
 // El HydraulicMap, MapToolbar y PropertiesPanel viven en AqualityShell y nunca se reinician.
 export default function BalancePage() {
   return (
     <>
-      {/* Controlador Lógico GIS: Inyección de Polígonos de Sectores */}
+      {/* Tramos entre macromedidores sobre el mapa */}
       <BalanceMapOverlay />
 
       {/* Dashboard de Balance e IANC (Lazy Loaded - R8) */}

@@ -213,8 +213,8 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: ["tolerancia_balance_ingeniero_civil"]
     migraciones: ["0020a_flow_zones"]
-    estado: "pendiente"
-    pr: null
+    estado: "en curso"
+    pr: "HorizonF4"
     r_ids: ["R-ETA-00", "R-PRI-01", "R-PRI-05"]
     g_ids: []
     hecho_cuando:

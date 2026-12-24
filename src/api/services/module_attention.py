@@ -24,7 +24,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from api.schemas.modules import AttentionDetail, AttentionItem, AttentionLevel, ModuleAttention
-from api.services import telemetria_resumen
+from api.services import flow_zones, telemetria_resumen
 
 logger = logging.getLogger(__name__)
 
@@ -271,6 +271,57 @@ def _calibration(db: Session, network_id: int | None) -> AttentionItem | None:
     )
 
 
+def _flow_zones(db: Session, network_id: int | None) -> AttentionItem | None:
+    """Same balance as the stretches panel. Without a tolerance nothing is called a loss."""
+    networks = db.execute(
+        text("""
+        SELECT id, nombre FROM redes r
+         WHERE activo AND (CAST(:network AS integer) IS NULL OR id = :network)
+           AND EXISTS (SELECT 1 FROM flow_zones z WHERE z.red_id = r.id)
+         ORDER BY id
+    """),
+        {"network": network_id},
+    ).all()
+    zones = [(z, n.nombre) for n in networks for z in flow_zones.balance(db, n.id)["zones"]]
+
+    def item(states: tuple[str, ...], level: AttentionLevel, one: str, many: str) -> AttentionItem | None:
+        chosen = [x for x in zones if x[0]["state"] in states]
+        if not chosen:
+            return None
+        chosen.sort(key=lambda x: -abs(x[0]["last_24h"]["loss_lps"] or 0.0))
+        return AttentionItem(
+            module="balance",
+            level=level,
+            count=len(chosen),
+            message=_count_text(len(chosen), one, many),
+            details=[
+                AttentionDetail(title=z["name"], note=_flow_zone_note(z), network=network)
+                for z, network in chosen[:MAX_DETAILS]
+            ],
+        )
+
+    return (
+        item(("loss",), "warning", "tramo con pérdida", "tramos con pérdida")
+        or item(("negative", "invalid"), "warning", "tramo por revisar", "tramos por revisar")
+        or item(("no_data",), "no_data", "tramo sin datos completos", "tramos sin datos completos")
+        or item(("no_tolerance",), "notice", "tramo sin tolerancia fijada", "tramos sin tolerancia fijada")
+    )
+
+
+def _flow_zone_note(zone: dict[str, Any]) -> str:
+    total = zone["last_24h"]
+    if zone["state"] == "invalid":
+        note = str(zone["problem"])
+    elif zone["state"] == "no_data":
+        note = f"{total['hours_with_data']} de {total['hours']} horas con datos"
+    elif zone["state"] == "negative":
+        note = f"Sale más agua de la que entra: {_decimal(-total['loss_lps'])} L/s. Revise los medidores"
+    else:
+        word = "Pérdida" if zone["state"] == "loss" else "Diferencia"
+        note = f"{word} de {_decimal(total['loss_lps'])} L/s en 24 horas"
+    return f"{note} · datos de prueba" if zone["test_data"] else note
+
+
 def _water_quality(db: Session, network_id: int | None) -> AttentionItem | None:
     has_results = db.execute(
         text("""
@@ -322,6 +373,7 @@ CHECKS: tuple[Check, ...] = (
     Check("telecontrol", ENGINEERING, _remote_control),
     Check("visitas", FIELD_WORK, _visits),
     Check("calibracion", ENGINEERING, _calibration),
+    Check("balance", EVERYONE, _flow_zones),
     Check("calidad", MANAGEMENT, _water_quality),
     Check("firma", ENGINEERING, _signature),
 )

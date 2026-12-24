@@ -1,12 +1,13 @@
-# Feature: Balance Hídrico y Sectores (IANC)
+# Feature: Balance hídrico y pérdidas por tramo
 
-## Descripción
-Este módulo consolida e inspecciona el balance hídrico del sistema distribuidor por sectores hidráulicos, rastreando los caudales de entrada, la facturación comercial y calculando el Índice de Agua No Contabilizada (IANC).
+- `BalanceDashboard.tsx`: panel del módulo. El IANC de toda la red es una **estimación desde la simulación**.
+- `FlowZones.tsx`: tramos entre macromedidores, de mayor a menor diferencia, con su detalle por hora y por día (E0n).
+- `FlowZoneForm.tsx`: qué medidores rodean un tramo. El servidor rechaza el que tenga un camino sin medir.
+- `BalanceMapOverlay.tsx`: tuberías de cada tramo en el mapa; ▲ ámbar solo si pierde más que la tolerancia o si sale más de lo que entra.
 
-## Componentes Incluidos
-- `BalanceDashboard.tsx`: Panel principal flotante que presenta las métricas globales de la red y del balance hídrico.
-- `BalanceMapOverlay.tsx`: Controlador GIS de MapLibre que inyecta dinámicamente los 4 polígonos de sectores hidráulicos sobre el mapa con semitransparencias neon.
-- `useBalanceHidrico.ts`: Hook reactivo (TanStack Query) para consultar el balance histórico y dinámico con fallback mock resiliente.
+Un periodo con una lectura faltante dice "Sin datos". Sin tolerancia fijada por un ingeniero, una diferencia no se llama pérdida.
 
-## Endpoints Consumidos
-- `GET /api/v1/balance/ianc?red=X` - Consultar balance hídrico e IANC histórico de la red.
+## Endpoints
+- `GET /api/v1/balance/ianc?red_codigo=X`
+- `GET /api/v1/flow-zones?network_id=N`, `/flow-zones/map`, `/flow-zones/meters`
+- `POST /api/v1/flow-zones`, `PUT /flow-zones/{id}/tolerance`, `DELETE /flow-zones/{id}` (admin e ingeniero)
