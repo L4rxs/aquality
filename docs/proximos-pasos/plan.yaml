@@ -151,8 +151,8 @@ fases:
     bloqueada_por: []
     confirmaciones_previas: ["G-HAL-04#1", "G-HAL-04#2", "G-HAL-04#3", "G-HAL-04#4"]
     migraciones: []
-    estado: "pendiente"
-    pr: null
+    estado: "en curso"
+    pr: "HorizonF2"
     r_ids: ["R-ETA-00", "R-CON-15", "R-MED-02", "R-BRE-12", "R-PRI-05"]
     g_ids:
       - "docs/horizonte/guia-tecnica/01-BASE-ACTUAL.md#G-BAS-01..14"
@@ -178,8 +178,8 @@ fases:
     confirmaciones_previas: []
     nota_orden: "Se ejecuta justo después de E0p; conserva su ID"
     migraciones: []
-    estado: "pendiente"
-    pr: null
+    estado: "en curso"
+    pr: "HorizonF2"
     r_ids: ["R-ETA-06", "R-CON-10", "R-PRI-06"]
     g_ids:
       - "docs/horizonte/guia-tecnica/10-TRANSVERSAL.md#G-CI-01..10"

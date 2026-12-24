@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 import wntr
 from pyproj import CRS
+from sqlalchemy import text
 
 from api.services.ingesta import codificacion, crs
 from api.services.ingesta.informe import construir_informe, resolver_georreferencia
@@ -49,6 +50,69 @@ def test_los_sinteticos_versionados_son_los_que_genera_el_script():
         text=True,
     )
     assert r.returncode == 0, r.stderr
+
+
+# ─── Medidas que el modelo no trae ──────────────────────────────────────────
+
+
+def _cerete_with(old: str, new: str) -> bytes:
+    text = _leer("magna_9377_cerete.inp").decode("utf-8")
+    assert text.count(old) == 1
+    return text.replace(old, new).encode("utf-8")
+
+
+class TestMissingMeasures:
+    """E0p: válvulas y bombas se guardaban con 100 m, 100 mm y C=120 que el .inp no trae."""
+
+    WITH_VALVE = _cerete_with("[EMITTERS]", " V1  N1  N6  150  TCV  0  0\n\n[EMITTERS]")
+
+    def test_valves_and_pumps_keep_missing_measures_empty(self, tmp_path):
+        inp = tmp_path / "con_valvula.inp"
+        inp.write_bytes(self.WITH_VALVE)
+        links = {e.id: e for e in importer.leer_modelo(inp).enlaces}
+        measures = {i: (links[i].longitud_m, links[i].diametro_mm, links[i].rugosidad) for i in ("B1", "V1", "T1")}
+        assert measures["B1"] == (None, None, None)
+        assert measures["V1"] == (None, pytest.approx(150), None)
+        assert measures["T1"] == pytest.approx((150, 150, 140))
+
+    def test_empty_measures_are_stored_as_null(self, db, tmp_path):
+        inp = tmp_path / "con_valvula.inp"
+        inp.write_bytes(self.WITH_VALVE)
+        db.execute(text("INSERT INTO redes (nombre, codigo) VALUES ('E0p medidas', 'e0p_medidas')"))
+        importer.importar(str(inp), "e0p_medidas", db=db)
+        rows = db.execute(
+            text("""
+            SELECT t.tipo, count(*), count(longitud_m), count(diametro_mm), count(diametro_pulgadas), count(rugosidad)
+              FROM tuberias t JOIN redes r ON r.id = t.red_id
+             WHERE r.codigo = 'e0p_medidas' GROUP BY t.tipo ORDER BY t.tipo
+        """)
+        ).all()
+        assert [tuple(r) for r in rows] == [
+            ("pipe", 18, 18, 18, 18, 18),
+            ("pump", 1, 0, 0, 0, 0),
+            ("valve", 1, 0, 1, 1, 0),
+        ]
+
+    def test_report_says_which_measures_are_missing(self):
+        report = construir_informe(self.WITH_VALVE, "con_valvula.inp")
+        said = [r for r in report["respetado"] if "«Sin datos»" in r]
+        assert len(said) == 2 and said[0].startswith("Válvulas (1)") and said[1].startswith("Bombas (1)")
+
+    def test_report_names_the_valve_without_diameter(self):
+        contents = self.WITH_VALVE.replace(b" V1  N1  N6  150", b" V1  N1  N6  0")
+        problems = {p["codigo"]: p for p in construir_informe(contents, "v.inp")["diagnostico"]["problemas"]}
+        assert problems["VALVULA_SIN_DIAMETRO"]["ejemplos"] == ["V1"]
+
+    def test_pipe_with_zero_length_blocks_the_import(self):
+        report = construir_informe(_cerete_with("T1  N1  N2  150  150  140.0", "T1  N1  N2  0  150  140.0"), "t.inp")
+        assert not report["apto"]
+        problems = {p["codigo"]: p["ejemplos"] for p in report["diagnostico"]["problemas"]}
+        assert problems["LONGITUD_NO_POSITIVA"] == ["T1"]
+
+    @pytest.mark.parametrize("row", ["150  150", "150", "150  0  140.0", "150  150  0"])
+    def test_pipe_with_missing_or_zero_diameter_or_roughness_is_not_read(self, row):
+        with pytest.raises(ErrorLectura):
+            leer_inp(_cerete_with("T1  N1  N2  150  150  140.0  0  Open", f"T1  N1  N2  {row}"))
 
 
 # ─── Codificación ───────────────────────────────────────────────────────────

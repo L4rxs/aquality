@@ -303,6 +303,16 @@ def _fidelidad(leido: ModeloLeido, opciones: dict[str, Any], elementos: dict[str
     if elementos["valvulas_por_tipo"]:
         tipos = ", ".join(f"{t} {n}" for t, n in sorted(elementos["valvulas_por_tipo"].items()))
         respetado.append(f"Válvulas de todos los tipos del modelo: {tipos}.")
+    if elementos["valvulas"]:
+        respetado.append(
+            f"Válvulas ({elementos['valvulas']}): EPANET no define su longitud ni su rugosidad; "
+            "la ficha dirá «Sin datos»."
+        )
+    if elementos["bombas"]:
+        respetado.append(
+            f"Bombas ({elementos['bombas']}): EPANET no define su longitud, diámetro ni rugosidad; "
+            "la ficha dirá «Sin datos»."
+        )
     parametro = opciones["calidad"]["parametro"]
     if parametro in ("AGE", "CHEMICAL", "TRACE"):
         respetado.append(f"Calidad del agua ({parametro}): se simula y se guarda cada hora.")
@@ -410,6 +420,9 @@ def _diagnostico(leido: ModeloLeido, coordenadas: dict[str, Any]) -> dict[str, A
             add("DIAMETRO_NO_POSITIVO", "bloqueante", "Diámetro nulo o negativo", e)
         if not (p.roughness > 0):
             add("RUGOSIDAD_NO_POSITIVA", "bloqueante", "Rugosidad nula o negativa", e)
+    for e in wn.valve_name_list:
+        if not (wn.get_link(e).diameter > 0):
+            add("VALVULA_SIN_DIAMETRO", "advertencia", "Válvula sin diámetro: quedará «Sin datos»", e)
     cota_cero = [j for j in wn.junction_name_list if float(wn.get_node(j).elevation) == 0.0]
     if cota_cero and len(cota_cero) == len(wn.junction_name_list):
         # F27b: un modelo sin elevaciones no es "unos nudos sin dato": las presiones que calcule

@@ -32,6 +32,19 @@ def test_line_rules(path, line, caught):
 
 
 @pytest.mark.parametrize(
+    ("line", "caught"),
+    [
+        ('float(getattr(link, "length", 100) or 100)', True),
+        ('getattr(link, "diameter", 0.1)', True),
+        ('getattr(link, "length", None)', False),
+        ('getattr(node, "elevation", 0)', False),
+    ],
+)
+def test_importer_never_invents_a_link_measure(line, caught):
+    assert bool(list(g.check_lines({"src/epanet/importer.py": line}))) is caught
+
+
+@pytest.mark.parametrize(
     ("code", "caught"),
     [
         ("def f(red_id: int = Query(1)): ...", True),
