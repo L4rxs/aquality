@@ -510,6 +510,9 @@ jobs:
             echo "ALMACEN_S3_SECRET_KEY=$(openssl rand -hex 32)"
             echo "DOMAIN=localhost"
             echo "PUBLIC_URL=https://localhost"
+            # 26-dic-2026: el runner trae su propio proceso (outbound-proxy) en 127.0.0.2:443 y
+            # Caddy no puede tomar el 443 en todas las direcciones; las pruebas usan localhost
+            echo "CADDY_HTTPS_PORT=127.0.0.1:443"
             echo "VERSION=ci-${GITHUB_SHA::7}"
           } > .env
           docker compose config --quiet
