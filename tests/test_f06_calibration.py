@@ -1,19 +1,18 @@
 """
-F6: pantalla de calibración y pendientes que el plan le asignó.
+F6: calibration screen and pending items the plan assigned to it.
 
-- Flujo completo por la API que usa /calibracion, sobre una COPIA aislada del
-  modelo (fixture `calibracion_aislada`): subir el CSV por red, historial,
-  detalle con la comparación candidato/activo (MAE, factores aplicados y
-  limitados, nodos con ubicación), frase obligatoria para aprobar sin
-  validación de campo, aprobación atómica y versiones del modelo.
-- /docs, /redoc y /openapi.json solo para `admin` (y en el recorrido del test
-  transversal de F2).
-- Bloqueos de login: un login correcto descuenta un fallo de su IP; un admin
-  ve y levanta bloqueos desde la interfaz, registrado en bitacora_accesos.
-- Umbrales de validación de campo (2 y 5 mca del frontend) en auditoria_reglas.
+- Full flow through the API used by /calibracion, on an isolated COPY of the model (fixture
+  `isolated_calibration`): upload the CSV per network, history, detail with the comparison
+  candidate/active (MAE, applied and limited factors, nodes with location), mandatory phrase to
+  approve without field validation, atomic approval and model versions.
+- /docs, /redoc and /openapi.json only for `admin` (and in the walk of the cross-cutting F2
+  test).
+- Login lockouts: a successful login takes one failure off its IP; an admin sees and lifts
+  lockouts from the interface, recorded in access_logs.
+- Field validation thresholds (2 and 5 mwc of the frontend) in audit_rules.
 
-Los `red_activa.inp` reales no se escriben: la fixture de sesión de conftest
-comprueba su hash.
+The real `red_activa.inp` files are not written: the session fixture of conftest checks their
+hash.
 """
 
 from pathlib import Path
@@ -25,12 +24,12 @@ import api.tasks.calibration as cal
 from api.core import sessions
 from api.core.database import SessionLocal
 from api.core.security import hash_password
-from tests.auth_util import token_para
+from tests.auth_util import token_for
 
-RAIZ = Path(__file__).resolve().parents[1]
-FRONT = RAIZ / "frontend" / "aquality-web" / "src"
+ROOT = Path(__file__).resolve().parents[1]
+FRONT = ROOT / "frontend" / "aquality-web" / "src"
 
-# El mismo CSV de prueba de la Semana 2 (conexiones cerca de nodos de Cereté).
+# The same test CSV of Week 2 (connections near nodes of Cereté).
 CSV = (
     "conexion_id,periodo_mes,periodo_ano,consumo_m3,latitud,longitud\n"
     "F6-001,3,2026,120.0,8.886,-75.813\n"
@@ -43,9 +42,9 @@ def _auth(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-def _usuario(username, rol, clave="ClaveF6Pruebas!2026"):
+def _user(username, role, key="ClaveF6Pruebas!2026"):
     with SessionLocal() as s:
-        rol_id = s.execute(text("SELECT id FROM roles WHERE name = :r"), {"r": rol}).scalar()
+        role_id = s.execute(text("SELECT id FROM roles WHERE name = :r"), {"r": role}).scalar()
         s.execute(
             text("""
             INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
@@ -53,14 +52,14 @@ def _usuario(username, rol, clave="ClaveF6Pruebas!2026"):
             ON CONFLICT (username) DO UPDATE
               SET hashed_password = EXCLUDED.hashed_password, role_id = EXCLUDED.role_id, is_active = TRUE
         """),
-            {"r": rol_id, "u": username, "h": hash_password(clave)},
+            {"r": role_id, "u": username, "h": hash_password(key)},
         )
         s.commit()
-    return token_para(username)
+    return token_for(username)
 
 
 @pytest.fixture
-def red_cerete(db):
+def cerete_network(db):
     rid = db.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar()
     if rid is None:
         pytest.skip("la base de pruebas no tiene la red cerete")
@@ -68,25 +67,25 @@ def red_cerete(db):
 
 
 @pytest.fixture
-def subir(client, admin_token, calibracion_aislada, db, monkeypatch, red_cerete):
-    """Sube el CSV por red_id (como la pantalla); el pipeline corre aquí, sobre la copia."""
-    monkeypatch.setattr(cal, "_get_pressure_measurements", lambda db, red_id, dias=30: {})
-    creadas = []
+def upload(client, admin_token, isolated_calibration, db, monkeypatch, cerete_network):
+    """Uploads the CSV by network_id (like the screen); the pipeline runs here, on the copy."""
+    monkeypatch.setattr(cal, "_get_pressure_measurements", lambda db, network_id, day_count=30: {})
+    created = []
 
-    def _subir():
+    def _upload_file():
         res = client.post(
-            f"/api/v1/calibracion/upload?red_id={red_cerete}",
+            f"/api/v1/calibracion/upload?red_id={cerete_network}",
             files={"file": ("f6.csv", CSV.encode(), "text/csv")},
             headers=_auth(admin_token),
         )
         assert res.status_code == 202, res.text
         assert res.json()["red"] == "cerete" and res.json()["task_id"]
-        r = calibracion_aislada.runs[-1]
-        creadas.append(r["calibracion_id"])
+        r = isolated_calibration.runs[-1]
+        created.append(r["calibracion_id"])
         return r
 
-    yield _subir
-    for cid in creadas:
+    yield _upload_file
+    for cid in created:
         db.execute(text("DELETE FROM calibrations WHERE id = :i"), {"i": cid})
     db.commit()
 
@@ -96,26 +95,26 @@ def _bytes(p):
         return f.read()
 
 
-class TestFlujoPantalla:
-    def test_historial_y_detalle_comparan_candidato_y_activo(self, client, admin_token, subir, red_cerete):
-        r = subir()
+class TestScreenFlow:
+    def test_history_and_detail_compare_candidate_and_active(self, client, admin_token, upload, cerete_network):
+        r = upload()
         assert r["estado"] == "calibrado_solo_facturacion"
 
-        h = client.get(f"/api/v1/calibracion/historial?red_id={red_cerete}", headers=_auth(admin_token)).json()
-        assert h["red_id"] == red_cerete and h["total"] >= 1
-        fila = next(c for c in h["calibraciones"] if c["id"] == r["calibracion_id"])
-        assert fila["estado"] == "calibrado_solo_facturacion"
-        assert fila["ejecutado_por_usuario"] == "test_admin_75"
-        assert "SIN validación" in fila["mensaje"] and fila["advertencia"]
+        h = client.get(f"/api/v1/calibracion/historial?red_id={cerete_network}", headers=_auth(admin_token)).json()
+        assert h["red_id"] == cerete_network and h["total"] >= 1
+        row = next(c for c in h["calibraciones"] if c["id"] == r["calibracion_id"])
+        assert row["estado"] == "calibrado_solo_facturacion"
+        assert row["ejecutado_por_usuario"] == "test_admin_75"
+        assert "SIN validación" in row["mensaje"] and row["advertencia"]
 
         d = client.get(f"/api/v1/calibracion/historial/{r['calibracion_id']}", headers=_auth(admin_token)).json()
         assert d["red"]["codigo"] == "cerete"
         assert d["aprobable"] is True and d["requiere_frase"] is True
         assert d["frase_confirmacion"] == cal.NO_VALIDATION_PHRASE
-        # Sin mediciones: MAE "Sin datos" (None), nunca 0
+        # Without measurements: MAE "Sin datos" (None), never 0
         assert d["metricas"]["mae_antes_mca"] is None and d["metricas"]["mae_despues_mca"] is None
         assert d["metricas"]["criterio_mae_mca"] == cal.MAE_THRESHOLD_MWC
-        # Factores aplicados y limitados (columnas nuevas de la 026)
+        # Applied and limited factors (new columns of 026)
         assert d["factores"]["rango"] == [cal.FACTOR_MIN, cal.FACTOR_MAX]
         assert d["factores"]["aplicados"] == len(d["nodos"]) > 0
         assert d["factores"]["limitados"] == sum(1 for n in d["nodos"] if n["fue_limitado"])
@@ -124,28 +123,28 @@ class TestFlujoPantalla:
             assert cal.FACTOR_MIN <= n["factor_aplicado"] <= cal.FACTOR_MAX
             assert n["factor_calculado"] is not None
             assert n["fue_limitado"] == (abs(n["factor_calculado"] - n["factor_aplicado"]) > 1e-3)
-            # Ubicación para el mapa, de la red correcta (los ids se repiten entre redes)
+            # Location for the map, of the right network (the ids are repeated between networks)
             assert n["lon"] is not None and n["lat"] is not None
         assert d["nodos_sin_ubicacion"] == 0
         assert d["modelo"]["candidato_existe"] and d["modelo"]["obsoleto"] is False
         assert d["modelo"]["base_sha256"] == d["modelo"]["activo_sha256"]
         assert d["modelo"]["candidato_sha256"] == cal.file_sha256(r["archivo_candidato"])
 
-    def test_frase_obligatoria_y_aprobacion_registrada(
-        self, client, admin_token, subir, calibracion_aislada, red_cerete, db
+    def test_mandatory_phrase_and_recorded_approval(
+        self, client, admin_token, upload, isolated_calibration, cerete_network, db
     ):
-        r = subir()
+        r = upload()
         cid = r["calibracion_id"]
-        activo = calibracion_aislada.active_model
-        original = _bytes(activo)
+        is_active = isolated_calibration.active_model
+        original = _bytes(is_active)
 
-        mal = client.post(
+        wrong = client.post(
             f"/api/v1/calibracion/{cid}/aprobar",
             headers=_auth(admin_token),
             json={"confirmar_sin_validacion": True, "confirmacion_texto": "si"},
         )
-        assert mal.status_code == 422 and cal.NO_VALIDATION_PHRASE in mal.json()["detail"]
-        assert _bytes(activo) == original
+        assert wrong.status_code == 422 and cal.NO_VALIDATION_PHRASE in wrong.json()["detail"]
+        assert _bytes(is_active) == original
 
         ok = client.post(
             f"/api/v1/calibracion/{cid}/aprobar",
@@ -154,37 +153,37 @@ class TestFlujoPantalla:
         )
         assert ok.status_code == 200, ok.text
         body = ok.json()
-        assert _bytes(activo) == _bytes(r["archivo_candidato"])
-        assert body["modelo_sha256"] == cal.file_sha256(str(activo))
-        # F11: la promoción es un cambio de puntero en la base; no hay temporales de escritura
+        assert _bytes(is_active) == _bytes(r["archivo_candidato"])
+        assert body["modelo_sha256"] == cal.file_sha256(str(is_active))
+        # F11: the promotion is a pointer change in the database; there are no temporary files
 
-        fila = db.execute(
+        row = db.execute(
             text("""SELECT status AS estado, approved_model_sha256 AS modelo_aprobado_sha256, confirmation_text AS confirmacion_texto
                                   FROM calibrations WHERE id = :i"""),
             {"i": cid},
         ).fetchone()
-        assert fila == ("aprobado", body["modelo_sha256"], cal.NO_VALIDATION_PHRASE)
+        assert row == ("aprobado", body["modelo_sha256"], cal.NO_VALIDATION_PHRASE)
         b = db.execute(
             text("""SELECT detail AS detalle FROM access_logs WHERE action = 'calibracion_aprobada'
                                ORDER BY id DESC LIMIT 1""")
         ).scalar()
         assert b["calibracion_id"] == cid and b["confirmacion_texto"] == cal.NO_VALIDATION_PHRASE
 
-        v = client.get(f"/api/v1/calibracion/versiones?red_id={red_cerete}", headers=_auth(admin_token)).json()
+        v = client.get(f"/api/v1/calibracion/versiones?red_id={cerete_network}", headers=_auth(admin_token)).json()
         assert v["activo"]["sha256"] == body["modelo_sha256"]
         assert v["activo_desde_calibracion"] == cid
-        primera = v["versiones"][0]
-        assert primera["calibracion_id"] == cid and primera["es_activo"] is True
-        assert primera["sha256_anterior"] == cal.file_sha256(body["respaldo"])
-        assert primera["validado_en_campo"] is False
-        assert primera["sin_validacion_confirmado"] == cal.NO_VALIDATION_PHRASE
+        first = v["versiones"][0]
+        assert first["calibracion_id"] == cid and first["es_activo"] is True
+        assert first["sha256_anterior"] == cal.file_sha256(body["respaldo"])
+        assert first["validado_en_campo"] is False
+        assert first["sin_validacion_confirmado"] == cal.NO_VALIDATION_PHRASE
 
         d = client.get(f"/api/v1/calibracion/historial/{cid}", headers=_auth(admin_token)).json()
         assert d["aprobable"] is False and d["aprobado_por_usuario"] == "test_admin_75"
 
-    def test_candidato_obsoleto_se_marca_en_el_detalle(self, client, admin_token, subir):
-        r1 = subir()
-        r2 = subir()
+    def test_stale_candidate_is_flagged_in_the_detail(self, client, admin_token, upload):
+        r1 = upload()
+        r2 = upload()
         ok = client.post(
             f"/api/v1/calibracion/{r1['calibracion_id']}/aprobar",
             headers=_auth(admin_token),
@@ -194,11 +193,13 @@ class TestFlujoPantalla:
         d = client.get(f"/api/v1/calibracion/historial/{r2['calibracion_id']}", headers=_auth(admin_token)).json()
         assert d["modelo"]["obsoleto"] is True and d["aprobable"] is False
 
-    def test_gerencia_ve_pero_no_aprueba_ni_sube(self, client, subir, red_cerete):
-        r = subir()
-        tok = _usuario("f6_gerencia", "gerencia")
+    def test_management_sees_but_does_not_approve_or_upload(self, client, upload, cerete_network):
+        r = upload()
+        tok = _user("f6_gerencia", "gerencia")
         assert client.get(f"/api/v1/calibracion/historial/{r['calibracion_id']}", headers=_auth(tok)).status_code == 200
-        assert client.get(f"/api/v1/calibracion/versiones?red_id={red_cerete}", headers=_auth(tok)).status_code == 200
+        assert (
+            client.get(f"/api/v1/calibracion/versiones?red_id={cerete_network}", headers=_auth(tok)).status_code == 200
+        )
         assert (
             client.post(
                 f"/api/v1/calibracion/{r['calibracion_id']}/aprobar",
@@ -209,14 +210,14 @@ class TestFlujoPantalla:
         )
         assert (
             client.post(
-                f"/api/v1/calibracion/upload?red_id={red_cerete}",
+                f"/api/v1/calibracion/upload?red_id={cerete_network}",
                 headers=_auth(tok),
                 files={"file": ("x.csv", CSV.encode(), "text/csv")},
             ).status_code
             == 403
         )
 
-    def test_red_inexistente(self, client, admin_token, calibracion_aislada):
+    def test_unknown_network(self, client, admin_token, isolated_calibration):
         assert (
             client.post(
                 "/api/v1/calibracion/upload?red_id=999999",
@@ -227,92 +228,92 @@ class TestFlujoPantalla:
         )
         assert client.get("/api/v1/calibracion/versiones?red_id=999999", headers=_auth(admin_token)).status_code == 404
 
-    def test_ruta_del_modelo_es_la_version_activa(self, calibracion_aislada, db):
-        """F11: la ruta es la copia local de la versión activa del repositorio de modelos."""
+    def test_model_path_is_the_active_version(self, isolated_calibration, db):
+        """F11: the path is the local copy of the active version of the model repository."""
         import hashlib
 
         from api.services.model_versions import ModelStore
 
-        ruta = cal._get_inp_path("cerete")
-        assert ruta is not None
-        activa = ModelStore(db).active_version("cerete")
-        assert activa is not None
-        with open(ruta, "rb") as f:
-            assert hashlib.sha256(f.read()).hexdigest() == activa.sha256
+        path = cal._get_inp_path("cerete")
+        assert path is not None
+        active = ModelStore(db).active_version("cerete")
+        assert active is not None
+        with open(path, "rb") as f:
+            assert hashlib.sha256(f.read()).hexdigest() == active.sha256
 
 
-class TestDocumentacionSoloAdmin:
-    RUTAS = ("/docs", "/redoc", "/openapi.json")
+class TestDocumentationAdminOnly:
+    ROUTES = ("/docs", "/redoc", "/openapi.json")
 
-    def test_sin_sesion_401_ingeniero_403_admin_200(self, client, admin_token):
-        ing = _usuario("f6_ingeniero_docs", "ingeniero")
-        for ruta in self.RUTAS:
+    def test_without_session_401_engineer_403_admin_200(self, client, admin_token):
+        engineer = _user("f6_ingeniero_docs", "ingeniero")
+        for path in self.ROUTES:
             client.cookies.clear()
-            assert client.get(ruta).status_code == 401, ruta
-            assert client.get(ruta, headers=_auth(ing)).status_code == 403, ruta
-            assert client.get(ruta, headers=_auth(admin_token)).status_code == 200, ruta
-        esquema = client.get("/openapi.json", headers=_auth(admin_token)).json()
-        assert "/api/v1/calibracion/versiones" in esquema["paths"]
+            assert client.get(path).status_code == 401, path
+            assert client.get(path, headers=_auth(engineer)).status_code == 403, path
+            assert client.get(path, headers=_auth(admin_token)).status_code == 200, path
+        schema = client.get("/openapi.json", headers=_auth(admin_token)).json()
+        assert "/api/v1/calibracion/versiones" in schema["paths"]
 
-    def test_estan_en_el_recorrido_del_test_transversal(self):
-        from tests.test_f02_seguridad_acceso import _roles_de, _rutas_api
+    def test_are_covered_by_the_cross_cutting_test(self):
+        from tests.test_f02_access_security import _api_routes, _roles_of
 
-        vistas = {r.path: r for _, r in _rutas_api()}
-        for ruta in self.RUTAS:
-            assert ruta in vistas, f"{ruta} no está en el recorrido de F2"
-            assert _roles_de(vistas[ruta].dependant) == {"admin"}
+        views = {r.path: r for _, r in _api_routes()}
+        for path in self.ROUTES:
+            assert path in views, f"{path} no está en el recorrido de F2"
+            assert _roles_of(views[path].dependant) == {"admin"}
 
-    def test_caddy_las_envia_a_la_api(self):
-        caddy = (RAIZ / "Caddyfile").read_text(encoding="utf-8")
-        linea = next(ln for ln in caddy.splitlines() if ln.strip().startswith("@api path"))
-        for ruta in self.RUTAS:
-            assert ruta in linea.split()
+    def test_caddy_sends_them_to_the_api(self):
+        caddy = (ROOT / "Caddyfile").read_text(encoding="utf-8")
+        line = next(ln for ln in caddy.splitlines() if ln.strip().startswith("@api path"))
+        for path in self.ROUTES:
+            assert path in line.split()
 
 
-class TestBloqueosLogin:
-    USUARIO = "f6_bloqueo"
-    CLAVE = "ClaveBloqueoF6!2026"
+class TestLoginLockouts:
+    USER = "f6_bloqueo"
+    PASSWORD = "ClaveBloqueoF6!2026"
 
     @pytest.fixture(autouse=True)
-    def _limpio(self):
+    def _clean(self):
         cli = sessions.redis_client()
-        for clave in cli.scan_iter("aq:login:fallos:*"):
-            cli.delete(clave)
+        for key in cli.scan_iter("aq:login:fallos:*"):
+            cli.delete(key)
         yield
-        for clave in cli.scan_iter("aq:login:fallos:*"):
-            cli.delete(clave)
+        for key in cli.scan_iter("aq:login:fallos:*"):
+            cli.delete(key)
 
-    def _login(self, client, clave):
-        return client.post("/api/v1/auth/login", data={"username": self.USUARIO, "password": clave})
+    def _login(self, client, key):
+        return client.post("/api/v1/auth/login", data={"username": self.USER, "password": key})
 
-    def test_login_correcto_descuenta_un_fallo_de_la_ip(self, client):
-        _usuario(self.USUARIO, "ingeniero", self.CLAVE)
+    def test_correct_login_discounts_one_ip_failure(self, client):
+        _user(self.USER, "ingeniero", self.PASSWORD)
         cli = sessions.redis_client()
         for _ in range(3):
             assert self._login(client, "incorrecta").status_code == 401
-        ip_clave = next(k for k in cli.scan_iter("aq:login:fallos:ip:*"))
-        assert int(cli.get(ip_clave)) == 3
-        assert self._login(client, self.CLAVE).status_code == 200
-        assert int(cli.get(ip_clave)) == 2
-        assert self._login(client, self.CLAVE).status_code == 200
-        assert self._login(client, self.CLAVE).status_code == 200
-        assert cli.get(ip_clave) is None  # llega a 0 y se borra
+        ip_key = next(k for k in cli.scan_iter("aq:login:fallos:ip:*"))
+        assert int(cli.get(ip_key)) == 3
+        assert self._login(client, self.PASSWORD).status_code == 200
+        assert int(cli.get(ip_key)) == 2
+        assert self._login(client, self.PASSWORD).status_code == 200
+        assert self._login(client, self.PASSWORD).status_code == 200
+        assert cli.get(ip_key) is None  # it reaches 0 and is deleted
 
-    def test_un_contador_bloqueado_no_se_descuenta(self):
+    def test_a_locked_counter_is_not_discounted(self):
         ip = "198.51.100.200"
         for i in range(sessions.LOGIN_MAX_FAILURES):
             sessions.record_login_failure(ip, f"f6_u{i}")
         assert sessions.discount_ip_failure(ip) == sessions.LOGIN_MAX_FAILURES
         assert sessions.login_lockout(ip, "x") > 0
 
-    def test_admin_ve_y_levanta_el_bloqueo_con_registro(self, client, admin_token, db):
+    def test_admin_sees_and_lifts_the_lockout_and_it_is_logged(self, client, admin_token, db):
         ip = "198.51.100.201"
         for i in range(sessions.LOGIN_MAX_FAILURES):
             sessions.record_login_failure(ip, f"f6_v{i}")
-        lista = client.get("/api/v1/auth/bloqueos", headers=_auth(admin_token)).json()
-        fila = next(c for c in lista["contadores"] if c["tipo"] == "ip" and c["valor"] == ip)
-        assert fila["bloqueado"] is True and fila["segundos_restantes"] > 0
-        assert lista["maximo_fallos"] == sessions.LOGIN_MAX_FAILURES
+        items = client.get("/api/v1/auth/bloqueos", headers=_auth(admin_token)).json()
+        row = next(c for c in items["contadores"] if c["tipo"] == "ip" and c["valor"] == ip)
+        assert row["bloqueado"] is True and row["segundos_restantes"] > 0
+        assert items["maximo_fallos"] == sessions.LOGIN_MAX_FAILURES
 
         r = client.post(
             "/api/v1/auth/bloqueos/desbloquear", headers=_auth(admin_token), json={"tipo": "ip", "valor": ip}
@@ -324,7 +325,7 @@ class TestBloqueosLogin:
                                WHERE action = 'login_desbloqueado' ORDER BY id DESC LIMIT 1""")
         ).fetchone()
         assert b[0] == f"ip:{ip}" and b[1]["estaba_bloqueado"] is True and b[2] == "test_admin_75"
-        # Sin contador: 404 (no se registra nada nuevo)
+        # No counter: 404 (nothing new is recorded)
         assert (
             client.post(
                 "/api/v1/auth/bloqueos/desbloquear", headers=_auth(admin_token), json={"tipo": "ip", "valor": ip}
@@ -332,15 +333,17 @@ class TestBloqueosLogin:
             == 404
         )
 
-    def test_desbloquear_usuario_y_permisos(self, client, admin_token):
+    def test_unlock_user_and_permissions(self, client, admin_token):
         for i in range(sessions.LOGIN_MAX_FAILURES):
-            sessions.record_login_failure(f"203.0.113.{100 + i}", self.USUARIO)
-        assert sessions.login_lockout("192.0.2.1", self.USUARIO) > 0
-        ing = _usuario("f6_ingeniero_bloq", "ingeniero")
-        assert client.get("/api/v1/auth/bloqueos", headers=_auth(ing)).status_code == 403
+            sessions.record_login_failure(f"203.0.113.{100 + i}", self.USER)
+        assert sessions.login_lockout("192.0.2.1", self.USER) > 0
+        engineer = _user("f6_ingeniero_bloq", "ingeniero")
+        assert client.get("/api/v1/auth/bloqueos", headers=_auth(engineer)).status_code == 403
         assert (
             client.post(
-                "/api/v1/auth/bloqueos/desbloquear", headers=_auth(ing), json={"tipo": "usuario", "valor": self.USUARIO}
+                "/api/v1/auth/bloqueos/desbloquear",
+                headers=_auth(engineer),
+                json={"tipo": "usuario", "valor": self.USER},
             ).status_code
             == 403
         )
@@ -353,31 +356,31 @@ class TestBloqueosLogin:
         r = client.post(
             "/api/v1/auth/bloqueos/desbloquear",
             headers=_auth(admin_token),
-            json={"tipo": "usuario", "valor": self.USUARIO.upper()},
+            json={"tipo": "usuario", "valor": self.USER.upper()},
         )
         assert r.status_code == 200
-        assert sessions.login_lockout("192.0.2.1", self.USUARIO) == 0
+        assert sessions.login_lockout("192.0.2.1", self.USER) == 0
 
 
-class TestUmbralesValidacionEnAuditRules:
-    def test_endpoint_entrega_los_umbrales_de_validacion(self, client, admin_token, red_cerete, db):
-        reglas = dict(
+class TestValidationThresholdsInAuditRules:
+    def test_endpoint_returns_the_validation_thresholds(self, client, admin_token, cerete_network, db):
+        rules = dict(
             db.execute(
                 text("""SELECT code AS codigo, max_value AS valor_max FROM audit_rules
                                          WHERE code LIKE 'VALIDACION_DELTA_%'""")
             ).fetchall()
         )
-        assert set(reglas) == {"VALIDACION_DELTA_ADVERTENCIA", "VALIDACION_DELTA_ALARMA"}
-        r = client.get(f"/api/v1/red/umbrales-presion?red_id={red_cerete}", headers=_auth(admin_token)).json()
-        assert r["validacion"]["advertencia"]["valor"] == float(reglas["VALIDACION_DELTA_ADVERTENCIA"])
-        assert r["validacion"]["alarma"]["valor"] == float(reglas["VALIDACION_DELTA_ALARMA"])
+        assert set(rules) == {"VALIDACION_DELTA_ADVERTENCIA", "VALIDACION_DELTA_ALARMA"}
+        r = client.get(f"/api/v1/red/umbrales-presion?red_id={cerete_network}", headers=_auth(admin_token)).json()
+        assert r["validacion"]["advertencia"]["valor"] == float(rules["VALIDACION_DELTA_ADVERTENCIA"])
+        assert r["validacion"]["alarma"]["valor"] == float(rules["VALIDACION_DELTA_ALARMA"])
         assert r["validacion"]["alarma"]["regla"] == "VALIDACION_DELTA_ALARMA"
 
-    def test_cambiar_la_regla_cambia_el_resumen_de_campo(self, db, red_cerete):
-        """Dentro de una transacción que se deshace: no deja filas ni reglas cambiadas."""
+    def test_changing_the_rule_changes_the_field_summary(self, db, cerete_network):
+        """Inside a transaction that is rolled back: it leaves no rows or changed rules."""
         from api.services.field_measurements import metrics
 
-        db.execute(text("DELETE FROM field_measurements WHERE network_id = :m"), {"m": red_cerete})
+        db.execute(text("DELETE FROM field_measurements WHERE network_id = :m"), {"m": cerete_network})
         db.execute(
             text("""INSERT INTO field_measurements (network_id, node_id, measured_at, pressure_mwc,
                                                         capture_type, instrument_code, delta_mwc)
@@ -385,43 +388,43 @@ class TestUmbralesValidacionEnAuditRules:
                                   'manometro_puntual', 'PRUEBA-F6', v.d
                            FROM (SELECT id FROM nodes WHERE network_id = :m ORDER BY id LIMIT 1) n,
                                 (VALUES (1.0), (3.0), (6.0)) AS v(d)"""),
-            {"m": red_cerete},
+            {"m": cerete_network},
         )
         try:
-            m = metrics(db, red_cerete)
+            m = metrics(db, cerete_network)
             assert m["comparadas"] == 3
             assert m["umbrales_validacion"]["advertencia"]["valor"] == 2.0
             assert m["pct_dentro_advertencia"] == pytest.approx(33.3)  # |1|
             assert m["pct_dentro_alarma"] == pytest.approx(66.7)  # |1|, |3|
             db.execute(text("UPDATE audit_rules SET max_value = 4 WHERE code = 'VALIDACION_DELTA_ADVERTENCIA'"))
-            assert metrics(db, red_cerete)["pct_dentro_advertencia"] == pytest.approx(66.7)
+            assert metrics(db, cerete_network)["pct_dentro_advertencia"] == pytest.approx(66.7)
             db.execute(text("UPDATE audit_rules SET max_value = NULL WHERE code = 'VALIDACION_DELTA_ALARMA'"))
-            assert metrics(db, red_cerete)["pct_dentro_alarma"] is None  # sin valor: "Sin datos"
+            assert metrics(db, cerete_network)["pct_dentro_alarma"] is None  # no value: "Sin datos"
         finally:
             db.rollback()
 
-    def test_el_frontend_ya_no_tiene_los_umbrales_fijos(self):
-        encontrados = [
+    def test_the_frontend_no_longer_has_fixed_thresholds(self):
+        found_items = [
             str(p.relative_to(FRONT))
             for p in FRONT.rglob("*.ts*")
             if "CONFIANZA_DELTA_" in p.read_text(encoding="utf-8", errors="ignore")
         ]
-        assert not encontrados, f"Umbrales de validación fijos en el frontend: {encontrados}"
+        assert not found_items, f"Umbrales de validación fijos en el frontend: {found_items}"
 
 
-class TestPantalla:
-    def test_vista_y_enlace_en_la_barra(self):
+class TestScreen:
+    def test_view_and_link_in_the_bar(self):
         assert (FRONT / "app" / "(platform)" / "calibracion" / "page.tsx").exists()
-        # F24b: los módulos viven en el catálogo del lanzador, que la barra superior usa
-        capa = FRONT / "components" / "layout"
-        tb = (capa / "TopBar.tsx").read_text(encoding="utf-8")
+        # F24b: the modules live in the launcher catalogue, which the top bar uses
+        layer = FRONT / "components" / "layout"
+        tb = (layer / "TopBar.tsx").read_text(encoding="utf-8")
         assert "groupsForRole" in tb and "<ModuleLauncher" in tb
-        catalogo = (capa / "modules.ts").read_text(encoding="utf-8")
-        assert '{ path: "/calibracion", name: "Calibración"' in catalogo
+        catalog = (layer / "modules.ts").read_text(encoding="utf-8")
+        assert '{ path: "/calibracion", name: "Calibración"' in catalog
 
-    def test_guion_paso_4_sin_docs(self):
-        g = (RAIZ / "docs" / "piloto" / "GUION_DEMO_MINVIVIENDA.md").read_text(encoding="utf-8")
-        tabla = next(ln for ln in g.splitlines() if ln.startswith("| 4 |"))
-        assert "/calibracion" in tabla and "/docs" not in tabla
-        paso4 = g[g.index("## Paso 4") : g.index("## Paso 5")]
-        assert "/docs" not in paso4 and "/calibracion" in paso4
+    def test_script_step_4_without_docs(self):
+        g = (ROOT / "docs" / "piloto" / "GUION_DEMO_MINVIVIENDA.md").read_text(encoding="utf-8")
+        table = next(ln for ln in g.splitlines() if ln.startswith("| 4 |"))
+        assert "/calibracion" in table and "/docs" not in table
+        step4 = g[g.index("## Paso 4") : g.index("## Paso 5")]
+        assert "/docs" not in step4 and "/calibracion" in step4

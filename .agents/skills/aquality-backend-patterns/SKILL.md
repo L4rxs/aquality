@@ -44,5 +44,5 @@ Follow these concrete patterns whenever modifying `src/` or `alembic/`.
 ## 5. Verification Before Finishing
 
 1. Run `ruff check .`, `ruff format --check .`, and `mypy`.
-2. Run targeted tests plus `tests/test_f02_seguridad_acceso.py` and `tests/test_f10a_orden_estandar.py`.
+2. Run targeted tests plus `tests/test_f02_access_security.py` and `tests/test_f10a_standard_layout.py`.
 3. Confirm `epanet/modelos/*/red_activa.inp` is untouched.

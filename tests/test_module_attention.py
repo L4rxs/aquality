@@ -23,39 +23,39 @@ def db(admin_token):  # it also creates the user the orders need
 
 
 @pytest.fixture
-def red_id(db) -> int:
+def network_id(db) -> int:
     """A network with nothing pending."""
-    red = db.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar_one()
+    network = db.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar_one()
     for table in ("alerts", "scada_commands", "visit_plans", "calibrations", "telemetry_averages"):
-        db.execute(text(f"DELETE FROM {table} WHERE network_id = :r"), {"r": red})
-    return red
+        db.execute(text(f"DELETE FROM {table} WHERE network_id = :r"), {"r": network})
+    return network
 
 
-def _by_module(db, red_id, role="admin"):
-    return {i.module: i for i in svc.module_attention(db, role, red_id).items}
+def _by_module(db, network_id, role="admin"):
+    return {i.module: i for i in svc.module_attention(db, role, network_id).items}
 
 
-def _alert(db, red_id, origin, severity, *, active=True, attended=False):
+def _alert(db, network_id, origin, severity, *, active=True, attended=False):
     db.execute(
         text("""
         INSERT INTO alerts (network_id, type, severity, description, origin, is_active, acknowledged_at)
         VALUES (:r, 'presion_baja', :s, 'prueba', :o, :a, CASE WHEN :t THEN NOW() END)
     """),
-        {"r": red_id, "s": severity, "o": origin, "a": active, "t": attended},
+        {"r": network_id, "s": severity, "o": origin, "a": active, "t": attended},
     )
 
 
-def _order(db, red_id, status, high_risk):
+def _order(db, network_id, status, high_risk):
     db.execute(
         text("""
         INSERT INTO scada_commands (valve_id, requested_status, status, is_high_risk, network_id, user_id)
         VALUES ('V1', 'closed', :s, :h, :r, (SELECT MIN(id) FROM users))
     """),
-        {"s": status, "h": high_risk, "r": red_id},
+        {"s": status, "h": high_risk, "r": network_id},
     )
 
 
-def _visit(db, red_id, days, hour="08:00"):
+def _visit(db, network_id, days, hour="08:00"):
     db.execute(
         text("""
         INSERT INTO visit_plans (network_id, name, visit_date, status)
@@ -63,7 +63,7 @@ def _visit(db, red_id, days, hour="08:00"):
                 ((NOW() AT TIME ZONE 'America/Bogota')::date + CAST(:d AS integer) + CAST(:h AS time))
                 AT TIME ZONE 'America/Bogota', 'abierto')
     """),
-        {"r": red_id, "d": days, "h": hour},
+        {"r": network_id, "d": days, "h": hour},
     )
 
 
@@ -79,45 +79,45 @@ def _sensor(status):
     }
 
 
-def test_nothing_pending_only_reports_missing_data(db, red_id):
-    items = _by_module(db, red_id)
+def test_nothing_pending_only_reports_missing_data(db, network_id):
+    items = _by_module(db, network_id)
     assert items["telemetria"].level == "no_data" and items["telemetria"].count is None
     assert {i.level for m, i in items.items() if m != "firma"} == {"no_data"}
 
 
-def test_only_open_alerts_count_and_each_origin_goes_to_its_module(db, red_id):
-    _alert(db, red_id, "simulacion", "warning")
-    _alert(db, red_id, "simulacion", "critical")
-    _alert(db, red_id, "simulacion", "critical", active=False)
-    _alert(db, red_id, "simulacion", "critical", attended=True)
-    _alert(db, red_id, "simulacion", "info")
-    _alert(db, red_id, "ia_telemetria", "warning")
-    items = _by_module(db, red_id)
+def test_only_open_alerts_count_and_each_origin_goes_to_its_module(db, network_id):
+    _alert(db, network_id, "simulacion", "warning")
+    _alert(db, network_id, "simulacion", "critical")
+    _alert(db, network_id, "simulacion", "critical", active=False)
+    _alert(db, network_id, "simulacion", "critical", attended=True)
+    _alert(db, network_id, "simulacion", "info")
+    _alert(db, network_id, "ia_telemetria", "warning")
+    items = _by_module(db, network_id)
     assert (items["mapa"].level, items["mapa"].count) == ("alarm", 2)
     assert items["mapa"].message == "2 alertas sin atender"
     assert (items["stumpy"].level, items["stumpy"].message) == ("warning", "1 alerta sin atender")
 
 
 @pytest.mark.parametrize(("high_risk", "level"), [(False, "notice"), (True, "warning")])
-def test_orders_waiting_for_a_decision(db, red_id, high_risk, level):
-    _order(db, red_id, "simulacion_exitosa", high_risk)
-    _order(db, red_id, "ejecutado", True)
-    item = _by_module(db, red_id)["telecontrol"]
+def test_orders_waiting_for_a_decision(db, network_id, high_risk, level):
+    _order(db, network_id, "simulacion_exitosa", high_risk)
+    _order(db, network_id, "ejecutado", True)
+    item = _by_module(db, network_id)["telecontrol"]
     assert (item.level, item.count, item.message) == (level, 1, "1 orden por decidir")
 
 
-def test_overdue_visits_win_over_todays_and_future_ones_are_silent(db, red_id):
-    _visit(db, red_id, 1)
-    assert "visitas" not in _by_module(db, red_id)
-    _visit(db, red_id, 0)
-    assert (_by_module(db, red_id)["visitas"].level, _by_module(db, red_id)["visitas"].message) == (
+def test_overdue_visits_win_over_todays_and_future_ones_are_silent(db, network_id):
+    _visit(db, network_id, 1)
+    assert "visitas" not in _by_module(db, network_id)
+    _visit(db, network_id, 0)
+    assert (_by_module(db, network_id)["visitas"].level, _by_module(db, network_id)["visitas"].message) == (
         "notice",
         "1 visita para hoy",
     )
-    _visit(db, red_id, 0, "23:30")  # already tomorrow in UTC
-    assert _by_module(db, red_id)["visitas"].message == "2 visitas para hoy"
-    _visit(db, red_id, -1, "23:30")
-    assert _by_module(db, red_id)["visitas"].message == "1 visita vencida sin cerrar"
+    _visit(db, network_id, 0, "23:30")  # already tomorrow in UTC
+    assert _by_module(db, network_id)["visitas"].message == "2 visitas para hoy"
+    _visit(db, network_id, -1, "23:30")
+    assert _by_module(db, network_id)["visitas"].message == "1 visita vencida sin cerrar"
 
 
 @pytest.mark.parametrize(
@@ -129,23 +129,25 @@ def test_overdue_visits_win_over_todays_and_future_ones_are_silent(db, red_id):
         (["sin_conexion"], "warning", "1 sensor sin conexión"),
     ],
 )
-def test_telemetry_uses_the_status_of_its_own_screen(db, red_id, monkeypatch, states, level, message):
+def test_telemetry_uses_the_status_of_its_own_screen(db, network_id, monkeypatch, states, level, message):
     sensors = {"sensores": [_sensor(s) for s in states]}
-    monkeypatch.setattr(svc.telemetry_summary, "summary", lambda _db, _red: sensors)
-    item = _by_module(db, red_id).get("telemetria")
+    monkeypatch.setattr(svc.telemetry_summary, "summary", lambda _db, _network: sensors)
+    item = _by_module(db, network_id).get("telemetria")
     assert (item and item.level, item and item.message) == (level, message)
 
 
-def test_details_say_what_where_and_put_the_worst_first(db, red_id, monkeypatch):
-    _alert(db, red_id, "simulacion", "critical")
-    db.execute(text("UPDATE alerts SET current_value = 3.32, threshold_used = 15 WHERE network_id = :r"), {"r": red_id})
-    for _ in range(svc.MAX_DETAILS + 1):
-        _alert(db, red_id, "simulacion", "warning")
-    _order(db, red_id, "simulacion_exitosa", True)
-    monkeypatch.setattr(
-        svc.telemetry_summary, "summary", lambda _db, _red: {"sensores": [_sensor("sin_conexion"), _sensor("bajo")]}
+def test_details_say_what_where_and_put_the_worst_first(db, network_id, monkeypatch):
+    _alert(db, network_id, "simulacion", "critical")
+    db.execute(
+        text("UPDATE alerts SET current_value = 3.32, threshold_used = 15 WHERE network_id = :r"), {"r": network_id}
     )
-    items = _by_module(db, red_id)
+    for _ in range(svc.MAX_DETAILS + 1):
+        _alert(db, network_id, "simulacion", "warning")
+    _order(db, network_id, "simulacion_exitosa", True)
+    monkeypatch.setattr(
+        svc.telemetry_summary, "summary", lambda _db, _network: {"sensores": [_sensor("sin_conexion"), _sensor("bajo")]}
+    )
+    items = _by_module(db, network_id)
     alerts = items["mapa"]
     assert (alerts.level, alerts.count, len(alerts.details)) == ("alarm", svc.MAX_DETAILS + 2, svc.MAX_DETAILS)
     assert (alerts.details[0].title, alerts.details[0].note) == (
@@ -160,19 +162,19 @@ def test_details_say_what_where_and_put_the_worst_first(db, red_id, monkeypatch)
     assert [d.note for d in items["telemetria"].details] == ["8,2 mca. Por debajo de 15,0 mca"]
 
 
-def test_most_severe_first(db, red_id):
-    _visit(db, red_id, 0)
-    _order(db, red_id, "simulacion_exitosa", True)
-    _alert(db, red_id, "simulacion", "critical")
-    levels = [i.level for i in svc.module_attention(db, "admin", red_id).items]
+def test_most_severe_first(db, network_id):
+    _visit(db, network_id, 0)
+    _order(db, network_id, "simulacion_exitosa", True)
+    _alert(db, network_id, "simulacion", "critical")
+    levels = [i.level for i in svc.module_attention(db, "admin", network_id).items]
     assert levels == sorted(levels, key=svc.SEVERITY_ORDER.__getitem__) and levels[0] == "alarm"
 
 
-def test_a_failing_check_is_reported_and_does_not_hide_the_others(db, red_id, monkeypatch):
-    def broken(session, _red):
+def test_a_failing_check_is_reported_and_does_not_hide_the_others(db, network_id, monkeypatch):
+    def broken(session, _network):
         session.execute(text("SELECT * FROM tabla_que_no_existe"))
 
-    def slow(session, _red):
+    def slow(session, _network):
         session.execute(text("SELECT pg_sleep(5)"))
 
     monkeypatch.setattr(svc, "CHECK_TIMEOUT_MS", 200)
@@ -185,8 +187,8 @@ def test_a_failing_check_is_reported_and_does_not_hide_the_others(db, red_id, mo
             svc.Check("visitas", svc.FIELD_WORK, svc._visits),
         ),
     )
-    _visit(db, red_id, 0)
-    result = svc.module_attention(db, "admin", red_id)
+    _visit(db, network_id, 0)
+    result = svc.module_attention(db, "admin", network_id)
     assert result.unavailable == ["mapa", "stumpy"]
     assert [i.module for i in result.items] == ["visitas"]
 
@@ -200,12 +202,12 @@ def test_a_failing_check_is_reported_and_does_not_hide_the_others(db, red_id, mo
         ("gerencia", {"telecontrol", "calibracion", "visitas", "firma"}),
     ],
 )
-def test_each_role_only_runs_the_checks_of_its_modules(db, red_id, monkeypatch, role, hidden):
+def test_each_role_only_runs_the_checks_of_its_modules(db, network_id, monkeypatch, role, hidden):
     ran = []
     monkeypatch.setattr(
-        svc, "CHECKS", tuple(c._replace(run=lambda _db, _red, m=c.module: ran.append(m)) for c in svc.CHECKS)
+        svc, "CHECKS", tuple(c._replace(run=lambda _db, _network, m=c.module: ran.append(m)) for c in svc.CHECKS)
     )
-    svc.module_attention(db, role, red_id)
+    svc.module_attention(db, role, network_id)
     assert set(ran) == ALL_MODULES - hidden
 
 

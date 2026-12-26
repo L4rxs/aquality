@@ -1,14 +1,14 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""F10a, paso 0 — verificación de F9 en el PC del usuario.
+"""F10a, step 0 — F9 check on the user's PC.
 
-1. (MEDIA) 502 de Caddy en el primer cierre tras arrancar, sin registro en la API:
-   keep-alive de uvicorn mayor que el de Caddy, reintento de conexión en Caddy,
-   Caddy espera a la API sana; y en el frontend ninguna espera de tarea queda
-   indefinida (error con reintentar; tests de Vitest con 502 y tiempo agotado).
-2. (BAJA) PDF del plan: un segmento de 1-2 caracteres tras `_` no queda solo en
-   una línea; si el nombre no cabe, baja la letra de esa celda.
-3. (BAJA) Imprimir el PDF reutiliza el enlace vigente; uno nuevo solo con
-   "Generar enlace nuevo", que revoca el anterior. Todo en la bitácora.
+1. (MEDIUM) 502 from Caddy on the first shutdown after starting, with no record in the API: uvicorn
+   keep-alive longer than Caddy's, connection retry in Caddy, Caddy waits for the healthy API; and
+   in the frontend no task wait is left open-ended (error with retry; Vitest tests with 502 and
+   timeout).
+2. (LOW) PDF of the plan: a segment of 1-2 characters after `_` is not left alone on a line; if
+   the name does not fit, the font of that cell gets smaller.
+3. (LOW) Printing the PDF reuses the current link; a new one only with "Generar enlace nuevo",
+   which revokes the previous one. Everything is recorded in the log.
 """
 
 from __future__ import annotations
@@ -22,110 +22,110 @@ import yaml
 from sqlalchemy import text
 
 from api.core.database import SessionLocal
-from tests.test_f12_visitas import _acciones, _crear, _h, limpiar, red_id, tokens  # noqa: F401 (fixtures)
+from tests.test_f12_visits import _actions, _create, _h, clean, network_id, tokens  # noqa: F401 (fixtures)
 
-RAIZ = Path(__file__).resolve().parents[1]
-FRONT = RAIZ / "frontend" / "aquality-web"
+ROOT = Path(__file__).resolve().parents[1]
+FRONT = ROOT / "frontend" / "aquality-web"
 
 
 # =============================================================================
-# 1. 502 en el primer cierre
+# 1. 502 on the first shutdown
 # =============================================================================
 
 
-class TestProxySinCarreraDeKeepAlive:
-    def test_uvicorn_cierra_despues_que_caddy(self):
-        cmd = (RAIZ / "Dockerfile.prod").read_text(encoding="utf-8")
+class TestProxyWithoutKeepAliveRace:
+    def test_uvicorn_closes_after_caddy(self):
+        cmd = (ROOT / "Dockerfile.prod").read_text(encoding="utf-8")
         uvicorn = int(re.search(r'"--timeout-keep-alive", "(\d+)"', cmd).group(1))
-        caddy = (RAIZ / "Caddyfile").read_text(encoding="utf-8")
+        caddy = (ROOT / "Caddyfile").read_text(encoding="utf-8")
         caddy_keepalive = int(re.search(r"keepalive (\d+)s", caddy).group(1))
         assert uvicorn > caddy_keepalive, "Caddy debe cerrar primero las conexiones ociosas"
         assert '"--timeout-worker-healthcheck", "30"' in cmd
 
-    def test_caddy_reintenta_la_conexion_y_espera_la_api_sana(self):
-        caddy = (RAIZ / "Caddyfile").read_text(encoding="utf-8")
+    def test_caddy_retries_the_connection_and_waits_for_a_healthy_api(self):
+        caddy = (ROOT / "Caddyfile").read_text(encoding="utf-8")
         assert "lb_try_duration 10s" in caddy and "dial_timeout" in caddy
-        compose = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8"))
+        compose = yaml.safe_load((ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8"))
         assert compose["services"]["caddy"]["depends_on"]["api"]["condition"] == "service_healthy"
         assert "healthcheck" in compose["services"]["api"]
 
 
-class TestEsperasDeTareasEnElFrontend:
-    ESPERAS = [
+class TestTaskWaitsInTheFrontend:
+    WAITS = [
         "src/hooks/useShutdownAnalysis.ts",
         "src/hooks/useCalibracion.ts",
         "src/hooks/useAuditoria.ts",
         "src/hooks/useReportes.ts",
         "src/hooks/useVisitas.ts",
-        # F25: la espera de la carga de una red se movió al hook de "Añadir red"
+        # F25: the wait of a network load moved to the "Añadir red" hook
         "src/hooks/useImportacionRed.ts",
     ]
 
-    @pytest.mark.parametrize("archivo", ESPERAS)
-    def test_toda_espera_usa_la_politica_comun(self, archivo):
-        fuente = (FRONT / archivo).read_text(encoding="utf-8")
-        assert "@/lib/tareas/espera" in fuente, archivo
-        # Plazo explícito: ninguna espera indefinida
-        assert "PLAZOS_MS." in fuente, archivo
+    @pytest.mark.parametrize("file", WAITS)
+    def test_every_wait_uses_the_shared_policy(self, file):
+        source = (FRONT / file).read_text(encoding="utf-8")
+        assert "@/lib/tareas/espera" in source, file
+        # Explicit deadline: no open-ended wait
+        assert "PLAZOS_MS." in source, file
 
-    def test_las_pantallas_ofrecen_reintentar(self):
-        for archivo in (
+    def test_the_screens_offer_a_retry(self):
+        for file in (
             "src/features/watermain/ShutdownResults.tsx",
             "src/features/calibracion/CalibracionPanel.tsx",
             "src/features/auditoria/AuditoriaPanel.tsx",
             "src/features/reportes/ReportesPanel.tsx",
             "src/features/visitas/VisitasPanel.tsx",
         ):
-            assert "ErrorConReintento" in (FRONT / archivo).read_text(encoding="utf-8"), archivo
+            assert "ErrorConReintento" in (FRONT / file).read_text(encoding="utf-8"), file
         assert "min-h-[44px]" in (FRONT / "src/components/ErrorConReintento.tsx").read_text(encoding="utf-8")
 
-    def test_hay_tests_unitarios_de_502_y_tiempo_agotado(self):
-        prueba = (FRONT / "src/hooks/useShutdownAnalysis.test.tsx").read_text(encoding="utf-8")
-        assert "errorHttp(502)" in prueba and "errorTiempoAgotado()" in prueba
-        assert "no terminó en 7 min" in prueba
-        ci = (RAIZ / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    def test_there_are_unit_tests_for_502_and_timeout(self):
+        trial = (FRONT / "src/hooks/useShutdownAnalysis.test.tsx").read_text(encoding="utf-8")
+        assert "errorHttp(502)" in trial and "errorTiempoAgotado()" in trial
+        assert "no terminó en 7 min" in trial
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         assert "npm run test" in ci
 
 
 # =============================================================================
-# 2. PDF: nombres de nodo
+# 2. PDF: node names
 # =============================================================================
 
 
-class TestNombresDeNodoEnElPdf:
+class TestNodeNamesInThePdf:
     @pytest.mark.parametrize(
         "ident", ["BQ_EL_PROGRESO_1", "BQ_LA_ESPERANZA_2", "TANQUE_NORTE_12", "BQ_SANTA_TERESA_1", "N-3", "SECTOR.7"]
     )
-    def test_segmento_corto_nunca_queda_solo(self, ident):
+    def test_short_segment_is_never_left_alone(self, ident):
         from api.services.visit_pdf import split_identifier
 
-        for ancho in range(20, 130, 5):
-            lineas = split_identifier(ident, ancho)
-            assert "".join(lineas) == ident
-            for ln in lineas[1:]:
-                assert len(ln.rstrip("_-.")) > 2, (ident, ancho, lineas)
+        for width in range(20, 130, 5):
+            lines = split_identifier(ident, width)
+            assert "".join(lines) == ident
+            for ln in lines[1:]:
+                assert len(ln.rstrip("_-.")) > 2, (ident, width, lines)
 
-    def test_el_caso_de_la_verificacion(self):
+    def test_the_case_from_the_verification(self):
         from api.services.visit_pdf import split_identifier
 
         assert split_identifier("BQ_EL_PROGRESO_1", 60)[-1] == "PROGRESO_1"
 
-    def test_si_no_cabe_baja_la_letra_de_la_celda(self):
+    def test_if_it_does_not_fit_the_cell_font_shrinks(self):
         from reportlab.pdfbase.pdfmetrics import stringWidth
 
         from api.services.visit_pdf import CELL_SIZE, MIN_NODE_SIZE, fit_identifier
 
-        lineas, tam = fit_identifier("BQ_SINAI", 200)
-        assert (lineas, tam) == (["BQ_SINAI"], CELL_SIZE)
+        lines, size = fit_identifier("BQ_SINAI", 200)
+        assert (lines, size) == (["BQ_SINAI"], CELL_SIZE)
         ident = "ACUEDUCTOREGIONALPRINCIPAL_1"
-        lineas, tam = fit_identifier(ident, 90)
-        assert MIN_NODE_SIZE <= tam < CELL_SIZE
-        assert all(stringWidth(ln, "Helvetica", tam) <= 90 for ln in lineas) or tam == MIN_NODE_SIZE
-        assert "".join(lineas) == ident
+        lines, size = fit_identifier(ident, 90)
+        assert MIN_NODE_SIZE <= size < CELL_SIZE
+        assert all(stringWidth(ln, "Helvetica", size) <= 90 for ln in lines) or size == MIN_NODE_SIZE
+        assert "".join(lines) == ident
 
 
 # =============================================================================
-# 3. Enlace del PDF reutilizado
+# 3. Reused PDF link
 # =============================================================================
 
 
@@ -133,7 +133,7 @@ def _pdf(client, tok, plan_id, **body):
     return client.post(f"/api/v1/visitas/planes/{plan_id}/pdf", headers=_h(tok), json=body or {"dias": 3})
 
 
-def _enlaces(plan_id):
+def _links(plan_id):
     with SessionLocal() as db:
         return (
             db.execute(
@@ -148,9 +148,9 @@ def _enlaces(plan_id):
         )
 
 
-class TestEnlaceReutilizado:
-    def test_reimprimir_reutiliza_el_enlace_vigente(self, client, tokens, red_id, limpiar):
-        d = _crear(client, tokens["ingeniero"], red_id, limpiar, limite=2, nombre="Plan reimpresión")
+class TestReusedLink:
+    def test_reprinting_reuses_the_current_link(self, client, tokens, network_id, clean):
+        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2, nombre="Plan reimpresión")
         r1 = _pdf(client, tokens["ingeniero"], d["id"])
         r2 = _pdf(client, tokens["ingeniero"], d["id"])
         r3 = _pdf(client, tokens["admin"], d["id"])
@@ -158,31 +158,31 @@ class TestEnlaceReutilizado:
         assert r1.headers["x-enlace-visita-nuevo"] == "1"
         assert r2.headers["x-enlace-visita-nuevo"] == r3.headers["x-enlace-visita-nuevo"] == "0"
         assert r1.headers["x-enlace-visita"] == r2.headers["x-enlace-visita"] == r3.headers["x-enlace-visita"]
-        assert len(_enlaces(d["id"])) == 1
+        assert len(_links(d["id"])) == 1
         token = r1.headers["x-enlace-visita"].split("#t=")[1]
         assert client.post("/api/v1/visitas/enlace", json={"token": token}).status_code == 200
-        acciones = _acciones(d["id"])
-        assert acciones.count("enlace_visita_creado") == 1
-        assert acciones.count("enlace_visita_reimpreso") == 2
+        actions = _actions(d["id"])
+        assert actions.count("enlace_visita_creado") == 1
+        assert actions.count("enlace_visita_reimpreso") == 2
 
-    def test_generar_enlace_nuevo_revoca_el_anterior(self, client, tokens, red_id, limpiar):
-        d = _crear(client, tokens["ingeniero"], red_id, limpiar, limite=2, nombre="Plan renovación")
-        viejo = _pdf(client, tokens["ingeniero"], d["id"]).headers["x-enlace-visita"].split("#t=")[1]
+    def test_generating_a_new_link_revokes_the_previous_one(self, client, tokens, network_id, clean):
+        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2, nombre="Plan renovación")
+        old_value = _pdf(client, tokens["ingeniero"], d["id"]).headers["x-enlace-visita"].split("#t=")[1]
         r = client.post(
             f"/api/v1/visitas/planes/{d['id']}/enlaces/renovar", headers=_h(tokens["ingeniero"]), json={"dias": 5}
         )
         assert r.status_code == 201, r.text
-        nuevo = r.json()
-        assert len(nuevo["revocados"]) == 1 and nuevo["token"] != viejo
-        assert client.post("/api/v1/visitas/enlace", json={"token": viejo}).status_code == 404
-        assert client.post("/api/v1/visitas/enlace", json={"token": nuevo["token"]}).status_code == 200
-        # La siguiente impresión usa el enlace nuevo, sin crear otro
+        new_item = r.json()
+        assert len(new_item["revocados"]) == 1 and new_item["token"] != old_value
+        assert client.post("/api/v1/visitas/enlace", json={"token": old_value}).status_code == 404
+        assert client.post("/api/v1/visitas/enlace", json={"token": new_item["token"]}).status_code == 200
+        # The next print uses the new link, without creating another
         r2 = _pdf(client, tokens["ingeniero"], d["id"])
-        assert r2.headers["x-enlace-visita"] == nuevo["url"] and r2.headers["x-enlace-visita-nuevo"] == "0"
-        assert [e["vigente"] for e in _enlaces(d["id"])] == [False, True]
-        acciones = _acciones(d["id"])
-        assert "enlace_visita_revocado" in acciones and acciones.count("enlace_visita_creado") == 2
-        # El operador no puede generar enlaces
+        assert r2.headers["x-enlace-visita"] == new_item["url"] and r2.headers["x-enlace-visita-nuevo"] == "0"
+        assert [e["vigente"] for e in _links(d["id"])] == [False, True]
+        actions = _actions(d["id"])
+        assert "enlace_visita_revocado" in actions and actions.count("enlace_visita_creado") == 2
+        # The operador cannot generate links
         assert (
             client.post(
                 f"/api/v1/visitas/planes/{d['id']}/enlaces/renovar", headers=_h(tokens["operador"]), json={"dias": 5}
@@ -190,35 +190,35 @@ class TestEnlaceReutilizado:
             == 403
         )
 
-    def test_enlace_anterior_sin_semilla_exige_generar_uno_nuevo(self, client, tokens, red_id, limpiar):
-        d = _crear(client, tokens["ingeniero"], red_id, limpiar, limite=2, nombre="Plan enlace antiguo")
+    def test_previous_link_without_seed_requires_a_new_one(self, client, tokens, network_id, clean):
+        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2, nombre="Plan enlace antiguo")
         _pdf(client, tokens["ingeniero"], d["id"])
-        with SessionLocal() as db:  # simula un enlace creado antes de F10a
+        with SessionLocal() as db:  # it simulates a link created before F10a
             db.execute(text("UPDATE visit_plan_links SET token_seed = NULL WHERE plan_id = :p"), {"p": d["id"]})
             db.commit()
         r = _pdf(client, tokens["ingeniero"], d["id"])
         assert r.status_code == 409 and "Generar enlace nuevo" in r.json()["detail"]
-        assert len(_enlaces(d["id"])) == 1  # no creó otro en silencio
+        assert len(_links(d["id"])) == 1  # it did not silently create another one
 
-    def test_la_semilla_sola_no_abre_el_plan(self, client, tokens, red_id, limpiar):
+    def test_the_seed_alone_does_not_open_the_plan(self, client, tokens, network_id, clean):
         from api.services.visits import hash_token
 
-        d = _crear(client, tokens["ingeniero"], red_id, limpiar, limite=2, nombre="Plan semilla")
+        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2, nombre="Plan semilla")
         token = _pdf(client, tokens["ingeniero"], d["id"]).headers["x-enlace-visita"].split("#t=")[1]
-        (e,) = _enlaces(d["id"])
+        (e,) = _links(d["id"])
         assert e["token_semilla"] and e["token_semilla"] != token
         assert hash_token(e["token_semilla"]) != e["token_sha256"].strip()
         assert client.post("/api/v1/visitas/enlace", json={"token": e["token_semilla"]}).status_code == 404
         assert len(token) == 43
 
 
-class TestMigracion:
-    def test_revision_de_la_semilla(self):
+class TestMigration:
+    def test_seed_review(self):
         from scripts import migrations as mig
 
-        # Las fases siguientes agregan revisiones encima (F25: 0003, F26: 0004); 0002 sigue en la cadena
-        cadena = set(mig.known_revisions())
-        assert "0002_enlace_visita_reimprimible" in cadena and mig.revision_head() in cadena
+        # The following phases add revisions on top (F25: 0003, F26: 0004); 0002 is still in the chain
+        chain = set(mig.known_revisions())
+        assert "0002_enlace_visita_reimprimible" in chain and mig.revision_head() in chain
         with SessionLocal() as db:
             assert db.execute(
                 text(
@@ -227,30 +227,30 @@ class TestMigracion:
                 )
             ).first()
 
-    def test_bash_y_ci_siguen_validos(self):
-        r = subprocess.run(["bash", "-n", str(RAIZ / "scripts/compat_nombres.sh")], capture_output=True)
+    def test_bash_and_ci_are_still_valid(self):
+        r = subprocess.run(["bash", "-n", str(ROOT / "scripts/compat_nombres.sh")], capture_output=True)
         assert r.returncode == 0
 
 
-class TestHallazgosDelPrimerCi:
-    """Hito M1: el primer CI de GitHub sobre las ramas de fase encontró esto."""
+class TestFirstCiFindings:
+    """Milestone M1: the first GitHub CI on the phase branches found this."""
 
-    def test_simulacro_autoriza_restaurar_en_proyecto_vacio(self):
-        # La protección del paso 0 de F6 frena una restauración en un proyecto
-        # vacío si hay otro despliegue; el simulacro lo hace a propósito.
-        script = (RAIZ / "scripts/prueba_restauracion.sh").read_text(encoding="utf-8")
-        linea = next(ln for ln in script.splitlines() if 'scripts/restore.sh" --si' in ln)
-        assert "RESTAURAR_PROYECTO_VACIO=1" in linea
+    def test_drill_authorizes_restoring_into_an_empty_project(self):
+        # The protection of step 0 of F6 stops a restore into an empty project if there is another deployment; the
+        # drill does it on purpose.
+        script = (ROOT / "scripts/prueba_restauracion.sh").read_text(encoding="utf-8")
+        line = next(ln for ln in script.splitlines() if 'scripts/restore.sh" --si' in ln)
+        assert "RESTAURAR_PROYECTO_VACIO=1" in line
 
-    def test_ci_tiene_node_y_cliente_de_postgres_del_servidor(self):
-        # F26: Node 24 LTS y PostgreSQL 18 (cliente de la misma versión mayor que el servidor)
-        ci = (RAIZ / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    def test_ci_has_node_and_the_server_postgres_client(self):
+        # F26: Node 24 LTS and PostgreSQL 18 (client of the same major version as the server)
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         backend = ci.split("backend-tests:")[1].split("pre-commit:")[0]
         assert "node-version: '24'" in backend and "postgresql-client-18" in backend
         assert "postgis/postgis:18-3.6" in backend
 
-    def test_restauracion_en_sitio_limpia_el_bloqueo_del_humo(self):
-        ci = (RAIZ / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        paso = ci.split("Restauración en sitio (guía 5.1)")[1].split("- name:")[0]
-        assert "aq:login:fallos:*" in paso
-        assert paso.index("aq:login:fallos") < paso.index("auth/login")
+    def test_in_place_restore_clears_the_smoke_lockout(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        step = ci.split("Restauración en sitio (guía 5.1)")[1].split("- name:")[0]
+        assert "aq:login:fallos:*" in step
+        assert step.index("aq:login:fallos") < step.index("auth/login")

@@ -5,7 +5,7 @@
 # Contraseña y clave de EJEMPLO en una guía archivada ("❌ Prohibido": lo que no se debe hacer).
 docs/archive/Fase 9/Fase 9.1/rules/fase-9.1-empaquetado.md:generic-api-key:172
 # Código de una regla normativa (P_MIN_DIN_HASTA_12500) junto a la variable admin_token de la prueba.
-tests/test_f27_aval.py:generic-api-key:130
+tests/test_f27_endorsement.py:generic-api-key:132
 # La misma línea en el historial (commit en que entró).
 5df517f24c43e306fc872f26ddb2a8beb72b8d26:tests/test_f27_aval.py:generic-api-key:122
 # E6a: coincidencias de la regla identificador-modelo-ia que no nombran un modelo usado aquí: la

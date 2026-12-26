@@ -12,7 +12,7 @@ SQL (`scenarios.py` 902 líneas, `calibration.py` 793, `scada_control.py` 651, `
 - La lógica vive en `src/api/services/` (`escenarios`, `calibracion`, `telecontrol`,
   `red_hidraulica`, `autenticacion`, `alertas`, `panel_general`, `visitas_flujo`,
   `auditoria/proyectos`), con SQLAlchemy Core `text()`, tipos estrictos en mypy y tests
-  propios (`tests/test_f10a_servicios.py`). Los esquemas Pydantic pasan a `src/api/schemas/`.
+  propios (`tests/test_f10a_services.py`). Los esquemas Pydantic pasan a `src/api/schemas/`.
 - Los servicios no importan FastAPI. Una regla incumplida lanza
   `api.core.errores.ErrorDeDominio(status, detalle, headers=…, **extra)`, y
   `api.core.problemas` la responde en RFC 9457 igual que el `HTTPException` de antes

@@ -9,8 +9,8 @@ Hay dos partes:
 
 | Parte | Dónde | ¿Se versiona? |
 |---|---|---|
-| Casos sintéticos difíciles | `sinteticos/` (los genera `generar_sinteticos.py`) | Sí: obra propia de Aquality |
-| Redes públicas | `descargas/` (las baja `descargar.py`) | **No**: se descargan en el CI |
+| Casos sintéticos difíciles | `sinteticos/` (los genera `generate_synthetic.py`) | Sí: obra propia de Aquality |
+| Redes públicas | `descargas/` (las baja `download.py`) | **No**: se descargan en el CI |
 
 ## Redes públicas y sus licencias
 
@@ -32,7 +32,7 @@ descarga de su fuente y verifica el SHA-256 fijado en `manifiesto.json`.
 
 La rueda de EPyT se usa porque PyPI es un espejo estable y verificable (SHA-256
 de la rueda en `manifiesto.json`) de redes cuyas páginas originales no
-respondieron. Si una fuente cambia, `descargar.py` informa "SHA-256 distinto";
+respondieron. Si una fuente cambia, `download.py` informa "SHA-256 distinto";
 **no se reemplaza el hash sin revisar qué cambió**.
 
 > Si alguien confirma por escrito la licencia de un grupo, actualice
@@ -41,7 +41,7 @@ respondieron. Si una fuente cambia, `descargar.py` informa "SHA-256 distinto";
 
 ## Casos sintéticos
 
-`generar_sinteticos.py` escribe redes pequeñas (12 nudos en malla, embalse,
+`generate_synthetic.py` escribe redes pequeñas (12 nudos en malla, embalse,
 tanque y bomba) con coordenadas calculadas con pyproj desde puntos reales de
 Colombia:
 
@@ -59,14 +59,14 @@ Colombia:
 | `epanet23_leakage.inp` | Sección `[LEAKAGE]` de EPANET 2.3: se declara en el informe y el resto se importa |
 | `bloqueante_sin_fuente.inp` | Sin embalses ni tanques: el informe lo marca bloqueante y no se puede confirmar |
 
-Si cambia el generador: `python tests/corpus/generar_sinteticos.py`. La prueba
+Si cambia el generador: `python tests/corpus/generate_synthetic.py`. La prueba
 `test_los_sinteticos_versionados_son_los_que_genera_el_script` falla si los
 archivos versionados no coinciden con lo que genera.
 
 ## Cómo correrlo
 
 ```bash
-python tests/corpus/descargar.py                # baja lo que falte (caché en descargas/)
+python tests/corpus/download.py                # baja lo que falte (caché en descargas/)
 pytest tests/test_f25_corpus.py                 # sin descargas, se salta
 CORPUS_OBLIGATORIO=1 pytest tests/test_f25_corpus.py   # como en el CI: falla si falta algo
 python scripts/measure_import.py tests/corpus/descargas/BWSN_Network_2.inp   # tiempos

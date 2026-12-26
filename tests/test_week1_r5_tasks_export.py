@@ -1,7 +1,4 @@
-"""
-Semana 1 — R4/R5: errores visibles en Celery, export-inp por código y colas
-WNTR separadas (interactiva vs batch).
-"""
+"""Week 1 — R4/R5: visible errors in Celery, export-inp by code and separate WNTR queues (interactive vs batch)."""
 
 import hashlib
 
@@ -17,9 +14,9 @@ def _auth(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-class TestExportInpPorCodigo:
+class TestExportInpByCode:
     @pytest.fixture
-    def cerete_con_tilde(self, db):
+    def cerete_with_accent(self, db):
         row = db.execute(text("SELECT id, name AS nombre FROM networks WHERE code='cerete'")).fetchone()
         db.execute(text("UPDATE networks SET name = 'Cereté' WHERE id = :i"), {"i": row[0]})
         db.commit()
@@ -27,20 +24,20 @@ class TestExportInpPorCodigo:
         db.execute(text("UPDATE networks SET name = :n WHERE id = :i"), {"n": row[1], "i": row[0]})
         db.commit()
 
-    def test_export_cerete_con_tilde_resuelve_por_codigo(self, client, admin_token, cerete_con_tilde):
-        res = client.get(f"/api/v1/red/{cerete_con_tilde}/export-inp", headers=_auth(admin_token))
+    def test_export_cerete_with_accent_resolves_by_code(self, client, admin_token, cerete_with_accent):
+        res = client.get(f"/api/v1/red/{cerete_with_accent}/export-inp", headers=_auth(admin_token))
         assert res.status_code == 200, res.text
-        esperado = hashlib.sha256(get_default_inp_path("cerete").read_bytes()).hexdigest()
-        assert res.headers["X-Content-SHA256"] == esperado
+        expected = hashlib.sha256(get_default_inp_path("cerete").read_bytes()).hexdigest()
+        assert res.headers["X-Content-SHA256"] == expected
 
-    def test_export_red_inexistente_404(self, client, admin_token):
+    def test_export_unknown_network_404(self, client, admin_token):
         res = client.get("/api/v1/red/999999/export-inp", headers=_auth(admin_token))
         assert res.status_code == 404
 
 
-class TestCeleryRegistraFallos:
+class TestCeleryRecordsFailures:
     @pytest.fixture
-    def red_sin_inp(self, db):
+    def network_without_inp(self, db):
         mid = db.execute(
             text("""
             INSERT INTO networks (code, name, is_active)
@@ -54,20 +51,20 @@ class TestCeleryRegistraFallos:
         db.execute(text("DELETE FROM networks WHERE id = :i"), {"i": mid})
         db.commit()
 
-    def test_simulacion_fallida_queda_failure_no_success(self, red_sin_inp):
-        res = simulate_network_task.apply(args=[red_sin_inp])
+    def test_failed_simulation_ends_as_failure_not_success(self, network_without_inp):
+        res = simulate_network_task.apply(args=[network_without_inp])
         assert res.failed(), f"La tarea reportó {res.state} pese a fallar"
         assert isinstance(res.result, SimulationError)
 
-    def test_red_inexistente_falla_sin_reintentar(self):
+    def test_unknown_network_fails_without_retrying(self):
         res = simulate_network_task.apply(args=[999999])
         assert res.failed()
         assert isinstance(res.result, ValueError)
 
 
-class TestColasSeparadas:
+class TestSeparateQueues:
     @pytest.mark.parametrize(
-        "task_name,cola",
+        "task_name,queue",
         [
             ("tasks.simulation_tasks.simulate_network_task", QUEUE_SIM_BATCH),
             ("tasks.simulation_tasks.simulate_all_networks_task", QUEUE_SIM_BATCH),
@@ -78,17 +75,17 @@ class TestColasSeparadas:
             ("api.tasks.network_tasks.run_network_upload_pipeline", QUEUE_SIM_INTERACTIVE),
         ],
     )
-    def test_enrutamiento(self, task_name, cola):
+    def test_routing(self, task_name, queue):
         route = celery_app.amqp.router.route({}, task_name)
-        assert route["queue"].name == cola
+        assert route["queue"].name == queue
 
-    def test_beat_wntr_va_a_batch(self):
+    def test_beat_wntr_goes_to_batch(self):
         sched = celery_app.conf.beat_schedule
-        for clave in ("simulate-every-hour", "water-quality"):
-            ruta = celery_app.amqp.router.route({}, sched[clave]["task"])
-            assert ruta["queue"].name == QUEUE_SIM_BATCH, clave
+        for key in ("simulate-every-hour", "water-quality"):
+            path = celery_app.amqp.router.route({}, sched[key]["task"])
+            assert path["queue"].name == QUEUE_SIM_BATCH, key
 
-    def test_ninguna_tarea_periodica_usa_la_cola_interactiva(self):
-        for nombre, cfg in celery_app.conf.beat_schedule.items():
-            ruta = celery_app.amqp.router.route({}, cfg["task"])
-            assert ruta["queue"].name != QUEUE_SIM_INTERACTIVE, nombre
+    def test_no_periodic_task_uses_the_interactive_queue(self):
+        for name, cfg in celery_app.conf.beat_schedule.items():
+            path = celery_app.amqp.router.route({}, cfg["task"])
+            assert path["queue"].name != QUEUE_SIM_INTERACTIVE, name

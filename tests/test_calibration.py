@@ -1,21 +1,12 @@
 """
-Tests automatizados — Módulo de Calibración Automática (Fase 3)
-===============================================================
-Cubre: router 3A (endpoints REST) + pipeline 3B (funciones auxiliares)
+Automatic calibration module (Phase 3): router 3A (REST endpoints) and pipeline 3B (helpers).
 
-Ejecutar:
-    # Dentro del contenedor (recomendado — BD real disponible):
-    docker compose exec api pytest tests/test_calibracion.py -v
-
-    # Con cobertura:
-    docker compose exec api pytest tests/test_calibracion.py -v --tb=short
-
-Grupos de tests:
-    TestUploadCSV      — POST /api/v1/calibracion/upload (7 casos)
-    TestHistorial      — GET  /api/v1/calibracion/historial (3 casos)
-    TestDetalle        — GET  /api/v1/calibracion/historial/{id} (2 casos)
-    TestPipelineUnits  — Funciones auxiliares del pipeline (3 casos)
-    TestBackupINP      — Verificación de backups .inp en filesystem (1 caso)
+Test groups:
+    TestUploadCSV      — POST /api/v1/calibracion/upload
+    TestHistory        — GET  /api/v1/calibracion/historial
+    TestDetail         — GET  /api/v1/calibracion/historial/{id}
+    TestPipelineUnits  — helper functions of the pipeline
+    TestBackupINP      — active .inp in the model repository
 """
 
 import os
@@ -27,9 +18,9 @@ from sqlalchemy import text
 
 
 @pytest.fixture(autouse=True)
-def _aislar_calibracion(calibracion_aislada):
-    """Semana 2: ningún test de este módulo toca epanet/ real ni el worker Celery."""
-    yield calibracion_aislada
+def _isolate_calibration(isolated_calibration):
+    """Week 2: no test of this module touches the real epanet/ nor the Celery worker."""
+    yield isolated_calibration
 
 
 # =============================================================================
@@ -41,36 +32,36 @@ def _auth_header(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _upload(client: TestClient, token: str, csv_fixture: tuple, red: str = "cerete"):
-    """Helper reutilizable para POST upload."""
+def _upload(client: TestClient, token: str, csv_fixture: tuple, network: str = "cerete"):
+    """Reusable helper for the POST upload."""
     filename, content, mime = csv_fixture
     return client.post(
-        f"/api/v1/calibracion/upload?red_codigo={red}",
+        f"/api/v1/calibracion/upload?red_codigo={network}",
         files={"file": (filename, content, mime)},
         headers=_auth_header(token),
     )
 
 
 # =============================================================================
-# TEST GROUP 1: Upload CSV — Autenticación y autorización
+# TEST GROUP 1: Upload CSV — authentication and authorization
 # =============================================================================
 
 
-class TestUploadAutenticacion:
-    """Tests de seguridad en el endpoint de upload."""
+class TestUploadAuthentication:
+    """Security tests of the upload endpoint."""
 
-    def test_upload_sin_token_devuelve_401(self, client, csv_valido):
-        """Sin Authorization header → 401."""
-        filename, content, mime = csv_valido
+    def test_upload_without_token_returns_401(self, client, valid_csv):
+        """No Authorization header → 401."""
+        filename, content, mime = valid_csv
         resp = client.post(
             "/api/v1/calibracion/upload?red_codigo=cerete",
             files={"file": (filename, content, mime)},
         )
         assert resp.status_code == 401, f"Esperado 401, got {resp.status_code}: {resp.text}"
 
-    def test_upload_token_invalido_devuelve_401(self, client, csv_valido):
+    def test_upload_invalid_token_returns_401(self, client, valid_csv):
         """Token corrupto → 401."""
-        filename, content, mime = csv_valido
+        filename, content, mime = valid_csv
         resp = client.post(
             "/api/v1/calibracion/upload?red_codigo=cerete",
             files={"file": (filename, content, mime)},
@@ -78,41 +69,41 @@ class TestUploadAutenticacion:
         )
         assert resp.status_code == 401
 
-    def test_upload_rol_cuadrilla_devuelve_403(self, client, operador_token, csv_valido):
-        """Rol cuadrilla (4) no tiene permiso en calibración → 403."""
-        resp = _upload(client, operador_token, csv_valido)
+    def test_upload_crew_role_returns_403(self, client, operator_token, valid_csv):
+        """The cuadrilla role (4) has no permission on calibration → 403."""
+        resp = _upload(client, operator_token, valid_csv)
         assert resp.status_code == 403, f"Esperado 403, got {resp.status_code}: {resp.text}"
 
 
 # =============================================================================
-# TEST GROUP 2: Upload CSV — Validación de archivo
+# TEST GROUP 2: Upload CSV — file validation
 # =============================================================================
 
 
-class TestUploadValidacion:
-    """Tests de validación del contenido y formato del CSV."""
+class TestUploadValidation:
+    """Validation tests of the content and format of the CSV."""
 
-    def test_upload_csv_valido_devuelve_202(self, client, admin_token, csv_valido):
-        """CSV completo y bien formado → 202 Accepted."""
-        resp = _upload(client, admin_token, csv_valido)
+    def test_upload_valid_csv_returns_202(self, client, admin_token, valid_csv):
+        """Complete, well-formed CSV → 202 Accepted."""
+        resp = _upload(client, admin_token, valid_csv)
         assert resp.status_code == 202, f"Esperado 202, got {resp.status_code}: {resp.text}"
 
         data = resp.json()
         assert "task_id" in data
         assert "status_url" in data
 
-    def test_upload_columnas_faltantes_devuelve_400(self, client, admin_token, csv_sin_columnas):
-        """CSV sin columnas obligatorias (periodo_mes, periodo_ano) → 400."""
-        resp = _upload(client, admin_token, csv_sin_columnas)
+    def test_upload_missing_columns_returns_400(self, client, admin_token, csv_without_columns):
+        """CSV without mandatory columns (period_month, period_year) → 400."""
+        resp = _upload(client, admin_token, csv_without_columns)
         assert resp.status_code == 400
         body = resp.json()
-        # La respuesta de error tiene estructura con 'detail' anidado
+        # The error response has a structure with a nested 'detail'
         detail = body.get("detail", {})
         error_code = detail.get("error_code", "") if isinstance(detail, dict) else ""
         assert "MISSING_COLS" in error_code or resp.status_code == 400
 
-    def test_upload_extension_no_csv_devuelve_400(self, client, admin_token):
-        """Archivo con extensión .xlsx → 400 por extensión inválida."""
+    def test_upload_non_csv_extension_returns_400(self, client, admin_token):
+        """File with .xlsx extension → 400, invalid extension."""
         resp = client.post(
             "/api/v1/calibracion/upload?red_codigo=cerete",
             files={"file": ("datos.xlsx", b"fake", "application/octet-stream")},
@@ -124,23 +115,23 @@ class TestUploadValidacion:
         error_code = detail.get("error_code", "") if isinstance(detail, dict) else ""
         assert "EXT" in error_code or resp.status_code == 400
 
-    def test_upload_red_inexistente_devuelve_404(self, client, admin_token, csv_valido):
-        """Red que no existe en BD → 404."""
-        resp = _upload(client, admin_token, csv_valido, red="red_inexistente_xyz")
+    def test_upload_unknown_network_returns_404(self, client, admin_token, valid_csv):
+        """Network that does not exist in the database → 404."""
+        resp = _upload(client, admin_token, valid_csv, network="red_inexistente_xyz")
         assert resp.status_code == 404
 
-    def test_upload_csv_consumos_negativos_se_descartan(self, client, admin_token, csv_consumos_negativos):
-        """CSV donde todas las filas tienen consumo negativo → 400 (0 filas válidas)."""
-        resp = _upload(client, admin_token, csv_consumos_negativos)
+    def test_upload_csv_negative_consumption_is_discarded(self, client, admin_token, csv_negative_consumption):
+        """CSV where every row has negative consumption → 400 (0 valid rows)."""
+        resp = _upload(client, admin_token, csv_negative_consumption)
         assert resp.status_code == 400
 
-    def test_upload_respuesta_tiene_campos_obligatorios(self, client, admin_token, csv_valido):
-        """La respuesta 202 debe incluir task_id y status_url."""
-        resp = _upload(client, admin_token, csv_valido)
+    def test_upload_response_has_the_required_fields(self, client, admin_token, valid_csv):
+        """The 202 response must include task_id and status_url."""
+        resp = _upload(client, admin_token, valid_csv)
         assert resp.status_code == 202
         data = resp.json()
-        campos_requeridos = {"mensaje", "task_id", "status_url"}
-        assert campos_requeridos.issubset(data.keys()), f"Faltan campos en respuesta: {campos_requeridos - data.keys()}"
+        required_fields = {"mensaje", "task_id", "status_url"}
+        assert required_fields.issubset(data.keys()), f"Faltan campos en respuesta: {required_fields - data.keys()}"
 
 
 # =============================================================================
@@ -148,16 +139,16 @@ class TestUploadValidacion:
 # =============================================================================
 
 
-class TestHistorial:
-    """Tests del endpoint GET /api/v1/calibracion/historial."""
+class TestHistory:
+    """Tests of the endpoint GET /api/v1/calibracion/historial."""
 
-    def test_historial_requiere_autenticacion(self, client):
-        """Sin token → 401."""
+    def test_history_requires_authentication(self, client):
+        """No token → 401."""
         resp = client.get("/api/v1/calibracion/historial")
         assert resp.status_code == 401
 
-    def test_historial_estructura_respuesta(self, client, admin_token):
-        """La respuesta debe tener campos: red, total, calibraciones."""
+    def test_history_response_structure(self, client, admin_token):
+        """The response must have the fields: red, total, calibraciones."""
         resp = client.get(
             "/api/v1/calibracion/historial?red_codigo=cerete",
             headers=_auth_header(admin_token),
@@ -171,19 +162,19 @@ class TestHistorial:
         assert data["red"] == "cerete"
         assert data["total"] == len(data["calibraciones"])
 
-    def test_historial_red_inexistente_retorna_vacio(self, client, admin_token):
-        """Red sin calibraciones (o inexistente) → total=0."""
+    def test_unknown_network_history_returns_empty(self, client, admin_token):
+        """Network without calibrations (or that does not exist) → total=0."""
         resp = client.get(
             "/api/v1/calibracion/historial?red_codigo=red_fantasma",
             headers=_auth_header(admin_token),
         )
-        # Puede ser 200 con lista vacía o 200 con aviso — en cualquier caso no debe ser 500
+        # It may be 200 with an empty list or 200 with a warning — in any case it must not be 500
         assert resp.status_code in (200, 404)
         if resp.status_code == 200:
             assert resp.json()["total"] == 0
 
-    def test_historial_calibracion_tiene_campos_correctos(self, client, admin_token, db):
-        """Si hay calibraciones, cada item debe tener los campos del contrato."""
+    def test_calibration_history_has_the_right_fields(self, client, admin_token, db):
+        """If there are calibrations, each item must have the fields of the contract."""
         resp = client.get(
             "/api/v1/calibracion/historial?red_codigo=cerete",
             headers=_auth_header(admin_token),
@@ -192,75 +183,74 @@ class TestHistorial:
         data = resp.json()
         if data["total"] > 0:
             item = data["calibraciones"][0]
-            campos = {"id", "periodo", "estado", "ejecutado_por", "fecha"}
-            assert campos.issubset(item.keys()), f"Faltan campos: {campos - item.keys()}"
+            fields = {"id", "periodo", "estado", "ejecutado_por", "fecha"}
+            assert fields.issubset(item.keys()), f"Faltan campos: {fields - item.keys()}"
             assert item["estado"] in (
                 "exitoso",
                 "pechoso",
                 "error",
                 "ejecutando",
                 "borrador",
-                "calibrado_solo_facturacion",  # Semana 1 (R2): sin mediciones de campo
+                "calibrado_solo_facturacion",  # Week 1 (R2): without field measurements
                 "pendiente_aprobacion",
-                "aprobado",  # Semana 2 (019): candidato + aprobación
+                "aprobado",  # Week 2 (019): candidate + approval
             )
 
-    def test_historial_crece_despues_de_upload(self, client, admin_token, csv_valido):
+    def test_history_grows_after_upload(self, client, admin_token, valid_csv):
         """
-        Test de integración: después de un upload exitoso, total >= anterior.
-        El pipeline se ejecuta en BackgroundTask (sin Celery real en tests).
-        Verificamos que el upload acepta el CSV (201) y el historial responde 200.
+        Integration test: after a successful upload, total >= previous.
+        It checks that the upload accepts the CSV and that the history answers 200.
         """
         # Contar estado inicial
-        resp_antes = client.get(
+        resp_before = client.get(
             "/api/v1/calibracion/historial?red_codigo=cerete",
             headers=_auth_header(admin_token),
         )
-        assert resp_antes.status_code == 200
-        assert "total" in resp_antes.json()
+        assert resp_before.status_code == 200
+        assert "total" in resp_before.json()
 
         # Upload
-        resp_upload = _upload(client, admin_token, csv_valido)
+        resp_upload = _upload(client, admin_token, valid_csv)
         assert resp_upload.status_code == 202
 
-        # Esperar brevemente (BackgroundTask se ejecuta sincrónicamente en TestClient)
+        # Wait briefly (the pipeline runs synchronously in the TestClient)
         time.sleep(3)
 
-        # El historial debe seguir respondiendo correctamente
-        resp_despues = client.get(
+        # The history must still answer correctly
+        resp_after = client.get(
             "/api/v1/calibracion/historial?red_codigo=cerete",
             headers=_auth_header(admin_token),
         )
-        assert resp_despues.status_code == 200
-        # No podemos garantizar que aumentó (el pipeline puede fallar si INP no existe en test)
-        # pero sí que la respuesta es válida
-        assert resp_despues.json()["total"] >= 0
+        assert resp_after.status_code == 200
+        # It cannot be guaranteed that it increased (the pipeline may fail if there is no INP in the test), but it can
+        # that the response is valid
+        assert resp_after.json()["total"] >= 0
 
 
 # =============================================================================
-# TEST GROUP 4: Detalle de calibración
+# TEST GROUP 4: calibration detail
 # =============================================================================
 
 
-class TestDetalle:
-    """Tests del endpoint GET /api/v1/calibracion/historial/{id}."""
+class TestDetail:
+    """Tests of the endpoint GET /api/v1/calibracion/historial/{id}."""
 
-    def test_detalle_requiere_autenticacion(self, client):
-        """Sin token → 401."""
+    def test_detail_requires_authentication(self, client):
+        """No token → 401."""
         resp = client.get("/api/v1/calibracion/historial/1")
         assert resp.status_code == 401
 
-    def test_detalle_id_inexistente_devuelve_404(self, client, admin_token):
-        """ID que no existe → 404."""
+    def test_unknown_detail_id_returns_404(self, client, admin_token):
+        """ID that does not exist → 404."""
         resp = client.get(
             "/api/v1/calibracion/historial/999999",
             headers=_auth_header(admin_token),
         )
-        # Puede ser 404 o 503 si tabla no existe; nunca 500 sin mensaje
+        # It may be 404, or 503 if the table does not exist; never 500 without a message
         assert resp.status_code in (404, 503)
 
-    def test_detalle_calibracion_existente(self, client, admin_token, db):
-        """Si existe calibración con id=1, la respuesta debe tener estructura válida."""
+    def test_existing_calibration_detail(self, client, admin_token, db):
+        """If a calibration with id=1 exists, the response must have a valid structure."""
         row = db.execute(text("SELECT id FROM calibrations ORDER BY id LIMIT 1")).fetchone()
 
         if row is None:
@@ -282,26 +272,26 @@ class TestDetalle:
 
 
 # =============================================================================
-# TEST GROUP 5: Funciones auxiliares del pipeline (unit tests)
+# TEST GROUP 5: helper functions of the pipeline (unit tests)
 # =============================================================================
 
 
 class TestPipelineUnits:
-    """Unit tests de las funciones auxiliares del pipeline (sin BD)."""
+    """Unit tests of the helper functions of the pipeline (no database)."""
 
-    def test_agregar_demandas_calculo_lps(self):
-        """Verifica la conversión m³/mes → L/s para enero 2025 (31 días)."""
+    def test_add_demands_lps_computation(self):
+        """Checks the m³/month → L/s conversion for January 2025 (31 days)."""
         import calendar
 
         import pandas as pd
 
         from api.tasks.calibration import _add_demands_by_node
 
-        # Enero 2025: 31 días × 24h × 3600s = 2,678,400 segundos
-        _, dias = calendar.monthrange(2025, 1)
-        segundos = dias * 24 * 3600  # 2,678,400
+        # January 2025: 31 days × 24h × 3600s = 2,678,400 seconds
+        _, day_count = calendar.monthrange(2025, 1)
+        seconds = day_count * 24 * 3600  # 2,678,400
 
-        # Construir DataFrame mínimo con nodo asignado
+        # Build a minimal DataFrame with an assigned node
         df = pd.DataFrame(
             {
                 "conexion_id": ["TEST-001"],
@@ -312,77 +302,76 @@ class TestPipelineUnits:
             }
         )
 
-        # Mock de DB: usar MagicMock para evitar conexión real
+        # Database mock: MagicMock avoids a real connection
         from unittest.mock import MagicMock
 
         db_mock = MagicMock()
         db_mock.execute.return_value = MagicMock()
         db_mock.commit.return_value = None
 
-        demandas = _add_demands_by_node(db_mock, df, network_id=1, month=1, year=2025)
+        demands = _add_demands_by_node(db_mock, df, network_id=1, month=1, year=2025)
 
-        assert "J-TEST-001" in demandas
-        lps_calculado = demandas["J-TEST-001"]
-        lps_esperado = (26.784 * 1000) / segundos
-        assert abs(lps_calculado - lps_esperado) < 1e-6, f"Esperado {lps_esperado:.6f} L/s, got {lps_calculado:.6f} L/s"
+        assert "J-TEST-001" in demands
+        computed_lps = demands["J-TEST-001"]
+        expected_lps = (26.784 * 1000) / seconds
+        assert abs(computed_lps - expected_lps) < 1e-6, f"Esperado {expected_lps:.6f} L/s, got {computed_lps:.6f} L/s"
 
-    def test_obtener_ruta_inp_cerete_existe(self):
-        """Verifica que se encuentra el .inp de Cerete en la ruta correcta del contenedor."""
+    def test_get_inp_path_cerete_exists(self):
+        """Checks that the Cereté .inp is found in the right path of the container."""
         from api.tasks.calibration import _get_inp_path
 
-        ruta = _get_inp_path("cerete")
-        assert ruta is not None, "No se encontró .inp para cerete"
-        assert ruta.endswith(".inp")
-        assert os.path.exists(ruta), f"Ruta .inp no existe en filesystem: {ruta}"
+        path = _get_inp_path("cerete")
+        assert path is not None, "No se encontró .inp para cerete"
+        assert path.endswith(".inp")
+        assert os.path.exists(path), f"Ruta .inp no existe en filesystem: {path}"
 
-    def test_obtener_ruta_inp_red_inexistente(self):
-        """Para red sin modelo → retorna None."""
+    def test_get_inp_path_unknown_network(self):
+        """For a network without a model → returns None."""
         from api.tasks.calibration import _get_inp_path
 
-        ruta = _get_inp_path("red_sin_modelo_xyz")
-        assert ruta is None
+        path = _get_inp_path("red_sin_modelo_xyz")
+        assert path is None
 
-    def test_factor_limitado_entre_03_y_30(self):
+    def test_factor_clamped_between_03_and_30(self):
         """
-        Verifica que el factor [0.3, 3.0] se aplica correctamente.
-        Esta lógica está en _ajustar_modelo_wntr — la probamos con valores extremos.
+        Checks that the factor [0.3, 3.0] is applied correctly.
+        This logic is in _adjust_wntr_model — it is tested with extreme values.
         """
-        # Factor calculado = nueva / base
-        # Si nueva = 10x base → factor_raw=10 → factor_limitado=3.0
-        demanda_base = 1.0  # L/s
-        demanda_nueva_alta = 10.0
-        demanda_nueva_baja = 0.05
+        # Computed factor = new / base. If new = 10x base → raw_factor=10 → limited factor=3.0
+        base_demand = 1.0  # L/s
+        new_demand_high = 10.0
+        new_demand_low = 0.05
 
-        factor_alto = demanda_nueva_alta / demanda_base
-        factor_limitado_alto = max(0.3, min(factor_alto, 3.0))
-        assert factor_limitado_alto == 3.0, "Factor máximo debe ser 3.0"
+        high_factor = new_demand_high / base_demand
+        clamped_high_factor = max(0.3, min(high_factor, 3.0))
+        assert clamped_high_factor == 3.0, "Factor máximo debe ser 3.0"
 
-        factor_bajo = demanda_nueva_baja / demanda_base
-        factor_limitado_bajo = max(0.3, min(factor_bajo, 3.0))
-        assert factor_limitado_bajo == 0.3, "Factor mínimo debe ser 0.3"
+        low_factor = new_demand_low / base_demand
+        clamped_low_factor = max(0.3, min(low_factor, 3.0))
+        assert clamped_low_factor == 0.3, "Factor mínimo debe ser 0.3"
 
-        # Factor dentro del rango → no se limita
-        demanda_nueva_normal = 1.5
-        factor_normal = demanda_nueva_normal / demanda_base
-        factor_limitado_normal = max(0.3, min(factor_normal, 3.0))
-        assert factor_limitado_normal == 1.5, "Factor dentro del rango no debe modificarse"
+        # Factor within the range → it is not limited
+        new_demand_normal = 1.5
+        normal_factor = new_demand_normal / base_demand
+        clamped_normal_factor = max(0.3, min(normal_factor, 3.0))
+        assert clamped_normal_factor == 1.5, "Factor dentro del rango no debe modificarse"
 
 
 # =============================================================================
-# TEST GROUP 6: Backup .inp en filesystem
+# TEST GROUP 6: .inp backup in the filesystem
 # =============================================================================
 
 
-class TestModeloActivoEnElRepositorio:
-    """F11: el modelo activo sale del repositorio de modelos y coincide con su SHA-256."""
+class TestActiveModelInTheRepository:
+    """F11: the active model comes from the model repository and matches its SHA-256."""
 
-    def test_version_activa_coincide_con_el_archivo(self, calibracion_aislada, db):
+    def test_active_version_matches_the_file(self, isolated_calibration, db):
         import hashlib
 
         from api.services.model_versions import ModelStore
 
         store = ModelStore(db)
-        activa = store.active_version("cerete")
-        assert activa is not None
-        assert activa.sha256 == hashlib.sha256(calibracion_aislada.active_model.read_bytes()).hexdigest()
-        assert store.versions("cerete")[0].id == activa.id
+        active = store.active_version("cerete")
+        assert active is not None
+        assert active.sha256 == hashlib.sha256(isolated_calibration.active_model.read_bytes()).hexdigest()
+        assert store.versions("cerete")[0].id == active.id

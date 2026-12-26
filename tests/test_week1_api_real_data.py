@@ -1,10 +1,10 @@
 """
-Semana 1 — endpoints que alimentan el frontend sin mocks:
+Week 1 — endpoints that feed the frontend without mocks:
 
-- GET /alertas filtra por red_id (antes lo ignoraba) y trae lat/lon
-  reales del nodo (el frontend usaba coordenadas inventadas).
-- GET /calidad/cloro devuelve null cuando no hay dato (antes 0.0 = "sin cloro").
-- GET /escenarios/{id} incluye las coordenadas reales de cada nodo afectado.
+- GET /alertas filters by red_id (it used to ignore it) and brings the real lat/lon of the node (the frontend
+  used invented coordinates).
+- GET /calidad/cloro returns null when there is no datum (before, 0.0 = "no chlorine").
+- GET /escenarios/{id} includes the real coordinates of each affected node.
 """
 
 from datetime import UTC, datetime
@@ -27,14 +27,14 @@ def ids(db):
     return rows["cerete"], rows["cienaga_de_oro"]
 
 
-class TestAlertas:
+class TestAlerts:
     @pytest.fixture
-    def alertas(self, db, ids):
-        cer, cie = ids
-        nodo_cie = db.execute(text("SELECT id FROM nodes WHERE network_id=:m LIMIT 1"), {"m": cie}).scalar()
-        creadas = []
-        for m, n in ((cer, "BQ_BELLA_VISTA"), (cie, nodo_cie)):
-            creadas.append(
+    def alerts(self, db, ids):
+        cer, closing = ids
+        node_cie = db.execute(text("SELECT id FROM nodes WHERE network_id=:m LIMIT 1"), {"m": closing}).scalar()
+        created = []
+        for m, n in ((cer, "BQ_BELLA_VISTA"), (closing, node_cie)):
+            created.append(
                 db.execute(
                     text("""
                 INSERT INTO alerts (network_id, node_id, type, severity, description)
@@ -45,31 +45,31 @@ class TestAlertas:
                 ).scalar()
             )
         db.commit()
-        yield creadas
-        db.execute(text("DELETE FROM alerts WHERE id = ANY(:i)"), {"i": creadas})
+        yield created
+        db.execute(text("DELETE FROM alerts WHERE id = ANY(:i)"), {"i": created})
         db.commit()
 
-    def test_filtra_por_red_y_trae_coordenadas_reales(self, client, admin_token, db, ids, alertas):
+    def test_filters_by_network_and_brings_actual_coordinates(self, client, admin_token, db, ids, alerts):
         cer, _ = ids
         res = client.get("/api/v1/alertas/", params={"red_id": cer, "limit": 200}, headers=_auth(admin_token))
         assert res.status_code == 200
-        datos = res.json()["alertas"]
-        assert datos and all(a["red_id"] == cer for a in datos)
-        mia = next(a for a in datos if a["id"] == alertas[0])
+        data = res.json()["alertas"]
+        assert data and all(a["red_id"] == cer for a in data)
+        my_row = next(a for a in data if a["id"] == alerts[0])
         lat, lon = db.execute(
             text("""
             SELECT ST_Y(geom), ST_X(geom) FROM nodes WHERE network_id=:m AND id='BQ_BELLA_VISTA'
         """),
             {"m": cer},
         ).fetchone()
-        assert mia["lat"] == pytest.approx(float(lat))
-        assert mia["lon"] == pytest.approx(float(lon))
-        assert alertas[1] not in [a["id"] for a in datos]
+        assert my_row["lat"] == pytest.approx(float(lat))
+        assert my_row["lon"] == pytest.approx(float(lon))
+        assert alerts[1] not in [a["id"] for a in data]
 
 
-class TestCalidad:
+class TestQuality:
     @pytest.fixture
-    def muestra_sin_cloro(self, db, ids):
+    def sample_without_chlorine(self, db, ids):
         cer, _ = ids
         rid = db.execute(
             text("""
@@ -84,16 +84,16 @@ class TestCalidad:
         db.execute(text("DELETE FROM quality_results WHERE id=:i"), {"i": rid})
         db.commit()
 
-    def test_sin_dato_es_null_no_cero(self, client, admin_token, muestra_sin_cloro):
+    def test_no_data_is_null_not_zero(self, client, admin_token, sample_without_chlorine):
         res = client.get("/api/v1/calidad/cloro", params={"red_codigo": "cerete"}, headers=_auth(admin_token))
         assert res.status_code == 200
-        fila = res.json()["datos"][0]  # orden DESC: la de 2099 va primero
-        assert fila["cloro_mg"] is None and fila["edad_h"] is None
-        assert fila["lat"] is not None and fila["lon"] is not None
+        row = res.json()["datos"][0]  # DESC order: the 2099 one goes first
+        assert row["cloro_mg"] is None and row["edad_h"] is None
+        assert row["lat"] is not None and row["lon"] is not None
 
 
-class TestEscenarioCoordenadas:
-    def test_resultados_incluyen_lat_lon_del_nodo(self, client, admin_token, db, ids):
+class TestScenarioCoordinates:
+    def test_results_include_node_lat_lon(self, client, admin_token, db, ids):
         cer, _ = ids
         res = client.post(
             "/api/v1/escenarios/",
@@ -112,16 +112,16 @@ class TestEscenarioCoordenadas:
             det = client.get(f"/api/v1/escenarios/{esc_id}", headers=_auth(admin_token)).json()
             assert det["estado"] == "completado", det
             assert det["resultados"], "Cerrar la bomba de la PTAP debe afectar presiones"
-            con_geom = [x for x in det["resultados"] if x["lat"] is not None and x["lon"] is not None]
-            assert len(con_geom) == len(det["resultados"])
+            with_geom = [x for x in det["resultados"] if x["lat"] is not None and x["lon"] is not None]
+            assert len(with_geom) == len(det["resultados"])
         finally:
             client.delete(f"/api/v1/escenarios/{esc_id}", headers=_auth(admin_token))
 
 
-class TestScadaSimulacionPrevia:
-    """Flujo real de telecontrol: comando → simulación previa WNTR → aprobar."""
+class TestScadaPriorSimulation:
+    """Real remote control flow: command → previous WNTR simulation → approve."""
 
-    def test_comando_bomba_cerete_simula_y_se_aprueba(self, client, admin_token, db):
+    def test_cerete_pump_command_simulates_and_is_approved(self, client, admin_token, db):
         from api.tasks.scada_tasks import simulate_before_operating
 
         res = client.post(

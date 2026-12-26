@@ -17,7 +17,7 @@ age per element and per report step.
 
 Networks: the 5 of ``epanet/modelos/*/red_activa.inp`` (demo and pilot), the 13
 synthetic cases of ``tests/corpus/sinteticos`` and the 28 public ones of
-``tests/corpus/descargas`` (``python tests/corpus/descargar.py``).
+``tests/corpus/descargas`` (``python tests/corpus/download.py``).
 
 **Tolerance** (``TOLERANCES``): a value matches if
 ``|after − before| ≤ atol + rtol·|before|``, with ``rtol = 1e-6`` and

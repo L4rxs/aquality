@@ -1,16 +1,16 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""F11: repositorio de modelos (``ModelStore``) y almacén de objetos local.
+"""F11: model repository (``ModelStore``) and local object storage.
 
-- La promoción es atómica: dos promociones concurrentes desde la misma base no
-  ganan las dos (la segunda espera el bloqueo de la fila de la red y falla con
-  ``ConflictoPromocion``); el puntero cambia o no cambia.
-- El historial de versiones no se modifica (disparador).
-- El modelo activo de cada red, adoptado de su ``red_activa.inp``, tiene el
-  mismo SHA-256 que el archivo (la migración no cambia el hash).
-- ``AlmacenLocal``: un objeto inmutable no se reemplaza ni se borra.
-- La migración de datos adopta los modelos de una instalación de F27 y sube
-  los volúmenes; los PDF firmados quedan bloqueados en el almacén.
-- Identificadores visibles no secuenciales (``AUD-…``, ``REP-…``).
+- The promotion is atomic: two concurrent promotions from the same base do not both win (the second one
+  waits for the lock of the network row and fails with ``PromotionConflict``); the pointer changes or it
+  does not.
+- The version history is not modified (trigger).
+- The active model of each network, adopted from its ``red_activa.inp``, has the same SHA-256 as the file
+  (the migration does not change the hash).
+- ``LocalStorage``: an immutable object is neither replaced nor deleted.
+- The data migration adopts the models of an F27 installation and uploads the volumes; the signed PDFs
+  end up locked in the storage.
+- Non-sequential visible identifiers (``AUD-…``, ``REP-…``).
 """
 
 from __future__ import annotations
@@ -34,119 +34,119 @@ from api.services.storage import ImmutableObject, ObjectNotFound, StorageError, 
 from api.services.storage.local import LocalStorage
 from api.tasks.active_model import active_path
 
-RAIZ = Path(__file__).resolve().parents[1]
-RED = "cerete"
+ROOT = Path(__file__).resolve().parents[1]
+NETWORK = "cerete"
 
 
-def _sha(datos: bytes) -> str:
-    return hashlib.sha256(datos).hexdigest()
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
-def _variante(base: bytes, marca: str) -> bytes:
-    """Contenido distinto con el mismo modelo (un comentario EPANET al final)."""
-    return base + f"\n; prueba F11 {marca}\n".encode()
+def _variant(base: bytes, mark: str) -> bytes:
+    """Different content with the same model (an EPANET comment at the end)."""
+    return base + f"\n; prueba F11 {mark}\n".encode()
 
 
-class TestPromocionAtomica:
-    def test_dos_promociones_concurrentes_desde_la_misma_base_solo_gana_una(self, almacen_aislado):
+class TestAtomicPromotion:
+    def test_two_concurrent_promotions_from_the_same_base_only_one_wins(self, isolated_storage):
         with SessionLocal() as s:
-            base = ModelStore(s).active_version(RED)
+            base = ModelStore(s).active_version(NETWORK)
             assert base is not None
-            contenido = ModelStore(s).read(base.sha256)
+            content = ModelStore(s).read(base.sha256)
 
-        resultados: dict[str, object] = {}
-        primera_bloqueando = threading.Event()
-        soltar_primera = threading.Event()
+        results: dict[str, object] = {}
+        first_locking = threading.Event()
+        release_first = threading.Event()
 
-        def primera() -> None:
+        def first() -> None:
             with SessionLocal() as s:
                 v = ModelStore(s).promote(
-                    RED, _variante(contenido, "A"), source="reemplazo", expected_parent=base.sha256
+                    NETWORK, _variant(content, "A"), source="reemplazo", expected_parent=base.sha256
                 )
-                primera_bloqueando.set()
-                soltar_primera.wait(10)
+                first_locking.set()
+                release_first.wait(10)
                 s.commit()
-                resultados["A"] = v
+                results["A"] = v
 
-        def segunda() -> None:
+        def second() -> None:
             with SessionLocal() as s:
                 try:
-                    resultados["B"] = ModelStore(s).promote(
-                        RED, _variante(contenido, "B"), source="reemplazo", expected_parent=base.sha256
+                    results["B"] = ModelStore(s).promote(
+                        NETWORK, _variant(content, "B"), source="reemplazo", expected_parent=base.sha256
                     )
                     s.commit()
                 except PromotionConflict as exc:
                     s.rollback()
-                    resultados["B"] = exc
+                    results["B"] = exc
 
-        ha = threading.Thread(target=primera)
+        ha = threading.Thread(target=first)
         ha.start()
-        assert primera_bloqueando.wait(10)
-        hb = threading.Thread(target=segunda)
+        assert first_locking.wait(10)
+        hb = threading.Thread(target=second)
         hb.start()
         time.sleep(0.7)
-        # La segunda espera el bloqueo de la fila de la red: no ha terminado
-        assert hb.is_alive() and "B" not in resultados
-        soltar_primera.set()
+        # The second one waits for the lock of the network row: it has not finished
+        assert hb.is_alive() and "B" not in results
+        release_first.set()
         ha.join(15)
         hb.join(15)
 
-        assert isinstance(resultados["B"], PromotionConflict)
-        assert resultados["B"].status == 409
-        ganadora = resultados["A"]
+        assert isinstance(results["B"], PromotionConflict)
+        assert results["B"].status == 409
+        winner = results["A"]
         with SessionLocal() as s:
-            activo = ModelStore(s).active_version(RED)
-            assert activo is not None and activo.id == ganadora.id
-            assert activo.parent_id == base.id
-            assert activo.sha256 == _sha(_variante(contenido, "A"))
-            # La perdedora no dejó versión
-            assert all(v.sha256 != _sha(_variante(contenido, "B")) for v in ModelStore(s).versions(RED))
+            is_active = ModelStore(s).active_version(NETWORK)
+            assert is_active is not None and is_active.id == winner.id
+            assert is_active.parent_id == base.id
+            assert is_active.sha256 == _sha(_variant(content, "A"))
+            # The loser left no version
+            assert all(v.sha256 != _sha(_variant(content, "B")) for v in ModelStore(s).versions(NETWORK))
 
-    def test_padre_esperado_distinto_no_mueve_el_puntero(self, almacen_aislado):
+    def test_different_expected_parent_does_not_move_the_pointer(self, isolated_storage):
         with SessionLocal() as s:
             store = ModelStore(s)
-            antes = store.active_version(RED)
-            assert antes is not None
+            before = store.active_version(NETWORK)
+            assert before is not None
             with pytest.raises(PromotionConflict):
-                store.promote(RED, b"[JUNCTIONS]\n", source="reemplazo", expected_parent="0" * 64)
+                store.promote(NETWORK, b"[JUNCTIONS]\n", source="reemplazo", expected_parent="0" * 64)
             s.rollback()
             with pytest.raises(PromotionConflict):
-                store.promote(RED, b"[JUNCTIONS]\n", source="importacion", expected_parent=None)
+                store.promote(NETWORK, b"[JUNCTIONS]\n", source="importacion", expected_parent=None)
             s.rollback()
-            assert store.active_version(RED).id == antes.id  # type: ignore[union-attr]
+            assert store.active_version(NETWORK).id == before.id  # type: ignore[union-attr]
 
-    def test_sin_confirmar_no_cambia_nada(self, almacen_aislado):
+    def test_unconfirmed_changes_nothing(self, isolated_storage):
         with SessionLocal() as s:
-            antes = ModelStore(s).active_version(RED)
-            contenido = ModelStore(s).read(antes.sha256)  # type: ignore[union-attr]
-            ModelStore(s).promote(RED, _variante(contenido, "rollback"), source="reemplazo")
+            before = ModelStore(s).active_version(NETWORK)
+            content = ModelStore(s).read(before.sha256)  # type: ignore[union-attr]
+            ModelStore(s).promote(NETWORK, _variant(content, "rollback"), source="reemplazo")
             s.rollback()
         with SessionLocal() as s:
-            assert ModelStore(s).active_version(RED).id == antes.id  # type: ignore[union-attr]
+            assert ModelStore(s).active_version(NETWORK).id == before.id  # type: ignore[union-attr]
 
-    def test_contenido_direccionado_e_historial(self, almacen_aislado):
+    def test_content_addressed_and_history(self, isolated_storage):
         with SessionLocal() as s:
             store = ModelStore(s)
-            base = store.active_version(RED)
-            contenido = _variante(store.read(base.sha256), "historial")  # type: ignore[union-attr]
-            v1 = store.promote(RED, contenido, source="reemplazo", metrics={"rmse": 0.5})
-            v2 = store.promote(RED, contenido, source="reemplazo")
+            base = store.active_version(NETWORK)
+            content = _variant(store.read(base.sha256), "historial")  # type: ignore[union-attr]
+            v1 = store.promote(NETWORK, content, source="reemplazo", metrics={"rmse": 0.5})
+            v2 = store.promote(NETWORK, content, source="reemplazo")
             s.commit()
-            # F13: el objeto va bajo el prefijo de la organización de la red
-            assert v1.object_key == v2.object_key == model_key(_sha(contenido), rls.initial_organization())
+            # F13: the object goes under the prefix of the network's organization
+            assert v1.object_key == v2.object_key == model_key(_sha(content), rls.initial_organization())
             assert v2.parent_id == v1.id and v1.parent_id == base.id  # type: ignore[union-attr]
-            # El número de versión cuenta dentro de la red; el id es global
+            # The version number counts inside the network; the id is global
             assert (v1.number, v2.number) == (base.number + 1, base.number + 2)  # type: ignore[union-attr]
-            assert [v.id for v in store.versions(RED)][:2] == [v2.id, v1.id]
+            assert [v.id for v in store.versions(NETWORK)][:2] == [v2.id, v1.id]
             assert store.version(v1.id).metrics == {"rmse": 0.5}  # type: ignore[union-attr]
-            # El objeto del modelo es inmutable en el almacén
+            # The model object is immutable in the storage
             assert storage().is_immutable(v1.object_key)
             with pytest.raises(ImmutableObject):
                 storage().save(v1.object_key, b"otro")
-            # El archivo local para WNTR tiene el contenido de la versión activa
-            assert active_path(RED).read_bytes() == contenido
+            # The local file for WNTR has the content of the active version
+            assert active_path(NETWORK).read_bytes() == content
 
-    def test_historial_no_se_modifica(self, db):
+    def test_history_is_not_modified(self, db):
         vid = db.execute(text("SELECT id FROM model_versions ORDER BY id LIMIT 1")).scalar()
         assert vid is not None
         with pytest.raises(DBAPIError, match="modelo_version_inmutable"):
@@ -160,30 +160,30 @@ class TestPromocionAtomica:
         db.rollback()
 
 
-class TestHashSinCambios:
-    def test_version_activa_tiene_el_mismo_sha_que_red_activa_inp(self, db):
-        """La adopción no cambia el modelo: mismo contenido, mismo SHA-256."""
-        redes = [p.parent.name for p in (RAIZ / "epanet" / "modelos").glob("*/red_activa.inp")]
-        assert redes
-        comprobadas = 0
-        for codigo in redes:
-            existe = db.execute(text("SELECT 1 FROM networks WHERE code = :c"), {"c": codigo}).first()
-            if not existe:
+class TestUnchangedHash:
+    def test_active_version_has_the_same_sha_as_red_activa_inp(self, db):
+        """The adoption does not change the model: same content, same SHA-256."""
+        networks = [p.parent.name for p in (ROOT / "epanet" / "modelos").glob("*/red_activa.inp")]
+        assert networks
+        checked = 0
+        for code in networks:
+            exists = db.execute(text("SELECT 1 FROM networks WHERE code = :c"), {"c": code}).first()
+            if not exists:
                 continue
-            ruta = active_path(codigo)
-            version = ModelStore(db).active_version(codigo)
-            assert version is not None, codigo
-            legado = legacy_path(codigo).read_bytes()
+            path = active_path(code)
+            version = ModelStore(db).active_version(code)
+            assert version is not None, code
+            legacy = legacy_path(code).read_bytes()
             if version.source in ("migracion", "calibracion") and version.parent_id is None:
-                assert version.sha256 == _sha(legado), codigo
-                assert version.number == 1, codigo
-            assert _sha(ruta.read_bytes()) == version.sha256
-            comprobadas += 1
-        assert comprobadas > 0
+                assert version.sha256 == _sha(legacy), code
+                assert version.number == 1, code
+            assert _sha(path.read_bytes()) == version.sha256
+            checked += 1
+        assert checked > 0
 
 
-class TestAlmacenLocal:
-    def test_inmutable_no_se_reemplaza_ni_se_borra(self, tmp_path):
+class TestLocalStorage:
+    def test_immutable_is_neither_replaced_nor_deleted(self, tmp_path):
         a = LocalStorage(tmp_path / "obj")
         a.save("auditoria/firmados/x.pdf", b"%PDF-1", immutable=True)
         assert a.is_immutable("auditoria/firmados/x.pdf")
@@ -194,7 +194,7 @@ class TestAlmacenLocal:
             a.delete("auditoria/firmados/x.pdf")
         assert a.read("auditoria/firmados/x.pdf") == b"%PDF-1"
 
-    def test_mutable_listar_y_borrar(self, tmp_path):
+    def test_mutable_list_and_delete(self, tmp_path):
         a = LocalStorage(tmp_path / "obj")
         a.save("reportes/a.pdf", b"1")
         a.save("reportes/a.pdf", b"2")
@@ -206,14 +206,14 @@ class TestAlmacenLocal:
         with pytest.raises(ObjectNotFound):
             a.read("reportes/a.pdf")
 
-    @pytest.mark.parametrize("clave", ["", "/abs", "a/../b", "a//b", "..\\x", "./x"])
-    def test_claves_invalidas(self, clave):
+    @pytest.mark.parametrize("key", ["", "/abs", "a/../b", "a//b", "..\\x", "./x"])
+    def test_invalid_keys(self, key):
         with pytest.raises(StorageError):
-            validate_key(clave)
+            validate_key(key)
 
 
-class TestReferencias:
-    def test_ruta_anterior_a_f11_se_traduce_a_su_clave(self, monkeypatch, tmp_path):
+class TestReferences:
+    def test_path_before_f11_is_translated_to_its_key(self, monkeypatch, tmp_path):
         monkeypatch.setenv("AUDIT_DIR", str(tmp_path / "aud"))
         assert documents.key_for(str(tmp_path / "aud" / "firmados" / "x.pdf")) == "auditoria/firmados/x.pdf"
         assert documents.key_for("/app/reportes/r.pdf") == "reportes/r.pdf"
@@ -223,81 +223,81 @@ class TestReferencias:
 
 
 @pytest.fixture
-def instalacion_f27(tmp_path, monkeypatch, almacen_aislado):
-    """Volúmenes de una instalación F27 en tmp_path y una red sin versión con su red_activa.inp."""
+def f27_install(tmp_path, monkeypatch, isolated_storage):
+    """Volumes of an F27 installation in tmp_path and a network without a version, with its red_activa.inp."""
     vol = {
         "AUDIT_DIR": tmp_path / "f27" / "auditoria",
         "REPORTES_DIR": tmp_path / "f27" / "reportes",
         "INP_BACKUP_DIR": tmp_path / "f27" / "calibrados",
         "INP_DIR": tmp_path / "f27" / "modelos",
     }
-    for var, ruta in vol.items():
-        ruta.mkdir(parents=True)
-        monkeypatch.setenv(var, str(ruta))
-    codigo = "prueba_f11_mig"
-    modelo = (RAIZ / "epanet" / "modelos" / RED / "red_activa.inp").read_bytes()
-    (vol["INP_DIR"] / codigo).mkdir()
-    (vol["INP_DIR"] / codigo / "red_activa.inp").write_bytes(modelo)
-    # Ningún modelo del repositorio debe adoptarse fuera de esta prueba: solo la red nueva queda sin versión
+    for var, path in vol.items():
+        path.mkdir(parents=True)
+        monkeypatch.setenv(var, str(path))
+    code = "prueba_f11_mig"
+    model = (ROOT / "epanet" / "modelos" / NETWORK / "red_activa.inp").read_bytes()
+    (vol["INP_DIR"] / code).mkdir()
+    (vol["INP_DIR"] / code / "red_activa.inp").write_bytes(model)
+    # No model of the repository must be adopted outside this test: only the new network has no version
     with SessionLocal() as s:
-        s.execute(text("DELETE FROM networks WHERE code = :c"), {"c": codigo})
-        red_id = s.execute(
+        s.execute(text("DELETE FROM networks WHERE code = :c"), {"c": code})
+        network_id = s.execute(
             text("INSERT INTO networks (code, name, is_active) VALUES (:c, 'Prueba F11', TRUE) RETURNING id"),
-            {"c": codigo},
+            {"c": code},
         ).scalar_one()
         s.commit()
     try:
-        yield {"vol": vol, "codigo": codigo, "red_id": red_id, "modelo": modelo}
+        yield {"vol": vol, "codigo": code, "red_id": network_id, "modelo": model}
     finally:
         with SessionLocal() as s:
-            s.execute(text("UPDATE networks SET model_version_id = NULL WHERE id = :r"), {"r": red_id})
-            s.execute(text("DELETE FROM model_versions WHERE network_id = :r"), {"r": red_id})
-            s.execute(text("DELETE FROM networks WHERE id = :r"), {"r": red_id})
+            s.execute(text("UPDATE networks SET model_version_id = NULL WHERE id = :r"), {"r": network_id})
+            s.execute(text("DELETE FROM model_versions WHERE network_id = :r"), {"r": network_id})
+            s.execute(text("DELETE FROM networks WHERE id = :r"), {"r": network_id})
             s.commit()
 
 
-class TestMigracionDeDatos:
-    def test_instalacion_f27_con_datos(self, instalacion_f27, monkeypatch):
-        vol = instalacion_f27["vol"]
-        firmado = vol["AUDIT_DIR"] / "firmados" / "dictamen_1_firmado.pdf"
-        firmado.parent.mkdir()
-        firmado.write_bytes(b"%PDF-1.7 firmado")
-        reporte = vol["REPORTES_DIR"] / "reporte_cerete_1.pdf"
-        reporte.write_bytes(b"%PDF-1.7 reporte")
+class TestDataMigration:
+    def test_f27_install_with_data(self, f27_install, monkeypatch):
+        vol = f27_install["vol"]
+        signed = vol["AUDIT_DIR"] / "firmados" / "dictamen_1_firmado.pdf"
+        signed.parent.mkdir()
+        signed.write_bytes(b"%PDF-1.7 firmado")
+        report = vol["REPORTES_DIR"] / "reporte_cerete_1.pdf"
+        report.write_bytes(b"%PDF-1.7 reporte")
         (vol["AUDIT_DIR"] / ".oculto").mkdir()
         (vol["AUDIT_DIR"] / ".oculto" / "x").write_bytes(b"no")
-        sha_firmado = _sha(firmado.read_bytes())
+        signed_sha = _sha(signed.read_bytes())
         monkeypatch.setattr(storage_migration, "signed_keys", lambda _c: {"auditoria/firmados/dictamen_1_firmado.pdf"})
 
         r = storage_migration.migrate(engine)
 
-        assert instalacion_f27["codigo"] in r["modelos_adoptados"]
+        assert f27_install["codigo"] in r["modelos_adoptados"]
         with SessionLocal() as s:
-            v = ModelStore(s).active_version(instalacion_f27["codigo"])
+            v = ModelStore(s).active_version(f27_install["codigo"])
             assert v is not None and v.source == "migracion" and v.parent_id is None
-            assert v.number == 1  # los .inp actuales pasan a versión 1
-            assert v.sha256 == _sha(instalacion_f27["modelo"])  # mismo hash que el archivo
-        # La ruta anterior (la que guarda la fila firmada) se sigue leyendo y verificando
-        assert documents.sha256(str(firmado)) == sha_firmado
-        assert documents.is_immutable(str(firmado))
-        assert not documents.is_immutable(str(reporte))
-        assert documents.read(str(reporte)) == b"%PDF-1.7 reporte"
+            assert v.number == 1  # the current .inp files become version 1
+            assert v.sha256 == _sha(f27_install["modelo"])  # same hash as the file
+        # The earlier path (the one stored in the signed row) is still read and checked
+        assert documents.sha256(str(signed)) == signed_sha
+        assert documents.is_immutable(str(signed))
+        assert not documents.is_immutable(str(report))
+        assert documents.read(str(report)) == b"%PDF-1.7 reporte"
         assert not storage().exists("auditoria/.oculto/x")
-        # Los archivos del volumen no se tocan
-        assert (vol["INP_DIR"] / instalacion_f27["codigo"] / "red_activa.inp").read_bytes() == instalacion_f27["modelo"]
+        # The files of the volume are not touched
+        assert (vol["INP_DIR"] / f27_install["codigo"] / "red_activa.inp").read_bytes() == f27_install["modelo"]
 
-        # Idempotente: una segunda pasada no adopta ni sube nada; F27b: sin cambios en los
-        # volúmenes ni siquiera los vuelve a leer (marca con la huella del listado)
+        # Idempotent: a second pass adopts and uploads nothing; F27b: without changes in the volumes it does not even
+        # read them again (mark with the hash of the listing)
         r2 = storage_migration.migrate(engine)
         assert r2["modelos_adoptados"] == []
         assert "omitido" in r2["archivos"]
-        # Un archivo nuevo cambia la huella: se vuelve a recorrer y solo se sube ese
+        # A new file changes the hash: it is walked again and only that one is uploaded
         (vol["REPORTES_DIR"] / "reporte_cerete_2.pdf").write_bytes(b"%PDF-1.7 otro")
         r3 = storage_migration.migrate(engine)
         assert r3["archivos"]["subidos"] == 1 and r3["archivos"]["conflictos"] == 0
         assert documents.read(str(vol["REPORTES_DIR"] / "reporte_cerete_2.pdf")) == b"%PDF-1.7 otro"
         assert "omitido" in storage_migration.migrate(engine)["archivos"]
-        # Sin la marca (almacén vaciado o restaurado sin ella) o forzado, vuelve a correr
+        # Without the mark (storage emptied or restored without it) or forced, it runs again
         monkeypatch.setenv("INIT_FORZAR_MIGRACION", "1")
         r4 = storage_migration.migrate(engine)
         assert r4["archivos"]["subidos"] == 0 and r4["archivos"]["ya_estaban"] >= 3
@@ -305,27 +305,27 @@ class TestMigracionDeDatos:
         storage().delete(storage_migration.MARKER_KEY)
         assert "subidos" in storage_migration.migrate(engine)["archivos"]
 
-    def test_instalacion_nueva_sin_volumenes(self, tmp_path, monkeypatch, almacen_aislado):
+    def test_new_install_without_volumes(self, tmp_path, monkeypatch, isolated_storage):
         for var in ("AUDIT_DIR", "REPORTES_DIR", "INP_BACKUP_DIR"):
             monkeypatch.setenv(var, str(tmp_path / "vacio" / var))
         r = storage_migration.migrate(engine)
         assert r["archivos"]["conflictos"] == 0
 
 
-class TestIdentificadoresVisibles:
-    def test_formato_no_secuencial_y_unico(self, db):
-        for tabla, prefijo in (("audit_runs", "AUD"), ("generated_reports", "REP")):
-            filas = [r[0] for r in db.execute(text(f"SELECT public_id FROM {tabla}"))]  # noqa: S608
-            assert all(re.fullmatch(rf"{prefijo}-[0-9A-F]{{12}}", f) for f in filas), tabla
-            assert len(filas) == len(set(filas))
+class TestVisibleIdentifiers:
+    def test_format_is_non_sequential_and_unique(self, db):
+        for table, prefix in (("audit_runs", "AUD"), ("generated_reports", "REP")):
+            rows = [r[0] for r in db.execute(text(f"SELECT public_id FROM {table}"))]  # noqa: S608
+            assert all(re.fullmatch(rf"{prefix}-[0-9A-F]{{12}}", f) for f in rows), table
+            assert len(rows) == len(set(rows))
             restr = db.execute(
-                text("SELECT 1 FROM pg_constraint WHERE conname = :n"), {"n": f"uq_{tabla}_public_id"}
+                text("SELECT 1 FROM pg_constraint WHERE conname = :n"), {"n": f"uq_{table}_public_id"}
             ).first()
             assert restr is not None
 
 
-# ── Revisión 0012 sobre una base de F27 con datos ─────────────────────────
-DATOS_F27 = """
+# ── Revision 0012 on an F27 database with data ────────────────────────────
+F27_DATA = """
 INSERT INTO municipios (id, codigo, nombre, activo) VALUES (801, 'f11_con_cal', 'F11 calibrada', TRUE),
     (802, 'f11_sin_cal', 'F11 sin calibrar', TRUE);
 INSERT INTO nodos (id, municipio_id, tipo) VALUES ('N1', 801, 'junction');
@@ -342,33 +342,35 @@ INSERT INTO reportes_generados (id, periodo_inicio, periodo_fin) VALUES (9301, '
 
 
 @pytest.fixture
-def base_temporal():
-    from tests.test_f09_alembic import base_temporal as fabrica
+def temporary_database():
+    from tests.test_f09_alembic import temporary_database as factory
 
-    gen = fabrica.__wrapped__()
+    gen = factory.__wrapped__()
     yield next(gen)
     with contextlib.suppress(StopIteration):
         next(gen)
 
 
 class TestRevision0012:
-    def test_base_f27_con_datos_llega_a_head_y_migra(self, base_temporal, tmp_path, monkeypatch, almacen_aislado):
+    def test_f27_database_with_data_reaches_head_and_migrates(
+        self, temporary_database, tmp_path, monkeypatch, isolated_storage
+    ):
         from alembic import command
         from api.core.connection import build_engine
         from scripts import migrations as mig
 
-        url = base_temporal()
+        url = temporary_database()
         command.upgrade(mig.configuration(url), "0011_aval_reglas")
-        modelos = tmp_path / "f27_modelos"
-        for codigo in ("f11_con_cal", "f11_sin_cal"):
-            (modelos / codigo).mkdir(parents=True)
-            (modelos / codigo / "red_activa.inp").write_bytes(
-                (RAIZ / "epanet" / "modelos" / RED / "red_activa.inp").read_bytes() + codigo.encode()
+        models = tmp_path / "f27_modelos"
+        for code in ("f11_con_cal", "f11_sin_cal"):
+            (models / code).mkdir(parents=True)
+            (models / code / "red_activa.inp").write_bytes(
+                (ROOT / "epanet" / "modelos" / NETWORK / "red_activa.inp").read_bytes() + code.encode()
             )
-        sha_cal = _sha((modelos / "f11_con_cal" / "red_activa.inp").read_bytes())
+        sha_cal = _sha((models / "f11_con_cal" / "red_activa.inp").read_bytes())
         eng = build_engine(url)
         with eng.begin() as conn:
-            for s in [x.strip() for x in DATOS_F27.split(";\n") if x.strip()]:
+            for s in [x.strip() for x in F27_DATA.split(";\n") if x.strip()]:
                 conn.execute(text(s), {"sha": sha_cal} if ":sha" in s else {})
 
         command.upgrade(mig.configuration(url), "head")
@@ -378,7 +380,7 @@ class TestRevision0012:
                     "SELECT id, public_id AS id_visible, model_version_id AS modelo_version_id FROM audit_runs ORDER BY id"
                 )
             ).all()
-            assert [r[0] for r in runs] == [9201, 9202]  # los ids no cambian
+            assert [r[0] for r in runs] == [9201, 9202]  # the ids do not change
             assert all(re.fullmatch(r"AUD-[0-9A-F]{12}", r[1]) and r[2] is None for r in runs)
             assert runs[0][1] != runs[1][1]
             rep = conn.execute(text("SELECT public_id AS id_visible FROM generated_reports WHERE id = 9301")).scalar()
@@ -388,56 +390,60 @@ class TestRevision0012:
                 == "/app/epanet/auditoria/9101/p.inp"
             )
 
-        # Migración de datos (la del init): adopta cada red con el mismo hash
-        monkeypatch.setenv("INP_DIR", str(modelos))
+        # Data migration (the init's one): it adopts each network with the same hash
+        monkeypatch.setenv("INP_DIR", str(models))
         for var in ("AUDIT_DIR", "REPORTES_DIR", "INP_BACKUP_DIR"):
             monkeypatch.setenv(var, str(tmp_path / "vacio" / var))
         r = storage_migration.migrate(eng)
         assert sorted(r["modelos_adoptados"]) == ["f11_con_cal", "f11_sin_cal"]
         with eng.connect() as conn:
-            con = ModelStore(conn).active_version("f11_con_cal")
-            sin = ModelStore(conn).active_version("f11_sin_cal")
-            assert con is not None and sin is not None
-            assert con.sha256 == sha_cal and con.source == "calibracion" and con.calibration_id == 7001
-            assert sin.source == "migracion" and sin.calibration_id is None
+            with_calibration = ModelStore(conn).active_version("f11_con_cal")
+            without_calibration = ModelStore(conn).active_version("f11_sin_cal")
+            assert with_calibration is not None and without_calibration is not None
+            assert (
+                with_calibration.sha256 == sha_cal
+                and with_calibration.source == "calibracion"
+                and with_calibration.calibration_id == 7001
+            )
+            assert without_calibration.source == "migracion" and without_calibration.calibration_id is None
             assert (
                 conn.execute(
                     text("SELECT model_version_id AS modelo_version_id FROM calibrations WHERE id = 7001")
                 ).scalar()
-                == con.id
+                == with_calibration.id
             )
             assert (
                 conn.execute(text("SELECT model_version_id AS modelo_version_id FROM field_measurements")).scalar()
-                == con.id
+                == with_calibration.id
             )
         assert storage_migration.migrate(eng)["modelos_adoptados"] == []
         eng.dispose()
 
 
-class TestConfianzaPorVersion:
-    """N2 y N3 solo cuentan para la versión activa: reemplazar el modelo los invalida."""
+class TestConfidenceByVersion:
+    """N2 and N3 only count for the active version: replacing the model invalidates them."""
 
-    def test_reemplazo_invalida_n2_y_n3(self, almacen_aislado, db):
+    def test_replacement_invalidates_n2_and_n3(self, isolated_storage, db):
         from api.services.confidence import recompute_levels
 
-        mid = db.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": RED}).scalar()
-        nodo = (
+        mid = db.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": NETWORK}).scalar()
+        node = (
             db.execute(text("SELECT id FROM nodes WHERE network_id = :m AND is_active ORDER BY id LIMIT 2"), {"m": mid})
             .scalars()
             .all()
         )
-        activo = ModelStore(db).active_version(RED)
-        assert activo is not None and len(nodo) == 2
+        is_active = ModelStore(db).active_version(NETWORK)
+        assert is_active is not None and len(node) == 2
         cal = db.execute(
             text("""
             INSERT INTO calibrations (network_id, period_month, period_year, status, approved_at, model_version_id)
             VALUES (:m, 2, 2026, 'aprobado', NOW(), :v) RETURNING id
         """),
-            {"m": mid, "v": activo.id},
+            {"m": mid, "v": is_active.id},
         ).scalar()
         db.execute(
             text("INSERT INTO adjusted_nodes (calibration_id, node_id, applied_factor) VALUES (:c, :n, 1.1)"),
-            {"c": cal, "n": nodo[0]},
+            {"c": cal, "n": node[0]},
         )
         med = db.execute(
             text("""
@@ -445,42 +451,42 @@ class TestConfianzaPorVersion:
                                           instrument_code, simulated_pressure_mwc, delta_mwc, model_version_id)
             VALUES (:m, :n, NOW() - interval '1 hour', 20, 'manometro_puntual', 'MAN-F11', 19, 1, :v) RETURNING id
         """),
-            {"m": mid, "n": nodo[1], "v": activo.id},
+            {"m": mid, "n": node[1], "v": is_active.id},
         ).scalar()
         db.commit()
         try:
             recompute_levels(db, mid)
-            niveles = dict(
+            levels = dict(
                 db.execute(
                     text(
                         "SELECT node_id AS nodo_id, level AS nivel FROM node_confidence WHERE network_id = :m AND node_id = ANY(:n)"
                     ),
-                    {"m": mid, "n": nodo},
+                    {"m": mid, "n": node},
                 ).all()
             )
-            assert niveles == {nodo[0]: 2, nodo[1]: 3}
+            assert levels == {node[0]: 2, node[1]: 3}
             assert (
                 db.execute(
                     text(
                         "SELECT model_version_id AS modelo_version_id FROM node_confidence WHERE network_id = :m AND node_id = :n"
                     ),
-                    {"m": mid, "n": nodo[0]},
+                    {"m": mid, "n": node[0]},
                 ).scalar()
-                == activo.id
+                == is_active.id
             )
-            # Se reemplaza el modelo: la calibración y la medición eran de otra versión
-            ModelStore(db).promote(RED, _variante(ModelStore(db).read(activo.sha256), "conf"), source="reemplazo")
+            # The model is replaced: the calibration and the measurement were from another version
+            ModelStore(db).promote(NETWORK, _variant(ModelStore(db).read(is_active.sha256), "conf"), source="reemplazo")
             db.commit()
             recompute_levels(db, mid)
-            niveles = dict(
+            levels = dict(
                 db.execute(
                     text(
                         "SELECT node_id AS nodo_id, level AS nivel FROM node_confidence WHERE network_id = :m AND node_id = ANY(:n)"
                     ),
-                    {"m": mid, "n": nodo},
+                    {"m": mid, "n": node},
                 ).all()
             )
-            assert all(n < 2 for n in niveles.values()), niveles
+            assert all(n < 2 for n in levels.values()), levels
         finally:
             db.rollback()
             db.execute(text("DELETE FROM field_measurements WHERE id = :i"), {"i": med})

@@ -1,14 +1,13 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""F11: rendimiento de /auditoria al reabrir un proyecto (hallazgo de F0.5).
+"""F11: performance of /auditoria when a project is reopened (F0.5 finding).
 
-En F0.5 los hallazgos tardaban unos 5–12 s en dibujarse al reabrir un
-proyecto. Aquí se mide la parte del servidor con un proyecto de 2 500 nudos
-y miles de hallazgos: el tiempo y el tamaño de las dos respuestas que pide la
-pantalla al reabrir (``GET /auditoria/proyectos/{id}``, con el GeoJSON de la
-red, y ``GET …/auditorias/{run}``, con los hallazgos). Los umbrales son
-holgados (detectan una regresión grosera, no miden el equipo); los valores se
-imprimen para el registro de la fase y para F13. La parte de MapLibre se mide
-en el navegador (registro de F11 en el plan).
+In F0.5 the findings took about 5–12 s to be drawn when a project was reopened. Here the server's
+part is measured with a project of 2,500 nodes and thousands of findings: the time and size of the
+two responses the screen asks for when reopening (``GET /auditoria/proyectos/{id}``, with the
+GeoJSON of the network, and ``GET …/auditorias/{run}``, with the findings). The thresholds are loose
+(they detect a gross regression, they do not measure the computer); the values are printed for the
+record of the phase and for F13. The MapLibre part is measured in the browser (F11 record in the
+plan).
 """
 
 from __future__ import annotations
@@ -17,77 +16,79 @@ import json
 import sys
 import time
 
-from tests.test_auditoria import _auditar, _auth, auditoria_aislada  # noqa: F401
+from tests.test_audit import _audit, _auth, isolated_audit  # noqa: F401
 
-LADO = 50  # 50 × 50 = 2 500 nudos, ~4 900 tuberías
+SIDE = 50  # 50 × 50 = 2,500 nodes, ~4,900 pipes
 X0, Y0 = 4691050.0, 2541076.0  # EPSG:9377 (Cereté)
 
 
-def red_grande(lado: int = LADO) -> str:
-    """Malla en EPSG:9377 con un embalse bajo: casi todos los nudos incumplen la presión mínima."""
-    lineas = ["[TITLE]", "Malla de rendimiento F11", "", "[JUNCTIONS]"]
-    for i in range(lado):
-        for j in range(lado):
-            lineas.append(f"J{i}_{j}\t{10 + (i + j) * 0.05:.2f}\t0.02")
-    lineas += ["", "[RESERVOIRS]", "R1\t22", "", "[PIPES]"]
+def large_network(side: int = SIDE) -> str:
+    """Grid in EPSG:9377 with a low reservoir: almost every node misses the minimum pressure."""
+    lines = ["[TITLE]", "Malla de rendimiento F11", "", "[JUNCTIONS]"]
+    for i in range(side):
+        for j in range(side):
+            lines.append(f"J{i}_{j}\t{10 + (i + j) * 0.05:.2f}\t0.02")
+    lines += ["", "[RESERVOIRS]", "R1\t22", "", "[PIPES]"]
     k = 0
-    for i in range(lado):
-        for j in range(lado):
-            if j + 1 < lado:
+    for i in range(side):
+        for j in range(side):
+            if j + 1 < side:
                 k += 1
-                lineas.append(f"P{k}\tJ{i}_{j}\tJ{i}_{j + 1}\t50\t110\t130\t0\tOpen")
-            if i + 1 < lado:
+                lines.append(f"P{k}\tJ{i}_{j}\tJ{i}_{j + 1}\t50\t110\t130\t0\tOpen")
+            if i + 1 < side:
                 k += 1
-                lineas.append(f"P{k}\tJ{i}_{j}\tJ{i + 1}_{j}\t50\t110\t130\t0\tOpen")
-    lineas.append(f"P{k + 1}\tR1\tJ0_0\t30\t200\t130\t0\tOpen")
-    lineas += ["", "[OPTIONS]", "Units LPS", "Headloss H-W", "", "[TIMES]", "Duration 0", "", "[COORDINATES]"]
-    lineas.append(f"R1\t{X0 - 40:.2f}\t{Y0 - 40:.2f}")
-    for i in range(lado):
-        for j in range(lado):
-            lineas.append(f"J{i}_{j}\t{X0 + j * 30:.2f}\t{Y0 + i * 30:.2f}")
-    lineas += ["", "[END]", ""]
-    return "\n".join(lineas)
+                lines.append(f"P{k}\tJ{i}_{j}\tJ{i + 1}_{j}\t50\t110\t130\t0\tOpen")
+    lines.append(f"P{k + 1}\tR1\tJ0_0\t30\t200\t130\t0\tOpen")
+    lines += ["", "[OPTIONS]", "Units LPS", "Headloss H-W", "", "[TIMES]", "Duration 0", "", "[COORDINATES]"]
+    lines.append(f"R1\t{X0 - 40:.2f}\t{Y0 - 40:.2f}")
+    for i in range(side):
+        for j in range(side):
+            lines.append(f"J{i}_{j}\t{X0 + j * 30:.2f}\t{Y0 + i * 30:.2f}")
+    lines += ["", "[END]", ""]
+    return "\n".join(lines)
 
 
-def _medir(client, url, token, veces=3):
-    tiempos, tamano, cuerpo = [], 0, None
-    for _ in range(veces):
+def _measure(client, url, token, times=3):
+    timings, size, body = [], 0, None
+    for _ in range(times):
         t = time.perf_counter()
         r = client.get(url, headers=_auth(token))
-        tiempos.append(time.perf_counter() - t)
+        timings.append(time.perf_counter() - t)
         assert r.status_code == 200, r.text[:300]
-        tamano, cuerpo = len(r.content), r.json()
-    return min(tiempos), tamano, cuerpo
+        size, body = len(r.content), r.json()
+    return min(timings), size, body
 
 
-def test_reabrir_proyecto_grande(client, admin_token, auditoria_aislada):  # noqa: F811
+def test_reopen_large_project(client, admin_token, isolated_audit):  # noqa: F811
     r = client.post(
         "/api/v1/auditoria/proyectos",
         headers=_auth(admin_token),
         data={"nombre": "Rendimiento F11", "tipo": "diseno_nuevo", "poblacion_diseno": "20000"},
-        files={"file": ("malla.inp", red_grande(), "text/plain")},
+        files={"file": ("malla.inp", large_network(), "text/plain")},
     )
     assert r.status_code == 201, r.text[:500]
     pid = r.json()["id"]
     t = time.perf_counter()
-    res = _auditar(client, admin_token, pid)
-    t_auditar = time.perf_counter() - t
+    res = _audit(client, admin_token, pid)
+    t_audit = time.perf_counter() - t
 
-    t_proy, b_proy, proy = _medir(client, f"/api/v1/auditoria/proyectos/{pid}", admin_token)
-    t_res, b_res, res = _medir(client, f"/api/v1/auditoria/proyectos/{pid}/auditorias/{res['id']}", admin_token)
-    nudos = len([f for f in (proy.get("geojson_red") or {}).get("features", []) if f["geometry"]["type"] == "Point"])
-    hallazgos = len(res["hallazgos"])
-    medicion = {
-        "nudos": nudos,
-        "hallazgos": hallazgos,
-        "auditar_s": round(t_auditar, 2),
-        "proyecto_s": round(t_proy, 3),
-        "proyecto_mb": round(b_proy / 1e6, 2),
+    t_project, b_project, project = _measure(client, f"/api/v1/auditoria/proyectos/{pid}", admin_token)
+    t_res, b_res, res = _measure(client, f"/api/v1/auditoria/proyectos/{pid}/auditorias/{res['id']}", admin_token)
+    junctions = len(
+        [f for f in (project.get("geojson_red") or {}).get("features", []) if f["geometry"]["type"] == "Point"]
+    )
+    findings = len(res["hallazgos"])
+    measurement = {
+        "nudos": junctions,
+        "hallazgos": findings,
+        "auditar_s": round(t_audit, 2),
+        "proyecto_s": round(t_project, 3),
+        "proyecto_mb": round(b_project / 1e6, 2),
         "resultado_s": round(t_res, 3),
         "resultado_mb": round(b_res / 1e6, 2),
     }
-    sys.stdout.write(f"\nMEDICION_F11_AUDITORIA {json.dumps(medicion)}\n")
-    assert nudos >= LADO * LADO and hallazgos >= LADO * LADO / 2
-    # Umbrales holgados: una regresión grosera (p. ej. una consulta por hallazgo) los rompe
-    assert t_proy < 5 and t_res < 5, medicion
-    assert b_proy < 20e6 and b_res < 20e6, medicion
+    sys.stdout.write(f"\nMEDICION_F11_AUDITORIA {json.dumps(measurement)}\n")
+    assert junctions >= SIDE * SIDE and findings >= SIDE * SIDE / 2
+    # Loose thresholds: a gross regression (e.g. one query per finding) breaks them
+    assert t_project < 5 and t_res < 5, measurement
+    assert b_project < 20e6 and b_res < 20e6, measurement

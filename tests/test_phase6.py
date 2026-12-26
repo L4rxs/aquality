@@ -8,7 +8,7 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def clear_module_client_cookies():
-    """Garantiza aislamiento de cookies en el TestClient local de este módulo."""
+    """Guarantees cookie isolation in the local TestClient of this module."""
     client.cookies.clear()
     yield
     client.cookies.clear()
@@ -25,8 +25,8 @@ def token_admin():
     test_pass = "SecureTestPass75!"
 
     with SessionLocal() as db:
-        rol_row = db.execute(text("SELECT id FROM roles WHERE name='admin' LIMIT 1")).fetchone()
-        rol_id = rol_row[0] if rol_row else 1
+        role_row = db.execute(text("SELECT id FROM roles WHERE name='admin' LIMIT 1")).fetchone()
+        role_id = role_row[0] if role_row else 1
         db.execute(
             text("""
             INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
@@ -34,7 +34,7 @@ def token_admin():
             ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password, is_active = TRUE
         """),
             {
-                "rol_id": rol_id,
+                "rol_id": role_id,
                 "user": test_user,
                 "email": "test@admin.local",
                 "nombre": "Test Admin 7.5",
@@ -43,7 +43,7 @@ def token_admin():
         )
         db.commit()
 
-    # 7.5-hardening: Credenciales efímeras unificadas
+    # 7.5-hardening: unified short-lived credentials
     login_data = {"username": test_user, "password": test_pass}
     res = client.post("/api/v1/auth/login", data=login_data)
     assert res.status_code == 200, f"Login falló: {res.text}"
@@ -56,24 +56,24 @@ def auth_headers(token_admin):
 
 
 # --- TESTS FASE 6A ---
-def test_balance_ianc_401_sin_token():
+def test_balance_nrw_401_without_token():
     res = client.get("/api/v1/balance/ianc")
     assert res.status_code == 401
 
 
-def test_balance_ianc_200_con_token(auth_headers):
+def test_balance_nrw_200_with_token(auth_headers):
     res = client.get("/api/v1/balance/ianc", headers=auth_headers)
     assert res.status_code == 200
     assert "datos" in res.json()
 
 
 # --- TESTS FASE 6B ---
-def test_calidad_cloro_401_sin_token():
+def test_quality_chlorine_401_without_token():
     res = client.get("/api/v1/calidad/cloro?red_codigo=cerete")
     assert res.status_code == 401
 
 
-def test_calidad_cloro_200_estructura(auth_headers):
+def test_quality_chlorine_200_structure(auth_headers):
     res = client.get("/api/v1/calidad/cloro?red_codigo=cerete", headers=auth_headers)
     assert res.status_code == 200
     data = res.json()
@@ -82,13 +82,13 @@ def test_calidad_cloro_200_estructura(auth_headers):
 
 
 # --- TESTS FASE 6C ---
-def test_reportes_historial_200(auth_headers):
+def test_reports_history_200(auth_headers):
     res = client.get("/api/v1/reportes/historial", headers=auth_headers)
     assert res.status_code == 200
 
 
-def test_reportes_trigger_200(auth_headers):
-    # 7.5-hardening: generación de reporte puede dispararse async (202 Accepted)
+def test_reports_trigger_200(auth_headers):
+    # 7.5-hardening: the report generation may be launched async (202 Accepted)
     res = client.post("/api/v1/reportes/semanal?red_codigo=cerete", headers=auth_headers)
     assert res.status_code in (200, 202)
 
@@ -100,7 +100,7 @@ def test_zero_regression_health():
 
 
 def test_zero_regression_auth_login():
-    # 7.5-hardening: Credenciales efímeras unificadas
+    # 7.5-hardening: unified short-lived credentials
     login_data = {"username": "test_admin_75", "password": "SecureTestPass75!"}
     res = client.post("/api/v1/auth/login", data=login_data)
     assert res.status_code == 200, f"Login falló: {res.text}"
@@ -108,18 +108,18 @@ def test_zero_regression_auth_login():
     assert token
 
 
-def test_zero_regression_red_geojson(auth_headers):
+def test_zero_regression_network_geojson(auth_headers):
     res = client.get("/api/v1/red/nodos", headers=auth_headers)
     assert res.status_code == 200
 
 
-def test_zero_regression_calibracion_historial(auth_headers):
+def test_zero_regression_calibration_history(auth_headers):
     res = client.get("/api/v1/calibracion/historial?red_codigo=cerete", headers=auth_headers)
     assert res.status_code == 200
-    # Sin red no se supone ninguna (antes respondía la de Cereté)
+    # Without a network none is assumed (it used to answer Cereté's)
     assert client.get("/api/v1/calibracion/historial", headers=auth_headers).status_code == 422
 
 
-def test_zero_regression_kpis_ia(auth_headers):
+def test_zero_regression_ai_kpis(auth_headers):
     res = client.get("/api/v1/kpis/prediccion_demanda?nodos=BQ_SAN_JOSE_1", headers=auth_headers)
     assert res.status_code in [200, 404]

@@ -51,9 +51,9 @@ INSERT INTO documentos_firmados (id, tipo, referencia_id, titulo, estado, huella
 
 @pytest.fixture
 def new_database():
-    from tests.test_f09_alembic import base_temporal
+    from tests.test_f09_alembic import temporary_database
 
-    maker = base_temporal.__wrapped__()
+    maker = temporary_database.__wrapped__()
     yield next(maker)
     with contextlib.suppress(StopIteration):
         next(maker)

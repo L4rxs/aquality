@@ -90,8 +90,8 @@ de frontera del proyecto (D-M2-6).
   `auditoria_corridas.veredicto_automatico` y `excepcion`. El conjunto de reglas resultante
   es una **versión nueva sin aval**, y el dictamen lo dice. Los dictámenes ya firmados no
   cambian.
-- El corpus sintético `tests/corpus/generar_acoplados.py` (`CASOS_IMPACTO`) fija un caso por
-  rama del veredicto (`tests/test_f24c_impacto.py`).
+- El corpus sintético `tests/corpus/generate_coupled.py` (`IMPACT_CASES`) fija un caso por
+  rama del veredicto (`tests/test_f24c_impact.py`).
 - Resultado esperado en la próxima verificación de Acacias en el PC: Z1 diseño APROBADO
   CON OBSERVACIONES; Z1 con errores RECHAZADO; Z1 con refuerzo APROBADO CON OBSERVACIONES;
   Z4 hipotética RECHAZADO; Z4 con refuerzo RECHAZADO salvo excepción justificada.

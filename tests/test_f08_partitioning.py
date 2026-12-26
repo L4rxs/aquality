@@ -1,22 +1,21 @@
 """
-F8 — Particionado mensual y simulación incremental.
+F8 — Monthly partitioning and incremental simulation.
 
-- La revisión ``0005_particionado_mensual`` convierte ``resultados_simulacion``,
-  ``telemetria_raw`` y ``mediciones_campo`` en tablas particionadas por mes
-  **con sus datos**: mismas filas, mismos ids, misma secuencia, mismas vistas,
-  comentarios y claves foráneas; sin la restricción única duplicada; BRIN en
-  la telemetría. Se prueba sobre una base en 0004 con datos y sobre la
-  restauración de un respaldo (``pg_dump``) anterior a F8.
-- Sin extensiones: funciona igual en un servidor propio, RDS y Azure.
-- Mantenimiento: particiones futuras, filas de la partición por defecto
-  movidas a su mes, retención configurable (0 = sin límite).
-- Poda de particiones en las consultas de series, con un volumen **sintético
-  generado solo dentro del test** (se revierte; nunca toca datos reales).
-- Simulación incremental: la corrida horaria escribe solo la hora nueva (24
-  veces menos filas); si el modelo cambia se reescribe la ventana, y el
-  ``ON CONFLICT`` actualiza también ``calidad`` y ``edad_agua``.
+- The revision ``0005_particionado_mensual`` turns ``resultados_simulacion``,
+  ``telemetria_raw`` and ``mediciones_campo`` into tables partitioned by month **with their
+  data**: same rows, same ids, same sequence, same views, comments and foreign keys; without the
+  duplicated unique constraint; BRIN on the telemetry. Tested on a database at 0004 with data and
+  on the restore of a backup (``pg_dump``) from before F8.
+- No extensions: it works the same on an own server, RDS and Azure.
+- Maintenance: future partitions, rows of the default partition moved to their month,
+  configurable retention (0 = no limit).
+- Partition pruning in the series queries, with a **synthetic volume generated only inside the
+  test** (it is rolled back; it never touches real data).
+- Incremental simulation: the hourly run only writes the new hour (24 times fewer rows); if the
+  model changes the window is rewritten, and the ``ON CONFLICT`` also updates ``quality`` and
+  ``water_age``.
 
-Las bases temporales se crean y borran en el servidor de DATABASE_URL.
+The temporary databases are created and deleted on the DATABASE_URL server.
 """
 
 from __future__ import annotations
@@ -41,37 +40,37 @@ from epanet import simulator
 from scripts import compare_schemas as cmp
 from scripts import migrations as mig
 
-RAIZ = Path(__file__).resolve().parent.parent
-REVISION = RAIZ / "alembic" / "versions" / "0005_particionado_mensual.py"
-ANTERIOR = "0004_reglas_hidrantes_y_avisos"
-TABLAS = ("simulation_results", "telemetry_raw", "field_measurements")
-TABLAS_ANTERIORES = ("resultados_simulacion", "telemetria_raw", "mediciones_campo")
-COLUMNA = {"simulation_results": "timestamp", "telemetry_raw": "timestamp", "field_measurements": "measured_at"}
+ROOT = Path(__file__).resolve().parent.parent
+REVISION = ROOT / "alembic" / "versions" / "0005_particionado_mensual.py"
+PREVIOUS = "0004_reglas_hidrantes_y_avisos"
+TABLES = ("simulation_results", "telemetry_raw", "field_measurements")
+PREVIOUS_TABLES = ("resultados_simulacion", "telemetria_raw", "mediciones_campo")
+COLUMN = {"simulation_results": "timestamp", "telemetry_raw": "timestamp", "field_measurements": "measured_at"}
 
 
 # ─── Bases temporales ────────────────────────────────────────────────────────
 
 
 @pytest.fixture
-def base_temporal():
-    """Crea bases vacías en el servidor de pruebas y las borra al terminar."""
+def temporary_database():
+    """Creates empty databases on the test server and deletes them at the end."""
     url_admin = make_url(os.environ["DATABASE_URL"]).set(database="postgres").render_as_string(hide_password=False)
-    creadas: list[str] = []
+    created: list[str] = []
 
-    def crear() -> str:
-        nombre = f"aq_f08_{uuid.uuid4().hex[:10]}"
-        url = cmp._create_database(url_admin, nombre)
-        creadas.append(nombre)
+    def create() -> str:
+        name = f"aq_f08_{uuid.uuid4().hex[:10]}"
+        url = cmp._create_database(url_admin, name)
+        created.append(name)
         return url
 
-    yield crear
-    for nombre in creadas:
-        cmp._drop_database(url_admin, nombre)
+    yield create
+    for name in created:
+        cmp._drop_database(url_admin, name)
 
 
-# Datos sintéticos de prueba (no son datos reales): varios meses, un dato viejo
-# y uno futuro, para que la migración cree particiones dispersas.
-DATOS_PREVIOS = """
+# Synthetic test data (not real data): several months, an old row and a future one, so the migration creates scattered
+# partitions.
+PREVIOUS_DATA = """
 INSERT INTO municipios (id, codigo, nombre, activo) VALUES (901, 'f08_sintetica', 'F8 sintética', TRUE);
 INSERT INTO nodos (id, municipio_id, tipo) SELECT 'N' || g, 901, 'junction' FROM generate_series(1, 6) g;
 INSERT INTO simulaciones (id, municipio_id, timestamp, duracion_horas, estado)
@@ -93,7 +92,7 @@ COMMENT ON COLUMN mediciones_campo.instrumento_codigo IS 'Código del instrument
 """
 
 
-def _ejecutar(url: str, sql: str) -> None:
+def _execute(url: str, sql: str) -> None:
     engine = build_engine(url)
     with engine.begin() as conn:
         for s in [x.strip() for x in sql.split(";\n") if x.strip()]:
@@ -101,140 +100,139 @@ def _ejecutar(url: str, sql: str) -> None:
     engine.dispose()
 
 
-# Columnas que añaden revisiones posteriores a F8 (F11: versión del modelo); no forman
-# parte de la huella de los datos convertidos.
-COLUMNAS_POSTERIORES = frozenset({"modelo_version_id", "model_version_id"})
-VISTAS = {
+# Columns added by revisions after F8 (F11: model version); they are not part of the hash of the converted data.
+LATER_COLUMNS = frozenset({"modelo_version_id", "model_version_id"})
+VIEWS = {
     "vista_ultimos_resultados": "latest_results_view",
     "vista_nodos_criticos": "critical_nodes_view",
     "vista_resumen_municipio": "network_summary_view",
 }
 
 
-def _foto(url: str) -> dict:
-    """Huella del contenido de las tablas, sus secuencias y la salida de las vistas.
+def _photo(url: str) -> dict:
+    """Hash of the content of the tables, their sequences and the output of the views.
 
-    E0i2 cambió los nombres: la huella usa los valores en su orden, así que es la misma antes y después.
+    E0i2 changed the names: the hash uses the values in their order, so it is the same before and after.
     """
     engine = build_engine(url)
-    foto: dict = {}
+    photo: dict = {}
     with engine.connect() as conn:
 
-        def vigente(anterior: str, actual: str) -> str:
-            return anterior if conn.execute(text("SELECT to_regclass(:v)"), {"v": anterior}).scalar() else actual
+        def current(previous: str, current: str) -> str:
+            return previous if conn.execute(text("SELECT to_regclass(:v)"), {"v": previous}).scalar() else current
 
-        for t, anterior in zip(TABLAS, TABLAS_ANTERIORES, strict=True):
-            tabla = vigente(anterior, t)
-            columnas = list(
+        for t, previous in zip(TABLES, PREVIOUS_TABLES, strict=True):
+            table = current(previous, t)
+            columns = list(
                 conn.execute(
                     text("""
                     SELECT column_name FROM information_schema.columns
                      WHERE table_schema = 'public' AND table_name = :t ORDER BY ordinal_position
                 """),
-                    {"t": tabla},
+                    {"t": table},
                 ).scalars()
             )
-            propias = ", ".join(f"x.{c}" for c in columnas if c not in COLUMNAS_POSTERIORES)
-            foto[t] = conn.execute(
+            own_items = ", ".join(f"x.{c}" for c in columns if c not in LATER_COLUMNS)
+            photo[t] = conn.execute(
                 text(
-                    f"SELECT COUNT(*), MAX(id), md5(string_agg(ROW({propias})::text, '|' ORDER BY x.id)) "  # noqa: S608
-                    f"FROM {tabla} x"
+                    f"SELECT COUNT(*), MAX(id), md5(string_agg(ROW({own_items})::text, '|' ORDER BY x.id)) "  # noqa: S608
+                    f"FROM {table} x"
                 )
             ).one()
-            # Las columnas añadidas por revisiones posteriores nacen vacías en los datos anteriores
-            for c in COLUMNAS_POSTERIORES & set(columnas):
-                assert conn.execute(text(f"SELECT COUNT({c}) FROM {tabla}")).scalar() == 0, (t, c)  # noqa: S608
-            foto[t + "_seq"] = conn.execute(text(f"SELECT last_value FROM {tabla}_id_seq")).scalar()  # noqa: S608
-        for v, actual in VISTAS.items():
-            foto[v] = conn.execute(
-                text(f"SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) FROM {vigente(v, actual)} x")  # noqa: S608
+            # The columns added by later revisions are born empty in the earlier data
+            for c in LATER_COLUMNS & set(columns):
+                assert conn.execute(text(f"SELECT COUNT({c}) FROM {table}")).scalar() == 0, (t, c)  # noqa: S608
+            photo[t + "_seq"] = conn.execute(text(f"SELECT last_value FROM {table}_id_seq")).scalar()  # noqa: S608
+        for v, current_name in VIEWS.items():
+            photo[v] = conn.execute(
+                text(f"SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) FROM {current(v, current_name)} x")  # noqa: S608
             ).scalar()
-        foto["comentario_tabla"] = conn.execute(
+        photo["comentario_tabla"] = conn.execute(
             text("SELECT obj_description(CAST(:t AS regclass), 'pg_class')"),
-            {"t": vigente("telemetria_raw", "telemetry_raw")},
+            {"t": current("telemetria_raw", "telemetry_raw")},
         ).scalar()
-        foto["comentario_columna"] = conn.execute(
+        photo["comentario_columna"] = conn.execute(
             text("SELECT col_description(CAST(:t AS regclass), 4)"),
-            {"t": vigente("mediciones_campo", "field_measurements")},
+            {"t": current("mediciones_campo", "field_measurements")},
         ).scalar()
     engine.dispose()
-    return foto
+    return photo
 
 
 @pytest.fixture
-def base_previa_con_datos(base_temporal):
-    """Base en la revisión anterior a F8 con datos sintéticos de prueba."""
-    url = base_temporal()
-    command.upgrade(mig.configuration(url), ANTERIOR)
-    _ejecutar(url, DATOS_PREVIOS)
+def previous_database_with_data(temporary_database):
+    """Database at the revision before F8 with synthetic test data."""
+    url = temporary_database()
+    command.upgrade(mig.configuration(url), PREVIOUS)
+    _execute(url, PREVIOUS_DATA)
     return url
 
 
-def _particiones(conn, tabla: str) -> list[str]:
+def _partitions(conn, table: str) -> list[str]:
     return list(
         conn.execute(
             text("""
             SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
              WHERE i.inhparent = CAST(:t AS regclass) ORDER BY 1
         """),
-            {"t": tabla},
+            {"t": table},
         ).scalars()
     )
 
 
-class TestMigracionConDatos:
-    def test_convierte_y_conserva_todo(self, base_previa_con_datos):
-        url = base_previa_con_datos
-        antes = _foto(url)
-        assert antes["simulation_results"][0] > 0 and antes["field_measurements"][0] == 31
+class TestMigrationWithData:
+    def test_converts_and_keeps_everything(self, previous_database_with_data):
+        url = previous_database_with_data
+        before = _photo(url)
+        assert before["simulation_results"][0] > 0 and before["field_measurements"][0] == 31
 
         command.upgrade(mig.configuration(url), "head")
-        despues = _foto(url)
-        assert despues == antes, "la conversión cambió filas, ids, secuencias, vistas o comentarios"
+        after = _photo(url)
+        assert after == before, "la conversión cambió filas, ids, secuencias, vistas o comentarios"
 
         engine = build_engine(url)
         with engine.connect() as conn:
-            for t in TABLAS:
+            for t in TABLES:
                 relkind = conn.execute(text("SELECT relkind FROM pg_class WHERE oid = CAST(:t AS regclass)"), {"t": t})
                 assert relkind.scalar() == "p", f"{t} no quedó particionada"
                 assert (
                     conn.execute(text("SELECT public.aq_partition_column(CAST(:t AS regclass))"), {"t": t}).scalar()
-                    == COLUMNA[t]
+                    == COLUMN[t]
                 )
-                assert t + "_pdefault" in _particiones(conn, t)
+                assert t + "_pdefault" in _partitions(conn, t)
                 assert conn.execute(text(f"SELECT COUNT(*) FROM ONLY {t}_pdefault")).scalar() == 0  # noqa: S608
                 assert conn.execute(text("SELECT to_regclass(:t)"), {"t": t + "_previa_f8"}).scalar() is None
-            partes = _particiones(conn, "simulation_results")
-            for mes in ("201903", "202606", "202607", "202608", "203101"):
-                assert f"simulation_results_p{mes}" in partes
-            # Cada fila quedó en la partición de su mes
-            mal_ubicadas = conn.execute(
+            parts = _partitions(conn, "simulation_results")
+            for month in ("201903", "202606", "202607", "202608", "203101"):
+                assert f"simulation_results_p{month}" in parts
+            # Each row ended in the partition of its month
+            misplaced = conn.execute(
                 text("""
                 SELECT COUNT(*) FROM simulation_results
                  WHERE tableoid::regclass::text <> 'simulation_results_p' || to_char(timestamp AT TIME ZONE 'UTC', 'YYYYMM')
             """)
             ).scalar()
-            assert mal_ubicadas == 0
+            assert misplaced == 0
 
-            # Restricción única duplicada (F10b) eliminada; la que usa ON CONFLICT sigue
-            unicas = conn.execute(
+            # Duplicated unique constraint (F10b) removed; the one ON CONFLICT uses is still there
+            unique_items = conn.execute(
                 text("""
                 SELECT conname FROM pg_constraint
                  WHERE conrelid = 'simulation_results'::regclass AND contype = 'u'
             """)
             ).scalars()
-            assert list(unicas) == ["uq_simulation_results_red_node_ts"]
+            assert list(unique_items) == ["uq_simulation_results_red_node_ts"]
             indices = set(
                 conn.execute(text("SELECT indexname FROM pg_indexes WHERE tablename = 'telemetry_raw'")).scalars()
             )
             assert "idx_telemetry_raw_ts_brin" in indices and "idx_telemetry_raw_ts" not in indices
-            metodo = conn.execute(
+            method = conn.execute(
                 text("""
                 SELECT am.amname FROM pg_class c JOIN pg_am am ON am.oid = c.relam WHERE c.relname = 'idx_telemetry_raw_ts_brin'
             """)
             ).scalar()
-            assert metodo == "brin"
-            foraneas = set(
+            assert method == "brin"
+            foreign_keys = set(
                 conn.execute(
                     text("SELECT conname FROM pg_constraint WHERE contype = 'f' AND conrelid = CAST(:t AS regclass)"),
                     {"t": "field_measurements"},
@@ -245,22 +243,22 @@ class TestMigracionConDatos:
                 "field_measurements_network_id_node_id_fkey",
                 "field_measurements_field_worker_id_fkey",
                 "field_measurements_visit_plan_id_fkey",
-            } <= foraneas
+            } <= foreign_keys
             assert (
                 conn.execute(text("SELECT pg_get_serial_sequence('simulation_results', 'id')")).scalar()
                 == "public.simulation_results_id_seq"
             )
 
         with engine.begin() as conn:
-            # Un id nuevo sigue la secuencia (ningún id se repite) y cae en su partición
-            nuevo = conn.execute(
+            # A new id follows the sequence (no id is repeated) and falls in its partition
+            new_item = conn.execute(
                 text("""
                 INSERT INTO simulation_results (network_id, node_id, timestamp, pressure)
                 VALUES (901, 'N3', '2026-07-10 05:00+00', 9.9) RETURNING id, tableoid::regclass::text
             """)
             ).one()
-            assert nuevo[0] > antes["simulation_results"][1] and nuevo[1] == "simulation_results_p202607"
-            # ON CONFLICT sobre la única de la tabla particionada
+            assert new_item[0] > before["simulation_results"][1] and new_item[1] == "simulation_results_p202607"
+            # ON CONFLICT on the unique constraint of the partitioned table
             conn.execute(
                 text("""
                 INSERT INTO simulation_results (network_id, node_id, timestamp, pressure)
@@ -275,7 +273,7 @@ class TestMigracionConDatos:
             """)
             )
         with engine.begin() as conn, pytest.raises(IntegrityError):
-            # Único parcial de los data-logger, ahora sobre la tabla particionada
+            # Partial unique index of the data-loggers, now on the partitioned table
             conn.execute(
                 text("""
                 INSERT INTO field_measurements (network_id, node_id, measured_at, pressure_mwc, capture_type, instrument_code)
@@ -285,39 +283,39 @@ class TestMigracionConDatos:
             )
         engine.dispose()
 
-    def test_base_vacia_queda_igual_que_la_actualizada(self, base_temporal):
-        """Base nueva con upgrade head: particiones del mes anterior a tres meses adelante y la de defecto."""
-        url = base_temporal()
+    def test_empty_database_ends_up_the_same_as_the_updated_one(self, temporary_database):
+        """New database with upgrade head: partitions from the previous month to three months ahead, and the default one."""
+        url = temporary_database()
         command.upgrade(mig.configuration(url), "head")
         engine = build_engine(url)
         with engine.connect() as conn:
-            hoy = conn.execute(text("SELECT (now() AT TIME ZONE 'UTC')::date")).scalar()
-            esperadas = {
+            today = conn.execute(text("SELECT (now() AT TIME ZONE 'UTC')::date")).scalar()
+            expected_items = {
                 f"simulation_results_p{m:%Y%m}"
-                for m in [partitioning._add_months(hoy.replace(day=1), n) for n in range(-1, 4)]
+                for m in [partitioning._add_months(today.replace(day=1), n) for n in range(-1, 4)]
             } | {"simulation_results_pdefault"}
-            assert set(_particiones(conn, "simulation_results")) == esperadas
+            assert set(_partitions(conn, "simulation_results")) == expected_items
         engine.dispose()
 
     @pytest.mark.skipif(shutil.which("pg_dump") is None, reason="sin pg_dump/pg_restore en el entorno de pruebas")
-    def test_restauracion_de_respaldo_anterior_a_f8(self, base_previa_con_datos, base_temporal):
-        """pg_dump de una base en 0004 con datos → base nueva → init (Alembic): llega a head sin perder nada."""
-        origen = base_previa_con_datos
-        antes = _foto(origen)
-        volcado = subprocess.run(
-            ["pg_dump", "-Fc", "--no-owner", "--no-privileges", "-d", origen], capture_output=True, check=True
+    def test_restore_of_a_backup_before_f8(self, previous_database_with_data, temporary_database):
+        """pg_dump of a database at 0004 with data → new database → init (Alembic): it reaches head losing nothing."""
+        source = previous_database_with_data
+        before = _photo(source)
+        dump = subprocess.run(
+            ["pg_dump", "-Fc", "--no-owner", "--no-privileges", "-d", source], capture_output=True, check=True
         ).stdout
-        destino = base_temporal()
+        destination = temporary_database()
         subprocess.run(
-            ["pg_restore", "--no-owner", "--no-privileges", "--single-transaction", "-d", destino],
-            input=volcado,
+            ["pg_restore", "--no-owner", "--no-privileges", "--single-transaction", "-d", destination],
+            input=dump,
             capture_output=True,
             check=True,
         )
-        assert mig.migrate_schema(destino) == "versionada"
-        assert mig.current_version(build_engine(destino)) == mig.revision_head()
-        assert _foto(destino) == antes
-        engine = build_engine(destino)
+        assert mig.migrate_schema(destination) == "versionada"
+        assert mig.current_version(build_engine(destination)) == mig.revision_head()
+        assert _photo(destination) == before
+        engine = build_engine(destination)
         with engine.connect() as conn:
             assert (
                 conn.execute(text("SELECT relkind FROM pg_class WHERE relname = 'field_measurements'")).scalar() == "p"
@@ -325,51 +323,51 @@ class TestMigracionConDatos:
         engine.dispose()
 
     @pytest.mark.skipif(shutil.which("pg_dump") is None, reason="sin pg_dump/pg_restore en el entorno de pruebas")
-    def test_respaldo_de_f8_se_restaura_con_sus_particiones(self, base_previa_con_datos, base_temporal):
-        """Un respaldo hecho después de F8 restaura las tablas particionadas tal cual."""
-        origen = base_previa_con_datos
-        command.upgrade(mig.configuration(origen), "head")
-        antes = _foto(origen)
-        volcado = subprocess.run(
-            ["pg_dump", "-Fc", "--no-owner", "--no-privileges", "-d", origen], capture_output=True, check=True
+    def test_f8_backup_is_restored_with_its_partitions(self, previous_database_with_data, temporary_database):
+        """A backup made after F8 restores the partitioned tables as they are."""
+        source = previous_database_with_data
+        command.upgrade(mig.configuration(source), "head")
+        before = _photo(source)
+        dump = subprocess.run(
+            ["pg_dump", "-Fc", "--no-owner", "--no-privileges", "-d", source], capture_output=True, check=True
         ).stdout
-        destino = base_temporal()
+        destination = temporary_database()
         subprocess.run(
-            ["pg_restore", "--no-owner", "--no-privileges", "--single-transaction", "-d", destino],
-            input=volcado,
+            ["pg_restore", "--no-owner", "--no-privileges", "--single-transaction", "-d", destination],
+            input=dump,
             capture_output=True,
             check=True,
         )
-        assert mig.migrate_schema(destino) == "versionada"
-        assert _foto(destino) == antes
-        engine = build_engine(destino)
+        assert mig.migrate_schema(destination) == "versionada"
+        assert _photo(destination) == before
+        engine = build_engine(destination)
         with engine.connect() as conn:
-            assert "simulation_results_p202607" in _particiones(conn, "simulation_results")
+            assert "simulation_results_p202607" in _partitions(conn, "simulation_results")
         engine.dispose()
 
 
-class TestPortabilidad:
-    def test_sin_extensiones_ni_servicios_exclusivos(self):
-        """Particionado nativo y PL/pgSQL: nada que RDS o Azure Flexible Server no ofrezcan."""
-        fuente = REVISION.read_text(encoding="utf-8")
-        codigo = re.sub(r'"""[\s\S]*?"""', "", fuente, count=1)  # sin el docstring
-        for prohibido in ("CREATE EXTENSION", "pg_partman", "pg_cron", "timescaledb"):
-            assert prohibido.lower() not in codigo.lower(), prohibido
-        assert "PARTITION BY RANGE" in fuente and "LANGUAGE plpgsql" in fuente
+class TestPortability:
+    def test_without_exclusive_extensions_or_services(self):
+        """Native partitioning and PL/pgSQL: nothing that RDS or Azure Flexible Server do not offer."""
+        source = REVISION.read_text(encoding="utf-8")
+        code = re.sub(r'"""[\s\S]*?"""', "", source, count=1)  # without the docstring
+        for forbidden in ("CREATE EXTENSION", "pg_partman", "pg_cron", "timescaledb"):
+            assert forbidden.lower() not in code.lower(), forbidden
+        assert "PARTITION BY RANGE" in source and "LANGUAGE plpgsql" in source
 
-    def test_revision_solo_avanza(self):
-        fuente = REVISION.read_text(encoding="utf-8")
-        assert 'down_revision = "0004_reglas_hidrantes_y_avisos"' in fuente
-        assert "NotImplementedError" in fuente
-        # Las revisiones posteriores (F27: 0006, 0007) cuelgan de esta
+    def test_revision_only_moves_forward(self):
+        source = REVISION.read_text(encoding="utf-8")
+        assert 'down_revision = "0004_reglas_hidrantes_y_avisos"' in source
+        assert "NotImplementedError" in source
+        # The later revisions (F27: 0006, 0007) hang from this one
         assert mig.revision_head()[:4] >= "0005"
 
 
-# ─── Mantenimiento (sobre la base de pruebas, cada test se revierte) ─────────
+# ─── Maintenance (on the test database, each test is rolled back) ────────────
 
 
-class TestMantenimiento:
-    def test_meses_a_asegurar_cruza_el_anio(self):
+class TestMaintenance:
+    def test_months_to_ensure_crosses_the_year(self):
         assert partitioning.months_to_ensure(date(2026, 11, 20), 3) == [
             date(2026, 11, 1),
             date(2026, 12, 1),
@@ -379,58 +377,58 @@ class TestMantenimiento:
         with pytest.raises(ValueError):
             partitioning.months_to_ensure(date(2026, 1, 1), -1)
 
-    def test_asegura_particiones_futuras_idempotente(self, db):
+    def test_ensures_future_partitions_idempotently(self, db):
         try:
-            creadas = partitioning.ensure_partitions(db, 2, today=date(2040, 11, 3))
-            assert creadas["simulation_results"] == [
+            created = partitioning.ensure_partitions(db, 2, today=date(2040, 11, 3))
+            assert created["simulation_results"] == [
                 "simulation_results_p204011",
                 "simulation_results_p204012",
                 "simulation_results_p204101",
             ]
-            assert creadas["field_measurements"][0] == "field_measurements_p204011"
-            otra_vez = partitioning.ensure_partitions(db, 2, today=date(2040, 11, 3))
-            assert all(v == [] for v in otra_vez.values())
-            limites = db.execute(
+            assert created["field_measurements"][0] == "field_measurements_p204011"
+            again = partitioning.ensure_partitions(db, 2, today=date(2040, 11, 3))
+            assert all(v == [] for v in again.values())
+            limits = db.execute(
                 text("SELECT pg_get_expr(relpartbound, oid) FROM pg_class WHERE relname = 'telemetry_raw_p204012'")
             ).scalar()
-            assert "2040-12-01" in limites and "2041-01-01" in limites
+            assert "2040-12-01" in limits and "2041-01-01" in limits
         finally:
             db.rollback()
 
-    def test_filas_de_la_particion_por_defecto_pasan_a_su_mes(self, db):
+    def test_default_partition_rows_move_to_their_month(self, db):
         try:
-            # Otras pruebas (p. ej. test_fase7) pueden dejar filas confirmadas en la de defecto
-            previas = db.execute(text("SELECT COUNT(*) FROM ONLY telemetry_raw_pdefault")).scalar()
+            # Other tests (e.g. test_phase7) may leave committed rows in the default partition
+            previous_items = db.execute(text("SELECT COUNT(*) FROM ONLY telemetry_raw_pdefault")).scalar()
             db.execute(
                 text("""
                 INSERT INTO telemetry_raw (network_id, node_id, timestamp, sensor_type, value)
                 VALUES (1, 'X', '2041-05-10 12:00+00', 'presion', 1), (1, 'X', '2041-06-10 12:00+00', 'presion', 2)
             """)
             )
-            assert db.execute(text("SELECT COUNT(*) FROM ONLY telemetry_raw_pdefault")).scalar() == previas + 2
+            assert db.execute(text("SELECT COUNT(*) FROM ONLY telemetry_raw_pdefault")).scalar() == previous_items + 2
             partitioning.ensure_partitions(db, 0, today=date(2041, 5, 1), tables=("telemetry_raw",))
-            ubicacion = dict(
+            location = dict(
                 db.execute(
                     text("""
                     SELECT value::int AS valor, tableoid::regclass::text FROM telemetry_raw WHERE timestamp >= '2041-01-01'
                 """)
                 ).all()
             )
-            assert ubicacion == {1: "telemetry_raw_p204105", 2: "telemetry_raw_pdefault"}
+            assert location == {1: "telemetry_raw_p204105", 2: "telemetry_raw_pdefault"}
             assert partitioning.status(db)["telemetry_raw"]["filas_en_defecto"] >= 1
         finally:
             db.rollback()
 
-    def test_retencion_borra_particiones_viejas_y_respeta_sin_limite(self, db):
+    def test_retention_drops_old_partitions_and_honors_no_limit(self, db):
         try:
-            for mes in ("2001-01-01", "2001-02-01"):
+            for month in ("2001-01-01", "2001-02-01"):
                 db.execute(
                     text("SELECT public.aq_ensure_month_partition(:t, CAST(:m AS date))"),
-                    {"t": "telemetry_raw", "m": mes},
+                    {"t": "telemetry_raw", "m": month},
                 )
                 db.execute(
                     text("SELECT public.aq_ensure_month_partition(:t, CAST(:m AS date))"),
-                    {"t": "field_measurements", "m": mes},
+                    {"t": "field_measurements", "m": month},
                 )
             db.execute(
                 text("""
@@ -438,24 +436,24 @@ class TestMantenimiento:
                 VALUES (1, 'X', '2001-01-15 00:00+00', 'presion', 1), (1, 'X', '2000-06-15 00:00+00', 'presion', 1)
             """)
             )
-            borradas = partitioning.apply_retention(db, {"telemetry_raw": 1, "field_measurements": 0})
-            assert borradas["field_measurements"] == 0
-            assert borradas["telemetry_raw"] >= 2
+            deleted = partitioning.apply_retention(db, {"telemetry_raw": 1, "field_measurements": 0})
+            assert deleted["field_measurements"] == 0
+            assert deleted["telemetry_raw"] >= 2
             assert db.execute(text("SELECT to_regclass('telemetry_raw_p200101')")).scalar() is None
             assert db.execute(text("SELECT to_regclass('field_measurements_p200101')")).scalar() is not None
-            # La fila vieja que estaba en la partición por defecto también se fue
+            # The old row that was in the default partition is gone too
             assert db.execute(text("SELECT COUNT(*) FROM telemetry_raw WHERE timestamp < '2002-01-01'")).scalar() == 0
-            # Nunca se borran el mes en curso ni el anterior con retención 1
-            hoy = date.today().replace(day=1)
-            for m in (hoy, partitioning._add_months(hoy, -1)):
-                nombre = f"telemetry_raw_p{m:%Y%m}"
+            # The current month and the previous one are never deleted with retention 1
+            today = date.today().replace(day=1)
+            for m in (today, partitioning._add_months(today, -1)):
+                name = f"telemetry_raw_p{m:%Y%m}"
                 db.execute(text("SELECT public.aq_ensure_month_partition('telemetry_raw', :m)"), {"m": m})
                 partitioning.apply_retention(db, {"telemetry_raw": 1})
-                assert db.execute(text("SELECT to_regclass(:n)"), {"n": nombre}).scalar() is not None
+                assert db.execute(text("SELECT to_regclass(:n)"), {"n": name}).scalar() is not None
         finally:
             db.rollback()
 
-    def test_retencion_rechaza_valores_invalidos(self, db):
+    def test_retention_rejects_invalid_values(self, db):
         with pytest.raises(ValueError):
             partitioning.apply_retention(db, {"nodes": 1})
         try:
@@ -464,49 +462,49 @@ class TestMantenimiento:
         finally:
             db.rollback()
 
-    def test_configuracion_por_defecto(self):
+    def test_default_configuration(self):
         from core.config import Settings
 
         s = Settings(database_url="postgresql://x/y")
         assert s.particiones_meses_adelante == 3
-        assert s.retencion_resultados_simulacion_meses == 0  # sin límite: no se borra la historia
-        assert s.retencion_mediciones_campo_meses == 0  # las lecturas de campo son evidencia
+        assert s.retencion_resultados_simulacion_meses == 0  # no limit: the history is not deleted
+        assert s.retencion_mediciones_campo_meses == 0  # the field readings are evidence
         assert s.retencion_telemetria_raw_meses == 1
 
-    def test_tarea_diaria_registrada(self):
+    def test_daily_task_registered(self):
         from core.celery_app import LIMITS, TASK_ROUTES, celery_app
 
-        nombre = "api.tasks.partition_tasks.maintain_partitions"
-        assert nombre in LIMITS
+        name = "api.tasks.partition_tasks.maintain_partitions"
+        assert name in LIMITS
         assert TASK_ROUTES["api.tasks.partition_tasks.*"] == {"queue": "default"}
-        assert any(e["task"] == nombre for e in celery_app.conf.beat_schedule.values())
+        assert any(e["task"] == name for e in celery_app.conf.beat_schedule.values())
 
-    def test_tarea_y_mantener_en_la_base(self, db):
+    def test_task_and_keep_in_the_database(self, db):
         try:
             r = partitioning.keep_items(db, months_ahead=1)
-            assert set(r["estado"]) == set(TABLAS)
-            for t in TABLAS:
+            assert set(r["estado"]) == set(TABLES)
+            for t in TABLES:
                 assert r["estado"][t]["particiones"] >= 2
         finally:
             db.rollback()
 
 
-# ─── Poda de particiones con volumen sintético (solo dentro del test) ────────
+# ─── Partition pruning with a synthetic volume (only inside the test) ────────
 
 
 def _plan(db, sql: str, params: dict) -> list[str]:
     return [r[0] for r in db.execute(text("EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) " + sql), params)]
 
 
-def _relaciones(plan: list[str], tabla: str) -> set[str]:
-    return {m for linea in plan for m in re.findall(rf" on ({tabla}_p\w+)", linea)}
+def _relations(plan: list[str], table: str) -> set[str]:
+    return {m for line in plan for m in re.findall(rf" on ({table}_p\w+)", line)}
 
 
-class TestPodaConVolumenSintetico:
+class TestPruningWithSyntheticVolume:
     @pytest.fixture
-    def volumen(self, db):
-        """~200 000 resultados sintéticos en 6 meses de 2039 en una red de prueba; todo se revierte."""
-        red = db.execute(
+    def volume(self, db):
+        """~200,000 synthetic results over 6 months of 2039 in a test network; everything is rolled back."""
+        network = db.execute(
             text(
                 "INSERT INTO networks (code, name, is_active) VALUES ('f08_volumen', 'F8 volumen', FALSE) RETURNING id"
             )
@@ -515,9 +513,9 @@ class TestPodaConVolumenSintetico:
             text(
                 "INSERT INTO nodes (id, network_id, type) SELECT 'V' || g, :r, 'junction' FROM generate_series(1, 48) g"
             ),
-            {"r": red},
+            {"r": network},
         )
-        for t in TABLAS:
+        for t in TABLES:
             for m in range(1, 7):
                 db.execute(text("SELECT public.aq_ensure_month_partition(:t, :m)"), {"t": t, "m": date(2039, m, 1)})
         db.execute(
@@ -527,7 +525,7 @@ class TestPodaConVolumenSintetico:
               FROM generate_series('2039-01-01 00:00+00'::timestamptz, '2039-06-30 23:00+00', '1 hour') h,
                    generate_series(1, 48) n
         """),
-            {"r": red},
+            {"r": network},
         )
         db.execute(
             text("""
@@ -535,147 +533,148 @@ class TestPodaConVolumenSintetico:
             SELECT :r, 'V' || (g % 48 + 1), '2039-01-01 00:00+00'::timestamptz + g * INTERVAL '5 minutes', 'presion', 30
               FROM generate_series(0, 50000) g
         """),
-            {"r": red},
+            {"r": network},
         )
         db.execute(text("ANALYZE simulation_results"))
         db.execute(text("ANALYZE telemetry_raw"))
         try:
-            yield red
+            yield network
         finally:
             db.rollback()
 
-    def test_volumen_generado(self, db, volumen):
-        n = db.execute(text("SELECT COUNT(*) FROM simulation_results WHERE network_id = :r"), {"r": volumen})
+    def test_generated_volume(self, db, volume):
+        n = db.execute(text("SELECT COUNT(*) FROM simulation_results WHERE network_id = :r"), {"r": volume})
         assert n.scalar() == 181 * 24 * 48
 
-    def test_serie_de_un_nodo_lee_una_particion(self, db, volumen):
-        hasta = datetime.fromisoformat("2039-03-15T12:00:00+00:00")
+    def test_series_of_one_node_reads_one_partition(self, db, volume):
+        until = datetime.fromisoformat("2039-03-15T12:00:00+00:00")
         plan = _plan(
             db,
             """SELECT timestamp, pressure AS presion FROM simulation_results
                 WHERE network_id = :m AND node_id = :n AND timestamp > :d AND timestamp <= :h ORDER BY timestamp""",
-            {"m": volumen, "n": "V7", "d": hasta - timedelta(hours=24), "h": hasta},
+            {"m": volume, "n": "V7", "d": until - timedelta(hours=24), "h": until},
         )
-        assert _relaciones(plan, "simulation_results") == {"simulation_results_p203903"}
+        assert _relations(plan, "simulation_results") == {"simulation_results_p203903"}
 
-    def test_ventana_de_alertas_que_cruza_el_mes_lee_dos(self, db, volumen):
-        desde = datetime.fromisoformat("2039-04-30T18:00:00+00:00")
+    def test_alerts_window_that_crosses_the_month_reads_two(self, db, volume):
+        since = datetime.fromisoformat("2039-04-30T18:00:00+00:00")
         plan = _plan(
             db,
             """SELECT r.node_id AS nodo_id, MIN(r.pressure) FROM simulation_results r
                  JOIN nodes n ON n.network_id = r.network_id AND n.id = r.node_id
                 WHERE r.network_id = :m AND r.timestamp >= :d AND r.timestamp < :h GROUP BY r.node_id""",
-            {"m": volumen, "d": desde, "h": desde + timedelta(hours=24)},
+            {"m": volume, "d": since, "h": since + timedelta(hours=24)},
         )
-        assert _relaciones(plan, "simulation_results") == {
+        assert _relations(plan, "simulation_results") == {
             "simulation_results_p203904",
             "simulation_results_p203905",
         }
 
-    def test_serie_del_servicio_lee_solo_el_mes(self, db, volumen):
-        """`red_hidraulica.serie_nodo` consulta con el rango fijo: poda en el plan."""
+    def test_service_series_reads_only_the_month(self, db, volume):
+        """`hydraulic_network.node_series` queries with a fixed range: pruning in the plan."""
         from api.services import hydraulic_network
 
-        r = hydraulic_network.node_series(db, volumen, "V3", 24)
+        r = hydraulic_network.node_series(db, volume, "V3", 24)
         assert len(r["puntos"]) == 24
         assert r["puntos"][-1]["timestamp"].startswith("2039-06-30T")
 
-    def test_telemetria_por_rango_poda_y_usa_brin(self, db, volumen):
-        hasta = datetime.fromisoformat("2039-02-10T00:00:00+00:00")
+    def test_telemetry_by_range_prunes_and_uses_brin(self, db, volume):
+        until = datetime.fromisoformat("2039-02-10T00:00:00+00:00")
         plan = _plan(
             db,
             """SELECT node_id AS nodo_id, AVG(value) FROM telemetry_raw
                 WHERE timestamp >= :d AND timestamp < :h AND data_quality = 'valido' GROUP BY node_id""",
-            {"d": hasta - timedelta(minutes=10), "h": hasta},
+            {"d": until - timedelta(minutes=10), "h": until},
         )
-        assert _relaciones(plan, "telemetry_raw") == {"telemetry_raw_p203902"}
+        assert _relations(plan, "telemetry_raw") == {"telemetry_raw_p203902"}
 
-    def test_consulta_con_now_poda_al_ejecutar(self, db, volumen):
-        """La agregación de telemetría usa NOW(): la poda se hace al iniciar la ejecución."""
+    def test_query_with_now_prunes_when_executed(self, db, volume):
+        """The telemetry aggregation uses NOW(): pruning happens when the execution starts."""
         plan = _plan(
             db,
             "SELECT COUNT(*) FROM telemetry_raw WHERE timestamp > NOW() - INTERVAL '10 minutes'",
             {},
         )
-        assert any("Subplans Removed" in linea for linea in plan)
-        # Los meses ya terminados se descartan; quedan el actual, los futuros y la de defecto
-        mes_actual = db.execute(text("SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYYMM')")).scalar()
-        leidas = _relaciones(plan, "telemetry_raw") - {"telemetry_raw_pdefault"}
-        assert leidas and all(r.removeprefix("telemetry_raw_p") >= mes_actual for r in leidas)
+        assert any("Subplans Removed" in line for line in plan)
+        # The months already over are discarded; the current one, the future ones and the default one stay
+        current_month = db.execute(text("SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYYMM')")).scalar()
+        read_items = _relations(plan, "telemetry_raw") - {"telemetry_raw_pdefault"}
+        assert read_items and all(r.removeprefix("telemetry_raw_p") >= current_month for r in read_items)
 
 
-# ─── Simulación incremental ──────────────────────────────────────────────────
+# ─── Incremental simulation ──────────────────────────────────────────────────
 
 
-def _horas(n: int, desde: datetime) -> list[tuple[datetime, list[dict]]]:
-    return [(desde + timedelta(hours=h), [{"nodo_id": "A"}]) for h in range(n)]
+def _hours(n: int, since: datetime) -> list[tuple[datetime, list[dict]]]:
+    return [(since + timedelta(hours=h), [{"nodo_id": "A"}]) for h in range(n)]
 
 
-class TestHorasPorEscribir:
+class TestHoursToWrite:
     BASE = datetime(2030, 1, 1, tzinfo=simulator.COL_TZ)
 
-    def test_mismo_modelo_solo_horas_nuevas_y_huecos(self):
-        horas = _horas(24, self.BASE)
-        guardadas = {ts for ts, _ in horas[:23]} - {horas[5][0]}
-        escribir, modo = simulator.hours_to_write(horas, guardadas, "abc", "abc")
-        assert modo == "incremental"
-        assert [ts for ts, _ in escribir] == [horas[5][0], horas[23][0]]
+    def test_same_model_only_new_hours_and_gaps(self):
+        hours = _hours(24, self.BASE)
+        saved_items = {ts for ts, _ in hours[:23]} - {hours[5][0]}
+        write, mode = simulator.hours_to_write(hours, saved_items, "abc", "abc")
+        assert mode == "incremental"
+        assert [ts for ts, _ in write] == [hours[5][0], hours[23][0]]
 
     @pytest.mark.parametrize(
-        ("actual", "anterior", "incremental"), [("b", "a", True), ("a", None, True), ("a", "a", False)]
+        ("current", "previous", "incremental"), [("b", "a", True), ("a", None, True), ("a", "a", False)]
     )
-    def test_ventana_completa(self, actual, anterior, incremental):
-        horas = _horas(24, self.BASE)
-        escribir, modo = simulator.hours_to_write(horas, {ts for ts, _ in horas}, actual, anterior, incremental)
-        assert modo == "ventana_completa" and len(escribir) == 24
+    def test_full_window(self, current, previous, incremental):
+        hours = _hours(24, self.BASE)
+        write, mode = simulator.hours_to_write(hours, {ts for ts, _ in hours}, current, previous, incremental)
+        assert mode == "ventana_completa" and len(write) == 24
 
 
-def _escritas(db) -> int:
-    fila = db.execute(
+def _written(db) -> int:
+    row = db.execute(
         text("""
         SELECT COALESCE(SUM(n_tup_ins + n_tup_upd), 0) FROM pg_stat_xact_user_tables
          WHERE relname LIKE 'simulation\\_results\\_p%'
     """)
     ).scalar()
-    return int(fila)
+    return int(row)
 
 
-class TestSimulacionIncremental:
-    # Hora fija lejos de los datos de la base de pruebas; todo se revierte.
+class TestIncrementalSimulation:
+    # Fixed hour far from the data of the test database; everything is rolled back.
     T = datetime(2038, 3, 10, 10, 30, tzinfo=simulator.COL_TZ)
 
-    def test_corrida_horaria_escribe_24_veces_menos(self, db):
+    def test_hourly_run_writes_24_times_less(self, db):
         try:
             mid = db.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar_one()
-            nodos = db.execute(text("SELECT COUNT(*) FROM nodes WHERE network_id = :m"), {"m": mid}).scalar_one()
-            primero = simulator.simulate_network("cerete", now=self.T, db=db, incremental=False)
-            assert primero["escritura"] == "ventana_completa" and primero["registros"] == 24 * nodos
+            nodes = db.execute(text("SELECT COUNT(*) FROM nodes WHERE network_id = :m"), {"m": mid}).scalar_one()
+            first = simulator.simulate_network("cerete", now=self.T, db=db, incremental=False)
+            assert first["escritura"] == "ventana_completa" and first["registros"] == 24 * nodes
 
-            antes = _escritas(db)
-            horaria = simulator.simulate_network("cerete", now=self.T + timedelta(hours=1), db=db)
-            escritas = _escritas(db) - antes
-            assert horaria["escritura"] == "incremental" and horaria["horas_escritas"] == 1
-            assert horaria["registros"] == nodos == escritas
-            assert primero["registros"] / escritas == 24
+            before = _written(db)
+            hourly_run = simulator.simulate_network("cerete", now=self.T + timedelta(hours=1), db=db)
+            written = _written(db) - before
+            assert hourly_run["escritura"] == "incremental" and hourly_run["horas_escritas"] == 1
+            assert hourly_run["registros"] == nodes == written
+            assert first["registros"] / written == 24
 
-            # La ventana sigue completa (24 h) para las alertas y la serie
+            # The window is still complete (24 h) for the alerts and the series
             v = simulator.compute_window(self.T + timedelta(hours=1))
-            horas = simulator.saved_hours(db, mid, v["base"], v["base"] + timedelta(hours=24))
-            assert len(horas) == 24
+            hours = simulator.saved_hours(db, mid, v["base"], v["base"] + timedelta(hours=24))
+            assert len(hours) == 24
 
-            # Misma hora otra vez: nada que escribir
-            repetida = simulator.simulate_network("cerete", now=self.T + timedelta(hours=1), db=db)
-            assert repetida["registros"] == 0 and repetida["horas_escritas"] == 0
+            # Same hour again: nothing to write
+            repeated = simulator.simulate_network("cerete", now=self.T + timedelta(hours=1), db=db)
+            assert repeated["registros"] == 0 and repeated["horas_escritas"] == 0
 
-            # El registro guarda la huella del modelo y el modo de escritura
+            # The record stores the hash of the model and the writing mode
             p = db.execute(
-                text("SELECT parameters AS parametros FROM simulations WHERE id = :s"), {"s": horaria["simulacion_id"]}
+                text("SELECT parameters AS parametros FROM simulations WHERE id = :s"),
+                {"s": hourly_run["simulacion_id"]},
             ).scalar_one()
             assert p["escritura"] == "incremental" and len(p["modelo_sha256"]) == 64
         finally:
             db.rollback()
 
-    def test_hueco_del_beat_se_rellena(self, db):
+    def test_beat_gap_is_filled(self, db):
         try:
             simulator.simulate_network("cerete", now=self.T, db=db, incremental=False)
             r = simulator.simulate_network("cerete", now=self.T + timedelta(hours=3), db=db)
@@ -683,10 +682,10 @@ class TestSimulacionIncremental:
         finally:
             db.rollback()
 
-    def test_modelo_cambiado_reescribe_la_ventana(self, db, monkeypatch):
+    def test_changed_model_rewrites_the_window(self, db, monkeypatch):
         try:
             simulator.simulate_network("cerete", now=self.T, db=db, incremental=False)
-            monkeypatch.setattr(simulator, "_file_sha256", lambda _ruta: "f" * 64)
+            monkeypatch.setattr(simulator, "_file_sha256", lambda _path: "f" * 64)
             r = simulator.simulate_network("cerete", now=self.T + timedelta(hours=1), db=db)
             assert r["escritura"] == "ventana_completa" and r["horas_escritas"] == 24
             mid = r["red_id"]
@@ -705,22 +704,22 @@ class TestSimulacionIncremental:
         finally:
             db.rollback()
 
-    def test_on_conflict_actualiza_calidad_y_edad(self, db):
+    def test_on_conflict_updates_quality_and_age(self, db):
         try:
             mid = db.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar_one()
-            nodo = db.execute(text("SELECT id FROM nodes WHERE network_id = :m LIMIT 1"), {"m": mid}).scalar_one()
+            node = db.execute(text("SELECT id FROM nodes WHERE network_id = :m LIMIT 1"), {"m": mid}).scalar_one()
             ts = datetime(2038, 3, 10, 5, tzinfo=simulator.COL_TZ)
             s1 = simulator.create_simulation_record(db, mid, ts, 1, "x.inp", 1)
             s2 = simulator.create_simulation_record(db, mid, ts, 1, "x.inp", 1)
-            fila = {"nodo_id": nodo, "presion": 10.0, "demanda": 1.0, "calidad": 0.5, "edad_agua": 2.0}
-            simulator.save_results(db, mid, s1, [(ts, [fila])])
-            simulator.save_results(db, mid, s2, [(ts, [{**fila, "presion": 11.0, "calidad": 0.7, "edad_agua": 3.5}])])
+            row = {"nodo_id": node, "presion": 10.0, "demanda": 1.0, "calidad": 0.5, "edad_agua": 2.0}
+            simulator.save_results(db, mid, s1, [(ts, [row])])
+            simulator.save_results(db, mid, s2, [(ts, [{**row, "presion": 11.0, "calidad": 0.7, "edad_agua": 3.5}])])
             r = db.execute(
                 text("""
                 SELECT simulation_id AS simulacion_id, pressure AS presion, quality AS calidad, water_age AS edad_agua FROM simulation_results
                  WHERE network_id = :m AND node_id = :n AND timestamp = :t
             """),
-                {"m": mid, "n": nodo, "t": ts},
+                {"m": mid, "n": node, "t": ts},
             ).one()
             assert (r[0], float(r[1]), float(r[2]), float(r[3])) == (s2, 11.0, 0.7, 3.5)
         finally:

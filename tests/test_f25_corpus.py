@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-F25 · Corpus público de redes EPANET: informe previo, simulación de 24 h,
-importación a la base, capas del mapa y auditoría.
+F25 · Public corpus of EPANET networks: preliminary report, 24 h simulation, import into the database, map
+layers and audit.
 
-Las redes se bajan con ``tests/corpus/descargar.py`` (no se versionan; ver
-``tests/corpus/README.md``). Sin descargar, estas pruebas se saltan; con
-``CORPUS_OBLIGATORIO=1`` (CI) fallan si falta cualquier archivo.
+The networks are downloaded with ``tests/corpus/download.py`` (they are not versioned; see
+``tests/corpus/README.md``). Without downloading, these tests are skipped; with ``CORPUS_OBLIGATORIO=1`` (CI)
+they fail if any file is missing.
 """
 
 from __future__ import annotations
@@ -25,27 +25,27 @@ from api.services.ingestion.import_report import build_report, model_points, res
 from api.services.ingestion.reader import read_inp
 from epanet.simulator import adjust_times, extract_results
 
-AQUI = Path(__file__).resolve().parent / "corpus"
-RAIZ = AQUI.parent.parent
-MANIFIESTO = json.loads((AQUI / "manifiesto.json").read_text(encoding="utf-8"))
-REDES = {e["id"]: e for e in MANIFIESTO["redes"]}
-OBLIGATORIO = os.environ.get("CORPUS_OBLIGATORIO") == "1"
+HERE = Path(__file__).resolve().parent / "corpus"
+ROOT = HERE.parent.parent
+MANIFEST = json.loads((HERE / "manifiesto.json").read_text(encoding="utf-8"))
+NETWORKS = {e["id"]: e for e in MANIFEST["redes"]}
+REQUIRED = os.environ.get("CORPUS_OBLIGATORIO") == "1"
 
 
-def _contenido(ident: str) -> bytes:
-    p = AQUI / "descargas" / REDES[ident]["archivo"]
+def _content(ident: str) -> bytes:
+    p = HERE / "descargas" / NETWORKS[ident]["archivo"]
     if not p.exists():
-        if OBLIGATORIO:
-            pytest.fail(f"Falta {p.name} del corpus (CORPUS_OBLIGATORIO=1): python tests/corpus/descargar.py")
-        pytest.skip(f"{p.name} no descargado (python tests/corpus/descargar.py)")
-    datos = p.read_bytes()
-    assert hashlib.sha256(datos).hexdigest() == REDES[ident]["sha256"], f"{p.name} no coincide con el manifiesto"
-    return datos
+        if REQUIRED:
+            pytest.fail(f"Falta {p.name} del corpus (CORPUS_OBLIGATORIO=1): python tests/corpus/download.py")
+        pytest.skip(f"{p.name} no descargado (python tests/corpus/download.py)")
+    data = p.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == NETWORKS[ident]["sha256"], f"{p.name} no coincide con el manifiesto"
+    return data
 
 
-def _puntos_control(leido: Any) -> list[dict[str, float]]:
-    """Ubica la red (coordenadas locales) en un recuadro de Montería conservando su forma."""
-    pts, _ = model_points(leido)
+def _control_points(parsed: Any) -> list[dict[str, float]]:
+    """Places the network (local coordinates) in a box in Montería keeping its shape."""
+    pts, _ = model_points(parsed)
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     x0, x1, y0 = min(xs), max(xs), min(ys)
     if x1 == x0:
@@ -56,119 +56,119 @@ def _puntos_control(leido: Any) -> list[dict[str, float]]:
     ]
 
 
-# ─── Manifiesto y licencias ─────────────────────────────────────────────────
+# ─── Manifest and licences ──────────────────────────────────────────────────
 
 
-class TestManifiesto:
-    def test_cada_entrada_tiene_hash_y_licencia(self):
-        assert len(REDES) >= 28
-        for e in MANIFIESTO["redes"]:
+class TestManifest:
+    def test_each_entry_has_hash_and_license(self):
+        assert len(NETWORKS) >= 28
+        for e in MANIFEST["redes"]:
             assert len(e["sha256"]) == 64 and e["licencia"] and e["nota"]
             if not e["licencia_verificada"]:
                 assert e["redistribuible"] is False, e["id"]
-        for f in MANIFIESTO["fuentes"].values():
+        for f in MANIFEST["fuentes"].values():
             assert len(f["sha256"]) == 64
 
-    def test_cubre_lo_que_pide_el_plan(self):
+    def test_covers_what_the_plan_asks_for(self):
         for ident in ["net1", "net2", "net3", "net6", "ltown", "ctown", *[f"ky{i}" for i in range(1, 16)]]:
-            assert ident in REDES
-        assert any(e["grupo"] == "Exeter CWS" for e in REDES.values())
+            assert ident in NETWORKS
+        assert any(e["grupo"] == "Exeter CWS" for e in NETWORKS.values())
 
-    def test_las_descargas_no_se_versionan(self):
-        assert "tests/corpus/descargas/" in (RAIZ / ".gitignore").read_text(encoding="utf-8")
+    def test_downloads_are_not_versioned(self):
+        assert "tests/corpus/descargas/" in (ROOT / ".gitignore").read_text(encoding="utf-8")
         r = subprocess.run(
-            ["git", "ls-files", "tests/corpus/descargas"], cwd=RAIZ, capture_output=True, text=True, check=True
+            ["git", "ls-files", "tests/corpus/descargas"], cwd=ROOT, capture_output=True, text=True, check=True
         )
         assert r.stdout.strip() == ""
 
-    def test_readme_documenta_cada_grupo(self):
-        readme = (AQUI / "README.md").read_text(encoding="utf-8")
-        for grupo in {e["grupo"] for e in REDES.values()}:
-            assert grupo in readme, grupo
+    def test_readme_documents_each_group(self):
+        readme = (HERE / "README.md").read_text(encoding="utf-8")
+        for group in {e["grupo"] for e in NETWORKS.values()}:
+            assert group in readme, group
         assert "cerete_demo_v10" in readme
 
 
-# ─── Informe y simulación de cada red ───────────────────────────────────────
+# ─── Report and simulation of each network ──────────────────────────────────
 
 
-# Redes que EPANET 2.2 detiene con sus propias opciones dentro de las 48 h que
-# simula la plataforma: el informe previo debe decirlo y no dejarlas confirmar.
-NO_SIMULABLES = {"bwsn2": "UNBALANCED STOP"}
+# Networks that EPANET 2.2 halts with their own options within the 48 h the platform simulates: the preliminary report
+# must say so and not let them be confirmed.
+NOT_SIMULATABLE = {"bwsn2": "UNBALANCED STOP"}
 
 
-@pytest.mark.parametrize("ident", sorted(REDES))
-def test_informe_previo(ident):
-    inf = build_report(_contenido(ident), REDES[ident]["archivo"])
-    if ident in NO_SIMULABLES:
+@pytest.mark.parametrize("ident", sorted(NETWORKS))
+def test_import_report(ident):
+    inf = build_report(_content(ident), NETWORKS[ident]["archivo"])
+    if ident in NOT_SIMULATABLE:
         assert not inf["apto"] and not inf["simulacion_prueba"]["ok"]
-        assert NO_SIMULABLES[ident] in inf["simulacion_prueba"]["mensaje"]
+        assert NOT_SIMULATABLE[ident] in inf["simulacion_prueba"]["mensaje"]
         assert "HALTED" in inf["simulacion_prueba"]["mensaje"]
     else:
         assert inf["apto"], (inf["diagnostico"], inf["simulacion_prueba"])
         assert inf["simulacion_prueba"]["ok"] and inf["simulacion_prueba"]["horas"] == 48
     assert inf["coordenadas"]["estado"] in ("locales", "detectado", "ambiguo", "sin_coordenadas")
-    # Ningún aviso de WNTR sin traducir ni rutas temporales en el informe
+    # No untranslated WNTR warning and no temporary paths in the report
     for n in inf["no_soportado"]:
         assert "/tmp/" not in n["detalle"]
 
 
-@pytest.mark.parametrize("ident", sorted(REDES))
-def test_simulacion_de_24_h_con_resultados_horarios(ident, tmp_path):
+@pytest.mark.parametrize("ident", sorted(NETWORKS))
+def test_simulation_of_24_h_with_hourly_results(ident, tmp_path):
     import wntr
 
-    wn = read_inp(_contenido(ident)).wn
-    paso = wn.options.time.hydraulic_timestep
+    wn = read_inp(_content(ident)).wn
+    step = wn.options.time.hydraulic_timestep
     adjust_times(wn, 24)
-    assert wn.options.time.hydraulic_timestep == min(paso or 3600, 3600)
+    assert wn.options.time.hydraulic_timestep == min(step or 3600, 3600)
     res = wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=str(tmp_path / "sim"))
-    for hora in (0, 12, 23):
-        assert len(extract_results(res, wn, hora)) == len(wn.node_name_list)
+    for hour in (0, 12, 23):
+        assert len(extract_results(res, wn, hour)) == len(wn.node_name_list)
 
 
-# ─── Importación a la base y mapa ───────────────────────────────────────────
+# ─── Import into the database and map ───────────────────────────────────────
 
 
 @pytest.mark.parametrize("ident", ["net3", "ky10", "ltown", "ctown", "exeter_richmond_standard", "bwsn2"])
-def test_importacion_georreferenciada_y_capas_del_mapa(ident, db, tmp_path):
+def test_georeferenced_import_and_map_layers(ident, db, tmp_path):
     from epanet.importer import import_network
 
-    contenido = _contenido(ident)
-    leido = read_inp(contenido)
-    geo = resolve_georeference(leido, None, _puntos_control(leido), False)
-    archivo = tmp_path / "red_activa.inp"
-    archivo.write_text(leido.wntr_text, encoding="utf-8")
-    codigo = f"corpus_{ident}"
+    content = _content(ident)
+    parsed = read_inp(content)
+    geo = resolve_georeference(parsed, None, _control_points(parsed), False)
+    file = tmp_path / "red_activa.inp"
+    file.write_text(parsed.wntr_text, encoding="utf-8")
+    code = f"corpus_{ident}"
     try:
-        red_id = db.execute(
+        network_id = db.execute(
             text("""
             INSERT INTO networks (code, name, is_active, source_crs, georeference)
             VALUES (:c, :n, TRUE, :o, CAST(:g AS JSONB)) RETURNING id
         """),
-            {"c": codigo, "n": f"Corpus {ident}", "o": crs.source_crs(geo), "g": json.dumps(geo)},
+            {"c": code, "n": f"Corpus {ident}", "o": crs.source_crs(geo), "g": json.dumps(geo)},
         ).scalar_one()
-        r = import_network(str(archivo), codigo, recreate=True, db=db)
-        assert r["nodos"] == len(leido.wn.node_name_list)
-        assert r["tuberias"] == len(leido.wn.link_name_list)
-        caja = db.execute(
+        r = import_network(str(file), code, recreate=True, db=db)
+        assert r["nodos"] == len(parsed.wn.node_name_list)
+        assert r["tuberias"] == len(parsed.wn.link_name_list)
+        box = db.execute(
             text("SELECT ST_XMin(ST_Extent(geom)), ST_YMin(ST_Extent(geom)) FROM nodes WHERE network_id = :m"),
-            {"m": red_id},
+            {"m": network_id},
         ).one()
-        assert caja[0] == pytest.approx(-75.90, abs=0.01) and caja[1] == pytest.approx(8.74, abs=0.05)
-        # Las capas vectoriales de Martin (mvt_nodos / mvt_tuberias) muestran la red completa
+        assert box[0] == pytest.approx(-75.90, abs=0.01) and box[1] == pytest.approx(8.74, abs=0.05)
+        # Martin's vector layers (mvt_nodos / mvt_tuberias) show the whole network
         assert (
-            db.execute(text("SELECT count(*) FROM mvt_nodes WHERE network_id = :m"), {"m": red_id}).scalar()
+            db.execute(text("SELECT count(*) FROM mvt_nodes WHERE network_id = :m"), {"m": network_id}).scalar()
             == r["nodos"]
         )
-        assert db.execute(text("SELECT count(*) FROM mvt_pipes WHERE network_id = :m"), {"m": red_id}).scalar()
+        assert db.execute(text("SELECT count(*) FROM mvt_pipes WHERE network_id = :m"), {"m": network_id}).scalar()
     finally:
         db.rollback()
 
 
-def test_auditoria_de_una_red_del_corpus(db):
+def test_audit_of_a_corpus_network(db):
     from api.services.audit import ingestion
 
-    contenido = _contenido("ky10")
-    leido = read_inp(contenido)
-    resultado = ingestion.analyze(db, contenido, "diseno_nuevo", None, None, 5.0, _puntos_control(leido))
-    assert resultado["crs"]["origen"] == "LOCAL"
-    assert resultado["geojson"]["features"]
+    content = _content("ky10")
+    parsed = read_inp(content)
+    result = ingestion.analyze(db, content, "diseno_nuevo", None, None, 5.0, _control_points(parsed))
+    assert result["crs"]["origen"] == "LOCAL"
+    assert result["geojson"]["features"]

@@ -1,10 +1,9 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-F25 · "Añadir red" en dos pasos: subir → informe previo → confirmar.
+F25 · "Añadir red" in two steps: upload → preliminary report → confirm.
 
-Reemplaza a ``test_redes_upload_inp.py`` (el endpoint ``/redes/upload-inp`` se
-retiró). La carga (importación + simulación) se ejecuta en este proceso con
-las carpetas de modelos en ``tmp_path``: ningún ``red_activa.inp`` real cambia.
+It replaces ``test_redes_upload_inp.py`` (the endpoint ``/redes/upload-inp`` was removed). The load (import +
+simulation) runs in this process with the model folders in ``tmp_path``: no real ``red_activa.inp`` changes.
 """
 
 from __future__ import annotations
@@ -20,9 +19,9 @@ from sqlalchemy import text
 from api.core.database import SessionLocal
 from api.core.security import hash_password
 from api.services import network_registration
-from tests.auth_util import token_para
+from tests.auth_util import token_for
 
-SINTETICOS = Path(__file__).resolve().parent / "corpus" / "sinteticos"
+SYNTHETICS = Path(__file__).resolve().parent / "corpus" / "sinteticos"
 URL = "/api/v1/redes"
 
 
@@ -30,47 +29,47 @@ def _h(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _archivo(nombre: str) -> tuple[str, bytes, str]:
-    return (nombre, (SINTETICOS / nombre).read_bytes(), "application/octet-stream")
+def _file(name: str) -> tuple[str, bytes, str]:
+    return (name, (SYNTHETICS / name).read_bytes(), "application/octet-stream")
 
 
 @pytest.fixture(scope="module")
-def ingeniero_token(client):
+def engineer_token(client):
     with SessionLocal() as s:
-        rol = s.execute(text("SELECT id FROM roles WHERE name = 'ingeniero'")).scalar()
+        role = s.execute(text("SELECT id FROM roles WHERE name = 'ingeniero'")).scalar()
         s.execute(
             text("""
             INSERT INTO users (username, email, hashed_password, role_id, is_active)
             VALUES ('test_ingeniero_f25', 'ingeniero_f25@test.local', :h, :r, TRUE)
             ON CONFLICT (username) DO UPDATE SET role_id = EXCLUDED.role_id, is_active = TRUE
         """),
-            {"h": hash_password("ClaveIngenieroF25!"), "r": rol},
+            {"h": hash_password("ClaveIngenieroF25!"), "r": role},
         )
         s.commit()
-    return token_para("test_ingeniero_f25")
+    return token_for("test_ingeniero_f25")
 
 
 @pytest.fixture
-def entorno(tmp_path, monkeypatch):
-    """Almacén de objetos en tmp_path (F11), Celery capturado y limpieza de las redes creadas."""
+def environment(tmp_path, monkeypatch):
+    """Object storage in tmp_path (F11), captured Celery and cleanup of the created networks."""
     from core.celery_app import celery_app
-    from tests.conftest import almacen_temporal
+    from tests.conftest import temporary_storage
 
-    enviadas: list[dict[str, Any]] = []
+    sent_items: list[dict[str, Any]] = []
 
     def send_task(name, args=None, kwargs=None, task_id=None, **_opts):
-        enviadas.append({"nombre": name, "kwargs": kwargs or {}, "task_id": task_id})
+        sent_items.append({"nombre": name, "kwargs": kwargs or {}, "task_id": task_id})
         return SimpleNamespace(id=task_id or uuid.uuid4().hex)
 
     monkeypatch.setattr(celery_app, "send_task", send_task)
     with SessionLocal() as s:
-        antes = {r[0] for r in s.execute(text("SELECT id FROM networks"))}
-    with almacen_temporal(tmp_path, monkeypatch) as raiz:
-        yield SimpleNamespace(storage=raiz, sent=enviadas)
+        before = {r[0] for r in s.execute(text("SELECT id FROM networks"))}
+    with temporary_storage(tmp_path, monkeypatch) as root:
+        yield SimpleNamespace(storage=root, sent=sent_items)
     with SessionLocal() as s:
-        nuevas = [r[0] for r in s.execute(text("SELECT id FROM networks")) if r[0] not in antes]
-        for red_id in nuevas:
-            for tabla in (
+        new_items = [r[0] for r in s.execute(text("SELECT id FROM networks")) if r[0] not in before]
+        for network_id in new_items:
+            for table in (
                 "simulation_results",
                 "node_confidence",
                 "simulations",
@@ -78,58 +77,58 @@ def entorno(tmp_path, monkeypatch):
                 "pipes",
                 "demand_patterns",
             ):
-                s.execute(text(f"DELETE FROM {tabla} WHERE network_id = :m"), {"m": red_id})
-            s.execute(text("DELETE FROM async_tasks WHERE network_id = :m"), {"m": red_id})
-            s.execute(text("UPDATE network_imports SET network_id = NULL WHERE network_id = :m"), {"m": red_id})
-            s.execute(text("DELETE FROM networks WHERE id = :m"), {"m": red_id})
+                s.execute(text(f"DELETE FROM {table} WHERE network_id = :m"), {"m": network_id})
+            s.execute(text("DELETE FROM async_tasks WHERE network_id = :m"), {"m": network_id})
+            s.execute(text("UPDATE network_imports SET network_id = NULL WHERE network_id = :m"), {"m": network_id})
+            s.execute(text("DELETE FROM networks WHERE id = :m"), {"m": network_id})
         s.commit()
 
 
-def _cargar(enviada: dict[str, Any]) -> dict[str, Any]:
-    """Ejecuta en este proceso la tarea de carga que el alta encoló."""
+def _load(sent: dict[str, Any]) -> dict[str, Any]:
+    """Runs in this process the load task that the registration enqueued."""
     from api.tasks.network_tasks import run_network_upload_pipeline
 
-    resultado = run_network_upload_pipeline.apply(kwargs=enviada["kwargs"], task_id=enviada["task_id"])
-    assert resultado.successful(), resultado.traceback
-    return resultado.result
+    result = run_network_upload_pipeline.apply(kwargs=sent["kwargs"], task_id=sent["task_id"])
+    assert result.successful(), result.traceback
+    return result.result
 
 
-def _analizar(client, token, respuesta: dict[str, Any], enviadas: list[dict[str, Any]] | None) -> dict[str, Any]:
-    """Ejecuta en este proceso el análisis previo que encoló la subida y devuelve la importación.
+def _analyze(client, token, response: dict[str, Any], sent_items: list[dict[str, Any]] | None) -> dict[str, Any]:
+    """Runs in this process the preliminary analysis that the upload enqueued, and returns the import.
 
-    Paso 0A de F27: el informe previo es asíncrono. La tarea de análisis se saca
-    de las capturadas para que las pruebas sigan viendo solo la de carga.
+    Step 0A of F27: the preliminary report is asynchronous. The analysis task is taken out of the captured ones so
+    the tests still see only the load one.
     """
     from api.tasks.network_tasks import analyze_import
 
-    if enviadas is not None:
-        for i, e in enumerate(list(enviadas)):
-            if e["nombre"] == network_registration.ANALYSIS_TASK and e["kwargs"]["import_id"] == respuesta["id"]:
-                enviadas.pop(i)
+    if sent_items is not None:
+        for i, e in enumerate(list(sent_items)):
+            if e["nombre"] == network_registration.ANALYSIS_TASK and e["kwargs"]["import_id"] == response["id"]:
+                sent_items.pop(i)
                 break
-    resultado = analyze_import.apply(kwargs={"import_id": respuesta["id"]}, task_id=respuesta["task_id"])
-    assert resultado.successful(), resultado.traceback
-    r = client.get(f"{URL}/importaciones/{respuesta['id']}", headers=_h(token))
+    result = analyze_import.apply(kwargs={"import_id": response["id"]}, task_id=response["task_id"])
+    assert result.successful(), result.traceback
+    r = client.get(f"{URL}/importaciones/{response['id']}", headers=_h(token))
     assert r.status_code == 200, r.text
     return r.json()
 
 
-def _subir(client, nombre, token, enviadas: list[dict[str, Any]] | None = None, contenido: bytes | None = None):
-    archivo = _archivo(nombre) if contenido is None else (nombre, contenido, "application/octet-stream")
-    r = client.post(f"{URL}/importaciones", files={"file": archivo}, headers=_h(token))
+def _upload_file(client, name, token, sent_items: list[dict[str, Any]] | None = None, content: bytes | None = None):
+    file = _file(name) if content is None else (name, content, "application/octet-stream")
+    r = client.post(f"{URL}/importaciones", files={"file": file}, headers=_h(token))
     assert r.status_code == 202, r.text
     assert r.json()["estado"] == "analizando" and r.json()["informe"] is None
-    return _analizar(client, token, r.json(), enviadas)
+    return _analyze(client, token, r.json(), sent_items)
 
 
-def _confirmar(client, token, imp_id, **cuerpo):
-    datos = {"nombre": "Red F25 de prueba", "poblacion": 30000, **cuerpo}
-    return client.post(f"{URL}/importaciones/{imp_id}/confirmar", json=datos, headers=_h(token))
+def _confirm(client, token, imp_id, **body):
+    data = {"nombre": "Red F25 de prueba", "poblacion": 30000, **body}
+    return client.post(f"{URL}/importaciones/{imp_id}/confirmar", json=data, headers=_h(token))
 
 
-class TestCodigos:
+class TestCodes:
     @pytest.mark.parametrize(
-        ("nombre", "codigo"),
+        ("name", "code"),
         [
             ("Ciénaga de Oro", "cienaga_de_oro"),
             ("Peñol – Acueducto", "penol_acueducto"),
@@ -139,13 +138,13 @@ class TestCodigos:
             ("¿?", "red"),
         ],
     )
-    def test_transliteracion(self, nombre, codigo):
-        assert network_registration.code_from_name(nombre) == codigo
+    def test_transliteration(self, name, code):
+        assert network_registration.code_from_name(name) == code
 
-    def test_largo_maximo(self):
+    def test_max_length(self):
         assert len(network_registration.code_from_name("x" * 300)) == 50
 
-    def test_sufijo_si_choca(self, db):
+    def test_suffix_on_clash(self, db):
         db.execute(text("INSERT INTO networks (code, name, is_active) VALUES ('red_f25_choque', 'Choque', FALSE)"))
         try:
             assert network_registration.unique_code(db, "red_f25_choque") == "red_f25_choque_2"
@@ -154,279 +153,281 @@ class TestCodigos:
             db.rollback()
 
 
-class TestInformePrevio:
-    def test_rechaza_extension(self, client, ingeniero_token):
+class TestImportReport:
+    def test_rejects_extension(self, client, engineer_token):
         r = client.post(
-            f"{URL}/importaciones", files={"file": ("a.txt", b"x", "text/plain")}, headers=_h(ingeniero_token)
+            f"{URL}/importaciones", files={"file": ("a.txt", b"x", "text/plain")}, headers=_h(engineer_token)
         )
         assert r.status_code == 400
         assert "inp" in r.json()["detail"]
 
-    def test_rechaza_archivo_vacio_al_subir(self, client, ingeniero_token):
+    def test_rejects_an_empty_file_on_upload(self, client, engineer_token):
         r = client.post(
             f"{URL}/importaciones",
             files={"file": ("x.inp", b"  \n", "application/octet-stream")},
-            headers=_h(ingeniero_token),
+            headers=_h(engineer_token),
         )
         assert r.status_code == 400
         assert r.headers["content-type"].startswith("application/problem+json")
 
-    def test_archivo_sin_red_termina_en_error_con_motivo(self, client, ingeniero_token, entorno):
-        """Paso 0A de F27: lo que no se puede leer se informa en el análisis asíncrono, no como 500."""
-        imp = _subir(client, "x.inp", ingeniero_token, entorno.sent, contenido=b"[TITLE]\nRed sin tuberias\n")
+    def test_file_without_a_network_ends_in_error_with_a_reason(self, client, engineer_token, environment):
+        """Step 0A of F27: what cannot be read is reported in the asynchronous analysis, not as a 500."""
+        imp = _upload_file(client, "x.inp", engineer_token, environment.sent, content=b"[TITLE]\nRed sin tuberias\n")
         assert imp["estado"] == "error"
         assert imp["informe"] is None and imp["error"]
         assert imp["error_detalle"]["http_status"] in (400, 422)
-        assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 409
-        r = client.post(f"{URL}/importaciones/{imp['id']}/descartar", headers=_h(ingeniero_token))
+        assert _confirm(client, engineer_token, imp["id"]).status_code == 409
+        r = client.post(f"{URL}/importaciones/{imp['id']}/descartar", headers=_h(engineer_token))
         assert r.status_code == 200
 
-    def test_analisis_asincrono_con_progreso(self, client, ingeniero_token, entorno, db):
-        """La subida responde 202 sin informe; la tarea deja el progreso por etapa y luego el informe."""
+    def test_asynchronous_analysis_with_progress(self, client, engineer_token, environment, db):
+        """The upload answers 202 without a report; the task leaves the progress per stage and then the report."""
         r = client.post(
-            f"{URL}/importaciones", files={"file": _archivo("magna_9377_cerete.inp")}, headers=_h(ingeniero_token)
+            f"{URL}/importaciones", files={"file": _file("magna_9377_cerete.inp")}, headers=_h(engineer_token)
         )
         assert r.status_code == 202
-        cuerpo = r.json()
-        assert cuerpo["task_id"] and cuerpo["status_url"].endswith(cuerpo["id"])
-        enviada = [e for e in entorno.sent if e["nombre"] == network_registration.ANALYSIS_TASK]
-        assert len(enviada) == 1 and enviada[0]["task_id"] == cuerpo["task_id"]
-        en_curso = client.get(f"{URL}/importaciones/{cuerpo['id']}", headers=_h(ingeniero_token)).json()
-        assert en_curso["estado"] == "analizando" and en_curso["informe"] is None
-        assert en_curso["progreso"]["etapa"] == "en_cola"
-        assert _confirmar(client, ingeniero_token, cuerpo["id"]).status_code == 409
-        etapas: list[str] = []
+        body = r.json()
+        assert body["task_id"] and body["status_url"].endswith(body["id"])
+        sent = [e for e in environment.sent if e["nombre"] == network_registration.ANALYSIS_TASK]
+        assert len(sent) == 1 and sent[0]["task_id"] == body["task_id"]
+        in_progress = client.get(f"{URL}/importaciones/{body['id']}", headers=_h(engineer_token)).json()
+        assert in_progress["estado"] == "analizando" and in_progress["informe"] is None
+        assert in_progress["progreso"]["etapa"] == "en_cola"
+        assert _confirm(client, engineer_token, body["id"]).status_code == 409
+        stages: list[str] = []
         original = network_registration.save_progress
 
-        def espiar(db_, importacion_id, etapa, porcentaje, mensaje):
-            etapas.append(etapa)
-            original(db_, importacion_id, etapa, porcentaje, mensaje)
+        def spy(db_, import_id, stage, percentage, message):
+            stages.append(stage)
+            original(db_, import_id, stage, percentage, message)
 
         import pytest as _pt
 
         with _pt.MonkeyPatch.context() as mp:
-            mp.setattr(network_registration, "save_progress", espiar)
-            imp = _analizar(client, ingeniero_token, cuerpo, entorno.sent)
-        assert etapas[:2] == ["lectura", "coordenadas"] and "simulacion" in etapas and etapas[-1] == "listo"
+            mp.setattr(network_registration, "save_progress", spy)
+            imp = _analyze(client, engineer_token, body, environment.sent)
+        assert stages[:2] == ["lectura", "coordenadas"] and "simulacion" in stages and stages[-1] == "listo"
         assert imp["estado"] == "pendiente" and imp["progreso"]["porcentaje"] == 100
         assert imp["informe"]["segundos_analisis"] >= 0
         assert imp["analizado_en"]
 
-    def test_solo_admin_e_ingeniero(self, client, operador_token):
+    def test_only_admin_and_engineer(self, client, operator_token):
         r = client.post(
-            f"{URL}/importaciones", files={"file": _archivo("magna_9377_cerete.inp")}, headers=_h(operador_token)
+            f"{URL}/importaciones", files={"file": _file("magna_9377_cerete.inp")}, headers=_h(operator_token)
         )
         assert r.status_code == 403
 
-    def test_subir_no_crea_la_red(self, client, ingeniero_token, entorno, db):
-        antes = db.execute(text("SELECT count(*) FROM networks")).scalar()
-        versiones_antes = db.execute(text("SELECT count(*) FROM model_versions")).scalar()
-        imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token, entorno.sent)
+    def test_uploading_does_not_create_the_network(self, client, engineer_token, environment, db):
+        before = db.execute(text("SELECT count(*) FROM networks")).scalar()
+        versions_before = db.execute(text("SELECT count(*) FROM model_versions")).scalar()
+        imp = _upload_file(client, "magna_9377_cerete.inp", engineer_token, environment.sent)
         assert imp["estado"] == "pendiente"
         inf = imp["informe"]
         assert inf["coordenadas"]["estado"] == "detectado"
         assert inf["coordenadas"]["crs_detectado"] == "EPSG:9377"
         assert inf["apto"] is True
         assert inf["elementos"]["nudos"] == 12
-        assert db.execute(text("SELECT count(*) FROM networks")).scalar() == antes
-        assert entorno.sent == []
-        assert db.execute(text("SELECT count(*) FROM model_versions")).scalar() == versiones_antes
-        r = client.get(f"{URL}/importaciones/{imp['id']}", headers=_h(ingeniero_token))
+        assert db.execute(text("SELECT count(*) FROM networks")).scalar() == before
+        assert environment.sent == []
+        assert db.execute(text("SELECT count(*) FROM model_versions")).scalar() == versions_before
+        r = client.get(f"{URL}/importaciones/{imp['id']}", headers=_h(engineer_token))
         assert r.status_code == 200 and r.json()["informe"]["archivo"]["sha256"] == inf["archivo"]["sha256"]
 
-    def test_descartar(self, client, ingeniero_token, entorno, db):
-        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.sent)
-        r = client.post(f"{URL}/importaciones/{imp['id']}/descartar", headers=_h(ingeniero_token))
+    def test_discard(self, client, engineer_token, environment, db):
+        imp = _upload_file(client, "sin_coordenadas.inp", engineer_token, environment.sent)
+        r = client.post(f"{URL}/importaciones/{imp['id']}/descartar", headers=_h(engineer_token))
         assert r.status_code == 200 and r.json()["estado"] == "descartada"
-        assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 409
-        tam = db.execute(
+        assert _confirm(client, engineer_token, imp["id"]).status_code == 409
+        size = db.execute(
             text("SELECT octet_length(content) FROM network_imports WHERE id = :i"), {"i": imp["id"]}
         ).scalar()
-        assert tam == 0
+        assert size == 0
 
-    def test_importacion_inexistente(self, client, ingeniero_token):
-        assert client.get(f"{URL}/importaciones/no-es-uuid", headers=_h(ingeniero_token)).status_code == 404
-        assert client.get(f"{URL}/importaciones/{uuid.uuid4()}", headers=_h(ingeniero_token)).status_code == 404
+    def test_unknown_import(self, client, engineer_token):
+        assert client.get(f"{URL}/importaciones/no-es-uuid", headers=_h(engineer_token)).status_code == 404
+        assert client.get(f"{URL}/importaciones/{uuid.uuid4()}", headers=_h(engineer_token)).status_code == 404
 
 
-class TestConfirmar:
-    def test_exige_poblacion_o_confirmar_que_no_se_conoce(self, client, ingeniero_token, entorno):
-        imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token, entorno.sent)
-        r = _confirmar(client, ingeniero_token, imp["id"], poblacion=None)
+class TestConfirm:
+    def test_requires_population_or_confirming_it_is_unknown(self, client, engineer_token, environment):
+        imp = _upload_file(client, "magna_9377_cerete.inp", engineer_token, environment.sent)
+        r = _confirm(client, engineer_token, imp["id"], poblacion=None)
         assert r.status_code == 422
         assert "población" in r.json()["detail"].lower()
 
-    def test_crs_ambiguo_exige_elegir(self, client, ingeniero_token, entorno):
-        imp = _subir(client, "magna_3116_bogota_latin1.inp", ingeniero_token, entorno.sent)
+    def test_ambiguous_crs_requires_a_choice(self, client, engineer_token, environment):
+        imp = _upload_file(client, "magna_3116_bogota_latin1.inp", engineer_token, environment.sent)
         inf = imp["informe"]
         assert inf["archivo"]["codificacion"].startswith("ISO-8859-1")
         assert inf["coordenadas"]["estado"] == "ambiguo"
         assert "EPSG:3116" in [c["codigo"] for c in inf["coordenadas"]["candidatos"]]
-        assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 422
-        r = _confirmar(client, ingeniero_token, imp["id"], crs="EPSG:3116")
+        assert _confirm(client, engineer_token, imp["id"]).status_code == 422
+        r = _confirm(client, engineer_token, imp["id"], crs="EPSG:3116")
         assert r.status_code == 202, r.text
 
-    def test_modelo_bloqueante_no_se_confirma(self, client, ingeniero_token, entorno):
-        imp = _subir(client, "bloqueante_sin_fuente.inp", ingeniero_token, entorno.sent)
+    def test_blocking_model_is_not_confirmed(self, client, engineer_token, environment):
+        imp = _upload_file(client, "bloqueante_sin_fuente.inp", engineer_token, environment.sent)
         assert imp["informe"]["apto"] is False
-        assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 422
-        assert entorno.sent == []
+        assert _confirm(client, engineer_token, imp["id"]).status_code == 422
+        assert environment.sent == []
 
-    def test_alta_completa_magna_sirgas_en_su_lugar(self, client, ingeniero_token, entorno, db):
-        imp = _subir(client, "magna_9377_cerete.inp", ingeniero_token, entorno.sent)
-        r = _confirmar(client, ingeniero_token, imp["id"], nombre="Cereté F25 prueba", es_demostracion=True)
+    def test_full_registration_magna_sirgas_in_the_right_place(self, client, engineer_token, environment, db):
+        imp = _upload_file(client, "magna_9377_cerete.inp", engineer_token, environment.sent)
+        r = _confirm(client, engineer_token, imp["id"], nombre="Cereté F25 prueba", es_demostracion=True)
         assert r.status_code == 202, r.text
         res = r.json()
         assert res["reemplazo"] is False and res["codigo_red"] == "cerete_f25_prueba"
-        red = db.execute(
+        network = db.execute(
             text(
                 "SELECT is_active AS activo, is_demo AS es_demostracion, source_crs AS crs_origen, population AS poblacion FROM networks WHERE id = :i"
             ),
             {"i": res["red_id"]},
         ).one()
-        # Antes de cargar, la red NO está activa
-        assert red == (False, True, "EPSG:9377", 30000)
-        # F11: el modelo queda como versión activa en el repositorio de modelos
+        # Before loading, the network is NOT active
+        assert network == (False, True, "EPSG:9377", 30000)
+        # F11: the model stays as the active version in the model repository
         from api.services.model_versions import ModelStore
 
         version = ModelStore(db).active_version(res["red_id"])
         assert version is not None and version.source == "importacion"
-        assert (entorno.storage / version.object_key).is_file()
-        [enviada] = entorno.sent
-        assert enviada["nombre"] == network_registration.UPLOAD_TASK
+        assert (environment.storage / version.object_key).is_file()
+        [sent] = environment.sent
+        assert sent["nombre"] == network_registration.UPLOAD_TASK
 
-        carga = _cargar(enviada)
-        assert carga["import_stats"]["nodos"] == 14
+        payload_text = _load(sent)
+        assert payload_text["import_stats"]["nodos"] == 14
         db.expire_all()
         assert db.execute(text("SELECT is_active AS activo FROM networks WHERE id = :i"), {"i": res["red_id"]}).scalar()
-        # Nodo N1 en Cereté (lon -75.79, lat 8.88), reproyectado a WGS84
+        # Node N1 in Cereté (lon -75.79, lat 8.88), reprojected to WGS84
         lon, lat = db.execute(
             text("SELECT ST_X(geom), ST_Y(geom) FROM nodes WHERE network_id = :m AND id = 'N1'"),
             {"m": res["red_id"]},
         ).one()
         assert lon == pytest.approx(-75.7924, abs=1e-4) and lat == pytest.approx(8.8842, abs=1e-4)
-        # Bitácora del alta
+        # Log of the registration
         assert db.execute(
             text("SELECT count(*) FROM access_logs WHERE action = 'red_importada' AND detail->>'red_id' = :r"),
             {"r": str(res["red_id"])},
         ).scalar()
-        # Aparece en /redes con la marca de demostración
-        listado = client.get("/api/v1/redes/", headers=_h(ingeniero_token)).json()
-        [mia] = [m for m in listado if m["id"] == res["red_id"]]
-        assert mia["es_demostracion"] is True
+        # It shows in /redes with the demo mark
+        listing = client.get("/api/v1/redes/", headers=_h(engineer_token)).json()
+        [my_row] = [m for m in listing if m["id"] == res["red_id"]]
+        assert my_row["es_demostracion"] is True
 
-    def test_nombre_repetido_se_rechaza_y_codigo_repetido_lleva_sufijo(self, client, ingeniero_token, entorno):
-        # F13 (D-F11-4): el nombre visible es único en la organización
-        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.sent)
-        r = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Duplicada", sin_mapa=True)
+    def test_repeated_name_is_rejected_and_repeated_code_gets_a_suffix(self, client, engineer_token, environment):
+        # F13 (D-F11-4): the visible name is unique in the organization
+        imp = _upload_file(client, "sin_coordenadas.inp", engineer_token, environment.sent)
+        r = _confirm(client, engineer_token, imp["id"], nombre="Red F25 Duplicada", sin_mapa=True)
         assert r.status_code == 202, r.text
-        primera = r.json()
-        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.sent)
-        r = _confirmar(client, ingeniero_token, imp["id"], nombre="  red f25 DUPLICADA ", sin_mapa=True)
+        first = r.json()
+        imp = _upload_file(client, "sin_coordenadas.inp", engineer_token, environment.sent)
+        r = _confirm(client, engineer_token, imp["id"], nombre="  red f25 DUPLICADA ", sin_mapa=True)
         assert r.status_code == 409, r.text
-        assert r.json()["red_id"] == primera["red_id"]
-        # Otro nombre que da el mismo código interno: el código lleva sufijo
-        r = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Duplicada!", sin_mapa=True)
+        assert r.json()["red_id"] == first["red_id"]
+        # Another name that gives the same internal code: the code carries a suffix
+        r = _confirm(client, engineer_token, imp["id"], nombre="Red F25 Duplicada!", sin_mapa=True)
         assert r.status_code == 202, r.text
-        segunda = r.json()
-        assert primera["codigo_red"] == "red_f25_duplicada"
-        assert segunda["codigo_red"] == "red_f25_duplicada_2"
-        assert primera["red_id"] != segunda["red_id"] and not segunda["reemplazo"]
+        second = r.json()
+        assert first["codigo_red"] == "red_f25_duplicada"
+        assert second["codigo_red"] == "red_f25_duplicada_2"
+        assert first["red_id"] != second["red_id"] and not second["reemplazo"]
 
-    def test_reemplazo_solo_con_red_elegida_y_nombre_escrito(self, client, ingeniero_token, entorno, db):
-        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.sent)
-        primera = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Reemplazo", sin_mapa=True).json()
-        imp2 = _subir(client, "magna_9377_cerete.inp", ingeniero_token, entorno.sent)
-        mal = _confirmar(
+    def test_replacement_only_with_a_chosen_network_and_the_typed_name(self, client, engineer_token, environment, db):
+        imp = _upload_file(client, "sin_coordenadas.inp", engineer_token, environment.sent)
+        first = _confirm(client, engineer_token, imp["id"], nombre="Red F25 Reemplazo", sin_mapa=True).json()
+        imp2 = _upload_file(client, "magna_9377_cerete.inp", engineer_token, environment.sent)
+        wrong = _confirm(
             client,
-            ingeniero_token,
+            engineer_token,
             imp2["id"],
             nombre="Red F25 Reemplazo",
-            red_existente_id=primera["red_id"],
+            red_existente_id=first["red_id"],
             confirmacion_texto="red f25 reemplazo",
         )
-        assert mal.status_code == 422
-        bien = _confirmar(
+        assert wrong.status_code == 422
+        good = _confirm(
             client,
-            ingeniero_token,
+            engineer_token,
             imp2["id"],
             nombre="Red F25 Reemplazo",
-            red_existente_id=primera["red_id"],
+            red_existente_id=first["red_id"],
             confirmacion_texto="Red F25 Reemplazo",
         )
-        assert bien.status_code == 202, bien.text
-        r = bien.json()
-        assert r["reemplazo"] is True and r["red_id"] == primera["red_id"]
-        # F11: el modelo anterior queda en el historial de versiones de la red
+        assert good.status_code == 202, good.text
+        r = good.json()
+        assert r["reemplazo"] is True and r["red_id"] == first["red_id"]
+        # F11: the earlier model stays in the version history of the network
         from api.services.model_versions import ModelStore
 
-        versiones = ModelStore(db).versions(primera["red_id"])
-        assert [v.source for v in versiones] == ["reemplazo", "importacion"]
-        assert versiones[0].parent_id == versiones[1].id
+        versions = ModelStore(db).versions(first["red_id"])
+        assert [v.source for v in versions] == ["reemplazo", "importacion"]
+        assert versions[0].parent_id == versions[1].id
 
-    def test_coordenadas_locales_con_puntos_de_control(self, client, ingeniero_token, entorno, db):
-        imp = _subir(client, "coordenadas_locales.inp", ingeniero_token, entorno.sent)
+    def test_local_coordinates_with_control_points(self, client, engineer_token, environment, db):
+        imp = _upload_file(client, "coordenadas_locales.inp", engineer_token, environment.sent)
         assert imp["informe"]["coordenadas"]["estado"] == "locales"
-        assert _confirmar(client, ingeniero_token, imp["id"]).status_code == 422
-        # N1 (100, 50) y N4 (250, 50) a 450 m reales: escala 3
-        puntos = [
+        assert _confirm(client, engineer_token, imp["id"]).status_code == 422
+        # N1 (100, 50) and N4 (250, 50) at a real 450 m: scale 3
+        points = [
             {"nodo": "N1", "lon": -75.7924, "lat": 8.8842},
             {"nodo": "N4", "lon": -75.788288, "lat": 8.8842},
             {"nodo": "N9", "lon": -75.7924, "lat": 8.886913},
         ]
-        r = _confirmar(client, ingeniero_token, imp["id"], puntos_control=puntos)
+        r = _confirm(client, engineer_token, imp["id"], puntos_control=points)
         assert r.status_code == 202, r.text
         geo = r.json()["georreferencia"]
         assert geo["metodo"] == "puntos_control"
         assert geo["escala"] == pytest.approx(3, rel=0.01)
         assert geo["rms_m"] < 5
-        _cargar(entorno.sent[-1])
+        _load(environment.sent[-1])
         lon, lat = db.execute(
             text("SELECT ST_X(geom), ST_Y(geom) FROM nodes WHERE network_id = :m AND id = 'N1'"),
             {"m": r.json()["red_id"]},
         ).one()
         assert lon == pytest.approx(-75.7924, abs=5e-5) and lat == pytest.approx(8.8842, abs=5e-5)
 
-    def test_sin_coordenadas_se_importa_sin_mapa(self, client, ingeniero_token, entorno, db):
-        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.sent)
+    def test_without_coordinates_it_is_imported_without_a_map(self, client, engineer_token, environment, db):
+        imp = _upload_file(client, "sin_coordenadas.inp", engineer_token, environment.sent)
         assert imp["informe"]["coordenadas"]["estado"] == "sin_coordenadas"
-        r = _confirmar(client, ingeniero_token, imp["id"], poblacion=None, poblacion_desconocida=True, sin_mapa=True)
+        r = _confirm(client, engineer_token, imp["id"], poblacion=None, poblacion_desconocida=True, sin_mapa=True)
         assert r.status_code == 202, r.text
-        carga = _cargar(entorno.sent[-1])
-        assert carga["import_stats"]["nodos_sin_coordenadas"] == 14
-        red_id = r.json()["red_id"]
+        payload_text = _load(environment.sent[-1])
+        assert payload_text["import_stats"]["nodos_sin_coordenadas"] == 14
+        network_id = r.json()["red_id"]
         assert (
-            db.execute(text("SELECT source_crs AS crs_origen FROM networks WHERE id = :i"), {"i": red_id}).scalar()
+            db.execute(text("SELECT source_crs AS crs_origen FROM networks WHERE id = :i"), {"i": network_id}).scalar()
             == "SIN_COORDENADAS"
         )
         assert (
             db.execute(
-                text("SELECT count(*) FROM nodes WHERE network_id = :m AND geom IS NULL"), {"m": red_id}
+                text("SELECT count(*) FROM nodes WHERE network_id = :m AND geom IS NULL"), {"m": network_id}
             ).scalar()
             == 14
         )
-        # Se simuló: hay resultados horarios
-        assert db.execute(text("SELECT count(*) FROM simulation_results WHERE network_id = :m"), {"m": red_id}).scalar()
+        # It was simulated: there are hourly results
+        assert db.execute(
+            text("SELECT count(*) FROM simulation_results WHERE network_id = :m"), {"m": network_id}
+        ).scalar()
 
 
-class TestOtrosEndpoints:
-    def test_sistemas_de_coordenadas(self, client, ingeniero_token):
-        r = client.get(f"{URL}/sistemas-coordenadas", headers=_h(ingeniero_token))
-        codigos = [s["codigo"] for s in r.json()]
-        assert codigos[:2] == ["EPSG:4326", "EPSG:9377"]
+class TestOtherEndpoints:
+    def test_coordinate_systems(self, client, engineer_token):
+        r = client.get(f"{URL}/sistemas-coordenadas", headers=_h(engineer_token))
+        codes = [s["codigo"] for s in r.json()]
+        assert codes[:2] == ["EPSG:4326", "EPSG:9377"]
         for c in ("EPSG:3114", "EPSG:3115", "EPSG:3116", "EPSG:3117", "EPSG:3118", "EPSG:6247", "EPSG:4686"):
-            assert c in codigos
+            assert c in codes
 
-    def test_redes_existentes(self, client, ingeniero_token):
-        r = client.get(f"{URL}/existentes", headers=_h(ingeniero_token))
+    def test_existing_networks(self, client, engineer_token):
+        r = client.get(f"{URL}/existentes", headers=_h(engineer_token))
         assert r.status_code == 200
         assert {"id", "codigo", "nombre", "nodos", "es_demostracion"} <= set(r.json()[0])
 
-    def test_editar_red(self, client, ingeniero_token, entorno):
-        imp = _subir(client, "sin_coordenadas.inp", ingeniero_token, entorno.sent)
-        red = _confirmar(client, ingeniero_token, imp["id"], nombre="Red F25 Editar", sin_mapa=True).json()
+    def test_edit_network(self, client, engineer_token, environment):
+        imp = _upload_file(client, "sin_coordenadas.inp", engineer_token, environment.sent)
+        network = _confirm(client, engineer_token, imp["id"], nombre="Red F25 Editar", sin_mapa=True).json()
         r = client.patch(
-            f"{URL}/{red['red_id']}", json={"poblacion": 12345, "es_demostracion": True}, headers=_h(ingeniero_token)
+            f"{URL}/{network['red_id']}", json={"poblacion": 12345, "es_demostracion": True}, headers=_h(engineer_token)
         )
         assert r.status_code == 200, r.text
         assert r.json()["poblacion"] == 12345 and r.json()["es_demostracion"] is True

@@ -16,9 +16,9 @@ warnings.filterwarnings("ignore", module="wntr")
 
 def _network(tmp_path, *, tank=True, pumps=1, power=False, clock_h=0, controls=False) -> str:
     """
-    R ═bombas═ S ─ A (10 L/s, sector Norte) ─ B (5 L/s, sector Sur) ─ Z (sin demanda), y el tanque T en A.
+    R ═pumps═ S ─ A (10 L/s, sector Norte) ─ B (5 L/s, sector Sur) ─ Z (no demand), and the tank T at A.
 
-    Tanque de 10 m de diámetro, nivel 3 m y mínimo 1 m: 2·π·25 = 157,08 m³ útiles.
+    Tank of 10 m in diameter, level 3 m and minimum 1 m: 2·π·25 = 157.08 useful m³.
     """
     import wntr
     from wntr.network.controls import Control, ControlAction, ValueCondition
@@ -40,7 +40,7 @@ def _network(tmp_path, *, tank=True, pumps=1, power=False, clock_h=0, controls=F
             "T", elevation=40, init_level=3, min_level=1, max_level=6, diameter=10, min_vol=0, coordinates=(2, 1)
         )
         wn.add_pipe("PT", "A", "T", length=100, diameter=0.3, roughness=120)
-        if controls:  # el modelo ordena encender la bomba al bajar el tanque
+        if controls:  # the model orders the pump on when the tank goes down
             condition = ValueCondition(wn.get_node("T"), "level", "<", 2.5)
             wn.add_control("on", Control(condition, ControlAction(wn.get_link("B1"), "status", 1)))
     wn.options.time.duration = 24 * 3600
@@ -63,20 +63,20 @@ def _node(result, node_id):
 
 @pytest.mark.parametrize("controls", [False, True])
 def test_single_pump_drains_the_tank(tmp_path, controls):
-    """157,08 m³ a 54 m³/h: el tanque dura 2,91 h y el servicio falta desde las 02:55, no desde la lectura de las 03:00."""
+    """157.08 m³ at 54 m³/h: the tank lasts 2.91 h and service is missing from 02:55, not from the 03:00 reading."""
     r = _run(tmp_path, _network(tmp_path, controls=controls), "pump", ["B1"])
     tank = r["tanks"][0]
     assert tank["outcome"] == "empties"
     assert tank["usable_volume_m3"] == pytest.approx(157.1, abs=0.1)
     assert tank["reserve_h"] == pytest.approx(math.pi * 25 * 2 / 54, abs=0.02)
     assert tank["empty_at_clock"] == "02:55"
-    # A y B, y también Z, que no consume: EPANET le daría presión de un tanque vacío
+    # A and B, and also Z, which consumes nothing: EPANET would give it pressure from an empty tank
     reserve = math.pi * 25 * 2 / 54
     for node_id, m3_h in (("A", 36), ("B", 18), ("Z", 0)):
         node = _node(r, node_id)
         assert (node["state"], node["first_out_clock"], node["hours_out"]) == ("sin_servicio", "02:55", 9.1)
         assert node["undelivered_m3"] == pytest.approx(m3_h * (12 - reserve), abs=0.3)
-    # Balance: lo que se consumiría en 12 h menos lo que tenía el tanque
+    # Balance: what would be consumed in 12 h minus what the tank held
     assert r["summary"]["undelivered_m3"] == pytest.approx(54 * 12 - 157.08, abs=0.5)
     assert "Norte: desde las 02:55" in r["notice"]
     order = r["restoration"]["order"]
@@ -85,7 +85,7 @@ def test_single_pump_drains_the_tank(tmp_path, controls):
 
 
 def test_the_model_control_does_not_restart_the_failed_pump(tmp_path):
-    """Con la bomba dañada a las 02:00, el control que la enciende al bajar el tanque no la revive."""
+    """With the pump broken at 02:00, the control that turns it on when the tank goes down does not revive it."""
     r = _run(tmp_path, _network(tmp_path, controls=True), "pump", ["B1"], start=2, hours=20)
     assert r["tanks"][0]["outcome"] == "empties"
     assert _node(r, "A")["state"] == "sin_servicio"
@@ -101,7 +101,7 @@ def test_parallel_pumps(tmp_path):
     path = _network(tmp_path, tank=False, pumps=2)
     one = _run(tmp_path, path, "pump", ["B1"])
     assert one["summary"]["without_service"] == 0 and one["notice"] is None and one["restoration"]["order"] == []
-    both = _run(tmp_path, path, "pump", ["B1", "B2"])  # corte de energía en la estación
+    both = _run(tmp_path, path, "pump", ["B1", "B2"])  # power cut at the station
     assert both["summary"]["without_service"] == 4 and both["summary"]["first_out_clock"] == "00:00"
     assert both["tanks"] == []
 
@@ -128,7 +128,7 @@ def test_pipe_failure_only_takes_out_what_is_behind(tmp_path):
 
 
 def test_clock_follows_the_model(tmp_path):
-    """Un modelo que empieza a las 06:00: las 05:00 son la hora 23 de simulación."""
+    """A model that starts at 06:00: 05:00 is simulation hour 23."""
     r = _run(tmp_path, _network(tmp_path, tank=False, clock_h=6), "pump", ["B1"], start=5, hours=2)
     assert r["failure"]["start_h"] == 23
     assert r["failure"]["start_clock"] == "05:00 (día 2)"
@@ -172,7 +172,7 @@ def test_routing_and_limit():
     assert task_limit("api.tasks.contingency_tasks.analyze_contingency") == 180
 
 
-# ── Por la API, con el trabajador real ──────────────────────────────────────
+# ── Through the API, with the real worker ───────────────────────────────────
 
 URL = "/api/v1/contingency"
 
@@ -183,7 +183,7 @@ def _headers(token: str) -> dict[str, str]:
 
 @pytest.fixture(scope="module")
 def pump_network():
-    """Una red de la base que tenga bomba y modelo activo."""
+    """A network of the database that has a pump and an active model."""
     from sqlalchemy import text
 
     from api.core.database import SessionLocal
@@ -209,25 +209,25 @@ def _body(network, **kw):
     }
 
 
-def test_api_runs_the_whole_flow(client, operador_token, pump_network):
+def test_api_runs_the_whole_flow(client, operator_token, pump_network):
     import time
 
-    elements = client.get(f"{URL}/elements", params={"network_id": pump_network.id}, headers=_headers(operador_token))
+    elements = client.get(f"{URL}/elements", params={"network_id": pump_network.id}, headers=_headers(operator_token))
     assert elements.status_code == 200
     assert {"type": "pump", "id": pump_network.pump} in elements.json()["elements"]
 
-    queued = client.post(URL, json=_body(pump_network), headers=_headers(operador_token))
+    queued = client.post(URL, json=_body(pump_network), headers=_headers(operator_token))
     assert queued.status_code == 202, queued.text
     limit = time.monotonic() + 100
     while True:
-        task = client.get(f"/api/v1/tareas/{queued.json()['task_id']}", headers=_headers(operador_token)).json()
+        task = client.get(f"/api/v1/tareas/{queued.json()['task_id']}", headers=_headers(operator_token)).json()
         if task["estado_db"] in ("COMPLETED", "FAILED"):
             break
         assert time.monotonic() < limit, "La tarea no terminó (¿trabajador de simulation_interactive corriendo?)"
         time.sleep(0.5)
     r = task["result"]
     assert task["estado_db"] == "COMPLETED" and r["estado"] == "completado", task
-    # Todo resultado dice con qué modelo y cuándo se simuló, y qué tan confiable es
+    # Every result says with which model and when it was simulated, and how reliable it is
     assert len(r["model"]["sha256"]) == 64 and r["model"]["simulated_at"]
     assert r["confidence"]["levels"].keys() and r["failure"]["start_clock"] == "06:00"
     assert r["summary"]["nodes"] == len(r["nodes"]) > 0
@@ -238,7 +238,7 @@ def test_api_runs_the_whole_flow(client, operador_token, pump_network):
     ("change", "status"),
     [
         ({"element_ids": ["NO_EXISTE"]}, 404),
-        ({"element_type": "tank"}, 404),  # existe, pero es una bomba
+        ({"element_type": "tank"}, 404),  # it exists, but it is a pump
         ({"network_id": 99_999_999}, 404),
         ({"element_type": "valve"}, 422),
         ({"element_ids": []}, 422),
@@ -246,8 +246,8 @@ def test_api_runs_the_whole_flow(client, operador_token, pump_network):
         ({"duration_h": 73}, 422),
     ],
 )
-def test_api_rejects(client, operador_token, pump_network, change, status):
-    r = client.post(URL, json=_body(pump_network, **change), headers=_headers(operador_token))
+def test_api_rejects(client, operator_token, pump_network, change, status):
+    r = client.post(URL, json=_body(pump_network, **change), headers=_headers(operator_token))
     assert r.status_code == status, r.text
 
 
@@ -263,7 +263,7 @@ def test_management_can_look_but_not_run(client, pump_network):
 
     from api.core.database import SessionLocal
     from api.core.security import hash_password
-    from tests.auth_util import token_para
+    from tests.auth_util import token_for
 
     with SessionLocal() as s:
         s.execute(
@@ -275,13 +275,13 @@ def test_management_can_look_but_not_run(client, pump_network):
             {"h": hash_password(secrets.token_urlsafe(24))},
         )
         s.commit()
-    headers = _headers(token_para("test_gerencia_e0m"))
+    headers = _headers(token_for("test_gerencia_e0m"))
     assert client.get(f"{URL}/elements", params={"network_id": pump_network.id}, headers=headers).status_code == 200
     assert client.post(URL, json=_body(pump_network), headers=headers).status_code == 403
 
 
 def test_a_whole_network_cut_off_still_gives_an_answer(tmp_path):
-    """Con demanda fija, EPANET se detiene (error 110) en una red grande que pierde todas sus fuentes."""
+    """With fixed demand, EPANET halts (error 110) in a large network that loses all its sources."""
     import shutil
     from pathlib import Path
 

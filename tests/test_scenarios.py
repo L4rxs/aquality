@@ -1,19 +1,14 @@
 """
-Fase 4C: Tests Automatizados — Módulo de Escenarios Hidráulicos What-If
-=======================================================================
-Cubre: router 4A (endpoints REST) + validaciones Pydantic
+What-if hydraulic scenarios (Phase 4C): router 4A (REST endpoints) + Pydantic validations.
 
-Ejecutar:
-    docker compose exec -e PYTHONPATH=/app/src api python -m pytest tests/test_escenarios.py -v --tb=short
-
-Grupos de tests:
-    TestAuthEscenarios       — Auth y permisos (401, 403)              [4 tests]
-    TestCrearEscenario       — POST /api/v1/escenarios (201, 400, 422) [5 tests]
-    TestListarDetalle        — GET escenarios (200, 404)               [4 tests]
-    TestSimulacion           — POST simular (202/error, 400, 401)      [3 tests]
-    TestEliminacion          — DELETE escenarios (204, 401, 403, 404)  [4 tests]
-    TestValidacionParametros — Parámetros por tipo (400)               [2 tests]
-    TestZeroRegressions      — Fases 1-3 siguen funcionando            [4 tests]
+Test groups:
+    TestAuthScenarios        — auth and permissions (401, 403)
+    TestCreateScenario       — POST /api/v1/escenarios (201, 400, 422)
+    TestListDetail           — GET escenarios (200, 404)
+    TestSimulation           — POST simular (202/error, 400, 401)
+    TestDeletion             — DELETE escenarios (204, 401, 403, 404)
+    TestParameterValidation  — parameters per type (400)
+    TestZeroRegressions      — Phases 1-3 still work
 """
 
 import pytest
@@ -28,15 +23,15 @@ def _auth(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _escenario_payload(
-    nombre="Test escenario válido",
-    red_codigo="cerete",
-    modificaciones=None,
-    descripcion=None,
+def _scenario_payload(
+    name="Test escenario válido",
+    network_code="cerete",
+    changes=None,
+    description=None,
 ):
-    """Helper para generar payload estándar de creación."""
-    if modificaciones is None:
-        modificaciones = [
+    """Helper that builds a standard creation payload."""
+    if changes is None:
+        changes = [
             {
                 "tipo": "cerrar_valvula",
                 "elemento_id": "V-001",
@@ -45,29 +40,29 @@ def _escenario_payload(
             }
         ]
     payload = {
-        "nombre": nombre,
-        "red_codigo": red_codigo,
-        "modificaciones": modificaciones,
+        "nombre": name,
+        "red_codigo": network_code,
+        "modificaciones": changes,
     }
-    if descripcion:
-        payload["descripcion"] = descripcion
+    if description:
+        payload["descripcion"] = description
     return payload
 
 
 # =============================================================================
-# FIXTURE: Escenario de prueba compartido (scope=module)
+# FIXTURE: shared test scenario (scope=module)
 # =============================================================================
 
 
 @pytest.fixture(scope="module")
-def escenario_creado(client, admin_token):
-    """Crear un escenario de prueba y retornar su ID para uso en tests."""
+def created_scenario(client, admin_token):
+    """Creates a test scenario and returns its ID for the tests."""
     resp = client.post(
         "/api/v1/escenarios/",
         headers=_auth(admin_token),
-        json=_escenario_payload(
-            nombre="Fixture: Escenario para tests",
-            descripcion="Escenario creado automáticamente por test suite",
+        json=_scenario_payload(
+            name="Fixture: Escenario para tests",
+            description="Escenario creado automáticamente por test suite",
         ),
     )
     assert resp.status_code == 201, f"Crear escenario fixture falló: {resp.text}"
@@ -75,61 +70,61 @@ def escenario_creado(client, admin_token):
 
 
 # =============================================================================
-# TEST GROUP 1: Autenticación y permisos
+# TEST GROUP 1: authentication and permissions
 # =============================================================================
 
 
-class TestAuthEscenarios:
-    """Tests de autenticación y autorización para endpoints de escenarios."""
+class TestAuthScenarios:
+    """Authentication and authorization tests of the scenario endpoints."""
 
-    def test_listar_sin_token_401(self, client):
-        """GET /escenarios sin Authorization → 401."""
+    def test_list_without_token_401(self, client):
+        """GET /escenarios without Authorization → 401."""
         resp = client.get("/api/v1/escenarios/")
         assert resp.status_code == 401
 
-    def test_crear_sin_token_401(self, client):
-        """POST /escenarios sin Authorization → 401."""
+    def test_create_without_token_401(self, client):
+        """POST /escenarios without Authorization → 401."""
         resp = client.post(
             "/api/v1/escenarios/",
-            json=_escenario_payload(),
+            json=_scenario_payload(),
         )
         assert resp.status_code == 401
 
-    def test_crear_token_invalido_401(self, client):
-        """POST /escenarios con token corrupto → 401."""
+    def test_create_invalid_token_401(self, client):
+        """POST /escenarios with a corrupt token → 401."""
         resp = client.post(
             "/api/v1/escenarios/",
             headers=_auth("token_falso_12345_corrupto"),
-            json=_escenario_payload(),
+            json=_scenario_payload(),
         )
         assert resp.status_code == 401
 
-    def test_crear_cuadrilla_403(self, client, operador_token):
+    def test_create_crew_403(self, client, operator_token):
         """Cuadrilla (rol_id=4) NO debe poder crear escenarios → 403."""
-        if operador_token is None:
+        if operator_token is None:
             pytest.skip("Usuario cuadrilla no existe en BD")
         resp = client.post(
             "/api/v1/escenarios/",
-            headers=_auth(operador_token),
-            json=_escenario_payload(),
+            headers=_auth(operator_token),
+            json=_scenario_payload(),
         )
         assert resp.status_code == 403, f"Esperado 403, got {resp.status_code}: {resp.text}"
 
 
 # =============================================================================
-# TEST GROUP 2: Creación de escenarios
+# TEST GROUP 2: scenario creation
 # =============================================================================
 
 
-class TestCrearEscenario:
-    """Tests de validación al crear escenarios."""
+class TestCreateScenario:
+    """Validation tests when scenarios are created."""
 
-    def test_crear_valido_201(self, client, admin_token):
-        """Escenario con múltiples modificaciones válidas → 201."""
-        payload = _escenario_payload(
-            nombre="Test crear válido completo",
-            descripcion="Escenario multi-modificación",
-            modificaciones=[
+    def test_create_valid_201(self, client, admin_token):
+        """Scenario with several valid changes → 201."""
+        payload = _scenario_payload(
+            name="Test crear válido completo",
+            description="Escenario multi-modificación",
+            changes=[
                 {
                     "tipo": "cerrar_valvula",
                     "elemento_id": "V-001",
@@ -158,23 +153,23 @@ class TestCrearEscenario:
         assert "creado_en" in data
         assert data["nombre"] == "Test crear válido completo"
 
-    def test_crear_modificaciones_vacias_422(self, client, admin_token):
-        """Lista vacía de modificaciones → 422 (Pydantic min_length=1)."""
+    def test_create_empty_changes_422(self, client, admin_token):
+        """Empty list of changes → 422 (Pydantic min_length=1)."""
         resp = client.post(
             "/api/v1/escenarios/",
             headers=_auth(admin_token),
-            json=_escenario_payload(modificaciones=[]),
+            json=_scenario_payload(changes=[]),
         )
         assert resp.status_code == 422
 
-    def test_crear_tipo_invalido_400(self, client, admin_token):
-        """Tipo de modificación fuera del whitelist → 400."""
+    def test_create_invalid_type_400(self, client, admin_token):
+        """Change type outside the allow list → 400."""
         resp = client.post(
             "/api/v1/escenarios/",
             headers=_auth(admin_token),
-            json=_escenario_payload(
-                nombre="Test tipo inválido",
-                modificaciones=[
+            json=_scenario_payload(
+                name="Test tipo inválido",
+                changes=[
                     {
                         "tipo": "eliminar_red_completa",
                         "elemento_id": "ALL",
@@ -184,44 +179,44 @@ class TestCrearEscenario:
             ),
         )
         assert resp.status_code == 400
-        detail = resp.json()  # F10a: RFC 9457, error_code es un miembro de extensión
+        detail = resp.json()  # F10a: RFC 9457, error_code is an extension member
         assert detail["error_code"] == "SCENARIO_INVALID_MOD_TYPE"
         assert "tipos_validos" in detail
 
-    def test_crear_red_inexistente_404(self, client, admin_token):
-        """Red que no existe en BD → 404."""
+    def test_create_unknown_network_404(self, client, admin_token):
+        """Network that does not exist in the database → 404."""
         resp = client.post(
             "/api/v1/escenarios/",
             headers=_auth(admin_token),
-            json=_escenario_payload(
-                nombre="Test red fantasma",
-                red_codigo="red_inventado_xyz",
+            json=_scenario_payload(
+                name="Test red fantasma",
+                network_code="red_inventado_xyz",
             ),
         )
         assert resp.status_code == 404
-        detail = resp.json()  # F10a: RFC 9457, error_code es un miembro de extensión
+        detail = resp.json()  # F10a: RFC 9457, error_code is an extension member
         assert detail["error_code"] == "SCENARIO_RED_NOT_FOUND"
 
-    def test_crear_nombre_corto_422(self, client, admin_token):
-        """Nombre con menos de 3 caracteres → 422 (Pydantic min_length=3)."""
+    def test_create_short_name_422(self, client, admin_token):
+        """Name with fewer than 3 characters → 422 (Pydantic min_length=3)."""
         resp = client.post(
             "/api/v1/escenarios/",
             headers=_auth(admin_token),
-            json=_escenario_payload(nombre="AB"),
+            json=_scenario_payload(name="AB"),
         )
         assert resp.status_code == 422
 
 
 # =============================================================================
-# TEST GROUP 3: Listado y detalle
+# TEST GROUP 3: list and detail
 # =============================================================================
 
 
-class TestListarDetalle:
-    """Tests de listado y detalle de escenarios."""
+class TestListDetail:
+    """List and detail tests of the scenarios."""
 
-    def test_listar_retorna_lista(self, client, admin_token):
-        """GET /escenarios siempre retorna lista (puede estar vacía)."""
+    def test_list_returns_a_list(self, client, admin_token):
+        """GET /escenarios always returns a list (it may be empty)."""
         resp = client.get(
             "/api/v1/escenarios/?red_codigo=cienaga_de_oro",
             headers=_auth(admin_token),
@@ -230,8 +225,8 @@ class TestListarDetalle:
         data = resp.json()
         assert isinstance(data, list)
 
-    def test_listar_con_datos(self, client, admin_token, escenario_creado):
-        """Después de crear escenario, listado para cerete tiene ≥ 1 item."""
+    def test_list_with_data(self, client, admin_token, created_scenario):
+        """After creating a scenario, the list for cerete has ≥ 1 item."""
         resp = client.get(
             "/api/v1/escenarios/?red_codigo=cerete",
             headers=_auth(admin_token),
@@ -240,28 +235,28 @@ class TestListarDetalle:
         data = resp.json()
         assert len(data) >= 1
 
-        # Verificar estructura de cada item
-        esc = data[0]
-        for campo in ("id", "nombre", "estado", "num_modificaciones", "creado_en", "red_codigo"):
-            assert campo in esc, f"Campo '{campo}' faltante en respuesta listado"
+        # Structure of each item
+        scenario = data[0]
+        for field in ("id", "nombre", "estado", "num_modificaciones", "creado_en", "red_codigo"):
+            assert field in scenario, f"Campo '{field}' faltante en respuesta listado"
 
-    def test_detalle_existente_200(self, client, admin_token, escenario_creado):
-        """GET /escenarios/{id} para escenario existente → 200 con modificaciones."""
+    def test_existing_detail_200(self, client, admin_token, created_scenario):
+        """GET /escenarios/{id} for an existing scenario → 200 with changes."""
         resp = client.get(
-            f"/api/v1/escenarios/{escenario_creado}",
+            f"/api/v1/escenarios/{created_scenario}",
             headers=_auth(admin_token),
         )
         assert resp.status_code == 200
         data = resp.json()
 
-        assert data["id"] == escenario_creado
+        assert data["id"] == created_scenario
         assert "modificaciones" in data
         assert len(data["modificaciones"]) >= 1
         assert data["modificaciones"][0]["tipo"] == "cerrar_valvula"
         assert data["modificaciones"][0]["elemento_id"] == "V-001"
 
-        # Verificar estructura completa del detalle
-        for campo in (
+        # Full structure of the detail
+        for field in (
             "id",
             "nombre",
             "estado",
@@ -271,38 +266,37 @@ class TestListarDetalle:
             "resultados",
             "resumen_resultados",
         ):
-            assert campo in data, f"Campo '{campo}' faltante en detalle"
+            assert field in data, f"Campo '{field}' faltante en detalle"
 
-    def test_detalle_inexistente_404(self, client, admin_token):
+    def test_unknown_detail_404(self, client, admin_token):
         """GET /escenarios/99999 → 404."""
         resp = client.get(
             "/api/v1/escenarios/99999",
             headers=_auth(admin_token),
         )
         assert resp.status_code == 404
-        detail = resp.json()  # F10a: RFC 9457, error_code es un miembro de extensión
+        detail = resp.json()  # F10a: RFC 9457, error_code is an extension member
         assert detail["error_code"] == "SCENARIO_NOT_FOUND"
 
 
 # =============================================================================
-# TEST GROUP 4: Simulación
+# TEST GROUP 4: simulation
 # =============================================================================
 
 
-class TestSimulacion:
-    """Tests del trigger de simulación.
+class TestSimulation:
+    """Tests of the simulation trigger.
 
-    NOTA: BackgroundTasks en TestClient se ejecutan SÍNCRONAMENTE.
-    La simulación puede completar o fallar (error WNTR si el elemento
-    no existe en el .inp), pero el endpoint siempre responde 202.
+    The simulation may complete or fail (WNTR error if the element does not exist in the .inp), but the endpoint
+    always answers 202.
     """
 
-    def test_simular_sin_token_401(self, client, escenario_creado):
-        """POST /escenarios/{id}/simular sin auth → 401."""
-        resp = client.post(f"/api/v1/escenarios/{escenario_creado}/simular")
+    def test_simulate_without_token_401(self, client, created_scenario):
+        """POST /escenarios/{id}/simular without auth → 401."""
+        resp = client.post(f"/api/v1/escenarios/{created_scenario}/simular")
         assert resp.status_code == 401
 
-    def test_simular_escenario_inexistente_404(self, client, admin_token):
+    def test_simulate_unknown_scenario_404(self, client, admin_token):
         """POST /escenarios/99999/simular → 404."""
         resp = client.post(
             "/api/v1/escenarios/99999/simular",
@@ -310,23 +304,22 @@ class TestSimulacion:
         )
         assert resp.status_code == 404
 
-    def test_simular_escenario_completado_o_error_400(self, client, admin_token, db):
+    def test_simulate_completed_scenario_or_error_400(self, client, admin_token, db):
         """
-        Un escenario en estado 'completado' o 'simulando' no puede re-simularse → 400.
+        A scenario in status 'completado' or 'simulando' cannot be simulated again → 400.
 
-        Creamos un escenario fresco, simulamos (completará o fallará síncrono),
-        luego intentamos simular de nuevo.
+        It creates a new scenario, simulates it and then tries to simulate it again.
         """
         # Crear escenario fresco
-        resp_crear = client.post(
+        resp_create = client.post(
             "/api/v1/escenarios/",
             headers=_auth(admin_token),
-            json=_escenario_payload(nombre="Test estado post-simulacion"),
+            json=_scenario_payload(name="Test estado post-simulacion"),
         )
-        assert resp_crear.status_code == 201
-        esc_id = resp_crear.json()["id"]
+        assert resp_create.status_code == 201
+        esc_id = resp_create.json()["id"]
 
-        # Primer intento de simulación (responde 202, ejecuta síncrono en TestClient)
+        # First simulation attempt (it answers 202)
         resp_sim = client.post(
             f"/api/v1/escenarios/{esc_id}/simular",
             headers=_auth(admin_token),
@@ -335,20 +328,20 @@ class TestSimulacion:
         assert "task_id" in resp_sim.json()
         assert "status_url" in resp_sim.json()
 
-        # Verificar estado post-simulación (Celery puede dejar 'simulando' de inmediato)
-        esc_row = db.execute(
+        # Status after the simulation (Celery may leave 'simulando' at once)
+        scenario_row = db.execute(
             text("SELECT status AS estado FROM scenarios WHERE id = :id"),
             {"id": esc_id},
         ).fetchone()
-        estado_actual = esc_row[0] if esc_row else "desconocido"
-        # 7.5-hardening: Migración a Celery. El estado inmediato es 'simulando', no 'completado'.
-        assert estado_actual in ("simulando", "completado", "error"), (
-            f"Estado post-simulación inesperado: '{estado_actual}'. BackgroundTasks en TestClient deben ejecutarse síncronamente."
+        current_status = scenario_row[0] if scenario_row else "desconocido"
+        # 7.5-hardening: move to Celery. The immediate status is 'simulando', not 'completado'.
+        assert current_status in ("simulando", "completado", "error"), (
+            f"Estado post-simulación inesperado: '{current_status}'. BackgroundTasks en TestClient deben ejecutarse síncronamente."
         )
 
-        # Segundo intento: si completado → 400 (solo borrador/error permitidos)
-        # Si error → la tarea re-intentará (se permite desde 'error'), así que ajustamos
-        if estado_actual == "completado":
+        # Second attempt: if completed → 400 (only draft/error allowed). If error → the task tries again (allowed from
+        # 'error')
+        if current_status == "completado":
             resp_re = client.post(
                 f"/api/v1/escenarios/{esc_id}/simular",
                 headers=_auth(admin_token),
@@ -358,29 +351,29 @@ class TestSimulacion:
 
 
 # =============================================================================
-# TEST GROUP 5: Eliminación
+# TEST GROUP 5: deletion
 # =============================================================================
 
 
-class TestEliminacion:
-    """Tests de eliminación de escenarios."""
+class TestDeletion:
+    """Tests of scenario deletion."""
 
-    def test_eliminar_sin_token_401(self, client, escenario_creado):
-        """DELETE /escenarios/{id} sin auth → 401."""
-        resp = client.delete(f"/api/v1/escenarios/{escenario_creado}")
+    def test_delete_without_token_401(self, client, created_scenario):
+        """DELETE /escenarios/{id} without auth → 401."""
+        resp = client.delete(f"/api/v1/escenarios/{created_scenario}")
         assert resp.status_code == 401
 
-    def test_eliminar_cuadrilla_403(self, client, operador_token, escenario_creado):
+    def test_delete_crew_403(self, client, operator_token, created_scenario):
         """Cuadrilla NO puede eliminar escenarios → 403."""
-        if operador_token is None:
+        if operator_token is None:
             pytest.skip("Usuario cuadrilla no existe en BD")
         resp = client.delete(
-            f"/api/v1/escenarios/{escenario_creado}",
-            headers=_auth(operador_token),
+            f"/api/v1/escenarios/{created_scenario}",
+            headers=_auth(operator_token),
         )
         assert resp.status_code == 403
 
-    def test_eliminar_inexistente_404(self, client, admin_token):
+    def test_delete_unknown_404(self, client, admin_token):
         """DELETE /escenarios/99999 → 404."""
         resp = client.delete(
             "/api/v1/escenarios/99999",
@@ -388,16 +381,16 @@ class TestEliminacion:
         )
         assert resp.status_code == 404
 
-    def test_eliminar_exitoso_204(self, client, admin_token):
+    def test_delete_success_204(self, client, admin_token):
         """Crear + eliminar escenario → 204, luego GET → 404."""
-        # Crear uno para eliminar
-        resp_crear = client.post(
+        # Create one to delete it
+        resp_create = client.post(
             "/api/v1/escenarios/",
             headers=_auth(admin_token),
-            json=_escenario_payload(nombre="Test para eliminar"),
+            json=_scenario_payload(name="Test para eliminar"),
         )
-        assert resp_crear.status_code == 201
-        esc_id = resp_crear.json()["id"]
+        assert resp_create.status_code == 201
+        esc_id = resp_create.json()["id"]
 
         # Eliminar
         resp_del = client.delete(
@@ -406,7 +399,7 @@ class TestEliminacion:
         )
         assert resp_del.status_code == 204
 
-        # Verificar que ya no existe
+        # It no longer exists
         resp_get = client.get(
             f"/api/v1/escenarios/{esc_id}",
             headers=_auth(admin_token),
@@ -415,40 +408,40 @@ class TestEliminacion:
 
 
 # =============================================================================
-# TEST GROUP 6: Validación de parámetros por tipo
+# TEST GROUP 6: parameter validation per type
 # =============================================================================
 
 
-class TestValidacionParametros:
-    """Tests de validación de parámetros requeridos según tipo de modificación."""
+class TestParameterValidation:
+    """Validation tests of the parameters required by each change type."""
 
-    def test_cambiar_diametro_sin_parametro_400(self, client, admin_token):
-        """cambiar_diametro sin diametro_mm → 400."""
+    def test_change_diameter_without_parameter_400(self, client, admin_token):
+        """cambiar_diametro without diametro_mm → 400."""
         resp = client.post(
             "/api/v1/escenarios/",
             headers=_auth(admin_token),
-            json=_escenario_payload(
-                nombre="Test param faltante diametro",
-                modificaciones=[{"tipo": "cambiar_diametro", "elemento_id": "P-001", "parametros": {}}],
+            json=_scenario_payload(
+                name="Test param faltante diametro",
+                changes=[{"tipo": "cambiar_diametro", "elemento_id": "P-001", "parametros": {}}],
             ),
         )
         assert resp.status_code == 400
-        detail = resp.json()  # F10a: RFC 9457, error_code es un miembro de extensión
+        detail = resp.json()  # F10a: RFC 9457, error_code is an extension member
         assert detail["error_code"] == "SCENARIO_MISSING_PARAM"
         assert "diametro_mm" in detail["detail"]
 
-    def test_agregar_demanda_sin_parametro_400(self, client, admin_token):
-        """agregar_demanda sin demanda_ls → 400."""
+    def test_add_demand_without_parameter_400(self, client, admin_token):
+        """agregar_demanda without demanda_ls → 400."""
         resp = client.post(
             "/api/v1/escenarios/",
             headers=_auth(admin_token),
-            json=_escenario_payload(
-                nombre="Test param faltante demanda",
-                modificaciones=[{"tipo": "agregar_demanda", "elemento_id": "J-001", "parametros": {}}],
+            json=_scenario_payload(
+                name="Test param faltante demanda",
+                changes=[{"tipo": "agregar_demanda", "elemento_id": "J-001", "parametros": {}}],
             ),
         )
         assert resp.status_code == 400
-        detail = resp.json()  # F10a: RFC 9457, error_code es un miembro de extensión
+        detail = resp.json()  # F10a: RFC 9457, error_code is an extension member
         assert detail["error_code"] == "SCENARIO_MISSING_PARAM"
         assert "demanda_ls" in detail["detail"]
 
@@ -459,22 +452,22 @@ class TestValidacionParametros:
 
 
 class TestZeroRegressions:
-    """Verificar que los módulos de Fases anteriores siguen funcionando."""
+    """Checks that the modules of earlier phases still work."""
 
     def test_health_check(self, client):
-        """GET /health → 200 con status 'healthy'."""
+        """GET /health → 200 with status 'healthy'."""
         resp = client.get("/health")
         assert resp.status_code == 200
         assert resp.json()["status"] == "healthy"
 
-    def test_auth_login_funciona(self, client):
-        """POST /auth/login con credenciales válidas → 200 + access_token."""
-        # 7.5-hardening: Usa credenciales efímeras en lugar de admin legacy
+    def test_auth_login_works(self, client):
+        """POST /auth/login with valid credentials → 200 + access_token."""
+        # 7.5-hardening: it uses short-lived credentials instead of the legacy admin
         resp = client.post("/api/v1/auth/login", data={"username": "test_admin_75", "password": "SecureTestPass75!"})
         assert resp.status_code == 200
         assert "access_token" in resp.json()
 
-    def test_red_nodos_funciona(self, client, admin_token):
+    def test_network_nodes_works(self, client, admin_token):
         """GET /red/nodos → 200."""
         resp = client.get(
             "/api/v1/red/nodos",
@@ -482,7 +475,7 @@ class TestZeroRegressions:
         )
         assert resp.status_code == 200
 
-    def test_calibracion_historial_funciona(self, client, admin_token):
+    def test_calibration_history_works(self, client, admin_token):
         """GET /calibracion/historial → 200."""
         resp = client.get(
             "/api/v1/calibracion/historial?red_codigo=cerete",

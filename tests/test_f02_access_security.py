@@ -1,15 +1,14 @@
 """
-F2 — Seguridad de acceso.
+F2 — Access security.
 
-- Test transversal: toda ruta no pública de app.routes responde 401 sin token
-  y declara require_role; todo rol usado en require_role existe en `roles`.
-- Límite de intentos de login en Redis (por IP y por usuario): 10 fallos → 429
-  con Retry-After.
-- Sesiones: acceso de 30 min ligado a una sesión en Redis, refresh rotativo,
-  revocación al cerrar sesión y al cambiar la contraseña.
-- WebSocket de SCADA: sesión de la cookie httpOnly y rol permitido.
-- /auth/sesion (forward_auth de Caddy para /tiles) y configuración de Martin.
-- Bitácora de accesos.
+- Cross-cutting test: every non-public route of app.routes answers 401 without a token and
+  declares require_role; every role used in require_role exists in `roles`.
+- Login attempt limit in Redis (per IP and per user): 10 failures → 429 with Retry-After.
+- Sessions: 30-minute access tied to a session in Redis, rotating refresh, revocation on
+  sign-out and on password change.
+- SCADA WebSocket: session of the httpOnly cookie and allowed role.
+- /auth/sesion (Caddy's forward_auth for /tiles) and Martin configuration.
+- Access log.
 """
 
 import re
@@ -26,81 +25,80 @@ from starlette.testclient import WebSocketDenialResponse
 from api.core import sessions
 from api.core.database import SessionLocal
 from api.core.security import ALGORITHM, SECRET_KEY, USED_ROLES, create_access_token, hash_password
-from tests.auth_util import tokens_para
+from tests.auth_util import tokens_for
 
-RAIZ = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent
 
-# Únicas rutas públicas (PLAN_MAESTRO §1.1)
-RUTAS_PUBLICAS = {
+# The only public routes (PLAN_MAESTRO §1.1)
+PUBLIC_ROUTES = {
     ("GET", "/health"),
     ("POST", "/api/v1/auth/login"),
     ("GET", "/api/v1/auditoria/verificar/{huella}"),
-    # F12: plan de visita por enlace de solo lectura. Exige un token vigente en
-    # el cuerpo (sin él responde 422/404) y ese token no abre ninguna otra
-    # ruta: lo cubre test_token_de_visita_no_abre_ninguna_otra_ruta.
+    # F12: visit plan through a read-only link. It requires a valid token in the body (without it, it answers 422/404)
+    # and that token opens no other route: covered by test_visit_token_opens_no_other_route.
     ("POST", "/api/v1/visitas/enlace"),
 }
-# Se autentican con la cookie de refresh (el acceso puede estar vencido), no
-# con require_role. Sin cookies responden 401 igual que las demás.
-RUTAS_CON_REFRESH = {
+# They authenticate with the refresh cookie (the access may have expired), not with require_role. Without cookies they
+# answer 401 like the rest.
+REFRESH_ROUTES = {
     ("POST", "/api/v1/auth/refresh"),
     ("POST", "/api/v1/auth/logout"),
 }
 
 
-def _hojas(routes):
+def _leaves(routes):
     """
-    Rutas efectivas de la app. FastAPI reciente agrupa cada include_router en
-    un nodo propio (con `effective_candidates`); las versiones anteriores
-    aplanan las rutas en app.routes. Se cubren las dos formas.
+    Effective routes of the app. Recent FastAPI groups each include_router in its own node
+    (with `effective_candidates`); earlier versions flatten the routes in app.routes. Both forms
+    are covered.
     """
     for r in routes:
         if hasattr(r, "effective_candidates"):
-            yield from _hojas(r.effective_candidates())
+            yield from _leaves(r.effective_candidates())
         else:
             yield r
 
 
-def _rutas_api():
+def _api_routes():
     from api.main import app
 
-    for r in _hojas(app.routes):
+    for r in _leaves(app.routes):
         if isinstance(getattr(r, "original_route", r), APIRoute):
             for m in sorted(r.methods):
                 yield m, r
 
 
-def _rutas_ws():
+def _ws_routes():
     from api.main import app
 
-    rutas = []
-    for r in _hojas(app.routes):
+    routes = []
+    for r in _leaves(app.routes):
         original = getattr(r, "original_route", r)
         if isinstance(original, APIWebSocketRoute):
-            rutas.append(original.path)
-    return rutas
+            routes.append(original.path)
+    return routes
 
 
-def _ruta_concreta(path: str) -> str:
+def _concrete_path(path: str) -> str:
     return re.sub(r"\{[^}]+\}", "1", path)
 
 
-def _usa_require_role(dependant) -> bool:
+def _uses_require_role(dependant) -> bool:
     if getattr(dependant.call, "roles_permitidos", None) is not None:
         return True
-    return any(_usa_require_role(d) for d in dependant.dependencies)
+    return any(_uses_require_role(d) for d in dependant.dependencies)
 
 
-def _roles_de(dependant) -> set:
+def _roles_of(dependant) -> set:
     roles = set(getattr(dependant.call, "roles_permitidos", None) or [])
     for d in dependant.dependencies:
-        roles |= _roles_de(d)
+        roles |= _roles_of(d)
     return roles
 
 
-def _crear_usuario(username: str, password: str, rol: str) -> int:
+def _create_user(username: str, password: str, role: str) -> int:
     with SessionLocal() as db:
-        rol_id = db.execute(text("SELECT id FROM roles WHERE name = :r"), {"r": rol}).scalar()
+        role_id = db.execute(text("SELECT id FROM roles WHERE name = :r"), {"r": role}).scalar()
         uid = db.execute(
             text("""
             INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
@@ -109,7 +107,7 @@ def _crear_usuario(username: str, password: str, rol: str) -> int:
               SET hashed_password = EXCLUDED.hashed_password, role_id = EXCLUDED.role_id, is_active = TRUE
             RETURNING id
         """),
-            {"r": rol_id, "u": username, "e": f"{username}@test.local", "n": username, "h": hash_password(password)},
+            {"r": role_id, "u": username, "e": f"{username}@test.local", "n": username, "h": hash_password(password)},
         ).scalar()
         db.commit()
     return uid
@@ -124,239 +122,239 @@ def _login(client, username, password):
 # =============================================================================
 
 
-class TestTransversal:
-    def test_rutas_no_publicas_responden_401_sin_token(self, client):
-        sin_proteccion = []
-        revisadas = 0
-        for metodo, ruta in _rutas_api():
-            if (metodo, ruta.path) in RUTAS_PUBLICAS:
+class TestCrossCutting:
+    def test_non_public_routes_answer_401_without_token(self, client):
+        unprotected = []
+        reviewed = 0
+        for method, path in _api_routes():
+            if (method, path.path) in PUBLIC_ROUTES:
                 continue
             client.cookies.clear()
-            resp = client.request(metodo, _ruta_concreta(ruta.path))
-            revisadas += 1
+            resp = client.request(method, _concrete_path(path.path))
+            reviewed += 1
             if resp.status_code != 401:
-                sin_proteccion.append(f"{metodo} {ruta.path} → {resp.status_code}")
-        assert revisadas > 50, "El recorrido no encontró las rutas de la app"
-        assert not sin_proteccion, "Rutas no públicas que no exigen sesión:\n" + "\n".join(sin_proteccion)
+                unprotected.append(f"{method} {path.path} → {resp.status_code}")
+        assert reviewed > 50, "El recorrido no encontró las rutas de la app"
+        assert not unprotected, "Rutas no públicas que no exigen sesión:\n" + "\n".join(unprotected)
 
-    def test_rutas_no_publicas_declaran_require_role(self):
-        assert len(list(_rutas_api())) > 50, "El recorrido no encontró las rutas de la app"
-        faltan = [
+    def test_non_public_routes_declare_require_role(self):
+        assert len(list(_api_routes())) > 50, "El recorrido no encontró las rutas de la app"
+        missing = [
             f"{m} {r.path}"
-            for m, r in _rutas_api()
-            if (m, r.path) not in RUTAS_PUBLICAS | RUTAS_CON_REFRESH and not _usa_require_role(r.dependant)
+            for m, r in _api_routes()
+            if (m, r.path) not in PUBLIC_ROUTES | REFRESH_ROUTES and not _uses_require_role(r.dependant)
         ]
-        assert not faltan, "Rutas sin require_role:\n" + "\n".join(faltan)
+        assert not missing, "Rutas sin require_role:\n" + "\n".join(missing)
 
-    def test_roles_de_require_role_existen_en_tabla_roles(self, db):
-        from api.main import app  # noqa: F401  (importa todos los routers)
+    def test_require_role_roles_exist_in_the_roles_table(self, db):
+        from api.main import app  # noqa: F401  (imports every router)
 
-        existentes = {r[0] for r in db.execute(text("SELECT name AS nombre FROM roles"))}
-        usados = set(USED_ROLES)
-        for _, r in _rutas_api():
-            usados |= _roles_de(r.dependant)
-        assert usados, "No se registró ningún rol de require_role"
-        inexistentes = usados - existentes
-        assert not inexistentes, f"require_role usa roles que no existen en `roles`: {sorted(inexistentes)}"
+        existing_items = {r[0] for r in db.execute(text("SELECT name AS nombre FROM roles"))}
+        used_items = set(USED_ROLES)
+        for _, r in _api_routes():
+            used_items |= _roles_of(r.dependant)
+        assert used_items, "No se registró ningún rol de require_role"
+        unknown_items = used_items - existing_items
+        assert not unknown_items, f"require_role usa roles que no existen en `roles`: {sorted(unknown_items)}"
 
-    def test_ruta_publica_de_visita_exige_token_vigente(self, client):
-        """F12: la única ruta pública nueva no responde nada útil sin un token vigente."""
+    def test_public_visit_route_requires_a_current_token(self, client):
+        """F12: the only new public route answers nothing useful without a valid token."""
         assert client.post("/api/v1/visitas/enlace").status_code == 422
         r = client.post("/api/v1/visitas/enlace", json={"token": "x" * 43})
         assert r.status_code == 404
         assert "venció o fue revocado" in r.json()["detail"]
 
-    def test_token_de_visita_no_abre_ninguna_otra_ruta(self, client, db):
+    def test_visit_token_opens_no_other_route(self, client, db):
         """
-        F12: el token del enlace de solo lectura de un plan de visita, usado
-        como Bearer o como cookie de acceso, no da acceso a ninguna ruta de la
-        app (todas responden 401); solo la ruta pública devuelve su plan.
+        F12: the token of the read-only link of a visit plan, used as a Bearer or as an access
+        cookie, gives access to no route of the app (all answer 401); only the public route returns
+        its plan.
         """
         from api.services import visits as svc
 
-        red_id = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
-        nodo = db.execute(
+        network_id = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
+        node = db.execute(
             text("SELECT id FROM nodes WHERE network_id = :r AND type = 'junction' AND is_active ORDER BY id LIMIT 1"),
-            {"r": red_id},
+            {"r": network_id},
         ).scalar()
         from datetime import datetime
 
         plan = svc.create_plan(
             db,
-            network_id=red_id,
+            network_id=network_id,
             name="F2 token de visita",
             notes=None,
             visit_date=datetime.now(UTC),
-            nodes=[nodo],
+            nodes=[node],
             limit=1,
             user_id=None,
         )
         token = svc.create_link(db, plan["id"], 1, None)["token"]
         db.commit()
         try:
-            abiertas = []
-            revisadas = 0
-            for metodo, ruta in _rutas_api():
-                if (metodo, ruta.path) in RUTAS_PUBLICAS:
+            open_items = []
+            reviewed = 0
+            for method, path in _api_routes():
+                if (method, path.path) in PUBLIC_ROUTES:
                     continue
-                url = _ruta_concreta(ruta.path).replace("/planes/1", f"/planes/{plan['id']}")
-                for intento in ("bearer", "cookie"):
+                url = _concrete_path(path.path).replace("/planes/1", f"/planes/{plan['id']}")
+                for attempt in ("bearer", "cookie"):
                     client.cookies.clear()
-                    if intento == "bearer":
-                        resp = client.request(metodo, url, headers={"Authorization": f"Bearer {token}"})
+                    if attempt == "bearer":
+                        resp = client.request(method, url, headers={"Authorization": f"Bearer {token}"})
                     else:
                         client.cookies.set("access_token", token)
-                        resp = client.request(metodo, url)
-                    revisadas += 1
+                        resp = client.request(method, url)
+                    reviewed += 1
                     if resp.status_code != 401:
-                        abiertas.append(f"{metodo} {ruta.path} ({intento}) → {resp.status_code}")
+                        open_items.append(f"{method} {path.path} ({attempt}) → {resp.status_code}")
             client.cookies.clear()
-            assert revisadas > 100
-            assert not abiertas, "El token de visita abrió rutas:\n" + "\n".join(abiertas)
+            assert reviewed > 100
+            assert not open_items, "El token de visita abrió rutas:\n" + "\n".join(open_items)
             r = client.post("/api/v1/visitas/enlace", json={"token": token})
             assert r.status_code == 200 and r.json()["nombre"] == "F2 token de visita"
         finally:
             db.execute(text("DELETE FROM visit_plans WHERE id = :p"), {"p": plan["id"]})
             db.commit()
 
-    def test_websocket_scada_es_la_unica_ruta_ws_y_esta_protegida(self, client):
-        ws = _rutas_ws()
+    def test_websocket_scada_is_the_only_ws_route_and_is_protected(self, client):
+        ws = _ws_routes()
         assert len(ws) == 1 and ws[0].endswith("/scada/control/ws/{red_id}"), ws
         with pytest.raises(WebSocketDenialResponse) as exc:
             with client.websocket_connect("/api/v1/scada/control/ws/1"):
                 pass
         assert exc.value.status_code == 401
 
-    def test_endpoints_de_nodos_eliminados(self, client, admin_token):
+    def test_node_endpoints_removed(self, client, admin_token):
         h = {"Authorization": f"Bearer {admin_token}"}
-        for ruta in ("/api/v1/redes/1/nodos", "/api/v1/redes/1/nodos/geojson", "/api/v1/redes/1/stats"):
-            assert client.get(ruta, headers=h).status_code == 404, ruta
-        assert not (RAIZ / "src" / "api" / "routers" / "nodos.py").exists()
+        for path in ("/api/v1/redes/1/nodos", "/api/v1/redes/1/nodos/geojson", "/api/v1/redes/1/stats"):
+            assert client.get(path, headers=h).status_code == 404, path
+        assert not (ROOT / "src" / "api" / "routers" / "nodos.py").exists()
 
 
 # =============================================================================
-# Límite de intentos de login
+# Login attempt limit
 # =============================================================================
 
 
-class TestLimiteLogin:
-    USUARIO = "f2_bloqueo"
-    CLAVE = "ClaveBloqueoF2!2026"
+class TestLoginLimit:
+    USER = "f2_bloqueo"
+    PASSWORD = "ClaveBloqueoF2!2026"
 
-    def test_diez_fallos_devuelven_429_con_retry_after(self, client):
-        _crear_usuario(self.USUARIO, self.CLAVE, "ingeniero")
+    def test_ten_failures_return_429_with_retry_after(self, client):
+        _create_user(self.USER, self.PASSWORD, "ingeniero")
         try:
             for i in range(1, sessions.LOGIN_MAX_FAILURES):
-                r = _login(client, self.USUARIO, "incorrecta")
+                r = _login(client, self.USER, "incorrecta")
                 assert r.status_code == 401, f"intento {i}: {r.status_code}"
-            r = _login(client, self.USUARIO, "incorrecta")
+            r = _login(client, self.USER, "incorrecta")
             assert r.status_code == 429
             retry = int(r.headers["Retry-After"])
             assert 0 < retry <= sessions.LOGIN_LOCKOUT_SECONDS
             assert "Demasiados intentos" in r.json()["detail"]
-            # Bloqueado aunque ahora la contraseña sea correcta
-            r = _login(client, self.USUARIO, self.CLAVE)
+            # Locked even though the password is now right
+            r = _login(client, self.USER, self.PASSWORD)
             assert r.status_code == 429
             assert "Retry-After" in r.headers
         finally:
-            sessions.clear_user_failures(self.USUARIO)
+            sessions.clear_user_failures(self.USER)
 
-    def test_contadores_en_redis_por_ip_y_por_usuario_por_separado(self):
+    def test_separate_redis_counters_by_ip_and_by_user(self):
         cli = sessions.redis_client()
-        usuario = "f2_contador_usuario"
+        user = "f2_contador_usuario"
         ips = [f"203.0.113.{i}" for i in range(1, 12)]
         try:
-            # Un usuario atacado desde IPs distintas: se bloquea el usuario
+            # A user attacked from different IPs: the user is locked
             for ip in ips[: sessions.LOGIN_MAX_FAILURES - 1]:
-                assert sessions.record_login_failure(ip, usuario) == 0
-            assert sessions.record_login_failure(ips[9], usuario) > 0
-            assert sessions.login_lockout("198.51.100.1", usuario) > 0
-            # ...pero esas IPs no quedan bloqueadas para otros usuarios
+                assert sessions.record_login_failure(ip, user) == 0
+            assert sessions.record_login_failure(ips[9], user) > 0
+            assert sessions.login_lockout("198.51.100.1", user) > 0
+            # ...but those IPs are not locked for other users
             assert sessions.login_lockout(ips[0], "otro_usuario") == 0
-            # Una IP que prueba muchos usuarios: se bloquea la IP
+            # An IP that tries many users: the IP is locked
             ip = "198.51.100.77"
             for i in range(sessions.LOGIN_MAX_FAILURES):
                 sessions.record_login_failure(ip, f"f2_u{i}")
             assert sessions.login_lockout(ip, "cualquiera") > 0
             assert sessions.login_lockout("198.51.100.78", "cualquiera") == 0
-            # Las claves viven en Redis con caducidad (no en memoria del proceso)
+            # The keys live in Redis with an expiry (not in the memory of the process)
             assert 0 < cli.ttl(f"aq:login:fallos:ip:{ip}") <= sessions.LOGIN_LOCKOUT_SECONDS
         finally:
-            for clave in cli.scan_iter("aq:login:fallos:*"):
-                cli.delete(clave)
+            for key in cli.scan_iter("aq:login:fallos:*"):
+                cli.delete(key)
 
-    def test_login_correcto_limpia_el_contador_del_usuario(self, client):
-        _crear_usuario(self.USUARIO, self.CLAVE, "ingeniero")
+    def test_correct_login_clears_the_user_counter(self, client):
+        _create_user(self.USER, self.PASSWORD, "ingeniero")
         for _ in range(3):
-            assert _login(client, self.USUARIO, "incorrecta").status_code == 401
-        assert _login(client, self.USUARIO, self.CLAVE).status_code == 200
-        assert sessions.redis_client().get(f"aq:login:fallos:usuario:{self.USUARIO}") is None
+            assert _login(client, self.USER, "incorrecta").status_code == 401
+        assert _login(client, self.USER, self.PASSWORD).status_code == 200
+        assert sessions.redis_client().get(f"aq:login:fallos:usuario:{self.USER}") is None
 
 
 # =============================================================================
-# Sesiones, refresh y revocación
+# Sessions, refresh and revocation
 # =============================================================================
 
 
-class TestSesiones:
-    USUARIO = "f2_sesion"
-    CLAVE = "ClaveSesionF2!2026"
+class TestSessions:
+    USER = "f2_sesion"
+    PASSWORD = "ClaveSesionF2!2026"
 
     @pytest.fixture(autouse=True)
-    def _usuario(self):
-        self.uid = _crear_usuario(self.USUARIO, self.CLAVE, "ingeniero")
+    def _user(self):
+        self.uid = _create_user(self.USER, self.PASSWORD, "ingeniero")
 
-    def test_acceso_dura_30_min_y_lleva_sesion(self, client):
-        r = _login(client, self.USUARIO, self.CLAVE)
+    def test_access_lasts_30_min_and_carries_the_session(self, client):
+        r = _login(client, self.USER, self.PASSWORD)
         assert r.status_code == 200
         assert r.json()["expires_in"] == 30 * 60
         p = jwt.decode(r.json()["access_token"], SECRET_KEY, algorithms=[ALGORITHM])
         assert p["typ"] == "access" and p["sid"]
         assert p["exp"] - p["iat"] == 30 * 60
-        # Cookies httpOnly: acceso en "/", refresh solo en /api/v1/auth
+        # httpOnly cookies: access at "/", refresh only at /api/v1/auth
         cookies = r.headers.get_list("set-cookie")
-        acceso = next(c for c in cookies if c.startswith("access_token="))
+        access = next(c for c in cookies if c.startswith("access_token="))
         refresh = next(c for c in cookies if c.startswith("refresh_token="))
-        assert "HttpOnly" in acceso and "Max-Age=1800" in acceso and "Path=/" in acceso
+        assert "HttpOnly" in access and "Max-Age=1800" in access and "Path=/" in access
         assert "HttpOnly" in refresh and "Path=/api/v1/auth" in refresh
 
-    def test_token_sin_sesion_responde_401(self, client):
-        tok = create_access_token({"sub": self.USUARIO, "user_id": self.uid})
+    def test_token_without_a_session_answers_401(self, client):
+        tok = create_access_token({"sub": self.USER, "user_id": self.uid})
         r = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {tok}"})
         assert r.status_code == 401
 
-    def test_logout_revoca_el_token(self, client):
-        tok = _login(client, self.USUARIO, self.CLAVE).json()["access_token"]
+    def test_logout_revokes_the_token(self, client):
+        tok = _login(client, self.USER, self.PASSWORD).json()["access_token"]
         client.cookies.clear()
         h = {"Authorization": f"Bearer {tok}"}
         assert client.get("/api/v1/auth/me", headers=h).status_code == 200
         assert client.post("/api/v1/auth/logout", headers=h).status_code == 204
-        # La firma y el exp siguen siendo válidos, pero la sesión ya no existe
+        # The signature and the exp are still valid, but the session no longer exists
         assert client.get("/api/v1/auth/me", headers=h).status_code == 401
         assert client.get("/api/v1/red/nodos", params={"red_id": 1}, headers=h).status_code == 401
 
-    def test_logout_por_cookie_borra_cookies(self, client):
-        assert _login(client, self.USUARIO, self.CLAVE).status_code == 200
+    def test_logout_by_cookie_clears_cookies(self, client):
+        assert _login(client, self.USER, self.PASSWORD).status_code == 200
         assert client.get("/api/v1/auth/me").status_code == 200
         r = client.post("/api/v1/auth/logout")
         assert r.status_code == 204
-        borradas = " ".join(r.headers.get_list("set-cookie"))
-        assert 'access_token=""' in borradas and 'refresh_token=""' in borradas
+        deleted = " ".join(r.headers.get_list("set-cookie"))
+        assert 'access_token=""' in deleted and 'refresh_token=""' in deleted
         assert client.get("/api/v1/auth/me").status_code == 401
 
-    def test_refresh_rota_y_el_refresh_reutilizado_revoca_la_sesion(self, client):
-        assert _login(client, self.USUARIO, self.CLAVE).status_code == 200
+    def test_refresh_rotates_and_a_reused_refresh_revokes_the_session(self, client):
+        assert _login(client, self.USER, self.PASSWORD).status_code == 200
         refresh_1 = client.cookies.get("refresh_token")
         r = client.post("/api/v1/auth/refresh")
         assert r.status_code == 200
         refresh_2 = client.cookies.get("refresh_token")
         assert refresh_2 and refresh_2 != refresh_1
-        nuevo_acceso = r.json()["access_token"]
-        h = {"Authorization": f"Bearer {nuevo_acceso}"}
+        new_access = r.json()["access_token"]
+        h = {"Authorization": f"Bearer {new_access}"}
         client.cookies.clear()
         assert client.get("/api/v1/auth/me", headers=h).status_code == 200
 
-        # Alguien reutiliza el refresh viejo: 401 y la sesión entera se revoca
+        # Someone reuses the old refresh: 401 and the whole session is revoked
         client.cookies.set("refresh_token", refresh_1, path="/api/v1/auth")
         assert client.post("/api/v1/auth/refresh").status_code == 401
         assert client.get("/api/v1/auth/me", headers=h).status_code == 401
@@ -364,27 +362,27 @@ class TestSesiones:
         client.cookies.set("refresh_token", refresh_2, path="/api/v1/auth")
         assert client.post("/api/v1/auth/refresh").status_code == 401
 
-    def test_refresh_sin_cookie_o_con_token_de_acceso_responde_401(self, client):
+    def test_refresh_without_cookie_or_with_an_access_token_answers_401(self, client):
         assert client.post("/api/v1/auth/refresh").status_code == 401
-        tok = tokens_para(self.USUARIO)["access_token"]
+        tok = tokens_for(self.USER)["access_token"]
         client.cookies.set("refresh_token", tok, path="/api/v1/auth")
         assert client.post("/api/v1/auth/refresh").status_code == 401
 
-    def test_cambiar_password_revoca_las_otras_sesiones(self, client):
-        otra = tokens_para(self.USUARIO)["access_token"]
-        actual = tokens_para(self.USUARIO)["access_token"]
+    def test_changing_password_revokes_the_other_sessions(self, client):
+        other = tokens_for(self.USER)["access_token"]
+        current = tokens_for(self.USER)["access_token"]
         r = client.post(
             "/api/v1/auth/cambiar-password",
-            json={"current_password": self.CLAVE, "new_password": "OtraClaveF2!2026"},
-            headers={"Authorization": f"Bearer {actual}"},
+            json={"current_password": self.PASSWORD, "new_password": "OtraClaveF2!2026"},
+            headers={"Authorization": f"Bearer {current}"},
         )
         assert r.status_code == 200, r.text
         assert r.json()["sesiones_revocadas"] >= 1
-        assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {otra}"}).status_code == 401
-        assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {actual}"}).status_code == 200
+        assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {other}"}).status_code == 401
+        assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {current}"}).status_code == 200
 
-    def test_usuario_desactivado_pierde_acceso(self, client):
-        tok = tokens_para(self.USUARIO)["access_token"]
+    def test_deactivated_user_loses_access(self, client):
+        tok = tokens_for(self.USER)["access_token"]
         with SessionLocal() as db:
             db.execute(text("UPDATE users SET is_active = FALSE WHERE id = :u"), {"u": self.uid})
             db.commit()
@@ -397,24 +395,24 @@ class TestSesiones:
 
 
 # =============================================================================
-# WebSocket de SCADA y verificación de sesión para /tiles
+# SCADA WebSocket and session check for /tiles
 # =============================================================================
 
 
-class TestWebSocketYTeselas:
-    def test_ws_sin_cookie_responde_401(self, client):
+class TestWebSocketAndTiles:
+    def test_ws_without_cookie_answers_401(self, client):
         with pytest.raises(WebSocketDenialResponse) as exc:
             with client.websocket_connect("/api/v1/scada/control/ws/1"):
                 pass
         assert exc.value.status_code == 401
 
-    def test_ws_ignora_token_en_query_string(self, client, admin_token):
+    def test_ws_ignores_a_token_in_the_query_string(self, client, admin_token):
         with pytest.raises(WebSocketDenialResponse) as exc:
             with client.websocket_connect(f"/api/v1/scada/control/ws/1?token={admin_token}"):
                 pass
         assert exc.value.status_code == 401
 
-    def test_ws_ignora_header_authorization(self, client, admin_token):
+    def test_ws_ignores_the_authorization_header(self, client, admin_token):
         with pytest.raises(WebSocketDenialResponse) as exc:
             with client.websocket_connect(
                 "/api/v1/scada/control/ws/1", headers={"Authorization": f"Bearer {admin_token}"}
@@ -422,93 +420,93 @@ class TestWebSocketYTeselas:
                 pass
         assert exc.value.status_code == 401
 
-    def test_ws_rol_no_permitido_responde_403(self, client, operador_token):
-        client.cookies.set("access_token", f"Bearer {operador_token}")
+    def test_ws_forbidden_role_answers_403(self, client, operator_token):
+        client.cookies.set("access_token", f"Bearer {operator_token}")
         with pytest.raises(WebSocketDenialResponse) as exc:
             with client.websocket_connect("/api/v1/scada/control/ws/1"):
                 pass
         assert exc.value.status_code == 403
 
-    def test_ws_con_cookie_de_sesion_y_rol_permitido_recibe_datos(self, client, admin_token):
+    def test_ws_with_session_cookie_and_allowed_role_receives_data(self, client, admin_token):
         client.cookies.set("access_token", f"Bearer {admin_token}")
         with client.websocket_connect("/api/v1/scada/control/ws/1") as ws:
-            datos = ws.receive_json()
-        assert datos["tipo"] == "scada_update"
-        assert datos["red_id"] == 1
+            data = ws.receive_json()
+        assert data["tipo"] == "scada_update"
+        assert data["red_id"] == 1
 
-    def test_sesion_para_teselas(self, client, admin_token):
+    def test_session_for_tiles(self, client, admin_token):
         assert client.get("/api/v1/auth/sesion").status_code == 401
         client.cookies.set("access_token", f"Bearer {admin_token}")
         assert client.get("/api/v1/auth/sesion").status_code == 204
 
-    def test_caddy_protege_tiles_con_forward_auth(self):
-        caddy = (RAIZ / "Caddyfile").read_text(encoding="utf-8")
-        bloque = caddy[caddy.index("handle_path /tiles/*") :]
-        bloque = bloque[: bloque.index("\n\t}\n")]
-        assert "forward_auth" in bloque
-        # F13: la API decide además si la red (o la organización) pedida es del usuario
-        assert "uri /api/v1/auth/teselas" in bloque
-        assert bloque.index("forward_auth") < bloque.index("reverse_proxy {$MARTIN_UPSTREAM")
+    def test_caddy_protects_tiles_with_forward_auth(self):
+        caddy = (ROOT / "Caddyfile").read_text(encoding="utf-8")
+        block = caddy[caddy.index("handle_path /tiles/*") :]
+        block = block[: block.index("\n\t}\n")]
+        assert "forward_auth" in block
+        # F13: the API also decides whether the requested network (or organization) belongs to the user
+        assert "uri /api/v1/auth/teselas" in block
+        assert block.index("forward_auth") < block.index("reverse_proxy {$MARTIN_UPSTREAM")
 
-    def test_martin_solo_publica_las_vistas_de_teselas(self):
-        conf = yaml.safe_load((RAIZ / "martin" / "config.yaml").read_text(encoding="utf-8"))
+    def test_martin_only_publishes_the_tile_views(self):
+        conf = yaml.safe_load((ROOT / "martin" / "config.yaml").read_text(encoding="utf-8"))
         pg = conf["postgres"]
         assert pg["auto_publish"] is False
-        # F13: las vistas de todas las redes ya no se publican (no hay forma de filtrar
-        # la organización); solo las funciones por red u organización
+        # F13: the views of every network are no longer published (there is no way to filter the organization); only
+        # the functions per network or organization
         assert not pg.get("tables")
-        # Paso 0A de F27: solo las dos funciones de teselas por red (mismos atributos que las vistas)
+        # Step 0A of F27: only the two tile functions per network (same attributes as the views)
         assert set(pg.get("functions") or {}) == {"mvt_red_nodos", "mvt_red_tuberias"}
         for compose in ("docker-compose.prod.yml", "docker-compose.yml"):
-            martin = yaml.safe_load((RAIZ / compose).read_text(encoding="utf-8"))["services"]["martin"]
+            martin = yaml.safe_load((ROOT / compose).read_text(encoding="utf-8"))["services"]["martin"]
             assert "--config" in martin["command"], compose
             assert any("martin/config.yaml" in v for v in martin["volumes"]), compose
 
 
 # =============================================================================
-# Bitácora de accesos
+# Access log
 # =============================================================================
 
 
-class TestBitacora:
-    USUARIO = "f2_bitacora"
-    CLAVE = "ClaveBitacoraF2!2026"
+class TestAccessLog:
+    USER = "f2_bitacora"
+    PASSWORD = "ClaveBitacoraF2!2026"
 
-    def test_login_y_fallo_quedan_registrados_con_ip(self, client, db):
-        _crear_usuario(self.USUARIO, self.CLAVE, "gerencia")
-        marca = db.execute(text("SELECT COALESCE(MAX(id), 0) FROM access_logs")).scalar()
-        assert _login(client, self.USUARIO, "incorrecta").status_code == 401
-        assert _login(client, self.USUARIO, self.CLAVE).status_code == 200
-        filas = db.execute(
+    def test_login_and_failure_are_logged_with_ip(self, client, db):
+        _create_user(self.USER, self.PASSWORD, "gerencia")
+        mark = db.execute(text("SELECT COALESCE(MAX(id), 0) FROM access_logs")).scalar()
+        assert _login(client, self.USER, "incorrecta").status_code == 401
+        assert _login(client, self.USER, self.PASSWORD).status_code == 200
+        rows = db.execute(
             text("""
             SELECT action AS accion, succeeded AS exito, username, ip FROM access_logs
             WHERE id > :m AND username = :u ORDER BY id
         """),
-            {"m": marca, "u": self.USUARIO},
+            {"m": mark, "u": self.USER},
         ).fetchall()
-        assert [(f.accion, f.exito) for f in filas] == [("login_fallido", False), ("login", True)]
-        assert all(f.ip for f in filas)
+        assert [(f.accion, f.exito) for f in rows] == [("login_fallido", False), ("login", True)]
+        assert all(f.ip for f in rows)
 
-    def test_solo_admin_consulta_la_bitacora(self, client, admin_token, operador_token):
+    def test_only_admin_queries_the_access_log(self, client, admin_token, operator_token):
         r = client.get("/api/v1/auth/accesos", headers={"Authorization": f"Bearer {admin_token}"})
         assert r.status_code == 200
         assert r.json()["total"] >= 1
-        r = client.get("/api/v1/auth/accesos", headers={"Authorization": f"Bearer {operador_token}"})
+        r = client.get("/api/v1/auth/accesos", headers={"Authorization": f"Bearer {operator_token}"})
         assert r.status_code == 403
 
-    def test_edicion_de_regla_queda_registrada(self, client, admin_token, db):
+    def test_rule_edit_is_logged(self, client, admin_token, db):
         h = {"Authorization": f"Bearer {admin_token}"}
-        actual = client.get("/api/v1/auditoria/reglas", headers=h).json()["reglas"][0]
-        codigo = actual["codigo"]
-        marca = db.execute(text("SELECT COALESCE(MAX(id), 0) FROM access_logs")).scalar()
-        body = {k: actual.get(k) for k in ("valor_min", "valor_max", "estado_confirmacion", "articulo", "nota")}
-        body["activo"] = actual.get("activo", True)
-        r = client.put(f"/api/v1/auditoria/reglas/{codigo}", json=body, headers=h)
+        current = client.get("/api/v1/auditoria/reglas", headers=h).json()["reglas"][0]
+        code = current["codigo"]
+        mark = db.execute(text("SELECT COALESCE(MAX(id), 0) FROM access_logs")).scalar()
+        body = {k: current.get(k) for k in ("valor_min", "valor_max", "estado_confirmacion", "articulo", "nota")}
+        body["activo"] = current.get("activo", True)
+        r = client.put(f"/api/v1/auditoria/reglas/{code}", json=body, headers=h)
         assert r.status_code == 200, r.text
-        fila = db.execute(
+        row = db.execute(
             text("""
             SELECT action AS accion, detail AS detalle FROM access_logs WHERE id > :m AND action = 'regla_editada'
         """),
-            {"m": marca},
+            {"m": mark},
         ).fetchone()
-        assert fila is not None and fila.detalle["codigo"] == codigo
+        assert row is not None and row.detalle["codigo"] == code

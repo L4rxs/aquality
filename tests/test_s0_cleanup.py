@@ -1,8 +1,8 @@
 """
-S0 — Saneamiento previo al plan maestro.
+S0 — Cleanup before the master plan.
 
-Una prueba (o más) por hallazgo de `docs/auditorias/2026-12-14-auditoria-pre-plan-maestro.md`:
-el id del hallazgo está en el nombre de la clase o en la descripción. Los datos son ficticios.
+One test (or more) per finding of `docs/auditorias/2026-12-14-auditoria-pre-plan-maestro.md`: the id of the
+finding is in the name of the class or in the description. The data are fictitious.
 """
 
 from __future__ import annotations
@@ -30,10 +30,10 @@ from api.routers import scada_control
 from api.services import overview, remote_control, simulations
 from core import tracked_task
 from core.celery_app import celery_app
-from tests.auth_util import token_para, tokens_para
-from tests.test_f13_organizaciones import org_b  # noqa: F401 (fixture)
+from tests.auth_util import token_for, tokens_for
+from tests.test_f13_organizations import org_b  # noqa: F401 (fixture)
 
-RAIZ = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent
 WS = "/api/v1/scada/control/ws"
 
 
@@ -42,12 +42,12 @@ def _auth(token: str) -> dict[str, str]:
 
 
 @pytest.fixture
-def crear_usuario():
-    """Crea usuarios ficticios de la organización inicial y los borra al final."""
+def create_user():
+    """Creates fictitious users of the initial organization and deletes them at the end."""
     ids = []
 
-    def _crear(rol: str = "admin") -> SimpleNamespace:
-        nombre = f"s0_{uuid.uuid4().hex[:8]}"
+    def _create(role: str = "admin") -> SimpleNamespace:
+        name = f"s0_{uuid.uuid4().hex[:8]}"
         with SessionLocal() as s:
             uid = s.execute(
                 text("""
@@ -55,13 +55,13 @@ def crear_usuario():
                 SELECT :u, :e, :h, 'Persona Ficticia S0', r.id, TRUE, 1 FROM roles r WHERE r.name = :rol
                 RETURNING id
             """),
-                {"u": nombre, "e": f"{nombre}@prueba.invalid", "h": hash_password(uuid.uuid4().hex), "rol": rol},
+                {"u": name, "e": f"{name}@prueba.invalid", "h": hash_password(uuid.uuid4().hex), "rol": role},
             ).scalar_one()
             s.commit()
         ids.append(uid)
-        return SimpleNamespace(id=uid, username=nombre, email=f"{nombre}@prueba.invalid")
+        return SimpleNamespace(id=uid, username=name, email=f"{name}@prueba.invalid")
 
-    yield _crear
+    yield _create
     with SessionLocal() as s:
         for sql in (
             "DELETE FROM scada_commands WHERE user_id = ANY(:i)",
@@ -73,163 +73,163 @@ def crear_usuario():
 
 
 @pytest.fixture
-def red_vacia():
-    """Red ficticia sin balance, sin simulación y sin alertas."""
+def empty_network():
+    """Fictitious network without balance, simulation or alerts."""
     with SessionLocal() as s:
-        red = s.execute(
+        network = s.execute(
             text("INSERT INTO networks (code, name, is_active, organization_id) VALUES (:c, :c, TRUE, 1) RETURNING id"),
             {"c": f"s0_{uuid.uuid4().hex[:8]}"},
         ).scalar_one()
         s.commit()
-    yield red
+    yield network
     with SessionLocal() as s:
-        for tabla in ("alerts", "water_balance", "scada_commands", "async_tasks"):
-            s.execute(text(f"DELETE FROM {tabla} WHERE network_id = :r"), {"r": red})  # noqa: S608
-        s.execute(text("DELETE FROM networks WHERE id = :r"), {"r": red})
+        for table in ("alerts", "water_balance", "scada_commands", "async_tasks"):
+            s.execute(text(f"DELETE FROM {table} WHERE network_id = :r"), {"r": network})  # noqa: S608
+        s.execute(text("DELETE FROM networks WHERE id = :r"), {"r": network})
         s.commit()
 
 
-def _ejecutar(sql: str, **params) -> None:
+def _execute(sql: str, **params) -> None:
     with SessionLocal() as s:
         s.execute(text(sql), params)
         s.commit()
 
 
-def _borrar_tarea(task_id: str) -> None:
-    _ejecutar("DELETE FROM async_tasks WHERE id = :t", t=task_id)
+def _delete_task(task_id: str) -> None:
+    _execute("DELETE FROM async_tasks WHERE id = :t", t=task_id)
 
 
-# ─── P0-02: bloqueos de login por organización ───────────────────────────────
+# ─── P0-02: login lockouts per organization ──────────────────────────────────
 
 
-class TestP002BloqueosPorOrganizacion:
+class TestP002LockoutsByOrganization:
     IP = "198.51.100.77"
 
     @pytest.fixture
-    def escenario(self, client, org_b, crear_usuario):  # noqa: F811
-        """Una cuenta de A y una de B con intentos fallidos desde la misma IP."""
-        admin_a, victima_a = crear_usuario(), crear_usuario("operador")
+    def scenario(self, client, org_b, create_user):  # noqa: F811
+        """An account of A and one of B with failed attempts from the same IP."""
+        admin_a, victim_a = create_user(), create_user("operador")
         s = SimpleNamespace(
-            a=_auth(token_para(admin_a.username)),
-            b=_auth(token_para("f13_admin_b")),
-            victim_a=victima_a,
+            a=_auth(token_for(admin_a.username)),
+            b=_auth(token_for("f13_admin_b")),
+            victim_a=victim_a,
         )
-        textos = [
-            victima_a.username,
-            victima_a.email,
+        texts = [
+            victim_a.username,
+            victim_a.email,
             "f13_limitado_b",
             "f13_limitado_b@prueba.invalid",
             "s0_no_existe",
         ]
-        for t in textos:
+        for t in texts:
             sessions.record_login_failure(self.IP, t)
         yield s
         sessions.unlock_login("ip", self.IP)
-        for t in textos:
+        for t in texts:
             sessions.unlock_login("usuario", t)
 
-    def _lista(self, client, h) -> dict:
+    def _items(self, client, h) -> dict:
         r = client.get("/api/v1/auth/bloqueos", headers=h)
         assert r.status_code == 200
         return r.json()
 
-    def test_cada_admin_ve_solo_las_cuentas_de_su_organizacion(self, client, escenario):
-        a, b = self._lista(client, escenario.a), self._lista(client, escenario.b)
-        de_a = {c["valor"] for c in a["contadores"]}
-        de_b = {c["valor"] for c in b["contadores"]}
-        # Por nombre de usuario y por correo: el contador guarda lo que se escribió
-        assert {escenario.victim_a.username, escenario.victim_a.email} <= de_a
-        assert de_b == {"f13_limitado_b", "f13_limitado_b@prueba.invalid"}
-        assert not de_a & de_b
+    def test_each_admin_sees_only_the_accounts_of_its_organization(self, client, scenario):
+        a, b = self._items(client, scenario.a), self._items(client, scenario.b)
+        from_a = {c["valor"] for c in a["contadores"]}
+        from_b = {c["valor"] for c in b["contadores"]}
+        # By username and by email: the counter stores what was typed
+        assert {scenario.victim_a.username, scenario.victim_a.email} <= from_a
+        assert from_b == {"f13_limitado_b", "f13_limitado_b@prueba.invalid"}
+        assert not from_a & from_b
         for r in (a, b):
             assert r["ip_visibles"] is False
             assert all(c["tipo"] == "usuario" for c in r["contadores"]), "una IP no es de ninguna organización"
             assert "s0_no_existe" not in {c["valor"] for c in r["contadores"]}
 
-    def test_no_se_levanta_el_bloqueo_de_otra_organizacion(self, client, escenario):
-        def pedir(h, tipo, valor):
-            return client.post("/api/v1/auth/bloqueos/desbloquear", headers=h, json={"tipo": tipo, "valor": valor})
+    def test_the_lockout_of_another_organization_is_not_lifted(self, client, scenario):
+        def ask(h, kind, value):
+            return client.post("/api/v1/auth/bloqueos/desbloquear", headers=h, json={"tipo": kind, "valor": value})
 
-        ajena = pedir(escenario.a, "usuario", "F13_limitado_B")
-        inexistente = pedir(escenario.a, "usuario", "s0_jamas_visto")
-        assert ajena.status_code == inexistente.status_code == 404
-        # La respuesta no distingue una cuenta ajena de una que no existe
-        assert ajena.json()["detail"].replace("f13_limitado_b", "X") == inexistente.json()["detail"].replace(
+        foreign_row = ask(scenario.a, "usuario", "F13_limitado_B")
+        unknown = ask(scenario.a, "usuario", "s0_jamas_visto")
+        assert foreign_row.status_code == unknown.status_code == 404
+        # The response does not tell a foreign account from one that does not exist
+        assert foreign_row.json()["detail"].replace("f13_limitado_b", "X") == unknown.json()["detail"].replace(
             "s0_jamas_visto", "X"
         )
-        assert pedir(escenario.a, "ip", self.IP).status_code == 403
+        assert ask(scenario.a, "ip", self.IP).status_code == 403
         assert "f13_limitado_b" in {c["valor"] for c in sessions.login_counters()}
         assert self.IP in {c["valor"] for c in sessions.login_counters()}
-        # La propia sí, y sin importar mayúsculas
-        assert pedir(escenario.a, "usuario", escenario.victim_a.username.upper()).status_code == 200
+        # Their own one is, and regardless of case
+        assert ask(scenario.a, "usuario", scenario.victim_a.username.upper()).status_code == 200
 
 
-# ─── P2-02: organización desactivada ─────────────────────────────────────────
+# ─── P2-02: deactivated organization ─────────────────────────────────────────
 
 
-def test_p202_organizacion_inactiva_no_renueva_la_sesion(client, org_b):  # noqa: F811
-    def renovar(tokens):
+def test_p202_inactive_organization_does_not_renew_the_session(client, org_b):  # noqa: F811
+    def renew(tokens):
         client.cookies.clear()
         client.cookies.set("refresh_token", tokens["refresh_token"], path="/api/v1/auth")
         return client.post("/api/v1/auth/refresh")
 
-    r = renovar(tokens_para("f13_admin_b"))
+    r = renew(tokens_for("f13_admin_b"))
     assert r.status_code == 200, r.text
-    tokens = tokens_para("f13_admin_b")
-    _ejecutar("UPDATE organizations SET is_active = FALSE WHERE id = :o", o=org_b.org)
+    tokens = tokens_for("f13_admin_b")
+    _execute("UPDATE organizations SET is_active = FALSE WHERE id = :o", o=org_b.org)
     try:
-        assert renovar(tokens).status_code == 401
+        assert renew(tokens).status_code == 401
     finally:
-        _ejecutar("UPDATE organizations SET is_active = TRUE WHERE id = :o", o=org_b.org)
+        _execute("UPDATE organizations SET is_active = TRUE WHERE id = :o", o=org_b.org)
         client.cookies.clear()
-    # La sesión quedó revocada: reactivar la organización no la revive
+    # The session was revoked: reactivating the organization does not revive it
     assert client.get("/api/v1/auth/me", headers=_auth(tokens["access_token"])).status_code == 401
 
 
-# ─── P1-03: WebSocket de telecontrol ─────────────────────────────────────────
+# ─── P1-03: remote control WebSocket ─────────────────────────────────────────
 
 
 class TestP103WebSocket:
     @pytest.fixture(autouse=True)
-    def rapido(self, monkeypatch, client):
+    def fast(self, monkeypatch, client):
         monkeypatch.setattr(scada_control, "WS_INTERVAL_S", 0.05)
         client.cookies.clear()
         yield
         client.cookies.clear()
 
-    def _rechazo(self, client, red) -> int:
-        with pytest.raises(WebSocketDenialResponse) as exc, client.websocket_connect(f"{WS}/{red}"):
+    def _rejection(self, client, network) -> int:
+        with pytest.raises(WebSocketDenialResponse) as exc, client.websocket_connect(f"{WS}/{network}"):
             pass
         return exc.value.status_code
 
-    def test_contrasena_inicial_sin_cambiar_responde_403(self, client, crear_usuario):
-        u = crear_usuario()
-        client.cookies.set("access_token", f"Bearer {token_para(u.username)}")
-        _ejecutar("UPDATE users SET must_change_password = TRUE WHERE id = :i", i=u.id)
-        assert self._rechazo(client, 1) == 403
+    def test_unchanged_initial_password_answers_403(self, client, create_user):
+        u = create_user()
+        client.cookies.set("access_token", f"Bearer {token_for(u.username)}")
+        _execute("UPDATE users SET must_change_password = TRUE WHERE id = :i", i=u.id)
+        assert self._rejection(client, 1) == 403
 
-    def test_red_ajena_o_inexistente_responde_404(self, client, crear_usuario, org_b):  # noqa: F811
-        client.cookies.set("access_token", f"Bearer {token_para(crear_usuario().username)}")
-        assert self._rechazo(client, org_b.red) == 404
-        assert self._rechazo(client, 2147483000) == 404
+    def test_foreign_or_unknown_network_answers_404(self, client, create_user, org_b):  # noqa: F811
+        client.cookies.set("access_token", f"Bearer {token_for(create_user().username)}")
+        assert self._rejection(client, org_b.red) == 404
+        assert self._rejection(client, 2147483000) == 404
 
-    @pytest.mark.parametrize("motivo", ["sesion", "cuenta", "rol", "clave"])
-    def test_perder_el_acceso_cierra_la_conexion(self, client, crear_usuario, motivo):
-        u = crear_usuario()
-        tokens = tokens_para(u.username)
+    @pytest.mark.parametrize("reason", ["sesion", "cuenta", "rol", "clave"])
+    def test_losing_access_closes_the_connection(self, client, create_user, reason):
+        u = create_user()
+        tokens = tokens_for(u.username)
         client.cookies.set("access_token", f"Bearer {tokens['access_token']}")
         with client.websocket_connect(f"{WS}/1") as ws:
             assert ws.receive_json()["tipo"] == "scada_update"
-            if motivo == "sesion":
+            if reason == "sesion":
                 assert client.post("/api/v1/auth/logout").status_code in (200, 204)
             else:
-                _ejecutar(
+                _execute(
                     {
                         "cuenta": "UPDATE users SET is_active = FALSE WHERE id = :i",
                         "rol": """UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'operador')
                                    WHERE id = :i""",
                         "clave": "UPDATE users SET must_change_password = TRUE WHERE id = :i",
-                    }[motivo],
+                    }[reason],
                     i=u.id,
                 )
             with pytest.raises(WebSocketDisconnect) as exc:
@@ -237,116 +237,116 @@ class TestP103WebSocket:
                     ws.receive_json()
         assert exc.value.code == 1008
 
-    def test_no_retiene_conexiones_de_base_ni_registros(self, client, crear_usuario):
-        """Entre envíos no queda una conexión del pool tomada; al cerrar, la red sale del registro (P3-03)."""
+    def test_does_not_hold_database_connections_or_records(self, client, create_user):
+        """Between sends no pool connection stays taken; on closing, the network leaves the registry (P3-03)."""
         from api.core.database import engine
 
-        client.cookies.set("access_token", f"Bearer {token_para(crear_usuario().username)}")
-        scada_control.WS_INTERVAL_S = 30  # rapido (monkeypatch) lo restaura
-        antes = engine.pool.checkedout()
+        client.cookies.set("access_token", f"Bearer {token_for(create_user().username)}")
+        scada_control.WS_INTERVAL_S = 30  # fast (monkeypatch) restores it
+        before = engine.pool.checkedout()
         with client.websocket_connect(f"{WS}/1") as ws:
             ws.receive_json()
-            assert engine.pool.checkedout() <= antes
+            assert engine.pool.checkedout() <= before
             assert 1 in scada_control._ws_connections
         assert 1 not in scada_control._ws_connections
 
 
-# ─── P1-01, P2-01 y P3-02: telecontrol ───────────────────────────────────────
+# ─── P1-01, P2-01 and P3-02: remote control ──────────────────────────────────
 
 
-def _orden(red: int, usuario_id: int, estado: str = "simulacion_exitosa") -> int:
+def _order(network: int, user_id: int, status: str = "simulacion_exitosa") -> int:
     with SessionLocal() as s:
         cid = s.execute(
             text("""
             INSERT INTO scada_commands (valve_id, requested_status, status, user_id, network_id)
             VALUES ('S0-V1', 'closed', :e, :u, :r) RETURNING id
         """),
-            {"e": estado, "u": usuario_id, "r": red},
+            {"e": status, "u": user_id, "r": network},
         ).scalar_one()
         s.commit()
     return cid
 
 
-def _estado_orden(cid: int) -> str:
+def _order_status(cid: int) -> str:
     with SessionLocal() as s:
         return s.execute(text("SELECT status AS estado FROM scada_commands WHERE id = :i"), {"i": cid}).scalar_one()
 
 
-class TestTelecontrol:
-    def test_p101_cuenta_las_alertas_activas_sin_atender(self, db, red_vacia):
-        assert remote_control.real_time_data(db, red_vacia)["alertas_activas"] == 0
-        for activa, atendida in ((True, "NULL"), (True, "NOW()"), (False, "NULL")):
-            _ejecutar(
+class TestRemoteControl:
+    def test_p101_counts_the_active_unacknowledged_alerts(self, db, empty_network):
+        assert remote_control.real_time_data(db, empty_network)["alertas_activas"] == 0
+        for active, acknowledged in ((True, "NULL"), (True, "NOW()"), (False, "NULL")):
+            _execute(
                 f"""INSERT INTO alerts (network_id, type, severity, description, is_active, acknowledged_at, organization_id)
-                    VALUES (:r, 'presion_baja', 'alta', 'Alerta ficticia S0', :a, {atendida}, 1)""",  # noqa: S608
-                r=red_vacia,
-                a=activa,
+                    VALUES (:r, 'presion_baja', 'alta', 'Alerta ficticia S0', :a, {acknowledged}, 1)""",  # noqa: S608
+                r=empty_network,
+                a=active,
             )
         db.rollback()
-        datos = remote_control.real_time_data(db, red_vacia)
-        assert datos["tipo"] == "scada_update" and datos["alertas_activas"] == 1
+        data = remote_control.real_time_data(db, empty_network)
+        assert data["tipo"] == "scada_update" and data["alertas_activas"] == 1
 
-    def test_p105_el_error_no_expone_detalles_internos(self):
-        class Rota:
+    def test_p105_the_error_does_not_expose_internal_details(self):
+        class Broken:
             def execute(self, *_a, **_k):
                 raise RuntimeError("psycopg: host=interno password=x")
 
             def rollback(self):
                 pass
 
-        datos = remote_control.real_time_data(Rota(), 1)
-        assert datos["tipo"] == "scada_error" and "interno" not in json.dumps(datos)
+        data = remote_control.real_time_data(Broken(), 1)
+        assert data["tipo"] == "scada_error" and "interno" not in json.dumps(data)
 
-    def test_p201_dos_decisiones_a_la_vez_solo_vale_una(self, red_vacia, crear_usuario):
-        """La primera aprobación aún no confirma; el rechazo simultáneo espera y encuentra 'ejecutado'."""
-        solicita, decide = crear_usuario(), crear_usuario()
-        cid = _orden(red_vacia, solicita.id)
-        usuario = {"id": decide.id, "username": decide.username}
-        resultado: list[object] = []
+    def test_p201_two_decisions_at_once_only_one_counts(self, empty_network, create_user):
+        """The first approval has not committed yet; the simultaneous rejection waits and finds 'ejecutado'."""
+        requests_order, decide = create_user(), create_user()
+        cid = _order(empty_network, requests_order.id)
+        user = {"id": decide.id, "username": decide.username}
+        result: list[object] = []
 
-        def rechazar():
+        def reject():
             with rls.context(rls.SYSTEM), SessionLocal() as s:
                 try:
-                    resultado.append(remote_control.reject(s, cid, "motivo ficticio", usuario))
+                    result.append(remote_control.reject(s, cid, "motivo ficticio", user))
                 except DomainError as exc:
-                    resultado.append(exc)
+                    result.append(exc)
 
         with SessionLocal() as s:
-            confirmar, s.commit = s.commit, lambda: None
-            remote_control.approve(s, cid, usuario)
-            hilo = threading.Thread(target=rechazar)
-            hilo.start()
-            hilo.join(0.7)
-            assert hilo.is_alive(), "el segundo debe esperar el bloqueo de la fila"
-            confirmar()
-        hilo.join(10)
-        assert isinstance(resultado[0], DomainError) and resultado[0].status in (400, 409)
-        assert _estado_orden(cid) == "ejecutado"
+            confirm, s.commit = s.commit, lambda: None
+            remote_control.approve(s, cid, user)
+            thread = threading.Thread(target=reject)
+            thread.start()
+            thread.join(0.7)
+            assert thread.is_alive(), "el segundo debe esperar el bloqueo de la fila"
+            confirm()
+        thread.join(10)
+        assert isinstance(result[0], DomainError) and result[0].status in (400, 409)
+        assert _order_status(cid) == "ejecutado"
 
-    def test_p201_la_simulacion_no_revive_una_orden_ya_decidida(self, red_vacia, crear_usuario):
+    def test_p201_the_simulation_does_not_revive_a_decided_order(self, empty_network, create_user):
         from api.tasks.scada_tasks import simulate_before_operating
 
-        u = crear_usuario()
-        cid = _orden(red_vacia, u.id, "rechazado")
+        u = create_user()
+        cid = _order(empty_network, u.id, "rechazado")
         with SessionLocal() as s:
-            codigo = s.execute(text("SELECT code AS codigo FROM networks WHERE id = 1")).scalar_one()
-        simulate_before_operating(cid, "S0-V1", "closed", 1, codigo, u.id)
-        assert _estado_orden(cid) == "rechazado"
+            code = s.execute(text("SELECT code AS codigo FROM networks WHERE id = 1")).scalar_one()
+        simulate_before_operating(cid, "S0-V1", "closed", 1, code, u.id)
+        assert _order_status(cid) == "rechazado"
 
-    def test_p302_aprobar_no_dice_que_ejecuto(self, client, red_vacia, crear_usuario):
-        solicita, decide = crear_usuario(), crear_usuario()
-        cid = _orden(red_vacia, solicita.id)
-        r = client.post(f"/api/v1/scada/control/comandos/{cid}/aprobar", headers=_auth(token_para(decide.username)))
+    def test_p302_approving_does_not_say_it_executed(self, client, empty_network, create_user):
+        requests_order, decide = create_user(), create_user()
+        cid = _order(empty_network, requests_order.id)
+        r = client.post(f"/api/v1/scada/control/comandos/{cid}/aprobar", headers=_auth(token_for(decide.username)))
         assert r.status_code == 200, r.text
         assert r.json()["mensaje"] == "Orden aprobada y registrada" and r.json()["estado"] == "ejecutado"
 
 
-# ─── P1-02, P2-03 y P2-07: tareas de Celery ──────────────────────────────────
+# ─── P1-02, P2-03 and P2-07: Celery tasks ────────────────────────────────────
 
 
-class TestTareas:
+class TestTasks:
     @pytest.mark.parametrize(
-        ("ruta", "campo", "nombre"),
+        ("path", "field", "name"),
         [
             ("/api/v1/redes/1/simulate", "task_id", "tasks.simulation_tasks.simulate_network_interactive"),
             (
@@ -356,104 +356,102 @@ class TestTareas:
             ),
         ],
     )
-    def test_p102_la_tarea_queda_registrada_y_se_puede_consultar(
-        self, client, admin_token, monkeypatch, ruta, campo, nombre
-    ):
-        enviadas = []
-        monkeypatch.setattr(celery_app, "send_task", lambda n, **k: enviadas.append((n, k)))
-        r = client.post(ruta, headers=_auth(admin_token))
+    def test_p102_the_task_is_recorded_and_can_be_queried(self, client, admin_token, monkeypatch, path, field, name):
+        sent_items = []
+        monkeypatch.setattr(celery_app, "send_task", lambda n, **k: sent_items.append((n, k)))
+        r = client.post(path, headers=_auth(admin_token))
         assert r.status_code in (200, 202), r.text
-        tid = r.json()[campo]
+        tid = r.json()[field]
         try:
-            assert enviadas[0][0] == nombre and enviadas[0][1]["task_id"] == tid
-            assert "queue" not in enviadas[0][1], "la cola la decide task_routes"
+            assert sent_items[0][0] == name and sent_items[0][1]["task_id"] == tid
+            assert "queue" not in sent_items[0][1], "la cola la decide task_routes"
             with SessionLocal() as s:
-                fila = s.execute(
+                row = s.execute(
                     text("SELECT network_id AS red_id, task_name AS nombre_tarea FROM async_tasks WHERE id = :t"),
                     {"t": tid},
                 ).one()
-            assert tuple(fila) == (1, nombre)
+            assert tuple(row) == (1, name)
             tracked_task.mark_completed(tid, {"ok": True})
-            avance = client.get(f"/api/v1/tareas/{tid}", headers=_auth(admin_token)).json()
-            assert avance["state"] == "SUCCESS" and avance["result"] == {"ok": True}, avance
+            advance = client.get(f"/api/v1/tareas/{tid}", headers=_auth(admin_token)).json()
+            assert advance["state"] == "SUCCESS" and advance["result"] == {"ok": True}, advance
         finally:
-            _borrar_tarea(tid)
+            _delete_task(tid)
 
-    def test_p102_ninguna_ruta_encola_sin_registrar(self):
-        """Fuera de `core.tracked_task.encolar`, la API y sus servicios no envían tareas directamente."""
-        patron = re.compile(r"\.(send_task|apply_async|delay)\(")
-        hallazgos = [
-            f"{f.relative_to(RAIZ)}:{n}"
-            for carpeta in ("routers", "services")
-            for f in (RAIZ / "src/api" / carpeta).rglob("*.py")
-            for n, linea in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
-            if patron.search(linea)
+    def test_p102_no_route_enqueues_without_recording(self):
+        """Outside `core.tracked_task.enqueue`, the API and its services do not send tasks directly."""
+        pattern = re.compile(r"\.(send_task|apply_async|delay)\(")
+        findings = [
+            f"{f.relative_to(ROOT)}:{n}"
+            for folder in ("routers", "services")
+            for f in (ROOT / "src/api" / folder).rglob("*.py")
+            for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
+            if pattern.search(line)
         ]
-        assert not hallazgos, hallazgos
+        assert not findings, findings
 
-    def test_p203_un_solo_cliente_de_redis_por_proceso(self):
+    def test_p203_a_single_redis_client_per_process(self):
         assert tracked_task._redis() is tracked_task._redis()
 
-    def test_p207_el_error_se_guarda_una_vez_y_antes_de_salir(self, monkeypatch):
-        errores = []
-        monkeypatch.setattr(tracked_task, "mark_error", lambda tid, m: errores.append((tid, m)))
+    def test_p207_the_error_is_saved_once_and_before_exiting(self, monkeypatch):
+        errors = []
+        monkeypatch.setattr(tracked_task, "mark_error", lambda tid, m: errors.append((tid, m)))
         monkeypatch.setattr(tracked_task, "_count_execution", lambda *_a: 2 + tracked_task.max_redeliveries())
 
         @celery_app.task(bind=True, name="tests.s0.abandonada", base=tracked_task.TrackedTask)
-        def _abandonada(self):
+        def _abandoned(self):
             raise AssertionError("no debe correr")
 
-        # Sin el tracer de Celery (no hay on_failure): ya quedó registrado
-        _abandonada.push_request(id="s0-directa", retries=0)
+        # Without Celery's tracer (there is no on_failure): it is already recorded
+        _abandoned.push_request(id="s0-directa", retries=0)
         try:
             with pytest.raises(tracked_task.AbandonedTask):
-                _abandonada()
+                _abandoned()
         finally:
-            _abandonada.pop_request()
-        assert [t for t, _ in errores] == ["s0-directa"]
-        # Con el tracer, on_failure no lo repite
-        errores.clear()
-        assert _abandonada.apply(task_id="s0-tracer").failed()
-        assert [t for t, _ in errores] == ["s0-tracer"]
+            _abandoned.pop_request()
+        assert [t for t, _ in errors] == ["s0-directa"]
+        # With the tracer, on_failure does not repeat it
+        errors.clear()
+        assert _abandoned.apply(task_id="s0-tracer").failed()
+        assert [t for t, _ in errors] == ["s0-tracer"]
 
-    def test_simulacion_de_telecontrol_fallida_no_figura_como_completada(self):
+    def test_failed_remote_control_simulation_does_not_show_as_completed(self):
         assert tracked_task._failed_result({"estado": "simulacion_fallida", "error": "sin modelo"}) == "sin modelo"
         assert tracked_task._failed_result({"estado": "rechazado"}) is None
 
 
-# ─── P1-04: sin ceros inventados ─────────────────────────────────────────────
+# ─── P1-04: no invented zeros ────────────────────────────────────────────────
 
 
-class TestP104SinDatos:
-    def test_red_sin_balance_ni_simulacion_devuelve_nulos(self, db, red_vacia):
-        t = overview.dashboard(db, red_vacia)
+class TestP104NoData:
+    def test_network_without_balance_or_simulation_returns_nulls(self, db, empty_network):
+        t = overview.dashboard(db, empty_network)
         assert t["sin_datos"] is True
-        for campo in ("ianc_pct", "ianc_delta", "demanda_actual_lps", "demanda_tendencia"):
-            assert t[campo] is None, campo
+        for field in ("ianc_pct", "ianc_delta", "demanda_actual_lps", "demanda_tendencia"):
+            assert t[field] is None, field
         assert t["modelo_epanet"]["presion_media_mca"] is None
         assert t["modelo_epanet"]["rango_presion"] == {"min": None, "max": None}
-        numeros = {k: v for k, v in t["balance"].items() if k not in ("historial_7d", "recomendaciones")}
-        assert set(numeros.values()) == {None}
+        numbers = {k: v for k, v in t["balance"].items() if k not in ("historial_7d", "recomendaciones")}
+        assert set(numbers.values()) == {None}
         assert t["balance"]["recomendaciones"][0].startswith("Sin datos suficientes")
 
-    def test_un_cero_medido_sigue_siendo_cero_y_lo_vacio_es_nulo(self, db, red_vacia):
-        _ejecutar(
+    def test_a_measured_zero_is_still_zero_and_the_empty_is_null(self, db, empty_network):
+        _execute(
             """INSERT INTO water_balance (network_id, timestamp, nrw_pct, real_losses_pct) VALUES
                (:r, NOW() - INTERVAL '1 day', 12.5, NULL), (:r, NOW(), 0, NULL)""",
-            r=red_vacia,
+            r=empty_network,
         )
-        t = overview.dashboard(db, red_vacia)
+        t = overview.dashboard(db, empty_network)
         assert t["ianc_pct"] == 0.0 and t["ianc_delta"] == -12.5
         assert t["balance"]["perdidas_reales_pct"] is None
 
-    def test_balance_sin_ianc_no_dice_que_todo_esta_bien(self, db, red_vacia):
-        _ejecutar("INSERT INTO water_balance (network_id, timestamp, nrw_pct) VALUES (:r, NOW(), NULL)", r=red_vacia)
-        t = overview.dashboard(db, red_vacia)
+    def test_balance_without_nrw_does_not_say_all_is_well(self, db, empty_network):
+        _execute("INSERT INTO water_balance (network_id, timestamp, nrw_pct) VALUES (:r, NOW(), NULL)", r=empty_network)
+        t = overview.dashboard(db, empty_network)
         assert t["ianc_pct"] is None and "estándares" not in " ".join(t["balance"]["recomendaciones"])
-        linea = overview.timeline(db, red_vacia, 5)
-        assert linea["eventos"][0]["metadata"] == "IANC: Sin datos"
+        line = overview.timeline(db, empty_network, 5)
+        assert line["eventos"][0]["metadata"] == "IANC: Sin datos"
 
-    def test_importador_conserva_la_calidad_del_archivo(self):
+    def test_importer_keeps_the_quality_from_the_file(self):
         import wntr
 
         from epanet import importer
@@ -462,65 +460,65 @@ class TestP104SinDatos:
         wn.add_junction("SIN", coordinates=(0, 0))
         wn.add_junction("CON", coordinates=(0, 0))
         wn.get_node("CON").initial_quality = 0.8
-        leer = {n: importer._node(wn, n, None, False) for n in ("SIN", "CON")}
-        assert leer["SIN"].initial_quality == 0.0 and leer["CON"].initial_quality == 0.8
+        read = {n: importer._node(wn, n, None, False) for n in ("SIN", "CON")}
+        assert read["SIN"].initial_quality == 0.0 and read["CON"].initial_quality == 0.8
 
 
 # ─── P1-05: errores internos ─────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
-    ("funcion", "ruta"),
+    ("function", "path"),
     [("list_latest", "/api/v1/redes/1/simulations"), ("get_results", "/api/v1/simulations/1/resultados")],
 )
-def test_p105_un_fallo_inesperado_no_expone_la_excepcion(admin_token, monkeypatch, funcion, ruta):
+def test_p105_an_unexpected_failure_does_not_expose_the_exception(admin_token, monkeypatch, function, path):
     from fastapi.testclient import TestClient
 
     from api.main import app
 
-    def falla(*_a, **_k):
+    def fails(*_a, **_k):
         raise RuntimeError("relation secreta_interna does not exist")
 
-    monkeypatch.setattr(simulations, funcion, falla)
-    r = TestClient(app, raise_server_exceptions=False).get(ruta, headers=_auth(admin_token))
+    monkeypatch.setattr(simulations, function, fails)
+    r = TestClient(app, raise_server_exceptions=False).get(path, headers=_auth(admin_token))
     assert r.status_code == 500 and r.headers["content-type"].startswith("application/problem+json")
     assert "secreta_interna" not in r.text
 
 
-# ─── P1-06, P2-04 y P3-01: observabilidad y despliegue ───────────────────────
+# ─── P1-06, P2-04 and P3-01: observability and deployment ────────────────────
 
 
-def test_p106_las_consultas_de_grafana_son_sql_valido(db):
+def test_p106_the_grafana_queries_are_valid_sql(db):
     """
-    Cada consulta de los tableros generales se analiza contra el esquema real (EXPLAIN).
+    Each query of the general dashboards is analysed against the real schema (EXPLAIN).
 
-    Los de `bi/` leen vistas materializadas que ninguna migración crea todavía: las crea la
-    fase E0c del plan maestro, que debe quitar este filtro.
+    Those of `bi/` read materialized views that no migration creates yet: phase E0c of the master plan creates them
+    and must remove this filter.
     """
-    revisadas = 0
-    for archivo in sorted((RAIZ / "grafana/provisioning/dashboards/general").glob("*.json")):
-        for sql in _sqls(json.loads(archivo.read_text(encoding="utf-8"))):
-            consulta = _sin_macros(sql)
+    reviewed = 0
+    for file in sorted((ROOT / "grafana/provisioning/dashboards/general").glob("*.json")):
+        for sql in _sqls(json.loads(file.read_text(encoding="utf-8"))):
+            query = _without_macros(sql)
             try:
                 with db.begin_nested():
-                    db.execute(text("EXPLAIN " + consulta.replace(":", "\\:")))
+                    db.execute(text("EXPLAIN " + query.replace(":", "\\:")))
             except DBAPIError as exc:
-                pytest.fail(f"{archivo.name}: {consulta}\n{exc}")
-            revisadas += 1
-    assert revisadas >= 5
+                pytest.fail(f"{file.name}: {query}\n{exc}")
+            reviewed += 1
+    assert reviewed >= 5
 
 
-def _sqls(nodo):
-    if isinstance(nodo, dict):
-        if isinstance(nodo.get("rawSql"), str) and nodo["rawSql"].strip():
-            yield nodo["rawSql"]
-        nodo = list(nodo.values())
-    if isinstance(nodo, list):
-        for hijo in nodo:
-            yield from _sqls(hijo)
+def _sqls(node):
+    if isinstance(node, dict):
+        if isinstance(node.get("rawSql"), str) and node["rawSql"].strip():
+            yield node["rawSql"]
+        node = list(node.values())
+    if isinstance(node, list):
+        for child in node:
+            yield from _sqls(child)
 
 
-def _sin_macros(sql: str) -> str:
+def _without_macros(sql: str) -> str:
     sql = re.sub(r"\$__timeFilter\(([^)]*)\)", r"\1 > NOW() - INTERVAL '1 day'", sql)
     sql = re.sub(r"\$__timeGroup(?:Alias)?\(([^,]*),[^)]*\)", r"date_trunc('hour', \1)", sql)
     sql = re.sub(r"\$__time(?:From|To)\(\)", "NOW()", sql)
@@ -528,20 +526,20 @@ def _sin_macros(sql: str) -> str:
     return re.sub(r"'?\$\{?\w+(?::\w+)?\}?'?", "1", sql).rstrip().rstrip(";")
 
 
-def test_p204_solo_precalientan_wntr_los_workers_que_simulan():
-    servicios = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8"))["services"]
-    for nombre in ("worker-general", "worker-ml"):
-        assert servicios[nombre]["environment"].get("CELERY_PRECALENTAR") == "0", nombre
+def test_p204_only_the_simulating_workers_warm_up_wntr():
+    services = yaml.safe_load((ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8"))["services"]
+    for name in ("worker-general", "worker-ml"):
+        assert services[name]["environment"].get("CELERY_PRECALENTAR") == "0", name
 
 
-def test_p301_el_limitador_olvida_las_ip_inactivas(monkeypatch):
+def test_p301_the_limiter_forgets_inactive_ips(monkeypatch):
     from api.core import rate_limit
 
-    ahora = [1000.0]
-    monkeypatch.setattr(rate_limit.time, "time", lambda: ahora[0])
-    limitador = RateLimiter()
+    now = [1000.0]
+    monkeypatch.setattr(rate_limit.time, "time", lambda: now[0])
+    limiter = RateLimiter()
     for i in range(500):
-        limitador.requests[f"10.0.{i // 250}.{i % 250}"].append(ahora[0])
-    ahora[0] += limitador.window + 1
-    limitador._purge(ahora[0])
-    assert not limitador.requests
+        limiter.requests[f"10.0.{i // 250}.{i % 250}"].append(now[0])
+    now[0] += limiter.window + 1
+    limiter._purge(now[0])
+    assert not limiter.requests

@@ -1,19 +1,18 @@
 """
-F6, paso 0: correcciones de la verificación de F4 en el PC del usuario.
+F6, step 0: fixes of the F4 check on the user's PC.
 
-1. ALTA — clasificación del cierre. Al cerrar `P_MATRIZ_02` en Cereté, 17
-   nodos bajaban hasta −18 mca y el resultado decía "0 sin servicio, 0 bajo el
-   mínimo" porque ya estaban bajo 15 mca antes del cierre. Ahora:
-   - presión ≤ 0 con el cierre (o sin fuente) → `sin_servicio`, sea cual sea
-     la presión base;
-   - ya bajo la mínima y empeora más que `CAIDA_CRITICA_OPERACION` →
-     `empeora_bajo_minimo` (afectado, ▲ en el mapa y en el panel).
-2. MEDIA — los scripts de restauración dicen qué proyecto de compose tocan y
-   la guía documenta `COMPOSE_PROJECT_NAME`.
-3. BAJA — `fuentes_en_segmento` ya no nombra un tanque que no es del tramo
-   (`TORRE_DIST`), y `/watermain` exige y muestra la red.
+1. HIGH — classification of the shutdown. When `P_MATRIZ_02` was closed in Cereté, 17 nodes
+   dropped to −18 mwc and the result said "0 sin servicio, 0 bajo el mínimo" because they were
+   already below 15 mwc before the shutdown. Now:
+   - pressure ≤ 0 with the shutdown (or no source) → `sin_servicio`, whatever the base pressure;
+   - already below the minimum and worse by more than `CAIDA_CRITICA_OPERACION` →
+     `empeora_bajo_minimo` (affected, ▲ on the map and in the panel).
+2. MEDIUM — the restore scripts say which compose project they touch and the guide documents
+   `COMPOSE_PROJECT_NAME`.
+3. LOW — `fuentes_en_segmento` no longer names a tank that is not of the stretch
+   (`TORRE_DIST`), and `/watermain` requires and shows the network.
 
-Se trabaja sobre COPIAS del modelo en tmp; `red_activa.inp` no se escribe.
+It works on COPIES of the model in tmp; `red_activa.inp` is not written.
 """
 
 import shutil
@@ -25,51 +24,51 @@ from sqlalchemy import text
 
 from api.core.database import SessionLocal
 from api.core.security import hash_password
-from tests.auth_util import token_para
+from tests.auth_util import token_for
 
-RAIZ = Path(__file__).resolve().parents[1]
-INP_CERETE = RAIZ / "epanet" / "modelos" / "cerete" / "red_activa.inp"
-TUBO = "P_MATRIZ_02"
-FRONT = RAIZ / "frontend" / "aquality-web" / "src"
-
-
-def _copia(tmp_path):
-    destino = tmp_path / "cerete.inp"
-    shutil.copy2(INP_CERETE, destino)
-    return str(destino)
+ROOT = Path(__file__).resolve().parents[1]
+INP_CERETE = ROOT / "epanet" / "modelos" / "cerete" / "red_activa.inp"
+PIPE = "P_MATRIZ_02"
+FRONT = ROOT / "frontend" / "aquality-web" / "src"
 
 
-def _reglas(db):
+def _copy(tmp_path):
+    destination = tmp_path / "cerete.inp"
+    shutil.copy2(INP_CERETE, destination)
+    return str(destination)
+
+
+def _rules(db):
     from api.services.regulatory import RegulatoryService
 
     s = RegulatoryService(db)
     return s.min_pressure(85000)["valor"], s.critical_drop()["valor"]
 
 
-class TestClasificacionPura:
-    def test_presion_nula_es_sin_servicio_aunque_ya_estuviera_bajo_la_minima(self):
+class TestPureClassification:
+    def test_zero_pressure_is_unserved_even_if_it_was_already_below_the_minimum(self):
         from api.services.shutdown import classify_node
 
         assert classify_node(10.6, -4.7, -18.3, 15.0, 5.0) == ("sin_servicio", "presion_nula")
         assert classify_node(30.0, 0.0, -30.0, 15.0, 5.0) == ("sin_servicio", "presion_nula")
-        # Sin regla de presión mínima, la presión ≤ 0 sigue siendo sin servicio
+        # Without a minimum pressure rule, pressure ≤ 0 is still no service
         assert classify_node(10.6, -4.7, -18.3, None, None) == ("sin_servicio", "presion_nula")
 
-    def test_ya_sin_presion_y_sin_cambio_no_se_atribuye_al_cierre(self):
+    def test_already_without_pressure_and_unchanged_is_not_attributed_to_the_shutdown(self):
         from api.services.shutdown import classify_node
 
         assert classify_node(-1.0, -1.0, 0.0, 15.0, 5.0)[0] == "ya_bajo_minimo"
 
-    def test_empeora_bajo_minimo_segun_el_umbral_de_auditoria_reglas(self):
+    def test_worsens_below_minimum_by_the_audit_rules_threshold(self):
         from api.services.shutdown import classify_node
 
         assert classify_node(12.1, 6.0, -5.8, 15.0, 5.0)[0] == "empeora_bajo_minimo"
         assert classify_node(11.1, 7.8, -3.8, 15.0, 5.0)[0] == "ya_bajo_minimo"
-        # Sin valor de la regla: cualquier caída por encima de la tolerancia
+        # Without a rule value: any drop above the tolerance
         assert classify_node(11.1, 7.8, -3.8, 15.0, None)[0] == "empeora_bajo_minimo"
         assert classify_node(11.1, 11.05, -0.05, 15.0, None)[0] == "ya_bajo_minimo"
 
-    def test_los_demas_estados_no_cambian(self):
+    def test_the_other_statuses_do_not_change(self):
         from api.services.shutdown import classify_node
 
         assert classify_node(20.0, 12.0, -8.0, 15.0, 5.0)[0] == "bajo_minimo"
@@ -78,46 +77,46 @@ class TestClasificacionPura:
 
 
 class TestCereteMatriz02:
-    """El caso de la verificación: P_MATRIZ_02 en Cereté (copia del modelo)."""
+    """The case of the check: P_MATRIZ_02 in Cereté (copy of the model)."""
 
-    def test_reproduce_el_caso_y_ya_no_dice_cero_afectados(self, tmp_path, db):
+    def test_reproduces_the_case_and_no_longer_says_zero_affected(self, tmp_path, db):
         from api.services.shutdown import analyze_shutdown
 
-        minimo, caida = _reglas(db)
-        assert minimo == 15.0 and caida is not None
-        r = analyze_shutdown(_copia(tmp_path), TUBO, minimo, str(tmp_path), caida)
-        por = r["resumen"]["por_estado"]
-        nodos = {n["id"]: n for n in r["nodos"]}
+        minimum, drop = _rules(db)
+        assert minimum == 15.0 and drop is not None
+        r = analyze_shutdown(_copy(tmp_path), PIPE, minimum, str(tmp_path), drop)
+        by = r["resumen"]["por_estado"]
+        nodes = {n["id"]: n for n in r["nodos"]}
 
-        # Antes: 0 sin servicio, 0 bajo el mínimo, 17 "ya bajo el mínimo"
-        assert por["sin_servicio"] > 0
-        assert r["resumen"]["afectados"] == por["sin_servicio"] + por["bajo_minimo"] + por["empeora_bajo_minimo"]
+        # Before: 0 without service, 0 below the minimum, 17 "already below the minimum"
+        assert by["sin_servicio"] > 0
+        assert r["resumen"]["afectados"] == by["sin_servicio"] + by["bajo_minimo"] + by["empeora_bajo_minimo"]
         assert r["resumen"]["afectados"] >= 16
 
-        # Todo nodo con presión ≤ 0 con el cierre es sin servicio (motivo presion_nula)
+        # Every node with pressure ≤ 0 with the shutdown is without service (reason presion_nula)
         for n in r["nodos"]:
             if n["estado"] != "fuente" and n["presion_cierre_min_mca"] is not None and n["presion_cierre_min_mca"] <= 0:
                 assert n["estado"] == "sin_servicio" and n["motivo_estado"] == "presion_nula", n
-        assert nodos["BQ_SAN_JOSE_1"]["estado"] == "sin_servicio"
-        assert nodos["BQ_SAN_JOSE_1"]["delta_peor_mca"] == pytest.approx(-18.34, abs=0.05)
-        assert r["resumen"]["sin_servicio_por_presion_nula"] == por["sin_servicio"]
+        assert nodes["BQ_SAN_JOSE_1"]["estado"] == "sin_servicio"
+        assert nodes["BQ_SAN_JOSE_1"]["delta_peor_mca"] == pytest.approx(-18.34, abs=0.05)
+        assert r["resumen"]["sin_servicio_por_presion_nula"] == by["sin_servicio"]
 
-        # Ya bajo la mínima y empeora más que CAIDA_CRITICA_OPERACION → afectado
+        # Already below the minimum and worse by more than CAIDA_CRITICA_OPERACION → affected
         for n in r["nodos"]:
             if n["estado"] == "empeora_bajo_minimo":
-                assert n["presion_base_min_mca"] < minimo and -n["delta_peor_mca"] > caida
+                assert n["presion_base_min_mca"] < minimum and -n["delta_peor_mca"] > drop
             if n["estado"] == "ya_bajo_minimo":
-                assert n["presion_base_min_mca"] < minimo and -(n["delta_peor_mca"] or 0) <= caida
-        assert nodos["PTAP_DESCARGA"]["estado"] == "empeora_bajo_minimo"
-        assert nodos["BQ_BELLA_VISTA"]["estado"] == "ya_bajo_minimo"  # baja 3,8 mca < 5
-        assert r["caida_umbral_mca"] == caida
-        # La demanda sin servicio incluye los nodos con presión nula
+                assert n["presion_base_min_mca"] < minimum and -(n["delta_peor_mca"] or 0) <= drop
+        assert nodes["PTAP_DESCARGA"]["estado"] == "empeora_bajo_minimo"
+        assert nodes["BQ_BELLA_VISTA"]["estado"] == "ya_bajo_minimo"  # baja 3,8 mca < 5
+        assert r["caida_umbral_mca"] == drop
+        # The demand without service includes the nodes with zero pressure
         assert r["resumen"]["demanda_sin_servicio_ls"] > 0
 
-    def test_torre_dist_no_es_fuente_del_tramo(self, tmp_path):
+    def test_torre_dist_is_not_the_supply_of_the_stretch(self, tmp_path):
         from api.services.shutdown import analyze_shutdown
 
-        r = analyze_shutdown(_copia(tmp_path), TUBO, 15.0, str(tmp_path), 5.0)
+        r = analyze_shutdown(_copy(tmp_path), PIPE, 15.0, str(tmp_path), 5.0)
         a = r["aislamiento"]
         assert a["modo"] == "solo_tuberia"
         assert a["segmento"]["nodos"] == ["BQ_SAN_JOSE_1", "PTAP_DESCARGA"]
@@ -126,37 +125,37 @@ class TestCereteMatriz02:
         assert "TORRE_DIST" not in a["mensaje"]
 
 
-# ── Por la API, con el worker real ───────────────────────────────────────────
+# ── Through the API, with the real worker ────────────────────────────────────
 
 
 @pytest.fixture(scope="module")
-def ingeniero_token(client):
-    usuario = "test_ingeniero_f06_paso0"
+def engineer_token(client):
+    user = "test_ingeniero_f06_paso0"
     with SessionLocal() as s:
-        rol = s.execute(text("SELECT id FROM roles WHERE name = 'ingeniero'")).scalar()
+        role = s.execute(text("SELECT id FROM roles WHERE name = 'ingeniero'")).scalar()
         s.execute(
             text("""
             INSERT INTO users (username, email, hashed_password, role_id, is_active)
             VALUES (:u, :u || '@test.local', :h, :r, TRUE)
             ON CONFLICT (username) DO UPDATE SET role_id = EXCLUDED.role_id, is_active = TRUE
         """),
-            {"u": usuario, "h": hash_password("ClaveIngenieroF06!"), "r": rol},
+            {"u": user, "h": hash_password("ClaveIngenieroF06!"), "r": role},
         )
         s.commit()
-    return token_para(usuario)
+    return token_for(user)
 
 
-def test_api_cierre_de_cerete_marca_los_afectados(client, ingeniero_token):
+def test_api_cerete_shutdown_marks_the_affected(client, engineer_token):
     with SessionLocal() as s:
-        red_id = s.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar()
-    if red_id is None:
+        network_id = s.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar()
+    if network_id is None:
         pytest.skip("la base de pruebas no tiene la red cerete")
-    h = {"Authorization": f"Bearer {ingeniero_token}"}
-    r = client.post("/api/v1/escenarios/cierre", json={"red_id": red_id, "tuberia_id": TUBO}, headers=h)
+    h = {"Authorization": f"Bearer {engineer_token}"}
+    r = client.post("/api/v1/escenarios/cierre", json={"red_id": network_id, "tuberia_id": PIPE}, headers=h)
     assert r.status_code == 202, r.text
     tid = r.json()["task_id"]
-    fin = time.monotonic() + 120
-    while time.monotonic() < fin:
+    end = time.monotonic() + 120
+    while time.monotonic() < end:
         d = client.get(f"/api/v1/tareas/{tid}", headers=h).json()
         if d.get("estado_db") in ("COMPLETED", "FAILED"):
             break
@@ -169,37 +168,37 @@ def test_api_cierre_de_cerete_marca_los_afectados(client, ingeniero_token):
     assert res["aislamiento"]["fuentes_en_segmento"] == []
 
 
-# ── Restauración: proyecto de compose explícito ──────────────────────────────
+# ── Restore: explicit compose project ────────────────────────────────────────
 
 
-class TestRestauracionProyecto:
-    def test_restore_describe_el_proyecto_antes_de_confirmar(self):
-        s = (RAIZ / "scripts" / "restore.sh").read_text(encoding="utf-8")
+class TestProjectRestore:
+    def test_restore_describes_the_project_before_confirming(self):
+        s = (ROOT / "scripts" / "restore.sh").read_text(encoding="utf-8")
         i_desc, i_conf = s.index("describir_proyecto"), s.index("Escriba RESTAURAR")
         assert i_desc < i_conf
-        lib = (RAIZ / "scripts" / "lib_respaldo.sh").read_text(encoding="utf-8")
+        lib = (ROOT / "scripts" / "lib_respaldo.sh").read_text(encoding="utf-8")
         assert "describir_proyecto()" in lib and "COMPOSE_PROJECT_NAME=<nombre>" in lib
 
-    def test_respaldo_tambien_dice_el_proyecto(self):
-        s = (RAIZ / "scripts" / "respaldo.sh").read_text(encoding="utf-8")
+    def test_backup_also_says_the_project(self):
+        s = (ROOT / "scripts" / "respaldo.sh").read_text(encoding="utf-8")
         assert "describir_proyecto" in s
 
-    def test_guia_documenta_compose_project_name_en_5_1(self):
-        g = (RAIZ / "docs" / "operacion" / "GUIA_BACKUP_RESTORE.md").read_text(encoding="utf-8")
+    def test_guide_documents_compose_project_name_in_5_1(self):
+        g = (ROOT / "docs" / "operacion" / "GUIA_BACKUP_RESTORE.md").read_text(encoding="utf-8")
         sec = g[g.index("### 5.1") : g.index("### 5.2")]
         assert "COMPOSE_PROJECT_NAME" in sec
         assert "docker compose ls" in sec
 
 
-# ── /watermain exige y muestra la red ────────────────────────────────────────
+# ── /watermain requires and shows the network ────────────────────────────────
 
 
-class TestWatermainRed:
-    def test_barra_no_ofrece_todas_las_redes_en_watermain(self):
+class TestWatermainNetwork:
+    def test_bar_does_not_offer_all_networks_in_watermain(self):
         tb = (FRONT / "components" / "layout" / "TopBar.tsx").read_text(encoding="utf-8")
         assert 'RUTAS_CON_RED = ["/watermain"' in tb
 
-    def test_panel_muestra_la_red_y_el_hook_no_supone_un_id(self):
+    def test_panel_shows_the_network_and_the_hook_does_not_assume_an_id(self):
         hook = (FRONT / "hooks" / "useShutdownAnalysis.ts").read_text(encoding="utf-8")
         assert "useRedActivaId" not in hook
         assert "redId: number | null" in hook

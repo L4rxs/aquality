@@ -1,17 +1,15 @@
 """
-F26 — paso 0: mejoras de la auditoría detectadas con la red de demostración
-(proyecto "Altos de las Acacias" sobre cerete_demo_v10, en el PC del usuario).
+F26 — step 0: improvements of the audit found with the demo network ("Altos de las Acacias" project on
+cerete_demo_v10, on the user's PC).
 
-- HIDRANTE_DIST_MAX: regla nueva del motor normativo, pendiente de confirmación
-  del ingeniero, con hallazgo por hidrante faltante.
-- INCENDIO_CAUDAL: la discrepancia 10 L/s (investigación) frente a 5 L/s
-  (migración 022) se anota en la regla (``aviso_revision``) sin cambiar el valor,
-  y el panel la muestra; guardar la regla la borra.
-- Radio de empalme por defecto de 2 m, con la distancia de cada candidato.
-- MALLA_DE_PASO: advertencia si el agua pública atraviesa el proyecto entre dos
-  empalmes.
-- ID_LARGO_EPANET: identificadores de más de 31 caracteres listados en el informe
-  previo (WNTR los rechaza sin decir cuáles).
+- HIDRANTE_DIST_MAX: new rule of the regulatory engine, pending the engineer's confirmation, with a finding per
+  missing hydrant.
+- INCENDIO_CAUDAL: the discrepancy 10 L/s (research) against 5 L/s (migration 022) is noted in the rule
+  (``review_notice``) without changing the value, and the panel shows it; saving the rule deletes it.
+- Default tie-in radius of 2 m, with the distance of each candidate.
+- TRANSIT_GRID: warning if public water goes through the project between two tie-ins.
+- ID_LARGO_EPANET: identifiers of more than 31 characters listed in the preliminary report (WNTR rejects them
+  without saying which ones).
 """
 
 import sys
@@ -22,14 +20,13 @@ from sqlalchemy import text
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from test_auditoria import _auditar, _auth, _crear, auditoria_aislada  # noqa: E402, F401
-
 from api.services.audit import ingestion, rules_engine  # noqa: E402
 from api.services.ingestion.reader import ReadError, read_inp  # noqa: E402
+from tests.test_audit import _audit, _auth, _create, isolated_audit  # noqa: E402, F401
 
-RAIZ = Path(__file__).resolve().parent.parent
-EJEMPLO = RAIZ / "epanet" / "ejemplos" / "proyecto_nuevo_epsg9377.inp"
-REGLA_HIDRANTES = {
+ROOT = Path(__file__).resolve().parent.parent
+EXAMPLE = ROOT / "epanet" / "ejemplos" / "proyecto_nuevo_epsg9377.inp"
+HYDRANTS_RULE = {
     "HIDRANTE_DIST_MAX": {
         "codigo": "HIDRANTE_DIST_MAX",
         "articulo": None,
@@ -40,18 +37,18 @@ REGLA_HIDRANTES = {
 }
 
 
-def _wn_ejemplo():
+def _example_wn():
     import wntr
 
-    return wntr.network.WaterNetworkModel(str(EJEMPLO))
+    return wntr.network.WaterNetworkModel(str(EXAMPLE))
 
 
-# ───────────────────────────── migración 0004 ─────────────────────────────
+# ───────────────────────────── migration 0004 ─────────────────────────────
 
 
-class TestMigracion:
-    def test_regla_de_hidrantes_confirmada_en_f27(self, db):
-        """Entró pendiente en F26; F27 la confirma: 300 m en zona residencial (art. 71)."""
+class TestMigration:
+    def test_hydrants_rule_confirmed_in_f27(self, db):
+        """It came in pending in F26; F27 confirms it: 300 m in a residential area (art. 71)."""
         r = (
             db.execute(
                 text(
@@ -66,29 +63,29 @@ class TestMigracion:
         assert r["unidad"] == "m" and r["escenario"] == "diseno" and r["activo"]
         assert r["estado_confirmacion"] == "confirmado" and r["zona"] == "residencial" and r["articulo"] == "Art. 71"
 
-    def test_caudal_de_incendio_por_poblacion_en_f27(self, db):
-        """F26 anotó la discrepancia 5 / 10 L/s; F27 la resuelve con una regla por población (art. 70)."""
-        filas = db.execute(
+    def test_fire_flow_by_population_in_f27(self, db):
+        """F26 noted the 5 / 10 L/s discrepancy; F27 solves it with a rule per population (art. 70)."""
+        rows = db.execute(
             text("""
             SELECT code AS codigo, min_value AS valor_min, min_population AS poblacion_min, max_population AS poblacion_max, review_notice AS aviso_revision FROM audit_rules
              WHERE parameter = 'caudal_incendio' ORDER BY min_value
         """)
         ).fetchall()
-        assert [(f[0], float(f[1]), f[2], f[3]) for f in filas] == [
+        assert [(f[0], float(f[1]), f[2], f[3]) for f in rows] == [
             ("INCENDIO_CAUDAL", 5.0, None, 12500),
             ("INCENDIO_CAUDAL_MAS_12500", 10.0, 12501, None),
         ]
-        assert all(f[4] is None for f in filas), "El aviso de F26 queda resuelto"
+        assert all(f[4] is None for f in rows), "El aviso de F26 queda resuelto"
 
 
-class TestAvisoEnElPanel:
-    def test_reglas_devuelven_el_aviso_y_guardar_lo_borra(self, client, admin_token, db):
-        aviso = db.execute(
+class TestNoticeInThePanel:
+    def test_rules_return_the_notice_and_saving_clears_it(self, client, admin_token, db):
+        notice = db.execute(
             text("SELECT review_notice AS aviso_revision FROM audit_rules WHERE code='INCENDIO_CAUDAL'")
         ).scalar()
-        reglas = client.get("/api/v1/auditoria/reglas", headers=_auth(admin_token)).json()["reglas"]
-        incendio = next(r for r in reglas if r["codigo"] == "INCENDIO_CAUDAL")
-        assert incendio["aviso_revision"] == aviso
+        rules = client.get("/api/v1/auditoria/reglas", headers=_auth(admin_token)).json()["reglas"]
+        fire = next(r for r in rules if r["codigo"] == "INCENDIO_CAUDAL")
+        assert fire["aviso_revision"] == notice
         try:
             r = client.put(
                 "/api/v1/auditoria/reglas/INCENDIO_CAUDAL",
@@ -102,7 +99,7 @@ class TestAvisoEnElPanel:
             db.rollback()
             db.execute(
                 text("UPDATE audit_rules SET review_notice = :a, updated_by = NULL WHERE code='INCENDIO_CAUDAL'"),
-                {"a": aviso},
+                {"a": notice},
             )
             db.commit()
 
@@ -110,79 +107,80 @@ class TestAvisoEnElPanel:
 # ───────────────────────────── hidrantes ──────────────────────────────────
 
 
-class TestHidrantes:
-    def test_ejemplo_con_hidrantes_cumple(self):
-        ctx = rules_engine.Ctx(REGLA_HIDRANTES, {})
-        res = rules_engine.hydrants_rule(ctx, _wn_ejemplo())
-        # F27b (D-F11-7): el art. 71 mide la separación entre hidrantes consecutivos por la red
+class TestHydrants:
+    def test_example_with_hydrants_complies(self):
+        ctx = rules_engine.Ctx(HYDRANTS_RULE, {})
+        res = rules_engine.hydrants_rule(ctx, _example_wn())
+        # F27b (D-F11-7): art. 71 measures the spacing between consecutive hydrants along the network
         assert res["evaluada"] and res["hidrantes"] == 5 and res["tramos_excedidos"] == 0 and res["faltantes"] == 0
         assert res["separacion_max_m"] < 300
         assert ctx.findings == [] and "HIDRANTE_DIST_MAX" in ctx.evaluated
 
-    def test_zona_sin_cubrir_un_hallazgo_en_el_nudo_mas_lejano(self):
-        wn = _wn_ejemplo()
+    def test_uncovered_zone_one_finding_at_the_farthest_junction(self):
+        wn = _example_wn()
         for j in ("J3", "J4"):
             wn.get_node(j).tag = None
-        cobertura = {
+        coverage = {
             "codigo": "HIDRANTE_COBERTURA",
             "valor_max": 150.0,
             "tipo_fuente": "criterio_tecnico",
             "estado_confirmacion": "confirmado",
             "activo": True,
         }
-        ctx = rules_engine.Ctx({**REGLA_HIDRANTES, "HIDRANTE_COBERTURA": cobertura}, {})
+        ctx = rules_engine.Ctx({**HYDRANTS_RULE, "HIDRANTE_COBERTURA": coverage}, {})
         assert rules_engine.hydrants_rule(ctx, wn)["cobertura"]["zonas_lejanas"] == 1
         (h,) = ctx.findings
-        # F27b: la cobertura es un criterio técnico. J4 está a 274,5 + 202,2 m de J2 por la red:
-        # el más lejano de la zona {J3, J4}
+        # F27b: coverage is a technical criterion. J4 is 274.5 + 202.2 m away from J2 along the network: the farthest
+        # one of the area {J3, J4}
         assert h["regla_codigo"] == "HIDRANTE_COBERTURA" and h["elemento_id"] == "J4"
         assert h["severidad"] == "advertencia" and h["limite"] == 150
         assert h["valor"] == pytest.approx(476.7, abs=1) and "Cobertura de hidrantes" in h["mensaje"]
 
-    def test_sin_hidrantes_un_solo_hallazgo_del_proyecto(self):
-        wn = _wn_ejemplo()
+    def test_without_hydrants_a_single_project_finding(self):
+        wn = _example_wn()
         for j in wn.junction_name_list:
             wn.get_node(j).tag = None
-        ctx = rules_engine.Ctx(REGLA_HIDRANTES, {})
+        ctx = rules_engine.Ctx(HYDRANTS_RULE, {})
         rules_engine.hydrants_rule(ctx, wn)
         (h,) = ctx.findings
         assert h["elemento_tipo"] == "proyecto" and "no declara hidrantes" in h["mensaje"]
 
-    def test_confirmada_incumple(self):
-        wn = _wn_ejemplo()
+    def test_confirmed_is_non_compliant(self):
+        wn = _example_wn()
         for j in wn.junction_name_list:
             wn.get_node(j).tag = None
-        reglas = {"HIDRANTE_DIST_MAX": {**REGLA_HIDRANTES["HIDRANTE_DIST_MAX"], "estado_confirmacion": "confirmado"}}
-        # F27: rechaza en zona residencial declarada; sin tipo de zona es una observación
-        ctx = rules_engine.Ctx(reglas, {}, {"tipo_zona": "residencial_unifamiliar"})
+        rules = {"HIDRANTE_DIST_MAX": {**HYDRANTS_RULE["HIDRANTE_DIST_MAX"], "estado_confirmacion": "confirmado"}}
+        # F27: it rejects in a declared residential area; without an area type it is an observation
+        ctx = rules_engine.Ctx(rules, {}, {"tipo_zona": "residencial_unifamiliar"})
         rules_engine.hydrants_rule(ctx, wn)
         assert ctx.findings[0]["severidad"] == "incumple"
-        ctx = rules_engine.Ctx(reglas, {})
+        ctx = rules_engine.Ctx(rules, {})
         rules_engine.hydrants_rule(ctx, wn)
         assert (
             ctx.findings[0]["severidad"] == "advertencia" and "no declara el tipo de zona" in ctx.findings[0]["mensaje"]
         )
 
-    def test_sin_valor_no_se_evalua(self):
-        reglas = {"HIDRANTE_DIST_MAX": {**REGLA_HIDRANTES["HIDRANTE_DIST_MAX"], "valor_max": None}}
-        ctx = rules_engine.Ctx(reglas, {})
-        assert rules_engine.hydrants_rule(ctx, _wn_ejemplo()) == {"evaluada": False}
+    def test_without_a_value_it_is_not_evaluated(self):
+        rules = {"HIDRANTE_DIST_MAX": {**HYDRANTS_RULE["HIDRANTE_DIST_MAX"], "valor_max": None}}
+        ctx = rules_engine.Ctx(rules, {})
+        assert rules_engine.hydrants_rule(ctx, _example_wn()) == {"evaluada": False}
         assert "HIDRANTE_DIST_MAX" in ctx.not_evaluated
 
-    def test_etiqueta_sin_distinguir_mayusculas(self):
-        wn = _wn_ejemplo()
+    def test_tag_is_case_insensitive(self):
+        wn = _example_wn()
         wn.get_node("J1").tag = "Hidrante tipo poste"
         assert rules_engine.is_hydrant(wn.get_node("J1"))
         wn.get_node("J1").tag = "VALVULA"
         assert not rules_engine.is_hydrant(wn.get_node("J1"))
 
 
-# ───────────────────────────── malla de paso ──────────────────────────────
+# ───────────────────────────── transit grid ───────────────────────────────
 
 
-def _red_con_dos_empalmes():
-    """Red existente con un extremo bien abastecido (E1) y otro con mucha demanda
-    lejos (E2) por un tubo estrecho; el proyecto une E1 y E2 con un tubo ancho."""
+def _network_with_two_connections():
+    """Existing network with a well-supplied end (E1) and another with high demand far away (E2) through a narrow pipe;
+    the project joins E1 and E2 with a wide pipe.
+    """
     import wntr
 
     e = wntr.network.WaterNetworkModel()
@@ -195,83 +193,83 @@ def _red_con_dos_empalmes():
     p.add_junction("A", base_demand=0.0005, elevation=10, coordinates=(10, 1))
     p.add_junction("B", base_demand=0.0005, elevation=10, coordinates=(1000, 1))
     p.add_pipe("T", "A", "B", length=1000, diameter=0.2, roughness=130)
-    empalmes = [
+    connections = [
         {"nodo_proyecto": "A", "nodo_existente": "E1", "distancia_m": 1, "confirmado": True},
         {"nodo_proyecto": "B", "nodo_existente": "E2", "distancia_m": 1, "confirmado": True},
     ]
-    return e, p, empalmes
+    return e, p, connections
 
 
-class TestMallaDePaso:
-    def test_dos_empalmes_con_paso_de_caudal_advierte(self):
-        e, p, empalmes = _red_con_dos_empalmes()
-        wn, _, _ = rules_engine.coupled_model(e, p, empalmes)
+class TestTransitGrid:
+    def test_two_connections_with_through_flow_warn(self):
+        e, p, connections = _network_with_two_connections()
+        wn, _, _ = rules_engine.coupled_model(e, p, connections)
         ctx = rules_engine.Ctx({}, {})
-        res = rules_engine.connection_scenario(ctx, e, wn, None, empalmes)
+        res = rules_engine.connection_scenario(ctx, e, wn, None, connections)
         assert res["malla_de_paso"]["detectada"] and res["malla_de_paso"]["caudal_paso_max_lps"] > 1
         (h,) = [h for h in ctx.findings if h["regla_codigo"] == rules_engine.TRANSIT_GRID]
         assert h["severidad"] == "advertencia" and h["elemento_id"] == "B"
         assert "válvulas de retención" in h["mensaje"]
 
-    def test_un_solo_empalme_no_aplica(self):
-        e, p, empalmes = _red_con_dos_empalmes()
-        wn, _, _ = rules_engine.coupled_model(e, p, empalmes[:1])
+    def test_a_single_connection_does_not_apply(self):
+        e, p, connections = _network_with_two_connections()
+        wn, _, _ = rules_engine.coupled_model(e, p, connections[:1])
         ctx = rules_engine.Ctx({}, {})
-        res = rules_engine.connection_scenario(ctx, e, wn, None, empalmes[:1])
+        res = rules_engine.connection_scenario(ctx, e, wn, None, connections[:1])
         assert "malla_de_paso" not in res
         assert not [h for h in ctx.findings if h["regla_codigo"] == rules_engine.TRANSIT_GRID]
 
-    def test_dos_empalmes_sin_paso_no_advierte(self):
-        e, p, empalmes = _red_con_dos_empalmes()
-        e.get_node("E2").demand_timeseries_list[0].base_value = 0.0  # sin diferencia que empuje el paso
+    def test_two_connections_without_through_flow_do_not_warn(self):
+        e, p, connections = _network_with_two_connections()
+        e.get_node("E2").demand_timeseries_list[0].base_value = 0.0  # no difference to push the transit
         p.get_link("T").initial_status = "Closed"
-        wn, _, _ = rules_engine.coupled_model(e, p, empalmes)
+        wn, _, _ = rules_engine.coupled_model(e, p, connections)
         ctx = rules_engine.Ctx({}, {})
-        res = rules_engine.connection_scenario(ctx, e, wn, None, empalmes)
+        res = rules_engine.connection_scenario(ctx, e, wn, None, connections)
         assert res["malla_de_paso"] == {"detectada": False}
 
 
 # ───────────────────────────── ingesta ────────────────────────────────────
 
 
-class TestIngesta:
-    def test_radio_por_defecto_de_2_m(self, client, admin_token):
+class TestIngestion:
+    def test_default_radius_of_2_m(self, client, admin_token):
         assert ingestion.DEFAULT_CONNECTION_RADIUS_M == 2.0
         r = client.post(
             "/api/v1/auditoria/diagnostico",
             headers=_auth(admin_token),
             data={"tipo": "diseno_nuevo"},
-            files={"file": ("p.inp", EJEMPLO.read_bytes(), "text/plain")},
+            files={"file": ("p.inp", EXAMPLE.read_bytes(), "text/plain")},
         )
         assert r.status_code == 200, r.text
         assert r.json()["radio_empalme_m"] == 2.0
 
-    def test_identificadores_de_mas_de_31_caracteres_en_el_informe_previo(self, client, admin_token):
-        """WNTR los rechaza con un mensaje en inglés sin decir cuáles: ahora se listan."""
-        largo = "NUDO_DE_PRUEBA_CON_NOMBRE_LARGO_X"  # 33 caracteres
-        texto = EJEMPLO.read_text().replace("J5", largo)
+    def test_identifiers_over_31_characters_in_the_import_report(self, client, admin_token):
+        """WNTR rejects them with a message in English without saying which ones: now they are listed."""
+        length = "NUDO_DE_PRUEBA_CON_NOMBRE_LARGO_X"  # 33 caracteres
+        text_value = EXAMPLE.read_text().replace("J5", length)
         with pytest.raises(ReadError) as e:
-            read_inp(texto.encode())
-        assert "límite de EPANET" in str(e.value) and largo in str(e.value)
+            read_inp(text_value.encode())
+        assert "límite de EPANET" in str(e.value) and length in str(e.value)
         (x,) = e.value.extra["identificadores_largos"]
-        assert x["id"] == largo and x["caracteres"] == 33 and x["seccion"] == "[JUNCTIONS]"
+        assert x["id"] == length and x["caracteres"] == 33 and x["seccion"] == "[JUNCTIONS]"
 
         r = client.post(
             "/api/v1/auditoria/diagnostico",
             headers=_auth(admin_token),
             data={"tipo": "diseno_nuevo"},
-            files={"file": ("p.inp", texto.encode(), "text/plain")},
+            files={"file": ("p.inp", text_value.encode(), "text/plain")},
         )
         assert r.status_code == 422, r.text
         (p,) = r.json()["diagnostico"]["problemas"]
-        assert p["codigo"] == "ID_LARGO_EPANET" and p["elemento_id"] == largo and p["valor"] == 33
+        assert p["codigo"] == "ID_LARGO_EPANET" and p["elemento_id"] == length and p["valor"] == 33
 
         r = client.post(
             "/api/v1/redes/importaciones",
             headers=_auth(admin_token),
-            files={"file": ("p.inp", texto.encode(), "text/plain")},
+            files={"file": ("p.inp", text_value.encode(), "text/plain")},
         )
-        # Paso 0A de F27: el análisis es asíncrono; el motivo queda en la importación.
+        # Step 0A of F27: the analysis is asynchronous; the reason stays in the import.
         assert r.status_code == 202, r.text
         from api.tasks.network_tasks import analyze_import
 
@@ -279,23 +277,23 @@ class TestIngesta:
         assert analyze_import.apply(kwargs={"import_id": imp_id}).successful()
         imp = client.get(f"/api/v1/redes/importaciones/{imp_id}", headers=_auth(admin_token)).json()
         assert imp["estado"] == "error" and imp["error_detalle"]["http_status"] == 422
-        assert imp["error_detalle"]["identificadores_largos"][0]["id"] == largo
+        assert imp["error_detalle"]["identificadores_largos"][0]["id"] == length
 
-    def test_31_caracteres_se_admiten(self):
-        texto = EJEMPLO.read_text().replace("J5", "N" * 31)
-        assert "N" * 31 in read_inp(texto.encode()).wn.node_name_list
-
-
-# ───────────────────────────── de punta a punta ───────────────────────────
+    def test_31_characters_are_accepted(self):
+        text_value = EXAMPLE.read_text().replace("J5", "N" * 31)
+        assert "N" * 31 in read_inp(text_value.encode()).wn.node_name_list
 
 
-class TestDictamenConReglaPendiente:  # F26; desde el cotejo de F27 (0008) no queda ninguna regla pendiente
-    def test_ejemplo_limpio_aprobado_sin_reglas_pendientes(self, client, admin_token, auditoria_aislada):
-        from fixtures.ejemplos_demo import DATOS_DEMO, POBLACION_DEMO
+# ───────────────────────────── end to end ─────────────────────────────────
 
-        r = _crear(client, admin_token, EJEMPLO.read_bytes(), poblacion_diseno=str(POBLACION_DEMO), **DATOS_DEMO)
+
+class TestOpinionWithPendingRule:  # F26; since the F27 comparison (0008) no rule is left pending
+    def test_clean_example_approved_without_pending_rules(self, client, admin_token, isolated_audit):
+        from fixtures.demo_examples import DEMO_DATA, DEMO_POPULATION
+
+        r = _create(client, admin_token, EXAMPLE.read_bytes(), poblacion_diseno=str(DEMO_POPULATION), **DEMO_DATA)
         assert r.status_code == 201, r.text
-        res = _auditar(client, admin_token, r.json()["id"])
+        res = _audit(client, admin_token, r.json()["id"])
         assert res["veredicto"] == "APROBADO", res
         assert res["hallazgos"] == [] and res["resumen"]["reglas_no_evaluadas"] == {}
         assert res["resumen"]["reglas_pendientes"] == []

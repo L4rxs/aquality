@@ -1,16 +1,15 @@
 """
-Tests automatizados — Fase 7: Telemetría IoT/SCADA
-Fecha: 2026-05-14
+Phase 7: IoT/SCADA telemetry.
 
-Cobertura:
-  - POST /api/v1/telemetria/ingesta (auth, batch, fuera_rango, array vacío)
-  - GET /api/v1/telemetria/fusion/{nodo_id} (auth, estructura respuesta)
-  - LecturaSchema (validador rangos físicos, tipo_sensor inválido)
-  - Tareas Celery (import y estructura)
-  - Zero Regressions Fases 1-6 (health, auth, red, calibración, balance, calidad, KPIs)
+Coverage:
+  - POST /api/v1/telemetria/ingesta (auth, batch, fuera_rango, empty array)
+  - GET /api/v1/telemetria/fusion/{node_id} (auth, response structure)
+  - ReadingSchema (physical range validator, invalid sensor_type)
+  - Celery tasks (import and structure)
+  - No regressions of Phases 1-6 (health, auth, network, calibration, balance, quality, KPIs)
 
-Ejecutar:
-  docker compose exec -e PYTHONPATH=/app/src api python -m pytest tests/test_fase7.py -v --tb=short
+Run:
+  docker compose exec -e PYTHONPATH=/app/src api python -m pytest tests/test_phase7.py -v --tb=short
 """
 
 from datetime import UTC, datetime
@@ -18,13 +17,13 @@ from datetime import UTC, datetime
 import pytest
 
 # =============================================================================
-# FIXTURES (reutilizables, compatibles con conftest.py)
+# FIXTURES (reusable, compatible with conftest.py)
 # =============================================================================
 
 
 @pytest.fixture(scope="module")
 def test_client():
-    """TestClient del módulo (compatible ejecución local y Docker)."""
+    """TestClient of the module (works locally and in Docker)."""
     from fastapi.testclient import TestClient
 
     from api.main import app
@@ -35,7 +34,7 @@ def test_client():
 
 @pytest.fixture(scope="session")
 def token_admin(client):
-    """Fixture local actualizado a credenciales efímeras 7.5"""
+    """Local fixture updated to the 7.5 short-lived credentials"""
     from sqlalchemy import text
 
     from api.core.database import SessionLocal
@@ -45,8 +44,8 @@ def token_admin(client):
     test_pass = "SecureTestPass75!"
 
     with SessionLocal() as db:
-        rol_row = db.execute(text("SELECT id FROM roles WHERE name='admin' LIMIT 1")).fetchone()
-        rol_id = rol_row[0] if rol_row else 1
+        role_row = db.execute(text("SELECT id FROM roles WHERE name='admin' LIMIT 1")).fetchone()
+        role_id = role_row[0] if role_row else 1
         db.execute(
             text("""
             INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
@@ -54,7 +53,7 @@ def token_admin(client):
             ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password, is_active = TRUE
         """),
             {
-                "rol_id": rol_id,
+                "rol_id": role_id,
                 "user": test_user,
                 "email": "test@admin.local",
                 "nombre": "Test Admin 7.5",
@@ -70,7 +69,7 @@ def token_admin(client):
 
 @pytest.fixture(scope="module")
 def auth(token_admin):
-    """Headers de autorización para admin."""
+    """Authorization headers for admin."""
     return {"Authorization": f"Bearer {token_admin}"}
 
 
@@ -79,24 +78,24 @@ def auth(token_admin):
 # =============================================================================
 
 
-class TestIngestaTelemetria:
-    """Tests del endpoint POST /api/v1/telemetria/ingesta."""
+class TestTelemetryIngestion:
+    """Tests of the endpoint POST /api/v1/telemetria/ingesta."""
 
-    def test_ingesta_401_sin_token(self, test_client):
-        """Sin token → 401 Unauthorized."""
+    def test_ingestion_401_without_token(self, test_client):
+        """No token → 401 Unauthorized."""
         res = test_client.post("/api/v1/telemetria/ingesta", json=[])
         assert res.status_code == 401
 
-    def test_ingesta_400_array_vacio(self, test_client, auth):
-        """Array vacío → 400 Bad Request."""
+    def test_ingestion_400_empty_array(self, test_client, auth):
+        """Empty array → 400 Bad Request."""
         res = test_client.post("/api/v1/telemetria/ingesta", json=[], headers=auth)
         assert res.status_code == 400
 
-    def test_ingesta_200_lectura_valida(self, test_client, auth):
-        """Lectura normal dentro de rango → 200, recibidos=1.
+    def test_ingestion_200_valid_reading(self, test_client, auth):
+        """Normal reading within range → 200, recibidos=1.
 
-        Semana 1 (R3): los nodos deben existir en el gemelo; se usan nodos
-        reales de Cereté (red_id=1) en vez de IDs ficticios.
+        Week 1 (R3): the nodes must exist in the twin; real nodes of Cereté (red_id=1) are used
+        instead of fictitious IDs.
         """
         body = [
             {
@@ -114,8 +113,8 @@ class TestIngestaTelemetria:
         assert "errores" in data
         assert "timestamp" in data
 
-    def test_ingesta_200_batch_multiple(self, test_client, auth):
-        """Batch de 3 lecturas → recibidos=3."""
+    def test_ingestion_200_multiple_batch(self, test_client, auth):
+        """Batch of 3 readings → recibidos=3."""
         body = [
             {
                 "red_id": 1,
@@ -143,10 +142,10 @@ class TestIngestaTelemetria:
         assert res.status_code == 200
         assert res.json()["recibidos"] == 3
 
-    def test_ingesta_200_fuera_rango_no_rechaza(self, test_client, auth):
+    def test_ingestion_200_out_of_range_does_not_reject(self, test_client, auth):
         """
-        Valor fuera de rango (presión 999 mca) → 200.
-        NUNCA rechaza el batch; marca calidad_dato='fuera_rango' y persiste.
+        Out-of-range value (pressure 999 mwc) → 200.
+        It NEVER rejects the batch; it sets data_quality='fuera_rango' and stores it.
         """
         body = [
             {
@@ -161,8 +160,8 @@ class TestIngestaTelemetria:
         assert res.status_code == 200
         assert res.json()["recibidos"] == 1
 
-    def test_ingesta_422_tipo_sensor_invalido(self, test_client, auth):
-        """tipo_sensor no válido → 422 Validation Error."""
+    def test_ingestion_422_invalid_sensor_type(self, test_client, auth):
+        """Invalid sensor_type → 422 Validation Error."""
         body = [
             {
                 "red_id": 1,
@@ -177,80 +176,80 @@ class TestIngestaTelemetria:
 
 
 # =============================================================================
-# TESTS FASE 7A: SCHEMA VALIDATION (Unit tests sin BD)
+# PHASE 7A TESTS: SCHEMA VALIDATION (unit tests without a database)
 # =============================================================================
 
 
-class TestLecturaSchema:
-    """Tests unitarios del schema Pydantic LecturaSchema."""
+class TestReadingSchema:
+    """Unit tests of the Pydantic schema ReadingSchema."""
 
-    def test_lectura_valida(self):
-        """Lectura con todos los campos correctos."""
+    def test_valid_reading(self):
+        """Reading with every field right."""
         from api.routers.telemetry import ReadingSchema
 
-        lectura = ReadingSchema(
+        reading = ReadingSchema(
             red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
             tipo_sensor="presion",
             valor=25.0,
         )
-        assert lectura.calidad_dato == "valido"
-        assert lectura.valor == 25.0
+        assert reading.calidad_dato == "valido"
+        assert reading.valor == 25.0
 
-    def test_lectura_fuera_rango_marca_calidad(self):
-        """Presión > 120 → calidad_dato cambia a 'fuera_rango'."""
+    def test_out_of_range_reading_flags_quality(self):
+        """Pressure > 120 → data_quality changes to 'fuera_rango'."""
         from api.routers.telemetry import ReadingSchema
 
-        lectura = ReadingSchema(
+        reading = ReadingSchema(
             red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
             tipo_sensor="presion",
             valor=150.0,
         )
-        assert lectura.calidad_dato == "fuera_rango"
+        assert reading.calidad_dato == "fuera_rango"
 
-    def test_lectura_cloro_valido(self):
-        """Cloro 2.5 mg/L (dentro de 0-5) → calidad 'valido'."""
+    def test_valid_chlorine_reading(self):
+        """Chlorine 2.5 mg/L (within 0-5) → quality 'valido'."""
         from api.routers.telemetry import ReadingSchema
 
-        lectura = ReadingSchema(
+        reading = ReadingSchema(
             red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
             tipo_sensor="cloro",
             valor=2.5,
         )
-        assert lectura.calidad_dato == "valido"
+        assert reading.calidad_dato == "valido"
 
-    def test_lectura_cloro_fuera_rango(self):
-        """Cloro 7.0 mg/L (fuera de 0-5) → 'fuera_rango'."""
+    def test_chlorine_reading_out_of_range(self):
+        """Chlorine 7.0 mg/L (outside 0-5) → 'fuera_rango'."""
         from api.routers.telemetry import ReadingSchema
 
-        lectura = ReadingSchema(
+        reading = ReadingSchema(
             red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
             tipo_sensor="cloro",
             valor=7.0,
         )
-        assert lectura.calidad_dato == "fuera_rango"
+        assert reading.calidad_dato == "fuera_rango"
 
-    def test_lectura_caudal_negativo_fuera_rango(self):
+    def test_negative_flow_reading_out_of_range(self):
         """Caudal negativo → 'fuera_rango'."""
         from api.routers.telemetry import ReadingSchema
 
-        lectura = ReadingSchema(
+        reading = ReadingSchema(
             red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
             tipo_sensor="caudal",
             valor=-5.0,
         )
-        assert lectura.calidad_dato == "fuera_rango"
+        assert reading.calidad_dato == "fuera_rango"
 
-    def test_tipo_sensor_invalido_raises(self):
+    def test_invalid_sensor_type_raises(self):
         """tipo_sensor no reconocido → ValidationError."""
         from pydantic import ValidationError
 
@@ -272,56 +271,56 @@ class TestLecturaSchema:
 
 
 class TestFusionEndpoint:
-    """Tests del endpoint GET /api/v1/telemetria/fusion/{nodo_id}."""
+    """Tests of the endpoint GET /api/v1/telemetria/fusion/{node_id}."""
 
-    def test_fusion_401_sin_token(self, test_client):
-        """Sin token → 401."""
+    def test_fusion_401_without_token(self, test_client):
+        """No token → 401."""
         res = test_client.get("/api/v1/telemetria/fusion/J-1?red_id=1")
         assert res.status_code == 401
 
-    def test_fusion_200_estructura(self, test_client, auth):
-        """Con token válido → 200 con campo 'datos'."""
+    def test_fusion_200_structure(self, test_client, auth):
+        """With a valid token → 200 with the field 'datos'."""
         res = test_client.get("/api/v1/telemetria/fusion/J-1?red_id=1", headers=auth)
         assert res.status_code == 200
         data = res.json()
         assert "datos" in data
         assert isinstance(data["datos"], list)
 
-    def test_fusion_422_sin_red_id(self, test_client, auth):
-        """Sin query param red_id → 422."""
+    def test_fusion_422_without_network_id(self, test_client, auth):
+        """Without the query param red_id → 422."""
         res = test_client.get("/api/v1/telemetria/fusion/J-1", headers=auth)
         assert res.status_code == 422
 
 
 # =============================================================================
-# TESTS FASE 7B: TAREAS CELERY (import y estructura)
+# PHASE 7B TESTS: CELERY TASKS (import and structure)
 # =============================================================================
 
 
-class TestTareasCelery:
-    """Verifica que las tareas Celery se importan correctamente."""
+class TestCeleryTasks:
+    """Checks that the Celery tasks are imported correctly."""
 
-    def test_import_agregar_fusionar(self):
-        """La tarea de agregación/fusión es importable."""
+    def test_import_aggregate_fuse(self):
+        """The aggregation/fusion task can be imported."""
         from api.tasks.telemetry_tasks import aggregate_fuse_telemetry
 
         assert callable(aggregate_fuse_telemetry)
 
-    def test_import_limpiar_raw(self):
-        """La tarea de limpieza es importable."""
+    def test_import_clean_raw(self):
+        """The cleanup task can be imported."""
         from api.tasks.telemetry_tasks import clean_raw_telemetry
 
         assert callable(clean_raw_telemetry)
 
-    def test_tarea_tiene_queue_general(self):
-        """Las tareas van a la cola 'default', no a las de simulación (F3: según task_routes)."""
+    def test_task_has_the_default_queue(self):
+        """The tasks go to the 'default' queue, not to the simulation ones (F3: according to task_routes)."""
         from core.celery_app import celery_app
 
-        for nombre in (
+        for name in (
             "api.tasks.telemetry_tasks.aggregate_fuse_telemetry",
             "api.tasks.telemetry_tasks.clean_raw_telemetry",
         ):
-            assert celery_app.amqp.router.route({}, nombre)["queue"].name == "default", nombre
+            assert celery_app.amqp.router.route({}, name)["queue"].name == "default", name
 
 
 # =============================================================================
@@ -331,8 +330,8 @@ class TestTareasCelery:
 
 class TestZeroRegressions:
     """
-    Verificar que Fase 7 NO rompe ninguna funcionalidad existente.
-    Cada test valida un endpoint clave de fases anteriores.
+    Checks that Phase 7 does NOT break any existing feature.
+    Each test validates a key endpoint of earlier phases.
     """
 
     def test_zr_health(self, test_client):
@@ -348,33 +347,33 @@ class TestZeroRegressions:
         assert res.status_code == 200, f"Login falló: {res.text}"
         assert "access_token" in res.json()
 
-    def test_zr_red_nodos(self, test_client, auth):
-        """[F2] Endpoint de red GeoJSON sigue respondiendo."""
+    def test_zr_network_nodes(self, test_client, auth):
+        """[F2] The GeoJSON network endpoint still answers."""
         res = test_client.get("/api/v1/red/nodos", headers=auth)
         assert res.status_code == 200
 
-    def test_zr_calibracion_historial(self, test_client, auth):
-        """[F3] Historial de calibración sigue respondiendo."""
+    def test_zr_calibration_history(self, test_client, auth):
+        """[F3] The calibration history still answers."""
         res = test_client.get("/api/v1/calibracion/historial?red_codigo=cerete", headers=auth)
         assert res.status_code == 200
 
-    def test_zr_kpis_prediccion(self, test_client, auth):
-        """[F5] Endpoint de predicción IA sigue respondiendo."""
+    def test_zr_kpis_forecast(self, test_client, auth):
+        """[F5] The AI prediction endpoint still answers."""
         res = test_client.get("/api/v1/kpis/prediccion_demanda?nodos=J-1", headers=auth)
-        # 200 si hay modelo, 404 si no existe modelo/nodo
+        # 200 if there is a model, 404 if the model/node does not exist
         assert res.status_code in (200, 404)
 
-    def test_zr_balance_ianc(self, test_client, auth):
-        """[F6A] Balance hídrico sigue respondiendo."""
+    def test_zr_balance_nrw(self, test_client, auth):
+        """[F6A] The water balance still answers."""
         res = test_client.get("/api/v1/balance/ianc", headers=auth)
         assert res.status_code == 200
 
-    def test_zr_calidad_cloro(self, test_client, auth):
-        """[F6B] Calidad de agua sigue respondiendo."""
+    def test_zr_quality_chlorine(self, test_client, auth):
+        """[F6B] Water quality still answers."""
         res = test_client.get("/api/v1/calidad/cloro?red_codigo=cerete", headers=auth)
         assert res.status_code == 200
 
-    def test_zr_reportes_historial(self, test_client, auth):
+    def test_zr_reports_history(self, test_client, auth):
         """[F6C] Reportes sigue respondiendo."""
         res = test_client.get("/api/v1/reportes/historial", headers=auth)
         assert res.status_code == 200

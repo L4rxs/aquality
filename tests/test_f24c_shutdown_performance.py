@@ -1,17 +1,15 @@
 """
-F24c, D-M2-7: "Analizar un cierre" en una red de ~5.000 nudos, en frío, por debajo de 20 s.
+F24c, D-M2-7: "Analizar un cierre" in a network of ~5,000 nodes, cold, under 20 s.
 
-En la verificación previa a M2 el primer cierre de un worker recién arrancado tardó
-35–46 s en pantalla: 26,6 s se iban en la "lectura" (importar WNTR, que arrastra
-Matplotlib y generaba su caché de fuentes en cada contenedor, D-M2-2) y la fase de
-cierre era más lenta cuando reutilizaba la base porque era la primera simulación de
-EPANET del proceso. La corrección: caché de fuentes en la imagen y precalentamiento del
-worker antes de crear los hijos (``core.celery_app.precalentar``).
+In the check before M2 the first shutdown of a freshly started worker took 35–46 s on screen: 26.6 s went
+in the "lectura" (importing WNTR, which drags Matplotlib and generated its font cache in each container,
+D-M2-2), and the shutdown stage was slower when it reused the base because it was the first EPANET
+simulation of the process. The fix: font cache in the image and warm-up of the worker before creating the
+children (``core.celery_app.warm_up``).
 
-La prueba de rendimiento corre en un proceso de Python nuevo (frío de verdad: sin
-módulos importados) con la red sintética de ``scripts/generar_red_grande`` (proporciones
-de cerete_demo_v10: ~41 % nudos base, 59 % válvulas). El presupuesto de 20 s incluye
-importar las bibliotecas; en este contenedor tarda unos 6 s.
+The performance test runs in a new Python process (really cold: no imported modules) with the synthetic
+network of ``scripts/generate_large_network`` (proportions of cerete_demo_v10: ~41 % base nodes, 59 %
+valves). The 20 s budget includes importing the libraries; in this container it takes about 6 s.
 """
 
 from __future__ import annotations
@@ -25,10 +23,10 @@ from pathlib import Path
 
 import yaml
 
-RAIZ = Path(__file__).resolve().parent.parent
-OBJETIVO_S = 20.0
+ROOT = Path(__file__).resolve().parent.parent
+TARGET_S = 20.0
 
-PROGRAMA = textwrap.dedent(
+PROGRAM = textwrap.dedent(
     """
     import json, sys, tempfile, time
     t0 = time.perf_counter()
@@ -55,55 +53,55 @@ PROGRAMA = textwrap.dedent(
 )
 
 
-def test_cierre_en_frio_de_5000_nudos_bajo_20_s(tmp_path):
+def test_cold_shutdown_of_5000_junctions_under_20_s(tmp_path):
     from scripts.generate_large_network import generate
 
-    ruta = tmp_path / "red_5000.inp"
-    ruta.write_text(generate(5000), encoding="utf-8")
-    entorno = {**os.environ, "PYTHONPATH": f"{RAIZ / 'src'}{os.pathsep}{RAIZ}"}
-    salida = subprocess.run(
-        [sys.executable, "-c", PROGRAMA, str(ruta)],
+    path = tmp_path / "red_5000.inp"
+    path.write_text(generate(5000), encoding="utf-8")
+    environment = {**os.environ, "PYTHONPATH": f"{ROOT / 'src'}{os.pathsep}{ROOT}"}
+    output = subprocess.run(
+        [sys.executable, "-c", PROGRAM, str(path)],
         capture_output=True,
         text=True,
         timeout=120,
-        env=entorno,
+        env=environment,
         cwd=str(tmp_path),
         check=False,
     )
-    assert salida.returncode == 0, salida.stderr[-2000:]
-    datos = json.loads(salida.stdout.strip().splitlines()[-1])
-    print("D-M2-7 (etapas, s):", json.dumps(datos["etapas"]))  # noqa: T201  (medida para el informe)
-    assert datos["nodos"] > 4500
-    assert datos["modo"] == "valvulas_del_modelo"
-    assert datos["mismo_resultado"]
-    # Dos cierres, el primero en frío y con las importaciones, dentro del objetivo de uno solo
-    assert datos["total_s"] < OBJETIVO_S, datos
-    frio, reutilizada = datos["etapas"]["motor_frio"], datos["etapas"]["motor_base_reutilizada"]
-    assert reutilizada["base"] < frio["base"]
-    # La fase de cierre ya no paga la primera simulación de EPANET del proceso
-    assert reutilizada["cierre"] < frio["cierre"] * 1.5 + 0.5, datos["etapas"]
+    assert output.returncode == 0, output.stderr[-2000:]
+    data = json.loads(output.stdout.strip().splitlines()[-1])
+    print("D-M2-7 (etapas, s):", json.dumps(data["etapas"]))  # noqa: T201  (measurement for the report)
+    assert data["nodos"] > 4500
+    assert data["modo"] == "valvulas_del_modelo"
+    assert data["mismo_resultado"]
+    # Two shutdowns, the first one cold and with the imports, within the target of a single one
+    assert data["total_s"] < TARGET_S, data
+    cold, reused = data["etapas"]["motor_frio"], data["etapas"]["motor_base_reutilizada"]
+    assert reused["base"] < cold["base"]
+    # The shutdown stage no longer pays the first EPANET simulation of the process
+    assert reused["cierre"] < cold["cierre"] * 1.5 + 0.5, data["etapas"]
 
 
-def test_la_imagen_trae_la_cache_de_matplotlib_y_margen_de_arranque():
-    """D-M2-2: sin generar la caché en cada contenedor y con margen para un PC de 8 GB."""
-    prod = (RAIZ / "Dockerfile.prod").read_text(encoding="utf-8")
+def test_the_image_carries_the_matplotlib_cache_and_start_margin():
+    """D-M2-2: without generating the cache in each container and with room for an 8 GB PC."""
+    prod = (ROOT / "Dockerfile.prod").read_text(encoding="utf-8")
     assert "MPLCONFIGDIR=/app/.config/matplotlib" in prod
     assert 'python -c "import matplotlib.font_manager"' in prod
     assert "--start-period=180s" in prod
     assert prod.index("USER appuser") < prod.index("import matplotlib.font_manager"), "La caché debe ser de appuser"
-    dev = (RAIZ / "Dockerfile").read_text(encoding="utf-8")
+    dev = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "MPLCONFIGDIR" in dev and "import matplotlib.font_manager" in dev
-    compose = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8"))
+    compose = yaml.safe_load((ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8"))
     assert compose["services"]["api"]["healthcheck"]["start_period"] == "180s"
     assert compose["services"]["worker-sim-interactivo"]["healthcheck"]["start_period"] == "120s"
 
 
-def test_el_worker_se_precalienta_antes_de_crear_los_hijos():
+def test_the_worker_warms_up_before_creating_the_children():
     from celery.signals import worker_init
 
     from core import celery_app
 
-    receptores = [r[1]() for r in worker_init.receivers]
-    assert celery_app._warm_up_worker in receptores
-    tiempos = celery_app.warm_up()
-    assert set(tiempos) == {"importar", "epanet"}
+    receivers = [r[1]() for r in worker_init.receivers]
+    assert celery_app._warm_up_worker in receivers
+    timings = celery_app.warm_up()
+    assert set(timings) == {"importar", "epanet"}

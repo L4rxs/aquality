@@ -48,7 +48,7 @@ de Martin.
     padre y la partición tiene RLS sin políticas.
   - Las vistas usan `security_invoker`.
   - `organizaciones` es de solo lectura para el rol.
-  - Una prueba transversal (`tests/test_f13_organizaciones.py`) falla si una tabla nueva
+  - Una prueba transversal (`tests/test_f13_organizations.py`) falla si una tabla nueva
     con `red_id` u `organizacion_id` no tiene RLS.
 - **Contexto por transacción** (`api.core.rls`). Al empezar cada transacción, el evento
   `begin` del *engine* ejecuta `set_config(..., true)`. El valor es local a la transacción,

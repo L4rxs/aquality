@@ -1,10 +1,10 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-F25 · Servicio único de ingesta: codificación, sistemas de coordenadas,
-fidelidad del modelo, informe previo, pasos de tiempo y escala.
+F25 · Single ingestion service: encoding, coordinate systems, fidelity of the model, preliminary report,
+time steps and scale.
 
-Usa los casos sintéticos versionados de ``tests/corpus/sinteticos`` (obra
-propia) y las redes que trae WNTR instalado (Revised BSD).
+It uses the versioned synthetic cases of ``tests/corpus/sinteticos`` (own work) and the networks shipped with
+WNTR (Revised BSD).
 """
 
 from __future__ import annotations
@@ -26,43 +26,43 @@ from api.services.ingestion.reader import ReadError, read_inp
 from epanet import importer
 from epanet.simulator import RESULT_STEP_S, adjust_times, extract_results
 
-RAIZ = Path(__file__).resolve().parent.parent
-SINTETICOS = RAIZ / "tests" / "corpus" / "sinteticos"
-WNTR_REDES = Path(wntr.__file__).parent / "library" / "networks"
-FRONT = RAIZ / "frontend" / "aquality-web" / "src"
+ROOT = Path(__file__).resolve().parent.parent
+SYNTHETICS = ROOT / "tests" / "corpus" / "sinteticos"
+WNTR_NETWORKS = Path(wntr.__file__).parent / "library" / "networks"
+FRONT = ROOT / "frontend" / "aquality-web" / "src"
 
 
-def _leer(nombre: str) -> bytes:
-    return (SINTETICOS / nombre).read_bytes()
+def _read(name: str) -> bytes:
+    return (SYNTHETICS / name).read_bytes()
 
 
-def _informe(nombre: str) -> dict:
-    return build_report(_leer(nombre), nombre)
+def _report(name: str) -> dict:
+    return build_report(_read(name), name)
 
 
-# ─── Corpus sintético ───────────────────────────────────────────────────────
+# ─── Synthetic corpus ───────────────────────────────────────────────────────
 
 
-def test_los_sinteticos_versionados_son_los_que_genera_el_script():
+def test_the_versioned_synthetics_are_the_ones_the_script_generates():
     r = subprocess.run(
-        [sys.executable, str(RAIZ / "tests" / "corpus" / "generar_sinteticos.py"), "--revisar"],
+        [sys.executable, str(ROOT / "tests" / "corpus" / "generate_synthetic.py"), "--revisar"],
         capture_output=True,
         text=True,
     )
     assert r.returncode == 0, r.stderr
 
 
-# ─── Medidas que el modelo no trae ──────────────────────────────────────────
+# ─── Measures the model does not carry ──────────────────────────────────────
 
 
 def _cerete_with(old: str, new: str) -> bytes:
-    text = _leer("magna_9377_cerete.inp").decode("utf-8")
+    text = _read("magna_9377_cerete.inp").decode("utf-8")
     assert text.count(old) == 1
     return text.replace(old, new).encode("utf-8")
 
 
 class TestMissingMeasures:
-    """E0p: válvulas y bombas se guardaban con 100 m, 100 mm y C=120 que el .inp no trae."""
+    """E0p: valves and pumps were stored with 100 m, 100 mm and C=120 that the .inp does not carry."""
 
     WITH_VALVE = _cerete_with("[EMITTERS]", " V1  N1  N6  150  TCV  0  0\n\n[EMITTERS]")
 
@@ -115,12 +115,12 @@ class TestMissingMeasures:
             read_inp(_cerete_with("T1  N1  N2  150  150  140.0  0  Open", f"T1  N1  N2  {row}"))
 
 
-# ─── Codificación ───────────────────────────────────────────────────────────
+# ─── Encoding ───────────────────────────────────────────────────────────────
 
 
-class TestCodificacion:
+class TestEncoding:
     @pytest.mark.parametrize(
-        ("contenido", "esperada"),
+        ("content", "expected"),
         [
             (b"[TITLE]\nRed\n", "UTF-8"),
             ("[TITLE]\nCañería\n".encode(), "UTF-8"),
@@ -130,59 +130,59 @@ class TestCodificacion:
             ("[TITLE]\nRed\n".encode("utf-16"), "UTF-16"),
         ],
     )
-    def test_detecta(self, contenido, esperada):
-        d = encoding.decode(contenido)
-        assert d.encoding == esperada
+    def test_detects(self, content, expected):
+        d = encoding.decode(content)
+        assert d.encoding == expected
         assert d.text_value.lstrip("﻿").startswith("[TITLE]")
 
-    def test_identificadores_latin1_exactos(self):
-        leido = read_inp(_leer("magna_3116_bogota_latin1.inp"))
-        assert "Nudo_Ñ1" in leido.wn.node_name_list and "Cañería2" in leido.wn.node_name_list
+    def test_exact_latin1_identifiers(self):
+        parsed = read_inp(_read("magna_3116_bogota_latin1.inp"))
+        assert "Nudo_Ñ1" in parsed.wn.node_name_list and "Cañería2" in parsed.wn.node_name_list
 
-    def test_identificadores_cp1252_exactos(self):
-        leido = read_inp(_leer("magna_3115_cali_cp1252.inp"))
-        assert "N–1" in leido.wn.node_name_list
-        assert leido.decoded.encoding == "Windows-1252"
+    def test_exact_cp1252_identifiers(self):
+        parsed = read_inp(_read("magna_3115_cali_cp1252.inp"))
+        assert "N–1" in parsed.wn.node_name_list
+        assert parsed.decoded.encoding == "Windows-1252"
 
-    def test_el_modelo_guardado_es_utf8(self):
-        # El .inp operativo se guarda en UTF-8 (WNTR solo lee UTF-8) con los mismos ids
-        leido = read_inp(_leer("magna_3116_bogota_latin1.inp"))
-        assert "Nudo_Ñ1" in leido.wntr_text
-        read_inp(leido.wntr_text.encode("utf-8"))
-
-
-# ─── Sistemas de coordenadas ────────────────────────────────────────────────
+    def test_the_saved_model_is_utf8(self):
+        # The operational .inp is stored in UTF-8 (WNTR only reads UTF-8) with the same ids
+        parsed = read_inp(_read("magna_3116_bogota_latin1.inp"))
+        assert "Nudo_Ñ1" in parsed.wntr_text
+        read_inp(parsed.wntr_text.encode("utf-8"))
 
 
-class TestCatalogoCRS:
-    def test_cada_codigo_coincide_con_pyproj(self):
+# ─── Coordinate systems ─────────────────────────────────────────────────────
+
+
+class TestCRSCatalog:
+    def test_each_code_matches_pyproj(self):
         cat = crs.catalog()
         assert len(cat) >= 51
-        for codigo, sistema in cat.items():
-            oficial = CRS.from_user_input(codigo)
-            assert sistema.name == oficial.name, codigo
+        for code, system in cat.items():
+            official = CRS.from_user_input(code)
+            assert system.name == official.name, code
 
-    def test_estan_todos_los_origenes_vigentes(self):
+    def test_all_current_origins_are_present(self):
         cat = crs.catalog()
         for epsg in (9377, 3114, 3115, 3116, 3117, 3118, 4686, 4326, *range(6244, 6276)):
             assert f"EPSG:{epsg}" in cat
         assert "Origen-Nacional" in cat["EPSG:9377"].name
 
-    def test_normaliza_codigos(self):
+    def test_normalizes_codes(self):
         assert crs.normalize_code("epsg 3116") == "EPSG:3116"
         assert crs.normalize_code("9377") == "EPSG:9377"
 
-    def test_sistema_fuera_del_catalogo(self):
+    def test_system_outside_the_catalog(self):
         with pytest.raises(crs.CrsError, match="no soportado"):
             crs.validate_chosen("EPSG:2154", [(1e6, 1e6)])
 
-    def test_sistema_que_saca_la_red_de_colombia(self):
+    def test_system_that_places_the_network_outside_colombia(self):
         with pytest.raises(crs.CrsError):
             crs.validate_chosen("EPSG:4326", [(2.35, 48.85), (2.36, 48.86)])
 
 
 @pytest.mark.parametrize(
-    ("archivo", "estado", "codigo", "lon", "lat"),
+    ("file", "status", "code", "lon", "lat"),
     [
         ("magna_9377_cerete.inp", "detectado", "EPSG:9377", -75.7924, 8.8842),
         ("wgs84_monteria_gpm_dw_emisores.inp", "detectado", "EPSG:4326", -75.8814, 8.7479),
@@ -193,47 +193,47 @@ class TestCatalogoCRS:
         ("magna_3114_tumaco.inp", "ambiguo", "EPSG:3114", -78.7650, 1.8000),
     ],
 )
-def test_candidatos_y_ubicacion(archivo, estado, codigo, lon, lat):
-    inf = _informe(archivo)
+def test_candidates_and_location(file, status, code, lon, lat):
+    inf = _report(file)
     c = inf["coordenadas"]
-    assert c["estado"] == estado
-    [cand] = [x for x in c["candidatos"] if x["codigo"] == codigo]
-    # El primer nudo está en el punto de partida del caso; el centro de la red, a pocos cientos de metros
+    assert c["estado"] == status
+    [cand] = [x for x in c["candidatos"] if x["codigo"] == code]
+    # The first node is at the starting point of the case; the centre of the network, a few hundred metres away
     assert cand["centro"]["lon"] == pytest.approx(lon, abs=0.01)
     assert cand["centro"]["lat"] == pytest.approx(lat, abs=0.01)
-    leido = read_inp(_leer(archivo))
-    geo = resolve_georeference(leido, codigo, None, False)
-    a_wgs = crs.transformer(geo)
-    assert a_wgs is not None
-    x, y = leido.wn.get_node(next(n for n in leido.wn.junction_name_list)).coordinates
-    lon1, lat1 = a_wgs(x, y)
+    parsed = read_inp(_read(file))
+    geo = resolve_georeference(parsed, code, None, False)
+    to_wgs = crs.transformer(geo)
+    assert to_wgs is not None
+    x, y = parsed.wn.get_node(next(n for n in parsed.wn.junction_name_list)).coordinates
+    lon1, lat1 = to_wgs(x, y)
     assert lon1 == pytest.approx(lon, abs=1e-5) and lat1 == pytest.approx(lat, abs=1e-5)
 
 
-def test_grilla_urbana_coincide_con_su_origen():
-    # La grilla urbana de Medellín (EPSG:6257) coincide a < 10 m con el origen
-    # Bogotá en esa ciudad: se ofrece como equivalente, no como otro sitio.
-    c = _informe("magna_6257_medellin_urbana.inp")["coordenadas"]
+def test_urban_grid_matches_its_origin():
+    # The urban grid of Medellín (EPSG:6257) matches the Bogotá origin to < 10 m in that city: it is offered as
+    # equivalent, not as another place.
+    c = _report("magna_6257_medellin_urbana.inp")["coordenadas"]
     [bogota] = [x for x in c["candidatos"] if x["codigo"] == "EPSG:3116"]
     assert "EPSG:6257" in bogota["equivalentes"]
 
 
-def test_puntos_de_control():
-    leido = read_inp(_leer("coordenadas_locales.inp"))
-    puntos = [
+def test_control_points():
+    parsed = read_inp(_read("coordenadas_locales.inp"))
+    points = [
         {"nodo": "N1", "lon": -75.7924, "lat": 8.8842},
         {"nodo": "N4", "lon": -75.788288, "lat": 8.8842},
     ]
-    geo = resolve_georeference(leido, None, puntos, False)
+    geo = resolve_georeference(parsed, None, points, False)
     assert geo["metodo"] == "puntos_control" and geo["escala"] == pytest.approx(3, rel=0.01)
     with pytest.raises(crs.CrsError):
-        resolve_georeference(leido, None, puntos[:1], False)
+        resolve_georeference(parsed, None, points[:1], False)
 
 
-# ─── Informe previo y fidelidad ─────────────────────────────────────────────
+# ─── Preliminary report and fidelity ────────────────────────────────────────
 
 
-# Factor de cada unidad de caudal de EPANET a m³/s (manual de EPANET 2.2, tabla de unidades)
+# Factor from each EPANET flow unit to m³/s (EPANET 2.2 manual, unit table)
 FACTOR_M3S = {
     "LPS": 1e-3,
     "LPM": 1e-3 / 60,
@@ -248,24 +248,24 @@ FACTOR_M3S = {
 }
 
 
-@pytest.mark.parametrize("unidad", list(FACTOR_M3S))
-def test_las_diez_unidades_de_caudal_se_leen_convierten_y_simulan(unidad):
-    """El mismo modelo con cada unidad: el informe la nombra, la demanda se convierte y simula."""
-    texto = _leer("magna_9377_cerete.inp").decode("utf-8").replace(" UNITS LPS", f" UNITS {unidad}")
-    inf = build_report(texto.encode("utf-8"), f"unidades_{unidad}.inp")
-    assert inf["modelo"]["unidades_caudal"] == unidad
+@pytest.mark.parametrize("unit", list(FACTOR_M3S))
+def test_the_ten_flow_units_are_read_converted_and_simulated(unit):
+    """The same model with each unit: the report names it, the demand is converted and it simulates."""
+    text_value = _read("magna_9377_cerete.inp").decode("utf-8").replace(" UNITS LPS", f" UNITS {unit}")
+    inf = build_report(text_value.encode("utf-8"), f"unidades_{unit}.inp")
+    assert inf["modelo"]["unidades_caudal"] == unit
     assert inf["simulacion_prueba"]["ok"], inf["simulacion_prueba"]
-    leido = read_inp(texto.encode("utf-8"))
-    original = read_inp(_leer("magna_9377_cerete.inp"))
-    for nombre in original.wn.junction_name_list:
-        base_lps = original.wn.get_node(nombre).demand_timeseries_list[0].base_value / 1e-3
-        base = leido.wn.get_node(nombre).demand_timeseries_list[0].base_value
-        assert base == pytest.approx(base_lps * FACTOR_M3S[unidad], rel=1e-4)
+    parsed = read_inp(text_value.encode("utf-8"))
+    original = read_inp(_read("magna_9377_cerete.inp"))
+    for name in original.wn.junction_name_list:
+        base_lps = original.wn.get_node(name).demand_timeseries_list[0].base_value / 1e-3
+        base = parsed.wn.get_node(name).demand_timeseries_list[0].base_value
+        assert base == pytest.approx(base_lps * FACTOR_M3S[unit], rel=1e-4)
 
 
-class TestFidelidad:
-    def test_gpm_dw_emisores_valvulas_reglas_edad(self):
-        inf = _informe("wgs84_monteria_gpm_dw_emisores.inp")
+class TestFidelity:
+    def test_gpm_dw_emitters_valves_rules_age(self):
+        inf = _report("wgs84_monteria_gpm_dw_emisores.inp")
         m, e = inf["modelo"], inf["elementos"]
         assert (m["unidades_caudal"], m["formula_perdidas"]) == ("GPM", "D-W")
         assert e["valvulas_por_tipo"] == {"PRV": 1, "PSV": 1, "PBV": 1, "FCV": 1, "TCV": 1, "GPV": 1}
@@ -276,124 +276,124 @@ class TestFidelidad:
         assert not [n for n in inf["no_soportado"] if n["elemento"] == "Avisos de lectura"]
         assert [n for n in inf["no_soportado"] if n["elemento"] == "Duración"]  # pide 48 h
 
-    def test_pdd_y_cloro(self):
-        inf = _informe("magna_9377_cmh_pdd_cloro.inp")
+    def test_pdd_and_chlorine(self):
+        inf = _report("magna_9377_cmh_pdd_cloro.inp")
         assert inf["modelo"]["modelo_demanda"] == "PDA"
         assert inf["modelo"]["pdd"] == {"presion_minima": 2.0, "presion_requerida": 15.0, "exponente": 0.5}
         assert inf["modelo"]["calidad"]["parametro"] == "CHEMICAL"
         assert any("PDA" in r for r in inf["respetado"])
         assert not [n for n in inf["no_soportado"] if n["elemento"] == "Duración"]  # 24 h justas
 
-    def test_leakage_se_declara_y_no_impide_importar(self):
-        inf = _informe("epanet23_leakage.inp")
+    def test_leakage_is_declared_and_does_not_prevent_importing(self):
+        inf = _report("epanet23_leakage.inp")
         [leak] = [n for n in inf["no_soportado"] if n["elemento"] == "[LEAKAGE]"]
         assert "EPANET 2.3" in leak["detalle"]
         assert inf["apto"]
 
-    def test_bloqueante(self):
-        inf = _informe("bloqueante_sin_fuente.inp")
+    def test_blocking(self):
+        inf = _report("bloqueante_sin_fuente.inp")
         assert not inf["apto"] and not inf["simulacion_prueba"]["ok"]
         assert inf["diagnostico"]["bloqueantes"] >= 1
 
-    def test_sin_coordenadas(self):
-        inf = _informe("sin_coordenadas.inp")
+    def test_without_coordinates(self):
+        inf = _report("sin_coordenadas.inp")
         assert inf["coordenadas"]["estado"] == "sin_coordenadas"
         assert inf["apto"]
 
-    @pytest.mark.parametrize("red", ["Net1.inp", "Net2.inp", "Net3.inp", "Net6.inp", "ky10.inp", "ky4.inp"])
-    def test_redes_de_wntr(self, red):
-        inf = build_report((WNTR_REDES / red).read_bytes(), red)
+    @pytest.mark.parametrize("network", ["Net1.inp", "Net2.inp", "Net3.inp", "Net6.inp", "ky10.inp", "ky4.inp"])
+    def test_wntr_networks(self, network):
+        inf = build_report((WNTR_NETWORKS / network).read_bytes(), network)
         assert inf["apto"], inf["diagnostico"]
         assert inf["coordenadas"]["estado"] in ("locales", "sin_coordenadas")
 
-    def test_archivo_que_no_es_un_modelo(self):
+    def test_file_that_is_not_a_model(self):
         with pytest.raises(ReadError):
             read_inp(b"[TITLE]\nnada\n")
         with pytest.raises(ReadError):
             read_inp(b"")
 
 
-# ─── Importador y simulador ─────────────────────────────────────────────────
+# ─── Importer and simulator ─────────────────────────────────────────────────
 
 
-class TestImportadorYSimulador:
-    def test_dw_se_guarda_en_mm(self):
-        leido = read_inp(_leer("wgs84_monteria_gpm_dw_emisores.inp"))
-        modelo = importer.model_from_wntr(leido.wn)
-        t1 = next(e for e in modelo.links if e.id == "T1")
-        # 5 milipiés (D-W en GPM) = 1.524 mm
+class TestImporterAndSimulator:
+    def test_dw_is_stored_in_mm(self):
+        parsed = read_inp(_read("wgs84_monteria_gpm_dw_emisores.inp"))
+        model = importer.model_from_wntr(parsed.wn)
+        t1 = next(e for e in model.links if e.id == "T1")
+        # 5 millifeet (D-W in GPM) = 1.524 mm
         assert t1.roughness == pytest.approx(1.524, rel=1e-3)
 
-    def test_sin_coordenadas_no_inventa_cero_cero(self):
-        leido = read_inp(_leer("sin_coordenadas.inp"))
-        modelo = importer.model_from_wntr(leido.wn, with_coordinates=set())
-        assert modelo.nodes_without_coordinates == len(modelo.nodes)
-        assert all(n.x is None and n.y is None for n in modelo.nodes)
+    def test_without_coordinates_it_does_not_invent_zero_zero(self):
+        parsed = read_inp(_read("sin_coordenadas.inp"))
+        model = importer.model_from_wntr(parsed.wn, with_coordinates=set())
+        assert model.nodes_without_coordinates == len(model.nodes)
+        assert all(n.x is None and n.y is None for n in model.nodes)
 
-    def test_no_fuerza_el_paso_hidraulico(self):
-        wn = read_inp(_leer("wgs84_monteria_gpm_dw_emisores.inp")).wn
+    def test_does_not_force_the_hydraulic_step(self):
+        wn = read_inp(_read("wgs84_monteria_gpm_dw_emisores.inp")).wn
         adjust_times(wn, 24)
         assert wn.options.time.hydraulic_timestep == 900
         assert wn.options.time.report_timestep == RESULT_STEP_S
         assert wn.options.time.duration == 24 * 3600
 
-    def test_paso_mayor_de_una_hora_se_reduce(self):
-        wn = wntr.network.WaterNetworkModel(str(WNTR_REDES / "Net1.inp"))
+    def test_step_over_one_hour_is_reduced(self):
+        wn = wntr.network.WaterNetworkModel(str(WNTR_NETWORKS / "Net1.inp"))
         wn.options.time.hydraulic_timestep = 7200
         adjust_times(wn, 24)
         assert wn.options.time.hydraulic_timestep == RESULT_STEP_S
 
-    def test_resultados_horarios_con_paso_de_15_min_y_edad_del_agua(self, tmp_path):
-        wn = read_inp(_leer("wgs84_monteria_gpm_dw_emisores.inp")).wn
+    def test_hourly_results_with_a_15_min_step_and_water_age(self, tmp_path):
+        wn = read_inp(_read("wgs84_monteria_gpm_dw_emisores.inp")).wn
         adjust_times(wn, 24)
         res = wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=str(tmp_path / "sim"))
-        for hora in (0, 1, 12, 23):
-            filas = extract_results(res, wn, hora)
-            assert len(filas) == len(wn.node_name_list)
-        filas = extract_results(res, wn, 12)
-        edades = [f["edad_agua"] for f in filas if f["edad_agua"] is not None]
-        assert edades and max(edades) > 0
-        assert all(f["calidad"] is None for f in filas)
+        for hour in (0, 1, 12, 23):
+            rows = extract_results(res, wn, hour)
+            assert len(rows) == len(wn.node_name_list)
+        rows = extract_results(res, wn, 12)
+        ages = [f["edad_agua"] for f in rows if f["edad_agua"] is not None]
+        assert ages and max(ages) > 0
+        assert all(f["calidad"] is None for f in rows)
 
-    def test_cloro_se_guarda_como_calidad(self, tmp_path):
-        wn = read_inp(_leer("magna_9377_cmh_pdd_cloro.inp")).wn
+    def test_chlorine_is_stored_as_quality(self, tmp_path):
+        wn = read_inp(_read("magna_9377_cmh_pdd_cloro.inp")).wn
         adjust_times(wn, 24)
-        filas = extract_results(wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=str(tmp_path / "sim")), wn, 6)
-        assert any((f["calidad"] or 0) > 0 for f in filas)
-        assert all(f["edad_agua"] is None for f in filas)
+        rows = extract_results(wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=str(tmp_path / "sim")), wn, 6)
+        assert any((f["calidad"] or 0) > 0 for f in rows)
+        assert all(f["edad_agua"] is None for f in rows)
 
 
 # ─── Escala ─────────────────────────────────────────────────────────────────
 
 
-class TestEscala:
-    def test_frontend_sin_topes_fijos(self):
-        nodos = (FRONT / "hooks/useNodosRed.ts").read_text(encoding="utf-8")
+class TestScale:
+    def test_frontend_without_fixed_caps(self):
+        nodes = (FRONT / "hooks/useNodosRed.ts").read_text(encoding="utf-8")
         tele = (FRONT / "hooks/useTelecontrol.ts").read_text(encoding="utf-8")
-        assert "limit: 5000" not in nodos and "traerTodasLasPaginas" in nodos
+        assert "limit: 5000" not in nodes and "traerTodasLasPaginas" in nodes
         assert "limit: 1000" not in tele and "traerTodasLasPaginas" in tele
-        # useTelecontrol.ts conserva sus finales de línea CRLF
+        # useTelecontrol.ts keeps its CRLF line endings
         assert b"\r\n" in (FRONT / "hooks/useTelecontrol.ts").read_bytes()
 
-    def test_paginacion_por_cursor(self, client, admin_token):
+    def test_cursor_pagination(self, client, admin_token):
         h = {"Authorization": f"Bearer {admin_token}"}
-        vistos: list[str] = []
+        seen: list[str] = []
         cursor = None
         for _ in range(100):
             params = {"red_id": 1, "limit": 500, **({"despues_de": cursor} if cursor else {})}
             r = client.get("/api/v1/red/nodos", params=params, headers=h)
             assert r.status_code == 200, r.text
             d = r.json()
-            vistos += [f["properties"]["id"] for f in d["features"]]
+            seen += [f["properties"]["id"] for f in d["features"]]
             cursor = d["siguiente"]
             if cursor is None:
                 break
-        assert len(vistos) == len(set(vistos))
+        assert len(seen) == len(set(seen))
         total = client.get("/api/v1/red/nodos", params={"red_id": 1, "limit": 10000}, headers=h).json()
-        assert total["count"] == len(vistos)
+        assert total["count"] == len(seen)
         assert total["count"] > 0
 
-    def test_enlaces_paginados(self, client, admin_token):
+    def test_paginated_links(self, client, admin_token):
         h = {"Authorization": f"Bearer {admin_token}"}
         r = client.get("/api/v1/red/tuberias", params={"red_id": 1, "limit": 2}, headers=h).json()
         assert r["count"] == 2 and r["siguiente"] == r["features"][-1]["properties"]["id"]
@@ -402,40 +402,40 @@ class TestEscala:
         ).json()
         assert not {f["properties"]["id"] for f in r2["features"]} & {f["properties"]["id"] for f in r["features"]}
 
-    def test_el_limite_ya_no_es_5000(self, client, admin_token):
+    def test_the_limit_is_no_longer_5000(self, client, admin_token):
         h = {"Authorization": f"Bearer {admin_token}"}
         assert client.get("/api/v1/red/nodos", params={"limit": 10000}, headers=h).status_code == 200
         assert client.get("/api/v1/red/tuberias", params={"limit": 10000}, headers=h).status_code == 200
 
-    def test_martin_sirve_las_capas_base(self):
-        martin = (RAIZ / "martin" / "config.yaml").read_text(encoding="utf-8")
+    def test_martin_serves_the_base_layers(self):
+        martin = (ROOT / "martin" / "config.yaml").read_text(encoding="utf-8")
         assert "mvt_nodos" in martin and "mvt_tuberias" in martin
 
 
-# ─── Reglas del plan ────────────────────────────────────────────────────────
+# ─── Rules of the plan ──────────────────────────────────────────────────────
 
 
-def test_router_de_redes_sin_sql():
-    fuente = (RAIZ / "src" / "api" / "routers" / "networks.py").read_text(encoding="utf-8")
-    assert not re.search(r"\btext\(|execute\(|SELECT |INSERT |UPDATE ", fuente)
-    assert fuente.count("require_role") >= 7
+def test_networks_router_without_sql():
+    source = (ROOT / "src" / "api" / "routers" / "networks.py").read_text(encoding="utf-8")
+    assert not re.search(r"\btext\(|execute\(|SELECT |INSERT |UPDATE ", source)
+    assert source.count("require_role") >= 7
 
 
-def test_no_queda_el_endpoint_viejo():
-    for raiz in (RAIZ / "src", FRONT):
-        for p in raiz.rglob("*.py" if raiz.name == "src" else "*.ts*"):
+def test_the_old_endpoint_is_gone():
+    for root in (ROOT / "src", FRONT):
+        for p in root.rglob("*.py" if root.name == "src" else "*.ts*"):
             assert "upload-inp" not in p.read_text(encoding="utf-8", errors="ignore"), p
 
 
 @pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="requiere la base")
-def test_migracion_0003_marca_cereté_como_demostracion(db):
+def test_migration_0003_marks_cerete_as_demo(db):
     from sqlalchemy import text
 
-    filas = dict(
+    rows = dict(
         db.execute(
             text(
                 "SELECT code AS codigo, is_demo AS es_demostracion FROM networks WHERE code IN ('cerete', 'red_cerete_profesional_v9')"
             )
         ).all()
     )
-    assert filas and all(filas.values())
+    assert rows and all(rows.values())

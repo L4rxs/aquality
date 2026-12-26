@@ -1,4 +1,4 @@
-"""Ayudas de las pruebas de F27 (perfil profesional y firma): usuarios y datos claramente ficticios."""
+"""Helpers of the F27 tests (professional profile and signature): clearly fictitious users and data."""
 
 from __future__ import annotations
 
@@ -11,17 +11,17 @@ from sqlalchemy import text
 
 from api.core.database import SessionLocal
 from api.core.security import hash_password
-from tests.auth_util import token_para
+from tests.auth_util import token_for
 
-# Ninguna credencial en el repositorio: claves aleatorias por proceso de pruebas (o las de
-# F27_CLAVE_ING / F27_CLAVE_ADMIN si se definen) para usuarios locales efímeros de prueba.
-CLAVE_ING = os.environ.get("F27_CLAVE_ING") or f"Ing-{secrets.token_urlsafe(18)}"
-CLAVE_ADMIN = os.environ.get("F27_CLAVE_ADMIN") or f"Adm-{secrets.token_urlsafe(18)}"
+# No credential in the repository: random keys per test process (or those of F27_CLAVE_ING / F27_CLAVE_ADMIN if set)
+# for short-lived local test users.
+ENG_PASSWORD = os.environ.get("F27_CLAVE_ING") or f"Ing-{secrets.token_urlsafe(18)}"
+ADMIN_PASSWORD = os.environ.get("F27_CLAVE_ADMIN") or f"Adm-{secrets.token_urlsafe(18)}"
 
 
-def crear_usuario(username: str, rol: str, clave: str) -> int:
+def create_user(username: str, role: str, key: str) -> int:
     with SessionLocal() as db:
-        rol_id = db.execute(text("SELECT id FROM roles WHERE name = :r"), {"r": rol}).scalar()
+        role_id = db.execute(text("SELECT id FROM roles WHERE name = :r"), {"r": role}).scalar()
         uid = db.execute(
             text("""
             INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
@@ -30,19 +30,19 @@ def crear_usuario(username: str, rol: str, clave: str) -> int:
                 role_id = EXCLUDED.role_id
             RETURNING id
         """),
-            {"r": rol_id, "u": username, "e": f"{username}@prueba.invalid", "n": username, "h": hash_password(clave)},
+            {"r": role_id, "u": username, "e": f"{username}@prueba.invalid", "n": username, "h": hash_password(key)},
         ).scalar_one()
         db.commit()
     return int(uid)
 
 
-def borrar_perfil(usuario_id: int) -> None:
+def delete_profile(user_id: int) -> None:
     with SessionLocal() as db:
-        db.execute(text("DELETE FROM professional_profiles WHERE user_id = :u"), {"u": usuario_id})
+        db.execute(text("DELETE FROM professional_profiles WHERE user_id = :u"), {"u": user_id})
         db.commit()
 
 
-def png_firma() -> bytes:
+def signature_png() -> bytes:
     from PIL import Image, ImageDraw
 
     im = Image.new("RGB", (240, 80), "white")
@@ -52,26 +52,26 @@ def png_firma() -> bytes:
     return buf.getvalue()
 
 
-PDF_CERTIFICADO = b"%PDF-1.4\n% certificado de vigencia FICTICIO para pruebas\n%%EOF\n"
+CERTIFICATE_PDF = b"%PDF-1.4\n% certificado de vigencia FICTICIO para pruebas\n%%EOF\n"
 
 
-def datos_perfil(matricula: str = "PRUEBA-00001-FICT", vence_en_dias: int = 180) -> dict[str, str]:
-    hoy = date.today()
+def profile_data(license_number: str = "PRUEBA-00001-FICT", expires_in_days: int = 180) -> dict[str, str]:
+    today = date.today()
     return {
         "nombre_completo": "Ingeniera Ficticia de Pruebas",
         "profesion": "Ingeniera civil (dato de prueba)",
-        "matricula": matricula,
-        "matricula_expedida": (hoy - timedelta(days=3650)).isoformat(),
-        "certificado_expedido": (hoy - timedelta(days=10)).isoformat(),
-        "certificado_vence": (hoy + timedelta(days=vence_en_dias)).isoformat(),
+        "matricula": license_number,
+        "matricula_expedida": (today - timedelta(days=3650)).isoformat(),
+        "certificado_expedido": (today - timedelta(days=10)).isoformat(),
+        "certificado_vence": (today + timedelta(days=expires_in_days)).isoformat(),
         "acepto_tratamiento": "true",
     }
 
 
-def archivos_perfil() -> dict:
+def profile_files() -> dict:
     return {
-        "certificado": ("certificado.pdf", PDF_CERTIFICADO, "application/pdf"),
-        "firma": ("firma.png", png_firma(), "image/png"),
+        "certificado": ("certificado.pdf", CERTIFICATE_PDF, "application/pdf"),
+        "firma": ("firma.png", signature_png(), "image/png"),
     }
 
 
@@ -80,30 +80,30 @@ def auth(token: str) -> dict[str, str]:
 
 
 def token(username: str) -> str:
-    return token_para(username)
+    return token_for(username)
 
 
-def texto_pdf(contenido: bytes) -> str:
-    """Texto de un PDF de ReportLab (flujos Flate y operadores Tj), sin dependencias nuevas."""
+def pdf_text(content: bytes) -> str:
+    """Text of a ReportLab PDF (Flate streams and Tj operators), with no new dependencies."""
     import base64
     import re
     import zlib
 
-    partes: list[str] = []
-    for m in re.finditer(rb"stream\r?\n(.*?)\s*endstream", contenido, re.S):
-        datos = m.group(1).strip()
-        if datos.endswith(b"~>"):  # ReportLab: /ASCII85Decode + /FlateDecode
+    parts: list[str] = []
+    for m in re.finditer(rb"stream\r?\n(.*?)\s*endstream", content, re.S):
+        data = m.group(1).strip()
+        if data.endswith(b"~>"):  # ReportLab: /ASCII85Decode + /FlateDecode
             try:
-                datos = base64.a85decode(datos[:-2], adobe=False)
+                data = base64.a85decode(data[:-2], adobe=False)
             except ValueError:
                 continue
         try:
-            datos = zlib.decompress(datos)
+            data = zlib.decompress(data)
         except zlib.error:
             pass
-        for t in re.finditer(rb"\(((?:\\.|[^\\)])*)\)\s*Tj", datos, re.S):
-            crudo = t.group(1)
-            crudo = re.sub(rb"\\([0-7]{1,3})", lambda x: bytes([int(x.group(1), 8)]), crudo)
-            crudo = re.sub(rb"\\(.)", rb"\1", crudo)
-            partes.append(crudo.decode("cp1252", errors="replace"))
-    return " ".join(" ".join(partes).split())
+        for t in re.finditer(rb"\(((?:\\.|[^\\)])*)\)\s*Tj", data, re.S):
+            raw = t.group(1)
+            raw = re.sub(rb"\\([0-7]{1,3})", lambda x: bytes([int(x.group(1), 8)]), raw)
+            raw = re.sub(rb"\\(.)", rb"\1", raw)
+            parts.append(raw.decode("cp1252", errors="replace"))
+    return " ".join(" ".join(parts).split())

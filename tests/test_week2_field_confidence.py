@@ -1,10 +1,8 @@
 """
-Semana 2 — Confianza hidráulica N0–N3 y mediciones de campo.
+Week 2 — N0–N3 hydraulic confidence and field measurements.
 
-Cubre: reglas de nivel, banda Monte Carlo reproducible, /red/nodos con
-confianza, lectura puntual de manómetro (unidades, GPS, validaciones),
-CSV de data-logger, comparación medido vs simulado de la misma hora y
-métricas globales.
+Covers: level rules, reproducible Monte Carlo band, /red/nodos with confidence, spot gauge reading (units, GPS,
+validations), data-logger CSV, comparison of measured vs simulated of the same hour and global metrics.
 """
 
 from datetime import UTC, datetime, timedelta, timezone
@@ -21,7 +19,7 @@ from api.services.confidence import (
 from api.tasks.calibration import _get_pressure_measurements
 from epanet.simulator import get_default_inp_path, simulate_network
 
-NODO = "BQ_BELLA_VISTA"
+NODE = "BQ_BELLA_VISTA"
 
 
 def _auth(token):
@@ -29,15 +27,15 @@ def _auth(token):
 
 
 @pytest.fixture(scope="module")
-def cerete_simulado():
-    """Simulación con la hora actual (como el beat): hay presión simulada reciente."""
+def simulated_cerete():
+    """Simulation with the current time (like the beat): there is a recent simulated pressure."""
     r = simulate_network("cerete")
     return r["red_id"]
 
 
 @pytest.fixture
-def cerete(db, cerete_simulado):
-    mid = cerete_simulado
+def cerete(db, simulated_cerete):
+    mid = simulated_cerete
     db.execute(text("DELETE FROM field_measurements WHERE network_id = :m"), {"m": mid})
     db.commit()
     recompute_levels(db, mid)
@@ -48,44 +46,44 @@ def cerete(db, cerete_simulado):
     recompute_levels(db, mid)
 
 
-def _hora_simulada(db, mid, nodo=NODO, horas_atras=3):
-    """Una hora con simulación guardada y su presión (para medir 'dentro' de ella)."""
+def _simulated_hour(db, mid, node=NODE, hours_ago=3):
+    """An hour with a stored simulation and its pressure (to measure 'inside' it)."""
     t = db.execute(
         text("""
         SELECT timestamp, pressure AS presion FROM simulation_results
         WHERE network_id = :m AND node_id = :n
         ORDER BY timestamp DESC OFFSET :o LIMIT 1
     """),
-        {"m": mid, "n": nodo, "o": horas_atras},
+        {"m": mid, "n": node, "o": hours_ago},
     ).fetchone()
     return t[0], float(t[1])
 
 
-def _nivel(db, mid, nodo=NODO):
+def _level(db, mid, node=NODE):
     return db.execute(
         text(
             "SELECT level AS nivel, confidence_level AS nivel_confianza FROM node_confidence WHERE network_id=:m AND node_id=:n"
         ),
-        {"m": mid, "n": nodo},
+        {"m": mid, "n": node},
     ).fetchone()
 
 
 # ─────────────────────────────── Niveles N0–N3 ───────────────────────────────
 
 
-class TestNiveles:
-    def test_n1_simulado_con_simulacion_reciente(self, db, cerete):
-        assert tuple(_nivel(db, cerete)) == (1, "simulado")
+class TestLevels:
+    def test_n1_simulated_with_a_recent_simulation(self, db, cerete):
+        assert tuple(_level(db, cerete)) == (1, "simulado")
 
-    def test_n0_sin_simulacion_reciente(self, db):
+    def test_n0_without_a_recent_simulation(self, db):
         mid = db.execute(text("SELECT id FROM networks WHERE code='san_carlos'")).scalar()
         db.execute(text("DELETE FROM simulation_results WHERE network_id=:m"), {"m": mid})
         db.commit()
-        conteo = recompute_levels(db, mid)
+        count_value = recompute_levels(db, mid)
         total = db.execute(text("SELECT COUNT(*) FROM nodes WHERE network_id=:m AND is_active"), {"m": mid}).scalar()
-        assert conteo["topologia"] == total and conteo["simulado"] == 0
+        assert count_value["topologia"] == total and count_value["simulado"] == 0
 
-    def test_n2_solo_con_calibracion_aprobada(self, db, cerete):
+    def test_n2_only_with_an_approved_calibration(self, db, cerete):
         cal_id = db.execute(
             text("""
             INSERT INTO calibrations (network_id, period_month, period_year, status)
@@ -98,17 +96,17 @@ class TestNiveles:
             INSERT INTO adjusted_nodes (calibration_id, node_id, demand_before, demand_after, applied_factor)
             VALUES (:c, :n, 1, 1.2, 1.2)
         """),
-            {"c": cal_id, "n": NODO},
+            {"c": cal_id, "n": NODE},
         )
         db.commit()
         try:
             recompute_levels(db, cerete)
-            assert _nivel(db, cerete)[0] == 1, "Un candidato sin aprobar no sube a N2"
+            assert _level(db, cerete)[0] == 1, "Un candidato sin aprobar no sube a N2"
             db.execute(text("UPDATE calibrations SET status='aprobado', approved_at=NOW() WHERE id=:c"), {"c": cal_id})
             db.commit()
             recompute_levels(db, cerete)
-            # F11: una aprobación que no produjo la versión activa del modelo no da N2
-            assert _nivel(db, cerete)[0] == 1
+            # F11: an approval that did not produce the active version of the model does not give N2
+            assert _level(db, cerete)[0] == 1
             db.execute(
                 text("""
                 UPDATE calibrations SET model_version_id = (SELECT model_version_id FROM networks WHERE id = :m)
@@ -118,13 +116,13 @@ class TestNiveles:
             )
             db.commit()
             recompute_levels(db, cerete)
-            assert tuple(_nivel(db, cerete)) == (2, "calibrado_facturacion")
+            assert tuple(_level(db, cerete)) == (2, "calibrado_facturacion")
         finally:
             db.execute(text("DELETE FROM calibrations WHERE id=:c"), {"c": cal_id})
             db.commit()
 
-    def test_n3_tras_medicion_comparada_y_prevalece(self, db, cerete):
-        ts, sim = _hora_simulada(db, cerete)
+    def test_n3_after_a_compared_measurement_and_it_prevails(self, db, cerete):
+        ts, sim = _simulated_hour(db, cerete)
         r = svc.record_spot(
             db,
             network_id=cerete,
@@ -133,32 +131,32 @@ class TestNiveles:
             measured_at=ts + timedelta(minutes=20),
             instrument_code="MAN-T01",
             field_worker_id=None,
-            node_id=NODO,
+            node_id=NODE,
         )
         assert r["confianza_antes"]["nivel"] == 1
         assert r["confianza_despues"] == {"nivel": 3, "nivel_confianza": "validado_campo"}
-        fila = db.execute(
+        row = db.execute(
             text(
                 "SELECT delta_mwc AS delta_mca, last_validation AS ultima_validacion FROM node_confidence WHERE network_id=:m AND node_id=:n"
             ),
-            {"m": cerete, "n": NODO},
+            {"m": cerete, "n": NODE},
         ).fetchone()
-        assert float(fila[0]) == pytest.approx(1.5, abs=1e-3) and fila[1] is not None
+        assert float(row[0]) == pytest.approx(1.5, abs=1e-3) and row[1] is not None
 
 
-class TestBandaMonteCarlo:
-    def test_banda_reproducible_y_con_supuestos(self):
+class TestMonteCarloBand:
+    def test_band_is_reproducible_and_states_its_assumptions(self):
         inp = str(get_default_inp_path("cerete"))
         a = compute_montecarlo_band(inp, {}, samples=10, seed=7)
         b = compute_montecarlo_band(inp, {}, samples=10, seed=7)
         assert a["banda"] == b["banda"], "Misma semilla → misma banda"
         assert a["supuestos"]["metodo"] == "montecarlo" and a["supuestos"]["muestras"] == 10
-        pmin, pmax, ref = a["banda"][NODO]
+        pmin, pmax, ref = a["banda"][NODE]
         assert pmin <= pmax
         assert pmax - pmin > 0, "Perturbar C y demanda debe producir dispersión"
 
-    def test_recalcular_guarda_banda_en_tabla(self, db, cerete):
-        # F24d: sin la huella guardada, el Monte Carlo se repite (si no, la banda sigue vigente)
+    def test_recompute_saves_the_band_in_the_table(self, db, cerete):
+        # F24d: without the stored hash, the Monte Carlo is repeated (otherwise, the band is still valid)
         db.execute(
             text("UPDATE node_confidence SET band_assumptions = band_assumptions - 'huella' WHERE network_id = :m"),
             {"m": cerete},
@@ -166,20 +164,20 @@ class TestBandaMonteCarlo:
         db.commit()
         out = recompute_confidence(db, cerete, str(get_default_inp_path("cerete")), samples=8)
         assert out["nodos_con_banda"] > 0
-        fila = db.execute(
+        row = db.execute(
             text("""
             SELECT estimated_min_pressure AS presion_min_estimada, estimated_max_pressure AS presion_max_estimada, reference_hour AS hora_referencia, band_assumptions AS supuestos_banda
             FROM node_confidence WHERE network_id=:m AND node_id=:n
         """),
-            {"m": cerete, "n": NODO},
+            {"m": cerete, "n": NODE},
         ).fetchone()
-        assert fila[0] is not None and fila[1] is not None and fila[0] <= fila[1]
-        assert fila[3]["nota"].startswith("Banda de sensibilidad")
+        assert row[0] is not None and row[1] is not None and row[0] <= row[1]
+        assert row[3]["nota"].startswith("Banda de sensibilidad")
 
 
-class TestApiConfianza:
-    def test_nodos_incluye_confianza_y_filtra_por_nivel(self, client, admin_token, db, cerete):
-        ts, sim = _hora_simulada(db, cerete)
+class TestApiConfidence:
+    def test_nodes_include_confidence_and_filter_by_level(self, client, admin_token, db, cerete):
+        ts, sim = _simulated_hour(db, cerete)
         svc.record_spot(
             db,
             network_id=cerete,
@@ -188,46 +186,46 @@ class TestApiConfianza:
             measured_at=ts + timedelta(minutes=5),
             instrument_code="MAN-T02",
             field_worker_id=None,
-            node_id=NODO,
+            node_id=NODE,
         )
         res = client.get("/api/v1/red/nodos", params={"red_id": cerete, "limit": 5000}, headers=_auth(admin_token))
         assert res.status_code == 200
         props = {f["properties"]["id"]: f["properties"] for f in res.json()["features"]}
-        assert props[NODO]["nivel"] == 3 and props[NODO]["nivel_confianza"] == "validado_campo"
-        assert props[NODO]["delta_mca"] == pytest.approx(0.0, abs=1e-3)
+        assert props[NODE]["nivel"] == 3 and props[NODE]["nivel_confianza"] == "validado_campo"
+        assert props[NODE]["delta_mca"] == pytest.approx(0.0, abs=1e-3)
         for k in ("presion_min_estimada", "presion_max_estimada", "confianza_calculada"):
-            assert k in props[NODO]
+            assert k in props[NODE]
 
-        solo3 = client.get(
+        only3 = client.get(
             "/api/v1/red/nodos", params={"red_id": cerete, "niveles": "3"}, headers=_auth(admin_token)
         ).json()["features"]
-        assert [f["properties"]["id"] for f in solo3] == [NODO]
+        assert [f["properties"]["id"] for f in only3] == [NODE]
 
-        resumen = client.get(
+        summary = client.get(
             "/api/v1/red/confianza/resumen", params={"red_id": cerete}, headers=_auth(admin_token)
         ).json()
-        assert resumen["conteo"]["validado_campo"] == 1
-        assert resumen["total_nodos"] == len(props)
+        assert summary["conteo"]["validado_campo"] == 1
+        assert summary["total_nodos"] == len(props)
 
-    def test_niveles_invalidos_400(self, client, admin_token):
+    def test_invalid_levels_400(self, client, admin_token):
         res = client.get("/api/v1/red/nodos", params={"niveles": "7"}, headers=_auth(admin_token))
         assert res.status_code == 400
 
 
-# ─────────────────────────────── Manómetro puntual ───────────────────────────
+# ─────────────────────────────── Spot gauge reading ──────────────────────────
 
 
-class TestManometroPuntual:
+class TestSpotPressureGauge:
     def _post(self, client, token, **kw):
         return client.post("/api/v1/campo/mediciones/puntual", headers=_auth(token), json=kw)
 
-    def test_compara_con_la_simulacion_de_la_misma_hora(self, client, admin_token, db, cerete):
-        ts, sim = _hora_simulada(db, cerete)
+    def test_compares_with_the_simulation_of_the_same_hour(self, client, admin_token, db, cerete):
+        ts, sim = _simulated_hour(db, cerete)
         res = self._post(
             client,
             admin_token,
             red_id=cerete,
-            nodo_id=NODO,
+            nodo_id=NODE,
             presion=sim - 2.0,
             fecha_hora=(ts + timedelta(minutes=40)).isoformat(),
             instrumento_codigo="MAN-07",
@@ -241,13 +239,13 @@ class TestManometroPuntual:
         assert d["error_porcentual"] == pytest.approx(-2.0 / sim * 100, abs=1e-2)
         assert d["confianza_despues"]["nivel"] == 3
 
-    def test_convierte_psi_a_mca(self, client, admin_token, db, cerete):
-        ts, _ = _hora_simulada(db, cerete)
+    def test_converts_psi_to_mwc(self, client, admin_token, db, cerete):
+        ts, _ = _simulated_hour(db, cerete)
         res = self._post(
             client,
             admin_token,
             red_id=cerete,
-            nodo_id=NODO,
+            nodo_id=NODE,
             presion=20,
             unidad="psi",
             fecha_hora=ts.isoformat(),
@@ -256,11 +254,11 @@ class TestManometroPuntual:
         assert res.status_code == 201
         assert res.json()["presion_mca"] == pytest.approx(20 * 0.70307, abs=1e-3)
 
-    def test_asignacion_por_gps_al_nudo_mas_cercano(self, client, admin_token, db, cerete):
+    def test_gps_assignment_to_the_nearest_junction(self, client, admin_token, db, cerete):
         lat, lon = db.execute(
-            text("SELECT ST_Y(geom), ST_X(geom) FROM nodes WHERE network_id=:m AND id=:n"), {"m": cerete, "n": NODO}
+            text("SELECT ST_Y(geom), ST_X(geom) FROM nodes WHERE network_id=:m AND id=:n"), {"m": cerete, "n": NODE}
         ).fetchone()
-        ts, _ = _hora_simulada(db, cerete)
+        ts, _ = _simulated_hour(db, cerete)
         res = self._post(
             client,
             admin_token,
@@ -273,10 +271,10 @@ class TestManometroPuntual:
         )
         assert res.status_code == 201, res.text
         d = res.json()
-        assert d["nodo_id"] == NODO
-        assert 5 < d["distancia_nodo_m"] < 20  # ~11 m por 0.0001° de latitud
+        assert d["nodo_id"] == NODE
+        assert 5 < d["distancia_nodo_m"] < 20  # ~11 m per 0.0001° of latitude
 
-    def test_gps_lejos_de_la_red_404(self, client, admin_token, cerete):
+    def test_gps_far_from_the_network_404(self, client, admin_token, cerete):
         res = self._post(
             client,
             admin_token,
@@ -290,36 +288,36 @@ class TestManometroPuntual:
         assert res.status_code == 404
 
     @pytest.mark.parametrize(
-        "cambio,codigo",
+        "change,code",
         [
-            ({"presion": 400}, 422),  # fuera de rango físico
+            ({"presion": 400}, 422),  # out of physical range
             ({"presion": -3}, 422),
             ({"unidad": "atm"}, 422),  # unidad no soportada
             ({"nodo_id": "NO_EXISTE"}, 404),
             ({"fecha_hora": "2099-01-01T00:00:00-05:00"}, 422),  # futuro
-            ({"fecha_hora": "2026-01-01T10:00:00"}, 422),  # sin zona horaria
+            ({"fecha_hora": "2026-01-01T10:00:00"}, 422),  # no time zone
         ],
     )
-    def test_validaciones(self, client, admin_token, cerete, cambio, codigo):
+    def test_validations(self, client, admin_token, cerete, change, code):
         base = dict(
             red_id=cerete,
-            nodo_id=NODO,
+            nodo_id=NODE,
             presion=15,
             fecha_hora=datetime.now(UTC).isoformat(),
             instrumento_codigo="MAN-V",
         )
-        base.update(cambio)
-        assert self._post(client, admin_token, **base).status_code == codigo
+        base.update(change)
+        assert self._post(client, admin_token, **base).status_code == code
 
-    def test_sin_simulacion_de_esa_hora_no_valida_el_nodo(self, client, admin_token, db, cerete):
-        hace = datetime.now(UTC) - timedelta(days=200)
+    def test_without_a_simulation_for_that_hour_the_node_is_not_validated(self, client, admin_token, db, cerete):
+        ago = datetime.now(UTC) - timedelta(days=200)
         res = self._post(
             client,
             admin_token,
             red_id=cerete,
-            nodo_id=NODO,
+            nodo_id=NODE,
             presion=15,
-            fecha_hora=hace.isoformat(),
+            fecha_hora=ago.isoformat(),
             instrumento_codigo="MAN-OLD",
         )
         assert res.status_code == 201
@@ -328,25 +326,25 @@ class TestManometroPuntual:
         assert d["motivo_sin_comparacion"]
         assert d["confianza_despues"]["nivel"] == 1, "Sin comparación no hay validación de campo"
 
-    def test_rol_gerencia_no_registra(self, client, db, cerete):
+    def test_management_role_does_not_record(self, client, db, cerete):
         from api.core.security import hash_password
-        from tests.auth_util import token_para
+        from tests.auth_util import token_for
 
-        rol = db.execute(text("SELECT id FROM roles WHERE name='gerencia'")).scalar()
+        role = db.execute(text("SELECT id FROM roles WHERE name='gerencia'")).scalar()
         db.execute(
             text("""
             INSERT INTO users (role_id, username, email, hashed_password, is_active)
             VALUES (:r, 'gerente_campo', 'gc@test.local', :h, TRUE)
             ON CONFLICT (username) DO UPDATE SET role_id = EXCLUDED.role_id
         """),
-            {"r": rol, "h": hash_password("x-123456")},
+            {"r": role, "h": hash_password("x-123456")},
         )
         db.commit()
         res = self._post(
             client,
-            token_para("gerente_campo"),
+            token_for("gerente_campo"),
             red_id=cerete,
-            nodo_id=NODO,
+            nodo_id=NODE,
             presion=15,
             fecha_hora=datetime.now(UTC).isoformat(),
             instrumento_codigo="MAN-G",
@@ -358,8 +356,8 @@ class TestManometroPuntual:
 
 
 class TestDatalogger:
-    def _subir(self, client, token, mid, csv, **form):
-        data = {"red_id": str(mid), "instrumento_codigo": "LOG-01", "nodo_id": NODO, **form}
+    def _upload_file(self, client, token, mid, csv, **form):
+        data = {"red_id": str(mid), "instrumento_codigo": "LOG-01", "nodo_id": NODE, **form}
         return client.post(
             "/api/v1/campo/mediciones/datalogger",
             headers=_auth(token),
@@ -367,14 +365,14 @@ class TestDatalogger:
             files={"file": ("logger.csv", csv.encode(), "text/csv")},
         )
 
-    def test_csv_valida_rechaza_y_deduplica(self, client, admin_token, db, cerete):
-        ts, sim = _hora_simulada(db, cerete, horas_atras=4)
-        ts2, sim2 = _hora_simulada(db, cerete, horas_atras=3)
+    def test_csv_validates_rejects_and_deduplicates(self, client, admin_token, db, cerete):
+        ts, sim = _simulated_hour(db, cerete, hours_ago=4)
+        ts2, sim2 = _simulated_hour(db, cerete, hours_ago=3)
         local = timezone(timedelta(hours=-5))
         f1 = (ts + timedelta(minutes=15)).astimezone(local).strftime("%Y-%m-%d %H:%M:%S")
         f2 = (ts2 + timedelta(minutes=15)).astimezone(local).strftime("%Y-%m-%d %H:%M:%S")
         csv = f"fecha_hora;presion_mca\n{f1};{sim + 1.0:.4f}\n{f2};{sim2 - 3.0:.4f}\nno-es-fecha;12\n{f1};-4\n"
-        res = self._subir(client, admin_token, cerete, csv)  # fechas sin zona → America/Bogota
+        res = self._upload_file(client, admin_token, cerete, csv)  # dates without a zone → America/Bogota
         assert res.status_code == 201, res.text
         d = res.json()
         assert d["insertadas"] == 2 and d["comparadas"] == 2
@@ -383,25 +381,25 @@ class TestDatalogger:
         assert d["sesgo_mca"] == pytest.approx(-1.0, abs=1e-3)
         assert d["confianza_despues"]["nivel"] == 3
 
-        otra = self._subir(client, admin_token, cerete, csv).json()
-        assert otra["insertadas"] == 0 and otra["duplicadas"] == 2
+        other = self._upload_file(client, admin_token, cerete, csv).json()
+        assert other["insertadas"] == 0 and other["duplicadas"] == 2
 
-    def test_csv_sin_columnas_validas_400(self, client, admin_token, cerete):
-        res = self._subir(client, admin_token, cerete, "a,b\n1,2\n")
+    def test_csv_without_valid_columns_400(self, client, admin_token, cerete):
+        res = self._upload_file(client, admin_token, cerete, "a,b\n1,2\n")
         assert res.status_code == 400
 
-    def test_metricas_globales(self, client, admin_token, db, cerete):
-        ts, sim = _hora_simulada(db, cerete)
-        for delta, minuto in ((1.0, 5), (-3.0, 25)):
+    def test_global_metrics(self, client, admin_token, db, cerete):
+        ts, sim = _simulated_hour(db, cerete)
+        for delta, minute in ((1.0, 5), (-3.0, 25)):
             svc.record_spot(
                 db,
                 network_id=cerete,
                 pressure=sim + delta,
                 unit="mca",
-                measured_at=ts + timedelta(minutes=minuto),
-                instrument_code=f"MAN-M{minuto}",
+                measured_at=ts + timedelta(minutes=minute),
+                instrument_code=f"MAN-M{minute}",
                 field_worker_id=None,
-                node_id=NODO,
+                node_id=NODE,
             )
         m = client.get("/api/v1/campo/metricas", params={"red_id": cerete}, headers=_auth(admin_token)).json()
         assert m["mediciones"] == 2 and m["comparadas"] == 2
@@ -413,8 +411,8 @@ class TestDatalogger:
         assert hist["total"] == 2
 
 
-def test_calibracion_valida_con_mediciones_de_campo(db, cerete):
-    ts, sim = _hora_simulada(db, cerete)
+def test_calibration_validates_with_field_measurements(db, cerete):
+    ts, sim = _simulated_hour(db, cerete)
     svc.record_spot(
         db,
         network_id=cerete,
@@ -423,8 +421,8 @@ def test_calibracion_valida_con_mediciones_de_campo(db, cerete):
         measured_at=ts,
         instrument_code="MAN-CAL",
         field_worker_id=None,
-        node_id=NODO,
+        node_id=NODE,
     )
     med = _get_pressure_measurements(db, cerete)
-    hora_local = ts.astimezone(timezone(timedelta(hours=-5))).hour
-    assert med[(NODO, hora_local)] == pytest.approx(sim, abs=1e-3)
+    local_hour = ts.astimezone(timezone(timedelta(hours=-5))).hour
+    assert med[(NODE, local_hour)] == pytest.approx(sim, abs=1e-3)

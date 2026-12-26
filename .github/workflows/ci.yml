@@ -230,7 +230,7 @@ jobs:
       - name: Descargar el corpus de redes (F25)
         env:
           CORPUS_OBLIGATORIO: "1"
-        run: python tests/corpus/descargar.py
+        run: python tests/corpus/download.py
 
       - name: Run pytest
         env:

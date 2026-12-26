@@ -1,19 +1,18 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-F27b · usuarios, perfiles y aval (prioridad 2).
+F27b · users, profiles and endorsement (priority 2).
 
-- D-F11-11: un admin crea usuarios con rol y contraseña inicial; el usuario la
-  cambia en su primer ingreso y, mientras tanto, la API solo le deja cambiarla;
-- D-F11-13: desactivar y reactivar usuarios y perfiles conserva documentos y
-  bitácora; desactivado no entra (usuario) o no firma ni avala (perfil);
-- D-F11-12: el aval se revoca con motivo; los dictámenes nuevos vuelven a decir
-  "reglas sin aval profesional"; los firmados no cambian. Un perfil desactivado
-  o con el certificado vencido deja de avalar;
-- la bitácora registra el intento de validarse a sí mismo y el motivo de cada
-  firma fallida;
-- el reporte firmado dice "reporte".
+- D-F11-11: an admin creates users with a role and an initial password; the user changes it on their first
+  sign-in and, meanwhile, the API only lets them change it;
+- D-F11-13: deactivating and reactivating users and profiles keeps documents and log; a deactivated one does
+  not get in (user) or does not sign or endorse (profile);
+- D-F11-12: the endorsement is revoked with a reason; new audit opinions say "reglas sin aval profesional"
+  again; the signed ones do not change. A profile that is deactivated or whose certificate expired stops
+  endorsing;
+- the log records the attempt to validate oneself and the reason of each failed signature;
+- the signed report says "reporte".
 
-Datos ficticios; contraseñas aleatorias por proceso (ninguna en el repositorio).
+Fictitious data; random passwords per process (none in the repository).
 """
 
 from __future__ import annotations
@@ -25,314 +24,315 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from api.services import signature
-from tests.f27_firma_util import CLAVE_ING, auth, crear_usuario, texto_pdf, token
-from tests.test_auditoria import _auditar, auditoria_aislada  # noqa: F401
-from tests.test_f27_aval import AVAL, _avalar, sin_avales  # noqa: F401
-from tests.test_f27_firma import _firmar, _validar, dictamen_pendiente, firmante  # noqa: F401
+from tests.f27_signature_util import ENG_PASSWORD, auth, create_user, pdf_text, token
+from tests.test_audit import _audit, isolated_audit  # noqa: F401
+from tests.test_f27_endorsement import ENDORSEMENT, _endorse, without_endorsements  # noqa: F401
+from tests.test_f27_signature import _sign, _validate, pending_opinion, signer  # noqa: F401
 
-USUARIOS = "/api/v1/usuarios"
-PERFIL = "/api/v1/perfil-profesional"
-PREFIJO = "f27b_prueba_"
+USERS = "/api/v1/usuarios"
+PROFILE = "/api/v1/perfil-profesional"
+PREFIX = "f27b_prueba_"
 
 
-def _clave() -> str:
+def _password() -> str:
     return f"Temp-{secrets.token_urlsafe(16)}"
 
 
 @pytest.fixture
-def limpiar_usuarios(db):
-    """Borra los usuarios ficticios de esta prueba (sin documentos firmados) antes y después."""
+def clean_users(db):
+    """Deletes the fictitious users of this test (without signed documents) before and after."""
 
-    def limpiar() -> None:
+    def clean() -> None:
         db.rollback()
         db.execute(
             text("""
             DELETE FROM users WHERE username LIKE :p
               AND id NOT IN (SELECT user_id FROM professional_profiles)
         """),
-            {"p": PREFIJO + "%"},
+            {"p": PREFIX + "%"},
         )
         db.commit()
 
-    limpiar()
+    clean()
     yield
-    limpiar()
+    clean()
 
 
-def _crear(client, tok, username, rol="operador", password=None, email=None):
+def _create(client, tok, username, role="operador", password=None, email=None):
     return client.post(
-        USUARIOS,
+        USERS,
         headers=auth(tok),
         json={
             "username": username,
             "email": email or f"{username}@prueba.invalid",
             "nombre_completo": "Persona Ficticia de Pruebas",
-            "rol": rol,
-            "password": password or _clave(),
+            "rol": role,
+            "password": password or _password(),
         },
     )
 
 
 def _login(client, username, password):
-    """Login por la API; borra las cookies para que cada petición use solo el token que se le pasa."""
+    """Login through the API; it deletes the cookies so each request only uses the token it is given."""
     r = client.post("/api/v1/auth/login", data={"username": username, "password": password})
     client.cookies.clear()
     return r
 
 
-def _ultima(db, accion):
+def _latest(db, action):
     return (
         db.execute(
             text(
                 "SELECT succeeded AS exito, detail AS detalle, resource AS recurso FROM access_logs WHERE action = :a ORDER BY id DESC LIMIT 1"
             ),
-            {"a": accion},
+            {"a": action},
         )
         .mappings()
         .first()
     )
 
 
-class TestCrearUsuarios:
-    def test_crear_cambiar_password_inicial_y_bitacora(self, client, admin_token, limpiar_usuarios, db):
-        clave = _clave()
-        r = _crear(client, admin_token, PREFIJO + "ana", rol="ingeniero", password=clave)
+class TestCreateUsers:
+    def test_create_change_initial_password_and_access_log(self, client, admin_token, clean_users, db):
+        key = _password()
+        r = _create(client, admin_token, PREFIX + "ana", role="ingeniero", password=key)
         assert r.status_code == 201, r.text
         u = r.json()
         assert u["rol"] == "ingeniero" and u["activo"] is True and u["debe_cambiar_password"] is True
         assert "hashed_password" not in u
 
-        b = _ultima(db, "usuario_creado")
+        b = _latest(db, "usuario_creado")
         assert b["exito"] is True and b["detalle"]["usuario_id"] == u["id"]
-        assert clave not in str(b["detalle"])
+        assert key not in str(b["detalle"])
 
-        # Primer ingreso: puede entrar, pero solo ver su perfil y cambiar la contraseña.
-        login = _login(client, PREFIJO + "ana", clave)
+        # First sign-in: they can enter, but only see their profile and change the password.
+        login = _login(client, PREFIX + "ana", key)
         assert login.status_code == 200, login.text
         assert login.json()["user_info"]["debe_cambiar_password"] is True
         tok = login.json()["access_token"]
         me = client.get("/api/v1/auth/me", headers=auth(tok))
         assert me.status_code == 200 and me.json()["debe_cambiar_password"] is True
-        bloqueada = client.get(PERFIL, headers=auth(tok))
-        assert bloqueada.status_code == 403
-        assert bloqueada.headers.get("X-Debe-Cambiar-Password") == "1"
+        locked = client.get(PROFILE, headers=auth(tok))
+        assert locked.status_code == 403
+        assert locked.headers.get("X-Debe-Cambiar-Password") == "1"
 
-        igual = client.post(
-            "/api/v1/auth/cambiar-password", headers=auth(tok), json={"current_password": clave, "new_password": clave}
+        equal = client.post(
+            "/api/v1/auth/cambiar-password", headers=auth(tok), json={"current_password": key, "new_password": key}
         )
-        assert igual.status_code == 400
-        nueva = _clave()
+        assert equal.status_code == 400
+        new_item = _password()
         ok = client.post(
-            "/api/v1/auth/cambiar-password", headers=auth(tok), json={"current_password": clave, "new_password": nueva}
+            "/api/v1/auth/cambiar-password", headers=auth(tok), json={"current_password": key, "new_password": new_item}
         )
         assert ok.status_code == 200, ok.text
-        assert client.get(PERFIL, headers=auth(tok)).status_code == 200
+        assert client.get(PROFILE, headers=auth(tok)).status_code == 200
         assert client.get("/api/v1/auth/me", headers=auth(tok)).json()["debe_cambiar_password"] is False
 
-    def test_validaciones_y_solo_admin(self, client, admin_token, limpiar_usuarios, db):
-        assert _crear(client, admin_token, PREFIJO + "dup").status_code == 201
-        assert _crear(client, admin_token, PREFIJO + "dup").status_code == 409
-        assert _crear(client, admin_token, PREFIJO + "otro", email=f"{PREFIJO}dup@prueba.invalid").status_code == 409
-        assert _crear(client, admin_token, "X").status_code == 422
-        assert _crear(client, admin_token, PREFIJO + "corta", password="corta-123").status_code == 422
-        assert _crear(client, admin_token, PREFIJO + "rol", rol="superusuario").status_code == 422
-        assert _ultima(db, "usuario_creado")["exito"] is False
+    def test_validations_and_only_admin(self, client, admin_token, clean_users, db):
+        assert _create(client, admin_token, PREFIX + "dup").status_code == 201
+        assert _create(client, admin_token, PREFIX + "dup").status_code == 409
+        assert _create(client, admin_token, PREFIX + "otro", email=f"{PREFIX}dup@prueba.invalid").status_code == 409
+        assert _create(client, admin_token, "X").status_code == 422
+        assert _create(client, admin_token, PREFIX + "corta", password="corta-123").status_code == 422
+        assert _create(client, admin_token, PREFIX + "rol", role="superusuario").status_code == 422
+        assert _latest(db, "usuario_creado")["exito"] is False
 
-        crear_usuario(PREFIJO + "ing", "ingeniero", CLAVE_ING)
-        t_ing = token(PREFIJO + "ing")
-        assert client.get(USUARIOS, headers=auth(t_ing)).status_code == 403
-        assert _crear(client, t_ing, PREFIJO + "x").status_code == 403
+        create_user(PREFIX + "ing", "ingeniero", ENG_PASSWORD)
+        t_ing = token(PREFIX + "ing")
+        assert client.get(USERS, headers=auth(t_ing)).status_code == 403
+        assert _create(client, t_ing, PREFIX + "x").status_code == 403
 
-        lista = client.get(USUARIOS, headers=auth(admin_token))
-        assert lista.status_code == 200
-        assert set(lista.json()["roles"]) == {"admin", "gerencia", "ingeniero", "operador"}
-        assert any(x["username"] == PREFIJO + "dup" for x in lista.json()["usuarios"])
+        items = client.get(USERS, headers=auth(admin_token))
+        assert items.status_code == 200
+        assert set(items.json()["roles"]) == {"admin", "gerencia", "ingeniero", "operador"}
+        assert any(x["username"] == PREFIX + "dup" for x in items.json()["usuarios"])
 
 
-class TestDesactivarUsuarios:
-    def test_desactivar_cierra_sesiones_y_reactivar(self, client, admin_token, limpiar_usuarios, db):
-        clave = _clave()
-        uid = _crear(client, admin_token, PREFIJO + "bea", password=clave).json()["id"]
+class TestDeactivateUsers:
+    def test_deactivating_closes_sessions_and_reactivating(self, client, admin_token, clean_users, db):
+        key = _password()
+        uid = _create(client, admin_token, PREFIX + "bea", password=key).json()["id"]
         db.execute(text("UPDATE users SET must_change_password = FALSE WHERE id = :i"), {"i": uid})
         db.commit()
-        tok = _login(client, PREFIJO + "bea", clave).json()["access_token"]
+        tok = _login(client, PREFIX + "bea", key).json()["access_token"]
         assert client.get("/api/v1/auth/me", headers=auth(tok)).status_code == 200
 
-        r = client.post(f"{USUARIOS}/{uid}/activacion", headers=auth(admin_token), json={"activo": False})
+        r = client.post(f"{USERS}/{uid}/activacion", headers=auth(admin_token), json={"activo": False})
         assert r.status_code == 200, r.text
         assert r.json()["activo"] is False and r.json()["desactivado_en"]
         assert client.get("/api/v1/auth/me", headers=auth(tok)).status_code == 401
-        assert _login(client, PREFIJO + "bea", clave).status_code == 401
-        assert _ultima(db, "usuario_desactivado")["detalle"]["usuario_id"] == uid
-        # Nada se borró: el usuario sigue en la base
+        assert _login(client, PREFIX + "bea", key).status_code == 401
+        assert _latest(db, "usuario_desactivado")["detalle"]["usuario_id"] == uid
+        # Nothing was deleted: the user is still in the database
         assert db.execute(text("SELECT count(*) FROM users WHERE id = :i"), {"i": uid}).scalar() == 1
-        again = client.post(f"{USUARIOS}/{uid}/activacion", headers=auth(admin_token), json={"activo": False})
+        again = client.post(f"{USERS}/{uid}/activacion", headers=auth(admin_token), json={"activo": False})
         assert again.status_code == 409
 
-        r = client.post(f"{USUARIOS}/{uid}/activacion", headers=auth(admin_token), json={"activo": True})
+        r = client.post(f"{USERS}/{uid}/activacion", headers=auth(admin_token), json={"activo": True})
         assert r.status_code == 200 and r.json()["activo"] is True and r.json()["desactivado_en"] is None
-        assert _login(client, PREFIJO + "bea", clave).status_code == 200
-        assert _ultima(db, "usuario_reactivado")["exito"] is True
+        assert _login(client, PREFIX + "bea", key).status_code == 200
+        assert _latest(db, "usuario_reactivado")["exito"] is True
 
-    def test_nadie_se_desactiva_a_si_mismo(self, client, admin_token, db):
-        yo = client.get("/api/v1/auth/me", headers=auth(admin_token)).json()["id"]
-        r = client.post(f"{USUARIOS}/{yo}/activacion", headers=auth(admin_token), json={"activo": False})
+    def test_nobody_deactivates_themselves(self, client, admin_token, db):
+        me = client.get("/api/v1/auth/me", headers=auth(admin_token)).json()["id"]
+        r = client.post(f"{USERS}/{me}/activacion", headers=auth(admin_token), json={"activo": False})
         assert r.status_code == 403
-        b = _ultima(db, "usuario_desactivado")
+        b = _latest(db, "usuario_desactivado")
         assert b["exito"] is False and "propia cuenta" in b["detalle"]["motivo"]
 
-    def test_restablecer_password_obliga_a_cambiarla(self, client, admin_token, limpiar_usuarios):
-        uid = _crear(client, admin_token, PREFIJO + "caro").json()["id"]
-        temporal = _clave()
-        r = client.post(f"{USUARIOS}/{uid}/password", headers=auth(admin_token), json={"password": temporal})
+    def test_resetting_the_password_forces_changing_it(self, client, admin_token, clean_users):
+        uid = _create(client, admin_token, PREFIX + "caro").json()["id"]
+        temporary = _password()
+        r = client.post(f"{USERS}/{uid}/password", headers=auth(admin_token), json={"password": temporary})
         assert r.status_code == 200 and r.json()["debe_cambiar_password"] is True
-        assert _login(client, PREFIJO + "caro", temporal).status_code == 200
+        assert _login(client, PREFIX + "caro", temporary).status_code == 200
 
 
-class TestPerfilesYBitacora:
-    def test_autovalidacion_queda_en_bitacora(self, client, firmante, db):  # noqa: F811
-        # El ingeniero no puede validar (no es admin); un admin con perfil propio tampoco se valida.
-        adm_id = firmante["admin_id"]
+class TestProfilesAndAccessLog:
+    def test_self_validation_is_logged(self, client, signer, db):  # noqa: F811
+        # The ingeniero cannot validate (not an admin); an admin with their own profile does not validate themselves
+        # either.
+        adm_id = signer["admin_id"]
         r = client.put(
-            PERFIL,
-            headers=auth(firmante["admin_token"]),
-            data={**_datos("PRUEBA-AUTO-FICT")},
-            files=_archivos(),
+            PROFILE,
+            headers=auth(signer["admin_token"]),
+            data={**_data("PRUEBA-AUTO-FICT")},
+            files=_files(),
         )
         assert r.status_code == 200, r.text
-        propio = r.json()["id"]
-        v = client.post(f"{PERFIL}/{propio}/validacion", headers=auth(firmante["admin_token"]), json={"aprobar": True})
+        own = r.json()["id"]
+        v = client.post(f"{PROFILE}/{own}/validacion", headers=auth(signer["admin_token"]), json={"aprobar": True})
         assert v.status_code == 403
-        b = _ultima(db, "perfil_profesional_validacion_rechazada")
-        assert b["exito"] is False and b["detalle"]["perfil_id"] == propio
+        b = _latest(db, "perfil_profesional_validacion_rechazada")
+        assert b["exito"] is False and b["detalle"]["perfil_id"] == own
         assert "propio perfil" in b["detalle"]["motivo"]
         db.execute(text("DELETE FROM professional_profiles WHERE user_id = :u"), {"u": adm_id})
         db.commit()
 
-    def test_firma_fallida_registra_el_motivo(self, client, firmante, dictamen_pendiente, db):  # noqa: F811
-        _validar(client, firmante)
-        r = _firmar(client, firmante["token"], dictamen_pendiente["doc_id"], password="clave-equivocada-ficticia")
+    def test_failed_signature_records_the_reason(self, client, signer, pending_opinion, db):  # noqa: F811
+        _validate(client, signer)
+        r = _sign(client, signer["token"], pending_opinion["doc_id"], password="clave-equivocada-ficticia")
         assert r.status_code == 403
-        b = _ultima(db, "documento_firma_fallida")
+        b = _latest(db, "documento_firma_fallida")
         assert b["exito"] is False and "Contraseña incorrecta" in b["detalle"]["motivo"]
 
-    def test_desactivar_perfil_impide_firmar_y_reactivar(self, client, firmante, dictamen_pendiente, db):  # noqa: F811
-        _validar(client, firmante)
-        url = f"{PERFIL}/{firmante['perfil_id']}/activacion"
-        assert client.post(url, headers=auth(firmante["admin_token"]), json={"activo": False}).status_code == 422
+    def test_deactivating_the_profile_prevents_signing_and_reactivating(self, client, signer, pending_opinion, db):  # noqa: F811
+        _validate(client, signer)
+        url = f"{PROFILE}/{signer['perfil_id']}/activacion"
+        assert client.post(url, headers=auth(signer["admin_token"]), json={"activo": False}).status_code == 422
         assert (
-            client.post(url, headers=auth(firmante["token"]), json={"activo": False, "motivo": "x" * 6}).status_code
+            client.post(url, headers=auth(signer["token"]), json={"activo": False, "motivo": "x" * 6}).status_code
             == 403
         )
         r = client.post(
             url,
-            headers=auth(firmante["admin_token"]),
+            headers=auth(signer["admin_token"]),
             json={"activo": False, "motivo": "Retiro de la empresa (ficticio)"},
         )
         assert r.status_code == 200, r.text
         assert r.json()["activo"] is False and r.json()["puede_firmar"] is False
-        f = _firmar(client, firmante["token"], dictamen_pendiente["doc_id"])
+        f = _sign(client, signer["token"], pending_opinion["doc_id"])
         assert f.status_code == 403 and "desactivado" in f.json()["detail"]
-        assert _ultima(db, "perfil_profesional_desactivado")["detalle"]["perfil_id"] == firmante["perfil_id"]
+        assert _latest(db, "perfil_profesional_desactivado")["detalle"]["perfil_id"] == signer["perfil_id"]
 
-        r = client.post(url, headers=auth(firmante["admin_token"]), json={"activo": True})
+        r = client.post(url, headers=auth(signer["admin_token"]), json={"activo": True})
         assert r.status_code == 200 and r.json()["activo"] is True and r.json()["puede_firmar"] is True
-        assert _firmar(client, firmante["token"], dictamen_pendiente["doc_id"]).status_code == 200
+        assert _sign(client, signer["token"], pending_opinion["doc_id"]).status_code == 200
 
 
-def _datos(matricula):
-    from tests.f27_firma_util import datos_perfil
+def _data(license_number):
+    from tests.f27_signature_util import profile_data
 
-    return datos_perfil(matricula)
-
-
-def _archivos():
-    from tests.f27_firma_util import archivos_perfil
-
-    return archivos_perfil()
+    return profile_data(license_number)
 
 
-class TestRevocarAval:
-    def test_revocar_con_motivo_y_dictamenes(
+def _files():
+    from tests.f27_signature_util import profile_files
+
+    return profile_files()
+
+
+class TestRevokeEndorsement:
+    def test_revoke_with_a_reason_and_opinions(
         self,
         client,
         admin_token,
-        firmante,  # noqa: F811
-        sin_avales,  # noqa: F811
-        dictamen_pendiente,  # noqa: F811
+        signer,  # noqa: F811
+        without_endorsements,  # noqa: F811
+        pending_opinion,  # noqa: F811
         db,
     ):
-        _validar(client, firmante)
-        v = client.get(AVAL, headers=auth(firmante["token"])).json()["reglas_version"]
-        aval = _avalar(client, firmante["token"], v).json()["aval"]
-        assert aval["avalado"] is True
+        _validate(client, signer)
+        v = client.get(ENDORSEMENT, headers=auth(signer["token"])).json()["reglas_version"]
+        endorsement = _endorse(client, signer["token"], v).json()["aval"]
+        assert endorsement["avalado"] is True
 
-        # Un dictamen firmado con el aval
-        res = _auditar(client, admin_token, dictamen_pendiente["pid"])
-        firmado = _firmar(client, firmante["token"], res["firma"]["documento_id"])
-        assert firmado.status_code == 200, firmado.text
-        sha_antes = firmado.json()["pdf_sha256"] if "pdf_sha256" in firmado.json() else None
-        pdf_antes = client.get(f"/api/v1/firmas/{res['firma']['documento_id']}/pdf", headers=auth(admin_token))
+        # An audit opinion signed with the endorsement
+        res = _audit(client, admin_token, pending_opinion["pid"])
+        signed = _sign(client, signer["token"], res["firma"]["documento_id"])
+        assert signed.status_code == 200, signed.text
+        sha_before = signed.json()["pdf_sha256"] if "pdf_sha256" in signed.json() else None
+        pdf_before = client.get(f"/api/v1/firmas/{res['firma']['documento_id']}/pdf", headers=auth(admin_token))
 
-        # Otro ingeniero no puede revocarlo; sin motivo tampoco
-        crear_usuario(PREFIJO + "otro_ing", "ingeniero", CLAVE_ING)
-        url = f"{AVAL}/{aval['aval_id']}/revocar"
+        # Another ingeniero cannot revoke it; not without a reason either
+        create_user(PREFIX + "otro_ing", "ingeniero", ENG_PASSWORD)
+        url = f"{ENDORSEMENT}/{endorsement['aval_id']}/revocar"
         assert (
-            client.post(url, headers=auth(token(PREFIJO + "otro_ing")), json={"motivo": "No me parece"}).status_code
+            client.post(url, headers=auth(token(PREFIX + "otro_ing")), json={"motivo": "No me parece"}).status_code
             == 403
         )
-        assert client.post(url, headers=auth(firmante["token"]), json={"motivo": "x"}).status_code == 422
-        r = client.post(url, headers=auth(firmante["token"]), json={"motivo": "Revisión de la regla del art. 71"})
+        assert client.post(url, headers=auth(signer["token"]), json={"motivo": "x"}).status_code == 422
+        r = client.post(url, headers=auth(signer["token"]), json={"motivo": "Revisión de la regla del art. 71"})
         assert r.status_code == 200, r.text
         d = r.json()
         assert d["aval"]["avalado"] is False
         assert d["historial"][0]["revocado_en"] and d["historial"][0]["avala"] is False
         assert client.post(url, headers=auth(admin_token), json={"motivo": "Otra vez"}).status_code == 409
-        b = _ultima(db, "reglas_aval_revocado")
+        b = _latest(db, "reglas_aval_revocado")
         assert b["exito"] is False and b["detalle"]["estado_http"] == 409
 
-        # La revocación es inmutable
+        # The revocation is immutable
         for sql in ("UPDATE endorsement_revocations SET reason = 'cambiado'", "DELETE FROM endorsement_revocations"):
             with pytest.raises(DBAPIError, match="revocacion_inmutable"):
                 db.execute(text(sql))
             db.rollback()
 
-        # El dictamen firmado no cambia: mismo PDF y mismo aval dentro de lo firmado
-        pdf_despues = client.get(f"/api/v1/firmas/{res['firma']['documento_id']}/pdf", headers=auth(admin_token))
-        assert pdf_despues.content == pdf_antes.content
-        assert pdf_despues.headers["X-Content-SHA256"] == pdf_antes.headers["X-Content-SHA256"]
+        # The signed audit opinion does not change: same PDF and same endorsement inside what was signed
+        pdf_after = client.get(f"/api/v1/firmas/{res['firma']['documento_id']}/pdf", headers=auth(admin_token))
+        assert pdf_after.content == pdf_before.content
+        assert pdf_after.headers["X-Content-SHA256"] == pdf_before.headers["X-Content-SHA256"]
         det = client.get(f"/api/v1/firmas/{res['firma']['documento_id']}", headers=auth(admin_token)).json()
         assert det["aval_reglas"]["avalado"] is True
-        del sha_antes
+        del sha_before
 
-        # Un dictamen nuevo vuelve a decir "reglas sin aval profesional"
-        nuevo = _auditar(client, admin_token, dictamen_pendiente["pid"])
-        pdf = client.get(f"/api/v1/firmas/{nuevo['firma']['documento_id']}/pdf", headers=auth(admin_token))
-        assert "REGLAS SIN AVAL PROFESIONAL" in texto_pdf(pdf.content)
-        _limpiar_revocaciones(db)
+        # A new audit opinion says "reglas sin aval profesional" again
+        new_item = _audit(client, admin_token, pending_opinion["pid"])
+        pdf = client.get(f"/api/v1/firmas/{new_item['firma']['documento_id']}/pdf", headers=auth(admin_token))
+        assert "REGLAS SIN AVAL PROFESIONAL" in pdf_text(pdf.content)
+        _clear_revocations(db)
 
-    def test_perfil_desactivado_o_vencido_deja_de_avalar(self, client, firmante, sin_avales, db):  # noqa: F811
-        _validar(client, firmante)
-        v = client.get(AVAL, headers=auth(firmante["token"])).json()["reglas_version"]
-        assert _avalar(client, firmante["token"], v).json()["aval"]["avalado"] is True
-        url = f"{PERFIL}/{firmante['perfil_id']}/activacion"
-        client.post(url, headers=auth(firmante["admin_token"]), json={"activo": False, "motivo": "Prueba ficticia"})
-        d = client.get(AVAL, headers=auth(firmante["token"])).json()
+    def test_deactivated_or_expired_profile_stops_endorsing(self, client, signer, without_endorsements, db):  # noqa: F811
+        _validate(client, signer)
+        v = client.get(ENDORSEMENT, headers=auth(signer["token"])).json()["reglas_version"]
+        assert _endorse(client, signer["token"], v).json()["aval"]["avalado"] is True
+        url = f"{PROFILE}/{signer['perfil_id']}/activacion"
+        client.post(url, headers=auth(signer["admin_token"]), json={"activo": False, "motivo": "Prueba ficticia"})
+        d = client.get(ENDORSEMENT, headers=auth(signer["token"])).json()
         assert d["aval"]["avalado"] is False and d["historial"][0]["motivo_no_avala"] == "perfil desactivado"
-        client.post(url, headers=auth(firmante["admin_token"]), json={"activo": True})
-        assert client.get(AVAL, headers=auth(firmante["token"])).json()["aval"]["avalado"] is True
+        client.post(url, headers=auth(signer["admin_token"]), json={"activo": True})
+        assert client.get(ENDORSEMENT, headers=auth(signer["token"])).json()["aval"]["avalado"] is True
 
         db.execute(
             text("UPDATE professional_profiles SET certificate_expires_on = CURRENT_DATE - 1 WHERE id = :i"),
-            {"i": firmante["perfil_id"]},
+            {"i": signer["perfil_id"]},
         )
         db.commit()
-        d = client.get(AVAL, headers=auth(firmante["token"])).json()
+        d = client.get(ENDORSEMENT, headers=auth(signer["token"])).json()
         assert d["aval"]["avalado"] is False
         assert d["historial"][0]["motivo_no_avala"] == "certificado de vigencia vencido"
 
 
-def _limpiar_revocaciones(db) -> None:
+def _clear_revocations(db) -> None:
     db.rollback()
     db.execute(text("ALTER TABLE endorsement_revocations DISABLE TRIGGER tr_endorsement_revocations_immutable"))
     db.execute(text("DELETE FROM endorsement_revocations"))
@@ -340,11 +340,11 @@ def _limpiar_revocaciones(db) -> None:
     db.commit()
 
 
-class TestReporteDiceReporte:
-    def test_declaracion_y_pdf_firmado_del_reporte(self, client, firmante, db, tmp_path, monkeypatch):  # noqa: F811
+class TestReportSaysReport:
+    def test_statement_and_signed_pdf_of_the_report(self, client, signer, db, tmp_path, monkeypatch):  # noqa: F811
         assert "del reporte" in signature.statement("reporte_regulatorio")
         assert "del dictamen" in signature.statement("dictamen_auditoria")
-        assert signature.statement("dictamen_auditoria") == signature.STATEMENT  # los dictámenes no cambian
+        assert signature.statement("dictamen_auditoria") == signature.STATEMENT  # the audit opinions do not change
 
         from api.tasks import report_tasks
 
@@ -352,11 +352,11 @@ class TestReporteDiceReporte:
         monkeypatch.setenv("AUDIT_DIR", str(tmp_path / "aud"))
         r = report_tasks.generate_weekly_pdf.run("cerete")
         doc = signature.reference_items(db, "reporte_regulatorio", r["reporte_id"])
-        _validar(client, firmante)
-        f = _firmar(client, firmante["token"], doc["id"])
+        _validate(client, signer)
+        f = _sign(client, signer["token"], doc["id"])
         assert f.status_code == 200, f.text
         assert "del reporte" in f.json()["declaracion"]
-        pdf = client.get(f"/api/v1/firmas/{doc['id']}/pdf", headers=auth(firmante["token"]))
-        texto = texto_pdf(pdf.content)
-        assert "responsabilidad técnica del reporte" in texto
-        assert "del dictamen" not in texto
+        pdf = client.get(f"/api/v1/firmas/{doc['id']}/pdf", headers=auth(signer["token"]))
+        text_value = pdf_text(pdf.content)
+        assert "responsabilidad técnica del reporte" in text_value
+        assert "del dictamen" not in text_value

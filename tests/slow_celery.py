@@ -1,14 +1,13 @@
 """
-App Celery para la prueba de worker caído (F3). Solo la usa
-tests/test_f03_celery_robusto.py, que la arranca como proceso aparte:
+Celery app for the dead worker test (F3). Only tests/test_f03_robust_celery.py uses it,
+starting it as a separate process:
 
-    celery -A tests.celery_lento worker -Q <cola de prueba> -c 1
+    celery -A tests.slow_celery worker -Q <test queue> -c 1
 
-Es la app real (core.celery_app) con una sola diferencia: la auditoría se
-detiene al empezar el motor hasta que exista el archivo ``liberar`` en
-``AQ_PRUEBA_DIR``. Así la prueba puede matar el worker con la auditoría en
-curso (estado `ejecutando`). Cada intento deja ``inicio_<n>`` con el PID del
-proceso que la ejecuta.
+It is the real app (core.celery_app) with a single difference: the audit stops when the engine
+starts until the file ``liberar`` exists in ``AQ_PRUEBA_DIR``. That lets the test kill the worker
+with the audit running (status `ejecutando`). Each attempt leaves ``inicio_<n>`` with the PID of
+the process that runs it.
 """
 
 import os
@@ -16,20 +15,20 @@ import time
 from pathlib import Path
 
 from api.services.audit import rules_engine
-from core.celery_app import celery_app  # noqa: F401  (app que arranca el worker)
+from core.celery_app import celery_app  # noqa: F401  (app started by the worker)
 
-_auditar_real = rules_engine.run_audit
+_audit_real = rules_engine.run_audit
 
 
-def _auditar_detenido(*args, **kwargs):
-    carpeta = Path(os.environ["AQ_PRUEBA_DIR"])
-    n = len(list(carpeta.glob("inicio_*"))) + 1
-    (carpeta / f"inicio_{n}").write_text(str(os.getpid()))
-    limite = time.monotonic() + 300
-    while not (carpeta / "liberar").exists() and time.monotonic() < limite:
+def _audit_paused(*args, **kwargs):
+    folder = Path(os.environ["AQ_PRUEBA_DIR"])
+    n = len(list(folder.glob("inicio_*"))) + 1
+    (folder / f"inicio_{n}").write_text(str(os.getpid()))
+    limit = time.monotonic() + 300
+    while not (folder / "liberar").exists() and time.monotonic() < limit:
         time.sleep(0.2)
-    return _auditar_real(*args, **kwargs)
+    return _audit_real(*args, **kwargs)
 
 
-rules_engine.run_audit = _auditar_detenido
+rules_engine.run_audit = _audit_paused
 app = celery_app
