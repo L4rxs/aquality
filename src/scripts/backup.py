@@ -88,6 +88,7 @@ from api.core.access_log import BACKUP_RESTORED, RESTORED_FROM  # noqa: E402
 from api.core.database import engine  # noqa: E402
 from api.services import documents  # noqa: E402
 from api.services.storage import ImmutableObject, storage  # noqa: E402
+from api.services.storage_migration import MARKER_KEY  # noqa: E402
 
 # Volumes from before F11, relative to /app in the image: still backed up for the rows that keep the old path and for
 # the migration to the storage (``storage_migration``)
@@ -644,6 +645,10 @@ def verify(manifest: dict | None = None, url_api: str | None = None, app_root: s
         if manifest.get("objetos"):
             a = storage()
             for key, meta in sorted(manifest["objetos"].items()):
+                if key == MARKER_KEY:
+                    # Working mark of `init`: it rewrites it on startup when there are new signed documents. It holds
+                    # no user data, so a different content is not a failed restore.
+                    continue
                 real = hashlib.sha256(a.read(key)).hexdigest() if a.exists(key) else None
                 if real != meta["sha256"]:
                     failures.append(f"objeto {key}: {'falta' if real is None else 'SHA-256 distinto'}")

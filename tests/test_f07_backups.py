@@ -30,6 +30,7 @@ from sqlalchemy import text
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from api.services.storage_migration import MARKER_KEY  # noqa: E402
 from scripts import backup  # noqa: E402
 
 SCRIPTS = ["respaldo.sh", "restore.sh", "prueba_restauracion.sh", "lib_respaldo.sh"]
@@ -198,6 +199,22 @@ class TestManifestAndVerification:
         v = backup.verify(m, app_root=str(tmp_path / "app"))
         assert v["ok"], v["fallos"]
         assert v["revisados"]["archivos"] == 1 and v["revisados"]["dictamenes"] >= 1
+
+    def test_the_working_mark_of_init_is_not_a_failure_but_other_objects_are(self):
+        """`init` rewrites its mark after a document is signed: every such backup was reported as a failed restore."""
+        m = backup.build_manifest()
+        a = backup.storage()
+        a.save(MARKER_KEY, b"{}", content_type="application/json")
+        a.save("reportes/e0i4.txt", b"new", content_type="text/plain")
+        m["objetos"] = {
+            MARKER_KEY: {"sha256": _sha(b"previous mark"), "inmutable": False},
+            "reportes/e0i4.txt": {"sha256": _sha(b"old"), "inmutable": False},
+        }
+        assert [f for f in backup.verify(m)["fallos"] if f.startswith("objeto")] == [
+            "objeto reportes/e0i4.txt: SHA-256 distinto"
+        ]
+        a.delete(MARKER_KEY)
+        a.delete("reportes/e0i4.txt")
 
     def test_detects_an_altered_pdf(self, opinion):
         m = backup.build_manifest()
