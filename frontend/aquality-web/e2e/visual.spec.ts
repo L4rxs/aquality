@@ -117,7 +117,7 @@ for (const theme of ["dark", "light"] as const) {
         ...OPTIONS,
         mask: variable(page),
         // The list depends on how many reports the database has: fixed height and hidden content
-        stylePath: path.join(__dirname, "apoyo", "visual.css"),
+        stylePath: path.join(__dirname, "support", "visual.css"),
 
       });
     });

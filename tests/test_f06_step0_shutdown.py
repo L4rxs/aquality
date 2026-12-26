@@ -196,12 +196,12 @@ class TestProjectRestore:
 class TestWatermainNetwork:
     def test_bar_does_not_offer_all_networks_in_watermain(self):
         tb = (FRONT / "components" / "layout" / "TopBar.tsx").read_text(encoding="utf-8")
-        assert 'RUTAS_CON_RED = ["/watermain"' in tb
+        assert 'NETWORK_ROUTES = ["/watermain"' in tb
 
     def test_panel_shows_the_network_and_the_hook_does_not_assume_an_id(self):
         hook = (FRONT / "hooks" / "useShutdownAnalysis.ts").read_text(encoding="utf-8")
-        assert "useRedActivaId" not in hook
-        assert "redId: number | null" in hook
+        assert "useActiveNetworkId" not in hook
+        assert "networkId: number | null" in hook
         panel = (FRONT / "features" / "watermain" / "ShutdownPanel.tsx").read_text(encoding="utf-8")
         assert 'data-testid="cierre-red"' in panel
         res = (FRONT / "features" / "watermain" / "ShutdownResults.tsx").read_text(encoding="utf-8")

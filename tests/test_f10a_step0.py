@@ -66,7 +66,7 @@ class TestTaskWaitsInTheFrontend:
         source = (FRONT / file).read_text(encoding="utf-8")
         assert "@/lib/tasks/wait" in source, file
         # Explicit deadline: no open-ended wait
-        assert "PLAZOS_MS." in source, file
+        assert "TIMEOUTS_MS." in source, file
 
     def test_the_screens_offer_a_retry(self):
         for file in (
@@ -76,12 +76,12 @@ class TestTaskWaitsInTheFrontend:
             "src/features/reports/ReportsPanel.tsx",
             "src/features/visits/VisitsPanel.tsx",
         ):
-            assert "ErrorConReintento" in (FRONT / file).read_text(encoding="utf-8"), file
+            assert "ErrorWithRetry" in (FRONT / file).read_text(encoding="utf-8"), file
         assert "min-h-[44px]" in (FRONT / "src/components/ErrorWithRetry.tsx").read_text(encoding="utf-8")
 
     def test_there_are_unit_tests_for_502_and_timeout(self):
         trial = (FRONT / "src/hooks/useShutdownAnalysis.test.tsx").read_text(encoding="utf-8")
-        assert "errorHttp(502)" in trial and "errorTiempoAgotado()" in trial
+        assert "errorHttp(502)" in trial and "timedOutError()" in trial
         assert "no terminó en 7 min" in trial
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         assert "npm run test" in ci

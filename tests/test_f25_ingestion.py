@@ -370,8 +370,8 @@ class TestScale:
     def test_frontend_without_fixed_caps(self):
         nodes = (FRONT / "hooks/useNetworkNodes.ts").read_text(encoding="utf-8")
         tele = (FRONT / "hooks/useRemoteControl.ts").read_text(encoding="utf-8")
-        assert "limit: 5000" not in nodes and "traerTodasLasPaginas" in nodes
-        assert "limit: 1000" not in tele and "traerTodasLasPaginas" in tele
+        assert "limit: 5000" not in nodes and "fetchAllPages" in nodes
+        assert "limit: 1000" not in tele and "fetchAllPages" in tele
         # useRemoteControl.ts keeps its CRLF line endings
         assert b"\r\n" in (FRONT / "hooks/useRemoteControl.ts").read_bytes()
 

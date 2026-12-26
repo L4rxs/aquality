@@ -69,22 +69,22 @@ class TestMapLayers:
             "confidence/ConfidenceMapLayer.tsx",
         ):
             code = (FRONT / "features" / p).read_text(encoding="utf-8")
-            assert "useCapaGeoJSON(" in code, p
-            assert 'grupo: "simbolos"' in code or 'grupo: "resultados"' in code, p
+            assert "useGeoJSONLayer(" in code, p
+            assert 'group: "simbolos"' in code or 'group: "resultados"' in code, p
             assert "map.addLayer(" not in code, f"{p} agrega capas fuera del módulo común"
 
     def test_layers_module_defines_ordered_slots_and_beforeId(self):
         code = (FRONT / "lib" / "maplibre" / "layers.ts").read_text(encoding="utf-8")
-        assert re.search(r'ORDEN_RANURAS: GrupoCapa\[\] = \["red", "resultados", "simbolos", "herramientas"\]', code)
-        assert "map.addLayer(spec, RANURAS[grupo])" in code
+        assert re.search(r'SLOT_ORDER: LayerGroup\[\] = \["red", "resultados", "simbolos", "herramientas"\]', code)
+        assert "map.addLayer(spec, SLOTS[group])" in code
         # Synchronous ■/▲ shapes (without waiting for an image to load)
-        assert "getImageData" in code and "registrarFormas" in code
+        assert "getImageData" in code and "registerShapes" in code
 
     def test_network_on_style_load_and_base_map_without_reload_on_mount(self):
         code = (FRONT / "features" / "map" / "HydraulicMap.tsx").read_text(encoding="utf-8")
         assert 'map.on("style.load"' in code
-        assert "agregarCapa(map, filterToApply" in code and '"red")' in code
-        assert "mapaBaseAplicado.current === baseMap" in code
+        assert "addLayer(map, filterToApply" in code and '"red")' in code
+        assert "appliedBaseMap.current === baseMap" in code
         # F24a: the base map change also passes transformStyle (own glyphs)
         assert "diff: false" in code
 
@@ -96,14 +96,14 @@ class TestMapLayers:
 
     def test_tiles_up_to_z14(self):
         code = (FRONT / "lib" / "maplibre" / "styles.ts").read_text(encoding="utf-8")
-        assert "LIMITES_TESELAS = { maxzoom: 14 }" in code
-        assert code.count("...LIMITES_TESELAS") == 2
+        assert "TILE_LIMITS = { maxzoom: 14 }" in code
+        assert code.count("...TILE_LIMITS") == 2
 
     def test_layers_e2e_exists(self):
         e2e = (ROOT / "frontend" / "aquality-web" / "e2e" / "map-layers.spec.ts").read_text(encoding="utf-8")
         for screen in ("/map", "/watermain", "/calibrations", "/visits"):
             assert screen in e2e
-        assert "requestfailed" in e2e and "comprobarOrden" in e2e
+        assert "requestfailed" in e2e and "checkOrder" in e2e
 
 
 # ─────────────────────────── 2. Colombian times ─────────────────────────────
@@ -167,20 +167,20 @@ class TestHours:
     @pytest.mark.skipif(shutil.which("node") is None, reason="sin Node.js")
     def test_format_ts_converts_to_colombia(self, tmp_path):
         """Runs src/lib/format.ts with Node (no dependencies) in a different zone."""
-        script = tmp_path / "probar.mjs"
+        script = tmp_path / "trial.mjs"
         script.write_text(
             f"""
 import * as f from {json.dumps(str(FRONT / "lib" / "format.ts"))};
 const r = {{
-  hora: f.fmtHour("2026-11-24T16:57:00+00:00"),
-  fechaHora: f.fmtDateTime("2026-11-24T16:57:00+00:00"),
-  completa: f.fmtFechaHoraCompleta("2026-11-24T16:57:00Z"),
-  partes: f.partesColombia("2026-11-25T02:30:00Z"),
-  hoy: f.hoyColombia(new Date("2026-11-25T03:00:00Z")),
-  instante: f.instanteColombia("2026-11-24", 60).toISOString(),
+  hour: f.fmtHour("2026-11-24T16:57:00+00:00"),
+  date_time: f.fmtDateTime("2026-11-24T16:57:00+00:00"),
+  full: f.fmtFullDateTime("2026-11-24T16:57:00Z"),
+  parts: f.colombiaParts("2026-11-25T02:30:00Z"),
+  today: f.colombiaToday(new Date("2026-11-25T03:00:00Z")),
+  instant: f.colombiaInstant("2026-11-24", 60).toISOString(),
   local: f.localColombia(new Date("2026-11-24T16:57:00Z")),
-  iso: f.isoDesdeLocalColombia("2026-11-24T11:57"),
-  sello: f.selloColombia(new Date("2026-11-24T16:57:00Z")),
+  iso: f.isoFromColombiaLocal("2026-11-24T11:57"),
+  stamp: f.colombiaStamp(new Date("2026-11-24T16:57:00Z")),
 }};
 console.log(JSON.stringify(r));
 """,
@@ -197,15 +197,15 @@ console.log(JSON.stringify(r));
         )
         assert output.returncode == 0, output.stderr
         r = json.loads(output.stdout)
-        assert r["hora"] == "11:57"
-        assert "11:57" in r["fechaHora"] and "24" in r["fechaHora"]
-        assert "24/11/2026" in r["completa"] and "11:57" in r["completa"]
-        assert r["partes"] == {"fecha": "2026-11-24", "minuto": 21 * 60 + 30}
-        assert r["hoy"] == "2026-11-24"
-        assert r["instante"] == "2026-11-24T06:00:00.000Z"
+        assert r["hour"] == "11:57"
+        assert "11:57" in r["date_time"] and "24" in r["date_time"]
+        assert "24/11/2026" in r["full"] and "11:57" in r["full"]
+        assert r["parts"] == {"date": "2026-11-24", "minute": 21 * 60 + 30}
+        assert r["today"] == "2026-11-24"
+        assert r["instant"] == "2026-11-24T06:00:00.000Z"
         assert r["local"] == "2026-11-24T11:57"
         assert r["iso"] == "2026-11-24T11:57:00-05:00"
-        assert r["sello"] == "20261124-1157"
+        assert r["stamp"] == "20261124-1157"
 
 
 # ─────────────────────────── 3. Pressure status ─────────────────────────────
@@ -279,10 +279,10 @@ class TestPressureStatus:
 
     def test_map_uses_the_same_source(self):
         panel = (FRONT / "features" / "map" / "MapAlarmPanel.tsx").read_text(encoding="utf-8")
-        assert "useEstadoPresion" in panel and "querySourceFeatures" not in panel
-        assert "useEstadoPresion" in (FRONT / "components" / "layout" / "TopBar.tsx").read_text(encoding="utf-8")
+        assert "usePressureStatus" in panel and "querySourceFeatures" not in panel
+        assert "usePressureStatus" in (FRONT / "components" / "layout" / "TopBar.tsx").read_text(encoding="utf-8")
         layer = (FRONT / "features" / "map" / "hooks" / "useAnomaliesLayer.ts").read_text(encoding="utf-8")
-        assert "estadoPresion?.bajo_minimo.nodos" in layer and "estadoPresion?.sobre_maximo.nodos" in layer
+        assert "pressureStatus?.below_minimum.nodes" in layer and "pressureStatus?.above_maximum.nodes" in layer
 
 
 # ─────────────────────────── 5. Motivos ─────────────────────────────────────
