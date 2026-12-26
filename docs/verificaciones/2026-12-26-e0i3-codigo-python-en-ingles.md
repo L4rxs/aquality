@@ -54,9 +54,11 @@ Pruebas nuevas: cada cola de `TASK_ROUTES` tiene un worker en los dos Compose, n
 - **Dos comentarios del frontend** citan pruebas por su nombre viejo; esta fase no toca `frontend/`.
 - `docs/horizonte/` y `docs/archive/` citan los nombres de su fecha.
 
-## Error encontrado y no corregido
+## Error encontrado, corregido después de esta fase
 
-**Bloqueo mutuo al quitar un punto de un plan de visita.** `DELETE /visitas/planes/{id}/puntos/{pid}` bloquea primero los puntos y después el plan; la simulación del plan, en el worker, lo hace al revés. Si coinciden, PostgreSQL cancela una de las dos y la API responde 500. Apareció una vez en las corridas de prueba y ya existía antes de esta fase. Se arregla tomando los bloqueos en el mismo orden (`src/api/services/visits.py`, `remove_point`).
+**Bloqueo mutuo al quitar un punto de un plan de visita.** `DELETE /visitas/planes/{id}/puntos/{pid}` bloquea primero los puntos y después el plan; la simulación del plan, en el worker, lo hace al revés. Si coinciden, PostgreSQL cancela una de las dos y la API responde 500. Apareció una vez en las corridas de prueba y ya existía antes de esta fase. Editar un punto (`PATCH`) tenía el mismo problema.
+
+**Corregido después**, en `HorizonF6b`: toda edición bloquea primero el plan (`_open_plan` en `src/api/services/visits.py`), con prueba (`test_editing_a_point_does_not_deadlock_with_the_simulation`).
 
 ## Lo que no se probó
 
