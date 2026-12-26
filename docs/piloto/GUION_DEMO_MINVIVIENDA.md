@@ -22,7 +22,7 @@ El hilo conductor es uno solo: **cada cifra en pantalla sale de un dato real o d
 
 **Infraestructura** (detalle en `docs/horizonte/ROADMAP_EVOLUCION.md`, sección "Lista de verificación de despliegue"):
 
-- [ ] Contenedores arriba: API, Postgres/PostGIS, Redis, Martin, frontend y los workers Celery de las colas `simulacion_interactiva`, `general` y `auditoria`.
+- [ ] Contenedores arriba: API, Postgres/PostGIS, Redis, Martin, frontend y los workers Celery de las colas `simulation_interactive`, `default` y `audit`.
 - [ ] Migraciones hasta la `022_confirmar_reglas_auditoria.sql` aplicadas. En la pestaña "Reglas normativas" de `/auditoria`, todas las reglas deben aparecer como **Confirmado**.
 - [ ] Simulación de las últimas 24 h ejecutada para la red de la demo (la del *beat* horario basta) y confianza recalculada: `POST /api/v1/red/confianza/recalcular?red_id=…` (desde F13 el parámetro es `red_id`; `municipio_id` todavía se acepta como alias obsoleto).
 - [ ] **Organización (desde F13):** todo lo de la instalación pertenece a una organización (la inicial, con el nombre de `ORGANIZACION_INICIAL_NOMBRE` del `.env`). Las cuentas de la demo son de esa organización y solo ven sus redes, documentos y teselas. Revisar que ese nombre sea el del prestador o el de la demo (`GET /api/v1/auth/me` lo devuelve en `organizacion_nombre`).
@@ -196,6 +196,6 @@ No hay app offline: **la oficina prepara la visita y la cuadrilla solo ejecuta.*
 |---|---|
 | El mapa base no carga (sin internet) | Seguir con los paneles: el diagnóstico, el veredicto y los PDF no dependen del mapa. Mencionar que el mapa base local está en la hoja de ruta. |
 | La auditoría se queda en "Auditando…" | El worker de la cola `auditoria` no está activo: `docker compose up -d aq_celery_auditoria` (en producción, `celery-auditoria`). |
-| El reporte no termina | El worker de la cola `general` no está activo: `docker compose up -d aq_celery_general` (en producción, `celery-general`). |
+| El reporte no termina | El worker de la cola `default` no está activo: `docker compose up -d aq_celery_general` (en producción, `celery-general`). |
 | La lectura de campo queda "Guardada sin comparar" | No hay simulación a esa hora: elegir una hora dentro de la ventana simulada, o explicar el caso como ejemplo de honestidad. |
 | Alguien pregunta por un parámetro normativo | Mostrar la pestaña "Reglas normativas": tipo de fuente, valor, artículo, versión, la cita o la justificación y si la cifra ya se cotejó con el texto literal (`docs/normativa/RES_0330_2017_extractos.md`). |

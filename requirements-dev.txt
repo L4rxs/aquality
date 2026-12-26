@@ -7,7 +7,7 @@
 pytest>=9.2.0,<10
 pytest-cov>=7.1.0,<8
 httpx>=0.29.0,<0.30
-# tests/test_f01_despliegue.py lee el compose de producción
+# tests/test_f01_deployment.py lee el compose de producción
 pyyaml>=6.0.4,<7
 # F10a: calidad del backend (configuración en pyproject.toml y .pre-commit-config.yaml)
 ruff==0.17.6

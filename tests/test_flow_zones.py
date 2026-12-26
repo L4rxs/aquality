@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import text
 
 from api.core.database import SessionLocal
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 from api.services import flow_zones as svc
 from api.services import module_attention
 from api.services.flow_zones import Meter, Topology, find_interior
@@ -84,7 +84,7 @@ class TestBalance:
         return svc.period_total(svc.hourly_balance(HOURS, UPSTREAM, readings, used))
 
     def test_known_loss(self):
-        """20 - 10 - 7 = 3 L/s; en 24 h, 3 · 3,6 · 24 = 259,2 m³; 3/20 = 15 %."""
+        """20 - 10 - 7 = 3 L/s; in 24 h, 3 · 3.6 · 24 = 259.2 m³; 3/20 = 15 %."""
         total = self._total(_series(20.0), _series(10.0))
         assert total["loss_lps"] == pytest.approx(3.0)
         assert total["loss_m3"] == pytest.approx(259.2)
@@ -129,7 +129,7 @@ def network():
     """The line above, with 24 h of simulated demand: B 3, C 4, D 1 and E 1 L/s."""
     with SessionLocal() as db:
         db.execute(text("DELETE FROM networks WHERE code = 'prueba_flow_zones'"))
-        red = db.execute(
+        network = db.execute(
             text("INSERT INTO networks (code, name) VALUES ('prueba_flow_zones', 'Red de tramos') RETURNING id")
         ).scalar_one()
         for i, n in enumerate(NODES):
@@ -139,7 +139,7 @@ def network():
                 INSERT INTO nodes (id, network_id, type, geom)
                 VALUES (:n, :r, :t, ST_SetSRID(ST_MakePoint(-75.8 + :i * 0.001, 8.88), 4326))
             """),
-                {"n": n, "r": red, "t": kind, "i": i},
+                {"n": n, "r": network, "t": kind, "i": i},
             )
         for pipe, a, b, closed in LINKS:
             db.execute(
@@ -148,7 +148,7 @@ def network():
                 SELECT :p, :r, :a, :b, :s, ST_MakeLine(x.geom, y.geom) FROM nodes x, nodes y
                  WHERE x.network_id = :r AND x.id = :a AND y.network_id = :r AND y.id = :b
             """),
-                {"p": pipe, "r": red, "a": a, "b": b, "s": "cerrada" if closed else "abierta"},
+                {"p": pipe, "r": network, "a": a, "b": b, "s": "cerrada" if closed else "abierta"},
             )
         db.execute(
             text("""
@@ -157,16 +157,16 @@ def network():
               FROM unnest(CAST(:nodes AS text[]), CAST(:demands AS numeric[])) AS d(node, demand),
                    generate_series(1, 24) h
         """),
-            {"r": red, "t": END, "nodes": ["B", "C", "D", "E"], "demands": [3, 4, 1, 1]},
+            {"r": network, "t": END, "nodes": ["B", "C", "D", "E"], "demands": [3, 4, 1, 1]},
         )
         db.commit()
-    yield red
+    yield network
     with SessionLocal() as db:
-        db.execute(text("DELETE FROM networks WHERE id = :r"), {"r": red})
+        db.execute(text("DELETE FROM networks WHERE id = :r"), {"r": network})
         db.commit()
 
 
-def _feed(db, red, node, value, *, hours=24, every=5, shift_min=0, samples=5) -> None:
+def _feed(db, network, node, value, *, hours=24, every=5, shift_min=0, samples=5) -> None:
     """Readings every ``every`` minutes; ``value`` is a flow or a function of the real hour index."""
     steps = hours * 60 // every
     rows = []
@@ -174,7 +174,7 @@ def _feed(db, red, node, value, *, hours=24, every=5, shift_min=0, samples=5) ->
         start = END - timedelta(minutes=(i + 1) * every)
         flow = value(start) if callable(value) else value
         stamp = start + timedelta(minutes=shift_min)
-        rows.append({"r": red, "n": node, "i": stamp, "f": stamp + timedelta(minutes=5), "v": flow, "m": samples})
+        rows.append({"r": network, "n": node, "i": stamp, "f": stamp + timedelta(minutes=5), "v": flow, "m": samples})
     db.execute(
         text("""
         INSERT INTO telemetry_averages
@@ -239,7 +239,7 @@ def test_a_meter_that_reports_every_15_minutes(network, db):
 
 
 def test_a_skewed_clock_is_reported_and_barely_moves_the_day(network, db):
-    """El medidor de salida marca 60 min de más: la hora se corre, el total de 24 h casi no."""
+    """The outlet meter reads 60 min ahead: the hour shifts, the 24 h total hardly does."""
     svc.create(db, network, "Arriba", UPSTREAM, _user(db))
 
     def daily_wave(base):
@@ -279,7 +279,7 @@ def test_test_readings_are_flagged(network, db):
 def test_the_seven_days_are_colombian_days(network, db, zones):
     zone = _balance(db, network)["zones"][0]
     assert len(zone["daily"]) == 7
-    yesterday = (END.astimezone(svc.ZONA_COLOMBIA) - timedelta(days=1)).date()
+    yesterday = (END.astimezone(svc.COLOMBIA_TZ) - timedelta(days=1)).date()
     assert zone["daily"][-1]["date"] == yesterday
     assert zone["daily"][0]["loss_lps"] is None  # there were no readings that day
 
@@ -378,8 +378,8 @@ class TestApi:
         r = client.post(URL, json={**self.BODY, "network_id": network, "meters": meters}, headers=self._h(admin_token))
         assert r.status_code == 422 and "Repitió el medidor A" in r.text
 
-    def test_the_operator_looks_but_does_not_edit(self, client, operador_token, network):
-        h = self._h(operador_token)
+    def test_the_operator_looks_but_does_not_edit(self, client, operator_token, network):
+        h = self._h(operator_token)
         assert client.get(URL, params={"network_id": network}, headers=h).status_code == 200
         assert client.post(URL, json={**self.BODY, "network_id": network}, headers=h).status_code == 403
         assert client.put(f"{URL}/1/tolerance", json={"tolerance_pct": 5}, headers=h).status_code == 403
@@ -388,7 +388,7 @@ class TestApi:
     def test_unknown_network(self, client, admin_token, db):
         r = client.get(URL, params={"network_id": 2147483000}, headers=self._h(admin_token))
         assert r.status_code == 404
-        with pytest.raises(ErrorDeDominio):
+        with pytest.raises(DomainError):
             svc.set_tolerance(db, 2147483000, 5.0, 1)
 
 
@@ -396,16 +396,16 @@ def test_migration_goes_down_and_up_over_existing_data():
     import contextlib
 
     from alembic import command
-    from api.core.conexion import crear_engine
-    from scripts import migraciones as mig
-    from tests.test_f09_alembic import base_temporal
+    from api.core.connection import build_engine
+    from scripts import migrations as mig
+    from tests.test_f09_alembic import temporary_database
 
-    maker = base_temporal.__wrapped__()
+    maker = temporary_database.__wrapped__()
     try:
         url = next(maker)()
-        config = mig.configuracion(url)
+        config = mig.configuration(url)
         command.upgrade(config, "0020_presion_baja_alarma")
-        engine = crear_engine(url)
+        engine = build_engine(url)
         with engine.begin() as conn:
             conn.execute(text("INSERT INTO redes (id, codigo, nombre) VALUES (901, 'e0n', 'Red E0n')"))
         command.upgrade(config, "0020a_flow_zones")

@@ -1,26 +1,22 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Acceso único a la base de datos (F10b).
+Single access to the database (F10b).
 
-Un solo *engine* de SQLAlchemy 2 con el driver psycopg 3 y un solo modelo de
-transacción para toda la plataforma: SQLAlchemy Core con ``text()`` y
-parámetros en diccionario (sección 1.1 del plan maestro). No hay otro *pool*
-ni conexiones psycopg directas.
+One SQLAlchemy 2 engine with the psycopg 3 driver and one transaction model for the whole
+platform: SQLAlchemy Core with ``text()`` and dictionary parameters (section 1.1 of the
+master plan). There is no other pool and no direct psycopg connection.
 
-Cómo se obtiene una sesión:
+How to get a session:
 
-- **Routers de FastAPI:** solo ``db: Session = Depends(get_db)``. La sesión se
-  cierra al terminar la petición; el servicio confirma (``db.commit()``)
-  cuando corresponde.
-- **Servicios (`api/services/`):** reciben la sesión como parámetro; nunca la
-  abren.
-- **Tareas de Celery, comandos y procesos sin petición HTTP:** el *context
-  manager* común `sesion_de_tarea`, que confirma al salir sin error y
-  revierte si hay una excepción.
-- **Contexto de organización (F13):** cada transacción fija el modo de la RLS
-  (`api.core.rls`); `sesion_de_sistema` es la única forma de saltarla.
-- **Cargas masivas:** `api.core.copia` (``COPY`` binario de psycopg 3) sobre
-  la misma sesión, dentro de la misma transacción.
+- **FastAPI routers:** only ``db: Session = Depends(get_db)``. The session closes when the
+  request ends; the service commits (``db.commit()``) when it has to.
+- **Services (`api/services/`):** receive the session as a parameter; they never open it.
+- **Celery tasks, commands and processes without an HTTP request:** the shared context
+  manager `task_session`, which commits on a clean exit and rolls back on an exception.
+- **Organization context (F13):** every transaction sets the RLS mode (`api.core.rls`);
+  `system_session` is the only way around it.
+- **Bulk loads:** `api.core.bulk_copy` (psycopg 3's binary ``COPY``) on the same session,
+  inside the same transaction.
 """
 
 from __future__ import annotations
@@ -36,13 +32,13 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from api.core import rls
-from api.core.conexion import crear_engine
+from api.core.connection import build_engine
 
 logger = logging.getLogger(__name__)
 
 load_dotenv()
 
-# DATABASE_URL (contenedores y CI) o DATABASE_URL_HOST (nombre anterior).
+# DATABASE_URL (containers and CI) or DATABASE_URL_HOST (previous name).
 DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("DATABASE_URL_HOST")
 
 if not DATABASE_URL:
@@ -51,26 +47,26 @@ if not DATABASE_URL:
         "Verificar que existe archivo .env con la configuración."
     )
 
-engine: Engine = crear_engine(
+engine: Engine = build_engine(
     DATABASE_URL,
     pool_size=20,
     max_overflow=10,
-    pool_pre_ping=True,  # detecta conexiones caídas antes de usarlas
+    pool_pre_ping=True,  # detects dropped connections before using them
     pool_recycle=3600,
 )
 
-# F13: cada transacción fija el contexto de organización de la RLS (api.core.rls)
-rls.instalar(engine)
+# F13: every transaction sets the RLS organization context (api.core.rls)
+rls.install(engine)
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
 
 
 def get_db() -> Generator[Session]:
     """
-    Sesión de base de datos para un endpoint (``Depends(get_db)``).
+    Database session for an endpoint (``Depends(get_db)``).
 
-    La sesión se cierra al terminar la petición, también si hubo una
-    excepción; lo que no se haya confirmado se descarta.
+    The session closes when the request ends, also after an exception; whatever was not
+    committed is discarded.
     """
     db = SessionLocal()
     try:
@@ -80,14 +76,13 @@ def get_db() -> Generator[Session]:
 
 
 @contextmanager
-def sesion_de_tarea() -> Iterator[Session]:
+def task_session() -> Iterator[Session]:
     """
-    Sesión para tareas de Celery, comandos y procesos sin petición HTTP.
+    Session for Celery tasks, commands and processes without an HTTP request.
 
-    Confirma (``commit``) al salir del bloque sin error y revierte
-    (``rollback``) si sale por una excepción, que se propaga. Lo que el
-    bloque ya confirmó por su cuenta (p. ej. el estado ``error`` de una tarea
-    antes de relanzar) se conserva.
+    Commits when the block ends without error and rolls back if it leaves through an
+    exception, which propagates. What the block already committed by itself (e.g. a task's
+    ``error`` status before re-raising) is kept.
     """
     db = SessionLocal()
     try:
@@ -101,20 +96,20 @@ def sesion_de_tarea() -> Iterator[Session]:
 
 
 @contextmanager
-def sesion_de_sistema() -> Iterator[Session]:
+def system_session() -> Iterator[Session]:
     """
-    Sesión en modo **sistema** (sin RLS), como `sesion_de_tarea`.
+    Session in **system** mode (no RLS), like `task_session`.
 
-    Solo para lo que ocurre antes de conocer la organización o recorre todas
-    (login, sesión, verificación pública por huella, enlace de visita por token,
-    tareas del *beat*); cada uso devuelve solo lo suyo (F13, ADR 0016).
+    Only for what happens before the organization is known or goes through all of them (login,
+    session, public verification by fingerprint, visit link by token, beat tasks); each use
+    returns only its own data (F13, ADR 0016).
     """
-    with rls.contexto(rls.SISTEMA), sesion_de_tarea() as db:
+    with rls.context(rls.SYSTEM), task_session() as db:
         yield db
 
 
 def test_connection() -> bool:
-    """Devuelve True si la base responde a ``SELECT 1``."""
+    """True if the database answers ``SELECT 1``."""
     try:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))

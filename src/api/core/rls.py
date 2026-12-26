@@ -1,36 +1,34 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Contexto de organización para la Row-Level Security de PostgreSQL (F13, ADR 0016).
+Organization context for PostgreSQL Row-Level Security (F13, ADR 0016).
 
-Cada transacción de la plataforma empieza fijando, con ``set_config(..., true)``
-(local a la transacción, nunca se filtra a la siguiente petición que reutilice la
-conexión del *pool*), uno de tres modos:
+Every transaction of the platform starts by setting, with ``set_config(..., true)`` (local
+to the transaction, so it never leaks into the next request that reuses the pooled
+connection), one of three modes:
 
-- **organización:** ``role = aquality_rls`` (sin BYPASSRLS),
-  ``app.org_id`` y ``app.user_id``. Las políticas solo dejan ver y
-  escribir filas de esa organización (y, si el usuario tiene una lista de redes en
-  ``user_networks``, solo de esas redes).
-- **sistema:** sin cambiar de rol (el dueño del esquema, que no está sujeto a RLS).
-  Solo para el ``init``, las migraciones, las tareas programadas del *beat* que
-  recorren todas las organizaciones y las búsquedas previas a conocer la
-  organización (login, sesión, verificación pública de un documento por su huella,
-  enlace de un plan de visita por su token), que devuelven solo lo suyo.
-- **cerrado:** ``role = aquality_rls`` sin organización: cero filas y ninguna
-  escritura. Es el modo por defecto en la API y en los workers: si un camino del
-  código olvidó fijar el contexto, falla cerrado.
+- **organization:** ``role = aquality_rls`` (no BYPASSRLS), ``app.org_id`` and
+  ``app.user_id``. The policies only let rows of that organization be read and written
+  (and only of the networks in ``user_networks``, if the user has such a list).
+- **system:** the role does not change (the schema owner, not subject to RLS). Only for
+  ``init``, the migrations, the scheduled beat tasks that go through every organization
+  and the lookups made before the organization is known (login, session, public
+  verification of a document by its fingerprint, visit plan link by its token), which
+  return only their own data.
+- **closed:** ``role = aquality_rls`` without an organization: zero rows and no writes. It
+  is the default in the API and the workers: if some path forgot to set the context, it
+  fails closed.
 
-Dónde se fija:
+Where it is set:
 
-- **API:** `api.core.security.usuario_desde_token` fija la organización del usuario
-  autenticado (``get_current_user`` es asíncrona, así que el ``ContextVar`` llega a
-  los endpoints síncronos, que Starlette corre con una copia del contexto).
-- **Celery:** `core.tareas` copia el contexto a las cabeceras de cada tarea que se
-  publica y lo restaura en el worker; las tareas del *beat* se declaran
-  ``contexto_sistema=True``.
-- **Scripts y ``init``:** `usar_por_defecto(SISTEMA)`.
+- **API:** `api.core.security.user_from_token` sets the organization of the authenticated
+  user (``get_current_user`` is asynchronous, so the ``ContextVar`` reaches the
+  synchronous endpoints, which Starlette runs with a copy of the context).
+- **Celery:** `core.tracked_task` copies the context into the headers of every published
+  task and restores it in the worker; beat tasks run in system mode.
+- **Scripts and ``init``:** `use_defaults(SYSTEM)`.
 
-Martin no pasa por aquí: lo protege Caddy con ``forward_auth`` contra
-``/api/v1/auth/teselas`` (ver `api.services.teselas`).
+Martin does not go through here: Caddy protects it with ``forward_auth`` against
+``/api/v1/auth/teselas`` (see `api.services.tiles`).
 """
 
 from __future__ import annotations
@@ -49,101 +47,101 @@ from sqlalchemy.engine import Connection, Engine
 
 logger = logging.getLogger(__name__)
 
-ROL_RLS = "aquality_rls"
+RLS_ROLE = "aquality_rls"
 
 
 @dataclass(frozen=True)
-class Contexto:
-    """Modo de acceso de una transacción."""
+class Context:
+    """Access mode of a transaction."""
 
-    modo: str  # "organizacion" | "sistema" | "cerrado"
-    organizacion_id: int | None = None
-    usuario_id: int | None = None
+    mode: str  # "organizacion" | "sistema" | "cerrado"
+    organization_id: int | None = None
+    user_id: int | None = None
 
-    def cabeceras(self) -> dict[str, Any]:
-        """Cabeceras de Celery que transportan este contexto."""
+    def headers(self) -> dict[str, Any]:
+        """Celery headers that carry this context."""
         return {
-            "aq_modo": self.modo,
-            "aq_organizacion_id": self.organizacion_id,
-            "aq_usuario_id": self.usuario_id,
+            "aq_modo": self.mode,
+            "aq_organizacion_id": self.organization_id,
+            "aq_usuario_id": self.user_id,
         }
 
 
-SISTEMA = Contexto("sistema")
-CERRADO = Contexto("cerrado")
+SYSTEM = Context("sistema")
+CLOSED = Context("cerrado")
 
 
-def de_organizacion(organizacion_id: int, usuario_id: int | None = None) -> Contexto:
-    """Contexto de una organización (y del usuario, para su lista de redes)."""
-    return Contexto("organizacion", int(organizacion_id), int(usuario_id) if usuario_id is not None else None)
+def for_organization(organization_id: int, user_id: int | None = None) -> Context:
+    """Context of an organization (and of the user, for their list of networks)."""
+    return Context("organizacion", int(organization_id), int(user_id) if user_id is not None else None)
 
 
-def desde_cabeceras(cabeceras: dict[str, Any] | None) -> Contexto | None:
-    """Contexto que viajó en las cabeceras de una tarea; None si no hay."""
-    if not cabeceras:
+def from_headers(headers: dict[str, Any] | None) -> Context | None:
+    """Context that travelled in a task's headers; None if there is none."""
+    if not headers:
         return None
-    modo = cabeceras.get("aq_modo")
-    if modo == "organizacion" and cabeceras.get("aq_organizacion_id") is not None:
-        return de_organizacion(cabeceras["aq_organizacion_id"], cabeceras.get("aq_usuario_id"))
-    if modo == "sistema":
-        return SISTEMA
+    mode = headers.get("aq_modo")
+    if mode == "organizacion" and headers.get("aq_organizacion_id") is not None:
+        return for_organization(headers["aq_organizacion_id"], headers.get("aq_usuario_id"))
+    if mode == "sistema":
+        return SYSTEM
     return None
 
 
-def _por_defecto_inicial() -> Contexto:
-    valor = os.getenv("RLS_POR_DEFECTO", "cerrado").strip().lower()
-    return SISTEMA if valor == "sistema" else CERRADO
+def _initial_default() -> Context:
+    value = os.getenv("RLS_POR_DEFECTO", "cerrado").strip().lower()
+    return SYSTEM if value == "sistema" else CLOSED
 
 
-_por_defecto: Contexto = _por_defecto_inicial()
-_actual: contextvars.ContextVar[Contexto | None] = contextvars.ContextVar("aq_contexto_rls", default=None)
+_defaults: Context = _initial_default()
+_current: contextvars.ContextVar[Context | None] = contextvars.ContextVar("aq_contexto_rls", default=None)
 
 
-def usar_por_defecto(contexto: Contexto) -> None:
-    """Modo de las transacciones sin contexto explícito en este proceso."""
-    global _por_defecto
-    _por_defecto = contexto
+def use_defaults(context: Context) -> None:
+    """Mode of the transactions without an explicit context in this process."""
+    global _defaults
+    _defaults = context
 
 
-def actual() -> Contexto:
-    """Contexto vigente (el explícito o el del proceso)."""
-    return _actual.get() or _por_defecto
+def current() -> Context:
+    """Current context (the explicit one or the process's)."""
+    return _current.get() or _defaults
 
 
-def fijar(contexto: Contexto) -> contextvars.Token[Contexto | None]:
-    """Fija el contexto hasta `restablecer` (o hasta que termine la tarea asíncrona)."""
-    return _actual.set(contexto)
+def pin(context: Context) -> contextvars.Token[Context | None]:
+    """Sets the context until it is reset (or until the asynchronous task ends)."""
+    return _current.set(context)
 
 
-def restablecer(token: contextvars.Token[Contexto | None]) -> None:
-    _actual.reset(token)
+def reset_password_for(token: contextvars.Token[Context | None]) -> None:
+    _current.reset(token)
 
 
 @contextmanager
-def contexto(c: Contexto) -> Iterator[Contexto]:
-    """Bloque con un contexto explícito: ``with rls.contexto(rls.SISTEMA): ...``."""
-    token = _actual.set(c)
+def context(c: Context) -> Iterator[Context]:
+    """Block with an explicit context: ``with rls.context(rls.SYSTEM): ...``."""
+    token = _current.set(c)
     try:
         yield c
     finally:
-        _actual.reset(token)
+        _current.reset(token)
 
 
 @lru_cache(maxsize=1)
-def organizacion_inicial() -> int | None:
-    """Id de la organización que heredó los datos (y las claves del almacén) anteriores a F13."""
+def initial_organization() -> int | None:
+    """Id of the organization that inherited the data (and storage keys) from before F13."""
     from sqlalchemy import text
 
-    from api.core.database import sesion_de_sistema
+    from api.core.database import system_session
 
-    with sesion_de_sistema() as db:
+    with system_session() as db:
         return db.execute(text("SELECT id FROM organizations WHERE is_initial")).scalar()
 
 
-def organizacion_actual() -> int | None:
-    """Organización del contexto vigente (None en sistema o cerrado)."""
-    c = actual()
-    return c.organizacion_id if c.modo == "organizacion" else None
+def current_organization() -> int | None:
+    """Organization of the current context (None in system or closed mode)."""
+    c = current()
+    return c.organization_id if c.mode == "organizacion" else None
 
 
 _SQL = (
@@ -153,23 +151,23 @@ _SQL = (
 )
 
 
-def aplicar(conexion_dbapi: Any, c: Contexto) -> None:
-    """Fija el contexto en la transacción en curso de una conexión psycopg."""
-    if c.modo == "sistema":
+def apply(dbapi_connection: Any, c: Context) -> None:
+    """Sets the context in the current transaction of a psycopg connection."""
+    if c.mode == "sistema":
         params = {"rol": "none", "org": "", "usu": ""}
     else:
         params = {
-            "rol": ROL_RLS,
-            "org": str(c.organizacion_id) if c.modo == "organizacion" else "",
-            "usu": str(c.usuario_id) if c.usuario_id is not None else "",
+            "rol": RLS_ROLE,
+            "org": str(c.organization_id) if c.mode == "organizacion" else "",
+            "usu": str(c.user_id) if c.user_id is not None else "",
         }
-    with conexion_dbapi.cursor() as cur:
+    with dbapi_connection.cursor() as cur:
         cur.execute(_SQL, params)
 
 
-def instalar(engine: Engine) -> None:
-    """Fija el contexto vigente al empezar cada transacción del *engine*."""
+def install(engine: Engine) -> None:
+    """Sets the current context at the start of every engine transaction."""
 
     @event.listens_for(engine, "begin")
-    def _al_empezar(conn: Connection) -> None:
-        aplicar(conn.connection.dbapi_connection, actual())
+    def _on_start(conn: Connection) -> None:
+        apply(conn.connection.dbapi_connection, current())

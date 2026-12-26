@@ -13,11 +13,11 @@ from sqlalchemy import text
 
 from alembic import command
 from api.core import column_lists
-from api.core.conexion import crear_engine
-from api.services import firma, particionado
-from scripts import comparar_esquemas as cmp
-from scripts import migraciones as mig
-from scripts import respaldo
+from api.core.connection import build_engine
+from api.services import partitioning, signature
+from scripts import backup
+from scripts import compare_schemas as cmp
+from scripts import migrations as mig
 from tests.schema_names import english_row, migration
 
 BEFORE = "0020a_flow_zones"
@@ -51,9 +51,9 @@ INSERT INTO documentos_firmados (id, tipo, referencia_id, titulo, estado, huella
 
 @pytest.fixture
 def new_database():
-    from tests.test_f09_alembic import base_temporal
+    from tests.test_f09_alembic import temporary_database
 
-    maker = base_temporal.__wrapped__()
+    maker = temporary_database.__wrapped__()
     yield next(maker)
     with contextlib.suppress(StopIteration):
         next(maker)
@@ -63,8 +63,8 @@ def new_database():
 def spanish_database(new_database):
     """Database at the revision before the rename, with a signed document."""
     url = new_database()
-    command.upgrade(mig.configuracion(url), BEFORE)
-    engine = crear_engine(url)
+    command.upgrade(mig.configuration(url), BEFORE)
+    engine = build_engine(url)
     with engine.begin() as conn:
         for statement in DATA.split(";\n"):
             conn.execute(text(statement))
@@ -73,9 +73,9 @@ def spanish_database(new_database):
 
 
 def _snapshot(url: str) -> dict:
-    engine = crear_engine(url)
+    engine = build_engine(url)
     with engine.connect() as conn:
-        found = cmp.instantanea(conn)
+        found = cmp.snapshot(conn)
     engine.dispose()
     return found
 
@@ -101,8 +101,8 @@ def _contents(conn) -> dict[str, tuple]:
 
 
 def test_rows_and_signatures_survive_both_ways(spanish_database):
-    config = mig.configuracion(spanish_database)
-    engine = crear_engine(spanish_database)
+    config = mig.configuration(spanish_database)
+    engine = build_engine(spanish_database)
     schema = _snapshot(spanish_database)
     with engine.connect() as conn:
         rows = _contents(conn)
@@ -115,7 +115,7 @@ def test_rows_and_signatures_survive_both_ways(spanish_database):
         assert _contents(conn) == rows
         assert dict(conn.execute(text(SIGNED.format("signed_documents"))).mappings().one()) == english_row(signed)
         assert conn.execute(text("SELECT pg_relation_filenode('nodes')")).scalar() == file_nodes  # nothing copied
-        found = firma.verificar(conn, "c" * 64)
+        found = signature.verify(conn, "c" * 64)
         assert found and found["valido"] and found["pdf_sha256"] == "d" * 64
         # The application still reads the names its fingerprints and JSON are made with
         listed = conn.execute(text(f"SELECT {column_lists.columns('signed_documents')} FROM signed_documents"))  # noqa: S608
@@ -133,13 +133,13 @@ def test_rows_and_signatures_survive_both_ways(spanish_database):
     with engine.begin() as conn:
         conn.execute(text("DROP TABLE telemetria_raw_p204301"))
     engine.dispose()
-    assert cmp.diferencias(schema, _snapshot(spanish_database)) == []
+    assert cmp.differences(schema, _snapshot(spanish_database)) == []
 
 
 def test_every_trigger_finds_the_organization_of_the_parent_row(spanish_database):
     """R-ING-01: the triggers get table and column names as text, which RENAME does not change."""
-    command.upgrade(mig.configuracion(spanish_database), AFTER)
-    engine = crear_engine(spanish_database)
+    command.upgrade(mig.configuration(spanish_database), AFTER)
+    engine = build_engine(spanish_database)
     with engine.begin() as conn:
         # Two organizations: with only one, the trigger would use it without looking at the parent
         conn.execute(text("INSERT INTO organizations (id, code, name) VALUES (2, 'otra', 'Otra')"))
@@ -180,12 +180,12 @@ def test_every_trigger_finds_the_organization_of_the_parent_row(spanish_database
 
 
 def test_partitions_tiles_and_row_security_work_in_english(spanish_database):
-    command.upgrade(mig.configuracion(spanish_database), AFTER)
-    engine = crear_engine(spanish_database)
+    command.upgrade(mig.configuration(spanish_database), AFTER)
+    engine = build_engine(spanish_database)
     with engine.begin() as conn:
-        created = particionado.asegurar_particiones(conn, 1, hoy=date(2042, 3, 5))
+        created = partitioning.ensure_partitions(conn, 1, today=date(2042, 3, 5))
         assert created["telemetry_raw"] == ["telemetry_raw_p204203", "telemetry_raw_p204204"]
-        assert particionado.estado(conn)["simulation_results"]["particiones"] >= 2
+        assert partitioning.status(conn)["simulation_results"]["particiones"] >= 2
         assert conn.execute(text("SELECT to_regclass('simulation_results_pdefault')")).scalar()
 
         # Martin's functions: a tile with data, with the layer and attributes the map already uses (R-ING-03)
@@ -215,7 +215,7 @@ def test_partitions_tiles_and_row_security_work_in_english(spanish_database):
 @pytest.mark.skipif(shutil.which("pg_dump") is None, reason="sin pg_dump/pg_restore en el entorno de pruebas")
 def test_a_backup_from_before_the_rename_still_restores(spanish_database, new_database, monkeypatch):
     """R-ING-05: what ``scripts/restore.sh`` does with a backup whose names are in Spanish."""
-    old = crear_engine(spanish_database)
+    old = build_engine(spanish_database)
     with old.connect() as conn:
         rows = _contents(conn)
     old.dispose()
@@ -229,25 +229,25 @@ def test_a_backup_from_before_the_rename_still_restores(spanish_database, new_da
         capture_output=True,
         check=True,
     )
-    assert mig.migrar_esquema(restored) == "versionada"
-    engine = crear_engine(restored)
+    assert mig.migrate_schema(restored) == "versionada"
+    engine = build_engine(restored)
     with engine.begin() as conn:
         assert _contents(conn) == rows
         # The replaced database was still in Spanish: no number it gave may be used again
         before = {"secuencias": {"public.auditoria_corridas_id_seq": 77, "public.reportes_generados_id_seq": 9500}}
-        advanced = respaldo.avanzar_secuencias(conn, before)
+        advanced = backup.advance_sequences(conn, before)
         assert advanced == {"public.audit_runs_id_seq": 77, "public.generated_reports_id_seq": 9500}
         assert conn.execute(text("SELECT nextval('audit_runs_id_seq')")).scalar() == 78
         # Signed documents are still among what the restore verifies
-        assert [d["id"] for d in respaldo._firmados(conn)] == [9401]
+        assert [d["id"] for d in backup._signed_items(conn)] == [9401]
     engine.dispose()
 
 
 def test_the_counts_of_an_old_manifest_find_their_table():
-    assert respaldo.nombre_actual("auditoria_corridas") == "audit_runs"
-    assert respaldo.nombre_actual("audit_runs") == "audit_runs"
+    assert backup.current_name("auditoria_corridas") == "audit_runs"
+    assert backup.current_name("audit_runs") == "audit_runs"
     english = set(migration().TABLES.values())
-    assert set(respaldo.TABLAS_CONTEO) <= english
+    assert set(backup.COUNTED_TABLES) <= english
 
 
 def test_column_lists_have_every_column(db):

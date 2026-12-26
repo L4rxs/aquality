@@ -170,7 +170,7 @@ jobs:
       - name: Comparación de esquemas (Alembic vs. cadena legada)
         env:
           PYTHONPATH: src:.
-        run: python -m scripts.comparar_esquemas --url-admin postgresql://testuser:testpass@localhost:5432/postgres
+        run: python -m scripts.compare_schemas --url-admin postgresql://testuser:testpass@localhost:5432/postgres
 
       - name: Inicializar esquema de pruebas (paso de arranque de producción, Alembic)
         env:
@@ -178,7 +178,7 @@ jobs:
           SECRET_KEY: test-secret-key-for-ci-only
           PYTHONPATH: src:.
           INP_DIR: ${{ github.workspace }}/epanet/modelos
-        run: python -m scripts.inicializar_plataforma
+        run: python -m scripts.initialize_platform
 
       - name: Worker Celery para /health y tareas
         env:
@@ -189,7 +189,7 @@ jobs:
           INP_DIR: ${{ github.workspace }}/epanet/modelos
         run: |
           nohup celery -A core.celery_app worker \
-            --queues=celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria \
+            --queues=celery,default,simulation_batch,simulation_interactive,simulation,ml,audit \
             --concurrency=2 --loglevel=warning > celery-ci.log 2>&1 &
 
       # F11 (ADR 0015): almacenes de objetos de prueba. SeaweedFS (S3 con Object
@@ -230,7 +230,7 @@ jobs:
       - name: Descargar el corpus de redes (F25)
         env:
           CORPUS_OBLIGATORIO: "1"
-        run: python tests/corpus/descargar.py
+        run: python tests/corpus/download.py
 
       - name: Run pytest
         env:
@@ -415,7 +415,7 @@ jobs:
             --extra-index-url https://download.pytorch.org/whl/cpu
 
       - name: Inicializar la plataforma (esquema, admin inicial, redes importadas y simuladas)
-        run: python -m scripts.inicializar_plataforma
+        run: python -m scripts.initialize_platform
 
       # Telemetría de PRUEBA (muestras = -1) en Cereté, para el módulo de
       # Telemetría y la regresión visual. Nunca en producción.
@@ -423,7 +423,7 @@ jobs:
         run: |
           red=$(python -c "import os, sqlalchemy as s; print(s.create_engine(os.environ['DATABASE_URL']).connect().execute(s.text(\"SELECT id FROM networks WHERE code = 'cerete'\")).scalar() or '')")
           test -n "$red"
-          python -m scripts.sembrar_telemetria_prueba --red "$red"
+          python -m scripts.seed_test_telemetry --red "$red"
 
       - name: Martin (teselas), API y worker Celery
         run: |
@@ -432,7 +432,7 @@ jobs:
             "$MARTIN_IMAGE" --config /etc/martin/config.yaml --listen-addresses 0.0.0.0:3001
           nohup uvicorn api.main:app --port 8000 > api-e2e.log 2>&1 &
           nohup celery -A core.celery_app worker \
-            --queues=celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria \
+            --queues=celery,default,simulation_batch,simulation_interactive,simulation,ml,audit \
             --concurrency=2 --loglevel=warning > celery-e2e.log 2>&1 &
           for i in $(seq 60); do curl -fsS localhost:8000/health >/dev/null && curl -fsS localhost:3001/catalog >/dev/null && break; sleep 2; done
           curl -fsS localhost:8000/health >/dev/null && curl -fsS localhost:3001/catalog | head -c 300

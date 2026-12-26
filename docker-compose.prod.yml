@@ -223,7 +223,7 @@ services:
   init:
     <<: *imagen-api
     restart: "no"
-    command: ["python", "-m", "scripts.inicializar_plataforma"]
+    command: ["python", "-m", "scripts.initialize_platform"]
     environment:
       <<: *entorno-backend
       ADMIN_INICIAL_USUARIO: ${ADMIN_INICIAL_USUARIO:-}
@@ -278,7 +278,7 @@ services:
     restart: always
     command: >
       celery -A core.celery_app worker
-      --queues=celery,general,alertas,reportes,balance
+      --queues=celery,default
       --concurrency=2 --loglevel=info
       --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-800000}
       --max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}
@@ -304,7 +304,7 @@ services:
     cpu_shares: 256
     command: >
       celery -A core.celery_app worker
-      --queues=simulacion_batch,simulacion
+      --queues=simulation_batch,simulation
       --concurrency=1 --loglevel=info
       --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-800000}
       --max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}
@@ -324,7 +324,7 @@ services:
     restart: always
     command: >
       celery -A core.celery_app worker
-      --queues=simulacion_interactiva
+      --queues=simulation_interactive
       --concurrency=1 --loglevel=info
       --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-800000}
       --max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}
@@ -350,7 +350,7 @@ services:
     restart: always
     command: >
       celery -A core.celery_app worker
-      --queues=auditoria
+      --queues=audit
       --concurrency=1 --loglevel=info
       --max-memory-per-child=${CELERY_MAX_MEMORIA_HIJO_KB:-800000}
       --max-tasks-per-child=${CELERY_MAX_TAREAS_HIJO:-20}

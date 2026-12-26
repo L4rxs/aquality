@@ -1,18 +1,18 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Aplicación Celery de Aquality.
+Aquality's Celery application.
 
-F3 (Celery robusto):
-- ``task_acks_late`` + ``task_reject_on_worker_lost``: si un worker muere a
-  mitad de una tarea, el mensaje vuelve a la cola y se reintenta en vez de
-  perderse. ``core.tareas.TareaRastreada`` (base de todas las tareas) limita
-  las reentregas y deja el error explícito si se agotan.
-- Límites de tiempo POR TAREA en ``LIMITES`` (blando, duro). El blando lanza
-  SoftTimeLimitExceeded dentro de la tarea, que la marca como error.
-- ``task_routes`` es la única fuente de verdad de las colas: ni los
-  decoradores, ni ``send_task``, ni el beat indican ``queue=``.
-- La limpieza periódica (``limpiar_tareas_colgadas``) marca ``error`` en lo
-  que lleve más del doble de su límite en pendiente o ejecutando.
+F3 (robust Celery):
+- ``task_acks_late`` + ``task_reject_on_worker_lost``: if a worker dies halfway through a
+  task, the message goes back to the queue and is retried instead of being lost.
+  ``core.tracked_task.TrackedTask`` (base of every task) limits the redeliveries and
+  leaves an explicit error when they run out.
+- Time limits PER TASK in ``LIMITS`` (soft, hard). The soft one raises
+  SoftTimeLimitExceeded inside the task, which marks it as an error.
+- ``task_routes`` is the only source of truth for the queues: neither the decorators, nor
+  ``send_task``, nor the beat give a ``queue=``.
+- The periodic cleanup (``clean_stuck_tasks``) marks as ``error`` whatever has been
+  pending or running for more than twice its limit.
 """
 
 import os
@@ -23,97 +23,96 @@ from celery.signals import worker_init
 
 from core.config import settings
 
-# Colas WNTR (Semana 1, R5). Ambas con concurrency=1 por worker, pero en
-# workers distintos: una simulacion pedida en vivo (escenario, telecontrol,
-# carga de red, calibracion, simulacion manual) no espera detras del beat
-# horario ni de la calidad del agua.
-QUEUE_SIM_INTERACTIVA = "simulacion_interactiva"
-QUEUE_SIM_BATCH = "simulacion_batch"
-# Semana 3: auditoría de proyectos en cola propia (no compite con la operación)
-QUEUE_AUDITORIA = "auditoria"
-QUEUE_GENERAL = "general"
+# WNTR queues (week 1, R5). Both with concurrency=1 per worker, but on different workers: a simulation requested live
+# (scenario, remote control, network upload, calibration, manual simulation) does not wait behind the hourly beat or
+# the water quality run.
+QUEUE_SIM_INTERACTIVE = "simulation_interactive"
+QUEUE_SIM_BATCH = "simulation_batch"
+# Week 3: project audits in their own queue (they do not compete with operations)
+QUEUE_AUDIT = "audit"
+QUEUE_DEFAULT = "default"
 QUEUE_ML = "ml"
 
-# ─── Límites de tiempo por tarea: (blando, duro) en segundos ────────────────
-LIMITE_POR_DEFECTO = (270, 300)
-LIMITES = {
-    # Simulación WNTR
-    "tasks.simulation_tasks.simulate_red_task": (240, 300),
-    "tasks.simulation_tasks.simular_red_interactiva": (240, 300),
-    "tasks.simulation_tasks.simulate_all_redes_task": (100, 120),  # solo encola
-    "api.tasks.quality_tasks.simular_calidad_agua": (270, 300),
-    "api.tasks.confianza_tasks.recalcular_confianza_task": (270, 300),
-    # Interactivas
+# ─── Time limits per task: (soft, hard) in seconds ──────────────────────────
+DEFAULT_LIMIT = (270, 300)
+LIMITS = {
+    # WNTR simulation
+    "tasks.simulation_tasks.simulate_network_task": (240, 300),
+    "tasks.simulation_tasks.simulate_network_interactive": (240, 300),
+    "tasks.simulation_tasks.simulate_all_networks_task": (100, 120),  # only enqueues
+    "api.tasks.quality_tasks.simulate_water_quality": (270, 300),
+    "api.tasks.confidence_tasks.recompute_confidence_task": (270, 300),
+    # Interactive
     "api.tasks.scenarios.run_scenario_simulation": (270, 300),
-    # F4: dos simulaciones de la red completa (v9, 1592 nodos: unos 2 s)
-    "api.tasks.scenarios.analizar_cierre": (170, 180),
-    # E0m: red completa con y sin la falla, hasta 95 h
+    # F4: two simulations of the full network (v9, 1592 nodes: about 2 s)
+    "api.tasks.scenarios.analyze_shutdown": (170, 180),
+    # E0m: full network with and without the failure, up to 95 h
     "api.tasks.contingency_tasks.analyze_contingency": (170, 180),
-    # F12: modelo a la hora de la visita + Monte Carlo (30 muestras) a esa hora
-    "api.tasks.visitas_tasks.simular_plan_visita": (170, 180),
+    # F12: model at the time of the visit + Monte Carlo (30 samples) at that time
+    "api.tasks.visit_tasks.simulate_visit_plan": (170, 180),
     "api.tasks.calibration.run_calibration_pipeline": (270, 300),
-    "api.tasks.scada_tasks.simular_antes_de_operar": (120, 180),
-    "api.tasks.redes_tasks.run_red_upload_pipeline": (270, 300),
-    # F27 paso 0A: informe previo de una importación (lectura, diagnóstico y simulación de prueba)
-    "api.tasks.redes_tasks.analizar_importacion": (270, 300),
-    # Auditoría de proyectos (EPS 72 h + incendio)
-    "api.tasks.auditoria_tasks.ejecutar_auditoria_task": (1700, 1800),
-    # General
-    "api.tasks.report_tasks.generar_pdf_semanal": (270, 300),
-    "api.tasks.balance_tasks.calcular_balance_hidrico": (270, 300),
-    "api.tasks.telemetry_tasks.agregar_fusionar_telemetria": (240, 270),  # cada 5 min
-    "api.tasks.telemetry_tasks.limpiar_telemetria_raw": (270, 300),
-    # F8: crear particiones futuras y aplicar la retención
-    "api.tasks.particiones_tasks.mantener_particiones": (270, 300),
-    "api.tasks.bi_refresh_tasks.refrescar_vistas_bi": (270, 300),
+    "api.tasks.scada_tasks.simulate_before_operating": (120, 180),
+    "api.tasks.network_tasks.run_network_upload_pipeline": (270, 300),
+    # F27 step 0A: preliminary report of an import (reading, diagnosis and trial simulation)
+    "api.tasks.network_tasks.analyze_import": (270, 300),
+    # Project audit (72 h EPS + fire)
+    "api.tasks.audit_tasks.run_audit_task": (1700, 1800),
+    # Default
+    "api.tasks.report_tasks.generate_weekly_pdf": (270, 300),
+    "api.tasks.balance_tasks.compute_water_balance": (270, 300),
+    "api.tasks.telemetry_tasks.aggregate_fuse_telemetry": (240, 270),  # every 5 min
+    "api.tasks.telemetry_tasks.clean_raw_telemetry": (270, 300),
+    # F8: create future partitions and apply the retention
+    "api.tasks.partition_tasks.maintain_partitions": (270, 300),
+    "api.tasks.bi_refresh_tasks.refresh_bi_views": (270, 300),
     "api.tasks.bi_maintenance_tasks.vacuum_analyze_bi": (270, 300),
-    "api.tasks.mantenimiento_tasks.limpiar_tareas_colgadas": (50, 60),
+    "api.tasks.maintenance_tasks.clean_stuck_tasks": (50, 60),
     "observability.check_system_health": (50, 60),
-    # IA (solo con el worker del perfil `ml`)
-    "api.tasks.ai_tasks.entrenar_nhits": (270, 300),
-    "api.tasks.ai_tasks.detectar_anomalias_stumpy": (240, 270),  # cada 5 min
+    # AI (only with the worker of the `ml` profile)
+    "api.tasks.ai_tasks.train_nhits": (270, 300),
+    "api.tasks.ai_tasks.detect_stumpy_anomalies": (240, 270),  # every 5 min
 }
 
 
-def limite_tarea(nombre: str) -> int:
-    """Límite duro (s) de una tarea; la limpieza usa el doble."""
-    return LIMITES.get(nombre, LIMITE_POR_DEFECTO)[1]
+def task_limit(name: str) -> int:
+    """Hard limit (s) of a task; the cleanup uses twice as much."""
+    return LIMITS.get(name, DEFAULT_LIMIT)[1]
 
 
-# ─── Rutas: única fuente de verdad de las colas ─────────────────────────────
+# ─── Routes: the only source of truth for the queues ────────────────────────
 TASK_ROUTES = {
-    # WNTR — periódicas (beat)
-    "tasks.simulation_tasks.simulate_red_task": {"queue": QUEUE_SIM_BATCH},
-    "tasks.simulation_tasks.simulate_all_redes_task": {"queue": QUEUE_SIM_BATCH},
+    # WNTR — periodic (beat)
+    "tasks.simulation_tasks.simulate_network_task": {"queue": QUEUE_SIM_BATCH},
+    "tasks.simulation_tasks.simulate_all_networks_task": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.quality_tasks.*": {"queue": QUEUE_SIM_BATCH},
-    "api.tasks.confianza_tasks.*": {"queue": QUEUE_SIM_BATCH},
-    "api.tasks.auditoria_tasks.*": {"queue": QUEUE_AUDITORIA},
-    # WNTR — interactivas (disparadas por un usuario)
-    "tasks.simulation_tasks.simular_red_interactiva": {"queue": QUEUE_SIM_INTERACTIVA},
-    "api.tasks.scenarios.*": {"queue": QUEUE_SIM_INTERACTIVA},
-    "api.tasks.contingency_tasks.*": {"queue": QUEUE_SIM_INTERACTIVA},
-    "api.tasks.visitas_tasks.*": {"queue": QUEUE_SIM_INTERACTIVA},
-    "api.tasks.calibration.*": {"queue": QUEUE_SIM_INTERACTIVA},
-    "api.tasks.scada_tasks.*": {"queue": QUEUE_SIM_INTERACTIVA},
-    "api.tasks.redes_tasks.*": {"queue": QUEUE_SIM_INTERACTIVA},
-    # ML (worker del perfil `ml`)
+    "api.tasks.confidence_tasks.*": {"queue": QUEUE_SIM_BATCH},
+    "api.tasks.audit_tasks.*": {"queue": QUEUE_AUDIT},
+    # WNTR — interactive (started by a user)
+    "tasks.simulation_tasks.simulate_network_interactive": {"queue": QUEUE_SIM_INTERACTIVE},
+    "api.tasks.scenarios.*": {"queue": QUEUE_SIM_INTERACTIVE},
+    "api.tasks.contingency_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
+    "api.tasks.visit_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
+    "api.tasks.calibration.*": {"queue": QUEUE_SIM_INTERACTIVE},
+    "api.tasks.scada_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
+    "api.tasks.network_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
+    # ML (worker of the `ml` profile)
     "api.tasks.ai_tasks.*": {"queue": QUEUE_ML},
-    # General
-    "api.tasks.balance_tasks.*": {"queue": QUEUE_GENERAL},
-    "api.tasks.telemetry_tasks.*": {"queue": QUEUE_GENERAL},
-    "api.tasks.report_tasks.*": {"queue": QUEUE_GENERAL},
-    "api.tasks.bi_refresh_tasks.*": {"queue": QUEUE_GENERAL},
-    "api.tasks.bi_maintenance_tasks.*": {"queue": QUEUE_GENERAL},
-    "api.tasks.mantenimiento_tasks.*": {"queue": QUEUE_GENERAL},
-    "api.tasks.particiones_tasks.*": {"queue": QUEUE_GENERAL},
-    "observability.*": {"queue": QUEUE_GENERAL},
+    # Default
+    "api.tasks.balance_tasks.*": {"queue": QUEUE_DEFAULT},
+    "api.tasks.telemetry_tasks.*": {"queue": QUEUE_DEFAULT},
+    "api.tasks.report_tasks.*": {"queue": QUEUE_DEFAULT},
+    "api.tasks.bi_refresh_tasks.*": {"queue": QUEUE_DEFAULT},
+    "api.tasks.bi_maintenance_tasks.*": {"queue": QUEUE_DEFAULT},
+    "api.tasks.maintenance_tasks.*": {"queue": QUEUE_DEFAULT},
+    "api.tasks.partition_tasks.*": {"queue": QUEUE_DEFAULT},
+    "observability.*": {"queue": QUEUE_DEFAULT},
 }
 
 celery_app = Celery(
     "aquality",
     broker=settings.redis_url,
     backend=settings.redis_url,
-    task_cls="core.tareas:TareaRastreada",
+    task_cls="core.tracked_task:TrackedTask",
     include=[
         "api.tasks.simulation_tasks",
         "api.tasks.calibration",
@@ -124,20 +123,20 @@ celery_app = Celery(
         "api.tasks.quality_tasks",
         "api.tasks.report_tasks",
         "api.tasks.telemetry_tasks",
-        "api.tasks.redes_tasks",
+        "api.tasks.network_tasks",
         "api.tasks.scada_tasks",
         "api.tasks.observability_tasks",
         "api.tasks.bi_refresh_tasks",
         "api.tasks.bi_maintenance_tasks",
-        "api.tasks.confianza_tasks",
-        "api.tasks.auditoria_tasks",
-        "api.tasks.mantenimiento_tasks",
-        "api.tasks.particiones_tasks",
-        "api.tasks.visitas_tasks",
+        "api.tasks.confidence_tasks",
+        "api.tasks.audit_tasks",
+        "api.tasks.maintenance_tasks",
+        "api.tasks.partition_tasks",
+        "api.tasks.visit_tasks",
     ],
 )
 
-_MAX_LIMITE = max(duro for _, duro in LIMITES.values())
+_MAX_LIMIT = max(hard for _, hard in LIMITS.values())
 
 celery_app.conf.update(
     task_serializer="json",
@@ -146,27 +145,23 @@ celery_app.conf.update(
     timezone="America/Bogota",
     enable_utc=True,
     task_track_started=True,
-    # Un worker caído no pierde la tarea: el mensaje se confirma al terminar
-    # y vuelve a la cola si el proceso que la ejecutaba muere.
+    # A dead worker does not lose the task: the message is acknowledged when it finishes and goes back to the queue if
+    # the process running it dies.
     task_acks_late=True,
     task_reject_on_worker_lost=True,
-    # Límite por defecto; cada tarea tiene el suyo en LIMITES (task_annotations)
-    task_soft_time_limit=LIMITE_POR_DEFECTO[0],
-    task_time_limit=LIMITE_POR_DEFECTO[1],
-    task_annotations={
-        nombre: {"soft_time_limit": blando, "time_limit": duro} for nombre, (blando, duro) in LIMITES.items()
-    },
+    # Default limit; each task has its own in LIMITS (task_annotations)
+    task_soft_time_limit=DEFAULT_LIMIT[0],
+    task_time_limit=DEFAULT_LIMIT[1],
+    task_annotations={name: {"soft_time_limit": soft, "time_limit": hard} for name, (soft, hard) in LIMITS.items()},
     result_expires=int(os.getenv("CELERY_RESULT_EXPIRES_S", str(3 * 24 * 3600))),
-    # Redis reentrega un mensaje sin confirmar pasado este tiempo (worker
-    # muerto del todo). Debe superar la tarea más larga; va después de la
-    # limpieza (2× el límite), así el registro ya está en error cuando se
-    # reintenta.
+    # Redis redelivers an unacknowledged message after this time (worker completely dead). It must exceed the longest
+    # task; it comes after the cleanup (2× the limit), so the record is already in error when it is retried.
     broker_transport_options={
-        "visibility_timeout": int(os.getenv("CELERY_VISIBILITY_TIMEOUT_S", str(2 * _MAX_LIMITE + 600))),
+        "visibility_timeout": int(os.getenv("CELERY_VISIBILITY_TIMEOUT_S", str(2 * _MAX_LIMIT + 600))),
     },
     worker_prefetch_multiplier=1,
     worker_max_tasks_per_child=1000,
-    # Eventos para Flower y su endpoint de métricas de Prometheus
+    # Events for Flower and its Prometheus metrics endpoint
     worker_send_task_events=True,
     task_send_sent_event=True,
     task_routes=TASK_ROUTES,
@@ -174,98 +169,97 @@ celery_app.conf.update(
 
 celery_app.conf.beat_schedule = {
     "simulate-every-hour": {
-        "task": "tasks.simulation_tasks.simulate_all_redes_task",
+        "task": "tasks.simulation_tasks.simulate_all_networks_task",
         "schedule": 3600.0,  # Every 1 hour
     },
-    "balance-hidrico": {
-        "task": "api.tasks.balance_tasks.calcular_balance_hidrico",
+    "water-balance": {
+        "task": "api.tasks.balance_tasks.compute_water_balance",
         "schedule": crontab(minute=10),
     },
-    "calidad-agua": {
-        "task": "api.tasks.quality_tasks.simular_calidad_agua",
+    "water-quality": {
+        "task": "api.tasks.quality_tasks.simulate_water_quality",
         "schedule": crontab(minute=0, hour="*/4"),
     },
-    "telemetria-agregar-fusion": {
-        "task": "api.tasks.telemetry_tasks.agregar_fusionar_telemetria",
-        "schedule": crontab(minute="*/5"),  # Cada 5 minutos
+    "telemetry-aggregate-fuse": {
+        "task": "api.tasks.telemetry_tasks.aggregate_fuse_telemetry",
+        "schedule": crontab(minute="*/5"),  # Every 5 minutes
     },
-    # F8: particiones mensuales de los próximos meses y retención
-    "particiones-mensuales": {
-        "task": "api.tasks.particiones_tasks.mantener_particiones",
-        "schedule": crontab(minute=20, hour=2),  # Diario a las 2:20
+    # F8: monthly partitions for the coming months, and retention
+    "monthly-partitions": {
+        "task": "api.tasks.partition_tasks.maintain_partitions",
+        "schedule": crontab(minute=20, hour=2),  # Daily at 2:20
     },
-    "telemetria-limpieza-raw": {
-        "task": "api.tasks.telemetry_tasks.limpiar_telemetria_raw",
-        "schedule": crontab(minute=0, hour=3),  # Diario a las 3:00 AM
+    "telemetry-clean-raw": {
+        "task": "api.tasks.telemetry_tasks.clean_raw_telemetry",
+        "schedule": crontab(minute=0, hour=3),  # Daily at 3:00 AM
     },
     "check-system-health": {
         "task": "observability.check_system_health",
-        "schedule": crontab(minute="*/5"),  # Cada 5 minutos
+        "schedule": crontab(minute="*/5"),  # Every 5 minutes
     },
-    "refrescar-vistas-bi": {
-        "task": "api.tasks.bi_refresh_tasks.refrescar_vistas_bi",
-        "schedule": crontab(minute=30),  # Cada hora, minuto 30
+    "refresh-bi-views": {
+        "task": "api.tasks.bi_refresh_tasks.refresh_bi_views",
+        "schedule": crontab(minute=30),  # Every hour, minute 30
     },
     "vacuum-analyze-bi": {
         "task": "api.tasks.bi_maintenance_tasks.vacuum_analyze_bi",
-        "schedule": crontab(hour=3, minute=0, day_of_week=0),  # Domingos 3AM
+        "schedule": crontab(hour=3, minute=0, day_of_week=0),  # Sundays at 3:00 AM
     },
-    # F3: tareas sin respuesta del worker (2× su límite) pasan a error
-    "limpiar-tareas-colgadas": {
-        "task": "api.tasks.mantenimiento_tasks.limpiar_tareas_colgadas",
+    # F3: tasks with no answer from the worker (2× their limit) become errors
+    "clean-stuck-tasks": {
+        "task": "api.tasks.maintenance_tasks.clean_stuck_tasks",
         "schedule": crontab(minute="*/5"),
     },
 }
 
-# Tareas de IA (cola `ml`): solo si hay un worker ML desplegado. En producción el
-# worker ML va en el perfil `ml` de docker-compose.prod.yml; sin él, programarlas
-# solo acumularía mensajes en Redis que nadie consume.
-TAREAS_BEAT_ML = {
-    "entrenar-nhits": {
-        "task": "api.tasks.ai_tasks.entrenar_nhits",
-        "schedule": crontab(minute=0, hour="*/6"),  # Cada 6 horas
+# AI tasks (queue `ml`): only if an ML worker is deployed. In production the ML worker is in the `ml` profile of
+# docker-compose.prod.yml; without it, scheduling them would only pile up messages in Redis that nobody consumes.
+ML_BEAT_TASKS = {
+    "train-nhits": {
+        "task": "api.tasks.ai_tasks.train_nhits",
+        "schedule": crontab(minute=0, hour="*/6"),  # Every 6 hours
     },
-    "detectar-anomalias-stumpy": {
-        "task": "api.tasks.ai_tasks.detectar_anomalias_stumpy",
-        "schedule": crontab(minute="*/5"),  # Cada 5 minutos
+    "detect-stumpy-anomalies": {
+        "task": "api.tasks.ai_tasks.detect_stumpy_anomalies",
+        "schedule": crontab(minute="*/5"),  # Every 5 minutes
     },
 }
 
 if settings.ml_habilitado:
-    celery_app.conf.beat_schedule.update(TAREAS_BEAT_ML)
+    celery_app.conf.beat_schedule.update(ML_BEAT_TASKS)
 
-# F13: las tareas del beat recorren todas las organizaciones y corren en modo sistema
-# (sin RLS) cuando llegan sin contexto; las demás, en el de quien las encoló.
-TAREAS_SISTEMA = frozenset(t["task"] for t in (*celery_app.conf.beat_schedule.values(), *TAREAS_BEAT_ML.values()))
+# F13: beat tasks go through every organization and run in system mode (no RLS) when they arrive without a context; the
+# others run in the context of whoever enqueued them.
+SYSTEM_TASKS = frozenset(t["task"] for t in (*celery_app.conf.beat_schedule.values(), *ML_BEAT_TASKS.values()))
 
 
-def precalentar() -> dict[str, float]:
+def warm_up() -> dict[str, float]:
     """
-    F24c (D-M2-7): paga en el arranque del worker lo que antes pagaba el primer cierre.
+    F24c (D-M2-7): pays at worker start-up what the first shutdown used to pay.
 
-    En la verificación previa a M2, la "lectura" del primer cierre en un worker recién
-    arrancado tardó 26,6 s: importar WNTR arrastra pandas, SciPy y Matplotlib (que
-    además generaba su caché de fuentes en cada contenedor, D-M2-2), y la primera
-    simulación cargaba la biblioteca de EPANET. Se hace en el proceso principal, antes
-    de crear los hijos (prefork): los hijos, y los que reemplazan a un hijo reciclado
-    por ``--max-tasks-per-child``, heredan los módulos ya cargados. Devuelve los
-    segundos de cada etapa; un fallo aquí no impide arrancar.
+    In the check before M2, the "lectura" stage of the first shutdown on a freshly started
+    worker took 26.6 s: importing WNTR drags in pandas, SciPy and Matplotlib (which also built
+    its font cache in each container, D-M2-2), and the first simulation loaded the EPANET
+    library. It runs in the main process, before the children are created (prefork): the
+    children, and those that replace a child recycled by ``--max-tasks-per-child``, inherit
+    the loaded modules. Returns the seconds of each stage; a failure here does not prevent
+    the start.
     """
     import logging
     import tempfile
     import time
 
-    tiempos: dict[str, float] = {}
+    timings: dict[str, float] = {}
     t = time.perf_counter()
-    import matplotlib.font_manager  # noqa: F401  (caché de fuentes: en la imagen desde F24c)
+    import matplotlib.font_manager  # noqa: F401  (font cache: in the image since F24c)
     import pandas  # noqa: F401
     import wntr
     from wntr.sim import EpanetSimulator
 
-    import api.services.cierre  # noqa: F401
+    import api.services.shutdown  # noqa: F401
     import api.tasks.scenarios  # noqa: F401
 
-    tiempos["importar"] = round(time.perf_counter() - t, 2)
+    timings["importar"] = round(time.perf_counter() - t, 2)
     t = time.perf_counter()
     wn = wntr.network.WaterNetworkModel()
     wn.add_reservoir("R", base_head=30.0)
@@ -273,17 +267,17 @@ def precalentar() -> dict[str, float]:
     wn.add_pipe("P", "R", "J", length=10.0, diameter=0.1, roughness=100.0)
     with tempfile.TemporaryDirectory(prefix="precalentar_") as d:
         EpanetSimulator(wn).run_sim(file_prefix=f"{d}/p")
-    tiempos["epanet"] = round(time.perf_counter() - t, 2)
-    logging.getLogger(__name__).info("[ARRANQUE] worker precalentado: %s", tiempos)
-    return tiempos
+    timings["epanet"] = round(time.perf_counter() - t, 2)
+    logging.getLogger(__name__).info("[ARRANQUE] worker precalentado: %s", timings)
+    return timings
 
 
 @worker_init.connect
-def _precalentar_worker(**_: object) -> None:
+def _warm_up_worker(**_: object) -> None:
     if os.getenv("CELERY_PRECALENTAR", "1") != "1":
         return
     try:
-        precalentar()
+        warm_up()
     except Exception:  # pragma: no cover - solo en arranques con el entorno roto
         import logging
 

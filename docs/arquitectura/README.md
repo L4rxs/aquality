@@ -81,14 +81,14 @@ flowchart LR
         core["core/<br/>BD, seguridad, sesiones,<br/>bitácora, errores RFC 9457"]
         schemas["schemas/"]
     end
-    corep["src/core<br/>Celery (rutas, límites),<br/>TareaRastreada, configuración"]
+    corep["src/core<br/>Celery (rutas, límites),<br/>TrackedTask, configuración"]
     epanet["src/epanet<br/>importador y simulador WNTR"]
     scripts["src/scripts<br/>init, migraciones, respaldo,<br/>comparación de esquemas"]
     alembic["alembic/<br/>revisiones del esquema"]
 
     routers --> services
     routers --> core
-    routers -- "encolar()" --> corep
+    routers -- "enqueue()" --> corep
     tasks --> services
     tasks --> epanet
     services --> core
@@ -97,16 +97,17 @@ flowchart LR
     scripts --> epanet
 ```
 
-Servicios principales: `normativo` (único lector de `audit_rules`), `cierre`,
-`confianza`, `campo`, `visitas`, `visitas_flujo` y `visitas_pdf`, `estado_presion`,
-`telemetria_ia`, `auditoria/` (ingesta, motor, dictamen, proyectos), `municipios`,
-`simulaciones` y, desde el cierre de F10a, `escenarios`, `calibracion`, `telecontrol`,
-`red_hidraulica`, `autenticacion`, `alertas` y `panel_general`.
+Servicios principales (nombres en inglés desde E0i3): `regulatory` (único lector de
+`audit_rules`), `shutdown`, `confidence`, `field_measurements`, `visits`, `visit_workflow` y
+`visit_pdf`, `pressure_status`, `ai_telemetry`, `audit/` (ingesta, motor, dictamen,
+proyectos), `networks`, `simulations`, `reports`, `async_tasks` y, desde el cierre de F10a,
+`scenarios`, `calibration`, `remote_control`, `hydraulic_network`, `authentication`,
+`alerts` y `overview`.
 
 Reglas de capas (plan maestro §1.5): los routers no tienen lógica de negocio; el acceso
 a datos es SQLAlchemy Core con `text()` y parámetros; todo endpoint no público declara
 `require_role`. Ningún router pasa de unas 300 líneas ni ejecuta SQL; los servicios no
-importan FastAPI y lanzan `ErrorDeDominio`, que la API responde en RFC 9457
+importan FastAPI y lanzan `DomainError`, que la API responde en RFC 9457
 ([ADR 0009](../adr/0009-routers-delgados-y-servicios.md)).
 
 ## 4. Frontend (`frontend/aquality-web`)

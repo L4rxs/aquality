@@ -27,7 +27,7 @@ proveedores.
 | Imagen del compose de desarrollo | `gemelo-hidraulico-backend:latest` | `aquality/backend-dev:f26` | |
 
 Todas las imágenes de terceros de los compose quedan fijadas por **etiqueta exacta y
-digest**; ninguna usa `latest` (`tests/test_f26_plataforma.py`).
+digest**; ninguna usa `latest` (`tests/test_f26_platform.py`).
 
 **Servicios gestionados (consultado el 4-dic-2026 en la documentación oficial):**
 

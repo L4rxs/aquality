@@ -122,7 +122,7 @@ info "Respaldo $NOMBRE íntegro"
 # solo trae los archivos de la cadena legada (`migraciones`), que deben estar
 # en sql/legacy/; al arrancar, el `init` completa lo que falte de la cadena,
 # estampa la base restaurada en la revisión base y la lleva a head.
-compat=$(python3 "$RAIZ_REPO/src/scripts/compat_respaldo.py" "$D/manifiesto.json" "$RAIZ_REPO") \
+compat=$(python3 "$RAIZ_REPO/src/scripts/backup_compat.py" "$D/manifiesto.json" "$RAIZ_REPO") \
   || falla "no se pudo leer el manifiesto del respaldo"
 desconocidas=$(sed -n 1p <<< "$compat")
 tipo_respaldo=$(sed -n 2p <<< "$compat")
@@ -190,7 +190,7 @@ done
 listo || falla "postgres no responde"
 
 # F11: secuencias y últimos ids de la base que se va a reemplazar (vacío en una máquina limpia)
-dc run --rm --no-deps -T api python -m scripts.respaldo secuencias > "$DIR_TRABAJO/secuencias_antes.json" 2>/dev/null \
+dc run --rm --no-deps -T api python -m scripts.backup secuencias > "$DIR_TRABAJO/secuencias_antes.json" 2>/dev/null \
   || echo '{}' > "$DIR_TRABAJO/secuencias_antes.json"
 
 # ── 4. Base de datos ──────────────────────────────────────────
@@ -230,7 +230,7 @@ dc run --rm --no-deps -T --entrypoint sh init -c '
   tar -xzf - -C /app' sh "${CARPETAS[@]}" < "$D/archivos.tar.gz"
 if [[ -f "$D/almacen.tar.gz" ]]; then
   info "Restaurando el almacén de objetos (los firmados, con bloqueo)"
-  gzip -dc "$D/almacen.tar.gz" | dc run --rm --no-deps -T api python -m scripts.respaldo importar-almacen >&2 \
+  gzip -dc "$D/almacen.tar.gz" | dc run --rm --no-deps -T api python -m scripts.backup importar-almacen >&2 \
     || falla "no se pudo restaurar el almacén de objetos (ver arriba)"
 else
   info "Respaldo anterior a F11 (sin almacén): el init subirá sus volúmenes al almacén al arrancar"
@@ -238,7 +238,7 @@ fi
 
 # ── 7. Tareas que quedaron abiertas en el respaldo ────────────
 info "Post-restauración: esquema a la última revisión y tareas abiertas del respaldo → error explícito"
-dc run --rm --no-deps -T api python -m scripts.respaldo post-restauracion --respaldo "$NOMBRE" --antes - \
+dc run --rm --no-deps -T api python -m scripts.backup post-restauracion --respaldo "$NOMBRE" --antes - \
   < "$DIR_TRABAJO/secuencias_antes.json" >&2
 
 if [[ -n "${RESTORE_INFORME_DIR:-}" ]]; then
@@ -249,7 +249,7 @@ fi
 if [[ $ARRANCAR -ne 1 ]]; then
   info "Restauración lista sin arrancar. Para levantar y verificar:"
   info "  docker compose -f ${COMPOSE_FILE//:/ -f } up -d"
-  info "  docker compose -f ${COMPOSE_FILE//:/ -f } exec -T api python -m scripts.respaldo verificar --url-api http://localhost:8000"
+  info "  docker compose -f ${COMPOSE_FILE//:/ -f } exec -T api python -m scripts.backup verificar --url-api http://localhost:8000"
   exit 0
 fi
 
@@ -266,7 +266,7 @@ done
 
 info "Verificando SHA-256 de dictámenes, reportes y archivos, y la verificación pública"
 set +e
-dc exec -T api python -m scripts.respaldo verificar --manifiesto - --url-api http://localhost:8000 \
+dc exec -T api python -m scripts.backup verificar --manifiesto - --url-api http://localhost:8000 \
   < "$D/manifiesto.json" > "$DIR_TRABAJO/verificacion.json"
 rc=$?
 set -e

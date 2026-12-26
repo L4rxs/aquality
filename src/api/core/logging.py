@@ -9,7 +9,7 @@ from fastapi import Request
 
 
 def setup_logging():
-    """Configura structlog según entorno (JSON en prod, texto coloreado en dev)."""
+    """Sets up structlog for the environment (JSON in production, coloured text in development)."""
     app_env = os.getenv("APP_ENV", "development")
     is_production = app_env == "production"
 
@@ -25,7 +25,7 @@ def setup_logging():
     ]
 
     if is_production:
-        # Producción: JSON estructurado
+        # Production: structured JSON
         renderer = structlog.processors.JSONRenderer()
     else:
         # Desarrollo: texto coloreado legible
@@ -41,7 +41,7 @@ def setup_logging():
         cache_logger_on_first_use=True,
     )
 
-    # Configurar formatter para stdlib logging
+    # Formatter for the stdlib logging
     formatter = structlog.stdlib.ProcessorFormatter(
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
@@ -67,9 +67,9 @@ def setup_logging():
     return structlog.get_logger()
 
 
-# Middleware de request logging para FastAPI
+# Request logging middleware for FastAPI
 async def log_requests(request: Request, call_next):
-    """Middleware para loggear todas las requests."""
+    """Middleware that logs every request."""
     logger = structlog.get_logger("api.requests")
     start_time = time.time()
 

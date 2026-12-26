@@ -1,9 +1,9 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Balance hídrico (IANC): ``GET /api/v1/balance/ianc`` con filtro opcional por red.
+Water balance (NRW): ``GET /api/v1/balance/ianc`` with an optional filter per network.
 
-Protegido con RBAC (admin, gerencia, ingeniero). La lógica vive en
-``api.services.balance_hidrico``.
+Protected with RBAC (admin, gerencia, ingeniero). The logic lives in
+``api.services.water_balance``.
 """
 
 from typing import Any
@@ -13,13 +13,13 @@ from sqlalchemy.orm import Session
 
 from api.core.database import get_db
 from api.core.security import require_role
-from api.services import balance_hidrico
+from api.services import water_balance
 
 router = APIRouter(prefix="/api/v1/balance", tags=["Balance Hídrico"])
 
 
-@router.get("/ianc", response_model=None)
-def obtener_ianc(
+@router.get("/ianc", response_model=None, summary="Obtener Ianc")
+def get_nrw(
     red_codigo: str = Query(None, description="Código red (ej: cerete)"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
@@ -30,4 +30,4 @@ def obtener_ianc(
     - Sin parámetro: últimos 48 registros de todas las redes.
     - Con ``red_codigo``: últimos 24 registros de esa red.
     """
-    return balance_hidrico.historial_ianc(db, red_codigo)
+    return water_balance.nrw_history(db, red_codigo)

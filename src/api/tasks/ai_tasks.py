@@ -1,17 +1,16 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Aquality — Tareas de inteligencia artificial (perfil `ml`).
+Aquality — artificial intelligence tasks (`ml` profile).
 
-F5 (honestidad de la IA): N-HiTS y STUMPY trabajan SOLO sobre telemetría real
-(`telemetry_averages`, ver `api.services.telemetria_ia`). Antes se entrenaban
-y detectaban sobre `simulation_results`, es decir, sobre las salidas del
-propio modelo. Una red sin telemetría suficiente no produce alertas ni
-pronósticos: se informa `MENSAJE_SIN_SENSORES`.
+F5 (honest AI): N-HiTS and STUMPY work ONLY on real telemetry (`telemetry_averages`, see
+`api.services.ai_telemetry`). They used to train and detect on `simulation_results`, that is, on
+the model's own output. A network without enough telemetry produces no alerts or forecasts:
+`NO_SENSORS_MESSAGE` is reported.
 
-STUMPY ya no marca como anómalo lo que supera el percentil 95 de la misma
-serie (eso siempre da "anomalías"): compara las últimas 24 h con el patrón de
-los días anteriores (`evaluar_discordia`). Los umbrales de presión del
-clasificador salen de `audit_rules` (ServicioNormativo).
+STUMPY no longer marks as anomalous whatever exceeds the 95th percentile of the same series (that
+always gives "anomalies"): it compares the last 24 h with the pattern of the previous days
+(`evaluate_discordance`). The classifier's pressure thresholds come from `audit_rules`
+(RegulatoryService).
 """
 
 import json
@@ -23,7 +22,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-# Librerías del perfil `ml`, por separado: STUMPY no necesita PyTorch.
+# Libraries of the `ml` profile, separately: STUMPY does not need PyTorch.
 try:
     import stumpy
 except ImportError:
@@ -42,96 +41,94 @@ except ImportError:
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
-from api.services import telemetria_ia
-from api.services.normativo import ServicioNormativo
+from api.core.database import task_session
+from api.services import ai_telemetry
+from api.services.regulatory import RegulatoryService
 
 logger = logging.getLogger(__name__)
 
 # Constantes
-MIN_REGISTROS_POR_NODO = telemetria_ia.MIN_HORAS_PRONOSTICO  # 14 días × 24 horas
-RUTA_DATASET = "/app/ia/datasets/dataset_global.parquet"
-RUTA_SCALER = "/app/ia/modelos/scaler_global.pkl"
-DIRECTORIO_IA = "/app/ia"
+MIN_RECORDS_PER_NODE = ai_telemetry.MIN_FORECAST_HOURS  # 14 days × 24 hours
+DATASET_PATH = "/app/ia/datasets/dataset_global.parquet"
+SCALER_PATH = "/app/ia/modelos/scaler_global.pkl"
+AI_DIRECTORY = "/app/ia"
 
-# STUMPY: ventana de 24 h. Una ventana reciente es discordante si su vecino más
-# cercano en el patrón histórico está más lejos que FACTOR_DISCORDIA veces la
-# mayor distancia que se ve DENTRO del propio histórico. Son constantes
-# adimensionales (distancias z-normalizadas), no umbrales de presión.
-VENTANA_HORAS = 24
-FACTOR_DISCORDIA = 1.5
-# Una caída de más de SIGMAS_CAIDA desviaciones estándar del patrón se rotula
-# como posible rotura (estadística de la serie, no un valor en mca).
-SIGMAS_CAIDA = 3.0
+# STUMPY: 24 h window. A recent window is discordant if its nearest neighbour in the historical pattern is farther than
+# DISCORDANCE_FACTOR times the largest distance seen WITHIN the history itself. These are dimensionless constants
+# (z-normalized distances), not pressure thresholds.
+WINDOW_HOURS = 24
+DISCORDANCE_FACTOR = 1.5
+# A drop of more than DROP_SIGMAS standard deviations of the pattern is labelled as a possible break (statistics of the
+# series, not a value in mwc).
+DROP_SIGMAS = 3.0
 
 
-def _preparar_dataset_global() -> dict:
+def _prepare_global_dataset() -> dict:
     """
-    ETL: Extrae datos de BD, formatea para NeuralForecast, normaliza, guarda.
+    ETL: extracts data from the database, formats it for NeuralForecast, normalizes and stores it.
 
     Returns:
-        dict con claves: nodos_entrenados, nodos_descartados, total_registros
+        dict with the trained nodes, the discarded ones and the total of records
     """
     logger.info("🔄 Iniciando ETL de datos para IA...")
 
-    # 1. Extraer series horarias de caudal medido (F5: nunca simulation_results)
-    with sesion_de_tarea() as db:
-        redes = [r[0] for r in db.execute(text("SELECT id FROM networks WHERE is_active"))]
+    # 1. Extract hourly series of measured flow (F5: never simulation_results)
+    with task_session() as db:
+        networks = [r[0] for r in db.execute(text("SELECT id FROM networks WHERE is_active"))]
         rows: list[Any] = []
-        for red_id in redes:
-            for nodo_id, serie in telemetria_ia.series_horarias(
-                db, red_id, "caudal", telemetria_ia.DIAS_PRONOSTICO
+        for network_id in networks:
+            for node_id, series in ai_telemetry.hourly_series(
+                db, network_id, "caudal", ai_telemetry.FORECAST_DAYS
             ).items():
-                rows.extend((f"{red_id}:{nodo_id}", ts, v) for ts, v in serie if v >= 0)
+                rows.extend((f"{network_id}:{node_id}", ts, v) for ts, v in series if v >= 0)
 
     if not rows:
-        raise ValueError(telemetria_ia.MENSAJE_SIN_SENSORES_PRONOSTICO)
+        raise ValueError(ai_telemetry.NO_SENSORS_FORECAST_MESSAGE)
 
     df_raw = pd.DataFrame(rows, columns=["nodo_id", "timestamp", "demanda"])
     logger.info(f"   Datos crudos: {len(df_raw):,} registros, {df_raw['nodo_id'].nunique()} nodos")
 
-    # 2. Convertir timestamp y eliminar timezone (NeuralForecast lo requiere así)
+    # 2. Convert the timestamp and drop the time zone (NeuralForecast requires it)
     df_raw["timestamp"] = pd.to_datetime(df_raw["timestamp"], utc=True)
     df_raw["ds"] = df_raw["timestamp"].dt.tz_localize(None)
 
-    # 3. Filtrar nodos con suficientes datos
-    conteo_por_nodo = df_raw["nodo_id"].value_counts()
-    nodos_validos = conteo_por_nodo[conteo_por_nodo >= MIN_REGISTROS_POR_NODO].index.tolist()
-    nodos_descartados = conteo_por_nodo[conteo_por_nodo < MIN_REGISTROS_POR_NODO].index.tolist()
+    # 3. Filter nodes with enough data
+    count_by_node = df_raw["nodo_id"].value_counts()
+    valid_nodes = count_by_node[count_by_node >= MIN_RECORDS_PER_NODE].index.tolist()
+    discarded_nodes = count_by_node[count_by_node < MIN_RECORDS_PER_NODE].index.tolist()
 
-    df = df_raw[df_raw["nodo_id"].isin(nodos_validos)].copy()
-    logger.info(f"   Nodos válidos (≥{MIN_REGISTROS_POR_NODO} reg): {len(nodos_validos)}")
-    logger.info(f"   Nodos descartados: {len(nodos_descartados)}")
+    df = df_raw[df_raw["nodo_id"].isin(valid_nodes)].copy()
+    logger.info(f"   Nodos válidos (≥{MIN_RECORDS_PER_NODE} reg): {len(valid_nodes)}")
+    logger.info(f"   Nodos descartados: {len(discarded_nodes)}")
 
-    # 4. Renombrar columnas al formato NeuralForecast
+    # 4. Rename columns to NeuralForecast's format
     df = df.rename(columns={"nodo_id": "unique_id", "demanda": "y"})
 
     # 5. Ordenar correctamente (NeuralForecast requiere esto)
     df = df.sort_values(["unique_id", "ds"]).reset_index(drop=True)
 
-    # 6. Llenar huecos menores con forward fill
+    # 6. Fill small gaps with forward fill
     df["y"] = df.groupby("unique_id")["y"].ffill()
     df["y"] = df.groupby("unique_id")["y"].bfill()
 
-    # Eliminar nodos que aún tengan nulos después del fill
+    # Remove nodes that still have nulls after the fill
     df = df.dropna(subset=["y"])
 
-    # 7. Normalizar con MinMaxScaler POR NODO
-    # Esto es CRÍTICO para que las recalibraciones no destruyan el modelo
+    # 7. Normalize with MinMaxScaler PER NODE. This is CRITICAL so recalibrations do not destroy the model
     scalers = {}
-    dfs_normalizados = []
+    dfs_normalized = []
 
-    for nodo_id, grupo in df.groupby("unique_id"):
+    for node_id, group in df.groupby("unique_id"):
         scaler = MinMaxScaler(feature_range=(0, 1))
-        valores = grupo["y"].values.reshape(-1, 1)
-        normalizados = scaler.fit_transform(valores).flatten()
+        values = group["y"].values.reshape(-1, 1)
+        normalized = scaler.fit_transform(values).flatten()
 
-        scalers[nodo_id] = scaler
-        grupo_normalizado = grupo.copy()
-        grupo_normalizado["y"] = normalizados
-        dfs_normalizados.append(grupo_normalizado)
+        scalers[node_id] = scaler
+        normalized_group = group.copy()
+        normalized_group["y"] = normalized
+        dfs_normalized.append(normalized_group)
 
-    df_final = pd.concat(dfs_normalizados, ignore_index=True)
+    df_final = pd.concat(dfs_normalized, ignore_index=True)
 
     # 8. Asegurar formato final correcto
     df_final = df_final[["unique_id", "ds", "y"]].copy()
@@ -139,40 +136,40 @@ def _preparar_dataset_global() -> dict:
     df_final["y"] = df_final["y"].astype(float)
 
     # 9. Guardar dataset
-    os.makedirs(os.path.dirname(RUTA_DATASET), exist_ok=True)
-    df_final.to_parquet(RUTA_DATASET, index=False)
-    logger.info(f"   Dataset guardado: {RUTA_DATASET}")
+    os.makedirs(os.path.dirname(DATASET_PATH), exist_ok=True)
+    df_final.to_parquet(DATASET_PATH, index=False)
+    logger.info(f"   Dataset guardado: {DATASET_PATH}")
     logger.info(f"   Shape final: {df_final.shape}")
 
     # 10. Guardar scalers
-    os.makedirs(os.path.dirname(RUTA_SCALER), exist_ok=True)
-    joblib.dump(scalers, RUTA_SCALER)
-    logger.info(f"   Scalers guardados: {RUTA_SCALER}")
+    os.makedirs(os.path.dirname(SCALER_PATH), exist_ok=True)
+    joblib.dump(scalers, SCALER_PATH)
+    logger.info(f"   Scalers guardados: {SCALER_PATH}")
 
     return {
-        "nodos_entrenados": len(nodos_validos),
-        "nodos_descartados": len(nodos_descartados),
+        "nodos_entrenados": len(valid_nodes),
+        "nodos_descartados": len(discarded_nodes),
         "total_registros": len(df_final),
-        "ruta_dataset": RUTA_DATASET,
-        "ruta_scaler": RUTA_SCALER,
+        "ruta_dataset": DATASET_PATH,
+        "ruta_scaler": SCALER_PATH,
     }
 
 
-@shared_task(name="api.tasks.ai_tasks.entrenar_nhits")
-def entrenar_nhits() -> str:
+@shared_task(name="api.tasks.ai_tasks.train_nhits")
+def train_nhits() -> str:
     """
-    Entrena un modelo N-HiTS global con el caudal medido de todas las redes.
-    Sin telemetría suficiente no entrena (no se usa simulation_results).
-    La serie de cada sensor se identifica como "red_id:nodo_id".
+    Trains a global N-HiTS model with the measured flow of every network.
+    Without enough telemetry it does not train (simulation_results is not used).
+    Each sensor's series is identified as "network id:node id".
 
     Returns:
-        str con resumen del entrenamiento
+        str with a summary of the training
     """
     logger.info("🧠 Iniciando entrenamiento N-HiTS global...")
 
-    # 1. Preparar dataset (ETL) — solo telemetría de caudal (F5)
+    # 1. Prepare the dataset (ETL) — flow telemetry only (F5)
     try:
-        info_etl = _preparar_dataset_global()
+        info_etl = _prepare_global_dataset()
     except ValueError as exc:
         logger.info("N-HiTS no se entrena: %s", exc)
         return f"N-HiTS sin entrenar: {exc}"
@@ -182,7 +179,7 @@ def entrenar_nhits() -> str:
     logger.info(f"   Dataset cargado: {df.shape}")
 
     # 3. Configurar modelo N-HiTS
-    modelo = NHITS(
+    model = NHITS(
         h=24,
         input_size=48,
         max_steps=1000,
@@ -190,29 +187,29 @@ def entrenar_nhits() -> str:
         scaler_type="standard",
     )
 
-    # 4. Envolver en NeuralForecast
+    # 4. Wrap in NeuralForecast
     nf = NeuralForecast(
-        models=[modelo],
+        models=[model],
         freq="H",
     )
 
-    # 5. Entrenar (UN SOLO fit para TODA la red)
+    # 5. Train (a SINGLE fit for the WHOLE network)
     logger.info(f"   Entrenando {info_etl['nodos_entrenados']} nodos en paralelo...")
     nf.fit(df=df)
     logger.info("   ✅ Entrenamiento completado")
 
     # 6. Guardar modelo
-    ruta_modelo = "/app/ia/modelos/global_nhits"
+    model_path = "/app/ia/modelos/global_nhits"
     import shutil
 
-    if os.path.exists(ruta_modelo):
-        shutil.rmtree(ruta_modelo)
+    if os.path.exists(model_path):
+        shutil.rmtree(model_path)
 
-    nf.save(ruta_modelo)
-    logger.info(f"   Modelo guardado: {ruta_modelo}")
+    nf.save(model_path)
+    logger.info(f"   Modelo guardado: {model_path}")
 
-    # 7. Guardar metadatos del entrenamiento
-    metadatos = {
+    # 7. Store the training metadata
+    metadata = {
         "fecha_entrenamiento": datetime.now(UTC).isoformat(),
         "nodos_entrenados": info_etl["nodos_entrenados"],
         "nodos_descartados": info_etl["nodos_descartados"],
@@ -222,11 +219,11 @@ def entrenar_nhits() -> str:
         "max_steps": 1000,
         "ruta_dataset": info_etl["ruta_dataset"],
     }
-    ruta_metadatos = "/app/ia/modelos/global_nhits/metadatos.json"
+    metadata_path = "/app/ia/modelos/global_nhits/metadatos.json"
     import json
 
-    with open(ruta_metadatos, "w") as f:
-        json.dump(metadatos, f, indent=2)
+    with open(metadata_path, "w") as f:
+        json.dump(metadata, f, indent=2)
 
     return (
         f"N-HiTS entrenado: {info_etl['nodos_entrenados']} nodos, "
@@ -235,85 +232,83 @@ def entrenar_nhits() -> str:
     )
 
 
-def evaluar_discordia(serie, m: int = VENTANA_HORAS) -> dict[str, Any] | None:
+def evaluate_discordance(series, m: int = WINDOW_HOURS) -> dict[str, Any] | None:
     """
-    ¿Las últimas ``m`` horas se salen del patrón de los días anteriores?
+    Do the last ``m`` hours leave the pattern of the previous days?
 
-    - histórico = la serie sin sus últimas ``m`` horas; su Matrix Profile
-      (auto-unión) da la referencia: la mayor distancia entre una ventana del
-      histórico y su vecina más parecida;
-    - reciente = las ventanas que terminan en las últimas ``m`` horas, unidas
-      contra el histórico (AB-join).
+    - history = the series without its last ``m`` hours; its Matrix Profile (self-join) gives the
+      reference: the largest distance between a window of the history and its most similar neighbour;
+    - recent = the windows that end in the last ``m`` hours, joined against the history (AB-join).
 
-    Es anomalía solo si la peor ventana reciente supera ``FACTOR_DISCORDIA``
-    veces esa referencia. Una serie que repite su patrón no da anomalía (con el
-    percentil 95 anterior siempre la daba). Devuelve None si no hay anomalía o
-    no hay datos suficientes (``telemetria_ia.MIN_HORAS_DETECCION``).
+    It is an anomaly only if the worst recent window exceeds ``DISCORDANCE_FACTOR`` times that
+    reference. A series that repeats its pattern gives no anomaly (with the previous 95th percentile
+    it always did). Returns None if there is no anomaly or not enough data
+    (``ai_telemetry.MIN_DETECTION_HOURS``).
     """
-    x = np.asarray(serie, dtype=float)
-    if len(x) < telemetria_ia.MIN_HORAS_DETECCION or len(x) < 3 * m:
+    x = np.asarray(series, dtype=float)
+    if len(x) < ai_telemetry.MIN_DETECTION_HOURS or len(x) < 3 * m:
         return None
     hist = x[:-m]
-    reciente = x[-(2 * m - 1) :]
-    if np.isnan(hist).all() or np.isnan(reciente).all():
+    recent = x[-(2 * m - 1) :]
+    if np.isnan(hist).all() or np.isnan(recent).all():
         return None
     mp_hist = stumpy.stump(hist, m)[:, 0].astype(float)
     mp_hist = mp_hist[np.isfinite(mp_hist)]
     if mp_hist.size == 0:
         return None
-    referencia = float(mp_hist.max())
-    mp_ab = stumpy.stump(reciente, m, T_B=hist, ignore_trivial=False)[:, 0].astype(float)
-    finitos = np.where(np.isfinite(mp_ab), mp_ab, -np.inf)
-    idx = int(np.argmax(finitos))
-    puntaje = float(finitos[idx])
-    if not np.isfinite(puntaje) or referencia <= 0 or puntaje <= FACTOR_DISCORDIA * referencia:
+    reference = float(mp_hist.max())
+    mp_ab = stumpy.stump(recent, m, T_B=hist, ignore_trivial=False)[:, 0].astype(float)
+    finite = np.where(np.isfinite(mp_ab), mp_ab, -np.inf)
+    idx = int(np.argmax(finite))
+    score = float(finite[idx])
+    if not np.isfinite(score) or reference <= 0 or score <= DISCORDANCE_FACTOR * reference:
         return None
-    validos = hist[np.isfinite(hist)]
+    valid = hist[np.isfinite(hist)]
     return {
-        "puntaje": round(puntaje, 4),
-        "referencia": round(referencia, 4),
-        "factor": FACTOR_DISCORDIA,
-        # índice (en la serie completa) de la ventana reciente más discordante
+        "puntaje": round(score, 4),
+        "referencia": round(reference, 4),
+        "factor": DISCORDANCE_FACTOR,
+        # index (in the full series) of the most discordant recent window
         "inicio_ventana": len(x) - (2 * m - 1) + idx,
-        "media_patron": float(validos.mean()) if validos.size else None,
-        "desviacion_patron": float(validos.std()) if validos.size > 1 else None,
+        "media_patron": float(valid.mean()) if valid.size else None,
+        "desviacion_patron": float(valid.std()) if valid.size > 1 else None,
     }
 
 
-def _clasificar_anomalia_stumpy(
-    presion_actual: float,
-    minimo: dict[str, Any],
-    media_patron: float | None = None,
-    desviacion_patron: float | None = None,
+def _classify_stumpy_anomaly(
+    current_pressure: float,
+    minimum: dict[str, Any],
+    pattern_mean: float | None = None,
+    pattern_deviation: float | None = None,
 ) -> dict:
     """
-    Clasifica una discordancia de un sensor de presión.
+    Classifies a discordance of a pressure sensor.
 
-    ``minimo`` es la presión mínima de `audit_rules` para la red
-    (`ServicioNormativo.presion_minima`): ningún valor en mca está fijo aquí.
+    ``minimum`` is the network's minimum pressure from `audit_rules`
+    (`RegulatoryService.min_pressure`): no value in mwc is fixed here.
     """
-    if minimo.get("valor") is not None and presion_actual < minimo["valor"]:
+    if minimum.get("valor") is not None and current_pressure < minimum["valor"]:
         return {
             "tipo": "presion_baja",
             "severidad": "critical",
             "descripcion": (
-                f"Presión medida {presion_actual:.1f} mca, por debajo del mínimo de "
-                f"{minimo['valor']:g} mca ({minimo['regla']}, {minimo['nota']}). "
+                f"Presión medida {current_pressure:.1f} mca, por debajo del mínimo de "
+                f"{minimum['valor']:g} mca ({minimum['regla']}, {minimum['nota']}). "
                 "Patrón distinto al de los días anteriores."
             ),
             "accion_sugerida": "Verificar en campo. Enviar cuadrilla si persiste más de 1 hora.",
         }
     if (
-        media_patron is not None
-        and desviacion_patron
-        and presion_actual - media_patron < -SIGMAS_CAIDA * desviacion_patron
+        pattern_mean is not None
+        and pattern_deviation
+        and current_pressure - pattern_mean < -DROP_SIGMAS * pattern_deviation
     ):
         return {
             "tipo": "rotura_probable",
             "severidad": "warning",
             "descripcion": (
-                f"Caída de {media_patron - presion_actual:.1f} mca frente al patrón del sensor "
-                f"(más de {SIGMAS_CAIDA:g} desviaciones). Posible rotura o maniobra no registrada."
+                f"Caída de {pattern_mean - current_pressure:.1f} mca frente al patrón del sensor "
+                f"(más de {DROP_SIGMAS:g} desviaciones). Posible rotura o maniobra no registrada."
             ),
             "accion_sugerida": "Revisar la operación de válvulas cercanas y confirmar en campo.",
         }
@@ -325,48 +320,48 @@ def _clasificar_anomalia_stumpy(
     }
 
 
-def _detectar_en_red(db, red_id: int) -> dict[str, Any]:
-    """Detección sobre los sensores de presión de una red. Sin telemetría: nada."""
-    estado = telemetria_ia.estado_telemetria(db, red_id)["deteccion"]
-    if not estado["disponible"]:
-        return {"red_id": red_id, "estado": "sin_datos", "mensaje": estado["mensaje"], "sensores": 0, "alertas": 0}
-    aptos = set(estado["presion"]["nodos_suficientes"])
-    minimo = ServicioNormativo(db).umbrales_presion_red(red_id)["minima"]
-    series = telemetria_ia.series_horarias(db, red_id, "presion", telemetria_ia.DIAS_DETECCION)
-    alertas = 0
-    for nodo_id, puntos in series.items():
-        if nodo_id not in aptos:
+def _detect_in_network(db, network_id: int) -> dict[str, Any]:
+    """Detection on a network's pressure sensors. Without telemetry: nothing."""
+    status = ai_telemetry.telemetry_status(db, network_id)["deteccion"]
+    if not status["disponible"]:
+        return {"red_id": network_id, "estado": "sin_datos", "mensaje": status["mensaje"], "sensores": 0, "alertas": 0}
+    fit_items = set(status["presion"]["nodos_suficientes"])
+    minimum = RegulatoryService(db).network_pressure_thresholds(network_id)["minima"]
+    series = ai_telemetry.hourly_series(db, network_id, "presion", ai_telemetry.DETECTION_DAYS)
+    alerts = 0
+    for node_id, points in series.items():
+        if node_id not in fit_items:
             continue
-        idx = pd.DatetimeIndex([ts for ts, _ in puntos])
-        serie = pd.Series([v for _, v in puntos], index=idx)
-        serie = serie.reindex(pd.date_range(idx.min(), idx.max(), freq="h"))
-        res = evaluar_discordia(serie.to_numpy())
+        idx = pd.DatetimeIndex([ts for ts, _ in points])
+        hourly = pd.Series([v for _, v in points], index=idx)
+        hourly = hourly.reindex(pd.date_range(idx.min(), idx.max(), freq="h"))
+        res = evaluate_discordance(hourly.to_numpy())
         if not res:
             continue
-        ventana = serie.iloc[res["inicio_ventana"] : res["inicio_ventana"] + VENTANA_HORAS].dropna()
-        if ventana.empty:
+        window = hourly.iloc[res["inicio_ventana"] : res["inicio_ventana"] + WINDOW_HOURS].dropna()
+        if window.empty:
             continue
-        presion_actual = float(ventana.min())
-        info = _clasificar_anomalia_stumpy(presion_actual, minimo, res["media_patron"], res["desviacion_patron"])
-        existente = db.execute(
+        current_pressure = float(window.min())
+        info = _classify_stumpy_anomaly(current_pressure, minimum, res["media_patron"], res["desviacion_patron"])
+        existing = db.execute(
             text("""
             SELECT id FROM alerts
              WHERE network_id = :red AND node_id = :nodo AND type = :tipo AND origin = 'ia_telemetria'
                AND acknowledged_at IS NULL AND created_at > NOW() - INTERVAL '1 hour'
         """),
-            {"red": red_id, "nodo": nodo_id, "tipo": info["tipo"]},
+            {"red": network_id, "nodo": node_id, "tipo": info["tipo"]},
         ).first()
-        if existente:
+        if existing:
             continue
-        detalle = {
+        detail = {
             "evidencia": "telemetria",
-            "sensor": nodo_id,
+            "sensor": node_id,
             "metodo": "matrix_profile",
             "puntaje": res["puntaje"],
             "referencia": res["referencia"],
             "factor": res["factor"],
-            "ventana": {"inicio": ventana.index[0].isoformat(), "fin": ventana.index[-1].isoformat()},
-            "regla_presion_minima": minimo,
+            "ventana": {"inicio": window.index[0].isoformat(), "fin": window.index[-1].isoformat()},
+            "regla_presion_minima": minimum,
         }
         db.execute(
             text("""
@@ -376,41 +371,41 @@ def _detectar_en_red(db, red_id: int) -> dict[str, Any]:
                     CAST(:detalle AS jsonb))
         """),
             {
-                "red": red_id,
-                "nodo": nodo_id,
+                "red": network_id,
+                "nodo": node_id,
                 "tipo": info["tipo"],
                 "sev": info["severidad"],
-                "umbral": minimo.get("valor"),
-                "valor": presion_actual,
+                "umbral": minimum.get("valor"),
+                "valor": current_pressure,
                 "desc": info["descripcion"],
                 "accion": info["accion_sugerida"],
-                "detalle": json.dumps(detalle, default=str),
+                "detalle": json.dumps(detail, default=str),
             },
         )
         db.commit()
-        alertas += 1
+        alerts += 1
         logger.warning(
             "Anomalía [%s] en %s (red %s): puntaje=%.2f ref=%.2f",
             info["tipo"],
-            nodo_id,
-            red_id,
+            node_id,
+            network_id,
             res["puntaje"],
             res["referencia"],
         )
-    return {"red_id": red_id, "estado": "evaluada", "sensores": len(aptos), "alertas": alertas}
+    return {"red_id": network_id, "estado": "evaluada", "sensores": len(fit_items), "alertas": alerts}
 
 
-@shared_task(name="api.tasks.ai_tasks.detectar_anomalias_stumpy")
-def detectar_anomalias_stumpy() -> dict[str, Any]:
+@shared_task(name="api.tasks.ai_tasks.detect_stumpy_anomalies")
+def detect_stumpy_anomalies() -> dict[str, Any]:
     """
-    Detecta anomalías de presión con Matrix Profile (STUMPY) sobre telemetría
-    real, red por red. Una red sin telemetría suficiente no genera alertas.
+    Detects pressure anomalies with Matrix Profile (STUMPY) on real telemetry, network by
+    network. A network without enough telemetry generates no alerts.
     """
     if stumpy is None:
         return {"estado": "sin_libreria", "mensaje": "STUMPY no está instalado (requiere el perfil ml)."}
-    with sesion_de_tarea() as db:
-        redes = [r[0] for r in db.execute(text("SELECT id FROM networks WHERE is_active ORDER BY id"))]
-        resultados = [_detectar_en_red(db, red_id) for red_id in redes]
-    total = sum(r["alertas"] for r in resultados)
-    logger.info("STUMPY: %d redes, %d alertas nuevas", len(resultados), total)
-    return {"estado": "completado", "alertas": total, "redes": resultados}
+    with task_session() as db:
+        networks = [r[0] for r in db.execute(text("SELECT id FROM networks WHERE is_active ORDER BY id"))]
+        results = [_detect_in_network(db, network_id) for network_id in networks]
+    total = sum(r["alertas"] for r in results)
+    logger.info("STUMPY: %d redes, %d alertas nuevas", len(results), total)
+    return {"estado": "completado", "alertas": total, "redes": results}

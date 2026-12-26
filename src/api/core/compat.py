@@ -1,17 +1,17 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Alias obsoletos del renombre ``municipio`` → ``red`` (F13, ADR 0005).
+Deprecated aliases of the ``municipio`` → ``red`` rename (F13, ADR 0005).
 
-Durante una versión la API sigue aceptando los nombres anteriores y responde con la
-cabecera ``Deprecation: true`` y un ``Link`` a la ruta nueva:
+For one version the API still accepts the previous names and answers with the header
+``Deprecation: true`` and a ``Link`` to the new route:
 
-- la ruta ``/api/v1/municipios/…`` se atiende como ``/api/v1/redes/…``;
-- los parámetros de consulta ``municipio_id`` → ``red_id``, ``municipio_codigo`` y
-  ``municipio`` → ``red_codigo`` (si el nombre nuevo no viene también).
+- the route ``/api/v1/municipios/…`` is served as ``/api/v1/redes/…``;
+- the query parameters ``municipio_id`` → ``red_id``, ``municipio_codigo`` and
+  ``municipio`` → ``red_codigo`` (unless the new name is also present).
 
-Es un *middleware* ASGI puro: reescribe la petición antes del enrutado, así que
-los routers solo conocen los nombres nuevos. Son los únicos usos de ``municipio``
-que quedan en ``src/`` (criterio de F13); se retiran en la versión siguiente.
+It is a pure ASGI middleware: it rewrites the request before routing, so the routers only
+know the new names. These are the only uses of ``municipio`` left in ``src/`` (F13
+criterion); they are removed in the next version.
 """
 
 from __future__ import annotations
@@ -19,41 +19,41 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
-RUTA_OBSOLETA = "/api/v1/municipios"
-RUTA_NUEVA = "/api/v1/redes"
-PARAMETROS_OBSOLETOS = {
+DEPRECATED_PATH = "/api/v1/municipios"
+NEW_PATH = "/api/v1/redes"
+DEPRECATED_PARAMETERS = {
     "municipio_id": "red_id",
     "municipio_codigo": "red_codigo",
     "municipio": "red_codigo",
 }
 
 
-def traducir(path: str, query: str) -> tuple[str, str, bool]:
-    """Devuelve la ruta y la consulta con los nombres nuevos y si se usó algún alias."""
-    usado = False
-    if path == RUTA_OBSOLETA or path.startswith(RUTA_OBSOLETA + "/"):
-        path = RUTA_NUEVA + path[len(RUTA_OBSOLETA) :]
-        usado = True
+def translate(path: str, query: str) -> tuple[str, str, bool]:
+    """Returns the path and the query with the new names, and whether any alias was used."""
+    is_used = False
+    if path == DEPRECATED_PATH or path.startswith(DEPRECATED_PATH + "/"):
+        path = NEW_PATH + path[len(DEPRECATED_PATH) :]
+        is_used = True
     if query:
-        pares = parse_qsl(query, keep_blank_values=True)
-        nombres = {k for k, _ in pares}
-        nuevos: list[tuple[str, str]] = []
-        for k, v in pares:
-            destino = PARAMETROS_OBSOLETOS.get(k)
-            if destino is not None:
-                usado = True
-                if destino in nombres:
-                    continue  # manda el nombre nuevo
-                nombres.add(destino)
-                k = destino
-            nuevos.append((k, v))
-        if usado:
-            query = urlencode(nuevos)
-    return path, query, usado
+        pairs = parse_qsl(query, keep_blank_values=True)
+        names = {k for k, _ in pairs}
+        new_items: list[tuple[str, str]] = []
+        for k, v in pairs:
+            destination = DEPRECATED_PARAMETERS.get(k)
+            if destination is not None:
+                is_used = True
+                if destination in names:
+                    continue  # the new name wins
+                names.add(destination)
+                k = destination
+            new_items.append((k, v))
+        if is_used:
+            query = urlencode(new_items)
+    return path, query, is_used
 
 
-class AliasObsoletos:
-    """Middleware ASGI que traduce los alias y marca la respuesta como obsoleta."""
+class DeprecatedAliases:
+    """ASGI middleware that translates the aliases and marks the response as deprecated."""
 
     def __init__(self, app: Any) -> None:
         self.app = app
@@ -62,18 +62,18 @@ class AliasObsoletos:
         if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
-        path, query, usado = traducir(scope["path"], scope.get("query_string", b"").decode("latin-1"))
-        if not usado:
+        path, query, is_used = translate(scope["path"], scope.get("query_string", b"").decode("latin-1"))
+        if not is_used:
             await self.app(scope, receive, send)
             return
         scope = {**scope, "path": path, "raw_path": path.encode(), "query_string": query.encode("latin-1")}
 
-        async def enviar(mensaje: dict[str, Any]) -> None:
-            if mensaje["type"] == "http.response.start":
-                cabeceras = list(mensaje.get("headers", []))
-                cabeceras.append((b"deprecation", b"true"))
-                cabeceras.append((b"link", f'<{path}>; rel="successor-version"'.encode()))
-                mensaje = {**mensaje, "headers": cabeceras}
-            await send(mensaje)
+        async def send_with_headers(message: dict[str, Any]) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                headers.append((b"deprecation", b"true"))
+                headers.append((b"link", f'<{path}>; rel="successor-version"'.encode()))
+                message = {**message, "headers": headers}
+            await send(message)
 
-        await self.app(scope, receive, enviar)
+        await self.app(scope, receive, send_with_headers)

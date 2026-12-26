@@ -12,7 +12,7 @@ Follow these concrete patterns whenever modifying `src/` or `alembic/`.
 - Keep routers in `src/api/routers/` thin: parse inputs with Pydantic v2, enforce RBAC, delegate to `src/api/services/`, and return typed schemas.
 - Prefer synchronous `def` handlers when calling synchronous SQLAlchemy Core (`psycopg 3`) so FastAPI dispatches them cleanly to its threadpool without blocking the event loop.
 - Protect every non-public route with `Depends(require_role([...]))` using only `admin`, `gerencia`, `ingeniero`, or `operador`.
-- Raise `HTTPException` or domain errors handled by `src/api/core/problemas.py` so every error returns `application/problem+json` (RFC 9457) in Spanish.
+- Raise `HTTPException` or domain errors handled by `src/api/core/problems.py` so every error returns `application/problem+json` (RFC 9457) in Spanish.
 
 ## 2. Database Access & RLS
 
@@ -39,10 +39,10 @@ Follow these concrete patterns whenever modifying `src/` or `alembic/`.
 ## 4. Celery Tasks
 
 - Register tasks under `src/api/tasks/` and route exclusively via `task_routes` in `src/core/celery_app.py` (do not hardcode `queue=` on decorators).
-- Inherit from `TareaRastreada` so task state transitions, timeouts, and failures are recorded idempotently and preserve RLS tenant context.
+- Inherit from `TrackedTask` so task state transitions, timeouts, and failures are recorded idempotently and preserve RLS tenant context.
 
 ## 5. Verification Before Finishing
 
 1. Run `ruff check .`, `ruff format --check .`, and `mypy`.
-2. Run targeted tests plus `tests/test_f02_seguridad_acceso.py` and `tests/test_f10a_orden_estandar.py`.
+2. Run targeted tests plus `tests/test_f02_access_security.py` and `tests/test_f10a_standard_layout.py`.
 3. Confirm `epanet/modelos/*/red_activa.inp` is untouched.

@@ -17,7 +17,7 @@ cerraba (o no) su sesión a su manera.
 - Cómo se obtiene una sesión: routers con `Depends(get_db)`; servicios la reciben como
   parámetro; tareas de Celery, comandos y procesos sin petición con el *context manager*
   `sesion_de_tarea()` (confirma al salir bien, revierte ante una excepción). `SessionLocal`
-  solo se usa dentro de `api.core.database` (lo comprueba `tests/test_f10b_capa_datos.py`).
+  solo se usa dentro de `api.core.database` (lo comprueba `tests/test_f10b_data_layer.py`).
 - Cargas masivas con `COPY … FROM STDIN (FORMAT BINARY)` (`api.core.copia`) sobre la
   conexión de la misma sesión: a una tabla temporal `ON COMMIT DROP` y un
   `INSERT … SELECT … ON CONFLICT` desde ella. Lo usan los resultados de simulación y la

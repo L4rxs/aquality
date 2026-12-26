@@ -115,7 +115,7 @@ describir_proyecto() {
 }
 
 # Volúmenes respaldados (rutas dentro de la imagen api). Mismo orden y
-# contenido que CARPETAS_RESPALDADAS en src/scripts/respaldo.py.
+# contenido que BACKED_UP_FOLDERS en src/scripts/backup.py.
 CARPETAS=(epanet/modelos epanet/calibrados epanet/auditoria reportes)
 
 # Imagen del cliente S3 si `aws` no está instalado en el host

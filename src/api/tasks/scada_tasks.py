@@ -1,20 +1,20 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Fase 10.4 Sprint 4: Tarea Celery para simulación previa antes de operar válvula.
+Phase 10.4 sprint 4: Celery task for the simulation before operating a valve.
 
-Pipeline de simulación previa:
-    1. Crea escenario temporal con modificación de válvula
-    2. Simula modelo base vs modificado con WNTR
-    3. Calcula delta presión en nodos críticos
-    4. Evalúa riesgo con CAIDA_RIESGO_TELECONTROL de audit_rules (F5):
-       una caída mayor → riesgo_alto = True; sin regla con valor se rechaza
-    5. Actualiza comando SCADA con resultado
+Pre-simulation pipeline:
+    1. Creates a temporary scenario with the valve change
+    2. Simulates the base model against the modified one with WNTR
+    3. Computes the pressure delta at critical nodes
+    4. Evaluates the risk with the remote control drop rule of audit_rules (F5): a larger drop →
+       high risk; without a rule with a value the order is rejected
+    5. Updates the SCADA order with the result
 
-CRÍTICO: Esta tarea va al queue "simulacion_interactiva" (concurrency=1)
-porque usa WNTR que NO es thread-safe.
+CRITICAL: this task goes to the "simulation_interactive" queue (concurrency=1)
+because it uses WNTR, which is NOT thread-safe.
 
-Fecha: 2026-05
-Versión: 1.0.0
+Date: 2026-05
+Version: 1.0.0
 """
 
 import json
@@ -27,78 +27,77 @@ from typing import Any
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
-from api.services.normativo import ServicioNormativo
+from api.core.database import task_session
+from api.services.regulatory import RegulatoryService
 
 logger = logging.getLogger(__name__)
 
-# Ruta de modelos EPANET (patrón heredado de scenarios.py)
+# Path of the EPANET models (pattern inherited from scenarios.py)
 
-# Los umbrales de caída salen de audit_rules (ServicioNormativo, F5):
-# CAIDA_RIESGO_TELECONTROL rechaza la orden y CAIDA_CRITICA_OPERACION cuenta
-# nodos críticos. Esta tolerancia no es normativa: solo separa ruido numérico
-# entre dos simulaciones de un cambio real de presión.
-TOLERANCIA_MCA = 0.5
+# The drop thresholds come from audit_rules (RegulatoryService, F5): CAIDA_RIESGO_TELECONTROL rejects the order and
+# CAIDA_CRITICA_OPERACION counts critical nodes. This tolerance is not regulatory: it only separates numerical noise
+# between two simulations from a real pressure change.
+TOLERANCE_MWC = 0.5
 
 
-@shared_task(name="api.tasks.scada_tasks.simular_antes_de_operar")
-def simular_antes_de_operar(
-    comando_id: int,
-    valvula_id: str,
-    nuevo_estado: str,
-    red_id: int,
-    red_codigo: str,
-    usuario_id: int,
+@shared_task(name="api.tasks.scada_tasks.simulate_before_operating")
+def simulate_before_operating(
+    command_id: int,
+    valve_id: str,
+    new_status: str,
+    network_id: int,
+    network_code: str,
+    user_id: int,
 ) -> dict[str, Any]:
     """
-    Simular el impacto de operar una válvula ANTES de ejecutar el comando.
+    Simulates the impact of operating a valve BEFORE executing the order.
 
     Pipeline:
-        1. Cargar modelo .inp base de la red
-        2. Crear copia temporal y aplicar cambio de válvula
-        3. Simular ambos modelos (base y modificado) con WNTR
-        4. Calcular delta presión por nodo
-        5. Evaluar riesgo (CAIDA_RIESGO_TELECONTROL de audit_rules)
-        6. Actualizar comando SCADA con resultado
+        1. Load the network's base .inp model
+        2. Create a temporary copy and apply the valve change
+        3. Simulate both models (base and modified) with WNTR
+        4. Compute the pressure delta per node
+        5. Evaluate the risk (CAIDA_RIESGO_TELECONTROL of audit_rules)
+        6. Update the SCADA order with the result
 
     Args:
-        comando_id: ID del comando SCADA en BD
-        valvula_id: ID EPANET de la válvula (ej: "V-12")
-        nuevo_estado: "open" o "closed"
-        red_id: ID de la red
-        red_codigo: Código de la red (ej: "cerete")
-        usuario_id: ID del usuario que solicitó la operación
+        command_id: ID of the SCADA order in the database
+        valve_id: EPANET ID of the valve (e.g. "V-12")
+        new_status: "open" or "closed"
+        network_id: ID of the network
+        network_code: Code of the network (e.g. "cerete")
+        user_id: ID of the user who requested the operation
 
     Returns:
-        Dict con resultado: nodos_afectados, delta_max, riesgo_alto, estado
+        Dict with the result: affected nodes, largest delta, whether the risk is high, and status
     """
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         temp_dir = None
 
         try:
             logger.info(
                 "[SCADA CMD %d] Simulación previa: válvula=%s → %s",
-                comando_id,
-                valvula_id,
-                nuevo_estado,
+                command_id,
+                valve_id,
+                new_status,
             )
 
             # ── Paso 1: Obtener ruta .inp base ──────────────────────────────
-            # F11: el modelo activo sale del repositorio de modelos (sin volumen compartido)
-            from api.tasks.modelo_activo import ruta_activa
+            # F11: the active model comes from the model repository (no shared volume)
+            from api.tasks.active_model import active_path
 
-            inp_base_path = str(ruta_activa(red_codigo))
+            inp_base_path = str(active_path(network_code))
 
             if not inp_base_path or not os.path.exists(inp_base_path):
-                raise FileNotFoundError(f"Archivo .inp no encontrado para red '{red_codigo}'")
+                raise FileNotFoundError(f"Archivo .inp no encontrado para red '{network_code}'")
 
-            # ── Paso 2: Crear copia temporal y aplicar cambio ────────────────
-            # Lock transaccional para evitar race conditions con .inp
+            # ── Step 2: create a temporary copy and apply the change ─────────
+            # Transactional lock to avoid race conditions with the .inp
             db.execute(
                 text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"),
-                {"mun": red_codigo},
+                {"mun": network_code},
             )
-            temp_dir = tempfile.mkdtemp(prefix=f"scada_cmd_{comando_id}_")
+            temp_dir = tempfile.mkdtemp(prefix=f"scada_cmd_{command_id}_")
             temp_inp_path = os.path.join(temp_dir, "scada_sim.inp")
             shutil.copyfile(inp_base_path, temp_inp_path)
             db.commit()
@@ -108,9 +107,9 @@ def simular_antes_de_operar(
 
             wn_mod = WaterNetworkModel(temp_inp_path)
 
-            # Aplicar cambio de válvula
-            link = wn_mod.get_link(valvula_id)
-            if nuevo_estado == "closed":
+            # Apply the valve change
+            link = wn_mod.get_link(valve_id)
+            if new_status == "closed":
                 link.initial_status = LinkStatus.Closed
             else:
                 link.initial_status = LinkStatus.Open
@@ -119,9 +118,9 @@ def simular_antes_de_operar(
 
             logger.info(
                 "[SCADA CMD %d] Modelo temporal creado: %s → %s",
-                comando_id,
-                valvula_id,
-                nuevo_estado,
+                command_id,
+                valve_id,
+                new_status,
             )
 
             # ── Paso 3: Simular ambos modelos ────────────────────────────────
@@ -134,75 +133,75 @@ def simular_antes_de_operar(
             res_mod = EpanetSimulator(wn_mod_sim).run_sim(file_prefix=os.path.join(temp_dir, "mod"))
 
             # ── Paso 4: Calcular deltas ──────────────────────────────────────
-            presiones_base = res_base.node["pressure"]
-            presiones_mod = res_mod.node["pressure"]
+            base_pressures = res_base.node["pressure"]
+            mod_pressures = res_mod.node["pressure"]
 
             deltas: list[dict[str, Any]] = []
-            num_timesteps = min(len(presiones_base), len(presiones_mod))
+            num_timesteps = min(len(base_pressures), len(mod_pressures))
 
-            for nodo_id in presiones_mod.columns:
-                if nodo_id not in presiones_base.columns:
+            for node_id in mod_pressures.columns:
+                if node_id not in base_pressures.columns:
                     continue
 
-                for hora_idx in range(num_timesteps):
+                for hour_idx in range(num_timesteps):
                     try:
-                        pres_base = float(presiones_base.iloc[hora_idx][nodo_id])
-                        pres_mod = float(presiones_mod.iloc[hora_idx][nodo_id])
+                        pres_base = float(base_pressures.iloc[hour_idx][node_id])
+                        pres_mod = float(mod_pressures.iloc[hour_idx][node_id])
                         delta = pres_mod - pres_base
                         deltas.append(
                             {
-                                "nodo_id": str(nodo_id),
-                                "hora": hora_idx,
+                                "nodo_id": str(node_id),
+                                "hora": hour_idx,
                                 "delta_mca": round(delta, 4),
                             }
                         )
                     except KeyError, IndexError, ValueError:
                         continue
 
-            # Estadísticas de impacto
+            # Impact statistics
             delta_values = [d["delta_mca"] for d in deltas]
             delta_min = min(delta_values) if delta_values else 0
             delta_max = max(delta_values) if delta_values else 0
-            nodos_afectados = len({d["nodo_id"] for d in deltas if abs(d["delta_mca"]) > TOLERANCIA_MCA})
-            normativo = ServicioNormativo(db)
-            caida_critica = normativo.caida_critica()
-            caida_riesgo = normativo.caida_riesgo_telecontrol()
-            criticos = (
-                [d for d in deltas if d["delta_mca"] <= -caida_critica["valor"]]
-                if caida_critica["valor"] is not None
+            affected_nodes = len({d["nodo_id"] for d in deltas if abs(d["delta_mca"]) > TOLERANCE_MWC})
+            regulatory = RegulatoryService(db)
+            critical_drop = regulatory.critical_drop()
+            risk_drop = regulatory.remote_control_risk_drop()
+            critical_nodes = (
+                [d for d in deltas if d["delta_mca"] <= -critical_drop["valor"]]
+                if critical_drop["valor"] is not None
                 else []
             )
-            nodos_criticos = len({d["nodo_id"] for d in criticos})
+            critical_node_count = len({d["nodo_id"] for d in critical_nodes})
 
             # ── Paso 5: Evaluar riesgo ───────────────────────────────────────
-            # Sin regla con valor el riesgo no se puede evaluar: la orden se
-            # rechaza (falla cerrada) en vez de suponer un umbral.
-            if caida_riesgo["valor"] is None:
-                riesgo_alto = True
-                motivo = f"No se puede evaluar el riesgo: {caida_riesgo['nota']}"
+            # Without a rule with a value the risk cannot be evaluated: the order is rejected (fails closed) instead of
+            # assuming a threshold.
+            if risk_drop["valor"] is None:
+                is_high_risk = True
+                reason = f"No se puede evaluar el riesgo: {risk_drop['nota']}"
             else:
-                riesgo_alto = delta_min <= -caida_riesgo["valor"]
-                motivo = (
+                is_high_risk = delta_min <= -risk_drop["valor"]
+                reason = (
                     f"Rollback automático: caída de {abs(delta_min):.2f} mca, igual o mayor que "
-                    f"{caida_riesgo['valor']:g} mca ({caida_riesgo['regla']}, auditoria_reglas)"
+                    f"{risk_drop['valor']:g} mca ({risk_drop['regla']}, auditoria_reglas)"
                 )
 
-            resultado_simulacion = {
-                "nodos_afectados": nodos_afectados,
-                "nodos_criticos": nodos_criticos,
+            simulation_result = {
+                "nodos_afectados": affected_nodes,
+                "nodos_criticos": critical_node_count,
                 "delta_min_mca": delta_min,
                 "delta_max_mca": delta_max,
-                "riesgo_alto": riesgo_alto,
+                "riesgo_alto": is_high_risk,
                 "total_registros": len(deltas),
-                "top_criticos": sorted(criticos, key=lambda x: x["delta_mca"])[:10],
-                "regla_caida_critica": caida_critica,
-                "regla_caida_riesgo": caida_riesgo,
+                "top_criticos": sorted(critical_nodes, key=lambda x: x["delta_mca"])[:10],
+                "regla_caida_critica": critical_drop,
+                "regla_caida_riesgo": risk_drop,
             }
 
             # ── Paso 6: Actualizar comando SCADA ─────────────────────────────
-            # Solo si sigue pendiente (S0, P2-01): una orden rechazada mientras se simulaba, o una
-            # reentrega de la tarea después de aprobarla, no puede volver a "simulacion_exitosa".
-            nuevo_estado_cmd = "simulacion_exitosa" if not riesgo_alto else "rechazado"
+            # Only if it is still pending (S0, P2-01): an order rejected while it was being simulated, or a redelivery
+            # of the task after approving it, cannot go back to "simulacion_exitosa".
+            new_command_status = "simulacion_exitosa" if not is_high_risk else "rechazado"
 
             db.execute(
                 text("""
@@ -220,13 +219,13 @@ def simular_antes_de_operar(
                     WHERE id = :id AND status = 'pendiente_simulacion'
                 """),
                 {
-                    "estado": nuevo_estado_cmd,
-                    "sim": json.dumps(resultado_simulacion),
-                    "riesgo": riesgo_alto,
+                    "estado": new_command_status,
+                    "sim": json.dumps(simulation_result),
+                    "riesgo": is_high_risk,
                     "delta_min": delta_min,
-                    "nodos": nodos_afectados,
-                    "id": comando_id,
-                    "motivo": motivo if riesgo_alto else None,
+                    "nodos": affected_nodes,
+                    "id": command_id,
+                    "motivo": reason if is_high_risk else None,
                 },
             )
             db.commit()
@@ -237,28 +236,28 @@ def simular_antes_de_operar(
 
             logger.info(
                 "[SCADA CMD %d] Simulación previa completada: riesgo_alto=%s, delta_min=%.2f, nodos_afectados=%d",
-                comando_id,
-                riesgo_alto,
+                command_id,
+                is_high_risk,
                 delta_min,
-                nodos_afectados,
+                affected_nodes,
             )
 
             return {
-                "estado": nuevo_estado_cmd,
-                "comando_id": comando_id,
-                **resultado_simulacion,
+                "estado": new_command_status,
+                "comando_id": command_id,
+                **simulation_result,
             }
 
         except Exception as exc:
             db.rollback()
             logger.error(
                 "[SCADA CMD %d] ❌ Error en simulación previa: %s",
-                comando_id,
+                command_id,
                 exc,
                 exc_info=True,
             )
 
-            # Marcar comando como fallo de simulación
+            # Mark the order as a simulation failure
             try:
                 db.execute(
                     text("""
@@ -268,17 +267,17 @@ def simular_antes_de_operar(
                             simulated_at = NOW()
                         WHERE id = :id AND status = 'pendiente_simulacion'
                     """),
-                    {"id": comando_id, "error": str(exc)[:500]},
+                    {"id": command_id, "error": str(exc)[:500]},
                 )
                 db.commit()
             except Exception:
-                logger.error("[SCADA CMD %d] No se pudo actualizar estado a fallido", comando_id, exc_info=True)
+                logger.error("[SCADA CMD %d] No se pudo actualizar estado a fallido", command_id, exc_info=True)
 
             if temp_dir and os.path.exists(temp_dir):
                 shutil.rmtree(temp_dir, ignore_errors=True)
 
             return {
                 "estado": "simulacion_fallida",
-                "comando_id": comando_id,
+                "comando_id": command_id,
                 "error": str(exc),
             }

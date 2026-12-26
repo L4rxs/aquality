@@ -1,1 +1,1 @@
-# Paquete de tests automatizados Aquality
+# Aquality automated test package

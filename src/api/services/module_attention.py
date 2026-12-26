@@ -24,7 +24,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from api.schemas.modules import AttentionDetail, AttentionItem, AttentionLevel, ModuleAttention
-from api.services import flow_zones, telemetria_resumen
+from api.services import flow_zones, telemetry_summary
 
 logger = logging.getLogger(__name__)
 
@@ -140,7 +140,7 @@ def _telemetry(db: Session, network_id: int | None) -> AttentionItem | None:
     """),
         {"network": network_id},
     ).all()
-    sensors = [(s, n.nombre) for n in networks for s in telemetria_resumen.resumen(db, n.id)["sensores"]]
+    sensors = [(s, n.nombre) for n in networks for s in telemetry_summary.summary(db, n.id)["sensores"]]
     if not sensors:
         return AttentionItem(module="telemetria", level="no_data", message="Sin datos de sensores")
     out_of_band = [s for s in sensors if s[0]["estado"] in ("bajo", "alto")]

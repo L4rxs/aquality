@@ -92,7 +92,7 @@ mkdir "$D"
 
 # ── 1. Manifiesto de la base (dentro de la imagen api) ────────
 info "Manifiesto de dictámenes, reportes y conteos"
-en_api python -m scripts.respaldo manifiesto > "$D/manifiesto_bd.json"
+en_api python -m scripts.backup manifiesto > "$D/manifiesto_bd.json"
 
 # ── 2. Base de datos ──────────────────────────────────────────
 info "pg_dump de la base"
@@ -105,7 +105,7 @@ en_api tar -C /app -cf - "${CARPETAS[@]}" | gzip -6 > "$D/archivos.tar.gz"
 
 # ── 3b. Almacén de objetos (F11) ──────────────────────────────
 info "Almacén de objetos"
-en_api python -m scripts.respaldo exportar-almacen | gzip -6 > "$D/almacen.tar.gz"
+en_api python -m scripts.backup exportar-almacen | gzip -6 > "$D/almacen.tar.gz"
 
 # ── 4. Manifiesto final: base + SHA-256 de cada archivo ───────
 CODIGO="$(git -C "$RAIZ_REPO" rev-parse --short HEAD 2>/dev/null || echo desconocido)"

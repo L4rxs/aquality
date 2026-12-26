@@ -2,7 +2,7 @@
 
 Aquality es software propietario (ver `LICENSE`). Usa los componentes de terceros
 listados aquí, cada uno bajo su propia licencia, que esta lista no modifica. El
-archivo se genera con `scripts/generar_avisos_terceros.py` (instrucciones en el
+archivo se genera con `scripts/generate_third_party_notices.py` (instrucciones en el
 script); regenérelo al cambiar dependencias.
 
 ## Conclusión de la revisión de licencias (F10a)

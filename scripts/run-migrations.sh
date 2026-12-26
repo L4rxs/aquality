@@ -38,7 +38,7 @@ for f in "${ARCHIVOS[@]}"; do ARGS+=(-f "$f"); done
 echo "Aquality — migraciones del esquema con Alembic (${ACCION})"
 # `run` espera a que postgres esté sano (depends_on del init)
 if [[ "$ACCION" == migrar ]]; then
-  docker compose "${ARGS[@]}" run --rm init python -m scripts.inicializar_plataforma --solo-esquema
+  docker compose "${ARGS[@]}" run --rm init python -m scripts.initialize_platform --solo-esquema
 else
-  docker compose "${ARGS[@]}" run --rm init python -m scripts.migraciones estado
+  docker compose "${ARGS[@]}" run --rm init python -m scripts.migrations estado
 fi

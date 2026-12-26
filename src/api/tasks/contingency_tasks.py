@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""E0m: análisis de contingencia sobre una copia del modelo activo (cola ``simulacion_interactiva``)."""
+"""E0m: contingency analysis on a copy of the active model (queue ``simulation_interactive``)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from typing import Any
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 
 logger = logging.getLogger(__name__)
 
@@ -22,17 +22,17 @@ logger = logging.getLogger(__name__)
 def analyze_contingency(
     self: Any, network_id: int, element_type: str, element_ids: list[str], start_hour: int, duration_h: int
 ) -> dict[str, Any]:
-    """El resultado vive en ``async_tasks.resultado`` y se consulta con GET /tareas/{task_id}."""
+    """The result lives in ``async_tasks.result`` and is read with GET /tareas/{task_id}."""
     from api.services import contingency as svc
-    from api.services.auditoria.dictamen import sha256_archivo
-    from api.services.confianza import resumen_niveles
-    from api.services.modelos import ModelStore
-    from api.services.normativo import ServicioNormativo
-    from api.tasks.progreso import informar
-    from api.tasks.scenarios import _obtener_ruta_inp_base
+    from api.services.audit.opinion import file_sha256
+    from api.services.confidence import levels_summary
+    from api.services.model_versions import ModelStore
+    from api.services.regulatory import RegulatoryService
+    from api.tasks.progress import report
+    from api.tasks.scenarios import _get_base_inp_path
 
     temp_dir = None
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         try:
             network = (
                 db.execute(
@@ -46,32 +46,32 @@ def analyze_contingency(
             )
             if not network:
                 return {"estado": "error", "mensaje": f"La red {network_id} no existe"}
-            informar(self, 10, "modelo", "Copiando el modelo activo de la red")
-            source = _obtener_ruta_inp_base(network["codigo"])
+            report(self, 10, "modelo", "Copiando el modelo activo de la red")
+            source = _get_base_inp_path(network["codigo"])
             if not source or not os.path.exists(source):
                 return {
                     "estado": "error",
                     "mensaje": f"No se encontró el modelo activo de la red '{network['codigo']}'",
                 }
-            # Mismo candado que escenarios y cierres: nunca se lee un modelo a medio promover
+            # Same lock as scenarios and shutdowns: a half-promoted model is never read
             db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :c))"), {"c": network["codigo"]})
             temp_dir = tempfile.mkdtemp(prefix=f"contingency_{network_id}_")
             copy = os.path.join(temp_dir, "modelo.inp")
             shutil.copyfile(source, copy)
             db.commit()
 
-            rules = ServicioNormativo(db)
-            minimum = rules.presion_minima(network["poblacion"])
-            drop = rules.caida_critica()
+            rules = RegulatoryService(db)
+            minimum = rules.min_pressure(network["poblacion"])
+            drop = rules.critical_drop()
             nodes = db.execute(
                 text("SELECT id, sector, ST_X(geom), ST_Y(geom) FROM nodes WHERE network_id = :id"), {"id": network_id}
             ).all()
-            version = ModelStore(db).activo(network["codigo"])
-            sha256 = sha256_archivo(copy)
-            confidence = resumen_niveles(db, network_id)
+            version = ModelStore(db).active_version(network["codigo"])
+            sha256 = file_sha256(copy)
+            confidence = levels_summary(db, network_id)
             db.commit()
 
-            informar(self, 30, "simulacion", "Simulando la red con y sin la falla")
+            report(self, 30, "simulacion", "Simulando la red con y sin la falla")
             try:
                 result = svc.analyze_contingency(
                     copy,
@@ -94,8 +94,8 @@ def analyze_contingency(
                     "estado": "completado",
                     "network": {"id": network["id"], "code": network["codigo"], "name": network["nombre"]},
                     "model": {
-                        # Solo si la copia es de verdad esa versión (pudo promoverse otra entretanto)
-                        "version": version.numero if version and version.sha256 == sha256 else None,
+                        # Only if the copy really is that version (another one may have been promoted meanwhile)
+                        "version": version.number if version and version.sha256 == sha256 else None,
                         "sha256": sha256,
                         "simulated_at": datetime.now(UTC).isoformat(),
                     },

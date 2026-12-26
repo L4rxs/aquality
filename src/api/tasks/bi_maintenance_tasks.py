@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Tareas de mantenimiento para BI."""
+"""Maintenance tasks for BI."""
 
 import logging
 
@@ -10,7 +10,7 @@ from core.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
 
-VISTAS_BI = (
+BI_VIEWS = (
     "mv_kpis_diarios_por_red",
     "mv_ianc_por_sector_diario",
     "mv_calidad_agua_resumen",
@@ -23,18 +23,18 @@ VISTAS_BI = (
 @celery_app.task(name="api.tasks.bi_maintenance_tasks.vacuum_analyze_bi")
 def vacuum_analyze_bi() -> str:
     """
-    VACUUM ANALYZE de las vistas materializadas de BI (semanal).
+    VACUUM ANALYZE of the BI materialized views (weekly).
 
-    VACUUM no puede correr dentro de una transacción, así que esta es la única
-    tarea que no usa `sesion_de_tarea`: toma una conexión del mismo *engine*
-    en modo AUTOCOMMIT. Una vista que falle se registra y no detiene las demás.
+    VACUUM cannot run inside a transaction, so this is the only task that does not use `task_session`:
+    it takes a connection of the same *engine* in AUTOCOMMIT mode. A view that fails is logged and does
+    not stop the others.
     """
-    hechas = 0
+    done_items = 0
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        for vista in VISTAS_BI:  # nombres fijos de esta lista, nunca del usuario
+        for view_name in BI_VIEWS:  # fixed names from this list, never from the user
             try:
-                conn.execute(text(f"VACUUM ANALYZE {vista}"))
-                hechas += 1
+                conn.execute(text(f"VACUUM ANALYZE {view_name}"))
+                done_items += 1
             except Exception:
-                logger.exception("No se pudo hacer VACUUM ANALYZE de la vista %s", vista)
-    return f"VACUUM ANALYZE completado para {hechas} de {len(VISTAS_BI)} vistas"
+                logger.exception("No se pudo hacer VACUUM ANALYZE de la vista %s", view_name)
+    return f"VACUUM ANALYZE completado para {done_items} de {len(BI_VIEWS)} vistas"

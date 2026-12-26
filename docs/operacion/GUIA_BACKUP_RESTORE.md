@@ -52,7 +52,7 @@ Redis **no se respalda**, y la restauración lo **vacía** (`FLUSHALL`). Desde F
 | `aq:sesion:*` | Sesiones de usuario (F2) | Se pierden: **todos vuelven a iniciar sesión**. Es lo correcto: restaurarlas reviviría sesiones que se cerraron o revocaron después del respaldo. |
 | `aq:login:fallos:*` | Contadores y bloqueos de login (F2) | Se pierden. Son de 15 min y no tienen valor histórico. |
 | `aq:celery:ejecuciones:*`, resultados de Celery | Contadores de reentrega y resultados (F3, 3 días) | Se pierden. El resultado que importa ya está en la base (`async_tasks`, `audit_runs`, `generated_reports`…). |
-| Colas de Celery (`auditoria`, `simulacion_*`, `general`…) | **Tareas encoladas o en curso**: no son efímeras | Ver abajo. |
+| Colas de Celery (`audit`, `simulation_*`, `default`…) | **Tareas encoladas o en curso**: no son efímeras | Ver abajo. |
 
 **Las tareas en cola no se pierden en silencio.** Desde F3, toda tarea que pide un usuario (auditoría, calibración, escenario, reporte, carga de red) se registra en `async_tasks` **antes** de enviarse a Redis, y ese registro sí está en el respaldo. Al restaurar, `post-restauracion` marca como `FAILED` cada tarea que el respaldo dejó en `PENDIENTE`/`IN_PROGRESS`, con el motivo:
 
@@ -207,7 +207,7 @@ Un respaldo en disco se restaura igual, con la ruta del archivo (`/var/backups/a
 ```bash
 docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml exec -T api \
-  python -m scripts.respaldo verificar --url-api http://localhost:8000
+  python -m scripts.backup verificar --url-api http://localhost:8000
 ```
 
 ### 5.4 Respaldos de antes de F9 (Alembic)
@@ -219,7 +219,7 @@ Desde F9 el esquema se migra con Alembic y la base tiene la tabla `alembic_versi
 3. al levantar el compose, el `init` ve una base con el esquema y sin `alembic_version`: aplica los archivos de la cadena legada que le falten según `migraciones_sql` (si el respaldo era de una versión anterior a la 027), la **estampa** en `0001_esquema_base` (no reejecuta nada) y aplica las revisiones siguientes (`upgrade head`). Los logs dicen "Base anterior a F9 estampada en 0001_esquema_base";
 4. la verificación de hashes, conteos y verificación pública es la de siempre.
 
-Comprobar la revisión después: `docker compose -f docker-compose.prod.yml run --rm init python -m scripts.migraciones estado`.
+Comprobar la revisión después: `docker compose -f docker-compose.prod.yml run --rm init python -m scripts.migrations estado`.
 
 Con `--sin-arrancar` (5.3) el estampado ocurre al hacer `up -d`, o a mano con `scripts/run-migrations.sh`.
 
@@ -282,7 +282,7 @@ Desde F8 (revisión de Alembic `0005_particionado_mensual`, [ADR 0013](../adr/00
 - **Respaldo anterior a F8** (tablas sin particionar, revisión `0004_…` o anterior): se restaura con `restore.sh` en una instalación F8 y el `init` aplica la 0005 sobre la base restaurada, que convierte las tablas **con sus datos** (mismas filas, mismos `id`, misma secuencia) en la misma transacción; los logs del `init` dicen "Running upgrade 0004_reglas_hidrantes_y_avisos -> 0005_particionado_mensual" y "Esquema en 0005_particionado_mensual (base versionada)". En una base grande la conversión tarda lo que una copia de las tres tablas y necesita espacio libre para una segunda copia mientras dura: medido en F8 con PostgreSQL 18.6 y 10 millones de filas sintéticas de `simulation_results` (3,1 GB de base, 7 meses de datos) tardó **34 s**, y al terminar la base ocupaba 1,9 GB (se elimina el índice único duplicado). La API no responde mientras dura (el `init` va antes que ella).
 - **Actualizar una instalación existente a F8** es lo mismo que cualquier versión con revisión nueva: respaldo → código F8 → `up -d`; el `init` convierte las tablas. Si algo falla, la transacción se revierte y la base queda en 0004; para volver al código anterior después de convertir, se restaura el respaldo previo (las revisiones solo avanzan).
 - Un respaldo hecho con F8 **no** se restaura en una instalación anterior a F8 (`restore.sh` lo rechaza: el respaldo trae una revisión de Alembic que ese código no conoce).
-- **Retención:** si se configuran `RETENCION_*_MESES` (por defecto solo la telemetría cruda, 1 mes), la tarea diaria y el `init` borran particiones completas; lo borrado solo vuelve restaurando un respaldo anterior. Ojo: el `init` la aplica en el primer arranque después de convertir o restaurar, así que la telemetría cruda de hace más de un mes completo desaparece en ese momento (ya antes de F8 la tarea `limpiar_telemetria_raw` borraba la de más de 7 días: lo agregado queda en `telemetry_averages`). Por defecto no se borra nada de `simulation_results` ni de `field_measurements`, que siguen creciendo con el tamaño del respaldo.
+- **Retención:** si se configuran `RETENCION_*_MESES` (por defecto solo la telemetría cruda, 1 mes), la tarea diaria y el `init` borran particiones completas; lo borrado solo vuelve restaurando un respaldo anterior. Ojo: el `init` la aplica en el primer arranque después de convertir o restaurar, así que la telemetría cruda de hace más de un mes completo desaparece en ese momento (ya antes de F8 la tarea `clean_raw_telemetry` (entonces `limpiar_telemetria_raw`) borraba la de más de 7 días: lo agregado queda en `telemetry_averages`). Por defecto no se borra nada de `simulation_results` ni de `field_measurements`, que siguen creciendo con el tamaño del respaldo.
 
 ### 5.8 Perfiles profesionales y documentos firmados (desde F27)
 
@@ -319,7 +319,7 @@ Desde F11 (revisión `0012_repositorio_modelos`, [ADR 0015](../adr/0015-almacen-
 - **Revisar el almacén (desde F27b).** Para ver qué tiene y si está completo, sin cambiar nada:
 
   ```bash
-  docker compose -f docker-compose.prod.yml exec api python -m scripts.respaldo revisar-almacen
+  docker compose -f docker-compose.prod.yml exec api python -m scripts.backup revisar-almacen
   ```
 
   Imprime el almacén en uso (`s3:…`, `azure:…` o `local:…`), cuántos objetos hay por prefijo (`modelos`, `auditoria`, `reportes`, `calibrados`, `legado`, `sistema`) con su tamaño y cuántos están bloqueados, y comprueba lo que la base promete: que cada versión de modelo esté en `modelos/<sha256>.inp` con ese SHA-256 y que cada PDF firmado exista con su SHA-256 y **bloqueado**. Termina con `"ok": true` o lista cada problema (y sale con código 1). `indice-almacen` da el SHA-256 de cada objeto. En SeaweedFS también se puede mirar desde el host con cualquier cliente S3 (`aws s3 ls --endpoint-url http://localhost:8333 s3://aquality --recursive` con las credenciales `ALMACEN_S3_*`, si publica el puerto en un *override*); el compose no publica el puerto por defecto. Los objetos sin fila que los mencione (posteriores a un respaldo restaurado) no son un error; su conciliación queda para F20.
@@ -337,7 +337,7 @@ Desde F13 (revisiones `0015_renombre_red` y `0016_organizaciones_rls`, [ADR 0016
   GRANT aquality_rls TO <usuario de la aplicación>;
   ```
 
-  Después corra el `init` (o `python -m scripts.migraciones migrar`), que da los permisos. Sin ese paso la plataforma no ve ningún dato: falla cerrada.
+  Después corra el `init` (o `python -m scripts.migrations migrar`), que da los permisos. Sin ese paso la plataforma no ve ningún dato: falla cerrada.
 - **Actualizar una instalación de F27b a F13:** respaldo → código F13 → (opcional) `ORGANIZACION_INICIAL_NOMBRE` en el `.env` con el nombre del prestador → `up -d`. El `init` aplica 0014 → 0016: renombra (`municipios` → `redes`…), crea la organización 1 (`inicial`) y le asigna todo: redes, usuarios, documentos firmados, auditorías, reportes, tareas y la bitácora. Si dos redes tenían el mismo nombre visible (sin distinguir mayúsculas ni espacios), la segunda pasa a "Nombre (2)" y el log del `init` lo dice. Los documentos firmados conservan su SHA-256, su huella, su identificador visible y su verificación por QR. La variable `MUNICIPIOS` del `.env` se sigue leyendo como alias de `REDES`.
 - **Almacén:** los objetos anteriores a F13 se quedan con su clave (`modelos/…`, `auditoria/…`, `reportes/…`) y pertenecen a la organización inicial. Los nuevos van bajo `org/<id>/…`. `revisar-almacen` y el manifiesto los tratan igual.
 - **Respaldo anterior a F13** (F27b o antes) restaurado en una instalación F13: `restore.sh` repone la base y el `init` aplica 0015 y 0016 como en la actualización.
@@ -418,11 +418,13 @@ Probado en F11 con Docker real (imágenes de F27 y de F11 construidas localmente
 Limitaciones de ese entorno: el proxy no deja bajar la imagen de Martin (`ghcr.io`), así que Martin corrió como un sustituto que responde 404 y el humo se corrió sin los pasos de teselas (el CI los corre); por el límite de descargas de Docker Hub, Grafana y Uptime Kuma también fueron sustitutos (no se respaldan). La etapa de compilación de la imagen `api` usó `python:3.14-trixie` en lugar de instalar gcc con apt (el proxy bloquea `deb.debian.org`); la imagen final es la misma `python:3.14-slim`.
 
 Probado en F13, a nivel de base (sin el compose de producción: Martin sigue bloqueado aquí):
-- **respaldo anterior a F13:** `pg_dump -Fc` de una base de F27b con datos (4 redes, 77 nodos, 42 documentos firmados, 2 reportes), restaurado en un **servidor PostgreSQL 18 + PostGIS 3.6 nuevo** con los pasos de `restore.sh` (crear el rol y `pg_restore --no-owner --no-privileges --single-transaction`). Después, `python -m scripts.migraciones migrar` aplicó 0014 → 0016. Los 42 firmados quedaron idénticos columna a columna (mismo md5 de las filas, `organizacion_id` aparte), y los reportes igual (identificador visible y SHA-256). Todo quedó en la organización 1. Con el rol `aquality_rls` y la organización 1 se ven los 42 firmados y los 77 nodos; con la organización 2, nada;
+- **respaldo anterior a F13:** `pg_dump -Fc` de una base de F27b con datos (4 redes, 77 nodos, 42 documentos firmados, 2 reportes), restaurado en un **servidor PostgreSQL 18 + PostGIS 3.6 nuevo** con los pasos de `restore.sh` (crear el rol y `pg_restore --no-owner --no-privileges --single-transaction`). Después, `python -m scripts.migrations migrar` aplicó 0014 → 0016. Los 42 firmados quedaron idénticos columna a columna (mismo md5 de las filas, `organizacion_id` aparte), y los reportes igual (identificador visible y SHA-256). Todo quedó en la organización 1. Con el rol `aquality_rls` y la organización 1 se ven los 42 firmados y los 77 nodos; con la organización 2, nada;
 - **respaldo de F13** restaurado en otro servidor nuevo: **sin crear el rol, `pg_restore` falla** (`role "aquality_rls" does not exist`). Con el paso nuevo de `restore.sh` restaura, y el `init` vuelve a dar los permisos (45 políticas, los mismos 42 firmados visibles para la organización 1);
-- `tests/test_f13_organizaciones.py` actualiza una base de F27b con un reporte firmado de 0014 a head: mismo documento, misma verificación pública, nombres repetidos con sufijo y RLS por organización. Después, la vuelta atrás deja el documento y los nombres como estaban.
+- `tests/test_f13_organizations.py` actualiza una base de F27b con un reporte firmado de 0014 a head: mismo documento, misma verificación pública, nombres repetidos con sufijo y RLS por organización. Después, la vuelta atrás deja el documento y los nombres como estaban.
 
 **No se corrió en F13:** `restore.sh` completo con el compose de producción (el CI lo corre en el PR) ni la actualización de una instalación F27b real con Docker.
+
+Probado en E0i3 con Docker real (`docker-compose.prod.yml`, imágenes construidas localmente): instalación con el código de E0i2 y datos del humo, respaldo cifrado, actualización siguiendo la [guía de actualización](GUIA_ACTUALIZACION.md) y humo. Después, sobre la instalación actualizada: un respaldo nuevo y su simulacro (sección 6; 4 dictámenes, 2 reportes, 18 objetos); restauración en sitio del respaldo **anterior a E0i3** (1 dictamen, 1 reporte, 13 objetos; un token emitido antes quedó en 401) y del respaldo nuevo, las dos "verificadas" y con el humo correcto. Martin 1.16.1 corrió en una imagen propia, así que el humo incluyó las teselas.
 
 **Pendiente:** PostgreSQL gestionado real (Amazon RDS, Azure Flexible Server) con las tablas particionadas; un bucket S3 real de AWS con Object Lock y Azure Blob con la política de inmutabilidad bloqueada (Azurite no la implementa: ADR 0015); un almacén de muchos GB (la exportación y la importación del almacén pasan por la memoria del contenedor `api`); un servidor nuevo con dominio real (sección 5.2); y el job de CI en GitHub, que solo corre en PR o en `main`.
 
