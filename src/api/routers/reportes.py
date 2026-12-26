@@ -2,7 +2,7 @@
 """
 Reportes regulatorios (IANC + calidad del agua) — Semana 4.
 
-- Generación asíncrona en Celery (cola general) y seguimiento en tareas_async.
+- Generación asíncrona en Celery (cola general) y seguimiento en async_tasks.
 - Historial con estado, SHA-256 e indicadores reales del periodo
   (indicadores_snapshot): un indicador sin registros es null, nunca 0.
 - Descarga solo de referencias del almacén de objetos (o, en filas anteriores a
@@ -33,7 +33,7 @@ def trigger_reporte_semanal(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_REPORTES)),
 ):
-    mun = db.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": red_codigo}).fetchone()
+    mun = db.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": red_codigo}).fetchone()
     if not mun:
         raise HTTPException(404, "Red hidráulica no encontrada")
 
@@ -65,8 +65,9 @@ def descargar_reporte(
 ):
     row = db.execute(
         text("""
-        SELECT rg.ruta_archivo, rg.red_id, rg.sha256_hash, m.codigo, rg.periodo_fin, rg.id_visible
-        FROM reportes_generados rg JOIN redes m ON m.id = rg.red_id WHERE rg.id = :id
+        SELECT rg.file_path AS ruta_archivo, rg.network_id AS red_id, rg.sha256 AS sha256_hash, m.code AS codigo,
+               rg.period_end AS periodo_fin, rg.public_id AS id_visible
+        FROM generated_reports rg JOIN networks m ON m.id = rg.network_id WHERE rg.id = :id
     """),
         {"id": reporte_id},
     ).fetchone()
@@ -100,19 +101,19 @@ def historial_reportes(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_REPORTES)),
 ):
-    filtro = "WHERE m.codigo = :c" if red_codigo else ""
+    filtro = "WHERE m.code = :c" if red_codigo else ""
     res = db.execute(
         text(f"""
-        SELECT rg.id, m.nombre, m.codigo, rg.periodo_inicio, rg.periodo_fin, rg.generado_en,
-               rg.estado, rg.sha256_hash, rg.indicadores_snapshot, df.id, df.estado, df.huella_firma
-        FROM reportes_generados rg JOIN redes m ON rg.red_id = m.id
+        SELECT rg.id, m.name AS nombre, m.code AS codigo, rg.period_start AS periodo_inicio, rg.period_end AS periodo_fin, rg.generated_at AS generado_en,
+               rg.status AS estado, rg.sha256 AS sha256_hash, rg.indicators_snapshot AS indicadores_snapshot, df.id, df.status AS estado, df.signature_hash AS huella_firma
+        FROM generated_reports rg JOIN networks m ON rg.network_id = m.id
         LEFT JOIN LATERAL (
-            SELECT id, estado, huella_firma FROM documentos_firmados
-            WHERE tipo = 'reporte_regulatorio' AND referencia_id = rg.id AND estado <> 'anulado'
+            SELECT id, status, signature_hash FROM signed_documents
+            WHERE type = 'reporte_regulatorio' AND reference_id = rg.id AND status <> 'anulado'
             ORDER BY id DESC LIMIT 1
         ) df ON TRUE
         {filtro}
-        ORDER BY rg.generado_en DESC LIMIT {10 if red_codigo else 20}
+        ORDER BY rg.generated_at DESC LIMIT {10 if red_codigo else 20}
     """),
         {"c": red_codigo} if red_codigo else {},
     ).fetchall()

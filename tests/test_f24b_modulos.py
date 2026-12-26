@@ -31,7 +31,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 
 
 def _red(db, codigo: str) -> int | None:
-    return db.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": codigo}).scalar()
+    return db.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": codigo}).scalar()
 
 
 @pytest.fixture
@@ -72,12 +72,12 @@ class TestTelemetria:
 
     def test_red_sin_lecturas_dice_sin_datos_y_no_trae_series(self):
         with SessionLocal() as db:
-            red_id = db.execute(text("SELECT id FROM redes ORDER BY id DESC LIMIT 1")).scalar()
+            red_id = db.execute(text("SELECT id FROM networks ORDER BY id DESC LIMIT 1")).scalar()
             fixture.limpiar(db, red_id)
             db.commit()
             hay = db.execute(
                 text(
-                    "SELECT count(*) FROM telemetria_promedios WHERE red_id = :r AND ventana_inicio > now() - interval '24 hours'"
+                    "SELECT count(*) FROM telemetry_averages WHERE network_id = :r AND window_start > now() - interval '24 hours'"
                 ),
                 {"r": red_id},
             ).scalar()
@@ -100,12 +100,12 @@ class TestTelemetria:
         red_id, _ = red_con_telemetria
         with SessionLocal() as db:
             nodo = db.execute(
-                text("SELECT id FROM nodos WHERE red_id = :r ORDER BY id DESC LIMIT 1"), {"r": red_id}
+                text("SELECT id FROM nodes WHERE network_id = :r ORDER BY id DESC LIMIT 1"), {"r": red_id}
             ).scalar()
             t = datetime.now(UTC) - timedelta(days=400)
             db.execute(
                 text("""
-                INSERT INTO telemetria_promedios (red_id, nodo_id, ventana_inicio, ventana_fin, tipo_sensor, valor_prom, muestras)
+                INSERT INTO telemetry_averages (network_id, node_id, window_start, window_end, sensor_type, mean_value, samples)
                 VALUES (:r, :n, :t, :t + interval '5 minutes', 'presion', 20, 12)
             """),
                 {"r": red_id, "n": nodo, "t": t},
@@ -113,7 +113,7 @@ class TestTelemetria:
             fixture.limpiar(db, red_id)
             quedan = db.execute(
                 text(
-                    "SELECT count(*) FROM telemetria_promedios WHERE red_id = :r AND muestras = 12 AND ventana_inicio = :t"
+                    "SELECT count(*) FROM telemetry_averages WHERE network_id = :r AND samples = 12 AND window_start = :t"
                 ),
                 {"r": red_id, "t": t},
             ).scalar()
@@ -176,11 +176,13 @@ class TestProgreso:
         monkeypatch.setattr(rt, "AsyncResult", Falso)
         tid = f"f24b-{uuid.uuid4()}"
         with SessionLocal() as db:
-            red_id = db.execute(text("SELECT id FROM redes ORDER BY id LIMIT 1")).scalar()
-            org = db.execute(text("SELECT organizacion_id FROM redes WHERE id = :r"), {"r": red_id}).scalar()
+            red_id = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
+            org = db.execute(
+                text("SELECT organization_id AS organizacion_id FROM networks WHERE id = :r"), {"r": red_id}
+            ).scalar()
             db.execute(
                 text("""
-                INSERT INTO tareas_async (id, tipo_tarea, referencia_id, red_id, estado, organizacion_id)
+                INSERT INTO async_tasks (id, task_type, reference_id, network_id, status, organization_id)
                 VALUES (:t, 'reporte', :r, :r, 'IN_PROGRESS', :o)
             """),
                 {"t": tid, "r": red_id, "o": org},
@@ -191,7 +193,7 @@ class TestProgreso:
             assert datos["progress"] == 50 and datos["etapa"] == "pdf" and datos["mensaje"] == "Construyendo el PDF"
         finally:
             with SessionLocal() as db:
-                db.execute(text("DELETE FROM tareas_async WHERE id = :t"), {"t": tid})
+                db.execute(text("DELETE FROM async_tasks WHERE id = :t"), {"t": tid})
                 db.commit()
 
 
@@ -212,8 +214,8 @@ class TestCalidad:
             n = _simular_red(db, "cerete", str(inp), ts)
             filas = db.execute(
                 text("""
-                SELECT cloro_residual, edad_agua_horas FROM resultados_calidad
-                 WHERE red_id = (SELECT id FROM redes WHERE codigo = 'cerete') AND timestamp = :t
+                SELECT residual_chlorine AS cloro_residual, water_age_hours AS edad_agua_horas FROM quality_results
+                 WHERE network_id = (SELECT id FROM networks WHERE code = 'cerete') AND timestamp = :t
             """),
                 {"t": ts},
             ).fetchall()
@@ -248,11 +250,11 @@ class TestWatermainSinGeoJSONCompleto:
         with SessionLocal() as db:
             fila = db.execute(
                 text("""
-                SELECT p.red_id, ST_X(c), ST_Y(c) FROM tuberias p,
+                SELECT p.network_id AS red_id, ST_X(c), ST_Y(c) FROM pipes p,
                        LATERAL (SELECT ST_Centroid(ST_Transform(p.geom, 3857)) AS c) g
-                 WHERE p.activo AND p.geom IS NOT NULL AND COALESCE(p.tipo, 'pipe') = 'pipe'
-                   AND COALESCE(p.diametro_mm, 0) < 150
-                 ORDER BY p.red_id LIMIT 1
+                 WHERE p.is_active AND p.geom IS NOT NULL AND COALESCE(p.type, 'pipe') = 'pipe'
+                   AND COALESCE(p.diameter_mm, 0) < 150
+                 ORDER BY p.network_id LIMIT 1
             """)
             ).first()
             if fila is None:
@@ -266,7 +268,7 @@ class TestWatermainSinGeoJSONCompleto:
             def tesela(consulta: str) -> bytes:
                 return bytes(
                     db.execute(
-                        text("SELECT mvt_red_tuberias(:z, :x, :y, CAST(:q AS json))"),
+                        text("SELECT mvt_network_pipes(:z, :x, :y, CAST(:q AS json))"),
                         {"z": z, "x": x, "y": y, "q": consulta},
                     ).scalar()
                     or b""

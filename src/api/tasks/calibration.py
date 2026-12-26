@@ -65,7 +65,7 @@ def run_calibration_pipeline(
         usuario_id: ID del usuario que disparó la calibración.
 
     Returns:
-        dict con estado, calibracion_id, nodos_ajustados, mae_antes, mae_despues.
+        dict con estado, calibracion_id, adjusted_nodes, mae_antes, mae_despues.
     """
     with sesion_de_tarea() as db:
         calibracion_id: int | None = None
@@ -77,7 +77,7 @@ def run_calibration_pipeline(
         try:
             if task_id:
                 previa = db.execute(
-                    text("SELECT id, estado FROM calibraciones WHERE task_id = :t"), {"t": task_id}
+                    text("SELECT id, status AS estado FROM calibrations WHERE task_id = :t"), {"t": task_id}
                 ).fetchone()
                 if previa and previa[1] not in ("ejecutando", "error"):
                     logger.info("[CAL] La tarea %s ya terminó (calibración %s, %s)", task_id, previa[0], previa[1])
@@ -177,13 +177,13 @@ def run_calibration_pipeline(
             # POST /api/v1/calibracion/{id}/aprobar.
             calibracion_id = db.execute(
                 text("""
-                    INSERT INTO calibraciones (
-                        red_id, periodo_mes, periodo_ano, estado,
-                        archivo_inp_anterior, inp_base_sha256, ejecutado_por, task_id
+                    INSERT INTO calibrations (
+                        network_id, period_month, period_year, status,
+                        previous_inp_file, inp_base_sha256, executed_by, task_id
                     ) VALUES (:mun, :mes, :ano, 'ejecutando', :activo, :sha, :usr, :tid)
                     ON CONFLICT (task_id) WHERE task_id IS NOT NULL DO UPDATE SET
-                        estado = 'ejecutando', completado_en = NULL,
-                        archivo_inp_anterior = EXCLUDED.archivo_inp_anterior,
+                        status = 'ejecutando', completed_at = NULL,
+                        previous_inp_file = EXCLUDED.previous_inp_file,
                         inp_base_sha256 = EXCLUDED.inp_base_sha256
                     RETURNING id
                 """),
@@ -205,7 +205,7 @@ def run_calibration_pipeline(
 
             if wn is None:
                 db.execute(
-                    text("UPDATE calibraciones SET estado='error', completado_en=NOW() WHERE id=:id"),
+                    text("UPDATE calibrations SET status='error', completed_at=NOW() WHERE id=:id"),
                     {"id": calibracion_id},
                 )
                 db.commit()
@@ -240,7 +240,7 @@ def run_calibration_pipeline(
             logger.error("[CAL ERROR] %s", exc, exc_info=True)
             if calibracion_id is not None:
                 db.execute(
-                    text("UPDATE calibraciones SET estado='error', completado_en=NOW() WHERE id=:id"),
+                    text("UPDATE calibrations SET status='error', completed_at=NOW() WHERE id=:id"),
                     {"id": calibracion_id},
                 )
                 db.commit()
@@ -264,8 +264,8 @@ def _asignar_nodos_espacialmente(db: Session, df: pd.DataFrame, red_id: int) -> 
                    geom::geography,
                    ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography
                ) AS distancia_m
-        FROM nodos
-        WHERE red_id = :mun_id
+        FROM nodes
+        WHERE network_id = :mun_id
           AND geom IS NOT NULL
           AND ST_DWithin(
               geom::geography,
@@ -304,7 +304,7 @@ def _agregar_demandas_por_nodo(
     """
     Etapa 3: Agrupa consumos por nodo y convierte a L/s.
     Fórmula: SUM(consumo_m3) * 1000 / segundos_en_mes
-    También persiste los datos en datos_facturacion para trazabilidad.
+    También persiste los datos en billing_data para trazabilidad.
     """
     _, dias_mes = calendar.monthrange(ano, mes)
     segundos_mes = dias_mes * 24 * 3600
@@ -325,14 +325,14 @@ def _agregar_demandas_por_nodo(
             db.execute(
                 text(
                     """
-                    INSERT INTO datos_facturacion
-                        (red_id, conexion_id, periodo_mes, periodo_ano,
-                         consumo_m3, nodo_epanet_id, fuente)
+                    INSERT INTO billing_data
+                        (network_id, connection_id, period_month, period_year,
+                         consumption_m3, epanet_node_id, source)
                     VALUES (:mun_id, :conn_id, :mes, :ano, :m3, :nodo_id, 'pipeline_calibracion')
-                    ON CONFLICT (red_id, conexion_id, periodo_ano, periodo_mes)
+                    ON CONFLICT (network_id, connection_id, period_year, period_month)
                     DO UPDATE SET
-                        consumo_m3     = EXCLUDED.consumo_m3,
-                        nodo_epanet_id = EXCLUDED.nodo_epanet_id
+                        consumption_m3     = EXCLUDED.consumption_m3,
+                        epanet_node_id = EXCLUDED.epanet_node_id
                     """
                 ),
                 {
@@ -404,7 +404,7 @@ ESTADO_SOLO_FACTURACION = "calibrado_solo_facturacion"
 
 # Frase que hay que escribir para aprobar un candidato sin validación de campo
 # (F6). La pantalla /calibracion la pide tal cual; la API la verifica si llega
-# y la guarda en calibraciones.confirmacion_texto y en bitacora_accesos.
+# y la guarda en calibraciones.confirmacion_texto y en access_logs.
 FRASE_SIN_VALIDACION = "Apruebo sin validación de campo"
 
 # Límites del factor de demanda (no son umbrales de presión)
@@ -608,18 +608,18 @@ def _validar_y_guardar(
     candidato_sha = sha256_archivo(ruta_candidato) if os.path.exists(ruta_candidato) else None
     candidato_ref = None
     if candidato_sha:
-        codigo = db.execute(text("SELECT codigo FROM redes WHERE id = :m"), {"m": red_id}).scalar_one()
+        codigo = db.execute(text("SELECT code AS codigo FROM networks WHERE id = :m"), {"m": red_id}).scalar_one()
         candidato_ref = documentos.guardar_archivo(
             ruta_candidato, clave_candidato(codigo, calibracion_id), tipo_contenido="text/plain"
         )
     db.execute(
         text("""
-            UPDATE calibraciones SET
-                nodos_ajustados = :nodos, mae_antes = :mae_ant, mae_despues = :mae_desp,
-                factor_promedio = :factor, estado = :estado,
-                archivo_inp_candidato = :cand, pares_validados = :pares,
-                advertencia = :adv, candidato_sha256 = :cand_sha,
-                completado_en = NOW()
+            UPDATE calibrations SET
+                adjusted_nodes = :nodos, mae_before = :mae_ant, mae_after = :mae_desp,
+                mean_factor = :factor, status = :estado,
+                candidate_inp_file = :cand, validated_pairs = :pares,
+                warning = :adv, candidate_sha256 = :cand_sha,
+                completed_at = NOW()
             WHERE id = :id
         """),
         {
@@ -636,13 +636,13 @@ def _validar_y_guardar(
         },
     )
     # Una reentrega (F3) reutiliza la fila de la calibración: no duplicar nodos
-    db.execute(text("DELETE FROM nodos_ajustados WHERE calibracion_id = :id"), {"id": calibracion_id})
+    db.execute(text("DELETE FROM adjusted_nodes WHERE calibration_id = :id"), {"id": calibracion_id})
     for aj in ajustes:
         db.execute(
             text("""
-                INSERT INTO nodos_ajustados (calibracion_id, nodo_id, demanda_antes,
-                                             demanda_despues, factor_aplicado,
-                                             factor_calculado, fue_limitado)
+                INSERT INTO adjusted_nodes (calibration_id, node_id, demand_before,
+                                             demand_after, applied_factor,
+                                             computed_factor, was_clamped)
                 VALUES (:cal_id, :nodo_id, :ant, :desp, :factor, :calc, :lim)
             """),
             {
@@ -708,9 +708,11 @@ def aprobar_calibracion(
     """
     row = db.execute(
         text("""
-            SELECT c.id, c.estado, c.archivo_inp_candidato, c.inp_base_sha256, m.codigo, m.id,
-                   c.mae_antes, c.mae_despues, c.pares_validados, c.candidato_sha256
-            FROM calibraciones c JOIN redes m ON m.id = c.red_id
+            SELECT c.id, c.status AS estado, c.candidate_inp_file AS archivo_inp_candidato, c.inp_base_sha256,
+                   m.code AS codigo, m.id,
+                   c.mae_before AS mae_antes, c.mae_after AS mae_despues, c.validated_pairs AS pares_validados,
+                   c.candidate_sha256 AS candidato_sha256
+            FROM calibrations c JOIN networks m ON m.id = c.network_id
             WHERE c.id = :id
         """),
         {"id": calibracion_id},
@@ -765,9 +767,9 @@ def aprobar_calibracion(
 
     db.execute(
         text("""
-            UPDATE calibraciones SET estado = 'aprobado', aprobado_por = :usr,
-                   aprobado_en = NOW(), archivo_inp_respaldo_aprobacion = :resp,
-                   modelo_aprobado_sha256 = :sha, confirmacion_texto = :txt, modelo_version_id = :ver
+            UPDATE calibrations SET status = 'aprobado', approved_by = :usr,
+                   approved_at = NOW(), approval_backup_inp_file = :resp,
+                   approved_model_sha256 = :sha, confirmation_text = :txt, model_version_id = :ver
             WHERE id = :id
         """),
         {
@@ -804,9 +806,9 @@ def _obtener_mediciones_presion(db: Session, red_id: int, dias: int = 30) -> dic
     """
     Presiones MEDIDAS (telemetria/campo) promediadas por (nodo, hora del dia local).
 
-    Fuentes: telemetria_promedios (lecturas 'valido' agregadas) y
-    mediciones_campo (manómetro puntual y data-logger, Semana 2).
-    Antes se usaba resultados_simulacion, es decir, el modelo se validaba
+    Fuentes: telemetry_averages (lecturas 'valido' agregadas) y
+    field_measurements (manómetro puntual y data-logger, Semana 2).
+    Antes se usaba simulation_results, es decir, el modelo se validaba
     contra su propia salida (auditoria R2).
 
     Returns:
@@ -815,25 +817,25 @@ def _obtener_mediciones_presion(db: Session, red_id: int, dias: int = 30) -> dic
     rows = db.execute(
         text(
             """
-            SELECT nodo_id, hora, AVG(presion) AS presion
+            SELECT node_id AS nodo_id, hora, AVG(presion) AS presion
             FROM (
-                SELECT nodo_id,
-                       EXTRACT(HOUR FROM ventana_inicio AT TIME ZONE 'America/Bogota')::int AS hora,
-                       valor_prom AS presion
-                FROM telemetria_promedios
-                WHERE red_id = :mun_id
-                  AND tipo_sensor = 'presion'
-                  AND ventana_inicio > NOW() - make_interval(days => :dias)
+                SELECT node_id,
+                       EXTRACT(HOUR FROM window_start AT TIME ZONE 'America/Bogota')::int AS hora,
+                       mean_value AS presion
+                FROM telemetry_averages
+                WHERE network_id = :mun_id
+                  AND sensor_type = 'presion'
+                  AND window_start > NOW() - make_interval(days => :dias)
                 UNION ALL
                 -- Semana 2: lecturas de manómetro y data-logger
-                SELECT nodo_id,
-                       EXTRACT(HOUR FROM fecha_hora AT TIME ZONE 'America/Bogota')::int AS hora,
-                       presion_mca AS presion
-                FROM mediciones_campo
-                WHERE red_id = :mun_id
-                  AND fecha_hora > NOW() - make_interval(days => :dias)
+                SELECT node_id,
+                       EXTRACT(HOUR FROM measured_at AT TIME ZONE 'America/Bogota')::int AS hora,
+                       pressure_mwc AS presion
+                FROM field_measurements
+                WHERE network_id = :mun_id
+                  AND measured_at > NOW() - make_interval(days => :dias)
             ) med
-            GROUP BY nodo_id, hora
+            GROUP BY node_id, hora
             """
         ),
         {"mun_id": red_id, "dias": dias},

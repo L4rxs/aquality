@@ -76,14 +76,15 @@ def _alerts(db: Session, module: str, network_id: int | None, origins: list[str]
     """Active alerts nobody has attended, severe ones first."""
     rows = db.execute(
         text("""
-        SELECT a.tipo, a.nodo_id, a.descripcion, a.valor_actual, a.umbral_utilizado, a.created_at, r.nombre AS network,
+        SELECT a.type AS tipo, a.node_id AS nodo_id, a.description AS descripcion, a.current_value AS valor_actual,
+               a.threshold_used AS umbral_utilizado, a.created_at, r.name AS network,
                COUNT(*) OVER () AS total,
-               BOOL_OR(a.severidad IN ('critical', 'alta')) OVER () AS severe
-          FROM alertas a LEFT JOIN redes r ON r.id = a.red_id
-         WHERE a.activa AND a.atendida_en IS NULL AND a.severidad <> 'info'
-           AND a.origen = ANY(:origins)
-           AND (CAST(:network AS integer) IS NULL OR a.red_id = :network)
-         ORDER BY (a.severidad IN ('critical', 'alta')) DESC, a.created_at DESC, a.id
+               BOOL_OR(a.severity IN ('critical', 'alta')) OVER () AS severe
+          FROM alerts a LEFT JOIN networks r ON r.id = a.network_id
+         WHERE a.is_active AND a.acknowledged_at IS NULL AND a.severity <> 'info'
+           AND a.origin = ANY(:origins)
+           AND (CAST(:network AS integer) IS NULL OR a.network_id = :network)
+         ORDER BY (a.severity IN ('critical', 'alta')) DESC, a.created_at DESC, a.id
          LIMIT :limit
     """),
         {"origins": origins, "network": network_id, "limit": MAX_DETAILS},
@@ -134,8 +135,8 @@ def _telemetry(db: Session, network_id: int | None) -> AttentionItem | None:
     """Same sensor status as the telemetry screen, so both always agree."""
     networks = db.execute(
         text("""
-        SELECT id, nombre FROM redes
-         WHERE activo AND (CAST(:network AS integer) IS NULL OR id = :network) ORDER BY id
+        SELECT id, name AS nombre FROM networks
+         WHERE is_active AND (CAST(:network AS integer) IS NULL OR id = :network) ORDER BY id
     """),
         {"network": network_id},
     ).all()
@@ -163,12 +164,13 @@ def _remote_control(db: Session, network_id: int | None) -> AttentionItem | None
     """Orders already simulated that wait for a person's decision."""
     rows = db.execute(
         text("""
-        SELECT c.valvula_id, c.estado_solicitado, c.nodos_afectados, c.riesgo_alto, c.creado_en,
-               r.nombre AS network, COUNT(*) OVER () AS total, BOOL_OR(c.riesgo_alto) OVER () AS high_risk
-          FROM comandos_scada c JOIN redes r ON r.id = c.red_id
-         WHERE c.estado IN ('simulacion_exitosa', 'pendiente_aprobacion')
-           AND (CAST(:network AS integer) IS NULL OR c.red_id = :network)
-         ORDER BY c.riesgo_alto DESC NULLS LAST, c.creado_en, c.id
+        SELECT c.valve_id AS valvula_id, c.requested_status AS estado_solicitado, c.affected_nodes AS nodos_afectados,
+               c.is_high_risk AS riesgo_alto, c.created_at AS creado_en,
+               r.name AS network, COUNT(*) OVER () AS total, BOOL_OR(c.is_high_risk) OVER () AS high_risk
+          FROM scada_commands c JOIN networks r ON r.id = c.network_id
+         WHERE c.status IN ('simulacion_exitosa', 'pendiente_aprobacion')
+           AND (CAST(:network AS integer) IS NULL OR c.network_id = :network)
+         ORDER BY c.is_high_risk DESC NULLS LAST, c.created_at, c.id
          LIMIT :limit
     """),
         {"network": network_id, "limit": MAX_DETAILS},
@@ -201,16 +203,16 @@ def _visits(db: Session, network_id: int | None) -> AttentionItem | None:
     """Open visit plans: overdue ones are a warning, today's are only a notice (Colombian date)."""
     rows = db.execute(
         text("""
-        SELECT p.nombre, p.day, p.overdue, r.nombre AS network,
+        SELECT p.name AS nombre, p.day, p.overdue, r.name AS network,
                COUNT(*) OVER (PARTITION BY p.overdue) AS total
           FROM (
             SELECT *, day < today AS overdue
-              FROM (SELECT id, nombre, red_id, (fecha_visita AT TIME ZONE 'America/Bogota')::date AS day,
+              FROM (SELECT id, name, network_id, (visit_date AT TIME ZONE 'America/Bogota')::date AS day,
                            (NOW() AT TIME ZONE 'America/Bogota')::date AS today
-                      FROM planes_visita WHERE estado = 'abierto') plans
+                      FROM visit_plans WHERE status = 'abierto') plans
              WHERE day <= today
-          ) p JOIN redes r ON r.id = p.red_id
-         WHERE (CAST(:network AS integer) IS NULL OR p.red_id = :network)
+          ) p JOIN networks r ON r.id = p.network_id
+         WHERE (CAST(:network AS integer) IS NULL OR p.network_id = :network)
          ORDER BY p.overdue DESC, p.day, p.id
          LIMIT :limit
     """),
@@ -238,15 +240,16 @@ def _calibration(db: Session, network_id: int | None) -> AttentionItem | None:
     """Networks whose latest calibration left a validated candidate waiting for approval."""
     rows = db.execute(
         text("""
-        SELECT r.nombre, latest.mae_antes, latest.mae_despues, COUNT(*) OVER () AS total
+        SELECT r.name AS nombre, latest.mae_before AS mae_antes, latest.mae_after AS mae_despues,
+               COUNT(*) OVER () AS total
           FROM (
-            SELECT DISTINCT ON (red_id) red_id, estado, aprobado_en, mae_antes, mae_despues
-              FROM calibraciones
-             WHERE (CAST(:network AS integer) IS NULL OR red_id = :network)
-             ORDER BY red_id, id DESC
-        ) latest JOIN redes r ON r.id = latest.red_id
-        WHERE latest.estado = 'pendiente_aprobacion' AND latest.aprobado_en IS NULL
-        ORDER BY r.nombre
+            SELECT DISTINCT ON (network_id) network_id, status, approved_at, mae_before, mae_after
+              FROM calibrations
+             WHERE (CAST(:network AS integer) IS NULL OR network_id = :network)
+             ORDER BY network_id, id DESC
+        ) latest JOIN networks r ON r.id = latest.network_id
+        WHERE latest.status = 'pendiente_aprobacion' AND latest.approved_at IS NULL
+        ORDER BY r.name
         LIMIT :limit
     """),
         {"network": network_id, "limit": MAX_DETAILS},
@@ -275,9 +278,9 @@ def _flow_zones(db: Session, network_id: int | None) -> AttentionItem | None:
     """Same balance as the stretches panel. Without a tolerance nothing is called a loss."""
     networks = db.execute(
         text("""
-        SELECT id, nombre FROM redes r
-         WHERE activo AND (CAST(:network AS integer) IS NULL OR id = :network)
-           AND EXISTS (SELECT 1 FROM flow_zones z WHERE z.red_id = r.id)
+        SELECT id, name AS nombre FROM networks r
+         WHERE is_active AND (CAST(:network AS integer) IS NULL OR id = :network)
+           AND EXISTS (SELECT 1 FROM flow_zones z WHERE z.network_id = r.id)
          ORDER BY id
     """),
         {"network": network_id},
@@ -326,7 +329,7 @@ def _water_quality(db: Session, network_id: int | None) -> AttentionItem | None:
     has_results = db.execute(
         text("""
         SELECT EXISTS (
-            SELECT 1 FROM resultados_calidad WHERE (CAST(:network AS integer) IS NULL OR red_id = :network)
+            SELECT 1 FROM quality_results WHERE (CAST(:network AS integer) IS NULL OR network_id = :network)
         )
     """),
         {"network": network_id},
@@ -340,9 +343,9 @@ def _signature(db: Session, _network_id: int | None) -> AttentionItem | None:
     """Documents belong to the organization, not to one network."""
     rows = db.execute(
         text("""
-        SELECT titulo, creado_en, COUNT(*) OVER () AS total
-          FROM documentos_firmados WHERE estado = 'pendiente_firma'
-         ORDER BY creado_en, id LIMIT :limit
+        SELECT title AS titulo, created_at AS creado_en, COUNT(*) OVER () AS total
+          FROM signed_documents WHERE status = 'pendiente_firma'
+         ORDER BY created_at, id LIMIT :limit
     """),
         {"limit": MAX_DETAILS},
     ).all()

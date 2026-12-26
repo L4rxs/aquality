@@ -45,13 +45,13 @@ def _auth(token):
 
 def _usuario(username, rol, clave="ClaveF6Pruebas!2026"):
     with SessionLocal() as s:
-        rol_id = s.execute(text("SELECT id FROM roles WHERE nombre = :r"), {"r": rol}).scalar()
+        rol_id = s.execute(text("SELECT id FROM roles WHERE name = :r"), {"r": rol}).scalar()
         s.execute(
             text("""
-            INSERT INTO usuarios (rol_id, username, email, nombre_completo, hashed_password, activo)
+            INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
             VALUES (:r, :u, :u || '@test.local', :u, :h, TRUE)
             ON CONFLICT (username) DO UPDATE
-              SET hashed_password = EXCLUDED.hashed_password, rol_id = EXCLUDED.rol_id, activo = TRUE
+              SET hashed_password = EXCLUDED.hashed_password, role_id = EXCLUDED.role_id, is_active = TRUE
         """),
             {"r": rol_id, "u": username, "h": hash_password(clave)},
         )
@@ -61,7 +61,7 @@ def _usuario(username, rol, clave="ClaveF6Pruebas!2026"):
 
 @pytest.fixture
 def red_cerete(db):
-    rid = db.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar()
+    rid = db.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar()
     if rid is None:
         pytest.skip("la base de pruebas no tiene la red cerete")
     return rid
@@ -87,7 +87,7 @@ def subir(client, admin_token, calibracion_aislada, db, monkeypatch, red_cerete)
 
     yield _subir
     for cid in creadas:
-        db.execute(text("DELETE FROM calibraciones WHERE id = :i"), {"i": cid})
+        db.execute(text("DELETE FROM calibrations WHERE id = :i"), {"i": cid})
     db.commit()
 
 
@@ -159,13 +159,13 @@ class TestFlujoPantalla:
         # F11: la promoción es un cambio de puntero en la base; no hay temporales de escritura
 
         fila = db.execute(
-            text("""SELECT estado, modelo_aprobado_sha256, confirmacion_texto
-                                  FROM calibraciones WHERE id = :i"""),
+            text("""SELECT status AS estado, approved_model_sha256 AS modelo_aprobado_sha256, confirmation_text AS confirmacion_texto
+                                  FROM calibrations WHERE id = :i"""),
             {"i": cid},
         ).fetchone()
         assert fila == ("aprobado", body["modelo_sha256"], cal.FRASE_SIN_VALIDACION)
         b = db.execute(
-            text("""SELECT detalle FROM bitacora_accesos WHERE accion = 'calibracion_aprobada'
+            text("""SELECT detail AS detalle FROM access_logs WHERE action = 'calibracion_aprobada'
                                ORDER BY id DESC LIMIT 1""")
         ).scalar()
         assert b["calibracion_id"] == cid and b["confirmacion_texto"] == cal.FRASE_SIN_VALIDACION
@@ -320,8 +320,8 @@ class TestBloqueosLogin:
         assert r.status_code == 200 and r.json()["fallos_previos"] == sesiones.LOGIN_MAX_FALLOS
         assert sesiones.bloqueo_login(ip, "x") == 0
         b = db.execute(
-            text("""SELECT recurso, detalle, username FROM bitacora_accesos
-                               WHERE accion = 'login_desbloqueado' ORDER BY id DESC LIMIT 1""")
+            text("""SELECT resource AS recurso, detail AS detalle, username FROM access_logs
+                               WHERE action = 'login_desbloqueado' ORDER BY id DESC LIMIT 1""")
         ).fetchone()
         assert b[0] == f"ip:{ip}" and b[1]["estaba_bloqueado"] is True and b[2] == "test_admin_75"
         # Sin contador: 404 (no se registra nada nuevo)
@@ -363,8 +363,8 @@ class TestUmbralesValidacionEnAuditRules:
     def test_endpoint_entrega_los_umbrales_de_validacion(self, client, admin_token, red_cerete, db):
         reglas = dict(
             db.execute(
-                text("""SELECT codigo, valor_max FROM auditoria_reglas
-                                         WHERE codigo LIKE 'VALIDACION_DELTA_%'""")
+                text("""SELECT code AS codigo, max_value AS valor_max FROM audit_rules
+                                         WHERE code LIKE 'VALIDACION_DELTA_%'""")
             ).fetchall()
         )
         assert set(reglas) == {"VALIDACION_DELTA_ADVERTENCIA", "VALIDACION_DELTA_ALARMA"}
@@ -377,13 +377,13 @@ class TestUmbralesValidacionEnAuditRules:
         """Dentro de una transacción que se deshace: no deja filas ni reglas cambiadas."""
         from api.services.campo import metricas
 
-        db.execute(text("DELETE FROM mediciones_campo WHERE red_id = :m"), {"m": red_cerete})
+        db.execute(text("DELETE FROM field_measurements WHERE network_id = :m"), {"m": red_cerete})
         db.execute(
-            text("""INSERT INTO mediciones_campo (red_id, nodo_id, fecha_hora, presion_mca,
-                                                        tipo_captura, instrumento_codigo, delta_mca)
+            text("""INSERT INTO field_measurements (network_id, node_id, measured_at, pressure_mwc,
+                                                        capture_type, instrument_code, delta_mwc)
                            SELECT :m, n.id, NOW() - make_interval(mins => (v.d * 10)::int), 20,
                                   'manometro_puntual', 'PRUEBA-F6', v.d
-                           FROM (SELECT id FROM nodos WHERE red_id = :m ORDER BY id LIMIT 1) n,
+                           FROM (SELECT id FROM nodes WHERE network_id = :m ORDER BY id LIMIT 1) n,
                                 (VALUES (1.0), (3.0), (6.0)) AS v(d)"""),
             {"m": red_cerete},
         )
@@ -393,9 +393,9 @@ class TestUmbralesValidacionEnAuditRules:
             assert m["umbrales_validacion"]["advertencia"]["valor"] == 2.0
             assert m["pct_dentro_advertencia"] == pytest.approx(33.3)  # |1|
             assert m["pct_dentro_alarma"] == pytest.approx(66.7)  # |1|, |3|
-            db.execute(text("UPDATE auditoria_reglas SET valor_max = 4 WHERE codigo = 'VALIDACION_DELTA_ADVERTENCIA'"))
+            db.execute(text("UPDATE audit_rules SET max_value = 4 WHERE code = 'VALIDACION_DELTA_ADVERTENCIA'"))
             assert metricas(db, red_cerete)["pct_dentro_advertencia"] == pytest.approx(66.7)
-            db.execute(text("UPDATE auditoria_reglas SET valor_max = NULL WHERE codigo = 'VALIDACION_DELTA_ALARMA'"))
+            db.execute(text("UPDATE audit_rules SET max_value = NULL WHERE code = 'VALIDACION_DELTA_ALARMA'"))
             assert metricas(db, red_cerete)["pct_dentro_alarma"] is None  # sin valor: "Sin datos"
         finally:
             db.rollback()

@@ -106,10 +106,10 @@ class TestRevisionBase:
         assert cmp.diferencias(a, b) == []
         # La comparación sí mira lo que importa (no compara dos vacíos)
         nombres = {r[1] for r in a["relaciones"]}
-        assert {"redes", "nodos", "planes_visita_enlaces", "auditoria_reglas", "mvt_nodos"} <= nombres
-        assert any(f[1] == "trg_prevent_mod_bloqueado" for f in a["funciones"])
-        assert any(t[2] == "trigger_reportes_inmutables" for t in a["triggers"])
-        for semilla in ("public.roles", "public.auditoria_reglas", "public.plantillas_reportes"):
+        assert {"networks", "nodes", "visit_plan_links", "audit_rules", "mvt_nodes"} <= nombres
+        assert any(f[1] == "trg_prevent_locked_change" for f in a["funciones"])
+        assert any(t[2] == "trigger_generated_reports_immutable" for t in a["triggers"])
+        for semilla in ("public.roles", "public.audit_rules", "public.report_templates"):
             assert a["datos"][semilla]["filas"], semilla
         assert len(a["datos"]["public.roles"]["filas"]) == 4
 
@@ -121,11 +121,11 @@ class TestRevisionBase:
         mig.actualizar(alembic)
         engine = crear_engine(alembic)
         with engine.begin() as conn:
-            conn.execute(text("UPDATE auditoria_reglas SET nota = 'cambiada' WHERE codigo = 'P_MAX_EST'"))
-            conn.execute(text("CREATE INDEX idx_prueba_f09 ON nodos (tipo)"))
+            conn.execute(text("UPDATE audit_rules SET note = 'cambiada' WHERE code = 'P_MAX_EST'"))
+            conn.execute(text("CREATE INDEX idx_prueba_f09 ON nodes (type)"))
         engine.dispose()
         dif = cmp.diferencias(_foto(legado), _foto(alembic))
-        assert any("auditoria_reglas" in d for d in dif)
+        assert any("audit_rules" in d for d in dif)
         assert any("idx_prueba_f09" in d for d in dif)
 
     def test_sql_base_sin_metacomandos_ni_version_del_volcado(self):

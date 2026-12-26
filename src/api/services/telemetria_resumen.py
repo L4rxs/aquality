@@ -6,13 +6,13 @@ Una tarjeta por sensor (nodo + tipo de medida) con su último valor, la serie
 horaria de las últimas 24 h, la tendencia y el estado frente a la banda normal.
 
 Reglas:
-- Solo se leen mediciones reales (`telemetria_promedios`, agregados de las
-  lecturas `valido` de `telemetria_raw`). Nunca se completan huecos ni se
+- Solo se leen mediciones reales (`telemetry_averages`, agregados de las
+  lecturas `valido` de `telemetry_raw`). Nunca se completan huecos ni se
   mezclan resultados de la simulación: una hora sin lectura es ``None``.
 - Sin sensores, la respuesta lo dice (``sin_datos`` y ``mensaje``); no hay
   tarjetas de ejemplo.
 - La banda normal sale de las reglas vigentes: presión mínima y máxima de
-  `auditoria_reglas` según la red, y cloro de `configuracion_calidad`. El caudal
+  `audit_rules` según la red, y cloro de `quality_settings`. El caudal
   no tiene banda: solo se muestra su tendencia.
 """
 
@@ -42,16 +42,16 @@ UNIDADES = {"presion": "mca", "caudal": "L/s", "cloro": "mg/L"}
 NOMBRES = {"presion": "Presión", "caudal": "Caudal", "cloro": "Cloro residual"}
 
 _SERIES_SQL = text("""
-    SELECT nodo_id, tipo_sensor,
-           date_bin('1 hour', ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00:00+00') AS hora,
-           AVG(valor_prom) AS valor, MIN(valor_min) AS vmin, MAX(valor_max) AS vmax,
-           MAX(ventana_fin) AS fin
-      FROM telemetria_promedios
-     WHERE red_id = :red
-       AND valor_prom IS NOT NULL
-       AND ventana_inicio > :desde
-     GROUP BY nodo_id, tipo_sensor, hora
-     ORDER BY nodo_id, tipo_sensor, hora
+    SELECT node_id AS nodo_id, sensor_type AS tipo_sensor,
+           date_bin('1 hour', window_start, TIMESTAMPTZ '2000-01-01 00:00:00+00') AS hora,
+           AVG(mean_value) AS valor, MIN(min_value) AS vmin, MAX(max_value) AS vmax,
+           MAX(window_end) AS fin
+      FROM telemetry_averages
+     WHERE network_id = :red
+       AND mean_value IS NOT NULL
+       AND window_start > :desde
+     GROUP BY node_id, sensor_type, hora
+     ORDER BY node_id, sensor_type, hora
 """)
 
 
@@ -59,7 +59,9 @@ def _bandas(db: Session, red_id: int) -> dict[str, dict[str, Any]]:
     """Banda normal por tipo de sensor, con la regla de la que sale."""
     umbrales = ServicioNormativo(db).umbrales_presion_red(red_id)
     cfg = db.execute(
-        text("SELECT cloro_min_admisible, cloro_max_admisible FROM configuracion_calidad WHERE red_id = :r"),
+        text(
+            "SELECT chlorine_min_allowed AS cloro_min_admisible, chlorine_max_allowed AS cloro_max_admisible FROM quality_settings WHERE network_id = :r"
+        ),
         {"r": red_id},
     ).first()
     return {
@@ -121,7 +123,7 @@ def resumen(db: Session, red_id: int, ahora: datetime | None = None) -> dict[str
     coords = {
         f.id: (f.lon, f.lat)
         for f in db.execute(
-            text("SELECT id, ST_X(geom) AS lon, ST_Y(geom) AS lat FROM nodos WHERE red_id = :r AND id = ANY(:ids)"),
+            text("SELECT id, ST_X(geom) AS lon, ST_Y(geom) AS lat FROM nodes WHERE network_id = :r AND id = ANY(:ids)"),
             {"r": red_id, "ids": sorted({k[0] for k in por_sensor})},
         )
     }

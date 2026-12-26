@@ -151,9 +151,9 @@ postgres:5432 - accepting connections
 docker compose -f /opt/aquality/docker-compose.prod.yml exec postgres psql -U aquality_app -d aquality
 
 # Ejecutar queries de verificación
-SELECT COUNT(*) FROM municipios;
-SELECT COUNT(*) FROM nodos;
-SELECT COUNT(*) FROM resultados_simulacion WHERE timestamp > NOW() - INTERVAL '24 hours';
+SELECT COUNT(*) FROM networks;
+SELECT COUNT(*) FROM nodes;
+SELECT COUNT(*) FROM simulation_results WHERE timestamp > NOW() - INTERVAL '24 hours';
 
 # Salir
 \q

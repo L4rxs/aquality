@@ -32,12 +32,13 @@ _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MIN_PASSWORD = 10
 
 _SQL_USUARIOS = """
-    SELECT u.id, u.username, u.email, u.nombre_completo, u.activo, u.ultimo_login, u.created_at,
-           u.debe_cambiar_password, u.desactivado_en, r.nombre AS rol,
-           p.id AS perfil_id, p.estado AS perfil_estado, p.activo AS perfil_activo
-    FROM usuarios u
-    JOIN roles r ON r.id = u.rol_id
-    LEFT JOIN perfiles_profesionales p ON p.usuario_id = u.id
+    SELECT u.id, u.username, u.email, u.full_name AS nombre_completo, u.is_active AS activo,
+           u.last_login AS ultimo_login, u.created_at,
+           u.must_change_password AS debe_cambiar_password, u.deactivated_at AS desactivado_en, r.name AS rol,
+           p.id AS perfil_id, p.status AS perfil_estado, p.is_active AS perfil_activo
+    FROM users u
+    JOIN roles r ON r.id = u.role_id
+    LEFT JOIN professional_profiles p ON p.user_id = u.id
 """
 
 
@@ -47,7 +48,7 @@ def _publico(r: Any) -> dict[str, Any]:
 
 def listar(db: Session) -> dict[str, Any]:
     """Todos los usuarios con su rol y su perfil profesional (si lo tienen); los activos primero."""
-    filas = db.execute(text(_SQL_USUARIOS + " ORDER BY u.activo DESC, u.username")).mappings().all()
+    filas = db.execute(text(_SQL_USUARIOS + " ORDER BY u.is_active DESC, u.username")).mappings().all()
     return {"usuarios": [_publico(f) for f in filas], "roles": TODOS_LOS_ROLES, "min_password": MIN_PASSWORD}
 
 
@@ -88,14 +89,14 @@ def crear(
     if rol not in TODOS_LOS_ROLES:
         raise ErrorDeDominio(422, f"Rol inválido; use uno de: {', '.join(TODOS_LOS_ROLES)}")
     _validar_password(password, username)
-    rol_id = db.execute(text("SELECT id FROM roles WHERE nombre = :r"), {"r": rol}).scalar()
+    rol_id = db.execute(text("SELECT id FROM roles WHERE name = :r"), {"r": rol}).scalar()
     if rol_id is None:
         raise ErrorDeDominio(422, f"El rol {rol} no existe en esta instalación")
     try:
         uid = db.execute(
             text("""
-                INSERT INTO usuarios (rol_id, username, email, nombre_completo, hashed_password, activo,
-                                      debe_cambiar_password, creado_por)
+                INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active,
+                                      must_change_password, created_by)
                 VALUES (:r, :u, :e, :n, :h, TRUE, TRUE, :a)
                 RETURNING id
             """),
@@ -119,9 +120,7 @@ def crear(
 def _admins_activos(db: Session) -> int:
     return int(
         db.execute(
-            text(
-                "SELECT count(*) FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE r.nombre = 'admin' AND u.activo"
-            )
+            text("SELECT count(*) FROM users u JOIN roles r ON r.id = u.role_id WHERE r.name = 'admin' AND u.is_active")
         ).scalar()
         or 0
     )
@@ -141,9 +140,9 @@ def cambiar_activo(db: Session, usuario_id: int, admin_id: int, activo: bool) ->
         raise ErrorDeDominio(409, "No se puede desactivar el único administrador activo")
     db.execute(
         text("""
-            UPDATE usuarios SET activo = :act,
-                   desactivado_en = CASE WHEN :act THEN NULL ELSE NOW() END,
-                   desactivado_por = CASE WHEN :act THEN NULL ELSE CAST(:a AS INTEGER) END
+            UPDATE users SET is_active = :act,
+                   deactivated_at = CASE WHEN :act THEN NULL ELSE NOW() END,
+                   deactivated_by = CASE WHEN :act THEN NULL ELSE CAST(:a AS INTEGER) END
             WHERE id = :i
         """),
         {"act": activo, "a": admin_id, "i": usuario_id},
@@ -161,7 +160,7 @@ def restablecer_password(db: Session, usuario_id: int, admin_id: int, password: 
         raise ErrorDeDominio(403, "Use «Cambiar contraseña» para la suya")
     _validar_password(password, u["username"])
     db.execute(
-        text("UPDATE usuarios SET hashed_password = :h, debe_cambiar_password = TRUE WHERE id = :i"),
+        text("UPDATE users SET hashed_password = :h, must_change_password = TRUE WHERE id = :i"),
         {"h": hash_password(password), "i": usuario_id},
     )
     db.commit()

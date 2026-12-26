@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Bitácora de accesos y acciones sensibles (F2). Tabla `bitacora_accesos`
+Bitácora de accesos y acciones sensibles (F2). Tabla `access_logs`
 (sql/legacy/023_bitacora_accesos.sql, hoy en la revisión base de Alembic).
 
 Se escribe en una conexión propia y confirmada al instante: el registro queda
@@ -95,7 +95,7 @@ def registrar(
         with sesion_de_sistema() as db:
             db.execute(
                 text("""
-                INSERT INTO bitacora_accesos (usuario_id, username, ip, accion, exito, recurso, detalle)
+                INSERT INTO access_logs (user_id, username, ip, action, succeeded, resource, detail)
                 VALUES (:uid, :uname, :ip, :accion, :exito, :recurso, CAST(:detalle AS JSONB))
             """),
                 {

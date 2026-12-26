@@ -69,10 +69,10 @@ def _error(exc: pytest.ExceptionInfo[ErrorDeDominio]) -> tuple[int, str, dict[st
 def usuario(db) -> dict[str, Any]:
     """Usuario `ingeniero` propio de cada prueba (se borra al final)."""
     nombre = f"f10a_{uuid.uuid4().hex[:8]}"
-    rol = db.execute(text("SELECT id FROM roles WHERE nombre = 'ingeniero'")).scalar()
+    rol = db.execute(text("SELECT id FROM roles WHERE name = 'ingeniero'")).scalar()
     uid = db.execute(
         text("""
-        INSERT INTO usuarios (username, email, hashed_password, nombre_completo, rol_id, activo)
+        INSERT INTO users (username, email, hashed_password, full_name, role_id, is_active)
         VALUES (:u, :e, :h, 'Prueba F10a', :r, TRUE) RETURNING id
     """),
         {"u": nombre, "e": f"{nombre}@prueba.local", "h": hash_password("ClaveF10a-123"), "r": rol},
@@ -81,13 +81,13 @@ def usuario(db) -> dict[str, Any]:
     yield {"id": uid, "username": nombre, "email": f"{nombre}@prueba.local", "rol_id": rol}
     with SessionLocal() as s:
         for tabla, col in (
-            ("comandos_scada", "usuario_id"),
-            ("escenarios", "creado_por"),
-            ("alertas", "creado_por"),
-            ("bitacora_accesos", "usuario_id"),
+            ("scada_commands", "user_id"),
+            ("scenarios", "created_by"),
+            ("alerts", "created_by"),
+            ("access_logs", "user_id"),
         ):
             s.execute(text(f"DELETE FROM {tabla} WHERE {col} = :u"), {"u": uid})
-        s.execute(text("DELETE FROM usuarios WHERE id = :u"), {"u": uid})
+        s.execute(text("DELETE FROM users WHERE id = :u"), {"u": uid})
         s.commit()
     for clave in sesiones.cliente_redis().scan_iter("aq:login:fallos:*"):
         sesiones.cliente_redis().delete(clave)
@@ -214,7 +214,7 @@ class TestServicioEscenarios:
         assert detalle["resultados"] is None and detalle["resumen_resultados"] is None
         assert detalle["modificaciones"][1]["parametros"] == {"demanda_ls": 2.5}
 
-        db.execute(text("UPDATE escenarios SET estado = 'simulando' WHERE id = :i"), {"i": eid})
+        db.execute(text("UPDATE scenarios SET status = 'simulando' WHERE id = :i"), {"i": eid})
         db.commit()
         with pytest.raises(ErrorDeDominio) as exc:
             escenarios.encolar_simulacion(db, eid, usuario)
@@ -223,7 +223,7 @@ class TestServicioEscenarios:
             escenarios.eliminar(db, eid, usuario)
         assert exc.value.extra["error_code"] == "SCENARIO_SIMULATING"
 
-        db.execute(text("UPDATE escenarios SET estado = 'borrador' WHERE id = :i"), {"i": eid})
+        db.execute(text("UPDATE scenarios SET status = 'borrador' WHERE id = :i"), {"i": eid})
         db.commit()
         escenarios.eliminar(db, eid, usuario)
         with pytest.raises(ErrorDeDominio) as exc:
@@ -233,7 +233,7 @@ class TestServicioEscenarios:
     def test_tuberias_para_cierre_sin_limite_y_solo_tuberias(self, db) -> None:
         fc = escenarios.tuberias_para_cierre(db, 1)
         esperadas = db.execute(
-            text("SELECT COUNT(*) FROM tuberias WHERE red_id = 1 AND activo AND COALESCE(tipo,'pipe') = 'pipe'")
+            text("SELECT COUNT(*) FROM pipes WHERE network_id = 1 AND is_active AND COALESCE(type,'pipe') = 'pipe'")
         ).scalar()
         assert fc["count"] == esperadas == len(fc["features"])
         with pytest.raises(ErrorDeDominio) as exc:
@@ -244,7 +244,7 @@ class TestServicioEscenarios:
         with pytest.raises(ErrorDeDominio) as exc:
             escenarios.encolar_cierre(db, 1, "NO_EXISTE", usuario)
         assert exc.value.status == 404 and "NO_EXISTE" in exc.value.detalle
-        bomba = db.execute(text("SELECT id FROM tuberias WHERE red_id = 1 AND tipo = 'pump' LIMIT 1")).scalar()
+        bomba = db.execute(text("SELECT id FROM pipes WHERE network_id = 1 AND type = 'pump' LIMIT 1")).scalar()
         with pytest.raises(ErrorDeDominio) as exc:
             escenarios.encolar_cierre(db, 1, bomba, usuario)
         assert exc.value.status == 400 and "no es una tubería" in exc.value.detalle
@@ -335,7 +335,9 @@ class TestServicioTelecontrol:
     def test_solicitar_registra_la_orden(self, db, usuario) -> None:
         orden = telecontrol.solicitar(db, "VALVULA_F10A", "closed", True, "cerete", usuario)
         fila = db.execute(
-            text("SELECT valvula_id, estado_solicitado, usuario_id FROM comandos_scada WHERE id = :i"),
+            text(
+                "SELECT valve_id AS valvula_id, requested_status AS estado_solicitado, user_id AS usuario_id FROM scada_commands WHERE id = :i"
+            ),
             {"i": orden["comando_id"]},
         ).fetchone()
         assert tuple(fila) == ("VALVULA_F10A", "closed", usuario["id"]) and orden["creado_en"]
@@ -344,7 +346,7 @@ class TestServicioTelecontrol:
         # Se registra sin encolar: el worker real la simularía en paralelo
         cid = db.execute(
             text("""
-            INSERT INTO comandos_scada (valvula_id, estado_solicitado, estado, usuario_id, red_id, creado_en)
+            INSERT INTO scada_commands (valve_id, requested_status, status, user_id, network_id, created_at)
             VALUES ('VALVULA_F10A', 'closed', 'pendiente_simulacion', :u, 1, NOW()) RETURNING id
         """),
             {"u": usuario["id"]},
@@ -358,7 +360,7 @@ class TestServicioTelecontrol:
             telecontrol.aprobar(db, cid, usuario)
         assert exc.value.status == 400 and exc.value.extra["error_code"] == "SCADA_INVALID_STATE"
 
-        db.execute(text("UPDATE comandos_scada SET estado = 'simulacion_exitosa' WHERE id = :i"), {"i": cid})
+        db.execute(text("UPDATE scada_commands SET status = 'simulacion_exitosa' WHERE id = :i"), {"i": cid})
         db.commit()
         assert telecontrol.aprobar(db, cid, usuario) == {
             "comando_id": cid,
@@ -396,7 +398,7 @@ class TestServicioRedHidraulica:
 
     def test_nodos_con_confianza(self, db) -> None:
         fc = red_hidraulica.nodos(db, 1, None, 5000, 0)
-        activos = db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = 1 AND activo")).scalar()
+        activos = db.execute(text("SELECT COUNT(*) FROM nodes WHERE network_id = 1 AND is_active")).scalar()
         assert fc["count"] == activos
         props = fc["features"][0]["properties"]
         assert 0 <= props["nivel"] <= 3 and isinstance(props["confianza_calculada"], bool)
@@ -516,7 +518,7 @@ class TestServicioAutenticacion:
 
 class TestServiciosRestantes:
     def test_alertas_crear_atender_y_no_dos_veces(self, db, usuario) -> None:
-        nodo = db.execute(text("SELECT id FROM nodos WHERE red_id = 1 LIMIT 1")).scalar()
+        nodo = db.execute(text("SELECT id FROM nodes WHERE network_id = 1 LIMIT 1")).scalar()
         a = alertas.crear(
             db,
             AlertaCreate(nodo_id=nodo, tipo="presion_baja", severidad="warning", descripcion="Prueba de servicio F10a"),
@@ -536,7 +538,7 @@ class TestServiciosRestantes:
         r = alertas.listar(
             db, severidad=None, tipo=None, atendida=None, red_id=1, activa=None, origen=None, limit=5, offset=0
         )
-        total = db.execute(text("SELECT COUNT(*) FROM alertas WHERE red_id = 1")).scalar()
+        total = db.execute(text("SELECT COUNT(*) FROM alerts WHERE network_id = 1")).scalar()
         assert r["total"] == total and len(r["alertas"]) <= 5
 
     def test_auditoria_reglas_y_verificacion(self, db) -> None:

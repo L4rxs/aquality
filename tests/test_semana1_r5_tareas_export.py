@@ -20,11 +20,11 @@ def _auth(token):
 class TestExportInpPorCodigo:
     @pytest.fixture
     def cerete_con_tilde(self, db):
-        row = db.execute(text("SELECT id, nombre FROM redes WHERE codigo='cerete'")).fetchone()
-        db.execute(text("UPDATE redes SET nombre = 'Cereté' WHERE id = :i"), {"i": row[0]})
+        row = db.execute(text("SELECT id, name AS nombre FROM networks WHERE code='cerete'")).fetchone()
+        db.execute(text("UPDATE networks SET name = 'Cereté' WHERE id = :i"), {"i": row[0]})
         db.commit()
         yield row[0]
-        db.execute(text("UPDATE redes SET nombre = :n WHERE id = :i"), {"n": row[1], "i": row[0]})
+        db.execute(text("UPDATE networks SET name = :n WHERE id = :i"), {"n": row[1], "i": row[0]})
         db.commit()
 
     def test_export_cerete_con_tilde_resuelve_por_codigo(self, client, admin_token, cerete_con_tilde):
@@ -43,15 +43,15 @@ class TestCeleryRegistraFallos:
     def red_sin_inp(self, db):
         mid = db.execute(
             text("""
-            INSERT INTO redes (codigo, nombre, activo)
+            INSERT INTO networks (code, name, is_active)
             VALUES ('test_sin_inp_semana1', 'Test sin INP', FALSE)
-            ON CONFLICT (codigo) DO UPDATE SET activo = FALSE
+            ON CONFLICT (code) DO UPDATE SET is_active = FALSE
             RETURNING id
         """)
         ).scalar()
         db.commit()
         yield mid
-        db.execute(text("DELETE FROM redes WHERE id = :i"), {"i": mid})
+        db.execute(text("DELETE FROM networks WHERE id = :i"), {"i": mid})
         db.commit()
 
     def test_simulacion_fallida_queda_failure_no_success(self, red_sin_inp):

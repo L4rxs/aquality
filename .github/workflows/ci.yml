@@ -421,7 +421,7 @@ jobs:
       # Telemetría y la regresión visual. Nunca en producción.
       - name: Sembrar la telemetría de prueba
         run: |
-          red=$(python -c "import os, sqlalchemy as s; print(s.create_engine(os.environ['DATABASE_URL']).connect().execute(s.text(\"SELECT id FROM redes WHERE codigo = 'cerete'\")).scalar() or '')")
+          red=$(python -c "import os, sqlalchemy as s; print(s.create_engine(os.environ['DATABASE_URL']).connect().execute(s.text(\"SELECT id FROM networks WHERE code = 'cerete'\")).scalar() or '')")
           test -n "$red"
           python -m scripts.sembrar_telemetria_prueba --red "$red"
 

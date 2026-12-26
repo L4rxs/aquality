@@ -25,6 +25,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.core.column_lists import columns
 from api.core.errores import ErrorDeDominio
 from api.services import documentos, firma, perfil_profesional
 from api.services.auditoria import dictamen, motor
@@ -52,7 +53,7 @@ def emitir(
         )
     run = (
         db.execute(
-            text("SELECT * FROM auditoria_corridas WHERE id = :r AND project_id = :p FOR UPDATE"),
+            text(f"SELECT {columns('audit_runs')} FROM audit_runs WHERE id = :r AND project_id = :p FOR UPDATE"),
             {"r": run_id, "p": pid},
         )
         .mappings()
@@ -81,7 +82,9 @@ def emitir(
     if not ok or perfil is None:
         raise ErrorDeDominio(403, motivo or "Solo un ingeniero que puede firmar emite una excepción justificada")
 
-    completo = db.execute(text("SELECT datos_render FROM documentos_firmados WHERE id = :i"), {"i": doc["id"]})
+    completo = db.execute(
+        text("SELECT render_data AS datos_render FROM signed_documents WHERE id = :i"), {"i": doc["id"]}
+    )
     datos_render = completo.scalar_one()
     resultado = datos_render["resultado"]
     usuarios = sorted(
@@ -137,17 +140,17 @@ def emitir(
 
     db.execute(
         text("""
-            UPDATE auditoria_corridas SET veredicto = 'APROBADO_CON_OBSERVACIONES', veredicto_automatico = :va,
-                excepcion = CAST(:e AS jsonb), huella_sha256 = :h, pdf_ruta = :p, pdf_sha256 = :s
+            UPDATE audit_runs SET verdict = 'APROBADO_CON_OBSERVACIONES', automatic_verdict = :va,
+                exception = CAST(:e AS jsonb), fingerprint_sha256 = :h, pdf_path = :p, pdf_sha256 = :s
             WHERE id = :i
         """),
         {"va": run["veredicto"], "e": json.dumps(excepcion), "h": hu, "p": ref, "s": pdf_sha, "i": run_id},
     )
     db.execute(
         text("""
-            UPDATE documentos_firmados SET huella_contenido = :h, datos_render = CAST(:d AS jsonb),
-                pdf_base_ruta = :p, pdf_base_sha256 = :s
-            WHERE id = :i AND estado = 'pendiente_firma'
+            UPDATE signed_documents SET content_hash = :h, render_data = CAST(:d AS jsonb),
+                base_pdf_path = :p, base_pdf_sha256 = :s
+            WHERE id = :i AND status = 'pendiente_firma'
         """),
         {"h": hu, "d": json.dumps(datos_render), "p": ref, "s": pdf_sha, "i": doc["id"]},
     )

@@ -53,7 +53,9 @@ def get_default_inp_path(red_codigo: str) -> Path:
 
 def get_all_active_municipalities(db: Session) -> list[dict[str, Any]]:
     """Redes activas (id, código y nombre), en orden de id."""
-    filas = db.execute(text("SELECT id, codigo, nombre FROM redes WHERE activo = TRUE ORDER BY id")).mappings()
+    filas = db.execute(
+        text("SELECT id, code AS codigo, name AS nombre FROM networks WHERE is_active = TRUE ORDER BY id")
+    ).mappings()
     return [dict(f) for f in filas]
 
 
@@ -278,7 +280,7 @@ def save_results_to_db(
     db: Session, red_id: int, simulacion_id: int, timestamp: datetime, registros: list[dict[str, Any]]
 ) -> int:
     """
-    Guarda (UPSERT) los resultados de una hora en resultados_simulacion.
+    Guarda (UPSERT) los resultados de una hora en simulation_results.
 
     Ver `guardar_resultados`, que escribe varias horas en una sola carga.
     """
@@ -292,7 +294,7 @@ def guardar_resultados(
     horas: list[tuple[datetime, list[dict[str, Any]]]],
 ) -> int:
     """
-    Guarda (UPSERT) los resultados de varias horas en resultados_simulacion.
+    Guarda (UPSERT) los resultados de varias horas en simulation_results.
 
     COPY binario de todas las filas a una tabla temporal y un solo
     ``INSERT … SELECT … ON CONFLICT DO UPDATE`` desde ella: la simulación más
@@ -315,16 +317,16 @@ def guardar_resultados(
     copiar_filas(db, "_carga_resultados", _COLUMNAS_RESULTADOS, filas)
     db.execute(
         text("""
-        INSERT INTO resultados_simulacion
-            (red_id, nodo_id, simulacion_id, timestamp, presion, demanda, calidad, edad_agua)
+        INSERT INTO simulation_results
+            (network_id, node_id, simulation_id, timestamp, pressure, demand, quality, water_age)
         SELECT :mun, nodo_id, :sim, timestamp, presion, demanda, calidad, edad_agua
           FROM _carga_resultados
-        ON CONFLICT (red_id, nodo_id, timestamp) DO UPDATE SET
-            simulacion_id = EXCLUDED.simulacion_id,
-            presion = EXCLUDED.presion,
-            demanda = EXCLUDED.demanda,
-            calidad = EXCLUDED.calidad,
-            edad_agua = EXCLUDED.edad_agua
+        ON CONFLICT (network_id, node_id, timestamp) DO UPDATE SET
+            simulation_id = EXCLUDED.simulation_id,
+            pressure = EXCLUDED.pressure,
+            demand = EXCLUDED.demand,
+            quality = EXCLUDED.quality,
+            water_age = EXCLUDED.water_age
     """),
         {"mun": red_id, "sim": simulacion_id},
     )
@@ -335,8 +337,8 @@ def horas_guardadas(db: Session, red_id: int, desde: datetime, hasta: datetime) 
     """Horas de ``[desde, hasta)`` que ya tienen resultados guardados para la red (lee solo esas particiones)."""
     filas = db.execute(
         text("""
-        SELECT DISTINCT timestamp FROM resultados_simulacion
-         WHERE red_id = :mun AND timestamp >= :desde AND timestamp < :hasta
+        SELECT DISTINCT timestamp FROM simulation_results
+         WHERE network_id = :mun AND timestamp >= :desde AND timestamp < :hasta
     """),
         {"mun": red_id, "desde": desde, "hasta": hasta},
     ).scalars()
@@ -347,8 +349,8 @@ def huella_ultima_simulacion(db: Session, red_id: int) -> str | None:
     """Huella SHA-256 del modelo con que se hizo la última simulación completada de la red (None si no consta)."""
     huella = db.execute(
         text("""
-        SELECT parametros->>'modelo_sha256' FROM simulaciones
-         WHERE red_id = :mun AND estado = 'completada'
+        SELECT parameters->>'modelo_sha256' FROM simulations
+         WHERE network_id = :mun AND status = 'completada'
          ORDER BY id DESC LIMIT 1
     """),
         {"mun": red_id},
@@ -409,9 +411,9 @@ def create_simulation_record(
     """
     simulacion_id = db.execute(
         text("""
-        INSERT INTO simulaciones
-            (red_id, timestamp, duracion_horas, archivo_inp, nodos_simulados,
-             estado, error_mensaje, parametros)
+        INSERT INTO simulations
+            (network_id, timestamp, duration_hours, inp_file, simulated_nodes,
+             status, error_message, parameters)
         VALUES (:mun, :ts, :dur, :inp, :nodos, :estado, :error, CAST(:parametros AS JSONB))
         RETURNING id
     """),
@@ -432,7 +434,7 @@ def create_simulation_record(
 
 
 # Alertas de presión de la simulación (F5) ----------------------------------
-# Los umbrales salen de auditoria_reglas por ServicioNormativo; aquí no hay ningún
+# Los umbrales salen de audit_rules por ServicioNormativo; aquí no hay ningún
 # valor de presión fijo. Una alerta por red, tipo y periodo simulado (no una
 # por nodo y hora): en v9, 1213 de 1592 nodos quedan bajo 15 mca en la
 # simulación base, y una alerta por nodo inundaba la interfaz.
@@ -518,7 +520,7 @@ def check_alertas(
     Alertas de presión de la ventana simulada (24 h desde ``timestamp``).
 
     - Umbrales: presión mínima del Art. 61 según la población de la red y
-      máxima estática del Art. 62, de `auditoria_reglas` (ServicioNormativo). Sin
+      máxima estática del Art. 62, de `audit_rules` (ServicioNormativo). Sin
       regla aplicable (p. ej. red sin población) ese tipo no se evalúa.
     - Solo uniones: embalses y tanques no tienen presión de servicio.
     - Una alerta por red, tipo y periodo, con el conteo de nodos, los peores
@@ -535,9 +537,9 @@ def check_alertas(
 
     db.execute(
         text("""
-        UPDATE alertas SET activa = FALSE
-        WHERE red_id = :mun AND activa = TRUE AND origen = 'simulacion'
-          AND tipo IN ('presion_baja', 'presion_alta')
+        UPDATE alerts SET is_active = FALSE
+        WHERE network_id = :mun AND is_active = TRUE AND origin = 'simulacion'
+          AND type IN ('presion_baja', 'presion_alta')
     """),
         {"mun": red_id},
     )
@@ -546,12 +548,12 @@ def check_alertas(
     # 0 o el nivel del agua, y la norma no aplica.
     consulta = db.execute(
         text("""
-        SELECT r.nodo_id, MIN(r.presion), MAX(r.presion)
-          FROM resultados_simulacion r
-          JOIN nodos n ON n.red_id = r.red_id AND n.id = r.nodo_id
-         WHERE r.red_id = :mun AND r.timestamp >= :ini AND r.timestamp < :fin
-           AND r.presion IS NOT NULL AND n.tipo = 'junction'
-         GROUP BY r.nodo_id
+        SELECT r.node_id AS nodo_id, MIN(r.pressure), MAX(r.pressure)
+          FROM simulation_results r
+          JOIN nodes n ON n.network_id = r.network_id AND n.id = r.node_id
+         WHERE r.network_id = :mun AND r.timestamp >= :ini AND r.timestamp < :fin
+           AND r.pressure IS NOT NULL AND n.type = 'junction'
+         GROUP BY r.node_id
     """),
         {"mun": red_id, "ini": timestamp, "fin": fin_dia},
     )
@@ -576,9 +578,9 @@ def check_alertas(
     for a in lotes:
         db.execute(
             text("""
-            INSERT INTO alertas
-                (red_id, nodo_id, tipo, severidad, umbral_utilizado, valor_actual,
-                 descripcion, accion_sugerida, origen, detalle)
+            INSERT INTO alerts
+                (network_id, node_id, type, severity, threshold_used, current_value,
+                 description, suggested_action, origin, detail)
             VALUES (:mun, NULL, :tipo, :sev, :umbral, :valor, :desc, :accion, 'simulacion', CAST(:detalle AS JSONB))
         """),
             {

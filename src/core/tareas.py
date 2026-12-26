@@ -2,21 +2,21 @@
 """
 Tareas Celery rastreadas (F3).
 
-Una tarea que pide un usuario se registra en `tareas_async` ANTES de enviarse
+Una tarea que pide un usuario se registra en `async_tasks` ANTES de enviarse
 (`encolar`), con un task_id generado aquí. Así el worker nunca la encuentra
 sin registro y la limpieza periódica puede ver las que quedaron colgadas.
 
 `TareaRastreada` es la clase base de TODAS las tareas (``task_cls`` de la app):
 
 - al empezar suma un intento en Redis (por task_id y número de reintento) y
-  en `tareas_async`, y pasa el registro a IN_PROGRESS;
+  en `async_tasks`, y pasa el registro a IN_PROGRESS;
 - si el registro ya está COMPLETED (reentrega de una tarea que sí terminó)
   devuelve el resultado guardado sin repetir el trabajo;
 - si Celery la reentregó más de ``CELERY_MAX_REENTREGAS`` veces (el worker
   murió en cada intento) la marca como error de forma explícita y no la corre;
 - al terminar marca COMPLETED o FAILED (antes de que Celery guarde el
   resultado) y, si falla, pasa a `error` el registro de dominio ligado al
-  mismo task_id (`auditoria_corridas`, `calibraciones`).
+  mismo task_id (`audit_runs`, `calibraciones`).
 
 F13: cada tarea viaja con el contexto de organización de quien la encola (cabeceras
 ``aq_*``) y corre en él; las del *beat* corren en modo sistema (`contexto_de_tarea`).
@@ -44,7 +44,7 @@ from api.core import rls
 
 logger = logging.getLogger(__name__)
 
-# Estados de tareas_async (vocabulario existente: el frontend los lee tal cual)
+# Estados de async_tasks (vocabulario existente: el frontend los lee tal cual)
 PENDIENTE = "PENDIENTE"
 EN_CURSO = "IN_PROGRESS"
 COMPLETADA = "COMPLETED"
@@ -104,8 +104,8 @@ def registrar(db, task_id: str, nombre: str, tipo: str, referencia_id: int, red_
 
     db.execute(
         text("""
-        INSERT INTO tareas_async (id, tipo_tarea, referencia_id, red_id, estado,
-                                  nombre_tarea, limite_s)
+        INSERT INTO async_tasks (id, task_type, reference_id, network_id, status,
+                                  task_name, time_limit_s)
         VALUES (:id, :tipo, :ref, :mun, 'PENDIENTE', :nombre, :lim)
         ON CONFLICT (id) DO NOTHING
     """),
@@ -133,11 +133,11 @@ def encolar(
     antes_de_enviar=None,
 ) -> str:
     """
-    Registra la tarea en tareas_async, confirma y la envía a Celery.
+    Registra la tarea en async_tasks, confirma y la envía a Celery.
 
     La cola la decide `task_routes` (única fuente de verdad). ``antes_de_enviar``
     recibe el task_id para guardar en la misma transacción el vínculo con un
-    registro de dominio (p. ej. ``auditoria_corridas.task_id``). Si el broker falla, el
+    registro de dominio (p. ej. ``audit_runs.task_id``). Si el broker falla, el
     registro queda FAILED y la excepción se propaga.
     """
     from core.celery_app import celery_app
@@ -164,15 +164,15 @@ def _iniciar(task_id: str, nombre: str) -> dict | None:
         fila = (
             conn.execute(
                 text("""
-            UPDATE tareas_async
-               SET estado = CASE WHEN estado = 'COMPLETED' THEN estado ELSE 'IN_PROGRESS' END,
-                   intentos = intentos + 1,
-                   iniciado_en = CASE WHEN estado = 'COMPLETED' THEN iniciado_en ELSE NOW() END,
-                   nombre_tarea = COALESCE(nombre_tarea, :nombre),
-                   error = CASE WHEN estado = 'COMPLETED' THEN error ELSE NULL END,
-                   actualizado_en = NOW()
+            UPDATE async_tasks
+               SET status = CASE WHEN status = 'COMPLETED' THEN status ELSE 'IN_PROGRESS' END,
+                   attempts = attempts + 1,
+                   started_at = CASE WHEN status = 'COMPLETED' THEN started_at ELSE NOW() END,
+                   task_name = COALESCE(task_name, :nombre),
+                   error = CASE WHEN status = 'COMPLETED' THEN error ELSE NULL END,
+                   updated_at = NOW()
              WHERE id = :id
-         RETURNING estado, resultado, intentos
+         RETURNING status AS estado, result AS resultado, attempts AS intentos
         """),
                 {"id": task_id, "nombre": nombre},
             )
@@ -186,9 +186,9 @@ def marcar_completada(task_id: str, resultado: Any) -> None:
     with _engine().begin() as conn:
         conn.execute(
             text("""
-            UPDATE tareas_async
-               SET estado = 'COMPLETED', resultado = CAST(:res AS JSONB), error = NULL,
-                   actualizado_en = NOW()
+            UPDATE async_tasks
+               SET status = 'COMPLETED', result = CAST(:res AS JSONB), error = NULL,
+                   updated_at = NOW()
              WHERE id = :id
         """),
             {"id": task_id, "res": _json(resultado)},
@@ -196,13 +196,13 @@ def marcar_completada(task_id: str, resultado: Any) -> None:
 
 
 def marcar_error(task_id: str, mensaje: str) -> None:
-    """FAILED en tareas_async y `error` en el registro de dominio con ese task_id."""
+    """FAILED en async_tasks y `error` en el registro de dominio con ese task_id."""
     msg = (mensaje or "Error sin detalle")[:2000]
     with _engine().begin() as conn:
         conn.execute(
             text("""
-            UPDATE tareas_async SET estado = 'FAILED', error = :e, actualizado_en = NOW()
-             WHERE id = :id AND estado <> 'COMPLETED'
+            UPDATE async_tasks SET status = 'FAILED', error = :e, updated_at = NOW()
+             WHERE id = :id AND status <> 'COMPLETED'
         """),
             {"id": task_id, "e": msg},
         )
@@ -214,8 +214,8 @@ def marcar_dominio_error(conn, task_id: str, mensaje: str) -> None:
     proyectos = (
         conn.execute(
             text("""
-        UPDATE auditoria_corridas SET estado = 'error', error = :e, completado_en = NOW()
-         WHERE task_id = :t AND estado IN ('pendiente', 'ejecutando')
+        UPDATE audit_runs SET status = 'error', error = :e, completed_at = NOW()
+         WHERE task_id = :t AND status IN ('pendiente', 'ejecutando')
      RETURNING project_id
     """),
             {"t": task_id, "e": mensaje},
@@ -226,15 +226,15 @@ def marcar_dominio_error(conn, task_id: str, mensaje: str) -> None:
     if proyectos:
         conn.execute(
             text("""
-            UPDATE auditoria_proyectos SET estado = 'error'
-             WHERE id = ANY(:ids) AND estado = 'auditando'
+            UPDATE audit_projects SET status = 'error'
+             WHERE id = ANY(:ids) AND status = 'auditando'
         """),
             {"ids": list(proyectos)},
         )
     conn.execute(
         text("""
-        UPDATE calibraciones SET estado = 'error', completado_en = NOW()
-         WHERE task_id = :t AND estado = 'ejecutando'
+        UPDATE calibrations SET status = 'error', completed_at = NOW()
+         WHERE task_id = :t AND status = 'ejecutando'
     """),
         {"t": task_id},
     )
@@ -242,8 +242,8 @@ def marcar_dominio_error(conn, task_id: str, mensaje: str) -> None:
     # "Sin simulación para esa hora" con el motivo (nunca un valor estimado).
     conn.execute(
         text("""
-        UPDATE planes_visita SET simulacion_estado = 'error', simulacion_error = :e
-         WHERE simulacion_task_id = :t AND simulacion_estado IN ('pendiente', 'ejecutando')
+        UPDATE visit_plans SET simulation_status = 'error', simulation_error = :e
+         WHERE simulation_task_id = :t AND simulation_status IN ('pendiente', 'ejecutando')
     """),
         {"t": task_id, "e": mensaje},
     )
@@ -309,7 +309,7 @@ class TareaRastreada(Task):
         task_id = getattr(self.request, "id", None)
         if not task_id:  # llamada directa como función (tests): sin seguimiento
             return super().__call__(*args, **kwargs)
-        # F13: toda la tarea (también su seguimiento en tareas_async) en su organización
+        # F13: toda la tarea (también su seguimiento en async_tasks) en su organización
         with rls.contexto(contexto_de_tarea(self)):
             return self._ejecutar_rastreada(task_id, *args, **kwargs)
 

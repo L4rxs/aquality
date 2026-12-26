@@ -8,12 +8,13 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from api.core.column_lists import columns
 from api.core.errores import ErrorDeDominio
 
 
 def id_por_codigo(db: Session, codigo: str) -> int:
     """Id de la red con ese código; ``ValueError`` si no existe."""
-    mid = db.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": codigo}).scalar()
+    mid = db.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": codigo}).scalar()
     if mid is None:
         raise ValueError(f"Red '{codigo}' no encontrado en la base de datos.")
     return int(mid)
@@ -29,24 +30,25 @@ def listar_activos(db: Session) -> list[dict[str, Any]]:
     teselas de la red (paso 0A de F27).
     """
     query = text("""
-        SELECT m.id, m.codigo, m.nombre, m.departamento, m.poblacion, m.activo, m.es_demostracion,
-            m.teselas_version,
-            (SELECT COUNT(*) FROM nodos n
-             WHERE n.red_id = m.id AND n.activo = true) AS total_nodos,
-            (SELECT COUNT(*) FROM tuberias t
-             WHERE t.red_id = m.id AND t.activo = true) AS total_tuberias,
+        SELECT m.id, m.code AS codigo, m.name AS nombre, m.department AS departamento, m.population AS poblacion,
+               m.is_active AS activo, m.is_demo AS es_demostracion,
+            m.tiles_version AS teselas_version,
+            (SELECT COUNT(*) FROM nodes n
+             WHERE n.network_id = m.id AND n.is_active = true) AS total_nodos,
+            (SELECT COUNT(*) FROM pipes t
+             WHERE t.network_id = m.id AND t.is_active = true) AS total_tuberias,
             e.xmin, e.ymin, e.xmax, e.ymax
-        FROM redes m
+        FROM networks m
         LEFT JOIN LATERAL (
             SELECT ST_XMin(ST_Extent(n.geom)) AS xmin,
                    ST_YMin(ST_Extent(n.geom)) AS ymin,
                    ST_XMax(ST_Extent(n.geom)) AS xmax,
                    ST_YMax(ST_Extent(n.geom)) AS ymax
-            FROM nodos n
-            WHERE n.red_id = m.id AND n.activo = true
+            FROM nodes n
+            WHERE n.network_id = m.id AND n.is_active = true
         ) e ON true
-        WHERE m.activo = true
-        ORDER BY m.nombre;
+        WHERE m.is_active = true
+        ORDER BY m.name;
     """)
     rows = db.execute(query).mappings().all()
     out = []
@@ -67,7 +69,7 @@ def listar_activos(db: Session) -> list[dict[str, Any]]:
 
 def obtener_por_id(db: Session, red_id: int) -> dict[str, Any] | None:
     """Recupera una red específico por su ID."""
-    query = text("SELECT * FROM redes WHERE id = :id;")
+    query = text(f"SELECT {columns('networks')} FROM networks WHERE id = :id;")
     result = db.execute(query, {"id": red_id}).mappings().first()
     return dict(result) if result else None
 
@@ -81,13 +83,13 @@ def crear(db: Session, data: dict[str, Any]) -> dict[str, Any]:
     from api.services.redes_alta import nombre_libre
 
     nombre_libre(db, str(data.get("nombre") or ""))
-    ocupado = db.execute(text("SELECT 1 FROM aq_codigos_red_ocupados(:c) c WHERE c = :c"), {"c": data.get("codigo")})
+    ocupado = db.execute(text("SELECT 1 FROM aq_taken_network_codes(:c) c WHERE c = :c"), {"c": data.get("codigo")})
     if ocupado.first() is not None:
         raise ErrorDeDominio(409, f"El código de red «{data.get('codigo')}» ya está en uso")
-    query = text("""
-        INSERT INTO redes (codigo, nombre, departamento, poblacion, activo)
+    query = text(f"""
+        INSERT INTO networks (code, name, department, population, is_active)
         VALUES (:codigo, :nombre, :departamento, :poblacion, :activo)
-        RETURNING *;
+        RETURNING {columns("networks")};
     """)
     params = {
         "codigo": data.get("codigo"),
@@ -113,11 +115,11 @@ def sectores_geojson(db: Session, red_id: int) -> dict[str, Any]:
     """
     filas = db.execute(
         text("""
-        SELECT codigo, nombre, nodos,
+        SELECT code AS codigo, name AS nombre, nodes AS nodos,
                ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, 0.00001), 6) AS geometria
-          FROM sectores_hidraulicos
-         WHERE red_id = :r AND activo = true AND geom IS NOT NULL
-         ORDER BY nombre
+          FROM hydraulic_sectors
+         WHERE network_id = :r AND is_active = true AND geom IS NOT NULL
+         ORDER BY name
     """),
         {"r": red_id},
     ).mappings()

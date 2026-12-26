@@ -28,7 +28,7 @@ def calcular_balance_hidrico():
         2. Para cada red, obtener el último timestamp simulado.
         3. JOIN compuesto con nodos para separar entrada (reservoir/tank)
            vs consumido (junction).
-        4. Calcular IANC% y persistir en balance_hidrico.
+        4. Calcular IANC% y persistir en water_balance.
 
     Returns:
         dict con estado y detalle por red.
@@ -39,9 +39,9 @@ def calcular_balance_hidrico():
         # Obtener TODOS las redes con simulaciones (sin depender de config)
         redes = db.execute(
             text("""
-            SELECT DISTINCT m.id, m.codigo, m.nombre
-            FROM redes m
-            JOIN resultados_simulacion rs ON rs.red_id = m.id
+            SELECT DISTINCT m.id, m.code AS codigo, m.name AS nombre
+            FROM networks m
+            JOIN simulation_results rs ON rs.network_id = m.id
         """)
         ).fetchall()
 
@@ -56,7 +56,7 @@ def calcular_balance_hidrico():
 
             # Obtener último timestamp de simulación
             last_ts_row = db.execute(
-                text("SELECT MAX(timestamp) FROM resultados_simulacion WHERE red_id = :m"), {"m": mun_id}
+                text("SELECT MAX(timestamp) FROM simulation_results WHERE network_id = :m"), {"m": mun_id}
             ).fetchone()
 
             if not last_ts_row or not last_ts_row[0]:
@@ -69,13 +69,13 @@ def calcular_balance_hidrico():
             bal = db.execute(
                 text("""
                 SELECT
-                    SUM(CASE WHEN n.tipo IN ('reservoir', 'tank')
-                        THEN ABS(rs.demanda) ELSE 0 END) AS entrada,
-                    SUM(CASE WHEN n.tipo = 'junction'
-                        THEN rs.demanda ELSE 0 END) AS consumido
-                FROM resultados_simulacion rs
-                JOIN nodos n ON rs.nodo_id = n.id AND rs.red_id = n.red_id
-                WHERE rs.red_id = :m AND rs.timestamp = :t
+                    SUM(CASE WHEN n.type IN ('reservoir', 'tank')
+                        THEN ABS(rs.demand) ELSE 0 END) AS entrada,
+                    SUM(CASE WHEN n.type = 'junction'
+                        THEN rs.demand ELSE 0 END) AS consumido
+                FROM simulation_results rs
+                JOIN nodes n ON rs.node_id = n.id AND rs.network_id = n.network_id
+                WHERE rs.network_id = :m AND rs.timestamp = :t
             """),
                 {"m": mun_id, "t": last_ts},
             ).fetchone()
@@ -97,10 +97,10 @@ def calcular_balance_hidrico():
             cmn_row = db.execute(
                 text("""
                 SELECT MIN(suma) FROM (
-                    SELECT SUM(rs.demanda) AS suma
-                    FROM resultados_simulacion rs
-                    JOIN nodos n ON rs.nodo_id = n.id AND rs.red_id = n.red_id
-                    WHERE rs.red_id = :m AND n.tipo = 'junction'
+                    SELECT SUM(rs.demand) AS suma
+                    FROM simulation_results rs
+                    JOIN nodes n ON rs.node_id = n.id AND rs.network_id = n.network_id
+                    WHERE rs.network_id = :m AND n.type = 'junction'
                       AND rs.timestamp > :t - INTERVAL '24 hours'
                       AND rs.timestamp <= :t
                     GROUP BY rs.timestamp
@@ -112,12 +112,12 @@ def calcular_balance_hidrico():
 
             db.execute(
                 text("""
-                INSERT INTO balance_hidrico
-                    (red_id, timestamp, caudal_entrada_ls,
-                     caudal_facturado_ls, caudal_perdido_ls,
-                     ianc_pct, alerta_regulatoria,
-                     perdidas_reales_pct, perdidas_aparentes_pct,
-                     consumo_autorizado_pct, cmn_l_con_dia)
+                INSERT INTO water_balance
+                    (network_id, timestamp, inflow_ls,
+                     billed_flow_ls, lost_flow_ls,
+                     nrw_pct, regulatory_alert,
+                     real_losses_pct, apparent_losses_pct,
+                     authorized_consumption_pct, min_night_flow_l_conn_day)
                 VALUES (:m, :t, :e, :c, :p, :i, :a,
                         0.0, 0.0, :aut, :cmn)
             """),

@@ -11,7 +11,7 @@ decide:
   vistas de todas las redes (``mvt_nodos``, ``mvt_tuberias``) ya no están en la
   configuración de Martin y aquí se rechazan;
 - una tesela (``/<función>/{z}/{x}/{y}``) necesita ``red=<id>`` de una red visible
-  para el usuario (las de su organización, o su lista de ``usuarios_redes``) u
+  para el usuario (las de su organización, o su lista de ``user_networks``) u
   ``org=<id>`` de su propia organización (vista de todas sus redes), esta última
   solo si el usuario no tiene la lista limitada;
 - el TileJSON de esas funciones, ``/catalog`` y ``/health`` no traen datos de
@@ -61,14 +61,14 @@ def autorizar(db: Session, usuario: dict[str, Any], uri: str) -> None:
     red = _entero(consulta.get("red"))
     org = _entero(consulta.get("org"))
     # La sesión ya está en el contexto de la organización del usuario (RLS)
-    visibles = set(db.execute(text("SELECT unnest(aq_redes_visibles())")).scalars())
+    visibles = set(db.execute(text("SELECT unnest(aq_visible_networks())")).scalars())
     if red is not None:
         if red in visibles:
             return
         raise ErrorDeDominio(403, "La red pedida no es de su organización")
     if org is not None and org == rls.organizacion_actual():
         limitado = db.execute(
-            text("SELECT EXISTS (SELECT 1 FROM usuarios_redes WHERE usuario_id = :u)"), {"u": usuario["id"]}
+            text("SELECT EXISTS (SELECT 1 FROM user_networks WHERE user_id = :u)"), {"u": usuario["id"]}
         ).scalar()
         if not limitado:
             return

@@ -38,12 +38,12 @@ def cerete_simulado():
 @pytest.fixture
 def cerete(db, cerete_simulado):
     mid = cerete_simulado
-    db.execute(text("DELETE FROM mediciones_campo WHERE red_id = :m"), {"m": mid})
+    db.execute(text("DELETE FROM field_measurements WHERE network_id = :m"), {"m": mid})
     db.commit()
     recalcular_niveles(db, mid)
     yield mid
     db.rollback()
-    db.execute(text("DELETE FROM mediciones_campo WHERE red_id = :m"), {"m": mid})
+    db.execute(text("DELETE FROM field_measurements WHERE network_id = :m"), {"m": mid})
     db.commit()
     recalcular_niveles(db, mid)
 
@@ -52,8 +52,8 @@ def _hora_simulada(db, mid, nodo=NODO, horas_atras=3):
     """Una hora con simulación guardada y su presión (para medir 'dentro' de ella)."""
     t = db.execute(
         text("""
-        SELECT timestamp, presion FROM resultados_simulacion
-        WHERE red_id = :m AND nodo_id = :n
+        SELECT timestamp, pressure AS presion FROM simulation_results
+        WHERE network_id = :m AND node_id = :n
         ORDER BY timestamp DESC OFFSET :o LIMIT 1
     """),
         {"m": mid, "n": nodo, "o": horas_atras},
@@ -63,7 +63,9 @@ def _hora_simulada(db, mid, nodo=NODO, horas_atras=3):
 
 def _nivel(db, mid, nodo=NODO):
     return db.execute(
-        text("SELECT nivel, nivel_confianza FROM confianza_nodo WHERE red_id=:m AND nodo_id=:n"),
+        text(
+            "SELECT level AS nivel, confidence_level AS nivel_confianza FROM node_confidence WHERE network_id=:m AND node_id=:n"
+        ),
         {"m": mid, "n": nodo},
     ).fetchone()
 
@@ -76,24 +78,24 @@ class TestNiveles:
         assert tuple(_nivel(db, cerete)) == (1, "simulado")
 
     def test_n0_sin_simulacion_reciente(self, db):
-        mid = db.execute(text("SELECT id FROM redes WHERE codigo='san_carlos'")).scalar()
-        db.execute(text("DELETE FROM resultados_simulacion WHERE red_id=:m"), {"m": mid})
+        mid = db.execute(text("SELECT id FROM networks WHERE code='san_carlos'")).scalar()
+        db.execute(text("DELETE FROM simulation_results WHERE network_id=:m"), {"m": mid})
         db.commit()
         conteo = recalcular_niveles(db, mid)
-        total = db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id=:m AND activo"), {"m": mid}).scalar()
+        total = db.execute(text("SELECT COUNT(*) FROM nodes WHERE network_id=:m AND is_active"), {"m": mid}).scalar()
         assert conteo["topologia"] == total and conteo["simulado"] == 0
 
     def test_n2_solo_con_calibracion_aprobada(self, db, cerete):
         cal_id = db.execute(
             text("""
-            INSERT INTO calibraciones (red_id, periodo_mes, periodo_ano, estado)
+            INSERT INTO calibrations (network_id, period_month, period_year, status)
             VALUES (:m, 1, 2026, 'calibrado_solo_facturacion') RETURNING id
         """),
             {"m": cerete},
         ).scalar()
         db.execute(
             text("""
-            INSERT INTO nodos_ajustados (calibracion_id, nodo_id, demanda_antes, demanda_despues, factor_aplicado)
+            INSERT INTO adjusted_nodes (calibration_id, node_id, demand_before, demand_after, applied_factor)
             VALUES (:c, :n, 1, 1.2, 1.2)
         """),
             {"c": cal_id, "n": NODO},
@@ -102,14 +104,14 @@ class TestNiveles:
         try:
             recalcular_niveles(db, cerete)
             assert _nivel(db, cerete)[0] == 1, "Un candidato sin aprobar no sube a N2"
-            db.execute(text("UPDATE calibraciones SET estado='aprobado', aprobado_en=NOW() WHERE id=:c"), {"c": cal_id})
+            db.execute(text("UPDATE calibrations SET status='aprobado', approved_at=NOW() WHERE id=:c"), {"c": cal_id})
             db.commit()
             recalcular_niveles(db, cerete)
             # F11: una aprobación que no produjo la versión activa del modelo no da N2
             assert _nivel(db, cerete)[0] == 1
             db.execute(
                 text("""
-                UPDATE calibraciones SET modelo_version_id = (SELECT modelo_version_id FROM redes WHERE id = :m)
+                UPDATE calibrations SET model_version_id = (SELECT model_version_id FROM networks WHERE id = :m)
                  WHERE id = :c
             """),
                 {"c": cal_id, "m": cerete},
@@ -118,7 +120,7 @@ class TestNiveles:
             recalcular_niveles(db, cerete)
             assert tuple(_nivel(db, cerete)) == (2, "calibrado_facturacion")
         finally:
-            db.execute(text("DELETE FROM calibraciones WHERE id=:c"), {"c": cal_id})
+            db.execute(text("DELETE FROM calibrations WHERE id=:c"), {"c": cal_id})
             db.commit()
 
     def test_n3_tras_medicion_comparada_y_prevalece(self, db, cerete):
@@ -136,7 +138,9 @@ class TestNiveles:
         assert r["confianza_antes"]["nivel"] == 1
         assert r["confianza_despues"] == {"nivel": 3, "nivel_confianza": "validado_campo"}
         fila = db.execute(
-            text("SELECT delta_mca, ultima_validacion FROM confianza_nodo WHERE red_id=:m AND nodo_id=:n"),
+            text(
+                "SELECT delta_mwc AS delta_mca, last_validation AS ultima_validacion FROM node_confidence WHERE network_id=:m AND node_id=:n"
+            ),
             {"m": cerete, "n": NODO},
         ).fetchone()
         assert float(fila[0]) == pytest.approx(1.5, abs=1e-3) and fila[1] is not None
@@ -156,7 +160,7 @@ class TestBandaMonteCarlo:
     def test_recalcular_guarda_banda_en_tabla(self, db, cerete):
         # F24d: sin la huella guardada, el Monte Carlo se repite (si no, la banda sigue vigente)
         db.execute(
-            text("UPDATE confianza_nodo SET supuestos_banda = supuestos_banda - 'huella' WHERE red_id = :m"),
+            text("UPDATE node_confidence SET band_assumptions = band_assumptions - 'huella' WHERE network_id = :m"),
             {"m": cerete},
         )
         db.commit()
@@ -164,8 +168,8 @@ class TestBandaMonteCarlo:
         assert out["nodos_con_banda"] > 0
         fila = db.execute(
             text("""
-            SELECT presion_min_estimada, presion_max_estimada, hora_referencia, supuestos_banda
-            FROM confianza_nodo WHERE red_id=:m AND nodo_id=:n
+            SELECT estimated_min_pressure AS presion_min_estimada, estimated_max_pressure AS presion_max_estimada, reference_hour AS hora_referencia, band_assumptions AS supuestos_banda
+            FROM node_confidence WHERE network_id=:m AND node_id=:n
         """),
             {"m": cerete, "n": NODO},
         ).fetchone()
@@ -254,7 +258,7 @@ class TestManometroPuntual:
 
     def test_asignacion_por_gps_al_nudo_mas_cercano(self, client, admin_token, db, cerete):
         lat, lon = db.execute(
-            text("SELECT ST_Y(geom), ST_X(geom) FROM nodos WHERE red_id=:m AND id=:n"), {"m": cerete, "n": NODO}
+            text("SELECT ST_Y(geom), ST_X(geom) FROM nodes WHERE network_id=:m AND id=:n"), {"m": cerete, "n": NODO}
         ).fetchone()
         ts, _ = _hora_simulada(db, cerete)
         res = self._post(
@@ -328,12 +332,12 @@ class TestManometroPuntual:
         from api.core.security import hash_password
         from tests.auth_util import token_para
 
-        rol = db.execute(text("SELECT id FROM roles WHERE nombre='gerencia'")).scalar()
+        rol = db.execute(text("SELECT id FROM roles WHERE name='gerencia'")).scalar()
         db.execute(
             text("""
-            INSERT INTO usuarios (rol_id, username, email, hashed_password, activo)
+            INSERT INTO users (role_id, username, email, hashed_password, is_active)
             VALUES (:r, 'gerente_campo', 'gc@test.local', :h, TRUE)
-            ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id
+            ON CONFLICT (username) DO UPDATE SET role_id = EXCLUDED.role_id
         """),
             {"r": rol, "h": hash_password("x-123456")},
         )

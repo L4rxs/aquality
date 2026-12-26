@@ -37,6 +37,7 @@ from api.core import rls
 from api.core.database import SessionLocal
 from api.core.security import hash_password
 from tests.auth_util import token_para
+from tests.schema_names import english_row
 
 RAIZ = Path(__file__).resolve().parent.parent
 MARCA = "ZQXB"
@@ -71,19 +72,21 @@ def _tablas_con(db, columna: str) -> list[str]:
 def _borrar_organizacion(org: int) -> None:
     """Borra todo lo de la organización (varias pasadas: el orden de las FK no se conoce)."""
     with SessionLocal() as db:
-        redes = list(db.execute(text("SELECT id FROM redes WHERE organizacion_id = :o"), {"o": org}).scalars())
-        usuarios = list(db.execute(text("SELECT id FROM usuarios WHERE organizacion_id = :o"), {"o": org}).scalars())
-        sentencias = [f"DELETE FROM {t} WHERE red_id = ANY(:r)" for t in _tablas_con(db, "red_id") if t != "redes"]
-        sentencias += [
-            f"DELETE FROM {t} WHERE organizacion_id = :o"
-            for t in _tablas_con(db, "organizacion_id")
-            if t not in ("redes", "usuarios")
+        redes = list(db.execute(text("SELECT id FROM networks WHERE organization_id = :o"), {"o": org}).scalars())
+        usuarios = list(db.execute(text("SELECT id FROM users WHERE organization_id = :o"), {"o": org}).scalars())
+        sentencias = [
+            f"DELETE FROM {t} WHERE network_id = ANY(:r)" for t in _tablas_con(db, "network_id") if t != "networks"
         ]
         sentencias += [
-            "DELETE FROM usuarios_redes WHERE usuario_id = ANY(:u)",
-            "DELETE FROM redes WHERE organizacion_id = :o",
-            "DELETE FROM usuarios WHERE organizacion_id = :o",
-            "DELETE FROM organizaciones WHERE id = :o",
+            f"DELETE FROM {t} WHERE organization_id = :o"
+            for t in _tablas_con(db, "organization_id")
+            if t not in ("networks", "users")
+        ]
+        sentencias += [
+            "DELETE FROM user_networks WHERE user_id = ANY(:u)",
+            "DELETE FROM networks WHERE organization_id = :o",
+            "DELETE FROM users WHERE organization_id = :o",
+            "DELETE FROM organizations WHERE id = :o",
         ]
         pendientes = sentencias
         for _ in range(8):
@@ -99,23 +102,23 @@ def _borrar_organizacion(org: int) -> None:
                 break
         db.commit()
         assert not pendientes, f"No se pudo limpiar la organización de prueba: {pendientes}"
-        assert db.execute(text("SELECT count(*) FROM organizaciones")).scalar() == 1
+        assert db.execute(text("SELECT count(*) FROM organizations")).scalar() == 1
 
 
 def _huella_b(db, org: int, redes: list[int]) -> dict[str, str | None]:
     """Foto de todas las filas de B (para ver que nada de lo que hizo A las cambió)."""
     foto: dict[str, str | None] = {}
-    for t in _tablas_con(db, "organizacion_id"):
-        if t == "bitacora_accesos":
+    for t in _tablas_con(db, "organization_id"):
+        if t == "access_logs":
             continue
         foto[t] = db.execute(
-            text(f"SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) FROM {t} x WHERE organizacion_id = :o"),  # noqa: S608
+            text(f"SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) FROM {t} x WHERE organization_id = :o"),  # noqa: S608
             {"o": org},
         ).scalar()
-    for t in _tablas_con(db, "red_id"):
+    for t in _tablas_con(db, "network_id"):
         if t not in foto:
             foto[t] = db.execute(
-                text(f"SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) FROM {t} x WHERE red_id = ANY(:r)"),  # noqa: S608
+                text(f"SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) FROM {t} x WHERE network_id = ANY(:r)"),  # noqa: S608
                 {"r": redes},
             ).scalar()
     return foto
@@ -127,22 +130,20 @@ def org_b(client, admin_token):
     # Los usuarios de A que usan estas pruebas se crean antes de que haya dos organizaciones
     clave = os.getenv("PRUEBA_F13_CLAVE") or secrets.token_urlsafe(24)
     with SessionLocal() as db:
-        restos = db.execute(text("SELECT id FROM organizaciones WHERE codigo = 'prueba-f13-b'")).scalar()
+        restos = db.execute(text("SELECT id FROM organizations WHERE code = 'prueba-f13-b'")).scalar()
     if restos:
         _borrar_organizacion(int(restos))
     with SessionLocal() as db:
         org = db.execute(
-            text(
-                "INSERT INTO organizaciones (codigo, nombre, nit) VALUES ('prueba-f13-b', :n, '900000000-0') RETURNING id"
-            ),
+            text("INSERT INTO organizations (code, name, nit) VALUES ('prueba-f13-b', :n, '900000000-0') RETURNING id"),
             {"n": f"{MARCA} Organización ficticia"},
         ).scalar_one()
-        rol_admin = db.execute(text("SELECT id FROM roles WHERE nombre = 'admin'")).scalar_one()
+        rol_admin = db.execute(text("SELECT id FROM roles WHERE name = 'admin'")).scalar_one()
         usuarios = {}
         for nombre in ("f13_admin_b", "f13_limitado_b"):
             usuarios[nombre] = db.execute(
                 text("""
-                INSERT INTO usuarios (rol_id, username, email, nombre_completo, hashed_password, activo, organizacion_id)
+                INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active, organization_id)
                 VALUES (:r, :u, :e, :n, :h, TRUE, :o) RETURNING id
             """),
                 {
@@ -155,11 +156,11 @@ def org_b(client, admin_token):
                 },
             ).scalar_one()
         nombre_a = db.execute(
-            text("SELECT nombre FROM redes WHERE organizacion_id = :a ORDER BY id"), {"a": ORG_A}
+            text("SELECT name AS nombre FROM networks WHERE organization_id = :a ORDER BY id"), {"a": ORG_A}
         ).scalar()
         red1 = db.execute(
             text("""
-            INSERT INTO redes (codigo, nombre, activo, organizacion_id)
+            INSERT INTO networks (code, name, is_active, organization_id)
             VALUES ('zqxb_red_b', :n, TRUE, :o) RETURNING id
         """),
             {"n": f"{MARCA} Red ficticia B", "o": org},
@@ -167,7 +168,7 @@ def org_b(client, admin_token):
         # D-F11-4: el mismo nombre visible que una red de A está permitido en otra organización
         red2 = db.execute(
             text("""
-            INSERT INTO redes (codigo, nombre, activo, organizacion_id)
+            INSERT INTO networks (code, name, is_active, organization_id)
             VALUES ('zqxb_red_b2', :n, TRUE, :o) RETURNING id
         """),
             {"n": nombre_a, "o": org},
@@ -175,7 +176,7 @@ def org_b(client, admin_token):
         for red, sufijo, lon in ((red1, "", -75.8000), (red2, "-R2", -75.8010)):
             db.execute(
                 text("""
-                INSERT INTO nodos (id, red_id, tipo, elevacion, descripcion, geom, activo) VALUES
+                INSERT INTO nodes (id, network_id, type, elevation, description, geom, is_active) VALUES
                     (:n1, :r, 'junction', 15, :d, ST_SetSRID(ST_MakePoint(:lon, 8.8850), 4326), TRUE),
                     (:n2, :r, 'junction', 14, :d, ST_SetSRID(ST_MakePoint(:lon + 0.0005, 8.8852), 4326), TRUE)
             """),
@@ -183,7 +184,7 @@ def org_b(client, admin_token):
             )
             db.execute(
                 text("""
-                INSERT INTO tuberias (id, red_id, nodo_inicio, nodo_fin, longitud_m, diametro_mm, geom, activo)
+                INSERT INTO pipes (id, network_id, start_node, end_node, length_m, diameter_mm, geom, is_active)
                 VALUES (:p, :r, :n1, :n2, 55, 200,
                         ST_SetSRID(ST_MakeLine(ST_MakePoint(:lon, 8.8850), ST_MakePoint(:lon + 0.0005, 8.8852)), 4326),
                         TRUE)
@@ -200,22 +201,22 @@ def org_b(client, admin_token):
         ids = {"org": org, "red": red1, "red2": red2, "usuario": ub, "limitado": usuarios["f13_limitado_b"]}
         ids["alerta"] = db.execute(
             text("""
-            INSERT INTO alertas (red_id, nodo_id, tipo, severidad, descripcion, activa, organizacion_id)
+            INSERT INTO alerts (network_id, node_id, type, severity, description, is_active, organization_id)
             VALUES (:r, :n, 'presion_baja', 'alta', :d, TRUE, :o) RETURNING id
         """),
             {"r": red1, "n": "QB-N1", "d": f"{MARCA} alerta ficticia", "o": org},
         ).scalar_one()
         ids["escenario"] = db.execute(
             text("""
-            INSERT INTO escenarios (red_id, nombre, descripcion, creado_por, organizacion_id)
+            INSERT INTO scenarios (network_id, name, description, created_by, organization_id)
             VALUES (:r, :n, :n, :u, :o) RETURNING id
         """),
             {"r": red1, "n": f"{MARCA} escenario", "u": ub, "o": org},
         ).scalar_one()
         ids["reporte"] = db.execute(
             text("""
-            INSERT INTO reportes_generados (red_id, periodo_inicio, periodo_fin, ruta_archivo, organizacion_id,
-                                            indicadores_snapshot)
+            INSERT INTO generated_reports (network_id, period_start, period_end, file_path, organization_id,
+                                            indicators_snapshot)
             VALUES (:r, '2026-01-01', '2026-01-07', :ruta, :o, CAST(:i AS JSONB)) RETURNING id
         """),
             {"r": red1, "ruta": f"obj:org/{org}/reportes/zqxb.pdf", "o": org, "i": f'{{"marca": "{MARCA}"}}'},
@@ -223,15 +224,15 @@ def org_b(client, admin_token):
         ids["tarea"] = f"zqxb-{uuid.uuid4()}"
         db.execute(
             text("""
-            INSERT INTO tareas_async (id, tipo_tarea, referencia_id, red_id, estado, resultado, organizacion_id)
+            INSERT INTO async_tasks (id, task_type, reference_id, network_id, status, result, organization_id)
             VALUES (:i, 'prueba_f13', 0, :r, 'SUCCESS', CAST(:res AS JSONB), :o)
         """),
             {"i": ids["tarea"], "r": red1, "res": f'{{"marca": "{MARCA}"}}', "o": org},
         )
         ids["proyecto"] = db.execute(
             text("""
-            INSERT INTO auditoria_proyectos (nombre, tipo, red_objetivo_id, archivo_nombre, archivo_sha256, archivo_ruta,
-                crs_origen, crs_detectado, diagnostico, geojson_red, creado_por, organizacion_id)
+            INSERT INTO audit_projects (name, type, target_network_id, file_name, file_sha256, file_path,
+                source_crs, detected_crs, diagnosis, network_geojson, created_by, organization_id)
             VALUES (:n, 'diseno_nuevo', :r, 'zqxb.inp', :sha, :ruta, 'EPSG:9377', TRUE, '{}', '{}', :u, :o)
             RETURNING id
         """),
@@ -247,29 +248,29 @@ def org_b(client, admin_token):
         ids["huella_dictamen"] = _hex("dictamen")
         ids["corrida"] = db.execute(
             text("""
-            INSERT INTO auditoria_corridas (project_id, estado, huella_sha256, completado_en, organizacion_id)
+            INSERT INTO audit_runs (project_id, status, fingerprint_sha256, completed_at, organization_id)
             VALUES (:p, 'completado', :h, NOW(), :o) RETURNING id
         """),
             {"p": ids["proyecto"], "h": ids["huella_dictamen"], "o": org},
         ).scalar_one()
         ids["plan"] = db.execute(
             text("""
-            INSERT INTO planes_visita (red_id, nombre, fecha_visita, creado_por)
+            INSERT INTO visit_plans (network_id, name, visit_date, created_by)
             VALUES (:r, :n, NOW() + INTERVAL '1 day', :u) RETURNING id
         """),
             {"r": red1, "n": f"{MARCA} plan de visita", "u": ub},
         ).scalar_one()
         ids["comando"] = db.execute(
             text("""
-            INSERT INTO comandos_scada (valvula_id, estado_solicitado, usuario_id, red_id)
+            INSERT INTO scada_commands (valve_id, requested_status, user_id, network_id)
             VALUES (:v, 'closed', :u, :r) RETURNING id
         """),
             {"v": "QB-V1", "u": ub, "r": red1},
         ).scalar_one()
         ids["documento"] = db.execute(
             text("""
-            INSERT INTO documentos_firmados (tipo, referencia_id, titulo, huella_contenido, datos_render,
-                                             pdf_base_ruta, pdf_base_sha256, organizacion_id)
+            INSERT INTO signed_documents (type, reference_id, title, content_hash, render_data,
+                                             base_pdf_path, base_pdf_sha256, organization_id)
             VALUES ('reporte_regulatorio', :ref, :t, :h, CAST(:d AS JSONB), :ruta, :sha, :o) RETURNING id
         """),
             {
@@ -284,7 +285,7 @@ def org_b(client, admin_token):
         ).scalar_one()
         ids["importacion"] = db.execute(
             text("""
-            INSERT INTO importaciones_red (usuario_id, nombre_archivo, sha256, contenido, informe, estado, organizacion_id)
+            INSERT INTO network_imports (user_id, file_name, sha256, content, report, status, organization_id)
             VALUES (:u, 'zqxb.inp', :sha, :c, CAST(:i AS JSONB), 'pendiente', :o) RETURNING id
         """),
             {
@@ -296,18 +297,18 @@ def org_b(client, admin_token):
             },
         ).scalar_one()
         ids["zone"] = db.execute(
-            text("INSERT INTO flow_zones (red_id, name, created_by) VALUES (:r, :n, :u) RETURNING id"),
+            text("INSERT INTO flow_zones (network_id, name, created_by) VALUES (:r, :n, :u) RETURNING id"),
             {"r": red1, "n": f"{MARCA} tramo", "u": ub},
         ).scalar_one()
         db.execute(
             text("""
-            INSERT INTO flow_zone_meters (zone_id, red_id, node_id, pipe_id, direction)
+            INSERT INTO flow_zone_meters (zone_id, network_id, node_id, pipe_id, direction)
             VALUES (:z, :r, 'QB-N1', 'QB-P1', 'in')
         """),
             {"z": ids["zone"], "r": red1},
         )
         db.execute(
-            text("INSERT INTO usuarios_redes (usuario_id, red_id) VALUES (:u, :r)"),
+            text("INSERT INTO user_networks (user_id, network_id) VALUES (:u, :r)"),
             {"u": usuarios["f13_limitado_b"], "r": red1},
         )
         db.commit()
@@ -330,7 +331,7 @@ def org_b(client, admin_token):
 
 class TestEsquema:
     def test_toda_tabla_con_datos_de_organizacion_tiene_rls(self, db):
-        """Transversal: cualquier tabla con red_id u organizacion_id (también las futuras) tiene RLS."""
+        """Transversal: cualquier tabla con network_id u organization_id (también las futuras) tiene RLS."""
         filas = db.execute(
             text("""
             SELECT c.relname, c.relrowsecurity, c.relispartition,
@@ -338,9 +339,9 @@ class TestEsquema:
                    has_table_privilege('aquality_rls', c.oid, 'SELECT') AS lectura
               FROM pg_class c
              WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
-               AND (c.relname IN ('redes', 'organizaciones', 'usuarios_redes')
+               AND (c.relname IN ('networks', 'organizations', 'user_networks')
                     OR EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND NOT a.attisdropped
-                                AND a.attname IN ('red_id', 'organizacion_id', 'red_objetivo_id')))
+                                AND a.attname IN ('network_id', 'organization_id', 'target_network_id')))
         """)
         ).all()
         assert len(filas) > 40
@@ -370,26 +371,26 @@ class TestEsquema:
         assert tuple(rol) == (False, False, False)
         for permiso in ("INSERT", "UPDATE", "DELETE"):
             assert not db.execute(
-                text("SELECT has_table_privilege('aquality_rls', 'organizaciones', :p)"), {"p": permiso}
+                text("SELECT has_table_privilege('aquality_rls', 'organizations', :p)"), {"p": permiso}
             ).scalar()
 
     def test_contexto_cerrado_no_ve_nada(self):
         with rls.contexto(rls.CERRADO), SessionLocal() as s:
-            assert s.execute(text("SELECT count(*) FROM redes")).scalar() == 0
-            assert s.execute(text("SELECT count(*) FROM nodos")).scalar() == 0
-            assert s.execute(text("SELECT count(*) FROM usuarios")).scalar() == 0
+            assert s.execute(text("SELECT count(*) FROM networks")).scalar() == 0
+            assert s.execute(text("SELECT count(*) FROM nodes")).scalar() == 0
+            assert s.execute(text("SELECT count(*) FROM users")).scalar() == 0
             with pytest.raises(DBAPIError):
-                s.execute(text("INSERT INTO organizaciones (codigo, nombre) VALUES ('x', 'x')"))
+                s.execute(text("INSERT INTO organizations (code, name) VALUES ('x', 'x')"))
 
     def test_el_contexto_no_se_filtra_entre_transacciones(self):
         """set_config(..., true): al devolver la conexión al pool el rol y la organización se pierden."""
         with rls.contexto(rls.de_organizacion(ORG_A)), SessionLocal() as s:
             assert s.execute(text("SELECT current_user")).scalar() == "aquality_rls"
             s.commit()
-            assert s.execute(text("SELECT current_setting('app.organizacion_id', true)")).scalar() == "1"
+            assert s.execute(text("SELECT current_setting('app.org_id', true)")).scalar() == "1"
         with rls.contexto(rls.SISTEMA), SessionLocal() as s:
             assert s.execute(text("SELECT current_user")).scalar() != "aquality_rls"
-            assert s.execute(text("SELECT coalesce(current_setting('app.organizacion_id', true), '')")).scalar() == ""
+            assert s.execute(text("SELECT coalesce(current_setting('app.org_id', true), '')")).scalar() == ""
 
 
 # ─── API ────────────────────────────────────────────────────────────────────
@@ -516,7 +517,9 @@ class TestApi:
             headers=_h(org_b.token),
         )
         assert r.status_code in (200, 201), r.text
-        org = db.execute(text("SELECT organizacion_id FROM redes WHERE codigo = 'zqxb_creada_b'")).scalar()
+        org = db.execute(
+            text("SELECT organization_id AS organizacion_id FROM networks WHERE code = 'zqxb_creada_b'")
+        ).scalar()
         assert org == org_b.org
         assert client.get(f"/api/v1/redes/{r.json()['id']}", headers=_h(org_b.token_a)).status_code == 404
 
@@ -526,7 +529,7 @@ class TestApi:
         assert {r["id"] for r in redes} == {org_b.red}
         assert client.get(f"/api/v1/redes/{org_b.red2}", headers=_h(org_b.token_limitado)).status_code == 404
         with rls.contexto(rls.de_organizacion(org_b.org, org_b.limitado)), SessionLocal() as s:
-            nodos = set(s.execute(text("SELECT DISTINCT red_id FROM nodos")).scalars())
+            nodos = set(s.execute(text("SELECT DISTINCT network_id AS red_id FROM nodes")).scalars())
         assert nodos == {org_b.red}
 
 
@@ -543,12 +546,15 @@ class TestNombresDeRed:
 
     def test_mismo_nombre_en_otra_organizacion(self, db, org_b):
         # La red 2 de B se creó con el nombre de una red de A
-        assert db.execute(text("SELECT nombre FROM redes WHERE id = :r"), {"r": org_b.red2}).scalar() == org_b.nombre_a
+        assert (
+            db.execute(text("SELECT name AS nombre FROM networks WHERE id = :r"), {"r": org_b.red2}).scalar()
+            == org_b.nombre_a
+        )
 
     def test_el_indice_lo_garantiza_aunque_se_salte_la_api(self, org_b):
         with rls.contexto(rls.de_organizacion(org_b.org)), SessionLocal() as s, pytest.raises(DBAPIError):
             s.execute(
-                text("INSERT INTO redes (codigo, nombre) VALUES ('zqxb_indice', :n)"), {"n": f"{MARCA} RED ficticia b"}
+                text("INSERT INTO networks (code, name) VALUES ('zqxb_indice', :n)"), {"n": f"{MARCA} RED ficticia b"}
             )
 
     def test_codigo_unico_en_la_plataforma(self, client, org_b):
@@ -586,9 +592,11 @@ class TestCelery:
         from api.tasks.confianza_tasks import recalcular_confianza_task
 
         def confianza_b() -> int:
-            return db.execute(text("SELECT count(*) FROM confianza_nodo WHERE red_id = :r"), {"r": org_b.red}).scalar()
+            return db.execute(
+                text("SELECT count(*) FROM node_confidence WHERE network_id = :r"), {"r": org_b.red}
+            ).scalar()
 
-        db.execute(text("DELETE FROM confianza_nodo WHERE red_id = :r"), {"r": org_b.red})
+        db.execute(text("DELETE FROM node_confidence WHERE network_id = :r"), {"r": org_b.red})
         db.commit()
         de_a = recalcular_confianza_task.apply(
             args=[org_b.red],
@@ -697,7 +705,7 @@ class TestTeselas:
                 or b""
             )
 
-        for funcion, marca in (("mvt_red_nodos", b"QB-N1"), ("mvt_red_tuberias", b"QB-P1")):
+        for funcion, marca in (("mvt_network_nodes", b"QB-N1"), ("mvt_network_pipes", b"QB-P1")):
             assert marca in tesela(funcion, f'{{"red": "{org_b.red}"}}')
             assert marca + b"-R2" not in tesela(funcion, f'{{"red": "{org_b.red}"}}')
             assert marca + b"-R2" in tesela(funcion, f'{{"org": "{org_b.org}"}}')
@@ -770,11 +778,11 @@ class TestAlmacen:
             assert rls.organizacion_actual() is None
             assert ModelStore(s).leer(sha) == contenido
             assert (
-                s.execute(text("SELECT count(*) FROM modelos_version WHERE red_id = :r"), {"r": org_b.red}).scalar()
+                s.execute(text("SELECT count(*) FROM model_versions WHERE network_id = :r"), {"r": org_b.red}).scalar()
                 == 1
             )
-            s.execute(text("UPDATE redes SET modelo_version_id = NULL WHERE id = :r"), {"r": org_b.red})
-            s.execute(text("DELETE FROM modelos_version WHERE red_id = :r"), {"r": org_b.red})
+            s.execute(text("UPDATE networks SET model_version_id = NULL WHERE id = :r"), {"r": org_b.red})
+            s.execute(text("DELETE FROM model_versions WHERE network_id = :r"), {"r": org_b.red})
             s.commit()
 
     def test_descarga_de_reporte_de_b(self, client, org_b):
@@ -815,7 +823,7 @@ class TestScriptsDelOperador:
         finally:
             rls.usar_por_defecto(rls.SISTEMA)
         manifiesto = json.loads(capsys.readouterr().out)
-        assert manifiesto["alembic_version"] and manifiesto["conteos"]["redes"] >= 1
+        assert manifiesto["alembic_version"] and manifiesto["conteos"]["networks"] >= 1
 
     def test_compat_respaldo_corre_en_el_host_sin_el_paquete_api(self, tmp_path):
         """restore.sh lo corre con python3 en el host, antes de tocar nada: solo biblioteca estándar."""
@@ -909,40 +917,47 @@ class TestMigracionF27b:
                 conn.execute(text(s))
         with eng.connect() as conn:
             doc_antes = dict(conn.execute(text("SELECT * FROM documentos_firmados WHERE id = 9401")).mappings().one())
-            verif_antes = firma.verificar(conn, "c" * 64)
             rep_antes = conn.execute(text("SELECT id_visible, sha256_hash FROM reportes_generados")).one()
 
         monkeypatch.setenv("ORGANIZACION_INICIAL_NOMBRE", "Operador ficticio F13")
         command.upgrade(mig.configuracion(url), "head")
         mig.preparar_rls(url)
         with eng.connect() as conn:
-            doc = dict(conn.execute(text("SELECT * FROM documentos_firmados WHERE id = 9401")).mappings().one())
-            assert doc.pop("organizacion_id") == 1
-            assert doc == doc_antes  # SHA-256, huellas, rutas y datos de render intactos
-            assert firma.verificar(conn, "c" * 64) == verif_antes
-            assert conn.execute(text("SELECT id_visible, sha256_hash FROM reportes_generados")).one() == rep_antes
-            org = conn.execute(text("SELECT id, codigo, nombre, inicial FROM organizaciones")).all()
+            doc = dict(conn.execute(text("SELECT * FROM signed_documents WHERE id = 9401")).mappings().one())
+            assert doc.pop("organization_id") == 1
+            assert doc == english_row(doc_antes)  # SHA-256, huellas, rutas y datos de render intactos
+            verificado = firma.verificar(conn, "c" * 64)
+            assert verificado and verificado["valido"] is True
+            assert (verificado["pdf_sha256"], verificado["huella_contenido"]) == ("d" * 64, "a" * 64)
+            assert verificado["firmado_en"] == doc_antes["firmado_en"].isoformat()
+            assert (
+                conn.execute(text("SELECT public_id AS id_visible, sha256 AS sha256_hash FROM generated_reports")).one()
+                == rep_antes
+            )
+            org = conn.execute(
+                text("SELECT id, code AS codigo, name AS nombre, is_initial AS inicial FROM organizations")
+            ).all()
             assert [tuple(o) for o in org] == [(1, "inicial", "Operador ficticio F13", True)]
             redes = conn.execute(
-                text("SELECT id, codigo, nombre, organizacion_id FROM redes WHERE id > 900 ORDER BY id")
+                text(
+                    "SELECT id, code AS codigo, name AS nombre, organization_id AS organizacion_id FROM networks WHERE id > 900 ORDER BY id"
+                )
             ).all()
             # Nombres repetidos en la organización (sin mayúsculas ni espacios): el segundo lleva sufijo
             assert [tuple(r) for r in redes] == [(901, "f13_a", "Red F13", 1), (902, "f13_b", "red f13 (2)", 1)]
-            assert conn.execute(text("SELECT count(*) FROM nodos WHERE red_id IN (901, 902)")).scalar() == 2
-            assert conn.execute(text("SELECT organizacion_id FROM usuarios WHERE id = 9901")).scalar() == 1
+            assert conn.execute(text("SELECT count(*) FROM nodes WHERE network_id IN (901, 902)")).scalar() == 2
+            assert (
+                conn.execute(text("SELECT organization_id AS organizacion_id FROM users WHERE id = 9901")).scalar() == 1
+            )
         # Con la organización 1 se ve todo; con otra, nada
         with eng.begin() as conn:
-            conn.execute(
-                text("SELECT set_config('role', 'aquality_rls', true), set_config('app.organizacion_id', '1', true)")
-            )
-            assert conn.execute(text("SELECT count(*) FROM documentos_firmados")).scalar() == 1
-            assert conn.execute(text("SELECT count(*) FROM nodos WHERE red_id > 900")).scalar() == 2
+            conn.execute(text("SELECT set_config('role', 'aquality_rls', true), set_config('app.org_id', '1', true)"))
+            assert conn.execute(text("SELECT count(*) FROM signed_documents")).scalar() == 1
+            assert conn.execute(text("SELECT count(*) FROM nodes WHERE network_id > 900")).scalar() == 2
         with eng.begin() as conn:
-            conn.execute(
-                text("SELECT set_config('role', 'aquality_rls', true), set_config('app.organizacion_id', '2', true)")
-            )
-            assert conn.execute(text("SELECT count(*) FROM documentos_firmados")).scalar() == 0
-            assert conn.execute(text("SELECT count(*) FROM redes")).scalar() == 0
+            conn.execute(text("SELECT set_config('role', 'aquality_rls', true), set_config('app.org_id', '2', true)"))
+            assert conn.execute(text("SELECT count(*) FROM signed_documents")).scalar() == 0
+            assert conn.execute(text("SELECT count(*) FROM networks")).scalar() == 0
         # Y la vuelta atrás deja la base como estaba (renombre incluido)
         command.downgrade(mig.configuracion(url), "0014_gestion_usuarios")
         with eng.connect() as conn:

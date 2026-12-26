@@ -276,7 +276,7 @@ def analyze_contingency(
 
     ``inp_path`` es una copia del modelo activo. ``start_clock_hour`` es la hora del
     día (0–23): se traduce a la hora de simulación con el ``START CLOCKTIME`` del
-    modelo. ``min_pressure`` y ``drop_threshold`` vienen de `auditoria_reglas`.
+    modelo. ``min_pressure`` y ``drop_threshold`` vienen de `audit_rules`.
     """
     import wntr
     from wntr.network import WaterNetworkModel
@@ -435,13 +435,13 @@ def list_elements(db: Any, network_id: int) -> dict[str, Any]:
 
     from api.core.errores import ErrorDeDominio
 
-    if not db.execute(text("SELECT 1 FROM redes WHERE id = :id"), {"id": network_id}).first():
+    if not db.execute(text("SELECT 1 FROM networks WHERE id = :id"), {"id": network_id}).first():
         raise ErrorDeDominio(404, f"La red {network_id} no existe")
     rows = db.execute(
         text("""
-        SELECT 'pump' AS type, id FROM tuberias WHERE red_id = :id AND activo AND tipo = 'pump'
+        SELECT 'pump' AS type, id FROM pipes WHERE network_id = :id AND is_active AND type = 'pump'
         UNION ALL
-        SELECT tipo, id FROM nodos WHERE red_id = :id AND activo AND tipo IN ('reservoir', 'tank')
+        SELECT type, id FROM nodes WHERE network_id = :id AND is_active AND type IN ('reservoir', 'tank')
         ORDER BY 1, 2
     """),
         {"id": network_id},
@@ -457,12 +457,12 @@ def enqueue(db: Any, data: Any, user: dict[str, Any]) -> dict[str, Any]:
     from core.tareas import encolar
 
     ids = list(dict.fromkeys(data.element_ids))
-    if not db.execute(text("SELECT 1 FROM redes WHERE id = :id"), {"id": data.network_id}).first():
+    if not db.execute(text("SELECT 1 FROM networks WHERE id = :id"), {"id": data.network_id}).first():
         raise ErrorDeDominio(404, f"La red {data.network_id} no existe")
-    table = "tuberias" if data.element_type in ("pump", "pipe") else "nodos"
+    table = "pipes" if data.element_type in ("pump", "pipe") else "nodes"
     found = set(
         db.execute(
-            text(f"SELECT id FROM {table} WHERE red_id = :red AND activo AND tipo = :type AND id = ANY(:ids)"),  # noqa: S608
+            text(f"SELECT id FROM {table} WHERE network_id = :red AND is_active AND type = :type AND id = ANY(:ids)"),  # noqa: S608
             {"red": data.network_id, "type": data.element_type, "ids": ids},
         ).scalars()
     )

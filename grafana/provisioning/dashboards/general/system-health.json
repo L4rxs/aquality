@@ -45,7 +45,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT COUNT(*) as value FROM redes WHERE activo = TRUE;",
+          "rawSql": "SELECT COUNT(*) as value FROM networks WHERE is_active = TRUE;",
           "refId": "A"
         }
       ],
@@ -106,7 +106,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT MAX(timestamp) as value FROM resultados_simulacion;",
+          "rawSql": "SELECT MAX(timestamp) as value FROM simulation_results;",
           "refId": "A"
         }
       ],
@@ -158,7 +158,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT severidad, COUNT(*) as count FROM alertas WHERE created_at > NOW() - INTERVAL '24 hours' GROUP BY severidad;",
+          "rawSql": "SELECT severity AS severidad, COUNT(*) as count FROM alerts WHERE created_at > NOW() - INTERVAL '24 hours' GROUP BY severity;",
           "refId": "A"
         }
       ],
@@ -201,7 +201,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT created_at as \"Fecha\", tipo as \"Tipo\", severidad as \"Severidad\", descripcion as \"Descripción\" FROM alertas WHERE created_at > NOW() - INTERVAL '24 hours' ORDER BY created_at DESC LIMIT 20;",
+          "rawSql": "SELECT created_at as \"Fecha\", type as \"Tipo\", severity as \"Severidad\", description as \"Descripción\" FROM alerts WHERE created_at > NOW() - INTERVAL '24 hours' ORDER BY created_at DESC LIMIT 20;",
           "refId": "A"
         }
       ],

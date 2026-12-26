@@ -43,7 +43,7 @@ def red_temporal(db, tmp_path):
     ruta.write_text(generar(300, paso_hidraulico="1:00"), encoding="utf-8")
     mid = db.execute(
         text("""
-        INSERT INTO redes (codigo, nombre, activo, georreferencia, crs_origen)
+        INSERT INTO networks (code, name, is_active, georeference, source_crs)
         VALUES ('red_f27_paso0', 'Red F27 paso 0', FALSE, CAST(:g AS JSONB), 'EPSG:9377') RETURNING id
     """),
         {"g": '{"metodo": "epsg", "crs": "EPSG:9377"}'},
@@ -65,7 +65,7 @@ class TestTeselasPorRed:
     def test_la_version_cambia_en_cada_importacion(self, red_temporal):
         db, mid, ruta = red_temporal
         version = lambda: db.execute(  # noqa: E731
-            text("SELECT teselas_version FROM redes WHERE id = :m"), {"m": mid}
+            text("SELECT tiles_version AS teselas_version FROM networks WHERE id = :m"), {"m": mid}
         ).scalar_one()
         antes = version()
         importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
@@ -78,9 +78,9 @@ class TestTeselasPorRed:
         db, mid, ruta = red_temporal
         importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
         z, x, y = _tesela(*CENTRO_LONLAT, 15)
-        assert _bytes_tesela(db, "mvt_red_nodos", z, x, y, mid) > 0
-        assert _bytes_tesela(db, "mvt_red_tuberias", z, x, y, mid) > 0
-        assert _bytes_tesela(db, "mvt_red_nodos", z, x, y, -1) == 0
+        assert _bytes_tesela(db, "mvt_network_nodes", z, x, y, mid) > 0
+        assert _bytes_tesela(db, "mvt_network_pipes", z, x, y, mid) > 0
+        assert _bytes_tesela(db, "mvt_network_nodes", z, x, y, -1) == 0
 
     def test_nivel_de_detalle_por_zoom(self, red_temporal):
         """Por debajo de la z13 no van las uniones ni las tuberías de distribución (< 150 mm)."""
@@ -88,18 +88,18 @@ class TestTeselasPorRed:
         importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
         n13 = db.execute(
             text("""
-            SELECT count(*) FROM nodos WHERE red_id = :m AND lower(tipo) IN ('tank', 'reservoir')
+            SELECT count(*) FROM nodes WHERE network_id = :m AND lower(type) IN ('tank', 'reservoir')
         """),
             {"m": mid},
         ).scalar_one()
         assert n13 == 2
         z, x, y = _tesela(*CENTRO_LONLAT, 15)
-        alto = _bytes_tesela(db, "mvt_red_nodos", z, x, y, mid)
+        alto = _bytes_tesela(db, "mvt_network_nodes", z, x, y, mid)
         z12 = _tesela(*CENTRO_LONLAT, 12)
-        bajo = _bytes_tesela(db, "mvt_red_nodos", *z12, mid)
+        bajo = _bytes_tesela(db, "mvt_network_nodes", *z12, mid)
         assert bajo < alto / 10
-        tub_alto = _bytes_tesela(db, "mvt_red_tuberias", *_tesela(*CENTRO_LONLAT, 13), mid)
-        tub_bajo = _bytes_tesela(db, "mvt_red_tuberias", *z12, mid)
+        tub_alto = _bytes_tesela(db, "mvt_network_pipes", *_tesela(*CENTRO_LONLAT, 13), mid)
+        tub_bajo = _bytes_tesela(db, "mvt_network_pipes", *z12, mid)
         assert tub_bajo < tub_alto
 
     def test_martin_publica_las_funciones(self):
@@ -119,15 +119,15 @@ class TestSectores:
         importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
         filas = db.execute(
             text("""
-            SELECT codigo, nodos, ST_GeometryType(geom), activo FROM sectores_hidraulicos
-             WHERE red_id = :m ORDER BY codigo
+            SELECT code AS codigo, nodes AS nodos, ST_GeometryType(geom), is_active AS activo FROM hydraulic_sectors
+             WHERE network_id = :m ORDER BY code
         """),
             {"m": mid},
         ).fetchall()
         assert [f[0] for f in filas] == ["Z1", "Z2", "Z3", "Z4", "Z5"]
         assert all(f[2] == "ST_Polygon" and f[3] for f in filas)
         con_sector = db.execute(
-            text("SELECT count(*) FROM nodos WHERE red_id = :m AND sector IS NOT NULL"), {"m": mid}
+            text("SELECT count(*) FROM nodes WHERE network_id = :m AND sector IS NOT NULL"), {"m": mid}
         ).scalar_one()
         assert con_sector == sum(f[1] for f in filas)
 

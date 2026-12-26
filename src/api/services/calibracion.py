@@ -23,6 +23,7 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.core.column_lists import columns
 from api.core.errores import ErrorDeDominio
 from api.core.horario import iso_utc
 from api.services import documentos
@@ -117,9 +118,11 @@ def red(db: Session, red_id: int | None, codigo: str | None) -> dict[str, Any] |
     if red_id is None and codigo is None:
         raise ErrorDeDominio(422, "Indique la red: red_id o red_codigo", error_code="CALIBRATION_RED_REQUIRED")
     if red_id is not None:
-        fila = db.execute(text("SELECT id, codigo, nombre FROM redes WHERE id = :i"), {"i": red_id})
+        fila = db.execute(text("SELECT id, code AS codigo, name AS nombre FROM networks WHERE id = :i"), {"i": red_id})
     else:
-        fila = db.execute(text("SELECT id, codigo, nombre FROM redes WHERE codigo = :c"), {"c": codigo})
+        fila = db.execute(
+            text("SELECT id, code AS codigo, name AS nombre FROM networks WHERE code = :c"), {"c": codigo}
+        )
     encontrada = fila.mappings().first()
     return dict(encontrada) if encontrada else None
 
@@ -160,7 +163,7 @@ def encolar_pipeline(
         ruta,
     )
 
-    # F3: registro en tareas_async antes de enviar; la cola la decide task_routes
+    # F3: registro en async_tasks antes de enviar; la cola la decide task_routes
     task_id = encolar(
         db,
         "api.tasks.calibration.run_calibration_pipeline",
@@ -195,16 +198,19 @@ def historial(db: Session, red_id: int | None, codigo: str | None, limite: int) 
     filas = (
         db.execute(
             text("""
-            SELECT c.id, c.red_id, c.periodo_mes, c.periodo_ano, c.nodos_ajustados,
-                   c.mae_antes, c.mae_despues, c.estado, c.ejecutado_por, c.creado_en,
-                   c.completado_en, c.task_id, c.pares_validados, c.advertencia,
-                   c.aprobado_por, c.aprobado_en,
+            SELECT c.id, c.network_id AS red_id, c.period_month AS periodo_mes, c.period_year AS periodo_ano,
+                   c.adjusted_nodes AS nodos_ajustados,
+                   c.mae_before AS mae_antes, c.mae_after AS mae_despues, c.status AS estado,
+                   c.executed_by AS ejecutado_por, c.created_at AS creado_en,
+                   c.completed_at AS completado_en, c.task_id, c.validated_pairs AS pares_validados,
+                   c.warning AS advertencia,
+                   c.approved_by AS aprobado_por, c.approved_at AS aprobado_en,
                    ue.username AS ejecutado_por_usuario, ua.username AS aprobado_por_usuario
-            FROM calibraciones c
-            LEFT JOIN usuarios ue ON ue.id = c.ejecutado_por
-            LEFT JOIN usuarios ua ON ua.id = c.aprobado_por
-            WHERE c.red_id = :red
-            ORDER BY c.creado_en DESC, c.id DESC
+            FROM calibrations c
+            LEFT JOIN users ue ON ue.id = c.executed_by
+            LEFT JOIN users ua ON ua.id = c.approved_by
+            WHERE c.network_id = :red
+            ORDER BY c.created_at DESC, c.id DESC
             LIMIT :limite
         """),
             {"red": fila_red["id"], "limite": limite},
@@ -253,13 +259,15 @@ def _nodos_ajustados(db: Session, calibracion_id: int, red_id: int) -> list[dict
     filas = (
         db.execute(
             text("""
-            SELECT na.nodo_id, n.tipo, na.demanda_antes, na.demanda_despues,
-                   na.factor_aplicado, na.factor_calculado, na.fue_limitado,
+            SELECT na.node_id AS nodo_id, n.type AS tipo, na.demand_before AS demanda_antes,
+                   na.demand_after AS demanda_despues,
+                   na.applied_factor AS factor_aplicado, na.computed_factor AS factor_calculado,
+                   na.was_clamped AS fue_limitado,
                    ST_X(n.geom) AS lon, ST_Y(n.geom) AS lat
-            FROM nodos_ajustados na
-            LEFT JOIN nodos n ON n.id = na.nodo_id AND n.red_id = :red
-            WHERE na.calibracion_id = :cal_id
-            ORDER BY abs(na.demanda_despues - na.demanda_antes) DESC, na.nodo_id
+            FROM adjusted_nodes na
+            LEFT JOIN nodes n ON n.id = na.node_id AND n.network_id = :red
+            WHERE na.calibration_id = :cal_id
+            ORDER BY abs(na.demand_after - na.demand_before) DESC, na.node_id
         """),
             {"cal_id": calibracion_id, "red": red_id},
         )
@@ -302,13 +310,13 @@ def detalle(db: Session, calibracion_id: int) -> dict[str, Any]:
 
     cal = (
         db.execute(
-            text("""
-            SELECT c.*, m.codigo AS red_codigo, m.nombre AS red_nombre,
+            text(f"""
+            SELECT {columns("calibrations", "c")}, m.code AS red_codigo, m.name AS red_nombre,
                    ue.username AS ejecutado_por_usuario, ua.username AS aprobado_por_usuario
-            FROM calibraciones c
-            JOIN redes m ON m.id = c.red_id
-            LEFT JOIN usuarios ue ON ue.id = c.ejecutado_por
-            LEFT JOIN usuarios ua ON ua.id = c.aprobado_por
+            FROM calibrations c
+            JOIN networks m ON m.id = c.network_id
+            LEFT JOIN users ue ON ue.id = c.executed_by
+            LEFT JOIN users ua ON ua.id = c.approved_by
             WHERE c.id = :id
         """),
             {"id": calibracion_id},
@@ -408,14 +416,16 @@ def versiones(db: Session, red_id: int) -> dict[str, Any]:
     filas = (
         db.execute(
             text("""
-        SELECT c.id, c.aprobado_en, ua.username AS aprobado_por, c.estado,
-               c.inp_base_sha256, c.modelo_aprobado_sha256, c.archivo_inp_respaldo_aprobacion,
-               c.mae_antes, c.mae_despues, c.pares_validados, c.nodos_ajustados,
-               c.confirmacion_texto, c.periodo_mes, c.periodo_ano
-        FROM calibraciones c
-        LEFT JOIN usuarios ua ON ua.id = c.aprobado_por
-        WHERE c.red_id = :red AND c.aprobado_en IS NOT NULL
-        ORDER BY c.aprobado_en DESC, c.id DESC
+        SELECT c.id, c.approved_at AS aprobado_en, ua.username AS aprobado_por, c.status AS estado,
+               c.inp_base_sha256, c.approved_model_sha256 AS modelo_aprobado_sha256,
+               c.approval_backup_inp_file AS archivo_inp_respaldo_aprobacion,
+               c.mae_before AS mae_antes, c.mae_after AS mae_despues, c.validated_pairs AS pares_validados,
+               c.adjusted_nodes AS nodos_ajustados,
+               c.confirmation_text AS confirmacion_texto, c.period_month AS periodo_mes, c.period_year AS periodo_ano
+        FROM calibrations c
+        LEFT JOIN users ua ON ua.id = c.approved_by
+        WHERE c.network_id = :red AND c.approved_at IS NOT NULL
+        ORDER BY c.approved_at DESC, c.id DESC
     """),
             {"red": fila_red["id"]},
         )
@@ -483,7 +493,7 @@ def aprobar(
 
     try:
         red_id = db.execute(
-            text("SELECT red_id FROM calibraciones WHERE id = :id"), {"id": calibracion_id}
+            text("SELECT network_id AS red_id FROM calibrations WHERE id = :id"), {"id": calibracion_id}
         ).scalar_one()
         resultado["simulacion_task_id"] = encolar(
             db,

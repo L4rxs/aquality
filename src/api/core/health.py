@@ -21,9 +21,9 @@ def check_postgres() -> dict:
             db.execute(text("SELECT 1"))
 
             # Conteos rápidos
-            redes = db.execute(text("SELECT COUNT(*) FROM redes WHERE activo = TRUE")).scalar()
+            redes = db.execute(text("SELECT COUNT(*) FROM networks WHERE is_active = TRUE")).scalar()
 
-            nodos = db.execute(text("SELECT COUNT(*) FROM nodos WHERE activo = TRUE")).scalar()
+            nodos = db.execute(text("SELECT COUNT(*) FROM nodes WHERE is_active = TRUE")).scalar()
 
             return {"status": "healthy", "redes_activas": redes, "nodos_activos": nodos}
     except Exception as e:
@@ -98,14 +98,14 @@ def check_data_freshness() -> dict:
             # Última simulación
             last_sim = db.execute(
                 text("""
-                SELECT MAX(timestamp) FROM resultados_simulacion
+                SELECT MAX(timestamp) FROM simulation_results
             """)
             ).scalar()
 
             # Última alerta generada
             last_alert = db.execute(
                 text("""
-                SELECT MAX(created_at) FROM alertas
+                SELECT MAX(created_at) FROM alerts
             """)
             ).scalar()
 

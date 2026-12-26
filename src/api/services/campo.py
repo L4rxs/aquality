@@ -77,7 +77,7 @@ def validar_fecha(fh: datetime, ahora: datetime | None = None) -> datetime:
 
 
 def red_existe(db: Session, red_id: int) -> bool:
-    return db.execute(text("SELECT 1 FROM redes WHERE id = :m"), {"m": red_id}).fetchone() is not None
+    return db.execute(text("SELECT 1 FROM networks WHERE id = :m"), {"m": red_id}).fetchone() is not None
 
 
 def resolver_nodo(
@@ -90,7 +90,7 @@ def resolver_nodo(
     """Nodo explícito o el nudo (junction) más cercano a la coordenada GPS."""
     if nodo_id:
         ok = db.execute(
-            text("SELECT 1 FROM nodos WHERE red_id = :m AND id = :n AND activo"),
+            text("SELECT 1 FROM nodes WHERE network_id = :m AND id = :n AND is_active"),
             {"m": red_id, "n": nodo_id},
         ).fetchone()
         if not ok:
@@ -100,7 +100,7 @@ def resolver_nodo(
         dist = db.execute(
             text("""
                 SELECT ST_Distance(geom::geography, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography)
-                FROM nodos WHERE red_id = :m AND id = :n
+                FROM nodes WHERE network_id = :m AND id = :n
             """),
             {"m": red_id, "n": nodo_id, "lat": lat, "lon": lon},
         ).scalar()
@@ -112,8 +112,8 @@ def resolver_nodo(
         text("""
             SELECT id, ST_Distance(geom::geography,
                                    ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography) AS d
-            FROM nodos
-            WHERE red_id = :m AND activo AND tipo = 'junction' AND geom IS NOT NULL
+            FROM nodes
+            WHERE network_id = :m AND is_active AND type = 'junction' AND geom IS NOT NULL
               AND ST_DWithin(geom::geography,
                              ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, :radio)
             ORDER BY d LIMIT 1
@@ -132,8 +132,8 @@ def resolver_nodo(
 def presion_simulada(db: Session, red_id: int, nodo_id: str, fh_utc: datetime) -> tuple[float | None, datetime | None]:
     row = db.execute(
         text("""
-            SELECT presion, timestamp FROM resultados_simulacion
-            WHERE red_id = :m AND nodo_id = :n
+            SELECT pressure AS presion, timestamp FROM simulation_results
+            WHERE network_id = :m AND node_id = :n
               AND timestamp = date_bin('1 hour', CAST(:t AS timestamptz), TIMESTAMPTZ '2000-01-01 00:00:00+00')
         """),
         {"m": red_id, "n": nodo_id, "t": fh_utc},
@@ -157,7 +157,9 @@ def comparar(medido: float, simulado: float | None) -> dict:
 
 def nivel_nodo(db: Session, red_id: int, nodo_id: str) -> dict | None:
     row = db.execute(
-        text("SELECT nivel, nivel_confianza FROM confianza_nodo WHERE red_id = :m AND nodo_id = :n"),
+        text(
+            "SELECT level AS nivel, confidence_level AS nivel_confianza FROM node_confidence WHERE network_id = :m AND node_id = :n"
+        ),
         {"m": red_id, "n": nodo_id},
     ).fetchone()
     return {"nivel": int(row[0]), "nivel_confianza": row[1]} if row else None
@@ -167,11 +169,11 @@ def _insertar(db: Session, fila: dict) -> int | None:
     fila.setdefault("plan_visita_id", None)
     return db.execute(
         text("""
-            INSERT INTO mediciones_campo (
-                red_id, nodo_id, fecha_hora, presion_mca, tipo_captura,
-                instrumento_codigo, observaciones, operario_id, geom_captura,
-                distancia_nodo_m, lote_id, presion_simulada_mca, delta_mca,
-                error_porcentual, simulacion_timestamp, plan_visita_id, modelo_version_id
+            INSERT INTO field_measurements (
+                network_id, node_id, measured_at, pressure_mwc, capture_type,
+                instrument_code, remarks, field_worker_id, capture_geom,
+                node_distance_m, batch_id, simulated_pressure_mwc, delta_mwc,
+                error_pct, simulation_timestamp, visit_plan_id, model_version_id
             ) VALUES (
                 :red_id, :nodo_id, :fecha_hora, :presion_mca, :tipo_captura,
                 :instrumento_codigo, :observaciones, :operario_id,
@@ -180,7 +182,7 @@ def _insertar(db: Session, fila: dict) -> int | None:
                 :distancia_nodo_m, CAST(:lote_id AS uuid), :presion_simulada_mca, :delta_mca,
                 :error_porcentual, :simulacion_timestamp, :plan_visita_id,
                 -- F11: versión del modelo activa al comparar (N3 solo cuenta para esa versión)
-                (SELECT modelo_version_id FROM redes WHERE id = :red_id)
+                (SELECT model_version_id FROM networks WHERE id = :red_id)
             )
             ON CONFLICT DO NOTHING
             RETURNING id
@@ -398,7 +400,7 @@ def registrar_datalogger(
 
 
 def metricas(db: Session, red_id: int) -> dict:
-    # F6: los umbrales |medido − simulado| salen de auditoria_reglas (antes 2 y 5
+    # F6: los umbrales |medido − simulado| salen de audit_rules (antes 2 y 5
     # mca fijos). Sin valor de la regla, el porcentaje es "Sin datos" (None).
     from api.services.normativo import ServicioNormativo
 
@@ -407,22 +409,22 @@ def metricas(db: Session, red_id: int) -> dict:
     r = db.execute(
         text("""
             SELECT COUNT(*),
-                   COUNT(delta_mca),
-                   AVG(ABS(delta_mca)),
-                   SQRT(AVG(delta_mca * delta_mca)),
-                   AVG(delta_mca),
-                   COUNT(DISTINCT nodo_id) FILTER (WHERE delta_mca IS NOT NULL),
-                   COUNT(*) FILTER (WHERE tipo_captura = 'manometro_puntual'),
-                   COUNT(*) FILTER (WHERE tipo_captura = 'datalogger_csv'),
-                   COUNT(*) FILTER (WHERE ABS(delta_mca) <= CAST(:adv AS NUMERIC)),
-                   COUNT(*) FILTER (WHERE ABS(delta_mca) <= CAST(:ala AS NUMERIC)),
-                   MIN(fecha_hora), MAX(fecha_hora)
-            FROM mediciones_campo WHERE red_id = :m
+                   COUNT(delta_mwc),
+                   AVG(ABS(delta_mwc)),
+                   SQRT(AVG(delta_mwc * delta_mwc)),
+                   AVG(delta_mwc),
+                   COUNT(DISTINCT node_id) FILTER (WHERE delta_mwc IS NOT NULL),
+                   COUNT(*) FILTER (WHERE capture_type = 'manometro_puntual'),
+                   COUNT(*) FILTER (WHERE capture_type = 'datalogger_csv'),
+                   COUNT(*) FILTER (WHERE ABS(delta_mwc) <= CAST(:adv AS NUMERIC)),
+                   COUNT(*) FILTER (WHERE ABS(delta_mwc) <= CAST(:ala AS NUMERIC)),
+                   MIN(measured_at), MAX(measured_at)
+            FROM field_measurements WHERE network_id = :m
         """),
         {"m": red_id, "adv": adv, "ala": ala},
     ).one()
     total_nodos = (
-        db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = :m AND activo"), {"m": red_id}).scalar() or 0
+        db.execute(text("SELECT COUNT(*) FROM nodes WHERE network_id = :m AND is_active"), {"m": red_id}).scalar() or 0
     )
     n_cmp = int(r[1] or 0)
     f = lambda v: round(float(v), 4) if v is not None else None  # noqa: E731

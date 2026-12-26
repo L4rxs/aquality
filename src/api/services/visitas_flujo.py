@@ -28,7 +28,7 @@ def encolar_simulacion(db: Session, plan_id: int, red_id: int) -> str | None:
 
     def vincular(tid: str) -> None:
         db.execute(
-            text("UPDATE planes_visita SET simulacion_task_id = :t, simulacion_estado = 'pendiente' WHERE id = :p"),
+            text("UPDATE visit_plans SET simulation_task_id = :t, simulation_status = 'pendiente' WHERE id = :p"),
             {"t": tid, "p": plan_id},
         )
 
@@ -46,7 +46,7 @@ def encolar_simulacion(db: Session, plan_id: int, red_id: int) -> str | None:
         logger.error("No se pudo encolar la simulación del plan %s: %s", plan_id, exc, exc_info=True)
         db.rollback()
         db.execute(
-            text("UPDATE planes_visita SET simulacion_estado = 'error', simulacion_error = :e WHERE id = :p"),
+            text("UPDATE visit_plans SET simulation_status = 'error', simulation_error = :e WHERE id = :p"),
             {"e": "la cola de simulación no está disponible", "p": plan_id},
         )
         db.commit()

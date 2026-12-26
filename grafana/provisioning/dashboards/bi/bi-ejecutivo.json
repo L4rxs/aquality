@@ -11,7 +11,7 @@
         "name": "red_id",
         "type": "query",
         "datasource": "Aquality BI (Read-Only)",
-        "query": "SELECT id AS value, nombre AS text FROM redes WHERE activo = TRUE ORDER BY nombre",
+        "query": "SELECT id AS value, name AS text FROM networks WHERE is_active = TRUE ORDER BY name",
         "hide": 0,
         "includeAll": false,
         "multi": false,

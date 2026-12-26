@@ -7,9 +7,9 @@ Cada transacción de la plataforma empieza fijando, con ``set_config(..., true)`
 conexión del *pool*), uno de tres modos:
 
 - **organización:** ``role = aquality_rls`` (sin BYPASSRLS),
-  ``app.organizacion_id`` y ``app.usuario_id``. Las políticas solo dejan ver y
+  ``app.org_id`` y ``app.user_id``. Las políticas solo dejan ver y
   escribir filas de esa organización (y, si el usuario tiene una lista de redes en
-  ``usuarios_redes``, solo de esas redes).
+  ``user_networks``, solo de esas redes).
 - **sistema:** sin cambiar de rol (el dueño del esquema, que no está sujeto a RLS).
   Solo para el ``init``, las migraciones, las tareas programadas del *beat* que
   recorren todas las organizaciones y las búsquedas previas a conocer la
@@ -137,7 +137,7 @@ def organizacion_inicial() -> int | None:
     from api.core.database import sesion_de_sistema
 
     with sesion_de_sistema() as db:
-        return db.execute(text("SELECT id FROM organizaciones WHERE inicial")).scalar()
+        return db.execute(text("SELECT id FROM organizations WHERE is_initial")).scalar()
 
 
 def organizacion_actual() -> int | None:
@@ -148,8 +148,8 @@ def organizacion_actual() -> int | None:
 
 _SQL = (
     "SELECT set_config('role', %(rol)s, true), "
-    "set_config('app.organizacion_id', %(org)s, true), "
-    "set_config('app.usuario_id', %(usu)s, true)"
+    "set_config('app.org_id', %(org)s, true), "
+    "set_config('app.user_id', %(usu)s, true)"
 )
 
 

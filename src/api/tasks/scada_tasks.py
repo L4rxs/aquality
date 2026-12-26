@@ -6,7 +6,7 @@ Pipeline de simulación previa:
     1. Crea escenario temporal con modificación de válvula
     2. Simula modelo base vs modificado con WNTR
     3. Calcula delta presión en nodos críticos
-    4. Evalúa riesgo con CAIDA_RIESGO_TELECONTROL de auditoria_reglas (F5):
+    4. Evalúa riesgo con CAIDA_RIESGO_TELECONTROL de audit_rules (F5):
        una caída mayor → riesgo_alto = True; sin regla con valor se rechaza
     5. Actualiza comando SCADA con resultado
 
@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 # Ruta de modelos EPANET (patrón heredado de scenarios.py)
 
-# Los umbrales de caída salen de auditoria_reglas (ServicioNormativo, F5):
+# Los umbrales de caída salen de audit_rules (ServicioNormativo, F5):
 # CAIDA_RIESGO_TELECONTROL rechaza la orden y CAIDA_CRITICA_OPERACION cuenta
 # nodos críticos. Esta tolerancia no es normativa: solo separa ruido numérico
 # entre dos simulaciones de un cambio real de presión.
@@ -58,7 +58,7 @@ def simular_antes_de_operar(
         2. Crear copia temporal y aplicar cambio de válvula
         3. Simular ambos modelos (base y modificado) con WNTR
         4. Calcular delta presión por nodo
-        5. Evaluar riesgo (CAIDA_RIESGO_TELECONTROL de auditoria_reglas)
+        5. Evaluar riesgo (CAIDA_RIESGO_TELECONTROL de audit_rules)
         6. Actualizar comando SCADA con resultado
 
     Args:
@@ -206,18 +206,18 @@ def simular_antes_de_operar(
 
             db.execute(
                 text("""
-                    UPDATE comandos_scada
-                    SET estado = :estado,
-                        simulacion_previa = CAST(:sim AS jsonb),
-                        riesgo_alto = :riesgo,
-                        delta_max_negativo = :delta_min,
-                        nodos_afectados = :nodos,
-                        simulado_en = NOW(),
-                        motivo_rechazo = CASE
+                    UPDATE scada_commands
+                    SET status = :estado,
+                        prior_simulation = CAST(:sim AS jsonb),
+                        is_high_risk = :riesgo,
+                        max_negative_delta = :delta_min,
+                        affected_nodes = :nodos,
+                        simulated_at = NOW(),
+                        rejection_reason = CASE
                             WHEN :riesgo THEN :motivo
                             ELSE NULL
                         END
-                    WHERE id = :id AND estado = 'pendiente_simulacion'
+                    WHERE id = :id AND status = 'pendiente_simulacion'
                 """),
                 {
                     "estado": nuevo_estado_cmd,
@@ -262,11 +262,11 @@ def simular_antes_de_operar(
             try:
                 db.execute(
                     text("""
-                        UPDATE comandos_scada
-                        SET estado = 'simulacion_fallida',
-                            motivo_rechazo = :error,
-                            simulado_en = NOW()
-                        WHERE id = :id AND estado = 'pendiente_simulacion'
+                        UPDATE scada_commands
+                        SET status = 'simulacion_fallida',
+                            rejection_reason = :error,
+                            simulated_at = NOW()
+                        WHERE id = :id AND status = 'pendiente_simulacion'
                     """),
                     {"id": comando_id, "error": str(exc)[:500]},
                 )

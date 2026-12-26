@@ -158,12 +158,12 @@ Estados posibles: `pendiente` · `en curso` · `hecha` · `descartada`. Esta tab
 |---|---|---|---|---|---|---|---|
 | `S0` | Saneamiento previo de la auditoría: aislamiento, WebSocket, colas, datos fabricados y pruebas rotas | `E0` | `—` | `—` | Ninguna | `hecha` | `PR #21` |
 | `E0u` | Lanzador de módulos "Tablero de turno" e íconos propios de la plataforma | `E0` | `S0` | `—` | Ninguna | `hecha` | `HorizonF1` |
-| `E0i1` | ADR 0018 de código/esquema en inglés, glosario canónico `es → en`, actualización de `AGENTS.md` y adaptación de `guia-tecnica/` | `E0` | `S0` | `—` | Ninguna | `en curso` | `HorizonF3` |
+| `E0i1` | ADR 0018 de código/esquema en inglés, glosario canónico `es → en`, actualización de `AGENTS.md` y adaptación de `guia-tecnica/` | `E0` | `S0` | `—` | Ninguna | `hecha` | `PR #23` |
 | `E0p` | Verificación integral post-M2 en la nube, línea base en frío y cierre de regresiones residuales | `E0` | `S0` | `—` | Ninguna | `hecha` | `HorizonF2` |
 | `E6a` | Calidad continua (`F23`): CI liviano/pesado, acciones por SHA, regla gitleaks modelos y objetivos `make ci-*` | `E6` | `E0p` | `—` | Ninguna | `hecha` | `HorizonF2` |
-| `E0m` | Modo contingencia: falla de bomba, captación o tubería, con sectores sin agua, horas de reserva, orden de restablecimiento y aviso a usuarios | `E0` | `E0i1`, `E6a` | `—` *(criterios de reserva y prioridad: un ingeniero civil)* | Ninguna | `en curso` | `HorizonF3` |
-| `E0n` | Pérdidas por tramo: comparar lo que entra y lo que sale entre macromedidores | `E0` | `E0m` | `—` *(tolerancia del balance: un ingeniero civil)* | `0020a_flow_zones` | `en curso` | `HorizonF4` |
-| `E0i2` | Migración reversible del esquema PostgreSQL al inglés (`0020b_english_schema`) y consultas SQL `text()` / Grafana | `E0` | `E0i1`, `E0n` | `—` | `0020b_english_schema` | `pendiente` | `—` |
+| `E0m` | Modo contingencia: falla de bomba, captación o tubería, con sectores sin agua, horas de reserva, orden de restablecimiento y aviso a usuarios | `E0` | `E0i1`, `E6a` | `—` *(criterios de reserva y prioridad: un ingeniero civil)* | Ninguna | `hecha` | `PR #23` |
+| `E0n` | Pérdidas por tramo: comparar lo que entra y lo que sale entre macromedidores | `E0` | `E0m` | `—` *(tolerancia del balance: un ingeniero civil)* | `0020a_flow_zones` | `en curso` | `PR #24` |
+| `E0i2` | Migración reversible del esquema PostgreSQL al inglés (`0020b_english_schema`) y consultas SQL `text()` / Grafana | `E0` | `E0i1`, `E0n` | `—` | `0020b_english_schema` | `en curso` | `HorizonF5` |
 | `E0i3` | Estandarización al inglés del código interno Python (`src/`, `scripts/`, `tests/`), tareas Celery, comentarios y docstrings | `E0` | `E0i2` | `—` | Ninguna | `pendiente` | `—` |
 | `E0i4` | Estandarización al inglés de rutas/JSON de la API, código Frontend TypeScript/React y guardia automática anti-Spanglish | `E0` | `E0i3` | `—` | `0020c_mvt_english` | `pendiente` | `—` |
 | `E0a` | Bitácora inmutable y encadenada, reautenticación en calibración/telecontrol y `"Orden registrada"` | `E0` | `E0i4` | `—` *(cierra pregunta `G-HAL-04` #3 antes de empezar)* | `0021_bitacora_inmutable`, `0022_bitacora_encadenada`, `0023_orden_registrada` | `pendiente` | `—` |
@@ -378,7 +378,7 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 
 ### E0i1. ADR 0018 de código/esquema en inglés, glosario canónico `es → en`, actualización de `AGENTS.md` y adaptación de `guia-tecnica/`
 
-- **Estado (`HorizonF3`):** hechos el `ADR 0018`, el glosario de términos, la regla en `AGENTS.md`, la comprobación automática (`scripts/guardrails.py`) y la tabla 1:1 de tablas, columnas, funciones, variables, particiones y rutas (`docs/arquitectura/GLOSARIO_ESQUEMA_INGLES.md`, comparada con la base por `tests/test_schema_glossary.py`). **Decisión sobre `guia-tecnica/`:** no se reescribe. Cita el código actual como evidencia, y ese código sigue en español hasta `E0i2`–`E0i4`; su índice remite al glosario, que fija los nombres futuros. **Falta:** la aprobación del glosario por el usuario, que solo hace falta antes de `E0i2`.
+- **Estado (`PR #23`):** hechos el `ADR 0018`, el glosario de términos, la regla en `AGENTS.md`, la comprobación automática (`scripts/guardrails.py`) y la tabla 1:1 de tablas, columnas, funciones, variables, particiones y rutas (`docs/arquitectura/GLOSARIO_ESQUEMA_INGLES.md`, comparada con la base por `tests/test_schema_glossary.py`). **Decisión sobre `guia-tecnica/`:** no se reescribe. Cita el código actual como evidencia, y ese código sigue en español hasta `E0i2`–`E0i4`; su índice remite al glosario, que fija los nombres futuros. El usuario aprobó el glosario.
 
 - **Por qué:** el repositorio mezcla ~76 % de código y 100 % de esquema SQL en español (`ADR 0005`) con ~24 % heredado en inglés (`scenarios.py`, `calibration.py`, `telemetry_tasks.py`, `AlarmQueue.tsx`) y tareas híbridas en Spanglish (`simulate_red_task`, `simulate_all_redes_task`). Fijar primero el contrato único en un glosario canónico y adaptar `AGENTS.md` + `guia-tecnica/` impide mezclas, sinónimos inconsistentes y conflictos durante el renombre de BD, Python, API y Frontend (`E0i2`–`E0i4`).
 - **Qué `R-…` cumple:** `R-ETA-00` (orden interno previo a `E0.1`), `R-CON-10`, `R-PRI-02`, `R-PRI-03`, `R-PRI-06`.
@@ -453,6 +453,8 @@ Cada subsección está dimensionada para ejecutarse en **un solo chat y un solo 
 ---
 
 ### E0i2. Migración reversible del esquema PostgreSQL al inglés (`0020b_english_schema`) y consultas SQL `text()` / Grafana
+
+- **Estado (`HorizonF5`):** hecha y probada; ver [`2026-12-26-e0i2-esquema-en-ingles.md`](../verificaciones/2026-12-26-e0i2-esquema-en-ingles.md). La revisión anterior es `0020a_flow_zones`, no `0020`. Falta que el usuario apruebe el PR.
 
 - **Por qué:** el esquema vivo de PostgreSQL está en español (`redes`, `nodos`, `auditoria_*`, `bitacora_accesos`), lo que provoca fricción e inconsistencia contra el nuevo código en inglés. Renombrar todo el esquema en una sola migración reversible intermedia (`0020b_english_schema`, patrón exacto sin copia de filas de `0015_renombre_red.py`) preserva intacta la numeración `0021`–`0036` planeada en `00-INDICE.md` y no rompe datos ni SHA-256 existentes.
 - **Qué `R-…` cumple:** `R-ETA-00` (orden previo a `0021`), `R-CON-10`, `R-EST-03.04`.

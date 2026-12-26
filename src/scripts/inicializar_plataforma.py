@@ -98,14 +98,14 @@ def crear_admin_inicial() -> bool:
 
     email = os.getenv("ADMIN_INICIAL_EMAIL", f"{usuario}@localhost")
     with engine.begin() as conn:
-        existe = conn.execute(text("SELECT 1 FROM usuarios WHERE username = :u"), {"u": usuario}).first()
+        existe = conn.execute(text("SELECT 1 FROM users WHERE username = :u"), {"u": usuario}).first()
         if existe:
             log.info("Admin inicial: '%s' ya existe; no se modifica", usuario)
             return False
         conn.execute(
             text("""
-                INSERT INTO usuarios (rol_id, username, email, nombre_completo, hashed_password, activo)
-                SELECT r.id, :u, :e, :n, :h, TRUE FROM roles r WHERE r.nombre = 'admin'
+                INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
+                SELECT r.id, :u, :e, :n, :h, TRUE FROM roles r WHERE r.name = 'admin'
             """),
             {"u": usuario, "e": email, "n": "Administrador inicial", "h": hash_password(clave)},
         )
@@ -140,10 +140,10 @@ def sembrar_redes(simular: bool = True) -> list[str]:
     with engine.connect() as conn:
         filas = conn.execute(
             text("""
-            SELECT m.id, m.codigo
-            FROM redes m
-            WHERE m.activo = TRUE
-              AND NOT EXISTS (SELECT 1 FROM nodos n WHERE n.red_id = m.id)
+            SELECT m.id, m.code AS codigo
+            FROM networks m
+            WHERE m.is_active = TRUE
+              AND NOT EXISTS (SELECT 1 FROM nodes n WHERE n.network_id = m.id)
             ORDER BY m.id
         """)
         ).fetchall()
@@ -174,7 +174,7 @@ def _recalcular_confianza() -> None:
     from api.services.confianza import recalcular_niveles
 
     with sesion_de_tarea() as db:
-        ids = [r[0] for r in db.execute(text("SELECT DISTINCT red_id FROM nodos ORDER BY 1"))]
+        ids = [r[0] for r in db.execute(text("SELECT DISTINCT network_id AS red_id FROM nodes ORDER BY 1"))]
         for red_id in ids:
             recalcular_niveles(db, red_id)
     log.info("Confianza recalculada en %d redes", len(ids))

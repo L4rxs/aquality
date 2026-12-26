@@ -172,7 +172,7 @@ def versiones_modelo(
     """
     Modelo activo (SHA-256 y fecha del archivo) y cada aprobación que lo
     reemplazó, con quién aprobó, cuándo, con qué validación y el respaldo del
-    modelo anterior. Hasta F11 (tabla `modelos_version`) la historia sale de
+    modelo anterior. Hasta F11 (tabla `model_versions`) la historia sale de
     `calibraciones` aprobadas: una carga manual del `.inp` no aparece aquí.
     """
     return svc.versiones(db, red_id)

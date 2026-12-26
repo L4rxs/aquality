@@ -25,7 +25,7 @@ resultado incompleto sin avisar. Aquí:
    cierre es `None` (con demanda fija, EPANET devuelve en esos nodos valores
    sin sentido físico, del orden de -10⁶ mca, que no se muestran).
 
-La presión mínima normativa viene de `auditoria_reglas` (Art. 61, según la
+La presión mínima normativa viene de `audit_rules` (Art. 61, según la
 población de la red), leída por `ServicioNormativo` (F5); no hay umbrales de presión fijos en este módulo. La
 única constante es la tolerancia numérica para decir que la presión "cambió".
 
@@ -40,7 +40,7 @@ el resultado decía "0 sin servicio, 0 bajo el mínimo" porque ya estaban bajo
   que ya estaba en ≤ 0 mca sin el cierre y no empeora (no es atribuible).
 - `bajo_minimo`: cumplía la mínima y con el cierre queda por debajo.
 - `empeora_bajo_minimo`: ya estaba bajo la mínima antes del cierre y empeora
-  más que el umbral de caída de `auditoria_reglas` (`CAIDA_CRITICA_OPERACION`). Se
+  más que el umbral de caída de `audit_rules` (`CAIDA_CRITICA_OPERACION`). Se
   muestra como afectado ("ya bajo la mínima antes del cierre; empeora X mca").
   Sin esa regla, cualquier caída por encima de la tolerancia numérica cuenta
   como empeoramiento (no se supone un umbral) y el resultado lo dice.
@@ -244,7 +244,7 @@ def clasificar_nodo(
     Estado de un nodo de consumo con servicio por topología (función pura).
 
     ``pb``/``pc``: presión mínima base y con el cierre (mca); ``d``: peor Δ
-    (negativo si baja); ``caida_umbral``: caída positiva de `auditoria_reglas`
+    (negativo si baja); ``caida_umbral``: caída positiva de `audit_rules`
     (`CAIDA_CRITICA_OPERACION`) o None. Devuelve ``(estado, motivo)``.
     """
     empeora = d is not None and d <= -TOLERANCIA_MCA
@@ -358,7 +358,7 @@ def analizar_cierre(
     Simula la red base y la red con el cierre, y clasifica cada nodo.
 
     ``inp_path`` es una copia del modelo activo (nunca el ``red_activa.inp``:
-    no se escribe en él). ``presion_minima`` es la de `auditoria_reglas` o None si
+    no se escribe en él). ``presion_minima`` es la de `audit_rules` o None si
     la red no tiene población para elegir la regla. ``caida_umbral`` es la
     caída de `CAIDA_CRITICA_OPERACION` (mca, positiva) o None si la regla no
     tiene valor.

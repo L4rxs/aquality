@@ -94,7 +94,7 @@ class TestLoginEndToEnd:
     def usuario_legacy(self, db):
         db.execute(
             text("""
-            INSERT INTO usuarios (rol_id, username, email, hashed_password, activo)
+            INSERT INTO users (role_id, username, email, hashed_password, is_active)
             VALUES (1, 'usuario_legacy_s1', 'legacy_s1@test.local', :h, TRUE)
             ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password
         """),
@@ -102,7 +102,7 @@ class TestLoginEndToEnd:
         )
         db.commit()
         yield "usuario_legacy_s1"
-        db.execute(text("DELETE FROM usuarios WHERE username = 'usuario_legacy_s1'"))
+        db.execute(text("DELETE FROM users WHERE username = 'usuario_legacy_s1'"))
         db.commit()
 
     def test_login_con_hash_passlib_y_uso_del_token(self, client, usuario_legacy):

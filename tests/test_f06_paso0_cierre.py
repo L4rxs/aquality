@@ -133,12 +133,12 @@ class TestCereteMatriz02:
 def ingeniero_token(client):
     usuario = "test_ingeniero_f06_paso0"
     with SessionLocal() as s:
-        rol = s.execute(text("SELECT id FROM roles WHERE nombre = 'ingeniero'")).scalar()
+        rol = s.execute(text("SELECT id FROM roles WHERE name = 'ingeniero'")).scalar()
         s.execute(
             text("""
-            INSERT INTO usuarios (username, email, hashed_password, rol_id, activo)
+            INSERT INTO users (username, email, hashed_password, role_id, is_active)
             VALUES (:u, :u || '@test.local', :h, :r, TRUE)
-            ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id, activo = TRUE
+            ON CONFLICT (username) DO UPDATE SET role_id = EXCLUDED.role_id, is_active = TRUE
         """),
             {"u": usuario, "h": hash_password("ClaveIngenieroF06!"), "r": rol},
         )
@@ -148,7 +148,7 @@ def ingeniero_token(client):
 
 def test_api_cierre_de_cerete_marca_los_afectados(client, ingeniero_token):
     with SessionLocal() as s:
-        red_id = s.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar()
+        red_id = s.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar()
     if red_id is None:
         pytest.skip("la base de pruebas no tiene la red cerete")
     h = {"Authorization": f"Bearer {ingeniero_token}"}

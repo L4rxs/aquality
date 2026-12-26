@@ -77,12 +77,13 @@ def test_la_referencia_es_la_de_wntr(red_5000):
 
 
 def test_huella_sin_cambios_no_repite_el_montecarlo(db):
-    red = db.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar()
+    red = db.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar()
     if red is None:
         pytest.skip("Sin la red cerete en la base")
     inp = str(get_default_inp_path("cerete"))
     db.execute(
-        text("UPDATE confianza_nodo SET supuestos_banda = supuestos_banda - 'huella' WHERE red_id = :m"), {"m": red}
+        text("UPDATE node_confidence SET band_assumptions = band_assumptions - 'huella' WHERE network_id = :m"),
+        {"m": red},
     )
     db.commit()
     primero = C.recalcular_confianza(db, red, inp, muestras=12)
@@ -104,11 +105,12 @@ def test_huella_sin_cambios_no_repite_el_montecarlo(db):
 
 def test_la_transaccion_se_cierra_antes_de_simular(db, monkeypatch):
     """Mientras corre el Monte Carlo, la sesión no está "idle in transaction"."""
-    red = db.execute(text("SELECT id FROM redes WHERE codigo = 'cerete'")).scalar()
+    red = db.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar()
     if red is None:
         pytest.skip("Sin la red cerete en la base")
     db.execute(
-        text("UPDATE confianza_nodo SET supuestos_banda = supuestos_banda - 'huella' WHERE red_id = :m"), {"m": red}
+        text("UPDATE node_confidence SET band_assumptions = band_assumptions - 'huella' WHERE network_id = :m"),
+        {"m": red},
     )
     db.commit()
     visto: dict[str, bool] = {}

@@ -24,7 +24,7 @@ from api.core.errores import ErrorDeDominio
 
 def ingerir(db: Session, lecturas: Sequence[dict[str, Any]]) -> dict[str, Any]:
     """
-    Guarda en ``telemetria_raw`` las lecturas de nodos existentes y confirma.
+    Guarda en ``telemetry_raw`` las lecturas de nodos existentes y confirma.
 
     Cada lectura trae ``red_id``, ``nodo_id``, ``timestamp`` (con zona),
     ``tipo_sensor``, ``valor`` y ``calidad_dato``.
@@ -37,7 +37,7 @@ def ingerir(db: Session, lecturas: Sequence[dict[str, Any]]) -> dict[str, Any]:
     for mun_id in {m for m, _ in pares}:
         ids = [n for m, n in pares if m == mun_id]
         filas = db.execute(
-            text("SELECT id FROM nodos WHERE red_id = :m AND id = ANY(:ids)"), {"m": mun_id, "ids": ids}
+            text("SELECT id FROM nodes WHERE network_id = :m AND id = ANY(:ids)"), {"m": mun_id, "ids": ids}
         ).all()
         existentes.update((mun_id, r[0]) for r in filas)
 
@@ -59,7 +59,7 @@ def ingerir(db: Session, lecturas: Sequence[dict[str, Any]]) -> dict[str, Any]:
     if validas:
         db.execute(
             text("""
-            INSERT INTO telemetria_raw (red_id, nodo_id, timestamp, tipo_sensor, valor, calidad_dato)
+            INSERT INTO telemetry_raw (network_id, node_id, timestamp, sensor_type, value, data_quality)
             VALUES (:m, :n, :t, :tipo, :v, :c)
         """),
             [
@@ -94,17 +94,17 @@ def fusion(db: Session, nodo_id: str, red_id: int) -> dict[str, Any]:
     """
     filas = db.execute(
         text("""
-        SELECT p.valor_prom AS medido,
-               r.presion    AS simulado,
-               p.valor_prom - r.presion AS delta,
-               p.ventana_fin AS tiempo
-        FROM telemetria_promedios p
-        LEFT JOIN resultados_simulacion r
-            ON r.nodo_id = p.nodo_id
-           AND r.red_id = p.red_id
-           AND r.timestamp = date_bin('1 hour', p.ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00:00+00')
-        WHERE p.nodo_id = :n AND p.red_id = :m AND p.tipo_sensor = 'presion'
-        ORDER BY p.ventana_fin DESC
+        SELECT p.mean_value AS medido,
+               r.pressure    AS simulado,
+               p.mean_value - r.pressure AS delta,
+               p.window_end AS tiempo
+        FROM telemetry_averages p
+        LEFT JOIN simulation_results r
+            ON r.node_id = p.node_id
+           AND r.network_id = p.network_id
+           AND r.timestamp = date_bin('1 hour', p.window_start, TIMESTAMPTZ '2000-01-01 00:00:00+00')
+        WHERE p.node_id = :n AND p.network_id = :m AND p.sensor_type = 'presion'
+        ORDER BY p.window_end DESC
         LIMIT 24
     """),
         {"n": nodo_id, "m": red_id},

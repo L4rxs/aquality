@@ -80,14 +80,14 @@ def admin_token(client):
 
     # 1. Insertar/actualizar usuario directamente en la BD de prueba
     with SessionLocal() as db:
-        rol_row = db.execute(text("SELECT id FROM roles WHERE nombre='admin' LIMIT 1")).fetchone()
+        rol_row = db.execute(text("SELECT id FROM roles WHERE name='admin' LIMIT 1")).fetchone()
         rol_id = rol_row[0] if rol_row else 1
 
         db.execute(
             text("""
-            INSERT INTO usuarios (rol_id, username, email, nombre_completo, hashed_password, activo)
+            INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
             VALUES (:rol_id, :user, :email, :nombre, :pwd, TRUE)
-            ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password, activo = TRUE
+            ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password, is_active = TRUE
         """),
             {
                 "rol_id": rol_id,
@@ -112,12 +112,12 @@ def operador_token(client):
     test_pass = "SecureOperadorPass75!"
 
     with SessionLocal() as db:
-        rol_id = db.execute(text("SELECT id FROM roles WHERE nombre = 'operador'")).scalar()
+        rol_id = db.execute(text("SELECT id FROM roles WHERE name = 'operador'")).scalar()
         db.execute(
             text("""
-            INSERT INTO usuarios (username, email, hashed_password, rol_id, activo)
+            INSERT INTO users (username, email, hashed_password, role_id, is_active)
             VALUES (:u, :e, :h, :r, TRUE)
-            ON CONFLICT (username) DO UPDATE SET rol_id = EXCLUDED.rol_id, activo = TRUE
+            ON CONFLICT (username) DO UPDATE SET role_id = EXCLUDED.role_id, is_active = TRUE
         """),
             {
                 "u": test_user,
@@ -226,9 +226,9 @@ def almacen_temporal(tmp_path, monkeypatch):
 
     almacen_mod.reiniciar()
     with SessionLocal() as s:
-        maximo = s.execute(text("SELECT COALESCE(MAX(id), 0) FROM modelos_version")).scalar_one()
-        previos = dict(s.execute(text("SELECT id, modelo_version_id FROM redes")).all())
-        claves = [r[0] for r in s.execute(text("SELECT DISTINCT clave_objeto FROM modelos_version"))]
+        maximo = s.execute(text("SELECT COALESCE(MAX(id), 0) FROM model_versions")).scalar_one()
+        previos = dict(s.execute(text("SELECT id, model_version_id AS modelo_version_id FROM networks")).all())
+        claves = [r[0] for r in s.execute(text("SELECT DISTINCT object_key AS clave_objeto FROM model_versions"))]
     origen = almacen_mod.almacen()
     objetos = {c: origen.leer(c) for c in claves if origen.existe(c)}
     raiz = tmp_path / "almacen"
@@ -244,8 +244,8 @@ def almacen_temporal(tmp_path, monkeypatch):
     finally:
         with SessionLocal() as s:
             for red_id, vid in previos.items():
-                s.execute(text("UPDATE redes SET modelo_version_id = :v WHERE id = :r"), {"v": vid, "r": red_id})
-            s.execute(text("DELETE FROM modelos_version WHERE id > :m"), {"m": maximo})
+                s.execute(text("UPDATE networks SET model_version_id = :v WHERE id = :r"), {"v": vid, "r": red_id})
+            s.execute(text("DELETE FROM model_versions WHERE id > :m"), {"m": maximo})
             s.commit()
         almacen_mod.reiniciar()
 

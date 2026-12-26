@@ -57,18 +57,18 @@ class TestPersistencia24h:
     @pytest.fixture
     def ventana_cerete(self, db):
         v = calcular_ventana(NOW_FIJO, 24)
-        mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
+        mid = db.execute(text("SELECT id FROM networks WHERE code='cerete'")).scalar()
         yield v, mid
         db.execute(
             text("""
-            DELETE FROM resultados_simulacion
-            WHERE red_id = :m AND timestamp >= :a AND timestamp < :b
+            DELETE FROM simulation_results
+            WHERE network_id = :m AND timestamp >= :a AND timestamp < :b
         """),
             {"m": mid, "a": v["base"], "b": v["base"] + timedelta(hours=24)},
         )
         db.execute(
             text("""
-            DELETE FROM simulaciones WHERE red_id = :m AND timestamp = :a
+            DELETE FROM simulations WHERE network_id = :m AND timestamp = :a
         """),
             {"m": mid, "a": v["base"]},
         )
@@ -82,9 +82,9 @@ class TestPersistencia24h:
         rows = db.execute(
             text("""
             SELECT COUNT(DISTINCT timestamp), MAX(sd) FROM (
-                SELECT timestamp, STDDEV(presion) OVER (PARTITION BY nodo_id) AS sd
-                FROM resultados_simulacion
-                WHERE red_id = :m AND timestamp >= :a AND timestamp < :b
+                SELECT timestamp, STDDEV(pressure) OVER (PARTITION BY node_id) AS sd
+                FROM simulation_results
+                WHERE network_id = :m AND timestamp >= :a AND timestamp < :b
             ) t
         """),
             {"m": mid, "a": v["base"], "b": v["base"] + timedelta(hours=24)},
@@ -106,8 +106,8 @@ class TestPersistencia24h:
         ts_7am = datetime(2026, 1, 15, 7, 0, tzinfo=COL_TZ)
         filas = db.execute(
             text("""
-            SELECT nodo_id, presion FROM resultados_simulacion
-            WHERE red_id = :m AND timestamp = :t
+            SELECT node_id AS nodo_id, pressure AS presion FROM simulation_results
+            WHERE network_id = :m AND timestamp = :t
         """),
             {"m": mid, "t": ts_7am},
         ).fetchall()
@@ -130,8 +130,8 @@ class TestPersistencia24h:
 
         ids = db.execute(
             text("""
-            SELECT DISTINCT simulacion_id FROM resultados_simulacion
-            WHERE red_id = :m AND timestamp >= :a AND timestamp < :b
+            SELECT DISTINCT simulation_id AS simulacion_id FROM simulation_results
+            WHERE network_id = :m AND timestamp >= :a AND timestamp < :b
         """),
             {"m": mid, "a": v["base"], "b": v["base"] + timedelta(hours=24)},
         ).fetchall()

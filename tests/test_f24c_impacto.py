@@ -175,7 +175,9 @@ def test_reglas_de_f24c_y_version_nueva_sin_aval(db):
     filas = {
         r.codigo: r
         for r in db.execute(
-            text("SELECT codigo, tipo_fuente, valor_max, activo, justificacion, nota FROM auditoria_reglas")
+            text(
+                "SELECT code AS codigo, source_type AS tipo_fuente, max_value AS valor_max, is_active AS activo, justification AS justificacion, note AS nota FROM audit_rules"
+            )
         )
     }
     for cod, valor in motor.UMBRALES_CAIDA.items():
@@ -198,11 +200,10 @@ class TestSeparacionDeParametros:
         assert r.status_code == 403, r.text
         assert "requisito normativo" in r.json()["detail"]
         assert (
-            db.execute(text("SELECT valor_min FROM auditoria_reglas WHERE codigo='P_MIN_DIN_MAS_12500'")).scalar() == 15
+            db.execute(text("SELECT min_value AS valor_min FROM audit_rules WHERE code='P_MIN_DIN_MAS_12500'")).scalar()
+            == 15
         )
-        assert db.execute(
-            text("SELECT count(*) FROM bitacora_accesos WHERE accion = 'regla_normativa_denegada'")
-        ).scalar()
+        assert db.execute(text("SELECT count(*) FROM access_logs WHERE action = 'regla_normativa_denegada'")).scalar()
 
     def test_el_ingeniero_ajusta_un_umbral_tecnico_y_el_conjunto_pierde_el_aval(
         self,
@@ -302,7 +303,7 @@ class TestExcepcionJustificada:
         # Bitácora con nombre y matrícula
         fila = db.execute(
             text("""
-            SELECT detalle FROM bitacora_accesos WHERE accion = 'auditoria_excepcion_justificada' AND exito
+            SELECT detail AS detalle FROM access_logs WHERE action = 'auditoria_excepcion_justificada' AND succeeded
             ORDER BY id DESC LIMIT 1
         """)
         ).scalar()
@@ -335,12 +336,12 @@ def test_sin_poblacion_del_sistema_existente_el_informe_previo_la_pide(client, a
 
     cer, pob, lon, lat = db.execute(
         text("""
-        SELECT m.id, m.poblacion, ST_X(n.geom), ST_Y(n.geom) FROM nodos n JOIN redes m ON m.id=n.red_id
-        WHERE m.codigo='cerete' AND n.id='BQ_BELLA_VISTA'
+        SELECT m.id, m.population AS poblacion, ST_X(n.geom), ST_Y(n.geom) FROM nodes n JOIN networks m ON m.id=n.network_id
+        WHERE m.code='cerete' AND n.id='BQ_BELLA_VISTA'
     """)
     ).fetchone()
     x, y = Transformer.from_crs(4326, 9377, always_xy=True).transform(lon, lat)
-    db.execute(text("UPDATE redes SET poblacion = NULL WHERE id = :m"), {"m": cer})
+    db.execute(text("UPDATE networks SET population = NULL WHERE id = :m"), {"m": cer})
     db.commit()
     try:
         r = _crear(
@@ -355,5 +356,5 @@ def test_sin_poblacion_del_sistema_existente_el_informe_previo_la_pide(client, a
         assert prob and prob[0]["severidad"] == "advertencia"
         assert "Parámetro por confirmar" in prob[0]["mensaje"]
     finally:
-        db.execute(text("UPDATE redes SET poblacion = :p WHERE id = :m"), {"p": pob, "m": cer})
+        db.execute(text("UPDATE networks SET population = :p WHERE id = :m"), {"p": pob, "m": cer})
         db.commit()

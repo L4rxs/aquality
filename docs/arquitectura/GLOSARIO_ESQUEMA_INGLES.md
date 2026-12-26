@@ -1,8 +1,8 @@
 # Nombres de la base de datos y de la API: español → inglés
 
-Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). **Nada de esto está renombrado todavía**: hasta entonces el código usa los nombres de la primera columna. Los términos sueltos están en [GLOSARIO_CODIGO_INGLES.md](GLOSARIO_CODIGO_INGLES.md); la decisión, en [ADR 0018](../adr/0018-codigo-y-esquema-en-ingles.md).
+Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). **La base ya usa los nombres en inglés** desde la revisión `0020b_english_schema`. Los nombres de Python, las rutas y las claves de los JSON siguen en español hasta `E0i3` y `E0i4`; mientras tanto las consultas devuelven cada columna con su nombre anterior (`name AS nombre`). Los términos sueltos están en [GLOSARIO_CODIGO_INGLES.md](GLOSARIO_CODIGO_INGLES.md); la decisión, en [ADR 0018](../adr/0018-codigo-y-esquema-en-ingles.md).
 
-`tests/test_schema_glossary.py` compara estas tablas con la base: falla si una tabla, columna o función no aparece, si sobra una, o si dos columnas de una misma tabla quedarían con el mismo nombre. Una migración que agregue nombres antes de `E0i2` los agrega también aquí.
+`tests/test_schema_glossary.py` compara estas tablas con la base: falla si una tabla, columna o función no aparece, si sobra una, o si dos nombres se traducen igual. Una migración que agregue nombres los agrega también aquí, con «sin cambio».
 
 ## Reglas
 
@@ -10,7 +10,8 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 - `mca` (metros de columna de agua) pasa a `mwc`. `ianc` pasa a `nrw` (agua no contabilizada).
 - **Los valores guardados no se traducen** (`'pendiente'`, `'APROBADO'`, los roles `gerencia` o `ingeniero`, los códigos de reglas): forman parte de documentos firmados y de lo que ve el usuario. Lo mismo vale para las claves dentro de los JSON ya firmados.
 - Índices, restricciones, secuencias, disparadores y políticas siguen el nombre de su tabla y sus columnas.
-- `aq_nombres_red_f13` y `aq_renombres_f13` son registros de las migraciones `0016` y `0015`, y su `downgrade` los lee: no se tocan. Las columnas `red` y `nombre` de la primera, y `orden`, `clase`, `tabla`, `viejo` y `nuevo` de la segunda, tampoco cambian.
+- `aq_nombres_red_f13` y `aq_renombres_f13` son registros de las migraciones `0016` y `0015`, y su `downgrade` los lee: no se tocan. Las columnas `red` y `nombre` de la primera, y `orden`, `clase`, `tabla`, `viejo` y `nuevo` de la segunda, tampoco cambian. `aq_schema_renames_0020b` guarda cómo deshacer cada renombre de `E0i2`.
+- `network_min_pressure(p_red_id)` conserva el nombre de su argumento: dos vistas dependen de la función y PostgreSQL no deja cambiarlo sin borrarlas.
 - `ordenes` pasa a `field_orders`, no a `work_orders`: ese nombre está reservado para las órdenes de trabajo de `E5`.
 
 ## Tablas y vistas
@@ -20,6 +21,7 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `alertas` | `alerts` |
 | `aq_nombres_red_f13` | sin cambio |
 | `aq_renombres_f13` | sin cambio |
+| `aq_schema_renames_0020b` | sin cambio |
 | `auditoria_corridas` | `audit_runs` |
 | `auditoria_hallazgos` | `audit_findings` |
 | `auditoria_proyectos` | `audit_projects` |
@@ -134,7 +136,6 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `certificado_ruta` | `certificate_path` |
 | `certificado_sha256` | `certificate_sha256` |
 | `certificado_vence` | `certificate_expires_on` |
-| `clase` | `kind` |
 | `clave_objeto` | `object_key` |
 | `cloro_dosis_entrada` | `chlorine_inlet_dose` |
 | `cloro_max_admisible` | `chlorine_max_allowed` |
@@ -307,7 +308,6 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `nota` | `note` |
 | `notas` | `notes` |
 | `notas_resultado` | `result_notes` |
-| `nuevo` | `new_name` |
 | `numero` | `number` |
 | `observaciones` | `remarks` |
 | `operario_id` | `field_worker_id` |
@@ -359,7 +359,6 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `radio_empalme_m` | `connection_radius_m` |
 | `recibido_en` | `received_at` |
 | `recurso` | `resource` |
-| `red` | `network` |
 | `red_id` | `network_id` |
 | `red_objetivo_id` | `target_network_id` |
 | `reemplaza_a` | `replaces_id` |
@@ -394,7 +393,6 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `simulacion_timestamp` | `simulation_timestamp` |
 | `simulado_en` | `simulated_at` |
 | `supuestos_banda` | `band_assumptions` |
-| `tabla` | `table_name` |
 | `tamano_bytes` | `size_bytes` |
 | `tarea_celery_id` | `celery_task_id` |
 | `telefono` | `phone` |
@@ -443,12 +441,11 @@ Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). *
 | `ventana_inicio` | `window_start` |
 | `veredicto` | `verdict` |
 | `veredicto_automatico` | `automatic_verdict` |
-| `viejo` | `old_name` |
 | `zona` | `zone` |
 
 ### Columnas que no cambian
 
-`anomaly_score`, `assigned_at`, `bounding_box`, `completed_at`, `created_at`, `created_by`, `decision`, `direction`, `email`, `error`, `geom`, `hashed_password`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `k1`, `k2`, `lat`, `lon`, `material`, `multipliers`, `name`, `nit`, `node_id`, `pdf_sha256`, `pipe_id`, `plan_id`, `project_id`, `reading_interval_min`, `run_id`, `sector`, `sector_id`, `sha256`, `supervisor`, `task_id`, `timestamp`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `updated_at`, `username`, `version`, `version_num`, `zone_id`
+`anomaly_score`, `assigned_at`, `bounding_box`, `completed_at`, `created_at`, `created_by`, `decision`, `direction`, `email`, `error`, `geom`, `hashed_password`, `id`, `inp_base_sha256`, `ip`, `is_anomaly`, `k1`, `k2`, `lat`, `lon`, `material`, `multipliers`, `name`, `nit`, `node_id`, `pdf_sha256`, `pipe_id`, `plan_id`, `project_id`, `reading_interval_min`, `run_id`, `sector`, `sector_id`, `sha256`, `supervisor`, `task_id`, `timestamp`, `token_sha256`, `tolerance_pct`, `tolerance_set_at`, `tolerance_set_by`, `undo`, `updated_at`, `username`, `version`, `version_num`, `zone_id`
 
 ## Funciones
 

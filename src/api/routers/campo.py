@@ -134,17 +134,17 @@ def listar_mediciones(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
 ):
-    filtro = " AND m.nodo_id = :n" if nodo_id else ""
+    filtro = " AND m.node_id = :n" if nodo_id else ""
     rows = db.execute(
         text(f"""
-            SELECT m.id, m.nodo_id, m.fecha_hora, m.presion_mca, m.tipo_captura,
-                   m.instrumento_codigo, m.observaciones, m.distancia_nodo_m,
-                   m.presion_simulada_mca, m.delta_mca, m.error_porcentual,
-                   m.lote_id, u.username, m.creado_en, m.plan_visita_id
-            FROM mediciones_campo m
-            LEFT JOIN usuarios u ON u.id = m.operario_id
-            WHERE m.red_id = :m {filtro}
-            ORDER BY m.fecha_hora DESC
+            SELECT m.id, m.node_id AS nodo_id, m.measured_at AS fecha_hora, m.pressure_mwc AS presion_mca, m.capture_type AS tipo_captura,
+                   m.instrument_code AS instrumento_codigo, m.remarks AS observaciones, m.node_distance_m AS distancia_nodo_m,
+                   m.simulated_pressure_mwc AS presion_simulada_mca, m.delta_mwc AS delta_mca, m.error_pct AS error_porcentual,
+                   m.batch_id AS lote_id, u.username, m.created_at AS creado_en, m.visit_plan_id AS plan_visita_id
+            FROM field_measurements m
+            LEFT JOIN users u ON u.id = m.field_worker_id
+            WHERE m.network_id = :m {filtro}
+            ORDER BY m.measured_at DESC
             LIMIT :lim
         """),
         {"m": red_id, "n": nodo_id, "lim": limit},

@@ -191,8 +191,8 @@ def pump_network():
     with SessionLocal() as s:
         row = s.execute(
             text("""
-            SELECT t.red_id, t.id FROM tuberias t JOIN redes r ON r.id = t.red_id
-             WHERE t.tipo = 'pump' AND t.activo AND r.codigo = 'cerete' ORDER BY t.id LIMIT 1
+            SELECT t.network_id AS red_id, t.id FROM pipes t JOIN networks r ON r.id = t.network_id
+             WHERE t.type = 'pump' AND t.is_active AND r.code = 'cerete' ORDER BY t.id LIMIT 1
         """)
         ).one()
     return SimpleNamespace(id=row[0], pump=row[1])
@@ -268,8 +268,8 @@ def test_management_can_look_but_not_run(client, pump_network):
     with SessionLocal() as s:
         s.execute(
             text("""
-            INSERT INTO usuarios (username, email, hashed_password, rol_id, activo)
-            SELECT 'test_gerencia_e0m', 'gerencia_e0m@test.local', :h, id, TRUE FROM roles WHERE nombre = 'gerencia'
+            INSERT INTO users (username, email, hashed_password, role_id, is_active)
+            SELECT 'test_gerencia_e0m', 'gerencia_e0m@test.local', :h, id, TRUE FROM roles WHERE name = 'gerencia'
             ON CONFLICT (username) DO NOTHING
         """),
             {"h": hash_password(secrets.token_urlsafe(24))},

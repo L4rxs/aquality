@@ -12,7 +12,7 @@ from api.core.errores import ErrorDeDominio
 
 
 def _id_red(db: Session, codigo: str) -> int:
-    mid = db.execute(text("SELECT id FROM redes WHERE codigo = :c"), {"c": codigo}).scalar()
+    mid = db.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": codigo}).scalar()
     if mid is None:
         raise ErrorDeDominio(404, "Red hidráulica no encontrada")
     return int(mid)
@@ -22,16 +22,16 @@ def cloro_por_red(db: Session, codigo: str) -> dict[str, Any]:
     """Último resultado de calidad de cada nudo de la red ``codigo`` (hasta 5000); sin dato es ``None``, nunca 0."""
     filas = db.execute(
         text("""
-        SELECT * FROM (
-            SELECT DISTINCT ON (c.nodo_id)
-                   c.nodo_id, c.timestamp, c.cloro_residual, c.edad_agua_horas,
-                   c.cumple_norma, c.tipo_alerta,
+        SELECT node_id, timestamp, residual_chlorine, water_age_hours, is_compliant, alert_type, lat, lon FROM (
+            SELECT DISTINCT ON (c.node_id)
+                   c.node_id, c.timestamp, c.residual_chlorine, c.water_age_hours,
+                   c.is_compliant, c.alert_type,
                    ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon
-            FROM resultados_calidad c
-            LEFT JOIN nodos n ON n.red_id = c.red_id AND n.id = c.nodo_id
-            WHERE c.red_id = :m
-            ORDER BY c.nodo_id, c.timestamp DESC
-        ) ultimo
+            FROM quality_results c
+            LEFT JOIN nodes n ON n.network_id = c.network_id AND n.id = c.node_id
+            WHERE c.network_id = :m
+            ORDER BY c.node_id, c.timestamp DESC
+        ) latest
         ORDER BY timestamp DESC LIMIT 5000
     """),
         {"m": _id_red(db, codigo)},
@@ -56,8 +56,9 @@ def cloro_por_red(db: Session, codigo: str) -> dict[str, Any]:
     ]
     cfg = db.execute(
         text("""
-        SELECT cloro_min_admisible, cloro_max_admisible, edad_agua_max_horas
-        FROM configuracion_calidad WHERE red_id = :m
+        SELECT chlorine_min_allowed AS cloro_min_admisible, chlorine_max_allowed AS cloro_max_admisible,
+               max_water_age_hours AS edad_agua_max_horas
+        FROM quality_settings WHERE network_id = :m
     """),
         {"m": _id_red(db, codigo)},
     ).first()

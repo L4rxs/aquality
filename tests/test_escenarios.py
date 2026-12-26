@@ -337,7 +337,7 @@ class TestSimulacion:
 
         # Verificar estado post-simulación (Celery puede dejar 'simulando' de inmediato)
         esc_row = db.execute(
-            text("SELECT estado FROM escenarios WHERE id = :id"),
+            text("SELECT status AS estado FROM scenarios WHERE id = :id"),
             {"id": esc_id},
         ).fetchone()
         estado_actual = esc_row[0] if esc_row else "desconocido"

@@ -63,12 +63,13 @@ def _aval_vigente(fila: dict[str, Any], hoy: date | None = None) -> tuple[bool, 
 
 
 _SQL_AVALES = """
-    SELECT a.id, a.reglas_version, a.ingeniero, a.ingeniero_id, a.perfil_id, a.avalado_en,
-           r.revocado_en, r.motivo AS motivo_revocacion,
-           p.activo AS perfil_activo, p.estado AS perfil_estado, p.certificado_vence
-    FROM avales_reglas a
-    LEFT JOIN revocaciones_aval r ON r.aval_id = a.id
-    LEFT JOIN perfiles_profesionales p ON p.id = a.perfil_id
+    SELECT a.id, a.rules_version AS reglas_version, a.engineer AS ingeniero, a.engineer_id AS ingeniero_id,
+           a.profile_id AS perfil_id, a.endorsed_at AS avalado_en,
+           r.revoked_at AS revocado_en, r.reason AS motivo_revocacion,
+           p.is_active AS perfil_activo, p.status AS perfil_estado, p.certificate_expires_on AS certificado_vence
+    FROM rule_endorsements a
+    LEFT JOIN endorsement_revocations r ON r.endorsement_id = a.id
+    LEFT JOIN professional_profiles p ON p.id = a.profile_id
 """
 
 
@@ -76,7 +77,7 @@ def aval_de_version(db: Session, reglas_version: str) -> dict[str, Any]:
     """El aval vigente más reciente de esa versión (``{"avalado": False}`` si ninguno la avala hoy)."""
     filas = (
         db.execute(
-            text(_SQL_AVALES + " WHERE a.reglas_version = :v ORDER BY a.avalado_en DESC, a.id DESC"),
+            text(_SQL_AVALES + " WHERE a.rules_version = :v ORDER BY a.endorsed_at DESC, a.id DESC"),
             {"v": reglas_version},
         )
         .mappings()
@@ -100,7 +101,7 @@ def aval_de_version(db: Session, reglas_version: str) -> dict[str, Any]:
 def estado(db: Session) -> dict[str, Any]:
     """Versión vigente del conjunto de reglas, su aval y el historial de avales (con revocaciones)."""
     version = version_vigente(db)
-    historial = db.execute(text(_SQL_AVALES + " ORDER BY a.avalado_en DESC, a.id DESC LIMIT 20")).mappings().all()
+    historial = db.execute(text(_SQL_AVALES + " ORDER BY a.endorsed_at DESC, a.id DESC LIMIT 20")).mappings().all()
     out = []
     for h in historial:
         vigente, motivo = _aval_vigente(dict(h))
@@ -138,8 +139,8 @@ def revocar(db: Session, aval_id: int, usuario_id: int, es_admin: bool, motivo: 
     row = (
         db.execute(
             text(
-                "SELECT a.ingeniero_id, r.id AS revocacion FROM avales_reglas a "
-                "LEFT JOIN revocaciones_aval r ON r.aval_id = a.id WHERE a.id = :i"
+                "SELECT a.engineer_id AS ingeniero_id, r.id AS revocacion FROM rule_endorsements a "
+                "LEFT JOIN endorsement_revocations r ON r.endorsement_id = a.id WHERE a.id = :i"
             ),
             {"i": aval_id},
         )
@@ -153,7 +154,7 @@ def revocar(db: Session, aval_id: int, usuario_id: int, es_admin: bool, motivo: 
     if row["revocacion"]:
         raise ErrorDeDominio(409, "Ese aval ya está revocado")
     db.execute(
-        text("INSERT INTO revocaciones_aval (aval_id, revocado_por, motivo) VALUES (:a, :u, :m)"),
+        text("INSERT INTO endorsement_revocations (endorsement_id, revoked_by, reason) VALUES (:a, :u, :m)"),
         {"a": aval_id, "u": usuario_id, "m": motivo},
     )
     db.commit()
@@ -179,7 +180,7 @@ def avalar(
     if not ok or perfil is None:
         raise ErrorDeDominio(403, motivo or "No puede avalar")
     ya = db.execute(
-        text("SELECT 1 FROM avales_reglas WHERE reglas_version = :v AND perfil_id = :p"),
+        text("SELECT 1 FROM rule_endorsements WHERE rules_version = :v AND profile_id = :p"),
         {"v": vigente, "p": perfil["id"]},
     ).first()
     if ya:
@@ -191,7 +192,7 @@ def avalar(
     }
     db.execute(
         text("""
-            INSERT INTO avales_reglas (reglas_version, reglas, ingeniero_id, perfil_id, ingeniero, declaracion)
+            INSERT INTO rule_endorsements (rules_version, rules, engineer_id, profile_id, engineer, statement)
             VALUES (:v, CAST(:r AS jsonb), :u, :p, CAST(:i AS jsonb), :d)
         """),
         {

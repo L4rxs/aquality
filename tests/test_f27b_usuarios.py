@@ -47,8 +47,8 @@ def limpiar_usuarios(db):
         db.rollback()
         db.execute(
             text("""
-            DELETE FROM usuarios WHERE username LIKE :p
-              AND id NOT IN (SELECT usuario_id FROM perfiles_profesionales)
+            DELETE FROM users WHERE username LIKE :p
+              AND id NOT IN (SELECT user_id FROM professional_profiles)
         """),
             {"p": PREFIJO + "%"},
         )
@@ -83,7 +83,9 @@ def _login(client, username, password):
 def _ultima(db, accion):
     return (
         db.execute(
-            text("SELECT exito, detalle, recurso FROM bitacora_accesos WHERE accion = :a ORDER BY id DESC LIMIT 1"),
+            text(
+                "SELECT succeeded AS exito, detail AS detalle, resource AS recurso FROM access_logs WHERE action = :a ORDER BY id DESC LIMIT 1"
+            ),
             {"a": accion},
         )
         .mappings()
@@ -151,7 +153,7 @@ class TestDesactivarUsuarios:
     def test_desactivar_cierra_sesiones_y_reactivar(self, client, admin_token, limpiar_usuarios, db):
         clave = _clave()
         uid = _crear(client, admin_token, PREFIJO + "bea", password=clave).json()["id"]
-        db.execute(text("UPDATE usuarios SET debe_cambiar_password = FALSE WHERE id = :i"), {"i": uid})
+        db.execute(text("UPDATE users SET must_change_password = FALSE WHERE id = :i"), {"i": uid})
         db.commit()
         tok = _login(client, PREFIJO + "bea", clave).json()["access_token"]
         assert client.get("/api/v1/auth/me", headers=auth(tok)).status_code == 200
@@ -163,7 +165,7 @@ class TestDesactivarUsuarios:
         assert _login(client, PREFIJO + "bea", clave).status_code == 401
         assert _ultima(db, "usuario_desactivado")["detalle"]["usuario_id"] == uid
         # Nada se borró: el usuario sigue en la base
-        assert db.execute(text("SELECT count(*) FROM usuarios WHERE id = :i"), {"i": uid}).scalar() == 1
+        assert db.execute(text("SELECT count(*) FROM users WHERE id = :i"), {"i": uid}).scalar() == 1
         again = client.post(f"{USUARIOS}/{uid}/activacion", headers=auth(admin_token), json={"activo": False})
         assert again.status_code == 409
 
@@ -204,7 +206,7 @@ class TestPerfilesYBitacora:
         b = _ultima(db, "perfil_profesional_validacion_rechazada")
         assert b["exito"] is False and b["detalle"]["perfil_id"] == propio
         assert "propio perfil" in b["detalle"]["motivo"]
-        db.execute(text("DELETE FROM perfiles_profesionales WHERE usuario_id = :u"), {"u": adm_id})
+        db.execute(text("DELETE FROM professional_profiles WHERE user_id = :u"), {"u": adm_id})
         db.commit()
 
     def test_firma_fallida_registra_el_motivo(self, client, firmante, dictamen_pendiente, db):  # noqa: F811
@@ -290,7 +292,7 @@ class TestRevocarAval:
         assert b["exito"] is False and b["detalle"]["estado_http"] == 409
 
         # La revocación es inmutable
-        for sql in ("UPDATE revocaciones_aval SET motivo = 'cambiado'", "DELETE FROM revocaciones_aval"):
+        for sql in ("UPDATE endorsement_revocations SET reason = 'cambiado'", "DELETE FROM endorsement_revocations"):
             with pytest.raises(DBAPIError, match="revocacion_inmutable"):
                 db.execute(text(sql))
             db.rollback()
@@ -321,7 +323,7 @@ class TestRevocarAval:
         assert client.get(AVAL, headers=auth(firmante["token"])).json()["aval"]["avalado"] is True
 
         db.execute(
-            text("UPDATE perfiles_profesionales SET certificado_vence = CURRENT_DATE - 1 WHERE id = :i"),
+            text("UPDATE professional_profiles SET certificate_expires_on = CURRENT_DATE - 1 WHERE id = :i"),
             {"i": firmante["perfil_id"]},
         )
         db.commit()
@@ -332,9 +334,9 @@ class TestRevocarAval:
 
 def _limpiar_revocaciones(db) -> None:
     db.rollback()
-    db.execute(text("ALTER TABLE revocaciones_aval DISABLE TRIGGER tr_revocaciones_aval_inmutable"))
-    db.execute(text("DELETE FROM revocaciones_aval"))
-    db.execute(text("ALTER TABLE revocaciones_aval ENABLE TRIGGER tr_revocaciones_aval_inmutable"))
+    db.execute(text("ALTER TABLE endorsement_revocations DISABLE TRIGGER tr_endorsement_revocations_immutable"))
+    db.execute(text("DELETE FROM endorsement_revocations"))
+    db.execute(text("ALTER TABLE endorsement_revocations ENABLE TRIGGER tr_endorsement_revocations_immutable"))
     db.commit()
 
 

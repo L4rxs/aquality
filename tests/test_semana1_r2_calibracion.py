@@ -101,19 +101,19 @@ class TestMAE:
 class TestValidacionContraMediciones:
     @pytest.fixture
     def red_cerete(self, db):
-        mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
+        mid = db.execute(text("SELECT id FROM networks WHERE code='cerete'")).scalar()
         # Fuentes de "mediciones" de la validación: telemetría y campo (Semana 2)
-        db.execute(text("DELETE FROM telemetria_promedios WHERE red_id = :m"), {"m": mid})
-        db.execute(text("DELETE FROM mediciones_campo WHERE red_id = :m"), {"m": mid})
+        db.execute(text("DELETE FROM telemetry_averages WHERE network_id = :m"), {"m": mid})
+        db.execute(text("DELETE FROM field_measurements WHERE network_id = :m"), {"m": mid})
         db.commit()
         yield mid
         db.rollback()
         # Fuentes de "mediciones" de la validación: telemetría y campo (Semana 2)
-        db.execute(text("DELETE FROM telemetria_promedios WHERE red_id = :m"), {"m": mid})
-        db.execute(text("DELETE FROM mediciones_campo WHERE red_id = :m"), {"m": mid})
+        db.execute(text("DELETE FROM telemetry_averages WHERE network_id = :m"), {"m": mid})
+        db.execute(text("DELETE FROM field_measurements WHERE network_id = :m"), {"m": mid})
         db.execute(
             text("""
-            DELETE FROM calibraciones WHERE red_id = :m AND periodo_ano = 1999
+            DELETE FROM calibrations WHERE network_id = :m AND period_year = 1999
         """),
             {"m": mid},
         )
@@ -125,9 +125,9 @@ class TestValidacionContraMediciones:
         ini = (hoy - timedelta(days=1)).replace(hour=hora_local)
         db.execute(
             text("""
-            INSERT INTO telemetria_promedios
-                (red_id, nodo_id, ventana_inicio, ventana_fin, tipo_sensor,
-                 valor_prom, valor_min, valor_max, muestras)
+            INSERT INTO telemetry_averages
+                (network_id, node_id, window_start, window_end, sensor_type,
+                 mean_value, min_value, max_value, samples)
             VALUES (:m, :n, :i, :f, 'presion', :v, :v, :v, 1)
         """),
             {"m": mid, "n": nodo, "i": ini, "f": ini + timedelta(minutes=5), "v": valor},
@@ -137,7 +137,7 @@ class TestValidacionContraMediciones:
     def _validar(self, db, mid, activo, candidato):
         cal_id = db.execute(
             text("""
-            INSERT INTO calibraciones (red_id, periodo_mes, periodo_ano, estado)
+            INSERT INTO calibrations (network_id, period_month, period_year, status)
             VALUES (:m, 1, 1999, 'ejecutando') RETURNING id
         """),
             {"m": mid},
@@ -162,7 +162,7 @@ class TestValidacionContraMediciones:
         assert res["advertencia"]
         assert res["mae_despues"] is None
         guardado = db.execute(
-            text("SELECT estado FROM calibraciones WHERE id = :i"), {"i": res["calibracion_id"]}
+            text("SELECT status AS estado FROM calibrations WHERE id = :i"), {"i": res["calibracion_id"]}
         ).scalar()
         assert guardado == ESTADO_SOLO_FACTURACION
 

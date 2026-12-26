@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
 Fixture de telemetría de PRUEBA (F24b): siembra 24 h de promedios de 5 min
-ficticios en `telemetria_promedios` para una red, con los casos que el módulo
+ficticios en `telemetry_averages` para una red, con los casos que el módulo
 de Telemetría debe mostrar (normal, bajo la banda, sin conexión, caudal y
 cloro). Solo para pruebas, capturas y la regresión visual: nunca en
 producción.
@@ -63,7 +63,7 @@ CASOS: list[tuple[str, str]] = [
 def limpiar(db: Session, red_id: int) -> int:
     """Borra solo las filas sembradas por este fixture."""
     n = db.execute(
-        text("DELETE FROM telemetria_promedios WHERE red_id = :r AND muestras = :m"),
+        text("DELETE FROM telemetry_averages WHERE network_id = :r AND samples = :m"),
         {"r": red_id, "m": MUESTRAS_FIXTURE},
     ).rowcount
     return int(n or 0)
@@ -83,8 +83,8 @@ def sembrar(db: Session, red_id: int, ahora: datetime | None = None) -> dict[str
         r[0]
         for r in db.execute(
             text("""
-            SELECT id FROM nodos
-             WHERE red_id = :r AND geom IS NOT NULL AND lower(tipo) IN ('junction', 'nudo', 'union')
+            SELECT id FROM nodes
+             WHERE network_id = :r AND geom IS NOT NULL AND lower(type) IN ('junction', 'nudo', 'union')
              ORDER BY id LIMIT :n
         """),
             {"r": red_id, "n": len(CASOS)},
@@ -107,8 +107,8 @@ def sembrar(db: Session, red_id: int, ahora: datetime | None = None) -> dict[str
             t += VENTANA
     db.execute(
         text("""
-        INSERT INTO telemetria_promedios
-               (red_id, nodo_id, ventana_inicio, ventana_fin, tipo_sensor, valor_prom, valor_min, valor_max, muestras)
+        INSERT INTO telemetry_averages
+               (network_id, node_id, window_start, window_end, sensor_type, mean_value, min_value, max_value, samples)
         VALUES (:r, :n, :i, :f, :t, :v, :vmin, :vmax, :m)
     """),
         filas,

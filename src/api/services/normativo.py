@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-ServicioNormativo (F5): el único lector de `auditoria_reglas`.
+ServicioNormativo (F5): el único lector de `audit_rules`.
 
 Todo umbral normativo u operativo de presión sale de aquí:
 
@@ -25,7 +25,7 @@ Reglas que usa:
 Sin regla aplicable (sin población registrada, regla inactiva o sin valor) se
 devuelve `valor=None` con una nota: nunca se supone un número.
 
-Las vistas SQL que clasifican presiones (`presion_minima_red()` de la
+Las vistas SQL que clasifican presiones (`network_min_pressure()` de la
 migración 025) replican la misma selección; `tests/test_f05_ia_honesta.py`
 comprueba que coinciden.
 
@@ -39,6 +39,8 @@ from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+
+from api.core.column_lists import columns
 
 # Ámbito de las reglas operativas (no se evalúan en la auditoría de proyectos).
 ESCENARIO_OPERACION = "operacion"
@@ -151,7 +153,7 @@ def _umbral(regla: dict | None, campo: str, sin_regla: str) -> dict[str, Any]:
 
 
 class ServicioNormativo:
-    """Lector único de `auditoria_reglas`. Una instancia por consulta o tarea."""
+    """Lector único de `audit_rules`. Una instancia por consulta o tarea."""
 
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -161,7 +163,9 @@ class ServicioNormativo:
     def reglas(self) -> dict[str, dict]:
         """Todas las reglas (panel "Reglas normativas"), por código."""
         if self._cache is None:
-            filas = self.db.execute(text("SELECT * FROM auditoria_reglas ORDER BY id")).mappings().all()
+            filas = (
+                self.db.execute(text(f"SELECT {columns('audit_rules')} FROM audit_rules ORDER BY id")).mappings().all()
+            )
             self._cache = {f["codigo"]: _normalizar(f) for f in filas}
         return self._cache
 
@@ -226,7 +230,9 @@ class ServicioNormativo:
 
     # ── Por red ──────────────────────────────────────────────────────────
     def poblacion_red(self, red_id: int) -> int | None:
-        fila = self.db.execute(text("SELECT poblacion FROM redes WHERE id = :id"), {"id": red_id}).first()
+        fila = self.db.execute(
+            text("SELECT population AS poblacion FROM networks WHERE id = :id"), {"id": red_id}
+        ).first()
         return int(fila[0]) if fila and fila[0] is not None else None
 
     def umbrales_presion_red(self, red_id: int) -> dict[str, dict[str, Any]]:

@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from api.core.column_lists import columns
 from api.services import firma
 from tests.f27_firma_util import (
     CLAVE_ADMIN,
@@ -112,7 +113,9 @@ class TestFlujoDeFirma:
         # 403 y no 401: la sesión sigue válida (un 401 haría que el cliente la diera por vencida)
         assert r.status_code == 403 and "Contraseña incorrecta" in r.json()["detail"]
         fallida = db.execute(
-            text("SELECT exito FROM bitacora_accesos WHERE accion = 'documento_firma_fallida' ORDER BY id DESC LIMIT 1")
+            text(
+                "SELECT succeeded AS exito FROM access_logs WHERE action = 'documento_firma_fallida' ORDER BY id DESC LIMIT 1"
+            )
         ).scalar_one()
         assert fallida is False
 
@@ -129,7 +132,8 @@ class TestFlujoDeFirma:
             "matricula": "PRUEBA-77777-FICT",
         }
         # La huella incluye al firmante: con otro firmante sería otra
-        fila = dict(db.execute(text("SELECT * FROM documentos_firmados WHERE id = :i"), {"i": doc_id}).mappings().one())
+        consulta = text(f"SELECT {columns('signed_documents')} FROM signed_documents WHERE id = :i")  # noqa: S608
+        fila = dict(db.execute(consulta, {"i": doc_id}).mappings().one())
         from datetime import datetime
 
         en = fila["firmado_en"]
@@ -157,10 +161,10 @@ class TestFlujoDeFirma:
         r = client.patch(f"/api/v1/firmas/{doc_id}", headers=auth(firmante["token"]), json={"titulo": "Otro título"})
         assert r.status_code == 409 and "inmutable" in r.json()["detail"]
         with pytest.raises(DBAPIError, match="documento_firmado_inmutable"):
-            db.execute(text("UPDATE documentos_firmados SET titulo = 'x' WHERE id = :i"), {"i": doc_id})
+            db.execute(text("UPDATE signed_documents SET title = 'x' WHERE id = :i"), {"i": doc_id})
         db.rollback()
         with pytest.raises(DBAPIError, match="documento_firmado_inmutable"):
-            db.execute(text("DELETE FROM documentos_firmados WHERE id = :i"), {"i": doc_id})
+            db.execute(text("DELETE FROM signed_documents WHERE id = :i"), {"i": doc_id})
         db.rollback()
 
         # Anular y reemplazar, con motivo
@@ -180,19 +184,20 @@ class TestFlujoDeFirma:
         acciones = {
             a
             for (a,) in db.execute(
-                text("SELECT accion FROM bitacora_accesos WHERE usuario_id = :u"), {"u": firmante["id"]}
+                text("SELECT action AS accion FROM access_logs WHERE user_id = :u"), {"u": firmante["id"]}
             ).fetchall()
         }
         assert {"documento_firmado", "documento_modificacion_rechazada", "documento_anulado"} <= acciones
         detalles = db.execute(
-            text("SELECT detalle::text FROM bitacora_accesos WHERE accion LIKE 'documento_%' AND usuario_id = :u"),
+            text("SELECT detail::text AS detalle FROM access_logs WHERE action LIKE 'documento_%' AND user_id = :u"),
             {"u": firmante["id"]},
         ).fetchall()
         assert all("PRUEBA-77777" not in (t or "") and CLAVE_ING not in (t or "") for (t,) in detalles)
 
     def test_pdf_alterado_se_detecta(self, client, admin_token, dictamen_pendiente, db):
         ruta = db.execute(
-            text("SELECT pdf_base_ruta FROM documentos_firmados WHERE id = :i"), {"i": dictamen_pendiente["doc_id"]}
+            text("SELECT base_pdf_path AS pdf_base_ruta FROM signed_documents WHERE id = :i"),
+            {"i": dictamen_pendiente["doc_id"]},
         ).scalar_one()
         # F11: el PDF vive en el almacén de objetos; se altera ahí (pendiente de firma: sin bloqueo)
         from api.services import documentos
@@ -206,8 +211,8 @@ class TestFlujoDeFirma:
         _validar(client, firmante)
         db.execute(
             text("""
-            UPDATE perfiles_profesionales SET certificado_expedido = DATE '2019-01-01',
-                   certificado_vence = DATE '2020-01-01' WHERE id = :p
+            UPDATE professional_profiles SET certificate_issued_on = DATE '2019-01-01',
+                   certificate_expires_on = DATE '2020-01-01' WHERE id = :p
         """),
             {"p": firmante["perfil_id"]},
         )

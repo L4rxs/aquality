@@ -2,10 +2,10 @@
 """
 Datos de sensores para la IA (F5): la IA solo corre sobre telemetría real.
 
-Antes, N-HiTS y STUMPY se entrenaban y detectaban sobre `resultados_simulacion`,
+Antes, N-HiTS y STUMPY se entrenaban y detectaban sobre `simulation_results`,
 es decir, sobre salidas del propio modelo: "predecían" y "detectaban" el
-modelo, no la red. Ahora la única fuente es `telemetria_promedios` (lecturas
-'valido' de `telemetria_raw` agregadas por `telemetry_tasks`), llevada a series
+modelo, no la red. Ahora la única fuente es `telemetry_averages` (lecturas
+'valido' de `telemetry_raw` agregadas por `telemetry_tasks`), llevada a series
 horarias por sensor.
 
 Si una red no tiene telemetría suficiente, los módulos de IA lo dicen con
@@ -33,28 +33,28 @@ DIAS_PRONOSTICO = 90
 MIN_HORAS_PRONOSTICO = 336
 
 _SERIES_SQL = text("""
-    SELECT nodo_id,
-           date_bin('1 hour', ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00:00+00') AS hora,
-           AVG(valor_prom) AS valor
-      FROM telemetria_promedios
-     WHERE red_id = :red
-       AND tipo_sensor = :tipo
-       AND valor_prom IS NOT NULL
-       AND ventana_inicio > NOW() - make_interval(days => :dias)
-     GROUP BY nodo_id, hora
-     ORDER BY nodo_id, hora
+    SELECT node_id AS nodo_id,
+           date_bin('1 hour', window_start, TIMESTAMPTZ '2000-01-01 00:00:00+00') AS hora,
+           AVG(mean_value) AS valor
+      FROM telemetry_averages
+     WHERE network_id = :red
+       AND sensor_type = :tipo
+       AND mean_value IS NOT NULL
+       AND window_start > NOW() - make_interval(days => :dias)
+     GROUP BY node_id, hora
+     ORDER BY node_id, hora
 """)
 
 _CONTEO_SQL = text("""
-    SELECT nodo_id,
-           COUNT(DISTINCT date_bin('1 hour', ventana_inicio, TIMESTAMPTZ '2000-01-01 00:00:00+00')) AS horas,
-           MIN(ventana_inicio) AS desde, MAX(ventana_fin) AS hasta
-      FROM telemetria_promedios
-     WHERE red_id = :red
-       AND tipo_sensor = :tipo
-       AND valor_prom IS NOT NULL
-       AND ventana_inicio > NOW() - make_interval(days => :dias)
-     GROUP BY nodo_id
+    SELECT node_id AS nodo_id,
+           COUNT(DISTINCT date_bin('1 hour', window_start, TIMESTAMPTZ '2000-01-01 00:00:00+00')) AS horas,
+           MIN(window_start) AS desde, MAX(window_end) AS hasta
+      FROM telemetry_averages
+     WHERE network_id = :red
+       AND sensor_type = :tipo
+       AND mean_value IS NOT NULL
+       AND window_start > NOW() - make_interval(days => :dias)
+     GROUP BY node_id
 """)
 
 

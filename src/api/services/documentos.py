@@ -2,9 +2,9 @@
 """Referencias a archivos en el almacén de objetos (F11).
 
 Las columnas que antes guardaban una ruta absoluta de un volumen
-(``auditoria_corridas.pdf_ruta``, ``reportes_generados.ruta_archivo``,
-``documentos_firmados.pdf_*_ruta``, ``auditoria_proyectos.archivo_ruta``,
-``perfiles_profesionales.*_ruta``, ``calibraciones.archivo_inp_*``) guardan
+(``audit_runs.pdf_ruta``, ``generated_reports.ruta_archivo``,
+``signed_documents.pdf_*_ruta``, ``audit_projects.archivo_ruta``,
+``professional_profiles.*_ruta``, ``calibraciones.archivo_inp_*``) guardan
 ahora una **referencia** ``obj:<clave>``.
 
 Las filas anteriores a F11 conservan su ruta: un documento firmado es

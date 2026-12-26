@@ -25,10 +25,10 @@ def api_lanzar_simulacion(
     El avance se consulta en `GET /tareas/{task_id}` y el resultado en `/redes/{red_id}/simulations`.
     """
     # F13: solo redes visibles para el usuario (la tarea también corre en su organización)
-    if not db.execute(text("SELECT 1 FROM redes WHERE id = :r"), {"r": red_id}).first():
+    if not db.execute(text("SELECT 1 FROM networks WHERE id = :r"), {"r": red_id}).first():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Red no encontrada")
     # Simulación pedida por un usuario: cola interactiva (la decide task_routes). S0 (P1-02):
-    # `encolar` la registra en tareas_async; sin registro, su consulta quedaba en PENDING.
+    # `encolar` la registra en async_tasks; sin registro, su consulta quedaba en PENDING.
     task_id = encolar(
         db,
         "tasks.simulation_tasks.simular_red_interactiva",

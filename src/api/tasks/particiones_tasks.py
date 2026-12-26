@@ -3,7 +3,7 @@
 Mantenimiento diario de las particiones mensuales (F8, beat diario, cola general).
 
 Crea por adelantado las particiones de los próximos meses de
-``resultados_simulacion``, ``telemetria_raw`` y ``mediciones_campo``, aplica la
+``simulation_results``, ``telemetry_raw`` y ``field_measurements``, aplica la
 retención configurada y deja en el log si alguna partición por defecto tiene
 filas. La lógica está en `api.services.particionado`.
 """

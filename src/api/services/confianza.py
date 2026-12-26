@@ -68,48 +68,48 @@ def recalcular_niveles(db: Session, red_id: int) -> dict[str, int]:
     db.execute(
         text("""
             WITH red AS (
-                SELECT modelo_version_id AS mv FROM redes WHERE id = :m
+                SELECT model_version_id AS mv FROM networks WHERE id = :m
             ),
             evidencia AS (
                 SELECT
-                    n.red_id,
+                    n.network_id,
                     n.id AS nodo_id,
                     red.mv,
                     sim.ult_sim,
                     cal.cal_id,
                     med.med_id,
-                    med.fecha_hora AS ult_val,
-                    med.delta_mca
-                FROM nodos n
+                    med.measured_at AS ult_val,
+                    med.delta_mwc
+                FROM nodes n
                 CROSS JOIN red
                 LEFT JOIN LATERAL (
                     SELECT MAX(r.timestamp) AS ult_sim
-                    FROM resultados_simulacion r
-                    WHERE r.red_id = n.red_id AND r.nodo_id = n.id
+                    FROM simulation_results r
+                    WHERE r.network_id = n.network_id AND r.node_id = n.id
                 ) sim ON true
                 LEFT JOIN LATERAL (
                     SELECT c.id AS cal_id
-                    FROM nodos_ajustados na
-                    JOIN calibraciones c ON c.id = na.calibracion_id
-                    WHERE c.red_id = n.red_id AND na.nodo_id = n.id
-                      AND c.estado = 'aprobado'
+                    FROM adjusted_nodes na
+                    JOIN calibrations c ON c.id = na.calibration_id
+                    WHERE c.network_id = n.network_id AND na.node_id = n.id
+                      AND c.status = 'aprobado'
                       -- F11: N2 solo si la calibración produjo la versión activa del modelo
-                      AND (red.mv IS NULL OR c.modelo_version_id = red.mv)
-                    ORDER BY c.aprobado_en DESC NULLS LAST
+                      AND (red.mv IS NULL OR c.model_version_id = red.mv)
+                    ORDER BY c.approved_at DESC NULLS LAST
                     LIMIT 1
                 ) cal ON true
                 LEFT JOIN LATERAL (
-                    SELECT m.id AS med_id, m.fecha_hora, m.delta_mca
-                    FROM mediciones_campo m
-                    WHERE m.red_id = n.red_id AND m.nodo_id = n.id
-                      AND m.presion_simulada_mca IS NOT NULL
-                      AND m.fecha_hora > NOW() - make_interval(days => :dias_val)
+                    SELECT m.id AS med_id, m.measured_at, m.delta_mwc
+                    FROM field_measurements m
+                    WHERE m.network_id = n.network_id AND m.node_id = n.id
+                      AND m.simulated_pressure_mwc IS NOT NULL
+                      AND m.measured_at > NOW() - make_interval(days => :dias_val)
                       -- F11: N3 solo con mediciones comparadas contra la versión activa
-                      AND (red.mv IS NULL OR m.modelo_version_id = red.mv)
-                    ORDER BY m.fecha_hora DESC
+                      AND (red.mv IS NULL OR m.model_version_id = red.mv)
+                    ORDER BY m.measured_at DESC
                     LIMIT 1
                 ) med ON true
-                WHERE n.red_id = :m AND n.activo = TRUE
+                WHERE n.network_id = :m AND n.is_active = TRUE
             ),
             clasif AS (
                 SELECT *,
@@ -122,35 +122,35 @@ def recalcular_niveles(db: Session, red_id: int) -> dict[str, int]:
                     END AS nivel
                 FROM evidencia
             )
-            INSERT INTO confianza_nodo (
-                red_id, nodo_id, nivel, nivel_confianza, ultima_simulacion,
-                calibracion_id, medicion_id, ultima_validacion, delta_mca, modelo_version_id, actualizado_en
+            INSERT INTO node_confidence (
+                network_id, node_id, level, confidence_level, last_simulation,
+                calibration_id, measurement_id, last_validation, delta_mwc, model_version_id, updated_at
             )
-            SELECT red_id, nodo_id, nivel,
+            SELECT network_id, nodo_id, nivel,
                    CASE nivel WHEN 3 THEN 'validado_campo' WHEN 2 THEN 'calibrado_facturacion'
                               WHEN 1 THEN 'simulado' ELSE 'topologia' END,
-                   ult_sim, cal_id, med_id, ult_val, delta_mca, mv, NOW()
+                   ult_sim, cal_id, med_id, ult_val, delta_mwc, mv, NOW()
             FROM clasif
-            ON CONFLICT (red_id, nodo_id) DO UPDATE SET
-                nivel = EXCLUDED.nivel,
-                nivel_confianza = EXCLUDED.nivel_confianza,
-                ultima_simulacion = EXCLUDED.ultima_simulacion,
-                calibracion_id = EXCLUDED.calibracion_id,
-                medicion_id = EXCLUDED.medicion_id,
-                ultima_validacion = EXCLUDED.ultima_validacion,
-                delta_mca = EXCLUDED.delta_mca,
-                modelo_version_id = EXCLUDED.modelo_version_id,
-                actualizado_en = NOW()
+            ON CONFLICT (network_id, node_id) DO UPDATE SET
+                level = EXCLUDED.level,
+                confidence_level = EXCLUDED.confidence_level,
+                last_simulation = EXCLUDED.last_simulation,
+                calibration_id = EXCLUDED.calibration_id,
+                measurement_id = EXCLUDED.measurement_id,
+                last_validation = EXCLUDED.last_validation,
+                delta_mwc = EXCLUDED.delta_mwc,
+                model_version_id = EXCLUDED.model_version_id,
+                updated_at = NOW()
         """),
         {"m": red_id, "dias_val": VENTANA_VALIDACION_DIAS, "horas_sim": VENTANA_SIMULACION_HORAS},
     )
     # Nodos que dejaron de existir/activos no deben conservar un nivel
     db.execute(
         text("""
-            DELETE FROM confianza_nodo c
-            WHERE c.red_id = :m
-              AND NOT EXISTS (SELECT 1 FROM nodos n WHERE n.red_id = c.red_id
-                              AND n.id = c.nodo_id AND n.activo = TRUE)
+            DELETE FROM node_confidence c
+            WHERE c.network_id = :m
+              AND NOT EXISTS (SELECT 1 FROM nodes n WHERE n.network_id = c.network_id
+                              AND n.id = c.node_id AND n.is_active = TRUE)
         """),
         {"m": red_id},
     )
@@ -161,8 +161,8 @@ def recalcular_niveles(db: Session, red_id: int) -> dict[str, int]:
 def resumen_niveles(db: Session, red_id: int) -> dict:
     rows = db.execute(
         text("""
-            SELECT nivel, COUNT(*) FROM confianza_nodo
-            WHERE red_id = :m GROUP BY nivel
+            SELECT level AS nivel, COUNT(*) FROM node_confidence
+            WHERE network_id = :m GROUP BY level
         """),
         {"m": red_id},
     ).fetchall()
@@ -172,9 +172,9 @@ def resumen_niveles(db: Session, red_id: int) -> dict:
     total = sum(conteo.values())
     meta = db.execute(
         text("""
-            SELECT MAX(actualizado_en),
-                   (ARRAY_AGG(supuestos_banda) FILTER (WHERE supuestos_banda IS NOT NULL))[1]
-            FROM confianza_nodo WHERE red_id = :m
+            SELECT MAX(updated_at),
+                   (ARRAY_AGG(band_assumptions) FILTER (WHERE band_assumptions IS NOT NULL))[1]
+            FROM node_confidence WHERE network_id = :m
         """),
         {"m": red_id},
     ).fetchone()
@@ -453,12 +453,12 @@ def guardar_banda(db: Session, red_id: int, resultado: dict) -> int:
     )
     db.execute(
         text("""
-            UPDATE confianza_nodo c SET
-                presion_min_estimada = b.pmin, presion_max_estimada = b.pmax,
-                presion_referencia = b.ref, hora_referencia = :h,
-                supuestos_banda = CAST(:sup AS JSONB)
+            UPDATE node_confidence c SET
+                estimated_min_pressure = b.pmin, estimated_max_pressure = b.pmax,
+                reference_pressure = b.ref, reference_hour = :h,
+                band_assumptions = CAST(:sup AS JSONB)
               FROM _carga_banda b
-             WHERE c.red_id = :m AND c.nodo_id = b.n
+             WHERE c.network_id = :m AND c.node_id = b.n
         """),
         {"m": red_id, "h": resultado["hora_referencia"], "sup": json.dumps(resultado["supuestos"])},
     )
@@ -470,9 +470,9 @@ def _huella_guardada(db: Session, red_id: int) -> str | None:
     """Huella de la banda guardada si TODOS los nodos con nivel la tienen; si no, ``None``."""
     fila = db.execute(
         text("""
-            SELECT COUNT(*) FILTER (WHERE presion_min_estimada IS NULL) AS sin_banda,
-                   MIN(supuestos_banda->>'huella') AS h1, MAX(supuestos_banda->>'huella') AS h2
-              FROM confianza_nodo WHERE red_id = :m
+            SELECT COUNT(*) FILTER (WHERE estimated_min_pressure IS NULL) AS sin_banda,
+                   MIN(band_assumptions->>'huella') AS h1, MAX(band_assumptions->>'huella') AS h2
+              FROM node_confidence WHERE network_id = :m
         """),
         {"m": red_id},
     ).fetchone()
@@ -506,7 +506,7 @@ def recalcular_confianza(
         niveles: dict[Any, Any] = {
             fila[0]: fila[1]
             for fila in db.execute(
-                text("SELECT nodo_id, nivel FROM confianza_nodo WHERE red_id = :m"),
+                text("SELECT node_id AS nodo_id, level AS nivel FROM node_confidence WHERE network_id = :m"),
                 {"m": red_id},
             ).fetchall()
         }

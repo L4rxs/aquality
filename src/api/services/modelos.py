@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Repositorio de modelos de red (F11, ADR 0015): ``ModelStore``.
 
-Cada versión del modelo ``.inp`` de una red es una fila de ``modelos_version``
+Cada versión del modelo ``.inp`` de una red es una fila de ``model_versions``
 y un objeto **direccionado por contenido** en el almacén
 (``modelos/<sha256>.inp``, inmutable). La versión activa es
 ``redes.modelo_version_id``.
@@ -100,7 +100,11 @@ class VersionModelo:
         }
 
 
-_COLUMNAS = "id, red_id, numero, sha256, padre_id, origen, aprobado_por, calibracion_id, clave_objeto, tamano_bytes, creado_en, metricas"
+_COLUMNAS = (
+    "id, network_id AS red_id, number AS numero, sha256, parent_id AS padre_id, origin AS origen, "
+    "approved_by AS aprobado_por, calibration_id AS calibracion_id, object_key AS clave_objeto, "
+    "size_bytes AS tamano_bytes, created_at AS creado_en, metrics AS metricas"
+)
 
 
 def _version(fila: Any) -> VersionModelo:
@@ -135,7 +139,7 @@ def ruta_legada(codigo: str) -> Path:
 
 
 class ModelStore:
-    """Versiones del modelo de cada red sobre la base (``modelos_version``) y el almacén de objetos."""
+    """Versiones del modelo de cada red sobre la base (``model_versions``) y el almacén de objetos."""
 
     def __init__(self, db: Bd) -> None:
         self.db = db
@@ -146,8 +150,11 @@ class ModelStore:
         return red_id, codigo, vid
 
     def _red_y_organizacion(self, red: int | str, bloquear: bool = False) -> tuple[int, str, int | None, int]:
-        campo = "id" if isinstance(red, int) else "codigo"
-        sql = f"SELECT id, codigo, modelo_version_id, organizacion_id FROM redes WHERE {campo} = :r"  # noqa: S608
+        campo = "id" if isinstance(red, int) else "code"
+        sql = (
+            "SELECT id, code AS codigo, model_version_id AS modelo_version_id, organization_id AS organizacion_id "  # noqa: S608
+            f"FROM networks WHERE {campo} = :r"
+        )
         if bloquear:
             sql += " FOR UPDATE"
         fila = self.db.execute(text(sql), {"r": red}).first()
@@ -158,7 +165,7 @@ class ModelStore:
     def version(self, version_id: int) -> VersionModelo | None:
         """Versión por id."""
         fila = self.db.execute(
-            text(f"SELECT {_COLUMNAS} FROM modelos_version WHERE id = :i"),  # noqa: S608 (columnas fijas)
+            text(f"SELECT {_COLUMNAS} FROM model_versions WHERE id = :i"),  # noqa: S608 (columnas fijas)
             {"i": version_id},
         ).first()
         return _version(fila) if fila else None
@@ -172,7 +179,7 @@ class ModelStore:
         """Historial de versiones de la red, la más reciente primero."""
         red_id, _, _ = self._red(red)
         filas = self.db.execute(
-            text(f"SELECT {_COLUMNAS} FROM modelos_version WHERE red_id = :r ORDER BY id DESC"),  # noqa: S608
+            text(f"SELECT {_COLUMNAS} FROM model_versions WHERE network_id = :r ORDER BY id DESC"),  # noqa: S608
             {"r": red_id},
         ).all()
         return [_version(f) for f in filas]
@@ -187,7 +194,9 @@ class ModelStore:
         claves = [clave_modelo(sha256, org)] if org is not None else []
         if org is None and self.db is not None:  # sin sesión: solo el almacén
             registradas = self.db.execute(
-                text("SELECT DISTINCT clave_objeto FROM modelos_version WHERE sha256 = :s ORDER BY clave_objeto"),
+                text(
+                    "SELECT DISTINCT object_key AS clave_objeto FROM model_versions WHERE sha256 = :s ORDER BY object_key"
+                ),
                 {"s": sha256},
             ).scalars()
             claves.extend(str(c).removeprefix("obj:") for c in registradas if c)
@@ -254,10 +263,10 @@ class ModelStore:
                 )
         fila = self.db.execute(
             text(f"""
-            INSERT INTO modelos_version (red_id, numero, sha256, padre_id, origen, aprobado_por, calibracion_id,
-                                         metricas, clave_objeto, tamano_bytes)
-            SELECT :r, COALESCE(MAX(numero), 0) + 1, :s, :p, :o, :a, :c, CAST(:m AS jsonb), :k, :t
-            FROM modelos_version WHERE red_id = :r
+            INSERT INTO model_versions (network_id, number, sha256, parent_id, origin, approved_by, calibration_id,
+                                         metrics, object_key, size_bytes)
+            SELECT :r, COALESCE(MAX(number), 0) + 1, :s, :p, :o, :a, :c, CAST(:m AS jsonb), :k, :t
+            FROM model_versions WHERE network_id = :r
             RETURNING {_COLUMNAS}
         """),  # noqa: S608 (columnas fijas)
             {
@@ -273,7 +282,7 @@ class ModelStore:
             },
         ).one()
         nueva = _version(fila)
-        self.db.execute(text("UPDATE redes SET modelo_version_id = :v WHERE id = :r"), {"v": nueva.id, "r": red_id})
+        self.db.execute(text("UPDATE networks SET model_version_id = :v WHERE id = :r"), {"v": nueva.id, "r": red_id})
         logger.info(
             "Modelo de la red %s: versión %s (%s, %s…) activa; antes %s",
             codigo,
@@ -301,9 +310,9 @@ class ModelStore:
         sha = documentos.sha256_bytes(contenido)
         cal = self.db.execute(
             text("""
-            SELECT id, aprobado_por FROM calibraciones
-             WHERE red_id = :r AND estado = 'aprobado' AND modelo_aprobado_sha256 = :s
-             ORDER BY aprobado_en DESC NULLS LAST, id DESC LIMIT 1
+            SELECT id, approved_by AS aprobado_por FROM calibrations
+             WHERE network_id = :r AND status = 'aprobado' AND approved_model_sha256 = :s
+             ORDER BY approved_at DESC NULLS LAST, id DESC LIMIT 1
         """),
             {"r": red_id, "s": sha},
         ).first()
@@ -318,11 +327,13 @@ class ModelStore:
         )
         if cal:
             self.db.execute(
-                text("UPDATE calibraciones SET modelo_version_id = :v WHERE id = :c"), {"v": version.id, "c": cal[0]}
+                text("UPDATE calibrations SET model_version_id = :v WHERE id = :c"), {"v": version.id, "c": cal[0]}
             )
         # Mediciones y confianza anteriores se comparaban contra este mismo modelo
         self.db.execute(
-            text("UPDATE mediciones_campo SET modelo_version_id = :v WHERE red_id = :r AND modelo_version_id IS NULL"),
+            text(
+                "UPDATE field_measurements SET model_version_id = :v WHERE network_id = :r AND model_version_id IS NULL"
+            ),
             {"v": version.id, "r": red_id},
         )
         return version
@@ -348,5 +359,7 @@ def ruta_activa_en(db: Bd, codigo: str) -> Path:
 
 def version_activa_id(db: Bd, red_id: int) -> int | None:
     """Id de la versión activa del modelo de la red (None si no tiene)."""
-    v = db.execute(text("SELECT modelo_version_id FROM redes WHERE id = :r"), {"r": red_id}).scalar()
+    v = db.execute(
+        text("SELECT model_version_id AS modelo_version_id FROM networks WHERE id = :r"), {"r": red_id}
+    ).scalar()
     return int(v) if v is not None else None

@@ -7,7 +7,7 @@ Copia el modelo activo bajo el mismo candado que escenarios y cierres (nunca
 lee un red_activa.inp a medio promover ni escribe en él), simula la hora del
 patrón correspondiente a la hora local de la visita y calcula la banda
 p05–p95 Monte Carlo a esa misma hora. El resultado queda en
-planes_visita_puntos; si falla, el plan dice "Sin simulación para esa hora".
+visit_plan_points; si falla, el plan dice "Sin simulación para esa hora".
 """
 
 import logging
@@ -35,7 +35,8 @@ def simular_plan_visita(plan_id: int) -> dict:
             p = (
                 db.execute(
                     text("""
-                SELECT p.id, p.estado, m.codigo FROM planes_visita p JOIN redes m ON m.id = p.red_id
+                SELECT p.id, p.status AS estado,
+                       m.code AS codigo FROM visit_plans p JOIN networks m ON m.id = p.network_id
                  WHERE p.id = :p
             """),
                     {"p": plan_id},
@@ -45,7 +46,7 @@ def simular_plan_visita(plan_id: int) -> dict:
             )
             if not p:
                 return {"estado": "error", "mensaje": f"El plan {plan_id} no existe"}
-            db.execute(text("UPDATE planes_visita SET simulacion_estado = 'ejecutando' WHERE id = :p"), {"p": plan_id})
+            db.execute(text("UPDATE visit_plans SET simulation_status = 'ejecutando' WHERE id = :p"), {"p": plan_id})
             db.commit()
             inp = _obtener_ruta_inp_base(p["codigo"])
             if not inp or not os.path.exists(inp):
@@ -63,7 +64,7 @@ def simular_plan_visita(plan_id: int) -> dict:
             logger.error("[VISITA] plan=%s: %s", plan_id, exc, exc_info=True)
             db.execute(
                 text("""
-                UPDATE planes_visita SET simulacion_estado = 'error', simulacion_error = :e WHERE id = :p
+                UPDATE visit_plans SET simulation_status = 'error', simulation_error = :e WHERE id = :p
             """),
                 {"e": f"No se pudo simular el modelo a esa hora ({exc})"[:500], "p": plan_id},
             )

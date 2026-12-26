@@ -36,7 +36,11 @@ def _wn():
 
 class TestTipoDeFuente:
     def test_toda_regla_tiene_tipo_y_cita_o_justificacion(self, db):
-        filas = db.execute(text("SELECT codigo, tipo_fuente, articulo, justificacion FROM auditoria_reglas")).fetchall()
+        filas = db.execute(
+            text(
+                "SELECT code AS codigo, source_type AS tipo_fuente, article AS articulo, justification AS justificacion FROM audit_rules"
+            )
+        ).fetchall()
         assert filas
         for codigo, tipo, articulo, justificacion in filas:
             assert tipo in ("normativa", "criterio_tecnico", "criterio_operativo"), codigo
@@ -69,8 +73,8 @@ class TestTipoDeFuente:
         """Revisión 0008: cada regla normativa cita el texto literal y queda cotejada y confirmada."""
         filas = db.execute(
             text(
-                "SELECT codigo, texto_citado, texto_literal_cotejado, estado_confirmacion FROM auditoria_reglas "
-                "WHERE tipo_fuente = 'normativa' AND activo"
+                "SELECT code AS codigo, quoted_text AS texto_citado, literal_text_checked AS texto_literal_cotejado, confirmation_status AS estado_confirmacion FROM audit_rules "
+                "WHERE source_type = 'normativa' AND is_active"
             )
         ).fetchall()
         assert filas
@@ -80,7 +84,7 @@ class TestTipoDeFuente:
 
     def test_cifras_del_texto_literal(self, db):
         valores = dict(
-            db.execute(text("SELECT codigo, COALESCE(valor_min, valor_max) FROM auditoria_reglas")).fetchall()
+            db.execute(text("SELECT code AS codigo, COALESCE(min_value, max_value) FROM audit_rules")).fetchall()
         )
         esperado = {
             "DOTACION_MAX_BAJA": 140,

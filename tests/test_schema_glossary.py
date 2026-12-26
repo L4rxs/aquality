@@ -15,6 +15,8 @@ from api.main import app
 GLOSSARY = Path(__file__).resolve().parent.parent / "docs/arquitectura/GLOSARIO_ESQUEMA_INGLES.md"
 # Belongs to Alembic; its only column keeps its name
 IGNORED_TABLES = {"alembic_version"}
+# Records the downgrades of 0015 and 0016 read as they are
+MIGRATION_RECORDS = {"aq_nombres_red_f13", "aq_renombres_f13"}
 OWN = "NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = {oid} AND d.deptype = 'e')"  # not from an extension
 
 
@@ -52,21 +54,16 @@ def columns() -> dict[str, list[str]]:
 
 def test_every_table_has_one_name(columns):
     names = _names("Tablas y vistas")
-    assert names.keys() == columns.keys()
     assert not [n for n, times in Counter(names.values()).items() if times > 1]
+    assert set(names.values()) == columns.keys()
 
 
 def test_every_column_has_one_name(columns):
     names = _names("Columnas")
     same = set(re.findall(r"`([^`]+)`", _section("Columnas que no cambian")))
-    existing = {c for table in columns.values() for c in table}
+    existing = {c for table, cols in columns.items() if table not in MIGRATION_RECORDS for c in cols}
     assert not names.keys() & same
-    assert names.keys() | same == existing | {"version_num"}
-    clashes = {
-        table: [n for n, times in Counter(names.get(c, c) for c in cols).items() if times > 1]
-        for table, cols in columns.items()
-    }
-    assert not {t: c for t, c in clashes.items() if c}
+    assert set(names.values()) | same == existing | {"version_num"}
 
 
 def test_every_function_has_one_name():
@@ -82,7 +79,7 @@ def test_every_function_has_one_name():
             ).scalars()
         )
     names = _names("Funciones")
-    assert names.keys() == existing
+    assert set(names.values()) == existing
     assert len(set(names.values())) == len(names)
 
 

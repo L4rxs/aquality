@@ -255,8 +255,8 @@ def test_reglas_de_f27b_y_version_nueva_sin_aval(db):
         r[0]: r[1:]
         for r in db.execute(
             text(
-                "SELECT codigo, tipo_fuente, valor_max, estado_confirmacion, justificacion FROM auditoria_reglas "
-                "WHERE codigo IN ('HIDRANTE_DIST_MAX', 'HIDRANTE_COBERTURA')"
+                "SELECT code AS codigo, source_type AS tipo_fuente, max_value AS valor_max, confirmation_status AS estado_confirmacion, justification AS justificacion FROM audit_rules "
+                "WHERE code IN ('HIDRANTE_DIST_MAX', 'HIDRANTE_COBERTURA')"
             )
         )
     }
@@ -318,8 +318,8 @@ def test_sin_servicio_por_diseno_detras_de_un_elemento_cerrado():
 def test_informe_previo_propone_la_demanda_existente(db):
     cer, (lon, lat) = db.execute(
         text("""
-        SELECT m.id, ARRAY[ST_X(n.geom), ST_Y(n.geom)] FROM nodos n JOIN redes m ON m.id = n.red_id
-        WHERE m.codigo = 'cerete' AND n.id = 'BQ_BELLA_VISTA'
+        SELECT m.id, ARRAY[ST_X(n.geom), ST_Y(n.geom)] FROM nodes n JOIN networks m ON m.id = n.network_id
+        WHERE m.code = 'cerete' AND n.id = 'BQ_BELLA_VISTA'
     """)
     ).fetchone()
     x, y = Transformer.from_crs(4326, 9377, always_xy=True).transform(lon, lat)
@@ -336,8 +336,8 @@ def test_informe_previo_propone_la_demanda_existente(db):
 def test_api_confirma_la_demanda_reemplazada_junto_con_los_empalmes(client, admin_token, db, auditoria_aislada):
     cer, (lon, lat) = db.execute(
         text("""
-        SELECT m.id, ARRAY[ST_X(n.geom), ST_Y(n.geom)] FROM nodos n JOIN redes m ON m.id = n.red_id
-        WHERE m.codigo = 'cerete' AND n.id = 'BQ_BELLA_VISTA'
+        SELECT m.id, ARRAY[ST_X(n.geom), ST_Y(n.geom)] FROM nodes n JOIN networks m ON m.id = n.network_id
+        WHERE m.code = 'cerete' AND n.id = 'BQ_BELLA_VISTA'
     """)
     ).fetchone()
     x, y = Transformer.from_crs(4326, 9377, always_xy=True).transform(lon, lat)

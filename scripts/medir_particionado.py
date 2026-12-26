@@ -6,7 +6,7 @@ Crea una red temporal con el ``.inp`` indicado, la importa y simula la ventana
 de 24 h a una hora fija ``T``. Luego simula ``T + 1 h``, ``T + 2 h``… como lo
 hace la tarea horaria y, en cada corrida, mide antes de confirmar:
 
-- **filas escritas** en ``resultados_simulacion`` (insertadas + actualizadas,
+- **filas escritas** en ``simulation_results`` (insertadas + actualizadas,
   diferencia de ``pg_stat_xact_user_tables`` antes y después de la corrida en
   la misma transacción; con la tabla particionada se suman sus particiones);
 - **tiempo de guardado** (``epanet.simulator.guardar_resultados``) y tiempo
@@ -48,36 +48,36 @@ logger = logging.getLogger("medir_particionado")
 # Consultas de series de la plataforma (mismos filtros que los servicios).
 CONSULTAS_SERIES: dict[str, str] = {
     "serie_nodo_24h (red_hidraulica.serie_nodo)": """
-        SELECT timestamp, presion, demanda FROM resultados_simulacion
-         WHERE red_id = :m AND nodo_id = :n AND timestamp > :desde AND timestamp <= :hasta
+        SELECT timestamp, pressure AS presion, demand AS demanda FROM simulation_results
+         WHERE network_id = :m AND node_id = :n AND timestamp > :desde AND timestamp <= :hasta
          ORDER BY timestamp""",
     "ventana_alertas_24h (simulator.check_alertas)": """
-        SELECT r.nodo_id, MIN(r.presion), MAX(r.presion)
-          FROM resultados_simulacion r
-          JOIN nodos n ON n.red_id = r.red_id AND n.id = r.nodo_id
-         WHERE r.red_id = :m AND r.timestamp >= :desde AND r.timestamp < :hasta
-           AND r.presion IS NOT NULL AND n.tipo = 'junction'
-         GROUP BY r.nodo_id""",
+        SELECT r.node_id AS nodo_id, MIN(r.pressure), MAX(r.pressure)
+          FROM simulation_results r
+          JOIN nodes n ON n.network_id = r.network_id AND n.id = r.node_id
+         WHERE r.network_id = :m AND r.timestamp >= :desde AND r.timestamp < :hasta
+           AND r.pressure IS NOT NULL AND n.type = 'junction'
+         GROUP BY r.node_id""",
     "horas_guardadas_ventana (simulación incremental)": """
-        SELECT DISTINCT timestamp FROM resultados_simulacion
-         WHERE red_id = :m AND timestamp >= :desde AND timestamp < :hasta""",
+        SELECT DISTINCT timestamp FROM simulation_results
+         WHERE network_id = :m AND timestamp >= :desde AND timestamp < :hasta""",
     "telemetria_10min (telemetry_tasks.agregar)": """
-        SELECT red_id, nodo_id, tipo_sensor, AVG(valor) FROM telemetria_raw
-         WHERE timestamp >= :hasta - INTERVAL '10 minutes' AND timestamp < :hasta AND calidad_dato = 'valido'
-         GROUP BY red_id, nodo_id, tipo_sensor""",
+        SELECT network_id AS red_id, node_id AS nodo_id, sensor_type AS tipo_sensor, AVG(value) FROM telemetry_raw
+         WHERE timestamp >= :hasta - INTERVAL '10 minutes' AND timestamp < :hasta AND data_quality = 'valido'
+         GROUP BY network_id, node_id, sensor_type""",
     "mediciones_campo_mes (calibración)": """
-        SELECT nodo_id, presion_mca FROM mediciones_campo
-         WHERE red_id = :m AND fecha_hora >= :desde AND fecha_hora < :hasta""",
+        SELECT node_id AS nodo_id, pressure_mwc AS presion_mca FROM field_measurements
+         WHERE network_id = :m AND measured_at >= :desde AND measured_at < :hasta""",
 }
 
 
 def _filas_escritas(db: Session) -> dict[str, int]:
-    """Filas insertadas y actualizadas en resultados_simulacion en la transacción actual."""
+    """Filas insertadas y actualizadas en simulation_results en la transacción actual."""
     fila = db.execute(
         text("""
         SELECT COALESCE(SUM(n_tup_ins), 0), COALESCE(SUM(n_tup_upd), 0)
           FROM pg_stat_xact_user_tables
-         WHERE relname = 'resultados_simulacion' OR relname LIKE 'resultados_simulacion\\_p%'
+         WHERE relname = 'simulation_results' OR relname LIKE 'simulation_results\\_p%'
     """)
     ).one()
     return {"insertadas": int(fila[0]), "actualizadas": int(fila[1]), "total": int(fila[0]) + int(fila[1])}
@@ -88,7 +88,7 @@ def _particiones_del_plan(plan: list[str]) -> dict[str, Any]:
     leidas: set[str] = set()
     removidos = 0
     for linea in plan:
-        for rel in re.findall(r" on ((?:resultados_simulacion|telemetria_raw|mediciones_campo)\w*)", linea):
+        for rel in re.findall(r" on ((?:simulation_results|telemetry_raw|field_measurements)\w*)", linea):
             leidas.add(rel)
         m = re.search(r"Subplans Removed: (\d+)", linea)
         if m:
@@ -111,7 +111,7 @@ def _particiones_existentes(db: Session) -> dict[str, int]:
         text("""
         SELECT p.relname, COUNT(i.inhrelid)
           FROM pg_class p LEFT JOIN pg_inherits i ON i.inhparent = p.oid
-         WHERE p.relname IN ('resultados_simulacion', 'telemetria_raw', 'mediciones_campo')
+         WHERE p.relname IN ('simulation_results', 'telemetry_raw', 'field_measurements')
          GROUP BY p.relname
     """)
     ).all()
@@ -161,13 +161,15 @@ def medir(ruta: Path, horas: int, continuar_desbalanceado: bool) -> dict[str, An
         red_id = None
         try:
             red_id = db.execute(
-                text("INSERT INTO redes (codigo, nombre, activo) VALUES (:c, :n, TRUE) RETURNING id"),
+                text("INSERT INTO networks (code, name, is_active) VALUES (:c, :n, TRUE) RETURNING id"),
                 {"c": codigo, "n": f"Medición F8 {ruta.stem}"},
             ).scalar_one()
             db.commit()
             importar(str(archivo), codigo, recreate=True, db=db)
             db.commit()
-            r["nodos"] = db.execute(text("SELECT COUNT(*) FROM nodos WHERE red_id = :m"), {"m": red_id}).scalar_one()
+            r["nodos"] = db.execute(
+                text("SELECT COUNT(*) FROM nodes WHERE network_id = :m"), {"m": red_id}
+            ).scalar_one()
 
             t_base = datetime.now(simulador.COL_TZ).replace(minute=30, second=0, microsecond=0)
             corridas = []
@@ -198,9 +200,9 @@ def medir(ruta: Path, horas: int, continuar_desbalanceado: bool) -> dict[str, An
                     "guardado_s": round(statistics.median(c["guardado_s"] for c in horarias), 3),
                     "total_s": round(statistics.median(c["total_s"] for c in horarias), 3),
                 }
-            db.execute(text("ANALYZE resultados_simulacion"))
+            db.execute(text("ANALYZE simulation_results"))
             nodo = db.execute(
-                text("SELECT id FROM nodos WHERE red_id = :m AND tipo = 'junction' ORDER BY id LIMIT 1"),
+                text("SELECT id FROM nodes WHERE network_id = :m AND type = 'junction' ORDER BY id LIMIT 1"),
                 {"m": red_id},
             ).scalar_one()
             hasta = t_base.replace(minute=0) + timedelta(hours=horas)
@@ -213,15 +215,15 @@ def medir(ruta: Path, horas: int, continuar_desbalanceado: bool) -> dict[str, An
             db.rollback()
             if red_id is not None:
                 for tabla in (
-                    "resultados_simulacion",
+                    "simulation_results",
                     "alertas",
-                    "simulaciones",
-                    "nodos",
-                    "tuberias",
-                    "patrones_demanda",
+                    "simulations",
+                    "nodes",
+                    "pipes",
+                    "demand_patterns",
                 ):
-                    db.execute(text(f"DELETE FROM {tabla} WHERE red_id = :m"), {"m": red_id})  # noqa: S608
-                db.execute(text("DELETE FROM redes WHERE id = :m"), {"m": red_id})
+                    db.execute(text(f"DELETE FROM {tabla} WHERE network_id = :m"), {"m": red_id})  # noqa: S608
+                db.execute(text("DELETE FROM networks WHERE id = :m"), {"m": red_id})
                 db.commit()
             db.close()
     return r

@@ -4,7 +4,7 @@
 Flujo:
 
 1. Al generarse, el dictamen de auditoría o el reporte regulatorio queda en
-   ``documentos_firmados`` como **pendiente de firma** (:func:`registrar_pendiente`),
+   ``signed_documents`` como **pendiente de firma** (:func:`registrar_pendiente`),
    con su PDF base y los datos para volver a dibujarlo.
 2. El ingeniero lo revisa, **acepta la declaración de responsabilidad**, **vuelve
    a escribir su contraseña** y firma (:func:`firmar`). Solo firma un perfil
@@ -40,6 +40,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from api.core.column_lists import columns
 from api.core.errores import ErrorDeDominio
 from api.core.security import verify_password
 from api.services import documentos, perfil_profesional
@@ -81,8 +82,8 @@ def _sha_archivo(ref: str) -> str | None:
 
 def id_visible(db: Session, tipo: str, referencia_id: int) -> str:
     """Identificador no secuencial del dictamen (``AUD-…``) o del reporte (``REP-…``) (F11)."""
-    tabla = "auditoria_corridas" if tipo == "dictamen_auditoria" else "reportes_generados"
-    v = db.execute(text(f"SELECT id_visible FROM {tabla} WHERE id = :i"), {"i": referencia_id}).scalar()  # noqa: S608
+    tabla = "audit_runs" if tipo == "dictamen_auditoria" else "generated_reports"
+    v = db.execute(text(f"SELECT public_id FROM {tabla} WHERE id = :i"), {"i": referencia_id}).scalar()  # noqa: S608
     return str(v) if v else str(referencia_id)
 
 
@@ -159,8 +160,8 @@ def registrar_pendiente(
     return int(
         db.execute(
             text("""
-                INSERT INTO documentos_firmados (tipo, referencia_id, titulo, huella_contenido, datos_render,
-                                                 pdf_base_ruta, pdf_base_sha256, reglas_version, reemplaza_a)
+                INSERT INTO signed_documents (type, reference_id, title, content_hash, render_data,
+                                                 base_pdf_path, base_pdf_sha256, rules_version, replaces_id)
                 VALUES (:t, :r, :ti, :h, CAST(:d AS jsonb), :p, :ps, :v, :ra)
                 RETURNING id
             """),
@@ -182,15 +183,19 @@ def registrar_pendiente(
 # ─────────────────────────────── lectura ──────────────────────────────────
 
 _COLUMNAS_PUBLICAS = (
-    "id, tipo, referencia_id, titulo, estado, huella_contenido, reglas_version, firmante, aval_reglas, firma_tipo, "
-    "huella_firma, pdf_firmado_sha256, pdf_base_sha256, firmado_en, anulado_en, motivo_anulacion, reemplaza_a, "
-    "reemplazado_por, creado_en, firmante_id, declaracion"
+    "id, type AS tipo, reference_id AS referencia_id, title AS titulo, status AS estado, "
+    "content_hash AS huella_contenido, rules_version AS reglas_version, signer AS firmante, "
+    "rule_endorsement AS aval_reglas, signature_type AS firma_tipo, signature_hash AS huella_firma, "
+    "signed_pdf_sha256 AS pdf_firmado_sha256, base_pdf_sha256 AS pdf_base_sha256, signed_at AS firmado_en, "
+    "voided_at AS anulado_en, void_reason AS motivo_anulacion, replaces_id AS reemplaza_a, "
+    "replaced_by_id AS reemplazado_por, created_at AS creado_en, signer_id AS firmante_id, "
+    "statement AS declaracion"
 )
 # F27b: /firma muestra el identificador visible (AUD-…, REP-…), no el número secuencial
 _ID_VISIBLE = (
-    "CASE tipo WHEN 'dictamen_auditoria' "
-    "THEN (SELECT ar.id_visible FROM auditoria_corridas ar WHERE ar.id = referencia_id) "
-    "ELSE (SELECT rg.id_visible FROM reportes_generados rg WHERE rg.id = referencia_id) END AS id_visible"
+    "CASE type WHEN 'dictamen_auditoria' "
+    "THEN (SELECT ar.public_id FROM audit_runs ar WHERE ar.id = reference_id) "
+    "ELSE (SELECT rg.public_id FROM generated_reports rg WHERE rg.id = reference_id) END AS id_visible"
 )
 
 
@@ -207,9 +212,9 @@ def listar(db: Session, estado: str | None = None, tipo: str | None = None, limi
     filas = (
         db.execute(
             text(f"""
-            SELECT {_COLUMNAS_PUBLICAS}, {_ID_VISIBLE} FROM documentos_firmados
-            WHERE (CAST(:e AS text) IS NULL OR estado = :e) AND (CAST(:t AS text) IS NULL OR tipo = :t)
-            ORDER BY creado_en DESC, id DESC LIMIT :l
+            SELECT {_COLUMNAS_PUBLICAS}, {_ID_VISIBLE} FROM signed_documents
+            WHERE (CAST(:e AS text) IS NULL OR status = :e) AND (CAST(:t AS text) IS NULL OR type = :t)
+            ORDER BY created_at DESC, id DESC LIMIT :l
         """),
             {"e": estado, "t": tipo, "l": limite},
         )
@@ -226,7 +231,10 @@ def listar(db: Session, estado: str | None = None, tipo: str | None = None, limi
 def _fila(db: Session, doc_id: int, bloquear: bool = False) -> dict[str, Any]:
     row = (
         db.execute(
-            text(f"SELECT * FROM documentos_firmados WHERE id = :i{' FOR UPDATE' if bloquear else ''}"), {"i": doc_id}
+            text(
+                f"SELECT {columns('signed_documents')} FROM signed_documents WHERE id = :i{' FOR UPDATE' if bloquear else ''}"
+            ),
+            {"i": doc_id},
         )
         .mappings()
         .first()
@@ -238,7 +246,7 @@ def _fila(db: Session, doc_id: int, bloquear: bool = False) -> dict[str, Any]:
 
 def detalle(db: Session, doc_id: int) -> dict[str, Any]:
     f = _fila(db, doc_id)
-    out = _publico({k: f[k] for k in _COLUMNAS_PUBLICAS.replace(" ", "").split(",")})
+    out = _publico({k: f[k] for k in (c.split(" AS ")[-1] for c in _COLUMNAS_PUBLICAS.split(", "))})
     out["id_visible"] = id_visible(db, f["tipo"], f["referencia_id"])
     return out
 
@@ -248,8 +256,8 @@ def de_referencia(db: Session, tipo: str, referencia_id: int) -> dict[str, Any] 
     row = (
         db.execute(
             text(f"""
-            SELECT {_COLUMNAS_PUBLICAS}, pdf_base_ruta, pdf_firmado_ruta FROM documentos_firmados
-            WHERE tipo = :t AND referencia_id = :r AND estado <> 'anulado' ORDER BY id DESC LIMIT 1
+            SELECT {_COLUMNAS_PUBLICAS}, base_pdf_path AS pdf_base_ruta, signed_pdf_path AS pdf_firmado_ruta FROM signed_documents
+            WHERE type = :t AND reference_id = :r AND status <> 'anulado' ORDER BY id DESC LIMIT 1
         """),
             {"t": tipo, "r": referencia_id},
         )
@@ -298,7 +306,7 @@ def reautenticar(db: Session, usuario_id: int, password: str) -> None:
     clave = _clave_fallos(usuario_id)
     if int(cli.get(clave) or 0) >= MAX_FALLOS_REAUTENTICACION:
         raise ErrorDeDominio(429, "Demasiados intentos de firma con contraseña incorrecta: espere 15 minutos")
-    h = db.execute(text("SELECT hashed_password FROM usuarios WHERE id = :u"), {"u": usuario_id}).scalar()
+    h = db.execute(text("SELECT hashed_password FROM users WHERE id = :u"), {"u": usuario_id}).scalar()
     if not h or not verify_password(password, h):
         n = cli.incr(clave)
         if n == 1:
@@ -382,9 +390,9 @@ def firmar(db: Session, doc_id: int, usuario_id: int, password: str, acepta_decl
     os.rmdir(trabajo)
     db.execute(
         text("""
-            UPDATE documentos_firmados SET estado = 'firmado', firmante_id = :u, perfil_id = :p,
-                firmante = CAST(:f AS jsonb), declaracion = :d, aval_reglas = CAST(:a AS jsonb), firma_tipo = :ft,
-                huella_firma = :h, pdf_firmado_ruta = :r, pdf_firmado_sha256 = :s, firmado_en = :en
+            UPDATE signed_documents SET status = 'firmado', signer_id = :u, profile_id = :p,
+                signer = CAST(:f AS jsonb), statement = :d, rule_endorsement = CAST(:a AS jsonb), signature_type = :ft,
+                signature_hash = :h, signed_pdf_path = :r, signed_pdf_sha256 = :s, signed_at = :en
             WHERE id = :i
         """),
         {
@@ -410,7 +418,7 @@ def modificar_titulo(db: Session, doc_id: int, titulo: str) -> dict[str, Any]:
     """Cambia el título de un documento pendiente. Uno firmado o anulado lo rechaza la base (409)."""
     _fila(db, doc_id)
     try:
-        db.execute(text("UPDATE documentos_firmados SET titulo = :t WHERE id = :i"), {"t": titulo[:300], "i": doc_id})
+        db.execute(text("UPDATE signed_documents SET title = :t WHERE id = :i"), {"t": titulo[:300], "i": doc_id})
         db.commit()
     except DBAPIError as exc:
         db.rollback()
@@ -456,8 +464,8 @@ def anular_y_reemplazar(db: Session, doc_id: int, usuario_id: int, es_admin: boo
     )
     db.execute(
         text("""
-            UPDATE documentos_firmados SET estado = 'anulado', anulado_por = :u, anulado_en = NOW(),
-                motivo_anulacion = :m, reemplazado_por = :n
+            UPDATE signed_documents SET status = 'anulado', voided_by = :u, voided_at = NOW(),
+                void_reason = :m, replaced_by_id = :n
             WHERE id = :i
         """),
         {"u": usuario_id, "m": motivo[:1000], "n": nuevo, "i": doc_id},
@@ -470,7 +478,11 @@ def anular_y_reemplazar(db: Session, doc_id: int, usuario_id: int, es_admin: boo
 def verificar(db: Session, huella: str) -> dict[str, Any] | None:
     """Verificación pública de un documento firmado por su huella de firma (None si no es una)."""
     row = (
-        db.execute(text("SELECT * FROM documentos_firmados WHERE huella_firma = :h"), {"h": huella}).mappings().first()
+        db.execute(
+            text(f"SELECT {columns('signed_documents')} FROM signed_documents WHERE signature_hash = :h"), {"h": huella}
+        )
+        .mappings()
+        .first()
     )
     if not row:
         return None
@@ -478,7 +490,8 @@ def verificar(db: Session, huella: str) -> dict[str, Any] | None:
     reemplazo = None
     if f["reemplazado_por"]:
         reemplazo = db.execute(
-            text("SELECT estado, huella_firma FROM documentos_firmados WHERE id = :i"), {"i": f["reemplazado_por"]}
+            text("SELECT status AS estado, signature_hash AS huella_firma FROM signed_documents WHERE id = :i"),
+            {"i": f["reemplazado_por"]},
         ).first()
     return {
         "valido": f["estado"] == "firmado",

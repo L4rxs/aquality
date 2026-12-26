@@ -128,15 +128,15 @@ class TestBalance:
 def network():
     """The line above, with 24 h of simulated demand: B 3, C 4, D 1 and E 1 L/s."""
     with SessionLocal() as db:
-        db.execute(text("DELETE FROM redes WHERE codigo = 'prueba_flow_zones'"))
+        db.execute(text("DELETE FROM networks WHERE code = 'prueba_flow_zones'"))
         red = db.execute(
-            text("INSERT INTO redes (codigo, nombre) VALUES ('prueba_flow_zones', 'Red de tramos') RETURNING id")
+            text("INSERT INTO networks (code, name) VALUES ('prueba_flow_zones', 'Red de tramos') RETURNING id")
         ).scalar_one()
         for i, n in enumerate(NODES):
             kind = {"R": "reservoir", "T": "tank"}.get(n, "junction")
             db.execute(
                 text("""
-                INSERT INTO nodos (id, red_id, tipo, geom)
+                INSERT INTO nodes (id, network_id, type, geom)
                 VALUES (:n, :r, :t, ST_SetSRID(ST_MakePoint(-75.8 + :i * 0.001, 8.88), 4326))
             """),
                 {"n": n, "r": red, "t": kind, "i": i},
@@ -144,15 +144,15 @@ def network():
         for pipe, a, b, closed in LINKS:
             db.execute(
                 text("""
-                INSERT INTO tuberias (id, red_id, nodo_inicio, nodo_fin, estado_inicial, geom)
-                SELECT :p, :r, :a, :b, :s, ST_MakeLine(x.geom, y.geom) FROM nodos x, nodos y
-                 WHERE x.red_id = :r AND x.id = :a AND y.red_id = :r AND y.id = :b
+                INSERT INTO pipes (id, network_id, start_node, end_node, initial_status, geom)
+                SELECT :p, :r, :a, :b, :s, ST_MakeLine(x.geom, y.geom) FROM nodes x, nodes y
+                 WHERE x.network_id = :r AND x.id = :a AND y.network_id = :r AND y.id = :b
             """),
                 {"p": pipe, "r": red, "a": a, "b": b, "s": "cerrada" if closed else "abierta"},
             )
         db.execute(
             text("""
-            INSERT INTO resultados_simulacion (red_id, nodo_id, timestamp, demanda)
+            INSERT INTO simulation_results (network_id, node_id, timestamp, demand)
             SELECT :r, d.node, :t - make_interval(hours => h), d.demand
               FROM unnest(CAST(:nodes AS text[]), CAST(:demands AS numeric[])) AS d(node, demand),
                    generate_series(1, 24) h
@@ -162,7 +162,7 @@ def network():
         db.commit()
     yield red
     with SessionLocal() as db:
-        db.execute(text("DELETE FROM redes WHERE id = :r"), {"r": red})
+        db.execute(text("DELETE FROM networks WHERE id = :r"), {"r": red})
         db.commit()
 
 
@@ -177,8 +177,8 @@ def _feed(db, red, node, value, *, hours=24, every=5, shift_min=0, samples=5) ->
         rows.append({"r": red, "n": node, "i": stamp, "f": stamp + timedelta(minutes=5), "v": flow, "m": samples})
     db.execute(
         text("""
-        INSERT INTO telemetria_promedios
-               (red_id, nodo_id, ventana_inicio, ventana_fin, tipo_sensor, valor_prom, valor_min, valor_max, muestras)
+        INSERT INTO telemetry_averages
+               (network_id, node_id, window_start, window_end, sensor_type, mean_value, min_value, max_value, samples)
         VALUES (:r, :n, :i, :f, 'caudal', :v, :v, :v, :m)
     """),
         rows,
@@ -187,7 +187,7 @@ def _feed(db, red, node, value, *, hours=24, every=5, shift_min=0, samples=5) ->
 
 
 def _user(db) -> int:
-    return db.execute(text("SELECT id FROM usuarios ORDER BY id LIMIT 1")).scalar_one()
+    return db.execute(text("SELECT id FROM users ORDER BY id LIMIT 1")).scalar_one()
 
 
 @pytest.fixture()
@@ -218,7 +218,7 @@ def test_the_stretch_that_loses_most_is_first_with_its_value(network, db, zones)
 def test_one_missing_reading_is_no_data_only_where_that_meter_counts(network, db, zones):
     db.execute(
         text("""
-        DELETE FROM telemetria_promedios WHERE red_id = :r AND nodo_id = 'A' AND ventana_inicio = :t
+        DELETE FROM telemetry_averages WHERE network_id = :r AND node_id = 'A' AND window_start = :t
     """),
         {"r": network, "t": END - timedelta(hours=3)},
     )
@@ -251,7 +251,7 @@ def test_a_skewed_clock_is_reported_and_barely_moves_the_day(network, db):
     _feed(db, network, "C", daily_wave(12.0), hours=26, shift_min=60)
     db.execute(
         text("""
-        INSERT INTO telemetria_raw (red_id, nodo_id, timestamp, tipo_sensor, valor, recibido_en)
+        INSERT INTO telemetry_raw (network_id, node_id, timestamp, sensor_type, value, received_at)
         SELECT :r, n, :now - make_interval(mins => i * 5 - late), 'caudal', 1, :now - make_interval(mins => i * 5)
           FROM (VALUES ('A', 0), ('C', 60)) AS v(n, late), generate_series(1, 20) i
     """),
@@ -264,7 +264,7 @@ def test_a_skewed_clock_is_reported_and_barely_moves_the_day(network, db):
 
 
 def test_without_a_simulation_the_consumption_is_unknown(network, db, zones):
-    db.execute(text("DELETE FROM resultados_simulacion WHERE red_id = :r AND nodo_id = 'B'"), {"r": network})
+    db.execute(text("DELETE FROM simulation_results WHERE network_id = :r AND node_id = 'B'"), {"r": network})
     states = {z["name"]: (z["state"], z["no_consumption"]) for z in _balance(db, network)["zones"]}
     assert states == {"Abajo": ("no_tolerance", False), "Arriba": ("no_data", True)}
 
@@ -285,7 +285,7 @@ def test_the_seven_days_are_colombian_days(network, db, zones):
 
 
 def test_a_reimported_network_without_the_pipe_does_not_give_a_number(network, db, zones):
-    db.execute(text("DELETE FROM tuberias WHERE red_id = :r AND id = 'P1'"), {"r": network})
+    db.execute(text("DELETE FROM pipes WHERE network_id = :r AND id = 'P1'"), {"r": network})
     zone = next(z for z in _balance(db, network)["zones"] if z["name"] == "Arriba")
     assert zone["state"] == "invalid" and "P1 ya no está en la red" in zone["problem"]
     assert zone["last_24h"]["loss_lps"] is None and zone["hourly"] == []
@@ -314,7 +314,7 @@ class TestShiftBoard:
         assert item.details[0].title == "Abajo" and "6,0 L/s" in item.details[0].note
 
     def test_a_gap_is_no_data(self, network, db, zones):
-        db.execute(text("DELETE FROM telemetria_promedios WHERE red_id = :r"), {"r": network})
+        db.execute(text("DELETE FROM telemetry_averages WHERE network_id = :r"), {"r": network})
         item = self._item(db, network)
         assert (item.level, item.message) == ("no_data", "2 tramos sin datos completos")
 
@@ -358,7 +358,10 @@ class TestApi:
         }
         assert client.delete(f"{URL}/{zone_id}", headers=h).status_code == 204
         assert client.delete(f"{URL}/{zone_id}", headers=h).status_code == 404
-        assert db.execute(text("SELECT count(*) FROM flow_zone_meters WHERE red_id = :r"), {"r": network}).scalar() == 0
+        assert (
+            db.execute(text("SELECT count(*) FROM flow_zone_meters WHERE network_id = :r"), {"r": network}).scalar()
+            == 0
+        )
 
     def test_meters_come_from_the_flow_readings(self, client, admin_token, network, db):
         _feed(db, network, "C", 12.0, hours=1)

@@ -19,22 +19,22 @@ def _auth(token):
 
 @pytest.fixture
 def cerete(db):
-    mid = db.execute(text("SELECT id FROM redes WHERE codigo='cerete'")).scalar()
+    mid = db.execute(text("SELECT id FROM networks WHERE code='cerete'")).scalar()
     yield mid
     db.rollback()
-    for t in ("telemetria_promedios", "telemetria_raw"):
-        db.execute(text(f"DELETE FROM {t} WHERE red_id = :m AND nodo_id = :n"), {"m": mid, "n": NODO})
+    for t in ("telemetry_averages", "telemetry_raw"):
+        db.execute(text(f"DELETE FROM {t} WHERE network_id = :m AND node_id = :n"), {"m": mid, "n": NODO})
     db.execute(
         text("""
-        DELETE FROM alertas WHERE red_id = :m AND nodo_id = :n
-          AND tipo = 'desviacion_telemetria'
+        DELETE FROM alerts WHERE network_id = :m AND node_id = :n
+          AND type = 'desviacion_telemetria'
     """),
         {"m": mid, "n": NODO},
     )
     db.execute(
         text("""
-        DELETE FROM resultados_simulacion
-        WHERE red_id = :m AND nodo_id = :n AND simulacion_id IS NULL
+        DELETE FROM simulation_results
+        WHERE network_id = :m AND node_id = :n AND simulation_id IS NULL
     """),
         {"m": mid, "n": NODO},
     )
@@ -44,10 +44,10 @@ def cerete(db):
 def _sim(db, mid, ts, presion):
     db.execute(
         text("""
-        INSERT INTO resultados_simulacion (red_id, nodo_id, timestamp, presion, demanda)
+        INSERT INTO simulation_results (network_id, node_id, timestamp, pressure, demand)
         VALUES (:m, :n, :t, :p, 0)
-        ON CONFLICT (red_id, nodo_id, timestamp)
-        DO UPDATE SET presion = EXCLUDED.presion, simulacion_id = NULL
+        ON CONFLICT (network_id, node_id, timestamp)
+        DO UPDATE SET pressure = EXCLUDED.pressure, simulation_id = NULL
     """),
         {"m": mid, "n": NODO, "t": ts, "p": presion},
     )
@@ -56,9 +56,9 @@ def _sim(db, mid, ts, presion):
 def _promedio(db, mid, ini, valor):
     db.execute(
         text("""
-        INSERT INTO telemetria_promedios
-            (red_id, nodo_id, ventana_inicio, ventana_fin, tipo_sensor,
-             valor_prom, valor_min, valor_max, muestras)
+        INSERT INTO telemetry_averages
+            (network_id, node_id, window_start, window_end, sensor_type,
+             mean_value, min_value, max_value, samples)
         VALUES (:m, :n, :i, :f, 'presion', :v, :v, :v, 1)
     """),
         {"m": mid, "n": NODO, "i": ini, "f": ini + timedelta(minutes=5), "v": valor},
@@ -128,7 +128,7 @@ class TestTareaFusion:
         _sim(db, cerete, hora + timedelta(hours=5), 30.0)  # "última fila": no debe usarse
         db.execute(
             text("""
-            INSERT INTO telemetria_raw (red_id, nodo_id, timestamp, tipo_sensor, valor, calidad_dato)
+            INSERT INTO telemetry_raw (network_id, node_id, timestamp, sensor_type, value, data_quality)
             VALUES (:m, :n, :t, 'presion', 30.0, 'valido')
         """),
             # Dentro de la misma hora aunque la prueba corra en el primer minuto
@@ -141,8 +141,8 @@ class TestTareaFusion:
 
         desc = db.execute(
             text("""
-            SELECT descripcion FROM alertas
-            WHERE red_id = :m AND nodo_id = :n AND tipo = 'desviacion_telemetria'
+            SELECT description AS descripcion FROM alerts
+            WHERE network_id = :m AND node_id = :n AND type = 'desviacion_telemetria'
             ORDER BY id DESC LIMIT 1
         """),
             {"m": cerete, "n": NODO},

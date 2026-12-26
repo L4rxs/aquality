@@ -55,8 +55,8 @@ class TestMigracion:
         r = (
             db.execute(
                 text(
-                    "SELECT valor_min, valor_max, unidad, escenario, estado_confirmacion, activo, zona, articulo "
-                    "FROM auditoria_reglas WHERE codigo = 'HIDRANTE_DIST_MAX'"
+                    "SELECT min_value AS valor_min, max_value AS valor_max, unit AS unidad, scenario AS escenario, confirmation_status AS estado_confirmacion, is_active AS activo, zone AS zona, article AS articulo "
+                    "FROM audit_rules WHERE code = 'HIDRANTE_DIST_MAX'"
                 )
             )
             .mappings()
@@ -70,8 +70,8 @@ class TestMigracion:
         """F26 anotó la discrepancia 5 / 10 L/s; F27 la resuelve con una regla por población (art. 70)."""
         filas = db.execute(
             text("""
-            SELECT codigo, valor_min, poblacion_min, poblacion_max, aviso_revision FROM auditoria_reglas
-             WHERE parametro = 'caudal_incendio' ORDER BY valor_min
+            SELECT code AS codigo, min_value AS valor_min, min_population AS poblacion_min, max_population AS poblacion_max, review_notice AS aviso_revision FROM audit_rules
+             WHERE parameter = 'caudal_incendio' ORDER BY min_value
         """)
         ).fetchall()
         assert [(f[0], float(f[1]), f[2], f[3]) for f in filas] == [
@@ -83,7 +83,9 @@ class TestMigracion:
 
 class TestAvisoEnElPanel:
     def test_reglas_devuelven_el_aviso_y_guardar_lo_borra(self, client, admin_token, db):
-        aviso = db.execute(text("SELECT aviso_revision FROM auditoria_reglas WHERE codigo='INCENDIO_CAUDAL'")).scalar()
+        aviso = db.execute(
+            text("SELECT review_notice AS aviso_revision FROM audit_rules WHERE code='INCENDIO_CAUDAL'")
+        ).scalar()
         reglas = client.get("/api/v1/auditoria/reglas", headers=_auth(admin_token)).json()["reglas"]
         incendio = next(r for r in reglas if r["codigo"] == "INCENDIO_CAUDAL")
         assert incendio["aviso_revision"] == aviso
@@ -99,9 +101,7 @@ class TestAvisoEnElPanel:
         finally:
             db.rollback()
             db.execute(
-                text(
-                    "UPDATE auditoria_reglas SET aviso_revision = :a, actualizado_por = NULL WHERE codigo='INCENDIO_CAUDAL'"
-                ),
+                text("UPDATE audit_rules SET review_notice = :a, updated_by = NULL WHERE code='INCENDIO_CAUDAL'"),
                 {"a": aviso},
             )
             db.commit()

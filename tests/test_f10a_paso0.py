@@ -138,8 +138,8 @@ def _enlaces(plan_id):
         return (
             db.execute(
                 text(
-                    "SELECT id, revocado_en IS NULL AND vence_en > NOW() AS vigente, token_semilla, token_sha256 "
-                    "FROM planes_visita_enlaces WHERE plan_id = :p ORDER BY id"
+                    "SELECT id, revoked_at IS NULL AND expires_at > NOW() AS vigente, token_seed AS token_semilla, token_sha256 "
+                    "FROM visit_plan_links WHERE plan_id = :p ORDER BY id"
                 ),
                 {"p": plan_id},
             )
@@ -194,7 +194,7 @@ class TestEnlaceReutilizado:
         d = _crear(client, tokens["ingeniero"], red_id, limpiar, limite=2, nombre="Plan enlace antiguo")
         _pdf(client, tokens["ingeniero"], d["id"])
         with SessionLocal() as db:  # simula un enlace creado antes de F10a
-            db.execute(text("UPDATE planes_visita_enlaces SET token_semilla = NULL WHERE plan_id = :p"), {"p": d["id"]})
+            db.execute(text("UPDATE visit_plan_links SET token_seed = NULL WHERE plan_id = :p"), {"p": d["id"]})
             db.commit()
         r = _pdf(client, tokens["ingeniero"], d["id"])
         assert r.status_code == 409 and "Generar enlace nuevo" in r.json()["detail"]
@@ -223,7 +223,7 @@ class TestMigracion:
             assert db.execute(
                 text(
                     "SELECT 1 FROM information_schema.columns "
-                    "WHERE table_name = 'planes_visita_enlaces' AND column_name = 'token_semilla'"
+                    "WHERE table_name = 'visit_plan_links' AND column_name = 'token_seed'"
                 )
             ).first()
 
