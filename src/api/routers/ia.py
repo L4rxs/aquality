@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from api.core.security import require_role
 from api.deps import get_db
-from api.services import telemetria_ia
+from api.services import ai_telemetry
 
 router = APIRouter(prefix="/ia", tags=["IA"])
 
@@ -27,4 +27,4 @@ def estado_ia(
 ):
     if not db.execute(text("SELECT 1 FROM networks WHERE id = :id"), {"id": red_id}).first():
         raise HTTPException(status_code=404, detail="Red no encontrada")
-    return telemetria_ia.estado_telemetria(db, red_id)
+    return ai_telemetry.telemetry_status(db, red_id)

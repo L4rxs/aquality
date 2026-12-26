@@ -81,7 +81,7 @@ def subir(client, admin_token, calibracion_aislada, db, monkeypatch, red_cerete)
         )
         assert res.status_code == 202, res.text
         assert res.json()["red"] == "cerete" and res.json()["task_id"]
-        r = calibracion_aislada.ejecuciones[-1]
+        r = calibracion_aislada.runs[-1]
         creadas.append(r["calibracion_id"])
         return r
 
@@ -136,7 +136,7 @@ class TestFlujoPantalla:
     ):
         r = subir()
         cid = r["calibracion_id"]
-        activo = calibracion_aislada.activo
+        activo = calibracion_aislada.active_model
         original = _bytes(activo)
 
         mal = client.post(
@@ -231,11 +231,11 @@ class TestFlujoPantalla:
         """F11: la ruta es la copia local de la versión activa del repositorio de modelos."""
         import hashlib
 
-        from api.services.modelos import ModelStore
+        from api.services.model_versions import ModelStore
 
         ruta = cal._obtener_ruta_inp("cerete")
         assert ruta is not None
-        activa = ModelStore(db).activo("cerete")
+        activa = ModelStore(db).active_version("cerete")
         assert activa is not None
         with open(ruta, "rb") as f:
             assert hashlib.sha256(f.read()).hexdigest() == activa.sha256
@@ -375,7 +375,7 @@ class TestUmbralesValidacionEnAuditRules:
 
     def test_cambiar_la_regla_cambia_el_resumen_de_campo(self, db, red_cerete):
         """Dentro de una transacción que se deshace: no deja filas ni reglas cambiadas."""
-        from api.services.campo import metricas
+        from api.services.field_measurements import metrics
 
         db.execute(text("DELETE FROM field_measurements WHERE network_id = :m"), {"m": red_cerete})
         db.execute(
@@ -388,15 +388,15 @@ class TestUmbralesValidacionEnAuditRules:
             {"m": red_cerete},
         )
         try:
-            m = metricas(db, red_cerete)
+            m = metrics(db, red_cerete)
             assert m["comparadas"] == 3
             assert m["umbrales_validacion"]["advertencia"]["valor"] == 2.0
             assert m["pct_dentro_advertencia"] == pytest.approx(33.3)  # |1|
             assert m["pct_dentro_alarma"] == pytest.approx(66.7)  # |1|, |3|
             db.execute(text("UPDATE audit_rules SET max_value = 4 WHERE code = 'VALIDACION_DELTA_ADVERTENCIA'"))
-            assert metricas(db, red_cerete)["pct_dentro_advertencia"] == pytest.approx(66.7)
+            assert metrics(db, red_cerete)["pct_dentro_advertencia"] == pytest.approx(66.7)
             db.execute(text("UPDATE audit_rules SET max_value = NULL WHERE code = 'VALIDACION_DELTA_ALARMA'"))
-            assert metricas(db, red_cerete)["pct_dentro_alarma"] is None  # sin valor: "Sin datos"
+            assert metrics(db, red_cerete)["pct_dentro_alarma"] is None  # sin valor: "Sin datos"
         finally:
             db.rollback()
 

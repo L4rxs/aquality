@@ -36,7 +36,7 @@ from sqlalchemy.exc import IntegrityError
 
 from alembic import command
 from api.core.connection import build_engine
-from api.services import particionado
+from api.services import partitioning
 from epanet import simulator
 from scripts import comparar_esquemas as cmp
 from scripts import migraciones as mig
@@ -294,7 +294,7 @@ class TestMigracionConDatos:
             hoy = conn.execute(text("SELECT (now() AT TIME ZONE 'UTC')::date")).scalar()
             esperadas = {
                 f"simulation_results_p{m:%Y%m}"
-                for m in [particionado._sumar_meses(hoy.replace(day=1), n) for n in range(-1, 4)]
+                for m in [partitioning._add_months(hoy.replace(day=1), n) for n in range(-1, 4)]
             } | {"simulation_results_pdefault"}
             assert set(_particiones(conn, "simulation_results")) == esperadas
         engine.dispose()
@@ -370,25 +370,25 @@ class TestPortabilidad:
 
 class TestMantenimiento:
     def test_meses_a_asegurar_cruza_el_anio(self):
-        assert particionado.meses_a_asegurar(date(2026, 11, 20), 3) == [
+        assert partitioning.months_to_ensure(date(2026, 11, 20), 3) == [
             date(2026, 11, 1),
             date(2026, 12, 1),
             date(2027, 1, 1),
             date(2027, 2, 1),
         ]
         with pytest.raises(ValueError):
-            particionado.meses_a_asegurar(date(2026, 1, 1), -1)
+            partitioning.months_to_ensure(date(2026, 1, 1), -1)
 
     def test_asegura_particiones_futuras_idempotente(self, db):
         try:
-            creadas = particionado.asegurar_particiones(db, 2, hoy=date(2040, 11, 3))
+            creadas = partitioning.ensure_partitions(db, 2, today=date(2040, 11, 3))
             assert creadas["simulation_results"] == [
                 "simulation_results_p204011",
                 "simulation_results_p204012",
                 "simulation_results_p204101",
             ]
             assert creadas["field_measurements"][0] == "field_measurements_p204011"
-            otra_vez = particionado.asegurar_particiones(db, 2, hoy=date(2040, 11, 3))
+            otra_vez = partitioning.ensure_partitions(db, 2, today=date(2040, 11, 3))
             assert all(v == [] for v in otra_vez.values())
             limites = db.execute(
                 text("SELECT pg_get_expr(relpartbound, oid) FROM pg_class WHERE relname = 'telemetry_raw_p204012'")
@@ -408,7 +408,7 @@ class TestMantenimiento:
             """)
             )
             assert db.execute(text("SELECT COUNT(*) FROM ONLY telemetry_raw_pdefault")).scalar() == previas + 2
-            particionado.asegurar_particiones(db, 0, hoy=date(2041, 5, 1), tablas=("telemetry_raw",))
+            partitioning.ensure_partitions(db, 0, today=date(2041, 5, 1), tables=("telemetry_raw",))
             ubicacion = dict(
                 db.execute(
                     text("""
@@ -417,7 +417,7 @@ class TestMantenimiento:
                 ).all()
             )
             assert ubicacion == {1: "telemetry_raw_p204105", 2: "telemetry_raw_pdefault"}
-            assert particionado.estado(db)["telemetry_raw"]["filas_en_defecto"] >= 1
+            assert partitioning.status(db)["telemetry_raw"]["filas_en_defecto"] >= 1
         finally:
             db.rollback()
 
@@ -438,7 +438,7 @@ class TestMantenimiento:
                 VALUES (1, 'X', '2001-01-15 00:00+00', 'presion', 1), (1, 'X', '2000-06-15 00:00+00', 'presion', 1)
             """)
             )
-            borradas = particionado.aplicar_retencion(db, {"telemetry_raw": 1, "field_measurements": 0})
+            borradas = partitioning.apply_retention(db, {"telemetry_raw": 1, "field_measurements": 0})
             assert borradas["field_measurements"] == 0
             assert borradas["telemetry_raw"] >= 2
             assert db.execute(text("SELECT to_regclass('telemetry_raw_p200101')")).scalar() is None
@@ -447,17 +447,17 @@ class TestMantenimiento:
             assert db.execute(text("SELECT COUNT(*) FROM telemetry_raw WHERE timestamp < '2002-01-01'")).scalar() == 0
             # Nunca se borran el mes en curso ni el anterior con retención 1
             hoy = date.today().replace(day=1)
-            for m in (hoy, particionado._sumar_meses(hoy, -1)):
+            for m in (hoy, partitioning._add_months(hoy, -1)):
                 nombre = f"telemetry_raw_p{m:%Y%m}"
                 db.execute(text("SELECT public.aq_ensure_month_partition('telemetry_raw', :m)"), {"m": m})
-                particionado.aplicar_retencion(db, {"telemetry_raw": 1})
+                partitioning.apply_retention(db, {"telemetry_raw": 1})
                 assert db.execute(text("SELECT to_regclass(:n)"), {"n": nombre}).scalar() is not None
         finally:
             db.rollback()
 
     def test_retencion_rechaza_valores_invalidos(self, db):
         with pytest.raises(ValueError):
-            particionado.aplicar_retencion(db, {"nodes": 1})
+            partitioning.apply_retention(db, {"nodes": 1})
         try:
             with pytest.raises(Exception, match="al menos 1 mes"):
                 db.execute(text("SELECT public.aq_retain_partitions('telemetry_raw', 0)"))
@@ -483,7 +483,7 @@ class TestMantenimiento:
 
     def test_tarea_y_mantener_en_la_base(self, db):
         try:
-            r = particionado.mantener(db, meses_adelante=1)
+            r = partitioning.keep_items(db, months_ahead=1)
             assert set(r["estado"]) == set(TABLAS)
             for t in TABLAS:
                 assert r["estado"][t]["particiones"] >= 2
@@ -574,9 +574,9 @@ class TestPodaConVolumenSintetico:
 
     def test_serie_del_servicio_lee_solo_el_mes(self, db, volumen):
         """`red_hidraulica.serie_nodo` consulta con el rango fijo: poda en el plan."""
-        from api.services import red_hidraulica
+        from api.services import hydraulic_network
 
-        r = red_hidraulica.serie_nodo(db, volumen, "V3", 24)
+        r = hydraulic_network.node_series(db, volumen, "V3", 24)
         assert len(r["puntos"]) == 24
         assert r["puntos"][-1]["timestamp"].startswith("2039-06-30T")
 
@@ -617,7 +617,7 @@ class TestHorasPorEscribir:
     def test_mismo_modelo_solo_horas_nuevas_y_huecos(self):
         horas = _horas(24, self.BASE)
         guardadas = {ts for ts, _ in horas[:23]} - {horas[5][0]}
-        escribir, modo = simulator.horas_por_escribir(horas, guardadas, "abc", "abc")
+        escribir, modo = simulator.hours_to_write(horas, guardadas, "abc", "abc")
         assert modo == "incremental"
         assert [ts for ts, _ in escribir] == [horas[5][0], horas[23][0]]
 
@@ -626,7 +626,7 @@ class TestHorasPorEscribir:
     )
     def test_ventana_completa(self, actual, anterior, incremental):
         horas = _horas(24, self.BASE)
-        escribir, modo = simulator.horas_por_escribir(horas, {ts for ts, _ in horas}, actual, anterior, incremental)
+        escribir, modo = simulator.hours_to_write(horas, {ts for ts, _ in horas}, actual, anterior, incremental)
         assert modo == "ventana_completa" and len(escribir) == 24
 
 
@@ -648,23 +648,23 @@ class TestSimulacionIncremental:
         try:
             mid = db.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar_one()
             nodos = db.execute(text("SELECT COUNT(*) FROM nodes WHERE network_id = :m"), {"m": mid}).scalar_one()
-            primero = simulator.simulate_red("cerete", now=self.T, db=db, incremental=False)
+            primero = simulator.simulate_network("cerete", now=self.T, db=db, incremental=False)
             assert primero["escritura"] == "ventana_completa" and primero["registros"] == 24 * nodos
 
             antes = _escritas(db)
-            horaria = simulator.simulate_red("cerete", now=self.T + timedelta(hours=1), db=db)
+            horaria = simulator.simulate_network("cerete", now=self.T + timedelta(hours=1), db=db)
             escritas = _escritas(db) - antes
             assert horaria["escritura"] == "incremental" and horaria["horas_escritas"] == 1
             assert horaria["registros"] == nodos == escritas
             assert primero["registros"] / escritas == 24
 
             # La ventana sigue completa (24 h) para las alertas y la serie
-            v = simulator.calcular_ventana(self.T + timedelta(hours=1))
-            horas = simulator.horas_guardadas(db, mid, v["base"], v["base"] + timedelta(hours=24))
+            v = simulator.compute_window(self.T + timedelta(hours=1))
+            horas = simulator.saved_hours(db, mid, v["base"], v["base"] + timedelta(hours=24))
             assert len(horas) == 24
 
             # Misma hora otra vez: nada que escribir
-            repetida = simulator.simulate_red("cerete", now=self.T + timedelta(hours=1), db=db)
+            repetida = simulator.simulate_network("cerete", now=self.T + timedelta(hours=1), db=db)
             assert repetida["registros"] == 0 and repetida["horas_escritas"] == 0
 
             # El registro guarda la huella del modelo y el modo de escritura
@@ -677,17 +677,17 @@ class TestSimulacionIncremental:
 
     def test_hueco_del_beat_se_rellena(self, db):
         try:
-            simulator.simulate_red("cerete", now=self.T, db=db, incremental=False)
-            r = simulator.simulate_red("cerete", now=self.T + timedelta(hours=3), db=db)
+            simulator.simulate_network("cerete", now=self.T, db=db, incremental=False)
+            r = simulator.simulate_network("cerete", now=self.T + timedelta(hours=3), db=db)
             assert r["escritura"] == "incremental" and r["horas_escritas"] == 3
         finally:
             db.rollback()
 
     def test_modelo_cambiado_reescribe_la_ventana(self, db, monkeypatch):
         try:
-            simulator.simulate_red("cerete", now=self.T, db=db, incremental=False)
-            monkeypatch.setattr(simulator, "_sha256_archivo", lambda _ruta: "f" * 64)
-            r = simulator.simulate_red("cerete", now=self.T + timedelta(hours=1), db=db)
+            simulator.simulate_network("cerete", now=self.T, db=db, incremental=False)
+            monkeypatch.setattr(simulator, "_file_sha256", lambda _ruta: "f" * 64)
+            r = simulator.simulate_network("cerete", now=self.T + timedelta(hours=1), db=db)
             assert r["escritura"] == "ventana_completa" and r["horas_escritas"] == 24
             mid = r["red_id"]
             ids = db.execute(
@@ -713,10 +713,8 @@ class TestSimulacionIncremental:
             s1 = simulator.create_simulation_record(db, mid, ts, 1, "x.inp", 1)
             s2 = simulator.create_simulation_record(db, mid, ts, 1, "x.inp", 1)
             fila = {"nodo_id": nodo, "presion": 10.0, "demanda": 1.0, "calidad": 0.5, "edad_agua": 2.0}
-            simulator.guardar_resultados(db, mid, s1, [(ts, [fila])])
-            simulator.guardar_resultados(
-                db, mid, s2, [(ts, [{**fila, "presion": 11.0, "calidad": 0.7, "edad_agua": 3.5}])]
-            )
+            simulator.save_results(db, mid, s1, [(ts, [fila])])
+            simulator.save_results(db, mid, s2, [(ts, [{**fila, "presion": 11.0, "calidad": 0.7, "edad_agua": 3.5}])])
             r = db.execute(
                 text("""
                 SELECT simulation_id AS simulacion_id, pressure AS presion, quality AS calidad, water_age AS edad_agua FROM simulation_results

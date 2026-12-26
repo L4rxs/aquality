@@ -44,8 +44,8 @@ from sqlalchemy.orm import Session
 from api.core import access_log
 from api.core.security import require_role
 from api.deps import get_db
-from api.schemas.calibracion import AprobarRequest
-from api.services import calibracion as svc
+from api.schemas.calibration import ApproveRequest
+from api.services import calibration as svc
 
 logger = logging.getLogger(__name__)
 
@@ -91,8 +91,8 @@ async def upload_csv_facturacion(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    csv = svc.validar_csv(file.filename, await file.read())
-    encolado = svc.encolar_pipeline(db, csv, red_id, red_codigo, current_user)
+    csv = svc.validate_csv(file.filename, await file.read())
+    encolado = svc.enqueue_pipeline(db, csv, red_id, red_codigo, current_user)
     task_id = encolado["task_id"]
     return JSONResponse(
         status_code=202,
@@ -100,8 +100,8 @@ async def upload_csv_facturacion(
         content={
             "mensaje": "CSV recibido. Pipeline de calibración iniciado en background.",
             "archivo": file.filename,
-            "registros": csv.filas_validas,
-            "filas_descartadas": csv.filas_originales - csv.filas_validas,
+            "registros": csv.valid_rows,
+            "filas_descartadas": csv.original_rows - csv.valid_rows,
             "red": encolado["codigo"],
             "task_id": task_id,
             "status_url": f"/api/v1/tareas/{task_id}",
@@ -126,7 +126,7 @@ def obtener_historial(
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    respuesta = svc.historial(db, red_id, red_codigo, limite)
+    respuesta = svc.history(db, red_id, red_codigo, limite)
     logger.info(
         "Historial calibraciones consultado: red=%s registros=%d usuario=%s",
         respuesta["red"],
@@ -158,7 +158,7 @@ def detalle_calibracion(
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    detalle = svc.detalle(db, calibracion_id)
+    detalle = svc.detail(db, calibracion_id)
     logger.info("Detalle calibración consultado: id=%d usuario=%s", calibracion_id, current_user.get("username"))
     return detalle
 
@@ -175,7 +175,7 @@ def versiones_modelo(
     modelo anterior. Hasta F11 (tabla `model_versions`) la historia sale de
     `calibraciones` aprobadas: una carga manual del `.inp` no aparece aquí.
     """
-    return svc.versiones(db, red_id)
+    return svc.versions(db, red_id)
 
 
 @router.post(
@@ -186,7 +186,7 @@ def versiones_modelo(
 def aprobar_calibracion_endpoint(
     calibracion_id: int,
     request: Request,
-    body: AprobarRequest | None = None,
+    body: ApproveRequest | None = None,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ) -> dict[str, Any]:
@@ -201,7 +201,7 @@ def aprobar_calibracion_endpoint(
     """
     confirmar = bool(body and body.confirmar_sin_validacion)
     texto = body.confirmacion_texto if body else None
-    resultado = svc.aprobar(db, calibracion_id, current_user, confirmar, texto)
+    resultado = svc.approve(db, calibracion_id, current_user, confirmar, texto)
     access_log.register(
         access_log.CALIBRATION_APPROVED,
         request=request,

@@ -22,7 +22,7 @@ import time
 import pytest
 from sqlalchemy import text
 
-from api.services import confianza as C
+from api.services import confidence as C
 from epanet.simulator import get_default_inp_path
 
 # Aquí el Monte Carlo de 30 muestras de la red de 4.806 nudos tarda unos 15 s (antes, ~30 s).
@@ -41,19 +41,19 @@ def red_5000(tmp_path_factory) -> str:
 
 def test_montecarlo_de_5000_nudos_mide_etapas_y_cabe_en_el_objetivo(red_5000):
     t = time.perf_counter()
-    r = C.calcular_banda_montecarlo(red_5000, {}, muestras=C.MC_MUESTRAS)
+    r = C.compute_montecarlo_band(red_5000, {}, samples=C.MC_SAMPLES)
     total = time.perf_counter() - t
     print("D-M2b-4 (etapas, s):", r["etapas_s"])  # noqa: T201  (medida para el informe)
     assert set(r["etapas_s"]) >= {"lectura", "base", "muestras", "total"}
     assert len(r["banda"]) > 4500
-    assert r["supuestos"]["muestras"] == C.MC_MUESTRAS and "corte_por_tiempo" not in r["supuestos"]
+    assert r["supuestos"]["muestras"] == C.MC_SAMPLES and "corte_por_tiempo" not in r["supuestos"]
     assert total < OBJETIVO_S, r["etapas_s"]
 
 
 def test_presupuesto_agotado_cierra_con_las_muestras_hechas_y_lo_declara(red_5000):
-    r = C.calcular_banda_montecarlo(red_5000, {}, muestras=C.MC_MUESTRAS, presupuesto_s=0)
-    assert r["supuestos"]["muestras"] == C.MC_MUESTRAS_MIN
-    assert r["supuestos"]["muestras_pedidas"] == C.MC_MUESTRAS
+    r = C.compute_montecarlo_band(red_5000, {}, samples=C.MC_SAMPLES, budget_s=0)
+    assert r["supuestos"]["muestras"] == C.MC_SAMPLES_MIN
+    assert r["supuestos"]["muestras_pedidas"] == C.MC_SAMPLES
     assert "presupuesto" in r["supuestos"]["corte_por_tiempo"]
     assert r["banda"]
 
@@ -65,11 +65,11 @@ def test_la_referencia_es_la_de_wntr(red_5000):
 
     import wntr
 
-    from epanet.simulator import ajustar_tiempos
+    from epanet.simulator import adjust_times
 
-    r = C.calcular_banda_montecarlo(red_5000, {}, muestras=3)
+    r = C.compute_montecarlo_band(red_5000, {}, samples=3)
     wn = wntr.network.WaterNetworkModel(red_5000)
-    ajustar_tiempos(wn, 24)
+    adjust_times(wn, 24)
     with tempfile.TemporaryDirectory() as d:
         p = wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=os.path.join(d, "x")).node["pressure"]
     ref = p.loc[r["hora_referencia"] * 3600]
@@ -86,20 +86,20 @@ def test_huella_sin_cambios_no_repite_el_montecarlo(db):
         {"m": red},
     )
     db.commit()
-    primero = C.recalcular_confianza(db, red, inp, muestras=12)
+    primero = C.recompute_confidence(db, red, inp, samples=12)
     assert primero["nodos_con_banda"] > 0 and not primero["banda_vigente"]
     assert "montecarlo" in primero["etapas_s"] and "niveles" in primero["etapas_s"]
     # La tarea no deja una transacción abierta mientras simula: después de guardar, ninguna
     assert db.execute(text("SELECT 1")).scalar() == 1
     t = time.perf_counter()
-    segundo = C.recalcular_confianza(db, red, inp, muestras=12)
+    segundo = C.recompute_confidence(db, red, inp, samples=12)
     assert segundo["banda_vigente"] and segundo["nodos_con_banda"] == 0
     assert time.perf_counter() - t < 5
     # Otros supuestos (más muestras) cambian la huella: se recalcula
-    assert C.huella_banda(inp, {}, 12, C.MC_SEMILLA, None) != C.huella_banda(inp, {}, 13, C.MC_SEMILLA, None)
+    assert C.band_fingerprint(inp, {}, 12, C.MC_SEED, None) != C.band_fingerprint(inp, {}, 13, C.MC_SEED, None)
     # N0 y N1 tienen la misma variación de demanda: cambiar entre ellos no invalida la banda
-    assert C.huella_banda(inp, {"A": 0}, 12, C.MC_SEMILLA, None) == C.huella_banda(
-        inp, {"A": 1}, 12, C.MC_SEMILLA, None
+    assert C.band_fingerprint(inp, {"A": 0}, 12, C.MC_SEED, None) == C.band_fingerprint(
+        inp, {"A": 1}, 12, C.MC_SEED, None
     )
 
 
@@ -119,8 +119,8 @@ def test_la_transaccion_se_cierra_antes_de_simular(db, monkeypatch):
         visto["en_transaccion"] = db.in_transaction()
         return {"banda": {}, "hora_referencia": 0, "supuestos": {}, "etapas_s": {}}
 
-    monkeypatch.setattr(C, "calcular_banda_montecarlo", falso)
-    C.recalcular_confianza(db, red, str(get_default_inp_path("cerete")), muestras=12)
+    monkeypatch.setattr(C, "compute_montecarlo_band", falso)
+    C.recompute_confidence(db, red, str(get_default_inp_path("cerete")), samples=12)
     assert visto == {"en_transaccion": False}
 
 
@@ -150,7 +150,7 @@ def test_la_base_del_cierre_vive_en_un_volumen_y_cambia_con_el_motor(tmp_path, m
 
     import yaml
 
-    from api.services import cierre
+    from api.services import shutdown
 
     raiz = Path(__file__).resolve().parent.parent
     compose = yaml.safe_load((raiz / "docker-compose.prod.yml").read_text("utf-8"))
@@ -162,19 +162,19 @@ def test_la_base_del_cierre_vive_en_un_volumen_y_cambia_con_el_motor(tmp_path, m
 
     inp = tmp_path / "m.inp"
     inp.write_text("[TITLE]\nx\n[END]\n", encoding="utf-8")
-    a = cierre._huella_modelo(str(inp))
-    monkeypatch.setattr(cierre, "_version_motor", lambda: "wntr-otra")
-    assert cierre._huella_modelo(str(inp)) != a
+    a = shutdown._model_fingerprint(str(inp))
+    monkeypatch.setattr(shutdown, "_engine_version", lambda: "wntr-otra")
+    assert shutdown._model_fingerprint(str(inp)) != a
 
 
 def test_la_cache_del_cierre_se_poda(tmp_path):
     import os
 
-    from api.services import cierre
+    from api.services import shutdown
 
     for i in range(5):
         f = tmp_path / f"{i}.npz"
         f.write_bytes(b"x")
         os.utime(f, (1000 + i, 1000 + i))
-    cierre._podar_cache(str(tmp_path), conservar=2)
+    shutdown._prune_cache(str(tmp_path), preserve=2)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["3.npz", "4.npz"]

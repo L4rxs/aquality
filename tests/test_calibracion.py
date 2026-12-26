@@ -379,10 +379,10 @@ class TestModeloActivoEnElRepositorio:
     def test_version_activa_coincide_con_el_archivo(self, calibracion_aislada, db):
         import hashlib
 
-        from api.services.modelos import ModelStore
+        from api.services.model_versions import ModelStore
 
         store = ModelStore(db)
-        activa = store.activo("cerete")
+        activa = store.active_version("cerete")
         assert activa is not None
-        assert activa.sha256 == hashlib.sha256(calibracion_aislada.activo.read_bytes()).hexdigest()
-        assert store.versiones("cerete")[0].id == activa.id
+        assert activa.sha256 == hashlib.sha256(calibracion_aislada.active_model.read_bytes()).hexdigest()
+        assert store.versions("cerete")[0].id == activa.id

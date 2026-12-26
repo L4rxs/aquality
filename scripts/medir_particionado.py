@@ -122,8 +122,8 @@ def medir(ruta: Path, horas: int, continuar_desbalanceado: bool) -> dict[str, An
     """Importa la red en una red temporal, simula T y las ``horas`` siguientes y mide."""
     import epanet.simulator as simulador
     from api.core.database import SessionLocal
-    from api.services.ingesta.lector import leer_inp
-    from epanet.importer import importar
+    from api.services.ingestion.reader import read_inp
+    from epanet.importer import import_network
 
     contenido = ruta.read_bytes()
     if continuar_desbalanceado:
@@ -133,14 +133,14 @@ def medir(ruta: Path, horas: int, continuar_desbalanceado: bool) -> dict[str, An
             for ln in texto_inp.splitlines()
         )
         contenido = texto_inp.encode("utf-8")
-    leido = leer_inp(contenido)
+    leido = read_inp(contenido)
     r: dict[str, Any] = {"archivo": ruta.name, "horas_medidas": horas}
     if continuar_desbalanceado:
         r["nota"] = "Copia con UNBALANCED CONTINUE 10 (el original tiene UNBALANCED STOP)"
 
     codigo = f"medicion_f8_{int(time.time())}"
     tiempos_guardado: list[float] = []
-    original_guardar = simulador.guardar_resultados
+    original_guardar = simulador.save_results
 
     def guardar_medido(*args: Any, **kwargs: Any) -> int:
         t0 = time.perf_counter()
@@ -153,10 +153,10 @@ def medir(ruta: Path, horas: int, continuar_desbalanceado: bool) -> dict[str, An
         carpeta = Path(tmp) / codigo
         carpeta.mkdir()
         archivo = carpeta / "red_activa.inp"
-        archivo.write_text(leido.texto_wntr, encoding="utf-8")
+        archivo.write_text(leido.wntr_text, encoding="utf-8")
         original_ruta = simulador.get_default_inp_path
         simulador.get_default_inp_path = lambda c: Path(tmp) / c / "red_activa.inp"  # type: ignore[assignment]
-        simulador.guardar_resultados = guardar_medido  # type: ignore[assignment]
+        simulador.save_results = guardar_medido  # type: ignore[assignment]
         db = SessionLocal()
         red_id = None
         try:
@@ -165,7 +165,7 @@ def medir(ruta: Path, horas: int, continuar_desbalanceado: bool) -> dict[str, An
                 {"c": codigo, "n": f"Medición F8 {ruta.stem}"},
             ).scalar_one()
             db.commit()
-            importar(str(archivo), codigo, recreate=True, db=db)
+            import_network(str(archivo), codigo, recreate=True, db=db)
             db.commit()
             r["nodos"] = db.execute(
                 text("SELECT COUNT(*) FROM nodes WHERE network_id = :m"), {"m": red_id}
@@ -179,7 +179,7 @@ def medir(ruta: Path, horas: int, continuar_desbalanceado: bool) -> dict[str, An
                 # traer conteos aún no volcados de transacciones anteriores.
                 previas = _filas_escritas(db)
                 t0 = time.perf_counter()
-                sim = simulador.simulate_red(codigo, now=t_base + timedelta(hours=k), db=db)
+                sim = simulador.simulate_network(codigo, now=t_base + timedelta(hours=k), db=db)
                 total = time.perf_counter() - t0
                 escritas = {k2: v - previas[k2] for k2, v in _filas_escritas(db).items()}
                 db.commit()
@@ -211,7 +211,7 @@ def medir(ruta: Path, horas: int, continuar_desbalanceado: bool) -> dict[str, An
             db.rollback()
         finally:
             simulador.get_default_inp_path = original_ruta  # type: ignore[assignment]
-            simulador.guardar_resultados = original_guardar  # type: ignore[assignment]
+            simulador.save_results = original_guardar  # type: ignore[assignment]
             db.rollback()
             if red_id is not None:
                 for tabla in (

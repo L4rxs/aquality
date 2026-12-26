@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import text
 
-from epanet.simulator import SEVERIDAD_PRESION, _alerta_agrupada
+from epanet.simulator import PRESSURE_SEVERITY, _grouped_alert
 
 UMBRAL = {"valor": 15.0, "regla": "P_MIN_DIN_MAS_12500", "nota": None, "estado": "confirmado"}
 
@@ -14,10 +14,10 @@ UMBRAL = {"valor": 15.0, "regla": "P_MIN_DIN_MAS_12500", "nota": None, "estado":
 def test_bajo_la_minima_es_alarma_y_sobre_la_maxima_advertencia():
     ahora = datetime.now(UTC)
     fuera = [("N1", 9.0), ("N2", 12.0)]
-    baja = _alerta_agrupada("presion_baja", UMBRAL, fuera, 10, ahora, ahora)
-    alta = _alerta_agrupada("presion_alta", {**UMBRAL, "valor": 50.0}, [("N3", 60.0)], 10, ahora, ahora)
+    baja = _grouped_alert("presion_baja", UMBRAL, fuera, 10, ahora, ahora)
+    alta = _grouped_alert("presion_alta", {**UMBRAL, "valor": 50.0}, [("N3", 60.0)], 10, ahora, ahora)
     assert baja["severidad"] == "critical" and alta["severidad"] == "warning"
-    assert SEVERIDAD_PRESION == {"presion_baja": "critical", "presion_alta": "warning"}
+    assert PRESSURE_SEVERITY == {"presion_baja": "critical", "presion_alta": "warning"}
     # El conteo que muestran /overview (detalle.nodos_afectados) y el mapa es el mismo dato
     assert baja["detalle"]["nodos_afectados"] == 2
 

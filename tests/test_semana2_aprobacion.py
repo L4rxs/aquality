@@ -50,7 +50,7 @@ def subir_calibracion(client, admin_token, calibracion_aislada, db, monkeypatch)
             headers=_auth(admin_token),
         )
         assert res.status_code == 202, res.text
-        resultado = calibracion_aislada.ejecuciones[-1]
+        resultado = calibracion_aislada.runs[-1]
         creadas.append(resultado["calibracion_id"])
         return resultado
 
@@ -67,7 +67,7 @@ def _bytes(p):
 
 class TestPipelineNoTocaActivo:
     def test_pipeline_genera_candidato_y_no_modifica_activo(self, subir_calibracion, calibracion_aislada, db):
-        activo = calibracion_aislada.activo
+        activo = calibracion_aislada.active_model
         original = _bytes(activo)
 
         r = subir_calibracion()
@@ -76,7 +76,7 @@ class TestPipelineNoTocaActivo:
         assert r["requiere_aprobacion"] is True
         assert _bytes(activo) == original, "El pipeline sobrescribió red_activa.inp"
         # F11: el candidato queda en el almacén de objetos, no en una carpeta compartida
-        esperado = calibracion_aislada.calibrados / "cerete" / f"calibrado_{r['calibracion_id']}.inp"
+        esperado = calibracion_aislada.calibrated / "cerete" / f"calibrado_{r['calibracion_id']}.inp"
         assert esperado.exists()
         assert esperado.read_bytes() == _bytes(r["archivo_candidato"])
 
@@ -91,7 +91,7 @@ class TestPipelineNoTocaActivo:
         assert fila[2] == cal.sha256_archivo(str(activo))
 
     def test_ajustar_rechaza_salida_igual_al_activo(self, calibracion_aislada):
-        activo = str(calibracion_aislada.activo)
+        activo = str(calibracion_aislada.active_model)
         wn, ajustes = cal._ajustar_modelo_wntr(activo, {}, activo)
         assert wn is None and ajustes == []
 
@@ -107,7 +107,7 @@ class TestAprobacion:
         self, client, admin_token, subir_calibracion, calibracion_aislada, db
     ):
         r = subir_calibracion()
-        activo = calibracion_aislada.activo
+        activo = calibracion_aislada.active_model
         original = _bytes(activo)
         candidato = _bytes(r["archivo_candidato"])
 
@@ -122,10 +122,10 @@ class TestAprobacion:
         assert body["validado_en_campo"] is False
         assert _bytes(activo) == candidato, "El candidato no se promovió"
         # F11: el modelo anterior es la versión padre en el repositorio de modelos
-        from api.services import documentos
+        from api.services import documents
 
         assert body["respaldo"].startswith(("obj:modelos/", f"obj:org/{rls.initial_organization()}/modelos/"))
-        assert documentos.leer(body["respaldo"]) == original, "El respaldo no es el modelo anterior"
+        assert documents.read(body["respaldo"]) == original, "El respaldo no es el modelo anterior"
         assert body["modelo_version_anterior_id"] != body["modelo_version_id"]
 
         fila = db.execute(
@@ -168,14 +168,14 @@ class TestAprobacion:
         r = subir_calibracion()
         db.execute(text("UPDATE calibrations SET status='pechoso' WHERE id=:i"), {"i": r["calibracion_id"]})
         db.commit()
-        original = _bytes(calibracion_aislada.activo)
+        original = _bytes(calibracion_aislada.active_model)
         res = client.post(
             f"/api/v1/calibracion/{r['calibracion_id']}/aprobar",
             headers=_auth(admin_token),
             json={"confirmar_sin_validacion": True},
         )
         assert res.status_code == 409
-        assert _bytes(calibracion_aislada.activo) == original
+        assert _bytes(calibracion_aislada.active_model) == original
 
     def test_inexistente_404(self, client, admin_token, calibracion_aislada):
         res = client.post("/api/v1/calibracion/99999999/aprobar", headers=_auth(admin_token))

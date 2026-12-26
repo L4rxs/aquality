@@ -64,12 +64,12 @@ def test_agregar_demanda_convierte_lps_a_m3s():
 def test_serie_nodo_devuelve_24h_reales(client, admin_token, db):
     from datetime import datetime, timedelta
 
-    from epanet.simulator import COL_TZ, calcular_ventana, simulate_red
+    from epanet.simulator import COL_TZ, compute_window, simulate_network
 
     now = datetime(2026, 2, 10, 9, 15, tzinfo=COL_TZ)
-    v = calcular_ventana(now, 24)
+    v = compute_window(now, 24)
     mid = db.execute(text("SELECT id FROM networks WHERE code='cerete'")).scalar()
-    simulate_red("cerete", now=now)
+    simulate_network("cerete", now=now)
     try:
         res = client.get(
             "/api/v1/red/nodos/BQ_BELLA_VISTA/serie",

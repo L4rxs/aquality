@@ -172,7 +172,7 @@ class TestTransversal:
         como Bearer o como cookie de acceso, no da acceso a ninguna ruta de la
         app (todas responden 401); solo la ruta pública devuelve su plan.
         """
-        from api.services import visitas as svc
+        from api.services import visits as svc
 
         red_id = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
         nodo = db.execute(
@@ -181,17 +181,17 @@ class TestTransversal:
         ).scalar()
         from datetime import datetime
 
-        plan = svc.crear_plan(
+        plan = svc.create_plan(
             db,
-            red_id=red_id,
-            nombre="F2 token de visita",
-            notas=None,
-            fecha_visita=datetime.now(UTC),
-            nodos=[nodo],
-            limite=1,
-            usuario_id=None,
+            network_id=red_id,
+            name="F2 token de visita",
+            notes=None,
+            visit_date=datetime.now(UTC),
+            nodes=[nodo],
+            limit=1,
+            user_id=None,
         )
-        token = svc.crear_enlace(db, plan["id"], 1, None)["token"]
+        token = svc.create_link(db, plan["id"], 1, None)["token"]
         db.commit()
         try:
             abiertas = []

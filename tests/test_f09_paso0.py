@@ -27,8 +27,8 @@ from sqlalchemy import text
 
 from api.core.database import SessionLocal
 from api.core.local_time import fmt_colombia, iso_utc, to_utc
-from api.services import visitas as svc
-from api.services.estado_presion import estado_presion_red
+from api.services import visits as svc
+from api.services.pressure_status import network_pressure_status
 
 RAIZ = Path(__file__).resolve().parent.parent
 FRONT = RAIZ / "frontend" / "aquality-web" / "src"
@@ -145,7 +145,7 @@ class TestHoras:
                 db.commit()
 
     def test_pdfs_en_hora_de_colombia(self):
-        for p in ("src/api/services/auditoria/dictamen.py", "src/api/tasks/report_tasks.py"):
+        for p in ("src/api/services/audit/opinion.py", "src/api/tasks/report_tasks.py"):
             codigo = (RAIZ / p).read_text(encoding="utf-8")
             assert "fmt_colombia" in codigo and "(hora de Colombia)" in codigo, p
             assert "UTC')" not in codigo and '%H:%M UTC"' not in codigo, p
@@ -227,7 +227,7 @@ class TestEstadoPresion:
             assert redes, "La base de pruebas no tiene alertas agrupadas de simulación (corre el init)"
             comprobadas = 0
             for red in redes:
-                e = estado_presion_red(db, red)
+                e = network_pressure_status(db, red)
                 for clave, tipo in (("bajo_minimo", "presion_baja"), ("sobre_maximo", "presion_alta")):
                     alerta = db.execute(
                         text("""
@@ -255,12 +255,12 @@ class TestEstadoPresion:
             assert comprobadas > 0
 
     def test_umbrales_de_servicio_normativo(self):
-        from api.services.normativo import ServicioNormativo
+        from api.services.regulatory import RegulatoryService
 
         with SessionLocal() as db:
             red = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
-            e = estado_presion_red(db, red)
-            u = ServicioNormativo(db).umbrales_presion_red(red)
+            e = network_pressure_status(db, red)
+            u = RegulatoryService(db).network_pressure_thresholds(red)
             assert e["umbrales"] == {"minima": u["minima"]["valor"], "maxima": u["maxima"]["valor"]}
 
     def test_endpoint_roles_y_404(self, client, admin_token, operador_token):
@@ -294,7 +294,7 @@ class TestMotivos:
                 "texto": "N1 · simulado: nunca se ha medido; sin banda Monte Carlo calculada.",
             }
         ]
-        out = svc.motivos_del_punto(motivos, 7.3, 11.4, 12)
+        out = svc.point_reasons(motivos, 7.3, 11.4, 12)
         assert "sin banda" not in out[0]["texto"]
         assert "a las 12:00" in out[0]["texto"] and "7,3 mca" in out[0]["texto"] and "11,4 mca" in out[0]["texto"]
         assert out[0]["ancho_banda_mca"] == pytest.approx(4.1)
@@ -303,15 +303,15 @@ class TestMotivos:
         motivos = [
             {"tipo": "confianza", "nivel": 0, "ancho_banda_mca": None, "texto": "sin banda Monte Carlo calculada."}
         ]
-        assert svc.motivos_del_punto(motivos, None, None, 12)[0]["texto"] == "sin banda Monte Carlo calculada."
+        assert svc.point_reasons(motivos, None, None, 12)[0]["texto"] == "sin banda Monte Carlo calculada."
 
     def test_textos_repetidos_se_quitan(self):
         m = {"tipo": "cierre", "texto": "Cierre de la válvula V1"}
-        out = svc.motivos_del_punto([m, dict(m), {"tipo": "cierre", "texto": "Cierre"}], None, None, None)
+        out = svc.point_reasons([m, dict(m), {"tipo": "cierre", "texto": "Cierre"}], None, None, None)
         assert [x["texto"] for x in out] == ["Cierre de la válvula V1", "Cierre"]
         # F24d (D-M2b-2): la misma alerta repetida es una sola, con su nombre para personas
         a = {"tipo": "alerta", "alerta_id": 1, "texto": "Alerta vigente de presión baja por simulación #1: x."}
-        out = svc.motivos_del_punto([a, dict(a)], None, None, None)
+        out = svc.point_reasons([a, dict(a)], None, None, None)
         assert [x["texto"] for x in out] == [
             "Presión baja: alerta vigente por simulación #1; el nodo está entre los peores."
         ]
@@ -322,19 +322,19 @@ class TestMotivos:
 
 class TestPdfPlan:
     def test_partir_identificador_no_corta_palabras(self):
-        from api.services.visitas_pdf import partir_identificador
+        from api.services.visit_pdf import split_identifier
 
-        assert partir_identificador("BQ_SINAI", 90) == ["BQ_SINAI"]
-        lineas = partir_identificador("BQ_SANTA_TERESA", 40)
+        assert split_identifier("BQ_SINAI", 90) == ["BQ_SINAI"]
+        lineas = split_identifier("BQ_SANTA_TERESA", 40)
         assert "".join(lineas) == "BQ_SANTA_TERESA"
         assert all(re.fullmatch(r"[A-Z_]*_|[A-Z]+", ln) for ln in lineas), lineas
         assert "TERESA" in lineas
 
     @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="sin pdftotext")
     def test_pdf_legible_sin_repetidos_ni_cortes(self, tmp_path):
-        from api.services.visitas_pdf import TAM_CELDA, generar_pdf_plan
+        from api.services.visit_pdf import CELL_SIZE, generate_plan_pdf
 
-        assert TAM_CELDA >= 8
+        assert CELL_SIZE >= 8
         texto_alerta = "Alerta vigente de presión baja por simulación #1: entre los peores nodos (4,7 mca)."
         plan = {
             "id": 1,
@@ -354,7 +354,7 @@ class TestPdfPlan:
                     "presion_esperada_mca": 9.9,
                     "banda_min_mca": 7.3,
                     "banda_max_mca": 11.4,
-                    "motivos": svc.motivos_del_punto(
+                    "motivos": svc.point_reasons(
                         [
                             {
                                 "tipo": "confianza",
@@ -372,7 +372,7 @@ class TestPdfPlan:
                 }
             ],
         }
-        pdf = generar_pdf_plan(
+        pdf = generate_plan_pdf(
             plan, [], {"url": "https://ejemplo/visita#t=x", "vence_en": "2026-12-01T00:00:00+00:00"}, "prueba"
         )
         ruta = tmp_path / "plan.pdf"

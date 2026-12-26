@@ -33,7 +33,7 @@ from celery import shared_task
 from sqlalchemy import text
 
 from api.core.database import task_session
-from api.services.normativo import ServicioNormativo
+from api.services.regulatory import RegulatoryService
 
 logger = logging.getLogger(__name__)
 
@@ -213,7 +213,7 @@ def run_scenario_simulation(
 
             # Caída crítica (semáforo ROJO) desde audit_rules (F5): sin regla
             # activa con valor no se marca ninguna alerta.
-            caida = ServicioNormativo(db).caida_critica()
+            caida = RegulatoryService(db).critical_drop()
             caida_critica = caida["valor"]
             if caida_critica is None:
                 logger.warning("[ESC %d] %s", escenario_id, caida["nota"])
@@ -433,7 +433,7 @@ def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | N
     """
     import time
 
-    from api.services.cierre import analizar_cierre as _analizar
+    from api.services.shutdown import analyze_shutdown as _analizar
     from api.tasks.progreso import informar
 
     t0 = time.monotonic()
@@ -479,11 +479,11 @@ def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | N
 
             # Presión mínima del Art. 61 según la población: ServicioNormativo (F5),
             # el mismo lector que usan la auditoría y las alertas.
-            normativo = ServicioNormativo(db)
-            minimo = normativo.presion_minima(red["poblacion"])
+            normativo = RegulatoryService(db)
+            minimo = normativo.min_pressure(red["poblacion"])
             # Caída que hace "afectado" a un nodo que ya estaba bajo la mínima
             # (paso 0 de F6): la misma regla operativa de los escenarios.
-            caida = normativo.caida_critica()
+            caida = normativo.critical_drop()
             informar(self, 30, "simulacion", "Aislando el tramo y simulando la red completa")
             try:
                 resultado = _analizar(copia, tuberia_id, minimo["valor"], temp_dir, caida["valor"])

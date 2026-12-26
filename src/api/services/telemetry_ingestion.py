@@ -1,13 +1,12 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Ingesta de lecturas SCADA/IoT y fusión gemelo-sensor (F10b; antes en el router).
+Ingestion of SCADA/IoT readings and twin-sensor fusion (F10b; it used to be in the router).
 
-- Cada lectura debe ser de un nodo que exista en el gemelo: una lectura de un
-  nodo inexistente rompía después el INSERT de promedios (FK compuesta) para
-  todo el lote de 5 min (auditoría R3). Esas se rechazan y se informan; el
-  resto se guarda.
-- Las lecturas fuera de rango físico llegan ya marcadas (`calidad_dato`) y se
-  guardan igual, para auditoría.
+- Each reading must be from a node that exists in the twin: a reading of a non-existent node
+  later broke the INSERT of averages (composite FK) for the whole 5 min batch (audit R3).
+  Those are rejected and reported; the rest is stored.
+- Readings outside the physical range arrive already flagged (`data_quality`) and are stored
+  anyway, for auditing.
 """
 
 from __future__ import annotations
@@ -22,32 +21,32 @@ from sqlalchemy.orm import Session
 from api.core.errors import DomainError
 
 
-def ingerir(db: Session, lecturas: Sequence[dict[str, Any]]) -> dict[str, Any]:
+def ingest(db: Session, readings: Sequence[dict[str, Any]]) -> dict[str, Any]:
     """
-    Guarda en ``telemetry_raw`` las lecturas de nodos existentes y confirma.
+    Stores in ``telemetry_raw`` the readings of existing nodes and commits.
 
-    Cada lectura trae ``red_id``, ``nodo_id``, ``timestamp`` (con zona),
-    ``tipo_sensor``, ``valor`` y ``calidad_dato``.
+    Each reading has its network, node, date (with time zone), sensor type, value and data
+    quality.
     """
-    if not lecturas:
+    if not readings:
         raise DomainError(400, "Array de lecturas vacío")
 
-    pares = {(lec["red_id"], lec["nodo_id"]) for lec in lecturas}
-    existentes: set[tuple[int, str]] = set()
-    for mun_id in {m for m, _ in pares}:
-        ids = [n for m, n in pares if m == mun_id]
-        filas = db.execute(
-            text("SELECT id FROM nodes WHERE network_id = :m AND id = ANY(:ids)"), {"m": mun_id, "ids": ids}
+    pairs = {(lec["red_id"], lec["nodo_id"]) for lec in readings}
+    existing_items: set[tuple[int, str]] = set()
+    for network_id in {m for m, _ in pairs}:
+        ids = [n for m, n in pairs if m == network_id]
+        rows = db.execute(
+            text("SELECT id FROM nodes WHERE network_id = :m AND id = ANY(:ids)"), {"m": network_id, "ids": ids}
         ).all()
-        existentes.update((mun_id, r[0]) for r in filas)
+        existing_items.update((network_id, r[0]) for r in rows)
 
-    errores: list[dict[str, Any]] = []
-    validas: list[dict[str, Any]] = []
-    for i, lec in enumerate(lecturas):
-        if (lec["red_id"], lec["nodo_id"]) in existentes:
-            validas.append(lec)
+    errors: list[dict[str, Any]] = []
+    valid: list[dict[str, Any]] = []
+    for i, lec in enumerate(readings):
+        if (lec["red_id"], lec["nodo_id"]) in existing_items:
+            valid.append(lec)
         else:
-            errores.append(
+            errors.append(
                 {
                     "indice": i,
                     "nodo_id": lec["nodo_id"],
@@ -56,7 +55,7 @@ def ingerir(db: Session, lecturas: Sequence[dict[str, Any]]) -> dict[str, Any]:
                 }
             )
 
-    if validas:
+    if valid:
         db.execute(
             text("""
             INSERT INTO telemetry_raw (network_id, node_id, timestamp, sensor_type, value, data_quality)
@@ -71,28 +70,27 @@ def ingerir(db: Session, lecturas: Sequence[dict[str, Any]]) -> dict[str, Any]:
                     "v": lec["valor"],
                     "c": lec["calidad_dato"],
                 }
-                for lec in validas
+                for lec in valid
             ],
         )
         db.commit()
 
     return {
-        "recibidos": len(lecturas) - len(errores),
-        "rechazados": len(errores),
-        "errores": errores,
+        "recibidos": len(readings) - len(errors),
+        "rechazados": len(errors),
+        "errores": errors,
         "timestamp": datetime.now(UTC).isoformat(),
     }
 
 
-def fusion(db: Session, nodo_id: str, red_id: int) -> dict[str, Any]:
+def fusion(db: Session, node_id: str, network_id: int) -> dict[str, Any]:
     """
-    Últimas 24 ventanas de presión medida contra la simulada en la hora que las contiene.
+    Last 24 windows of measured pressure against the simulated one at the hour that contains them.
 
-    Cruce temporal exacto: cada ventana de 5 min se compara con la hora
-    simulada que la contiene (``date_bin`` de 1 h). Antes el JOIN no tenía
-    condición de tiempo y mezclaba cualquier hora (R3).
+    Exact time match: each 5 min window is compared with the simulated hour that contains it
+    (``date_bin`` of 1 h). The JOIN used to have no time condition and mixed any hour (R3).
     """
-    filas = db.execute(
+    rows = db.execute(
         text("""
         SELECT p.mean_value AS medido,
                r.pressure    AS simulado,
@@ -107,11 +105,11 @@ def fusion(db: Session, nodo_id: str, red_id: int) -> dict[str, Any]:
         ORDER BY p.window_end DESC
         LIMIT 24
     """),
-        {"n": nodo_id, "m": red_id},
+        {"n": node_id, "m": network_id},
     ).all()
     return {
         "datos": [
             {"medido": r[0], "simulado": r[1], "delta": r[2], "tiempo": r[3].isoformat() if r[3] else None}
-            for r in filas
+            for r in rows
         ]
     }

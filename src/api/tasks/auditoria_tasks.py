@@ -6,7 +6,7 @@ import logging
 from celery import shared_task
 
 from api.core.database import task_session
-from api.services.auditoria.servicio import ejecutar_run
+from api.services.audit.service import execute_run
 
 logger = logging.getLogger(__name__)
 
@@ -14,4 +14,4 @@ logger = logging.getLogger(__name__)
 @shared_task(name="api.tasks.auditoria_tasks.ejecutar_auditoria_task")
 def ejecutar_auditoria_task(run_id: int) -> dict:
     with task_session() as db:
-        return ejecutar_run(db, run_id)
+        return execute_run(db, run_id)

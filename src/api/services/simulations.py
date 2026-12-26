@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Consultas de simulaciones guardadas y de sus resultados (la sesión la pasa quien llama)."""
+"""Queries of stored simulations and their results (the caller passes the session)."""
 
 from typing import Any
 
@@ -9,19 +9,19 @@ from sqlalchemy.orm import Session
 from api.core.column_lists import columns
 
 
-def listar_ultimas(db: Session, red_id: int, limit: int = 10) -> list[dict[str, Any]]:
-    """Últimas ``limit`` simulaciones de una red, de la más reciente a la más antigua."""
+def list_latest(db: Session, network_id: int, limit: int = 10) -> list[dict[str, Any]]:
+    """Last ``limit`` simulations of a network, most recent first."""
     query = text(f"""
         SELECT {columns("simulations")} FROM simulations
         WHERE network_id = :mun_id
         ORDER BY timestamp DESC
         LIMIT :limit
     """)
-    return [dict(r) for r in db.execute(query, {"mun_id": red_id, "limit": limit}).mappings().all()]
+    return [dict(r) for r in db.execute(query, {"mun_id": network_id, "limit": limit}).mappings().all()]
 
 
-def obtener_resultados(db: Session, sim_id: int) -> list[dict[str, Any]]:
-    """Resultados por nodo y hora de una simulación, con la descripción del nodo."""
+def get_results(db: Session, sim_id: int) -> list[dict[str, Any]]:
+    """Results per node and hour of a simulation, with the node's description."""
     query = text(f"""
         SELECT {columns("simulation_results", "rs")}, n.description AS nodo_descripcion
         FROM simulation_results rs

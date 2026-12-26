@@ -11,10 +11,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from api.core.database import task_session
-from api.services.modelos import Bd, ModeloNoEncontrado, ModelStore, VersionModelo, ruta_legada
+from api.services.model_versions import Database, ModelNotFound, ModelStore, ModelVersion, legacy_path
 
 
-def ruta_activa(codigo: str, db: Bd | None = None) -> Path:
+def ruta_activa(codigo: str, db: Database | None = None) -> Path:
     """Ruta local del modelo activo de la red, para leerlo (WNTR).
 
     Si la red no tiene versión, adopta su ``red_activa.inp`` en una transacción
@@ -27,19 +27,19 @@ def ruta_activa(codigo: str, db: Bd | None = None) -> Path:
     else:
         with task_session() as propia:
             version = _activa(propia, codigo)
-    if version is None and ruta_legada(codigo).is_file():
+    if version is None and legacy_path(codigo).is_file():
         try:
             with task_session() as propia:
-                version = ModelStore(propia).adoptar(codigo)
-        except ModeloNoEncontrado:
+                version = ModelStore(propia).adopt(codigo)
+        except ModelNotFound:
             version = None
     if version is None:
-        return ruta_legada(codigo)
-    return ModelStore.ruta_local(version)
+        return legacy_path(codigo)
+    return ModelStore.local_path(version)
 
 
-def _activa(db: Bd, codigo: str) -> VersionModelo | None:
+def _activa(db: Database, codigo: str) -> ModelVersion | None:
     try:
-        return ModelStore(db).activo(codigo)
-    except ModeloNoEncontrado:
+        return ModelStore(db).active_version(codigo)
+    except ModelNotFound:
         return None

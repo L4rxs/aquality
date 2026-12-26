@@ -20,11 +20,11 @@ import wntr
 from pyproj import CRS
 from sqlalchemy import text
 
-from api.services.ingesta import codificacion, crs
-from api.services.ingesta.informe import construir_informe, resolver_georreferencia
-from api.services.ingesta.lector import ErrorLectura, leer_inp
+from api.services.ingestion import crs, encoding
+from api.services.ingestion.import_report import build_report, resolve_georeference
+from api.services.ingestion.reader import ReadError, read_inp
 from epanet import importer
-from epanet.simulator import PASO_RESULTADOS_S, ajustar_tiempos, extract_results
+from epanet.simulator import RESULT_STEP_S, adjust_times, extract_results
 
 RAIZ = Path(__file__).resolve().parent.parent
 SINTETICOS = RAIZ / "tests" / "corpus" / "sinteticos"
@@ -37,7 +37,7 @@ def _leer(nombre: str) -> bytes:
 
 
 def _informe(nombre: str) -> dict:
-    return construir_informe(_leer(nombre), nombre)
+    return build_report(_leer(nombre), nombre)
 
 
 # ─── Corpus sintético ───────────────────────────────────────────────────────
@@ -69,8 +69,8 @@ class TestMissingMeasures:
     def test_valves_and_pumps_keep_missing_measures_empty(self, tmp_path):
         inp = tmp_path / "con_valvula.inp"
         inp.write_bytes(self.WITH_VALVE)
-        links = {e.id: e for e in importer.leer_modelo(inp).enlaces}
-        measures = {i: (links[i].longitud_m, links[i].diametro_mm, links[i].rugosidad) for i in ("B1", "V1", "T1")}
+        links = {e.id: e for e in importer.read_model(inp).links}
+        measures = {i: (links[i].length_m, links[i].diameter_mm, links[i].roughness) for i in ("B1", "V1", "T1")}
         assert measures["B1"] == (None, None, None)
         assert measures["V1"] == (None, pytest.approx(150), None)
         assert measures["T1"] == pytest.approx((150, 150, 140))
@@ -79,7 +79,7 @@ class TestMissingMeasures:
         inp = tmp_path / "con_valvula.inp"
         inp.write_bytes(self.WITH_VALVE)
         db.execute(text("INSERT INTO networks (name, code) VALUES ('E0p medidas', 'e0p_medidas')"))
-        importer.importar(str(inp), "e0p_medidas", db=db)
+        importer.import_network(str(inp), "e0p_medidas", db=db)
         rows = db.execute(
             text("""
             SELECT t.type AS tipo, count(*), count(length_m), count(diameter_mm), count(diameter_in), count(roughness)
@@ -94,25 +94,25 @@ class TestMissingMeasures:
         ]
 
     def test_report_says_which_measures_are_missing(self):
-        report = construir_informe(self.WITH_VALVE, "con_valvula.inp")
+        report = build_report(self.WITH_VALVE, "con_valvula.inp")
         said = [r for r in report["respetado"] if "«Sin datos»" in r]
         assert len(said) == 2 and said[0].startswith("Válvulas (1)") and said[1].startswith("Bombas (1)")
 
     def test_report_names_the_valve_without_diameter(self):
         contents = self.WITH_VALVE.replace(b" V1  N1  N6  150", b" V1  N1  N6  0")
-        problems = {p["codigo"]: p for p in construir_informe(contents, "v.inp")["diagnostico"]["problemas"]}
+        problems = {p["codigo"]: p for p in build_report(contents, "v.inp")["diagnostico"]["problemas"]}
         assert problems["VALVULA_SIN_DIAMETRO"]["ejemplos"] == ["V1"]
 
     def test_pipe_with_zero_length_blocks_the_import(self):
-        report = construir_informe(_cerete_with("T1  N1  N2  150  150  140.0", "T1  N1  N2  0  150  140.0"), "t.inp")
+        report = build_report(_cerete_with("T1  N1  N2  150  150  140.0", "T1  N1  N2  0  150  140.0"), "t.inp")
         assert not report["apto"]
         problems = {p["codigo"]: p["ejemplos"] for p in report["diagnostico"]["problemas"]}
         assert problems["LONGITUD_NO_POSITIVA"] == ["T1"]
 
     @pytest.mark.parametrize("row", ["150  150", "150", "150  0  140.0", "150  150  0"])
     def test_pipe_with_missing_or_zero_diameter_or_roughness_is_not_read(self, row):
-        with pytest.raises(ErrorLectura):
-            leer_inp(_cerete_with("T1  N1  N2  150  150  140.0  0  Open", f"T1  N1  N2  {row}"))
+        with pytest.raises(ReadError):
+            read_inp(_cerete_with("T1  N1  N2  150  150  140.0  0  Open", f"T1  N1  N2  {row}"))
 
 
 # ─── Codificación ───────────────────────────────────────────────────────────
@@ -131,24 +131,24 @@ class TestCodificacion:
         ],
     )
     def test_detecta(self, contenido, esperada):
-        d = codificacion.decodificar(contenido)
-        assert d.codificacion == esperada
-        assert d.texto.lstrip("﻿").startswith("[TITLE]")
+        d = encoding.decode(contenido)
+        assert d.encoding == esperada
+        assert d.text_value.lstrip("﻿").startswith("[TITLE]")
 
     def test_identificadores_latin1_exactos(self):
-        leido = leer_inp(_leer("magna_3116_bogota_latin1.inp"))
+        leido = read_inp(_leer("magna_3116_bogota_latin1.inp"))
         assert "Nudo_Ñ1" in leido.wn.node_name_list and "Cañería2" in leido.wn.node_name_list
 
     def test_identificadores_cp1252_exactos(self):
-        leido = leer_inp(_leer("magna_3115_cali_cp1252.inp"))
+        leido = read_inp(_leer("magna_3115_cali_cp1252.inp"))
         assert "N–1" in leido.wn.node_name_list
-        assert leido.decodificado.codificacion == "Windows-1252"
+        assert leido.decoded.encoding == "Windows-1252"
 
     def test_el_modelo_guardado_es_utf8(self):
         # El .inp operativo se guarda en UTF-8 (WNTR solo lee UTF-8) con los mismos ids
-        leido = leer_inp(_leer("magna_3116_bogota_latin1.inp"))
-        assert "Nudo_Ñ1" in leido.texto_wntr
-        leer_inp(leido.texto_wntr.encode("utf-8"))
+        leido = read_inp(_leer("magna_3116_bogota_latin1.inp"))
+        assert "Nudo_Ñ1" in leido.wntr_text
+        read_inp(leido.wntr_text.encode("utf-8"))
 
 
 # ─── Sistemas de coordenadas ────────────────────────────────────────────────
@@ -156,29 +156,29 @@ class TestCodificacion:
 
 class TestCatalogoCRS:
     def test_cada_codigo_coincide_con_pyproj(self):
-        cat = crs.catalogo()
+        cat = crs.catalog()
         assert len(cat) >= 51
         for codigo, sistema in cat.items():
             oficial = CRS.from_user_input(codigo)
-            assert sistema.nombre == oficial.name, codigo
+            assert sistema.name == oficial.name, codigo
 
     def test_estan_todos_los_origenes_vigentes(self):
-        cat = crs.catalogo()
+        cat = crs.catalog()
         for epsg in (9377, 3114, 3115, 3116, 3117, 3118, 4686, 4326, *range(6244, 6276)):
             assert f"EPSG:{epsg}" in cat
-        assert "Origen-Nacional" in cat["EPSG:9377"].nombre
+        assert "Origen-Nacional" in cat["EPSG:9377"].name
 
     def test_normaliza_codigos(self):
-        assert crs.normalizar_codigo("epsg 3116") == "EPSG:3116"
-        assert crs.normalizar_codigo("9377") == "EPSG:9377"
+        assert crs.normalize_code("epsg 3116") == "EPSG:3116"
+        assert crs.normalize_code("9377") == "EPSG:9377"
 
     def test_sistema_fuera_del_catalogo(self):
-        with pytest.raises(crs.ErrorCRS, match="no soportado"):
-            crs.validar_elegido("EPSG:2154", [(1e6, 1e6)])
+        with pytest.raises(crs.CrsError, match="no soportado"):
+            crs.validate_chosen("EPSG:2154", [(1e6, 1e6)])
 
     def test_sistema_que_saca_la_red_de_colombia(self):
-        with pytest.raises(crs.ErrorCRS):
-            crs.validar_elegido("EPSG:4326", [(2.35, 48.85), (2.36, 48.86)])
+        with pytest.raises(crs.CrsError):
+            crs.validate_chosen("EPSG:4326", [(2.35, 48.85), (2.36, 48.86)])
 
 
 @pytest.mark.parametrize(
@@ -201,9 +201,9 @@ def test_candidatos_y_ubicacion(archivo, estado, codigo, lon, lat):
     # El primer nudo está en el punto de partida del caso; el centro de la red, a pocos cientos de metros
     assert cand["centro"]["lon"] == pytest.approx(lon, abs=0.01)
     assert cand["centro"]["lat"] == pytest.approx(lat, abs=0.01)
-    leido = leer_inp(_leer(archivo))
-    geo = resolver_georreferencia(leido, codigo, None, False)
-    a_wgs = crs.transformador(geo)
+    leido = read_inp(_leer(archivo))
+    geo = resolve_georeference(leido, codigo, None, False)
+    a_wgs = crs.transformer(geo)
     assert a_wgs is not None
     x, y = leido.wn.get_node(next(n for n in leido.wn.junction_name_list)).coordinates
     lon1, lat1 = a_wgs(x, y)
@@ -219,15 +219,15 @@ def test_grilla_urbana_coincide_con_su_origen():
 
 
 def test_puntos_de_control():
-    leido = leer_inp(_leer("coordenadas_locales.inp"))
+    leido = read_inp(_leer("coordenadas_locales.inp"))
     puntos = [
         {"nodo": "N1", "lon": -75.7924, "lat": 8.8842},
         {"nodo": "N4", "lon": -75.788288, "lat": 8.8842},
     ]
-    geo = resolver_georreferencia(leido, None, puntos, False)
+    geo = resolve_georeference(leido, None, puntos, False)
     assert geo["metodo"] == "puntos_control" and geo["escala"] == pytest.approx(3, rel=0.01)
-    with pytest.raises(crs.ErrorCRS):
-        resolver_georreferencia(leido, None, puntos[:1], False)
+    with pytest.raises(crs.CrsError):
+        resolve_georeference(leido, None, puntos[:1], False)
 
 
 # ─── Informe previo y fidelidad ─────────────────────────────────────────────
@@ -252,11 +252,11 @@ FACTOR_M3S = {
 def test_las_diez_unidades_de_caudal_se_leen_convierten_y_simulan(unidad):
     """El mismo modelo con cada unidad: el informe la nombra, la demanda se convierte y simula."""
     texto = _leer("magna_9377_cerete.inp").decode("utf-8").replace(" UNITS LPS", f" UNITS {unidad}")
-    inf = construir_informe(texto.encode("utf-8"), f"unidades_{unidad}.inp")
+    inf = build_report(texto.encode("utf-8"), f"unidades_{unidad}.inp")
     assert inf["modelo"]["unidades_caudal"] == unidad
     assert inf["simulacion_prueba"]["ok"], inf["simulacion_prueba"]
-    leido = leer_inp(texto.encode("utf-8"))
-    original = leer_inp(_leer("magna_9377_cerete.inp"))
+    leido = read_inp(texto.encode("utf-8"))
+    original = read_inp(_leer("magna_9377_cerete.inp"))
     for nombre in original.wn.junction_name_list:
         base_lps = original.wn.get_node(nombre).demand_timeseries_list[0].base_value / 1e-3
         base = leido.wn.get_node(nombre).demand_timeseries_list[0].base_value
@@ -302,15 +302,15 @@ class TestFidelidad:
 
     @pytest.mark.parametrize("red", ["Net1.inp", "Net2.inp", "Net3.inp", "Net6.inp", "ky10.inp", "ky4.inp"])
     def test_redes_de_wntr(self, red):
-        inf = construir_informe((WNTR_REDES / red).read_bytes(), red)
+        inf = build_report((WNTR_REDES / red).read_bytes(), red)
         assert inf["apto"], inf["diagnostico"]
         assert inf["coordenadas"]["estado"] in ("locales", "sin_coordenadas")
 
     def test_archivo_que_no_es_un_modelo(self):
-        with pytest.raises(ErrorLectura):
-            leer_inp(b"[TITLE]\nnada\n")
-        with pytest.raises(ErrorLectura):
-            leer_inp(b"")
+        with pytest.raises(ReadError):
+            read_inp(b"[TITLE]\nnada\n")
+        with pytest.raises(ReadError):
+            read_inp(b"")
 
 
 # ─── Importador y simulador ─────────────────────────────────────────────────
@@ -318,34 +318,34 @@ class TestFidelidad:
 
 class TestImportadorYSimulador:
     def test_dw_se_guarda_en_mm(self):
-        leido = leer_inp(_leer("wgs84_monteria_gpm_dw_emisores.inp"))
-        modelo = importer.modelo_desde_wntr(leido.wn)
-        t1 = next(e for e in modelo.enlaces if e.id == "T1")
+        leido = read_inp(_leer("wgs84_monteria_gpm_dw_emisores.inp"))
+        modelo = importer.model_from_wntr(leido.wn)
+        t1 = next(e for e in modelo.links if e.id == "T1")
         # 5 milipiés (D-W en GPM) = 1.524 mm
-        assert t1.rugosidad == pytest.approx(1.524, rel=1e-3)
+        assert t1.roughness == pytest.approx(1.524, rel=1e-3)
 
     def test_sin_coordenadas_no_inventa_cero_cero(self):
-        leido = leer_inp(_leer("sin_coordenadas.inp"))
-        modelo = importer.modelo_desde_wntr(leido.wn, con_coordenadas=set())
-        assert modelo.nodos_sin_coordenadas == len(modelo.nodos)
-        assert all(n.x is None and n.y is None for n in modelo.nodos)
+        leido = read_inp(_leer("sin_coordenadas.inp"))
+        modelo = importer.model_from_wntr(leido.wn, with_coordinates=set())
+        assert modelo.nodes_without_coordinates == len(modelo.nodes)
+        assert all(n.x is None and n.y is None for n in modelo.nodes)
 
     def test_no_fuerza_el_paso_hidraulico(self):
-        wn = leer_inp(_leer("wgs84_monteria_gpm_dw_emisores.inp")).wn
-        ajustar_tiempos(wn, 24)
+        wn = read_inp(_leer("wgs84_monteria_gpm_dw_emisores.inp")).wn
+        adjust_times(wn, 24)
         assert wn.options.time.hydraulic_timestep == 900
-        assert wn.options.time.report_timestep == PASO_RESULTADOS_S
+        assert wn.options.time.report_timestep == RESULT_STEP_S
         assert wn.options.time.duration == 24 * 3600
 
     def test_paso_mayor_de_una_hora_se_reduce(self):
         wn = wntr.network.WaterNetworkModel(str(WNTR_REDES / "Net1.inp"))
         wn.options.time.hydraulic_timestep = 7200
-        ajustar_tiempos(wn, 24)
-        assert wn.options.time.hydraulic_timestep == PASO_RESULTADOS_S
+        adjust_times(wn, 24)
+        assert wn.options.time.hydraulic_timestep == RESULT_STEP_S
 
     def test_resultados_horarios_con_paso_de_15_min_y_edad_del_agua(self, tmp_path):
-        wn = leer_inp(_leer("wgs84_monteria_gpm_dw_emisores.inp")).wn
-        ajustar_tiempos(wn, 24)
+        wn = read_inp(_leer("wgs84_monteria_gpm_dw_emisores.inp")).wn
+        adjust_times(wn, 24)
         res = wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=str(tmp_path / "sim"))
         for hora in (0, 1, 12, 23):
             filas = extract_results(res, wn, hora)
@@ -356,8 +356,8 @@ class TestImportadorYSimulador:
         assert all(f["calidad"] is None for f in filas)
 
     def test_cloro_se_guarda_como_calidad(self, tmp_path):
-        wn = leer_inp(_leer("magna_9377_cmh_pdd_cloro.inp")).wn
-        ajustar_tiempos(wn, 24)
+        wn = read_inp(_leer("magna_9377_cmh_pdd_cloro.inp")).wn
+        adjust_times(wn, 24)
         filas = extract_results(wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=str(tmp_path / "sim")), wn, 6)
         assert any((f["calidad"] or 0) > 0 for f in filas)
         assert all(f["edad_agua"] is None for f in filas)

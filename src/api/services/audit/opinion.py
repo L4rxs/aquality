@@ -1,14 +1,13 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Dictamen Técnico de Auditoría en PDF (ReportLab) — Semana 3.
+Technical audit opinion in PDF (ReportLab) — week 3.
 
-Integridad:
-- `huella_sha256`: SHA-256 del contenido canónico del dictamen (proyecto,
-  archivo auditado, reglas aplicadas, escenarios, hallazgos y veredicto). Va
-  impreso en el PDF y en su QR; GET /api/v1/auditoria/verificar/{huella}
-  devuelve el veredicto y el SHA-256 del archivo PDF.
-- El SHA-256 del ARCHIVO PDF no puede ir dentro del propio PDF: se calcula
-  después de generarlo y se guarda en audit_runs.pdf_sha256.
+Integrity:
+- `fingerprint_sha256`: SHA-256 of the opinion's canonical content (project, audited file,
+  applied rules, scenarios, findings and verdict). It is printed in the PDF and its QR;
+  GET /api/v1/auditoria/verificar/{huella} returns the verdict and the PDF's SHA-256.
+- The SHA-256 of the PDF FILE cannot go inside the PDF itself: it is computed after
+  generating it and stored in audit_runs.pdf_sha256.
 """
 
 from __future__ import annotations
@@ -25,14 +24,14 @@ from reportlab.lib.units import cm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from api.core.local_time import fmt_colombia
-from api.services.firma_pdf import bloque_firma, marca_sin_aval
+from api.services.signature_pdf import no_endorsement_mark, signature_block
 
-VEREDICTO_TXT = {
+VERDICT_TEXT = {
     "APROBADO": "APROBADO",
     "APROBADO_CON_OBSERVACIONES": "APROBADO CON OBSERVACIONES",
     "RECHAZADO": "RECHAZADO",
 }
-ESCENARIO_TXT = {
+SCENARIO_TEXT = {
     "estatico": "Estático / demanda mínima",
     "qmh": "Hora de máximo consumo (QMH)",
     "eps72": "Simulación extendida 72 h",
@@ -43,8 +42,8 @@ ESCENARIO_TXT = {
     "diseno_declarado": "Valores de diseño declarados",
     "lavado": "Capacidad de lavado (art. 92A)",
 }
-# Helvetica (WinAnsi) no tiene estos glifos: se normalizan para no imprimir cuadros vacíos.
-_REEMPLAZOS = {
+# Helvetica (WinAnsi) lacks these glyphs: they are normalized so no empty boxes are printed.
+_REPLACEMENTS = {
     "≤": "<=",
     "≥": ">=",
     "Δ": "Delta ",
@@ -57,13 +56,13 @@ _REEMPLAZOS = {
     "±": "+/-",
 }
 
-GRIS = colors.HexColor("#4A5159")
-LINEA = colors.HexColor("#C9CDD2")
-ALARMA = colors.HexColor("#C81E1E")
-ADVERT = colors.HexColor("#8A5A00")
+GREY = colors.HexColor("#4A5159")
+LINE_COLOR = colors.HexColor("#C9CDD2")
+ALARM_COLOR = colors.HexColor("#C81E1E")
+WARN_COLOR = colors.HexColor("#8A5A00")
 
 
-TIPO_FUENTE_TXT = {
+SOURCE_TYPE_TEXT = {
     "normativa": "Normativa",
     "criterio_tecnico": "Criterio técnico",
     "criterio_operativo": "Criterio operativo",
@@ -72,7 +71,7 @@ TIPO_FUENTE_TXT = {
 
 def _t(s) -> str:
     s = "" if s is None else str(s)
-    for a, b in _REEMPLAZOS.items():
+    for a, b in _REPLACEMENTS.items():
         s = s.replace(a, b)
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
@@ -83,27 +82,27 @@ def _num(v, d=2) -> str:
     return f"{float(v):,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def sha256_archivo(ruta: str) -> str:
+def file_sha256(path: str) -> str:
     h = hashlib.sha256()
-    with open(ruta, "rb") as f:
+    with open(path, "rb") as f:
         for b in iter(lambda: f.read(65536), b""):
             h.update(b)
     return h.hexdigest()
 
 
-def _tolerancia_txt(escenario: dict) -> str:
-    """Bandas de tolerancia por área (arts. 61 y 62) en una línea para el dictamen."""
-    tol = (escenario.get("tolerancia") or {}).get("bandas")
+def _tolerance_text(scenario: dict) -> str:
+    """Tolerance bands by area (arts. 61 and 62) in one line for the opinion."""
+    tol = (scenario.get("tolerancia") or {}).get("bandas")
     if not tol:
         return ""
-    partes = [
+    parts = [
         f"{b['fraccion'] * 100:.1f} % del área más allá de {b['limite']:.0f} mca (máx. {b['fraccion_max'] * 100:.0f} %)"
         for b in tol
     ]
-    return ". Tolerancia por área: " + "; ".join(partes)
+    return ". Tolerancia por área: " + "; ".join(parts)
 
 
-CLASE_TXT = {
+CATEGORY_TEXT = {
     "despreciable": "despreciable",
     "menor": "menor",
     "requiere_revision": "requiere revisión",
@@ -111,49 +110,49 @@ CLASE_TXT = {
 }
 
 
-def _area_nueva(b: dict) -> float:
-    """Área que el proyecto lleva bajo el límite (>= en A, < en B) (F24d, D-M2b-3).
+def _new_area(b: dict) -> float:
+    """Area the project takes below the limit (>= in A, < in B) (F24d, D-M2b-3).
 
-    ``fraccion_llevada`` está en todos los resultados de F24c; antes de F24d,
-    ``aumento_por_proyecto`` era la resta neta y no sirve para esto.
+    ``fraccion_llevada`` is in every F24c result; before F24d, ``aumento_por_proyecto`` was the
+    net difference and is no use for this.
     """
     return float(b.get("fraccion_llevada") or 0.0)
 
 
-def _variacion_neta(b: dict) -> float:
-    """Resta neta de porcentajes del área bajo el límite, con y sin el proyecto."""
+def _net_variation(b: dict) -> float:
+    """Net difference of the percentages of area below the limit, with and without the project."""
     return float(b["fraccion_con_proyecto"]) - float(b["fraccion_sin_proyecto"])
 
 
-def grupos_impacto(imp: dict) -> tuple[list[tuple[float, list[dict]]], list[dict]]:
-    """Cruces de límite agrupados por límite (del absoluto al más alto) y el resto por caída (F24d).
+def impact_groups(imp: dict) -> tuple[list[tuple[float, list[dict]]], list[dict]]:
+    """Limit crossings grouped by limit (from the absolute to the highest) and the rest by drop (F24d).
 
-    Se calcula desde la columna ``cruza`` de cada usuario, así que también sirve para los
-    resultados de F24c. Un usuario que cruza dos límites aparece en los dos grupos.
+    Computed from each user's ``cruza`` column, so it also works for F24c results. A user who
+    crosses two limits appears in both groups.
     """
-    usuarios = imp.get("usuarios") or []
-    limites = sorted({float(c) for u in usuarios for c in u.get("cruza") or []} | set(imp.get("limites_mca") or []))
-    grupos = []
-    for limite in limites:
-        filas = [u for u in usuarios if limite in [float(c) for c in u.get("cruza") or []]]
-        if filas:
-            grupos.append((limite, sorted(filas, key=lambda u: (u["variacion_m"], u["nudo"]))))
-    resto = sorted((u for u in usuarios if not u.get("cruza")), key=lambda u: (u["variacion_m"], u["nudo"]))
-    return grupos, resto
+    users = imp.get("usuarios") or []
+    limits = sorted({float(c) for u in users for c in u.get("cruza") or []} | set(imp.get("limites_mca") or []))
+    groups = []
+    for limit in limits:
+        rows = [u for u in users if limit in [float(c) for c in u.get("cruza") or []]]
+        if rows:
+            groups.append((limit, sorted(rows, key=lambda u: (u["variacion_m"], u["nudo"]))))
+    rest = sorted((u for u in users if not u.get("cruza")), key=lambda u: (u["variacion_m"], u["nudo"]))
+    return groups, rest
 
 
-RESTO_EN_DICTAMEN = 60
+REST_IN_OPINION = 60
 
 
-def _impacto_txt(imp: dict | None) -> str:
-    """Resumen del impacto incremental sobre usuarios existentes (F24c) en una línea."""
+def _impact_text(imp: dict | None) -> str:
+    """Summary of the incremental impact on existing users (F24c) in one line."""
     if not imp:
         return ""
     c = imp.get("conteo_por_clase") or {}
-    bandas = "; ".join(
+    bands = "; ".join(
         f"bajo {b['limite']:.0f} mca {b['fraccion_sin_proyecto'] * 100:.2f} % -> {b['fraccion_con_proyecto'] * 100:.2f} %"
-        f" del área (área nueva por el proyecto {_area_nueva(b) * 100:.3f} %, {b.get('llevados_por_proyecto', 0)}"
-        f" usuarios; variación neta {_variacion_neta(b) * 100:+.2f} %)"
+        f" del área (área nueva por el proyecto {_new_area(b) * 100:.3f} %, {b.get('llevados_por_proyecto', 0)}"
+        f" usuarios; variación neta {_net_variation(b) * 100:+.2f} %)"
         for b in imp.get("bandas") or []
     )
     d = imp.get("deficit_preexistente") or {}
@@ -162,37 +161,37 @@ def _impacto_txt(imp: dict | None) -> str:
         f"{c.get('despreciable', 0)}, menores {c.get('menor', 0)}, que requieren revisión "
         f"{c.get('requiere_revision', 0)} y significativas {c.get('significativa', 0)}; {imp.get('rechazan', 0)} "
         f"usuarios llevados bajo el límite absoluto de {imp.get('limite_absoluto_mca', 0):.0f} mca con caída "
-        f">= {imp['umbrales_caida_m']['requiere_revision']:.2f} m. Área por banda: {bandas}. Déficit preexistente "
+        f">= {imp['umbrales_caida_m']['requiere_revision']:.2f} m. Área por banda: {bands}. Déficit preexistente "
         f"(de la red existente, no del proyecto): {d.get('usuarios', 0)} usuarios, "
         f"{d.get('fraccion_area', 0) * 100:.2f} % del área"
     )
 
 
-def _impacto_tabla(imp: dict | None, celda: ParagraphStyle, peq: ParagraphStyle) -> list:
-    """Usuarios existentes afectados con A, B, variación, clase y los indicadores complementarios.
+def _impact_table(imp: dict | None, cell: ParagraphStyle, peq: ParagraphStyle) -> list:
+    """Existing users affected, with A, B, change, class and the complementary indicators.
 
-    F24d (D-M2b-3, ADR 0017): primero, completos y agrupados por límite, los que cruzan un
-    límite, aunque su caída sea despreciable; después, el resto por caída, con un tope
-    declarado (el listado completo está en la plataforma).
+    F24d (D-M2b-3, ADR 0017): first, complete and grouped by limit, those who cross a limit,
+    even if their drop is negligible; then the rest by drop, with a stated cap (the full list
+    is in the platform).
     """
     if not imp or not imp.get("usuarios"):
         return []
-    grupos, resto = grupos_impacto(imp)
-    cab = ["Usuario", "A (mca)", "B (mca)", "Variación", "Clase / cruza", "Media A/B", "Mínimo A/B", "Resultado"]
-    anchos = [3 * cm, 1.5 * cm, 1.5 * cm, 2.2 * cm, 2.6 * cm, 2.1 * cm, 2.1 * cm, 2 * cm]
+    groups, rest = impact_groups(imp)
+    header = ["Usuario", "A (mca)", "B (mca)", "Variación", "Clase / cruza", "Media A/B", "Mínimo A/B", "Resultado"]
+    widths = [3 * cm, 1.5 * cm, 1.5 * cm, 2.2 * cm, 2.6 * cm, 2.1 * cm, 2.1 * cm, 2 * cm]
 
-    def fila(u: dict) -> list:
+    def row(u: dict) -> list:
         pct = f" ({_num(u.get('variacion_pct'))} %)" if u.get("variacion_pct") is not None else ""
-        cruza = ", ".join(f"{c:.0f}" for c in u.get("cruza") or [])
+        crosses = ", ".join(f"{c:.0f}" for c in u.get("cruza") or [])
         return [
-            Paragraph(_t(u["nudo"] + (" (déficit previo)" if u.get("deficit_previo") else "")), celda),
+            Paragraph(_t(u["nudo"] + (" (déficit previo)" if u.get("deficit_previo") else "")), cell),
             _num(u["presion_a"]),
             _num(u["presion_b"]),
-            Paragraph(_t(f"{_num(u['variacion_m'])} m{pct}"), celda),
-            Paragraph(_t(CLASE_TXT.get(u["clase"], u["clase"]) + (f"; cruza {cruza}" if cruza else "")), celda),
-            Paragraph(_t(f"{_num(u.get('media_a'))} / {_num(u.get('media_b'))}"), celda),
-            Paragraph(_t(f"{_num(u.get('minimo_a'))} / {_num(u.get('minimo_b'))}"), celda),
-            Paragraph(_t("Requiere corrección" if u["resultado"] == "rechaza" else "Revisión técnica"), celda),
+            Paragraph(_t(f"{_num(u['variacion_m'])} m{pct}"), cell),
+            Paragraph(_t(CATEGORY_TEXT.get(u["clase"], u["clase"]) + (f"; cruza {crosses}" if crosses else "")), cell),
+            Paragraph(_t(f"{_num(u.get('media_a'))} / {_num(u.get('media_b'))}"), cell),
+            Paragraph(_t(f"{_num(u.get('minimo_a'))} / {_num(u.get('minimo_b'))}"), cell),
+            Paragraph(_t("Requiere corrección" if u["resultado"] == "rechaza" else "Revisión técnica"), cell),
         ]
 
     out: list = [
@@ -207,27 +206,27 @@ def _impacto_tabla(imp: dict | None, celda: ParagraphStyle, peq: ParagraphStyle)
             peq,
         ),
     ]
-    for limite, filas in grupos:
+    for limit, rows in groups:
         out += [
             Spacer(1, 4),
-            Paragraph("<b>" + _t(f"Cruzan {limite:.0f} mca: {len(filas)} usuarios") + "</b> (todos)", peq),
-            _tabla([cab] + [fila(u) for u in filas], anchos),
+            Paragraph("<b>" + _t(f"Cruzan {limit:.0f} mca: {len(rows)} usuarios") + "</b> (todos)", peq),
+            _table([header] + [row(u) for u in rows], widths),
         ]
-    if resto:
-        mostrados = resto[:RESTO_EN_DICTAMEN]
+    if rest:
+        shown_items = rest[:REST_IN_OPINION]
         out += [
             Spacer(1, 4),
             Paragraph(
-                "<b>" + _t(f"Resto de usuarios con una caída que requiere revisión: {len(resto)}") + "</b>, por caída",
+                "<b>" + _t(f"Resto de usuarios con una caída que requiere revisión: {len(rest)}") + "</b>, por caída",
                 peq,
             ),
-            _tabla([cab] + [fila(u) for u in mostrados], anchos),
+            _table([header] + [row(u) for u in shown_items], widths),
         ]
-        if len(resto) > len(mostrados):
+        if len(rest) > len(shown_items):
             out.append(
                 Paragraph(
                     _t(
-                        f"Se muestran los {len(mostrados)} de mayor caída de esos {len(resto)}; el listado completo "
+                        f"Se muestran los {len(shown_items)} de mayor caída de esos {len(rest)}; el listado completo "
                         "está en la plataforma (/auditoria). Los cruces de límite de arriba están completos."
                     ),
                     peq,
@@ -236,48 +235,52 @@ def _impacto_tabla(imp: dict | None, celda: ParagraphStyle, peq: ParagraphStyle)
     return out
 
 
-def _tabla(datos: list[list], anchos, cabecera=True, estilos=None) -> Table:
-    t = Table(datos, colWidths=anchos, repeatRows=1 if cabecera else 0)
+def _table(data: list[list], widths, header=True, styles=None) -> Table:
+    t = Table(data, colWidths=widths, repeatRows=1 if header else 0)
     st = [
         ("FONT", (0, 0), (-1, -1), "Helvetica", 8),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINEA),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE_COLOR),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ("TOPPADDING", (0, 0), (-1, -1), 3),
     ]
-    if cabecera:
+    if header:
         st += [
             ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 8),
-            ("TEXTCOLOR", (0, 0), (-1, 0), GRIS),
-            ("LINEBELOW", (0, 0), (-1, 0), 0.8, GRIS),
+            ("TEXTCOLOR", (0, 0), (-1, 0), GREY),
+            ("LINEBELOW", (0, 0), (-1, 0), 0.8, GREY),
         ]
-    t.setStyle(TableStyle(st + (estilos or [])))
+    t.setStyle(TableStyle(st + (styles or [])))
     return t
 
 
-def generar_pdf(ruta_pdf: str, datos: dict) -> None:
+def generate_pdf(pdf_path: str, data: dict) -> None:
     """
-    datos: {proyecto, run, reglas (lista snapshot), resultado (motor.auditar),
-            huella, url_verificacion, red_existente (nombre o None)} y, desde F27,
-            reglas_version, aval (del conjunto de reglas) y firma (None = pendiente).
+    data: {proyecto, run, reglas (snapshot list), resultado (rules_engine.audit), huella,
+    verification URL, red_existente (name or None)} and, since F27, the rules version, the
+    endorsement of the rule set and the signature (None = pending).
     """
     ss = getSampleStyleSheet()
     p = ParagraphStyle("p", parent=ss["Normal"], fontName="Helvetica", fontSize=9, leading=12)
-    peq = ParagraphStyle("peq", parent=p, fontSize=7.5, leading=10, textColor=GRIS)
+    peq = ParagraphStyle("peq", parent=p, fontSize=7.5, leading=10, textColor=GREY)
     h1 = ParagraphStyle("h1", parent=p, fontName="Helvetica-Bold", fontSize=15, leading=19)
     h2 = ParagraphStyle(
         "h2", parent=p, fontName="Helvetica-Bold", fontSize=11, leading=15, spaceBefore=10, spaceAfter=4
     )
-    celda = ParagraphStyle("c", parent=p, fontSize=8, leading=10)
+    cell = ParagraphStyle("c", parent=p, fontSize=8, leading=10)
 
-    pr, run, res = datos["proyecto"], datos["run"], datos["resultado"]
-    ver = res["veredicto"]
-    color_ver = ALARMA if ver == "RECHAZADO" else (ADVERT if ver == "APROBADO_CON_OBSERVACIONES" else colors.black)
-    generado = datos.get("generado")
-    gen = fmt_colombia(datetime.fromisoformat(generado) if generado else None, "%Y-%m-%d %H:%M") + " (hora de Colombia)"
+    pr, run, res = data["proyecto"], data["run"], data["resultado"]
+    view = res["veredicto"]
+    verdict_color = (
+        ALARM_COLOR if view == "RECHAZADO" else (WARN_COLOR if view == "APROBADO_CON_OBSERVACIONES" else colors.black)
+    )
+    generated = data.get("generado")
+    gen = (
+        fmt_colombia(datetime.fromisoformat(generated) if generated else None, "%Y-%m-%d %H:%M") + " (hora de Colombia)"
+    )
 
     doc = SimpleDocTemplate(
-        ruta_pdf,
+        pdf_path,
         pagesize=letter,
         leftMargin=2 * cm,
         rightMargin=2 * cm,
@@ -294,31 +297,31 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
     el.append(Paragraph(_t(f"Auditoría {run.get('id_visible') or run['id']} · Generado {gen}"), peq))
     el.append(Spacer(1, 8))
     el.append(
-        _tabla(
+        _table(
             [
                 [
                     Paragraph("<b>Veredicto global</b>", p),
                     Paragraph(
-                        f"<font color='{color_ver.hexval()}'><b>{VEREDICTO_TXT[ver]}</b></font>",
+                        f"<font color='{verdict_color.hexval()}'><b>{VERDICT_TEXT[view]}</b></font>",
                         ParagraphStyle("v", parent=p, fontSize=14, leading=18),
                     ),
                 ]
             ],
             [5 * cm, 12 * cm],
-            cabecera=False,
-            estilos=[("BOX", (0, 0), (-1, -1), 1, color_ver)],
+            header=False,
+            styles=[("BOX", (0, 0), (-1, -1), 1, verdict_color)],
         )
     )
     exc = res.get("excepcion")
     if exc:
-        # F24c: la excepción justificada conserva el veredicto automático original
+        # F24c: the justified exception keeps the original automatic verdict
         el.append(Spacer(1, 4))
         el.append(
-            _tabla(
+            _table(
                 [
                     [
                         Paragraph("<b>Veredicto automático</b>", p),
-                        Paragraph(_t(VEREDICTO_TXT.get(exc["veredicto_automatico"], exc["veredicto_automatico"])), p),
+                        Paragraph(_t(VERDICT_TEXT.get(exc["veredicto_automatico"], exc["veredicto_automatico"])), p),
                     ],
                     [
                         Paragraph("<b>Excepción justificada</b>", p),
@@ -328,15 +331,15 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
                                 f"{exc['emitida_en'][:16].replace('T', ' ')} UTC. Usuarios existentes: "
                                 f"{', '.join(exc.get('usuarios_existentes') or []) or '-'}."
                             ),
-                            celda,
+                            cell,
                         ),
                     ],
-                    [Paragraph("<b>Justificación técnica</b>", p), Paragraph(_t(exc["justificacion"]), celda)],
-                    [Paragraph("<b>Medidas de mitigación</b>", p), Paragraph(_t(exc["mitigacion"]), celda)],
+                    [Paragraph("<b>Justificación técnica</b>", p), Paragraph(_t(exc["justificacion"]), cell)],
+                    [Paragraph("<b>Medidas de mitigación</b>", p), Paragraph(_t(exc["mitigacion"]), cell)],
                 ],
                 [5 * cm, 12 * cm],
-                cabecera=False,
-                estilos=[("BOX", (0, 0), (-1, -1), 0.8, ADVERT)],
+                header=False,
+                styles=[("BOX", (0, 0), (-1, -1), 0.8, WARN_COLOR)],
             )
         )
     revision = sorted(
@@ -346,8 +349,8 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
             if h["escenario"] == "empalme" and h["elemento_tipo"] == "red_existente" and h["severidad"] == "advertencia"
         }
     )
-    if revision and ver != "RECHAZADO":
-        # F24c: cruces de límite o caídas que requieren revisión en usuarios existentes
+    if revision and view != "RECHAZADO":
+        # F24c: limit crossings or drops that need review in existing users
         el.append(
             Paragraph(
                 _t(
@@ -361,7 +364,7 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
                 p,
             )
         )
-    el += marca_sin_aval(datos.get("aval"))
+    el += no_endorsement_mark(data.get("aval"))
     r = res["resumen"]
     el.append(
         Paragraph(
@@ -375,12 +378,12 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
         )
     )
 
-    # 2. Datos del proyecto
+    # 2. Project data
     el.append(Paragraph("1. Identificación del proyecto", h2))
-    filas = [
+    rows = [
         ["Proyecto", pr["nombre"]],
         ["Tipo", "Ampliación de red existente" if pr["tipo"] == "ampliacion" else "Diseño nuevo"],
-        ["Red existente", datos.get("red_existente") or "No aplica"],
+        ["Red existente", data.get("red_existente") or "No aplica"],
         ["Población de diseño", _num(pr.get("poblacion_diseno"), 0) + " hab."],
         [
             "Zona / tipo de zona",
@@ -405,10 +408,10 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
         ["Modo hidráulico", res["modo"]],
     ]
     el.append(
-        _tabla(
-            [[Paragraph(_t(a), celda), Paragraph(_t(b), celda)] for a, b in filas],
+        _table(
+            [[Paragraph(_t(a), cell), Paragraph(_t(b), cell)] for a, b in rows],
             [4.5 * cm, 12.5 * cm],
-            cabecera=False,
+            header=False,
         )
     )
 
@@ -425,49 +428,49 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
             peq,
         )
     )
-    filas = [["Código", "Criterio", "Tipo / norma / artículo", "Mín.", "Máx.", "Unidad", "Estado"]]
-    for rg in datos["reglas"]:
+    rows = [["Código", "Criterio", "Tipo / norma / artículo", "Mín.", "Máx.", "Unidad", "Estado"]]
+    for rg in data["reglas"]:
         if not rg.get("activo", True):
             continue
-        estado = "Confirmado" if rg["estado_confirmacion"] == "confirmado" else "PENDIENTE"
+        status = "Confirmado" if rg["estado_confirmacion"] == "confirmado" else "PENDIENTE"
         if rg["codigo"] in r["reglas_no_evaluadas"]:
-            estado += " (no evaluada)"
-        filas.append(
+            status += " (no evaluada)"
+        rows.append(
             [
-                Paragraph(_t(rg["codigo"]), celda),
-                Paragraph(_t(rg["nombre"]), celda),
+                Paragraph(_t(rg["codigo"]), cell),
+                Paragraph(_t(rg["nombre"]), cell),
                 Paragraph(
                     _t(
-                        f"{TIPO_FUENTE_TXT.get(rg.get('tipo_fuente') or '', '')}: "
+                        f"{SOURCE_TYPE_TEXT.get(rg.get('tipo_fuente') or '', '')}: "
                         f"{rg['norma_referencia']} {rg.get('articulo') or ''}"
                     ),
-                    celda,
+                    cell,
                 ),
                 _num(rg.get("valor_min")),
                 _num(rg.get("valor_max")),
                 _t(rg["unidad"]),
-                Paragraph(_t(estado), celda),
+                Paragraph(_t(status), cell),
             ]
         )
-    el.append(_tabla(filas, [3.2 * cm, 4.2 * cm, 3.6 * cm, 1.3 * cm, 1.3 * cm, 1.3 * cm, 2.1 * cm]))
-    for cod, motivo in sorted(r["reglas_no_evaluadas"].items()):
-        el.append(Paragraph(_t(f"No evaluada {cod}: {motivo}."), peq))
+    el.append(_table(rows, [3.2 * cm, 4.2 * cm, 3.6 * cm, 1.3 * cm, 1.3 * cm, 1.3 * cm, 2.1 * cm]))
+    for code, reason in sorted(r["reglas_no_evaluadas"].items()):
+        el.append(Paragraph(_t(f"No evaluada {code}: {reason}."), peq))
 
     # 4. Escenarios
     el.append(Paragraph("3. Resultados por escenario", h2))
-    filas = [["Escenario", "Estado", "Resultado"]]
+    rows = [["Escenario", "Estado", "Resultado"]]
     for k in ("estatico", "qmh", "eps72", "incendio", "empalme", "diseno_declarado", "lavado"):
         if k not in res["escenarios"] and k in ("diseno_declarado", "lavado"):
-            continue  # dictámenes anteriores a F27
+            continue  # opinions from before F27
         e = res["escenarios"].get(k, {})
         if k == "estatico":
-            det = f"Presión estática máxima {_num(e.get('presion_max_mca'))} mca" + _tolerancia_txt(e)
+            det = f"Presión estática máxima {_num(e.get('presion_max_mca'))} mca" + _tolerance_text(e)
         elif k == "qmh":
             det = (
                 f"Hora {_num(e.get('hora_qmh'), 0)}: presión mínima {_num(e.get('presion_min_mca'))} mca, "
                 f"velocidad máxima {_num(e.get('velocidad_max_ms'))} m/s, demanda {_num(e.get('demanda_qmh_lps'))} L/s"
             )
-            det += _tolerancia_txt(e)
+            det += _tolerance_text(e)
             if e.get("nota"):
                 det += f". {e['nota']}"
         elif k == "eps72":
@@ -477,9 +480,9 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
             )
         elif k == "incendio":
             if e.get("estado") == "ejecutado":
-                puntos = e.get("hidrantes") or [e.get("nodo_critico")]
+                points = e.get("hidrantes") or [e.get("nodo_critico")]
                 det = (
-                    f"{len(puntos)} × {_num(e.get('caudal_incendio_lps'), 1)} L/s a la vez en {', '.join(map(str, puntos))}"
+                    f"{len(points)} × {_num(e.get('caudal_incendio_lps'), 1)} L/s a la vez en {', '.join(map(str, points))}"
                     f": presión residual mínima {_num(e.get('presion_residual_min_mca'))} mca (criterio técnico)."
                 )
                 for extra in [e.get("criterio"), *(e.get("supuestos") or []), e.get("interpretacion")]:
@@ -488,12 +491,12 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
             else:
                 det = e.get("motivo", "")
         elif k == "diseno_declarado":
-            partes = [
+            parts = [
                 f"{c}: {_num(v.get('valor'))} (máx. {_num(v.get('limite'))}, {v.get('regla')})"
                 for c, v in e.items()
                 if isinstance(v, dict)
             ]
-            det = "; ".join(partes) if partes else "El proyecto no declara dotación, K1, K2 ni pérdidas: sin evaluar."
+            det = "; ".join(parts) if parts else "El proyecto no declara dotación, K1, K2 ni pérdidas: sin evaluar."
         elif k == "lavado":
             det = (
                 f"{e.get('criterio')}: {e.get('puntos')} puntos, {len(e.get('sin_capacidad') or [])} sin capacidad"
@@ -512,54 +515,54 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
                         if e.get("usuarios_bajo_minimo_antes_del_proyecto")
                         else ""
                     )
-                    + _tolerancia_txt({"tolerancia": e.get("tolerancia_existentes")})
-                    + _impacto_txt(e.get("impacto_existentes"))
+                    + _tolerance_text({"tolerancia": e.get("tolerancia_existentes")})
+                    + _impact_text(e.get("impacto_existentes"))
                 )
                 if e.get("estado") == "ejecutado"
                 else e.get("motivo", "")
             )
-        filas.append([Paragraph(_t(ESCENARIO_TXT[k]), celda), _t(e.get("estado", "-")), Paragraph(_t(det), celda)])
-    el.append(_tabla(filas, [4.2 * cm, 2.2 * cm, 10.6 * cm]))
-    el += _impacto_tabla((res["escenarios"].get("empalme") or {}).get("impacto_existentes"), celda, peq)
+        rows.append([Paragraph(_t(SCENARIO_TEXT[k]), cell), _t(e.get("estado", "-")), Paragraph(_t(det), cell)])
+    el.append(_table(rows, [4.2 * cm, 2.2 * cm, 10.6 * cm]))
+    el += _impact_table((res["escenarios"].get("empalme") or {}).get("impacto_existentes"), cell, peq)
     for s_ in r.get("supuestos", []):
         el.append(Paragraph(_t(f"Supuesto: {s_}"), peq))
-    # F27b: interpretaciones de la norma que aplicó esta auditoría (a confirmar por el firmante)
+    # F27b: interpretations of the standard applied by this audit (to be confirmed by the signer)
     for i_ in r.get("interpretaciones", []):
         el.append(Paragraph(_t(f"Interpretación: {i_}"), peq))
 
-    # 5. Hallazgos críticos
+    # 5. Critical findings
     el.append(Paragraph("4. Hallazgos", h2))
     hall = sorted(res["hallazgos"], key=lambda h: (h["severidad"] != "incumple", h["escenario"], h["elemento_id"]))
     if not hall:
         el.append(Paragraph("Sin hallazgos en las reglas evaluadas.", p))
     else:
-        filas = [["Severidad", "Escenario", "Elemento", "Regla / art.", "Valor", "Límite", "Detalle"]]
-        estilos = []
+        rows = [["Severidad", "Escenario", "Elemento", "Regla / art.", "Valor", "Límite", "Detalle"]]
+        styles = []
         for i, h in enumerate(hall[:300], start=1):
-            filas.append(
+            rows.append(
                 [
                     "INCUMPLE"
                     if h["severidad"] == "incumple"
                     else ("ADVERTENCIA" if h["severidad"] == "advertencia" else "INFO"),
-                    Paragraph(_t(ESCENARIO_TXT.get(h["escenario"], h["escenario"])), celda),
-                    Paragraph(_t(f"{h['elemento_tipo']} {h['elemento_id']}"), celda),
+                    Paragraph(_t(SCENARIO_TEXT.get(h["escenario"], h["escenario"])), cell),
+                    Paragraph(_t(f"{h['elemento_tipo']} {h['elemento_id']}"), cell),
                     Paragraph(
                         _t(
                             f"{h.get('regla_codigo') or ''} {h.get('articulo') or ''}"
-                            f" ({TIPO_FUENTE_TXT.get(h.get('tipo_fuente') or '', 'sin tipo')})"
+                            f" ({SOURCE_TYPE_TEXT.get(h.get('tipo_fuente') or '', 'sin tipo')})"
                         ),
-                        celda,
+                        cell,
                     ),
                     _num(h.get("valor")),
                     _num(h.get("limite")),
-                    Paragraph(_t(h["mensaje"]), celda),
+                    Paragraph(_t(h["mensaje"]), cell),
                 ]
             )
             if h["severidad"] == "incumple":
-                estilos.append(("TEXTCOLOR", (0, i), (0, i), ALARMA))
+                styles.append(("TEXTCOLOR", (0, i), (0, i), ALARM_COLOR))
             elif h["severidad"] == "advertencia":
-                estilos.append(("TEXTCOLOR", (0, i), (0, i), ADVERT))
-        el.append(_tabla(filas, [2 * cm, 2.4 * cm, 2.6 * cm, 2.6 * cm, 1.4 * cm, 1.4 * cm, 4.6 * cm], estilos=estilos))
+                styles.append(("TEXTCOLOR", (0, i), (0, i), WARN_COLOR))
+        el.append(_table(rows, [2 * cm, 2.4 * cm, 2.6 * cm, 2.6 * cm, 1.4 * cm, 1.4 * cm, 4.6 * cm], styles=styles))
         if len(hall) > 300:
             el.append(
                 Paragraph(
@@ -567,40 +570,40 @@ def generar_pdf(ruta_pdf: str, datos: dict) -> None:
                 )
             )
 
-    # 6. Integridad y verificación
-    qr = QrCodeWidget(datos["url_verificacion"])
+    # 6. Integrity and verification
+    qr = QrCodeWidget(data["url_verificacion"])
     b = qr.getBounds()
-    lado = 3.2 * cm
-    dib = Drawing(lado, lado, transform=[lado / (b[2] - b[0]), 0, 0, lado / (b[3] - b[1]), 0, 0])
-    dib.add(qr)
+    side = 3.2 * cm
+    drawing = Drawing(side, side, transform=[side / (b[2] - b[0]), 0, 0, side / (b[3] - b[1]), 0, 0])
+    drawing.add(qr)
     integ = [
         Paragraph("<b>Integridad y verificación</b>", p),
-        Paragraph(_t(f"Huella SHA-256 del contenido del dictamen: {datos['huella']}"), celda),
-        Paragraph(_t(f"SHA-256 del archivo auditado: {pr['archivo_sha256']}"), celda),
-        Paragraph(_t("Verifique escaneando el código o en: " + datos["url_verificacion"]), celda),
+        Paragraph(_t(f"Huella SHA-256 del contenido del dictamen: {data['huella']}"), cell),
+        Paragraph(_t(f"SHA-256 del archivo auditado: {pr['archivo_sha256']}"), cell),
+        Paragraph(_t("Verifique escaneando el código o en: " + data["url_verificacion"]), cell),
         Paragraph("El SHA-256 del archivo PDF se registra al generarlo y se consulta en la misma dirección.", peq),
     ]
     el.append(Spacer(1, 10))
     el.append(
         KeepTogether(
-            _tabla(
-                [[integ, dib]], [13.4 * cm, 3.6 * cm], cabecera=False, estilos=[("BOX", (0, 0), (-1, -1), 0.6, GRIS)]
+            _table(
+                [[integ, drawing]], [13.4 * cm, 3.6 * cm], header=False, styles=[("BOX", (0, 0), (-1, -1), 0.6, GREY)]
             )
         )
     )
-    # 7. Firma electrónica del ingeniero responsable (F27): pendiente o firmada
-    el += bloque_firma(datos.get("firma"), datos.get("aval"), datos.get("reglas_version"), "dictamen")
+    # 7. Electronic signature of the responsible engineer (F27): pending or signed
+    el += signature_block(data.get("firma"), data.get("aval"), data.get("reglas_version"), "dictamen")
 
-    def pie(canvas, d):
+    def footer(canvas, d):
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
-        canvas.setFillColor(GRIS)
+        canvas.setFillColor(GREY)
         canvas.drawString(
             2 * cm,
             1.1 * cm,
-            _t(f"Dictamen auditoría {run.get('id_visible') or run['id']} - huella {datos['huella'][:16]}…"),
+            _t(f"Dictamen auditoría {run.get('id_visible') or run['id']} - huella {data['huella'][:16]}…"),
         )
         canvas.drawRightString(letter[0] - 2 * cm, 1.1 * cm, f"Página {d.page}")
         canvas.restoreState()
 
-    doc.build(el, onFirstPage=pie, onLaterPages=pie)
+    doc.build(el, onFirstPage=footer, onLaterPages=footer)

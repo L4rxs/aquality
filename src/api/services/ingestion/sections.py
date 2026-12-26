@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Lectura de las secciones de un ``.inp`` sobre el texto ya decodificado.
+Reads the sections of an ``.inp`` from the text already decoded.
 
-WNTR (1.5) conoce las secciones de EPANET 2.2 y **rechaza el archivo entero**
-ante una que no conoce (por ejemplo ``[LEAKAGE]`` de EPANET 2.3). Aquí se
-separan las secciones, se quitan las que WNTR no lee y se devuelven para que el
-informe previo las declare como no soportadas: nada se descarta en silencio.
+WNTR (1.5) knows the sections of EPANET 2.2 and **rejects the whole file** when it meets one
+it does not know (for example ``[LEAKAGE]`` of EPANET 2.3). Here the sections are split, the
+ones WNTR does not read are removed, and they are returned so the preliminary report lists
+them as not supported: nothing is silently discarded.
 """
 
 from __future__ import annotations
@@ -13,8 +13,8 @@ from __future__ import annotations
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
-# Secciones que WNTR 1.5 lee (wntr.epanet.io._INP_SECTIONS).
-SECCIONES_WNTR: tuple[str, ...] = (
+# Sections WNTR 1.5 reads (wntr.epanet.io._INP_SECTIONS).
+WNTR_SECTIONS: tuple[str, ...] = (
     "[OPTIONS]",
     "[TITLE]",
     "[JUNCTIONS]",
@@ -43,107 +43,107 @@ SECCIONES_WNTR: tuple[str, ...] = (
     "[BACKDROP]",
     "[TAGS]",
 )
-# Para qué sirve cada sección que EPANET conoce y WNTR no (se informa así).
-SECCIONES_SOLO_EPANET: dict[str, str] = {
+# What each section that EPANET knows and WNTR does not is for (reported like this).
+EPANET_ONLY_SECTIONS: dict[str, str] = {
     "[LEAKAGE]": "Fugas por tubería de EPANET 2.3 (FAVAD); no se simulan: use [EMITTERS] para fugas por presión.",
 }
-# Secciones de solo dibujo: se leen pero no cambian la hidráulica.
-SECCIONES_SOLO_DIBUJO = ("[LABELS]", "[BACKDROP]", "[TAGS]")
+# Drawing-only sections: they are read but do not change the hydraulics.
+DRAWING_ONLY_SECTIONS = ("[LABELS]", "[BACKDROP]", "[TAGS]")
 
 
-def _normalizar_cabecera(cabecera: str) -> str:
-    """Igual que WNTR: tolera una 'S' de más o de menos (``[JUNCTION]``)."""
-    sec = cabecera.upper()
-    if sec in SECCIONES_WNTR or sec == "[END]":
+def _normalize_header(header: str) -> str:
+    """Like WNTR: tolerates one 'S' more or less (``[JUNCTION]``)."""
+    sec = header.upper()
+    if sec in WNTR_SECTIONS or sec == "[END]":
         return sec
-    con_s = sec.replace("]", "S]")
-    if con_s in SECCIONES_WNTR:
-        return con_s
-    sin_s = sec.replace("S]", "]")
-    if sin_s in SECCIONES_WNTR:
-        return sin_s
+    conn_s = sec.replace("]", "S]")
+    if conn_s in WNTR_SECTIONS:
+        return conn_s
+    without_s = sec.replace("S]", "]")
+    if without_s in WNTR_SECTIONS:
+        return without_s
     return sec
 
 
 @dataclass
-class TextoSeccionado:
-    """Secciones del archivo (líneas sin comentarios, con su número) y lo apartado."""
+class SectionedText:
+    """Sections of the file (lines without comments, with their number) and what was set aside."""
 
-    secciones: OrderedDict[str, list[tuple[int, str]]] = field(default_factory=OrderedDict)
-    ignoradas: dict[str, int] = field(default_factory=dict)  # sección → líneas de datos
-    texto_saneado: str = ""
+    sections: OrderedDict[str, list[tuple[int, str]]] = field(default_factory=OrderedDict)
+    ignored: dict[str, int] = field(default_factory=dict)  # section → data lines
+    sanitized_text: str = ""
 
 
-def seccionar(texto: str) -> TextoSeccionado:
+def split_sections(text_value: str) -> SectionedText:
     """
-    Separa el texto en secciones y arma ``texto_saneado`` sin las que WNTR no lee.
+    Splits the text into sections and builds ``sanitized_text`` without those WNTR does not read.
 
-    Las líneas de las secciones conocidas se conservan tal cual (con sus
-    comentarios); las de las desconocidas se quitan y se cuentan en
-    ``ignoradas``. Todo lo que sigue a ``[END]`` se conserva sin tocar.
+    The lines of the known sections are kept as they are (with their comments); those of the
+    unknown ones are removed and counted as ignored. Everything after ``[END]`` is kept
+    untouched.
     """
-    resultado = TextoSeccionado()
-    salida: list[str] = []
-    actual: str | None = None
-    descartando = False
-    terminado = False
-    for num, linea in enumerate(texto.splitlines(), start=1):
-        if terminado:
-            salida.append(linea)
+    result = SectionedText()
+    output: list[str] = []
+    current: str | None = None
+    discarding = False
+    finished = False
+    for num, line in enumerate(text_value.splitlines(), start=1):
+        if finished:
+            output.append(line)
             continue
-        limpia = linea.strip()
-        if limpia.startswith("["):
-            cabecera = _normalizar_cabecera(limpia.split(None, 1)[0])
-            if cabecera == "[END]":
-                terminado = True
-                descartando = False
-                salida.append(linea)
+        cleaned = line.strip()
+        if cleaned.startswith("["):
+            header = _normalize_header(cleaned.split(None, 1)[0])
+            if header == "[END]":
+                finished = True
+                discarding = False
+                output.append(line)
                 continue
-            actual = cabecera
-            descartando = cabecera not in SECCIONES_WNTR
-            if descartando:
-                resultado.ignoradas.setdefault(cabecera, 0)
+            current = header
+            discarding = header not in WNTR_SECTIONS
+            if discarding:
+                result.ignored.setdefault(header, 0)
             else:
-                resultado.secciones.setdefault(cabecera, [])
-                salida.append(linea)
+                result.sections.setdefault(header, [])
+                output.append(line)
             continue
-        if descartando:
-            datos = limpia.split(";", 1)[0].strip()
-            if datos and actual is not None:
-                resultado.ignoradas[actual] += 1
+        if discarding:
+            data = cleaned.split(";", 1)[0].strip()
+            if data and current is not None:
+                result.ignored[current] += 1
             continue
-        salida.append(linea)
-        datos = limpia.split(";", 1)[0].strip()
-        if datos and actual is not None:
-            resultado.secciones[actual].append((num, datos))
-    resultado.texto_saneado = "\n".join(salida) + "\n"
-    return resultado
+        output.append(line)
+        data = cleaned.split(";", 1)[0].strip()
+        if data and current is not None:
+            result.sections[current].append((num, data))
+    result.sanitized_text = "\n".join(output) + "\n"
+    return result
 
 
-def quitar_linea(texto: str, numero: int) -> str:
-    """Comenta la línea ``numero`` (base 1) para que WNTR la ignore, conservando la numeración."""
-    lineas = texto.splitlines()
-    if 1 <= numero <= len(lineas):
-        lineas[numero - 1] = ";[F25 ignorada] " + lineas[numero - 1]
-    return "\n".join(lineas) + "\n"
+def remove_line(text_value: str, number: int) -> str:
+    """Comments out the line ``number`` (base 1) so WNTR ignores it, keeping the numbering."""
+    lines = text_value.splitlines()
+    if 1 <= number <= len(lines):
+        lines[number - 1] = ";[F25 ignorada] " + lines[number - 1]
+    return "\n".join(lines) + "\n"
 
 
-def ids_con_coordenadas(seccionado: TextoSeccionado) -> set[str]:
-    """Identificadores de nodo que tienen fila en ``[COORDINATES]`` (sensible a mayúsculas, como EPANET)."""
-    return {datos.split()[0] for _, datos in seccionado.secciones.get("[COORDINATES]", []) if datos.split()}
+def ids_with_coordinates(sectioned: SectionedText) -> set[str]:
+    """Node identifiers with a row in ``[COORDINATES]`` (case-sensitive, like EPANET)."""
+    return {data.split()[0] for _, data in sectioned.sections.get("[COORDINATES]", []) if data.split()}
 
 
-def tipos_de_valvula(seccionado: TextoSeccionado) -> dict[str, int]:
-    """Conteo de válvulas por tipo según el texto (``PRV``, ``FCV``…)."""
-    conteo: dict[str, int] = {}
-    for _, datos in seccionado.secciones.get("[VALVES]", []):
-        partes = datos.split()
-        if len(partes) >= 5:
-            tipo = partes[4].upper()
-            conteo[tipo] = conteo.get(tipo, 0) + 1
-    return conteo
+def valve_types(sectioned: SectionedText) -> dict[str, int]:
+    """Count of valves by type according to the text (``PRV``, ``FCV``…)."""
+    count_value: dict[str, int] = {}
+    for _, data in sectioned.sections.get("[VALVES]", []):
+        parts = data.split()
+        if len(parts) >= 5:
+            kind = parts[4].upper()
+            count_value[kind] = count_value.get(kind, 0) + 1
+    return count_value
 
 
-def lineas_de(seccionado: TextoSeccionado, seccion: str) -> int:
-    """Número de líneas de datos de una sección."""
-    return len(seccionado.secciones.get(seccion, []))
+def lines_of(sectioned: SectionedText, section: str) -> int:
+    """Number of data lines of a section."""
+    return len(sectioned.sections.get(section, []))

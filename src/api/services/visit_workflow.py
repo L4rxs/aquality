@@ -1,10 +1,10 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Flujos de los planes de visita que combinan varios pasos (F10a).
+"""Flows of the visit plans that combine several steps (F10a).
 
-Antes vivían en ``api/routers/visitas.py``: el encolado de la simulación del
-plan (con su registro de error si la cola no responde) y la hoja imprimible
-del plan, que reutiliza el enlace vigente (paso 0 de F10a) y solo crea uno si
-el plan no tiene ninguno. Las reglas de cada paso siguen en ``visitas.py``.
+They used to live in the visits router: enqueueing the plan's simulation (recording the error
+if the queue does not answer) and the plan's printable sheet, which reuses the current link
+(F10a step 0) and only creates one if the plan has none. The rules of each step stay in
+``visits.py``.
 """
 
 from __future__ import annotations
@@ -17,16 +17,16 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from api.core import access_log
-from api.services import visitas as svc
+from api.services import visits as svc
 
 logger = logging.getLogger(__name__)
 
 
-def encolar_simulacion(db: Session, plan_id: int, red_id: int) -> str | None:
-    """Encola la simulación del plan; si la cola no responde, lo deja en ``error`` y devuelve None."""
+def enqueue_simulation(db: Session, plan_id: int, network_id: int) -> str | None:
+    """Enqueues the plan's simulation; if the queue does not answer, leaves it as ``error`` and returns None."""
     from core.tracked_task import enqueue
 
-    def vincular(tid: str) -> None:
+    def bind_context(tid: str) -> None:
         db.execute(
             text("UPDATE visit_plans SET simulation_task_id = :t, simulation_status = 'pendiente' WHERE id = :p"),
             {"t": tid, "p": plan_id},
@@ -38,9 +38,9 @@ def encolar_simulacion(db: Session, plan_id: int, red_id: int) -> str | None:
             "api.tasks.visitas_tasks.simular_plan_visita",
             kind="plan_visita",
             reference_id=plan_id,
-            network_id=red_id,
+            network_id=network_id,
             args=[plan_id],
-            before_send=vincular,
+            before_send=bind_context,
         )
     except Exception as exc:
         logger.error("No se pudo encolar la simulación del plan %s: %s", plan_id, exc, exc_info=True)
@@ -53,54 +53,54 @@ def encolar_simulacion(db: Session, plan_id: int, red_id: int) -> str | None:
         return None
 
 
-def resimular(db: Session, plan_id: int) -> str | None:
-    """Encola de nuevo la simulación del plan con su red."""
-    return encolar_simulacion(db, plan_id, svc._plan(db, plan_id)["red_id"])
+def resimulate(db: Session, plan_id: int) -> str | None:
+    """Enqueues again the simulation of the plan with its network."""
+    return enqueue_simulation(db, plan_id, svc._plan(db, plan_id)["red_id"])
 
 
-def hoja_pdf(
-    db: Session, request: Request, plan_id: int, token: str | None, dias: int, usuario: dict[str, Any]
+def pdf_sheet(
+    db: Session, request: Request, plan_id: int, token: str | None, day_count: int, user: dict[str, Any]
 ) -> tuple[bytes, dict[str, Any], bool]:
-    """Hoja imprimible del plan con el QR al enlace; devuelve (pdf, enlace, si el enlace es nuevo).
+    """Printable sheet of the plan with the QR to the link; returns (pdf, link, whether the link is new).
 
-    Imprimir NO crea enlaces si el plan ya tiene uno reimprimible: se reutiliza
-    (``enlace_visita_reimpreso``). Uno nuevo solo si no hay ninguno vigente.
+    Printing does NOT create links if the plan already has a reprintable one: it is reused
+    (``enlace_visita_reimpreso``). A new one only if none is current.
     """
-    from api.services.visitas_pdf import generar_pdf_plan
+    from api.services.visit_pdf import generate_plan_pdf
 
-    p = svc._plan_abierto(db, plan_id)
-    vigente = svc.enlace_de_token(db, plan_id, token) if token else None
-    if token and not vigente:
+    p = svc._open_plan(db, plan_id)
+    current = svc.link_from_token(db, plan_id, token) if token else None
+    if token and not current:
         raise svc.PlanError("El enlace indicado no está vigente para este plan", 422)
-    nuevo = False
-    enlace: dict[str, Any] | None
-    if vigente and token:
-        enlace = {"id": vigente["id"], "url": svc.url_enlace(token), "vence_en": vigente["vence_en"].isoformat()}
+    new_item = False
+    link: dict[str, Any] | None
+    if current and token:
+        link = {"id": current["id"], "url": svc.link_url(token), "vence_en": current["vence_en"].isoformat()}
     else:
-        enlace = svc.enlace_reimprimible(db, plan_id)
-        if enlace is None and svc.enlaces_vigentes(db, plan_id):
+        link = svc.reprintable_link(db, plan_id)
+        if link is None and svc.current_links(db, plan_id):
             raise svc.PlanError(
                 "El plan tiene un enlace vigente creado antes de que la hoja se pudiera reimprimir con el "
                 "mismo enlace. Use «Generar enlace nuevo» (revoca el anterior) y vuelva a imprimir.",
                 409,
             )
-        if enlace is None:
-            enlace = svc.crear_enlace(db, plan_id, dias, usuario["id"])
-            nuevo = True
+        if link is None:
+            link = svc.create_link(db, plan_id, day_count, user["id"])
+            new_item = True
             db.commit()
             access_log.register(
                 access_log.VISIT_LINK_CREATED,
                 request=request,
-                user=usuario,
-                detail={"plan_id": plan_id, "enlace_id": enlace["id"], "vence_en": enlace["vence_en"], "para": "pdf"},
+                user=user,
+                detail={"plan_id": plan_id, "enlace_id": link["id"], "vence_en": link["vence_en"], "para": "pdf"},
             )
-    if not nuevo:
+    if not new_item:
         access_log.register(
             access_log.VISIT_LINK_REPRINTED,
             request=request,
-            user=usuario,
-            detail={"plan_id": plan_id, "enlace_id": enlace["id"], "para": "pdf"},
+            user=user,
+            detail={"plan_id": plan_id, "enlace_id": link["id"], "para": "pdf"},
         )
-    datos = svc.detalle_plan(db, plan_id)
-    contenido = generar_pdf_plan(datos, svc.geometria_red(db, p["red_id"]), enlace, usuario.get("username") or "")
-    return contenido, enlace, nuevo
+    data = svc.plan_detail(db, plan_id)
+    content = generate_plan_pdf(data, svc.network_geometry(db, p["red_id"]), link, user.get("username") or "")
+    return content, link, new_item

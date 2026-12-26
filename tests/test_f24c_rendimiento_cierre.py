@@ -35,14 +35,14 @@ PROGRAMA = textwrap.dedent(
     from core.celery_app import warm_up
     etapas = {"precalentar": warm_up()}
     from wntr.network import WaterNetworkModel
-    from api.services import cierre
-    cierre.DIR_CACHE_BASE = tempfile.mkdtemp()
+    from api.services import shutdown
+    shutdown.BASE_CACHE_DIR = tempfile.mkdtemp()
     inp = sys.argv[1]
     wn = WaterNetworkModel(inp)
     tubo = wn.pipe_name_list[len(wn.pipe_name_list) // 2]
-    r = cierre.analizar_cierre(inp, tubo, 15.0, tempfile.mkdtemp(), 2.0)
+    r = shutdown.analyze_shutdown(inp, tubo, 15.0, tempfile.mkdtemp(), 2.0)
     etapas["motor_frio"] = r["simulacion"]["segundos"]
-    r2 = cierre.analizar_cierre(inp, tubo, 15.0, tempfile.mkdtemp(), 2.0)
+    r2 = shutdown.analyze_shutdown(inp, tubo, 15.0, tempfile.mkdtemp(), 2.0)
     etapas["motor_base_reutilizada"] = r2["simulacion"]["segundos"]
     print(json.dumps({
         "total_s": time.perf_counter() - t0,

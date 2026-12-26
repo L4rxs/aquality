@@ -12,14 +12,14 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 from sqlalchemy import text
 
-from api.services import campo as svc
-from api.services.confianza import (
-    calcular_banda_montecarlo,
-    recalcular_confianza,
-    recalcular_niveles,
+from api.services import field_measurements as svc
+from api.services.confidence import (
+    compute_montecarlo_band,
+    recompute_confidence,
+    recompute_levels,
 )
 from api.tasks.calibration import _obtener_mediciones_presion
-from epanet.simulator import get_default_inp_path, simulate_red
+from epanet.simulator import get_default_inp_path, simulate_network
 
 NODO = "BQ_BELLA_VISTA"
 
@@ -31,7 +31,7 @@ def _auth(token):
 @pytest.fixture(scope="module")
 def cerete_simulado():
     """Simulación con la hora actual (como el beat): hay presión simulada reciente."""
-    r = simulate_red("cerete")
+    r = simulate_network("cerete")
     return r["red_id"]
 
 
@@ -40,12 +40,12 @@ def cerete(db, cerete_simulado):
     mid = cerete_simulado
     db.execute(text("DELETE FROM field_measurements WHERE network_id = :m"), {"m": mid})
     db.commit()
-    recalcular_niveles(db, mid)
+    recompute_levels(db, mid)
     yield mid
     db.rollback()
     db.execute(text("DELETE FROM field_measurements WHERE network_id = :m"), {"m": mid})
     db.commit()
-    recalcular_niveles(db, mid)
+    recompute_levels(db, mid)
 
 
 def _hora_simulada(db, mid, nodo=NODO, horas_atras=3):
@@ -81,7 +81,7 @@ class TestNiveles:
         mid = db.execute(text("SELECT id FROM networks WHERE code='san_carlos'")).scalar()
         db.execute(text("DELETE FROM simulation_results WHERE network_id=:m"), {"m": mid})
         db.commit()
-        conteo = recalcular_niveles(db, mid)
+        conteo = recompute_levels(db, mid)
         total = db.execute(text("SELECT COUNT(*) FROM nodes WHERE network_id=:m AND is_active"), {"m": mid}).scalar()
         assert conteo["topologia"] == total and conteo["simulado"] == 0
 
@@ -102,11 +102,11 @@ class TestNiveles:
         )
         db.commit()
         try:
-            recalcular_niveles(db, cerete)
+            recompute_levels(db, cerete)
             assert _nivel(db, cerete)[0] == 1, "Un candidato sin aprobar no sube a N2"
             db.execute(text("UPDATE calibrations SET status='aprobado', approved_at=NOW() WHERE id=:c"), {"c": cal_id})
             db.commit()
-            recalcular_niveles(db, cerete)
+            recompute_levels(db, cerete)
             # F11: una aprobación que no produjo la versión activa del modelo no da N2
             assert _nivel(db, cerete)[0] == 1
             db.execute(
@@ -117,7 +117,7 @@ class TestNiveles:
                 {"c": cal_id, "m": cerete},
             )
             db.commit()
-            recalcular_niveles(db, cerete)
+            recompute_levels(db, cerete)
             assert tuple(_nivel(db, cerete)) == (2, "calibrado_facturacion")
         finally:
             db.execute(text("DELETE FROM calibrations WHERE id=:c"), {"c": cal_id})
@@ -125,15 +125,15 @@ class TestNiveles:
 
     def test_n3_tras_medicion_comparada_y_prevalece(self, db, cerete):
         ts, sim = _hora_simulada(db, cerete)
-        r = svc.registrar_puntual(
+        r = svc.record_spot(
             db,
-            red_id=cerete,
-            presion=sim + 1.5,
-            unidad="mca",
-            fecha_hora=ts + timedelta(minutes=20),
-            instrumento_codigo="MAN-T01",
-            operario_id=None,
-            nodo_id=NODO,
+            network_id=cerete,
+            pressure=sim + 1.5,
+            unit="mca",
+            measured_at=ts + timedelta(minutes=20),
+            instrument_code="MAN-T01",
+            field_worker_id=None,
+            node_id=NODO,
         )
         assert r["confianza_antes"]["nivel"] == 1
         assert r["confianza_despues"] == {"nivel": 3, "nivel_confianza": "validado_campo"}
@@ -149,8 +149,8 @@ class TestNiveles:
 class TestBandaMonteCarlo:
     def test_banda_reproducible_y_con_supuestos(self):
         inp = str(get_default_inp_path("cerete"))
-        a = calcular_banda_montecarlo(inp, {}, muestras=10, semilla=7)
-        b = calcular_banda_montecarlo(inp, {}, muestras=10, semilla=7)
+        a = compute_montecarlo_band(inp, {}, samples=10, seed=7)
+        b = compute_montecarlo_band(inp, {}, samples=10, seed=7)
         assert a["banda"] == b["banda"], "Misma semilla → misma banda"
         assert a["supuestos"]["metodo"] == "montecarlo" and a["supuestos"]["muestras"] == 10
         pmin, pmax, ref = a["banda"][NODO]
@@ -164,7 +164,7 @@ class TestBandaMonteCarlo:
             {"m": cerete},
         )
         db.commit()
-        out = recalcular_confianza(db, cerete, str(get_default_inp_path("cerete")), muestras=8)
+        out = recompute_confidence(db, cerete, str(get_default_inp_path("cerete")), samples=8)
         assert out["nodos_con_banda"] > 0
         fila = db.execute(
             text("""
@@ -180,15 +180,15 @@ class TestBandaMonteCarlo:
 class TestApiConfianza:
     def test_nodos_incluye_confianza_y_filtra_por_nivel(self, client, admin_token, db, cerete):
         ts, sim = _hora_simulada(db, cerete)
-        svc.registrar_puntual(
+        svc.record_spot(
             db,
-            red_id=cerete,
-            presion=sim,
-            unidad="mca",
-            fecha_hora=ts + timedelta(minutes=5),
-            instrumento_codigo="MAN-T02",
-            operario_id=None,
-            nodo_id=NODO,
+            network_id=cerete,
+            pressure=sim,
+            unit="mca",
+            measured_at=ts + timedelta(minutes=5),
+            instrument_code="MAN-T02",
+            field_worker_id=None,
+            node_id=NODO,
         )
         res = client.get("/api/v1/red/nodos", params={"red_id": cerete, "limit": 5000}, headers=_auth(admin_token))
         assert res.status_code == 200
@@ -393,15 +393,15 @@ class TestDatalogger:
     def test_metricas_globales(self, client, admin_token, db, cerete):
         ts, sim = _hora_simulada(db, cerete)
         for delta, minuto in ((1.0, 5), (-3.0, 25)):
-            svc.registrar_puntual(
+            svc.record_spot(
                 db,
-                red_id=cerete,
-                presion=sim + delta,
-                unidad="mca",
-                fecha_hora=ts + timedelta(minutes=minuto),
-                instrumento_codigo=f"MAN-M{minuto}",
-                operario_id=None,
-                nodo_id=NODO,
+                network_id=cerete,
+                pressure=sim + delta,
+                unit="mca",
+                measured_at=ts + timedelta(minutes=minuto),
+                instrument_code=f"MAN-M{minuto}",
+                field_worker_id=None,
+                node_id=NODO,
             )
         m = client.get("/api/v1/campo/metricas", params={"red_id": cerete}, headers=_auth(admin_token)).json()
         assert m["mediciones"] == 2 and m["comparadas"] == 2
@@ -415,15 +415,15 @@ class TestDatalogger:
 
 def test_calibracion_valida_con_mediciones_de_campo(db, cerete):
     ts, sim = _hora_simulada(db, cerete)
-    svc.registrar_puntual(
+    svc.record_spot(
         db,
-        red_id=cerete,
-        presion=sim,
-        unidad="mca",
-        fecha_hora=ts,
-        instrumento_codigo="MAN-CAL",
-        operario_id=None,
-        nodo_id=NODO,
+        network_id=cerete,
+        pressure=sim,
+        unit="mca",
+        measured_at=ts,
+        instrument_code="MAN-CAL",
+        field_worker_id=None,
+        node_id=NODO,
     )
     med = _obtener_mediciones_presion(db, cerete)
     hora_local = ts.astimezone(timezone(timedelta(hours=-5))).hour

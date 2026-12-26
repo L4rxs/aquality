@@ -1,24 +1,24 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Perfil profesional del ingeniero que firma (F27).
+"""Professional profile of the signing engineer (F27).
 
-Un dictamen solo tiene valor técnico y legal si lo firma un ingeniero con
-matrícula profesional vigente (Ley 842 de 2003, COPNIA). El ingeniero carga su
-perfil (matrícula, certificado de vigencia en PDF y firma manuscrita escaneada)
-y un ``admin`` distinto de él lo valida. Solo un perfil **validado y con el
-certificado vigente** puede firmar (:func:`exigir_firmante`).
+An opinion only has technical and legal value if it is signed by an engineer with a current
+professional license (Ley 842 de 2003, COPNIA). The engineer uploads their profile (license
+number, certificate of validity in PDF and scanned handwritten signature) and an ``admin``
+other than them validates it. Only a **validated profile with a current certificate** can
+sign.
 
-Datos personales (Ley 1581 de 2012):
+Personal data (Ley 1581 de 2012):
 
-- **finalidad declarada** (:data:`FINALIDAD`) que el titular acepta al guardar
-  el perfil; se guardan la fecha y la versión del texto;
-- **acceso por rol**: el titular ve y edita el suyo; un ``admin`` los ve y los
-  valida; nadie más. La verificación pública del QR muestra solo lo que el
-  documento firmado ya muestra (nombre, profesión y matrícula);
-- **nada en los logs**: los mensajes de ``logging`` y el detalle de la bitácora
-  llevan identificadores (usuario, perfil), nunca nombre, matrícula ni archivos.
+- **stated purpose**, which the holder accepts when saving the profile; the date and the
+  version of the text are stored;
+- **access by role**: the holder sees and edits their own; an ``admin`` sees and validates
+  them; nobody else. The public verification of the QR only shows what the signed document
+  already shows (name, profession and license number);
+- **nothing in the logs**: the ``logging`` messages and the detail of the access log carry
+  identifiers (user, profile), never name, license number or files.
 
-Los archivos van al almacén de objetos (F11) con la clave
-``auditoria/perfiles/<usuario_id>/…``, que entra en los respaldos de F7.
+The files go to the object storage (F11) with the key ``auditoria/perfiles/<user_id>/…``,
+which is included in the F7 backups.
 """
 
 from __future__ import annotations
@@ -37,8 +37,8 @@ from api.core.errors import DomainError
 
 logger = logging.getLogger(__name__)
 
-FINALIDAD_VERSION = "2026-12-05"
-FINALIDAD = (
+PURPOSE_VERSION = "2026-12-05"
+PURPOSE = (
     "Autorizo a Aquality y al prestador que opera esta instalación a tratar mi nombre, profesión, número y fecha "
     "de expedición de la matrícula profesional, mi certificado de vigencia y mi firma manuscrita escaneada con "
     "una única finalidad: identificarme como ingeniero responsable de los dictámenes y reportes que firme en la "
@@ -48,88 +48,88 @@ FINALIDAD = (
     "actualizar y rectificar mis datos desde esta pantalla (Ley 1581 de 2012). Los documentos ya firmados se "
     "conservan con los datos con que se firmaron."
 )
-ESTADOS = ("pendiente_validacion", "validado", "rechazado")
-DIAS_AVISO_VENCIMIENTO = 30
-MAX_CERTIFICADO_BYTES = 5 * 1024 * 1024
-MAX_FIRMA_BYTES = 1024 * 1024
-_MATRICULA = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .\-/]{2,39}$")
-_FIRMA_MAGIA = {b"\x89PNG\r\n\x1a\n": ("image/png", "png"), b"\xff\xd8\xff": ("image/jpeg", "jpg")}
+STATUSES = ("pendiente_validacion", "validado", "rechazado")
+EXPIRY_NOTICE_DAYS = 30
+MAX_CERTIFICATE_BYTES = 5 * 1024 * 1024
+MAX_SIGNATURE_BYTES = 1024 * 1024
+_LICENSE_NUMBER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .\-/]{2,39}$")
+_SIGNATURE_MAGIC = {b"\x89PNG\r\n\x1a\n": ("image/png", "png"), b"\xff\xd8\xff": ("image/jpeg", "jpg")}
 
 
-def _hoy() -> date:
+def _today() -> date:
     return datetime.now(UTC).date()
 
 
-def _sha(datos: bytes) -> str:
-    return hashlib.sha256(datos).hexdigest()
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
-def tipo_de_firma(datos: bytes) -> tuple[str, str]:
-    """Tipo MIME y extensión de la imagen de la firma (PNG o JPEG); 422 si no es ninguno o no abre."""
-    for magia, tipo in _FIRMA_MAGIA.items():
-        if datos.startswith(magia):
+def signature_type_of(data: bytes) -> tuple[str, str]:
+    """MIME type and extension of the signature image (PNG or JPEG); 422 if it is neither or does not open."""
+    for magic, kind in _SIGNATURE_MAGIC.items():
+        if data.startswith(magic):
             try:
                 from io import BytesIO
 
                 from PIL import Image
 
-                with Image.open(BytesIO(datos)) as im:
+                with Image.open(BytesIO(data)) as im:
                     im.verify()
             except Exception as exc:
                 raise DomainError(422, "La imagen de la firma está dañada o no se puede leer") from exc
-            return tipo
+            return kind
     raise DomainError(422, "La firma escaneada debe ser una imagen PNG o JPEG")
 
 
-def _guardar(usuario_id: int, nombre: str, datos: bytes) -> str:
-    """F11: certificado y firma en el almacén (``auditoria/perfiles/<usuario>/…``); devuelve la referencia."""
-    from api.services import documentos
+def _save(user_id: int, name: str, data: bytes) -> str:
+    """F11: certificate and signature in the storage (``auditoria/perfiles/<user>/…``); returns the reference."""
+    from api.services import documents
 
-    return documentos.guardar_bytes(f"auditoria/perfiles/{usuario_id}/{nombre}", datos)
+    return documents.save_bytes(f"auditoria/perfiles/{user_id}/{name}", data)
 
 
-def estado_vigencia(perfil: dict[str, Any], hoy: date | None = None) -> dict[str, Any]:
-    """Vigencia del certificado: ``vigente`` / ``por_vencer`` (≤ 30 días) / ``vencido`` / ``sin_certificado``."""
-    hoy = hoy or _hoy()
-    vence = perfil.get("certificado_vence")
-    if isinstance(vence, str):
-        vence = date.fromisoformat(vence)
-    if not vence:
+def validity_status(profile: dict[str, Any], today: date | None = None) -> dict[str, Any]:
+    """Validity of the certificate: ``vigente`` / ``por_vencer`` (≤ 30 days) / ``vencido`` / ``sin_certificado``."""
+    today = today or _today()
+    expires_at = profile.get("certificado_vence")
+    if isinstance(expires_at, str):
+        expires_at = date.fromisoformat(expires_at)
+    if not expires_at:
         return {"vigencia": "sin_certificado", "dias_para_vencer": None, "aviso": "Falta el certificado de vigencia."}
-    dias = (vence - hoy).days
-    if dias < 0:
+    day_count = (expires_at - today).days
+    if day_count < 0:
         return {
             "vigencia": "vencido",
-            "dias_para_vencer": dias,
+            "dias_para_vencer": day_count,
             "aviso": "El certificado de vigencia de la matrícula está vencido: no puede firmar hasta cargar uno nuevo.",
         }
-    if dias <= DIAS_AVISO_VENCIMIENTO:
+    if day_count <= EXPIRY_NOTICE_DAYS:
         return {
             "vigencia": "por_vencer",
-            "dias_para_vencer": dias,
-            "aviso": f"El certificado de vigencia vence en {dias} días: cargue uno nuevo antes de esa fecha.",
+            "dias_para_vencer": day_count,
+            "aviso": f"El certificado de vigencia vence en {day_count} días: cargue uno nuevo antes de esa fecha.",
         }
-    return {"vigencia": "vigente", "dias_para_vencer": dias, "aviso": None}
+    return {"vigencia": "vigente", "dias_para_vencer": day_count, "aviso": None}
 
 
-def puede_firmar(perfil: dict[str, Any] | None, hoy: date | None = None) -> tuple[bool, str | None]:
-    """Un perfil firma solo si está validado y su certificado está vigente."""
-    if not perfil:
+def can_sign(profile: dict[str, Any] | None, today: date | None = None) -> tuple[bool, str | None]:
+    """A profile can sign only if it is validated and its certificate is current."""
+    if not profile:
         return False, "No tiene un perfil profesional. Cárguelo en «Perfil profesional»."
-    if perfil.get("activo") is False:
+    if profile.get("activo") is False:
         return False, "Su perfil profesional está desactivado por un administrador."
-    if perfil["estado"] != "validado":
+    if profile["estado"] != "validado":
         return False, "Su perfil profesional no está validado por un administrador."
-    if estado_vigencia(perfil, hoy)["vigencia"] in ("vencido", "sin_certificado"):
+    if validity_status(profile, today)["vigencia"] in ("vencido", "sin_certificado"):
         return False, "El certificado de vigencia de su matrícula está vencido."
     return True, None
 
 
-def _fila(db: Session, usuario_id: int) -> dict[str, Any] | None:
+def _row(db: Session, user_id: int) -> dict[str, Any] | None:
     row = (
         db.execute(
             text(f"SELECT {columns('professional_profiles')} FROM professional_profiles WHERE user_id = :u"),
-            {"u": usuario_id},
+            {"u": user_id},
         )
         .mappings()
         .first()
@@ -137,8 +137,8 @@ def _fila(db: Session, usuario_id: int) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
-def _publico(p: dict[str, Any]) -> dict[str, Any]:
-    """Lo que la API devuelve del perfil: sin rutas de archivo."""
+def _public_url(p: dict[str, Any]) -> dict[str, Any]:
+    """What the API returns of the profile: no file paths."""
     out = {
         k: (v.isoformat() if isinstance(v, (date, datetime)) else v)
         for k, v in p.items()
@@ -146,92 +146,92 @@ def _publico(p: dict[str, Any]) -> dict[str, Any]:
     }
     out["tiene_certificado"] = bool(p.get("certificado_ruta"))
     out["tiene_firma"] = bool(p.get("firma_ruta"))
-    out.update(estado_vigencia(p))
-    ok, motivo = puede_firmar(p)
-    out["puede_firmar"], out["motivo_no_firma"] = ok, motivo
+    out.update(validity_status(p))
+    ok, reason = can_sign(p)
+    out["puede_firmar"], out["motivo_no_firma"] = ok, reason
     return out
 
 
-def obtener(db: Session, usuario_id: int) -> dict[str, Any]:
-    """Perfil del usuario (o ``{"perfil": None}``), con la finalidad que debe aceptar."""
-    p = _fila(db, usuario_id)
+def get(db: Session, user_id: int) -> dict[str, Any]:
+    """The user's profile (or ``{"perfil": None}``), with the purpose they have to accept."""
+    p = _row(db, user_id)
     return {
-        "perfil": _publico(p) if p else None,
-        "finalidad": FINALIDAD,
-        "finalidad_version": FINALIDAD_VERSION,
+        "perfil": _public_url(p) if p else None,
+        "finalidad": PURPOSE,
+        "finalidad_version": PURPOSE_VERSION,
     }
 
 
-def perfil_firmante(db: Session, usuario_id: int) -> dict[str, Any] | None:
-    """Fila completa del perfil (con rutas), para la firma."""
-    return _fila(db, usuario_id)
+def signer_profile(db: Session, user_id: int) -> dict[str, Any] | None:
+    """Full row of the profile (with paths), for the signature."""
+    return _row(db, user_id)
 
 
-def guardar(
+def save(
     db: Session,
-    usuario_id: int,
-    datos: dict[str, Any],
-    certificado: bytes | None,
-    firma: bytes | None,
+    user_id: int,
+    data: dict[str, Any],
+    certificate: bytes | None,
+    signature: bytes | None,
 ) -> dict[str, Any]:
-    """Crea o actualiza el perfil del titular. Cualquier cambio lo devuelve a ``pendiente_validacion``.
+    """Creates or updates the holder's profile. Any change returns it to ``pendiente_validacion``.
 
-    ``datos``: nombre_completo, profesion, matricula, matricula_expedida,
-    certificado_expedido, certificado_vence, acepto_tratamiento (debe ser True).
+    ``data``: full name, profession, license number, issue date of the license, issue and expiry
+    dates of the certificate, and the acceptance of the data processing (it must be True).
     """
-    if not datos.get("acepto_tratamiento"):
+    if not data.get("acepto_tratamiento"):
         raise DomainError(422, "Debe aceptar la finalidad y el tratamiento de sus datos (Ley 1581 de 2012)")
-    matricula = (datos.get("matricula") or "").strip()
-    if not _MATRICULA.match(matricula):
+    license_number = (data.get("matricula") or "").strip()
+    if not _LICENSE_NUMBER.match(license_number):
         raise DomainError(422, "Número de matrícula profesional inválido")
-    hoy = _hoy()
-    if datos["matricula_expedida"] > hoy:
+    today = _today()
+    if data["matricula_expedida"] > today:
         raise DomainError(422, "La fecha de expedición de la matrícula no puede ser futura")
-    exp, vence = datos.get("certificado_expedido"), datos.get("certificado_vence")
-    if exp and exp > hoy:
+    exp, expires_at = data.get("certificado_expedido"), data.get("certificado_vence")
+    if exp and exp > today:
         raise DomainError(422, "La fecha de expedición del certificado no puede ser futura")
-    if exp and vence and vence <= exp:
+    if exp and expires_at and expires_at <= exp:
         raise DomainError(422, "El vencimiento del certificado debe ser posterior a su expedición")
-    previo = _fila(db, usuario_id)
-    if certificado is not None:
-        if len(certificado) > MAX_CERTIFICADO_BYTES:
+    previous = _row(db, user_id)
+    if certificate is not None:
+        if len(certificate) > MAX_CERTIFICATE_BYTES:
             raise DomainError(413, "El certificado supera 5 MB")
-        if not certificado.startswith(b"%PDF-"):
+        if not certificate.startswith(b"%PDF-"):
             raise DomainError(422, "El certificado de vigencia debe ser un PDF")
-    if firma is not None and len(firma) > MAX_FIRMA_BYTES:
+    if signature is not None and len(signature) > MAX_SIGNATURE_BYTES:
         raise DomainError(413, "La firma escaneada supera 1 MB")
-    if not previo and (certificado is None or firma is None):
+    if not previous and (certificate is None or signature is None):
         raise DomainError(422, "Cargue el certificado de vigencia (PDF) y la firma escaneada (PNG o JPEG)")
-    if certificado is not None and not (exp and vence):
+    if certificate is not None and not (exp and expires_at):
         raise DomainError(422, "Indique la fecha de expedición y de vencimiento del certificado")
 
-    valores: dict[str, Any] = {
-        "u": usuario_id,
-        "nombre": datos["nombre_completo"].strip(),
-        "profesion": datos["profesion"].strip(),
-        "matricula": matricula,
-        "m_exp": datos["matricula_expedida"],
-        "c_exp": exp or (previo or {}).get("certificado_expedido"),
-        "c_vence": vence or (previo or {}).get("certificado_vence"),
-        "fv": FINALIDAD_VERSION,
-        "c_ruta": (previo or {}).get("certificado_ruta"),
-        "c_sha": (previo or {}).get("certificado_sha256"),
-        "f_ruta": (previo or {}).get("firma_ruta"),
-        "f_sha": (previo or {}).get("firma_sha256"),
-        "f_tipo": (previo or {}).get("firma_tipo"),
+    values: dict[str, Any] = {
+        "u": user_id,
+        "nombre": data["nombre_completo"].strip(),
+        "profesion": data["profesion"].strip(),
+        "matricula": license_number,
+        "m_exp": data["matricula_expedida"],
+        "c_exp": exp or (previous or {}).get("certificado_expedido"),
+        "c_vence": expires_at or (previous or {}).get("certificado_vence"),
+        "fv": PURPOSE_VERSION,
+        "c_ruta": (previous or {}).get("certificado_ruta"),
+        "c_sha": (previous or {}).get("certificado_sha256"),
+        "f_ruta": (previous or {}).get("firma_ruta"),
+        "f_sha": (previous or {}).get("firma_sha256"),
+        "f_tipo": (previous or {}).get("firma_tipo"),
     }
-    if certificado is not None:
-        valores["c_sha"] = _sha(certificado)
-        valores["c_ruta"] = _guardar(usuario_id, f"certificado_{valores['c_sha'][:12]}.pdf", certificado)
-    if firma is not None:
-        tipo, ext = tipo_de_firma(firma)
-        valores["f_sha"], valores["f_tipo"] = _sha(firma), tipo
-        valores["f_ruta"] = _guardar(usuario_id, f"firma_{valores['f_sha'][:12]}.{ext}", firma)
-    otro = db.execute(
+    if certificate is not None:
+        values["c_sha"] = _sha(certificate)
+        values["c_ruta"] = _save(user_id, f"certificado_{values['c_sha'][:12]}.pdf", certificate)
+    if signature is not None:
+        kind, ext = signature_type_of(signature)
+        values["f_sha"], values["f_tipo"] = _sha(signature), kind
+        values["f_ruta"] = _save(user_id, f"firma_{values['f_sha'][:12]}.{ext}", signature)
+    other = db.execute(
         text("SELECT 1 FROM professional_profiles WHERE upper(license_number) = upper(:m) AND user_id <> :u"),
-        {"m": matricula, "u": usuario_id},
+        {"m": license_number, "u": user_id},
     ).first()
-    if otro:
+    if other:
         raise DomainError(409, "Esa matrícula ya está registrada en otro perfil")
     db.execute(
         text("""
@@ -251,18 +251,18 @@ def guardar(
                 purpose_version = EXCLUDED.purpose_version, status = 'pendiente_validacion',
                 validated_by = NULL, validated_at = NULL, rejection_reason = NULL, updated_at = NOW()
         """),
-        valores,
+        values,
     )
     db.commit()
-    p = _fila(db, usuario_id)
+    p = _row(db, user_id)
     assert p is not None
-    logger.info("Perfil profesional %s guardado (usuario %s): pendiente de validación", p["id"], usuario_id)
-    return _publico(p)
+    logger.info("Perfil profesional %s guardado (usuario %s): pendiente de validación", p["id"], user_id)
+    return _public_url(p)
 
 
-def listar(db: Session) -> dict[str, Any]:
-    """Todos los perfiles, para el admin: los pendientes primero."""
-    filas = (
+def list_items(db: Session) -> dict[str, Any]:
+    """Every profile, for the admin: pending ones first."""
+    rows = (
         db.execute(
             text(f"""
             SELECT {columns("professional_profiles", "p")}, u.username FROM professional_profiles p JOIN users u ON u.id = p.user_id
@@ -272,14 +272,14 @@ def listar(db: Session) -> dict[str, Any]:
         .mappings()
         .all()
     )
-    return {"perfiles": [_publico(dict(f)) for f in filas]}
+    return {"perfiles": [_public_url(dict(f)) for f in rows]}
 
 
-def por_id(db: Session, perfil_id: int) -> dict[str, Any]:
+def by_id(db: Session, profile_id: int) -> dict[str, Any]:
     row = (
         db.execute(
             text(f"SELECT {columns('professional_profiles')} FROM professional_profiles WHERE id = :i"),
-            {"i": perfil_id},
+            {"i": profile_id},
         )
         .mappings()
         .first()
@@ -289,19 +289,19 @@ def por_id(db: Session, perfil_id: int) -> dict[str, Any]:
     return dict(row)
 
 
-def validar(db: Session, perfil_id: int, admin_id: int, aprobar: bool, motivo: str | None) -> dict[str, Any]:
-    """Un admin distinto del titular valida o rechaza el perfil (409 si no está pendiente)."""
-    p = por_id(db, perfil_id)
+def validate(db: Session, profile_id: int, admin_id: int, approve: bool, reason: str | None) -> dict[str, Any]:
+    """An admin other than the holder validates or rejects the profile (409 if it is not pending)."""
+    p = by_id(db, profile_id)
     if p["usuario_id"] == admin_id:
         raise DomainError(403, "Nadie puede validar su propio perfil profesional")
     if p["estado"] != "pendiente_validacion":
         raise DomainError(409, "El perfil no está pendiente de validación")
-    if aprobar:
+    if approve:
         if not (p["certificado_ruta"] and p["firma_ruta"] and p["certificado_vence"]):
             raise DomainError(422, "El perfil no tiene certificado de vigencia y firma")
-        if estado_vigencia(p)["vigencia"] == "vencido":
+        if validity_status(p)["vigencia"] == "vencido":
             raise DomainError(422, "El certificado de vigencia está vencido: no se puede validar")
-    elif not (motivo or "").strip():
+    elif not (reason or "").strip():
         raise DomainError(422, "Indique el motivo del rechazo")
     db.execute(
         text("""
@@ -310,27 +310,29 @@ def validar(db: Session, perfil_id: int, admin_id: int, aprobar: bool, motivo: s
             WHERE id = :i
         """),
         {
-            "e": "validado" if aprobar else "rechazado",
-            "a": admin_id if aprobar else None,
-            "m": None if aprobar else motivo,
-            "i": perfil_id,
+            "e": "validado" if approve else "rechazado",
+            "a": admin_id if approve else None,
+            "m": None if approve else reason,
+            "i": profile_id,
         },
     )
     db.commit()
-    logger.info("Perfil profesional %s %s por el admin %s", perfil_id, "validado" if aprobar else "rechazado", admin_id)
-    return _publico(por_id(db, perfil_id))
+    logger.info(
+        "Perfil profesional %s %s por el admin %s", profile_id, "validado" if approve else "rechazado", admin_id
+    )
+    return _public_url(by_id(db, profile_id))
 
 
-def cambiar_activo(db: Session, perfil_id: int, admin_id: int, activo: bool, motivo: str | None) -> dict[str, Any]:
-    """F27b (D-F11-13): un admin desactiva (con motivo) o reactiva un perfil profesional.
+def set_active(db: Session, profile_id: int, admin_id: int, is_active: bool, reason: str | None) -> dict[str, Any]:
+    """F27b (D-F11-13): an admin deactivates (with a reason) or reactivates a professional profile.
 
-    Desactivado, no firma ni avala dictámenes nuevos; sus documentos firmados y
-    la bitácora se conservan. 409 si ya estaba en ese estado.
+    While inactive it neither signs nor endorses new opinions; its signed documents and the
+    access log are kept. 409 if it was already in that status.
     """
-    p = por_id(db, perfil_id)
-    if bool(p.get("activo", True)) == activo:
-        raise DomainError(409, f"El perfil ya está {'activo' if activo else 'desactivado'}")
-    if not activo and len((motivo or "").strip()) < 5:
+    p = by_id(db, profile_id)
+    if bool(p.get("activo", True)) == is_active:
+        raise DomainError(409, f"El perfil ya está {'activo' if is_active else 'desactivado'}")
+    if not is_active and len((reason or "").strip()) < 5:
         raise DomainError(422, "Indique el motivo de la desactivación (al menos 5 caracteres)")
     db.execute(
         text("""
@@ -341,42 +343,42 @@ def cambiar_activo(db: Session, perfil_id: int, admin_id: int, activo: bool, mot
                    updated_at = NOW()
             WHERE id = :i
         """),
-        {"act": activo, "a": admin_id, "m": (motivo or "").strip() or None, "i": perfil_id},
+        {"act": is_active, "a": admin_id, "m": (reason or "").strip() or None, "i": profile_id},
     )
     db.commit()
     logger.info(
-        "Perfil profesional %s %s por el admin %s", perfil_id, "reactivado" if activo else "desactivado", admin_id
+        "Perfil profesional %s %s por el admin %s", profile_id, "reactivado" if is_active else "desactivado", admin_id
     )
-    return _publico(por_id(db, perfil_id))
+    return _public_url(by_id(db, profile_id))
 
 
-def archivo(db: Session, perfil_id: int, cual: str, usuario_id: int, es_admin: bool) -> tuple[bytes, str, str]:
-    """Contenido, tipo y nombre de descarga del certificado o la firma: solo el titular o un admin."""
-    from api.services import documentos
+def file(db: Session, profile_id: int, which: str, user_id: int, is_admin: bool) -> tuple[bytes, str, str]:
+    """Content, type and download name of the certificate or the signature: only the holder or an admin."""
+    from api.services import documents
 
-    p = por_id(db, perfil_id)
-    if not es_admin and p["usuario_id"] != usuario_id:
+    p = by_id(db, profile_id)
+    if not is_admin and p["usuario_id"] != user_id:
         raise DomainError(403, "Solo el titular o un administrador pueden ver estos archivos")
-    if cual == "certificado":
-        ruta, tipo, nombre = p["certificado_ruta"], "application/pdf", f"certificado_perfil_{perfil_id}.pdf"
+    if which == "certificado":
+        path, kind, name = p["certificado_ruta"], "application/pdf", f"certificado_perfil_{profile_id}.pdf"
         sha = p["certificado_sha256"]
     else:
-        ruta, tipo = p["firma_ruta"], p["firma_tipo"] or "image/png"
-        nombre, sha = f"firma_perfil_{perfil_id}.{'png' if tipo == 'image/png' else 'jpg'}", p["firma_sha256"]
+        path, kind = p["firma_ruta"], p["firma_tipo"] or "image/png"
+        name, sha = f"firma_perfil_{profile_id}.{'png' if kind == 'image/png' else 'jpg'}", p["firma_sha256"]
     try:
-        contenido = documentos.leer(ruta) if ruta else None
-    except documentos.DocumentoNoEncontrado:
-        contenido = None
-    if contenido is None:
+        content = documents.read(path) if path else None
+    except documents.DocumentNotFound:
+        content = None
+    if content is None:
         raise DomainError(404, "El archivo no está disponible")
-    if _sha(contenido) != sha:
+    if _sha(content) != sha:
         raise DomainError(409, "El archivo no coincide con su SHA-256 registrado")
-    return contenido, tipo, nombre
+    return content, kind, name
 
 
-def por_vencer(db: Session, hoy: date | None = None) -> list[dict[str, Any]]:
-    """Perfiles validados cuyo certificado vence en ≤ 30 días o ya venció (aviso del admin)."""
-    filas = (
+def expiring(db: Session, today: date | None = None) -> list[dict[str, Any]]:
+    """Validated profiles whose certificate expires in ≤ 30 days or already expired (admin notice)."""
+    rows = (
         db.execute(
             text(
                 f"SELECT {columns('professional_profiles')} FROM professional_profiles WHERE status = 'validado' AND is_active ORDER BY certificate_expires_on"
@@ -386,7 +388,7 @@ def por_vencer(db: Session, hoy: date | None = None) -> list[dict[str, Any]]:
         .all()
     )
     return [
-        {"perfil_id": f["id"], "usuario_id": f["usuario_id"], **estado_vigencia(dict(f), hoy)}
-        for f in filas
-        if estado_vigencia(dict(f), hoy)["vigencia"] in ("por_vencer", "vencido")
+        {"perfil_id": f["id"], "usuario_id": f["usuario_id"], **validity_status(dict(f), today)}
+        for f in rows
+        if validity_status(dict(f), today)["vigencia"] in ("por_vencer", "vencido")
     ]

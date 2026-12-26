@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import re
 
-from api.services import visitas
-from api.services.visitas_pdf import generar_pdf_plan
+from api.services import visits
+from api.services.visit_pdf import generate_plan_pdf
 from tests.f27_firma_util import texto_pdf
 
 
@@ -63,7 +63,7 @@ def _paginas(pdf: bytes) -> int:
 
 
 def test_38_alertas_del_mismo_tipo_son_un_motivo_con_su_conteo():
-    m = visitas.agrupar_motivos(_alertas(38))
+    m = visits.group_reasons(_alertas(38))
     assert len(m) == 1
     assert m[0]["conteo"] == 38
     assert m[0]["texto"].startswith("Desviación entre telemetría y modelo × 38: alertas vigentes por telemetría")
@@ -74,14 +74,14 @@ def test_38_alertas_del_mismo_tipo_son_un_motivo_con_su_conteo():
 def test_agrupa_por_tipo_y_origen_y_conserva_los_otros_motivos_en_orden():
     conf = {"tipo": "confianza", "texto": "N1 · simulado: nunca se ha medido."}
     motivos = [conf, *_alertas(3), *_alertas(2, 500, "presión baja", "simulación"), *_alertas(1, 900)]
-    m = visitas.agrupar_motivos(motivos)
+    m = visits.group_reasons(motivos)
     assert [x["tipo"] for x in m] == ["confianza", "alerta", "alerta"]
     assert m[1]["nombre"] == "Desviación entre telemetría y modelo" and m[1]["conteo"] == 4
     assert m[2]["nombre"] == "Presión baja" and m[2]["conteo"] == 2
 
 
 def test_una_sola_alerta_lleva_su_nombre_y_su_valor():
-    m = visitas.agrupar_motivos(
+    m = visits.group_reasons(
         [
             {
                 "tipo": "alerta",
@@ -94,7 +94,7 @@ def test_una_sola_alerta_lleva_su_nombre_y_su_valor():
 
 
 def test_pdf_con_50_motivos_en_un_punto_no_falla():
-    pdf = generar_pdf_plan(
+    pdf = generate_plan_pdf(
         _plan(_alertas(50)),
         [],
         {"url": "https://ejemplo.invalid/v/abc", "vence_en": "2026-12-20T08:00:00-05:00"},
@@ -114,7 +114,7 @@ def test_pdf_con_una_fila_mas_alta_que_la_pagina_la_parte_entre_paginas():
         }
         for i in range(50)
     ]
-    pdf = generar_pdf_plan(
+    pdf = generate_plan_pdf(
         _plan(otros), [], {"url": "https://ejemplo.invalid/v/abc", "vence_en": "2026-12-20T08:00:00-05:00"}, "prueba"
     )
     assert _paginas(pdf) >= 2
@@ -126,13 +126,13 @@ def test_pdf_con_una_fila_mas_alta_que_la_pagina_la_parte_entre_paginas():
 
 
 def test_motivos_del_punto_agrupan_y_nombran_para_el_panel_y_el_enlace():
-    m = visitas.motivos_del_punto(_alertas(38), None, None, None)
+    m = visits.point_reasons(_alertas(38), None, None, None)
     assert len(m) == 1 and m[0]["texto"].startswith("Desviación entre telemetría y modelo × 38")
 
 
 def test_agrupar_es_idempotente():
-    una = visitas.agrupar_motivos(_alertas(5))
-    assert visitas.agrupar_motivos(una) == una
+    una = visits.group_reasons(_alertas(5))
+    assert visits.group_reasons(una) == una
 
 
 def test_sugerencias_con_alertas_de_telemetria_usan_el_nombre_y_se_agrupan(db):
@@ -155,12 +155,12 @@ def test_sugerencias_con_alertas_de_telemetria_usan_el_nombre_y_se_agrupan(db):
     db.commit()
     try:
         cand: dict = {}
-        visitas._motivos_alertas(db, red, cand)
+        visits._alert_reasons(db, red, cand)
         crudos = [m for m in cand[nodo]["motivos"] if m.get("alerta_id") in ids]
         assert len(crudos) == 6
         assert all("desviacion_telemetria" not in m["texto"] for m in crudos)
         assert all(m["tipo_alerta"] == "desviacion_telemetria" for m in crudos)
-        agrupados = [m for m in visitas.agrupar_motivos(crudos)]
+        agrupados = [m for m in visits.group_reasons(crudos)]
         assert len(agrupados) == 1 and agrupados[0]["conteo"] == 6
         assert agrupados[0]["texto"].startswith(
             "Desviación entre telemetría y modelo × 6: alertas vigentes por telemetría"

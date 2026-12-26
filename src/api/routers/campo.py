@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from api.core.security import require_role
 from api.deps import get_db
-from api.services import campo as svc
+from api.services import field_measurements as svc
 
 router = APIRouter(prefix="/campo", tags=["Mediciones de campo"])
 
@@ -45,7 +45,7 @@ class MedicionPuntualIn(BaseModel):
         return self
 
 
-def _http(e: svc.MedicionError) -> HTTPException:
+def _http(e: svc.MeasurementError) -> HTTPException:
     return HTTPException(status_code=e.http_status, detail=str(e))
 
 
@@ -60,21 +60,21 @@ def registrar_medicion_puntual(
     nodo en esa misma hora. Si hay comparación, el nodo pasa a N3.
     """
     try:
-        return svc.registrar_puntual(
+        return svc.record_spot(
             db,
-            red_id=body.red_id,
-            presion=body.presion,
-            unidad=body.unidad,
-            fecha_hora=body.fecha_hora,
-            instrumento_codigo=body.instrumento_codigo,
-            operario_id=current_user["id"],
-            nodo_id=body.nodo_id,
+            network_id=body.red_id,
+            pressure=body.presion,
+            unit=body.unidad,
+            measured_at=body.fecha_hora,
+            instrument_code=body.instrumento_codigo,
+            field_worker_id=current_user["id"],
+            node_id=body.nodo_id,
             lat=body.lat,
             lon=body.lon,
-            observaciones=body.observaciones,
-            plan_visita_id=body.plan_visita_id,
+            remarks=body.observaciones,
+            visit_plan_id=body.plan_visita_id,
         )
-    except svc.MedicionError as e:
+    except svc.MeasurementError as e:
         db.rollback()
         raise _http(e) from e
 
@@ -107,21 +107,21 @@ async def registrar_datalogger(
     if len(contenido) > MAX_CSV_BYTES:
         raise HTTPException(status_code=400, detail="El CSV supera 10 MB")
     try:
-        return svc.registrar_datalogger(
+        return svc.record_datalogger(
             db,
-            red_id=red_id,
-            contenido=contenido,
-            unidad=unidad,
-            instrumento_codigo=instrumento_codigo,
-            operario_id=current_user["id"],
-            zona_horaria=zona_horaria,
-            nodo_id=nodo_id or None,
+            network_id=red_id,
+            content=contenido,
+            unit=unidad,
+            instrument_code=instrumento_codigo,
+            field_worker_id=current_user["id"],
+            time_zone=zona_horaria,
+            node_id=nodo_id or None,
             lat=lat,
             lon=lon,
-            observaciones=observaciones,
-            plan_visita_id=plan_visita_id,
+            remarks=observaciones,
+            visit_plan_id=plan_visita_id,
         )
-    except svc.MedicionError as e:
+    except svc.MeasurementError as e:
         db.rollback()
         raise _http(e) from e
 
@@ -183,6 +183,6 @@ def metricas_campo(
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
 ):
     """Error real del gemelo: MAE, RMSE y sesgo de medido vs simulado (misma hora)."""
-    if not svc.red_existe(db, red_id):
+    if not svc.network_exists(db, red_id):
         raise HTTPException(status_code=404, detail="Red hidráulica no encontrada")
-    return svc.metricas(db, red_id)
+    return svc.metrics(db, red_id)

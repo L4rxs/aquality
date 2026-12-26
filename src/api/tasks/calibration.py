@@ -29,9 +29,9 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.database import task_session
-from api.services import documentos
-from api.services.almacen import almacen
-from api.services.modelos import ConflictoPromocion, ModelStore, clave_modelo
+from api.services import documents
+from api.services.model_versions import ModelStore, PromotionConflict, model_key
+from api.services.storage import storage
 from api.tasks.modelo_activo import ruta_activa
 from api.tasks.progreso import informar
 
@@ -94,7 +94,7 @@ def run_calibration_pipeline(
             logger.info("[CAL] Etapa 1: Leyendo CSV %s", temp_path)
 
             informar(self, 10, "archivo", "Leyendo el archivo de consumos")
-            df = pd.read_csv(io.BytesIO(documentos.leer(temp_path)), encoding="utf-8", sep=",", decimal=".")
+            df = pd.read_csv(io.BytesIO(documents.read(temp_path)), encoding="utf-8", sep=",", decimal=".")
 
             required = ["conexion_id", "periodo_mes", "periodo_ano", "consumo_m3"]
             for col in required:
@@ -165,11 +165,11 @@ def run_calibration_pipeline(
             )
             base_sha = sha256_archivo(ruta_inp)
             # F13: la clave del modelo activo depende de la organización (org/<id>/modelos/…)
-            version_base = ModelStore(db).activo(red_codigo)
+            version_base = ModelStore(db).active_version(red_codigo)
             clave_base = (
-                version_base.clave_objeto
+                version_base.object_key
                 if version_base is not None and version_base.sha256 == base_sha
-                else clave_modelo(base_sha)
+                else model_key(base_sha)
             )
 
             # Semana 2: la calibración NUNCA modifica red_activa.inp. Se registra la
@@ -191,7 +191,7 @@ def run_calibration_pipeline(
                     "mun": red_id,
                     "mes": periodo_mes,
                     "ano": periodo_ano,
-                    "activo": documentos.ref(clave_base),
+                    "activo": documents.ref(clave_base),
                     "sha": base_sha,
                     "usr": usuario_id,
                     "tid": task_id,
@@ -354,9 +354,9 @@ def _agregar_demandas_por_nodo(
 
 def _borrar_csv(temp_path: str) -> None:
     """Borra el CSV de facturación ya leído (objeto temporal del almacén o archivo anterior a F11)."""
-    clave = documentos.clave_de(temp_path) if documentos.es_ref(temp_path) else None
+    clave = documents.key_for(temp_path) if documents.is_reference(temp_path) else None
     if clave:
-        almacen().borrar(clave)
+        storage().delete(clave)
     elif os.path.exists(temp_path):
         os.remove(temp_path)
     logger.info("[CAL] CSV temporal eliminado: %s", temp_path)
@@ -372,8 +372,8 @@ def sha256_archivo(ruta: str) -> str:
     """SHA-256 de un archivo local o de una referencia del almacén (``obj:…``)."""
     import hashlib
 
-    if documentos.es_ref(ruta):
-        return documentos.sha256_bytes(documentos.leer(ruta))
+    if documents.is_reference(ruta):
+        return documents.sha256_bytes(documents.read(ruta))
     h = hashlib.sha256()
     with open(ruta, "rb") as f:
         for bloque in iter(lambda: f.read(65536), b""):
@@ -497,9 +497,9 @@ def _simular_presiones(wn) -> pd.DataFrame:
 
     from wntr.sim import EpanetSimulator  # noqa: PLC0415
 
-    from epanet.simulator import ajustar_tiempos
+    from epanet.simulator import adjust_times
 
-    ajustar_tiempos(wn, 24)
+    adjust_times(wn, 24)
     with tempfile.TemporaryDirectory(prefix="aq_cal_") as tmpdir:
         results = EpanetSimulator(wn).run_sim(file_prefix=os.path.join(tmpdir, "cal"))
     return results.node["pressure"]
@@ -609,8 +609,8 @@ def _validar_y_guardar(
     candidato_ref = None
     if candidato_sha:
         codigo = db.execute(text("SELECT code AS codigo FROM networks WHERE id = :m"), {"m": red_id}).scalar_one()
-        candidato_ref = documentos.guardar_archivo(
-            ruta_candidato, clave_candidato(codigo, calibracion_id), tipo_contenido="text/plain"
+        candidato_ref = documents.save_file(
+            ruta_candidato, clave_candidato(codigo, calibracion_id), content_type="text/plain"
         )
     db.execute(
         text("""
@@ -732,38 +732,38 @@ def aprobar_calibracion(
     texto = (confirmacion_texto or "").strip() or None
     if estado == ESTADO_SOLO_FACTURACION and texto is not None and texto != FRASE_SIN_VALIDACION:
         raise AprobacionError(f"Para aprobar sin validación de campo escriba exactamente: {FRASE_SIN_VALIDACION}", 422)
-    if not candidato or not documentos.existe(candidato):
+    if not candidato or not documents.exists(candidato):
         raise AprobacionError("El archivo candidato ya no existe", 409)
-    contenido = documentos.leer(candidato)
-    if cand_sha and documentos.sha256_bytes(contenido) != cand_sha:
+    contenido = documents.read(candidato)
+    if cand_sha and documents.sha256_bytes(contenido) != cand_sha:
         raise AprobacionError("El candidato no coincide con su SHA-256 registrado", 409)
 
     # Compatibilidad con los escenarios y cierres que toman este bloqueo antes de leer el modelo
     db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": codigo})
     store = ModelStore(db)
-    anterior = store.activo(red_id)
+    anterior = store.active_version(red_id)
     if anterior is None:
-        anterior = store.adoptar(red_id)  # red sin versión: su red_activa.inp anterior a F11
+        anterior = store.adopt(red_id)  # red sin versión: su red_activa.inp anterior a F11
     if anterior is None:
         raise AprobacionError(f"No existe modelo activo para '{codigo}'", 409)
     try:
-        nueva = store.promover(
+        nueva = store.promote(
             red_id,
             contenido,
-            origen="calibracion",
-            padre_esperado=base_sha if base_sha else True,
-            aprobado_por=usuario_id,
-            calibracion_id=calibracion_id,
-            metricas={
+            source="calibracion",
+            expected_parent=base_sha if base_sha else True,
+            approved_by=usuario_id,
+            calibration_id=calibracion_id,
+            metrics={
                 "mae_antes": float(mae_antes) if mae_antes is not None else None,
                 "mae_despues": float(mae_despues) if mae_despues is not None else None,
                 "pares_validados": pares,
                 "validado_en_campo": estado == ESTADO_PENDIENTE,
             },
         )
-    except ConflictoPromocion as exc:
+    except PromotionConflict as exc:
         raise AprobacionError("El modelo activo cambió después de generar este candidato; recalibre", 409) from exc
-    respaldo = documentos.ref(anterior.clave_objeto)
+    respaldo = documents.ref(anterior.object_key)
 
     db.execute(
         text("""
@@ -793,7 +793,7 @@ def aprobar_calibracion(
         "calibracion_id": calibracion_id,
         "estado": ESTADO_APROBADO,
         "estado_previo": estado,
-        "modelo_activo": documentos.ref(nueva.clave_objeto),
+        "modelo_activo": documents.ref(nueva.object_key),
         "modelo_version_id": nueva.id,
         "modelo_version_anterior_id": anterior.id,
         "respaldo": respaldo,

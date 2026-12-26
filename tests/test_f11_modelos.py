@@ -28,10 +28,10 @@ from sqlalchemy.exc import DBAPIError
 
 from api.core import rls
 from api.core.database import SessionLocal, engine
-from api.services import documentos, migracion_almacen
-from api.services.almacen import AlmacenError, ObjetoInmutable, ObjetoNoEncontrado, almacen, validar_clave
-from api.services.almacen.local import AlmacenLocal
-from api.services.modelos import ConflictoPromocion, ModelStore, clave_modelo, ruta_legada
+from api.services import documents, storage_migration
+from api.services.model_versions import ModelStore, PromotionConflict, legacy_path, model_key
+from api.services.storage import ImmutableObject, ObjectNotFound, StorageError, storage, validate_key
+from api.services.storage.local import LocalStorage
 from api.tasks.modelo_activo import ruta_activa
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -50,9 +50,9 @@ def _variante(base: bytes, marca: str) -> bytes:
 class TestPromocionAtomica:
     def test_dos_promociones_concurrentes_desde_la_misma_base_solo_gana_una(self, almacen_aislado):
         with SessionLocal() as s:
-            base = ModelStore(s).activo(RED)
+            base = ModelStore(s).active_version(RED)
             assert base is not None
-            contenido = ModelStore(s).leer(base.sha256)
+            contenido = ModelStore(s).read(base.sha256)
 
         resultados: dict[str, object] = {}
         primera_bloqueando = threading.Event()
@@ -60,8 +60,8 @@ class TestPromocionAtomica:
 
         def primera() -> None:
             with SessionLocal() as s:
-                v = ModelStore(s).promover(
-                    RED, _variante(contenido, "A"), origen="reemplazo", padre_esperado=base.sha256
+                v = ModelStore(s).promote(
+                    RED, _variante(contenido, "A"), source="reemplazo", expected_parent=base.sha256
                 )
                 primera_bloqueando.set()
                 soltar_primera.wait(10)
@@ -71,11 +71,11 @@ class TestPromocionAtomica:
         def segunda() -> None:
             with SessionLocal() as s:
                 try:
-                    resultados["B"] = ModelStore(s).promover(
-                        RED, _variante(contenido, "B"), origen="reemplazo", padre_esperado=base.sha256
+                    resultados["B"] = ModelStore(s).promote(
+                        RED, _variante(contenido, "B"), source="reemplazo", expected_parent=base.sha256
                     )
                     s.commit()
-                except ConflictoPromocion as exc:
+                except PromotionConflict as exc:
                     s.rollback()
                     resultados["B"] = exc
 
@@ -91,58 +91,58 @@ class TestPromocionAtomica:
         ha.join(15)
         hb.join(15)
 
-        assert isinstance(resultados["B"], ConflictoPromocion)
+        assert isinstance(resultados["B"], PromotionConflict)
         assert resultados["B"].status == 409
         ganadora = resultados["A"]
         with SessionLocal() as s:
-            activo = ModelStore(s).activo(RED)
+            activo = ModelStore(s).active_version(RED)
             assert activo is not None and activo.id == ganadora.id
-            assert activo.padre_id == base.id
+            assert activo.parent_id == base.id
             assert activo.sha256 == _sha(_variante(contenido, "A"))
             # La perdedora no dejó versión
-            assert all(v.sha256 != _sha(_variante(contenido, "B")) for v in ModelStore(s).versiones(RED))
+            assert all(v.sha256 != _sha(_variante(contenido, "B")) for v in ModelStore(s).versions(RED))
 
     def test_padre_esperado_distinto_no_mueve_el_puntero(self, almacen_aislado):
         with SessionLocal() as s:
             store = ModelStore(s)
-            antes = store.activo(RED)
+            antes = store.active_version(RED)
             assert antes is not None
-            with pytest.raises(ConflictoPromocion):
-                store.promover(RED, b"[JUNCTIONS]\n", origen="reemplazo", padre_esperado="0" * 64)
+            with pytest.raises(PromotionConflict):
+                store.promote(RED, b"[JUNCTIONS]\n", source="reemplazo", expected_parent="0" * 64)
             s.rollback()
-            with pytest.raises(ConflictoPromocion):
-                store.promover(RED, b"[JUNCTIONS]\n", origen="importacion", padre_esperado=None)
+            with pytest.raises(PromotionConflict):
+                store.promote(RED, b"[JUNCTIONS]\n", source="importacion", expected_parent=None)
             s.rollback()
-            assert store.activo(RED).id == antes.id  # type: ignore[union-attr]
+            assert store.active_version(RED).id == antes.id  # type: ignore[union-attr]
 
     def test_sin_confirmar_no_cambia_nada(self, almacen_aislado):
         with SessionLocal() as s:
-            antes = ModelStore(s).activo(RED)
-            contenido = ModelStore(s).leer(antes.sha256)  # type: ignore[union-attr]
-            ModelStore(s).promover(RED, _variante(contenido, "rollback"), origen="reemplazo")
+            antes = ModelStore(s).active_version(RED)
+            contenido = ModelStore(s).read(antes.sha256)  # type: ignore[union-attr]
+            ModelStore(s).promote(RED, _variante(contenido, "rollback"), source="reemplazo")
             s.rollback()
         with SessionLocal() as s:
-            assert ModelStore(s).activo(RED).id == antes.id  # type: ignore[union-attr]
+            assert ModelStore(s).active_version(RED).id == antes.id  # type: ignore[union-attr]
 
     def test_contenido_direccionado_e_historial(self, almacen_aislado):
         with SessionLocal() as s:
             store = ModelStore(s)
-            base = store.activo(RED)
-            contenido = _variante(store.leer(base.sha256), "historial")  # type: ignore[union-attr]
-            v1 = store.promover(RED, contenido, origen="reemplazo", metricas={"rmse": 0.5})
-            v2 = store.promover(RED, contenido, origen="reemplazo")
+            base = store.active_version(RED)
+            contenido = _variante(store.read(base.sha256), "historial")  # type: ignore[union-attr]
+            v1 = store.promote(RED, contenido, source="reemplazo", metrics={"rmse": 0.5})
+            v2 = store.promote(RED, contenido, source="reemplazo")
             s.commit()
             # F13: el objeto va bajo el prefijo de la organización de la red
-            assert v1.clave_objeto == v2.clave_objeto == clave_modelo(_sha(contenido), rls.initial_organization())
-            assert v2.padre_id == v1.id and v1.padre_id == base.id  # type: ignore[union-attr]
+            assert v1.object_key == v2.object_key == model_key(_sha(contenido), rls.initial_organization())
+            assert v2.parent_id == v1.id and v1.parent_id == base.id  # type: ignore[union-attr]
             # El número de versión cuenta dentro de la red; el id es global
-            assert (v1.numero, v2.numero) == (base.numero + 1, base.numero + 2)  # type: ignore[union-attr]
-            assert [v.id for v in store.versiones(RED)][:2] == [v2.id, v1.id]
-            assert store.version(v1.id).metricas == {"rmse": 0.5}  # type: ignore[union-attr]
+            assert (v1.number, v2.number) == (base.number + 1, base.number + 2)  # type: ignore[union-attr]
+            assert [v.id for v in store.versions(RED)][:2] == [v2.id, v1.id]
+            assert store.version(v1.id).metrics == {"rmse": 0.5}  # type: ignore[union-attr]
             # El objeto del modelo es inmutable en el almacén
-            assert almacen().es_inmutable(v1.clave_objeto)
-            with pytest.raises(ObjetoInmutable):
-                almacen().guardar(v1.clave_objeto, b"otro")
+            assert storage().is_immutable(v1.object_key)
+            with pytest.raises(ImmutableObject):
+                storage().save(v1.object_key, b"otro")
             # El archivo local para WNTR tiene el contenido de la versión activa
             assert ruta_activa(RED).read_bytes() == contenido
 
@@ -171,12 +171,12 @@ class TestHashSinCambios:
             if not existe:
                 continue
             ruta = ruta_activa(codigo)
-            version = ModelStore(db).activo(codigo)
+            version = ModelStore(db).active_version(codigo)
             assert version is not None, codigo
-            legado = ruta_legada(codigo).read_bytes()
-            if version.origen in ("migracion", "calibracion") and version.padre_id is None:
+            legado = legacy_path(codigo).read_bytes()
+            if version.source in ("migracion", "calibracion") and version.parent_id is None:
                 assert version.sha256 == _sha(legado), codigo
-                assert version.numero == 1, codigo
+                assert version.number == 1, codigo
             assert _sha(ruta.read_bytes()) == version.sha256
             comprobadas += 1
         assert comprobadas > 0
@@ -184,42 +184,42 @@ class TestHashSinCambios:
 
 class TestAlmacenLocal:
     def test_inmutable_no_se_reemplaza_ni_se_borra(self, tmp_path):
-        a = AlmacenLocal(tmp_path / "obj")
-        a.guardar("auditoria/firmados/x.pdf", b"%PDF-1", inmutable=True)
-        assert a.es_inmutable("auditoria/firmados/x.pdf")
-        a.guardar("auditoria/firmados/x.pdf", b"%PDF-1", inmutable=True)  # mismo contenido: idempotente
-        with pytest.raises(ObjetoInmutable):
-            a.guardar("auditoria/firmados/x.pdf", b"%PDF-2")
-        with pytest.raises(ObjetoInmutable):
-            a.borrar("auditoria/firmados/x.pdf")
-        assert a.leer("auditoria/firmados/x.pdf") == b"%PDF-1"
+        a = LocalStorage(tmp_path / "obj")
+        a.save("auditoria/firmados/x.pdf", b"%PDF-1", immutable=True)
+        assert a.is_immutable("auditoria/firmados/x.pdf")
+        a.save("auditoria/firmados/x.pdf", b"%PDF-1", immutable=True)  # mismo contenido: idempotente
+        with pytest.raises(ImmutableObject):
+            a.save("auditoria/firmados/x.pdf", b"%PDF-2")
+        with pytest.raises(ImmutableObject):
+            a.delete("auditoria/firmados/x.pdf")
+        assert a.read("auditoria/firmados/x.pdf") == b"%PDF-1"
 
     def test_mutable_listar_y_borrar(self, tmp_path):
-        a = AlmacenLocal(tmp_path / "obj")
-        a.guardar("reportes/a.pdf", b"1")
-        a.guardar("reportes/a.pdf", b"2")
-        a.guardar("reportes/sub/b.pdf", b"3")
-        assert a.leer("reportes/a.pdf") == b"2"
-        assert list(a.listar("reportes/")) == ["reportes/a.pdf", "reportes/sub/b.pdf"]
-        a.borrar("reportes/a.pdf")
-        assert not a.existe("reportes/a.pdf")
-        with pytest.raises(ObjetoNoEncontrado):
-            a.leer("reportes/a.pdf")
+        a = LocalStorage(tmp_path / "obj")
+        a.save("reportes/a.pdf", b"1")
+        a.save("reportes/a.pdf", b"2")
+        a.save("reportes/sub/b.pdf", b"3")
+        assert a.read("reportes/a.pdf") == b"2"
+        assert list(a.list_items("reportes/")) == ["reportes/a.pdf", "reportes/sub/b.pdf"]
+        a.delete("reportes/a.pdf")
+        assert not a.exists("reportes/a.pdf")
+        with pytest.raises(ObjectNotFound):
+            a.read("reportes/a.pdf")
 
     @pytest.mark.parametrize("clave", ["", "/abs", "a/../b", "a//b", "..\\x", "./x"])
     def test_claves_invalidas(self, clave):
-        with pytest.raises(AlmacenError):
-            validar_clave(clave)
+        with pytest.raises(StorageError):
+            validate_key(clave)
 
 
 class TestReferencias:
     def test_ruta_anterior_a_f11_se_traduce_a_su_clave(self, monkeypatch, tmp_path):
         monkeypatch.setenv("AUDIT_DIR", str(tmp_path / "aud"))
-        assert documentos.clave_de(str(tmp_path / "aud" / "firmados" / "x.pdf")) == "auditoria/firmados/x.pdf"
-        assert documentos.clave_de("/app/reportes/r.pdf") == "reportes/r.pdf"
-        assert documentos.clave_de("/app/epanet/calibrados/cerete/c.inp") == "calibrados/cerete/c.inp"
-        assert documentos.clave_de("obj:modelos/abc.inp") == "modelos/abc.inp"
-        assert documentos.clave_de("/otra/parte/x.pdf") is None
+        assert documents.key_for(str(tmp_path / "aud" / "firmados" / "x.pdf")) == "auditoria/firmados/x.pdf"
+        assert documents.key_for("/app/reportes/r.pdf") == "reportes/r.pdf"
+        assert documents.key_for("/app/epanet/calibrados/cerete/c.inp") == "calibrados/cerete/c.inp"
+        assert documents.key_for("obj:modelos/abc.inp") == "modelos/abc.inp"
+        assert documents.key_for("/otra/parte/x.pdf") is None
 
 
 @pytest.fixture
@@ -267,50 +267,48 @@ class TestMigracionDeDatos:
         (vol["AUDIT_DIR"] / ".oculto").mkdir()
         (vol["AUDIT_DIR"] / ".oculto" / "x").write_bytes(b"no")
         sha_firmado = _sha(firmado.read_bytes())
-        monkeypatch.setattr(
-            migracion_almacen, "claves_firmadas", lambda _c: {"auditoria/firmados/dictamen_1_firmado.pdf"}
-        )
+        monkeypatch.setattr(storage_migration, "signed_keys", lambda _c: {"auditoria/firmados/dictamen_1_firmado.pdf"})
 
-        r = migracion_almacen.migrar(engine)
+        r = storage_migration.migrate(engine)
 
         assert instalacion_f27["codigo"] in r["modelos_adoptados"]
         with SessionLocal() as s:
-            v = ModelStore(s).activo(instalacion_f27["codigo"])
-            assert v is not None and v.origen == "migracion" and v.padre_id is None
-            assert v.numero == 1  # los .inp actuales pasan a versión 1
+            v = ModelStore(s).active_version(instalacion_f27["codigo"])
+            assert v is not None and v.source == "migracion" and v.parent_id is None
+            assert v.number == 1  # los .inp actuales pasan a versión 1
             assert v.sha256 == _sha(instalacion_f27["modelo"])  # mismo hash que el archivo
         # La ruta anterior (la que guarda la fila firmada) se sigue leyendo y verificando
-        assert documentos.sha256(str(firmado)) == sha_firmado
-        assert documentos.es_inmutable(str(firmado))
-        assert not documentos.es_inmutable(str(reporte))
-        assert documentos.leer(str(reporte)) == b"%PDF-1.7 reporte"
-        assert not almacen().existe("auditoria/.oculto/x")
+        assert documents.sha256(str(firmado)) == sha_firmado
+        assert documents.is_immutable(str(firmado))
+        assert not documents.is_immutable(str(reporte))
+        assert documents.read(str(reporte)) == b"%PDF-1.7 reporte"
+        assert not storage().exists("auditoria/.oculto/x")
         # Los archivos del volumen no se tocan
         assert (vol["INP_DIR"] / instalacion_f27["codigo"] / "red_activa.inp").read_bytes() == instalacion_f27["modelo"]
 
         # Idempotente: una segunda pasada no adopta ni sube nada; F27b: sin cambios en los
         # volúmenes ni siquiera los vuelve a leer (marca con la huella del listado)
-        r2 = migracion_almacen.migrar(engine)
+        r2 = storage_migration.migrate(engine)
         assert r2["modelos_adoptados"] == []
         assert "omitido" in r2["archivos"]
         # Un archivo nuevo cambia la huella: se vuelve a recorrer y solo se sube ese
         (vol["REPORTES_DIR"] / "reporte_cerete_2.pdf").write_bytes(b"%PDF-1.7 otro")
-        r3 = migracion_almacen.migrar(engine)
+        r3 = storage_migration.migrate(engine)
         assert r3["archivos"]["subidos"] == 1 and r3["archivos"]["conflictos"] == 0
-        assert documentos.leer(str(vol["REPORTES_DIR"] / "reporte_cerete_2.pdf")) == b"%PDF-1.7 otro"
-        assert "omitido" in migracion_almacen.migrar(engine)["archivos"]
+        assert documents.read(str(vol["REPORTES_DIR"] / "reporte_cerete_2.pdf")) == b"%PDF-1.7 otro"
+        assert "omitido" in storage_migration.migrate(engine)["archivos"]
         # Sin la marca (almacén vaciado o restaurado sin ella) o forzado, vuelve a correr
         monkeypatch.setenv("INIT_FORZAR_MIGRACION", "1")
-        r4 = migracion_almacen.migrar(engine)
+        r4 = storage_migration.migrate(engine)
         assert r4["archivos"]["subidos"] == 0 and r4["archivos"]["ya_estaban"] >= 3
         monkeypatch.delenv("INIT_FORZAR_MIGRACION")
-        almacen().borrar(migracion_almacen.CLAVE_MARCA)
-        assert "subidos" in migracion_almacen.migrar(engine)["archivos"]
+        storage().delete(storage_migration.MARKER_KEY)
+        assert "subidos" in storage_migration.migrate(engine)["archivos"]
 
     def test_instalacion_nueva_sin_volumenes(self, tmp_path, monkeypatch, almacen_aislado):
         for var in ("AUDIT_DIR", "REPORTES_DIR", "INP_BACKUP_DIR"):
             monkeypatch.setenv(var, str(tmp_path / "vacio" / var))
-        r = migracion_almacen.migrar(engine)
+        r = storage_migration.migrate(engine)
         assert r["archivos"]["conflictos"] == 0
 
 
@@ -394,14 +392,14 @@ class TestRevision0012:
         monkeypatch.setenv("INP_DIR", str(modelos))
         for var in ("AUDIT_DIR", "REPORTES_DIR", "INP_BACKUP_DIR"):
             monkeypatch.setenv(var, str(tmp_path / "vacio" / var))
-        r = migracion_almacen.migrar(eng)
+        r = storage_migration.migrate(eng)
         assert sorted(r["modelos_adoptados"]) == ["f11_con_cal", "f11_sin_cal"]
         with eng.connect() as conn:
-            con = ModelStore(conn).activo("f11_con_cal")
-            sin = ModelStore(conn).activo("f11_sin_cal")
+            con = ModelStore(conn).active_version("f11_con_cal")
+            sin = ModelStore(conn).active_version("f11_sin_cal")
             assert con is not None and sin is not None
-            assert con.sha256 == sha_cal and con.origen == "calibracion" and con.calibracion_id == 7001
-            assert sin.origen == "migracion" and sin.calibracion_id is None
+            assert con.sha256 == sha_cal and con.source == "calibracion" and con.calibration_id == 7001
+            assert sin.source == "migracion" and sin.calibration_id is None
             assert (
                 conn.execute(
                     text("SELECT model_version_id AS modelo_version_id FROM calibrations WHERE id = 7001")
@@ -412,7 +410,7 @@ class TestRevision0012:
                 conn.execute(text("SELECT model_version_id AS modelo_version_id FROM field_measurements")).scalar()
                 == con.id
             )
-        assert migracion_almacen.migrar(eng)["modelos_adoptados"] == []
+        assert storage_migration.migrate(eng)["modelos_adoptados"] == []
         eng.dispose()
 
 
@@ -420,7 +418,7 @@ class TestConfianzaPorVersion:
     """N2 y N3 solo cuentan para la versión activa: reemplazar el modelo los invalida."""
 
     def test_reemplazo_invalida_n2_y_n3(self, almacen_aislado, db):
-        from api.services.confianza import recalcular_niveles
+        from api.services.confidence import recompute_levels
 
         mid = db.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": RED}).scalar()
         nodo = (
@@ -428,7 +426,7 @@ class TestConfianzaPorVersion:
             .scalars()
             .all()
         )
-        activo = ModelStore(db).activo(RED)
+        activo = ModelStore(db).active_version(RED)
         assert activo is not None and len(nodo) == 2
         cal = db.execute(
             text("""
@@ -451,7 +449,7 @@ class TestConfianzaPorVersion:
         ).scalar()
         db.commit()
         try:
-            recalcular_niveles(db, mid)
+            recompute_levels(db, mid)
             niveles = dict(
                 db.execute(
                     text(
@@ -471,9 +469,9 @@ class TestConfianzaPorVersion:
                 == activo.id
             )
             # Se reemplaza el modelo: la calibración y la medición eran de otra versión
-            ModelStore(db).promover(RED, _variante(ModelStore(db).leer(activo.sha256), "conf"), origen="reemplazo")
+            ModelStore(db).promote(RED, _variante(ModelStore(db).read(activo.sha256), "conf"), source="reemplazo")
             db.commit()
-            recalcular_niveles(db, mid)
+            recompute_levels(db, mid)
             niveles = dict(
                 db.execute(
                     text(

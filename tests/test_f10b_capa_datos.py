@@ -214,7 +214,7 @@ def red_temporal(db):
 
 class TestSimulador:
     def test_guardar_resultados_copia_y_actualiza_en_conflicto(self, db, red_temporal):
-        from epanet.simulator import create_simulation_record, guardar_resultados
+        from epanet.simulator import create_simulation_record, save_results
 
         ts = datetime(2020, 1, 1, tzinfo=UTC)
         sid1 = create_simulation_record(db, red_temporal, ts, 2, "x.inp", 2)
@@ -228,11 +228,11 @@ class TestSimulador:
             )
             for h in range(2)
         ]
-        assert guardar_resultados(db, red_temporal, sid1, horas) == 4
+        assert save_results(db, red_temporal, sid1, horas) == 4
         # La misma ventana otra vez: la simulación más reciente prevalece
         sid2 = create_simulation_record(db, red_temporal, ts, 2, "x.inp", 2)
         horas[0][1][0]["presion"] = 99.5
-        assert guardar_resultados(db, red_temporal, sid2, horas) == 4
+        assert save_results(db, red_temporal, sid2, horas) == 4
         filas = db.execute(
             text(
                 "SELECT node_id AS nodo_id, timestamp, simulation_id AS simulacion_id, pressure AS presion, demand AS demanda FROM simulation_results "
@@ -247,12 +247,12 @@ class TestSimulador:
 
     def test_simulacion_con_sesion_no_confirma(self):
         """Con `db`, simulate_red escribe en la transacción de quien llama."""
-        from epanet.simulator import simulate_red
+        from epanet.simulator import simulate_network
 
         with SessionLocal() as db:
             antes = db.execute(text("SELECT COUNT(*) FROM simulations")).scalar()
             # Ventana completa: otra prueba pudo simular ya esta hora (F8 solo escribe horas nuevas)
-            r = simulate_red("san_carlos", db=db, incremental=False)
+            r = simulate_network("san_carlos", db=db, incremental=False)
             assert r["registros"] > 0
             assert db.execute(text("SELECT COUNT(*) FROM simulations")).scalar() == antes + 1
             db.rollback()
@@ -260,9 +260,9 @@ class TestSimulador:
             assert db.execute(text("SELECT COUNT(*) FROM simulations")).scalar() == antes
 
     def test_simulacion_sin_sesion_confirma_registro_y_resultados(self):
-        from epanet.simulator import simulate_red
+        from epanet.simulator import simulate_network
 
-        r = simulate_red("san_carlos", incremental=False)
+        r = simulate_network("san_carlos", incremental=False)
         with SessionLocal() as db:
             n = db.execute(
                 text("SELECT COUNT(*) FROM simulation_results WHERE simulation_id = :s"), {"s": r["simulacion_id"]}
@@ -277,24 +277,24 @@ class TestImportador:
     def test_lectura_separada_de_la_base(self):
         import wntr
 
-        from epanet.importer import get_default_inp_path, leer_modelo
+        from epanet.importer import get_default_inp_path, read_model
 
         ruta = get_default_inp_path("cerete")
-        modelo = leer_modelo(ruta)
+        modelo = read_model(ruta)
         wn = wntr.network.WaterNetworkModel(str(ruta))
         assert modelo.srid == 4326
-        assert len(modelo.nodos) == wn.num_nodes
-        assert len(modelo.enlaces) == wn.num_links
-        assert modelo.omitidos == {"nodos": 0, "enlaces": 0, "patrones": 0}
-        tubo = next(e for e in modelo.enlaces if e.tipo == "pipe")
-        assert tubo.diametro_mm == pytest.approx(wn.get_link(tubo.id).diameter * 1000)
+        assert len(modelo.nodes) == wn.num_nodes
+        assert len(modelo.links) == wn.num_links
+        assert modelo.skipped == {"nodos": 0, "enlaces": 0, "patrones": 0}
+        tubo = next(e for e in modelo.links if e.kind == "pipe")
+        assert tubo.diameter_mm == pytest.approx(wn.get_link(tubo.id).diameter * 1000)
 
     def test_persistir_modelo_igual_a_la_red_importada(self, db, red_temporal):
         """La red importada en la base (init) y la persistida ahora tienen los mismos datos."""
-        from epanet.importer import get_default_inp_path, leer_modelo, persistir_modelo
+        from epanet.importer import get_default_inp_path, persist_model, read_model
 
         cerete = db.execute(text("SELECT id FROM networks WHERE code = 'cerete'")).scalar_one()
-        conteo = persistir_modelo(db, red_temporal, leer_modelo(get_default_inp_path("cerete")), recreate=True)
+        conteo = persist_model(db, red_temporal, read_model(get_default_inp_path("cerete")), recreate=True)
         assert conteo["nodos"] > 0 and conteo["tuberias"] > 0
 
         def nodos(m):
@@ -329,21 +329,23 @@ class TestImportador:
         assert set(patrones(red_temporal)) <= set(patrones(cerete)) and patrones(red_temporal)
 
     def test_reimportar_es_idempotente(self, db, red_temporal):
-        from epanet.importer import get_default_inp_path, leer_modelo, persistir_modelo
+        from epanet.importer import get_default_inp_path, persist_model, read_model
 
-        modelo = leer_modelo(get_default_inp_path("cerete"))
-        persistir_modelo(db, red_temporal, modelo, recreate=True)
-        persistir_modelo(db, red_temporal, modelo)
+        modelo = read_model(get_default_inp_path("cerete"))
+        persist_model(db, red_temporal, modelo, recreate=True)
+        persist_model(db, red_temporal, modelo)
         n = db.execute(text("SELECT COUNT(*) FROM nodes WHERE network_id = :m"), {"m": red_temporal}).scalar()
-        assert n == len(modelo.nodos)
+        assert n == len(modelo.nodes)
 
     def test_srid_preparado_para_f25(self, db, red_temporal):
         """F25 solo informará el SRID: la persistencia ya reproyecta a 4326."""
-        from epanet.importer import ModeloRed, NodoModelo, persistir_modelo
+        from epanet.importer import ModelNode, NetworkModel, persist_model
 
         # Punto en MAGNA-SIRGAS / Colombia Bogotá (EPSG:3116) cerca de Cereté
-        modelo = ModeloRed(nodos=[NodoModelo("P1", "junction", 0.0, 0.0, None, 1.0, 811_000.0, 1_474_000.0)], srid=3116)
-        persistir_modelo(db, red_temporal, modelo)
+        modelo = NetworkModel(
+            nodes=[ModelNode("P1", "junction", 0.0, 0.0, None, 1.0, 811_000.0, 1_474_000.0)], srid=3116
+        )
+        persist_model(db, red_temporal, modelo)
         lon, lat = db.execute(
             text("SELECT ST_X(geom), ST_Y(geom) FROM nodes WHERE network_id = :m AND id = 'P1'"),
             {"m": red_temporal},
@@ -351,23 +353,23 @@ class TestImportador:
         assert -77 < lon < -74 and 7 < lat < 10
 
     def test_importar_con_sesion_no_confirma(self):
-        from epanet.importer import get_default_inp_path, importar
+        from epanet.importer import get_default_inp_path, import_network
 
         with SessionLocal() as db:
             mid = db.execute(
                 text("INSERT INTO networks (code, name, is_active) VALUES ('f10b_imp', 'F10b', FALSE) RETURNING id")
             ).scalar_one()
-            r = importar(str(get_default_inp_path("cerete")), "f10b_imp", db=db)
+            r = import_network(str(get_default_inp_path("cerete")), "f10b_imp", db=db)
             assert r["red_id"] == mid and r["nodos"] > 0
             db.rollback()
         with SessionLocal() as db:
             assert db.execute(text("SELECT 1 FROM networks WHERE code = 'f10b_imp'")).first() is None
 
     def test_red_inexistente(self):
-        from epanet.importer import get_default_inp_path, importar
+        from epanet.importer import get_default_inp_path, import_network
 
         with pytest.raises(ValueError, match="no encontrado"):
-            importar(str(get_default_inp_path("cerete")), "no_existe_f10b")
+            import_network(str(get_default_inp_path("cerete")), "no_existe_f10b")
 
 
 # ── 6. /auth/refresh inválido borra las cookies ─────────────────────────────

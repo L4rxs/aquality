@@ -1,27 +1,27 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Planes de visita de campo preparados desde la oficina (F12).
+Field visit plans prepared from the office (F12).
 
-No hay app offline (PLAN_MAESTRO §1.2): la oficina elige qué medir y dónde, la
-cuadrilla ejecuta y la lectura se registra en /campo contra el plan.
+There is no offline app (PLAN_MAESTRO §1.2): the office chooses what to measure and where, the
+crew does it and the reading is recorded in /campo against the plan.
 
-- Sugerencias con su porqué, todas de evidencia guardada en la base:
-    * confianza N0/N1 y ancho de la banda Monte Carlo (node_confidence);
-    * hallazgos de auditoría sobre usuarios de la red existente (empalmes de
-      ampliaciones con target en la red);
-    * alertas agrupadas vigentes (F5) y sus peores nodos;
-    * nodos afectados en análisis de cierre recientes (F4).
-  El ingeniero quita y agrega puntos a mano.
-- Presión esperada: simulación del modelo activo a la hora prevista de la
-  visita (hora del patrón), con banda p05–p95 Monte Carlo a esa misma hora
-  (tarea simular_plan_visita). Si no existe, "Sin simulación para esa hora":
-  nunca se estima ni se toma otra hora.
-- Enlace de solo lectura: token aleatorio (256 bits) limitado a un plan, con
-  vencimiento y revocable. Solo se guarda su SHA-256; viaja en el fragmento
-  de la URL. Todo uso y rechazo queda en access_logs.
-- Cierre: lo cubierto, lo pendiente y el cambio de confianza resultante.
+- Suggestions with their reason, all from evidence stored in the database:
+    * N0/N1 confidence and width of the Monte Carlo band (node_confidence);
+    * audit findings on users of the existing network (connections of extensions whose target
+      is the network);
+    * current grouped alerts (F5) and their worst nodes;
+    * nodes affected in recent shutdown analyses (F4).
+  The engineer removes and adds points by hand.
+- Expected pressure: simulation of the active model at the planned time of the visit (hour of
+  the pattern), with a Monte Carlo p05–p95 band at that same hour (task simulate_visit_plan).
+  If there is none, "Sin simulación para esa hora": it is never estimated nor taken from
+  another hour.
+- Read-only link: random token (256 bits) limited to one plan, with an expiry date and
+  revocable. Only its SHA-256 is stored; it travels in the URL's fragment. Every use and
+  rejection goes to access_logs.
+- Closing: what was covered, what is pending and the resulting change in confidence.
 
-SQLAlchemy Core síncrono con text() y parámetros en diccionario.
+Synchronous SQLAlchemy Core with text() and dictionary parameters.
 """
 
 from __future__ import annotations
@@ -44,34 +44,34 @@ from sqlalchemy.orm import Session
 from api.core.column_lists import columns
 from api.core.errors import DomainError
 
-ZONA = ZoneInfo("America/Bogota")
-SUGERENCIAS_POR_DEFECTO = 15
-MAX_PUNTOS = 60
-VENTANA_CIERRES_DIAS = 30
-# F27b: sugerencias a menos de esta distancia son el mismo punto de medición en campo
-# (se superponían en el mapa); se agrupan en la de más evidencia.
-RADIO_AGRUPACION_M = 15.0
-ENLACE_DIAS_POR_DEFECTO = int(os.getenv("VISITA_ENLACE_DIAS", "7"))
-ENLACE_DIAS_MAX = 90
-INSTRUMENTO_POR_DEFECTO = "Manómetro"
-SIN_SIMULACION = "Sin simulación para esa hora"
-AFECTADOS_CIERRE = {
+TZ = ZoneInfo("America/Bogota")
+DEFAULT_SUGGESTIONS = 15
+MAX_POINTS = 60
+SHUTDOWN_WINDOW_DAYS = 30
+# F27b: suggestions within this distance are the same measurement point in the field (they overlapped on the map); they
+# are grouped into the one with the most evidence.
+GROUPING_RADIUS_M = 15.0
+LINK_DEFAULT_DAYS = int(os.getenv("VISITA_ENLACE_DIAS", "7"))
+LINK_MAX_DAYS = 90
+DEFAULT_INSTRUMENT = "Manómetro"
+NO_SIMULATION = "Sin simulación para esa hora"
+SHUTDOWN_AFFECTED = {
     "sin_servicio": "sin servicio",
     "bajo_minimo": "queda bajo la presión mínima",
     "empeora_bajo_minimo": "ya bajo la mínima y empeora",
 }
-NIVEL_TXT = {0: "N0 · topología", 1: "N1 · simulado", 2: "N2 · calibrado", 3: "N3 · validado en campo"}
+LEVEL_TEXT = {0: "N0 · topología", 1: "N1 · simulado", 2: "N2 · calibrado", 3: "N3 · validado en campo"}
 
 
 class PlanError(DomainError):
-    """Regla de un plan de visita incumplida (422 por defecto); la API la responde en RFC 9457."""
+    """Broken rule of a visit plan (422 by default); the API answers it in RFC 9457."""
 
-    def __init__(self, mensaje: str, http_status: int = 422):
-        super().__init__(http_status, mensaje)
+    def __init__(self, message: str, http_status: int = 422):
+        super().__init__(http_status, message)
         self.http_status = http_status
 
 
-def _mca(v: float | None, d: int = 1) -> str:
+def _mwc(v: float | None, d: int = 1) -> str:
     if v is None:
         return "Sin datos"
     return f"{float(v):,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".") + " mca"
@@ -81,38 +81,38 @@ def _f(v) -> float | None:
     return round(float(v), 4) if v is not None else None
 
 
-def hora_local(fecha: datetime) -> int:
-    if fecha.tzinfo is None:
+def local_hour(date: datetime) -> int:
+    if date.tzinfo is None:
         raise PlanError("fecha_visita debe incluir zona horaria")
-    return fecha.astimezone(ZONA).hour
+    return date.astimezone(TZ).hour
 
 
-def url_publica_base() -> str:
-    """Origen público del frontend (en producción, el mismo dominio de Caddy)."""
+def public_base_url() -> str:
+    """Public origin of the frontend (in production, Caddy's own domain)."""
     base = os.getenv("PUBLIC_URL") or os.getenv("PUBLIC_API_URL") or "http://localhost:3000"
     return base.rstrip("/")
 
 
-def url_enlace(token: str) -> str:
-    # El token va en el fragmento: el navegador no lo envía al servidor y no
-    # queda en logs de Caddy ni de la API.
-    return f"{url_publica_base()}/visita#t={token}"
+def link_url(token: str) -> str:
+    # The token goes in the fragment: the browser does not send it to the server and it does not end up in the logs of
+    # Caddy or the API.
+    return f"{public_base_url()}/visita#t={token}"
 
 
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-# ─────────────────────────────── Red y nodos ────────────────────────────────
+# ─────────────────────────────── Network and nodes ──────────────────────────
 
 
-def red(db: Session, red_id: int) -> dict:
+def network(db: Session, network_id: int) -> dict:
     r = (
         db.execute(
             text(
                 "SELECT id, code AS codigo, name AS nombre, population AS poblacion, is_demo AS es_demostracion FROM networks WHERE id = :r"
             ),
-            {"r": red_id},
+            {"r": network_id},
         )
         .mappings()
         .first()
@@ -122,7 +122,7 @@ def red(db: Session, red_id: int) -> dict:
     return dict(r)
 
 
-def _nodos_validos(db: Session, red_id: int, ids: list[str]) -> dict[str, dict]:
+def _valid_nodes(db: Session, network_id: int, ids: list[str]) -> dict[str, dict]:
     if not ids:
         return {}
     rows = db.execute(
@@ -132,7 +132,7 @@ def _nodos_validos(db: Session, red_id: int, ids: list[str]) -> dict[str, dict]:
           LEFT JOIN node_confidence c ON c.network_id = n.network_id AND c.node_id = n.id
          WHERE n.network_id = :r AND n.is_active AND n.id = ANY(:ids)
     """),
-        {"r": red_id, "ids": list(ids)},
+        {"r": network_id, "ids": list(ids)},
     ).mappings()
     return {x["id"]: dict(x) for x in rows}
 
@@ -140,7 +140,7 @@ def _nodos_validos(db: Session, red_id: int, ids: list[str]) -> dict[str, dict]:
 # ─────────────────────────────── Sugerencias ────────────────────────────────
 
 
-def _motivos_confianza(db: Session, red_id: int, cand: dict[str, dict]) -> None:
+def _confidence_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> None:
     rows = (
         db.execute(
             text("""
@@ -150,56 +150,56 @@ def _motivos_confianza(db: Session, red_id: int, cand: dict[str, dict]) -> None:
           JOIN nodes n ON n.network_id = c.network_id AND n.id = c.node_id
          WHERE c.network_id = :r AND n.is_active AND n.type = 'junction'
     """),
-            {"r": red_id},
+            {"r": network_id},
         )
         .mappings()
         .all()
     )
-    con_banda = sorted(
+    with_band = sorted(
         [x for x in rows if x["presion_min_estimada"] is not None and x["presion_max_estimada"] is not None],
         key=lambda x: float(x["presion_max_estimada"]) - float(x["presion_min_estimada"]),
         reverse=True,
     )
-    max_ancho = (
-        float(con_banda[0]["presion_max_estimada"]) - float(con_banda[0]["presion_min_estimada"]) if con_banda else 0.0
+    max_width = (
+        float(with_band[0]["presion_max_estimada"]) - float(with_band[0]["presion_min_estimada"]) if with_band else 0.0
     )
-    puesto = {x["nodo_id"]: i + 1 for i, x in enumerate(con_banda)}
+    position_name = {x["nodo_id"]: i + 1 for i, x in enumerate(with_band)}
     for x in rows:
-        nivel = int(x["nivel"])
-        if nivel > 1:
+        level = int(x["nivel"])
+        if level > 1:
             continue
         c = cand.setdefault(x["nodo_id"], {"motivos": [], "puntaje": 0.0})
-        c["puntaje"] += 3.0 if nivel == 0 else 2.0
-        if x["nodo_id"] in puesto:
-            ancho = float(x["presion_max_estimada"]) - float(x["presion_min_estimada"])
-            c["puntaje"] += 3.0 * (ancho / max_ancho if max_ancho > 0 else 0.0)
-            hora = f" a las {int(x['hora_referencia']):02d}:00" if x["hora_referencia"] is not None else ""
+        c["puntaje"] += 3.0 if level == 0 else 2.0
+        if x["nodo_id"] in position_name:
+            width = float(x["presion_max_estimada"]) - float(x["presion_min_estimada"])
+            c["puntaje"] += 3.0 * (width / max_width if max_width > 0 else 0.0)
+            hour = f" a las {int(x['hora_referencia']):02d}:00" if x["hora_referencia"] is not None else ""
             c["motivos"].append(
                 {
                     "tipo": "confianza",
                     "texto": (
-                        f"{NIVEL_TXT[nivel]} y banda Monte Carlo de {_mca(ancho)} "
-                        f"(p05 {_mca(x['presion_min_estimada'])} – p95 {_mca(x['presion_max_estimada'])}{hora}); "
-                        f"puesto {puesto[x['nodo_id']]} de {len(con_banda)} por ancho de banda en la red."
+                        f"{LEVEL_TEXT[level]} y banda Monte Carlo de {_mwc(width)} "
+                        f"(p05 {_mwc(x['presion_min_estimada'])} – p95 {_mwc(x['presion_max_estimada'])}{hour}); "
+                        f"puesto {position_name[x['nodo_id']]} de {len(with_band)} por ancho de banda en la red."
                     ),
-                    "nivel": nivel,
-                    "ancho_banda_mca": round(ancho, 3),
+                    "nivel": level,
+                    "ancho_banda_mca": round(width, 3),
                 }
             )
         else:
             c["motivos"].append(
                 {
                     "tipo": "confianza",
-                    "texto": f"{NIVEL_TXT[nivel]}: nunca se ha medido; sin banda Monte Carlo calculada.",
-                    "nivel": nivel,
+                    "texto": f"{LEVEL_TEXT[level]}: nunca se ha medido; sin banda Monte Carlo calculada.",
+                    "nivel": level,
                     "ancho_banda_mca": None,
                 }
             )
 
 
-def _motivos_auditoria(db: Session, red_id: int, cand: dict[str, dict]) -> None:
-    # Hallazgos sobre usuarios EXISTENTES de la red (empalme de una ampliación):
-    # solo el último run completado de cada proyecto con target en esta red.
+def _audit_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> None:
+    # Findings on EXISTING users of the network (connection of an extension): only the latest completed run of each
+    # project whose target is this network.
     rows = (
         db.execute(
             text("""
@@ -227,7 +227,7 @@ def _motivos_auditoria(db: Session, red_id: int, cand: dict[str, dict]) -> None:
            AND (u.model_version_id IS NULL OR m.model_version_id IS NULL
                 OR u.model_version_id = m.model_version_id)
     """),
-            {"r": red_id},
+            {"r": network_id},
         )
         .mappings()
         .all()
@@ -235,17 +235,17 @@ def _motivos_auditoria(db: Session, red_id: int, cand: dict[str, dict]) -> None:
     for x in rows:
         c = cand.setdefault(x["elemento_id"], {"motivos": [], "puntaje": 0.0})
         c["puntaje"] += 4.0 if x["severidad"] == "incumple" else 2.0
-        marca = "■ Incumple" if x["severidad"] == "incumple" else "▲ Advertencia"
+        mark = "■ Incumple" if x["severidad"] == "incumple" else "▲ Advertencia"
         c["motivos"].append(
             {
                 "tipo": "auditoria",
                 "severidad": x["severidad"],
-                "texto": f"Auditoría «{x['nombre']}» ({x['id_visible'] or x['run_id']}): {marca}. {x['mensaje']}",
+                "texto": f"Auditoría «{x['nombre']}» ({x['id_visible'] or x['run_id']}): {mark}. {x['mensaje']}",
             }
         )
 
 
-def _motivos_alertas(db: Session, red_id: int, cand: dict[str, dict]) -> None:
+def _alert_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> None:
     rows = (
         db.execute(
             text("""
@@ -255,43 +255,43 @@ def _motivos_alertas(db: Session, red_id: int, cand: dict[str, dict]) -> None:
          WHERE network_id = :r AND is_active = TRUE
            AND COALESCE(origin, 'simulacion') IN ('simulacion', 'telemetria', 'ia_telemetria')
     """),
-            {"r": red_id},
+            {"r": network_id},
         )
         .mappings()
         .all()
     )
-    validos = {
-        r[0] for r in db.execute(text("SELECT id FROM nodes WHERE network_id = :r AND is_active"), {"r": red_id})
+    valid = {
+        r[0] for r in db.execute(text("SELECT id FROM nodes WHERE network_id = :r AND is_active"), {"r": network_id})
     }
     for a in rows:
         det = a["detalle"] if isinstance(a["detalle"], dict) else (json.loads(a["detalle"]) if a["detalle"] else {})
-        nodos = []
+        nodes = []
         if a["nodo_id"]:
-            nodos.append((a["nodo_id"], None))
+            nodes.append((a["nodo_id"], None))
         for p in det.get("peores") or []:
-            nodos.append((p.get("nodo_id"), p.get("presion_mca")))
-        origen = "telemetría" if (a["origen"] or "").find("telemetria") >= 0 else "simulación"
-        # F24d (D-M2b-2): nombre para personas, nunca el código interno
-        nombre = nombre_tipo_alerta(a["tipo"])
-        tipo = nombre[:1].lower() + nombre[1:]
-        for nid, p in nodos:
-            if nid not in validos:
+            nodes.append((p.get("nodo_id"), p.get("presion_mca")))
+        source = "telemetría" if (a["origen"] or "").find("telemetria") >= 0 else "simulación"
+        # F24d (D-M2b-2): name for people, never the internal code
+        name = alert_type_name(a["tipo"])
+        kind = name[:1].lower() + name[1:]
+        for nid, p in nodes:
+            if nid not in valid:
                 continue
             c = cand.setdefault(nid, {"motivos": [], "puntaje": 0.0})
             c["puntaje"] += 3.0
-            valor = f" ({_mca(p)})" if p is not None else ""
+            value = f" ({_mwc(p)})" if p is not None else ""
             c["motivos"].append(
                 {
                     "tipo": "alerta",
                     "alerta_id": a["id"],
                     "tipo_alerta": a["tipo"],
-                    "origen_alerta": origen,
-                    "texto": f"Alerta vigente de {tipo} por {origen} #{a['id']}: entre los peores nodos{valor}.",
+                    "origen_alerta": source,
+                    "texto": f"Alerta vigente de {kind} por {source} #{a['id']}: entre los peores nodos{value}.",
                 }
             )
 
 
-def _motivos_cierres(db: Session, red_id: int, cand: dict[str, dict]) -> None:
+def _shutdown_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> None:
     rows = (
         db.execute(
             text("""
@@ -301,29 +301,29 @@ def _motivos_cierres(db: Session, red_id: int, cand: dict[str, dict]) -> None:
            AND created_at > NOW() - make_interval(days => :d) AND result IS NOT NULL
          ORDER BY created_at DESC LIMIT 10
     """),
-            {"r": red_id, "d": VENTANA_CIERRES_DIAS},
+            {"r": network_id, "d": SHUTDOWN_WINDOW_DAYS},
         )
         .mappings()
         .all()
     )
-    validos = {
+    valid = {
         r[0]
         for r in db.execute(
-            text("SELECT id FROM nodes WHERE network_id = :r AND is_active AND type = 'junction'"), {"r": red_id}
+            text("SELECT id FROM nodes WHERE network_id = :r AND is_active AND type = 'junction'"), {"r": network_id}
         )
     }
-    vistos = set()  # el mismo tramo analizado varias veces cuenta una vez (el más reciente)
+    seen = set()  # the same stretch analysed several times counts once (the most recent)
     for t in rows:
         res = t["resultado"] if isinstance(t["resultado"], dict) else json.loads(t["resultado"])
         if res.get("estado") != "completado":
             continue
-        fecha = t["creado_en"].astimezone(ZONA).strftime("%d-%m-%Y")
-        tramo = res.get("tuberia_id")
-        if tramo in vistos:
+        date = t["creado_en"].astimezone(TZ).strftime("%d-%m-%Y")
+        stretch = res.get("tuberia_id")
+        if stretch in seen:
             continue
-        vistos.add(tramo)
+        seen.add(stretch)
         for n in res.get("nodos") or []:
-            if n.get("estado") not in AFECTADOS_CIERRE or n.get("id") not in validos:
+            if n.get("estado") not in SHUTDOWN_AFFECTED or n.get("id") not in valid:
                 continue
             c = cand.setdefault(n["id"], {"motivos": [], "puntaje": 0.0})
             c["puntaje"] += 2.0
@@ -331,15 +331,15 @@ def _motivos_cierres(db: Session, red_id: int, cand: dict[str, dict]) -> None:
                 {
                     "tipo": "cierre",
                     "texto": (
-                        f"Análisis de cierre de la tubería {res.get('tuberia_id')} ({fecha}): "
-                        f"{AFECTADOS_CIERRE[n['estado']]} en la simulación."
+                        f"Análisis de cierre de la tubería {res.get('tuberia_id')} ({date}): "
+                        f"{SHUTDOWN_AFFECTED[n['estado']]} en la simulación."
                     ),
                 }
             )
 
 
-def distancia_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Distancia sobre la esfera (haversine), en metros."""
+def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Distance on the sphere (haversine), in metres."""
     r = 6_371_000.0
     f1, f2 = math.radians(lat1), math.radians(lat2)
     df, dl = f2 - f1, math.radians(lon2 - lon1)
@@ -347,81 +347,82 @@ def distancia_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * r * math.asin(math.sqrt(a))
 
 
-def agrupar_cercanos(lista: list[dict], radio_m: float = RADIO_AGRUPACION_M) -> tuple[list[dict], int]:
-    """F27b: cada sugerencia (ya ordenada por evidencia) absorbe las que están a menos de ``radio_m``.
+def group_nearby(items: list[dict], radius_m: float = GROUPING_RADIUS_M) -> tuple[list[dict], int]:
+    """F27b: each suggestion (already ordered by evidence) absorbs those within ``radius_m``.
 
-    La que queda conserva su puntaje y lista en ``cercanos`` los nodos agrupados con su distancia,
-    para que la cuadrilla sepa que esa medición también los cubre. Sin coordenadas no se agrupa.
+    The one that stays keeps its score and lists in ``cercanos`` the grouped nodes with their
+    distance, so the crew knows that measurement also covers them. Without coordinates nothing is
+    grouped.
     """
-    elegidas: list[dict] = []
-    agrupados = 0
-    for s in lista:
+    chosen_items: list[dict] = []
+    grouped_items = 0
+    for s in items:
         s.setdefault("cercanos", [])
         if s.get("lat") is not None and s.get("lon") is not None:
-            cerca = next(
+            nearby = next(
                 (
                     (e, d)
-                    for e in elegidas
+                    for e in chosen_items
                     if e.get("lat") is not None
                     and e.get("lon") is not None
-                    and (d := distancia_m(s["lat"], s["lon"], e["lat"], e["lon"])) < radio_m
+                    and (d := distance_m(s["lat"], s["lon"], e["lat"], e["lon"])) < radius_m
                 ),
                 None,
             )
-            if cerca:
-                e, d = cerca
+            if nearby:
+                e, d = nearby
                 e["cercanos"].append({"nodo_id": s["nodo_id"], "distancia_m": round(d, 1)})
-                agrupados += 1
+                grouped_items += 1
                 continue
-        elegidas.append(s)
-    return elegidas, agrupados
+        chosen_items.append(s)
+    return chosen_items, grouped_items
 
 
-def sugerir(db: Session, red_id: int, limite: int = SUGERENCIAS_POR_DEFECTO) -> dict:
-    red(db, red_id)
+def suggest(db: Session, network_id: int, limit: int = DEFAULT_SUGGESTIONS) -> dict:
+    network(db, network_id)
     cand: dict[str, dict] = {}
-    _motivos_confianza(db, red_id, cand)
-    _motivos_auditoria(db, red_id, cand)
-    _motivos_alertas(db, red_id, cand)
-    _motivos_cierres(db, red_id, cand)
-    info = _nodos_validos(db, red_id, list(cand))
-    lista = []
+    _confidence_reasons(db, network_id, cand)
+    _audit_reasons(db, network_id, cand)
+    _alert_reasons(db, network_id, cand)
+    _shutdown_reasons(db, network_id, cand)
+    info = _valid_nodes(db, network_id, list(cand))
+    items = []
     for nid, c in cand.items():
         if nid not in info:
             continue
-        lista.append(
+        items.append(
             {
                 "nodo_id": nid,
                 "puntaje": round(c["puntaje"], 3),
-                "motivos": agrupar_motivos(c["motivos"]),
+                "motivos": group_reasons(c["motivos"]),
                 "nivel": info[nid]["nivel"],
                 "lat": _f(info[nid]["lat"]),
                 "lon": _f(info[nid]["lon"]),
             }
         )
-    lista.sort(key=lambda x: (-x["puntaje"], x["nodo_id"]))
-    lista, agrupados = agrupar_cercanos(lista)
-    banda = (
+    items.sort(key=lambda x: (-x["puntaje"], x["nodo_id"]))
+    items, grouped_items = group_nearby(items)
+    band = (
         db.execute(
             text("""
         SELECT COUNT(*) FILTER (WHERE estimated_min_pressure IS NOT NULL) FROM node_confidence WHERE network_id = :r
     """),
-            {"r": red_id},
+            {"r": network_id},
         ).scalar()
         or 0
     )
     return {
-        "red_id": red_id,
-        "candidatos": len(lista),
-        "sugerencias": lista[:limite],
-        "nodos_con_banda": int(banda),
-        "agrupados": agrupados,
+        "red_id": network_id,
+        "candidatos": len(items),
+        "sugerencias": items[:limit],
+        "nodos_con_banda": int(band),
+        "agrupados": grouped_items,
         "criterio": (
             "Confianza N0/N1 y ancho de la banda Monte Carlo, hallazgos de auditoría sobre la red "
             "(sin dictámenes anulados ni corridas sobre otra versión del modelo), "
             "alertas vigentes y nodos afectados en cierres de los últimos "
-            f"{VENTANA_CIERRES_DIAS} días. Ordenado por la suma de esa evidencia; los nodos a menos de "
-            f"{RADIO_AGRUPACION_M:.0f} m de uno con más evidencia se agrupan en él (un solo punto en campo)."
+            f"{SHUTDOWN_WINDOW_DAYS} días. Ordenado por la suma de esa evidencia; los nodos a menos de "
+            f"{GROUPING_RADIUS_M:.0f} m de uno con más evidencia se agrupan en él (un solo punto en campo)."
         ),
     }
 
@@ -440,14 +441,14 @@ def _plan(db: Session, plan_id: int) -> dict:
     return dict(p)
 
 
-def _plan_abierto(db: Session, plan_id: int) -> dict:
+def _open_plan(db: Session, plan_id: int) -> dict:
     p = _plan(db, plan_id)
     if p["estado"] != "abierto":
         raise PlanError("El plan está cerrado: no admite cambios", 409)
     return p
 
 
-def _tocar(db: Session, plan_id: int, resimular: bool) -> None:
+def _touch(db: Session, plan_id: int, resimulate: bool) -> None:
     db.execute(
         text("""
         UPDATE visit_plans SET updated_at = NOW(),
@@ -455,9 +456,9 @@ def _tocar(db: Session, plan_id: int, resimular: bool) -> None:
                simulation_error = CASE WHEN :s THEN NULL ELSE simulation_error END
          WHERE id = :p
     """),
-        {"p": plan_id, "s": resimular},
+        {"p": plan_id, "s": resimulate},
     )
-    if resimular:
+    if resimulate:
         db.execute(
             text("""
             UPDATE visit_plan_points SET expected_pressure_mwc = NULL, band_min_mwc = NULL, band_max_mwc = NULL
@@ -467,32 +468,32 @@ def _tocar(db: Session, plan_id: int, resimular: bool) -> None:
         )
 
 
-def _insertar_puntos(
+def _insert_points(
     db: Session,
     plan: dict,
-    nodos: list[str],
-    motivos: dict[str, list],
-    origen: dict[str, str],
-    acceso: dict[str, str] | None = None,
-    instrumento: dict[str, str] | None = None,
+    nodes: list[str],
+    reasons: dict[str, list],
+    source: dict[str, str],
+    access: dict[str, str] | None = None,
+    instrument: dict[str, str] | None = None,
 ) -> int:
-    info = _nodos_validos(db, plan["red_id"], nodos)
-    faltan = [n for n in nodos if n not in info]
-    if faltan:
-        raise PlanError(f"Nodos que no existen o no están activos en la red: {', '.join(faltan[:10])}", 404)
-    no_union = [n for n in nodos if info[n]["tipo"] != "junction"]
-    if no_union:
-        raise PlanError(f"Solo se miden nudos de consumo (no tanques ni embalses): {', '.join(no_union)}", 422)
-    actuales = db.execute(
+    info = _valid_nodes(db, plan["red_id"], nodes)
+    missing = [n for n in nodes if n not in info]
+    if missing:
+        raise PlanError(f"Nodos que no existen o no están activos en la red: {', '.join(missing[:10])}", 404)
+    not_junction = [n for n in nodes if info[n]["tipo"] != "junction"]
+    if not_junction:
+        raise PlanError(f"Solo se miden nudos de consumo (no tanques ni embalses): {', '.join(not_junction)}", 422)
+    current_items = db.execute(
         text("SELECT COUNT(*), COALESCE(MAX(sort_order), 0) FROM visit_plan_points WHERE plan_id = :p"),
         {"p": plan["id"]},
     ).one()
-    if actuales[0] + len(nodos) > MAX_PUNTOS:
-        raise PlanError(f"Un plan admite hasta {MAX_PUNTOS} puntos", 422)
-    orden = int(actuales[1])
-    nuevos = 0
-    for n in nodos:
-        orden += 1
+    if current_items[0] + len(nodes) > MAX_POINTS:
+        raise PlanError(f"Un plan admite hasta {MAX_POINTS} puntos", 422)
+    order = int(current_items[1])
+    new_items = 0
+    for n in nodes:
+        order += 1
         r = db.execute(
             text("""
             INSERT INTO visit_plan_points (plan_id, network_id, node_id, sort_order, origin, reasons, access,
@@ -505,42 +506,42 @@ def _insertar_puntos(
                 "p": plan["id"],
                 "r": plan["red_id"],
                 "n": n,
-                "o": orden,
-                "origen": origen.get(n, "manual"),
-                "m": json.dumps(motivos.get(n, []), ensure_ascii=False),
-                "a": (acceso or {}).get(n),
-                "i": (instrumento or {}).get(n) or INSTRUMENTO_POR_DEFECTO,
+                "o": order,
+                "origen": source.get(n, "manual"),
+                "m": json.dumps(reasons.get(n, []), ensure_ascii=False),
+                "a": (access or {}).get(n),
+                "i": (instrument or {}).get(n) or DEFAULT_INSTRUMENT,
                 "nivel": info[n]["nivel"],
             },
         ).scalar()
-        nuevos += r is not None
-    return nuevos
+        new_items += r is not None
+    return new_items
 
 
-def crear_plan(
+def create_plan(
     db: Session,
     *,
-    red_id: int,
-    nombre: str,
-    fecha_visita: datetime,
-    notas: str | None,
-    nodos: list[str] | None,
-    limite: int,
-    usuario_id: int | None,
+    network_id: int,
+    name: str,
+    visit_date: datetime,
+    notes: str | None,
+    nodes: list[str] | None,
+    limit: int,
+    user_id: int | None,
 ) -> dict:
-    from api.services.confianza import resumen_niveles
+    from api.services.confidence import levels_summary
 
-    red(db, red_id)
-    hora = hora_local(fecha_visita)
-    sug = sugerir(db, red_id, limite=MAX_PUNTOS)
-    por_nodo = {s["nodo_id"]: s["motivos"] for s in sug["sugerencias"]}
-    if nodos is None:
-        elegidos = [s["nodo_id"] for s in sug["sugerencias"][:limite]]
-        origen = {n: "sugerido" for n in elegidos}
+    network(db, network_id)
+    hour = local_hour(visit_date)
+    suggestion = suggest(db, network_id, limit=MAX_POINTS)
+    by_node = {s["nodo_id"]: s["motivos"] for s in suggestion["sugerencias"]}
+    if nodes is None:
+        chosen_items = [s["nodo_id"] for s in suggestion["sugerencias"][:limit]]
+        source = {n: "sugerido" for n in chosen_items}
     else:
-        elegidos = list(dict.fromkeys(n.strip() for n in nodos if n and n.strip()))
-        origen = {n: ("sugerido" if n in por_nodo else "manual") for n in elegidos}
-    if not elegidos:
+        chosen_items = list(dict.fromkeys(n.strip() for n in nodes if n and n.strip()))
+        source = {n: ("sugerido" if n in by_node else "manual") for n in chosen_items}
+    if not chosen_items:
         raise PlanError(
             "El plan necesita al menos un punto: no hay sugerencias para esta red; agregue nodos a mano", 422
         )
@@ -550,91 +551,91 @@ def crear_plan(
         VALUES (:r, :n, :f, :notas, :h, CAST(:c AS JSONB), :u) RETURNING id
     """),
         {
-            "r": red_id,
-            "n": nombre.strip(),
-            "f": fecha_visita,
-            "notas": notas,
-            "h": hora,
-            "c": json.dumps(resumen_niveles(db, red_id)),
-            "u": usuario_id,
+            "r": network_id,
+            "n": name.strip(),
+            "f": visit_date,
+            "notas": notes,
+            "h": hour,
+            "c": json.dumps(levels_summary(db, network_id)),
+            "u": user_id,
         },
     ).scalar()
-    _insertar_puntos(db, {"id": plan_id, "red_id": red_id}, elegidos, por_nodo, origen)
+    _insert_points(db, {"id": plan_id, "red_id": network_id}, chosen_items, by_node, source)
     return {"id": plan_id}
 
 
-def actualizar_plan(
+def update_plan(
     db: Session,
     plan_id: int,
     *,
-    nombre: str | None,
-    fecha_visita: datetime | None,
-    notas: str | None,
-    notas_dadas: bool,
+    name: str | None,
+    visit_date: datetime | None,
+    notes: str | None,
+    given_notes: bool,
 ) -> bool:
-    p = _plan_abierto(db, plan_id)
-    resimular = False
-    if fecha_visita is not None:
-        hora = hora_local(fecha_visita)
-        resimular = hora != p["simulacion_hora"]
+    p = _open_plan(db, plan_id)
+    resimulate = False
+    if visit_date is not None:
+        hour = local_hour(visit_date)
+        resimulate = hour != p["simulacion_hora"]
         db.execute(
             text("UPDATE visit_plans SET visit_date = :f, simulation_hour = :h WHERE id = :p"),
-            {"f": fecha_visita, "h": hora, "p": plan_id},
+            {"f": visit_date, "h": hour, "p": plan_id},
         )
-    if nombre is not None:
-        db.execute(text("UPDATE visit_plans SET name = :n WHERE id = :p"), {"n": nombre.strip(), "p": plan_id})
-    if notas_dadas:
-        db.execute(text("UPDATE visit_plans SET notes = :n WHERE id = :p"), {"n": notas, "p": plan_id})
-    _tocar(db, plan_id, resimular)
-    return resimular
+    if name is not None:
+        db.execute(text("UPDATE visit_plans SET name = :n WHERE id = :p"), {"n": name.strip(), "p": plan_id})
+    if given_notes:
+        db.execute(text("UPDATE visit_plans SET notes = :n WHERE id = :p"), {"n": notes, "p": plan_id})
+    _touch(db, plan_id, resimulate)
+    return resimulate
 
 
-def agregar_punto(db: Session, plan_id: int, nodo_id: str, acceso: str | None, instrumento: str | None) -> None:
-    p = _plan_abierto(db, plan_id)
-    sug = {s["nodo_id"]: s["motivos"] for s in sugerir(db, p["red_id"], limite=MAX_PUNTOS)["sugerencias"]}
-    nodo_id = nodo_id.strip()
+def add_point(db: Session, plan_id: int, node_id: str, access: str | None, instrument: str | None) -> None:
+    p = _open_plan(db, plan_id)
+    suggestion = {s["nodo_id"]: s["motivos"] for s in suggest(db, p["red_id"], limit=MAX_POINTS)["sugerencias"]}
+    node_id = node_id.strip()
     if db.execute(
-        text("SELECT 1 FROM visit_plan_points WHERE plan_id = :p AND node_id = :n"), {"p": plan_id, "n": nodo_id}
+        text("SELECT 1 FROM visit_plan_points WHERE plan_id = :p AND node_id = :n"), {"p": plan_id, "n": node_id}
     ).fetchone():
-        raise PlanError(f"El nodo {nodo_id} ya está en el plan", 409)
-    _insertar_puntos(
+        raise PlanError(f"El nodo {node_id} ya está en el plan", 409)
+    _insert_points(
         db,
         p,
-        [nodo_id],
-        sug,
-        {nodo_id: "manual"},
-        {nodo_id: acceso} if acceso else None,
-        {nodo_id: instrumento} if instrumento else None,
+        [node_id],
+        suggestion,
+        {node_id: "manual"},
+        {node_id: access} if access else None,
+        {node_id: instrument} if instrument else None,
     )
-    _tocar(db, plan_id, True)
+    _touch(db, plan_id, True)
 
 
-def actualizar_punto(
-    db: Session, plan_id: int, punto_id: int, acceso: str | None, acceso_dado: bool, instrumento: str | None
+def update_point(
+    db: Session, plan_id: int, point_id: int, access: str | None, granted_access: bool, instrument: str | None
 ) -> None:
-    _plan_abierto(db, plan_id)
+    _open_plan(db, plan_id)
     if not db.execute(
-        text("SELECT 1 FROM visit_plan_points WHERE id = :i AND plan_id = :p"), {"i": punto_id, "p": plan_id}
+        text("SELECT 1 FROM visit_plan_points WHERE id = :i AND plan_id = :p"), {"i": point_id, "p": plan_id}
     ).fetchone():
         raise PlanError("Punto no encontrado en el plan", 404)
-    if acceso_dado:
+    if granted_access:
         db.execute(
             text("UPDATE visit_plan_points SET access = :a WHERE id = :i"),
-            {"a": (acceso or "").strip() or None, "i": punto_id},
+            {"a": (access or "").strip() or None, "i": point_id},
         )
-    if instrumento is not None:
+    if instrument is not None:
         db.execute(
             text("UPDATE visit_plan_points SET instrument = :x WHERE id = :i"),
-            {"x": instrumento.strip() or INSTRUMENTO_POR_DEFECTO, "i": punto_id},
+            {"x": instrument.strip() or DEFAULT_INSTRUMENT, "i": point_id},
         )
-    _tocar(db, plan_id, False)
+    _touch(db, plan_id, False)
 
 
-def quitar_punto(db: Session, plan_id: int, punto_id: int) -> None:
-    _plan_abierto(db, plan_id)
+def remove_point(db: Session, plan_id: int, point_id: int) -> None:
+    _open_plan(db, plan_id)
     n = db.execute(
         text("SELECT node_id AS nodo_id FROM visit_plan_points WHERE id = :i AND plan_id = :p"),
-        {"i": punto_id, "p": plan_id},
+        {"i": point_id, "p": plan_id},
     ).scalar()
     if n is None:
         raise PlanError("Punto no encontrado en el plan", 404)
@@ -642,11 +643,11 @@ def quitar_punto(db: Session, plan_id: int, punto_id: int) -> None:
         text("SELECT 1 FROM field_measurements WHERE visit_plan_id = :p AND node_id = :n"), {"p": plan_id, "n": n}
     ).fetchone():
         raise PlanError(f"El punto {n} ya tiene lecturas registradas contra el plan: no se puede quitar", 409)
-    db.execute(text("DELETE FROM visit_plan_points WHERE id = :i"), {"i": punto_id})
-    _tocar(db, plan_id, False)
+    db.execute(text("DELETE FROM visit_plan_points WHERE id = :i"), {"i": point_id})
+    _touch(db, plan_id, False)
 
 
-def listar_planes(db: Session, red_id: int) -> list[dict]:
+def list_plans(db: Session, network_id: int) -> list[dict]:
     rows = (
         db.execute(
             text("""
@@ -660,7 +661,7 @@ def listar_planes(db: Session, red_id: int) -> list[dict]:
           FROM visit_plans p LEFT JOIN users u ON u.id = p.created_by
          WHERE p.network_id = :r ORDER BY p.created_at DESC LIMIT 100
     """),
-            {"r": red_id},
+            {"r": network_id},
         )
         .mappings()
         .all()
@@ -682,19 +683,19 @@ def listar_planes(db: Session, red_id: int) -> list[dict]:
     ]
 
 
-def sha_modelo_activo(codigo_red: str) -> str | None:
-    from api.services.auditoria.dictamen import sha256_archivo
+def active_model_sha(network_code: str) -> str | None:
+    from api.services.audit.opinion import file_sha256
     from api.tasks.scenarios import _obtener_ruta_inp_base
 
-    ruta = _obtener_ruta_inp_base(codigo_red)
-    return sha256_archivo(ruta) if ruta and os.path.exists(ruta) else None
+    path = _obtener_ruta_inp_base(network_code)
+    return file_sha256(path) if path and os.path.exists(path) else None
 
 
-def _estado_simulacion(p: dict, sha_actual: str | None) -> dict:
-    hora = p["simulacion_hora"]
+def _simulation_status(p: dict, current_sha: str | None) -> dict:
+    hour = p["simulacion_hora"]
     base = {
         "estado": p["simulacion_estado"],
-        "hora": hora,
+        "hora": hour,
         "modelo_sha256": p["simulacion_modelo_sha256"],
         "calculada_en": p["simulacion_en"].isoformat() if p["simulacion_en"] else None,
         "supuestos": p["simulacion_supuestos"],
@@ -702,18 +703,18 @@ def _estado_simulacion(p: dict, sha_actual: str | None) -> dict:
         "motivo": None,
     }
     if p["simulacion_estado"] == "lista":
-        if sha_actual and p["simulacion_modelo_sha256"] != sha_actual:
-            base["motivo"] = f"{SIN_SIMULACION}: el modelo activo cambió después de simular el plan; vuelva a simular."
+        if current_sha and p["simulacion_modelo_sha256"] != current_sha:
+            base["motivo"] = f"{NO_SIMULATION}: el modelo activo cambió después de simular el plan; vuelva a simular."
         else:
             base["vigente"] = True
     elif p["simulacion_estado"] in ("pendiente", "ejecutando"):
-        base["motivo"] = f"{SIN_SIMULACION}: la simulación del plan a las {hora:02d}:00 está en curso."
+        base["motivo"] = f"{NO_SIMULATION}: la simulación del plan a las {hour:02d}:00 está en curso."
     else:
-        base["motivo"] = f"{SIN_SIMULACION}: {p['simulacion_error'] or 'la simulación del plan falló'}."
+        base["motivo"] = f"{NO_SIMULATION}: {p['simulacion_error'] or 'la simulación del plan falló'}."
     return base
 
 
-def _lecturas(db: Session, plan_id: int) -> dict[str, dict]:
+def _readings(db: Session, plan_id: int) -> dict[str, dict]:
     rows = (
         db.execute(
             text("""
@@ -747,9 +748,9 @@ def _lecturas(db: Session, plan_id: int) -> dict[str, dict]:
     }
 
 
-# F24d (D-M2b-1, D-M2b-2): nombre para personas de cada tipo de alerta (el mismo de
-# frontend/aquality-web/src/hooks/useAlertasActivas.ts, NOMBRE_TIPO); nunca el código interno.
-NOMBRE_TIPO_ALERTA = {
+# F24d (D-M2b-1, D-M2b-2): name for people of each alert type (the same as
+# frontend/aquality-web/src/hooks/useAlertasActivas.ts, NOMBRE_TIPO); never the internal code.
+ALERT_TYPE_NAME = {
     "presion_baja": "Presión baja",
     "presion_alta": "Presión alta",
     "rotura_probable": "Rotura probable",
@@ -760,15 +761,15 @@ NOMBRE_TIPO_ALERTA = {
     "desviacion_telemetria": "Desviación entre telemetría y modelo",
 }
 
-_MOTIVO_ALERTA = re.compile(r"^Alerta vigente de (?P<tipo>.+?) por (?P<origen>.+?) #(?P<id>\d+)\b")
-_VALOR_MCA = re.compile(r"\((-?[\d.]*\d(?:,\d+)?) mca\)")
+_ALERT_REASON = re.compile(r"^Alerta vigente de (?P<tipo>.+?) por (?P<origen>.+?) #(?P<id>\d+)\b")
+_MWC_VALUE = re.compile(r"\((-?[\d.]*\d(?:,\d+)?) mca\)")
 
 
-def nombre_tipo_alerta(tipo: str) -> str:
-    """Nombre para personas de un tipo de alerta (código o texto ya traducido)."""
-    if tipo in NOMBRE_TIPO_ALERTA:
-        return NOMBRE_TIPO_ALERTA[tipo]
-    t = tipo.replace("_", " ").strip()
+def alert_type_name(kind: str) -> str:
+    """Name for people of an alert type (code or text already translated)."""
+    if kind in ALERT_TYPE_NAME:
+        return ALERT_TYPE_NAME[kind]
+    t = kind.replace("_", " ").strip()
     return t[:1].upper() + t[1:]
 
 
@@ -779,64 +780,64 @@ def _ids_txt(ids: list[int]) -> str:
     return f"#{ids[0]}, #{ids[1]} … #{ids[-1]}"
 
 
-def agrupar_motivos(motivos: list[dict] | None) -> list[dict]:
-    """Agrupa los motivos de alerta de un punto por tipo y origen, con su conteo (F24d).
+def group_reasons(reasons: list[dict] | None) -> list[dict]:
+    """Groups a point's alert reasons by type and source, with their count (F24d).
 
-    Un punto puede acumular decenas de alertas del mismo tipo (D-M2b-1: 38 de desviación de
-    telemetría en un nudo): en lugar de una línea por alerta, una por tipo
-    ("Desviación entre telemetría y modelo × 38: …"). Lee también los motivos guardados antes
-    de F24d, que solo traen el texto. El resto de motivos no cambia ni de orden.
+    A point can accumulate dozens of alerts of the same type (D-M2b-1: 38 telemetry deviations at
+    one node): instead of one line per alert, one per type
+    ("Desviación entre telemetría y modelo × 38: …"). It also reads the reasons stored before
+    F24d, which only have the text. The other reasons change neither content nor order.
     """
-    salida: list[dict] = []
-    grupos: dict[tuple[str, str], dict] = {}
-    for m in motivos or []:
-        # Los ya agrupados (sugerencias de F24d guardadas en un plan) pasan tal cual
+    output: list[dict] = []
+    groups: dict[tuple[str, str], dict] = {}
+    for m in reasons or []:
+        # Those already grouped (F24d suggestions stored in a plan) go through as they are
         if m.get("tipo") != "alerta" or "conteo" in m:
-            salida.append(m)
+            output.append(m)
             continue
-        hallado = _MOTIVO_ALERTA.match(m.get("texto") or "")
-        tipo = m.get("tipo_alerta") or (hallado["tipo"] if hallado else "alerta")
-        origen = m.get("origen_alerta") or (hallado["origen"] if hallado else "simulación")
-        aid = m.get("alerta_id") if m.get("alerta_id") is not None else (int(hallado["id"]) if hallado else None)
-        clave = (nombre_tipo_alerta(tipo), origen)
-        g = grupos.get(clave)
+        found = _ALERT_REASON.match(m.get("texto") or "")
+        kind = m.get("tipo_alerta") or (found["tipo"] if found else "alerta")
+        source = m.get("origen_alerta") or (found["origen"] if found else "simulación")
+        aid = m.get("alerta_id") if m.get("alerta_id") is not None else (int(found["id"]) if found else None)
+        key = (alert_type_name(kind), source)
+        g = groups.get(key)
         if g is None:
             g = {
                 "tipo": "alerta",
-                "nombre": clave[0],
-                "origen_alerta": origen,
+                "nombre": key[0],
+                "origen_alerta": source,
                 "alerta_ids": [],
                 "valores": [],
                 "base": m,
             }
-            grupos[clave] = g
-            salida.append(g)
+            groups[key] = g
+            output.append(g)
         if aid is not None and aid not in g["alerta_ids"]:
             g["alerta_ids"].append(aid)
-        v = _VALOR_MCA.search(m.get("texto") or "")
+        v = _MWC_VALUE.search(m.get("texto") or "")
         if v:
             g["valores"].append(float(v.group(1).replace(".", "").replace(",", ".")))
     out: list[dict] = []
-    for m in salida:
+    for m in output:
         if "base" not in m:
             out.append(m)
             continue
         n = max(len(m["alerta_ids"]), 1)
-        valores = m["valores"]
-        if valores:
-            lo, hi = min(valores), max(valores)
-            valor = f" ({_mca(lo)})" if lo == hi else f" ({_mca(lo)} a {_mca(hi)})"
+        values = m["valores"]
+        if values:
+            lo, hi = min(values), max(values)
+            value = f" ({_mwc(lo)})" if lo == hi else f" ({_mwc(lo)} a {_mwc(hi)})"
         else:
-            valor = ""
+            value = ""
         if n == 1:
             ids = f" {_ids_txt(m['alerta_ids'])}" if m["alerta_ids"] else ""
-            texto = (
-                f"{m['nombre']}: alerta vigente por {m['origen_alerta']}{ids}; el nodo está entre los peores{valor}."
+            text_value = (
+                f"{m['nombre']}: alerta vigente por {m['origen_alerta']}{ids}; el nodo está entre los peores{value}."
             )
         else:
-            texto = (
+            text_value = (
                 f"{m['nombre']} × {n}: alertas vigentes por {m['origen_alerta']} ({_ids_txt(m['alerta_ids'])}); "
-                f"el nodo está entre los peores{valor}."
+                f"el nodo está entre los peores{value}."
             )
         out.append(
             {
@@ -846,54 +847,53 @@ def agrupar_motivos(motivos: list[dict] | None) -> list[dict]:
                 "origen_alerta": m["origen_alerta"],
                 "conteo": n,
                 "alerta_ids": sorted(m["alerta_ids"]),
-                "texto": texto,
+                "texto": text_value,
             }
         )
     return out
 
 
-def motivos_del_punto(
-    motivos: list[dict] | None, banda_min: float | None, banda_max: float | None, hora: int | None
+def point_reasons(
+    reasons: list[dict] | None, band_min: float | None, band_max: float | None, hour: int | None
 ) -> list[dict]:
     """
-    Motivos de un punto tal como se muestran (panel, enlace y PDF).
+    Reasons of a point as they are shown (panel, link and PDF).
 
-    Los motivos se guardan al crear el plan, con la banda de `node_confidence`
-    (hora pico) si existía. El plan calcula después su propia banda a la hora
-    de la visita. Para que el texto no contradiga la fila (verificación de F12:
-    "sin banda Monte Carlo" junto a una banda), el motivo de confianza sin banda
-    se reescribe con la banda del plan cuando la hay. Además se quitan los
-    textos repetidos, conservando el orden.
+    The reasons are stored when the plan is created, with the band of `node_confidence` (peak
+    hour) if there was one. The plan later computes its own band at the time of the visit. So that
+    the text does not contradict the row (F12 check: "sin banda Monte Carlo" next to a band), the
+    confidence reason without a band is rewritten with the plan's band when there is one. Repeated
+    texts are also removed, keeping the order.
     """
-    salida: list[dict] = []
-    vistos: set = set()
-    for m in motivos or []:
+    output: list[dict] = []
+    seen: set = set()
+    for m in reasons or []:
         m = dict(m)
         if (
             m.get("tipo") == "confianza"
             and m.get("ancho_banda_mca") is None
-            and banda_min is not None
-            and banda_max is not None
+            and band_min is not None
+            and band_max is not None
         ):
-            nivel = m.get("nivel")
-            prefijo = NIVEL_TXT.get(int(nivel), f"N{nivel}") if nivel is not None else "Confianza baja"
-            a_la_hora = f" a las {int(hora):02d}:00" if hora is not None else " a la hora de la visita"
+            level = m.get("nivel")
+            prefix = LEVEL_TEXT.get(int(level), f"N{level}") if level is not None else "Confianza baja"
+            at_hour = f" a las {int(hour):02d}:00" if hour is not None else " a la hora de la visita"
             m["texto"] = (
-                f"{prefijo}: nunca se ha medido; banda Monte Carlo del plan{a_la_hora} de "
-                f"{_mca(float(banda_max) - float(banda_min))} "
-                f"(p05 {_mca(banda_min)} – p95 {_mca(banda_max)})."
+                f"{prefix}: nunca se ha medido; banda Monte Carlo del plan{at_hour} de "
+                f"{_mwc(float(band_max) - float(band_min))} "
+                f"(p05 {_mwc(band_min)} – p95 {_mwc(band_max)})."
             )
-            m["ancho_banda_mca"] = round(float(banda_max) - float(banda_min), 3)
-        texto = (m.get("texto") or "").strip()
-        if texto in vistos:
+            m["ancho_banda_mca"] = round(float(band_max) - float(band_min), 3)
+        text_value = (m.get("texto") or "").strip()
+        if text_value in seen:
             continue
-        vistos.add(texto)
-        salida.append(m)
-    # F24d (D-M2b-2): una línea por tipo de alerta, con su conteo y su nombre para personas
-    return agrupar_motivos(salida)
+        seen.add(text_value)
+        output.append(m)
+    # F24d (D-M2b-2): one line per alert type, with its count and its name for people
+    return group_reasons(output)
 
 
-def puntos_plan(db: Session, plan: dict, vigente: bool, motivo: str | None) -> list[dict]:
+def plan_points(db: Session, plan: dict, current: bool, reason: str | None) -> list[dict]:
     rows = (
         db.execute(
             text(f"""
@@ -910,11 +910,11 @@ def puntos_plan(db: Session, plan: dict, vigente: bool, motivo: str | None) -> l
     )
     out = []
     for i, x in enumerate(rows, start=1):
-        tiene = vigente and x["presion_esperada_mca"] is not None
-        motivos = motivos_del_punto(
+        has_it = current and x["presion_esperada_mca"] is not None
+        reasons = point_reasons(
             x["motivos"],
-            _f(x["banda_min_mca"]) if tiene else None,
-            _f(x["banda_max_mca"]) if tiene else None,
+            _f(x["banda_min_mca"]) if has_it else None,
+            _f(x["banda_max_mca"]) if has_it else None,
             plan.get("simulacion_hora"),
         )
         out.append(
@@ -923,17 +923,17 @@ def puntos_plan(db: Session, plan: dict, vigente: bool, motivo: str | None) -> l
                 "numero": i,
                 "nodo_id": x["nodo_id"],
                 "origen": x["origen"],
-                "motivos": motivos,
+                "motivos": reasons,
                 "acceso": x["acceso"],
                 "instrumento": x["instrumento"],
                 "lat": _f(x["lat"]),
                 "lon": _f(x["lon"]),
-                "presion_esperada_mca": _f(x["presion_esperada_mca"]) if tiene else None,
-                "banda_min_mca": _f(x["banda_min_mca"]) if tiene else None,
-                "banda_max_mca": _f(x["banda_max_mca"]) if tiene else None,
+                "presion_esperada_mca": _f(x["presion_esperada_mca"]) if has_it else None,
+                "banda_min_mca": _f(x["banda_min_mca"]) if has_it else None,
+                "banda_max_mca": _f(x["banda_max_mca"]) if has_it else None,
                 "sin_simulacion": None
-                if tiene
-                else (motivo or f"{SIN_SIMULACION}: el nodo no tiene resultado a esa hora."),
+                if has_it
+                else (reason or f"{NO_SIMULATION}: el nodo no tiene resultado a esa hora."),
                 "nivel_inicial": x["nivel_inicial"],
                 "nivel_actual": x["nivel_actual"],
             }
@@ -941,16 +941,16 @@ def puntos_plan(db: Session, plan: dict, vigente: bool, motivo: str | None) -> l
     return out
 
 
-def detalle_plan(db: Session, plan_id: int) -> dict:
+def plan_detail(db: Session, plan_id: int) -> dict:
     p = _plan(db, plan_id)
-    r = red(db, p["red_id"])
-    sim = _estado_simulacion(p, sha_modelo_activo(r["codigo"]))
-    pts = puntos_plan(db, p, sim["vigente"], sim["motivo"])
-    lect = _lecturas(db, plan_id)
+    r = network(db, p["red_id"])
+    sim = _simulation_status(p, active_model_sha(r["codigo"]))
+    pts = plan_points(db, p, sim["vigente"], sim["motivo"])
+    lect = _readings(db, plan_id)
     for x in pts:
         x["lectura"] = lect.get(x["nodo_id"])
-    cubiertos = [x for x in pts if x["lectura"]]
-    enlaces = (
+    covered = [x for x in pts if x["lectura"]]
+    links = (
         db.execute(
             text("""
         SELECT e.id, e.created_at AS creado_en, e.expires_at AS vence_en, e.revoked_at AS revocado_en,
@@ -963,10 +963,10 @@ def detalle_plan(db: Session, plan_id: int) -> dict:
         .mappings()
         .all()
     )
-    ahora = datetime.now(UTC)
-    usuarios: dict[Any, Any] = {
-        fila[0]: fila[1]
-        for fila in db.execute(
+    now = datetime.now(UTC)
+    users: dict[Any, Any] = {
+        row[0]: row[1]
+        for row in db.execute(
             text("SELECT id, username FROM users WHERE id = ANY(:ids)"),
             {"ids": [i for i in (p["creado_por"], p["cerrado_por"]) if i]},
         ).fetchall()
@@ -984,13 +984,13 @@ def detalle_plan(db: Session, plan_id: int) -> dict:
         },
         "fecha_visita": p["fecha_visita"].isoformat(),
         "hora_local": p["simulacion_hora"],
-        "creado_por": usuarios.get(p["creado_por"]),
+        "creado_por": users.get(p["creado_por"]),
         "creado_en": p["creado_en"].isoformat(),
-        "cerrado_por": usuarios.get(p["cerrado_por"]),
+        "cerrado_por": users.get(p["cerrado_por"]),
         "cerrado_en": p["cerrado_en"].isoformat() if p["cerrado_en"] else None,
         "simulacion": sim,
         "puntos": pts,
-        "cobertura": {"total": len(pts), "cubiertos": len(cubiertos), "pendientes": len(pts) - len(cubiertos)},
+        "cobertura": {"total": len(pts), "cubiertos": len(covered), "pendientes": len(pts) - len(covered)},
         "confianza_inicial": p["confianza_inicial"],
         "resumen_cierre": p["resumen_cierre"],
         "enlaces": [
@@ -1002,44 +1002,44 @@ def detalle_plan(db: Session, plan_id: int) -> dict:
                 "ultimo_uso_en": e["ultimo_uso_en"].isoformat() if e["ultimo_uso_en"] else None,
                 "usos": e["usos"],
                 "creado_por": e["username"],
-                "vigente": e["revocado_en"] is None and e["vence_en"] > ahora,
+                "vigente": e["revocado_en"] is None and e["vence_en"] > now,
             }
-            for e in enlaces
+            for e in links
         ],
     }
 
 
-# ─────────────────────────────── Simulación ─────────────────────────────────
+# ─────────────────────────────── Simulation ─────────────────────────────────
 
 
-def simular(db: Session, plan_id: int, ruta_inp: str, sha: str) -> dict:
-    """Simula el modelo a la hora local del plan y guarda presión y banda por punto."""
-    from api.services.confianza import calcular_banda_montecarlo
+def simulate(db: Session, plan_id: int, inp_path: str, sha: str) -> dict:
+    """Simulates the model at the plan's local time and stores pressure and band per point."""
+    from api.services.confidence import compute_montecarlo_band
 
     p = _plan(db, plan_id)
-    hora = int(p["simulacion_hora"])
-    niveles: dict[Any, Any] = {
-        fila[0]: fila[1]
-        for fila in db.execute(
+    hour = int(p["simulacion_hora"])
+    levels: dict[Any, Any] = {
+        row[0]: row[1]
+        for row in db.execute(
             text("SELECT node_id AS nodo_id, level AS nivel FROM node_confidence WHERE network_id = :r"),
             {"r": p["red_id"]},
         ).fetchall()
     }
-    # F24d (D-M2b-4): sin transacción abierta mientras simula, y dentro del límite de la tarea (180 s)
+    # F24d (D-M2b-4): no open transaction while it simulates, and within the task's limit (180 s)
     db.commit()
-    res = calcular_banda_montecarlo(ruta_inp, niveles, hora_objetivo=hora, presupuesto_s=120)
-    # El plan se bloquea antes que sus puntos, en el mismo orden que un borrado en cascada: al revés,
-    # borrar el plan mientras termina la simulación acaba en un interbloqueo (S0)
+    res = compute_montecarlo_band(inp_path, levels, target_hour=hour, budget_s=120)
+    # The plan is locked before its points, in the same order as a cascading delete: the other way round, deleting the
+    # plan while the simulation finishes ends in a deadlock (S0)
     db.execute(text("SELECT 1 FROM visit_plans WHERE id = :p FOR UPDATE"), {"p": plan_id})
-    puntos = [
+    points = [
         r[0]
         for r in db.execute(text("SELECT node_id AS nodo_id FROM visit_plan_points WHERE plan_id = :p"), {"p": plan_id})
     ]
-    sin = []
-    for n in puntos:
+    without = []
+    for n in points:
         v = res["banda"].get(n)
         if v is None:
-            sin.append(n)
+            without.append(n)
             continue
         db.execute(
             text("""
@@ -1048,8 +1048,8 @@ def simular(db: Session, plan_id: int, ruta_inp: str, sha: str) -> dict:
         """),
             {"ref": round(v[2], 4), "pmin": round(v[0], 4), "pmax": round(v[1], 4), "p": plan_id, "n": n},
         )
-    sup = dict(res["supuestos"])
-    sup["nota"] = (
+    assumption = dict(res["supuestos"])
+    assumption["nota"] = (
         "Presión del modelo activo a la hora prevista (hora del patrón del .inp) y banda p05–p95 "
         "Monte Carlo a esa hora. Es una simulación, no una medición."
     )
@@ -1059,53 +1059,52 @@ def simular(db: Session, plan_id: int, ruta_inp: str, sha: str) -> dict:
                simulation_assumptions = CAST(:s AS JSONB), simulation_error = NULL, simulated_at = NOW()
          WHERE id = :p
     """),
-        {"sha": sha, "s": json.dumps(sup), "p": plan_id},
+        {"sha": sha, "s": json.dumps(assumption), "p": plan_id},
     )
     db.commit()
-    return {"plan_id": plan_id, "hora": hora, "puntos": len(puntos), "sin_resultado": sin}
+    return {"plan_id": plan_id, "hora": hour, "puntos": len(points), "sin_resultado": without}
 
 
 # ─────────────────────────────── Enlaces ────────────────────────────────────
 
 
-def token_de_semilla(semilla: str) -> str:
+def token_from_seed(seed: str) -> str:
     """
-    Token público de un enlace a partir de su semilla (paso 0 de F10a):
-    HMAC-SHA256 con la SECRET_KEY, en base64 URL sin relleno (43 caracteres,
-    256 bits, como `secrets.token_urlsafe(32)`). Sin la clave, la semilla
-    guardada en la base no sirve para abrir el plan.
+    Public token of a link from its seed (F10a step 0):
+    HMAC-SHA256 with the SECRET_KEY, in unpadded URL base64 (43 characters,
+    256 bits, like `secrets.token_urlsafe(32)`). Without the key, the seed
+    stored in the database is no use for opening the plan.
     """
     from api.core.security import SECRET_KEY
 
-    clave = (SECRET_KEY or "").encode("utf-8")
-    firma = hmac.new(clave, b"aquality:enlace-visita:" + semilla.encode("ascii"), hashlib.sha256).digest()
-    return base64.urlsafe_b64encode(firma).rstrip(b"=").decode("ascii")
+    key = (SECRET_KEY or "").encode("utf-8")
+    signature = hmac.new(key, b"aquality:enlace-visita:" + seed.encode("ascii"), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(signature).rstrip(b"=").decode("ascii")
 
 
-def crear_enlace(db: Session, plan_id: int, dias: int, usuario_id: int | None) -> dict:
-    _plan_abierto(db, plan_id)
-    if not 1 <= dias <= ENLACE_DIAS_MAX:
-        raise PlanError(f"La vigencia debe estar entre 1 y {ENLACE_DIAS_MAX} días", 422)
-    semilla = secrets.token_hex(32)
-    token = token_de_semilla(semilla)
-    vence = datetime.now(UTC) + timedelta(days=dias)
+def create_link(db: Session, plan_id: int, day_count: int, user_id: int | None) -> dict:
+    _open_plan(db, plan_id)
+    if not 1 <= day_count <= LINK_MAX_DAYS:
+        raise PlanError(f"La vigencia debe estar entre 1 y {LINK_MAX_DAYS} días", 422)
+    seed = secrets.token_hex(32)
+    token = token_from_seed(seed)
+    expires_at = datetime.now(UTC) + timedelta(days=day_count)
     eid = db.execute(
         text("""
         INSERT INTO visit_plan_links (plan_id, token_sha256, token_seed, created_by, expires_at)
         VALUES (:p, :h, :s, :u, :v) RETURNING id
     """),
-        {"p": plan_id, "h": hash_token(token), "s": semilla, "u": usuario_id, "v": vence},
+        {"p": plan_id, "h": hash_token(token), "s": seed, "u": user_id, "v": expires_at},
     ).scalar()
-    return {"id": eid, "token": token, "url": url_enlace(token), "vence_en": vence.isoformat()}
+    return {"id": eid, "token": token, "url": link_url(token), "vence_en": expires_at.isoformat()}
 
 
-def enlace_reimprimible(db: Session, plan_id: int) -> dict | None:
+def reprintable_link(db: Session, plan_id: int) -> dict | None:
     """
-    El enlace vigente más reciente del plan que el servidor puede volver a
-    escribir (tiene semilla y su token coincide con la SECRET_KEY actual), o
-    None. Los enlaces anteriores a F10a no tienen semilla.
+    The plan's most recent current link that the server can write again (it has a seed and its
+    token matches the current SECRET_KEY), or None. Links from before F10a have no seed.
     """
-    filas = (
+    rows = (
         db.execute(
             text("""
         SELECT id, token_sha256, token_seed AS token_semilla, expires_at AS vence_en FROM visit_plan_links
@@ -1117,15 +1116,15 @@ def enlace_reimprimible(db: Session, plan_id: int) -> dict | None:
         .mappings()
         .all()
     )
-    for f in filas:
-        token = token_de_semilla(f["token_semilla"])
+    for f in rows:
+        token = token_from_seed(f["token_semilla"])
         if hmac.compare_digest(hash_token(token), f["token_sha256"].strip()):
-            return {"id": f["id"], "token": token, "url": url_enlace(token), "vence_en": f["vence_en"].isoformat()}
+            return {"id": f["id"], "token": token, "url": link_url(token), "vence_en": f["vence_en"].isoformat()}
     return None
 
 
-def enlaces_vigentes(db: Session, plan_id: int) -> list[int]:
-    """Ids de los enlaces vigentes (no revocados ni vencidos) del plan."""
+def current_links(db: Session, plan_id: int) -> list[int]:
+    """Ids of the plan's current links (neither revoked nor expired)."""
     return [
         r[0]
         for r in db.execute(
@@ -1138,28 +1137,27 @@ def enlaces_vigentes(db: Session, plan_id: int) -> list[int]:
     ]
 
 
-def renovar_enlace(db: Session, plan_id: int, dias: int, usuario_id: int | None) -> dict:
+def renew_link(db: Session, plan_id: int, day_count: int, user_id: int | None) -> dict:
     """
-    "Generar enlace nuevo": revoca todos los enlaces vigentes del plan y crea
-    uno. Devuelve el enlace nuevo con `revocados` (ids). No confirma la
-    transacción.
+    "Generar enlace nuevo": revokes every current link of the plan and creates one. Returns the
+    new link with `revocados` (ids). It does not commit the transaction.
     """
-    _plan_abierto(db, plan_id)
-    revocados = [
+    _open_plan(db, plan_id)
+    revoked_count = [
         r[0]
         for r in db.execute(
             text("""
         UPDATE visit_plan_links SET revoked_at = NOW(), revoked_by = :u
          WHERE plan_id = :p AND revoked_at IS NULL AND expires_at > NOW() RETURNING id
     """),
-            {"p": plan_id, "u": usuario_id},
+            {"p": plan_id, "u": user_id},
         ).all()
     ]
-    nuevo = crear_enlace(db, plan_id, dias, usuario_id)
-    return {**nuevo, "revocados": sorted(revocados)}
+    new_item = create_link(db, plan_id, day_count, user_id)
+    return {**new_item, "revocados": sorted(revoked_count)}
 
 
-def enlace_de_token(db: Session, plan_id: int, token: str) -> dict | None:
+def link_from_token(db: Session, plan_id: int, token: str) -> dict | None:
     e = (
         db.execute(
             text("""
@@ -1174,20 +1172,20 @@ def enlace_de_token(db: Session, plan_id: int, token: str) -> dict | None:
     return dict(e) if e else None
 
 
-def revocar_enlace(db: Session, plan_id: int, enlace_id: int, usuario_id: int | None) -> None:
+def revoke_link(db: Session, plan_id: int, link_id: int, user_id: int | None) -> None:
     n = db.execute(
         text("""
         UPDATE visit_plan_links SET revoked_at = NOW(), revoked_by = :u
          WHERE id = :e AND plan_id = :p AND revoked_at IS NULL RETURNING id
     """),
-        {"e": enlace_id, "p": plan_id, "u": usuario_id},
+        {"e": link_id, "p": plan_id, "u": user_id},
     ).scalar()
     if n is None:
         raise PlanError("Enlace no encontrado o ya revocado", 404)
 
 
-def resolver_token(db: Session, token: str) -> dict | None:
-    """Enlace vigente del token (o None). Registra el uso."""
+def resolve_token(db: Session, token: str) -> dict | None:
+    """Current link of the token (or None). Records its use."""
     if not token or len(token) > 200:
         return None
     e = (
@@ -1206,9 +1204,9 @@ def resolver_token(db: Session, token: str) -> dict | None:
     return dict(e) if e else None
 
 
-def vista_publica(db: Session, plan_id: int, vence_en: datetime) -> dict:
-    """Solo lo que la cuadrilla necesita para medir: sin usuarios, enlaces ni lecturas."""
-    d = detalle_plan(db, plan_id)
+def public_view(db: Session, plan_id: int, expires_at: datetime) -> dict:
+    """Only what the crew needs to measure: no users, links or readings."""
+    d = plan_detail(db, plan_id)
     return {
         "nombre": d["nombre"],
         "red": d["red"]["nombre"],
@@ -1221,7 +1219,7 @@ def vista_publica(db: Session, plan_id: int, vence_en: datetime) -> dict:
             "motivo": d["simulacion"]["motivo"],
             "hora": d["simulacion"]["hora"],
         },
-        "enlace_vence_en": vence_en.isoformat(),
+        "enlace_vence_en": expires_at.isoformat(),
         "puntos": [
             {
                 "numero": x["numero"],
@@ -1241,40 +1239,40 @@ def vista_publica(db: Session, plan_id: int, vence_en: datetime) -> dict:
     }
 
 
-# ─────────────────────────────── Lecturas y cierre ──────────────────────────
+# ─────────────────────────────── Readings and closing ───────────────────────
 
 
-def validar_lectura(db: Session, plan_id: int, red_id: int, nodo_id: str) -> None:
+def validate_reading(db: Session, plan_id: int, network_id: int, node_id: str) -> None:
     p = db.execute(
         text("SELECT network_id AS red_id, status AS estado FROM visit_plans WHERE id = :p"), {"p": plan_id}
     ).fetchone()
     if not p:
         raise PlanError("Plan de visita no encontrado", 404)
-    if int(p[0]) != int(red_id):
+    if int(p[0]) != int(network_id):
         raise PlanError("El plan de visita es de otra red", 422)
     if p[1] != "abierto":
         raise PlanError("El plan de visita está cerrado: registre la lectura sin plan o en un plan abierto", 409)
     if not db.execute(
-        text("SELECT 1 FROM visit_plan_points WHERE plan_id = :p AND node_id = :n"), {"p": plan_id, "n": nodo_id}
+        text("SELECT 1 FROM visit_plan_points WHERE plan_id = :p AND node_id = :n"), {"p": plan_id, "n": node_id}
     ).fetchone():
-        raise PlanError(f"El nodo {nodo_id} no es un punto del plan de visita", 422)
+        raise PlanError(f"El nodo {node_id} no es un punto del plan de visita", 422)
 
 
-def cerrar_plan(db: Session, plan_id: int, confirmar_pendientes: bool, usuario_id: int | None) -> dict:
-    from api.services.confianza import recalcular_niveles, resumen_niveles
+def close_plan(db: Session, plan_id: int, confirm_pending: bool, user_id: int | None) -> dict:
+    from api.services.confidence import levels_summary, recompute_levels
 
-    p = _plan_abierto(db, plan_id)
-    recalcular_niveles(db, p["red_id"])
-    d = detalle_plan(db, plan_id)
-    pendientes = [x["nodo_id"] for x in d["puntos"] if not x["lectura"]]
-    if pendientes and not confirmar_pendientes:
+    p = _open_plan(db, plan_id)
+    recompute_levels(db, p["red_id"])
+    d = plan_detail(db, plan_id)
+    pending = [x["nodo_id"] for x in d["puntos"] if not x["lectura"]]
+    if pending and not confirm_pending:
         raise PlanError(
-            f"Quedan {len(pendientes)} puntos sin lectura ({', '.join(pendientes[:10])}). "
+            f"Quedan {len(pending)} puntos sin lectura ({', '.join(pending[:10])}). "
             "Confirme que cierra el plan con pendientes.",
             409,
         )
     deltas = [x["lectura"]["delta_mca"] for x in d["puntos"] if x["lectura"] and x["lectura"]["delta_mca"] is not None]
-    por_punto = [
+    by_point = [
         {
             "nodo_id": x["nodo_id"],
             "nivel_inicial": x["nivel_inicial"],
@@ -1285,22 +1283,22 @@ def cerrar_plan(db: Session, plan_id: int, confirmar_pendientes: bool, usuario_i
         }
         for x in d["puntos"]
     ]
-    final = resumen_niveles(db, p["red_id"])
-    resumen = {
-        "puntos": len(por_punto),
-        "cubiertos": len(por_punto) - len(pendientes),
-        "pendientes": pendientes,
+    final = levels_summary(db, p["red_id"])
+    summary = {
+        "puntos": len(by_point),
+        "cubiertos": len(by_point) - len(pending),
+        "pendientes": pending,
         "comparados": len(deltas),
-        "sin_comparar": [x["nodo_id"] for x in por_punto if x["cubierto"] and not x["comparada"]],
+        "sin_comparar": [x["nodo_id"] for x in by_point if x["cubierto"] and not x["comparada"]],
         "nuevos_n3": [
             x["nodo_id"]
-            for x in por_punto
+            for x in by_point
             if x["nivel_final"] == 3 and (x["nivel_inicial"] is None or x["nivel_inicial"] < 3)
         ],
-        "en_n3": sum(1 for x in por_punto if x["nivel_final"] == 3),
+        "en_n3": sum(1 for x in by_point if x["nivel_final"] == 3),
         "mae_mca": round(sum(abs(v) for v in deltas) / len(deltas), 4) if deltas else None,
         "sesgo_mca": round(sum(deltas) / len(deltas), 4) if deltas else None,
-        "por_punto": por_punto,
+        "por_punto": by_point,
         "red_antes": (p["confianza_inicial"] or {}).get("conteo"),
         "red_despues": final["conteo"],
         "porcentaje_n3_antes": (p["confianza_inicial"] or {}).get("porcentaje_validado_campo"),
@@ -1313,36 +1311,36 @@ def cerrar_plan(db: Session, plan_id: int, confirmar_pendientes: bool, usuario_i
                closing_summary = CAST(:r AS JSONB), updated_at = NOW()
          WHERE id = :p
     """),
-        {"u": usuario_id, "r": json.dumps(resumen), "p": plan_id},
+        {"u": user_id, "r": json.dumps(summary), "p": plan_id},
     )
-    revocados = db.execute(
+    revoked_count = db.execute(
         text("""
         UPDATE visit_plan_links SET revoked_at = NOW(), revoked_by = :u
          WHERE plan_id = :p AND revoked_at IS NULL RETURNING id
     """),
-        {"u": usuario_id, "p": plan_id},
+        {"u": user_id, "p": plan_id},
     ).fetchall()
     db.commit()
-    resumen["enlaces_revocados"] = len(revocados)
-    return resumen
+    summary["enlaces_revocados"] = len(revoked_count)
+    return summary
 
 
 # ─────────────────────────────── Croquis ────────────────────────────────────
 
 
-def geometria_red(db: Session, red_id: int) -> list[list[list[float]]]:
-    """Tramos de la red (lon, lat) para el croquis del PDF; sin mapa base externo."""
+def network_geometry(db: Session, network_id: int) -> list[list[list[float]]]:
+    """Stretches of the network (lon, lat) for the PDF's sketch; no external base map."""
     rows = db.execute(
         text("""
         SELECT ST_AsGeoJSON(geom) FROM pipes WHERE network_id = :r AND geom IS NOT NULL
     """),
-        {"r": red_id},
+        {"r": network_id},
     ).fetchall()
-    lineas = []
+    lines = []
     for (g,) in rows:
         gj = json.loads(g)
         if gj["type"] == "LineString":
-            lineas.append(gj["coordinates"])
+            lines.append(gj["coordinates"])
         elif gj["type"] == "MultiLineString":
-            lineas.extend(gj["coordinates"])
-    return lineas
+            lines.extend(gj["coordinates"])
+    return lines

@@ -364,7 +364,7 @@ def filas_ajenas(db):
         {"m": mid, "t": f"ajena-{uuid.uuid4()}"},
     ).scalar()
     db.commit()
-    ajenas = SimpleNamespace(tid=tid, proyecto=pid, run_id=run_id, calibracion=cid)
+    ajenas = SimpleNamespace(tid=tid, project=pid, run_id=run_id, calibration=cid)
     yield ajenas
     db.rollback()
     try:
@@ -383,8 +383,8 @@ def _estados_ajenos(db, a):
     return (
         db.execute(text("SELECT status AS estado FROM async_tasks WHERE id = :t"), {"t": a.tid}).scalar(),
         db.execute(text("SELECT status AS estado FROM audit_runs WHERE id = :r"), {"r": a.run_id}).scalar(),
-        db.execute(text("SELECT status AS estado FROM audit_projects WHERE id = :p"), {"p": a.proyecto}).scalar(),
-        db.execute(text("SELECT status AS estado FROM calibrations WHERE id = :c"), {"c": a.calibracion}).scalar(),
+        db.execute(text("SELECT status AS estado FROM audit_projects WHERE id = :p"), {"p": a.project}).scalar(),
+        db.execute(text("SELECT status AS estado FROM calibrations WHERE id = :c"), {"c": a.calibration}).scalar(),
     )
 
 
@@ -514,7 +514,7 @@ class TestLimpieza:
             assert visto("SELECT status AS estado FROM async_tasks WHERE id=:t", {"t": filas_ajenas.tid}) == "FAILED"
             assert visto("SELECT status AS estado FROM audit_runs WHERE id=:r", {"r": filas_ajenas.run_id}) == "error"
             assert (
-                visto("SELECT status AS estado FROM calibrations WHERE id=:c", {"c": filas_ajenas.calibracion})
+                visto("SELECT status AS estado FROM calibrations WHERE id=:c", {"c": filas_ajenas.calibration})
                 == "error"
             )
         finally:
@@ -542,8 +542,8 @@ class TestLimpieza:
 
 class TestIdempotenciaDominio:
     def test_auditoria_completada_no_se_repite_y_reentrega_no_duplica(self, db, proyecto, monkeypatch, tmp_path):
-        from api.services import documentos
-        from api.services.auditoria import servicio
+        from api.services import documents
+        from api.services.audit import service
 
         monkeypatch.setenv("AUDIT_DIR", str(tmp_path))
         # F11: el archivo del proyecto y el dictamen van al almacén de objetos (temporal)
@@ -553,8 +553,8 @@ class TestIdempotenciaDominio:
         db.execute(
             text("UPDATE audit_projects SET file_path = :r, file_sha256 = :s WHERE id = :p"),
             {
-                "r": documentos.guardar_bytes(f"auditoria/{proyecto}/proyecto.inp", contenido),
-                "s": documentos.sha256_bytes(contenido),
+                "r": documents.save_bytes(f"auditoria/{proyecto}/proyecto.inp", contenido),
+                "s": documents.sha256_bytes(contenido),
                 "p": proyecto,
             },
         )
@@ -586,8 +586,8 @@ class TestIdempotenciaDominio:
                 "resumen": {"incumplimientos": 1, "advertencias": 0},
             }
 
-        monkeypatch.setattr(servicio.motor, "auditar", auditar)
-        monkeypatch.setattr(servicio.dictamen, "generar_pdf", lambda ruta, d: Path(ruta).write_bytes(b"%PDF"))
+        monkeypatch.setattr(service.rules_engine, "run_audit", auditar)
+        monkeypatch.setattr(service.opinion, "generate_pdf", lambda ruta, d: Path(ruta).write_bytes(b"%PDF"))
         run_id = _run(db, proyecto, None, "ejecutando")  # como si el worker hubiera muerto a mitad
         db.execute(
             text("""
@@ -599,8 +599,8 @@ class TestIdempotenciaDominio:
         )
         db.commit()
 
-        servicio.ejecutar_run(db, run_id)
-        servicio.ejecutar_run(db, run_id)
+        service.execute_run(db, run_id)
+        service.execute_run(db, run_id)
         assert llamadas == [1], "un run completado no se vuelve a auditar"
         n = db.execute(text("SELECT COUNT(*) FROM audit_findings WHERE run_id=:r"), {"r": run_id}).scalar()
         assert n == 1, "la reentrega borró los hallazgos parciales del intento caído"
@@ -695,7 +695,7 @@ def cola_aislada(tmp_path):
     cola = f"f03_prueba_{uuid.uuid4().hex[:8]}"
     (tmp_path / "dictamenes").mkdir()
     workers = []
-    yield SimpleNamespace(nombre=cola, carpeta=tmp_path, workers=workers)
+    yield SimpleNamespace(name=cola, folder=tmp_path, workers=workers)
     for w in workers:
         w.matar_todo()
     cli = redis_client()
@@ -760,16 +760,16 @@ def borrar_proyectos(db):
 class TestWorkerCaidoAMitadDeAuditoria:
     def test_muere_el_proceso_de_la_tarea_y_se_reintenta(self, client, admin_token, db, cola_aislada, borrar_proyectos):
         """task_reject_on_worker_lost: el mensaje vuelve a la cola y el mismo worker lo reintenta."""
-        aud = _auditoria_encolada(client, admin_token, db, cola_aislada.nombre)
-        w = _Worker(cola_aislada.nombre, cola_aislada.carpeta)
+        aud = _auditoria_encolada(client, admin_token, db, cola_aislada.name)
+        w = _Worker(cola_aislada.name, cola_aislada.folder)
         cola_aislada.workers.append(w)
 
-        inicio = cola_aislada.carpeta / "inicio_1"
+        inicio = cola_aislada.folder / "inicio_1"
         _esperar(inicio.exists, 90, "que la auditoría empiece")
         assert _estado_run(db, aud.run_id)[0] == "ejecutando"
 
         os.kill(int(inicio.read_text()), signal.SIGKILL)  # muere el proceso que audita
-        (cola_aislada.carpeta / "liberar").touch()
+        (cola_aislada.folder / "liberar").touch()
 
         # El run se completa dentro de la tarea; la fila de tareas_async, al salir de ella
         # (TareaRastreada → marcar_completada): se esperan las dos, no solo el run.
@@ -778,7 +778,7 @@ class TestWorkerCaidoAMitadDeAuditoria:
             180,
             "el reintento",
         )
-        assert (cola_aislada.carpeta / "inicio_2").exists()
+        assert (cola_aislada.folder / "inicio_2").exists()
         fila = _fila(db, aud.tid)
         assert fila["estado"] == "COMPLETED" and fila["intentos"] == 2
         # Ejemplo limpio: aprobado (con observaciones solo si hay reglas pendientes, F26)
@@ -787,10 +787,10 @@ class TestWorkerCaidoAMitadDeAuditoria:
     def test_muere_el_worker_entero_la_limpieza_marca_error_y_luego_se_reintenta(
         self, client, admin_token, db, cola_aislada, borrar_proyectos
     ):
-        aud = _auditoria_encolada(client, admin_token, db, cola_aislada.nombre)
-        w = _Worker(cola_aislada.nombre, cola_aislada.carpeta)
+        aud = _auditoria_encolada(client, admin_token, db, cola_aislada.name)
+        w = _Worker(cola_aislada.name, cola_aislada.folder)
         cola_aislada.workers.append(w)
-        _esperar((cola_aislada.carpeta / "inicio_1").exists, 90, "que la auditoría empiece")
+        _esperar((cola_aislada.folder / "inicio_1").exists, 90, "que la auditoría empiece")
         w.matar_todo()  # SIGKILL al worker y a sus hijos: nadie confirma ni informa nada
 
         assert _estado_run(db, aud.run_id)[0] == "ejecutando"
@@ -816,10 +816,10 @@ class TestWorkerCaidoAMitadDeAuditoria:
 
         # Redis reentrega el mensaje sin confirmar (aquí con visibilidad de 3 s
         # en vez de la de producción) y la tarea se reintenta hasta terminar.
-        (cola_aislada.carpeta / "liberar").touch()
+        (cola_aislada.folder / "liberar").touch()
         time.sleep(4)
         cola_aislada.workers.append(
-            _Worker(cola_aislada.nombre, cola_aislada.carpeta, {"CELERY_VISIBILITY_TIMEOUT_S": "3"})
+            _Worker(cola_aislada.name, cola_aislada.folder, {"CELERY_VISIBILITY_TIMEOUT_S": "3"})
         )
         # El run se completa dentro de la tarea; la fila de tareas_async, al salir de ella
         # (TareaRastreada → marcar_completada): se esperan las dos, no solo el run.

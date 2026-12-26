@@ -1,16 +1,14 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Almacén de objetos con la API de S3 (``ALMACEN_TIPO=s3``).
+"""Object storage with the S3 API (``ALMACEN_TIPO=s3``).
 
-El mismo código sirve para SeaweedFS en servidores propios (ADR 0015) y para
-Amazon S3: solo cambian ``ALMACEN_S3_ENDPOINT`` (vacío en AWS) y las
-credenciales. El bucket se crea con **bloqueo de objetos** (S3 Object Lock,
-que obliga a tener versiones): un objeto inmutable se guarda en modo
-COMPLIANCE con fecha de retención, y ni el dueño de la cuenta puede borrar esa
-versión ni acortar la retención antes de tiempo.
+The same code serves SeaweedFS on your own servers (ADR 0015) and Amazon S3: only
+``ALMACEN_S3_ENDPOINT`` (empty on AWS) and the credentials change. The bucket is created with
+**object lock** (S3 Object Lock, which requires versioning): an immutable object is saved in
+COMPLIANCE mode with a retention date, and not even the account owner can delete that version
+or shorten the retention early.
 
-S3 permite escribir una versión nueva encima de un objeto bloqueado (la
-bloqueada se conserva). Este almacén se niega a hacerlo: un objeto
-inmutable solo acepta el mismo contenido.
+S3 allows writing a new version on top of a locked object (the locked one is kept). This
+storage refuses to do it: an immutable object only accepts the same content.
 """
 
 from __future__ import annotations
@@ -24,29 +22,29 @@ from typing import Any
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from api.services.almacen import (
-    AlmacenError,
-    ObjetoInmutable,
-    ObjetoNoEncontrado,
-    bloqueo_obligatorio,
-    retencion_dias,
-    validar_clave,
+from api.services.storage import (
+    ImmutableObject,
+    ObjectNotFound,
+    StorageError,
+    mandatory_block,
+    retention_days,
+    validate_key,
 )
 
 logger = logging.getLogger(__name__)
 
-_ERRORES = (ClientError, BotoCoreError)
+_ERRORS = (ClientError, BotoCoreError)
 
 
-def _codigo(exc: Exception) -> str:
-    respuesta = getattr(exc, "response", None) or {}
-    return str(respuesta.get("Error", {}).get("Code", ""))
+def _code(exc: Exception) -> str:
+    response = getattr(exc, "response", None) or {}
+    return str(response.get("Error", {}).get("Code", ""))
 
 
-class AlmacenS3:
-    """Objetos en un bucket S3 (o compatible)."""
+class S3Storage:
+    """Objects in an S3 (or compatible) bucket."""
 
-    tipo = "s3"
+    kind = "s3"
 
     def __init__(
         self,
@@ -56,18 +54,18 @@ class AlmacenS3:
         region: str | None = None,
         access_key: str | None = None,
         secret_key: str | None = None,
-        prefijo: str = "",
+        prefix: str = "",
     ) -> None:
         import boto3
         from botocore.config import Config
 
         if not bucket:
-            raise AlmacenError("Falta ALMACEN_S3_BUCKET")
+            raise StorageError("Falta ALMACEN_S3_BUCKET")
         self.bucket = bucket
         self.endpoint = endpoint or None
         self.region = region or "us-east-1"
-        self.prefijo = prefijo.strip("/")
-        estilo = "path" if self.endpoint else "auto"
+        self.prefix = prefix.strip("/")
+        style = "path" if self.endpoint else "auto"
         self._s3: Any = boto3.client(
             "s3",
             endpoint_url=self.endpoint,
@@ -75,7 +73,7 @@ class AlmacenS3:
             aws_access_key_id=access_key or None,
             aws_secret_access_key=secret_key or None,
             config=Config(
-                s3={"addressing_style": estilo},
+                s3={"addressing_style": style},
                 retries={"max_attempts": 5, "mode": "standard"},
                 connect_timeout=10,
                 read_timeout=60,
@@ -83,141 +81,141 @@ class AlmacenS3:
         )
 
     @classmethod
-    def desde_entorno(cls) -> AlmacenS3:
-        """Configuración desde ``ALMACEN_S3_*`` y las credenciales estándar de AWS."""
+    def from_env(cls) -> S3Storage:
+        """Configuration from ``ALMACEN_S3_*`` and the standard AWS credentials."""
         return cls(
             os.getenv("ALMACEN_S3_BUCKET", ""),
             endpoint=os.getenv("ALMACEN_S3_ENDPOINT") or None,
             region=os.getenv("ALMACEN_S3_REGION") or os.getenv("AWS_DEFAULT_REGION") or None,
             access_key=os.getenv("ALMACEN_S3_ACCESS_KEY") or None,
             secret_key=os.getenv("ALMACEN_S3_SECRET_KEY") or None,
-            prefijo=os.getenv("ALMACEN_S3_PREFIJO", ""),
+            prefix=os.getenv("ALMACEN_S3_PREFIJO", ""),
         )
 
-    def _k(self, clave: str) -> str:
-        c = validar_clave(clave)
-        return f"{self.prefijo}/{c}" if self.prefijo else c
+    def _k(self, key: str) -> str:
+        c = validate_key(key)
+        return f"{self.prefix}/{c}" if self.prefix else c
 
-    def guardar(self, clave: str, datos: bytes, *, inmutable: bool = False, tipo_contenido: str | None = None) -> None:
-        """Sube el objeto; con ``inmutable`` lo bloquea en modo COMPLIANCE."""
-        if self.existe(clave):
-            if self.leer(clave) == datos:
-                if inmutable and not self.es_inmutable(clave):
-                    self._bloquear(clave)
+    def save(self, key: str, data: bytes, *, immutable: bool = False, content_type: str | None = None) -> None:
+        """Uploads the object; with ``immutable`` it locks it in COMPLIANCE mode."""
+        if self.exists(key):
+            if self.read(key) == data:
+                if immutable and not self.is_immutable(key):
+                    self._lock(key)
                 return
-            if self.es_inmutable(clave):
-                raise ObjetoInmutable(f"El objeto {clave} es inmutable y no se puede reemplazar")
+            if self.is_immutable(key):
+                raise ImmutableObject(f"El objeto {key} es inmutable y no se puede reemplazar")
         extra: dict[str, Any] = {}
-        if tipo_contenido:
-            extra["ContentType"] = tipo_contenido
-        if inmutable and bloqueo_obligatorio():
+        if content_type:
+            extra["ContentType"] = content_type
+        if immutable and mandatory_block():
             extra["ObjectLockMode"] = "COMPLIANCE"
-            extra["ObjectLockRetainUntilDate"] = datetime.now(UTC) + timedelta(days=retencion_dias())
+            extra["ObjectLockRetainUntilDate"] = datetime.now(UTC) + timedelta(days=retention_days())
         try:
-            self._s3.put_object(Bucket=self.bucket, Key=self._k(clave), Body=datos, **extra)
-        except _ERRORES as exc:
-            raise AlmacenError(f"No se pudo guardar {clave} en S3 ({_codigo(exc) or type(exc).__name__})") from exc
-        if inmutable and bloqueo_obligatorio() and not self.es_inmutable(clave):
-            # Falla cerrado: no queda un objeto "inmutable" sin bloqueo
-            with contextlib.suppress(*_ERRORES):
-                self._s3.delete_object(Bucket=self.bucket, Key=self._k(clave))
-            raise AlmacenError(f"El proveedor S3 no aplicó el bloqueo de objeto a {clave}")
+            self._s3.put_object(Bucket=self.bucket, Key=self._k(key), Body=data, **extra)
+        except _ERRORS as exc:
+            raise StorageError(f"No se pudo guardar {key} en S3 ({_code(exc) or type(exc).__name__})") from exc
+        if immutable and mandatory_block() and not self.is_immutable(key):
+            # Fails closed: no "immutable" object is left without a lock
+            with contextlib.suppress(*_ERRORS):
+                self._s3.delete_object(Bucket=self.bucket, Key=self._k(key))
+            raise StorageError(f"El proveedor S3 no aplicó el bloqueo de objeto a {key}")
 
-    def _bloquear(self, clave: str) -> None:
-        if not bloqueo_obligatorio():
+    def _lock(self, key: str) -> None:
+        if not mandatory_block():
             return
-        hasta = datetime.now(UTC) + timedelta(days=retencion_dias())
+        until = datetime.now(UTC) + timedelta(days=retention_days())
         try:
             self._s3.put_object_retention(
-                Bucket=self.bucket, Key=self._k(clave), Retention={"Mode": "COMPLIANCE", "RetainUntilDate": hasta}
+                Bucket=self.bucket, Key=self._k(key), Retention={"Mode": "COMPLIANCE", "RetainUntilDate": until}
             )
-        except _ERRORES as exc:
-            raise AlmacenError(f"No se pudo bloquear {clave} ({_codigo(exc) or type(exc).__name__})") from exc
+        except _ERRORS as exc:
+            raise StorageError(f"No se pudo bloquear {key} ({_code(exc) or type(exc).__name__})") from exc
 
-    def leer(self, clave: str) -> bytes:
-        """Contenido de la versión vigente."""
+    def read(self, key: str) -> bytes:
+        """Content of the current version."""
         try:
-            r = self._s3.get_object(Bucket=self.bucket, Key=self._k(clave))
+            r = self._s3.get_object(Bucket=self.bucket, Key=self._k(key))
             return bytes(r["Body"].read())
-        except _ERRORES as exc:
-            if _codigo(exc) in ("NoSuchKey", "404", "NotFound"):
-                raise ObjetoNoEncontrado(f"No existe el objeto {clave}") from exc
-            raise AlmacenError(f"No se pudo leer {clave} de S3 ({_codigo(exc) or type(exc).__name__})") from exc
+        except _ERRORS as exc:
+            if _code(exc) in ("NoSuchKey", "404", "NotFound"):
+                raise ObjectNotFound(f"No existe el objeto {key}") from exc
+            raise StorageError(f"No se pudo leer {key} de S3 ({_code(exc) or type(exc).__name__})") from exc
 
-    def existe(self, clave: str) -> bool:
-        """``HEAD`` del objeto."""
+    def exists(self, key: str) -> bool:
+        """``HEAD`` of the object."""
         try:
-            self._s3.head_object(Bucket=self.bucket, Key=self._k(clave))
+            self._s3.head_object(Bucket=self.bucket, Key=self._k(key))
             return True
-        except _ERRORES as exc:
-            if _codigo(exc) in ("NoSuchKey", "404", "NotFound"):
+        except _ERRORS as exc:
+            if _code(exc) in ("NoSuchKey", "404", "NotFound"):
                 return False
-            raise AlmacenError(f"No se pudo consultar {clave} en S3 ({_codigo(exc) or type(exc).__name__})") from exc
+            raise StorageError(f"No se pudo consultar {key} en S3 ({_code(exc) or type(exc).__name__})") from exc
 
-    def borrar(self, clave: str) -> None:
-        """Borra el objeto si no tiene bloqueo vigente."""
-        if not self.existe(clave):
+    def delete(self, key: str) -> None:
+        """Deletes the object if it has no current lock."""
+        if not self.exists(key):
             return
-        if self.es_inmutable(clave):
-            raise ObjetoInmutable(f"El objeto {clave} es inmutable y no se puede borrar")
-        self._s3.delete_object(Bucket=self.bucket, Key=self._k(clave))
+        if self.is_immutable(key):
+            raise ImmutableObject(f"El objeto {key} es inmutable y no se puede borrar")
+        self._s3.delete_object(Bucket=self.bucket, Key=self._k(key))
 
-    def listar(self, prefijo: str = "") -> Iterator[str]:
-        """Claves con ``prefijo`` (paginadas)."""
-        base = f"{self.prefijo}/" if self.prefijo else ""
-        paginas = self._s3.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=base + prefijo)
-        claves: list[str] = []
-        for p in paginas:
-            claves.extend(o["Key"][len(base) :] for o in p.get("Contents", []))
-        yield from sorted(claves)
+    def list_items(self, prefix: str = "") -> Iterator[str]:
+        """Keys with ``prefix`` (paginated)."""
+        base = f"{self.prefix}/" if self.prefix else ""
+        pages = self._s3.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=base + prefix)
+        keys: list[str] = []
+        for p in pages:
+            keys.extend(o["Key"][len(base) :] for o in p.get("Contents", []))
+        yield from sorted(keys)
 
-    def es_inmutable(self, clave: str) -> bool:
-        """True si la versión vigente tiene retención futura o retención legal."""
+    def is_immutable(self, key: str) -> bool:
+        """True if the current version has a future retention or a legal hold."""
         try:
-            r = self._s3.get_object_retention(Bucket=self.bucket, Key=self._k(clave))
-            hasta = r.get("Retention", {}).get("RetainUntilDate")
-            if hasta is not None and hasta > datetime.now(UTC):
+            r = self._s3.get_object_retention(Bucket=self.bucket, Key=self._k(key))
+            until = r.get("Retention", {}).get("RetainUntilDate")
+            if until is not None and until > datetime.now(UTC):
                 return True
-        except _ERRORES as exc:
-            if _codigo(exc) not in (
+        except _ERRORS as exc:
+            if _code(exc) not in (
                 "NoSuchObjectLockConfiguration",
                 "ObjectLockConfigurationNotFoundError",
                 "InvalidRequest",
                 "NoSuchKey",
                 "404",
             ):
-                raise AlmacenError(f"No se pudo leer la retención de {clave} ({_codigo(exc)})") from exc
+                raise StorageError(f"No se pudo leer la retención de {key} ({_code(exc)})") from exc
         try:
-            lh = self._s3.get_object_legal_hold(Bucket=self.bucket, Key=self._k(clave))
+            lh = self._s3.get_object_legal_hold(Bucket=self.bucket, Key=self._k(key))
             return bool(lh.get("LegalHold", {}).get("Status") == "ON")
         except ClientError:
             return False
 
-    def preparar(self) -> None:
-        """Crea el bucket con bloqueo de objetos si no existe; comprueba el bloqueo si es obligatorio."""
+    def prepare(self) -> None:
+        """Creates the bucket with object lock if it does not exist; checks the lock if it is mandatory."""
         try:
             self._s3.head_bucket(Bucket=self.bucket)
-        except _ERRORES as exc:
-            if _codigo(exc) not in ("404", "NoSuchBucket", "NotFound"):
-                raise AlmacenError(f"No se pudo consultar el bucket {self.bucket} ({_codigo(exc)})") from exc
+        except _ERRORS as exc:
+            if _code(exc) not in ("404", "NoSuchBucket", "NotFound"):
+                raise StorageError(f"No se pudo consultar el bucket {self.bucket} ({_code(exc)})") from exc
             args: dict[str, Any] = {"Bucket": self.bucket, "ObjectLockEnabledForBucket": True}
             if self.region != "us-east-1" and not self.endpoint:
                 args["CreateBucketConfiguration"] = {"LocationConstraint": self.region}
             self._s3.create_bucket(**args)
             logger.info("Bucket %s creado con bloqueo de objetos", self.bucket)
-        if bloqueo_obligatorio():
+        if mandatory_block():
             try:
                 cfg = self._s3.get_object_lock_configuration(Bucket=self.bucket)
-                activo = cfg.get("ObjectLockConfiguration", {}).get("ObjectLockEnabled") == "Enabled"
+                is_active = cfg.get("ObjectLockConfiguration", {}).get("ObjectLockEnabled") == "Enabled"
             except ClientError:
-                activo = False
-            if not activo:
-                raise AlmacenError(
+                is_active = False
+            if not is_active:
+                raise StorageError(
                     f"El bucket {self.bucket} no tiene bloqueo de objetos (Object Lock): los documentos firmados "
                     "no quedarían inmutables. Cree el bucket con Object Lock o use ALMACEN_BLOQUEO=desactivado "
                     "solo en pruebas"
                 )
 
-    def descripcion(self) -> str:
-        """``s3:<endpoint>/<bucket>`` sin credenciales."""
+    def description(self) -> str:
+        """``s3:<endpoint>/<bucket>`` without credentials."""
         return f"s3:{self.endpoint or 'aws'}/{self.bucket}"

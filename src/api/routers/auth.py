@@ -56,9 +56,9 @@ from api.core.security import (
     token_from_request,
 )
 from api.deps import get_db
-from api.schemas.autenticacion import ChangePasswordRequest, DesbloqueoRequest, TokenResponse, UserResponse
-from api.services import autenticacion as svc
-from api.services import teselas
+from api.schemas.authentication import ChangePasswordRequest, TokenResponse, UnlockRequest, UserResponse
+from api.services import authentication as svc
+from api.services import tiles
 from core.config import settings
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
@@ -135,7 +135,7 @@ def login(
     """
     # F13: el login ocurre antes de conocer la organización (modo sistema; solo lee ese usuario)
     with rls.context(rls.SYSTEM):
-        usuario, tokens = svc.iniciar_sesion(db, request, form_data.username, form_data.password)
+        usuario, tokens = svc.log_in(db, request, form_data.username, form_data.password)
     _fijar_cookies(response, tokens)
     return TokenResponse(
         access_token=tokens["access_token"],
@@ -170,7 +170,7 @@ def renovar_sesion(
     """
     try:
         with rls.context(rls.SYSTEM):  # F13: la cookie de refresh dice quién es
-            tokens = svc.renovar(db, request, request.cookies.get(REFRESH_COOKIE))
+            tokens = svc.renew(db, request, request.cookies.get(REFRESH_COOKIE))
     except DomainError as exc:
         error = problem(request, exc.status, exc.detail, headers=exc.headers, **exc.extra)
         _borrar_cookies(error)
@@ -189,7 +189,7 @@ def cerrar_sesion(request: Request, response: Response) -> Response:
     refresh. 401 si no hay ninguna sesión que cerrar.
     """
     with rls.context(rls.SYSTEM):
-        svc.cerrar_sesion(request, token_from_request(request), request.cookies.get(REFRESH_COOKIE))
+        svc.log_out(request, token_from_request(request), request.cookies.get(REFRESH_COOKIE))
     _borrar_cookies(response)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
@@ -220,7 +220,7 @@ def autorizar_teselas(
     aislamiento entre organizaciones de las teselas se decide aquí, con la URI
     original que Caddy envía en ``X-Forwarded-Uri``.
     """
-    teselas.autorizar(db, current_user, request.headers.get("X-Forwarded-Uri", ""))
+    tiles.authorize(db, current_user, request.headers.get("X-Forwarded-Uri", ""))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -232,7 +232,7 @@ def get_perfil_actual(
     Perfil del usuario autenticado (sin el hash de la contraseña), con el
     nombre de su rol. 401 sin sesión válida.
     """
-    return UserResponse(**svc.perfil(db, current_user["id"]))
+    return UserResponse(**svc.profile(db, current_user["id"]))
 
 
 # =============================================================================
@@ -253,7 +253,7 @@ def cambiar_password(
     Las demás sesiones del usuario quedan revocadas (401 desde ya); la sesión
     desde la que se cambió la contraseña sigue abierta.
     """
-    return svc.cambiar_password(db, http_request, current_user, request.current_password, request.new_password)
+    return svc.change_password(db, http_request, current_user, request.current_password, request.new_password)
 
 
 # Bloqueos de login (F6): ver y levantar desde la interfaz, solo admin
@@ -268,12 +268,12 @@ def listar_bloqueos(current_user: dict = Depends(require_role(["admin"]))) -> di
     instalación tiene varias organizaciones, solo las cuentas de la propia
     (`ip_visibles` es false).
     """
-    return svc.bloqueos(current_user)
+    return svc.lockouts(current_user)
 
 
 @router.post("/bloqueos/desbloquear", response_model=None)
 def desbloquear_login(
-    body: DesbloqueoRequest,
+    body: UnlockRequest,
     request: Request,
     current_user: dict = Depends(require_role(["admin"])),
 ) -> dict[str, Any]:
@@ -283,7 +283,7 @@ def desbloquear_login(
     fallos tenía. 404 si no había contador o la cuenta es de otra organización;
     403 para una IP si hay varias organizaciones. Solo `admin`.
     """
-    return svc.desbloquear(request, current_user, body.tipo, body.valor)
+    return svc.unlock(request, current_user, body.tipo, body.valor)
 
 
 @router.get("/accesos", response_model=None)
@@ -295,4 +295,4 @@ def listar_accesos(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Bitácora de inicios de sesión y acciones sensibles, la más reciente primero. Solo `admin`."""
-    return svc.accesos(db, limite, accion, usuario_id)
+    return svc.accesses(db, limite, accion, usuario_id)

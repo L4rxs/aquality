@@ -28,9 +28,9 @@ sys.path.insert(0, str(RAIZ / "tests" / "corpus"))
 
 import generar_acoplados as G  # noqa: E402
 
-from api.services import firma  # noqa: E402
-from api.services.auditoria import motor  # noqa: E402
-from api.services.auditoria.servicio import reglas_actuales  # noqa: E402
+from api.services import signature  # noqa: E402
+from api.services.audit import rules_engine  # noqa: E402
+from api.services.audit.service import current_rules  # noqa: E402
 from tests.f27_firma_util import CLAVE_ING, auth, texto_pdf  # noqa: E402
 from tests.test_auditoria import EJEMPLOS, _auditar, _crear, auditoria_aislada  # noqa: E402, F401
 from tests.test_f27_firma import _validar, firmante  # noqa: E402, F401
@@ -56,7 +56,7 @@ def reglas():
 
     s = SessionLocal()
     try:
-        r = reglas_actuales(s)
+        r = current_rules(s)
     finally:
         s.close()
     return {k: {**v, "estado_confirmacion": "confirmado"} for k, v in r.items()}
@@ -67,7 +67,7 @@ def _auditar_impacto(reglas: dict, nombre: str) -> dict:
         {"nodo_proyecto": a, "nodo_existente": b, "distancia_m": G.SEPARACION_EMPALME, "confirmado": True}
         for a, b in G.EMPALMES_IMPACTO
     ]
-    return motor.auditar(
+    return rules_engine.run_audit(
         str(ACOPLADOS / nombre),
         "ampliacion",
         G.POBLACION_PROYECTO,
@@ -75,9 +75,9 @@ def _auditar_impacto(reglas: dict, nombre: str) -> dict:
         {},
         {"problemas": []},
         empalmes,
-        ruta_existente=str(ACOPLADOS / "impacto_base.inp"),
-        poblacion_existente=G.POBLACION_EXISTENTE,
-        datos=DATOS,
+        existing_path=str(ACOPLADOS / "impacto_base.inp"),
+        existing_population=G.POBLACION_EXISTENTE,
+        data=DATOS,
     )
 
 
@@ -159,8 +159,8 @@ def test_umbrales_tecnicos_editables_cambian_la_clase(reglas):
 
 
 def test_clase_de_la_caida_en_los_bordes():
-    u = dict(motor.UMBRALES_CAIDA)
-    assert [motor.clase_caida(c, u) for c in (0.0, 0.049, 0.05, 0.099, 0.10, 0.30, 0.301)] == [
+    u = dict(rules_engine.DROP_THRESHOLDS)
+    assert [rules_engine.drop_category(c, u) for c in (0.0, 0.049, 0.05, 0.099, 0.10, 0.30, 0.301)] == [
         "despreciable",
         "despreciable",
         "menor",
@@ -180,7 +180,7 @@ def test_reglas_de_f24c_y_version_nueva_sin_aval(db):
             )
         )
     }
-    for cod, valor in motor.UMBRALES_CAIDA.items():
+    for cod, valor in rules_engine.DROP_THRESHOLDS.items():
         assert filas[cod].tipo_fuente == "criterio_tecnico" and float(filas[cod].valor_max) == valor
         assert "ingeniero civil revisor" in filas[cod].justificacion
     assert filas["EMPALME_DELTA_MAX"].activo is False
@@ -212,7 +212,7 @@ class TestSeparacionDeParametros:
         db,
         auditoria_aislada,  # noqa: F811
     ):
-        antes = firma.version_reglas(list(reglas_actuales(db).values()))
+        antes = signature.rules_version(list(current_rules(db).values()))
         r = client.put(
             "/api/v1/auditoria/reglas/EMPALME_CAIDA_REVISION",
             headers=auth(firmante["token"]),
@@ -220,7 +220,7 @@ class TestSeparacionDeParametros:
         )
         assert r.status_code == 200, r.text
         db.rollback()
-        assert firma.version_reglas(list(reglas_actuales(db).values())) != antes
+        assert signature.rules_version(list(current_rules(db).values())) != antes
 
     def test_el_admin_cambia_un_requisito_normativo_con_fuente_y_justificacion(
         self,
@@ -255,11 +255,11 @@ def rechazado_por_existentes(client, admin_token, auditoria_aislada, monkeypatch
     El proyecto se crea por la API con un ejemplo cualquiera y el motor devuelve el resultado
     de la variante ``impacto_bajo_absoluto`` (o la de un proyecto bajo el mínimo).
     """
-    from api.services.auditoria import servicio
+    from api.services.audit import service
 
     def crear(variante: str = "impacto_bajo_absoluto.inp") -> dict:
         resultado = _auditar_impacto(reglas, variante)
-        monkeypatch.setattr(servicio.motor, "auditar", lambda *a, **k: resultado)
+        monkeypatch.setattr(service.rules_engine, "run_audit", lambda *a, **k: resultado)
         r = _crear(client, admin_token, (EJEMPLOS / "proyecto_nuevo_epsg9377.inp").read_bytes(), **DATOS)
         assert r.status_code == 201, r.text
         res = _auditar(client, admin_token, r.json()["id"])

@@ -65,12 +65,12 @@ def _medir_martin(url: str, caja: tuple[float, float, float, float], z: int) -> 
 
 def medir(ruta: Path, crs_elegido: str | None, continuar_desbalanceado: bool = False) -> dict[str, Any]:
     from api.core.database import SessionLocal
-    from api.services import red_hidraulica
-    from api.services.ingesta import crs
-    from api.services.ingesta.informe import construir_informe, puntos_del_modelo, resolver_georreferencia
-    from api.services.ingesta.lector import leer_inp
-    from epanet.importer import importar
-    from epanet.simulator import simulate_red
+    from api.services import hydraulic_network
+    from api.services.ingestion import crs
+    from api.services.ingestion.import_report import build_report, model_points, resolve_georeference
+    from api.services.ingestion.reader import read_inp
+    from epanet.importer import import_network
+    from epanet.simulator import simulate_network
 
     contenido = ruta.read_bytes()
     r: dict[str, Any] = {"archivo": ruta.name, "bytes": len(contenido)}
@@ -84,22 +84,22 @@ def medir(ruta: Path, crs_elegido: str | None, continuar_desbalanceado: bool = F
         r["nota"] = "Medido con una copia en UNBALANCED CONTINUE 10 (el original tiene UNBALANCED STOP)"
 
     t = time.perf_counter()
-    informe = construir_informe(contenido, ruta.name)
+    informe = build_report(contenido, ruta.name)
     r["informe_previo_s"] = round(time.perf_counter() - t, 3)
     r["elementos"] = {k: v for k, v in informe["elementos"].items() if isinstance(v, int)}
 
-    leido = leer_inp(contenido)
+    leido = read_inp(contenido)
     estado = informe["coordenadas"]["estado"]
     puntos = None
     if estado == "locales":
-        pts, _ = puntos_del_modelo(leido)
+        pts, _ = model_points(leido)
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
         puntos = [
             {"x": min(xs), "y": min(ys), "lon": -75.90, "lat": 8.74},
             {"x": max(xs), "y": min(ys), "lon": -75.86, "lat": 8.74},
         ]
     crs_usado = crs_elegido or informe["coordenadas"]["crs_detectado"]
-    geo = resolver_georreferencia(leido, crs_usado, puntos, estado == "sin_coordenadas")
+    geo = resolve_georeference(leido, crs_usado, puntos, estado == "sin_coordenadas")
 
     codigo = f"medicion_{int(time.time())}"
     with tempfile.TemporaryDirectory(prefix="aq_medir_") as tmp:
@@ -108,7 +108,7 @@ def medir(ruta: Path, crs_elegido: str | None, continuar_desbalanceado: bool = F
         carpeta = Path(tmp) / codigo
         carpeta.mkdir()
         archivo = carpeta / "red_activa.inp"
-        archivo.write_text(leido.texto_wntr, encoding="utf-8")
+        archivo.write_text(leido.wntr_text, encoding="utf-8")
         original = simulador.get_default_inp_path
         simulador.get_default_inp_path = lambda c: Path(tmp) / c / "red_activa.inp"  # type: ignore[assignment]
         db = SessionLocal()
@@ -119,24 +119,24 @@ def medir(ruta: Path, crs_elegido: str | None, continuar_desbalanceado: bool = F
                 INSERT INTO networks (code, name, is_active, source_crs, georeference)
                 VALUES (:c, :n, TRUE, :o, CAST(:g AS JSONB)) RETURNING id
             """),
-                {"c": codigo, "n": f"Medición {ruta.stem}", "o": crs.crs_origen(geo), "g": json.dumps(geo)},
+                {"c": codigo, "n": f"Medición {ruta.stem}", "o": crs.source_crs(geo), "g": json.dumps(geo)},
             ).scalar_one()
             db.commit()
 
             t = time.perf_counter()
-            r["importacion"] = importar(str(archivo), codigo, recreate=True, db=db)
+            r["importacion"] = import_network(str(archivo), codigo, recreate=True, db=db)
             db.commit()
             r["importacion_s"] = round(time.perf_counter() - t, 3)
 
             t = time.perf_counter()
-            sim = simulate_red(codigo, db=db)
+            sim = simulate_network(codigo, db=db)
             db.commit()
             r["simulacion_24h_s"] = round(time.perf_counter() - t, 3)
             r["simulacion"] = {k: v for k, v in sim.items() if isinstance(v, (int, float, str))}
 
             t, paginas, nodos, cursor = time.perf_counter(), 0, 0, None
             while True:
-                pagina = red_hidraulica.nodos(db, red_id, None, 5000, 0, cursor)
+                pagina = hydraulic_network.nodes(db, red_id, None, 5000, 0, cursor)
                 paginas, nodos, cursor = paginas + 1, nodos + pagina["count"], pagina["siguiente"]
                 if cursor is None:
                     break
@@ -147,7 +147,7 @@ def medir(ruta: Path, crs_elegido: str | None, continuar_desbalanceado: bool = F
             }
 
             t = time.perf_counter()
-            disp = red_hidraulica.tuberias(db, red_id, None, "valve,pump", 5000, None)
+            disp = hydraulic_network.pipes(db, red_id, None, "valve,pump", 5000, None)
             r["telecontrol_valvulas_bombas"] = {"segundos": round(time.perf_counter() - t, 3), "enlaces": disp["count"]}
 
             caja = db.execute(

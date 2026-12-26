@@ -315,9 +315,9 @@ def org_b(client, admin_token):
     ns = SimpleNamespace(
         **ids,
         token=token_para("f13_admin_b"),
-        token_limitado=token_para("f13_limitado_b"),
+        limited_token=token_para("f13_limitado_b"),
         token_a=admin_token,
-        nombre_a=nombre_a,
+        name_a=nombre_a,
     )
     try:
         yield ns
@@ -525,9 +525,9 @@ class TestApi:
 
     def test_lista_de_redes_del_usuario(self, client, org_b):
         """usuarios_redes: el usuario limitado solo ve las redes de su lista."""
-        redes = client.get("/api/v1/redes/", headers=_h(org_b.token_limitado)).json()
+        redes = client.get("/api/v1/redes/", headers=_h(org_b.limited_token)).json()
         assert {r["id"] for r in redes} == {org_b.red}
-        assert client.get(f"/api/v1/redes/{org_b.red2}", headers=_h(org_b.token_limitado)).status_code == 404
+        assert client.get(f"/api/v1/redes/{org_b.red2}", headers=_h(org_b.limited_token)).status_code == 404
         with rls.context(rls.for_organization(org_b.org, org_b.limitado)), SessionLocal() as s:
             nodos = set(s.execute(text("SELECT DISTINCT network_id AS red_id FROM nodes")).scalars())
         assert nodos == {org_b.red}
@@ -548,7 +548,7 @@ class TestNombresDeRed:
         # La red 2 de B se creó con el nombre de una red de A
         assert (
             db.execute(text("SELECT name AS nombre FROM networks WHERE id = :r"), {"r": org_b.red2}).scalar()
-            == org_b.nombre_a
+            == org_b.name_a
         )
 
     def test_el_indice_lo_garantiza_aunque_se_salte_la_api(self, org_b):
@@ -566,10 +566,10 @@ class TestNombresDeRed:
         assert r.status_code == 409, r.text
 
     def test_codigo_sugerido_ve_los_de_otras_organizaciones(self, org_b):
-        from api.services.redes_alta import codigo_unico
+        from api.services.network_registration import unique_code
 
         with rls.context(rls.for_organization(ORG_A)), SessionLocal() as s:
-            assert codigo_unico(s, "zqxb_red_b") == "zqxb_red_b_2"  # zqxb_red_b es de B y A no lo ve
+            assert unique_code(s, "zqxb_red_b") == "zqxb_red_b_2"  # zqxb_red_b es de B y A no lo ve
 
 
 # ─── Celery ─────────────────────────────────────────────────────────────────
@@ -669,9 +669,9 @@ class TestTeselas:
             (org_b.token, "/tiles/mvt_nodos/15/9000/15000", 403),
             (org_b.token, "/tiles/mvt_tuberias", 403),
             # el usuario limitado no pide la vista de toda la organización ni redes fuera de su lista
-            (org_b.token_limitado, f"/tiles/mvt_red_nodos/15/9000/15000?org={org_b.org}", 403),
-            (org_b.token_limitado, f"/tiles/mvt_red_nodos/15/9000/15000?red={org_b.red2}", 403),
-            (org_b.token_limitado, f"/tiles/mvt_red_nodos/15/9000/15000?red={org_b.red}", 204),
+            (org_b.limited_token, f"/tiles/mvt_red_nodos/15/9000/15000?org={org_b.org}", 403),
+            (org_b.limited_token, f"/tiles/mvt_red_nodos/15/9000/15000?red={org_b.red2}", 403),
+            (org_b.limited_token, f"/tiles/mvt_red_nodos/15/9000/15000?red={org_b.red}", 204),
             # sin datos de ninguna red
             (org_b.token_a, "/tiles/catalog", 204),
             (org_b.token_a, "/tiles/mvt_red_nodos", 204),
@@ -726,57 +726,57 @@ class TestTeselas:
 
 class TestAlmacen:
     def test_objetos_separados_por_organizacion(self, org_b, almacen_aislado):
-        from api.services import documentos
+        from api.services import documents
 
         with rls.context(rls.for_organization(org_b.org)):
-            ref_b = documentos.guardar_bytes("reportes/zqxb_prueba.pdf", f"%PDF {MARCA}".encode())
+            ref_b = documents.save_bytes("reportes/zqxb_prueba.pdf", f"%PDF {MARCA}".encode())
         assert ref_b == f"obj:org/{org_b.org}/reportes/zqxb_prueba.pdf"
         with rls.context(rls.for_organization(ORG_A)):
-            with pytest.raises(documentos.DocumentoNoEncontrado):
-                documentos.leer(ref_b)
-            assert not documentos.existe(ref_b)
-            with pytest.raises(documentos.DocumentoNoEncontrado):
-                documentos.ruta_local(ref_b)
+            with pytest.raises(documents.DocumentNotFound):
+                documents.read(ref_b)
+            assert not documents.exists(ref_b)
+            with pytest.raises(documents.DocumentNotFound):
+                documents.local_path(ref_b)
             # Tampoco escribiendo con la clave de B
-            with pytest.raises(documentos.DocumentoNoEncontrado):
-                documentos.guardar_bytes(f"org/{org_b.org}/reportes/pisar.pdf", b"x")
-            ref_a = documentos.guardar_bytes("reportes/zqxb_de_a.pdf", b"%PDF A")
+            with pytest.raises(documents.DocumentNotFound):
+                documents.save_bytes(f"org/{org_b.org}/reportes/pisar.pdf", b"x")
+            ref_a = documents.save_bytes("reportes/zqxb_de_a.pdf", b"%PDF A")
         with rls.context(rls.for_organization(org_b.org)):
-            assert documentos.leer(ref_b).endswith(MARCA.encode())
+            assert documents.read(ref_b).endswith(MARCA.encode())
             # Las claves anteriores a F13 (sin prefijo) son de la organización inicial
-            with pytest.raises(documentos.DocumentoNoEncontrado):
-                documentos.leer("obj:reportes/anterior_a_f13.pdf")
-            with pytest.raises(documentos.DocumentoNoEncontrado):
-                documentos.leer(ref_a)
-        with rls.context(rls.CLOSED), pytest.raises(documentos.DocumentoNoEncontrado):
-            documentos.leer(ref_b)
+            with pytest.raises(documents.DocumentNotFound):
+                documents.read("obj:reportes/anterior_a_f13.pdf")
+            with pytest.raises(documents.DocumentNotFound):
+                documents.read(ref_a)
+        with rls.context(rls.CLOSED), pytest.raises(documents.DocumentNotFound):
+            documents.read(ref_b)
 
     def test_modelos_por_organizacion(self, org_b, almacen_aislado):
-        from api.services import documentos
-        from api.services.modelos import ModeloNoEncontrado, ModelStore, clave_modelo
+        from api.services import documents
+        from api.services.model_versions import ModelNotFound, ModelStore, model_key
 
         contenido = f"[TITLE]\n{MARCA} {uuid.uuid4()}\n[END]\n".encode()
         sha = hashlib.sha256(contenido).hexdigest()
         with rls.context(rls.for_organization(org_b.org, org_b.usuario)), SessionLocal() as s:
-            version = ModelStore(s).promover(org_b.red, contenido, origen="reemplazo")
+            version = ModelStore(s).promote(org_b.red, contenido, source="reemplazo")
             s.commit()
-            assert version.clave_objeto == clave_modelo(sha, org_b.org) == f"org/{org_b.org}/modelos/{sha}.inp"
-            assert ModelStore(s).leer(sha) == contenido
+            assert version.object_key == model_key(sha, org_b.org) == f"org/{org_b.org}/modelos/{sha}.inp"
+            assert ModelStore(s).read(sha) == contenido
         with rls.context(rls.for_organization(ORG_A)), SessionLocal() as s:
             store = ModelStore(s)
-            with pytest.raises(ModeloNoEncontrado):
-                store.activo(org_b.red)
+            with pytest.raises(ModelNotFound):
+                store.active_version(org_b.red)
             assert store.version(version.id) is None
-            with pytest.raises(documentos.DocumentoNoEncontrado):
-                store.leer(sha)
-            with pytest.raises(documentos.DocumentoNoEncontrado):
-                store.leer(sha, organizacion_id=org_b.org)
-            with pytest.raises(ModeloNoEncontrado):
-                store.promover(org_b.red, contenido + b"; A", origen="reemplazo")
+            with pytest.raises(documents.DocumentNotFound):
+                store.read(sha)
+            with pytest.raises(documents.DocumentNotFound):
+                store.read(sha, organization_id=org_b.org)
+            with pytest.raises(ModelNotFound):
+                store.promote(org_b.red, contenido + b"; A", source="reemplazo")
         with SessionLocal() as s:
             # Modo sistema (beat, init): sin organización, lo encuentra por la clave registrada
             assert rls.current_organization() is None
-            assert ModelStore(s).leer(sha) == contenido
+            assert ModelStore(s).read(sha) == contenido
             assert (
                 s.execute(text("SELECT count(*) FROM model_versions WHERE network_id = :r"), {"r": org_b.red}).scalar()
                 == 1
@@ -906,7 +906,7 @@ class TestMigracionF27b:
     def test_instalacion_con_datos_pasa_a_la_organizacion_inicial(self, base_temporal, monkeypatch):
         from alembic import command
         from api.core.connection import build_engine
-        from api.services import firma
+        from api.services import signature
         from scripts import migraciones as mig
 
         url = base_temporal()
@@ -926,7 +926,7 @@ class TestMigracionF27b:
             doc = dict(conn.execute(text("SELECT * FROM signed_documents WHERE id = 9401")).mappings().one())
             assert doc.pop("organization_id") == 1
             assert doc == english_row(doc_antes)  # SHA-256, huellas, rutas y datos de render intactos
-            verificado = firma.verificar(conn, "c" * 64)
+            verificado = signature.verify(conn, "c" * 64)
             assert verificado and verificado["valido"] is True
             assert (verificado["pdf_sha256"], verificado["huella_contenido"]) == ("d" * 64, "a" * 64)
             assert verificado["firmado_en"] == doc_antes["firmado_en"].isoformat()

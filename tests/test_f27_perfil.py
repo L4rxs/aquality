@@ -15,7 +15,7 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import text
 
-from api.services import perfil_profesional as servicio
+from api.services import professional_profile as servicio
 from tests.f27_firma_util import (
     CLAVE_ADMIN,
     CLAVE_ING,
@@ -59,8 +59,8 @@ class TestPerfil:
         p = r.json()
         assert p["estado"] == "pendiente_validacion" and not p["puede_firmar"]
         assert "certificado_ruta" not in p and p["tiene_certificado"] and p["tiene_firma"]
-        assert p["finalidad_version"] == servicio.FINALIDAD_VERSION
-        assert client.get(URL, headers=auth(ingeniero["token"])).json()["finalidad"] == servicio.FINALIDAD
+        assert p["finalidad_version"] == servicio.PURPOSE_VERSION
+        assert client.get(URL, headers=auth(ingeniero["token"])).json()["finalidad"] == servicio.PURPOSE
 
     def test_archivos_invalidos(self, client, ingeniero):
         mal = {**archivos_perfil(), "firma": ("f.png", b"no es una imagen", "image/png")}
@@ -117,18 +117,16 @@ class TestPerfil:
 class TestVigencia:
     def test_estados(self):
         hoy = date(2026, 12, 5)
-        assert servicio.estado_vigencia({"certificado_vence": hoy + timedelta(days=90)}, hoy)["vigencia"] == "vigente"
-        por = servicio.estado_vigencia({"certificado_vence": hoy + timedelta(days=10)}, hoy)
+        assert servicio.validity_status({"certificado_vence": hoy + timedelta(days=90)}, hoy)["vigencia"] == "vigente"
+        por = servicio.validity_status({"certificado_vence": hoy + timedelta(days=10)}, hoy)
         assert por["vigencia"] == "por_vencer" and "10 días" in por["aviso"]
-        assert servicio.estado_vigencia({"certificado_vence": hoy - timedelta(days=1)}, hoy)["vigencia"] == "vencido"
+        assert servicio.validity_status({"certificado_vence": hoy - timedelta(days=1)}, hoy)["vigencia"] == "vencido"
 
     def test_vencido_no_firma(self):
         p = {"estado": "validado", "certificado_vence": date(2020, 1, 1)}
-        ok, motivo = servicio.puede_firmar(p)
+        ok, motivo = servicio.can_sign(p)
         assert not ok and "vencido" in motivo
-        assert (
-            servicio.puede_firmar({"estado": "pendiente_validacion", "certificado_vence": date(2999, 1, 1)})[0] is False
-        )
+        assert servicio.can_sign({"estado": "pendiente_validacion", "certificado_vence": date(2999, 1, 1)})[0] is False
 
     def test_admin_ve_los_que_vencen(self, client, ingeniero, admin_validador, db):
         pid = _crear(client, ingeniero, **{"certificado_vence": (date.today() + timedelta(days=5)).isoformat()}).json()[

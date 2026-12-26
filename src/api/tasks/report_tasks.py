@@ -91,7 +91,7 @@ def _construir_pdf(
     from reportlab.lib.units import cm
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-    from api.services.firma_pdf import bloque_firma
+    from api.services.signature_pdf import signature_block
 
     st = getSampleStyleSheet()
     h1 = ParagraphStyle("h1", parent=st["Title"], fontSize=16, alignment=0, spaceAfter=4)
@@ -208,7 +208,7 @@ def _construir_pdf(
         )
     )
     # F27: las líneas en blanco de "Elaboró / Revisó" pasan a ser el bloque de firma electrónica
-    story += bloque_firma(firma, aval, reglas_version, "reporte")
+    story += signature_block(firma, aval, reglas_version, "reporte")
 
     SimpleDocTemplate(
         str(ruta),
@@ -261,13 +261,13 @@ def generar_pdf_semanal(self, red_codigo: str):
             _construir_pdf(local, red, ind, generado)
             informar(self, 75, "almacen", "Guardando el PDF con su huella SHA-256")
             sha = hashlib.sha256(local.read_bytes()).hexdigest()
-            from api.services import documentos
+            from api.services import documents
 
-            ruta = documentos.guardar_archivo(local, f"reportes/{local.name}", tipo_contenido="application/pdf")
+            ruta = documents.save_file(local, f"reportes/{local.name}", content_type="application/pdf")
 
         import json
 
-        from api.services import firma
+        from api.services import signature
 
         rid = db.execute(
             text("""
@@ -292,16 +292,16 @@ def generar_pdf_semanal(self, red_codigo: str):
         informar(self, 92, "firma", "Registrando el reporte para firma")
         # F27: el reporte queda pendiente de firma; la huella de su contenido cubre red, periodo e indicadores
         datos_render = json.loads(json.dumps({"red": red, "ind": ind, "generado": generado.isoformat()}, default=str))
-        firma.registrar_pendiente(
+        signature.register_pending(
             db,
-            tipo="reporte_regulatorio",
-            referencia_id=int(rid),
-            titulo=f"Reporte regulatorio semanal {id_vis} · {red['nombre']} · {inicio} a {fin}",
-            huella_contenido=hashlib.sha256(
+            kind="reporte_regulatorio",
+            reference_id=int(rid),
+            title=f"Reporte regulatorio semanal {id_vis} · {red['nombre']} · {inicio} a {fin}",
+            content_hash=hashlib.sha256(
                 json.dumps(datos_render, sort_keys=True, ensure_ascii=False).encode()
             ).hexdigest(),
-            datos_render=datos_render,
-            pdf_base_ruta=ruta,
+            render_data=datos_render,
+            base_pdf_path=ruta,
         )
         db.commit()
 

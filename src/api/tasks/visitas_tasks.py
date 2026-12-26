@@ -25,8 +25,8 @@ logger = logging.getLogger(__name__)
 
 @shared_task(name="api.tasks.visitas_tasks.simular_plan_visita")
 def simular_plan_visita(plan_id: int) -> dict:
-    from api.services import visitas as svc
-    from api.services.auditoria.dictamen import sha256_archivo
+    from api.services import visits as svc
+    from api.services.audit.opinion import file_sha256
     from api.tasks.scenarios import _obtener_ruta_inp_base
 
     with task_session() as db:
@@ -56,7 +56,7 @@ def simular_plan_visita(plan_id: int) -> dict:
             copia = os.path.join(temp_dir, "modelo.inp")
             shutil.copyfile(inp, copia)
             db.commit()
-            resultado = svc.simular(db, plan_id, copia, sha256_archivo(copia))
+            resultado = svc.simulate(db, plan_id, copia, file_sha256(copia))
             logger.info("[VISITA] plan=%s hora=%s puntos=%s", plan_id, resultado["hora"], resultado["puntos"])
             return {"estado": "completado", **resultado}
         except Exception as exc:

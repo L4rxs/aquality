@@ -1,13 +1,12 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Almacén de objetos en una carpeta del disco (``ALMACEN_TIPO=local``).
+"""Object storage in a folder on disk (``ALMACEN_TIPO=local``).
 
-Para desarrollo, pruebas y una instalación de un solo servidor. La escritura
-es atómica (archivo temporal en la misma carpeta y ``os.replace``): nunca
-queda un objeto a medio escribir. Un objeto inmutable queda de solo lectura
-(``0o444``) y el almacén se niega a reemplazarlo o borrarlo. No hay
-retención con fecha: en disco local el bloqueo dura hasta que un
-administrador del servidor cambie los permisos, y por eso un despliegue con
-varios servidores o con exigencia legal de inmutabilidad usa S3 o Azure.
+For development, tests and a single-server installation. Writing is atomic (temporary file in
+the same folder and ``os.replace``): there is never a half-written object. An immutable object
+is left read-only (``0o444``) and the storage refuses to replace or delete it. There is no
+dated retention: on local disk the lock lasts until a server administrator changes the
+permissions, so a deployment with several servers or with a legal requirement of immutability
+uses S3 or Azure.
 """
 
 from __future__ import annotations
@@ -19,97 +18,97 @@ import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
-from api.services.almacen import ObjetoInmutable, ObjetoNoEncontrado, validar_clave
+from api.services.storage import ImmutableObject, ObjectNotFound, validate_key
 
 logger = logging.getLogger(__name__)
 
-_RAIZ_REPO = Path(__file__).resolve().parents[4]
+_REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
-class AlmacenLocal:
-    """Objetos como archivos bajo ``raiz`` (la clave es la ruta relativa)."""
+class LocalStorage:
+    """Objects as files under ``root`` (the key is the relative path)."""
 
-    tipo = "local"
+    kind = "local"
 
-    def __init__(self, raiz: str | Path) -> None:
-        self.raiz = Path(raiz).resolve()
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root).resolve()
 
     @classmethod
-    def desde_entorno(cls) -> AlmacenLocal:
-        """``ALMACEN_DIR`` o, por defecto, ``epanet/almacen`` del repositorio."""
-        return cls(os.getenv("ALMACEN_DIR") or (_RAIZ_REPO / "epanet" / "almacen"))
+    def from_env(cls) -> LocalStorage:
+        """``ALMACEN_DIR`` or, by default, the repository's ``epanet/almacen``."""
+        return cls(os.getenv("ALMACEN_DIR") or (_REPO_ROOT / "epanet" / "almacen"))
 
-    def _ruta(self, clave: str) -> Path:
-        return self.raiz / validar_clave(clave)
+    def _path(self, key: str) -> Path:
+        return self.root / validate_key(key)
 
-    def ruta_de(self, clave: str) -> Path:
-        """Ruta del archivo de una clave (solo lectura; la usa la caché local para no copiar)."""
-        return self._ruta(clave)
+    def path_of(self, key: str) -> Path:
+        """Path of a key's file (read-only; the local cache uses it to avoid copying)."""
+        return self._path(key)
 
-    def guardar(self, clave: str, datos: bytes, *, inmutable: bool = False, tipo_contenido: str | None = None) -> None:
-        """Escribe atómicamente; un objeto inmutable existente solo acepta el mismo contenido."""
-        ruta = self._ruta(clave)
-        if ruta.exists():
-            if ruta.read_bytes() == datos:
-                if inmutable and not self.es_inmutable(clave):
-                    ruta.chmod(0o444)
+    def save(self, key: str, data: bytes, *, immutable: bool = False, content_type: str | None = None) -> None:
+        """Writes atomically; an existing immutable object only accepts the same content."""
+        path = self._path(key)
+        if path.exists():
+            if path.read_bytes() == data:
+                if immutable and not self.is_immutable(key):
+                    path.chmod(0o444)
                 return
-            if self.es_inmutable(clave):
-                raise ObjetoInmutable(f"El objeto {clave} es inmutable y no se puede reemplazar")
-        ruta.parent.mkdir(parents=True, exist_ok=True)
-        fd, temporal = tempfile.mkstemp(prefix=".tmp_", dir=ruta.parent)
+            if self.is_immutable(key):
+                raise ImmutableObject(f"El objeto {key} es inmutable y no se puede reemplazar")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(prefix=".tmp_", dir=path.parent)
         try:
             with os.fdopen(fd, "wb") as f:
-                f.write(datos)
+                f.write(data)
                 f.flush()
                 os.fsync(f.fileno())
-            os.chmod(temporal, 0o444 if inmutable else 0o644)
-            os.replace(temporal, ruta)
+            os.chmod(temporary, 0o444 if immutable else 0o644)
+            os.replace(temporary, path)
         except BaseException:
-            Path(temporal).unlink(missing_ok=True)
+            Path(temporary).unlink(missing_ok=True)
             raise
 
-    def leer(self, clave: str) -> bytes:
-        """Contenido del archivo."""
+    def read(self, key: str) -> bytes:
+        """Content of the file."""
         try:
-            return self._ruta(clave).read_bytes()
+            return self._path(key).read_bytes()
         except FileNotFoundError as exc:
-            raise ObjetoNoEncontrado(f"No existe el objeto {clave}") from exc
+            raise ObjectNotFound(f"No existe el objeto {key}") from exc
 
-    def existe(self, clave: str) -> bool:
-        """True si el archivo existe."""
-        return self._ruta(clave).is_file()
+    def exists(self, key: str) -> bool:
+        """True if the file exists."""
+        return self._path(key).is_file()
 
-    def borrar(self, clave: str) -> None:
-        """Borra el archivo si no es inmutable."""
-        ruta = self._ruta(clave)
-        if not ruta.exists():
+    def delete(self, key: str) -> None:
+        """Deletes the file if it is not immutable."""
+        path = self._path(key)
+        if not path.exists():
             return
-        if self.es_inmutable(clave):
-            raise ObjetoInmutable(f"El objeto {clave} es inmutable y no se puede borrar")
-        ruta.unlink()
+        if self.is_immutable(key):
+            raise ImmutableObject(f"El objeto {key} es inmutable y no se puede borrar")
+        path.unlink()
 
-    def listar(self, prefijo: str = "") -> Iterator[str]:
-        """Claves bajo la raíz que empiezan por ``prefijo`` (sin temporales)."""
-        if not self.raiz.is_dir():
+    def list_items(self, prefix: str = "") -> Iterator[str]:
+        """Keys under the root that start with ``prefix`` (without temporary files)."""
+        if not self.root.is_dir():
             return
-        claves = []
-        for r in self.raiz.rglob("*"):
+        keys = []
+        for r in self.root.rglob("*"):
             if r.is_file() and not r.name.startswith(".tmp_"):
-                c = r.relative_to(self.raiz).as_posix()
-                if c.startswith(prefijo):
-                    claves.append(c)
-        yield from sorted(claves)
+                c = r.relative_to(self.root).as_posix()
+                if c.startswith(prefix):
+                    keys.append(c)
+        yield from sorted(keys)
 
-    def es_inmutable(self, clave: str) -> bool:
-        """Un objeto inmutable no tiene permiso de escritura del dueño."""
-        ruta = self._ruta(clave)
-        return ruta.is_file() and not (ruta.stat().st_mode & stat.S_IWUSR)
+    def is_immutable(self, key: str) -> bool:
+        """An immutable object has no write permission for its owner."""
+        path = self._path(key)
+        return path.is_file() and not (path.stat().st_mode & stat.S_IWUSR)
 
-    def preparar(self) -> None:
-        """Crea la carpeta raíz."""
-        self.raiz.mkdir(parents=True, exist_ok=True)
+    def prepare(self) -> None:
+        """Creates the root folder."""
+        self.root.mkdir(parents=True, exist_ok=True)
 
-    def descripcion(self) -> str:
+    def description(self) -> str:
         """``local:<carpeta>``."""
-        return f"local:{self.raiz}"
+        return f"local:{self.root}"

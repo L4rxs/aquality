@@ -1,12 +1,11 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Orquestación de auditorías (Semana 3): persistencia aislada del proyecto,
-ejecución del motor, hallazgos, huella y dictamen PDF.
+Orchestration of audits (week 3): isolated persistence of the project, engine run,
+findings, fingerprint and opinion PDF.
 
-Archivos (F11): en el almacén de objetos, ``auditoria/{proyecto_id}/proyecto.inp``
-y ``auditoria/{proyecto_id}/dictamen_{id_visible}.pdf`` (``AUD-…``, no
-secuencial); nunca junto a los modelos de las redes. La API y los workers no
-comparten ningún volumen.
+Files (F11): in the object storage, ``auditoria/{project_id}/proyecto.inp`` and
+``auditoria/{project_id}/dictamen_{visible_id}.pdf`` (``AUD-…``, not sequential); never next
+to the networks' models. The API and the workers share no volume.
 """
 
 from __future__ import annotations
@@ -23,27 +22,27 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.column_lists import columns
-from api.services import documentos, firma
-from api.services.auditoria import dictamen, motor
-from api.services.normativo import ServicioNormativo
+from api.services import documents, signature
+from api.services.audit import opinion, rules_engine
+from api.services.regulatory import RegulatoryService
 
 logger = logging.getLogger(__name__)
 
 
-def url_verificacion(huella: str) -> str:
+def verification_url(fingerprint: str) -> str:
     base = os.getenv("PUBLIC_API_URL", "http://localhost:8000").rstrip("/")
-    return f"{base}/api/v1/auditoria/verificar/{huella}"
+    return f"{base}/api/v1/auditoria/verificar/{fingerprint}"
 
 
-def reglas_actuales(db: Session) -> dict[str, dict]:
+def current_rules(db: Session) -> dict[str, dict]:
     """
-    Reglas que evalúa la auditoría, leídas por el ServicioNormativo (F5).
-    Las operativas (`escenario='operacion'`) no entran en el dictamen.
+    Rules the audit evaluates, read by the RegulatoryService (F5).
+    The operational ones (`scenario='operacion'`) do not go into the opinion.
     """
-    return ServicioNormativo(db).reglas_auditoria()
+    return RegulatoryService(db).audit_rules()
 
 
-DATOS_DECLARADOS = (
+DECLARED_DATA = (
     "zona",
     "tipo_zona",
     "distancia_hidrantes_m",
@@ -57,21 +56,21 @@ DATOS_DECLARADOS = (
 )
 
 
-def datos_declarados(pr: dict) -> dict:
-    """Lo que el proyecto declara para las reglas por zona y las comprobaciones de diseño (F27)."""
+def declared_data(pr: dict) -> dict:
+    """What the project declares for the rules by zone and the design checks (F27)."""
     out: dict = {}
-    for k in DATOS_DECLARADOS:
+    for k in DECLARED_DATA:
         v = pr.get(k)
         out[k] = float(v) if v is not None and k not in ("zona", "tipo_zona") else v
     return out
 
 
-def demanda_reemplazada(pr: dict) -> list[str]:
-    """Nudos existentes cuya demanda atiende el proyecto, confirmados por el usuario (F27b, D-F11-8)."""
+def replaced_demand(pr: dict) -> list[str]:
+    """Existing nodes whose demand the project serves, confirmed by the user (F27b, D-F11-8)."""
     return [d["nodo"] for d in (pr.get("demanda_existente") or []) if d.get("confirmado")]
 
 
-def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, usuario_id: int | None) -> int:
+def create_project(db: Session, analysis: dict, meta: dict, content: bytes, user_id: int | None) -> int:
     pid = db.execute(
         text("""
             INSERT INTO audit_projects (
@@ -96,30 +95,30 @@ def crear_proyecto(db: Session, analisis: dict, meta: dict, contenido: bytes, us
             "contratista": meta.get("contratista"),
             "interventor": meta.get("interventor"),
             "archivo": meta["archivo_nombre"],
-            "sha": analisis["sha256"],
-            "crs": analisis["crs"]["origen"],
-            "det": analisis["crs"]["detectado"],
-            "uni": analisis["unidades"],
-            "hl": analisis["formula_perdidas"],
-            "nn": analisis["diagnostico"]["resumen"]["nodos"],
-            "nt": analisis["diagnostico"]["resumen"]["tuberias"],
-            "diag": json.dumps(analisis["diagnostico"]),
-            "geo": json.dumps(analisis["geojson"]),
-            "emp": json.dumps(analisis["empalmes"]),
-            "dem": json.dumps(analisis.get("demanda_existente") or []),
+            "sha": analysis["sha256"],
+            "crs": analysis["crs"]["origen"],
+            "det": analysis["crs"]["detectado"],
+            "uni": analysis["unidades"],
+            "hl": analysis["formula_perdidas"],
+            "nn": analysis["diagnostico"]["resumen"]["nodos"],
+            "nt": analysis["diagnostico"]["resumen"]["tuberias"],
+            "diag": json.dumps(analysis["diagnostico"]),
+            "geo": json.dumps(analysis["geojson"]),
+            "emp": json.dumps(analysis["empalmes"]),
+            "dem": json.dumps(analysis.get("demanda_existente") or []),
             "radio": meta.get("radio_empalme_m"),
-            "usr": usuario_id,
-            **{k: meta.get(k) for k in DATOS_DECLARADOS},
+            "usr": user_id,
+            **{k: meta.get(k) for k in DECLARED_DATA},
         },
     ).scalar_one()
-    ruta = documentos.guardar_bytes(f"auditoria/{pid}/proyecto.inp", contenido, tipo_contenido="text/plain")
-    db.execute(text("UPDATE audit_projects SET file_path = :r WHERE id = :i"), {"r": ruta, "i": pid})
+    path = documents.save_bytes(f"auditoria/{pid}/proyecto.inp", content, content_type="text/plain")
+    db.execute(text("UPDATE audit_projects SET file_path = :r WHERE id = :i"), {"r": path, "i": pid})
     db.commit()
     return pid
 
 
-def coordenadas_elementos(geojson: dict) -> dict[str, tuple]:
-    """Punto de cada nodo y punto medio (por vértices) de cada tramo, en EPSG:4326."""
+def element_coordinates(geojson: dict) -> dict[str, tuple]:
+    """Point of each node and midpoint (by vertices) of each stretch, in EPSG:4326."""
     out = {}
     for f in geojson.get("features", []):
         g, pid = f["geometry"], f["properties"]["id"]
@@ -131,11 +130,11 @@ def coordenadas_elementos(geojson: dict) -> dict[str, tuple]:
     return out
 
 
-def ejecutar_run(db: Session, run_id: int) -> dict:
+def execute_run(db: Session, run_id: int) -> dict:
     """
-    Corre la auditoría completa de un audit_run. Idempotente por estado (F3):
-    un run ya completado devuelve su resultado sin repetirse, y una reentrega
-    de Celery (worker caído) borra los hallazgos parciales antes de rehacerlo.
+    Runs the full audit of an audit_run. Idempotent by status (F3): a completed run returns
+    its result without repeating, and a Celery redelivery (dead worker) deletes the partial
+    findings before redoing it.
     """
     run = (
         db.execute(text(f"SELECT {columns('audit_runs')} FROM audit_runs WHERE id = :i"), {"i": run_id})
@@ -146,14 +145,14 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
         raise ValueError(f"Auditoría {run_id} no encontrada")
     if run["estado"] == "completado":
         logger.info("Auditoría %s ya completada: no se repite", run_id)
-        resumen = run["resumen"] or {}
+        summary = run["resumen"] or {}
         return {
             "run_id": run_id,
             "veredicto": run["veredicto"],
             "huella_sha256": run["huella_sha256"],
             "pdf_sha256": run["pdf_sha256"],
-            "incumplimientos": resumen.get("incumplimientos"),
-            "advertencias": resumen.get("advertencias"),
+            "incumplimientos": summary.get("incumplimientos"),
+            "advertencias": summary.get("advertencias"),
         }
     pr = dict(
         db.execute(
@@ -171,8 +170,8 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
     db.execute(text("UPDATE audit_projects SET status='auditando' WHERE id=:i"), {"i": pr["id"]})
     db.commit()
     try:
-        reglas = reglas_actuales(db)
-        ruta_exist, pob_exist, nombre_exist = None, None, None
+        rules = current_rules(db)
+        existing_path, existing_population, existing_name = None, None, None
         if pr["tipo"] == "ampliacion":
             from epanet.simulator import get_default_inp_path
 
@@ -182,37 +181,37 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
             ).fetchone()
             if not m:
                 raise ValueError("La red existente asociada ya no existe")
-            ruta_exist = str(get_default_inp_path(m[0]))
-            pob_exist, nombre_exist = m[2], m[1]
-            if not os.path.exists(ruta_exist):
+            existing_path = str(get_default_inp_path(m[0]))
+            existing_population, existing_name = m[2], m[1]
+            if not os.path.exists(existing_path):
                 raise ValueError(f"No existe el modelo activo de la red '{m[0]}'")
 
-        res = motor.auditar(
-            str(documentos.ruta_local(pr["archivo_ruta"], pr["archivo_sha256"], ".inp")),
+        res = rules_engine.run_audit(
+            str(documents.local_path(pr["archivo_ruta"], pr["archivo_sha256"], ".inp")),
             pr["tipo"],
             pr["poblacion_diseno"],
-            reglas,
-            coordenadas_elementos(pr["geojson_red"]),
+            rules,
+            element_coordinates(pr["geojson_red"]),
             pr["diagnostico"],
             pr["empalmes"],
-            ruta_existente=ruta_exist,
-            poblacion_existente=pob_exist,
-            datos=datos_declarados(pr),
-            demanda_reemplazada=demanda_reemplazada(pr),
+            existing_path=existing_path,
+            existing_population=existing_population,
+            data=declared_data(pr),
+            replaced_demand=replaced_demand(pr),
         )
-        snapshot = [reglas[k] for k in reglas]
-        contenido = {
+        snapshot = [rules[k] for k in rules]
+        content = {
             "proyecto": {
                 "id": pr["id"],
                 "nombre": pr["nombre"],
                 "tipo": pr["tipo"],
                 "archivo_sha256": pr["archivo_sha256"],
                 "poblacion_diseno": pr["poblacion_diseno"],
-                # Clave del formato del contenido firmado (entra en la huella): se conserva
-                # el nombre anterior a F13 para que la misma auditoría dé el mismo SHA-256.
+                # Key of the signed content's format (it is part of the fingerprint): the name from before F13 is kept
+                # so the same audit gives the same SHA-256.
                 "target_municipio_id": pr["red_objetivo_id"],
-                "datos_declarados": datos_declarados(pr),
-                **({"demanda_reemplazada": demanda_reemplazada(pr)} if demanda_reemplazada(pr) else {}),
+                "datos_declarados": declared_data(pr),
+                **({"demanda_reemplazada": replaced_demand(pr)} if replaced_demand(pr) else {}),
             },
             "run_id": run_id,
             "reglas": snapshot,
@@ -222,7 +221,7 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
             "resumen": res["resumen"],
             "veredicto": res["veredicto"],
         }
-        hu = motor.huella(contenido)
+        fp = rules_engine.fingerprint(content)
 
         if res["hallazgos"]:
             db.execute(
@@ -232,9 +231,8 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
                     VALUES (:run, :pid, :escenario, :regla_codigo, :articulo, :tipo_fuente, :severidad,
                         :elemento_tipo, :elemento_id, :valor, :limite, :unidad, :hora, :mensaje, :lon, :lat)
                 """),
-                # elemento_id es VARCHAR(80): un identificador más largo (que
-                # EPANET tampoco admite, ID_LARGO_EPANET) se recorta al guardarlo;
-                # el mensaje y el dictamen lo conservan completo.
+                # element_id is VARCHAR(80): a longer identifier (which EPANET does not allow either) is trimmed when
+                # stored; the message and the opinion keep it whole.
                 [
                     {
                         **h,
@@ -247,39 +245,39 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
                 ],
             )
 
-        id_vis = str(run["id_visible"])
-        trabajo = Path(tempfile.mkdtemp(prefix="aq_dictamen_"))
-        ruta_trabajo = str(trabajo / f"dictamen_{id_vis}.pdf")
-        # F27: el dictamen nace "pendiente de firma"; los datos de dibujo se guardan para
-        # volver a generarlo con el bloque de firma sin recalcular nada.
-        reglas_version = firma.version_reglas(snapshot)
-        datos_render = {
+        visible_id = str(run["id_visible"])
+        work = Path(tempfile.mkdtemp(prefix="aq_dictamen_"))
+        work_path = str(work / f"dictamen_{visible_id}.pdf")
+        # F27: the opinion is born "pending signature"; the drawing data are stored to generate it again with the
+        # signature block without recomputing anything.
+        rules_version = signature.rules_version(snapshot)
+        render_data = {
             "proyecto": {
                 k: v for k, v in pr.items() if k not in ("geojson_red", "diagnostico", "empalmes", "demanda_existente")
             },
-            "run": {"id": run_id, "id_visible": id_vis},
+            "run": {"id": run_id, "id_visible": visible_id},
             "reglas": snapshot,
             "resultado": res,
-            "huella": hu,
-            "url_verificacion": url_verificacion(hu),
-            "red_existente": nombre_exist,
+            "huella": fp,
+            "url_verificacion": verification_url(fp),
+            "red_existente": existing_name,
             "generado": datetime.now(UTC).isoformat(),
         }
-        datos_render = json.loads(json.dumps(datos_render, default=str))
-        dictamen.generar_pdf(
-            ruta_trabajo,
+        render_data = json.loads(json.dumps(render_data, default=str))
+        opinion.generate_pdf(
+            work_path,
             {
-                **datos_render,
+                **render_data,
                 "firma": None,
-                "aval": firma.estado_aval(db, reglas_version),
-                "reglas_version": reglas_version,
+                "aval": signature.endorsement_status(db, rules_version),
+                "reglas_version": rules_version,
             },
         )
-        pdf_sha = dictamen.sha256_archivo(ruta_trabajo)
-        ruta_pdf = documentos.guardar_archivo(
-            ruta_trabajo, f"auditoria/{pr['id']}/dictamen_{id_vis}.pdf", tipo_contenido="application/pdf"
+        pdf_sha = opinion.file_sha256(work_path)
+        pdf_path = documents.save_file(
+            work_path, f"auditoria/{pr['id']}/dictamen_{visible_id}.pdf", content_type="application/pdf"
         )
-        shutil.rmtree(trabajo, ignore_errors=True)
+        shutil.rmtree(work, ignore_errors=True)
 
         db.execute(
             text("""
@@ -296,29 +294,29 @@ def ejecutar_run(db: Session, run_id: int) -> dict:
                 "esc": json.dumps(res["escenarios"], default=str),
                 "res": json.dumps(res["resumen"], default=str),
                 "ver": res["veredicto"],
-                "hu": hu,
-                "pdf": ruta_pdf,
+                "hu": fp,
+                "pdf": pdf_path,
                 "psha": pdf_sha,
                 "target": pr["red_objetivo_id"],
                 "i": run_id,
             },
         )
         db.execute(text("UPDATE audit_projects SET status='auditado' WHERE id=:i"), {"i": pr["id"]})
-        firma.registrar_pendiente(
+        signature.register_pending(
             db,
-            tipo="dictamen_auditoria",
-            referencia_id=run_id,
-            titulo=f"Dictamen de auditoría {id_vis} · {pr['nombre']}",
-            huella_contenido=hu,
-            datos_render=datos_render,
-            pdf_base_ruta=ruta_pdf,
-            reglas_version=reglas_version,
+            kind="dictamen_auditoria",
+            reference_id=run_id,
+            title=f"Dictamen de auditoría {visible_id} · {pr['nombre']}",
+            content_hash=fp,
+            render_data=render_data,
+            base_pdf_path=pdf_path,
+            rules_version=rules_version,
         )
         db.commit()
         return {
             "run_id": run_id,
             "veredicto": res["veredicto"],
-            "huella_sha256": hu,
+            "huella_sha256": fp,
             "pdf_sha256": pdf_sha,
             "incumplimientos": res["resumen"]["incumplimientos"],
             "advertencias": res["resumen"]["advertencias"],

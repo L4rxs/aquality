@@ -20,10 +20,10 @@ import pytest
 import yaml
 from sqlalchemy import text
 
-from api.services.ingesta.informe import construir_informe, sugiere_demostracion
-from api.services.ingesta.lector import leer_inp
-from api.services.ingesta.sectores import resumen_sectores, sectores_de_tags
-from epanet.importer import importar
+from api.services.ingestion.import_report import build_report, suggests_demo
+from api.services.ingestion.reader import read_inp
+from api.services.ingestion.sectors import sectors_from_tags, sectors_summary
+from epanet.importer import import_network
 from scripts.generar_red_grande import CENTRO_LONLAT, generar
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -68,15 +68,15 @@ class TestTeselasPorRed:
             text("SELECT tiles_version AS teselas_version FROM networks WHERE id = :m"), {"m": mid}
         ).scalar_one()
         antes = version()
-        importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
+        import_network(str(ruta), "red_f27_paso0", recreate=True, db=db)
         v1 = version()
-        importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
+        import_network(str(ruta), "red_f27_paso0", recreate=True, db=db)
         assert antes != v1 != version()
         assert len(v1) == 12
 
     def test_las_teselas_traen_solo_la_red_pedida(self, red_temporal):
         db, mid, ruta = red_temporal
-        importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
+        import_network(str(ruta), "red_f27_paso0", recreate=True, db=db)
         z, x, y = _tesela(*CENTRO_LONLAT, 15)
         assert _bytes_tesela(db, "mvt_network_nodes", z, x, y, mid) > 0
         assert _bytes_tesela(db, "mvt_network_pipes", z, x, y, mid) > 0
@@ -85,7 +85,7 @@ class TestTeselasPorRed:
     def test_nivel_de_detalle_por_zoom(self, red_temporal):
         """Por debajo de la z13 no van las uniones ni las tuberías de distribución (< 150 mm)."""
         db, mid, ruta = red_temporal
-        importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
+        import_network(str(ruta), "red_f27_paso0", recreate=True, db=db)
         n13 = db.execute(
             text("""
             SELECT count(*) FROM nodes WHERE network_id = :m AND lower(type) IN ('tank', 'reservoir')
@@ -116,7 +116,7 @@ class TestTeselasPorRed:
 class TestSectores:
     def test_sectores_de_tags_se_importan_con_poligono(self, red_temporal):
         db, mid, ruta = red_temporal
-        importar(str(ruta), "red_f27_paso0", recreate=True, db=db)
+        import_network(str(ruta), "red_f27_paso0", recreate=True, db=db)
         filas = db.execute(
             text("""
             SELECT code AS codigo, nodes AS nodos, ST_GeometryType(geom), is_active AS activo FROM hydraulic_sectors
@@ -132,8 +132,8 @@ class TestSectores:
         assert con_sector == sum(f[1] for f in filas)
 
     def test_informe_previo_cuenta_los_sectores(self):
-        leido = leer_inp(generar(300).encode())
-        resumen = resumen_sectores(leido.wn)
+        leido = read_inp(generar(300).encode())
+        resumen = sectors_summary(leido.wn)
         assert resumen["detectados"] == 5 and resumen["codigos"] == ["Z1", "Z2", "Z3", "Z4", "Z5"]
         assert "5 sectores" in resumen["mensaje"]
 
@@ -143,13 +143,13 @@ class TestSectores:
             ln.replace("\tZ1", "\tHIDRANTE").replace("\tZ2", "\tHIDRANTE") if ln.startswith("NODE") else ln
             for ln in texto.splitlines()
         )
-        wn = leer_inp(solo_hidrantes.encode()).wn
-        assert "HIDRANTE" not in set(sectores_de_tags(wn).values())
+        wn = read_inp(solo_hidrantes.encode()).wn
+        assert "HIDRANTE" not in set(sectors_from_tags(wn).values())
         un_sector = "\n".join(
             ln.split("\t")[0] + "\t" + ln.split("\t")[1] + "\tZ1" if ln.startswith("NODE") else ln
             for ln in texto.splitlines()
         )
-        assert sectores_de_tags(leer_inp(un_sector.encode()).wn) == {}
+        assert sectors_from_tags(read_inp(un_sector.encode()).wn) == {}
 
     def test_sensores_tanques_y_puntos_aislados_no_son_sectores(self):
         """F27b (D-F11-1): 5 sectores con etiquetas de sensores, la PTAP y puntos sueltos siguen siendo 5."""
@@ -160,7 +160,7 @@ class TestSectores:
                 tag = ["SENSOR_P", "PTAP_", "MP", "TANQUE_"][n % 4] + str(n)
                 ln, n = f"{partes[0]}\t{partes[1]}\t{tag}", n + 1
             lineas.append(ln)
-        resumen = resumen_sectores(leer_inp("\n".join(lineas).encode()).wn)
+        resumen = sectors_summary(read_inp("\n".join(lineas).encode()).wn)
         assert resumen["detectados"] == 5 and resumen["codigos"] == ["Z1", "Z2", "Z3", "Z4", "Z5"]
         assert len(resumen["etiquetas_descartadas"]) == 22
         assert any("un punto, no un sector" in m for m in resumen["etiquetas_descartadas"].values())
@@ -169,7 +169,7 @@ class TestSectores:
 
     def test_modelo_sin_tags_no_declara_sectores(self):
         ejemplo = (RAIZ / "tests" / "corpus" / "sinteticos" / "magna_9377_cerete.inp").read_bytes()
-        assert resumen_sectores(leer_inp(ejemplo).wn)["detectados"] == 0
+        assert sectors_summary(read_inp(ejemplo).wn)["detectados"] == 0
 
 
 class TestDemostracion:
@@ -185,10 +185,10 @@ class TestDemostracion:
     )
     def test_titulo(self, titulo, esperado):
         texto = generar(60).replace(generar(60).splitlines()[1], titulo, 1)
-        assert sugiere_demostracion(leer_inp(texto.encode())) is esperado
+        assert suggests_demo(read_inp(texto.encode())) is esperado
 
     def test_informe_lo_propone(self):
-        informe = construir_informe(generar(60).encode(), "red.inp")
+        informe = build_report(generar(60).encode(), "red.inp")
         assert informe["sugerir_demostracion"] is True
         assert informe["sectores"]["detectados"] >= 2
 
@@ -199,7 +199,7 @@ class TestAvisosDelInformePrevioF27b:
     def test_nombre_largo_se_recorta_con_aviso(self):
         largo = "Acueducto de prueba " + "x" * 120
         texto = generar(60).replace(generar(60).splitlines()[1], largo, 1)
-        informe = construir_informe(texto.encode(), "red.inp")
+        informe = build_report(texto.encode(), "red.inp")
         assert len(informe["nombre_sugerido"]) <= 100
         aviso = [p for p in informe["diagnostico"]["problemas"] if p["codigo"] == "NOMBRE_RECORTADO"]
         assert aviso and aviso[0]["severidad"] == "advertencia"
@@ -207,18 +207,18 @@ class TestAvisosDelInformePrevioF27b:
         assert informe["apto"]
 
     def test_nombre_corto_sin_aviso(self):
-        informe = construir_informe(generar(60).encode(), "red.inp")
+        informe = build_report(generar(60).encode(), "red.inp")
         assert all(p["codigo"] != "NOMBRE_RECORTADO" for p in informe["diagnostico"]["problemas"])
 
     def test_cota_cero_en_todos_los_nudos(self, tmp_path):
-        wn = leer_inp(generar(60).encode()).wn
+        wn = read_inp(generar(60).encode()).wn
         for j in wn.junction_name_list:
             wn.get_node(j).elevation = 0.0
         import wntr
 
         ruta = tmp_path / "cota_cero.inp"
         wntr.network.write_inpfile(wn, str(ruta))
-        informe = construir_informe(ruta.read_bytes(), "red.inp")
+        informe = build_report(ruta.read_bytes(), "red.inp")
         codigos = [p["codigo"] for p in informe["diagnostico"]["problemas"]]
         assert "COTA_CERO_EN_TODOS" in codigos and "COTA_CERO" not in codigos
 
@@ -262,9 +262,9 @@ class TestCierreRapido:
 
         import wntr
 
-        from api.services import cierre
+        from api.services import shutdown
 
-        monkeypatch.setattr(cierre, "DIR_CACHE_BASE", str(tmp_path / "cache"))
+        monkeypatch.setattr(shutdown, "BASE_CACHE_DIR", str(tmp_path / "cache"))
         texto = generar(120, paso_hidraulico="0:15")
         texto = texto.replace("[OPTIONS]", "[OPTIONS]\n Quality AGE", 1)
         texto = re.sub(r"(?im)^\s*Duration\s+.*$", " Duration 72:00", texto)
@@ -273,11 +273,11 @@ class TestCierreRapido:
         tubo = wntr.network.WaterNetworkModel(str(ruta)).pipe_name_list[10]
         trabajo = tmp_path / "t"
         trabajo.mkdir()
-        primero = cierre.analizar_cierre(str(ruta), tubo, 10.0, str(trabajo), 5.0)
+        primero = shutdown.analyze_shutdown(str(ruta), tubo, 10.0, str(trabajo), 5.0)
         sim = primero["simulacion"]
         assert sim["calidad_omitida"] == "AGE" and sim["duracion_modelo_h"] == 72 and sim["duracion_h"] == 24
         assert sim["base_reutilizada"] is False
-        segundo = cierre.analizar_cierre(str(ruta), tubo, 10.0, str(trabajo), 5.0)
+        segundo = shutdown.analyze_shutdown(str(ruta), tubo, 10.0, str(trabajo), 5.0)
         assert segundo["simulacion"]["base_reutilizada"] is True
         # F27b (D-F11-3): el desglose de tiempos queda en el resultado
         assert set(segundo["simulacion"]["segundos"]) == {"lectura_y_aislamiento", "base", "cierre", "total_motor"}
@@ -286,5 +286,6 @@ class TestCierreRapido:
         # Otro modelo (otra huella) no usa la base del anterior
         ruta.write_text(texto.replace("Duration 72:00", "Duration 48:00"), encoding="utf-8")
         assert (
-            cierre.analizar_cierre(str(ruta), tubo, 10.0, str(trabajo), 5.0)["simulacion"]["base_reutilizada"] is False
+            shutdown.analyze_shutdown(str(ruta), tubo, 10.0, str(trabajo), 5.0)["simulacion"]["base_reutilizada"]
+            is False
         )

@@ -22,7 +22,7 @@ la API y los workers. Es idempotente: se puede correr en cada despliegue.
 3. F11: prepara el almacén de objetos, registra el ``red_activa.inp`` de cada
    red sin versión como su primera versión (mismo SHA-256) y sube al almacén
    los archivos de los volúmenes anteriores (los PDF firmados con bloqueo de
-   objeto). Ver ``api.services.migracion_almacen``. F27b: si los volúmenes
+   objeto). Ver ``api.services.storage_migration``. F27b: si los volúmenes
    no cambiaron desde el arranque anterior (marca en el almacén), no se
    vuelven a leer; ``INIT_FORZAR_MIGRACION=1`` lo fuerza.
 4. Importa las redes activas que tengan modelo y que aún no tengan nodos, y
@@ -73,10 +73,10 @@ def aplicar_esquema() -> str:
 def mantener_particiones() -> dict:
     """Particiones mensuales futuras y retención (F8), como la tarea diaria del beat."""
     from api.core.database import task_session
-    from api.services import particionado
+    from api.services import partitioning
 
     with task_session() as db:
-        resultado = particionado.mantener(db)
+        resultado = partitioning.keep_items(db)
     creadas = sum(len(v) for v in resultado["creadas"].values())
     log.info(
         "Particiones mensuales: %d creadas, %d borradas por retención", creadas, sum(resultado["borradas"].values())
@@ -122,7 +122,7 @@ def migrar_almacen() -> dict:
     """
     import os
 
-    from api.services.migracion_almacen import migrar
+    from api.services.storage_migration import migrate
 
     tipo = (os.getenv("ALMACEN_TIPO") or "local").strip().lower()
     if os.getenv("APP_ENV") == "production" and tipo == "local" and os.getenv("ALMACEN_LOCAL_PRODUCCION") != "1":
@@ -130,12 +130,12 @@ def migrar_almacen() -> dict:
             "ALMACEN_TIPO=local no sirve en producción: use s3 (SeaweedFS propio o Amazon S3) o azure "
             "(ver .env.example y docs/adr/0015)"
         )
-    return migrar(engine)
+    return migrate(engine)
 
 
 def sembrar_redes(simular: bool = True) -> list[str]:
     """Importa y simula las redes activas que tengan .inp y aún no tengan nodos."""
-    from epanet.importer import get_default_inp_path, importar
+    from epanet.importer import get_default_inp_path, import_network
 
     with engine.connect() as conn:
         filas = conn.execute(
@@ -155,7 +155,7 @@ def sembrar_redes(simular: bool = True) -> list[str]:
             log.info("Red %s: sin .inp en %s; queda sin datos", codigo, ruta)
             continue
         huella = hashlib.sha256(ruta.read_bytes()).hexdigest()
-        importar(str(ruta), codigo)
+        import_network(str(ruta), codigo)
         assert hashlib.sha256(ruta.read_bytes()).hexdigest() == huella, "el .inp no debe cambiar"
         importadas.append(codigo)
         log.info("Red %s: importada", codigo)
@@ -171,12 +171,12 @@ def sembrar_redes(simular: bool = True) -> list[str]:
 
 def _recalcular_confianza() -> None:
     from api.core.database import task_session
-    from api.services.confianza import recalcular_niveles
+    from api.services.confidence import recompute_levels
 
     with task_session() as db:
         ids = [r[0] for r in db.execute(text("SELECT DISTINCT network_id AS red_id FROM nodes ORDER BY 1"))]
         for red_id in ids:
-            recalcular_niveles(db, red_id)
+            recompute_levels(db, red_id)
     log.info("Confianza recalculada en %d redes", len(ids))
 
 

@@ -19,7 +19,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from api.services import firma_digital
+from api.services import digital_signature
 from tests.f27_firma_util import CLAVE_ING, auth, texto_pdf
 from tests.test_auditoria import _auditar, _regla, auditoria_aislada  # noqa: F401
 from tests.test_f27_firma import _firmar, _validar, dictamen_pendiente, firmante  # noqa: F401
@@ -136,23 +136,23 @@ class TestAvalDeReglas:
 class TestInterfazPades:
     def test_por_defecto_firma_electronica(self, monkeypatch):
         monkeypatch.delenv("FIRMA_DIGITAL_PROVEEDOR", raising=False)
-        assert firma_digital.proveedor_configurado() is None
-        assert firma_digital.aplicar("/no/importa.pdf", {}) == "electronica"
+        assert digital_signature.configured_provider() is None
+        assert digital_signature.apply("/no/importa.pdf", {}) == "electronica"
         monkeypatch.setenv("FIRMA_DIGITAL_PROVEEDOR", "ninguno")
-        assert firma_digital.aplicar("/no/importa.pdf", {}) == "electronica"
+        assert digital_signature.apply("/no/importa.pdf", {}) == "electronica"
 
     def test_proveedor_registrado_firma_pades(self, monkeypatch, tmp_path):
         llamadas: list[tuple[str, str]] = []
 
         class Ficticio:
-            nombre = "ficticio"
+            name = "ficticio"
 
-            def firmar_pdf(self, ruta_pdf: str, firmante: dict[str, Any], razon: str) -> None:
-                llamadas.append((ruta_pdf, firmante["matricula"]))
+            def sign_pdf(self, pdf_path: str, signer: dict[str, Any], reason: str) -> None:
+                llamadas.append((pdf_path, signer["matricula"]))
 
-        monkeypatch.setitem(firma_digital.PROVEEDORES, "ficticio", Ficticio())
+        monkeypatch.setitem(digital_signature.PROVIDERS, "ficticio", Ficticio())
         monkeypatch.setenv("FIRMA_DIGITAL_PROVEEDOR", "ficticio")
-        assert firma_digital.aplicar(str(tmp_path / "x.pdf"), {"matricula": "PRUEBA-1-FICT"}) == "digital_pades"
+        assert digital_signature.apply(str(tmp_path / "x.pdf"), {"matricula": "PRUEBA-1-FICT"}) == "digital_pades"
         assert llamadas == [(str(tmp_path / "x.pdf"), "PRUEBA-1-FICT")]
 
     def test_pades_sin_proveedor_no_firma(self, client, firmante, dictamen_pendiente, monkeypatch, db):  # noqa: F811

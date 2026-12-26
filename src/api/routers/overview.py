@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """Panel general del Centro de Operaciones (KPIs y línea de tiempo). La lógica vive en
-``api.services.panel_general`` (F10a)."""
+``api.services.overview`` (F10a)."""
 
 from typing import Any
 
@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from api.core.database import get_db
 from api.core.security import require_role
-from api.services import panel_general as svc
+from api.services import overview as svc
 
 router = APIRouter(prefix="/api/v1/overview", tags=["Overview Dashboard"])
 
@@ -24,7 +24,7 @@ async def get_overview_dashboard(
     Retorna los KPIs agregados para el dashboard general del Centro de Operaciones.
     Conecta con BD PostgreSQL para datos reales (Balance, Alertas, EPANET, N-HiTS, STUMPY).
     """
-    return svc.tablero(db, red_id)
+    return svc.dashboard(db, red_id)
 
 
 @router.get("/timeline", response_model=None)
@@ -38,7 +38,7 @@ async def get_overview_timeline(
     Retorna el historial reciente del gemelo digital:
     Simulaciones, STUMPY, N-HiTS, Balance.
     """
-    return svc.linea_de_tiempo(db, red_id, limit)
+    return svc.timeline(db, red_id, limit)
 
 
 @router.get("/series", response_model=None)
@@ -48,4 +48,4 @@ def get_overview_series(
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ) -> dict[str, Any]:
     """Series horarias de la última simulación (demanda y presión) para los minigráficos del resumen."""
-    return svc.series_simulacion(db, red_id)
+    return svc.simulation_series(db, red_id)

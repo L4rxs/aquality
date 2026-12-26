@@ -1,31 +1,30 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Sectores declarados en ``[TAGS]`` del modelo (paso 0A de F27).
+Sectors declared in the model's ``[TAGS]`` (F27 step 0A).
 
-EPANET permite etiquetar cada nudo en ``[TAGS]`` (``NODE <id> <etiqueta>``) y
-muchos modeladores usan esa etiqueta para el sector hidráulico (``Z1``…``Z5`` en
-la red de demostración del usuario). Criterio, declarado en el informe previo:
+EPANET allows tagging each node in ``[TAGS]`` (``NODE <id> <tag>``) and many modellers use
+that tag for the hydraulic sector (``Z1``…``Z5`` in the user's demonstration network).
+Criterion, stated in the preliminary report:
 
-- se toman las etiquetas de las **uniones** (F27b, D-F11-1: las de tanques y
-  embalses nombran la estructura, no un sector);
-- no son sectores las etiquetas de tipo de elemento o de instrumento
-  (``HIDRANTE``, ``SENSOR``, ``TANQUE``, ``PTAP``, ``BOMBA``…: ver
-  :data:`ETIQUETAS_NO_SECTOR`) ni las que marcan muy pocos nudos (menos de
-  :data:`MIN_NUDOS_SECTOR` o del 1 % de los nudos: un sensor o una estructura,
-  no un sector). El informe previo dice cuáles descartó y por qué;
-- hay sectores si quedan entre 2 y 200 etiquetas distintas y cubren al menos el
-  30 % de los nudos (con menos, la etiqueta parece otra cosa y no se inventa
-  una sectorización); los nudos sin etiqueta quedan "sin sector".
+- the tags of the **junctions** are used (F27b, D-F11-1: those of tanks and reservoirs name
+  the structure, not a sector);
+- tags for a type of element or instrument (``HIDRANTE``, ``SENSOR``, ``TANQUE``, ``PTAP``,
+  ``BOMBA``…: see :data:`NON_SECTOR_TAGS`) are not sectors, nor are those that mark very few
+  nodes (fewer than :data:`MIN_SECTOR_JUNCTIONS` or than 1 % of the nodes: a sensor or a
+  structure, not a sector). The preliminary report says which ones it discarded and why;
+- there are sectors if between 2 and 200 different tags remain and they cover at least 30 %
+  of the nodes (with less, the tag looks like something else and no sectorization is made
+  up); nodes without a tag stay "sin sector".
 
-Verificación en el PC del usuario (5-dic-2026): una red con 5 sectores y
-etiquetas de sensores, tanques y la PTAP salía con 27 "sectores".
+Check on the user's PC (5 Dec 2026): a network with 5 sectors and tags for sensors, tanks
+and the treatment plant showed up with 27 "sectors".
 
-Etiquetas completas (F24a): WNTR guarda solo la primera palabra de la etiqueta
-(``NODE BQ_1 San Jose`` quedaba en "San"), y con comillas guarda la comilla.
-:func:`aplicar_tags` vuelve a leer ``[TAGS]`` del texto y deja en el modelo la
-etiqueta entera: lo que va entre comillas o, sin comillas, el resto de la línea.
-Las que tienen espacios sin comillas se avisan en el informe previo: EPANET
-solo lee su primera palabra, así que el archivo no se comporta igual allí.
+Full tags (F24a): WNTR only stores the first word of the tag (``NODE BQ_1 San Jose`` ended
+as "San"), and with quotes it stores the quote. :func:`apply_tags` reads ``[TAGS]`` again
+from the text and leaves the whole tag in the model: what is between quotes or, without
+quotes, the rest of the line. Those with spaces and no quotes are reported in the
+preliminary report: EPANET only reads their first word, so the file does not behave the same
+there.
 """
 
 from __future__ import annotations
@@ -33,7 +32,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
-ETIQUETAS_NO_SECTOR = (
+NON_SECTOR_TAGS = (
     "HIDRANTE",
     "HYDRANT",
     "SENSOR",
@@ -53,158 +52,158 @@ ETIQUETAS_NO_SECTOR = (
     "EMBALSE",
     "RESERVOIR",
 )
-MIN_NUDOS_SECTOR = 3
-FRACCION_MINIMA_SECTOR = 0.01
-MIN_SECTORES = 2
-MAX_SECTORES = 200
-COBERTURA_MINIMA = 0.30
-LARGO_MAXIMO = 64
+MIN_SECTOR_JUNCTIONS = 3
+MIN_SECTOR_FRACTION = 0.01
+MIN_SECTORS = 2
+MAX_SECTORS = 200
+MIN_COVERAGE = 0.30
+MAX_LENGTH = 64
 
 
-def leer_tags(seccionado: Any) -> tuple[dict[tuple[str, str], str], list[dict[str, Any]]]:
+def read_tags(sectioned: Any) -> tuple[dict[tuple[str, str], str], list[dict[str, Any]]]:
     """
-    ``({(NODE|LINK, id): etiqueta completa}, [etiquetas con espacios sin comillas])``.
+    ``({(NODE|LINK, id): full tag}, [tags with spaces and no quotes])``.
 
-    ``seccionado`` es el :class:`TextoSeccionado` del archivo (líneas ya sin
-    comentarios). Cada aviso trae la línea, el elemento y la etiqueta leída.
+    ``sectioned`` is the file's :class:`SectionedText` (lines already without comments). Each
+    warning has the line, the element and the tag read.
     """
-    etiquetas: dict[tuple[str, str], str] = {}
-    sin_comillas: list[dict[str, Any]] = []
-    for num, datos in seccionado.secciones.get("[TAGS]", []):
-        campos = datos.split(None, 2)
-        if len(campos) < 3 or campos[0].upper() not in ("NODE", "LINK"):
+    tags: dict[tuple[str, str], str] = {}
+    unquoted: list[dict[str, Any]] = []
+    for num, data in sectioned.sections.get("[TAGS]", []):
+        fields = data.split(None, 2)
+        if len(fields) < 3 or fields[0].upper() not in ("NODE", "LINK"):
             continue
-        tipo, eid, resto = campos[0].upper(), campos[1], campos[2].strip()
-        if resto.startswith('"'):
-            cierre = resto.find('"', 1)
-            tag = (resto[1:cierre] if cierre > 0 else resto[1:]).strip()
+        kind, eid, rest = fields[0].upper(), fields[1], fields[2].strip()
+        if rest.startswith('"'):
+            shutdown = rest.find('"', 1)
+            tag = (rest[1:shutdown] if shutdown > 0 else rest[1:]).strip()
         else:
-            palabras = resto.split()
-            tag = " ".join(palabras)
-            if len(palabras) > 1:
-                sin_comillas.append({"linea": num, "tipo": tipo, "id": eid, "etiqueta": tag[:LARGO_MAXIMO]})
+            words = rest.split()
+            tag = " ".join(words)
+            if len(words) > 1:
+                unquoted.append({"linea": num, "tipo": kind, "id": eid, "etiqueta": tag[:MAX_LENGTH]})
         if tag:
-            etiquetas[(tipo, eid)] = tag
-    return etiquetas, sin_comillas
+            tags[(kind, eid)] = tag
+    return tags, unquoted
 
 
-def aplicar_tags(wn: Any, seccionado: Any) -> list[dict[str, Any]]:
-    """Deja en ``wn`` la etiqueta completa de cada nudo y enlace; devuelve las que tienen espacios sin comillas."""
-    etiquetas, sin_comillas = leer_tags(seccionado)
-    if not etiquetas:
-        return sin_comillas
-    nudos = set(wn.node_name_list)
-    enlaces = set(wn.link_name_list)
-    for (tipo, eid), tag in etiquetas.items():
-        if tipo == "NODE" and eid in nudos:
+def apply_tags(wn: Any, sectioned: Any) -> list[dict[str, Any]]:
+    """Leaves in ``wn`` the full tag of each node and link; returns those with spaces and no quotes."""
+    tags, unquoted = read_tags(sectioned)
+    if not tags:
+        return unquoted
+    junctions = set(wn.node_name_list)
+    links = set(wn.link_name_list)
+    for (kind, eid), tag in tags.items():
+        if kind == "NODE" and eid in junctions:
             wn.get_node(eid).tag = tag
-        elif tipo == "LINK" and eid in enlaces:
+        elif kind == "LINK" and eid in links:
             wn.get_link(eid).tag = tag
-    return sin_comillas
+    return unquoted
 
 
-def aviso_tags_sin_comillas(sin_comillas: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Problema del informe previo para las etiquetas con espacios sin comillas; ``None`` si no hay."""
-    if not sin_comillas:
+def unquoted_tags_notice(unquoted: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Problem in the preliminary report for tags with spaces and no quotes; ``None`` if there are none."""
+    if not unquoted:
         return None
-    distintas = list(dict.fromkeys(x["etiqueta"] for x in sin_comillas))
+    distinct_items = list(dict.fromkeys(x["etiqueta"] for x in unquoted))
     return {
         "codigo": "ETIQUETAS_CON_ESPACIOS",
         "severidad": "advertencia",
         "mensaje": (
-            f"{len(sin_comillas)} etiqueta{'s' if len(sin_comillas) > 1 else ''} de [TAGS] "
-            f"tiene{'n' if len(sin_comillas) > 1 else ''} espacios sin comillas (p. ej. «{distintas[0]}»). "
+            f"{len(unquoted)} etiqueta{'s' if len(unquoted) > 1 else ''} de [TAGS] "
+            f"tiene{'n' if len(unquoted) > 1 else ''} espacios sin comillas (p. ej. «{distinct_items[0]}»). "
             "La plataforma toma la etiqueta completa, pero EPANET solo lee la primera palabra: "
             'póngalas entre comillas ("San Jose") para que el archivo funcione igual en los dos'
         ),
-        "total": len(sin_comillas),
-        "ejemplos": [f"línea {x['linea']}: {x['tipo']} {x['id']} {x['etiqueta']}" for x in sin_comillas[:5]],
+        "total": len(unquoted),
+        "ejemplos": [f"línea {x['linea']}: {x['tipo']} {x['id']} {x['etiqueta']}" for x in unquoted[:5]],
     }
 
 
-def _etiqueta_cruda(nodo: Any) -> str | None:
-    tag = str(getattr(nodo, "tag", None) or "").strip()
-    return tag[:LARGO_MAXIMO] if tag else None
+def _raw_tag(node: Any) -> str | None:
+    tag = str(getattr(node, "tag", None) or "").strip()
+    return tag[:MAX_LENGTH] if tag else None
 
 
-def _es_union(nodo: Any) -> bool:
-    return getattr(nodo, "node_type", "Junction") == "Junction"
+def _is_junction(node: Any) -> bool:
+    return getattr(node, "node_type", "Junction") == "Junction"
 
 
-def clasificar_etiquetas(wn: Any) -> tuple[dict[str, str], dict[str, str]]:
-    """``({nudo: sector}, {etiqueta descartada: motivo})`` antes de aplicar el criterio global."""
-    nombres = list(wn.node_name_list)
-    candidatas: dict[str, str] = {}
-    descartadas: dict[str, str] = {}
-    for n in nombres:
-        nodo = wn.get_node(n)
-        tag = _etiqueta_cruda(nodo)
+def classify_tags(wn: Any) -> tuple[dict[str, str], dict[str, str]]:
+    """``({node: sector}, {discarded tag: reason})`` before applying the global criterion."""
+    names = list(wn.node_name_list)
+    candidate_items: dict[str, str] = {}
+    discarded: dict[str, str] = {}
+    for n in names:
+        node = wn.get_node(n)
+        tag = _raw_tag(node)
         if tag is None:
             continue
-        if any(e in tag.upper() for e in ETIQUETAS_NO_SECTOR):
-            descartadas.setdefault(tag, "nombra un elemento o instrumento, no un sector")
-        elif not _es_union(nodo):
-            descartadas.setdefault(tag, "etiqueta de un tanque o embalse")
+        if any(e in tag.upper() for e in NON_SECTOR_TAGS):
+            discarded.setdefault(tag, "nombra un elemento o instrumento, no un sector")
+        elif not _is_junction(node):
+            discarded.setdefault(tag, "etiqueta de un tanque o embalse")
         else:
-            candidatas[n] = tag
-    conteo = Counter(candidatas.values())
-    minimo = max(MIN_NUDOS_SECTOR, int(FRACCION_MINIMA_SECTOR * len(nombres)))
-    pocas = {t for t, c in conteo.items() if c < minimo}
-    for t in pocas:
-        descartadas[t] = f"marca {conteo[t]} nudo(s), menos de {minimo}: un punto, no un sector"
-    # una etiqueta descartada en un tanque puede seguir siendo sector en uniones
-    sectores = {n: t for n, t in candidatas.items() if t not in pocas}
-    for t in set(sectores.values()):
-        descartadas.pop(t, None)
-    return sectores, descartadas
+            candidate_items[n] = tag
+    count_value = Counter(candidate_items.values())
+    minimum = max(MIN_SECTOR_JUNCTIONS, int(MIN_SECTOR_FRACTION * len(names)))
+    few = {t for t, c in count_value.items() if c < minimum}
+    for t in few:
+        discarded[t] = f"marca {count_value[t]} nudo(s), menos de {minimum}: un punto, no un sector"
+    # a tag discarded on a tank may still be a sector on junctions
+    sectors = {n: t for n, t in candidate_items.items() if t not in few}
+    for t in set(sectors.values()):
+        discarded.pop(t, None)
+    return sectors, discarded
 
 
-def sectores_de_tags(wn: Any) -> dict[str, str]:
-    """``{nudo: sector}`` si el modelo declara sectores según el criterio del módulo; si no, vacío."""
-    nombres = list(wn.node_name_list)
-    if not nombres:
+def sectors_from_tags(wn: Any) -> dict[str, str]:
+    """``{node: sector}`` if the model declares sectors by the module's criterion; otherwise empty."""
+    names = list(wn.node_name_list)
+    if not names:
         return {}
-    etiquetas, _ = clasificar_etiquetas(wn)
-    distintas = set(etiquetas.values())
-    if not MIN_SECTORES <= len(distintas) <= MAX_SECTORES:
+    tags, _ = classify_tags(wn)
+    distinct_items = set(tags.values())
+    if not MIN_SECTORS <= len(distinct_items) <= MAX_SECTORS:
         return {}
-    if len(etiquetas) / len(nombres) < COBERTURA_MINIMA:
+    if len(tags) / len(names) < MIN_COVERAGE:
         return {}
-    return etiquetas
+    return tags
 
 
-def resumen_sectores(wn: Any) -> dict[str, Any]:
-    """Lo que el informe previo muestra: cuántos sectores, cuáles y cuántos nudos tiene cada uno."""
-    asignados = sectores_de_tags(wn)
-    _, descartadas = clasificar_etiquetas(wn) if wn.node_name_list else ({}, {})
-    conteo = Counter(asignados.values())
+def sectors_summary(wn: Any) -> dict[str, Any]:
+    """What the preliminary report shows: how many sectors, which ones and how many nodes each has."""
+    assigned_items = sectors_from_tags(wn)
+    _, discarded = classify_tags(wn) if wn.node_name_list else ({}, {})
+    count_value = Counter(assigned_items.values())
     total = len(wn.node_name_list)
-    detectados = len(conteo)
-    if detectados:
-        mensaje = (
-            f"{detectados} sectores en [TAGS] ({', '.join(sorted(conteo)[:10])}"
-            f"{'…' if detectados > 10 else ''}): se importan como sectores de la red."
+    detected_items = len(count_value)
+    if detected_items:
+        message = (
+            f"{detected_items} sectores en [TAGS] ({', '.join(sorted(count_value)[:10])}"
+            f"{'…' if detected_items > 10 else ''}): se importan como sectores de la red."
         )
-        if len(asignados) < total:
-            mensaje += f" {total - len(asignados)} nudos no tienen sector."
-        if descartadas:
-            mensaje += (
-                f" {len(descartadas)} etiquetas no se toman como sector (sensores, tanques, estructuras o puntos "
+        if len(assigned_items) < total:
+            message += f" {total - len(assigned_items)} nudos no tienen sector."
+        if discarded:
+            message += (
+                f" {len(discarded)} etiquetas no se toman como sector (sensores, tanques, estructuras o puntos "
                 "aislados): ver el detalle."
             )
     else:
-        mensaje = "El modelo no declara sectores en [TAGS]."
+        message = "El modelo no declara sectores en [TAGS]."
     return {
-        "detectados": detectados,
-        "codigos": sorted(conteo),
-        "nodos_por_sector": dict(sorted(conteo.items())),
-        "nodos_sin_sector": total - len(asignados),
-        "etiquetas_descartadas": dict(sorted(descartadas.items())[:50]),
+        "detectados": detected_items,
+        "codigos": sorted(count_value),
+        "nodos_por_sector": dict(sorted(count_value.items())),
+        "nodos_sin_sector": total - len(assigned_items),
+        "etiquetas_descartadas": dict(sorted(discarded.items())[:50]),
         "criterio": (
             "Etiquetas de las uniones en [TAGS], sin las de elementos o instrumentos (hidrante, sensor, tanque, PTAP, "
-            f"bomba, válvula…) ni las que marcan menos de {MIN_NUDOS_SECTOR} nudos o del "
-            f"{int(FRACCION_MINIMA_SECTOR * 100)} % de la red; entre {MIN_SECTORES} y {MAX_SECTORES} distintas que "
-            f"cubran al menos el {int(COBERTURA_MINIMA * 100)} % de los nudos."
+            f"bomba, válvula…) ni las que marcan menos de {MIN_SECTOR_JUNCTIONS} nudos o del "
+            f"{int(MIN_SECTOR_FRACTION * 100)} % de la red; entre {MIN_SECTORS} y {MAX_SECTORS} distintas que "
+            f"cubran al menos el {int(MIN_COVERAGE * 100)} % de los nudos."
         ),
-        "mensaje": mensaje,
+        "mensaje": message,
     }

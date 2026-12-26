@@ -18,11 +18,11 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 
-from api.services.ingesta.informe import construir_informe
-from api.services.ingesta.lector import leer_inp
-from api.services.ingesta.sectores import aviso_tags_sin_comillas, leer_tags, resumen_sectores
-from epanet.cartografia import caudales_medios, guardar_caudales, red_sin_caudales
-from epanet.importer import importar
+from api.services.ingestion.import_report import build_report
+from api.services.ingestion.reader import read_inp
+from api.services.ingestion.sectors import read_tags, sectors_summary, unquoted_tags_notice
+from epanet.cartography import mean_flows, network_without_flows, save_flows
+from epanet.importer import import_network
 from scripts.generar_red_grande import CENTRO_LONLAT, generar
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -44,33 +44,33 @@ class TestEtiquetasCompletas:
 
     def test_nombres_con_espacios_sin_comillas_se_leen_enteros_y_se_avisan(self):
         texto = _con_tags(generar(300), {"Z1": "San Jose", "Z2": "Bella  Vista", "Z3": "20 de Julio"})
-        leido = leer_inp(texto.encode())
-        codigos = resumen_sectores(leido.wn)["codigos"]
+        leido = read_inp(texto.encode())
+        codigos = sectors_summary(leido.wn)["codigos"]
         assert {"San Jose", "Bella Vista", "20 de Julio"} <= set(codigos)
         assert not {"San", "Bella", "20"} & set(codigos)
-        assert leido.tags_sin_comillas and all(" " in x["etiqueta"] for x in leido.tags_sin_comillas)
-        aviso = aviso_tags_sin_comillas(leido.tags_sin_comillas)
+        assert leido.unquoted_tags and all(" " in x["etiqueta"] for x in leido.unquoted_tags)
+        aviso = unquoted_tags_notice(leido.unquoted_tags)
         assert aviso is not None and aviso["codigo"] == "ETIQUETAS_CON_ESPACIOS"
         assert aviso["severidad"] == "advertencia" and "comillas" in aviso["mensaje"]
         assert aviso["ejemplos"][0].startswith("línea ")
 
     def test_nombres_entre_comillas_se_leen_sin_comillas_y_sin_aviso(self):
         texto = _con_tags(generar(300), {"Z1": '"San Jose"', "Z2": '"Bella Vista"'})
-        leido = leer_inp(texto.encode())
-        codigos = resumen_sectores(leido.wn)["codigos"]
+        leido = read_inp(texto.encode())
+        codigos = sectors_summary(leido.wn)["codigos"]
         assert {"San Jose", "Bella Vista"} <= set(codigos)
         assert not any('"' in c for c in codigos)
-        assert leido.tags_sin_comillas == []
-        assert aviso_tags_sin_comillas(leido.tags_sin_comillas) is None
+        assert leido.unquoted_tags == []
+        assert unquoted_tags_notice(leido.unquoted_tags) is None
 
     def test_una_palabra_no_cambia_ni_avisa(self):
-        leido = leer_inp(generar(300).encode())
-        assert resumen_sectores(leido.wn)["codigos"] == ["Z1", "Z2", "Z3", "Z4", "Z5"]
-        assert leido.tags_sin_comillas == []
+        leido = read_inp(generar(300).encode())
+        assert sectors_summary(leido.wn)["codigos"] == ["Z1", "Z2", "Z3", "Z4", "Z5"]
+        assert leido.unquoted_tags == []
 
     def test_leer_tags_enlaces_y_lineas_raras(self):
         class Sec:
-            secciones = {
+            sections = {
                 "[TAGS]": [
                     (10, 'LINK  P1  "Tramo norte"'),
                     (11, "NODE  N1  Hidrante   esquina"),
@@ -80,7 +80,7 @@ class TestEtiquetasCompletas:
                 ]
             }
 
-        etiquetas, avisos = leer_tags(Sec())
+        etiquetas, avisos = read_tags(Sec())
         assert etiquetas == {
             ("LINK", "P1"): "Tramo norte",
             ("NODE", "N1"): "Hidrante esquina",
@@ -90,7 +90,7 @@ class TestEtiquetasCompletas:
 
     def test_el_informe_previo_lo_avisa(self):
         texto = _con_tags(generar(300), {"Z1": "San Jose"})
-        informe = construir_informe(texto.encode(), "red.inp")
+        informe = build_report(texto.encode(), "red.inp")
         codigos = [p["codigo"] for p in informe["diagnostico"]["problemas"]]
         assert "ETIQUETAS_CON_ESPACIOS" in codigos
         assert "San Jose" in informe["sectores"]["codigos"]
@@ -99,7 +99,7 @@ class TestEtiquetasCompletas:
         inp = RAIZ / "epanet" / "modelos" / "red_cerete_profesional_v9" / "red_activa.inp"
         if not inp.exists():
             pytest.skip("la red v9 no está en este entorno")
-        codigos = resumen_sectores(leer_inp(inp.read_bytes()).wn)["codigos"]
+        codigos = sectors_summary(read_inp(inp.read_bytes()).wn)["codigos"]
         assert {"San Jose", "Bella Vista", "20 de Julio", "Zona Comercial"} <= set(codigos)
 
 
@@ -132,7 +132,7 @@ def red_f24a(db, tmp_path):
         {"g": '{"metodo": "epsg", "crs": "EPSG:9377"}'},
     ).scalar_one()
     try:
-        importar(str(ruta), "red_f24a", recreate=True, db=db)
+        import_network(str(ruta), "red_f24a", recreate=True, db=db)
         yield db, rid
     finally:
         db.rollback()
@@ -210,24 +210,24 @@ class TestCaudales:
                 ),
             }
 
-        medios = caudales_medios(Resultados(), 0, 7200)
+        medios = mean_flows(Resultados(), 0, 7200)
         assert medios["P1"] == (pytest.approx(2.0), pytest.approx(0.2))
         assert medios["P2"] == (pytest.approx(-2.0), pytest.approx(0.2))
         # Un enlace sin ningún valor no se guarda (un paso NaN suelto no cuenta en la media)
         assert "P3" not in medios
         # Ventana sin pasos: toda la simulación
-        todo = caudales_medios(Resultados(), 90000, 99000)
+        todo = mean_flows(Resultados(), 90000, 99000)
         assert todo["P1"][0] == pytest.approx(14 / 3) and todo["P2"][0] == pytest.approx(-2.0)
 
     def test_guardar_cambia_la_version_de_teselas_y_las_teselas_lo_traen(self, red_f24a):
         db, rid = red_f24a
-        assert red_sin_caudales(db, rid)
+        assert network_without_flows(db, rid)
         antes = db.execute(
             text("SELECT tiles_version AS teselas_version FROM networks WHERE id = :r"), {"r": rid}
         ).scalar_one()
-        n = guardar_caudales(db, rid, None, {"VA00001": (12.5, 0.8), "NO_EXISTE": (1.0, 1.0)})
+        n = save_flows(db, rid, None, {"VA00001": (12.5, 0.8), "NO_EXISTE": (1.0, 1.0)})
         assert n == 2
-        assert not red_sin_caudales(db, rid)
+        assert not network_without_flows(db, rid)
         assert db.execute(text("SELECT count(*) FROM pipe_flows WHERE network_id = :r"), {"r": rid}).scalar_one() == 1
         despues = db.execute(
             text("SELECT tiles_version AS teselas_version FROM networks WHERE id = :r"), {"r": rid}

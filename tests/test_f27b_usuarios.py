@@ -24,7 +24,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from api.services import firma
+from api.services import signature
 from tests.f27_firma_util import CLAVE_ING, auth, crear_usuario, texto_pdf, token
 from tests.test_auditoria import _auditar, auditoria_aislada  # noqa: F401
 from tests.test_f27_aval import AVAL, _avalar, sin_avales  # noqa: F401
@@ -342,16 +342,16 @@ def _limpiar_revocaciones(db) -> None:
 
 class TestReporteDiceReporte:
     def test_declaracion_y_pdf_firmado_del_reporte(self, client, firmante, db, tmp_path, monkeypatch):  # noqa: F811
-        assert "del reporte" in firma.declaracion("reporte_regulatorio")
-        assert "del dictamen" in firma.declaracion("dictamen_auditoria")
-        assert firma.declaracion("dictamen_auditoria") == firma.DECLARACION  # los dictámenes no cambian
+        assert "del reporte" in signature.statement("reporte_regulatorio")
+        assert "del dictamen" in signature.statement("dictamen_auditoria")
+        assert signature.statement("dictamen_auditoria") == signature.STATEMENT  # los dictámenes no cambian
 
         from api.tasks import report_tasks
 
         monkeypatch.setenv("REPORTES_DIR", str(tmp_path / "rep"))
         monkeypatch.setenv("AUDIT_DIR", str(tmp_path / "aud"))
         r = report_tasks.generar_pdf_semanal.run("cerete")
-        doc = firma.de_referencia(db, "reporte_regulatorio", r["reporte_id"])
+        doc = signature.reference_items(db, "reporte_regulatorio", r["reporte_id"])
         _validar(client, firmante)
         f = _firmar(client, firmante["token"], doc["id"])
         assert f.status_code == 200, f.text

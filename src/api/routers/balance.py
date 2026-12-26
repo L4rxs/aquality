@@ -3,7 +3,7 @@
 Balance hídrico (IANC): ``GET /api/v1/balance/ianc`` con filtro opcional por red.
 
 Protegido con RBAC (admin, gerencia, ingeniero). La lógica vive en
-``api.services.balance_hidrico``.
+``api.services.water_balance``.
 """
 
 from typing import Any
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from api.core.database import get_db
 from api.core.security import require_role
-from api.services import balance_hidrico
+from api.services import water_balance
 
 router = APIRouter(prefix="/api/v1/balance", tags=["Balance Hídrico"])
 
@@ -30,4 +30,4 @@ def obtener_ianc(
     - Sin parámetro: últimos 48 registros de todas las redes.
     - Con ``red_codigo``: últimos 24 registros de esa red.
     """
-    return balance_hidrico.historial_ianc(db, red_codigo)
+    return water_balance.nrw_history(db, red_codigo)

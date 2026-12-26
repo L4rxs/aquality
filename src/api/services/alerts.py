@@ -1,9 +1,8 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Alertas operativas: consulta con filtros, detalle, creación manual y atención (F10a).
+"""Operational alerts: filtered list, detail, manual creation and handling (F10a).
 
-Antes vivía en ``api/routers/alertas.py``. Cada alerta del listado lleva las
-coordenadas reales de su nodo (null si no tiene geometría) y el filtro por red
-se aplica siempre (Semana 1).
+It used to live in the alerts router. Each alert in the list carries the real coordinates
+of its node (null if it has no geometry) and the network filter always applies (week 1).
 """
 
 from __future__ import annotations
@@ -14,42 +13,42 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.errors import DomainError
-from api.schemas.alertas import AlertaCreate, AlertaUpdate
+from api.schemas.alerts import AlertCreate, AlertUpdate
 
 
-def listar(
+def list_items(
     db: Session,
     *,
-    severidad: str | None,
-    tipo: str | None,
-    atendida: bool | None,
-    red_id: int | None,
-    activa: bool | None,
-    origen: str | None,
+    severity: str | None,
+    kind: str | None,
+    acknowledged: bool | None,
+    network_id: int | None,
+    active: bool | None,
+    source: str | None,
     limit: int,
     offset: int,
 ) -> dict[str, Any]:
-    """Alertas paginadas, la más reciente primero, con el total que cumple los filtros."""
-    filtros = ""
+    """Paginated alerts, most recent first, with the total that matches the filters."""
+    filters = ""
     params: dict[str, Any] = {"limit": limit, "offset": offset}
 
-    if severidad:
-        filtros += " AND a.severity = :sev"
-        params["sev"] = severidad
-    if tipo:
-        filtros += " AND a.type = :tip"
-        params["tip"] = tipo
-    if red_id is not None:
-        filtros += " AND a.network_id = :mid"
-        params["mid"] = red_id
-    if activa is not None:
-        filtros += " AND a.is_active = :act"
-        params["act"] = activa
-    if origen:
-        filtros += " AND a.origin = :ori"
-        params["ori"] = origen
-    if atendida is not None:
-        filtros += " AND a.acknowledged_at IS NOT NULL" if atendida else " AND a.acknowledged_at IS NULL"
+    if severity:
+        filters += " AND a.severity = :sev"
+        params["sev"] = severity
+    if kind:
+        filters += " AND a.type = :tip"
+        params["tip"] = kind
+    if network_id is not None:
+        filters += " AND a.network_id = :mid"
+        params["mid"] = network_id
+    if active is not None:
+        filters += " AND a.is_active = :act"
+        params["act"] = active
+    if source:
+        filters += " AND a.origin = :ori"
+        params["ori"] = source
+    if acknowledged is not None:
+        filters += " AND a.acknowledged_at IS NOT NULL" if acknowledged else " AND a.acknowledged_at IS NULL"
 
     rows = db.execute(
         text(f"""
@@ -59,18 +58,18 @@ def listar(
                ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon
         FROM alerts a
         LEFT JOIN nodes n ON n.network_id = a.network_id AND n.id = a.node_id
-        WHERE 1=1 {filtros}
+        WHERE 1=1 {filters}
         ORDER BY a.created_at DESC LIMIT :limit OFFSET :offset
     """),
         params,
     ).fetchall()
 
     count_params = {k: v for k, v in params.items() if k not in ("limit", "offset")}
-    total = db.execute(text(f"SELECT COUNT(*) FROM alerts a WHERE 1=1 {filtros}"), count_params).scalar()
+    total = db.execute(text(f"SELECT COUNT(*) FROM alerts a WHERE 1=1 {filters}"), count_params).scalar()
 
-    alertas = []
+    alerts = []
     for row in rows:
-        alertas.append(
+        alerts.append(
             {
                 "id": row.id,
                 "red_id": row.red_id,
@@ -91,11 +90,11 @@ def listar(
             }
         )
 
-    return {"alertas": alertas, "total": total, "limit": limit, "offset": offset}
+    return {"alertas": alerts, "total": total, "limit": limit, "offset": offset}
 
 
-def detalle(db: Session, alerta_id: int) -> dict[str, Any]:
-    """Detalle de una alerta; 404 si no existe."""
+def detail(db: Session, alert_id: int) -> dict[str, Any]:
+    """Detail of an alert; 404 if it does not exist."""
     row = db.execute(
         text("""
         SELECT id, node_id AS nodo_id, type AS tipo, severity AS severidad, description AS descripcion,
@@ -104,11 +103,11 @@ def detalle(db: Session, alerta_id: int) -> dict[str, Any]:
         FROM alerts
         WHERE id = :aid
     """),
-        {"aid": alerta_id},
+        {"aid": alert_id},
     ).fetchone()
 
     if not row:
-        raise DomainError(404, f"Alerta {alerta_id} no encontrada")
+        raise DomainError(404, f"Alerta {alert_id} no encontrada")
 
     return {
         "id": row.id,
@@ -123,8 +122,8 @@ def detalle(db: Session, alerta_id: int) -> dict[str, Any]:
     }
 
 
-def crear(db: Session, alerta: AlertaCreate, usuario: dict[str, Any]) -> dict[str, Any]:
-    """Crea una alerta manual (``origen = 'manual'``); 500 si la base la rechaza."""
+def create(db: Session, alert: AlertCreate, user: dict[str, Any]) -> dict[str, Any]:
+    """Creates a manual alert (``source = 'manual'``); 500 if the database rejects it."""
     try:
         result = db.execute(
             text("""
@@ -133,11 +132,11 @@ def crear(db: Session, alerta: AlertaCreate, usuario: dict[str, Any]) -> dict[st
             RETURNING id, created_at
         """),
             {
-                "nid": alerta.nodo_id,
-                "tipo": alerta.tipo,
-                "sev": alerta.severidad,
-                "desc": alerta.descripcion,
-                "user_id": usuario["id"],
+                "nid": alert.nodo_id,
+                "tipo": alert.tipo,
+                "sev": alert.severidad,
+                "desc": alert.descripcion,
+                "user_id": user["id"],
             },
         ).one()
 
@@ -150,10 +149,10 @@ def crear(db: Session, alerta: AlertaCreate, usuario: dict[str, Any]) -> dict[st
             "id": new_id,
             "mensaje": "Alerta creada exitosamente",
             "created_at": created_at.isoformat(),
-            "nodo_id": alerta.nodo_id,
-            "tipo": alerta.tipo,
-            "severidad": alerta.severidad,
-            "creado_por": usuario["username"],
+            "nodo_id": alert.nodo_id,
+            "tipo": alert.tipo,
+            "severidad": alert.severidad,
+            "creado_por": user["username"],
         }
 
     except Exception as e:
@@ -161,21 +160,21 @@ def crear(db: Session, alerta: AlertaCreate, usuario: dict[str, Any]) -> dict[st
         raise DomainError(500, f"Error creando alerta: {str(e)}") from e
 
 
-def atender(db: Session, alerta_id: int, update: AlertaUpdate, usuario: dict[str, Any]) -> dict[str, Any]:
-    """Marca la alerta como atendida; 404 si no existe y 400 si ya estaba atendida."""
-    # Verificar que existe
-    alerta = db.execute(
+def attend(db: Session, alert_id: int, update: AlertUpdate, user: dict[str, Any]) -> dict[str, Any]:
+    """Marks the alert as handled; 404 if it does not exist and 400 if it already was."""
+    # Check that it exists
+    alert = db.execute(
         text("""
         SELECT id, acknowledged_at AS atendida_en FROM alerts WHERE id = :aid
     """),
-        {"aid": alerta_id},
+        {"aid": alert_id},
     ).fetchone()
 
-    if not alerta:
-        raise DomainError(404, f"Alerta {alerta_id} no encontrada")
+    if not alert:
+        raise DomainError(404, f"Alerta {alert_id} no encontrada")
 
-    if alerta.atendida_en:
-        raise DomainError(400, f"Alerta {alerta_id} YA fue atendida el {alerta.atendida_en.isoformat()}")
+    if alert.atendida_en:
+        raise DomainError(400, f"Alerta {alert_id} YA fue atendida el {alert.atendida_en.isoformat()}")
 
     # Actualizar
     db.execute(
@@ -188,9 +187,9 @@ def atender(db: Session, alerta_id: int, update: AlertaUpdate, usuario: dict[str
     """),
         {
             "atend": update.atendida_en,
-            "por": update.atendida_por or usuario.get("username"),
+            "por": update.atendida_por or user.get("username"),
             "accion": update.accion_sugerida,
-            "aid": alerta_id,
+            "aid": alert_id,
         },
     )
 
@@ -198,7 +197,7 @@ def atender(db: Session, alerta_id: int, update: AlertaUpdate, usuario: dict[str
 
     return {
         "mensaje": "Alerta marcada como atendida",
-        "alerta_id": alerta_id,
+        "alerta_id": alert_id,
         "atendida_en": update.atendida_en.isoformat() if update.atendida_en else None,
         "atendida_por": update.atendida_por,
     }

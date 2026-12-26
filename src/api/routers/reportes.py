@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from api.core.security import require_role
 from api.deps import get_db
-from api.services import documentos
+from api.services import documents
 
 router = APIRouter(prefix="/api/v1/reportes", tags=["Reportes regulatorios"])
 
@@ -77,12 +77,12 @@ def descargar_reporte(
     # F11: referencia al almacén de objetos; una fila anterior a F11 solo vale si su ruta
     # está dentro de la carpeta de reportes (se traduce a una clave ``reportes/…``)
     ref = str(row[0])
-    if not documentos.es_ref(ref) and not (documentos.clave_de(ref) or "").startswith("reportes/"):
+    if not documents.is_reference(ref) and not (documents.key_for(ref) or "").startswith("reportes/"):
         raise HTTPException(403, "Ruta de archivo inválida")
     # F13: la fila ya pasó por la RLS (solo reportes de redes visibles para el usuario)
     try:
-        contenido = documentos.leer(ref)
-    except documentos.DocumentoNoEncontrado:
+        contenido = documents.read(ref)
+    except documents.DocumentNotFound:
         raise HTTPException(404, "El archivo del reporte no está disponible") from None
     sha = hashlib.sha256(contenido).hexdigest()
     if row[2] and sha != row[2]:

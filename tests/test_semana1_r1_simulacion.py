@@ -14,11 +14,11 @@ from sqlalchemy import text
 from epanet.simulator import (
     COL_TZ,
     SimulationError,
-    calcular_ventana,
+    compute_window,
     extract_results,
     get_default_inp_path,
     run_simulation,
-    simulate_red,
+    simulate_network,
 )
 
 NOW_FIJO = datetime(2026, 1, 15, 10, 30, tzinfo=COL_TZ)
@@ -26,24 +26,24 @@ NOW_FIJO = datetime(2026, 1, 15, 10, 30, tzinfo=COL_TZ)
 
 class TestVentana:
     def test_ventana_termina_en_ultima_hora_completa(self):
-        v = calcular_ventana(NOW_FIJO, 24)
+        v = compute_window(NOW_FIJO, 24)
         assert v["base"] == datetime(2026, 1, 14, 10, 0, tzinfo=COL_TZ)
         ultima = v["base"] + timedelta(hours=23)
         assert ultima < NOW_FIJO  # nunca timestamps futuros
 
     def test_simulacion_arranca_a_medianoche_para_alinear_patron(self):
-        v = calcular_ventana(NOW_FIJO, 24)
+        v = compute_window(NOW_FIJO, 24)
         assert v["epoch"] == datetime(2026, 1, 14, 0, 0, tzinfo=COL_TZ)
         assert v["offset_horas"] == 10
         assert v["duracion_sim_horas"] == 34
 
     def test_ventana_convierte_desde_utc(self):
         now_utc = datetime(2026, 1, 15, 15, 30, tzinfo=UTC)  # 10:30 COT
-        assert calcular_ventana(now_utc, 24)["base"] == calcular_ventana(NOW_FIJO, 24)["base"]
+        assert compute_window(now_utc, 24)["base"] == compute_window(NOW_FIJO, 24)["base"]
 
     def test_now_sin_tz_es_error(self):
         with pytest.raises(ValueError):
-            calcular_ventana(datetime(2026, 1, 15, 10, 30), 24)
+            compute_window(datetime(2026, 1, 15, 10, 30), 24)
 
 
 class TestExtraccion:
@@ -56,7 +56,7 @@ class TestExtraccion:
 class TestPersistencia24h:
     @pytest.fixture
     def ventana_cerete(self, db):
-        v = calcular_ventana(NOW_FIJO, 24)
+        v = compute_window(NOW_FIJO, 24)
         mid = db.execute(text("SELECT id FROM networks WHERE code='cerete'")).scalar()
         yield v, mid
         db.execute(
@@ -76,7 +76,7 @@ class TestPersistencia24h:
 
     def test_guarda_24_horas_distintas_con_curva_no_plana(self, db, ventana_cerete):
         v, mid = ventana_cerete
-        r = simulate_red("cerete", now=NOW_FIJO)
+        r = simulate_network("cerete", now=NOW_FIJO)
         assert r["success"] is True
 
         rows = db.execute(
@@ -95,7 +95,7 @@ class TestPersistencia24h:
     def test_hora_del_reloj_coincide_con_hora_del_patron(self, db, ventana_cerete):
         """El valor guardado a las 07:00 locales es la hora 7 del patrón EPANET."""
         v, mid = ventana_cerete
-        simulate_red("cerete", now=NOW_FIJO)
+        simulate_network("cerete", now=NOW_FIJO)
 
         # La simulación arranca el 14-ene 00:00; las 07:00 del 15-ene son
         # t = 31 h (hora 7 del patrón en el segundo día del periodo extendido).
@@ -123,9 +123,9 @@ class TestPersistencia24h:
         ``incremental=False``.
         """
         v, mid = ventana_cerete
-        r1 = simulate_red("cerete", now=NOW_FIJO)
-        assert simulate_red("cerete", now=NOW_FIJO)["registros"] == 0
-        r2 = simulate_red("cerete", now=NOW_FIJO, incremental=False)
+        r1 = simulate_network("cerete", now=NOW_FIJO)
+        assert simulate_network("cerete", now=NOW_FIJO)["registros"] == 0
+        r2 = simulate_network("cerete", now=NOW_FIJO, incremental=False)
         assert r2["registros"] == r1["registros"]
 
         ids = db.execute(
@@ -141,4 +141,4 @@ class TestPersistencia24h:
 class TestErroresVisibles:
     def test_red_sin_inp_lanza_excepcion(self):
         with pytest.raises(SimulationError):
-            simulate_red("red_que_no_existe_xyz")
+            simulate_network("red_que_no_existe_xyz")

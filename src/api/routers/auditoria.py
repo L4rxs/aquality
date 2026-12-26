@@ -26,9 +26,9 @@ from api.core.errors import DomainError
 from api.core.problems import problem
 from api.core.security import require_role
 from api.deps import get_db
-from api.schemas.auditoria import EmpalmesIn, ExcepcionIn, ReglaIn
-from api.services.auditoria import excepcion, ingesta, proyectos, servicio
-from api.services.normativo import ServicioNormativo
+from api.schemas.audit import ConnectionsIn, ExceptionIn, RuleIn
+from api.services.audit import ingestion, justified_exception, projects, service
+from api.services.regulatory import RegulatoryService
 
 TipoZona = Literal["residencial_unifamiliar", "residencial_multifamiliar", "comercial", "industrial", "publica"]
 
@@ -38,7 +38,7 @@ ROLES_EDICION = ["admin", "ingeniero"]
 ROLES_LECTURA = ["admin", "ingeniero", "gerencia"]
 
 
-def _error(e: ingesta.IngestaError) -> JSONResponse:
+def _error(e: ingestion.IngestionError) -> JSONResponse:
     """Error de ingesta en formato RFC 9457, con sus datos extra como extensiones."""
     return problem(None, e.http_status, str(e), **e.extra)
 
@@ -57,7 +57,7 @@ async def diagnostico(
     target_municipio_id: int | None = Form(
         None, deprecated=True, description="Alias obsoleto de red_objetivo_id (F13)"
     ),
-    radio_empalme_m: float = Form(ingesta.RADIO_EMPALME_POR_DEFECTO_M, gt=0, le=50),
+    radio_empalme_m: float = Form(ingestion.DEFAULT_CONNECTION_RADIUS_M, gt=0, le=50),
     puntos_control: str | None = Form(None, description="JSON [{nodo|x,y, lon, lat}] para coordenadas locales"),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
@@ -67,10 +67,10 @@ async def diagnostico(
     contenido = await _leer(file)
     red_objetivo_id = red_objetivo_id if red_objetivo_id is not None else target_municipio_id
     try:
-        a = ingesta.analizar(
-            db, contenido, tipo, crs, red_objetivo_id, radio_empalme_m, ingesta.puntos_de_json(puntos_control)
+        a = ingestion.analyze(
+            db, contenido, tipo, crs, red_objetivo_id, radio_empalme_m, ingestion.points_from_json(puntos_control)
         )
-    except ingesta.IngestaError as e:
+    except ingestion.IngestionError as e:
         return _error(e)
     return {
         "archivo": file.filename,
@@ -94,7 +94,7 @@ async def crear_proyecto(
     target_municipio_id: int | None = Form(
         None, deprecated=True, description="Alias obsoleto de red_objetivo_id (F13)"
     ),
-    radio_empalme_m: float = Form(ingesta.RADIO_EMPALME_POR_DEFECTO_M, gt=0, le=50),
+    radio_empalme_m: float = Form(ingestion.DEFAULT_CONNECTION_RADIUS_M, gt=0, le=50),
     puntos_control: str | None = Form(None, description="JSON [{nodo|x,y, lon, lat}] para coordenadas locales"),
     contratista: str | None = Form(None, max_length=200),
     interventor: str | None = Form(None, max_length=200),
@@ -125,23 +125,19 @@ async def crear_proyecto(
     contenido = await _leer(file)
     red_objetivo_id = red_objetivo_id if red_objetivo_id is not None else target_municipio_id
     try:
-        a = ingesta.analizar(
-            db, contenido, tipo, crs, red_objetivo_id, radio_empalme_m, ingesta.puntos_de_json(puntos_control)
+        a = ingestion.analyze(
+            db, contenido, tipo, crs, red_objetivo_id, radio_empalme_m, ingestion.points_from_json(puntos_control)
         )
-    except ingesta.IngestaError as e:
+    except ingestion.IngestionError as e:
         return _error(e)
     if not a["diagnostico"]["apto_para_auditoria"]:
         return problem(
             None,
             422,
             "El proyecto tiene errores bloqueantes; corríjalos antes de auditarlo",
-            **{
-                "diagnostico": a["diagnostico"],
-                "crs": a["crs"],
-                "empalmes": a["empalmes"],
-            },
+            **{"diagnostico": a["diagnostico"], "crs": a["crs"], "empalmes": a["empalmes"]},
         )
-    pid = servicio.crear_proyecto(
+    pid = service.create_project(
         db,
         a,
         {
@@ -181,7 +177,7 @@ def listar_proyectos(
     db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
 ) -> dict[str, Any]:
     """Proyectos, el más reciente primero, con el estado de su última auditoría."""
-    return proyectos.listar(db)
+    return projects.list_items(db)
 
 
 @router.get("/proyectos/{pid}", response_model=None)
@@ -189,15 +185,18 @@ def detalle_proyecto(
     pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
 ) -> dict[str, Any]:
     """Detalle del proyecto: GeoJSON, diagnóstico, empalmes y última auditoría."""
-    return proyectos.detalle(db, pid)
+    return projects.detail(db, pid)
 
 
 @router.put("/proyectos/{pid}/empalmes", response_model=None)
 def confirmar_empalmes(
-    pid: int, body: EmpalmesIn, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_EDICION))
+    pid: int,
+    body: ConnectionsIn,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_role(ROLES_EDICION)),
 ) -> dict[str, Any]:
     """Confirma los empalmes del proyecto con la red existente (422 si alguno no fue detectado)."""
-    return proyectos.confirmar_empalmes(db, pid, body.confirmados, body.demanda_reemplazada)
+    return projects.confirm_connections(db, pid, body.confirmados, body.demanda_reemplazada)
 
 
 @router.post("/proyectos/{pid}/ejecutar", status_code=202, response_model=None)
@@ -205,7 +204,7 @@ def ejecutar(
     pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_EDICION))
 ) -> dict[str, Any]:
     """Encola la auditoría normativa en la cola `auditoria` (409 si ya hay una en curso)."""
-    return proyectos.encolar_ejecucion(db, pid, current_user["id"])
+    return projects.enqueue_execution(db, pid, current_user["id"])
 
 
 @router.get("/proyectos/{pid}/auditorias/{run_id}", response_model=None)
@@ -218,14 +217,14 @@ def resultado(
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
 ) -> dict[str, Any]:
     """Resultado de una auditoría con sus hallazgos, filtrables por severidad y escenario."""
-    return proyectos.resultado(db, pid, run_id, severidad, escenario)
+    return projects.result(db, pid, run_id, severidad, escenario)
 
 
 @router.post("/proyectos/{pid}/auditorias/{run_id}/excepcion", response_model=None)
 def excepcion_justificada(
     pid: int,
     run_id: int,
-    body: ExcepcionIn,
+    body: ExceptionIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
@@ -235,7 +234,9 @@ def excepcion_justificada(
     Exige su contraseña y un perfil profesional que pueda firmar; queda en la bitácora con nombre y matrícula.
     """
     try:
-        exc = excepcion.emitir(db, pid, run_id, current_user["id"], body.justificacion, body.mitigacion, body.password)
+        exc = justified_exception.issue(
+            db, pid, run_id, current_user["id"], body.justificacion, body.mitigacion, body.password
+        )
     except DomainError as e:
         access_log.register(
             access_log.EXCEPTION_JUSTIFIED,
@@ -262,7 +263,7 @@ def dictamen_pdf(
     pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
 ) -> Response:
     """Último dictamen del proyecto en PDF, con su SHA-256 y su huella en las cabeceras."""
-    d = proyectos.dictamen(db, pid)
+    d = projects.opinion(db, pid)
     return Response(
         d["contenido"],
         media_type="application/pdf",
@@ -279,13 +280,13 @@ def listar_reglas(
     db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
 ) -> dict[str, Any]:
     """Todas las reglas, incluidas las operativas (escenarios y telecontrol, F5)."""
-    return {"reglas": list(ServicioNormativo(db).reglas().values())}
+    return {"reglas": list(RegulatoryService(db).rules().values())}
 
 
 @router.put("/reglas/{codigo}", response_model=None)
 def actualizar_regla(
     codigo: str,
-    body: ReglaIn,
+    body: RuleIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
@@ -297,7 +298,7 @@ def actualizar_regla(
     criterios técnicos.
     """
     try:
-        version = proyectos.actualizar_regla(db, codigo, body, current_user["id"], current_user.get("rol_nombre"))
+        version = projects.update_rule(db, codigo, body, current_user["id"], current_user.get("rol_nombre"))
     except DomainError as e:
         if e.status == 403:
             access_log.register(
@@ -314,7 +315,7 @@ def actualizar_regla(
         user=current_user,
         detail={"codigo": codigo, "version": version, **body.model_dump()},
     )
-    return ServicioNormativo(db).reglas()[codigo]
+    return RegulatoryService(db).rules()[codigo]
 
 
 @router.get("/verificar/{huella}", response_model=None)
@@ -325,4 +326,4 @@ def verificar(huella: str, db: Session = Depends(get_db)) -> dict[str, Any]:
     """
     # F13: pública y sin organización; devuelve solo el documento de esa huella
     with rls.context(rls.SYSTEM):
-        return proyectos.verificar(db, huella)
+        return projects.verify(db, huella)

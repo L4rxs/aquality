@@ -87,8 +87,8 @@ sys.path.insert(0, str(RAIZ / "src"))
 
 from api.core.access_log import BACKUP_RESTORED, RESTORED_FROM  # noqa: E402
 from api.core.database import engine  # noqa: E402
-from api.services import documentos  # noqa: E402
-from api.services.almacen import ObjetoInmutable, almacen  # noqa: E402
+from api.services import documents  # noqa: E402
+from api.services.storage import ImmutableObject, storage  # noqa: E402
 
 # Volúmenes anteriores a F11, relativos a /app en la imagen: se siguen respaldando para las
 # filas que guardan la ruta vieja y para la migración al almacén (``migracion_almacen``)
@@ -134,8 +134,8 @@ def sha256_archivo(ruta: str) -> str | None:
     F11: una referencia ``obj:`` o una ruta de un volumen anterior se lee del
     almacén de objetos (y, si no está, del disco); otra ruta, del disco.
     """
-    if documentos.clave_de(ruta) is not None:
-        return documentos.sha256(ruta)
+    if documents.key_for(ruta) is not None:
+        return documents.sha256(ruta)
     try:
         h = hashlib.sha256()
         with open(ruta, "rb") as f:
@@ -317,13 +317,13 @@ def manifiesto() -> dict:
 
 def indice_almacen() -> dict[str, dict]:
     """{clave: {sha256, inmutable, tamano}} de todos los objetos del almacén."""
-    a = almacen()
+    a = storage()
     indice = {}
-    for clave in a.listar(""):
-        datos = a.leer(clave)
+    for clave in a.list_items(""):
+        datos = a.read(clave)
         indice[clave] = {
             "sha256": hashlib.sha256(datos).hexdigest(),
-            "inmutable": a.es_inmutable(clave),
+            "inmutable": a.is_immutable(clave),
             "tamano": len(datos),
         }
     return indice
@@ -331,18 +331,18 @@ def indice_almacen() -> dict[str, dict]:
 
 def revisar_almacen() -> dict:
     """Resumen por prefijo y comprobación de modelos y firmados contra la base (solo lectura)."""
-    a = almacen()
+    a = storage()
     prefijos: dict[str, dict[str, int]] = {}
     claves = set()
-    for clave in a.listar(""):
+    for clave in a.list_items(""):
         claves.add(clave)
         partes = clave.split("/")
         # F13: lo nuevo va bajo org/<id>/<tipo>/…; se agrupa por organización y tipo
         pre = "/".join(partes[:3]) if partes[0] == "org" and len(partes) > 3 else partes[0]
         d = prefijos.setdefault(pre, {"objetos": 0, "bytes": 0, "bloqueados": 0})
         d["objetos"] += 1
-        d["bytes"] += len(a.leer(clave))
-        d["bloqueados"] += int(a.es_inmutable(clave))
+        d["bytes"] += len(a.read(clave))
+        d["bloqueados"] += int(a.is_immutable(clave))
     problemas: list[str] = []
     with engine.connect() as conn:
         versiones = conn.execute(
@@ -361,22 +361,22 @@ def revisar_almacen() -> dict:
         clave = str(v.clave_objeto)
         if clave not in claves:
             problemas.append(f"Modelo versión {v.numero} de la red {v.red_id}: falta {clave}")
-        elif hashlib.sha256(a.leer(clave)).hexdigest() != v.sha256:
+        elif hashlib.sha256(a.read(clave)).hexdigest() != v.sha256:
             problemas.append(f"Modelo versión {v.numero} de la red {v.red_id}: {clave} no tiene ese SHA-256")
     for f in firmados:
-        clave_doc = documentos.clave_de(f.pdf_firmado_ruta)
+        clave_doc = documents.key_for(f.pdf_firmado_ruta)
         if not clave_doc:
             continue
         clave = clave_doc
         if clave not in claves:
             problemas.append(f"Documento firmado {f.id}: falta {clave}")
             continue
-        if hashlib.sha256(a.leer(clave)).hexdigest() != f.pdf_firmado_sha256:
+        if hashlib.sha256(a.read(clave)).hexdigest() != f.pdf_firmado_sha256:
             problemas.append(f"Documento firmado {f.id}: {clave} no tiene el SHA-256 de la base")
-        if not a.es_inmutable(clave):
+        if not a.is_immutable(clave):
             problemas.append(f"Documento firmado {f.id}: {clave} no está bloqueado")
     return {
-        "almacen": a.descripcion(),
+        "almacen": a.description(),
         "objetos": len(claves),
         "por_prefijo": dict(sorted(prefijos.items())),
         "modelos_en_la_base": len(versiones),
@@ -388,20 +388,20 @@ def revisar_almacen() -> dict:
 
 def exportar_almacen(salida) -> dict[str, dict]:
     """Escribe en ``salida`` un tar con cada objeto y el índice ``almacen.json``."""
-    a = almacen()
+    a = storage()
     indice: dict[str, dict] = {}
     with tarfile.open(fileobj=salida, mode="w|") as tar:
-        for clave in a.listar(""):
-            datos = a.leer(clave)
+        for clave in a.list_items(""):
+            datos = a.read(clave)
             indice[clave] = {
                 "sha256": hashlib.sha256(datos).hexdigest(),
-                "inmutable": a.es_inmutable(clave),
+                "inmutable": a.is_immutable(clave),
                 "tamano": len(datos),
             }
             info = tarfile.TarInfo(f"almacen/{clave}")
             info.size = len(datos)
             tar.addfile(info, io.BytesIO(datos))
-        cuerpo = json.dumps({"almacen": a.descripcion(), "objetos": indice}, ensure_ascii=False, indent=1).encode()
+        cuerpo = json.dumps({"almacen": a.description(), "objetos": indice}, ensure_ascii=False, indent=1).encode()
         info = tarfile.TarInfo("almacen.json")
         info.size = len(cuerpo)
         tar.addfile(info, io.BytesIO(cuerpo))
@@ -410,8 +410,8 @@ def exportar_almacen(salida) -> dict[str, dict]:
 
 def importar_almacen(entrada) -> dict[str, int]:
     """Sube los objetos de un tar de `exportar_almacen` (los inmutables, con bloqueo)."""
-    a = almacen()
-    a.preparar()
+    a = storage()
+    a.prepare()
     conteo = {"subidos": 0, "iguales": 0, "conflictos": 0}
     datos_por_clave: dict[str, bytes] = {}
     indice: dict[str, dict] = {}
@@ -429,13 +429,13 @@ def importar_almacen(entrada) -> dict[str, int]:
         meta = indice.get(clave, {})
         if meta.get("sha256") and hashlib.sha256(datos).hexdigest() != meta["sha256"]:
             raise ValueError(f"El objeto {clave} del respaldo no coincide con su SHA-256")
-        if a.existe(clave) and a.leer(clave) == datos and (not meta.get("inmutable") or a.es_inmutable(clave)):
+        if a.exists(clave) and a.read(clave) == datos and (not meta.get("inmutable") or a.is_immutable(clave)):
             conteo["iguales"] += 1
             continue
         try:
-            a.guardar(clave, datos, inmutable=bool(meta.get("inmutable")))
+            a.save(clave, datos, immutable=bool(meta.get("inmutable")))
             conteo["subidos"] += 1
-        except ObjetoInmutable:
+        except ImmutableObject:
             print(f"CONFLICTO: {clave} ya existe bloqueado con otro contenido", file=sys.stderr)
             conteo["conflictos"] += 1
     return conteo
@@ -645,12 +645,12 @@ def verificar(manif: dict | None = None, url_api: str | None = None, raiz_app: s
                 fallos.append(f"archivo {ruta}: {'falta' if real is None else 'SHA-256 distinto'}")
             revisados["archivos"] += 1
         if manif.get("objetos"):
-            a = almacen()
+            a = storage()
             for clave, meta in sorted(manif["objetos"].items()):
-                real = hashlib.sha256(a.leer(clave)).hexdigest() if a.existe(clave) else None
+                real = hashlib.sha256(a.read(clave)).hexdigest() if a.exists(clave) else None
                 if real != meta["sha256"]:
                     fallos.append(f"objeto {clave}: {'falta' if real is None else 'SHA-256 distinto'}")
-                elif meta.get("inmutable") and not a.es_inmutable(clave):
+                elif meta.get("inmutable") and not a.is_immutable(clave):
                     fallos.append(f"objeto {clave}: estaba bloqueado y ya no lo está")
                 revisados["objetos"] += 1
         for anterior, n in manif.get("conteos", {}).items():

@@ -20,10 +20,10 @@ from typing import Any
 import pytest
 from sqlalchemy import text
 
-from api.services.ingesta import crs
-from api.services.ingesta.informe import construir_informe, puntos_del_modelo, resolver_georreferencia
-from api.services.ingesta.lector import leer_inp
-from epanet.simulator import ajustar_tiempos, extract_results
+from api.services.ingestion import crs
+from api.services.ingestion.import_report import build_report, model_points, resolve_georeference
+from api.services.ingestion.reader import read_inp
+from epanet.simulator import adjust_times, extract_results
 
 AQUI = Path(__file__).resolve().parent / "corpus"
 RAIZ = AQUI.parent.parent
@@ -45,7 +45,7 @@ def _contenido(ident: str) -> bytes:
 
 def _puntos_control(leido: Any) -> list[dict[str, float]]:
     """Ubica la red (coordenadas locales) en un recuadro de Montería conservando su forma."""
-    pts, _ = puntos_del_modelo(leido)
+    pts, _ = model_points(leido)
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     x0, x1, y0 = min(xs), max(xs), min(ys)
     if x1 == x0:
@@ -98,7 +98,7 @@ NO_SIMULABLES = {"bwsn2": "UNBALANCED STOP"}
 
 @pytest.mark.parametrize("ident", sorted(REDES))
 def test_informe_previo(ident):
-    inf = construir_informe(_contenido(ident), REDES[ident]["archivo"])
+    inf = build_report(_contenido(ident), REDES[ident]["archivo"])
     if ident in NO_SIMULABLES:
         assert not inf["apto"] and not inf["simulacion_prueba"]["ok"]
         assert NO_SIMULABLES[ident] in inf["simulacion_prueba"]["mensaje"]
@@ -116,9 +116,9 @@ def test_informe_previo(ident):
 def test_simulacion_de_24_h_con_resultados_horarios(ident, tmp_path):
     import wntr
 
-    wn = leer_inp(_contenido(ident)).wn
+    wn = read_inp(_contenido(ident)).wn
     paso = wn.options.time.hydraulic_timestep
-    ajustar_tiempos(wn, 24)
+    adjust_times(wn, 24)
     assert wn.options.time.hydraulic_timestep == min(paso or 3600, 3600)
     res = wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=str(tmp_path / "sim"))
     for hora in (0, 12, 23):
@@ -130,13 +130,13 @@ def test_simulacion_de_24_h_con_resultados_horarios(ident, tmp_path):
 
 @pytest.mark.parametrize("ident", ["net3", "ky10", "ltown", "ctown", "exeter_richmond_standard", "bwsn2"])
 def test_importacion_georreferenciada_y_capas_del_mapa(ident, db, tmp_path):
-    from epanet.importer import importar
+    from epanet.importer import import_network
 
     contenido = _contenido(ident)
-    leido = leer_inp(contenido)
-    geo = resolver_georreferencia(leido, None, _puntos_control(leido), False)
+    leido = read_inp(contenido)
+    geo = resolve_georeference(leido, None, _puntos_control(leido), False)
     archivo = tmp_path / "red_activa.inp"
-    archivo.write_text(leido.texto_wntr, encoding="utf-8")
+    archivo.write_text(leido.wntr_text, encoding="utf-8")
     codigo = f"corpus_{ident}"
     try:
         red_id = db.execute(
@@ -144,9 +144,9 @@ def test_importacion_georreferenciada_y_capas_del_mapa(ident, db, tmp_path):
             INSERT INTO networks (code, name, is_active, source_crs, georeference)
             VALUES (:c, :n, TRUE, :o, CAST(:g AS JSONB)) RETURNING id
         """),
-            {"c": codigo, "n": f"Corpus {ident}", "o": crs.crs_origen(geo), "g": json.dumps(geo)},
+            {"c": codigo, "n": f"Corpus {ident}", "o": crs.source_crs(geo), "g": json.dumps(geo)},
         ).scalar_one()
-        r = importar(str(archivo), codigo, recreate=True, db=db)
+        r = import_network(str(archivo), codigo, recreate=True, db=db)
         assert r["nodos"] == len(leido.wn.node_name_list)
         assert r["tuberias"] == len(leido.wn.link_name_list)
         caja = db.execute(
@@ -165,10 +165,10 @@ def test_importacion_georreferenciada_y_capas_del_mapa(ident, db, tmp_path):
 
 
 def test_auditoria_de_una_red_del_corpus(db):
-    from api.services.auditoria import ingesta
+    from api.services.audit import ingestion
 
     contenido = _contenido("ky10")
-    leido = leer_inp(contenido)
-    resultado = ingesta.analizar(db, contenido, "diseno_nuevo", None, None, 5.0, _puntos_control(leido))
+    leido = read_inp(contenido)
+    resultado = ingestion.analyze(db, contenido, "diseno_nuevo", None, None, 5.0, _puntos_control(leido))
     assert resultado["crs"]["origen"] == "LOCAL"
     assert resultado["geojson"]["features"]

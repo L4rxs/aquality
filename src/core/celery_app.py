@@ -256,7 +256,7 @@ def warm_up() -> dict[str, float]:
     import wntr
     from wntr.sim import EpanetSimulator
 
-    import api.services.cierre  # noqa: F401
+    import api.services.shutdown  # noqa: F401
     import api.tasks.scenarios  # noqa: F401
 
     timings["importar"] = round(time.perf_counter() - t, 2)

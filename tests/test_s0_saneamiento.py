@@ -27,7 +27,7 @@ from api.core.errors import DomainError
 from api.core.rate_limit import RateLimiter
 from api.core.security import hash_password
 from api.routers import scada_control
-from api.services import panel_general, simulaciones, telecontrol
+from api.services import overview, remote_control, simulations
 from core import tracked_task
 from core.celery_app import celery_app
 from tests.auth_util import token_para, tokens_para
@@ -112,7 +112,7 @@ class TestP002BloqueosPorOrganizacion:
         s = SimpleNamespace(
             a=_auth(token_para(admin_a.username)),
             b=_auth(token_para("f13_admin_b")),
-            victima_a=victima_a,
+            victim_a=victima_a,
         )
         textos = [
             victima_a.username,
@@ -138,7 +138,7 @@ class TestP002BloqueosPorOrganizacion:
         de_a = {c["valor"] for c in a["contadores"]}
         de_b = {c["valor"] for c in b["contadores"]}
         # Por nombre de usuario y por correo: el contador guarda lo que se escribió
-        assert {escenario.victima_a.username, escenario.victima_a.email} <= de_a
+        assert {escenario.victim_a.username, escenario.victim_a.email} <= de_a
         assert de_b == {"f13_limitado_b", "f13_limitado_b@prueba.invalid"}
         assert not de_a & de_b
         for r in (a, b):
@@ -161,7 +161,7 @@ class TestP002BloqueosPorOrganizacion:
         assert "f13_limitado_b" in {c["valor"] for c in sessions.login_counters()}
         assert self.IP in {c["valor"] for c in sessions.login_counters()}
         # La propia sí, y sin importar mayúsculas
-        assert pedir(escenario.a, "usuario", escenario.victima_a.username.upper()).status_code == 200
+        assert pedir(escenario.a, "usuario", escenario.victim_a.username.upper()).status_code == 200
 
 
 # ─── P2-02: organización desactivada ─────────────────────────────────────────
@@ -274,7 +274,7 @@ def _estado_orden(cid: int) -> str:
 
 class TestTelecontrol:
     def test_p101_cuenta_las_alertas_activas_sin_atender(self, db, red_vacia):
-        assert telecontrol.datos_tiempo_real(db, red_vacia)["alertas_activas"] == 0
+        assert remote_control.real_time_data(db, red_vacia)["alertas_activas"] == 0
         for activa, atendida in ((True, "NULL"), (True, "NOW()"), (False, "NULL")):
             _ejecutar(
                 f"""INSERT INTO alerts (network_id, type, severity, description, is_active, acknowledged_at, organization_id)
@@ -283,7 +283,7 @@ class TestTelecontrol:
                 a=activa,
             )
         db.rollback()
-        datos = telecontrol.datos_tiempo_real(db, red_vacia)
+        datos = remote_control.real_time_data(db, red_vacia)
         assert datos["tipo"] == "scada_update" and datos["alertas_activas"] == 1
 
     def test_p105_el_error_no_expone_detalles_internos(self):
@@ -294,7 +294,7 @@ class TestTelecontrol:
             def rollback(self):
                 pass
 
-        datos = telecontrol.datos_tiempo_real(Rota(), 1)
+        datos = remote_control.real_time_data(Rota(), 1)
         assert datos["tipo"] == "scada_error" and "interno" not in json.dumps(datos)
 
     def test_p201_dos_decisiones_a_la_vez_solo_vale_una(self, red_vacia, crear_usuario):
@@ -307,13 +307,13 @@ class TestTelecontrol:
         def rechazar():
             with rls.context(rls.SYSTEM), SessionLocal() as s:
                 try:
-                    resultado.append(telecontrol.rechazar(s, cid, "motivo ficticio", usuario))
+                    resultado.append(remote_control.reject(s, cid, "motivo ficticio", usuario))
                 except DomainError as exc:
                     resultado.append(exc)
 
         with SessionLocal() as s:
             confirmar, s.commit = s.commit, lambda: None
-            telecontrol.aprobar(s, cid, usuario)
+            remote_control.approve(s, cid, usuario)
             hilo = threading.Thread(target=rechazar)
             hilo.start()
             hilo.join(0.7)
@@ -426,7 +426,7 @@ class TestTareas:
 
 class TestP104SinDatos:
     def test_red_sin_balance_ni_simulacion_devuelve_nulos(self, db, red_vacia):
-        t = panel_general.tablero(db, red_vacia)
+        t = overview.dashboard(db, red_vacia)
         assert t["sin_datos"] is True
         for campo in ("ianc_pct", "ianc_delta", "demanda_actual_lps", "demanda_tendencia"):
             assert t[campo] is None, campo
@@ -442,15 +442,15 @@ class TestP104SinDatos:
                (:r, NOW() - INTERVAL '1 day', 12.5, NULL), (:r, NOW(), 0, NULL)""",
             r=red_vacia,
         )
-        t = panel_general.tablero(db, red_vacia)
+        t = overview.dashboard(db, red_vacia)
         assert t["ianc_pct"] == 0.0 and t["ianc_delta"] == -12.5
         assert t["balance"]["perdidas_reales_pct"] is None
 
     def test_balance_sin_ianc_no_dice_que_todo_esta_bien(self, db, red_vacia):
         _ejecutar("INSERT INTO water_balance (network_id, timestamp, nrw_pct) VALUES (:r, NOW(), NULL)", r=red_vacia)
-        t = panel_general.tablero(db, red_vacia)
+        t = overview.dashboard(db, red_vacia)
         assert t["ianc_pct"] is None and "estándares" not in " ".join(t["balance"]["recomendaciones"])
-        linea = panel_general.linea_de_tiempo(db, red_vacia, 5)
+        linea = overview.timeline(db, red_vacia, 5)
         assert linea["eventos"][0]["metadata"] == "IANC: Sin datos"
 
     def test_importador_conserva_la_calidad_del_archivo(self):
@@ -462,8 +462,8 @@ class TestP104SinDatos:
         wn.add_junction("SIN", coordinates=(0, 0))
         wn.add_junction("CON", coordinates=(0, 0))
         wn.get_node("CON").initial_quality = 0.8
-        leer = {n: importer._nodo(wn, n, None, False) for n in ("SIN", "CON")}
-        assert leer["SIN"].calidad_entrada == 0.0 and leer["CON"].calidad_entrada == 0.8
+        leer = {n: importer._node(wn, n, None, False) for n in ("SIN", "CON")}
+        assert leer["SIN"].initial_quality == 0.0 and leer["CON"].initial_quality == 0.8
 
 
 # ─── P1-05: errores internos ─────────────────────────────────────────────────
@@ -471,7 +471,7 @@ class TestP104SinDatos:
 
 @pytest.mark.parametrize(
     ("funcion", "ruta"),
-    [("listar_ultimas", "/api/v1/redes/1/simulations"), ("obtener_resultados", "/api/v1/simulations/1/resultados")],
+    [("list_latest", "/api/v1/redes/1/simulations"), ("get_results", "/api/v1/simulations/1/resultados")],
 )
 def test_p105_un_fallo_inesperado_no_expone_la_excepcion(admin_token, monkeypatch, funcion, ruta):
     from fastapi.testclient import TestClient
@@ -481,7 +481,7 @@ def test_p105_un_fallo_inesperado_no_expone_la_excepcion(admin_token, monkeypatc
     def falla(*_a, **_k):
         raise RuntimeError("relation secreta_interna does not exist")
 
-    monkeypatch.setattr(simulaciones, funcion, falla)
+    monkeypatch.setattr(simulations, funcion, falla)
     r = TestClient(app, raise_server_exceptions=False).get(ruta, headers=_auth(admin_token))
     assert r.status_code == 500 and r.headers["content-type"].startswith("application/problem+json")
     assert "secreta_interna" not in r.text

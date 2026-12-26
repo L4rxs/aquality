@@ -1,36 +1,33 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-ServicioNormativo (F5): el único lector de `audit_rules`.
+RegulatoryService (F5): the only reader of `audit_rules`.
 
-Todo umbral normativo u operativo de presión sale de aquí:
+Every regulatory or operational pressure threshold comes from here:
 
-- la auditoría de proyectos (`api.services.auditoria`), que congela una copia
-  de las reglas en cada dictamen;
-- las alertas de la simulación (`epanet.simulator.check_alertas`);
-- el análisis de cierre (`api.tasks.scenarios.analizar_cierre`);
-- la semaforización de escenarios y la simulación previa del telecontrol;
-- el clasificador de anomalías sobre telemetría (`api.tasks.ai_tasks`).
+- the project audit (`api.services.audit`), which freezes a copy of the rules in each opinion;
+- the simulation alerts (`epanet.simulator.check_alerts`);
+- the shutdown analysis (`api.tasks.scenarios.analyze_shutdown`);
+- the traffic light of the scenarios and the pre-simulation of the remote control;
+- the anomaly classifier on telemetry (`api.tasks.ai_tasks`).
 
-Reglas que usa:
+Rules it uses:
 
-- `P_MIN_DIN_*` (Res. 0330 de 2017, Art. 61): presión dinámica mínima según la
-  población (`parametro='presion'`, `escenario='qmh'`).
-- `P_MAX_EST` (Art. 62): presión estática máxima.
-- `CAIDA_CRITICA_OPERACION` y `CAIDA_RIESGO_TELECONTROL` (`escenario='operacion'`,
-  migración 025): caídas de presión de los escenarios y del telecontrol.
-- `VALIDACION_DELTA_ADVERTENCIA` y `VALIDACION_DELTA_ALARMA` (`escenario='operacion'`,
-  migración 026, F6): |medido − simulado| de la validación de campo (/campo,
-  capa de confianza y resumen de campo). Antes, 2 y 5 mca fijos en el frontend.
+- `P_MIN_DIN_*` (Res. 0330 de 2017, art. 61): minimum dynamic pressure for the population
+  (parameter 'presion', scenario 'qmh').
+- `P_MAX_EST` (art. 62): maximum static pressure.
+- `CAIDA_CRITICA_OPERACION` and `CAIDA_RIESGO_TELECONTROL` (scenario 'operacion', migration
+  025): pressure drops of the scenarios and the remote control.
+- `VALIDACION_DELTA_ADVERTENCIA` and `VALIDACION_DELTA_ALARMA` (scenario 'operacion',
+  migration 026, F6): |measured − simulated| of the field validation (/campo, confidence
+  layer and field summary). They used to be fixed at 2 and 5 mwc in the frontend.
 
-Sin regla aplicable (sin población registrada, regla inactiva o sin valor) se
-devuelve `valor=None` con una nota: nunca se supone un número.
+Without an applicable rule (no population recorded, inactive rule or no value) it returns
+`valor=None` with a note: a number is never assumed.
 
-Las vistas SQL que clasifican presiones (`network_min_pressure()` de la
-migración 025) replican la misma selección; `tests/test_f05_ia_honesta.py`
-comprueba que coinciden.
+The SQL views that classify pressures (`network_min_pressure()` of migration 025) replicate
+the same selection; the F5 tests check that they agree.
 
-El acceso es SQLAlchemy Core con `text()`: `db` puede ser una `Session` o una
-`Connection`.
+Access is SQLAlchemy Core with `text()`: `db` can be a `Session` or a `Connection`.
 """
 
 from __future__ import annotations
@@ -42,199 +39,198 @@ from sqlalchemy.orm import Session
 
 from api.core.column_lists import columns
 
-# Ámbito de las reglas operativas (no se evalúan en la auditoría de proyectos).
-ESCENARIO_OPERACION = "operacion"
-CAIDA_CRITICA = "CAIDA_CRITICA_OPERACION"
-CAIDA_RIESGO_TELECONTROL = "CAIDA_RIESGO_TELECONTROL"
+# Scope of the operational rules (not evaluated in the project audit).
+OPERATING_SCENARIO = "operacion"
+CRITICAL_DROP = "CAIDA_CRITICA_OPERACION"
+REMOTE_CONTROL_RISK_DROP = "CAIDA_RIESGO_TELECONTROL"
 P_MAX_EST = "P_MAX_EST"
-VALIDACION_ADVERTENCIA = "VALIDACION_DELTA_ADVERTENCIA"
-VALIDACION_ALARMA = "VALIDACION_DELTA_ALARMA"
+VALIDATION_WARNING = "VALIDACION_DELTA_ADVERTENCIA"
+VALIDATION_ALARM = "VALIDACION_DELTA_ALARMA"
 
 
 def _f(v):
     return float(v) if v is not None else None
 
 
-def _normalizar(fila) -> dict[str, Any]:
-    d = dict(fila)
+def _normalize(row) -> dict[str, Any]:
+    d = dict(row)
     d["valor_min"], d["valor_max"] = _f(d.get("valor_min")), _f(d.get("valor_max"))
     if d.get("actualizado_en") is not None and hasattr(d["actualizado_en"], "isoformat"):
         d["actualizado_en"] = d["actualizado_en"].isoformat()
     return d
 
 
-def _nota(regla: dict) -> str:
-    return f"{regla.get('norma_referencia') or ''} {regla.get('articulo') or ''}".strip()
+def _note(rule: dict) -> str:
+    return f"{rule.get('norma_referencia') or ''} {rule.get('articulo') or ''}".strip()
 
 
-def _aplica(regla: dict, poblacion: int | None, zona: str | None, altitud: float | None) -> bool:
-    """La regla aplica a esa población, zona y altitud (un límite ``None`` no restringe)."""
-    lo, hi = regla.get("poblacion_min"), regla.get("poblacion_max")
+def _applies(rule: dict, population: int | None, zone: str | None, altitude: float | None) -> bool:
+    """The rule applies to that population, zone and altitude (a ``None`` limit does not restrict)."""
+    lo, hi = rule.get("poblacion_min"), rule.get("poblacion_max")
     if lo is not None or hi is not None:
-        if poblacion is None or (lo is not None and poblacion < lo) or (hi is not None and poblacion > hi):
+        if population is None or (lo is not None and population < lo) or (hi is not None and population > hi):
             return False
-    if regla.get("zona") is not None and regla.get("zona") != zona:
+    if rule.get("zona") is not None and rule.get("zona") != zone:
         return False
-    amin, amax = regla.get("altitud_min_m"), regla.get("altitud_max_m")
+    amin, amax = rule.get("altitud_min_m"), rule.get("altitud_max_m")
     if amin is not None or amax is not None:
         if (
-            altitud is None
-            or (amin is not None and altitud < float(amin))
-            or (amax is not None and altitud >= float(amax))
+            altitude is None
+            or (amin is not None and altitude < float(amin))
+            or (amax is not None and altitude >= float(amax))
         ):
             return False
     return True
 
 
-def elegir_regla(
-    reglas: dict[str, dict],
-    parametro: str,
-    escenario: str,
+def choose_rule(
+    rules: dict[str, dict],
+    parameter: str,
+    scenario: str,
     *,
-    poblacion: int | None = None,
-    zona: str | None = None,
-    altitud: float | None = None,
+    population: int | None = None,
+    zone: str | None = None,
+    altitude: float | None = None,
 ) -> dict | None:
     """
-    Regla activa de ``parametro``/``escenario`` que aplica según población, zona y altitud (F27; función pura).
+    Active rule of that parameter/scenario that applies for population, zone and altitude (F27; pure function).
 
-    La usan la auditoría (sobre la copia de reglas que congela en el dictamen) y
-    `ServicioNormativo` (sobre las vigentes): hay una sola forma de elegirla.
-    Si varias aplican, gana la más exigente: mayor ``valor_min`` o, si la regla
-    es de máximo, menor ``valor_max``. Sin regla aplicable devuelve ``None``
-    (nunca se supone un valor).
+    The audit (on the copy of rules it freezes in the opinion) and `RegulatoryService` (on the
+    current ones) use it: there is only one way to choose it. If several apply, the strictest
+    wins: the highest ``min_value`` or, for a maximum rule, the lowest ``max_value``. Without an
+    applicable rule it returns ``None`` (a value is never assumed).
     """
-    candidatas = [
+    candidate_items = [
         r
-        for r in reglas.values()
-        if r.get("parametro") == parametro
-        and r.get("escenario") == escenario
+        for r in rules.values()
+        if r.get("parametro") == parameter
+        and r.get("escenario") == scenario
         and r.get("activo", True)
-        and _aplica(r, poblacion, zona, altitud)
+        and _applies(r, population, zone, altitude)
     ]
-    if not candidatas:
+    if not candidate_items:
         return None
 
-    def exigencia(r: dict) -> tuple:
+    def requirement(r: dict) -> tuple:
         if r.get("valor_min") is not None:
             return (2, float(r["valor_min"]))
         if r.get("valor_max") is not None:
             return (1, -float(r["valor_max"]))
         return (0, 0.0)
 
-    return max(candidatas, key=exigencia)
+    return max(candidate_items, key=requirement)
 
 
-def elegir_presion_minima(reglas: dict[str, dict], poblacion: int | None) -> dict | None:
-    """Regla del Art. 61 que aplica según la población (``None`` sin población)."""
-    if poblacion is None:
+def choose_min_pressure(rules: dict[str, dict], population: int | None) -> dict | None:
+    """Art. 61 rule that applies for the population (``None`` without population)."""
+    if population is None:
         return None
-    return elegir_regla(reglas, "presion", "qmh", poblacion=poblacion)
+    return choose_rule(rules, "presion", "qmh", population=population)
 
 
-def _umbral(regla: dict | None, campo: str, sin_regla: str) -> dict[str, Any]:
-    """{valor, regla, nota, estado} de una regla para un campo (valor_min/valor_max)."""
-    if regla is None:
-        return {"valor": None, "regla": None, "nota": sin_regla, "estado": None}
-    valor = regla.get(campo)
-    if valor is None:
+def _threshold(rule: dict | None, field: str, without_rule: str) -> dict[str, Any]:
+    """{valor, regla, nota, estado} of a rule for a field (its minimum or maximum value)."""
+    if rule is None:
+        return {"valor": None, "regla": None, "nota": without_rule, "estado": None}
+    value = rule.get(field)
+    if value is None:
         return {
             "valor": None,
-            "regla": regla["codigo"],
-            "estado": regla.get("estado_confirmacion"),
-            "nota": f"La regla {regla['codigo']} no tiene valor definido en auditoria_reglas.",
+            "regla": rule["codigo"],
+            "estado": rule.get("estado_confirmacion"),
+            "nota": f"La regla {rule['codigo']} no tiene valor definido en auditoria_reglas.",
         }
     return {
-        "valor": float(valor),
-        "regla": regla["codigo"],
-        "estado": regla.get("estado_confirmacion"),
-        "nota": _nota(regla),
+        "valor": float(value),
+        "regla": rule["codigo"],
+        "estado": rule.get("estado_confirmacion"),
+        "nota": _note(rule),
     }
 
 
-class ServicioNormativo:
-    """Lector único de `audit_rules`. Una instancia por consulta o tarea."""
+class RegulatoryService:
+    """Only reader of `audit_rules`. One instance per query or task."""
 
     def __init__(self, db: Session) -> None:
         self.db = db
         self._cache: dict[str, dict] | None = None
 
     # ── Lectura ──────────────────────────────────────────────────────────
-    def reglas(self) -> dict[str, dict]:
-        """Todas las reglas (panel "Reglas normativas"), por código."""
+    def rules(self) -> dict[str, dict]:
+        """Every rule (panel "Reglas normativas"), by code."""
         if self._cache is None:
-            filas = (
+            rows = (
                 self.db.execute(text(f"SELECT {columns('audit_rules')} FROM audit_rules ORDER BY id")).mappings().all()
             )
-            self._cache = {f["codigo"]: _normalizar(f) for f in filas}
+            self._cache = {f["codigo"]: _normalize(f) for f in rows}
         return self._cache
 
-    def reglas_auditoria(self) -> dict[str, dict]:
-        """Reglas que evalúa y congela la auditoría de proyectos (sin las operativas)."""
-        return {c: r for c, r in self.reglas().items() if r["escenario"] != ESCENARIO_OPERACION}
+    def audit_rules(self) -> dict[str, dict]:
+        """Rules the project audit evaluates and freezes (without the operational ones)."""
+        return {c: r for c, r in self.rules().items() if r["escenario"] != OPERATING_SCENARIO}
 
-    def regla(self, codigo: str) -> dict | None:
-        r = self.reglas().get(codigo)
+    def rule(self, code: str) -> dict | None:
+        r = self.rules().get(code)
         return r if r and r.get("activo", True) else None
 
     # ── Presiones ────────────────────────────────────────────────────────
-    def presion_minima(self, poblacion: int | None) -> dict[str, Any]:
-        """Presión dinámica mínima (Art. 61) según la población."""
-        if poblacion is None:
+    def min_pressure(self, population: int | None) -> dict[str, Any]:
+        """Minimum dynamic pressure (art. 61) for the population."""
+        if population is None:
             return {
                 "valor": None,
                 "regla": None,
                 "estado": None,
                 "nota": "La red no tiene población registrada: no se puede elegir la presión mínima de auditoria_reglas.",
             }
-        return _umbral(
-            elegir_presion_minima(self.reglas(), poblacion),
+        return _threshold(
+            choose_min_pressure(self.rules(), population),
             "valor_min",
             "No hay regla activa de presión mínima en auditoria_reglas para esta población.",
         )
 
-    def presion_maxima(self) -> dict[str, Any]:
-        """Presión estática máxima (Art. 62)."""
-        return _umbral(
-            self.regla(P_MAX_EST), "valor_max", "No hay regla activa de presión máxima (P_MAX_EST) en auditoria_reglas."
+    def max_pressure(self) -> dict[str, Any]:
+        """Maximum static pressure (art. 62)."""
+        return _threshold(
+            self.rule(P_MAX_EST), "valor_max", "No hay regla activa de presión máxima (P_MAX_EST) en auditoria_reglas."
         )
 
-    def caida_critica(self) -> dict[str, Any]:
-        """Caída de presión (mca, positiva) que se marca crítica en escenarios y telecontrol."""
-        return _umbral(
-            self.regla(CAIDA_CRITICA), "valor_max", f"No hay regla activa {CAIDA_CRITICA} en auditoria_reglas."
+    def critical_drop(self) -> dict[str, Any]:
+        """Pressure drop (mwc, positive) marked as critical in scenarios and remote control."""
+        return _threshold(
+            self.rule(CRITICAL_DROP), "valor_max", f"No hay regla activa {CRITICAL_DROP} en auditoria_reglas."
         )
 
-    def caida_riesgo_telecontrol(self) -> dict[str, Any]:
-        """Caída de presión (mca, positiva) que rechaza una orden de telecontrol."""
-        return _umbral(
-            self.regla(CAIDA_RIESGO_TELECONTROL),
+    def remote_control_risk_drop(self) -> dict[str, Any]:
+        """Pressure drop (mwc, positive) that rejects a remote control order."""
+        return _threshold(
+            self.rule(REMOTE_CONTROL_RISK_DROP),
             "valor_max",
-            f"No hay regla activa {CAIDA_RIESGO_TELECONTROL} en auditoria_reglas.",
+            f"No hay regla activa {REMOTE_CONTROL_RISK_DROP} en auditoria_reglas.",
         )
 
-    def umbrales_validacion(self) -> dict[str, dict[str, Any]]:
-        """|medido − simulado| (mca) que se marca ▲ (advertencia) y ■ (alarma) en la validación de campo."""
+    def validation_thresholds(self) -> dict[str, dict[str, Any]]:
+        """|measured − simulated| (mwc) marked ▲ (warning) and ■ (alarm) in the field validation."""
         return {
-            "advertencia": _umbral(
-                self.regla(VALIDACION_ADVERTENCIA),
+            "advertencia": _threshold(
+                self.rule(VALIDATION_WARNING),
                 "valor_max",
-                f"No hay regla activa {VALIDACION_ADVERTENCIA} en auditoria_reglas.",
+                f"No hay regla activa {VALIDATION_WARNING} en auditoria_reglas.",
             ),
-            "alarma": _umbral(
-                self.regla(VALIDACION_ALARMA),
+            "alarma": _threshold(
+                self.rule(VALIDATION_ALARM),
                 "valor_max",
-                f"No hay regla activa {VALIDACION_ALARMA} en auditoria_reglas.",
+                f"No hay regla activa {VALIDATION_ALARM} en auditoria_reglas.",
             ),
         }
 
-    # ── Por red ──────────────────────────────────────────────────────────
-    def poblacion_red(self, red_id: int) -> int | None:
-        fila = self.db.execute(
-            text("SELECT population AS poblacion FROM networks WHERE id = :id"), {"id": red_id}
+    # ── Per network ──────────────────────────────────────────────────────
+    def network_population(self, network_id: int) -> int | None:
+        row = self.db.execute(
+            text("SELECT population AS poblacion FROM networks WHERE id = :id"), {"id": network_id}
         ).first()
-        return int(fila[0]) if fila and fila[0] is not None else None
+        return int(row[0]) if row and row[0] is not None else None
 
-    def umbrales_presion_red(self, red_id: int) -> dict[str, dict[str, Any]]:
-        """Presión mínima (según la población de la red) y máxima vigentes."""
-        return {"minima": self.presion_minima(self.poblacion_red(red_id)), "maxima": self.presion_maxima()}
+    def network_pressure_thresholds(self, network_id: int) -> dict[str, dict[str, Any]]:
+        """Current minimum pressure (for the network's population) and maximum pressure."""
+        return {"minima": self.min_pressure(self.network_population(network_id)), "maxima": self.max_pressure()}

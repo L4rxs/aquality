@@ -1,12 +1,12 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Esquemas de entrada y salida de los escenarios what-if y del análisis de cierre."""
+"""Input and output schemas of the what-if scenarios and the shutdown analysis."""
 
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 
-class ModificacionCreate(BaseModel):
+class ScenarioChangeCreate(BaseModel):
     """Una modificación individual dentro del escenario."""
 
     tipo: str = Field(
@@ -25,18 +25,18 @@ class ModificacionCreate(BaseModel):
     descripcion: str | None = Field(None, max_length=500, description="Descripción legible de la modificación")
 
 
-class EscenarioCreate(BaseModel):
+class ScenarioCreate(BaseModel):
     """Payload para crear un nuevo escenario."""
 
     nombre: str = Field(..., min_length=3, max_length=200, description="Nombre del escenario")
     descripcion: str | None = Field(None, max_length=1000)
     red_codigo: str = Field(..., description="Código de la red")
-    modificaciones: list[ModificacionCreate] = Field(
+    modificaciones: list[ScenarioChangeCreate] = Field(
         ..., min_length=1, description="Lista de modificaciones (mínimo 1)"
     )
 
 
-class EscenarioResponse(BaseModel):
+class ScenarioResponse(BaseModel):
     """Respuesta al crear/listar escenarios."""
 
     id: int
@@ -49,7 +49,7 @@ class EscenarioResponse(BaseModel):
     simulado_en: str | None = None
 
 
-class ModificacionResponse(BaseModel):
+class ScenarioChangeResponse(BaseModel):
     """Detalle de una modificación."""
 
     tipo: str
@@ -58,7 +58,7 @@ class ModificacionResponse(BaseModel):
     descripcion: str | None = None
 
 
-class EscenarioDetalleResponse(BaseModel):
+class ScenarioDetailResponse(BaseModel):
     """Detalle completo de un escenario con resultados."""
 
     id: int
@@ -66,7 +66,7 @@ class EscenarioDetalleResponse(BaseModel):
     descripcion: str | None = None
     red_codigo: str
     estado: str
-    modificaciones: list[ModificacionResponse]
+    modificaciones: list[ScenarioChangeResponse]
     resultados: list[dict[str, Any]] | None = None
     resumen_resultados: dict[str, Any] | None = None
     notas_resultado: str | None = None
@@ -74,7 +74,7 @@ class EscenarioDetalleResponse(BaseModel):
     simulado_en: str | None = None
 
 
-class CierreRequest(BaseModel):
+class ShutdownRequest(BaseModel):
     """Tubería a cerrar en una red (``red_id`` es el id de la tabla redes)."""
 
     red_id: int = Field(..., ge=1, description="Id de la red")

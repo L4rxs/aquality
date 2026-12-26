@@ -40,52 +40,52 @@ def _copia(tmp_path):
 
 
 def _reglas(db):
-    from api.services.normativo import ServicioNormativo
+    from api.services.regulatory import RegulatoryService
 
-    s = ServicioNormativo(db)
-    return s.presion_minima(85000)["valor"], s.caida_critica()["valor"]
+    s = RegulatoryService(db)
+    return s.min_pressure(85000)["valor"], s.critical_drop()["valor"]
 
 
 class TestClasificacionPura:
     def test_presion_nula_es_sin_servicio_aunque_ya_estuviera_bajo_la_minima(self):
-        from api.services.cierre import clasificar_nodo
+        from api.services.shutdown import classify_node
 
-        assert clasificar_nodo(10.6, -4.7, -18.3, 15.0, 5.0) == ("sin_servicio", "presion_nula")
-        assert clasificar_nodo(30.0, 0.0, -30.0, 15.0, 5.0) == ("sin_servicio", "presion_nula")
+        assert classify_node(10.6, -4.7, -18.3, 15.0, 5.0) == ("sin_servicio", "presion_nula")
+        assert classify_node(30.0, 0.0, -30.0, 15.0, 5.0) == ("sin_servicio", "presion_nula")
         # Sin regla de presión mínima, la presión ≤ 0 sigue siendo sin servicio
-        assert clasificar_nodo(10.6, -4.7, -18.3, None, None) == ("sin_servicio", "presion_nula")
+        assert classify_node(10.6, -4.7, -18.3, None, None) == ("sin_servicio", "presion_nula")
 
     def test_ya_sin_presion_y_sin_cambio_no_se_atribuye_al_cierre(self):
-        from api.services.cierre import clasificar_nodo
+        from api.services.shutdown import classify_node
 
-        assert clasificar_nodo(-1.0, -1.0, 0.0, 15.0, 5.0)[0] == "ya_bajo_minimo"
+        assert classify_node(-1.0, -1.0, 0.0, 15.0, 5.0)[0] == "ya_bajo_minimo"
 
     def test_empeora_bajo_minimo_segun_el_umbral_de_auditoria_reglas(self):
-        from api.services.cierre import clasificar_nodo
+        from api.services.shutdown import classify_node
 
-        assert clasificar_nodo(12.1, 6.0, -5.8, 15.0, 5.0)[0] == "empeora_bajo_minimo"
-        assert clasificar_nodo(11.1, 7.8, -3.8, 15.0, 5.0)[0] == "ya_bajo_minimo"
+        assert classify_node(12.1, 6.0, -5.8, 15.0, 5.0)[0] == "empeora_bajo_minimo"
+        assert classify_node(11.1, 7.8, -3.8, 15.0, 5.0)[0] == "ya_bajo_minimo"
         # Sin valor de la regla: cualquier caída por encima de la tolerancia
-        assert clasificar_nodo(11.1, 7.8, -3.8, 15.0, None)[0] == "empeora_bajo_minimo"
-        assert clasificar_nodo(11.1, 11.05, -0.05, 15.0, None)[0] == "ya_bajo_minimo"
+        assert classify_node(11.1, 7.8, -3.8, 15.0, None)[0] == "empeora_bajo_minimo"
+        assert classify_node(11.1, 11.05, -0.05, 15.0, None)[0] == "ya_bajo_minimo"
 
     def test_los_demas_estados_no_cambian(self):
-        from api.services.cierre import clasificar_nodo
+        from api.services.shutdown import classify_node
 
-        assert clasificar_nodo(20.0, 12.0, -8.0, 15.0, 5.0)[0] == "bajo_minimo"
-        assert clasificar_nodo(30.0, 25.0, -5.0, 15.0, 5.0)[0] == "con_caida"
-        assert clasificar_nodo(30.0, 30.0, 0.0, 15.0, 5.0)[0] == "sin_cambio"
+        assert classify_node(20.0, 12.0, -8.0, 15.0, 5.0)[0] == "bajo_minimo"
+        assert classify_node(30.0, 25.0, -5.0, 15.0, 5.0)[0] == "con_caida"
+        assert classify_node(30.0, 30.0, 0.0, 15.0, 5.0)[0] == "sin_cambio"
 
 
 class TestCereteMatriz02:
     """El caso de la verificación: P_MATRIZ_02 en Cereté (copia del modelo)."""
 
     def test_reproduce_el_caso_y_ya_no_dice_cero_afectados(self, tmp_path, db):
-        from api.services.cierre import analizar_cierre
+        from api.services.shutdown import analyze_shutdown
 
         minimo, caida = _reglas(db)
         assert minimo == 15.0 and caida is not None
-        r = analizar_cierre(_copia(tmp_path), TUBO, minimo, str(tmp_path), caida)
+        r = analyze_shutdown(_copia(tmp_path), TUBO, minimo, str(tmp_path), caida)
         por = r["resumen"]["por_estado"]
         nodos = {n["id"]: n for n in r["nodos"]}
 
@@ -115,9 +115,9 @@ class TestCereteMatriz02:
         assert r["resumen"]["demanda_sin_servicio_ls"] > 0
 
     def test_torre_dist_no_es_fuente_del_tramo(self, tmp_path):
-        from api.services.cierre import analizar_cierre
+        from api.services.shutdown import analyze_shutdown
 
-        r = analizar_cierre(_copia(tmp_path), TUBO, 15.0, str(tmp_path), 5.0)
+        r = analyze_shutdown(_copia(tmp_path), TUBO, 15.0, str(tmp_path), 5.0)
         a = r["aislamiento"]
         assert a["modo"] == "solo_tuberia"
         assert a["segmento"]["nodos"] == ["BQ_SAN_JOSE_1", "PTAP_DESCARGA"]

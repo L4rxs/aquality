@@ -5,14 +5,14 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 
-class SimulacionCreate(BaseModel):
+class SimulationCreate(BaseModel):
     """Esquema para creación/lanzamiento de simulación."""
 
     red_id: int
     duration_hours: int | None = None
 
 
-class SimulacionOut(BaseModel):
+class SimulationOut(BaseModel):
     """Esquema de salida para el registro de una simulación."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -30,7 +30,7 @@ class SimulacionOut(BaseModel):
     ejecutada_en: datetime | None = None
 
 
-class ResultadoOut(BaseModel):
+class ResultOut(BaseModel):
     """Esquema de salida detallado para resultados horarios."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -43,7 +43,7 @@ class ResultadoOut(BaseModel):
     edad_agua: float | None = None
 
 
-class SimulacionLanzada(BaseModel):
+class SimulationLaunched(BaseModel):
     """Respuesta al lanzar una simulación: el avance se consulta en `GET /tareas/{task_id}`."""
 
     message: str

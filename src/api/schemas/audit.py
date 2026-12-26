@@ -1,10 +1,10 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Esquemas de la auditoría de proyectos: empalmes y edición de reglas normativas."""
+"""Schemas of the project audit: connections and editing of regulatory rules."""
 
 from pydantic import BaseModel, Field
 
 
-class EmpalmesIn(BaseModel):
+class ConnectionsIn(BaseModel):
     """Empalmes con la red existente que confirma el ingeniero."""
 
     confirmados: list[str] = Field(..., description="IDs de nodos del proyecto cuyo empalme se confirma")
@@ -15,7 +15,7 @@ class EmpalmesIn(BaseModel):
     )
 
 
-class ReglaIn(BaseModel):
+class RuleIn(BaseModel):
     """Ajuste de una regla normativa (umbrales, confirmación, artículo y nota)."""
 
     valor_min: float | None = None
@@ -24,11 +24,11 @@ class ReglaIn(BaseModel):
     articulo: str | None = Field(None, max_length=60)
     nota: str | None = Field(None, max_length=1000)
     activo: bool = True
-    # F24c: obligatoria para cambiar un requisito normativo (solo el admin); queda en la bitácora
+    # F24c: required to change a regulatory requirement (admin only); it is written to the access log
     justificacion_cambio: str | None = Field(None, max_length=2000)
 
 
-class ExcepcionIn(BaseModel):
+class ExceptionIn(BaseModel):
     """Excepción justificada del ingeniero firmante (F24c): justificación, mitigación y su contraseña."""
 
     justificacion: str = Field(..., min_length=20, max_length=4000)

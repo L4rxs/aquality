@@ -27,8 +27,8 @@ from api.core import access_log
 from api.core.errors import DomainError
 from api.core.security import require_role, user_role
 from api.deps import get_db
-from api.services import aval_reglas
-from api.services import firma as servicio
+from api.services import rule_endorsements
+from api.services import signature as servicio
 
 router = APIRouter(prefix="/firmas", tags=["Perfil profesional y firma"])
 
@@ -67,7 +67,7 @@ def listar(
     current_user: dict = Depends(require_role(ROLES_LECTURA)),
 ) -> dict[str, Any]:
     """Documentos firmables, los más recientes primero, y el texto de la declaración de responsabilidad."""
-    return servicio.listar(db, estado, tipo)
+    return servicio.list_items(db, estado, tipo)
 
 
 @router.get("/reglas/aval", response_model=None)
@@ -75,7 +75,7 @@ def estado_aval(
     db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
 ) -> dict[str, Any]:
     """Versión vigente del conjunto de reglas de auditoría y si un ingeniero validado la avaló."""
-    return aval_reglas.estado(db)
+    return rule_endorsements.status(db)
 
 
 @router.post("/reglas/aval", response_model=None)
@@ -87,7 +87,9 @@ def avalar(
 ) -> dict[str, Any]:
     """Aval de la versión vigente; 409 si la versión cambió mientras se revisaba o si ya la avaló."""
     try:
-        r = aval_reglas.avalar(db, current_user["id"], body.password, body.acepta_declaracion, body.reglas_version)
+        r = rule_endorsements.endorse(
+            db, current_user["id"], body.password, body.acepta_declaracion, body.reglas_version
+        )
     except DomainError as e:
         db.rollback()
         access_log.register(
@@ -117,7 +119,9 @@ def revocar_aval(
 ) -> dict[str, Any]:
     """Revoca un aval con motivo (quien lo dio o un admin). Los dictámenes firmados no cambian."""
     try:
-        r = aval_reglas.revocar(db, aval_id, current_user["id"], user_role(current_user["id"]) == "admin", body.motivo)
+        r = rule_endorsements.revoke(
+            db, aval_id, current_user["id"], user_role(current_user["id"]) == "admin", body.motivo
+        )
     except DomainError as e:
         db.rollback()
         access_log.register(
@@ -139,7 +143,7 @@ def detalle(
     doc_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
 ) -> dict[str, Any]:
     """Detalle de un documento firmable."""
-    return servicio.detalle(db, doc_id)
+    return servicio.detail(db, doc_id)
 
 
 @router.get("/{doc_id}/pdf")
@@ -165,7 +169,7 @@ def firmar(
 ) -> dict[str, Any]:
     """Firma un documento pendiente: declaración aceptada y contraseña de nuevo; 409 si ya está firmado."""
     try:
-        d = servicio.firmar(db, doc_id, current_user["id"], body.password, body.acepta_declaracion)
+        d = servicio.sign(db, doc_id, current_user["id"], body.password, body.acepta_declaracion)
     except DomainError as e:
         db.rollback()
         access_log.register(
@@ -195,7 +199,7 @@ def modificar(
 ) -> dict[str, Any]:
     """Cambia el título de un documento pendiente; si está firmado, la base lo rechaza (409)."""
     try:
-        return servicio.modificar_titulo(db, doc_id, body.titulo)
+        return servicio.modify_title(db, doc_id, body.titulo)
     except DomainError as e:
         if e.status == 409:
             access_log.register(
@@ -217,9 +221,7 @@ def anular(
     current_user: dict = Depends(require_role(ROLES_FIRMA)),
 ) -> dict[str, Any]:
     """Anula un documento firmado (quien firmó o un admin) y emite su reemplazo pendiente de firma."""
-    r = servicio.anular_y_reemplazar(
-        db, doc_id, current_user["id"], user_role(current_user["id"]) == "admin", body.motivo
-    )
+    r = servicio.void_and_replace(db, doc_id, current_user["id"], user_role(current_user["id"]) == "admin", body.motivo)
     access_log.register(
         access_log.DOCUMENT_VOIDED,
         request=request,

@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Esquemas de los planes de visita de campo (F12)."""
+"""Schemas of the field visit plans (F12)."""
 
 from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from api.services import visitas as svc
+from api.services import visits as svc
 
 
 class PlanIn(BaseModel):
@@ -16,9 +16,9 @@ class PlanIn(BaseModel):
     fecha_visita: datetime = Field(..., description="Fecha y hora prevista, ISO 8601 con zona horaria")
     notas: str | None = Field(None, max_length=2000)
     nodos: list[str] | None = Field(
-        None, max_length=svc.MAX_PUNTOS, description="Nodos elegidos; si se omite, se toman las sugerencias"
+        None, max_length=svc.MAX_POINTS, description="Nodos elegidos; si se omite, se toman las sugerencias"
     )
-    limite: int = Field(svc.SUGERENCIAS_POR_DEFECTO, ge=1, le=svc.MAX_PUNTOS)
+    limite: int = Field(svc.DEFAULT_SUGGESTIONS, ge=1, le=svc.MAX_POINTS)
 
 
 class PlanPatch(BaseModel):
@@ -29,7 +29,7 @@ class PlanPatch(BaseModel):
     notas: str | None = Field(None, max_length=2000)
 
 
-class PuntoIn(BaseModel):
+class PointIn(BaseModel):
     """Nodo agregado a mano al plan, con su acceso e instrumento."""
 
     nodo_id: str = Field(..., min_length=1, max_length=50)
@@ -37,27 +37,27 @@ class PuntoIn(BaseModel):
     instrumento: str | None = Field(None, max_length=120)
 
 
-class PuntoPatch(BaseModel):
+class PointPatch(BaseModel):
     """Acceso e instrumento de un punto del plan."""
 
     acceso: str | None = Field(None, max_length=500)
     instrumento: str | None = Field(None, max_length=120)
 
 
-class EnlaceIn(BaseModel):
+class LinkIn(BaseModel):
     """Días de vigencia del enlace de solo lectura."""
 
-    dias: int = Field(svc.ENLACE_DIAS_POR_DEFECTO, ge=1, le=svc.ENLACE_DIAS_MAX)
+    dias: int = Field(svc.LINK_DEFAULT_DAYS, ge=1, le=svc.LINK_MAX_DAYS)
 
 
 class PdfIn(BaseModel):
     """Enlace a imprimir en el QR de la hoja del plan."""
 
     token: str | None = Field(None, max_length=200, description="Enlace vigente a usar en el QR; si no, uno nuevo")
-    dias: int = Field(svc.ENLACE_DIAS_POR_DEFECTO, ge=1, le=svc.ENLACE_DIAS_MAX)
+    dias: int = Field(svc.LINK_DEFAULT_DAYS, ge=1, le=svc.LINK_MAX_DAYS)
 
 
-class CierreIn(BaseModel):
+class ClosePlanIn(BaseModel):
     """Cierre del plan (confirmar que se cierra con puntos pendientes)."""
 
     confirmar_pendientes: bool = False

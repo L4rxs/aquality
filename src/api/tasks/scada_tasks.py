@@ -28,7 +28,7 @@ from celery import shared_task
 from sqlalchemy import text
 
 from api.core.database import task_session
-from api.services.normativo import ServicioNormativo
+from api.services.regulatory import RegulatoryService
 
 logger = logging.getLogger(__name__)
 
@@ -164,9 +164,9 @@ def simular_antes_de_operar(
             delta_min = min(delta_values) if delta_values else 0
             delta_max = max(delta_values) if delta_values else 0
             nodos_afectados = len({d["nodo_id"] for d in deltas if abs(d["delta_mca"]) > TOLERANCIA_MCA})
-            normativo = ServicioNormativo(db)
-            caida_critica = normativo.caida_critica()
-            caida_riesgo = normativo.caida_riesgo_telecontrol()
+            normativo = RegulatoryService(db)
+            caida_critica = normativo.critical_drop()
+            caida_riesgo = normativo.remote_control_risk_drop()
             criticos = (
                 [d for d in deltas if d["delta_mca"] <= -caida_critica["valor"]]
                 if caida_critica["valor"] is not None

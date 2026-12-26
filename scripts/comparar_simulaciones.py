@@ -68,12 +68,12 @@ def redes() -> dict[str, Path]:
 
 def simular(ruta: Path) -> dict[str, Any]:
     """Resultados de una red (o el error de EPANET si se detiene)."""
-    from api.services.ingesta.lector import ErrorLectura, leer_inp
-    from epanet.simulator import correr_epanet
+    from api.services.ingestion.reader import ReadError, read_inp
+    from epanet.simulator import run_epanet
 
     try:
-        leido = leer_inp(ruta.read_bytes())
-    except ErrorLectura as exc:
+        leido = read_inp(ruta.read_bytes())
+    except ReadError as exc:
         return {"error": f"lectura: {exc}"}
     wn = leido.wn
     if wn.options.time.duration > MAX_HORAS * 3600:
@@ -81,7 +81,7 @@ def simular(ruta: Path) -> dict[str, Any]:
     wn.options.quality.parameter = "AGE"
     with tempfile.TemporaryDirectory(prefix="aq_cmp_") as d:
         try:
-            r, sin_convergencia = correr_epanet(wn, d)
+            r, sin_convergencia = run_epanet(wn, d)
         except Exception as exc:  # noqa: BLE001 - se compara el motivo, no se oculta
             return {"error": f"simulación: {str(exc).splitlines()[0]}"}
     return {

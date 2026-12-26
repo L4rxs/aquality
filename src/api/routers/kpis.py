@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from api.core.database import get_db
 from api.core.security import require_role
-from api.services import telemetria_ia
+from api.services import ai_telemetry
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ async def predecir_demanda(
 
     # F5: sin telemetría de caudal suficiente no hay pronóstico (antes se
     # "pronosticaba" la demanda simulada por el propio modelo).
-    estado = telemetria_ia.estado_telemetria(db, red_id)["pronostico"] if red_id is not None else None
+    estado = ai_telemetry.telemetry_status(db, red_id)["pronostico"] if red_id is not None else None
     if estado is None or not estado["disponible"]:
         return RespuestaPrediccion(
             modelo_entrenado=os.path.exists(RUTA_MODELO),
@@ -75,7 +75,7 @@ async def predecir_demanda(
             nodos_encontrados=0,
             predicciones=[],
             sin_telemetria=True,
-            mensaje=(estado or {}).get("mensaje") or telemetria_ia.MENSAJE_SIN_SENSORES_PRONOSTICO,
+            mensaje=(estado or {}).get("mensaje") or ai_telemetry.NO_SENSORS_FORECAST_MESSAGE,
         )
 
     # 1. Verificar que el modelo existe
@@ -108,7 +108,7 @@ async def predecir_demanda(
     # serie de cada sensor se identifica como "red_id:nodo_id", igual que en
     # el entrenamiento (api.tasks.ai_tasks).
     assert red_id is not None  # sin red no hay estado y ya se respondió arriba
-    series = telemetria_ia.series_horarias(db, red_id, "caudal", 2)
+    series = ai_telemetry.hourly_series(db, red_id, "caudal", 2)
     rows = [(f"{red_id}:{n}", ts, v) for n in lista_nodos for ts, v in series.get(n, [])]
 
     if not rows:

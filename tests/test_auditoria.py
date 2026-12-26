@@ -22,7 +22,7 @@ from sqlalchemy import text
 sys.path.insert(0, str(Path(__file__).parent))
 from fixtures.auditoria_redes import X0, Y0, red_9377  # noqa: E402
 
-from api.services.auditoria import ingesta, motor  # noqa: E402
+from api.services.audit import ingestion, rules_engine  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -118,18 +118,18 @@ def _regla(client, token, codigo, **body):
 
 class TestCRSyVertices:
     def test_detecta_9377_y_reproyecta_a_4326(self):
-        wn = ingesta.cargar_modelo(red_9377())
-        crs, detectado, cands = ingesta.resolver_crs(wn, None)
+        wn = ingestion.load_model(red_9377())
+        crs, detectado, cands = ingestion.resolve_crs(wn, None)
         assert (crs, detectado, cands) == ("EPSG:9377", True, ["EPSG:9377"])
-        geo = ingesta.construir_geojson(wn, crs)
+        geo = ingestion.build_geojson(wn, crs)
         r1 = next(f for f in geo["features"] if f["properties"]["id"] == "R1")
         esperado = Transformer.from_crs(9377, 4326, always_xy=True).transform(X0, Y0)
         assert r1["geometry"]["coordinates"] == pytest.approx(list(esperado), abs=1e-9)
         assert r1["geometry"]["coordinates"] == pytest.approx([-75.81, 8.886], abs=1e-3)
 
     def test_conserva_vertices_y_longitud_real(self):
-        wn = ingesta.cargar_modelo(red_9377())
-        geo = ingesta.construir_geojson(wn, "EPSG:9377")
+        wn = ingestion.load_model(red_9377())
+        geo = ingestion.build_geojson(wn, "EPSG:9377")
         t3 = next(f for f in geo["features"] if f["properties"]["id"] == "T3")
         assert len(t3["geometry"]["coordinates"]) == 4, "Inicio + 2 vértices + fin (no una recta)"
         assert t3["properties"]["n_vertices"] == 2
@@ -139,20 +139,20 @@ class TestCRSyVertices:
     def test_3116_es_ambiguo_y_exige_eleccion(self):
         # Mismas coordenadas en metros pero con falso este/norte de 1.000.000 (zonas Bogotá/Oeste)
         x, y = Transformer.from_crs(4326, 3116, always_xy=True).transform(-74.08, 4.61)
-        wn = ingesta.cargar_modelo(red_9377(origen=(x, y)))
-        with pytest.raises(ingesta.IngestaError) as e:
-            ingesta.resolver_crs(wn, None)
+        wn = ingestion.load_model(red_9377(origen=(x, y)))
+        with pytest.raises(ingestion.IngestionError) as e:
+            ingestion.resolve_crs(wn, None)
         assert e.value.extra["requiere_crs"] is True
         assert {"EPSG:3116", "EPSG:3115"} <= set(e.value.extra["crs_candidatos"])
-        assert ingesta.resolver_crs(wn, "EPSG:3116")[0] == "EPSG:3116"
+        assert ingestion.resolve_crs(wn, "EPSG:3116")[0] == "EPSG:3116"
 
     def test_crs_incoherente_o_desconocido_422(self):
-        wn = ingesta.cargar_modelo(red_9377())
-        with pytest.raises(ingesta.IngestaError):
-            ingesta.resolver_crs(wn, "EPSG:4326")  # metros leídos como grados
-        wn2 = ingesta.cargar_modelo(red_9377(origen=(10.0, 10.0)))
-        with pytest.raises(ingesta.IngestaError) as e:
-            ingesta.resolver_crs(wn2, None)
+        wn = ingestion.load_model(red_9377())
+        with pytest.raises(ingestion.IngestionError):
+            ingestion.resolve_crs(wn, "EPSG:4326")  # metros leídos como grados
+        wn2 = ingestion.load_model(red_9377(origen=(10.0, 10.0)))
+        with pytest.raises(ingestion.IngestionError) as e:
+            ingestion.resolve_crs(wn2, None)
         assert e.value.extra["crs_candidatos"] == []
 
 
@@ -161,9 +161,9 @@ class TestCRSyVertices:
 
 class TestTopologia:
     def _diag(self, contenido, tipo="diseno_nuevo", empalmes=()):
-        wn = ingesta.cargar_modelo(contenido)
-        geo = ingesta.construir_geojson(wn, "EPSG:9377")
-        return ingesta.diagnosticar(wn, geo, tipo, list(empalmes))
+        wn = ingestion.load_model(contenido)
+        geo = ingestion.build_geojson(wn, "EPSG:9377")
+        return ingestion.diagnose(wn, geo, tipo, list(empalmes))
 
     def test_red_valida_sin_problemas(self):
         d = self._diag(red_9377())
@@ -180,8 +180,8 @@ class TestTopologia:
         assert d["bloqueantes"] == 3 and not d["apto_para_auditoria"]
 
     def test_diametro_cero_se_reporta_aunque_epanet_rechace_el_archivo(self):
-        with pytest.raises(ingesta.IngestaError) as e:
-            ingesta.cargar_modelo(red_9377(problemas=True))
+        with pytest.raises(ingestion.IngestionError) as e:
+            ingestion.load_model(red_9377(problemas=True))
         probs = {(p["codigo"], p["elemento_id"]) for p in e.value.extra["diagnostico"]["problemas"]}
         assert ("DIAMETRO_NO_POSITIVO", "T9") in probs
 
@@ -348,10 +348,10 @@ class TestMotorNormativo:
     def test_veredicto_aprobado_solo_con_todo_confirmado(self):
         reglas = {"A": {"codigo": "A", "estado_confirmacion": "confirmado", "activo": True}}
         esc = {"x": {"estado": "ejecutado"}}
-        assert motor.veredicto([], reglas, {}, esc) == "APROBADO"
+        assert rules_engine.verdict([], reglas, {}, esc) == "APROBADO"
         reglas["B"] = {"codigo": "B", "estado_confirmacion": "pendiente_revision_ingeniero", "activo": True}
-        assert motor.veredicto([], reglas, {}, esc) == "APROBADO_CON_OBSERVACIONES"
-        assert motor.veredicto([{"severidad": "incumple"}], reglas, {}, esc) == "RECHAZADO"
+        assert rules_engine.verdict([], reglas, {}, esc) == "APROBADO_CON_OBSERVACIONES"
+        assert rules_engine.verdict([{"severidad": "incumple"}], reglas, {}, esc) == "RECHAZADO"
 
 
 # ───────────────────────────── Ampliación y empalme ────────────────────────
@@ -429,8 +429,8 @@ class TestDictamen:
     def test_huella_es_determinista_sobre_el_contenido(self):
         a = {"b": 1, "a": [1, 2], "c": {"z": "á"}}
         b = json.loads(json.dumps(a))
-        assert motor.huella(a) == motor.huella(b)
-        assert motor.huella(a) != motor.huella({**a, "b": 2})
+        assert rules_engine.fingerprint(a) == rules_engine.fingerprint(b)
+        assert rules_engine.fingerprint(a) != rules_engine.fingerprint({**a, "b": 2})
 
     def test_pdf_sin_dictamen_404(self, client, admin_token, auditoria_aislada):
         pid = _crear(client, admin_token, red_9377()).json()["id"]

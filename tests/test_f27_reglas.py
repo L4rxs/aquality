@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 
-from api.services.auditoria import motor
-from api.services.normativo import ServicioNormativo, elegir_regla
+from api.services.audit import rules_engine
+from api.services.regulatory import RegulatoryService, choose_rule
 
 RAIZ = Path(__file__).resolve().parent.parent
 EJEMPLO = RAIZ / "epanet" / "ejemplos" / "proyecto_nuevo_epsg9377.inp"
@@ -25,7 +25,7 @@ EJEMPLO = RAIZ / "epanet" / "ejemplos" / "proyecto_nuevo_epsg9377.inp"
 
 @pytest.fixture
 def reglas(db):
-    return ServicioNormativo(db).reglas_auditoria()
+    return RegulatoryService(db).audit_rules()
 
 
 def _wn():
@@ -52,22 +52,22 @@ class TestTipoDeFuente:
 
     def test_ningun_criterio_puede_rechazar(self, reglas):
         """Hecho cuando de F27: ninguna regla de criterio puede producir RECHAZADO."""
-        ctx = motor.Ctx(reglas, {})
+        ctx = rules_engine.Ctx(reglas, {})
         for codigo, regla in reglas.items():
             confirmada = {**regla, "estado_confirmacion": "confirmado"}
-            ctx.hallazgo("qmh", confirmada, "incumple", "nodo", "J1", 1, 2, "x", 0, "prueba")
+            ctx.finding("qmh", confirmada, "incumple", "nodo", "J1", 1, 2, "x", 0, "prueba")
             esperado = (
                 "incumple" if regla["tipo_fuente"] == "normativa" and regla["escenario"] != "lavado" else "advertencia"
             )
-            assert ctx.hallazgos[-1]["severidad"] == esperado, codigo
-            assert ctx.hallazgos[-1]["tipo_fuente"] == regla["tipo_fuente"]
-        criterios = [h for h in ctx.hallazgos if h["tipo_fuente"] != "normativa"]
-        assert criterios and motor.veredicto(criterios, {}, {}, {}) != "RECHAZADO"
+            assert ctx.findings[-1]["severidad"] == esperado, codigo
+            assert ctx.findings[-1]["tipo_fuente"] == regla["tipo_fuente"]
+        criterios = [h for h in ctx.findings if h["tipo_fuente"] != "normativa"]
+        assert criterios and rules_engine.verdict(criterios, {}, {}, {}) != "RECHAZADO"
 
     def test_el_lavado_es_de_operacion_y_no_rechaza(self, reglas):
         lavado = reglas["LAVADO_V_MIN"]
         assert lavado["tipo_fuente"] == "normativa" and lavado["articulo"].startswith("Art. 92A")
-        assert not motor.puede_rechazar(lavado)
+        assert not rules_engine.can_reject(lavado)
 
     def test_toda_regla_normativa_esta_cotejada_con_el_texto_literal(self, db):
         """Revisión 0008: cada regla normativa cita el texto literal y queda cotejada y confirmada."""
@@ -117,7 +117,7 @@ class TestTolerancias:
 
     def test_area_es_la_mitad_de_las_tuberias(self):
         wn = _wn()
-        areas = motor.areas_nudos(wn)
+        areas = rules_engine.junction_areas(wn)
         total = sum(float(wn.get_link(p).length) for p in wn.pipe_name_list)
         # Cada tubería reparte su longitud entre sus dos extremos; la que llega a un embalse pierde esa mitad
         assert 0 < sum(areas.values()) <= total
@@ -125,20 +125,20 @@ class TestTolerancias:
     def test_dentro_de_la_tolerancia_es_observacion(self):
         valores = {"A": 9.0, "B": 12, "C": 12, "D": 12}
         areas = {"A": 5, "B": 40, "C": 30, "D": 25}  # A = 5 % del área bajo 10 mca
-        clasif, resumen = motor.evaluar_tolerancias(valores, areas, self.BANDAS_10)
+        clasif, resumen = rules_engine.evaluate_tolerances(valores, areas, self.BANDAS_10)
         assert clasif == {"A": ("advertencia", 0)}
         assert resumen[0]["fraccion"] == 0.05 and resumen[0]["cumple"]
 
     def test_fuera_de_la_tolerancia_incumple(self):
         valores = {"A": 9.0, "B": 9.5, "C": 12}
         areas = {"A": 10, "B": 10, "C": 80}  # 20 % del área bajo 10 mca > 10 %
-        clasif, _ = motor.evaluar_tolerancias(valores, areas, self.BANDAS_10)
+        clasif, _ = rules_engine.evaluate_tolerances(valores, areas, self.BANDAS_10)
         assert clasif == {"A": ("incumple", 0), "B": ("incumple", 0)}
 
     def test_banda_intermedia_y_ultima_banda(self):
         valores = {"A": 7.0, "B": 4.0, "C": 12}
         areas = {"A": 3, "B": 1, "C": 96}
-        clasif, resumen = motor.evaluar_tolerancias(valores, areas, self.BANDAS_10)
+        clasif, resumen = rules_engine.evaluate_tolerances(valores, areas, self.BANDAS_10)
         # 4 % bajo 10 y bajo 8 (cumple), pero bajo 5 no se admite ningún nudo
         assert clasif["A"] == ("advertencia", 1)
         assert clasif["B"] == ("incumple", 2)
@@ -153,21 +153,21 @@ class TestTolerancias:
                 {"limite": 60, "fraccion_max": 0.0},
             ],
         }
-        clasif, _ = motor.evaluar_tolerancias({"A": 53, "B": 40}, {"A": 8, "B": 92}, tol)
+        clasif, _ = rules_engine.evaluate_tolerances({"A": 53, "B": 40}, {"A": 8, "B": 92}, tol)
         assert clasif == {"A": ("advertencia", 0)}
-        clasif, _ = motor.evaluar_tolerancias({"A": 61, "B": 40}, {"A": 1, "B": 99}, tol)
+        clasif, _ = rules_engine.evaluate_tolerances({"A": 61, "B": 40}, {"A": 1, "B": 99}, tol)
         assert clasif == {"A": ("incumple", 2)}
 
 
 class TestReglasPorPoblacionYZona:
     def test_diametro_por_zona(self, reglas):
-        assert elegir_regla(reglas, "diametro", "diseno", zona="urbana")["valor_min"] == 75
-        assert elegir_regla(reglas, "diametro", "diseno", zona="rural")["valor_min"] == 50
+        assert choose_rule(reglas, "diametro", "diseno", zone="urbana")["valor_min"] == 75
+        assert choose_rule(reglas, "diametro", "diseno", zone="rural")["valor_min"] == 50
 
     def test_caudal_de_incendio_por_poblacion(self, reglas):
-        assert elegir_regla(reglas, "caudal_incendio", "incendio", poblacion=5000)["valor_min"] == 5
-        assert elegir_regla(reglas, "caudal_incendio", "incendio", poblacion=20000)["valor_min"] == 10
-        assert elegir_regla(reglas, "caudal_incendio", "incendio", poblacion=None) is None
+        assert choose_rule(reglas, "caudal_incendio", "incendio", population=5000)["valor_min"] == 5
+        assert choose_rule(reglas, "caudal_incendio", "incendio", population=20000)["valor_min"] == 10
+        assert choose_rule(reglas, "caudal_incendio", "incendio", population=None) is None
 
     @pytest.mark.parametrize(
         ("poblacion", "zona", "esperado"),
@@ -181,39 +181,39 @@ class TestReglasPorPoblacionYZona:
         ],
     )
     def test_hidrantes_simultaneos_art_70(self, reglas, poblacion, zona, esperado):
-        r = elegir_regla(reglas, "hidrantes_simultaneos", "incendio", poblacion=poblacion, zona=zona)
+        r = choose_rule(reglas, "hidrantes_simultaneos", "incendio", population=poblacion, zone=zona)
         assert r["valor_min"] == esperado and r["articulo"] == "Art. 70"
 
     def test_dotacion_por_altitud(self, reglas):
-        assert elegir_regla(reglas, "dotacion_neta", "declarado", altitud=20)["valor_max"] == 140
-        assert elegir_regla(reglas, "dotacion_neta", "declarado", altitud=1500)["valor_max"] == 130
-        assert elegir_regla(reglas, "dotacion_neta", "declarado", altitud=2600)["valor_max"] == 120
-        assert elegir_regla(reglas, "dotacion_neta", "declarado", altitud=None) is None
+        assert choose_rule(reglas, "dotacion_neta", "declarado", altitude=20)["valor_max"] == 140
+        assert choose_rule(reglas, "dotacion_neta", "declarado", altitude=1500)["valor_max"] == 130
+        assert choose_rule(reglas, "dotacion_neta", "declarado", altitude=2600)["valor_max"] == 120
+        assert choose_rule(reglas, "dotacion_neta", "declarado", altitude=None) is None
 
     def test_diametro_minimo_segun_zona_del_proyecto(self, reglas):
         diam = {"T1": 60.0}
-        rural = motor.Ctx(reglas, {}, {"zona": "rural"})
-        motor.diametro_minimo(rural, diam)
-        assert rural.hallazgos == [] and "D_MIN_RURAL" in rural.evaluadas
-        urbana = motor.Ctx(reglas, {}, {"zona": "urbana"})
-        motor.diametro_minimo(urbana, diam)
-        assert urbana.hallazgos[0]["severidad"] == "incumple" and urbana.hallazgos[0]["limite"] == 75
-        sin_zona = motor.Ctx(reglas, {}, {})
-        motor.diametro_minimo(sin_zona, diam)
-        assert sin_zona.hallazgos[0]["severidad"] == "advertencia"
-        assert "no declara si es zona urbana o rural" in sin_zona.hallazgos[0]["mensaje"]
+        rural = rules_engine.Ctx(reglas, {}, {"zona": "rural"})
+        rules_engine.min_diameter(rural, diam)
+        assert rural.findings == [] and "D_MIN_RURAL" in rural.evaluated
+        urbana = rules_engine.Ctx(reglas, {}, {"zona": "urbana"})
+        rules_engine.min_diameter(urbana, diam)
+        assert urbana.findings[0]["severidad"] == "incumple" and urbana.findings[0]["limite"] == 75
+        sin_zona = rules_engine.Ctx(reglas, {}, {})
+        rules_engine.min_diameter(sin_zona, diam)
+        assert sin_zona.findings[0]["severidad"] == "advertencia"
+        assert "no declara si es zona urbana o rural" in sin_zona.findings[0]["mensaje"]
 
     def test_hidrantes_en_zona_comercial_usan_el_valor_del_proyecto(self, reglas):
         wn = _wn()
-        sin_valor = motor.Ctx(reglas, {}, {"tipo_zona": "comercial"})
-        assert motor.regla_hidrantes(sin_valor, wn) == {"evaluada": False}
-        assert "cuerpo de bomberos" in sin_valor.no_evaluadas["HIDRANTE_DIST_MAX"]
+        sin_valor = rules_engine.Ctx(reglas, {}, {"tipo_zona": "comercial"})
+        assert rules_engine.hydrants_rule(sin_valor, wn) == {"evaluada": False}
+        assert "cuerpo de bomberos" in sin_valor.not_evaluated["HIDRANTE_DIST_MAX"]
         for j in ("J3", "J4"):  # todos los nudos del ejemplo son hidrantes: se quitan dos
             wn.get_node(j).tag = None
-        estricto = motor.Ctx(reglas, {}, {"tipo_zona": "comercial", "distancia_hidrantes_m": 100})
-        res = motor.regla_hidrantes(estricto, wn)
+        estricto = rules_engine.Ctx(reglas, {}, {"tipo_zona": "comercial", "distancia_hidrantes_m": 100})
+        res = rules_engine.hydrants_rule(estricto, wn)
         # F27b (D-F11-7): el valor de bomberos limita la separación entre hidrantes (J1–J2 a 200 m)
-        separacion = [h for h in estricto.hallazgos if h["regla_codigo"] == "HIDRANTE_DIST_MAX"]
+        separacion = [h for h in estricto.findings if h["regla_codigo"] == "HIDRANTE_DIST_MAX"]
         assert res["tramos_excedidos"] >= 1 and separacion[0]["limite"] == 100
         assert all(h["severidad"] == "incumple" for h in separacion)
 
@@ -222,9 +222,9 @@ class TestIncendioConVariosHidrantes:
     def test_n_hidrantes_en_la_zona_mas_desfavorable(self):
         wn = _wn()
         presiones = {j: 20.0 + i for i, j in enumerate(wn.junction_name_list)}
-        puntos, criterio = motor.hidrantes_de_incendio(wn, presiones, 3)
+        puntos, criterio = rules_engine.fire_hydrants(wn, presiones, 3)
         assert len(puntos) == 3 and "hidrantes declarados" in criterio
-        hidrantes = [j for j in wn.junction_name_list if motor.es_hidrante(wn.get_node(j))]
+        hidrantes = [j for j in wn.junction_name_list if rules_engine.is_hydrant(wn.get_node(j))]
         assert set(puntos) <= set(hidrantes)
         assert puntos[0] == min(hidrantes, key=lambda h: presiones[h])
 
@@ -232,89 +232,89 @@ class TestIncendioConVariosHidrantes:
         wn = _wn()
         nodos = {j: j for j in wn.junction_name_list}
         presiones = {j: 30.0 for j in nodos}
-        ctx = motor.Ctx(reglas, {}, {"poblacion": 30000, "tipo_zona": "comercial"})
-        res = motor.esc_incendio(ctx, wn, wn, nodos, 6 * 3600, presiones)
+        ctx = rules_engine.Ctx(reglas, {}, {"poblacion": 30000, "tipo_zona": "comercial"})
+        res = rules_engine.fire_scenario(ctx, wn, wn, nodos, 6 * 3600, presiones)
         assert res["estado"] == "ejecutado"
         assert res["hidrantes_simultaneos"] == 3 and len(res["hidrantes"]) == 3
         assert res["caudal_incendio_lps"] == 10 and res["caudal_total_lps"] == 30
         assert res["regla_hidrantes"] == "HIDR_SIMUL_12500_60000_DENSA"
         assert "no es adicional" in res["interpretacion"]
-        assert all(h["severidad"] == "advertencia" for h in ctx.hallazgos), "La presión residual es criterio"
+        assert all(h["severidad"] == "advertencia" for h in ctx.findings), "La presión residual es criterio"
 
     def test_sin_poblacion_no_se_inventa_el_caudal(self, reglas):
         wn = _wn()
         nodos = {j: j for j in wn.junction_name_list}
-        ctx = motor.Ctx(reglas, {}, {"poblacion": None})
-        res = motor.esc_incendio(ctx, wn, wn, nodos, 6 * 3600, {j: 30.0 for j in nodos})
+        ctx = rules_engine.Ctx(reglas, {}, {"poblacion": None})
+        res = rules_engine.fire_scenario(ctx, wn, wn, nodos, 6 * 3600, {j: 30.0 for j in nodos})
         assert res["estado"] == "omitido" and "población" in res["motivo"]
 
 
 class TestComprobaciones:
     def test_valores_declarados(self, reglas):
         datos = {"poblacion": 2900, "dotacion_neta": 150, "altitud_msnm": 15, "k1": 1.2, "k2": 1.6, "perdidas_pct": 30}
-        ctx = motor.Ctx(reglas, {}, datos)
-        res = motor.comprobaciones_declaradas(ctx)
+        ctx = rules_engine.Ctx(reglas, {}, datos)
+        res = rules_engine.declared_checks(ctx)
         assert res["dotacion_neta"]["limite"] == 140 and res["k2"]["limite"] == 1.6
-        excedidos = {h["regla_codigo"] for h in ctx.hallazgos}
+        excedidos = {h["regla_codigo"] for h in ctx.findings}
         assert excedidos == {"DOTACION_MAX_BAJA", "PERDIDAS_MAX"}
         # Cifras cotejadas con el texto literal (0008): el exceso incumple
-        assert all(h["severidad"] == "incumple" for h in ctx.hallazgos)
+        assert all(h["severidad"] == "incumple" for h in ctx.findings)
 
     def test_sin_declarar_queda_sin_evaluar(self, reglas):
-        ctx = motor.Ctx(reglas, {}, {"poblacion": 2900, "dotacion_neta": 120})
-        motor.comprobaciones_declaradas(ctx)
-        assert "la altitud" in ctx.no_evaluadas["DOTACION_NETA"]
-        assert {"K1_MAX_HASTA_12500", "K2_MAX_HASTA_12500", "PERDIDAS_MAX"} <= set(ctx.no_evaluadas)
+        ctx = rules_engine.Ctx(reglas, {}, {"poblacion": 2900, "dotacion_neta": 120})
+        rules_engine.declared_checks(ctx)
+        assert "la altitud" in ctx.not_evaluated["DOTACION_NETA"]
+        assert {"K1_MAX_HASTA_12500", "K2_MAX_HASTA_12500", "PERDIDAS_MAX"} <= set(ctx.not_evaluated)
 
     def test_lavado_es_observacion(self, reglas):
         wn = _wn()
         nodos = {j: j for j in wn.junction_name_list}
         tubos = {p: p for p in wn.pipe_name_list}
         exigente = {**reglas, "LAVADO_V_MIN": {**reglas["LAVADO_V_MIN"], "valor_min": 25.0}}
-        ctx = motor.Ctx(exigente, {}, {})
-        res = motor.comprobacion_lavado(ctx, wn, wn, nodos, tubos)
+        ctx = rules_engine.Ctx(exigente, {}, {})
+        res = rules_engine.flushing_check(ctx, wn, wn, nodos, tubos)
         assert res["estado"] == "ejecutado" and res["sin_capacidad"]
-        assert all(h["severidad"] == "advertencia" and h["escenario"] == "lavado" for h in ctx.hallazgos)
+        assert all(h["severidad"] == "advertencia" and h["escenario"] == "lavado" for h in ctx.findings)
 
 
 class TestDiametroDelHidrante:
     """Art. 72: 75 mm (residencial < 200 hab/ha), 100 mm (comercial, industrial o densa), 150 mm (tubería ≥ 150)."""
 
     def test_sin_diametro_declarado_no_se_evalua(self, reglas):
-        ctx = motor.Ctx(reglas, {}, {"tipo_zona": "residencial_unifamiliar"})
-        assert motor.diametro_hidrante(ctx, _wn()) == {"evaluada": False}
-        assert "diámetro" in ctx.no_evaluadas["HIDRANTE_DIAMETRO"]
+        ctx = rules_engine.Ctx(reglas, {}, {"tipo_zona": "residencial_unifamiliar"})
+        assert rules_engine.hydrant_diameter(ctx, _wn()) == {"evaluada": False}
+        assert "diámetro" in ctx.not_evaluated["HIDRANTE_DIAMETRO"]
 
     def test_residencial_baja_densidad_75_mm(self, reglas):
-        ctx = motor.Ctx(
+        ctx = rules_engine.Ctx(
             reglas, {}, {"tipo_zona": "residencial_unifamiliar", "densidad_hab_ha": 120, "diametro_hidrante_mm": 75}
         )
-        res = motor.diametro_hidrante(ctx, _wn())
-        assert res["faltantes"] == 0 and ctx.hallazgos == [] and "HIDRANTE_DIAMETRO" in ctx.evaluadas
+        res = rules_engine.hydrant_diameter(ctx, _wn())
+        assert res["faltantes"] == 0 and ctx.findings == [] and "HIDRANTE_DIAMETRO" in ctx.evaluated
 
     def test_comercial_exige_100_mm_y_rechaza(self, reglas):
-        ctx = motor.Ctx(reglas, {}, {"tipo_zona": "comercial", "diametro_hidrante_mm": 75})
-        motor.diametro_hidrante(ctx, _wn())
-        assert ctx.hallazgos and all(h["limite"] == 100 and h["severidad"] == "incumple" for h in ctx.hallazgos)
+        ctx = rules_engine.Ctx(reglas, {}, {"tipo_zona": "comercial", "diametro_hidrante_mm": 75})
+        rules_engine.hydrant_diameter(ctx, _wn())
+        assert ctx.findings and all(h["limite"] == 100 and h["severidad"] == "incumple" for h in ctx.findings)
 
     def test_densidad_alta_en_residencial(self, reglas):
-        ctx = motor.Ctx(
+        ctx = rules_engine.Ctx(
             reglas, {}, {"tipo_zona": "residencial_unifamiliar", "densidad_hab_ha": 250, "diametro_hidrante_mm": 75}
         )
-        motor.diametro_hidrante(ctx, _wn())
-        assert ctx.hallazgos and ctx.hallazgos[0]["limite"] == 100 and ctx.hallazgos[0]["severidad"] == "incumple"
+        rules_engine.hydrant_diameter(ctx, _wn())
+        assert ctx.findings and ctx.findings[0]["limite"] == 100 and ctx.findings[0]["severidad"] == "incumple"
 
     def test_sin_densidad_el_supuesto_es_observacion(self, reglas):
-        ctx = motor.Ctx(reglas, {}, {"tipo_zona": "residencial_multifamiliar", "diametro_hidrante_mm": 75})
-        motor.diametro_hidrante(ctx, _wn())
-        assert ctx.hallazgos and all(h["severidad"] == "advertencia" for h in ctx.hallazgos)
-        assert "no declara la densidad" in ctx.hallazgos[0]["mensaje"]
+        ctx = rules_engine.Ctx(reglas, {}, {"tipo_zona": "residencial_multifamiliar", "diametro_hidrante_mm": 75})
+        rules_engine.hydrant_diameter(ctx, _wn())
+        assert ctx.findings and all(h["severidad"] == "advertencia" for h in ctx.findings)
+        assert "no declara la densidad" in ctx.findings[0]["mensaje"]
 
     def test_tuberia_de_150_mm_exige_hidrante_de_150(self, reglas):
         wn = _wn()
         wn.get_link("T1").diameter = 0.150  # T1 llega a J1
-        ctx = motor.Ctx(
+        ctx = rules_engine.Ctx(
             reglas, {}, {"tipo_zona": "residencial_unifamiliar", "densidad_hab_ha": 120, "diametro_hidrante_mm": 100}
         )
-        motor.diametro_hidrante(ctx, wn)
-        assert [(h["elemento_id"], h["limite"]) for h in ctx.hallazgos] == [("J1", 150)]
+        rules_engine.hydrant_diameter(ctx, wn)
+        assert [(h["elemento_id"], h["limite"]) for h in ctx.findings] == [("J1", 150)]

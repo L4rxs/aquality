@@ -222,23 +222,23 @@ def almacen_temporal(tmp_path, monkeypatch):
     creadas durante la prueba: ninguna aprobación de prueba cambia el modelo de
     las demás.
     """
-    from api.services import almacen as almacen_mod
+    from api.services import storage as almacen_mod
 
-    almacen_mod.reiniciar()
+    almacen_mod.reset()
     with SessionLocal() as s:
         maximo = s.execute(text("SELECT COALESCE(MAX(id), 0) FROM model_versions")).scalar_one()
         previos = dict(s.execute(text("SELECT id, model_version_id AS modelo_version_id FROM networks")).all())
         claves = [r[0] for r in s.execute(text("SELECT DISTINCT object_key AS clave_objeto FROM model_versions"))]
-    origen = almacen_mod.almacen()
-    objetos = {c: origen.leer(c) for c in claves if origen.existe(c)}
+    origen = almacen_mod.storage()
+    objetos = {c: origen.read(c) for c in claves if origen.exists(c)}
     raiz = tmp_path / "almacen"
     monkeypatch.setenv("ALMACEN_TIPO", "local")
     monkeypatch.setenv("ALMACEN_DIR", str(raiz))
     monkeypatch.setenv("ALMACEN_CACHE_DIR", str(tmp_path / "cache_objetos"))
-    almacen_mod.reiniciar()
-    destino = almacen_mod.almacen()
+    almacen_mod.reset()
+    destino = almacen_mod.storage()
     for clave, datos in objetos.items():
-        destino.guardar(clave, datos, inmutable=True)
+        destino.save(clave, datos, immutable=True)
     try:
         yield raiz
     finally:
@@ -247,7 +247,7 @@ def almacen_temporal(tmp_path, monkeypatch):
                 s.execute(text("UPDATE networks SET model_version_id = :v WHERE id = :r"), {"v": vid, "r": red_id})
             s.execute(text("DELETE FROM model_versions WHERE id > :m"), {"m": maximo})
             s.commit()
-        almacen_mod.reiniciar()
+        almacen_mod.reset()
 
 
 @pytest.fixture
@@ -282,8 +282,8 @@ def calibracion_aislada(tmp_path, monkeypatch):
     monkeypatch.setattr(celery_app, "send_task", send_task_local)
     with almacen_temporal(tmp_path, monkeypatch) as raiz:
         yield SimpleNamespace(
-            almacen=raiz,
-            calibrados=raiz / "org" / "1" / "calibrados",  # F13: prefijo de la organización inicial
-            ejecuciones=ejecuciones,
-            activo=ModeloActivo("cerete"),
+            storage=raiz,
+            calibrated=raiz / "org" / "1" / "calibrados",  # F13: prefijo de la organización inicial
+            runs=ejecuciones,
+            active_model=ModeloActivo("cerete"),
         )

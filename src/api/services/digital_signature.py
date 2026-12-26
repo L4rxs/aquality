@@ -1,23 +1,23 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Interfaz de firma digital PAdES del PDF firmado (F27; ADR 0014).
+"""PAdES digital signature interface for the signed PDF (F27; ADR 0014).
 
-Hoy la plataforma aplica **firma electrónica** (Ley 527 de 1999, Decreto 2364 de
-2012): reautenticación del firmante, declaración aceptada, huella SHA-256 que
-incluye al firmante, QR de verificación pública e inmutabilidad en la base.
+Today the platform applies an **electronic signature** (Ley 527 de 1999, Decreto 2364 de
+2012): the signer re-authenticates and accepts a statement, the SHA-256 fingerprint includes
+the signer, a QR allows public verification and the database keeps it immutable.
 
-La **firma digital** (art. 28 de la Ley 527; certificado de una entidad de
-certificación acreditada por el ONAC) queda preparada pero **no implementada**:
+The **digital signature** (art. 28 of Ley 527; certificate from a certification body
+accredited by ONAC) is prepared but **not implemented**:
 
-- ``ProveedorFirmaDigital`` es el contrato que cumplirá el conector de la entidad
-  acreditada (firma PAdES-B-LT del PDF ya dibujado, con sello de tiempo).
-- ``FIRMA_DIGITAL_PROVEEDOR`` (variable de entorno) elige el proveedor. Vacía o
-  ``ninguno`` (por defecto): firma electrónica, tipo ``electronica``.
-- Cualquier otro valor exige un proveedor registrado en ``PROVEEDORES``; hoy no
-  hay ninguno, así que la firma se rechaza (503) antes de tocar el documento en
-  vez de caer en silencio a firma electrónica.
+- ``DigitalSignatureProvider`` is the contract the accredited body's connector will meet
+  (PAdES-B-LT signature of the PDF already drawn, with a time stamp).
+- ``FIRMA_DIGITAL_PROVEEDOR`` (environment variable) picks the provider. Empty or
+  ``ninguno`` (default): electronic signature, type ``electronica``.
+- Any other value requires a provider registered in ``PROVIDERS``; today there is none, so
+  the signature is rejected (503) before touching the document instead of silently falling
+  back to an electronic signature.
 
-Con proveedor, ``aplicar`` devuelve ``digital_pades`` y el PDF firmado queda
-reemplazado por el que devuelve la entidad (su SHA-256 se calcula después).
+With a provider, ``apply`` returns ``digital_pades`` and the signed PDF is replaced by the
+one the body returns (its SHA-256 is computed afterwards).
 """
 
 from __future__ import annotations
@@ -27,33 +27,33 @@ from typing import Any, Protocol
 
 from api.core.errors import DomainError
 
-TIPO_ELECTRONICA = "electronica"
-TIPO_DIGITAL_PADES = "digital_pades"
+ELECTRONIC_TYPE = "electronica"
+DIGITAL_PADES_TYPE = "digital_pades"
 
 
-class ProveedorFirmaDigital(Protocol):
-    """Conector de una entidad de certificación acreditada por el ONAC (sin implementación)."""
+class DigitalSignatureProvider(Protocol):
+    """Connector of a certification body accredited by ONAC (not implemented)."""
 
-    nombre: str
+    name: str
 
-    def firmar_pdf(self, ruta_pdf: str, firmante: dict[str, Any], razon: str) -> None:
-        """Firma en sitio ``ruta_pdf`` con PAdES-B-LT (certificado del firmante y sello de tiempo).
+    def sign_pdf(self, pdf_path: str, signer: dict[str, Any], reason: str) -> None:
+        """Signs ``pdf_path`` in place with PAdES-B-LT (signer's certificate and time stamp).
 
-        ``firmante``: nombre, profesión y matrícula del perfil validado. Debe lanzar una
-        excepción si la entidad no firma; el documento sigue entonces pendiente.
+        ``signer``: name, profession and license number of the validated profile. It must raise an
+        exception if the body does not sign; the document then stays pending.
         """
         ...
 
 
-PROVEEDORES: dict[str, ProveedorFirmaDigital] = {}
+PROVIDERS: dict[str, DigitalSignatureProvider] = {}
 
 
-def proveedor_configurado() -> ProveedorFirmaDigital | None:
-    """El proveedor de ``FIRMA_DIGITAL_PROVEEDOR``; None para firma electrónica. 503 si no existe."""
-    nombre = os.getenv("FIRMA_DIGITAL_PROVEEDOR", "").strip().lower()
-    if nombre in ("", "ninguno"):
+def configured_provider() -> DigitalSignatureProvider | None:
+    """The provider in ``FIRMA_DIGITAL_PROVEEDOR``; None for electronic signature. 503 if it does not exist."""
+    name = os.getenv("FIRMA_DIGITAL_PROVEEDOR", "").strip().lower()
+    if name in ("", "ninguno"):
         return None
-    prov = PROVEEDORES.get(nombre)
+    prov = PROVIDERS.get(name)
     if prov is None:
         raise DomainError(
             503,
@@ -63,10 +63,10 @@ def proveedor_configurado() -> ProveedorFirmaDigital | None:
     return prov
 
 
-def aplicar(ruta_pdf: str, firmante: dict[str, Any]) -> str:
-    """Aplica la firma digital al PDF ya dibujado si hay proveedor; devuelve el tipo de firma."""
-    prov = proveedor_configurado()
+def apply(pdf_path: str, signer: dict[str, Any]) -> str:
+    """Applies the digital signature to the PDF already drawn if there is a provider; returns the signature type."""
+    prov = configured_provider()
     if prov is None:
-        return TIPO_ELECTRONICA
-    prov.firmar_pdf(ruta_pdf, firmante, razon="Dictamen técnico firmado con matrícula profesional")
-    return TIPO_DIGITAL_PADES
+        return ELECTRONIC_TYPE
+    prov.sign_pdf(pdf_path, signer, reason="Dictamen técnico firmado con matrícula profesional")
+    return DIGITAL_PADES_TYPE

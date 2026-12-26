@@ -18,7 +18,7 @@ import pytest
 from sqlalchemy import text
 
 from api.core.database import SessionLocal
-from api.services.normativo import ServicioNormativo, elegir_presion_minima
+from api.services.regulatory import RegulatoryService, choose_min_pressure
 
 RAIZ = Path(__file__).resolve().parents[1]
 SENSOR = None  # unión de san_carlos elegida por la fixture sensor_sintetico
@@ -75,16 +75,16 @@ class TestSinUmbralesFijos:
             "src/api/tasks/scenarios.py",
             "src/api/tasks/scada_tasks.py",
             "src/api/tasks/ai_tasks.py",
-            "src/api/services/auditoria/servicio.py",
-            "src/api/services/auditoria/motor.py",
+            "src/api/services/audit/service.py",
+            "src/api/services/audit/rules_engine.py",
         ):
             fuente = (RAIZ / ruta).read_text(encoding="utf-8")
-            assert "normativo" in fuente, ruta
+            assert "regulatory" in fuente, ruta
         # Un solo lector: solo el servicio (y la edición de reglas) leen la tabla
         lectores = [
             p for p in (RAIZ / "src").rglob("*.py") if re.search(r"FROM\s+audit_rules", p.read_text(encoding="utf-8"))
         ]
-        assert [p.name for p in lectores] == ["normativo.py"]
+        assert [p.name for p in lectores] == ["regulatory.py"]
 
     @pytest.mark.parametrize("poblacion", [None, 1000, 12500, 12501, 85000])
     def test_sql_y_python_eligen_la_misma_presion_minima(self, db, poblacion):
@@ -95,16 +95,16 @@ class TestSinUmbralesFijos:
             {"p": poblacion},
         ).scalar()
         sql = db.execute(text("SELECT network_min_pressure(:r)"), {"r": rid}).scalar()
-        py = ServicioNormativo(db).umbrales_presion_red(rid)["minima"]["valor"]
+        py = RegulatoryService(db).network_pressure_thresholds(rid)["minima"]["valor"]
         assert (float(sql) if sql is not None else None) == py
         # rollback en la fixture: la red no queda
 
     def test_reglas_operativas_y_auditoria_separadas(self, db):
-        n = ServicioNormativo(db)
-        assert n.caida_critica()["valor"] == 5 and n.caida_critica()["estado"] == "pendiente_revision_ingeniero"
-        assert n.caida_riesgo_telecontrol()["valor"] == 10
-        assert not any(r["escenario"] == "operacion" for r in n.reglas_auditoria().values())
-        assert {"CAIDA_CRITICA_OPERACION", "CAIDA_RIESGO_TELECONTROL"} <= set(n.reglas())
+        n = RegulatoryService(db)
+        assert n.critical_drop()["valor"] == 5 and n.critical_drop()["estado"] == "pendiente_revision_ingeniero"
+        assert n.remote_control_risk_drop()["valor"] == 10
+        assert not any(r["escenario"] == "operacion" for r in n.audit_rules().values())
+        assert {"CAIDA_CRITICA_OPERACION", "CAIDA_RIESGO_TELECONTROL"} <= set(n.rules())
 
     def test_panel_de_reglas_lista_las_operativas(self, client, admin_token):
         r = client.get("/api/v1/auditoria/reglas", headers={"Authorization": f"Bearer {admin_token}"})
@@ -112,9 +112,9 @@ class TestSinUmbralesFijos:
         assert "CAIDA_RIESGO_TELECONTROL" in {x["codigo"] for x in r.json()["reglas"]}
 
     def test_presion_minima_pura_coincide_con_el_servicio(self, db):
-        reglas = ServicioNormativo(db).reglas()
+        reglas = RegulatoryService(db).rules()
         for pob in (5000, 50000):
-            assert elegir_presion_minima(reglas, pob)["valor_min"] == ServicioNormativo(db).presion_minima(pob)["valor"]
+            assert choose_min_pressure(reglas, pob)["valor_min"] == RegulatoryService(db).min_pressure(pob)["valor"]
 
 
 # ── 2. Alertas de la simulación: agrupadas y con la regla vigente ───────────
@@ -136,15 +136,15 @@ def _alertas_simulacion(db, red_id):
 
 class TestAlertasSimulacion:
     def test_una_alerta_por_red_y_tipo(self, db):
-        from epanet.simulator import simulate_red
+        from epanet.simulator import simulate_network
 
         red = _red(db, "cerete")
-        simulate_red("cerete")
+        simulate_network("cerete")
         db.commit()
         filas = _alertas_simulacion(db, red["id"])
         tipos = [f["tipo"] for f in filas]
         assert len(tipos) == len(set(tipos)), "una sola alerta vigente por tipo"
-        minimo = ServicioNormativo(db).umbrales_presion_red(red["id"])["minima"]
+        minimo = RegulatoryService(db).network_pressure_thresholds(red["id"])["minima"]
         for f in filas:
             assert f["nodo_id"] is None
             d = f["detalle"]
@@ -166,22 +166,22 @@ class TestAlertasSimulacion:
 
     def test_cambiar_una_regla_confirmada_cambia_las_alertas(self, db):
         """Hecho de F5: la siguiente simulación usa el valor nuevo de auditoria_reglas."""
-        from epanet.simulator import simulate_red
+        from epanet.simulator import simulate_network
 
         red = _red(db, "cerete")
-        codigo = ServicioNormativo(db).presion_minima(red["poblacion"])["regla"]
+        codigo = RegulatoryService(db).min_pressure(red["poblacion"])["regla"]
         original = (
             db.execute(text("SELECT min_value AS valor_min, version FROM audit_rules WHERE code = :c"), {"c": codigo})
             .mappings()
             .first()
         )
         try:
-            simulate_red("cerete")
+            simulate_network("cerete")
             antes = {f["tipo"]: f for f in _alertas_simulacion(db, red["id"])}
             db.commit()
             db.execute(text("UPDATE audit_rules SET min_value = 1.0 WHERE code = :c"), {"c": codigo})
             db.commit()
-            simulate_red("cerete")
+            simulate_network("cerete")
             despues = {f["tipo"]: f for f in _alertas_simulacion(db, red["id"])}
             db.commit()
             assert "presion_baja" in antes
@@ -197,16 +197,16 @@ class TestAlertasSimulacion:
                 {"v": original["valor_min"], "ver": original["version"], "c": codigo},
             )
             db.commit()
-            simulate_red("cerete")
+            simulate_network("cerete")
 
     def test_red_sin_poblacion_no_evalua_presion_minima(self, db):
-        from epanet.simulator import check_alertas
+        from epanet.simulator import check_alerts
 
         # F10b: check_alertas escribe en la sesión recibida y no confirma
         antes = db.execute(text("SELECT COUNT(*) FROM alerts WHERE network_id = 1")).scalar()
         sin = {"valor": None, "regla": None, "nota": "sin población", "estado": None}
         try:
-            n = check_alertas(db, 1, datetime.now(UTC), umbrales={"minima": sin, "maxima": sin})
+            n = check_alerts(db, 1, datetime.now(UTC), thresholds={"minima": sin, "maxima": sin})
             despues = db.execute(text("SELECT COUNT(*) FROM alerts WHERE network_id = 1")).scalar()
             assert n == 0 and despues == antes
         finally:
@@ -364,7 +364,7 @@ class TestIASoloTelemetria:
                 .mappings()
                 .all()
             )
-            minimo = ServicioNormativo(s).umbrales_presion_red(red)["minima"]
+            minimo = RegulatoryService(s).network_pressure_thresholds(red)["minima"]
         assert len(filas) == 1 and filas[0]["origen"] == "ia_telemetria"
         d = filas[0]["detalle"]
         assert d["evidencia"] == "telemetria" and d["puntaje"] > d["factor"] * d["referencia"]
@@ -431,7 +431,7 @@ class TestUmbralesDelMapa:
             f"/api/v1/red/umbrales-presion?red_id={red['id']}", headers={"Authorization": f"Bearer {admin_token}"}
         )
         assert r.status_code == 200
-        esperado = ServicioNormativo(db).umbrales_presion_red(red["id"])
+        esperado = RegulatoryService(db).network_pressure_thresholds(red["id"])
         assert r.json()["minima"]["valor"] == esperado["minima"]["valor"]
         assert r.json()["maxima"]["regla"] == "P_MAX_EST"
         assert client.get(f"/api/v1/red/umbrales-presion?red_id={red['id']}").status_code == 401

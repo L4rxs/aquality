@@ -1,12 +1,12 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Esquemas de las alertas operativas."""
+"""Schemas of the operational alerts."""
 
 from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
 
-class AlertaCreate(BaseModel):
+class AlertCreate(BaseModel):
     """Schema para crear una nueva alerta."""
 
     nodo_id: str = Field(..., description="ID del nodo que genera la alerta")
@@ -21,12 +21,12 @@ class AlertaCreate(BaseModel):
     )
 
     @field_validator("nodo_id")
-    def nodo_existe(cls, v):
-        """Verifica que el nodo exista en BD (se validará con query)."""
-        return v  # La validación real ocurre en el endpoint
+    def node_exists(cls, v):
+        """Checks that the node exists in the database (validated with a query)."""
+        return v  # The real validation happens in the endpoint
 
 
-class AlertaUpdate(BaseModel):
+class AlertUpdate(BaseModel):
     """Schema para actualizar/marcar alerta como atendida."""
 
     atendida_en: datetime | None = Field(None, description="Fecha/hora de atención")
@@ -34,7 +34,7 @@ class AlertaUpdate(BaseModel):
     accion_sugerida: str | None = Field(None, max_length=500, description="Qué acción se sugiere o realizó")
 
 
-class AlertaResponse(BaseModel):
+class AlertResponse(BaseModel):
     """Schema de respuesta para alerta."""
 
     id: int

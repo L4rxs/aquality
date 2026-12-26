@@ -5,14 +5,14 @@ from sqlalchemy.orm import Session
 
 from api.core.security import require_role
 from api.deps import get_db
-from api.schemas.simulacion import SimulacionLanzada, SimulacionOut
-from api.services import simulaciones
+from api.schemas.simulation import SimulationLaunched, SimulationOut
+from api.services import simulations
 from core.tracked_task import enqueue
 
 router = APIRouter(prefix="/api/v1", tags=["simulaciones"])
 
 
-@router.post("/redes/{red_id}/simulate", response_model=SimulacionLanzada)
+@router.post("/redes/{red_id}/simulate", response_model=SimulationLaunched)
 def api_lanzar_simulacion(
     red_id: int,
     db: Session = Depends(get_db),
@@ -37,10 +37,10 @@ def api_lanzar_simulacion(
         network_id=red_id,
         args=[red_id],
     )
-    return SimulacionLanzada(message=f"Simulación de la red {red_id} en curso. Tarea: {task_id}.", task_id=task_id)
+    return SimulationLaunched(message=f"Simulación de la red {red_id} en curso. Tarea: {task_id}.", task_id=task_id)
 
 
-@router.get("/redes/{red_id}/simulations", response_model=list[SimulacionOut])
+@router.get("/redes/{red_id}/simulations", response_model=list[SimulationOut])
 def api_listar_ultimas_simulaciones(
     red_id: int,
     db: Session = Depends(get_db),
@@ -49,7 +49,7 @@ def api_listar_ultimas_simulaciones(
 ):
     """Lista las últimas ejecuciones que terminaron para una red."""
     # Un fallo inesperado lo registra y responde `problemas.manejar_no_controlada`, sin detalles internos
-    return simulaciones.listar_ultimas(db, red_id)
+    return simulations.list_latest(db, red_id)
 
 
 @router.get("/simulations/{sim_id}/resultados")
@@ -60,4 +60,4 @@ def api_obtener_resultados(
     current_user: dict = Depends(require_role(["admin", "ingeniero", "gerencia"])),
 ):
     """Obtiene los resultados en formato bruto para graficación analítica manual desde el registro maestro (sim id)."""
-    return simulaciones.obtener_resultados(db, sim_id)
+    return simulations.get_results(db, sim_id)

@@ -1,28 +1,25 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Mantenimiento de las tablas particionadas por mes (F8).
+Maintenance of the tables partitioned by month (F8).
 
-``simulation_results`` y ``telemetry_raw`` (por ``timestamp``) y
-``field_measurements`` (por ``fecha_hora``) son tablas particionadas por rango
-mensual con el particionado nativo de PostgreSQL (revisión de Alembic
-``0005_particionado_mensual``). Cada tabla tiene una partición por mes, con
-límites en UTC (``<tabla>_pAAAAMM``), y una partición por defecto
-(``<tabla>_pdefault``) que recibe lo que no tenga partición, para que ninguna
-inserción falle.
+``simulation_results`` and ``telemetry_raw`` (by ``timestamp``) and ``field_measurements``
+(by ``measured_at``) are partitioned by monthly range with PostgreSQL's native partitioning
+(Alembic revision ``0005_particionado_mensual``). Each table has one partition per month,
+with limits in UTC (``<table>_pYYYYMM``), and a default partition (``<table>_pdefault``) that
+receives whatever has no partition, so no insert fails.
 
-Este servicio, que llaman la tarea diaria ``mantener_particiones`` y el
-``init``:
+This service, called by the daily task ``maintain_partitions`` and by ``init``:
 
-- crea las particiones del mes en curso y de los ``meses_adelante``
-  siguientes (las funciones SQL de la revisión mueven a la partición nueva las
-  filas de ese mes que hubieran caído en la de defecto);
-- aplica la retención configurada (``RETENCION_*_MESES``; 0 = sin límite),
-  borrando particiones completas en vez de filas;
-- informa el estado (particiones, rango y filas en la partición por defecto,
-  que en operación normal debe estar vacía).
+- creates the partitions of the current month and the next ``months_ahead`` ones (the SQL
+  functions of the revision move to the new partition the rows of that month that had fallen
+  in the default one);
+- applies the configured retention (``RETENCION_*_MESES``; 0 = no limit), dropping whole
+  partitions instead of rows;
+- reports the status (partitions, range and rows in the default partition, which should be
+  empty in normal operation).
 
-No usa extensiones (``pg_partman``, ``pg_cron``): funciona igual en un
-servidor propio y en PostgreSQL gestionado de AWS y Azure.
+It uses no extensions (``pg_partman``, ``pg_cron``): it works the same on your own server and
+on managed PostgreSQL in AWS and Azure.
 """
 
 from __future__ import annotations
@@ -36,67 +33,68 @@ from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
-TABLAS_PARTICIONADAS = ("simulation_results", "telemetry_raw", "field_measurements")
+PARTITIONED_TABLES = ("simulation_results", "telemetry_raw", "field_measurements")
 
 
-def _sumar_meses(mes: date, n: int) -> date:
-    total = mes.year * 12 + (mes.month - 1) + n
+def _add_months(month: date, n: int) -> date:
+    total = month.year * 12 + (month.month - 1) + n
     return date(total // 12, total % 12 + 1, 1)
 
 
-def meses_a_asegurar(hoy: date, meses_adelante: int) -> list[date]:
-    """Primer día del mes en curso y de los ``meses_adelante`` siguientes."""
-    if meses_adelante < 0:
+def months_to_ensure(today: date, months_ahead: int) -> list[date]:
+    """First day of the current month and of the next ``months_ahead`` ones."""
+    if months_ahead < 0:
         raise ValueError("meses_adelante no puede ser negativo")
-    inicio = hoy.replace(day=1)
-    return [_sumar_meses(inicio, n) for n in range(meses_adelante + 1)]
+    start = today.replace(day=1)
+    return [_add_months(start, n) for n in range(months_ahead + 1)]
 
 
-def asegurar_particiones(
-    db: Session, meses_adelante: int, hoy: date | None = None, tablas: tuple[str, ...] = TABLAS_PARTICIONADAS
+def ensure_partitions(
+    db: Session, months_ahead: int, today: date | None = None, tables: tuple[str, ...] = PARTITIONED_TABLES
 ) -> dict[str, list[str]]:
     """
-    Crea las particiones que falten del mes en curso y los siguientes.
+    Creates the missing partitions of the current month and the next ones.
 
-    Devuelve, por tabla, los nombres de las particiones creadas. No confirma:
-    la transacción es de quien llama.
+    Returns, per table, the names of the partitions created. It does not commit: the transaction
+    belongs to the caller.
     """
-    hoy = hoy or datetime.now(UTC).date()
-    creadas: dict[str, list[str]] = {}
-    for tabla in tablas:
-        _exigir_particionada(db, tabla)
-        creadas[tabla] = []
-        for mes in meses_a_asegurar(hoy, meses_adelante):
-            if db.execute(text("SELECT public.aq_ensure_month_partition(:t, :m)"), {"t": tabla, "m": mes}).scalar_one():
-                creadas[tabla].append(f"{tabla}_p{mes:%Y%m}")
-    return creadas
+    today = today or datetime.now(UTC).date()
+    created: dict[str, list[str]] = {}
+    for table in tables:
+        _require_partitioned(db, table)
+        created[table] = []
+        for month in months_to_ensure(today, months_ahead):
+            if db.execute(
+                text("SELECT public.aq_ensure_month_partition(:t, :m)"), {"t": table, "m": month}
+            ).scalar_one():
+                created[table].append(f"{table}_p{month:%Y%m}")
+    return created
 
 
-def aplicar_retencion(db: Session, politica: dict[str, int]) -> dict[str, int]:
+def apply_retention(db: Session, policy: dict[str, int]) -> dict[str, int]:
     """
-    Borra las particiones más viejas que la retención de cada tabla.
+    Drops the partitions older than each table's retention.
 
-    ``politica`` asocia tabla → meses completos que se conservan además del mes
-    en curso; 0 (o menos) significa sin límite y no borra nada. Devuelve,
-    por tabla, cuántas particiones borró. No confirma.
+    ``policy`` maps table → full months kept besides the current one; 0 (or less) means no limit
+    and drops nothing. Returns how many partitions it dropped per table. It does not commit.
     """
-    borradas: dict[str, int] = {}
-    for tabla, meses in politica.items():
-        if tabla not in TABLAS_PARTICIONADAS:
-            raise ValueError(f"{tabla} no es una tabla particionada de la plataforma")
-        if meses <= 0:
-            borradas[tabla] = 0
+    deleted: dict[str, int] = {}
+    for table, months in policy.items():
+        if table not in PARTITIONED_TABLES:
+            raise ValueError(f"{table} no es una tabla particionada de la plataforma")
+        if months <= 0:
+            deleted[table] = 0
             continue
-        borradas[tabla] = int(
-            db.execute(text("SELECT public.aq_retain_partitions(:t, :n)"), {"t": tabla, "n": meses}).scalar_one()
+        deleted[table] = int(
+            db.execute(text("SELECT public.aq_retain_partitions(:t, :n)"), {"t": table, "n": months}).scalar_one()
         )
-        if borradas[tabla]:
-            logger.info("Retención de %s (%d meses): %d particiones borradas", tabla, meses, borradas[tabla])
-    return borradas
+        if deleted[table]:
+            logger.info("Retención de %s (%d meses): %d particiones borradas", table, months, deleted[table])
+    return deleted
 
 
-def politica_configurada() -> dict[str, int]:
-    """Retención por tabla según la configuración (variables ``RETENCION_*_MESES``)."""
+def configured_policy() -> dict[str, int]:
+    """Retention per table from the configuration (variables ``RETENCION_*_MESES``)."""
     from core.config import settings
 
     return {
@@ -106,12 +104,12 @@ def politica_configurada() -> dict[str, int]:
     }
 
 
-def estado(db: Session) -> dict[str, dict[str, Any]]:
-    """Particiones mensuales, primer y último mes y filas en la partición por defecto de cada tabla."""
-    salida: dict[str, dict[str, Any]] = {}
-    for tabla in TABLAS_PARTICIONADAS:
-        _exigir_particionada(db, tabla)
-        meses = [
+def status(db: Session) -> dict[str, dict[str, Any]]:
+    """Monthly partitions, first and last month and rows in each table's default partition."""
+    output: dict[str, dict[str, Any]] = {}
+    for table in PARTITIONED_TABLES:
+        _require_partitioned(db, table)
+        months = [
             r[0]
             for r in db.execute(
                 text("""
@@ -120,47 +118,47 @@ def estado(db: Session) -> dict[str, dict[str, Any]]:
                  WHERE i.inhparent = CAST(:t AS regclass) AND c.relname ~ ('^' || :t || '_p[0-9]{6}$')
                  ORDER BY 1
             """),
-                {"t": tabla},
+                {"t": table},
             )
         ]
-        defecto = db.execute(
-            text("SELECT COUNT(*) FROM ONLY " + _defecto(tabla))  # nombre de una lista cerrada
+        default = db.execute(
+            text("SELECT COUNT(*) FROM ONLY " + _default(table))  # name from a closed list
         ).scalar_one()
-        salida[tabla] = {
-            "particiones": len(meses),
-            "primer_mes": meses[0] if meses else None,
-            "ultimo_mes": meses[-1] if meses else None,
-            "filas_en_defecto": int(defecto),
+        output[table] = {
+            "particiones": len(months),
+            "primer_mes": months[0] if months else None,
+            "ultimo_mes": months[-1] if months else None,
+            "filas_en_defecto": int(default),
         }
-    return salida
+    return output
 
 
-def mantener(db: Session, meses_adelante: int | None = None, hoy: date | None = None) -> dict[str, Any]:
-    """Asegura las particiones futuras, aplica la retención configurada e informa el estado. No confirma."""
+def keep_items(db: Session, months_ahead: int | None = None, today: date | None = None) -> dict[str, Any]:
+    """Ensures the future partitions, applies the configured retention and reports the status. It does not commit."""
     from core.config import settings
 
-    adelante = settings.particiones_meses_adelante if meses_adelante is None else meses_adelante
-    creadas = asegurar_particiones(db, adelante, hoy)
-    borradas = aplicar_retencion(db, politica_configurada())
-    situacion = estado(db)
-    for tabla, e in situacion.items():
+    ahead = settings.particiones_meses_adelante if months_ahead is None else months_ahead
+    created = ensure_partitions(db, ahead, today)
+    deleted = apply_retention(db, configured_policy())
+    situation = status(db)
+    for table, e in situation.items():
         if e["filas_en_defecto"]:
             logger.warning(
                 "%s tiene %d filas en la partición por defecto (fechas sin partición mensual)",
-                tabla,
+                table,
                 e["filas_en_defecto"],
             )
-    return {"creadas": creadas, "borradas": borradas, "estado": situacion}
+    return {"creadas": created, "borradas": deleted, "estado": situation}
 
 
-def _defecto(tabla: str) -> str:
-    if tabla not in TABLAS_PARTICIONADAS:
-        raise ValueError(f"{tabla} no es una tabla particionada de la plataforma")
-    return f"public.{tabla}_pdefault"
+def _default(table: str) -> str:
+    if table not in PARTITIONED_TABLES:
+        raise ValueError(f"{table} no es una tabla particionada de la plataforma")
+    return f"public.{table}_pdefault"
 
 
-def _exigir_particionada(db: Session, tabla: str) -> None:
-    if tabla not in TABLAS_PARTICIONADAS:
-        raise ValueError(f"{tabla} no es una tabla particionada de la plataforma")
-    if db.execute(text("SELECT public.aq_partition_column(CAST(:t AS regclass))"), {"t": tabla}).scalar() is None:
-        raise RuntimeError(f"{tabla} no está particionada: falta aplicar la revisión 0005 de Alembic")
+def _require_partitioned(db: Session, table: str) -> None:
+    if table not in PARTITIONED_TABLES:
+        raise ValueError(f"{table} no es una tabla particionada de la plataforma")
+    if db.execute(text("SELECT public.aq_partition_column(CAST(:t AS regclass))"), {"t": table}).scalar() is None:
+        raise RuntimeError(f"{table} no está particionada: falta aplicar la revisión 0005 de Alembic")

@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 
 from api.core.security import require_role
 from api.deps import get_db
-from api.schemas.alertas import AlertaCreate, AlertaUpdate
-from api.services import alertas as svc
+from api.schemas.alerts import AlertCreate, AlertUpdate
+from api.services import alerts as svc
 
 router = APIRouter(prefix="/alertas", tags=["Alertas"])
 
@@ -50,14 +50,14 @@ def listar_alertas(
     mezclaban redes) y cada alerta incluye las coordenadas REALES de su
     nodo (lat/lon desde nodos.geom, null si el nodo no tiene geometría).
     """
-    return svc.listar(
+    return svc.list_items(
         db,
-        severidad=severidad,
-        tipo=tipo,
-        atendida=atendida,
-        red_id=red_id,
-        activa=activa,
-        origen=origen,
+        severity=severidad,
+        kind=tipo,
+        acknowledged=atendida,
+        network_id=red_id,
+        active=activa,
+        source=origen,
         limit=limit,
         offset=offset,
     )
@@ -70,23 +70,23 @@ def get_alerta_detalle(
     current_user: dict = Depends(require_role(ROLES)),
 ) -> dict[str, Any]:
     """Detalle completo de una alerta (404 si no existe)."""
-    return svc.detalle(db, alerta_id)
+    return svc.detail(db, alerta_id)
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=dict)
 def crear_alerta(
-    alerta: AlertaCreate,
+    alerta: AlertCreate,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES)),
 ) -> dict[str, Any]:
     """Crear una alerta manual (origen `manual`) a nombre del usuario de la sesión."""
-    return svc.crear(db, alerta, current_user)
+    return svc.create(db, alerta, current_user)
 
 
 @router.patch("/{alerta_id}/atender", response_model=dict)
 def marcar_alerta_atendida(
     alerta_id: int,
-    update: AlertaUpdate,
+    update: AlertUpdate,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES)),
 ) -> dict[str, Any]:
@@ -95,4 +95,4 @@ def marcar_alerta_atendida(
 
     Roles: admin, operador, ingeniero, gerencia.
     """
-    return svc.atender(db, alerta_id, update, current_user)
+    return svc.attend(db, alerta_id, update, current_user)

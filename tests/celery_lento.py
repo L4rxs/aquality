@@ -15,10 +15,10 @@ import os
 import time
 from pathlib import Path
 
-from api.services.auditoria import motor
+from api.services.audit import rules_engine
 from core.celery_app import celery_app  # noqa: F401  (app que arranca el worker)
 
-_auditar_real = motor.auditar
+_auditar_real = rules_engine.run_audit
 
 
 def _auditar_detenido(*args, **kwargs):
@@ -31,5 +31,5 @@ def _auditar_detenido(*args, **kwargs):
     return _auditar_real(*args, **kwargs)
 
 
-motor.auditar = _auditar_detenido
+rules_engine.run_audit = _auditar_detenido
 app = celery_app

@@ -10,7 +10,7 @@ Descripción:
 
   Implementa:
   - Validación de rangos físicos por tipo de sensor (Pydantic @field_validator)
-  - Guardado y consultas en api.services.telemetria_ingesta (F10b)
+  - Guardado y consultas en api.services.telemetry_ingestion (F10b)
   - RBAC: solo roles 'admin' e 'ingeniero' pueden ingestar datos
   - Datos fuera de rango se marcan como calidad_dato='fuera_rango' pero se persisten
     (nunca rechazar batch; marcar y persistir para auditoría)
@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session
 
 from api.core.database import get_db
 from api.core.security import require_role
-from api.services import telemetria_ingesta, telemetria_resumen
+from api.services import telemetry_ingestion, telemetry_summary
 
 # =============================================================================
 # 2. ROUTER
@@ -119,7 +119,7 @@ def ingesta_telemetria(
     Returns:
         dict: {"recibidos": N, "rechazados": N, "errores": [...], "timestamp": "ISO-8601 UTC"}
     """
-    return telemetria_ingesta.ingerir(db, [lec.model_dump() for lec in lecturas])
+    return telemetry_ingestion.ingest(db, [lec.model_dump() for lec in lecturas])
 
 
 @router.get("/fusion/{nodo_id}", response_model=None)
@@ -130,7 +130,7 @@ def consultar_fusion(
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ) -> dict[str, Any]:
     """Fusión gemelo-sensor de un nodo: presión medida, simulada y su diferencia (últimas 24 ventanas)."""
-    return telemetria_ingesta.fusion(db, nodo_id, red_id)
+    return telemetry_ingestion.fusion(db, nodo_id, red_id)
 
 
 @router.get("/sensores", response_model=None)
@@ -143,4 +143,4 @@ def resumen_sensores(
 
     Solo mediciones reales; sin sensores responde ``sin_datos`` con el motivo, nunca series de ejemplo.
     """
-    return telemetria_resumen.resumen(db, red_id)
+    return telemetry_summary.summary(db, red_id)

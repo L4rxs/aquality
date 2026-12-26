@@ -221,7 +221,7 @@ class TestHerramientasDeCalidad:
         assert {"E", "F", "I", "B", "UP", "T20", "BLE", "S110", "E722"} <= reglas
         assert conf["tool"]["mypy"]["files"] == ["src", "alembic"]
         estrictos = [o for o in conf["tool"]["mypy"]["overrides"] if o.get("disallow_untyped_defs")]
-        assert estrictos and "api.services.visitas_pdf" in estrictos[0]["module"]
+        assert estrictos and "api.services.visit_pdf" in estrictos[0]["module"]
 
     def test_pre_commit_con_ruff_mypy_gitleaks_y_fin_de_linea(self) -> None:
         import yaml

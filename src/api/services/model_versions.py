@@ -1,29 +1,26 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Repositorio de modelos de red (F11, ADR 0015): ``ModelStore``.
+"""Repository of network models (F11, ADR 0015): ``ModelStore``.
 
-Cada versión del modelo ``.inp`` de una red es una fila de ``model_versions``
-y un objeto **direccionado por contenido** en el almacén
-(``modelos/<sha256>.inp``, inmutable). La versión activa es
-``redes.modelo_version_id``.
+Each version of a network's ``.inp`` model is a row of ``model_versions`` and a
+**content-addressed** object in the storage (``modelos/<sha256>.inp``, immutable). The active
+version is ``networks.model_version_id``.
 
-- `ModelStore.activo` y `ModelStore.versiones` leen el historial.
-- `ModelStore.promover` sube el contenido (idempotente: mismo contenido, misma
-  clave) y, **en una transacción con la fila de la red bloqueada**
-  (``SELECT … FOR UPDATE``), comprueba que la versión activa sigue siendo la
-  esperada, inserta la versión nueva y mueve el puntero. Nunca hay un modelo
-  a medio escribir: el archivo ya está completo en el almacén antes de que el
-  puntero cambie, y el puntero cambia o no cambia. Si dos promociones parten
-  de la misma base, la segunda espera el bloqueo, ve que la activa cambió y
-  falla con `ConflictoPromocion` (409).
-- `ruta_activa_en` (y ``api.tasks.modelo_activo.ruta_activa``) deja el modelo activo en la caché local (comprobado por
-  SHA-256) para WNTR. Así un worker no necesita ningún volumen compartido:
-  basta con la base y el almacén.
+- `ModelStore.active_version` and the version list read the history.
+- `ModelStore.promote` uploads the content (idempotent: same content, same key) and, **in one
+  transaction with the network's row locked** (``SELECT … FOR UPDATE``), checks that the
+  active version is still the expected one, inserts the new version and moves the pointer.
+  There is never a half-written model: the file is already complete in the storage before
+  the pointer changes, and the pointer either changes or does not. If two promotions start
+  from the same base, the second waits for the lock, sees that the active one changed and
+  fails with `PromotionConflict` (409).
+- `active_path_in` (and ``api.tasks.active_model.active_path``) leaves the active model in the
+  local cache (checked by SHA-256) for WNTR. That way a worker needs no shared volume: the
+  database and the storage are enough.
 
-**Migración de F27 y redes nuevas del repositorio:** una red sin versión cuyo
-``red_activa.inp`` exista en ``INP_DIR`` (el volumen anterior a F11 o
-``epanet/modelos`` del repositorio) lo **adopta** como su primera versión, con
-el mismo contenido y por tanto el mismo SHA-256 (`adoptar`). El archivo no se
-modifica nunca.
+**Migration from F27 and new networks of the repository:** a network without a version whose
+``red_activa.inp`` exists in ``INP_DIR`` (the volume from before F11 or the repository's
+``epanet/modelos``) **adopts** it as its first version, with the same content and so the same
+SHA-256 (`adopt`). The file is never modified.
 """
 
 from __future__ import annotations
@@ -41,325 +38,324 @@ from sqlalchemy.orm import Session
 
 from api.core import rls
 from api.core.errors import DomainError
-from api.services import documentos
-from api.services.almacen import almacen
+from api.services import documents
+from api.services.storage import storage
 
 logger = logging.getLogger(__name__)
 
-ORIGENES = ("importacion", "reemplazo", "calibracion", "migracion")
-_RAIZ_REPO = Path(__file__).resolve().parents[3]
+SOURCES = ("importacion", "reemplazo", "calibracion", "migracion")
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
-Bd = Session | Connection
-
-
-class ConflictoPromocion(DomainError):
-    """La versión activa cambió desde que se preparó el candidato."""
-
-    def __init__(self, mensaje: str) -> None:
-        super().__init__(409, mensaje)
+Database = Session | Connection
 
 
-class ModeloNoEncontrado(DomainError):
-    """La red no tiene modelo (ni versión registrada ni ``red_activa.inp`` que adoptar)."""
+class PromotionConflict(DomainError):
+    """The active version changed since the candidate was prepared."""
 
-    def __init__(self, mensaje: str) -> None:
-        super().__init__(404, mensaje)
+    def __init__(self, message: str) -> None:
+        super().__init__(409, message)
+
+
+class ModelNotFound(DomainError):
+    """The network has no model (neither a registered version nor a ``red_activa.inp`` to adopt)."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(404, message)
 
 
 @dataclass(frozen=True)
-class VersionModelo:
-    """Una versión del modelo de una red."""
+class ModelVersion:
+    """A version of a network's model."""
 
     id: int
-    red_id: int
-    numero: int
+    network_id: int
+    number: int
     sha256: str
-    padre_id: int | None
-    origen: str
-    aprobado_por: int | None
-    calibracion_id: int | None
-    clave_objeto: str
-    tamano_bytes: int
-    creado_en: datetime
-    metricas: dict[str, Any] = field(default_factory=dict)
+    parent_id: int | None
+    source: str
+    approved_by: int | None
+    calibration_id: int | None
+    object_key: str
+    size_bytes: int
+    created_at: datetime
+    metrics: dict[str, Any] = field(default_factory=dict)
 
-    def como_dict(self) -> dict[str, Any]:
-        """Representación para la API."""
+    def as_dict(self) -> dict[str, Any]:
+        """Representation for the API."""
         return {
             "id": self.id,
-            "red_id": self.red_id,
-            "numero": self.numero,
+            "red_id": self.network_id,
+            "numero": self.number,
             "sha256": self.sha256,
-            "padre_id": self.padre_id,
-            "origen": self.origen,
-            "aprobado_por": self.aprobado_por,
-            "calibracion_id": self.calibracion_id,
-            "tamano_bytes": self.tamano_bytes,
-            "creado_en": self.creado_en.isoformat(),
-            "metricas": self.metricas,
+            "padre_id": self.parent_id,
+            "origen": self.source,
+            "aprobado_por": self.approved_by,
+            "calibracion_id": self.calibration_id,
+            "tamano_bytes": self.size_bytes,
+            "creado_en": self.created_at.isoformat(),
+            "metricas": self.metrics,
         }
 
 
-_COLUMNAS = (
-    "id, network_id AS red_id, number AS numero, sha256, parent_id AS padre_id, origin AS origen, "
-    "approved_by AS aprobado_por, calibration_id AS calibracion_id, object_key AS clave_objeto, "
-    "size_bytes AS tamano_bytes, created_at AS creado_en, metrics AS metricas"
+_COLUMNS = (
+    "id, network_id, number, sha256, parent_id, origin AS source, approved_by, calibration_id, object_key, "
+    "size_bytes, created_at, metrics"
 )
 
 
-def _version(fila: Any) -> VersionModelo:
-    m = dict(fila._mapping)
-    m["metricas"] = m.get("metricas") or {}
+def _version(row: Any) -> ModelVersion:
+    m = dict(row._mapping)
+    m["metrics"] = m.get("metrics") or {}
     m["sha256"] = str(m["sha256"]).strip()
-    return VersionModelo(**m)
+    return ModelVersion(**m)
 
 
-def clave_modelo(sha256: str, organizacion_id: int | None = None) -> str:
-    """Clave del objeto de un modelo, direccionado por contenido.
+def model_key(sha256: str, organization_id: int | None = None) -> str:
+    """Key of a model's object, content-addressed.
 
-    F13: ``org/<id>/modelos/<sha256>.inp`` (cada organización tiene sus modelos); sin
-    organización, ``modelos/<sha256>.inp`` (versiones anteriores a F13 y adopción del
-    ``red_activa.inp`` en el ``init``, de la organización inicial).
+    F13: ``org/<id>/modelos/<sha256>.inp`` (each organization has its models); without an
+    organization, ``modelos/<sha256>.inp`` (versions from before F13 and adoption of
+    ``red_activa.inp`` in ``init``, belonging to the initial organization).
     """
     base = f"modelos/{sha256}.inp"
-    return documentos.clave_para_organizacion(base, organizacion_id) if organizacion_id is not None else base
+    return documents.key_for_organization(base, organization_id) if organization_id is not None else base
 
 
-def dir_inp_legado() -> Path:
-    """Carpeta de los ``red_activa.inp`` anteriores a F11 (``INP_DIR`` o ``epanet/modelos`` del repositorio)."""
-    configurada = os.getenv("INP_DIR")
-    if configurada and Path(configurada).is_dir():
-        return Path(configurada)
-    return _RAIZ_REPO / "epanet" / "modelos"
+def legacy_inp_dir() -> Path:
+    """Folder of the ``red_activa.inp`` files from before F11 (``INP_DIR`` or the repository's ``epanet/modelos``)."""
+    configured = os.getenv("INP_DIR")
+    if configured and Path(configured).is_dir():
+        return Path(configured)
+    return _REPO_ROOT / "epanet" / "modelos"
 
 
-def ruta_legada(codigo: str) -> Path:
-    """``<INP_DIR>/<código>/red_activa.inp`` (puede no existir)."""
-    return dir_inp_legado() / codigo / "red_activa.inp"
+def legacy_path(code: str) -> Path:
+    """``<INP_DIR>/<code>/red_activa.inp`` (it may not exist)."""
+    return legacy_inp_dir() / code / "red_activa.inp"
 
 
 class ModelStore:
-    """Versiones del modelo de cada red sobre la base (``model_versions``) y el almacén de objetos."""
+    """Versions of each network's model on the database (``model_versions``) and the object storage."""
 
-    def __init__(self, db: Bd) -> None:
+    def __init__(self, db: Database) -> None:
         self.db = db
 
     # ── lectura ───────────────────────────────────────────────────────────
-    def _red(self, red: int | str, bloquear: bool = False) -> tuple[int, str, int | None]:
-        red_id, codigo, vid, _org = self._red_y_organizacion(red, bloquear)
-        return red_id, codigo, vid
+    def _network(self, network: int | str, lock_out: bool = False) -> tuple[int, str, int | None]:
+        network_id, code, vid, _org = self._network_and_organization(network, lock_out)
+        return network_id, code, vid
 
-    def _red_y_organizacion(self, red: int | str, bloquear: bool = False) -> tuple[int, str, int | None, int]:
-        campo = "id" if isinstance(red, int) else "code"
+    def _network_and_organization(self, network: int | str, lock_out: bool = False) -> tuple[int, str, int | None, int]:
+        field = "id" if isinstance(network, int) else "code"
         sql = (
             "SELECT id, code AS codigo, model_version_id AS modelo_version_id, organization_id AS organizacion_id "  # noqa: S608
-            f"FROM networks WHERE {campo} = :r"
+            f"FROM networks WHERE {field} = :r"
         )
-        if bloquear:
+        if lock_out:
             sql += " FOR UPDATE"
-        fila = self.db.execute(text(sql), {"r": red}).first()
-        if fila is None:
-            raise ModeloNoEncontrado(f"La red {red!r} no existe")
-        return int(fila[0]), str(fila[1]), (int(fila[2]) if fila[2] is not None else None), int(fila[3])
+        row = self.db.execute(text(sql), {"r": network}).first()
+        if row is None:
+            raise ModelNotFound(f"La red {network!r} no existe")
+        return int(row[0]), str(row[1]), (int(row[2]) if row[2] is not None else None), int(row[3])
 
-    def version(self, version_id: int) -> VersionModelo | None:
-        """Versión por id."""
-        fila = self.db.execute(
-            text(f"SELECT {_COLUMNAS} FROM model_versions WHERE id = :i"),  # noqa: S608 (columnas fijas)
+    def version(self, version_id: int) -> ModelVersion | None:
+        """Version by id."""
+        row = self.db.execute(
+            text(f"SELECT {_COLUMNS} FROM model_versions WHERE id = :i"),  # noqa: S608 (columnas fijas)
             {"i": version_id},
         ).first()
-        return _version(fila) if fila else None
+        return _version(row) if row else None
 
-    def activo(self, red: int | str) -> VersionModelo | None:
-        """Versión activa de la red (None si todavía no tiene)."""
-        _, _, vid = self._red(red)
+    def active_version(self, network: int | str) -> ModelVersion | None:
+        """Active version of the network (None if it has none yet)."""
+        _, _, vid = self._network(network)
         return self.version(vid) if vid is not None else None
 
-    def versiones(self, red: int | str) -> list[VersionModelo]:
-        """Historial de versiones de la red, la más reciente primero."""
-        red_id, _, _ = self._red(red)
-        filas = self.db.execute(
-            text(f"SELECT {_COLUMNAS} FROM model_versions WHERE network_id = :r ORDER BY id DESC"),  # noqa: S608
-            {"r": red_id},
+    def versions(self, network: int | str) -> list[ModelVersion]:
+        """Version history of the network, most recent first."""
+        network_id, _, _ = self._network(network)
+        rows = self.db.execute(
+            text(f"SELECT {_COLUMNS} FROM model_versions WHERE network_id = :r ORDER BY id DESC"),  # noqa: S608
+            {"r": network_id},
         ).all()
-        return [_version(f) for f in filas]
+        return [_version(f) for f in rows]
 
-    def leer(self, sha256: str, organizacion_id: int | None = None) -> bytes:
-        """Contenido de un modelo por su SHA-256 (comprobado), de la organización o anterior a F13.
+    def read(self, sha256: str, organization_id: int | None = None) -> bytes:
+        """Content of a model by its SHA-256 (checked), of the organization or from before F13.
 
-        Sin organización en el contexto (modo sistema: tareas programadas, ``init``),
-        usa la clave que registraron sus versiones visibles, que ya dice la organización.
+        Without an organization in the context (system mode: scheduled tasks, ``init``), it uses the
+        key registered by its visible versions, which already names the organization.
         """
-        org = organizacion_id if organizacion_id is not None else rls.current_organization()
-        claves = [clave_modelo(sha256, org)] if org is not None else []
-        if org is None and self.db is not None:  # sin sesión: solo el almacén
-            registradas = self.db.execute(
+        org = organization_id if organization_id is not None else rls.current_organization()
+        keys = [model_key(sha256, org)] if org is not None else []
+        if org is None and self.db is not None:  # without a session: only the storage
+            registered_items = self.db.execute(
                 text(
                     "SELECT DISTINCT object_key AS clave_objeto FROM model_versions WHERE sha256 = :s ORDER BY object_key"
                 ),
                 {"s": sha256},
             ).scalars()
-            claves.extend(str(c).removeprefix("obj:") for c in registradas if c)
-        claves.append(clave_modelo(sha256))
-        claves = list(dict.fromkeys(claves))
-        datos: bytes | None = None
-        for clave in claves:
+            keys.extend(str(c).removeprefix("obj:") for c in registered_items if c)
+        keys.append(model_key(sha256))
+        keys = list(dict.fromkeys(keys))
+        data: bytes | None = None
+        for key in keys:
             try:
-                datos = documentos.leer(documentos.ref(clave))
+                data = documents.read(documents.ref(key))
                 break
-            except documentos.DocumentoNoEncontrado:
+            except documents.DocumentNotFound:
                 continue
-        if datos is None:
-            raise documentos.DocumentoNoEncontrado(f"No existe el modelo {sha256[:12]}… en el almacén")
-        if documentos.sha256_bytes(datos) != sha256:
+        if data is None:
+            raise documents.DocumentNotFound(f"No existe el modelo {sha256[:12]}… en el almacén")
+        if documents.sha256_bytes(data) != sha256:
             raise ValueError(f"El modelo {sha256[:12]}… del almacén no coincide con su SHA-256")
-        return datos
+        return data
 
     @staticmethod
-    def ruta_local(version: VersionModelo) -> Path:
-        """Copia local de solo lectura del modelo de la versión, comprobada por SHA-256."""
-        return documentos.ruta_local(documentos.ref(version.clave_objeto), version.sha256, ".inp")
+    def local_path(version: ModelVersion) -> Path:
+        """Read-only local copy of the version's model, checked by SHA-256."""
+        return documents.local_path(documents.ref(version.object_key), version.sha256, ".inp")
 
     # ── escritura ─────────────────────────────────────────────────────────
     @staticmethod
-    def subir(contenido: bytes, organizacion_id: int | None = None) -> str:
-        """Sube el contenido a ``[org/<id>/]modelos/<sha256>.inp`` (inmutable, idempotente) y devuelve el SHA-256."""
-        sha = documentos.sha256_bytes(contenido)
-        clave = clave_modelo(sha, organizacion_id)
-        documentos.comprobar_acceso(clave)
-        almacen().guardar(clave, contenido, inmutable=True, tipo_contenido="text/plain")
+    def upload(content: bytes, organization_id: int | None = None) -> str:
+        """Uploads the content to ``[org/<id>/]modelos/<sha256>.inp`` (immutable, idempotent) and returns the SHA-256."""
+        sha = documents.sha256_bytes(content)
+        key = model_key(sha, organization_id)
+        documents.check_access(key)
+        storage().save(key, content, immutable=True, content_type="text/plain")
         return sha
 
-    def promover(
+    def promote(
         self,
-        red: int | str,
-        contenido: bytes,
+        network: int | str,
+        content: bytes,
         *,
-        origen: str,
-        padre_esperado: str | None | bool = True,
-        aprobado_por: int | None = None,
-        calibracion_id: int | None = None,
-        metricas: dict[str, Any] | None = None,
-    ) -> VersionModelo:
-        """Registra ``contenido`` como versión nueva y la deja activa, de forma atómica.
+        source: str,
+        expected_parent: str | None | bool = True,
+        approved_by: int | None = None,
+        calibration_id: int | None = None,
+        metrics: dict[str, Any] | None = None,
+    ) -> ModelVersion:
+        """Registers ``content`` as a new version and makes it active, atomically.
 
-        ``padre_esperado``: SHA-256 que debe tener la versión activa (``None`` = la
-        red no debe tener versión todavía); ``True`` (por defecto) no comprueba.
-        Bloquea la fila de la red hasta el final de la transacción de quien llama,
-        que es quien confirma (así la promoción y, por ejemplo, el cambio de estado
-        de la calibración se confirman juntos).
+        ``expected_parent``: SHA-256 the active version must have (``None`` = the network must not
+        have a version yet); ``True`` (default) does not check. It locks the network's row until the
+        end of the caller's transaction, and the caller commits (so the promotion and, for example,
+        the calibration's status change are committed together).
         """
-        if origen not in ORIGENES:
-            raise ValueError(f"Origen de versión desconocido: {origen}")
-        _, _, _, organizacion = self._red_y_organizacion(red)
-        sha = self.subir(contenido, organizacion)
-        red_id, codigo, vid = self._red(red, bloquear=True)
-        actual = self.version(vid) if vid is not None else None
-        if padre_esperado is not True:
-            actual_sha = actual.sha256 if actual else None
-            if actual_sha != padre_esperado:
-                raise ConflictoPromocion(
-                    f"El modelo activo de la red {codigo} cambió mientras se preparaba el candidato; vuelva a generarlo"
+        if source not in SOURCES:
+            raise ValueError(f"Origen de versión desconocido: {source}")
+        _, _, _, organization = self._network_and_organization(network)
+        sha = self.upload(content, organization)
+        network_id, code, vid = self._network(network, lock_out=True)
+        current = self.version(vid) if vid is not None else None
+        if expected_parent is not True:
+            current_sha = current.sha256 if current else None
+            if current_sha != expected_parent:
+                raise PromotionConflict(
+                    f"El modelo activo de la red {code} cambió mientras se preparaba el candidato; vuelva a generarlo"
                 )
-        fila = self.db.execute(
+        row = self.db.execute(
             text(f"""
             INSERT INTO model_versions (network_id, number, sha256, parent_id, origin, approved_by, calibration_id,
                                          metrics, object_key, size_bytes)
             SELECT :r, COALESCE(MAX(number), 0) + 1, :s, :p, :o, :a, :c, CAST(:m AS jsonb), :k, :t
             FROM model_versions WHERE network_id = :r
-            RETURNING {_COLUMNAS}
+            RETURNING {_COLUMNS}
         """),  # noqa: S608 (columnas fijas)
             {
-                "r": red_id,
+                "r": network_id,
                 "s": sha,
-                "p": actual.id if actual else None,
-                "o": origen,
-                "a": aprobado_por,
-                "c": calibracion_id,
-                "m": json.dumps(metricas or {}, default=str),
-                "k": clave_modelo(sha, organizacion),
-                "t": len(contenido),
+                "p": current.id if current else None,
+                "o": source,
+                "a": approved_by,
+                "c": calibration_id,
+                "m": json.dumps(metrics or {}, default=str),
+                "k": model_key(sha, organization),
+                "t": len(content),
             },
         ).one()
-        nueva = _version(fila)
-        self.db.execute(text("UPDATE networks SET model_version_id = :v WHERE id = :r"), {"v": nueva.id, "r": red_id})
+        new_item = _version(row)
+        self.db.execute(
+            text("UPDATE networks SET model_version_id = :v WHERE id = :r"), {"v": new_item.id, "r": network_id}
+        )
         logger.info(
             "Modelo de la red %s: versión %s (%s, %s…) activa; antes %s",
-            codigo,
-            nueva.numero,
-            origen,
+            code,
+            new_item.number,
+            source,
             sha[:12],
-            actual.numero if actual else "ninguna",
+            current.number if current else "ninguna",
         )
-        return nueva
+        return new_item
 
-    def adoptar(self, red: int | str) -> VersionModelo | None:
-        """Registra el ``red_activa.inp`` anterior a F11 como primera versión (mismo contenido y SHA-256).
+    def adopt(self, network: int | str) -> ModelVersion | None:
+        """Registers the ``red_activa.inp`` from before F11 as the first version (same content and SHA-256).
 
-        Si la última calibración aprobada produjo exactamente ese archivo, la versión
-        queda con origen ``calibracion`` y ligada a ella (su N2 se conserva). No
-        confirma; devuelve None si la red ya tiene versión o no hay archivo.
+        If the latest approved calibration produced exactly that file, the version gets the source
+        ``calibracion`` and is linked to it (its N2 is kept). It does not commit; returns None if the
+        network already has a version or there is no file.
         """
-        red_id, codigo, vid = self._red(red, bloquear=True)
+        network_id, code, vid = self._network(network, lock_out=True)
         if vid is not None:
             return self.version(vid)
-        ruta = ruta_legada(codigo)
-        if not ruta.is_file():
+        path = legacy_path(code)
+        if not path.is_file():
             return None
-        contenido = ruta.read_bytes()
-        sha = documentos.sha256_bytes(contenido)
+        content = path.read_bytes()
+        sha = documents.sha256_bytes(content)
         cal = self.db.execute(
             text("""
             SELECT id, approved_by AS aprobado_por FROM calibrations
              WHERE network_id = :r AND status = 'aprobado' AND approved_model_sha256 = :s
              ORDER BY approved_at DESC NULLS LAST, id DESC LIMIT 1
         """),
-            {"r": red_id, "s": sha},
+            {"r": network_id, "s": sha},
         ).first()
-        version = self.promover(
-            red_id,
-            contenido,
-            origen="calibracion" if cal else "migracion",
-            padre_esperado=None,
-            aprobado_por=int(cal[1]) if cal and cal[1] is not None else None,
-            calibracion_id=int(cal[0]) if cal else None,
-            metricas={"adoptado_de": f"{codigo}/red_activa.inp"},
+        version = self.promote(
+            network_id,
+            content,
+            source="calibracion" if cal else "migracion",
+            expected_parent=None,
+            approved_by=int(cal[1]) if cal and cal[1] is not None else None,
+            calibration_id=int(cal[0]) if cal else None,
+            metrics={"adoptado_de": f"{code}/red_activa.inp"},
         )
         if cal:
             self.db.execute(
                 text("UPDATE calibrations SET model_version_id = :v WHERE id = :c"), {"v": version.id, "c": cal[0]}
             )
-        # Mediciones y confianza anteriores se comparaban contra este mismo modelo
+        # Earlier measurements and confidence were compared against this same model
         self.db.execute(
             text(
                 "UPDATE field_measurements SET model_version_id = :v WHERE network_id = :r AND model_version_id IS NULL"
             ),
-            {"v": version.id, "r": red_id},
+            {"v": version.id, "r": network_id},
         )
         return version
 
 
-def ruta_activa_en(db: Bd, codigo: str) -> Path:
-    """Ruta local del modelo activo de la red, con la sesión de quien llama (WNTR).
+def active_path_in(db: Database, code: str) -> Path:
+    """Local path of the network's active model, with the caller's session (WNTR).
 
-    No adopta: si la red no tiene versión devuelve la ruta anterior a F11 (que
-    puede no existir), para que quien llama informe "modelo no encontrado" como
-    antes. La adopción perezosa, con sesión propia, está en
-    ``api.tasks.modelo_activo.ruta_activa``; en una instalación la hace el
-    ``init`` (``migracion_almacen``).
+    It does not adopt: if the network has no version it returns the path from before F11 (which
+    may not exist), so the caller reports "model not found" as before. The lazy adoption, with
+    its own session, is in ``api.tasks.active_model.active_path``; in an installation ``init``
+    does it (``storage_migration``).
     """
     try:
-        version = ModelStore(db).activo(codigo)
-    except ModeloNoEncontrado:
+        version = ModelStore(db).active_version(code)
+    except ModelNotFound:
         version = None
     if version is None:
-        return ruta_legada(codigo)
-    return ModelStore.ruta_local(version)
+        return legacy_path(code)
+    return ModelStore.local_path(version)
 
 
-def version_activa_id(db: Bd, red_id: int) -> int | None:
-    """Id de la versión activa del modelo de la red (None si no tiene)."""
+def active_version_id(db: Database, network_id: int) -> int | None:
+    """Id of the active version of the network's model (None if it has none)."""
     v = db.execute(
-        text("SELECT model_version_id AS modelo_version_id FROM networks WHERE id = :r"), {"r": red_id}
+        text("SELECT model_version_id AS modelo_version_id FROM networks WHERE id = :r"), {"r": network_id}
     ).scalar()
     return int(v) if v is not None else None

@@ -14,7 +14,7 @@ from sqlalchemy import text
 from alembic import command
 from api.core import column_lists
 from api.core.connection import build_engine
-from api.services import firma, particionado
+from api.services import partitioning, signature
 from scripts import comparar_esquemas as cmp
 from scripts import migraciones as mig
 from scripts import respaldo
@@ -115,7 +115,7 @@ def test_rows_and_signatures_survive_both_ways(spanish_database):
         assert _contents(conn) == rows
         assert dict(conn.execute(text(SIGNED.format("signed_documents"))).mappings().one()) == english_row(signed)
         assert conn.execute(text("SELECT pg_relation_filenode('nodes')")).scalar() == file_nodes  # nothing copied
-        found = firma.verificar(conn, "c" * 64)
+        found = signature.verify(conn, "c" * 64)
         assert found and found["valido"] and found["pdf_sha256"] == "d" * 64
         # The application still reads the names its fingerprints and JSON are made with
         listed = conn.execute(text(f"SELECT {column_lists.columns('signed_documents')} FROM signed_documents"))  # noqa: S608
@@ -183,9 +183,9 @@ def test_partitions_tiles_and_row_security_work_in_english(spanish_database):
     command.upgrade(mig.configuracion(spanish_database), AFTER)
     engine = build_engine(spanish_database)
     with engine.begin() as conn:
-        created = particionado.asegurar_particiones(conn, 1, hoy=date(2042, 3, 5))
+        created = partitioning.ensure_partitions(conn, 1, today=date(2042, 3, 5))
         assert created["telemetry_raw"] == ["telemetry_raw_p204203", "telemetry_raw_p204204"]
-        assert particionado.estado(conn)["simulation_results"]["particiones"] >= 2
+        assert partitioning.status(conn)["simulation_results"]["particiones"] >= 2
         assert conn.execute(text("SELECT to_regclass('simulation_results_pdefault')")).scalar()
 
         # Martin's functions: a tile with data, with the layer and attributes the map already uses (R-ING-03)

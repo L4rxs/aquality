@@ -18,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from api.core.column_lists import columns
-from api.services import firma
+from api.services import signature
 from tests.f27_firma_util import (
     CLAVE_ADMIN,
     CLAVE_ING,
@@ -87,9 +87,9 @@ def _firmar(client, tok, doc_id, password=CLAVE_ING, acepta=True):
 class TestVersionDeReglas:
     def test_cambia_con_cualquier_regla(self):
         reglas = [{"codigo": "A", "version": 1, "valor_min": 10}, {"codigo": "B", "version": 2, "valor_max": 5}]
-        v = firma.version_reglas(reglas)
-        assert v.startswith("R-") and v == firma.version_reglas(list(reversed(reglas)))
-        assert v != firma.version_reglas([{**reglas[0], "version": 2}, reglas[1]])
+        v = signature.rules_version(reglas)
+        assert v.startswith("R-") and v == signature.rules_version(list(reversed(reglas)))
+        assert v != signature.rules_version([{**reglas[0], "version": 2}, reglas[1]])
 
 
 class TestFlujoDeFirma:
@@ -137,9 +137,9 @@ class TestFlujoDeFirma:
         from datetime import datetime
 
         en = fila["firmado_en"]
-        assert firma.huella_firma(fila, fila["firmante"], fila["aval_reglas"], en) == d["huella_firma"]
+        assert signature.signature_hash(fila, fila["firmante"], fila["aval_reglas"], en) == d["huella_firma"]
         otro = {**fila["firmante"], "matricula": "OTRA"}
-        assert firma.huella_firma(fila, otro, fila["aval_reglas"], en) != d["huella_firma"]
+        assert signature.signature_hash(fila, otro, fila["aval_reglas"], en) != d["huella_firma"]
         assert isinstance(en, datetime)
 
         # PDF firmado: nombre, matrícula y QR; la descarga del dictamen entrega el firmado
@@ -200,10 +200,10 @@ class TestFlujoDeFirma:
             {"i": dictamen_pendiente["doc_id"]},
         ).scalar_one()
         # F11: el PDF vive en el almacén de objetos; se altera ahí (pendiente de firma: sin bloqueo)
-        from api.services import documentos
-        from api.services.almacen import almacen
+        from api.services import documents
+        from api.services.storage import storage
 
-        almacen().guardar(documentos.clave_de(ruta), documentos.leer(ruta) + b"%alterado")
+        storage().save(documents.key_for(ruta), documents.read(ruta) + b"%alterado")
         r = client.get(f"/api/v1/firmas/{dictamen_pendiente['doc_id']}/pdf", headers=auth(admin_token))
         assert r.status_code == 409
 
@@ -225,7 +225,7 @@ class TestFlujoDeFirma:
 
         redis_client().delete(f"aq:firma:fallos:{firmante['id']}")
         _validar(client, firmante)
-        for _ in range(firma.MAX_FALLOS_REAUTENTICACION):
+        for _ in range(signature.MAX_REAUTHENTICATION_FAILURES):
             assert _firmar(client, firmante["token"], dictamen_pendiente["doc_id"], password="mala").status_code == 403
         assert _firmar(client, firmante["token"], dictamen_pendiente["doc_id"]).status_code == 429
         redis_client().delete(f"aq:firma:fallos:{firmante['id']}")
@@ -238,11 +238,11 @@ class TestReporteFirmable:
         monkeypatch.setenv("REPORTES_DIR", str(tmp_path / "rep"))
         monkeypatch.setenv("AUDIT_DIR", str(tmp_path / "aud"))
         r = report_tasks.generar_pdf_semanal.run("cerete")
-        doc = firma.de_referencia(db, "reporte_regulatorio", r["reporte_id"])
+        doc = signature.reference_items(db, "reporte_regulatorio", r["reporte_id"])
         assert doc and doc["estado"] == "pendiente_firma" and doc["reglas_version"] is None
-        from api.services import documentos
+        from api.services import documents
 
-        texto = " ".join(_texto_pdf(documentos.leer(doc["pdf_base_ruta"])).split())
+        texto = " ".join(_texto_pdf(documents.read(doc["pdf_base_ruta"])).split())
         assert "PENDIENTE DE FIRMA" in texto and "Elaboró" not in texto
         h = client.get("/api/v1/reportes/historial?red_codigo=cerete", headers=auth(admin_token)).json()["datos"]
         assert any(x["firma"] and x["firma"]["estado"] == "pendiente_firma" for x in h)

@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Esquemas de la calibración automática (carga de facturación y aprobación)."""
+"""Schemas of the automatic calibration (billing upload and approval)."""
 
 from pydantic import BaseModel, Field
 
@@ -15,7 +15,7 @@ class UploadResponse(BaseModel):
     nota: str
 
 
-class CalibracionResumen(BaseModel):
+class CalibrationSummary(BaseModel):
     """Item en el historial de calibraciones."""
 
     id: int
@@ -30,7 +30,7 @@ class CalibracionResumen(BaseModel):
     fecha: str | None = None
 
 
-class AprobarRequest(BaseModel):
+class ApproveRequest(BaseModel):
     """Aprobación manual del candidato calibrado."""
 
     confirmar_sin_validacion: bool = Field(

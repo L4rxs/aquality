@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from api.services.auditoria import dictamen, motor
+from api.services.audit import opinion, rules_engine
 
 PMIN = {
     "codigo": "P_MIN_DIN_MAS_12500",
@@ -63,8 +63,8 @@ def imp() -> dict:
         p_solo[f"Q{i}"] = 15.02
         p_acop[f"Q{i}"] = 14.99
     areas = dict.fromkeys(p_solo, 1.0)
-    ctx = motor.Ctx(REGLAS, {})
-    return motor.impacto_incremental(ctx, PMIN, p_solo, p_acop, areas, 17.0)["impacto_existentes"]
+    ctx = rules_engine.Ctx(REGLAS, {})
+    return rules_engine.incremental_impact(ctx, PMIN, p_solo, p_acop, areas, 17.0)["impacto_existentes"]
 
 
 def test_los_7_que_cruzan_10_mca_estan_y_van_primero(imp):
@@ -106,7 +106,7 @@ def test_aumento_es_el_area_nueva_y_la_resta_neta_va_aparte(imp):
 
 
 def test_el_dictamen_lista_los_cruces_completos_antes_del_resto(imp):
-    grupos, resto = dictamen.grupos_impacto(imp)
+    grupos, resto = opinion.impact_groups(imp)
     assert [g[0] for g in grupos] == [10.0, 12.0, 15.0]
     assert sorted(u["nudo"] for u in grupos[0][1]) == sorted(SIETE)
     assert len(resto) == 600
@@ -114,14 +114,14 @@ def test_el_dictamen_lista_los_cruces_completos_antes_del_resto(imp):
     from reportlab.lib.styles import getSampleStyleSheet
 
     st = getSampleStyleSheet()["Normal"]
-    flujo = dictamen._impacto_tabla(imp, st, st)
+    flujo = opinion._impact_table(imp, st, st)
     textos = [f.text for f in flujo if hasattr(f, "text")]
     assert any("Cruzan 10 mca: 7 usuarios" in t for t in textos)
     assert any("Se muestran los 60 de mayor caída de esos 600" in t for t in textos)
 
 
 def test_el_dictamen_resume_area_nueva_y_variacion_neta(imp):
-    txt = dictamen._impacto_txt(imp)
+    txt = opinion._impact_text(imp)
     b10 = next(b for b in imp["bandas"] if b["limite"] == 10)
     assert "bajo 10 mca" in txt
     assert f"área nueva por el proyecto {b10['aumento_por_proyecto'] * 100:.3f} %, 7 usuarios" in txt
@@ -132,5 +132,5 @@ def test_el_dictamen_resume_area_nueva_y_variacion_neta(imp):
 def test_resultados_de_f24c_sin_campos_nuevos_siguen_agrupando(imp):
     viejo = dict(imp)
     viejo.pop("cruces_por_limite")
-    grupos, _ = dictamen.grupos_impacto(viejo)
+    grupos, _ = opinion.impact_groups(viejo)
     assert len(grupos[0][1]) == 7

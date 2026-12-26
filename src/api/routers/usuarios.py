@@ -20,7 +20,7 @@ from api.core import access_log
 from api.core.errors import DomainError
 from api.core.security import require_role
 from api.deps import get_db
-from api.services import usuarios as servicio
+from api.services import users as servicio
 
 router = APIRouter(prefix="/usuarios", tags=["Usuarios"])
 
@@ -46,7 +46,7 @@ class PasswordIn(BaseModel):
 @router.get("", response_model=None)
 def listar(db: Session = Depends(get_db), current_user: dict = Depends(require_role(SOLO_ADMIN))) -> dict[str, Any]:
     """Usuarios de la instalación, los activos primero, con los roles disponibles."""
-    return servicio.listar(db)
+    return servicio.list_items(db)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=None)
@@ -58,13 +58,13 @@ def crear(
 ) -> dict[str, Any]:
     """Crea un usuario activo; debe cambiar la contraseña inicial en su primer ingreso."""
     try:
-        u = servicio.crear(
+        u = servicio.create(
             db,
             current_user["id"],
             username=body.username,
             email=body.email,
-            nombre_completo=body.nombre_completo,
-            rol=body.rol,
+            full_name=body.nombre_completo,
+            role=body.rol,
             password=body.password,
         )
     except DomainError as e:
@@ -97,7 +97,7 @@ def activacion(
     """Desactiva (cierra sus sesiones; no borra nada) o reactiva un usuario."""
     accion = access_log.USER_REACTIVATED if body.activo else access_log.USER_DEACTIVATED
     try:
-        u = servicio.cambiar_activo(db, usuario_id, current_user["id"], body.activo)
+        u = servicio.set_active(db, usuario_id, current_user["id"], body.activo)
     except DomainError as e:
         access_log.register(
             accion,
@@ -127,7 +127,7 @@ def restablecer_password(
     current_user: dict = Depends(require_role(SOLO_ADMIN)),
 ) -> dict[str, Any]:
     """Contraseña temporal para otro usuario; sus sesiones se cierran y la cambia al entrar."""
-    u = servicio.restablecer_password(db, usuario_id, current_user["id"], body.password)
+    u = servicio.reset_password(db, usuario_id, current_user["id"], body.password)
     access_log.register(
         access_log.USER_PASSWORD_RESET,
         request=request,

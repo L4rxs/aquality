@@ -97,30 +97,30 @@ class TestNombresDeNodoEnElPdf:
         "ident", ["BQ_EL_PROGRESO_1", "BQ_LA_ESPERANZA_2", "TANQUE_NORTE_12", "BQ_SANTA_TERESA_1", "N-3", "SECTOR.7"]
     )
     def test_segmento_corto_nunca_queda_solo(self, ident):
-        from api.services.visitas_pdf import partir_identificador
+        from api.services.visit_pdf import split_identifier
 
         for ancho in range(20, 130, 5):
-            lineas = partir_identificador(ident, ancho)
+            lineas = split_identifier(ident, ancho)
             assert "".join(lineas) == ident
             for ln in lineas[1:]:
                 assert len(ln.rstrip("_-.")) > 2, (ident, ancho, lineas)
 
     def test_el_caso_de_la_verificacion(self):
-        from api.services.visitas_pdf import partir_identificador
+        from api.services.visit_pdf import split_identifier
 
-        assert partir_identificador("BQ_EL_PROGRESO_1", 60)[-1] == "PROGRESO_1"
+        assert split_identifier("BQ_EL_PROGRESO_1", 60)[-1] == "PROGRESO_1"
 
     def test_si_no_cabe_baja_la_letra_de_la_celda(self):
         from reportlab.pdfbase.pdfmetrics import stringWidth
 
-        from api.services.visitas_pdf import TAM_CELDA, TAM_MINIMO_NODO, ajustar_identificador
+        from api.services.visit_pdf import CELL_SIZE, MIN_NODE_SIZE, fit_identifier
 
-        lineas, tam = ajustar_identificador("BQ_SINAI", 200)
-        assert (lineas, tam) == (["BQ_SINAI"], TAM_CELDA)
+        lineas, tam = fit_identifier("BQ_SINAI", 200)
+        assert (lineas, tam) == (["BQ_SINAI"], CELL_SIZE)
         ident = "ACUEDUCTOREGIONALPRINCIPAL_1"
-        lineas, tam = ajustar_identificador(ident, 90)
-        assert TAM_MINIMO_NODO <= tam < TAM_CELDA
-        assert all(stringWidth(ln, "Helvetica", tam) <= 90 for ln in lineas) or tam == TAM_MINIMO_NODO
+        lineas, tam = fit_identifier(ident, 90)
+        assert MIN_NODE_SIZE <= tam < CELL_SIZE
+        assert all(stringWidth(ln, "Helvetica", tam) <= 90 for ln in lineas) or tam == MIN_NODE_SIZE
         assert "".join(lineas) == ident
 
 
@@ -201,7 +201,7 @@ class TestEnlaceReutilizado:
         assert len(_enlaces(d["id"])) == 1  # no creó otro en silencio
 
     def test_la_semilla_sola_no_abre_el_plan(self, client, tokens, red_id, limpiar):
-        from api.services.visitas import hash_token
+        from api.services.visits import hash_token
 
         d = _crear(client, tokens["ingeniero"], red_id, limpiar, limite=2, nombre="Plan semilla")
         token = _pdf(client, tokens["ingeniero"], d["id"]).headers["x-enlace-visita"].split("#t=")[1]

@@ -24,8 +24,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from test_auditoria import _auditar, _auth, _crear, auditoria_aislada  # noqa: E402, F401
 
-from api.services.auditoria import ingesta, motor  # noqa: E402
-from api.services.ingesta.lector import ErrorLectura, leer_inp  # noqa: E402
+from api.services.audit import ingestion, rules_engine  # noqa: E402
+from api.services.ingestion.reader import ReadError, read_inp  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parent.parent
 EJEMPLO = RAIZ / "epanet" / "ejemplos" / "proyecto_nuevo_epsg9377.inp"
@@ -112,12 +112,12 @@ class TestAvisoEnElPanel:
 
 class TestHidrantes:
     def test_ejemplo_con_hidrantes_cumple(self):
-        ctx = motor.Ctx(REGLA_HIDRANTES, {})
-        res = motor.regla_hidrantes(ctx, _wn_ejemplo())
+        ctx = rules_engine.Ctx(REGLA_HIDRANTES, {})
+        res = rules_engine.hydrants_rule(ctx, _wn_ejemplo())
         # F27b (D-F11-7): el art. 71 mide la separación entre hidrantes consecutivos por la red
         assert res["evaluada"] and res["hidrantes"] == 5 and res["tramos_excedidos"] == 0 and res["faltantes"] == 0
         assert res["separacion_max_m"] < 300
-        assert ctx.hallazgos == [] and "HIDRANTE_DIST_MAX" in ctx.evaluadas
+        assert ctx.findings == [] and "HIDRANTE_DIST_MAX" in ctx.evaluated
 
     def test_zona_sin_cubrir_un_hallazgo_en_el_nudo_mas_lejano(self):
         wn = _wn_ejemplo()
@@ -130,9 +130,9 @@ class TestHidrantes:
             "estado_confirmacion": "confirmado",
             "activo": True,
         }
-        ctx = motor.Ctx({**REGLA_HIDRANTES, "HIDRANTE_COBERTURA": cobertura}, {})
-        assert motor.regla_hidrantes(ctx, wn)["cobertura"]["zonas_lejanas"] == 1
-        (h,) = ctx.hallazgos
+        ctx = rules_engine.Ctx({**REGLA_HIDRANTES, "HIDRANTE_COBERTURA": cobertura}, {})
+        assert rules_engine.hydrants_rule(ctx, wn)["cobertura"]["zonas_lejanas"] == 1
+        (h,) = ctx.findings
         # F27b: la cobertura es un criterio técnico. J4 está a 274,5 + 202,2 m de J2 por la red:
         # el más lejano de la zona {J3, J4}
         assert h["regla_codigo"] == "HIDRANTE_COBERTURA" and h["elemento_id"] == "J4"
@@ -143,9 +143,9 @@ class TestHidrantes:
         wn = _wn_ejemplo()
         for j in wn.junction_name_list:
             wn.get_node(j).tag = None
-        ctx = motor.Ctx(REGLA_HIDRANTES, {})
-        motor.regla_hidrantes(ctx, wn)
-        (h,) = ctx.hallazgos
+        ctx = rules_engine.Ctx(REGLA_HIDRANTES, {})
+        rules_engine.hydrants_rule(ctx, wn)
+        (h,) = ctx.findings
         assert h["elemento_tipo"] == "proyecto" and "no declara hidrantes" in h["mensaje"]
 
     def test_confirmada_incumple(self):
@@ -154,28 +154,27 @@ class TestHidrantes:
             wn.get_node(j).tag = None
         reglas = {"HIDRANTE_DIST_MAX": {**REGLA_HIDRANTES["HIDRANTE_DIST_MAX"], "estado_confirmacion": "confirmado"}}
         # F27: rechaza en zona residencial declarada; sin tipo de zona es una observación
-        ctx = motor.Ctx(reglas, {}, {"tipo_zona": "residencial_unifamiliar"})
-        motor.regla_hidrantes(ctx, wn)
-        assert ctx.hallazgos[0]["severidad"] == "incumple"
-        ctx = motor.Ctx(reglas, {})
-        motor.regla_hidrantes(ctx, wn)
+        ctx = rules_engine.Ctx(reglas, {}, {"tipo_zona": "residencial_unifamiliar"})
+        rules_engine.hydrants_rule(ctx, wn)
+        assert ctx.findings[0]["severidad"] == "incumple"
+        ctx = rules_engine.Ctx(reglas, {})
+        rules_engine.hydrants_rule(ctx, wn)
         assert (
-            ctx.hallazgos[0]["severidad"] == "advertencia"
-            and "no declara el tipo de zona" in ctx.hallazgos[0]["mensaje"]
+            ctx.findings[0]["severidad"] == "advertencia" and "no declara el tipo de zona" in ctx.findings[0]["mensaje"]
         )
 
     def test_sin_valor_no_se_evalua(self):
         reglas = {"HIDRANTE_DIST_MAX": {**REGLA_HIDRANTES["HIDRANTE_DIST_MAX"], "valor_max": None}}
-        ctx = motor.Ctx(reglas, {})
-        assert motor.regla_hidrantes(ctx, _wn_ejemplo()) == {"evaluada": False}
-        assert "HIDRANTE_DIST_MAX" in ctx.no_evaluadas
+        ctx = rules_engine.Ctx(reglas, {})
+        assert rules_engine.hydrants_rule(ctx, _wn_ejemplo()) == {"evaluada": False}
+        assert "HIDRANTE_DIST_MAX" in ctx.not_evaluated
 
     def test_etiqueta_sin_distinguir_mayusculas(self):
         wn = _wn_ejemplo()
         wn.get_node("J1").tag = "Hidrante tipo poste"
-        assert motor.es_hidrante(wn.get_node("J1"))
+        assert rules_engine.is_hydrant(wn.get_node("J1"))
         wn.get_node("J1").tag = "VALVULA"
-        assert not motor.es_hidrante(wn.get_node("J1"))
+        assert not rules_engine.is_hydrant(wn.get_node("J1"))
 
 
 # ───────────────────────────── malla de paso ──────────────────────────────
@@ -206,29 +205,29 @@ def _red_con_dos_empalmes():
 class TestMallaDePaso:
     def test_dos_empalmes_con_paso_de_caudal_advierte(self):
         e, p, empalmes = _red_con_dos_empalmes()
-        wn, _, _ = motor.modelo_acoplado(e, p, empalmes)
-        ctx = motor.Ctx({}, {})
-        res = motor.esc_empalme(ctx, e, wn, None, empalmes)
+        wn, _, _ = rules_engine.coupled_model(e, p, empalmes)
+        ctx = rules_engine.Ctx({}, {})
+        res = rules_engine.connection_scenario(ctx, e, wn, None, empalmes)
         assert res["malla_de_paso"]["detectada"] and res["malla_de_paso"]["caudal_paso_max_lps"] > 1
-        (h,) = [h for h in ctx.hallazgos if h["regla_codigo"] == motor.MALLA_DE_PASO]
+        (h,) = [h for h in ctx.findings if h["regla_codigo"] == rules_engine.TRANSIT_GRID]
         assert h["severidad"] == "advertencia" and h["elemento_id"] == "B"
         assert "válvulas de retención" in h["mensaje"]
 
     def test_un_solo_empalme_no_aplica(self):
         e, p, empalmes = _red_con_dos_empalmes()
-        wn, _, _ = motor.modelo_acoplado(e, p, empalmes[:1])
-        ctx = motor.Ctx({}, {})
-        res = motor.esc_empalme(ctx, e, wn, None, empalmes[:1])
+        wn, _, _ = rules_engine.coupled_model(e, p, empalmes[:1])
+        ctx = rules_engine.Ctx({}, {})
+        res = rules_engine.connection_scenario(ctx, e, wn, None, empalmes[:1])
         assert "malla_de_paso" not in res
-        assert not [h for h in ctx.hallazgos if h["regla_codigo"] == motor.MALLA_DE_PASO]
+        assert not [h for h in ctx.findings if h["regla_codigo"] == rules_engine.TRANSIT_GRID]
 
     def test_dos_empalmes_sin_paso_no_advierte(self):
         e, p, empalmes = _red_con_dos_empalmes()
         e.get_node("E2").demand_timeseries_list[0].base_value = 0.0  # sin diferencia que empuje el paso
         p.get_link("T").initial_status = "Closed"
-        wn, _, _ = motor.modelo_acoplado(e, p, empalmes)
-        ctx = motor.Ctx({}, {})
-        res = motor.esc_empalme(ctx, e, wn, None, empalmes)
+        wn, _, _ = rules_engine.coupled_model(e, p, empalmes)
+        ctx = rules_engine.Ctx({}, {})
+        res = rules_engine.connection_scenario(ctx, e, wn, None, empalmes)
         assert res["malla_de_paso"] == {"detectada": False}
 
 
@@ -237,7 +236,7 @@ class TestMallaDePaso:
 
 class TestIngesta:
     def test_radio_por_defecto_de_2_m(self, client, admin_token):
-        assert ingesta.RADIO_EMPALME_POR_DEFECTO_M == 2.0
+        assert ingestion.DEFAULT_CONNECTION_RADIUS_M == 2.0
         r = client.post(
             "/api/v1/auditoria/diagnostico",
             headers=_auth(admin_token),
@@ -251,8 +250,8 @@ class TestIngesta:
         """WNTR los rechaza con un mensaje en inglés sin decir cuáles: ahora se listan."""
         largo = "NUDO_DE_PRUEBA_CON_NOMBRE_LARGO_X"  # 33 caracteres
         texto = EJEMPLO.read_text().replace("J5", largo)
-        with pytest.raises(ErrorLectura) as e:
-            leer_inp(texto.encode())
+        with pytest.raises(ReadError) as e:
+            read_inp(texto.encode())
         assert "límite de EPANET" in str(e.value) and largo in str(e.value)
         (x,) = e.value.extra["identificadores_largos"]
         assert x["id"] == largo and x["caracteres"] == 33 and x["seccion"] == "[JUNCTIONS]"
@@ -284,7 +283,7 @@ class TestIngesta:
 
     def test_31_caracteres_se_admiten(self):
         texto = EJEMPLO.read_text().replace("J5", "N" * 31)
-        assert "N" * 31 in leer_inp(texto.encode()).wn.node_name_list
+        assert "N" * 31 in read_inp(texto.encode()).wn.node_name_list
 
 
 # ───────────────────────────── de punta a punta ───────────────────────────

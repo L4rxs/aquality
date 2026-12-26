@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Historial del balance hídrico (IANC) por red (F10b)."""
+"""History of the water balance (NRW) per network (F10b)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from api.core.errors import DomainError
 
-_CONSULTA = """
+_QUERY = """
     SELECT b.timestamp, m.name AS nombre, b.inflow_ls AS caudal_entrada_ls,
            b.billed_flow_ls AS caudal_facturado_ls, b.lost_flow_ls AS caudal_perdido_ls,
            b.nrw_pct AS ianc_pct, b.regulatory_alert AS alerta_regulatoria
@@ -19,27 +19,25 @@ _CONSULTA = """
 """
 
 
-def historial_ianc(db: Session, codigo: str | None) -> dict[str, Any]:
+def nrw_history(db: Session, code: str | None) -> dict[str, Any]:
     """
-    Últimos 24 registros de la red ``codigo`` o, sin código, los últimos 48 de todas.
+    Last 24 records of the network ``code`` or, without a code, the last 48 of all of them.
 
-    Una red inexistente es un 404; sin registros se dice tal cual (sin ceros).
+    A non-existent network is a 404; without records it says so (no zeros).
     """
-    if codigo:
-        if db.execute(text("SELECT 1 FROM networks WHERE code = :c"), {"c": codigo}).first() is None:
+    if code:
+        if db.execute(text("SELECT 1 FROM networks WHERE code = :c"), {"c": code}).first() is None:
             raise DomainError(404, "Red hidráulica no encontrada")
-        filas = db.execute(
-            text(_CONSULTA + " WHERE m.code = :c ORDER BY b.timestamp DESC LIMIT 24"), {"c": codigo}
-        ).all()
+        rows = db.execute(text(_QUERY + " WHERE m.code = :c ORDER BY b.timestamp DESC LIMIT 24"), {"c": code}).all()
     else:
-        filas = db.execute(text(_CONSULTA + " ORDER BY b.timestamp DESC LIMIT 48")).all()
+        rows = db.execute(text(_QUERY + " ORDER BY b.timestamp DESC LIMIT 48")).all()
 
-    if not filas:
+    if not rows:
         return {
             "mensaje": "Sin datos de balance aún. Ejecute la tarea Celery calcular_balance_hidrico.",
             "datos": [],
         }
-    datos = [
+    data = [
         {
             "timestamp": r[0].isoformat(),
             "red": r[1],
@@ -49,6 +47,6 @@ def historial_ianc(db: Session, codigo: str | None) -> dict[str, Any]:
             "ianc_pct": float(r[5]),
             "alerta_sspd": r[6],
         }
-        for r in filas
+        for r in rows
     ]
-    return {"total": len(datos), "datos": datos}
+    return {"total": len(data), "datos": data}

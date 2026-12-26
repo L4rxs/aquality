@@ -1,13 +1,13 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Escenarios hidráulicos *what-if* y análisis de cierre (lógica de negocio, F10a).
+"""What-if hydraulic scenarios and shutdown analysis (business logic, F10a).
 
-Antes vivía en ``api/routers/scenarios.py``. El router solo recibe, valida y
-responde; aquí quedan las reglas: tipos de modificación permitidos, parámetros
-obligatorios por tipo, estados desde los que se puede simular o eliminar, las
-consultas de detalle y resumen, y el encolado de las tareas en Celery.
+It used to live in the scenarios router. The router only receives, validates and answers;
+here are the rules: allowed modification types, required parameters per type, statuses from
+which a scenario can be simulated or deleted, the detail and summary queries, and enqueueing
+the Celery tasks.
 
-Las reglas incumplidas se lanzan como :class:`ErrorDeDominio` con el mismo
-código HTTP, mensaje y ``error_code`` que la API devolvía antes.
+Broken rules are raised as :class:`DomainError` with the same HTTP code, message and
+``error_code`` the API returned before.
 """
 
 from __future__ import annotations
@@ -21,12 +21,12 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.errors import DomainError
-from api.schemas.escenarios import EscenarioCreate, ModificacionCreate
+from api.schemas.scenarios import ScenarioChangeCreate, ScenarioCreate
 
 logger = logging.getLogger(__name__)
 
-# Tipos de modificación permitidos (lista blanca, Fase 4)
-TIPOS_VALIDOS = [
+# Allowed modification types (whitelist, phase 4)
+VALID_TYPES = [
     "cerrar_valvula",
     "abrir_valvula",
     "cambiar_diametro",
@@ -37,67 +37,67 @@ TIPOS_VALIDOS = [
     "cerrar_bomba",
 ]
 
-# Parámetro obligatorio de cada tipo y el ejemplo que se muestra si falta
-PARAMETRO_OBLIGATORIO: dict[str, tuple[str, dict[str, float]]] = {
+# Required parameter of each type and the example shown if it is missing
+REQUIRED_PARAMETER: dict[str, tuple[str, dict[str, float]]] = {
     "cambiar_diametro": ("diametro_mm", {"diametro_mm": 300}),
     "cambiar_rugosidad": ("rugosidad", {"rugosidad": 100}),
     "agregar_demanda": ("demanda_ls", {"demanda_ls": 5.0}),
     "cambiar_elevacion": ("elevacion_m", {"elevacion_m": 45.0}),
 }
 
-ESTADOS_SIMULABLES = ["borrador", "error"]
+SIMULATABLE_STATUSES = ["borrador", "error"]
 
 
-def _iso(valor: datetime | None) -> str | None:
-    return valor.isoformat() if valor else None
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
 
 
-def _f(valor: Any) -> float | None:
-    return float(valor) if valor is not None else None
+def _f(value: Any) -> float | None:
+    return float(value) if value is not None else None
 
 
-def _no_encontrado(escenario_id: int) -> DomainError:
-    return DomainError(404, f"Escenario con id={escenario_id} no encontrado", error_code="SCENARIO_NOT_FOUND")
+def _not_found(scenario_id: int) -> DomainError:
+    return DomainError(404, f"Escenario con id={scenario_id} no encontrado", error_code="SCENARIO_NOT_FOUND")
 
 
-def validar_modificaciones(modificaciones: list[ModificacionCreate]) -> None:
-    """Tipo en la lista blanca y parámetro obligatorio presente; 400 si no."""
-    for mod in modificaciones:
-        if mod.tipo not in TIPOS_VALIDOS:
+def validate_changes(changes: list[ScenarioChangeCreate]) -> None:
+    """Type in the whitelist and required parameter present; 400 otherwise."""
+    for mod in changes:
+        if mod.tipo not in VALID_TYPES:
             raise DomainError(
                 400,
                 f"Tipo de modificación inválido: '{mod.tipo}'",
                 error_code="SCENARIO_INVALID_MOD_TYPE",
-                tipos_validos=TIPOS_VALIDOS,
+                tipos_validos=VALID_TYPES,
             )
-    for mod in modificaciones:
-        obligatorio = PARAMETRO_OBLIGATORIO.get(mod.tipo)
-        if obligatorio and obligatorio[0] not in mod.parametros:
+    for mod in changes:
+        required = REQUIRED_PARAMETER.get(mod.tipo)
+        if required and required[0] not in mod.parametros:
             raise DomainError(
                 400,
-                f"Modificación '{mod.tipo}' requiere parámetro '{obligatorio[0]}'",
+                f"Modificación '{mod.tipo}' requiere parámetro '{required[0]}'",
                 error_code="SCENARIO_MISSING_PARAM",
                 elemento_id=mod.elemento_id,
-                ejemplo=obligatorio[1],
+                ejemplo=required[1],
             )
 
 
-def crear(db: Session, data: EscenarioCreate, usuario: dict[str, Any]) -> dict[str, Any]:
-    """Crea el escenario en ``borrador`` con sus modificaciones y devuelve su resumen."""
-    fila = db.execute(
+def create(db: Session, data: ScenarioCreate, user: dict[str, Any]) -> dict[str, Any]:
+    """Creates the scenario as ``borrador`` with its modifications and returns its summary."""
+    row = db.execute(
         text("SELECT id, code AS codigo FROM networks WHERE code = :cod"),
         {"cod": data.red_codigo},
     ).fetchone()
-    if not fila:
+    if not row:
         raise DomainError(
             404,
             f"Red hidráulica '{data.red_codigo}' no encontrada",
             error_code="SCENARIO_RED_NOT_FOUND",
             sugerencia="Consulta GET /api/v1/redes para ver los códigos válidos",
         )
-    validar_modificaciones(data.modificaciones)
+    validate_changes(data.modificaciones)
 
-    escenario_id, creado_en = db.execute(
+    scenario_id, created_at = db.execute(
         text("""
             INSERT INTO scenarios
                 (network_id, name, description, status, created_by, created_at)
@@ -105,7 +105,7 @@ def crear(db: Session, data: EscenarioCreate, usuario: dict[str, Any]) -> dict[s
                 (:mun_id, :nombre, :desc, 'borrador', :usuario_id, NOW())
             RETURNING id, created_at AS creado_en
         """),
-        {"mun_id": fila[0], "nombre": data.nombre, "desc": data.descripcion, "usuario_id": usuario["id"]},
+        {"mun_id": row[0], "nombre": data.nombre, "desc": data.descripcion, "usuario_id": user["id"]},
     ).one()
 
     for mod in data.modificaciones:
@@ -117,7 +117,7 @@ def crear(db: Session, data: EscenarioCreate, usuario: dict[str, Any]) -> dict[s
                     (:esc_id, :tipo, :elem_id, CAST(:params AS jsonb), :desc_mod, NOW())
             """),
             {
-                "esc_id": escenario_id,
+                "esc_id": scenario_id,
                 "tipo": mod.tipo,
                 "elem_id": mod.elemento_id,
                 "params": json.dumps(mod.parametros),
@@ -128,25 +128,25 @@ def crear(db: Session, data: EscenarioCreate, usuario: dict[str, Any]) -> dict[s
 
     logger.info(
         "Escenario creado: id=%d nombre='%s' modificaciones=%d usuario=%s",
-        escenario_id,
+        scenario_id,
         data.nombre,
         len(data.modificaciones),
-        usuario.get("username"),
+        user.get("username"),
     )
     return {
-        "id": escenario_id,
+        "id": scenario_id,
         "nombre": data.nombre,
         "descripcion": data.descripcion,
         "red_codigo": data.red_codigo,
         "estado": "borrador",
         "num_modificaciones": len(data.modificaciones),
-        "creado_en": creado_en.isoformat() if creado_en else datetime.now().isoformat(),
+        "creado_en": created_at.isoformat() if created_at else datetime.now().isoformat(),
     }
 
 
-def listar(db: Session, codigo_red: str, estado: str | None, limite: int) -> list[dict[str, Any]]:
-    """Escenarios de la red, el más reciente primero; lista vacía si no hay."""
-    consulta = """
+def list_items(db: Session, network_code: str, status: str | None, limit: int) -> list[dict[str, Any]]:
+    """Scenarios of the network, most recent first; empty list if there are none."""
+    query = """
         SELECT e.id, e.name AS nombre, e.description AS descripcion, m.code AS codigo, e.status AS estado,
                COUNT(me.id) as num_mods, e.created_at AS creado_en, e.simulated_at AS simulado_en
         FROM scenarios e
@@ -154,11 +154,11 @@ def listar(db: Session, codigo_red: str, estado: str | None, limite: int) -> lis
         LEFT JOIN scenario_changes me ON e.id = me.scenario_id
         WHERE m.code = :codigo
     """
-    params: dict[str, Any] = {"codigo": codigo_red, "limite": limite}
-    if estado:
-        consulta += " AND e.status = :estado"
-        params["estado"] = estado
-    consulta += """
+    params: dict[str, Any] = {"codigo": network_code, "limite": limit}
+    if status:
+        query += " AND e.status = :estado"
+        params["estado"] = status
+    query += """
         GROUP BY e.id, e.name, e.description, m.code, e.status,
                  e.created_at, e.simulated_at
         ORDER BY e.created_at DESC
@@ -175,23 +175,23 @@ def listar(db: Session, codigo_red: str, estado: str | None, limite: int) -> lis
             "creado_en": _iso(r[6]),
             "simulado_en": _iso(r[7]),
         }
-        for r in db.execute(text(consulta), params).fetchall()
+        for r in db.execute(text(query), params).fetchall()
     ]
 
 
-def _parametros(valor: Any) -> dict[str, Any]:
-    """Parámetros JSONB de una modificación; {} si no son un objeto válido."""
-    if isinstance(valor, str):
+def _parameters(value: Any) -> dict[str, Any]:
+    """JSONB parameters of a modification; {} if they are not a valid object."""
+    if isinstance(value, str):
         try:
-            valor = json.loads(valor)
+            value = json.loads(value)
         except json.JSONDecodeError, TypeError:
             return {}
-    return valor if isinstance(valor, dict) else {}
+    return value if isinstance(value, dict) else {}
 
 
-def _resultados(db: Session, escenario_id: int) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
-    """Los 50 nodos con peor Δ de presión y el resumen con semáforo."""
-    filas = db.execute(
+def _results(db: Session, scenario_id: int) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """The 50 nodes with the worst pressure Δ and the summary with its traffic light."""
+    rows = db.execute(
         text("""
             SELECT r.node_id AS nodo_id, r.simulation_hour AS hora_simulacion, r.base_pressure_mwc AS presion_base_mca,
                    r.modified_pressure_mwc AS presion_modificada_mca, r.pressure_delta_mwc AS presion_delta_mca,
@@ -204,9 +204,9 @@ def _resultados(db: Session, escenario_id: int) -> tuple[list[dict[str, Any]], d
             ORDER BY r.pressure_delta_mwc ASC
             LIMIT 50
         """),
-        {"id": escenario_id},
+        {"id": scenario_id},
     ).fetchall()
-    resultados = [
+    results = [
         {
             "nodo_id": r[0],
             "hora": r[1],
@@ -214,11 +214,11 @@ def _resultados(db: Session, escenario_id: int) -> tuple[list[dict[str, Any]], d
             "presion_modificada_mca": _f(r[3]),
             "delta_presion_mca": _f(r[4]),
             "alerta": r[5],
-            # Coordenadas reales del nodo (null si no tiene geometría)
+            # Real coordinates of the node (null if it has no geometry)
             "lat": _f(r[6]),
             "lon": _f(r[7]),
         }
-        for r in filas
+        for r in rows
     ]
     stats = db.execute(
         text("""
@@ -235,11 +235,11 @@ def _resultados(db: Session, escenario_id: int) -> tuple[list[dict[str, Any]], d
             FROM scenario_results
             WHERE scenario_id = :id
         """),
-        {"id": escenario_id},
+        {"id": scenario_id},
     ).fetchone()
-    resumen = None
+    summary = None
     if stats:
-        resumen = {
+        summary = {
             "total_nodos": stats[0],
             "nodos_mejoran_verde": stats[1],
             "nodos_leve_amarillo": stats[2],
@@ -248,12 +248,12 @@ def _resultados(db: Session, escenario_id: int) -> tuple[list[dict[str, Any]], d
             "delta_max_mca": _f(stats[5]),
             "delta_promedio_mca": _f(stats[6]),
         }
-    return resultados, resumen
+    return results, summary
 
 
-def detalle(db: Session, escenario_id: int) -> dict[str, Any]:
-    """Escenario con sus modificaciones y, si está completado, resultados y resumen."""
-    esc = db.execute(
+def detail(db: Session, scenario_id: int) -> dict[str, Any]:
+    """Scenario with its modifications and, if completed, its results and summary."""
+    scenario = db.execute(
         text("""
             SELECT e.id, e.name AS nombre, e.description AS descripcion, m.code AS codigo, e.status AS estado,
                    e.created_at AS creado_en, e.simulated_at AS simulado_en, e.result_notes AS notas_resultado
@@ -261,10 +261,10 @@ def detalle(db: Session, escenario_id: int) -> dict[str, Any]:
             JOIN networks m ON e.network_id = m.id
             WHERE e.id = :id
         """),
-        {"id": escenario_id},
+        {"id": scenario_id},
     ).fetchone()
-    if not esc:
-        raise _no_encontrado(escenario_id)
+    if not scenario:
+        raise _not_found(scenario_id)
 
     mods = db.execute(
         text("""
@@ -273,64 +273,61 @@ def detalle(db: Session, escenario_id: int) -> dict[str, Any]:
             WHERE scenario_id = :id
             ORDER BY id
         """),
-        {"id": escenario_id},
+        {"id": scenario_id},
     ).fetchall()
-    modificaciones = [
-        {"tipo": m[0], "elemento_id": m[1], "parametros": _parametros(m[2]), "descripcion": m[3]} for m in mods
-    ]
+    changes = [{"tipo": m[0], "elemento_id": m[1], "parametros": _parameters(m[2]), "descripcion": m[3]} for m in mods]
 
-    resultados: list[dict[str, Any]] | None = None
-    resumen: dict[str, Any] | None = None
-    if esc[4] == "completado":
-        resultados, resumen = _resultados(db, escenario_id)
+    results: list[dict[str, Any]] | None = None
+    summary: dict[str, Any] | None = None
+    if scenario[4] == "completado":
+        results, summary = _results(db, scenario_id)
 
     return {
-        "id": esc[0],
-        "nombre": esc[1],
-        "descripcion": esc[2],
-        "red_codigo": esc[3],
-        "estado": esc[4],
-        "modificaciones": modificaciones,
-        "resultados": resultados,
-        "resumen_resultados": resumen,
-        "notas_resultado": esc[7],
-        "creado_en": _iso(esc[5]),
-        "simulado_en": _iso(esc[6]),
+        "id": scenario[0],
+        "nombre": scenario[1],
+        "descripcion": scenario[2],
+        "red_codigo": scenario[3],
+        "estado": scenario[4],
+        "modificaciones": changes,
+        "resultados": results,
+        "resumen_resultados": summary,
+        "notas_resultado": scenario[7],
+        "creado_en": _iso(scenario[5]),
+        "simulado_en": _iso(scenario[6]),
     }
 
 
-def tuberias_para_cierre(
-    db: Session, red_id: int, geometria: bool = False, ids: list[str] | None = None
+def pipes_for_shutdown(
+    db: Session, network_id: int, geometry: bool = False, ids: list[str] | None = None
 ) -> dict[str, Any]:
-    """Tuberías activas de la red (sin límite), en GeoJSON, para /watermain.
+    """Active pipes of the network (no limit), in GeoJSON, for /watermain.
 
-    F24b (pendiente de F24a): por defecto **sin geometría**. El selector solo
-    necesita los atributos y el mapa dibuja la red con teselas
-    (``mvt_red_tuberias?todas=1``), así que /watermain ya no descarga la geometría
-    de toda la red. La geometría viaja solo con ``geometria=True`` y, si se
-    dan ``ids``, solo de esas tuberías (la elegida y las que cierra el análisis).
+    F24b (pending from F24a): **without geometry** by default. The selector only needs the
+    attributes and the map draws the network with tiles, so /watermain no longer downloads the
+    geometry of the whole network. The geometry only travels when it is asked for and, if ``ids``
+    are given, only for those pipes (the chosen one and those the analysis closes).
     """
-    if not db.execute(text("SELECT 1 FROM networks WHERE id = :id"), {"id": red_id}).first():
-        raise DomainError(404, f"La red {red_id} no existe")
-    columna_geom = "ST_AsGeoJSON(geom)::json" if geometria else "NULL::json"
-    filtro_ids = "AND id = ANY(:ids)" if ids else ""
-    filas = (
+    if not db.execute(text("SELECT 1 FROM networks WHERE id = :id"), {"id": network_id}).first():
+        raise DomainError(404, f"La red {network_id} no existe")
+    geom_column = "ST_AsGeoJSON(geom)::json" if geometry else "NULL::json"
+    ids_filter = "AND id = ANY(:ids)" if ids else ""
+    rows = (
         db.execute(
             text(f"""
         SELECT id, start_node AS nodo_inicio, end_node AS nodo_fin, diameter_mm AS diametro_mm, length_m AS longitud_m, material,
-               {columna_geom} AS geometria
+               {geom_column} AS geometria
           FROM pipes
-         WHERE network_id = :red AND is_active AND COALESCE(type, 'pipe') = 'pipe' {filtro_ids}
+         WHERE network_id = :red AND is_active AND COALESCE(type, 'pipe') = 'pipe' {ids_filter}
          ORDER BY id
     """),
-            {"red": red_id, "ids": ids or []},
+            {"red": network_id, "ids": ids or []},
         )
         .mappings()
         .all()
     )
     return {
         "type": "FeatureCollection",
-        "count": len(filas),
+        "count": len(rows),
         "features": [
             {
                 "type": "Feature",
@@ -344,27 +341,27 @@ def tuberias_para_cierre(
                     "material": f["material"],
                 },
             }
-            for f in filas
+            for f in rows
         ],
     }
 
 
-def encolar_cierre(db: Session, red_id: int, tuberia_id: str, usuario: dict[str, Any]) -> dict[str, Any]:
-    """Valida la tubería y encola el análisis de cierre en ``simulacion_interactiva``."""
-    red = db.execute(text("SELECT id, code AS codigo FROM networks WHERE id = :id"), {"id": red_id}).first()
-    if not red:
-        raise DomainError(404, f"La red {red_id} no existe")
-    tubo = db.execute(
+def enqueue_shutdown(db: Session, network_id: int, pipe_id: str, user: dict[str, Any]) -> dict[str, Any]:
+    """Validates the pipe and enqueues the shutdown analysis in the interactive queue."""
+    network = db.execute(text("SELECT id, code AS codigo FROM networks WHERE id = :id"), {"id": network_id}).first()
+    if not network:
+        raise DomainError(404, f"La red {network_id} no existe")
+    pipe = db.execute(
         text("""
         SELECT COALESCE(type, 'pipe') FROM pipes
          WHERE network_id = :red AND id = :tub AND is_active
     """),
-        {"red": red_id, "tub": tuberia_id},
+        {"red": network_id, "tub": pipe_id},
     ).first()
-    if not tubo:
-        raise DomainError(404, f"La tubería '{tuberia_id}' no existe en la red {red[1]}")
-    if tubo[0] != "pipe":
-        raise DomainError(400, f"'{tuberia_id}' no es una tubería ({tubo[0]})")
+    if not pipe:
+        raise DomainError(404, f"La tubería '{pipe_id}' no existe en la red {network[1]}")
+    if pipe[0] != "pipe":
+        raise DomainError(400, f"'{pipe_id}' no es una tubería ({pipe[0]})")
 
     from core.tracked_task import enqueue
 
@@ -373,92 +370,94 @@ def encolar_cierre(db: Session, red_id: int, tuberia_id: str, usuario: dict[str,
             db,
             "api.tasks.scenarios.analizar_cierre",
             kind="cierre",
-            reference_id=red_id,
-            network_id=red_id,
-            kwargs={"red_id": red_id, "tuberia_id": tuberia_id, "usuario_id": usuario.get("id")},
+            reference_id=network_id,
+            network_id=network_id,
+            kwargs={"red_id": network_id, "tuberia_id": pipe_id, "usuario_id": user.get("id")},
         )
     except Exception as exc:
         logger.error("No se pudo encolar el análisis de cierre: %s", exc)
         raise DomainError(503, "No se pudo encolar el análisis (cola no disponible)") from exc
     logger.info(
-        "Cierre encolado: red=%s tubería=%s task_id=%s usuario=%s", red[1], tuberia_id, task_id, usuario.get("username")
+        "Cierre encolado: red=%s tubería=%s task_id=%s usuario=%s", network[1], pipe_id, task_id, user.get("username")
     )
-    return {"task_id": task_id, "estado": "encolado", "red_id": red_id, "tuberia_id": tuberia_id}
+    return {"task_id": task_id, "estado": "encolado", "red_id": network_id, "tuberia_id": pipe_id}
 
 
-def encolar_simulacion(db: Session, escenario_id: int, usuario: dict[str, Any]) -> str:
-    """Pasa el escenario a ``simulando`` y encola la simulación; devuelve el ``task_id``.
+def enqueue_simulation(db: Session, scenario_id: int, user: dict[str, Any]) -> str:
+    """Moves the scenario to ``simulando`` and enqueues the simulation; returns the ``task_id``.
 
-    Solo desde ``borrador`` o ``error``. Si el encolado falla, el escenario
-    vuelve a ``borrador`` y se responde 503.
+    Only from ``borrador`` or ``error``. If enqueueing fails, the scenario goes back to
+    ``borrador`` and the answer is 503.
     """
-    esc = db.execute(
+    scenario = db.execute(
         text("""
             SELECT e.id, e.status AS estado, e.network_id AS red_id, m.code AS codigo
             FROM scenarios e
             JOIN networks m ON e.network_id = m.id
             WHERE e.id = :id
         """),
-        {"id": escenario_id},
+        {"id": scenario_id},
     ).fetchone()
-    if not esc:
-        raise _no_encontrado(escenario_id)
-    if esc[1] not in ESTADOS_SIMULABLES:
+    if not scenario:
+        raise _not_found(scenario_id)
+    if scenario[1] not in SIMULATABLE_STATUSES:
         raise DomainError(
             400,
-            f"Escenario en estado '{esc[1]}', solo se puede simular desde 'borrador' o 'error'",
+            f"Escenario en estado '{scenario[1]}', solo se puede simular desde 'borrador' o 'error'",
             error_code="SCENARIO_INVALID_STATE",
-            estado_actual=esc[1],
-            estados_permitidos=ESTADOS_SIMULABLES,
+            estado_actual=scenario[1],
+            estados_permitidos=SIMULATABLE_STATUSES,
         )
 
-    db.execute(text("UPDATE scenarios SET status = 'simulando' WHERE id = :id"), {"id": escenario_id})
+    db.execute(text("UPDATE scenarios SET status = 'simulando' WHERE id = :id"), {"id": scenario_id})
     db.commit()
     try:
         from core.tracked_task import enqueue
 
-        # F3: registro en async_tasks antes de enviar; la cola la decide task_routes
+        # F3: recorded in async_tasks before sending; task_routes decides the queue
         task_id = enqueue(
             db,
             "api.tasks.scenarios.run_scenario_simulation",
             kind="escenario",
-            reference_id=escenario_id,
-            network_id=esc[2],
+            reference_id=scenario_id,
+            network_id=scenario[2],
             kwargs={
-                "escenario_id": escenario_id,
-                "red_id": esc[2],
-                "red_codigo": esc[3],
-                "usuario_id": usuario["id"],
+                "escenario_id": scenario_id,
+                "red_id": scenario[2],
+                "red_codigo": scenario[3],
+                "usuario_id": user["id"],
             },
         )
     except Exception as exc:
-        db.execute(text("UPDATE scenarios SET status = 'borrador' WHERE id = :id"), {"id": escenario_id})
+        db.execute(text("UPDATE scenarios SET status = 'borrador' WHERE id = :id"), {"id": scenario_id})
         db.commit()
-        logger.error("Error encolando tarea de simulación para escenario %d: %s", escenario_id, exc)
+        logger.error("Error encolando tarea de simulación para escenario %d: %s", scenario_id, exc)
         raise DomainError(503, "No se pudo encolar la simulación", error_code="SCENARIO_TASK_ERROR") from exc
 
     logger.info(
         "Simulación encolada en Celery: escenario_id=%d task_id=%s red=%s usuario=%s",
-        escenario_id,
+        scenario_id,
         task_id,
-        esc[3],
-        usuario.get("username"),
+        scenario[3],
+        user.get("username"),
     )
     return task_id
 
 
-def eliminar(db: Session, escenario_id: int, usuario: dict[str, Any]) -> None:
-    """Elimina el escenario (las modificaciones y resultados caen por CASCADE); no si está simulando."""
-    esc = db.execute(text("SELECT id, status AS estado FROM scenarios WHERE id = :id"), {"id": escenario_id}).fetchone()
-    if not esc:
-        raise _no_encontrado(escenario_id)
-    if esc[1] == "simulando":
+def remove(db: Session, scenario_id: int, user: dict[str, Any]) -> None:
+    """Deletes the scenario (modifications and results go by CASCADE); not while it is simulating."""
+    scenario = db.execute(
+        text("SELECT id, status AS estado FROM scenarios WHERE id = :id"), {"id": scenario_id}
+    ).fetchone()
+    if not scenario:
+        raise _not_found(scenario_id)
+    if scenario[1] == "simulando":
         raise DomainError(
             400,
             "No se puede eliminar un escenario mientras se está simulando",
             error_code="SCENARIO_SIMULATING",
             sugerencia="Espere a que finalice la simulación o reporte el error",
         )
-    db.execute(text("DELETE FROM scenarios WHERE id = :id"), {"id": escenario_id})
+    db.execute(text("DELETE FROM scenarios WHERE id = :id"), {"id": scenario_id})
     db.commit()
-    logger.info("Escenario eliminado: id=%d usuario=%s", escenario_id, usuario.get("username"))
+    logger.info("Escenario eliminado: id=%d usuario=%s", scenario_id, user.get("username"))

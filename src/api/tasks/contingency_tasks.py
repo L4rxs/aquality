@@ -24,10 +24,10 @@ def analyze_contingency(
 ) -> dict[str, Any]:
     """El resultado vive en ``async_tasks.resultado`` y se consulta con GET /tareas/{task_id}."""
     from api.services import contingency as svc
-    from api.services.auditoria.dictamen import sha256_archivo
-    from api.services.confianza import resumen_niveles
-    from api.services.modelos import ModelStore
-    from api.services.normativo import ServicioNormativo
+    from api.services.audit.opinion import file_sha256
+    from api.services.confidence import levels_summary
+    from api.services.model_versions import ModelStore
+    from api.services.regulatory import RegulatoryService
     from api.tasks.progreso import informar
     from api.tasks.scenarios import _obtener_ruta_inp_base
 
@@ -60,15 +60,15 @@ def analyze_contingency(
             shutil.copyfile(source, copy)
             db.commit()
 
-            rules = ServicioNormativo(db)
-            minimum = rules.presion_minima(network["poblacion"])
-            drop = rules.caida_critica()
+            rules = RegulatoryService(db)
+            minimum = rules.min_pressure(network["poblacion"])
+            drop = rules.critical_drop()
             nodes = db.execute(
                 text("SELECT id, sector, ST_X(geom), ST_Y(geom) FROM nodes WHERE network_id = :id"), {"id": network_id}
             ).all()
-            version = ModelStore(db).activo(network["codigo"])
-            sha256 = sha256_archivo(copy)
-            confidence = resumen_niveles(db, network_id)
+            version = ModelStore(db).active_version(network["codigo"])
+            sha256 = file_sha256(copy)
+            confidence = levels_summary(db, network_id)
             db.commit()
 
             informar(self, 30, "simulacion", "Simulando la red con y sin la falla")
@@ -95,7 +95,7 @@ def analyze_contingency(
                     "network": {"id": network["id"], "code": network["codigo"], "name": network["nombre"]},
                     "model": {
                         # Solo si la copia es de verdad esa versión (pudo promoverse otra entretanto)
-                        "version": version.numero if version and version.sha256 == sha256 else None,
+                        "version": version.number if version and version.sha256 == sha256 else None,
                         "sha256": sha256,
                         "simulated_at": datetime.now(UTC).isoformat(),
                     },

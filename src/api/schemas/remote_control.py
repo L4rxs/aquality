@@ -1,12 +1,12 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Esquemas del telecontrol SCADA (órdenes de operación de válvulas)."""
+"""Schemas of the SCADA remote control (valve operation orders)."""
 
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 
-class OperarValvulaRequest(BaseModel):
+class OperateValveRequest(BaseModel):
     """Solicitud para operar una válvula."""
 
     estado: str = Field(
@@ -24,7 +24,7 @@ class OperarValvulaRequest(BaseModel):
     )
 
 
-class ComandoResponse(BaseModel):
+class CommandResponse(BaseModel):
     """Respuesta de un comando SCADA."""
 
     id: int
@@ -41,7 +41,7 @@ class ComandoResponse(BaseModel):
     ejecutado_en: str | None = None
 
 
-class RechazoRequest(BaseModel):
+class RejectRequest(BaseModel):
     """Rechazo manual de una orden, con su motivo."""
 
     motivo: str = Field(..., min_length=5, max_length=500)

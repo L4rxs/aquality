@@ -1,26 +1,23 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-"Añadir red" en dos pasos (F25), con nombres sin colisiones (alcance de F13).
+"Add network" in two steps (F25), with names that never collide (scope of F13).
 
-1. `crear_importacion`: guarda el archivo en ``network_imports`` en estado
-   ``analizando`` y encola el **informe previo** (`analizar_importacion`, en la
-   tarea ``api.tasks.redes_tasks.analizar_importacion``). El análisis de una red
-   de 5.000 nodos puede pasar de 30 s (paso 0A de F27): la pantalla sigue el
-   progreso con ``GET /redes/importaciones/{id}``. No crea ninguna red ni
-   ninguna versión de modelo.
-2. `confirmar`: con la decisión del usuario (nombre, población del Art. 61,
-   sistema de coordenadas o puntos de control, demostración) crea la red
-   inactiva, registra el modelo (UTF-8) como versión activa en el repositorio de
-   modelos (F11, ``ModelStore``) y encola la carga; la tarea la activa al
-   terminar bien.
+1. `create_import`: stores the file in ``network_imports`` with status ``analizando`` and
+   enqueues the **preliminary report** (`analyze_import`, in the task
+   ``api.tasks.network_tasks.analyze_import``). Analysing a 5,000-node network can take more
+   than 30 s (F27 step 0A): the screen follows the progress with
+   ``GET /redes/importaciones/{id}``. It creates no network and no model version.
+2. `confirm`: with the user's decision (name, art. 61 population, coordinate system or
+   control points, demonstration) it creates the inactive network, registers the model
+   (UTF-8) as the active version in the model repository (F11, ``ModelStore``) and enqueues
+   the load; the task activates the network when it ends well.
 
-Nombres: el código interno se deriva del nombre con transliteración (``Cereté``
-→ ``cerete``, ``Ñuñoa`` → ``nunoa``). Si choca con **otra** red se agrega un
-sufijo único (``red_norte_2``); nunca se ofrece reemplazarla. El reemplazo solo
-ocurre si el usuario eligió explícitamente una red existente y escribió su
-nombre exacto como confirmación; el modelo anterior queda en el historial de
-versiones de la red (origen ``reemplazo``).
-Hasta F13 (organizaciones) el código es único en toda la instalación.
+Names: the internal code is derived from the name with transliteration (``Cereté`` →
+``cerete``, ``Ñuñoa`` → ``nunoa``). If it collides with **another** network a unique suffix
+is added (``red_norte_2``); replacing that network is never offered. A replacement only
+happens if the user explicitly chose an existing network and typed its exact name as
+confirmation; the previous model stays in the network's version history (source
+``reemplazo``). The code is unique in the whole installation.
 """
 
 from __future__ import annotations
@@ -36,26 +33,26 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.errors import DomainError
-from api.schemas.redes import ConfirmarImportacion, EditarRed
-from api.services.ingesta import crs as crs_mod
-from api.services.ingesta.informe import construir_informe, resolver_georreferencia, sha256_bytes
-from api.services.ingesta.lector import ErrorLectura, leer_inp
+from api.schemas.networks import ConfirmImport, EditNetwork
+from api.services.ingestion import crs as crs_mod
+from api.services.ingestion.import_report import build_report, resolve_georeference, sha256_bytes
+from api.services.ingestion.reader import ReadError, read_inp
 
 logger = logging.getLogger(__name__)
 
-LARGO_CODIGO = 50
+CODE_LENGTH = 50
 MAX_BYTES = 50 * 1024 * 1024
-TAREA_CARGA = "api.tasks.redes_tasks.run_red_upload_pipeline"
-TAREA_ANALISIS = "api.tasks.redes_tasks.analizar_importacion"
-_EXTRA_TRANSLITERACION = {"ß": "ss", "æ": "ae", "ø": "o", "œ": "oe", "đ": "d", "ł": "l", "þ": "th"}
+UPLOAD_TASK = "api.tasks.redes_tasks.run_red_upload_pipeline"
+ANALYSIS_TASK = "api.tasks.redes_tasks.analizar_importacion"
+_EXTRA_TRANSLITERATION = {"ß": "ss", "æ": "ae", "ø": "o", "œ": "oe", "đ": "d", "ł": "l", "þ": "th"}
 
 
-# ─── Códigos de red ─────────────────────────────────────────────────────────
+# ─── Network codes ──────────────────────────────────────────────────────────
 
 
-def codigo_desde_nombre(nombre: str) -> str:
-    """Código interno ``[a-z][a-z0-9_]*`` (máx. 50) con transliteración de tildes y eñes."""
-    base = "".join(_EXTRA_TRANSLITERACION.get(c, c) for c in nombre.strip().lower())
+def code_from_name(name: str) -> str:
+    """Internal code ``[a-z][a-z0-9_]*`` (max. 50) with transliteration of accents and eñes."""
+    base = "".join(_EXTRA_TRANSLITERATION.get(c, c) for c in name.strip().lower())
     base = unicodedata.normalize("NFKD", base)
     base = "".join(c for c in base if not unicodedata.combining(c))
     base = re.sub(r"[^a-z0-9]+", "_", base).strip("_")
@@ -63,157 +60,155 @@ def codigo_desde_nombre(nombre: str) -> str:
         base = "red"
     if not base[0].isalpha():
         base = f"red_{base}"
-    return base[:LARGO_CODIGO].rstrip("_")
+    return base[:CODE_LENGTH].rstrip("_")
 
 
-def codigo_unico(db: Session, base: str) -> str:
-    """``base`` si está libre; si no, ``base_2``, ``base_3``… sin pasar de 50 caracteres."""
-    # El código es único en toda la plataforma (F13): la RLS solo deja ver las redes de
-    # la organización, así que los ocupados se piden a una función que ve todas.
-    existentes = {
+def unique_code(db: Session, base: str) -> str:
+    """``base`` if it is free; otherwise ``base_2``, ``base_3``… without exceeding 50 characters."""
+    # The code is unique in the whole platform (F13): RLS only shows the organization's networks, so the taken ones are
+    # asked to a function that sees them all.
+    existing_items = {
         r[0]
         for r in db.execute(
             text("SELECT aq_taken_network_codes(:p)"),
-            {"p": base[: LARGO_CODIGO - 4]},
+            {"p": base[: CODE_LENGTH - 4]},
         )
     }
-    if base not in existentes:
+    if base not in existing_items:
         return base
     n = 2
     while True:
-        sufijo = f"_{n}"
-        candidato = base[: LARGO_CODIGO - len(sufijo)].rstrip("_") + sufijo
-        if candidato not in existentes:
-            return candidato
+        suffix = f"_{n}"
+        candidate = base[: CODE_LENGTH - len(suffix)].rstrip("_") + suffix
+        if candidate not in existing_items:
+            return candidate
         n += 1
 
 
-def nombre_libre(db: Session, nombre: str, excepto: int | None = None) -> None:
-    """409 si otra red de la organización ya usa ese nombre visible (D-F11-4, F13).
+def free_name(db: Session, name: str, except_id: int | None = None) -> None:
+    """409 if another network of the organization already uses that visible name (D-F11-4, F13).
 
-    La comparación ignora mayúsculas y espacios en los extremos, como el índice
-    ``uq_networks_organization_name``. La RLS solo deja ver las redes de la
-    organización, así que dos organizaciones pueden tener una red con el mismo nombre.
+    The comparison ignores case and surrounding spaces, like the index
+    ``uq_networks_organization_name``. RLS only shows the organization's networks, so two
+    organizations can have a network with the same name.
     """
-    otra = db.execute(
+    other = db.execute(
         text(
             "SELECT id FROM networks WHERE lower(btrim(name)) = lower(btrim(:n)) "
             "AND (CAST(:e AS INTEGER) IS NULL OR id <> :e) LIMIT 1"
         ),
-        {"n": nombre, "e": excepto},
+        {"n": name, "e": except_id},
     ).scalar()
-    if otra is not None:
-        raise DomainError(409, f"Ya hay una red llamada «{nombre.strip()}» en su organización", red_id=int(otra))
+    if other is not None:
+        raise DomainError(409, f"Ya hay una red llamada «{name.strip()}» en su organización", red_id=int(other))
 
 
 # ─── Paso 1: informe previo ─────────────────────────────────────────────────
 
 
-def crear_importacion(db: Session, contenido: bytes, nombre_archivo: str, usuario_id: int | None) -> dict[str, Any]:
-    """Guarda el archivo y encola su análisis previo. No crea la red.
+def create_import(db: Session, content: bytes, file_name: str, user_id: int | None) -> dict[str, Any]:
+    """Stores the file and enqueues its preliminary analysis. It does not create the network.
 
-    Aquí solo se rechaza lo evidente (extensión, archivo vacío, tamaño); la
-    lectura, las coordenadas, el diagnóstico y la simulación de prueba corren en
-    la tarea, que deja el informe o el motivo del error en la importación.
+    Only the obvious is rejected here (extension, empty file, size); the reading, coordinates,
+    diagnosis and trial simulation run in the task, which leaves the report or the reason of the
+    error in the import.
     """
     from core.tracked_task import enqueue
 
-    if not (nombre_archivo or "").lower().endswith(".inp"):
+    if not (file_name or "").lower().endswith(".inp"):
         raise DomainError(400, "Solo se aceptan archivos con extensión .inp")
-    if not contenido.strip():
+    if not content.strip():
         raise DomainError(400, "El archivo está vacío")
-    if len(contenido) > MAX_BYTES:
+    if len(content) > MAX_BYTES:
         raise DomainError(413, f"El archivo supera el máximo de {MAX_BYTES // (1024 * 1024)} MB")
-    fila = db.execute(
+    row = db.execute(
         text("""
         INSERT INTO network_imports (user_id, file_name, sha256, content, report, status, progress)
         VALUES (:u, :n, :sha, :c, NULL, 'analizando', CAST(:prog AS JSONB))
         RETURNING id, created_at AS creado_en
     """),
         {
-            "u": usuario_id,
-            "n": nombre_archivo[:255],
-            "sha": sha256_bytes(contenido),
-            "c": contenido,
+            "u": user_id,
+            "n": file_name[:255],
+            "sha": sha256_bytes(content),
+            "c": content,
             "prog": json.dumps({"etapa": "en_cola", "porcentaje": 0, "mensaje": "En cola para analizar"}),
         },
     ).one()
-    importacion_id = str(fila[0])
+    import_id = str(row[0])
 
-    def vincular(task_id: str) -> None:
+    def bind_context(task_id: str) -> None:
         db.execute(
             text("UPDATE network_imports SET task_id = :t WHERE id = CAST(:i AS UUID)"),
-            {"t": task_id, "i": importacion_id},
+            {"t": task_id, "i": import_id},
         )
 
     task_id = enqueue(
         db,
-        TAREA_ANALISIS,
+        ANALYSIS_TASK,
         kind="analisis_importacion",
-        reference_id=0,  # la importación tiene UUID; va en los argumentos
+        reference_id=0,  # the import has a UUID; it goes in the arguments
         network_id=None,
-        kwargs={"importacion_id": importacion_id},
-        before_send=vincular,
+        kwargs={"importacion_id": import_id},
+        before_send=bind_context,
     )
-    logger.info(
-        "Importación %s: %s (%s bytes) en análisis, tarea %s", importacion_id, nombre_archivo, len(contenido), task_id
-    )
+    logger.info("Importación %s: %s (%s bytes) en análisis, tarea %s", import_id, file_name, len(content), task_id)
     return {
-        "id": importacion_id,
+        "id": import_id,
         "estado": "analizando",
-        "creado_en": fila[1].isoformat(),
+        "creado_en": row[1].isoformat(),
         "task_id": task_id,
-        "status_url": f"/api/v1/redes/importaciones/{importacion_id}",
+        "status_url": f"/api/v1/redes/importaciones/{import_id}",
         "informe": None,
     }
 
 
-def guardar_progreso(db: Session, importacion_id: str, etapa: str, porcentaje: int, mensaje: str) -> None:
-    """Progreso del análisis. Quien llama lo confirma aparte: la pantalla lo lee mientras sigue."""
+def save_progress(db: Session, import_id: str, stage: str, percentage: int, message: str) -> None:
+    """Progress of the analysis. The caller commits it separately: the screen reads it meanwhile."""
     db.execute(
         text("UPDATE network_imports SET progress = CAST(:p AS JSONB) WHERE id = CAST(:i AS UUID)"),
-        {"p": json.dumps({"etapa": etapa, "porcentaje": porcentaje, "mensaje": mensaje}), "i": importacion_id},
+        {"p": json.dumps({"etapa": stage, "porcentaje": percentage, "mensaje": message}), "i": import_id},
     )
 
 
-ProgresoAnalisis = Callable[[str, int, str], None]
+AnalysisProgress = Callable[[str, int, str], None]
 
 
-def analizar_importacion(db: Session, importacion_id: str, progreso: ProgresoAnalisis | None = None) -> dict[str, Any]:
-    """Arma el informe previo de una importación en estado ``analizando`` (lo llama la tarea).
+def analyze_import(db: Session, import_id: str, progress: AnalysisProgress | None = None) -> dict[str, Any]:
+    """Builds the preliminary report of an import with status ``analizando`` (called by the task).
 
-    Si el archivo no se puede leer, la importación queda en ``error`` con el
-    motivo en español y sus detalles (p. ej. los identificadores largos); no se
-    lanza nada, porque es un resultado esperado del análisis, no una falla.
+    If the file cannot be read, the import ends as ``error`` with the reason in Spanish and its
+    details (e.g. the long identifiers); nothing is raised, because it is an expected result of
+    the analysis, not a failure.
     """
-    imp = _importacion(db, importacion_id)
+    imp = _import_row(db, import_id)
     if imp["estado"] != "analizando":
-        logger.info("Importación %s ya está %s: no se vuelve a analizar", importacion_id, imp["estado"])
-        return {"id": importacion_id, "estado": imp["estado"]}
-    contenido = bytes(imp["contenido"])
+        logger.info("Importación %s ya está %s: no se vuelve a analizar", import_id, imp["estado"])
+        return {"id": import_id, "estado": imp["estado"]}
+    content = bytes(imp["contenido"])
 
-    def en_la_sesion(etapa: str, porcentaje: int, mensaje: str) -> None:
-        guardar_progreso(db, importacion_id, etapa, porcentaje, mensaje)
+    def in_session(stage: str, percentage: int, message: str) -> None:
+        save_progress(db, import_id, stage, percentage, message)
 
-    progreso = progreso or en_la_sesion
-    progreso("lectura", 5, "Leyendo el archivo (codificación, secciones y modelo)")
+    progress = progress or in_session
+    progress("lectura", 5, "Leyendo el archivo (codificación, secciones y modelo)")
     try:
-        leido = leer_inp(contenido, MAX_BYTES)
-    except ErrorLectura as exc:
-        detalle = {"mensaje": str(exc), "http_status": exc.http_status, **exc.extra}
+        parsed = read_inp(content, MAX_BYTES)
+    except ReadError as exc:
+        detail = {"mensaje": str(exc), "http_status": exc.http_status, **exc.extra}
         db.execute(
             text("""
             UPDATE network_imports SET status = 'error', error = :e, progress = NULL,
                    report = CAST(:d AS JSONB), analyzed_at = now()
              WHERE id = CAST(:i AS UUID)
         """),
-            {"e": str(exc), "d": json.dumps({"error_lectura": detalle}, default=str), "i": importacion_id},
+            {"e": str(exc), "d": json.dumps({"error_lectura": detail}, default=str), "i": import_id},
         )
         db.commit()
-        logger.info("Importación %s no legible: %s", importacion_id, exc)
-        return {"id": importacion_id, "estado": "error", "error": str(exc)}
-    informe = construir_informe(contenido, imp["nombre_archivo"], leido, progreso=progreso)
-    informe["codigo_sugerido"] = codigo_unico(db, codigo_desde_nombre(informe["nombre_sugerido"]))
+        logger.info("Importación %s no legible: %s", import_id, exc)
+        return {"id": import_id, "estado": "error", "error": str(exc)}
+    report = build_report(content, imp["nombre_archivo"], parsed, progress=progress)
+    report["codigo_sugerido"] = unique_code(db, code_from_name(report["nombre_sugerido"]))
     db.execute(
         text("""
         UPDATE network_imports SET status = 'pendiente', report = CAST(:inf AS JSONB),
@@ -221,28 +216,26 @@ def analizar_importacion(db: Session, importacion_id: str, progreso: ProgresoAna
          WHERE id = CAST(:i AS UUID) AND status = 'analizando'
     """),
         {
-            "inf": json.dumps(informe, default=str),
+            "inf": json.dumps(report, default=str),
             "p": json.dumps({"etapa": "listo", "porcentaje": 100, "mensaje": "Informe previo listo"}),
-            "i": importacion_id,
+            "i": import_id,
         },
     )
     db.commit()
-    logger.info(
-        "Importación %s analizada en %s s (apto=%s)", importacion_id, informe["segundos_analisis"], informe["apto"]
-    )
-    return {"id": importacion_id, "estado": "pendiente", "apto": informe["apto"]}
+    logger.info("Importación %s analizada en %s s (apto=%s)", import_id, report["segundos_analisis"], report["apto"])
+    return {"id": import_id, "estado": "pendiente", "apto": report["apto"]}
 
 
-def _importacion(db: Session, importacion_id: str, para_actualizar: bool = False) -> dict[str, Any]:
+def _import_row(db: Session, import_id: str, for_update: bool = False) -> dict[str, Any]:
     try:
-        consulta = (
+        query = (
             "SELECT id, status AS estado, file_name AS nombre_archivo, content AS contenido, report AS informe, network_id AS red_id, decision, created_at AS creado_en, "
             "task_id, progress AS progreso, error, analyzed_at AS analizado_en "
             "FROM network_imports WHERE id = CAST(:i AS UUID)"
         )
-        fila = db.execute(text(consulta + (" FOR UPDATE" if para_actualizar else "")), {"i": importacion_id})
-        r = fila.mappings().first()
-    except Exception as exc:  # UUID mal formado → DataError del driver
+        row = db.execute(text(query + (" FOR UPDATE" if for_update else "")), {"i": import_id})
+        r = row.mappings().first()
+    except Exception as exc:  # malformed UUID → DataError from the driver
         db.rollback()
         raise DomainError(404, "Importación no encontrada") from exc
     if r is None:
@@ -250,9 +243,9 @@ def _importacion(db: Session, importacion_id: str, para_actualizar: bool = False
     return dict(r)
 
 
-def obtener_importacion(db: Session, importacion_id: str) -> dict[str, Any]:
-    """Informe y estado de una importación (sin el contenido del archivo)."""
-    r = _importacion(db, importacion_id)
+def get_import(db: Session, import_id: str) -> dict[str, Any]:
+    """Report and status of an import (without the file's content)."""
+    r = _import_row(db, import_id)
     return {
         "id": str(r["id"]),
         "estado": r["estado"],
@@ -269,9 +262,9 @@ def obtener_importacion(db: Session, importacion_id: str) -> dict[str, Any]:
     }
 
 
-def descartar(db: Session, importacion_id: str) -> dict[str, Any]:
-    """Descarta una importación pendiente, en análisis o con error (no se crea nada)."""
-    r = _importacion(db, importacion_id, para_actualizar=True)
+def discard(db: Session, import_id: str) -> dict[str, Any]:
+    """Discards an import that is pending, being analysed or in error (nothing is created)."""
+    r = _import_row(db, import_id, for_update=True)
     if r["estado"] not in ("pendiente", "analizando", "error"):
         raise DomainError(409, f"La importación ya está {r['estado']}")
     db.execute(
@@ -282,12 +275,12 @@ def descartar(db: Session, importacion_id: str) -> dict[str, Any]:
     return {"id": str(r["id"]), "estado": "descartada"}
 
 
-# ─── Paso 2: confirmación ───────────────────────────────────────────────────
+# ─── Step 2: confirmation ───────────────────────────────────────────────────
 
 
-def redes_existentes(db: Session) -> list[dict[str, Any]]:
-    """Redes que se pueden elegir para reemplazar: nombre, nodos y fecha de la última carga."""
-    filas = db.execute(
+def existing_networks(db: Session) -> list[dict[str, Any]]:
+    """Networks that can be chosen for replacement: name, nodes and date of the last load."""
+    rows = db.execute(
         text("""
         SELECT m.id, m.code AS codigo, m.name AS nombre, m.is_active AS activo, m.is_demo AS es_demostracion,
                m.updated_at AS actualizado_en,
@@ -297,131 +290,131 @@ def redes_existentes(db: Session) -> list[dict[str, Any]]:
     """)
     ).mappings()
     return [
-        {**dict(f), "actualizado_en": f["actualizado_en"].isoformat() if f["actualizado_en"] else None} for f in filas
+        {**dict(f), "actualizado_en": f["actualizado_en"].isoformat() if f["actualizado_en"] else None} for f in rows
     ]
 
 
-def _registrar_modelo(db: Session, red_id: int, texto: str, reemplazo: bool, usuario_id: int | None) -> int:
-    """Registra el modelo (UTF-8) como versión activa de la red y devuelve el id de la versión.
+def _register_model(db: Session, network_id: int, text_value: str, replacement: bool, user_id: int | None) -> int:
+    """Registers the model (UTF-8) as the network's active version and returns the version's id.
 
-    F11: reemplaza la escritura de ``epanet/modelos/<código>/red_activa.inp``; el
-    modelo anterior, si lo había, queda en el historial de versiones.
+    F11: replaces writing ``epanet/modelos/<code>/red_activa.inp``; the previous model, if any,
+    stays in the version history.
     """
-    from api.services.modelos import ModelStore
+    from api.services.model_versions import ModelStore
 
-    version = ModelStore(db).promover(
-        red_id,
-        texto.encode("utf-8"),
-        origen="reemplazo" if reemplazo else "importacion",
-        aprobado_por=usuario_id,
+    version = ModelStore(db).promote(
+        network_id,
+        text_value.encode("utf-8"),
+        source="reemplazo" if replacement else "importacion",
+        approved_by=user_id,
     )
     return version.id
 
 
-def _poblacion(datos: ConfirmarImportacion) -> int | None:
-    if datos.poblacion is None and not datos.poblacion_desconocida:
+def _population(data: ConfirmImport) -> int | None:
+    if data.poblacion is None and not data.poblacion_desconocida:
         raise DomainError(
             422,
             "Indique la población servida (elige la presión mínima del Art. 61) o confirme que no se conoce",
             campo="poblacion",
         )
-    return datos.poblacion
+    return data.poblacion
 
 
-def _red_a_reemplazar(db: Session, datos: ConfirmarImportacion) -> dict[str, Any] | None:
-    if datos.red_existente_id is None:
+def _network_to_replace(db: Session, data: ConfirmImport) -> dict[str, Any] | None:
+    if data.red_existente_id is None:
         return None
-    red = (
+    network = (
         db.execute(
-            text("SELECT id, code AS codigo, name AS nombre FROM networks WHERE id = :i"), {"i": datos.red_existente_id}
+            text("SELECT id, code AS codigo, name AS nombre FROM networks WHERE id = :i"), {"i": data.red_existente_id}
         )
         .mappings()
         .first()
     )
-    if red is None:
+    if network is None:
         raise DomainError(404, "La red elegida para reemplazar no existe")
-    if (datos.confirmacion_texto or "").strip() != red["nombre"]:
+    if (data.confirmacion_texto or "").strip() != network["nombre"]:
         raise DomainError(
             422,
-            f"Para reemplazar la red escriba su nombre exacto: «{red['nombre']}»",
+            f"Para reemplazar la red escriba su nombre exacto: «{network['nombre']}»",
             campo="confirmacion_texto",
-            nombre_esperado=red["nombre"],
+            nombre_esperado=network["nombre"],
         )
-    return dict(red)
+    return dict(network)
 
 
-def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usuario: dict[str, Any]) -> dict[str, Any]:
-    """Crea (o reemplaza, si se eligió) la red y encola su carga. Ver el docstring del módulo."""
+def confirm(db: Session, import_id: str, data: ConfirmImport, user: dict[str, Any]) -> dict[str, Any]:
+    """Creates (or replaces, if chosen) the network and enqueues its load. See the module's docstring."""
     from core.tracked_task import enqueue
 
-    imp = _importacion(db, importacion_id, para_actualizar=True)
+    imp = _import_row(db, import_id, for_update=True)
     if imp["estado"] == "analizando":
         raise DomainError(409, "El informe previo todavía se está preparando")
     if imp["estado"] != "pendiente":
         raise DomainError(409, f"La importación ya está {imp['estado']}")
-    informe = imp["informe"]
-    if not informe.get("apto"):
+    report = imp["informe"]
+    if not report.get("apto"):
         raise DomainError(
             422,
             "El modelo tiene errores bloqueantes o EPANET no pudo resolverlo: corríjalo y vuelva a subirlo",
-            diagnostico=informe.get("diagnostico"),
-            simulacion_prueba=informe.get("simulacion_prueba"),
+            diagnostico=report.get("diagnostico"),
+            simulacion_prueba=report.get("simulacion_prueba"),
         )
-    poblacion = _poblacion(datos)
-    leido = leer_inp(bytes(imp["contenido"]), MAX_BYTES)
+    population = _population(data)
+    parsed = read_inp(bytes(imp["contenido"]), MAX_BYTES)
     try:
-        georreferencia = resolver_georreferencia(
-            leido,
-            crs=datos.crs,
-            puntos_control=[p.model_dump() for p in datos.puntos_control] if datos.puntos_control else None,
-            sin_mapa=datos.sin_mapa,
+        georeference = resolve_georeference(
+            parsed,
+            crs=data.crs,
+            control_points=[p.model_dump() for p in data.puntos_control] if data.puntos_control else None,
+            unmapped=data.sin_mapa,
         )
-    except crs_mod.ErrorCRS as exc:
+    except crs_mod.CrsError as exc:
         raise DomainError(422, str(exc), **exc.extra) from exc
-    reemplazo = _red_a_reemplazar(db, datos)
-    nombre = datos.nombre.strip()
-    nombre_libre(db, nombre, excepto=int(reemplazo["id"]) if reemplazo else None)
-    campos = {
-        "nombre": nombre,
-        "depto": datos.departamento,
-        "pob": poblacion,
-        "demo": datos.es_demostracion,
-        "crs": crs_mod.crs_origen(georreferencia),
-        "georef": json.dumps(georreferencia),
+    replacement = _network_to_replace(db, data)
+    name = data.nombre.strip()
+    free_name(db, name, except_id=int(replacement["id"]) if replacement else None)
+    fields = {
+        "nombre": name,
+        "depto": data.departamento,
+        "pob": population,
+        "demo": data.es_demostracion,
+        "crs": crs_mod.source_crs(georeference),
+        "georef": json.dumps(georeference),
     }
-    if reemplazo:
-        codigo, red_id = reemplazo["codigo"], int(reemplazo["id"])
+    if replacement:
+        code, network_id = replacement["codigo"], int(replacement["id"])
         db.execute(
             text("""
             UPDATE networks SET name = :nombre, department = :depto, population = :pob,
                    is_demo = :demo, source_crs = :crs, georeference = CAST(:georef AS JSONB)
              WHERE id = :id
         """),
-            {**campos, "id": red_id},
+            {**fields, "id": network_id},
         )
     else:
-        codigo = codigo_unico(db, codigo_desde_nombre(nombre))
-        red_id = db.execute(
+        code = unique_code(db, code_from_name(name))
+        network_id = db.execute(
             text("""
             INSERT INTO networks (code, name, department, population, is_active,
                                     is_demo, source_crs, georeference)
             VALUES (:codigo, :nombre, :depto, :pob, FALSE, :demo, :crs, CAST(:georef AS JSONB))
             RETURNING id
         """),
-            {**campos, "codigo": codigo},
+            {**fields, "codigo": code},
         ).scalar_one()
-    version_id = _registrar_modelo(db, red_id, leido.texto_wntr, reemplazo is not None, usuario.get("id"))
+    version_id = _register_model(db, network_id, parsed.wntr_text, replacement is not None, user.get("id"))
     decision = {
-        "nombre": nombre,
-        "codigo": codigo,
-        "poblacion": poblacion,
-        "departamento": datos.departamento,
-        "es_demostracion": datos.es_demostracion,
-        "georreferencia": georreferencia,
-        "reemplaza_red_id": reemplazo["id"] if reemplazo else None,
-        "modelo_sha256": sha256_bytes(leido.texto_wntr.encode("utf-8")),
+        "nombre": name,
+        "codigo": code,
+        "poblacion": population,
+        "departamento": data.departamento,
+        "es_demostracion": data.es_demostracion,
+        "georreferencia": georeference,
+        "reemplaza_red_id": replacement["id"] if replacement else None,
+        "modelo_sha256": sha256_bytes(parsed.wntr_text.encode("utf-8")),
         "modelo_version_id": version_id,
-        "usuario_id": usuario.get("id"),
+        "usuario_id": user.get("id"),
     }
     db.execute(
         text("""
@@ -429,63 +422,63 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
                confirmed_at = now()
          WHERE id = :i
     """),
-        {"r": red_id, "d": json.dumps(decision), "i": imp["id"]},
+        {"r": network_id, "d": json.dumps(decision), "i": imp["id"]},
     )
     task_id = enqueue(
         db,
-        TAREA_CARGA,
+        UPLOAD_TASK,
         kind="upload_red",
-        reference_id=red_id,
-        network_id=red_id,
+        reference_id=network_id,
+        network_id=network_id,
         kwargs={
-            # F11: el worker toma la versión activa del repositorio de modelos
+            # F11: the worker takes the active version from the model repository
             "inp_path": None,
-            "red_id": red_id,
-            "red_codigo": codigo,
+            "red_id": network_id,
+            "red_codigo": code,
             "activar_ia": False,
-            "usuario_id": usuario.get("id"),
+            "usuario_id": user.get("id"),
         },
     )
-    logger.info("Importación %s confirmada: red %s (%s), tarea %s", imp["id"], codigo, red_id, task_id)
+    logger.info("Importación %s confirmada: red %s (%s), tarea %s", imp["id"], code, network_id, task_id)
     return {
         "mensaje": "Importación confirmada. Carga y simulación inicial en curso.",
         "importacion_id": str(imp["id"]),
-        "red_id": red_id,
-        "codigo_red": codigo,
-        "reemplazo": reemplazo is not None,
-        "georreferencia": georreferencia,
+        "red_id": network_id,
+        "codigo_red": code,
+        "reemplazo": replacement is not None,
+        "georreferencia": georeference,
         "task_id": task_id,
         "status_url": f"/api/v1/tareas/{task_id}",
     }
 
 
-def editar_red(db: Session, red_id: int, datos: EditarRed) -> dict[str, Any]:
-    """Población, departamento o marca de demostración de una red ya creada."""
-    cambios = datos.model_dump(exclude_unset=True)
-    if not cambios:
+def edit_network(db: Session, network_id: int, data: EditNetwork) -> dict[str, Any]:
+    """Population, department or demonstration mark of an existing network."""
+    changes = data.model_dump(exclude_unset=True)
+    if not changes:
         raise DomainError(422, "No hay cambios")
-    columnas = {"poblacion": "population", "departamento": "department", "es_demostracion": "is_demo"}
-    asignaciones = ", ".join(f"{columnas[k]} = :{k}" for k in cambios)
-    fila = (
+    columns = {"poblacion": "population", "departamento": "department", "es_demostracion": "is_demo"}
+    assignments = ", ".join(f"{columns[k]} = :{k}" for k in changes)
+    row = (
         db.execute(
             text(
-                f"UPDATE networks SET {asignaciones} WHERE id = :id "  # noqa: S608 - columnas de una lista cerrada
+                f"UPDATE networks SET {assignments} WHERE id = :id "  # noqa: S608 - columns from a closed list
                 "RETURNING id, code AS codigo, name AS nombre, population AS poblacion, department AS departamento, is_demo AS es_demostracion"
             ),
-            {**cambios, "id": red_id},
+            {**changes, "id": network_id},
         )
         .mappings()
         .first()
     )
-    if fila is None:
+    if row is None:
         raise DomainError(404, "Red no encontrada")
     db.commit()
-    return dict(fila)
+    return dict(row)
 
 
-def sistemas_de_coordenadas() -> list[dict[str, Any]]:
-    """Catálogo para el selector de la interfaz (verificado contra pyproj)."""
+def coordinate_systems() -> list[dict[str, Any]]:
+    """Catalogue for the interface's selector (checked against pyproj)."""
     return [
-        {"codigo": s.codigo, "nombre": s.nombre, "area": s.area_nombre, "geografico": s.geografico}
-        for s in sorted(crs_mod.catalogo().values(), key=lambda s: crs_mod._orden(s.codigo))
+        {"codigo": s.code, "nombre": s.name, "area": s.area_name, "geografico": s.geographic}
+        for s in sorted(crs_mod.catalog().values(), key=lambda s: crs_mod._order(s.code))
     ]

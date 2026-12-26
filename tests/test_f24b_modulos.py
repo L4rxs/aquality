@@ -22,7 +22,7 @@ import pytest
 from sqlalchemy import text
 
 from api.core.database import SessionLocal
-from api.services import telemetria_resumen
+from api.services import telemetry_summary
 from api.tasks import progreso
 from api.tasks.quality_tasks import _fila_de_la_hora, _simular_red
 from scripts import sembrar_telemetria_prueba as fixture
@@ -53,7 +53,7 @@ class TestTelemetria:
     def test_tarjetas_con_estados_y_banda(self, red_con_telemetria):
         red_id, sembrado = red_con_telemetria
         with SessionLocal() as db:
-            r = telemetria_resumen.resumen(db, red_id)
+            r = telemetry_summary.summary(db, red_id)
         assert r["sin_datos"] is False
         por_nodo = {s["nodo_id"]: s for s in r["sensores"]}
         casos = {s["caso"]: s["nodo_id"] for s in sembrado["sensores"]}
@@ -83,7 +83,7 @@ class TestTelemetria:
             ).scalar()
             if hay:
                 pytest.skip("La última red tiene telemetría real")
-            r = telemetria_resumen.resumen(db, red_id)
+            r = telemetry_summary.summary(db, red_id)
         assert r["sin_datos"] is True and r["sensores"] == [] and r["horas"] == []
         assert "Sin datos de sensores" in r["mensaje"]
 

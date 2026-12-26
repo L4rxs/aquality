@@ -1,15 +1,15 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Excepción justificada del ingeniero firmante sobre un dictamen RECHAZADO (F24c, D-M2-5).
+"""Justified exception by the signing engineer on a RECHAZADO opinion (F24c, D-M2-5).
 
-Criterio técnico del ingeniero civil revisor (ADR 0017): cuando lo único que rechaza un
-dictamen es que el proyecto lleva a usuarios existentes por debajo del límite absoluto
-del art. 61 con una caída mayor o igual al umbral de revisión, el ingeniero firmante puede
-emitir APROBADO CON OBSERVACIONES escribiendo la justificación técnica y las medidas de
-mitigación. Nunca para un incumplimiento del propio proyecto.
+Technical criterion of the reviewing civil engineer (ADR 0017): when the only thing that
+rejects an opinion is that the project takes existing users below the absolute limit of
+art. 61 with a drop at or above the review threshold, the signing engineer may issue
+APROBADO CON OBSERVACIONES by writing the technical justification and the mitigation
+measures. Never for a breach of the project itself.
 
-El dictamen conserva el veredicto automático original y muestra la excepción con nombre y
-matrícula. La excepción se emite antes de firmar: un dictamen firmado es inmutable (se
-anula y se reemplaza, y la excepción se emite sobre el reemplazo).
+The opinion keeps the original automatic verdict and shows the exception with name and
+license number. The exception is issued before signing: a signed opinion is immutable (it
+is voided and replaced, and the exception is issued on the replacement).
 """
 
 from __future__ import annotations
@@ -27,28 +27,28 @@ from sqlalchemy.orm import Session
 
 from api.core.column_lists import columns
 from api.core.errors import DomainError
-from api.services import documentos, firma, perfil_profesional
-from api.services.auditoria import dictamen, motor
+from api.services import documents, professional_profile, signature
+from api.services.audit import opinion, rules_engine
 
 logger = logging.getLogger(__name__)
 
-MIN_CARACTERES = 20
+MIN_CHARACTERS = 20
 
 
-def emitir(
-    db: Session, pid: int, run_id: int, usuario_id: int, justificacion: str, mitigacion: str, password: str
+def issue(
+    db: Session, pid: int, run_id: int, user_id: int, justification: str, mitigation: str, password: str
 ) -> dict[str, Any]:
-    """Registra la excepción justificada y regenera el dictamen pendiente de firma.
+    """Records the justified exception and regenerates the opinion pending signature.
 
-    409 si la auditoría no está RECHAZADA, si algo más que usuarios existentes la rechaza, si ya
-    tiene una excepción o si el dictamen ya está firmado; 422 sin justificación o mitigación;
-    403 con contraseña incorrecta o sin un perfil profesional que pueda firmar.
+    409 if the audit is not RECHAZADA, if anything besides existing users rejects it, if it
+    already has an exception or if the opinion is already signed; 422 without justification or
+    mitigation; 403 with a wrong password or without a professional profile that can sign.
     """
-    justificacion, mitigacion = (justificacion or "").strip(), (mitigacion or "").strip()
-    if len(justificacion) < MIN_CARACTERES or len(mitigacion) < MIN_CARACTERES:
+    justification, mitigation = (justification or "").strip(), (mitigation or "").strip()
+    if len(justification) < MIN_CHARACTERS or len(mitigation) < MIN_CHARACTERS:
         raise DomainError(
             422,
-            f"La justificación técnica y las medidas de mitigación son obligatorias (al menos {MIN_CARACTERES} "
+            f"La justificación técnica y las medidas de mitigación son obligatorias (al menos {MIN_CHARACTERS} "
             "caracteres cada una)",
         )
     run = (
@@ -71,72 +71,72 @@ def emitir(
             "La excepción solo cabe cuando lo único que rechaza el dictamen son usuarios existentes llevados por "
             "debajo del límite absoluto del art. 61; un incumplimiento del propio proyecto no admite excepción",
         )
-    doc = firma.de_referencia(db, "dictamen_auditoria", run_id)
+    doc = signature.reference_items(db, "dictamen_auditoria", run_id)
     if not doc or doc["estado"] != "pendiente_firma":
         raise DomainError(
             409, "El dictamen ya está firmado: anúlelo y reemplácelo antes de emitir una excepción justificada"
         )
-    firma.reautenticar(db, usuario_id, password)
-    perfil = perfil_profesional.perfil_firmante(db, usuario_id)
-    ok, motivo = perfil_profesional.puede_firmar(perfil)
-    if not ok or perfil is None:
-        raise DomainError(403, motivo or "Solo un ingeniero que puede firmar emite una excepción justificada")
+    signature.reauthenticate(db, user_id, password)
+    profile = professional_profile.signer_profile(db, user_id)
+    ok, reason = professional_profile.can_sign(profile)
+    if not ok or profile is None:
+        raise DomainError(403, reason or "Solo un ingeniero que puede firmar emite una excepción justificada")
 
-    completo = db.execute(
+    complete = db.execute(
         text("SELECT render_data AS datos_render FROM signed_documents WHERE id = :i"), {"i": doc["id"]}
     )
-    datos_render = completo.scalar_one()
-    resultado = datos_render["resultado"]
-    usuarios = sorted(
+    render_data = complete.scalar_one()
+    result = render_data["resultado"]
+    users = sorted(
         h["elemento_id"]
-        for h in resultado["hallazgos"]
+        for h in result["hallazgos"]
         if h["severidad"] == "incumple" and h["elemento_tipo"] == "red_existente"
     )
-    excepcion = {
-        "justificacion": justificacion[:4000],
-        "mitigacion": mitigacion[:4000],
-        "usuario_id": usuario_id,
-        "perfil_id": perfil["id"],
-        "nombre": perfil["nombre_completo"],
-        "profesion": perfil["profesion"],
-        "matricula": perfil["matricula"],
+    exception = {
+        "justificacion": justification[:4000],
+        "mitigacion": mitigation[:4000],
+        "usuario_id": user_id,
+        "perfil_id": profile["id"],
+        "nombre": profile["nombre_completo"],
+        "profesion": profile["profesion"],
+        "matricula": profile["matricula"],
         "emitida_en": datetime.now(UTC).isoformat(),
         "veredicto_automatico": run["veredicto"],
-        "usuarios_existentes": usuarios,
+        "usuarios_existentes": users,
     }
-    resultado = {
-        **resultado,
+    result = {
+        **result,
         "veredicto_automatico": run["veredicto"],
         "veredicto": "APROBADO_CON_OBSERVACIONES",
-        "excepcion": excepcion,
+        "excepcion": exception,
     }
-    hu = motor.huella({"huella_original": run["huella_sha256"], "excepcion": excepcion})
-    datos_render = {
-        **datos_render,
-        "resultado": resultado,
-        "huella": hu,
-        "url_verificacion": firma.url_verificacion(hu),
+    fp = rules_engine.fingerprint({"huella_original": run["huella_sha256"], "excepcion": exception})
+    render_data = {
+        **render_data,
+        "resultado": result,
+        "huella": fp,
+        "url_verificacion": signature.verification_url(fp),
     }
-    datos_render = json.loads(json.dumps(datos_render, default=str))
+    render_data = json.loads(json.dumps(render_data, default=str))
 
-    trabajo = Path(tempfile.mkdtemp(prefix="aq_excepcion_"))
+    work = Path(tempfile.mkdtemp(prefix="aq_excepcion_"))
     try:
-        ruta = str(trabajo / f"dictamen_{run['id_visible']}_excepcion.pdf")
-        dictamen.generar_pdf(
-            ruta,
+        path = str(work / f"dictamen_{run['id_visible']}_excepcion.pdf")
+        opinion.generate_pdf(
+            path,
             {
-                **datos_render,
+                **render_data,
                 "firma": None,
-                "aval": firma.estado_aval(db, doc["reglas_version"]),
+                "aval": signature.endorsement_status(db, doc["reglas_version"]),
                 "reglas_version": doc["reglas_version"],
             },
         )
-        pdf_sha = dictamen.sha256_archivo(ruta)
-        ref = documentos.guardar_archivo(
-            ruta, f"auditoria/{pid}/dictamen_{run['id_visible']}_excepcion.pdf", tipo_contenido="application/pdf"
+        pdf_sha = opinion.file_sha256(path)
+        ref = documents.save_file(
+            path, f"auditoria/{pid}/dictamen_{run['id_visible']}_excepcion.pdf", content_type="application/pdf"
         )
     finally:
-        shutil.rmtree(trabajo, ignore_errors=True)
+        shutil.rmtree(work, ignore_errors=True)
 
     db.execute(
         text("""
@@ -144,7 +144,7 @@ def emitir(
                 exception = CAST(:e AS jsonb), fingerprint_sha256 = :h, pdf_path = :p, pdf_sha256 = :s
             WHERE id = :i
         """),
-        {"va": run["veredicto"], "e": json.dumps(excepcion), "h": hu, "p": ref, "s": pdf_sha, "i": run_id},
+        {"va": run["veredicto"], "e": json.dumps(exception), "h": fp, "p": ref, "s": pdf_sha, "i": run_id},
     )
     db.execute(
         text("""
@@ -152,8 +152,8 @@ def emitir(
                 base_pdf_path = :p, base_pdf_sha256 = :s
             WHERE id = :i AND status = 'pendiente_firma'
         """),
-        {"h": hu, "d": json.dumps(datos_render), "p": ref, "s": pdf_sha, "i": doc["id"]},
+        {"h": fp, "d": json.dumps(render_data), "p": ref, "s": pdf_sha, "i": doc["id"]},
     )
     db.commit()
-    logger.info("Excepción justificada en la auditoría %s por el usuario %s", run_id, usuario_id)
-    return excepcion
+    logger.info("Excepción justificada en la auditoría %s por el usuario %s", run_id, user_id)
+    return exception

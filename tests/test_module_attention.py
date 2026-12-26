@@ -131,7 +131,7 @@ def test_overdue_visits_win_over_todays_and_future_ones_are_silent(db, red_id):
 )
 def test_telemetry_uses_the_status_of_its_own_screen(db, red_id, monkeypatch, states, level, message):
     sensors = {"sensores": [_sensor(s) for s in states]}
-    monkeypatch.setattr(svc.telemetria_resumen, "resumen", lambda _db, _red: sensors)
+    monkeypatch.setattr(svc.telemetry_summary, "summary", lambda _db, _red: sensors)
     item = _by_module(db, red_id).get("telemetria")
     assert (item and item.level, item and item.message) == (level, message)
 
@@ -143,7 +143,7 @@ def test_details_say_what_where_and_put_the_worst_first(db, red_id, monkeypatch)
         _alert(db, red_id, "simulacion", "warning")
     _order(db, red_id, "simulacion_exitosa", True)
     monkeypatch.setattr(
-        svc.telemetria_resumen, "resumen", lambda _db, _red: {"sensores": [_sensor("sin_conexion"), _sensor("bajo")]}
+        svc.telemetry_summary, "summary", lambda _db, _red: {"sensores": [_sensor("sin_conexion"), _sensor("bajo")]}
     )
     items = _by_module(db, red_id)
     alerts = items["mapa"]

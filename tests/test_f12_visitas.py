@@ -31,8 +31,8 @@ import pytest
 from sqlalchemy import text
 
 from api.core.database import SessionLocal
-from api.services import visitas as svc
-from api.services.confianza import recalcular_niveles
+from api.services import visits as svc
+from api.services.confidence import recompute_levels
 from tests.auth_util import token_para
 from tests.test_f02_seguridad_acceso import _crear_usuario
 
@@ -79,7 +79,7 @@ def limpiar(red_id):
         db.execute(text("DELETE FROM audit_projects WHERE id = ANY(:a)"), {"a": creados["proyectos"]})
         db.execute(text("DELETE FROM async_tasks WHERE id = ANY(:t)"), {"t": creados["tareas"]})
         db.commit()
-        recalcular_niveles(db, red_id)
+        recompute_levels(db, red_id)
 
 
 def _crear(client, tok, red_id, limpiar, **extra):
@@ -119,13 +119,13 @@ def _esperar_tarea_del_plan(plan_id, limite_s=120.0):
 
 def _simular(plan_id):
     """Corre la simulación del plan en el proceso, después de la del worker si la hay."""
-    from api.services.auditoria.dictamen import sha256_archivo
+    from api.services.audit.opinion import file_sha256
     from api.tasks.scenarios import _obtener_ruta_inp_base
 
     _esperar_tarea_del_plan(plan_id)
     ruta = _obtener_ruta_inp_base(CODIGO_RED)
     with SessionLocal() as db:
-        return svc.simular(db, plan_id, ruta, sha256_archivo(ruta))
+        return svc.simulate(db, plan_id, ruta, file_sha256(ruta))
 
 
 # =============================================================================
@@ -149,7 +149,7 @@ class TestEsquema:
         restos = sql.replace("municipios(id)", "").replace("nodos(municipio_id, id)", "")
         lineas = [ln for ln in restos.splitlines() if "municipio" in ln and not ln.strip().startswith("--")]
         assert not lineas, lineas
-        for f in ("src/api/services/visitas.py", "src/api/routers/visitas.py", "src/api/services/visitas_pdf.py"):
+        for f in ("src/api/services/visits.py", "src/api/routers/visitas.py", "src/api/services/visit_pdf.py"):
             codigo = (RAIZ / f).read_text()
             assert "municipio_id:" not in codigo and "def municipio" not in codigo, f
 
@@ -291,7 +291,7 @@ class TestSugerencias:
     def test_n3_no_se_sugiere_por_confianza(self, red_id):
         with SessionLocal() as db:
             cand = {}
-            svc._motivos_confianza(db, red_id, cand)
+            svc._confidence_reasons(db, red_id, cand)
             n3 = {
                 r[0]
                 for r in db.execute(
@@ -497,15 +497,15 @@ class TestPresionEsperada:
         from api.tasks import visitas_tasks
 
         with SessionLocal() as db:
-            plan = svc.crear_plan(
+            plan = svc.create_plan(
                 db,
-                red_id=red_id,
-                nombre="Sin modelo",
-                fecha_visita=datetime.now(UTC),
-                notas=None,
-                nodos=None,
-                limite=1,
-                usuario_id=None,
+                network_id=red_id,
+                name="Sin modelo",
+                visit_date=datetime.now(UTC),
+                notes=None,
+                nodes=None,
+                limit=1,
+                user_id=None,
             )
             db.commit()
         limpiar["planes"].append(plan["id"])
@@ -519,7 +519,7 @@ class TestPresionEsperada:
             esc._obtener_ruta_inp_base = real
         assert r["estado"] == "error"
         with SessionLocal() as db:
-            d = svc.detalle_plan(db, plan["id"])
+            d = svc.plan_detail(db, plan["id"])
         assert d["simulacion"]["estado"] == "error"
         assert d["simulacion"]["motivo"].startswith("Sin simulación para esa hora")
 
@@ -631,7 +631,7 @@ class TestEnlace:
         assert timedelta(days=2, hours=23) < vence - datetime.now(UTC) <= timedelta(days=3)
         assert (
             client.post(
-                f"/api/v1/visitas/planes/{d['id']}/enlaces", headers=ing, json={"dias": svc.ENLACE_DIAS_MAX + 1}
+                f"/api/v1/visitas/planes/{d['id']}/enlaces", headers=ing, json={"dias": svc.LINK_MAX_DAYS + 1}
             ).status_code
             == 422
         )
@@ -705,9 +705,9 @@ class TestPdf:
             assert "Sin simulación para esa hora" in txt
 
     def test_croquis_sin_geometria_no_inventa_fondo(self):
-        from api.services.visitas_pdf import croquis
+        from api.services.visit_pdf import sketch
 
-        d = croquis([], [], 300, 120)
+        d = sketch([], [], 300, 120)
         textos = [getattr(x, "text", "") for x in d.contents]
         assert any("Sin geometría" in t for t in textos)
 
@@ -933,12 +933,12 @@ class TestSugerenciasF27b:
             {"nodo_id": "C", "puntaje": 3.0, "lat": 8.881, "lon": -75.79},  # ≈ 111 m
             {"nodo_id": "D", "puntaje": 2.0, "lat": None, "lon": None},  # sin coordenadas: no se agrupa
         ]
-        elegidas, agrupados = svc.agrupar_cercanos(lista)
+        elegidas, agrupados = svc.group_nearby(lista)
         assert [e["nodo_id"] for e in elegidas] == ["A", "C", "D"]
         assert agrupados == 1
         assert elegidas[0]["cercanos"][0]["nodo_id"] == "B"
         assert 9.0 < elegidas[0]["cercanos"][0]["distancia_m"] < 11.0
-        assert svc.distancia_m(8.88, -75.79, 8.88, -75.79) == 0.0
+        assert svc.distance_m(8.88, -75.79, 8.88, -75.79) == 0.0
 
     def _proyecto_con_hallazgo(self, db, red_id, nodo, version=None):
         pid = db.execute(
@@ -981,7 +981,7 @@ class TestSugerenciasF27b:
                     text("SELECT public_id AS id_visible FROM audit_runs WHERE id = :i"), {"i": run}
                 ).scalar()
                 cand: dict = {}
-                svc._motivos_auditoria(db, red_id, cand)
+                svc._audit_reasons(db, red_id, cand)
                 assert any(visible in m["texto"] for m in cand[nodo]["motivos"])
             finally:
                 db.rollback()
@@ -1007,7 +1007,7 @@ class TestSugerenciasF27b:
                     {"run": run, "h": "a" * 64, "hf": uuid.uuid4().hex * 2, "u": usuario, "p": perfil},
                 )
                 cand: dict = {}
-                svc._motivos_auditoria(db, red_id, cand)
+                svc._audit_reasons(db, red_id, cand)
                 assert nodo not in cand or all(m["tipo"] != "auditoria" for m in cand[nodo]["motivos"])
             finally:
                 db.rollback()
@@ -1027,7 +1027,7 @@ class TestSugerenciasF27b:
                 nodo = self._nodo(db, red_id)
                 self._proyecto_con_hallazgo(db, red_id, nodo, version=otra)
                 cand: dict = {}
-                svc._motivos_auditoria(db, red_id, cand)
+                svc._audit_reasons(db, red_id, cand)
                 assert nodo not in cand or all(m["tipo"] != "auditoria" for m in cand[nodo]["motivos"])
             finally:
                 db.rollback()

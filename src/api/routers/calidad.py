@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Calidad del agua (cloro residual y edad). La lógica vive en ``api.services.calidad_agua``."""
+"""Calidad del agua (cloro residual y edad). La lógica vive en ``api.services.water_quality``."""
 
 from typing import Any
 
@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from api.core.database import get_db
 from api.core.security import require_role
-from api.services import calidad_agua
+from api.services import water_quality
 
 router = APIRouter(prefix="/api/v1/calidad", tags=["Calidad Agua"])
 
@@ -20,4 +20,4 @@ def obtener_calidad(
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ) -> dict[str, Any]:
     """Últimos resultados de cloro residual y edad del agua de la red."""
-    return calidad_agua.cloro_por_red(db, red_codigo)
+    return water_quality.chlorine_by_network(db, red_codigo)

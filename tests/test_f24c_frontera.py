@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from api.services.auditoria import motor
-from api.services.auditoria.servicio import reglas_actuales
+from api.services.audit import rules_engine
+from api.services.audit.service import current_rules
 
 PATRON = "1.0 1.0 1.0 1.0 1.0 1.0 1.2 1.4 1.4 1.2 1.0 1.0 1.0 1.0 1.0 1.0 1.1 1.4 1.6 1.4 1.2 1.0 1.0 1.0"
 
@@ -45,7 +45,7 @@ def reglas():
 
     s = SessionLocal()
     try:
-        yield reglas_actuales(s)
+        yield current_rules(s)
     finally:
         s.close()
 
@@ -54,7 +54,7 @@ def _auditar(tmp_path: Path, reglas, existente: str, proyecto: str, pares) -> di
     (tmp_path / "ex.inp").write_text(existente)
     (tmp_path / "pr.inp").write_text(proyecto)
     empalmes = [{"nodo_proyecto": a, "nodo_existente": b, "distancia_m": 1.0, "confirmado": True} for a, b in pares]
-    return motor.auditar(
+    return rules_engine.run_audit(
         str(tmp_path / "pr.inp"),
         "ampliacion",
         2000,  # art. 61: 10 mca para el proyecto
@@ -62,9 +62,9 @@ def _auditar(tmp_path: Path, reglas, existente: str, proyecto: str, pares) -> di
         {},
         {"problemas": []},
         empalmes,
-        ruta_existente=str(tmp_path / "ex.inp"),
-        poblacion_existente=2000,
-        datos={"zona": "urbana", "tipo_zona": "residencial_unifamiliar"},
+        existing_path=str(tmp_path / "ex.inp"),
+        existing_population=2000,
+        data={"zona": "urbana", "tipo_zona": "residencial_unifamiliar"},
     )
 
 
@@ -152,11 +152,11 @@ def test_reglas_de_frontera_en_el_grafo():
     wn.add_pipe("p4", "Z", "D", length=10)
     emp = [{"nodo_proyecto": "E", "confirmado": True}, {"nodo_proyecto": "D", "confirmado": True}]
     # E: empalme sin demanda → frontera. D: empalme con demanda → sigue siendo usuario. A está con usuarios.
-    assert motor.frontera_del_proyecto(wn, emp, set()) == ["E"]
+    assert rules_engine.project_boundary(wn, emp, set()) == ["E"]
     # Un empalme no confirmado no es frontera por sí mismo
-    assert motor.frontera_del_proyecto(wn, [{"nodo_proyecto": "E", "confirmado": False}], set()) == []
+    assert rules_engine.project_boundary(wn, [{"nodo_proyecto": "E", "confirmado": False}], set()) == []
     # Los excluidos (sin servicio por diseño) no se repiten
-    assert motor.frontera_del_proyecto(wn, emp, {"E"}) == []
+    assert rules_engine.project_boundary(wn, emp, {"E"}) == []
 
 
 def test_sin_demanda_declarada_no_se_excluye_todo():
@@ -168,4 +168,4 @@ def test_sin_demanda_declarada_no_se_excluye_todo():
         wn.add_junction(j, base_demand=0, elevation=10)
     wn.add_pipe("p1", "E", "A", length=10)
     wn.add_pipe("p2", "A", "B", length=10)
-    assert motor.frontera_del_proyecto(wn, [{"nodo_proyecto": "E", "confirmado": True}], set()) == ["E"]
+    assert rules_engine.project_boundary(wn, [{"nodo_proyecto": "E", "confirmado": True}], set()) == ["E"]

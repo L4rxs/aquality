@@ -7,7 +7,7 @@ from celery import shared_task
 from sqlalchemy import text
 
 from api.core.database import task_session
-from api.services.confianza import recalcular_confianza
+from api.services.confidence import recompute_confidence
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +20,6 @@ def recalcular_confianza_task(red_id: int, con_banda: bool = True) -> dict:
         codigo = db.execute(text("SELECT code AS codigo FROM networks WHERE id = :m"), {"m": red_id}).scalar()
         if not codigo:
             raise ValueError(f"Red {red_id} no encontrado")
-        resultado = recalcular_confianza(db, red_id, str(get_default_inp_path(codigo)), con_banda=con_banda)
+        resultado = recompute_confidence(db, red_id, str(get_default_inp_path(codigo)), with_band=con_banda)
     logger.info("[CONFIANZA] red=%s %s etapas (s) %s", red_id, resultado["conteo"], resultado.get("etapas_s"))
     return resultado

@@ -1,31 +1,31 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Modo contingencia (E0m): falla de una bomba, una captación, un tanque o una tubería.
+Contingency mode (E0m): failure of a pump, an intake, a tank or a pipe.
 
-Responde, con el modelo de la red y sin tocar ``red_activa.inp``, quién se queda
-sin agua y desde qué hora, cuánto duran los tanques y en qué orden conviene
-restablecer el servicio.
+Answers, with the network's model and without touching ``red_activa.inp``, who is left
+without water and from what time, how long the tanks last and in what order the service
+should be restored.
 
-Cómo se simula la falla: el elemento se corta con un tramo auxiliar en serie que
-se cierra a la hora de la falla. Cerrar el propio elemento no basta: un control
-del modelo ("si el tanque baja, encienda la bomba") lo volvería a abrir. Ningún
-control conoce el tramo auxiliar, así que el corte se mantiene hasta el final.
+How the failure is simulated: the element is cut with an auxiliary stretch in series that
+closes at the time of the failure. Closing the element itself is not enough: a control of
+the model ("if the tank drops, start the pump") would open it again. No control knows the
+auxiliary stretch, so the cut lasts until the end.
 
-Sin presión no hay consumo: con la demanda fija de muchos modelos (DDA), EPANET no
-puede resolver una red aislada y se detiene (error 110, visto con 4.806 nudos). Las
-dos simulaciones usan demanda según la presión (PDD): completa desde
-`FULL_DEMAND_PRESSURE_M`, parcial por debajo y nula sin presión. Ese valor es un
-supuesto de cálculo, va en el resultado y lo debe confirmar un ingeniero; con 0,1 mca
-la red grande no converge, y con 5 los niveles del tanque son los mismos que con DDA.
-Un modelo que ya trae PDD conserva sus propios valores.
+Without pressure there is no consumption: with the fixed demand of many models (DDA) EPANET
+cannot solve an isolated network and stops (error 110, seen with 4,806 nodes). Both
+simulations use pressure-driven demand (PDD): full from `FULL_DEMAND_PRESSURE_M`, partial
+below it and zero without pressure. That value is a calculation assumption, it goes in the
+result and an engineer must confirm it; with 0.1 mwc the large network does not converge,
+and with 5 the tank levels are the same as with DDA. A model that already has PDD keeps its
+own values.
 
-Un nudo está sin servicio en una hora si no tiene camino por enlaces abiertos a
-un embalse o a un tanque con agua, o si su presión no llega a `SERVICE_PRESSURE_M`.
-Solo cuenta lo que causa la falla: lo que ya estaba sin servicio se informa aparte.
+A node is without service at an hour if it has no path through open links to a reservoir or
+to a tank with water, or if its pressure does not reach `SERVICE_PRESSURE_M`. Only what the
+failure causes counts: what was already without service is reported apart.
 
-No se simula la recuperación posterior a la reparación. El orden de
-restablecimiento es un criterio fijo (volumen no entregado), propuesto y sin aval
-de un ingeniero; no lo decide una IA.
+The recovery after the repair is not simulated. The restoring order is a fixed criterion
+(volume not delivered), proposed and without an engineer's endorsement; an AI does not
+decide it.
 """
 
 from __future__ import annotations
@@ -35,14 +35,14 @@ import os
 import time
 from typing import Any
 
-from api.services.cierre import AFECTADOS, TOLERANCIA_MCA, _r, buscar_aislamiento, clasificar_nodo
+from api.services.shutdown import AFFECTED, TOLERANCE_MWC, _r, classify_node, find_isolation
 
 ELEMENT_TYPES = ("pump", "reservoir", "tank", "pipe")
 MAX_ELEMENTS = 20
 MAX_DURATION_H = 72
-# Nivel sobre el mínimo por debajo del cual el tanque se da por vacío (ruido numérico, no un umbral normativo)
+# Level above the minimum below which the tank counts as empty (numerical noise, not a regulatory threshold)
 LEVEL_TOLERANCE_M = 0.01
-# Por debajo se considera sin presión (ruido numérico alrededor de 0, no un umbral normativo)
+# Below this it counts as without pressure (numerical noise around 0, not a regulatory threshold)
 SERVICE_PRESSURE_M = 0.1
 FULL_DEMAND_PRESSURE_M = 5.0
 
@@ -54,7 +54,7 @@ RESTORE_CRITERION = (
 
 
 def clock_label(start_clock_h: float, hour: float) -> str:
-    """Hora del día de una hora de simulación: ``05:30`` o ``05:30 (día 2)``."""
+    """Time of day of a simulation hour: ``05:30`` or ``05:30 (día 2)``."""
     minutes = round((start_clock_h + hour) * 60)
     day, minutes = divmod(minutes, 24 * 60)
     label = f"{minutes // 60:02d}:{minutes % 60:02d}"
@@ -70,11 +70,11 @@ def _free_name(existing: set[str], index: int) -> str:
 
 
 def _cut(wn: Any, cuts: list[tuple[str, str]], start_s: int) -> None:
-    """Corta cada ``(enlace, nudo)`` con un tramo en serie que se cierra en ``start_s``."""
+    """Cuts each ``(link, node)`` with a stretch in series that closes at ``start_s``."""
     from wntr.network import LinkStatus
     from wntr.network.controls import Control, ControlAction, SimTimeCondition
 
-    # Rugosidad de un tubo liso en la unidad de cada fórmula (H-W, D-W en m, C-M)
+    # Roughness of a smooth pipe in each formula's unit (H-W, D-W in m, C-M)
     roughness = {"H-W": 150.0, "D-W": 1.5e-6, "C-M": 0.009}[str(wn.options.hydraulic.headloss).upper()]
     names = {*wn.node_name_list, *wn.link_name_list, *wn.control_name_list}
     for i, (link_id, node_id) in enumerate(cuts):
@@ -96,7 +96,7 @@ def _cut(wn: Any, cuts: list[tuple[str, str]], start_s: int) -> None:
 
 
 def _plan_cuts(wn: Any, element_type: str, element_ids: list[str]) -> tuple[list[tuple[str, str]], list[str], set[str]]:
-    """``(cortes, mensajes, nudos que son la falla)``; valida que cada elemento exista y sea del tipo pedido."""
+    """``(cuts, messages, nodes that are the failure)``; checks that each element exists and has the requested type."""
     cuts: dict[tuple[str, str], None] = {}
     messages: list[str] = []
     failed_nodes: set[str] = set()
@@ -116,17 +116,17 @@ def _plan_cuts(wn: Any, element_type: str, element_ids: list[str]) -> tuple[list
         elif element_type == "pump":
             cuts[element_id, wn.get_link(element_id).start_node_name] = None
         else:
-            isolation = buscar_aislamiento(wn, element_id)
+            isolation = find_isolation(wn, element_id)
             messages.append(isolation["mensaje"])
             for closed in isolation["elementos_cerrados"]:
                 cuts[closed["id"], closed["nodo_inicio"]] = None
-                if closed["tipo"] == "tuberia":  # rota: tampoco la alimenta su otro extremo
+                if closed["tipo"] == "tuberia":  # broken: its other end does not feed it either
                     cuts[closed["id"], closed["nodo_fin"]] = None
     return list(cuts), messages, failed_nodes
 
 
 def _prepare(wn: Any, hours: int) -> None:
-    from epanet.simulator import ajustar_tiempos
+    from epanet.simulator import adjust_times
 
     wn.options.quality.parameter = "NONE"
     hydraulic = wn.options.hydraulic
@@ -135,14 +135,14 @@ def _prepare(wn: Any, hours: int) -> None:
         hydraulic.minimum_pressure = 0.0
         hydraulic.required_pressure = FULL_DEMAND_PRESSURE_M
         hydraulic.pressure_exponent = 0.5
-    ajustar_tiempos(wn, hours)
-    # Paso de 1 h (EPANET lo acorta solo al vaciarse un tanque o actuar un control). En 4.806 nudos,
-    # frente al paso de 5 min del modelo: la reserva cambia 1 min y el volumen 0,2 %, 7 veces más rápido.
+    adjust_times(wn, hours)
+    # 1 h step (EPANET shortens it by itself when a tank empties or a control acts). With 4,806 nodes, against the
+    # model's 5 min step: the reserve changes by 1 min and the volume by 0.2 %, 7 times faster.
     wn.options.time.hydraulic_timestep = 3600
 
 
 def _unserved(wn: Any, results: Any, nodes: list[str], hours: list[int], failed_nodes: set[str]) -> Any:
-    """Matriz hora × nudo: True si no hay camino a una fuente con agua o la presión no da servicio."""
+    """Hour × node matrix: True if there is no path to a source with water or the pressure gives no service."""
     import numpy as np
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
@@ -171,11 +171,11 @@ def _unserved(wn: Any, results: Any, nodes: list[str], hours: list[int], failed_
 
 def tank_reserve(tank: Any, levels: list[float], net_inflow: list[float], start_h: int) -> dict[str, Any]:
     """
-    Reserva de un tanque desde la hora de la falla (función pura salvo la curva de volumen).
+    Reserve of a tank from the time of the failure (pure function except for the volume curve).
 
-    ``levels`` (m) y ``net_inflow`` (m³/s, negativo si entrega agua) son horarios y
-    empiezan en la falla. Si el tanque se vacía entre dos horas, el instante sale
-    del volumen que quedaba y del caudal que entregaba.
+    ``levels`` (m) and ``net_inflow`` (m³/s, negative if it delivers water) are hourly and start
+    at the failure. If the tank empties between two hours, the instant comes from the volume
+    left and the flow it was delivering.
     """
     has_volume = tank.vol_curve is not None or (tank.diameter or 0) > 0
     if not has_volume or any(math.isnan(v) for v in levels):
@@ -202,16 +202,16 @@ def tank_reserve(tank: Any, levels: list[float], net_inflow: list[float], start_
 
 def outage_start(first_hour: int, emptied: list[float]) -> float:
     """
-    Cuándo empezó de verdad la falta de agua que se ve en la lectura horaria ``first_hour``.
+    When the lack of water seen in the hourly reading ``first_hour`` really started.
 
-    Los resultados son horarios: si un tanque se vació a las 06:16, la lectura que lo
-    muestra es la de las 07:00 y el aviso saldría tarde. Se toma el vaciado de esa hora.
+    The results are hourly: if a tank emptied at 06:16, the reading that shows it is the 07:00
+    one and the notice would be late. The emptying within that hour is used.
     """
     return min((t for t in emptied if first_hour - 1 < t <= first_hour), default=float(first_hour))
 
 
 def restoration_order(sectors: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Sectores sin servicio, en el orden de `RESTORE_CRITERION` (función pura)."""
+    """Sectors without service, in the order of `RESTORE_CRITERION` (pure function)."""
     out = [s for s in sectors if s["nodes_without_service"]]
     out.sort(key=lambda s: (-(s["undelivered_m3"] or 0.0), s["first_out_h"], s["name"] or "~"))
     return [
@@ -227,7 +227,7 @@ def restoration_order(sectors: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def public_notice(result: dict[str, Any]) -> str | None:
-    """Borrador del aviso a usuarios. ``None`` si nadie se queda sin servicio."""
+    """Draft of the notice to users. ``None`` if nobody is left without service."""
     affected = sorted((s for s in result["sectors"] if s["nodes_without_service"]), key=lambda s: s["first_out_h"])
     if not affected:
         return None
@@ -272,16 +272,16 @@ def analyze_contingency(
     sector_of: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """
-    Simula la red con y sin la falla y resume nudos, sectores, tanques, orden y aviso.
+    Simulates the network with and without the failure and summarizes nodes, sectors, tanks, order and notice.
 
-    ``inp_path`` es una copia del modelo activo. ``start_clock_hour`` es la hora del
-    día (0–23): se traduce a la hora de simulación con el ``START CLOCKTIME`` del
-    modelo. ``min_pressure`` y ``drop_threshold`` vienen de `audit_rules`.
+    ``inp_path`` is a copy of the active model. ``start_clock_hour`` is the time of day (0–23):
+    it is translated to the simulation hour with the model's ``START CLOCKTIME``.
+    ``min_pressure`` and ``drop_threshold`` come from `audit_rules`.
     """
     import wntr
     from wntr.network import WaterNetworkModel
 
-    from epanet.simulator import correr_epanet
+    from epanet.simulator import run_epanet
 
     t0 = time.perf_counter()
     sector_of = sector_of or {}
@@ -297,10 +297,10 @@ def analyze_contingency(
     dirs = [os.path.join(work_dir, d) for d in ("base", "failure")]
     for d in dirs:
         os.makedirs(d, exist_ok=True)
-    base, base_warnings = correr_epanet(wn_base, dirs[0])
-    failure, failure_warnings = correr_epanet(wn, dirs[1])
+    base, base_warnings = run_epanet(wn_base, dirs[0])
+    failure, failure_warnings = run_epanet(wn, dirs[1])
 
-    # La hora final queda fuera: en ese instante termina la reparación
+    # The final hour is left out: the repair ends at that instant
     hours = list(range(start_h, end_h))
     times = [h * 3600 for h in hours]
     nodes = wn_base.junction_name_list
@@ -308,7 +308,7 @@ def analyze_contingency(
     out = _unserved(wn, failure, nodes, hours, failed_nodes)
     p_base = base.node["pressure"].loc[times, nodes].to_numpy()
     p_fail = failure.node["pressure"].loc[times, nodes].to_numpy()
-    demand = base.node["demand"].loc[times, nodes].to_numpy()  # m³/s que consumirían sin la falla
+    demand = base.node["demand"].loc[times, nodes].to_numpy()  # m³/s they would consume without the failure
     new_out = out & ~out_base
 
     def clock(hour: float) -> str:
@@ -341,10 +341,10 @@ def analyze_contingency(
             state = "ya_sin_servicio"
         else:
             worst = _r(float((p_fail[:, j] - p_base[:, j]).min()))
-            state, _ = clasificar_nodo(before, after, worst, min_pressure, drop_threshold)
+            state, _ = classify_node(before, after, worst, min_pressure, drop_threshold)
         volume = sum(max(0.0, float(demand[k, j])) for k in lost) * 3600
         first = outage_start(hours[lost[0]], emptied) if lost else None
-        early = hours[lost[0]] - first if first is not None else 0.0  # de vaciarse el tanque a la lectura siguiente
+        early = hours[lost[0]] - first if first is not None else 0.0  # from the tank emptying to the next reading
         if early > 0:
             volume += max(0.0, float(demand[lost[0] - 1, j])) * early * 3600
         sector = sector_of.get(node_id)
@@ -365,7 +365,7 @@ def analyze_contingency(
             sector, {"nodes": 0, "nodes_without_service": 0, "low": 0, "first": None, "hours": 0, "m3": 0.0}
         )
         g["nodes"] += 1
-        g["low"] += state in AFECTADOS and state != "sin_servicio"
+        g["low"] += state in AFFECTED and state != "sin_servicio"
         if first is not None:
             g["nodes_without_service"] += 1
             g["first"] = first if g["first"] is None else min(g["first"], first)
@@ -400,7 +400,7 @@ def analyze_contingency(
         "summary": {
             "nodes": len(rows),
             "without_service": states.count("sin_servicio"),
-            "low_pressure": sum(s in AFECTADOS and s != "sin_servicio" for s in states),
+            "low_pressure": sum(s in AFFECTED and s != "sin_servicio" for s in states),
             "already_without_service": states.count("ya_sin_servicio"),
             "undelivered_m3": _r(sum(g["m3"] for g in groups.values()), 1),
             "first_out_clock": clock(min(g["first"] for g in groups.values() if g["first"] is not None))
@@ -417,7 +417,7 @@ def analyze_contingency(
             "demand_model": "PDD",
             "full_demand_pressure_mwc": _r(float(wn_base.options.hydraulic.required_pressure), 1),
             "hours": end_h,
-            "pressure_tolerance_mwc": TOLERANCIA_MCA,
+            "pressure_tolerance_mwc": TOLERANCE_MWC,
             "unconverged_hours": sorted({*base_warnings, *failure_warnings}),
             "seconds": round(time.perf_counter() - t0, 2),
         },
@@ -426,11 +426,11 @@ def analyze_contingency(
     return result
 
 
-# ─── Lectura y encolado ─────────────────────────────────────────────────────
+# ─── Reading and enqueueing ─────────────────────────────────────────────────
 
 
 def list_elements(db: Any, network_id: int) -> dict[str, Any]:
-    """Bombas, captaciones y tanques activos de la red (las tuberías se eligen en el mapa o por id)."""
+    """Active pumps, intakes and tanks of the network (pipes are chosen on the map or by id)."""
     from sqlalchemy import text
 
     from api.core.errors import DomainError
@@ -450,7 +450,7 @@ def list_elements(db: Any, network_id: int) -> dict[str, Any]:
 
 
 def enqueue(db: Any, data: Any, user: dict[str, Any]) -> dict[str, Any]:
-    """Comprueba que los elementos existen en la red y encola el análisis en ``simulacion_interactiva``."""
+    """Checks that the elements exist in the network and enqueues the analysis in the interactive queue."""
     from sqlalchemy import text
 
     from api.core.errors import DomainError

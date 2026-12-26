@@ -31,9 +31,9 @@ from sqlalchemy.orm import Session
 from api.core import access_log, rls
 from api.core.security import require_role
 from api.deps import get_db
-from api.schemas.visitas import CierreIn, EnlaceIn, PdfIn, PlanIn, PlanPatch, PuntoIn, PuntoPatch, TokenIn
-from api.services import visitas as svc
-from api.services import visitas_flujo as flujo
+from api.schemas.visits import ClosePlanIn, LinkIn, PdfIn, PlanIn, PlanPatch, PointIn, PointPatch, TokenIn
+from api.services import visit_workflow as flujo
+from api.services import visits as svc
 
 router = APIRouter(prefix="/visitas", tags=["Visitas de campo"])
 
@@ -47,12 +47,12 @@ ROLES_LECTURA = ROLES_EDICION + ["operador"]
 @router.get("/sugerencias", response_model=None)
 def sugerencias(
     red_id: int = Query(...),
-    limite: int = Query(svc.SUGERENCIAS_POR_DEFECTO, ge=1, le=svc.MAX_PUNTOS),
+    limite: int = Query(svc.DEFAULT_SUGGESTIONS, ge=1, le=svc.MAX_POINTS),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
 ) -> dict[str, Any]:
     """Puntos sugeridos para medir en la red, con el porqué de cada uno."""
-    return svc.sugerir(db, red_id, limite)
+    return svc.suggest(db, red_id, limite)
 
 
 @router.get("/planes", response_model=None)
@@ -60,8 +60,8 @@ def listar(
     red_id: int = Query(...), db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
 ) -> dict[str, Any]:
     """Planes de visita de la red."""
-    svc.red(db, red_id)
-    return {"red_id": red_id, "planes": svc.listar_planes(db, red_id)}
+    svc.network(db, red_id)
+    return {"red_id": red_id, "planes": svc.list_plans(db, red_id)}
 
 
 @router.post("/planes", status_code=201, response_model=None)
@@ -72,25 +72,25 @@ def crear(
     current_user: dict = Depends(require_role(ROLES_EDICION)),
 ) -> dict[str, Any]:
     """Crea un plan con los nodos elegidos o con las sugerencias y encola su simulación."""
-    r = svc.crear_plan(
+    r = svc.create_plan(
         db,
-        red_id=body.red_id,
-        nombre=body.nombre,
-        fecha_visita=body.fecha_visita,
-        notas=body.notas,
-        nodos=body.nodos,
-        limite=body.limite,
-        usuario_id=current_user["id"],
+        network_id=body.red_id,
+        name=body.nombre,
+        visit_date=body.fecha_visita,
+        notes=body.notas,
+        nodes=body.nodos,
+        limit=body.limite,
+        user_id=current_user["id"],
     )
     db.commit()
-    flujo.encolar_simulacion(db, r["id"], body.red_id)
+    flujo.enqueue_simulation(db, r["id"], body.red_id)
     access_log.register(
         access_log.VISIT_PLAN_CREATED,
         request=request,
         user=current_user,
         detail={"plan_id": r["id"], "red_id": body.red_id},
     )
-    return svc.detalle_plan(db, r["id"])
+    return svc.plan_detail(db, r["id"])
 
 
 @router.get("/planes/{plan_id}", response_model=None)
@@ -98,7 +98,7 @@ def detalle(
     plan_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
 ) -> dict[str, Any]:
     """Detalle del plan: puntos, presión esperada y cobertura."""
-    return svc.detalle_plan(db, plan_id)
+    return svc.plan_detail(db, plan_id)
 
 
 @router.patch("/planes/{plan_id}", response_model=None)
@@ -109,46 +109,46 @@ def editar(
     current_user: dict = Depends(require_role(ROLES_EDICION)),
 ) -> dict[str, Any]:
     """Cambia nombre, fecha prevista o notas; si cambia la hora, vuelve a simular."""
-    resimular = svc.actualizar_plan(
+    resimular = svc.update_plan(
         db,
         plan_id,
-        nombre=body.nombre,
-        fecha_visita=body.fecha_visita,
-        notas=body.notas,
-        notas_dadas="notas" in body.model_fields_set,
+        name=body.nombre,
+        visit_date=body.fecha_visita,
+        notes=body.notas,
+        given_notes="notas" in body.model_fields_set,
     )
     db.commit()
     if resimular:
-        flujo.resimular(db, plan_id)
-    return svc.detalle_plan(db, plan_id)
+        flujo.resimulate(db, plan_id)
+    return svc.plan_detail(db, plan_id)
 
 
 @router.post("/planes/{plan_id}/puntos", status_code=201, response_model=None)
 def agregar_punto(
     plan_id: int,
-    body: PuntoIn,
+    body: PointIn,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
 ) -> dict[str, Any]:
     """Agrega un nodo a mano y vuelve a simular el plan."""
-    svc.agregar_punto(db, plan_id, body.nodo_id, body.acceso, body.instrumento)
+    svc.add_point(db, plan_id, body.nodo_id, body.acceso, body.instrumento)
     db.commit()
-    flujo.resimular(db, plan_id)
-    return svc.detalle_plan(db, plan_id)
+    flujo.resimulate(db, plan_id)
+    return svc.plan_detail(db, plan_id)
 
 
 @router.patch("/planes/{plan_id}/puntos/{punto_id}", response_model=None)
 def editar_punto(
     plan_id: int,
     punto_id: int,
-    body: PuntoPatch,
+    body: PointPatch,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
 ) -> dict[str, Any]:
     """Cambia el acceso o el instrumento de un punto."""
-    svc.actualizar_punto(db, plan_id, punto_id, body.acceso, "acceso" in body.model_fields_set, body.instrumento)
+    svc.update_point(db, plan_id, punto_id, body.acceso, "acceso" in body.model_fields_set, body.instrumento)
     db.commit()
-    return svc.detalle_plan(db, plan_id)
+    return svc.plan_detail(db, plan_id)
 
 
 @router.delete("/planes/{plan_id}/puntos/{punto_id}", response_model=None)
@@ -159,9 +159,9 @@ def quitar_punto(
     current_user: dict = Depends(require_role(ROLES_EDICION)),
 ) -> dict[str, Any]:
     """Quita un punto que aún no tiene lecturas registradas."""
-    svc.quitar_punto(db, plan_id, punto_id)
+    svc.remove_point(db, plan_id, punto_id)
     db.commit()
-    return svc.detalle_plan(db, plan_id)
+    return svc.plan_detail(db, plan_id)
 
 
 @router.post("/planes/{plan_id}/simular", status_code=202, response_model=None)
@@ -169,8 +169,8 @@ def simular(
     plan_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_EDICION))
 ) -> dict[str, Any]:
     """Vuelve a simular el plan a la hora prevista (503 si la cola no responde)."""
-    p = svc._plan_abierto(db, plan_id)
-    tid = flujo.encolar_simulacion(db, plan_id, p["red_id"])
+    p = svc._open_plan(db, plan_id)
+    tid = flujo.enqueue_simulation(db, plan_id, p["red_id"])
     if tid is None:
         raise HTTPException(status_code=503, detail="No se pudo encolar la simulación (cola no disponible)")
     return {"plan_id": plan_id, "task_id": tid}
@@ -179,13 +179,13 @@ def simular(
 @router.post("/planes/{plan_id}/enlaces", status_code=201, response_model=None)
 def crear_enlace(
     plan_id: int,
-    body: EnlaceIn,
+    body: LinkIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
 ) -> dict[str, Any]:
     """Enlace de solo lectura para la cuadrilla; el token se muestra una sola vez."""
-    e = svc.crear_enlace(db, plan_id, body.dias, current_user["id"])
+    e = svc.create_link(db, plan_id, body.dias, current_user["id"])
     db.commit()
     access_log.register(
         access_log.VISIT_LINK_CREATED,
@@ -199,7 +199,7 @@ def crear_enlace(
 @router.post("/planes/{plan_id}/enlaces/renovar", status_code=201, response_model=None)
 def renovar_enlace(
     plan_id: int,
-    body: EnlaceIn,
+    body: LinkIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
@@ -209,7 +209,7 @@ def renovar_enlace(
     del plan y crea uno. Es la única forma de cambiar el enlace que imprime la
     hoja del plan; queda en la bitácora (revocados y creado).
     """
-    e = svc.renovar_enlace(db, plan_id, body.dias, current_user["id"])
+    e = svc.renew_link(db, plan_id, body.dias, current_user["id"])
     db.commit()
     for rid in e["revocados"]:
         access_log.register(
@@ -236,7 +236,7 @@ def revocar_enlace(
     current_user: dict = Depends(require_role(ROLES_EDICION)),
 ) -> dict[str, Any]:
     """Revoca un enlace del plan."""
-    svc.revocar_enlace(db, plan_id, enlace_id, current_user["id"])
+    svc.revoke_link(db, plan_id, enlace_id, current_user["id"])
     db.commit()
     access_log.register(
         access_log.VISIT_LINK_REVOKED,
@@ -244,7 +244,7 @@ def revocar_enlace(
         user=current_user,
         detail={"plan_id": plan_id, "enlace_id": enlace_id},
     )
-    return svc.detalle_plan(db, plan_id)
+    return svc.plan_detail(db, plan_id)
 
 
 @router.post("/planes/{plan_id}/pdf")
@@ -256,7 +256,7 @@ def pdf(
     current_user: dict = Depends(require_role(ROLES_EDICION)),
 ) -> Response:
     """Hoja imprimible del plan con QR al enlace vigente (o a uno nuevo si no hay)."""
-    contenido, enlace, nuevo = flujo.hoja_pdf(db, request, plan_id, body.token, body.dias, current_user)
+    contenido, enlace, nuevo = flujo.pdf_sheet(db, request, plan_id, body.token, body.dias, current_user)
     headers = {
         "Content-Disposition": f'attachment; filename="plan_visita_{plan_id}.pdf"',
         "X-Enlace-Visita-Id": str(enlace["id"]),
@@ -270,13 +270,13 @@ def pdf(
 @router.post("/planes/{plan_id}/cerrar", response_model=None)
 def cerrar(
     plan_id: int,
-    body: CierreIn,
+    body: ClosePlanIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_EDICION)),
 ) -> dict[str, Any]:
     """Cierra el plan con lo cubierto, lo pendiente y la confianza ganada."""
-    resumen = svc.cerrar_plan(db, plan_id, body.confirmar_pendientes, current_user["id"])
+    resumen = svc.close_plan(db, plan_id, body.confirmar_pendientes, current_user["id"])
     access_log.register(
         access_log.VISIT_PLAN_CLOSED,
         request=request,
@@ -289,7 +289,7 @@ def cerrar(
             "enlaces_revocados": resumen["enlaces_revocados"],
         },
     )
-    return svc.detalle_plan(db, plan_id)
+    return svc.plan_detail(db, plan_id)
 
 
 @router.post("/enlace", response_model=None)
@@ -302,7 +302,7 @@ def ver_por_enlace(body: TokenIn, request: Request, db: Session = Depends(get_db
     # F13: el token dice de qué organización es el plan; se busca en modo sistema y
     # el plan se lee ya en el contexto de su organización (transacción nueva).
     with rls.context(rls.SYSTEM):
-        e = svc.resolver_token(db, body.token)
+        e = svc.resolve_token(db, body.token)
         organizacion = e["organizacion_id"] if e else None
         db.commit()
     if not e or organizacion is None:
@@ -319,4 +319,4 @@ def ver_por_enlace(body: TokenIn, request: Request, db: Session = Depends(get_db
         access_log.VISIT_LINK_USED, request=request, detail={"plan_id": e["plan_id"], "enlace_id": e["id"]}
     )
     with rls.context(rls.for_organization(organizacion)):
-        return svc.vista_publica(db, e["plan_id"], e["vence_en"])
+        return svc.public_view(db, e["plan_id"], e["vence_en"])

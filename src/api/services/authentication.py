@@ -1,15 +1,15 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Autenticación: inicio y cierre de sesión, renovación, perfil, contraseña y bloqueos (F10a).
+"""Authentication: login and logout, renewal, profile, password and lockouts (F10a).
 
-Antes vivía en ``api/routers/auth.py``. Aquí quedan las reglas de F2 y F6:
+It used to live in the auth router. Here are the rules of F2 and F6:
 
-- límite de intentos en Redis por IP y por usuario (429 con ``Retry-After``);
-- un login correcto limpia el contador del usuario y descuenta uno de la IP;
-- el *refresh* rota y, si se reutiliza, la sesión completa se revoca;
-- cambiar la contraseña revoca las demás sesiones del usuario;
-- todo queda en ``access_logs``.
+- attempt limit in Redis by IP and by user (429 with ``Retry-After``);
+- a successful login clears the user's counter and takes one off the IP's;
+- the refresh token rotates and, if reused, the whole session is revoked;
+- changing the password revokes the user's other sessions;
+- everything is recorded in ``access_logs``.
 
-Las cookies httpOnly son de HTTP y las fija el router.
+The httpOnly cookies are HTTP matters and the router sets them.
 """
 
 from __future__ import annotations
@@ -35,55 +35,53 @@ from api.core.security import (
 )
 
 
-def _bloqueado(segundos: int) -> DomainError:
-    minutos = max(1, -(-segundos // 60))
+def _blocked(seconds: int) -> DomainError:
+    minutes = max(1, -(-seconds // 60))
     return DomainError(
         429,
         "Demasiados intentos fallidos. Por seguridad, el ingreso quedó bloqueado "
-        f"temporalmente. Intenta de nuevo en {minutos} min.",
-        headers={"Retry-After": str(segundos)},
+        f"temporalmente. Intenta de nuevo en {minutes} min.",
+        headers={"Retry-After": str(seconds)},
     )
 
 
-def iniciar_sesion(
-    db: Session, request: Request, username: str, password: str
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Comprueba el bloqueo y las credenciales y abre una sesión; devuelve (usuario, tokens).
+def log_in(db: Session, request: Request, username: str, password: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Checks the lockout and the credentials and opens a session; returns (user, tokens).
 
-    - 429 si la IP o el usuario están bloqueados, aunque la contraseña sea correcta;
-    - 401 si las credenciales no sirven (y el fallo cuenta para el bloqueo).
+    - 429 if the IP or the user is locked out, even if the password is right;
+    - 401 if the credentials are not valid (and the failure counts for the lockout).
     """
     ip = access_log.ip_of(request) or "desconocida"
-    usuario_txt = (username or "").strip()
+    user_text = (username or "").strip()
 
-    bloqueo = sessions.login_lockout(ip, usuario_txt)
-    if bloqueo:
-        access_log.register(access_log.LOGIN_LOCKED, request=request, username=usuario_txt, success=False)
-        raise _bloqueado(bloqueo)
+    lockout = sessions.login_lockout(ip, user_text)
+    if lockout:
+        access_log.register(access_log.LOGIN_LOCKED, request=request, username=user_text, success=False)
+        raise _blocked(lockout)
 
-    usuario = authenticate_user(usuario_txt, password)
-    if not usuario:
-        bloqueo = sessions.record_login_failure(ip, usuario_txt)
-        access_log.register(access_log.LOGIN_FAILED, request=request, username=usuario_txt, success=False)
-        if bloqueo:
-            raise _bloqueado(bloqueo)
+    user = authenticate_user(user_text, password)
+    if not user:
+        lockout = sessions.record_login_failure(ip, user_text)
+        access_log.register(access_log.LOGIN_FAILED, request=request, username=user_text, success=False)
+        if lockout:
+            raise _blocked(lockout)
         raise DomainError(401, "Credenciales incorrectas", headers={"WWW-Authenticate": "Bearer"})
 
-    sessions.clear_user_failures(usuario_txt)
-    # F6: un login correcto también descuenta un fallo de su IP (NAT compartido)
+    sessions.clear_user_failures(user_text)
+    # F6: a successful login also takes one failure off its IP (shared NAT)
     sessions.discount_ip_failure(ip)
-    tokens = issue_tokens(usuario)
-    db.execute(text("UPDATE users SET last_login = NOW() WHERE id = :uid"), {"uid": usuario["id"]})
+    tokens = issue_tokens(user)
+    db.execute(text("UPDATE users SET last_login = NOW() WHERE id = :uid"), {"uid": user["id"]})
     db.commit()
-    access_log.register(access_log.LOGIN_OK, request=request, user=usuario)
-    return usuario, tokens
+    access_log.register(access_log.LOGIN_OK, request=request, user=user)
+    return user, tokens
 
 
-def renovar(db: Session, request: Request, refresh: str | None) -> dict[str, Any]:
-    """Rota el *refresh* y emite tokens nuevos de la misma sesión.
+def renew(db: Session, request: Request, refresh: str | None) -> dict[str, Any]:
+    """Rotates the refresh token and issues new tokens of the same session.
 
-    401 si no hay *refresh*, venció, la sesión fue revocada o el *refresh* ya
-    se había usado (en ese caso se revoca la sesión: alguien copió la cookie).
+    401 if there is no refresh token, it expired, the session was revoked or the token had
+    already been used (then the session is revoked: someone copied the cookie).
     """
     if not refresh:
         raise DomainError(401, "Sin sesión para renovar")
@@ -95,8 +93,8 @@ def renovar(db: Session, request: Request, refresh: str | None) -> dict[str, Any
         raise DomainError(401, "Sesión no válida")
 
     sid = payload["sid"]
-    resultado, nuevo_jti = sessions.rotate_refresh(sid, payload["jti"])
-    if resultado == -1:
+    result, new_jti = sessions.rotate_refresh(sid, payload["jti"])
+    if result == -1:
         access_log.register(
             access_log.REFRESH_REUSED,
             request=request,
@@ -104,7 +102,7 @@ def renovar(db: Session, request: Request, refresh: str | None) -> dict[str, Any
             success=False,
             detail={"sesion_revocada": True},
         )
-    if resultado != 1:
+    if result != 1:
         raise DomainError(401, "Sesión cerrada o vencida. Inicia sesión de nuevo.")
 
     row = db.execute(
@@ -116,26 +114,26 @@ def renovar(db: Session, request: Request, refresh: str | None) -> dict[str, Any
         """),
         {"uid": payload.get("user_id")},
     ).fetchone()
-    # S0 (P2-02): desactivar la organización también corta la renovación de sus sesiones
+    # S0 (P2-02): deactivating the organization also stops the renewal of its sessions
     if not row or not row.activo or row.username != payload.get("sub"):
         sessions.revoke_session(sid)
         raise DomainError(401, "Usuario inactivo o no existe")
-    usuario = {"id": row.id, "username": row.username, "email": row.email, "rol_id": row.rol_id}
-    return issue_tokens(usuario, sid=sid, jti=nuevo_jti)
+    user = {"id": row.id, "username": row.username, "email": row.email, "rol_id": row.rol_id}
+    return issue_tokens(user, sid=sid, jti=new_jti)
 
 
-def cerrar_sesion(request: Request, acceso: str | None, refresh: str | None) -> None:
-    """Revoca la sesión del token de acceso o, si ya venció, la del *refresh*; 401 si no hay ninguna."""
+def log_out(request: Request, access: str | None, refresh: str | None) -> None:
+    """Revokes the access token's session or, if it already expired, the refresh token's; 401 if there is none."""
     sid = None
     username = None
-    for crudo, tipo in ((acceso, "access"), (refresh, "refresh")):
-        if not crudo:
+    for raw, kind in ((access, "access"), (refresh, "refresh")):
+        if not raw:
             continue
         try:
-            payload = jwt.decode(crudo, SECRET_KEY, algorithms=[ALGORITHM])
+            payload = jwt.decode(raw, SECRET_KEY, algorithms=[ALGORITHM])
         except jwt.PyJWTError:
             continue
-        if payload.get("typ", "access") == tipo and payload.get("sid"):
+        if payload.get("typ", "access") == kind and payload.get("sid"):
             sid, username = payload["sid"], payload.get("sub")
             break
     if not sid:
@@ -144,8 +142,8 @@ def cerrar_sesion(request: Request, acceso: str | None, refresh: str | None) -> 
     access_log.register(access_log.LOGOUT, request=request, username=username)
 
 
-def perfil(db: Session, usuario_id: int) -> dict[str, Any]:
-    """Datos del usuario con el nombre de su rol (sin el hash de la contraseña)."""
+def profile(db: Session, user_id: int) -> dict[str, Any]:
+    """The user's data with the name of their role (without the password hash)."""
     row = db.execute(
         text("""
         SELECT u.id, u.username, u.email, u.full_name AS nombre_completo,
@@ -157,7 +155,7 @@ def perfil(db: Session, usuario_id: int) -> dict[str, Any]:
         LEFT JOIN organizations o ON o.id = u.organization_id
         WHERE u.id = :uid
     """),
-        {"uid": usuario_id},
+        {"uid": user_id},
     ).fetchone()
     if not row:
         raise DomainError(404, "Usuario no encontrado (inconsistencia token-BD)")
@@ -175,91 +173,91 @@ def perfil(db: Session, usuario_id: int) -> dict[str, Any]:
     }
 
 
-def cambiar_password(db: Session, request: Request, usuario: dict[str, Any], actual: str, nueva: str) -> dict[str, Any]:
-    """Cambia la contraseña y revoca las demás sesiones (la actual sigue abierta); 400 si la actual no coincide."""
-    row = db.execute(text("SELECT hashed_password FROM users WHERE id = :uid"), {"uid": usuario["id"]}).fetchone()
-    if not row or not verify_password(actual, row.hashed_password):
+def change_password(db: Session, request: Request, user: dict[str, Any], current: str, new_item: str) -> dict[str, Any]:
+    """Changes the password and revokes the other sessions (the current one stays open); 400 if the current one does not
+    match.
+    """
+    row = db.execute(text("SELECT hashed_password FROM users WHERE id = :uid"), {"uid": user["id"]}).fetchone()
+    if not row or not verify_password(current, row.hashed_password):
         raise DomainError(400, "Password actual incorrecta")
-    if verify_password(nueva, row.hashed_password):
+    if verify_password(new_item, row.hashed_password):
         raise DomainError(400, "La contraseña nueva debe ser distinta de la actual")
     db.execute(
         text("UPDATE users SET hashed_password = :hash, must_change_password = FALSE WHERE id = :uid"),
-        {"hash": hash_password(nueva), "uid": usuario["id"]},
+        {"hash": hash_password(new_item), "uid": user["id"]},
     )
     db.commit()
-    revocadas = sessions.revoke_user_sessions(usuario["id"], except_id=usuario.get("sid"))
-    access_log.register(
-        access_log.PASSWORD_CHANGED, request=request, user=usuario, detail={"sesiones_revocadas": revocadas}
-    )
+    revoked = sessions.revoke_user_sessions(user["id"], except_id=user.get("sid"))
+    access_log.register(access_log.PASSWORD_CHANGED, request=request, user=user, detail={"sesiones_revocadas": revoked})
     return {
         "mensaje": "Password actualizada exitosamente",
-        "usuario_id": usuario["id"],
-        "sesiones_revocadas": revocadas,
+        "usuario_id": user["id"],
+        "sesiones_revocadas": revoked,
     }
 
 
-def bloqueos(usuario: dict[str, Any]) -> dict[str, Any]:
+def lockouts(user: dict[str, Any]) -> dict[str, Any]:
     """
-    Contadores de intentos fallidos vigentes que puede ver el admin ``usuario``.
+    Current failed attempt counters that the admin ``user`` may see.
 
-    Los contadores viven en Redis y son de toda la instalación. Con varias organizaciones, un
-    admin solo ve los de las cuentas de la suya; los de IP y los de usuarios inexistentes no se
-    pueden atribuir a una organización y se ocultan (``ip_visibles`` es False). S0, P0-02.
+    The counters live in Redis and belong to the whole installation. With several
+    organizations, an admin only sees those of their own accounts; those of IPs and of
+    non-existent users cannot be attributed to an organization and are hidden (``ip_visibles``
+    is False). S0, P0-02.
     """
-    contadores = sessions.login_counters()
-    unica = single_organization_install()
-    if not unica:
-        propias = accounts_only_in(
-            [c["valor"] for c in contadores if c["tipo"] == "usuario"], usuario["organizacion_id"]
-        )
-        contadores = [c for c in contadores if c["tipo"] == "usuario" and c["valor"] in propias]
+    counters = sessions.login_counters()
+    only_one = single_organization_install()
+    if not only_one:
+        own_items = accounts_only_in([c["valor"] for c in counters if c["tipo"] == "usuario"], user["organizacion_id"])
+        counters = [c for c in counters if c["tipo"] == "usuario" and c["valor"] in own_items]
     return {
         "maximo_fallos": sessions.LOGIN_MAX_FAILURES,
         "bloqueo_minutos": sessions.LOGIN_LOCKOUT_SECONDS // 60,
-        "ip_visibles": unica,
-        "contadores": contadores,
+        "ip_visibles": only_one,
+        "contadores": counters,
     }
 
 
-def desbloquear(request: Request, usuario: dict[str, Any], tipo: str, valor: str) -> dict[str, Any]:
+def unlock(request: Request, user: dict[str, Any], kind: str, value: str) -> dict[str, Any]:
     """
-    Borra el contador de una IP o de un usuario y lo registra; 404 si no había contador.
+    Deletes the counter of an IP or a user and records it; 404 if there was no counter.
 
-    Con varias organizaciones: 403 para una IP (es compartida; el bloqueo vence solo) y el mismo
-    404 para una cuenta ajena que para una sin contador, para no revelar que existe.
+    With several organizations: 403 for an IP (it is shared; the lockout runs out by itself)
+    and the same 404 for someone else's account as for one without a counter, so its existence
+    is not revealed.
     """
-    valor = valor.strip()
-    if tipo == "usuario":
-        valor = valor.lower()
+    value = value.strip()
+    if kind == "usuario":
+        value = value.lower()
     if not single_organization_install():
-        if tipo == "ip":
+        if kind == "ip":
             raise DomainError(
                 403,
                 "Los bloqueos por IP son comunes a todas las organizaciones de la instalación: "
                 f"vencen solos en {sessions.LOGIN_LOCKOUT_SECONDS // 60} min.",
             )
-        if valor not in accounts_only_in([valor], usuario["organizacion_id"]):
-            raise DomainError(404, f"No hay intentos fallidos registrados para {tipo} '{valor}'")
-    previos = sessions.unlock_login(tipo, valor)
-    if previos is None:
-        raise DomainError(404, f"No hay intentos fallidos registrados para {tipo} '{valor}'")
+        if value not in accounts_only_in([value], user["organizacion_id"]):
+            raise DomainError(404, f"No hay intentos fallidos registrados para {kind} '{value}'")
+    previous_items = sessions.unlock_login(kind, value)
+    if previous_items is None:
+        raise DomainError(404, f"No hay intentos fallidos registrados para {kind} '{value}'")
     access_log.register(
         access_log.LOGIN_UNLOCKED,
         request=request,
-        user=usuario,
-        resource=f"{tipo}:{valor}",
+        user=user,
+        resource=f"{kind}:{value}",
         detail={
-            "tipo": tipo,
-            "valor": valor,
-            "fallos_previos": previos,
-            "estaba_bloqueado": previos >= sessions.LOGIN_MAX_FAILURES,
+            "tipo": kind,
+            "valor": value,
+            "fallos_previos": previous_items,
+            "estaba_bloqueado": previous_items >= sessions.LOGIN_MAX_FAILURES,
         },
     )
-    return {"tipo": tipo, "valor": valor, "fallos_previos": previos, "desbloqueado": True}
+    return {"tipo": kind, "valor": value, "fallos_previos": previous_items, "desbloqueado": True}
 
 
-def accesos(db: Session, limite: int, accion: str | None, usuario_id: int | None) -> dict[str, Any]:
-    """Bitácora de accesos y acciones sensibles, la más reciente primero."""
+def accesses(db: Session, limit: int, action: str | None, user_id: int | None) -> dict[str, Any]:
+    """Log of accesses and sensitive actions, most recent first."""
     rows = (
         db.execute(
             text("""
@@ -271,7 +269,7 @@ def accesos(db: Session, limite: int, accion: str | None, usuario_id: int | None
         ORDER BY logged_at DESC, id DESC
         LIMIT :lim
     """),
-            {"accion": accion, "uid": usuario_id, "lim": limite},
+            {"accion": action, "uid": user_id, "lim": limit},
         )
         .mappings()
         .all()

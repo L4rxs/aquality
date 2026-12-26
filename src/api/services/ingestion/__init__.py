@@ -1,20 +1,19 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Servicio único de ingesta de modelos EPANET (``.inp``), F25.
+Single ingestion service for EPANET models (``.inp``), F25.
 
-Lo usan "Añadir red" (`api.services.redes_alta`) y la auditoría de proyectos
-(`api.services.auditoria.ingesta`), de modo que un mismo archivo se lee igual
-en los dos flujos:
+"Add network" (`api.services.network_registration`) and the project audit
+(`api.services.audit.ingestion`) use it, so the same file is read the same way in both:
 
-- `codificacion`: detección de UTF-8 (con o sin BOM), UTF-16, Windows-1252 y
-  Latin-1, sin perder tildes ni eñes de los identificadores;
-- `secciones`: lectura de las secciones del texto, saneamiento de lo que WNTR
-  no entiende (se declara, nunca se descarta en silencio);
-- `crs`: catálogo verificado contra pyproj de los sistemas MAGNA-SIRGAS
-  vigentes y WGS84, detección por plausibilidad, georreferenciación asistida
-  por puntos de control y redes sin coordenadas;
-- `lector`: carga del modelo con WNTR a partir del texto saneado;
-- `informe`: el **informe previo** (codificación, unidades, fórmula,
-  coordenadas, elementos, diagnóstico, simulación de prueba y lo no
-  soportado) que el usuario revisa antes de activar la red.
+- `encoding`: detects UTF-8 (with or without BOM), UTF-16, Windows-1252 and Latin-1 without
+  losing accents or eñes of the identifiers;
+- `sections`: reads the sections of the text and cleans what WNTR does not understand (it is
+  reported, never silently discarded);
+- `crs`: catalogue, checked against pyproj, of the current MAGNA-SIRGAS systems and WGS84,
+  detection by plausibility, georeferencing assisted by control points and networks without
+  coordinates;
+- `reader`: loads the model with WNTR from the cleaned text;
+- `import_report`: the **preliminary report** (encoding, units, formula, coordinates,
+  elements, diagnosis, trial simulation and what is not supported) that the user reviews
+  before activating the network.
 """

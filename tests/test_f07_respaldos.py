@@ -310,12 +310,12 @@ class TestAlmacenEnElRespaldo:
     def test_exportar_e_importar_conserva_sha_y_bloqueo(self, monkeypatch, tmp_path):
         import io
 
-        from api.services.almacen import almacen
+        from api.services.storage import storage
 
         self._con_almacen(monkeypatch, tmp_path / "origen")
-        a = almacen()
-        a.guardar("auditoria/firmados/d.pdf", b"%PDF firmado", inmutable=True)
-        a.guardar("reportes/r.pdf", b"%PDF reporte")
+        a = storage()
+        a.save("auditoria/firmados/d.pdf", b"%PDF firmado", immutable=True)
+        a.save("reportes/r.pdf", b"%PDF reporte")
         buf = io.BytesIO()
         indice = respaldo.exportar_almacen(buf)
         assert indice["auditoria/firmados/d.pdf"]["inmutable"] is True
@@ -324,33 +324,33 @@ class TestAlmacenEnElRespaldo:
         self._con_almacen(monkeypatch, tmp_path / "destino")
         buf.seek(0)
         assert respaldo.importar_almacen(buf) == {"subidos": 2, "iguales": 0, "conflictos": 0}
-        b = almacen()
-        assert b.leer("auditoria/firmados/d.pdf") == b"%PDF firmado" and b.es_inmutable("auditoria/firmados/d.pdf")
-        assert not b.es_inmutable("reportes/r.pdf")
+        b = storage()
+        assert b.read("auditoria/firmados/d.pdf") == b"%PDF firmado" and b.is_immutable("auditoria/firmados/d.pdf")
+        assert not b.is_immutable("reportes/r.pdf")
         # Repetir la importación no cambia nada (un objeto bloqueado igual no se toca)
         buf.seek(0)
         assert respaldo.importar_almacen(buf)["iguales"] == 2
 
         m = {"objetos": indice}
         assert respaldo.verificar(m)["revisados"]["objetos"] == 2
-        b.borrar("reportes/r.pdf")
+        b.delete("reportes/r.pdf")
         fallos = respaldo.verificar(m)["fallos"]
         assert "objeto reportes/r.pdf: falta" in fallos
 
     def test_objeto_bloqueado_con_otro_contenido_es_conflicto(self, monkeypatch, tmp_path):
         import io
 
-        from api.services.almacen import almacen
+        from api.services.storage import storage
 
         self._con_almacen(monkeypatch, tmp_path / "origen")
-        almacen().guardar("auditoria/firmados/d.pdf", b"v1", inmutable=True)
+        storage().save("auditoria/firmados/d.pdf", b"v1", immutable=True)
         buf = io.BytesIO()
         respaldo.exportar_almacen(buf)
         self._con_almacen(monkeypatch, tmp_path / "destino")
-        almacen().guardar("auditoria/firmados/d.pdf", b"v2", inmutable=True)
+        storage().save("auditoria/firmados/d.pdf", b"v2", immutable=True)
         buf.seek(0)
         assert respaldo.importar_almacen(buf)["conflictos"] == 1
-        assert almacen().leer("auditoria/firmados/d.pdf") == b"v2"
+        assert storage().read("auditoria/firmados/d.pdf") == b"v2"
 
 
 class TestRestauradoDesde:
@@ -415,13 +415,13 @@ class TestRevisarAlmacenF27b:
     def test_cuenta_por_prefijo_y_comprueba_los_modelos(self, almacen_aislado, tmp_path, monkeypatch):
         from api.core import rls
         from api.core.database import engine
-        from api.services import almacen as almacen_mod
+        from api.services import storage as almacen_mod
 
         with engine.connect() as conn:
             v = conn.execute(text("SELECT object_key AS clave_objeto FROM model_versions ORDER BY id LIMIT 1")).first()
         if v is None:
             pytest.skip("La base de prueba no tiene versiones de modelo")
-        almacen_mod.almacen().guardar("reportes/x.pdf", b"%PDF reporte")
+        almacen_mod.storage().save("reportes/x.pdf", b"%PDF reporte")
         r = respaldo.revisar_almacen()
         assert r["por_prefijo"]["reportes"] == {"objetos": 1, "bytes": 12, "bloqueados": 0}
         # Anteriores a F13 bajo modelos/; desde F13 bajo org/<id>/modelos/
@@ -432,7 +432,7 @@ class TestRevisarAlmacenF27b:
 
         # Un almacén vacío (otro bucket, una restauración incompleta): faltan los modelos y lo dice
         monkeypatch.setenv("ALMACEN_DIR", str(tmp_path / "vacio"))
-        almacen_mod.reiniciar()
+        almacen_mod.reset()
         vacio = respaldo.revisar_almacen()
         assert vacio["objetos"] == 0 and not vacio["ok"]
         assert any(f"falta {v.clave_objeto}" in p for p in vacio["problemas"])

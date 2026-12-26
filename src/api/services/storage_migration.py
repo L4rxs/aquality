@@ -1,31 +1,27 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Migración de los datos anteriores a F11 al repositorio de modelos y al almacén de objetos.
+"""Migration of the data from before F11 to the model repository and the object storage.
 
-La corre el ``init`` en cada arranque (``scripts.inicializar_plataforma``); es
-idempotente y sirve igual para una instalación nueva, para una de F27 con
-datos y para un respaldo de F27 recién restaurado (sus volúmenes vuelven al
-disco y aquí pasan al almacén):
+``init`` runs it on each start (``scripts.initialize_platform``); it is idempotent and works
+the same for a new installation, for an F27 one with data and for an F27 backup just restored
+(its volumes return to disk and here they move to the storage):
 
-1. Prepara el almacén (crea el bucket o contenedor con bloqueo de objetos).
-2. Cada red sin versión adopta su ``red_activa.inp`` como primera versión,
-   **con el mismo contenido y el mismo SHA-256** (`ModelStore.adoptar`). El
-   archivo no se toca.
-3. Sube cada archivo de los volúmenes anteriores (``epanet/auditoria``,
-   ``reportes``, ``epanet/calibrados`` y ``epanet/modelos``) a la clave con su
-   misma ruta relativa (``documentos.clave_de``), así las filas que guardan la
-   ruta vieja (entre ellas las de documentos firmados, que la base no deja
-   reescribir) se siguen leyendo y verificando con su SHA-256. Los PDF
-   **firmados** (y los anulados, que fueron firmados) se suben con bloqueo de
-   objeto: su inmutabilidad se mantiene también en el almacenamiento.
+1. Prepares the storage (creates the bucket or container with object lock).
+2. Each network without a version adopts its ``red_activa.inp`` as the first version, **with
+   the same content and the same SHA-256** (`ModelStore.adopt`). The file is not touched.
+3. Uploads each file of the old volumes (``epanet/auditoria``, ``reportes``,
+   ``epanet/calibrados`` and ``epanet/modelos``) to the key with its same relative path
+   (``documents.key_for``), so the rows that store the old path (among them those of signed
+   documents, which the database does not allow rewriting) can still be read and verified with
+   their SHA-256. The **signed** PDFs (and the voided ones, which were signed) are uploaded with
+   an object lock: their immutability also holds in the storage.
 
-F27b: el paso 3 lee todos los archivos y los compara con el almacén, lo que en
-una instalación con años de reportes alarga cada arranque. Al terminar se deja
-en el almacén una marca (``CLAVE_MARCA``) con la huella del listado de los
-volúmenes (ruta, tamaño y fecha de cada archivo, sin leerlos) y de las claves
-firmadas. Si en el arranque siguiente la huella es la misma, no hay nada nuevo
-que subir y el paso se omite. Un respaldo restaurado, un archivo nuevo o un
-almacén vacío cambian la huella (o borran la marca) y el paso vuelve a correr.
-``INIT_FORZAR_MIGRACION=1`` lo fuerza.
+F27b: step 3 reads every file and compares it with the storage, which makes each start longer
+in an installation with years of reports. When it ends, a mark (``MARKER_KEY``) is left in the
+storage with the fingerprint of the volumes' listing (path, size and date of each file, without
+reading them) and of the signed keys. If the fingerprint is the same on the next start, there
+is nothing new to upload and the step is skipped. A restored backup, a new file or an empty
+storage change the fingerprint (or delete the mark) and the step runs again.
+``INIT_FORZAR_MIGRACION=1`` forces it.
 """
 
 from __future__ import annotations
@@ -38,129 +34,131 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
-from api.services import documentos
-from api.services.almacen import ObjetoInmutable, almacen
+from api.services import documents
+from api.services.storage import ImmutableObject, storage
 
 logger = logging.getLogger(__name__)
 
 
-def claves_firmadas(conn: Any) -> set[str]:
-    """Claves de los PDF firmados o anulados (documentos que fueron firmados)."""
-    filas = conn.execute(
+def signed_keys(conn: Any) -> set[str]:
+    """Keys of the signed or voided PDFs (documents that were signed)."""
+    rows = conn.execute(
         text("""
         SELECT signed_pdf_path AS pdf_firmado_ruta FROM signed_documents
          WHERE status IN ('firmado', 'anulado') AND signed_pdf_path IS NOT NULL
     """)
     ).scalars()
-    return {c for c in (documentos.clave_de(r) for r in filas) if c}
+    return {c for c in (documents.key_for(r) for r in rows) if c}
 
 
-def adoptar_modelos(engine: Engine) -> list[str]:
-    """Cada red sin versión adopta su ``red_activa.inp`` (una transacción por red)."""
-    from api.services.modelos import ModelStore
+def adopt_models(engine: Engine) -> list[str]:
+    """Each network without a version adopts its ``red_activa.inp`` (one transaction per network)."""
+    from api.services.model_versions import ModelStore
 
     with engine.connect() as conn:
-        redes = [r[0] for r in conn.execute(text("SELECT code AS codigo FROM networks WHERE model_version_id IS NULL"))]
-    adoptadas = []
-    for codigo in redes:
+        networks = [
+            r[0] for r in conn.execute(text("SELECT code AS codigo FROM networks WHERE model_version_id IS NULL"))
+        ]
+    adopted = []
+    for code in networks:
         with engine.begin() as conn:
-            version = ModelStore(conn).adoptar(codigo)
+            version = ModelStore(conn).adopt(code)
         if version is not None:
-            adoptadas.append(codigo)
-            logger.info("Red %s: modelo adoptado como versión %s (%s…)", codigo, version.numero, version.sha256[:12])
-    return adoptadas
+            adopted.append(code)
+            logger.info("Red %s: modelo adoptado como versión %s (%s…)", code, version.number, version.sha256[:12])
+    return adopted
 
 
-CLAVE_MARCA = "sistema/migracion-volumenes.json"
+MARKER_KEY = "sistema/migracion-volumenes.json"
 
 
-def huella_volumenes(engine: Engine) -> str:
-    """Huella del listado de los volúmenes y de las claves firmadas (sin leer los archivos)."""
+def volumes_fingerprint(engine: Engine) -> str:
+    """Fingerprint of the volumes' listing and of the signed keys (without reading the files)."""
     with engine.connect() as conn:
-        firmadas = sorted(claves_firmadas(conn))
+        signed_items = sorted(signed_keys(conn))
     h = hashlib.sha256()
-    for prefijo in documentos.prefijos_volumen():
-        raiz = next((r for r in documentos.raices_volumen(prefijo) if r.is_dir()), None)
-        if raiz is None:
+    for prefix in documents.volume_prefixes():
+        root = next((r for r in documents.volume_roots(prefix) if r.is_dir()), None)
+        if root is None:
             continue
-        for ruta in sorted(p for p in raiz.rglob("*") if p.is_file()):
-            relativa = ruta.relative_to(raiz)
-            if any(parte.startswith(".") for parte in relativa.parts):
+        for path in sorted(p for p in root.rglob("*") if p.is_file()):
+            relative = path.relative_to(root)
+            if any(part.startswith(".") for part in relative.parts):
                 continue
-            st = ruta.stat()
-            h.update(f"{prefijo}/{relativa.as_posix()}\0{st.st_size}\0{st.st_mtime_ns}\n".encode())
+            st = path.stat()
+            h.update(f"{prefix}/{relative.as_posix()}\0{st.st_size}\0{st.st_mtime_ns}\n".encode())
     h.update(b"firmadas\n")
-    for clave in firmadas:
-        h.update(f"{clave}\n".encode())
+    for key in signed_items:
+        h.update(f"{key}\n".encode())
     return h.hexdigest()
 
 
-def _marca_vigente(a: Any, huella: str) -> bool:
-    if os.getenv("INIT_FORZAR_MIGRACION") == "1" or not a.existe(CLAVE_MARCA):
+def _current_marker(a: Any, fingerprint: str) -> bool:
+    if os.getenv("INIT_FORZAR_MIGRACION") == "1" or not a.exists(MARKER_KEY):
         return False
     try:
-        return bool(json.loads(a.leer(CLAVE_MARCA)).get("huella") == huella)
+        return bool(json.loads(a.read(MARKER_KEY)).get("huella") == fingerprint)
     except ValueError, AttributeError:
         return False
 
 
-def subir_volumenes(engine: Engine) -> dict[str, int]:
-    """Sube los archivos de los volúmenes anteriores a F11 (los firmados, inmutables)."""
-    a = almacen()
+def upload_volumes(engine: Engine) -> dict[str, int]:
+    """Uploads the files of the volumes from before F11 (the signed ones, immutable)."""
+    a = storage()
     with engine.connect() as conn:
-        firmadas = claves_firmadas(conn)
-    conteo = {"subidos": 0, "ya_estaban": 0, "bloqueados": 0, "conflictos": 0}
-    for prefijo in documentos.prefijos_volumen():
-        raiz = next((r for r in documentos.raices_volumen(prefijo) if r.is_dir()), None)
-        if raiz is None:
+        signed_items = signed_keys(conn)
+    count_value = {"subidos": 0, "ya_estaban": 0, "bloqueados": 0, "conflictos": 0}
+    for prefix in documents.volume_prefixes():
+        root = next((r for r in documents.volume_roots(prefix) if r.is_dir()), None)
+        if root is None:
             continue
-        for ruta in sorted(p for p in raiz.rglob("*") if p.is_file()):
-            if any(parte.startswith(".") for parte in ruta.relative_to(raiz).parts):
+        for path in sorted(p for p in root.rglob("*") if p.is_file()):
+            if any(part.startswith(".") for part in path.relative_to(root).parts):
                 continue
-            clave = f"{prefijo}/{ruta.relative_to(raiz).as_posix()}"
-            inmutable = clave in firmadas
-            datos = ruta.read_bytes()
-            existia = a.existe(clave)
+            key = f"{prefix}/{path.relative_to(root).as_posix()}"
+            immutable = key in signed_items
+            data = path.read_bytes()
+            existed = a.exists(key)
             try:
-                if existia and a.leer(clave) == datos and (not inmutable or a.es_inmutable(clave)):
-                    conteo["ya_estaban"] += 1
+                if existed and a.read(key) == data and (not immutable or a.is_immutable(key)):
+                    count_value["ya_estaban"] += 1
                     continue
-                a.guardar(clave, datos, inmutable=inmutable)
-            except ObjetoInmutable:
-                # Ya hay un objeto bloqueado distinto con esa clave: no se toca y se avisa
-                logger.error("Migración: %s ya existe bloqueado con otro contenido; se conserva", clave)
-                conteo["conflictos"] += 1
+                a.save(key, data, immutable=immutable)
+            except ImmutableObject:
+                # There is already a different locked object with that key: it is not touched and a warning is given
+                logger.error("Migración: %s ya existe bloqueado con otro contenido; se conserva", key)
+                count_value["conflictos"] += 1
                 continue
-            conteo["subidos" if not existia else "ya_estaban"] += 1
-            conteo["bloqueados"] += int(inmutable)
-    # Firmados que ya estaban en el almacén sin bloqueo (p. ej. subidos con el bloqueo desactivado)
-    for clave in sorted(firmadas):
-        if a.existe(clave) and not a.es_inmutable(clave):
-            a.guardar(clave, a.leer(clave), inmutable=True)
-            conteo["bloqueados"] += 1
-    return conteo
+            count_value["subidos" if not existed else "ya_estaban"] += 1
+            count_value["bloqueados"] += int(immutable)
+    # Signed files already in the storage without a lock (e.g. uploaded with the lock disabled)
+    for key in sorted(signed_items):
+        if a.exists(key) and not a.is_immutable(key):
+            a.save(key, a.read(key), immutable=True)
+            count_value["bloqueados"] += 1
+    return count_value
 
 
-def migrar(engine: Engine) -> dict[str, Any]:
-    """Prepara el almacén, adopta los modelos y sube los volúmenes. Idempotente."""
-    a = almacen()
-    a.preparar()
-    adoptadas = adoptar_modelos(engine)
-    huella = huella_volumenes(engine)
-    if _marca_vigente(a, huella):
-        archivos: dict[str, Any] = {"omitido": "sin cambios en los volúmenes desde el arranque anterior"}
+def migrate(engine: Engine) -> dict[str, Any]:
+    """Prepares the storage, adopts the models and uploads the volumes. Idempotent."""
+    a = storage()
+    a.prepare()
+    adopted = adopt_models(engine)
+    fingerprint = volumes_fingerprint(engine)
+    if _current_marker(a, fingerprint):
+        files: dict[str, Any] = {"omitido": "sin cambios en los volúmenes desde el arranque anterior"}
     else:
-        archivos = subir_volumenes(engine)
-        a.guardar(
-            CLAVE_MARCA,
-            json.dumps({"huella": huella, "archivos": archivos}).encode(),
-            tipo_contenido="application/json",
+        files = upload_volumes(engine)
+        a.save(
+            MARKER_KEY,
+            json.dumps({"huella": fingerprint, "archivos": files}).encode(),
+            content_type="application/json",
         )
-    resultado = {"almacen": a.descripcion(), "modelos_adoptados": adoptadas, "archivos": archivos}
+    result = {"almacen": a.description(), "modelos_adoptados": adopted, "archivos": files}
     logger.info(
         "Almacén %s: %d modelos adoptados; archivos %s",
-        a.descripcion(),
-        len(adoptadas),
-        archivos,
+        a.description(),
+        len(adopted),
+        files,
     )
-    return resultado
+    return result

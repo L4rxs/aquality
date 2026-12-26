@@ -9,9 +9,9 @@ que ya estén en Redis siguen usando esos nombres.
 import logging
 
 from api.core.database import task_session
-from api.services import redes
+from api.services import networks
 from core.celery_app import celery_app
-from epanet.simulator import SimulationError, simulate_red  # noqa: F401 (reexportado)
+from epanet.simulator import SimulationError, simulate_network  # noqa: F401 (reexportado)
 
 logger = logging.getLogger(__name__)
 
@@ -28,10 +28,10 @@ def _simular(tarea, red_id: int):
 
     try:
         with task_session() as db:
-            muni = redes.obtener_por_id(db, red_id)
+            muni = networks.get_by_id(db, red_id)
             if not muni:
                 raise ValueError(f"Red con id {red_id} no encontrado")
-            result = simulate_red(red_codigo=muni["codigo"], duration_hours=24, test_mode=False, db=db)
+            result = simulate_network(network_code=muni["codigo"], duration_hours=24, test_mode=False, db=db)
 
         logger.info(f"[Celery] Simulation completed: {result}")
 
@@ -90,7 +90,7 @@ def simulate_all_redes_task(self):
     logger.info("[Celery] Starting scheduled simulation for all municipalities")
 
     with task_session() as db:
-        redes_list = redes.listar_activos(db)
+        redes_list = networks.list_active(db)
 
     results = []
     for red in redes_list:

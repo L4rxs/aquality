@@ -71,7 +71,7 @@ def limpiar(db: Session, red_id: int) -> int:
 
 def sembrar(db: Session, red_id: int, ahora: datetime | None = None) -> dict[str, Any]:
     """Reemplaza la telemetría de prueba de la red. Devuelve los sensores sembrados."""
-    from api.services.normativo import ServicioNormativo
+    from api.services.regulatory import RegulatoryService
 
     ahora = (ahora or datetime.now(UTC)).replace(second=0, microsecond=0)
     ahora = ahora - timedelta(minutes=ahora.minute % 5)
@@ -93,7 +93,7 @@ def sembrar(db: Session, red_id: int, ahora: datetime | None = None) -> dict[str
     if len(nodos) < len(CASOS):
         raise RuntimeError(f"La red {red_id} no tiene {len(CASOS)} nudos con coordenadas para la telemetría de prueba")
 
-    minimo = float(ServicioNormativo(db).umbrales_presion_red(red_id)["minima"]["valor"])
+    minimo = float(RegulatoryService(db).network_pressure_thresholds(red_id)["minima"]["valor"])
     filas = []
     for (tipo, caso), nodo in zip(CASOS, nodos, strict=True):
         t = inicio

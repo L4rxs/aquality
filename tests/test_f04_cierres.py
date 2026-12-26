@@ -69,10 +69,10 @@ class TestValvulasDeAislamiento:
     def test_encuentra_las_valvulas_reales_y_aisla_el_segmento(self, tmp_path):
         import wntr
 
-        from api.services.cierre import buscar_aislamiento
+        from api.services.shutdown import find_isolation
 
         wn = wntr.network.WaterNetworkModel(_red_con_valvulas(tmp_path))
-        a = buscar_aislamiento(wn, "P1")
+        a = find_isolation(wn, "P1")
         assert a["modo"] == "valvulas_del_modelo"
         assert [e["id"] for e in a["elementos_cerrados"]] == ["V1", "V2"]
         assert all(e["tipo"] == "valvula" for e in a["elementos_cerrados"])
@@ -82,10 +82,10 @@ class TestValvulasDeAislamiento:
     def test_si_el_segmento_tiene_una_fuente_lo_dice_y_no_inventa(self, tmp_path):
         import wntr
 
-        from api.services.cierre import buscar_aislamiento
+        from api.services.shutdown import find_isolation
 
         wn = wntr.network.WaterNetworkModel(_red_con_valvulas(tmp_path, fuente_en_segmento=True))
-        a = buscar_aislamiento(wn, "P1")
+        a = find_isolation(wn, "P1")
         assert a["modo"] == "solo_tuberia"
         # T se alcanza sin pasar por una válvula, pero no es extremo del tramo
         # cerrado (paso 0 de F6: antes se nombraba como "fuente del tramo")
@@ -97,11 +97,11 @@ class TestValvulasDeAislamiento:
     def test_v9_no_tiene_valvulas_y_se_cierra_solo_la_tuberia(self, tmp_path):
         import wntr
 
-        from api.services.cierre import buscar_aislamiento
+        from api.services.shutdown import find_isolation
 
         wn = wntr.network.WaterNetworkModel(_modelo(tmp_path))
         assert wn.num_valves == 0
-        a = buscar_aislamiento(wn, TUBO_PUENTE_V9)
+        a = find_isolation(wn, TUBO_PUENTE_V9)
         assert a["modo"] == "solo_tuberia"
         # Su frontera son bombas (no hay válvulas) y desde la tubería se llega a
         # las fuentes sin válvula; ninguna es extremo del tramo cerrado
@@ -122,20 +122,20 @@ class TestValvulasDeAislamiento:
     def test_rechaza_lo_que_no_es_una_tuberia(self, tmp_path):
         import wntr
 
-        from api.services.cierre import buscar_aislamiento
+        from api.services.shutdown import find_isolation
 
         wn = wntr.network.WaterNetworkModel(_red_con_valvulas(tmp_path))
         with pytest.raises(ValueError, match="no existe"):
-            buscar_aislamiento(wn, "NO-EXISTE")
+            find_isolation(wn, "NO-EXISTE")
         with pytest.raises(ValueError, match="no una tubería"):
-            buscar_aislamiento(wn, "V1")
+            find_isolation(wn, "V1")
 
 
 class TestAnalisis:
     def test_valvulas_reales_dejan_sin_servicio_solo_el_segmento(self, tmp_path):
-        from api.services.cierre import analizar_cierre
+        from api.services.shutdown import analyze_shutdown
 
-        r = analizar_cierre(_red_con_valvulas(tmp_path), "P1", 10.0, str(tmp_path))
+        r = analyze_shutdown(_red_con_valvulas(tmp_path), "P1", 10.0, str(tmp_path))
         estados = {n["id"]: n["estado"] for n in r["nodos"]}
         assert {k for k, v in estados.items() if v == "sin_servicio"} == {"B", "C", "E"}
         assert estados["R"] == "fuente"
@@ -150,12 +150,12 @@ class TestAnalisis:
         """El "Hecho cuando" de F4: más de 1000 nodos, todos en el resultado."""
         import wntr
 
-        from api.services.cierre import analizar_cierre
+        from api.services.shutdown import analyze_shutdown
 
         modelo = _modelo(tmp_path)
         wn = wntr.network.WaterNetworkModel(modelo)
         assert wn.num_nodes > 1000
-        r = analizar_cierre(modelo, TUBO_PUENTE_V9, 15.0, str(tmp_path))
+        r = analyze_shutdown(modelo, TUBO_PUENTE_V9, 15.0, str(tmp_path))
         ids = [n["id"] for n in r["nodos"]]
         assert len(ids) == len(set(ids)) == wn.num_nodes == r["resumen"]["total_nodos"]
         assert set(ids) == set(wn.node_name_list)
@@ -171,9 +171,9 @@ class TestAnalisis:
         assert r["resumen"]["nodos_con_caida"] == len(caidas)
 
     def test_sin_presion_minima_no_clasifica_contra_un_valor_supuesto(self, tmp_path):
-        from api.services.cierre import analizar_cierre
+        from api.services.shutdown import analyze_shutdown
 
-        r = analizar_cierre(_red_con_valvulas(tmp_path), "P1", None, str(tmp_path))
+        r = analyze_shutdown(_red_con_valvulas(tmp_path), "P1", None, str(tmp_path))
         assert r["presion_minima_mca"] is None
         assert r["resumen"]["por_estado"]["bajo_minimo"] == 0
         assert r["resumen"]["por_estado"]["ya_bajo_minimo"] == 0
@@ -190,9 +190,9 @@ class TestColaYLimites:
         assert nombre in LIMITS
 
     def test_presion_minima_sale_de_auditoria_reglas(self, db):
-        from api.services.normativo import ServicioNormativo
+        from api.services.regulatory import RegulatoryService
 
-        presion_minima_red = lambda db, pob: ServicioNormativo(db).presion_minima(pob)  # noqa: E731
+        presion_minima_red = lambda db, pob: RegulatoryService(db).min_pressure(pob)  # noqa: E731
 
         reglas = {
             r.codigo: float(r.valor_min)
@@ -212,7 +212,7 @@ class TestColaYLimites:
 @pytest.fixture(scope="module")
 def red_v9():
     """Registra v9 en la base de pruebas si no está (sin tocar su red_activa.inp)."""
-    from epanet.importer import importar
+    from epanet.importer import import_network
 
     creada = False
     with SessionLocal() as s:
@@ -230,7 +230,7 @@ def red_v9():
         red_id = s.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": V9}).scalar()
         nodos = s.execute(text("SELECT count(*) FROM nodes WHERE network_id = :m"), {"m": red_id}).scalar()
     if not nodos:
-        importar(str(INP_V9), V9)
+        import_network(str(INP_V9), V9)
     yield red_id
     if creada:
         with SessionLocal() as s:

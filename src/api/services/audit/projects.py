@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Proyectos de auditoría: consultas, empalmes, ejecución, reglas y verificación pública (F10a).
+"""Audit projects: queries, connections, execution, rules and public verification (F10a).
 
-Antes vivía en ``api/routers/auditoria.py``. La ingesta del ``.inp`` sigue en
-``ingesta.py``, la persistencia y el motor en ``servicio.py``; aquí quedan las
-reglas de los endpoints: qué empalmes se pueden confirmar, cuándo se puede
-ejecutar una auditoría, los límites al editar una regla normativa y qué datos
-muestra la verificación pública del dictamen (solo autenticidad, nada de la red).
+It used to live in the audit router. The ingestion of the ``.inp`` stays in
+``ingestion.py``, the persistence and the engine in ``service.py``; here are the rules of
+the endpoints: which connections can be confirmed, when an audit can run, the limits when
+editing a regulatory rule and what the public verification of an opinion shows (only its
+authenticity, nothing about the network).
 """
 
 from __future__ import annotations
@@ -18,11 +18,11 @@ from sqlalchemy.orm import Session
 
 from api.core.column_lists import columns
 from api.core.errors import DomainError
-from api.schemas.auditoria import ReglaIn
-from api.services import firma
-from api.services.normativo import ServicioNormativo
+from api.schemas.audit import RuleIn
+from api.services import signature
+from api.services.regulatory import RegulatoryService
 
-CAMPOS_RUN_PUBLICO = (
+PUBLIC_RUN_FIELDS = (
     "id",
     "estado",
     "veredicto",
@@ -32,7 +32,7 @@ CAMPOS_RUN_PUBLICO = (
     "escenarios",
     "resumen",
     "error",
-    # F24c: excepción justificada del ingeniero firmante y el veredicto automático que conserva
+    # F24c: justified exception of the signing engineer and the automatic verdict it keeps
     "veredicto_automatico",
     "excepcion",
 )
@@ -42,8 +42,8 @@ def _f(v: Any) -> float | None:
     return float(v) if v is not None else None
 
 
-def proyecto(db: Session, pid: int) -> dict[str, Any]:
-    """Fila del proyecto; 404 si no existe."""
+def project(db: Session, pid: int) -> dict[str, Any]:
+    """Project row; 404 if it does not exist."""
     row = (
         db.execute(text(f"SELECT {columns('audit_projects')} FROM audit_projects WHERE id = :i"), {"i": pid})
         .mappings()
@@ -54,16 +54,16 @@ def proyecto(db: Session, pid: int) -> dict[str, Any]:
     return dict(row)
 
 
-def run_publico(run: dict[str, Any]) -> dict[str, Any]:
-    """Campos de una auditoría que se muestran al cliente, con fechas ISO."""
-    out = {k: run.get(k) for k in CAMPOS_RUN_PUBLICO}
+def public_run(run: dict[str, Any]) -> dict[str, Any]:
+    """Audit fields shown to the client, with ISO dates."""
+    out = {k: run.get(k) for k in PUBLIC_RUN_FIELDS}
     out["iniciado_en"] = run["iniciado_en"].isoformat() if run.get("iniciado_en") else None
     out["completado_en"] = run["completado_en"].isoformat() if run.get("completado_en") else None
     return out
 
 
-def listar(db: Session) -> dict[str, Any]:
-    """Proyectos, el más reciente primero, con el estado de su última auditoría."""
+def list_items(db: Session) -> dict[str, Any]:
+    """Projects, most recent first, with the status of their latest audit."""
     rows = (
         db.execute(
             text("""
@@ -85,9 +85,9 @@ def listar(db: Session) -> dict[str, Any]:
     return {"proyectos": [{**dict(r), "creado_en": r["creado_en"].isoformat()} for r in rows]}
 
 
-def detalle(db: Session, pid: int) -> dict[str, Any]:
-    """Proyecto (sin la ruta del archivo) con su red existente y su última auditoría."""
-    p = proyecto(db, pid)
+def detail(db: Session, pid: int) -> dict[str, Any]:
+    """Project (without the file path) with its existing network and its latest audit."""
+    p = project(db, pid)
     run = (
         db.execute(
             text(
@@ -98,71 +98,71 @@ def detalle(db: Session, pid: int) -> dict[str, Any]:
         .mappings()
         .first()
     )
-    red = None
+    network = None
     if p["red_objetivo_id"]:
-        red = db.execute(
+        network = db.execute(
             text("SELECT name AS nombre FROM networks WHERE id = :m"), {"m": p["red_objetivo_id"]}
         ).scalar()
     p.pop("archivo_ruta", None)
     p["creado_en"] = p["creado_en"].isoformat()
-    p["red_existente"] = red
-    p["ultima_auditoria"] = run_publico(dict(run)) if run else None
+    p["red_existente"] = network
+    p["ultima_auditoria"] = public_run(dict(run)) if run else None
     return p
 
 
-def confirmar_empalmes(
-    db: Session, pid: int, confirmados: list[str], demanda_reemplazada: list[str] | None = None
+def confirm_connections(
+    db: Session, pid: int, confirmed: list[str], replaced_demand: list[str] | None = None
 ) -> dict[str, Any]:
-    """Marca como confirmados los empalmes indicados y, si viene, la demanda existente que reemplaza el proyecto.
+    """Marks the given connections as confirmed and, if present, the existing demand the project replaces.
 
-    422 si algún empalme o nudo no fue detectado en el informe previo (F27b, D-F11-8).
+    422 if any connection or node was not detected in the preliminary report (F27b, D-F11-8).
     """
-    p = proyecto(db, pid)
-    disponibles = {e["nodo_proyecto"] for e in p["empalmes"]}
-    desconocidos = set(confirmados) - disponibles
-    if desconocidos:
-        raise DomainError(422, f"No son empalmes detectados: {sorted(desconocidos)}")
-    empalmes = [{**e, "confirmado": e["nodo_proyecto"] in set(confirmados)} for e in p["empalmes"]]
-    demanda = list(p.get("demanda_existente") or [])
-    if demanda_reemplazada is not None:
-        candidatos = {d["nodo"] for d in demanda}
-        ajenos = set(demanda_reemplazada) - candidatos
-        if ajenos:
-            raise DomainError(422, f"No son nudos con demanda dentro del área del proyecto: {sorted(ajenos)[:20]}")
-        demanda = [{**d, "confirmado": d["nodo"] in set(demanda_reemplazada)} for d in demanda]
+    p = project(db, pid)
+    available = {e["nodo_proyecto"] for e in p["empalmes"]}
+    unknown_items = set(confirmed) - available
+    if unknown_items:
+        raise DomainError(422, f"No son empalmes detectados: {sorted(unknown_items)}")
+    connections = [{**e, "confirmado": e["nodo_proyecto"] in set(confirmed)} for e in p["empalmes"]]
+    demand = list(p.get("demanda_existente") or [])
+    if replaced_demand is not None:
+        candidates = {d["nodo"] for d in demand}
+        foreign = set(replaced_demand) - candidates
+        if foreign:
+            raise DomainError(422, f"No son nudos con demanda dentro del área del proyecto: {sorted(foreign)[:20]}")
+        demand = [{**d, "confirmado": d["nodo"] in set(replaced_demand)} for d in demand]
     db.execute(
         text(
             "UPDATE audit_projects SET connections = CAST(:e AS jsonb), existing_demand = CAST(:d AS jsonb) WHERE id = :i"
         ),
-        {"e": json.dumps(empalmes), "d": json.dumps(demanda), "i": pid},
+        {"e": json.dumps(connections), "d": json.dumps(demand), "i": pid},
     )
     db.commit()
-    return {"id": pid, "empalmes": empalmes, "demanda_existente": demanda}
+    return {"id": pid, "empalmes": connections, "demanda_existente": demand}
 
 
-def encolar_ejecucion(db: Session, pid: int, usuario_id: int) -> dict[str, Any]:
-    """Crea la auditoría y la encola en la cola ``auditoria``.
+def enqueue_execution(db: Session, pid: int, user_id: int) -> dict[str, Any]:
+    """Creates the audit and enqueues it in the audit queue.
 
-    409 si ya hay una en curso; 422 si es una ampliación sin empalmes
-    confirmados; 503 si el broker no responde.
+    409 if one is already running; 422 for an extension without confirmed connections; 503 if
+    the broker does not answer.
     """
     from core.tracked_task import enqueue
 
-    p = proyecto(db, pid)
+    p = project(db, pid)
     if p["estado"] == "auditando":
         raise DomainError(409, "Ya hay una auditoría en curso para este proyecto")
     if p["tipo"] == "ampliacion" and not any(e.get("confirmado") for e in p["empalmes"]):
         raise DomainError(422, "Confirme al menos un empalme con la red existente")
     run_id = db.execute(
         text("INSERT INTO audit_runs (project_id, status, started_by) VALUES (:p, 'pendiente', :u) RETURNING id"),
-        {"p": pid, "u": usuario_id},
+        {"p": pid, "u": user_id},
     ).scalar_one()
 
-    def _vincular(task_id: str) -> None:
+    def _bind(task_id: str) -> None:
         db.execute(text("UPDATE audit_runs SET task_id = :t WHERE id = :i"), {"t": task_id, "i": run_id})
 
-    # F3: el run, su task_id y el registro en async_tasks se confirman juntos
-    # antes de enviar la tarea (la limpieza los encuentra si el worker muere).
+    # F3: the run, its task_id and the record in async_tasks are committed together before the task is sent (the
+    # cleanup finds them if the worker dies).
     try:
         task_id = enqueue(
             db,
@@ -171,15 +171,15 @@ def encolar_ejecucion(db: Session, pid: int, usuario_id: int) -> dict[str, Any]:
             reference_id=run_id,
             network_id=p.get("red_objetivo_id"),
             args=[run_id],
-            before_send=_vincular,
+            before_send=_bind,
         )
     except Exception as exc:
         raise DomainError(503, "No se pudo encolar la auditoría; intente de nuevo") from exc
     return {"project_id": pid, "run_id": run_id, "task_id": task_id}
 
 
-def resultado(db: Session, pid: int, run_id: int, severidad: str | None, escenario: str | None) -> dict[str, Any]:
-    """Auditoría con sus hallazgos (los que incumplen primero), con filtros opcionales."""
+def result(db: Session, pid: int, run_id: int, severity: str | None, scenario: str | None) -> dict[str, Any]:
+    """Audit with its findings (breaches first), with optional filters."""
     run = (
         db.execute(
             text(f"SELECT {columns('audit_runs')} FROM audit_runs WHERE id = :r AND project_id = :p"),
@@ -190,20 +190,20 @@ def resultado(db: Session, pid: int, run_id: int, severidad: str | None, escenar
     )
     if not run:
         raise DomainError(404, "Auditoría no encontrada")
-    filtro = ""
+    filter_sql = ""
     params: dict[str, Any] = {"r": run_id}
-    if severidad:
-        filtro += " AND severity = :s"
-        params["s"] = severidad
-    if escenario:
-        filtro += " AND scenario = :e"
-        params["e"] = escenario
-    hallazgos = (
+    if severity:
+        filter_sql += " AND severity = :s"
+        params["s"] = severity
+    if scenario:
+        filter_sql += " AND scenario = :e"
+        params["e"] = scenario
+    findings = (
         db.execute(
             text(f"""
         SELECT scenario AS escenario, rule_code AS regla_codigo, article AS articulo, source_type AS tipo_fuente, severity AS severidad, element_type AS elemento_tipo, element_id AS elemento_id,
                value AS valor, limit_value AS limite, unit AS unidad, hour AS hora, message AS mensaje, lon, lat
-        FROM audit_findings WHERE run_id = :r {filtro}
+        FROM audit_findings WHERE run_id = :r {filter_sql}
         ORDER BY CASE severity WHEN 'incumple' THEN 0 WHEN 'advertencia' THEN 1 ELSE 2 END, scenario, element_id
     """),
             params,
@@ -211,43 +211,43 @@ def resultado(db: Session, pid: int, run_id: int, severidad: str | None, escenar
         .mappings()
         .all()
     )
-    doc = firma.de_referencia(db, "dictamen_auditoria", run_id)
+    doc = signature.reference_items(db, "dictamen_auditoria", run_id)
     return {
-        **run_publico(dict(run)),
-        # F27: estado de la firma del dictamen de este run
+        **public_run(dict(run)),
+        # F27: signature status of this run's opinion
         "firma": (
             {
                 "documento_id": doc["id"],
                 "estado": doc["estado"],
                 "huella_firma": doc["huella_firma"],
                 "reglas_version": doc["reglas_version"],
-                "firmante": firma.detalle(db, doc["id"])["firmante"],
+                "firmante": signature.detail(db, doc["id"])["firmante"],
             }
             if doc
             else None
         ),
         "hallazgos": [
-            {**dict(h), "valor": _f(h["valor"]), "limite": _f(h["limite"]), "hora": _f(h["hora"])} for h in hallazgos
+            {**dict(h), "valor": _f(h["valor"]), "limite": _f(h["limite"]), "hora": _f(h["hora"])} for h in findings
         ],
     }
 
 
-def _contenido_verificado(ref: str, sha: str | None) -> bytes:
-    """PDF del almacén (o de una ruta anterior a F11) comprobado contra su SHA-256; 404 o 409 si no."""
-    from api.services import documentos
+def _verified_content(ref: str, sha: str | None) -> bytes:
+    """PDF from the storage (or from a path earlier than F11) checked against its SHA-256; 404 or 409 otherwise."""
+    from api.services import documents
 
     try:
-        contenido = documentos.leer(ref)
-    except documentos.DocumentoNoEncontrado as exc:
+        content = documents.read(ref)
+    except documents.DocumentNotFound as exc:
         raise DomainError(404, "El PDF del dictamen no está disponible") from exc
-    if sha and documentos.sha256_bytes(contenido) != sha:
+    if sha and documents.sha256_bytes(content) != sha:
         raise DomainError(409, "El PDF no coincide con su SHA-256 registrado: el archivo fue alterado")
-    return contenido
+    return content
 
 
-def dictamen(db: Session, pid: int) -> dict[str, Any]:
-    """Contenido verificado, huellas y nombre de descarga (``dictamen_AUD-….pdf``) del último dictamen."""
-    proyecto(db, pid)  # 404 si el proyecto no existe
+def opinion(db: Session, pid: int) -> dict[str, Any]:
+    """Verified content, fingerprints and download name (``dictamen_AUD-….pdf``) of the latest opinion."""
+    project(db, pid)  # 404 if the project does not exist
     run = db.execute(
         text("""
         SELECT id, pdf_path AS pdf_ruta, pdf_sha256, fingerprint_sha256 AS huella_sha256,
@@ -258,12 +258,12 @@ def dictamen(db: Session, pid: int) -> dict[str, Any]:
     ).fetchone()
     if not run or not run[1]:
         raise DomainError(404, "El proyecto aún no tiene un dictamen generado")
-    # F27: si el dictamen ya está firmado, se descarga el PDF firmado (verificado contra su SHA-256)
-    doc = firma.de_referencia(db, "dictamen_auditoria", run[0])
+    # F27: if the opinion is already signed, the signed PDF is downloaded (checked against its SHA-256)
+    doc = signature.reference_items(db, "dictamen_auditoria", run[0])
     if doc and doc["estado"] == "firmado":
-        contenido, sha, _ = firma.pdf(db, doc["id"])
+        content, sha, _ = signature.pdf(db, doc["id"])
         return {
-            "contenido": contenido,
+            "contenido": content,
             "nombre": f"dictamen_{run[4]}_firmado.pdf",
             "pdf_sha256": sha,
             "huella_sha256": doc["huella_firma"],
@@ -273,35 +273,37 @@ def dictamen(db: Session, pid: int) -> dict[str, Any]:
     return {
         "documento_id": doc["id"] if doc else None,
         "estado_firma": doc["estado"] if doc else None,
-        "contenido": _contenido_verificado(run[1], run[2]),
+        "contenido": _verified_content(run[1], run[2]),
         "nombre": f"dictamen_{run[4]}.pdf",
         "pdf_sha256": run[2],
         "huella_sha256": run[3],
     }
 
 
-def _cambia_requisito_normativo(actual: dict[str, Any], body: ReglaIn) -> bool:
-    """¿El cambio toca un requisito normativo (valores, estado o activación)? El artículo y la nota no."""
+def _changes_regulatory_requirement(current: dict[str, Any], body: RuleIn) -> bool:
+    """Does the change touch a regulatory requirement (values, status or activation)? The article and the note do not
+    count.
+    """
 
     def _num(v: Any) -> float | None:
         return None if v is None else round(float(v), 4)
 
     return (
-        _num(actual["valor_min"]) != _num(body.valor_min)
-        or _num(actual["valor_max"]) != _num(body.valor_max)
-        or actual["estado_confirmacion"] != body.estado_confirmacion
-        or bool(actual["activo"]) != bool(body.activo)
+        _num(current["valor_min"]) != _num(body.valor_min)
+        or _num(current["valor_max"]) != _num(body.valor_max)
+        or current["estado_confirmacion"] != body.estado_confirmacion
+        or bool(current["activo"]) != bool(body.activo)
     )
 
 
-def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int, rol: str | None = "admin") -> int:
-    """Ajusta los umbrales de una regla y sube su versión; devuelve la versión nueva.
+def update_rule(db: Session, code: str, body: RuleIn, user_id: int, role: str | None = "admin") -> int:
+    """Adjusts a rule's thresholds and raises its version; returns the new version.
 
-    Guardar la regla es la decisión del ingeniero: borra su ``aviso_revision``
-    (paso 0 de F26, p. ej. la discrepancia del caudal de incendio).
+    Saving the rule is the engineer's decision: it clears its ``review_warning`` (F26 step 0,
+    e.g. the discrepancy in the fire flow).
 
-    422 si el rango no es válido, si se confirma sin valor (salvo
-    ``CONTINUIDAD_TANQUES``) o hay umbrales negativos; 404 si la regla no existe.
+    422 if the range is invalid, if it is confirmed without a value (except
+    ``CONTINUIDAD_TANQUES``) or a threshold is negative; 404 if the rule does not exist.
     """
     if body.valor_min is not None and body.valor_max is not None and body.valor_min > body.valor_max:
         raise DomainError(422, "valor_min no puede ser mayor que valor_max")
@@ -309,27 +311,27 @@ def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int, r
         body.estado_confirmacion == "confirmado"
         and body.valor_min is None
         and body.valor_max is None
-        and codigo != "CONTINUIDAD_TANQUES"
+        and code != "CONTINUIDAD_TANQUES"
     ):
         raise DomainError(422, "No se puede confirmar una regla sin valor")
     for v in (body.valor_min, body.valor_max):
         if v is not None and v < 0:
             raise DomainError(422, "Los umbrales no pueden ser negativos")
-    # Un solo lector de la tabla (F5): el servicio normativo; reglas() incluye las inactivas
-    actual = ServicioNormativo(db).reglas().get(codigo)
-    if not actual:
+    # A single reader of the table (F5): the regulatory service; it includes the inactive rules
+    current = RegulatoryService(db).rules().get(code)
+    if not current:
         raise DomainError(404, "Regla no encontrada")
-    # F24c (D-M2-5, punto 5): los requisitos normativos (p. ej. 15/12/10 mca del art. 61) no los cambia
-    # el ingeniero. Solo el administrador, como versión nueva del conjunto (sin aval hasta que se avale),
-    # con el artículo fuente y la justificación (para otra norma u otro país).
-    if actual["tipo_fuente"] == "normativa" and _cambia_requisito_normativo(dict(actual), body):
-        if rol != "admin":
+    # F24c (D-M2-5, item 5): regulatory requirements (e.g. 15/12/10 mwc of art. 61) are not changed by the engineer.
+    # Only the administrator can, as a new version of the set (without endorsement until it is endorsed), with the
+    # source article and the justification (for another standard or another country).
+    if current["tipo_fuente"] == "normativa" and _changes_regulatory_requirement(dict(current), body):
+        if role != "admin":
             raise DomainError(
                 403,
                 "Es un requisito normativo: solo el administrador lo cambia, como versión nueva del conjunto de "
                 "reglas con su artículo fuente y su justificación. El ingeniero ajusta los criterios técnicos",
             )
-        if not (body.articulo or actual["articulo"]) or len((body.justificacion_cambio or "").strip()) < 10:
+        if not (body.articulo or current["articulo"]) or len((body.justificacion_cambio or "").strip()) < 10:
             raise DomainError(
                 422,
                 "Para cambiar un requisito normativo indique el artículo fuente y la justificación del cambio "
@@ -349,8 +351,8 @@ def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int, r
             "art": body.articulo,
             "nota": body.nota,
             "act": body.activo,
-            "u": usuario_id,
-            "c": codigo,
+            "u": user_id,
+            "c": code,
         },
     ).fetchone()
     if not row:
@@ -359,14 +361,14 @@ def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int, r
     return int(row[1])
 
 
-def verificar(db: Session, huella: str) -> dict[str, Any]:
-    """Autenticidad de un dictamen por su huella (destino del QR); sin datos de la red."""
-    if len(huella) != 64 or any(c not in "0123456789abcdef" for c in huella.lower()):
+def verify(db: Session, fingerprint: str) -> dict[str, Any]:
+    """Authenticity of an opinion by its fingerprint (destination of the QR); no network data."""
+    if len(fingerprint) != 64 or any(c not in "0123456789abcdef" for c in fingerprint.lower()):
         raise DomainError(400, "Huella inválida")
-    # F27: la huella del QR de un documento firmado (dictamen o reporte) muestra firmante y estado
-    firmado = firma.verificar(db, huella.lower())
-    if firmado:
-        return firmado
+    # F27: the QR fingerprint of a signed document (opinion or report) shows its signer and status
+    signed = signature.verify(db, fingerprint.lower())
+    if signed:
+        return signed
     row = db.execute(
         text("""
         SELECT r.id, r.verdict AS veredicto, r.completed_at AS completado_en, r.pdf_sha256, p.name AS nombre,
@@ -374,13 +376,13 @@ def verificar(db: Session, huella: str) -> dict[str, Any]:
         FROM audit_runs r JOIN audit_projects p ON p.id = r.project_id
         WHERE r.fingerprint_sha256 = :h AND r.status = 'completado'
     """),
-        {"h": huella.lower()},
+        {"h": fingerprint.lower()},
     ).fetchone()
     if not row:
         raise DomainError(404, "No existe un dictamen con esa huella")
-    doc = firma.de_referencia(db, "dictamen_auditoria", row[0])
+    doc = signature.reference_items(db, "dictamen_auditoria", row[0])
     return {
-        # F27: sin firma, el dictamen auténtico aún no tiene validez técnica
+        # F27: without a signature, the authentic opinion has no technical validity yet
         "estado_firma": doc["estado"] if doc else "sin_documento_firmable",
         "huella_firma": doc["huella_firma"] if doc else None,
         "valido": True,
@@ -390,5 +392,5 @@ def verificar(db: Session, huella: str) -> dict[str, Any]:
         "emitido_en": row[2].isoformat() if row[2] else None,
         "pdf_sha256": row[3],
         "archivo_auditado_sha256": row[5],
-        "huella_sha256": huella.lower(),
+        "huella_sha256": fingerprint.lower(),
     }

@@ -38,8 +38,8 @@ from sqlalchemy.orm import Session
 from api.core import access_log, realtime
 from api.core.security import require_role
 from api.deps import get_db
-from api.schemas.telecontrol import OperarValvulaRequest, RechazoRequest
-from api.services import telecontrol as svc
+from api.schemas.remote_control import OperateValveRequest, RejectRequest
+from api.services import remote_control as svc
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +57,7 @@ ROLES_TELECONTROL = ["admin", "ingeniero"]
 )
 def operar_valvula(
     valvula_id: str,
-    data: OperarValvulaRequest,
+    data: OperateValveRequest,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_TELECONTROL)),
@@ -75,7 +75,7 @@ def operar_valvula(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    orden = svc.solicitar(db, valvula_id, data.estado, data.confirmar, data.red_codigo, current_user)
+    orden = svc.submit(db, valvula_id, data.estado, data.confirmar, data.red_codigo, current_user)
     comando_id = orden["comando_id"]
     access_log.register(
         access_log.REMOTE_CONTROL_REQUESTED,
@@ -110,7 +110,7 @@ def listar_comandos(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    return svc.listar(db, red_codigo, estado, limite)
+    return svc.list_items(db, red_codigo, estado, limite)
 
 
 @router.get("/comandos/{comando_id}", summary="Detalle de un comando SCADA", response_model=None)
@@ -124,7 +124,7 @@ def obtener_comando(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    return svc.obtener(db, comando_id)
+    return svc.get(db, comando_id)
 
 
 @router.post(
@@ -143,7 +143,7 @@ def aprobar_comando(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    orden = svc.aprobar(db, comando_id, current_user)
+    orden = svc.approve(db, comando_id, current_user)
     access_log.register(
         access_log.REMOTE_CONTROL_APPROVED,
         request=request,
@@ -160,7 +160,7 @@ def aprobar_comando(
 @router.post("/comandos/{comando_id}/rechazar", summary="Rechazar comando SCADA", response_model=None)
 def rechazar_comando(
     comando_id: int,
-    data: RechazoRequest,
+    data: RejectRequest,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES_TELECONTROL)),
@@ -170,7 +170,7 @@ def rechazar_comando(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    svc.rechazar(db, comando_id, data.motivo, current_user)
+    svc.reject(db, comando_id, data.motivo, current_user)
     access_log.register(
         access_log.REMOTE_CONTROL_REJECTED,
         request=request,
@@ -221,9 +221,7 @@ async def websocket_scada(websocket: WebSocket, red_id: int) -> None:
     logger.info("SCADA WS: Conexión abierta para red %d (total: %d)", red_id, len(_ws_connections[red_id]))
     try:
         while True:
-            datos = await asyncio.to_thread(
-                realtime.run_query, usuario, ROLES_TELECONTROL, red_id, svc.datos_tiempo_real
-            )
+            datos = await asyncio.to_thread(realtime.run_query, usuario, ROLES_TELECONTROL, red_id, svc.real_time_data)
             if datos is None:
                 logger.info("SCADA WS: Acceso terminado de %s a la red %d", usuario["username"], red_id)
                 await websocket.close(code=1008)

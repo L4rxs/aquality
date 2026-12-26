@@ -3,7 +3,7 @@
 Aquality — Tareas de inteligencia artificial (perfil `ml`).
 
 F5 (honestidad de la IA): N-HiTS y STUMPY trabajan SOLO sobre telemetría real
-(`telemetry_averages`, ver `api.services.telemetria_ia`). Antes se entrenaban
+(`telemetry_averages`, ver `api.services.ai_telemetry`). Antes se entrenaban
 y detectaban sobre `simulation_results`, es decir, sobre las salidas del
 propio modelo. Una red sin telemetría suficiente no produce alertas ni
 pronósticos: se informa `MENSAJE_SIN_SENSORES`.
@@ -43,13 +43,13 @@ from celery import shared_task
 from sqlalchemy import text
 
 from api.core.database import task_session
-from api.services import telemetria_ia
-from api.services.normativo import ServicioNormativo
+from api.services import ai_telemetry
+from api.services.regulatory import RegulatoryService
 
 logger = logging.getLogger(__name__)
 
 # Constantes
-MIN_REGISTROS_POR_NODO = telemetria_ia.MIN_HORAS_PRONOSTICO  # 14 días × 24 horas
+MIN_REGISTROS_POR_NODO = ai_telemetry.MIN_FORECAST_HOURS  # 14 días × 24 horas
 RUTA_DATASET = "/app/ia/datasets/dataset_global.parquet"
 RUTA_SCALER = "/app/ia/modelos/scaler_global.pkl"
 DIRECTORIO_IA = "/app/ia"
@@ -79,13 +79,11 @@ def _preparar_dataset_global() -> dict:
         redes = [r[0] for r in db.execute(text("SELECT id FROM networks WHERE is_active"))]
         rows: list[Any] = []
         for red_id in redes:
-            for nodo_id, serie in telemetria_ia.series_horarias(
-                db, red_id, "caudal", telemetria_ia.DIAS_PRONOSTICO
-            ).items():
+            for nodo_id, serie in ai_telemetry.hourly_series(db, red_id, "caudal", ai_telemetry.FORECAST_DAYS).items():
                 rows.extend((f"{red_id}:{nodo_id}", ts, v) for ts, v in serie if v >= 0)
 
     if not rows:
-        raise ValueError(telemetria_ia.MENSAJE_SIN_SENSORES_PRONOSTICO)
+        raise ValueError(ai_telemetry.NO_SENSORS_FORECAST_MESSAGE)
 
     df_raw = pd.DataFrame(rows, columns=["nodo_id", "timestamp", "demanda"])
     logger.info(f"   Datos crudos: {len(df_raw):,} registros, {df_raw['nodo_id'].nunique()} nodos")
@@ -251,7 +249,7 @@ def evaluar_discordia(serie, m: int = VENTANA_HORAS) -> dict[str, Any] | None:
     no hay datos suficientes (``telemetria_ia.MIN_HORAS_DETECCION``).
     """
     x = np.asarray(serie, dtype=float)
-    if len(x) < telemetria_ia.MIN_HORAS_DETECCION or len(x) < 3 * m:
+    if len(x) < ai_telemetry.MIN_DETECTION_HOURS or len(x) < 3 * m:
         return None
     hist = x[:-m]
     reciente = x[-(2 * m - 1) :]
@@ -327,12 +325,12 @@ def _clasificar_anomalia_stumpy(
 
 def _detectar_en_red(db, red_id: int) -> dict[str, Any]:
     """Detección sobre los sensores de presión de una red. Sin telemetría: nada."""
-    estado = telemetria_ia.estado_telemetria(db, red_id)["deteccion"]
+    estado = ai_telemetry.telemetry_status(db, red_id)["deteccion"]
     if not estado["disponible"]:
         return {"red_id": red_id, "estado": "sin_datos", "mensaje": estado["mensaje"], "sensores": 0, "alertas": 0}
     aptos = set(estado["presion"]["nodos_suficientes"])
-    minimo = ServicioNormativo(db).umbrales_presion_red(red_id)["minima"]
-    series = telemetria_ia.series_horarias(db, red_id, "presion", telemetria_ia.DIAS_DETECCION)
+    minimo = RegulatoryService(db).network_pressure_thresholds(red_id)["minima"]
+    series = ai_telemetry.hourly_series(db, red_id, "presion", ai_telemetry.DETECTION_DAYS)
     alertas = 0
     for nodo_id, puntos in series.items():
         if nodo_id not in aptos:

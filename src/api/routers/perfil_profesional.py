@@ -25,7 +25,7 @@ from api.core import access_log
 from api.core.errors import DomainError
 from api.core.security import require_role, user_role
 from api.deps import get_db
-from api.services import perfil_profesional as servicio
+from api.services import professional_profile as servicio
 
 router = APIRouter(prefix="/perfil-profesional", tags=["Perfil profesional y firma"])
 
@@ -47,7 +47,7 @@ def mi_perfil(
     db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_PERFIL))
 ) -> dict[str, Any]:
     """Perfil profesional del usuario actual (o ``perfil: null``) y el texto de finalidad."""
-    return servicio.obtener(db, current_user["id"])
+    return servicio.get(db, current_user["id"])
 
 
 @router.put("", response_model=None)
@@ -66,7 +66,7 @@ async def guardar_perfil(
     current_user: dict = Depends(require_role(ROLES_PERFIL)),
 ) -> dict[str, Any]:
     """Crea o actualiza el perfil; queda pendiente de validación por un administrador."""
-    p = servicio.guardar(
+    p = servicio.save(
         db,
         current_user["id"],
         {
@@ -88,7 +88,7 @@ async def guardar_perfil(
 @router.get("/todos", response_model=None)
 def todos(db: Session = Depends(get_db), current_user: dict = Depends(require_role(["admin"]))) -> dict[str, Any]:
     """Admin: todos los perfiles (pendientes primero) y los certificados por vencer o vencidos."""
-    return {**servicio.listar(db), "por_vencer": servicio.por_vencer(db)}
+    return {**servicio.list_items(db), "por_vencer": servicio.expiring(db)}
 
 
 @router.post("/{perfil_id}/validacion", response_model=None)
@@ -104,7 +104,7 @@ def validar(
     F27b: el intento fallido (validarse a sí mismo incluido) queda en la bitácora con su motivo.
     """
     try:
-        p = servicio.validar(db, perfil_id, current_user["id"], body.aprobar, body.motivo)
+        p = servicio.validate(db, perfil_id, current_user["id"], body.aprobar, body.motivo)
     except DomainError as e:
         db.rollback()
         access_log.register(
@@ -133,7 +133,7 @@ def activacion(
     current_user: dict = Depends(require_role(["admin"])),
 ) -> dict[str, Any]:
     """Admin: desactiva (con motivo) o reactiva un perfil; los documentos firmados se conservan."""
-    p = servicio.cambiar_activo(db, perfil_id, current_user["id"], body.activo, body.motivo)
+    p = servicio.set_active(db, perfil_id, current_user["id"], body.activo, body.motivo)
     access_log.register(
         access_log.PROFILE_REACTIVATED if body.activo else access_log.PROFILE_DEACTIVATED,
         request=request,
@@ -144,7 +144,7 @@ def activacion(
 
 
 def _archivo(db: Session, perfil_id: int, cual: Literal["certificado", "firma"], usuario: dict) -> Response:
-    contenido, tipo, nombre = servicio.archivo(db, perfil_id, cual, usuario["id"], user_role(usuario["id"]) == "admin")
+    contenido, tipo, nombre = servicio.file(db, perfil_id, cual, usuario["id"], user_role(usuario["id"]) == "admin")
     return Response(
         contenido,
         media_type=tipo,

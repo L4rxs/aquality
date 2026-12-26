@@ -31,8 +31,8 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.database import task_session
-from epanet.importer import importar
-from epanet.simulator import simulate_red
+from epanet.importer import import_network
+from epanet.simulator import simulate_network
 
 logger = logging.getLogger(__name__)
 
@@ -46,15 +46,15 @@ RETRASO_BANDA_S = int(os.getenv("CONFIANZA_RETRASO_TRAS_IMPORTAR_S", "300"))
 @shared_task(name="api.tasks.redes_tasks.analizar_importacion", bind=True)
 def analizar_importacion(self: Any, importacion_id: str) -> dict[str, Any]:
     """Informe previo de una importación en estado ``analizando`` (ver `redes_alta.analizar_importacion`)."""
-    from api.services import redes_alta
+    from api.services import network_registration
 
     def progreso(etapa: str, porcentaje: int, mensaje: str) -> None:
         # Transacción corta y propia: la pantalla lee el progreso mientras el análisis sigue.
         with task_session() as corta:
-            redes_alta.guardar_progreso(corta, importacion_id, etapa, porcentaje, mensaje)
+            network_registration.save_progress(corta, importacion_id, etapa, porcentaje, mensaje)
 
     with task_session() as db:
-        return redes_alta.analizar_importacion(db, importacion_id, progreso)
+        return network_registration.analyze_import(db, importacion_id, progreso)
 
 
 def _encuadre(db: Session, red_id: int) -> None:
@@ -129,7 +129,7 @@ def run_red_upload_pipeline(
             from api.tasks.modelo_activo import ruta_activa
 
             ruta = str(ruta_activa(red_codigo, db)) if not inp_path or not os.path.exists(inp_path) else inp_path
-            import_result = importar(ruta, red_codigo, recreate=True, db=db)
+            import_result = import_network(ruta, red_codigo, recreate=True, db=db)
             db.commit()
             medir("importacion_s", t0)
 
@@ -142,15 +142,15 @@ def run_red_upload_pipeline(
             etapa("simulacion", "Ejecutando la simulación inicial de 24 h", 40)
             t0 = time.perf_counter()
             # simulate_red lanza SimulationError si falla; el except registra FAILED.
-            sim_result = simulate_red(red_codigo, db=db)
+            sim_result = simulate_network(red_codigo, db=db)
             db.commit()
             medir("simulacion_s", t0)
 
             etapa("confianza", "Calculando los niveles de confianza N0–N3", 85)
             t0 = time.perf_counter()
-            from api.services.confianza import recalcular_confianza
+            from api.services.confidence import recompute_confidence
 
-            confianza = recalcular_confianza(db, red_id, con_banda=False)
+            confianza = recompute_confidence(db, red_id, with_band=False)
             medir("confianza_s", t0)
 
             # Solo ahora la red queda activa (F25: nada se activa antes de cargar y simular bien)

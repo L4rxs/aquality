@@ -1,20 +1,19 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Datos de sensores para la IA (F5): la IA solo corre sobre telemetría real.
+Sensor data for the AI (F5): the AI only runs on real telemetry.
 
-Antes, N-HiTS y STUMPY se entrenaban y detectaban sobre `simulation_results`,
-es decir, sobre salidas del propio modelo: "predecían" y "detectaban" el
-modelo, no la red. Ahora la única fuente es `telemetry_averages` (lecturas
-'valido' de `telemetry_raw` agregadas por `telemetry_tasks`), llevada a series
-horarias por sensor.
+N-HiTS and STUMPY used to train and detect on `simulation_results`, that is, on the
+model's own output: they "predicted" and "detected" the model, not the network. Now the
+only source is `telemetry_averages` ('valido' readings of `telemetry_raw` aggregated by
+`telemetry_tasks`), turned into hourly series per sensor.
 
-Si una red no tiene telemetría suficiente, los módulos de IA lo dicen con
-`MENSAJE_SIN_SENSORES` y no generan alertas ni pronósticos.
+If a network does not have enough telemetry, the AI modules say so with
+`NO_SENSORS_MESSAGE` and produce no alerts or forecasts.
 
-Constantes de cantidad de datos (no son umbrales de presión):
-- detección: `MIN_HORAS_DETECCION` horas con lectura de presión en los últimos
-  `DIAS_DETECCION` días (48 h de patrón + 24 h a evaluar);
-- pronóstico: `MIN_HORAS_PRONOSTICO` horas con lectura de caudal (14 días).
+Constants for the amount of data (they are not pressure thresholds):
+- detection: `MIN_DETECTION_HOURS` hours with a pressure reading in the last
+  `DETECTION_DAYS` days (48 h of pattern + 24 h to evaluate);
+- forecast: `MIN_FORECAST_HOURS` hours with a flow reading (14 days).
 """
 
 from __future__ import annotations
@@ -24,13 +23,13 @@ from typing import Any
 
 from sqlalchemy import text
 
-MENSAJE_SIN_SENSORES = "Sin datos de sensores: la detección requiere telemetría real"
-MENSAJE_SIN_SENSORES_PRONOSTICO = "Sin datos de sensores: el pronóstico requiere telemetría real"
+NO_SENSORS_MESSAGE = "Sin datos de sensores: la detección requiere telemetría real"
+NO_SENSORS_FORECAST_MESSAGE = "Sin datos de sensores: el pronóstico requiere telemetría real"
 
-DIAS_DETECCION = 7
-MIN_HORAS_DETECCION = 72
-DIAS_PRONOSTICO = 90
-MIN_HORAS_PRONOSTICO = 336
+DETECTION_DAYS = 7
+MIN_DETECTION_HOURS = 72
+FORECAST_DAYS = 90
+MIN_FORECAST_HOURS = 336
 
 _SERIES_SQL = text("""
     SELECT node_id AS nodo_id,
@@ -45,7 +44,7 @@ _SERIES_SQL = text("""
      ORDER BY node_id, hora
 """)
 
-_CONTEO_SQL = text("""
+_COUNT_SQL = text("""
     SELECT node_id AS nodo_id,
            COUNT(DISTINCT date_bin('1 hour', window_start, TIMESTAMPTZ '2000-01-01 00:00:00+00')) AS horas,
            MIN(window_start) AS desde, MAX(window_end) AS hasta
@@ -58,59 +57,59 @@ _CONTEO_SQL = text("""
 """)
 
 
-def series_horarias(db, red_id: int, tipo: str, dias: int) -> dict[str, list[tuple[datetime, float]]]:
-    """Serie horaria (promedio de las ventanas de cada hora) por sensor."""
+def hourly_series(db, network_id: int, kind: str, day_count: int) -> dict[str, list[tuple[datetime, float]]]:
+    """Hourly series (average of each hour's windows) per sensor."""
     out: dict[str, list[tuple[datetime, float]]] = {}
-    for f in db.execute(_SERIES_SQL, {"red": red_id, "tipo": tipo, "dias": dias}).mappings():
+    for f in db.execute(_SERIES_SQL, {"red": network_id, "tipo": kind, "dias": day_count}).mappings():
         out.setdefault(f["nodo_id"], []).append((f["hora"], float(f["valor"])))
     return out
 
 
-def _cobertura(db, red_id: int, tipo: str, dias: int, minimo: int) -> dict[str, Any]:
-    filas = db.execute(_CONTEO_SQL, {"red": red_id, "tipo": tipo, "dias": dias}).mappings().all()
-    aptos = sorted(f["nodo_id"] for f in filas if f["horas"] >= minimo)
+def _coverage(db, network_id: int, kind: str, day_count: int, minimum: int) -> dict[str, Any]:
+    rows = db.execute(_COUNT_SQL, {"red": network_id, "tipo": kind, "dias": day_count}).mappings().all()
+    fit_items = sorted(f["nodo_id"] for f in rows if f["horas"] >= minimum)
     return {
-        "sensores": len(filas),
-        "sensores_suficientes": len(aptos),
-        "nodos_suficientes": aptos,
-        "horas_max": max((int(f["horas"]) for f in filas), default=0),
-        "horas_requeridas": minimo,
-        "ventana_dias": dias,
-        "desde": min((f["desde"] for f in filas), default=None),
-        "hasta": max((f["hasta"] for f in filas), default=None),
+        "sensores": len(rows),
+        "sensores_suficientes": len(fit_items),
+        "nodos_suficientes": fit_items,
+        "horas_max": max((int(f["horas"]) for f in rows), default=0),
+        "horas_requeridas": minimum,
+        "ventana_dias": day_count,
+        "desde": min((f["desde"] for f in rows), default=None),
+        "hasta": max((f["hasta"] for f in rows), default=None),
     }
 
 
-def estado_telemetria(db, red_id: int) -> dict[str, Any]:
+def telemetry_status(db, network_id: int) -> dict[str, Any]:
     """
-    ¿Puede la IA trabajar sobre esta red?
+    Can the AI work on this network?
 
-    `deteccion.disponible` exige al menos un sensor de presión con
-    `MIN_HORAS_DETECCION` horas en los últimos `DIAS_DETECCION` días;
-    `pronostico.disponible`, un sensor de caudal con `MIN_HORAS_PRONOSTICO`.
+    `deteccion.disponible` requires at least one pressure sensor with `MIN_DETECTION_HOURS`
+    hours in the last `DETECTION_DAYS` days; `pronostico.disponible`, a flow sensor with
+    `MIN_FORECAST_HOURS`.
     """
-    presion = _cobertura(db, red_id, "presion", DIAS_DETECCION, MIN_HORAS_DETECCION)
-    caudal = _cobertura(db, red_id, "caudal", DIAS_PRONOSTICO, MIN_HORAS_PRONOSTICO)
+    pressure = _coverage(db, network_id, "presion", DETECTION_DAYS, MIN_DETECTION_HOURS)
+    flow = _coverage(db, network_id, "caudal", FORECAST_DAYS, MIN_FORECAST_HOURS)
 
     def _iso(v: datetime | None):
         return v.isoformat() if v is not None else None
 
-    for c in (presion, caudal):
+    for c in (pressure, flow):
         c["desde"], c["hasta"] = _iso(c["desde"]), _iso(c["hasta"])
 
-    det = presion["sensores_suficientes"] > 0
-    pro = caudal["sensores_suficientes"] > 0
+    det = pressure["sensores_suficientes"] > 0
+    pro = flow["sensores_suficientes"] > 0
     return {
-        "red_id": red_id,
+        "red_id": network_id,
         "fuente": "telemetria_promedios",
         "deteccion": {
             "disponible": det,
-            "mensaje": None if det else MENSAJE_SIN_SENSORES,
-            "presion": presion,
+            "mensaje": None if det else NO_SENSORS_MESSAGE,
+            "presion": pressure,
         },
         "pronostico": {
             "disponible": pro,
-            "mensaje": None if pro else MENSAJE_SIN_SENSORES_PRONOSTICO,
-            "caudal": caudal,
+            "mensaje": None if pro else NO_SENSORS_FORECAST_MESSAGE,
+            "caudal": flow,
         },
     }

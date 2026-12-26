@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Consultas y alta de redes (tabla `redes` hasta el renombre de F13). La sesión la pasa quien llama."""
+"""Queries and registration of networks (table `networks`). The caller passes the session."""
 
 import json
 from typing import Any
@@ -12,22 +12,21 @@ from api.core.column_lists import columns
 from api.core.errors import DomainError
 
 
-def id_por_codigo(db: Session, codigo: str) -> int:
-    """Id de la red con ese código; ``ValueError`` si no existe."""
-    mid = db.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": codigo}).scalar()
+def id_by_code(db: Session, code: str) -> int:
+    """Id of the network with that code; ``ValueError`` if it does not exist."""
+    mid = db.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": code}).scalar()
     if mid is None:
-        raise ValueError(f"Red '{codigo}' no encontrado en la base de datos.")
+        raise ValueError(f"Red '{code}' no encontrado en la base de datos.")
     return int(mid)
 
 
-def listar_activos(db: Session) -> list[dict[str, Any]]:
-    """Lista todos las redes activas con conteos y encuadre geografico.
+def list_active(db: Session) -> list[dict[str, Any]]:
+    """Lists every active network with counts and geographic extent.
 
-    Incluye total_nodos/total_tuberias (solo activos) y bbox/centro calculados
-    desde los nodos, para que el frontend pinte/centre redes nuevas sin
-    hardcodear coordenadas. bbox/centro son None si la red aun no tiene nodos.
-    ``teselas_version`` cambia en cada importación y va en la URL de las
-    teselas de la red (paso 0A de F27).
+    Includes the totals of nodes and pipes (active only) and bbox/centre computed from the
+    nodes, so the frontend draws and centres new networks without hard-coded coordinates.
+    bbox/centre are None if the network has no nodes yet. ``version_teselas`` changes on each
+    import and goes in the URL of the network's tiles (F27 step 0A).
     """
     query = text("""
         SELECT m.id, m.code AS codigo, m.name AS nombre, m.department AS departamento, m.population AS poblacion,
@@ -67,24 +66,24 @@ def listar_activos(db: Session) -> list[dict[str, Any]]:
     return out
 
 
-def obtener_por_id(db: Session, red_id: int) -> dict[str, Any] | None:
-    """Recupera una red específico por su ID."""
+def get_by_id(db: Session, network_id: int) -> dict[str, Any] | None:
+    """Returns one network by its ID."""
     query = text(f"SELECT {columns('networks')} FROM networks WHERE id = :id;")
-    result = db.execute(query, {"id": red_id}).mappings().first()
+    result = db.execute(query, {"id": network_id}).mappings().first()
     return dict(result) if result else None
 
 
-def crear(db: Session, data: dict[str, Any]) -> dict[str, Any]:
-    """Crea una red en la organización del contexto y confirma.
+def create(db: Session, data: dict[str, Any]) -> dict[str, Any]:
+    """Creates a network in the context's organization and commits.
 
-    409 si el nombre visible ya existe en la organización (D-F11-4) o el código
-    técnico ya existe en la plataforma.
+    409 if the visible name already exists in the organization (D-F11-4) or the technical code
+    already exists in the platform.
     """
-    from api.services.redes_alta import nombre_libre
+    from api.services.network_registration import free_name
 
-    nombre_libre(db, str(data.get("nombre") or ""))
-    ocupado = db.execute(text("SELECT 1 FROM aq_taken_network_codes(:c) c WHERE c = :c"), {"c": data.get("codigo")})
-    if ocupado.first() is not None:
+    free_name(db, str(data.get("nombre") or ""))
+    is_taken = db.execute(text("SELECT 1 FROM aq_taken_network_codes(:c) c WHERE c = :c"), {"c": data.get("codigo")})
+    if is_taken.first() is not None:
         raise DomainError(409, f"El código de red «{data.get('codigo')}» ya está en uso")
     query = text(f"""
         INSERT INTO networks (code, name, department, population, is_active)
@@ -100,20 +99,20 @@ def crear(db: Session, data: dict[str, Any]) -> dict[str, Any]:
     }
     try:
         result = db.execute(query, params).mappings().first()
-    except IntegrityError as exc:  # carrera con otra alta del mismo nombre o código
+    except IntegrityError as exc:  # race with another registration of the same name or code
         db.rollback()
         raise DomainError(409, "Ya existe una red con ese nombre o código") from exc
     db.commit()
     return dict(result) if result else {}
 
 
-def sectores_geojson(db: Session, red_id: int) -> dict[str, Any]:
-    """Sectores activos de la red como ``FeatureCollection`` (F24a).
+def sectors_geojson(db: Session, network_id: int) -> dict[str, Any]:
+    """Active sectors of the network as a ``FeatureCollection`` (F24a).
 
-    Geometría simplificada a ~1 m y redondeada a 6 decimales: es para dibujar el
-    contorno, no para medir. Propiedades: ``codigo``, ``nombre`` y ``nodos``.
+    Geometry simplified to ~1 m and rounded to 6 decimals: it is for drawing the outline, not
+    for measuring. Properties: ``codigo``, ``nombre`` and ``nodos``.
     """
-    filas = db.execute(
+    rows = db.execute(
         text("""
         SELECT code AS codigo, name AS nombre, nodes AS nodos,
                ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, 0.00001), 6) AS geometria
@@ -121,7 +120,7 @@ def sectores_geojson(db: Session, red_id: int) -> dict[str, Any]:
          WHERE network_id = :r AND is_active = true AND geom IS NOT NULL
          ORDER BY name
     """),
-        {"r": red_id},
+        {"r": network_id},
     ).mappings()
     return {
         "type": "FeatureCollection",
@@ -131,6 +130,6 @@ def sectores_geojson(db: Session, red_id: int) -> dict[str, Any]:
                 "geometry": json.loads(f["geometria"]),
                 "properties": {"codigo": f["codigo"], "nombre": f["nombre"], "nodos": f["nodos"]},
             }
-            for f in filas
+            for f in rows
         ],
     }

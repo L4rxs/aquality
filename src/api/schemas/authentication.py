@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Esquemas de autenticación: login, perfil, cambio de contraseña y desbloqueo."""
+"""Authentication schemas: login, profile, password change and unlocking."""
 
 from datetime import datetime
 from typing import Any
@@ -29,7 +29,7 @@ class UserResponse(BaseModel):
     rol_nombre: str
     ultimo_login: datetime | None
     debe_cambiar_password: bool = False
-    # F13: organización del usuario (el mapa la usa para las teselas de todas sus redes)
+    # F13: the user's organization (the map uses it for the tiles of all its networks)
     organizacion_id: int | None = None
     organizacion_nombre: str | None = None
 
@@ -41,7 +41,7 @@ class ChangePasswordRequest(BaseModel):
     new_password: str = Field(..., min_length=8, max_length=100)
 
 
-class DesbloqueoRequest(BaseModel):
+class UnlockRequest(BaseModel):
     """Levantar el bloqueo de login de una IP o de un usuario."""
 
     tipo: str = Field(..., pattern="^(ip|usuario)$", description="ip o usuario")

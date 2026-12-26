@@ -34,15 +34,15 @@ from sqlalchemy.orm import Session
 
 from api.core.security import require_role
 from api.deps import get_db
-from api.schemas.escenarios import CierreRequest, EscenarioCreate
-from api.services import escenarios as svc
+from api.schemas.scenarios import ScenarioCreate, ShutdownRequest
+from api.services import scenarios as svc
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/escenarios", tags=["Escenarios"])
 
 # Compatibilidad: la lista blanca vive en el servicio
-TIPOS_VALIDOS = svc.TIPOS_VALIDOS
+TIPOS_VALIDOS = svc.VALID_TYPES
 
 
 @router.post(
@@ -53,7 +53,7 @@ TIPOS_VALIDOS = svc.TIPOS_VALIDOS
     response_description="Escenario creado en estado 'borrador'",
 )
 def crear_escenario(
-    data: EscenarioCreate,
+    data: ScenarioCreate,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ) -> JSONResponse:
@@ -75,7 +75,7 @@ def crear_escenario(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    return JSONResponse(status_code=201, content=svc.crear(db, data, current_user))
+    return JSONResponse(status_code=201, content=svc.create(db, data, current_user))
 
 
 @router.get("/", summary="Listar escenarios existentes", response_model=None)
@@ -95,7 +95,7 @@ def listar_escenarios(
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    escenarios = svc.listar(db, red_codigo, estado, limite)
+    escenarios = svc.list_items(db, red_codigo, estado, limite)
     logger.info(
         "Escenarios listados: red=%s total=%d usuario=%s",
         red_codigo,
@@ -122,7 +122,7 @@ def obtener_escenario(
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    detalle = svc.detalle(db, escenario_id)
+    detalle = svc.detail(db, escenario_id)
     logger.info(
         "Detalle escenario consultado: id=%d estado=%s usuario=%s",
         escenario_id,
@@ -155,7 +155,7 @@ def tuberias_para_cierre(
     las que el cierre aísla), no la de toda la red.
     """
     lista = [i.strip() for i in ids.split(",") if i.strip()][:2000] if ids else None
-    return svc.tuberias_para_cierre(db, red_id, geometria=geometria, ids=lista)
+    return svc.pipes_for_shutdown(db, red_id, geometry=geometria, ids=lista)
 
 
 @router.post(
@@ -166,7 +166,7 @@ def tuberias_para_cierre(
     response_model=None,
 )
 def analizar_cierre(
-    data: CierreRequest,
+    data: ShutdownRequest,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero", "operador"])),
 ) -> dict[str, Any]:
@@ -178,7 +178,7 @@ def analizar_cierre(
     Δ, además de qué se cerró en realidad. Si el modelo no tiene válvulas que
     aíslen el tramo, el resultado lo dice y se cierra solo la tubería.
     """
-    return svc.encolar_cierre(db, data.red_id, data.tuberia_id, current_user)
+    return svc.enqueue_shutdown(db, data.red_id, data.tuberia_id, current_user)
 
 
 @router.post(
@@ -202,7 +202,7 @@ def simular_escenario(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    task_id = svc.encolar_simulacion(db, escenario_id, current_user)
+    task_id = svc.enqueue_simulation(db, escenario_id, current_user)
     return JSONResponse(
         status_code=202,
         headers={"X-Async-Migration": "7.5"},
@@ -236,4 +236,4 @@ def eliminar_escenario(
 
     **Roles requeridos:** `admin`
     """
-    svc.eliminar(db, escenario_id, current_user)
+    svc.remove(db, escenario_id, current_user)
