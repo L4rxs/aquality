@@ -110,6 +110,12 @@ a datos es SQLAlchemy Core con `text()` y parámetros; todo endpoint no público
 importan FastAPI y lanzan `DomainError`, que la API responde en RFC 9457
 ([ADR 0009](../adr/0009-routers-delgados-y-servicios.md)).
 
+La API está en inglés desde E0i4 ([ADR 0018](../adr/0018-codigo-y-esquema-en-ingles.md)). El
+nombre nuevo de cada ruta, parámetro, clave y capa está en
+[`CORRESPONDENCIA_API_E0i4.md`](CORRESPONDENCIA_API_E0i4.md). El JSON que ya estaba guardado en
+la base conserva sus claves en español y se traduce al responder, solo en
+`src/api/core/stored_json.py`.
+
 ## 4. Frontend (`frontend/aquality-web`)
 
 Next.js 16 + React 19, TanStack Query (datos del servidor) y Zustand (estado de la

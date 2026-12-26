@@ -9,6 +9,6 @@ Este módulo proporciona una interfaz gráfica para interactuar con las válvula
 - `ValveControl.tsx`: Interruptor de palanca e indicadores de flujo de agua animados para simular e inspeccionar el comportamiento del activo.
 
 ## Endpoints Consumidos
-- `GET /api/v1/dispositivos` - Consultar listado físico y estado base de las válvulas y bombas operables.
-- `POST /api/v1/escenarios` - Generar escenario transitorio para simular la maniobra virtual planteada.
-- `POST /api/v1/escenarios/{id}/simular` - Ejecutar la simulación hidráulica transitoria para evaluar riesgos operacionales.
+- `GET /api/v1/network-elements/pipes?type=valve,pump` - Consultar listado físico y estado base de las válvulas y bombas operables.
+- `POST /api/v1/scenarios` - Generar escenario transitorio para simular la maniobra virtual planteada.
+- `POST /api/v1/scenarios/{id}/simulate` - Ejecutar la simulación hidráulica transitoria para evaluar riesgos operacionales.

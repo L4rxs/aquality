@@ -10,7 +10,6 @@ Este módulo permite la planificación operacional mediante la creación, ejecuc
 - `DeltaLayer.tsx`: Capa espacial para MapLibre GL JS que representa visualmente las deltas de presión en el mapa mediante una rampa de 5 colores.
 
 ## Endpoints Consumidos
-- `POST /api/v1/escenarios` - Crear un nuevo borrador de escenario.
-- `POST /api/v1/escenarios/{id}/simular` - Encolar la simulación hidráulica en Celery.
-- `GET /api/v1/escenarios/{id}` - Consultar el estado de ejecución y progreso de la simulación.
-- `GET /api/v1/escenarios/{id}/comparacion` - Obtener datos de comparación (Escenario vs Base).
+- `POST /api/v1/scenarios` - Crear un nuevo borrador de escenario.
+- `POST /api/v1/scenarios/{id}/simulate` - Encolar la simulación hidráulica en Celery.
+- `GET /api/v1/scenarios/{id}` - Consultar el estado de ejecución y progreso de la simulación.

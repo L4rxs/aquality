@@ -5,7 +5,7 @@ Measures the import, the simulation and the map load of a network (F25).
 It creates a temporary network, loads it as "Añadir red" would (preliminary report,
 import, 24 h simulation) and measures the load of the map data:
 
-- the full paginated ``GET /red/nodos`` (used by the confidence layer, field
+- the full paginated ``GET /network-elements/nodes`` (used by the confidence layer, field
   measurements and visits), measured in the service;
 - paginated valves and pumps (remote control);
 - if ``MARTIN_URL`` is set (e.g. ``http://localhost:3000``), the vector tiles of
@@ -48,15 +48,15 @@ def _tile(lon: float, lat: float, z: int) -> tuple[int, int]:
     return x, y
 
 
-def _measure_martin(url: str, box: tuple[float, float, float, float], z: int) -> dict[str, Any]:
+def _measure_martin(url: str, network_id: int, box: tuple[float, float, float, float], z: int) -> dict[str, Any]:
     x0, y1 = _tile(box[0], box[1], z)
     x1, y0 = _tile(box[2], box[3], z)
     output: dict[str, Any] = {"zoom": z, "teselas": (x1 - x0 + 1) * (y1 - y0 + 1)}
-    for layer in ("mvt_nodos", "mvt_tuberias"):
+    for layer in ("mvt_network_nodes", "mvt_network_pipes"):
         start, total = time.perf_counter(), 0
         for x in range(x0, x1 + 1):
             for y in range(y0, y1 + 1):
-                with urllib.request.urlopen(f"{url}/{layer}/{z}/{x}/{y}", timeout=60) as r:  # noqa: S310
+                with urllib.request.urlopen(f"{url}/{layer}/{z}/{x}/{y}?network={network_id}", timeout=60) as r:  # noqa: S310
                     total += len(r.read())
         output[layer] = {"segundos": round(time.perf_counter() - start, 3), "bytes": total}
     return output
@@ -137,7 +137,7 @@ def measure(path: Path, chosen_crs: str | None, continue_unbalanced: bool = Fals
             t, pages, nodes, cursor = time.perf_counter(), 0, 0, None
             while True:
                 page = hydraulic_network.nodes(db, network_id, None, 5000, 0, cursor)
-                pages, nodes, cursor = pages + 1, nodes + page["count"], page["siguiente"]
+                pages, nodes, cursor = pages + 1, nodes + page["count"], page["next"]
                 if cursor is None:
                     break
             r["mapa_nodos_paginados"] = {
@@ -159,7 +159,7 @@ def measure(path: Path, chosen_crs: str | None, continue_unbalanced: bool = Fals
             ).one()
             martin = os.environ.get("MARTIN_URL")
             if martin and box[0] is not None:
-                r["martin"] = _measure_martin(martin.rstrip("/"), tuple(float(v) for v in box), 14)  # type: ignore[arg-type]
+                r["martin"] = _measure_martin(martin.rstrip("/"), network_id, tuple(float(v) for v in box), 14)  # type: ignore[arg-type]
             elif not martin:
                 r["martin"] = "MARTIN_URL no definida: teselas no medidas"
         finally:

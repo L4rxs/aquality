@@ -6,7 +6,7 @@ import { useActiveNetworkId } from "@/hooks/useActiveNetworkId";
 import { useFlowZonePipes, useFlowZones } from "@/hooks/useFlowZones";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { frameWhenMarginsSettle, useGeoJSONLayer, type GroupedLayer } from "@/lib/maplibre/layers";
-import { MAP_SOURCES, SYMBOL_HALO, MAP_COLORS, STATUS_SIZE } from "@/lib/maplibre/styles";
+import { MAP_FONTS, SYMBOL_HALO, MAP_COLORS, STATUS_SIZE } from "@/lib/maplibre/styles";
 
 const SOURCE = "flow-zones-source";
 const WARNING = ["loss", "negative"];
@@ -40,7 +40,7 @@ const LAYERS: GroupedLayer[] = [
         "icon-size": STATUS_SIZE,
         "icon-allow-overlap": true,
         "text-field": ["get", "name"],
-        "text-font": MAP_SOURCES.bold as unknown as string[],
+        "text-font": MAP_FONTS.bold as unknown as string[],
         "text-size": 13,
         "text-anchor": "top",
         "text-offset": [0, 0.9],

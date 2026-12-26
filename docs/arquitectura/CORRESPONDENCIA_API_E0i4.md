@@ -1046,11 +1046,13 @@ Una clave se traduce igual en todas las respuestas y peticiones. **Guardada** ma
 | `revocados` | `revoked` |  |
 | `riesgo_alto` | `is_high_risk` | sí |
 | `riesgo_score` | `risk_score` |  |
+| `rmse_mca` | `rmse_mwc` |  |
 | `rol` | `role` | sí |
 | `rol_id` | `role_id` | sí |
 | `rol_nombre` | `role_name` | sí |
 | `roturas_historicas` | `past_breaks` |  |
 | `rugosidad` | `roughness` | sí |
+| `ruta` | `path` |  |
 | `ruta_archivo` | `file_path` | sí |
 | `ruta_dataset` | `dataset_path` | sí |
 | `ruta_scaler` | `scaler_path` | sí |

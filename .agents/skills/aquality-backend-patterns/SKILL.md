@@ -20,8 +20,8 @@ Follow these concrete patterns whenever modifying `src/` or `alembic/`.
   ```python
   row = (
       conn.execute(
-          text("SELECT id, nombre FROM redes WHERE id = :red_id"),
-          {"red_id": red_id},
+          text("SELECT id, name FROM networks WHERE id = :network_id"),
+          {"network_id": network_id},
       )
       .mappings()
       .first()

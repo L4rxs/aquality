@@ -8,6 +8,6 @@
 Un periodo con una lectura faltante dice "Sin datos". Sin tolerancia fijada por un ingeniero, una diferencia no se llama pérdida.
 
 ## Endpoints
-- `GET /api/v1/balance/ianc?red_codigo=X`
+- `GET /api/v1/water-balance/nrw?network_code=X`
 - `GET /api/v1/flow-zones?network_id=N`, `/flow-zones/map`, `/flow-zones/meters`
 - `POST /api/v1/flow-zones`, `PUT /flow-zones/{id}/tolerance`, `DELETE /flow-zones/{id}` (admin e ingeniero)

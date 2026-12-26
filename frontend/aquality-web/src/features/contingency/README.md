@@ -7,4 +7,4 @@ Qué pasa si falla una bomba, una captación, un tanque o una tubería: quién s
 - `ContingencyMapOverlay.tsx`: ■ sin agua y ▲ presión baja. Mientras se ve, oculta los nudos del mapa base, que usan las mismas formas para la presión.
 - Hook: `src/hooks/useContingency.ts`.
 
-Endpoints: `GET /api/v1/contingency/elements`, `POST /api/v1/contingency` (202) y `GET /api/v1/tareas/{task_id}`.
+Endpoints: `GET /api/v1/contingency/elements`, `POST /api/v1/contingency` (202) y `GET /api/v1/tasks/{task_id}`.
