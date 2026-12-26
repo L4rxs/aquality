@@ -1,18 +1,18 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Auditoría e interventoría de proyectos nuevos y ampliaciones (Semana 3).
+Audit and technical supervision of new projects and extensions (Week 3).
 
-POST /auditoria/diagnostico                  diagnóstico en memoria (no persiste)
-POST /auditoria/proyectos                    crea el proyecto si no hay bloqueantes
-GET  /auditoria/proyectos                    lista
-GET  /auditoria/proyectos/{id}               detalle (geojson, diagnóstico, empalmes, última auditoría)
-PUT  /auditoria/proyectos/{id}/empalmes      confirma los empalmes con la red existente
-POST /auditoria/proyectos/{id}/ejecutar      encola la auditoría normativa (cola 'auditoria')
-GET  /auditoria/proyectos/{id}/auditorias/{run_id}  resultado y hallazgos
-POST /auditoria/proyectos/{id}/auditorias/{run_id}/excepcion  excepción justificada (F24c)
-GET  /auditoria/proyectos/{id}/dictamen.pdf  último dictamen
+POST /auditoria/diagnostico                  diagnosis in memory (nothing is stored)
+POST /auditoria/proyectos                    creates the project if nothing blocks it
+GET  /auditoria/proyectos                    list
+GET  /auditoria/proyectos/{id}               detail (geojson, diagnosis, tie-ins, last audit)
+PUT  /auditoria/proyectos/{id}/empalmes      confirms the tie-ins with the existing network
+POST /auditoria/proyectos/{id}/ejecutar      enqueues the regulatory audit (queue `audit`)
+GET  /auditoria/proyectos/{id}/auditorias/{run_id}  result and findings
+POST /auditoria/proyectos/{id}/auditorias/{run_id}/excepcion  justified exception (F24c)
+GET  /auditoria/proyectos/{id}/dictamen.pdf  last audit opinion
 GET  /auditoria/reglas  ·  PUT /auditoria/reglas/{codigo}
-GET  /auditoria/verificar/{huella}           verificación pública del dictamen (QR)
+GET  /auditoria/verificar/{huella}           public verification of the audit opinion (QR)
 """
 
 from typing import Any, Literal
@@ -30,27 +30,27 @@ from api.schemas.audit import ConnectionsIn, ExceptionIn, RuleIn
 from api.services.audit import ingestion, justified_exception, projects, service
 from api.services.regulatory import RegulatoryService
 
-TipoZona = Literal["residencial_unifamiliar", "residencial_multifamiliar", "comercial", "industrial", "publica"]
+ZoneType = Literal["residencial_unifamiliar", "residencial_multifamiliar", "comercial", "industrial", "publica"]
 
 router = APIRouter(prefix="/auditoria", tags=["Auditoría de proyectos"])
 
-ROLES_EDICION = ["admin", "ingeniero"]
-ROLES_LECTURA = ["admin", "ingeniero", "gerencia"]
+EDIT_ROLES = ["admin", "ingeniero"]
+READ_ROLES = ["admin", "ingeniero", "gerencia"]
 
 
 def _error(e: ingestion.IngestionError) -> JSONResponse:
-    """Error de ingesta en formato RFC 9457, con sus datos extra como extensiones."""
+    """Ingestion error in RFC 9457 format, with its extra data as extensions."""
     return problem(None, e.http_status, str(e), **e.extra)
 
 
-async def _leer(file: UploadFile) -> bytes:
+async def _read(file: UploadFile) -> bytes:
     if not (file.filename or "").lower().endswith(".inp"):
         raise HTTPException(status_code=400, detail="Suba un archivo EPANET .inp")
     return await file.read()
 
 
-@router.post("/diagnostico", response_model=None)
-async def diagnostico(
+@router.post("/diagnostico", response_model=None, summary="Diagnostico")
+async def diagnosis(
     tipo: str = Form(...),
     crs: str | None = Form(None),
     red_objetivo_id: int | None = Form(None),
@@ -61,14 +61,14 @@ async def diagnostico(
     puntos_control: str | None = Form(None, description="JSON [{nodo|x,y, lon, lat}] para coordenadas locales"),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_EDICION)),
+    current_user: dict = Depends(require_role(EDIT_ROLES)),
 ) -> dict[str, Any] | JSONResponse:
     """Saneamiento topológico, CRS y empalmes EN MEMORIA. No guarda nada."""
-    contenido = await _leer(file)
+    content = await _read(file)
     red_objetivo_id = red_objetivo_id if red_objetivo_id is not None else target_municipio_id
     try:
         a = ingestion.analyze(
-            db, contenido, tipo, crs, red_objetivo_id, radio_empalme_m, ingestion.points_from_json(puntos_control)
+            db, content, tipo, crs, red_objetivo_id, radio_empalme_m, ingestion.points_from_json(puntos_control)
         )
     except ingestion.IngestionError as e:
         return _error(e)
@@ -84,8 +84,8 @@ async def diagnostico(
     }
 
 
-@router.post("/proyectos", status_code=201, response_model=None)
-async def crear_proyecto(
+@router.post("/proyectos", status_code=201, response_model=None, summary="Crear Proyecto")
+async def create_project(
     nombre: str = Form(..., min_length=3, max_length=200),
     tipo: str = Form(...),
     poblacion_diseno: int = Form(..., gt=0, description="Elige la presión mínima del Art. 61"),
@@ -99,7 +99,7 @@ async def crear_proyecto(
     contratista: str | None = Form(None, max_length=200),
     interventor: str | None = Form(None, max_length=200),
     zona: Literal["urbana", "rural"] | None = Form(None, description="Diámetro mínimo del art. 63"),
-    tipo_zona: TipoZona | None = Form(None, description="Hidrantes: arts. 70 y 71"),
+    tipo_zona: ZoneType | None = Form(None, description="Hidrantes: arts. 70 y 71"),
     distancia_hidrantes_m: float | None = Form(
         None, gt=0, le=2000, description="Cuerpo de bomberos o prestador (zonas no residenciales, art. 71)"
     ),
@@ -112,7 +112,7 @@ async def crear_proyecto(
     densidad_hab_ha: float | None = Form(None, gt=0, le=5000, description="Densidad residencial (art. 72, 200 hab/ha)"),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_EDICION)),
+    current_user: dict = Depends(require_role(EDIT_ROLES)),
 ) -> dict[str, Any] | JSONResponse:
     """
     Valida en memoria; si hay errores bloqueantes responde 422 con el
@@ -122,11 +122,11 @@ async def crear_proyecto(
     K2, pérdidas, altitud, diámetro de hidrante y densidad) son opcionales; sin ellos las reglas por zona se
     aplican como observación y las comprobaciones de diseño quedan sin evaluar.
     """
-    contenido = await _leer(file)
+    content = await _read(file)
     red_objetivo_id = red_objetivo_id if red_objetivo_id is not None else target_municipio_id
     try:
         a = ingestion.analyze(
-            db, contenido, tipo, crs, red_objetivo_id, radio_empalme_m, ingestion.points_from_json(puntos_control)
+            db, content, tipo, crs, red_objetivo_id, radio_empalme_m, ingestion.points_from_json(puntos_control)
         )
     except ingestion.IngestionError as e:
         return _error(e)
@@ -160,7 +160,7 @@ async def crear_proyecto(
             "diametro_hidrante_mm": diametro_hidrante_mm,
             "densidad_hab_ha": densidad_hab_ha,
         },
-        contenido,
+        content,
         current_user["id"],
     )
     return {
@@ -172,62 +172,62 @@ async def crear_proyecto(
     }
 
 
-@router.get("/proyectos", response_model=None)
-def listar_proyectos(
-    db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
+@router.get("/proyectos", response_model=None, summary="Listar Proyectos")
+def list_projects(
+    db: Session = Depends(get_db), current_user: dict = Depends(require_role(READ_ROLES))
 ) -> dict[str, Any]:
     """Proyectos, el más reciente primero, con el estado de su última auditoría."""
     return projects.list_items(db)
 
 
-@router.get("/proyectos/{pid}", response_model=None)
-def detalle_proyecto(
-    pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
+@router.get("/proyectos/{pid}", response_model=None, summary="Detalle Proyecto")
+def project_detail(
+    pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(READ_ROLES))
 ) -> dict[str, Any]:
     """Detalle del proyecto: GeoJSON, diagnóstico, empalmes y última auditoría."""
     return projects.detail(db, pid)
 
 
-@router.put("/proyectos/{pid}/empalmes", response_model=None)
-def confirmar_empalmes(
+@router.put("/proyectos/{pid}/empalmes", response_model=None, summary="Confirmar Empalmes")
+def confirm_connections(
     pid: int,
     body: ConnectionsIn,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_EDICION)),
+    current_user: dict = Depends(require_role(EDIT_ROLES)),
 ) -> dict[str, Any]:
     """Confirma los empalmes del proyecto con la red existente (422 si alguno no fue detectado)."""
     return projects.confirm_connections(db, pid, body.confirmados, body.demanda_reemplazada)
 
 
-@router.post("/proyectos/{pid}/ejecutar", status_code=202, response_model=None)
-def ejecutar(
-    pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_EDICION))
+@router.post("/proyectos/{pid}/ejecutar", status_code=202, response_model=None, summary="Ejecutar")
+def execute(
+    pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(EDIT_ROLES))
 ) -> dict[str, Any]:
     """Encola la auditoría normativa en la cola `auditoria` (409 si ya hay una en curso)."""
     return projects.enqueue_execution(db, pid, current_user["id"])
 
 
-@router.get("/proyectos/{pid}/auditorias/{run_id}", response_model=None)
-def resultado(
+@router.get("/proyectos/{pid}/auditorias/{run_id}", response_model=None, summary="Resultado")
+def result(
     pid: int,
     run_id: int,
     severidad: str | None = Query(None, pattern="^(incumple|advertencia|informativo)$"),
     escenario: str | None = Query(None),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_LECTURA)),
+    current_user: dict = Depends(require_role(READ_ROLES)),
 ) -> dict[str, Any]:
     """Resultado de una auditoría con sus hallazgos, filtrables por severidad y escenario."""
     return projects.result(db, pid, run_id, severidad, escenario)
 
 
-@router.post("/proyectos/{pid}/auditorias/{run_id}/excepcion", response_model=None)
-def excepcion_justificada(
+@router.post("/proyectos/{pid}/auditorias/{run_id}/excepcion", response_model=None, summary="Excepcion Justificada")
+def create_justified_exception(
     pid: int,
     run_id: int,
     body: ExceptionIn,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_EDICION)),
+    current_user: dict = Depends(require_role(EDIT_ROLES)),
 ) -> dict[str, Any]:
     """Excepción justificada del ingeniero firmante sobre un dictamen RECHAZADO solo por usuarios existentes (F24c).
 
@@ -258,9 +258,9 @@ def excepcion_justificada(
     return exc
 
 
-@router.get("/proyectos/{pid}/dictamen.pdf")
-def dictamen_pdf(
-    pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
+@router.get("/proyectos/{pid}/dictamen.pdf", summary="Dictamen Pdf")
+def opinion_pdf(
+    pid: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(READ_ROLES))
 ) -> Response:
     """Último dictamen del proyecto en PDF, con su SHA-256 y su huella en las cabeceras."""
     d = projects.opinion(db, pid)
@@ -275,21 +275,19 @@ def dictamen_pdf(
     )
 
 
-@router.get("/reglas", response_model=None)
-def listar_reglas(
-    db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
-) -> dict[str, Any]:
+@router.get("/reglas", response_model=None, summary="Listar Reglas")
+def list_rules(db: Session = Depends(get_db), current_user: dict = Depends(require_role(READ_ROLES))) -> dict[str, Any]:
     """Todas las reglas, incluidas las operativas (escenarios y telecontrol, F5)."""
     return {"reglas": list(RegulatoryService(db).rules().values())}
 
 
-@router.put("/reglas/{codigo}", response_model=None)
-def actualizar_regla(
+@router.put("/reglas/{codigo}", response_model=None, summary="Actualizar Regla")
+def update_rule(
     codigo: str,
     body: RuleIn,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_EDICION)),
+    current_user: dict = Depends(require_role(EDIT_ROLES)),
 ) -> Any:
     """Ajuste de umbrales; cada cambio sube la versión de la regla y del conjunto (que pierde el aval).
 
@@ -318,12 +316,12 @@ def actualizar_regla(
     return RegulatoryService(db).rules()[codigo]
 
 
-@router.get("/verificar/{huella}", response_model=None)
-def verificar(huella: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+@router.get("/verificar/{huella}", response_model=None, summary="Verificar")
+def verify(huella: str, db: Session = Depends(get_db)) -> dict[str, Any]:
     """
     Verificación pública del dictamen (destino del QR). Solo confirma
     autenticidad: proyecto, veredicto, fecha y SHA-256 del PDF. Sin datos de la red.
     """
-    # F13: pública y sin organización; devuelve solo el documento de esa huella
+    # F13: public and with no organization; it only returns the document of that hash
     with rls.context(rls.SYSTEM):
         return projects.verify(db, huella)

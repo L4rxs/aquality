@@ -1,30 +1,23 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Módulo: Telemetría IoT/SCADA Router
-Fecha: 2026-05-14
-Versión: 7.0.0
-Dependencias: fastapi, pydantic, sqlalchemy, api.core.database, api.core.security
+HTTP ingestion of SCADA/IoT sensor data (Phase 7A).
 
-Descripción:
-  Endpoint de ingesta HTTP para datos de sensores SCADA/IoT.
+- Physical range validation per sensor type (Pydantic @field_validator)
+- Storage and queries in api.services.telemetry_ingestion (F10b)
+- RBAC: only the roles 'admin' and 'ingeniero' can ingest data
+- Out-of-range data is marked data_quality='fuera_rango' but stored
+  (a batch is never rejected; it is marked and stored for the audit)
 
-  Implementa:
-  - Validación de rangos físicos por tipo de sensor (Pydantic @field_validator)
-  - Guardado y consultas en api.services.telemetry_ingestion (F10b)
-  - RBAC: solo roles 'admin' e 'ingeniero' pueden ingestar datos
-  - Datos fuera de rango se marcan como calidad_dato='fuera_rango' pero se persisten
-    (nunca rechazar batch; marcar y persistir para auditoría)
+Validated physical ranges:
+- presion: 0-120 mwc (metres of water column)
+- caudal:  ≥0 L/s (non-negative flow)
+- cloro:   0-5 mg/L (residual concentration)
 
-  Rangos físicos validados:
-  - presion: 0-120 mca (metros columna de agua)
-  - caudal:  ≥0 L/s (flujo no negativo)
-  - cloro:   0-5 mg/L (concentración residual)
-
-  Timezone: Todo en UTC. Grafana convierte a America/Bogota.
+Time zone: everything in UTC. Grafana converts to America/Bogota.
 """
 
 # =============================================================================
-# 1. IMPORTS (Orden estricto: stdlib → third-party → locales)
+# 1. IMPORTS (strict order: stdlib → third-party → local)
 # =============================================================================
 
 from datetime import datetime
@@ -45,18 +38,18 @@ from api.services import telemetry_ingestion, telemetry_summary
 router = APIRouter(prefix="/api/v1/telemetria", tags=["Telemetría IoT"])
 
 # =============================================================================
-# 3. SCHEMAS (Pydantic v2 con field_validator)
+# 3. SCHEMAS (Pydantic v2 with field_validator)
 # =============================================================================
 
-# Rangos físicos por tipo de sensor (mca, L/s, mg/L)
-RANGOS_FISICOS = {
-    "presion": (0, 120),  # 0-120 metros columna de agua
+# Physical ranges per sensor type (mwc, L/s, mg/L)
+PHYSICAL_RANGES = {
+    "presion": (0, 120),  # 0-120 metres of water column
     "caudal": (0, 500),  # 0-500 L/s (no negativo)
-    "cloro": (0, 5),  # 0-5 mg/L concentración residual
+    "cloro": (0, 5),  # 0-5 mg/L residual concentration
 }
 
 
-class LecturaSchema(BaseModel):
+class ReadingSchema(BaseModel):
     """
     Schema de una lectura individual de sensor SCADA/IoT.
 
@@ -74,25 +67,24 @@ class LecturaSchema(BaseModel):
 
     @field_validator("tipo_sensor")
     @classmethod
-    def validar_tipo_sensor(cls, v):
-        """Valida que tipo_sensor sea uno de los permitidos."""
-        tipos_validos = ("presion", "caudal", "cloro")
-        if v not in tipos_validos:
-            raise ValueError(f"tipo_sensor '{v}' no válido. Permitidos: {tipos_validos}")
+    def validate_sensor_type(cls, v):
+        """Checks that sensor_type is one of the allowed ones."""
+        valid_types = ("presion", "caudal", "cloro")
+        if v not in valid_types:
+            raise ValueError(f"tipo_sensor '{v}' no válido. Permitidos: {valid_types}")
         return v
 
     @model_validator(mode="after")
-    def validar_rango_fisico(self):
+    def validate_physical_range(self):
         """
-        Valida rango físico del valor según tipo de sensor.
-        Ejecuta DESPUÉS de todos los campos, garantizando que calidad_dato
-        se sobreescribe correctamente.
+        Checks the physical range of the value according to the sensor type.
+        It runs AFTER all the fields, so data_quality is overwritten correctly.
 
-        Si el valor está fuera de rango, marca calidad_dato='fuera_rango'.
-        NUNCA rechaza la lectura (persiste para auditoría SCADA).
+        If the value is out of range, it sets data_quality='fuera_rango'.
+        It NEVER rejects the reading (it is stored for the SCADA audit).
         """
-        if self.tipo_sensor in RANGOS_FISICOS:
-            min_v, max_v = RANGOS_FISICOS[self.tipo_sensor]
+        if self.tipo_sensor in PHYSICAL_RANGES:
+            min_v, max_v = PHYSICAL_RANGES[self.tipo_sensor]
             if not (min_v <= self.valor <= max_v):
                 self.calidad_dato = "fuera_rango"
         return self
@@ -103,9 +95,9 @@ class LecturaSchema(BaseModel):
 # =============================================================================
 
 
-@router.post("/ingesta", response_model=None)
-def ingesta_telemetria(
-    lecturas: list[LecturaSchema],
+@router.post("/ingesta", response_model=None, summary="Ingesta Telemetria")
+def ingest_telemetry(
+    lecturas: list[ReadingSchema],
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ) -> dict[str, Any]:
@@ -122,8 +114,8 @@ def ingesta_telemetria(
     return telemetry_ingestion.ingest(db, [lec.model_dump() for lec in lecturas])
 
 
-@router.get("/fusion/{nodo_id}", response_model=None)
-def consultar_fusion(
+@router.get("/fusion/{nodo_id}", response_model=None, summary="Consultar Fusion")
+def query_fusion(
     nodo_id: str,
     red_id: int = Query(..., description="ID de la red (PK compuesta)"),
     db: Session = Depends(get_db),
@@ -133,8 +125,8 @@ def consultar_fusion(
     return telemetry_ingestion.fusion(db, nodo_id, red_id)
 
 
-@router.get("/sensores", response_model=None)
-def resumen_sensores(
+@router.get("/sensores", response_model=None, summary="Resumen Sensores")
+def sensors_summary(
     red_id: int = Query(..., description="ID de la red"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),

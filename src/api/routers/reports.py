@@ -1,13 +1,13 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Reportes regulatorios (IANC + calidad del agua) — Semana 4.
+Regulatory reports (NRW + water quality) — Week 4.
 
-- Generación asíncrona en Celery (cola general) y seguimiento en async_tasks.
-- Historial con estado, SHA-256 e indicadores reales del periodo
-  (indicadores_snapshot): un indicador sin registros es null, nunca 0.
-- Descarga solo de referencias del almacén de objetos (o, en filas anteriores a
-  F11, de rutas del volumen de reportes) y con verificación de integridad: si
-  el archivo ya no coincide con el SHA-256 registrado, no se entrega.
+- Asynchronous generation in Celery (queue `default`), tracked in async_tasks.
+- History with status, SHA-256 and real indicators of the period
+  (indicators_snapshot): an indicator with no records is null, never 0.
+- Downloads only of references of the object storage (or, in rows from before F11, of
+  paths of the reports volume) and with an integrity check: if the file no longer
+  matches the recorded SHA-256, it is not delivered.
 """
 
 from fastapi import APIRouter, Depends, Query
@@ -20,15 +20,15 @@ from api.services import reports
 
 router = APIRouter(prefix="/api/v1/reportes", tags=["Reportes regulatorios"])
 
-# El ingeniero prepara el reporte del piloto; gerencia lo revisa.
-ROLES_REPORTES = ["admin", "gerencia", "ingeniero"]
+# The ingeniero prepares the pilot's report; gerencia reviews it.
+REPORT_ROLES = ["admin", "gerencia", "ingeniero"]
 
 
-@router.post("/semanal")
-def trigger_reporte_semanal(
+@router.post("/semanal", summary="Trigger Reporte Semanal")
+def trigger_weekly_report(
     red_codigo: str = Query(..., description="Código de la red hidráulica"),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_REPORTES)),
+    current_user: dict = Depends(require_role(REPORT_ROLES)),
 ):
     task_id = reports.enqueue_weekly(db, red_codigo)
     return JSONResponse(
@@ -41,11 +41,11 @@ def trigger_reporte_semanal(
     )
 
 
-@router.get("/descargar/{reporte_id}")
-def descargar_reporte(
+@router.get("/descargar/{reporte_id}", summary="Descargar Reporte")
+def download_report(
     reporte_id: int,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_REPORTES)),
+    current_user: dict = Depends(require_role(REPORT_ROLES)),
 ):
     pdf = reports.read_file(db, reporte_id)
     return Response(
@@ -55,10 +55,10 @@ def descargar_reporte(
     )
 
 
-@router.get("/historial")
-def historial_reportes(
+@router.get("/historial", summary="Historial Reportes")
+def report_history(
     red_codigo: str = Query(None, description="Código de la red hidráulica"),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_REPORTES)),
+    current_user: dict = Depends(require_role(REPORT_ROLES)),
 ):
     return reports.history(db, red_codigo)

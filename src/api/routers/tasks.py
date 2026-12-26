@@ -26,11 +26,11 @@ def get_task_status(
     """
     row = async_tasks.get_record(db, task_id)
 
-    estado_db = row[0] if row else None
+    db_status = row[0] if row else None
     if row is None:
-        # F13: el registro está bajo RLS, pero el backend de Celery (Redis) no sabe de
-        # organizaciones. Sin registro visible no se consulta: una tarea de otra
-        # organización (o una aún no registrada) se ve como pendiente y sin datos.
+        # F13: the record is under RLS, but the Celery backend (Redis) knows nothing about organizations. Without a
+        # visible record it is not queried: a task of another organization (or one not recorded yet) shows as pending
+        # and with no data.
         return {
             "task_id": task_id,
             "state": "PENDING",
@@ -44,10 +44,10 @@ def get_task_status(
             "intentos": None,
         }
 
-    if estado_db == "COMPLETED":
-        # F24c (D-M2-7): la base ya tiene el resultado completo (TareaRastreada lo guarda
-        # antes que Celery). No se vuelve a leer y decodificar de Redis una segunda copia
-        # (el cierre de una red de 5.000 nudos pesa varios MB) en cada consulta.
+    if db_status == "COMPLETED":
+        # F24c (D-M2-7): the database already has the full result (TrackedTask stores it before Celery). A second copy
+        # is not read and decoded from Redis again on every query (the shutdown of a 5,000-node network weighs several
+        # MB).
         return {
             "task_id": task_id,
             "state": "SUCCESS",
@@ -57,41 +57,40 @@ def get_task_status(
             "etapa": None,
             "mensaje": None,
             "started_at": row[3].isoformat() if row[3] else None,
-            "estado_db": estado_db,
+            "estado_db": db_status,
             "intentos": row[4],
         }
 
-    # Consultar estado real de Celery. Si el meta del backend está corrupto
-    # (ej: FAILURE manual sin exc_type), caer al estado de la BD en vez de 500.
+    # Actual state in Celery. If the backend's metadata is corrupt (e.g. a manual FAILURE without exc_type), fall back
+    # to the state in the database instead of a 500.
     try:
         res = AsyncResult(task_id, app=celery_app)
-        state = res.state if res.state != "PENDING" else (estado_db or "PENDING")
+        state = res.state if res.state != "PENDING" else (db_status or "PENDING")
         ready = res.ready()
         result = res.result if ready else (row[1] if row else None)
         try:
             failed = res.failed()
         except Exception:
             logger.warning("Meta de Celery ilegible al consultar si la tarea falló; se usa la base", exc_info=True)
-            failed = estado_db == "FAILED"
+            failed = db_status == "FAILED"
         error = str(res.result) if failed else (row[2] if row else None)
         info = res.info
         progress = info.get("progress", 0) if isinstance(info, dict) else 0
-        etapa = info.get("etapa") if isinstance(info, dict) and not ready else None
-        mensaje = info.get("mensaje") if isinstance(info, dict) and not ready else None
+        stage = info.get("etapa") if isinstance(info, dict) and not ready else None
+        message = info.get("mensaje") if isinstance(info, dict) and not ready else None
     except Exception as exc:
         logger.warning(f"Meta de Celery ilegible para tarea {task_id}, usando BD: {exc}", exc_info=True)
-        state = estado_db or "PENDING"
+        state = db_status or "PENDING"
         result = row[1] if row else None
         error = row[2] if row else None
         progress = 0
-        etapa = mensaje = None
+        stage = message = None
 
-    # F3: la base manda cuando ya cerró la tarea. Si el worker murió, Celery
-    # se queda en STARTED; la limpieza periódica (o el límite de reentregas)
-    # deja el registro en FAILED con el motivo, y eso es lo que se informa.
-    if estado_db == "FAILED" and state not in ("SUCCESS", "FAILURE"):
+    # F3: the database rules once it has closed the task. If the worker died, Celery stays in STARTED; the periodic
+    # cleanup (or the redelivery limit) leaves the record in FAILED with the reason, and that is what is reported.
+    if db_status == "FAILED" and state not in ("SUCCESS", "FAILURE"):
         state, error = "FAILURE", row[2]
-    elif estado_db == "COMPLETED" and state in ("PENDING", "STARTED", "RETRY"):
+    elif db_status == "COMPLETED" and state in ("PENDING", "STARTED", "RETRY"):
         state, result = "SUCCESS", row[1]
 
     return {
@@ -100,9 +99,9 @@ def get_task_status(
         "result": result,
         "error": error,
         "progress": 100 if state == "SUCCESS" else progress,
-        "etapa": etapa,
-        "mensaje": mensaje,
+        "etapa": stage,
+        "mensaje": message,
         "started_at": row[3].isoformat() if row and row[3] else None,
-        "estado_db": estado_db,
+        "estado_db": db_status,
         "intentos": row[4] if row else None,
     }

@@ -160,7 +160,7 @@ class TestProgreso:
         progress.report(SimpleNamespace(request=SimpleNamespace(id="t"), update_state=falla), 10, "x", "y")
 
     def test_tareas_devuelve_etapa_y_mensaje_en_curso(self, client, admin_token, monkeypatch):
-        import api.routers.tareas as rt
+        import api.routers.tasks as rt
 
         class Falso:
             def __init__(self, *_a, **_k):

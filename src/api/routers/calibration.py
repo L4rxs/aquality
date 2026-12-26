@@ -1,37 +1,15 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Módulo: Calibración Automática - Router REST (Fase 3A)
-Fecha: 2026-04-28
-Versión: 1.0.0
+REST router of the automatic calibration pipeline (Phase 3A).
 
-Descripción:
-  Endpoints REST para el pipeline de calibración automática.
+POST /api/v1/calibracion/upload          → receives the billing CSV and starts the pipeline
+GET  /api/v1/calibracion/historial       → lists earlier calibrations (paginated)
+GET  /api/v1/calibracion/historial/{id}  → full detail of a calibration
 
-  Endpoints:
-    POST /api/v1/calibracion/upload    → Recibe CSV de facturación y lanza pipeline
-    GET  /api/v1/calibracion/historial → Lista calibraciones anteriores (paginado)
-    GET  /api/v1/calibracion/historial/{id} → Detalle completo de una calibración
+Required CSV format (UTF-8, comma separated):
+    conexion_id, period_month, period_year, consumo_m3 [, latitud, longitud]
 
-  Formato CSV requerido (UTF-8, separador coma):
-    conexion_id, periodo_mes, periodo_ano, consumo_m3 [, latitud, longitud]
-
-  Roles permitidos:
-    - upload:   admin, ingeniero
-    - historial/detalle: admin, gerencia, ingeniero
-
-  Test rápido:
-    TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/login \\
-      -d "username=admin&password=CambiaEstaContrasena2025!" | jq -r '.access_token')
-
-    curl -X POST http://localhost:8000/api/v1/calibracion/upload \\
-      -H "Authorization: Bearer $TOKEN" \\
-      -F "file=@test_facturacion.csv" \\
-      -F "red_codigo=cerete"
-    # Esperado: 201 Created
-
-    curl http://localhost:8000/api/v1/calibracion/historial \\
-      -H "Authorization: Bearer $TOKEN" | jq
-    # Esperado: {"red": "cerete", "total": 0, "calibraciones": []}
+Allowed roles: upload → admin, ingeniero; historial and detail → admin, gerencia, ingeniero.
 """
 
 import logging
@@ -51,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/calibracion", tags=["Calibración"])
 
-ROLES_LECTURA = ["admin", "gerencia", "ingeniero"]
+READ_ROLES = ["admin", "gerencia", "ingeniero"]
 
 
 @router.post(
@@ -61,7 +39,7 @@ ROLES_LECTURA = ["admin", "gerencia", "ingeniero"]
     summary="Upload CSV de facturación e inicio de pipeline de calibración",
     response_description="CSV recibido y tarea de calibración iniciada en background",
 )
-async def upload_csv_facturacion(
+async def upload_billing_csv(
     file: UploadFile = File(..., description="Archivo CSV UTF-8, separador coma"),
     red_codigo: str | None = Query(
         default=None,
@@ -92,8 +70,8 @@ async def upload_csv_facturacion(
     **Roles requeridos:** `admin`, `ingeniero`
     """
     csv = svc.validate_csv(file.filename, await file.read())
-    encolado = svc.enqueue_pipeline(db, csv, red_id, red_codigo, current_user)
-    task_id = encolado["task_id"]
+    enqueued = svc.enqueue_pipeline(db, csv, red_id, red_codigo, current_user)
+    task_id = enqueued["task_id"]
     return JSONResponse(
         status_code=202,
         headers={"X-Async-Migration": "7.5"},
@@ -102,7 +80,7 @@ async def upload_csv_facturacion(
             "archivo": file.filename,
             "registros": csv.valid_rows,
             "filas_descartadas": csv.original_rows - csv.valid_rows,
-            "red": encolado["codigo"],
+            "red": enqueued["codigo"],
             "task_id": task_id,
             "status_url": f"/api/v1/tareas/{task_id}",
             "estimated_seconds": 600,
@@ -113,12 +91,12 @@ async def upload_csv_facturacion(
 
 
 @router.get("/historial", summary="Historial de calibraciones de una red", response_model=None)
-def obtener_historial(
+def get_history(
     red_codigo: str | None = Query(default=None, min_length=2, max_length=50),
     red_id: int | None = Query(default=None, ge=1, description="Red (F6); si llega, manda sobre red_codigo"),
     limite: int = Query(default=10, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_LECTURA)),
+    current_user: dict = Depends(require_role(READ_ROLES)),
 ) -> dict[str, Any]:
     """
     Calibraciones de la red, la más reciente primero, con MAE antes y después,
@@ -126,14 +104,14 @@ def obtener_historial(
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    respuesta = svc.history(db, red_id, red_codigo, limite)
+    response = svc.history(db, red_id, red_codigo, limite)
     logger.info(
         "Historial calibraciones consultado: red=%s registros=%d usuario=%s",
-        respuesta["red"],
-        respuesta["total"],
+        response["red"],
+        response["total"],
         current_user.get("username"),
     )
-    return respuesta
+    return response
 
 
 @router.get(
@@ -141,10 +119,10 @@ def obtener_historial(
     summary="Detalle de una calibración: candidato frente al modelo activo",
     response_model=None,
 )
-def detalle_calibracion(
+def calibration_detail(
     calibracion_id: int,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_LECTURA)),
+    current_user: dict = Depends(require_role(READ_ROLES)),
 ) -> dict[str, Any]:
     """
     Comparación del candidato con el modelo activo (F6): MAE antes y después,
@@ -158,16 +136,16 @@ def detalle_calibracion(
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    detalle = svc.detail(db, calibracion_id)
+    detail = svc.detail(db, calibracion_id)
     logger.info("Detalle calibración consultado: id=%d usuario=%s", calibracion_id, current_user.get("username"))
-    return detalle
+    return detail
 
 
 @router.get("/versiones", summary="Versiones del modelo activo de una red", response_model=None)
-def versiones_modelo(
+def model_versions(
     red_id: int = Query(..., ge=1),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_LECTURA)),
+    current_user: dict = Depends(require_role(READ_ROLES)),
 ) -> dict[str, Any]:
     """
     Modelo activo (SHA-256 y fecha del archivo) y cada aprobación que lo
@@ -183,7 +161,7 @@ def versiones_modelo(
     summary="Aprobar un candidato calibrado y promoverlo a modelo activo",
     response_model=None,
 )
-def aprobar_calibracion_endpoint(
+def approve_calibration_endpoint(
     calibracion_id: int,
     request: Request,
     body: ApproveRequest | None = None,
@@ -199,19 +177,19 @@ def aprobar_calibracion_endpoint(
 
     **Roles:** `admin`, `ingeniero`
     """
-    confirmar = bool(body and body.confirmar_sin_validacion)
-    texto = body.confirmacion_texto if body else None
-    resultado = svc.approve(db, calibracion_id, current_user, confirmar, texto)
+    confirm = bool(body and body.confirmar_sin_validacion)
+    text_value = body.confirmacion_texto if body else None
+    result = svc.approve(db, calibracion_id, current_user, confirm, text_value)
     access_log.register(
         access_log.CALIBRATION_APPROVED,
         request=request,
         user=current_user,
         detail={
             "calibracion_id": calibracion_id,
-            "confirmar_sin_validacion": confirmar,
-            "confirmacion_texto": texto,
-            "estado_previo": resultado.get("estado_previo"),
-            "modelo_sha256": resultado.get("modelo_sha256"),
+            "confirmar_sin_validacion": confirm,
+            "confirmacion_texto": text_value,
+            "estado_previo": result.get("estado_previo"),
+            "modelo_sha256": result.get("modelo_sha256"),
         },
     )
-    return resultado
+    return result

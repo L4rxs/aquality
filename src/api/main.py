@@ -12,36 +12,36 @@ from api.core import rls
 from api.core.compat import DeprecatedAliases
 from api.core.health import get_health_status
 from api.core.logging import log_requests, setup_logging
-from api.core.problems import register as registrar_problemas
+from api.core.problems import register as register_problem_handlers
 from api.core.rate_limit import health_limiter
 from api.core.security import require_role
 from api.routers import (
     kpis,
-    simulaciones,
-    tareas,
-    telemetria,  # Fase 7A
+    simulations,
+    tasks,
+    telemetry,  # Phase 7A
 )
-from api.routers.alertas import router as alertas_router
-from api.routers.auditoria import router as auditoria_router  # Semana 3
+from api.routers.ai import router as ai_router  # F5: AI status per network
+from api.routers.alerts import router as alerts_router
+from api.routers.audit import router as audit_router  # Week 3
 from api.routers.auth import router as auth_router
-from api.routers.balance import router as balance_router  # Fase 6A
-from api.routers.calibration import router as calibration_router  # Fase 3A
-from api.routers.calidad import router as calidad_router  # Fase 6B
-from api.routers.campo import router as campo_router  # Semana 2
+from api.routers.balance import router as balance_router  # Phase 6A
+from api.routers.calibration import router as calibration_router  # Phase 3A
 from api.routers.contingency import router as contingency_router
-from api.routers.firmas import router as firmas_router  # F27
+from api.routers.field_measurements import router as field_router  # Week 2
 from api.routers.flow_zones import router as flow_zones_router
-from api.routers.ia import router as ia_router  # F5: estado de la IA por red
 from api.routers.modules import router as modules_router
+from api.routers.network_elements import router as network_elements_router
+from api.routers.networks import router as networks_router
 from api.routers.overview import router as overview_router
-from api.routers.perfil_profesional import router as perfil_profesional_router  # F27
-from api.routers.red import router as red_router
-from api.routers.redes import router as redes_router
-from api.routers.reportes import router as reportes_router  # Fase 6C
-from api.routers.scada_control import router as scada_control_router  # Fase 10.4
-from api.routers.scenarios import router as scenarios_router  # Fase 4A
-from api.routers.usuarios import router as usuarios_router  # F27b
-from api.routers.visitas import router as visitas_router  # F12: planes de visita de campo
+from api.routers.professional_profile import router as professional_profile_router  # F27
+from api.routers.quality import router as quality_router  # Phase 6B
+from api.routers.reports import router as reports_router  # Phase 6C
+from api.routers.scada_control import router as scada_control_router  # Phase 10.4
+from api.routers.scenarios import router as scenarios_router  # Phase 4A
+from api.routers.signatures import router as signatures_router  # F27
+from api.routers.users import router as users_router  # F27b
+from api.routers.visits import router as visits_router  # F12: field visit plans
 
 # Configurar logs JSON
 setup_logging()
@@ -50,17 +50,16 @@ logger = structlog.get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Ciclo de vida de la app. La simulación horaria la programa Celery Beat."""
+    """Life cycle of the app. Celery Beat schedules the hourly simulation."""
     logger.info("Aquality API iniciada. Schedulers gestionados por Celery Beat.")
     yield
-    # scheduler.stop()  # Desactivado
+    # scheduler.stop()  # Disabled
     logger.info("Aquality API detenida.")
 
 
-# F6: la documentación interactiva ya no es pública. FastAPI no publica
-# /docs, /redoc ni /openapi.json; se sirven abajo como rutas que exigen el rol
-# `admin` (cookie de sesión o Bearer), así el test transversal de F2 las cubre.
-# El paso 4 de la demostración ya no la usa (pantalla /calibracion).
+# F6: the interactive documentation is no longer public. FastAPI does not publish /docs, /redoc or /openapi.json; they
+# are served below as routes that require the `admin` role (session cookie or Bearer), so the cross-cutting F2 test
+# covers them. Step 4 of the demo no longer uses it (/calibracion screen).
 app = FastAPI(
     title="Aquality API",
     version="9.5.0",
@@ -71,28 +70,27 @@ app = FastAPI(
     openapi_url=None,
 )
 
-# Integrar middleware de logging estructurado
+# Structured logging middleware
 app.middleware("http")(log_requests)
 
-# Configuración CORS estricta
+# Strict CORS configuration
 cors_origins_str = os.getenv(
     "CORS_ORIGINS",
     "http://localhost:3000,http://localhost:8000,http://localhost:5173,http://localhost:3002,http://127.0.0.1:3002,http://localhost:3003,http://127.0.0.1:3003",
 )
 CORS_ORIGINS = [origin.strip() for origin in cors_origins_str.split(",") if origin.strip()]
 
-# F10a: errores en formato único RFC 9457 (application/problem+json)
-registrar_problemas(app)
+# F10a: errors in a single RFC 9457 format (application/problem+json)
+register_problem_handlers(app)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=CORS_ORIGINS,  # ✅ Solo orígenes explícitos
+    allow_origins=CORS_ORIGINS,  # ✅ Only explicit origins
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
     allow_headers=["Authorization", "Content-Type"],
-    # Huellas de integridad de los PDF (dictamen de auditoría y reportes)
-    # Retry-After: espera del bloqueo de login (429, F2)
-    # X-Enlace-Visita: enlace nuevo del plan de visita que lleva el QR del PDF (F12)
+    # Integrity hashes of the PDFs (audit opinion and reports). Retry-After: wait of the login lockout (429, F2).
+    # X-Enlace-Visita: new link of the visit plan carried by the QR of the PDF (F12)
     expose_headers=[
         "X-Content-SHA256",
         "X-Huella-SHA256",
@@ -101,62 +99,62 @@ app.add_middleware(
         "X-Enlace-Visita",
         "X-Enlace-Visita-Id",
         "X-Enlace-Visita-Nuevo",
-        "X-Debe-Cambiar-Password",  # F27b: contraseña inicial pendiente de cambio
-        "Deprecation",  # F13: alias obsoletos de `municipio`
+        "X-Debe-Cambiar-Password",  # F27b: initial password still to be changed
+        "Deprecation",  # F13: deprecated aliases of `municipio`
         "Link",
     ],
 )
 
-# F13: alias obsoletos de `municipio` (ruta y parámetros) durante una versión.
-# Se agrega al final: es el middleware más externo y traduce antes del enrutado.
+# F13: deprecated aliases of `municipio` (route and parameters) for one version. Added last: it is the outermost
+# middleware and translates before routing.
 app.add_middleware(DeprecatedAliases)
 
 
-# Inclusión de enrutadores
-app.include_router(simulaciones.router)
+# Routers
+app.include_router(simulations.router)
 app.include_router(kpis.router)
-app.include_router(red_router, prefix="/api/v1")
-app.include_router(alertas_router, prefix="/api/v1")
+app.include_router(network_elements_router, prefix="/api/v1")
+app.include_router(alerts_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
-app.include_router(perfil_profesional_router, prefix="/api/v1")  # F27: perfil profesional
-app.include_router(firmas_router, prefix="/api/v1")  # F27: firma electrónica
-app.include_router(usuarios_router, prefix="/api/v1")  # F27b: gestión de usuarios
-app.include_router(calibration_router, prefix="/api/v1")  # Fase 3A
-app.include_router(scenarios_router, prefix="/api/v1")  # Fase 4A
-app.include_router(balance_router)  # Fase 6A (prefix ya definido en router)
-app.include_router(calidad_router)  # Fase 6B (prefix ya definido en router)
-app.include_router(reportes_router)  # Fase 6C (prefix ya definido en router)
-app.include_router(telemetria.router)  # Fase 7A (prefix ya definido en router)
-app.include_router(tareas.router, prefix="/api/v1/tareas", tags=["Tareas Async"])
+app.include_router(professional_profile_router, prefix="/api/v1")  # F27: perfil profesional
+app.include_router(signatures_router, prefix="/api/v1")  # F27: electronic signature
+app.include_router(users_router, prefix="/api/v1")  # F27b: user management
+app.include_router(calibration_router, prefix="/api/v1")  # Phase 3A
+app.include_router(scenarios_router, prefix="/api/v1")  # Phase 4A
+app.include_router(balance_router)  # Phase 6A (prefix already set in the router)
+app.include_router(quality_router)  # Phase 6B (prefix already set in the router)
+app.include_router(reports_router)  # Phase 6C (prefix already set in the router)
+app.include_router(telemetry.router)  # Phase 7A (prefix already set in the router)
+app.include_router(tasks.router, prefix="/api/v1/tareas", tags=["Tareas Async"])
 app.include_router(overview_router)
-app.include_router(scada_control_router, prefix="/api/v1")  # Fase 10.4 Sprint 4
-app.include_router(redes_router, prefix="/api/v1")
-app.include_router(campo_router, prefix="/api/v1")  # Semana 2: mediciones de campo
-app.include_router(auditoria_router, prefix="/api/v1")  # Semana 3: auditoría de proyectos
-app.include_router(ia_router, prefix="/api/v1")  # F5
-app.include_router(visitas_router, prefix="/api/v1")  # F12
+app.include_router(scada_control_router, prefix="/api/v1")  # Phase 10.4 Sprint 4
+app.include_router(networks_router, prefix="/api/v1")
+app.include_router(field_router, prefix="/api/v1")  # Week 2: field measurements
+app.include_router(audit_router, prefix="/api/v1")  # Week 3: project audit
+app.include_router(ai_router, prefix="/api/v1")  # F5
+app.include_router(visits_router, prefix="/api/v1")  # F12
 app.include_router(contingency_router, prefix="/api/v1")  # E0m: modo contingencia
-app.include_router(flow_zones_router, prefix="/api/v1")  # E0n: pérdidas por tramo
-app.include_router(modules_router, prefix="/api/v1")  # Lanzador: módulos que requieren atención
+app.include_router(flow_zones_router, prefix="/api/v1")  # E0n: head loss per link
+app.include_router(modules_router, prefix="/api/v1")  # Launcher: modules that need attention
 
 
-SOLO_ADMIN = require_role(["admin"])
+ADMIN_ONLY = require_role(["admin"])
 
 
 @app.get("/openapi.json", include_in_schema=False)
-def openapi_admin(current_user: dict = Depends(SOLO_ADMIN)):
+def openapi_admin(current_user: dict = Depends(ADMIN_ONLY)):
     """Esquema OpenAPI, solo para `admin` (F6)."""
     return JSONResponse(app.openapi())
 
 
 @app.get("/docs", include_in_schema=False)
-def docs_admin(current_user: dict = Depends(SOLO_ADMIN)):
+def docs_admin(current_user: dict = Depends(ADMIN_ONLY)):
     """Swagger UI, solo para `admin` (F6). Pide /openapi.json con la misma cookie."""
     return get_swagger_ui_html(openapi_url="/openapi.json", title=f"{app.title} - documentación")
 
 
 @app.get("/redoc", include_in_schema=False)
-def redoc_admin(current_user: dict = Depends(SOLO_ADMIN)):
+def redoc_admin(current_user: dict = Depends(ADMIN_ONLY)):
     """ReDoc, solo para `admin` (F6)."""
     return get_redoc_html(openapi_url="/openapi.json", title=f"{app.title} - ReDoc")
 
@@ -166,13 +164,13 @@ def health_check(request: Request):
     """Health check enriquecido con rate limiting."""
     health_limiter.check(request)
 
-    with rls.context(rls.SYSTEM):  # F13: estado de toda la instalación, sin datos de ninguna red
+    with rls.context(rls.SYSTEM):  # F13: status of the whole installation, with no data of any network
         health = get_health_status(version=app.version)
 
     if health["status"] == "healthy":
         status_code = 200
     elif health["status"] == "degraded":
-        status_code = 200  # Sigue respondiendo pero degradado
+        status_code = 200  # Still answering, but degraded
     else:
         status_code = 503  # Service Unavailable
 

@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Panel general del Centro de Operaciones (KPIs y línea de tiempo). La lógica vive en
-``api.services.overview`` (F10a)."""
+"""Overview of the Operations Centre (KPIs and timeline). The logic lives in
+``api.services.overview`` (F10a).
+"""
 
 from typing import Any
 

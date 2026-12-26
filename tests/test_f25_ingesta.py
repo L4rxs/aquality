@@ -416,7 +416,7 @@ class TestEscala:
 
 
 def test_router_de_redes_sin_sql():
-    fuente = (RAIZ / "src" / "api" / "routers" / "redes.py").read_text(encoding="utf-8")
+    fuente = (RAIZ / "src" / "api" / "routers" / "networks.py").read_text(encoding="utf-8")
     assert not re.search(r"\btext\(|execute\(|SELECT |INSERT |UPDATE ", fuente)
     assert fuente.count("require_role") >= 7
 

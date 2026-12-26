@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Mediciones de campo (Semana 2 — respuesta a MinVivienda).
+Field measurements (Week 2 — answer to MinVivienda).
 
-POST /api/v1/campo/mediciones/puntual     lectura de manómetro
-POST /api/v1/campo/mediciones/datalogger  CSV de data-logger
-GET  /api/v1/campo/mediciones             historial
-GET  /api/v1/campo/metricas               MAE/RMSE/sesgo medido vs simulado
+POST /api/v1/campo/mediciones/puntual     gauge reading
+POST /api/v1/campo/mediciones/datalogger  data-logger CSV
+GET  /api/v1/campo/mediciones             history
+GET  /api/v1/campo/metricas               MAE/RMSE/bias of measured vs simulated
 """
 
 from datetime import datetime
@@ -20,12 +20,12 @@ from api.services import field_measurements as svc
 
 router = APIRouter(prefix="/campo", tags=["Mediciones de campo"])
 
-ROLES_CAPTURA = ["admin", "ingeniero", "operador"]
-ROLES_LECTURA = ROLES_CAPTURA + ["gerencia"]
+CAPTURE_ROLES = ["admin", "ingeniero", "operador"]
+READ_ROLES = CAPTURE_ROLES + ["gerencia"]
 MAX_CSV_BYTES = 10 * 1024 * 1024
 
 
-class MedicionPuntualIn(BaseModel):
+class SpotMeasurementIn(BaseModel):
     red_id: int
     nodo_id: str | None = Field(None, max_length=50, description="Nodo; o use lat/lon")
     lat: float | None = Field(None, ge=-90, le=90)
@@ -38,7 +38,7 @@ class MedicionPuntualIn(BaseModel):
     plan_visita_id: int | None = Field(None, description="F12: plan de visita contra el que se registra")
 
     @model_validator(mode="after")
-    def _nodo_o_gps(self):
+    def _node_or_gps(self):
         if not self.nodo_id and (self.lat is None or self.lon is None):
             raise ValueError("Indique nodo_id o la coordenada GPS (lat y lon)")
         return self
@@ -48,11 +48,11 @@ def _http(e: svc.MeasurementError) -> HTTPException:
     return HTTPException(status_code=e.http_status, detail=str(e))
 
 
-@router.post("/mediciones/puntual", status_code=201)
-def registrar_medicion_puntual(
-    body: MedicionPuntualIn,
+@router.post("/mediciones/puntual", status_code=201, summary="Registrar Medicion Puntual")
+def record_spot_measurement(
+    body: SpotMeasurementIn,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_CAPTURA)),
+    current_user: dict = Depends(require_role(CAPTURE_ROLES)),
 ):
     """
     Registra una lectura de manómetro y la compara con la presión simulada del
@@ -78,8 +78,8 @@ def registrar_medicion_puntual(
         raise _http(e) from e
 
 
-@router.post("/mediciones/datalogger", status_code=201)
-async def registrar_datalogger(
+@router.post("/mediciones/datalogger", status_code=201, summary="Registrar Datalogger")
+async def record_datalogger(
     red_id: int = Form(...),
     instrumento_codigo: str = Form(..., min_length=2, max_length=60),
     unidad: str = Form("mca"),
@@ -91,7 +91,7 @@ async def registrar_datalogger(
     plan_visita_id: int | None = Form(None),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_CAPTURA)),
+    current_user: dict = Depends(require_role(CAPTURE_ROLES)),
 ):
     """
     CSV con columnas de fecha (fecha_hora|timestamp|fecha) y presión
@@ -100,16 +100,16 @@ async def registrar_datalogger(
     """
     if not (file.filename or "").lower().endswith((".csv", ".txt")):
         raise HTTPException(status_code=400, detail="Suba un archivo .csv")
-    contenido = await file.read()
-    if not contenido:
+    content = await file.read()
+    if not content:
         raise HTTPException(status_code=400, detail="El archivo está vacío")
-    if len(contenido) > MAX_CSV_BYTES:
+    if len(content) > MAX_CSV_BYTES:
         raise HTTPException(status_code=400, detail="El CSV supera 10 MB")
     try:
         return svc.record_datalogger(
             db,
             network_id=red_id,
-            content=contenido,
+            content=content,
             unit=unidad,
             instrument_code=instrumento_codigo,
             field_worker_id=current_user["id"],
@@ -125,22 +125,22 @@ async def registrar_datalogger(
         raise _http(e) from e
 
 
-@router.get("/mediciones")
-def listar_mediciones(
+@router.get("/mediciones", summary="Listar Mediciones")
+def list_measurements(
     red_id: int = Query(...),
     nodo_id: str | None = Query(None),
     limit: int = Query(100, ge=1, le=1000),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_LECTURA)),
+    current_user: dict = Depends(require_role(READ_ROLES)),
 ):
     return svc.list_measurements(db, red_id, nodo_id, limit)
 
 
-@router.get("/metricas")
-def metricas_campo(
+@router.get("/metricas", summary="Metricas Campo")
+def field_metrics(
     red_id: int = Query(...),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_LECTURA)),
+    current_user: dict = Depends(require_role(READ_ROLES)),
 ):
     """Error real del gemelo: MAE, RMSE y sesgo de medido vs simulado (misma hora)."""
     if not svc.network_exists(db, red_id):

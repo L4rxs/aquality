@@ -1,13 +1,13 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Gestión de usuarios desde la plataforma (F27b). Solo ``admin``.
+User management from the platform (F27b). ``admin`` only.
 
-GET   /usuarios                       usuarios con su rol y su perfil profesional
-POST  /usuarios                       crea un usuario con rol y contraseña inicial (la cambia al entrar)
-POST  /usuarios/{id}/activacion       desactiva o reactiva (nunca la propia cuenta)
-POST  /usuarios/{id}/password         contraseña temporal (la cambia en su próximo ingreso)
+GET   /usuarios                       users with their role and their professional profile
+POST  /usuarios                       creates a user with a role and an initial password (changed on entry)
+POST  /usuarios/{id}/activacion       deactivates or reactivates (never one's own account)
+POST  /usuarios/{id}/password         temporary password (changed on their next sign-in)
 
-Todo queda en la bitácora con identificadores, sin contraseñas.
+Everything is recorded in the log with identifiers, without passwords.
 """
 
 from typing import Any, Literal
@@ -20,14 +20,14 @@ from api.core import access_log
 from api.core.errors import DomainError
 from api.core.security import require_role
 from api.deps import get_db
-from api.services import users as servicio
+from api.services import users as service
 
 router = APIRouter(prefix="/usuarios", tags=["Usuarios"])
 
-SOLO_ADMIN = ["admin"]
+ADMIN_ONLY = ["admin"]
 
 
-class UsuarioIn(BaseModel):
+class UserIn(BaseModel):
     username: str = Field(..., min_length=3, max_length=50)
     email: str = Field(..., min_length=5, max_length=255)
     nombre_completo: str | None = Field(None, max_length=255)
@@ -35,7 +35,7 @@ class UsuarioIn(BaseModel):
     password: str = Field(..., min_length=1, max_length=100)
 
 
-class ActivacionIn(BaseModel):
+class ActivationIn(BaseModel):
     activo: bool
 
 
@@ -43,22 +43,22 @@ class PasswordIn(BaseModel):
     password: str = Field(..., min_length=1, max_length=100)
 
 
-@router.get("", response_model=None)
-def listar(db: Session = Depends(get_db), current_user: dict = Depends(require_role(SOLO_ADMIN))) -> dict[str, Any]:
+@router.get("", response_model=None, summary="Listar")
+def list_items(db: Session = Depends(get_db), current_user: dict = Depends(require_role(ADMIN_ONLY))) -> dict[str, Any]:
     """Usuarios de la instalación, los activos primero, con los roles disponibles."""
-    return servicio.list_items(db)
+    return service.list_items(db)
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, response_model=None)
-def crear(
-    body: UsuarioIn,
+@router.post("", status_code=status.HTTP_201_CREATED, response_model=None, summary="Crear")
+def create(
+    body: UserIn,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(SOLO_ADMIN)),
+    current_user: dict = Depends(require_role(ADMIN_ONLY)),
 ) -> dict[str, Any]:
     """Crea un usuario activo; debe cambiar la contraseña inicial en su primer ingreso."""
     try:
-        u = servicio.create(
+        u = service.create(
             db,
             current_user["id"],
             username=body.username,
@@ -86,21 +86,21 @@ def crear(
     return u
 
 
-@router.post("/{usuario_id}/activacion", response_model=None)
-def activacion(
+@router.post("/{usuario_id}/activacion", response_model=None, summary="Activacion")
+def activation(
     usuario_id: int,
-    body: ActivacionIn,
+    body: ActivationIn,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(SOLO_ADMIN)),
+    current_user: dict = Depends(require_role(ADMIN_ONLY)),
 ) -> dict[str, Any]:
     """Desactiva (cierra sus sesiones; no borra nada) o reactiva un usuario."""
-    accion = access_log.USER_REACTIVATED if body.activo else access_log.USER_DEACTIVATED
+    action = access_log.USER_REACTIVATED if body.activo else access_log.USER_DEACTIVATED
     try:
-        u = servicio.set_active(db, usuario_id, current_user["id"], body.activo)
+        u = service.set_active(db, usuario_id, current_user["id"], body.activo)
     except DomainError as e:
         access_log.register(
-            accion,
+            action,
             request=request,
             user=current_user,
             success=False,
@@ -109,7 +109,7 @@ def activacion(
         )
         raise
     access_log.register(
-        accion,
+        action,
         request=request,
         user=current_user,
         resource=f"usuario:{usuario_id}",
@@ -118,16 +118,16 @@ def activacion(
     return u
 
 
-@router.post("/{usuario_id}/password", response_model=None)
-def restablecer_password(
+@router.post("/{usuario_id}/password", response_model=None, summary="Restablecer Password")
+def reset_password(
     usuario_id: int,
     body: PasswordIn,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(SOLO_ADMIN)),
+    current_user: dict = Depends(require_role(ADMIN_ONLY)),
 ) -> dict[str, Any]:
     """Contraseña temporal para otro usuario; sus sesiones se cierran y la cambia al entrar."""
-    u = servicio.reset_password(db, usuario_id, current_user["id"], body.password)
+    u = service.reset_password(db, usuario_id, current_user["id"], body.password)
     access_log.register(
         access_log.USER_PASSWORD_RESET,
         request=request,

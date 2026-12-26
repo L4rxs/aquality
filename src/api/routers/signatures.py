@@ -1,19 +1,19 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Firma electrónica de dictámenes y reportes (F27; Ley 527 de 1999 y Decreto 2364 de 2012).
+Electronic signature of audit opinions and reports (F27; Law 527 of 1999 and Decree 2364 of 2012).
 
-GET   /firmas                        documentos firmables (filtro por estado y tipo) y la declaración
-GET   /firmas/{id}                   detalle
-GET   /firmas/{id}/pdf               PDF vigente (el firmado si lo hay), verificado contra su SHA-256
-POST  /firmas/{id}/firmar            firma: declaración aceptada + reautenticación con contraseña
-PATCH /firmas/{id}                   cambia el título de un pendiente; un firmado es inmutable (409)
-POST  /firmas/{id}/anular            anula un firmado con motivo y emite su reemplazo pendiente
-GET   /firmas/reglas/aval            versión vigente del conjunto de reglas, su aval y el historial
-POST  /firmas/reglas/aval            aval de la versión vigente: perfil validado + declaración + contraseña
-POST  /firmas/reglas/aval/{id}/revocar  revoca un aval con motivo (quien lo dio o un admin; F27b)
+GET   /firmas                        signable documents (filter by status and type) and the declaration
+GET   /firmas/{id}                   detail
+GET   /firmas/{id}/pdf               current PDF (the signed one if any), checked against its SHA-256
+POST  /firmas/{id}/firmar            sign: accepted declaration + password reauthentication
+PATCH /firmas/{id}                   changes the title of a pending one; a signed one is immutable (409)
+POST  /firmas/{id}/anular            voids a signed one with a reason and issues its pending replacement
+GET   /firmas/reglas/aval            current version of the rule set, its endorsement and the history
+POST  /firmas/reglas/aval            endorse the current version: validated profile + declaration + password
+POST  /firmas/reglas/aval/{id}/revocar  revokes an endorsement with a reason (its author or an admin; F27b)
 
-La verificación pública por QR sigue en GET /auditoria/verificar/{huella}.
-Todo queda en la bitácora, sin datos personales en el detalle.
+The public verification by QR is still GET /auditoria/verificar/{huella}.
+Everything is recorded in the log, with no personal data in the detail.
 """
 
 from typing import Any, Literal
@@ -28,62 +28,62 @@ from api.core.errors import DomainError
 from api.core.security import require_role, user_role
 from api.deps import get_db
 from api.services import rule_endorsements
-from api.services import signature as servicio
+from api.services import signature as service
 
 router = APIRouter(prefix="/firmas", tags=["Perfil profesional y firma"])
 
-ROLES_FIRMA = ["admin", "ingeniero"]
-ROLES_LECTURA = ["admin", "ingeniero", "gerencia"]
+SIGNING_ROLES = ["admin", "ingeniero"]
+READ_ROLES = ["admin", "ingeniero", "gerencia"]
 
 
-class FirmarIn(BaseModel):
+class SignIn(BaseModel):
     password: str = Field(..., min_length=1, max_length=200)
     acepta_declaracion: bool
 
 
-class ModificarIn(BaseModel):
+class ModifyIn(BaseModel):
     titulo: str = Field(..., min_length=3, max_length=300)
 
 
-class AnularIn(BaseModel):
+class VoidIn(BaseModel):
     motivo: str = Field(..., min_length=5, max_length=1000)
 
 
-class RevocarAvalIn(BaseModel):
+class RevokeEndorsementIn(BaseModel):
     motivo: str = Field(..., min_length=5, max_length=1000)
 
 
-class AvalarIn(BaseModel):
+class EndorseIn(BaseModel):
     reglas_version: str = Field(..., min_length=3, max_length=80)
     password: str = Field(..., min_length=1, max_length=200)
     acepta_declaracion: bool
 
 
-@router.get("", response_model=None)
-def listar(
+@router.get("", response_model=None, summary="Listar")
+def list_items(
     estado: Literal["pendiente_firma", "firmado", "anulado"] | None = Query(None),
     tipo: Literal["dictamen_auditoria", "reporte_regulatorio"] | None = Query(None),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_LECTURA)),
+    current_user: dict = Depends(require_role(READ_ROLES)),
 ) -> dict[str, Any]:
     """Documentos firmables, los más recientes primero, y el texto de la declaración de responsabilidad."""
-    return servicio.list_items(db, estado, tipo)
+    return service.list_items(db, estado, tipo)
 
 
-@router.get("/reglas/aval", response_model=None)
-def estado_aval(
-    db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
+@router.get("/reglas/aval", response_model=None, summary="Estado Aval")
+def endorsement_status(
+    db: Session = Depends(get_db), current_user: dict = Depends(require_role(READ_ROLES))
 ) -> dict[str, Any]:
     """Versión vigente del conjunto de reglas de auditoría y si un ingeniero validado la avaló."""
     return rule_endorsements.status(db)
 
 
-@router.post("/reglas/aval", response_model=None)
-def avalar(
-    body: AvalarIn,
+@router.post("/reglas/aval", response_model=None, summary="Avalar")
+def endorse(
+    body: EndorseIn,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_FIRMA)),
+    current_user: dict = Depends(require_role(SIGNING_ROLES)),
 ) -> dict[str, Any]:
     """Aval de la versión vigente; 409 si la versión cambió mientras se revisaba o si ya la avaló."""
     try:
@@ -109,13 +109,13 @@ def avalar(
     return r
 
 
-@router.post("/reglas/aval/{aval_id}/revocar", response_model=None)
-def revocar_aval(
+@router.post("/reglas/aval/{aval_id}/revocar", response_model=None, summary="Revocar Aval")
+def revoke_endorsement(
     aval_id: int,
-    body: RevocarAvalIn,
+    body: RevokeEndorsementIn,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_FIRMA)),
+    current_user: dict = Depends(require_role(SIGNING_ROLES)),
 ) -> dict[str, Any]:
     """Revoca un aval con motivo (quien lo dio o un admin). Los dictámenes firmados no cambian."""
     try:
@@ -138,38 +138,36 @@ def revocar_aval(
     return r
 
 
-@router.get("/{doc_id}", response_model=None)
-def detalle(
-    doc_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
+@router.get("/{doc_id}", response_model=None, summary="Detalle")
+def detail(
+    doc_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(READ_ROLES))
 ) -> dict[str, Any]:
     """Detalle de un documento firmable."""
-    return servicio.detail(db, doc_id)
+    return service.detail(db, doc_id)
 
 
 @router.get("/{doc_id}/pdf")
-def pdf(
-    doc_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_LECTURA))
-) -> Response:
+def pdf(doc_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(READ_ROLES))) -> Response:
     """PDF vigente del documento; 409 si el archivo no coincide con su SHA-256."""
-    contenido, sha, nombre = servicio.pdf(db, doc_id)
+    content, sha, name = service.pdf(db, doc_id)
     return Response(
-        contenido,
+        content,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{nombre}"', "X-Content-SHA256": sha},
+        headers={"Content-Disposition": f'attachment; filename="{name}"', "X-Content-SHA256": sha},
     )
 
 
-@router.post("/{doc_id}/firmar", response_model=None)
-def firmar(
+@router.post("/{doc_id}/firmar", response_model=None, summary="Firmar")
+def sign(
     doc_id: int,
-    body: FirmarIn,
+    body: SignIn,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_FIRMA)),
+    current_user: dict = Depends(require_role(SIGNING_ROLES)),
 ) -> dict[str, Any]:
     """Firma un documento pendiente: declaración aceptada y contraseña de nuevo; 409 si ya está firmado."""
     try:
-        d = servicio.sign(db, doc_id, current_user["id"], body.password, body.acepta_declaracion)
+        d = service.sign(db, doc_id, current_user["id"], body.password, body.acepta_declaracion)
     except DomainError as e:
         db.rollback()
         access_log.register(
@@ -189,17 +187,17 @@ def firmar(
     return d
 
 
-@router.patch("/{doc_id}", response_model=None)
-def modificar(
+@router.patch("/{doc_id}", response_model=None, summary="Modificar")
+def modify(
     doc_id: int,
-    body: ModificarIn,
+    body: ModifyIn,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_FIRMA)),
+    current_user: dict = Depends(require_role(SIGNING_ROLES)),
 ) -> dict[str, Any]:
     """Cambia el título de un documento pendiente; si está firmado, la base lo rechaza (409)."""
     try:
-        return servicio.modify_title(db, doc_id, body.titulo)
+        return service.modify_title(db, doc_id, body.titulo)
     except DomainError as e:
         if e.status == 409:
             access_log.register(
@@ -212,16 +210,16 @@ def modificar(
         raise
 
 
-@router.post("/{doc_id}/anular", response_model=None)
-def anular(
+@router.post("/{doc_id}/anular", response_model=None, summary="Anular")
+def void(
     doc_id: int,
-    body: AnularIn,
+    body: VoidIn,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_FIRMA)),
+    current_user: dict = Depends(require_role(SIGNING_ROLES)),
 ) -> dict[str, Any]:
     """Anula un documento firmado (quien firmó o un admin) y emite su reemplazo pendiente de firma."""
-    r = servicio.void_and_replace(db, doc_id, current_user["id"], user_role(current_user["id"]) == "admin", body.motivo)
+    r = service.void_and_replace(db, doc_id, current_user["id"], user_role(current_user["id"]) == "admin", body.motivo)
     access_log.register(
         access_log.DOCUMENT_VOIDED,
         request=request,

@@ -113,7 +113,7 @@ module = [
   "api.services.network_registration",
   "api.services.audit.ingestion",
   "api.schemas.networks",
-  "api.routers.redes",
+  "api.routers.networks",
   "api.tasks.network_tasks",
   # F8: particionado mensual
   "api.services.partitioning",

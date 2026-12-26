@@ -1,8 +1,8 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Balance hídrico (IANC): ``GET /api/v1/balance/ianc`` con filtro opcional por red.
+Water balance (NRW): ``GET /api/v1/balance/ianc`` with an optional filter per network.
 
-Protegido con RBAC (admin, gerencia, ingeniero). La lógica vive en
+Protected with RBAC (admin, gerencia, ingeniero). The logic lives in
 ``api.services.water_balance``.
 """
 
@@ -18,8 +18,8 @@ from api.services import water_balance
 router = APIRouter(prefix="/api/v1/balance", tags=["Balance Hídrico"])
 
 
-@router.get("/ianc", response_model=None)
-def obtener_ianc(
+@router.get("/ianc", response_model=None, summary="Obtener Ianc")
+def get_nrw(
     red_codigo: str = Query(None, description="Código red (ej: cerete)"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),

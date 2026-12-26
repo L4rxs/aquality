@@ -1,14 +1,9 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Módulo: Alertas Operativas
-Fecha: 2025-01-15
-Versión: 2.0.0
+Operational alerts: CRUD endpoints for the alerts of the hydraulic system.
 
-Descripción:
-  Endpoints CRUD para gestión de alertas del sistema hidráulico.
-
-  Seguridad: todos los endpoints exigen sesión y uno de los roles
-  admin, operador, ingeniero o gerencia (require_role).
+Every endpoint requires a session and one of the roles admin, operador, ingeniero or
+gerencia (require_role).
 """
 
 from typing import Any
@@ -26,8 +21,8 @@ router = APIRouter(prefix="/alertas", tags=["Alertas"])
 ROLES = ["admin", "operador", "ingeniero", "gerencia"]
 
 
-@router.get("/", response_model=dict)
-def listar_alertas(
+@router.get("/", response_model=dict, summary="Listar Alertas")
+def list_alerts(
     severidad: str | None = Query(None, pattern=r"^(info|warning|critical|alta)$"),
     tipo: str | None = Query(None),
     atendida: bool | None = Query(None),
@@ -63,8 +58,8 @@ def listar_alertas(
     )
 
 
-@router.get("/{alerta_id}", response_model=dict)
-def get_alerta_detalle(
+@router.get("/{alerta_id}", response_model=dict, summary="Get Alerta Detalle")
+def get_alert_detail(
     alerta_id: int,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES)),
@@ -73,18 +68,18 @@ def get_alerta_detalle(
     return svc.detail(db, alerta_id)
 
 
-@router.post("/", status_code=status.HTTP_201_CREATED, response_model=dict)
-def crear_alerta(
-    alerta: AlertCreate,
+@router.post("/", status_code=status.HTTP_201_CREATED, response_model=dict, summary="Crear Alerta")
+def create_alert(
+    alert: AlertCreate,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ROLES)),
 ) -> dict[str, Any]:
     """Crear una alerta manual (origen `manual`) a nombre del usuario de la sesión."""
-    return svc.create(db, alerta, current_user)
+    return svc.create(db, alert, current_user)
 
 
-@router.patch("/{alerta_id}/atender", response_model=dict)
-def marcar_alerta_atendida(
+@router.patch("/{alerta_id}/atender", response_model=dict, summary="Marcar Alerta Atendida")
+def mark_alert_acknowledged(
     alerta_id: int,
     update: AlertUpdate,
     db: Session = Depends(get_db),

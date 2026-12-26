@@ -1,16 +1,16 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Perfil profesional del ingeniero que firma (F27).
+Professional profile of the engineer who signs (F27).
 
-GET  /perfil-profesional                      el perfil del usuario y la finalidad que acepta
-PUT  /perfil-profesional                      crea o actualiza (vuelve a pendiente de validación)
-GET  /perfil-profesional/todos                admin: todos los perfiles y los que vencen pronto
-POST /perfil-profesional/{id}/validacion      admin: valida o rechaza (nunca el propio)
-POST /perfil-profesional/{id}/activacion      admin: desactiva (con motivo) o reactiva (F27b)
-GET  /perfil-profesional/{id}/certificado     titular o admin
-GET  /perfil-profesional/{id}/firma           titular o admin
+GET  /perfil-profesional                      the user's profile and the purpose they accept
+PUT  /perfil-profesional                      creates or updates it (back to pending validation)
+GET  /perfil-profesional/todos                admin: every profile and those that expire soon
+POST /perfil-profesional/{id}/validacion      admin: validates or rejects (never their own)
+POST /perfil-profesional/{id}/activacion      admin: deactivates (with a reason) or reactivates (F27b)
+GET  /perfil-profesional/{id}/certificado     owner or admin
+GET  /perfil-profesional/{id}/firma           owner or admin
 
-Datos personales (Ley 1581 de 2012): la bitácora guarda solo identificadores.
+Personal data (Law 1581 of 2012): the log only stores identifiers.
 """
 
 from datetime import date
@@ -25,33 +25,33 @@ from api.core import access_log
 from api.core.errors import DomainError
 from api.core.security import require_role, user_role
 from api.deps import get_db
-from api.services import professional_profile as servicio
+from api.services import professional_profile as service
 
 router = APIRouter(prefix="/perfil-profesional", tags=["Perfil profesional y firma"])
 
-ROLES_PERFIL = ["admin", "ingeniero"]
+PROFILE_ROLES = ["admin", "ingeniero"]
 
 
-class ValidacionIn(BaseModel):
+class ValidationIn(BaseModel):
     aprobar: bool
     motivo: str | None = Field(None, max_length=500)
 
 
-class ActivacionIn(BaseModel):
+class ActivationIn(BaseModel):
     activo: bool
     motivo: str | None = Field(None, max_length=500)
 
 
-@router.get("", response_model=None)
-def mi_perfil(
-    db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_PERFIL))
+@router.get("", response_model=None, summary="Mi Perfil")
+def my_profile(
+    db: Session = Depends(get_db), current_user: dict = Depends(require_role(PROFILE_ROLES))
 ) -> dict[str, Any]:
     """Perfil profesional del usuario actual (o ``perfil: null``) y el texto de finalidad."""
-    return servicio.get(db, current_user["id"])
+    return service.get(db, current_user["id"])
 
 
-@router.put("", response_model=None)
-async def guardar_perfil(
+@router.put("", response_model=None, summary="Guardar Perfil")
+async def save_profile(
     request: Request,
     nombre_completo: str = Form(..., min_length=5, max_length=200),
     profesion: str = Form(..., min_length=3, max_length=120),
@@ -63,10 +63,10 @@ async def guardar_perfil(
     certificado: UploadFile | None = File(None),
     firma: UploadFile | None = File(None),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_role(ROLES_PERFIL)),
+    current_user: dict = Depends(require_role(PROFILE_ROLES)),
 ) -> dict[str, Any]:
     """Crea o actualiza el perfil; queda pendiente de validación por un administrador."""
-    p = servicio.save(
+    p = service.save(
         db,
         current_user["id"],
         {
@@ -85,16 +85,16 @@ async def guardar_perfil(
     return p
 
 
-@router.get("/todos", response_model=None)
-def todos(db: Session = Depends(get_db), current_user: dict = Depends(require_role(["admin"]))) -> dict[str, Any]:
+@router.get("/todos", response_model=None, summary="Todos")
+def all_items(db: Session = Depends(get_db), current_user: dict = Depends(require_role(["admin"]))) -> dict[str, Any]:
     """Admin: todos los perfiles (pendientes primero) y los certificados por vencer o vencidos."""
-    return {**servicio.list_items(db), "por_vencer": servicio.expiring(db)}
+    return {**service.list_items(db), "por_vencer": service.expiring(db)}
 
 
-@router.post("/{perfil_id}/validacion", response_model=None)
-def validar(
+@router.post("/{perfil_id}/validacion", response_model=None, summary="Validar")
+def validate(
     perfil_id: int,
-    body: ValidacionIn,
+    body: ValidationIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin"])),
@@ -104,7 +104,7 @@ def validar(
     F27b: el intento fallido (validarse a sí mismo incluido) queda en la bitácora con su motivo.
     """
     try:
-        p = servicio.validate(db, perfil_id, current_user["id"], body.aprobar, body.motivo)
+        p = service.validate(db, perfil_id, current_user["id"], body.aprobar, body.motivo)
     except DomainError as e:
         db.rollback()
         access_log.register(
@@ -124,16 +124,16 @@ def validar(
     return p
 
 
-@router.post("/{perfil_id}/activacion", response_model=None)
-def activacion(
+@router.post("/{perfil_id}/activacion", response_model=None, summary="Activacion")
+def activation(
     perfil_id: int,
-    body: ActivacionIn,
+    body: ActivationIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin"])),
 ) -> dict[str, Any]:
     """Admin: desactiva (con motivo) o reactiva un perfil; los documentos firmados se conservan."""
-    p = servicio.set_active(db, perfil_id, current_user["id"], body.activo, body.motivo)
+    p = service.set_active(db, perfil_id, current_user["id"], body.activo, body.motivo)
     access_log.register(
         access_log.PROFILE_REACTIVATED if body.activo else access_log.PROFILE_DEACTIVATED,
         request=request,
@@ -143,26 +143,26 @@ def activacion(
     return p
 
 
-def _archivo(db: Session, perfil_id: int, cual: Literal["certificado", "firma"], usuario: dict) -> Response:
-    contenido, tipo, nombre = servicio.file(db, perfil_id, cual, usuario["id"], user_role(usuario["id"]) == "admin")
+def _file(db: Session, profile_id: int, which: Literal["certificado", "firma"], user: dict) -> Response:
+    content, kind, name = service.file(db, profile_id, which, user["id"], user_role(user["id"]) == "admin")
     return Response(
-        contenido,
-        media_type=tipo,
-        headers={"Content-Disposition": f'attachment; filename="{nombre}"', "Cache-Control": "no-store"},
+        content,
+        media_type=kind,
+        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"},
     )
 
 
-@router.get("/{perfil_id}/certificado")
-def certificado(
-    perfil_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_PERFIL))
+@router.get("/{perfil_id}/certificado", summary="Certificado")
+def certificate(
+    perfil_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(PROFILE_ROLES))
 ) -> Response:
     """Certificado de vigencia (PDF): solo el titular o un admin."""
-    return _archivo(db, perfil_id, "certificado", current_user)
+    return _file(db, perfil_id, "certificado", current_user)
 
 
-@router.get("/{perfil_id}/firma")
-def firma_escaneada(
-    perfil_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(ROLES_PERFIL))
+@router.get("/{perfil_id}/firma", summary="Firma Escaneada")
+def scanned_signature(
+    perfil_id: int, db: Session = Depends(get_db), current_user: dict = Depends(require_role(PROFILE_ROLES))
 ) -> Response:
     """Firma escaneada: solo el titular o un admin."""
-    return _archivo(db, perfil_id, "firma", current_user)
+    return _file(db, perfil_id, "firma", current_user)

@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Calidad del agua (cloro residual y edad). La lógica vive en ``api.services.water_quality``."""
+"""Water quality (residual chlorine and water age). The logic lives in ``api.services.water_quality``."""
 
 from typing import Any
 
@@ -13,8 +13,8 @@ from api.services import water_quality
 router = APIRouter(prefix="/api/v1/calidad", tags=["Calidad Agua"])
 
 
-@router.get("/cloro", response_model=None)
-def obtener_calidad(
+@router.get("/cloro", response_model=None, summary="Obtener Calidad")
+def get_quality(
     red_codigo: str = Query(..., description="Código red"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),

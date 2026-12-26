@@ -192,7 +192,7 @@ def test_p202_organizacion_inactiva_no_renueva_la_sesion(client, org_b):  # noqa
 class TestP103WebSocket:
     @pytest.fixture(autouse=True)
     def rapido(self, monkeypatch, client):
-        monkeypatch.setattr(scada_control, "INTERVALO_WS_S", 0.05)
+        monkeypatch.setattr(scada_control, "WS_INTERVAL_S", 0.05)
         client.cookies.clear()
         yield
         client.cookies.clear()
@@ -242,7 +242,7 @@ class TestP103WebSocket:
         from api.core.database import engine
 
         client.cookies.set("access_token", f"Bearer {token_para(crear_usuario().username)}")
-        scada_control.INTERVALO_WS_S = 30  # rapido (monkeypatch) lo restaura
+        scada_control.WS_INTERVAL_S = 30  # rapido (monkeypatch) lo restaura
         antes = engine.pool.checkedout()
         with client.websocket_connect(f"{WS}/1") as ws:
             ws.receive_json()

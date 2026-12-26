@@ -1,40 +1,24 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Módulo: Autenticación (Login y Perfil)
-Fecha: 2025-01-15
-Versión: 2.0.0
-Dependencias: fastapi.security, pydantic, sqlalchemy, api.core.security
+Authentication: login, session and own profile.
 
-Descripción:
-  Endpoints de autenticación JWT para Aquality.
+- POST /api/v1/auth/login    → access token (30 min) + rotating refresh in an httpOnly cookie
+- POST /api/v1/auth/refresh  → renews the session with the refresh (and rotates it)
+- POST /api/v1/auth/logout   → revokes the session in Redis and deletes the cookies
+- GET  /api/v1/auth/me       → profile of the authenticated user
+- GET  /api/v1/auth/sesion   → 204 if the session is valid (Caddy's forward_auth for /tiles)
+- GET  /api/v1/auth/accesos  → log of accesses and sensitive actions (admin)
 
-  Expone:
-  - POST /api/v1/auth/login    → token de acceso (30 min) + refresh rotativo en cookie httpOnly
-  - POST /api/v1/auth/refresh  → renueva la sesión con el refresh (lo rota)
-  - POST /api/v1/auth/logout   → revoca la sesión en Redis y borra las cookies
-  - GET  /api/v1/auth/me       → perfil del usuario autenticado
-  - GET  /api/v1/auth/sesion   → 204 si hay sesión válida (forward_auth de Caddy para /tiles)
-  - GET  /api/v1/auth/accesos  → bitácora de accesos y acciones sensibles (admin)
-
-  Flujo de autenticación:
-  1. Cliente envía username + password (form-urlencoded o JSON)
-  2. Server verifica contra BD (authenticate_user())
-  3. Si válido → genera token JWT (create_access_token())
-  4. Cliente recibe token y lo guarda (localStorage / httpOnly cookie)
-  5. En requests siguientes → Header: Authorization: Bearer <token>
-  6. Server decodifica token (decode_token() via get_current_user())
-  7. Endpoint ejecuta con usuario identificado
-
-  Seguridad implementada (F2):
-  - Contraseñas hasheadas con bcrypt (nunca almacenadas en texto plano)
-  - Tokens JWT firmados con HS256 (SECRET_KEY del .env)
-  - Acceso de 30 min ligado a una sesión en Redis; cerrar sesión o cambiar la
-    contraseña la revoca y el token deja de servir al instante (401)
-  - Refresh rotativo en cookie httpOnly limitada a /api/v1/auth; reutilizar un
-    refresh ya usado revoca la sesión
-  - Límite de intentos en Redis, por IP y por usuario por separado: al décimo
-    fallo responde 429 con Retry-After
-  - Bitácora `access_logs` con usuario, IP y fecha
+Security (F2):
+- Passwords hashed with bcrypt (never stored in plain text)
+- JWT tokens signed with HS256 (SECRET_KEY from .env)
+- 30-minute access tied to a session in Redis; signing out or changing the password
+  revokes it and the token stops working at once (401)
+- Rotating refresh in an httpOnly cookie limited to /api/v1/auth; reusing an already used
+  refresh revokes the session
+- Attempt limit in Redis, separately per IP and per user: the tenth failure answers 429
+  with Retry-After
+- `access_logs` record with user, IP and date
 """
 
 from typing import Any, Literal
@@ -64,20 +48,20 @@ from core.config import settings
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
 
-def _atributos_cookie() -> tuple[bool, Literal["strict", "lax"]]:
-    """``Secure`` y ``SameSite`` de las cookies de sesión según el entorno."""
-    produccion = settings.app_env == "production"
-    return produccion, "strict" if produccion else "lax"
+def _cookie_attributes() -> tuple[bool, Literal["strict", "lax"]]:
+    """``Secure`` and ``SameSite`` of the session cookies according to the environment."""
+    production = settings.app_env == "production"
+    return production, "strict" if production else "lax"
 
 
-def _fijar_cookies(response: Response, tokens: dict[str, Any]) -> None:
-    """Acceso y refresh en cookies httpOnly. El refresh solo viaja a /api/v1/auth."""
-    produccion, samesite = _atributos_cookie()
+def _set_cookies(response: Response, tokens: dict[str, Any]) -> None:
+    """Access and refresh in httpOnly cookies. The refresh only travels to /api/v1/auth."""
+    production, samesite = _cookie_attributes()
     response.set_cookie(
         key=ACCESS_COOKIE,
         value=f"Bearer {tokens['access_token']}",
         httponly=True,
-        secure=produccion,
+        secure=production,
         samesite=samesite,
         max_age=tokens["expires_in"],
         path="/",
@@ -86,29 +70,28 @@ def _fijar_cookies(response: Response, tokens: dict[str, Any]) -> None:
         key=REFRESH_COOKIE,
         value=tokens["refresh_token"],
         httponly=True,
-        secure=produccion,
+        secure=production,
         samesite=samesite,
         max_age=tokens["refresh_expires_in"],
         path=REFRESH_COOKIE_PATH,
     )
 
 
-def _borrar_cookies(response: Response) -> None:
+def _clear_cookies(response: Response) -> None:
     """
-    Borra las dos cookies de sesión en el navegador.
+    Deletes both session cookies in the browser.
 
-    Mismo nombre, ruta y atributos con que se fijaron (``Secure``, ``HttpOnly``,
-    ``SameSite``): un navegador puede ignorar el borrado de una cookie
-    ``Secure`` si llega sin esos atributos.
+    Same name, path and attributes they were set with (``Secure``, ``HttpOnly``,
+    ``SameSite``): a browser may ignore the deletion of a ``Secure`` cookie if it
+    arrives without those attributes.
     """
-    seguro, samesite = _atributos_cookie()
-    response.delete_cookie(ACCESS_COOKIE, path="/", secure=seguro, httponly=True, samesite=samesite)
-    response.delete_cookie(REFRESH_COOKIE, path=REFRESH_COOKIE_PATH, secure=seguro, httponly=True, samesite=samesite)
+    safe, samesite = _cookie_attributes()
+    response.delete_cookie(ACCESS_COOKIE, path="/", secure=safe, httponly=True, samesite=samesite)
+    response.delete_cookie(REFRESH_COOKIE, path=REFRESH_COOKIE_PATH, secure=safe, httponly=True, samesite=samesite)
 
 
-# =============================================================================
-# ENDPOINTS PÚBLICOS (login) y de sesión (cookie de refresh)
-# =============================================================================
+# ============================================================================= PUBLIC endpoints (login) and session
+# ones (refresh cookie) =============================================================================
 
 
 @router.post(
@@ -133,29 +116,27 @@ def login(
 
     Body (application/x-www-form-urlencoded): username=...&password=...
     """
-    # F13: el login ocurre antes de conocer la organización (modo sistema; solo lee ese usuario)
+    # F13: the login happens before the organization is known (system mode; it only reads that user)
     with rls.context(rls.SYSTEM):
-        usuario, tokens = svc.log_in(db, request, form_data.username, form_data.password)
-    _fijar_cookies(response, tokens)
+        user, tokens = svc.log_in(db, request, form_data.username, form_data.password)
+    _set_cookies(response, tokens)
     return TokenResponse(
         access_token=tokens["access_token"],
         token_type="bearer",
         expires_in=tokens["expires_in"],
         user_info={
-            "id": usuario["id"],
-            "username": usuario["username"],
-            "email": usuario.get("email"),
-            "rol_id": usuario["rol_id"],
-            "rol_nombre": usuario.get("rol_nombre", "desconocido"),
-            "debe_cambiar_password": bool(usuario.get("debe_cambiar_password")),
+            "id": user["id"],
+            "username": user["username"],
+            "email": user.get("email"),
+            "rol_id": user["rol_id"],
+            "rol_nombre": user.get("rol_nombre", "desconocido"),
+            "debe_cambiar_password": bool(user.get("debe_cambiar_password")),
         },
     )
 
 
-@router.post("/refresh", status_code=status.HTTP_200_OK, response_model=None)
-def renovar_sesion(
-    request: Request, response: Response, db: Session = Depends(get_db)
-) -> dict[str, Any] | JSONResponse:
+@router.post("/refresh", status_code=status.HTTP_200_OK, response_model=None, summary="Renovar Sesion")
+def renew_session(request: Request, response: Response, db: Session = Depends(get_db)) -> dict[str, Any] | JSONResponse:
     """
     Renueva el token de acceso con el refresh de la cookie httpOnly y lo rota.
 
@@ -169,18 +150,18 @@ def renovar_sesion(
     así que la cookie inválida seguía viajando en cada intento.
     """
     try:
-        with rls.context(rls.SYSTEM):  # F13: la cookie de refresh dice quién es
+        with rls.context(rls.SYSTEM):  # F13: the refresh cookie says who it is
             tokens = svc.renew(db, request, request.cookies.get(REFRESH_COOKIE))
     except DomainError as exc:
         error = problem(request, exc.status, exc.detail, headers=exc.headers, **exc.extra)
-        _borrar_cookies(error)
+        _clear_cookies(error)
         return error
-    _fijar_cookies(response, tokens)
+    _set_cookies(response, tokens)
     return {"access_token": tokens["access_token"], "token_type": "bearer", "expires_in": tokens["expires_in"]}
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-def cerrar_sesion(request: Request, response: Response) -> Response:
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, summary="Cerrar Sesion")
+def log_out(request: Request, response: Response) -> Response:
     """
     Revoca la sesión en Redis y borra las cookies. Desde ese momento el token
     de acceso y el refresh de esa sesión responden 401.
@@ -190,13 +171,13 @@ def cerrar_sesion(request: Request, response: Response) -> Response:
     """
     with rls.context(rls.SYSTEM):
         svc.log_out(request, token_from_request(request), request.cookies.get(REFRESH_COOKIE))
-    _borrar_cookies(response)
+    _clear_cookies(response)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
 
 
-@router.get("/sesion", status_code=status.HTTP_204_NO_CONTENT)
-def verificar_sesion(current_user: dict = Depends(require_role(ALL_ROLES))) -> Response:
+@router.get("/sesion", status_code=status.HTTP_204_NO_CONTENT, summary="Verificar Sesion")
+def verify_session(current_user: dict = Depends(require_role(ALL_ROLES))) -> Response:
     """
     204 si la petición trae una sesión válida; 401 si no.
 
@@ -206,8 +187,8 @@ def verificar_sesion(current_user: dict = Depends(require_role(ALL_ROLES))) -> R
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/teselas", status_code=status.HTTP_204_NO_CONTENT)
-def autorizar_teselas(
+@router.get("/teselas", status_code=status.HTTP_204_NO_CONTENT, summary="Autorizar Teselas")
+def authorize_tiles(
     request: Request,
     current_user: dict[str, Any] = Depends(require_role(ALL_ROLES)),
     db: Session = Depends(get_db),
@@ -224,8 +205,8 @@ def autorizar_teselas(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/me", response_model=UserResponse)
-def get_perfil_actual(
+@router.get("/me", response_model=UserResponse, summary="Get Perfil Actual")
+def get_current_profile(
     current_user: dict = Depends(require_role(ALL_ROLES)), db: Session = Depends(get_db)
 ) -> UserResponse:
     """
@@ -235,13 +216,12 @@ def get_perfil_actual(
     return UserResponse(**svc.profile(db, current_user["id"]))
 
 
-# =============================================================================
-# ENDPOINTS PROTEGIDOS (Requieren auth + rol específico)
-# =============================================================================
+# ============================================================================= PROTECTED endpoints (they require auth
+# + a specific role) =============================================================================
 
 
-@router.post("/cambiar-password", status_code=status.HTTP_200_OK, response_model=None)
-def cambiar_password(
+@router.post("/cambiar-password", status_code=status.HTTP_200_OK, response_model=None, summary="Cambiar Password")
+def change_password(
     request: ChangePasswordRequest,
     http_request: Request,
     current_user: dict = Depends(require_role(ALL_ROLES)),
@@ -256,11 +236,11 @@ def cambiar_password(
     return svc.change_password(db, http_request, current_user, request.current_password, request.new_password)
 
 
-# Bloqueos de login (F6): ver y levantar desde la interfaz, solo admin
+# Login lockouts (F6): see and lift them from the interface, admin only
 
 
-@router.get("/bloqueos", response_model=None)
-def listar_bloqueos(current_user: dict = Depends(require_role(["admin"]))) -> dict[str, Any]:
+@router.get("/bloqueos", response_model=None, summary="Listar Bloqueos")
+def list_lockouts(current_user: dict = Depends(require_role(["admin"]))) -> dict[str, Any]:
     """
     Contadores de intentos fallidos de login vigentes, por IP y por usuario
     (Redis). `bloqueado` indica que alcanzó el máximo y responde 429 hasta que
@@ -271,8 +251,8 @@ def listar_bloqueos(current_user: dict = Depends(require_role(["admin"]))) -> di
     return svc.lockouts(current_user)
 
 
-@router.post("/bloqueos/desbloquear", response_model=None)
-def desbloquear_login(
+@router.post("/bloqueos/desbloquear", response_model=None, summary="Desbloquear Login")
+def unlock_login(
     body: UnlockRequest,
     request: Request,
     current_user: dict = Depends(require_role(["admin"])),
@@ -286,8 +266,8 @@ def desbloquear_login(
     return svc.unlock(request, current_user, body.tipo, body.valor)
 
 
-@router.get("/accesos", response_model=None)
-def listar_accesos(
+@router.get("/accesos", response_model=None, summary="Listar Accesos")
+def list_accesses(
     limite: int = Query(100, ge=1, le=1000),
     accion: str | None = Query(None, max_length=60),
     usuario_id: int | None = Query(None),

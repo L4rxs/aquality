@@ -149,7 +149,7 @@ class TestEsquema:
         restos = sql.replace("municipios(id)", "").replace("nodos(municipio_id, id)", "")
         lineas = [ln for ln in restos.splitlines() if "municipio" in ln and not ln.strip().startswith("--")]
         assert not lineas, lineas
-        for f in ("src/api/services/visits.py", "src/api/routers/visitas.py", "src/api/services/visit_pdf.py"):
+        for f in ("src/api/services/visits.py", "src/api/routers/visits.py", "src/api/services/visit_pdf.py"):
             codigo = (RAIZ / f).read_text()
             assert "municipio_id:" not in codigo and "def municipio" not in codigo, f
 

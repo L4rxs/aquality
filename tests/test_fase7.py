@@ -186,9 +186,9 @@ class TestLecturaSchema:
 
     def test_lectura_valida(self):
         """Lectura con todos los campos correctos."""
-        from api.routers.telemetria import LecturaSchema
+        from api.routers.telemetry import ReadingSchema
 
-        lectura = LecturaSchema(
+        lectura = ReadingSchema(
             red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
@@ -200,9 +200,9 @@ class TestLecturaSchema:
 
     def test_lectura_fuera_rango_marca_calidad(self):
         """Presión > 120 → calidad_dato cambia a 'fuera_rango'."""
-        from api.routers.telemetria import LecturaSchema
+        from api.routers.telemetry import ReadingSchema
 
-        lectura = LecturaSchema(
+        lectura = ReadingSchema(
             red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
@@ -213,9 +213,9 @@ class TestLecturaSchema:
 
     def test_lectura_cloro_valido(self):
         """Cloro 2.5 mg/L (dentro de 0-5) → calidad 'valido'."""
-        from api.routers.telemetria import LecturaSchema
+        from api.routers.telemetry import ReadingSchema
 
-        lectura = LecturaSchema(
+        lectura = ReadingSchema(
             red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
@@ -226,9 +226,9 @@ class TestLecturaSchema:
 
     def test_lectura_cloro_fuera_rango(self):
         """Cloro 7.0 mg/L (fuera de 0-5) → 'fuera_rango'."""
-        from api.routers.telemetria import LecturaSchema
+        from api.routers.telemetry import ReadingSchema
 
-        lectura = LecturaSchema(
+        lectura = ReadingSchema(
             red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
@@ -239,9 +239,9 @@ class TestLecturaSchema:
 
     def test_lectura_caudal_negativo_fuera_rango(self):
         """Caudal negativo → 'fuera_rango'."""
-        from api.routers.telemetria import LecturaSchema
+        from api.routers.telemetry import ReadingSchema
 
-        lectura = LecturaSchema(
+        lectura = ReadingSchema(
             red_id=1,
             nodo_id="J-1",
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
@@ -254,10 +254,10 @@ class TestLecturaSchema:
         """tipo_sensor no reconocido → ValidationError."""
         from pydantic import ValidationError
 
-        from api.routers.telemetria import LecturaSchema
+        from api.routers.telemetry import ReadingSchema
 
         with pytest.raises(ValidationError):
-            LecturaSchema(
+            ReadingSchema(
                 red_id=1,
                 nodo_id="J-1",
                 timestamp=datetime(2026, 1, 1, tzinfo=UTC),

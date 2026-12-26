@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Estado de la IA por red (F5).
+AI status per network (F5).
 
-`GET /api/v1/ia/estado?red_id=` dice si la detección de anomalías y el
-pronóstico tienen telemetría real suficiente. Los módulos /stumpy y /nhits lo
-consultan antes de mostrar nada: sin sensores dicen "Sin datos de sensores: la
-detección requiere telemetría real" y no hay alertas de IA.
+`GET /api/v1/ia/estado?red_id=` tells whether anomaly detection and the
+forecast have enough real telemetry. The /stumpy and /nhits modules
+query it before showing anything: without sensors they say "Sin datos de sensores: la
+detección requiere telemetría real" and there are no AI alerts.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -18,8 +18,8 @@ from api.services import ai_telemetry, networks
 router = APIRouter(prefix="/ia", tags=["IA"])
 
 
-@router.get("/estado")
-def estado_ia(
+@router.get("/estado", summary="Estado Ia")
+def ai_status(
     red_id: int = Query(..., ge=1),
     db: Session = Depends(get_db),
     _user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),

@@ -1,28 +1,21 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Fase 4A: Módulo de Escenarios Hidráulicos What-If
-Endpoints para crear, listar, simular y eliminar escenarios hipotéticos.
+What-if hydraulic scenarios (Phase 4A): create, list, simulate and delete them.
 
-Un escenario permite preguntar "¿qué pasa si..." al modelo hidráulico:
-- Cerrar una válvula
-- Cambiar diámetro de tubería
-- Aumentar demanda en un sector
-- Quitar una bomba
+A scenario asks the hydraulic model "what happens if…": close a valve, change the diameter
+of a pipe, raise the demand of a sector or remove a pump.
 
 Endpoints:
-    POST   /api/v1/escenarios              → Crear escenario (borrador)
-    GET    /api/v1/escenarios              → Listar escenarios
-    GET    /api/v1/escenarios/{id}         → Detalle con modificaciones y resultados
-    POST   /api/v1/escenarios/{id}/simular → Disparar simulación comparativa
-    DELETE /api/v1/escenarios/{id}         → Eliminar escenario (solo admin)
+    POST   /api/v1/escenarios              → create a scenario (draft)
+    GET    /api/v1/escenarios              → list the scenarios
+    GET    /api/v1/escenarios/{id}         → detail with changes and results
+    POST   /api/v1/escenarios/{id}/simular → start the comparative simulation
+    DELETE /api/v1/escenarios/{id}         → delete the scenario (admin only)
 
 Roles:
-    - Crear/Simular: admin, ingeniero
-    - Listar/Detalle: admin, gerencia, ingeniero
-    - Eliminar: admin
-
-Fecha: 2026-05
-Versión: 1.0.0
+    - Create/simulate: admin, ingeniero
+    - List/detail: admin, gerencia, ingeniero
+    - Delete: admin
 """
 
 import logging
@@ -41,8 +34,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/escenarios", tags=["Escenarios"])
 
-# Compatibilidad: la lista blanca vive en el servicio
-TIPOS_VALIDOS = svc.VALID_TYPES
+# Compatibility: the allow list lives in the service
+VALID_TYPES = svc.VALID_TYPES
 
 
 @router.post(
@@ -52,7 +45,7 @@ TIPOS_VALIDOS = svc.VALID_TYPES
     summary="Crear escenario hipotético what-if",
     response_description="Escenario creado en estado 'borrador'",
 )
-def crear_escenario(
+def create_scenario(
     data: ScenarioCreate,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
@@ -79,7 +72,7 @@ def crear_escenario(
 
 
 @router.get("/", summary="Listar escenarios existentes", response_model=None)
-def listar_escenarios(
+def list_scenarios(
     red_codigo: str = Query(..., min_length=2, max_length=50),
     estado: str | None = Query(default=None, description="Filtrar: borrador, simulando, completado, error"),
     limite: int = Query(default=20, ge=1, le=100),
@@ -95,18 +88,18 @@ def listar_escenarios(
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    escenarios = svc.list_items(db, red_codigo, estado, limite)
+    scenarios = svc.list_items(db, red_codigo, estado, limite)
     logger.info(
         "Escenarios listados: red=%s total=%d usuario=%s",
         red_codigo,
-        len(escenarios),
+        len(scenarios),
         current_user.get("username"),
     )
-    return escenarios
+    return scenarios
 
 
 @router.get("/{escenario_id}", summary="Detalle completo de un escenario", response_model=None)
-def obtener_escenario(
+def get_scenario(
     escenario_id: int,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
@@ -122,23 +115,23 @@ def obtener_escenario(
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    detalle = svc.detail(db, escenario_id)
+    detail = svc.detail(db, escenario_id)
     logger.info(
         "Detalle escenario consultado: id=%d estado=%s usuario=%s",
         escenario_id,
-        detalle["estado"],
+        detail["estado"],
         current_user.get("username"),
     )
-    return detalle
+    return detail
 
 
-# F4: Analizar un cierre (/watermain) — todo en el backend con WNTR
+# F4: analyse a shutdown (/watermain) — all of it in the backend with WNTR
 
 
 @router.get(
     "/cierre/tuberias", summary="Tuberías de una red para analizar un cierre (todas, sin límite)", response_model=None
 )
-def tuberias_para_cierre(
+def pipes_for_shutdown(
     red_id: int = Query(..., ge=1),
     geometria: bool = Query(False, description="Incluir la geometría (por defecto no: el mapa usa teselas)"),
     ids: str | None = Query(None, max_length=20_000, description="Solo estas tuberías, separadas por comas"),
@@ -154,8 +147,8 @@ def tuberias_para_cierre(
     `geometria=true&ids=a,b` trae la geometría de esas tuberías (la elegida y
     las que el cierre aísla), no la de toda la red.
     """
-    lista = [i.strip() for i in ids.split(",") if i.strip()][:2000] if ids else None
-    return svc.pipes_for_shutdown(db, red_id, geometry=geometria, ids=lista)
+    items = [i.strip() for i in ids.split(",") if i.strip()][:2000] if ids else None
+    return svc.pipes_for_shutdown(db, red_id, geometry=geometria, ids=items)
 
 
 @router.post(
@@ -165,7 +158,7 @@ def tuberias_para_cierre(
     response_description="Tarea encolada en simulacion_interactiva; sondear GET /tareas/{task_id}",
     response_model=None,
 )
-def analizar_cierre(
+def analyze_shutdown(
     data: ShutdownRequest,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero", "operador"])),
@@ -187,7 +180,7 @@ def analizar_cierre(
     summary="Disparar simulación comparativa what-if",
     response_description="Simulación encolada en background",
 )
-def simular_escenario(
+def simulate_scenario(
     escenario_id: int,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
@@ -224,7 +217,7 @@ def simular_escenario(
     summary="Eliminar escenario y datos asociados",
     response_description="Escenario eliminado",
 )
-def eliminar_escenario(
+def delete_scenario(
     escenario_id: int,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin"])),
