@@ -37,6 +37,7 @@ from api.core.database import SessionLocal
 from api.services import visits as svc
 from api.services.confidence import recompute_levels
 from tests.auth_util import token_for
+from tests.f27_signature_util import pdf_text
 from tests.test_f02_access_security import _create_user
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -632,6 +633,10 @@ class TestLink:
         assert v.status_code == 200
         data = v.json()
         assert data["name"] == "Plan A" and len(data["points"]) == 2
+        # E0i4: the crew reads the same reasons as the panel, as text (a renamed key would leave them empty)
+        assert [p["reasons"] for p in data["points"]] == [[m["text"] for m in p["reasons"]] for p in a["points"]]
+        assert all(isinstance(m, str) and m for p in data["points"] for m in p["reasons"])
+        assert any(p["reasons"] for p in data["points"])
         assert set(data) == {
             "name",
             "network",
@@ -723,6 +728,9 @@ class TestPdf:
         _simulate(d["id"])
         r = client.post(f"/api/v1/visits/plans/{d['id']}/pdf", headers=_h(tokens["ingeniero"]), json={"days": 2})
         assert r.status_code == 200 and r.content[:5] == b"%PDF-"
+        # E0i4: the suggested points print their stored reasons, never "added by hand"
+        assert any(p["reasons"] for p in d["points"])
+        assert ("Agregado a mano" in pdf_text(r.content)) == any(not p["reasons"] for p in d["points"])
         url = r.headers["x-visit-link"]
         token = url.split("#t=")[1]
         assert client.post("/api/v1/visits/link", json={"token": token}).status_code == 200

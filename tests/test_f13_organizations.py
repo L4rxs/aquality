@@ -225,7 +225,7 @@ def org_b(client, admin_token):
             INSERT INTO async_tasks (id, task_type, reference_id, network_id, status, result, organization_id)
             VALUES (:i, 'prueba_f13', 0, :r, 'SUCCESS', CAST(:res AS JSONB), :o)
         """),
-            {"i": ids["tarea"], "r": network1, "res": f'{{"marca": "{BRAND}"}}', "o": org},
+            {"i": ids["tarea"], "r": network1, "res": f'{{"brand": "{BRAND}"}}', "o": org},
         )
         ids["proyecto"] = db.execute(
             text("""

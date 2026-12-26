@@ -4,9 +4,12 @@
 import json
 
 import pytest
+from sqlalchemy import text
 
 from api.core import stored_json
+from api.core.database import SessionLocal
 from api.core.stored_json import DATA_KEYED, to_api, to_stored
+from api.services import simulations
 
 
 class TestToApi:
@@ -51,3 +54,28 @@ class TestToStored:
 
     def test_old_keys_are_kept(self) -> None:
         assert to_stored({"poblacion": 900}) == {"poblacion": 900}
+
+
+def test_simulation_history_translates_its_stored_parameters() -> None:
+    """The parameters of a simulation stored before E0i4 (Spanish keys) go out in English; the row does not change."""
+    with SessionLocal() as db:
+        network_id = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
+        stored = {"engine": "WNTR", "escritura": "ventana_completa", "horas_escritas": 24, "modelo_sha256": "ab"}
+        sim_id = db.execute(
+            text("""
+                INSERT INTO simulations (network_id, timestamp, parameters)
+                VALUES (:r, NOW() + INTERVAL '1 day', CAST(:p AS JSONB)) RETURNING id
+            """),
+            {"r": network_id, "p": json.dumps(stored)},
+        ).scalar()
+        latest = simulations.list_latest(db, network_id, 1)[0]
+        assert latest["id"] == sim_id
+        assert latest["parameters"] == {
+            "engine": "WNTR",
+            "write_mode": "ventana_completa",
+            "hours_written": 24,
+            "model_sha256": "ab",
+        }
+        row = db.execute(text("SELECT parameters FROM simulations WHERE id = :i"), {"i": sim_id}).scalar()
+        assert row == stored
+        db.rollback()

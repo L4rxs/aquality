@@ -101,6 +101,6 @@ def pdf_sheet(
             user=user,
             detail={"plan_id": plan_id, "enlace_id": link["id"], "para": "pdf"},
         )
-    data = svc.plan_detail(db, plan_id)
+    data = svc.plan_data(db, plan_id)
     content = generate_plan_pdf(data, svc.network_geometry(db, p["network_id"]), link, user.get("username") or "")
     return content, link, new_item

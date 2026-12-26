@@ -242,6 +242,8 @@ La dirección anterior redirige a la nueva (redirección permanente, conserva la
 
 ## Claves JSON
 
+`module` de `GET /modules/attention` nombra la página del módulo, así que sigue a su carpeta: `mapa` → `map`, `telemetria` → `telemetry`, `telecontrol` → `remote-control`, `visitas` → `visits`, `calibracion` → `calibrations`, `balance` → `water-balance`, `calidad` → `quality`, `firma` → `signatures` y `stumpy` sin cambio.
+
 Una clave se traduce igual en todas las respuestas y peticiones. **Guardada** marca las que siguen en español dentro de la base y se traducen al responder. Hay tres casos que dependen de dónde está la clave: el modelo activo de `GET /calibrations/versions` es `active_model` (e `is_active` en cada versión), `reemplazado_por` es `replaced_by` cuando es un documento y `replaced_by_id` cuando es su número, y los conteos cuyas claves son valores no se traducen por dentro.
 
 | Antes | Ahora | Guardada |
@@ -1052,6 +1054,7 @@ Una clave se traduce igual en todas las respuestas y peticiones. **Guardada** ma
 | `rol_nombre` | `role_name` | sí |
 | `roturas_historicas` | `past_breaks` |  |
 | `rugosidad` | `roughness` | sí |
+| `run_estado` | `run_status` |  |
 | `ruta` | `path` |  |
 | `ruta_archivo` | `file_path` | sí |
 | `ruta_dataset` | `dataset_path` | sí |

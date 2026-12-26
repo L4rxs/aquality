@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.errors import DomainError
+from api.core.stored_json import to_api
 from api.services import networks
 from core.tracked_task import enqueue
 
@@ -34,11 +35,12 @@ def list_latest(db: Session, network_id: int, limit: int = 10) -> list[dict[str,
     """Last ``limit`` simulations of a network, most recent first."""
     query = text("""
         SELECT * FROM simulations
-        WHERE network_id = :mun_id
+        WHERE network_id = :network_id
         ORDER BY timestamp DESC
         LIMIT :limit
     """)
-    return [dict(r) for r in db.execute(query, {"mun_id": network_id, "limit": limit}).mappings().all()]
+    rows = db.execute(query, {"network_id": network_id, "limit": limit}).mappings().all()
+    return [{**r, "parameters": to_api(r["parameters"])} for r in rows]
 
 
 def get_results(db: Session, sim_id: int) -> list[dict[str, Any]]:

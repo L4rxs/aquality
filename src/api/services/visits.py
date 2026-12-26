@@ -926,7 +926,7 @@ def plan_points(db: Session, plan: dict, current: bool, reason: str | None) -> l
                 "number": i,
                 "node_id": x["node_id"],
                 "origin": x["origin"],
-                "reasons": to_api(reasons),
+                "reasons": reasons,
                 "access": x["access"],
                 "instrument": x["instrument"],
                 "lat": _f(x["lat"]),
@@ -945,6 +945,12 @@ def plan_points(db: Session, plan: dict, current: bool, reason: str | None) -> l
 
 
 def plan_detail(db: Session, plan_id: int) -> dict:
+    """Plan for the API: the reasons of each point are stored in Spanish and translated here, when responding."""
+    d = plan_data(db, plan_id)
+    return {**d, "points": [{**x, "reasons": to_api(x["reasons"])} for x in d["points"]]}
+
+
+def plan_data(db: Session, plan_id: int) -> dict:
     p = _plan(db, plan_id)
     r = network(db, p["network_id"])
     sim = _simulation_status(p, active_model_sha(r["code"]))
@@ -1208,7 +1214,7 @@ def resolve_token(db: Session, token: str) -> dict | None:
 
 def public_view(db: Session, plan_id: int, expires_at: datetime) -> dict:
     """Only what the crew needs to measure: no users, links or readings."""
-    d = plan_detail(db, plan_id)
+    d = plan_data(db, plan_id)
     return {
         "name": d["name"],
         "network": d["network"]["name"],
@@ -1263,7 +1269,7 @@ def close_plan(db: Session, plan_id: int, confirm_pending: bool, user_id: int | 
 
     p = _open_plan(db, plan_id)
     recompute_levels(db, p["network_id"])
-    d = plan_detail(db, plan_id)
+    d = plan_data(db, plan_id)
     pending = [x["node_id"] for x in d["points"] if not x["reading"]]
     if pending and not confirm_pending:
         raise PlanError(
