@@ -1,23 +1,21 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Cargas masivas con ``COPY`` binario de psycopg 3 (F10b).
+Bulk loads with psycopg 3's binary ``COPY`` (F10b).
 
-Para escribir miles de filas (resultados de simulación, nodos y tuberías de
-una red importada) se usa ``COPY … FROM STDIN (FORMAT BINARY)`` en vez de un
-``INSERT`` por fila. Corre sobre la conexión de la misma sesión de
-SQLAlchemy, así que queda en la misma transacción que el resto del trabajo:
-si algo falla después, el ``rollback`` también deshace la carga.
+Thousands of rows (simulation results, nodes and pipes of an imported network) are
+written with ``COPY … FROM STDIN (FORMAT BINARY)`` instead of one ``INSERT`` per row.
+It runs on the connection of the same SQLAlchemy session, so it is part of the same
+transaction as the rest of the work: if something fails later, the ``rollback`` also
+undoes the load.
 
-``COPY`` no admite ``ON CONFLICT``. El patrón para un *upsert* es:
+``COPY`` has no ``ON CONFLICT``. The pattern for an *upsert* is:
 
-1. `crear_tabla_temporal` (``ON COMMIT DROP``) con solo las columnas que se
-   cargan;
-2. `copiar_filas` a esa tabla;
-3. un ``INSERT … SELECT … ON CONFLICT`` con ``text()`` desde la temporal.
+1. `create_temp_table` (``ON COMMIT DROP``) with only the columns being loaded;
+2. `copy_rows` into that table;
+3. an ``INSERT … SELECT … ON CONFLICT`` with ``text()`` from the temporary table.
 
-Los nombres de tablas y columnas se citan con ``psycopg.sql.Identifier`` y
-los tipos se validan contra una lista cerrada: aquí nunca entra texto del
-usuario como SQL.
+Table and column names are quoted with ``psycopg.sql.Identifier`` and types are checked
+against a closed list: user text never gets here as SQL.
 """
 
 from __future__ import annotations
@@ -26,67 +24,64 @@ from collections.abc import Iterable, Sequence
 from typing import Any, cast
 
 import psycopg
-from psycopg import Connection as ConexionPsycopg
+from psycopg import Connection as PsycopgConnection
 from psycopg import sql
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-# Tipos de PostgreSQL admitidos en las columnas de carga (COPY binario exige
-# declarar el tipo de cada columna).
-TIPOS_PERMITIDOS = frozenset(
-    {"text", "integer", "bigint", "float8", "numeric", "boolean", "timestamptz", "jsonb", "date"}
-)
+# PostgreSQL types allowed in the loaded columns (binary COPY requires declaring each column's type).
+ALLOWED_TYPES = frozenset({"text", "integer", "bigint", "float8", "numeric", "boolean", "timestamptz", "jsonb", "date"})
 
-Columnas = Sequence[tuple[str, str]]
+Columns = Sequence[tuple[str, str]]
 
 
-def _conexion_psycopg(db: Session) -> ConexionPsycopg[Any]:
-    """Conexión psycopg 3 de la transacción en curso de la sesión."""
-    return cast(ConexionPsycopg[Any], db.connection().connection.driver_connection)
+def _psycopg_connection(db: Session) -> PsycopgConnection[Any]:
+    """psycopg 3 connection of the session's current transaction."""
+    return cast(PsycopgConnection[Any], db.connection().connection.driver_connection)
 
 
-def _validar(columnas: Columnas) -> None:
-    if not columnas:
+def _validate(columns: Columns) -> None:
+    if not columns:
         raise ValueError("La carga necesita al menos una columna")
-    for nombre, tipo in columnas:
-        if tipo not in TIPOS_PERMITIDOS:
-            raise ValueError(f"Tipo de columna no admitido en la carga: {tipo} ({nombre})")
+    for name, kind in columns:
+        if kind not in ALLOWED_TYPES:
+            raise ValueError(f"Tipo de columna no admitido en la carga: {kind} ({name})")
 
 
-def crear_tabla_temporal(db: Session, nombre: str, columnas: Columnas) -> None:
+def create_temp_table(db: Session, name: str, columns: Columns) -> None:
     """
-    Crea la tabla temporal ``nombre`` con ``columnas`` (nombre, tipo).
+    Creates the temporary table ``name`` with ``columns`` (name, type).
 
-    Se borra sola al confirmar o revertir la transacción (``ON COMMIT DROP``).
-    Si ya existe en esta transacción, se vacía.
+    It is dropped when the transaction commits or rolls back (``ON COMMIT DROP``).
+    If it already exists in this transaction, it is emptied.
     """
-    _validar(columnas)
-    definicion = sql.SQL(", ").join(sql.SQL("{} {}").format(sql.Identifier(c), sql.SQL(t)) for c, t in columnas)
-    with _conexion_psycopg(db).cursor() as cur:
+    _validate(columns)
+    definition = sql.SQL(", ").join(sql.SQL("{} {}").format(sql.Identifier(c), sql.SQL(t)) for c, t in columns)
+    with _psycopg_connection(db).cursor() as cur:
         cur.execute(
-            sql.SQL("CREATE TEMP TABLE IF NOT EXISTS {} ({}) ON COMMIT DROP").format(sql.Identifier(nombre), definicion)
+            sql.SQL("CREATE TEMP TABLE IF NOT EXISTS {} ({}) ON COMMIT DROP").format(sql.Identifier(name), definition)
         )
-        cur.execute(sql.SQL("TRUNCATE {}").format(sql.Identifier(nombre)))
+        cur.execute(sql.SQL("TRUNCATE {}").format(sql.Identifier(name)))
 
 
-def copiar_filas(db: Session, tabla: str, columnas: Columnas, filas: Iterable[Sequence[Any]]) -> int:
+def copy_rows(db: Session, table: str, columns: Columns, rows: Iterable[Sequence[Any]]) -> int:
     """
-    Escribe ``filas`` en ``tabla`` con ``COPY`` binario y devuelve cuántas.
+    Writes ``rows`` into ``table`` with binary ``COPY`` and returns how many.
 
-    Cada fila trae los valores en el orden de ``columnas``; ``None`` es NULL.
+    Each row has its values in the order of ``columns``; ``None`` is NULL.
     """
-    _validar(columnas)
-    nombres = sql.SQL(", ").join(sql.Identifier(c) for c, _ in columnas)
-    sentencia = sql.SQL("COPY {} ({}) FROM STDIN (FORMAT BINARY)").format(sql.Identifier(tabla), nombres)
+    _validate(columns)
+    names = sql.SQL(", ").join(sql.Identifier(c) for c, _ in columns)
+    sql_statement = sql.SQL("COPY {} ({}) FROM STDIN (FORMAT BINARY)").format(sql.Identifier(table), names)
     n = 0
-    conexion = _conexion_psycopg(db)
+    connection = _psycopg_connection(db)
     try:
-        with conexion.cursor() as cur, cur.copy(sentencia) as copia:
-            copia.set_types([t for _, t in columnas])
-            for fila in filas:
-                copia.write_row(fila)
+        with connection.cursor() as cur, cur.copy(sql_statement) as copied:
+            copied.set_types([t for _, t in columns])
+            for row in rows:
+                copied.write_row(row)
                 n += 1
     except psycopg.Error as exc:
-        # Mismas excepciones que el resto de la capa (IntegrityError, DataError…)
-        raise DBAPIError.instance(sentencia.as_string(conexion), None, exc, psycopg.Error) from exc
+        # Same exceptions as the rest of the layer (IntegrityError, DataError…)
+        raise DBAPIError.instance(sql_statement.as_string(connection), None, exc, psycopg.Error) from exc
     return n

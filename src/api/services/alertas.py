@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 from api.schemas.alertas import AlertaCreate, AlertaUpdate
 
 
@@ -108,7 +108,7 @@ def detalle(db: Session, alerta_id: int) -> dict[str, Any]:
     ).fetchone()
 
     if not row:
-        raise ErrorDeDominio(404, f"Alerta {alerta_id} no encontrada")
+        raise DomainError(404, f"Alerta {alerta_id} no encontrada")
 
     return {
         "id": row.id,
@@ -158,7 +158,7 @@ def crear(db: Session, alerta: AlertaCreate, usuario: dict[str, Any]) -> dict[st
 
     except Exception as e:
         db.rollback()
-        raise ErrorDeDominio(500, f"Error creando alerta: {str(e)}") from e
+        raise DomainError(500, f"Error creando alerta: {str(e)}") from e
 
 
 def atender(db: Session, alerta_id: int, update: AlertaUpdate, usuario: dict[str, Any]) -> dict[str, Any]:
@@ -172,10 +172,10 @@ def atender(db: Session, alerta_id: int, update: AlertaUpdate, usuario: dict[str
     ).fetchone()
 
     if not alerta:
-        raise ErrorDeDominio(404, f"Alerta {alerta_id} no encontrada")
+        raise DomainError(404, f"Alerta {alerta_id} no encontrada")
 
     if alerta.atendida_en:
-        raise ErrorDeDominio(400, f"Alerta {alerta_id} YA fue atendida el {alerta.atendida_en.isoformat()}")
+        raise DomainError(400, f"Alerta {alerta_id} YA fue atendida el {alerta.atendida_en.isoformat()}")
 
     # Actualizar
     db.execute(

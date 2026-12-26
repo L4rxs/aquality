@@ -32,7 +32,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from alembic import command
-from api.core.conexion import crear_engine
+from api.core.connection import build_engine
 from scripts import esquema_legado
 
 log = logging.getLogger("migraciones")
@@ -96,7 +96,7 @@ def migrar_esquema(url: str | None = None) -> str:
     hizo: "nueva", "estampada" o "versionada".
     """
     url = url or os.environ["DATABASE_URL"]
-    engine = crear_engine(url)
+    engine = build_engine(url)
     try:
         if version_actual(engine) is not None:
             camino = "versionada"
@@ -147,7 +147,7 @@ END $$
 
 def preparar_rls(url: str) -> bool:
     """Crea el rol ``aquality_rls`` si falta y le otorga los permisos. False si la base es anterior a F13."""
-    engine = crear_engine(url)
+    engine = build_engine(url)
     try:
         with engine.begin() as conn:
             if conn.execute(text("SELECT to_regprocedure('aq_grant_rls()')")).scalar() is None:
@@ -163,13 +163,13 @@ def preparar_rls(url: str) -> bool:
 def main() -> int:
     from api.core import rls
 
-    rls.usar_por_defecto(rls.SISTEMA)  # F13: herramienta del operador, recorre todas las organizaciones
+    rls.use_defaults(rls.SYSTEM)  # F13: herramienta del operador, recorre todas las organizaciones
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [migraciones] %(message)s")
     p = argparse.ArgumentParser(description="Migraciones del esquema con Alembic")
     p.add_argument("accion", choices=["estado", "migrar"], help="estado: qué tiene la base; migrar: llevarla a head")
     args = p.parse_args()
     if args.accion == "estado":
-        engine = crear_engine(os.environ["DATABASE_URL"])
+        engine = build_engine(os.environ["DATABASE_URL"])
         with engine.connect() as conn:
             estado = esquema_legado.describir(conn)
         print(

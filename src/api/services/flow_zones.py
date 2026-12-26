@@ -29,8 +29,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from api.core.errores import ErrorDeDominio
-from api.core.horario import ZONA_COLOMBIA
+from api.core.errors import DomainError
+from api.core.local_time import COLOMBIA_TZ
 
 HOURS = 24
 DAYS = 7
@@ -185,7 +185,7 @@ def hourly_balance(
         for direction in ("in", "out"):
             side = [v for m, v in values if m.direction == direction]
             flows[direction] = None if any(v is None for v in side) else sum(v for v in side if v is not None)
-        used = consumption.get(hour.astimezone(ZONA_COLOMBIA).hour)
+        used = consumption.get(hour.astimezone(COLOMBIA_TZ).hour)
         inflow, outflow = flows["in"], flows["out"]
         loss = None if inflow is None or outflow is None or used is None else inflow - outflow - used
         out.append(
@@ -239,7 +239,7 @@ def last_closed_hour(now: datetime) -> datetime:
 
 def _require_network(db: Session, network_id: int) -> None:
     if not db.execute(text("SELECT 1 FROM networks WHERE id = :id"), {"id": network_id}).first():
-        raise ErrorDeDominio(404, f"La red {network_id} no existe")
+        raise DomainError(404, f"La red {network_id} no existe")
 
 
 def load_topology(db: Session, network_id: int) -> Topology:
@@ -323,7 +323,7 @@ def _consumption(
     out: dict[int, dict[int, float]] = defaultdict(dict)
     for row in rows:
         if row.nodes == len(interiors[row.zone_id].nodes):
-            out[row.zone_id][row.timestamp.astimezone(ZONA_COLOMBIA).hour] = float(row.demand)
+            out[row.zone_id][row.timestamp.astimezone(COLOMBIA_TZ).hour] = float(row.demand)
     return out, latest
 
 
@@ -370,7 +370,7 @@ def balance(db: Session, network_id: int, now: datetime | None = None) -> dict[s
     _require_network(db, network_id)
     now = now or datetime.now(UTC)
     end = last_closed_hour(now)
-    midnight = end.astimezone(ZONA_COLOMBIA).replace(hour=0, minute=0)
+    midnight = end.astimezone(COLOMBIA_TZ).replace(hour=0, minute=0)
     days = [midnight - timedelta(days=d) for d in range(DAYS, 0, -1)]
     base: dict[str, Any] = {"network_id": network_id, "until": end, "consumption_simulated_at": None, "zones": []}
     zones, meters = _stored(db, network_id)
@@ -493,10 +493,10 @@ def create(db: Session, network_id: int, name: str, meters: Sequence[Meter], use
     for attribute, label in (("pipe_id", "la tubería"), ("node_id", "el medidor")):
         values = [getattr(m, attribute) for m in meters]
         if repeated := next((v for v in values if values.count(v) > 1), None):
-            raise ErrorDeDominio(422, f"Repitió {label} {repeated}.")
+            raise DomainError(422, f"Repitió {label} {repeated}.")
     interior = find_interior(load_topology(db, network_id), meters)
     if interior.problem:
-        raise ErrorDeDominio(422, interior.problem)
+        raise DomainError(422, interior.problem)
     try:
         zone_id = db.execute(
             text("INSERT INTO flow_zones (network_id, name, created_by) VALUES (:r, :n, :u) RETURNING id"),
@@ -504,7 +504,7 @@ def create(db: Session, network_id: int, name: str, meters: Sequence[Meter], use
         ).scalar_one()
     except IntegrityError as exc:
         db.rollback()
-        raise ErrorDeDominio(409, f"Ya hay un tramo llamado «{name.strip()}» en esta red.") from exc
+        raise DomainError(409, f"Ya hay un tramo llamado «{name.strip()}» en esta red.") from exc
     db.execute(
         text("""
         INSERT INTO flow_zone_meters (zone_id, network_id, node_id, pipe_id, direction, reading_interval_min)
@@ -528,12 +528,12 @@ def set_tolerance(db: Session, zone_id: int, tolerance_pct: float | None, user_i
         {"t": tolerance_pct, "u": user_id, "id": zone_id},
     ).first()
     if row is None:
-        raise ErrorDeDominio(404, "El tramo no existe")
+        raise DomainError(404, "El tramo no existe")
     db.commit()
 
 
 def delete(db: Session, zone_id: int) -> None:
     """Delete the definition of a stretch. Its readings are kept."""
     if db.execute(text("DELETE FROM flow_zones WHERE id = :id RETURNING id"), {"id": zone_id}).first() is None:
-        raise ErrorDeDominio(404, "El tramo no existe")
+        raise DomainError(404, "El tramo no existe")
     db.commit()

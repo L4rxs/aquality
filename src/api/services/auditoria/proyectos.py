@@ -17,7 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.column_lists import columns
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 from api.schemas.auditoria import ReglaIn
 from api.services import firma
 from api.services.normativo import ServicioNormativo
@@ -50,7 +50,7 @@ def proyecto(db: Session, pid: int) -> dict[str, Any]:
         .first()
     )
     if not row:
-        raise ErrorDeDominio(404, "Proyecto de auditoría no encontrado")
+        raise DomainError(404, "Proyecto de auditoría no encontrado")
     return dict(row)
 
 
@@ -121,14 +121,14 @@ def confirmar_empalmes(
     disponibles = {e["nodo_proyecto"] for e in p["empalmes"]}
     desconocidos = set(confirmados) - disponibles
     if desconocidos:
-        raise ErrorDeDominio(422, f"No son empalmes detectados: {sorted(desconocidos)}")
+        raise DomainError(422, f"No son empalmes detectados: {sorted(desconocidos)}")
     empalmes = [{**e, "confirmado": e["nodo_proyecto"] in set(confirmados)} for e in p["empalmes"]]
     demanda = list(p.get("demanda_existente") or [])
     if demanda_reemplazada is not None:
         candidatos = {d["nodo"] for d in demanda}
         ajenos = set(demanda_reemplazada) - candidatos
         if ajenos:
-            raise ErrorDeDominio(422, f"No son nudos con demanda dentro del área del proyecto: {sorted(ajenos)[:20]}")
+            raise DomainError(422, f"No son nudos con demanda dentro del área del proyecto: {sorted(ajenos)[:20]}")
         demanda = [{**d, "confirmado": d["nodo"] in set(demanda_reemplazada)} for d in demanda]
     db.execute(
         text(
@@ -146,13 +146,13 @@ def encolar_ejecucion(db: Session, pid: int, usuario_id: int) -> dict[str, Any]:
     409 si ya hay una en curso; 422 si es una ampliación sin empalmes
     confirmados; 503 si el broker no responde.
     """
-    from core.tareas import encolar
+    from core.tracked_task import enqueue
 
     p = proyecto(db, pid)
     if p["estado"] == "auditando":
-        raise ErrorDeDominio(409, "Ya hay una auditoría en curso para este proyecto")
+        raise DomainError(409, "Ya hay una auditoría en curso para este proyecto")
     if p["tipo"] == "ampliacion" and not any(e.get("confirmado") for e in p["empalmes"]):
-        raise ErrorDeDominio(422, "Confirme al menos un empalme con la red existente")
+        raise DomainError(422, "Confirme al menos un empalme con la red existente")
     run_id = db.execute(
         text("INSERT INTO audit_runs (project_id, status, started_by) VALUES (:p, 'pendiente', :u) RETURNING id"),
         {"p": pid, "u": usuario_id},
@@ -164,17 +164,17 @@ def encolar_ejecucion(db: Session, pid: int, usuario_id: int) -> dict[str, Any]:
     # F3: el run, su task_id y el registro en async_tasks se confirman juntos
     # antes de enviar la tarea (la limpieza los encuentra si el worker muere).
     try:
-        task_id = encolar(
+        task_id = enqueue(
             db,
             "api.tasks.auditoria_tasks.ejecutar_auditoria_task",
-            tipo="auditoria",
-            referencia_id=run_id,
-            red_id=p.get("red_objetivo_id"),
+            kind="auditoria",
+            reference_id=run_id,
+            network_id=p.get("red_objetivo_id"),
             args=[run_id],
-            antes_de_enviar=_vincular,
+            before_send=_vincular,
         )
     except Exception as exc:
-        raise ErrorDeDominio(503, "No se pudo encolar la auditoría; intente de nuevo") from exc
+        raise DomainError(503, "No se pudo encolar la auditoría; intente de nuevo") from exc
     return {"project_id": pid, "run_id": run_id, "task_id": task_id}
 
 
@@ -189,7 +189,7 @@ def resultado(db: Session, pid: int, run_id: int, severidad: str | None, escenar
         .first()
     )
     if not run:
-        raise ErrorDeDominio(404, "Auditoría no encontrada")
+        raise DomainError(404, "Auditoría no encontrada")
     filtro = ""
     params: dict[str, Any] = {"r": run_id}
     if severidad:
@@ -239,9 +239,9 @@ def _contenido_verificado(ref: str, sha: str | None) -> bytes:
     try:
         contenido = documentos.leer(ref)
     except documentos.DocumentoNoEncontrado as exc:
-        raise ErrorDeDominio(404, "El PDF del dictamen no está disponible") from exc
+        raise DomainError(404, "El PDF del dictamen no está disponible") from exc
     if sha and documentos.sha256_bytes(contenido) != sha:
-        raise ErrorDeDominio(409, "El PDF no coincide con su SHA-256 registrado: el archivo fue alterado")
+        raise DomainError(409, "El PDF no coincide con su SHA-256 registrado: el archivo fue alterado")
     return contenido
 
 
@@ -257,7 +257,7 @@ def dictamen(db: Session, pid: int) -> dict[str, Any]:
         {"p": pid},
     ).fetchone()
     if not run or not run[1]:
-        raise ErrorDeDominio(404, "El proyecto aún no tiene un dictamen generado")
+        raise DomainError(404, "El proyecto aún no tiene un dictamen generado")
     # F27: si el dictamen ya está firmado, se descarga el PDF firmado (verificado contra su SHA-256)
     doc = firma.de_referencia(db, "dictamen_auditoria", run[0])
     if doc and doc["estado"] == "firmado":
@@ -304,33 +304,33 @@ def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int, r
     ``CONTINUIDAD_TANQUES``) o hay umbrales negativos; 404 si la regla no existe.
     """
     if body.valor_min is not None and body.valor_max is not None and body.valor_min > body.valor_max:
-        raise ErrorDeDominio(422, "valor_min no puede ser mayor que valor_max")
+        raise DomainError(422, "valor_min no puede ser mayor que valor_max")
     if (
         body.estado_confirmacion == "confirmado"
         and body.valor_min is None
         and body.valor_max is None
         and codigo != "CONTINUIDAD_TANQUES"
     ):
-        raise ErrorDeDominio(422, "No se puede confirmar una regla sin valor")
+        raise DomainError(422, "No se puede confirmar una regla sin valor")
     for v in (body.valor_min, body.valor_max):
         if v is not None and v < 0:
-            raise ErrorDeDominio(422, "Los umbrales no pueden ser negativos")
+            raise DomainError(422, "Los umbrales no pueden ser negativos")
     # Un solo lector de la tabla (F5): el servicio normativo; reglas() incluye las inactivas
     actual = ServicioNormativo(db).reglas().get(codigo)
     if not actual:
-        raise ErrorDeDominio(404, "Regla no encontrada")
+        raise DomainError(404, "Regla no encontrada")
     # F24c (D-M2-5, punto 5): los requisitos normativos (p. ej. 15/12/10 mca del art. 61) no los cambia
     # el ingeniero. Solo el administrador, como versión nueva del conjunto (sin aval hasta que se avale),
     # con el artículo fuente y la justificación (para otra norma u otro país).
     if actual["tipo_fuente"] == "normativa" and _cambia_requisito_normativo(dict(actual), body):
         if rol != "admin":
-            raise ErrorDeDominio(
+            raise DomainError(
                 403,
                 "Es un requisito normativo: solo el administrador lo cambia, como versión nueva del conjunto de "
                 "reglas con su artículo fuente y su justificación. El ingeniero ajusta los criterios técnicos",
             )
         if not (body.articulo or actual["articulo"]) or len((body.justificacion_cambio or "").strip()) < 10:
-            raise ErrorDeDominio(
+            raise DomainError(
                 422,
                 "Para cambiar un requisito normativo indique el artículo fuente y la justificación del cambio "
                 "(justificacion_cambio, al menos 10 caracteres): queda en la bitácora",
@@ -354,7 +354,7 @@ def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int, r
         },
     ).fetchone()
     if not row:
-        raise ErrorDeDominio(404, "Regla no encontrada")
+        raise DomainError(404, "Regla no encontrada")
     db.commit()
     return int(row[1])
 
@@ -362,7 +362,7 @@ def actualizar_regla(db: Session, codigo: str, body: ReglaIn, usuario_id: int, r
 def verificar(db: Session, huella: str) -> dict[str, Any]:
     """Autenticidad de un dictamen por su huella (destino del QR); sin datos de la red."""
     if len(huella) != 64 or any(c not in "0123456789abcdef" for c in huella.lower()):
-        raise ErrorDeDominio(400, "Huella inválida")
+        raise DomainError(400, "Huella inválida")
     # F27: la huella del QR de un documento firmado (dictamen o reporte) muestra firmante y estado
     firmado = firma.verificar(db, huella.lower())
     if firmado:
@@ -377,7 +377,7 @@ def verificar(db: Session, huella: str) -> dict[str, Any]:
         {"h": huella.lower()},
     ).fetchone()
     if not row:
-        raise ErrorDeDominio(404, "No existe un dictamen con esa huella")
+        raise DomainError(404, "No existe un dictamen con esa huella")
     doc = firma.de_referencia(db, "dictamen_auditoria", row[0])
     return {
         # F27: sin firma, el dictamen auténtico aún no tiene validez técnica

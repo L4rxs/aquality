@@ -35,7 +35,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from api.core import bitacora, tiempo_real
+from api.core import access_log, realtime
 from api.core.security import require_role
 from api.deps import get_db
 from api.schemas.telecontrol import OperarValvulaRequest, RechazoRequest
@@ -77,11 +77,11 @@ def operar_valvula(
     """
     orden = svc.solicitar(db, valvula_id, data.estado, data.confirmar, data.red_codigo, current_user)
     comando_id = orden["comando_id"]
-    bitacora.registrar(
-        bitacora.TELECONTROL_SOLICITADO,
+    access_log.register(
+        access_log.REMOTE_CONTROL_REQUESTED,
         request=request,
-        usuario=current_user,
-        detalle={"comando_id": comando_id, "valvula_id": valvula_id, "estado_solicitado": data.estado},
+        user=current_user,
+        detail={"comando_id": comando_id, "valvula_id": valvula_id, "estado_solicitado": data.estado},
     )
     return JSONResponse(
         status_code=202,
@@ -144,11 +144,11 @@ def aprobar_comando(
     **Roles requeridos:** `admin`, `ingeniero`
     """
     orden = svc.aprobar(db, comando_id, current_user)
-    bitacora.registrar(
-        bitacora.TELECONTROL_APROBADO,
+    access_log.register(
+        access_log.REMOTE_CONTROL_APPROVED,
         request=request,
-        usuario=current_user,
-        detalle={
+        user=current_user,
+        detail={
             "comando_id": comando_id,
             "valvula_id": orden["valvula_id"],
             "estado_solicitado": orden["estado_solicitado"],
@@ -171,11 +171,11 @@ def rechazar_comando(
     **Roles requeridos:** `admin`, `ingeniero`
     """
     svc.rechazar(db, comando_id, data.motivo, current_user)
-    bitacora.registrar(
-        bitacora.TELECONTROL_RECHAZADO,
+    access_log.register(
+        access_log.REMOTE_CONTROL_REJECTED,
         request=request,
-        usuario=current_user,
-        detalle={"comando_id": comando_id, "motivo": data.motivo},
+        user=current_user,
+        detail={"comando_id": comando_id, "motivo": data.motivo},
     )
     return {"mensaje": "Comando rechazado", "comando_id": comando_id, "estado": "rechazado"}
 
@@ -206,12 +206,12 @@ async def websocket_scada(websocket: WebSocket, red_id: int) -> None:
     última orden registrada. Si la conexión falla, el frontend usa sondeo HTTP.
 
     Seguridad (F2 y S0): exige la sesión de la cookie httpOnly `access_token`
-    (nunca un token en la query string, que termina en los logs). Ver `api.core.tiempo_real`:
+    (nunca un token en la query string, que termina en los logs). Ver `api.core.realtime`:
     los rechazos del handshake y la comprobación del acceso en cada envío (cierre 1008).
     El trabajo síncrono (Redis y PostgreSQL) corre en un hilo: no bloquea el *event loop*.
     """
     try:
-        usuario = await asyncio.to_thread(tiempo_real.autorizar, websocket, ROLES_TELECONTROL, red_id)
+        usuario = await asyncio.to_thread(realtime.authorize, websocket, ROLES_TELECONTROL, red_id)
     except HTTPException as exc:
         await _rechazar_handshake(websocket, exc.status_code, exc.detail)
         return
@@ -222,7 +222,7 @@ async def websocket_scada(websocket: WebSocket, red_id: int) -> None:
     try:
         while True:
             datos = await asyncio.to_thread(
-                tiempo_real.consultar, usuario, ROLES_TELECONTROL, red_id, svc.datos_tiempo_real
+                realtime.run_query, usuario, ROLES_TELECONTROL, red_id, svc.datos_tiempo_real
             )
             if datos is None:
                 logger.info("SCADA WS: Acceso terminado de %s a la red %d", usuario["username"], red_id)

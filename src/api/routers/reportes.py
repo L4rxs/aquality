@@ -37,14 +37,14 @@ def trigger_reporte_semanal(
     if not mun:
         raise HTTPException(404, "Red hidráulica no encontrada")
 
-    from core.tareas import encolar
+    from core.tracked_task import enqueue
 
-    task_id = encolar(
+    task_id = enqueue(
         db,
         "api.tasks.report_tasks.generar_pdf_semanal",
-        tipo="reporte_pdf",
-        referencia_id=mun[0],
-        red_id=mun[0],
+        kind="reporte_pdf",
+        reference_id=mun[0],
+        network_id=mun[0],
         args=[red_codigo],
     )
     return JSONResponse(

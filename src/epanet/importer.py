@@ -13,7 +13,7 @@ Dos etapas separadas (F10b) conectadas al servicio único de ingesta (F25):
    MAGNA-SIRGAS/WGS84, puntos de control o "sin coordenadas". Sin
    georreferencia (redes anteriores a F25) se leen como WGS84, como siempre.
 2. **Persistencia** (`persistir_modelo`): ``COPY`` binario de psycopg 3 a
-   tablas temporales y un *upsert* por tabla (`api.core.copia`). La geometría
+   tablas temporales y un *upsert* por tabla (`api.core.bulk_copy`). La geometría
    se arma en PostGIS con ``ST_Transform(ST_SetSRID(…, srid), 4326)``; los
    tramos conservan sus ``[VERTICES]``. Un nodo sin coordenadas queda con
    geometría nula (la red se simula pero no se dibuja).
@@ -392,12 +392,12 @@ _COLUMNAS_ENLACES = (
 
 
 def _guardar_nodos(db: Session, red_id: int, modelo: ModeloRed) -> int:
-    from api.core.copia import copiar_filas, crear_tabla_temporal
+    from api.core.bulk_copy import copy_rows, create_temp_table
 
     if not modelo.nodos:
         return 0
-    crear_tabla_temporal(db, "_carga_nodos", _COLUMNAS_NODOS)
-    copiar_filas(
+    create_temp_table(db, "_carga_nodos", _COLUMNAS_NODOS)
+    copy_rows(
         db,
         "_carga_nodos",
         _COLUMNAS_NODOS,
@@ -429,12 +429,12 @@ def _guardar_nodos(db: Session, red_id: int, modelo: ModeloRed) -> int:
 
 
 def _guardar_enlaces(db: Session, red_id: int, modelo: ModeloRed) -> int:
-    from api.core.copia import copiar_filas, crear_tabla_temporal
+    from api.core.bulk_copy import copy_rows, create_temp_table
 
     if not modelo.enlaces:
         return 0
-    crear_tabla_temporal(db, "_carga_enlaces", _COLUMNAS_ENLACES)
-    copiar_filas(
+    create_temp_table(db, "_carga_enlaces", _COLUMNAS_ENLACES)
+    copy_rows(
         db,
         "_carga_enlaces",
         _COLUMNAS_ENLACES,
@@ -587,9 +587,9 @@ def _sesion(db: Session | None) -> Iterator[Session]:
     if db is not None:
         yield db
         return
-    from api.core.database import sesion_de_tarea
+    from api.core.database import task_session
 
-    with sesion_de_tarea() as propia:
+    with task_session() as propia:
         yield propia
 
 
@@ -648,9 +648,9 @@ def importar(inp_path: str, red_codigo: str, recreate: bool = False, db: Session
 
 def import_all() -> list[dict[str, Any]]:
     """Importa el modelo activo de cada red activa, cada una en su propia transacción."""
-    from api.core.database import sesion_de_tarea
+    from api.core.database import task_session
 
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         redes = [
             r[0] for r in db.execute(text("SELECT code AS codigo FROM networks WHERE is_active = TRUE ORDER BY id"))
         ]

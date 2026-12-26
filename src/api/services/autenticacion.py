@@ -21,23 +21,23 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
-from api.core import bitacora, sesiones
-from api.core.errores import ErrorDeDominio
+from api.core import access_log, sessions
+from api.core.errors import DomainError
 from api.core.security import (
     ALGORITHM,
     SECRET_KEY,
+    accounts_only_in,
     authenticate_user,
-    cuentas_solo_de,
-    emitir_tokens,
     hash_password,
-    instalacion_de_una_organizacion,
+    issue_tokens,
+    single_organization_install,
     verify_password,
 )
 
 
-def _bloqueado(segundos: int) -> ErrorDeDominio:
+def _bloqueado(segundos: int) -> DomainError:
     minutos = max(1, -(-segundos // 60))
-    return ErrorDeDominio(
+    return DomainError(
         429,
         "Demasiados intentos fallidos. Por seguridad, el ingreso quedó bloqueado "
         f"temporalmente. Intenta de nuevo en {minutos} min.",
@@ -53,29 +53,29 @@ def iniciar_sesion(
     - 429 si la IP o el usuario están bloqueados, aunque la contraseña sea correcta;
     - 401 si las credenciales no sirven (y el fallo cuenta para el bloqueo).
     """
-    ip = bitacora.ip_de(request) or "desconocida"
+    ip = access_log.ip_of(request) or "desconocida"
     usuario_txt = (username or "").strip()
 
-    bloqueo = sesiones.bloqueo_login(ip, usuario_txt)
+    bloqueo = sessions.login_lockout(ip, usuario_txt)
     if bloqueo:
-        bitacora.registrar(bitacora.LOGIN_BLOQUEADO, request=request, username=usuario_txt, exito=False)
+        access_log.register(access_log.LOGIN_LOCKED, request=request, username=usuario_txt, success=False)
         raise _bloqueado(bloqueo)
 
     usuario = authenticate_user(usuario_txt, password)
     if not usuario:
-        bloqueo = sesiones.registrar_fallo_login(ip, usuario_txt)
-        bitacora.registrar(bitacora.LOGIN_FALLIDO, request=request, username=usuario_txt, exito=False)
+        bloqueo = sessions.record_login_failure(ip, usuario_txt)
+        access_log.register(access_log.LOGIN_FAILED, request=request, username=usuario_txt, success=False)
         if bloqueo:
             raise _bloqueado(bloqueo)
-        raise ErrorDeDominio(401, "Credenciales incorrectas", headers={"WWW-Authenticate": "Bearer"})
+        raise DomainError(401, "Credenciales incorrectas", headers={"WWW-Authenticate": "Bearer"})
 
-    sesiones.limpiar_fallos_usuario(usuario_txt)
+    sessions.clear_user_failures(usuario_txt)
     # F6: un login correcto también descuenta un fallo de su IP (NAT compartido)
-    sesiones.descontar_fallo_ip(ip)
-    tokens = emitir_tokens(usuario)
+    sessions.discount_ip_failure(ip)
+    tokens = issue_tokens(usuario)
     db.execute(text("UPDATE users SET last_login = NOW() WHERE id = :uid"), {"uid": usuario["id"]})
     db.commit()
-    bitacora.registrar(bitacora.LOGIN_OK, request=request, usuario=usuario)
+    access_log.register(access_log.LOGIN_OK, request=request, user=usuario)
     return usuario, tokens
 
 
@@ -86,26 +86,26 @@ def renovar(db: Session, request: Request, refresh: str | None) -> dict[str, Any
     se había usado (en ese caso se revoca la sesión: alguien copió la cookie).
     """
     if not refresh:
-        raise ErrorDeDominio(401, "Sin sesión para renovar")
+        raise DomainError(401, "Sin sesión para renovar")
     try:
         payload = jwt.decode(refresh, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.PyJWTError as exc:
-        raise ErrorDeDominio(401, "Sesión vencida. Inicia sesión de nuevo.") from exc
+        raise DomainError(401, "Sesión vencida. Inicia sesión de nuevo.") from exc
     if payload.get("typ") != "refresh" or not payload.get("sid") or not payload.get("jti"):
-        raise ErrorDeDominio(401, "Sesión no válida")
+        raise DomainError(401, "Sesión no válida")
 
     sid = payload["sid"]
-    resultado, nuevo_jti = sesiones.rotar_refresh(sid, payload["jti"])
+    resultado, nuevo_jti = sessions.rotate_refresh(sid, payload["jti"])
     if resultado == -1:
-        bitacora.registrar(
-            bitacora.REFRESH_REUTILIZADO,
+        access_log.register(
+            access_log.REFRESH_REUSED,
             request=request,
             username=payload.get("sub"),
-            exito=False,
-            detalle={"sesion_revocada": True},
+            success=False,
+            detail={"sesion_revocada": True},
         )
     if resultado != 1:
-        raise ErrorDeDominio(401, "Sesión cerrada o vencida. Inicia sesión de nuevo.")
+        raise DomainError(401, "Sesión cerrada o vencida. Inicia sesión de nuevo.")
 
     row = db.execute(
         text("""
@@ -118,10 +118,10 @@ def renovar(db: Session, request: Request, refresh: str | None) -> dict[str, Any
     ).fetchone()
     # S0 (P2-02): desactivar la organización también corta la renovación de sus sesiones
     if not row or not row.activo or row.username != payload.get("sub"):
-        sesiones.revocar_sesion(sid)
-        raise ErrorDeDominio(401, "Usuario inactivo o no existe")
+        sessions.revoke_session(sid)
+        raise DomainError(401, "Usuario inactivo o no existe")
     usuario = {"id": row.id, "username": row.username, "email": row.email, "rol_id": row.rol_id}
-    return emitir_tokens(usuario, sid=sid, jti=nuevo_jti)
+    return issue_tokens(usuario, sid=sid, jti=nuevo_jti)
 
 
 def cerrar_sesion(request: Request, acceso: str | None, refresh: str | None) -> None:
@@ -139,9 +139,9 @@ def cerrar_sesion(request: Request, acceso: str | None, refresh: str | None) -> 
             sid, username = payload["sid"], payload.get("sub")
             break
     if not sid:
-        raise ErrorDeDominio(401, "No hay sesión activa")
-    sesiones.revocar_sesion(sid)
-    bitacora.registrar(bitacora.LOGOUT, request=request, username=username)
+        raise DomainError(401, "No hay sesión activa")
+    sessions.revoke_session(sid)
+    access_log.register(access_log.LOGOUT, request=request, username=username)
 
 
 def perfil(db: Session, usuario_id: int) -> dict[str, Any]:
@@ -160,7 +160,7 @@ def perfil(db: Session, usuario_id: int) -> dict[str, Any]:
         {"uid": usuario_id},
     ).fetchone()
     if not row:
-        raise ErrorDeDominio(404, "Usuario no encontrado (inconsistencia token-BD)")
+        raise DomainError(404, "Usuario no encontrado (inconsistencia token-BD)")
     return {
         "id": row.id,
         "username": row.username,
@@ -179,17 +179,17 @@ def cambiar_password(db: Session, request: Request, usuario: dict[str, Any], act
     """Cambia la contraseña y revoca las demás sesiones (la actual sigue abierta); 400 si la actual no coincide."""
     row = db.execute(text("SELECT hashed_password FROM users WHERE id = :uid"), {"uid": usuario["id"]}).fetchone()
     if not row or not verify_password(actual, row.hashed_password):
-        raise ErrorDeDominio(400, "Password actual incorrecta")
+        raise DomainError(400, "Password actual incorrecta")
     if verify_password(nueva, row.hashed_password):
-        raise ErrorDeDominio(400, "La contraseña nueva debe ser distinta de la actual")
+        raise DomainError(400, "La contraseña nueva debe ser distinta de la actual")
     db.execute(
         text("UPDATE users SET hashed_password = :hash, must_change_password = FALSE WHERE id = :uid"),
         {"hash": hash_password(nueva), "uid": usuario["id"]},
     )
     db.commit()
-    revocadas = sesiones.revocar_sesiones_usuario(usuario["id"], excepto=usuario.get("sid"))
-    bitacora.registrar(
-        bitacora.CAMBIO_PASSWORD, request=request, usuario=usuario, detalle={"sesiones_revocadas": revocadas}
+    revocadas = sessions.revoke_user_sessions(usuario["id"], except_id=usuario.get("sid"))
+    access_log.register(
+        access_log.PASSWORD_CHANGED, request=request, user=usuario, detail={"sesiones_revocadas": revocadas}
     )
     return {
         "mensaje": "Password actualizada exitosamente",
@@ -206,16 +206,16 @@ def bloqueos(usuario: dict[str, Any]) -> dict[str, Any]:
     admin solo ve los de las cuentas de la suya; los de IP y los de usuarios inexistentes no se
     pueden atribuir a una organización y se ocultan (``ip_visibles`` es False). S0, P0-02.
     """
-    contadores = sesiones.contadores_login()
-    unica = instalacion_de_una_organizacion()
+    contadores = sessions.login_counters()
+    unica = single_organization_install()
     if not unica:
-        propias = cuentas_solo_de(
+        propias = accounts_only_in(
             [c["valor"] for c in contadores if c["tipo"] == "usuario"], usuario["organizacion_id"]
         )
         contadores = [c for c in contadores if c["tipo"] == "usuario" and c["valor"] in propias]
     return {
-        "maximo_fallos": sesiones.LOGIN_MAX_FALLOS,
-        "bloqueo_minutos": sesiones.LOGIN_BLOQUEO_SEGUNDOS // 60,
+        "maximo_fallos": sessions.LOGIN_MAX_FAILURES,
+        "bloqueo_minutos": sessions.LOGIN_LOCKOUT_SECONDS // 60,
         "ip_visibles": unica,
         "contadores": contadores,
     }
@@ -231,28 +231,28 @@ def desbloquear(request: Request, usuario: dict[str, Any], tipo: str, valor: str
     valor = valor.strip()
     if tipo == "usuario":
         valor = valor.lower()
-    if not instalacion_de_una_organizacion():
+    if not single_organization_install():
         if tipo == "ip":
-            raise ErrorDeDominio(
+            raise DomainError(
                 403,
                 "Los bloqueos por IP son comunes a todas las organizaciones de la instalación: "
-                f"vencen solos en {sesiones.LOGIN_BLOQUEO_SEGUNDOS // 60} min.",
+                f"vencen solos en {sessions.LOGIN_LOCKOUT_SECONDS // 60} min.",
             )
-        if valor not in cuentas_solo_de([valor], usuario["organizacion_id"]):
-            raise ErrorDeDominio(404, f"No hay intentos fallidos registrados para {tipo} '{valor}'")
-    previos = sesiones.desbloquear_login(tipo, valor)
+        if valor not in accounts_only_in([valor], usuario["organizacion_id"]):
+            raise DomainError(404, f"No hay intentos fallidos registrados para {tipo} '{valor}'")
+    previos = sessions.unlock_login(tipo, valor)
     if previos is None:
-        raise ErrorDeDominio(404, f"No hay intentos fallidos registrados para {tipo} '{valor}'")
-    bitacora.registrar(
-        bitacora.LOGIN_DESBLOQUEADO,
+        raise DomainError(404, f"No hay intentos fallidos registrados para {tipo} '{valor}'")
+    access_log.register(
+        access_log.LOGIN_UNLOCKED,
         request=request,
-        usuario=usuario,
-        recurso=f"{tipo}:{valor}",
-        detalle={
+        user=usuario,
+        resource=f"{tipo}:{valor}",
+        detail={
             "tipo": tipo,
             "valor": valor,
             "fallos_previos": previos,
-            "estaba_bloqueado": previos >= sesiones.LOGIN_MAX_FALLOS,
+            "estaba_bloqueado": previos >= sessions.LOGIN_MAX_FAILURES,
         },
     )
     return {"tipo": tipo, "valor": valor, "fallos_previos": previos, "desbloqueado": True}

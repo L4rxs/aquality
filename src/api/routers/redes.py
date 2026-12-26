@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from sqlalchemy.orm import Session
 
-from api.core.bitacora import registrar
+from api.core.access_log import register
 from api.core.security import require_role
 from api.deps import get_db
 from api.schemas.red import RedBase, RedOut
@@ -67,11 +67,11 @@ def confirmar_importacion(
 ) -> dict[str, Any]:
     """Nombre, población, coordenadas y, solo si se eligió, la red a reemplazar con confirmación escrita."""
     resultado = redes_alta.confirmar(db, importacion_id, body, current_user)
-    registrar(
+    register(
         "red_reemplazada" if resultado["reemplazo"] else "red_importada",
         request=request,
-        usuario=current_user,
-        detalle={
+        user=current_user,
+        detail={
             "red_id": resultado["red_id"],
             "codigo": resultado["codigo_red"],
             "importacion_id": resultado["importacion_id"],
@@ -115,7 +115,7 @@ def editar_red(
 ) -> dict[str, Any]:
     """Cambios después del alta (la población se puede corregir; F13)."""
     red = redes_alta.editar_red(db, red_id, body)
-    registrar("red_editada", request=request, usuario=current_user, detalle={"red_id": red_id, **body.model_dump()})
+    register("red_editada", request=request, user=current_user, detail={"red_id": red_id, **body.model_dump()})
     return red
 
 

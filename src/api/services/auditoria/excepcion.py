@@ -26,7 +26,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.column_lists import columns
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 from api.services import documentos, firma, perfil_profesional
 from api.services.auditoria import dictamen, motor
 
@@ -46,7 +46,7 @@ def emitir(
     """
     justificacion, mitigacion = (justificacion or "").strip(), (mitigacion or "").strip()
     if len(justificacion) < MIN_CARACTERES or len(mitigacion) < MIN_CARACTERES:
-        raise ErrorDeDominio(
+        raise DomainError(
             422,
             f"La justificación técnica y las medidas de mitigación son obligatorias (al menos {MIN_CARACTERES} "
             "caracteres cada una)",
@@ -60,27 +60,27 @@ def emitir(
         .first()
     )
     if not run:
-        raise ErrorDeDominio(404, "Auditoría no encontrada")
+        raise DomainError(404, "Auditoría no encontrada")
     if run["estado"] != "completado" or run["veredicto"] != "RECHAZADO":
-        raise ErrorDeDominio(409, "La excepción justificada solo se emite sobre un dictamen RECHAZADO")
+        raise DomainError(409, "La excepción justificada solo se emite sobre un dictamen RECHAZADO")
     if run["excepcion"]:
-        raise ErrorDeDominio(409, "Esta auditoría ya tiene una excepción justificada")
+        raise DomainError(409, "Esta auditoría ya tiene una excepción justificada")
     if not (run["resumen"] or {}).get("excepcion_posible"):
-        raise ErrorDeDominio(
+        raise DomainError(
             409,
             "La excepción solo cabe cuando lo único que rechaza el dictamen son usuarios existentes llevados por "
             "debajo del límite absoluto del art. 61; un incumplimiento del propio proyecto no admite excepción",
         )
     doc = firma.de_referencia(db, "dictamen_auditoria", run_id)
     if not doc or doc["estado"] != "pendiente_firma":
-        raise ErrorDeDominio(
+        raise DomainError(
             409, "El dictamen ya está firmado: anúlelo y reemplácelo antes de emitir una excepción justificada"
         )
     firma.reautenticar(db, usuario_id, password)
     perfil = perfil_profesional.perfil_firmante(db, usuario_id)
     ok, motivo = perfil_profesional.puede_firmar(perfil)
     if not ok or perfil is None:
-        raise ErrorDeDominio(403, motivo or "Solo un ingeniero que puede firmar emite una excepción justificada")
+        raise DomainError(403, motivo or "Solo un ingeniero que puede firmar emite una excepción justificada")
 
     completo = db.execute(
         text("SELECT render_data AS datos_render FROM signed_documents WHERE id = :i"), {"i": doc["id"]}

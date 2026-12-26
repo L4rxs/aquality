@@ -46,9 +46,9 @@ def limpiar_bloqueos_login():
     limpian los contadores para que los fallos de un test no bloqueen el
     login de otro.
     """
-    from api.core.sesiones import cliente_redis
+    from api.core.sessions import redis_client
 
-    cli = cliente_redis()
+    cli = redis_client()
     for clave in cli.scan_iter("aq:login:fallos:*"):
         cli.delete(clave)
     yield

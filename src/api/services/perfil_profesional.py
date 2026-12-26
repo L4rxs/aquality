@@ -33,7 +33,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.column_lists import columns
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 
 logger = logging.getLogger(__name__)
 
@@ -76,9 +76,9 @@ def tipo_de_firma(datos: bytes) -> tuple[str, str]:
                 with Image.open(BytesIO(datos)) as im:
                     im.verify()
             except Exception as exc:
-                raise ErrorDeDominio(422, "La imagen de la firma está dañada o no se puede leer") from exc
+                raise DomainError(422, "La imagen de la firma está dañada o no se puede leer") from exc
             return tipo
-    raise ErrorDeDominio(422, "La firma escaneada debe ser una imagen PNG o JPEG")
+    raise DomainError(422, "La firma escaneada debe ser una imagen PNG o JPEG")
 
 
 def _guardar(usuario_id: int, nombre: str, datos: bytes) -> str:
@@ -180,30 +180,30 @@ def guardar(
     certificado_expedido, certificado_vence, acepto_tratamiento (debe ser True).
     """
     if not datos.get("acepto_tratamiento"):
-        raise ErrorDeDominio(422, "Debe aceptar la finalidad y el tratamiento de sus datos (Ley 1581 de 2012)")
+        raise DomainError(422, "Debe aceptar la finalidad y el tratamiento de sus datos (Ley 1581 de 2012)")
     matricula = (datos.get("matricula") or "").strip()
     if not _MATRICULA.match(matricula):
-        raise ErrorDeDominio(422, "Número de matrícula profesional inválido")
+        raise DomainError(422, "Número de matrícula profesional inválido")
     hoy = _hoy()
     if datos["matricula_expedida"] > hoy:
-        raise ErrorDeDominio(422, "La fecha de expedición de la matrícula no puede ser futura")
+        raise DomainError(422, "La fecha de expedición de la matrícula no puede ser futura")
     exp, vence = datos.get("certificado_expedido"), datos.get("certificado_vence")
     if exp and exp > hoy:
-        raise ErrorDeDominio(422, "La fecha de expedición del certificado no puede ser futura")
+        raise DomainError(422, "La fecha de expedición del certificado no puede ser futura")
     if exp and vence and vence <= exp:
-        raise ErrorDeDominio(422, "El vencimiento del certificado debe ser posterior a su expedición")
+        raise DomainError(422, "El vencimiento del certificado debe ser posterior a su expedición")
     previo = _fila(db, usuario_id)
     if certificado is not None:
         if len(certificado) > MAX_CERTIFICADO_BYTES:
-            raise ErrorDeDominio(413, "El certificado supera 5 MB")
+            raise DomainError(413, "El certificado supera 5 MB")
         if not certificado.startswith(b"%PDF-"):
-            raise ErrorDeDominio(422, "El certificado de vigencia debe ser un PDF")
+            raise DomainError(422, "El certificado de vigencia debe ser un PDF")
     if firma is not None and len(firma) > MAX_FIRMA_BYTES:
-        raise ErrorDeDominio(413, "La firma escaneada supera 1 MB")
+        raise DomainError(413, "La firma escaneada supera 1 MB")
     if not previo and (certificado is None or firma is None):
-        raise ErrorDeDominio(422, "Cargue el certificado de vigencia (PDF) y la firma escaneada (PNG o JPEG)")
+        raise DomainError(422, "Cargue el certificado de vigencia (PDF) y la firma escaneada (PNG o JPEG)")
     if certificado is not None and not (exp and vence):
-        raise ErrorDeDominio(422, "Indique la fecha de expedición y de vencimiento del certificado")
+        raise DomainError(422, "Indique la fecha de expedición y de vencimiento del certificado")
 
     valores: dict[str, Any] = {
         "u": usuario_id,
@@ -232,7 +232,7 @@ def guardar(
         {"m": matricula, "u": usuario_id},
     ).first()
     if otro:
-        raise ErrorDeDominio(409, "Esa matrícula ya está registrada en otro perfil")
+        raise DomainError(409, "Esa matrícula ya está registrada en otro perfil")
     db.execute(
         text("""
             INSERT INTO professional_profiles (
@@ -285,7 +285,7 @@ def por_id(db: Session, perfil_id: int) -> dict[str, Any]:
         .first()
     )
     if not row:
-        raise ErrorDeDominio(404, "Perfil profesional no encontrado")
+        raise DomainError(404, "Perfil profesional no encontrado")
     return dict(row)
 
 
@@ -293,16 +293,16 @@ def validar(db: Session, perfil_id: int, admin_id: int, aprobar: bool, motivo: s
     """Un admin distinto del titular valida o rechaza el perfil (409 si no está pendiente)."""
     p = por_id(db, perfil_id)
     if p["usuario_id"] == admin_id:
-        raise ErrorDeDominio(403, "Nadie puede validar su propio perfil profesional")
+        raise DomainError(403, "Nadie puede validar su propio perfil profesional")
     if p["estado"] != "pendiente_validacion":
-        raise ErrorDeDominio(409, "El perfil no está pendiente de validación")
+        raise DomainError(409, "El perfil no está pendiente de validación")
     if aprobar:
         if not (p["certificado_ruta"] and p["firma_ruta"] and p["certificado_vence"]):
-            raise ErrorDeDominio(422, "El perfil no tiene certificado de vigencia y firma")
+            raise DomainError(422, "El perfil no tiene certificado de vigencia y firma")
         if estado_vigencia(p)["vigencia"] == "vencido":
-            raise ErrorDeDominio(422, "El certificado de vigencia está vencido: no se puede validar")
+            raise DomainError(422, "El certificado de vigencia está vencido: no se puede validar")
     elif not (motivo or "").strip():
-        raise ErrorDeDominio(422, "Indique el motivo del rechazo")
+        raise DomainError(422, "Indique el motivo del rechazo")
     db.execute(
         text("""
             UPDATE professional_profiles SET status = :e, validated_by = :a, validated_at = NOW(),
@@ -329,9 +329,9 @@ def cambiar_activo(db: Session, perfil_id: int, admin_id: int, activo: bool, mot
     """
     p = por_id(db, perfil_id)
     if bool(p.get("activo", True)) == activo:
-        raise ErrorDeDominio(409, f"El perfil ya está {'activo' if activo else 'desactivado'}")
+        raise DomainError(409, f"El perfil ya está {'activo' if activo else 'desactivado'}")
     if not activo and len((motivo or "").strip()) < 5:
-        raise ErrorDeDominio(422, "Indique el motivo de la desactivación (al menos 5 caracteres)")
+        raise DomainError(422, "Indique el motivo de la desactivación (al menos 5 caracteres)")
     db.execute(
         text("""
             UPDATE professional_profiles SET is_active = :act,
@@ -356,7 +356,7 @@ def archivo(db: Session, perfil_id: int, cual: str, usuario_id: int, es_admin: b
 
     p = por_id(db, perfil_id)
     if not es_admin and p["usuario_id"] != usuario_id:
-        raise ErrorDeDominio(403, "Solo el titular o un administrador pueden ver estos archivos")
+        raise DomainError(403, "Solo el titular o un administrador pueden ver estos archivos")
     if cual == "certificado":
         ruta, tipo, nombre = p["certificado_ruta"], "application/pdf", f"certificado_perfil_{perfil_id}.pdf"
         sha = p["certificado_sha256"]
@@ -368,9 +368,9 @@ def archivo(db: Session, perfil_id: int, cual: str, usuario_id: int, es_admin: b
     except documentos.DocumentoNoEncontrado:
         contenido = None
     if contenido is None:
-        raise ErrorDeDominio(404, "El archivo no está disponible")
+        raise DomainError(404, "El archivo no está disponible")
     if _sha(contenido) != sha:
-        raise ErrorDeDominio(409, "El archivo no coincide con su SHA-256 registrado")
+        raise DomainError(409, "El archivo no coincide con su SHA-256 registrado")
     return contenido, tipo, nombre
 
 

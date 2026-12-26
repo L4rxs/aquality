@@ -25,7 +25,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import Flowable, Image, KeepTogether, Paragraph, Spacer, Table, TableStyle
 
-from api.core.horario import fmt_colombia
+from api.core.local_time import fmt_colombia
 
 
 def texto_responsabilidad(etiqueta: str = "dictamen") -> str:

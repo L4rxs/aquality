@@ -1,10 +1,11 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Acceso de las conexiones largas (WebSocket) a los datos de una red (S0, P1-03).
+Access of long connections (WebSocket) to a network's data (S0, P1-03).
 
-Una petición HTTP comprueba la sesión, el rol y la red cada vez; un WebSocket puede durar horas,
-así que aquí se comprueba al abrir (`autorizar`) y otra vez en cada envío (`consultar`). Son
-funciones síncronas (Redis y PostgreSQL): el router las llama con ``asyncio.to_thread``.
+An HTTP request checks the session, the role and the network every time; a WebSocket can
+last hours, so here they are checked when it opens (`authorize`) and again on each message
+(`query`). These functions are synchronous (Redis and PostgreSQL): the router calls them
+with ``asyncio.to_thread``.
 """
 
 from __future__ import annotations
@@ -17,54 +18,55 @@ from fastapi import HTTPException, WebSocket
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core import rls, sesiones
-from api.core.database import sesion_de_tarea
-from api.core.security import rol_de_usuario, rol_vigente, usuario_de_websocket
+from api.core import rls, sessions
+from api.core.database import task_session
+from api.core.security import current_role, user_from_websocket, user_role
 
 
-def _contexto(usuario: dict[str, Any]) -> AbstractContextManager[rls.Contexto]:
-    return rls.contexto(rls.de_organizacion(usuario["organizacion_id"], usuario["id"]))
+def _context(user: dict[str, Any]) -> AbstractContextManager[rls.Context]:
+    return rls.context(rls.for_organization(user["organizacion_id"], user["id"]))
 
 
-def _red_visible(db: Session, red_id: int) -> bool:
-    """True si la red existe en el contexto vigente (la RLS oculta las de otras organizaciones)."""
-    return db.execute(text("SELECT 1 FROM networks WHERE id = :r"), {"r": red_id}).first() is not None
+def _visible_network(db: Session, network_id: int) -> bool:
+    """True if the network exists in the current context (RLS hides those of other organizations)."""
+    return db.execute(text("SELECT 1 FROM networks WHERE id = :r"), {"r": network_id}).first() is not None
 
 
-def autorizar(websocket: WebSocket, roles: Sequence[str], red_id: int) -> dict[str, Any]:
+def authorize(websocket: WebSocket, roles: Sequence[str], network_id: int) -> dict[str, Any]:
     """
-    Usuario autorizado a seguir la red; HTTPException con el motivo si no.
+    User allowed to follow the network; otherwise an HTTPException with the reason.
 
-    Aplica lo mismo que las rutas HTTP: sesión viva (401), contraseña inicial ya cambiada y rol
-    permitido (403), y red de su organización y de su lista (404, sin decir si existe).
+    Applies the same as the HTTP routes: live session (401), initial password already changed
+    and allowed role (403), and a network of their organization and list (404, without saying
+    whether it exists).
     """
-    usuario = usuario_de_websocket(websocket)
-    if usuario["debe_cambiar_password"]:
+    user = user_from_websocket(websocket)
+    if user["debe_cambiar_password"]:
         raise HTTPException(status_code=403, detail="Debe cambiar la contraseña inicial antes de continuar")
-    if rol_de_usuario(usuario["id"]) not in roles:
+    if user_role(user["id"]) not in roles:
         raise HTTPException(status_code=403, detail="Tu rol no tiene acceso a estos datos")
-    with _contexto(usuario), sesion_de_tarea() as db:
-        if not _red_visible(db, red_id):
+    with _context(user), task_session() as db:
+        if not _visible_network(db, network_id):
             raise HTTPException(status_code=404, detail="Red no encontrada")
-    return usuario
+    return user
 
 
-def consultar(
-    usuario: dict[str, Any],
+def run_query(
+    user: dict[str, Any],
     roles: Sequence[str],
-    red_id: int,
-    consulta: Callable[[Session, int], dict[str, Any]],
+    network_id: int,
+    query: Callable[[Session, int], dict[str, Any]],
 ) -> dict[str, Any] | None:
     """
-    Resultado de ``consulta(db, red_id)``; None si el usuario perdió el acceso y hay que cerrar.
+    Result of ``query(db, network_id)``; None if the user lost access and the socket must close.
 
-    Cerrar sesión, cambiar la contraseña, desactivar la cuenta o la organización, cambiar el rol o
-    quitar la red cortan el flujo. La sesión de base de datos es corta: no se retiene una conexión
-    del *pool* mientras el WebSocket esté abierto.
+    Logging out, changing the password, deactivating the account or the organization, changing
+    the role or removing the network all cut the stream. The database session is short: no pool
+    connection is held while the WebSocket is open.
     """
-    if sesiones.usuario_de_sesion(usuario["sid"]) != usuario["id"]:
+    if sessions.user_from_session(user["sid"]) != user["id"]:
         return None
-    with _contexto(usuario), sesion_de_tarea() as db:
-        if rol_vigente(db, usuario["id"]) not in roles or not _red_visible(db, red_id):
+    with _context(user), task_session() as db:
+        if current_role(db, user["id"]) not in roles or not _visible_network(db, network_id):
             return None
-        return consulta(db, red_id)
+        return query(db, network_id)

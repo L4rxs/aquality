@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 
 
 def ingerir(db: Session, lecturas: Sequence[dict[str, Any]]) -> dict[str, Any]:
@@ -30,7 +30,7 @@ def ingerir(db: Session, lecturas: Sequence[dict[str, Any]]) -> dict[str, Any]:
     ``tipo_sensor``, ``valor`` y ``calidad_dato``.
     """
     if not lecturas:
-        raise ErrorDeDominio(400, "Array de lecturas vacío")
+        raise DomainError(400, "Array de lecturas vacío")
 
     pares = {(lec["red_id"], lec["nodo_id"]) for lec in lecturas}
     existentes: set[tuple[int, str]] = set()

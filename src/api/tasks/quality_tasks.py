@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 from core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -133,7 +133,7 @@ def simular_calidad_agua():
     ts = datetime.now(UTC)
     resultados = []
 
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         for mun_codigo in (c.strip() for c in REDES):
             inp = obtener_ruta_inp(mun_codigo)
             if not inp or not os.path.exists(inp):

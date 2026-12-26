@@ -42,7 +42,7 @@ except ImportError:
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 from api.services import telemetria_ia
 from api.services.normativo import ServicioNormativo
 
@@ -75,7 +75,7 @@ def _preparar_dataset_global() -> dict:
     logger.info("🔄 Iniciando ETL de datos para IA...")
 
     # 1. Extraer series horarias de caudal medido (F5: nunca simulation_results)
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         redes = [r[0] for r in db.execute(text("SELECT id FROM networks WHERE is_active"))]
         rows: list[Any] = []
         for red_id in redes:
@@ -408,7 +408,7 @@ def detectar_anomalias_stumpy() -> dict[str, Any]:
     """
     if stumpy is None:
         return {"estado": "sin_libreria", "mensaje": "STUMPY no está instalado (requiere el perfil ml)."}
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         redes = [r[0] for r in db.execute(text("SELECT id FROM networks WHERE is_active ORDER BY id"))]
         resultados = [_detectar_en_red(db, red_id) for red_id in redes]
     total = sum(r["alertas"] for r in resultados)

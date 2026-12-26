@@ -41,7 +41,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from api.core.column_lists import columns
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 from api.core.security import verify_password
 from api.services import documentos, perfil_profesional
 from api.services.firma_pdf import TEXTO_RESPONSABILIDAD, texto_responsabilidad
@@ -240,7 +240,7 @@ def _fila(db: Session, doc_id: int, bloquear: bool = False) -> dict[str, Any]:
         .first()
     )
     if not row:
-        raise ErrorDeDominio(404, "Documento no encontrado")
+        raise DomainError(404, "Documento no encontrado")
     return dict(row)
 
 
@@ -280,10 +280,10 @@ def pdf(db: Session, doc_id: int) -> tuple[bytes, str, str]:
     except documentos.DocumentoNoEncontrado:
         contenido = None
     if contenido is None:
-        raise ErrorDeDominio(404, "El PDF del documento no está disponible")
+        raise DomainError(404, "El PDF del documento no está disponible")
     if documentos.sha256_bytes(contenido) != sha:
         logger.error("Documento %s: el PDF no coincide con su SHA-256 registrado", doc_id)
-        raise ErrorDeDominio(409, "El PDF no coincide con su SHA-256 registrado: el archivo fue alterado")
+        raise DomainError(409, "El PDF no coincide con su SHA-256 registrado: el archivo fue alterado")
     sufijo = {"firmado": "firmado", "anulado": "ANULADO"}.get(f["estado"], "pendiente_firma")
     return contenido, sha, f"{f['tipo']}_{id_visible(db, f['tipo'], f['referencia_id'])}_doc{doc_id}_{sufijo}.pdf"
 
@@ -300,18 +300,18 @@ def reautenticar(db: Session, usuario_id: int, password: str) -> None:
 
     403 y no 401: la sesión sigue válida; un 401 haría que el cliente la diera por vencida.
     """
-    from api.core.sesiones import cliente_redis
+    from api.core.sessions import redis_client
 
-    cli = cliente_redis()
+    cli = redis_client()
     clave = _clave_fallos(usuario_id)
     if int(cli.get(clave) or 0) >= MAX_FALLOS_REAUTENTICACION:
-        raise ErrorDeDominio(429, "Demasiados intentos de firma con contraseña incorrecta: espere 15 minutos")
+        raise DomainError(429, "Demasiados intentos de firma con contraseña incorrecta: espere 15 minutos")
     h = db.execute(text("SELECT hashed_password FROM users WHERE id = :u"), {"u": usuario_id}).scalar()
     if not h or not verify_password(password, h):
         n = cli.incr(clave)
         if n == 1:
             cli.expire(clave, VENTANA_FALLOS_S)
-        raise ErrorDeDominio(403, "Contraseña incorrecta: no se registró la firma")
+        raise DomainError(403, "Contraseña incorrecta: no se registró la firma")
     cli.delete(clave)
 
 
@@ -332,10 +332,10 @@ def _render(doc: dict[str, Any], ruta: str, firma: dict[str, Any] | None, aval: 
 def firmar(db: Session, doc_id: int, usuario_id: int, password: str, acepta_declaracion: bool) -> dict[str, Any]:
     """Firma un documento pendiente. 409 si ya está firmado o anulado (es inmutable)."""
     if not acepta_declaracion:
-        raise ErrorDeDominio(422, "Debe aceptar la declaración de responsabilidad para firmar")
+        raise DomainError(422, "Debe aceptar la declaración de responsabilidad para firmar")
     doc = _fila(db, doc_id, bloquear=True)
     if doc["estado"] != "pendiente_firma":
-        raise ErrorDeDominio(
+        raise DomainError(
             409,
             f"El documento está {doc['estado']}: un documento firmado es inmutable; solo se puede anular y reemplazar",
         )
@@ -343,11 +343,11 @@ def firmar(db: Session, doc_id: int, usuario_id: int, password: str, acepta_decl
     perfil = perfil_profesional.perfil_firmante(db, usuario_id)
     ok, motivo = perfil_profesional.puede_firmar(perfil)
     if not ok or perfil is None:
-        raise ErrorDeDominio(403, motivo or "No puede firmar")
+        raise DomainError(403, motivo or "No puede firmar")
     if not perfil["firma_ruta"] or _sha_archivo(perfil["firma_ruta"]) != perfil["firma_sha256"]:
-        raise ErrorDeDominio(409, "La firma escaneada del perfil no está disponible o fue alterada")
+        raise DomainError(409, "La firma escaneada del perfil no está disponible o fue alterada")
     if _sha_archivo(doc["pdf_base_ruta"]) != doc["pdf_base_sha256"]:
-        raise ErrorDeDominio(409, "El PDF pendiente de firma fue alterado: no se firma")
+        raise DomainError(409, "El PDF pendiente de firma fue alterado: no se firma")
     from api.services import firma_digital
 
     firma_digital.proveedor_configurado()  # 503 antes de dibujar si PAdES está pedida sin proveedor
@@ -423,7 +423,7 @@ def modificar_titulo(db: Session, doc_id: int, titulo: str) -> dict[str, Any]:
     except DBAPIError as exc:
         db.rollback()
         if "documento_firmado_inmutable" in str(exc.orig):
-            raise ErrorDeDominio(
+            raise DomainError(
                 409, "Un documento firmado es inmutable: no se puede modificar, solo anular y reemplazar"
             ) from exc
         raise
@@ -439,12 +439,12 @@ def anular_y_reemplazar(db: Session, doc_id: int, usuario_id: int, es_admin: boo
     """
     motivo = (motivo or "").strip()
     if len(motivo) < 5:
-        raise ErrorDeDominio(422, "Escriba el motivo de la anulación (al menos 5 caracteres)")
+        raise DomainError(422, "Escriba el motivo de la anulación (al menos 5 caracteres)")
     doc = _fila(db, doc_id, bloquear=True)
     if doc["estado"] != "firmado":
-        raise ErrorDeDominio(409, f"Solo se anula un documento firmado (este está {doc['estado']})")
+        raise DomainError(409, f"Solo se anula un documento firmado (este está {doc['estado']})")
     if not es_admin and doc["firmante_id"] != usuario_id:
-        raise ErrorDeDominio(403, "Solo quien firmó el documento o un administrador pueden anularlo")
+        raise DomainError(403, "Solo quien firmó el documento o un administrador pueden anularlo")
     copia = documentos.guardar_bytes(
         f"{PREFIJO_FIRMADOS}/{doc['tipo']}_{id_visible(db, doc['tipo'], doc['referencia_id'])}"
         f"_reemplazo_de_{doc_id}_base.pdf",

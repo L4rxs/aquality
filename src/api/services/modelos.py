@@ -40,7 +40,7 @@ from sqlalchemy import Connection, text
 from sqlalchemy.orm import Session
 
 from api.core import rls
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 from api.services import documentos
 from api.services.almacen import almacen
 
@@ -52,14 +52,14 @@ _RAIZ_REPO = Path(__file__).resolve().parents[3]
 Bd = Session | Connection
 
 
-class ConflictoPromocion(ErrorDeDominio):
+class ConflictoPromocion(DomainError):
     """La versión activa cambió desde que se preparó el candidato."""
 
     def __init__(self, mensaje: str) -> None:
         super().__init__(409, mensaje)
 
 
-class ModeloNoEncontrado(ErrorDeDominio):
+class ModeloNoEncontrado(DomainError):
     """La red no tiene modelo (ni versión registrada ni ``red_activa.inp`` que adoptar)."""
 
     def __init__(self, mensaje: str) -> None:
@@ -190,7 +190,7 @@ class ModelStore:
         Sin organización en el contexto (modo sistema: tareas programadas, ``init``),
         usa la clave que registraron sus versiones visibles, que ya dice la organización.
         """
-        org = organizacion_id if organizacion_id is not None else rls.organizacion_actual()
+        org = organizacion_id if organizacion_id is not None else rls.current_organization()
         claves = [clave_modelo(sha256, org)] if org is not None else []
         if org is None and self.db is not None:  # sin sesión: solo el almacén
             registradas = self.db.execute(

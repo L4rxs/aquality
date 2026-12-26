@@ -32,7 +32,7 @@ from typing import Any
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 from api.services.normativo import ServicioNormativo
 
 logger = logging.getLogger(__name__)
@@ -73,7 +73,7 @@ def run_scenario_simulation(
     Returns:
         Dict con resultado: {"estado": "completado"/"error", "resumen": {...}}
     """
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         temp_dir = None
 
         try:
@@ -437,7 +437,7 @@ def analizar_cierre(self: Any, red_id: int, tuberia_id: str, usuario_id: int | N
     from api.tasks.progreso import informar
 
     t0 = time.monotonic()
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         temp_dir = None
         try:
             red = (

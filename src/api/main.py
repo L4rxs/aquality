@@ -9,10 +9,10 @@ from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import JSONResponse
 
 from api.core import rls
-from api.core.compat import AliasObsoletos
+from api.core.compat import DeprecatedAliases
 from api.core.health import get_health_status
 from api.core.logging import log_requests, setup_logging
-from api.core.problemas import registrar as registrar_problemas
+from api.core.problems import register as registrar_problemas
 from api.core.rate_limit import health_limiter
 from api.core.security import require_role
 from api.routers import (
@@ -109,7 +109,7 @@ app.add_middleware(
 
 # F13: alias obsoletos de `municipio` (ruta y parámetros) durante una versión.
 # Se agrega al final: es el middleware más externo y traduce antes del enrutado.
-app.add_middleware(AliasObsoletos)
+app.add_middleware(DeprecatedAliases)
 
 
 # Inclusión de enrutadores
@@ -166,7 +166,7 @@ def health_check(request: Request):
     """Health check enriquecido con rate limiting."""
     health_limiter.check(request)
 
-    with rls.contexto(rls.SISTEMA):  # F13: estado de toda la instalación, sin datos de ninguna red
+    with rls.context(rls.SYSTEM):  # F13: estado de toda la instalación, sin datos de ninguna red
         health = get_health_status(version=app.version)
 
     if health["status"] == "healthy":

@@ -28,7 +28,7 @@ from datetime import UTC, datetime
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ def agregar_fusionar_telemetria():
     """
     logger.info("[TELEMETRIA] Iniciando agregación + fusión...")
 
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         # -----------------------------------------------------------------
         # PASO 1: Agregar raw → promedios (ventanas fijas 5 min, date_bin)
         # -----------------------------------------------------------------
@@ -183,7 +183,7 @@ def limpiar_telemetria_raw():
     """
     logger.info("[TELEMETRIA] Limpieza de datos crudos > 7 días...")
 
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         result = db.execute(
             text("""
             DELETE FROM telemetry_raw

@@ -27,8 +27,8 @@ from sqlalchemy import text
 sys.path.insert(0, str(Path(__file__).parent))
 
 from api.tasks.mantenimiento_tasks import limpiar  # noqa: E402
-from core import tareas  # noqa: E402
-from core.celery_app import LIMITES, TASK_ROUTES, celery_app, limite_tarea  # noqa: E402
+from core import tracked_task  # noqa: E402
+from core.celery_app import LIMITS, TASK_ROUTES, celery_app, task_limit  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parent.parent
 EJEMPLO = RAIZ / "epanet" / "ejemplos" / "proyecto_nuevo_epsg9377.inp"
@@ -61,19 +61,19 @@ class TestConfiguracion:
     def test_visibilidad_de_redis_supera_la_limpieza(self):
         """Redis reentrega después de que la limpieza ya marcó el error (2× el límite)."""
         vis = celery_app.conf.broker_transport_options["visibility_timeout"]
-        assert vis > 2 * max(duro for _, duro in LIMITES.values())
+        assert vis > 2 * max(duro for _, duro in LIMITS.values())
 
     def test_cada_tarea_tiene_ruta_y_limite_propio(self):
         for nombre, tarea in _tareas_registradas().items():
-            assert nombre in LIMITES, f"{nombre} sin límite propio en LIMITES"
-            blando, duro = LIMITES[nombre]
+            assert nombre in LIMITS, f"{nombre} sin límite propio en LIMITES"
+            blando, duro = LIMITS[nombre]
             assert 0 < blando < duro, nombre
             assert (tarea.soft_time_limit, tarea.time_limit) == (blando, duro), nombre
             assert _cola(nombre) != "celery", f"{nombre} sin ruta en task_routes"
 
     def test_todas_heredan_de_tarea_rastreada(self):
         for nombre, tarea in _tareas_registradas().items():
-            assert isinstance(tarea, tareas.TareaRastreada), nombre
+            assert isinstance(tarea, tracked_task.TrackedTask), nombre
 
     def test_stumpy_y_nhits_van_a_la_cola_ml(self):
         """Antes el decorador decía `general` y el beat `ml`: según quién la enviara iba a una u otra."""
@@ -153,7 +153,7 @@ def _eco(self, valor, fallar=False):
 @pytest.fixture
 def tarea_registrada(db):
     tid = f"f03-{uuid.uuid4()}"
-    tareas.registrar(db, tid, "tests.f03.eco", "prueba", 0, None)
+    tracked_task.register(db, tid, "tests.f03.eco", "prueba", 0, None)
     db.commit()
     _LLAMADAS.clear()
     yield tid
@@ -202,7 +202,7 @@ class TestTareaRastreada:
         assert fila["estado"] == "COMPLETED" and fila["resultado"] == "directo"
 
     def test_task_id_repetido_no_duplica_ni_repite(self, db, tarea_registrada):
-        tareas.registrar(db, tarea_registrada, "tests.f03.eco", "prueba", 0, None)
+        tracked_task.register(db, tarea_registrada, "tests.f03.eco", "prueba", 0, None)
         db.commit()
         assert db.execute(text("SELECT COUNT(*) FROM async_tasks WHERE id = :t"), {"t": tarea_registrada}).scalar() == 1
         _eco.apply(args=["a"], task_id=tarea_registrada)
@@ -222,16 +222,16 @@ class TestTareaRastreada:
         assert fila["estado"] == "FAILED" and fila["error"] == "CSV sin filas válidas"
 
     def test_demasiadas_reentregas_se_abandonan_de_forma_explicita(self, db, tarea_registrada):
-        from api.core.sesiones import cliente_redis
+        from api.core.sessions import redis_client
 
-        cli = cliente_redis()
+        cli = redis_client()
         clave = f"aq:celery:ejecuciones:{tarea_registrada}:0"
-        cli.set(clave, 1 + tareas.max_reentregas())  # el worker murió en todos los intentos previos
+        cli.set(clave, 1 + tracked_task.max_redeliveries())  # el worker murió en todos los intentos previos
         try:
             res = _eco.apply(args=["no-corre"], task_id=tarea_registrada)
         finally:
             cli.delete(clave)
-        assert res.failed() and isinstance(res.result, tareas.TareaAbandonada)
+        assert res.failed() and isinstance(res.result, tracked_task.AbandonedTask)
         assert _LLAMADAS == []
         fila = _fila(db, tarea_registrada)
         assert fila["estado"] == "FAILED" and "abandonada" in fila["error"].lower()
@@ -254,18 +254,18 @@ class TestTareaRastreada:
             return SimpleNamespace(id=task_id)
 
         monkeypatch.setattr(celery_app, "send_task", send_task)
-        tid = tareas.encolar(
+        tid = tracked_task.enqueue(
             db,
             "api.tasks.report_tasks.generar_pdf_semanal",
-            tipo="reporte_pdf",
-            referencia_id=0,
-            red_id=None,
+            kind="reporte_pdf",
+            reference_id=0,
+            network_id=None,
             args=["x"],
         )
         try:
             (nombre, enviado, fila, opts) = vistos[0]
             assert enviado == tid and fila[0] == "PENDIENTE"
-            assert fila[1] == limite_tarea("api.tasks.report_tasks.generar_pdf_semanal")
+            assert fila[1] == task_limit("api.tasks.report_tasks.generar_pdf_semanal")
             assert "queue" not in opts, "la cola la decide task_routes"
         finally:
             db.execute(text("DELETE FROM async_tasks WHERE id = :t"), {"t": tid})
@@ -278,7 +278,7 @@ class TestTareaRastreada:
         monkeypatch.setattr(celery_app, "send_task", send_task)
         tid = str(uuid.uuid4())
         with pytest.raises(ConnectionError):
-            tareas.encolar(db, "tests.f03.eco", tipo="prueba", referencia_id=0, red_id=None, task_id=tid)
+            tracked_task.enqueue(db, "tests.f03.eco", kind="prueba", reference_id=0, network_id=None, task_id=tid)
         try:
             fila = _fila(db, tid)
             assert fila["estado"] == "FAILED" and "broker caído" in fila["error"]
@@ -347,7 +347,7 @@ def filas_ajenas(db):
     """),
         {"p": pid, "t": tid},
     ).scalar()
-    tareas.registrar(db, tid, AUDITORIA, "auditoria", run_id, None)
+    tracked_task.register(db, tid, AUDITORIA, "auditoria", run_id, None)
     db.execute(
         text("""
         UPDATE async_tasks SET status = 'IN_PROGRESS', created_at = NOW() - INTERVAL '30 days',
@@ -392,12 +392,12 @@ def _estados_ajenos(db, a):
 class TestLimpieza:
     def test_marca_error_solo_pasado_el_doble_del_limite(self, db, proyecto):
         tid = f"f03-{uuid.uuid4()}"
-        tareas.registrar(db, tid, AUDITORIA, "auditoria", 0, None)
+        tracked_task.register(db, tid, AUDITORIA, "auditoria", 0, None)
         run_id = _run(db, proyecto, tid, "ejecutando")
         db.execute(text("UPDATE async_tasks SET status='IN_PROGRESS', started_at=NOW() WHERE id=:t"), {"t": tid})
         db.commit()
         ahora = db.execute(text("SELECT NOW()")).scalar()
-        doble = 2 * limite_tarea(AUDITORIA)
+        doble = 2 * task_limit(AUDITORIA)
         try:
             mias = {"tareas_async": [tid], "auditoria_corridas": [run_id]}
             limpiar(ahora=ahora + timedelta(seconds=doble - 60), ambito=mias)
@@ -420,7 +420,7 @@ class TestLimpieza:
 
     def test_cada_tarea_usa_su_propio_limite(self, db):
         tid = f"f03-{uuid.uuid4()}"
-        tareas.registrar(db, tid, "api.tasks.scada_tasks.simular_antes_de_operar", "prueba", 0, None)
+        tracked_task.register(db, tid, "api.tasks.scada_tasks.simular_antes_de_operar", "prueba", 0, None)
         db.commit()
         ahora = db.execute(text("SELECT NOW()")).scalar()
         try:
@@ -434,9 +434,7 @@ class TestLimpieza:
     def test_run_sin_registro_de_tarea_tambien_se_limpia(self, db, proyecto):
         run_id = _run(db, proyecto, None, "pendiente")
         ahora = db.execute(text("SELECT NOW()")).scalar()
-        limpiar(
-            ahora=ahora + timedelta(seconds=2 * limite_tarea(AUDITORIA) + 5), ambito={"auditoria_corridas": [run_id]}
-        )
+        limpiar(ahora=ahora + timedelta(seconds=2 * task_limit(AUDITORIA) + 5), ambito={"auditoria_corridas": [run_id]})
         db.rollback()
         assert (
             db.execute(text("SELECT status AS estado FROM audit_runs WHERE id=:r"), {"r": run_id}).scalar() == "error"
@@ -461,7 +459,7 @@ class TestLimpieza:
                 == "ejecutando"
             )
             limpiar(
-                ahora=ahora + timedelta(seconds=2 * limite_tarea("api.tasks.calibration.run_calibration_pipeline") + 5),
+                ahora=ahora + timedelta(seconds=2 * task_limit("api.tasks.calibration.run_calibration_pipeline") + 5),
                 ambito={"calibraciones": [cid]},
             )
             db.rollback()
@@ -476,7 +474,7 @@ class TestLimpieza:
     def test_fila_ajena_abierta_sigue_intacta(self, db, filas_ajenas):
         """Con el reloj un año adelante, solo cambia la fila del propio test."""
         tid = f"f03-{uuid.uuid4()}"
-        tareas.registrar(db, tid, AUDITORIA, "auditoria", 0, None)
+        tracked_task.register(db, tid, AUDITORIA, "auditoria", 0, None)
         db.commit()
         try:
             ahora = db.execute(text("SELECT NOW()")).scalar()
@@ -526,11 +524,11 @@ class TestLimpieza:
 
     def test_consulta_de_tarea_informa_el_fallo_de_la_limpieza(self, client, admin_token, db):
         tid = f"f03-{uuid.uuid4()}"
-        tareas.registrar(db, tid, AUDITORIA, "auditoria", 0, None)
+        tracked_task.register(db, tid, AUDITORIA, "auditoria", 0, None)
         db.commit()
         try:
             ahora = db.execute(text("SELECT NOW()")).scalar()
-            limpiar(ahora=ahora + timedelta(seconds=2 * limite_tarea(AUDITORIA) + 5), ambito={"tareas_async": [tid]})
+            limpiar(ahora=ahora + timedelta(seconds=2 * task_limit(AUDITORIA) + 5), ambito={"tareas_async": [tid]})
             r = client.get(f"/api/v1/tareas/{tid}", headers=_auth(admin_token))
             assert r.status_code == 200
             assert r.json()["state"] == "FAILURE" and "Sin respuesta del worker" in r.json()["error"]
@@ -692,7 +690,7 @@ class _Worker:
 @pytest.fixture
 def cola_aislada(tmp_path):
     """Cola propia para que ningún otro worker (CI o desarrollo) tome la tarea."""
-    from api.core.sesiones import cliente_redis
+    from api.core.sessions import redis_client
 
     cola = f"f03_prueba_{uuid.uuid4().hex[:8]}"
     (tmp_path / "dictamenes").mkdir()
@@ -700,7 +698,7 @@ def cola_aislada(tmp_path):
     yield SimpleNamespace(nombre=cola, carpeta=tmp_path, workers=workers)
     for w in workers:
         w.matar_todo()
-    cli = cliente_redis()
+    cli = redis_client()
     cli.delete(cola)
     for clave, valor in cli.hgetall("unacked").items():  # mensajes sin confirmar de esta cola
         if cola in (valor.decode() if isinstance(valor, bytes) else valor):
@@ -727,7 +725,7 @@ def _auditoria_encolada(client, token, db, cola):
     """),
         {"p": pid, "t": tid},
     ).scalar()
-    tareas.registrar(db, tid, AUDITORIA, "auditoria", run_id, None)
+    tracked_task.register(db, tid, AUDITORIA, "auditoria", run_id, None)
     db.commit()
     celery_app.send_task(AUDITORIA, args=[run_id], task_id=tid, queue=cola)
     return SimpleNamespace(pid=pid, run_id=run_id, tid=tid)
@@ -804,7 +802,7 @@ class TestWorkerCaidoAMitadDeAuditoria:
             text("SELECT started_at AS iniciado_en FROM audit_runs WHERE id=:r"), {"r": aud.run_id}
         ).scalar()
         iniciado = _fila(db, aud.tid)["iniciado_en"]
-        doble = 2 * limite_tarea(AUDITORIA)
+        doble = 2 * task_limit(AUDITORIA)
         mias = {"tareas_async": [aud.tid], "auditoria_corridas": [aud.run_id]}
         limpiar(ahora=creado + timedelta(seconds=doble - 1), ambito=mias)
         assert _estado_run(db, aud.run_id)[0] == "ejecutando"

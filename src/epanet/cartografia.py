@@ -67,12 +67,12 @@ def guardar_caudales(
     db: Session, red_id: int, simulacion_id: int | None, caudales: dict[str, tuple[float, float]]
 ) -> int:
     """Reemplaza los caudales de la red y cambia su ``teselas_version``. No confirma la transacción."""
-    from api.core.copia import copiar_filas, crear_tabla_temporal
+    from api.core.bulk_copy import copy_rows, create_temp_table
 
     db.execute(text("DELETE FROM pipe_flows WHERE network_id = :r"), {"r": red_id})
     if caudales:
-        crear_tabla_temporal(db, "_carga_caudales", _COLUMNAS_CAUDALES)
-        copiar_filas(db, "_carga_caudales", _COLUMNAS_CAUDALES, ((k, q, v) for k, (q, v) in caudales.items()))
+        create_temp_table(db, "_carga_caudales", _COLUMNAS_CAUDALES)
+        copy_rows(db, "_carga_caudales", _COLUMNAS_CAUDALES, ((k, q, v) for k, (q, v) in caudales.items()))
         db.execute(
             text("""
             INSERT INTO pipe_flows (network_id, pipe_id, flow_lps, velocity_ms, simulation_id)

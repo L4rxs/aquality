@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Sistema de alertas enriquecidas para Telegram y SMTP con fallback a logs JSON."""
+"""Rich alerts through Telegram and SMTP, falling back to JSON logs."""
 
 import os
 import smtplib
@@ -39,11 +39,11 @@ class AlertSender:
         context: dict[str, Any] | None = None,
         action_suggested: str = "",
     ):
-        """Envía alerta por todos los canales configurados (ó fallback a logs estructurados)."""
+        """Sends an alert through every configured channel (or falls back to structured logs)."""
         context = context or {}
         timestamp = datetime.now(UTC).isoformat()
 
-        # Si no hay canales reales configurados, hacer fallback a logs estructurados
+        # With no real channel configured, fall back to structured logs
         if not self.telegram_token and not self.smtp_host:
             logger.warning(
                 "alert_sent_to_logs",
@@ -57,7 +57,7 @@ class AlertSender:
             )
             return
 
-        # Loggear localmente de todos modos
+        # Log locally anyway
         logger.warning("alert_triggered", severity=severity.value, title=title, timestamp=timestamp, **context)
 
         alert_data = {
@@ -85,7 +85,7 @@ class AlertSender:
                 logger.error("email_alert_failed", error=str(e), exc_info=True)
 
     def _send_telegram(self, alert_data: dict):
-        """Envía alerta con formato Markdown a Telegram."""
+        """Sends an alert to Telegram in Markdown."""
         severity_emoji = {"critical": "🔴", "warning": "🟡", "info": "🔵"}
         emoji = severity_emoji.get(alert_data["severity"], "⚪")
 
@@ -112,7 +112,7 @@ class AlertSender:
         response.raise_for_status()
 
     def _send_email(self, alert_data: dict):
-        """Envía alerta por correo SMTP."""
+        """Sends an alert by email (SMTP)."""
         msg = MIMEMultipart()
         msg["From"] = self.smtp_user
         msg["To"] = ", ".join(self.alert_recipients)

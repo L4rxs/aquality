@@ -13,7 +13,7 @@ from sqlalchemy import text
 
 from alembic import command
 from api.core import column_lists
-from api.core.conexion import crear_engine
+from api.core.connection import build_engine
 from api.services import firma, particionado
 from scripts import comparar_esquemas as cmp
 from scripts import migraciones as mig
@@ -64,7 +64,7 @@ def spanish_database(new_database):
     """Database at the revision before the rename, with a signed document."""
     url = new_database()
     command.upgrade(mig.configuracion(url), BEFORE)
-    engine = crear_engine(url)
+    engine = build_engine(url)
     with engine.begin() as conn:
         for statement in DATA.split(";\n"):
             conn.execute(text(statement))
@@ -73,7 +73,7 @@ def spanish_database(new_database):
 
 
 def _snapshot(url: str) -> dict:
-    engine = crear_engine(url)
+    engine = build_engine(url)
     with engine.connect() as conn:
         found = cmp.instantanea(conn)
     engine.dispose()
@@ -102,7 +102,7 @@ def _contents(conn) -> dict[str, tuple]:
 
 def test_rows_and_signatures_survive_both_ways(spanish_database):
     config = mig.configuracion(spanish_database)
-    engine = crear_engine(spanish_database)
+    engine = build_engine(spanish_database)
     schema = _snapshot(spanish_database)
     with engine.connect() as conn:
         rows = _contents(conn)
@@ -139,7 +139,7 @@ def test_rows_and_signatures_survive_both_ways(spanish_database):
 def test_every_trigger_finds_the_organization_of_the_parent_row(spanish_database):
     """R-ING-01: the triggers get table and column names as text, which RENAME does not change."""
     command.upgrade(mig.configuracion(spanish_database), AFTER)
-    engine = crear_engine(spanish_database)
+    engine = build_engine(spanish_database)
     with engine.begin() as conn:
         # Two organizations: with only one, the trigger would use it without looking at the parent
         conn.execute(text("INSERT INTO organizations (id, code, name) VALUES (2, 'otra', 'Otra')"))
@@ -181,7 +181,7 @@ def test_every_trigger_finds_the_organization_of_the_parent_row(spanish_database
 
 def test_partitions_tiles_and_row_security_work_in_english(spanish_database):
     command.upgrade(mig.configuracion(spanish_database), AFTER)
-    engine = crear_engine(spanish_database)
+    engine = build_engine(spanish_database)
     with engine.begin() as conn:
         created = particionado.asegurar_particiones(conn, 1, hoy=date(2042, 3, 5))
         assert created["telemetry_raw"] == ["telemetry_raw_p204203", "telemetry_raw_p204204"]
@@ -215,7 +215,7 @@ def test_partitions_tiles_and_row_security_work_in_english(spanish_database):
 @pytest.mark.skipif(shutil.which("pg_dump") is None, reason="sin pg_dump/pg_restore en el entorno de pruebas")
 def test_a_backup_from_before_the_rename_still_restores(spanish_database, new_database, monkeypatch):
     """R-ING-05: what ``scripts/restore.sh`` does with a backup whose names are in Spanish."""
-    old = crear_engine(spanish_database)
+    old = build_engine(spanish_database)
     with old.connect() as conn:
         rows = _contents(conn)
     old.dispose()
@@ -230,7 +230,7 @@ def test_a_backup_from_before_the_rename_still_restores(spanish_database, new_da
         check=True,
     )
     assert mig.migrar_esquema(restored) == "versionada"
-    engine = crear_engine(restored)
+    engine = build_engine(restored)
     with engine.begin() as conn:
         assert _contents(conn) == rows
         # The replaced database was still in Spanish: no number it gave may be used again

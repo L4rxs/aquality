@@ -32,8 +32,8 @@ PROGRAMA = textwrap.dedent(
     """
     import json, sys, tempfile, time
     t0 = time.perf_counter()
-    from core.celery_app import precalentar
-    etapas = {"precalentar": precalentar()}
+    from core.celery_app import warm_up
+    etapas = {"precalentar": warm_up()}
     from wntr.network import WaterNetworkModel
     from api.services import cierre
     cierre.DIR_CACHE_BASE = tempfile.mkdtemp()
@@ -104,6 +104,6 @@ def test_el_worker_se_precalienta_antes_de_crear_los_hijos():
     from core import celery_app
 
     receptores = [r[1]() for r in worker_init.receivers]
-    assert celery_app._precalentar_worker in receptores
-    tiempos = celery_app.precalentar()
+    assert celery_app._warm_up_worker in receptores
+    tiempos = celery_app.warm_up()
     assert set(tiempos) == {"importar", "epanet"}

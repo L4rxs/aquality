@@ -19,7 +19,7 @@ import wntr
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ def ruta_modelo(db: Session, codigo_red: str) -> Path:
 def exigir_red(db: Session, red_id: int, mensaje: str = "Red no encontrada") -> None:
     """404 con ``mensaje`` si la red no existe."""
     if not db.execute(text("SELECT 1 FROM networks WHERE id = :id"), {"id": red_id}).first():
-        raise ErrorDeDominio(404, mensaje)
+        raise DomainError(404, mensaje)
 
 
 def niveles_de_confianza(niveles: str) -> list[int]:
@@ -51,9 +51,9 @@ def niveles_de_confianza(niveles: str) -> list[int]:
     try:
         lista = sorted({int(x) for x in niveles.split(",") if x.strip()})
     except ValueError as exc:
-        raise ErrorDeDominio(400, "niveles debe ser una lista de enteros 0-3") from exc
+        raise DomainError(400, "niveles debe ser una lista de enteros 0-3") from exc
     if any(n < 0 or n > 3 for n in lista):
-        raise ErrorDeDominio(400, "niveles debe estar entre 0 y 3")
+        raise DomainError(400, "niveles debe estar entre 0 y 3")
     return lista
 
 
@@ -142,7 +142,7 @@ def serie_nodo(db: Session, red_id: int, nodo_id: str, horas: int) -> dict[str, 
     if not db.execute(
         text("SELECT 1 FROM nodes WHERE network_id = :m AND id = :n"), {"m": red_id, "n": nodo_id}
     ).fetchone():
-        raise ErrorDeDominio(404, f"Nodo '{nodo_id}' no existe en la red {red_id}")
+        raise DomainError(404, f"Nodo '{nodo_id}' no existe en la red {red_id}")
     # F8: primero la última hora y luego el rango con valores fijos, para que
     # el planificador lea solo las particiones mensuales de ese rango.
     ultima = db.execute(
@@ -197,7 +197,7 @@ def nodo(db: Session, nodo_id: str) -> dict[str, Any]:
         {"nid": nodo_id},
     ).fetchone()
     if not row:
-        raise ErrorDeDominio(404, f"Nodo {nodo_id} no encontrado o inactivo")
+        raise DomainError(404, f"Nodo {nodo_id} no encontrado o inactivo")
     return {
         "id": row.id,
         "tipo": row.tipo,
@@ -271,7 +271,7 @@ def tuberias(
     if tipos:
         invalidos = set(tipos) - TIPOS_ENLACE
         if invalidos:
-            raise ErrorDeDominio(400, f"Tipos inválidos: {sorted(invalidos)}")
+            raise DomainError(400, f"Tipos inválidos: {sorted(invalidos)}")
         consulta += " AND t.type = ANY(:tipos)"
         params["tipos"] = tipos
     if despues_de is not None:
@@ -328,12 +328,12 @@ def modelo_para_descarga(db: Session, red_id: int) -> tuple[Path, str]:
     """Ruta del ``.inp`` activo, comprobado con WNTR, y su SHA-256."""
     codigo = db.execute(text("SELECT code AS codigo FROM networks WHERE id = :mid"), {"mid": red_id}).scalar()
     if not codigo:
-        raise ErrorDeDominio(404, "Red hidráulica no encontrada")
+        raise DomainError(404, "Red hidráulica no encontrada")
     ruta = ruta_modelo(db, codigo)
     if not ruta.exists():
-        raise ErrorDeDominio(404, f"Modelo INP no encontrado para la red '{codigo}'")
+        raise DomainError(404, f"Modelo INP no encontrado para la red '{codigo}'")
     try:
         wntr.network.WaterNetworkModel(str(ruta))
     except Exception as e:
-        raise ErrorDeDominio(500, f"Modelo INP corrupto o inválido: {str(e)}") from e
+        raise DomainError(500, f"Modelo INP corrupto o inválido: {str(e)}") from e
     return ruta, hashlib.sha256(ruta.read_bytes()).hexdigest()

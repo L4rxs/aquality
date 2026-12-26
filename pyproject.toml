@@ -73,11 +73,11 @@ pretty = false
 
 [[tool.mypy.overrides]]
 module = [
-  "api.core.problemas",
-  "api.core.horario",
+  "api.core.problems",
+  "api.core.local_time",
   "api.services.visitas_pdf",
   "scripts.compat_respaldo",
-  "api.core.errores",
+  "api.core.errors",
   "api.services.escenarios",
   "api.services.calibracion",
   "api.services.telecontrol",
@@ -88,9 +88,9 @@ module = [
   "api.schemas.telecontrol",
   "api.schemas.autenticacion",
   # F10b: capa de datos única y lo que se reescribió sobre ella
-  "api.core.conexion",
+  "api.core.connection",
   "api.core.database",
-  "api.core.copia",
+  "api.core.bulk_copy",
   "api.deps",
   "epanet.importer",
   "epanet.simulator",

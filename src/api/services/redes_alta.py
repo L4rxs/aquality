@@ -35,7 +35,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 from api.schemas.redes import ConfirmarImportacion, EditarRed
 from api.services.ingesta import crs as crs_mod
 from api.services.ingesta.informe import construir_informe, resolver_georreferencia, sha256_bytes
@@ -103,7 +103,7 @@ def nombre_libre(db: Session, nombre: str, excepto: int | None = None) -> None:
         {"n": nombre, "e": excepto},
     ).scalar()
     if otra is not None:
-        raise ErrorDeDominio(409, f"Ya hay una red llamada «{nombre.strip()}» en su organización", red_id=int(otra))
+        raise DomainError(409, f"Ya hay una red llamada «{nombre.strip()}» en su organización", red_id=int(otra))
 
 
 # ─── Paso 1: informe previo ─────────────────────────────────────────────────
@@ -116,14 +116,14 @@ def crear_importacion(db: Session, contenido: bytes, nombre_archivo: str, usuari
     lectura, las coordenadas, el diagnóstico y la simulación de prueba corren en
     la tarea, que deja el informe o el motivo del error en la importación.
     """
-    from core.tareas import encolar
+    from core.tracked_task import enqueue
 
     if not (nombre_archivo or "").lower().endswith(".inp"):
-        raise ErrorDeDominio(400, "Solo se aceptan archivos con extensión .inp")
+        raise DomainError(400, "Solo se aceptan archivos con extensión .inp")
     if not contenido.strip():
-        raise ErrorDeDominio(400, "El archivo está vacío")
+        raise DomainError(400, "El archivo está vacío")
     if len(contenido) > MAX_BYTES:
-        raise ErrorDeDominio(413, f"El archivo supera el máximo de {MAX_BYTES // (1024 * 1024)} MB")
+        raise DomainError(413, f"El archivo supera el máximo de {MAX_BYTES // (1024 * 1024)} MB")
     fila = db.execute(
         text("""
         INSERT INTO network_imports (user_id, file_name, sha256, content, report, status, progress)
@@ -146,14 +146,14 @@ def crear_importacion(db: Session, contenido: bytes, nombre_archivo: str, usuari
             {"t": task_id, "i": importacion_id},
         )
 
-    task_id = encolar(
+    task_id = enqueue(
         db,
         TAREA_ANALISIS,
-        tipo="analisis_importacion",
-        referencia_id=0,  # la importación tiene UUID; va en los argumentos
-        red_id=None,
+        kind="analisis_importacion",
+        reference_id=0,  # la importación tiene UUID; va en los argumentos
+        network_id=None,
         kwargs={"importacion_id": importacion_id},
-        antes_de_enviar=vincular,
+        before_send=vincular,
     )
     logger.info(
         "Importación %s: %s (%s bytes) en análisis, tarea %s", importacion_id, nombre_archivo, len(contenido), task_id
@@ -244,9 +244,9 @@ def _importacion(db: Session, importacion_id: str, para_actualizar: bool = False
         r = fila.mappings().first()
     except Exception as exc:  # UUID mal formado → DataError del driver
         db.rollback()
-        raise ErrorDeDominio(404, "Importación no encontrada") from exc
+        raise DomainError(404, "Importación no encontrada") from exc
     if r is None:
-        raise ErrorDeDominio(404, "Importación no encontrada")
+        raise DomainError(404, "Importación no encontrada")
     return dict(r)
 
 
@@ -273,7 +273,7 @@ def descartar(db: Session, importacion_id: str) -> dict[str, Any]:
     """Descarta una importación pendiente, en análisis o con error (no se crea nada)."""
     r = _importacion(db, importacion_id, para_actualizar=True)
     if r["estado"] not in ("pendiente", "analizando", "error"):
-        raise ErrorDeDominio(409, f"La importación ya está {r['estado']}")
+        raise DomainError(409, f"La importación ya está {r['estado']}")
     db.execute(
         text("UPDATE network_imports SET status = 'descartada', content = ''::bytea WHERE id = :i"),
         {"i": r["id"]},
@@ -320,7 +320,7 @@ def _registrar_modelo(db: Session, red_id: int, texto: str, reemplazo: bool, usu
 
 def _poblacion(datos: ConfirmarImportacion) -> int | None:
     if datos.poblacion is None and not datos.poblacion_desconocida:
-        raise ErrorDeDominio(
+        raise DomainError(
             422,
             "Indique la población servida (elige la presión mínima del Art. 61) o confirme que no se conoce",
             campo="poblacion",
@@ -339,9 +339,9 @@ def _red_a_reemplazar(db: Session, datos: ConfirmarImportacion) -> dict[str, Any
         .first()
     )
     if red is None:
-        raise ErrorDeDominio(404, "La red elegida para reemplazar no existe")
+        raise DomainError(404, "La red elegida para reemplazar no existe")
     if (datos.confirmacion_texto or "").strip() != red["nombre"]:
-        raise ErrorDeDominio(
+        raise DomainError(
             422,
             f"Para reemplazar la red escriba su nombre exacto: «{red['nombre']}»",
             campo="confirmacion_texto",
@@ -352,16 +352,16 @@ def _red_a_reemplazar(db: Session, datos: ConfirmarImportacion) -> dict[str, Any
 
 def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usuario: dict[str, Any]) -> dict[str, Any]:
     """Crea (o reemplaza, si se eligió) la red y encola su carga. Ver el docstring del módulo."""
-    from core.tareas import encolar
+    from core.tracked_task import enqueue
 
     imp = _importacion(db, importacion_id, para_actualizar=True)
     if imp["estado"] == "analizando":
-        raise ErrorDeDominio(409, "El informe previo todavía se está preparando")
+        raise DomainError(409, "El informe previo todavía se está preparando")
     if imp["estado"] != "pendiente":
-        raise ErrorDeDominio(409, f"La importación ya está {imp['estado']}")
+        raise DomainError(409, f"La importación ya está {imp['estado']}")
     informe = imp["informe"]
     if not informe.get("apto"):
-        raise ErrorDeDominio(
+        raise DomainError(
             422,
             "El modelo tiene errores bloqueantes o EPANET no pudo resolverlo: corríjalo y vuelva a subirlo",
             diagnostico=informe.get("diagnostico"),
@@ -377,7 +377,7 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
             sin_mapa=datos.sin_mapa,
         )
     except crs_mod.ErrorCRS as exc:
-        raise ErrorDeDominio(422, str(exc), **exc.extra) from exc
+        raise DomainError(422, str(exc), **exc.extra) from exc
     reemplazo = _red_a_reemplazar(db, datos)
     nombre = datos.nombre.strip()
     nombre_libre(db, nombre, excepto=int(reemplazo["id"]) if reemplazo else None)
@@ -431,12 +431,12 @@ def confirmar(db: Session, importacion_id: str, datos: ConfirmarImportacion, usu
     """),
         {"r": red_id, "d": json.dumps(decision), "i": imp["id"]},
     )
-    task_id = encolar(
+    task_id = enqueue(
         db,
         TAREA_CARGA,
-        tipo="upload_red",
-        referencia_id=red_id,
-        red_id=red_id,
+        kind="upload_red",
+        reference_id=red_id,
+        network_id=red_id,
         kwargs={
             # F11: el worker toma la versión activa del repositorio de modelos
             "inp_path": None,
@@ -463,7 +463,7 @@ def editar_red(db: Session, red_id: int, datos: EditarRed) -> dict[str, Any]:
     """Población, departamento o marca de demostración de una red ya creada."""
     cambios = datos.model_dump(exclude_unset=True)
     if not cambios:
-        raise ErrorDeDominio(422, "No hay cambios")
+        raise DomainError(422, "No hay cambios")
     columnas = {"poblacion": "population", "departamento": "department", "es_demostracion": "is_demo"}
     asignaciones = ", ".join(f"{columnas[k]} = :{k}" for k in cambios)
     fila = (
@@ -478,7 +478,7 @@ def editar_red(db: Session, red_id: int, datos: EditarRed) -> dict[str, Any]:
         .first()
     )
     if fila is None:
-        raise ErrorDeDominio(404, "Red no encontrada")
+        raise DomainError(404, "Red no encontrada")
     db.commit()
     return dict(fila)
 

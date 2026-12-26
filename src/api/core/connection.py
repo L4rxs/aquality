@@ -1,16 +1,16 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-URL y *engine* de la base de datos con el driver psycopg 3 (F10b).
+Database URL and engine with the psycopg 3 driver (F10b).
 
-Módulo sin efectos al importarse: lo usan la API (`api.core.database`), las
-migraciones (`alembic/env.py`, `scripts.migraciones`) y los comandos que
-crean bases de prueba, sin exigir que exista DATABASE_URL.
+Importing this module has no side effects: the API (`api.core.database`), the migrations
+(`alembic/env.py`, `scripts.migrations`) and the commands that create test databases use
+it without requiring DATABASE_URL to exist.
 
-DATABASE_URL se sigue escribiendo como la entiende libpq
-(``postgresql://usuario:clave@host:5432/base``), porque también la leen
-``pg_dump``, ``psql`` y los scripts de respaldo. Solo al crear el *engine* se
-traduce al dialecto ``postgresql+psycopg`` de SQLAlchemy 2. Así no cambia la
-configuración de ninguna instalación.
+DATABASE_URL is still written the way libpq understands it
+(``postgresql://user:password@host:5432/base``), because ``pg_dump``, ``psql`` and the
+backup scripts read it too. It is only translated to SQLAlchemy 2's
+``postgresql+psycopg`` dialect when the engine is created, so no installation has to
+change its configuration.
 """
 
 from __future__ import annotations
@@ -26,11 +26,10 @@ DRIVER = "postgresql+psycopg"
 
 def url_sqlalchemy(url: str | URL) -> URL:
     """
-    Devuelve la URL con el driver psycopg 3.
+    Returns the URL with the psycopg 3 driver.
 
-    Acepta ``postgres://``, ``postgresql://`` y ``postgresql+<driver>://``
-    (URL antiguas con otro driver). Una URL de otro motor se rechaza con un
-    mensaje claro.
+    Accepts ``postgres://``, ``postgresql://`` and ``postgresql+<driver>://`` (old URLs with
+    another driver). A URL of another database engine is rejected with a clear message.
     """
     u = make_url(url) if isinstance(url, str) else url
     if u.drivername.split("+")[0] not in ("postgres", "postgresql"):
@@ -39,22 +38,21 @@ def url_sqlalchemy(url: str | URL) -> URL:
 
 
 def url_libpq(url: str | URL) -> str:
-    """URL en el formato de libpq (``postgresql://``), para ``pg_dump`` y ``psql``."""
+    """URL in libpq format (``postgresql://``), for ``pg_dump`` and ``psql``."""
     u = make_url(url) if isinstance(url, str) else url
     return u.set(drivername="postgresql").render_as_string(hide_password=False)
 
 
-def crear_engine(url: str | URL, **opciones: Any) -> Engine:
+def build_engine(url: str | URL, **options: Any) -> Engine:
     """
-    *Engine* de SQLAlchemy 2 sobre psycopg 3 para ``url`` (ver `url_sqlalchemy`).
+    SQLAlchemy 2 engine over psycopg 3 for ``url`` (see `url_sqlalchemy`).
 
-    Los parámetros se enlazan en el cliente (``psycopg.ClientCursor``), como
-    hacía el driver anterior: el SQL con ``text()`` del proyecto reutiliza un mismo
-    parámetro en contextos de tipos distintos (``:u`` como ``varchar`` y en
-    ``:u || '@…'``) o en expresiones como ``:x IS NULL``, que con el enlace en
-    el servidor fallan con *inconsistent types deduced for parameter*. Los
-    valores se siguen citando con las reglas de psycopg (no hay interpolación
-    manual) y ``COPY`` funciona igual sobre ese cursor.
+    Parameters are bound on the client (``psycopg.ClientCursor``), as the previous driver
+    did: the project's ``text()`` SQL reuses one parameter in contexts of different types
+    (``:u`` as ``varchar`` and in ``:u || '@…'``) or in expressions such as ``:x IS NULL``,
+    which fail with *inconsistent types deduced for parameter* when bound on the server.
+    Values are still quoted by psycopg's rules (there is no manual interpolation) and
+    ``COPY`` works the same on that cursor.
     """
-    connect_args = {"cursor_factory": psycopg.ClientCursor, **opciones.pop("connect_args", {})}
-    return create_engine(url_sqlalchemy(url), connect_args=connect_args, **opciones)
+    connect_args = {"cursor_factory": psycopg.ClientCursor, **options.pop("connect_args", {})}
+    return create_engine(url_sqlalchemy(url), connect_args=connect_args, **options)

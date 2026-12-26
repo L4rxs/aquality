@@ -13,7 +13,7 @@ from typing import Any
 
 from celery import shared_task
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 from api.services import particionado
 
 logger = logging.getLogger(__name__)
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 @shared_task(name="api.tasks.particiones_tasks.mantener_particiones")
 def mantener_particiones() -> dict[str, Any]:
     """Asegura las particiones futuras y aplica la retención; confirma al terminar."""
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         resultado = particionado.mantener(db)
     creadas = sum(len(v) for v in resultado["creadas"].values())
     borradas = sum(resultado["borradas"].values())

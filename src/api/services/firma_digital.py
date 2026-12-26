@@ -25,7 +25,7 @@ from __future__ import annotations
 import os
 from typing import Any, Protocol
 
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 
 TIPO_ELECTRONICA = "electronica"
 TIPO_DIGITAL_PADES = "digital_pades"
@@ -55,7 +55,7 @@ def proveedor_configurado() -> ProveedorFirmaDigital | None:
         return None
     prov = PROVEEDORES.get(nombre)
     if prov is None:
-        raise ErrorDeDominio(
+        raise DomainError(
             503,
             "La firma digital PAdES está configurada pero no hay un proveedor acreditado instalado: "
             "no se firmó. Deje vacía FIRMA_DIGITAL_PROVEEDOR para firmar electrónicamente.",

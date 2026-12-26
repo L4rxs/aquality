@@ -17,8 +17,8 @@ from celery import shared_task
 from sqlalchemy import text
 
 from api.core.database import engine
-from core.celery_app import limite_tarea
-from core.tareas import marcar_dominio_error
+from core.celery_app import task_limit
+from core.tracked_task import mark_domain_error
 
 logger = logging.getLogger(__name__)
 
@@ -58,10 +58,10 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
         "ids_cmd": [int(i) for i in ambito.get("comandos_scada", [])],
     }
     reloj = "COALESCE(CAST(:ahora AS timestamptz), NOW())"
-    lim_aud = limite_tarea(TAREA_AUDITORIA)
-    lim_cal = limite_tarea(TAREA_CALIBRACION)
-    lim_def = limite_tarea("")
-    lim_orden = limite_tarea(TAREA_SIMULAR_ORDEN)
+    lim_aud = task_limit(TAREA_AUDITORIA)
+    lim_cal = task_limit(TAREA_CALIBRACION)
+    lim_def = task_limit("")
+    lim_orden = task_limit(TAREA_SIMULAR_ORDEN)
     conteo = {"tareas_async": 0, "auditoria_corridas": 0, "calibraciones": 0, "escenarios": 0, "comandos_scada": 0}
 
     with engine.begin() as conn:
@@ -88,7 +88,7 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
         )
         conteo["tareas_async"] = len(vencidas)
         for v in vencidas:
-            marcar_dominio_error(conn, v["id"], v["error"])
+            mark_domain_error(conn, v["id"], v["error"])
             if v["tipo_tarea"] == "escenario":
                 conteo["escenarios"] += conn.execute(
                     text("""

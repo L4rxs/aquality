@@ -28,7 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from api.core import bitacora, rls
+from api.core import access_log, rls
 from api.core.security import require_role
 from api.deps import get_db
 from api.schemas.visitas import CierreIn, EnlaceIn, PdfIn, PlanIn, PlanPatch, PuntoIn, PuntoPatch, TokenIn
@@ -84,11 +84,11 @@ def crear(
     )
     db.commit()
     flujo.encolar_simulacion(db, r["id"], body.red_id)
-    bitacora.registrar(
-        bitacora.PLAN_VISITA_CREADO,
+    access_log.register(
+        access_log.VISIT_PLAN_CREATED,
         request=request,
-        usuario=current_user,
-        detalle={"plan_id": r["id"], "red_id": body.red_id},
+        user=current_user,
+        detail={"plan_id": r["id"], "red_id": body.red_id},
     )
     return svc.detalle_plan(db, r["id"])
 
@@ -187,11 +187,11 @@ def crear_enlace(
     """Enlace de solo lectura para la cuadrilla; el token se muestra una sola vez."""
     e = svc.crear_enlace(db, plan_id, body.dias, current_user["id"])
     db.commit()
-    bitacora.registrar(
-        bitacora.ENLACE_VISITA_CREADO,
+    access_log.register(
+        access_log.VISIT_LINK_CREATED,
         request=request,
-        usuario=current_user,
-        detalle={"plan_id": plan_id, "enlace_id": e["id"], "vence_en": e["vence_en"]},
+        user=current_user,
+        detail={"plan_id": plan_id, "enlace_id": e["id"], "vence_en": e["vence_en"]},
     )
     return {**e, "aviso": "Guarde o comparta el enlace ahora: el token no se vuelve a mostrar."}
 
@@ -212,17 +212,17 @@ def renovar_enlace(
     e = svc.renovar_enlace(db, plan_id, body.dias, current_user["id"])
     db.commit()
     for rid in e["revocados"]:
-        bitacora.registrar(
-            bitacora.ENLACE_VISITA_REVOCADO,
+        access_log.register(
+            access_log.VISIT_LINK_REVOKED,
             request=request,
-            usuario=current_user,
-            detalle={"plan_id": plan_id, "enlace_id": rid, "motivo": "renovado", "reemplazo": e["id"]},
+            user=current_user,
+            detail={"plan_id": plan_id, "enlace_id": rid, "motivo": "renovado", "reemplazo": e["id"]},
         )
-    bitacora.registrar(
-        bitacora.ENLACE_VISITA_CREADO,
+    access_log.register(
+        access_log.VISIT_LINK_CREATED,
         request=request,
-        usuario=current_user,
-        detalle={"plan_id": plan_id, "enlace_id": e["id"], "vence_en": e["vence_en"], "reemplaza": e["revocados"]},
+        user=current_user,
+        detail={"plan_id": plan_id, "enlace_id": e["id"], "vence_en": e["vence_en"], "reemplaza": e["revocados"]},
     )
     return {**e, "aviso": "El enlace anterior quedó revocado: imprima de nuevo la hoja del plan."}
 
@@ -238,11 +238,11 @@ def revocar_enlace(
     """Revoca un enlace del plan."""
     svc.revocar_enlace(db, plan_id, enlace_id, current_user["id"])
     db.commit()
-    bitacora.registrar(
-        bitacora.ENLACE_VISITA_REVOCADO,
+    access_log.register(
+        access_log.VISIT_LINK_REVOKED,
         request=request,
-        usuario=current_user,
-        detalle={"plan_id": plan_id, "enlace_id": enlace_id},
+        user=current_user,
+        detail={"plan_id": plan_id, "enlace_id": enlace_id},
     )
     return svc.detalle_plan(db, plan_id)
 
@@ -277,11 +277,11 @@ def cerrar(
 ) -> dict[str, Any]:
     """Cierra el plan con lo cubierto, lo pendiente y la confianza ganada."""
     resumen = svc.cerrar_plan(db, plan_id, body.confirmar_pendientes, current_user["id"])
-    bitacora.registrar(
-        bitacora.PLAN_VISITA_CERRADO,
+    access_log.register(
+        access_log.VISIT_PLAN_CLOSED,
         request=request,
-        usuario=current_user,
-        detalle={
+        user=current_user,
+        detail={
             "plan_id": plan_id,
             "cubiertos": resumen["cubiertos"],
             "pendientes": len(resumen["pendientes"]),
@@ -301,22 +301,22 @@ def ver_por_enlace(body: TokenIn, request: Request, db: Session = Depends(get_db
     """
     # F13: el token dice de qué organización es el plan; se busca en modo sistema y
     # el plan se lee ya en el contexto de su organización (transacción nueva).
-    with rls.contexto(rls.SISTEMA):
+    with rls.context(rls.SYSTEM):
         e = svc.resolver_token(db, body.token)
         organizacion = e["organizacion_id"] if e else None
         db.commit()
     if not e or organizacion is None:
-        bitacora.registrar(
-            bitacora.ENLACE_VISITA_RECHAZADO,
+        access_log.register(
+            access_log.VISIT_LINK_REJECTED,
             request=request,
-            exito=False,
-            detalle={"token_sha256_prefijo": svc.hash_token(body.token)[:12]},
+            success=False,
+            detail={"token_sha256_prefijo": svc.hash_token(body.token)[:12]},
         )
         raise HTTPException(
             status_code=404, detail="El enlace no existe, venció o fue revocado. Pida uno nuevo a la oficina."
         )
-    bitacora.registrar(
-        bitacora.ENLACE_VISITA_USADO, request=request, detalle={"plan_id": e["plan_id"], "enlace_id": e["id"]}
+    access_log.register(
+        access_log.VISIT_LINK_USED, request=request, detail={"plan_id": e["plan_id"], "enlace_id": e["id"]}
     )
-    with rls.contexto(rls.de_organizacion(organizacion)):
+    with rls.context(rls.for_organization(organizacion)):
         return svc.vista_publica(db, e["plan_id"], e["vence_en"])

@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from api.core.column_lists import columns
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 
 
 def id_por_codigo(db: Session, codigo: str) -> int:
@@ -85,7 +85,7 @@ def crear(db: Session, data: dict[str, Any]) -> dict[str, Any]:
     nombre_libre(db, str(data.get("nombre") or ""))
     ocupado = db.execute(text("SELECT 1 FROM aq_taken_network_codes(:c) c WHERE c = :c"), {"c": data.get("codigo")})
     if ocupado.first() is not None:
-        raise ErrorDeDominio(409, f"El código de red «{data.get('codigo')}» ya está en uso")
+        raise DomainError(409, f"El código de red «{data.get('codigo')}» ya está en uso")
     query = text(f"""
         INSERT INTO networks (code, name, department, population, is_active)
         VALUES (:codigo, :nombre, :departamento, :poblacion, :activo)
@@ -102,7 +102,7 @@ def crear(db: Session, data: dict[str, Any]) -> dict[str, Any]:
         result = db.execute(query, params).mappings().first()
     except IntegrityError as exc:  # carrera con otra alta del mismo nombre o código
         db.rollback()
-        raise ErrorDeDominio(409, "Ya existe una red con ese nombre o código") from exc
+        raise DomainError(409, "Ya existe una red con ese nombre o código") from exc
     db.commit()
     return dict(result) if result else {}
 

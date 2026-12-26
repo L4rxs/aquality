@@ -26,7 +26,7 @@ import pytest
 from sqlalchemy import text
 
 from api.core.database import SessionLocal
-from api.core.horario import a_utc, fmt_colombia, iso_utc
+from api.core.local_time import fmt_colombia, iso_utc, to_utc
 from api.services import visitas as svc
 from api.services.estado_presion import estado_presion_red
 
@@ -116,7 +116,7 @@ class TestHoras:
         aware = datetime(2026, 11, 24, 11, 57, tzinfo=timezone(timedelta(hours=-5)))
         assert iso_utc(aware) == "2026-11-24T11:57:00-05:00"
         assert iso_utc(None) is None
-        assert a_utc(datetime(2026, 1, 1)).tzinfo == UTC
+        assert to_utc(datetime(2026, 1, 1)).tzinfo == UTC
 
     def test_fmt_colombia_resta_cinco_horas(self):
         assert fmt_colombia(datetime(2026, 11, 24, 16, 57)) == "24-11-2026 11:57"

@@ -19,7 +19,7 @@ from logging.config import fileConfig
 from sqlalchemy import pool
 
 from alembic import context
-from api.core.conexion import crear_engine, url_sqlalchemy
+from api.core.connection import build_engine, url_sqlalchemy
 
 config = context.config
 if config.config_file_name is not None and not config.attributes.get("sin_logging"):
@@ -44,7 +44,7 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    engine = crear_engine(_url(), poolclass=pool.NullPool)
+    engine = build_engine(_url(), poolclass=pool.NullPool)
     with engine.connect() as connection:
         context.configure(connection=connection, transaction_per_migration=True)
         with context.begin_transaction():

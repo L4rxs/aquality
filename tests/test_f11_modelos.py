@@ -133,7 +133,7 @@ class TestPromocionAtomica:
             v2 = store.promover(RED, contenido, origen="reemplazo")
             s.commit()
             # F13: el objeto va bajo el prefijo de la organización de la red
-            assert v1.clave_objeto == v2.clave_objeto == clave_modelo(_sha(contenido), rls.organizacion_inicial())
+            assert v1.clave_objeto == v2.clave_objeto == clave_modelo(_sha(contenido), rls.initial_organization())
             assert v2.padre_id == v1.id and v1.padre_id == base.id  # type: ignore[union-attr]
             # El número de versión cuenta dentro de la red; el id es global
             assert (v1.numero, v2.numero) == (base.numero + 1, base.numero + 2)  # type: ignore[union-attr]
@@ -356,7 +356,7 @@ def base_temporal():
 class TestRevision0012:
     def test_base_f27_con_datos_llega_a_head_y_migra(self, base_temporal, tmp_path, monkeypatch, almacen_aislado):
         from alembic import command
-        from api.core.conexion import crear_engine
+        from api.core.connection import build_engine
         from scripts import migraciones as mig
 
         url = base_temporal()
@@ -368,7 +368,7 @@ class TestRevision0012:
                 (RAIZ / "epanet" / "modelos" / RED / "red_activa.inp").read_bytes() + codigo.encode()
             )
         sha_cal = _sha((modelos / "f11_con_cal" / "red_activa.inp").read_bytes())
-        eng = crear_engine(url)
+        eng = build_engine(url)
         with eng.begin() as conn:
             for s in [x.strip() for x in DATOS_F27.split(";\n") if x.strip()]:
                 conn.execute(text(s), {"sha": sha_cal} if ":sha" in s else {})

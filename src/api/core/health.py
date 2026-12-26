@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Health check enriquecido con métricas de frescura."""
+"""Health check with freshness metrics."""
 
 import logging
 import os
@@ -8,31 +8,31 @@ from datetime import UTC, datetime
 import redis
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 
 logger = logging.getLogger(__name__)
 
 
 def check_postgres() -> dict:
-    """Verifica conexión a PostgreSQL y métricas básicas."""
+    """Checks the PostgreSQL connection and basic metrics."""
     try:
-        with sesion_de_tarea() as db:
-            # Ping básico
+        with task_session() as db:
+            # Basic ping
             db.execute(text("SELECT 1"))
 
-            # Conteos rápidos
-            redes = db.execute(text("SELECT COUNT(*) FROM networks WHERE is_active = TRUE")).scalar()
+            # Quick counts
+            networks = db.execute(text("SELECT COUNT(*) FROM networks WHERE is_active = TRUE")).scalar()
 
-            nodos = db.execute(text("SELECT COUNT(*) FROM nodes WHERE is_active = TRUE")).scalar()
+            nodes = db.execute(text("SELECT COUNT(*) FROM nodes WHERE is_active = TRUE")).scalar()
 
-            return {"status": "healthy", "redes_activas": redes, "nodos_activos": nodos}
+            return {"status": "healthy", "redes_activas": networks, "nodos_activos": nodes}
     except Exception as e:
         logger.warning("Salud: la base de datos no responde", exc_info=True)
         return {"status": "unhealthy", "error": str(e)}
 
 
 def check_redis() -> dict:
-    """Verifica conexión a Redis."""
+    """Checks the Redis connection."""
     try:
         redis_url = os.getenv("REDIS_URL", "redis://redis:6379/0")
         r = redis.from_url(redis_url, socket_timeout=2)
@@ -45,7 +45,7 @@ def check_redis() -> dict:
 
 
 def check_celery_workers() -> dict:
-    """Verifica estado de workers Celery con caché en Redis para evitar saturación de pidbox."""
+    """Checks the Celery workers, with a Redis cache so the pidbox is not flooded."""
     import json
 
     redis_url = os.getenv("REDIS_URL", "redis://redis:6379/0")
@@ -69,18 +69,18 @@ def check_celery_workers() -> dict:
             workers.append(
                 {
                     "name": worker_name,
-                    "active_tasks": 0,  # Simplificado para evitar doble timeout y sobrecarga
+                    "active_tasks": 0,  # Kept simple to avoid a double timeout and overload
                 }
             )
 
         result = {"status": "healthy" if workers else "unhealthy", "workers": workers, "count": len(workers)}
 
-        # Guardar en caché por 10 segundos
+        # Cache for 10 seconds
         if r is not None:
             try:
                 r.setex("health:celery_status", 10, json.dumps(result))
             except redis.RedisError:
-                # La caché es opcional: sin Redis se consulta a Celery cada vez
+                # The cache is optional: without Redis, Celery is asked every time
                 logger.debug("No se pudo guardar el estado de Celery en la caché", exc_info=True)
 
         return result
@@ -90,19 +90,19 @@ def check_celery_workers() -> dict:
 
 
 def check_data_freshness() -> dict:
-    """Verifica frescura de datos críticos."""
+    """Checks how fresh the critical data is."""
     try:
-        with sesion_de_tarea() as db:
+        with task_session() as db:
             now = datetime.now(UTC)
 
-            # Última simulación
+            # Latest simulation
             last_sim = db.execute(
                 text("""
                 SELECT MAX(timestamp) FROM simulation_results
             """)
             ).scalar()
 
-            # Última alerta generada
+            # Latest alert raised
             last_alert = db.execute(
                 text("""
                 SELECT MAX(created_at) FROM alerts
@@ -118,10 +118,9 @@ def check_data_freshness() -> dict:
                 freshness["ultima_simulacion"] = {
                     "timestamp": last_sim.isoformat(),
                     "age_minutes": round(age_minutes, 1),
-                    # La simulación horaria guarda hasta la última hora COMPLETA,
-                    # así que la antigüedad normal oscila entre 60 y 120 min. Con
-                    # 90 min el estado alternaba healthy/degraded cada hora.
-                    # 150 min = un beat perdido + margen.
+                    # The hourly simulation stores up to the last COMPLETE hour, so its normal age swings between 60
+                    # and 120 min. With 90 min the status alternated healthy/degraded every hour. 150 min = one missed
+                    # beat + margin.
                     "status": "fresh" if age_minutes < 150 else "stale",
                 }
 
@@ -139,7 +138,7 @@ def check_data_freshness() -> dict:
 
 
 def get_health_status(version: str = "9.5.0") -> dict:
-    """Obtiene estado completo de salud del sistema."""
+    """Full health status of the system."""
     postgres = check_postgres()
     redis_status = check_redis()
     celery = check_celery_workers()

@@ -132,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     from api.core import rls
     from api.core.database import SessionLocal
 
-    rls.usar_por_defecto(rls.SISTEMA)
+    rls.use_defaults(rls.SYSTEM)
     db = SessionLocal()
     try:
         if args.limpiar:

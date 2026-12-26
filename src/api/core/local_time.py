@@ -1,17 +1,16 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Horas de la plataforma: se guardan en UTC y se muestran en hora de Colombia.
+Platform times: stored in UTC, shown in Colombian time.
 
-Paso 0 de F9 (verificación de F6 en el PC del usuario): `/calibracion` mostraba
-16:57 en vez de 11:57. Cinco columnas heredadas son `TIMESTAMP` sin zona
-(`calibraciones.creado_en`, `completado_en` y `aprobado_en`,
-`billing_data.cargado_en` y `adjusted_nodes.creado_en`) y guardan
-`NOW()` de un servidor en UTC. La API las enviaba sin desfase
-("2026-11-24T16:57:00") y el navegador las leía como hora local.
+F9 step 0 (F6 verification on the user's PC): `/calibracion` showed 16:57 instead of
+11:57. Five inherited columns are `TIMESTAMP` without a zone (`calibrations.created_at`,
+`completed_at` and `approved_at`, the load time of `billing_data` and
+`adjusted_nodes.created_at`) and hold the `NOW()` of a server in UTC. The API sent them
+without an offset ("2026-11-24T16:57:00") and the browser read them as local time.
 
-- `iso_utc`: serializa una fecha para la API siempre con su desfase; una fecha
-  sin zona se toma como UTC (así la guarda Postgres en el contenedor).
-- `fmt_colombia`: texto para PDF y mensajes, en `America/Bogota`.
+- `iso_utc`: serializes a date for the API, always with its offset; a date without a zone
+  is taken as UTC (that is how Postgres stores it in the container).
+- `fmt_colombia`: text for PDFs and messages, in `America/Bogota`.
 """
 
 from __future__ import annotations
@@ -20,26 +19,26 @@ from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-ZONA_COLOMBIA = ZoneInfo("America/Bogota")
+COLOMBIA_TZ = ZoneInfo("America/Bogota")
 
 
-def a_utc(v: datetime) -> datetime:
-    """Fecha con zona; si no la tiene, se interpreta como UTC."""
+def to_utc(v: datetime) -> datetime:
+    """Date with a zone; if it has none, it is read as UTC."""
     return v.replace(tzinfo=UTC) if v.tzinfo is None else v
 
 
 def iso_utc(v: Any) -> Any | None:
-    """ISO 8601 con desfase para un `datetime`; las fechas sin hora y otros valores pasan igual."""
+    """ISO 8601 with offset for a `datetime`; dates without a time and other values pass through."""
     if v is None:
         return None
     if isinstance(v, datetime):
-        return a_utc(v).isoformat()
+        return to_utc(v).isoformat()
     if isinstance(v, date):
         return v.isoformat()
     return v
 
 
-def fmt_colombia(v: datetime | None = None, formato: str = "%d-%m-%Y %H:%M") -> str:
-    """Fecha y hora en `America/Bogota` (por defecto, ahora)."""
-    momento = a_utc(v) if v is not None else datetime.now(UTC)
-    return momento.astimezone(ZONA_COLOMBIA).strftime(formato)
+def fmt_colombia(v: datetime | None = None, format_name: str = "%d-%m-%Y %H:%M") -> str:
+    """Date and time in `America/Bogota` (now by default)."""
+    moment = to_utc(v) if v is not None else datetime.now(UTC)
+    return moment.astimezone(COLOMBIA_TZ).strftime(format_name)

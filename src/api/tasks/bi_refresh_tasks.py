@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 from core.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
@@ -27,7 +27,7 @@ def refrescar_vistas_bi():
     resultados = []
     ts = datetime.now(UTC)
 
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         for vista in VISTAS_MATERIALIZADAS:
             try:
                 # CONCURRENTLY requiere índice único (ya creado en SQL)

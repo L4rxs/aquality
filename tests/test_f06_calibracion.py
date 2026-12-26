@@ -22,7 +22,7 @@ import pytest
 from sqlalchemy import text
 
 import api.tasks.calibration as cal
-from api.core import sesiones
+from api.core import sessions
 from api.core.database import SessionLocal
 from api.core.security import hash_password
 from tests.auth_util import token_para
@@ -275,7 +275,7 @@ class TestBloqueosLogin:
 
     @pytest.fixture(autouse=True)
     def _limpio(self):
-        cli = sesiones.cliente_redis()
+        cli = sessions.redis_client()
         for clave in cli.scan_iter("aq:login:fallos:*"):
             cli.delete(clave)
         yield
@@ -287,7 +287,7 @@ class TestBloqueosLogin:
 
     def test_login_correcto_descuenta_un_fallo_de_la_ip(self, client):
         _usuario(self.USUARIO, "ingeniero", self.CLAVE)
-        cli = sesiones.cliente_redis()
+        cli = sessions.redis_client()
         for _ in range(3):
             assert self._login(client, "incorrecta").status_code == 401
         ip_clave = next(k for k in cli.scan_iter("aq:login:fallos:ip:*"))
@@ -300,25 +300,25 @@ class TestBloqueosLogin:
 
     def test_un_contador_bloqueado_no_se_descuenta(self):
         ip = "198.51.100.200"
-        for i in range(sesiones.LOGIN_MAX_FALLOS):
-            sesiones.registrar_fallo_login(ip, f"f6_u{i}")
-        assert sesiones.descontar_fallo_ip(ip) == sesiones.LOGIN_MAX_FALLOS
-        assert sesiones.bloqueo_login(ip, "x") > 0
+        for i in range(sessions.LOGIN_MAX_FAILURES):
+            sessions.record_login_failure(ip, f"f6_u{i}")
+        assert sessions.discount_ip_failure(ip) == sessions.LOGIN_MAX_FAILURES
+        assert sessions.login_lockout(ip, "x") > 0
 
     def test_admin_ve_y_levanta_el_bloqueo_con_registro(self, client, admin_token, db):
         ip = "198.51.100.201"
-        for i in range(sesiones.LOGIN_MAX_FALLOS):
-            sesiones.registrar_fallo_login(ip, f"f6_v{i}")
+        for i in range(sessions.LOGIN_MAX_FAILURES):
+            sessions.record_login_failure(ip, f"f6_v{i}")
         lista = client.get("/api/v1/auth/bloqueos", headers=_auth(admin_token)).json()
         fila = next(c for c in lista["contadores"] if c["tipo"] == "ip" and c["valor"] == ip)
         assert fila["bloqueado"] is True and fila["segundos_restantes"] > 0
-        assert lista["maximo_fallos"] == sesiones.LOGIN_MAX_FALLOS
+        assert lista["maximo_fallos"] == sessions.LOGIN_MAX_FAILURES
 
         r = client.post(
             "/api/v1/auth/bloqueos/desbloquear", headers=_auth(admin_token), json={"tipo": "ip", "valor": ip}
         )
-        assert r.status_code == 200 and r.json()["fallos_previos"] == sesiones.LOGIN_MAX_FALLOS
-        assert sesiones.bloqueo_login(ip, "x") == 0
+        assert r.status_code == 200 and r.json()["fallos_previos"] == sessions.LOGIN_MAX_FAILURES
+        assert sessions.login_lockout(ip, "x") == 0
         b = db.execute(
             text("""SELECT resource AS recurso, detail AS detalle, username FROM access_logs
                                WHERE action = 'login_desbloqueado' ORDER BY id DESC LIMIT 1""")
@@ -333,9 +333,9 @@ class TestBloqueosLogin:
         )
 
     def test_desbloquear_usuario_y_permisos(self, client, admin_token):
-        for i in range(sesiones.LOGIN_MAX_FALLOS):
-            sesiones.registrar_fallo_login(f"203.0.113.{100 + i}", self.USUARIO)
-        assert sesiones.bloqueo_login("192.0.2.1", self.USUARIO) > 0
+        for i in range(sessions.LOGIN_MAX_FAILURES):
+            sessions.record_login_failure(f"203.0.113.{100 + i}", self.USUARIO)
+        assert sessions.login_lockout("192.0.2.1", self.USUARIO) > 0
         ing = _usuario("f6_ingeniero_bloq", "ingeniero")
         assert client.get("/api/v1/auth/bloqueos", headers=_auth(ing)).status_code == 403
         assert (
@@ -356,7 +356,7 @@ class TestBloqueosLogin:
             json={"tipo": "usuario", "valor": self.USUARIO.upper()},
         )
         assert r.status_code == 200
-        assert sesiones.bloqueo_login("192.0.2.1", self.USUARIO) == 0
+        assert sessions.login_lockout("192.0.2.1", self.USUARIO) == 0
 
 
 class TestUmbralesValidacionEnAuditRules:

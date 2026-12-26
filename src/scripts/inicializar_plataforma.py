@@ -72,10 +72,10 @@ def aplicar_esquema() -> str:
 
 def mantener_particiones() -> dict:
     """Particiones mensuales futuras y retención (F8), como la tarea diaria del beat."""
-    from api.core.database import sesion_de_tarea
+    from api.core.database import task_session
     from api.services import particionado
 
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         resultado = particionado.mantener(db)
     creadas = sum(len(v) for v in resultado["creadas"].values())
     log.info(
@@ -170,10 +170,10 @@ def sembrar_redes(simular: bool = True) -> list[str]:
 
 
 def _recalcular_confianza() -> None:
-    from api.core.database import sesion_de_tarea
+    from api.core.database import task_session
     from api.services.confianza import recalcular_niveles
 
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         ids = [r[0] for r in db.execute(text("SELECT DISTINCT network_id AS red_id FROM nodes ORDER BY 1"))]
         for red_id in ids:
             recalcular_niveles(db, red_id)
@@ -233,7 +233,7 @@ def main() -> int:
     # se cargan en la organización inicial (ver sembrar_redes).
     from api.core import rls
 
-    rls.usar_por_defecto(rls.SISTEMA)
+    rls.use_defaults(rls.SYSTEM)
     esperar_base()
     aplicar_esquema()
     mantener_particiones()

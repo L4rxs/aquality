@@ -439,13 +439,13 @@ def guardar_banda(db: Session, red_id: int, resultado: dict) -> int:
 
     Con 4.800 nodos, un UPDATE por fila tardaba 2,7 s; así, décimas.
     """
-    from api.core.copia import copiar_filas, crear_tabla_temporal
+    from api.core.bulk_copy import copy_rows, create_temp_table
 
     banda = resultado["banda"]
     if not banda:
         return 0
-    crear_tabla_temporal(db, "_carga_banda", _COLUMNAS_BANDA)
-    copiar_filas(
+    create_temp_table(db, "_carga_banda", _COLUMNAS_BANDA)
+    copy_rows(
         db,
         "_carga_banda",
         _COLUMNAS_BANDA,

@@ -285,10 +285,10 @@ class TestErroresRfc9457:
         from fastapi import HTTPException
         from starlette.requests import Request
 
-        from api.core.problemas import manejar_http
+        from api.core.problems import handle_http
 
         req = Request({"type": "http", "method": "POST", "path": "/api/v1/auth/login", "headers": []})
-        r = asyncio.run(manejar_http(req, HTTPException(429, "Demasiados intentos", headers={"Retry-After": "900"})))
+        r = asyncio.run(handle_http(req, HTTPException(429, "Demasiados intentos", headers={"Retry-After": "900"})))
         assert r.status_code == 429 and r.headers["retry-after"] == "900"
 
     def test_error_no_controlado_sin_traza(self) -> None:
@@ -297,10 +297,10 @@ class TestErroresRfc9457:
 
         from starlette.requests import Request
 
-        from api.core.problemas import manejar_no_controlada
+        from api.core.problems import handle_unhandled
 
         req = Request({"type": "http", "method": "GET", "path": "/x", "headers": []})
-        r = asyncio.run(manejar_no_controlada(req, RuntimeError("secreto interno")))
+        r = asyncio.run(handle_unhandled(req, RuntimeError("secreto interno")))
         cuerpo = json.loads(r.body)
         assert r.status_code == 500 and "secreto" not in cuerpo["detail"]
 

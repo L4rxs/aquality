@@ -181,13 +181,13 @@ class TestAnalisis:
 
 class TestColaYLimites:
     def test_va_a_simulacion_interactiva_con_su_limite(self):
-        from core.celery_app import LIMITES, celery_app
+        from core.celery_app import LIMITS, celery_app
 
         nombre = "api.tasks.scenarios.analizar_cierre"
         assert nombre in celery_app.tasks
         ruta = celery_app.amqp.router.route({}, nombre)
         assert ruta["queue"].name == "simulacion_interactiva"
-        assert nombre in LIMITES
+        assert nombre in LIMITS
 
     def test_presion_minima_sale_de_auditoria_reglas(self, db):
         from api.services.normativo import ServicioNormativo

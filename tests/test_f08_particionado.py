@@ -35,7 +35,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
 from alembic import command
-from api.core.conexion import crear_engine
+from api.core.connection import build_engine
 from api.services import particionado
 from epanet import simulator
 from scripts import comparar_esquemas as cmp
@@ -94,7 +94,7 @@ COMMENT ON COLUMN mediciones_campo.instrumento_codigo IS 'Código del instrument
 
 
 def _ejecutar(url: str, sql: str) -> None:
-    engine = crear_engine(url)
+    engine = build_engine(url)
     with engine.begin() as conn:
         for s in [x.strip() for x in sql.split(";\n") if x.strip()]:
             conn.execute(text(s))
@@ -116,7 +116,7 @@ def _foto(url: str) -> dict:
 
     E0i2 cambió los nombres: la huella usa los valores en su orden, así que es la misma antes y después.
     """
-    engine = crear_engine(url)
+    engine = build_engine(url)
     foto: dict = {}
     with engine.connect() as conn:
 
@@ -192,7 +192,7 @@ class TestMigracionConDatos:
         despues = _foto(url)
         assert despues == antes, "la conversión cambió filas, ids, secuencias, vistas o comentarios"
 
-        engine = crear_engine(url)
+        engine = build_engine(url)
         with engine.connect() as conn:
             for t in TABLAS:
                 relkind = conn.execute(text("SELECT relkind FROM pg_class WHERE oid = CAST(:t AS regclass)"), {"t": t})
@@ -289,7 +289,7 @@ class TestMigracionConDatos:
         """Base nueva con upgrade head: particiones del mes anterior a tres meses adelante y la de defecto."""
         url = base_temporal()
         command.upgrade(mig.configuracion(url), "head")
-        engine = crear_engine(url)
+        engine = build_engine(url)
         with engine.connect() as conn:
             hoy = conn.execute(text("SELECT (now() AT TIME ZONE 'UTC')::date")).scalar()
             esperadas = {
@@ -315,9 +315,9 @@ class TestMigracionConDatos:
             check=True,
         )
         assert mig.migrar_esquema(destino) == "versionada"
-        assert mig.version_actual(crear_engine(destino)) == mig.revision_head()
+        assert mig.version_actual(build_engine(destino)) == mig.revision_head()
         assert _foto(destino) == antes
-        engine = crear_engine(destino)
+        engine = build_engine(destino)
         with engine.connect() as conn:
             assert (
                 conn.execute(text("SELECT relkind FROM pg_class WHERE relname = 'field_measurements'")).scalar() == "p"
@@ -342,7 +342,7 @@ class TestMigracionConDatos:
         )
         assert mig.migrar_esquema(destino) == "versionada"
         assert _foto(destino) == antes
-        engine = crear_engine(destino)
+        engine = build_engine(destino)
         with engine.connect() as conn:
             assert "simulation_results_p202607" in _particiones(conn, "simulation_results")
         engine.dispose()
@@ -474,10 +474,10 @@ class TestMantenimiento:
         assert s.retencion_telemetria_raw_meses == 1
 
     def test_tarea_diaria_registrada(self):
-        from core.celery_app import LIMITES, TASK_ROUTES, celery_app
+        from core.celery_app import LIMITS, TASK_ROUTES, celery_app
 
         nombre = "api.tasks.particiones_tasks.mantener_particiones"
-        assert nombre in LIMITES
+        assert nombre in LIMITS
         assert TASK_ROUTES["api.tasks.particiones_tasks.*"] == {"queue": "general"}
         assert any(e["task"] == nombre for e in celery_app.conf.beat_schedule.values())
 

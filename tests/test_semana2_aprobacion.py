@@ -124,7 +124,7 @@ class TestAprobacion:
         # F11: el modelo anterior es la versión padre en el repositorio de modelos
         from api.services import documentos
 
-        assert body["respaldo"].startswith(("obj:modelos/", f"obj:org/{rls.organizacion_inicial()}/modelos/"))
+        assert body["respaldo"].startswith(("obj:modelos/", f"obj:org/{rls.initial_organization()}/modelos/"))
         assert documentos.leer(body["respaldo"]) == original, "El respaldo no es el modelo anterior"
         assert body["modelo_version_anterior_id"] != body["modelo_version_id"]
 

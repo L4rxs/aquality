@@ -45,15 +45,15 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from api.core import rls
-from api.core.errores import ErrorDeDominio
-from api.core.problemas import problema
+from api.core.errors import DomainError
+from api.core.problems import problem
 from api.core.security import (
-    COOKIE_ACCESO,
-    COOKIE_REFRESH,
-    RUTA_COOKIE_REFRESH,
-    TODOS_LOS_ROLES,
+    ACCESS_COOKIE,
+    ALL_ROLES,
+    REFRESH_COOKIE,
+    REFRESH_COOKIE_PATH,
     require_role,
-    token_de_request,
+    token_from_request,
 )
 from api.deps import get_db
 from api.schemas.autenticacion import ChangePasswordRequest, DesbloqueoRequest, TokenResponse, UserResponse
@@ -74,7 +74,7 @@ def _fijar_cookies(response: Response, tokens: dict[str, Any]) -> None:
     """Acceso y refresh en cookies httpOnly. El refresh solo viaja a /api/v1/auth."""
     produccion, samesite = _atributos_cookie()
     response.set_cookie(
-        key=COOKIE_ACCESO,
+        key=ACCESS_COOKIE,
         value=f"Bearer {tokens['access_token']}",
         httponly=True,
         secure=produccion,
@@ -83,13 +83,13 @@ def _fijar_cookies(response: Response, tokens: dict[str, Any]) -> None:
         path="/",
     )
     response.set_cookie(
-        key=COOKIE_REFRESH,
+        key=REFRESH_COOKIE,
         value=tokens["refresh_token"],
         httponly=True,
         secure=produccion,
         samesite=samesite,
         max_age=tokens["refresh_expires_in"],
-        path=RUTA_COOKIE_REFRESH,
+        path=REFRESH_COOKIE_PATH,
     )
 
 
@@ -102,8 +102,8 @@ def _borrar_cookies(response: Response) -> None:
     ``Secure`` si llega sin esos atributos.
     """
     seguro, samesite = _atributos_cookie()
-    response.delete_cookie(COOKIE_ACCESO, path="/", secure=seguro, httponly=True, samesite=samesite)
-    response.delete_cookie(COOKIE_REFRESH, path=RUTA_COOKIE_REFRESH, secure=seguro, httponly=True, samesite=samesite)
+    response.delete_cookie(ACCESS_COOKIE, path="/", secure=seguro, httponly=True, samesite=samesite)
+    response.delete_cookie(REFRESH_COOKIE, path=REFRESH_COOKIE_PATH, secure=seguro, httponly=True, samesite=samesite)
 
 
 # =============================================================================
@@ -134,7 +134,7 @@ def login(
     Body (application/x-www-form-urlencoded): username=...&password=...
     """
     # F13: el login ocurre antes de conocer la organización (modo sistema; solo lee ese usuario)
-    with rls.contexto(rls.SISTEMA):
+    with rls.context(rls.SYSTEM):
         usuario, tokens = svc.iniciar_sesion(db, request, form_data.username, form_data.password)
     _fijar_cookies(response, tokens)
     return TokenResponse(
@@ -169,10 +169,10 @@ def renovar_sesion(
     así que la cookie inválida seguía viajando en cada intento.
     """
     try:
-        with rls.contexto(rls.SISTEMA):  # F13: la cookie de refresh dice quién es
-            tokens = svc.renovar(db, request, request.cookies.get(COOKIE_REFRESH))
-    except ErrorDeDominio as exc:
-        error = problema(request, exc.status, exc.detalle, headers=exc.headers, **exc.extra)
+        with rls.context(rls.SYSTEM):  # F13: la cookie de refresh dice quién es
+            tokens = svc.renovar(db, request, request.cookies.get(REFRESH_COOKIE))
+    except DomainError as exc:
+        error = problem(request, exc.status, exc.detail, headers=exc.headers, **exc.extra)
         _borrar_cookies(error)
         return error
     _fijar_cookies(response, tokens)
@@ -188,15 +188,15 @@ def cerrar_sesion(request: Request, response: Response) -> Response:
     Identifica la sesión por el token de acceso o, si ya venció, por el
     refresh. 401 si no hay ninguna sesión que cerrar.
     """
-    with rls.contexto(rls.SISTEMA):
-        svc.cerrar_sesion(request, token_de_request(request), request.cookies.get(COOKIE_REFRESH))
+    with rls.context(rls.SYSTEM):
+        svc.cerrar_sesion(request, token_from_request(request), request.cookies.get(REFRESH_COOKIE))
     _borrar_cookies(response)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
 
 
 @router.get("/sesion", status_code=status.HTTP_204_NO_CONTENT)
-def verificar_sesion(current_user: dict = Depends(require_role(TODOS_LOS_ROLES))) -> Response:
+def verificar_sesion(current_user: dict = Depends(require_role(ALL_ROLES))) -> Response:
     """
     204 si la petición trae una sesión válida; 401 si no.
 
@@ -209,7 +209,7 @@ def verificar_sesion(current_user: dict = Depends(require_role(TODOS_LOS_ROLES))
 @router.get("/teselas", status_code=status.HTTP_204_NO_CONTENT)
 def autorizar_teselas(
     request: Request,
-    current_user: dict[str, Any] = Depends(require_role(TODOS_LOS_ROLES)),
+    current_user: dict[str, Any] = Depends(require_role(ALL_ROLES)),
     db: Session = Depends(get_db),
 ) -> Response:
     """
@@ -226,7 +226,7 @@ def autorizar_teselas(
 
 @router.get("/me", response_model=UserResponse)
 def get_perfil_actual(
-    current_user: dict = Depends(require_role(TODOS_LOS_ROLES)), db: Session = Depends(get_db)
+    current_user: dict = Depends(require_role(ALL_ROLES)), db: Session = Depends(get_db)
 ) -> UserResponse:
     """
     Perfil del usuario autenticado (sin el hash de la contraseña), con el
@@ -244,7 +244,7 @@ def get_perfil_actual(
 def cambiar_password(
     request: ChangePasswordRequest,
     http_request: Request,
-    current_user: dict = Depends(require_role(TODOS_LOS_ROLES)),
+    current_user: dict = Depends(require_role(ALL_ROLES)),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """

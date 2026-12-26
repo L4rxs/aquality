@@ -28,7 +28,7 @@ from celery import shared_task
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 from api.services import documentos
 from api.services.almacen import almacen
 from api.services.modelos import ConflictoPromocion, ModelStore, clave_modelo
@@ -67,7 +67,7 @@ def run_calibration_pipeline(
     Returns:
         dict con estado, calibracion_id, adjusted_nodes, mae_antes, mae_despues.
     """
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         calibracion_id: int | None = None
         # F3: con task_acks_late, Celery reentrega la tarea si el worker muere. El
         # task_id liga la tarea a UNA calibración: una reentrega reutiliza su fila

@@ -6,7 +6,7 @@ F10b — Capa de datos única (SQLAlchemy 2 + psycopg 3).
   `api.core.database` (routers con `Depends(get_db)`, servicios con la sesión
   como parámetro, tareas con `sesion_de_tarea`).
 - `sesion_de_tarea` confirma al salir bien y revierte ante una excepción.
-- `COPY` binario (`api.core.copia`) dentro de la transacción de la sesión.
+- `COPY` binario (`api.core.bulk_copy`) dentro de la transacción de la sesión.
 - Simulador: resultados con COPY + upsert; el registro, los resultados y las
   alertas se confirman juntos.
 - Importador: lectura (`ModeloRed`, punto de conexión de F25) separada de la
@@ -25,8 +25,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from api.core import conexion
-from api.core.database import SessionLocal, engine, sesion_de_tarea
+from api.core import connection
+from api.core.database import SessionLocal, engine, task_session
 
 RAIZ = Path(__file__).resolve().parent.parent
 SRC = RAIZ / "src"
@@ -54,15 +54,15 @@ class TestUnSoloAcceso:
         ],
     )
     def test_url_se_traduce_al_driver_psycopg(self, url):
-        u = conexion.url_sqlalchemy(url)
+        u = connection.url_sqlalchemy(url)
         assert u.drivername == "postgresql+psycopg"
         assert (u.username, u.password, u.host, u.port, u.database) == ("u", "c", "h", 5432, "b")
         # Para pg_dump/psql vuelve al formato de libpq
-        assert conexion.url_libpq(u) == "postgresql://u:c@h:5432/b"
+        assert connection.url_libpq(u) == "postgresql://u:c@h:5432/b"
 
     def test_url_de_otro_motor_se_rechaza(self):
         with pytest.raises(ValueError, match="PostgreSQL"):
-            conexion.url_sqlalchemy("mysql://u:c@h/b")
+            connection.url_sqlalchemy("mysql://u:c@h/b")
 
     def test_no_queda_psycopg2_en_src_ni_en_dependencias(self):
         """Criterio "Hecho cuando" de F10b: `grep -r psycopg2 src/` no devuelve nada."""
@@ -128,19 +128,19 @@ def _filas(tabla: str) -> list[tuple]:
 
 class TestSesionDeTarea:
     def test_confirma_al_salir_sin_error(self, tabla_prueba):
-        with sesion_de_tarea() as db:
+        with task_session() as db:
             db.execute(text(f"INSERT INTO {tabla_prueba} VALUES (1, 'a')"))
         assert _filas(tabla_prueba) == [(1, "a")]
 
     def test_revierte_ante_una_excepcion_y_la_propaga(self, tabla_prueba):
-        with pytest.raises(RuntimeError, match="falla"), sesion_de_tarea() as db:
+        with pytest.raises(RuntimeError, match="falla"), task_session() as db:
             db.execute(text(f"INSERT INTO {tabla_prueba} VALUES (1, 'a')"))
             raise RuntimeError("falla")
         assert _filas(tabla_prueba) == []
 
     def test_conserva_lo_confirmado_antes_del_error(self, tabla_prueba):
         """Patrón de las tareas: registran el estado `error`, confirman y relanzan."""
-        with pytest.raises(RuntimeError), sesion_de_tarea() as db:
+        with pytest.raises(RuntimeError), task_session() as db:
             db.execute(text(f"INSERT INTO {tabla_prueba} VALUES (1, 'error registrado')"))
             db.commit()
             db.execute(text(f"INSERT INTO {tabla_prueba} VALUES (2, 'sin confirmar')"))
@@ -155,36 +155,36 @@ class TestCopia:
     COLS = (("id", "integer"), ("valor", "text"))
 
     def test_copia_en_la_transaccion_de_la_sesion(self, tabla_prueba):
-        from api.core.copia import copiar_filas
+        from api.core.bulk_copy import copy_rows
 
-        with sesion_de_tarea() as db:
-            assert copiar_filas(db, tabla_prueba, self.COLS, [(1, "á"), (2, None)]) == 2
+        with task_session() as db:
+            assert copy_rows(db, tabla_prueba, self.COLS, [(1, "á"), (2, None)]) == 2
         assert _filas(tabla_prueba) == [(1, "á"), (2, None)]
 
     def test_el_rollback_deshace_la_copia(self, tabla_prueba):
-        from api.core.copia import copiar_filas
+        from api.core.bulk_copy import copy_rows
 
         with SessionLocal() as db:
-            copiar_filas(db, tabla_prueba, self.COLS, [(1, "a")])
+            copy_rows(db, tabla_prueba, self.COLS, [(1, "a")])
             db.rollback()
         assert _filas(tabla_prueba) == []
 
     def test_error_de_datos_se_propaga(self, tabla_prueba):
-        from api.core.copia import copiar_filas
+        from api.core.bulk_copy import copy_rows
 
-        with pytest.raises(IntegrityError), sesion_de_tarea() as db:
-            copiar_filas(db, tabla_prueba, self.COLS, [(1, "a"), (1, "b")])
+        with pytest.raises(IntegrityError), task_session() as db:
+            copy_rows(db, tabla_prueba, self.COLS, [(1, "a"), (1, "b")])
             db.flush()
             db.execute(text("SELECT 1"))
         assert _filas(tabla_prueba) == []
 
     def test_tipo_no_admitido_y_temporal_se_borra_al_confirmar(self):
-        from api.core.copia import crear_tabla_temporal
+        from api.core.bulk_copy import create_temp_table
 
         with SessionLocal() as db:
             with pytest.raises(ValueError, match="no admitido"):
-                crear_tabla_temporal(db, "_t", [("a", "text; DROP TABLE nodos")])
-            crear_tabla_temporal(db, "_t_f10b", [("a", "text")])
+                create_temp_table(db, "_t", [("a", "text; DROP TABLE nodos")])
+            create_temp_table(db, "_t_f10b", [("a", "text")])
             db.commit()
             assert db.execute(text("SELECT to_regclass('pg_temp._t_f10b')")).scalar() is None
 

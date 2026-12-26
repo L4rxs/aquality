@@ -13,7 +13,7 @@ from typing import Any
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ def analyze_contingency(
     from api.tasks.scenarios import _obtener_ruta_inp_base
 
     temp_dir = None
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         try:
             network = (
                 db.execute(

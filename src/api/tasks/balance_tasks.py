@@ -13,7 +13,7 @@ import logging
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +35,7 @@ def calcular_balance_hidrico():
     """
     resultados = []
 
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         # Obtener TODOS las redes con simulaciones (sin depender de config)
         redes = db.execute(
             text("""

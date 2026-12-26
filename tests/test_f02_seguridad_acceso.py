@@ -23,9 +23,9 @@ from fastapi.routing import APIRoute, APIWebSocketRoute
 from sqlalchemy import text
 from starlette.testclient import WebSocketDenialResponse
 
-from api.core import sesiones
+from api.core import sessions
 from api.core.database import SessionLocal
-from api.core.security import ALGORITHM, ROLES_USADOS, SECRET_KEY, create_access_token, hash_password
+from api.core.security import ALGORITHM, SECRET_KEY, USED_ROLES, create_access_token, hash_password
 from tests.auth_util import tokens_para
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -152,7 +152,7 @@ class TestTransversal:
         from api.main import app  # noqa: F401  (importa todos los routers)
 
         existentes = {r[0] for r in db.execute(text("SELECT name AS nombre FROM roles"))}
-        usados = set(ROLES_USADOS)
+        usados = set(USED_ROLES)
         for _, r in _rutas_api():
             usados |= _roles_de(r.dependant)
         assert usados, "No se registró ningún rol de require_role"
@@ -246,41 +246,41 @@ class TestLimiteLogin:
     def test_diez_fallos_devuelven_429_con_retry_after(self, client):
         _crear_usuario(self.USUARIO, self.CLAVE, "ingeniero")
         try:
-            for i in range(1, sesiones.LOGIN_MAX_FALLOS):
+            for i in range(1, sessions.LOGIN_MAX_FAILURES):
                 r = _login(client, self.USUARIO, "incorrecta")
                 assert r.status_code == 401, f"intento {i}: {r.status_code}"
             r = _login(client, self.USUARIO, "incorrecta")
             assert r.status_code == 429
             retry = int(r.headers["Retry-After"])
-            assert 0 < retry <= sesiones.LOGIN_BLOQUEO_SEGUNDOS
+            assert 0 < retry <= sessions.LOGIN_LOCKOUT_SECONDS
             assert "Demasiados intentos" in r.json()["detail"]
             # Bloqueado aunque ahora la contraseña sea correcta
             r = _login(client, self.USUARIO, self.CLAVE)
             assert r.status_code == 429
             assert "Retry-After" in r.headers
         finally:
-            sesiones.limpiar_fallos_usuario(self.USUARIO)
+            sessions.clear_user_failures(self.USUARIO)
 
     def test_contadores_en_redis_por_ip_y_por_usuario_por_separado(self):
-        cli = sesiones.cliente_redis()
+        cli = sessions.redis_client()
         usuario = "f2_contador_usuario"
         ips = [f"203.0.113.{i}" for i in range(1, 12)]
         try:
             # Un usuario atacado desde IPs distintas: se bloquea el usuario
-            for ip in ips[: sesiones.LOGIN_MAX_FALLOS - 1]:
-                assert sesiones.registrar_fallo_login(ip, usuario) == 0
-            assert sesiones.registrar_fallo_login(ips[9], usuario) > 0
-            assert sesiones.bloqueo_login("198.51.100.1", usuario) > 0
+            for ip in ips[: sessions.LOGIN_MAX_FAILURES - 1]:
+                assert sessions.record_login_failure(ip, usuario) == 0
+            assert sessions.record_login_failure(ips[9], usuario) > 0
+            assert sessions.login_lockout("198.51.100.1", usuario) > 0
             # ...pero esas IPs no quedan bloqueadas para otros usuarios
-            assert sesiones.bloqueo_login(ips[0], "otro_usuario") == 0
+            assert sessions.login_lockout(ips[0], "otro_usuario") == 0
             # Una IP que prueba muchos usuarios: se bloquea la IP
             ip = "198.51.100.77"
-            for i in range(sesiones.LOGIN_MAX_FALLOS):
-                sesiones.registrar_fallo_login(ip, f"f2_u{i}")
-            assert sesiones.bloqueo_login(ip, "cualquiera") > 0
-            assert sesiones.bloqueo_login("198.51.100.78", "cualquiera") == 0
+            for i in range(sessions.LOGIN_MAX_FAILURES):
+                sessions.record_login_failure(ip, f"f2_u{i}")
+            assert sessions.login_lockout(ip, "cualquiera") > 0
+            assert sessions.login_lockout("198.51.100.78", "cualquiera") == 0
             # Las claves viven en Redis con caducidad (no en memoria del proceso)
-            assert 0 < cli.ttl(f"aq:login:fallos:ip:{ip}") <= sesiones.LOGIN_BLOQUEO_SEGUNDOS
+            assert 0 < cli.ttl(f"aq:login:fallos:ip:{ip}") <= sessions.LOGIN_LOCKOUT_SECONDS
         finally:
             for clave in cli.scan_iter("aq:login:fallos:*"):
                 cli.delete(clave)
@@ -290,7 +290,7 @@ class TestLimiteLogin:
         for _ in range(3):
             assert _login(client, self.USUARIO, "incorrecta").status_code == 401
         assert _login(client, self.USUARIO, self.CLAVE).status_code == 200
-        assert sesiones.cliente_redis().get(f"aq:login:fallos:usuario:{self.USUARIO}") is None
+        assert sessions.redis_client().get(f"aq:login:fallos:usuario:{self.USUARIO}") is None
 
 
 # =============================================================================

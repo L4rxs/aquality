@@ -20,7 +20,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 from api.schemas.escenarios import EscenarioCreate, ModificacionCreate
 
 logger = logging.getLogger(__name__)
@@ -56,15 +56,15 @@ def _f(valor: Any) -> float | None:
     return float(valor) if valor is not None else None
 
 
-def _no_encontrado(escenario_id: int) -> ErrorDeDominio:
-    return ErrorDeDominio(404, f"Escenario con id={escenario_id} no encontrado", error_code="SCENARIO_NOT_FOUND")
+def _no_encontrado(escenario_id: int) -> DomainError:
+    return DomainError(404, f"Escenario con id={escenario_id} no encontrado", error_code="SCENARIO_NOT_FOUND")
 
 
 def validar_modificaciones(modificaciones: list[ModificacionCreate]) -> None:
     """Tipo en la lista blanca y parámetro obligatorio presente; 400 si no."""
     for mod in modificaciones:
         if mod.tipo not in TIPOS_VALIDOS:
-            raise ErrorDeDominio(
+            raise DomainError(
                 400,
                 f"Tipo de modificación inválido: '{mod.tipo}'",
                 error_code="SCENARIO_INVALID_MOD_TYPE",
@@ -73,7 +73,7 @@ def validar_modificaciones(modificaciones: list[ModificacionCreate]) -> None:
     for mod in modificaciones:
         obligatorio = PARAMETRO_OBLIGATORIO.get(mod.tipo)
         if obligatorio and obligatorio[0] not in mod.parametros:
-            raise ErrorDeDominio(
+            raise DomainError(
                 400,
                 f"Modificación '{mod.tipo}' requiere parámetro '{obligatorio[0]}'",
                 error_code="SCENARIO_MISSING_PARAM",
@@ -89,7 +89,7 @@ def crear(db: Session, data: EscenarioCreate, usuario: dict[str, Any]) -> dict[s
         {"cod": data.red_codigo},
     ).fetchone()
     if not fila:
-        raise ErrorDeDominio(
+        raise DomainError(
             404,
             f"Red hidráulica '{data.red_codigo}' no encontrada",
             error_code="SCENARIO_RED_NOT_FOUND",
@@ -311,7 +311,7 @@ def tuberias_para_cierre(
     dan ``ids``, solo de esas tuberías (la elegida y las que cierra el análisis).
     """
     if not db.execute(text("SELECT 1 FROM networks WHERE id = :id"), {"id": red_id}).first():
-        raise ErrorDeDominio(404, f"La red {red_id} no existe")
+        raise DomainError(404, f"La red {red_id} no existe")
     columna_geom = "ST_AsGeoJSON(geom)::json" if geometria else "NULL::json"
     filtro_ids = "AND id = ANY(:ids)" if ids else ""
     filas = (
@@ -353,7 +353,7 @@ def encolar_cierre(db: Session, red_id: int, tuberia_id: str, usuario: dict[str,
     """Valida la tubería y encola el análisis de cierre en ``simulacion_interactiva``."""
     red = db.execute(text("SELECT id, code AS codigo FROM networks WHERE id = :id"), {"id": red_id}).first()
     if not red:
-        raise ErrorDeDominio(404, f"La red {red_id} no existe")
+        raise DomainError(404, f"La red {red_id} no existe")
     tubo = db.execute(
         text("""
         SELECT COALESCE(type, 'pipe') FROM pipes
@@ -362,24 +362,24 @@ def encolar_cierre(db: Session, red_id: int, tuberia_id: str, usuario: dict[str,
         {"red": red_id, "tub": tuberia_id},
     ).first()
     if not tubo:
-        raise ErrorDeDominio(404, f"La tubería '{tuberia_id}' no existe en la red {red[1]}")
+        raise DomainError(404, f"La tubería '{tuberia_id}' no existe en la red {red[1]}")
     if tubo[0] != "pipe":
-        raise ErrorDeDominio(400, f"'{tuberia_id}' no es una tubería ({tubo[0]})")
+        raise DomainError(400, f"'{tuberia_id}' no es una tubería ({tubo[0]})")
 
-    from core.tareas import encolar
+    from core.tracked_task import enqueue
 
     try:
-        task_id = encolar(
+        task_id = enqueue(
             db,
             "api.tasks.scenarios.analizar_cierre",
-            tipo="cierre",
-            referencia_id=red_id,
-            red_id=red_id,
+            kind="cierre",
+            reference_id=red_id,
+            network_id=red_id,
             kwargs={"red_id": red_id, "tuberia_id": tuberia_id, "usuario_id": usuario.get("id")},
         )
     except Exception as exc:
         logger.error("No se pudo encolar el análisis de cierre: %s", exc)
-        raise ErrorDeDominio(503, "No se pudo encolar el análisis (cola no disponible)") from exc
+        raise DomainError(503, "No se pudo encolar el análisis (cola no disponible)") from exc
     logger.info(
         "Cierre encolado: red=%s tubería=%s task_id=%s usuario=%s", red[1], tuberia_id, task_id, usuario.get("username")
     )
@@ -404,7 +404,7 @@ def encolar_simulacion(db: Session, escenario_id: int, usuario: dict[str, Any]) 
     if not esc:
         raise _no_encontrado(escenario_id)
     if esc[1] not in ESTADOS_SIMULABLES:
-        raise ErrorDeDominio(
+        raise DomainError(
             400,
             f"Escenario en estado '{esc[1]}', solo se puede simular desde 'borrador' o 'error'",
             error_code="SCENARIO_INVALID_STATE",
@@ -415,15 +415,15 @@ def encolar_simulacion(db: Session, escenario_id: int, usuario: dict[str, Any]) 
     db.execute(text("UPDATE scenarios SET status = 'simulando' WHERE id = :id"), {"id": escenario_id})
     db.commit()
     try:
-        from core.tareas import encolar
+        from core.tracked_task import enqueue
 
         # F3: registro en async_tasks antes de enviar; la cola la decide task_routes
-        task_id = encolar(
+        task_id = enqueue(
             db,
             "api.tasks.scenarios.run_scenario_simulation",
-            tipo="escenario",
-            referencia_id=escenario_id,
-            red_id=esc[2],
+            kind="escenario",
+            reference_id=escenario_id,
+            network_id=esc[2],
             kwargs={
                 "escenario_id": escenario_id,
                 "red_id": esc[2],
@@ -435,7 +435,7 @@ def encolar_simulacion(db: Session, escenario_id: int, usuario: dict[str, Any]) 
         db.execute(text("UPDATE scenarios SET status = 'borrador' WHERE id = :id"), {"id": escenario_id})
         db.commit()
         logger.error("Error encolando tarea de simulación para escenario %d: %s", escenario_id, exc)
-        raise ErrorDeDominio(503, "No se pudo encolar la simulación", error_code="SCENARIO_TASK_ERROR") from exc
+        raise DomainError(503, "No se pudo encolar la simulación", error_code="SCENARIO_TASK_ERROR") from exc
 
     logger.info(
         "Simulación encolada en Celery: escenario_id=%d task_id=%s red=%s usuario=%s",
@@ -453,7 +453,7 @@ def eliminar(db: Session, escenario_id: int, usuario: dict[str, Any]) -> None:
     if not esc:
         raise _no_encontrado(escenario_id)
     if esc[1] == "simulando":
-        raise ErrorDeDominio(
+        raise DomainError(
             400,
             "No se puede eliminar un escenario mientras se está simulando",
             error_code="SCENARIO_SIMULATING",

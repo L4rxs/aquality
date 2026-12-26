@@ -27,7 +27,7 @@ from typing import Any
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 from api.services.normativo import ServicioNormativo
 
 logger = logging.getLogger(__name__)
@@ -72,7 +72,7 @@ def simular_antes_de_operar(
     Returns:
         Dict con resultado: nodos_afectados, delta_max, riesgo_alto, estado
     """
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         temp_dir = None
 
         try:

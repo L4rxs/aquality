@@ -433,10 +433,10 @@ def list_elements(db: Any, network_id: int) -> dict[str, Any]:
     """Bombas, captaciones y tanques activos de la red (las tuberías se eligen en el mapa o por id)."""
     from sqlalchemy import text
 
-    from api.core.errores import ErrorDeDominio
+    from api.core.errors import DomainError
 
     if not db.execute(text("SELECT 1 FROM networks WHERE id = :id"), {"id": network_id}).first():
-        raise ErrorDeDominio(404, f"La red {network_id} no existe")
+        raise DomainError(404, f"La red {network_id} no existe")
     rows = db.execute(
         text("""
         SELECT 'pump' AS type, id FROM pipes WHERE network_id = :id AND is_active AND type = 'pump'
@@ -453,12 +453,12 @@ def enqueue(db: Any, data: Any, user: dict[str, Any]) -> dict[str, Any]:
     """Comprueba que los elementos existen en la red y encola el análisis en ``simulacion_interactiva``."""
     from sqlalchemy import text
 
-    from api.core.errores import ErrorDeDominio
-    from core.tareas import encolar
+    from api.core.errors import DomainError
+    from core.tracked_task import enqueue
 
     ids = list(dict.fromkeys(data.element_ids))
     if not db.execute(text("SELECT 1 FROM networks WHERE id = :id"), {"id": data.network_id}).first():
-        raise ErrorDeDominio(404, f"La red {data.network_id} no existe")
+        raise DomainError(404, f"La red {data.network_id} no existe")
     table = "pipes" if data.element_type in ("pump", "pipe") else "nodes"
     found = set(
         db.execute(
@@ -467,14 +467,14 @@ def enqueue(db: Any, data: Any, user: dict[str, Any]) -> dict[str, Any]:
         ).scalars()
     )
     if missing := [i for i in ids if i not in found]:
-        raise ErrorDeDominio(404, f"La red no tiene {TYPE_LABELS[data.element_type]} '{missing[0]}'")
+        raise DomainError(404, f"La red no tiene {TYPE_LABELS[data.element_type]} '{missing[0]}'")
     try:
-        task_id = encolar(
+        task_id = enqueue(
             db,
             "api.tasks.contingency_tasks.analyze_contingency",
-            tipo="contingencia",
-            referencia_id=data.network_id,
-            red_id=data.network_id,
+            kind="contingencia",
+            reference_id=data.network_id,
+            network_id=data.network_id,
             kwargs={
                 "network_id": data.network_id,
                 "element_type": data.element_type,
@@ -484,5 +484,5 @@ def enqueue(db: Any, data: Any, user: dict[str, Any]) -> dict[str, Any]:
             },
         )
     except Exception as exc:
-        raise ErrorDeDominio(503, "No se pudo encolar el análisis (cola no disponible)") from exc
+        raise DomainError(503, "No se pudo encolar el análisis (cola no disponible)") from exc
     return {"task_id": task_id, "status": "encolado", "network_id": data.network_id}

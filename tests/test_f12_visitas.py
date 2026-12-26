@@ -154,10 +154,10 @@ class TestEsquema:
             assert "municipio_id:" not in codigo and "def municipio" not in codigo, f
 
     def test_tarea_en_cola_interactiva_con_limite(self):
-        from core.celery_app import LIMITES, celery_app
+        from core.celery_app import LIMITS, celery_app
 
         nombre = "api.tasks.visitas_tasks.simular_plan_visita"
-        assert nombre in LIMITES
+        assert nombre in LIMITS
         ruta = celery_app.amqp.router.route({}, nombre)
         assert ruta["queue"].name == "simulacion_interactiva"
 

@@ -85,7 +85,7 @@ from sqlalchemy import text
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "src"))
 
-from api.core.bitacora import RESTAURACION_RESPALDO, RESTAURADO_DESDE  # noqa: E402
+from api.core.access_log import BACKUP_RESTORED, RESTORED_FROM  # noqa: E402
 from api.core.database import engine  # noqa: E402
 from api.services import documentos  # noqa: E402
 from api.services.almacen import ObjetoInmutable, almacen  # noqa: E402
@@ -497,7 +497,7 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
     ``antes`` (salida de `secuencias` de la base reemplazada) avanza las
     secuencias y registra ``restaurado_desde``.
     """
-    from core.tareas import marcar_dominio_error
+    from core.tracked_task import mark_domain_error
 
     msg = mensaje_restauracion(respaldo)
     filtro = None if ids is None else list(ids)
@@ -518,7 +518,7 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
         )
         conteo["tareas_async"] = len(abiertas)
         for t in abiertas:
-            marcar_dominio_error(conn, t["id"], msg)
+            mark_domain_error(conn, t["id"], msg)
             if t["tipo_tarea"] == "escenario":
                 conteo["escenarios"] += conn.execute(
                     text("""
@@ -563,7 +563,7 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
             INSERT INTO access_logs (username, action, succeeded, resource, detail)
             VALUES ('sistema', :a, TRUE, :r, CAST(:d AS jsonb))
         """),
-            {"a": RESTAURACION_RESPALDO, "r": respaldo, "d": json.dumps({"respaldo": respaldo, "cerradas": conteo})},
+            {"a": BACKUP_RESTORED, "r": respaldo, "d": json.dumps({"respaldo": respaldo, "cerradas": conteo})},
         )
         if antes is not None:
             avanzadas = avanzar_secuencias(conn, antes)
@@ -575,7 +575,7 @@ def post_restauracion(respaldo: str, ids: Iterable[str] | None = None, antes: di
                 VALUES ('sistema', :a, TRUE, :r, CAST(:d AS jsonb))
             """),
                 {
-                    "a": RESTAURADO_DESDE,
+                    "a": RESTORED_FROM,
                     "r": respaldo,
                     "d": json.dumps(
                         {
@@ -681,7 +681,7 @@ def verificar(manif: dict | None = None, url_api: str | None = None, raiz_app: s
 def main(argv: list[str] | None = None) -> int:
     from api.core import rls
 
-    rls.usar_por_defecto(rls.SISTEMA)  # F13: herramienta del operador, recorre todas las organizaciones
+    rls.use_defaults(rls.SYSTEM)  # F13: herramienta del operador, recorre todas las organizaciones
     p = argparse.ArgumentParser(prog="scripts.respaldo", description=__doc__.split("\n")[1])
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("manifiesto")

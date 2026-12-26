@@ -29,7 +29,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.horario import iso_utc
+from api.core.local_time import iso_utc
 from api.services.normativo import ServicioNormativo
 
 logger = logging.getLogger(__name__)

@@ -21,14 +21,14 @@ from sqlalchemy.exc import DBAPIError
 from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
 
-from api.core import rls, sesiones
+from api.core import rls, sessions
 from api.core.database import SessionLocal
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 from api.core.rate_limit import RateLimiter
 from api.core.security import hash_password
 from api.routers import scada_control
 from api.services import panel_general, simulaciones, telecontrol
-from core import tareas
+from core import tracked_task
 from core.celery_app import celery_app
 from tests.auth_util import token_para, tokens_para
 from tests.test_f13_organizaciones import org_b  # noqa: F401 (fixture)
@@ -122,11 +122,11 @@ class TestP002BloqueosPorOrganizacion:
             "s0_no_existe",
         ]
         for t in textos:
-            sesiones.registrar_fallo_login(self.IP, t)
+            sessions.record_login_failure(self.IP, t)
         yield s
-        sesiones.desbloquear_login("ip", self.IP)
+        sessions.unlock_login("ip", self.IP)
         for t in textos:
-            sesiones.desbloquear_login("usuario", t)
+            sessions.unlock_login("usuario", t)
 
     def _lista(self, client, h) -> dict:
         r = client.get("/api/v1/auth/bloqueos", headers=h)
@@ -158,8 +158,8 @@ class TestP002BloqueosPorOrganizacion:
             "s0_jamas_visto", "X"
         )
         assert pedir(escenario.a, "ip", self.IP).status_code == 403
-        assert "f13_limitado_b" in {c["valor"] for c in sesiones.contadores_login()}
-        assert self.IP in {c["valor"] for c in sesiones.contadores_login()}
+        assert "f13_limitado_b" in {c["valor"] for c in sessions.login_counters()}
+        assert self.IP in {c["valor"] for c in sessions.login_counters()}
         # La propia sí, y sin importar mayúsculas
         assert pedir(escenario.a, "usuario", escenario.victima_a.username.upper()).status_code == 200
 
@@ -305,10 +305,10 @@ class TestTelecontrol:
         resultado: list[object] = []
 
         def rechazar():
-            with rls.contexto(rls.SISTEMA), SessionLocal() as s:
+            with rls.context(rls.SYSTEM), SessionLocal() as s:
                 try:
                     resultado.append(telecontrol.rechazar(s, cid, "motivo ficticio", usuario))
-                except ErrorDeDominio as exc:
+                except DomainError as exc:
                     resultado.append(exc)
 
         with SessionLocal() as s:
@@ -320,7 +320,7 @@ class TestTelecontrol:
             assert hilo.is_alive(), "el segundo debe esperar el bloqueo de la fila"
             confirmar()
         hilo.join(10)
-        assert isinstance(resultado[0], ErrorDeDominio) and resultado[0].status in (400, 409)
+        assert isinstance(resultado[0], DomainError) and resultado[0].status in (400, 409)
         assert _estado_orden(cid) == "ejecutado"
 
     def test_p201_la_simulacion_no_revive_una_orden_ya_decidida(self, red_vacia, crear_usuario):
@@ -373,14 +373,14 @@ class TestTareas:
                     {"t": tid},
                 ).one()
             assert tuple(fila) == (1, nombre)
-            tareas.marcar_completada(tid, {"ok": True})
+            tracked_task.mark_completed(tid, {"ok": True})
             avance = client.get(f"/api/v1/tareas/{tid}", headers=_auth(admin_token)).json()
             assert avance["state"] == "SUCCESS" and avance["result"] == {"ok": True}, avance
         finally:
             _borrar_tarea(tid)
 
     def test_p102_ninguna_ruta_encola_sin_registrar(self):
-        """Fuera de `core.tareas.encolar`, la API y sus servicios no envían tareas directamente."""
+        """Fuera de `core.tracked_task.encolar`, la API y sus servicios no envían tareas directamente."""
         patron = re.compile(r"\.(send_task|apply_async|delay)\(")
         hallazgos = [
             f"{f.relative_to(RAIZ)}:{n}"
@@ -392,21 +392,21 @@ class TestTareas:
         assert not hallazgos, hallazgos
 
     def test_p203_un_solo_cliente_de_redis_por_proceso(self):
-        assert tareas._redis() is tareas._redis()
+        assert tracked_task._redis() is tracked_task._redis()
 
     def test_p207_el_error_se_guarda_una_vez_y_antes_de_salir(self, monkeypatch):
         errores = []
-        monkeypatch.setattr(tareas, "marcar_error", lambda tid, m: errores.append((tid, m)))
-        monkeypatch.setattr(tareas, "_contar_ejecucion", lambda *_a: 2 + tareas.max_reentregas())
+        monkeypatch.setattr(tracked_task, "mark_error", lambda tid, m: errores.append((tid, m)))
+        monkeypatch.setattr(tracked_task, "_count_execution", lambda *_a: 2 + tracked_task.max_redeliveries())
 
-        @celery_app.task(bind=True, name="tests.s0.abandonada", base=tareas.TareaRastreada)
+        @celery_app.task(bind=True, name="tests.s0.abandonada", base=tracked_task.TrackedTask)
         def _abandonada(self):
             raise AssertionError("no debe correr")
 
         # Sin el tracer de Celery (no hay on_failure): ya quedó registrado
         _abandonada.push_request(id="s0-directa", retries=0)
         try:
-            with pytest.raises(tareas.TareaAbandonada):
+            with pytest.raises(tracked_task.AbandonedTask):
                 _abandonada()
         finally:
             _abandonada.pop_request()
@@ -417,8 +417,8 @@ class TestTareas:
         assert [t for t, _ in errores] == ["s0-tracer"]
 
     def test_simulacion_de_telecontrol_fallida_no_figura_como_completada(self):
-        assert tareas._resultado_fallido({"estado": "simulacion_fallida", "error": "sin modelo"}) == "sin modelo"
-        assert tareas._resultado_fallido({"estado": "rechazado"}) is None
+        assert tracked_task._failed_result({"estado": "simulacion_fallida", "error": "sin modelo"}) == "sin modelo"
+        assert tracked_task._failed_result({"estado": "rechazado"}) is None
 
 
 # ─── P1-04: sin ceros inventados ─────────────────────────────────────────────
@@ -543,5 +543,5 @@ def test_p301_el_limitador_olvida_las_ip_inactivas(monkeypatch):
     for i in range(500):
         limitador.requests[f"10.0.{i // 250}.{i % 250}"].append(ahora[0])
     ahora[0] += limitador.window + 1
-    limitador._purgar(ahora[0])
+    limitador._purge(ahora[0])
     assert not limitador.requests

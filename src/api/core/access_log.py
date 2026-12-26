@@ -1,12 +1,11 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Bitácora de accesos y acciones sensibles (F2). Tabla `access_logs`
-(sql/legacy/023_bitacora_accesos.sql, hoy en la revisión base de Alembic).
+Log of accesses and sensitive actions (F2). Table `access_logs`
+(sql/legacy/023_bitacora_accesos.sql, now in the Alembic base revision).
 
-Se escribe en una conexión propia y confirmada al instante: el registro queda
-aunque la transacción de la petición falle o se revierta. Si la escritura
-falla, se deja en el log de errores y la petición sigue (no se bloquea un login
-por la bitácora).
+It is written on its own connection and committed at once: the record stays even if
+the request's transaction fails or is rolled back. If the write fails, it goes to the
+error log and the request continues (a login is never blocked by this log).
 """
 
 from __future__ import annotations
@@ -18,96 +17,96 @@ from typing import Any
 from fastapi import Request
 from sqlalchemy import text
 
-from api.core.database import sesion_de_sistema
+from api.core.database import system_session
 
 logger = logging.getLogger(__name__)
 
 # Acciones registradas
 LOGIN_OK = "login"
-LOGIN_FALLIDO = "login_fallido"
-LOGIN_BLOQUEADO = "login_bloqueado"
+LOGIN_FAILED = "login_fallido"
+LOGIN_LOCKED = "login_bloqueado"
 LOGOUT = "logout"
-REFRESH_REUTILIZADO = "refresh_reutilizado"
-CAMBIO_PASSWORD = "cambio_password"
-CALIBRACION_APROBADA = "calibracion_aprobada"
-REGLA_EDITADA = "regla_editada"
-TELECONTROL_SOLICITADO = "telecontrol_solicitado"
-TELECONTROL_APROBADO = "telecontrol_aprobado"
-TELECONTROL_RECHAZADO = "telecontrol_rechazado"
-# F7: restauración de un respaldo (la registra scripts.respaldo post-restauracion)
-RESTAURACION_RESPALDO = "restauracion_respaldo"
-# F11: restauración con las secuencias avanzadas por encima de la base reemplazada
-RESTAURADO_DESDE = "restaurado_desde"
-# F6: un admin levanta el bloqueo de login de una IP o de un usuario
-LOGIN_DESBLOQUEADO = "login_desbloqueado"
-# F12: planes de visita y su enlace de solo lectura para la cuadrilla
-PLAN_VISITA_CREADO = "plan_visita_creado"
-PLAN_VISITA_CERRADO = "plan_visita_cerrado"
-ENLACE_VISITA_CREADO = "enlace_visita_creado"
-ENLACE_VISITA_REVOCADO = "enlace_visita_revocado"
-ENLACE_VISITA_USADO = "enlace_visita_usado"
-ENLACE_VISITA_RECHAZADO = "enlace_visita_rechazado"
-# Paso 0 de F10a: la hoja del plan se reimprime con el enlace vigente
-ENLACE_VISITA_REIMPRESO = "enlace_visita_reimpreso"
-# F27: perfil profesional, firma electrónica y aval de reglas (sin datos personales en el detalle)
-PERFIL_GUARDADO = "perfil_profesional_guardado"
-PERFIL_VALIDADO = "perfil_profesional_validado"
-PERFIL_RECHAZADO = "perfil_profesional_rechazado"
-DOCUMENTO_FIRMADO = "documento_firmado"
-DOCUMENTO_FIRMA_FALLIDA = "documento_firma_fallida"
-DOCUMENTO_ANULADO = "documento_anulado"
-DOCUMENTO_MODIFICACION_RECHAZADA = "documento_modificacion_rechazada"
-REGLAS_AVALADAS = "reglas_avaladas"
-# F27b: gestión de usuarios y perfiles, revocación del aval y validaciones fallidas
-USUARIO_CREADO = "usuario_creado"
-USUARIO_DESACTIVADO = "usuario_desactivado"
-USUARIO_REACTIVADO = "usuario_reactivado"
-USUARIO_PASSWORD_RESTABLECIDA = "usuario_password_restablecida"
-PERFIL_VALIDACION_RECHAZADA = "perfil_profesional_validacion_rechazada"
-PERFIL_DESACTIVADO = "perfil_profesional_desactivado"
-PERFIL_REACTIVADO = "perfil_profesional_reactivado"
-REGLAS_AVAL_REVOCADO = "reglas_aval_revocado"
-# F24c: excepción justificada del ingeniero firmante y cambio de una regla normativa denegado
-EXCEPCION_JUSTIFICADA = "auditoria_excepcion_justificada"
-REGLA_NORMATIVA_DENEGADA = "regla_normativa_denegada"
+REFRESH_REUSED = "refresh_reutilizado"
+PASSWORD_CHANGED = "cambio_password"
+CALIBRATION_APPROVED = "calibracion_aprobada"
+RULE_EDITED = "regla_editada"
+REMOTE_CONTROL_REQUESTED = "telecontrol_solicitado"
+REMOTE_CONTROL_APPROVED = "telecontrol_aprobado"
+REMOTE_CONTROL_REJECTED = "telecontrol_rechazado"
+# F7: a backup was restored (recorded by scripts.backup post-restauracion)
+BACKUP_RESTORED = "restauracion_respaldo"
+# F11: restore whose sequences were moved past those of the replaced database
+RESTORED_FROM = "restaurado_desde"
+# F6: an admin lifts the login lockout of an IP or a user
+LOGIN_UNLOCKED = "login_desbloqueado"
+# F12: visit plans and their read-only link for the crew
+VISIT_PLAN_CREATED = "plan_visita_creado"
+VISIT_PLAN_CLOSED = "plan_visita_cerrado"
+VISIT_LINK_CREATED = "enlace_visita_creado"
+VISIT_LINK_REVOKED = "enlace_visita_revocado"
+VISIT_LINK_USED = "enlace_visita_usado"
+VISIT_LINK_REJECTED = "enlace_visita_rechazado"
+# F10a step 0: the plan sheet is reprinted with the current link
+VISIT_LINK_REPRINTED = "enlace_visita_reimpreso"
+# F27: professional profile, electronic signature and rule endorsement (no personal data in the detail)
+PROFILE_SAVED = "perfil_profesional_guardado"
+PROFILE_VALIDATED = "perfil_profesional_validado"
+PROFILE_REJECTED = "perfil_profesional_rechazado"
+DOCUMENT_SIGNED = "documento_firmado"
+DOCUMENT_SIGNATURE_FAILED = "documento_firma_fallida"
+DOCUMENT_VOIDED = "documento_anulado"
+DOCUMENT_CHANGE_REJECTED = "documento_modificacion_rechazada"
+RULES_ENDORSED = "reglas_avaladas"
+# F27b: user and profile management, endorsement revocation and failed validations
+USER_CREATED = "usuario_creado"
+USER_DEACTIVATED = "usuario_desactivado"
+USER_REACTIVATED = "usuario_reactivado"
+USER_PASSWORD_RESET = "usuario_password_restablecida"
+PROFILE_VALIDATION_REJECTED = "perfil_profesional_validacion_rechazada"
+PROFILE_DEACTIVATED = "perfil_profesional_desactivado"
+PROFILE_REACTIVATED = "perfil_profesional_reactivado"
+RULES_ENDORSEMENT_REVOKED = "reglas_aval_revocado"
+# F24c: justified exception by the signing engineer, and denied change of a regulatory rule
+EXCEPTION_JUSTIFIED = "auditoria_excepcion_justificada"
+REGULATORY_RULE_DENIED = "regla_normativa_denegada"
 
 
-def ip_de(request: Request | None) -> str | None:
-    """IP del cliente. Detrás de Caddy, uvicorn la toma de X-Forwarded-For (--proxy-headers)."""
+def ip_of(request: Request | None) -> str | None:
+    """Client IP. Behind Caddy, uvicorn takes it from X-Forwarded-For (--proxy-headers)."""
     if request is None or request.client is None:
         return None
     return request.client.host
 
 
-def registrar(
-    accion: str,
+def register(
+    action: str,
     *,
     request: Request | None = None,
-    usuario: dict[str, Any] | None = None,
+    user: dict[str, Any] | None = None,
     username: str | None = None,
-    exito: bool = True,
-    recurso: str | None = None,
-    detalle: dict[str, Any] | None = None,
+    success: bool = True,
+    resource: str | None = None,
+    detail: dict[str, Any] | None = None,
 ) -> None:
     try:
-        # F13: la bitácora siempre se escribe (también antes de conocer la organización);
-        # su organización la completa el disparador desde el usuario.
-        with sesion_de_sistema() as db:
+        # F13: the log is always written (also before the organization is known); a trigger fills in its organization
+        # from the user.
+        with system_session() as db:
             db.execute(
                 text("""
                 INSERT INTO access_logs (user_id, username, ip, action, succeeded, resource, detail)
                 VALUES (:uid, :uname, :ip, :accion, :exito, :recurso, CAST(:detalle AS JSONB))
             """),
                 {
-                    "uid": usuario.get("id") if usuario else None,
-                    "uname": ((username or (usuario or {}).get("username") or "")[:150] or None),
-                    "ip": ip_de(request),
-                    "accion": accion,
-                    "exito": exito,
-                    "recurso": recurso or (request.url.path if request is not None else None),
-                    "detalle": json.dumps(detalle, default=str) if detalle else None,
+                    "uid": user.get("id") if user else None,
+                    "uname": ((username or (user or {}).get("username") or "")[:150] or None),
+                    "ip": ip_of(request),
+                    "accion": action,
+                    "exito": success,
+                    "recurso": resource or (request.url.path if request is not None else None),
+                    "detalle": json.dumps(detail, default=str) if detail else None,
                 },
             )
             db.commit()
-    except Exception as exc:  # la bitácora nunca tumba la petición
-        logger.error("No se pudo escribir en bitacora_accesos (%s): %s", accion, exc, exc_info=True)
+    except Exception as exc:  # the log never brings a request down
+        logger.error("No se pudo escribir en bitacora_accesos (%s): %s", action, exc, exc_info=True)

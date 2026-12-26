@@ -166,10 +166,10 @@ def test_tank_without_dimensions_says_no_data():
 
 
 def test_routing_and_limit():
-    from core.celery_app import QUEUE_SIM_INTERACTIVA, TASK_ROUTES, limite_tarea
+    from core.celery_app import QUEUE_SIM_INTERACTIVE, TASK_ROUTES, task_limit
 
-    assert TASK_ROUTES["api.tasks.contingency_tasks.*"]["queue"] == QUEUE_SIM_INTERACTIVA
-    assert limite_tarea("api.tasks.contingency_tasks.analyze_contingency") == 180
+    assert TASK_ROUTES["api.tasks.contingency_tasks.*"]["queue"] == QUEUE_SIM_INTERACTIVE
+    assert task_limit("api.tasks.contingency_tasks.analyze_contingency") == 180
 
 
 # ── Por la API, con el trabajador real ──────────────────────────────────────

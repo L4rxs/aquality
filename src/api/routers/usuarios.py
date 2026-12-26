@@ -16,8 +16,8 @@ from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from api.core import bitacora
-from api.core.errores import ErrorDeDominio
+from api.core import access_log
+from api.core.errors import DomainError
 from api.core.security import require_role
 from api.deps import get_db
 from api.services import usuarios as servicio
@@ -67,21 +67,21 @@ def crear(
             rol=body.rol,
             password=body.password,
         )
-    except ErrorDeDominio as e:
-        bitacora.registrar(
-            bitacora.USUARIO_CREADO,
+    except DomainError as e:
+        access_log.register(
+            access_log.USER_CREATED,
             request=request,
-            usuario=current_user,
-            exito=False,
-            detalle={"rol": body.rol, "estado_http": e.status, "motivo": e.detalle},
+            user=current_user,
+            success=False,
+            detail={"rol": body.rol, "estado_http": e.status, "motivo": e.detail},
         )
         raise
-    bitacora.registrar(
-        bitacora.USUARIO_CREADO,
+    access_log.register(
+        access_log.USER_CREATED,
         request=request,
-        usuario=current_user,
-        recurso=f"usuario:{u['id']}",
-        detalle={"usuario_id": u["id"], "rol": u["rol"]},
+        user=current_user,
+        resource=f"usuario:{u['id']}",
+        detail={"usuario_id": u["id"], "rol": u["rol"]},
     )
     return u
 
@@ -95,25 +95,25 @@ def activacion(
     current_user: dict = Depends(require_role(SOLO_ADMIN)),
 ) -> dict[str, Any]:
     """Desactiva (cierra sus sesiones; no borra nada) o reactiva un usuario."""
-    accion = bitacora.USUARIO_REACTIVADO if body.activo else bitacora.USUARIO_DESACTIVADO
+    accion = access_log.USER_REACTIVATED if body.activo else access_log.USER_DEACTIVATED
     try:
         u = servicio.cambiar_activo(db, usuario_id, current_user["id"], body.activo)
-    except ErrorDeDominio as e:
-        bitacora.registrar(
+    except DomainError as e:
+        access_log.register(
             accion,
             request=request,
-            usuario=current_user,
-            exito=False,
-            recurso=f"usuario:{usuario_id}",
-            detalle={"usuario_id": usuario_id, "estado_http": e.status, "motivo": e.detalle},
+            user=current_user,
+            success=False,
+            resource=f"usuario:{usuario_id}",
+            detail={"usuario_id": usuario_id, "estado_http": e.status, "motivo": e.detail},
         )
         raise
-    bitacora.registrar(
+    access_log.register(
         accion,
         request=request,
-        usuario=current_user,
-        recurso=f"usuario:{usuario_id}",
-        detalle={"usuario_id": usuario_id, "sesiones_revocadas": u["sesiones_revocadas"]},
+        user=current_user,
+        resource=f"usuario:{usuario_id}",
+        detail={"usuario_id": usuario_id, "sesiones_revocadas": u["sesiones_revocadas"]},
     )
     return u
 
@@ -128,11 +128,11 @@ def restablecer_password(
 ) -> dict[str, Any]:
     """Contraseña temporal para otro usuario; sus sesiones se cierran y la cambia al entrar."""
     u = servicio.restablecer_password(db, usuario_id, current_user["id"], body.password)
-    bitacora.registrar(
-        bitacora.USUARIO_PASSWORD_RESTABLECIDA,
+    access_log.register(
+        access_log.USER_PASSWORD_RESET,
         request=request,
-        usuario=current_user,
-        recurso=f"usuario:{usuario_id}",
-        detalle={"usuario_id": usuario_id},
+        user=current_user,
+        resource=f"usuario:{usuario_id}",
+        detail={"usuario_id": usuario_id},
     )
     return u

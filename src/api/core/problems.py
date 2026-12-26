@@ -1,20 +1,20 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Errores de la API con un formato único: RFC 9457 (*problem details*). F10a.
+"""API errors in a single format: RFC 9457 (*problem details*). F10a.
 
-Toda respuesta de error de la API es ``application/problem+json`` con:
+Every API error response is ``application/problem+json`` with:
 
-- ``type``: ``about:blank`` (el código HTTP ya dice qué clase de error es);
-- ``title``: el nombre del código HTTP en español ("No encontrado", …);
-- ``status``: el mismo código HTTP de antes (no cambia ninguno);
-- ``detail``: el mensaje en español para la persona (siempre texto);
-- ``instance``: la ruta que falló;
-- miembros de extensión cuando aplican: ``errores`` (lista de campos no válidos,
-  en un 422), ``error_code`` y demás datos que un endpoint ya enviaba dentro de
-  ``detail`` como diccionario.
+- ``type``: ``about:blank`` (the HTTP code already says what kind of error it is);
+- ``title``: the name of the HTTP code in Spanish ("No encontrado", …);
+- ``status``: the same HTTP code as before (none changes);
+- ``detail``: the message in Spanish for the person (always text);
+- ``instance``: the path that failed;
+- extension members when they apply: ``errores`` (list of invalid fields, in a 422),
+  ``error_code`` and any other data an endpoint already sent inside ``detail`` as a
+  dictionary.
 
-Las cabeceras de la excepción se conservan (``Retry-After`` del límite de login,
-``WWW-Authenticate``). Un error no controlado responde 500 con un mensaje
-genérico y queda en el log con su traza; nunca se envía la traza al cliente.
+The exception's headers are kept (``Retry-After`` of the login limit,
+``WWW-Authenticate``). An unhandled error answers 500 with a generic message and its
+traceback goes to the log; the traceback is never sent to the client.
 """
 
 from __future__ import annotations
@@ -27,13 +27,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 
 logger = logging.getLogger(__name__)
 
-TIPO_PROBLEMA = "application/problem+json"
+PROBLEM_TYPE = "application/problem+json"
 
-TITULOS: dict[int, str] = {
+TITLES: dict[int, str] = {
     400: "Solicitud incorrecta",
     401: "No autenticado",
     403: "Acceso denegado",
@@ -53,8 +53,8 @@ TITULOS: dict[int, str] = {
     504: "Un servicio interno no respondió a tiempo",
 }
 
-# Mensajes de validación de pydantic más comunes, en español
-MENSAJES_VALIDACION: dict[str, str] = {
+# Most common pydantic validation messages, in Spanish
+VALIDATION_MESSAGES: dict[str, str] = {
     "missing": "Campo obligatorio",
     "string_type": "Debe ser texto",
     "int_type": "Debe ser un número entero",
@@ -85,92 +85,92 @@ MENSAJES_VALIDACION: dict[str, str] = {
 }
 
 
-def titulo(status: int) -> str:
-    """Título en español del código HTTP."""
-    return TITULOS.get(status, "Error del servidor" if status >= 500 else "Error de la solicitud")
+def title(status: int) -> str:
+    """Title in Spanish of the HTTP code."""
+    return TITLES.get(status, "Error del servidor" if status >= 500 else "Error de la solicitud")
 
 
-def problema(
+def problem(
     request: Request | None,
     status: int,
     detail: str | None = None,
     *,
     headers: dict[str, str] | None = None,
-    **extensiones: Any,
+    **extensions: Any,
 ) -> JSONResponse:
-    """Respuesta RFC 9457 con el código, el mensaje y las extensiones dados."""
-    cuerpo: dict[str, Any] = {
+    """RFC 9457 response with the given code, message and extensions."""
+    body: dict[str, Any] = {
         "type": "about:blank",
-        "title": titulo(status),
+        "title": title(status),
         "status": status,
-        "detail": detail or titulo(status),
+        "detail": detail or title(status),
     }
     if request is not None:
-        cuerpo["instance"] = request.url.path
-    for clave, valor in extensiones.items():
-        if clave not in cuerpo and valor is not None:
-            cuerpo[clave] = valor
-    return JSONResponse(cuerpo, status_code=status, headers=headers, media_type=TIPO_PROBLEMA)
+        body["instance"] = request.url.path
+    for key, value in extensions.items():
+        if key not in body and value is not None:
+            body[key] = value
+    return JSONResponse(body, status_code=status, headers=headers, media_type=PROBLEM_TYPE)
 
 
-def _desde_detalle(detalle: Any) -> tuple[str | None, dict[str, Any]]:
-    """Separa el mensaje de los datos extra cuando `detail` no es texto."""
-    if detalle is None or isinstance(detalle, str):
-        return detalle, {}
-    if isinstance(detalle, dict):
-        extra = dict(detalle)
-        mensaje = extra.pop("detail", None) or extra.pop("mensaje", None) or extra.pop("message", None)
-        return (str(mensaje) if mensaje is not None else None), extra
-    if isinstance(detalle, list):
-        return None, {"errores": detalle}
-    return str(detalle), {}
+def _from_detail(detail: Any) -> tuple[str | None, dict[str, Any]]:
+    """Splits the message from the extra data when `detail` is not text."""
+    if detail is None or isinstance(detail, str):
+        return detail, {}
+    if isinstance(detail, dict):
+        extra = dict(detail)
+        message = extra.pop("detail", None) or extra.pop("mensaje", None) or extra.pop("message", None)
+        return (str(message) if message is not None else None), extra
+    if isinstance(detail, list):
+        return None, {"errores": detail}
+    return str(detail), {}
 
 
-def describir_validacion(errores: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
-    """Mensaje y lista de campos no válidos (en español) de un error de validación."""
-    campos: list[dict[str, Any]] = []
-    for e in errores:
-        ubicacion = [str(p) for p in e.get("loc", ()) if p not in ("body", "query", "path", "header")]
-        tipo = str(e.get("type", ""))
-        campos.append(
+def describe_validation(errors: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
+    """Message and list of invalid fields (in Spanish) of a validation error."""
+    fields: list[dict[str, Any]] = []
+    for e in errors:
+        location = [str(p) for p in e.get("loc", ()) if p not in ("body", "query", "path", "header")]
+        kind = str(e.get("type", ""))
+        fields.append(
             {
-                "campo": ".".join(ubicacion) or "(solicitud)",
-                "mensaje": MENSAJES_VALIDACION.get(tipo, str(e.get("msg", "Valor no válido"))),
-                "tipo": tipo,
+                "campo": ".".join(location) or "(solicitud)",
+                "mensaje": VALIDATION_MESSAGES.get(kind, str(e.get("msg", "Valor no válido"))),
+                "tipo": kind,
             }
         )
-    resumen = "; ".join(f"{c['campo']}: {c['mensaje']}" for c in campos[:5])
-    if len(campos) > 5:
-        resumen += f"; y {len(campos) - 5} más"
-    return f"La solicitud tiene datos no válidos: {resumen}.", campos
+    summary = "; ".join(f"{c['campo']}: {c['mensaje']}" for c in fields[:5])
+    if len(fields) > 5:
+        summary += f"; y {len(fields) - 5} más"
+    return f"La solicitud tiene datos no válidos: {summary}.", fields
 
 
-async def manejar_http(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-    """HTTPException de FastAPI o Starlette (404 de ruta, 405, los de los endpoints)."""
-    mensaje, extra = _desde_detalle(exc.detail)
-    return problema(request, exc.status_code, mensaje, headers=getattr(exc, "headers", None), **extra)
+async def handle_http(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """HTTPException from FastAPI or Starlette (404 of a route, 405, those of the endpoints)."""
+    message, extra = _from_detail(exc.detail)
+    return problem(request, exc.status_code, message, headers=getattr(exc, "headers", None), **extra)
 
 
-async def manejar_dominio(request: Request, exc: ErrorDeDominio) -> JSONResponse:
-    """Error de dominio de un servicio: mismo formato que un HTTPException con `detail` diccionario."""
-    return problema(request, exc.status, exc.detalle, headers=exc.headers, **exc.extra)
+async def handle_domain(request: Request, exc: DomainError) -> JSONResponse:
+    """Domain error of a service: same format as an HTTPException whose `detail` is a dictionary."""
+    return problem(request, exc.status, exc.detail, headers=exc.headers, **exc.extra)
 
 
-async def manejar_validacion(request: Request, exc: RequestValidationError) -> JSONResponse:
-    """422 de validación de pydantic, con los campos en `errores`."""
-    mensaje, campos = describir_validacion(list(exc.errors()))
-    return problema(request, 422, mensaje, errores=campos)
+async def handle_validation(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """422 from pydantic validation, with the fields in `errores`."""
+    message, fields = describe_validation(list(exc.errors()))
+    return problem(request, 422, message, errores=fields)
 
 
-async def manejar_no_controlada(request: Request, exc: Exception) -> JSONResponse:
-    """500 sin detalles internos; la traza queda en el log."""
+async def handle_unhandled(request: Request, exc: Exception) -> JSONResponse:
+    """500 without internal details; the traceback goes to the log."""
     logger.error("Error no controlado en %s %s", request.method, request.url.path, exc_info=exc)
-    return problema(request, 500, "Error interno del servidor. El incidente quedó registrado en los logs.")
+    return problem(request, 500, "Error interno del servidor. El incidente quedó registrado en los logs.")
 
 
-def registrar(app: FastAPI) -> None:
-    """Instala los manejadores de error RFC 9457 en la aplicación."""
-    app.add_exception_handler(StarletteHTTPException, manejar_http)  # type: ignore[arg-type]
-    app.add_exception_handler(ErrorDeDominio, manejar_dominio)  # type: ignore[arg-type]
-    app.add_exception_handler(RequestValidationError, manejar_validacion)  # type: ignore[arg-type]
-    app.add_exception_handler(Exception, manejar_no_controlada)
+def register(app: FastAPI) -> None:
+    """Installs the RFC 9457 error handlers in the application."""
+    app.add_exception_handler(StarletteHTTPException, handle_http)  # type: ignore[arg-type]
+    app.add_exception_handler(DomainError, handle_domain)  # type: ignore[arg-type]
+    app.add_exception_handler(RequestValidationError, handle_validation)  # type: ignore[arg-type]
+    app.add_exception_handler(Exception, handle_unhandled)

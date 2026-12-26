@@ -65,7 +65,7 @@ def clave_para_organizacion(clave: str, organizacion_id: int | None = None) -> s
     """``org/<id>/<clave>`` con la organización indicada o la del contexto (sin ella, la clave tal cual)."""
     if clave.startswith(PREFIJO_ORG):
         return clave
-    org = organizacion_id if organizacion_id is not None else rls.organizacion_actual()
+    org = organizacion_id if organizacion_id is not None else rls.current_organization()
     return f"{PREFIJO_ORG}{org}/{clave}" if org is not None else clave
 
 
@@ -86,12 +86,12 @@ def sin_prefijo_organizacion(clave: str) -> str:
 
 def comprobar_acceso(clave: str) -> None:
     """DocumentoNoEncontrado si el contexto no puede leer o escribir ``clave`` (no se dice que existe)."""
-    c = rls.actual()
-    if c.modo == "sistema":
+    c = rls.current()
+    if c.mode == "sistema":
         return
     org = organizacion_de_clave(clave)
-    if c.modo == "organizacion" and (
-        org == c.organizacion_id or (org is None and c.organizacion_id == rls.organizacion_inicial())
+    if c.mode == "organizacion" and (
+        org == c.organization_id or (org is None and c.organization_id == rls.initial_organization())
     ):
         return
     raise DocumentoNoEncontrado(f"No existe en el almacén: {clave}")

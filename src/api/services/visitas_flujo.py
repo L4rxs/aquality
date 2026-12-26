@@ -16,7 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
-from api.core import bitacora
+from api.core import access_log
 from api.services import visitas as svc
 
 logger = logging.getLogger(__name__)
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 def encolar_simulacion(db: Session, plan_id: int, red_id: int) -> str | None:
     """Encola la simulación del plan; si la cola no responde, lo deja en ``error`` y devuelve None."""
-    from core.tareas import encolar
+    from core.tracked_task import enqueue
 
     def vincular(tid: str) -> None:
         db.execute(
@@ -33,14 +33,14 @@ def encolar_simulacion(db: Session, plan_id: int, red_id: int) -> str | None:
         )
 
     try:
-        return encolar(
+        return enqueue(
             db,
             "api.tasks.visitas_tasks.simular_plan_visita",
-            tipo="plan_visita",
-            referencia_id=plan_id,
-            red_id=red_id,
+            kind="plan_visita",
+            reference_id=plan_id,
+            network_id=red_id,
             args=[plan_id],
-            antes_de_enviar=vincular,
+            before_send=vincular,
         )
     except Exception as exc:
         logger.error("No se pudo encolar la simulación del plan %s: %s", plan_id, exc, exc_info=True)
@@ -88,18 +88,18 @@ def hoja_pdf(
             enlace = svc.crear_enlace(db, plan_id, dias, usuario["id"])
             nuevo = True
             db.commit()
-            bitacora.registrar(
-                bitacora.ENLACE_VISITA_CREADO,
+            access_log.register(
+                access_log.VISIT_LINK_CREATED,
                 request=request,
-                usuario=usuario,
-                detalle={"plan_id": plan_id, "enlace_id": enlace["id"], "vence_en": enlace["vence_en"], "para": "pdf"},
+                user=usuario,
+                detail={"plan_id": plan_id, "enlace_id": enlace["id"], "vence_en": enlace["vence_en"], "para": "pdf"},
             )
     if not nuevo:
-        bitacora.registrar(
-            bitacora.ENLACE_VISITA_REIMPRESO,
+        access_log.register(
+            access_log.VISIT_LINK_REPRINTED,
             request=request,
-            usuario=usuario,
-            detalle={"plan_id": plan_id, "enlace_id": enlace["id"], "para": "pdf"},
+            user=usuario,
+            detail={"plan_id": plan_id, "enlace_id": enlace["id"], "para": "pdf"},
         )
     datos = svc.detalle_plan(db, plan_id)
     contenido = generar_pdf_plan(datos, svc.geometria_red(db, p["red_id"]), enlace, usuario.get("username") or "")

@@ -41,7 +41,7 @@ from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from api.core import bitacora
+from api.core import access_log
 from api.core.security import require_role
 from api.deps import get_db
 from api.schemas.calibracion import AprobarRequest
@@ -202,11 +202,11 @@ def aprobar_calibracion_endpoint(
     confirmar = bool(body and body.confirmar_sin_validacion)
     texto = body.confirmacion_texto if body else None
     resultado = svc.aprobar(db, calibracion_id, current_user, confirmar, texto)
-    bitacora.registrar(
-        bitacora.CALIBRACION_APROBADA,
+    access_log.register(
+        access_log.CALIBRATION_APPROVED,
         request=request,
-        usuario=current_user,
-        detalle={
+        user=current_user,
+        detail={
             "calibracion_id": calibracion_id,
             "confirmar_sin_validacion": confirmar,
             "confirmacion_texto": texto,

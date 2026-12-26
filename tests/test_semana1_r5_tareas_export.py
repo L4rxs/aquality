@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import text
 
 from api.tasks.simulation_tasks import simulate_red_task
-from core.celery_app import QUEUE_SIM_BATCH, QUEUE_SIM_INTERACTIVA, celery_app
+from core.celery_app import QUEUE_SIM_BATCH, QUEUE_SIM_INTERACTIVE, celery_app
 from epanet.simulator import SimulationError, get_default_inp_path
 
 
@@ -72,10 +72,10 @@ class TestColasSeparadas:
             ("tasks.simulation_tasks.simulate_red_task", QUEUE_SIM_BATCH),
             ("tasks.simulation_tasks.simulate_all_redes_task", QUEUE_SIM_BATCH),
             ("api.tasks.quality_tasks.simular_calidad_agua", QUEUE_SIM_BATCH),
-            ("api.tasks.scenarios.run_scenario_simulation", QUEUE_SIM_INTERACTIVA),
-            ("api.tasks.calibration.run_calibration_pipeline", QUEUE_SIM_INTERACTIVA),
-            ("api.tasks.scada_tasks.simular_antes_de_operar", QUEUE_SIM_INTERACTIVA),
-            ("api.tasks.redes_tasks.run_red_upload_pipeline", QUEUE_SIM_INTERACTIVA),
+            ("api.tasks.scenarios.run_scenario_simulation", QUEUE_SIM_INTERACTIVE),
+            ("api.tasks.calibration.run_calibration_pipeline", QUEUE_SIM_INTERACTIVE),
+            ("api.tasks.scada_tasks.simular_antes_de_operar", QUEUE_SIM_INTERACTIVE),
+            ("api.tasks.redes_tasks.run_red_upload_pipeline", QUEUE_SIM_INTERACTIVE),
         ],
     )
     def test_enrutamiento(self, task_name, cola):
@@ -91,4 +91,4 @@ class TestColasSeparadas:
     def test_ninguna_tarea_periodica_usa_la_cola_interactiva(self):
         for nombre, cfg in celery_app.conf.beat_schedule.items():
             ruta = celery_app.amqp.router.route({}, cfg["task"])
-            assert ruta["queue"].name != QUEUE_SIM_INTERACTIVA, nombre
+            assert ruta["queue"].name != QUEUE_SIM_INTERACTIVE, nombre

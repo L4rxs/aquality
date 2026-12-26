@@ -17,7 +17,7 @@ Uso:
 
 Acceso a datos (F10b): la sesión única de SQLAlchemy 2 + psycopg 3
 (`api.core.database`); los resultados se escriben con COPY binario a una tabla
-temporal y un upsert desde ella (`api.core.copia`).
+temporal y un upsert desde ella (`api.core.bulk_copy`).
 
 Simulación incremental (F8): la ventana móvil de 24 h se simula entera, pero
 solo se escriben las horas que aún no están guardadas para la red (en la
@@ -65,9 +65,9 @@ def _sesion(db: Session | None) -> Iterator[Session]:
     if db is not None:
         yield db
         return
-    from api.core.database import sesion_de_tarea
+    from api.core.database import task_session
 
-    with sesion_de_tarea() as propia:
+    with task_session() as propia:
         yield propia
 
 
@@ -306,15 +306,15 @@ def guardar_resultados(
     transacción es de quien llama, junto con el registro de la simulación.
     Los errores se propagan.
     """
-    from api.core.copia import copiar_filas, crear_tabla_temporal
+    from api.core.bulk_copy import copy_rows, create_temp_table
 
     filas = [
         (r["nodo_id"], ts, r["presion"], r["demanda"], r["calidad"], r["edad_agua"]) for ts, regs in horas for r in regs
     ]
     if not filas:
         return 0
-    crear_tabla_temporal(db, "_carga_resultados", _COLUMNAS_RESULTADOS)
-    copiar_filas(db, "_carga_resultados", _COLUMNAS_RESULTADOS, filas)
+    create_temp_table(db, "_carga_resultados", _COLUMNAS_RESULTADOS)
+    copy_rows(db, "_carga_resultados", _COLUMNAS_RESULTADOS, filas)
     db.execute(
         text("""
         INSERT INTO simulation_results
@@ -741,9 +741,9 @@ def _simular_y_guardar(
 
 def simulate_all(duration_hours: int = 24, test_mode: bool = False) -> list[dict[str, Any]]:
     """Corre la simulación de todas las redes activas, cada una en su propia transacción."""
-    from api.core.database import sesion_de_tarea
+    from api.core.database import task_session
 
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         redes = get_all_active_municipalities(db)
 
     logger.info(f"Redes a simular: {len(redes)}")

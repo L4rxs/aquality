@@ -30,7 +30,7 @@ from celery import shared_task
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 from epanet.importer import importar
 from epanet.simulator import simulate_red
 
@@ -50,10 +50,10 @@ def analizar_importacion(self: Any, importacion_id: str) -> dict[str, Any]:
 
     def progreso(etapa: str, porcentaje: int, mensaje: str) -> None:
         # Transacción corta y propia: la pantalla lee el progreso mientras el análisis sigue.
-        with sesion_de_tarea() as corta:
+        with task_session() as corta:
             redes_alta.guardar_progreso(corta, importacion_id, etapa, porcentaje, mensaje)
 
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         return redes_alta.analizar_importacion(db, importacion_id, progreso)
 
 
@@ -102,7 +102,7 @@ def run_red_upload_pipeline(
     tiempos: dict[str, float] = {}
     logger.info("Carga de la red %s (id %s), tarea %s: inicio", red_codigo, red_id, task_id)
 
-    with sesion_de_tarea() as db:
+    with task_session() as db:
 
         def etapa(nombre: str, mensaje: str, progreso: int) -> None:
             """Log con el tiempo acumulado, progreso de Celery y mensaje en async_tasks."""

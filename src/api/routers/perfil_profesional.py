@@ -21,9 +21,9 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from api.core import bitacora
-from api.core.errores import ErrorDeDominio
-from api.core.security import require_role, rol_de_usuario
+from api.core import access_log
+from api.core.errors import DomainError
+from api.core.security import require_role, user_role
 from api.deps import get_db
 from api.services import perfil_profesional as servicio
 
@@ -81,7 +81,7 @@ async def guardar_perfil(
         await certificado.read() if certificado else None,
         await firma.read() if firma else None,
     )
-    bitacora.registrar(bitacora.PERFIL_GUARDADO, request=request, usuario=current_user, detalle={"perfil_id": p["id"]})
+    access_log.register(access_log.PROFILE_SAVED, request=request, user=current_user, detail={"perfil_id": p["id"]})
     return p
 
 
@@ -105,21 +105,21 @@ def validar(
     """
     try:
         p = servicio.validar(db, perfil_id, current_user["id"], body.aprobar, body.motivo)
-    except ErrorDeDominio as e:
+    except DomainError as e:
         db.rollback()
-        bitacora.registrar(
-            bitacora.PERFIL_VALIDACION_RECHAZADA,
+        access_log.register(
+            access_log.PROFILE_VALIDATION_REJECTED,
             request=request,
-            usuario=current_user,
-            exito=False,
-            detalle={"perfil_id": perfil_id, "aprobar": body.aprobar, "estado_http": e.status, "motivo": e.detalle},
+            user=current_user,
+            success=False,
+            detail={"perfil_id": perfil_id, "aprobar": body.aprobar, "estado_http": e.status, "motivo": e.detail},
         )
         raise
-    bitacora.registrar(
-        bitacora.PERFIL_VALIDADO if body.aprobar else bitacora.PERFIL_RECHAZADO,
+    access_log.register(
+        access_log.PROFILE_VALIDATED if body.aprobar else access_log.PROFILE_REJECTED,
         request=request,
-        usuario=current_user,
-        detalle={"perfil_id": perfil_id},
+        user=current_user,
+        detail={"perfil_id": perfil_id},
     )
     return p
 
@@ -134,19 +134,17 @@ def activacion(
 ) -> dict[str, Any]:
     """Admin: desactiva (con motivo) o reactiva un perfil; los documentos firmados se conservan."""
     p = servicio.cambiar_activo(db, perfil_id, current_user["id"], body.activo, body.motivo)
-    bitacora.registrar(
-        bitacora.PERFIL_REACTIVADO if body.activo else bitacora.PERFIL_DESACTIVADO,
+    access_log.register(
+        access_log.PROFILE_REACTIVATED if body.activo else access_log.PROFILE_DEACTIVATED,
         request=request,
-        usuario=current_user,
-        detalle={"perfil_id": perfil_id},
+        user=current_user,
+        detail={"perfil_id": perfil_id},
     )
     return p
 
 
 def _archivo(db: Session, perfil_id: int, cual: Literal["certificado", "firma"], usuario: dict) -> Response:
-    contenido, tipo, nombre = servicio.archivo(
-        db, perfil_id, cual, usuario["id"], rol_de_usuario(usuario["id"]) == "admin"
-    )
+    contenido, tipo, nombre = servicio.archivo(db, perfil_id, cual, usuario["id"], user_role(usuario["id"]) == "admin")
     return Response(
         contenido,
         media_type=tipo,

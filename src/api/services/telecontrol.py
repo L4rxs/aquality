@@ -18,8 +18,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.errores import ErrorDeDominio
-from core.tareas import encolar
+from api.core.errors import DomainError
+from core.tracked_task import enqueue
 
 logger = logging.getLogger(__name__)
 
@@ -76,10 +76,10 @@ def solicitar(
     revierte) para reintentarla.
     """
     if not confirmar:
-        raise ErrorDeDominio(400, "Debe confirmar la operación (confirmar: true)", error_code="SCADA_NOT_CONFIRMED")
+        raise DomainError(400, "Debe confirmar la operación (confirmar: true)", error_code="SCADA_NOT_CONFIRMED")
     fila = db.execute(text("SELECT id, code AS codigo FROM networks WHERE code = :cod"), {"cod": codigo_red}).fetchone()
     if not fila:
-        raise ErrorDeDominio(404, f"Red hidráulica '{codigo_red}' no encontrada", error_code="SCADA_RED_NOT_FOUND")
+        raise DomainError(404, f"Red hidráulica '{codigo_red}' no encontrada", error_code="SCADA_RED_NOT_FOUND")
     red_id = fila[0]
 
     comando_id, creado_en = db.execute(
@@ -95,12 +95,12 @@ def solicitar(
     db.commit()
 
     try:
-        task_id = encolar(
+        task_id = enqueue(
             db,
             "api.tasks.scada_tasks.simular_antes_de_operar",
-            tipo="telecontrol",
-            referencia_id=comando_id,
-            red_id=red_id,
+            kind="telecontrol",
+            reference_id=comando_id,
+            network_id=red_id,
             kwargs={
                 "comando_id": comando_id,
                 "valvula_id": valvula_id,
@@ -139,14 +139,14 @@ def obtener(db: Session, comando_id: int) -> dict[str, Any]:
     """Detalle de una orden con su simulación previa; 404 si no existe."""
     fila = db.execute(text(f"SELECT {_COLUMNAS} FROM scada_commands c WHERE c.id = :id"), {"id": comando_id}).fetchone()
     if not fila:
-        raise ErrorDeDominio(404, f"Comando {comando_id} no encontrado", error_code="SCADA_CMD_NOT_FOUND")
+        raise DomainError(404, f"Comando {comando_id} no encontrado", error_code="SCADA_CMD_NOT_FOUND")
     return _comando(fila)
 
 
 def _estado(db: Session, comando_id: int) -> str:
     estado = db.execute(text("SELECT status AS estado FROM scada_commands WHERE id = :id"), {"id": comando_id}).scalar()
     if estado is None:
-        raise ErrorDeDominio(404, "Comando no encontrado")
+        raise DomainError(404, "Comando no encontrado")
     return str(estado)
 
 
@@ -166,7 +166,7 @@ def aprobar(db: Session, comando_id: int, usuario: dict[str, Any]) -> dict[str, 
         {"id": comando_id},
     ).fetchone()
     if not cmd:
-        raise ErrorDeDominio(
+        raise DomainError(
             400,
             f"Comando en estado '{_estado(db, comando_id)}', solo se puede aprobar desde 'simulacion_exitosa'",
             error_code="SCADA_INVALID_STATE",
@@ -189,7 +189,7 @@ def rechazar(db: Session, comando_id: int, motivo: str, usuario: dict[str, Any])
         {"id": comando_id, "motivo": motivo, "finales": list(ESTADOS_FINALES)},
     ).fetchone()
     if not cmd:
-        raise ErrorDeDominio(400, f"Comando ya en estado final '{_estado(db, comando_id)}'")
+        raise DomainError(400, f"Comando ya en estado final '{_estado(db, comando_id)}'")
     db.commit()
     logger.info("SCADA: Comando %d rechazado por %s: %s", comando_id, usuario.get("username"), motivo)
 

@@ -1,12 +1,12 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Error de dominio de los servicios (F10a).
+"""Domain error of the services (F10a).
 
-Los servicios de ``api/services/`` no dependen de FastAPI: cuando una regla de
-negocio impide seguir, lanzan :class:`ErrorDeDominio` con el código HTTP que
-corresponde, el mensaje en español y los datos extra que el cliente ya recibía
-(``error_code``, ``sugerencia``…). ``api.core.problemas`` lo convierte en la
-misma respuesta RFC 9457 que daba antes el ``HTTPException`` del router, así
-que mover la lógica a un servicio no cambia el contrato de la API.
+The services in ``api/services/`` do not depend on FastAPI: when a business rule prevents
+going on, they raise :class:`DomainError` with the matching HTTP code, the message in
+Spanish and the extra data the client already received (``error_code``, ``sugerencia``…).
+``api.core.problems`` turns it into the same RFC 9457 response the router's
+``HTTPException`` used to give, so moving logic into a service does not change the API
+contract.
 """
 
 from __future__ import annotations
@@ -14,19 +14,19 @@ from __future__ import annotations
 from typing import Any
 
 
-class ErrorDeDominio(Exception):
-    """Regla de negocio incumplida, con su código HTTP y su mensaje para la persona."""
+class DomainError(Exception):
+    """Broken business rule, with its HTTP code and its message for the person."""
 
     def __init__(
         self,
         status: int,
-        detalle: str,
+        detail: str,
         *,
         headers: dict[str, str] | None = None,
         **extra: Any,
     ) -> None:
-        super().__init__(detalle)
+        super().__init__(detail)
         self.status = status
-        self.detalle = detalle
+        self.detail = detail
         self.headers = headers
         self.extra: dict[str, Any] = extra

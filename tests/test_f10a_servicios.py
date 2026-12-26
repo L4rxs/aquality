@@ -20,9 +20,9 @@ import pytest
 from sqlalchemy import text
 from starlette.requests import Request
 
-from api.core import sesiones
+from api.core import sessions
 from api.core.database import SessionLocal
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 from api.core.security import hash_password
 from api.schemas.alertas import AlertaCreate, AlertaUpdate
 from api.schemas.auditoria import ReglaIn
@@ -61,8 +61,8 @@ def _peticion(ip: str = "10.9.8.7") -> Request:
     )
 
 
-def _error(exc: pytest.ExceptionInfo[ErrorDeDominio]) -> tuple[int, str, dict[str, Any]]:
-    return exc.value.status, exc.value.detalle, exc.value.extra
+def _error(exc: pytest.ExceptionInfo[DomainError]) -> tuple[int, str, dict[str, Any]]:
+    return exc.value.status, exc.value.detail, exc.value.extra
 
 
 @pytest.fixture
@@ -89,8 +89,8 @@ def usuario(db) -> dict[str, Any]:
             s.execute(text(f"DELETE FROM {tabla} WHERE {col} = :u"), {"u": uid})
         s.execute(text("DELETE FROM users WHERE id = :u"), {"u": uid})
         s.commit()
-    for clave in sesiones.cliente_redis().scan_iter("aq:login:fallos:*"):
-        sesiones.cliente_redis().delete(clave)
+    for clave in sessions.redis_client().scan_iter("aq:login:fallos:*"):
+        sessions.redis_client().delete(clave)
 
 
 # ─── Estructura: routers delgados ────────────────────────────────────────────
@@ -105,7 +105,7 @@ class TestRoutersDelgados:
     @pytest.mark.parametrize("archivo", CINCO_GRANDES + ["overview.py", "alertas.py", "auditoria.py", "visitas.py"])
     def test_sin_sql_en_los_routers_refactorizados(self, archivo: str) -> None:
         fuente = (ROUTERS / archivo).read_text(encoding="utf-8")
-        assert "text(" not in fuente, f"{archivo} ejecuta SQL: va en su servicio"
+        assert not re.search(r"\btext\(", fuente), f"{archivo} ejecuta SQL: va en su servicio"
         assert not re.search(r"from sqlalchemy import text", fuente)
 
     def test_servicios_no_dependen_de_fastapi(self) -> None:
@@ -126,7 +126,7 @@ class TestRoutersDelgados:
 
     def test_servicios_nuevos_en_mypy_estricto(self) -> None:
         pyproject = (RAIZ / "pyproject.toml").read_text(encoding="utf-8")
-        for modulo in ("api.core.errores", "api.services.escenarios", "api.services.autenticacion"):
+        for modulo in ("api.core.errors", "api.services.escenarios", "api.services.autenticacion"):
             assert f'"{modulo}"' in pyproject
 
 
@@ -145,12 +145,12 @@ class TestErrorDeDominio:
         assert cuerpo["instance"] == "/api/v1/escenarios/999999999"
 
     def test_conserva_cabeceras(self) -> None:
-        exc = ErrorDeDominio(429, "Espere", headers={"Retry-After": "30"}, error_code="X")
+        exc = DomainError(429, "Espere", headers={"Retry-After": "30"}, error_code="X")
         assert exc.headers == {"Retry-After": "30"} and exc.extra == {"error_code": "X"} and str(exc) == "Espere"
 
     def test_plan_error_es_un_error_de_dominio(self) -> None:
         e = visitas.PlanError("El plan está cerrado", 409)
-        assert isinstance(e, ErrorDeDominio) and e.status == 409 and e.http_status == 409
+        assert isinstance(e, DomainError) and e.status == 409 and e.http_status == 409
         assert visitas.PlanError("x").status == 422
 
 
@@ -159,7 +159,7 @@ class TestErrorDeDominio:
 
 class TestServicioEscenarios:
     def test_tipo_fuera_de_la_lista_blanca(self) -> None:
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             escenarios.validar_modificaciones([ModificacionCreate(tipo="volar", elemento_id="P1")])
         status, detalle, extra = _error(exc)
         assert status == 400 and "volar" in detalle
@@ -175,7 +175,7 @@ class TestServicioEscenarios:
         ],
     )
     def test_parametro_obligatorio_por_tipo(self, tipo: str, parametro: str) -> None:
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             escenarios.validar_modificaciones([ModificacionCreate(tipo=tipo, elemento_id="P1")])
         status, detalle, extra = _error(exc)
         assert status == 400 and parametro in detalle
@@ -190,7 +190,7 @@ class TestServicioEscenarios:
             red_codigo="no_existe",
             modificaciones=[ModificacionCreate(tipo="x", elemento_id="1")],
         )
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             escenarios.crear(db, data, usuario)
         assert exc.value.status == 404 and exc.value.extra["error_code"] == "SCENARIO_RED_NOT_FOUND"
 
@@ -216,17 +216,17 @@ class TestServicioEscenarios:
 
         db.execute(text("UPDATE scenarios SET status = 'simulando' WHERE id = :i"), {"i": eid})
         db.commit()
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             escenarios.encolar_simulacion(db, eid, usuario)
         assert exc.value.status == 400 and exc.value.extra["estado_actual"] == "simulando"
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             escenarios.eliminar(db, eid, usuario)
         assert exc.value.extra["error_code"] == "SCENARIO_SIMULATING"
 
         db.execute(text("UPDATE scenarios SET status = 'borrador' WHERE id = :i"), {"i": eid})
         db.commit()
         escenarios.eliminar(db, eid, usuario)
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             escenarios.detalle(db, eid)
         assert exc.value.status == 404
 
@@ -236,18 +236,18 @@ class TestServicioEscenarios:
             text("SELECT COUNT(*) FROM pipes WHERE network_id = 1 AND is_active AND COALESCE(type,'pipe') = 'pipe'")
         ).scalar()
         assert fc["count"] == esperadas == len(fc["features"])
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             escenarios.tuberias_para_cierre(db, 99999999)
         assert exc.value.status == 404
 
     def test_cierre_valida_la_tuberia(self, db, usuario) -> None:
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             escenarios.encolar_cierre(db, 1, "NO_EXISTE", usuario)
-        assert exc.value.status == 404 and "NO_EXISTE" in exc.value.detalle
+        assert exc.value.status == 404 and "NO_EXISTE" in exc.value.detail
         bomba = db.execute(text("SELECT id FROM pipes WHERE network_id = 1 AND type = 'pump' LIMIT 1")).scalar()
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             escenarios.encolar_cierre(db, 1, bomba, usuario)
-        assert exc.value.status == 400 and "no es una tubería" in exc.value.detalle
+        assert exc.value.status == 400 and "no es una tubería" in exc.value.detail
 
 
 # ─── Calibración ─────────────────────────────────────────────────────────────
@@ -271,7 +271,7 @@ class TestServicioCalibracion:
         ],
     )
     def test_csv_rechazado(self, nombre: str, contenido: bytes, codigo: str) -> None:
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             calibracion.validar_csv(nombre, contenido)
         assert exc.value.status == 400 and exc.value.extra["error_code"] == codigo and exc.value.extra["sugerencia"]
 
@@ -294,10 +294,10 @@ class TestServicioCalibracion:
         }
 
     def test_detalle_y_versiones_inexistentes(self, db) -> None:
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             calibracion.detalle(db, 999999999)
         assert exc.value.extra["error_code"] == "CALIBRATION_NOT_FOUND"
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             calibracion.versiones(db, 99999999)
         assert exc.value.status == 404
 
@@ -309,13 +309,13 @@ class TestServicioCalibracion:
 
     def test_red_inexistente_al_encolar(self, db, usuario) -> None:
         csv = calibracion.validar_csv("a.csv", CSV_OK)
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             calibracion.encolar_pipeline(db, csv, 99999999, "cerete", usuario)
-        assert exc.value.detalle == "La red 99999999 no existe"
+        assert exc.value.detail == "La red 99999999 no existe"
         assert exc.value.extra["error_code"] == "CALIBRATION_RED_NOT_FOUND"
 
     def test_aprobar_inexistente_responde_el_codigo_de_la_aprobacion(self, db, usuario) -> None:
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             calibracion.aprobar(db, 999999999, usuario, False, None)
         assert exc.value.status == 404
 
@@ -325,10 +325,10 @@ class TestServicioCalibracion:
 
 class TestServicioTelecontrol:
     def test_sin_confirmacion_o_red_inexistente(self, db, usuario) -> None:
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             telecontrol.solicitar(db, "V1", "closed", False, "cerete", usuario)
         assert exc.value.extra["error_code"] == "SCADA_NOT_CONFIRMED"
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             telecontrol.solicitar(db, "V1", "closed", True, "no_existe", usuario)
         assert exc.value.status == 404 and exc.value.extra["error_code"] == "SCADA_RED_NOT_FOUND"
 
@@ -356,7 +356,7 @@ class TestServicioTelecontrol:
         assert detalle["valvula_id"] == "VALVULA_F10A" and detalle["estado_solicitado"] == "closed"
         assert any(c["id"] == cid for c in telecontrol.listar(db, "cerete", None, 100))
 
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             telecontrol.aprobar(db, cid, usuario)
         assert exc.value.status == 400 and exc.value.extra["error_code"] == "SCADA_INVALID_STATE"
 
@@ -368,15 +368,15 @@ class TestServicioTelecontrol:
             "estado_solicitado": "closed",
         }
         assert telecontrol.obtener(db, cid)["estado"] == "ejecutado"
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             telecontrol.rechazar(db, cid, "Ya no aplica", usuario)
-        assert exc.value.status == 400 and "estado final" in exc.value.detalle
+        assert exc.value.status == 400 and "estado final" in exc.value.detail
 
     def test_inexistente(self, db, usuario) -> None:
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             telecontrol.obtener(db, 999999999)
         assert exc.value.extra["error_code"] == "SCADA_CMD_NOT_FOUND"
-        with pytest.raises(ErrorDeDominio):
+        with pytest.raises(DomainError):
             telecontrol.rechazar(db, 999999999, "motivo", usuario)
 
     def test_resumen_del_websocket(self, db) -> None:
@@ -392,7 +392,7 @@ class TestServicioRedHidraulica:
     def test_niveles_de_confianza(self) -> None:
         assert red_hidraulica.niveles_de_confianza("3, 1,1,") == [1, 3]
         for malo in ("a", "4", "-1"):
-            with pytest.raises(ErrorDeDominio) as exc:
+            with pytest.raises(DomainError) as exc:
                 red_hidraulica.niveles_de_confianza(malo)
             assert exc.value.status == 400
 
@@ -404,9 +404,9 @@ class TestServicioRedHidraulica:
         assert 0 <= props["nivel"] <= 3 and isinstance(props["confianza_calculada"], bool)
 
     def test_tipo_de_enlace_invalido(self, db) -> None:
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             red_hidraulica.tuberias(db, 1, None, "pipe,tubo", 10)
-        assert exc.value.status == 400 and "tubo" in exc.value.detalle
+        assert exc.value.status == 400 and "tubo" in exc.value.detail
 
     def test_estado_inicial_real_de_las_bombas(self, db) -> None:
         fc = red_hidraulica.tuberias(db, 1, None, "pump", 100)
@@ -415,25 +415,25 @@ class TestServicioRedHidraulica:
         assert red_hidraulica.estados_iniciales_enlaces(db, {"no_existe"}) == {}
 
     def test_serie_y_nodo_inexistentes(self, db) -> None:
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             red_hidraulica.serie_nodo(db, 1, "NO_EXISTE", 24)
-        assert exc.value.detalle == "Nodo 'NO_EXISTE' no existe en la red 1"
-        with pytest.raises(ErrorDeDominio):
+        assert exc.value.detail == "Nodo 'NO_EXISTE' no existe en la red 1"
+        with pytest.raises(DomainError):
             red_hidraulica.nodo(db, "NO_EXISTE")
 
     def test_modelo_para_descarga_con_su_sha(self, db) -> None:
         ruta, sha = red_hidraulica.modelo_para_descarga(db, 1)
         assert ruta == red_hidraulica.ruta_modelo(db, "cerete")
         assert sha == hashlib.sha256(ruta.read_bytes()).hexdigest()
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             red_hidraulica.modelo_para_descarga(db, 99999999)
         assert exc.value.status == 404
 
     def test_exigir_red(self, db) -> None:
         red_hidraulica.exigir_red(db, 1)
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             red_hidraulica.exigir_red(db, 99999999, "Red hidráulica no encontrada")
-        assert exc.value.detalle == "Red hidráulica no encontrada"
+        assert exc.value.detail == "Red hidráulica no encontrada"
 
 
 # ─── Autenticación ───────────────────────────────────────────────────────────
@@ -444,21 +444,21 @@ class TestServicioAutenticacion:
         req = _peticion("10.9.8.1")
         u, tokens = autenticacion.iniciar_sesion(db, req, f"  {usuario['username']} ", "ClaveF10a-123")
         assert u["id"] == usuario["id"] and tokens["access_token"] and tokens["refresh_token"]
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             autenticacion.iniciar_sesion(db, req, usuario["username"], "otra-clave")
         assert exc.value.status == 401 and exc.value.headers == {"WWW-Authenticate": "Bearer"}
 
     def test_bloqueo_al_maximo_de_fallos(self, db, usuario) -> None:
         req = _peticion("10.9.8.2")
-        for _ in range(sesiones.LOGIN_MAX_FALLOS - 1):
-            with pytest.raises(ErrorDeDominio) as exc:
+        for _ in range(sessions.LOGIN_MAX_FAILURES - 1):
+            with pytest.raises(DomainError) as exc:
                 autenticacion.iniciar_sesion(db, req, usuario["username"], "mala")
             assert exc.value.status == 401
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             autenticacion.iniciar_sesion(db, req, usuario["username"], "mala")
         assert exc.value.status == 429 and int(exc.value.headers["Retry-After"]) > 0
         # Bloqueado aunque la contraseña sea correcta
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             autenticacion.iniciar_sesion(db, req, usuario["username"], "ClaveF10a-123")
         assert exc.value.status == 429
 
@@ -467,32 +467,32 @@ class TestServicioAutenticacion:
         _, tokens = autenticacion.iniciar_sesion(db, req, usuario["username"], "ClaveF10a-123")
         nuevos = autenticacion.renovar(db, req, tokens["refresh_token"])
         assert nuevos["refresh_token"] != tokens["refresh_token"]
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             autenticacion.renovar(db, req, tokens["refresh_token"])
         assert exc.value.status == 401
         for crudo in (None, "no-es-un-jwt", tokens["access_token"]):
-            with pytest.raises(ErrorDeDominio) as exc:
+            with pytest.raises(DomainError) as exc:
                 autenticacion.renovar(db, req, crudo)
             assert exc.value.status == 401
 
     def test_cerrar_sesion(self, db, usuario) -> None:
         req = _peticion("10.9.8.4")
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             autenticacion.cerrar_sesion(req, None, None)
-        assert exc.value.detalle == "No hay sesión activa"
+        assert exc.value.detail == "No hay sesión activa"
         _, tokens = autenticacion.iniciar_sesion(db, req, usuario["username"], "ClaveF10a-123")
         autenticacion.cerrar_sesion(req, None, tokens["refresh_token"])
-        with pytest.raises(ErrorDeDominio):
+        with pytest.raises(DomainError):
             autenticacion.renovar(db, req, tokens["refresh_token"])
 
     def test_perfil_y_cambio_de_password(self, db, usuario) -> None:
         req = _peticion("10.9.8.5")
         perfil = autenticacion.perfil(db, usuario["id"])
         assert perfil["rol_nombre"] == "ingeniero" and "hashed_password" not in perfil
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             autenticacion.perfil(db, 999999999)
         assert exc.value.status == 404
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             autenticacion.cambiar_password(db, req, usuario, "incorrecta", "NuevaClave-456")
         assert exc.value.status == 400
         r = autenticacion.cambiar_password(db, req, usuario, "ClaveF10a-123", "NuevaClave-456")
@@ -501,16 +501,16 @@ class TestServicioAutenticacion:
 
     def test_desbloquear_y_bitacora(self, db, usuario) -> None:
         req = _peticion("10.9.8.6")
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             autenticacion.desbloquear(req, usuario, "ip", "10.255.255.254")
         assert exc.value.status == 404
-        with pytest.raises(ErrorDeDominio):
+        with pytest.raises(DomainError):
             autenticacion.iniciar_sesion(db, req, usuario["username"], "mala")
         r = autenticacion.desbloquear(req, usuario, "ip", " 10.9.8.6 ")
         assert r == {"tipo": "ip", "valor": "10.9.8.6", "fallos_previos": 1, "desbloqueado": True}
         accesos = autenticacion.accesos(db, 10, "login_desbloqueado", usuario["id"])
         assert accesos["total"] >= 1 and accesos["datos"][0]["recurso"] == "ip:10.9.8.6"
-        assert autenticacion.bloqueos(usuario)["maximo_fallos"] == sesiones.LOGIN_MAX_FALLOS
+        assert autenticacion.bloqueos(usuario)["maximo_fallos"] == sessions.LOGIN_MAX_FAILURES
 
 
 # ─── Alertas, auditoría, panel general y visitas ─────────────────────────────
@@ -528,10 +528,10 @@ class TestServiciosRestantes:
         assert alertas.detalle(db, a["id"])["tipo"] == "presion_baja"
         r = alertas.atender(db, a["id"], AlertaUpdate(accion_sugerida="Revisar"), usuario)
         assert r["alerta_id"] == a["id"]
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             alertas.atender(db, a["id"], AlertaUpdate(), usuario)
-        assert exc.value.status == 400 and "YA fue atendida" in exc.value.detalle
-        with pytest.raises(ErrorDeDominio):
+        assert exc.value.status == 400 and "YA fue atendida" in exc.value.detail
+        with pytest.raises(DomainError):
             alertas.detalle(db, 999999999)
 
     def test_alertas_filtros_y_total(self, db) -> None:
@@ -547,19 +547,19 @@ class TestServiciosRestantes:
             (ReglaIn(estado_confirmacion="confirmado"), "sin valor"),
             (ReglaIn(valor_min=-1, estado_confirmacion="pendiente_revision_ingeniero"), "negativos"),
         ):
-            with pytest.raises(ErrorDeDominio) as exc:
+            with pytest.raises(DomainError) as exc:
                 proyectos.actualizar_regla(db, "P_MIN", body, 1)
-            assert exc.value.status == 422 and mensaje in exc.value.detalle
-        with pytest.raises(ErrorDeDominio) as exc:
+            assert exc.value.status == 422 and mensaje in exc.value.detail
+        with pytest.raises(DomainError) as exc:
             proyectos.actualizar_regla(db, "NO_EXISTE", ReglaIn(valor_min=1, estado_confirmacion="confirmado"), 1)
         assert exc.value.status == 404
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             proyectos.verificar(db, "abc")
         assert exc.value.status == 400
-        with pytest.raises(ErrorDeDominio) as exc:
+        with pytest.raises(DomainError) as exc:
             proyectos.verificar(db, "0" * 64)
         assert exc.value.status == 404
-        with pytest.raises(ErrorDeDominio):
+        with pytest.raises(DomainError):
             proyectos.proyecto(db, 999999999)
 
     def test_run_publico_solo_campos_publicos(self) -> None:

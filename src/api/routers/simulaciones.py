@@ -7,7 +7,7 @@ from api.core.security import require_role
 from api.deps import get_db
 from api.schemas.simulacion import SimulacionLanzada, SimulacionOut
 from api.services import simulaciones
-from core.tareas import encolar
+from core.tracked_task import enqueue
 
 router = APIRouter(prefix="/api/v1", tags=["simulaciones"])
 
@@ -29,12 +29,12 @@ def api_lanzar_simulacion(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Red no encontrada")
     # Simulación pedida por un usuario: cola interactiva (la decide task_routes). S0 (P1-02):
     # `encolar` la registra en async_tasks; sin registro, su consulta quedaba en PENDING.
-    task_id = encolar(
+    task_id = enqueue(
         db,
         "tasks.simulation_tasks.simular_red_interactiva",
-        tipo="simulacion",
-        referencia_id=red_id,
-        red_id=red_id,
+        kind="simulacion",
+        reference_id=red_id,
+        network_id=red_id,
         args=[red_id],
     )
     return SimulacionLanzada(message=f"Simulación de la red {red_id} en curso. Tarea: {task_id}.", task_id=task_id)

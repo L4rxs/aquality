@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 
 _CONSULTA = """
     SELECT b.timestamp, m.name AS nombre, b.inflow_ls AS caudal_entrada_ls,
@@ -27,7 +27,7 @@ def historial_ianc(db: Session, codigo: str | None) -> dict[str, Any]:
     """
     if codigo:
         if db.execute(text("SELECT 1 FROM networks WHERE code = :c"), {"c": codigo}).first() is None:
-            raise ErrorDeDominio(404, "Red hidráulica no encontrada")
+            raise DomainError(404, "Red hidráulica no encontrada")
         filas = db.execute(
             text(_CONSULTA + " WHERE m.code = :c ORDER BY b.timestamp DESC LIMIT 24"), {"c": codigo}
         ).all()

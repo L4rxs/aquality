@@ -21,9 +21,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from api.core import sesiones
-from api.core.errores import ErrorDeDominio
-from api.core.security import TODOS_LOS_ROLES, hash_password
+from api.core import sessions
+from api.core.errors import DomainError
+from api.core.security import ALL_ROLES, hash_password
 
 logger = logging.getLogger(__name__)
 
@@ -49,21 +49,21 @@ def _publico(r: Any) -> dict[str, Any]:
 def listar(db: Session) -> dict[str, Any]:
     """Todos los usuarios con su rol y su perfil profesional (si lo tienen); los activos primero."""
     filas = db.execute(text(_SQL_USUARIOS + " ORDER BY u.is_active DESC, u.username")).mappings().all()
-    return {"usuarios": [_publico(f) for f in filas], "roles": TODOS_LOS_ROLES, "min_password": MIN_PASSWORD}
+    return {"usuarios": [_publico(f) for f in filas], "roles": ALL_ROLES, "min_password": MIN_PASSWORD}
 
 
 def obtener(db: Session, usuario_id: int) -> dict[str, Any]:
     fila = db.execute(text(_SQL_USUARIOS + " WHERE u.id = :i"), {"i": usuario_id}).mappings().first()
     if not fila:
-        raise ErrorDeDominio(404, "Usuario no encontrado")
+        raise DomainError(404, "Usuario no encontrado")
     return _publico(fila)
 
 
 def _validar_password(password: str, username: str) -> None:
     if len(password) < MIN_PASSWORD:
-        raise ErrorDeDominio(422, f"La contraseña inicial debe tener al menos {MIN_PASSWORD} caracteres")
+        raise DomainError(422, f"La contraseña inicial debe tener al menos {MIN_PASSWORD} caracteres")
     if username.lower() in password.lower():
-        raise ErrorDeDominio(422, "La contraseña no puede contener el nombre de usuario")
+        raise DomainError(422, "La contraseña no puede contener el nombre de usuario")
 
 
 def crear(
@@ -81,17 +81,17 @@ def crear(
     username = username.strip().lower()
     email = email.strip().lower()
     if not _USERNAME.match(username):
-        raise ErrorDeDominio(
+        raise DomainError(
             422, "Usuario inválido: de 3 a 50 caracteres en minúscula, números, punto, guion o guion bajo"
         )
     if not _EMAIL.match(email):
-        raise ErrorDeDominio(422, "Correo electrónico inválido")
-    if rol not in TODOS_LOS_ROLES:
-        raise ErrorDeDominio(422, f"Rol inválido; use uno de: {', '.join(TODOS_LOS_ROLES)}")
+        raise DomainError(422, "Correo electrónico inválido")
+    if rol not in ALL_ROLES:
+        raise DomainError(422, f"Rol inválido; use uno de: {', '.join(ALL_ROLES)}")
     _validar_password(password, username)
     rol_id = db.execute(text("SELECT id FROM roles WHERE name = :r"), {"r": rol}).scalar()
     if rol_id is None:
-        raise ErrorDeDominio(422, f"El rol {rol} no existe en esta instalación")
+        raise DomainError(422, f"El rol {rol} no existe en esta instalación")
     try:
         uid = db.execute(
             text("""
@@ -112,7 +112,7 @@ def crear(
         db.commit()
     except IntegrityError as exc:
         db.rollback()
-        raise ErrorDeDominio(409, "Ya existe un usuario con ese nombre de usuario o correo") from exc
+        raise DomainError(409, "Ya existe un usuario con ese nombre de usuario o correo") from exc
     logger.info("Usuario %s creado por el admin %s (rol %s)", uid, admin_id, rol)
     return obtener(db, uid)
 
@@ -133,11 +133,11 @@ def cambiar_activo(db: Session, usuario_id: int, admin_id: int, activo: bool) ->
     """
     u = obtener(db, usuario_id)
     if usuario_id == admin_id and not activo:
-        raise ErrorDeDominio(403, "Nadie puede desactivar su propia cuenta")
+        raise DomainError(403, "Nadie puede desactivar su propia cuenta")
     if bool(u["activo"]) == activo:
-        raise ErrorDeDominio(409, f"El usuario ya está {'activo' if activo else 'desactivado'}")
+        raise DomainError(409, f"El usuario ya está {'activo' if activo else 'desactivado'}")
     if not activo and u["rol"] == "admin" and _admins_activos(db) <= 1:
-        raise ErrorDeDominio(409, "No se puede desactivar el único administrador activo")
+        raise DomainError(409, "No se puede desactivar el único administrador activo")
     db.execute(
         text("""
             UPDATE users SET is_active = :act,
@@ -148,7 +148,7 @@ def cambiar_activo(db: Session, usuario_id: int, admin_id: int, activo: bool) ->
         {"act": activo, "a": admin_id, "i": usuario_id},
     )
     db.commit()
-    revocadas = 0 if activo else sesiones.revocar_sesiones_usuario(usuario_id)
+    revocadas = 0 if activo else sessions.revoke_user_sessions(usuario_id)
     logger.info("Usuario %s %s por el admin %s", usuario_id, "reactivado" if activo else "desactivado", admin_id)
     return {**obtener(db, usuario_id), "sesiones_revocadas": revocadas}
 
@@ -157,12 +157,12 @@ def restablecer_password(db: Session, usuario_id: int, admin_id: int, password: 
     """Un admin pone una contraseña temporal a otro usuario; la cambia en su próximo ingreso."""
     u = obtener(db, usuario_id)
     if usuario_id == admin_id:
-        raise ErrorDeDominio(403, "Use «Cambiar contraseña» para la suya")
+        raise DomainError(403, "Use «Cambiar contraseña» para la suya")
     _validar_password(password, u["username"])
     db.execute(
         text("UPDATE users SET hashed_password = :h, must_change_password = TRUE WHERE id = :i"),
         {"h": hash_password(password), "i": usuario_id},
     )
     db.commit()
-    revocadas = sesiones.revocar_sesiones_usuario(usuario_id)
+    revocadas = sessions.revoke_user_sessions(usuario_id)
     return {**obtener(db, usuario_id), "sesiones_revocadas": revocadas}

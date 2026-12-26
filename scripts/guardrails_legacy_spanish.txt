@@ -116,16 +116,6 @@ scripts/generar_avisos_terceros.py
 scripts/medir_importacion.py
 scripts/medir_particionado.py
 scripts/sembrar_telemetria_prueba.py
-src/api/core/bitacora.py
-src/api/core/conexion.py
-src/api/core/copia.py
-src/api/core/database.py
-src/api/core/horario.py
-src/api/core/problemas.py
-src/api/core/rls.py
-src/api/core/security.py
-src/api/core/sesiones.py
-src/api/core/tiempo_real.py
 src/api/routers/alertas.py
 src/api/routers/auditoria.py
 src/api/routers/auth.py
@@ -218,8 +208,6 @@ src/api/tasks/redes_tasks.py
 src/api/tasks/report_tasks.py
 src/api/tasks/scenarios.py
 src/api/tasks/visitas_tasks.py
-src/core/celery_app.py
-src/core/tareas.py
 src/epanet/cartografia.py
 src/epanet/importer.py
 src/epanet/simulator.py

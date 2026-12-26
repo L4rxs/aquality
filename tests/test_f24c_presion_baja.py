@@ -26,7 +26,7 @@ def test_la_migracion_corrige_las_alertas_vigentes():
     import contextlib
 
     from alembic import command
-    from api.core.conexion import crear_engine
+    from api.core.connection import build_engine
     from scripts import migraciones as mig
     from tests.test_f09_alembic import base_temporal
 
@@ -35,7 +35,7 @@ def test_la_migracion_corrige_las_alertas_vigentes():
         url = next(fabrica)()
         config = mig.configuracion(url)
         command.upgrade(config, "0019_impacto_incremental_empalme")
-        engine = crear_engine(url)
+        engine = build_engine(url)
         with engine.begin() as conn:
             conn.execute(text("INSERT INTO redes (id, codigo, nombre) VALUES (901, 'f24c', 'Red F24c')"))
             for activa in (True, False):
@@ -67,7 +67,7 @@ def test_orden_de_telecontrol_sin_simulacion_vence_y_se_rechaza(db):
     from datetime import timedelta
 
     from api.tasks.mantenimiento_tasks import TAREA_SIMULAR_ORDEN, limpiar
-    from core.celery_app import limite_tarea
+    from core.celery_app import task_limit
 
     uid = db.execute(text("SELECT id FROM users ORDER BY id LIMIT 1")).scalar()
     cid, creado = db.execute(
@@ -78,7 +78,7 @@ def test_orden_de_telecontrol_sin_simulacion_vence_y_se_rechaza(db):
         {"u": uid},
     ).one()
     db.commit()
-    doble = 2 * limite_tarea(TAREA_SIMULAR_ORDEN)
+    doble = 2 * task_limit(TAREA_SIMULAR_ORDEN)
     try:
         assert (
             limpiar(ahora=creado + timedelta(seconds=doble - 5), ambito={"comandos_scada": [cid]})["comandos_scada"]

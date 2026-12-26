@@ -27,7 +27,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core import rls
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 
 FUNCIONES = frozenset({"mvt_red_nodos", "mvt_red_tuberias"})
 SIN_DATOS = frozenset({"catalog", "health"})
@@ -49,12 +49,12 @@ def autorizar(db: Session, usuario: dict[str, Any], uri: str) -> None:
     if segmentos and segmentos[0] == "tiles":
         segmentos = segmentos[1:]
     if not segmentos:
-        raise ErrorDeDominio(403, "Fuente de teselas no permitida")
+        raise DomainError(403, "Fuente de teselas no permitida")
     fuente = segmentos[0]
     if fuente in SIN_DATOS and len(segmentos) == 1:
         return
     if fuente not in FUNCIONES:
-        raise ErrorDeDominio(403, "Fuente de teselas no permitida")
+        raise DomainError(403, "Fuente de teselas no permitida")
     if len(segmentos) == 1:  # TileJSON: describe la fuente, no trae geometrías
         return
     consulta = parse_qs(partes.query)
@@ -65,11 +65,11 @@ def autorizar(db: Session, usuario: dict[str, Any], uri: str) -> None:
     if red is not None:
         if red in visibles:
             return
-        raise ErrorDeDominio(403, "La red pedida no es de su organización")
-    if org is not None and org == rls.organizacion_actual():
+        raise DomainError(403, "La red pedida no es de su organización")
+    if org is not None and org == rls.current_organization():
         limitado = db.execute(
             text("SELECT EXISTS (SELECT 1 FROM user_networks WHERE user_id = :u)"), {"u": usuario["id"]}
         ).scalar()
         if not limitado:
             return
-    raise ErrorDeDominio(403, "Las teselas necesitan una red o la organización del usuario")
+    raise DomainError(403, "Las teselas necesitan una red o la organización del usuario")

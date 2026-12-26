@@ -221,14 +221,14 @@ class TestFlujoDeFirma:
         assert r.status_code == 403 and "vencido" in r.json()["detail"]
 
     def test_reautenticacion_se_bloquea_tras_cinco_fallos(self, client, firmante, dictamen_pendiente):
-        from api.core.sesiones import cliente_redis
+        from api.core.sessions import redis_client
 
-        cliente_redis().delete(f"aq:firma:fallos:{firmante['id']}")
+        redis_client().delete(f"aq:firma:fallos:{firmante['id']}")
         _validar(client, firmante)
         for _ in range(firma.MAX_FALLOS_REAUTENTICACION):
             assert _firmar(client, firmante["token"], dictamen_pendiente["doc_id"], password="mala").status_code == 403
         assert _firmar(client, firmante["token"], dictamen_pendiente["doc_id"]).status_code == 429
-        cliente_redis().delete(f"aq:firma:fallos:{firmante['id']}")
+        redis_client().delete(f"aq:firma:fallos:{firmante['id']}")
 
 
 class TestReporteFirmable:

@@ -74,17 +74,17 @@ def post_recalcular_confianza(
 ) -> dict[str, Any]:
     """Niveles inmediatos (SQL) y banda Monte Carlo encolada en simulacion_batch."""
     from api.services.confianza import recalcular_niveles
-    from core.tareas import encolar
+    from core.tracked_task import enqueue
 
     svc.exigir_red(db, red_id, "Red hidráulica no encontrada")
     conteo = recalcular_niveles(db, red_id)
     # S0 (P1-02): registrada en async_tasks, para que GET /tareas/{banda_task_id} informe su avance
-    task_id = encolar(
+    task_id = enqueue(
         db,
         "api.tasks.confianza_tasks.recalcular_confianza_task",
-        tipo="confianza",
-        referencia_id=red_id,
-        red_id=red_id,
+        kind="confianza",
+        reference_id=red_id,
+        network_id=red_id,
         args=[red_id],
     )
     return {"red_id": red_id, "conteo": conteo, "banda_task_id": task_id}

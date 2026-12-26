@@ -24,7 +24,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 from api.services import perfil_profesional
 
 logger = logging.getLogger(__name__)
@@ -135,7 +135,7 @@ def revocar(db: Session, aval_id: int, usuario_id: int, es_admin: bool, motivo: 
     """
     motivo = (motivo or "").strip()
     if len(motivo) < 5:
-        raise ErrorDeDominio(422, "Indique el motivo de la revocación (al menos 5 caracteres)")
+        raise DomainError(422, "Indique el motivo de la revocación (al menos 5 caracteres)")
     row = (
         db.execute(
             text(
@@ -148,11 +148,11 @@ def revocar(db: Session, aval_id: int, usuario_id: int, es_admin: bool, motivo: 
         .first()
     )
     if not row:
-        raise ErrorDeDominio(404, "Aval no encontrado")
+        raise DomainError(404, "Aval no encontrado")
     if not es_admin and row["ingeniero_id"] != usuario_id:
-        raise ErrorDeDominio(403, "Solo el ingeniero que dio el aval o un administrador pueden revocarlo")
+        raise DomainError(403, "Solo el ingeniero que dio el aval o un administrador pueden revocarlo")
     if row["revocacion"]:
-        raise ErrorDeDominio(409, "Ese aval ya está revocado")
+        raise DomainError(409, "Ese aval ya está revocado")
     db.execute(
         text("INSERT INTO endorsement_revocations (endorsement_id, revoked_by, reason) VALUES (:a, :u, :m)"),
         {"a": aval_id, "u": usuario_id, "m": motivo},
@@ -167,24 +167,24 @@ def avalar(
 ) -> dict[str, Any]:
     """Aval de la versión vigente. 409 si la versión cambió mientras se revisaba o si ya la avaló."""
     if not acepta_declaracion:
-        raise ErrorDeDominio(422, "Debe aceptar la declaración para avalar el conjunto de reglas")
+        raise DomainError(422, "Debe aceptar la declaración para avalar el conjunto de reglas")
     reglas = _reglas_vigentes(db)
     from api.services.firma import reautenticar, version_reglas
 
     vigente = version_reglas(reglas)
     if reglas_version != vigente:
-        raise ErrorDeDominio(409, "El conjunto de reglas cambió mientras lo revisaba: revise la versión nueva")
+        raise DomainError(409, "El conjunto de reglas cambió mientras lo revisaba: revise la versión nueva")
     reautenticar(db, usuario_id, password)
     perfil = perfil_profesional.perfil_firmante(db, usuario_id)
     ok, motivo = perfil_profesional.puede_firmar(perfil)
     if not ok or perfil is None:
-        raise ErrorDeDominio(403, motivo or "No puede avalar")
+        raise DomainError(403, motivo or "No puede avalar")
     ya = db.execute(
         text("SELECT 1 FROM rule_endorsements WHERE rules_version = :v AND profile_id = :p"),
         {"v": vigente, "p": perfil["id"]},
     ).first()
     if ya:
-        raise ErrorDeDominio(409, "Usted ya avaló esta versión del conjunto de reglas")
+        raise DomainError(409, "Usted ya avaló esta versión del conjunto de reglas")
     ingeniero = {
         "nombre": perfil["nombre_completo"],
         "profesion": perfil["profesion"],

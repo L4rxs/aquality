@@ -247,7 +247,7 @@ class TestPostRestauracion:
     """Redis no se respalda: lo que el respaldo dejó en cola se cierra con error explícito."""
 
     def test_cierra_las_tareas_abiertas_con_motivo_y_no_toca_ajenas(self, db):
-        from core import tareas
+        from core import tracked_task
 
         mia, ajena = f"f07-{uuid.uuid4()}", f"f07-ajena-{uuid.uuid4()}"
         mid = db.execute(text("SELECT id FROM networks WHERE code='cerete'")).scalar()
@@ -258,8 +258,8 @@ class TestPostRestauracion:
         """),
             {"m": mid, "t": mia},
         ).scalar()
-        tareas.registrar(db, mia, "api.tasks.calibration.run_calibration_pipeline", "calibracion", cal, mid)
-        tareas.registrar(db, ajena, "api.tasks.calibration.run_calibration_pipeline", "calibracion", 0, mid)
+        tracked_task.register(db, mia, "api.tasks.calibration.run_calibration_pipeline", "calibracion", cal, mid)
+        tracked_task.register(db, ajena, "api.tasks.calibration.run_calibration_pipeline", "calibracion", 0, mid)
         db.commit()
         try:
             conteo = respaldo.post_restauracion("aquality_20261123T020000Z", ids=[mia])
@@ -426,7 +426,7 @@ class TestRevisarAlmacenF27b:
         assert r["por_prefijo"]["reportes"] == {"objetos": 1, "bytes": 12, "bloqueados": 0}
         # Anteriores a F13 bajo modelos/; desde F13 bajo org/<id>/modelos/
         pre_modelos = str(v.clave_objeto).rsplit("/", 1)[0]
-        assert pre_modelos in ("modelos", f"org/{rls.organizacion_inicial()}/modelos")
+        assert pre_modelos in ("modelos", f"org/{rls.initial_organization()}/modelos")
         assert r["por_prefijo"][pre_modelos]["bloqueados"] == r["por_prefijo"][pre_modelos]["objetos"] >= 1
         assert not any(v.clave_objeto in p for p in r["problemas"])  # las versiones están y con su SHA-256
 

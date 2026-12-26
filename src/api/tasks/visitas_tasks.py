@@ -18,7 +18,7 @@ import tempfile
 from celery import shared_task
 from sqlalchemy import text
 
-from api.core.database import sesion_de_tarea
+from api.core.database import task_session
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ def simular_plan_visita(plan_id: int) -> dict:
     from api.services.auditoria.dictamen import sha256_archivo
     from api.tasks.scenarios import _obtener_ruta_inp_base
 
-    with sesion_de_tarea() as db:
+    with task_session() as db:
         temp_dir = None
         try:
             p = (

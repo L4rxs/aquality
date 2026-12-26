@@ -12,7 +12,7 @@ Follow these concrete patterns whenever modifying `src/` or `alembic/`.
 - Keep routers in `src/api/routers/` thin: parse inputs with Pydantic v2, enforce RBAC, delegate to `src/api/services/`, and return typed schemas.
 - Prefer synchronous `def` handlers when calling synchronous SQLAlchemy Core (`psycopg 3`) so FastAPI dispatches them cleanly to its threadpool without blocking the event loop.
 - Protect every non-public route with `Depends(require_role([...]))` using only `admin`, `gerencia`, `ingeniero`, or `operador`.
-- Raise `HTTPException` or domain errors handled by `src/api/core/problemas.py` so every error returns `application/problem+json` (RFC 9457) in Spanish.
+- Raise `HTTPException` or domain errors handled by `src/api/core/problems.py` so every error returns `application/problem+json` (RFC 9457) in Spanish.
 
 ## 2. Database Access & RLS
 

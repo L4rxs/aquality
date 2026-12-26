@@ -323,7 +323,7 @@ def org_b(client, admin_token):
         yield ns
     finally:
         _borrar_organizacion(org)
-        rls.organizacion_inicial.cache_clear()
+        rls.initial_organization.cache_clear()
 
 
 # ─── Esquema ────────────────────────────────────────────────────────────────
@@ -375,7 +375,7 @@ class TestEsquema:
             ).scalar()
 
     def test_contexto_cerrado_no_ve_nada(self):
-        with rls.contexto(rls.CERRADO), SessionLocal() as s:
+        with rls.context(rls.CLOSED), SessionLocal() as s:
             assert s.execute(text("SELECT count(*) FROM networks")).scalar() == 0
             assert s.execute(text("SELECT count(*) FROM nodes")).scalar() == 0
             assert s.execute(text("SELECT count(*) FROM users")).scalar() == 0
@@ -384,11 +384,11 @@ class TestEsquema:
 
     def test_el_contexto_no_se_filtra_entre_transacciones(self):
         """set_config(..., true): al devolver la conexión al pool el rol y la organización se pierden."""
-        with rls.contexto(rls.de_organizacion(ORG_A)), SessionLocal() as s:
+        with rls.context(rls.for_organization(ORG_A)), SessionLocal() as s:
             assert s.execute(text("SELECT current_user")).scalar() == "aquality_rls"
             s.commit()
             assert s.execute(text("SELECT current_setting('app.org_id', true)")).scalar() == "1"
-        with rls.contexto(rls.SISTEMA), SessionLocal() as s:
+        with rls.context(rls.SYSTEM), SessionLocal() as s:
             assert s.execute(text("SELECT current_user")).scalar() != "aquality_rls"
             assert s.execute(text("SELECT coalesce(current_setting('app.org_id', true), '')")).scalar() == ""
 
@@ -528,7 +528,7 @@ class TestApi:
         redes = client.get("/api/v1/redes/", headers=_h(org_b.token_limitado)).json()
         assert {r["id"] for r in redes} == {org_b.red}
         assert client.get(f"/api/v1/redes/{org_b.red2}", headers=_h(org_b.token_limitado)).status_code == 404
-        with rls.contexto(rls.de_organizacion(org_b.org, org_b.limitado)), SessionLocal() as s:
+        with rls.context(rls.for_organization(org_b.org, org_b.limitado)), SessionLocal() as s:
             nodos = set(s.execute(text("SELECT DISTINCT network_id AS red_id FROM nodes")).scalars())
         assert nodos == {org_b.red}
 
@@ -552,7 +552,7 @@ class TestNombresDeRed:
         )
 
     def test_el_indice_lo_garantiza_aunque_se_salte_la_api(self, org_b):
-        with rls.contexto(rls.de_organizacion(org_b.org)), SessionLocal() as s, pytest.raises(DBAPIError):
+        with rls.context(rls.for_organization(org_b.org)), SessionLocal() as s, pytest.raises(DBAPIError):
             s.execute(
                 text("INSERT INTO networks (code, name) VALUES ('zqxb_indice', :n)"), {"n": f"{MARCA} RED ficticia b"}
             )
@@ -568,7 +568,7 @@ class TestNombresDeRed:
     def test_codigo_sugerido_ve_los_de_otras_organizaciones(self, org_b):
         from api.services.redes_alta import codigo_unico
 
-        with rls.contexto(rls.de_organizacion(ORG_A)), SessionLocal() as s:
+        with rls.context(rls.for_organization(ORG_A)), SessionLocal() as s:
             assert codigo_unico(s, "zqxb_red_b") == "zqxb_red_b_2"  # zqxb_red_b es de B y A no lo ve
 
 
@@ -577,15 +577,15 @@ class TestNombresDeRed:
 
 class TestCelery:
     def test_la_tarea_lleva_el_contexto_en_sus_cabeceras(self, org_b):
-        from core.tareas import _adjuntar_contexto
+        from core.tracked_task import _attach_context
 
         cabeceras: dict = {}
-        with rls.contexto(rls.de_organizacion(org_b.org, org_b.usuario)):
-            _adjuntar_contexto(sender="x", headers=cabeceras)
+        with rls.context(rls.for_organization(org_b.org, org_b.usuario)):
+            _attach_context(sender="x", headers=cabeceras)
         assert cabeceras == {"aq_modo": "organizacion", "aq_organizacion_id": org_b.org, "aq_usuario_id": org_b.usuario}
         cabeceras = {}
-        with rls.contexto(rls.CERRADO):
-            _adjuntar_contexto(sender="x", headers=cabeceras)
+        with rls.context(rls.CLOSED):
+            _attach_context(sender="x", headers=cabeceras)
         assert cabeceras == {}
 
     def test_tarea_de_a_sobre_la_red_de_b_no_tiene_efecto(self, org_b, db):
@@ -602,7 +602,7 @@ class TestCelery:
             args=[org_b.red],
             kwargs={"con_banda": False},
             task_id=f"zqxb-a-{uuid.uuid4()}",
-            headers=rls.de_organizacion(ORG_A).cabeceras(),
+            headers=rls.for_organization(ORG_A).headers(),
         )
         assert de_a.failed() and "no encontrad" in str(de_a.result)
         db.rollback()
@@ -611,7 +611,7 @@ class TestCelery:
             args=[org_b.red],
             kwargs={"con_banda": False},
             task_id=f"zqxb-b-{uuid.uuid4()}",
-            headers=rls.de_organizacion(org_b.org).cabeceras(),
+            headers=rls.for_organization(org_b.org).headers(),
         )
         assert de_b.successful(), de_b.result
         db.rollback()
@@ -620,24 +620,24 @@ class TestCelery:
     def test_tarea_sin_cabeceras_en_el_worker_falla_cerrada(self, org_b):
         from api.tasks.confianza_tasks import recalcular_confianza_task
 
-        rls.usar_por_defecto(rls.CERRADO)
+        rls.use_defaults(rls.CLOSED)
         try:
             r = recalcular_confianza_task.apply(
                 args=[org_b.red], kwargs={"con_banda": False}, task_id=f"zqxb-{uuid.uuid4()}"
             )
         finally:
-            rls.usar_por_defecto(rls.SISTEMA)
+            rls.use_defaults(rls.SYSTEM)
         assert r.failed()
 
     def test_las_tareas_del_beat_corren_en_modo_sistema(self):
-        from core.celery_app import TAREAS_SISTEMA, celery_app
-        from core.tareas import contexto_de_tarea
+        from core.celery_app import SYSTEM_TASKS, celery_app
+        from core.tracked_task import task_context
 
-        assert TAREAS_SISTEMA
-        for nombre in TAREAS_SISTEMA:
+        assert SYSTEM_TASKS
+        for nombre in SYSTEM_TASKS:
             tarea = celery_app.tasks.get(nombre)
             if tarea is not None:
-                assert contexto_de_tarea(tarea) == rls.SISTEMA
+                assert task_context(tarea) == rls.SYSTEM
 
     def test_estado_de_tarea_de_b_no_visible_para_a(self, client, org_b):
         r = client.get(f"/api/v1/tareas/{org_b.tarea}", headers=_h(org_b.token_a))
@@ -728,10 +728,10 @@ class TestAlmacen:
     def test_objetos_separados_por_organizacion(self, org_b, almacen_aislado):
         from api.services import documentos
 
-        with rls.contexto(rls.de_organizacion(org_b.org)):
+        with rls.context(rls.for_organization(org_b.org)):
             ref_b = documentos.guardar_bytes("reportes/zqxb_prueba.pdf", f"%PDF {MARCA}".encode())
         assert ref_b == f"obj:org/{org_b.org}/reportes/zqxb_prueba.pdf"
-        with rls.contexto(rls.de_organizacion(ORG_A)):
+        with rls.context(rls.for_organization(ORG_A)):
             with pytest.raises(documentos.DocumentoNoEncontrado):
                 documentos.leer(ref_b)
             assert not documentos.existe(ref_b)
@@ -741,14 +741,14 @@ class TestAlmacen:
             with pytest.raises(documentos.DocumentoNoEncontrado):
                 documentos.guardar_bytes(f"org/{org_b.org}/reportes/pisar.pdf", b"x")
             ref_a = documentos.guardar_bytes("reportes/zqxb_de_a.pdf", b"%PDF A")
-        with rls.contexto(rls.de_organizacion(org_b.org)):
+        with rls.context(rls.for_organization(org_b.org)):
             assert documentos.leer(ref_b).endswith(MARCA.encode())
             # Las claves anteriores a F13 (sin prefijo) son de la organización inicial
             with pytest.raises(documentos.DocumentoNoEncontrado):
                 documentos.leer("obj:reportes/anterior_a_f13.pdf")
             with pytest.raises(documentos.DocumentoNoEncontrado):
                 documentos.leer(ref_a)
-        with rls.contexto(rls.CERRADO), pytest.raises(documentos.DocumentoNoEncontrado):
+        with rls.context(rls.CLOSED), pytest.raises(documentos.DocumentoNoEncontrado):
             documentos.leer(ref_b)
 
     def test_modelos_por_organizacion(self, org_b, almacen_aislado):
@@ -757,12 +757,12 @@ class TestAlmacen:
 
         contenido = f"[TITLE]\n{MARCA} {uuid.uuid4()}\n[END]\n".encode()
         sha = hashlib.sha256(contenido).hexdigest()
-        with rls.contexto(rls.de_organizacion(org_b.org, org_b.usuario)), SessionLocal() as s:
+        with rls.context(rls.for_organization(org_b.org, org_b.usuario)), SessionLocal() as s:
             version = ModelStore(s).promover(org_b.red, contenido, origen="reemplazo")
             s.commit()
             assert version.clave_objeto == clave_modelo(sha, org_b.org) == f"org/{org_b.org}/modelos/{sha}.inp"
             assert ModelStore(s).leer(sha) == contenido
-        with rls.contexto(rls.de_organizacion(ORG_A)), SessionLocal() as s:
+        with rls.context(rls.for_organization(ORG_A)), SessionLocal() as s:
             store = ModelStore(s)
             with pytest.raises(ModeloNoEncontrado):
                 store.activo(org_b.red)
@@ -775,7 +775,7 @@ class TestAlmacen:
                 store.promover(org_b.red, contenido + b"; A", origen="reemplazo")
         with SessionLocal() as s:
             # Modo sistema (beat, init): sin organización, lo encuentra por la clave registrada
-            assert rls.organizacion_actual() is None
+            assert rls.current_organization() is None
             assert ModelStore(s).leer(sha) == contenido
             assert (
                 s.execute(text("SELECT count(*) FROM model_versions WHERE network_id = :r"), {"r": org_b.red}).scalar()
@@ -816,12 +816,12 @@ class TestScriptsDelOperador:
     def test_manifiesto_con_el_contexto_cerrado_por_defecto(self, capsys):
         from scripts import respaldo
 
-        rls.usar_por_defecto(rls.CERRADO)
+        rls.use_defaults(rls.CLOSED)
         try:
             assert respaldo.main(["manifiesto"]) == 0
-            assert rls.actual() is rls.SISTEMA
+            assert rls.current() is rls.SYSTEM
         finally:
-            rls.usar_por_defecto(rls.SISTEMA)
+            rls.use_defaults(rls.SYSTEM)
         manifiesto = json.loads(capsys.readouterr().out)
         assert manifiesto["alembic_version"] and manifiesto["conteos"]["networks"] >= 1
 
@@ -855,17 +855,17 @@ class TestAliasObsoletos:
         assert "deprecation" not in nueva.headers
 
     def test_parametros_viejos(self):
-        from api.core.compat import traducir
+        from api.core.compat import translate
 
-        assert traducir("/api/v1/municipios/3", "") == ("/api/v1/redes/3", "", True)
-        assert traducir("/api/v1/reportes/semanal", "municipio=cerete&x=1") == (
+        assert translate("/api/v1/municipios/3", "") == ("/api/v1/redes/3", "", True)
+        assert translate("/api/v1/reportes/semanal", "municipio=cerete&x=1") == (
             "/api/v1/reportes/semanal",
             "red_codigo=cerete&x=1",
             True,
         )
         # Si viene también el nombre nuevo, manda el nuevo
-        assert traducir("/api/v1/kpis", "municipio_id=1&red_id=2")[1] == "red_id=2"
-        assert traducir("/api/v1/redes/", "red_id=1") == ("/api/v1/redes/", "red_id=1", False)
+        assert translate("/api/v1/kpis", "municipio_id=1&red_id=2")[1] == "red_id=2"
+        assert translate("/api/v1/redes/", "red_id=1") == ("/api/v1/redes/", "red_id=1", False)
 
 
 # ─── Migración de una instalación F27b ──────────────────────────────────────
@@ -905,13 +905,13 @@ INSERT INTO documentos_firmados (id, tipo, referencia_id, titulo, estado, huella
 class TestMigracionF27b:
     def test_instalacion_con_datos_pasa_a_la_organizacion_inicial(self, base_temporal, monkeypatch):
         from alembic import command
-        from api.core.conexion import crear_engine
+        from api.core.connection import build_engine
         from api.services import firma
         from scripts import migraciones as mig
 
         url = base_temporal()
         command.upgrade(mig.configuracion(url), "0014_gestion_usuarios")
-        eng = crear_engine(url)
+        eng = build_engine(url)
         with eng.begin() as conn:
             for s in [x.strip() for x in DATOS_F27B.split(";\n") if x.strip()]:
                 conn.execute(text(s))
@@ -977,13 +977,13 @@ class TestMigracion0016NombresLargos:
 
     def test_dos_redes_con_el_mismo_nombre_de_99_caracteres(self, base_temporal):
         from alembic import command
-        from api.core.conexion import crear_engine
+        from api.core.connection import build_engine
         from scripts import migraciones as mig
 
         assert len(NOMBRE_99) == 99  # el caso exacto del informe de la verificación M2
         url = base_temporal()
         command.upgrade(mig.configuracion(url), "0015_renombre_red")
-        eng = crear_engine(url)
+        eng = build_engine(url)
         with eng.begin() as conn:
             largo = conn.execute(
                 text(

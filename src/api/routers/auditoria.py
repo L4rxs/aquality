@@ -21,9 +21,9 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 
-from api.core import bitacora, rls
-from api.core.errores import ErrorDeDominio
-from api.core.problemas import problema
+from api.core import access_log, rls
+from api.core.errors import DomainError
+from api.core.problems import problem
 from api.core.security import require_role
 from api.deps import get_db
 from api.schemas.auditoria import EmpalmesIn, ExcepcionIn, ReglaIn
@@ -40,7 +40,7 @@ ROLES_LECTURA = ["admin", "ingeniero", "gerencia"]
 
 def _error(e: ingesta.IngestaError) -> JSONResponse:
     """Error de ingesta en formato RFC 9457, con sus datos extra como extensiones."""
-    return problema(None, e.http_status, str(e), **e.extra)
+    return problem(None, e.http_status, str(e), **e.extra)
 
 
 async def _leer(file: UploadFile) -> bytes:
@@ -131,7 +131,7 @@ async def crear_proyecto(
     except ingesta.IngestaError as e:
         return _error(e)
     if not a["diagnostico"]["apto_para_auditoria"]:
-        return problema(
+        return problem(
             None,
             422,
             "El proyecto tiene errores bloqueantes; corríjalos antes de auditarlo",
@@ -236,22 +236,22 @@ def excepcion_justificada(
     """
     try:
         exc = excepcion.emitir(db, pid, run_id, current_user["id"], body.justificacion, body.mitigacion, body.password)
-    except ErrorDeDominio as e:
-        bitacora.registrar(
-            bitacora.EXCEPCION_JUSTIFICADA,
+    except DomainError as e:
+        access_log.register(
+            access_log.EXCEPTION_JUSTIFIED,
             request=request,
-            usuario=current_user,
-            exito=False,
-            recurso=f"auditoria:{run_id}",
-            detalle={"motivo": e.detalle},
+            user=current_user,
+            success=False,
+            resource=f"auditoria:{run_id}",
+            detail={"motivo": e.detail},
         )
         raise
-    bitacora.registrar(
-        bitacora.EXCEPCION_JUSTIFICADA,
+    access_log.register(
+        access_log.EXCEPTION_JUSTIFIED,
         request=request,
-        usuario=current_user,
-        recurso=f"auditoria:{run_id}",
-        detalle={k: exc[k] for k in ("nombre", "matricula", "veredicto_automatico", "usuarios_existentes")}
+        user=current_user,
+        resource=f"auditoria:{run_id}",
+        detail={k: exc[k] for k in ("nombre", "matricula", "veredicto_automatico", "usuarios_existentes")}
         | {"justificacion": exc["justificacion"][:500], "mitigacion": exc["mitigacion"][:500]},
     )
     return exc
@@ -298,21 +298,21 @@ def actualizar_regla(
     """
     try:
         version = proyectos.actualizar_regla(db, codigo, body, current_user["id"], current_user.get("rol_nombre"))
-    except ErrorDeDominio as e:
+    except DomainError as e:
         if e.status == 403:
-            bitacora.registrar(
-                bitacora.REGLA_NORMATIVA_DENEGADA,
+            access_log.register(
+                access_log.REGULATORY_RULE_DENIED,
                 request=request,
-                usuario=current_user,
-                exito=False,
-                detalle={"codigo": codigo, "motivo": e.detalle},
+                user=current_user,
+                success=False,
+                detail={"codigo": codigo, "motivo": e.detail},
             )
         raise
-    bitacora.registrar(
-        bitacora.REGLA_EDITADA,
+    access_log.register(
+        access_log.RULE_EDITED,
         request=request,
-        usuario=current_user,
-        detalle={"codigo": codigo, "version": version, **body.model_dump()},
+        user=current_user,
+        detail={"codigo": codigo, "version": version, **body.model_dump()},
     )
     return ServicioNormativo(db).reglas()[codigo]
 
@@ -324,5 +324,5 @@ def verificar(huella: str, db: Session = Depends(get_db)) -> dict[str, Any]:
     autenticidad: proyecto, veredicto, fecha y SHA-256 del PDF. Sin datos de la red.
     """
     # F13: pública y sin organización; devuelve solo el documento de esa huella
-    with rls.contexto(rls.SISTEMA):
+    with rls.context(rls.SYSTEM):
         return proyectos.verificar(db, huella)

@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import text
 
 from api.core.database import SessionLocal
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 from api.services import flow_zones as svc
 from api.services import module_attention
 from api.services.flow_zones import Meter, Topology, find_interior
@@ -279,7 +279,7 @@ def test_test_readings_are_flagged(network, db):
 def test_the_seven_days_are_colombian_days(network, db, zones):
     zone = _balance(db, network)["zones"][0]
     assert len(zone["daily"]) == 7
-    yesterday = (END.astimezone(svc.ZONA_COLOMBIA) - timedelta(days=1)).date()
+    yesterday = (END.astimezone(svc.COLOMBIA_TZ) - timedelta(days=1)).date()
     assert zone["daily"][-1]["date"] == yesterday
     assert zone["daily"][0]["loss_lps"] is None  # there were no readings that day
 
@@ -388,7 +388,7 @@ class TestApi:
     def test_unknown_network(self, client, admin_token, db):
         r = client.get(URL, params={"network_id": 2147483000}, headers=self._h(admin_token))
         assert r.status_code == 404
-        with pytest.raises(ErrorDeDominio):
+        with pytest.raises(DomainError):
             svc.set_tolerance(db, 2147483000, 5.0, 1)
 
 
@@ -396,7 +396,7 @@ def test_migration_goes_down_and_up_over_existing_data():
     import contextlib
 
     from alembic import command
-    from api.core.conexion import crear_engine
+    from api.core.connection import build_engine
     from scripts import migraciones as mig
     from tests.test_f09_alembic import base_temporal
 
@@ -405,7 +405,7 @@ def test_migration_goes_down_and_up_over_existing_data():
         url = next(maker)()
         config = mig.configuracion(url)
         command.upgrade(config, "0020_presion_baja_alarma")
-        engine = crear_engine(url)
+        engine = build_engine(url)
         with engine.begin() as conn:
             conn.execute(text("INSERT INTO redes (id, codigo, nombre) VALUES (901, 'e0n', 'Red E0n')"))
         command.upgrade(config, "0020a_flow_zones")

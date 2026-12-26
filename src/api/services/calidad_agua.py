@@ -8,13 +8,13 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.errores import ErrorDeDominio
+from api.core.errors import DomainError
 
 
 def _id_red(db: Session, codigo: str) -> int:
     mid = db.execute(text("SELECT id FROM networks WHERE code = :c"), {"c": codigo}).scalar()
     if mid is None:
-        raise ErrorDeDominio(404, "Red hidráulica no encontrada")
+        raise DomainError(404, "Red hidráulica no encontrada")
     return int(mid)
 
 

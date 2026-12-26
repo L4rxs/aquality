@@ -24,10 +24,10 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.column_lists import columns
-from api.core.errores import ErrorDeDominio
-from api.core.horario import iso_utc
+from api.core.errors import DomainError
+from api.core.local_time import iso_utc
 from api.services import documentos
-from core.tareas import encolar
+from core.tracked_task import enqueue
 
 logger = logging.getLogger(__name__)
 
@@ -60,8 +60,8 @@ def _f(valor: Any) -> float | None:
     return float(valor) if valor is not None else None
 
 
-def _error_csv(detalle: str, error_code: str, sugerencia: str) -> ErrorDeDominio:
-    return ErrorDeDominio(400, detalle, error_code=error_code, sugerencia=sugerencia)
+def _error_csv(detalle: str, error_code: str, sugerencia: str) -> DomainError:
+    return DomainError(400, detalle, error_code=error_code, sugerencia=sugerencia)
 
 
 def validar_csv(nombre_archivo: str | None, contenido: bytes) -> CsvFacturacion:
@@ -116,7 +116,7 @@ def validar_csv(nombre_archivo: str | None, contenido: bytes) -> CsvFacturacion:
 def red(db: Session, red_id: int | None, codigo: str | None) -> dict[str, Any] | None:
     """Fila (id, codigo, nombre) de la red por id (F6) o, si no llega, por código. Nunca se supone una red."""
     if red_id is None and codigo is None:
-        raise ErrorDeDominio(422, "Indique la red: red_id o red_codigo", error_code="CALIBRATION_RED_REQUIRED")
+        raise DomainError(422, "Indique la red: red_id o red_codigo", error_code="CALIBRATION_RED_REQUIRED")
     if red_id is not None:
         fila = db.execute(text("SELECT id, code AS codigo, name AS nombre FROM networks WHERE id = :i"), {"i": red_id})
     else:
@@ -136,7 +136,7 @@ def encolar_pipeline(
     """
     fila = red(db, red_id, codigo)
     if not fila:
-        raise ErrorDeDominio(
+        raise DomainError(
             404,
             f"La red {red_id} no existe"
             if red_id is not None
@@ -164,12 +164,12 @@ def encolar_pipeline(
     )
 
     # F3: registro en async_tasks antes de enviar; la cola la decide task_routes
-    task_id = encolar(
+    task_id = enqueue(
         db,
         "api.tasks.calibration.run_calibration_pipeline",
-        tipo="calibracion",
-        referencia_id=id_red,
-        red_id=id_red,
+        kind="calibracion",
+        reference_id=id_red,
+        network_id=id_red,
         kwargs={"temp_path": ruta, "red_id": id_red, "red_codigo": codigo, "usuario_id": usuario["id"]},
     )
     logger.info(
@@ -325,7 +325,7 @@ def detalle(db: Session, calibracion_id: int) -> dict[str, Any]:
         .first()
     )
     if not cal:
-        raise ErrorDeDominio(
+        raise DomainError(
             404,
             f"Calibración con id={calibracion_id} no encontrada",
             error_code="CALIBRATION_NOT_FOUND",
@@ -399,7 +399,7 @@ def versiones(db: Session, red_id: int) -> dict[str, Any]:
     """Modelo activo (SHA-256 y fecha) y cada aprobación que lo reemplazó (hasta F11)."""
     fila_red = red(db, red_id, None)
     if fila_red is None:
-        raise ErrorDeDominio(404, "Red no encontrada")
+        raise DomainError(404, "Red no encontrada")
 
     from api.tasks.calibration import _obtener_ruta_inp, sha256_archivo
 
@@ -489,18 +489,18 @@ def aprobar(
         )
     except AprobacionError as e:
         db.rollback()
-        raise ErrorDeDominio(e.http_status, str(e)) from e
+        raise DomainError(e.http_status, str(e)) from e
 
     try:
         red_id = db.execute(
             text("SELECT network_id AS red_id FROM calibrations WHERE id = :id"), {"id": calibracion_id}
         ).scalar_one()
-        resultado["simulacion_task_id"] = encolar(
+        resultado["simulacion_task_id"] = enqueue(
             db,
             "tasks.simulation_tasks.simular_red_interactiva",
-            tipo="simulacion",
-            referencia_id=red_id,
-            red_id=red_id,
+            kind="simulacion",
+            reference_id=red_id,
+            network_id=red_id,
             args=[red_id],
         )
     except Exception as exc:  # broker caído: la aprobación ya quedó registrada
