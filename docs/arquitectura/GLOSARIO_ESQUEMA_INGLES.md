@@ -1,6 +1,6 @@
 # Nombres de la base de datos y de la API: español → inglés
 
-Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). **La base ya usa los nombres en inglés** desde la revisión `0020b_english_schema`. Los nombres de Python, las rutas y las claves de los JSON siguen en español hasta `E0i3` y `E0i4`; mientras tanto las consultas devuelven cada columna con su nombre anterior (`name AS nombre`). Los términos sueltos están en [GLOSARIO_CODIGO_INGLES.md](GLOSARIO_CODIGO_INGLES.md); la decisión, en [ADR 0018](../adr/0018-codigo-y-esquema-en-ingles.md).
+Contrato único para `E0i2` (base), `E0i3` (Python y API) y `E0i4` (interfaz). **La base ya usa los nombres en inglés** desde la revisión `0020b_english_schema`. Python los usa desde `E0i3`, y las rutas y las claves de los JSON desde `E0i4`; los nombres completos de la API, antes y ahora, están en [CORRESPONDENCIA_API_E0i4.md](CORRESPONDENCIA_API_E0i4.md). Los JSON ya guardados conservan sus claves en español y se traducen al responder (`src/api/core/stored_json.py`). Los términos sueltos están en [GLOSARIO_CODIGO_INGLES.md](GLOSARIO_CODIGO_INGLES.md); la decisión, en [ADR 0018](../adr/0018-codigo-y-esquema-en-ingles.md).
 
 `tests/test_schema_glossary.py` compara estas tablas con la base: falla si una tabla, columna o función no aparece, si sobra una, o si dos nombres se traducen igual. Una migración que agregue nombres los agrega también aquí, con «sin cambio».
 
