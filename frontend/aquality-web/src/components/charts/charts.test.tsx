@@ -12,7 +12,7 @@ describe("Serie (F24b)", () => {
     expect(screen.getByRole("img", { name: "Presión 24 h" })).toBeTruthy();
     expect(container.querySelector(".stroke-fg")).toBeTruthy();
     expect(container.querySelector("rect.fill-line-strong\\/35")).toBeTruthy();
-    // Dentro de la banda: sin color ni marcas
+    // Inside the band: no colour and no marks
     expect(container.querySelector(".stroke-status-alarm, .stroke-status-warning")).toBeNull();
   });
 

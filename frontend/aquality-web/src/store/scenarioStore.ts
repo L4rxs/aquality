@@ -7,18 +7,18 @@ import { colombiaToday } from "@/lib/format";
 import type { ScenarioResultPoint } from "@/hooks/useSimulation";
 
 type ScenarioState = {
-  // Escenario en curso y sus resultados de simulación hidráulica
+  // Current scenario and its hydraulic simulation results
   activeScenarioId: number | null;
   activeScenarioResults: ScenarioResultPoint[] | null;
   
-  // Estado de visibilidad de la capa delta en el mapa
+  // Visibility of the delta layer on the map
   isDeltaActive: boolean;
 
-  // Variables de tiempo de la simulación
-  simulationDate: string; // Formato YYYY-MM-DD
+  // Time variables of the simulation
+  simulationDate: string; // YYYY-MM-DD format
   simulationHour: number; // 0 a 24
 
-  // Acciones
+  // Actions
   setActiveScenarioId: (id: number | null) => void;
   setActiveScenarioResults: (results: ScenarioResultPoint[] | null) => void;
   setDeltaActive: (active: boolean) => void;
@@ -26,8 +26,8 @@ type ScenarioState = {
   setSimulationHour: (hour: number) => void;
 };
 
-// Store de Zustand global para coordinar los escenarios What-If (R7)
-// Conecta los resultados del simulador Celery con la visualización delta en el mapa GIS
+// Global Zustand store to coordinate the What-If scenarios (R7). It connects the results of the
+// Celery simulator with the delta display on the GIS map
 export const useScenarioStore = create<ScenarioState>()(
   persist(
     (set) => ({
@@ -35,9 +35,9 @@ export const useScenarioStore = create<ScenarioState>()(
       activeScenarioResults: null,
       isDeltaActive: false,
       
-      // Fecha por defecto: hoy
-      simulationDate: colombiaToday(), // fecha de Colombia (YYYY-MM-DD), no UTC ni la del equipo
-      simulationHour: 720, // 12:00 PM (en minutos)
+      // Default date: today
+      simulationDate: colombiaToday(), // Colombia date (YYYY-MM-DD), not UTC nor that of the machine
+      simulationHour: 720, // 12:00 PM (in minutes)
 
       setActiveScenarioId: (id) => set({ activeScenarioId: id }),
       setActiveScenarioResults: (results) => set({ activeScenarioResults: results }),

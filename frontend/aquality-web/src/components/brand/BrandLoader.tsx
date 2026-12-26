@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import React from "react";
 
-// Mismo dibujo que AqualityMark (components/brand/AqualityLogo.tsx): no se redibuja la marca.
+// Same drawing as AqualityMark (components/brand/AqualityLogo.tsx): the brand is not redrawn.
 const LEGS = [
   { points: "60,8 12,110 34,110 60,50", opacity: 1 },
   { points: "60,8 108,110 86,110 60,50", opacity: 0.5 },
@@ -16,10 +16,9 @@ const DROP = [
 ];
 
 /**
- * Animación de marca de la carga inicial (F24b): el símbolo en gris de reposo
- * y las facetas de la gota que aparecen una vez, de abajo arriba, como si se
- * llenara. Discreta, sin color (el azul es solo para la interacción), y con
- * "reducir movimiento" aparece entera de inmediato.
+ * Brand animation of the initial load (F24b): the symbol in its resting grey and the facets of the
+ * drop that appear once, from bottom to top, as if it were filling up. Discreet, without colour
+ * (blue is only for interaction), and with "reduce motion" it appears whole at once.
  */
 export default function BrandLoader({ text }: { text: string }) {
   return (

@@ -3,8 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 
 // ──────────────────────────────────────────────────────────────────────
-// Confianza hidráulica y mediciones de campo (Semana 2). Solo datos de la
-// API; errores y vacíos se muestran tal cual en la UI.
+// Hydraulic confidence and field measurements (Week 2). Only data from the API; errors and empty
+// results are shown as they are in the UI.
 // ──────────────────────────────────────────────────────────────────────
 
 export type LevelCount = {
@@ -49,7 +49,7 @@ export type FieldMetrics = {
   measured_nodes: number;
   total_nodes: number;
   measured_nodes_percentage: number;
-  /** % de comparaciones con |Δ| dentro del umbral de advertencia / alarma de auditoria_reglas (F6) */
+  /** % of comparisons with |Δ| within the warning / alarm threshold of audit_rules (F6) */
   pct_within_warning: number | null;
   pct_within_alarm: number | null;
   validation_thresholds: {
@@ -138,7 +138,7 @@ export type SpotPayload = {
   measured_at: string;
   instrument_code: string;
   remarks?: string;
-  /** F12: plan de visita contra el que se registra la lectura */
+  /** F12: visit plan against which the reading is recorded */
   visit_plan_id?: number;
 };
 

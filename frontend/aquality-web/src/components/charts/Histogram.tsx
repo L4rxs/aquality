@@ -4,9 +4,9 @@ import { fmtInt, fmtNum } from "@/lib/format";
 
 type Props = {
   values: number[];
-  /** Ancho de cada intervalo, en la unidad de los valores. */
+  /** Width of each interval, in the unit of the values. */
   step: number;
-  /** Banda normal; las barras fuera de ella toman el color de su severidad. */
+  /** Normal band; the bars outside it take the colour of their severity. */
   band: { min: number | null; max: number | null };
   outOfBand?: { low: "alarm" | "warning"; high: "alarm" | "warning" };
   unit: string;
@@ -15,10 +15,9 @@ type Props = {
 };
 
 /**
- * Distribución de un valor por nudo (F24b): cuántos nudos caen en cada
- * intervalo. Escala con redes de miles de nudos (no dibuja una barra por nudo).
- * Barras neutras dentro de la banda normal; fuera de ella, alarma rellena o
- * advertencia en contorno, como el resto de la interfaz.
+ * Distribution of a value per node (F24b): how many nodes fall in each interval. It scales to
+ * networks with thousands of nodes (it does not draw one bar per node). Neutral bars inside the
+ * normal band; outside it, filled alarm or outlined warning, like the rest of the interface.
  */
 export default function Histogram({
   values,

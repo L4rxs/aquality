@@ -14,25 +14,25 @@ export type HistoryPoint = {
 export type ForecastPoint = {
   timestamp: string;
   predicted_demand_ls: number;
-  /** El backend actual no calcula intervalos de confianza → null */
+  /** The current backend does not compute confidence intervals → null */
   interval_lower: number | null;
   interval_upper: number | null;
 };
 
 export type ForecastResponse = {
   node_id: string;
-  /** false si no existe un modelo N-HiTS entrenado en el servidor */
+  /** false if there is no trained N-HiTS model on the server */
   model_trained: boolean;
   trained_at: string | null;
-  /** Demanda simulada real (resultados_simulacion) de las últimas 48 h */
+  /** Real simulated demand (simulation_results) of the last 48 h */
   history: HistoryPoint[];
   prediction: ForecastPoint[];
   modelVersion: string | null;
-  /** Métricas de validación: el backend aún no las expone → null (nunca se estiman) */
+  /** Validation metrics: the backend does not expose them yet → null (never estimated) */
   validation_mae: number | null;
   validation_rmse: number | null;
   interval_coverage: number | null;
-  /** F5: sin telemetría de caudal suficiente no hay pronóstico */
+  /** F5: without enough flow telemetry there is no forecast */
   without_telemetry: boolean;
   message: string | null;
 };
@@ -46,10 +46,9 @@ type ForecastPayload = {
 };
 
 /**
- * Predicción N-HiTS del nodo (GET /kpis/demand-forecast?nodos=...) + histórico
- * real del nodo (GET /network-elements/nodes/{id}/series). Si no hay modelo entrenado se
- * devuelve modelo_entrenado=false y listas vacías; si la API falla, la consulta
- * queda en error. Nunca se rellenan valores.
+ * N-HiTS forecast of the node (GET /kpis/demand-forecast?nodes=...) + real history of the node (GET
+ * /network-elements/nodes/{id}/series). If there is no trained model it returns model_trained=false
+ * and empty lists; if the API fails, the query stays in error. Values are never filled in.
  */
 export function useForecast(nodeId: string) {
   const networkId = useActiveNetworkId();

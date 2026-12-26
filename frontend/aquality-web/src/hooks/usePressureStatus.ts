@@ -3,15 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { DEMO_MODE } from "@/lib/demo";
 
-// Estado de presión de la red según la última simulación (paso 0 de F9).
-// Única fuente del panel de /mapa, del contador de la barra superior y de los
-// ■/▲ de presión en el mapa: las alertas agrupadas vigentes de F5 con sus
-// nodos y los umbrales de auditoria_reglas (GET /network-elements/pressure-status).
+// Pressure status of the network according to the last simulation (step 0 of F9). Single source of
+// the /map panel, of the counter of the top bar and of the pressure ■/▲ on the map: the active
+// grouped alerts of F5 with their nodes and the thresholds of audit_rules (GET
+// /network-elements/pressure-status).
 
 export type NodeOutside = { node_id: string; pressure_mwc: number };
 
 export type PressureSummary = {
-  /** Nodos fuera del umbral; `null` si no hay regla (p. ej. red sin población). */
+  /** Nodes outside the threshold; `null` if there is no rule (e.g. a network without population). */
   count: number | null;
   without_rule: boolean;
   note?: string | null;
@@ -19,7 +19,7 @@ export type PressureSummary = {
   threshold_mwc: number | null;
   period: { start: string; end: string } | null;
   nodes: NodeOutside[];
-  /** false si los resultados del periodo cambiaron después de la alerta (el mapa marca los actuales). */
+  /** false if the results of the period changed after the alert (the map marks the current ones). */
   nodes_match?: boolean;
 };
 
@@ -49,9 +49,9 @@ export function usePressureStatus(networkId: number | null | undefined) {
     queryKey: ["pressure-status", networkId],
     queryFn: async () =>
       (await apiClient.get<PressureStatus>("/network-elements/pressure-status", { params: { network_id: networkId } })).data,
-    // Sin red elegida no hay estado (nunca una red supuesta); la demo no tiene API.
+    // Without a chosen network there is no status (never an assumed network); the demo has no API.
     enabled: networkId != null && !DEMO_MODE,
-    // La simulación es horaria: refrescar cada 5 min basta.
+    // The simulation is hourly: refreshing every 5 min is enough.
     refetchInterval: 300_000,
     staleTime: 60_000,
   });

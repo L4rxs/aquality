@@ -36,8 +36,8 @@ const selectCls =
   "w-full rounded-md bg-surface-base/20 border border-fg/10 px-3 py-2 text-sm text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-steel";
 
 /**
- * "Añadir red" (F25): subir → informe previo → confirmar. La red solo se crea
- * (o se reemplaza, si el usuario elige una y escribe su nombre) al confirmar.
+ * "Añadir red" (F25): upload → preliminary report → confirm. The network is only created (or
+ * replaced, if the user chooses one and types its name) on confirmation.
  */
 export default function AddNetworkPanel() {
   const [step, setStep] = useState<Step>("subir");

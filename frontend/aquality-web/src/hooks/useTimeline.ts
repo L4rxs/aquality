@@ -22,8 +22,8 @@ export function useTimeline(networkId: number | null) {
       const response = await apiClient.get<{ events: TimelineEvent[] }>("/overview/timeline", {
         params: { network_id: networkId, limit: 20 },
       });
-      // Timeline vacío real: [] honesto (nunca eventos inventados). Un fallo
-      // de la API queda como error de la consulta, no como "sin eventos".
+      // Real empty timeline: an honest [] (never invented events). A failure of the API stays as an
+      // error of the query, not as "sin eventos".
       return response.data.events || [];
     },
     refetchInterval: 60000,

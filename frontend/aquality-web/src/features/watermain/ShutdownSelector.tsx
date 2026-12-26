@@ -28,11 +28,11 @@ export default function ShutdownSelector({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const pendingFraming = useRef<string | null>(null);
 
-  // Zustand MapStore y MapInstanceStore
+  // Zustand MapStore and MapInstanceStore
   const { selectedElement, selectElement } = useMapStore();
   const { mapInstance } = useMapInstanceStore();
 
-  // Cerrar el dropdown al hacer clic fuera (R13)
+  // Close the dropdown on a click outside (R13)
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
@@ -43,7 +43,8 @@ export default function ShutdownSelector({
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
-  // INTEGRACIÓN CRÍTICA 1: Sincronizar selector cuando el usuario selecciona una tubería directa en el mapa (R7, R23)
+  // CRITICAL INTEGRATION 1: keep the selector in sync when the user selects a pipe directly on the
+  // map (R7, R23)
   useEffect(() => {
     if (selectedElement && selectedElement.type === "tuberia") {
       const match = pipes.find((p) => p.id === selectedElement.id);
@@ -57,7 +58,8 @@ export default function ShutdownSelector({
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const activePipe = pipes.find((p) => p.id === selectedPipeId) ?? null;
 
-  // INTEGRACIÓN CRÍTICA 2: Ajustar encuadre del mapa e inyectar PropertiesPanel al seleccionar (R23)
+  // CRITICAL INTEGRATION 2: adjust the framing of the map and inject PropertiesPanel on selection
+  // (R23)
   const handleSelect = (pipeId: string) => {
     setIsOpen(false);
     onPipeChange(pipeId);
@@ -65,8 +67,8 @@ export default function ShutdownSelector({
     const pipeInfo = pipes.find((p) => p.id === pipeId);
     if (!pipeInfo) return;
 
-    // 1. Abrir el inspector con los atributos reales de la base (sin
-    //    material ni rugosidad supuestos: si faltan, el inspector dice "Sin datos")
+    // 1. Open the inspector with the real attributes of the database (without assumed material or
+    //    roughness: if they are missing, the inspector says "Sin datos")
     selectElement({
       id: pipeId,
       type: "tuberia",
@@ -80,14 +82,14 @@ export default function ShutdownSelector({
       },
     });
 
-    // 2. El encuadre espera a que llegue la geometría de esta tubería (F24b: ya no
-    //    se descarga la de toda la red); ver el efecto de abajo.
+    // 2. The framing waits for the geometry of this pipe to arrive (F24b: that of the whole network
+    //    is no longer downloaded); see the effect below.
     pendingFraming.current = pipeId;
   };
 
-  // Encuadrar la tubería elegida en el selector en el área visible (R13), cuando
-  // llega su geometría y el inspector ya cedió su ancho (F24a). Un clic en el mapa
-  // no reencuadra: la tubería ya está a la vista.
+  // Frame the pipe chosen in the selector in the visible area (R13), when its geometry arrives and
+  // the inspector has already given up its width (F24a). A click on the map does not reframe: the
+  // pipe is already in view.
   useEffect(() => {
     const id = pendingFraming.current;
     if (!id || !mapInstance || !pipesGeoJSON) return;
@@ -104,7 +106,7 @@ export default function ShutdownSelector({
         Tubería a cerrar ({pipes.length} en la red)
       </label>
 
-      {/* Selector nativo estilizado con estética SCADA premium */}
+      {/* Styled native selector with a premium SCADA look */}
       <select
         data-testid="shutdown-selector"
         value={selectedPipeId || ""}

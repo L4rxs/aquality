@@ -1,30 +1,30 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 /**
- * Leyenda automática del mapa (F24a): qué símbolos hay en pantalla.
+ * Automatic map legend (F24a): which symbols are on screen.
  *
- * Recibe las entidades que MapLibre dibuja ahora (`queryRenderedFeatures`) y
- * devuelve las entradas de la leyenda, en un orden fijo. Solo aparece lo que se
- * ve: si en pantalla no hay válvulas, la leyenda no las explica.
+ * It receives the features MapLibre is drawing now (`queryRenderedFeatures`) and returns the
+ * entries of the legend, in a fixed order. Only what is seen appears: if there are no valves on
+ * screen, the legend does not explain them.
  */
 import { valveIcon, type IconName } from "@/lib/maplibre/hydraulicIcons";
 import { VELOCITY_CLASSES, COMPUTED_FLOW_MIN } from "@/lib/maplibre/styles";
 
 export type VisibleEntity = {
-  /** Id de la capa de MapLibre que la dibuja. */
+  /** Id of the MapLibre layer that draws it. */
   layer: string;
   properties: Record<string, unknown>;
-  /** Imagen evaluada del símbolo, si la capa es de símbolos (■/▲ incluidos). */
+  /** Evaluated image of the symbol, if the layer is a symbol one (■/▲ included). */
   image?: string | null;
 };
 
-/** Familia de la entrada: las de una misma familia se pliegan en una línea si son varias. */
+/** Family of the entry: those of the same family fold into one line if there are several. */
 export type LegendGroup = "fuentes" | "elementos" | "valvulas" | "tuberias" | "flujo";
 
 type Base = {
   key: string;
   text: string;
   group?: LegendGroup;
-  /** Texto dentro de su grupo desplegado, si el título del grupo ya dice el resto. */
+  /** Text inside its unfolded group, if the title of the group already says the rest. */
   short?: string;
 };
 
@@ -46,12 +46,12 @@ export const GROUP_TITLE: Record<LegendGroup, string> = {
   flujo: "Sentido del caudal (última simulación)",
 };
 
-/** Máximo de líneas de la leyenda plegada: 3 estados y 5 familias. */
+/** Maximum number of lines of the folded legend: 3 states and 5 families. */
 export const MAX_LEGEND_LINES = 8;
 
 /**
- * Pliega cada familia con más de una entrada en una sola línea desplegable
- * (en el orden de su primera entrada). Así la leyenda no pasa de 8 líneas.
+ * Folds each family with more than one entry into a single unfoldable line (in the order of its
+ * first entry). This way the legend does not exceed 8 lines.
  */
 export function groupLegend(inputs: LegendEntry[]): LegendLine[] {
   const byGroup = new Map<LegendGroup, LegendEntry[]>();
@@ -97,7 +97,7 @@ const VALVE_NAME: Record<string, string> = {
   "valvula-generica": "Válvula sin tipo en el modelo",
 };
 
-/** Formato es-CO sin decimales para diámetros. */
+/** es-CO format without decimals for diameters. */
 const mm = (v: number) => new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 }).format(v);
 
 export function legendEntries(entities: VisibleEntity[], thresholds?: { minimum: number | null; maximum: number | null }): LegendEntry[] {
@@ -192,8 +192,8 @@ export function legendEntries(entities: VisibleEntity[], thresholds?: { minimum:
   }
   if (noDiameter) out.push({ key: "tuberia-sin", group: "tuberias", type: "tuberia", variant: "sin-diametro", text: "Tubería sin diámetro en el modelo", short: "Sin diámetro en el modelo" });
   if (closed) out.push({ key: "tuberia-cerrada", group: "tuberias", type: "tuberia", variant: "cerrada", text: "Tubería cerrada en el modelo", short: "Cerrada en el modelo" });
-  // Flujo: una entrada por clase de velocidad visible (raya más rápida a más velocidad);
-  // con movimiento reducido (clase 0), flechas fijas
+  // Flow: one entry per visible speed class (faster dash at higher speed); with reduced motion
+  // (class 0), fixed arrows
   if (flowClasses.has(0)) {
     out.push({ key: "flujo-0", group: "flujo", type: "flujo", class: 0, text: "Flecha: sentido del caudal medio de la última simulación", short: "Flecha fija" });
   }

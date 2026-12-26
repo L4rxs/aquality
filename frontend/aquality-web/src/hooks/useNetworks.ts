@@ -11,20 +11,23 @@ export type AvailableNetwork = {
   code: string;
   name: string;
   is_active: boolean;
-  /** Red de demostración: no es el modelo del operador (F25). Se muestra en la interfaz y los PDF. */
+  /**
+   * Demonstration network: it is not the operator's model (F25). It is shown in the interface and
+   * the PDFs.
+   */
   is_demo?: boolean;
-  /** Cambia en cada importación: va en la URL de las teselas de la red (paso 0A de F27). */
+  /** It changes on each import: it goes in the URL of the network tiles (step 0A of F27). */
   tiles_version?: string;
   total_nodes: number;
   total_pipes: number;
-  // bbox [minx, miny, maxx, maxy] y centro [x, y] en EPSG:4326 (null sin nodos)
+  // bbox [minx, miny, maxx, maxy] and centre [x, y] in EPSG:4326 (null without nodes)
   bbox: [number, number, number, number] | null;
   center: [number, number] | null;
 };
 
 export const NETWORKS_QUERY_KEY = ["redes-disponibles"];
 
-/** Lista dinamica de redes desde GET /api/v1/networks/. */
+/** Dynamic list of networks from GET /api/v1/networks/. */
 export function useNetworks() {
   return useQuery<AvailableNetwork[]>({
     queryKey: NETWORKS_QUERY_KEY,
@@ -53,7 +56,7 @@ function zoomForBbox(bbox: [number, number, number, number] | null): number {
   return 15;
 }
 
-/** Registra las redes del backend en el store del mapa (centro real + zoom). */
+/** Registers the networks of the backend in the map store (real centre + zoom). */
 export function NetworksMapSync() {
   const { data } = useNetworks();
   const register = useMapStore((s) => s.registerNetworkConfigs);
@@ -71,7 +74,7 @@ export function NetworksMapSync() {
   return null;
 }
 
-/** Código de red (p. ej. 'cerete') para un id, resuelto con las redes reales. */
+/** Network code (e.g. 'cerete') for an id, resolved with the real networks. */
 export function useNetworkCode(networkId: number | null | undefined): string | null {
   const { data } = useNetworks();
   if (networkId == null) return null;

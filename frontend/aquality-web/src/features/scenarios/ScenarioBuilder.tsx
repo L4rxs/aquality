@@ -16,24 +16,24 @@ import { Play, Sparkles, CheckCircle, HelpCircle, XCircle } from "lucide-react";
 import { fmtDateTime } from "@/lib/format";
 import { BusyInline } from "@/components/status/Busy";
 
-// Componente principal para construir y simular escenarios What-If — Fase 6 (R13, R23)
+// Main component to build and simulate What-If scenarios — Phase 6 (R13, R23)
 export default function ScenarioBuilder() {
   const [name, setName] = useState("");
   const [changes, setModifications] = useState<Modification[]>([]);
   const previousStatusRef = useRef<string | null>(null);
 
-  // Red activa real
+  // Real active network
   const activeNetworkId = useActiveNetworkId();
   const { data: networks } = useNetworks();
   const network = networks?.find((r) => r.id === activeNetworkId) ?? null;
 
-  // Hooks de simulación y Store global
+  // Simulation hooks and global store
   const { createScenario, isCreating, simulateScenario, isSimulating } = useSimulation();
   const { activeScenarioId, setActiveScenarioId, setActiveScenarioResults } = useScenarioStore();
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { data: scenario, isLoading: isLoadingStatus } = useScenarioStatus(activeScenarioId);
 
-  // Nombre por defecto determinista (fecha/hora local), sin aleatorios
+  // Deterministic default name (local date/time), without random parts
   const defaultName = () =>
     `Escenario ${fmtDateTime(new Date().toISOString())}`;
   useEffect(() => {
@@ -41,7 +41,7 @@ export default function ScenarioBuilder() {
     setName(defaultName());
   }, []);
 
-  // INTEGRACIÓN CRÍTICA: Monitorear transiciones de estado y reportar con toasts de sonner (R16, R23)
+  // CRITICAL INTEGRATION: watch the state transitions and report with sonner toasts (R16, R23)
   useEffect(() => {
     if (!scenario) return;
 
@@ -61,7 +61,7 @@ export default function ScenarioBuilder() {
           { id: "sim-toast" }
         );
         
-        // Sincronizar resultados del escenario en el Store global para activar DeltaLayer
+        // Keep the scenario results in sync in the global store to activate DeltaLayer
         if (scenario.results) {
           setActiveScenarioResults(scenario.results);
         }
@@ -76,19 +76,19 @@ export default function ScenarioBuilder() {
     }
   }, [scenario, setActiveScenarioResults]);
 
-  // Agregar modificación localmente
+  // Add a modification locally
   const handleAddMod = (mod: Modification) => {
     setModifications([...changes, mod]);
     toast.success("Modificación agregada al borrador del escenario.");
   };
 
-  // Quitar modificación localmente
+  // Remove a modification locally
   const handleRemoveMod = (index: number) => {
     setModifications(changes.filter((_, i) => i !== index));
     toast.info("Modificación removida.");
   };
 
-  // 1. Crear Escenario en la base de datos (Borrador)
+  // 1. Create the scenario in the database (draft)
   const handleCreate = async () => {
     if (!name.trim()) {
       toast.error("Por favor, especifica un nombre para el escenario.");
@@ -122,11 +122,11 @@ export default function ScenarioBuilder() {
     }
   };
 
-  // 2. Ejecutar Simulación virtual (Regla R16: Confirmación obligatoria)
+  // 2. Run the virtual simulation (rule R16: mandatory confirmation)
   const handleSimulate = async () => {
     if (!activeScenarioId) return;
 
-    // Regla R16: Confirmar acción crítica de simulación virtual
+    // Rule R16: confirm the critical action of a virtual simulation
     const confirmed = window.confirm(
       `¿Confirmar acción de simulación virtual?\n\nSe lanzará el motor hidráulico (WNTR) para evaluar el impacto de las ${changes.length} modificaciones sobre ${network ? `los ${network.total_nodes} nodos de ${network.name}` : "la red"}.`
     );
@@ -142,7 +142,7 @@ export default function ScenarioBuilder() {
     }
   };
 
-  // Limpiar y resetear el cockpit para un escenario nuevo
+  // Clear and reset the cockpit for a new scenario
   const handleReset = () => {
     setActiveScenarioId(null);
     setActiveScenarioResults(null);
@@ -161,7 +161,7 @@ export default function ScenarioBuilder() {
       className="border-fg/10"
     >
       <div className="flex flex-col gap-4 h-full">
-        {/* Cabecera del Panel */}
+        {/* Panel header */}
         <div className="flex flex-col gap-1 border-b border-fg/5 pb-2.5 select-none">
           <span className="text-xs font-bold text-fg-muted block">
             Planificador Hidráulico
@@ -172,9 +172,9 @@ export default function ScenarioBuilder() {
           </h2>
         </div>
 
-        {/* Formulario e Inputs */}
+        {/* Form and inputs */}
         <div className="flex-1 overflow-y-auto pr-1 no-scrollbar flex flex-col gap-4">
-          {/* Campo: Nombre del escenario */}
+          {/* Field: scenario name */}
           <div className="flex flex-col gap-1.5 select-none">
             <label className="text-xs font-bold text-fg-muted">Nombre del Escenario</label>
             <Input
@@ -186,7 +186,7 @@ export default function ScenarioBuilder() {
             />
           </div>
 
-          {/* Estado de Borrador / Modificación */}
+          {/* Draft / modification status */}
           {!activeScenarioId ? (
             <ModificationForm
               changes={changes}
@@ -194,21 +194,21 @@ export default function ScenarioBuilder() {
               onRemoveChange={handleRemoveMod}
             />
           ) : (
-            /* Bloque de Escenario Registrado y Stepper de Progreso (R13) */
+            /* Block of the registered scenario and progress stepper (R13) */
             <div className="flex flex-col gap-4 p-3 bg-surface-base/40 border border-fg/5 rounded-lg">
               <span className="text-xs font-bold text-steel block select-none">
                 Escenario ID: #{activeScenarioId} (Registrado)
               </span>
 
-              {/* Stepper Visual de Progreso */}
+              {/* Visual progress stepper */}
               <div className="flex flex-col gap-3 select-none">
-                {/* Paso 1: Registro */}
+                {/* Step 1: registration */}
                 <div className="flex items-center gap-2.5 text-xs">
                   <CheckCircle className="h-4.5 w-4.5 text-fg shrink-0" />
                   <span className="text-fg-muted">1. Registro en Base de Datos</span>
                 </div>
 
-                {/* Paso 2: Simulación Celery */}
+                {/* Step 2: Celery simulation */}
                 <div className="flex items-center gap-2.5 text-xs">
                   {scenario?.status === "simulando" ? (
                     <BusyInline className="text-status-warning shrink-0" />
@@ -230,7 +230,7 @@ export default function ScenarioBuilder() {
                 </div>
               </div>
 
-              {/* Notas del Servidor de Resultados */}
+              {/* Notes from the results server */}
               {scenario?.result_notes && (
                 <div className="p-2.5 rounded bg-fg/5 border border-line-strong text-xs text-fg tabular-nums leading-relaxed mt-1.5">
                   {scenario.result_notes}
@@ -240,9 +240,9 @@ export default function ScenarioBuilder() {
           )}
         </div>
 
-        {/* Acciones del Footer */}
+        {/* Footer actions */}
         <div className="border-t border-fg/5 pt-3.5 flex flex-col gap-2.5 select-none">
-          {/* Botón: Crear Escenario */}
+          {/* Button: create scenario */}
           {!activeScenarioId && (
             <Button
               onClick={handleCreate}
@@ -261,7 +261,7 @@ export default function ScenarioBuilder() {
             </Button>
           )}
 
-          {/* Botón: Lanzar Simulación Celery */}
+          {/* Button: launch the Celery simulation */}
           {activeScenarioId && scenario?.status === "borrador" && (
             <Button
               onClick={handleSimulate}
@@ -283,7 +283,7 @@ export default function ScenarioBuilder() {
             </Button>
           )}
 
-          {/* Botón: Crear otro Escenario (Reset) */}
+          {/* Button: create another scenario (reset) */}
           {activeScenarioId && scenario?.status !== "simulando" && (
             <Button
               onClick={handleReset}

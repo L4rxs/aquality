@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// F25: los listados de la red ya no tienen tope fijo (5 000 nodos, 1 000 válvulas).
+// F25: the listings of the network no longer have a fixed cap (5 000 nodes, 1 000 valves).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchAllPages } from "./paginate";
 import { apiClient } from "@/lib/api/client";

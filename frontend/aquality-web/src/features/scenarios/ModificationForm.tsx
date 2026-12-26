@@ -18,7 +18,7 @@ type ModificationFormProps = {
   onRemoveChange: (index: number) => void;
 };
 
-// Formulario de Modificaciones del Gemelo Digital — Fase 6 (R13, R23)
+// Digital twin modification form — Phase 6 (R13, R23)
 export default function ModificationForm({
   changes,
   onAddChange,
@@ -26,34 +26,34 @@ export default function ModificationForm({
 }: ModificationFormProps) {
   const { selectedElement } = useMapStore();
 
-  // Estados locales del formulario
+  // Local states of the form
   const [type, setType] = useState<Modification["type"]>("VALVE_STATUS");
   const [elementId, setElementId] = useState("");
   
-  // Parámetros específicos
+  // Specific parameters
   const [newStatus, setNewStatus] = useState<"open" | "closed">("closed");
   const [diameter, setDiameter] = useState(150);
   const [demand, setDemand] = useState(2.5);
   const [tankLevel, setTankLevel] = useState(3.0);
   const [pumpSpeed, setPumpSpeed] = useState(0.8);
   
-  // Adición de tubería
+  // Pipe addition
   const [startNode, setStartNode] = useState("");
   const [endNode, setEndNode] = useState("");
   const [longitude, setLength] = useState(100);
 
-  // INTEGRACIÓN CRÍTICA: Autocompletar elemento_id al hacer clic en el mapa
+  // CRITICAL INTEGRATION: autocomplete element_id on a click on the map
   useEffect(() => {
     if (selectedElement) {
       console.log(`[AQUALITY] Autocompletando formulario con elemento del mapa: ${selectedElement.id}`);
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setElementId(selectedElement.id);
       
-      // Auto-seleccionar tipo en base al tipo de elemento del mapa
+      // Auto-select the type from the type of the map element
       if (selectedElement.type === "tuberia") {
         setType("PIPE_STATUS");
       } else if (selectedElement.type === "nodo") {
-        // Si el ID contiene tanque o bomba, intentar ajustar
+        // If the id contains a tank or a pump, try to adjust
         if (selectedElement.id.toLowerCase().includes("tan") || selectedElement.id.toLowerCase().includes("res")) {
           setType("TANK_LEVEL");
         } else if (selectedElement.id.toLowerCase().includes("bom") || selectedElement.id.toLowerCase().includes("pum")) {
@@ -65,7 +65,7 @@ export default function ModificationForm({
     }
   }, [selectedElement]);
 
-  // Manejar adición de la modificación
+  // Handle the addition of the modification
   const handleAdd = () => {
     if (!elementId && type !== "PIPE_ADD") {
       alert("Por favor, especifica el ID del elemento o selecciónalo en el mapa.");
@@ -114,7 +114,7 @@ export default function ModificationForm({
 
     onAddChange(mod);
     
-    // Limpiar campos comunes
+    // Clear the common fields
     if (type !== "PIPE_ADD") {
       setElementId("");
     } else {
@@ -123,7 +123,7 @@ export default function ModificationForm({
     }
   };
 
-  // Nombres y etiquetas legibles para los tipos
+  // Readable names and labels for the types
   const getTypeLabel = (t: Modification["type"]) => {
     switch (t) {
       case "VALVE_STATUS": return "Estado de Válvula";
@@ -139,7 +139,7 @@ export default function ModificationForm({
 
   return (
     <div className="flex flex-col gap-4 select-none">
-      {/* 1. Selector de Tipo de Modificación */}
+      {/* 1. Modification type selector */}
       <div className="flex flex-col gap-1.5">
         <label htmlFor="modificacion-tipo" className="text-xs font-bold text-fg-muted">Tipo de Modificación</label>
         <select
@@ -160,7 +160,7 @@ export default function ModificationForm({
         </select>
       </div>
 
-      {/* 2. ID del Elemento o Inputs específicos */}
+      {/* 2. Element id or specific inputs */}
       {type !== "PIPE_ADD" ? (
         <div className="flex flex-col gap-1.5">
           <label className="text-xs font-bold text-fg-muted">ID del Elemento afectado</label>
@@ -184,7 +184,7 @@ export default function ModificationForm({
           </div>
         </div>
       ) : (
-        /* Formulario para añadir tubería */
+        /* Form to add a pipe */
         <div className="grid grid-cols-2 gap-3 bg-surface-base/20 border border-fg/5 p-3 rounded-lg">
           <div className="flex flex-col gap-1.5 col-span-2">
             <span className="text-xs font-bold text-steel">Trazado Tubería</span>
@@ -228,9 +228,9 @@ export default function ModificationForm({
         </div>
       )}
 
-      {/* 3. Parámetros e Controles Dinámicos */}
+      {/* 3. Dynamic parameters and controls */}
       <div className="bg-surface-base/10 border border-fg/5 p-3 rounded-lg">
-        {/* Toggle Estado ( VALVE_STATUS, PIPE_STATUS, PUMP_STATUS ) */}
+        {/* Status toggle ( VALVE_STATUS, PIPE_STATUS, PUMP_STATUS ) */}
         {["VALVE_STATUS", "PIPE_STATUS", "PUMP_STATUS"].includes(type) && (
           <div className="flex flex-col gap-1.5">
             <span className="text-xs font-bold text-fg-muted">Establecer Nuevo Estado</span>
@@ -261,7 +261,7 @@ export default function ModificationForm({
           </div>
         )}
 
-        {/* Diámetro Tubería ( PIPE_DIAMETER ) */}
+        {/* Pipe diameter ( PIPE_DIAMETER ) */}
         {type === "PIPE_DIAMETER" && (
           <div className="flex flex-col gap-2">
             <div className="flex justify-between items-center">
@@ -279,7 +279,7 @@ export default function ModificationForm({
           </div>
         )}
 
-        {/* Demanda de Nodo ( NODE_DEMAND ) */}
+        {/* Node demand ( NODE_DEMAND ) */}
         {type === "NODE_DEMAND" && (
           <div className="flex flex-col gap-2">
             <div className="flex justify-between items-center">
@@ -297,7 +297,7 @@ export default function ModificationForm({
           </div>
         )}
 
-        {/* Nivel de Tanque ( TANK_LEVEL ) */}
+        {/* Tank level ( TANK_LEVEL ) */}
         {type === "TANK_LEVEL" && (
           <div className="flex flex-col gap-2">
             <div className="flex justify-between items-center">
@@ -315,7 +315,7 @@ export default function ModificationForm({
           </div>
         )}
 
-        {/* Velocidad de Bomba ( PUMP_SPEED ) */}
+        {/* Pump speed ( PUMP_SPEED ) */}
         {type === "PUMP_SPEED" && (
           <div className="flex flex-col gap-2">
             <div className="flex justify-between items-center">
@@ -334,7 +334,7 @@ export default function ModificationForm({
         )}
       </div>
 
-      {/* 4. Botón Agregar */}
+      {/* 4. Add button */}
       <Button
         onClick={handleAdd}
         className="w-full bg-status-info hover:bg-status-info/90 text-xs font-semibold py-1.5 flex items-center justify-center gap-1.5 select-none cursor-pointer"
@@ -343,7 +343,7 @@ export default function ModificationForm({
         Agregar Modificación
       </Button>
 
-      {/* 5. Lista de Modificaciones añadidas */}
+      {/* 5. List of added modifications */}
       {changes.length > 0 && (
         <div className="mt-2 border-t border-fg/5 pt-3">
           <span className="text-xs font-bold text-fg-muted block mb-2 select-none">

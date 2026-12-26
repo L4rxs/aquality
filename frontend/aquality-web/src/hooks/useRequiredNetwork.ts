@@ -4,11 +4,11 @@ import { useMapStore } from "@/store/mapStore";
 import { useNetworks, type AvailableNetwork } from "@/hooks/useNetworks";
 
 /**
- * Red concreta para los módulos que trabajan sobre una sola red (/watermain,
- * /calibrations). Paso 0 de F6: la barra decía "Todas las redes" mientras el
- * análisis corría sobre una red fija. Si no hay red elegida (o la elegida ya
- * no existe), se fija la primera red real del backend en el store, y la barra
- * superior la muestra; nunca se supone un id que no venga de la API.
+ * Specific network for the modules that work on a single network (/watermain, /calibrations). Step
+ * 0 of F6: the bar said "Todas las redes" while the analysis ran over a fixed network. If there is
+ * no chosen network (or the chosen one no longer exists), the first real network of the backend is
+ * set in the store, and the top bar shows it; an id that does not come from the API is never
+ * assumed.
  */
 export function useRequiredNetwork(): {
   network: AvailableNetwork | null;

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// F24c (D-M2-4): el login no trae ningún usuario escrito.
+// F24c (D-M2-4): the login never comes with a username already written.
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import LoginPage from "./page";

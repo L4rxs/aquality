@@ -1,15 +1,15 @@
 /**
- * Compatibilidad de F10a con las claves de `localStorage` y `sessionStorage` del nombre anterior
- * del producto. Un navegador que ya usaba la plataforma conserva su tema, la
- * posición del mapa, los escenarios y los reconocimientos de alarmas: la
- * primera lectura de la clave nueva copia el valor de la antigua y la borra.
+ * F10a compatibility with the `localStorage` and `sessionStorage` keys of the previous name of the
+ * product. A browser that already used the platform keeps its theme, the position of the map, the
+ * scenarios and the alarm acknowledgements: the first read of the new key copies the value of the
+ * old one and deletes it.
  *
- * Es una ruta de compatibilidad documentada: el test de marca
- * (`tests/test_f10a_standard_layout.py`) permite aquí los nombres antiguos.
+ * It is a documented compatibility path: the brand test (`tests/test_f10a_standard_layout.py`)
+ * allows the old names here.
  */
 import type { StateStorage } from "zustand/middleware";
 
-/** Clave nueva → clave antigua. */
+/** New key → old key. */
 export const OLD_KEYS: Readonly<Record<string, string>> = {
   "aq-theme": "blue360-theme",
   "aq-alarm-acks": "blue360-alarm-acks",
@@ -17,20 +17,20 @@ export const OLD_KEYS: Readonly<Record<string, string>> = {
   "aq-scenario-store": "blue360-scenario-store",
 };
 
-/** Lee `nueva` y, si no existe, migra el valor de su clave antigua. */
-export function readWithMigration(storage: Storage, newOne: string): string | null {
-  const current = storage.getItem(newOne);
+/** Reads `newKey` and, if it does not exist, migrates the value of its old key. */
+export function readWithMigration(storage: Storage, newKey: string): string | null {
+  const current = storage.getItem(newKey);
   if (current !== null) return current;
-  const old = OLD_KEYS[newOne];
+  const old = OLD_KEYS[newKey];
   if (!old) return null;
   const value = storage.getItem(old);
   if (value === null) return null;
-  storage.setItem(newOne, value);
+  storage.setItem(newKey, value);
   storage.removeItem(old);
   return value;
 }
 
-/** Almacén para `persist` de Zustand con la migración de claves. */
+/** Storage for Zustand's `persist` with the key migration. */
 export function compatStorage(storage: () => Storage): () => StateStorage {
   return () => ({
     getItem: (name) => readWithMigration(storage(), name),

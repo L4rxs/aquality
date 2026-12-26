@@ -38,8 +38,8 @@ function Sample({ level }: { level: 0 | 1 | 2 | 3 }) {
 }
 
 /**
- * Leyenda y filtro de la capa de confianza: cuántos nodos están respaldados
- * por cada tipo de evidencia. Lo que el Ministerio necesita ver de un vistazo.
+ * Legend and filter of the confidence layer: how many nodes are backed by each type of evidence.
+ * What the Ministry needs to see at a glance.
  */
 export default function ConfidenceLegend() {
   const isActive = useMapStore((s) => s.activeLayers.includes("confianza"));
@@ -51,9 +51,9 @@ export default function ConfidenceLegend() {
   const { validation } = useValidationThresholds(networkId);
   const pathname = usePathname();
 
-  // Solo en /mapa: el mapa y la capa viven en el cascarón y la capa sigue
-  // activa al cambiar de ruta, pero el panel taparía los paneles de las otras
-  // herramientas (en /audits cubría los resultados, F0.5).
+  // Only in /map: the map and the layer live in the shell and the layer stays active when the route
+  // changes, but the panel would cover those of the other tools (in /audits it covered the results,
+  // F0.5).
   if (!isActive || !(pathname === "/map" || pathname?.startsWith("/map/"))) return null;
 
   return (

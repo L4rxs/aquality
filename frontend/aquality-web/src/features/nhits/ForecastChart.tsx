@@ -19,7 +19,7 @@ import { HistoryPoint, ForecastPoint } from "@/hooks/useForecast";
 import { CHART_THEME } from "@/lib/echarts/theme";
 import { fmtDateTime, fmtDayMonth } from "@/lib/format";
 
-// Registrar componentes para cumplir estrictamente con la regla R5 (Canvas Renderer)
+// Register components to comply strictly with rule R5 (Canvas renderer)
 echarts.use([
   TitleComponent,
   TooltipComponent,
@@ -28,7 +28,7 @@ echarts.use([
   MarkLineComponent,
   LegendComponent,
   LineChart,
-  CanvasRenderer, // Renderer basado en GPU Canvas
+  CanvasRenderer, // GPU Canvas renderer
 ]);
 
 type ForecastChartProps = {
@@ -37,27 +37,28 @@ type ForecastChartProps = {
   nodeId: string;
 };
 
-/** Punto de una serie en el globo del gráfico (ECharts, `trigger: "axis"`): [instante, valor]. */
+/** Point of a series in the chart balloon (ECharts, `trigger: "axis"`): [instant, value]. */
 type AxisPoint = { seriesName?: string; value: [number | string, number] };
 
 export default function ForecastChart({ history, prediction, nodeId }: ForecastChartProps) {
   const c = useThemeColors();
   
-  // Transformar datos a series de tiempo de ECharts
+  // Transform the data into ECharts time series
   const seriesData = useMemo(() => {
-    // 1. Histórico
+    // 1. History
     const histData = history.map((pt) => [
       new Date(pt.timestamp).getTime(),
       pt.demand_ls,
     ]);
 
-    // 2. Predicción
+    // 2. Forecast
     const predData = prediction.map((pt) => [
       new Date(pt.timestamp).getTime(),
       pt.predicted_demand_ls,
     ]);
 
-    // Para suavizar y conectar el histórico con la predicción, insertamos el último punto histórico al inicio
+    // To smooth and join the history with the forecast, the last historical point is inserted at
+    // the start
     if (history.length > 0 && prediction.length > 0) {
       const lastHist = history[history.length - 1];
       predData.unshift([
@@ -66,8 +67,8 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
       ]);
     }
 
-    // 3-4. Banda del intervalo de confianza: solo con IC reales del modelo
-    //      (el backend actual no los entrega → la banda no se dibuja).
+    // 3-4. Band of the confidence interval: only with a real CI from the model (the current backend
+    // does not provide it → the band is not drawn).
     const withCI = prediction.filter(
       (pt): pt is typeof pt & { interval_lower: number; interval_upper: number } =>
         pt.interval_lower != null && pt.interval_upper != null
@@ -78,7 +79,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
       parseFloat((pt.interval_upper - pt.interval_lower).toFixed(3)),
     ]);
 
-    // Insertar punto de conexión con ancho 0 en el "presente" para que la banda inicie perfectamente
+    // Insert a connection point of width 0 in the "present" so the band starts exactly there
     if (history.length > 0 && withCI.length > 0) {
       const lastHist = history[history.length - 1];
       const t = new Date(lastHist.timestamp).getTime();
@@ -86,7 +87,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
       icDiffData.unshift([t, 0]);
     }
 
-    // Timestamp del "presente" (transición de histórico a predicción)
+    // Timestamp of the "present" (transition from history to forecast)
     const presentTimestamp = history.length > 0
       ? new Date(history[history.length - 1].timestamp).getTime()
       : new Date().getTime();
@@ -94,7 +95,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
     return { histData, predData, icLowerData, icDiffData, presentTimestamp };
   }, [history, prediction]);
 
-  // Configuración de ECharts
+  // ECharts configuration
   const option = useMemo(() => {
     const { histData, predData, icLowerData, icDiffData, presentTimestamp } = seriesData;
 
@@ -129,7 +130,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
           fontSize: 12,
           fontFamily: "var(--font-sans)",
         },
-        // Solo se listan las series que realmente tienen datos
+        // Only the series that really have data are listed
         data: [
           "Demanda simulada (48 h)",
           ...(predData.length > 0 ? ["Predicción N-HiTS (24h)"] : []),
@@ -163,8 +164,8 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
             } else if (item.seriesName === "interval_lower_series") {
               lowerVal = item.value[1].toFixed(2);
             } else if (item.seriesName === "Intervalo Confianza (95%)") {
-              // El valor acumulado en el stack es interval_lower + diff = interval_upper
-              // item.value[1] es la diferencia, y necesitamos reconstruir interval_upper
+              // The accumulated value in the stack is interval_lower + diff = interval_upper;
+              // item.value[1] is the difference, and interval_upper has to be rebuilt
               const lower = parseFloat(lowerVal) || 0;
               const diff = item.value[1] || 0;
               upperVal = (lower + diff).toFixed(2);
@@ -231,7 +232,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
         },
       },
       series: [
-        // 1. Serie: Histórico (serie principal, en fg)
+        // 1. Series: history (main series, in fg)
         {
           name: "Demanda simulada (48 h)",
           type: "line",
@@ -244,7 +245,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
             width: 1.5,
           },
         },
-        // 2. Serie: Predicción (secundaria, data-alt punteada)
+        // 2. Series: forecast (secondary, dotted data-alt)
         {
           name: "Predicción N-HiTS (24h)",
           type: "line",
@@ -256,7 +257,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
             width: 2.0,
             type: "dashed",
           },
-          // MarkLine vertical en el timestamp del "Presente"
+          // Vertical MarkLine at the timestamp of the "present"
           markLine: {
             silent: true,
             symbol: ["none", "none"],
@@ -279,7 +280,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
             ],
           },
         },
-        // 3. Serie: interval_lower (Invisible, sirve como base de apilamiento para la sombra)
+        // 3. Series: interval_lower (invisible, the stacking base for the shade)
         {
           name: "interval_lower_series",
           type: "line",
@@ -292,7 +293,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
             opacity: 0,
           },
         },
-        // 4. Serie: interval_upper (diferencia pintada como banda gris)
+        // 4. Series: interval_upper (difference painted as a grey band)
         {
           name: "Intervalo Confianza (95%)",
           type: "line",
@@ -305,17 +306,17 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
             opacity: 0,
           },
           areaStyle: {
-            color: c.lineStrong, // IC 95%: banda gris (DESIGN: banda en line-strong)
+            color: c.lineStrong, // 95% CI: grey band (DESIGN: band in line-strong)
             opacity: 0.35,
           },
         },
       ],
-      // dataZoom (R13): Zoom y Paneo interactivo
+      // dataZoom (R13): interactive zoom and pan
       dataZoom: [
         {
           type: "inside",
           throttle: 50,
-          // Enfocar por defecto en los últimos 2 días históricos + predicción (para ver detalles al cargar)
+          // Focus by default on the last 2 historical days + forecast (to see details on load)
           startValue: new Date().getTime() - 48 * 3600 * 1000,
           endValue: new Date().getTime() + 24 * 3600 * 1000,
         },
@@ -350,7 +351,7 @@ export default function ForecastChart({ history, prediction, nodeId }: ForecastC
           echarts={echarts}
           option={option}
           style={{ height: "100%", width: "100%" }}
-          opts={{ renderer: "canvas" }} // R5: GPU Canvas Renderer (NUNCA SVG)
+          opts={{ renderer: "canvas" }} // R5: GPU canvas renderer (NEVER SVG)
         />
       </div>
     </div>

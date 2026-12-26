@@ -5,7 +5,10 @@ import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import { useMapStore } from "@/store/mapStore";
 import { useSectorsLayer } from "./hooks/useSectorsLayer";
 
-/** Sectores de `[TAGS]` de la red elegida en `/mapa` (F24a). Sin red elegida no dibuja nada. */
+/**
+ * `[TAGS]` sectors of the chosen network in `/map` (F24a). Without a chosen network it draws
+ * nothing.
+ */
 export default function SectorMapLayer() {
   const mapInstance = useMapInstanceStore((s) => s.mapInstance);
   const networkId = useMapStore((s) => s.selectedNetworkId);

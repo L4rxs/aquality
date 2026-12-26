@@ -9,12 +9,12 @@ type MatrixProfileChartProps = {
 };
 
 /**
- * Matrix Profile (STUMPY) del nodo.
+ * Matrix Profile (STUMPY) of the node.
  *
- * Semana 1 (auditoría R4): antes se generaban 50 000 puntos sintéticos con
- * anomalías "inyectadas" para nodos ficticios. El backend calcula el Matrix
- * Profile en la tarea detectar_anomalias_stumpy pero NO lo persiste (la tabla
- * detecciones_anomalias no se escribe), así que no hay serie real que dibujar.
+ * Week 1 (R4 audit): 50 000 synthetic points used to be generated with anomalies "injected" for
+ * fictitious nodes. The backend computes the Matrix Profile in the detect_stumpy_anomalies task but
+ * does NOT persist it (the anomaly_detections table is not written), so there is no real series to
+ * draw.
  */
 export default function MatrixProfileChart({ nodeId }: MatrixProfileChartProps) {
   return (

@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { defineConfig, devices } from "@playwright/test";
 
-// F24b · Grabación del video de demostración (no es una prueba; no corre en CI).
-// Guion e instrucciones: docs/marca/video-demo/README.md
+// F24b · Recording of the demonstration video (it is not a test; it does not run in CI). Script and
+// instructions: docs/marca/video-demo/README.md
 //   npx playwright test --config playwright.video.config.ts
 export default defineConfig({
   testDir: "./video",

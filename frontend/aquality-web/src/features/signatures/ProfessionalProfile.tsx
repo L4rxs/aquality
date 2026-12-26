@@ -7,7 +7,7 @@ import { describeApiError } from "@/lib/api/errors";
 import { PROFILE_STATUS, useSaveProfile, useMyProfile, type MyProfile, type ProfessionalProfile } from "@/hooks/useSignatures";
 import { primaryButton, field, tag } from "./styles";
 
-/** Aviso con doble codificación (DESIGN.md): ■ alarma, ▲ advertencia. */
+/** Notice with double coding (DESIGN.md): ■ alarm, ▲ warning. */
 export function ValidityNotice({ profile }: { profile: ProfessionalProfile }) {
   if (!profile.notice) return null;
   const expired = profile.validity === "vencido" || profile.validity === "sin_certificado";
@@ -22,15 +22,15 @@ export function ValidityNotice({ profile }: { profile: ProfessionalProfile }) {
 const EMPTY = { full_name: "", profession: "Ingeniero(a) civil", license_number: "", license_issued_on: "", certificate_issued_on: "", certificate_expires_on: "" };
 
 /**
- * Perfil profesional (F27): matrícula COPNIA, certificado de vigencia y firma
- * escaneada. Datos personales (Ley 1581): el titular acepta la finalidad antes
- * de guardar; cualquier cambio vuelve a requerir la validación de un admin.
+ * Professional profile (F27): COPNIA licence, validity certificate and scanned signature. Personal
+ * data (Law 1581): the holder accepts the purpose before saving; any change requires the validation
+ * of an admin again.
  */
 export default function ProfessionalProfileForm() {
   const { data, isLoading, error } = useMyProfile();
   if (isLoading) return <p className="text-[13px] text-fg-muted">Cargando el perfil…</p>;
   if (error || !data) return <p role="alert" className="text-[13px] text-status-alarm">■ {describeApiError(error)}</p>;
-  // La clave reinicia el formulario con los datos guardados cada vez que el perfil cambia
+  // The key resets the form with the saved data every time the profile changes
   return <Form key={`${data.profile?.id ?? "nuevo"}-${data.profile?.status ?? ""}-${data.profile?.license_number ?? ""}`} data={data} />;
 }
 

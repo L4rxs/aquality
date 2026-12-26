@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// F24c (D-M2-8): con el sistema detectado, "Sistema detectado: …" sale una sola vez.
+// F24c (D-M2-8): with the system detected, "Sistema detectado: …" appears only once.
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Decision, PreliminaryReport } from "@/hooks/useNetworkImport";

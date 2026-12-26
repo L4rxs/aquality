@@ -17,7 +17,7 @@ import { MOTION } from "@/lib/motion";
 import { useMapStore } from "@/store/mapStore";
 import { useUIStore } from "@/store/uiStore";
 
-/** Marca de severidad: ■ relleno para alarma, ▲ en contorno para advertencia, guion para informativa. */
+/** Severity mark: filled ■ for an alarm, outlined ▲ for a warning, a dash for informative. */
 function Mark({ severity }: { severity: AlertGroup["severity"] }) {
   if (severity === "critical")
     return <span className="grid h-11 w-11 shrink-0 place-items-center bg-status-alarm text-lg font-bold text-surface-base" aria-hidden>■</span>;
@@ -33,9 +33,9 @@ function Mark({ severity }: { severity: AlertGroup["severity"] }) {
 const SEVERITY_NAME = { critical: "alarma", warning: "advertencia", info: "informativa" } as const;
 
 /**
- * Alertas vigentes agrupadas por tipo, severidad y origen (F24b). Una fila por
- * grupo con cuántas son, qué nudos toca y desde cuándo; se despliega para ver
- * cada alerta. Las de la simulación dicen que vienen del modelo.
+ * Active alerts grouped by type, severity and origin (F24b). One row per group with how many there
+ * are, which nodes they touch and since when; it unfolds to see each alert. Those of the simulation
+ * say they come from the model.
  */
 export default function GroupedAlerts({ alerts, networkId, loading }: { alerts: ActiveAlert[] | undefined; networkId: number; loading: boolean }) {
   const router = useRouter();
@@ -86,7 +86,8 @@ export default function GroupedAlerts({ alerts, networkId, loading }: { alerts: 
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-baseline gap-x-2">
                         <span className="font-bold">{alertTypeName(g.type)}</span>
-                        {/* F24c (D-M2-9): las alertas agrupadas de la simulación cuentan nodos, como el mapa */}
+                        {/* F24c (D-M2-9): the grouped alerts of the simulation count nodes, like
+                            the map */}
                         <span className="metric-value font-bold" data-testid="conteo-grupo">
                           {g.affectedNodes != null
                             ? `${fmtInt(g.affectedNodes)} ${g.affectedNodes === 1 ? "nodo" : "nodos"}`

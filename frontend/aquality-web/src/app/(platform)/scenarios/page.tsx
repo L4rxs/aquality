@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 import DeltaLayer from "@/features/scenarios/DeltaLayer";
 
-// REGLA R8: Carga perezosa (Lazy loading) de componentes interactivos pesados
+// RULE R8: lazy loading of heavy interactive components
 const ScenarioBuilder = dynamic(() => import("@/features/scenarios/ScenarioBuilder"), {
   ssr: false,
   loading: () => <ModulePanelSkeleton width={360} />,
@@ -16,18 +16,18 @@ const ComparisonView = dynamic(() => import("@/features/scenarios/ComparisonView
   ssr: false,
 });
 
-// Página del Módulo What-If: Generación de Escenarios y Capas Delta (R13, R23)
-// El HydraulicMap, MapToolbar y PropertiesPanel viven en AqualityShell y nunca se reinician.
+// What-If module page: scenario building and delta layers (R13, R23). HydraulicMap, MapToolbar and
+// PropertiesPanel live in AqualityShell and are never restarted.
 export default function ScenariosPage() {
   return (
     <>
-      {/* Controlador GIS de Capa Delta (inyecta círculos y auras neón dinámicamente) */}
+      {/* GIS controller of the delta layer (injects circles and neon halos dynamically) */}
       <DeltaLayer />
 
-      {/* Panel Flotante What-If: Constructor de Escenarios y Modificaciones */}
+      {/* Floating What-If panel: builder of scenarios and modifications */}
       <ScenarioBuilder />
 
-      {/* Panel Flotante de Resultados: Comparativa y activación Delta (Aparece al completar) */}
+      {/* Floating results panel: comparison and delta activation (appears on completion) */}
       <ComparisonView />
     </>
   );

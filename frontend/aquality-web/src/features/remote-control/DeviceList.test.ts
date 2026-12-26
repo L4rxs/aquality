@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// F25: la tabla de telecontrol dibuja por tramos para redes con miles de válvulas.
+// F25: the remote control table is drawn in stretches for networks with thousands of valves.
 import { describe, expect, it } from "vitest";
 import { visibleRows, ROW_STEP } from "./DeviceList";
 import type { Device } from "@/hooks/useRemoteControl";

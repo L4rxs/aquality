@@ -20,7 +20,7 @@ type ValveControlProps = {
 };
 
 // ──────────────────────────────────────────────────────────────────────
-// Control de operación individual de válvula/bomba con simulación previa (R13, R16, R23)
+// Operation control of a single valve/pump with a prior simulation (R13, R16, R23)
 // ──────────────────────────────────────────────────────────────────────
 
 export default function ValveControl({
@@ -33,12 +33,12 @@ export default function ValveControl({
   onApply,
   onCancel,
 }: ValveControlProps) {
-  // Estado propuesto (toggle) — inverso del actual
+  // Proposed status (toggle) — the inverse of the current one
   const [proposedState, setProposedState] = useState<DeviceStatus>(
     device.status === "open" ? "closed" : "open"
   );
 
-  // Sincronizar el estado propuesto cuando cambia el dispositivo
+  // Keep the proposed status in sync when the device changes
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setProposedState(device.status === "open" ? "closed" : "open");
@@ -49,7 +49,7 @@ export default function ValveControl({
   const typeLabel = device.type === "pump" ? "Bomba" : "Válvula";
   const actionLabel = isProposedOpen ? "Abrir" : "Cerrar";
 
-  // Disparar simulación previa al activar el toggle
+  // Trigger the prior simulation when the toggle is activated
   const handleToggle = () => {
     const newStatus: DeviceStatus = isOpen ? "closed" : "open";
     setProposedState(newStatus);
@@ -58,7 +58,7 @@ export default function ValveControl({
     onOperate({ deviceId: device.id, newStatus });
   };
 
-  // Confirmar aplicación del cambio (R16: doble confirmación)
+  // Confirm the application of the change (R16: double confirmation)
   const handleConfirm = () => {
     const confirmed = window.confirm(
       `[AQUALITY] ¿Confirma ${actionLabel.toLowerCase()} ${typeLabel.toLowerCase()} ${device.id}?\n\n` +
@@ -74,7 +74,7 @@ export default function ValveControl({
     onApply(device.id, proposedState);
   };
 
-  // Colores según riesgo
+  // Colours by risk
   const riskConfig = {
     bajo: { color: "text-fg", bg: "bg-fg/10", border: "border-line-strong", icon: ShieldCheck, label: "BAJO" },
     desconocido: { color: "text-fg-muted", bg: "bg-fg/10", border: "border-line-strong", icon: ShieldAlert, label: "SIN DATOS" },
@@ -84,7 +84,7 @@ export default function ValveControl({
 
   return (
     <div className="flex flex-col gap-3 px-1" data-testid="valve-control">
-      {/* ─── Encabezado del dispositivo seleccionado ─── */}
+      {/* ─── Header of the selected device ─── */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <div className={`p-1.5 rounded-lg ${isOpen ? "bg-fg/10" : "bg-status-alarm/10"}`}>
@@ -98,7 +98,7 @@ export default function ValveControl({
           </div>
         </div>
 
-        {/* LED de estado actual */}
+        {/* Current status LED */}
         <StatusIndicator
           status={isOpen ? "normal" : "alarm"}
           label={isOpen ? "Abierta" : "Cerrada"}
@@ -110,7 +110,7 @@ export default function ValveControl({
         />
       </div>
 
-      {/* ─── Toggle de operación ─── */}
+      {/* ─── Operation toggle ─── */}
       <div className="flex items-center justify-between px-3 py-2.5 rounded-lg bg-surface-base/60 border border-fg/5">
         <div className="flex flex-col gap-0.5">
           <span className="text-xs text-fg-subtle font-bold">
@@ -121,7 +121,7 @@ export default function ValveControl({
           </span>
         </div>
 
-        {/* Switch Toggle con animación */}
+        {/* Animated toggle switch */}
         <button
           type="button"
           onClick={handleToggle}
@@ -143,7 +143,7 @@ export default function ValveControl({
         </button>
       </div>
 
-      {/* ─── Estado de simulación ─── */}
+      {/* ─── Simulation status ─── */}
       {remoteControlState === "simulando" && (
         <div className="flex items-center justify-center gap-2 py-3 rounded-lg bg-status-warning/5 border border-status-warning/20">
           <BusyInline className="text-status-warning" />
@@ -153,24 +153,24 @@ export default function ValveControl({
         </div>
       )}
 
-      {/* ─── Resultados de la simulación ─── */}
+      {/* ─── Simulation results ─── */}
       {remoteControlState === "completado" && impact && (
         <div className="flex flex-col gap-2.5" data-testid="simulation-results">
-          {/* Métricas de impacto */}
+          {/* Impact metrics */}
           <div className="grid grid-cols-3 gap-1.5">
-            {/* Nodos afectados */}
+            {/* Affected nodes */}
             <div className="flex flex-col items-center gap-1 p-2 rounded-lg bg-surface-base/60 border border-fg/5">
               <span className="text-[15px] font-bold text-fg tabular-nums">{impact.affectedNodes ?? NO_DATA}</span>
               <span className="text-xs text-fg-subtle font-bold text-center leading-tight">Nodos Afectados</span>
             </div>
 
-            {/* Delta de presión */}
+            {/* Pressure delta */}
             <div className="flex flex-col items-center gap-1 p-2 rounded-lg bg-surface-base/60 border border-fg/5">
               <span className="text-[15px] font-bold text-fg tabular-nums">{impact.maxPressureDelta ?? NO_DATA}</span>
               <span className="text-xs text-fg-subtle font-bold text-center leading-tight">Delta Máx (mca)</span>
             </div>
 
-            {/* Riesgo */}
+            {/* Risk */}
             {(() => {
               const rc = riskConfig[impact.risk];
               const RiskIcon = rc.icon;
@@ -183,7 +183,7 @@ export default function ValveControl({
             })()}
           </div>
 
-          {/* Advertencia si riesgo alto */}
+          {/* Warning if the risk is high */}
           {impact.risk === "alto" && (
             <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-status-alarm/10 border border-status-alarm/20">
               <AlertTriangle className="h-3.5 w-3.5 text-status-alarm shrink-0" />
@@ -193,9 +193,9 @@ export default function ValveControl({
             </div>
           )}
 
-          {/* Botones de acción */}
+          {/* Action buttons */}
           <div className="flex items-center gap-2">
-            {/* Botón Confirmar (solo si riesgo bajo o medio) */}
+            {/* Confirm button (only if the risk is low or medium) */}
             <button
               type="button"
               onClick={handleConfirm}
@@ -210,7 +210,7 @@ export default function ValveControl({
               Aprobar comando
             </button>
 
-            {/* Botón Cancelar */}
+            {/* Cancel button */}
             <button
               type="button"
               onClick={onCancel}
@@ -223,7 +223,7 @@ export default function ValveControl({
         </div>
       )}
 
-      {/* ─── Error real (sin resultados inventados) ─── */}
+      {/* ─── Real error (no invented results) ─── */}
       {remoteControlState === "error" && (
         <div className="flex flex-col gap-2 px-3 py-2 rounded-lg bg-status-alarm/10 border border-status-alarm/20" role="alert">
           <div className="flex items-center gap-2">
@@ -243,7 +243,7 @@ export default function ValveControl({
         </div>
       )}
 
-      {/* ─── Estado idle (sin simulación activa) ─── */}
+      {/* ─── Idle state (no active simulation) ─── */}
       {remoteControlState === "idle" && (
         <div className="text-center text-xs text-fg-subtle py-2">
           Cambie el toggle para iniciar simulación previa automática

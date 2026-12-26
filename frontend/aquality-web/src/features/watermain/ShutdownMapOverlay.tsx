@@ -13,13 +13,13 @@ import type { PipeCollection, ShutdownResult } from "@/hooks/useShutdownAnalysis
 
 const SRC = "cierre-fuente";
 
-// Tubería, elementos y caídas en "resultados" (encima de la red); ■/▲ en
-// "símbolos", siempre encima de todo lo anterior (ver lib/maplibre/layers.ts).
+// Pipe, elements and drops in "resultados" (above the network); ■/▲ in "simbolos", always on top of
+// all the previous (see lib/maplibre/layers.ts).
 const LAYERS: GroupedLayer[] = [
-  // Zona de cierre (paso 0A de F27; lenguaje de F24a). Doble codificación de DESIGN.md:
-  // con nodos sin servicio, trama diagonal roja con contorno continuo y el rótulo
-  // "■ Zona de cierre · N sin servicio"; si no, contorno ámbar discontinuo (▲) sin relleno.
-  // La trama deja ver la red debajo (un relleno liso la tapaba).
+  // Shutdown zone (step 0A of F27; language of F24a). Double coding of DESIGN.md: with nodes
+  // without service, a red diagonal hatch with a continuous outline and the label "■ Zona de cierre
+  // · N sin servicio"; otherwise, a dashed amber outline (▲) without fill. The hatch lets the
+  // network below be seen (a flat fill covered it).
   {
     group: "resultados",
     spec: {
@@ -81,7 +81,8 @@ const LAYERS: GroupedLayer[] = [
   {
     group: "resultados",
     spec: {
-      // F24a: la válvula que se cierra se dibuja con el corbatín relleno (cerrada); la bomba, con su ficha
+      // F24a: the valve being closed is drawn with the filled bow tie (closed); the pump, with its
+      // token
       id: "cierre-elementos", type: "symbol", source: SRC, filter: ["==", ["get", "role"], "elemento"],
       layout: {
         "icon-image": ["case", ["==", ["get", "type"], "bomba"], `${ICON_PREFIX}bomba`, `${ICON_PREFIX}valvula-cierre-cerrada`],
@@ -118,11 +119,11 @@ const LAYERS: GroupedLayer[] = [
   },
 ];
 
-// F27b: por debajo de la z13 las teselas solo traen troncales (≥ 150 mm desde z11,
-// ≥ 300 mm más lejos) y una red extensa abre en z11,5: en /watermain, donde hay que
-// elegir una tubería, parecía que la red no tenía tuberías. F24b: hasta la z13 se
-// dibujan todas con la misma tesela pedida con `todas=1` (antes, con el GeoJSON de
-// toda la red, que el navegador guardaba entero); desde la z13 las dibuja el mapa base.
+// F27b: below z13 the tiles only bring trunk mains (≥ 150 mm from z11, ≥ 300 mm further away) and a
+// wide network opens at z11.5: in /watermain, where a pipe has to be chosen, it looked as if the
+// network had no pipes. F24b: up to z13 they are all drawn with the same tile requested with
+// `all=1` (before, with the GeoJSON of the whole network, which the browser kept entire); from z13
+// the base map draws them.
 const NETWORK_SRC = "cierre-red-completa";
 const NETWORK_LAYERS: GroupedLayer[] = [
   {
@@ -135,7 +136,7 @@ const NETWORK_LAYERS: GroupedLayer[] = [
   },
 ];
 
-/** URL de las teselas con todas las tuberías de la red (misma versión que el mapa). */
+/** URL of the tiles with every pipe of the network (same version as the map). */
 function useAllPipesUrl(networkId: number | null | undefined): string | null {
   const version = useMapStore((s) => (networkId != null ? s.networkConfigs[networkId]?.tilesVersion ?? null : null));
   const [martinUrl, setMartinUrl] = useState<string | null>(null);
@@ -153,23 +154,22 @@ function useAllPipesUrl(networkId: number | null | undefined): string | null {
 type Props = {
   selectedPipeId: string | null;
   result: ShutdownResult | null;
-  /** Geometría solo de la tubería elegida y de las que cierra el análisis (F24b). */
+  /** Geometry only of the chosen pipe and of those the analysis closes (F24b). */
   pipesGeoJSON: PipeCollection | null;
-  /** Red del análisis, para dibujar sus sectores (F24a). */
+  /** Network of the analysis, to draw its sectors (F24a). */
   networkId?: number | null;
 };
 
 /**
- * Impacto del cierre en el mapa (DESIGN.md): la zona de cierre (envolvente del
- * segmento aislado: ■ relleno rojo si deja nodos sin servicio, ▲ contorno ámbar
- * discontinuo si no), la tubería y los elementos que se
- * cierran en gris claro de selección; nodos sin servicio con ■ rojo, bajo el
- * mínimo con ▲ ámbar y con caída como punto neutro. Lo que no cambia no se
- * dibuja encima del mapa base de la red.
+ * Impact of the shutdown on the map (DESIGN.md): the shutdown zone (envelope of the isolated
+ * segment: ■ filled red if it leaves nodes without service, ▲ dashed amber outline if not), the
+ * pipe and the elements that are closed in light selection grey; nodes without service with a red
+ * ■, below the minimum with an amber ▲ and with a drop as a neutral dot. What does not change is
+ * not drawn over the base map of the network.
  */
 export default function ShutdownMapOverlay({ selectedPipeId, result, pipesGeoJSON, networkId }: Props) {
   const { mapInstance } = useMapInstanceStore();
-  // F24a: sectores de [TAGS] como contexto del cierre
+  // F24a: [TAGS] sectors as context of the shutdown
   useSectorsLayer(mapInstance, networkId ?? null);
 
   const data = useMemo<GeoJSON.FeatureCollection | null>(() => {
@@ -195,7 +195,7 @@ export default function ShutdownMapOverlay({ selectedPipeId, result, pipesGeoJSO
           if (ge && e.id !== selectedPipeId) features.push({ type: "Feature", geometry: ge, properties: { role: "tubo", id: e.id } });
           continue;
         }
-        // Válvula o bomba del modelo: se marca en el punto medio de sus nodos
+        // Valve or pump of the model: marked at the midpoint of its nodes
         const a = pos.get(e.start_node);
         const b = pos.get(e.end_node);
         if (a?.lon != null && a.lat != null && b?.lon != null && b.lat != null) {
@@ -208,7 +208,8 @@ export default function ShutdownMapOverlay({ selectedPipeId, result, pipesGeoJSO
       }
       for (const n of result.nodes) {
         if (n.lon == null || n.lat == null) continue;
-        // ■ sin servicio · ▲ bajo el mínimo o ya bajo él y empeora · punto gris con caída
+        // ■ without service · ▲ below the minimum or already below it and getting worse · grey dot
+        // with a drop
         if (!["sin_servicio", "bajo_minimo", "empeora_bajo_minimo", "con_caida"].includes(n.status)) continue;
         features.push({
           type: "Feature",
@@ -222,8 +223,8 @@ export default function ShutdownMapOverlay({ selectedPipeId, result, pipesGeoJSO
 
   useGeoJSONLayer(mapInstance, { source: SRC, data, layers: LAYERS });
 
-  // F24a: con el resultado, la zona de cierre queda centrada en el área visible
-  // (el padding del mapa ya descuenta el panel del módulo y el inspector)
+  // F24a: with the result, the shutdown zone is centred in the visible area (the map padding
+  // already discounts the module panel and the inspector)
   const shutdownZone = result?.shutdown_zone?.geometry ?? null;
   useEffect(() => {
     if (!mapInstance || !shutdownZone) return;

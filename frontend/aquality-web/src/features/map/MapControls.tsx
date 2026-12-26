@@ -23,7 +23,7 @@ const MEASURE_SOURCE = "medicion-src";
 const MEASURE_LINE = "medicion-linea";
 const MEASURE_POINTS = "medicion-puntos";
 
-/** Distancia sobre el terreno entre dos puntos [lon, lat], en metros (haversine). */
+/** Ground distance between two [lon, lat] points, in metres (haversine). */
 function distanceMeters(a: [number, number], b: [number, number]): number {
   const R = 6371008.8;
   const rad = (d: number) => (d * Math.PI) / 180;
@@ -38,8 +38,8 @@ const btn =
 const btnActive = "bg-fg text-surface-base hover:bg-fg";
 
 /**
- * Controles del mapa en un solo grupo: zoom, encuadre, orientación, vista 3D,
- * medición, capas y exportación. Se desplazan cuando el inspector está abierto.
+ * Map controls in a single group: zoom, framing, orientation, 3D view, measuring, layers and
+ * export. They shift when the inspector is open.
  */
 export default function MapControls() {
   const mapInstance = useMapInstanceStore((s) => s.mapInstance);
@@ -54,7 +54,7 @@ export default function MapControls() {
 
   const measuring = activeTool === "measure";
 
-  // Reflejar la inclinación real del mapa en el botón 3D
+  // Reflect the real pitch of the map in the 3D button
   useEffect(() => {
     if (!mapInstance) return;
     const onPitch = () => setIs3D(mapInstance.getPitch() > 10);
@@ -64,7 +64,7 @@ export default function MapControls() {
     };
   }, [mapInstance]);
 
-  // Herramienta de medición: dos clics definen un tramo y se muestra su longitud
+  // Measuring tool: two clicks define a stretch and its length is shown
   useEffect(() => {
     if (!mapInstance || !measuring) return;
 
@@ -108,7 +108,7 @@ export default function MapControls() {
 
     const onClick = (e: MapMouseEvent) => {
       const p: [number, number] = [e.lngLat.lng, e.lngLat.lat];
-      // Con un tramo ya medido, el siguiente clic empieza uno nuevo
+      // With a stretch already measured, the next click starts a new one
       points.current = points.current.length >= 2 ? [p] : [...points.current, p];
       setNPoints(points.current.length);
       setDistance(points.current.length === 2 ? distanceMeters(points.current[0], points.current[1]) : null);
@@ -134,7 +134,7 @@ export default function MapControls() {
         if (mapInstance.getLayer(MEASURE_POINTS)) mapInstance.removeLayer(MEASURE_POINTS);
         if (mapInstance.getSource(MEASURE_SOURCE)) mapInstance.removeSource(MEASURE_SOURCE);
       } catch {
-        // El estilo puede estar cambiando; las capas de medición ya no existen
+        // The style may be changing; the measuring layers no longer exist
       }
     };
   }, [mapInstance, measuring, setActiveTool]);
@@ -150,7 +150,7 @@ export default function MapControls() {
     });
   };
 
-  // Al entrar o salir de la medición se descarta el tramo anterior
+  // Entering or leaving the measuring mode discards the previous stretch
   const toggleMeasurement = () => {
     setDistance(null);
     setNPoints(0);

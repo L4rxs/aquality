@@ -3,11 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 
 // ──────────────────────────────────────────────────────────────────────
-// F27b · gestión de usuarios (solo admin; el backend lo exige con require_role).
-//   GET  /users                     usuarios, roles y largo mínimo de la contraseña
-//   POST /users                     crea con rol y contraseña inicial (se cambia al entrar)
-//   POST /users/{id}/activation     desactiva o reactiva (nada se borra)
-//   POST /users/{id}/password       contraseña temporal
+// F27b · user management (admin only; the backend enforces it with require_role).
+//   GET  /users                     users, roles and minimum password length
+//   POST /users                     creates with role and initial password (changed on entry)
+//   POST /users/{id}/activation     deactivates or reactivates (nothing is deleted)
+//   POST /users/{id}/password       temporary password
 // ──────────────────────────────────────────────────────────────────────
 
 export type Role = "admin" | "gerencia" | "ingeniero" | "operador";

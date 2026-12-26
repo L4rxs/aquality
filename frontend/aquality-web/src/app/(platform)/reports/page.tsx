@@ -10,8 +10,8 @@ const ReportsPanel = dynamic(() => import("@/features/reports/ReportsPanel"), {
   loading: () => <ModulePanelSkeleton width={480} />,
 });
 
-// Reportes regulatorios (Semana 4): el enlace "Reportes" de la barra superior
-// apuntaba a una ruta inexistente. Protegida por el AuthGuard del grupo (platform).
+// Regulatory reports (Week 4): the "Reportes" link of the top bar pointed to a route that did not
+// exist. Protected by the AuthGuard of the (platform) group.
 export default function ReportsPage() {
   return <ReportsPanel />;
 }

@@ -3,14 +3,13 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { fmtNum } from "@/lib/format";
 
 /**
- * Gráficas de serie del lenguaje visual (F24b, DESIGN.md "Visualización de datos").
+ * Series charts of the visual language (F24b, DESIGN.md "Visualización de datos").
  *
- * - Serie principal en `fg`, segunda serie en `data-alt`, banda normal y
- *   referencias en `line-strong`. Solo los puntos fuera de banda toman color,
- *   con su forma: ■ por debajo del mínimo (alarma) y ▲ por encima del máximo
- *   (advertencia), salvo que `fueraDeBanda` diga otra cosa.
- * - Un hueco (null) corta la línea: nunca se interpola un dato que no existe.
- * - SVG con clases de tokens: sigue el tema y no depende del canvas.
+ * - Main series in `fg`, second series in `data-alt`, normal band and references in `line-strong`.
+ *   Only the points outside the band take colour, with their shape: ■ below the minimum (alarm) and
+ *   ▲ above the maximum (warning), unless `outOfBand` says otherwise.
+ * - A gap (null) cuts the line: data that does not exist is never interpolated.
+ * - SVG with token classes: it follows the theme and does not depend on the canvas.
  */
 
 export type Band = { min: number | null; max: number | null };
@@ -19,27 +18,27 @@ type Severity = "alarm" | "warning";
 
 export type SeriesProps = {
   values: (number | null)[];
-  /** Segunda serie neutra (comparación), opcional. */
+  /** Second neutral series (comparison), optional. */
   comparison?: (number | null)[];
   band?: Band;
-  /** Línea de referencia (p. ej. el límite SSPD), con su rótulo. */
+  /** Reference line (e.g. the SSPD limit), with its label. */
   reference?: { value: number; label: string };
-  /** Severidad por debajo del mínimo y por encima del máximo de la banda. */
+  /** Severity below the minimum and above the maximum of the band. */
   outOfBand?: { low: Severity; high: Severity };
-  /** Escala vertical fija; si no, se ajusta a los datos y a la banda. */
+  /** Fixed vertical scale; otherwise it adjusts to the data and the band. */
   domain?: [number, number];
   height?: number;
-  /** Con ejes: rótulos de las marcas del eje x (mismo largo que `valores`) y unidad del eje y. */
+  /** With axes: labels of the x axis ticks (same length as `values`) and unit of the y axis. */
   axes?: { labelsX: string[]; unit: string; decimals?: number };
-  /** Texto accesible que resume la gráfica. */
+  /** Accessible text that summarises the chart. */
   tag: string;
   className?: string;
 };
 
-/** Ancho real del contenedor, para dibujar en píxeles (textos y marcas sin deformar). */
-function useWidth(isInitial = 240) {
+/** Real width of the container, to draw in pixels (texts and marks without distortion). */
+function useWidth(initial = 240) {
   const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(isInitial);
+  const [width, setWidth] = useState(initial);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -65,9 +64,9 @@ function domainOf(values: (number | null)[], extras: (number | null | undefined)
 }
 
 /**
- * Bordes de la banda que entran en la escala: solo los que quedan cerca de los
- * datos (a menos de un rango de datos). Si no, una banda ancha (15–50 mca)
- * aplastaría una serie que varía 2 mca y no se vería su forma.
+ * Edges of the band that enter the scale: only those close to the data (within one data range).
+ * Otherwise a wide band (15–50 mca) would flatten a series that varies by 2 mca and its shape would
+ * not be seen.
  */
 function nearbyEdges(data: (number | null)[], band?: Band): number[] {
   const v = data.filter((x): x is number => x != null && Number.isFinite(x));
@@ -78,7 +77,7 @@ function nearbyEdges(data: (number | null)[], band?: Band): number[] {
   return [band.min, band.max].filter((b): b is number => b != null && b >= lo - range && b <= hi + range);
 }
 
-/** Tramos continuos de la serie (los null cortan la línea). */
+/** Continuous stretches of the series (nulls cut the line). */
 function stretches(values: (number | null)[], x: (i: number) => number, y: (v: number) => number): string[] {
   const out: string[] = [];
   let current = "";
@@ -119,7 +118,7 @@ export default function Series({
   const y = (v: number) => up + (1 - (v - lo) / (hi - lo)) * (height - up - down);
   const yc = (v: number) => Math.min(height - down, Math.max(up, y(v)));
 
-  // Tramos fuera de banda: índices consecutivos por debajo del mínimo o por encima del máximo.
+  // Stretches outside the band: consecutive indices below the minimum or above the maximum.
   const side = (v: number | null): "low" | "high" | null =>
     v == null ? null : band?.min != null && v < band.min ? "low" : band?.max != null && v > band.max ? "high" : null;
   const outsideStretches: { side: "low" | "high"; from: number; to: number }[] = [];

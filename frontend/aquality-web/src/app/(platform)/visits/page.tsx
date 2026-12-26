@@ -14,16 +14,16 @@ const VisitsPanel = dynamic(() => import("@/features/visits/VisitsPanel"), {
   loading: () => <ModulePanelSkeleton width={VISIT_PANEL_WIDTH} />,
 });
 
-// Preparación de visitas de campo desde la oficina (F12): sugerencias con su
-// porqué, presión esperada a la hora de la visita, hoja imprimible con QR,
-// enlace de solo lectura para la cuadrilla y cierre con el cambio de confianza.
+// Preparation of field visits from the office (F12): suggestions with their reason, expected
+// pressure at the visit time, printable sheet with QR, read-only link for the crew and closing with
+// the change in confidence.
 export default function VisitsPage() {
   const { network, networkId } = useRequiredNetwork();
   const [selection, setSelection] = useState<{ network: number | null; id: number | null }>({ network: null, id: null });
-  // Al cambiar de red se descarta el plan elegido en la anterior
+  // Changing the network discards the plan chosen in the previous one
   const id = selection.network === networkId ? selection.id : null;
   const { data: plan } = usePlan(id);
-  // Vista previa de un plan nuevo (sugerencias y elegidos), antes de crearlo
+  // Preview of a new plan (suggestions and chosen points), before creating it
   const [previous, setPrevious] = useState<{ network: number | null; points: MapPoint[] } | null>(null);
   const networkPlan = plan && plan.network.id === networkId ? plan : null;
 
@@ -39,10 +39,10 @@ export default function VisitsPage() {
         networkId={networkId}
         networkName={network?.name ?? null}
         selection={id}
-        onSelect={(newItem) => setSelection({ network: networkId, id: newItem })}
+        onSelect={(id) => setSelection({ network: networkId, id })}
         onPreview={(p) => setPrevious(p ? { network: networkId, points: p } : null)}
       />
-      <VisitsMapOverlay points={points} key={key} />
+      <VisitsMapOverlay points={points} viewKey={key} />
     </>
   );
 }

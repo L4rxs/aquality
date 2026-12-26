@@ -18,7 +18,10 @@ type Props = {
 const selectCls =
   "w-full rounded-md bg-surface-base/20 border border-fg/10 px-3 py-2 text-sm text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-steel";
 
-/** Sistema de coordenadas: confirmar el detectado, elegir entre candidatos o georreferenciar coordenadas locales. */
+/**
+ * Coordinate system: confirm the detected one, choose among candidates or georeference local
+ * coordinates.
+ */
 export default function CoordinateForm({ report, decision, systems, change }: Props) {
   const { coordinates } = report;
   const [node, setNode] = useState(coordinates.reference_nodes[0]?.id ?? "");
@@ -38,7 +41,7 @@ export default function CoordinateForm({ report, decision, systems, change }: Pr
       <h4 className="text-sm font-semibold text-fg flex items-center gap-1.5">
         <MapPinned className="h-4 w-4" /> Coordenadas
       </h4>
-      {/* F24c (D-M2-8): con el sistema detectado, el mensaje del informe repite la línea de abajo */}
+      {/* F24c (D-M2-8): with the system detected, the message of the report repeats the line below */}
       {coordinates.status !== "detectado" && <p className="text-sm text-fg-muted">{coordinates.message}</p>}
 
       {coordinates.status === "detectado" && (

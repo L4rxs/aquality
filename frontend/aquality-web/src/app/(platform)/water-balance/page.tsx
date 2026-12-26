@@ -6,22 +6,22 @@ import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 import BalanceMapOverlay from "@/features/water-balance/BalanceMapOverlay";
 
-// REGLA R8: Carga perezosa (Lazy loading) del BalanceDashboard con ssr: false
+// RULE R8: lazy loading of BalanceDashboard with ssr: false
 const BalanceDashboard = dynamic(() => import("@/features/water-balance/BalanceDashboard"), {
   ssr: false,
   loading: () => <ModulePanelSkeleton width={1020} />,
 });
 
-// Página del Módulo de Balance Hídrico (R13, R15, R23)
-// IANC de toda la red y pérdidas por tramo entre macromedidores.
-// El HydraulicMap, MapToolbar y PropertiesPanel viven en AqualityShell y nunca se reinician.
+// Water balance module page (R13, R15, R23). Non-revenue water of the whole network and losses per
+// stretch between bulk meters. HydraulicMap, MapToolbar and PropertiesPanel live in AqualityShell
+// and are never restarted.
 export default function BalancePage() {
   return (
     <>
-      {/* Tramos entre macromedidores sobre el mapa */}
+      {/* Stretches between bulk meters on the map */}
       <BalanceMapOverlay />
 
-      {/* Dashboard de Balance e IANC (Lazy Loaded - R8) */}
+      {/* Balance and non-revenue water dashboard (lazy loaded - R8) */}
       <BalanceDashboard />
     </>
   );

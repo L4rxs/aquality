@@ -13,7 +13,7 @@ import { useNodeSeries } from "@/hooks/useNetworkNodes";
 import { CHART_THEME } from "@/lib/echarts/theme";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Error Boundary Específico para ECharts (Degradación Elegante - Regla R25)
+// Error boundary specific to ECharts (graceful degradation - rule R25)
 // ─────────────────────────────────────────────────────────────────────────────
 class ChartErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
   constructor(props: { children: React.ReactNode }) {
@@ -48,7 +48,7 @@ class ChartErrorBoundary extends React.Component<{ children: React.ReactNode }, 
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Props y Configuración
+// Props and configuration
 // ─────────────────────────────────────────────────────────────────────────────
 interface NodeChartsCarouselProps {
   nodeId: string;
@@ -65,7 +65,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
   const c = useThemeColors();
   const [activeIndex, setActiveIndex] = useState(0);
 
-  // Solo datos reales: serie simulada del nodo, predicción N-HiTS y alertas
+  // Real data only: simulated series of the node, N-HiTS forecast and alerts
   const networkId = useActiveNetworkId();
   const { data: series = [], isLoading: isLoadingSeries, isError: seriesError } = useNodeSeries(nodeId, networkId, 24);
   const { data: forecast, isLoading: isLoadingForecast, isError: forecastError } = useForecast(nodeId);
@@ -87,7 +87,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
     p.predicted_demand_ls,
   ]);
 
-  // Alerta → punto sobre la presión simulada de la hora más cercana
+  // Alert → point over the simulated pressure of the closest hour
   const anomalyPoints = nodeAnomalies
     .map((a) => {
       const t = new Date(a.created_at).getTime();
@@ -99,7 +99,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
     })
     .filter((p): p is number[] => p !== null);
 
-  // Motivo por el que una pestaña no tiene datos (null = hay datos)
+  // Reason why a tab has no data (null = there is data)
   const empty = (() => {
     if (activeIndex === 0) {
       if (seriesError) return "No se pudo cargar la serie de presión del nodo.";
@@ -186,7 +186,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
 
   return (
     <div className="flex flex-col gap-3 bg-surface-base/40 p-4 rounded-lg border border-fg/5 mt-1">
-      {/* Controles de Carrusel */}
+      {/* Carousel controls */}
       <div className="flex items-center justify-between select-none">
         <button 
           onClick={handlePrev}
@@ -224,7 +224,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
         </button>
       </div>
 
-      {/* Título y Estado */}
+      {/* Title and status */}
       <div className="flex justify-between items-end px-1">
         <span className="text-xs tabular-nums text-fg/80">
           {TABS[activeIndex].label}
@@ -234,7 +234,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
         </span>
       </div>
 
-      {/* Gráfica ECharts protegida por ErrorBoundary */}
+      {/* ECharts chart protected by ErrorBoundary */}
       {empty ? (
         <div className="w-full h-48 flex items-center justify-center rounded-lg border border-dashed border-fg/10 px-4 text-center">
           <span className="text-xs text-fg-muted">{empty}</span>
@@ -253,7 +253,7 @@ export default function NodeChartsCarousel({ nodeId }: NodeChartsCarouselProps) 
         </ChartErrorBoundary>
       )}
 
-      {/* Indicadores de Puntos (Dots) */}
+      {/* Dot indicators */}
       <div className="flex justify-center gap-1.5 mt-1">
         {TABS.map((_, idx) => (
           <div 

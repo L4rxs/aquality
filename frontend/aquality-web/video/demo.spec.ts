@@ -3,13 +3,13 @@ import { test, expect, type Page } from "@playwright/test";
 import { waitLoginForm } from "../e2e/support/login";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// F24b · Video de demostración (≈ 2 min, 1920×1080). Se graba en el PC del usuario,
-// con el mapa base real y la red de demostración. Guion: docs/marca/video-demo/README.md
+// F24b · Demonstration video (≈ 2 min, 1920×1080). It is recorded on the user's PC, with the real
+// base map and the demonstration network. Script: docs/marca/video-demo/README.md
 //
-// Credenciales SOLO por variables de entorno (cuenta de demostración, nunca personal):
-//   VIDEO_USUARIO, VIDEO_CLAVE           (obligatorias)
-//   VIDEO_RED=cerete                     (código de la red a mostrar)
-//   VIDEO_ROTULOS=0                      (sin rótulos sobreimpresos)
+// Credentials ONLY through environment variables (demonstration account, never personal):
+//   VIDEO_USUARIO, VIDEO_CLAVE           (mandatory)
+//   VIDEO_RED=cerete                     (code of the network to show)
+//   VIDEO_ROTULOS=0                      (without overlaid captions)
 // ─────────────────────────────────────────────────────────────────────────────
 
 const USUARIO = process.env.VIDEO_USUARIO ?? "";
@@ -18,7 +18,7 @@ const RED = process.env.VIDEO_RED ?? "cerete";
 const ROTULOS = process.env.VIDEO_ROTULOS !== "0";
 const API = process.env.VIDEO_API_URL ?? process.env.VIDEO_BASE_URL?.replace(/\/$/, "") ?? "http://localhost:8000";
 
-/** Rótulo inferior sobreimpreso (texto de la escena), con los colores neutros de la marca. */
+/** Overlaid lower caption (text of the scene), with the neutral colours of the brand. */
 async function label(page: Page, text: string | null) {
   if (!ROTULOS) return;
   await page.evaluate((t) => {
@@ -41,7 +41,7 @@ async function label(page: Page, text: string | null) {
 
 const pausa = (page: Page, s: number) => page.waitForTimeout(s * 1000);
 
-/** Cambia de módulo con el lanzador (Ctrl+K), como lo haría una persona. */
+/** Changes module with the launcher (Ctrl+K), as a person would do it. */
 async function goTo(page: Page, module: string, path: RegExp) {
   await page.keyboard.press("Control+k");
   const menu = page.getByRole("menu", { name: "Módulos" });
@@ -58,10 +58,10 @@ async function goTo(page: Page, module: string, path: RegExp) {
 test("video de demostración de Aquality", async ({ page }) => {
   test.skip(!USUARIO || !CLAVE, "Defina VIDEO_USUARIO y VIDEO_CLAVE (cuenta de demostración).");
 
-  // 1. Entrada
+  // 1. Entry
   await page.goto("/login");
-  // F24c (D-M2-3/D-M2-4): se espera el formulario hidratado y se vacía el campo antes de
-  // teclear (antes traía "admin" y quedaba "adminadmin").
+  // F24c (D-M2-3/D-M2-4): the hydrated form is awaited and the field is emptied before typing (it
+  // used to come with "admin" and ended up as "adminadmin").
   await waitLoginForm(page);
   await label(page, "Aquality · gemelo digital hidráulico para acueductos en Colombia");
   await pausa(page, 3);
@@ -72,7 +72,7 @@ test("video de demostración de Aquality", async ({ page }) => {
   await page.click('button[type="submit"]');
   await page.waitForURL(/\/overview/, { timeout: 60_000 });
 
-  // Fija la red de demostración
+  // Sets the demonstration network
   const networks = (await (await page.request.get(`${API}/api/v1/networks/`)).json()) as Array<{ id: number; code: string }>;
   const network = networks.find((r) => r.code === RED) ?? networks[0];
   if (network) {
@@ -80,12 +80,12 @@ test("video de demostración de Aquality", async ({ page }) => {
     await page.reload();
   }
 
-  // 2. Centro de operaciones
+  // 2. Operations centre
   await page.waitForLoadState("networkidle").catch(() => {});
   await label(page, "Centro de operaciones: lo que necesita atención, con su nivel de confianza");
   await pausa(page, 6);
 
-  // 3. Lanzador de módulos
+  // 3. Module launcher
   await label(page, "Todos los módulos a un Ctrl+K, agrupados por tarea");
   await page.keyboard.press("Control+k");
   await pausa(page, 2.5);
@@ -96,27 +96,27 @@ test("video de demostración de Aquality", async ({ page }) => {
   await page.keyboard.press("Escape");
   await pausa(page, 1);
 
-  // 4. Mapa
+  // 4. Map
   await goTo(page, "Mapa", /\/mapa/);
   await label(page, "Mapa: presión de cada nodo frente a la Res. 0330 y alarmas (■) con su forma, no solo su color");
   await pausa(page, 7);
 
-  // 5. Telemetría
+  // 5. Telemetry
   await goTo(page, "Telemetría", /\/telemetry/);
   await label(page, "Telemetría: cada sensor con su banda; sin lecturas dice «Sin datos de sensores»");
   await pausa(page, 6);
 
-  // 6. Cierres
+  // 6. Shutdowns
   await goTo(page, "Cierres", /\/watermain/);
   await label(page, "Cierres: válvulas reales de aislamiento y zona afectada sobre la red completa");
   await pausa(page, 6);
 
-  // 7. Auditoría
+  // 7. Audit
   await goTo(page, "Auditoría", /\/audits/);
   await label(page, "Auditoría normativa: cinco escenarios contra el texto literal del RAS");
   await pausa(page, 6);
 
-  // 8. Balance y reportes
+  // 8. Balance and reports
   await goTo(page, "Balance", /\/water-balance/);
   await label(page, "Balance hídrico e IANC");
   await pausa(page, 5);
@@ -124,7 +124,7 @@ test("video de demostración de Aquality", async ({ page }) => {
   await label(page, "Reportes en PDF, firmados e inmutables, con huella SHA-256");
   await pausa(page, 5);
 
-  // 9. Firma (si la cuenta la tiene)
+  // 9. Signature (if the account has it)
   await page.keyboard.press("Control+k");
   const signature = page.getByRole("menu", { name: "Módulos" }).getByRole("menuitem", { name: "Firma", exact: true });
   if (await signature.count()) {

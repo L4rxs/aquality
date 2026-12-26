@@ -12,20 +12,20 @@ import {
 } from "@/lib/tasks/wait";
 
 // ──────────────────────────────────────────────────────────────────────
-// Planes de visita de campo preparados desde la oficina (F12).
-//   GET    /visits/suggestions?red_id=       puntos sugeridos con su porqué
-//   GET    /visits/plans?red_id=            planes de la red
-//   POST   /visits/plans                    crear
-//   GET    /visits/plans/{id}               detalle
-//   PATCH  /visits/plans/{id}               nombre, fecha/hora, notas
+// Field visit plans prepared from the office (F12).
+//   GET    /visits/suggestions?network_id=  suggested points with their reason
+//   GET    /visits/plans?network_id=        plans of the network
+//   POST   /visits/plans                    create
+//   GET    /visits/plans/{id}               detail
+//   PATCH  /visits/plans/{id}               name, date/time, notes
 //   POST/PATCH/DELETE /visits/plans/{id}/points[/{pid}]
-//   POST   /visits/plans/{id}/links       enlace de solo lectura (token una vez)
-//   POST   /visits/plans/{id}/links/{eid}/revoke
-//   POST   /visits/plans/{id}/links/renew  generar enlace nuevo (revoca los vigentes)
-//   POST   /visits/plans/{id}/pdf           hoja imprimible con QR
-//   POST   /visits/plans/{id}/close        cierre con su resumen de confianza
-// Nada se estima aquí: sin simulación a la hora de la visita el backend
-// devuelve el motivo ("Sin simulación para esa hora").
+//   POST   /visits/plans/{id}/links         read-only link (token shown once)
+//   POST   /visits/plans/{id}/links/{lid}/revoke
+//   POST   /visits/plans/{id}/links/renew   generate a new link (revokes the current ones)
+//   POST   /visits/plans/{id}/pdf           printable sheet with QR
+//   POST   /visits/plans/{id}/close         closing with its confidence summary
+// Nothing is estimated here: without a simulation at the visit time the backend returns the reason
+// ("Sin simulación para esa hora").
 // ──────────────────────────────────────────────────────────────────────
 
 export type Reason = { type: string; text: string; severity?: string; level?: number };
@@ -37,7 +37,7 @@ export type Suggestion = {
   level: number | null;
   lat: number | null;
   lon: number | null;
-  /** F27b: nodos a pocos metros agrupados en este punto (una sola medición en campo). */
+  /** F27b: nodes a few metres away grouped in this point (a single measurement in the field). */
   nearby?: { node_id: string; distance_m: number }[];
 };
 
@@ -177,9 +177,9 @@ export function usePlans(networkId: number | null) {
 const SIMULATION_IN_PROGRESS = new Set(["pendiente", "ejecutando"]);
 
 /**
- * Detalle de un plan; mientras la simulación a la hora de la visita está en
- * curso, se sondea. Paso 0 de F10a: reintenta solo errores transitorios, deja de
- * sondear ante un error, tiene plazo y expone `errorEspera` y `reintentar`.
+ * Detail of a plan; while the simulation at the visit time is running, it is polled. Step 0 of
+ * F10a: it only retries transient errors, stops polling on an error, has a timeout and exposes
+ * `waitError` and `retry`.
  */
 export function usePlan(planId: number | null) {
   const timeout = useElapsedTimeout(planId, TIMEOUTS_MS.visit);
@@ -189,7 +189,7 @@ export function usePlan(planId: number | null) {
     queryFn: async () => {
       const d = (await apiClient.get(`/visits/plans/${planId}`)).data as PlanDetail;
       if (SIMULATION_IN_PROGRESS.has(d.simulation.status)) {
-        // Cada simulación nueva tiene su propio plazo
+        // Each new simulation has its own timeout
         const key = `${d.simulation.computed_at ?? ""}:${d.simulation.hour}`;
         if (watchedTask.current !== key) {
           watchedTask.current = key;
@@ -291,8 +291,8 @@ export function useCreateLink(planId: number) {
 }
 
 /**
- * "Generar enlace nuevo" (paso 0 de F10a): revoca los enlaces vigentes del plan
- * y crea uno. Queda en la bitácora de accesos.
+ * "Generar enlace nuevo" (step 0 of F10a): revokes the current links of the plan and creates one.
+ * It is recorded in the access log.
  */
 export function useRenewLink(planId: number) {
   const qc = useQueryClient();
@@ -315,9 +315,9 @@ export function useRevokeLink(planId: number) {
 }
 
 /**
- * Descarga la hoja imprimible y devuelve el enlace de su QR. Paso 0 de F10a:
- * si el plan ya tiene un enlace vigente, el servidor lo reutiliza (`nuevo:
- * false`); solo crea uno si no hay ninguno.
+ * Downloads the printable sheet and returns the link of its QR. Step 0 of F10a: if the plan already
+ * has a current link, the server reuses it (`isNew: false`); it only creates one if there is
+ * none.
  */
 export function useDownloadPdf(planId: number) {
   const qc = useQueryClient();
@@ -334,7 +334,7 @@ export function useDownloadPdf(planId: number) {
       window.URL.revokeObjectURL(url);
       return {
         link: (r.headers["x-visit-link"] as string | undefined) ?? null,
-        newItem: r.headers["x-visit-link-new"] === "1",
+        isNew: r.headers["x-visit-link-new"] === "1",
       };
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: [K, "plan", planId] }),

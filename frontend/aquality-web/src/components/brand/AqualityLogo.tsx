@@ -4,11 +4,10 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 /**
- * Logo de AQUALITY: una A de dos planos plegados con una gota tallada dentro.
+ * AQUALITY logo: an A of two folded planes with a drop carved inside.
  *
- * Regla de marca: el símbolo es gris en reposo. Solo al pasar el cursor, pulsar
- * o recibir foco, la A toma un azul y la gota otro más claro que resplandece.
- * Los colores salen de los tokens --brand-* (ver globals.css).
+ * Brand rule: the symbol is grey at rest. Only on hover, press or focus does the A take a blue and
+ * the drop a lighter one that glows. The colours come from the --brand-* tokens (see globals.css).
  */
 
 const LEGS = [
@@ -26,16 +25,16 @@ const DROP = [
 ];
 
 type MarkProps = {
-  /** Ancho en px; el alto conserva la proporción 120:124. */
+  /** Width in px; the height keeps the 120:124 ratio. */
   size?: number;
   className?: string;
-  /** Nombre accesible. Si se omite, el símbolo es decorativo. */
+  /** Accessible name. If it is omitted, the symbol is decorative. */
   title?: string;
 };
 
 /**
- * Símbolo solo. Reacciona al estado de su ancestro con la clase `group/logo`
- * (un enlace o botón), así toda el área pulsable activa el color.
+ * Symbol alone. It reacts to the state of its ancestor with the `group/logo` class (a link or a
+ * button), so the whole clickable area activates the colour.
  */
 export function AqualityMark({ size = 28, className, title }: MarkProps) {
   return (
@@ -63,18 +62,18 @@ export function AqualityMark({ size = 28, className, title }: MarkProps) {
 }
 
 type LogoProps = {
-  /** Destino del enlace. Sin `href` se renderiza un contenedor no navegable. */
+  /** Target of the link. Without `href` a non-navigable container is rendered. */
   href?: string;
   size?: number;
-  /** Muestra el nombre junto al símbolo. */
+  /** Shows the name next to the symbol. */
   wordmark?: boolean;
   className?: string;
   wordmarkClassName?: string;
-  /** Nombre accesible del enlace cuando no hay texto visible. */
+  /** Accessible name of the link when there is no visible text. */
   label?: string;
 };
 
-/** Símbolo con nombre opcional, como enlace o como bloque estático. */
+/** Symbol with an optional name, as a link or as a static block. */
 export default function AqualityLogo({
   href,
   size = 28,

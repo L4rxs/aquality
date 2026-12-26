@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// Datos SIMULADOS del Overview, redes, timeline y pronóstico para el modo demo.
-// Las cifras son coherentes con los mocks de contingencia existentes
-// (Balance: ~147 L/s de entrada, IANC ~31 %) y con la red sintética del mapa.
+// SIMULATED data of the overview, networks, timeline and forecast for the demo mode. The figures
+// are consistent with the existing contingency mocks (balance: ~147 L/s of inflow, non-revenue
+// water ~31 %) and with the synthetic network of the map.
 import type { OverviewData } from "@/hooks/useOverviewDashboard";
 import type { TimelineEvent } from "@/hooks/useTimeline";
 import type { ForecastResponse } from "@/hooks/useForecast";
@@ -10,7 +10,7 @@ import { DEMO_NETWORKS, getDemoNetwork } from "./networkDemo";
 
 const minutesAgo = (min: number) => new Date(Date.now() - min * 60000).toISOString();
 
-// Variación suave por red para que cambiar de red cambie las cifras
+// Smooth variation per network so changing the network changes the figures
 const factor = (id: number) => 1 - (id - 1) * 0.17;
 
 export function getDemoNetworks(): AvailableNetwork[] {
@@ -102,14 +102,14 @@ export function getDemoTimeline(): TimelineEvent[] {
   ];
 }
 
-// Curva de demanda diurna típica: picos a la mañana y al anochecer
+// Typical daily demand curve: peaks in the morning and at dusk
 function curve(hour: number) {
   const peak = (h: number, center: number, width: number) => Math.exp(-((h - center) ** 2) / (2 * width ** 2));
   return 0.55 + 0.75 * peak(hour, 7, 2) + 0.35 * peak(hour, 12.5, 1.8) + 0.6 * peak(hour, 19, 2.2);
 }
 
 export function getDemoForecast(nodeId: string): ForecastResponse {
-  // Escala estable por nodo (hash simple del id)
+  // Stable scale per node (simple hash of the id)
   let h = 0;
   for (const ch of nodeId) h = (h * 31 + ch.charCodeAt(0)) % 9973;
   const base = 2.2 + (h % 40) / 10;

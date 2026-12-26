@@ -13,13 +13,13 @@ const CalibrationPanel = dynamic(() => import("@/features/calibrations/Calibrati
   loading: () => <ModulePanelSkeleton width={460} />,
 });
 
-// Pantalla de calibración (F6): subir la facturación, seguir la tarea,
-// comparar el candidato con el modelo activo, aprobarlo con confirmación
-// explícita y ver las versiones del modelo. Reemplaza el paso por /docs.
+// Calibration screen (F6): upload the billing data, follow the task, compare the candidate with the
+// active model, approve it with explicit confirmation and see the model versions. It replaces the
+// step through /docs.
 export default function CalibrationPage() {
   const { network, networkId } = useRequiredNetwork();
   const [selection, setSelection] = useState<{ network: number | null; id: number | null }>({ network: null, id: null });
-  // Al cambiar de red se descarta la calibración elegida en la anterior
+  // Changing the network discards the calibration chosen in the previous one
   const id = selection.network === networkId ? selection.id : null;
   const { data: detail } = useCalibrationDetail(id);
 
@@ -29,7 +29,7 @@ export default function CalibrationPage() {
         networkId={networkId}
         networkName={network?.name ?? null}
         selection={id}
-        onSelect={(newItem) => setSelection({ network: networkId, id: newItem })}
+        onSelect={(id) => setSelection({ network: networkId, id })}
       />
       <CalibrationMapOverlay detail={detail && detail.network.id === networkId ? detail : null} />
     </>

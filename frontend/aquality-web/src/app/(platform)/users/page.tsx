@@ -4,7 +4,7 @@
 import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 
-// Gestión de usuarios (F27b): solo admin. El backend lo exige igual (require_role).
+// User management (F27b): admin only. The backend enforces it too (require_role).
 const UsersPanel = dynamic(() => import("@/features/users/UsersPanel"), {
   ssr: false,
   loading: () => <ModulePanelSkeleton width={480} />,

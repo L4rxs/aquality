@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 
 // ──────────────────────────────────────────────────────────────────────
-// TIPOS DE DATOS PARA EL BALANCE HÍDRICO (R23: Comentarios en español, R4: TS Strict)
+// DATA TYPES OF THE WATER BALANCE (R4: TS Strict)
 // ──────────────────────────────────────────────────────────────────────
 
 export type SectorBalance = {
@@ -34,13 +34,13 @@ export type CompleteBalance = {
 };
 
 // ──────────────────────────────────────────────────────────────────────
-// HOOK useBalanceHidrico — solo datos de GET /water-balance/nrw (Semana 1, R4)
+// HOOK useWaterBalance — only data from GET /water-balance/nrw (Week 1, R4)
 //
-// - Sin históricos de contingencia ni toasts de "modo local".
-// - Sin sectores: el backend no sectoriza (no hay DMA/macromedición por
-//   sector); antes se repartía el caudal con pesos e IANC fijos inventados.
-// - Importante: hoy el backend calcula el IANC a partir de la SIMULACIÓN, no
-//   de macromedición vs facturación. La UI debe rotularlo como estimación.
+// - Without contingency histories or "modo local" toasts.
+// - Without sectors: the backend does not split into sectors (there is no DMA/bulk metering per
+//   sector); the flow used to be shared out with invented fixed weights and losses.
+// - Important: today the backend computes the non-revenue water from the SIMULATION, not from bulk
+//   metering vs billing. The UI must label it as an estimate.
 // ──────────────────────────────────────────────────────────────────────
 
 export function useWaterBalance(networkCode: string | null) {
@@ -60,7 +60,7 @@ export function useWaterBalance(networkCode: string | null) {
         nrw_pct: d.nrw_pct,
         sspd_alert: d.sspd_alert,
       }));
-      const lastRecord = history[0] ?? null; // orden DESC: el primero es el último
+      const lastRecord = history[0] ?? null; // DESC order: the first one is the last record
       return {
         network: lastRecord?.network ?? networkCode ?? "",
         lastRecord,
@@ -68,7 +68,7 @@ export function useWaterBalance(networkCode: string | null) {
         history,
       };
     },
-    refetchInterval: 1800000, // Balance regulatorio: cada 30 min
+    refetchInterval: 1800000, // Regulatory balance: every 30 min
     staleTime: 900000,
   });
 }

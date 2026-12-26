@@ -14,14 +14,14 @@ import { fmtFullDateTime, colombiaStamp } from "@/lib/format";
 import { BusyInline } from "@/components/status/Busy";
 
 type ShutdownPanelProps = {
-  /** Red sobre la que se analiza (la de la barra superior); null mientras carga */
+  /** Network being analysed (that of the top bar); null while loading */
   networkName: string | null;
   selectedPipeId: string | null;
   onPipeChange: (pipeId: string) => void;
   phase: ShutdownPhase;
   progress?: TaskProgress;
   error: string | null;
-  /** Reintentar tras un error del análisis (paso 0 de F10a). */
+  /** Retry after an analysis error (step 0 of F10a). */
   onRetry?: () => void;
   result: ShutdownResult | null;
   pipes: ShutdownPipe[];
@@ -47,7 +47,7 @@ export default function ShutdownPanel({
   isLoading,
   loadError,
 }: ShutdownPanelProps) {
-  // Confirmación de maniobra por elemento, por tubería analizada
+  // Operation confirmation per element, per analysed pipe
   const [confirmed, setConfirmed] = useState<{ pipe: string | null; ids: Set<string> }>({
     pipe: null,
     ids: new Set(),
@@ -60,8 +60,8 @@ export default function ShutdownPanel({
     setConfirmed({ pipe: selectedPipeId, ids });
   };
 
-  // Borrador imprimible: no se registra en ningún sistema de órdenes, por eso
-  // no lleva un consecutivo inventado.
+  // Printable draft: it is not registered in any work order system, so it carries no invented
+  // consecutive number.
   const printOrder = () => {
     if (!selectedPipeId || !result) return;
     const now = new Date();

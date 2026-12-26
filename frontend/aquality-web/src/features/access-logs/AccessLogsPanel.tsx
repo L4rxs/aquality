@@ -18,16 +18,16 @@ type Counter = {
   is_locked: boolean;
   remaining_seconds: number;
 };
-/** `ip_visibles` es false si la instalación tiene varias organizaciones: las IP son compartidas. */
+/** `visible_ips` is false if the installation has several organizations: the IPs are shared. */
 type Locks = { max_failures: number; lockout_minutes: number; visible_ips: boolean; counters: Counter[] };
 type Event = { id: number; date: string; username: string | null; ip: string | null; action: string; resource: string | null };
 
 const minutes = (s: number) => `${fmtInt(Math.max(1, Math.ceil(s / 60)))} min`;
 
 /**
- * Bloqueos de login (F6, pendiente de F2): un admin ve los contadores de
- * intentos fallidos por IP y por usuario y levanta un bloqueo. Cada
- * desbloqueo queda en bitacora_accesos (login_desbloqueado).
+ * Login lockouts (F6, pending since F2): an admin sees the counters of failed attempts per IP and
+ * per username and lifts a lockout. Every unlock is recorded in the access log
+ * (login_desbloqueado).
  */
 export default function AccessLogsPanel() {
   const { data: user, isLoading: loadingUser } = useCurrentUser();

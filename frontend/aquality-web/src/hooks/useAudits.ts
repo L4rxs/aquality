@@ -15,7 +15,7 @@ import {
 import type { NetworkGeoJSON, Finding, SourceType } from "@/features/audits/store";
 
 // ──────────────────────────────────────────────────────────────────────
-// Auditoría de proyectos (Semana 3). Solo datos de la API.
+// Project audit (Week 3). Only data from the API.
 // ──────────────────────────────────────────────────────────────────────
 
 export type Problem = {
@@ -37,7 +37,7 @@ export type Diagnosis = {
 
 export type Connection = { project_node: string; existing_node: string; distance_m: number; confirmed: boolean };
 
-/** F27b (D-F11-8): nudo de la red existente con demanda dentro del área del proyecto. */
+/** F27b (D-F11-8): node of the existing network with demand inside the project area. */
 export type ExistingDemand = { node: string; demand_lps: number; confirmed: boolean };
 
 export type DiagnosisResult = {
@@ -49,7 +49,7 @@ export type DiagnosisResult = {
   geojson: NetworkGeoJSON;
 };
 
-/** Error de la API con su cuerpo (p. ej. diagnóstico bloqueante o CRS ambiguo) */
+/** API error with its body (e.g. blocking diagnosis or ambiguous CRS) */
 export type AuditError = {
   status: number;
   detail: string;
@@ -60,7 +60,7 @@ export type AuditError = {
 
 export type Verdict = "APROBADO" | "APROBADO_CON_OBSERVACIONES" | "RECHAZADO";
 
-/** Un escenario de la auditoría dentro del resultado de la ejecución. */
+/** A scenario of the audit inside the result of the run. */
 export type AuditScenario = {
   status: string;
   reason?: string | null;
@@ -81,15 +81,15 @@ export type Execution = {
     rules_not_evaluated: Record<string, string>;
     pending_rules: string[];
     assumptions: string[];
-    /** F24c: la excepción justificada solo cabe si lo único que rechaza son usuarios existentes */
+    /** F24c: the justified exception only fits if existing users are the only thing that rejects */
     exception_allowed?: boolean;
   } | null;
   error: string | null;
-  /** F24c: veredicto del motor cuando el ingeniero firmante emitió una excepción justificada */
+  /** F24c: verdict of the engine when the signing engineer issued a justified exception */
   automatic_verdict?: Verdict | null;
   exception?: JustifiedException | null;
   completed_at: string | null;
-  /** F27: estado de la firma electrónica del dictamen de esta ejecución */
+  /** F27: status of the electronic signature of the opinion of this run */
   signature?: {
     document_id: number;
     status: "pendiente_firma" | "firmado" | "anulado";
@@ -100,7 +100,7 @@ export type Execution = {
   findings?: Finding[];
 };
 
-/** F24c (D-M2-5): excepción justificada del ingeniero firmante. */
+/** F24c (D-M2-5): justified exception by the signing engineer. */
 export type JustifiedException = {
   justification: string;
   mitigation: string;
@@ -112,7 +112,10 @@ export type JustifiedException = {
   existing_users: string[];
 };
 
-/** F24c (D-M2-5): un usuario existente con impacto relevante del proyecto (A sin proyecto, B con él). */
+/**
+ * F24c (D-M2-5): an existing user with relevant impact from the project (A without the project, B
+ * with it).
+ */
 export type ImpactUser = {
   junction: string;
   pressure_a: number;
@@ -143,11 +146,14 @@ export type ImpactOnExisting = {
     limit: number;
     fraction_without_project: number;
     fraction_with_project: number;
-    /** F24d (D-M2b-3): área nueva bajo el límite (>= en A, < en B). Antes de F24d era la resta neta. */
+    /**
+     * F24d (D-M2b-3): new area below the limit (>= in A, < in B). Before F24d it was the net
+     * difference.
+     */
     increase_due_to_project: number;
-    /** Área nueva bajo el límite; presente desde F24c (la fuente fiable del "aumento"). */
+    /** New area below the limit; present since F24c (the reliable source of the "increase"). */
     fraction_added?: number;
-    /** F24d: resta neta de porcentajes (con − sin proyecto); se muestra aparte. */
+    /** F24d: net difference of percentages (with − without project); shown apart. */
     net_variation?: number;
     moved_by_project: number;
   }[];
@@ -185,9 +191,9 @@ export type ProjectDetail = {
   diagnosis: Diagnosis;
   network_geojson: NetworkGeoJSON;
   connections: Connection[];
-  /** F27b: demanda existente que el proyecto puede reemplazar (se confirma junto con los empalmes). */
+  /** F27b: existing demand the project may replace (confirmed together with the connections). */
   existing_demand?: ExistingDemand[];
-  /** Radio con el que se buscaron los empalmes (m); 2 m por defecto desde F26. */
+  /** Radius used to look for the connections (m); 2 m by default since F26. */
   connection_radius_m?: number | null;
   last_audit: Execution | null;
 };
@@ -204,13 +210,19 @@ export type Rule = {
   unit: string;
   confirmation_status: "confirmado" | "pendiente_revision_ingeniero";
   note: string | null;
-  /** F27: normativa (con artículo; puede rechazar) o criterio (con justificación; solo observa). */
+  /**
+   * F27: regulation (with an article; it can reject) or criterion (with a justification; it only
+   * remarks).
+   */
   source_type?: SourceType;
   quoted_text?: string | null;
   literal_text_checked?: boolean;
   justification?: string | null;
   zone?: string | null;
-  /** Advertencia para el ingeniero (p. ej. una discrepancia con la norma); se borra al guardar la regla. */
+  /**
+   * Warning for the engineer (e.g. a discrepancy with the standard); it is cleared when the rule is
+   * saved.
+   */
   review_notice?: string | null;
   is_active: boolean;
   version: number;
@@ -267,9 +279,9 @@ export function useAuditProjects() {
 const AUDIT_IN_PROGRESS = new Set(["pendiente", "ejecutando"]);
 
 /**
- * Proyecto de auditoría; mientras su última auditoría corre en el worker se
- * consulta cada 2 s. Paso 0 de F10a: reintenta solo errores transitorios, deja
- * de consultar ante un error, tiene plazo y expone `errorEspera` y `reintentar`.
+ * Audit project; while its last audit runs in the worker it is queried every 2 s. Step 0 of F10a:
+ * it only retries transient errors, stops querying on an error, has a timeout and exposes
+ * `waitError` and `retry`.
  */
 export function useAuditProject(id: number | null) {
   const timeout = useElapsedTimeout(id, TIMEOUTS_MS.audit);
@@ -281,7 +293,7 @@ export function useAuditProject(id: number | null) {
       const p = (await apiClient.get(`/audits/projects/${id}`)).data as ProjectDetail;
       const run = p.last_audit;
       if (run && AUDIT_IN_PROGRESS.has(run.status)) {
-        // Cada auditoría nueva tiene su propio plazo
+        // Each new audit has its own timeout
         if (watchedRun.current !== run.id) {
           watchedRun.current = run.id;
           timeout.restart();
@@ -339,7 +351,7 @@ export async function downloadOpinion(pid: number): Promise<string> {
   const url = URL.createObjectURL(new Blob([r.data], { type: "application/pdf" }));
   const a = document.createElement("a");
   a.href = url;
-  // F11: el nombre lo da el servidor, con el identificador visible no secuencial (AUD-…)
+  // F11: the server gives the name, with the non-sequential visible identifier (AUD-…)
   a.download = downloadName(r.headers["content-disposition"], `dictamen_auditoria_${pid}.pdf`);
   document.body.appendChild(a);
   a.click();
@@ -362,13 +374,17 @@ export function useUpdateRule() {
     mutationFn: async ({ code, ...body }) => (await apiClient.put(`/audits/rules/${code}`, body)).data,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["audit-rules"] });
-      // Cambiar una regla cambia la versión del conjunto: el aval anterior deja de aplicar (F27).
+      // Changing a rule changes the version of the set: the previous endorsement no longer applies
+      // (F27).
       qc.invalidateQueries({ queryKey: ["endorsement-rules"] });
     },
   });
 }
 
-/** F24c: excepción justificada sobre un dictamen RECHAZADO solo por usuarios existentes (exige la contraseña). */
+/**
+ * F24c: justified exception over an opinion REJECTED only by existing users (it requires the
+ * password).
+ */
 export function useJustifiedException(pid: number, runId: number | null) {
   const qc = useQueryClient();
   return useMutation<JustifiedException, unknown, { justification: string; mitigation: string; password: string }>({

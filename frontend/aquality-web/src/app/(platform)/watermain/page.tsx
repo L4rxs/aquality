@@ -8,19 +8,19 @@ import ShutdownMapOverlay from "@/features/watermain/ShutdownMapOverlay";
 import { useShutdownAnalysis } from "@/hooks/useShutdownAnalysis";
 import { useRequiredNetwork } from "@/hooks/useRequiredNetwork";
 
-// Panel interactivo cargado en el cliente (usa window para el borrador imprimible)
+// Interactive panel loaded in the client (it uses window for the printable draft)
 const ShutdownPanel = dynamic(() => import("@/features/watermain/ShutdownPanel"), {
   ssr: false,
   loading: () => <ModulePanelSkeleton width={420} />,
 });
 
-// "Analizar un cierre" (F4): el análisis corre en el backend (WNTR, cola
-// simulacion_interactiva) sobre la red completa; aquí solo se pide y se muestra.
-// El mapa, la barra de herramientas y el inspector viven en AqualityShell.
+// "Analizar un cierre" (F4): the analysis runs in the backend (WNTR, simulation_interactive queue)
+// over the whole network; here it is only requested and shown. The map, the toolbar and the
+// inspector live in AqualityShell.
 export default function WatermainPage() {
   const { network, networkId } = useRequiredNetwork();
   const [selection, setSelection] = useState<{ network: number | null; pipe: string | null }>({ network: null, pipe: null });
-  // Al cambiar de red se descarta la tubería elegida en la anterior
+  // Changing the network discards the pipe chosen in the previous one
   const selectedPipeId = selection.network === networkId ? selection.pipe : null;
   const setSelectedPipeId = (pipe: string) => setSelection({ network: networkId, pipe });
   const analysis = useShutdownAnalysis(selectedPipeId, networkId);

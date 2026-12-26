@@ -2,17 +2,17 @@
 import React from "react";
 import { fmtInt } from "@/lib/format";
 
-/** Progreso que informa el servidor para una tarea larga (GET /tasks/{id}). */
+/** Progress reported by the server for a long task (GET /tasks/{id}). */
 export type TaskProgress = {
-  /** 0–100; 0 mientras la tarea no ha informado ninguna etapa. */
+  /** 0–100; 0 while the task has not reported any stage. */
   percentage: number;
-  /** Texto de la etapa en curso, tal como lo escribe la tarea ("Construyendo el PDF"). */
+  /** Text of the current stage, as the task writes it ("Construyendo el PDF"). */
   message: string | null;
-  /** La tarea aún espera un worker libre. */
+  /** The task is still waiting for a free worker. */
   queueName?: boolean;
 };
 
-/** Progreso a partir de la respuesta de GET /tasks/{id}. */
+/** Progress taken from the response of GET /tasks/{id}. */
 export function taskProgress(
   t: { state?: string | null; progress?: number | null; message?: string | null } | null | undefined
 ): TaskProgress {
@@ -20,10 +20,9 @@ export function taskProgress(
 }
 
 /**
- * Barra de progreso real (F24b). Determinada en cuanto la tarea informa su
- * primera etapa; antes, la barra indeterminada fina de DESIGN.md con el texto
- * "En cola…" o "Iniciando…". No inventa avance: el ancho es el porcentaje que
- * publicó el servidor.
+ * Real progress bar (F24b). Determinate as soon as the task reports its first stage; before that,
+ * the thin indeterminate bar of DESIGN.md with the text "En cola…" or "Iniciando…". It does not
+ * invent progress: the width is the percentage published by the server.
  */
 export default function ProgressBar({ title, progress }: { title: string; progress: TaskProgress }) {
   const determined = progress.percentage > 0;

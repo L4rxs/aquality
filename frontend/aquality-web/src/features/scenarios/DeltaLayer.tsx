@@ -8,7 +8,7 @@ import { useMapStore } from "@/store/mapStore";
 import { useMapInstanceStore } from "@/store/mapInstanceStore";
 import maplibregl from "maplibre-gl";
 
-// Coordenadas aproximadas de los 9 nodos clave de Cereté
+// Approximate coordinates of the 9 key nodes of Cereté
 const NODE_COORDINATES: Record<string, { lat: number; lon: number }> = {
   "N-101": { lat: 8.8852, lon: -75.7924 },
   "N-120": { lat: 8.8890, lon: -75.7890 },
@@ -21,15 +21,15 @@ const NODE_COORDINATES: Record<string, { lat: number; lon: number }> = {
   "N-400": { lat: 8.8905, lon: -75.7985 },
 };
 
-// Componente Controlador GIS para inyectar Capas Delta de Presión — Fase 6 (R13, R23)
+// GIS controller component that injects the pressure delta layers — Phase 6 (R13, R23)
 export default function DeltaLayer() {
   const { activeScenarioResults, isDeltaActive } = useScenarioStore();
   const { activeLayers, selectElement } = useMapStore();
   const { mapInstance } = useMapInstanceStore();
 
-  // Controlar adición, actualización y eliminación de la capa en MapLibre GL
+  // Handle adding, updating and removing the layer in MapLibre GL
   useEffect(() => {
-    // Definir handler de click con referencia estable para cumplir con el tipado de off() (R23)
+    // Define the click handler with a stable reference to comply with the typing of off() (R23)
     const handleDeltaClick = (e: maplibregl.MapLayerMouseEvent) => {
       if (!e.features || e.features.length === 0) return;
       const clickedFeature = e.features[0];
@@ -45,20 +45,20 @@ export default function DeltaLayer() {
           type: "Junta (Delta Simulación)",
           elevation: 12.4 + (props.id.charCodeAt(2) % 5) * 0.3,
           base_demand: 1.85,
-          current_pressure: props.pressure_mwc, // Mostrar presión simulada
+          current_pressure: props.pressure_mwc, // Show the simulated pressure
         },
       });
     };
 
     if (!mapInstance || !mapInstance.style || !activeScenarioResults || activeScenarioResults.length === 0) {
-      // Limpiar capas si se desmonta o borran resultados
+      // Clear the layers if it unmounts or the results are deleted
       cleanupLayers();
       return;
     }
 
     console.log("[AQUALITY] Sincronizando Capa Delta de resultados de simulación en mapa...");
 
-    // 1. Generar Colección GeoJSON con los resultados de presión del escenario
+    // 1. Build the GeoJSON collection with the pressure results of the scenario
     const features = activeScenarioResults.map((r) => {
       const coords = NODE_COORDINATES[r.node_id] || { lat: 8.8842, lon: -75.7924 };
       return {
@@ -80,7 +80,7 @@ export default function DeltaLayer() {
       features,
     };
 
-    // 2. Inyectar / Actualizar Fuente GeoJSON
+    // 2. Inject / update the GeoJSON source
     if (!mapInstance.getSource("delta-nodos")) {
       mapInstance.addSource("delta-nodos", {
         type: "geojson",
@@ -91,14 +91,14 @@ export default function DeltaLayer() {
       if (source) source.setData(geojson);
     }
 
-    // 3. Inyectar Capa de Resplandor Aura de Neón (Glow Layer)
+    // 3. Inject the neon halo glow layer
     if (!mapInstance.getLayer("delta-nodos-glow")) {
       mapInstance.addLayer({
         id: "delta-nodos-glow",
         type: "circle",
         source: "delta-nodos",
         paint: {
-          // El radio del resplandor se expande con el zoom
+          // The radius of the glow grows with the zoom
           "circle-radius": [
             "interpolate",
             ["linear"],
@@ -106,23 +106,23 @@ export default function DeltaLayer() {
             10, 14,
             16, 28
           ],
-          // Mapeo semáforo de 5 colores para los deltas (R13)
+          // 5-colour traffic light mapping for the deltas (R13)
           "circle-color": [
             "step",
             ["get", "pressure_delta_mwc"],
-            "#D50000",     // < -5 mca (Degradación Crítica - Rojo)
-            -5, "#FF6D00", // -5 a -1 mca (Degradación Leve - Naranja)
-            -1, "#9E9E9E", // -1 a +1 mca (Neutral - Gris)
-            1, "#B7D3EC",  // +1 a +5 mca (Mejora Leve - Verde Claro)
-            5, "#8FB8DE"   // > +5 mca (Mejora Significativa - Verde Oscuro)
+            "#D50000",     // < -5 mca (critical degradation - red)
+            -5, "#FF6D00", // -5 to -1 mca (mild degradation - orange)
+            -1, "#9E9E9E", // -1 to +1 mca (neutral - grey)
+            1, "#B7D3EC",  // +1 to +5 mca (mild improvement - light green)
+            5, "#8FB8DE"   // > +5 mca (significant improvement - dark green)
           ],
           "circle-opacity": 0.28,
-          "circle-blur": 0.85, // Desenfoque alto para dar efecto aura de neón
+          "circle-blur": 0.85, // High blur for a neon halo effect
         },
       });
     }
 
-    // 4. Inyectar Capa de Nodos Delta (Solid Point Circle)
+    // 4. Inject the delta node layer (solid point circle)
     if (!mapInstance.getLayer("delta-nodos-circle")) {
       mapInstance.addLayer({
         id: "delta-nodos-circle",
@@ -151,10 +151,10 @@ export default function DeltaLayer() {
         },
       });
 
-      // Configurar eventos click sobre los nodos delta para abrir sus propiedades
+      // Set click events on the delta nodes to open their properties
       mapInstance.on("click", "delta-nodos-circle", handleDeltaClick);
 
-      // Cambiar cursor a mano en hover
+      // Change the cursor to a pointer on hover
       mapInstance.on("mouseenter", "delta-nodos-circle", () => {
         mapInstance.getCanvas().style.cursor = "pointer";
       });
@@ -163,21 +163,21 @@ export default function DeltaLayer() {
       });
     }
 
-    // Sincronizar visibilidad inicial
+    // Sync the initial visibility
     // eslint-disable-next-line react-hooks/immutability
     updateVisibility();
 
-    // Limpieza
+    // Cleanup
     return () => {
       cleanupLayers();
     };
 
-    // Funciones helpers internas
+    // Internal helper functions
     function cleanupLayers() {
       try {
         if (!mapInstance || !mapInstance.style) return;
         if (mapInstance.getLayer("delta-nodos-circle")) {
-          // Pasar la referencia estable de handleDeltaClick al método off()
+          // Pass the stable reference of handleDeltaClick to off()
           mapInstance.off("click", "delta-nodos-circle", handleDeltaClick);
           mapInstance.removeLayer("delta-nodos-circle");
         }
@@ -190,7 +190,7 @@ export default function DeltaLayer() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapInstance, activeScenarioResults]);
 
-  // Sincronizar dinámicamente visibilidad del Delta en base al Estado de Escenarios y activeLayers
+  // Keep the delta visibility in sync with the scenario state and activeLayers
   const updateVisibility = () => {
     try {
       if (!mapInstance || !mapInstance.style) return;
@@ -211,11 +211,11 @@ export default function DeltaLayer() {
     }
   };
 
-  // Re-evaluar visibilidad cuando cambien los estados de activación
+  // Re-evaluate the visibility when the activation states change
   useEffect(() => {
     updateVisibility();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDeltaActive, activeLayers, mapInstance]);
 
-  return null; // Componente lógico, sin representación DOM
+  return null; // Logic component, without a DOM representation
 }

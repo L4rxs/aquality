@@ -5,17 +5,17 @@ import { flowLayers, VELOCITY_CLASSES, DASH_PHASES, flowId, FLOW_OPACITY, type F
 import { layersReady, NETWORK_READY_EVENT } from "@/lib/maplibre/layers";
 
 /**
- * F24c (D-M2-12): el flujo avanza a pasos fijos de `PASO_FLUJO_MS` (10 por segundo) y todas
- * las familias cambian en el mismo paso. Antes cada clase cambiaba a su ritmo (4, 8 y 14
- * fases/s, desfasadas) y el mapa se volvía a dibujar entero unas 26 veces por segundo, con
- * todos sus símbolos; ahora como mucho 10. Las fases por segundo dividen a 10.
+ * F24c (D-M2-12): the flow advances in fixed steps of `FLOW_STEP_MS` (10 per second) and every
+ * family changes in the same step. Each class used to change at its own pace (4, 8 and 14 phases/s,
+ * out of step) and the whole map was redrawn about 26 times per second, with all its symbols; now
+ * 10 at most. The phases per second divide 10.
  */
 export const FLOW_STEP_MS = 100;
 
-/** Fases por segundo de cada clase de velocidad: más rápido el agua, más rápida la raya. */
+/** Phases per second of each speed class: the faster the water, the faster the dash. */
 export const PHASES_PER_SECOND: Record<number, number> = { 1: 2, 2: 5, 3: 10 };
 
-/** Fase de la raya para un instante (ms), una clase y un sentido (cuantizado a `PASO_FLUJO_MS`). */
+/** Phase of the dash for an instant (ms), a class and a direction (quantised to `FLOW_STEP_MS`). */
 export function phaseIn(ms: number, speedClass: number, direction: FlowDirection): number {
   const n = DASH_PHASES.length;
   const step = Math.floor(ms / FLOW_STEP_MS);
@@ -24,10 +24,10 @@ export function phaseIn(ms: number, speedClass: number, direction: FlowDirection
 }
 
 /**
- * Vigilante de fluidez (F24a, condición del usuario: el flujo animado solo si va
- * a ≥ 60 fps). Mientras anima, mide los cuadros reales con el mapa quieto y la
- * pestaña visible; si dos ventanas seguidas de 2 s quedan bajo `FPS_MINIMO`, el
- * equipo no da para animar y se pasa a flechas fijas el resto de la sesión.
+ * Smoothness watcher (F24a, condition set by the user: animated flow only if it runs at ≥ 60 fps).
+ * While animating, it measures the real frames with the map still and the tab visible; if two
+ * consecutive 2 s windows fall below `MIN_FPS`, the machine cannot animate and it switches to fixed
+ * arrows for the rest of the session.
  */
 export const MIN_FPS = 50;
 export const FPS_WINDOW_MS = 2000;
@@ -36,7 +36,7 @@ const DEGRADED_KEY = "aq-flujo-flechas";
 
 export type FlowStatus = "animado" | "flechas-movimiento-reducido" | "flechas-equipo-lento" | "apagado";
 
-/** Lleva la cuenta de las ventanas de fps; `true` cuando hay que dejar de animar. */
+/** Keeps count of the fps windows; `true` when the animation must stop. */
 export function createFpsWatcher(
   minimum = MIN_FPS,
   windowMs = FPS_WINDOW_MS,
@@ -47,7 +47,7 @@ export function createFpsWatcher(
   let frames = 0;
   let consecutive = 0;
   return {
-    /** Un cuadro en el instante `t` (ms). `valido` = mapa quieto y pestaña visible. */
+    /** A frame at the instant `t` (ms). `isValid` = map still and tab visible. */
     frame(t: number, isValid: boolean): boolean {
       if (!isValid) {
         start = -1;
@@ -83,14 +83,14 @@ function markSlowDevice(): void {
   try {
     window.sessionStorage.setItem(DEGRADED_KEY, "1");
   } catch {
-    // Sin sessionStorage: se vuelve a medir en la próxima carga
+    // Without sessionStorage: it is measured again on the next load
   }
 }
 
 /**
- * F24c (D-M2-12): con `localStorage["aq-flujo-medir"] = "1"` el vigilante mide pero no apaga
- * la animación, para medir los fps del flujo animado en un equipo (diagnóstico; ver
- * docs/verificaciones). Los fps de la última ventana quedan en `dataset.aqFlowFps`.
+ * F24c (D-M2-12): with `localStorage["aq-flujo-medir"] = "1"` the watcher measures but does not
+ * turn off the animation, to measure the fps of the animated flow on a machine (diagnosis; see
+ * docs/verificaciones). The fps of the last window stay in `dataset.aqFlowFps`.
  */
 function measureOnly(): boolean {
   try {
@@ -104,7 +104,7 @@ function publishFps(fps: number): void {
   if (typeof document !== "undefined") document.documentElement.dataset.aqFlowFps = fps.toFixed(1);
 }
 
-/** Estado del flujo, en `document.documentElement.dataset.aqFlow` (pruebas y diagnóstico). */
+/** State of the flow, in `document.documentElement.dataset.aqFlow` (tests and diagnosis). */
 function publishStatus(status: FlowStatus): void {
   if (typeof document !== "undefined") document.documentElement.dataset.aqFlow = status;
 }
@@ -114,23 +114,22 @@ export function prefersReducedMotion(): boolean {
 }
 
 /**
- * Anima el flujo de las tuberías (F24a). Cada familia (sentido × velocidad)
- * tiene una capa por fase de la raya; el bucle solo enciende la fase que toca
- * y apaga la anterior con `line-opacity`, y solo cuando cambia. Nunca toca
- * `line-dasharray`: en MapLibre 5 eso reprocesa las teselas de la fuente.
- * `requestAnimationFrame` se detiene solo con la pestaña oculta.
+ * Animates the flow of the pipes (F24a). Each family (direction × speed) has one layer per phase of
+ * the dash; the loop only turns on the phase that is due and turns off the previous one with
+ * `line-opacity`, and only when it changes. It never touches `line-dasharray`: in MapLibre 5 that
+ * reprocesses the tiles of the source. `requestAnimationFrame` stops by itself when the tab is
+ * hidden.
  *
- * Con `prefers-reduced-motion: reduce`, o si el vigilante de fluidez ve que el
- * equipo no llega (ver `crearVigilanteFps`), no anima: oculta las rayas y
- * muestra flechas fijas con el mismo sentido. `activo` (capa de tuberías
- * visible) apaga ambas cosas.
+ * With `prefers-reduced-motion: reduce`, or if the smoothness watcher sees that the machine cannot
+ * keep up (see `createFpsWatcher`), it does not animate: it hides the dashes and shows fixed arrows
+ * with the same direction. `isActive` (pipe layer visible) turns both off.
  */
 export function useAnimatedFlow(map: maplibregl.Map | null, isActive: boolean): void {
   useEffect(() => {
     if (!map) return;
     const query = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : null;
     let frame = 0;
-    /** Fase encendida de cada familia (clave `sentido-clase`). */
+    /** Phase turned on for each family (key `direction-class`). */
     const on = new Map<string, number>();
 
     const measure = measureOnly();
@@ -156,13 +155,13 @@ export function useAnimatedFlow(map: maplibregl.Map | null, isActive: boolean): 
     const animate = (ms: number) => {
       const slow = watcher.frame(ms, document.visibilityState === "visible" && !map.isMoving() && map.areTilesLoaded());
       if (slow && !measure) {
-        // El equipo no sostiene la animación: flechas fijas el resto de la sesión
+        // The machine cannot sustain the animation: fixed arrows for the rest of the session
         markSlowDevice();
         visibility();
         return;
       }
       frame = requestAnimationFrame(animate);
-      // Solo se toca el estilo (y el mapa se redibuja) cuando cambia el paso
+      // The style is only touched (and the map redrawn) when the step changes
       const step = Math.floor(ms / FLOW_STEP_MS);
       if (step === lastStep) return;
       lastStep = step;
@@ -173,15 +172,15 @@ export function useAnimatedFlow(map: maplibregl.Map | null, isActive: boolean): 
           const phase = phaseIn(ms, speedClass, direction);
           const before = on.get(family);
           if (before === phase) continue;
-          const newOne = flowId(direction, speedClass, phase);
-          if (!map.getLayer(newOne)) continue;
-          // Al empezar no se sabe qué fase quedó encendida: se apagan todas
+          const layerId = flowId(direction, speedClass, phase);
+          if (!map.getLayer(layerId)) continue;
+          // At the start it is not known which phase was left on: they are all turned off
           const turnOff = before == null ? DASH_PHASES.map((_, f) => f).filter((f) => f !== phase) : [before];
           for (const f of turnOff) {
             const id = flowId(direction, speedClass, f);
             if (map.getLayer(id)) map.setPaintProperty(id, "line-opacity", 0);
           }
-          map.setPaintProperty(newOne, "line-opacity", FLOW_OPACITY);
+          map.setPaintProperty(layerId, "line-opacity", FLOW_OPACITY);
           on.set(family, phase);
         }
       }

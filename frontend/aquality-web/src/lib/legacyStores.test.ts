@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { migrateMapStore, migrateScenarioStore } from "./legacyStores";
 
-// Lo que un navegador guardó con la versión anterior a E0i4, tal como lo escribía Zustand
+// What a browser stored with the version before E0i4, as Zustand wrote it
 const OLD_MAP = {
   state: {
     selectedElement: { id: "T1", type: "tuberia", properties: { id: "T1", tipo: "pipe", diametro_mm: 100, longitud_m: 42, presion_prom: 21 } },

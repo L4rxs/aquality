@@ -14,21 +14,21 @@ import {
 } from "@/lib/tasks/wait";
 
 // ──────────────────────────────────────────────────────────────────────
-// "Analizar un cierre" (/watermain) — F4: todo el cálculo en el backend.
-//   GET  /scenarios/shutdown/pipes?red_id=…  todas las tuberías (sin límite, sin geometría)
-//   GET  …/cierre/tuberias?red_id=…&geometria=true&ids=a,b  geometría solo de la elegida
-//        y de las que cierra el análisis (F24b: la red se dibuja con teselas)
-//   POST /scenarios/shutdown {red_id, tuberia_id} → task_id (cola simulacion_interactiva)
-//   GET  /tasks/{task_id}                       sondeo hasta COMPLETED/FAILED
-// El resultado trae TODOS los nodos del modelo y dice qué se cerró en
-// realidad: si el modelo no tiene válvulas que aíslen el tramo, se cerró solo
-// la tubería y el mensaje lo explica. Nada se calcula ni se inventa aquí.
+// "Analizar un cierre" (/watermain) — F4: the whole calculation in the backend.
+//   GET  /scenarios/shutdown/pipes?network_id=…  every pipe (without limit, without geometry)
+//   GET  /scenarios/shutdown/pipes?network_id=…&geometry=true&ids=a,b  geometry only of the
+//        chosen one and those the analysis closes (F24b: the network is drawn with tiles)
+//   POST /scenarios/shutdown {network_id, pipe_id} → task_id (simulation_interactive queue)
+//   GET  /tasks/{task_id}                        polling until COMPLETED/FAILED
+// The result brings EVERY node of the model and says what was really closed: if the model has no
+// valves that isolate the stretch, only the pipe was closed and the message explains it. Nothing is
+// computed or invented here.
 // ──────────────────────────────────────────────────────────────────────
 
 export type ShutdownNodeStatus =
   | "sin_servicio"
   | "bajo_minimo"
-  /** Ya estaba bajo la mínima y empeora más que CAIDA_CRITICA_OPERACION (paso 0 de F6) */
+  /** It was already below the minimum and worsens more than CAIDA_CRITICA_OPERACION (step 0 of F6) */
   | "empeora_bajo_minimo"
   | "con_caida"
   | "ya_bajo_minimo"
@@ -39,10 +39,10 @@ export type ShutdownNode = {
   id: string;
   node_type: string;
   status: ShutdownNodeStatus;
-  /** sin_servicio: "sin_fuente" (topología) o "presion_nula" (≤ 0 mca con el cierre) */
+  /** sin_servicio: "sin_fuente" (topology) or "presion_nula" (≤ 0 mca with the shutdown) */
   status_reason: "sin_fuente" | "presion_nula" | null;
   min_base_pressure_mwc: number | null;
-  /** null en los nodos sin fuente: sin fuente no hay presión que mostrar */
+  /** null in the nodes without a source: without a source there is no pressure to show */
   min_shutdown_pressure_mwc: number | null;
   worst_delta_mwc: number | null;
   worst_hour_h: number | null;
@@ -67,13 +67,16 @@ export type ShutdownResult = {
     boundary: Omit<ClosedElement, "reason">[];
     closed_elements: ClosedElement[];
     segment: { nodes: string[]; pipes: string[] };
-    /** Fuentes que son extremos del tramo cerrado (no las de toda la red) */
+    /** Sources that are ends of the closed stretch (not those of the whole network) */
     sources_in_segment: string[];
-    /** Fuentes alcanzables desde la tubería sin pasar por una válvula (sin válvulas: toda la red) */
+    /**
+     * Sources reachable from the pipe without going through a valve (without valves: the whole
+     * network)
+     */
     sources_reachable_without_valve: string[];
     message: string;
   };
-  /** Paso 0A de F27: envolvente de las tuberías del segmento aislado (null sin geometría). */
+  /** Step 0A of F27: envelope of the pipes of the isolated segment (null without geometry). */
   shutdown_zone?: {
     geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon | null;
     pipes_with_geometry: number;
@@ -82,7 +85,7 @@ export type ShutdownResult = {
   };
   minimum_pressure_mwc: number | null;
   minimum_pressure_rule: { value: number | null; rule: string | null; note: string };
-  /** Caída de CAIDA_CRITICA_OPERACION (auditoria_reglas) o null sin valor */
+  /** CAIDA_CRITICA_OPERACION drop (audit_rules) or null without a value */
   drop_threshold_mwc: number | null;
   drop_rule: { value: number | null; rule: string | null; note: string; status: string | null };
   summary: {
@@ -102,7 +105,10 @@ export type ShutdownResult = {
     demand_model: string;
     duration_h: number;
     steps: number;
-    /** Paso 0A de F27: el cierre solo simula presiones del primer día y reutiliza la base. */
+    /**
+     * Step 0A of F27: the shutdown only simulates pressures of the first day and reuses the
+     * baseline.
+     */
     quality_skipped?: string | null;
     model_duration_h?: number | null;
     base_reused?: boolean;
@@ -126,7 +132,7 @@ export type ShutdownPipe = {
 
 type Task = {
   state: string;
-  /** F24b: etapa y porcentaje que publica la tarea mientras corre. */
+  /** F24b: stage and percentage published by the task while it runs. */
   progress?: number | null;
   message?: string | null;
   db_status: string | null;
@@ -141,17 +147,16 @@ const TERMINAL = new Set(["COMPLETED", "FAILED"]);
 export type PipeCollection = {
   type: "FeatureCollection";
   count: number;
-  /** `geometry` es null en la lista del selector, que se pide sin geometría. */
+  /** `geometry` is null in the list of the selector, which is requested without geometry. */
   features: Array<{ type: "Feature"; geometry: GeoJSON.Geometry | null; properties: ShutdownPipe }>;
 };
 
 export function useShutdownAnalysis(pipeId: string | null, networkId: number | null) {
-  // /watermain exige una red concreta (paso 0 de F6): la página la toma de
-  // useRedObligatoria (la misma que muestra la barra superior); sin red no se
-  // pide nada.
+  // /watermain requires a specific network (step 0 of F6): the page takes it from
+  // useRequiredNetwork (the same one the top bar shows); without a network nothing is requested.
 
-  // 1. Todas las tuberías de la red, sin geometría (selector). El mapa las dibuja con
-  //    teselas: /watermain ya no descarga la geometría de toda la red (F24b).
+  // 1. Every pipe of the network, without geometry (selector). The map draws them with tiles:
+  //    /watermain no longer downloads the geometry of the whole network (F24b).
   const pipesQuery = useQuery({
     queryKey: ["shutdown-pipes", networkId],
     queryFn: async () => {
@@ -162,7 +167,7 @@ export function useShutdownAnalysis(pipeId: string | null, networkId: number | n
     enabled: networkId != null,
   });
 
-  // 2. Encolar el análisis al elegir una tubería
+  // 2. Enqueue the analysis when a pipe is chosen
   const [queued, setQueued] = useState<{ id: string; network: number; pipe: string } | null>(null);
   const enqueue = useMutation<string, unknown, { network: number; pipe: string }>({
     mutationFn: async ({ network, pipe }) => {
@@ -178,13 +183,13 @@ export function useShutdownAnalysis(pipeId: string | null, networkId: number | n
     if (pipeId && networkId != null) mutate({ network: networkId, pipe: pipeId });
   }, [pipeId, networkId, mutate]);
 
-  // Solo vale la tarea de la tubería y la red que se ven ahora
+  // Only the task of the pipe and network seen now is valid
   const isCurrent = (v?: { network: number; pipe: string } | null) =>
     !!v && v.network === networkId && v.pipe === pipeId;
   const taskId = isCurrent(queued) ? queued!.id : null;
 
-  // 3. Sondeo de la tarea (la base manda sobre Celery, F3). Paso 0 de F10a:
-  // reintenta solo errores transitorios, se detiene ante un error y tiene plazo.
+  // 3. Polling of the task (the database rules over Celery, F3). Step 0 of F10a: it only retries
+  //    transient errors, stops on an error and has a timeout.
   const timeout = useElapsedTimeout(taskId, TIMEOUTS_MS.shutdown);
   const task = useQuery<Task>({
     queryKey: ["shutdown-task", taskId],
@@ -200,7 +205,7 @@ export function useShutdownAnalysis(pipeId: string | null, networkId: number | n
       pollInterval(!(q.state.data && TERMINAL.has(q.state.data.db_status ?? "")), q.state.status, 1000),
   });
 
-  /** Reintentar tras un error: reenvía el encolado o vuelve a consultar la tarea. */
+  /** Retry after an error: resends the enqueuing or queries the task again. */
   const { refetch } = task;
   const retry = useCallback(() => {
     if (!pipeId || networkId == null) return;
@@ -240,7 +245,7 @@ export function useShutdownAnalysis(pipeId: string | null, networkId: number | n
     }
   }
 
-  // 4. Geometría solo de lo que se dibuja: la tubería elegida y las que cierra el análisis
+  // 4. Geometry only of what is drawn: the chosen pipe and those the analysis closes
   const currentResult = pipeId && result?.pipe_id === pipeId ? result : null;
   const geometryIds = useMemo(() => {
     if (!pipeId) return [];
@@ -258,7 +263,7 @@ export function useShutdownAnalysis(pipeId: string | null, networkId: number | n
     },
     staleTime: 5 * 60_000,
     enabled: networkId != null && geometryIds.length > 0,
-    // Mientras llega la del análisis, se sigue viendo la tubería elegida
+    // While the geometry of the analysis arrives, the chosen pipe is still seen
     placeholderData: (preliminary) => preliminary,
   });
 
@@ -275,7 +280,7 @@ export function useShutdownAnalysis(pipeId: string | null, networkId: number | n
     retry,
     result: currentResult,
     pipes,
-    /** Geometría de la tubería elegida y de las que cierra el análisis (no la de toda la red). */
+    /** Geometry of the chosen pipe and of those the analysis closes (not that of the whole network). */
     pipesGeoJSON: pipeId ? geometryQuery.data ?? null : null,
     isLoading: pipesQuery.isLoading,
     loadError: pipesQuery.isError ? describeApiError(pipesQuery.error) : null,

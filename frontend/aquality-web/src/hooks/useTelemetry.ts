@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 
-/** Estado de un sensor frente a su banda normal (GET /telemetry/sensors). */
+/** Status of a sensor against its normal band (GET /telemetry/sensors). */
 export type SensorStatus = "normal" | "bajo" | "alto" | "sin_conexion";
 
 export type Sensor = {
@@ -12,7 +12,7 @@ export type Sensor = {
   unit: string;
   value: number | null;
   last_reading: string;
-  /** 24 valores horarios; null = hora sin lectura (no se interpola). */
+  /** 24 hourly values; null = hour without a reading (not interpolated). */
   series: (number | null)[];
   minimum_24h: number | null;
   maximum_24h: number | null;
@@ -30,7 +30,7 @@ export type TelemetrySummary = {
   sensors: Sensor[];
 };
 
-/** Tarjetas de sensor de la red: solo mediciones reales, nunca series de ejemplo. */
+/** Sensor cards of the network: real measurements only, never example series. */
 export function useTelemetry(networkId: number | null) {
   return useQuery<TelemetrySummary>({
     queryKey: ["telemetry-sensors", networkId],

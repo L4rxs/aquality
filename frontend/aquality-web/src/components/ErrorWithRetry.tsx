@@ -4,22 +4,21 @@
 import { RotateCcw } from "lucide-react";
 
 type ErrorWithRetryProps = {
-  /** Qué no se pudo hacer, p. ej. "No se pudo analizar el cierre." */
+  /** What could not be done, e.g. "No se pudo analizar el cierre." */
   title: string;
-  /** Detalle del error (mensaje de la API o del plazo vencido). */
+  /** Detail of the error (message from the API or from the expired timeout). */
   detail: string | null;
-  /** Vuelve a intentar; si no se pasa, no se muestra el botón. */
+  /** Tries again; if it is not given, the button is not shown. */
   onRetry?: () => void;
-  /** Texto del botón. */
+  /** Text of the button. */
   buttonText?: string;
-  /** Indicación adicional (qué revisar). */
+  /** Additional hint (what to check). */
   track?: string;
 };
 
 /**
- * Error de una tarea con la opción de reintentar (paso 0 de F10a): ninguna
- * espera de tarea queda sin salida. Alarma con forma ■ (DESIGN.md) y botón de
- * 44 px.
+ * Error of a task with the option to retry (step 0 of F10a): no wait for a task is left without a
+ * way out. Alarm with the ■ shape (DESIGN.md) and a 44 px button.
  */
 export default function ErrorWithRetry({
   title,

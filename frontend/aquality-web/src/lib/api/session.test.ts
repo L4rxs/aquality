@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// F10a (bloque 5): sesión de F2 — renovación única y compartida del acceso.
+// F10a (block 5): session of F2 — single and shared renewal of the access.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renewSession } from "./client";
 

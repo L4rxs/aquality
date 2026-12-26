@@ -10,7 +10,7 @@ import { useEndorseRules, useRuleEndorsement, useRevokeEndorsement, type Endorse
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { primaryButton, secondaryButton, field, tag } from "./styles";
 
-/** Una línea con el estado del aval de la versión vigente (se usa también en el panel de reglas). */
+/** One line with the endorsement status of the current version (also used in the rules panel). */
 export function EndorsementLine({ status }: { status: EndorsementStatus }) {
   const a = status.endorsement;
   return a.is_endorsed ? (
@@ -25,7 +25,7 @@ export function EndorsementLine({ status }: { status: EndorsementStatus }) {
   );
 }
 
-/** Resumen del aval para el panel de reglas de auditoría, con enlace a /firma para avalar. */
+/** Summary of the endorsement for the audit rules panel, with a link to /signatures to endorse. */
 export function EndorsementSummary() {
   const { data } = useRuleEndorsement();
   if (!data) return null;
@@ -39,14 +39,20 @@ export function EndorsementSummary() {
 
 type History = EndorsementStatus["history"][number];
 
-/** Estado de un aval del historial: vigente, de otra versión, revocado o sin efecto (F27b). */
+/**
+ * Status of an endorsement in the history: current, of another version, revoked or without effect
+ * (F27b).
+ */
 export function historyText(h: History): string {
   if (h.revoked_at) return ` · revocado: ${h.revocation_reason ?? ""}`;
   if (h.endorses === false) return ` · ya no avala (${h.not_endorsing_reason ?? "sin efecto"})`;
   return h.is_current ? " · vigente" : " · versión anterior";
 }
 
-/** F27b: revocar un aval con motivo (quien lo dio o un admin). Los dictámenes firmados no cambian. */
+/**
+ * F27b: revoke an endorsement with a reason (whoever gave it or an admin). The signed opinions do
+ * not change.
+ */
 function RevokeEndorsement({ h }: { h: History }) {
   const revoke = useRevokeEndorsement();
   const [reason, setReason] = useState("");
@@ -65,7 +71,10 @@ function RevokeEndorsement({ h }: { h: History }) {
   );
 }
 
-/** Aval de la versión vigente del conjunto de reglas (F27): perfil validado + declaración + contraseña. */
+/**
+ * Endorsement of the current version of the rule set (F27): validated profile + statement +
+ * password.
+ */
 export default function RuleEndorsement({ canEndorse }: { canEndorse: boolean }) {
   const { data, isLoading, error } = useRuleEndorsement();
   const endorse = useEndorseRules();

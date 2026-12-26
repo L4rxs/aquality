@@ -11,20 +11,21 @@ import InitialPasswordChange from "./InitialPasswordChange";
 
 type Status = "verificando" | "autenticado" | "cambiar_password" | "sin_conexion";
 
-// F24c (D-M2-3): una sola navegación al login aunque avisen el interceptor y el guardián
+// F24c (D-M2-3): a single navigation to the login even if both the interceptor and the guard report
+// it
 const redirectToLogin = goToLogin;
 
 /**
- * Bloquea las rutas de la plataforma hasta confirmar con el backend
- * (GET /auth/me) que hay una sesión válida. Sin sesión → /login.
- * Si la API no responde, se muestra el error en vez de abrir la plataforma.
+ * Blocks the platform routes until the backend confirms (GET /auth/me) that there is a valid
+ * session. Without a session → /login. If the API does not answer, the error is shown instead of
+ * opening the platform.
  *
- * Con la sesión abierta renueva el acceso (30 min) cada 25 min y al volver a
- * la pestaña, para que las teselas del mapa (/tiles, que exigen sesión y no
- * pasan por apiClient) nunca se pidan con un acceso vencido.
+ * With the session open it renews the access (30 min) every 25 min and when the user comes back to
+ * the tab, so the map tiles (/tiles, which require a session and do not go through apiClient) are
+ * never requested with an expired access.
  *
- * Única excepción: NEXT_PUBLIC_DEMO_MODE=true (sin backend, con marca de
- * agua "datos simulados" visible en la barra superior).
+ * Only exception: NEXT_PUBLIC_DEMO_MODE=true (without backend, with the "datos simulados" watermark
+ * visible in the top bar).
  */
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>(DEMO_MODE ? "autenticado" : "verificando");
@@ -36,7 +37,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     let live = true;
     apiClient
       .get<{ must_change_password?: boolean }>("/auth/me")
-      // F27b: con la contraseña inicial de un admin, primero se cambia
+      // F27b: with the initial password set by an admin, it is changed first
       .then((r) => live && setStatus(r.data?.must_change_password ? "cambiar_password" : "autenticado"))
       .catch((err) => {
         if (!live) return;
@@ -66,8 +67,8 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
       });
     };
     const interval = window.setInterval(renew, RENEW_EVERY_MS);
-    // Los temporizadores se congelan con la pestaña en segundo plano: al
-    // volver, si ya pasó el plazo, se renueva de inmediato.
+    // Timers freeze while the tab is in the background: on coming back, if the period has already
+    // passed, the session is renewed at once.
     const onReturn = () => {
       if (document.visibilityState === "visible" && Date.now() - lastOne >= RENEW_EVERY_MS) renew();
     };

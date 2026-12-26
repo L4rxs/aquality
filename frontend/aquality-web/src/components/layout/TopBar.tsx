@@ -31,43 +31,44 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-// Módulos que trabajan sobre una sola red: la barra no ofrece "Todas las
-// redes" y muestra la red con la que se calcula (paso 0 de F6).
+// Modules that work on a single network: the bar does not offer "Todas las redes" and shows the
+// network used for the calculation (step 0 of F6).
 const NETWORK_ROUTES = ["/watermain", "/contingency", "/calibrations", "/visits", "/water-balance"];
 
-/** Primeras letras de hasta dos palabras del nombre. */
+/** First letters of up to two words of the name. */
 function initials(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
 }
 
 /**
- * Barra superior de la sala de control: marca, red activa, módulo actual (lanzador), alarmas y hora.
- * Es todo grafito; el color aparece solo cuando hay algo anormal (alarmas, sin conexión).
+ * Top bar of the control room: brand, active network, current module (launcher), alarms and time.
+ * It is all graphite; colour appears only when something is abnormal (alarms, no connection).
  */
 type TopBarProps = {
-  /** Flotante sobre el mapa (plataforma) o en el flujo de la página (hub). */
+  /** Floating over the map (platform) or in the page flow (hub). */
   floating?: boolean;
-  /** El hub siempre muestra una red concreta: sin "Todas las redes". */
+  /** The hub always shows one specific network: without "Todas las redes". */
   requireNetwork?: boolean;
 };
 
 export default function TopBar({ floating = true, requireNetwork: requireProp = false }: TopBarProps) {
   const pathname = usePathname();
   const requireNetwork = requireProp || NETWORK_ROUTES.includes(pathname);
-  // Firma, Usuarios y Accesos dependen del rol; el backend los exige igual.
+  // Firma, Usuarios and Accesos depend on the role; the backend enforces it too.
   const { data: user } = useCurrentUser();
   const groups = useMemo(() => groupsForRole(user?.role_name), [user?.role_name]);
-  // Se guarda la ruta en la que se abrió: si la ruta cambia (p. ej. por el chip de alarmas), queda cerrado.
+  // The route in which it was opened is kept: if the route changes (e.g. through the alarm chip),
+  // it is closed.
   const accountName = user?.full_name || user?.username || "usuario";
   const [launcherAt, setLauncherAt] = useState<string | null>(null);
   const launcherOpen = launcherAt === pathname;
-  // Módulo recién elegido: la pastilla lo muestra mientras la ruta termina de cambiar.
-  // Se guarda con la ruta desde la que se eligió: al cambiar la ruta deja de aplicar.
+  // Module just chosen: the pill shows it while the route finishes changing. It is kept with the
+  // route from which it was chosen: once the route changes it no longer applies.
   const [chosen, setChosen] = useState<{ module: Module; from: string } | null>(null);
   const fromPath = moduleForPath(pathname, groups);
   const activeModule = chosen && chosen.from === pathname ? chosen.module : fromPath;
   const reduce = useReducedMotion() ?? false;
-  // Con el lanzador abierto, el reloj y la cuenta se desvanecen; las alarmas nunca.
+  // With the launcher open, the clock and the account fade out; the alarms never do.
   const secondary = {
     animate: { opacity: launcherOpen ? 0 : 1 },
     transition: reduce ? { duration: 0 } : MOTION.normal,
@@ -84,7 +85,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
   const simulationDate = useScenarioStore((s) => s.simulationDate);
   const simulationHour = useScenarioStore((s) => s.simulationHour);
 
-  // Solo redes reales del backend (sin lista quemada si la API falla)
+  // Only real networks from the backend (no hard-coded list if the API fails)
   const { data: networks, isError: networksError } = useNetworks();
   const networksList = networks ?? [];
   const workNetwork = useActiveNetworkId();
@@ -94,15 +95,15 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
   const { data: anomalies } = useAnomalies(networkId);
   const { data: pressureStatus } = usePressureStatus(networkId);
 
-  // Alarmas vigentes a la hora de simulación, separadas por severidad
+  // Alarms active at the simulation time, split by severity
   const count = useMemo(() => {
     const result = { critical: 0, warning: 0, info: 0 };
     const simTime = colombiaInstant(simulationDate, simulationHour);
     for (const a of anomalies ?? []) {
       if (new Date(a.created_at) <= simTime) result[a.severity] += 1;
     }
-    // Paso 0 de F9: las alertas de presión de la última simulación cuentan con
-    // la misma forma que en el mapa (■ bajo la mínima, ▲ sobre la máxima).
+    // Step 0 of F9: the pressure alerts of the last simulation count with the same shape as on the
+    // map (■ below the minimum, ▲ above the maximum).
     for (const a of pressureStatus?.alerts ?? []) {
       result[a.type === "presion_baja" ? "critical" : "warning"] += 1;
     }
@@ -113,7 +114,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
     setAlarmCount(count.critical + count.warning + count.info);
   }, [count, setAlarmCount]);
 
-  // Reloj local (hora de Colombia)
+  // Local clock (Colombia time)
   const [time, setTime] = useState<{ hm: string; s: string } | null>(null);
   useEffect(() => {
     const update = () => {
@@ -141,13 +142,13 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
     >
       <AqualityLogo href="/overview" wordmark={false} size={30} label="AQUALITY: ir al centro de operaciones" />
 
-      {/* Red activa */}
+      {/* Active network */}
       <DropdownMenu>
         <DropdownMenuTrigger
           title="Red / Proyecto"
           className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-surface-raised px-3 font-semibold transition-colors hover:bg-line"
         >
-          {/* F24a (axe, WCAG 2.5.3): el nombre accesible contiene el texto visible */}
+          {/* F24a (axe, WCAG 2.5.3): the accessible name contains the visible text */}
           <span className="sr-only">Seleccionar red hidráulica: </span>
           <span className="max-w-[160px] truncate max-sm:max-w-[84px]">
             {activeNetwork
@@ -183,7 +184,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
             <DropdownMenuItem
               key={r.id}
               onClick={() => setNetworkId(r.id)}
-              // El nombre accesible es el de la red; la insignia queda como descripción
+              // The accessible name is that of the network; the badge stays as the description
               aria-label={r.name}
               aria-describedby={r.is_demo ? demoNoticeId : undefined}
               className="flex cursor-pointer items-center justify-between px-2 py-2"
@@ -207,7 +208,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Módulo actual y lanzador de módulos (F24b) */}
+      {/* Current module and module launcher (F24b) */}
       <ModuleLauncher
         groups={groups}
         active={activeModule}
@@ -223,7 +224,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
       />
       <div className="flex-1" />
 
-      {/* Estado: alarmas, conexión, hora */}
+      {/* Status: alarms, connection, time */}
       <div data-testid="status-bar" className="flex shrink-0 items-center gap-2.5">
         {count.critical > 0 && (
           <Link
@@ -249,7 +250,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
         )}
         {count.critical === 0 && count.warning === 0 && (
           <span className="hidden text-sm text-fg-muted lg:inline">
-            {/* "Sin alarmas" solo si de verdad se consultaron las de una red */}
+            {/* "Sin alarmas" only if those of a network were really queried */}
             {networkId === null ? "Elija una red para ver sus alarmas" : anomalies && pressureStatus ? "Sin alarmas" : ""}
           </span>
         )}
@@ -281,13 +282,13 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
           )}
         </motion.span>
 
-        {/* Cuenta */}
+        {/* Account */}
         <motion.div {...secondary}>
         <DropdownMenu>
           <DropdownMenuTrigger
             className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-surface-raised text-sm font-semibold transition-colors hover:bg-line"
           >
-            {/* Las iniciales son decorativas; el nombre accesible es el texto oculto (WCAG 2.5.3) */}
+            {/* The initials are decorative; the accessible name is the hidden text (WCAG 2.5.3) */}
             <span aria-hidden>{initials(accountName)}</span>
             <span className="sr-only">Cuenta de {accountName}</span>
           </DropdownMenuTrigger>
@@ -303,7 +304,7 @@ export default function TopBar({ floating = true, requireNetwork: requireProp = 
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={async () => {
-                // Revoca la sesión en el servidor (F2) antes de volver al login
+                // Revokes the session on the server (F2) before going back to the login
                 await logOut();
                 router.push("/login");
               }}

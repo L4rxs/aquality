@@ -8,17 +8,17 @@ import { frameWhenMarginsSettle, NUMBER_PREFIX, useGeoJSONLayer, type GroupedLay
 
 const SRC = "visitas-puntos";
 
-/** Un punto del plan (o de la vista previa) para el mapa. */
+/** A point of the plan (or of the preview) for the map. */
 export type MapPoint = {
   node_id: string;
-  /** Número del punto, el mismo de la tabla y del PDF. `null`: sugerido sin elegir. */
+  /** Number of the point, the same as in the table and the PDF. `null`: suggested but not chosen. */
   number: number | null;
   lat: number | null;
   lon: number | null;
 };
 
-// Sugerencias sin elegir: anillo tenue. Elegidos y puntos del plan: ficha con su
-// número. Todo neutro (medir no es un estado anormal, DESIGN.md).
+// Suggestions not chosen: faint ring. Chosen points and points of the plan: a token with their
+// number. All neutral (measuring is not an abnormal state, DESIGN.md).
 const LAYERS: GroupedLayer[] = [
   {
     group: "resultados",
@@ -37,7 +37,7 @@ const LAYERS: GroupedLayer[] = [
       layout: {
         "icon-image": ["concat", NUMBER_PREFIX, ["to-string", ["get", "number"]]],
         "icon-allow-overlap": true, "icon-ignore-placement": true,
-        // El 1 encima del 2 cuando se tocan
+        // 1 on top of 2 when they touch
         "symbol-sort-key": ["-", 0, ["get", "number"]],
       },
     },
@@ -45,15 +45,14 @@ const LAYERS: GroupedLayer[] = [
 ];
 
 /**
- * Puntos de la visita en el mapa, numerados igual que en la tabla y en la hoja
- * PDF. Antes de crear el plan muestra las sugerencias (las elegidas con el
- * número que tendrán). El mapa se encuadra a los puntos una vez por plan o por
- * vista previa, no en cada sondeo.
+ * Points of the visit on the map, numbered as in the table and the PDF sheet. Before creating the
+ * plan it shows the suggestions (the chosen ones with the number they will have). The map is framed
+ * to the points once per plan or per preview, not on each poll.
  *
- * `clave` identifica qué se muestra (p. ej. `plan-12` o `previa-3`): cuando
- * cambia, se vuelve a encuadrar.
+ * `viewKey` identifies what is shown (e.g. `plan-12` or `previa-3`): when it changes, it is framed
+ * again.
  */
-export default function VisitsMapOverlay({ points, key }: { points: MapPoint[] | null; key: string | null }) {
+export default function VisitsMapOverlay({ points, viewKey }: { points: MapPoint[] | null; viewKey: string | null }) {
   const { mapInstance } = useMapInstanceStore();
 
   const withLocation = useMemo(
@@ -75,22 +74,23 @@ export default function VisitsMapOverlay({ points, key }: { points: MapPoint[] |
 
   useGeoJSONLayer(mapInstance, { source: SRC, data, layers: LAYERS });
 
-  // Encuadrar a los puntos una vez por plan o vista previa
+  // Frame the points once per plan or preview
   const framed = useRef<string | null>(null);
   const cancel = useRef<(() => void) | null>(null);
   useEffect(() => () => cancel.current?.(), []);
   useEffect(() => {
-    if (!mapInstance || !key || withLocation.length === 0 || framed.current === key) return;
-    framed.current = key;
-    // El sondeo trae puntos nuevos cada pocos segundos: solo se cancela al salir o por otro plan
+    if (!mapInstance || !viewKey || withLocation.length === 0 || framed.current === viewKey) return;
+    framed.current = viewKey;
+    // The polling brings new points every few seconds: it is only cancelled on leaving or for
+    // another plan
     cancel.current?.();
     cancel.current = frameWhenMarginsSettle(
       mapInstance,
       withLocation.map((p) => [p.lon, p.lat]),
-      // A la derecha va la columna de controles del mapa (≈ 70 px): margen mayor
+      // The column of map controls goes on the right (≈ 70 px): larger margin
       { padding: { top: 70, bottom: 70, left: 60, right: 110 }, maxZoom: 16 }
     );
-  }, [mapInstance, key, withLocation]);
+  }, [mapInstance, viewKey, withLocation]);
 
   return null;
 }

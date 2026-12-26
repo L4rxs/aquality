@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// F24a: la leyenda explica solo lo visible y no pasa de 8 líneas.
+// F24a: the legend only explains what is visible and does not exceed 8 lines.
 import { describe, expect, it } from "vitest";
 import { groupLegend, legendEntries, MAX_LEGEND_LINES, type VisibleEntity } from "./legend";
 

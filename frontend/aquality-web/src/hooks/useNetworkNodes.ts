@@ -12,7 +12,7 @@ export type NetworkNode = {
   base_demand: number | null;
   lat: number | null;
   lon: number | null;
-  // Confianza hidráulica (Semana 2)
+  // Hydraulic confidence (Week 2)
   level: ConfidenceLevel;
   confidence_level: "topologia" | "simulado" | "calibrado_facturacion" | "validado_campo";
   confidence_computed: boolean;
@@ -24,12 +24,15 @@ export type NetworkNode = {
   delta_mwc: number | null;
 };
 
-/** Propiedades de cada feature de GET /network-elements/nodes. */
+/** Properties of each feature of GET /network-elements/nodes. */
 type NodeProperties = Omit<Partial<NetworkNode>, "id" | "lat" | "lon" | "level"> & { id: string | number; level?: number | null };
 
 const num = (v: unknown) => (typeof v === "number" ? v : null);
 
-/** Nodos REALES de la red activa (GET /network-elements/nodes), todas las páginas: sin tope de tamaño (F25). */
+/**
+ * REAL nodes of the active network (GET /network-elements/nodes), every page: without a size cap
+ * (F25).
+ */
 export function useNetworkNodes(networkId: number | null) {
   return useQuery<NetworkNode[]>({
     queryKey: ["network-nodes", networkId],
@@ -64,7 +67,7 @@ export function useNetworkNodes(networkId: number | null) {
 
 export type SeriesPoint = { timestamp: string; pressure_mwc: number | null; demand_lps: number | null };
 
-/** Serie horaria simulada REAL del nodo (GET /network-elements/nodes/{id}/series). */
+/** REAL simulated hourly series of the node (GET /network-elements/nodes/{id}/series). */
 export function useNodeSeries(nodeId: string | null, networkId: number | null, hours = 24) {
   return useQuery<SeriesPoint[]>({
     queryKey: ["node-series", networkId, nodeId, hours],

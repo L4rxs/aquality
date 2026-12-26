@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 
 // ──────────────────────────────────────────────────────────────────────
-// TIPOS DE DATOS PARA LA CALIDAD DEL AGUA (R23: Comentarios en español, R4: TS Strict)
+// DATA TYPES OF THE WATER QUALITY (R4: TS Strict)
 // ──────────────────────────────────────────────────────────────────────
 
 export type NodeQuality = {
@@ -13,12 +13,12 @@ export type NodeQuality = {
   age_h: number;
   is_compliant: boolean;
   alert: "cloro_bajo" | "cloro_alto" | "edad_alta" | null;
-  /** Coordenadas reales del nodo (null si no tiene geometría) */
+  /** Real coordinates of the node (null if it has no geometry) */
   lat: number | null;
   lon: number | null;
 };
 
-/** Fila de GET /quality/chlorine tal como la envía la API. */
+/** Row of GET /quality/chlorine as the API sends it. */
 type QualitySampleDto = {
   node: string;
   timestamp: string;
@@ -30,7 +30,7 @@ type QualitySampleDto = {
   lon: number | null;
 };
 
-/** Banda normal de la red (configuracion_calidad); null = sin configurar. */
+/** Normal band of the network (quality_settings); null = not configured. */
 export type QualityBand = { chlorine_min: number | null; chlorine_max: number | null; max_age_h: number | null };
 
 export type FullQuality = {
@@ -48,7 +48,7 @@ export type FullQuality = {
 };
 
 // ──────────────────────────────────────────────────────────────────────
-// CÁLCULO DE RESUMEN MÉTRICO ESTADÍSTICO (R23)
+// STATISTICAL SUMMARY OF THE METRICS (R23)
 // ──────────────────────────────────────────────────────────────────────
 
 function computeQualitySummary(data: NodeQuality[]) {
@@ -82,11 +82,11 @@ function computeQualitySummary(data: NodeQuality[]) {
 }
 
 // ──────────────────────────────────────────────────────────────────────
-// HOOK PERSONALIZADO useCalidadAgua (R7, R12, R19, R23)
+// CUSTOM HOOK useWaterQuality (R7, R12, R19, R23)
 // ──────────────────────────────────────────────────────────────────────
 
-// Solo datos de GET /quality/chlorine (Semana 1, R4): sin muestras de contingencia.
-// Registros sin cloro o sin edad se descartan del resumen (no se asume 0).
+// Only data from GET /quality/chlorine (Week 1, R4): without contingency samples. Records without
+// chlorine or without age are left out of the summary (0 is not assumed).
 export function useWaterQuality(networkCode: string | null) {
   return useQuery<FullQuality>({
     queryKey: ["water-quality", networkCode],
@@ -118,7 +118,7 @@ export function useWaterQuality(networkCode: string | null) {
       const band = response.data?.band ?? { chlorine_min: null, chlorine_max: null, max_age_h: null };
       return { total: data.length, band, data, summary: computeQualitySummary(data) };
     },
-    refetchInterval: 14400000, // cada 4 h (la cinética de decaimiento es lenta)
+    refetchInterval: 14400000, // every 4 h (the decay kinetics are slow)
     staleTime: 7200000,
   });
 }

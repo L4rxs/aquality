@@ -1,15 +1,16 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 // ──────────────────────────────────────────────────────────────────────
-// "Añadir red" en dos pasos (F25)
-//   1. POST /networks/imports            → encola el informe previo (no crea la red)
-//      GET  /networks/imports/{id}       → progreso por etapa hasta tener el informe
-//      (paso 0A de F27: el análisis de una red de 5.000 nodos pasaba de los 30 s
-//      del cliente HTTP; ahora es asíncrono, como el resto desde F10a)
+// "Añadir red" in two steps (F25)
+//   1. POST /networks/imports            → enqueues the preliminary report (does not create the
+//      network)
+//      GET  /networks/imports/{id}       → progress per stage until the report is ready
+//      (step 0A of F27: the analysis of a 5,000-node network exceeded the 30 s
+//      of the HTTP client; now it is asynchronous, like the rest since F10a)
 //   2. POST /networks/imports/{id}/confirm
-//        nombre, población (Art. 61), sistema de coordenadas si es ambiguo,
-//        puntos de control si son locales, y SOLO si el usuario la eligió,
-//        la red a reemplazar con su nombre escrito como confirmación.
-//   3. GET /tasks/{task_id} hasta que la carga termina y la red se activa.
+//        name, population (Art. 61), coordinate system if it is ambiguous,
+//        control points if they are local and, ONLY if the user chose it,
+//        the network to replace with its name typed as confirmation.
+//   3. GET /tasks/{task_id} until the load ends and the network is activated.
 // ──────────────────────────────────────────────────────────────────────
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
@@ -73,17 +74,17 @@ export type PreliminaryReport = {
   };
   diagnosis: { problems: DiagnosisProblem[]; blockers: number; warnings: number; components: number };
   test_simulation: { ok: boolean; message: string; seconds?: number };
-  /** Sectores declarados en [TAGS] (paso 0A de F27). */
+  /** Sectors declared in [TAGS] (step 0A of F27). */
   sectors?: {
     detected: number;
     codes: string[];
     nodes_without_sector: number;
     criterion: string;
     message: string;
-    /** F27b (D-F11-1): etiquetas que no se toman como sector y por qué. */
+    /** F27b (D-F11-1): labels that are not taken as a sector and why. */
     discarded_tags?: Record<string, string>;
   };
-  /** El título dice "demostración": se propone marcar la casilla; el usuario confirma. */
+  /** The title says "demostración": ticking the box is proposed; the user confirms. */
   suggest_demo?: boolean;
   analysis_seconds?: number;
   honored: string[];
@@ -102,7 +103,7 @@ export type NetworkImport = {
   error_detail?: Record<string, unknown> | null;
 };
 
-/** Importación con su informe ya listo. */
+/** Import with its report ready. */
 export type ReadyImport = NetworkImport & { report: PreliminaryReport };
 
 export type ExistingNetwork = {
@@ -119,7 +120,7 @@ export type CoordinateSystem = { code: string; name: string; area: string; is_ge
 
 export type ControlPoint = { node: string; lon: number; lat: number };
 
-/** Lo que el usuario decide sobre el informe previo. */
+/** What the user decides about the preliminary report. */
 export type Decision = {
   name: string;
   department: string;
@@ -149,8 +150,8 @@ export function initialDecision(report: PreliminaryReport): Decision {
 }
 
 /**
- * Qué falta para poder confirmar (lista vacía = se puede).
- * El backend vuelve a validar todo; esto solo evita un viaje inútil.
+ * What is missing to be able to confirm (empty list = it is possible). The backend validates
+ * everything again; this only avoids a useless trip.
  */
 export function missing(report: PreliminaryReport, d: Decision, networks: ExistingNetwork[]): string[] {
   const missing: string[] = [];
@@ -177,7 +178,7 @@ export function missing(report: PreliminaryReport, d: Decision, networks: Existi
   return missing;
 }
 
-/** Cuerpo de POST /networks/imports/{id}/confirm. */
+/** Body of POST /networks/imports/{id}/confirm. */
 export function confirmationBody(report: PreliminaryReport, d: Decision) {
   const status = report.coordinates.status;
   return {
@@ -202,7 +203,10 @@ export type ConfirmationResult = {
   task_id: string;
 };
 
-/** El análisis previo terminó con un archivo que no se puede leer (mensaje del servidor, en español). */
+/**
+ * The preliminary analysis ended with a file that cannot be read (message from the server, in
+ * Spanish).
+ */
 export class FailedAnalysis extends Error {
   constructor(message: string, public readonly detail: Record<string, unknown> | null = null) {
     super(message);
@@ -211,8 +215,8 @@ export class FailedAnalysis extends Error {
 }
 
 /**
- * Espera el informe previo (GET /networks/imports/{id}) con plazo acotado y
- * tolerancia solo a errores transitorios, como las demás tareas largas.
+ * Waits for the preliminary report (GET /networks/imports/{id}) with a bounded timeout and
+ * tolerance only to transient errors, like the other long tasks.
  */
 export async function waitReport(
   id: string,
@@ -244,7 +248,7 @@ export async function waitReport(
   throw new WaitTimeoutError(TIMEOUTS_MS.preliminaryReport);
 }
 
-/** Sube el .inp y espera su informe previo (asíncrono). */
+/** Uploads the .inp and waits for its preliminary report (asynchronous). */
 export function useUploadModel() {
   return useMutation<ReadyImport, unknown, { file: File; onProgress?: (p: AnalysisProgress) => void }>({
     mutationFn: async ({ file, onProgress }) => {
@@ -294,10 +298,10 @@ export function useCoordinateSystems(isEnabled: boolean) {
   });
 }
 
-/** Resultado de la tarea que carga la red. */
+/** Result of the task that loads the network. */
 export type NetworkLoadResult = { import_stats?: { nodes?: number; pipes?: number } };
 
-/** Lo que se usa de GET /tasks/{task_id} al esperar la carga. */
+/** What is used of GET /tasks/{task_id} while waiting for the load. */
 type LoadTask = {
   state?: string;
   db_status?: string | null;
@@ -307,8 +311,8 @@ type LoadTask = {
 };
 
 /**
- * Espera la carga (importación a la base + simulación inicial). Plazo acotado
- * y tolerancia solo a errores transitorios (Paso 0 de F10a).
+ * Waits for the load (import into the database + initial simulation). Bounded timeout and tolerance
+ * only to transient errors (step 0 of F10a).
  */
 export async function waitLoad(
   taskId: string,

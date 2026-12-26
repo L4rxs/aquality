@@ -13,7 +13,7 @@ import ProfilesValidation from "./ProfilesValidation";
 export const RESPONSIBILITY_TEXT =
   "Los cálculos los realiza Aquality con base en el modelo cargado y las reglas configuradas. La responsabilidad técnica del dictamen o del reporte corresponde al ingeniero que lo firma con su matrícula profesional.";
 
-/** /firma (F27): perfil profesional, documentos pendientes de firma y aval de reglas. */
+/** /signatures (F27): professional profile, documents pending signature and endorsement of rules. */
 export default function SignaturePanel() {
   const { data: user, isLoading } = useCurrentUser();
   const isEnabled = can(user, ["admin", "ingeniero"]);

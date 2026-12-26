@@ -3,12 +3,11 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 
 // ──────────────────────────────────────────────────────────────────────
-// Escenarios What-If — solo datos del backend (Semana 1, auditoría R4).
-// Sin escenarios en memoria ni deltas de ejemplo: si la API falla, la
-// mutación/consulta queda en error y la UI lo informa.
+// What-If scenarios — only data from the backend (Week 1, R4 audit). Without scenarios in memory or
+// example deltas: if the API fails, the mutation/query stays in error and the UI reports it.
 // ──────────────────────────────────────────────────────────────────────
 
-/** Parámetros de una modificación; cada tipo usa los suyos. */
+/** Parameters of a modification; each type uses its own. */
 export type ScenarioParameters = {
   new_status?: "open" | "closed";
   diameter_mm?: number;
@@ -20,7 +19,7 @@ export type ScenarioParameters = {
   length_m?: number;
 };
 
-/** Tipos de modificación que ofrece la UI. */
+/** Modification types offered by the UI. */
 export type Modification = {
   type:
     | "VALVE_STATUS"
@@ -35,7 +34,7 @@ export type Modification = {
   parameters: ScenarioParameters;
 };
 
-/** Tipos que el motor (api/tasks/scenarios.py) sabe aplicar hoy. */
+/** Types the engine (api/tasks/scenarios.py) knows how to apply today. */
 export const SUPPORTED_TYPES: ReadonlySet<Modification["type"]> = new Set([
   "VALVE_STATUS",
   "PIPE_STATUS",
@@ -62,7 +61,7 @@ export type ScenarioResultPoint = {
 export type ScenarioSummary = {
   total_nodes: number;
   improved_nodes: number;
-  /** Delta entre -5 y 0 mca (incluye nodos sin cambio) */
+  /** Delta between -5 and 0 mca (it includes nodes without change) */
   mildly_worsened_nodes: number;
   critically_worsened_nodes: number;
   min_delta_mwc: number | null;
@@ -81,7 +80,7 @@ export type Scenario = {
   summary?: ScenarioSummary | null;
 };
 
-/** Traduce una modificación de la UI al vocabulario del backend. */
+/** Translates a modification of the UI into the vocabulary of the backend. */
 export function toBackendChange(m: Modification) {
   const close = m.parameters?.new_status === "closed";
   switch (m.type) {
@@ -89,7 +88,7 @@ export function toBackendChange(m: Modification) {
     case "PIPE_STATUS":
       return { type: close ? "cerrar_valvula" : "abrir_valvula", element_id: m.element_id, parameters: {} };
     case "PUMP_STATUS":
-      // El motor abre cualquier enlace con 'abrir_valvula' (LinkStatus.Open)
+      // The engine opens any link with 'abrir_valvula' (LinkStatus.Open)
       return { type: close ? "cerrar_bomba" : "abrir_valvula", element_id: m.element_id, parameters: {} };
     case "PIPE_DIAMETER":
       return { type: "cambiar_diametro", element_id: m.element_id, parameters: { diameter_mm: m.parameters.diameter_mm } };
@@ -100,7 +99,7 @@ export function toBackendChange(m: Modification) {
   }
 }
 
-/** Escenario tal como lo envía la API (POST /scenarios y GET /scenarios/{id}). */
+/** Scenario as the API sends it (POST /scenarios and GET /scenarios/{id}). */
 type ScenarioDto = {
   id: number;
   name: string;
@@ -191,7 +190,7 @@ export function useSimulation() {
   };
 }
 
-/** Estado del escenario con polling cada 2 s mientras simula. */
+/** Status of the scenario with polling every 2 s while it simulates. */
 export function useScenarioStatus(id: number | null) {
   return useQuery<Scenario | null>({
     queryKey: ["scenario", id],
@@ -209,7 +208,7 @@ export function useScenarioStatus(id: number | null) {
   });
 }
 
-/** Resumen comparativo: sale del mismo detalle del escenario (resumen_resultados). */
+/** Comparative summary: it comes from the same detail of the scenario (results_summary). */
 export function useScenarioComparison(id: number | null) {
   const status = useScenarioStatus(id);
   return { ...status, data: status.data?.summary ?? null };

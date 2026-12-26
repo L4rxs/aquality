@@ -3,13 +3,13 @@ import { create } from "zustand";
 import maplibregl from "maplibre-gl";
 
 type MapInstanceState = {
-  // Instancia activa de MapLibre GL JS en el cliente (no serializable, no persistida)
+  // Active MapLibre GL JS instance in the client (not serialisable, not persisted)
   mapInstance: maplibregl.Map | null;
   setMapInstance: (map: maplibregl.Map | null) => void;
 };
 
-// Store de Zustand exclusivo para almacenar y compartir la instancia activa de MapLibre GL
-// Permite a otros módulos (ej. Dashboard STUMPY) ordenar al mapa hacer flyTo o resaltar nodos.
+// Zustand store used only to keep and share the active MapLibre GL instance. It lets other modules
+// (e.g. the STUMPY dashboard) tell the map to flyTo or highlight nodes.
 export const useMapInstanceStore = create<MapInstanceState>((set) => ({
   mapInstance: null,
   setMapInstance: (map) => set({ mapInstance: map }),

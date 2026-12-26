@@ -12,7 +12,7 @@ const DAY_MINUTES = 1440;
 const PLAYBACK_STEP_MIN = 10;
 const PLAYBACK_INTERVAL_MS = 400;
 
-const localToday = () => colombiaToday(); // YYYY-MM-DD en hora de Colombia
+const localToday = () => colombiaToday(); // YYYY-MM-DD in Colombia time
 const nowMinutes = () => colombiaParts(new Date()).minute;
 
 const hhmm = (minutes: number) => {
@@ -23,9 +23,9 @@ const hhmm = (minutes: number) => {
 const HOURS = [0, 3, 6, 9, 12, 15, 18, 21, 24];
 
 /**
- * Línea de tiempo del día, acoplada al borde inferior de la vista de mapa.
- * Mueve la hora de simulación: el mapa, las alarmas y los conteos reflejan ese instante.
- * La hora es la local del puesto (hora de Colombia, COT).
+ * Timeline of the day, docked to the bottom edge of the map view. It moves the simulation time: the
+ * map, the alarms and the counts reflect that instant. The time is the local one of the workstation
+ * (Colombia time, COT).
  */
 export default function MapTimeline() {
   const { simulationDate, simulationHour, setSimulationDate, setSimulationHour } = useScenarioStore();
@@ -33,7 +33,7 @@ export default function MapTimeline() {
   const { data: anomalies } = useAnomalies(selectedNetworkId);
   const [playing, setPlaying] = useState(false);
 
-  // Reproducción: avanza la hora hasta el final del día y se detiene
+  // Playback: moves the time forward until the end of the day and stops
   useEffect(() => {
     if (!playing) return;
     const id = setInterval(() => {
@@ -47,7 +47,7 @@ export default function MapTimeline() {
     return () => clearInterval(id);
   }, [playing, setSimulationHour]);
 
-  // Alarmas ocurridas en la fecha mostrada, en su minuto del día
+  // Alarms that happened on the date shown, at their minute of the day
   const marks = useMemo(() => {
     if (!anomalies) return [];
     return anomalies
@@ -76,7 +76,7 @@ export default function MapTimeline() {
   };
 
   const togglePlayback = () => {
-    // Al final del día, reproducir de nuevo empieza desde las 00:00
+    // At the end of the day, playing again starts from 00:00
     if (!playing && simulationHour >= DAY_MINUTES) setSimulationHour(0);
     setPlaying((v) => !v);
   };
@@ -125,12 +125,12 @@ export default function MapTimeline() {
 
       <div className="min-w-0 flex-1 px-5 pt-3">
         <div className="relative h-11">
-          {/* Pista y tramo transcurrido */}
+          {/* Track and elapsed stretch */}
           <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 bg-surface-raised">
             <div className="h-full bg-line-strong" style={{ width: `${pct}%` }} />
           </div>
 
-          {/* Alarmas del día, en su hora */}
+          {/* Alarms of the day, at their time */}
           {marks.map((m) =>
             m.severity === "critical" ? (
               <span
@@ -158,10 +158,10 @@ export default function MapTimeline() {
             )
           )}
 
-          {/* Cursor de tiempo */}
+          {/* Time cursor */}
           <div className="pointer-events-none absolute inset-y-1 w-[3px] -translate-x-1/2 bg-fg" style={{ left: `${pct}%` }} aria-hidden />
 
-          {/* Control real: un deslizador nativo, accesible con teclado */}
+          {/* Real control: a native slider, accessible with the keyboard */}
           <input
             type="range"
             min={0}

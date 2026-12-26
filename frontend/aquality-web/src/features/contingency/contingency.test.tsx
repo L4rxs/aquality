@@ -104,7 +104,7 @@ describe("ContingencyResults", () => {
     expect(screen.getByText("■ 1 de 3 nudos se quedan sin agua, los primeros a las 09:00")).toBeTruthy();
     expect(screen.getByText(/Dura 2 h 55 min: se vacía a las 08:55/)).toBeTruthy();
     expect(screen.getByText("Alcanza para las 8 h de la falla")).toBeTruthy();
-    expect(screen.getByText("Sin datos")).toBeTruthy(); // tanque sin dimensiones: nunca 0
+    expect(screen.getByText("Sin datos")).toBeTruthy(); // tank without dimensions: never 0
     expect(screen.getByText(/Criterio propuesto, sin aval de un ingeniero/)).toBeTruthy();
     expect(screen.getByTestId("contingency-source").textContent).toMatch(/Resultado simulado, no medido\. Modelo versión 4/);
     expect(screen.getByTestId("contingency-source").textContent).toMatch(/Ningún nudo está validado/);

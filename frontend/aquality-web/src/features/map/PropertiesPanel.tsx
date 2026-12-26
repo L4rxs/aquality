@@ -34,14 +34,14 @@ const ANOMALY_TYPE: Record<string, string> = {
   demanda_anomala: "Demanda anómala",
 };
 
-/** Número de una propiedad del activo, o null si falta o no es numérico. */
+/** Number of a property of the asset, or null if it is missing or not numeric. */
 function num(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 
-// Fila de dato: si falta el valor se dice, nunca se rellena con un número inventado.
+// Data row: if the value is missing it says so, it is never filled with an invented number.
 function DataRow({ label, value }: { label: string; value: string | null }) {
   return (
     <>
@@ -54,8 +54,8 @@ function DataRow({ label, value }: { label: string; value: string | null }) {
 }
 
 /**
- * Inspector del activo seleccionado, acoplado al borde derecho.
- * No es modal: el mapa sigue visible y se puede seleccionar otro activo sin cerrarlo.
+ * Inspector of the selected asset, docked to the right edge. It is not modal: the map stays visible
+ * and another asset can be selected without closing it.
  */
 export default function PropertiesPanel() {
   const { selectedElement, selectElement, selectedNetworkId } = useMapStore();
@@ -69,13 +69,13 @@ export default function PropertiesPanel() {
 
   const isOpen = selectedElement !== null;
 
-  // El mapa cede el ancho del inspector para que el activo no quede tapado
+  // The map gives way to the width of the inspector so the asset is not covered
   useEffect(() => {
     if (!mapInstance) return;
     mapInstance.easeTo({ padding: { right: isOpen ? INSPECTOR_WIDTH : 0 }, duration: 300 });
   }, [isOpen, mapInstance]);
 
-  // Escape cierra el inspector
+  // Escape closes the inspector
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -97,7 +97,7 @@ export default function PropertiesPanel() {
   const anomaly = isNode ? anomalies?.find((a) => a.node_id === id) : undefined;
   const ackAt = anomaly ? acks[anomaly.id] : undefined;
 
-  // Sobre la línea de tiempo en la vista de mapa; hasta el borde en los demás módulos
+  // Above the timeline in the map view; down to the edge in the other modules
   const bottom = pathname === "/map" ? 96 : 0;
 
   return (
@@ -161,7 +161,7 @@ export default function PropertiesPanel() {
             value={pressure}
             min={0}
             max={Math.max(60, thresholds.maximum ?? 0, pressure)}
-            // Banda normal = reglas de la red (auditoria_reglas); sin regla no hay banda
+            // Normal band = rules of the network (audit_rules); without a rule there is no band
             bandFrom={thresholds.minimum ?? Number.NEGATIVE_INFINITY}
             bandTo={thresholds.maximum ?? Number.POSITIVE_INFINITY}
             outOfBand={pressureStatusOf(pressure, thresholds) === "alarma" ? "alarm" : "warning"}

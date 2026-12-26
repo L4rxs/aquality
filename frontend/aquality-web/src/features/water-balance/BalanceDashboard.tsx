@@ -12,12 +12,12 @@ import FlowZones from "./FlowZones";
 import { describeApiError } from "@/lib/api/errors";
 import { fmtDayMonth, fmtFullDateTime, fmtNum } from "@/lib/format";
 
-// Límite regulatorio de agua no contabilizada (SSPD), el mismo del centro de operaciones.
+// Regulatory limit of non-revenue water (SSPD), the same as in the operations centre.
 const NRW_LIMIT_PCT = 30;
 
 /**
- * Composición del caudal de entrada: consumo autorizado más pérdida.
- * Neutra; la pérdida solo toma color si el IANC supera el límite.
+ * Composition of the inflow: authorised consumption plus loss. Neutral; the loss only takes colour
+ * if the non-revenue water exceeds the limit.
  */
 function BalanceBar({ record }: { record: NetworkBalance }) {
   const total = Math.max(record.inflow_ls, 1e-9);
@@ -65,9 +65,9 @@ function BalanceBar({ record }: { record: NetworkBalance }) {
 }
 
 /**
- * Balance hídrico (F24b): IANC con su banda normal, composición del caudal de
- * entrada, tendencia y pérdidas por tramo. Hoy el IANC se estima desde la simulación
- * (no hay macromedición ni facturación conectadas) y así se rotula.
+ * Water balance (F24b): non-revenue water with its normal band, composition of the inflow, trend
+ * and losses per stretch. Today the non-revenue water is estimated from the simulation (no bulk
+ * metering or billing is connected) and it is labelled so.
  */
 export default function BalanceDashboard() {
   const activeNetworkId = useActiveNetworkId();

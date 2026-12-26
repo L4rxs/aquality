@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// Paso 0A de F27: el informe previo de "Añadir red" es asíncrono. La pantalla
-// sigue el progreso por etapa, tolera errores transitorios y muestra el motivo
-// cuando el archivo no se puede leer.
+// Step 0A of F27: the preliminary report of "Añadir red" is asynchronous. The screen follows the
+// progress per stage, tolerates transient errors and shows the reason when the file cannot be read.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FailedAnalysis, initialDecision, waitReport, type PreliminaryReport } from "./useNetworkImport";
 import { apiClient } from "@/lib/api/client";

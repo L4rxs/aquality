@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { Map, Layers, TrendingUp, TrendingDown, AlertOctagon, HelpCircle } from "lucide-react";
 import { CHART_THEME } from "@/lib/echarts/theme";
 
-// Registrar componentes ECharts Canvas (R5)
+// Register the ECharts Canvas components (R5)
 echarts.use([GridComponent, TooltipComponent, BarChart, CanvasRenderer]);
 
 export default function ComparisonView() {
@@ -29,7 +29,7 @@ export default function ComparisonView() {
   const { data: scenario } = useScenarioStatus(activeScenarioId);
   const { data: comparison } = useScenarioComparison(activeScenarioId);
 
-  // Zustand stores de mapa
+  // Zustand map stores
   const { setDeltaActive, isDeltaActive } = useScenarioStore();
   const { toggleLayer, activeLayers } = useMapStore();
   const { mapInstance } = useMapInstanceStore();
@@ -37,7 +37,7 @@ export default function ComparisonView() {
 
   const isCompleted = scenario && scenario.status === "completado";
 
-  // Configuración de ECharts Bar Canvas (R5)
+  // ECharts Bar Canvas configuration (R5)
   const option = useMemo(() => {
     if (!comparison) return {};
 
@@ -89,9 +89,9 @@ export default function ComparisonView() {
       series: [
         {
           data: [
-            { value: comparison.improved_nodes, itemStyle: { color: c.steel } },       // mejora: steel (DESIGN)
-            { value: comparison.mildly_worsened_nodes, itemStyle: { color: c.warning } },  // empeora leve: advertencia
-            { value: comparison.critically_worsened_nodes, itemStyle: { color: c.alarm } }, // empeora crítico: alarma
+            { value: comparison.improved_nodes, itemStyle: { color: c.steel } },       // improvement: steel (DESIGN)
+            { value: comparison.mildly_worsened_nodes, itemStyle: { color: c.warning } },  // mild worsening: warning
+            { value: comparison.critically_worsened_nodes, itemStyle: { color: c.alarm } }, // critical worsening: alarm
           ],
           type: "bar",
           barWidth: "40%",
@@ -103,7 +103,7 @@ export default function ComparisonView() {
     };
   }, [comparison, c]);
 
-  // Activar la Capa Delta e inyectar visualización GIS en el mapa
+  // Activate the delta layer and inject the GIS display on the map
   const handleToggleDelta = () => {
     if (!mapInstance) {
       toast.error("El mapa base no está cargado.");
@@ -113,7 +113,7 @@ export default function ComparisonView() {
     const nextState = !isDeltaActive;
     setDeltaActive(nextState);
 
-    // Sincronizar con activeLayers del mapStore
+    // Keep in sync with activeLayers of mapStore
     const isLayerInStore = activeLayers.includes("delta");
     if (nextState && !isLayerInStore) {
       toggleLayer("delta");
@@ -124,7 +124,7 @@ export default function ComparisonView() {
     if (nextState) {
       toast.success("Capa Delta de Presión activada. Mostrando semáforo de impacto geodésico.");
       
-      // Volar a la red activa (centro real calculado desde sus nodos)
+      // Fly to the active network (real centre computed from its nodes)
       if (activeNetworkConfig) {
         mapInstance.flyTo({
           center: activeNetworkConfig.center,
@@ -149,7 +149,7 @@ export default function ComparisonView() {
       className="border-fg/10"
     >
       <div className="flex flex-col gap-4 h-full">
-        {/* Bloque Superior: Resumen Rápido Delta Promedio */}
+        {/* Top block: quick summary of the mean delta */}
         <div className="flex justify-between items-center bg-surface-base/40 border border-fg/5 p-3 rounded-lg select-none">
           <div className="flex flex-col gap-0.5">
             <span className="text-xs font-bold text-fg-muted">Impacto Promedio en Red</span>
@@ -172,9 +172,9 @@ export default function ComparisonView() {
           </div>
         </div>
 
-        {/* Bloque 2: Cuadrícula de Contadores de Nodos (MetricTiles escalados) */}
+        {/* Block 2: grid of node counters (scaled MetricTiles) */}
         <div className="grid grid-cols-2 gap-3.5 select-none">
-          {/* Nodos que Mejoran */}
+          {/* Nodes that improve */}
           <MetricTile
             title="Nodos que Mejoran"
             value={comparison.improved_nodes}
@@ -184,7 +184,7 @@ export default function ComparisonView() {
             className="w-full bg-steel/5 border-steel/15 hover:border-steel/25!"
           />
 
-          {/* Total de nodos analizados por el motor */}
+          {/* Total nodes analysed by the engine */}
           <MetricTile
             title="Nodos analizados"
             value={comparison.total_nodes}
@@ -194,7 +194,7 @@ export default function ComparisonView() {
             className="w-full bg-fg/5 border-fg/5 hover:border-fg/10!"
           />
 
-          {/* Degradación Leve */}
+          {/* Mild degradation */}
           <MetricTile
             title="Leve o sin cambio (−5 a 0 mca)"
             value={comparison.mildly_worsened_nodes}
@@ -204,7 +204,7 @@ export default function ComparisonView() {
             className="w-full bg-status-warning/5 border-status-warning/15 hover:border-status-warning/25!"
           />
 
-          {/* Degradación Crítica */}
+          {/* Critical degradation */}
           <MetricTile
             title="Degradación crítica (≤ −5 mca)"
             value={comparison.critically_worsened_nodes}
@@ -215,7 +215,7 @@ export default function ComparisonView() {
           />
         </div>
 
-        {/* Bloque 3: Histograma / Gráfico de Barras ECharts Canvas (R5) */}
+        {/* Block 3: histogram / ECharts Canvas bar chart (R5) */}
         <div className="flex-1 min-h-[140px] bg-surface-base/20 border border-fg/5 rounded-lg p-2.5 overflow-hidden">
           <ReactEChartsCore theme={CHART_THEME}
             echarts={echarts}
@@ -225,7 +225,7 @@ export default function ComparisonView() {
           />
         </div>
 
-        {/* Acciones del Footer: Botón de Visualización de Capa Delta en Mapa */}
+        {/* Footer actions: button to show the delta layer on the map */}
         <div className="border-t border-fg/5 pt-3 select-none">
           <Button
             onClick={handleToggleDelta}

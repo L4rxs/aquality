@@ -14,13 +14,13 @@ import { useValidationThresholds } from "@/hooks/usePressureThresholds";
 
 const SOURCE = "confianza-nodos";
 const LAYER = "confianza-nodos-circle";
-// Doble codificación (DESIGN.md): N3 con |Δ| alto se dibuja con forma de semáforo
+// Double coding (DESIGN.md): N3 with a high |Δ| is drawn with a traffic light shape
 const SHAPE_LAYER = "confianza-nodos-forma";
 
 /**
- * Capa "Confianza del modelo" (Semana 2): cada nodo con su nivel N0–N3 según
- * la evidencia real que lo respalda. Datos de GET /network-elements/nodes (no depende de
- * los tiles de Martin). Se activa en Capas → "Confianza del modelo".
+ * "Confianza del modelo" layer (Week 2): each node with its N0–N3 level according to the real
+ * evidence behind it. Data from GET /network-elements/nodes (it does not depend on the Martin
+ * tiles). It is turned on in Capas → "Confianza del modelo".
  */
 export default function ConfidenceMapLayer() {
   const isActive = useMapStore((s) => s.activeLayers.includes("confianza"));
@@ -29,7 +29,7 @@ export default function ConfidenceMapLayer() {
   const { mapInstance } = useMapInstanceStore();
   const networkId = useActiveNetworkId();
   const { data: nodes } = useNetworkNodes(networkId);
-  // F6: umbrales |medido − simulado| de auditoria_reglas (sin valor: no se marca)
+  // F6: |measured − simulated| thresholds from audit_rules (without a value: not marked)
   const { validation } = useValidationThresholds(networkId);
 
   const geojson = useMemo<GeoJSON.FeatureCollection>(
@@ -51,9 +51,9 @@ export default function ConfidenceMapLayer() {
     [nodes, levels]
   );
 
-  // Solo N3 con |Δ| alto toma semáforo: forma (■ alarma, ▲ advertencia) + color.
-  // Las capas van en sus grupos (ver lib/maplibre/layers.ts): el círculo de nivel
-  // en "resultados" y la forma en "símbolos", siempre sobre la red.
+  // Only N3 with a high |Δ| takes the traffic light: shape (■ alarm, ▲ warning) + colour. The
+  // layers go in their groups (see lib/maplibre/layers.ts): the level circle in "resultados" and
+  // the shape in "simbolos", always above the network.
   const layers = useMemo<GroupedLayer[]>(() => {
     const byLevel = (prop: "fill" | "stroke" | "radius"): ExpressionSpecification => [
       "match", ["get", "level"],
@@ -76,7 +76,7 @@ export default function ConfidenceMapLayer() {
           paint: {
             "circle-radius": byLevel("radius"),
             "circle-color": byLevel("fill"),
-            // Donde hay forma de semáforo, el círculo se oculta (la forma lo reemplaza)
+            // Where there is a traffic light shape, the circle is hidden (the shape replaces it)
             "circle-opacity": ["case", withShape, 0, 1],
             "circle-stroke-opacity": ["case", withShape, 0, 1],
             "circle-stroke-color": byLevel("stroke"),
@@ -108,7 +108,7 @@ export default function ConfidenceMapLayer() {
 
   useGeoJSONLayer(mapInstance, { source: SOURCE, data: isActive ? geojson : null, layers });
 
-  // Clic en un nodo de la capa: se abre en el inspector
+  // Click on a node of the layer: it opens in the inspector
   useEffect(() => {
     const map = mapInstance;
     if (!map || !isActive) return;

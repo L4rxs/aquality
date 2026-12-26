@@ -8,17 +8,17 @@ import { toast } from "sonner";
 import { fmtDateTime } from "@/lib/format";
 
 // ──────────────────────────────────────────────────────────────────────
-// TELE-CONTROL VIRTUAL — datos 100 % reales (Semana 1, auditoría R4)
+// VIRTUAL REMOTE CONTROL — 100 % real data (Week 1, R4 audit)
 //
-// Dispositivos: válvulas y bombas de GET /network-elements/pipes?tipo=valve,pump
-//   (en EPANET son ENLACES, no nodos). Su estado inicial sale del .inp.
-// Operación: flujo SCADA del backend con simulación previa en Celery:
-//   POST /scada/control/valves/{id}  → comando 'pendiente_simulacion'
+// Devices: valves and pumps from GET /network-elements/pipes?type=valve,pump
+//   (in EPANET they are LINKS, not nodes). Their initial status comes from the .inp.
+// Operation: SCADA flow of the backend with a prior simulation in Celery:
+//   POST /scada/control/valves/{id}  → command 'pendiente_simulacion'
 //   GET  /scada/control/commands/{id} → 'simulacion_exitosa' | 'rechazado'
 //                                       | 'simulacion_fallida'
-//   POST /comandos/{id}/aprobar       → 'ejecutado'
-//   POST /comandos/{id}/rechazar      → 'rechazado'
-// Si algo falla se muestra el error: NUNCA se inventan resultados.
+//   POST /scada/control/commands/{id}/approve → 'ejecutado'
+//   POST /scada/control/commands/{id}/reject  → 'rechazado'
+// If something fails the error is shown: results are NEVER invented.
 // ──────────────────────────────────────────────────────────────────────
 
 export type DeviceType = "valve" | "pump";
@@ -27,12 +27,12 @@ export type DeviceStatus = "open" | "closed";
 export type Device = {
   id: string;
   type: DeviceType;
-  /** Estado operativo: último comando ejecutado o, si no hay, estado inicial del .inp */
+  /** Operating status: last executed command or, if there is none, initial status of the .inp */
   status: DeviceStatus;
-  /** Origen del estado mostrado */
+  /** Origin of the status shown */
   statusSource: "modelo" | "comando";
   diameter_mm: number | null;
-  /** Tramo hidráulico: nodo inicial → nodo final */
+  /** Hydraulic stretch: start node → end node */
   zone: string;
   lon: number | null;
   lat: number | null;
@@ -50,7 +50,7 @@ export type HistoryEntry = {
 };
 
 export type SimulationImpact = {
-  /** `null`: la simulación no dio el dato (nunca 0 supuesto). */
+  /** `null`: the simulation did not give the value (never an assumed 0). */
   affectedNodes: number | null;
   criticalNodes: number | null;
   maxPressureDelta: number | null;
@@ -97,7 +97,7 @@ function impactFromCommand(cmd: ApiCommand): SimulationImpact {
   };
 }
 
-/** Propiedades de cada feature de GET /network-elements/pipes que usa esta pantalla. */
+/** Properties of each feature of GET /network-elements/pipes used by this screen. */
 type LinkProperties = {
   id: string | number;
   type: string;
@@ -124,12 +124,12 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
   const [impact, setImpact] = useState<SimulationImpact | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // ─── 1. Enlaces controlables reales (válvulas y bombas) ───
+  // ─── 1. Real controllable links (valves and pumps) ───
   const linksQuery = useQuery({
     queryKey: ["remote-control-links", networkId],
     enabled: networkId != null,
     queryFn: async () => {
-      // Todas las páginas: sin tope de 1 000 válvulas y bombas (F25)
+      // Every page: without a cap of 1 000 valves and pumps (F25)
       const features = await fetchAllPages<LinkProperties>("/network-elements/pipes", {
         network_id: networkId,
         type: "valve,pump",
@@ -151,7 +151,7 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
     staleTime: 120000,
   });
 
-  // ─── 2. Comandos SCADA persistidos (historial real) ───
+  // ─── 2. Persisted SCADA commands (real history) ───
   const commandsQuery = useQuery<ApiCommand[]>({
     queryKey: ["remote-control-commands", networkCode],
     enabled: !!networkCode,
@@ -167,7 +167,7 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
   const devices: Device[] = useMemo(() => {
     const links = linksQuery.data ?? [];
     const commands = commandsQuery.data ?? [];
-    // Último comando EJECUTADO por dispositivo (lista viene DESC por fecha)
+    // Last EXECUTED command per device (the list comes DESC by date)
     const lastExecuted = new Map<string, DeviceStatus>();
     for (const c of commands) {
       if (c.status === "ejecutado" && !lastExecuted.has(c.valve_id)) {
@@ -214,7 +214,7 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
     toast.error(context, { description: msg });
   }, []);
 
-  // ─── 3. Solicitar operación (crea comando + simulación previa) ───
+  // ─── 3. Request an operation (creates command + prior simulation) ───
   const operateMutation = useMutation<
     number,
     unknown,
@@ -243,7 +243,7 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
     onError: (err) => fail(err, "No se pudo solicitar la operación"),
   });
 
-  // ─── 4. Polling del comando hasta que termine la simulación previa ───
+  // ─── 4. Polling of the command until the prior simulation ends ───
   useQuery({
     queryKey: ["remote-control-command", activeCommand],
     enabled: activeCommand != null && remoteControlState === "simulando",
@@ -278,7 +278,7 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
     setRemoteControlState("idle");
   }, []);
 
-  // ─── 5. Aprobar el comando simulado ───
+  // ─── 5. Approve the simulated command ───
   const applyChange = useCallback(
     async (deviceId: string, newStatus: DeviceStatus) => {
       if (activeCommand == null) return;
@@ -297,7 +297,7 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
     [activeCommand, clear, queryClient, fail]
   );
 
-  // ─── 6. Cancelar: rechaza el comando en el backend (queda auditado) ───
+  // ─── 6. Cancel: rejects the command in the backend (it is audited) ───
   const cancelOperation = useCallback(async () => {
     const id = activeCommand;
     clear();
@@ -309,13 +309,13 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
       queryClient.invalidateQueries({ queryKey: ["remote-control-commands"] });
       toast.info("Operación cancelada y registrada como rechazada.");
     } catch (err) {
-      // Si ya estaba en estado final (p. ej. rechazado por riesgo) no es un error real
+      // If it was already in a final status (e.g. rejected by risk) it is not a real error
       toast.info("Operación cancelada.", { description: describeApiError(err) });
     }
   }, [activeCommand, clear, queryClient]);
 
-  // ─── 6b. F24c (D-M2-10): cancelar desde la lista una orden que no terminó ───
-  // (p. ej. "SIMULANDO" sin worker). Pide confirmación; queda rechazada y auditada.
+  // ─── 6b. F24c (D-M2-10): cancel from the list a command that did not finish ───
+  // (e.g. "SIMULANDO" without a worker). It asks for confirmation; it is rejected and audited.
   const cancelCommand = useCallback(
     async (id: number, device: string) => {
       if (!window.confirm(`¿Cancelar la orden de ${device}?\n\nQuedará rechazada en el registro y no se ejecutará.`)) return;
@@ -333,7 +333,7 @@ export function useRemoteControl(networkId: number | null, networkCode: string |
     [queryClient, fail]
   );
 
-  // ─── 7. Revertir último ejecutado = nuevo comando inverso con simulación ───
+  // ─── 7. Revert the last executed one = new inverse command with simulation ───
   const revertLast = useCallback(() => {
     const last = (commandsQuery.data ?? []).find((c) => c.status === "ejecutado");
     if (!last) {

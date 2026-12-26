@@ -12,11 +12,11 @@ type RowProps = {
   ok: boolean;
   title: string;
   detail: string;
-  /** Severidad cuando la fila no está bien. */
+  /** Severity when the row is not right. */
   severity?: "warning" | "alarm";
 };
 
-// Fila de comprobación: lo que está bien va en gris; solo lo anormal toma color.
+// Check row: what is right goes in grey; only the abnormal takes colour.
 function CheckRow({ ok, title, detail, severity = "warning" }: RowProps) {
   const tone = ok ? "" : severity === "alarm" ? "text-status-alarm" : "text-status-warning";
   return (
@@ -32,14 +32,15 @@ function CheckRow({ ok, title, detail, severity = "warning" }: RowProps) {
   );
 }
 
-/** Estado del modelo, del pronóstico, del detector de anomalías y de la telemetría. */
+/** Status of the model, the forecast, the anomaly detector and the telemetry. */
 export function TwinStatus({ data }: { data: OverviewData }) {
   const isBackendConnected = useUIStore((s) => s.isBackendConnected);
   const m = data.epanet_model;
   const ai = data.ai;
   const hasModel = m.nodes > 0;
   const noTelemetry = ai.detection_available === false || ai.stumpy_anomalies_7d == null;
-  // F24c (D-M2-11): puede haber lecturas sin horas suficientes para la detección, y pueden ser de prueba
+  // F24c (D-M2-11): there may be readings without enough hours for the detection, and they may be
+  // test ones
   const sensors = ai.telemetry_sensors ?? 0;
   const readingsOrigin = ai.telemetry_only_test ? " (solo datos de prueba)" : ai.telemetry_with_test ? " (incluye datos de prueba)" : "";
   const missingHours =
@@ -75,7 +76,7 @@ export function TwinStatus({ data }: { data: OverviewData }) {
           }
         />
         {ai.detection_available === false || ai.stumpy_anomalies_7d == null || ai.stumpy_breakdown == null ? (
-          // F5: sin telemetría real no hay detección; no se muestra "sin anomalías"
+          // F5: without real telemetry there is no detection; "sin anomalías" is not shown
           <>
             <span className="text-fg-muted" aria-hidden>—</span>
             <div>
@@ -97,7 +98,7 @@ export function TwinStatus({ data }: { data: OverviewData }) {
             detail={`STUMPY sobre telemetría · ${ai.stumpy_breakdown.critical} críticas · ${ai.stumpy_breakdown.warning} medias · ${ai.stumpy_breakdown.info} leves`}
           />
         )}
-        {/* F27b: la conexión con el servidor no es telemetría; sin sensores, se dice */}
+        {/* F27b: the connection to the server is not telemetry; without sensors, it says so */}
         {isBackendConnected && !DEMO_MODE && noTelemetry ? (
           <>
             <span className="text-fg-muted" aria-hidden>—</span>
@@ -132,7 +133,7 @@ const ACTIONS = [
   { href: "/reports", label: "Reporte SSPD" },
 ];
 
-/** Accesos directos a las tareas del turno. */
+/** Shortcuts to the tasks of the shift. */
 export function ShiftActions() {
   return (
     <nav aria-label="Acciones de turno" className="flex flex-1 flex-col gap-2.5 rounded-lg bg-surface-card px-4 pt-3 pb-4">

@@ -53,7 +53,7 @@ const secondaryButton =
 
 const levelText = (n: number | null | undefined) => (n == null ? "Sin calcular" : LEVEL[n] ?? String(n));
 
-/** Mañana a las 9:00, hora de Colombia, para el campo de la visita. */
+/** Tomorrow at 9:00, Colombia time, for the visit field. */
 function tomorrowNine(): string {
   return `${colombiaToday(new Date(Date.now() + 24 * 3600 * 1000))}T09:00`;
 }
@@ -99,7 +99,7 @@ function Reasons({ reasons }: { reasons: Reason[] }) {
   );
 }
 
-/** Presión esperada con su banda, o el motivo honesto de por qué no la hay. */
+/** Expected pressure with its band, or the honest reason why there is none. */
 function ExpectedPressure({ p }: { p: PlanPoint }) {
   if (p.expected_pressure_mwc == null)
     return <span className="text-fg-muted" data-testid="sin-simulacion">Sin simulación para esa hora</span>;
@@ -137,13 +137,12 @@ function NewPlan({
   const [error, setError] = useState<string | null>(null);
 
   const list: Suggestion[] = useMemo(() => sug.data?.suggestions ?? [], [sug.data]);
-  // Por defecto, las primeras sugerencias quedan marcadas
+  // By default the first suggestions are ticked
   const marked = chosen ?? list.slice(0, DEFAULT_SUGGESTED).map((s) => s.node_id);
   const manuales = marked.filter((n) => !list.some((s) => s.node_id === n));
 
-  // Vista previa en el mapa: las sugerencias, y las elegidas (y las agregadas a
-  // mano) con el número que tendrán en el plan, la tabla y el PDF (el orden de
-  // la lista que se envía).
+  // Preview on the map: the suggestions, and the chosen ones (and those added by hand) with the
+  // number they will have in the plan, the table and the PDF (the order of the list that is sent).
   const previousKey = `${list.map((s) => s.node_id).join(",")}|${marked.join(",")}|${nodes.length}`;
   useEffect(() => {
     const location = new Map(nodes.map((n) => [n.id, n]));
@@ -158,10 +157,10 @@ function NewPlan({
         .map((s) => ({ node_id: s.node_id, number: null, lat: s.lat, lon: s.lon })),
     ];
     onPreview(points);
-    // Solo cuando cambia lo que se ve (marcados se recalcula en cada render)
+    // Only when what is seen changes (the ticked ones are recomputed on each render)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previousKey]);
-  // Al cancelar o crear, la vista previa desaparece del mapa
+  // On cancel or create, the preview disappears from the map
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => onPreview(null), []);
 
@@ -225,7 +224,7 @@ function NewPlan({
               <label className="flex min-h-[44px] cursor-pointer items-start gap-3 py-2">
                 <input type="checkbox" className="mt-1 h-5 w-5 accent-current" checked={marked.includes(s.node_id)}
                        onChange={() => toggle(s.node_id)} aria-label={`Incluir ${s.node_id}`} />
-                {/* El mismo número que tendrá en el mapa, la tabla y el PDF */}
+                {/* The same number it will have on the map, the table and the PDF */}
                 <span className="metric-value mt-0.5 w-7 shrink-0 text-right text-fg-muted" data-testid="numero-previo">
                   {marked.includes(s.node_id) ? marked.indexOf(s.node_id) + 1 : ""}
                 </span>
@@ -273,7 +272,7 @@ function NewPlan({
   );
 }
 
-// ─────────────────────────────── Detalle ───────────────────────────────────
+// ─────────────────────────────── Detail ───────────────────────────────────
 
 function PointRow({ p, editable, planId }: { p: PlanPoint; editable: boolean; planId: number }) {
   const edit = useEditPoint(planId);
@@ -328,7 +327,8 @@ function PointRow({ p, editable, planId }: { p: PlanPoint; editable: boolean; pl
         {editable && !p.reading && (
           <button type="button" className="h-11 rounded-md px-3 text-[13px] text-fg-muted hover:bg-surface-raised hover:text-fg"
                   onClick={() => {
-                    // F24c: quitar un punto del plan se confirma (se pierde su orden en la ruta)
+                    // F24c: removing a point from the plan is confirmed (its order in the route is
+                    // lost)
                     if (window.confirm(`¿Quitar ${p.node_id} del plan de visita?`)) remove.mutate(p.id);
                   }}
                   disabled={remove.isPending} aria-label={`Quitar ${p.node_id}`}>
@@ -345,7 +345,7 @@ function Links({ plan, editable }: { plan: PlanDetail; editable: boolean }) {
   const revoke = useRevokeLink(plan.id);
   const pdf = useDownloadPdf(plan.id);
   const [days, setDays] = useState("7");
-  const [newItem, setNewItem] = useState<{ url: string; isNew: boolean } | null>(null);
+  const [sheetLink, setSheetLink] = useState<{ url: string; isNew: boolean } | null>(null);
   const hasCurrent = plan.links.some((e) => e.is_current);
   const nDays = Math.min(90, Math.max(1, Number(days) || 7));
   const open = plan.status === "abierto";
@@ -361,7 +361,7 @@ function Links({ plan, editable }: { plan: PlanDetail; editable: boolean }) {
             </div>
             <button type="button" className={primaryButton} disabled={pdf.isPending}
                     onClick={() =>
-                      pdf.mutate(nDays, { onSuccess: (r) => r.link && setNewItem({ url: r.link, isNew: r.newItem }) })
+                      pdf.mutate(nDays, { onSuccess: (r) => r.link && setSheetLink({ url: r.link, isNew: r.isNew }) })
                     }>
               Imprimir hoja (PDF)
             </button>
@@ -370,7 +370,7 @@ function Links({ plan, editable }: { plan: PlanDetail; editable: boolean }) {
                       if (hasCurrent && !window.confirm(
                         "¿Generar un enlace nuevo? El enlace vigente queda revocado: las hojas ya impresas dejan de abrir el plan."
                       )) return;
-                      create.mutate(nDays, { onSuccess: (e) => setNewItem({ url: e.url, isNew: true }) });
+                      create.mutate(nDays, { onSuccess: (e) => setSheetLink({ url: e.url, isNew: true }) });
                     }}>
               Generar enlace nuevo
             </button>
@@ -388,16 +388,16 @@ function Links({ plan, editable }: { plan: PlanDetail; editable: boolean }) {
       )}
       {pdf.error != null && <Alarm>{describeApiError(pdf.error)}</Alarm>}
       {create.error != null && <Alarm>{describeApiError(create.error)}</Alarm>}
-      {newItem && (
+      {sheetLink && (
         <div className="mt-2 rounded-md border border-line-strong p-3" data-testid="enlace-nuevo">
           <p className="text-[13px] font-semibold">
-            {newItem.isNew ? "Enlace nuevo del plan" : "Enlace vigente del plan (el mismo de la hoja anterior)"}
+            {sheetLink.isNew ? "Enlace nuevo del plan" : "Enlace vigente del plan (el mismo de la hoja anterior)"}
           </p>
           <div className="mt-1 flex gap-2">
-            <input readOnly aria-label="Enlace del plan" className={`${field} font-mono text-[13px]`} value={newItem.url}
+            <input readOnly aria-label="Enlace del plan" className={`${field} font-mono text-[13px]`} value={sheetLink.url}
                    data-testid="enlace-url" onFocus={(e) => e.currentTarget.select()} />
             <button type="button" className={secondaryButton}
-                    onClick={() => navigator.clipboard?.writeText(newItem.url).catch(() => undefined)}>
+                    onClick={() => navigator.clipboard?.writeText(sheetLink.url).catch(() => undefined)}>
               Copiar
             </button>
           </div>
@@ -599,13 +599,13 @@ export default function VisitsPanel({
   networkName: string | null;
   selection: number | null;
   onSelect: (id: number | null) => void;
-  /** Puntos de un plan nuevo para el mapa, antes de crearlo (`null` al salir). */
+  /** Points of a new plan for the map, before creating it (`null` on leaving). */
   onPreview: (points: MapPoint[] | null) => void;
 }) {
   const { data: user } = useCurrentUser();
   const editable = can(user, EDITOR_ROLES);
   const plans = usePlans(networkId);
-  // El formulario abierto pertenece a una red: al cambiar de red se cierra
+  // The open form belongs to one network: when the network changes it closes
   const [creatingAt, setCreatingAt] = useState<number | null>(null);
   const creating = creatingAt != null && creatingAt === networkId;
   const setCreating = (si: boolean) => setCreatingAt(si ? networkId : null);

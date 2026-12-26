@@ -3,24 +3,24 @@ import axios from "axios";
 
 import { loadExecutionConfig } from "@/lib/config/runtime";
 
-// Crear instancia de Axios configurada para Aquality.
-// El origen del API no se fija al compilar: el interceptor de petición lo toma
-// de /config.json (F1), así una misma imagen sirve a cualquier despliegue.
+// Create the Axios instance configured for Aquality. The origin of the API is not fixed at build
+// time: the request interceptor takes it from /config.json (F1), so a single image serves any
+// deployment.
 export const apiClient = axios.create({
-  baseURL: "/api/v1", // prefijo de versión global; el origen lo completa el interceptor
-  withCredentials: true, // CRÍTICO (R8): transmite cookies HttpOnly JWT
-  timeout: 30000, // Timeout de 30 segundos
+  baseURL: "/api/v1", // global version prefix; the interceptor completes the origin
+  withCredentials: true, // CRITICAL (R8): sends the HttpOnly JWT cookies
+  timeout: 30000, // 30 second timeout
   headers: {
     "Content-Type": "application/json",
   },
 });
 
-// Interceptor de petición para logging estructurado (R25)
+// Request interceptor for structured logging (R25)
 apiClient.interceptors.request.use(
   async (config) => {
     const { apiUrl } = await loadExecutionConfig();
     config.baseURL = `${apiUrl}/api/v1`;
-    // Solo en desarrollo; en producción no se loguea nada (ni URLs ni payloads)
+    // Development only; nothing is logged in production (neither URLs nor payloads)
     if (process.env.NODE_ENV === "development") {
       console.debug(`[AQUALITY] API → ${config.method?.toUpperCase()} ${config.url}`);
     }
@@ -32,24 +32,23 @@ apiClient.interceptors.request.use(
   }
 );
 
-// ── Sesión (F2) ───────────────────────────────────────────────────────────
-// El token de acceso dura 30 min y viaja en una cookie httpOnly. El refresh
-// (cookie httpOnly limitada a /api/v1/auth) lo renueva sin cortar la sesión:
-//   - por adelantado, cada RENOVAR_CADA_MS (lo programa AuthGuard), para que
-//     las teselas del mapa (/tiles), que no pasan por este cliente, no se
-//     queden sin sesión;
-//   - y si una petición responde 401, una sola vez, y luego se repite.
+// ── Session (F2) ───────────────────────────────────────────────────────────
+// The access token lasts 30 min and travels in an httpOnly cookie. The refresh (httpOnly cookie
+// limited to /api/v1/auth) renews it without cutting the session:
+//   - ahead of time, every RENEW_EVERY_MS (scheduled by AuthGuard), so the map tiles (/tiles),
+//     which do not go through this client, are not left without a session;
+//   - and if a request answers 401, only once, and then it is repeated.
 
 declare module "axios" {
   interface AxiosRequestConfig {
-    /** No intentar renovar la sesión si esta petición responde 401. */
+    /** Do not try to renew the session if this request answers 401. */
     _withoutRenewal?: boolean;
-    /** La petición ya se repitió tras renovar la sesión. */
+    /** The request was already repeated after renewing the session. */
     _retry?: boolean;
   }
 }
 
-/** Renovar antes de que venza el acceso de 30 min. */
+/** Renew before the 30 min access expires. */
 export const RENEW_EVERY_MS = 25 * 60 * 1000;
 
 const NO_RENEWAL_PATHS = ["/auth/login", "/auth/refresh", "/auth/logout"];
@@ -57,12 +56,12 @@ const NO_RENEWAL_PATHS = ["/auth/login", "/auth/refresh", "/auth/logout"];
 let renewalInProgress: Promise<boolean> | null = null;
 
 /**
- * POST /auth/refresh con `fetch` y `keepalive` (F24b). El refresh es rotativo: el
- * servidor invalida el anterior al responder. Si la página navega mientras la
- * petición está en vuelo, una petición normal se aborta, la cookie nueva nunca se
- * guarda y el siguiente intento presenta el refresh ya usado, que el servidor toma
- * por un robo y revoca la sesión entera. Con `keepalive` la petición termina aunque
- * la página se vaya y el navegador guarda la cookie nueva.
+ * POST /auth/refresh with `fetch` and `keepalive` (F24b). The refresh is rotating: the server
+ * invalidates the previous one when it answers. If the page navigates while the request is in
+ * flight, a normal request is aborted, the new cookie is never stored and the next attempt presents
+ * the refresh already used, which the server takes for a theft and revokes the whole session. With
+ * `keepalive` the request finishes even if the page goes away and the browser stores the new
+ * cookie.
  */
 export async function requestRenewal(): Promise<boolean> {
   const { apiUrl } = await loadExecutionConfig();
@@ -70,7 +69,7 @@ export async function requestRenewal(): Promise<boolean> {
   return r.ok;
 }
 
-/** Pide un acceso nuevo con el refresh. Varias llamadas simultáneas comparten una sola petición. */
+/** Asks for a new access with the refresh. Several simultaneous calls share a single request. */
 export function renewSession(): Promise<boolean> {
   if (!renewalInProgress) {
     renewalInProgress = requestRenewal()
@@ -82,22 +81,22 @@ export function renewSession(): Promise<boolean> {
   return renewalInProgress;
 }
 
-/** Revoca la sesión en el servidor y borra las cookies. Nunca lanza. */
+/** Revokes the session on the server and deletes the cookies. It never throws. */
 export async function logOut(): Promise<void> {
   try {
     await apiClient.post("/auth/logout", null, { _withoutRenewal: true });
   } catch {
-    // Sin sesión que cerrar o sin conexión: igual se vuelve al login.
+    // Without a session to close or without connection: it goes back to the login anyway.
   }
 }
 
 let navigatingToLogin = false;
 
 /**
- * Lleva al login una sola vez (F24c, D-M2-3). Antes, un 401 de /auth/me navegaba dos o
- * tres veces seguidas (el interceptor, el aviso `aq-unauthorized` y el AuthGuard), y quien
- * escribía apenas aparecía el formulario perdía lo escrito con la navegación siguiente.
- * `replace`: el atrás del navegador no vuelve a la pantalla protegida sin sesión.
+ * Takes the user to the login only once (F24c, D-M2-3). Before, a 401 from /auth/me navigated two
+ * or three times in a row (the interceptor, the `aq-unauthorized` notice and AuthGuard), and
+ * whoever typed as soon as the form appeared lost it with the next navigation. `replace`: the
+ * browser's back does not return to the protected screen without a session.
  */
 export function goToLogin(): void {
   if (typeof window === "undefined" || navigatingToLogin) return;
@@ -107,7 +106,7 @@ export function goToLogin(): void {
   window.location.replace(`/login?next=${next}`);
 }
 
-/** Solo para las pruebas: permite volver a navegar al login. */
+/** Only for the tests: lets it navigate to the login again. */
 export function _restartNavigationToLogin(): void {
   navigatingToLogin = false;
 }
@@ -118,7 +117,7 @@ function goToLoginExpired() {
   goToLogin();
 }
 
-// Interceptor de respuesta: renovación de sesión y manejo de errores
+// Response interceptor: session renewal and error handling
 apiClient.interceptors.response.use(
   (response) => {
     return response;
@@ -130,8 +129,8 @@ apiClient.interceptors.response.use(
       const url = String(originalRequest?.url ?? "");
       const isSessionPath = NO_RENEWAL_PATHS.some((r) => url.includes(r));
 
-      // El propio login debe mostrar "credenciales incorrectas"; refresh y
-      // logout fallidos los resuelve quien los llamó.
+      // The login itself must show "credenciales incorrectas"; a failed refresh or logout is solved
+      // by whoever called them.
       if (isSessionPath || originalRequest?._withoutRenewal) {
         return Promise.reject({ message: "401_UNAUTHORIZED", handled: true, response: error.response });
       }
@@ -145,8 +144,8 @@ apiClient.interceptors.response.use(
 
       goToLoginExpired();
 
-      // Objeto plano para que los hooks caigan en catch() sin activar el
-      // Error Overlay de desarrollo de Next.js
+      // Plain object so the hooks fall into catch() without triggering the development Error
+      // Overlay of Next.js
       return Promise.reject({ message: "401_UNAUTHORIZED", handled: true });
     }
 

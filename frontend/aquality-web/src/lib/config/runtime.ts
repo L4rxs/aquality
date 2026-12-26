@@ -1,19 +1,19 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// Configuración del frontend leída en tiempo de ejecución (F1).
+// Frontend configuration read at run time (F1).
 //
-// Las variables NEXT_PUBLIC_* se fijan al compilar, así que obligarían a una
-// imagen por cliente. En su lugar, el servidor de Next expone /config.json
-// (ver src/app/config.json/route.ts) con las URLs del despliegue y el navegador
-// la lee una sola vez. Así una misma imagen sirve a cualquier instalación.
+// The NEXT_PUBLIC_* variables are fixed at build time, so they would force one image per customer.
+// Instead, the Next server exposes /config.json (see src/app/config.json/route.ts) with the URLs of
+// the deployment and the browser reads it only once. This way a single image serves any
+// installation.
 
 export interface ExecutionConfig {
-  /** Origen del API sin /api/v1. Vacío = mismo origen (detrás de Caddy). */
+  /** Origin of the API without /api/v1. Empty = same origin (behind Caddy). */
   apiUrl: string;
-  /** Base de las teselas de Martin. Puede ser relativa ("/tiles"). */
+  /** Base of the Martin tiles. It can be relative ("/tiles"). */
   martinUrl: string;
 }
 
-// Valores de desarrollo local (API en :8000, Martin en :3001 del compose de dev)
+// Local development values (API on :8000, Martin on :3001 of the dev compose)
 export const DEFAULT_CONFIG: ExecutionConfig = {
   apiUrl: "http://localhost:8000",
   martinUrl: "http://localhost:3001",
@@ -22,8 +22,8 @@ export const DEFAULT_CONFIG: ExecutionConfig = {
 const withoutFinalBar = (url: string) => url.replace(/\/+$/, "");
 
 /**
- * MapLibre necesita URLs absolutas para las teselas: una ruta relativa se
- * resuelve contra el origen de la página.
+ * MapLibre needs absolute URLs for the tiles: a relative path is resolved against the origin of the
+ * page.
  */
 export function absoluteUrl(url: string): string {
   const clean = withoutFinalBar(url.trim());
@@ -41,7 +41,7 @@ function normalize(data: Partial<ExecutionConfig> | null): ExecutionConfig {
 
 let promise: Promise<ExecutionConfig> | null = null;
 
-/** Lee /config.json una vez por carga de página (reintenta si falló). */
+/** Reads /config.json once per page load (it retries if it failed). */
 export function loadExecutionConfig(): Promise<ExecutionConfig> {
   if (typeof window === "undefined") return Promise.resolve(DEFAULT_CONFIG);
   if (!promise) {

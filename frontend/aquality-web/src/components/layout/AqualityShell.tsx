@@ -15,44 +15,41 @@ type AqualityShellProps = {
   children: React.ReactNode;
 };
 
-// Cascarón principal de la plataforma (R13, R15)
-// El HydraulicMap (con sus controles) y el inspector viven aquí permanentemente
-// para evitar que el mapa se destruya y reinicie al cambiar entre herramientas.
+// Main shell of the platform (R13, R15). HydraulicMap (with its controls) and the inspector live
+// here permanently so the map is not destroyed and restarted when switching tools.
 export default function AqualityShell({ children }: AqualityShellProps) {
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-surface-base font-sans text-fg select-none">
       <main className="relative h-full w-full overflow-hidden bg-surface-base">
 
-        {/* ── CAPA BASE: Mapa persistente (nunca se desmonta) ── */}
+        {/* ── BASE LAYER: persistent map (never unmounted) ── */}
         <div className="absolute inset-0 z-0">
           <HydraulicMap />
         </div>
 
-        {/* Sincroniza redes del backend al store del mapa (centros reales) */}
+        {/* Syncs the networks of the backend to the map store (real centres) */}
         <NetworksMapSync />
 
-        {/* Semana 2: capa y leyenda de confianza del modelo (N0–N3) */}
+        {/* Week 2: model confidence layer and legend (N0–N3) */}
         <ConfidenceMapLayer />
         <ConfidenceLegend />
 
-        {/* ── INSPECTOR (siempre montado; aparece acoplado a la derecha al seleccionar) ── */}
+        {/* ── INSPECTOR (always mounted; appears docked on the right on selection) ── */}
         <PropertiesPanel />
 
-        {/* ── CAPA DE HERRAMIENTA ACTIVA: Solo los paneles específicos de cada ruta ──
-            pointer-events-none en el contenedor para que el mapa reciba drag/zoom.
-            [&>*]:pointer-events-auto restaura eventos solo en los paneles hijos directos. ── */}
+        {/* ── ACTIVE TOOL LAYER: only the panels specific to each route ── pointer-events-none on the container so the map receives drag/zoom. [&>*]:pointer-events-auto restores the events only on the direct child panels. ── */}
         <div className="absolute inset-0 z-10 pointer-events-none [&>*]:pointer-events-auto">
           {children}
         </div>
 
-        {/* Posición del cursor y zoom, en la esquina del mapa */}
+        {/* Cursor position and zoom, in the corner of the map */}
         <MapReadout />
 
-        {/* F27b: atribución del mapa base, siempre visible (licencias de OSM, CARTO y Esri) */}
+        {/* F27b: attribution of the base map, always visible (licences of OSM, CARTO and Esri) */}
         <MapAttribution />
       </main>
 
-      {/* Barra superior: marca, red, módulos, alarmas y hora */}
+      {/* Top bar: brand, network, modules, alarms and time */}
       <TopBar />
     </div>
   );

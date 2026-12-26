@@ -17,11 +17,11 @@ const WHAT_IT_MEANS: Record<number, string> = {
   3: "Contrastado con una medición física de presión en campo.",
 };
 
-/** Nivel de confianza del dato del nodo (N0–N3), banda y última validación. */
+/** Confidence level of the node's data (N0–N3), band and last validation. */
 export default function ConfidenceNode({ nodeId }: { nodeId: string }) {
   const networkId = useActiveNetworkId();
   const { data, isLoading, isError } = useNetworkNodes(networkId);
-  // F6: |medido − simulado| que se marca ▲/■ sale de auditoria_reglas
+  // F6: the |measured − simulated| marked ▲/■ comes from audit_rules
   const { validation } = useValidationThresholds(networkId);
   const node = data?.find((n) => n.id === nodeId);
 

@@ -12,18 +12,18 @@ import MetricTile from "@/components/scada/MetricTile";
 import { Activity, Brain, ShieldAlert, Cpu } from "lucide-react";
 import { BusyInline } from "@/components/status/Busy";
 
-// ForecastPanel — Fase 5 (R13, R23)
+// ForecastPanel — Phase 5 (R13, R23)
 export default function ForecastPanel() {
-  // El selector elige el primer nodo real de la red al cargar
+  // The selector chooses the first real node of the network on load
   const [selectedNodeId, setSelectedNodeId] = useState<string>("");
   const { data, isLoading, isError, error } = useForecast(selectedNodeId);
-  // F5: sin telemetría de caudal no hay pronóstico (ni con modelo entrenado)
+  // F5: without flow telemetry there is no forecast (not even with a trained model)
   const noTelemetry = !!data && data.without_telemetry;
   const noModel = !!data && !data.model_trained && !noTelemetry;
   const fmt = (v: number | null | undefined, unit = "") =>
     v == null ? "—" : `${v}${unit}`;
 
-  // Manejar el cambio de nodo
+  // Handle the change of node
   const handleNodeChange = (nodeId: string) => {
     setSelectedNodeId(nodeId);
   };
@@ -38,7 +38,7 @@ export default function ForecastPanel() {
       className="border-fg/10"
     >
       <div className="flex flex-col gap-4 h-full">
-        {/* Cabecera del Panel: NodeSelector + Info del Modelo */}
+        {/* Panel header: NodeSelector + model information */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-fg/5 pb-3.5 select-none">
           <div className="flex flex-col gap-1.5">
             <span className="text-xs font-bold text-fg-muted block">
@@ -50,7 +50,7 @@ export default function ForecastPanel() {
             />
           </div>
 
-          {/* Información Técnica N-HiTS */}
+          {/* N-HiTS technical information */}
           <div className="flex items-center gap-2.5 bg-status-info/5 border border-status-info/15 p-2 rounded-lg text-right">
             <Brain className="h-4.5 w-4.5 text-fg-muted" />
             <div className="flex flex-col">
@@ -62,7 +62,7 @@ export default function ForecastPanel() {
           </div>
         </div>
 
-        {/* Bloque Central: Lienzo del Gráfico */}
+        {/* Central block: chart canvas */}
         <div className="flex-1 min-h-[220px] bg-surface-base/20 border border-fg/5 rounded-lg p-3 overflow-hidden relative">
           {isLoading && (
             <div className="absolute inset-0 flex flex-col justify-center items-center gap-3 bg-surface-base/40 z-10">
@@ -101,12 +101,12 @@ export default function ForecastPanel() {
             </div>
           )}
 
-          {/* Gráfico Canvas */}
+          {/* Canvas chart */}
           {!isLoading && !isError && noModel && (
             <div
               className={
                 data && data.history.length > 0
-                  // Con histórico: aviso como franja superior, sin tapar la curva
+                  // With history: notice as a top strip, without covering the curve
                   ? "absolute top-2 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-0.5 rounded-md border border-status-warning/30 bg-surface-card/95 px-3 py-1.5 text-center"
                   : "absolute inset-0 flex flex-col justify-center items-center gap-2 z-10 px-6 text-center"
               }
@@ -131,34 +131,34 @@ export default function ForecastPanel() {
           )}
         </div>
 
-        {/* Bloque Inferior: Tarjetas de Métricas de Calidad (MAE, RMSE, Cobertura IC) */}
+        {/* Bottom block: quality metric cards (MAE, RMSE, CI coverage) */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 select-none">
-          {/* Métrica 1: MAE */}
+          {/* Metric 1: MAE */}
           <MetricTile
             title="Error Absoluto Medio (MAE)"
             value={isLoading ? "..." : fmt(data?.validation_mae)}
             unit="L/s"
-            deltaType="negative" // Error más bajo es mejor
+            deltaType="negative" // A lower error is better
             iconName="Activity"
             className="w-full"
           />
 
-          {/* Métrica 2: RMSE */}
+          {/* Metric 2: RMSE */}
           <MetricTile
             title="Error Cuadrático Medio (RMSE)"
             value={isLoading ? "..." : fmt(data?.validation_rmse)}
             unit="L/s"
-            deltaType="negative" // Error más bajo es mejor
+            deltaType="negative" // A lower error is better
             iconName="Cpu"
             className="w-full"
           />
 
-          {/* Métrica 3: Cobertura IC 95% */}
+          {/* Metric 3: 95% CI coverage */}
           <MetricTile
             title="Cobertura Intervalo 95%"
             value={isLoading ? "..." : fmt(data?.interval_coverage, "%")}
             unit=""
-            deltaType="positive" // Cobertura más alta es mejor
+            deltaType="positive" // A higher coverage is better
             iconName="Brain"
             className="w-full"
           />

@@ -16,8 +16,8 @@ const STATUS_COLOR: ExpressionSpecification = [
   MAP_COLORS.pipeHover,
 ];
 
-// Tramos y nodos que cumplen en "resultados"; ■/▲ en "símbolos", siempre
-// encima (ver lib/maplibre/layers.ts).
+// Pipes and nodes that comply go in "resultados"; ■/▲ in "simbolos", always on top (see
+// lib/maplibre/layers.ts).
 const LAYERS: GroupedLayer[] = [
   {
     group: "resultados",
@@ -51,9 +51,9 @@ const LAYERS: GroupedLayer[] = [
 const WEIGHT: Record<Severity, number> = { incumple: 3, advertencia: 2, informativo: 1 };
 
 /**
- * Mapa de hallazgos (semáforo normativo) de la red auditada. Cumple = gris
- * neutro; advertencia = ▲ ámbar; incumple = ■ rojo (doble codificación de
- * DESIGN.md). Los tramos toman el color de su peor hallazgo.
+ * Map of findings (regulatory traffic light) of the audited network. Complies = neutral grey;
+ * warning = amber ▲; fails = red ■ (double coding of DESIGN.md). Pipes take the colour of their
+ * worst finding.
  */
 export default function FindingsLayer() {
   const { mapInstance } = useMapInstanceStore();
@@ -88,7 +88,7 @@ export default function FindingsLayer() {
 
   useGeoJSONLayer(mapInstance, { source: SRC, data, layers: LAYERS });
 
-  // Encuadrar la red auditada al cargarla
+  // Frame the audited network when it loads
   useEffect(() => {
     if (!mapInstance || !network || network.features.length === 0) return;
     let [minx, miny, maxx, maxy] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -103,7 +103,7 @@ export default function FindingsLayer() {
     }
   }, [mapInstance, network]);
 
-  // Ir al hallazgo seleccionado en el panel
+  // Go to the finding selected in the panel
   useEffect(() => {
     if (mapInstance && isActive?.lon != null && isActive.lat != null) {
       mapInstance.flyTo({ center: [isActive.lon, isActive.lat], zoom: 17, duration: 900 });

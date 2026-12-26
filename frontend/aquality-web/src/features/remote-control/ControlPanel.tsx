@@ -11,8 +11,8 @@ import { useNetworks } from "@/hooks/useNetworks";
 import { RotateCcw, History, ArrowRightLeft, Droplet, Zap } from "lucide-react";
 
 // ──────────────────────────────────────────────────────────────────────
-// Panel principal de Tele-Control Virtual (R7, R13, R16, R23)
-// Integra DeviceList + ValveControl + Historial en ModulePanel
+// Main panel of the virtual remote control (R7, R13, R16, R23)
+// Puts together DeviceList + ValveControl + history in ModulePanel
 // ──────────────────────────────────────────────────────────────────────
 
 const COMMAND_LABEL: Record<string, string> = {
@@ -46,7 +46,7 @@ export default function ControlPanel() {
     cancelOperation,
   } = useRemoteControl(network?.id ?? null, network?.code ?? null);
 
-  // Encontrar dispositivo seleccionado
+  // Find the selected device
   const selectedDevice = devices.find((d) => d.id === selectedDeviceId) ?? null;
 
   return (
@@ -58,7 +58,7 @@ export default function ControlPanel() {
     >
       <div className="flex flex-col h-full gap-0 overflow-hidden">
 
-        {/* ═══════ SECCIÓN SUPERIOR: Lista de Dispositivos (60%) ═══════ */}
+        {/* ═══════ TOP SECTION: device list (60%) ═══════ */}
         <div className="flex-[0.6] min-h-0 flex flex-col overflow-hidden border-b border-fg/5 pb-2">
           <div className="flex items-center justify-between px-1 mb-1.5 shrink-0">
             <span className="text-xs text-fg-subtle font-bold">
@@ -86,10 +86,10 @@ export default function ControlPanel() {
           />
         </div>
 
-        {/* ═══════ SECCIÓN INFERIOR: Control + Historial (40%) ═══════ */}
+        {/* ═══════ BOTTOM SECTION: control + history (40%) ═══════ */}
         <div className="flex-[0.4] min-h-0 flex flex-col overflow-y-auto pt-2 scrollbar-thin scrollbar-thumb-white/10">
           
-          {/* Panel de Control del Dispositivo Seleccionado */}
+          {/* Control panel of the selected device */}
           {selectedDevice ? (
             <ValveControl
               device={selectedDevice}
@@ -111,7 +111,7 @@ export default function ControlPanel() {
             </div>
           )}
 
-          {/* ─── Historial de Cambios ─── */}
+          {/* ─── Change history ─── */}
           {history.length > 0 && (
             <div className="mt-3 pt-2 border-t border-fg/5">
               <div className="flex items-center justify-between px-1 mb-1.5">
@@ -122,7 +122,7 @@ export default function ControlPanel() {
                   </span>
                 </div>
 
-                {/* Botón Revertir */}
+                {/* Revert button */}
                 <button
                   type="button"
                   onClick={revertLast}
@@ -134,7 +134,7 @@ export default function ControlPanel() {
               </div>
 
               <div
-                // Lista con desplazamiento: alcanzable con el teclado (axe: scrollable-region-focusable)
+                // Scrollable list: reachable with the keyboard (axe: scrollable-region-focusable)
                 role="region"
                 aria-label="Comandos registrados"
                 tabIndex={0}
@@ -146,7 +146,7 @@ export default function ControlPanel() {
                     className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-surface-base/40 border border-fg/[0.03] text-xs"
                   >
                     <div className="flex items-center gap-2">
-                      {/* Icono de tipo */}
+                      {/* Type icon */}
                       {entry.typeOfDevice !== "pump" ? (
                         <Droplet className="h-3 w-3 text-status-info shrink-0" />
                       ) : (
@@ -163,7 +163,7 @@ export default function ControlPanel() {
                       </div>
                     </div>
 
-                    {/* Transición de estado */}
+                    {/* State transition */}
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="text-fg-subtle">→</span>
                       <span className={`px-1 py-0.5 rounded text-xs font-bold  ${
@@ -177,7 +177,7 @@ export default function ControlPanel() {
                         {COMMAND_LABEL[entry.commandStatus] ?? entry.commandStatus.toUpperCase()}
                       </span>
 
-                      {/* F24c (D-M2-10): una orden sin terminar se puede cancelar desde aquí */}
+                      {/* F24c (D-M2-10): an unfinished command can be cancelled from here */}
                       {(entry.commandStatus === "pendiente_simulacion" || entry.commandStatus === "simulacion_exitosa") && (
                         <button
                           type="button"
@@ -189,7 +189,7 @@ export default function ControlPanel() {
                         </button>
                       )}
 
-                      {/* Delta de presión (mca, simulación previa real) */}
+                      {/* Pressure delta (mca, real prior simulation) */}
                       {entry.deltaPMax != null && entry.deltaPMax < 0 && (
                         <span className="text-xs tabular-nums text-fg-muted ml-1">
                           Δ{entry.deltaPMax.toFixed(1)}

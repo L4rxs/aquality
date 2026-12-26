@@ -6,11 +6,10 @@ import AqualityLogo from "@/components/brand/AqualityLogo";
 import { loadExecutionConfig } from "@/lib/config/runtime";
 import { fmtDateTime, fmtNum } from "@/lib/format";
 
-// Plan de visita en el celular de la cuadrilla (F12): solo lectura y sin
-// instalar nada. El token viaja en el fragmento de la URL (#t=…), que el
-// navegador no envía al servidor; aquí se manda en el cuerpo de una sola
-// petición, sin cookies de sesión (credentials: "omit"). No usa el cliente de
-// la API ni la sesión, y la página no enlaza a ninguna otra pantalla.
+// Visit plan on the crew's phone (F12): read-only and without installing anything. The token
+// travels in the URL fragment (#t=…), which the browser does not send to the server; here it is
+// sent in the body of a single request, without session cookies (credentials: "omit"). It uses
+// neither the API client nor the session, and the page links to no other screen.
 
 type PublicPoint = {
   number: number;

@@ -2,8 +2,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 
-// F5: la IA solo trabaja sobre telemetría real. GET /ai/status dice, por red,
-// si hay sensores suficientes para detectar anomalías y para pronosticar.
+// F5: the AI only works on real telemetry. GET /ai/status says, per network, whether there are
+// enough sensors to detect anomalies and to forecast.
 
 export const NO_DETECTION_SENSORS = "Sin datos de sensores: la detección requiere telemetría real";
 export const NO_FORECAST_SENSORS = "Sin datos de sensores: el pronóstico requiere telemetría real";

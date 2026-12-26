@@ -7,8 +7,8 @@ import { useJustifiedException } from "@/hooks/useAudits";
 import { describeApiError } from "@/lib/api/errors";
 import { fmtDateTime, fmtNum } from "@/lib/format";
 
-// F24c (D-M2-5): impacto incremental del proyecto sobre los usuarios existentes y excepción
-// justificada del ingeniero firmante. Criterio técnico del ingeniero civil revisor (ADR 0017).
+// F24c (D-M2-5): incremental impact of the project on the existing users and justified exception by
+// the signing engineer. Technical criterion of the reviewing civil engineer (ADR 0017).
 
 const CLASS_TEXT: Record<ImpactUser["class"], string> = {
   despreciable: "Despreciable",
@@ -21,18 +21,17 @@ const field =
   "w-full rounded-md border border-line-strong bg-surface-raised px-3 py-2 text-[15px] text-fg " +
   "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-steel";
 
-/** Número con 2 decimales; sin dato, "—" (nunca un 0 inventado). */
+/** Number with 2 decimals; without data, "—" (never an invented 0). */
 const num = (v: number | null | undefined, d = 2) => (v == null ? "—" : fmtNum(v, d));
 const pct = (f: number) => `${num(f * 100)} %`;
 
-/** Cuántas filas del resto se muestran por página. */
+/** How many rows of the rest are shown per page. */
 export const REST_PER_PAGE = 50;
 
 /**
- * F24d (D-M2b-3, ADR 0017): cruces de límite agrupados por límite (del absoluto al más alto),
- * completos aunque la caída sea despreciable, y el resto por caída. Se calcula desde `cruza`,
- * así que también sirve para los resultados de F24c. Un usuario que cruza dos límites aparece
- * en los dos grupos.
+ * F24d (D-M2b-3, ADR 0017): limit crossings grouped by limit (from the absolute one to the
+ * highest), complete even if the drop is negligible, and the rest by drop. Computed from `crosses`,
+ * so it also works for the F24c results. A user that crosses two limits appears in both groups.
  */
 export function groupImpact(imp: ImpactOnExisting): { groups: { limit: number; users: ImpactUser[] }[]; rest: ImpactUser[] } {
   const byDrop = (a: ImpactUser, b: ImpactUser) => a.variation_m - b.variation_m || a.junction.localeCompare(b.junction);
@@ -44,7 +43,7 @@ export function groupImpact(imp: ImpactOnExisting): { groups: { limit: number; u
   return { groups, rest };
 }
 
-/** Área nueva bajo el límite (el "aumento" del ADR 0017). */
+/** New area below the limit (the "increase" of ADR 0017). */
 const newArea = (b: ImpactOnExisting["bands"][number]) => b.fraction_added ?? b.increase_due_to_project;
 
 function UsersTable({ users, tag, prefix }: { users: ImpactUser[]; tag: string; prefix: string }) {
@@ -94,7 +93,7 @@ function UsersTable({ users, tag, prefix }: { users: ImpactUser[]; tag: string; 
 const secondaryButtonSmall =
   "flex h-11 items-center justify-center rounded-md border border-line-strong px-3 text-[13px] font-semibold hover:bg-surface-raised";
 
-/** Tabla del impacto incremental: A, B, variación, clase, cruces e indicadores complementarios. */
+/** Table of the incremental impact: A, B, change, class, crossings and complementary indicators. */
 export function ImpactOnExistingView({ imp }: { imp: ImpactOnExisting }) {
   const c = imp.count_by_class;
   const { groups, rest } = groupImpact(imp);
@@ -180,7 +179,7 @@ export function ImpactOnExistingView({ imp }: { imp: ImpactOnExisting }) {
   );
 }
 
-/** Veredicto automático original y la excepción emitida. */
+/** Original automatic verdict and the exception issued. */
 export function ExceptionView({ e }: { e: JustifiedException }) {
   return (
     <section aria-label="Excepción justificada" data-testid="excepcion-justificada" className="rounded-md border border-status-warning p-3 text-[13px]">
@@ -192,7 +191,10 @@ export function ExceptionView({ e }: { e: JustifiedException }) {
   );
 }
 
-/** Formulario de la excepción: solo si lo único que rechaza son usuarios existentes y el dictamen no está firmado. */
+/**
+ * Exception form: only if existing users are the only thing that rejects and the opinion is not
+ * signed.
+ */
 export function ExceptionForm({ pid, run }: { pid: number; run: Execution }) {
   const issue = useJustifiedException(pid, run.id);
   const [justification, setJustification] = useState("");

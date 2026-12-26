@@ -11,7 +11,7 @@ import { useNetworkCode } from "@/hooks/useNetworks";
 import maplibregl from "maplibre-gl";
 import { toast } from "sonner";
 
-// Componente lógico de integración de capas MapLibre para Calidad del Agua (R6, R13, R23)
+// Logic component that integrates the MapLibre layers for water quality (R6, R13, R23)
 export default function QualityMapOverlay() {
   const { mapInstance } = useMapInstanceStore();
   const activeNetworkId = useActiveNetworkId();
@@ -27,28 +27,28 @@ export default function QualityMapOverlay() {
     }
 
 
-    // ─── 1. Estructurar el GeoJSON de calidad cruzado con coordenadas ───
+    // ─── 1. Build the quality GeoJSON joined with coordinates ───
     const features = quality.data
       .map((item) => {
-        // Coordenadas reales del nodo; sin geometría no se dibuja
+        // Real coordinates of the node; without geometry it is not drawn
         if (item.lat == null || item.lon == null) return null;
         const coords = { lat: item.lat, lon: item.lon };
 
-        // Definir color y aura de neón según el nivel de cloro residual
-        let statusColor = "#A8AFB7"; // Verde (Cumple)
+        // Set the neon colour and halo according to the residual chlorine level
+        let statusColor = "#A8AFB7"; // Green (complies)
         let glowColor = "rgba(16, 185, 129, 0.4)";
         let desc = "Cloro apto para consumo";
 
         if (item.alert === "cloro_bajo") {
-          statusColor = "#FF4D4D"; // Rojo (Alerta)
+          statusColor = "#FF4D4D"; // Red (alert)
           glowColor = "rgba(239, 68, 68, 0.5)";
           desc = "Alerta: Concentración insuficiente (< 0.2 mg/L)";
         } else if (item.alert === "cloro_alto") {
-          statusColor = "#C6CBD1"; // Púrpura (Cloro alto)
+          statusColor = "#C6CBD1"; // Purple (high chlorine)
           glowColor = "rgba(192, 132, 252, 0.5)";
           desc = "Advertencia: Concentración elevada (> 2.0 mg/L)";
         } else if (item.alert === "edad_alta") {
-          statusColor = "#F2B233"; // Ámbar (Estancamiento)
+          statusColor = "#F2B233"; // Amber (stagnation)
           glowColor = "rgba(245, 158, 11, 0.5)";
           desc = "Advertencia: Agua estancada (> 72 horas)";
         }
@@ -81,7 +81,7 @@ export default function QualityMapOverlay() {
     const updateQualityLayers = () => {
       if (!mapInstance.isStyleLoaded()) return;
       try {
-        // ─── 2. Cargar/Actualizar la fuente GeoJSON en MapLibre ───
+        // ─── 2. Load/update the GeoJSON source in MapLibre ───
         if (!mapInstance.getSource("calidad-source")) {
         mapInstance.addSource("calidad-source", {
           type: "geojson",
@@ -92,14 +92,14 @@ export default function QualityMapOverlay() {
         if (source) source.setData(geojson);
       }
 
-      // ─── 3. Crear Capa: Resplandor Aura Neón (Glow) ───
+      // ─── 3. Create layer: neon halo (glow) ───
       if (!mapInstance.getLayer("calidad-nodos-glow")) {
         mapInstance.addLayer({
           id: "calidad-nodos-glow",
           type: "circle",
           source: "calidad-source",
           paint: {
-            // Radio amplio que difumina la luz
+            // Wide radius that diffuses the light
             "circle-radius": [
               "interpolate",
               ["linear"],
@@ -109,12 +109,12 @@ export default function QualityMapOverlay() {
             ],
             "circle-color": ["get", "statusColor"],
             "circle-opacity": 0.4,
-            "circle-blur": 0.85, // Efecto resplandor
+            "circle-blur": 0.85, // Glow effect
           },
         });
       }
 
-      // ─── 4. Crear Capa: Círculo Físico Central (HD Core) ───
+      // ─── 4. Create layer: central physical circle (HD core) ───
       if (!mapInstance.getLayer("calidad-nodos-circle")) {
         mapInstance.addLayer({
           id: "calidad-nodos-circle",
@@ -139,7 +139,7 @@ export default function QualityMapOverlay() {
         console.error("[AQUALITY] Fallo inyectando overlays de calidad en el mapa:", err);
       }
     };
-    // ─── 5. Eventos de Ratón e Inspección lateral (R13, R23) ───
+    // ─── 5. Mouse events and side inspection (R13, R23) ───
     const onMouseMove = () => {
       mapInstance.getCanvas().style.cursor = "pointer";
     };
@@ -177,12 +177,12 @@ export default function QualityMapOverlay() {
     updateQualityLayers();
     mapInstance.on("styledata", updateQualityLayers);
 
-    // Registrar listeners en la capa central
+    // Register listeners on the central layer
     mapInstance.on("mousemove", "calidad-nodos-circle", onMouseMove);
     mapInstance.on("mouseleave", "calidad-nodos-circle", onMouseLeave);
     mapInstance.on("click", "calidad-nodos-circle", onClick);
 
-    // Limpiador al desmontar
+    // Clean up on unmount
     return () => {
       if (mapInstance) {
         mapInstance.off("styledata", updateQualityLayers);
@@ -195,7 +195,7 @@ export default function QualityMapOverlay() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapInstance, quality]);
 
-  // Limpieza segura de capas
+  // Safe layer cleanup
   function cleanupLayers() {
     if (!mapInstance || !mapInstance.style) return;
 

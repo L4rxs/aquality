@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// F10a (bloque 5): hooks principales de tareas largas — auditoría, visitas y
-// reportes — con la política común de espera (paso 0).
+// F10a (block 5): main hooks of long tasks — audit, visits and reports — with the common waiting
+// policy (step 0).
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuditProject } from "./useAudits";
@@ -90,6 +90,6 @@ describe("useReports", () => {
     );
     act(() => result.current.refetch?.());
     await waitFor(() => expect(result.current.status).toBe("idle"));
-    expect(post).toHaveBeenCalledTimes(1); // no se generó otro reporte
+    expect(post).toHaveBeenCalledTimes(1); // no other report was generated
   });
 });

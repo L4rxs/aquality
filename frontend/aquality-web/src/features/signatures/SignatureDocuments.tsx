@@ -92,7 +92,7 @@ function Row({ doc, statement, canSign }: { doc: Document; statement: string; ca
   );
 }
 
-/** Documentos firmables (F27): pendientes de firma, firmados y anulados. */
+/** Signable documents (F27): pending signature, signed and voided. */
 export default function SignatureDocuments({ canSign }: { canSign: boolean }) {
   const { data, isLoading, error } = useDocuments(true);
   return (

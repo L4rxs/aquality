@@ -29,7 +29,7 @@ describe("groupAlerts (F24b)", () => {
       ["critical", "presion_baja", "telemetria", 1],
       ["warning", "presion_alta", "simulacion", 1],
     ]);
-    // Nudos sin repetir
+    // Nodes without repetition
     expect(groups[0].nodes).toEqual(["B", "C"]);
   });
 

@@ -8,10 +8,10 @@ import HydraulicIcon from "@/components/map/HydraulicIcon";
 import { groupLegend, legendEntries, type VisibleEntity, type LegendEntry, type LegendGroup } from "./legend";
 import { flowLayers, type PressureThresholds } from "@/lib/maplibre/styles";
 
-/** Capas que la leyenda explica. */
+/** Layers the legend explains. */
 const LEGEND_LAYERS = [
   "tuberias-core-layer",
-  // Solo la fase 0 de cada familia: todas tienen las mismas entidades
+  // Only phase 0 of each family: they all have the same features
   ...flowLayers.filter((c) => c.id.endsWith("-f0")).map((c) => c.id),
   "flujo-flechas",
   "valvulas-regulacion",
@@ -23,7 +23,10 @@ const LEGEND_LAYERS = [
   "flow-zones-names",
 ];
 
-/** Límite de entidades que se leen para la leyenda (basta una muestra; acota el costo con redes grandes). */
+/**
+ * Limit of features read for the legend (a sample is enough; it bounds the cost with large
+ * networks).
+ */
 const MAX_ENTITIES = 4000;
 
 function readVisible(map: maplibregl.Map): VisibleEntity[] {
@@ -67,7 +70,7 @@ function Sample({ e }: { e: LegendEntry }) {
   }
   if (e.type === "flujo") {
     if (e.class === 0) return <HydraulicIcon name="flecha" size={20} className="text-fg-muted" />;
-    // Raya: más corta y apretada cuanto más rápida (sugiere el ritmo; el movimiento está en el mapa)
+    // Dash: shorter and tighter the faster it is (it suggests the pace; the motion is on the map)
     const dash = e.class === 1 ? "6 4" : e.class === 2 ? "4 3" : "2.5 2";
     return (
       <svg aria-hidden width="22" height="10" viewBox="0 0 22 10" className="text-fg-muted">
@@ -75,7 +78,7 @@ function Sample({ e }: { e: LegendEntry }) {
       </svg>
     );
   }
-  // Tubería: tres grosores, uno fino o interrumpido
+  // Pipe: three widths, a thin one or a broken one
   return (
     <svg aria-hidden width="22" height="14" viewBox="0 0 22 14" className="text-fg-subtle">
       {e.variant === "diametro" && (
@@ -92,9 +95,9 @@ function Sample({ e }: { e: LegendEntry }) {
 }
 
 /**
- * Leyenda automática (F24a): explica solo los símbolos que se ven en pantalla,
- * con cada familia de varias entradas plegada en una línea (máximo 8 líneas).
- * Se recalcula al terminar un movimiento o al llegar teselas (con espera), no en cada cuadro.
+ * Automatic legend (F24a): it only explains the symbols seen on screen, with each family of several
+ * entries folded into one line (8 lines at most). It is recalculated when a movement ends or when
+ * tiles arrive (with a delay), not on every frame.
  */
 export default function MapLegend({ map, thresholds }: { map: maplibregl.Map | null; thresholds?: PressureThresholds }) {
   const [inputs, setInputs] = useState<LegendEntry[]>([]);
@@ -113,12 +116,12 @@ export default function MapLegend({ map, thresholds }: { map: maplibregl.Map | n
     if (!map) return;
     let wait: ReturnType<typeof setTimeout> | null = null;
     let final: ReturnType<typeof setTimeout> | null = null;
-    // Una sola espera pendiente a la vez (no se reinicia): con eventos seguidos
-    // la leyenda se recalcula como mucho cada 300 ms, nunca se queda sin recalcular
+    // A single pending wait at a time (it is not restarted): with consecutive events the legend is
+    // recalculated at most every 300 ms, it is never left without recalculating
     let empty = 0;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const scheduleRetry = () => {
-      // Una sola cadena de reintentos: cada cálculo anula el reintento pendiente
+      // A single chain of retries: each calculation cancels the pending retry
       if (retryTimer) clearTimeout(retryTimer);
       retryTimer = setTimeout(compute, 500);
     };
@@ -127,8 +130,8 @@ export default function MapLegend({ map, thresholds }: { map: maplibregl.Map | n
       retryTimer = null;
       try {
         const newItems = legendEntries(readVisible(map), thresholds);
-        // Vacía mientras las teselas se recargan (cambio de capas o de red): se
-        // conserva la leyenda anterior y se vuelve a mirar; vacía de verdad tras 10 intentos
+        // Empty while the tiles reload (change of layers or network): the previous legend is kept
+        // and it looks again; really empty after 10 attempts
         if (newItems.length === 0 && empty < 10) {
           empty++;
           scheduleRetry();
@@ -137,12 +140,12 @@ export default function MapLegend({ map, thresholds }: { map: maplibregl.Map | n
         empty = 0;
         setInputs(newItems);
       } catch {
-        // El estilo se está reemplazando (cambio de mapa base): se vuelve a mirar
+        // The style is being replaced (change of base map): it looks again
         if (empty++ < 10) scheduleRetry();
       }
     };
     const recompute = () => {
-      // Y una última vez cuando los eventos se calman (símbolos ya colocados)
+      // And one last time when the events calm down (symbols already placed)
       if (final) clearTimeout(final);
       final = setTimeout(compute, 800);
       if (wait) return;
@@ -151,9 +154,9 @@ export default function MapLegend({ map, thresholds }: { map: maplibregl.Map | n
         compute();
       }, 300);
     };
-    // No sirve `idle`: con el flujo animado el mapa repinta siempre y nunca queda quieto
+    // `idle` does not work: with the animated flow the map always repaints and is never still
     const onLoad = (e: maplibregl.MapDataEvent) => {
-      // Solo fuentes: cada paso del flujo animado emite un evento de estilo
+      // Sources only: each step of the animated flow emits a style event
       if (e.dataType === "source") recompute();
     };
     recompute();

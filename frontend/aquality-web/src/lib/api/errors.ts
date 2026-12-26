@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// Traduce errores de la API/red a un mensaje honesto para el usuario.
-// Nunca se usa para "rellenar" datos: solo para explicar por qué no los hay.
+// Translates API/network errors into an honest message for the user. It is never used to "fill in"
+// data: only to explain why there is none.
 
-/** Lo que se lee de un error de axios o del interceptor (que rechaza con un objeto plano). */
+/** What is read of an axios error or of the interceptor (which rejects with a plain object). */
 export type ApiErrorLike = {
   message?: string;
   code?: string;
@@ -14,7 +14,7 @@ export type ApiErrorLike = {
   };
 };
 
-/** Único punto donde un error desconocido se lee como error de la API. */
+/** Single point where an unknown error is read as an API error. */
 export const asApiError = (err: unknown): ApiErrorLike => (err ?? {}) as ApiErrorLike;
 
 export const UNAUTHORIZED_MESSAGE = "401_UNAUTHORIZED";

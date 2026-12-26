@@ -5,19 +5,19 @@ import React from "react";
 import dynamic from "next/dynamic";
 import { ModulePanelSkeleton } from "@/components/layout/ModulePanel";
 
-// REGLA R8: Carga perezosa (Lazy loading) del ControlPanel interactivo con ssr: false
+// RULE R8: lazy loading of the interactive ControlPanel with ssr: false
 const ControlPanel = dynamic(() => import("@/features/remote-control/ControlPanel"), {
   ssr: false,
   loading: () => <ModulePanelSkeleton width={420} />,
 });
 
-// Página del Módulo de Tele-Control Virtual (R13, R15, R23)
-// Permite operar válvulas y bombas en el MODELO (no en campo) con simulación previa obligatoria.
-// El HydraulicMap, MapToolbar y PropertiesPanel viven en AqualityShell y nunca se reinician.
+// Virtual remote control module page (R13, R15, R23). Operates valves and pumps in the MODEL (not
+// in the field) with a mandatory prior simulation. HydraulicMap, MapToolbar and PropertiesPanel
+// live in AqualityShell and are never restarted.
 export default function RemoteControlPage() {
   return (
     <>
-      {/* Panel Flotante de Tele-Control Virtual (Lazy Loaded - R8) */}
+      {/* Floating virtual remote control panel (lazy loaded - R8) */}
       <ControlPanel />
     </>
   );

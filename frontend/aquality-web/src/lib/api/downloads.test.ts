@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// F11: las descargas usan el nombre del servidor, con el identificador visible no secuencial.
+// F11: the downloads use the name from the server, with the non-sequential visible identifier.
 import { describe, expect, it } from "vitest";
 import { downloadName } from "./downloads";
 

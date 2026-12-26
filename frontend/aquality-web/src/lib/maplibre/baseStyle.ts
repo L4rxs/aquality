@@ -1,15 +1,15 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 /**
- * Estilos del mapa base con glifos propios (F24a).
+ * Base map styles with our own glyphs (F24a).
  *
- * Las etiquetas de la red (identificadores, diámetros, tipos de válvula) necesitan
- * glifos. Los de CARTO solo existen con su estilo y con Internet; el satélite no
- * trae ninguno y una instalación sin salida tampoco los tendría. Por eso la
- * plataforma sirve los suyos (`public/map/glyphs`, Atkinson Hyperlegible Next y
- * Mono, licencia OFL, rangos latinos) y todo estilo pasa por `transformarEstilo`:
- * - `glyphs` apunta a los glifos propios;
- * - las etiquetas del mapa base pasan a la tipografía de la interfaz (negrita si
- *   la original lo era), así el mapa base no pide fuentes que no existen aquí.
+ * The labels of the network (identifiers, diameters, valve types) need glyphs. Those of CARTO only
+ * exist with its style and with Internet; the satellite brings none and an installation without
+ * outbound access would not have them either. That is why the platform serves its own
+ * (`public/map/glyphs`, Atkinson Hyperlegible Next and Mono, OFL licence, Latin ranges) and every
+ * style goes through `transformStyle`:
+ * - `glyphs` points to our own glyphs;
+ * - the labels of the base map move to the typeface of the interface (bold if the original was), so
+ *   the base map does not ask for fonts that do not exist here.
  */
 import type maplibregl from "maplibre-gl";
 
@@ -28,20 +28,20 @@ export const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   layers: [{ id: "satellite-layer", type: "raster", source: "esri-satellite", minzoom: 0, maxzoom: 22 }],
 };
 
-/** Ruta de los glifos (se resuelve contra el origen de la página: MapLibre pide una URL absoluta). */
+/** Path of the glyphs (resolved against the origin of the page: MapLibre asks for an absolute URL). */
 export const GLYPHS_PATH = "/map/glyphs/{fontstack}/{range}.pbf";
 
 export function glyphsUrl(origin: string = typeof window === "undefined" ? "" : window.location.origin): string {
   return `${origin}${GLYPHS_PATH}`;
 }
 
-/** Tipografía propia que reemplaza a una del mapa base. */
+/** Own typeface that replaces one of the base map. */
 export function ownSource(sources: unknown): string[] {
   const text = Array.isArray(sources) ? sources.join(" ") : String(sources ?? "");
   return /bold|semibold|black|heavy/i.test(text) ? ["AtkinsonNext-Bold"] : ["AtkinsonNext-Regular"];
 }
 
-/** `transformStyle` de MapLibre: glifos propios y tipografía de la interfaz en todas las etiquetas. */
+/** MapLibre's `transformStyle`: our own glyphs and the typeface of the interface in every label. */
 export function transformStyle(
   _previous: maplibregl.StyleSpecification | undefined,
   next: maplibregl.StyleSpecification

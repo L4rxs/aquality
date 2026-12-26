@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// Utilidades comunes de los tests unitarios (Vitest + Testing Library).
+// Common utilities of the unit tests (Vitest + Testing Library).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-/** QueryClient como el de la app (retry 1) pero sin caché entre tests. */
+/** QueryClient like the one of the app (retry 1) but without cache between tests. */
 export function createWrapper() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
   function Wrapper({ children }: { children: ReactNode }) {
@@ -12,7 +12,7 @@ export function createWrapper() {
   return { queryClient, Wrapper };
 }
 
-/** Error con la forma de axios para una respuesta HTTP. */
+/** Error with the axios shape for an HTTP response. */
 export function errorHttp(status: number, detail?: string) {
   return Object.assign(new Error(`HTTP ${status}`), {
     isAxiosError: true,
@@ -20,7 +20,7 @@ export function errorHttp(status: number, detail?: string) {
   });
 }
 
-/** Error con la forma de axios para un tiempo agotado. */
+/** Error with the axios shape for a timeout. */
 export function timedOutError() {
   return Object.assign(new Error("timeout of 30000ms exceeded"), {
     isAxiosError: true,

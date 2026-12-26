@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { registerTheme } from "echarts/core";
 
-/** Nombre del tema de gráficas; se pasa como `theme` a cada gráfica de ECharts. */
+/** Name of the chart theme; it is passed as `theme` to each ECharts chart. */
 export const CHART_THEME = "aquality";
 
-/** Familia tipográfica de la interfaz, para que las gráficas (canvas) usen la misma letra. */
+/** Font family of the interface, so the charts (canvas) use the same typeface. */
 function chartFontFamily(): string {
   if (typeof document === "undefined") return "sans-serif";
   const family = getComputedStyle(document.documentElement).getPropertyValue("--font-atkinson").trim();
@@ -13,8 +13,8 @@ function chartFontFamily(): string {
 
 let registered = false;
 
-// El tema fija la letra y unos mínimos legibles. Los colores de cada serie siguen
-// definidos en cada gráfica; su migración a tokens es el paso pendiente para el tema claro.
+// The theme sets the typeface and some readable minimums. The colours of each series are still
+// defined in each chart; moving them to tokens is the pending step for the light theme.
 function ensureChartTheme() {
   if (registered || typeof document === "undefined") return;
   registerTheme(CHART_THEME, {

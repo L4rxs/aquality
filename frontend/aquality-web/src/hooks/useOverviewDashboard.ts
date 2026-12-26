@@ -5,14 +5,14 @@ import { DEMO_MODE } from "@/lib/demo";
 import { getDemoOverview } from "@/lib/demo/overviewDemo";
 
 export type OverviewData = {
-  // Pulso del gemelo
+  // Pulse of the twin
   no_data?: boolean;
-  /** S0: en los indicadores, null = sin datos (nunca 0) */
+  /** S0: in the indicators, null = no data (never 0) */
   nrw_pct: number | null;
   nrw_delta: number | null;
   current_demand_lps: number | null;
   demand_trend: 'up' | 'down' | 'stable' | null;
-  /** null = sin pronósticos evaluados (nunca 0) */
+  /** null = no evaluated forecasts (never 0) */
   ai_mape: number | null;
 
   // Modelo EPANET
@@ -28,28 +28,28 @@ export type OverviewData = {
     last_inp_load: string | null;
   };
 
-  // Motor IA
+  // AI engine
   ai: {
     nhits_version: string | null;
     nhits_mape_7d: number | null;
     last_forecast: string | null;
     ai_without_data?: boolean;
-    /** F5: la IA solo corre sobre telemetría real */
+    /** F5: the AI only runs over real telemetry */
     detection_available?: boolean;
     forecast_available?: boolean;
     no_sensors_message?: string | null;
-    /** F24c (D-M2-11): sensores con lecturas en 7 días y si son solo de prueba (sembradas) */
+    /** F24c (D-M2-11): sensors with readings in 7 days and whether they are only test ones (seeded) */
     telemetry_sensors?: number;
     telemetry_only_test?: boolean;
     telemetry_with_test?: boolean;
     pressure_hours?: number;
     detection_required_hours?: number;
-    /** null = sin telemetría (no "0 anomalías") */
+    /** null = no telemetry (not "0 anomalías") */
     stumpy_anomalies_7d: number | null;
     stumpy_breakdown: { critical: number; warning: number; info: number } | null;
   };
 
-  // Balance Detallado
+  // Detailed balance
   balance: {
     nrw_pct: number | null;
     real_losses_pct: number | null;
@@ -60,7 +60,7 @@ export type OverviewData = {
     recommendations: string[];
   };
   
-  // Alertas
+  // Alerts
   alerts: {
     active: number;
     new_24h: number;
@@ -68,7 +68,8 @@ export type OverviewData = {
   };
 };
 
-// Estado vacío (sin_datos): conteos en cero e indicadores nulos, nunca datos inventados. Usado solo para completar campos ausentes del backend
+// Empty state (no_data): counts at zero and null indicators, never invented data. Used only to
+// complete fields missing from the backend
 const defaultMockData: OverviewData = {
   no_data: true,
   nrw_pct: null,
@@ -123,17 +124,17 @@ export function useOverviewDashboard(networkId: number | null) {
     queryKey: ["overview-dashboard", networkId],
     enabled: DEMO_MODE || networkId != null,
     queryFn: async () => {
-      // Modo demo: datos simulados, sin llamar al backend
+      // Demo mode: simulated data, without calling the backend
       if (DEMO_MODE) return getDemoOverview(networkId);
 
-      // Si la API falla, la consulta queda en error y el dashboard muestra
-      // "No se pudo cargar el estado de la red" (antes devolvía ceros como si
-      // la red estuviera vacía, ocultando la caída del backend).
+      // If the API fails, the query stays in error and the dashboard shows "No se pudo cargar el
+      // estado de la red" (it used to return zeros as if the network were empty, hiding that the
+      // backend was down).
       const { data } = await apiClient.get<OverviewData>("/overview/dashboard", {
         params: { network_id: networkId }
       });
 
-      // Compatibilidad de esquema: campos ausentes quedan en su estado vacío
+      // Schema compatibility: missing fields stay in their empty state
       return {
         ...defaultMockData,
         ...data,
@@ -148,7 +149,7 @@ export function useOverviewDashboard(networkId: number | null) {
   });
 }
 
-/** Series horarias de la última simulación (GET /overview/series). Es el modelo, no una medición. */
+/** Hourly series of the last simulation (GET /overview/series). It is the model, not a measurement. */
 export type SimulationSeries = {
   origin: "simulacion";
   no_data: boolean;

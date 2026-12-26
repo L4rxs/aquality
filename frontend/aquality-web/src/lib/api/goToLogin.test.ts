@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// F24c (D-M2-3): un 401 lleva al login una sola vez, aunque avisen varios.
+// F24c (D-M2-3): a 401 takes the user to the login only once, even if several report it.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { _restartNavigationToLogin, goToLogin } from "./client";
 

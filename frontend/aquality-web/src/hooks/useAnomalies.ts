@@ -3,10 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import type { AlertDto } from "@/hooks/useActiveAlerts";
 
-// Alertas de la IA sobre telemetría real (GET /alerts?origen=ia_telemetria).
-// F5: las alertas de la simulación (resultado del modelo) y las históricas de
-// la IA corrida sobre la simulación no son anomalías detectadas en sensores y
-// no se muestran aquí. Si la API falla, la consulta queda en error.
+// AI alerts over real telemetry (GET /alerts?origin=ia_telemetria). F5: the alerts of the
+// simulation (result of the model) and the historical ones of the AI run over the simulation are
+// not anomalies detected in sensors and are not shown here. If the API fails, the query stays in
+// error.
 
 export type Anomaly = {
   id: number;
@@ -14,17 +14,17 @@ export type Anomaly = {
   type: "presion_baja" | "rotura_probable" | "demanda_anomala" | "patron_atipico";
   severity: "critical" | "warning" | "info";
   description: string;
-  /** Puntaje de discordancia STUMPY (distancia del Matrix Profile) */
+  /** STUMPY discord score (Matrix Profile distance) */
   discord_score: number | null;
-  /** Referencia: mayor distancia dentro del patrón histórico del sensor */
+  /** Reference: largest distance within the historical pattern of the sensor */
   reference: number | null;
   created_at: string;
-  /** Coordenadas del nodo (null si el nodo no tiene geometría) */
+  /** Coordinates of the node (null if the node has no geometry) */
   lat: number | null;
   lon: number | null;
 };
 
-// Alertas de STUMPY (Matrix Profile) sobre telemetría real
+// STUMPY alerts (Matrix Profile) over real telemetry
 export function useAnomalies(networkId: number | null) {
   return useQuery<Anomaly[]>({
     queryKey: ["anomalies", networkId],
@@ -53,8 +53,8 @@ export function useAnomalies(networkId: number | null) {
           lon: typeof a.lon === "number" ? a.lon : null,
         }));
     },
-    enabled: networkId != null, // sin red no se supone ninguna
-    refetchInterval: 60000, // Refrescar automáticamente cada minuto (Regla R12 / Polling inteligente)
+    enabled: networkId != null, // without a network none is assumed
+    refetchInterval: 60000, // Refresh automatically every minute (rule R12 / smart polling)
     staleTime: 45000,
   });
 }

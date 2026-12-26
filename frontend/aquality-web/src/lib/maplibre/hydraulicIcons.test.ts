@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// F24a: iconografía hidráulica propia y glifos propios del mapa.
+// F24a: our own hydraulic iconography and map glyphs.
 import { describe, expect, it } from "vitest";
 import { HYDRAULIC_ICONS, valveIcon } from "./hydraulicIcons";
 import { ownSource, transformStyle, glyphsUrl } from "./baseStyle";

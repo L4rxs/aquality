@@ -2,7 +2,7 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 
-// Combina nombres de clases condicionales utilizando clsx y tailwind-merge para resolver conflictos de Tailwind
+// Combines conditional class names using clsx and tailwind-merge to solve Tailwind conflicts
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }

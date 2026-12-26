@@ -14,7 +14,7 @@ export type Finding = {
   scenario: string;
   rule_code: string | null;
   article: string | null;
-  /** F27: tipo de fuente de la regla (solo "normativa" puede rechazar). */
+  /** F27: source type of the rule (only "normativa" can reject). */
   source_type?: SourceType | null;
   severity: Severity;
   element_type: string;
@@ -28,14 +28,14 @@ export type Finding = {
   lat: number | null;
 };
 
-/** Red del proyecto auditado: nodos (Point) y tramos (LineString) con su id. */
+/** Network of the audited project: nodes (Point) and pipes (LineString) with their id. */
 export type NetworkGeoJSON = {
   type: "FeatureCollection";
   features: GeoJSON.Feature<GeoJSON.Point | GeoJSON.LineString, { id: string; [key: string]: unknown }>[];
 };
 
 type MapAuditState = {
-  /** Red del proyecto (EPSG:4326) que se dibuja en el mapa */
+  /** Network of the project (EPSG:4326) drawn on the map */
   network: NetworkGeoJSON | null;
   findings: Finding[];
   visibleSeverities: Severity[];

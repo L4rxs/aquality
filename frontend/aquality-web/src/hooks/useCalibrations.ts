@@ -11,14 +11,14 @@ import {
 } from "@/lib/tasks/wait";
 
 // ──────────────────────────────────────────────────────────────────────
-// Pantalla de calibración (F6). Todo sale del backend:
-//   POST /calibrations/upload?red_id=…       CSV de facturación → task_id
-//   GET  /tasks/{task_id}                   sondeo (la base manda, F3)
-//   GET  /calibrations/history?red_id=…     calibraciones de la red
-//   GET  /calibrations/history/{id}         candidato frente al modelo activo
-//   POST /calibrations/{id}/approve           aprobación humana registrada
-//   GET  /calibrations/versions?red_id=…     versiones del modelo activo
-// Nada se calcula ni se supone aquí: sin MAE se muestra "Sin datos".
+// Calibration screen (F6). Everything comes from the backend:
+//   POST /calibrations/upload?network_id=…    billing CSV → task_id
+//   GET  /tasks/{task_id}                     polling (the database rules, F3)
+//   GET  /calibrations/history?network_id=…   calibrations of the network
+//   GET  /calibrations/history/{id}           candidate against the active model
+//   POST /calibrations/{id}/approve           recorded human approval
+//   GET  /calibrations/versions?network_id=…  versions of the active model
+// Nothing is computed or assumed here: without MAE it shows "Sin datos".
 // ──────────────────────────────────────────────────────────────────────
 
 export type CalibrationStatus =
@@ -54,7 +54,7 @@ export type AdjustedNode = {
   demand_after_lps: number | null;
   applied_factor: number | null;
   computed_factor: number | null;
-  /** null en calibraciones anteriores a F6 (no se sabe; no se supone) */
+  /** null in calibrations before F6 (unknown; not assumed) */
   was_clamped: boolean | null;
   lon: number | null;
   lat: number | null;
@@ -132,7 +132,7 @@ export type CalibrationTask = {
   db_status: string | null;
   error: string | null;
   attempts?: number;
-  /** F24b: etapa y porcentaje que publica la tarea mientras corre. */
+  /** F24b: stage and percentage published by the task while it runs. */
   progress?: number | null;
   message?: string | null;
   result: { status: string; calibration_id?: number | null; message?: string; warning?: string | null } | null;
@@ -165,7 +165,7 @@ export function useModelVersions(networkId: number | null) {
   });
 }
 
-/** Sube el CSV de facturación; devuelve el task_id de la calibración. */
+/** Uploads the billing CSV; returns the task_id of the calibration. */
 export function useUploadCalibration(networkId: number | null) {
   return useMutation<{ task_id: string; records: number; discarded_rows: number }, unknown, File>({
     mutationFn: async (file) => {
@@ -182,9 +182,9 @@ export function useUploadCalibration(networkId: number | null) {
 }
 
 /**
- * Sondeo de la tarea de calibración hasta COMPLETED o FAILED. Paso 0 de F10a:
- * reintenta solo errores transitorios, se detiene ante un error, tiene plazo y
- * expone `errorEspera` y `reintentar` para que la pantalla nunca quede esperando.
+ * Polling of the calibration task until COMPLETED or FAILED. Step 0 of F10a: it only retries
+ * transient errors, stops on an error, has a timeout and exposes `waitError` and `retry` so the
+ * screen is never left waiting.
  */
 export function useCalibrationTask(taskId: string | null) {
   const timeout = useElapsedTimeout(taskId, TIMEOUTS_MS.calibration);

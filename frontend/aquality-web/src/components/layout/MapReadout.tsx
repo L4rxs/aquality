@@ -5,11 +5,11 @@ import React from "react";
 import { usePathname } from "next/navigation";
 import { useUIStore } from "@/store/uiStore";
 
-/** Zoom desde el que las teselas traen todas las tuberías (funciones mvt_network_* de la base). */
+/** Zoom from which the tiles bring every pipe (mvt_network_* functions of the database). */
 export const ALL_PIPES_ZOOM = 13;
 
-// Lectura de posición del cursor y zoom, anclada a la esquina inferior del mapa.
-// En la vista de mapa se sitúa sobre la línea de tiempo.
+// Readout of the cursor position and the zoom, anchored to the bottom corner of the map. In the map
+// view it sits above the timeline.
 export default function MapReadout() {
   const pathname = usePathname();
   const cursorCoords = useUIStore((s) => s.cursorCoords);
@@ -29,8 +29,8 @@ export default function MapReadout() {
           : "Cursor fuera del mapa"}
       </span>
       <span className="text-fg-subtle">zoom {mapZoom.toFixed(1)}</span>
-      {/* F27b: por debajo de la z13 las teselas traen solo las troncales; se dice para que
-          una red de tuberías pequeñas no parezca vacía (en /watermain se dibujan todas). */}
+      {/* F27b: below z13 the tiles only bring the trunk mains; it is stated so a network of small
+          pipes does not look empty (in /watermain they are all drawn). */}
       {mapZoom < ALL_PIPES_ZOOM && pathname !== "/watermain" && (
         <span data-testid="aviso-troncales">solo troncales: acerque a {ALL_PIPES_ZOOM} para ver todas las tuberías</span>
       )}

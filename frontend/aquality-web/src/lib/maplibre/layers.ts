@@ -1,28 +1,26 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 /**
- * Orden y ciclo de vida de las capas del mapa (paso 0 de F9).
+ * Order and life cycle of the map layers (step 0 of F9).
  *
- * Problema que resuelve (verificación de F6 + F12 en el PC del usuario): las
- * capas aparecían de forma intermitente, la red tapaba los nodos ajustados de
- * `/calibrations` y se acumulaban peticiones fallidas. Las causas eran:
- *  - cada capa se agregaba sin `beforeId`, así que su orden dependía de quién
- *    llegara primero (y la red se volvía a agregar encima tras recargar el
- *    estilo);
- *  - las capas esperaban `map.isStyleLoaded()`, que es falso mientras hay
- *    teselas cargando: si el último `styledata` llegaba con teselas en vuelo,
- *    la capa no se agregaba nunca;
- *  - los íconos ■/▲ se registraban de forma asíncrona y las capas de símbolos
- *    se agregaban "cuando hubiera íconos", en algún `styledata` posterior.
+ * Problem it solves (verification of F6 + F12 on the user's PC): the layers appeared
+ * intermittently, the network covered the adjusted nodes of `/calibrations` and failed requests
+ * piled up. The causes were:
+ *  - each layer was added without `beforeId`, so its order depended on who arrived first (and the
+ *    network was added on top again after reloading the style);
+ *  - the layers waited for `map.isStyleLoaded()`, which is false while tiles are loading: if the
+ *    last `styledata` arrived with tiles in flight, the layer was never added;
+ *  - the ■/▲ icons were registered asynchronously and the symbol layers were added "when there were
+ *    icons", in some later `styledata`.
  *
- * Aquí el orden es explícito y no depende del momento:
- *   mapa base → red (tuberías y nodos) → resultados (líneas y círculos)
- *   → símbolos (■ alarma, ▲ advertencia) → herramientas.
- * Cada grupo tiene una "ranura": una capa vacía e invisible que marca su techo.
- * Toda capa se agrega con `beforeId` = la ranura de su grupo.
+ * Here the order is explicit and does not depend on the moment:
+ *   base map → network (pipes and nodes) → results (lines and circles)
+ *   → symbols (■ alarm, ▲ warning) → tools.
+ * Each group has a "slot": an empty, invisible layer that marks its ceiling. Every layer is added
+ * with `beforeId` = the slot of its group.
  *
- * Las ranuras y las formas ■/▲ se crean de forma síncrona en `style.load`
- * (`prepararEstilo`), que dispara `EVENTO_CAPAS_LISTAS`. Las capas de cada
- * pantalla se (re)crean con ese evento, no con cada `styledata`.
+ * The slots and the ■/▲ shapes are created synchronously in `style.load` (`prepareStyle`), which
+ * fires `LAYERS_READY_EVENT`. The layers of each screen are (re)created with that event, not with
+ * each `styledata`.
  */
 import { useEffect, useRef } from "react";
 import type maplibregl from "maplibre-gl";
@@ -31,7 +29,7 @@ import { MAP_COLORS } from "@/lib/maplibre/styles";
 
 export type LayerGroup = "red" | "resultados" | "simbolos" | "herramientas";
 
-/** Techo de cada grupo: las capas del grupo se insertan justo debajo. */
+/** Ceiling of each group: the layers of the group are inserted right below. */
 export const SLOTS: Record<LayerGroup, string> = {
   red: "aq-ranura-red",
   resultados: "aq-ranura-resultados",
@@ -39,21 +37,20 @@ export const SLOTS: Record<LayerGroup, string> = {
   herramientas: "aq-ranura-herramientas",
 };
 
-/** De abajo hacia arriba. */
+/** From bottom to top. */
 const SLOT_ORDER: LayerGroup[] = ["red", "resultados", "simbolos", "herramientas"];
 
-/** Se dispara cuando las ranuras y las formas ■/▲ existen en el estilo actual. */
+/** Fired when the slots and the ■/▲ shapes exist in the current style. */
 export const LAYERS_READY_EVENT = "aq:capas-listas";
-/** Se dispara cuando las capas de la red (tuberías y nodos) se agregaron. */
+/** Fired when the network layers (pipes and nodes) were added. */
 export const NETWORK_READY_EVENT = "aq:red-lista";
 
 const ICON_SIZE = 64;
 
 type Drawing = (ctx: CanvasRenderingContext2D) => void;
 
-// Formas base, en blanco para colorearlas desde el estilo (SDF). El estado se
-// codifica con forma además de color: punto = normal, triángulo = advertencia,
-// cuadrado = alarma, ficha = activo singular.
+// Base shapes, in white so they can be coloured from the style (SDF). The status is coded with
+// shape besides colour: dot = normal, triangle = warning, square = alarm, token = singular asset.
 const SHAPES: Record<string, Drawing> = {
   "dot-sdf": (c) => {
     c.beginPath();
@@ -77,8 +74,8 @@ const SHAPES: Record<string, Drawing> = {
 };
 
 /**
- * Registra las formas ■/▲ (y el punto y la ficha) de forma síncrona, una sola
- * vez por estilo. Así una capa de símbolos nunca se agrega antes que su ícono.
+ * Registers the ■/▲ shapes (and the dot and the token) synchronously, only once per style. This way
+ * a symbol layer is never added before its icon.
  */
 export function registerShapes(map: maplibregl.Map): void {
   for (const [id, draw] of Object.entries(SHAPES)) {
@@ -98,7 +95,7 @@ export function registerShapes(map: maplibregl.Map): void {
   }
 }
 
-/** Trama diagonal de alarma para rellenar zonas (F24a): deja ver la red debajo. */
+/** Diagonal alarm hatch to fill zones (F24a): it lets the network below be seen. */
 export function registerFrames(map: maplibregl.Map): void {
   if (map.hasImage("aq-trama-alarma")) return;
   const t = 16;
@@ -110,7 +107,7 @@ export function registerFrames(map: maplibregl.Map): void {
   ctx.strokeStyle = MAP_COLORS.alarm;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  // Diagonal continua entre baldosas: la línea principal y sus dos esquinas
+  // Continuous diagonal between tiles: the main line and its two corners
   ctx.moveTo(0, t);
   ctx.lineTo(t, 0);
   ctx.moveTo(-t / 2, t / 2);
@@ -122,7 +119,7 @@ export function registerFrames(map: maplibregl.Map): void {
   map.addImage("aq-trama-alarma", { width: t, height: t, data: new Uint8Array(data.data.buffer) }, { pixelRatio: 2 });
 }
 
-/** Prefijo de los íconos numerados (`aq-num-7`): el número del punto del plan. */
+/** Prefix of the numbered icons (`aq-num-7`): the number of the point of the plan. */
 export const NUMBER_PREFIX = "aq-num-";
 const NUMBER_SIZE = 52;
 
@@ -133,7 +130,7 @@ function drawNumber(n: number): { width: number; height: number; data: Uint8Arra
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   const r = NUMBER_SIZE / 2;
-  // Ficha neutra (medir no es anormal): fondo del mapa, borde y número claros.
+  // Neutral token (measuring is not abnormal): map background, light border and number.
   ctx.beginPath();
   ctx.arc(r, r, r - 3, 0, Math.PI * 2);
   ctx.fillStyle = MAP_COLORS.base;
@@ -151,10 +148,10 @@ function drawNumber(n: number): { width: number; height: number; data: Uint8Arra
 }
 
 /**
- * Íconos numerados bajo demanda: una capa que pide `aq-num-N` recibe su ficha
- * en el mismo instante (`styleimagemissing` admite `addImage` síncrono). No
- * dependen de las fuentes tipográficas del mapa base (el satélite no tiene, y
- * una instalación sin Internet tampoco). Se registra una vez por mapa.
+ * Numbered icons on demand: a layer that asks for `aq-num-N` receives its token at that instant
+ * (`styleimagemissing` allows a synchronous `addImage`). They do not depend on the fonts of the
+ * base map (the satellite has none, and neither does an installation without Internet). It is
+ * registered once per map.
  */
 export function registerNumbersOnDemand(map: maplibregl.Map): void {
   map.on("styleimagemissing", (e: { id: string }) => {
@@ -166,19 +163,19 @@ export function registerNumbersOnDemand(map: maplibregl.Map): void {
   });
 }
 
-/** ¿El estilo actual ya tiene sus ranuras? (Es la condición para agregar capas.) */
+/** Does the current style already have its slots? (It is the condition to add layers.) */
 export function layersReady(map: maplibregl.Map): boolean {
   try {
     return Boolean(map.style) && Boolean(map.getLayer(SLOTS.herramientas));
   } catch {
-    // El estilo se está reemplazando: todavía no.
+    // The style is being replaced: not yet.
     return false;
   }
 }
 
 /**
- * Prepara un estilo recién cargado (inicial o tras cambiar el mapa base):
- * formas ■/▲ y ranuras, y avisa a las capas de cada pantalla.
+ * Prepares a freshly loaded style (initial or after changing the base map): ■/▲ shapes and slots,
+ * and tells the layers of each screen.
  */
 export function prepareStyle(map: maplibregl.Map): void {
   registerShapes(map);
@@ -192,7 +189,7 @@ export function prepareStyle(map: maplibregl.Map): void {
   map.fire(LAYERS_READY_EVENT);
 }
 
-/** Agrega una capa en su grupo (debajo de la ranura del grupo). No la duplica. */
+/** Adds a layer in its group (below the slot of the group). It does not duplicate it. */
 export function addLayer(map: maplibregl.Map, spec: maplibregl.LayerSpecification, group: LayerGroup): void {
   if (map.getLayer(spec.id)) return;
   map.addLayer(spec, SLOTS[group]);
@@ -201,13 +198,13 @@ export function addLayer(map: maplibregl.Map, spec: maplibregl.LayerSpecificatio
 export type GroupedLayer = { spec: maplibregl.LayerSpecification; group: LayerGroup };
 
 type LayerOptions = {
-  /** Id de la fuente GeoJSON propia de la pantalla. */
+  /** Id of the screen's own GeoJSON source. */
   source: string;
-  /** Datos; `null` retira la fuente y sus capas. */
+  /** Data; `null` removes the source and its layers. */
   data: GeoJSON.FeatureCollection | null;
   /**
-   * Capas sobre la fuente. Deben venir memorizadas (`useMemo`): si cambian, se
-   * recrean; si solo cambian los datos, se actualiza la fuente.
+   * Layers over the source. They must come memoised (`useMemo`): if they change, they are
+   * recreated; if only the data changes, the source is updated.
    */
   layers: GroupedLayer[];
 };
@@ -218,17 +215,17 @@ function remove(map: maplibregl.Map, source: string, ids: string[]): void {
     for (const id of ids) if (map.getLayer(id)) map.removeLayer(id);
     if (map.getSource(source)) map.removeSource(source);
   } catch {
-    // El mapa se está destruyendo: no queda nada que retirar.
+    // The map is being destroyed: there is nothing left to remove.
   }
 }
 
 /**
- * Fuente GeoJSON con sus capas, en su grupo y con orden determinista.
+ * GeoJSON source with its layers, in their group and with a deterministic order.
  *
- * - Se agrega en cuanto el estilo tiene ranuras (sin esperar a las teselas).
- * - Tras cambiar el mapa base (nuevo `style.load`) se vuelve a agregar una vez.
- * - Cambiar los datos solo llama a `setData` (no recrea capas ni pide nada).
- * - Al desmontar la pantalla se retira.
+ * - It is added as soon as the style has slots (without waiting for the tiles).
+ * - After changing the base map (new `style.load`) it is added again once.
+ * - Changing the data only calls `setData` (it does not recreate layers or request anything).
+ * - It is removed when the screen unmounts.
  */
 export function useGeoJSONLayer(map: maplibregl.Map | null, { source, data, layers }: LayerOptions): void {
   const createdLayers = useRef<GroupedLayer[] | null>(null);
@@ -247,14 +244,14 @@ export function useGeoJSONLayer(map: maplibregl.Map | null, { source, data, laye
       if (src) src.setData(data);
       else map.addSource(source, { type: "geojson", data: data });
       if (createdLayers.current !== layers) {
-        // Especificación nueva (p. ej. llegaron los umbrales): se recrean.
+        // New specification (e.g. the thresholds arrived): they are recreated.
         for (const c of createdLayers.current ?? []) if (map.getLayer(c.spec.id)) map.removeLayer(c.spec.id);
         createdLayers.current = layers;
       }
       for (const c of layers) addLayer(map, c.spec, c.group);
     };
     const afterNewStyle = () => {
-      // El estilo nuevo no trae la fuente ni las capas: se crean de nuevo.
+      // The new style brings neither the source nor the layers: they are created again.
       createdLayers.current = null;
       apply();
     };
@@ -265,7 +262,7 @@ export function useGeoJSONLayer(map: maplibregl.Map | null, { source, data, laye
     };
   }, [map, source, data, layers]);
 
-  // Al salir de la pantalla (o al cambiar de fuente) se retiran sus capas.
+  // Leaving the screen (or changing the source) removes its layers.
   useEffect(() => {
     if (!map) return;
     return () => {
@@ -276,19 +273,19 @@ export function useGeoJSONLayer(map: maplibregl.Map | null, { source, data, laye
 }
 
 type TileLayerOptions = {
-  /** Id de la fuente vectorial propia de la pantalla. */
+  /** Id of the screen's own vector source. */
   source: string;
-  /** Plantilla de URL de las teselas; `null` retira la fuente y sus capas. */
+  /** URL template of the tiles; `null` removes the source and its layers. */
   url: string | null;
-  /** Capas sobre la fuente (memorizadas, como en `useCapaGeoJSON`). */
+  /** Layers over the source (memoised, as in `useGeoJSONLayer`). */
   layers: GroupedLayer[];
 };
 
 /**
- * Fuente de teselas vectoriales propia de una pantalla, con sus capas (F24b).
- * Mismo ciclo que `useCapaGeoJSON`: se agrega cuando el estilo tiene ranuras,
- * vuelve tras cambiar el mapa base, cambiar la URL solo llama a `setTiles` y se
- * retira al salir de la pantalla. El navegador guarda solo las teselas que se ven.
+ * Vector tile source of a screen, with its layers (F24b). Same cycle as `useGeoJSONLayer`: it is
+ * added when the style has slots, comes back after changing the base map, changing the URL only
+ * calls `setTiles` and it is removed on leaving the screen. The browser only keeps the tiles that
+ * are seen.
  */
 export function useTilesLayer(map: maplibregl.Map | null, { source, url, layers }: TileLayerOptions): void {
   const createdLayers = useRef<GroupedLayer[] | null>(null);
@@ -334,8 +331,8 @@ export function useTilesLayer(map: maplibregl.Map | null, { source, url, layers 
 }
 
 /**
- * Encuadra el mapa a un conjunto de puntos [lon, lat]. Con un solo punto se
- * centra en él. No hace nada sin puntos.
+ * Frames the map to a set of [lon, lat] points. With a single point it centres on it. It does
+ * nothing without points.
  */
 export function frame(
   map: maplibregl.Map,
@@ -362,13 +359,13 @@ export function frame(
 }
 
 /**
- * Tiempo que tardan los paneles en ceder su ancho al mapa (`padding` animado
- * en 300 ms). Un `easeTo` de padding corta cualquier encuadre en curso, así
- * que el encuadre que sigue a abrir un panel espera a que termine (F24a).
+ * Time the panels take to give up their width to the map (`padding` animated in 300 ms). An
+ * `easeTo` of padding cuts any framing in progress, so the framing that follows opening a panel
+ * waits for it to end (F24a).
  */
 export const MARGIN_WAIT_MS = 350;
 
-/** `encuadrar` cuando los paneles ya cedieron su ancho; devuelve la cancelación. */
+/** Frames once the panels have given up their width; it returns the cancellation. */
 export function frameWhenMarginsSettle(
   map: maplibregl.Map,
   points: Array<[number, number]>,
@@ -378,7 +375,7 @@ export function frameWhenMarginsSettle(
   return () => clearTimeout(t);
 }
 
-/** Todos los vértices [lon, lat] de una geometría GeoJSON. */
+/** Every [lon, lat] vertex of a GeoJSON geometry. */
 export function verticesOf(geom: GeoJSON.Geometry | null | undefined): Array<[number, number]> {
   if (!geom) return [];
   if (geom.type === "GeometryCollection") return geom.geometries.flatMap(verticesOf);

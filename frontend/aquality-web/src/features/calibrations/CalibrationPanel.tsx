@@ -33,7 +33,7 @@ const LABEL: Record<string, string> = {
   error: "Error",
 };
 
-/** Estado con doble codificación (DESIGN.md): ■ alarma, ▲ advertencia, lo normal sin color. */
+/** Status with double coding (DESIGN.md): ■ alarm, ▲ warning, normal without colour. */
 function Status({ status }: { status: CalibrationStatus }) {
   const txt = LABEL[status] ?? status;
   if (status === "error" || status === "pechoso") return <span className="font-bold text-status-alarm">■ {txt}</span>;
@@ -72,7 +72,7 @@ function Loading({ text }: { text: string }) {
   );
 }
 
-// ───────────────────────────── Subir CSV y seguir la tarea ─────────────────────────────
+// ───────────────────────────── Upload CSV and follow the task ─────────────────────────────
 
 function NewCalibration({ networkId, onFinished }: { networkId: number; onFinished: (id: number) => void }) {
   const [file, setFile] = useState<File | null>(null);
@@ -159,7 +159,7 @@ function NewCalibration({ networkId, onFinished }: { networkId: number; onFinish
   );
 }
 
-// ───────────────────────────── Comparación y aprobación ─────────────────────────────
+// ───────────────────────────── Comparison and approval ─────────────────────────────
 
 function Approval({ d, networkId }: { d: CalibrationDetail; networkId: number }) {
   const [open, setOpen] = useState(false);
@@ -355,7 +355,7 @@ function Comparison({ id, networkId, canApprove }: { id: number; networkId: numb
   );
 }
 
-// ───────────────────────────── Historial y versiones ─────────────────────────────
+// ───────────────────────────── History and versions ─────────────────────────────
 
 function History({
   rows,
@@ -459,7 +459,7 @@ export default function CalibrationPanel({
   const canEdit = can(user, APPROVER_ROLES);
   const rows = useMemo(() => history.data?.calibrations ?? [], [history.data]);
 
-  // Al abrir, la calibración más reciente de la red
+  // On open, the most recent calibration of the network
   useEffect(() => {
     if (selection == null && rows.length > 0) onSelect(rows[0].id);
   }, [selection, rows, onSelect]);

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// F25: "Añadir red" en dos pasos. La red solo se crea al confirmar y solo se
-// reemplaza una red elegida explícitamente, escribiendo su nombre.
+// F25: "Añadir red" in two steps. The network is only created on confirmation and only a network
+// explicitly chosen, by typing its name, is replaced.
 import { describe, expect, it } from "vitest";
 import {
   confirmationBody,

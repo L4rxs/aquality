@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// Paso 0 de F10a: un 502 o un tiempo agotado durante "Analizar un cierre" debe
-// mostrarse como error con opción de reintentar; nunca una espera indefinida.
+// Step 0 of F10a: a 502 or a timeout during "Analizar un cierre" must be shown as an error with the
+// option to retry; never an endless wait.
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useShutdownAnalysis } from "./useShutdownAnalysis";
@@ -19,7 +19,7 @@ function mount() {
   return renderHook(() => useShutdownAnalysis("P1", 1), { wrapper: Wrapper });
 }
 
-/** Avanza los relojes falsos y deja correr las promesas. */
+/** Advances the fake clocks and lets the promises run. */
 async function advance(ms: number) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -58,17 +58,17 @@ describe("useShutdownAnalysis ante fallos del proxy", () => {
 
     const { result } = mount();
     await waitFor(() => expect(get).toHaveBeenCalledWith("/tasks/t-2"));
-    expect(result.current.phase).toBe("simulando"); // durante los reintentos
+    expect(result.current.phase).toBe("simulando"); // during the retries
     await advance(20_000);
     await waitFor(() => expect(result.current.phase).toBe("error"));
     expect(result.current.error).toMatch(/Error del servidor \(502\).*reintentó/);
 
-    // Ya no se sigue consultando por su cuenta
+    // It no longer keeps querying by itself
     const calls = get.mock.calls.filter(([u]) => String(u).startsWith("/tasks/")).length;
     await advance(30_000);
     expect(get.mock.calls.filter(([u]) => String(u).startsWith("/tasks/")).length).toBe(calls);
 
-    // Reintentar retoma el sondeo de la MISMA tarea (sin volver a encolar)
+    // Retrying resumes the polling of the SAME task (without enqueuing again)
     get.mockImplementation(async (url: string) =>
       url.startsWith("/tasks/")
         ? { data: { state: "SUCCESS", db_status: "COMPLETED", error: null, result: { status: "completado", pipe_id: "P1", nodes: [], summary: {}, isolation: {} } } }

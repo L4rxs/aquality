@@ -5,20 +5,20 @@ import { apiClient } from "@/lib/api/client";
 import { DEMO_MODE } from "@/lib/demo";
 import type { PressureThresholds, ValidationThresholds } from "@/lib/maplibre/styles";
 
-// F5: los umbrales de presión del mapa salen de auditoria_reglas (mínima del
-// Art. 61 según la población de la red y máxima estática del Art. 62).
-// Sin regla, el valor llega null y no se marca ningún nodo.
+// F5: the pressure thresholds of the map come from audit_rules (minimum of Art. 61 according to the
+// population of the network and static maximum of Art. 62). Without a rule the value arrives null
+// and no node is marked.
 
 type Threshold = { value: number | null; rule: string | null; note: string; status: string | null };
 export type ThresholdsResponse = {
   network_id: number;
   minimum: Threshold;
   maximum: Threshold;
-  /** F6: |medido − simulado| de la validación de campo (▲ advertencia, ■ alarma) */
+  /** F6: |measured − simulated| of the field validation (▲ warning, ■ alarm) */
   validation?: { warning: Threshold; alarm: Threshold };
 };
 
-// En la demostración no hay API: se usan los valores de la Res. 0330 rotulados como demo.
+// In the demonstration there is no API: the values of Res. 0330 labelled as demo are used.
 const DEMO: ThresholdsResponse = {
   network_id: 0,
   minimum: { value: 15, rule: "P_MIN_DIN_MAS_12500 (demo)", note: "Res. 0330 de 2017 Art. 61", status: "confirmado" },
@@ -41,12 +41,12 @@ export function usePressureThresholds(networkId: number | null | undefined) {
   });
   const minimum = q.data?.minimum.value ?? null;
   const maximum = q.data?.maximum.value ?? null;
-  // Objeto estable mientras no cambien los valores (dependencia de efectos)
+  // Stable object while the values do not change (dependency of effects)
   const thresholds: PressureThresholds = useMemo(() => ({ minimum, maximum }), [minimum, maximum]);
   return { ...q, thresholds };
 }
 
-/** Umbrales de validación de campo de auditoria_reglas (F6), con el mismo pedido que los de presión. */
+/** Field validation thresholds of audit_rules (F6), with the same request as the pressure ones. */
 export function useValidationThresholds(networkId: number | null | undefined) {
   const q = usePressureThresholds(networkId);
   const warning = q.data?.validation?.warning.value ?? null;

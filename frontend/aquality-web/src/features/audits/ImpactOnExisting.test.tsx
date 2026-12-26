@@ -41,7 +41,7 @@ describe("Impacto sobre usuarios existentes (F24c, D-M2-5)", () => {
     expect(screen.getByTestId("impacto-10-U1").textContent).toContain("Requiere corrección");
     expect(screen.getByTestId("impacto-10-U1").textContent).toContain("cruza 10");
     expect(screen.getByTestId("impacto-K0").textContent).toContain("▲");
-    // Sin indicador complementario no se inventa un valor
+    // Without a complementary indicator no value is invented
     expect(screen.getByTestId("impacto-K0").textContent).toContain("—");
     expect(screen.getByTestId("deficit-preexistente").textContent).toContain("1 usuarios");
   });
@@ -93,7 +93,7 @@ describe("Impacto sobre usuarios existentes (F24c, D-M2-5)", () => {
     render(<ImpactOnExistingView imp={imp} />);
     expect(screen.getByTestId("cruzan-10").textContent).toContain("Cruzan 10 mca: 7 usuarios");
     for (const u of seven) expect(screen.getByTestId(`impacto-10-${u.junction}`)).toBeTruthy();
-    // El aumento es el área nueva (positiva), la resta neta va aparte
+    // The increase is the new area (positive); the net difference goes apart
     const band = screen.getByTestId("banda-10").textContent ?? "";
     expect(band).toContain("0,120 %");
     expect(band).toContain("7 usuarios");

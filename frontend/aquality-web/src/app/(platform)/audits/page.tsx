@@ -11,8 +11,8 @@ const AuditPanel = dynamic(() => import("@/features/audits/AuditPanel"), {
   loading: () => <ModulePanelSkeleton width={480} />,
 });
 
-// Auditoría e interventoría de proyectos nuevos y ampliaciones (Semana 3).
-// La red auditada se dibuja sobre el mapa persistente del shell.
+// Audit and supervision of new projects and extensions (Week 3). The audited network is drawn on
+// the shell's persistent map.
 export default function AuditPage() {
   return (
     <>

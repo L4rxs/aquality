@@ -17,15 +17,15 @@ import { NetworkVariables, SectorLosses } from "./components/NetworkVariables";
 import { TwinStatus, ShiftActions } from "./components/TwinStatus";
 import EventTape from "./components/EventTape";
 
-// Bloque de carga con la forma del contenido que va a aparecer.
+// Loading block with the shape of the content that is about to appear.
 function SkeletonPanel({ className = "" }: { className?: string }) {
   return <div className={`esqueleto rounded-lg ${className}`} aria-hidden />;
 }
 
 /**
- * Centro de operaciones: lo primero que ve el operador al empezar el turno.
- * Orden de lectura: qué atender (cola de alarmas), cómo está la red (variables
- * y sectores), si se puede confiar en el gemelo (estado) y qué pasó hoy (cinta).
+ * Operations centre: the first thing the operator sees when the shift starts. Reading order: what
+ * to attend to (alarm queue), how the network is (variables and sectors), whether the twin can be
+ * trusted (status) and what happened today (tape).
  */
 export default function OverviewDashboard() {
   const networkId = useActiveNetworkId();

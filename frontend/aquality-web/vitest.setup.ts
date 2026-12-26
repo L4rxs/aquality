@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// Desmonta cada pantalla al terminar su prueba. Testing Library solo lo hace sola
-// con los globales de Vitest activos; sin esto, React puede seguir trabajando
-// cuando jsdom ya cerró y la corrida falla con "window is not defined".
+// Unmounts each screen when its test ends. Testing Library only does it by itself with the Vitest
+// globals active; without this, React may keep working when jsdom has already closed and the run
+// fails with "window is not defined".
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
 

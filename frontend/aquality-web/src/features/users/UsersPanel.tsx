@@ -18,7 +18,7 @@ import {
 } from "@/hooks/useUsers";
 import { primaryButton, secondaryButton, field, tag } from "@/features/signatures/styles";
 
-/** Problema de la contraseña inicial antes de enviarla (el backend vuelve a validarla). */
+/** Problem of the initial password before sending it (the backend validates it again). */
 export function passwordProblem(password: string, username: string, minimum: number): string | null {
   if (!password) return null;
   if (password.length < minimum) return `La contraseña inicial debe tener al menos ${minimum} caracteres.`;
@@ -93,7 +93,8 @@ function Row({ u, yo, minimum }: { u: User; yo: number | undefined; minimum: num
         <div className="flex flex-wrap gap-2">
           <button type="button" className={secondaryButton} disabled={activate.isPending}
             onClick={() => {
-              // F24c: desactivar cierra sus sesiones; se confirma antes (reactivar no lo necesita)
+              // F24c: deactivating closes their sessions; it is confirmed first (reactivating does
+              // not need it)
               if (u.is_active && !window.confirm(
                 `¿Desactivar a ${u.username}?\n\nNo podrá entrar y sus sesiones abiertas se cerrarán. ` +
                 "No se borra nada: sus documentos firmados y la bitácora se conservan, y se puede reactivar."
@@ -132,9 +133,9 @@ function Row({ u, yo, minimum }: { u: User; yo: number | undefined; minimum: num
 }
 
 /**
- * /users (F27b, D-F11-11 y D-F11-13): el admin crea usuarios con rol y
- * contraseña inicial, los desactiva y los reactiva. Desactivar no borra nada:
- * documentos firmados, avales y bitácora se conservan.
+ * /users (F27b, D-F11-11 and D-F11-13): the admin creates users with a role and an initial
+ * password, deactivates and reactivates them. Deactivating deletes nothing: signed documents,
+ * endorsements and log are kept.
  */
 export default function UsersPanel() {
   const { data: user, isLoading: loadingUser } = useCurrentUser();

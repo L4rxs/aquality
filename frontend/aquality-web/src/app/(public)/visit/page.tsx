@@ -4,7 +4,7 @@ import PublicVisit from "@/features/visits/PublicVisit";
 
 export const metadata: Metadata = {
   title: "Plan de visita · AQUALITY",
-  // Un enlace con token no debe indexarse ni enviar la URL como referente
+  // A link with a token must not be indexed nor send its URL as the referrer
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };

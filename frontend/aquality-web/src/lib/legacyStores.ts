@@ -1,15 +1,15 @@
 /**
- * Compatibilidad de E0i4 con lo que el navegador guardó antes de pasar los nombres al inglés.
+ * E0i4 compatibility with what the browser stored before the names moved to English.
  *
- * Los stores persistidos conservan su nombre (`aq-map-store`, `aq-scenario-store`), pero algunas
- * de sus claves cambiaron. Al abrir la plataforma, `persist` de Zustand entrega aquí lo guardado
- * con la versión 0 y estas funciones devuelven lo mismo con las claves nuevas: nadie pierde la
- * red elegida, los niveles visibles ni los resultados del escenario que estaba mirando.
+ * The persisted stores keep their name (`aq-map-store`, `aq-scenario-store`), but some of their
+ * keys changed. When the platform opens, Zustand's `persist` hands over here what was stored with
+ * version 0 and these functions return the same with the new keys: nobody loses the chosen network,
+ * the visible levels or the results of the scenario they were looking at.
  */
 
 type Stored = Record<string, unknown>;
 
-/** Versión de los stores desde E0i4 (antes, 0). */
+/** Version of the stores since E0i4 (before, 0). */
 export const STORE_VERSION = 1;
 
 const NETWORK_CONFIG_KEYS = { teselasVersion: "tilesVersion" };
@@ -37,7 +37,7 @@ function isObject(value: unknown): value is Stored {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Copia con las claves nuevas; si ya estaba la nueva, manda la nueva. */
+/** Copy with the new keys; if the new one was already there, the new one rules. */
 function renameKeys(value: unknown, keys: Readonly<Record<string, string>>): unknown {
   if (!isObject(value)) return value;
   const out: Stored = {};
@@ -53,7 +53,7 @@ function element(value: unknown): unknown {
   return isObject(value) ? { ...value, properties: renameKeys(value.properties, ELEMENT_KEYS) } : value;
 }
 
-/** `aq-map-store` guardado antes de E0i4 → claves actuales. */
+/** `aq-map-store` stored before E0i4 → current keys. */
 export function migrateMapStore(stored: unknown): unknown {
   const state = renameKeys(stored, { confianzaNiveles: "confidenceLevels" });
   if (!isObject(state)) return state;
@@ -69,7 +69,7 @@ export function migrateMapStore(stored: unknown): unknown {
   return out;
 }
 
-/** `aq-scenario-store` guardado antes de E0i4 → claves actuales. */
+/** `aq-scenario-store` stored before E0i4 → current keys. */
 export function migrateScenarioStore(stored: unknown): unknown {
   if (!isObject(stored) || !Array.isArray(stored.activeScenarioResults)) return stored;
   return { ...stored, activeScenarioResults: stored.activeScenarioResults.map((r) => renameKeys(r, RESULT_KEYS)) };

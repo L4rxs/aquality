@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// Paso 0 de F10a: el seguimiento de la calibración no puede quedarse en
-// "Calibración en cola…" si el servidor responde 502.
+// Step 0 of F10a: the follow-up of the calibration cannot stay in "Calibración en cola…" if the
+// server answers 502.
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCalibrationTask } from "./useCalibrations";

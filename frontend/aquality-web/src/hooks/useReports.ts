@@ -15,13 +15,12 @@ import {
 import { toast } from "sonner";
 
 // ──────────────────────────────────────────────────────────────────────
-// Reportes regulatorios — solo datos del backend (Semana 1, auditoría R4;
-// vista /reports en la Semana 4).
-//   GET  /reports/history?red_codigo=…   historial con SHA-256 e indicadores
-//   POST /reports/weekly?red_codigo=…     generación asíncrona (Celery)
-//   GET  /reports/download/{id}          PDF verificado contra su SHA-256
-// Un indicador sin registros en el periodo llega como null: se muestra
-// "Sin datos", nunca 0.
+// Regulatory reports — only data from the backend (Week 1, R4 audit;
+// /reports view in Week 4).
+//   GET  /reports/history?network_code=…  history with SHA-256 and indicators
+//   POST /reports/weekly?network_code=…   asynchronous generation (Celery)
+//   GET  /reports/download/{id}           PDF verified against its SHA-256
+// An indicator without records in the period arrives as null: it shows "Sin datos", never 0.
 // ──────────────────────────────────────────────────────────────────────
 
 export type Statistic = {
@@ -50,9 +49,9 @@ export type ReportItem = {
   generated: string;
   status: "borrador" | "aprobado" | "bloqueado";
   sha256: string | null;
-  /** Null en reportes anteriores a la Semana 4 (no guardaban indicadores) */
+  /** Null in reports before Week 4 (they did not store indicators) */
   indicators: Indicators | null;
-  /** F27: documento firmable del reporte (null en reportes anteriores a F27) */
+  /** F27: signable document of the report (null in reports before F27) */
   signature?: { document_id: number; status: "pendiente_firma" | "firmado" | "anulado"; signature_hash: string | null } | null;
 };
 
@@ -87,9 +86,9 @@ export function useReports(networkCode: string | null) {
     onError: (err) => setGenerationError(describeApiError(err)),
   });
 
-  // Estado real de la tarea en Celery (GET /tasks/{id}). Paso 0 de F10a:
-  // reintenta solo errores transitorios; si sigue fallando deja de consultar,
-  // muestra el error y permite volver a consultar la misma tarea; tiene plazo.
+  // Real state of the task in Celery (GET /tasks/{id}). Step 0 of F10a: it only retries transient
+  // errors; if it keeps failing it stops querying, shows the error and lets the user query the same
+  // task again; it has a timeout.
   const timeout = useElapsedTimeout(activeTaskId, TIMEOUTS_MS.report);
   const task = useQuery<{ state: string; error?: string | null; progress?: number; message?: string | null } | null>({
     queryKey: ["report-task-status", activeTaskId],
@@ -120,13 +119,13 @@ export function useReports(networkCode: string | null) {
     void refetch();
   }, [timeout, refetch]);
 
-  /** Descarga el PDF y devuelve el SHA-256 verificado por el servidor. */
+  /** Downloads the PDF and returns the SHA-256 verified by the server. */
   const download = useCallback(async (r: ReportItem): Promise<string> => {
     const response = await apiClient.get(`/reports/download/${r.id}`, { responseType: "blob" });
     const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
     const link = document.createElement("a");
     link.href = blobUrl;
-    // F11: el nombre lo da el servidor, con el identificador visible no secuencial (REP-…)
+    // F11: the server gives the name, with the non-sequential visible identifier (REP-…)
     link.download = downloadName(
       response.headers["content-disposition"],
       `reporte_regulatorio_${r.network_code}_${r.period_end}.pdf`,
@@ -152,14 +151,14 @@ export function useReports(networkCode: string | null) {
     historyError: history.error ? describeApiError(history.error) : null,
     status,
     taskStatus: task.data?.state ?? null,
-    /** F24b: progreso real que publica la tarea (etapa y porcentaje). */
+    /** F24b: real progress published by the task (stage and percentage). */
     progress: {
       percentage: activeTaskId ? (task.data?.progress ?? 0) : 0,
       message: activeTaskId ? (task.data?.message ?? null) : null,
       queueName: generate.isPending || !task.data || task.data.state === "PENDING",
     },
     generationError: generationError ?? queryError,
-    /** Vuelve a consultar la tarea cuyo seguimiento falló (no la repite). */
+    /** Queries again the task whose follow-up failed (it does not repeat it). */
     refetch: queryError ? refetchTask : undefined,
     generate: () => generate.mutate(),
     download,

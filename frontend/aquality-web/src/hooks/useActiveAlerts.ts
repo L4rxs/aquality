@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 
-/** Fila de GET /alerts tal como la envía la API. */
+/** Row of GET /alerts as the API sends it. */
 export type AlertDto = {
   id: number;
   node_id: string | null;
@@ -16,7 +16,7 @@ export type AlertDto = {
   detail: { score?: number; reference?: number; affected_nodes?: number } | null;
 };
 
-/** Alerta vigente de cualquier origen (GET /alerts?activa=true). */
+/** Active alert of any origin (GET /alerts?is_active=true). */
 export type ActiveAlert = {
   id: number;
   node_id: string | null;
@@ -27,11 +27,11 @@ export type ActiveAlert = {
   created_at: string;
   lat: number | null;
   lon: number | null;
-  /** Alerta agrupada de la simulación: cuántos nudos toca (`detalle.nodos_afectados`). */
+  /** Grouped alert of the simulation: how many nodes it touches (`detail.affected_nodes`). */
   affected_nodes?: number | null;
 };
 
-/** Un grupo de alertas del mismo tipo, severidad y origen. */
+/** A group of alerts of the same type, severity and origin. */
 export type AlertGroup = {
   key: string;
   type: string;
@@ -40,7 +40,7 @@ export type AlertGroup = {
   alerts: ActiveAlert[];
   nodes: string[];
   lastOne: string;
-  /** Suma de nudos de las alertas agrupadas de la simulación; null si ninguna lo dice. */
+  /** Sum of nodes of the grouped alerts of the simulation; null if none says it. */
   affectedNodes: number | null;
 };
 
@@ -57,7 +57,7 @@ export const TYPE_NAME: Record<string, string> = {
   desviacion_telemetria: "Desviación entre telemetría y modelo",
 };
 
-/** F24c (D-M2-11): nombre para personas de un tipo de alerta; nunca el código interno. */
+/** F24c (D-M2-11): human name of an alert type; never the internal code. */
 export function alertTypeName(type: string): string {
   if (TYPE_NAME[type]) return TYPE_NAME[type];
   const text = type.replace(/_/g, " ").trim();
@@ -73,16 +73,15 @@ export const ORIGIN_NAME: Record<string, string> = {
 };
 
 export function severityOf(s: string, type?: string, origin?: string): ActiveAlert["severity"] {
-  // F24c (D-M2-9): presión bajo la mínima del art. 61 en la simulación es alarma (■), como en
-  // el mapa y la barra superior, aunque la alerta se haya emitido antes como advertencia.
+  // F24c (D-M2-9): pressure below the minimum of art. 61 in the simulation is an alarm (■), as on
+  // the map and the top bar, even if the alert had been issued as a warning.
   if (type === "presion_baja" && origin === "simulacion") return "critical";
   return s === "critical" || s === "alta" ? "critical" : s === "warning" ? "warning" : "info";
 }
 
 /**
- * Agrupa las alertas por tipo, severidad y origen. Orden: alarmas primero,
- * luego advertencias e informativas; dentro de cada severidad, el grupo más
- * numeroso y después el más reciente.
+ * Groups the alerts by type, severity and origin. Order: alarms first, then warnings and
+ * informative ones; within each severity, the largest group and then the most recent.
  */
 export function groupAlerts(alerts: ActiveAlert[]): AlertGroup[] {
   const groups = new Map<string, AlertGroup>();
@@ -112,7 +111,7 @@ export function groupAlerts(alerts: ActiveAlert[]): AlertGroup[] {
   );
 }
 
-/** Alertas vigentes de la red, de todos los orígenes, para la vista agrupada. */
+/** Active alerts of the network, of every origin, for the grouped view. */
 export function useActiveAlerts(networkId: number | null) {
   return useQuery<ActiveAlert[]>({
     queryKey: ["active-alerts", networkId],

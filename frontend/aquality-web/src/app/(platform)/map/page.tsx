@@ -6,9 +6,8 @@ import MapTimeline from "@/features/map/MapTimeline";
 import MapAlarmPanel from "@/features/map/MapAlarmPanel";
 import SectorMapLayer from "@/features/map/SectorMapLayer";
 
-// Vista de mapa.
-// El mapa, sus controles y el inspector viven en AqualityShell y no se reinician al
-// cambiar de módulo. Esta página aporta sus paneles propios: alarmas y línea de tiempo.
+// Map view. The map, its controls and the inspector live in AqualityShell and are not restarted
+// when the module changes. This page adds its own panels: alarms and timeline.
 export default function MapPage() {
   return (
     <>

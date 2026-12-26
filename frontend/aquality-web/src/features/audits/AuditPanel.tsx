@@ -81,7 +81,7 @@ export function VerdictBadge({ v }: { v: Verdict | null }) {
   return <span data-testid="veredicto" className="rounded border border-line-strong px-2 py-0.5 font-bold">Aprobado</span>;
 }
 
-// ─────────────────────────────── Diagnóstico ──────────────────────────────
+// ─────────────────────────────── Diagnosis ──────────────────────────────
 
 function DiagnosisView({ d, crs }: { d: Diagnosis; crs?: DiagnosisResult["crs"] }) {
   const r = d.summary;
@@ -124,7 +124,7 @@ function DiagnosisView({ d, crs }: { d: Diagnosis; crs?: DiagnosisResult["crs"] 
   );
 }
 
-// ─────────────────────────────── Nuevo proyecto ───────────────────────────
+// ─────────────────────────────── New project ───────────────────────────
 
 const ZONE_TYPES = [
   ["residencial_unifamiliar", "Residencial unifamiliar"],
@@ -361,7 +361,7 @@ function NewProject({ onCreated, onBack }: { onCreated: (id: number) => void; on
   );
 }
 
-// ─────────────────────────────── Proyecto ─────────────────────────────────
+// ─────────────────────────────── Project ─────────────────────────────────
 
 function ProjectView({ id, onBack }: { id: number; onBack: () => void }) {
   const project = useAuditProject(id);
@@ -594,7 +594,8 @@ function ProjectView({ id, onBack }: { id: number; onBack: () => void }) {
 function RuleRow({ r, isAdmin }: { r: Rule; isAdmin: boolean }) {
   const update = useUpdateRule();
   const [justification, setJustification] = useState("");
-  // F24c: un requisito normativo solo lo cambia el administrador, con su justificación (queda en la bitácora)
+  // F24c: a regulatory requirement is only changed by the administrator, with its justification (it
+  // stays in the log)
   const blocked = r.source_type === "normativa" && !isAdmin;
   const [min, setMin] = useState(r.min_value?.toString() ?? "");
   const [max, setMax] = useState(r.max_value?.toString() ?? "");

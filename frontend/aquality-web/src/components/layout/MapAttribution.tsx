@@ -5,7 +5,7 @@ import React from "react";
 import { usePathname } from "next/navigation";
 import { useMapStore } from "@/store/mapStore";
 
-/** Atribución que exigen las licencias del mapa base (ODbL de OpenStreetMap, CARTO y Esri). */
+/** Attribution required by the licences of the base map (OpenStreetMap ODbL, CARTO and Esri). */
 export const ATTRIBUTION: Record<"dark" | "satellite", { text: string; href: string }[]> = {
   dark: [
     { text: "© OpenStreetMap contributors", href: "https://www.openstreetmap.org/copyright" },
@@ -15,9 +15,9 @@ export const ATTRIBUTION: Record<"dark" | "satellite", { text: string; href: str
 };
 
 /**
- * F27b: la atribución del mapa base se ve siempre. El control propio de MapLibre
- * vive debajo de la capa de paneles (la línea de tiempo de /mapa lo tapaba); esta
- * va en la capa superior, por encima del inspector, y sube sobre la línea de tiempo.
+ * F27b: the attribution of the base map is always visible. MapLibre's own control lives below the
+ * panel layer (the timeline of /map covered it); this one goes in the top layer, above the
+ * inspector, and rises over the timeline.
  */
 export default function MapAttribution() {
   const pathname = usePathname();

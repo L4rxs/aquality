@@ -2,8 +2,8 @@
 import React from "react";
 
 /**
- * Indicador de actividad sin girador (F24b, DESIGN.md: barra indeterminada).
- * `enLinea` va dentro de un botón, del tamaño de un icono; el bloque lleva texto.
+ * Activity indicator without a spinner (F24b, DESIGN.md: indeterminate bar). `BusyInline` goes
+ * inside a button, the size of an icon; the block carries text.
  */
 export function BusyInline({ className = "" }: { className?: string }) {
   return (

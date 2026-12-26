@@ -9,8 +9,8 @@ import type { CalibrationDetail } from "@/hooks/useCalibrations";
 
 const SRC = "calibracion-nodos";
 
-// Anillo neutro en "resultados" (encima de la red) y ▲ en "símbolos": el orden
-// no depende de cuándo llegue cada cosa (ver lib/maplibre/layers.ts).
+// Neutral ring in "resultados" (above the network) and ▲ in "simbolos": the order does not depend
+// on when each thing arrives (see lib/maplibre/layers.ts).
 const LAYERS: GroupedLayer[] = [
   {
     group: "resultados",
@@ -33,10 +33,9 @@ const LAYERS: GroupedLayer[] = [
 ];
 
 /**
- * Nodos ajustados por el candidato, en el mapa (DESIGN.md): anillo claro de
- * selección (neutro: ajustar no es anormal) y ▲ ámbar donde el factor se
- * limitó al rango permitido (la facturación pedía más o menos de lo que se
- * aplicó). Lo demás no se dibuja sobre la red.
+ * Nodes adjusted by the candidate, on the map (DESIGN.md): light selection ring (neutral: adjusting
+ * is not abnormal) and amber ▲ where the factor was limited to the allowed range (the billing asked
+ * for more or less than what was applied). Nothing else is drawn over the network.
  */
 export default function CalibrationMapOverlay({ detail }: { detail: CalibrationDetail | null }) {
   const { mapInstance } = useMapInstanceStore();

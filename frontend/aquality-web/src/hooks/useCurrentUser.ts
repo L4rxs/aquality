@@ -8,16 +8,16 @@ export type CurrentUser = {
   username: string;
   full_name: string | null;
   role_name: "admin" | "gerencia" | "ingeniero" | "operador" | string;
-  /** F27b: la contraseña inicial puesta por un admin se cambia antes de usar la plataforma. */
+  /** F27b: the initial password set by an admin is changed before using the platform. */
   must_change_password?: boolean;
-  /** F13: organización del usuario (sus redes, teselas y documentos). */
+  /** F13: organization of the user (their networks, tiles and documents). */
   organization_id?: number;
   organization_name?: string;
 };
 
 /**
- * Usuario de la sesión (GET /auth/me). Solo decide qué acciones se ofrecen en
- * la interfaz; quien autoriza es siempre el backend (require_role).
+ * User of the session (GET /auth/me). It only decides which actions the interface offers; the
+ * backend (require_role) is always what authorises.
  */
 export function useCurrentUser() {
   return useQuery<CurrentUser | null>({

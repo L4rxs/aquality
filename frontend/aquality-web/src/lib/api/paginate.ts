@@ -1,13 +1,16 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 import { apiClient } from "@/lib/api/client";
 
-/** Tamaño de página de /network-elements/nodes y /network-elements/pipes (el backend admite hasta 10 000). */
+/**
+ * Page size of /network-elements/nodes and /network-elements/pipes (the backend allows up to 10
+ * 000).
+ */
 export const PAGE_SIZE = 5000;
 
-/** Tope de seguridad: una red con más páginas que esto indica un cursor que no avanza. */
+/** Safety cap: a network with more pages than this means a cursor that does not advance. */
 const MAX_PAGES = 1000;
 
-/** Feature GeoJSON de un listado de la API: `P` son sus propiedades. */
+/** GeoJSON feature of an API listing: `P` are its properties. */
 export type ApiFeature<P> = { geometry: GeoJSON.Geometry | null; properties: P };
 
 type GeoJSONPage<P> = {
@@ -16,10 +19,10 @@ type GeoJSONPage<P> = {
 };
 
 /**
- * Trae TODAS las páginas de un listado GeoJSON paginado por cursor (F25).
+ * Brings EVERY page of a GeoJSON listing paginated by cursor (F25).
  *
- * Sustituye los topes fijos de 5 000 nodos y 1 000 válvulas: pide páginas de
- * `TAMANO_PAGINA` siguiendo `siguiente` hasta que el backend devuelve `null`.
+ * It replaces the fixed caps of 5 000 nodes and 1 000 valves: it asks for pages of `PAGE_SIZE`
+ * following `next` until the backend returns `null`.
  */
 export async function fetchAllPages<P>(
   url: string,

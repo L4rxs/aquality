@@ -14,7 +14,7 @@ async function openFile(id: number, which: "certificate" | "signature") {
   window.open(URL.createObjectURL(r.data as Blob), "_blank", "noopener");
 }
 
-/** F27b: desactivar (con motivo) o reactivar un perfil; sus documentos firmados se conservan. */
+/** F27b: deactivate (with a reason) or reactivate a profile; its signed documents are kept. */
 function Activation({ p }: { p: ProfessionalProfile }) {
   const activate = useActivateProfile();
   const [reason, setReason] = useState("");
@@ -75,7 +75,7 @@ function Row({ p }: { p: ProfessionalProfile }) {
   );
 }
 
-/** Admin (F27): valida los perfiles profesionales y ve los certificados que vencen. */
+/** Admin (F27): validates the professional profiles and sees the certificates about to expire. */
 export default function ProfilesValidation() {
   const { data, isLoading, error } = useProfilesAdmin(true);
   return (

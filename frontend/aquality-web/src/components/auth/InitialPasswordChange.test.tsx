@@ -9,9 +9,9 @@ import InitialPasswordChange from "./InitialPasswordChange";
 
 afterEach(() => { cleanup(); post.mockReset(); });
 
-const fill = (current: string, newOne: string, repeated: string) => {
+const fill = (current: string, newPassword: string, repeated: string) => {
   fireEvent.change(screen.getByLabelText("Contraseña inicial"), { target: { value: current } });
-  fireEvent.change(screen.getByLabelText("Contraseña nueva"), { target: { value: newOne } });
+  fireEvent.change(screen.getByLabelText("Contraseña nueva"), { target: { value: newPassword } });
   fireEvent.change(screen.getByLabelText("Repita la contraseña nueva"), { target: { value: repeated } });
 };
 

@@ -26,16 +26,16 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Nodos reales de la red activa (antes: 9 nodos ficticios N-101…N-400)
+  // Real nodes of the active network (before: 9 fictitious nodes N-101…N-400)
   const networkId = useActiveNetworkId();
   const { data: nodes = [], isLoading, isError } = useNetworkNodes(networkId);
   const junctions = useMemo(() => nodes.filter((n) => n.type === "junction"), [nodes]);
 
-  // Zustand MapStore e Instancia global
+  // Zustand map store and global instance
   const { selectedElement, selectElement } = useMapStore();
   const { mapInstance } = useMapInstanceStore();
 
-  // Cerrar el selector si se hace clic fuera de él
+  // Close the selector on a click outside it
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
@@ -46,7 +46,7 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
-  // INTEGRACIÓN CRÍTICA 1: Detectar cuando se selecciona un nodo directo del mapa
+  // CRITICAL INTEGRATION 1: detect when a node is selected directly on the map
   useEffect(() => {
     if (selectedElement && selectedElement.type === "nodo") {
       const match = junctions.find((n) => n.id === selectedElement.id);
@@ -56,17 +56,17 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
     }
   }, [selectedElement, selectedNodeId, onNodeChange, junctions]);
 
-  // Sin selección válida → primer nodo de consumo real de la red
+  // Without a valid selection → first real consumption node of the network
   useEffect(() => {
     if (junctions.length > 0 && !junctions.some((n) => n.id === selectedNodeId)) {
       onNodeChange(junctions[0].id);
     }
   }, [junctions, selectedNodeId, onNodeChange]);
 
-  // Obtener metadatos del nodo actualmente seleccionado
+  // Get the metadata of the node selected now
   const activeNode = junctions.find((n) => n.id === selectedNodeId) ?? null;
 
-  // INTEGRACIÓN CRÍTICA 2: Manejar selección en el selector
+  // CRITICAL INTEGRATION 2: handle the selection in the selector
   const handleSelect = (nodeId: string) => {
     setIsOpen(false);
     onNodeChange(nodeId);
@@ -75,7 +75,7 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
     if (!targetNode || targetNode.lon == null || targetNode.lat == null) return;
     const lngLat: [number, number] = [targetNode.lon, targetNode.lat];
 
-    // 1. Centrar mapa en el nodo seleccionado (flyTo - R13)
+    // 1. Centre the map on the selected node (flyTo - R13)
     if (mapInstance) {
       mapInstance.flyTo({
         center: lngLat,
@@ -84,7 +84,7 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
         duration: 1600,
       });
 
-      // 2. Resaltar nodo con marcador HTML de neón azul (Pulsante temporal N-HiTS - 4s)
+      // 2. Highlight the node with a neon blue HTML marker (temporary N-HiTS pulse - 4s)
       const pulseContainer = document.createElement("div");
       pulseContainer.className = "relative w-10 h-10 flex items-center justify-center pointer-events-none";
 
@@ -93,7 +93,7 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
 
       const dot = document.createElement("div");
       dot.className = "w-4.5 h-4.5 rounded-full border-2 border-white bg-status-info ";
-      // Sin resplandor (DESIGN.md): contorno del color de la superficie para separarlo del mapa
+      // Without glow (DESIGN.md): outline in the colour of the surface to separate it from the map
       dot.style.boxShadow = "0 0 0 2px var(--surface-base)";
 
       pulseContainer.appendChild(wave);
@@ -107,11 +107,11 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
         highlightMarker.remove();
       }, 4000);
 
-      // 3. Abrir PropertiesPanel actualizando el elemento seleccionado en el store
+      // 3. Open PropertiesPanel by updating the selected element in the store
       selectElement({
         id: targetNode.id,
         type: "nodo",
-        // Solo atributos reales del nodo (antes se inventaban elevación y presión)
+        // Only real attributes of the node (elevation and pressure used to be invented)
         properties: {
           id: targetNode.id,
           type: targetNode.type,
@@ -124,7 +124,7 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
 
   return (
     <div ref={dropdownRef} className="relative w-72 select-none">
-      {/* Botón Trigger del Selector */}
+      {/* Trigger button of the selector */}
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
@@ -145,7 +145,7 @@ export default function NodeSelector({ selectedNodeId, onNodeChange }: NodeSelec
         <ChevronsUpDown className="h-3.5 w-3.5 text-fg-muted shrink-0" />
       </button>
 
-      {/* Menú Desplegable Flotante de Vidrio Esmerilado (Glassmorphism - R13) */}
+      {/* Floating frosted glass dropdown menu (glassmorphism - R13) */}
       {isOpen && (
         <div className="absolute left-0 mt-1.5 w-full z-50 rounded-lg border border-fg/10 bg-surface-card/95 overflow-hidden animate-fade-in p-1">
           <Command className="bg-transparent border-none text-xs">

@@ -6,7 +6,7 @@ import { apiClient } from "@/lib/api/client";
 import { useGeoJSONLayer, type GroupedLayer } from "@/lib/maplibre/layers";
 import { MAP_SOURCES } from "@/lib/maplibre/styles";
 
-/** Contorno neutro de los sectores: un sector no es un estado anormal (DESIGN.md). */
+/** Neutral outline of the sectors: a sector is not an abnormal state (DESIGN.md). */
 const SECTOR_COLOR = "#868E97";
 
 export const SECTOR_LAYERS: GroupedLayer[] = [
@@ -26,8 +26,8 @@ export const SECTOR_LAYERS: GroupedLayer[] = [
       type: "symbol",
       source: "sectores",
       layout: {
-        // A lo largo del contorno (convención cartográfica): el centro del sector
-        // suele caer sobre su tanque o su pozo, y el nombre taparía el icono.
+        // Along the outline (cartographic convention): the centre of the sector usually falls on
+        // its tank or its well, and the name would cover the icon.
         "symbol-placement": "line",
         "symbol-spacing": 420,
         "text-max-angle": 30,
@@ -43,7 +43,7 @@ export const SECTOR_LAYERS: GroupedLayer[] = [
   },
 ];
 
-/** Polígonos de los sectores de la red (`GET /networks/{id}/sectors`): pocos y pequeños. */
+/** Polygons of the sectors of the network (`GET /networks/{id}/sectors`): few and small. */
 export function useNetworkSectors(networkId: number | null) {
   return useQuery<GeoJSON.FeatureCollection>({
     queryKey: ["network-sectors", networkId],
@@ -53,7 +53,7 @@ export function useNetworkSectors(networkId: number | null) {
   });
 }
 
-/** Dibuja los sectores de la red elegida (F24a) con contorno discontinuo neutro y su nombre. */
+/** Draws the sectors of the chosen network (F24a) with a neutral dashed outline and their name. */
 export function useSectorsLayer(map: maplibregl.Map | null, networkId: number | null, visible = true): void {
   const { data } = useNetworkSectors(networkId);
   const collection = useMemo(() => (visible && data && data.features.length > 0 ? data : null), [visible, data]);

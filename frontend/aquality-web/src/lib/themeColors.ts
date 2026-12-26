@@ -4,9 +4,9 @@
 import { useEffect, useState } from "react";
 
 /**
- * Colores del tema activo para librerías que dibujan en canvas (ECharts) y no
- * entienden variables CSS. Se leen de los tokens de `globals.css`, así que
- * siguen al tema claro u oscuro sin valores hex en los componentes (F24b).
+ * Colours of the active theme for libraries that draw on canvas (ECharts) and do not understand CSS
+ * variables. They are read from the tokens of `globals.css`, so they follow the light or dark theme
+ * without hex values in the components (F24b).
  */
 export type ThemeColors = {
   fg: string;
@@ -38,7 +38,7 @@ const TOKENS: Record<keyof ThemeColors, string> = {
   steel: "--steel",
 };
 
-// Valores del tema oscuro (por defecto) para el render del servidor.
+// Values of the dark theme (the default) for the server render.
 const DARK: ThemeColors = {
   fg: "#E8EAEC",
   fgMuted: "#A8AFB7",
@@ -65,7 +65,7 @@ export function readThemeColors(): ThemeColors {
   return output;
 }
 
-/** Colores del tema, actualizados cuando cambia la clase `light`/`dark` del documento. */
+/** Colours of the theme, updated when the `light`/`dark` class of the document changes. */
 export function useThemeColors(): ThemeColors {
   const [colors, setColors] = useState<ThemeColors>(DARK);
   useEffect(() => {

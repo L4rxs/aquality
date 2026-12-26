@@ -14,23 +14,23 @@ export type MapFocusTarget = {
 export type MapTool = "select" | "measure";
 
 type UIState = {
-  // Estado de navegación y Sidebar
+  // Navigation and sidebar state
   isSidebarExpanded: boolean;
   activeModule: string;
   
-  // Estado geográfico del mapa
+  // Geographic state of the map
   cursorCoords: Coordinates | null;
   mapZoom: number;
   activeNetworkId: number;
   
-  // Estado operacional / SCADA
+  // Operational / SCADA state
   isBackendConnected: boolean;
   activeAlarmCount: number;
 
-  // Destino pendiente de vuelo del mapa (p. ej. "Ir al activo" desde el hub)
+  // Pending flight target of the map (e.g. "Ir al activo" from the hub)
   mapFocusTarget: MapFocusTarget | null;
 
-  // Acciones
+  // Actions
   setSidebarExpanded: (expanded: boolean) => void;
   setActiveModule: (module: string) => void;
   setCursorCoords: (coords: Coordinates | null) => void;
@@ -40,12 +40,12 @@ type UIState = {
   setAlarmCount: (count: number) => void;
   setMapFocusTarget: (target: MapFocusTarget | null) => void;
 
-  // Herramienta activa del mapa: seleccionar activos o medir distancias
+  // Active map tool: select assets or measure distances
   activeTool: MapTool;
   setActiveTool: (tool: MapTool) => void;
 };
 
-// Store global para controlar la UI y los metadatos geográficos (R7: Zustand obligatorio)
+// Global store to control the UI and the geographic metadata (R7: Zustand mandatory)
 export const useUIStore = create<UIState>((set) => ({
   isSidebarExpanded: false,
   activeModule: "/map",

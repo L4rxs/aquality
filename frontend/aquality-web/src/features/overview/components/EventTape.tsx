@@ -22,11 +22,11 @@ type Props = {
 };
 
 /**
- * Cinta de las últimas 24 horas: alarmas, advertencias y eventos del sistema
- * colocados en el instante en que ocurrieron. El borde derecho es "ahora".
+ * Tape of the last 24 hours: alarms, warnings and system events placed at the instant they
+ * happened. The right edge is "now".
  */
 export default function EventTape({ anomalies, events }: Props) {
-  // "Ahora" se fija en el cliente y avanza cada minuto.
+  // "Now" is set in the client and moves forward every minute.
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -44,7 +44,7 @@ export default function EventTape({ anomalies, events }: Props) {
     return 100 - (offset / WINDOW_MS) * 100;
   };
 
-  // Marcas de hora: cada 3 h hacia atrás desde ahora
+  // Hour marks: every 3 h backwards from now
   const ticks =
     now === null
       ? []
@@ -65,7 +65,7 @@ export default function EventTape({ anomalies, events }: Props) {
       </div>
 
       <div className="relative mt-2 h-11 bg-surface-base">
-        {/* Eventos del sistema: marca neutra */}
+        {/* System events: neutral mark */}
         {events.map((e) => {
           const left = pct(e.timestamp);
           if (left === null) return null;
@@ -78,7 +78,7 @@ export default function EventTape({ anomalies, events }: Props) {
             />
           );
         })}
-        {/* Alarmas: forma y color por severidad */}
+        {/* Alarms: shape and colour by severity */}
         {anomalies.map((a) => {
           const left = pct(a.created_at);
           if (left === null) return null;
@@ -121,7 +121,7 @@ export default function EventTape({ anomalies, events }: Props) {
         {ticks.length > 0 ? ticks.map((t, i) => <span key={i} className={i === 8 ? "font-semibold text-fg" : ""}>{t}</span>) : <span>&nbsp;</span>}
       </div>
 
-      {/* Equivalente textual para lectores de pantalla */}
+      {/* Textual equivalent for screen readers */}
       <ul className="sr-only">
         {anomalies.map((a) => (
           <li key={a.id}>{`${fmtHour(a.created_at)}: ${TYPE_BY_NAME[a.type] ?? alertTypeName(a.type)} en ${a.node_id}`}</li>

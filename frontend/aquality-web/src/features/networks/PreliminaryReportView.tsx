@@ -30,7 +30,7 @@ function Row({ tag, value }: { tag: string; value: React.ReactNode }) {
   );
 }
 
-/** Informe previo de una importación: qué trae el archivo y qué hará la plataforma con él. */
+/** Preliminary report of an import: what the file brings and what the platform will do with it. */
 export default function PreliminaryReportView({ report }: { report: PreliminaryReport }) {
   const { file, model, elements, diagnosis, test_simulation: test } = report;
   const valveTypes = (elements.valves_by_type ?? {}) as Record<string, number>;

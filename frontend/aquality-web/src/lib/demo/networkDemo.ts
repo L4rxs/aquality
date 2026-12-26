@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// Generador determinista de redes hidráulicas SINTÉTICAS para el modo demo.
-// No representa la red real de ninguna red: es una malla tipo "manzanas"
-// con troncales, un tanque, un embalse, una bomba y algunas válvulas.
+// Deterministic generator of SYNTHETIC hydraulic networks for the demo mode. It does not represent
+// the real network of any place: it is a "city block" mesh with trunk mains, a tank, a reservoir, a
+// pump and some valves.
 
 export type DemoNetworkInfo = {
   id: number;
@@ -10,7 +10,7 @@ export type DemoNetworkInfo = {
   center: [number, number];
 };
 
-// Mismos centros que NETWORK_CONFIGS en store/mapStore.ts
+// Same centres as NETWORK_CONFIGS in store/mapStore.ts
 export const DEMO_NETWORKS: DemoNetworkInfo[] = [
   { id: 1, code: "23162", name: "Cereté", center: [-75.7924, 8.8842] },
   { id: 2, code: "23189", name: "Ciénaga de Oro", center: [-75.6214, 8.8756] },
@@ -35,7 +35,7 @@ export type DemoNetwork = {
   };
 };
 
-// PRNG determinista (mulberry32): la red es idéntica en cada recarga
+// Deterministic PRNG (mulberry32): the network is identical on each reload
 function prng(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -58,11 +58,11 @@ function buildNetwork(network: DemoNetworkInfo): DemoNetwork {
 
   const cols = 16 + (network.id % 3) * 2;
   const rows = 12 + (network.id % 2) * 2;
-  const step = 95; // metros entre cruces
+  const step = 95; // metres between crossings
   const rot = ((12 + network.id * 9) * Math.PI) / 180;
   const pref = `M${network.id}`;
 
-  // metros locales (x este, y norte) -> lon/lat
+  // local metres (x east, y north) -> lon/lat
   const toLngLat = (x: number, y: number): [number, number] => {
     const xr = x * Math.cos(rot) - y * Math.sin(rot);
     const yr = x * Math.sin(rot) + y * Math.cos(rot);
@@ -79,7 +79,7 @@ function buildNetwork(network: DemoNetworkInfo): DemoNetwork {
     for (let c = 0; c < cols; c++) {
       const gx = (c - (cols - 1) / 2) / (cols / 2);
       const gy = (r - (rows - 1) / 2) / (rows / 2);
-      // Contorno orgánico: elipse con borde ruidoso
+      // Organic outline: ellipse with a noisy edge
       const inside = gx * gx + gy * gy < 0.82 + rand() * 0.3;
       if (!inside) {
         grid[r].push(null);
@@ -97,14 +97,14 @@ function buildNetwork(network: DemoNetworkInfo): DemoNetwork {
     }
   }
 
-  // Tanque elevado al occidente, alimentado por embalse + bomba
+  // Elevated tank in the west, fed by reservoir + pump
   const row = grid[Math.floor(rows / 2)];
   const input = row.find((n) => n !== null) as N;
   const tank: N = { id: `${pref}-T1`, x: input.x - 170, y: input.y + 40, type: "tank", props: {} };
   const pump: N = { id: `${pref}-B1`, x: tank.x - 190, y: tank.y - 60, type: "pump", props: {} };
   const reservoir: N = { id: `${pref}-R1`, x: pump.x - 240, y: pump.y - 110, type: "reservoir", props: {} };
 
-  // Algunas válvulas sobre cruces interiores
+  // Some valves on inner crossings
   const junctions = nodes.slice();
   for (let i = 0; i < 6; i++) {
     const n = junctions[Math.floor(rand() * junctions.length)];
@@ -113,7 +113,7 @@ function buildNetwork(network: DemoNetworkInfo): DemoNetwork {
 
   nodes.push(tank, pump, reservoir);
 
-  // Hidráulica simulada: la presión cae con la distancia al tanque
+  // Simulated hydraulics: the pressure falls with the distance to the tank
   const pressures: number[] = [];
   for (const n of nodes) {
     const dKm = Math.hypot(n.x - tank.x, n.y - tank.y) / 1000;
@@ -136,7 +136,7 @@ function buildNetwork(network: DemoNetworkInfo): DemoNetwork {
     };
   }
 
-  // Tuberías
+  // Pipes
   const pipes: GeoJSON.Feature[] = [];
   let pseq = 1;
   const addPipe = (a: N, b: N, diameter: number) => {
@@ -225,7 +225,7 @@ export function getDemoNetwork(networkId: number): DemoNetwork {
   return net;
 }
 
-/** Todas las redes demo unidas (el mapa filtra por red_id). */
+/** Every demo network together (the map filters by network_id). */
 export function getAllDemoFeatures(): { nodes: FC; pipes: FC } {
   const nets = DEMO_NETWORKS.map((r) => getDemoNetwork(r.id));
   return {

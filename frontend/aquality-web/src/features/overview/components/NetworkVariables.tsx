@@ -6,9 +6,9 @@ import type { SectorBalance } from "@/hooks/useWaterBalance";
 import { fmtHour, fmtNum } from "@/lib/format";
 import RangeIndicator from "@/components/scada/RangeIndicator";
 
-// Límite regulatorio de agua no contabilizada (SSPD).
+// Regulatory limit of non-revenue water (SSPD).
 const NRW_LIMIT_PCT = 30;
-// Presión mínima considerada normal en la red (misma referencia que la leyenda del mapa).
+// Minimum pressure considered normal in the network (same reference as the map legend).
 const NORMAL_PRESSURE_MWC = 20;
 
 const TREND: Record<NonNullable<OverviewData["demand_trend"]>, string> = {
@@ -17,8 +17,8 @@ const TREND: Record<NonNullable<OverviewData["demand_trend"]>, string> = {
   stable: "Estable",
 };
 
-/** Variables de red con su banda normal. Solo lo que sale de la banda toma color. */
-/** Rótulo de origen de una serie del modelo: nunca se confunde con una medición. */
+/** Network variables with their normal band. Only what leaves the band takes colour. */
+/** Origin label of a series of the model: it is never confused with a measurement. */
 function SimulationLabel({ hours }: { hours: string[] }) {
   return (
     <div className="mt-1 flex justify-between text-[12px] text-fg-subtle">
@@ -129,7 +129,7 @@ export function NetworkVariables({ data, series }: { data: OverviewData; series?
   );
 }
 
-/** Pérdidas por sector. Los sectores sobre el límite SSPD van primero y en rojo. */
+/** Losses per sector. The sectors above the SSPD limit go first and in red. */
 export function SectorLosses({ sectors }: { sectors: SectorBalance[] | undefined }) {
   const sorted = sectors ? [...sectors].sort((a, b) => b.nrw_pct - a.nrw_pct) : [];
 

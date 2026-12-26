@@ -30,8 +30,8 @@ const PRESSURE_TYPE: Record<PressureAlert["type"], string> = {
   presion_alta: "Presión sobre la máxima",
 };
 
-/** "17 de 1.585 nodos", "0 nodos" o "Sin regla". */
-/** Umbrales de la red elegida; sin red, ninguno (nunca los de otra red). */
+/** "17 de 1.585 nodos", "0 nodos" or "Sin regla". */
+/** Thresholds of the chosen network; without a network, none (never those of another network). */
 function thresholdsStatus(
   networkId: number | null,
   rules: { minimum: { value: number | null }; maximum: { value: number | null } } | undefined
@@ -47,14 +47,13 @@ function countText(r: PressureSummary | undefined): string {
 }
 
 /**
- * Panel izquierdo de la vista de mapa: alarmas vigentes (un clic lleva el mapa
- * al activo) y la leyenda de presión.
+ * Left panel of the map view: active alarms (one click takes the map to the asset) and the pressure
+ * legend.
  *
- * Paso 0 de F9: la leyenda y las alertas de presión salen de una sola fuente
- * (`/network-elements/pressure-status`: alertas agrupadas de la última simulación y umbrales
- * de auditoria_reglas), la misma que marca los nodos en el mapa y el contador de la
- * barra superior. Antes contaba una presión que las teselas no traen (siempre
- * 0) y solo listaba las alertas de IA.
+ * Step 0 of F9: the legend and the pressure alerts come from a single source
+ * (`/network-elements/pressure-status`: grouped alerts of the last simulation and thresholds of
+ * audit_rules), the same one that marks the nodes on the map and the counter of the top bar. It
+ * used to count a pressure that the tiles do not bring (always 0) and only listed the AI alerts.
  */
 export default function MapAlarmPanel() {
   const mapInstance = useMapInstanceStore((s) => s.mapInstance);
@@ -63,7 +62,7 @@ export default function MapAlarmPanel() {
   const simulationHour = useScenarioStore((s) => s.simulationHour);
   const acks = useAlarmAckStore((s) => s.acks);
   const { data: anomalies } = useAnomalies(selectedNetworkId);
-  // Solo para el nombre de la regla en la ayuda; los valores vienen del estado
+  // Only for the name of the rule in the help; the values come from the status
   const { data: rules } = usePressureThresholds(selectedNetworkId);
   const thresholds = thresholdsStatus(selectedNetworkId, rules);
   const { data: status, isError: errorStatus } = usePressureStatus(selectedNetworkId);
@@ -71,7 +70,7 @@ export default function MapAlarmPanel() {
   const [open, setOpen] = useState(true);
   const [isActive, setActive] = useState<number | null>(null);
 
-  // Alarmas vigentes a la hora de la línea de tiempo, por prioridad y antigüedad
+  // Alarms active at the timeline hour, by priority and age
   const current = useMemo(() => {
     if (!anomalies) return [];
     const simTime = colombiaInstant(simulationDate, simulationHour);
@@ -84,7 +83,7 @@ export default function MapAlarmPanel() {
       );
   }, [anomalies, simulationDate, simulationHour]);
 
-  // El mapa cede el ancho del panel
+  // The map gives way to the width of the panel
   useEffect(() => {
     if (!mapInstance) return;
     mapInstance.easeTo({ padding: { left: open ? ALARM_PANEL_WIDTH : 0 }, duration: 300 });
@@ -96,7 +95,7 @@ export default function MapAlarmPanel() {
   const pressureAlerts = status?.alerts ?? [];
   const currentTotal = current.length + pressureAlerts.length;
 
-  // Alerta de presión: el mapa va al peor nodo
+  // Pressure alert: the map goes to the worst node
   const goToWorst = (a: PressureAlert) => {
     const worst = a.worst[0];
     if (!worst || !status) return;
@@ -151,7 +150,7 @@ export default function MapAlarmPanel() {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {/* Alertas de presión de la última simulación (resultado del modelo, no medición) */}
+        {/* Pressure alerts of the last simulation (result of the model, not a measurement) */}
         {pressureAlerts.length > 0 && (
           <ul aria-label="Alertas de presión de la simulación" data-testid="alertas-presion">
             {pressureAlerts.map((a) => (

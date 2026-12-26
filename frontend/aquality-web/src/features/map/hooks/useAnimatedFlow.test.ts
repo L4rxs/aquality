@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// F24a: el flujo animado avanza por fases de opacidad y cede a flechas si el equipo no llega.
+// F24a: the animated flow advances by opacity phases and gives way to arrows if the machine cannot
+// keep up.
 import { describe, expect, it } from "vitest";
 import { flowLayers, VELOCITY_CLASSES, DASH_PHASES, flowId } from "@/lib/maplibre/styles";
 import { createFpsWatcher, phaseIn, PHASES_PER_SECOND, FLOW_STEP_MS } from "./useAnimatedFlow";
@@ -7,7 +8,7 @@ import { createFpsWatcher, phaseIn, PHASES_PER_SECOND, FLOW_STEP_MS } from "./us
 describe("fases de la raya", () => {
   it("todas tienen el mismo periodo (6 anchos) y la raya avanza de 1 en 1", () => {
     for (const f of DASH_PHASES) expect(f.reduce((a, b) => a + b, 0)).toBe(6);
-    // Celdas (de 1 ancho) que pinta cada fase: la raya de 3 avanza una celda por fase
+    // Cells (1 wide) painted by each phase: the dash of 3 advances one cell per phase
     const cells = (f: number[]) => {
       const out: number[] = [];
       let x = 0;

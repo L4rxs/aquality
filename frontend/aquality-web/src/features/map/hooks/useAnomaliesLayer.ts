@@ -17,13 +17,12 @@ import type { PressureStatus } from "@/hooks/usePressureStatus";
 import { colombiaInstant } from "@/lib/format";
 
 /**
- * Refleja en el mapa las anomalías vigentes a la hora de simulación.
- * Un nodo con anomalía toma la forma y el color de su severidad (cuadrado rojo o
- * triángulo ámbar) aunque su presión esté en rango. El detalle se lee en el
- * inspector al seleccionar el nodo, no en un globo sobre el mapa.
+ * Reflects on the map the anomalies active at the simulation time. A node with an anomaly takes the
+ * shape and colour of its severity (red square or amber triangle) even if its pressure is within
+ * range. The detail is read in the inspector when the node is selected, not in a balloon over the
+ * map.
  *
- * F5: el estado por presión usa los umbrales de la red (auditoria_reglas), no
- * valores fijos.
+ * F5: the pressure status uses the thresholds of the network (audit_rules), not fixed values.
  */
 export function useAnomaliesLayer(
   mapInstance: maplibregl.Map | null,
@@ -39,9 +38,9 @@ export function useAnomaliesLayer(
     const simTime = colombiaInstant(simulationDate, simulationHour);
     const active = (anomalies ?? []).filter((a) => new Date(a.created_at) <= simTime);
 
-    // Paso 0 de F9: los nodos de las alertas de presión de la última simulación
-    // (■ bajo la mínima, ▲ sobre la máxima), los mismos que cuenta el panel.
-    // Un nodo en ambas listas queda con la forma más grave.
+    // Step 0 of F9: the nodes of the pressure alerts of the last simulation (■ below the minimum, ▲
+    // above the maximum), the same ones the panel counts. A node in both lists keeps the more
+    // severe shape.
     const criticalIds = [
       ...new Set([
         ...active.filter((a) => a.severity === "critical").map((a) => a.node_id),
@@ -56,7 +55,7 @@ export function useAnomaliesLayer(
       ]),
     ].filter((id) => !inCritical.has(id));
 
-    // Envuelve la expresión por presión con un "match" por id de nodo anómalo
+    // Wraps the pressure expression with a "match" by id of the anomalous node
     const withAnomalies = (defaultValue: MapExpression, critical: string, warning: string) => {
       if (criticalIds.length === 0 && warningIds.length === 0) return defaultValue;
       const expr: unknown[] = ["match", ["to-string", ["coalesce", ["get", "id"], ["id"]]]];
@@ -87,8 +86,8 @@ export function useAnomaliesLayer(
     };
 
     update();
-    // Tras un cambio de mapa base la red se recrea: volver a aplicar una vez
-    // (antes se aplicaba en cada `styledata`, que también dispara este cambio).
+    // After a change of base map the network is recreated: apply it again once (it used to be
+    // applied on every `styledata`, which this change also fires).
     mapInstance.on(NETWORK_READY_EVENT, update);
     return () => {
       mapInstance.off(NETWORK_READY_EVENT, update);

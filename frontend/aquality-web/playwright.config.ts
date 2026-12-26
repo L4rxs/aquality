@@ -2,16 +2,16 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  /* Tiempo máximo de ejecución para cada test individual (60 segundos por las tareas de Celery) */
+  /* Maximum run time of each individual test (60 seconds because of the Celery tasks) */
   timeout: 60 * 1000,
   expect: {
     timeout: 10 * 1000,
   },
-  /* Ejecución de tests secuencial para prevenir conflictos de canvases en el plano GIS del mapa */
+  /* Sequential test execution to prevent conflicts between canvases in the GIS plane of the map */
   fullyParallel: false,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
-  /* Un reintento ante demoras transitorias de red (en las verificaciones de fase se corre con --retries=0) */
+  /* One retry for transient network delays (the phase verifications run with --retries=0) */
   retries: 1,
   /* Opt out of parallel tests on local and CI. */
   workers: 1,
@@ -20,15 +20,15 @@ export default defineConfig({
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
-    // E2E_BASE_URL permite correr contra un despliegue (p. ej. https://localhost
-    // detrás de Caddy, con E2E_API_URL igual al mismo origen).
+    // E2E_BASE_URL lets the suite run against a deployment (e.g. https://localhost behind Caddy,
+    // with E2E_API_URL equal to the same origin).
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3002",
     ignoreHTTPSErrors: !!process.env.E2E_BASE_URL,
     /* Collect trace when retrying a failed test. See https://playwright.dev/docs/trace-viewer */
     trace: "on-first-retry",
     /* Viewport size suited for SCADA widescreen layouts */
     viewport: { width: 1280, height: 720 },
-    /* Chromium del sistema cuando no coincide con la versión de @playwright/test */
+    /* System Chromium when it does not match the version of @playwright/test */
     ...(process.env.PW_CHROMIUM_PATH
       ? { launchOptions: { executablePath: process.env.PW_CHROMIUM_PATH } }
       : {}),

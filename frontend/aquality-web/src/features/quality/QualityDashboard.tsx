@@ -23,9 +23,9 @@ const REASON: Record<NonNullable<NodeQuality["alert"]>, { text: string; marker: 
 const PRIORITY: Record<string, number> = { cloro_bajo: 0, cloro_alto: 1, edad_alta: 2 };
 
 /**
- * Calidad y edad del agua (F24b): cloro residual y edad por nudo según la
- * simulación de calidad del modelo, con su banda normal y su distribución.
- * Son resultados del modelo, no muestras de laboratorio, y así se rotula.
+ * Water quality and age (F24b): residual chlorine and age per node according to the quality
+ * simulation of the model, with their normal band and distribution. They are results of the model,
+ * not laboratory samples, and they are labelled so.
  */
 export default function QualityDashboard() {
   const activeNetworkId = useActiveNetworkId();
@@ -65,7 +65,7 @@ export default function QualityDashboard() {
   }
 
   const { band, summary } = data;
-  // Sin límites configurados no se dibuja banda: no se supone un valor normativo
+  // Without configured limits no band is drawn: a regulatory value is not assumed
   const { chlorine_min: minChlorine, chlorine_max: maxChlorine, max_age_h: maxAge } = band;
   const chlorines = data.data.map((d) => d.chlorine_mg);
   const ages = data.data.map((d) => d.age_h);

@@ -12,12 +12,12 @@ import { describeApiError } from "@/lib/api/errors";
 import { fmtHour, fmtNum, timeAgo } from "@/lib/format";
 import { useUIStore } from "@/store/uiStore";
 
-// Orden de lectura: primero lo que hay que atender.
+// Reading order: first what has to be attended to.
 const PRIORITY: Record<Sensor["status"], number> = { bajo: 0, alto: 1, sin_conexion: 2, normal: 3 };
 
 const DECIMALS: Record<Sensor["type"], number> = { presion: 1, caudal: 1, cloro: 2 };
 
-/** Texto, forma y color del estado. Lo normal no lleva color ni marca. */
+/** Text, shape and colour of the status. Normal carries neither colour nor mark. */
 function visualStatus(s: Sensor): { text: string; marker: string; class: string } {
   if (s.status === "bajo") return { text: "bajo la banda", marker: "■", class: "text-status-alarm" };
   if (s.status === "alto") return { text: "sobre la banda", marker: "▲", class: "text-status-warning" };
@@ -108,9 +108,9 @@ function SensorCard({ sensor, hours, onGo }: { sensor: Sensor; hours: string[]; 
 }
 
 /**
- * Telemetría (F24b): una tarjeta por sensor con su valor, minigráfico de 24 h
- * sobre la banda normal, tendencia y estado. Solo mediciones reales: sin
- * sensores, el módulo lo dice y no dibuja series.
+ * Telemetry (F24b): one card per sensor with its value, a 24 h mini chart over the normal band,
+ * trend and status. Real measurements only: without sensors, the module says so and draws no
+ * series.
  */
 export default function TelemetryPanel() {
   const activeNetworkId = useActiveNetworkId();

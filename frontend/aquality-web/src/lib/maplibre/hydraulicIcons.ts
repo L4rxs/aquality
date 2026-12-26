@@ -1,29 +1,27 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 /**
- * Iconografía hidráulica propia (F24a).
+ * Our own hydraulic iconography (F24a).
  *
- * Una sola definición para el mapa (MapLibre, rasterizada aquí) y para la
- * interfaz (leyenda, paneles: `components/map/HydraulicIcon.tsx`). Rejilla
- * de 24 y trazo de 2 con extremos redondos, como lucide, para que conviva con
- * el resto de los íconos de la aplicación.
+ * A single definition for the map (MapLibre, rasterised here) and for the interface (legend,
+ * panels: `components/map/HydraulicIcon.tsx`). Grid of 24 and stroke of 2 with round caps, like
+ * lucide, so it lives well with the rest of the icons of the application.
  *
- * Los símbolos siguen la convención de los planos de acueducto: la válvula es
- * el "corbatín" (dos triángulos enfrentados) y su tipo se marca con un signo
- * encima del vástago; cerrada se dibuja rellena. La bomba es un círculo con el
- * triángulo hacia donde impulsa. Ninguno lleva color: el color solo marca lo
- * anormal (DESIGN.md), y eso lo hacen las formas ■/▲.
+ * The symbols follow the convention of water supply drawings: the valve is the "bow tie" (two
+ * facing triangles) and its type is marked with a sign above the stem; closed, it is drawn filled.
+ * The pump is a circle with the triangle pointing where it pumps. None carries colour: colour only
+ * marks the abnormal (DESIGN.md), and that is done by the ■/▲ shapes.
  */
 
 export type IconDefinition = {
-  /** Trazos (stroke) en la rejilla de 24. */
+  /** Strokes in the grid of 24. */
   strokes: string[];
-  /** Rellenos (fill) en la rejilla de 24. */
+  /** Fills in the grid of 24. */
   fills?: string[];
-  /** Nombre para la leyenda y los lectores de pantalla. */
+  /** Name for the legend and the screen readers. */
   name: string;
 };
 
-// Corbatín de la válvula: eje horizontal (el de la tubería), centro en (12, 15).
+// Bow tie of the valve: horizontal axis (that of the pipe), centre at (12, 15).
 const BOWTIE = "M4 10v10l8-5zM20 10v10l-8-5z";
 const STEM = "M12 15V7";
 
@@ -72,14 +70,13 @@ export const HYDRAULIC_ICONS = {
 
 export type IconName = keyof typeof HYDRAULIC_ICONS;
 
-/** Prefijo de las imágenes en el estilo del mapa. Las cerradas llevan `-cerrada`. */
+/** Prefix of the images in the map style. The closed ones carry `-cerrada`. */
 export const ICON_PREFIX = "aqh-";
 
 /**
- * Ícono de válvula según su tipo EPANET (F24a). Interpretación declarada en
- * DESIGN.md: una TCV con consigna 0 (coeficiente de pérdida nulo, compuerta
- * abierta) es la forma habitual de modelar una válvula de aislamiento, y se
- * dibuja como "de cierre"; con consigna mayor, es de estrangulamiento.
+ * Valve icon according to its EPANET type (F24a). Interpretation declared in DESIGN.md: a TCV with
+ * setpoint 0 (zero loss coefficient, open gate) is the usual way to model an isolation valve, and
+ * it is drawn as a shut-off one; with a larger setpoint, it is a throttling one.
  */
 export function valveIcon(type: string | null | undefined, setpoint: number | null | undefined): IconName {
   switch ((type ?? "").toUpperCase()) {
@@ -100,7 +97,7 @@ export function valveIcon(type: string | null | undefined, setpoint: number | nu
   }
 }
 
-const SIZE = 64; // lienzo; con pixelRatio 2 el ícono mide 32 px a tamaño 1
+const SIZE = 64; // canvas; with pixelRatio 2 the icon measures 32 px at size 1
 const SCALE = SIZE / 24;
 
 function draw(ctx: CanvasRenderingContext2D, def: IconDefinition, fillBowtie: boolean, width: number): void {
@@ -137,10 +134,10 @@ type MapWithImages = {
 };
 
 /**
- * Registra todos los íconos como SDF (se colorean desde el estilo, siempre en
- * neutro, con halo del color del fondo para leerse sobre la tubería). Síncrono:
- * se llama en `style.load` junto con las formas ■/▲, así ninguna capa se agrega
- * antes que su ícono. Las válvulas tienen además su variante `-cerrada`.
+ * Registers every icon as SDF (coloured from the style, always neutral, with a halo in the
+ * background colour so it reads over the pipe). Synchronous: it is called in `style.load` together
+ * with the ■/▲ shapes, so no layer is added before its icon. Valves also have their `-cerrada`
+ * variant.
  */
 export function registerHydraulicIcons(map: MapWithImages): void {
   for (const [name, def] of Object.entries(HYDRAULIC_ICONS) as Array<[IconName, IconDefinition]>) {

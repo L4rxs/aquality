@@ -9,17 +9,17 @@ type ModulePanelProps = {
   title: string;
   children: React.ReactNode;
   onClose?: () => void;
-  /** Ancho deseado en px. Los paneles de mucho dato piden ~1020 y forman una vista dividida con el mapa. */
+  /** Desired width in px. Data-heavy panels ask for ~1020 and form a split view with the map. */
   width?: string | number;
-  /** Separación desde el borde izquierdo, para un segundo panel junto al primero. */
+  /** Gap from the left edge, for a second panel next to the first. */
   offsetLeft?: number;
   className?: string;
-  /** Aceptados por compatibilidad con el panel flotante anterior; ya no se usan. */
+  /** Accepted for compatibility with the previous floating panel; no longer used. */
   height?: string | number;
   initialPosition?: { x: number; y: number };
 };
 
-// Borde derecho (px) de cada panel abierto. El mapa cede el mayor de ellos.
+// Right edge (px) of each open panel. The map gives way to the largest one.
 const rightEdges = new Map<string, number>();
 
 function applyMapPadding(map: maplibregl.Map | null) {
@@ -29,13 +29,13 @@ function applyMapPadding(map: maplibregl.Map | null) {
 }
 
 /**
- * Panel de módulo acoplado al borde izquierdo, bajo la barra superior.
- * Sustituye a los paneles flotantes: no tapa el mapa, lo acompaña. El mapa
- * se desplaza para que la red siga visible a la derecha del panel.
+ * Module panel docked to the left edge, under the top bar. It replaces the floating panels: it does
+ * not cover the map, it goes with it. The map shifts so the network stays visible to the right of
+ * the panel.
  */
 /**
- * Publica en `--ancho-panel-modulo` cuánto tapa el panel por la izquierda, para
- * que lo que se centra sobre el mapa (la pantalla de carga) quede en la parte visible.
+ * Publishes in `--ancho-panel-modulo` how much the panel covers on the left, so what is centred
+ * over the map (the loading screen) stays in the visible part.
  */
 function usePublishPanelWidth(width: string | null) {
   useEffect(() => {
@@ -61,7 +61,7 @@ export default function ModulePanel({
   const mapInstance = useMapInstanceStore((s) => s.mapInstance);
   const [open, setOpen] = useState(true);
 
-  // Nunca más ancho que la ventana menos el espacio del mapa y del inspector
+  // Never wider than the window minus the space for the map and the inspector
   const cssWidth =
     typeof width === "number" ? `min(${width}px, calc(100vw - ${offsetLeft + 360}px))` : width;
   usePublishPanelWidth(open ? `calc(${offsetLeft}px + ${cssWidth})` : null);
@@ -139,7 +139,7 @@ export default function ModulePanel({
   );
 }
 
-/** Marcador de carga con la forma del panel que va a aparecer. */
+/** Loading placeholder with the shape of the panel that is about to appear. */
 export function ModulePanelSkeleton({ width = 360, offsetLeft = 0 }: { width?: number | string; offsetLeft?: number }) {
   const cssWidth = typeof width === "number" ? `min(${width}px, calc(100vw - ${offsetLeft + 360}px))` : width;
   usePublishPanelWidth(`calc(${offsetLeft}px + ${cssWidth})`);
@@ -164,7 +164,7 @@ export function ModulePanelSkeleton({ width = 360, offsetLeft = 0 }: { width?: n
   );
 }
 
-/** Estado de error o vacío con la forma del panel, con una acción para salir de él. */
+/** Error or empty state with the shape of the panel, with an action to get out of it. */
 export function ModulePanelMessage({
   title,
   message,

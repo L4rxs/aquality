@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-// Sustituto de Martin para el modo demo: registra el protocolo "demo://" en
-// MapLibre y genera teselas vectoriales (MVT) en el navegador a partir de la
-// red sintética. Así las capas, filtros y feature-state del mapa no cambian.
+// Stand-in for Martin in the demo mode: registers the "demo://" protocol in MapLibre and generates
+// vector tiles (MVT) in the browser from the synthetic network. This way the layers, filters and
+// feature-state of the map do not change.
 import maplibregl from "maplibre-gl";
 import { GeoJSONVT } from "@maplibre/geojson-vt";
 import { fromGeojsonVt } from "@maplibre/vt-pbf";

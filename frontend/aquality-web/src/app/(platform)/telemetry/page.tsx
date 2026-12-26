@@ -3,7 +3,7 @@
 
 import TelemetryPanel from "@/features/telemetry/TelemetryPanel";
 
-// Telemetría (F24b): tarjetas de sensor acopladas al mapa, que vive en AqualityShell.
+// Telemetry (F24b): sensor cards docked to the map, which lives in AqualityShell.
 export default function TelemetryPage() {
   return <TelemetryPanel />;
 }

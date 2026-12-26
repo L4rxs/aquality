@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 
-/** Marca de red de demostración (F25): la red no es el modelo del operador. */
+/** Demonstration network mark (F25): the network is not the operator's model. */
 export default function DemoBadge({ className = "" }: { className?: string }) {
   return (
     <span

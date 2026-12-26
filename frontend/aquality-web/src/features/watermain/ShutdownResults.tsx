@@ -17,11 +17,11 @@ type ShutdownResultsProps = {
   result: ShutdownResult | null;
   confirmed: Set<string>;
   onToggleConfirmed: (id: string) => void;
-  /** Reintentar tras un error (paso 0 de F10a). */
+  /** Retry after an error (step 0 of F10a). */
   onRetry?: () => void;
 };
 
-// Orden y rótulo de los nodos que cambian con el cierre (lo demás no se lista)
+// Order and label of the nodes that change with the shutdown (the rest are not listed)
 const LISTED: ShutdownNodeStatus[] = ["sin_servicio", "bajo_minimo", "empeora_bajo_minimo", "con_caida"];
 const LABEL: Record<ShutdownNodeStatus, string> = {
   sin_servicio: "Sin servicio",
@@ -39,8 +39,8 @@ const ELEMENT_TYPE: Record<ClosedElement["type"], string> = {
 };
 
 /**
- * ■ alarma (sin servicio) · ▲ advertencia (bajo el mínimo, o ya bajo él y
- * empeora más que el umbral de caída) · resto neutro (DESIGN.md).
+ * ■ alarm (without service) · ▲ warning (below the minimum, or already below it and worsening more
+ * than the drop threshold) · the rest neutral (DESIGN.md).
  */
 function Status({ node }: { node: ShutdownNode }) {
   const { status } = node;
@@ -67,7 +67,7 @@ function Status({ node }: { node: ShutdownNode }) {
   return <span className="text-fg-muted">{LABEL[status]}</span>;
 }
 
-/** Explicación de una fila afectada, en palabras. */
+/** Explanation of an affected row, in words. */
 function detail(n: ShutdownNode): string | null {
   if (n.status === "sin_servicio") {
     return n.status_reason === "presion_nula"
@@ -95,8 +95,8 @@ export default function ShutdownResults({
   const listed = useMemo<ShutdownNode[]>(() => {
     if (!result) return [];
     const weight = (e: ShutdownNodeStatus) => (LISTED.includes(e) ? LISTED.indexOf(e) : LISTED.length);
-    // El backend ya clasifica como afectados a los que estaban bajo el mínimo
-    // y empeoran más que el umbral de caída (empeora_bajo_minimo)
+    // The backend already classifies as affected those that were below the minimum and worsen more
+    // than the drop threshold (empeora_bajo_minimo)
     return result.nodes
       .filter((n) => LISTED.includes(n.status))
       .sort((a, b) => weight(a.status) - weight(b.status) || (a.worst_delta_mwc ?? 0) - (b.worst_delta_mwc ?? 0));
@@ -151,7 +151,7 @@ export default function ShutdownResults({
 
   return (
     <div className="flex-1 flex flex-col gap-3 overflow-y-auto text-xs scrollbar-thin" data-testid="cierre-resultado">
-      {/* Cobertura: todos los nodos del modelo, sin recorte */}
+      {/* Coverage: every node of the model, without cuts */}
       <p className="text-fg-muted" data-testid="cierre-cobertura">
         {fmtInt(summary.total_nodes)} de {fmtInt(summary.nodes_in_model)} nodos analizados · {result.simulation.engine},{" "}
         {fmtNum(result.simulation.duration_h, 0)} h · {fmtNum(result.duration_s, 1)} s
@@ -160,7 +160,7 @@ export default function ShutdownResults({
         {result.simulation.base_reused ? " · simulación base reutilizada" : ""}
       </p>
 
-      {/* Qué se cerró en realidad */}
+      {/* What was really closed */}
       <div
         className={`rounded-lg border p-2.5 ${
           isolation.mode === "solo_tuberia" ? "border-status-warning/40 bg-status-warning/10" : "border-line bg-surface-raised/35"
@@ -173,7 +173,7 @@ export default function ShutdownResults({
         <span className="text-fg">{isolation.message}</span>
       </div>
 
-      {/* Zona de cierre en el mapa (paso 0A de F27) */}
+      {/* Shutdown zone on the map (step 0A of F27) */}
       <p className="text-fg-muted" data-testid="cierre-zona">
         {result.shutdown_zone?.geometry ? (
           summary.by_status.sin_servicio > 0 ? (
@@ -187,7 +187,7 @@ export default function ShutdownResults({
         {result.shutdown_zone?.criterion}
       </p>
 
-      {/* Métricas */}
+      {/* Metrics */}
       <div className="grid grid-cols-3 gap-2">
         <div className="p-2.5 rounded-lg border border-line bg-surface-raised/35 flex flex-col gap-1">
           <span className="text-fg-muted font-bold">Sin servicio</span>
@@ -249,7 +249,7 @@ export default function ShutdownResults({
         </dd>
       </dl>
 
-      {/* Elementos que se cierran: plan de maniobra confirmable */}
+      {/* Elements that are closed: confirmable operation plan */}
       <div data-testid="cierre-elementos">
         <span className="block text-fg-muted font-bold mb-1.5">
           Elementos que se cierran ({isolation.closed_elements.length})
@@ -290,7 +290,7 @@ export default function ShutdownResults({
         </div>
       </div>
 
-      {/* Nodos que cambian con el cierre */}
+      {/* Nodes that change with the shutdown */}
       <div className="flex shrink-0 flex-col min-h-[120px]" data-testid="affected-nodes">
         <span className="block text-fg-muted font-bold mb-1.5">Nodos afectados ({fmtInt(listed.length)})</span>
         {listed.length === 0 ? (
@@ -298,7 +298,7 @@ export default function ShutdownResults({
             Ningún nodo pierde servicio ni presión con este cierre (tolerancia 0,1 mca).
           </div>
         ) : (
-          // Región con scroll alcanzable con el teclado (axe: scrollable-region-focusable)
+          // Scrollable region reachable with the keyboard (axe: scrollable-region-focusable)
           <div
             className="border border-line bg-surface-base/20 rounded-lg overflow-y-auto max-h-56 scrollbar-thin focus-visible:outline-2 focus-visible:outline-steel"
             tabIndex={0}

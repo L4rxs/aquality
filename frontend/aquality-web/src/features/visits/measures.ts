@@ -1,8 +1,7 @@
 // Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 /**
- * Ancho del panel de `/visits` (paso 0 de F9). Antes eran 1020 px fijos: en un
- * portátil de 1366 px el mapa quedaba en ~340 px. Ahora el panel ocupa como
- * máximo la mitad de la ventana (880 px a 1920 px), así el mapa con los puntos
- * numerados siempre tiene al menos la otra mitad.
+ * Width of the `/visits` panel (step 0 of F9). It used to be a fixed 1020 px: on a 1366 px laptop
+ * the map was left with ~340 px. Now the panel takes at most half of the window (880 px at 1920
+ * px), so the map with the numbered points always has at least the other half.
  */
 export const VISIT_PANEL_WIDTH = "min(880px, 50vw)";

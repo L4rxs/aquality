@@ -17,7 +17,7 @@ const TYPE_BY_NAME: Record<Anomaly["type"], string> = {
   patron_atipico: "Patrón atípico",
 };
 
-// Prioridad operativa: 1 crítica, 2 advertencia, 3 informativa.
+// Operating priority: 1 critical, 2 warning, 3 informative.
 const PRIORITY: Record<Anomaly["severity"], number> = { critical: 1, warning: 2, info: 3 };
 
 type Filter = "pendientes" | "reconocidas" | "todas";
@@ -27,7 +27,7 @@ type Props = {
   networkId: number;
 };
 
-/** Cuadro de prioridad: relleno para alarma, contorno para advertencia, neutro para informativa. */
+/** Priority box: filled for an alarm, outlined for a warning, neutral for informative. */
 function PriorityBadge({ severity, blinking }: { severity: Anomaly["severity"]; blinking: boolean }) {
   const base = "grid h-11 w-11 shrink-0 place-items-center text-xl font-bold tabular-nums";
   const tone =
@@ -44,8 +44,8 @@ function PriorityBadge({ severity, blinking }: { severity: Anomaly["severity"]; 
 }
 
 /**
- * Cola de alarmas del turno, ordenada por prioridad y antigüedad.
- * Cada fila dice qué pasa, dónde y desde cuándo, y ofrece reconocer o ir al activo.
+ * Alarm queue of the shift, sorted by priority and age. Each row says what is happening, where and
+ * since when, and offers to acknowledge or go to the asset.
  */
 export default function AlarmQueue({ anomalies, networkId }: Props) {
   const router = useRouter();
@@ -112,7 +112,8 @@ export default function AlarmQueue({ anomalies, networkId }: Props) {
           {filter === "pendientes" ? (
             <>
               <p className="font-semibold text-fg">No hay alarmas sin reconocer en esta cola.</p>
-              {/* F27b: el contador de la barra también suma las reconocidas y las alertas de presión de la simulación */}
+              {/* F27b: the counter of the bar also adds the acknowledged ones and the pressure
+                  alerts of the simulation */}
               {otherCurrent > 0 ? (
                 <p className="mt-1" data-testid="alarmas-fuera-de-cola">
                   El contador de la barra suma {otherCurrent} {otherCurrent === 1 ? "alarma vigente" : "alarmas vigentes"} que no
@@ -150,8 +151,8 @@ export default function AlarmQueue({ anomalies, networkId }: Props) {
                 }`}
               >
                 <PriorityBadge severity={a.severity} blinking={!ackAt && a.severity !== "info"} />
-                {/* El texto y las acciones comparten columna: si no caben en una línea,
-                    las acciones bajan alineadas con el texto, no bajo el cuadro de prioridad. */}
+                {/* The text and the actions share a column: if they do not fit in one line, the
+                    actions go down aligned with the text, not under the priority box. */}
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
                   <div className="min-w-0 flex-1 basis-72">
                     <div className="flex flex-wrap items-baseline gap-x-2.5">

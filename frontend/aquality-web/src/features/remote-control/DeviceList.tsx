@@ -16,14 +16,14 @@ type DeviceListProps = {
 };
 
 // ──────────────────────────────────────────────────────────────────────
-// Tabla de dispositivos de tele-control con filtrado y búsqueda (R13, R23)
-// F25: sin tope de dispositivos; la tabla dibuja de a PASO_FILAS filas
-// (una red real puede tener miles de válvulas).
+// Table of remote control devices with filtering and search (R13, R23)
+// F25: no cap on devices; the table draws ROW_STEP rows at a time
+// (a real network can have thousands of valves).
 // ──────────────────────────────────────────────────────────────────────
 
 export const ROW_STEP = 200;
 
-/** Filas a dibujar: las primeras `n` y, si está más abajo, la seleccionada. */
+/** Rows to draw: the first `n` and, if it is further down, the selected one. */
 export function visibleRows(filtered: Device[], n: number, selected: string | null): Device[] {
   const first = filtered.slice(0, n);
   if (selected && !first.some((d) => d.id === selected)) {
@@ -43,11 +43,11 @@ export default function DeviceList({
   const [typeFilter, setTypeFilter] = useState<DeviceType | "todos">("todos");
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Zustand: Instancia del mapa para flyTo (R7)
+  // Zustand: map instance for flyTo (R7)
   const { mapInstance } = useMapInstanceStore();
   const { selectedElement } = useMapStore();
 
-  // Sincronización GIS → DeviceList: Al seleccionar en el mapa, resaltar dispositivo (R23)
+  // GIS → DeviceList sync: when selecting on the map, highlight the device (R23)
   useEffect(() => {
     if (selectedElement) {
       const match = devices.find((d) => d.id === selectedElement.id);
@@ -57,7 +57,7 @@ export default function DeviceList({
     }
   }, [selectedElement, devices, selectedDeviceId, onSelectDevice]);
 
-  // Filtrado y búsqueda reactiva
+  // Reactive filtering and search
   const filteredDevices = useMemo(() => {
     return devices.filter((d) => {
       const typeMatches = typeFilter === "todos" || d.type === typeFilter;
@@ -69,7 +69,7 @@ export default function DeviceList({
     });
   }, [devices, typeFilter, searchQuery]);
 
-  // Dibujo por tramos: se reinicia al cambiar el filtro o la búsqueda
+  // Drawn in stretches: it restarts when the filter or the search changes
   const filterKey = `${typeFilter}|${searchQuery}`;
   const [stretch, setStretch] = useState({ key: filterKey, n: ROW_STEP });
   const howMany = stretch.key === filterKey ? stretch.n : ROW_STEP;
@@ -79,7 +79,7 @@ export default function DeviceList({
   );
   const remaining = Math.max(0, filteredDevices.length - howMany);
 
-  // Centrar mapa en dispositivo seleccionado (R13)
+  // Centre the map on the selected device (R13)
   const handleFlyToDevice = (device: Device) => {
     if (!mapInstance || device.lon == null || device.lat == null) return;
     mapInstance.flyTo({
@@ -95,7 +95,7 @@ export default function DeviceList({
     handleFlyToDevice(device);
   };
 
-  // Estado de carga
+  // Loading state
   if (isLoading) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-fg-muted gap-2">
@@ -107,9 +107,9 @@ export default function DeviceList({
 
   return (
     <div className="flex flex-col h-full gap-2 overflow-hidden">
-      {/* ─── Barra de búsqueda y filtros ─── */}
+      {/* ─── Search bar and filters ─── */}
       <div className="flex items-center gap-1.5 shrink-0">
-        {/* Buscador */}
+        {/* Search box */}
         <div className="relative flex-1">
           <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-fg-subtle" />
           <input
@@ -121,7 +121,7 @@ export default function DeviceList({
           />
         </div>
 
-        {/* Filtros rápidos de tipo */}
+        {/* Quick type filters */}
         <div className="flex items-center gap-0.5 shrink-0">
           {(["todos", "valve", "pump"] as const).map((type) => (
             <button
@@ -149,7 +149,7 @@ export default function DeviceList({
         </div>
       </div>
 
-      {/* ─── Encabezados de la tabla ─── */}
+      {/* ─── Table headers ─── */}
       <div className="grid grid-cols-[1fr_60px_60px_56px_32px] gap-1 text-xs text-fg-subtle font-bold px-2 shrink-0">
         <span>Dispositivo</span>
         <span className="text-center">Tipo</span>
@@ -158,7 +158,7 @@ export default function DeviceList({
         <span />
       </div>
 
-      {/* ─── Lista virtualizada simple de dispositivos ─── */}
+      {/* ─── Simple virtualised device list ─── */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 scrollbar-thin scrollbar-thumb-white/10">
         {filteredDevices.length === 0 ? (
           <div className="flex items-center justify-center h-full text-xs text-fg-subtle">
@@ -184,7 +184,7 @@ export default function DeviceList({
                       : "bg-transparent border border-transparent hover:bg-fg/[0.03] hover:border-fg/5"
                   }`}
                 >
-                  {/* Columna 1: ID + Zona */}
+                  {/* Column 1: id + zone */}
                   <div className="flex flex-col gap-0.5 truncate">
                     <span className={`tabular-nums font-bold text-xs ${isSelected ? "text-status-info" : "text-fg"}`}>
                       {device.id}
@@ -192,7 +192,7 @@ export default function DeviceList({
                     <span className="text-xs text-fg-subtle truncate">{device.zone}</span>
                   </div>
 
-                  {/* Columna 2: Tipo */}
+                  {/* Column 2: type */}
                   <div className="flex items-center justify-center">
                     {device.type === "valve" ? (
                       <div className="flex items-center gap-1 text-status-info">
@@ -207,7 +207,7 @@ export default function DeviceList({
                     )}
                   </div>
 
-                  {/* Columna 3: Estado (Badge) */}
+                  {/* Column 3: status (badge) */}
                   <div className="flex items-center justify-center">
                     <span
                       className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-bold  ${
@@ -216,18 +216,18 @@ export default function DeviceList({
                           : "bg-transparent text-fg-muted border border-line-strong"
                       }`}
                     >
-                      {/* Cerrada no es una alarma (DESIGN.md): punto hueco y texto neutro, no rojo */}
+                      {/* Closed is not an alarm (DESIGN.md): hollow dot and neutral text, not red */}
                       <span className={`h-1.5 w-1.5 rounded-full ${isOpen ? "bg-fg" : "border border-fg-muted"}`} />
                       {isOpen ? "ABR" : "CER"}
                     </span>
                   </div>
 
-                  {/* Columna 4: Diámetro real del enlace (no hay presión en un enlace) */}
+                  {/* Column 4: real diameter of the link (a link has no pressure) */}
                   <span className="text-right tabular-nums text-xs font-bold text-fg-muted">
                     {device.diameter_mm != null ? Math.round(device.diameter_mm) : "—"}
                   </span>
 
-                  {/* Columna 5: Localización en mapa */}
+                  {/* Column 5: location on the map */}
                   <div className="flex items-center justify-center">
                     <MapPin className={`h-3 w-3 ${isSelected ? "text-status-info" : "text-line-strong"}`} />
                   </div>
@@ -248,7 +248,7 @@ export default function DeviceList({
         )}
       </div>
 
-      {/* ─── Contador inferior ─── */}
+      {/* ─── Bottom counter ─── */}
       <div className="flex items-center justify-between px-2 py-1 text-xs text-fg-subtle shrink-0 border-t border-fg/5">
         <span>
           {filteredDevices.length} de {devices.length} dispositivos

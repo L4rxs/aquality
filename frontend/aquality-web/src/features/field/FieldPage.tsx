@@ -56,22 +56,22 @@ function saveStorage(k: string, v: string) {
   try {
     window.localStorage.setItem(k, v);
   } catch {
-    /* almacenamiento no disponible: es solo una comodidad */
+    /* storage not available: it is only a convenience */
   }
 }
 
-/** "13,5" o "13.5" → 13.5 ; vacío o inválido → null */
+/** "13,5" or "13.5" → 13.5 ; empty or invalid → null */
 function parseNum(txt: string): number | null {
   const v = Number(txt.trim().replace(",", "."));
   return txt.trim() !== "" && Number.isFinite(v) ? v : null;
 }
 
-/** Ahora en hora de Colombia, para el campo de fecha y hora de la lectura. */
+/** Now in Colombia time, for the date and time field of the reading. */
 function localNow(): string {
   return localColombia(new Date());
 }
 
-/** Δ medido − simulado con su semáforo (umbrales de auditoria_reglas, F6). */
+/** Δ measured − simulated with its traffic light (audit_rules thresholds, F6). */
 function Delta({ delta }: { delta: number | null }) {
   const { validation } = useValidationThresholds(useActiveNetworkId());
   if (delta == null) return <span className="text-fg-subtle">—</span>;
@@ -92,7 +92,7 @@ function Alert({ children }: { children: React.ReactNode }) {
   );
 }
 
-// ─────────────────────────────── Selector de nodo ───────────────────────────
+// ─────────────────────────────── Node selector ───────────────────────────
 
 function NodeSelector({
   nodes,
@@ -105,7 +105,7 @@ function NodeSelector({
   value: string;
   onChange: (id: string) => void;
 }) {
-  // El padre remonta este componente (key) cuando cambia el nodo elegido
+  // The parent remounts this component (key) when the chosen node changes
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
   const options = useMemo(() => {
@@ -164,9 +164,9 @@ function NodeSelector({
   );
 }
 
-// ─────────────────────────────── Plan de visita (F12) ───────────────────────
+// ─────────────────────────────── Visit plan (F12) ───────────────────────
 
-/** Lectura contra un plan preparado por la oficina: elegir el punto pendiente. */
+/** Reading against a plan prepared by the office: choose the pending point. */
 function VisitPlan({
   networkId,
   planId,
@@ -308,7 +308,7 @@ function LoggerResultCard({ r }: { r: DataloggerResult }) {
   );
 }
 
-// ─────────────────────────────── Página ───────────────────────────────────
+// ─────────────────────────────── Page ───────────────────────────────────
 
 export default function FieldPage() {
   const params = useSearchParams();
@@ -316,7 +316,7 @@ export default function FieldPage() {
   const selected = useMapStore((s) => s.selectedNetworkId);
   const setNetworkId = useMapStore((s) => s.setNetworkId);
 
-  // ?red= del enlace "Registrar medición aquí" del mapa
+  // ?network= from the "Registrar medición aquí" link of the map (?red= before E0i4)
   useEffect(() => {
     const r = Number(params.get("network") ?? params.get("red"));
     if (r && r !== selected) setNetworkId(r);
@@ -343,7 +343,7 @@ export default function FieldPage() {
   const [file, setFile] = useState<File | null>(null);
   const [zone, setZone] = useState("America/Bogota");
   const [errorForm, setErrorForm] = useState<string | null>(null);
-  // F12: plan de visita contra el que se registra (?red=&plan= desde /visits)
+  // F12: visit plan against which it is recorded (?network=&plan= from /visits)
   const [plan, setPlan] = useState<{ network: number; id: number | null } | null>(() => {
     const p = Number(params.get("plan"));
     const r = Number(params.get("network") ?? params.get("red"));
@@ -412,8 +412,8 @@ export default function FieldPage() {
   const m = metrics.data;
 
   return (
-    // html/body son 100vh sin scroll (el mapa ocupa el viewport): esta vista
-    // define su propio contenedor desplazable para que funcione en celular.
+    // html/body are 100vh without scroll (the map fills the viewport): this view defines its own
+    // scrollable container so it works on a phone.
     <div data-testid="campo-scroll" className="h-screen overflow-y-auto bg-surface-base text-[15px] text-fg">
       <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-line bg-surface-card px-4">
         <AqualityLogo href="/overview" wordmark={false} size={28} label="AQUALITY: ir al centro de operaciones" />
@@ -425,7 +425,7 @@ export default function FieldPage() {
       </header>
 
       <main className="mx-auto grid max-w-6xl gap-4 p-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
-        {/* ── Formulario ── */}
+        {/* ── Form ── */}
         <form onSubmit={send} className="flex flex-col gap-4 rounded-lg bg-surface-card p-4" aria-label="Registrar medición">
           <div role="tablist" aria-label="Tipo de captura" className="grid grid-cols-2 gap-1 rounded-md bg-surface-base p-1">
             {([["manometro", "Manómetro", Gauge], ["logger", "Data-logger (CSV)", FileUp]] as const).map(([k, t, Icon]) => (
@@ -542,7 +542,7 @@ export default function FieldPage() {
           </button>
         </form>
 
-        {/* ── Resultado, métricas e historial ── */}
+        {/* ── Result, metrics and history ── */}
         <div className="flex min-w-0 flex-col gap-4">
           {mode === "manometro" && spot.data && <SpotResultCard r={spot.data} />}
           {mode === "logger" && logger.data && <LoggerResultCard r={logger.data} />}

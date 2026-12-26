@@ -8,14 +8,14 @@ import { asApiError } from "@/lib/api/errors";
 import AqualityLogo from "@/components/brand/AqualityLogo";
 import { internalDestination } from "@/lib/internalDestination";
 
-// Capacidades reales del producto (ver PRODUCT.md), con el motor que las respalda.
+// Real capabilities of the product (see PRODUCT.md), with the engine behind each one.
 const CAPABILITIES = [
   { name: "Simulación en el navegador", engine: "EPANET" },
   { name: "Pronóstico de demanda a 24 horas", engine: "N-HiTS" },
   { name: "Detección de anomalías", engine: "STUMPY" },
 ];
 
-// Planos del logo, ampliados y casi invisibles como fondo del panel de marca.
+// Planes of the logo, enlarged and almost invisible as the background of the brand panel.
 function LogoBackdrop() {
   return (
     <svg
@@ -35,8 +35,8 @@ function LogoBackdrop() {
   );
 }
 
-// 429 del login: la IP o el usuario acumularon 10 intentos fallidos.
-// Retry-After trae los segundos que faltan para poder intentar de nuevo.
+// 429 from the login: the IP or the username reached 10 failed attempts. Retry-After brings the
+// seconds left before trying again.
 function lockMessage(retryAfter: unknown): string {
   const seconds = Number(retryAfter);
   const wait =
@@ -56,13 +56,14 @@ export default function LoginPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-  // F24c (D-M2-4): vacío; antes traía "admin" escrito (pista para fuerza bruta y "admin<usuario>")
+  // F24c (D-M2-4): empty; it used to come with "admin" written (a hint for brute force and
+  // "admin<usuario>")
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-  // F24c (D-M2-3): true solo en el cliente ya hidratado. Las pruebas E2E esperan
-  // `form[data-hydrated="true"]` antes de escribir: lo escrito antes de hidratar se perdía.
+  // F24c (D-M2-3): true only in the hydrated client. The E2E tests wait for
+  // `form[data-hydrated="true"]` before typing: what was typed before hydration was lost.
   const hydrated = useSyncExternalStore(
     subscribeToNothing,
     () => true,
@@ -78,8 +79,8 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
-      // OAuth2 password flow: la API responde 200 y fija la cookie httpOnly
-      // `access_token` (el navegador la adjunta en las siguientes peticiones).
+      // OAuth2 password flow: the API answers 200 and sets the httpOnly cookie `access_token` (the
+      // browser attaches it to the next requests).
       const body = new URLSearchParams();
       body.append("username", username.trim());
       body.append("password", password);
@@ -90,7 +91,7 @@ export default function LoginPage() {
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("aq-authorized"));
       }
-      // Volver a la ruta protegida que pidió el login (solo rutas internas)
+      // Back to the protected route that asked for the login (internal routes only)
       const next = new URLSearchParams(window.location.search).get("next");
       const destination = internalDestination(next);
       setTimeout(() => {
@@ -98,11 +99,11 @@ export default function LoginPage() {
       }, 500);
     } catch (e) {
       const err = asApiError(e);
-      // El interceptor convierte los 401 en { message: "401_UNAUTHORIZED" }.
+      // The interceptor turns 401s into { message: "401_UNAUTHORIZED" }.
       const unauthorized =
         err.message === "401_UNAUTHORIZED" || err.response?.status === 401;
       if (err.response?.status === 429) {
-        // Bloqueo temporal por exceso de intentos fallidos (F2)
+        // Temporary lockout after too many failed attempts (F2)
         setError(lockMessage(err.response.headers?.["retry-after"]));
       } else {
         setError(
@@ -122,7 +123,7 @@ export default function LoginPage() {
   return (
     <div className="flex h-screen w-full flex-col overflow-y-auto bg-surface-base text-base text-fg lg:flex-row">
 
-      {/* ── PANEL DE MARCA ── */}
+      {/* ── BRAND PANEL ── */}
       <section className="relative flex min-h-[420px] flex-col justify-between gap-10 overflow-hidden px-8 py-10 lg:min-h-0 lg:flex-[1.25] lg:px-14 lg:py-11">
         <LogoBackdrop />
 
@@ -148,7 +149,7 @@ export default function LoginPage() {
         <p className="relative text-sm text-fg-subtle">v1.0 · AQUALITY Platform</p>
       </section>
 
-      {/* ── FORMULARIO ── */}
+      {/* ── FORM ── */}
       <section className="flex flex-1 items-center justify-center border-t border-line bg-surface-card px-6 py-11 lg:border-t-0 lg:border-l">
         <form onSubmit={handleLogin} noValidate data-hydrated={hydrated ? "true" : "false"} className="flex w-full max-w-[400px] flex-col gap-5">
           <div>
@@ -173,8 +174,9 @@ export default function LoginPage() {
 
           <div className="flex flex-col gap-2">
             <label htmlFor="login-contrasena" className="font-semibold">Contraseña</label>
-            {/* F24d (D-M2b-7): "Mostrar" va después del campo en el DOM y en pantalla (dentro del
-                campo, a la derecha), así el orden de foco es usuario → contraseña → Mostrar → Ingresar. */}
+            {/* F24d (D-M2b-7): "Mostrar" comes after the field in the DOM and on screen (inside the
+                field, on the right), so the focus order is username → password → Mostrar →
+                Ingresar. */}
             <div className="relative">
               <input
                 id="login-contrasena"

@@ -13,20 +13,20 @@ const tag = "mb-1 block text-[13px] font-semibold text-fg-muted";
 export const MIN_PASSWORD = 10;
 
 /**
- * F27b (D-F11-11): la cuenta la creó un admin con una contraseña inicial. Antes
- * de usar la plataforma se cambia; el backend lo exige igual (403 en el resto
- * de la API hasta cambiarla).
+ * F27b (D-F11-11): the account was created by an admin with an initial password. It is changed
+ * before using the platform; the backend enforces it too (403 in the rest of the API until it is
+ * changed).
  */
 export default function InitialPasswordChange({ onChange }: { onChange: () => void }) {
   const [current, setCurrent] = useState("");
-  const [newOne, setNewOne] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [repeated, setRepeated] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const problem =
-    newOne && newOne.length < MIN_PASSWORD ? `La contraseña nueva debe tener al menos ${MIN_PASSWORD} caracteres.`
-    : repeated && newOne !== repeated ? "Las contraseñas nuevas no coinciden."
-    : newOne && newOne === current ? "La contraseña nueva debe ser distinta de la inicial."
+    newPassword && newPassword.length < MIN_PASSWORD ? `La contraseña nueva debe tener al menos ${MIN_PASSWORD} caracteres.`
+    : repeated && newPassword !== repeated ? "Las contraseñas nuevas no coinciden."
+    : newPassword && newPassword === current ? "La contraseña nueva debe ser distinta de la inicial."
     : null;
 
   const send = async (e: React.FormEvent) => {
@@ -35,7 +35,7 @@ export default function InitialPasswordChange({ onChange }: { onChange: () => vo
     setSending(true);
     setError(null);
     try {
-      await apiClient.post("/auth/change-password", { current_password: current, new_password: newOne });
+      await apiClient.post("/auth/change-password", { current_password: current, new_password: newPassword });
       onChange();
     } catch (err) {
       setError(describeApiError(err));
@@ -58,14 +58,14 @@ export default function InitialPasswordChange({ onChange }: { onChange: () => vo
         </div>
         <div>
           <label htmlFor="cpi-nueva" className={tag}>Contraseña nueva</label>
-          <input id="cpi-nueva" type="password" autoComplete="new-password" className={field} value={newOne} onChange={(e) => setNewOne(e.target.value)} />
+          <input id="cpi-nueva" type="password" autoComplete="new-password" className={field} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
         </div>
         <div>
           <label htmlFor="cpi-repetida" className={tag}>Repita la contraseña nueva</label>
           <input id="cpi-repetida" type="password" autoComplete="new-password" className={field} value={repeated} onChange={(e) => setRepeated(e.target.value)} />
         </div>
         {(problem || error) && <p role="alert" className="text-[13px] font-bold text-status-alarm">■ {problem ?? error}</p>}
-        <button type="submit" disabled={!current || !newOne || newOne !== repeated || !!problem || sending}
+        <button type="submit" disabled={!current || !newPassword || newPassword !== repeated || !!problem || sending}
           className="flex h-11 items-center justify-center rounded-md bg-fg font-bold text-surface-base disabled:opacity-50">
           Cambiar contraseña y continuar
         </button>

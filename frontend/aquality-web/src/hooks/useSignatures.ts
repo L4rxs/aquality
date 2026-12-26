@@ -4,11 +4,11 @@ import { apiClient } from "@/lib/api/client";
 import { downloadName } from "@/lib/api/downloads";
 
 // ──────────────────────────────────────────────────────────────────────
-// F27 · perfil profesional del ingeniero y firma electrónica.
-//   GET/PUT /professional-profile                   perfil propio (multipart)
-//   GET     /professional-profile/all              admin: perfiles y vencimientos
-//   POST    /professional-profile/{id}/validation    admin: validar o rechazar
-// La autorización la decide siempre el backend (require_role).
+// F27 · professional profile of the engineer and electronic signature.
+//   GET/PUT /professional-profile                    own profile (multipart)
+//   GET     /professional-profile/all                admin: profiles and expiries
+//   POST    /professional-profile/{id}/validation    admin: validate or reject
+// The backend (require_role) always decides the authorisation.
 // ──────────────────────────────────────────────────────────────────────
 
 export type Validity = "vigente" | "por_vencer" | "vencido" | "sin_certificado";
@@ -33,7 +33,7 @@ export type ProfessionalProfile = {
   notice: string | null;
   can_sign: boolean;
   not_signing_reason: string | null;
-  /** F27b: un perfil desactivado no firma ni avala; sus documentos firmados se conservan. */
+  /** F27b: a deactivated profile neither signs nor endorses; its signed documents are kept. */
   is_active?: boolean;
   deactivation_reason?: string | null;
 };
@@ -57,7 +57,7 @@ export function useMyProfile(isEnabled = true) {
 export function useSaveProfile() {
   const qc = useQueryClient();
   return useMutation<ProfessionalProfile, unknown, FormData>({
-    // El cliente envía JSON por defecto: sin este encabezado el FormData llega vacío.
+    // The client sends JSON by default: without this header the FormData arrives empty.
     mutationFn: async (f) => (await apiClient.put<ProfessionalProfile>("/professional-profile", f, {
       headers: { "Content-Type": "multipart/form-data" },
     })).data,
@@ -78,7 +78,7 @@ export function useProfilesAdmin(isEnabled: boolean) {
   });
 }
 
-/** F27b: el admin desactiva (con motivo) o reactiva un perfil profesional. */
+/** F27b: the admin deactivates (with a reason) or reactivates a professional profile. */
 export function useActivateProfile() {
   const qc = useQueryClient();
   return useMutation<ProfessionalProfile, unknown, { id: number; is_active: boolean; reason?: string }>({
@@ -98,13 +98,13 @@ export function useValidateProfile() {
   });
 }
 
-// ── Documentos firmables (F27): /signatures ────────────────────────────────
+// ── Signable documents (F27): /signatures ────────────────────────────────
 
 export type Document = {
   id: number;
   type: "dictamen_auditoria" | "reporte_regulatorio";
   reference_id: number;
-  /** F27b: identificador visible del dictamen (AUD-…) o del reporte (REP-…). */
+  /** F27b: visible identifier of the opinion (AUD-…) or of the report (REP-…). */
   public_id?: string | null;
   statement?: string | null;
   title: string;
@@ -160,7 +160,7 @@ export function useVoidDocument() {
   });
 }
 
-/** Descarga el PDF vigente del documento (el firmado si lo hay). */
+/** Downloads the current PDF of the document (the signed one if there is one). */
 export async function downloadDocument(id: number): Promise<void> {
   const r = await apiClient.get(`/signatures/${id}/pdf`, { responseType: "blob" });
   const name = downloadName(r.headers["content-disposition"], `documento_${id}.pdf`);
@@ -171,7 +171,7 @@ export async function downloadDocument(id: number): Promise<void> {
   URL.revokeObjectURL(a.href);
 }
 
-// ─────────────────────────── aval del conjunto de reglas ───────────────────
+// ─────────────────────────── endorsement of the rule set ───────────────────
 
 export type RuleEndorsement =
   | { is_endorsed: false; rules_version: string }
@@ -188,7 +188,10 @@ export type EndorsementStatus = {
     license_number: string;
     endorsed_at: string | null;
     is_current: boolean;
-    /** F27b: si el aval sigue avalando dictámenes nuevos y por qué no (revocado, perfil desactivado o vencido). */
+    /**
+     * F27b: whether the endorsement still backs new opinions and why not (revoked, profile
+     * deactivated or expired).
+     */
     engineer_id?: number;
     endorses?: boolean;
     not_endorsing_reason?: string | null;
@@ -213,7 +216,10 @@ export function useEndorseRules() {
   });
 }
 
-/** F27b: revoca un aval con motivo (quien lo dio o un admin). Los dictámenes firmados no cambian. */
+/**
+ * F27b: revokes an endorsement with a reason (whoever gave it or an admin). The signed opinions do
+ * not change.
+ */
 export function useRevokeEndorsement() {
   const qc = useQueryClient();
   return useMutation<EndorsementStatus, unknown, { id: number; reason: string }>({

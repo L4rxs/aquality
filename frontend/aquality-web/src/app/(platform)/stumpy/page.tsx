@@ -4,13 +4,13 @@
 import React from "react";
 import AnomalyDashboard from "@/features/stumpy/AnomalyDashboard";
 
-// Página del Módulo STUMPY (Detección de Anomalías Transitorias - R13, R23)
-// El HydraulicMap, MapToolbar y PropertiesPanel viven en AqualityShell y nunca se reinician.
-// Esta página solo aporta el panel específico de anomalías STUMPY.
+// STUMPY module page (detection of transient anomalies - R13, R23). HydraulicMap, MapToolbar and
+// PropertiesPanel live in AqualityShell and are never restarted. This page only adds the panel
+// specific to STUMPY anomalies.
 export default function StumpyPage() {
   return (
     <>
-      {/* Dashboard Flotante STUMPY de Anomalías (Virtualización + ECharts Canvas) */}
+      {/* Floating STUMPY anomaly dashboard (virtualisation + ECharts Canvas) */}
       <AnomalyDashboard />
     </>
   );

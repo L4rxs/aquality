@@ -3,15 +3,15 @@ import { HYDRAULIC_ICONS, type IconName } from "@/lib/maplibre/hydraulicIcons";
 
 type Props = {
   name: IconName;
-  /** Válvula cerrada: corbatín relleno. */
+  /** Closed valve: filled bow tie. */
   closed?: boolean;
   size?: number;
   className?: string;
-  /** Texto para lectores de pantalla; sin él el ícono es decorativo. */
+  /** Text for screen readers; without it the icon is decorative. */
   title?: string;
 };
 
-/** Ícono hidráulico (F24a) en SVG con `currentColor`: la misma definición que dibuja el mapa. */
+/** Hydraulic icon (F24a) in SVG with `currentColor`: the same definition the map draws. */
 export default function HydraulicIcon({ name, closed = false, size = 20, className, title }: Props) {
   const def = HYDRAULIC_ICONS[name];
   const bowtie = "M4 10v10l8-5zM20 10v10l-8-5z";
