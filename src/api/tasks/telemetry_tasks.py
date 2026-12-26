@@ -1,25 +1,22 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Módulo: Tareas Celery de Telemetría IoT/SCADA
-Fecha: 2026-05-14
-Versión: 7.0.0
-Dependencias: celery, sqlalchemy, api.core.database
+Celery tasks of the IoT/SCADA telemetry.
 
-Descripción:
-  Tareas periódicas para el pipeline de telemetría:
+Periodic tasks of the telemetry pipeline:
 
-  1. Agregación: telemetry_raw → telemetry_averages (ventanas 5min con date_bin PG14+)
-  2. Fusión Gemelo-Sensor: compara promedios medidos vs simulación más reciente
-  3. Alertas por desviación: si |delta| > 15% → INSERT en tabla alertas tipo 'desviacion_telemetria'
-  4. Limpieza: elimina datos crudos > 7 días de antigüedad
+1. Aggregation: telemetry_raw → telemetry_averages (5 min windows with date_bin)
+2. Twin-sensor fusion: compares measured averages with the most recent simulation
+3. Deviation alerts: if |delta| > 15 % → INSERT in the alerts table with type
+   'desviacion_telemetria'
+4. Cleanup: deletes raw data older than 7 days
 
-  Cola: general (celery-general, concurrency=4). NUNCA usar queue 'simulacion'.
-  Patrón SQL: text() + dict. JOINs con nodos siempre con PK compuesta (red_id, id).
-  Timezone: todo en UTC.
+Queue: default. NEVER use a simulation queue.
+SQL pattern: text() + dict. JOINs with nodes always with the composite PK (network_id, id).
+Time zone: everything in UTC.
 """
 
 # =============================================================================
-# 1. IMPORTS (Orden estricto: stdlib → third-party → locales)
+# 1. IMPORTS (strict order: stdlib → third-party → local)
 # =============================================================================
 
 import logging
@@ -34,28 +31,28 @@ logger = logging.getLogger(__name__)
 
 
 # =============================================================================
-# 2. TAREA: Agregar + Fusionar + Alertas por Desviación
+# 2. TASK: aggregate + fuse + deviation alerts
 # =============================================================================
 
 
-@shared_task(name="api.tasks.telemetry_tasks.agregar_fusionar_telemetria")
-def agregar_fusionar_telemetria():
+@shared_task(name="api.tasks.telemetry_tasks.aggregate_fuse_telemetry")
+def aggregate_fuse_telemetry():
     """
-    Pipeline periódico (cada 5 min vía Celery Beat):
+    Periodic pipeline (every 5 min through Celery Beat):
 
-    Paso 1 — Agregación:
-        Agrupa telemetry_raw (últimos 10 min, calidad='valido')
-        en ventanas fijas de 5 min usando date_bin() (PG14+).
-        Inserta promedios en telemetry_averages.
+    Step 1 — Aggregation:
+        Groups telemetry_raw (last 10 min, 'valido' quality)
+        in fixed 5 min windows with date_bin().
+        Inserts averages in telemetry_averages.
 
-    Paso 2 — Fusión Gemelo-Sensor:
-        Compara promedios medidos (telemetry_averages, última hora)
-        con la simulación más reciente (simulation_results).
-        Usa LEFT JOIN LATERAL para evitar queries N+1.
+    Step 2 — Twin-sensor fusion:
+        Compares measured averages (telemetry_averages, last hour)
+        with the most recent simulation (simulation_results).
+        Uses LEFT JOIN LATERAL to avoid N+1 queries.
 
-    Paso 3 — Alertas por desviación:
-        Si |medido - simulado| / simulado > 15% → inserta alerta
-        tipo 'desviacion_telemetria', severidad 'alta'.
+    Step 3 — Deviation alerts:
+        If |measured - simulated| / simulated > 15 % → inserts an alert of type
+        'desviacion_telemetria', severity 'alta'.
 
     Returns:
         dict: {"agregados": "ok", "alertas_desviacion": N}
@@ -63,13 +60,13 @@ def agregar_fusionar_telemetria():
     logger.info("[TELEMETRIA] Iniciando agregación + fusión...")
 
     with task_session() as db:
-        # -----------------------------------------------------------------
-        # PASO 1: Agregar raw → promedios (ventanas fijas 5 min, date_bin)
-        # -----------------------------------------------------------------
-        # date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') crea
-        # tumbling windows alineadas. Prohibido date_trunc-interval por solapamiento.
-        # Solo datos calidad='valido' de los últimos 10 min (margen de seguridad).
-        # 7.5-hardening: UPSERT Idempotente
+        # =============================================================================
+        # STEP 1: aggregate raw → averages (fixed 5 min windows, date_bin)
+        # =============================================================================
+        # date_bin('5 minutes', timestamp, TIMESTAMP '2000-01-01') creates aligned
+        # tumbling windows. date_trunc-interval is forbidden because it overlaps.
+        # Only 'valido' data of the last 10 min (safety margin).
+        # 7.5-hardening: idempotent UPSERT
         db.execute(
             text("""
             INSERT INTO telemetry_averages
@@ -99,13 +96,13 @@ def agregar_fusionar_telemetria():
         db.commit()
         logger.info("[TELEMETRIA] Paso 1: Agregación completada.")
 
-        # -----------------------------------------------------------------
-        # PASO 2: Fusión gemelo-sensor (presión: medido vs simulado)
-        # -----------------------------------------------------------------
-        # JOIN por (red, nodo, hora): cada promedio medido se compara
-        # con la presión simulada de su misma hora.
-        # Solo tipo_sensor='presion' (la variable comparable con simulation_results.presion).
-        alertas = 0
+        # =============================================================================
+        # STEP 2: twin-sensor fusion (pressure: measured against simulated)
+        # =============================================================================
+        # JOIN by (network, node, hour): each measured average is compared
+        # with the simulated pressure of its same hour.
+        # Only the 'presion' sensor type (the variable comparable with simulation_results.pressure).
+        alerts = 0
 
         rows = db.execute(
             text("""
@@ -126,9 +123,9 @@ def agregar_fusionar_telemetria():
         """)
         ).fetchall()
 
-        # -----------------------------------------------------------------
-        # PASO 3: Alertas por desviación > 15%
-        # -----------------------------------------------------------------
+        # =============================================================================
+        # STEP 3: alerts for deviation > 15 %
+        # =============================================================================
         alert_params = []
         for row in rows:
             if row.simulado and row.simulado > 0:
@@ -144,7 +141,7 @@ def agregar_fusionar_telemetria():
                         }
                     )
 
-        # Batch insert de alertas (evitar loop unitario con INSERT individual)
+        # Batch insert of alerts (avoids a loop of single INSERTs)
         if alert_params:
             db.execute(
                 text("""
@@ -157,26 +154,26 @@ def agregar_fusionar_telemetria():
                 """),
                 alert_params,
             )
-            alertas = len(alert_params)
+            alerts = len(alert_params)
 
         db.commit()
 
-    logger.info("[TELEMETRIA] ✅ Completado: alertas_desviacion=%d", alertas)
-    return {"agregados": "ok", "alertas_desviacion": alertas}
+    logger.info("[TELEMETRIA] ✅ Completado: alertas_desviacion=%d", alerts)
+    return {"agregados": "ok", "alertas_desviacion": alerts}
 
 
 # =============================================================================
-# 3. TAREA: Limpieza de datos crudos (retención 7 días)
+# 3. TASK: cleanup of raw data (7-day retention)
 # =============================================================================
 
 
-@shared_task(name="api.tasks.telemetry_tasks.limpiar_telemetria_raw")
-def limpiar_telemetria_raw():
+@shared_task(name="api.tasks.telemetry_tasks.clean_raw_telemetry")
+def clean_raw_telemetry():
     """
-    Elimina registros de telemetry_raw con más de 7 días de antigüedad.
+    Deletes telemetry_raw records older than 7 days.
 
-    Ejecutar diariamente vía Celery Beat.
-    Los datos relevantes ya fueron agregados en telemetry_averages (retención 2 años).
+    Runs daily through Celery Beat.
+    The relevant data was already aggregated in telemetry_averages (2-year retention).
 
     Returns:
         dict: {"eliminados": N, "timestamp": "ISO-8601"}
@@ -190,11 +187,11 @@ def limpiar_telemetria_raw():
             WHERE timestamp < NOW() - INTERVAL '7 days'
         """)
         )
-        eliminados = result.rowcount
+        removed = result.rowcount
         db.commit()
 
-    logger.info("[TELEMETRIA] ✅ Limpieza: %d registros eliminados", eliminados)
+    logger.info("[TELEMETRIA] ✅ Limpieza: %d registros eliminados", removed)
     return {
-        "eliminados": eliminados,
+        "eliminados": removed,
         "timestamp": datetime.now(UTC).isoformat(),
     }

@@ -39,7 +39,7 @@ Follow these concrete patterns whenever modifying `src/` or `alembic/`.
 ## 4. Celery Tasks
 
 - Register tasks under `src/api/tasks/` and route exclusively via `task_routes` in `src/core/celery_app.py` (do not hardcode `queue=` on decorators).
-- Inherit from `TareaRastreada` so task state transitions, timeouts, and failures are recorded idempotently and preserve RLS tenant context.
+- Inherit from `TrackedTask` so task state transitions, timeouts, and failures are recorded idempotently and preserve RLS tenant context.
 
 ## 5. Verification Before Finishing
 

@@ -3,7 +3,7 @@ F4: análisis de cierres en el backend (WNTR + networkx) en vez de epanet-js.
 
 - El resultado cubre TODOS los nodos del modelo, sin el corte de 1000 nodos
   del análisis WASM: se prueba con v9 (1592 nodos), directo y por la API con
-  un worker Celery real en la cola `simulacion_interactiva`.
+  un worker Celery real en la cola `simulation_interactive`.
 - Las válvulas de aislamiento salen de la topología del modelo; si no hay
   válvulas que aíslen el tramo, el resultado lo dice y solo cierra la tubería.
 - v9 se registra solo en la base de pruebas (si no está), leyendo su
@@ -180,13 +180,13 @@ class TestAnalisis:
 
 
 class TestColaYLimites:
-    def test_va_a_simulacion_interactiva_con_su_limite(self):
+    def test_va_a_la_cola_interactiva_con_su_limite(self):
         from core.celery_app import LIMITS, celery_app
 
-        nombre = "api.tasks.scenarios.analizar_cierre"
+        nombre = "api.tasks.scenarios.analyze_shutdown"
         assert nombre in celery_app.tasks
         ruta = celery_app.amqp.router.route({}, nombre)
-        assert ruta["queue"].name == "simulacion_interactiva"
+        assert ruta["queue"].name == "simulation_interactive"
         assert nombre in LIMITS
 
     def test_presion_minima_sale_de_auditoria_reglas(self, db):
@@ -264,7 +264,7 @@ def _esperar(client, token, task_id, limite_s=150):
         if d["estado_db"] in ("COMPLETED", "FAILED"):
             return d
         time.sleep(1)
-    pytest.fail(f"La tarea {task_id} no terminó en {limite_s} s (¿worker de simulacion_interactiva corriendo?)")
+    pytest.fail(f"La tarea {task_id} no terminó en {limite_s} s (¿worker de simulation_interactive corriendo?)")
 
 
 class TestEndpoint:
@@ -312,7 +312,7 @@ class TestEndpoint:
                 ),
                 {"i": r.json()["task_id"]},
             ).first()
-        assert fila == ("cierre", "api.tasks.scenarios.analizar_cierre", 1)
+        assert fila == ("cierre", "api.tasks.scenarios.analyze_shutdown", 1)
 
     def test_tuberia_inexistente_404(self, client, red_v9, ingeniero_token):
         r = client.post(

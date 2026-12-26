@@ -284,7 +284,7 @@ def _serie(seed=0, caida=0.0):
 
 class TestIASoloTelemetria:
     def test_red_sin_telemetria_no_produce_alertas_de_ia(self, db, client, admin_token):
-        from api.tasks.ai_tasks import detectar_anomalias_stumpy
+        from api.tasks.ai_tasks import detect_stumpy_anomalies
 
         con_datos = {
             r[0]
@@ -293,7 +293,7 @@ class TestIASoloTelemetria:
             )
         }
         antes = db.execute(text("SELECT COUNT(*) FROM alerts WHERE origin = 'ia_telemetria'")).scalar()
-        res = detectar_anomalias_stumpy()
+        res = detect_stumpy_anomalies()
         assert res["estado"] == "completado"
         for r in res["redes"]:
             if r["red_id"] not in con_datos:
@@ -317,7 +317,7 @@ class TestIASoloTelemetria:
         assert r.status_code == 404
 
     def test_sin_telemetria_no_hay_pronostico(self, db, client, admin_token):
-        from api.tasks.ai_tasks import entrenar_nhits
+        from api.tasks.ai_tasks import train_nhits
 
         red = _red(db, "cerete")["id"]
         r = client.get(
@@ -327,7 +327,7 @@ class TestIASoloTelemetria:
         assert r.status_code == 200 and r.json()["sin_telemetria"] is True
         assert r.json()["predicciones"] == [] and "telemetría real" in r.json()["mensaje"]
         if not db.execute(text("SELECT 1 FROM telemetry_averages WHERE sensor_type = 'caudal' LIMIT 1")).first():
-            assert "sin entrenar" in entrenar_nhits()
+            assert "sin entrenar" in train_nhits()
 
     def test_la_ia_no_lee_resultados_de_simulacion(self):
         for ruta in ("src/api/tasks/ai_tasks.py", "src/api/routers/kpis.py"):
@@ -335,10 +335,10 @@ class TestIASoloTelemetria:
 
     def test_patron_repetido_no_es_anomalia(self, sensor_sintetico):
         """Con el percentil 95 anterior, cualquier serie tenía 'anomalías'."""
-        from api.tasks.ai_tasks import detectar_anomalias_stumpy
+        from api.tasks.ai_tasks import detect_stumpy_anomalies
 
         red = sensor_sintetico(_serie(seed=1))
-        res = next(r for r in detectar_anomalias_stumpy()["redes"] if r["red_id"] == red)
+        res = next(r for r in detect_stumpy_anomalies()["redes"] if r["red_id"] == red)
         assert res["estado"] == "evaluada" and res["sensores"] >= 1
         with SessionLocal() as s:
             assert (
@@ -349,10 +349,10 @@ class TestIASoloTelemetria:
             )
 
     def test_caida_en_telemetria_genera_alerta_con_evidencia(self, sensor_sintetico):
-        from api.tasks.ai_tasks import detectar_anomalias_stumpy
+        from api.tasks.ai_tasks import detect_stumpy_anomalies
 
         red = sensor_sintetico(_serie(seed=2, caida=12))
-        detectar_anomalias_stumpy()
+        detect_stumpy_anomalies()
         with SessionLocal() as s:
             filas = (
                 s.execute(
@@ -370,7 +370,7 @@ class TestIASoloTelemetria:
         assert d["evidencia"] == "telemetria" and d["puntaje"] > d["factor"] * d["referencia"]
         assert d["regla_presion_minima"]["valor"] == minimo["valor"]
         # La segunda pasada no duplica
-        detectar_anomalias_stumpy()
+        detect_stumpy_anomalies()
         with SessionLocal() as s:
             assert (
                 s.execute(
@@ -381,15 +381,15 @@ class TestIASoloTelemetria:
 
     @pytest.mark.parametrize("seed", range(10))
     def test_discordia_sintetica(self, seed):
-        from api.tasks.ai_tasks import evaluar_discordia
+        from api.tasks.ai_tasks import evaluate_discordance
 
-        assert evaluar_discordia(_serie(seed)) is None
-        assert evaluar_discordia(_serie(seed, caida=12)) is not None
+        assert evaluate_discordance(_serie(seed)) is None
+        assert evaluate_discordance(_serie(seed, caida=12)) is not None
 
     def test_serie_corta_no_se_evalua(self):
-        from api.tasks.ai_tasks import evaluar_discordia
+        from api.tasks.ai_tasks import evaluate_discordance
 
-        assert evaluar_discordia(_serie()[:48]) is None
+        assert evaluate_discordance(_serie()[:48]) is None
 
 
 # ── 4. Histórico rotulado y datos honestos ──────────────────────────────────

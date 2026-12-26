@@ -18,7 +18,7 @@ from api.services.confidence import (
     recompute_confidence,
     recompute_levels,
 )
-from api.tasks.calibration import _obtener_mediciones_presion
+from api.tasks.calibration import _get_pressure_measurements
 from epanet.simulator import get_default_inp_path, simulate_network
 
 NODO = "BQ_BELLA_VISTA"
@@ -425,6 +425,6 @@ def test_calibracion_valida_con_mediciones_de_campo(db, cerete):
         field_worker_id=None,
         node_id=NODO,
     )
-    med = _obtener_mediciones_presion(db, cerete)
+    med = _get_pressure_measurements(db, cerete)
     hora_local = ts.astimezone(timezone(timedelta(hours=-5))).hour
     assert med[(NODO, hora_local)] == pytest.approx(sim, abs=1e-3)

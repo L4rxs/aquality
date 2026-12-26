@@ -41,7 +41,7 @@ def trigger_reporte_semanal(
 
     task_id = enqueue(
         db,
-        "api.tasks.report_tasks.generar_pdf_semanal",
+        "api.tasks.report_tasks.generate_weekly_pdf",
         kind="reporte_pdf",
         reference_id=mun[0],
         network_id=mun[0],

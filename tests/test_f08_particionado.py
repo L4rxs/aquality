@@ -476,9 +476,9 @@ class TestMantenimiento:
     def test_tarea_diaria_registrada(self):
         from core.celery_app import LIMITS, TASK_ROUTES, celery_app
 
-        nombre = "api.tasks.particiones_tasks.mantener_particiones"
+        nombre = "api.tasks.partition_tasks.maintain_partitions"
         assert nombre in LIMITS
-        assert TASK_ROUTES["api.tasks.particiones_tasks.*"] == {"queue": "general"}
+        assert TASK_ROUTES["api.tasks.partition_tasks.*"] == {"queue": "default"}
         assert any(e["task"] == nombre for e in celery_app.conf.beat_schedule.values())
 
     def test_tarea_y_mantener_en_la_base(self, db):

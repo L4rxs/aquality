@@ -81,14 +81,14 @@ flowchart LR
         core["core/<br/>BD, seguridad, sesiones,<br/>bitácora, errores RFC 9457"]
         schemas["schemas/"]
     end
-    corep["src/core<br/>Celery (rutas, límites),<br/>TareaRastreada, configuración"]
+    corep["src/core<br/>Celery (rutas, límites),<br/>TrackedTask, configuración"]
     epanet["src/epanet<br/>importador y simulador WNTR"]
     scripts["src/scripts<br/>init, migraciones, respaldo,<br/>comparación de esquemas"]
     alembic["alembic/<br/>revisiones del esquema"]
 
     routers --> services
     routers --> core
-    routers -- "encolar()" --> corep
+    routers -- "enqueue()" --> corep
     tasks --> services
     tasks --> epanet
     services --> core

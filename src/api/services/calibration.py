@@ -169,7 +169,7 @@ def enqueue_pipeline(
         kind="calibracion",
         reference_id=owner_network_id,
         network_id=owner_network_id,
-        kwargs={"temp_path": path, "red_id": owner_network_id, "red_codigo": code, "usuario_id": user["id"]},
+        kwargs={"temp_path": path, "network_id": owner_network_id, "network_code": code, "user_id": user["id"]},
     )
     logger.info(
         "Pipeline calibración encolado en Celery: task_id=%s red=%s usuario_id=%s",
@@ -182,10 +182,10 @@ def enqueue_pipeline(
 
 def active_sha(code: str) -> str | None:
     """SHA-256 of the network's active model (F11: active version in the ``ModelStore``), or None if it has none."""
-    from api.tasks.calibration import _obtener_ruta_inp, sha256_archivo
+    from api.tasks.calibration import _get_inp_path, file_sha256
 
-    path = _obtener_ruta_inp(code)
-    return sha256_archivo(path) if path and os.path.exists(path) else None
+    path = _get_inp_path(code)
+    return file_sha256(path) if path and os.path.exists(path) else None
 
 
 def history(db: Session, network_id: int | None, code: str | None, limit: int) -> dict[str, Any]:
@@ -299,12 +299,12 @@ def _adjusted_nodes(db: Session, calibration_id: int, network_id: int) -> list[d
 def detail(db: Session, calibration_id: int) -> dict[str, Any]:
     """Candidate against the active model: metrics, factors, nodes, outdated and approvable (F6)."""
     from api.tasks.calibration import (
-        ESTADO_SOLO_FACTURACION,
-        ESTADOS_APROBABLES,
+        APPROVABLE_STATUSES,
         FACTOR_MAX,
         FACTOR_MIN,
-        FRASE_SIN_VALIDACION,
-        MAE_UMBRAL_MCA,
+        MAE_THRESHOLD_MWC,
+        NO_VALIDATION_PHRASE,
+        STATUS_BILLING_ONLY,
     )
 
     cal = (
@@ -339,9 +339,9 @@ def detail(db: Session, calibration_id: int) -> dict[str, Any]:
     candidate = cal.get("archivo_inp_candidato")
     stale = bool(base_sha and is_active and base_sha != is_active and cal["estado"] != "aprobado")
     candidate_exists = documents.exists(candidate)
-    approvable = cal["estado"] in ESTADOS_APROBABLES and not stale and candidate_exists
+    approvable = cal["estado"] in APPROVABLE_STATUSES and not stale and candidate_exists
     mae_before, mae_after = _f(cal["mae_antes"]), _f(cal["mae_despues"])
-    billing_only = cal["estado"] == ESTADO_SOLO_FACTURACION
+    billing_only = cal["estado"] == STATUS_BILLING_ONLY
 
     return {
         "id": cal["id"],
@@ -356,7 +356,7 @@ def detail(db: Session, calibration_id: int) -> dict[str, Any]:
             "mejora_mca": round(mae_before - mae_after, 4)
             if mae_before is not None and mae_after is not None
             else None,
-            "criterio_mae_mca": MAE_UMBRAL_MCA,
+            "criterio_mae_mca": MAE_THRESHOLD_MWC,
             "pares_validados": cal.get("pares_validados"),
             "nodos_ajustados": cal.get("nodos_ajustados"),
             "factor_promedio": _f(cal.get("factor_promedio")),
@@ -383,7 +383,7 @@ def detail(db: Session, calibration_id: int) -> dict[str, Any]:
         },
         "aprobable": approvable,
         "requiere_frase": billing_only,
-        "frase_confirmacion": FRASE_SIN_VALIDACION if billing_only else None,
+        "frase_confirmacion": NO_VALIDATION_PHRASE if billing_only else None,
         "archivo_inp_backup": cal.get("archivo_inp_respaldo_aprobacion") or cal.get("archivo_inp_anterior"),
         "task_id": cal.get("task_id"),
         "ejecutado_por_usuario": cal.get("ejecutado_por_usuario"),
@@ -400,14 +400,14 @@ def versions(db: Session, network_id: int) -> dict[str, Any]:
     if network_row is None:
         raise DomainError(404, "Red no encontrada")
 
-    from api.tasks.calibration import _obtener_ruta_inp, sha256_archivo
+    from api.tasks.calibration import _get_inp_path, file_sha256
 
-    path = _obtener_ruta_inp(network_row["codigo"])
+    path = _get_inp_path(network_row["codigo"])
     is_active = None
     if path and os.path.exists(path):
         is_active = {
             "archivo": os.path.basename(path),
-            "sha256": sha256_archivo(path),
+            "sha256": file_sha256(path),
             "modificado_en": datetime.fromtimestamp(os.path.getmtime(path), tz=UTC).isoformat(),
             "tamano_bytes": os.path.getsize(path),
         }
@@ -476,17 +476,17 @@ def approve(
     the broker does not answer, the approval is already recorded and ``simulacion_task_id`` is
     None.
     """
-    from api.tasks.calibration import AprobacionError, aprobar_calibracion
+    from api.tasks.calibration import ApprovalError, approve_calibration
 
     try:
-        result: dict[str, Any] = aprobar_calibracion(
+        result: dict[str, Any] = approve_calibration(
             db,
             calibration_id,
             user["id"],
-            confirmar_sin_validacion=confirm_without_validation,
-            confirmacion_texto=confirmation_text,
+            confirm_without_validation=confirm_without_validation,
+            confirmation_text=confirmation_text,
         )
-    except AprobacionError as e:
+    except ApprovalError as e:
         db.rollback()
         raise DomainError(e.http_status, str(e)) from e
 
@@ -496,7 +496,7 @@ def approve(
         ).scalar_one()
         result["simulacion_task_id"] = enqueue(
             db,
-            "tasks.simulation_tasks.simular_red_interactiva",
+            "tasks.simulation_tasks.simulate_network_interactive",
             kind="simulacion",
             reference_id=network_id,
             network_id=network_id,

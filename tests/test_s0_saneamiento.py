@@ -324,13 +324,13 @@ class TestTelecontrol:
         assert _estado_orden(cid) == "ejecutado"
 
     def test_p201_la_simulacion_no_revive_una_orden_ya_decidida(self, red_vacia, crear_usuario):
-        from api.tasks.scada_tasks import simular_antes_de_operar
+        from api.tasks.scada_tasks import simulate_before_operating
 
         u = crear_usuario()
         cid = _orden(red_vacia, u.id, "rechazado")
         with SessionLocal() as s:
             codigo = s.execute(text("SELECT code AS codigo FROM networks WHERE id = 1")).scalar_one()
-        simular_antes_de_operar(cid, "S0-V1", "closed", 1, codigo, u.id)
+        simulate_before_operating(cid, "S0-V1", "closed", 1, codigo, u.id)
         assert _estado_orden(cid) == "rechazado"
 
     def test_p302_aprobar_no_dice_que_ejecuto(self, client, red_vacia, crear_usuario):
@@ -348,11 +348,11 @@ class TestTareas:
     @pytest.mark.parametrize(
         ("ruta", "campo", "nombre"),
         [
-            ("/api/v1/redes/1/simulate", "task_id", "tasks.simulation_tasks.simular_red_interactiva"),
+            ("/api/v1/redes/1/simulate", "task_id", "tasks.simulation_tasks.simulate_network_interactive"),
             (
                 "/api/v1/red/confianza/recalcular?red_id=1",
                 "banda_task_id",
-                "api.tasks.confianza_tasks.recalcular_confianza_task",
+                "api.tasks.confidence_tasks.recompute_confidence_task",
             ),
         ],
     )

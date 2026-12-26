@@ -70,7 +70,7 @@ def red_cerete(db):
 @pytest.fixture
 def subir(client, admin_token, calibracion_aislada, db, monkeypatch, red_cerete):
     """Sube el CSV por red_id (como la pantalla); el pipeline corre aquí, sobre la copia."""
-    monkeypatch.setattr(cal, "_obtener_mediciones_presion", lambda db, red_id, dias=30: {})
+    monkeypatch.setattr(cal, "_get_pressure_measurements", lambda db, red_id, dias=30: {})
     creadas = []
 
     def _subir():
@@ -111,10 +111,10 @@ class TestFlujoPantalla:
         d = client.get(f"/api/v1/calibracion/historial/{r['calibracion_id']}", headers=_auth(admin_token)).json()
         assert d["red"]["codigo"] == "cerete"
         assert d["aprobable"] is True and d["requiere_frase"] is True
-        assert d["frase_confirmacion"] == cal.FRASE_SIN_VALIDACION
+        assert d["frase_confirmacion"] == cal.NO_VALIDATION_PHRASE
         # Sin mediciones: MAE "Sin datos" (None), nunca 0
         assert d["metricas"]["mae_antes_mca"] is None and d["metricas"]["mae_despues_mca"] is None
-        assert d["metricas"]["criterio_mae_mca"] == cal.MAE_UMBRAL_MCA
+        assert d["metricas"]["criterio_mae_mca"] == cal.MAE_THRESHOLD_MWC
         # Factores aplicados y limitados (columnas nuevas de la 026)
         assert d["factores"]["rango"] == [cal.FACTOR_MIN, cal.FACTOR_MAX]
         assert d["factores"]["aplicados"] == len(d["nodos"]) > 0
@@ -129,7 +129,7 @@ class TestFlujoPantalla:
         assert d["nodos_sin_ubicacion"] == 0
         assert d["modelo"]["candidato_existe"] and d["modelo"]["obsoleto"] is False
         assert d["modelo"]["base_sha256"] == d["modelo"]["activo_sha256"]
-        assert d["modelo"]["candidato_sha256"] == cal.sha256_archivo(r["archivo_candidato"])
+        assert d["modelo"]["candidato_sha256"] == cal.file_sha256(r["archivo_candidato"])
 
     def test_frase_obligatoria_y_aprobacion_registrada(
         self, client, admin_token, subir, calibracion_aislada, red_cerete, db
@@ -144,18 +144,18 @@ class TestFlujoPantalla:
             headers=_auth(admin_token),
             json={"confirmar_sin_validacion": True, "confirmacion_texto": "si"},
         )
-        assert mal.status_code == 422 and cal.FRASE_SIN_VALIDACION in mal.json()["detail"]
+        assert mal.status_code == 422 and cal.NO_VALIDATION_PHRASE in mal.json()["detail"]
         assert _bytes(activo) == original
 
         ok = client.post(
             f"/api/v1/calibracion/{cid}/aprobar",
             headers=_auth(admin_token),
-            json={"confirmar_sin_validacion": True, "confirmacion_texto": cal.FRASE_SIN_VALIDACION},
+            json={"confirmar_sin_validacion": True, "confirmacion_texto": cal.NO_VALIDATION_PHRASE},
         )
         assert ok.status_code == 200, ok.text
         body = ok.json()
         assert _bytes(activo) == _bytes(r["archivo_candidato"])
-        assert body["modelo_sha256"] == cal.sha256_archivo(str(activo))
+        assert body["modelo_sha256"] == cal.file_sha256(str(activo))
         # F11: la promoción es un cambio de puntero en la base; no hay temporales de escritura
 
         fila = db.execute(
@@ -163,21 +163,21 @@ class TestFlujoPantalla:
                                   FROM calibrations WHERE id = :i"""),
             {"i": cid},
         ).fetchone()
-        assert fila == ("aprobado", body["modelo_sha256"], cal.FRASE_SIN_VALIDACION)
+        assert fila == ("aprobado", body["modelo_sha256"], cal.NO_VALIDATION_PHRASE)
         b = db.execute(
             text("""SELECT detail AS detalle FROM access_logs WHERE action = 'calibracion_aprobada'
                                ORDER BY id DESC LIMIT 1""")
         ).scalar()
-        assert b["calibracion_id"] == cid and b["confirmacion_texto"] == cal.FRASE_SIN_VALIDACION
+        assert b["calibracion_id"] == cid and b["confirmacion_texto"] == cal.NO_VALIDATION_PHRASE
 
         v = client.get(f"/api/v1/calibracion/versiones?red_id={red_cerete}", headers=_auth(admin_token)).json()
         assert v["activo"]["sha256"] == body["modelo_sha256"]
         assert v["activo_desde_calibracion"] == cid
         primera = v["versiones"][0]
         assert primera["calibracion_id"] == cid and primera["es_activo"] is True
-        assert primera["sha256_anterior"] == cal.sha256_archivo(body["respaldo"])
+        assert primera["sha256_anterior"] == cal.file_sha256(body["respaldo"])
         assert primera["validado_en_campo"] is False
-        assert primera["sin_validacion_confirmado"] == cal.FRASE_SIN_VALIDACION
+        assert primera["sin_validacion_confirmado"] == cal.NO_VALIDATION_PHRASE
 
         d = client.get(f"/api/v1/calibracion/historial/{cid}", headers=_auth(admin_token)).json()
         assert d["aprobable"] is False and d["aprobado_por_usuario"] == "test_admin_75"
@@ -188,7 +188,7 @@ class TestFlujoPantalla:
         ok = client.post(
             f"/api/v1/calibracion/{r1['calibracion_id']}/aprobar",
             headers=_auth(admin_token),
-            json={"confirmar_sin_validacion": True, "confirmacion_texto": cal.FRASE_SIN_VALIDACION},
+            json={"confirmar_sin_validacion": True, "confirmacion_texto": cal.NO_VALIDATION_PHRASE},
         )
         assert ok.status_code == 200
         d = client.get(f"/api/v1/calibracion/historial/{r2['calibracion_id']}", headers=_auth(admin_token)).json()
@@ -233,7 +233,7 @@ class TestFlujoPantalla:
 
         from api.services.model_versions import ModelStore
 
-        ruta = cal._obtener_ruta_inp("cerete")
+        ruta = cal._get_inp_path("cerete")
         assert ruta is not None
         activa = ModelStore(db).active_version("cerete")
         assert activa is not None

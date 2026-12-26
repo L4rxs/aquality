@@ -34,7 +34,7 @@ def nrw_history(db: Session, code: str | None) -> dict[str, Any]:
 
     if not rows:
         return {
-            "mensaje": "Sin datos de balance aún. Ejecute la tarea Celery calcular_balance_hidrico.",
+            "mensaje": "Sin datos de balance aún. Ejecute la tarea Celery compute_water_balance.",
             "datos": [],
         }
     data = [

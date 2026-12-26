@@ -14,3 +14,8 @@ periódica marca error lo que lleve más del doble de su límite.
 **Consecuencias.** Una tarea nunca queda colgada sin explicación; el frontend sondea
 `/tareas/{id}` con plazo y reintento (paso 0 de F10a). Redis no se respalda: las sesiones
 son efímeras y las tareas abiertas se cierran con un motivo al restaurar (F7).
+
+**Actualización (E0i3, diciembre de 2026).** La decisión no cambia; los nombres pasan al
+inglés: colas `default` (antes `general`), `simulation_batch` (`simulacion_batch`),
+`simulation_interactive` (`simulacion_interactiva`), `audit` (`auditoria`) y `ml`; clase
+`TrackedTask` y función `enqueue()` en `src/core/tracked_task.py`; tabla `async_tasks`.

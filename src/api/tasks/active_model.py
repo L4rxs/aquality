@@ -1,9 +1,8 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Modelo activo de una red para tareas y para el motor (F11).
+"""Active model of a network for tasks and for the engine (F11).
 
-Los servicios reciben la sesión (F10b) y usan ``ModelStore`` /
-``ruta_activa_en``; las tareas de Celery, el simulador y el importador, que
-no siempre tienen una sesión a mano, usan `ruta_activa`.
+Services receive the session (F10b) and use ``ModelStore`` / ``active_path_in``; the Celery tasks,
+the simulator and the importer, which do not always have a session at hand, use `active_path`.
 """
 
 from __future__ import annotations
@@ -14,32 +13,31 @@ from api.core.database import task_session
 from api.services.model_versions import Database, ModelNotFound, ModelStore, ModelVersion, legacy_path
 
 
-def ruta_activa(codigo: str, db: Database | None = None) -> Path:
-    """Ruta local del modelo activo de la red, para leerlo (WNTR).
+def active_path(code: str, db: Database | None = None) -> Path:
+    """Local path of the network's active model, to read it (WNTR).
 
-    Si la red no tiene versión, adopta su ``red_activa.inp`` en una transacción
-    propia y confirmada (``ModelStore.adoptar``), para no dejar la fila de la red
-    bloqueada durante la transacción de quien llama. Si no hay versión ni se pudo
-    adoptar, devuelve la ruta anterior a F11 (que puede no existir).
+    If the network has no version, it adopts its ``red_activa.inp`` in its own committed transaction
+    (``ModelStore.adopt``), so the network's row is not locked during the caller's transaction. If there
+    is no version and none could be adopted, it returns the path from before F11 (which may not exist).
     """
     if db is not None:
-        version = _activa(db, codigo)
+        version = _active(db, code)
     else:
-        with task_session() as propia:
-            version = _activa(propia, codigo)
-    if version is None and legacy_path(codigo).is_file():
+        with task_session() as own:
+            version = _active(own, code)
+    if version is None and legacy_path(code).is_file():
         try:
-            with task_session() as propia:
-                version = ModelStore(propia).adopt(codigo)
+            with task_session() as own:
+                version = ModelStore(own).adopt(code)
         except ModelNotFound:
             version = None
     if version is None:
-        return legacy_path(codigo)
+        return legacy_path(code)
     return ModelStore.local_path(version)
 
 
-def _activa(db: Database, codigo: str) -> ModelVersion | None:
+def _active(db: Database, code: str) -> ModelVersion | None:
     try:
-        return ModelStore(db).active_version(codigo)
+        return ModelStore(db).active_version(code)
     except ModelNotFound:
         return None

@@ -237,7 +237,7 @@ class TestReporteFirmable:
 
         monkeypatch.setenv("REPORTES_DIR", str(tmp_path / "rep"))
         monkeypatch.setenv("AUDIT_DIR", str(tmp_path / "aud"))
-        r = report_tasks.generar_pdf_semanal.run("cerete")
+        r = report_tasks.generate_weekly_pdf.run("cerete")
         doc = signature.reference_items(db, "reporte_regulatorio", r["reporte_id"])
         assert doc and doc["estado"] == "pendiente_firma" and doc["reglas_version"] is None
         from api.services import documents

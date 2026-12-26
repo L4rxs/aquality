@@ -197,9 +197,9 @@ class ModeloActivo:
         self.codigo = codigo
 
     def ruta(self) -> Path:
-        from api.tasks.modelo_activo import ruta_activa
+        from api.tasks.active_model import active_path
 
-        return ruta_activa(self.codigo)
+        return active_path(self.codigo)
 
     def __fspath__(self) -> str:
         return str(self.ruta())
@@ -270,7 +270,7 @@ def calibracion_aislada(tmp_path, monkeypatch):
     import api.tasks.calibration as cal
     from core.celery_app import celery_app
 
-    monkeypatch.setattr(cal, "DIR_TRABAJO_CALIBRACION", str(tmp_path / "trabajo"))
+    monkeypatch.setattr(cal, "CALIBRATION_WORK_DIR", str(tmp_path / "trabajo"))
     ejecuciones = []
 
     def send_task_local(name, args=None, kwargs=None, **_opts):

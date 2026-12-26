@@ -1,21 +1,19 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Tareas de "Añadir red" (F25; paso 0A de F27).
+Tasks of "Add network" (F25; F27 step 0A).
 
-- ``analizar_importacion``: informe previo de un ``.inp`` subido (lectura,
-  coordenadas, diagnóstico y simulación de prueba). Corre en la cola
-  interactiva porque la pantalla espera su resultado; con una red de 5.000
-  nodos puede pasar de 30 s, más que el plazo del cliente HTTP.
-- ``run_red_upload_pipeline``: carga de una red confirmada (importación,
-  encuadre, simulación inicial y niveles de confianza). La red se crea inactiva
-  al confirmar y esta tarea la **activa** solo si todo terminó bien; si falla,
-  queda inactiva y la tarea en FAILED con el motivo (la pantalla lo muestra).
+- ``analyze_import``: preliminary report of an uploaded ``.inp`` (reading, coordinates, diagnosis
+  and trial simulation). It runs in the interactive queue because the screen waits for its result;
+  with a 5,000-node network it can take more than 30 s, longer than the HTTP client's timeout.
+- ``run_network_upload_pipeline``: load of a confirmed network (import, framing, initial simulation
+  and confidence levels). The network is created inactive when confirmed and this task **activates**
+  it only if everything went well; if it fails, it stays inactive and the task ends as FAILED with
+  the reason (the screen shows it).
 
-Cada etapa de la carga queda en el log con su duración y en el progreso de la
-tarea. La banda Monte Carlo de confianza (≈ 30 simulaciones completas, la mayor
-parte del tiempo en una red grande: era el hueco de ~170 s sin logs que vio el
-usuario) ya no retrasa la activación: se encola aparte en ``simulacion_batch``
-cuando la red ya está lista.
+Each stage of the load goes to the log with its duration and to the task's progress. The Monte Carlo
+confidence band (≈ 30 complete simulations, most of the time in a large network: it was the ~170 s
+gap without logs that the user saw) no longer delays the activation: it is enqueued apart in
+``simulation_batch`` when the network is already ready.
 """
 
 from __future__ import annotations
@@ -36,36 +34,36 @@ from epanet.simulator import simulate_network
 
 logger = logging.getLogger(__name__)
 
-TAREA_BANDA = "api.tasks.confianza_tasks.recalcular_confianza_task"
-# F27b (D-F11-2): la banda de confianza (unos 420 MB y 3 min con 5.000 nodos, medido en el PC del
-# usuario) coincidía con el primer dibujo de la red nueva (teselas y API). Se encola con retraso;
-# corre en simulacion_batch, que tiene un solo proceso con límite de memoria y se recicla.
-RETRASO_BANDA_S = int(os.getenv("CONFIANZA_RETRASO_TRAS_IMPORTAR_S", "300"))
+BAND_TASK = "api.tasks.confidence_tasks.recompute_confidence_task"
+# F27b (D-F11-2): the confidence band (about 420 MB and 3 min with 5,000 nodes, measured on the user's PC) coincided
+# with the first drawing of the new network (tiles and API). It is enqueued with a delay; it runs in simulation_batch,
+# which has a single process with a memory limit and is recycled.
+BAND_DELAY_S = int(os.getenv("CONFIANZA_RETRASO_TRAS_IMPORTAR_S", "300"))
 
 
-@shared_task(name="api.tasks.redes_tasks.analizar_importacion", bind=True)
-def analizar_importacion(self: Any, importacion_id: str) -> dict[str, Any]:
-    """Informe previo de una importación en estado ``analizando`` (ver `redes_alta.analizar_importacion`)."""
+@shared_task(name="api.tasks.network_tasks.analyze_import", bind=True)
+def analyze_import(self: Any, import_id: str) -> dict[str, Any]:
+    """Preliminary report of an import with status ``analizando`` (see `network_registration.analyze_import`)."""
     from api.services import network_registration
 
-    def progreso(etapa: str, porcentaje: int, mensaje: str) -> None:
-        # Transacción corta y propia: la pantalla lee el progreso mientras el análisis sigue.
-        with task_session() as corta:
-            network_registration.save_progress(corta, importacion_id, etapa, porcentaje, mensaje)
+    def progress(stage: str, percentage: int, message: str) -> None:
+        # Short transaction of its own: the screen reads the progress while the analysis goes on.
+        with task_session() as short:
+            network_registration.save_progress(short, import_id, stage, percentage, message)
 
     with task_session() as db:
-        return network_registration.analyze_import(db, importacion_id, progreso)
+        return network_registration.analyze_import(db, import_id, progress)
 
 
-def _encuadre(db: Session, red_id: int) -> None:
-    """``bounding_box`` de la red desde sus nodos (el mapa lo necesita para encuadrar)."""
+def _fit_view(db: Session, network_id: int) -> None:
+    """``bounding_box`` of the network from its nodes (the map needs it to frame the network)."""
     bbox = db.execute(
         text("""
         SELECT ST_XMin(ST_Extent(geom)), ST_YMin(ST_Extent(geom)),
                ST_XMax(ST_Extent(geom)), ST_YMax(ST_Extent(geom))
         FROM nodes WHERE network_id = :mid AND is_active = true
     """),
-        {"mid": red_id},
+        {"mid": network_id},
     ).fetchone()
     if bbox and bbox[0] is not None:
         db.execute(
@@ -77,95 +75,94 @@ def _encuadre(db: Session, red_id: int) -> None:
                 "y1": float(bbox[1]),
                 "x2": float(bbox[2]),
                 "y2": float(bbox[3]),
-                "mid": red_id,
+                "mid": network_id,
             },
         )
 
 
-@shared_task(name="api.tasks.redes_tasks.run_red_upload_pipeline", bind=True)
-def run_red_upload_pipeline(
+@shared_task(name="api.tasks.network_tasks.run_network_upload_pipeline", bind=True)
+def run_network_upload_pipeline(
     self: Any,
     inp_path: str | None,
-    red_id: int,
-    red_codigo: str,
-    activar_ia: bool,
-    usuario_id: int,
+    network_id: int,
+    network_code: str,
+    enable_ai: bool,
+    user_id: int,
 ) -> dict[str, Any]:
-    """Importa, encuadra, simula, calcula niveles de confianza y activa la red; luego encola la banda.
+    """Imports, frames, simulates, computes confidence levels and activates the network; then enqueues the band.
 
-    F11: el modelo sale del repositorio de modelos (versión activa de la red), no de
-    una ruta del servidor que confirmó la importación; ``inp_path`` queda por
-    compatibilidad con tareas encoladas antes de F11.
+    F11: the model comes from the model repository (the network's active version), not from a path on the
+    server that confirmed the import; ``inp_path`` stays for tasks enqueued before F11.
     """
     task_id = self.request.id
-    inicio = time.perf_counter()
-    tiempos: dict[str, float] = {}
-    logger.info("Carga de la red %s (id %s), tarea %s: inicio", red_codigo, red_id, task_id)
+    start = time.perf_counter()
+    timings: dict[str, float] = {}
+    logger.info("Carga de la red %s (id %s), tarea %s: inicio", network_code, network_id, task_id)
 
     with task_session() as db:
 
-        def etapa(nombre: str, mensaje: str, progreso: int) -> None:
-            """Log con el tiempo acumulado, progreso de Celery y mensaje en async_tasks."""
+        def stage(name: str, message: str, progress: int) -> None:
+            """Log with the accumulated time, Celery progress and message in async_tasks."""
             logger.info(
                 "Carga de la red %s: %s (%s %%, %.1f s)",
-                red_codigo,
-                mensaje,
-                progreso,
-                time.perf_counter() - inicio,
+                network_code,
+                message,
+                progress,
+                time.perf_counter() - start,
             )
-            self.update_state(state="IN_PROGRESS", meta={"progress": progreso, "mensaje": mensaje, "etapa": nombre})
+            self.update_state(state="IN_PROGRESS", meta={"progress": progress, "mensaje": message, "etapa": name})
             db.execute(
                 text("UPDATE async_tasks SET status = 'IN_PROGRESS', result = CAST(:r AS JSONB) WHERE id = :t"),
-                {"r": json.dumps({"mensaje": mensaje, "etapa": nombre, "progreso": progreso}), "t": task_id},
+                {"r": json.dumps({"mensaje": message, "etapa": name, "progreso": progress}), "t": task_id},
             )
             db.commit()
 
-        def medir(nombre: str, t0: float) -> None:
-            tiempos[nombre] = round(time.perf_counter() - t0, 2)
+        def measure(name: str, t0: float) -> None:
+            timings[name] = round(time.perf_counter() - t0, 2)
 
         try:
-            etapa("importacion", "Importando nodos y tuberías", 10)
+            stage("importacion", "Importando nodos y tuberías", 10)
             t0 = time.perf_counter()
-            from api.tasks.modelo_activo import ruta_activa
+            from api.tasks.active_model import active_path
 
-            ruta = str(ruta_activa(red_codigo, db)) if not inp_path or not os.path.exists(inp_path) else inp_path
-            import_result = import_network(ruta, red_codigo, recreate=True, db=db)
+            path = str(active_path(network_code, db)) if not inp_path or not os.path.exists(inp_path) else inp_path
+            import_result = import_network(path, network_code, recreate=True, db=db)
             db.commit()
-            medir("importacion_s", t0)
+            measure("importacion_s", t0)
 
-            etapa("encuadre", "Encuadrando la red en el mapa", 30)
+            stage("encuadre", "Encuadrando la red en el mapa", 30)
             t0 = time.perf_counter()
-            _encuadre(db, red_id)
+            _fit_view(db, network_id)
             db.commit()
-            medir("encuadre_s", t0)
+            measure("encuadre_s", t0)
 
-            etapa("simulacion", "Ejecutando la simulación inicial de 24 h", 40)
+            stage("simulacion", "Ejecutando la simulación inicial de 24 h", 40)
             t0 = time.perf_counter()
-            # simulate_red lanza SimulationError si falla; el except registra FAILED.
-            sim_result = simulate_network(red_codigo, db=db)
+            # simulate_network raises SimulationError if it fails; the except records FAILED.
+            sim_result = simulate_network(network_code, db=db)
             db.commit()
-            medir("simulacion_s", t0)
+            measure("simulacion_s", t0)
 
-            etapa("confianza", "Calculando los niveles de confianza N0–N3", 85)
+            stage("confianza", "Calculando los niveles de confianza N0–N3", 85)
             t0 = time.perf_counter()
             from api.services.confidence import recompute_confidence
 
-            confianza = recompute_confidence(db, red_id, with_band=False)
-            medir("confianza_s", t0)
+            confidence = recompute_confidence(db, network_id, with_band=False)
+            measure("confianza_s", t0)
 
-            # Solo ahora la red queda activa (F25: nada se activa antes de cargar y simular bien)
-            db.execute(text("UPDATE networks SET is_active = TRUE WHERE id = :mid"), {"mid": red_id})
+            # Only now is the network active (F25: nothing is activated before loading and simulating well)
+            db.execute(text("UPDATE networks SET is_active = TRUE WHERE id = :mid"), {"mid": network_id})
             db.commit()
-            tiempos["total_s"] = round(time.perf_counter() - inicio, 2)
+            timings["total_s"] = round(time.perf_counter() - start, 2)
 
             final_result = {
                 "success": True,
                 "mensaje": "Red lista y simulada",
                 "import_stats": import_result,
                 "sim_stats": sim_result,
-                "confianza": confianza["conteo"],
-                "tiempos": tiempos,
-                "banda_confianza": f"en cola: empieza en {RETRASO_BANDA_S} s (F27b)",
+                "confianza": confidence["conteo"],
+                "tiempos": timings,
+                "banda_confianza": f"en cola: empieza en {BAND_DELAY_S} s (F27b)",
             }
             self.update_state(state="SUCCESS", meta=final_result)
             db.execute(
@@ -173,13 +170,12 @@ def run_red_upload_pipeline(
                 {"r": json.dumps(final_result, default=str), "t": task_id},
             )
             db.commit()
-            logger.info("Carga de la red %s terminada: %s", red_codigo, tiempos)
+            logger.info("Carga de la red %s terminada: %s", network_code, timings)
         except Exception as e:
-            logger.error("Carga de la red %s fallida: %s", red_codigo, e, exc_info=True)
-            # Rollback de la transacción fallida antes de registrar el error,
-            # y NO usar update_state(state='FAILURE') manual: corrompe el meta
-            # del backend (falta exc_type) y rompe GET /tareas/{id}.
-            # El `raise` final deja que Celery registre el FAILURE correctamente.
+            logger.error("Carga de la red %s fallida: %s", network_code, e, exc_info=True)
+            # Roll back the failed transaction before recording the error, and do NOT use a manual
+            # update_state(state='FAILURE'): it corrupts the backend's meta (exc_type is missing) and breaks GET
+            # /tareas/{id}. The final `raise` lets Celery record the FAILURE correctly.
             db.rollback()
             db.execute(
                 text("UPDATE async_tasks SET status = 'FAILED', error = :msg WHERE id = :t"),
@@ -188,16 +184,16 @@ def run_red_upload_pipeline(
             db.commit()
             raise
 
-    # La banda de incertidumbre (Monte Carlo) no bloquea la activación: va en la cola batch.
+    # The uncertainty band (Monte Carlo) does not block the activation: it goes in the batch queue.
     try:
         from core.celery_app import celery_app
 
-        celery_app.send_task(TAREA_BANDA, kwargs={"red_id": red_id, "con_banda": True}, countdown=RETRASO_BANDA_S)
+        celery_app.send_task(BAND_TASK, kwargs={"network_id": network_id, "with_band": True}, countdown=BAND_DELAY_S)
         logger.info(
-            "Carga de la red %s: banda de confianza encolada en simulacion_batch (empieza en %d s)",
-            red_codigo,
-            RETRASO_BANDA_S,
+            "Carga de la red %s: banda de confianza encolada en simulation_batch (empieza en %d s)",
+            network_code,
+            BAND_DELAY_S,
         )
     except Exception:
-        logger.warning("No se pudo encolar la banda de confianza de %s", red_codigo, exc_info=True)
+        logger.warning("No se pudo encolar la banda de confianza de %s", network_code, exc_info=True)
     return final_result

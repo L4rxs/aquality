@@ -1,11 +1,10 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Mantenimiento diario de las particiones mensuales (F8, beat diario, cola general).
+Daily maintenance of the monthly partitions (F8, daily beat, default queue).
 
-Crea por adelantado las particiones de los próximos meses de
-``simulation_results``, ``telemetry_raw`` y ``field_measurements``, aplica la
-retención configurada y deja en el log si alguna partición por defecto tiene
-filas. La lógica está en `api.services.partitioning`.
+Creates in advance the partitions of the coming months of ``simulation_results``, ``telemetry_raw``
+and ``field_measurements``, applies the configured retention and logs whether any default partition
+has rows. The logic is in `api.services.partitioning`.
 """
 
 import logging
@@ -19,12 +18,12 @@ from api.services import partitioning
 logger = logging.getLogger(__name__)
 
 
-@shared_task(name="api.tasks.particiones_tasks.mantener_particiones")
-def mantener_particiones() -> dict[str, Any]:
-    """Asegura las particiones futuras y aplica la retención; confirma al terminar."""
+@shared_task(name="api.tasks.partition_tasks.maintain_partitions")
+def maintain_partitions() -> dict[str, Any]:
+    """Ensures the future partitions and applies the retention; commits at the end."""
     with task_session() as db:
-        resultado = partitioning.keep_items(db)
-    creadas = sum(len(v) for v in resultado["creadas"].values())
-    borradas = sum(resultado["borradas"].values())
-    logger.info("Particiones: %d creadas, %d borradas por retención", creadas, borradas)
-    return resultado
+        result = partitioning.keep_items(db)
+    created = sum(len(v) for v in result["creadas"].values())
+    deleted = sum(result["borradas"].values())
+    logger.info("Particiones: %d creadas, %d borradas por retención", created, deleted)
+    return result

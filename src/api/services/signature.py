@@ -325,9 +325,9 @@ def _render(doc: dict[str, Any], path: str, signature: dict[str, Any] | None, en
             path, {**data, "firma": signature, "aval": endorsement, "reglas_version": doc["reglas_version"]}
         )
     else:
-        from api.tasks.report_tasks import _construir_pdf
+        from api.tasks.report_tasks import _build_pdf
 
-        _construir_pdf(
+        _build_pdf(
             Path(path), data["red"], data["ind"], datetime.fromisoformat(data["generado"]), signature, None, None
         )
 

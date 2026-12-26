@@ -419,13 +419,13 @@ class TestRefreshBorraCookies:
 
 
 def test_vacuum_bi_corre_fuera_de_transaccion():
-    from api.tasks.bi_maintenance_tasks import VISTAS_BI, vacuum_analyze_bi
+    from api.tasks.bi_maintenance_tasks import BI_VIEWS, vacuum_analyze_bi
 
     with engine.connect() as conn:
         existentes = conn.execute(
-            text("SELECT COUNT(*) FROM pg_matviews WHERE matviewname = ANY(:v)"), {"v": list(VISTAS_BI)}
+            text("SELECT COUNT(*) FROM pg_matviews WHERE matviewname = ANY(:v)"), {"v": list(BI_VIEWS)}
         ).scalar()
-    assert vacuum_analyze_bi() == f"VACUUM ANALYZE completado para {existentes} de {len(VISTAS_BI)} vistas"
+    assert vacuum_analyze_bi() == f"VACUUM ANALYZE completado para {existentes} de {len(BI_VIEWS)} vistas"
 
 
 def test_parametros_enlazados_en_el_cliente():

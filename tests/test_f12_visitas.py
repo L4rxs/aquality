@@ -120,10 +120,10 @@ def _esperar_tarea_del_plan(plan_id, limite_s=120.0):
 def _simular(plan_id):
     """Corre la simulación del plan en el proceso, después de la del worker si la hay."""
     from api.services.audit.opinion import file_sha256
-    from api.tasks.scenarios import _obtener_ruta_inp_base
+    from api.tasks.scenarios import _get_base_inp_path
 
     _esperar_tarea_del_plan(plan_id)
-    ruta = _obtener_ruta_inp_base(CODIGO_RED)
+    ruta = _get_base_inp_path(CODIGO_RED)
     with SessionLocal() as db:
         return svc.simulate(db, plan_id, ruta, file_sha256(ruta))
 
@@ -156,10 +156,10 @@ class TestEsquema:
     def test_tarea_en_cola_interactiva_con_limite(self):
         from core.celery_app import LIMITS, celery_app
 
-        nombre = "api.tasks.visitas_tasks.simular_plan_visita"
+        nombre = "api.tasks.visit_tasks.simulate_visit_plan"
         assert nombre in LIMITS
         ruta = celery_app.amqp.router.route({}, nombre)
-        assert ruta["queue"].name == "simulacion_interactiva"
+        assert ruta["queue"].name == "simulation_interactive"
 
 
 # =============================================================================
@@ -432,7 +432,7 @@ class TestPresionEsperada:
     def test_simulacion_a_la_hora_de_la_visita_con_banda(self, client, tokens, red_id, limpiar):
         import wntr
 
-        from api.tasks.scenarios import _obtener_ruta_inp_base
+        from api.tasks.scenarios import _get_base_inp_path
 
         d = _crear(client, tokens["ingeniero"], red_id, limpiar, limite=4, fecha_visita="2026-11-25T14:30:00-05:00")
         res = _simular(d["id"])
@@ -441,7 +441,7 @@ class TestPresionEsperada:
         assert d["simulacion"]["vigente"] and d["simulacion"]["hora"] == 14
         assert d["simulacion"]["supuestos"]["criterio_hora"] == "hora_objetivo"
         # Mismo valor que una corrida independiente del modelo a las 14:00
-        wn = wntr.network.WaterNetworkModel(_obtener_ruta_inp_base(CODIGO_RED))
+        wn = wntr.network.WaterNetworkModel(_get_base_inp_path(CODIGO_RED))
         wn.options.time.duration = 24 * 3600
         wn.options.time.hydraulic_timestep = wn.options.time.report_timestep = 3600
         tmp = Path(os.environ.get("TMPDIR", "/tmp")) / f"f12_{uuid.uuid4().hex}"
@@ -494,7 +494,7 @@ class TestPresionEsperada:
         assert r.json()["simulacion"]["vigente"] is False
 
     def test_tarea_falla_sin_modelo_y_deja_el_motivo(self, red_id, limpiar):
-        from api.tasks import visitas_tasks
+        from api.tasks import visit_tasks
 
         with SessionLocal() as db:
             plan = svc.create_plan(
@@ -511,12 +511,12 @@ class TestPresionEsperada:
         limpiar["planes"].append(plan["id"])
         import api.tasks.scenarios as esc
 
-        real = esc._obtener_ruta_inp_base
-        esc._obtener_ruta_inp_base = lambda codigo: None
+        real = esc._get_base_inp_path
+        esc._get_base_inp_path = lambda codigo: None
         try:
-            r = visitas_tasks.simular_plan_visita.run(plan["id"])
+            r = visit_tasks.simulate_visit_plan.run(plan["id"])
         finally:
-            esc._obtener_ruta_inp_base = real
+            esc._get_base_inp_path = real
         assert r["estado"] == "error"
         with SessionLocal() as db:
             d = svc.plan_detail(db, plan["id"])

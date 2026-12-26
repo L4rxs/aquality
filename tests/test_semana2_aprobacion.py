@@ -40,7 +40,7 @@ def subir_calibracion(client, admin_token, calibracion_aislada, db, monkeypatch)
     'calibrado_solo_facturacion'. La validación con mediciones está cubierta
     en test_semana1_r2_calibracion.py.
     """
-    monkeypatch.setattr(cal, "_obtener_mediciones_presion", lambda db, red_id, dias=30: {})
+    monkeypatch.setattr(cal, "_get_pressure_measurements", lambda db, red_id, dias=30: {})
     creadas = []
 
     def _subir():
@@ -88,11 +88,11 @@ class TestPipelineNoTocaActivo:
         ).fetchone()
         assert fila[0] == "calibrado_solo_facturacion"
         assert fila[1] == f"obj:org/1/calibrados/cerete/calibrado_{r['calibracion_id']}.inp"
-        assert fila[2] == cal.sha256_archivo(str(activo))
+        assert fila[2] == cal.file_sha256(str(activo))
 
     def test_ajustar_rechaza_salida_igual_al_activo(self, calibracion_aislada):
         activo = str(calibracion_aislada.active_model)
-        wn, ajustes = cal._ajustar_modelo_wntr(activo, {}, activo)
+        wn, ajustes = cal._adjust_wntr_model(activo, {}, activo)
         assert wn is None and ajustes == []
 
 

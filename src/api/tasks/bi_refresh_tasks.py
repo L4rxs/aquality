@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
-"""Tareas Celery para refrescar vistas materializadas de BI."""
+"""Celery tasks to refresh the BI materialized views."""
 
 import logging
 from datetime import UTC, datetime
@@ -11,7 +11,7 @@ from core.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
 
-VISTAS_MATERIALIZADAS = [
+MATERIALIZED_VIEWS = [
     "mv_kpis_diarios_por_red",
     "mv_ianc_por_sector_diario",
     "mv_calidad_agua_resumen",
@@ -21,22 +21,22 @@ VISTAS_MATERIALIZADAS = [
 ]
 
 
-@celery_app.task(name="api.tasks.bi_refresh_tasks.refrescar_vistas_bi")
-def refrescar_vistas_bi():
-    """Refresca todas las vistas materializadas de BI."""
-    resultados = []
+@celery_app.task(name="api.tasks.bi_refresh_tasks.refresh_bi_views")
+def refresh_bi_views():
+    """Refreshes every BI materialized view."""
+    results = []
     ts = datetime.now(UTC)
 
     with task_session() as db:
-        for vista in VISTAS_MATERIALIZADAS:
+        for view_name in MATERIALIZED_VIEWS:
             try:
-                # CONCURRENTLY requiere índice único (ya creado en SQL)
-                db.execute(text(f"REFRESH MATERIALIZED VIEW CONCURRENTLY {vista}"))
+                # CONCURRENTLY requires a unique index (already created in SQL)
+                db.execute(text(f"REFRESH MATERIALIZED VIEW CONCURRENTLY {view_name}"))
                 db.commit()
-                resultados.append(f"{vista}: OK")
+                results.append(f"{view_name}: OK")
             except Exception as e:
                 logger.warning("No se pudo refrescar una vista materializada de BI", exc_info=True)
                 db.rollback()
-                resultados.append(f"{vista}: ERROR - {str(e)}")
+                results.append(f"{view_name}: ERROR - {str(e)}")
 
-    return f"Refresh completado {ts.isoformat()}: {' | '.join(resultados)}"
+    return f"Refresh completado {ts.isoformat()}: {' | '.join(results)}"

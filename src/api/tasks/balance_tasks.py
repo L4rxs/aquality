@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Fase 6A: Tarea Celery para Balance Hídrico (IANC).
-Entrada = Reservorios/Tanks (ABS(demanda)).
-Consumido = Junctions (demanda).
-IANC% = ((Entrada - Consumido) / Entrada) * 100.
+Phase 6A: Celery task for the water balance (NRW).
+Input = reservoirs/tanks (ABS of the demand).
+Consumed = junctions (demand).
+NRW% = ((input - consumed) / input) * 100.
 
-Cola: general (no usa WNTR).
+Queue: default (it does not use WNTR).
 """
 
 import logging
@@ -18,26 +18,26 @@ from api.core.database import task_session
 logger = logging.getLogger(__name__)
 
 
-@shared_task(name="api.tasks.balance_tasks.calcular_balance_hidrico")
-def calcular_balance_hidrico():
+@shared_task(name="api.tasks.balance_tasks.compute_water_balance")
+def compute_water_balance():
     """
-    Calcula el balance hídrico (IANC) para TODOS las redes activas.
+    Computes the water balance (NRW) for EVERY active network.
 
     Pipeline:
-        1. Consultar todos las redes que tienen simulaciones.
-        2. Para cada red, obtener el último timestamp simulado.
-        3. JOIN compuesto con nodos para separar entrada (reservoir/tank)
-           vs consumido (junction).
-        4. Calcular IANC% y persistir en water_balance.
+        1. Query every network that has simulations.
+        2. For each network, get the last simulated timestamp.
+        3. Composite JOIN with the nodes to separate input (reservoir/tank) from consumed
+           (junction).
+        4. Compute NRW% and store it in water_balance.
 
     Returns:
-        dict con estado y detalle por red.
+        dict with status and detail per network.
     """
-    resultados = []
+    results = []
 
     with task_session() as db:
-        # Obtener TODOS las redes con simulaciones (sin depender de config)
-        redes = db.execute(
+        # Get EVERY network with simulations (without depending on the configuration)
+        networks = db.execute(
             text("""
             SELECT DISTINCT m.id, m.code AS codigo, m.name AS nombre
             FROM networks m
@@ -45,22 +45,22 @@ def calcular_balance_hidrico():
         """)
         ).fetchall()
 
-        if not redes:
+        if not networks:
             logger.warning("[BALANCE] No hay redes con datos de simulación")
             return {"estado": "sin_datos", "detalle": []}
 
-        for mun_row in redes:
-            mun_id = mun_row[0]
-            mun_codigo = mun_row[1]
-            mun_nombre = mun_row[2]
+        for network_row in networks:
+            network_id = network_row[0]
+            network_code = network_row[1]
+            network_name = network_row[2]
 
-            # Obtener último timestamp de simulación
+            # Get the last simulation timestamp
             last_ts_row = db.execute(
-                text("SELECT MAX(timestamp) FROM simulation_results WHERE network_id = :m"), {"m": mun_id}
+                text("SELECT MAX(timestamp) FROM simulation_results WHERE network_id = :m"), {"m": network_id}
             ).fetchone()
 
             if not last_ts_row or not last_ts_row[0]:
-                logger.info("[BALANCE] %s: sin datos de simulación", mun_codigo)
+                logger.info("[BALANCE] %s: sin datos de simulación", network_code)
                 continue
 
             last_ts = last_ts_row[0]
@@ -77,24 +77,24 @@ def calcular_balance_hidrico():
                 JOIN nodes n ON rs.node_id = n.id AND rs.network_id = n.network_id
                 WHERE rs.network_id = :m AND rs.timestamp = :t
             """),
-                {"m": mun_id, "t": last_ts},
+                {"m": network_id, "t": last_ts},
             ).fetchone()
 
             if not bal or not bal[0]:
-                logger.info("[BALANCE] %s: sin datos para ts=%s", mun_codigo, last_ts)
+                logger.info("[BALANCE] %s: sin datos para ts=%s", network_code, last_ts)
                 continue
 
-            entrada = float(bal[0])
-            consumido = float(bal[1]) if bal[1] else 0.0
-            perdido = entrada - consumido
-            ianc = round((perdido / entrada) * 100, 2) if entrada > 0 else 0.0
-            alerta = ianc > 30.0
-            # Desglose honesto del modelo: sin fugas modeladas todo lo
-            # consumido es autorizado (reales/aparentes = 0, no inventar split).
-            consumo_aut = round((consumido / entrada) * 100, 2) if entrada > 0 else 0.0
+            input_value = float(bal[0])
+            used_up = float(bal[1]) if bal[1] else 0.0
+            lost = input_value - used_up
+            nrw = round((lost / input_value) * 100, 2) if input_value > 0 else 0.0
+            alert = nrw > 30.0
+            # Honest breakdown of the model: without modelled leaks everything consumed is authorized (real/apparent =
+            # 0, no made-up split).
+            authorized_consumption = round((used_up / input_value) * 100, 2) if input_value > 0 else 0.0
 
-            # CMN real: minimo caudal horario total (junctions) en 24h previas.
-            cmn_row = db.execute(
+            # Real minimum night flow: lowest total hourly flow (junctions) in the previous 24 h.
+            min_night_flow_row = db.execute(
                 text("""
                 SELECT MIN(suma) FROM (
                     SELECT SUM(rs.demand) AS suma
@@ -106,9 +106,11 @@ def calcular_balance_hidrico():
                     GROUP BY rs.timestamp
                 ) q
             """),
-                {"m": mun_id, "t": last_ts},
+                {"m": network_id, "t": last_ts},
             ).fetchone()
-            cmn = float(cmn_row[0]) if cmn_row and cmn_row[0] is not None else 0.0
+            min_night_flow = (
+                float(min_night_flow_row[0]) if min_night_flow_row and min_night_flow_row[0] is not None else 0.0
+            )
 
             db.execute(
                 text("""
@@ -122,38 +124,38 @@ def calcular_balance_hidrico():
                         0.0, 0.0, :aut, :cmn)
             """),
                 {
-                    "m": mun_id,
+                    "m": network_id,
                     "t": last_ts,
-                    "e": entrada,
-                    "c": consumido,
-                    "p": perdido,
-                    "i": ianc,
-                    "a": alerta,
-                    "aut": consumo_aut,
-                    "cmn": cmn,
+                    "e": input_value,
+                    "c": used_up,
+                    "p": lost,
+                    "i": nrw,
+                    "a": alert,
+                    "aut": authorized_consumption,
+                    "cmn": min_night_flow,
                 },
             )
 
-            resultados.append(
+            results.append(
                 {
-                    "red": mun_nombre,
-                    "codigo": mun_codigo,
-                    "ianc_pct": ianc,
-                    "entrada_ls": entrada,
-                    "consumido_ls": consumido,
-                    "alerta_sspd": alerta,
+                    "red": network_name,
+                    "codigo": network_code,
+                    "ianc_pct": nrw,
+                    "entrada_ls": input_value,
+                    "consumido_ls": used_up,
+                    "alerta_sspd": alert,
                 }
             )
             logger.info(
                 "[BALANCE] %s: IANC=%.2f%% (entrada=%.4f, consumido=%.4f)%s",
-                mun_codigo,
-                ianc,
-                entrada,
-                consumido,
-                " ⚠️ ALERTA REGULATORIA" if alerta else "",
+                network_code,
+                nrw,
+                input_value,
+                used_up,
+                " ⚠️ ALERTA REGULATORIA" if alert else "",
             )
 
         db.commit()
 
-    logger.info("[BALANCE] ✅ Completado: %d redes procesados", len(resultados))
-    return {"estado": "exitoso", "redes_procesados": len(resultados), "detalle": resultados}
+    logger.info("[BALANCE] ✅ Completado: %d redes procesados", len(results))
+    return {"estado": "exitoso", "redes_procesados": len(results), "detalle": results}

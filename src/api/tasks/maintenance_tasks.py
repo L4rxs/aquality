@@ -1,12 +1,11 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Limpieza de tareas colgadas (F3, beat cada 5 min, cola general).
+Cleanup of hung tasks (F3, beat every 5 min, default queue).
 
-Si un worker muere a mitad de una tarea, su registro queda en pendiente o
-ejecutando. Aquí se marca ``error`` en lo que lleve más del doble de su límite
-de tiempo sin terminar, con un mensaje que lo dice. Si Celery reentrega el
-mensaje después, ``TareaRastreada`` lo reintenta y el registro vuelve a
-avanzar; si se agotan las reentregas, queda en error de forma explícita.
+If a worker dies halfway through a task, its record stays as pending or running. Here whatever has
+gone more than twice its time limit without finishing is marked ``error``, with a message that says
+so. If Celery redelivers the message later, ``TrackedTask`` retries it and the record moves on
+again; if the redeliveries run out, it ends as an explicit error.
 """
 
 import logging
@@ -22,51 +21,51 @@ from core.tracked_task import mark_domain_error
 
 logger = logging.getLogger(__name__)
 
-TAREA_AUDITORIA = "api.tasks.auditoria_tasks.ejecutar_auditoria_task"
-TAREA_CALIBRACION = "api.tasks.calibration.run_calibration_pipeline"
-TAREA_ESCENARIO = "api.tasks.scenarios.run_scenario_simulation"
-TAREA_SIMULAR_ORDEN = "api.tasks.scada_tasks.simular_antes_de_operar"
+AUDIT_TASK = "api.tasks.audit_tasks.run_audit_task"
+CALIBRATION_TASK = "api.tasks.calibration.run_calibration_pipeline"
+SCENARIO_TASK = "api.tasks.scenarios.run_scenario_simulation"
+ORDER_SIMULATION_TASK = "api.tasks.scada_tasks.simulate_before_operating"
 
 
-def _mensaje(segundos: int) -> str:
+def _message(seconds: int) -> str:
     return (
-        f"Sin respuesta del worker durante más de {segundos} s (2× el límite de la tarea): "
+        f"Sin respuesta del worker durante más de {seconds} s (2× el límite de la tarea): "
         f"se marcó como error. Si el worker se reinicia, la tarea se reintenta."
     )
 
 
-def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = None) -> dict[str, int]:
+def clean(now: datetime | None = None, scope: dict[str, Iterable] | None = None) -> dict[str, int]:
     """
-    Marca error en los registros vencidos. ``ahora`` permite fijar el reloj en
-    pruebas; por defecto es la hora de la base.
+    Marks expired records as error. ``now`` sets the clock in tests; by default it is the
+    database's time.
 
-    ``ambito`` (solo pruebas) limita la limpieza a los registros indicados:
-    ``{"async_tasks": [task_id…], "audit_runs": [id…], "calibraciones": [id…],
+    ``scope`` (tests only) limits the cleanup to the given records:
+    ``{"async_tasks": [task_id…], "audit_runs": [id…], "calibrations": [id…],
     "scada_commands": [id…]}``.
-    Una clave ausente equivale a una lista vacía. Así un test con el reloj
-    adelantado no marca en error las filas abiertas ajenas de la base donde
-    corre. El *beat* llama sin ``ambito``: limpia todo.
+    A missing key is the same as an empty list. That way a test with the clock moved forward does not
+    mark as error the open rows of others in the database where it runs. The *beat* calls it without
+    ``scope``: it cleans everything.
     """
-    todo = ambito is None
-    ambito = ambito or {}
+    everything = scope is None
+    scope = scope or {}
     params = {
-        "ahora": ahora,
-        "todo": todo,
-        "ids_tareas": [str(i) for i in ambito.get("tareas_async", [])],
-        "ids_runs": [int(i) for i in ambito.get("auditoria_corridas", [])],
-        "ids_cal": [int(i) for i in ambito.get("calibraciones", [])],
-        "ids_cmd": [int(i) for i in ambito.get("comandos_scada", [])],
+        "ahora": now,
+        "todo": everything,
+        "ids_tareas": [str(i) for i in scope.get("tareas_async", [])],
+        "ids_runs": [int(i) for i in scope.get("auditoria_corridas", [])],
+        "ids_cal": [int(i) for i in scope.get("calibraciones", [])],
+        "ids_cmd": [int(i) for i in scope.get("comandos_scada", [])],
     }
-    reloj = "COALESCE(CAST(:ahora AS timestamptz), NOW())"
-    lim_aud = task_limit(TAREA_AUDITORIA)
-    lim_cal = task_limit(TAREA_CALIBRACION)
-    lim_def = task_limit("")
-    lim_orden = task_limit(TAREA_SIMULAR_ORDEN)
-    conteo = {"tareas_async": 0, "auditoria_corridas": 0, "calibraciones": 0, "escenarios": 0, "comandos_scada": 0}
+    clock = "COALESCE(CAST(:ahora AS timestamptz), NOW())"
+    audit_limit = task_limit(AUDIT_TASK)
+    calibration_limit = task_limit(CALIBRATION_TASK)
+    default_limit = task_limit("")
+    order_limit = task_limit(ORDER_SIMULATION_TASK)
+    count_value = {"tareas_async": 0, "auditoria_corridas": 0, "calibraciones": 0, "escenarios": 0, "comandos_scada": 0}
 
     with engine.begin() as conn:
-        # 1. async_tasks: cada fila con su propio límite (guardado al encolar)
-        vencidas = (
+        # 1. async_tasks: each row with its own limit (stored when enqueued)
+        expired = (
             conn.execute(
                 text(f"""
             UPDATE async_tasks
@@ -78,19 +77,19 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
              WHERE status IN ('PENDIENTE', 'PENDING', 'IN_PROGRESS')
                AND (:todo OR id = ANY(CAST(:ids_tareas AS text[])))
                AND COALESCE(started_at, created_at)
-                   < {reloj} - make_interval(secs => 2 * COALESCE(time_limit_s, :lim_def))
+                   < {clock} - make_interval(secs => 2 * COALESCE(time_limit_s, :lim_def))
          RETURNING id, task_type AS tipo_tarea, reference_id AS referencia_id, error
         """),
-                {**params, "lim_def": lim_def},
+                {**params, "lim_def": default_limit},
             )
             .mappings()
             .all()
         )
-        conteo["tareas_async"] = len(vencidas)
-        for v in vencidas:
+        count_value["tareas_async"] = len(expired)
+        for v in expired:
             mark_domain_error(conn, v["id"], v["error"])
             if v["tipo_tarea"] == "escenario":
-                conteo["escenarios"] += conn.execute(
+                count_value["escenarios"] += conn.execute(
                     text("""
                     UPDATE scenarios SET status = 'error', result_notes = :e
                      WHERE id = :id AND status = 'simulando'
@@ -98,24 +97,24 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
                     {"id": v["referencia_id"], "e": v["error"]},
                 ).rowcount
 
-        # 2. audit_runs sin fila en async_tasks (anteriores a F3) o ya vencidos
-        proyectos = (
+        # 2. audit_runs without a row in async_tasks (from before F3) or already expired
+        projects = (
             conn.execute(
                 text(f"""
             UPDATE audit_runs
                SET status = 'error', error = :e, completed_at = NOW()
              WHERE status IN ('pendiente', 'ejecutando')
                AND (:todo OR id = ANY(CAST(:ids_runs AS int[])))
-               AND started_at < {reloj} - make_interval(secs => :s)
+               AND started_at < {clock} - make_interval(secs => :s)
          RETURNING project_id
         """),
-                {**params, "s": 2 * lim_aud, "e": _mensaje(2 * lim_aud)},
+                {**params, "s": 2 * audit_limit, "e": _message(2 * audit_limit)},
             )
             .scalars()
             .all()
         )
-        conteo["auditoria_corridas"] = len(proyectos)
-        if proyectos:
+        count_value["auditoria_corridas"] = len(projects)
+        if projects:
             conn.execute(
                 text("""
                 UPDATE audit_projects p SET status = 'error'
@@ -123,43 +122,43 @@ def limpiar(ahora: datetime | None = None, ambito: dict[str, Iterable] | None = 
                    AND NOT EXISTS (SELECT 1 FROM audit_runs r
                                     WHERE r.project_id = p.id AND r.status IN ('pendiente', 'ejecutando'))
             """),
-                {"ids": list(proyectos)},
+                {"ids": list(projects)},
             )
 
-        # 3. calibraciones en curso vencidas
-        conteo["calibraciones"] += conn.execute(
+        # 3. expired running calibrations
+        count_value["calibraciones"] += conn.execute(
             text(f"""
             UPDATE calibrations SET status = 'error', completed_at = NOW()
              WHERE status = 'ejecutando'
                AND (:todo OR id = ANY(CAST(:ids_cal AS int[])))
-               AND created_at < {reloj} - make_interval(secs => :s)
+               AND created_at < {clock} - make_interval(secs => :s)
         """),
-            {**params, "s": 2 * lim_cal},
+            {**params, "s": 2 * calibration_limit},
         ).rowcount
 
-        # 4. F24c (D-M2-10): órdenes de telecontrol sin simulación previa (el worker no la tomó
-        # o murió). Antes quedaban "SIMULANDO" para siempre; se rechazan con el motivo y se
-        # pueden volver a solicitar. Nunca se ejecutan sin simulación.
-        conteo["comandos_scada"] = conn.execute(
+        # 4. F24c (D-M2-10): remote control orders without a pre-simulation (the worker did not take it or died). They
+        #    used to stay as "SIMULANDO" forever; they are rejected with the reason and can be requested again. They
+        #    are never executed without a simulation.
+        count_value["comandos_scada"] = conn.execute(
             text(f"""
             UPDATE scada_commands
                SET status = 'rechazado', rejection_reason = :e
              WHERE status = 'pendiente_simulacion'
                AND (:todo OR id = ANY(CAST(:ids_cmd AS int[])))
-               AND created_at < {reloj} - make_interval(secs => :s)
+               AND created_at < {clock} - make_interval(secs => :s)
         """),
             {
                 **params,
-                "s": 2 * lim_orden,
-                "e": f"Venció: sin simulación previa en {2 * lim_orden} s. No se ejecutó; vuelva a solicitarla.",
+                "s": 2 * order_limit,
+                "e": f"Venció: sin simulación previa en {2 * order_limit} s. No se ejecutó; vuelva a solicitarla.",
             },
         ).rowcount
 
-    if any(conteo.values()):
-        logger.warning("[LIMPIEZA] Registros colgados marcados como error: %s", conteo)
-    return conteo
+    if any(count_value.values()):
+        logger.warning("[LIMPIEZA] Registros colgados marcados como error: %s", count_value)
+    return count_value
 
 
-@shared_task(name="api.tasks.mantenimiento_tasks.limpiar_tareas_colgadas")
-def limpiar_tareas_colgadas() -> dict[str, int]:
-    return limpiar()
+@shared_task(name="api.tasks.maintenance_tasks.clean_stuck_tasks")
+def clean_stuck_tasks() -> dict[str, int]:
+    return clean()

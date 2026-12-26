@@ -368,11 +368,11 @@ def enqueue_shutdown(db: Session, network_id: int, pipe_id: str, user: dict[str,
     try:
         task_id = enqueue(
             db,
-            "api.tasks.scenarios.analizar_cierre",
+            "api.tasks.scenarios.analyze_shutdown",
             kind="cierre",
             reference_id=network_id,
             network_id=network_id,
-            kwargs={"red_id": network_id, "tuberia_id": pipe_id, "usuario_id": user.get("id")},
+            kwargs={"network_id": network_id, "pipe_id": pipe_id, "user_id": user.get("id")},
         )
     except Exception as exc:
         logger.error("No se pudo encolar el análisis de cierre: %s", exc)
@@ -422,10 +422,10 @@ def enqueue_simulation(db: Session, scenario_id: int, user: dict[str, Any]) -> s
             reference_id=scenario_id,
             network_id=scenario[2],
             kwargs={
-                "escenario_id": scenario_id,
-                "red_id": scenario[2],
-                "red_codigo": scenario[3],
-                "usuario_id": user["id"],
+                "scenario_id": scenario_id,
+                "network_id": scenario[2],
+                "network_code": scenario[3],
+                "user_id": user["id"],
             },
         )
     except Exception as exc:

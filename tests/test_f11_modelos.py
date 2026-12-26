@@ -32,7 +32,7 @@ from api.services import documents, storage_migration
 from api.services.model_versions import ModelStore, PromotionConflict, legacy_path, model_key
 from api.services.storage import ImmutableObject, ObjectNotFound, StorageError, storage, validate_key
 from api.services.storage.local import LocalStorage
-from api.tasks.modelo_activo import ruta_activa
+from api.tasks.active_model import active_path
 
 RAIZ = Path(__file__).resolve().parents[1]
 RED = "cerete"
@@ -144,7 +144,7 @@ class TestPromocionAtomica:
             with pytest.raises(ImmutableObject):
                 storage().save(v1.object_key, b"otro")
             # El archivo local para WNTR tiene el contenido de la versión activa
-            assert ruta_activa(RED).read_bytes() == contenido
+            assert active_path(RED).read_bytes() == contenido
 
     def test_historial_no_se_modifica(self, db):
         vid = db.execute(text("SELECT id FROM model_versions ORDER BY id LIMIT 1")).scalar()
@@ -170,7 +170,7 @@ class TestHashSinCambios:
             existe = db.execute(text("SELECT 1 FROM networks WHERE code = :c"), {"c": codigo}).first()
             if not existe:
                 continue
-            ruta = ruta_activa(codigo)
+            ruta = active_path(codigo)
             version = ModelStore(db).active_version(codigo)
             assert version is not None, codigo
             legado = legacy_path(codigo).read_bytes()

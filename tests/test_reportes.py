@@ -92,7 +92,7 @@ class TestReporteSemanal:
         ).scalar()
         if hay:
             pytest.skip("La red de prueba ya tiene datos en el periodo")
-        out = report_tasks.generar_pdf_semanal(RED)
+        out = report_tasks.generate_weekly_pdf(RED)
         assert out["estado"] == "exitoso"
         rep = next(r for r in _historial(client, admin_token) if r["id"] == out["reporte_id"])
         assert rep["indicadores"]["ianc_pct"] is None, "Sin balance no hay IANC (antes salía 0,0 %)"
@@ -126,14 +126,14 @@ class TestReporteSemanal:
                 ).scalar()
             )
         db.commit()
-        out = report_tasks.generar_pdf_semanal(RED)
+        out = report_tasks.generate_weekly_pdf(RED)
         rep = next(r for r in _historial(client, admin_token) if r["id"] == out["reporte_id"])
         ianc, cl = rep["indicadores"]["ianc_pct"], rep["indicadores"]["cloro_residual_mg_l"]
         assert ianc["registros"] >= 2 and ianc["minimo"] <= 20.0 and ianc["maximo"] >= 30.0
         assert cl["registros"] >= 2 and cl["registros_no_cumplen"] >= 1
 
     def test_descarga_verifica_integridad(self, client, admin_token, reportes_aislados):
-        out = report_tasks.generar_pdf_semanal(RED)
+        out = report_tasks.generate_weekly_pdf(RED)
         r = client.get(f"/api/v1/reportes/descargar/{out['reporte_id']}", headers=_auth(admin_token))
         assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
         assert r.content[:5] == b"%PDF-"
@@ -148,7 +148,7 @@ class TestReporteSemanal:
         )
 
     def test_ruta_fuera_del_directorio_403(self, client, admin_token, db, reportes_aislados):
-        out = report_tasks.generar_pdf_semanal(RED)
+        out = report_tasks.generate_weekly_pdf(RED)
         db.execute(text("ALTER TABLE generated_reports DISABLE TRIGGER trigger_generated_reports_immutable"))
         db.execute(text("UPDATE generated_reports SET file_path='/etc/passwd' WHERE id=:i"), {"i": out["reporte_id"]})
         db.execute(text("ALTER TABLE generated_reports ENABLE TRIGGER trigger_generated_reports_immutable"))
@@ -158,7 +158,7 @@ class TestReporteSemanal:
         )
 
     def test_reportes_bloqueados_son_inmutables(self, db, reportes_aislados):
-        out = report_tasks.generar_pdf_semanal(RED)
+        out = report_tasks.generate_weekly_pdf(RED)
         with pytest.raises(Exception, match="inmutable"):
             db.execute(text("UPDATE generated_reports SET file_path='x' WHERE id=:i"), {"i": out["reporte_id"]})
         db.rollback()
@@ -185,7 +185,7 @@ class TestEndpointsReportes:
         assert r.status_code == 202
         # F3: la API genera el task_id y registra la tarea ANTES de enviarla
         task_id = r.json()["task_id"]
-        assert enviados == [("api.tasks.report_tasks.generar_pdf_semanal", [RED])]
+        assert enviados == [("api.tasks.report_tasks.generate_weekly_pdf", [RED])]
         fila = db.execute(
             text(
                 "SELECT status AS estado, task_type AS tipo_tarea, time_limit_s AS limite_s FROM async_tasks WHERE id = :t"

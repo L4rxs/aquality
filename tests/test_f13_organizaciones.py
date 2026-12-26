@@ -589,7 +589,7 @@ class TestCelery:
         assert cabeceras == {}
 
     def test_tarea_de_a_sobre_la_red_de_b_no_tiene_efecto(self, org_b, db):
-        from api.tasks.confianza_tasks import recalcular_confianza_task
+        from api.tasks.confidence_tasks import recompute_confidence_task
 
         def confianza_b() -> int:
             return db.execute(
@@ -598,18 +598,18 @@ class TestCelery:
 
         db.execute(text("DELETE FROM node_confidence WHERE network_id = :r"), {"r": org_b.red})
         db.commit()
-        de_a = recalcular_confianza_task.apply(
+        de_a = recompute_confidence_task.apply(
             args=[org_b.red],
-            kwargs={"con_banda": False},
+            kwargs={"with_band": False},
             task_id=f"zqxb-a-{uuid.uuid4()}",
             headers=rls.for_organization(ORG_A).headers(),
         )
         assert de_a.failed() and "no encontrad" in str(de_a.result)
         db.rollback()
         assert confianza_b() == 0
-        de_b = recalcular_confianza_task.apply(
+        de_b = recompute_confidence_task.apply(
             args=[org_b.red],
-            kwargs={"con_banda": False},
+            kwargs={"with_band": False},
             task_id=f"zqxb-b-{uuid.uuid4()}",
             headers=rls.for_organization(org_b.org).headers(),
         )
@@ -618,12 +618,12 @@ class TestCelery:
         assert confianza_b() == 2
 
     def test_tarea_sin_cabeceras_en_el_worker_falla_cerrada(self, org_b):
-        from api.tasks.confianza_tasks import recalcular_confianza_task
+        from api.tasks.confidence_tasks import recompute_confidence_task
 
         rls.use_defaults(rls.CLOSED)
         try:
-            r = recalcular_confianza_task.apply(
-                args=[org_b.red], kwargs={"con_banda": False}, task_id=f"zqxb-{uuid.uuid4()}"
+            r = recompute_confidence_task.apply(
+                args=[org_b.red], kwargs={"with_band": False}, task_id=f"zqxb-{uuid.uuid4()}"
             )
         finally:
             rls.use_defaults(rls.SYSTEM)

@@ -42,8 +42,8 @@ logger = logging.getLogger(__name__)
 
 CODE_LENGTH = 50
 MAX_BYTES = 50 * 1024 * 1024
-UPLOAD_TASK = "api.tasks.redes_tasks.run_red_upload_pipeline"
-ANALYSIS_TASK = "api.tasks.redes_tasks.analizar_importacion"
+UPLOAD_TASK = "api.tasks.network_tasks.run_network_upload_pipeline"
+ANALYSIS_TASK = "api.tasks.network_tasks.analyze_import"
 _EXTRA_TRANSLITERATION = {"ß": "ss", "æ": "ae", "ø": "o", "œ": "oe", "đ": "d", "ł": "l", "þ": "th"}
 
 
@@ -149,7 +149,7 @@ def create_import(db: Session, content: bytes, file_name: str, user_id: int | No
         kind="analisis_importacion",
         reference_id=0,  # the import has a UUID; it goes in the arguments
         network_id=None,
-        kwargs={"importacion_id": import_id},
+        kwargs={"import_id": import_id},
         before_send=bind_context,
     )
     logger.info("Importación %s: %s (%s bytes) en análisis, tarea %s", import_id, file_name, len(content), task_id)
@@ -433,10 +433,10 @@ def confirm(db: Session, import_id: str, data: ConfirmImport, user: dict[str, An
         kwargs={
             # F11: the worker takes the active version from the model repository
             "inp_path": None,
-            "red_id": network_id,
-            "red_codigo": code,
-            "activar_ia": False,
-            "usuario_id": user.get("id"),
+            "network_id": network_id,
+            "network_code": code,
+            "enable_ai": False,
+            "user_id": user.get("id"),
         },
     )
     logger.info("Importación %s confirmada: red %s (%s), tarea %s", imp["id"], code, network_id, task_id)

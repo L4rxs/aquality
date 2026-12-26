@@ -13,7 +13,7 @@ import pytest
 import wntr
 from sqlalchemy import text
 
-from api.tasks.scenarios import _aplicar_modificacion
+from api.tasks.scenarios import _apply_change
 from epanet.simulator import get_default_inp_path
 
 
@@ -56,7 +56,7 @@ def test_agregar_demanda_convierte_lps_a_m3s():
     wn = wntr.network.WaterNetworkModel(str(get_default_inp_path("cerete")))
     nodo = next(n for n in wn.junction_name_list if wn.get_node(n).demand_timeseries_list)
     antes = wn.get_node(nodo).demand_timeseries_list[0].base_value
-    _aplicar_modificacion(wn, "agregar_demanda", nodo, {"demanda_ls": 2.0})
+    _apply_change(wn, "agregar_demanda", nodo, {"demanda_ls": 2.0})
     despues = wn.get_node(nodo).demand_timeseries_list[0].base_value
     assert (despues - antes) == pytest.approx(0.002)  # 2 L/s = 0.002 m3/s
 

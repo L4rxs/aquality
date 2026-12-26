@@ -362,7 +362,7 @@ def analyze_shutdown(
     from wntr.network import WaterNetworkModel
     from wntr.sim import EpanetSimulator
 
-    from api.tasks.scenarios import _aplicar_modificacion
+    from api.tasks.scenarios import _apply_change
 
     # F27b (D-F11-3): breakdown of times in the result and the log, to know where the time goes
     timings: dict[str, float] = {}
@@ -375,7 +375,7 @@ def analyze_shutdown(
     prepare_for_pressures(wn_shutdown)
     for elem in isolation["elementos_cerrados"]:
         kind = {"tuberia": "cerrar_tuberia", "valvula": "cerrar_valvula", "bomba": "cerrar_bomba"}[elem["tipo"]]
-        _aplicar_modificacion(wn_shutdown, kind, elem["id"], {})
+        _apply_change(wn_shutdown, kind, elem["id"], {})
     closed_ids = [e["id"] for e in isolation["elementos_cerrados"]]
     without_supply = nodes_without_supply(wn_shutdown, closed_ids)
     timings["lectura_y_aislamiento"] = round(time.perf_counter() - t_start, 2)

@@ -115,9 +115,9 @@ class TestEstructuraSrc:
 
         celery_app.loader.import_default_modules()
         for nombre in (
-            "tasks.simulation_tasks.simulate_red_task",
-            "tasks.simulation_tasks.simular_red_interactiva",
-            "tasks.simulation_tasks.simulate_all_redes_task",
+            "tasks.simulation_tasks.simulate_network_task",
+            "tasks.simulation_tasks.simulate_network_interactive",
+            "tasks.simulation_tasks.simulate_all_networks_task",
         ):
             assert nombre in celery_app.tasks, nombre
         assert celery_app.main == "aquality"

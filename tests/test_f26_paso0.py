@@ -273,10 +273,10 @@ class TestIngesta:
         )
         # Paso 0A de F27: el análisis es asíncrono; el motivo queda en la importación.
         assert r.status_code == 202, r.text
-        from api.tasks.redes_tasks import analizar_importacion
+        from api.tasks.network_tasks import analyze_import
 
         imp_id = r.json()["id"]
-        assert analizar_importacion.apply(kwargs={"importacion_id": imp_id}).successful()
+        assert analyze_import.apply(kwargs={"import_id": imp_id}).successful()
         imp = client.get(f"/api/v1/redes/importaciones/{imp_id}", headers=_auth(admin_token)).json()
         assert imp["estado"] == "error" and imp["error_detalle"]["http_status"] == 422
         assert imp["error_detalle"]["identificadores_largos"][0]["id"] == largo

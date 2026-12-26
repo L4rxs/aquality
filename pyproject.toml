@@ -112,10 +112,10 @@ module = [
   "api.services.audit.ingestion",
   "api.schemas.networks",
   "api.routers.redes",
-  "api.tasks.redes_tasks",
+  "api.tasks.network_tasks",
   # F8: particionado mensual
   "api.services.partitioning",
-  "api.tasks.particiones_tasks",
+  "api.tasks.partition_tasks",
   # F11: repositorio de modelos y almacén de objetos
   "api.services.storage",
   "api.services.storage.local",
@@ -124,7 +124,7 @@ module = [
   "api.services.documents",
   "api.services.model_versions",
   "api.services.storage_migration",
-  "api.tasks.modelo_activo",
+  "api.tasks.active_model",
 ]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

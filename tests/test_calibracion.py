@@ -295,7 +295,7 @@ class TestPipelineUnits:
 
         import pandas as pd
 
-        from api.tasks.calibration import _agregar_demandas_por_nodo
+        from api.tasks.calibration import _add_demands_by_node
 
         # Enero 2025: 31 días × 24h × 3600s = 2,678,400 segundos
         _, dias = calendar.monthrange(2025, 1)
@@ -319,7 +319,7 @@ class TestPipelineUnits:
         db_mock.execute.return_value = MagicMock()
         db_mock.commit.return_value = None
 
-        demandas = _agregar_demandas_por_nodo(db_mock, df, red_id=1, mes=1, ano=2025)
+        demandas = _add_demands_by_node(db_mock, df, network_id=1, month=1, year=2025)
 
         assert "J-TEST-001" in demandas
         lps_calculado = demandas["J-TEST-001"]
@@ -328,18 +328,18 @@ class TestPipelineUnits:
 
     def test_obtener_ruta_inp_cerete_existe(self):
         """Verifica que se encuentra el .inp de Cerete en la ruta correcta del contenedor."""
-        from api.tasks.calibration import _obtener_ruta_inp
+        from api.tasks.calibration import _get_inp_path
 
-        ruta = _obtener_ruta_inp("cerete")
+        ruta = _get_inp_path("cerete")
         assert ruta is not None, "No se encontró .inp para cerete"
         assert ruta.endswith(".inp")
         assert os.path.exists(ruta), f"Ruta .inp no existe en filesystem: {ruta}"
 
     def test_obtener_ruta_inp_red_inexistente(self):
         """Para red sin modelo → retorna None."""
-        from api.tasks.calibration import _obtener_ruta_inp
+        from api.tasks.calibration import _get_inp_path
 
-        ruta = _obtener_ruta_inp("red_sin_modelo_xyz")
+        ruta = _get_inp_path("red_sin_modelo_xyz")
         assert ruta is None
 
     def test_factor_limitado_entre_03_y_30(self):

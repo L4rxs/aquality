@@ -87,9 +87,9 @@ def entorno(tmp_path, monkeypatch):
 
 def _cargar(enviada: dict[str, Any]) -> dict[str, Any]:
     """Ejecuta en este proceso la tarea de carga que el alta encoló."""
-    from api.tasks.redes_tasks import run_red_upload_pipeline
+    from api.tasks.network_tasks import run_network_upload_pipeline
 
-    resultado = run_red_upload_pipeline.apply(kwargs=enviada["kwargs"], task_id=enviada["task_id"])
+    resultado = run_network_upload_pipeline.apply(kwargs=enviada["kwargs"], task_id=enviada["task_id"])
     assert resultado.successful(), resultado.traceback
     return resultado.result
 
@@ -100,14 +100,14 @@ def _analizar(client, token, respuesta: dict[str, Any], enviadas: list[dict[str,
     Paso 0A de F27: el informe previo es asíncrono. La tarea de análisis se saca
     de las capturadas para que las pruebas sigan viendo solo la de carga.
     """
-    from api.tasks.redes_tasks import analizar_importacion
+    from api.tasks.network_tasks import analyze_import
 
     if enviadas is not None:
         for i, e in enumerate(list(enviadas)):
-            if e["nombre"] == network_registration.ANALYSIS_TASK and e["kwargs"]["importacion_id"] == respuesta["id"]:
+            if e["nombre"] == network_registration.ANALYSIS_TASK and e["kwargs"]["import_id"] == respuesta["id"]:
                 enviadas.pop(i)
                 break
-    resultado = analizar_importacion.apply(kwargs={"importacion_id": respuesta["id"]}, task_id=respuesta["task_id"])
+    resultado = analyze_import.apply(kwargs={"import_id": respuesta["id"]}, task_id=respuesta["task_id"])
     assert resultado.successful(), resultado.traceback
     r = client.get(f"{URL}/importaciones/{respuesta['id']}", headers=_h(token))
     assert r.status_code == 200, r.text

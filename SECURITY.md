@@ -44,9 +44,9 @@ El aislamiento entre organizaciones y redes no depende de recordar filtros `WHER
 
 - Cada transacción fija su contexto con `set_config(..., true)` (local a la transacción; nunca se filtra a otra petición que reutilice la conexión del *pool*).
 - El modo por defecto de la API y de los workers es **`cerrado`** (`role = aquality_rls` sin organización): cualquier ruta o tarea que olvide establecer contexto recibe cero filas y no puede escribir.
-- Las tareas asíncronas en Celery propagan el contexto mediante cabeceras (`before_task_publish` → `TareaRastreada`), y las consultas de estado en `/tareas/{id}` verifican visibilidad antes de leer resultados en Valkey/Redis.
+- Las tareas asíncronas en Celery propagan el contexto mediante cabeceras (`before_task_publish` → `TrackedTask`), y las consultas de estado en `/tareas/{id}` verifican visibilidad antes de leer resultados en Valkey/Redis.
 - Las particiones mensuales de series de tiempo no se consultan directamente y las vistas operan con `security_invoker`.
-- El almacén de objetos (`AlmacenObjetos`: SeaweedFS, AWS S3 o Azure Blob) segrega los archivos bajo prefijos `org/<id>/` y verifica pertenencia antes de entregar cualquier documento, respondiendo «no existe» a organizaciones ajenas.
+- El almacén de objetos (`ObjectStorage`: SeaweedFS, AWS S3 o Azure Blob) segrega los archivos bajo prefijos `org/<id>/` y verifica pertenencia antes de entregar cualquier documento, respondiendo «no existe» a organizaciones ajenas.
 - Una prueba transversal en CI falla si se crea una tabla con `red_id` u `organizacion_id` sin política RLS.
 
 #### B. Perímetro de red y proxy inverso (Caddy)

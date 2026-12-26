@@ -81,7 +81,7 @@ def post_recalcular_confianza(
     # S0 (P1-02): registrada en async_tasks, para que GET /tareas/{banda_task_id} informe su avance
     task_id = enqueue(
         db,
-        "api.tasks.confianza_tasks.recalcular_confianza_task",
+        "api.tasks.confidence_tasks.recompute_confidence_task",
         kind="confianza",
         reference_id=red_id,
         network_id=red_id,

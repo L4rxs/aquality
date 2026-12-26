@@ -223,7 +223,7 @@ def test_api_runs_the_whole_flow(client, operador_token, pump_network):
         task = client.get(f"/api/v1/tareas/{queued.json()['task_id']}", headers=_headers(operador_token)).json()
         if task["estado_db"] in ("COMPLETED", "FAILED"):
             break
-        assert time.monotonic() < limit, "La tarea no terminó (¿trabajador de simulacion_interactiva corriendo?)"
+        assert time.monotonic() < limit, "La tarea no terminó (¿trabajador de simulation_interactive corriendo?)"
         time.sleep(0.5)
     r = task["result"]
     assert task["estado_db"] == "COMPLETED" and r["estado"] == "completado", task

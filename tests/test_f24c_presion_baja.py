@@ -66,7 +66,7 @@ def test_orden_de_telecontrol_sin_simulacion_vence_y_se_rechaza(db):
     """D-M2-10: una orden en "SIMULANDO" sin worker no queda así para siempre."""
     from datetime import timedelta
 
-    from api.tasks.mantenimiento_tasks import TAREA_SIMULAR_ORDEN, limpiar
+    from api.tasks.maintenance_tasks import ORDER_SIMULATION_TASK, clean
     from core.celery_app import task_limit
 
     uid = db.execute(text("SELECT id FROM users ORDER BY id LIMIT 1")).scalar()
@@ -78,16 +78,10 @@ def test_orden_de_telecontrol_sin_simulacion_vence_y_se_rechaza(db):
         {"u": uid},
     ).one()
     db.commit()
-    doble = 2 * task_limit(TAREA_SIMULAR_ORDEN)
+    doble = 2 * task_limit(ORDER_SIMULATION_TASK)
     try:
-        assert (
-            limpiar(ahora=creado + timedelta(seconds=doble - 5), ambito={"comandos_scada": [cid]})["comandos_scada"]
-            == 0
-        )
-        assert (
-            limpiar(ahora=creado + timedelta(seconds=doble + 5), ambito={"comandos_scada": [cid]})["comandos_scada"]
-            == 1
-        )
+        assert clean(now=creado + timedelta(seconds=doble - 5), scope={"comandos_scada": [cid]})["comandos_scada"] == 0
+        assert clean(now=creado + timedelta(seconds=doble + 5), scope={"comandos_scada": [cid]})["comandos_scada"] == 1
         estado, motivo = db.execute(
             text("SELECT status AS estado, rejection_reason AS motivo_rechazo FROM scada_commands WHERE id = :i"),
             {"i": cid},

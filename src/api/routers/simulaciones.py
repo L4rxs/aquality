@@ -31,7 +31,7 @@ def api_lanzar_simulacion(
     # `encolar` la registra en async_tasks; sin registro, su consulta quedaba en PENDING.
     task_id = enqueue(
         db,
-        "tasks.simulation_tasks.simular_red_interactiva",
+        "tasks.simulation_tasks.simulate_network_interactive",
         kind="simulacion",
         reference_id=red_id,
         network_id=red_id,

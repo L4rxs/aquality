@@ -125,19 +125,19 @@ def test_la_transaccion_se_cierra_antes_de_simular(db, monkeypatch):
 
 
 def test_corre_en_su_cola_y_cede_la_cpu_a_la_api():
-    """La tarea va a simulacion_batch (worker-sim), que en producción cede la CPU a la api."""
+    """La tarea va a simulation_batch (worker-sim), que en producción cede la CPU a la api."""
     from pathlib import Path
 
     import yaml
 
     from core.celery_app import QUEUE_SIM_BATCH, celery_app
 
-    ruta = celery_app.amqp.router.route({}, "api.tasks.confianza_tasks.recalcular_confianza_task")
+    ruta = celery_app.amqp.router.route({}, "api.tasks.confidence_tasks.recompute_confidence_task")
     assert ruta["queue"].name == QUEUE_SIM_BATCH
     compose = yaml.safe_load((Path(__file__).resolve().parent.parent / "docker-compose.prod.yml").read_text("utf-8"))
     sim = compose["services"]["worker-sim"]
-    assert "simulacion_batch" in sim["command"]
-    assert "simulacion_batch" not in compose["services"]["worker-sim-interactivo"]["command"]
+    assert "simulation_batch" in sim["command"]
+    assert "simulation_batch" not in compose["services"]["worker-sim-interactivo"]["command"]
     assert int(sim["cpu_shares"]) < 1024 and "cpu_shares" not in compose["services"]["api"]
 
 

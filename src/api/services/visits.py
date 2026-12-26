@@ -685,9 +685,9 @@ def list_plans(db: Session, network_id: int) -> list[dict]:
 
 def active_model_sha(network_code: str) -> str | None:
     from api.services.audit.opinion import file_sha256
-    from api.tasks.scenarios import _obtener_ruta_inp_base
+    from api.tasks.scenarios import _get_base_inp_path
 
-    path = _obtener_ruta_inp_base(network_code)
+    path = _get_base_inp_path(network_code)
     return file_sha256(path) if path and os.path.exists(path) else None
 
 

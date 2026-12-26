@@ -44,7 +44,7 @@ def auditoria_aislada(tmp_path, monkeypatch, db):
     AUDIT_DIR en tmp_path, la auditoría se ejecuta en este proceso (no en el
     worker) y al final se restauran las reglas y se borran los proyectos.
     """
-    from api.tasks.auditoria_tasks import ejecutar_auditoria_task
+    from api.tasks.audit_tasks import run_audit_task
     from core.celery_app import celery_app
 
     monkeypatch.setenv("AUDIT_DIR", str(tmp_path / "auditoria"))
@@ -64,8 +64,8 @@ def auditoria_aislada(tmp_path, monkeypatch, db):
     antes = {r[0] for r in db.execute(text("SELECT id FROM audit_projects")).fetchall()}
 
     def send_task_local(name, args=None, kwargs=None, **_):
-        if name == "api.tasks.auditoria_tasks.ejecutar_auditoria_task":
-            ejecutar_auditoria_task(*(args or []), **(kwargs or {}))
+        if name == "api.tasks.audit_tasks.run_audit_task":
+            run_audit_task(*(args or []), **(kwargs or {}))
         return SimpleNamespace(id="local-audit")
 
     monkeypatch.setattr(celery_app, "send_task", send_task_local)

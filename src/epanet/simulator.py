@@ -40,9 +40,9 @@ logger = logging.getLogger(__name__)
 
 def get_default_inp_path(network_code: str) -> Path:
     """Local path of the network's active model (F11: ``ModelStore``; adopts ``red_activa.inp`` if it has no version)."""
-    from api.tasks.modelo_activo import ruta_activa
+    from api.tasks.active_model import active_path
 
-    return ruta_activa(network_code)
+    return active_path(network_code)
 
 
 def get_all_active_municipalities(db: Session) -> list[dict[str, Any]]:

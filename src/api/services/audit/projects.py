@@ -166,7 +166,7 @@ def enqueue_execution(db: Session, pid: int, user_id: int) -> dict[str, Any]:
     try:
         task_id = enqueue(
             db,
-            "api.tasks.auditoria_tasks.ejecutar_auditoria_task",
+            "api.tasks.audit_tasks.run_audit_task",
             kind="auditoria",
             reference_id=run_id,
             network_id=p.get("red_objetivo_id"),

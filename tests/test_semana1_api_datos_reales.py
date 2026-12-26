@@ -122,7 +122,7 @@ class TestScadaSimulacionPrevia:
     """Flujo real de telecontrol: comando → simulación previa WNTR → aprobar."""
 
     def test_comando_bomba_cerete_simula_y_se_aprueba(self, client, admin_token, db):
-        from api.tasks.scada_tasks import simular_antes_de_operar
+        from api.tasks.scada_tasks import simulate_before_operating
 
         res = client.post(
             "/api/v1/scada/control/valvula/BOMBA_PTAP",
@@ -133,13 +133,13 @@ class TestScadaSimulacionPrevia:
         cmd_id = res.json()["comando_id"]
         try:
             mid = db.execute(text("SELECT id FROM networks WHERE code='cerete'")).scalar()
-            out = simular_antes_de_operar(
-                comando_id=cmd_id,
-                valvula_id="BOMBA_PTAP",
-                nuevo_estado="closed",
-                red_id=mid,
-                red_codigo="cerete",
-                usuario_id=None,
+            out = simulate_before_operating(
+                command_id=cmd_id,
+                valve_id="BOMBA_PTAP",
+                new_status="closed",
+                network_id=mid,
+                network_code="cerete",
+                user_id=None,
             )
             assert out["estado"] != "simulacion_fallida", out
             det = client.get(f"/api/v1/scada/control/comandos/{cmd_id}", headers=_auth(admin_token)).json()

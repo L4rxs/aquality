@@ -99,17 +99,17 @@ def submit(
     try:
         task_id = enqueue(
             db,
-            "api.tasks.scada_tasks.simular_antes_de_operar",
+            "api.tasks.scada_tasks.simulate_before_operating",
             kind="telecontrol",
             reference_id=command_id,
             network_id=network_id,
             kwargs={
-                "comando_id": command_id,
-                "valvula_id": valve_id,
-                "nuevo_estado": status,
-                "red_id": network_id,
-                "red_codigo": network_code,
-                "usuario_id": user["id"],
+                "command_id": command_id,
+                "valve_id": valve_id,
+                "new_status": status,
+                "network_id": network_id,
+                "network_code": network_code,
+                "user_id": user["id"],
             },
         )
         logger.info(

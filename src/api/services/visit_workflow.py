@@ -35,7 +35,7 @@ def enqueue_simulation(db: Session, plan_id: int, network_id: int) -> str | None
     try:
         return enqueue(
             db,
-            "api.tasks.visitas_tasks.simular_plan_visita",
+            "api.tasks.visit_tasks.simulate_visit_plan",
             kind="plan_visita",
             reference_id=plan_id,
             network_id=network_id,

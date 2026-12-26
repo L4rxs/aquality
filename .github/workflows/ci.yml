@@ -189,7 +189,7 @@ jobs:
           INP_DIR: ${{ github.workspace }}/epanet/modelos
         run: |
           nohup celery -A core.celery_app worker \
-            --queues=celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria \
+            --queues=celery,default,simulation_batch,simulation_interactive,simulation,ml,audit \
             --concurrency=2 --loglevel=warning > celery-ci.log 2>&1 &
 
       # F11 (ADR 0015): almacenes de objetos de prueba. SeaweedFS (S3 con Object
@@ -432,7 +432,7 @@ jobs:
             "$MARTIN_IMAGE" --config /etc/martin/config.yaml --listen-addresses 0.0.0.0:3001
           nohup uvicorn api.main:app --port 8000 > api-e2e.log 2>&1 &
           nohup celery -A core.celery_app worker \
-            --queues=celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria \
+            --queues=celery,default,simulation_batch,simulation_interactive,simulation,ml,audit \
             --concurrency=2 --loglevel=warning > celery-e2e.log 2>&1 &
           for i in $(seq 60); do curl -fsS localhost:8000/health >/dev/null && curl -fsS localhost:3001/catalog >/dev/null && break; sleep 2; done
           curl -fsS localhost:8000/health >/dev/null && curl -fsS localhost:3001/catalog | head -c 300

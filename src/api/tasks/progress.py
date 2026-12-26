@@ -1,15 +1,13 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Progreso real de las tareas largas (F24b).
+Real progress of long tasks (F24b).
 
-Cada tarea informa la etapa que empieza y el porcentaje que lleva hecho, con
-etapas que corresponden a trabajo real (leer el modelo, simular, construir el
-PDF…), nunca a un temporizador. ``GET /api/v1/tareas/{id}`` devuelve
-``progress``, ``etapa`` y ``mensaje`` y la interfaz los dibuja en
-``BarraProgreso``.
+Each task reports the stage it starts and the percentage done, with stages that match real work
+(reading the model, simulating, building the PDF…), never a timer. ``GET /api/v1/tareas/{id}``
+returns ``progress``, ``etapa`` and ``mensaje`` and the interface draws them in ``BarraProgreso``.
 
-Es tolerante: sin tarea de Celery (llamada directa en pruebas) no hace nada, y
-un fallo al escribir el estado no interrumpe el trabajo.
+It is tolerant: without a Celery task (direct call in tests) it does nothing, and a failure when
+writing the state does not interrupt the work.
 """
 
 from __future__ import annotations
@@ -20,14 +18,14 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
-def informar(tarea: Any, porcentaje: int, etapa: str, mensaje: str) -> None:
-    """Publica ``{progress, etapa, mensaje}`` en el estado ``IN_PROGRESS`` de la tarea."""
-    if tarea is None or not getattr(getattr(tarea, "request", None), "id", None):
+def report(task: Any, percentage: int, stage: str, message: str) -> None:
+    """Publishes ``{progress, etapa, mensaje}`` in the task's ``IN_PROGRESS`` state."""
+    if task is None or not getattr(getattr(task, "request", None), "id", None):
         return
     try:
-        tarea.update_state(
+        task.update_state(
             state="IN_PROGRESS",
-            meta={"progress": max(0, min(100, int(porcentaje))), "etapa": etapa, "mensaje": mensaje},
+            meta={"progress": max(0, min(100, int(percentage))), "etapa": stage, "mensaje": message},
         )
-    except Exception:  # el progreso es informativo: nunca debe tumbar la tarea
-        logger.warning("No se pudo publicar el progreso de la tarea (%s)", etapa, exc_info=True)
+    except Exception:  # the progress is informative: it must never bring the task down
+        logger.warning("No se pudo publicar el progreso de la tarea (%s)", stage, exc_info=True)

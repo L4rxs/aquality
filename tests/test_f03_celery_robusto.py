@@ -26,13 +26,13 @@ from sqlalchemy import text
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from api.tasks.mantenimiento_tasks import limpiar  # noqa: E402
+from api.tasks.maintenance_tasks import clean  # noqa: E402
 from core import tracked_task  # noqa: E402
 from core.celery_app import LIMITS, TASK_ROUTES, celery_app, task_limit  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parent.parent
 EJEMPLO = RAIZ / "epanet" / "ejemplos" / "proyecto_nuevo_epsg9377.inp"
-AUDITORIA = "api.tasks.auditoria_tasks.ejecutar_auditoria_task"
+AUDITORIA = "api.tasks.audit_tasks.run_audit_task"
 
 
 def _auth(t):
@@ -77,13 +77,13 @@ class TestConfiguracion:
 
     def test_stumpy_y_nhits_van_a_la_cola_ml(self):
         """Antes el decorador decía `general` y el beat `ml`: según quién la enviara iba a una u otra."""
-        for nombre in ("api.tasks.ai_tasks.detectar_anomalias_stumpy", "api.tasks.ai_tasks.entrenar_nhits"):
+        for nombre in ("api.tasks.ai_tasks.detect_stumpy_anomalies", "api.tasks.ai_tasks.train_nhits"):
             assert _cola(nombre) == "ml"
             assert getattr(celery_app.tasks[nombre], "queue", None) is None
 
     def test_simulacion_manual_va_a_la_cola_interactiva(self):
-        assert _cola("tasks.simulation_tasks.simular_red_interactiva") == "simulacion_interactiva"
-        assert _cola("tasks.simulation_tasks.simulate_red_task") == "simulacion_batch"
+        assert _cola("tasks.simulation_tasks.simulate_network_interactive") == "simulation_interactive"
+        assert _cola("tasks.simulation_tasks.simulate_network_task") == "simulation_batch"
 
     def test_nadie_fija_la_cola_fuera_de_task_routes(self):
         """`queue=` solo puede aparecer en core/celery_app.py (task_routes)."""
@@ -98,23 +98,39 @@ class TestConfiguracion:
 
     def test_beat_sin_cola_y_con_limpieza(self):
         sched = celery_app.conf.beat_schedule
-        assert "limpiar-tareas-colgadas" in sched
+        assert "clean-stuck-tasks" in sched
         for clave, cfg in sched.items():
             assert "queue" not in cfg.get("options", {}), clave
 
-    def test_cada_cola_tiene_un_worker_en_produccion(self):
-        compose = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8"))
-        consumidas = set()
-        for svc in compose["services"].values():
-            cmd = svc.get("command") or ""
-            m = re.search(r"--queues=(\S+)", cmd if isinstance(cmd, str) else " ".join(cmd))
+    @staticmethod
+    def _queues_by_worker(compose_file: str) -> dict[str, set[str]]:
+        """Queues each worker of a Compose file consumes (``--queues=``; the production ML worker has them in its image)."""
+        services = yaml.safe_load((RAIZ / compose_file).read_text(encoding="utf-8"))["services"]
+        found: dict[str, set[str]] = {}
+        for name, service in services.items():
+            command = service.get("command") or ""
+            command = command if isinstance(command, str) else " ".join(command)
+            m = re.search(r"--queues=(\S+)", command)
             if m:
-                consumidas |= set(m.group(1).split(","))
-        # worker-ml usa el CMD de su imagen
-        cmd_ml = re.search(r'"--queues=([^"]+)"', (RAIZ / "Dockerfile.prod").read_text(encoding="utf-8"))
-        consumidas |= set(cmd_ml.group(1).split(","))
-        colas = {r["queue"] for r in TASK_ROUTES.values()}
-        assert colas <= consumidas, colas - consumidas
+                found[name] = set(m.group(1).split(","))
+            elif name == "worker-ml":
+                image = re.search(r'"--queues=([^"]+)"', (RAIZ / "Dockerfile.prod").read_text(encoding="utf-8"))
+                assert image, "La imagen de worker-ml no declara sus colas"
+                found[name] = set(image.group(1).split(","))
+            else:
+                assert not re.search(r"celery .*\bworker\b", command), f"{compose_file}: {name} sin --queues"
+        return found
+
+    @pytest.mark.parametrize("compose_file", ["docker-compose.yml", "docker-compose.prod.yml"])
+    def test_cada_cola_tiene_un_worker(self, compose_file):
+        """E0i3: una cola sin consumidor deja sus tareas esperando para siempre."""
+        workers = self._queues_by_worker(compose_file)
+        consumed = set().union(*workers.values())
+        # ``celery`` recibe las tareas que no estén en task_routes
+        required = {route["queue"] for route in TASK_ROUTES.values()} | {celery_app.conf.task_default_queue}
+        assert required <= consumed, f"{compose_file}: colas sin worker {required - consumed}"
+        # Un nombre viejo o mal escrito en ``--queues`` tampoco pasa (``simulation``: cola del plan, aún sin tareas)
+        assert consumed <= required | {"simulation"}, f"{compose_file}: colas que nadie usa {consumed - required}"
 
     def test_workers_de_simulacion_con_limite_de_memoria(self):
         svc = yaml.safe_load((RAIZ / "docker-compose.prod.yml").read_text(encoding="utf-8"))["services"]
@@ -256,7 +272,7 @@ class TestTareaRastreada:
         monkeypatch.setattr(celery_app, "send_task", send_task)
         tid = tracked_task.enqueue(
             db,
-            "api.tasks.report_tasks.generar_pdf_semanal",
+            "api.tasks.report_tasks.generate_weekly_pdf",
             kind="reporte_pdf",
             reference_id=0,
             network_id=None,
@@ -265,7 +281,7 @@ class TestTareaRastreada:
         try:
             (nombre, enviado, fila, opts) = vistos[0]
             assert enviado == tid and fila[0] == "PENDIENTE"
-            assert fila[1] == task_limit("api.tasks.report_tasks.generar_pdf_semanal")
+            assert fila[1] == task_limit("api.tasks.report_tasks.generate_weekly_pdf")
             assert "queue" not in opts, "la cola la decide task_routes"
         finally:
             db.execute(text("DELETE FROM async_tasks WHERE id = :t"), {"t": tid})
@@ -400,10 +416,10 @@ class TestLimpieza:
         doble = 2 * task_limit(AUDITORIA)
         try:
             mias = {"tareas_async": [tid], "auditoria_corridas": [run_id]}
-            limpiar(ahora=ahora + timedelta(seconds=doble - 60), ambito=mias)
+            clean(now=ahora + timedelta(seconds=doble - 60), scope=mias)
             assert _fila(db, tid)["estado"] == "IN_PROGRESS"
 
-            limpiar(ahora=ahora + timedelta(seconds=doble + 5), ambito=mias)
+            clean(now=ahora + timedelta(seconds=doble + 5), scope=mias)
             fila = _fila(db, tid)
             assert fila["estado"] == "FAILED" and f"{doble} s" in fila["error"]
             run = db.execute(
@@ -420,12 +436,12 @@ class TestLimpieza:
 
     def test_cada_tarea_usa_su_propio_limite(self, db):
         tid = f"f03-{uuid.uuid4()}"
-        tracked_task.register(db, tid, "api.tasks.scada_tasks.simular_antes_de_operar", "prueba", 0, None)
+        tracked_task.register(db, tid, "api.tasks.scada_tasks.simulate_before_operating", "prueba", 0, None)
         db.commit()
         ahora = db.execute(text("SELECT NOW()")).scalar()
         try:
             # SCADA: límite duro 180 s
-            limpiar(ahora=ahora + timedelta(seconds=2 * 180 + 5), ambito={"tareas_async": [tid]})
+            clean(now=ahora + timedelta(seconds=2 * 180 + 5), scope={"tareas_async": [tid]})
             assert _fila(db, tid)["estado"] == "FAILED"
         finally:
             db.execute(text("DELETE FROM async_tasks WHERE id = :t"), {"t": tid})
@@ -434,7 +450,7 @@ class TestLimpieza:
     def test_run_sin_registro_de_tarea_tambien_se_limpia(self, db, proyecto):
         run_id = _run(db, proyecto, None, "pendiente")
         ahora = db.execute(text("SELECT NOW()")).scalar()
-        limpiar(ahora=ahora + timedelta(seconds=2 * task_limit(AUDITORIA) + 5), ambito={"auditoria_corridas": [run_id]})
+        clean(now=ahora + timedelta(seconds=2 * task_limit(AUDITORIA) + 5), scope={"auditoria_corridas": [run_id]})
         db.rollback()
         assert (
             db.execute(text("SELECT status AS estado FROM audit_runs WHERE id=:r"), {"r": run_id}).scalar() == "error"
@@ -452,15 +468,15 @@ class TestLimpieza:
         db.commit()
         try:
             ahora = db.execute(text("SELECT NOW()")).scalar()
-            limpiar(ahora=ahora + timedelta(seconds=60), ambito={"calibraciones": [cid]})
+            clean(now=ahora + timedelta(seconds=60), scope={"calibraciones": [cid]})
             db.rollback()
             assert (
                 db.execute(text("SELECT status AS estado FROM calibrations WHERE id=:c"), {"c": cid}).scalar()
                 == "ejecutando"
             )
-            limpiar(
-                ahora=ahora + timedelta(seconds=2 * task_limit("api.tasks.calibration.run_calibration_pipeline") + 5),
-                ambito={"calibraciones": [cid]},
+            clean(
+                now=ahora + timedelta(seconds=2 * task_limit("api.tasks.calibration.run_calibration_pipeline") + 5),
+                scope={"calibraciones": [cid]},
             )
             db.rollback()
             assert (
@@ -478,7 +494,7 @@ class TestLimpieza:
         db.commit()
         try:
             ahora = db.execute(text("SELECT NOW()")).scalar()
-            conteo = limpiar(ahora=ahora + timedelta(days=365), ambito={"tareas_async": [tid]})
+            conteo = clean(now=ahora + timedelta(days=365), scope={"tareas_async": [tid]})
             assert conteo == {
                 "tareas_async": 1,
                 "auditoria_corridas": 0,
@@ -497,9 +513,9 @@ class TestLimpieza:
         Lo que hace el *beat*. Corre dentro de una transacción que se deshace:
         así se prueba la limpieza global sin dejar en error nada de la base.
         """
-        from api.tasks import mantenimiento_tasks
+        from api.tasks import maintenance_tasks
 
-        conn = mantenimiento_tasks.engine.connect()
+        conn = maintenance_tasks.engine.connect()
         externa = conn.begin()
 
         @contextmanager
@@ -507,9 +523,9 @@ class TestLimpieza:
             with conn.begin_nested():
                 yield conn
 
-        monkeypatch.setattr(mantenimiento_tasks, "engine", SimpleNamespace(begin=_punto_de_guardado))
+        monkeypatch.setattr(maintenance_tasks, "engine", SimpleNamespace(begin=_punto_de_guardado))
         try:
-            limpiar()
+            clean()
             visto = lambda sql, p: conn.execute(text(sql), p).scalar()  # noqa: E731
             assert visto("SELECT status AS estado FROM async_tasks WHERE id=:t", {"t": filas_ajenas.tid}) == "FAILED"
             assert visto("SELECT status AS estado FROM audit_runs WHERE id=:r", {"r": filas_ajenas.run_id}) == "error"
@@ -528,7 +544,7 @@ class TestLimpieza:
         db.commit()
         try:
             ahora = db.execute(text("SELECT NOW()")).scalar()
-            limpiar(ahora=ahora + timedelta(seconds=2 * task_limit(AUDITORIA) + 5), ambito={"tareas_async": [tid]})
+            clean(now=ahora + timedelta(seconds=2 * task_limit(AUDITORIA) + 5), scope={"tareas_async": [tid]})
             r = client.get(f"/api/v1/tareas/{tid}", headers=_auth(admin_token))
             assert r.status_code == 200
             assert r.json()["state"] == "FAILURE" and "Sin respuesta del worker" in r.json()["error"]
@@ -606,14 +622,14 @@ class TestIdempotenciaDominio:
         assert n == 1, "la reentrega borró los hallazgos parciales del intento caído"
 
     def test_reporte_con_el_mismo_task_id_no_se_duplica(self, db, monkeypatch, tmp_path):
-        from api.tasks.report_tasks import generar_pdf_semanal
+        from api.tasks.report_tasks import generate_weekly_pdf
 
         monkeypatch.setenv("REPORTES_DIR", str(tmp_path))
         monkeypatch.setenv("ALMACEN_DIR", str(tmp_path / "almacen"))  # F11: el PDF va al almacén
         tid = f"f03-{uuid.uuid4()}"
         try:
-            a = generar_pdf_semanal.apply(args=["cerete"], task_id=tid).get()
-            b = generar_pdf_semanal.apply(args=["cerete"], task_id=tid).get()
+            a = generate_weekly_pdf.apply(args=["cerete"], task_id=tid).get()
+            b = generate_weekly_pdf.apply(args=["cerete"], task_id=tid).get()
             assert a["reporte_id"] == b["reporte_id"]
             assert db.execute(text("SELECT COUNT(*) FROM generated_reports WHERE task_id=:t"), {"t": tid}).scalar() == 1
             assert len(list((tmp_path / "almacen" / "reportes").glob("*.pdf"))) == 1
@@ -804,10 +820,10 @@ class TestWorkerCaidoAMitadDeAuditoria:
         iniciado = _fila(db, aud.tid)["iniciado_en"]
         doble = 2 * task_limit(AUDITORIA)
         mias = {"tareas_async": [aud.tid], "auditoria_corridas": [aud.run_id]}
-        limpiar(ahora=creado + timedelta(seconds=doble - 1), ambito=mias)
+        clean(now=creado + timedelta(seconds=doble - 1), scope=mias)
         assert _estado_run(db, aud.run_id)[0] == "ejecutando"
         assert _fila(db, aud.tid)["estado"] == "IN_PROGRESS"
-        limpiar(ahora=iniciado + timedelta(seconds=doble + 1), ambito=mias)
+        clean(now=iniciado + timedelta(seconds=doble + 1), scope=mias)
         estado, error, _ = _estado_run(db, aud.run_id)
         assert estado == "error" and "Sin respuesta del worker" in error
         assert _fila(db, aud.tid)["estado"] == "FAILED"

@@ -58,35 +58,35 @@ class TestClasificacionAnomalia:
     MINIMO = {"valor": 15.0, "regla": "P_MIN_DIN_MAS_12500", "nota": "Res. 0330 de 2017 (MVCT) Art. 61"}
 
     def test_bajo_el_minimo_de_la_regla_es_critica(self):
-        from api.tasks.ai_tasks import _clasificar_anomalia_stumpy
+        from api.tasks.ai_tasks import _classify_stumpy_anomaly
 
-        r = _clasificar_anomalia_stumpy(12.0, self.MINIMO, media_patron=30.0, desviacion_patron=2.0)
+        r = _classify_stumpy_anomaly(12.0, self.MINIMO, pattern_mean=30.0, pattern_deviation=2.0)
         assert r["severidad"] == "critical" and r["tipo"] == "presion_baja"
         assert "15 mca" in r["descripcion"] and "P_MIN_DIN_MAS_12500" in r["descripcion"]
 
     def test_el_minimo_sigue_a_la_regla(self):
         """La misma presión no es 'presion_baja' si la regla exige menos."""
-        from api.tasks.ai_tasks import _clasificar_anomalia_stumpy
+        from api.tasks.ai_tasks import _classify_stumpy_anomaly
 
-        r = _clasificar_anomalia_stumpy(12.0, {**self.MINIMO, "valor": 10.0}, 12.5, 1.0)
+        r = _classify_stumpy_anomaly(12.0, {**self.MINIMO, "valor": 10.0}, 12.5, 1.0)
         assert r["tipo"] != "presion_baja"
 
     def test_sin_regla_no_se_supone_minimo(self):
-        from api.tasks.ai_tasks import _clasificar_anomalia_stumpy
+        from api.tasks.ai_tasks import _classify_stumpy_anomaly
 
-        r = _clasificar_anomalia_stumpy(1.0, {"valor": None, "regla": None, "nota": "Sin población"}, 1.2, 0.5)
+        r = _classify_stumpy_anomaly(1.0, {"valor": None, "regla": None, "nota": "Sin población"}, 1.2, 0.5)
         assert r["tipo"] == "patron_atipico"
 
     def test_caida_de_tres_sigmas_es_rotura_probable(self):
-        from api.tasks.ai_tasks import _clasificar_anomalia_stumpy
+        from api.tasks.ai_tasks import _classify_stumpy_anomaly
 
-        r = _clasificar_anomalia_stumpy(20.0, self.MINIMO, media_patron=30.0, desviacion_patron=2.0)
+        r = _classify_stumpy_anomaly(20.0, self.MINIMO, pattern_mean=30.0, pattern_deviation=2.0)
         assert r["tipo"] == "rotura_probable" and r["severidad"] == "warning"
 
     def test_patron_atipico_generico(self):
-        from api.tasks.ai_tasks import _clasificar_anomalia_stumpy
+        from api.tasks.ai_tasks import _classify_stumpy_anomaly
 
-        r = _clasificar_anomalia_stumpy(29.0, self.MINIMO, media_patron=30.0, desviacion_patron=2.0)
+        r = _classify_stumpy_anomaly(29.0, self.MINIMO, pattern_mean=30.0, pattern_deviation=2.0)
         assert r["tipo"] == "patron_atipico" and "accion_sugerida" in r
 
 

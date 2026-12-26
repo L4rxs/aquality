@@ -121,7 +121,7 @@ services:
   aq_celery_general:
     <<: *backend-base
     container_name: aq_celery_general
-    command: celery -A src.core.celery_app worker --loglevel=info --queues=celery,general --concurrency=4 --max-tasks-per-child=20 --max-memory-per-child=800000
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=celery,default --concurrency=4 --max-tasks-per-child=20 --max-memory-per-child=800000
     volumes:
       - ./src:/app/src:cached
       - ./epanet:/app/epanet:cached
@@ -155,11 +155,11 @@ services:
     restart: always
 
   # Worker WNTR BATCH: beat horario + calidad del agua (concurrency=1).
-  # Tambien drena la cola legacy "simulacion" por si quedan tareas encoladas.
+  # También atiende `simulation`, la cola del plan que aún no tiene tareas en task_routes.
   aq_celery_wntr:
     <<: *backend-base
     container_name: aq_celery_wntr
-    command: celery -A src.core.celery_app worker --loglevel=info --queues=simulacion_batch,simulacion --concurrency=1 --max-tasks-per-child=20 --max-memory-per-child=800000
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=simulation_batch,simulation --concurrency=1 --max-tasks-per-child=20 --max-memory-per-child=800000
     mem_limit: 2g
     volumes:
       - ./src:/app/src:cached
@@ -199,7 +199,7 @@ services:
   aq_celery_wntr_interactivo:
     <<: *backend-base
     container_name: aq_celery_wntr_interactivo
-    command: celery -A src.core.celery_app worker --loglevel=info --queues=simulacion_interactiva --concurrency=1 --max-tasks-per-child=20 --max-memory-per-child=800000
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=simulation_interactive --concurrency=1 --max-tasks-per-child=20 --max-memory-per-child=800000
     mem_limit: 2g
     volumes:
       - ./src:/app/src:cached
@@ -238,7 +238,7 @@ services:
   aq_celery_auditoria:
     <<: *backend-base
     container_name: aq_celery_auditoria
-    command: celery -A src.core.celery_app worker --loglevel=info --queues=auditoria --concurrency=1 --max-tasks-per-child=20 --max-memory-per-child=800000
+    command: celery -A src.core.celery_app worker --loglevel=info --queues=audit --concurrency=1 --max-tasks-per-child=20 --max-memory-per-child=800000
     mem_limit: 2g
     volumes:
       - ./src:/app/src:cached

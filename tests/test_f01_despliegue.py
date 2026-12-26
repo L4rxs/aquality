@@ -37,11 +37,11 @@ class TestBeatSinWorkerML:
     def test_sin_perfil_ml_no_programa_tareas_de_ia(self):
         tareas = _beat_schedule("false")
         assert "simulate-every-hour" in tareas
-        assert not {"entrenar-nhits", "detectar-anomalias-stumpy"} & tareas
+        assert not {"train-nhits", "detect-stumpy-anomalies"} & tareas
 
     def test_con_perfil_ml_programa_tareas_de_ia(self):
         tareas = _beat_schedule("true")
-        assert {"entrenar-nhits", "detectar-anomalias-stumpy"} <= tareas
+        assert {"train-nhits", "detect-stumpy-anomalies"} <= tareas
 
 
 def _paquetes(archivo: str) -> set[str]:

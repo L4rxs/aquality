@@ -23,8 +23,8 @@ from sqlalchemy import text
 
 from api.core.database import SessionLocal
 from api.services import telemetry_summary
-from api.tasks import progreso
-from api.tasks.quality_tasks import _fila_de_la_hora, _simular_red
+from api.tasks import progress
+from api.tasks.quality_tasks import _row_for_hour, _simulate_network
 from scripts import sembrar_telemetria_prueba as fixture
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -145,19 +145,19 @@ class TestProgreso:
     def test_informar_publica_etapa_y_porcentaje(self):
         llamadas = []
         tarea = SimpleNamespace(request=SimpleNamespace(id="t-1"), update_state=lambda **kw: llamadas.append(kw))
-        progreso.informar(tarea, 40, "pdf", "Construyendo el PDF")
+        progress.report(tarea, 40, "pdf", "Construyendo el PDF")
         assert llamadas == [
             {"state": "IN_PROGRESS", "meta": {"progress": 40, "etapa": "pdf", "mensaje": "Construyendo el PDF"}}
         ]
 
     def test_informar_sin_tarea_o_con_error_no_rompe(self):
-        progreso.informar(None, 10, "x", "y")
-        progreso.informar(SimpleNamespace(request=SimpleNamespace(id=None)), 10, "x", "y")
+        progress.report(None, 10, "x", "y")
+        progress.report(SimpleNamespace(request=SimpleNamespace(id=None)), 10, "x", "y")
 
         def falla(**_):
             raise RuntimeError("backend caído")
 
-        progreso.informar(SimpleNamespace(request=SimpleNamespace(id="t"), update_state=falla), 10, "x", "y")
+        progress.report(SimpleNamespace(request=SimpleNamespace(id="t"), update_state=falla), 10, "x", "y")
 
     def test_tareas_devuelve_etapa_y_mensaje_en_curso(self, client, admin_token, monkeypatch):
         import api.routers.tareas as rt
@@ -200,8 +200,8 @@ class TestProgreso:
 class TestCalidad:
     def test_fila_de_la_hora_es_del_ultimo_dia(self):
         indice = [h * 3600.0 for h in range(0, 73)]  # 72 h horarias
-        assert indice[_fila_de_la_hora(indice, 0)] == 48 * 3600
-        assert indice[_fila_de_la_hora(indice, 13)] == 61 * 3600
+        assert indice[_row_for_hour(indice, 0)] == 48 * 3600
+        assert indice[_row_for_hour(indice, 13)] == 61 * 3600
 
     def test_simulacion_de_cereté_no_da_ceros(self):
         inp = RAIZ / "epanet" / "modelos" / "cerete" / "red_activa.inp"
@@ -211,7 +211,7 @@ class TestCalidad:
             if _red(db, "cerete") is None:
                 pytest.skip("Sin red de Cereté")
             ts = datetime(2026, 6, 1, 17, 0, tzinfo=UTC)  # mediodía en Bogotá
-            n = _simular_red(db, "cerete", str(inp), ts)
+            n = _simulate_network(db, "cerete", str(inp), ts)
             filas = db.execute(
                 text("""
                 SELECT residual_chlorine AS cloro_residual, water_age_hours AS edad_agua_horas FROM quality_results

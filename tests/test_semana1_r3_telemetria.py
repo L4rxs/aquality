@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import text
 
-from api.tasks.telemetry_tasks import agregar_fusionar_telemetria
+from api.tasks.telemetry_tasks import aggregate_fuse_telemetry
 
 NODO = "BQ_BELLA_VISTA"
 
@@ -136,7 +136,7 @@ class TestTareaFusion:
         )
         db.commit()
 
-        r = agregar_fusionar_telemetria()
+        r = aggregate_fuse_telemetry()
         assert r["agregados"] == "ok"
 
         desc = db.execute(

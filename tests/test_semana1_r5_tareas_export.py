@@ -8,7 +8,7 @@ import hashlib
 import pytest
 from sqlalchemy import text
 
-from api.tasks.simulation_tasks import simulate_red_task
+from api.tasks.simulation_tasks import simulate_network_task
 from core.celery_app import QUEUE_SIM_BATCH, QUEUE_SIM_INTERACTIVE, celery_app
 from epanet.simulator import SimulationError, get_default_inp_path
 
@@ -55,12 +55,12 @@ class TestCeleryRegistraFallos:
         db.commit()
 
     def test_simulacion_fallida_queda_failure_no_success(self, red_sin_inp):
-        res = simulate_red_task.apply(args=[red_sin_inp])
+        res = simulate_network_task.apply(args=[red_sin_inp])
         assert res.failed(), f"La tarea reportó {res.state} pese a fallar"
         assert isinstance(res.result, SimulationError)
 
     def test_red_inexistente_falla_sin_reintentar(self):
-        res = simulate_red_task.apply(args=[999999])
+        res = simulate_network_task.apply(args=[999999])
         assert res.failed()
         assert isinstance(res.result, ValueError)
 
@@ -69,13 +69,13 @@ class TestColasSeparadas:
     @pytest.mark.parametrize(
         "task_name,cola",
         [
-            ("tasks.simulation_tasks.simulate_red_task", QUEUE_SIM_BATCH),
-            ("tasks.simulation_tasks.simulate_all_redes_task", QUEUE_SIM_BATCH),
-            ("api.tasks.quality_tasks.simular_calidad_agua", QUEUE_SIM_BATCH),
+            ("tasks.simulation_tasks.simulate_network_task", QUEUE_SIM_BATCH),
+            ("tasks.simulation_tasks.simulate_all_networks_task", QUEUE_SIM_BATCH),
+            ("api.tasks.quality_tasks.simulate_water_quality", QUEUE_SIM_BATCH),
             ("api.tasks.scenarios.run_scenario_simulation", QUEUE_SIM_INTERACTIVE),
             ("api.tasks.calibration.run_calibration_pipeline", QUEUE_SIM_INTERACTIVE),
-            ("api.tasks.scada_tasks.simular_antes_de_operar", QUEUE_SIM_INTERACTIVE),
-            ("api.tasks.redes_tasks.run_red_upload_pipeline", QUEUE_SIM_INTERACTIVE),
+            ("api.tasks.scada_tasks.simulate_before_operating", QUEUE_SIM_INTERACTIVE),
+            ("api.tasks.network_tasks.run_network_upload_pipeline", QUEUE_SIM_INTERACTIVE),
         ],
     )
     def test_enrutamiento(self, task_name, cola):
@@ -84,7 +84,7 @@ class TestColasSeparadas:
 
     def test_beat_wntr_va_a_batch(self):
         sched = celery_app.conf.beat_schedule
-        for clave in ("simulate-every-hour", "calidad-agua"):
+        for clave in ("simulate-every-hour", "water-quality"):
             ruta = celery_app.amqp.router.route({}, sched[clave]["task"])
             assert ruta["queue"].name == QUEUE_SIM_BATCH, clave
 

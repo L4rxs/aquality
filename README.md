@@ -267,7 +267,7 @@ flowchart TB
 
     subgraph datos["Persistencia y almacenamiento"]
         pg[("PostgreSQL 18 + PostGIS 3.6<br/>Alembic · Particionado mensual · RLS")]
-        obj[("Almacén de objetos (AlmacenObjetos)<br/>SeaweedFS · AWS S3 · Azure Blob<br/>Retención WORM para PDFs firmados")]
+        obj[("Almacén de objetos (ObjectStorage)<br/>SeaweedFS · AWS S3 · Azure Blob<br/>Retención WORM para PDFs firmados")]
     end
 
     nav --> caddy
@@ -289,7 +289,7 @@ flowchart TB
 ### Pilares técnicos
 
 - **Backend:** FastAPI síncrono con routers delgados (`src/api/routers/`) y lógica de dominio en servicios (`src/api/services/`), SQLAlchemy Core con consultas `text()` parametrizadas sobre `psycopg 3`, Celery con colas separadas por carga (`simulacion_interactiva`, `simulacion_batch`, `auditoria`, `general`, `ml`), WNTR con EPANET 2.2 y ReportLab (PDF con SHA-256 y QR).
-- **Datos y almacenamiento:** PostgreSQL 18 + PostGIS 3.6 con esquema gestionado exclusivamente por Alembic, particionado mensual nativo para series de tiempo y aislamiento multi-organización mediante *Row-Level Security* (RLS). Modelos, dictámenes y reportes viven detrás de la interfaz `AlmacenObjetos`, con bloqueo de retención para documentos firmados.
+- **Datos y almacenamiento:** PostgreSQL 18 + PostGIS 3.6 con esquema gestionado exclusivamente por Alembic, particionado mensual nativo para series de tiempo y aislamiento multi-organización mediante *Row-Level Security* (RLS). Modelos, dictámenes y reportes viven detrás de la interfaz `ObjectStorage`, con bloqueo de retención para documentos firmados.
 - **Frontend:** Next.js 16 + React 19, TanStack Query, Zustand, MapLibre GL y ECharts.
 - **Despliegue:** un único `docker-compose.prod.yml` para servidores propios y nube; el proveedor de almacenamiento se selecciona por configuración.
 
@@ -332,7 +332,7 @@ pre-commit install
 PYTHONPATH=src:. python -m scripts.migraciones migrar          # esquema con Alembic
 PYTHONPATH=src:. uvicorn api.main:app --port 8000               # API
 PYTHONPATH=src:. celery -A core.celery_app worker \
-  --queues=celery,general,simulacion_batch,simulacion_interactiva,simulacion,ml,auditoria
+  --queues=celery,default,simulation_batch,simulation_interactive,simulation,ml,audit
 cd frontend/aquality-web && npm ci && npm run dev               # frontend en :3000
 ```
 
@@ -362,9 +362,9 @@ flowchart LR
 
     caddy -- "/api/*" --> api["FastAPI<br/>require_role + ContextVar RLS"]
     api --> pg["PostgreSQL RLS<br/>rol aquality_rls (fail-closed)<br/>set_config local por transacción"]
-    api -- "cabeceras org/usuario" --> celery["Celery Worker<br/>TareaRastreada restaura RLS"]
+    api -- "cabeceras org/usuario" --> celery["Celery Worker<br/>TrackedTask restaura RLS"]
     celery --> pg
-    api & celery --> obj["AlmacenObjetos<br/>prefijo org/{id}/ + WORM"]
+    api & celery --> obj["ObjectStorage<br/>prefijo org/{id}/ + WORM"]
 ```
 
 ### Controles por capa
@@ -374,7 +374,7 @@ flowchart LR
 | **Perímetro y red** | Solo Caddy expone los puertos `80`/`443` con TLS automático y cabeceras defensivas (`HSTS`, `X-Frame-Options`, `nosniff`, `Referrer-Policy`). PostgreSQL, Valkey/Redis, Martin, SeaweedFS y workers quedan aislados en la red interna. |
 | **Identidad y sesiones** | Token de acceso de 30 minutos y *refresh token* rotativo en cookie `httpOnly`, revocables en Valkey/Redis. Límite de intentos de login por IP y por usuario (`429` con `Retry-After`). Usuarios de organizaciones inactivas reciben `401`. |
 | **Autorización (RBAC)** | `require_role([...])` obligatorio en todo endpoint no público, verificado por una prueba transversal sobre todas las rutas. Rutas públicas estrictamente acotadas: `/health`, `/auth/login`, `/auditoria/verificar/{huella}` y `POST /visitas/enlace` (solo con token vigente). `/docs`, `/redoc`, `/openapi.json` y `/accesos` exigen rol `admin`. |
-| **Aislamiento multi-tenant (RLS)** | PostgreSQL *Row-Level Security* ([ADR 0016](docs/adr/0016-organizaciones-y-rls.md)) con rol `aquality_rls` (sin `BYPASSRLS`) y modo por defecto **`cerrado`**: si una ruta o tarea olvida fijar contexto, ve cero filas y no puede escribir. Propagación automática a Celery (`before_task_publish` / `TareaRastreada`), `forward_auth` para teselas Martin y prefijos `org/<id>/` en el almacén de objetos. |
+| **Aislamiento multi-tenant (RLS)** | PostgreSQL *Row-Level Security* ([ADR 0016](docs/adr/0016-organizaciones-y-rls.md)) con rol `aquality_rls` (sin `BYPASSRLS`) y modo por defecto **`cerrado`**: si una ruta o tarea olvida fijar contexto, ve cero filas y no puede escribir. Propagación automática a Celery (`before_task_publish` / `TrackedTask`), `forward_auth` para teselas Martin y prefijos `org/<id>/` en el almacén de objetos. |
 | **Integridad documental y auditoría** | Dictámenes y reportes firmados por ingeniero con matrícula COPNIA validada, reautenticación, huella SHA-256, QR público y bloqueo de retención. Bitácora `access_logs` para inicios de sesión, aprobaciones, cambios de reglas, telecontrol y enlaces de visita. |
 | **Seguridad OT/SCADA y código** | Sin escritura hacia infraestructura física OT/SCADA; `red_activa.inp` inmutable salvo aprobación humana; SQL exclusivamente parametrizado (`psycopg 3` + `text()`); respuestas de error en **RFC 9457** sin trazas internas; `gitleaks` activo en `pre-commit` y CI. |
 
@@ -407,7 +407,7 @@ flowchart LR
 ```text
 src/
   api/          routers/ (HTTP), services/ (lógica), tasks/ (Celery), core/ (BD, RLS, seguridad, RFC 9457), schemas/
-  core/         configuración de Celery, TareaRastreada, configuración general
+  core/         configuración de Celery, TrackedTask, configuración general
   epanet/       importador y simulador WNTR
   scripts/      comandos de la imagen: init, migraciones, respaldo, comparación de esquemas
 alembic/        revisiones del esquema (alembic/sql: SQL de la revisión base, congelado)

@@ -303,25 +303,25 @@ class TestTareasCelery:
 
     def test_import_agregar_fusionar(self):
         """La tarea de agregación/fusión es importable."""
-        from api.tasks.telemetry_tasks import agregar_fusionar_telemetria
+        from api.tasks.telemetry_tasks import aggregate_fuse_telemetry
 
-        assert callable(agregar_fusionar_telemetria)
+        assert callable(aggregate_fuse_telemetry)
 
     def test_import_limpiar_raw(self):
         """La tarea de limpieza es importable."""
-        from api.tasks.telemetry_tasks import limpiar_telemetria_raw
+        from api.tasks.telemetry_tasks import clean_raw_telemetry
 
-        assert callable(limpiar_telemetria_raw)
+        assert callable(clean_raw_telemetry)
 
     def test_tarea_tiene_queue_general(self):
-        """Las tareas van a la cola 'general', no 'simulacion' (F3: según task_routes)."""
+        """Las tareas van a la cola 'default', no a las de simulación (F3: según task_routes)."""
         from core.celery_app import celery_app
 
         for nombre in (
-            "api.tasks.telemetry_tasks.agregar_fusionar_telemetria",
-            "api.tasks.telemetry_tasks.limpiar_telemetria_raw",
+            "api.tasks.telemetry_tasks.aggregate_fuse_telemetry",
+            "api.tasks.telemetry_tasks.clean_raw_telemetry",
         ):
-            assert celery_app.amqp.router.route({}, nombre)["queue"].name == "general", nombre
+            assert celery_app.amqp.router.route({}, nombre)["queue"].name == "default", nombre
 
 
 # =============================================================================

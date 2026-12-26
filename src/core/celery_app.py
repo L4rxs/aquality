@@ -26,51 +26,51 @@ from core.config import settings
 # WNTR queues (week 1, R5). Both with concurrency=1 per worker, but on different workers: a simulation requested live
 # (scenario, remote control, network upload, calibration, manual simulation) does not wait behind the hourly beat or
 # the water quality run.
-QUEUE_SIM_INTERACTIVE = "simulacion_interactiva"
-QUEUE_SIM_BATCH = "simulacion_batch"
+QUEUE_SIM_INTERACTIVE = "simulation_interactive"
+QUEUE_SIM_BATCH = "simulation_batch"
 # Week 3: project audits in their own queue (they do not compete with operations)
-QUEUE_AUDIT = "auditoria"
-QUEUE_DEFAULT = "general"
+QUEUE_AUDIT = "audit"
+QUEUE_DEFAULT = "default"
 QUEUE_ML = "ml"
 
 # ─── Time limits per task: (soft, hard) in seconds ──────────────────────────
 DEFAULT_LIMIT = (270, 300)
 LIMITS = {
     # WNTR simulation
-    "tasks.simulation_tasks.simulate_red_task": (240, 300),
-    "tasks.simulation_tasks.simular_red_interactiva": (240, 300),
-    "tasks.simulation_tasks.simulate_all_redes_task": (100, 120),  # only enqueues
-    "api.tasks.quality_tasks.simular_calidad_agua": (270, 300),
-    "api.tasks.confianza_tasks.recalcular_confianza_task": (270, 300),
-    # Interactivas
+    "tasks.simulation_tasks.simulate_network_task": (240, 300),
+    "tasks.simulation_tasks.simulate_network_interactive": (240, 300),
+    "tasks.simulation_tasks.simulate_all_networks_task": (100, 120),  # only enqueues
+    "api.tasks.quality_tasks.simulate_water_quality": (270, 300),
+    "api.tasks.confidence_tasks.recompute_confidence_task": (270, 300),
+    # Interactive
     "api.tasks.scenarios.run_scenario_simulation": (270, 300),
     # F4: two simulations of the full network (v9, 1592 nodes: about 2 s)
-    "api.tasks.scenarios.analizar_cierre": (170, 180),
+    "api.tasks.scenarios.analyze_shutdown": (170, 180),
     # E0m: full network with and without the failure, up to 95 h
     "api.tasks.contingency_tasks.analyze_contingency": (170, 180),
     # F12: model at the time of the visit + Monte Carlo (30 samples) at that time
-    "api.tasks.visitas_tasks.simular_plan_visita": (170, 180),
+    "api.tasks.visit_tasks.simulate_visit_plan": (170, 180),
     "api.tasks.calibration.run_calibration_pipeline": (270, 300),
-    "api.tasks.scada_tasks.simular_antes_de_operar": (120, 180),
-    "api.tasks.redes_tasks.run_red_upload_pipeline": (270, 300),
+    "api.tasks.scada_tasks.simulate_before_operating": (120, 180),
+    "api.tasks.network_tasks.run_network_upload_pipeline": (270, 300),
     # F27 step 0A: preliminary report of an import (reading, diagnosis and trial simulation)
-    "api.tasks.redes_tasks.analizar_importacion": (270, 300),
+    "api.tasks.network_tasks.analyze_import": (270, 300),
     # Project audit (72 h EPS + fire)
-    "api.tasks.auditoria_tasks.ejecutar_auditoria_task": (1700, 1800),
-    # General
-    "api.tasks.report_tasks.generar_pdf_semanal": (270, 300),
-    "api.tasks.balance_tasks.calcular_balance_hidrico": (270, 300),
-    "api.tasks.telemetry_tasks.agregar_fusionar_telemetria": (240, 270),  # every 5 min
-    "api.tasks.telemetry_tasks.limpiar_telemetria_raw": (270, 300),
+    "api.tasks.audit_tasks.run_audit_task": (1700, 1800),
+    # Default
+    "api.tasks.report_tasks.generate_weekly_pdf": (270, 300),
+    "api.tasks.balance_tasks.compute_water_balance": (270, 300),
+    "api.tasks.telemetry_tasks.aggregate_fuse_telemetry": (240, 270),  # every 5 min
+    "api.tasks.telemetry_tasks.clean_raw_telemetry": (270, 300),
     # F8: create future partitions and apply the retention
-    "api.tasks.particiones_tasks.mantener_particiones": (270, 300),
-    "api.tasks.bi_refresh_tasks.refrescar_vistas_bi": (270, 300),
+    "api.tasks.partition_tasks.maintain_partitions": (270, 300),
+    "api.tasks.bi_refresh_tasks.refresh_bi_views": (270, 300),
     "api.tasks.bi_maintenance_tasks.vacuum_analyze_bi": (270, 300),
-    "api.tasks.mantenimiento_tasks.limpiar_tareas_colgadas": (50, 60),
+    "api.tasks.maintenance_tasks.clean_stuck_tasks": (50, 60),
     "observability.check_system_health": (50, 60),
     # AI (only with the worker of the `ml` profile)
-    "api.tasks.ai_tasks.entrenar_nhits": (270, 300),
-    "api.tasks.ai_tasks.detectar_anomalias_stumpy": (240, 270),  # every 5 min
+    "api.tasks.ai_tasks.train_nhits": (270, 300),
+    "api.tasks.ai_tasks.detect_stumpy_anomalies": (240, 270),  # every 5 min
 }
 
 
@@ -82,29 +82,29 @@ def task_limit(name: str) -> int:
 # ─── Routes: the only source of truth for the queues ────────────────────────
 TASK_ROUTES = {
     # WNTR — periodic (beat)
-    "tasks.simulation_tasks.simulate_red_task": {"queue": QUEUE_SIM_BATCH},
-    "tasks.simulation_tasks.simulate_all_redes_task": {"queue": QUEUE_SIM_BATCH},
+    "tasks.simulation_tasks.simulate_network_task": {"queue": QUEUE_SIM_BATCH},
+    "tasks.simulation_tasks.simulate_all_networks_task": {"queue": QUEUE_SIM_BATCH},
     "api.tasks.quality_tasks.*": {"queue": QUEUE_SIM_BATCH},
-    "api.tasks.confianza_tasks.*": {"queue": QUEUE_SIM_BATCH},
-    "api.tasks.auditoria_tasks.*": {"queue": QUEUE_AUDIT},
+    "api.tasks.confidence_tasks.*": {"queue": QUEUE_SIM_BATCH},
+    "api.tasks.audit_tasks.*": {"queue": QUEUE_AUDIT},
     # WNTR — interactive (started by a user)
-    "tasks.simulation_tasks.simular_red_interactiva": {"queue": QUEUE_SIM_INTERACTIVE},
+    "tasks.simulation_tasks.simulate_network_interactive": {"queue": QUEUE_SIM_INTERACTIVE},
     "api.tasks.scenarios.*": {"queue": QUEUE_SIM_INTERACTIVE},
     "api.tasks.contingency_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
-    "api.tasks.visitas_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
+    "api.tasks.visit_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
     "api.tasks.calibration.*": {"queue": QUEUE_SIM_INTERACTIVE},
     "api.tasks.scada_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
-    "api.tasks.redes_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
+    "api.tasks.network_tasks.*": {"queue": QUEUE_SIM_INTERACTIVE},
     # ML (worker of the `ml` profile)
     "api.tasks.ai_tasks.*": {"queue": QUEUE_ML},
-    # General
+    # Default
     "api.tasks.balance_tasks.*": {"queue": QUEUE_DEFAULT},
     "api.tasks.telemetry_tasks.*": {"queue": QUEUE_DEFAULT},
     "api.tasks.report_tasks.*": {"queue": QUEUE_DEFAULT},
     "api.tasks.bi_refresh_tasks.*": {"queue": QUEUE_DEFAULT},
     "api.tasks.bi_maintenance_tasks.*": {"queue": QUEUE_DEFAULT},
-    "api.tasks.mantenimiento_tasks.*": {"queue": QUEUE_DEFAULT},
-    "api.tasks.particiones_tasks.*": {"queue": QUEUE_DEFAULT},
+    "api.tasks.maintenance_tasks.*": {"queue": QUEUE_DEFAULT},
+    "api.tasks.partition_tasks.*": {"queue": QUEUE_DEFAULT},
     "observability.*": {"queue": QUEUE_DEFAULT},
 }
 
@@ -123,16 +123,16 @@ celery_app = Celery(
         "api.tasks.quality_tasks",
         "api.tasks.report_tasks",
         "api.tasks.telemetry_tasks",
-        "api.tasks.redes_tasks",
+        "api.tasks.network_tasks",
         "api.tasks.scada_tasks",
         "api.tasks.observability_tasks",
         "api.tasks.bi_refresh_tasks",
         "api.tasks.bi_maintenance_tasks",
-        "api.tasks.confianza_tasks",
-        "api.tasks.auditoria_tasks",
-        "api.tasks.mantenimiento_tasks",
-        "api.tasks.particiones_tasks",
-        "api.tasks.visitas_tasks",
+        "api.tasks.confidence_tasks",
+        "api.tasks.audit_tasks",
+        "api.tasks.maintenance_tasks",
+        "api.tasks.partition_tasks",
+        "api.tasks.visit_tasks",
     ],
 )
 
@@ -169,45 +169,45 @@ celery_app.conf.update(
 
 celery_app.conf.beat_schedule = {
     "simulate-every-hour": {
-        "task": "tasks.simulation_tasks.simulate_all_redes_task",
+        "task": "tasks.simulation_tasks.simulate_all_networks_task",
         "schedule": 3600.0,  # Every 1 hour
     },
-    "balance-hidrico": {
-        "task": "api.tasks.balance_tasks.calcular_balance_hidrico",
+    "water-balance": {
+        "task": "api.tasks.balance_tasks.compute_water_balance",
         "schedule": crontab(minute=10),
     },
-    "calidad-agua": {
-        "task": "api.tasks.quality_tasks.simular_calidad_agua",
+    "water-quality": {
+        "task": "api.tasks.quality_tasks.simulate_water_quality",
         "schedule": crontab(minute=0, hour="*/4"),
     },
-    "telemetria-agregar-fusion": {
-        "task": "api.tasks.telemetry_tasks.agregar_fusionar_telemetria",
+    "telemetry-aggregate-fuse": {
+        "task": "api.tasks.telemetry_tasks.aggregate_fuse_telemetry",
         "schedule": crontab(minute="*/5"),  # Every 5 minutes
     },
     # F8: monthly partitions for the coming months, and retention
-    "particiones-mensuales": {
-        "task": "api.tasks.particiones_tasks.mantener_particiones",
+    "monthly-partitions": {
+        "task": "api.tasks.partition_tasks.maintain_partitions",
         "schedule": crontab(minute=20, hour=2),  # Daily at 2:20
     },
-    "telemetria-limpieza-raw": {
-        "task": "api.tasks.telemetry_tasks.limpiar_telemetria_raw",
+    "telemetry-clean-raw": {
+        "task": "api.tasks.telemetry_tasks.clean_raw_telemetry",
         "schedule": crontab(minute=0, hour=3),  # Daily at 3:00 AM
     },
     "check-system-health": {
         "task": "observability.check_system_health",
         "schedule": crontab(minute="*/5"),  # Every 5 minutes
     },
-    "refrescar-vistas-bi": {
-        "task": "api.tasks.bi_refresh_tasks.refrescar_vistas_bi",
+    "refresh-bi-views": {
+        "task": "api.tasks.bi_refresh_tasks.refresh_bi_views",
         "schedule": crontab(minute=30),  # Every hour, minute 30
     },
     "vacuum-analyze-bi": {
         "task": "api.tasks.bi_maintenance_tasks.vacuum_analyze_bi",
-        "schedule": crontab(hour=3, minute=0, day_of_week=0),  # Domingos 3AM
+        "schedule": crontab(hour=3, minute=0, day_of_week=0),  # Sundays at 3:00 AM
     },
     # F3: tasks with no answer from the worker (2× their limit) become errors
-    "limpiar-tareas-colgadas": {
-        "task": "api.tasks.mantenimiento_tasks.limpiar_tareas_colgadas",
+    "clean-stuck-tasks": {
+        "task": "api.tasks.maintenance_tasks.clean_stuck_tasks",
         "schedule": crontab(minute="*/5"),
     },
 }
@@ -215,12 +215,12 @@ celery_app.conf.beat_schedule = {
 # AI tasks (queue `ml`): only if an ML worker is deployed. In production the ML worker is in the `ml` profile of
 # docker-compose.prod.yml; without it, scheduling them would only pile up messages in Redis that nobody consumes.
 ML_BEAT_TASKS = {
-    "entrenar-nhits": {
-        "task": "api.tasks.ai_tasks.entrenar_nhits",
+    "train-nhits": {
+        "task": "api.tasks.ai_tasks.train_nhits",
         "schedule": crontab(minute=0, hour="*/6"),  # Every 6 hours
     },
-    "detectar-anomalias-stumpy": {
-        "task": "api.tasks.ai_tasks.detectar_anomalias_stumpy",
+    "detect-stumpy-anomalies": {
+        "task": "api.tasks.ai_tasks.detect_stumpy_anomalies",
         "schedule": crontab(minute="*/5"),  # Every 5 minutes
     },
 }

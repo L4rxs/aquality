@@ -1,15 +1,15 @@
 # Copyright (c) 2026 Aquality S.A.S. (en constitución). Todos los derechos reservados.
 """
-Reporte regulatorio semanal (IANC + calidad del agua) en PDF.
+Weekly regulatory report (NRW + water quality) in PDF.
 
-Semana 4 (piloto MinVivienda):
-  - Cero datos inventados: si no hay balance hídrico o calidad en el periodo,
-    el PDF y el historial dicen "Sin datos"; nunca 0,0 %.
-  - Los indicadores calculados se guardan en generated_reports.indicadores_snapshot
-    para que el historial muestre la cobertura de cada reporte sin abrir el PDF.
-  - Un archivo por reporte (marca de tiempo): un reporte 'bloqueado' es
-    inmutable y su SHA-256 debe seguir coincidiendo con el archivo.
-  - F11: el PDF va al almacén de objetos (reportes/reporte_<red>_<REP-…>.pdf).
+Week 4 (MinVivienda pilot):
+  - No made-up data: if there is no water balance or quality in the period, the PDF and the
+    history say "Sin datos"; never 0,0 %.
+  - The computed indicators are stored in generated_reports.indicators_snapshot so the history
+    shows each report's coverage without opening the PDF.
+  - One file per report (time stamp): a 'bloqueado' report is immutable and its SHA-256 must
+    keep matching the file.
+  - F11: the PDF goes to the object storage (reportes/reporte_<network>_<REP-…>.pdf).
 """
 
 import hashlib
@@ -27,11 +27,11 @@ from api.core.local_time import COLOMBIA_TZ, fmt_colombia
 
 logger = logging.getLogger(__name__)
 
-DIAS_PERIODO = 7
+PERIOD_DAYS = 7
 
 
 def _stats(row) -> dict | None:
-    """(n, avg, min, max, desde, hasta) → dict, o None si no hay registros."""
+    """(n, avg, min, max, from, to) → dict, or None if there are no records."""
     if not row or not row[0]:
         return None
     return {
@@ -44,10 +44,10 @@ def _stats(row) -> dict | None:
     }
 
 
-def calcular_indicadores(db, red_id: int, inicio: date, fin: date) -> dict:
-    """Indicadores del periodo [inicio, fin] SOLO con registros reales."""
-    p = {"m": red_id, "i": inicio, "f": fin + timedelta(days=1)}
-    ianc = db.execute(
+def compute_indicators(db, network_id: int, start: date, end: date) -> dict:
+    """Indicators of the period [start, end] ONLY with real records."""
+    p = {"m": network_id, "i": start, "f": end + timedelta(days=1)}
+    nrw = db.execute(
         text("""
         SELECT COUNT(*), AVG(nrw_pct), MIN(nrw_pct), MAX(nrw_pct), MIN(timestamp), MAX(timestamp)
         FROM water_balance
@@ -55,7 +55,7 @@ def calcular_indicadores(db, red_id: int, inicio: date, fin: date) -> dict:
     """),
         p,
     ).fetchone()
-    cloro = db.execute(
+    chlorine = db.execute(
         text("""
         SELECT COUNT(*), AVG(residual_chlorine), MIN(residual_chlorine), MAX(residual_chlorine), MIN(timestamp), MAX(timestamp),
                COUNT(*) FILTER (WHERE is_compliant IS FALSE)
@@ -64,27 +64,27 @@ def calcular_indicadores(db, red_id: int, inicio: date, fin: date) -> dict:
     """),
         p,
     ).fetchone()
-    calidad = _stats(cloro)
-    if calidad is not None:
-        calidad["registros_no_cumplen"] = int(cloro[6])
+    quality = _stats(chlorine)
+    if quality is not None:
+        quality["registros_no_cumplen"] = int(chlorine[6])
     return {
-        "periodo_inicio": inicio.isoformat(),
-        "periodo_fin": fin.isoformat(),
-        "ianc_pct": _stats(ianc),
-        "cloro_residual_mg_l": calidad,
+        "periodo_inicio": start.isoformat(),
+        "periodo_fin": end.isoformat(),
+        "ianc_pct": _stats(nrw),
+        "cloro_residual_mg_l": quality,
     }
 
 
-def _construir_pdf(
-    ruta: Path,
-    red: dict,
+def _build_pdf(
+    path: Path,
+    network: dict,
     ind: dict,
-    generado: datetime,
-    firma: dict | None = None,
-    aval: dict | None = None,
-    reglas_version: str | None = None,
+    generated: datetime,
+    signature: dict | None = None,
+    endorsement: dict | None = None,
+    rules_version: str | None = None,
 ) -> None:
-    """PDF del reporte. F27: termina con el bloque de firma (pendiente o firmado) en lugar de líneas en blanco."""
+    """PDF of the report. F27: it ends with the signature block (pending or signed) instead of blank lines."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -99,26 +99,26 @@ def _construir_pdf(
     h2 = ParagraphStyle("h2", parent=st["Heading2"], fontSize=12, spaceBefore=10)
     nor = ParagraphStyle("n", parent=st["Normal"], fontSize=10, leading=13)
 
-    def pie(c, d):
+    def footer(c, d):
         c.saveState()
         c.setFont("Helvetica", 8)
         c.setFillColor(colors.HexColor("#555555"))
         c.drawString(
             2 * cm,
             1.2 * cm,
-            f"Aquality · Reporte regulatorio semanal · {red['nombre']}"
-            f"{' (red de demostración)' if red.get('es_demostracion') else ''} · "
-            f"generado {fmt_colombia(generado, '%Y-%m-%d %H:%M')} (hora de Colombia)",
+            f"Aquality · Reporte regulatorio semanal · {network['nombre']}"
+            f"{' (red de demostración)' if network.get('es_demostracion') else ''} · "
+            f"generado {fmt_colombia(generated, '%Y-%m-%d %H:%M')} (hora de Colombia)",
         )
         c.drawRightString(letter[0] - 2 * cm, 1.2 * cm, f"Página {d.page}")
         c.restoreState()
 
-    def fila(nombre, s, unidad):
+    def row(name, s, unit):
         if s is None:
-            return [nombre, "Sin datos registrados en el periodo", "", "", "0"]
+            return [name, "Sin datos registrados en el periodo", "", "", "0"]
         return [
-            nombre,
-            f"{s['promedio']:.2f} {unidad}",
+            name,
+            f"{s['promedio']:.2f} {unit}",
             f"{s['minimo']:.2f}",
             f"{s['maximo']:.2f}",
             str(s["registros"]),
@@ -129,22 +129,22 @@ def _construir_pdf(
         Paragraph("Índice de agua no contabilizada (IANC) y calidad del agua en la red", sub),
         Spacer(1, 10),
     ]
-    if red.get("es_demostracion"):
+    if network.get("es_demostracion"):
         story.insert(
             2,
             Paragraph(
                 "<b>RED DE DEMOSTRACIÓN:</b> no es el modelo del operador; los indicadores son ilustrativos.", nor
             ),
         )
-    datos = Table(
+    data = Table(
         [
-            ["Red hidráulica", f"{red['nombre']} ({red['codigo']})"],
-            ["Periodo", f"{ind['periodo_inicio']} a {ind['periodo_fin']} ({DIAS_PERIODO} días)"],
-            ["Generado", f"{fmt_colombia(generado, '%Y-%m-%d %H:%M')} (hora de Colombia)"],
+            ["Red hidráulica", f"{network['nombre']} ({network['codigo']})"],
+            ["Periodo", f"{ind['periodo_inicio']} a {ind['periodo_fin']} ({PERIOD_DAYS} días)"],
+            ["Generado", f"{fmt_colombia(generated, '%Y-%m-%d %H:%M')} (hora de Colombia)"],
         ],
         colWidths=[4 * cm, 12.5 * cm],
     )
-    datos.setStyle(
+    data.setStyle(
         TableStyle(
             [
                 ("FONT", (0, 0), (0, -1), "Helvetica-Bold", 10),
@@ -154,16 +154,16 @@ def _construir_pdf(
             ]
         )
     )
-    story += [datos, Paragraph("1. Indicadores del periodo", h2)]
-    tabla = Table(
+    story += [data, Paragraph("1. Indicadores del periodo", h2)]
+    table = Table(
         [
             ["Indicador", "Promedio", "Mínimo", "Máximo", "Registros"],
-            fila("IANC (balance hídrico)", ind["ianc_pct"], "%"),
-            fila("Cloro residual", ind["cloro_residual_mg_l"], "mg/L"),
+            row("IANC (balance hídrico)", ind["ianc_pct"], "%"),
+            row("Cloro residual", ind["cloro_residual_mg_l"], "mg/L"),
         ],
         colWidths=[4.5 * cm, 5.5 * cm, 2.2 * cm, 2.2 * cm, 2.1 * cm],
     )
-    tabla.setStyle(
+    table.setStyle(
         TableStyle(
             [
                 ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 9),
@@ -174,7 +174,7 @@ def _construir_pdf(
             ]
         )
     )
-    story.append(tabla)
+    story.append(table)
     if ind["cloro_residual_mg_l"] is not None:
         c = ind["cloro_residual_mg_l"]
         story.append(Spacer(1, 6))
@@ -186,14 +186,14 @@ def _construir_pdf(
             )
         )
 
-    faltan = [
+    missing = [
         n for n, k in (("balance hídrico", "ianc_pct"), ("calidad del agua", "cloro_residual_mg_l")) if ind[k] is None
     ]
     story.append(Paragraph("2. Cobertura y fuentes", h2))
-    if faltan:
+    if missing:
         story.append(
             Paragraph(
-                f"<b>Sin registros de {' ni de '.join(faltan)} en el periodo.</b> Este reporte no estima ni "
+                f"<b>Sin registros de {' ni de '.join(missing)} en el periodo.</b> Este reporte no estima ni "
                 'completa valores faltantes: un indicador sin registros se reporta como "sin datos".',
                 nor,
             )
@@ -207,63 +207,63 @@ def _construir_pdf(
             nor,
         )
     )
-    # F27: las líneas en blanco de "Elaboró / Revisó" pasan a ser el bloque de firma electrónica
-    story += signature_block(firma, aval, reglas_version, "reporte")
+    # F27: the blank lines of "Elaboró / Revisó" become the electronic signature block
+    story += signature_block(signature, endorsement, rules_version, "reporte")
 
     SimpleDocTemplate(
-        str(ruta),
+        str(path),
         pagesize=letter,
         leftMargin=2 * cm,
         rightMargin=2 * cm,
         topMargin=2 * cm,
         bottomMargin=2 * cm,
-        title=f"Reporte regulatorio semanal - {red['nombre']}",
-    ).build(story, onFirstPage=pie, onLaterPages=pie)
+        title=f"Reporte regulatorio semanal - {network['nombre']}",
+    ).build(story, onFirstPage=footer, onLaterPages=footer)
 
 
-@shared_task(name="api.tasks.report_tasks.generar_pdf_semanal", bind=True)
-def generar_pdf_semanal(self, red_codigo: str):
-    # F3: un task_id reentregado no genera un segundo reporte
+@shared_task(name="api.tasks.report_tasks.generate_weekly_pdf", bind=True)
+def generate_weekly_pdf(self, network_code: str):
+    # F3: a redelivered task_id does not generate a second report
     task_id = getattr(self.request, "id", None)
     if task_id:
         with task_session() as db:
-            previo = db.execute(
+            previous = db.execute(
                 text("SELECT id, sha256 AS sha256_hash FROM generated_reports WHERE task_id = :t"), {"t": task_id}
             ).fetchone()
-        if previo:
-            logger.info("[REPORTE] La tarea %s ya generó el reporte %s", task_id, previo[0])
-            return {"estado": "exitoso", "reporte_id": previo[0], "sha256": previo[1]}
+        if previous:
+            logger.info("[REPORTE] La tarea %s ya generó el reporte %s", task_id, previous[0])
+            return {"estado": "exitoso", "reporte_id": previous[0], "sha256": previous[1]}
 
-    from api.tasks.progreso import informar
+    from api.tasks.progress import report
 
-    informar(self, 5, "red", "Leyendo la red")
-    generado = datetime.now(UTC)
-    fin = generado.astimezone(COLOMBIA_TZ).date()  # el día de Colombia, no el de UTC
-    inicio = fin - timedelta(days=DIAS_PERIODO - 1)  # 7 días calendario, ambos inclusive
+    report(self, 5, "red", "Leyendo la red")
+    generated = datetime.now(UTC)
+    end = generated.astimezone(COLOMBIA_TZ).date()  # the day in Colombia, not in UTC
+    start = end - timedelta(days=PERIOD_DAYS - 1)  # 7 calendar days, both included
 
     with task_session() as db:
         row = db.execute(
             text("SELECT id, code AS codigo, name AS nombre, is_demo AS es_demostracion FROM networks WHERE code = :c"),
-            {"c": red_codigo},
+            {"c": network_code},
         ).fetchone()
         if not row:
-            logger.error("[REPORTE] Red %s no encontrada", red_codigo)
+            logger.error("[REPORTE] Red %s no encontrada", network_code)
             return {"error": "Red no encontrada"}
-        red = {"id": row[0], "codigo": row[1], "nombre": row[2], "es_demostracion": bool(row[3])}
-        informar(self, 20, "indicadores", "Calculando IANC y cloro residual del periodo")
-        ind = calcular_indicadores(db, red["id"], inicio, fin)
+        network = {"id": row[0], "codigo": row[1], "nombre": row[2], "es_demostracion": bool(row[3])}
+        report(self, 20, "indicadores", "Calculando IANC y cloro residual del periodo")
+        ind = compute_indicators(db, network["id"], start, end)
 
-        # F11: identificador visible no secuencial y PDF en el almacén de objetos
-        id_vis = "REP-" + uuid.uuid4().hex[:12].upper()
-        with tempfile.TemporaryDirectory(prefix="aq_reporte_") as trabajo:
-            local = Path(trabajo) / f"reporte_{red['codigo']}_{id_vis}.pdf"
-            informar(self, 50, "pdf", "Construyendo el PDF")
-            _construir_pdf(local, red, ind, generado)
-            informar(self, 75, "almacen", "Guardando el PDF con su huella SHA-256")
+        # F11: non-sequential visible identifier and PDF in the object storage
+        visible_id = "REP-" + uuid.uuid4().hex[:12].upper()
+        with tempfile.TemporaryDirectory(prefix="aq_reporte_") as work:
+            local = Path(work) / f"reporte_{network['codigo']}_{visible_id}.pdf"
+            report(self, 50, "pdf", "Construyendo el PDF")
+            _build_pdf(local, network, ind, generated)
+            report(self, 75, "almacen", "Guardando el PDF con su huella SHA-256")
             sha = hashlib.sha256(local.read_bytes()).hexdigest()
             from api.services import documents
 
-            ruta = documents.save_file(local, f"reportes/{local.name}", content_type="application/pdf")
+            path = documents.save_file(local, f"reportes/{local.name}", content_type="application/pdf")
 
         import json
 
@@ -279,31 +279,33 @@ def generar_pdf_semanal(self, red_codigo: str):
             RETURNING id
         """),
             {
-                "m": red["id"],
-                "i": inicio,
-                "f": fin,
-                "r": ruta,
+                "m": network["id"],
+                "i": start,
+                "f": end,
+                "r": path,
                 "h": sha,
                 "ind": json.dumps(ind),
                 "t": task_id,
-                "v": id_vis,
+                "v": visible_id,
             },
         ).scalar_one()
-        informar(self, 92, "firma", "Registrando el reporte para firma")
-        # F27: el reporte queda pendiente de firma; la huella de su contenido cubre red, periodo e indicadores
-        datos_render = json.loads(json.dumps({"red": red, "ind": ind, "generado": generado.isoformat()}, default=str))
+        report(self, 92, "firma", "Registrando el reporte para firma")
+        # F27: the report is left pending signature; its content fingerprint covers network, period and indicators
+        render_data = json.loads(
+            json.dumps({"red": network, "ind": ind, "generado": generated.isoformat()}, default=str)
+        )
         signature.register_pending(
             db,
             kind="reporte_regulatorio",
             reference_id=int(rid),
-            title=f"Reporte regulatorio semanal {id_vis} · {red['nombre']} · {inicio} a {fin}",
+            title=f"Reporte regulatorio semanal {visible_id} · {network['nombre']} · {start} a {end}",
             content_hash=hashlib.sha256(
-                json.dumps(datos_render, sort_keys=True, ensure_ascii=False).encode()
+                json.dumps(render_data, sort_keys=True, ensure_ascii=False).encode()
             ).hexdigest(),
-            render_data=datos_render,
-            base_pdf_path=ruta,
+            render_data=render_data,
+            base_pdf_path=path,
         )
         db.commit()
 
-    logger.info("[REPORTE] Reporte %s generado para %s en %s", rid, red_codigo, ruta)
-    return {"estado": "exitoso", "reporte_id": rid, "id_visible": id_vis, "sha256": sha}
+    logger.info("[REPORTE] Reporte %s generado para %s en %s", rid, network_code, path)
+    return {"estado": "exitoso", "reporte_id": rid, "id_visible": visible_id, "sha256": sha}
