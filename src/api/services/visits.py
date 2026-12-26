@@ -442,6 +442,13 @@ def _plan(db: Session, plan_id: int) -> dict:
 
 
 def _open_plan(db: Session, plan_id: int) -> dict:
+    """Plan that admits changes, locked until the transaction ends. Every edit starts here.
+
+    The plan is locked before its points, in the same order as ``simulate``: the other way round, editing or removing a
+    point while the simulation stores its result ends in a deadlock.
+    """
+    # NO KEY: a reading that references the plan does not have to wait
+    db.execute(text("SELECT 1 FROM visit_plans WHERE id = :p FOR NO KEY UPDATE"), {"p": plan_id})
     p = _plan(db, plan_id)
     if p["estado"] != "abierto":
         raise PlanError("El plan está cerrado: no admite cambios", 409)

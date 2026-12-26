@@ -22,13 +22,17 @@ import json
 import os
 import shutil
 import subprocess
+import threading
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
+from api.core import rls
 from api.core.database import SessionLocal
 from api.services import visits as svc
 from api.services.confidence import recompute_levels
@@ -88,6 +92,19 @@ def _create(client, tok, network_id, clean, **extra):
     assert r.status_code == 201, r.text
     clean["planes"].append(r.json()["id"])
     return r.json()
+
+
+def _junctions(network_id, count):
+    with SessionLocal() as db:
+        return [
+            r[0]
+            for r in db.execute(
+                text(
+                    "SELECT id FROM nodes WHERE network_id = :r AND type = 'junction' AND is_active ORDER BY id LIMIT :n"
+                ),
+                {"r": network_id, "n": count},
+            )
+        ]
 
 
 def _wait_for_plan_task(plan_id, limit_s=120.0):
@@ -408,6 +425,50 @@ class TestPlan:
             ).status_code
             == 422
         )
+
+    @pytest.mark.parametrize("edit", ["add", "update", "remove"])
+    def test_editing_a_point_does_not_deadlock_with_the_simulation(self, client, tokens, network_id, clean, edit):
+        """The simulation locks the plan and then its points; an edit takes them in the same order and waits."""
+        plan = _create(client, tokens["ingeniero"], network_id, clean, nodos=_junctions(network_id, 2))
+        plan_id, point_id = plan["id"], plan["puntos"][0]["id"]
+        other_node = _junctions(network_id, 3)[2]
+        errors: list[Exception] = []
+        pids: list[int] = []
+
+        def run_edit():
+            with rls.context(rls.SYSTEM), SessionLocal() as s:
+                pids.append(s.execute(text("SELECT pg_backend_pid()")).scalar_one())
+                try:
+                    if edit == "add":
+                        svc.add_point(s, plan_id, other_node, None, None)
+                    elif edit == "update":
+                        svc.update_point(s, plan_id, point_id, "Acceso ficticio", True, None)
+                    else:
+                        svc.remove_point(s, plan_id, point_id)
+                    s.commit()
+                except (SQLAlchemyError, svc.PlanError) as exc:
+                    errors.append(exc)
+
+        thread = threading.Thread(target=run_edit)
+        with SessionLocal() as sim, SessionLocal() as watch:
+            # What `simulate` does when it stores its result
+            sim.execute(text("SELECT 1 FROM visit_plans WHERE id = :p FOR UPDATE"), {"p": plan_id})
+            thread.start()
+            deadline = time.monotonic() + 20
+            waiting = False
+            while not waiting and thread.is_alive() and time.monotonic() < deadline:
+                time.sleep(0.05)
+                if pids:
+                    waiting = watch.execute(
+                        text("SELECT cardinality(pg_blocking_pids(:x)) > 0"), {"x": pids[0]}
+                    ).scalar_one()
+            assert waiting, "la edición debe esperar a que la simulación suelte el plan"
+            sim.execute(
+                text("UPDATE visit_plan_points SET expected_pressure_mwc = 1 WHERE plan_id = :p"), {"p": plan_id}
+            )
+            sim.commit()
+        thread.join(20)
+        assert not thread.is_alive() and errors == []
 
     def test_roles(self, client, tokens, network_id, clean):
         body = {"red_id": network_id, "nombre": "Plan operador", "fecha_visita": "2026-11-25T09:00:00-05:00"}
