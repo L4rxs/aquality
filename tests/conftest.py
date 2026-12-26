@@ -28,12 +28,14 @@ from sqlalchemy import text
 from api.core.database import SessionLocal
 from api.core.security import hash_password
 from tests.auth_util import token_for
-from tests.english_api import spanish_keys
+from tests.english_api import PRINTED_VERIFICATION_PATH, spanish_keys
 
 
 def _check_language(response: httpx.Response) -> None:
     if not response.request.url.path.startswith("/api/"):
         return
+    if response.request.url.path.startswith(PRINTED_VERIFICATION_PATH.split("{", 1)[0]):
+        return  # address printed in delivered PDFs: its answer is frozen with Spanish keys (test_f27_signature)
     if "json" not in response.headers.get("content-type", "") or not response.read():
         return
     if found := sorted(set(spanish_keys(response.json()))):

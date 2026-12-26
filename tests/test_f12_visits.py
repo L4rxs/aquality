@@ -634,7 +634,9 @@ class TestLink:
         data = v.json()
         assert data["name"] == "Plan A" and len(data["points"]) == 2
         # E0i4: the crew reads the same reasons as the panel, as text (a renamed key would leave them empty)
-        assert [p["reasons"] for p in data["points"]] == [[m["text"] for m in p["reasons"]] for p in a["points"]]
+        panel = client.get(f"/api/v1/visits/plans/{a['id']}", headers=_h(tokens["ingeniero"])).json()
+        client.cookies.clear()
+        assert [p["reasons"] for p in data["points"]] == [[m["text"] for m in p["reasons"]] for p in panel["points"]]
         assert all(isinstance(m, str) and m for p in data["points"] for m in p["reasons"])
         assert any(p["reasons"] for p in data["points"])
         assert set(data) == {

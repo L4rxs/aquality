@@ -8,6 +8,7 @@ is covered as soon as it has a test. `tests/test_english_code_standard.py` check
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
+from functools import cache
 from typing import Any
 
 from api.core.stored_json import DATA_KEYED, to_api
@@ -41,6 +42,7 @@ KEYED_BY_DATA = (
 COLOR_NAMES = {"critical_nodes_red"}
 
 
+@cache  # a large answer repeats the same few names thousands of times
 def is_spanish(name: str) -> bool:
     if name in COLOR_NAMES:
         return False
