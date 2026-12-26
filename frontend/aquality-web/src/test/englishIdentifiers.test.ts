@@ -36,6 +36,11 @@ const ALLOWED = new Set([...STORED_VALUES, ...MAP_IDS]);
 const ENVIRONMENT = /^(E2E|VIDEO)_[A-Z_]+$/;
 // Reads what the browser stored before E0i4, with the keys it had
 const LEGACY_READERS = ["src/lib/legacyStores.ts", "src/lib/legacyStores.test.ts"];
+// Checks the address printed in the QR codes already delivered, whose answer keeps its keys forever
+const PRINTED_ANSWER = {
+  file: "e2e/signature.spec.ts",
+  keys: ["valido", "estado", "huella_firma", "firmante", "nombre", "matricula"],
+};
 
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -54,19 +59,20 @@ function isSpanish(name: string): boolean {
 }
 
 /** The exceptions are only keys: a variable, a function or a type with that name does not pass. */
-function isAllowed(node: ts.Identifier): boolean {
+function isAllowed(node: ts.Identifier, file: string): boolean {
   const { parent } = node;
   const isKey =
     (ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isPropertyAccessExpression(parent)) &&
     parent.name === node;
-  return ENVIRONMENT.test(node.text) || (isKey && ALLOWED.has(node.text));
+  const isPrinted = file === PRINTED_ANSWER.file && PRINTED_ANSWER.keys.includes(node.text);
+  return ENVIRONMENT.test(node.text) || (isKey && (ALLOWED.has(node.text) || isPrinted));
 }
 
 function spanishIdentifiers(file: string, code: string): string[] {
   const kind = file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const found = new Set<string>();
   const visit = (node: ts.Node) => {
-    if (ts.isIdentifier(node) && isSpanish(node.text) && !isAllowed(node)) found.add(node.text);
+    if (ts.isIdentifier(node) && isSpanish(node.text) && !isAllowed(node, file)) found.add(node.text);
     ts.forEachChild(node, visit);
   };
   visit(ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, kind));
@@ -94,6 +100,8 @@ describe("frontend identifiers are in English", () => {
     const code = files.map((f) => readFileSync(path.join(WEB, f), "utf8")).filter((c) => !c.includes("STORED_VALUES"));
     expect([...ALLOWED].filter((name) => !code.some((c) => new RegExp(`\\b${name}\\b`).test(c)))).toEqual([]);
     expect(LEGACY_READERS.every((f) => files.includes(f))).toBe(true);
+    const printed = readFileSync(path.join(WEB, PRINTED_ANSWER.file), "utf8");
+    expect(PRINTED_ANSWER.keys.filter((key) => !new RegExp(`\\b${key}:`).test(printed))).toEqual([]);
   });
 
   it("and a Spanish name does not pass", () => {
