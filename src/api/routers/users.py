@@ -2,10 +2,10 @@
 """
 User management from the platform (F27b). ``admin`` only.
 
-GET   /usuarios                       users with their role and their professional profile
-POST  /usuarios                       creates a user with a role and an initial password (changed on entry)
-POST  /usuarios/{id}/activacion       deactivates or reactivates (never one's own account)
-POST  /usuarios/{id}/password         temporary password (changed on their next sign-in)
+GET   /users                       users with their role and their professional profile
+POST  /users                       creates a user with a role and an initial password (changed on entry)
+POST  /users/{id}/activation       deactivates or reactivates (never one's own account)
+POST  /users/{id}/password         temporary password (changed on their next sign-in)
 
 Everything is recorded in the log with identifiers, without passwords.
 """
@@ -22,7 +22,7 @@ from api.core.security import require_role
 from api.deps import get_db
 from api.services import users as service
 
-router = APIRouter(prefix="/usuarios", tags=["Usuarios"])
+router = APIRouter(prefix="/users", tags=["Usuarios"])
 
 ADMIN_ONLY = ["admin"]
 
@@ -30,13 +30,13 @@ ADMIN_ONLY = ["admin"]
 class UserIn(BaseModel):
     username: str = Field(..., min_length=3, max_length=50)
     email: str = Field(..., min_length=5, max_length=255)
-    nombre_completo: str | None = Field(None, max_length=255)
-    rol: Literal["admin", "gerencia", "ingeniero", "operador"]
+    full_name: str | None = Field(None, max_length=255)
+    role: Literal["admin", "gerencia", "ingeniero", "operador"]
     password: str = Field(..., min_length=1, max_length=100)
 
 
 class ActivationIn(BaseModel):
-    activo: bool
+    is_active: bool
 
 
 class PasswordIn(BaseModel):
@@ -63,8 +63,8 @@ def create(
             current_user["id"],
             username=body.username,
             email=body.email,
-            full_name=body.nombre_completo,
-            role=body.rol,
+            full_name=body.full_name,
+            role=body.role,
             password=body.password,
         )
     except DomainError as e:
@@ -73,7 +73,7 @@ def create(
             request=request,
             user=current_user,
             success=False,
-            detail={"rol": body.rol, "estado_http": e.status, "motivo": e.detail},
+            detail={"rol": body.role, "estado_http": e.status, "motivo": e.detail},
         )
         raise
     access_log.register(
@@ -81,58 +81,58 @@ def create(
         request=request,
         user=current_user,
         resource=f"usuario:{u['id']}",
-        detail={"usuario_id": u["id"], "rol": u["rol"]},
+        detail={"usuario_id": u["id"], "rol": u["role"]},
     )
     return u
 
 
-@router.post("/{usuario_id}/activacion", response_model=None, summary="Activacion")
+@router.post("/{user_id}/activation", response_model=None, summary="Activacion")
 def activation(
-    usuario_id: int,
+    user_id: int,
     body: ActivationIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ADMIN_ONLY)),
 ) -> dict[str, Any]:
     """Desactiva (cierra sus sesiones; no borra nada) o reactiva un usuario."""
-    action = access_log.USER_REACTIVATED if body.activo else access_log.USER_DEACTIVATED
+    action = access_log.USER_REACTIVATED if body.is_active else access_log.USER_DEACTIVATED
     try:
-        u = service.set_active(db, usuario_id, current_user["id"], body.activo)
+        u = service.set_active(db, user_id, current_user["id"], body.is_active)
     except DomainError as e:
         access_log.register(
             action,
             request=request,
             user=current_user,
             success=False,
-            resource=f"usuario:{usuario_id}",
-            detail={"usuario_id": usuario_id, "estado_http": e.status, "motivo": e.detail},
+            resource=f"usuario:{user_id}",
+            detail={"usuario_id": user_id, "estado_http": e.status, "motivo": e.detail},
         )
         raise
     access_log.register(
         action,
         request=request,
         user=current_user,
-        resource=f"usuario:{usuario_id}",
-        detail={"usuario_id": usuario_id, "sesiones_revocadas": u["sesiones_revocadas"]},
+        resource=f"usuario:{user_id}",
+        detail={"usuario_id": user_id, "sesiones_revocadas": u["revoked_sessions"]},
     )
     return u
 
 
-@router.post("/{usuario_id}/password", response_model=None, summary="Restablecer Password")
+@router.post("/{user_id}/password", response_model=None, summary="Restablecer Password")
 def reset_password(
-    usuario_id: int,
+    user_id: int,
     body: PasswordIn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(ADMIN_ONLY)),
 ) -> dict[str, Any]:
     """Contraseña temporal para otro usuario; sus sesiones se cierran y la cambia al entrar."""
-    u = service.reset_password(db, usuario_id, current_user["id"], body.password)
+    u = service.reset_password(db, user_id, current_user["id"], body.password)
     access_log.register(
         access_log.USER_PASSWORD_RESET,
         request=request,
         user=current_user,
-        resource=f"usuario:{usuario_id}",
-        detail={"usuario_id": usuario_id},
+        resource=f"usuario:{user_id}",
+        detail={"usuario_id": user_id},
     )
     return u

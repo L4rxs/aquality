@@ -73,7 +73,7 @@ def test_remote_control_order_without_simulation_expires_and_is_rejected(db):
     cid, created = db.execute(
         text("""
         INSERT INTO scada_commands (valve_id, requested_status, status, user_id, network_id, created_at)
-        VALUES ('VALVULA_F24C', 'closed', 'pendiente_simulacion', :u, 1, NOW()) RETURNING id, created_at AS creado_en
+        VALUES ('VALVULA_F24C', 'closed', 'pendiente_simulacion', :u, 1, NOW()) RETURNING id, created_at
     """),
         {"u": uid},
     ).one()
@@ -87,7 +87,7 @@ def test_remote_control_order_without_simulation_expires_and_is_rejected(db):
             clean(now=created + timedelta(seconds=double + 5), scope={"comandos_scada": [cid]})["comandos_scada"] == 1
         )
         status, reason = db.execute(
-            text("SELECT status AS estado, rejection_reason AS motivo_rechazo FROM scada_commands WHERE id = :i"),
+            text("SELECT status, rejection_reason FROM scada_commands WHERE id = :i"),
             {"i": cid},
         ).one()
         assert status == "rechazado" and "No se ejecutó" in reason
@@ -114,13 +114,13 @@ def test_overview_tells_test_telemetry_apart(client, admin_token, db):
     db.commit()
     try:
         r = client.get(
-            f"/api/v1/overview/dashboard?red_id={network}", headers={"Authorization": f"Bearer {admin_token}"}
+            f"/api/v1/overview/dashboard?network_id={network}", headers={"Authorization": f"Bearer {admin_token}"}
         )
         assert r.status_code == 200, r.text
-        ai = r.json()["ia"]
-        assert ai["telemetria_sensores"] >= 1 and ai["telemetria_con_prueba"] is True
-        assert ai["telemetria_solo_prueba"] is (before == 0)
-        assert ai["horas_requeridas_deteccion"] == 72 and ai["horas_presion"] >= 1
+        ai = r.json()["ai"]
+        assert ai["telemetry_sensors"] >= 1 and ai["telemetry_with_test"] is True
+        assert ai["telemetry_only_test"] is (before == 0)
+        assert ai["detection_required_hours"] == 72 and ai["pressure_hours"] >= 1
     finally:
         db.execute(
             text(

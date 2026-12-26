@@ -8,7 +8,6 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from api.core.column_lists import columns
 from api.core.errors import DomainError
 
 
@@ -34,13 +33,13 @@ def list_active(db: Session) -> list[dict[str, Any]]:
     import and goes in the URL of the network's tiles (F27 step 0A).
     """
     query = text("""
-        SELECT m.id, m.code AS codigo, m.name AS nombre, m.department AS departamento, m.population AS poblacion,
-               m.is_active AS activo, m.is_demo AS es_demostracion,
-            m.tiles_version AS teselas_version,
+        SELECT m.id, m.code, m.name, m.department, m.population,
+               m.is_active, m.is_demo,
+            m.tiles_version,
             (SELECT COUNT(*) FROM nodes n
-             WHERE n.network_id = m.id AND n.is_active = true) AS total_nodos,
+             WHERE n.network_id = m.id AND n.is_active = true) AS total_nodes,
             (SELECT COUNT(*) FROM pipes t
-             WHERE t.network_id = m.id AND t.is_active = true) AS total_tuberias,
+             WHERE t.network_id = m.id AND t.is_active = true) AS total_pipes,
             e.xmin, e.ymin, e.xmax, e.ymax
         FROM networks m
         LEFT JOIN LATERAL (
@@ -60,10 +59,10 @@ def list_active(db: Session) -> list[dict[str, Any]]:
         d = dict(r)
         if d.get("xmin") is None:
             d["bbox"] = None
-            d["centro"] = None
+            d["center"] = None
         else:
             d["bbox"] = [float(d.pop("xmin")), float(d.pop("ymin")), float(d.pop("xmax")), float(d.pop("ymax"))]
-            d["centro"] = [(d["bbox"][0] + d["bbox"][2]) / 2, (d["bbox"][1] + d["bbox"][3]) / 2]
+            d["center"] = [(d["bbox"][0] + d["bbox"][2]) / 2, (d["bbox"][1] + d["bbox"][3]) / 2]
             d.pop("ymin", None)
             d.pop("xmax", None)
             d.pop("ymax", None)
@@ -73,7 +72,7 @@ def list_active(db: Session) -> list[dict[str, Any]]:
 
 def get_by_id(db: Session, network_id: int) -> dict[str, Any] | None:
     """Returns one network by its ID."""
-    query = text(f"SELECT {columns('networks')} FROM networks WHERE id = :id;")
+    query = text("SELECT * FROM networks WHERE id = :id;")
     result = db.execute(query, {"id": network_id}).mappings().first()
     return dict(result) if result else None
 
@@ -86,21 +85,21 @@ def create(db: Session, data: dict[str, Any]) -> dict[str, Any]:
     """
     from api.services.network_registration import free_name
 
-    free_name(db, str(data.get("nombre") or ""))
-    is_taken = db.execute(text("SELECT 1 FROM aq_taken_network_codes(:c) c WHERE c = :c"), {"c": data.get("codigo")})
+    free_name(db, str(data.get("name") or ""))
+    is_taken = db.execute(text("SELECT 1 FROM aq_taken_network_codes(:c) c WHERE c = :c"), {"c": data.get("code")})
     if is_taken.first() is not None:
-        raise DomainError(409, f"El código de red «{data.get('codigo')}» ya está en uso")
-    query = text(f"""
+        raise DomainError(409, f"El código de red «{data.get('code')}» ya está en uso")
+    query = text("""
         INSERT INTO networks (code, name, department, population, is_active)
-        VALUES (:codigo, :nombre, :departamento, :poblacion, :activo)
-        RETURNING {columns("networks")};
+        VALUES (:code, :name, :department, :population, :is_active)
+        RETURNING *;
     """)
     params = {
-        "codigo": data.get("codigo"),
-        "nombre": data.get("nombre"),
-        "departamento": data.get("departamento"),
-        "poblacion": data.get("poblacion"),
-        "activo": data.get("activo", True),
+        "code": data.get("code"),
+        "name": data.get("name"),
+        "department": data.get("department"),
+        "population": data.get("population"),
+        "is_active": data.get("is_active", True),
     }
     try:
         result = db.execute(query, params).mappings().first()
@@ -119,8 +118,8 @@ def sectors_geojson(db: Session, network_id: int) -> dict[str, Any]:
     """
     rows = db.execute(
         text("""
-        SELECT code AS codigo, name AS nombre, nodes AS nodos,
-               ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, 0.00001), 6) AS geometria
+        SELECT code, name, nodes,
+               ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, 0.00001), 6) AS geometry
           FROM hydraulic_sectors
          WHERE network_id = :r AND is_active = true AND geom IS NOT NULL
          ORDER BY name
@@ -132,8 +131,8 @@ def sectors_geojson(db: Session, network_id: int) -> dict[str, Any]:
         "features": [
             {
                 "type": "Feature",
-                "geometry": json.loads(f["geometria"]),
-                "properties": {"codigo": f["codigo"], "nombre": f["nombre"], "nodos": f["nodos"]},
+                "geometry": json.loads(f["geometry"]),
+                "properties": {"code": f["code"], "name": f["name"], "nodes": f["nodes"]},
             }
             for f in rows
         ],

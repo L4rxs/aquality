@@ -42,13 +42,13 @@ def chlorine_by_network(db: Session, code: str) -> dict[str, Any]:
 
     data = [
         {
-            "nodo": r[0],
+            "node": r[0],
             "timestamp": r[1].isoformat(),
             # No data -> null (it used to be 0.0, which read as "water without chlorine")
-            "cloro_mg": _num(r[2]),
-            "edad_h": _num(r[3]),
-            "cumple": r[4],
-            "alerta": r[5],
+            "chlorine_mg": _num(r[2]),
+            "age_h": _num(r[3]),
+            "is_compliant": r[4],
+            "alert": r[5],
             "lat": _num(r[6]),
             "lon": _num(r[7]),
         }
@@ -56,16 +56,16 @@ def chlorine_by_network(db: Session, code: str) -> dict[str, Any]:
     ]
     cfg = db.execute(
         text("""
-        SELECT chlorine_min_allowed AS cloro_min_admisible, chlorine_max_allowed AS cloro_max_admisible,
-               max_water_age_hours AS edad_agua_max_horas
+        SELECT chlorine_min_allowed, chlorine_max_allowed,
+               max_water_age_hours
         FROM quality_settings WHERE network_id = :m
     """),
         {"m": _network_id_for(db, code)},
     ).first()
     band = {
-        "cloro_min": _num(cfg[0]) if cfg else None,
-        "cloro_max": _num(cfg[1]) if cfg else None,
-        "edad_max_h": _num(cfg[2]) if cfg else None,
+        "chlorine_min": _num(cfg[0]) if cfg else None,
+        "chlorine_max": _num(cfg[1]) if cfg else None,
+        "max_age_h": _num(cfg[2]) if cfg else None,
     }
     # F24b: these are results of the model's quality simulation, not laboratory samples.
-    return {"total": len(data), "datos": data, "banda": band, "origen": "simulacion"}
+    return {"total": len(data), "data": data, "band": band, "origin": "simulacion"}

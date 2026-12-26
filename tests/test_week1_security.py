@@ -54,9 +54,9 @@ class TestBcrypt:
 
 class TestPyJWT:
     def test_token_roundtrip(self):
-        tok = create_access_token({"sub": "ana", "rol_id": 3})
+        tok = create_access_token({"sub": "ana", "role_id": 3})
         payload = decode_token(tok)
-        assert payload["sub"] == "ana" and payload["rol_id"] == 3
+        assert payload["sub"] == "ana" and payload["role_id"] == 3
         assert "exp" in payload and "iat" in payload
 
     def test_token_is_standard_hs256(self):

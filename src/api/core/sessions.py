@@ -248,17 +248,17 @@ def login_counters() -> list[dict]:
             ttl = cli.ttl(key)
             rows.append(
                 {
-                    "tipo": kind,
-                    "valor": value,
-                    "fallos": int(n),
-                    "maximo": LOGIN_MAX_FAILURES,
-                    "bloqueado": int(n) >= LOGIN_MAX_FAILURES,
-                    "segundos_restantes": max(int(ttl), 0),
+                    "type": kind,
+                    "value": value,
+                    "failures": int(n),
+                    "maximum": LOGIN_MAX_FAILURES,
+                    "is_locked": int(n) >= LOGIN_MAX_FAILURES,
+                    "remaining_seconds": max(int(ttl), 0),
                 }
             )
     except redis.RedisError as exc:
         raise _service_unavailable(exc) from exc
-    return sorted(rows, key=lambda f: (not f["bloqueado"], f["tipo"], f["valor"]))
+    return sorted(rows, key=lambda f: (not f["is_locked"], f["type"], f["value"]))
 
 
 def unlock_login(kind: str, value: str) -> int | None:

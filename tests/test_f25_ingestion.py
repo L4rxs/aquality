@@ -82,7 +82,7 @@ class TestMissingMeasures:
         importer.import_network(str(inp), "e0p_medidas", db=db)
         rows = db.execute(
             text("""
-            SELECT t.type AS tipo, count(*), count(length_m), count(diameter_mm), count(diameter_in), count(roughness)
+            SELECT t.type, count(*), count(length_m), count(diameter_mm), count(diameter_in), count(roughness)
               FROM pipes t JOIN networks r ON r.id = t.network_id
              WHERE r.code = 'e0p_medidas' GROUP BY t.type ORDER BY t.type
         """)
@@ -380,36 +380,36 @@ class TestScale:
         seen: list[str] = []
         cursor = None
         for _ in range(100):
-            params = {"red_id": 1, "limit": 500, **({"despues_de": cursor} if cursor else {})}
-            r = client.get("/api/v1/red/nodos", params=params, headers=h)
+            params = {"network_id": 1, "limit": 500, **({"after": cursor} if cursor else {})}
+            r = client.get("/api/v1/network-elements/nodes", params=params, headers=h)
             assert r.status_code == 200, r.text
             d = r.json()
             seen += [f["properties"]["id"] for f in d["features"]]
-            cursor = d["siguiente"]
+            cursor = d["next"]
             if cursor is None:
                 break
         assert len(seen) == len(set(seen))
-        total = client.get("/api/v1/red/nodos", params={"red_id": 1, "limit": 10000}, headers=h).json()
+        total = client.get("/api/v1/network-elements/nodes", params={"network_id": 1, "limit": 10000}, headers=h).json()
         assert total["count"] == len(seen)
         assert total["count"] > 0
 
     def test_paginated_links(self, client, admin_token):
         h = {"Authorization": f"Bearer {admin_token}"}
-        r = client.get("/api/v1/red/tuberias", params={"red_id": 1, "limit": 2}, headers=h).json()
-        assert r["count"] == 2 and r["siguiente"] == r["features"][-1]["properties"]["id"]
+        r = client.get("/api/v1/network-elements/pipes", params={"network_id": 1, "limit": 2}, headers=h).json()
+        assert r["count"] == 2 and r["next"] == r["features"][-1]["properties"]["id"]
         r2 = client.get(
-            "/api/v1/red/tuberias", params={"red_id": 1, "limit": 2, "despues_de": r["siguiente"]}, headers=h
+            "/api/v1/network-elements/pipes", params={"network_id": 1, "limit": 2, "after": r["next"]}, headers=h
         ).json()
         assert not {f["properties"]["id"] for f in r2["features"]} & {f["properties"]["id"] for f in r["features"]}
 
     def test_the_limit_is_no_longer_5000(self, client, admin_token):
         h = {"Authorization": f"Bearer {admin_token}"}
-        assert client.get("/api/v1/red/nodos", params={"limit": 10000}, headers=h).status_code == 200
-        assert client.get("/api/v1/red/tuberias", params={"limit": 10000}, headers=h).status_code == 200
+        assert client.get("/api/v1/network-elements/nodes", params={"limit": 10000}, headers=h).status_code == 200
+        assert client.get("/api/v1/network-elements/pipes", params={"limit": 10000}, headers=h).status_code == 200
 
     def test_martin_serves_the_base_layers(self):
         martin = (ROOT / "martin" / "config.yaml").read_text(encoding="utf-8")
-        assert "mvt_nodos" in martin and "mvt_tuberias" in martin
+        assert "mvt_nodes" in martin and "mvt_pipes" in martin
 
 
 # ─── Rules of the plan ──────────────────────────────────────────────────────
@@ -433,9 +433,7 @@ def test_migration_0003_marks_cerete_as_demo(db):
 
     rows = dict(
         db.execute(
-            text(
-                "SELECT code AS codigo, is_demo AS es_demostracion FROM networks WHERE code IN ('cerete', 'red_cerete_profesional_v9')"
-            )
+            text("SELECT code, is_demo FROM networks WHERE code IN ('cerete', 'red_cerete_profesional_v9')")
         ).all()
     )
     assert rows and all(rows.values())

@@ -254,7 +254,7 @@ def test_f27b_rules_and_new_version_without_endorsement(db):
         r[0]: r[1:]
         for r in db.execute(
             text(
-                "SELECT code AS codigo, source_type AS tipo_fuente, max_value AS valor_max, confirmation_status AS estado_confirmacion, justification AS justificacion FROM audit_rules "
+                "SELECT code, source_type, max_value, confirmation_status, justification FROM audit_rules "
                 "WHERE code IN ('HIDRANTE_DIST_MAX', 'HIDRANTE_COBERTURA')"
             )
         )
@@ -262,7 +262,7 @@ def test_f27b_rules_and_new_version_without_endorsement(db):
     assert rows["HIDRANTE_DIST_MAX"][0] == "normativa" and float(rows["HIDRANTE_DIST_MAX"][1]) == 300
     assert rows["HIDRANTE_COBERTURA"][0] == "criterio_tecnico" and float(rows["HIDRANTE_COBERTURA"][1]) == 150
     assert rows["HIDRANTE_COBERTURA"][3], "Un criterio técnico lleva su justificación"
-    assert not rules_engine.can_reject({"tipo_fuente": "criterio_tecnico", "estado_confirmacion": "confirmado"})
+    assert not rules_engine.can_reject({"source_type": "criterio_tecnico", "confirmation_status": "confirmado"})
 
 
 # ───────────────────────────── D-F11-9: tolerances on existing ones ─────────
@@ -344,25 +344,25 @@ def test_api_confirms_the_replaced_demand_along_with_the_connections(client, adm
         client,
         admin_token,
         network_9377(without_reservoir=True, origin=(x + 1.0, y)),
-        tipo="ampliacion",
-        red_objetivo_id=str(cer),
-        poblacion_diseno="3000",
-        radio_empalme_m="50",
+        type="ampliacion",
+        target_network_id=str(cer),
+        design_population="3000",
+        connection_radius_m="50",
     )
     assert r.status_code == 201, r.text
-    pid, proposal = r.json()["id"], r.json()["demanda_existente"]
+    pid, proposal = r.json()["id"], r.json()["existing_demand"]
     assert proposal
-    url = f"/api/v1/auditoria/proyectos/{pid}/empalmes"
-    bad = client.put(url, headers=_auth(admin_token), json={"confirmados": ["J0"], "demanda_reemplazada": ["NO"]})
+    url = f"/api/v1/audits/projects/{pid}/connections"
+    bad = client.put(url, headers=_auth(admin_token), json={"confirmed": ["J0"], "replaced_demand": ["NO"]})
     assert bad.status_code == 422
-    chosen = proposal[0]["nodo"]
-    ok = client.put(url, headers=_auth(admin_token), json={"confirmados": ["J0"], "demanda_reemplazada": [chosen]})
+    chosen = proposal[0]["node"]
+    ok = client.put(url, headers=_auth(admin_token), json={"confirmed": ["J0"], "replaced_demand": [chosen]})
     assert ok.status_code == 200
-    assert [d["nodo"] for d in ok.json()["demanda_existente"] if d["confirmado"]] == [chosen]
+    assert [d["node"] for d in ok.json()["existing_demand"] if d["confirmed"]] == [chosen]
     # Leaving the list out keeps the selection
-    other = client.put(url, headers=_auth(admin_token), json={"confirmados": ["J0"]})
-    assert [d["nodo"] for d in other.json()["demanda_existente"] if d["confirmado"]] == [chosen]
-    run = client.post(f"/api/v1/auditoria/proyectos/{pid}/ejecutar", headers=_auth(admin_token)).json()["run_id"]
-    res = client.get(f"/api/v1/auditoria/proyectos/{pid}/auditorias/{run}", headers=_auth(admin_token)).json()
-    assert res["estado"] == "completado", res.get("error")
-    assert any("Demanda existente reemplazada" in s and chosen in s for s in res["resumen"]["supuestos"])
+    other = client.put(url, headers=_auth(admin_token), json={"confirmed": ["J0"]})
+    assert [d["node"] for d in other.json()["existing_demand"] if d["confirmed"]] == [chosen]
+    run = client.post(f"/api/v1/audits/projects/{pid}/execute", headers=_auth(admin_token)).json()["run_id"]
+    res = client.get(f"/api/v1/audits/projects/{pid}/runs/{run}", headers=_auth(admin_token)).json()
+    assert res["status"] == "completado", res.get("error")
+    assert any("Demanda existente reemplazada" in s and chosen in s for s in res["summary"]["assumptions"])

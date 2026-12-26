@@ -58,20 +58,20 @@ CERTIFICATE_PDF = b"%PDF-1.4\n% certificado de vigencia FICTICIO para pruebas\n%
 def profile_data(license_number: str = "PRUEBA-00001-FICT", expires_in_days: int = 180) -> dict[str, str]:
     today = date.today()
     return {
-        "nombre_completo": "Ingeniera Ficticia de Pruebas",
-        "profesion": "Ingeniera civil (dato de prueba)",
-        "matricula": license_number,
-        "matricula_expedida": (today - timedelta(days=3650)).isoformat(),
-        "certificado_expedido": (today - timedelta(days=10)).isoformat(),
-        "certificado_vence": (today + timedelta(days=expires_in_days)).isoformat(),
-        "acepto_tratamiento": "true",
+        "full_name": "Ingeniera Ficticia de Pruebas",
+        "profession": "Ingeniera civil (dato de prueba)",
+        "license_number": license_number,
+        "license_issued_on": (today - timedelta(days=3650)).isoformat(),
+        "certificate_issued_on": (today - timedelta(days=10)).isoformat(),
+        "certificate_expires_on": (today + timedelta(days=expires_in_days)).isoformat(),
+        "accepts_data_processing": "true",
     }
 
 
 def profile_files() -> dict:
     return {
-        "certificado": ("certificado.pdf", CERTIFICATE_PDF, "application/pdf"),
-        "firma": ("firma.png", signature_png(), "image/png"),
+        "certificate": ("certificado.pdf", CERTIFICATE_PDF, "application/pdf"),
+        "signature": ("firma.png", signature_png(), "image/png"),
     }
 
 

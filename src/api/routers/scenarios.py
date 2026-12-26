@@ -6,11 +6,11 @@ A scenario asks the hydraulic model "what happens if…": close a valve, change 
 of a pipe, raise the demand of a sector or remove a pump.
 
 Endpoints:
-    POST   /api/v1/escenarios              → create a scenario (draft)
-    GET    /api/v1/escenarios              → list the scenarios
-    GET    /api/v1/escenarios/{id}         → detail with changes and results
-    POST   /api/v1/escenarios/{id}/simular → start the comparative simulation
-    DELETE /api/v1/escenarios/{id}         → delete the scenario (admin only)
+    POST   /api/v1/scenarios              → create a scenario (draft)
+    GET    /api/v1/scenarios              → list the scenarios
+    GET    /api/v1/scenarios/{id}         → detail with changes and results
+    POST   /api/v1/scenarios/{id}/simulate → start the comparative simulation
+    DELETE /api/v1/scenarios/{id}         → delete the scenario (admin only)
 
 Roles:
     - Create/simulate: admin, ingeniero
@@ -32,7 +32,7 @@ from api.services import scenarios as svc
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/escenarios", tags=["Escenarios"])
+router = APIRouter(prefix="/scenarios", tags=["Escenarios"])
 
 # Compatibility: the allow list lives in the service
 VALID_TYPES = svc.VALID_TYPES
@@ -54,7 +54,7 @@ def create_scenario(
     Crear un nuevo escenario hipotético.
 
     El escenario se crea en estado **borrador**. Para simularlo,
-    llamar `POST /api/v1/escenarios/{id}/simular`.
+    llamar `POST /api/v1/scenarios/{id}/simulate`.
 
     **Tipos de modificación soportados (8):**
     - `cerrar_valvula`: Cerrar una válvula — `{}`
@@ -73,9 +73,9 @@ def create_scenario(
 
 @router.get("/", summary="Listar escenarios existentes", response_model=None)
 def list_scenarios(
-    red_codigo: str = Query(..., min_length=2, max_length=50),
-    estado: str | None = Query(default=None, description="Filtrar: borrador, simulando, completado, error"),
-    limite: int = Query(default=20, ge=1, le=100),
+    network_code: str = Query(..., min_length=2, max_length=50),
+    status: str | None = Query(default=None, description="Filtrar: borrador, simulando, completado, error"),
+    limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ) -> list[dict[str, Any]]:
@@ -88,19 +88,19 @@ def list_scenarios(
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    scenarios = svc.list_items(db, red_codigo, estado, limite)
+    scenarios = svc.list_items(db, network_code, status, limit)
     logger.info(
         "Escenarios listados: red=%s total=%d usuario=%s",
-        red_codigo,
+        network_code,
         len(scenarios),
         current_user.get("username"),
     )
     return scenarios
 
 
-@router.get("/{escenario_id}", summary="Detalle completo de un escenario", response_model=None)
+@router.get("/{scenario_id}", summary="Detalle completo de un escenario", response_model=None)
 def get_scenario(
-    escenario_id: int,
+    scenario_id: int,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero"])),
 ) -> dict[str, Any]:
@@ -115,11 +115,11 @@ def get_scenario(
 
     **Roles requeridos:** `admin`, `gerencia`, `ingeniero`
     """
-    detail = svc.detail(db, escenario_id)
+    detail = svc.detail(db, scenario_id)
     logger.info(
         "Detalle escenario consultado: id=%d estado=%s usuario=%s",
-        escenario_id,
-        detail["estado"],
+        scenario_id,
+        detail["status"],
         current_user.get("username"),
     )
     return detail
@@ -129,18 +129,18 @@ def get_scenario(
 
 
 @router.get(
-    "/cierre/tuberias", summary="Tuberías de una red para analizar un cierre (todas, sin límite)", response_model=None
+    "/shutdown/pipes", summary="Tuberías de una red para analizar un cierre (todas, sin límite)", response_model=None
 )
 def pipes_for_shutdown(
-    red_id: int = Query(..., ge=1),
-    geometria: bool = Query(False, description="Incluir la geometría (por defecto no: el mapa usa teselas)"),
+    network_id: int = Query(..., ge=1),
+    geometry: bool = Query(False, description="Incluir la geometría (por defecto no: el mapa usa teselas)"),
     ids: str | None = Query(None, max_length=20_000, description="Solo estas tuberías, separadas por comas"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero", "operador", "gerencia"])),
 ) -> dict[str, Any]:
     """
     Todas las tuberías activas de la red para el selector de /watermain. Sin
-    límite de filas: el selector de antes pedía `/red/tuberias` con `limit=1000`
+    límite de filas: el selector de antes pedía `/network-elements/pipes` con `limit=1000`
     y en v9 (1583 tuberías) faltaban tramos.
 
     F24b: sin geometría por defecto; el mapa dibuja la red con teselas. Con
@@ -148,14 +148,14 @@ def pipes_for_shutdown(
     las que el cierre aísla), no la de toda la red.
     """
     items = [i.strip() for i in ids.split(",") if i.strip()][:2000] if ids else None
-    return svc.pipes_for_shutdown(db, red_id, geometry=geometria, ids=items)
+    return svc.pipes_for_shutdown(db, network_id, geometry=geometry, ids=items)
 
 
 @router.post(
-    "/cierre",
+    "/shutdown",
     status_code=202,
     summary="Analizar el cierre de una tubería (asíncrono)",
-    response_description="Tarea encolada en simulacion_interactiva; sondear GET /tareas/{task_id}",
+    response_description="Tarea encolada en simulation_interactive; sondear GET /tasks/{task_id}",
     response_model=None,
 )
 def analyze_shutdown(
@@ -171,23 +171,23 @@ def analyze_shutdown(
     Δ, además de qué se cerró en realidad. Si el modelo no tiene válvulas que
     aíslen el tramo, el resultado lo dice y se cierra solo la tubería.
     """
-    return svc.enqueue_shutdown(db, data.red_id, data.tuberia_id, current_user)
+    return svc.enqueue_shutdown(db, data.network_id, data.pipe_id, current_user)
 
 
 @router.post(
-    "/{escenario_id}/simular",
+    "/{scenario_id}/simulate",
     status_code=202,
     summary="Disparar simulación comparativa what-if",
     response_description="Simulación encolada en background",
 )
 def simulate_scenario(
-    escenario_id: int,
+    scenario_id: int,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ) -> JSONResponse:
     """
     Disparar simulación del escenario en background (Celery). Sondear
-    `GET /tareas/{task_id}`. El worker copia el modelo activo, aplica las
+    `GET /tasks/{task_id}`. El worker copia el modelo activo, aplica las
     modificaciones, simula ambos modelos con WNTR y guarda el Δ de presión
     por nodo y hora con su semáforo.
 
@@ -195,30 +195,30 @@ def simulate_scenario(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    task_id = svc.enqueue_simulation(db, escenario_id, current_user)
+    task_id = svc.enqueue_simulation(db, scenario_id, current_user)
     return JSONResponse(
         status_code=202,
         headers={"X-Async-Migration": "7.5"},
         content={
-            "mensaje": "Simulación iniciada en background",
-            "escenario_id": escenario_id,
-            "estado": "simulando",
+            "message": "Simulación iniciada en background",
+            "scenario_id": scenario_id,
+            "status": "simulando",
             "task_id": task_id,
-            "status_url": f"/api/v1/tareas/{task_id}",
+            "status_url": f"/api/v1/tasks/{task_id}",
             "estimated_seconds": 900,
-            "proximo_paso": f"Consultar GET /api/v1/tareas/{task_id} en ~2-5 minutos",
+            "next_step": f"Consultar GET /api/v1/tasks/{task_id} en ~2-5 minutos",
         },
     )
 
 
 @router.delete(
-    "/{escenario_id}",
+    "/{scenario_id}",
     status_code=204,
     summary="Eliminar escenario y datos asociados",
     response_description="Escenario eliminado",
 )
 def delete_scenario(
-    escenario_id: int,
+    scenario_id: int,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin"])),
 ) -> None:
@@ -229,4 +229,4 @@ def delete_scenario(
 
     **Roles requeridos:** `admin`
     """
-    svc.remove(db, escenario_id, current_user)
+    svc.remove(db, scenario_id, current_user)

@@ -25,7 +25,7 @@ def check_postgres() -> dict:
 
             nodes = db.execute(text("SELECT COUNT(*) FROM nodes WHERE is_active = TRUE")).scalar()
 
-            return {"status": "healthy", "redes_activas": networks, "nodos_activos": nodes}
+            return {"status": "healthy", "active_networks": networks, "active_nodes": nodes}
     except Exception as e:
         logger.warning("Salud: la base de datos no responde", exc_info=True)
         return {"status": "unhealthy", "error": str(e)}
@@ -115,7 +115,7 @@ def check_data_freshness() -> dict:
                 # Asegurar timezone naive convertida a UTC
                 last_sim_utc = last_sim.replace(tzinfo=UTC) if last_sim.tzinfo is None else last_sim.astimezone(UTC)
                 age_minutes = (now - last_sim_utc).total_seconds() / 60
-                freshness["ultima_simulacion"] = {
+                freshness["last_simulation"] = {
                     "timestamp": last_sim.isoformat(),
                     "age_minutes": round(age_minutes, 1),
                     # The hourly simulation stores up to the last COMPLETE hour, so its normal age swings between 60
@@ -129,7 +129,7 @@ def check_data_freshness() -> dict:
                     last_alert.replace(tzinfo=UTC) if last_alert.tzinfo is None else last_alert.astimezone(UTC)
                 )
                 age_hours = (now - last_alert_utc).total_seconds() / 3600
-                freshness["ultima_alerta"] = {"timestamp": last_alert.isoformat(), "age_hours": round(age_hours, 1)}
+                freshness["last_alert"] = {"timestamp": last_alert.isoformat(), "age_hours": round(age_hours, 1)}
 
             return freshness
     except Exception as e:
@@ -150,7 +150,7 @@ def get_health_status(version: str = "9.5.0") -> dict:
     )
 
     # Determinar frescura global
-    sim_status = freshness.get("ultima_simulacion", {}).get("status", "unknown")
+    sim_status = freshness.get("last_simulation", {}).get("status", "unknown")
     data_fresh = sim_status == "fresh"
 
     return {

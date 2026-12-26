@@ -28,7 +28,7 @@ Where it is set:
 - **Scripts and ``init``:** `use_defaults(SYSTEM)`.
 
 Martin does not go through here: Caddy protects it with ``forward_auth`` against
-``/api/v1/auth/teselas`` (see `api.services.tiles`).
+``/api/v1/auth/tiles`` (see `api.services.tiles`).
 """
 
 from __future__ import annotations
@@ -145,7 +145,7 @@ def current_organization() -> int | None:
 
 
 _SQL = (
-    "SELECT set_config('role', %(rol)s, true), "
+    "SELECT set_config('role', %(role)s, true), "
     "set_config('app.org_id', %(org)s, true), "
     "set_config('app.user_id', %(usu)s, true)"
 )
@@ -154,10 +154,10 @@ _SQL = (
 def apply(dbapi_connection: Any, c: Context) -> None:
     """Sets the context in the current transaction of a psycopg connection."""
     if c.mode == "sistema":
-        params = {"rol": "none", "org": "", "usu": ""}
+        params = {"role": "none", "org": "", "usu": ""}
     else:
         params = {
-            "rol": RLS_ROLE,
+            "role": RLS_ROLE,
             "org": str(c.organization_id) if c.mode == "organizacion" else "",
             "usu": str(c.user_id) if c.user_id is not None else "",
         }

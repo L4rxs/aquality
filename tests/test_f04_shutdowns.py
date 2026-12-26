@@ -194,10 +194,8 @@ class TestQueueAndLimits:
         network_min_pressure = lambda db, population: RegulatoryService(db).min_pressure(population)  # noqa: E731
 
         rules = {
-            r.codigo: float(r.valor_min)
-            for r in db.execute(
-                text("SELECT code AS codigo, min_value AS valor_min FROM audit_rules WHERE code LIKE 'P_MIN_DIN%'")
-            )
+            r.code: float(r.min_value)
+            for r in db.execute(text("SELECT code, min_value FROM audit_rules WHERE code LIKE 'P_MIN_DIN%'"))
         }
         assert network_min_pressure(db, 85000)["valor"] == rules["P_MIN_DIN_MAS_12500"]
         assert network_min_pressure(db, 8000)["valor"] == rules["P_MIN_DIN_HASTA_12500"]
@@ -257,10 +255,10 @@ def engineer_token(client):
 def _wait(client, token, task_id, limit_s=150):
     end = time.monotonic() + limit_s
     while time.monotonic() < end:
-        r = client.get(f"/api/v1/tareas/{task_id}", headers={"Authorization": f"Bearer {token}"})
+        r = client.get(f"/api/v1/tasks/{task_id}", headers={"Authorization": f"Bearer {token}"})
         assert r.status_code == 200
         d = r.json()
-        if d["estado_db"] in ("COMPLETED", "FAILED"):
+        if d["db_status"] in ("COMPLETED", "FAILED"):
             return d
         time.sleep(1)
     pytest.fail(f"La tarea {task_id} no terminó en {limit_s} s (¿worker de simulation_interactive corriendo?)")
@@ -271,8 +269,8 @@ class TestEndpoint:
         import wntr
 
         r = client.get(
-            "/api/v1/escenarios/cierre/tuberias",
-            params={"red_id": v9_network},
+            "/api/v1/scenarios/shutdown/pipes",
+            params={"network_id": v9_network},
             headers={"Authorization": f"Bearer {engineer_token}"},
         )
         assert r.status_code == 200
@@ -281,50 +279,48 @@ class TestEndpoint:
 
     def test_analyzes_a_shutdown_on_the_whole_v9(self, client, v9_network, engineer_token):
         r = client.post(
-            "/api/v1/escenarios/cierre",
-            json={"red_id": v9_network, "tuberia_id": V9_BRIDGE_PIPE},
+            "/api/v1/scenarios/shutdown",
+            json={"network_id": v9_network, "pipe_id": V9_BRIDGE_PIPE},
             headers={"Authorization": f"Bearer {engineer_token}"},
         )
         assert r.status_code == 202, r.text
         d = _wait(client, engineer_token, r.json()["task_id"])
-        assert d["estado_db"] == "COMPLETED", d
+        assert d["db_status"] == "COMPLETED", d
         res = d["result"]
-        assert res["estado"] == "completado"
-        assert res["resumen"]["total_nodos"] == 1592 == len(res["nodos"])
-        assert res["nodos_sin_ubicacion"] == 0
-        assert all(n["lon"] is not None and n["lat"] is not None for n in res["nodos"])
-        assert res["aislamiento"]["modo"] == "solo_tuberia"
-        assert [e["id"] for e in res["aislamiento"]["elementos_cerrados"]] == [V9_BRIDGE_PIPE]
-        assert res["usuarios_afectados"] is None and "Sin datos" in res["nota_usuarios"]
+        assert res["status"] == "completado"
+        assert res["summary"]["total_nodes"] == 1592 == len(res["nodes"])
+        assert res["nodes_without_location"] == 0
+        assert all(n["lon"] is not None and n["lat"] is not None for n in res["nodes"])
+        assert res["isolation"]["mode"] == "solo_tuberia"
+        assert [e["id"] for e in res["isolation"]["closed_elements"]] == [V9_BRIDGE_PIPE]
+        assert res["affected_users"] is None and "Sin datos" in res["users_note"]
         # Step 0A of F27: the shutdown zone (envelope of the isolated segment) for the map
-        zone = res["zona_cierre"]
-        assert zone["geometria"]["type"] == "Polygon" and zone["tuberias_con_geometria"] == 1
-        assert res["simulacion"]["base_reutilizada"] in (True, False)
+        zone = res["shutdown_zone"]
+        assert zone["geometry"]["type"] == "Polygon" and zone["pipes_with_geometry"] == 1
+        assert res["simulation"]["base_reused"] in (True, False)
         # F24c (D-M2-7): breakdown of the whole task, besides the engine's
-        stages = res["simulacion"]["segundos_tarea"]
-        assert {"copia_modelo", "motor", "ubicacion", "total_tarea"} <= set(stages)
-        assert stages["total_tarea"] == res["duracion_s"]
+        stages = res["simulation"]["task_seconds"]
+        assert {"model_copy", "engine", "location", "task_total"} <= set(stages)
+        assert stages["task_total"] == res["duration_s"]
         with SessionLocal() as s:
             row = s.execute(
-                text(
-                    "SELECT task_type AS tipo_tarea, task_name AS nombre_tarea, attempts AS intentos FROM async_tasks WHERE id = :i"
-                ),
+                text("SELECT task_type, task_name, attempts FROM async_tasks WHERE id = :i"),
                 {"i": r.json()["task_id"]},
             ).first()
         assert row == ("cierre", "api.tasks.scenarios.analyze_shutdown", 1)
 
     def test_unknown_pipe_404(self, client, v9_network, engineer_token):
         r = client.post(
-            "/api/v1/escenarios/cierre",
-            json={"red_id": v9_network, "tuberia_id": "NO-EXISTE"},
+            "/api/v1/scenarios/shutdown",
+            json={"network_id": v9_network, "pipe_id": "NO-EXISTE"},
             headers={"Authorization": f"Bearer {engineer_token}"},
         )
         assert r.status_code == 404
 
     def test_unknown_network_404(self, client, engineer_token):
         r = client.post(
-            "/api/v1/escenarios/cierre",
-            json={"red_id": 999999, "tuberia_id": "X"},
+            "/api/v1/scenarios/shutdown",
+            json={"network_id": 999999, "pipe_id": "X"},
             headers={"Authorization": f"Bearer {engineer_token}"},
         )
         assert r.status_code == 404
@@ -332,13 +328,13 @@ class TestEndpoint:
     def test_without_session_401_and_operator_can(self, client, v9_network, operator_token):
         assert (
             client.post(
-                "/api/v1/escenarios/cierre", json={"red_id": v9_network, "tuberia_id": V9_BRIDGE_PIPE}
+                "/api/v1/scenarios/shutdown", json={"network_id": v9_network, "pipe_id": V9_BRIDGE_PIPE}
             ).status_code
             == 401
         )
         r = client.get(
-            "/api/v1/escenarios/cierre/tuberias",
-            params={"red_id": v9_network},
+            "/api/v1/scenarios/shutdown/pipes",
+            params={"network_id": v9_network},
             headers={"Authorization": f"Bearer {operator_token}"},
         )
         assert r.status_code == 200

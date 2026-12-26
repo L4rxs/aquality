@@ -95,16 +95,16 @@ def register(
             db.execute(
                 text("""
                 INSERT INTO access_logs (user_id, username, ip, action, succeeded, resource, detail)
-                VALUES (:uid, :uname, :ip, :accion, :exito, :recurso, CAST(:detalle AS JSONB))
+                VALUES (:uid, :uname, :ip, :action, :succeeded, :resource, CAST(:detail AS JSONB))
             """),
                 {
                     "uid": user.get("id") if user else None,
                     "uname": ((username or (user or {}).get("username") or "")[:150] or None),
                     "ip": ip_of(request),
-                    "accion": action,
-                    "exito": success,
-                    "recurso": resource or (request.url.path if request is not None else None),
-                    "detalle": json.dumps(detail, default=str) if detail else None,
+                    "action": action,
+                    "succeeded": success,
+                    "resource": resource or (request.url.path if request is not None else None),
+                    "detail": json.dumps(detail, default=str) if detail else None,
                 },
             )
             db.commit()

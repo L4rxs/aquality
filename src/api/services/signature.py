@@ -39,9 +39,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from api.core.column_lists import columns
 from api.core.errors import DomainError
 from api.core.security import verify_password
+from api.core.stored_json import to_api
 from api.services import documents, professional_profile
 from api.services.signature_pdf import RESPONSIBILITY_TEXT, responsibility_text
 
@@ -109,14 +109,14 @@ def signature_hash(
     return hashlib.sha256(
         _canon(
             {
-                "tipo": doc["tipo"],
-                "referencia_id": doc["referencia_id"],
-                "huella_contenido": doc["huella_contenido"],
-                "pdf_base_sha256": doc["pdf_base_sha256"],
-                "reglas_version": doc.get("reglas_version"),
+                "tipo": doc["type"],
+                "referencia_id": doc["reference_id"],
+                "huella_contenido": doc["content_hash"],
+                "pdf_base_sha256": doc["base_pdf_sha256"],
+                "reglas_version": doc.get("rules_version"),
                 "aval": endorsement,
                 "firmante": signer,
-                "declaracion": statement(doc["tipo"]),
+                "declaracion": statement(doc["type"]),
                 "firmado_en": signed_at.isoformat(),
             }
         ).encode()
@@ -124,6 +124,7 @@ def signature_hash(
 
 
 def verification_url(fingerprint: str) -> str:
+    """Address of the QR of the PDF: the printed one never changes (``audit.printed_links``)."""
     base = os.getenv("PUBLIC_API_URL", "http://localhost:8000").rstrip("/")
     return f"{base}/api/v1/auditoria/verificar/{fingerprint}"
 
@@ -184,27 +185,25 @@ def register_pending(
 # ─────────────────────────────── lectura ──────────────────────────────────
 
 _PUBLIC_COLUMNS = (
-    "id, type AS tipo, reference_id AS referencia_id, title AS titulo, status AS estado, "
-    "content_hash AS huella_contenido, rules_version AS reglas_version, signer AS firmante, "
-    "rule_endorsement AS aval_reglas, signature_type AS firma_tipo, signature_hash AS huella_firma, "
-    "signed_pdf_sha256 AS pdf_firmado_sha256, base_pdf_sha256 AS pdf_base_sha256, signed_at AS firmado_en, "
-    "voided_at AS anulado_en, void_reason AS motivo_anulacion, replaces_id AS reemplaza_a, "
-    "replaced_by_id AS reemplazado_por, created_at AS creado_en, signer_id AS firmante_id, "
-    "statement AS declaracion"
+    "id, type, reference_id, title, status, content_hash, rules_version, signer, rule_endorsement, signature_type, "
+    "signature_hash, signed_pdf_sha256, base_pdf_sha256, signed_at, voided_at, void_reason, replaces_id, "
+    "replaced_by_id, created_at, signer_id, statement"
 )
 # F27b: /firma shows the visible identifier (AUD-…, REP-…), not the sequential number
 _VISIBLE_ID = (
     "CASE type WHEN 'dictamen_auditoria' "
     "THEN (SELECT ar.public_id FROM audit_runs ar WHERE ar.id = reference_id) "
-    "ELSE (SELECT rg.public_id FROM generated_reports rg WHERE rg.id = reference_id) END AS id_visible"
+    "ELSE (SELECT rg.public_id FROM generated_reports rg WHERE rg.id = reference_id) END AS public_id"
 )
 
 
 def _public_url(f: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in f.items()}
-    signer: dict[str, Any] | None = f.get("firmante")
+    signer: dict[str, Any] | None = f.get("signer")
     if signer:
-        out["firmante"] = {k: signer[k] for k in ("nombre", "profesion", "matricula")}
+        out["signer"] = to_api({k: signer[k] for k in ("nombre", "profesion", "matricula")})
+    if f.get("rule_endorsement"):
+        out["rule_endorsement"] = to_api(f["rule_endorsement"])
     return out
 
 
@@ -223,18 +222,16 @@ def list_items(db: Session, status: str | None = None, kind: str | None = None, 
         .all()
     )
     return {
-        "documentos": [_public_url(dict(f)) for f in rows],
-        "declaracion": STATEMENT,
-        "declaraciones": {t: statement(t) for t in TYPES},
+        "documents": [_public_url(dict(f)) for f in rows],
+        "statement": STATEMENT,
+        "statements": {t: statement(t) for t in TYPES},
     }
 
 
 def _row(db: Session, doc_id: int, lock_out: bool = False) -> dict[str, Any]:
     row = (
         db.execute(
-            text(
-                f"SELECT {columns('signed_documents')} FROM signed_documents WHERE id = :i{' FOR UPDATE' if lock_out else ''}"
-            ),
+            text(f"SELECT * FROM signed_documents WHERE id = :i{' FOR UPDATE' if lock_out else ''}"),
             {"i": doc_id},
         )
         .mappings()
@@ -247,8 +244,8 @@ def _row(db: Session, doc_id: int, lock_out: bool = False) -> dict[str, Any]:
 
 def detail(db: Session, doc_id: int) -> dict[str, Any]:
     f = _row(db, doc_id)
-    out = _public_url({k: f[k] for k in (c.split(" AS ")[-1] for c in _PUBLIC_COLUMNS.split(", "))})
-    out["id_visible"] = visible_id(db, f["tipo"], f["referencia_id"])
+    out = _public_url({k: f[k] for k in _PUBLIC_COLUMNS.split(", ")})
+    out["public_id"] = visible_id(db, f["type"], f["reference_id"])
     return out
 
 
@@ -257,7 +254,7 @@ def reference_items(db: Session, kind: str, reference_id: int) -> dict[str, Any]
     row = (
         db.execute(
             text(f"""
-            SELECT {_PUBLIC_COLUMNS}, base_pdf_path AS pdf_base_ruta, signed_pdf_path AS pdf_firmado_ruta FROM signed_documents
+            SELECT {_PUBLIC_COLUMNS}, base_pdf_path, signed_pdf_path FROM signed_documents
             WHERE type = :t AND reference_id = :r AND status <> 'anulado' ORDER BY id DESC LIMIT 1
         """),
             {"t": kind, "r": reference_id},
@@ -272,9 +269,9 @@ def pdf(db: Session, doc_id: int) -> tuple[bytes, str, str]:
     """Content, SHA-256 and name of the document's current PDF (the signed one if any); 409 if it changed."""
     f = _row(db, doc_id)
     ref, sha = (
-        (f["pdf_firmado_ruta"], f["pdf_firmado_sha256"])
-        if f["estado"] in ("firmado", "anulado")
-        else (f["pdf_base_ruta"], f["pdf_base_sha256"])
+        (f["signed_pdf_path"], f["signed_pdf_sha256"])
+        if f["status"] in ("firmado", "anulado")
+        else (f["base_pdf_path"], f["base_pdf_sha256"])
     )
     try:
         content = documents.read(ref) if ref else None
@@ -285,8 +282,8 @@ def pdf(db: Session, doc_id: int) -> tuple[bytes, str, str]:
     if documents.sha256_bytes(content) != sha:
         logger.error("Documento %s: el PDF no coincide con su SHA-256 registrado", doc_id)
         raise DomainError(409, "El PDF no coincide con su SHA-256 registrado: el archivo fue alterado")
-    suffix = {"firmado": "firmado", "anulado": "ANULADO"}.get(f["estado"], "pendiente_firma")
-    return content, sha, f"{f['tipo']}_{visible_id(db, f['tipo'], f['referencia_id'])}_doc{doc_id}_{suffix}.pdf"
+    suffix = {"firmado": "firmado", "anulado": "ANULADO"}.get(f["status"], "pendiente_firma")
+    return content, sha, f"{f['type']}_{visible_id(db, f['type'], f['reference_id'])}_doc{doc_id}_{suffix}.pdf"
 
 
 # ─────────────────────────────── firma ────────────────────────────────────
@@ -317,12 +314,12 @@ def reauthenticate(db: Session, user_id: int, password: str) -> None:
 
 
 def _render(doc: dict[str, Any], path: str, signature: dict[str, Any] | None, endorsement: dict[str, Any]) -> None:
-    data = doc["datos_render"]
-    if doc["tipo"] == "dictamen_auditoria":
+    data = doc["render_data"]
+    if doc["type"] == "dictamen_auditoria":
         from api.services.audit import opinion
 
         opinion.generate_pdf(
-            path, {**data, "firma": signature, "aval": endorsement, "reglas_version": doc["reglas_version"]}
+            path, {**data, "firma": signature, "aval": endorsement, "reglas_version": doc["rules_version"]}
         )
     else:
         from api.tasks.report_tasks import _build_pdf
@@ -337,19 +334,19 @@ def sign(db: Session, doc_id: int, user_id: int, password: str, accepts_statemen
     if not accepts_statement:
         raise DomainError(422, "Debe aceptar la declaración de responsabilidad para firmar")
     doc = _row(db, doc_id, lock_out=True)
-    if doc["estado"] != "pendiente_firma":
+    if doc["status"] != "pendiente_firma":
         raise DomainError(
             409,
-            f"El documento está {doc['estado']}: un documento firmado es inmutable; solo se puede anular y reemplazar",
+            f"El documento está {doc['status']}: un documento firmado es inmutable; solo se puede anular y reemplazar",
         )
     reauthenticate(db, user_id, password)
     profile = professional_profile.signer_profile(db, user_id)
     ok, reason = professional_profile.can_sign(profile)
     if not ok or profile is None:
         raise DomainError(403, reason or "No puede firmar")
-    if not profile["firma_ruta"] or _file_sha(profile["firma_ruta"]) != profile["firma_sha256"]:
+    if not profile["signature_path"] or _file_sha(profile["signature_path"]) != profile["signature_sha256"]:
         raise DomainError(409, "La firma escaneada del perfil no está disponible o fue alterada")
-    if _file_sha(doc["pdf_base_ruta"]) != doc["pdf_base_sha256"]:
+    if _file_sha(doc["base_pdf_path"]) != doc["base_pdf_sha256"]:
         raise DomainError(409, "El PDF pendiente de firma fue alterado: no se firma")
     from api.services import digital_signature
 
@@ -359,14 +356,14 @@ def sign(db: Session, doc_id: int, user_id: int, password: str, accepts_statemen
     signer = {
         "usuario_id": user_id,
         "perfil_id": profile["id"],
-        "nombre": profile["nombre_completo"],
-        "profesion": profile["profesion"],
-        "matricula": profile["matricula"],
-        "certificado_vence": profile["certificado_vence"].isoformat(),
+        "nombre": profile["full_name"],
+        "profesion": profile["profession"],
+        "matricula": profile["license_number"],
+        "certificado_vence": profile["certificate_expires_on"].isoformat(),
     }
-    endorsement = endorsement_status(db, doc["reglas_version"])
+    endorsement = endorsement_status(db, doc["rules_version"])
     fp = signature_hash(doc, signer, endorsement, signed_at)
-    name = f"{doc['tipo']}_{visible_id(db, doc['tipo'], doc['referencia_id'])}_doc{doc_id}_{fp[:12]}.pdf"
+    name = f"{doc['type']}_{visible_id(db, doc['type'], doc['reference_id'])}_doc{doc_id}_{fp[:12]}.pdf"
     work = tempfile.mkdtemp(prefix="aq_firma_")
     path = os.path.join(work, name)
     _render(
@@ -374,11 +371,11 @@ def sign(db: Session, doc_id: int, user_id: int, password: str, accepts_statemen
         path,
         {
             **signer,
-            "firma_ruta": str(documents.local_path(profile["firma_ruta"], profile["firma_sha256"])),
+            "firma_ruta": str(documents.local_path(profile["signature_path"], profile["signature_sha256"])),
             "firmado_en": signed_at,
             "huella_firma": fp,
             "url_verificacion": verification_url(fp),
-            "declaracion": statement(doc["tipo"]),
+            "declaracion": statement(doc["type"]),
         },
         endorsement,
     )
@@ -400,7 +397,7 @@ def sign(db: Session, doc_id: int, user_id: int, password: str, accepts_statemen
             "u": user_id,
             "p": profile["id"],
             "f": _canon(signer),
-            "d": statement(doc["tipo"]),
+            "d": statement(doc["type"]),
             "a": _canon(endorsement),
             "ft": signature_type,
             "h": fp,
@@ -411,7 +408,7 @@ def sign(db: Session, doc_id: int, user_id: int, password: str, accepts_statemen
         },
     )
     db.commit()
-    logger.info("Documento %s (%s) firmado por el usuario %s", doc_id, doc["tipo"], user_id)
+    logger.info("Documento %s (%s) firmado por el usuario %s", doc_id, doc["type"], user_id)
     return detail(db, doc_id)
 
 
@@ -442,25 +439,25 @@ def void_and_replace(db: Session, doc_id: int, user_id: int, is_admin: bool, rea
     if len(reason) < 5:
         raise DomainError(422, "Escriba el motivo de la anulación (al menos 5 caracteres)")
     doc = _row(db, doc_id, lock_out=True)
-    if doc["estado"] != "firmado":
-        raise DomainError(409, f"Solo se anula un documento firmado (este está {doc['estado']})")
-    if not is_admin and doc["firmante_id"] != user_id:
+    if doc["status"] != "firmado":
+        raise DomainError(409, f"Solo se anula un documento firmado (este está {doc['status']})")
+    if not is_admin and doc["signer_id"] != user_id:
         raise DomainError(403, "Solo quien firmó el documento o un administrador pueden anularlo")
     copied = documents.save_bytes(
-        f"{SIGNED_PREFIX}/{doc['tipo']}_{visible_id(db, doc['tipo'], doc['referencia_id'])}"
+        f"{SIGNED_PREFIX}/{doc['type']}_{visible_id(db, doc['type'], doc['reference_id'])}"
         f"_reemplazo_de_{doc_id}_base.pdf",
-        documents.read(doc["pdf_base_ruta"]),
+        documents.read(doc["base_pdf_path"]),
         content_type="application/pdf",
     )
     new_item = register_pending(
         db,
-        kind=doc["tipo"],
-        reference_id=doc["referencia_id"],
-        title=doc["titulo"],
-        content_hash=doc["huella_contenido"],
-        render_data=doc["datos_render"],
+        kind=doc["type"],
+        reference_id=doc["reference_id"],
+        title=doc["title"],
+        content_hash=doc["content_hash"],
+        render_data=doc["render_data"],
         base_pdf_path=copied,
-        rules_version=doc["reglas_version"],
+        rules_version=doc["rules_version"],
         replaces_id=doc_id,
     )
     db.execute(
@@ -473,14 +470,14 @@ def void_and_replace(db: Session, doc_id: int, user_id: int, is_admin: bool, rea
     )
     db.commit()
     logger.info("Documento %s anulado por el usuario %s; lo reemplaza el %s", doc_id, user_id, new_item)
-    return {"anulado": detail(db, doc_id), "reemplazo": detail(db, new_item)}
+    return {"voided": detail(db, doc_id), "replacement": detail(db, new_item)}
 
 
 def verify(db: Session, fingerprint: str) -> dict[str, Any] | None:
     """Public verification of a signed document by its signature fingerprint (None if it is not one)."""
     row = (
         db.execute(
-            text(f"SELECT {columns('signed_documents')} FROM signed_documents WHERE signature_hash = :h"),
+            text("SELECT * FROM signed_documents WHERE signature_hash = :h"),
             {"h": fingerprint},
         )
         .mappings()
@@ -490,25 +487,25 @@ def verify(db: Session, fingerprint: str) -> dict[str, Any] | None:
         return None
     f = dict(row)
     replacement = None
-    if f["reemplazado_por"]:
+    if f["replaced_by_id"]:
         replacement = db.execute(
-            text("SELECT status AS estado, signature_hash AS huella_firma FROM signed_documents WHERE id = :i"),
-            {"i": f["reemplazado_por"]},
+            text("SELECT status, signature_hash FROM signed_documents WHERE id = :i"),
+            {"i": f["replaced_by_id"]},
         ).first()
     return {
-        "valido": f["estado"] == "firmado",
-        "documento": f["tipo"],
-        "titulo": f["titulo"],
-        "estado": f["estado"],
-        "firmado_en": f["firmado_en"].isoformat(),
-        "firma_tipo": f["firma_tipo"],
-        "firmante": {k: f["firmante"][k] for k in ("nombre", "profesion", "matricula")},
-        "reglas_version": f["reglas_version"],
-        "reglas_avaladas": bool((f["aval_reglas"] or {}).get("avalado")),
-        "pdf_sha256": f["pdf_firmado_sha256"],
-        "huella_firma": f["huella_firma"],
-        "huella_contenido": f["huella_contenido"],
-        "anulado_en": f["anulado_en"].isoformat() if f["anulado_en"] else None,
-        "motivo_anulacion": f["motivo_anulacion"],
-        "reemplazado_por": ({"estado": replacement[0], "huella_firma": replacement[1]} if replacement else None),
+        "is_valid": f["status"] == "firmado",
+        "document": f["type"],
+        "title": f["title"],
+        "status": f["status"],
+        "signed_at": f["signed_at"].isoformat(),
+        "signature_type": f["signature_type"],
+        "signer": to_api({k: f["signer"][k] for k in ("nombre", "profesion", "matricula")}),
+        "rules_version": f["rules_version"],
+        "endorsed_rules": bool((f["rule_endorsement"] or {}).get("avalado")),
+        "pdf_sha256": f["signed_pdf_sha256"],
+        "signature_hash": f["signature_hash"],
+        "content_hash": f["content_hash"],
+        "voided_at": f["voided_at"].isoformat() if f["voided_at"] else None,
+        "void_reason": f["void_reason"],
+        "replaced_by": ({"status": replacement[0], "signature_hash": replacement[1]} if replacement else None),
     }

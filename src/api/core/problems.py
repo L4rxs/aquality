@@ -8,7 +8,7 @@ Every API error response is ``application/problem+json`` with:
 - ``status``: the same HTTP code as before (none changes);
 - ``detail``: the message in Spanish for the person (always text);
 - ``instance``: the path that failed;
-- extension members when they apply: ``errores`` (list of invalid fields, in a 422),
+- extension members when they apply: ``errors`` (list of invalid fields, in a 422),
   ``error_code`` and any other data an endpoint already sent inside ``detail`` as a
   dictionary.
 
@@ -28,6 +28,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api.core.errors import DomainError
+from api.core.stored_json import to_api
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +108,7 @@ def problem(
     }
     if request is not None:
         body["instance"] = request.url.path
-    for key, value in extensions.items():
+    for key, value in to_api(extensions).items():
         if key not in body and value is not None:
             body[key] = value
     return JSONResponse(body, status_code=status, headers=headers, media_type=PROBLEM_TYPE)
@@ -119,10 +120,10 @@ def _from_detail(detail: Any) -> tuple[str | None, dict[str, Any]]:
         return detail, {}
     if isinstance(detail, dict):
         extra = dict(detail)
-        message = extra.pop("detail", None) or extra.pop("mensaje", None) or extra.pop("message", None)
+        message = extra.pop("detail", None) or extra.pop("message", None)
         return (str(message) if message is not None else None), extra
     if isinstance(detail, list):
-        return None, {"errores": detail}
+        return None, {"errors": detail}
     return str(detail), {}
 
 
@@ -134,12 +135,12 @@ def describe_validation(errors: list[dict[str, Any]]) -> tuple[str, list[dict[st
         kind = str(e.get("type", ""))
         fields.append(
             {
-                "campo": ".".join(location) or "(solicitud)",
-                "mensaje": VALIDATION_MESSAGES.get(kind, str(e.get("msg", "Valor no válido"))),
-                "tipo": kind,
+                "field": ".".join(location) or "(solicitud)",
+                "message": VALIDATION_MESSAGES.get(kind, str(e.get("msg", "Valor no válido"))),
+                "type": kind,
             }
         )
-    summary = "; ".join(f"{c['campo']}: {c['mensaje']}" for c in fields[:5])
+    summary = "; ".join(f"{c['field']}: {c['message']}" for c in fields[:5])
     if len(fields) > 5:
         summary += f"; y {len(fields) - 5} más"
     return f"La solicitud tiene datos no válidos: {summary}.", fields
@@ -159,7 +160,7 @@ async def handle_domain(request: Request, exc: DomainError) -> JSONResponse:
 async def handle_validation(request: Request, exc: RequestValidationError) -> JSONResponse:
     """422 from pydantic validation, with the fields in `errores`."""
     message, fields = describe_validation(list(exc.errors()))
-    return problem(request, 422, message, errores=fields)
+    return problem(request, 422, message, errors=fields)
 
 
 async def handle_unhandled(request: Request, exc: Exception) -> JSONResponse:

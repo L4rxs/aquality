@@ -32,10 +32,10 @@ _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MIN_PASSWORD = 10
 
 _SQL_USERS = """
-    SELECT u.id, u.username, u.email, u.full_name AS nombre_completo, u.is_active AS activo,
-           u.last_login AS ultimo_login, u.created_at,
-           u.must_change_password AS debe_cambiar_password, u.deactivated_at AS desactivado_en, r.name AS rol,
-           p.id AS perfil_id, p.status AS perfil_estado, p.is_active AS perfil_activo
+    SELECT u.id, u.username, u.email, u.full_name, u.is_active,
+           u.last_login, u.created_at,
+           u.must_change_password, u.deactivated_at, r.name AS role,
+           p.id AS profile_id, p.status AS profile_status, p.is_active AS profile_active
     FROM users u
     JOIN roles r ON r.id = u.role_id
     LEFT JOIN professional_profiles p ON p.user_id = u.id
@@ -49,7 +49,7 @@ def _public_url(r: Any) -> dict[str, Any]:
 def list_items(db: Session) -> dict[str, Any]:
     """Every user with their role and professional profile (if any); active ones first."""
     rows = db.execute(text(_SQL_USERS + " ORDER BY u.is_active DESC, u.username")).mappings().all()
-    return {"usuarios": [_public_url(f) for f in rows], "roles": ALL_ROLES, "min_password": MIN_PASSWORD}
+    return {"users": [_public_url(f) for f in rows], "roles": ALL_ROLES, "min_password": MIN_PASSWORD}
 
 
 def get(db: Session, user_id: int) -> dict[str, Any]:
@@ -135,9 +135,9 @@ def set_active(db: Session, user_id: int, admin_id: int, is_active: bool) -> dic
     u = get(db, user_id)
     if user_id == admin_id and not is_active:
         raise DomainError(403, "Nadie puede desactivar su propia cuenta")
-    if bool(u["activo"]) == is_active:
+    if bool(u["is_active"]) == is_active:
         raise DomainError(409, f"El usuario ya está {'activo' if is_active else 'desactivado'}")
-    if not is_active and u["rol"] == "admin" and _active_admins(db) <= 1:
+    if not is_active and u["role"] == "admin" and _active_admins(db) <= 1:
         raise DomainError(409, "No se puede desactivar el único administrador activo")
     db.execute(
         text("""
@@ -151,7 +151,7 @@ def set_active(db: Session, user_id: int, admin_id: int, is_active: bool) -> dic
     db.commit()
     revoked = 0 if is_active else sessions.revoke_user_sessions(user_id)
     logger.info("Usuario %s %s por el admin %s", user_id, "reactivado" if is_active else "desactivado", admin_id)
-    return {**get(db, user_id), "sesiones_revocadas": revoked}
+    return {**get(db, user_id), "revoked_sessions": revoked}
 
 
 def reset_password(db: Session, user_id: int, admin_id: int, password: str) -> dict[str, Any]:
@@ -166,4 +166,4 @@ def reset_password(db: Session, user_id: int, admin_id: int, password: str) -> d
     )
     db.commit()
     revoked = sessions.revoke_user_sessions(user_id)
-    return {**get(db, user_id), "sesiones_revocadas": revoked}
+    return {**get(db, user_id), "revoked_sessions": revoked}

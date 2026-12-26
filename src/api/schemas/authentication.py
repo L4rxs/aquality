@@ -24,14 +24,14 @@ class UserResponse(BaseModel):
     id: int
     username: str
     email: str | None
-    nombre_completo: str | None
-    rol_id: int
-    rol_nombre: str
-    ultimo_login: datetime | None
-    debe_cambiar_password: bool = False
+    full_name: str | None
+    role_id: int
+    role_name: str
+    last_login: datetime | None
+    must_change_password: bool = False
     # F13: the user's organization (the map uses it for the tiles of all its networks)
-    organizacion_id: int | None = None
-    organizacion_nombre: str | None = None
+    organization_id: int | None = None
+    organization_name: str | None = None
 
 
 class ChangePasswordRequest(BaseModel):
@@ -44,5 +44,5 @@ class ChangePasswordRequest(BaseModel):
 class UnlockRequest(BaseModel):
     """Levantar el bloqueo de login de una IP o de un usuario."""
 
-    tipo: str = Field(..., pattern="^(ip|usuario)$", description="ip o usuario")
-    valor: str = Field(..., min_length=1, max_length=150)
+    type: str = Field(..., pattern="^(ip|usuario)$", description="ip o usuario")
+    value: str = Field(..., min_length=1, max_length=150)

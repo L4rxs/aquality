@@ -69,13 +69,13 @@ def _visit(db, network_id, days, hour="08:00"):
 
 def _sensor(status):
     return {
-        "estado": status,
-        "nombre": "Presión",
-        "nodo_id": "N1",
-        "unidad": "mca",
-        "valor": 8.25,
-        "banda": {"min": 15.0, "max": 50.0},
-        "ultima_lectura": "2026-12-22T10:00:00+00:00",
+        "status": status,
+        "name": "Presión",
+        "node_id": "N1",
+        "unit": "mca",
+        "value": 8.25,
+        "band": {"min": 15.0, "max": 50.0},
+        "last_reading": "2026-12-22T10:00:00+00:00",
     }
 
 
@@ -130,7 +130,7 @@ def test_overdue_visits_win_over_todays_and_future_ones_are_silent(db, network_i
     ],
 )
 def test_telemetry_uses_the_status_of_its_own_screen(db, network_id, monkeypatch, states, level, message):
-    sensors = {"sensores": [_sensor(s) for s in states]}
+    sensors = {"sensors": [_sensor(s) for s in states]}
     monkeypatch.setattr(svc.telemetry_summary, "summary", lambda _db, _network: sensors)
     item = _by_module(db, network_id).get("telemetria")
     assert (item and item.level, item and item.message) == (level, message)
@@ -145,7 +145,7 @@ def test_details_say_what_where_and_put_the_worst_first(db, network_id, monkeypa
         _alert(db, network_id, "simulacion", "warning")
     _order(db, network_id, "simulacion_exitosa", True)
     monkeypatch.setattr(
-        svc.telemetry_summary, "summary", lambda _db, _network: {"sensores": [_sensor("sin_conexion"), _sensor("bajo")]}
+        svc.telemetry_summary, "summary", lambda _db, _network: {"sensors": [_sensor("sin_conexion"), _sensor("bajo")]}
     )
     items = _by_module(db, network_id)
     alerts = items["mapa"]

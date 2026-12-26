@@ -206,26 +206,26 @@ def simulate_before_operating(
             db.execute(
                 text("""
                     UPDATE scada_commands
-                    SET status = :estado,
+                    SET status = :status,
                         prior_simulation = CAST(:sim AS jsonb),
                         is_high_risk = :riesgo,
                         max_negative_delta = :delta_min,
-                        affected_nodes = :nodos,
+                        affected_nodes = :nodes,
                         simulated_at = NOW(),
                         rejection_reason = CASE
-                            WHEN :riesgo THEN :motivo
+                            WHEN :riesgo THEN :reason
                             ELSE NULL
                         END
                     WHERE id = :id AND status = 'pendiente_simulacion'
                 """),
                 {
-                    "estado": new_command_status,
+                    "status": new_command_status,
                     "sim": json.dumps(simulation_result),
                     "riesgo": is_high_risk,
                     "delta_min": delta_min,
-                    "nodos": affected_nodes,
+                    "nodes": affected_nodes,
                     "id": command_id,
-                    "motivo": reason if is_high_risk else None,
+                    "reason": reason if is_high_risk else None,
                 },
             )
             db.commit()

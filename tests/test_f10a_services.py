@@ -76,7 +76,7 @@ def user(db) -> dict[str, Any]:
         {"u": name, "e": f"{name}@prueba.local", "h": hash_password("ClaveF10a-123"), "r": role},
     ).scalar()
     db.commit()
-    yield {"id": uid, "username": name, "email": f"{name}@prueba.local", "rol_id": role}
+    yield {"id": uid, "username": name, "email": f"{name}@prueba.local", "role_id": role}
     with SessionLocal() as s:
         for table, col in (
             ("scada_commands", "user_id"),
@@ -151,14 +151,14 @@ class TestThinRouters:
 
 class TestDomainError:
     def test_same_response_as_an_httpexception_with_dictionary_detail(self, client, admin_token) -> None:
-        r = client.get("/api/v1/escenarios/999999999", headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get("/api/v1/scenarios/999999999", headers={"Authorization": f"Bearer {admin_token}"})
         assert r.status_code == 404
         assert r.headers["content-type"].startswith("application/problem+json")
         body = r.json()
         assert body["detail"] == "Escenario con id=999999999 no encontrado"
         assert body["error_code"] == "SCENARIO_NOT_FOUND"
         assert body["title"] == "No encontrado"
-        assert body["instance"] == "/api/v1/escenarios/999999999"
+        assert body["instance"] == "/api/v1/scenarios/999999999"
 
     def test_keeps_headers(self) -> None:
         exc = DomainError(429, "Espere", headers={"Retry-After": "30"}, error_code="X")
@@ -176,33 +176,33 @@ class TestDomainError:
 class TestScenarioService:
     def test_type_outside_the_allow_list(self) -> None:
         with pytest.raises(DomainError) as exc:
-            scenarios.validate_changes([ScenarioChangeCreate(tipo="volar", elemento_id="P1")])
+            scenarios.validate_changes([ScenarioChangeCreate(type="volar", element_id="P1")])
         status, detail, extra = _error(exc)
         assert status == 400 and "volar" in detail
-        assert extra["error_code"] == "SCENARIO_INVALID_MOD_TYPE" and extra["tipos_validos"] == scenarios.VALID_TYPES
+        assert extra["error_code"] == "SCENARIO_INVALID_MOD_TYPE" and extra["valid_types"] == scenarios.VALID_TYPES
 
     @pytest.mark.parametrize(
         ("kind", "parameter"),
         [
-            ("cambiar_diametro", "diametro_mm"),
-            ("cambiar_rugosidad", "rugosidad"),
-            ("agregar_demanda", "demanda_ls"),
-            ("cambiar_elevacion", "elevacion_m"),
+            ("cambiar_diametro", "diameter_mm"),
+            ("cambiar_rugosidad", "roughness"),
+            ("agregar_demanda", "demand_ls"),
+            ("cambiar_elevacion", "elevation_m"),
         ],
     )
     def test_required_parameter_by_type(self, kind: str, parameter: str) -> None:
         with pytest.raises(DomainError) as exc:
-            scenarios.validate_changes([ScenarioChangeCreate(tipo=kind, elemento_id="P1")])
+            scenarios.validate_changes([ScenarioChangeCreate(type=kind, element_id="P1")])
         status, detail, extra = _error(exc)
         assert status == 400 and parameter in detail
-        assert extra["error_code"] == "SCENARIO_MISSING_PARAM" and parameter in extra["ejemplo"]
-        scenarios.validate_changes([ScenarioChangeCreate(tipo=kind, elemento_id="P1", parametros=extra["ejemplo"])])
+        assert extra["error_code"] == "SCENARIO_MISSING_PARAM" and parameter in extra["example"]
+        scenarios.validate_changes([ScenarioChangeCreate(type=kind, element_id="P1", parameters=extra["example"])])
 
     def test_unknown_network(self, db, user) -> None:
         data = ScenarioCreate(
-            nombre="Prueba",
-            red_codigo="no_existe",
-            modificaciones=[ScenarioChangeCreate(tipo="x", elemento_id="1")],
+            name="Prueba",
+            network_code="no_existe",
+            changes=[ScenarioChangeCreate(type="x", element_id="1")],
         )
         with pytest.raises(DomainError) as exc:
             scenarios.create(db, data, user)
@@ -210,23 +210,23 @@ class TestScenarioService:
 
     def test_cycle_create_list_detail_and_delete(self, db, user) -> None:
         data = ScenarioCreate(
-            nombre="Cierre de prueba F10a",
-            red_codigo="cerete",
-            modificaciones=[
-                ScenarioChangeCreate(tipo="cerrar_valvula", elemento_id="P1"),
-                ScenarioChangeCreate(tipo="agregar_demanda", elemento_id="N1", parametros={"demanda_ls": 2.5}),
+            name="Cierre de prueba F10a",
+            network_code="cerete",
+            changes=[
+                ScenarioChangeCreate(type="cerrar_valvula", element_id="P1"),
+                ScenarioChangeCreate(type="agregar_demanda", element_id="N1", parameters={"demand_ls": 2.5}),
             ],
         )
         created = scenarios.create(db, data, user)
-        assert created["estado"] == "borrador" and created["num_modificaciones"] == 2
+        assert created["status"] == "borrador" and created["change_count"] == 2
         eid = created["id"]
 
         listing = scenarios.list_items(db, "cerete", "borrador", 100)
-        assert any(e["id"] == eid and e["num_modificaciones"] == 2 for e in listing)
+        assert any(e["id"] == eid and e["change_count"] == 2 for e in listing)
 
         detail = scenarios.detail(db, eid)
-        assert detail["resultados"] is None and detail["resumen_resultados"] is None
-        assert detail["modificaciones"][1]["parametros"] == {"demanda_ls": 2.5}
+        assert detail["results"] is None and detail["results_summary"] is None
+        assert detail["changes"][1]["parameters"] == {"demand_ls": 2.5}
 
         db.execute(text("UPDATE scenarios SET status = 'simulando' WHERE id = :i"), {"i": eid})
         db.commit()
@@ -287,7 +287,7 @@ class TestCalibrationService:
     def test_csv_rejected(self, name: str, content: bytes, code: str) -> None:
         with pytest.raises(DomainError) as exc:
             calibration.validate_csv(name, content)
-        assert exc.value.status == 400 and exc.value.extra["error_code"] == code and exc.value.extra["sugerencia"]
+        assert exc.value.status == 400 and exc.value.extra["error_code"] == code and exc.value.extra["suggestion"]
 
     def test_valid_csv_counts_discarded_rows(self) -> None:
         csv = calibration.validate_csv("Facturacion.CSV", CSV_OK)
@@ -295,16 +295,16 @@ class TestCalibrationService:
 
     def test_network_by_id_or_by_code(self, db) -> None:
         by_id = calibration.network(db, 1, "ignorado")
-        assert by_id is not None and by_id["codigo"] == "cerete"
+        assert by_id is not None and by_id["code"] == "cerete"
         assert calibration.network(db, None, "cerete") == by_id
         assert calibration.network(db, 99999999, "cerete") is None
 
     def test_unknown_network_history_is_empty(self, db) -> None:
         assert calibration.history(db, None, "no_existe", 10) == {
-            "red": "no_existe",
-            "red_id": None,
+            "network": "no_existe",
+            "network_id": None,
             "total": 0,
-            "calibraciones": [],
+            "calibrations": [],
         }
 
     def test_unknown_detail_and_versions(self, db) -> None:
@@ -318,8 +318,8 @@ class TestCalibrationService:
     def test_versions_with_the_sha_of_the_active_model(self, db) -> None:
         v = calibration.versions(db, 1)
         path = ROOT / "epanet" / "modelos" / "cerete" / "red_activa.inp"
-        assert v["activo"]["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
-        assert calibration.active_sha("cerete") == v["activo"]["sha256"]
+        assert v["active_model"]["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+        assert calibration.active_sha("cerete") == v["active_model"]["sha256"]
 
     def test_unknown_network_when_enqueueing(self, db, user) -> None:
         csv = calibration.validate_csv("a.csv", CSV_OK)
@@ -349,12 +349,10 @@ class TestRemoteControlService:
     def test_submitting_records_the_order(self, db, user) -> None:
         order = remote_control.submit(db, "VALVULA_F10A", "closed", True, "cerete", user)
         row = db.execute(
-            text(
-                "SELECT valve_id AS valvula_id, requested_status AS estado_solicitado, user_id AS usuario_id FROM scada_commands WHERE id = :i"
-            ),
-            {"i": order["comando_id"]},
+            text("SELECT valve_id, requested_status, user_id FROM scada_commands WHERE id = :i"),
+            {"i": order["command_id"]},
         ).fetchone()
-        assert tuple(row) == ("VALVULA_F10A", "closed", user["id"]) and order["creado_en"]
+        assert tuple(row) == ("VALVULA_F10A", "closed", user["id"]) and order["created_at"]
 
     def test_order_cycle(self, db, user) -> None:
         # It is recorded without enqueuing: the real worker would simulate it in parallel
@@ -367,7 +365,7 @@ class TestRemoteControlService:
         ).scalar()
         db.commit()
         detail = remote_control.get(db, cid)
-        assert detail["valvula_id"] == "VALVULA_F10A" and detail["estado_solicitado"] == "closed"
+        assert detail["valve_id"] == "VALVULA_F10A" and detail["requested_status"] == "closed"
         assert any(c["id"] == cid for c in remote_control.list_items(db, "cerete", None, 100))
 
         with pytest.raises(DomainError) as exc:
@@ -377,11 +375,11 @@ class TestRemoteControlService:
         db.execute(text("UPDATE scada_commands SET status = 'simulacion_exitosa' WHERE id = :i"), {"i": cid})
         db.commit()
         assert remote_control.approve(db, cid, user) == {
-            "comando_id": cid,
-            "valvula_id": "VALVULA_F10A",
-            "estado_solicitado": "closed",
+            "command_id": cid,
+            "valve_id": "VALVULA_F10A",
+            "requested_status": "closed",
         }
-        assert remote_control.get(db, cid)["estado"] == "ejecutado"
+        assert remote_control.get(db, cid)["status"] == "ejecutado"
         with pytest.raises(DomainError) as exc:
             remote_control.reject(db, cid, "Ya no aplica", user)
         assert exc.value.status == 400 and "estado final" in exc.value.detail
@@ -395,8 +393,8 @@ class TestRemoteControlService:
 
     def test_websocket_summary(self, db) -> None:
         data = remote_control.real_time_data(db, 1)
-        assert data["tipo"] == "scada_update" and data["red_id"] == 1
-        assert isinstance(data["comandos_pendientes"], int) and isinstance(data["alertas_activas"], int)
+        assert data["type"] == "scada_update" and data["network_id"] == 1
+        assert isinstance(data["pending_commands"], int) and isinstance(data["active_alerts"], int)
 
 
 # ─── Hydraulic network ───────────────────────────────────────────────────────
@@ -415,7 +413,7 @@ class TestHydraulicNetworkService:
         active_ones = db.execute(text("SELECT COUNT(*) FROM nodes WHERE network_id = 1 AND is_active")).scalar()
         assert fc["count"] == active_ones
         props = fc["features"][0]["properties"]
-        assert 0 <= props["nivel"] <= 3 and isinstance(props["confianza_calculada"], bool)
+        assert 0 <= props["level"] <= 3 and isinstance(props["confidence_computed"], bool)
 
     def test_invalid_link_type(self, db) -> None:
         with pytest.raises(DomainError) as exc:
@@ -425,7 +423,7 @@ class TestHydraulicNetworkService:
     def test_actual_initial_status_of_the_pumps(self, db) -> None:
         fc = hydraulic_network.pipes(db, 1, None, "pump", 100)
         assert fc["count"] >= 1
-        assert all(f["properties"]["estado_inicial"] in ("open", "closed") for f in fc["features"])
+        assert all(f["properties"]["initial_status"] in ("open", "closed") for f in fc["features"])
         assert hydraulic_network.initial_link_statuses(db, {"no_existe"}) == {}
 
     def test_unknown_series_and_node(self, db) -> None:
@@ -502,7 +500,7 @@ class TestAuthenticationService:
     def test_profile_and_password_change(self, db, user) -> None:
         req = _request("10.9.8.5")
         profile = authentication.profile(db, user["id"])
-        assert profile["rol_nombre"] == "ingeniero" and "hashed_password" not in profile
+        assert profile["role_name"] == "ingeniero" and "hashed_password" not in profile
         with pytest.raises(DomainError) as exc:
             authentication.profile(db, 999999999)
         assert exc.value.status == 404
@@ -510,7 +508,7 @@ class TestAuthenticationService:
             authentication.change_password(db, req, user, "incorrecta", "NuevaClave-456")
         assert exc.value.status == 400
         r = authentication.change_password(db, req, user, "ClaveF10a-123", "NuevaClave-456")
-        assert r["usuario_id"] == user["id"]
+        assert r["user_id"] == user["id"]
         authentication.log_in(db, req, user["username"], "NuevaClave-456")
 
     def test_unlock_and_access_log(self, db, user) -> None:
@@ -521,10 +519,10 @@ class TestAuthenticationService:
         with pytest.raises(DomainError):
             authentication.log_in(db, req, user["username"], "mala")
         r = authentication.unlock(req, user, "ip", " 10.9.8.6 ")
-        assert r == {"tipo": "ip", "valor": "10.9.8.6", "fallos_previos": 1, "desbloqueado": True}
+        assert r == {"type": "ip", "value": "10.9.8.6", "previous_failures": 1, "unlocked": True}
         accesses = authentication.accesses(db, 10, "login_desbloqueado", user["id"])
-        assert accesses["total"] >= 1 and accesses["datos"][0]["recurso"] == "ip:10.9.8.6"
-        assert authentication.lockouts(user)["maximo_fallos"] == sessions.LOGIN_MAX_FAILURES
+        assert accesses["total"] >= 1 and accesses["data"][0]["resource"] == "ip:10.9.8.6"
+        assert authentication.lockouts(user)["max_failures"] == sessions.LOGIN_MAX_FAILURES
 
 
 # ─── Alerts, audit, overview and visits ──────────────────────────────────────
@@ -535,13 +533,13 @@ class TestRemainingServices:
         node = db.execute(text("SELECT id FROM nodes WHERE network_id = 1 LIMIT 1")).scalar()
         a = alerts.create(
             db,
-            AlertCreate(nodo_id=node, tipo="presion_baja", severidad="warning", descripcion="Prueba de servicio F10a"),
+            AlertCreate(node_id=node, type="presion_baja", severity="warning", description="Prueba de servicio F10a"),
             user,
         )
-        assert a["creado_por"] == user["username"]
-        assert alerts.detail(db, a["id"])["tipo"] == "presion_baja"
-        r = alerts.attend(db, a["id"], AlertUpdate(accion_sugerida="Revisar"), user)
-        assert r["alerta_id"] == a["id"]
+        assert a["created_by"] == user["username"]
+        assert alerts.detail(db, a["id"])["type"] == "presion_baja"
+        r = alerts.attend(db, a["id"], AlertUpdate(suggested_action="Revisar"), user)
+        assert r["alert_id"] == a["id"]
         with pytest.raises(DomainError) as exc:
             alerts.attend(db, a["id"], AlertUpdate(), user)
         assert exc.value.status == 400 and "YA fue atendida" in exc.value.detail
@@ -553,19 +551,19 @@ class TestRemainingServices:
             db, severity=None, kind=None, acknowledged=None, network_id=1, active=None, source=None, limit=5, offset=0
         )
         total = db.execute(text("SELECT COUNT(*) FROM alerts WHERE network_id = 1")).scalar()
-        assert r["total"] == total and len(r["alertas"]) <= 5
+        assert r["total"] == total and len(r["alerts"]) <= 5
 
     def test_audit_rules_and_verification(self, db) -> None:
         for body, message in (
-            (RuleIn(valor_min=5, valor_max=1, estado_confirmacion="confirmado"), "mayor"),
-            (RuleIn(estado_confirmacion="confirmado"), "sin valor"),
-            (RuleIn(valor_min=-1, estado_confirmacion="pendiente_revision_ingeniero"), "negativos"),
+            (RuleIn(min_value=5, max_value=1, confirmation_status="confirmado"), "mayor"),
+            (RuleIn(confirmation_status="confirmado"), "sin valor"),
+            (RuleIn(min_value=-1, confirmation_status="pendiente_revision_ingeniero"), "negativos"),
         ):
             with pytest.raises(DomainError) as exc:
                 projects.update_rule(db, "P_MIN", body, 1)
             assert exc.value.status == 422 and message in exc.value.detail
         with pytest.raises(DomainError) as exc:
-            projects.update_rule(db, "NO_EXISTE", RuleIn(valor_min=1, estado_confirmacion="confirmado"), 1)
+            projects.update_rule(db, "NO_EXISTE", RuleIn(min_value=1, confirmation_status="confirmado"), 1)
         assert exc.value.status == 404
         with pytest.raises(DomainError) as exc:
             projects.verify(db, "abc")
@@ -577,18 +575,18 @@ class TestRemainingServices:
             projects.project(db, 999999999)
 
     def test_public_run_only_public_fields(self) -> None:
-        run = {c: c for c in projects.PUBLIC_RUN_FIELDS} | {"pdf_ruta": "/secreto", "iniciado_en": None}
+        run = {c: c for c in projects.PUBLIC_RUN_FIELDS} | {"pdf_path": "/secreto", "started_at": None}
         out = projects.public_run(run)
-        assert "pdf_ruta" not in out and out["iniciado_en"] is None and out["completado_en"] is None
+        assert "pdf_path" not in out and out["started_at"] is None and out["completed_at"] is None
 
     def test_overview_panel(self, db) -> None:
         t = overview.dashboard(db, 1)
-        assert isinstance(t["sin_datos"], bool) and t["modelo_epanet"]["nodos"] >= 1
-        assert t["ia"]["deteccion_disponible"] in (True, False)
+        assert isinstance(t["no_data"], bool) and t["epanet_model"]["nodes"] >= 1
+        assert t["ai"]["detection_available"] in (True, False)
         line = overview.timeline(db, 1, 2)
-        assert len(line["eventos"]) <= 2
-        assert [e["timestamp"] for e in line["eventos"]] == sorted(
-            (e["timestamp"] for e in line["eventos"]), reverse=True
+        assert len(line["events"]) <= 2
+        assert [e["timestamp"] for e in line["events"]] == sorted(
+            (e["timestamp"] for e in line["events"]), reverse=True
         )
 
     def test_visits_sheet_of_an_unknown_plan(self, db, user) -> None:

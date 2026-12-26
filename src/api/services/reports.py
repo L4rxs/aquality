@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.errors import DomainError
+from api.core.stored_json import to_api
 from api.services import documents
 from core.tracked_task import enqueue
 
@@ -90,20 +91,20 @@ def history(db: Session, network_code: str | None) -> dict[str, Any]:
     ).fetchall()
     return {
         "total": len(rows),
-        "datos": [
+        "data": [
             {
                 "id": r[0],
-                "red": r[1],
-                "red_codigo": r[2],
-                "periodo": f"{r[3]} a {r[4]}",
-                "periodo_inicio": str(r[3]),
-                "periodo_fin": str(r[4]),
-                "generado": r[5].isoformat(),
-                "estado": r[6],
+                "network": r[1],
+                "network_code": r[2],
+                "period": f"{r[3]} a {r[4]}",
+                "period_start": str(r[3]),
+                "period_end": str(r[4]),
+                "generated": r[5].isoformat(),
+                "status": r[6],
                 "sha256": r[7],
-                "indicadores": r[8],
+                "indicators": to_api(r[8]),
                 # F27: signable document of the report (None in reports from before F27)
-                "firma": {"documento_id": r[9], "estado": r[10], "huella_firma": r[11]} if r[9] else None,
+                "signature": {"document_id": r[9], "status": r[10], "signature_hash": r[11]} if r[9] else None,
             }
             for r in rows
         ],

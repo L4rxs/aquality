@@ -7,7 +7,7 @@ Step 0 of F9 — fixes of the F6 + F12 check on the user's PC.
 2. Times in America/Bogota: the API sends the dates with an offset (TIMESTAMP columns without a
    zone are taken as UTC) and the PDFs show Colombian time; `src/lib/format.ts` always converts
    to Colombia.
-3. `/mapa`: a single source (`/red/estado-presion`) for the panel, the counter and the ■/▲ of
+3. `/mapa`: a single source (`/network-elements/pressure-status`) for the panel, the counter and the ■/▲ of
    the map: the grouped alerts of F5 and RegulatoryService.
 5. Reasons without "sin banda Monte Carlo" when the point has a band, and with no repeated texts.
 6. PDF of the plan: "Por qué se mide" at 8 pt without repeating or cutting, and nodes without
@@ -101,7 +101,7 @@ class TestMapLayers:
 
     def test_layers_e2e_exists(self):
         e2e = (ROOT / "frontend" / "aquality-web" / "e2e" / "capas-mapa.spec.ts").read_text(encoding="utf-8")
-        for screen in ("/mapa", "/watermain", "/calibracion", "/visitas"):
+        for screen in ("/mapa", "/watermain", "/calibrations", "/visits"):
             assert screen in e2e
         assert "requestfailed" in e2e and "comprobarOrden" in e2e
 
@@ -133,11 +133,11 @@ class TestHours:
             ).scalar()
             db.commit()
         try:
-            r = client.get(f"/api/v1/calibracion/historial?red_id={network}", headers=_h(admin_token))
+            r = client.get(f"/api/v1/calibrations/history?network_id={network}", headers=_h(admin_token))
             assert r.status_code == 200, r.text
-            row = next(c for c in r.json()["calibraciones"] if c["id"] == cid)
+            row = next(c for c in r.json()["calibrations"] if c["id"] == cid)
             # 16:57 UTC stored without a zone → with an offset; in Colombia it is 11:57
-            assert row["fecha"] == "2099-11-24T16:57:00+00:00"
+            assert row["date"] == "2099-11-24T16:57:00+00:00"
         finally:
             with SessionLocal() as db:
                 db.execute(text("DELETE FROM calibrations WHERE id = :i"), {"i": cid})
@@ -218,7 +218,7 @@ class TestPressureStatus:
                 r[0]
                 for r in db.execute(
                     text("""
-                SELECT DISTINCT network_id AS red_id FROM alerts
+                SELECT DISTINCT network_id FROM alerts
                  WHERE is_active AND origin = 'simulacion' AND type IN ('presion_baja', 'presion_alta')
             """)
                 )
@@ -227,28 +227,28 @@ class TestPressureStatus:
             checked = 0
             for network in networks:
                 e = network_pressure_status(db, network)
-                for key, kind in (("bajo_minimo", "presion_baja"), ("sobre_maximo", "presion_alta")):
+                for key, kind in (("below_minimum", "presion_baja"), ("above_maximum", "presion_alta")):
                     alert = db.execute(
                         text("""
-                        SELECT detail AS detalle FROM alerts WHERE network_id = :r AND is_active AND origin = 'simulacion'
+                        SELECT detail FROM alerts WHERE network_id = :r AND is_active AND origin = 'simulacion'
                            AND type = :t ORDER BY created_at DESC, id DESC LIMIT 1
                     """),
                         {"r": network, "t": kind},
                     ).scalar()
                     if alert is None:
-                        assert e[key]["conteo"] in (0, None) and e[key]["nodos"] == []
+                        assert e[key]["count"] in (0, None) and e[key]["nodes"] == []
                         continue
-                    assert e[key]["conteo"] == alert["nodos_afectados"]
-                    assert e[key]["evaluados"] == alert["nodos_evaluados"]
-                    if not e[key]["nodos_coinciden"]:
+                    assert e[key]["count"] == alert["nodos_afectados"]
+                    assert e[key]["evaluated"] == alert["nodos_evaluados"]
+                    if not e[key]["nodes_match"]:
                         # The results of that period changed after the alert (here, by another test): it is reported,
                         # the count is never dressed up
-                        assert len(e[key]["nodos"]) != alert["nodos_afectados"]
+                        assert len(e[key]["nodes"]) != alert["nodos_afectados"]
                         continue
                     checked += 1
-                    assert len(e[key]["nodos"]) == alert["nodos_afectados"]
+                    assert len(e[key]["nodes"]) == alert["nodos_afectados"]
                     # The worst ones of the alert lead the list of the map
-                    assert [n["nodo_id"] for n in e[key]["nodos"][: len(alert["peores"])]] == [
+                    assert [n["node_id"] for n in e[key]["nodes"][: len(alert["peores"])]] == [
                         p["nodo_id"] for p in alert["peores"]
                     ]
             assert checked > 0
@@ -260,17 +260,22 @@ class TestPressureStatus:
             network = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
             e = network_pressure_status(db, network)
             u = RegulatoryService(db).network_pressure_thresholds(network)
-            assert e["umbrales"] == {"minima": u["minima"]["valor"], "maxima": u["maxima"]["valor"]}
+            assert e["thresholds"] == {"minimum": u["minima"]["valor"], "maximum": u["maxima"]["valor"]}
 
     def test_endpoint_roles_and_404(self, client, admin_token, operator_token):
         with SessionLocal() as db:
             network = db.execute(text("SELECT id FROM networks ORDER BY id LIMIT 1")).scalar()
-        assert client.get(f"/api/v1/red/estado-presion?red_id={network}").status_code == 401
+        assert client.get(f"/api/v1/network-elements/pressure-status?network_id={network}").status_code == 401
         for tok in (admin_token, operator_token):
-            r = client.get(f"/api/v1/red/estado-presion?red_id={network}", headers=_h(tok))
+            r = client.get(f"/api/v1/network-elements/pressure-status?network_id={network}", headers=_h(tok))
             assert r.status_code == 200, r.text
-            assert {"bajo_minimo", "sobre_maximo", "alertas", "umbrales"} <= set(r.json())
-        assert client.get("/api/v1/red/estado-presion?red_id=999999", headers=_h(admin_token)).status_code == 404
+            assert {"below_minimum", "above_maximum", "alerts", "thresholds"} <= set(r.json())
+        assert (
+            client.get(
+                "/api/v1/network-elements/pressure-status?network_id=999999", headers=_h(admin_token)
+            ).status_code
+            == 404
+        )
 
     def test_map_uses_the_same_source(self):
         panel = (FRONT / "features" / "mapa" / "MapAlarmPanel.tsx").read_text(encoding="utf-8")
@@ -337,23 +342,23 @@ class TestPlanPdf:
         alert_text = "Alerta vigente de presión baja por simulación #1: entre los peores nodos (4,7 mca)."
         plan = {
             "id": 1,
-            "nombre": "Prueba PDF",
-            "notas": None,
-            "fecha_visita": "2026-11-25T14:00:00+00:00",
-            "red": {"id": 1, "nombre": "Red de prueba"},
-            "simulacion": {"vigente": True, "hora": 9, "motivo": None},
-            "puntos": [
+            "name": "Prueba PDF",
+            "notes": None,
+            "visit_date": "2026-11-25T14:00:00+00:00",
+            "network": {"id": 1, "name": "Red de prueba"},
+            "simulation": {"is_current": True, "hour": 9, "reason": None},
+            "points": [
                 {
-                    "numero": 1,
-                    "nodo_id": "BQ_SANTA_TERESA",
+                    "number": 1,
+                    "node_id": "BQ_SANTA_TERESA",
                     "lat": 8.88,
                     "lon": -75.78,
-                    "acceso": None,
-                    "instrumento": "Manómetro",
-                    "presion_esperada_mca": 9.9,
-                    "banda_min_mca": 7.3,
-                    "banda_max_mca": 11.4,
-                    "motivos": svc.point_reasons(
+                    "access": None,
+                    "instrument": "Manómetro",
+                    "expected_pressure_mwc": 9.9,
+                    "band_min_mwc": 7.3,
+                    "band_max_mwc": 11.4,
+                    "reasons": svc.point_reasons(
                         [
                             {
                                 "tipo": "confianza",
@@ -372,7 +377,7 @@ class TestPlanPdf:
             ],
         }
         pdf = generate_plan_pdf(
-            plan, [], {"url": "https://ejemplo/visita#t=x", "vence_en": "2026-12-01T00:00:00+00:00"}, "prueba"
+            plan, [], {"url": "https://ejemplo/visita#t=x", "expires_at": "2026-12-01T00:00:00+00:00"}, "prueba"
         )
         path = tmp_path / "plan.pdf"
         path.write_bytes(pdf)

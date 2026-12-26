@@ -244,12 +244,10 @@ def _require_network(db: Session, network_id: int) -> None:
 
 def load_topology(db: Session, network_id: int) -> Topology:
     """Active nodes and links. A pump that starts off can start later, so it never isolates."""
-    nodes = db.execute(
-        text("SELECT id, type AS tipo FROM nodes WHERE network_id = :r AND is_active"), {"r": network_id}
-    ).all()
+    nodes = db.execute(text("SELECT id, type FROM nodes WHERE network_id = :r AND is_active"), {"r": network_id}).all()
     links = db.execute(
         text("""
-        SELECT id, start_node AS nodo_inicio, end_node AS nodo_fin,
+        SELECT id, start_node, end_node,
                COALESCE(initial_status = 'cerrada' AND type <> 'pump', FALSE) AS closed
           FROM pipes
          WHERE network_id = :r AND is_active AND start_node IS NOT NULL AND end_node IS NOT NULL
@@ -259,9 +257,9 @@ def load_topology(db: Session, network_id: int) -> Topology:
     ).all()
     return Topology(
         nodes=[n.id for n in nodes],
-        links=[(x.id, x.nodo_inicio, x.nodo_fin, x.closed) for x in links],
-        sources={n.id for n in nodes if n.tipo in ("tank", "reservoir")},
-        intakes={n.id for n in nodes if n.tipo == "reservoir"},
+        links=[(x.id, x.start_node, x.end_node, x.closed) for x in links],
+        sources={n.id for n in nodes if n.type in ("tank", "reservoir")},
+        intakes={n.id for n in nodes if n.type == "reservoir"},
     )
 
 
@@ -331,7 +329,7 @@ def _clock_offsets(db: Session, network_id: int, nodes: set[str], now: datetime)
     """Median minutes between the time of a reading and its arrival (positive: arrives late)."""
     rows = db.execute(
         text("""
-        SELECT node_id AS nodo_id,
+        SELECT node_id,
                percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM received_at - timestamp)) / 60 AS minutes
           FROM telemetry_raw
          WHERE network_id = :r AND node_id = ANY(:nodes) AND sensor_type = 'caudal'
@@ -340,7 +338,7 @@ def _clock_offsets(db: Session, network_id: int, nodes: set[str], now: datetime)
     """),
         {"r": network_id, "nodes": sorted(nodes), "since": now - timedelta(hours=HOURS)},
     ).all()
-    return {row.nodo_id: float(row.minutes) for row in rows}
+    return {row.node_id: float(row.minutes) for row in rows}
 
 
 def _stored(db: Session, network_id: int) -> tuple[list[Any], dict[int, list[Meter]]]:
@@ -473,7 +471,7 @@ def available_meters(db: Session, network_id: int) -> dict[str, Any]:
     _require_network(db, network_id)
     rows = db.execute(
         text("""
-        SELECT n.node_id AS node_id, array_agg(t.id ORDER BY t.id) AS pipes
+        SELECT n.node_id, array_agg(t.id ORDER BY t.id) AS pipes
           FROM (SELECT DISTINCT node_id FROM telemetry_averages
                  WHERE network_id = :r AND sensor_type = 'caudal' AND window_start > NOW() - make_interval(days => :days)) n
           JOIN pipes t ON t.network_id = :r AND t.is_active AND n.node_id IN (t.start_node, t.end_node)

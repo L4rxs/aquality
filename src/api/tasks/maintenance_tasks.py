@@ -78,7 +78,7 @@ def clean(now: datetime | None = None, scope: dict[str, Iterable] | None = None)
                AND (:todo OR id = ANY(CAST(:ids_tareas AS text[])))
                AND COALESCE(started_at, created_at)
                    < {clock} - make_interval(secs => 2 * COALESCE(time_limit_s, :lim_def))
-         RETURNING id, task_type AS tipo_tarea, reference_id AS referencia_id, error
+         RETURNING id, task_type, reference_id, error
         """),
                 {**params, "lim_def": default_limit},
             )
@@ -88,13 +88,13 @@ def clean(now: datetime | None = None, scope: dict[str, Iterable] | None = None)
         count_value["tareas_async"] = len(expired)
         for v in expired:
             mark_domain_error(conn, v["id"], v["error"])
-            if v["tipo_tarea"] == "escenario":
+            if v["task_type"] == "escenario":
                 count_value["escenarios"] += conn.execute(
                     text("""
                     UPDATE scenarios SET status = 'error', result_notes = :e
                      WHERE id = :id AND status = 'simulando'
                 """),
-                    {"id": v["referencia_id"], "e": v["error"]},
+                    {"id": v["reference_id"], "e": v["error"]},
                 ).rowcount
 
         # 2. audit_runs without a row in async_tasks (from before F3) or already expired

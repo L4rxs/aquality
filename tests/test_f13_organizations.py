@@ -5,7 +5,7 @@ A fictitious organization B is created (mark ``ZQXB`` in names and ids) with net
 alerts, scenarios, reports, tasks, audits, visit plans, commands, documents and imports. A user of
 organization A (the initial one, that of the users of the other tests) cannot read, list, modify or ask
 for tiles, reports, models or objects of B: not through the API, nor through Celery tasks, nor through
-Martin (Caddy asks ``/api/v1/auth/teselas``).
+Martin (Caddy asks ``/api/v1/auth/tiles``).
 
 No passwords in the code: the test users enter with sessions opened directly (``tests.auth_util``) and
 their password, which nobody uses, is random or that of ``PRUEBA_F13_CLAVE`` if it is set.
@@ -154,7 +154,7 @@ def org_b(client, admin_token):
                 },
             ).scalar_one()
         name_a = db.execute(
-            text("SELECT name AS nombre FROM networks WHERE organization_id = :a ORDER BY id"), {"a": ORG_A}
+            text("SELECT name FROM networks WHERE organization_id = :a ORDER BY id"), {"a": ORG_A}
         ).scalar()
         network1 = db.execute(
             text("""
@@ -294,7 +294,7 @@ def org_b(client, admin_token):
                 "o": org,
             },
         ).scalar_one()
-        ids["zone"] = db.execute(
+        ids["zona"] = db.execute(
             text("INSERT INTO flow_zones (network_id, name, created_by) VALUES (:r, :n, :u) RETURNING id"),
             {"r": network1, "n": f"{BRAND} tramo", "u": ub},
         ).scalar_one()
@@ -303,7 +303,7 @@ def org_b(client, admin_token):
             INSERT INTO flow_zone_meters (zone_id, network_id, node_id, pipe_id, direction)
             VALUES (:z, :r, 'QB-N1', 'QB-P1', 'in')
         """),
-            {"z": ids["zone"], "r": network1},
+            {"z": ids["zona"], "r": network1},
         )
         db.execute(
             text("INSERT INTO user_networks (user_id, network_id) VALUES (:u, :r)"),
@@ -334,7 +334,7 @@ class TestSchema:
             text("""
             SELECT c.relname, c.relrowsecurity, c.relispartition,
                    (SELECT count(*) FROM pg_policy p WHERE p.polrelid = c.oid) AS politicas,
-                   has_table_privilege('aquality_rls', c.oid, 'SELECT') AS lectura
+                   has_table_privilege('aquality_rls', c.oid, 'SELECT') AS reading
               FROM pg_class c
              WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
                AND (c.relname IN ('networks', 'organizations', 'user_networks')
@@ -348,7 +348,7 @@ class TestSchema:
         without_policy = [f.relname for f in rows if not f.relispartition and f.politicas == 0]
         assert not without_policy, f"Tablas con RLS pero sin política (nadie vería nada): {without_policy}"
         # Partitions are not queried directly (they would skip the parent's policy)
-        open_partitions = [f.relname for f in rows if f.relispartition and f.lectura]
+        open_partitions = [f.relname for f in rows if f.relispartition and f.reading]
         assert not open_partitions, open_partitions
 
     def test_the_views_use_the_permissions_of_whoever_queries(self, db):
@@ -396,27 +396,27 @@ class TestSchema:
 
 def _path_values(b) -> dict[str, str]:
     return {
-        "red_id": str(b.red),
+        "network_id": str(b.red),
         "sim_id": "2147483000",
-        "nodo_id": "QB-N1",
-        "alerta_id": str(b.alerta),
-        "perfil_id": "2147483000",
+        "node_id": "QB-N1",
+        "alert_id": str(b.alerta),
+        "profile_id": "2147483000",
         "doc_id": str(b.documento),
-        "calibracion_id": "2147483000",
-        "escenario_id": str(b.escenario),
-        "reporte_id": str(b.reporte),
+        "calibration_id": "2147483000",
+        "scenario_id": str(b.escenario),
+        "report_id": str(b.reporte),
         "task_id": b.tarea,
-        "comando_id": str(b.comando),
-        "importacion_id": str(b.importacion),
+        "command_id": str(b.comando),
+        "import_id": str(b.importacion),
         "pid": str(b.proyecto),
         "run_id": str(b.corrida),
         "plan_id": str(b.plan),
-        "aval_id": "2147483000",
-        "usuario_id": str(b.usuario),
-        "valvula_id": "QB-V1",
-        "punto_id": "2147483000",
-        "enlace_id": "2147483000",
-        "zone_id": str(b.zone),
+        "endorsement_id": "2147483000",
+        "user_id": str(b.usuario),
+        "valve_id": "QB-V1",
+        "point_id": "2147483000",
+        "link_id": "2147483000",
+        "zone_id": str(b.zona),
     }
 
 
@@ -427,7 +427,10 @@ def _paths(client, methods: set[str], with_parameters: bool) -> list[tuple[str, 
         for method in ops:
             if method.upper() not in methods or ("{" in path) != with_parameters:
                 continue
-            if path.startswith("/api/v1/auditoria/verificar") or path == "/api/v1/auditoria/reglas/{codigo}":
+            if (
+                path.startswith(("/api/v1/audits/verify", "/api/v1/auditoria/verificar"))
+                or path == "/api/v1/audits/rules/{code}"
+            ):
                 continue  # public verification (below) and global rule catalogue
             output.append((method.upper(), path))
     return output
@@ -435,31 +438,30 @@ def _paths(client, methods: set[str], with_parameters: bool) -> list[tuple[str, 
 
 def _query_b(b) -> dict[str, str]:
     return {
-        "red_id": str(b.red),
-        "red_codigo": "zqxb_red_b",
-        "nodo_id": "QB-N1",
-        "red": str(b.red),
         "network_id": str(b.red),
+        "network_code": "zqxb_red_b",
+        "node_id": "QB-N1",
+        "network": str(b.red),
     }
 
 
 class TestApi:
     def test_b_sees_its_own_data(self, client, org_b):
         """Positive control: the mark shows when the user is from B (the negative tests look for it)."""
-        networks = client.get("/api/v1/redes/", headers=_h(org_b.token)).json()
+        networks = client.get("/api/v1/networks/", headers=_h(org_b.token)).json()
         assert {r["id"] for r in networks} == {org_b.red, org_b.red2}
-        r = client.get(f"/api/v1/alertas/{org_b.alerta}", headers=_h(org_b.token))
+        r = client.get(f"/api/v1/alerts/{org_b.alerta}", headers=_h(org_b.token))
         assert r.status_code == 200 and BRAND in r.text
-        r = client.get(f"/api/v1/escenarios/{org_b.escenario}", headers=_h(org_b.token))
+        r = client.get(f"/api/v1/scenarios/{org_b.escenario}", headers=_h(org_b.token))
         assert r.status_code == 200 and BRAND in r.text
         me = client.get("/api/v1/auth/me", headers=_h(org_b.token)).json()
-        assert me["organizacion_id"] == org_b.org and BRAND in me["organizacion_nombre"]
+        assert me["organization_id"] == org_b.org and BRAND in me["organization_name"]
 
     def test_a_does_not_list_the_networks_of_b(self, client, org_b):
-        networks = client.get("/api/v1/redes/", headers=_h(org_b.token_a)).json()
+        networks = client.get("/api/v1/networks/", headers=_h(org_b.token_a)).json()
         ids = {r["id"] for r in networks}
         assert org_b.red not in ids and org_b.red2 not in ids and networks
-        assert client.get(f"/api/v1/redes/{org_b.red}", headers=_h(org_b.token_a)).status_code == 404
+        assert client.get(f"/api/v1/networks/{org_b.red}", headers=_h(org_b.token_a)).status_code == 404
 
     def test_get_with_ids_of_b_everywhere(self, client, org_b):
         """Every GET route with parameters, with the ids of B, as a user of A: nothing of B."""
@@ -510,24 +512,22 @@ class TestApi:
 
     def test_created_network_belongs_to_the_user_organization(self, client, org_b, db):
         r = client.post(
-            "/api/v1/redes/",
-            json={"codigo": "zqxb_creada_b", "nombre": f"{BRAND} creada por B", "activo": True},
+            "/api/v1/networks/",
+            json={"code": "zqxb_creada_b", "name": f"{BRAND} creada por B", "is_active": True},
             headers=_h(org_b.token),
         )
         assert r.status_code in (200, 201), r.text
-        org = db.execute(
-            text("SELECT organization_id AS organizacion_id FROM networks WHERE code = 'zqxb_creada_b'")
-        ).scalar()
+        org = db.execute(text("SELECT organization_id FROM networks WHERE code = 'zqxb_creada_b'")).scalar()
         assert org == org_b.org
-        assert client.get(f"/api/v1/redes/{r.json()['id']}", headers=_h(org_b.token_a)).status_code == 404
+        assert client.get(f"/api/v1/networks/{r.json()['id']}", headers=_h(org_b.token_a)).status_code == 404
 
     def test_list_of_networks_of_the_user(self, client, org_b):
         """user_networks: the limited user only sees the networks of their list."""
-        networks = client.get("/api/v1/redes/", headers=_h(org_b.limited_token)).json()
+        networks = client.get("/api/v1/networks/", headers=_h(org_b.limited_token)).json()
         assert {r["id"] for r in networks} == {org_b.red}
-        assert client.get(f"/api/v1/redes/{org_b.red2}", headers=_h(org_b.limited_token)).status_code == 404
+        assert client.get(f"/api/v1/networks/{org_b.red2}", headers=_h(org_b.limited_token)).status_code == 404
         with rls.context(rls.for_organization(org_b.org, org_b.limitado)), SessionLocal() as s:
-            nodes = set(s.execute(text("SELECT DISTINCT network_id AS red_id FROM nodes")).scalars())
+            nodes = set(s.execute(text("SELECT DISTINCT network_id FROM nodes")).scalars())
         assert nodes == {org_b.red}
 
 
@@ -536,18 +536,15 @@ class TestNetworkNames:
 
     def test_repeated_name_in_the_same_organization(self, client, org_b):
         r = client.post(
-            "/api/v1/redes/",
-            json={"codigo": "zqxb_otro_codigo", "nombre": f"  {BRAND.lower()} red FICTICIA b ", "activo": True},
+            "/api/v1/networks/",
+            json={"code": "zqxb_otro_codigo", "name": f"  {BRAND.lower()} red FICTICIA b ", "is_active": True},
             headers=_h(org_b.token),
         )
         assert r.status_code == 409, r.text
 
     def test_same_name_in_another_organization(self, db, org_b):
         # Network 2 of B was created with the name of a network of A
-        assert (
-            db.execute(text("SELECT name AS nombre FROM networks WHERE id = :r"), {"r": org_b.red2}).scalar()
-            == org_b.name_a
-        )
+        assert db.execute(text("SELECT name FROM networks WHERE id = :r"), {"r": org_b.red2}).scalar() == org_b.name_a
 
     def test_the_index_guarantees_it_even_if_the_api_is_bypassed(self, org_b):
         with rls.context(rls.for_organization(org_b.org)), SessionLocal() as s, pytest.raises(DBAPIError):
@@ -557,8 +554,8 @@ class TestNetworkNames:
 
     def test_code_is_unique_in_the_platform(self, client, org_b):
         r = client.post(
-            "/api/v1/redes/",
-            json={"codigo": "cerete", "nombre": f"{BRAND} con código de A", "activo": True},
+            "/api/v1/networks/",
+            json={"code": "cerete", "name": f"{BRAND} con código de A", "is_active": True},
             headers=_h(org_b.token),
         )
         assert r.status_code == 409, r.text
@@ -638,12 +635,12 @@ class TestCelery:
                 assert task_context(task) == rls.SYSTEM
 
     def test_task_status_of_b_is_not_visible_to_a(self, client, org_b):
-        r = client.get(f"/api/v1/tareas/{org_b.tarea}", headers=_h(org_b.token_a))
+        r = client.get(f"/api/v1/tasks/{org_b.tarea}", headers=_h(org_b.token_a))
         # Neither the record (RLS) nor what Celery stored in Redis: pending and with no data
         assert r.status_code == 200 and BRAND not in r.text
-        assert r.json()["state"] == "PENDING" and r.json()["result"] is None and r.json()["estado_db"] is None
-        own = client.get(f"/api/v1/tareas/{org_b.tarea}", headers=_h(org_b.token))
-        assert own.json()["estado_db"] == "SUCCESS" and BRAND in own.text
+        assert r.json()["state"] == "PENDING" and r.json()["result"] is None and r.json()["db_status"] is None
+        own = client.get(f"/api/v1/tasks/{org_b.tarea}", headers=_h(org_b.token))
+        assert own.json()["db_status"] == "SUCCESS" and BRAND in own.text
 
 
 # ─── Tiles (Martin behind Caddy) ────────────────────────────────────────────
@@ -652,27 +649,27 @@ class TestCelery:
 class TestTiles:
     @staticmethod
     def _ask(client, token, uri):
-        return client.get("/api/v1/auth/teselas", headers={**_h(token), "X-Forwarded-Uri": uri})
+        return client.get("/api/v1/auth/tiles", headers={**_h(token), "X-Forwarded-Uri": uri})
 
     def test_caddy_authorization(self, client, org_b):
         cases = [
-            (org_b.token_a, f"/tiles/mvt_red_nodos/15/9000/15000?red={org_b.red}", 403),
-            (org_b.token, f"/tiles/mvt_red_nodos/15/9000/15000?red={org_b.red}", 204),
-            (org_b.token_a, f"/tiles/mvt_red_tuberias/15/9000/15000?org={org_b.org}", 403),
-            (org_b.token, f"/tiles/mvt_red_tuberias/15/9000/15000?org={org_b.org}", 204),
-            (org_b.token_a, f"/tiles/mvt_red_nodos/15/9000/15000?org={ORG_A}", 204),
+            (org_b.token_a, f"/tiles/mvt_network_nodes/15/9000/15000?network={org_b.red}", 403),
+            (org_b.token, f"/tiles/mvt_network_nodes/15/9000/15000?network={org_b.red}", 204),
+            (org_b.token_a, f"/tiles/mvt_network_pipes/15/9000/15000?org={org_b.org}", 403),
+            (org_b.token, f"/tiles/mvt_network_pipes/15/9000/15000?org={org_b.org}", 204),
+            (org_b.token_a, f"/tiles/mvt_network_nodes/15/9000/15000?org={ORG_A}", 204),
             # no network or organization, several, or views of every network: never
-            (org_b.token, "/tiles/mvt_red_nodos/15/9000/15000", 403),
-            (org_b.token, f"/tiles/mvt_red_nodos/15/9000/15000?red={org_b.red}&red={org_b.red2}", 403),
-            (org_b.token, "/tiles/mvt_nodos/15/9000/15000", 403),
-            (org_b.token, "/tiles/mvt_tuberias", 403),
+            (org_b.token, "/tiles/mvt_network_nodes/15/9000/15000", 403),
+            (org_b.token, f"/tiles/mvt_network_nodes/15/9000/15000?network={org_b.red}&network={org_b.red2}", 403),
+            (org_b.token, "/tiles/mvt_nodes/15/9000/15000", 403),
+            (org_b.token, "/tiles/mvt_pipes", 403),
             # the limited user does not ask for the view of the whole organization or for networks outside their list
-            (org_b.limited_token, f"/tiles/mvt_red_nodos/15/9000/15000?org={org_b.org}", 403),
-            (org_b.limited_token, f"/tiles/mvt_red_nodos/15/9000/15000?red={org_b.red2}", 403),
-            (org_b.limited_token, f"/tiles/mvt_red_nodos/15/9000/15000?red={org_b.red}", 204),
+            (org_b.limited_token, f"/tiles/mvt_network_nodes/15/9000/15000?org={org_b.org}", 403),
+            (org_b.limited_token, f"/tiles/mvt_network_nodes/15/9000/15000?network={org_b.red2}", 403),
+            (org_b.limited_token, f"/tiles/mvt_network_nodes/15/9000/15000?network={org_b.red}", 204),
             # with no data of any network
             (org_b.token_a, "/tiles/catalog", 204),
-            (org_b.token_a, "/tiles/mvt_red_nodos", 204),
+            (org_b.token_a, "/tiles/mvt_network_nodes", 204),
         ]
         for token, uri, expected in cases:
             r = self._ask(client, token, uri)
@@ -681,12 +678,12 @@ class TestTiles:
 
     def test_without_session_there_are_no_tiles(self, client, org_b):
         r = client.get(
-            "/api/v1/auth/teselas", headers={"X-Forwarded-Uri": f"/tiles/mvt_red_nodos/1/1/1?red={org_b.red}"}
+            "/api/v1/auth/tiles", headers={"X-Forwarded-Uri": f"/tiles/mvt_network_nodes/1/1/1?network={org_b.red}"}
         )
         assert r.status_code == 401
 
     def test_the_per_organization_function_does_not_mix_networks(self, db, org_b):
-        """What Martin serves with ?org= (or ?red=) belongs only to that organization (or network)."""
+        """What Martin serves with ?org= (or ?network=) belongs only to that organization (or network)."""
         import math
 
         lon, lat, z = -75.8000, 8.8850, 15
@@ -704,8 +701,8 @@ class TestTiles:
             )
 
         for function, mark in (("mvt_network_nodes", b"QB-N1"), ("mvt_network_pipes", b"QB-P1")):
-            assert mark in tile_bytes(function, f'{{"red": "{org_b.red}"}}')
-            assert mark + b"-R2" not in tile_bytes(function, f'{{"red": "{org_b.red}"}}')
+            assert mark in tile_bytes(function, f'{{"network": "{org_b.red}"}}')
+            assert mark + b"-R2" not in tile_bytes(function, f'{{"network": "{org_b.red}"}}')
             assert mark + b"-R2" in tile_bytes(function, f'{{"org": "{org_b.org}"}}')
             assert mark not in tile_bytes(function, f'{{"org": "{ORG_A}"}}')
 
@@ -714,9 +711,9 @@ class TestTiles:
 
         conf = yaml.safe_load((ROOT / "martin" / "config.yaml").read_text(encoding="utf-8"))
         assert not conf["postgres"].get("tables")
-        assert set(conf["postgres"]["functions"]) == {"mvt_red_nodos", "mvt_red_tuberias"}
+        assert set(conf["postgres"]["functions"]) == {"mvt_network_nodes", "mvt_network_pipes"}
         caddy = (ROOT / "Caddyfile").read_text(encoding="utf-8")
-        assert "uri /api/v1/auth/teselas" in caddy
+        assert "uri /api/v1/auth/tiles" in caddy
 
 
 # ─── Object storage and model repository ────────────────────────────────────
@@ -784,7 +781,7 @@ class TestStorage:
             s.commit()
 
     def test_download_of_a_report_of_b(self, client, org_b):
-        r = client.get(f"/api/v1/reportes/descargar/{org_b.reporte}", headers=_h(org_b.token_a))
+        r = client.get(f"/api/v1/reports/download/{org_b.reporte}", headers=_h(org_b.token_a))
         assert r.status_code == 404 and BRAND not in r.text
 
 
@@ -793,19 +790,20 @@ class TestStorage:
 
 class TestPublicVerification:
     def test_verifying_without_session_only_shows_that_document(self, client, org_b):
-        r = client.get(f"/api/v1/auditoria/verificar/{org_b.huella_dictamen}")
+        r = client.get(f"/api/v1/audits/verify/{org_b.huella_dictamen}")
         assert r.status_code == 200, r.text
         body = r.json()
-        assert body["valido"] is True and body["proyecto"] == f"{BRAND} proyecto"
+        assert body["is_valid"] is True and body["project"] == f"{BRAND} proyecto"
         # Nothing of the organization, the network or other documents
         text_value = r.text.lower()
-        assert "organizacion" not in text_value and "zqxb red" not in text_value and "red_id" not in text_value
+        assert "organizacion" not in text_value and "zqxb red" not in text_value and "network_id" not in text_value
+        assert "red_id" not in text_value
 
     def test_unknown_fingerprint(self, client, org_b):
-        assert client.get(f"/api/v1/auditoria/verificar/{'0' * 64}").status_code == 404
+        assert client.get(f"/api/v1/audits/verify/{'0' * 64}").status_code == 404
 
 
-# ─── Alias obsoletos ────────────────────────────────────────────────────────
+# ─── Retired aliases ────────────────────────────────────────────────────────
 
 
 class TestOperatorScripts:
@@ -843,27 +841,16 @@ class TestOperatorScripts:
         assert r.stdout.splitlines() == ["", "alembic"]
 
 
-class TestDeprecatedAliases:
-    def test_municipios_redirects_to_networks_with_a_notice(self, client, admin_token):
-        new_item = client.get("/api/v1/redes/", headers=_h(admin_token))
-        old = client.get("/api/v1/municipios/", headers=_h(admin_token))
-        assert old.status_code == 200 and old.json() == new_item.json()
-        assert old.headers.get("deprecation") == "true"
-        assert "/api/v1/redes" in old.headers.get("link", "")
-        assert "deprecation" not in new_item.headers
+class TestRetiredAliases:
+    """ADR 0018: the ``municipio`` aliases of F13 were retired in E0i4."""
 
-    def test_old_parameters(self):
-        from api.core.compat import translate
+    def test_municipios_no_longer_exists(self, client, admin_token):
+        assert client.get("/api/v1/networks/", headers=_h(admin_token)).status_code == 200
+        assert client.get("/api/v1/municipios/", headers=_h(admin_token)).status_code == 404
 
-        assert translate("/api/v1/municipios/3", "") == ("/api/v1/redes/3", "", True)
-        assert translate("/api/v1/reportes/semanal", "municipio=cerete&x=1") == (
-            "/api/v1/reportes/semanal",
-            "red_codigo=cerete&x=1",
-            True,
-        )
-        # If the new name comes too, the new one rules
-        assert translate("/api/v1/kpis", "municipio_id=1&red_id=2")[1] == "red_id=2"
-        assert translate("/api/v1/redes/", "red_id=1") == ("/api/v1/redes/", "red_id=1", False)
+    def test_the_old_parameter_does_not_choose_a_network(self, client, admin_token):
+        r = client.get("/api/v1/overview/dashboard?municipio_id=1", headers=_h(admin_token))
+        assert r.status_code == 422 and r.json()["errors"][0]["field"] == "network_id"
 
 
 # ─── Migration of an F27b installation ──────────────────────────────────────
@@ -925,9 +912,9 @@ class TestMigrationF27b:
             assert doc.pop("organization_id") == 1
             assert doc == english_row(doc_before)  # SHA-256, hashes, paths and render data intact
             verified = signature.verify(conn, "c" * 64)
-            assert verified and verified["valido"] is True
-            assert (verified["pdf_sha256"], verified["huella_contenido"]) == ("d" * 64, "a" * 64)
-            assert verified["firmado_en"] == doc_before["firmado_en"].isoformat()
+            assert verified and verified["is_valid"] is True
+            assert (verified["pdf_sha256"], verified["content_hash"]) == ("d" * 64, "a" * 64)
+            assert verified["signed_at"] == doc_before["firmado_en"].isoformat()
             assert (
                 conn.execute(text("SELECT public_id AS id_visible, sha256 AS sha256_hash FROM generated_reports")).one()
                 == rep_before

@@ -31,7 +31,7 @@ def ingest(db: Session, readings: Sequence[dict[str, Any]]) -> dict[str, Any]:
     if not readings:
         raise DomainError(400, "Array de lecturas vacío")
 
-    pairs = {(lec["red_id"], lec["nodo_id"]) for lec in readings}
+    pairs = {(lec["network_id"], lec["node_id"]) for lec in readings}
     existing_items: set[tuple[int, str]] = set()
     for network_id in {m for m, _ in pairs}:
         ids = [n for m, n in pairs if m == network_id]
@@ -43,14 +43,14 @@ def ingest(db: Session, readings: Sequence[dict[str, Any]]) -> dict[str, Any]:
     errors: list[dict[str, Any]] = []
     valid: list[dict[str, Any]] = []
     for i, lec in enumerate(readings):
-        if (lec["red_id"], lec["nodo_id"]) in existing_items:
+        if (lec["network_id"], lec["node_id"]) in existing_items:
             valid.append(lec)
         else:
             errors.append(
                 {
-                    "indice": i,
-                    "nodo_id": lec["nodo_id"],
-                    "red_id": lec["red_id"],
+                    "index": i,
+                    "node_id": lec["node_id"],
+                    "network_id": lec["network_id"],
                     "error": "nodo_inexistente",
                 }
             )
@@ -59,16 +59,16 @@ def ingest(db: Session, readings: Sequence[dict[str, Any]]) -> dict[str, Any]:
         db.execute(
             text("""
             INSERT INTO telemetry_raw (network_id, node_id, timestamp, sensor_type, value, data_quality)
-            VALUES (:m, :n, :t, :tipo, :v, :c)
+            VALUES (:m, :n, :t, :type, :v, :c)
         """),
             [
                 {
-                    "m": lec["red_id"],
-                    "n": lec["nodo_id"],
+                    "m": lec["network_id"],
+                    "n": lec["node_id"],
                     "t": lec["timestamp"].astimezone(UTC),
-                    "tipo": lec["tipo_sensor"],
-                    "v": lec["valor"],
-                    "c": lec["calidad_dato"],
+                    "type": lec["sensor_type"],
+                    "v": lec["value"],
+                    "c": lec["data_quality"],
                 }
                 for lec in valid
             ],
@@ -76,9 +76,9 @@ def ingest(db: Session, readings: Sequence[dict[str, Any]]) -> dict[str, Any]:
         db.commit()
 
     return {
-        "recibidos": len(readings) - len(errors),
-        "rechazados": len(errors),
-        "errores": errors,
+        "received": len(readings) - len(errors),
+        "rejected": len(errors),
+        "errors": errors,
         "timestamp": datetime.now(UTC).isoformat(),
     }
 
@@ -92,10 +92,10 @@ def fusion(db: Session, node_id: str, network_id: int) -> dict[str, Any]:
     """
     rows = db.execute(
         text("""
-        SELECT p.mean_value AS medido,
-               r.pressure    AS simulado,
+        SELECT p.mean_value AS measured,
+               r.pressure    AS simulated,
                p.mean_value - r.pressure AS delta,
-               p.window_end AS tiempo
+               p.window_end AS time
         FROM telemetry_averages p
         LEFT JOIN simulation_results r
             ON r.node_id = p.node_id
@@ -108,8 +108,8 @@ def fusion(db: Session, node_id: str, network_id: int) -> dict[str, Any]:
         {"n": node_id, "m": network_id},
     ).all()
     return {
-        "datos": [
-            {"medido": r[0], "simulado": r[1], "delta": r[2], "tiempo": r[3].isoformat() if r[3] else None}
+        "data": [
+            {"measured": r[0], "simulated": r[1], "delta": r[2], "time": r[3].isoformat() if r[3] else None}
             for r in rows
         ]
     }

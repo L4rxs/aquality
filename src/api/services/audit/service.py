@@ -21,7 +21,7 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.column_lists import columns
+from api.core.stored_json import PROJECT_STORED_KEYS
 from api.services import documents, signature
 from api.services.audit import opinion, rules_engine
 from api.services.regulatory import RegulatoryService
@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 def verification_url(fingerprint: str) -> str:
+    """Address of the QR of the PDF: the printed one never changes (``audit.printed_links``)."""
     base = os.getenv("PUBLIC_API_URL", "http://localhost:8000").rstrip("/")
     return f"{base}/api/v1/auditoria/verificar/{fingerprint}"
 
@@ -42,17 +43,18 @@ def current_rules(db: Session) -> dict[str, dict]:
     return RegulatoryService(db).audit_rules()
 
 
+# Columns of `audit_projects`; the audit freezes them with the keys of `PROJECT_STORED_KEYS`.
 DECLARED_DATA = (
-    "zona",
-    "tipo_zona",
-    "distancia_hidrantes_m",
-    "dotacion_neta",
+    "zone",
+    "zone_type",
+    "hydrant_spacing_m",
+    "net_supply_rate",
     "k1",
     "k2",
-    "perdidas_pct",
-    "altitud_msnm",
-    "diametro_hidrante_mm",
-    "densidad_hab_ha",
+    "losses_pct",
+    "altitude_masl",
+    "hydrant_diameter_mm",
+    "density_pop_ha",
 )
 
 
@@ -61,13 +63,13 @@ def declared_data(pr: dict) -> dict:
     out: dict = {}
     for k in DECLARED_DATA:
         v = pr.get(k)
-        out[k] = float(v) if v is not None and k not in ("zona", "tipo_zona") else v
+        out[PROJECT_STORED_KEYS.get(k, k)] = float(v) if v is not None and k not in ("zone", "zone_type") else v
     return out
 
 
 def replaced_demand(pr: dict) -> list[str]:
     """Existing nodes whose demand the project serves, confirmed by the user (F27b, D-F11-8)."""
-    return [d["nodo"] for d in (pr.get("demanda_existente") or []) if d.get("confirmado")]
+    return [d["nodo"] for d in (pr.get("existing_demand") or []) if d.get("confirmado")]
 
 
 def create_project(db: Session, analysis: dict, meta: dict, content: bytes, user_id: int | None) -> int:
@@ -80,21 +82,21 @@ def create_project(db: Session, analysis: dict, meta: dict, content: bytes, user
                 connections, existing_demand, connection_radius_m, created_by, zone, zone_type, hydrant_spacing_m,
                 net_supply_rate, k1, k2, losses_pct, altitude_masl, hydrant_diameter_mm, density_pop_ha
             ) VALUES (
-                :nombre, :tipo, :target, :pob, :contratista, :interventor,
-                :archivo, :sha, '', :crs, :det, :uni, :hl, :nn, :nt,
+                :name, :type, :target, :pob, :contractor, :supervising_engineer,
+                :file, :sha, '', :crs, :det, :uni, :hl, :nn, :nt,
                 CAST(:diag AS jsonb), CAST(:geo AS jsonb), CAST(:emp AS jsonb), CAST(:dem AS jsonb), :radio, :usr,
-                :zona, :tipo_zona, :distancia_hidrantes_m, :dotacion_neta, :k1, :k2, :perdidas_pct, :altitud_msnm,
-                :diametro_hidrante_mm, :densidad_hab_ha
+                :zone, :zone_type, :hydrant_spacing_m, :net_supply_rate, :k1, :k2, :losses_pct, :altitude_masl,
+                :hydrant_diameter_mm, :density_pop_ha
             ) RETURNING id
         """),
         {
-            "nombre": meta["nombre"],
-            "tipo": meta["tipo"],
-            "target": meta.get("red_objetivo_id"),
-            "pob": meta["poblacion_diseno"],
-            "contratista": meta.get("contratista"),
-            "interventor": meta.get("interventor"),
-            "archivo": meta["archivo_nombre"],
+            "name": meta["name"],
+            "type": meta["type"],
+            "target": meta.get("target_network_id"),
+            "pob": meta["design_population"],
+            "contractor": meta.get("contractor"),
+            "supervising_engineer": meta.get("supervising_engineer"),
+            "file": meta["file_name"],
             "sha": analysis["sha256"],
             "crs": analysis["crs"]["origen"],
             "det": analysis["crs"]["detectado"],
@@ -106,7 +108,7 @@ def create_project(db: Session, analysis: dict, meta: dict, content: bytes, user
             "geo": json.dumps(analysis["geojson"]),
             "emp": json.dumps(analysis["empalmes"]),
             "dem": json.dumps(analysis.get("demanda_existente") or []),
-            "radio": meta.get("radio_empalme_m"),
+            "radio": meta.get("connection_radius_m"),
             "usr": user_id,
             **{k: meta.get(k) for k in DECLARED_DATA},
         },
@@ -136,31 +138,21 @@ def execute_run(db: Session, run_id: int) -> dict:
     its result without repeating, and a Celery redelivery (dead worker) deletes the partial
     findings before redoing it.
     """
-    run = (
-        db.execute(text(f"SELECT {columns('audit_runs')} FROM audit_runs WHERE id = :i"), {"i": run_id})
-        .mappings()
-        .first()
-    )
+    run = db.execute(text("SELECT * FROM audit_runs WHERE id = :i"), {"i": run_id}).mappings().first()
     if not run:
         raise ValueError(f"Auditoría {run_id} no encontrada")
-    if run["estado"] == "completado":
+    if run["status"] == "completado":
         logger.info("Auditoría %s ya completada: no se repite", run_id)
-        summary = run["resumen"] or {}
+        summary = run["summary"] or {}
         return {
             "run_id": run_id,
-            "veredicto": run["veredicto"],
-            "huella_sha256": run["huella_sha256"],
+            "veredicto": run["verdict"],
+            "huella_sha256": run["fingerprint_sha256"],
             "pdf_sha256": run["pdf_sha256"],
             "incumplimientos": summary.get("incumplimientos"),
             "advertencias": summary.get("advertencias"),
         }
-    pr = dict(
-        db.execute(
-            text(f"SELECT {columns('audit_projects')} FROM audit_projects WHERE id = :i"), {"i": run["project_id"]}
-        )
-        .mappings()
-        .one()
-    )
+    pr = dict(db.execute(text("SELECT * FROM audit_projects WHERE id = :i"), {"i": run["project_id"]}).mappings().one())
 
     db.execute(text("DELETE FROM audit_findings WHERE run_id = :i"), {"i": run_id})
     db.execute(
@@ -172,12 +164,12 @@ def execute_run(db: Session, run_id: int) -> dict:
     try:
         rules = current_rules(db)
         existing_path, existing_population, existing_name = None, None, None
-        if pr["tipo"] == "ampliacion":
+        if pr["type"] == "ampliacion":
             from epanet.simulator import get_default_inp_path
 
             m = db.execute(
-                text("SELECT code AS codigo, name AS nombre, population AS poblacion FROM networks WHERE id=:m"),
-                {"m": pr["red_objetivo_id"]},
+                text("SELECT code, name, population FROM networks WHERE id=:m"),
+                {"m": pr["target_network_id"]},
             ).fetchone()
             if not m:
                 raise ValueError("La red existente asociada ya no existe")
@@ -187,13 +179,13 @@ def execute_run(db: Session, run_id: int) -> dict:
                 raise ValueError(f"No existe el modelo activo de la red '{m[0]}'")
 
         res = rules_engine.run_audit(
-            str(documents.local_path(pr["archivo_ruta"], pr["archivo_sha256"], ".inp")),
-            pr["tipo"],
-            pr["poblacion_diseno"],
+            str(documents.local_path(pr["file_path"], pr["file_sha256"], ".inp")),
+            pr["type"],
+            pr["design_population"],
             rules,
-            element_coordinates(pr["geojson_red"]),
-            pr["diagnostico"],
-            pr["empalmes"],
+            element_coordinates(pr["network_geojson"]),
+            pr["diagnosis"],
+            pr["connections"],
             existing_path=existing_path,
             existing_population=existing_population,
             data=declared_data(pr),
@@ -203,13 +195,13 @@ def execute_run(db: Session, run_id: int) -> dict:
         content = {
             "proyecto": {
                 "id": pr["id"],
-                "nombre": pr["nombre"],
-                "tipo": pr["tipo"],
-                "archivo_sha256": pr["archivo_sha256"],
-                "poblacion_diseno": pr["poblacion_diseno"],
+                "nombre": pr["name"],
+                "tipo": pr["type"],
+                "archivo_sha256": pr["file_sha256"],
+                "poblacion_diseno": pr["design_population"],
                 # Key of the signed content's format (it is part of the fingerprint): the name from before F13 is kept
                 # so the same audit gives the same SHA-256.
-                "target_municipio_id": pr["red_objetivo_id"],
+                "target_municipio_id": pr["target_network_id"],
                 "datos_declarados": declared_data(pr),
                 **({"demanda_reemplazada": replaced_demand(pr)} if replaced_demand(pr) else {}),
             },
@@ -245,7 +237,7 @@ def execute_run(db: Session, run_id: int) -> dict:
                 ],
             )
 
-        visible_id = str(run["id_visible"])
+        visible_id = str(run["public_id"])
         work = Path(tempfile.mkdtemp(prefix="aq_dictamen_"))
         work_path = str(work / f"dictamen_{visible_id}.pdf")
         # F27: the opinion is born "pending signature"; the drawing data are stored to generate it again with the
@@ -253,7 +245,9 @@ def execute_run(db: Session, run_id: int) -> dict:
         rules_version = signature.rules_version(snapshot)
         render_data = {
             "proyecto": {
-                k: v for k, v in pr.items() if k not in ("geojson_red", "diagnostico", "empalmes", "demanda_existente")
+                PROJECT_STORED_KEYS.get(k, k): v
+                for k, v in pr.items()
+                if k not in ("network_geojson", "diagnosis", "connections", "existing_demand")
             },
             "run": {"id": run_id, "id_visible": visible_id},
             "reglas": snapshot,
@@ -281,23 +275,23 @@ def execute_run(db: Session, run_id: int) -> dict:
 
         db.execute(
             text("""
-                UPDATE audit_runs SET status='completado', hydraulic_mode=:modo,
-                    rules_snapshot=CAST(:reglas AS jsonb), scenarios=CAST(:esc AS jsonb),
+                UPDATE audit_runs SET status='completado', hydraulic_mode=:mode,
+                    rules_snapshot=CAST(:rules AS jsonb), scenarios=CAST(:esc AS jsonb),
                     summary=CAST(:res AS jsonb), verdict=:ver, fingerprint_sha256=:hu,
                     pdf_path=:pdf, pdf_sha256=:psha, completed_at=NOW(),
                     model_version_id=(SELECT model_version_id FROM networks WHERE id = :target)
                 WHERE id=:i
             """),
             {
-                "modo": res["modo"],
-                "reglas": json.dumps(snapshot, default=str),
+                "mode": res["modo"],
+                "rules": json.dumps(snapshot, default=str),
                 "esc": json.dumps(res["escenarios"], default=str),
                 "res": json.dumps(res["resumen"], default=str),
                 "ver": res["veredicto"],
                 "hu": fp,
                 "pdf": pdf_path,
                 "psha": pdf_sha,
-                "target": pr["red_objetivo_id"],
+                "target": pr["target_network_id"],
                 "i": run_id,
             },
         )
@@ -306,7 +300,7 @@ def execute_run(db: Session, run_id: int) -> dict:
             db,
             kind="dictamen_auditoria",
             reference_id=run_id,
-            title=f"Dictamen de auditoría {visible_id} · {pr['nombre']}",
+            title=f"Dictamen de auditoría {visible_id} · {pr['name']}",
             content_hash=fp,
             render_data=render_data,
             base_pdf_path=pdf_path,

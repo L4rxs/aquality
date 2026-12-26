@@ -32,7 +32,6 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.column_lists import columns
 from api.core.errors import DomainError
 
 logger = logging.getLogger(__name__)
@@ -91,36 +90,36 @@ def _save(user_id: int, name: str, data: bytes) -> str:
 def validity_status(profile: dict[str, Any], today: date | None = None) -> dict[str, Any]:
     """Validity of the certificate: ``vigente`` / ``por_vencer`` (≤ 30 days) / ``vencido`` / ``sin_certificado``."""
     today = today or _today()
-    expires_at = profile.get("certificado_vence")
+    expires_at = profile.get("certificate_expires_on")
     if isinstance(expires_at, str):
         expires_at = date.fromisoformat(expires_at)
     if not expires_at:
-        return {"vigencia": "sin_certificado", "dias_para_vencer": None, "aviso": "Falta el certificado de vigencia."}
+        return {"validity": "sin_certificado", "days_to_expiry": None, "notice": "Falta el certificado de vigencia."}
     day_count = (expires_at - today).days
     if day_count < 0:
         return {
-            "vigencia": "vencido",
-            "dias_para_vencer": day_count,
-            "aviso": "El certificado de vigencia de la matrícula está vencido: no puede firmar hasta cargar uno nuevo.",
+            "validity": "vencido",
+            "days_to_expiry": day_count,
+            "notice": "El certificado de vigencia de la matrícula está vencido: no puede firmar hasta cargar uno nuevo.",
         }
     if day_count <= EXPIRY_NOTICE_DAYS:
         return {
-            "vigencia": "por_vencer",
-            "dias_para_vencer": day_count,
-            "aviso": f"El certificado de vigencia vence en {day_count} días: cargue uno nuevo antes de esa fecha.",
+            "validity": "por_vencer",
+            "days_to_expiry": day_count,
+            "notice": f"El certificado de vigencia vence en {day_count} días: cargue uno nuevo antes de esa fecha.",
         }
-    return {"vigencia": "vigente", "dias_para_vencer": day_count, "aviso": None}
+    return {"validity": "vigente", "days_to_expiry": day_count, "notice": None}
 
 
 def can_sign(profile: dict[str, Any] | None, today: date | None = None) -> tuple[bool, str | None]:
     """A profile can sign only if it is validated and its certificate is current."""
     if not profile:
         return False, "No tiene un perfil profesional. Cárguelo en «Perfil profesional»."
-    if profile.get("activo") is False:
+    if profile.get("is_active") is False:
         return False, "Su perfil profesional está desactivado por un administrador."
-    if profile["estado"] != "validado":
+    if profile["status"] != "validado":
         return False, "Su perfil profesional no está validado por un administrador."
-    if validity_status(profile, today)["vigencia"] in ("vencido", "sin_certificado"):
+    if validity_status(profile, today)["validity"] in ("vencido", "sin_certificado"):
         return False, "El certificado de vigencia de su matrícula está vencido."
     return True, None
 
@@ -128,7 +127,7 @@ def can_sign(profile: dict[str, Any] | None, today: date | None = None) -> tuple
 def _row(db: Session, user_id: int) -> dict[str, Any] | None:
     row = (
         db.execute(
-            text(f"SELECT {columns('professional_profiles')} FROM professional_profiles WHERE user_id = :u"),
+            text("SELECT * FROM professional_profiles WHERE user_id = :u"),
             {"u": user_id},
         )
         .mappings()
@@ -142,13 +141,13 @@ def _public_url(p: dict[str, Any]) -> dict[str, Any]:
     out = {
         k: (v.isoformat() if isinstance(v, (date, datetime)) else v)
         for k, v in p.items()
-        if k not in ("certificado_ruta", "firma_ruta")
+        if k not in ("certificate_path", "signature_path")
     }
-    out["tiene_certificado"] = bool(p.get("certificado_ruta"))
-    out["tiene_firma"] = bool(p.get("firma_ruta"))
+    out["has_certificate"] = bool(p.get("certificate_path"))
+    out["has_signature"] = bool(p.get("signature_path"))
     out.update(validity_status(p))
     ok, reason = can_sign(p)
-    out["puede_firmar"], out["motivo_no_firma"] = ok, reason
+    out["can_sign"], out["not_signing_reason"] = ok, reason
     return out
 
 
@@ -156,9 +155,9 @@ def get(db: Session, user_id: int) -> dict[str, Any]:
     """The user's profile (or ``{"perfil": None}``), with the purpose they have to accept."""
     p = _row(db, user_id)
     return {
-        "perfil": _public_url(p) if p else None,
-        "finalidad": PURPOSE,
-        "finalidad_version": PURPOSE_VERSION,
+        "profile": _public_url(p) if p else None,
+        "purpose": PURPOSE,
+        "purpose_version": PURPOSE_VERSION,
     }
 
 
@@ -179,15 +178,15 @@ def save(
     ``data``: full name, profession, license number, issue date of the license, issue and expiry
     dates of the certificate, and the acceptance of the data processing (it must be True).
     """
-    if not data.get("acepto_tratamiento"):
+    if not data.get("accepts_data_processing"):
         raise DomainError(422, "Debe aceptar la finalidad y el tratamiento de sus datos (Ley 1581 de 2012)")
-    license_number = (data.get("matricula") or "").strip()
+    license_number = (data.get("license_number") or "").strip()
     if not _LICENSE_NUMBER.match(license_number):
         raise DomainError(422, "Número de matrícula profesional inválido")
     today = _today()
-    if data["matricula_expedida"] > today:
+    if data["license_issued_on"] > today:
         raise DomainError(422, "La fecha de expedición de la matrícula no puede ser futura")
-    exp, expires_at = data.get("certificado_expedido"), data.get("certificado_vence")
+    exp, expires_at = data.get("certificate_issued_on"), data.get("certificate_expires_on")
     if exp and exp > today:
         raise DomainError(422, "La fecha de expedición del certificado no puede ser futura")
     if exp and expires_at and expires_at <= exp:
@@ -207,18 +206,18 @@ def save(
 
     values: dict[str, Any] = {
         "u": user_id,
-        "nombre": data["nombre_completo"].strip(),
-        "profesion": data["profesion"].strip(),
-        "matricula": license_number,
-        "m_exp": data["matricula_expedida"],
-        "c_exp": exp or (previous or {}).get("certificado_expedido"),
-        "c_vence": expires_at or (previous or {}).get("certificado_vence"),
+        "name": data["full_name"].strip(),
+        "profession": data["profession"].strip(),
+        "license_number": license_number,
+        "m_exp": data["license_issued_on"],
+        "c_exp": exp or (previous or {}).get("certificate_issued_on"),
+        "c_vence": expires_at or (previous or {}).get("certificate_expires_on"),
         "fv": PURPOSE_VERSION,
-        "c_ruta": (previous or {}).get("certificado_ruta"),
-        "c_sha": (previous or {}).get("certificado_sha256"),
-        "f_ruta": (previous or {}).get("firma_ruta"),
-        "f_sha": (previous or {}).get("firma_sha256"),
-        "f_tipo": (previous or {}).get("firma_tipo"),
+        "c_ruta": (previous or {}).get("certificate_path"),
+        "c_sha": (previous or {}).get("certificate_sha256"),
+        "f_ruta": (previous or {}).get("signature_path"),
+        "f_sha": (previous or {}).get("signature_sha256"),
+        "f_tipo": (previous or {}).get("signature_type"),
     }
     if certificate is not None:
         values["c_sha"] = _sha(certificate)
@@ -239,7 +238,7 @@ def save(
                 user_id, full_name, profession, license_number, license_issued_on,
                 certificate_path, certificate_sha256, certificate_issued_on, certificate_expires_on,
                 signature_path, signature_sha256, signature_type, consented_at, purpose_version, status)
-            VALUES (:u, :nombre, :profesion, :matricula, :m_exp, :c_ruta, :c_sha, :c_exp, :c_vence,
+            VALUES (:u, :name, :profession, :license_number, :m_exp, :c_ruta, :c_sha, :c_exp, :c_vence,
                     :f_ruta, :f_sha, :f_tipo, NOW(), :fv, 'pendiente_validacion')
             ON CONFLICT (user_id) DO UPDATE SET
                 full_name = EXCLUDED.full_name, profession = EXCLUDED.profession,
@@ -264,21 +263,21 @@ def list_items(db: Session) -> dict[str, Any]:
     """Every profile, for the admin: pending ones first."""
     rows = (
         db.execute(
-            text(f"""
-            SELECT {columns("professional_profiles", "p")}, u.username FROM professional_profiles p JOIN users u ON u.id = p.user_id
+            text("""
+            SELECT p.*, u.username FROM professional_profiles p JOIN users u ON u.id = p.user_id
             ORDER BY (p.status = 'pendiente_validacion') DESC, p.updated_at DESC
         """)
         )
         .mappings()
         .all()
     )
-    return {"perfiles": [_public_url(dict(f)) for f in rows]}
+    return {"profiles": [_public_url(dict(f)) for f in rows]}
 
 
 def by_id(db: Session, profile_id: int) -> dict[str, Any]:
     row = (
         db.execute(
-            text(f"SELECT {columns('professional_profiles')} FROM professional_profiles WHERE id = :i"),
+            text("SELECT * FROM professional_profiles WHERE id = :i"),
             {"i": profile_id},
         )
         .mappings()
@@ -292,14 +291,14 @@ def by_id(db: Session, profile_id: int) -> dict[str, Any]:
 def validate(db: Session, profile_id: int, admin_id: int, approve: bool, reason: str | None) -> dict[str, Any]:
     """An admin other than the holder validates or rejects the profile (409 if it is not pending)."""
     p = by_id(db, profile_id)
-    if p["usuario_id"] == admin_id:
+    if p["user_id"] == admin_id:
         raise DomainError(403, "Nadie puede validar su propio perfil profesional")
-    if p["estado"] != "pendiente_validacion":
+    if p["status"] != "pendiente_validacion":
         raise DomainError(409, "El perfil no está pendiente de validación")
     if approve:
-        if not (p["certificado_ruta"] and p["firma_ruta"] and p["certificado_vence"]):
+        if not (p["certificate_path"] and p["signature_path"] and p["certificate_expires_on"]):
             raise DomainError(422, "El perfil no tiene certificado de vigencia y firma")
-        if validity_status(p)["vigencia"] == "vencido":
+        if validity_status(p)["validity"] == "vencido":
             raise DomainError(422, "El certificado de vigencia está vencido: no se puede validar")
     elif not (reason or "").strip():
         raise DomainError(422, "Indique el motivo del rechazo")
@@ -330,7 +329,7 @@ def set_active(db: Session, profile_id: int, admin_id: int, is_active: bool, rea
     access log are kept. 409 if it was already in that status.
     """
     p = by_id(db, profile_id)
-    if bool(p.get("activo", True)) == is_active:
+    if bool(p.get("is_active", True)) == is_active:
         raise DomainError(409, f"El perfil ya está {'activo' if is_active else 'desactivado'}")
     if not is_active and len((reason or "").strip()) < 5:
         raise DomainError(422, "Indique el motivo de la desactivación (al menos 5 caracteres)")
@@ -357,14 +356,14 @@ def file(db: Session, profile_id: int, which: str, user_id: int, is_admin: bool)
     from api.services import documents
 
     p = by_id(db, profile_id)
-    if not is_admin and p["usuario_id"] != user_id:
+    if not is_admin and p["user_id"] != user_id:
         raise DomainError(403, "Solo el titular o un administrador pueden ver estos archivos")
     if which == "certificado":
-        path, kind, name = p["certificado_ruta"], "application/pdf", f"certificado_perfil_{profile_id}.pdf"
-        sha = p["certificado_sha256"]
+        path, kind, name = p["certificate_path"], "application/pdf", f"certificado_perfil_{profile_id}.pdf"
+        sha = p["certificate_sha256"]
     else:
-        path, kind = p["firma_ruta"], p["firma_tipo"] or "image/png"
-        name, sha = f"firma_perfil_{profile_id}.{'png' if kind == 'image/png' else 'jpg'}", p["firma_sha256"]
+        path, kind = p["signature_path"], p["signature_type"] or "image/png"
+        name, sha = f"firma_perfil_{profile_id}.{'png' if kind == 'image/png' else 'jpg'}", p["signature_sha256"]
     try:
         content = documents.read(path) if path else None
     except documents.DocumentNotFound:
@@ -381,14 +380,14 @@ def expiring(db: Session, today: date | None = None) -> list[dict[str, Any]]:
     rows = (
         db.execute(
             text(
-                f"SELECT {columns('professional_profiles')} FROM professional_profiles WHERE status = 'validado' AND is_active ORDER BY certificate_expires_on"
+                "SELECT * FROM professional_profiles WHERE status = 'validado' AND is_active ORDER BY certificate_expires_on"
             )
         )
         .mappings()
         .all()
     )
     return [
-        {"perfil_id": f["id"], "usuario_id": f["usuario_id"], **validity_status(dict(f), today)}
+        {"profile_id": f["id"], "user_id": f["user_id"], **validity_status(dict(f), today)}
         for f in rows
-        if validity_status(dict(f), today)["vigencia"] in ("por_vencer", "vencido")
+        if validity_status(dict(f), today)["validity"] in ("por_vencer", "vencido")
     ]

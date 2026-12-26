@@ -84,7 +84,7 @@ def run_scenario_simulation(
 
             scenario_row = db.execute(
                 text("""
-                    SELECT e.id, e.name AS nombre, m.code AS codigo
+                    SELECT e.id, e.name, m.code
                     FROM scenarios e
                     JOIN networks m ON e.network_id = m.id
                     WHERE e.id = :id
@@ -98,7 +98,7 @@ def run_scenario_simulation(
             # Obtener modificaciones
             mods_rows = db.execute(
                 text("""
-                    SELECT type AS tipo, element_id AS elemento_id, parameters AS parametros
+                    SELECT type, element_id, parameters
                     FROM scenario_changes
                     WHERE scenario_id = :id
                     ORDER BY id
@@ -244,18 +244,18 @@ def run_scenario_simulation(
                                  base_pressure_mwc, modified_pressure_mwc,
                                  pressure_delta_mwc, raised_alert)
                             VALUES
-                                (:esc_id, :nodo, :hora,
+                                (:esc_id, :node, :hour,
                                  :pres_base, :pres_mod,
-                                 :delta, :alerta)
+                                 :delta, :alert)
                         """),
                         {
                             "esc_id": scenario_id,
-                            "nodo": str(node_id),
-                            "hora": hour_idx,
+                            "node": str(node_id),
+                            "hour": hour_idx,
                             "pres_base": round(pres_base, 4),
                             "pres_mod": round(pres_mod, 4),
                             "delta": round(delta, 4),
-                            "alerta": alert,
+                            "alert": alert,
                         },
                     )
                     inserted_records += 1
@@ -286,10 +286,10 @@ def run_scenario_simulation(
                     UPDATE scenarios
                     SET status = 'completado',
                         simulated_at = NOW(),
-                        result_notes = :notas
+                        result_notes = :notes
                     WHERE id = :id
                 """),
-                {"id": scenario_id, "notas": notes},
+                {"id": scenario_id, "notes": notes},
             )
             db.commit()
 
@@ -425,7 +425,7 @@ def analyze_shutdown(self: Any, network_id: int, pipe_id: str, user_id: int | No
 
     It goes to the `simulation_interactive` queue through `task_routes` (`api.tasks.scenarios.*`), with
     its limit in `LIMITS`. The result (every node, no limit) is stored in `async_tasks` through
-    TrackedTask and is read with GET /tareas/{task_id}.
+    TrackedTask and is read with GET /tasks/{task_id}.
     """
     import time
 
@@ -438,9 +438,7 @@ def analyze_shutdown(self: Any, network_id: int, pipe_id: str, user_id: int | No
         try:
             network = (
                 db.execute(
-                    text(
-                        "SELECT id, code AS codigo, name AS nombre, population AS poblacion FROM networks WHERE id = :id"
-                    ),
+                    text("SELECT id, code, name, population FROM networks WHERE id = :id"),
                     {"id": network_id},
                 )
                 .mappings()
@@ -450,15 +448,15 @@ def analyze_shutdown(self: Any, network_id: int, pipe_id: str, user_id: int | No
                 return {"estado": "error", "mensaje": f"La red {network_id} no existe"}
 
             report(self, 10, "modelo", "Copiando el modelo activo de la red")
-            inp_base = _get_base_inp_path(network["codigo"])
+            inp_base = _get_base_inp_path(network["code"])
             if not inp_base or not os.path.exists(inp_base):
                 return {
                     "estado": "error",
-                    "mensaje": f"No se encontró el modelo activo de la red '{network['codigo']}'",
+                    "mensaje": f"No se encontró el modelo activo de la red '{network['code']}'",
                 }
 
             # Copy under the same lock as the scenarios: a half-promoted red_activa.inp is never read nor written.
-            db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": network["codigo"]})
+            db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :mun))"), {"mun": network["code"]})
             temp_dir = tempfile.mkdtemp(prefix=f"cierre_{network_id}_")
             copied = os.path.join(temp_dir, "modelo.inp")
             shutil.copyfile(inp_base, copied)
@@ -475,7 +473,7 @@ def analyze_shutdown(self: Any, network_id: int, pipe_id: str, user_id: int | No
             # Art. 61 minimum pressure for the population: RegulatoryService (F5), the same reader used by the audit
             # and the alerts.
             regulatory = RegulatoryService(db)
-            minimum = regulatory.min_pressure(network["poblacion"])
+            minimum = regulatory.min_pressure(network["population"])
             # Drop that makes "affected" a node already below the minimum (F6 step 0): the same operational rule as the
             # scenarios.
             drop = regulatory.critical_drop()
@@ -528,7 +526,7 @@ def analyze_shutdown(self: Any, network_id: int, pipe_id: str, user_id: int | No
             result.update(
                 {
                     "estado": "completado",
-                    "red": {"id": network["id"], "codigo": network["codigo"], "nombre": network["nombre"]},
+                    "red": {"id": network["id"], "codigo": network["code"], "nombre": network["name"]},
                     "tuberia_id": pipe_id,
                     "regla_presion_minima": minimum,
                     "regla_caida": drop,
@@ -548,7 +546,7 @@ def analyze_shutdown(self: Any, network_id: int, pipe_id: str, user_id: int | No
             result["simulacion"]["segundos_tarea"] = stages
             logger.info(
                 "[CIERRE] red=%s tubería=%s modo=%s nodos=%d en %.2fs (base reutilizada: %s; motor: %s; tarea: %s)",
-                network["codigo"],
+                network["code"],
                 pipe_id,
                 result["aislamiento"]["modo"],
                 result["resumen"]["total_nodos"],

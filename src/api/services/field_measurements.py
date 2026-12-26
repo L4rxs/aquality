@@ -25,6 +25,8 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.core.stored_json import to_api
+
 logger = logging.getLogger(__name__)
 
 FACTORS_TO_MWC = {
@@ -68,12 +70,12 @@ def validate_pressure(p_mwc: float) -> None:
 
 def validate_date(measured_at: datetime, now: datetime | None = None) -> datetime:
     if measured_at.tzinfo is None:
-        raise MeasurementError("fecha_hora debe incluir zona horaria (p. ej. -05:00)")
+        raise MeasurementError("La fecha y hora debe incluir zona horaria (p. ej. -05:00)")
     now = now or datetime.now(UTC)
     if measured_at > now + FUTURE_TOLERANCE:
-        raise MeasurementError("fecha_hora está en el futuro")
+        raise MeasurementError("La fecha y hora está en el futuro")
     if measured_at < now - MAX_AGE:
-        raise MeasurementError("fecha_hora tiene más de 365 días")
+        raise MeasurementError("La fecha y hora tiene más de 365 días")
     return measured_at.astimezone(UTC)
 
 
@@ -108,7 +110,7 @@ def resolve_node(
         return node_id, float(dist) if dist is not None else None
 
     if lat is None or lon is None:
-        raise MeasurementError("Indique nodo_id o la coordenada GPS (lat, lon)", 422)
+        raise MeasurementError("Indique el nodo o la coordenada GPS (lat, lon)", 422)
     row = db.execute(
         text("""
             SELECT id, ST_Distance(geom::geography,
@@ -135,7 +137,7 @@ def simulated_pressure(
 ) -> tuple[float | None, datetime | None]:
     row = db.execute(
         text("""
-            SELECT pressure AS presion, timestamp FROM simulation_results
+            SELECT pressure, timestamp FROM simulation_results
             WHERE network_id = :m AND node_id = :n
               AND timestamp = date_bin('1 hour', CAST(:t AS timestamptz), TIMESTAMPTZ '2000-01-01 00:00:00+00')
         """),
@@ -148,28 +150,26 @@ def simulated_pressure(
 
 def compare(measured: float, simulated: float | None) -> dict:
     if simulated is None:
-        return {"presion_simulada_mca": None, "delta_mca": None, "error_porcentual": None}
+        return {"simulated_pressure_mwc": None, "delta_mwc": None, "error_pct": None}
     delta = measured - simulated
     pct = (delta / simulated * 100.0) if abs(simulated) > 1e-9 else None
     return {
-        "presion_simulada_mca": round(simulated, 4),
-        "delta_mca": round(delta, 4),
-        "error_porcentual": round(pct, 4) if pct is not None else None,
+        "simulated_pressure_mwc": round(simulated, 4),
+        "delta_mwc": round(delta, 4),
+        "error_pct": round(pct, 4) if pct is not None else None,
     }
 
 
 def node_level(db: Session, network_id: int, node_id: str) -> dict | None:
     row = db.execute(
-        text(
-            "SELECT level AS nivel, confidence_level AS nivel_confianza FROM node_confidence WHERE network_id = :m AND node_id = :n"
-        ),
+        text("SELECT level, confidence_level FROM node_confidence WHERE network_id = :m AND node_id = :n"),
         {"m": network_id, "n": node_id},
     ).fetchone()
-    return {"nivel": int(row[0]), "nivel_confianza": row[1]} if row else None
+    return {"level": int(row[0]), "confidence_level": row[1]} if row else None
 
 
 def _insert(db: Session, row: dict) -> int | None:
-    row.setdefault("plan_visita_id", None)
+    row.setdefault("visit_plan_id", None)
     return db.execute(
         text("""
             INSERT INTO field_measurements (
@@ -178,14 +178,14 @@ def _insert(db: Session, row: dict) -> int | None:
                 node_distance_m, batch_id, simulated_pressure_mwc, delta_mwc,
                 error_pct, simulation_timestamp, visit_plan_id, model_version_id
             ) VALUES (
-                :red_id, :nodo_id, :fecha_hora, :presion_mca, :tipo_captura,
-                :instrumento_codigo, :observaciones, :operario_id,
+                :network_id, :node_id, :measured_at, :pressure_mwc, :capture_type,
+                :instrument_code, :remarks, :field_worker_id,
                 CASE WHEN :lat IS NULL OR :lon IS NULL THEN NULL
                      ELSE ST_SetSRID(ST_MakePoint(CAST(:lon AS float8), CAST(:lat AS float8)), 4326) END,
-                :distancia_nodo_m, CAST(:lote_id AS uuid), :presion_simulada_mca, :delta_mca,
-                :error_porcentual, :simulacion_timestamp, :plan_visita_id,
+                :node_distance_m, CAST(:batch_id AS uuid), :simulated_pressure_mwc, :delta_mwc,
+                :error_pct, :simulation_timestamp, :visit_plan_id,
                 -- F11: versión del modelo activa al comparar (N3 solo cuenta para esa versión)
-                (SELECT model_version_id FROM networks WHERE id = :red_id)
+                (SELECT model_version_id FROM networks WHERE id = :network_id)
             )
             ON CONFLICT DO NOTHING
             RETURNING id
@@ -237,20 +237,20 @@ def record_spot(
     med_id = _insert(
         db,
         {
-            "red_id": network_id,
-            "nodo_id": node,
-            "fecha_hora": validated_at,
-            "presion_mca": round(p_mwc, 4),
-            "tipo_captura": "manometro_puntual",
-            "instrumento_codigo": instrument_code.strip(),
-            "observaciones": remarks,
-            "operario_id": field_worker_id,
+            "network_id": network_id,
+            "node_id": node,
+            "measured_at": validated_at,
+            "pressure_mwc": round(p_mwc, 4),
+            "capture_type": "manometro_puntual",
+            "instrument_code": instrument_code.strip(),
+            "remarks": remarks,
+            "field_worker_id": field_worker_id,
             "lat": lat,
             "lon": lon,
-            "distancia_nodo_m": round(distance, 2) if distance is not None else None,
-            "lote_id": None,
-            "simulacion_timestamp": sim_ts,
-            "plan_visita_id": visit_plan_id,
+            "node_distance_m": round(distance, 2) if distance is not None else None,
+            "batch_id": None,
+            "simulation_timestamp": sim_ts,
+            "visit_plan_id": visit_plan_id,
             **cmp,
         },
     )
@@ -259,18 +259,18 @@ def record_spot(
     after = node_level(db, network_id, node)
     return {
         "id": med_id,
-        "red_id": network_id,
-        "nodo_id": node,
-        "fecha_hora": validated_at.isoformat(),
-        "presion_mca": round(p_mwc, 4),
-        "unidad_original": unit,
-        "distancia_nodo_m": round(distance, 2) if distance is not None else None,
+        "network_id": network_id,
+        "node_id": node,
+        "measured_at": validated_at.isoformat(),
+        "pressure_mwc": round(p_mwc, 4),
+        "original_unit": unit,
+        "node_distance_m": round(distance, 2) if distance is not None else None,
         **cmp,
-        "comparada": sim is not None,
-        "motivo_sin_comparacion": None if sim is not None else "No hay simulación guardada para la hora de la medición",
-        "confianza_antes": before,
-        "confianza_despues": after,
-        "plan_visita_id": visit_plan_id,
+        "compared": sim is not None,
+        "not_compared_reason": None if sim is not None else "No hay simulación guardada para la hora de la medición",
+        "confidence_before": before,
+        "confidence_after": after,
+        "visit_plan_id": visit_plan_id,
     }
 
 
@@ -348,29 +348,29 @@ def record_datalogger(
             p_mwc = to_mwc(float(str(r["presion"]).strip().replace(",", ".")), unit)
             validate_pressure(p_mwc)
         except MeasurementError as e:
-            rejected.append({"linea": line, "error": str(e)})
+            rejected.append({"line": line, "error": str(e)})
             continue
         except Exception:
             logger.warning("Campo: fila del CSV con fecha o presión no interpretable; se rechaza", exc_info=True)
-            rejected.append({"linea": line, "error": "fecha o presión no interpretable"})
+            rejected.append({"line": line, "error": "fecha o presión no interpretable"})
             continue
         sim, sim_ts = simulated_pressure(db, network_id, node, measured_at)
         rows.append(
             {
-                "red_id": network_id,
-                "nodo_id": node,
-                "fecha_hora": measured_at,
-                "presion_mca": round(p_mwc, 4),
-                "tipo_captura": "datalogger_csv",
-                "instrumento_codigo": instrument_code.strip(),
-                "observaciones": remarks,
-                "operario_id": field_worker_id,
+                "network_id": network_id,
+                "node_id": node,
+                "measured_at": measured_at,
+                "pressure_mwc": round(p_mwc, 4),
+                "capture_type": "datalogger_csv",
+                "instrument_code": instrument_code.strip(),
+                "remarks": remarks,
+                "field_worker_id": field_worker_id,
                 "lat": lat,
                 "lon": lon,
-                "distancia_nodo_m": round(distance, 2) if distance is not None else None,
-                "lote_id": batch,
-                "simulacion_timestamp": sim_ts,
-                "plan_visita_id": visit_plan_id,
+                "node_distance_m": round(distance, 2) if distance is not None else None,
+                "batch_id": batch,
+                "simulation_timestamp": sim_ts,
+                "visit_plan_id": visit_plan_id,
                 **compare(p_mwc, sim),
             }
         )
@@ -379,26 +379,26 @@ def record_datalogger(
     db.commit()
     recompute_levels(db, network_id)
 
-    compared = [f for f in inserted if f["delta_mca"] is not None]
-    deltas = [f["delta_mca"] for f in compared]
+    compared = [f for f in inserted if f["delta_mwc"] is not None]
+    deltas = [f["delta_mwc"] for f in compared]
     return {
-        "lote_id": batch,
-        "red_id": network_id,
-        "nodo_id": node,
-        "distancia_nodo_m": round(distance, 2) if distance is not None else None,
-        "filas_csv": int(len(df)),
-        "insertadas": len(inserted),
-        "duplicadas": len(rows) - len(inserted),
-        "rechazadas": rejected,
-        "comparadas": len(compared),
-        "sin_simulacion": len(inserted) - len(compared),
-        "mae_mca": round(sum(abs(d) for d in deltas) / len(deltas), 4) if deltas else None,
-        "sesgo_mca": round(sum(deltas) / len(deltas), 4) if deltas else None,
-        "desde": min((f["fecha_hora"] for f in inserted), default=None),
-        "hasta": max((f["fecha_hora"] for f in inserted), default=None),
-        "confianza_antes": before,
-        "confianza_despues": node_level(db, network_id, node),
-        "plan_visita_id": visit_plan_id,
+        "batch_id": batch,
+        "network_id": network_id,
+        "node_id": node,
+        "node_distance_m": round(distance, 2) if distance is not None else None,
+        "csv_rows": int(len(df)),
+        "inserted": len(inserted),
+        "duplicates": len(rows) - len(inserted),
+        "rejected": rejected,
+        "compared": len(compared),
+        "without_simulation": len(inserted) - len(compared),
+        "mae_mwc": round(sum(abs(d) for d in deltas) / len(deltas), 4) if deltas else None,
+        "bias_mwc": round(sum(deltas) / len(deltas), 4) if deltas else None,
+        "since": min((f["measured_at"] for f in inserted), default=None),
+        "until": max((f["measured_at"] for f in inserted), default=None),
+        "confidence_before": before,
+        "confidence_after": node_level(db, network_id, node),
+        "visit_plan_id": visit_plan_id,
     }
 
 
@@ -420,25 +420,25 @@ def list_measurements(db: Session, network_id: int, node_id: str | None, limit: 
     ).fetchall()
     f = lambda v: float(v) if v is not None else None  # noqa: E731
     return {
-        "red_id": network_id,
+        "network_id": network_id,
         "total": len(rows),
-        "mediciones": [
+        "measurements": [
             {
                 "id": r[0],
-                "nodo_id": r[1],
-                "fecha_hora": r[2].isoformat(),
-                "presion_mca": f(r[3]),
-                "tipo_captura": r[4],
-                "instrumento_codigo": r[5],
-                "observaciones": r[6],
-                "distancia_nodo_m": f(r[7]),
-                "presion_simulada_mca": f(r[8]),
-                "delta_mca": f(r[9]),
-                "error_porcentual": f(r[10]),
-                "lote_id": str(r[11]) if r[11] else None,
-                "operario": r[12],
-                "registrada_en": r[13].isoformat(),
-                "plan_visita_id": r[14],
+                "node_id": r[1],
+                "measured_at": r[2].isoformat(),
+                "pressure_mwc": f(r[3]),
+                "capture_type": r[4],
+                "instrument_code": r[5],
+                "remarks": r[6],
+                "node_distance_m": f(r[7]),
+                "simulated_pressure_mwc": f(r[8]),
+                "delta_mwc": f(r[9]),
+                "error_pct": f(r[10]),
+                "batch_id": str(r[11]) if r[11] else None,
+                "field_operator": r[12],
+                "recorded_at": r[13].isoformat(),
+                "visit_plan_id": r[14],
             }
             for r in rows
         ],
@@ -476,23 +476,21 @@ def metrics(db: Session, network_id: int) -> dict:
     n_cmp = int(r[1] or 0)
     f = lambda v: round(float(v), 4) if v is not None else None  # noqa: E731
     return {
-        "red_id": network_id,
-        "mediciones": int(r[0] or 0),
-        "comparadas": n_cmp,
-        "mae_mca": f(r[2]),
+        "network_id": network_id,
+        "measurements": int(r[0] or 0),
+        "compared": n_cmp,
+        "mae_mwc": f(r[2]),
         "rmse_mca": f(r[3]),
-        "sesgo_mca": f(r[4]),
-        "nodos_medidos": int(r[5] or 0),
-        "total_nodos": int(total_nodes),
-        "porcentaje_nodos_medidos": round(100.0 * int(r[5] or 0) / total_nodes, 1) if total_nodes else 0.0,
-        "por_tipo": {"manometro_puntual": int(r[6] or 0), "datalogger_csv": int(r[7] or 0)},
+        "bias_mwc": f(r[4]),
+        "measured_nodes": int(r[5] or 0),
+        "total_nodes": int(total_nodes),
+        "measured_nodes_percentage": round(100.0 * int(r[5] or 0) / total_nodes, 1) if total_nodes else 0.0,
+        "by_type": {"manometro_puntual": int(r[6] or 0), "datalogger_csv": int(r[7] or 0)},
         # % of comparisons with |Δ| within the warning threshold and within the alarm one
-        "pct_dentro_advertencia": round(100.0 * int(r[8] or 0) / n_cmp, 1)
-        if n_cmp and warning_text is not None
-        else None,
-        "pct_dentro_alarma": round(100.0 * int(r[9] or 0) / n_cmp, 1) if n_cmp and wing is not None else None,
-        "umbrales_validacion": validation,
-        "desde": r[10].isoformat() if r[10] else None,
-        "hasta": r[11].isoformat() if r[11] else None,
-        "nota": "delta = medido − simulado de la misma hora; solo mediciones con simulación de esa hora.",
+        "pct_within_warning": round(100.0 * int(r[8] or 0) / n_cmp, 1) if n_cmp and warning_text is not None else None,
+        "pct_within_alarm": round(100.0 * int(r[9] or 0) / n_cmp, 1) if n_cmp and wing is not None else None,
+        "validation_thresholds": to_api(validation),
+        "since": r[10].isoformat() if r[10] else None,
+        "until": r[11].isoformat() if r[11] else None,
+        "note": "delta = medido − simulado de la misma hora; solo mediciones con simulación de esa hora.",
     }

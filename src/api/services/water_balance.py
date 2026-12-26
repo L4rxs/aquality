@@ -11,9 +11,9 @@ from sqlalchemy.orm import Session
 from api.core.errors import DomainError
 
 _QUERY = """
-    SELECT b.timestamp, m.name AS nombre, b.inflow_ls AS caudal_entrada_ls,
-           b.billed_flow_ls AS caudal_facturado_ls, b.lost_flow_ls AS caudal_perdido_ls,
-           b.nrw_pct AS ianc_pct, b.regulatory_alert AS alerta_regulatoria
+    SELECT b.timestamp, m.name, b.inflow_ls,
+           b.billed_flow_ls, b.lost_flow_ls,
+           b.nrw_pct, b.regulatory_alert
     FROM water_balance b
     JOIN networks m ON b.network_id = m.id
 """
@@ -34,19 +34,19 @@ def nrw_history(db: Session, code: str | None) -> dict[str, Any]:
 
     if not rows:
         return {
-            "mensaje": "Sin datos de balance aún. Ejecute la tarea Celery compute_water_balance.",
-            "datos": [],
+            "message": "Sin datos de balance aún. Ejecute la tarea Celery compute_water_balance.",
+            "data": [],
         }
     data = [
         {
             "timestamp": r[0].isoformat(),
-            "red": r[1],
-            "entrada_ls": float(r[2]),
-            "facturado_ls": float(r[3]),
-            "perdido_ls": float(r[4]),
-            "ianc_pct": float(r[5]),
-            "alerta_sspd": r[6],
+            "network": r[1],
+            "inflow_ls": float(r[2]),
+            "billed_ls": float(r[3]),
+            "lost_ls": float(r[4]),
+            "nrw_pct": float(r[5]),
+            "sspd_alert": r[6],
         }
         for r in rows
     ]
-    return {"total": len(data), "datos": data}
+    return {"total": len(data), "data": data}

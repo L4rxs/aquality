@@ -81,14 +81,14 @@ def admin_token(client):
         db.execute(
             text("""
             INSERT INTO users (role_id, username, email, full_name, hashed_password, is_active)
-            VALUES (:rol_id, :user, :email, :nombre, :pwd, TRUE)
+            VALUES (:role_id, :user, :email, :name, :pwd, TRUE)
             ON CONFLICT (username) DO UPDATE SET hashed_password = EXCLUDED.hashed_password, is_active = TRUE
         """),
             {
-                "rol_id": role_id,
+                "role_id": role_id,
                 "user": test_user,
                 "email": "test@admin.local",
-                "nombre": "Test Admin 7.5",
+                "name": "Test Admin 7.5",
                 "pwd": hash_password(test_pass),
             },
         )
@@ -221,8 +221,8 @@ def temporary_storage(tmp_path, monkeypatch):
     storage_mod.reset()
     with SessionLocal() as s:
         maximum = s.execute(text("SELECT COALESCE(MAX(id), 0) FROM model_versions")).scalar_one()
-        previous_items = dict(s.execute(text("SELECT id, model_version_id AS modelo_version_id FROM networks")).all())
-        keys = [r[0] for r in s.execute(text("SELECT DISTINCT object_key AS clave_objeto FROM model_versions"))]
+        previous_items = dict(s.execute(text("SELECT id, model_version_id FROM networks")).all())
+        keys = [r[0] for r in s.execute(text("SELECT DISTINCT object_key FROM model_versions"))]
     source = storage_mod.storage()
     objects = {c: source.read(c) for c in keys if source.exists(c)}
     root = tmp_path / "almacen"

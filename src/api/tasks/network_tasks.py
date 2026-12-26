@@ -175,7 +175,7 @@ def run_network_upload_pipeline(
             logger.error("Carga de la red %s fallida: %s", network_code, e, exc_info=True)
             # Roll back the failed transaction before recording the error, and do NOT use a manual
             # update_state(state='FAILURE'): it corrupts the backend's meta (exc_type is missing) and breaks GET
-            # /tareas/{id}. The final `raise` lets Celery record the FAILURE correctly.
+            # /tasks/{id}. The final `raise` lets Celery record the FAILURE correctly.
             db.rollback()
             db.execute(
                 text("UPDATE async_tasks SET status = 'FAILED', error = :msg WHERE id = :t"),

@@ -29,7 +29,7 @@ from api.services.regulatory import RegulatoryService
 
 NO_SENSORS_MESSAGE = (
     "Sin datos de sensores: esta red no tiene lecturas de telemetría en las últimas 24 horas. "
-    "Las lecturas llegan por el conector SCADA o por POST /api/v1/telemetria/ingesta."
+    "Las lecturas llegan por el conector SCADA o por POST /api/v1/telemetry/ingestion."
 )
 
 SERIES_HOURS = 24
@@ -42,16 +42,16 @@ UNITS = {"presion": "mca", "caudal": "L/s", "cloro": "mg/L"}
 NAMES = {"presion": "Presión", "caudal": "Caudal", "cloro": "Cloro residual"}
 
 _SERIES_SQL = text("""
-    SELECT node_id AS nodo_id, sensor_type AS tipo_sensor,
-           date_bin('1 hour', window_start, TIMESTAMPTZ '2000-01-01 00:00:00+00') AS hora,
-           AVG(mean_value) AS valor, MIN(min_value) AS vmin, MAX(max_value) AS vmax,
-           MAX(window_end) AS fin
+    SELECT node_id, sensor_type,
+           date_bin('1 hour', window_start, TIMESTAMPTZ '2000-01-01 00:00:00+00') AS hour,
+           AVG(mean_value) AS value, MIN(min_value) AS vmin, MAX(max_value) AS vmax,
+           MAX(window_end) AS window_end
       FROM telemetry_averages
-     WHERE network_id = :red
+     WHERE network_id = :network
        AND mean_value IS NOT NULL
-       AND window_start > :desde
-     GROUP BY node_id, sensor_type, hora
-     ORDER BY node_id, sensor_type, hora
+       AND window_start > :since
+     GROUP BY node_id, sensor_type, hour
+     ORDER BY node_id, sensor_type, hour
 """)
 
 
@@ -59,24 +59,22 @@ def _bands(db: Session, network_id: int) -> dict[str, dict[str, Any]]:
     """Normal band by sensor type, with the rule it comes from."""
     thresholds = RegulatoryService(db).network_pressure_thresholds(network_id)
     cfg = db.execute(
-        text(
-            "SELECT chlorine_min_allowed AS cloro_min_admisible, chlorine_max_allowed AS cloro_max_admisible FROM quality_settings WHERE network_id = :r"
-        ),
+        text("SELECT chlorine_min_allowed, chlorine_max_allowed FROM quality_settings WHERE network_id = :r"),
         {"r": network_id},
     ).first()
     return {
         "presion": {
             "min": thresholds["minima"]["valor"],
             "max": thresholds["maxima"]["valor"],
-            "fuente": " · ".join(x for x in (thresholds["minima"]["regla"], thresholds["maxima"]["regla"]) if x)
+            "source": " · ".join(x for x in (thresholds["minima"]["regla"], thresholds["maxima"]["regla"]) if x)
             or None,
         },
         "cloro": {
             "min": float(cfg[0]) if cfg and cfg[0] is not None else None,
             "max": float(cfg[1]) if cfg and cfg[1] is not None else None,
-            "fuente": "configuracion_calidad" if cfg else None,
+            "source": "configuracion_calidad" if cfg else None,
         },
-        "caudal": {"min": None, "max": None, "fuente": None},
+        "caudal": {"min": None, "max": None, "source": None},
     }
 
 
@@ -111,15 +109,15 @@ def summary(db: Session, network_id: int, now: datetime | None = None) -> dict[s
     end = now.replace(minute=0, second=0, microsecond=0)
     start = end - timedelta(hours=SERIES_HOURS - 1)
     hours = [start + timedelta(hours=i) for i in range(SERIES_HOURS)]
-    rows = db.execute(_SERIES_SQL, {"red": network_id, "desde": start}).all()
+    rows = db.execute(_SERIES_SQL, {"network": network_id, "since": start}).all()
 
     if not rows:
-        return {"sin_datos": True, "mensaje": NO_SENSORS_MESSAGE, "horas": [], "sensores": []}
+        return {"no_data": True, "message": NO_SENSORS_MESSAGE, "hours": [], "sensors": []}
 
     bands = _bands(db, network_id)
     by_sensor: dict[tuple[str, str], dict[datetime, Any]] = defaultdict(dict)
     for f in rows:
-        by_sensor[(f.nodo_id, f.tipo_sensor)][f.hora] = f
+        by_sensor[(f.node_id, f.sensor_type)][f.hour] = f
 
     coords = {
         f.id: (f.lon, f.lat)
@@ -130,34 +128,34 @@ def summary(db: Session, network_id: int, now: datetime | None = None) -> dict[s
     }
     sensors = []
     for (node, kind), by_hour in sorted(by_sensor.items()):
-        series = [float(by_hour[h].valor) if h in by_hour else None for h in hours]
-        latest = max(by_hour.values(), key=lambda f: f.fin)
-        offline = latest.fin < now - timedelta(hours=OFFLINE_HOURS)
-        value = float(latest.valor) if latest.valor is not None else None
-        band = bands.get(kind, {"min": None, "max": None, "fuente": None})
+        series = [float(by_hour[h].value) if h in by_hour else None for h in hours]
+        latest = max(by_hour.values(), key=lambda f: f.window_end)
+        offline = latest.window_end < now - timedelta(hours=OFFLINE_HOURS)
+        value = float(latest.value) if latest.value is not None else None
+        band = bands.get(kind, {"min": None, "max": None, "source": None})
         with_value = [v for v in series if v is not None]
         sensors.append(
             {
-                "nodo_id": node,
-                "tipo": kind,
-                "nombre": NAMES.get(kind, kind),
-                "unidad": UNITS.get(kind, ""),
-                "valor": value,
-                "ultima_lectura": latest.fin.isoformat(),
-                "serie": series,
-                "minimo_24h": min(with_value) if with_value else None,
-                "maximo_24h": max(with_value) if with_value else None,
-                "tendencia_por_hora": _trend(series),
-                "banda": band,
-                "estado": _status(value, band, offline),
+                "node_id": node,
+                "type": kind,
+                "name": NAMES.get(kind, kind),
+                "unit": UNITS.get(kind, ""),
+                "value": value,
+                "last_reading": latest.window_end.isoformat(),
+                "series": series,
+                "minimum_24h": min(with_value) if with_value else None,
+                "maximum_24h": max(with_value) if with_value else None,
+                "hourly_trend": _trend(series),
+                "band": band,
+                "status": _status(value, band, offline),
                 "lon": coords.get(node, (None, None))[0],
                 "lat": coords.get(node, (None, None))[1],
             }
         )
 
     return {
-        "sin_datos": False,
-        "mensaje": None,
-        "horas": [h.isoformat() for h in hours],
-        "sensores": sensors,
+        "no_data": False,
+        "message": None,
+        "hours": [h.isoformat() for h in hours],
+        "sensors": sensors,
     }

@@ -41,8 +41,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.column_lists import columns
 from api.core.errors import DomainError
+from api.core.stored_json import to_api
 
 TZ = ZoneInfo("America/Bogota")
 DEFAULT_SUGGESTIONS = 15
@@ -83,7 +83,7 @@ def _f(v) -> float | None:
 
 def local_hour(date: datetime) -> int:
     if date.tzinfo is None:
-        raise PlanError("fecha_visita debe incluir zona horaria")
+        raise PlanError("La fecha de la visita debe incluir zona horaria")
     return date.astimezone(TZ).hour
 
 
@@ -109,9 +109,7 @@ def hash_token(token: str) -> str:
 def network(db: Session, network_id: int) -> dict:
     r = (
         db.execute(
-            text(
-                "SELECT id, code AS codigo, name AS nombre, population AS poblacion, is_demo AS es_demostracion FROM networks WHERE id = :r"
-            ),
+            text("SELECT id, code, name, population, is_demo FROM networks WHERE id = :r"),
             {"r": network_id},
         )
         .mappings()
@@ -127,7 +125,7 @@ def _valid_nodes(db: Session, network_id: int, ids: list[str]) -> dict[str, dict
         return {}
     rows = db.execute(
         text("""
-        SELECT n.id, n.type AS tipo, ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon, c.level AS nivel
+        SELECT n.id, n.type, ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon, c.level
           FROM nodes n
           LEFT JOIN node_confidence c ON c.network_id = n.network_id AND c.node_id = n.id
          WHERE n.network_id = :r AND n.is_active AND n.id = ANY(:ids)
@@ -144,8 +142,8 @@ def _confidence_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> 
     rows = (
         db.execute(
             text("""
-        SELECT c.node_id AS nodo_id, c.level AS nivel, c.estimated_min_pressure AS presion_min_estimada,
-               c.estimated_max_pressure AS presion_max_estimada, c.reference_hour AS hora_referencia
+        SELECT c.node_id, c.level, c.estimated_min_pressure,
+               c.estimated_max_pressure, c.reference_hour
           FROM node_confidence c
           JOIN nodes n ON n.network_id = c.network_id AND n.id = c.node_id
          WHERE c.network_id = :r AND n.is_active AND n.type = 'junction'
@@ -156,38 +154,40 @@ def _confidence_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> 
         .all()
     )
     with_band = sorted(
-        [x for x in rows if x["presion_min_estimada"] is not None and x["presion_max_estimada"] is not None],
-        key=lambda x: float(x["presion_max_estimada"]) - float(x["presion_min_estimada"]),
+        [x for x in rows if x["estimated_min_pressure"] is not None and x["estimated_max_pressure"] is not None],
+        key=lambda x: float(x["estimated_max_pressure"]) - float(x["estimated_min_pressure"]),
         reverse=True,
     )
     max_width = (
-        float(with_band[0]["presion_max_estimada"]) - float(with_band[0]["presion_min_estimada"]) if with_band else 0.0
+        float(with_band[0]["estimated_max_pressure"]) - float(with_band[0]["estimated_min_pressure"])
+        if with_band
+        else 0.0
     )
-    position_name = {x["nodo_id"]: i + 1 for i, x in enumerate(with_band)}
+    position_name = {x["node_id"]: i + 1 for i, x in enumerate(with_band)}
     for x in rows:
-        level = int(x["nivel"])
+        level = int(x["level"])
         if level > 1:
             continue
-        c = cand.setdefault(x["nodo_id"], {"motivos": [], "puntaje": 0.0})
-        c["puntaje"] += 3.0 if level == 0 else 2.0
-        if x["nodo_id"] in position_name:
-            width = float(x["presion_max_estimada"]) - float(x["presion_min_estimada"])
-            c["puntaje"] += 3.0 * (width / max_width if max_width > 0 else 0.0)
-            hour = f" a las {int(x['hora_referencia']):02d}:00" if x["hora_referencia"] is not None else ""
-            c["motivos"].append(
+        c = cand.setdefault(x["node_id"], {"reasons": [], "score": 0.0})
+        c["score"] += 3.0 if level == 0 else 2.0
+        if x["node_id"] in position_name:
+            width = float(x["estimated_max_pressure"]) - float(x["estimated_min_pressure"])
+            c["score"] += 3.0 * (width / max_width if max_width > 0 else 0.0)
+            hour = f" a las {int(x['reference_hour']):02d}:00" if x["reference_hour"] is not None else ""
+            c["reasons"].append(
                 {
                     "tipo": "confianza",
                     "texto": (
                         f"{LEVEL_TEXT[level]} y banda Monte Carlo de {_mwc(width)} "
-                        f"(p05 {_mwc(x['presion_min_estimada'])} – p95 {_mwc(x['presion_max_estimada'])}{hour}); "
-                        f"puesto {position_name[x['nodo_id']]} de {len(with_band)} por ancho de banda en la red."
+                        f"(p05 {_mwc(x['estimated_min_pressure'])} – p95 {_mwc(x['estimated_max_pressure'])}{hour}); "
+                        f"puesto {position_name[x['node_id']]} de {len(with_band)} por ancho de banda en la red."
                     ),
                     "nivel": level,
                     "ancho_banda_mca": round(width, 3),
                 }
             )
         else:
-            c["motivos"].append(
+            c["reasons"].append(
                 {
                     "tipo": "confianza",
                     "texto": f"{LEVEL_TEXT[level]}: nunca se ha medido; sin banda Monte Carlo calculada.",
@@ -210,8 +210,8 @@ def _audit_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> None:
              WHERE p.target_network_id = :r AND r.status = 'completado'
              ORDER BY r.project_id, r.completed_at DESC NULLS LAST
         )
-        SELECT f.element_id AS elemento_id, f.severity AS severidad, f.message AS mensaje,
-               f.rule_code AS regla_codigo, u.id AS run_id, u.public_id AS id_visible, u.name AS nombre
+        SELECT f.element_id, f.severity, f.message,
+               f.rule_code, u.id AS run_id, u.public_id, u.name
           FROM audit_findings f JOIN ult u ON u.id = f.run_id
           JOIN nodes n ON n.network_id = :r AND n.id = f.element_id AND n.is_active
           JOIN networks m ON m.id = :r
@@ -233,14 +233,14 @@ def _audit_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> None:
         .all()
     )
     for x in rows:
-        c = cand.setdefault(x["elemento_id"], {"motivos": [], "puntaje": 0.0})
-        c["puntaje"] += 4.0 if x["severidad"] == "incumple" else 2.0
-        mark = "■ Incumple" if x["severidad"] == "incumple" else "▲ Advertencia"
-        c["motivos"].append(
+        c = cand.setdefault(x["element_id"], {"reasons": [], "score": 0.0})
+        c["score"] += 4.0 if x["severity"] == "incumple" else 2.0
+        mark = "■ Incumple" if x["severity"] == "incumple" else "▲ Advertencia"
+        c["reasons"].append(
             {
                 "tipo": "auditoria",
-                "severidad": x["severidad"],
-                "texto": f"Auditoría «{x['nombre']}» ({x['id_visible'] or x['run_id']}): {mark}. {x['mensaje']}",
+                "severidad": x["severity"],
+                "texto": f"Auditoría «{x['name']}» ({x['public_id'] or x['run_id']}): {mark}. {x['message']}",
             }
         )
 
@@ -249,7 +249,7 @@ def _alert_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> None:
     rows = (
         db.execute(
             text("""
-        SELECT id, type AS tipo, node_id AS nodo_id, description AS descripcion, detail AS detalle, origin AS origen,
+        SELECT id, type, node_id, description, detail, origin,
                created_at
           FROM alerts
          WHERE network_id = :r AND is_active = TRUE
@@ -264,27 +264,27 @@ def _alert_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> None:
         r[0] for r in db.execute(text("SELECT id FROM nodes WHERE network_id = :r AND is_active"), {"r": network_id})
     }
     for a in rows:
-        det = a["detalle"] if isinstance(a["detalle"], dict) else (json.loads(a["detalle"]) if a["detalle"] else {})
+        det = a["detail"] if isinstance(a["detail"], dict) else (json.loads(a["detail"]) if a["detail"] else {})
         nodes = []
-        if a["nodo_id"]:
-            nodes.append((a["nodo_id"], None))
+        if a["node_id"]:
+            nodes.append((a["node_id"], None))
         for p in det.get("peores") or []:
             nodes.append((p.get("nodo_id"), p.get("presion_mca")))
-        source = "telemetría" if (a["origen"] or "").find("telemetria") >= 0 else "simulación"
+        source = "telemetría" if (a["origin"] or "").find("telemetria") >= 0 else "simulación"
         # F24d (D-M2b-2): name for people, never the internal code
-        name = alert_type_name(a["tipo"])
+        name = alert_type_name(a["type"])
         kind = name[:1].lower() + name[1:]
         for nid, p in nodes:
             if nid not in valid:
                 continue
-            c = cand.setdefault(nid, {"motivos": [], "puntaje": 0.0})
-            c["puntaje"] += 3.0
+            c = cand.setdefault(nid, {"reasons": [], "score": 0.0})
+            c["score"] += 3.0
             value = f" ({_mwc(p)})" if p is not None else ""
-            c["motivos"].append(
+            c["reasons"].append(
                 {
                     "tipo": "alerta",
                     "alerta_id": a["id"],
-                    "tipo_alerta": a["tipo"],
+                    "tipo_alerta": a["type"],
                     "origen_alerta": source,
                     "texto": f"Alerta vigente de {kind} por {source} #{a['id']}: entre los peores nodos{value}.",
                 }
@@ -295,7 +295,7 @@ def _shutdown_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> No
     rows = (
         db.execute(
             text("""
-        SELECT id, created_at AS creado_en, result AS resultado
+        SELECT id, created_at, result
           FROM async_tasks
          WHERE task_type = 'cierre' AND network_id = :r AND status = 'COMPLETED'
            AND created_at > NOW() - make_interval(days => :d) AND result IS NOT NULL
@@ -314,10 +314,10 @@ def _shutdown_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> No
     }
     seen = set()  # the same stretch analysed several times counts once (the most recent)
     for t in rows:
-        res = t["resultado"] if isinstance(t["resultado"], dict) else json.loads(t["resultado"])
+        res = t["result"] if isinstance(t["result"], dict) else json.loads(t["result"])
         if res.get("estado") != "completado":
             continue
-        date = t["creado_en"].astimezone(TZ).strftime("%d-%m-%Y")
+        date = t["created_at"].astimezone(TZ).strftime("%d-%m-%Y")
         stretch = res.get("tuberia_id")
         if stretch in seen:
             continue
@@ -325,9 +325,9 @@ def _shutdown_reasons(db: Session, network_id: int, cand: dict[str, dict]) -> No
         for n in res.get("nodos") or []:
             if n.get("estado") not in SHUTDOWN_AFFECTED or n.get("id") not in valid:
                 continue
-            c = cand.setdefault(n["id"], {"motivos": [], "puntaje": 0.0})
-            c["puntaje"] += 2.0
-            c["motivos"].append(
+            c = cand.setdefault(n["id"], {"reasons": [], "score": 0.0})
+            c["score"] += 2.0
+            c["reasons"].append(
                 {
                     "tipo": "cierre",
                     "texto": (
@@ -357,7 +357,7 @@ def group_nearby(items: list[dict], radius_m: float = GROUPING_RADIUS_M) -> tupl
     chosen_items: list[dict] = []
     grouped_items = 0
     for s in items:
-        s.setdefault("cercanos", [])
+        s.setdefault("nearby", [])
         if s.get("lat") is not None and s.get("lon") is not None:
             nearby = next(
                 (
@@ -371,7 +371,7 @@ def group_nearby(items: list[dict], radius_m: float = GROUPING_RADIUS_M) -> tupl
             )
             if nearby:
                 e, d = nearby
-                e["cercanos"].append({"nodo_id": s["nodo_id"], "distancia_m": round(d, 1)})
+                e["nearby"].append({"node_id": s["node_id"], "distance_m": round(d, 1)})
                 grouped_items += 1
                 continue
         chosen_items.append(s)
@@ -392,15 +392,15 @@ def suggest(db: Session, network_id: int, limit: int = DEFAULT_SUGGESTIONS) -> d
             continue
         items.append(
             {
-                "nodo_id": nid,
-                "puntaje": round(c["puntaje"], 3),
-                "motivos": group_reasons(c["motivos"]),
-                "nivel": info[nid]["nivel"],
+                "node_id": nid,
+                "score": round(c["score"], 3),
+                "reasons": group_reasons(c["reasons"]),
+                "level": info[nid]["level"],
                 "lat": _f(info[nid]["lat"]),
                 "lon": _f(info[nid]["lon"]),
             }
         )
-    items.sort(key=lambda x: (-x["puntaje"], x["nodo_id"]))
+    items.sort(key=lambda x: (-x["score"], x["node_id"]))
     items, grouped_items = group_nearby(items)
     band = (
         db.execute(
@@ -412,12 +412,12 @@ def suggest(db: Session, network_id: int, limit: int = DEFAULT_SUGGESTIONS) -> d
         or 0
     )
     return {
-        "red_id": network_id,
-        "candidatos": len(items),
-        "sugerencias": items[:limit],
-        "nodos_con_banda": int(band),
-        "agrupados": grouped_items,
-        "criterio": (
+        "network_id": network_id,
+        "candidates": len(items),
+        "suggestions": items[:limit],
+        "nodes_with_band": int(band),
+        "grouped": grouped_items,
+        "criterion": (
             "Confianza N0/N1 y ancho de la banda Monte Carlo, hallazgos de auditoría sobre la red "
             "(sin dictámenes anulados ni corridas sobre otra versión del modelo), "
             "alertas vigentes y nodos afectados en cierres de los últimos "
@@ -431,11 +431,7 @@ def suggest(db: Session, network_id: int, limit: int = DEFAULT_SUGGESTIONS) -> d
 
 
 def _plan(db: Session, plan_id: int) -> dict:
-    p = (
-        db.execute(text(f"SELECT {columns('visit_plans')} FROM visit_plans WHERE id = :p"), {"p": plan_id})
-        .mappings()
-        .first()
-    )
+    p = db.execute(text("SELECT * FROM visit_plans WHERE id = :p"), {"p": plan_id}).mappings().first()
     if not p:
         raise PlanError("Plan de visita no encontrado", 404)
     return dict(p)
@@ -450,7 +446,7 @@ def _open_plan(db: Session, plan_id: int) -> dict:
     # NO KEY: a reading that references the plan does not have to wait
     db.execute(text("SELECT 1 FROM visit_plans WHERE id = :p FOR NO KEY UPDATE"), {"p": plan_id})
     p = _plan(db, plan_id)
-    if p["estado"] != "abierto":
+    if p["status"] != "abierto":
         raise PlanError("El plan está cerrado: no admite cambios", 409)
     return p
 
@@ -484,11 +480,11 @@ def _insert_points(
     access: dict[str, str] | None = None,
     instrument: dict[str, str] | None = None,
 ) -> int:
-    info = _valid_nodes(db, plan["red_id"], nodes)
+    info = _valid_nodes(db, plan["network_id"], nodes)
     missing = [n for n in nodes if n not in info]
     if missing:
         raise PlanError(f"Nodos que no existen o no están activos en la red: {', '.join(missing[:10])}", 404)
-    not_junction = [n for n in nodes if info[n]["tipo"] != "junction"]
+    not_junction = [n for n in nodes if info[n]["type"] != "junction"]
     if not_junction:
         raise PlanError(f"Solo se miden nudos de consumo (no tanques ni embalses): {', '.join(not_junction)}", 422)
     current_items = db.execute(
@@ -505,20 +501,20 @@ def _insert_points(
             text("""
             INSERT INTO visit_plan_points (plan_id, network_id, node_id, sort_order, origin, reasons, access,
                                               instrument, initial_level)
-            VALUES (:p, :r, :n, :o, :origen, CAST(:m AS JSONB), :a, :i, :nivel)
+            VALUES (:p, :r, :n, :o, :origin, CAST(:m AS JSONB), :a, :i, :level)
             ON CONFLICT (plan_id, node_id) DO NOTHING
             RETURNING id
         """),
             {
                 "p": plan["id"],
-                "r": plan["red_id"],
+                "r": plan["network_id"],
                 "n": n,
                 "o": order,
-                "origen": source.get(n, "manual"),
+                "origin": source.get(n, "manual"),
                 "m": json.dumps(reasons.get(n, []), ensure_ascii=False),
                 "a": (access or {}).get(n),
                 "i": (instrument or {}).get(n) or DEFAULT_INSTRUMENT,
-                "nivel": info[n]["nivel"],
+                "level": info[n]["level"],
             },
         ).scalar()
         new_items += r is not None
@@ -541,9 +537,9 @@ def create_plan(
     network(db, network_id)
     hour = local_hour(visit_date)
     suggestion = suggest(db, network_id, limit=MAX_POINTS)
-    by_node = {s["nodo_id"]: s["motivos"] for s in suggestion["sugerencias"]}
+    by_node = {s["node_id"]: s["reasons"] for s in suggestion["suggestions"]}
     if nodes is None:
-        chosen_items = [s["nodo_id"] for s in suggestion["sugerencias"][:limit]]
+        chosen_items = [s["node_id"] for s in suggestion["suggestions"][:limit]]
         source = {n: "sugerido" for n in chosen_items}
     else:
         chosen_items = list(dict.fromkeys(n.strip() for n in nodes if n and n.strip()))
@@ -555,19 +551,19 @@ def create_plan(
     plan_id = db.execute(
         text("""
         INSERT INTO visit_plans (network_id, name, visit_date, notes, simulation_hour, initial_confidence, created_by)
-        VALUES (:r, :n, :f, :notas, :h, CAST(:c AS JSONB), :u) RETURNING id
+        VALUES (:r, :n, :f, :notes, :h, CAST(:c AS JSONB), :u) RETURNING id
     """),
         {
             "r": network_id,
             "n": name.strip(),
             "f": visit_date,
-            "notas": notes,
+            "notes": notes,
             "h": hour,
             "c": json.dumps(levels_summary(db, network_id)),
             "u": user_id,
         },
     ).scalar()
-    _insert_points(db, {"id": plan_id, "red_id": network_id}, chosen_items, by_node, source)
+    _insert_points(db, {"id": plan_id, "network_id": network_id}, chosen_items, by_node, source)
     return {"id": plan_id}
 
 
@@ -584,7 +580,7 @@ def update_plan(
     resimulate = False
     if visit_date is not None:
         hour = local_hour(visit_date)
-        resimulate = hour != p["simulacion_hora"]
+        resimulate = hour != p["simulation_hour"]
         db.execute(
             text("UPDATE visit_plans SET visit_date = :f, simulation_hour = :h WHERE id = :p"),
             {"f": visit_date, "h": hour, "p": plan_id},
@@ -599,7 +595,7 @@ def update_plan(
 
 def add_point(db: Session, plan_id: int, node_id: str, access: str | None, instrument: str | None) -> None:
     p = _open_plan(db, plan_id)
-    suggestion = {s["nodo_id"]: s["motivos"] for s in suggest(db, p["red_id"], limit=MAX_POINTS)["sugerencias"]}
+    suggestion = {s["node_id"]: s["reasons"] for s in suggest(db, p["network_id"], limit=MAX_POINTS)["suggestions"]}
     node_id = node_id.strip()
     if db.execute(
         text("SELECT 1 FROM visit_plan_points WHERE plan_id = :p AND node_id = :n"), {"p": plan_id, "n": node_id}
@@ -641,7 +637,7 @@ def update_point(
 def remove_point(db: Session, plan_id: int, point_id: int) -> None:
     _open_plan(db, plan_id)
     n = db.execute(
-        text("SELECT node_id AS nodo_id FROM visit_plan_points WHERE id = :i AND plan_id = :p"),
+        text("SELECT node_id FROM visit_plan_points WHERE id = :i AND plan_id = :p"),
         {"i": point_id, "p": plan_id},
     ).scalar()
     if n is None:
@@ -658,13 +654,13 @@ def list_plans(db: Session, network_id: int) -> list[dict]:
     rows = (
         db.execute(
             text("""
-        SELECT p.id, p.name AS nombre, p.visit_date AS fecha_visita, p.status AS estado,
-               p.simulation_status AS simulacion_estado, p.created_at AS creado_en, p.closed_at AS cerrado_en,
-               u.username AS creado_por,
-               (SELECT COUNT(*) FROM visit_plan_points x WHERE x.plan_id = p.id) AS puntos,
+        SELECT p.id, p.name, p.visit_date, p.status,
+               p.simulation_status, p.created_at, p.closed_at,
+               u.username AS created_by,
+               (SELECT COUNT(*) FROM visit_plan_points x WHERE x.plan_id = p.id) AS points,
                (SELECT COUNT(DISTINCT m.node_id) FROM field_measurements m
                   JOIN visit_plan_points x ON x.plan_id = p.id AND x.node_id = m.node_id
-                 WHERE m.visit_plan_id = p.id) AS cubiertos
+                 WHERE m.visit_plan_id = p.id) AS covered
           FROM visit_plans p LEFT JOIN users u ON u.id = p.created_by
          WHERE p.network_id = :r ORDER BY p.created_at DESC LIMIT 100
     """),
@@ -676,15 +672,15 @@ def list_plans(db: Session, network_id: int) -> list[dict]:
     return [
         {
             "id": r["id"],
-            "nombre": r["nombre"],
-            "fecha_visita": r["fecha_visita"].isoformat(),
-            "estado": r["estado"],
-            "simulacion_estado": r["simulacion_estado"],
-            "creado_en": r["creado_en"].isoformat(),
-            "cerrado_en": r["cerrado_en"].isoformat() if r["cerrado_en"] else None,
-            "creado_por": r["creado_por"],
-            "puntos": int(r["puntos"]),
-            "cubiertos": int(r["cubiertos"]),
+            "name": r["name"],
+            "visit_date": r["visit_date"].isoformat(),
+            "status": r["status"],
+            "simulation_status": r["simulation_status"],
+            "created_at": r["created_at"].isoformat(),
+            "closed_at": r["closed_at"].isoformat() if r["closed_at"] else None,
+            "created_by": r["created_by"],
+            "points": int(r["points"]),
+            "covered": int(r["covered"]),
         }
         for r in rows
     ]
@@ -699,25 +695,25 @@ def active_model_sha(network_code: str) -> str | None:
 
 
 def _simulation_status(p: dict, current_sha: str | None) -> dict:
-    hour = p["simulacion_hora"]
+    hour = p["simulation_hour"]
     base = {
-        "estado": p["simulacion_estado"],
-        "hora": hour,
-        "modelo_sha256": p["simulacion_modelo_sha256"],
-        "calculada_en": p["simulacion_en"].isoformat() if p["simulacion_en"] else None,
-        "supuestos": p["simulacion_supuestos"],
-        "vigente": False,
-        "motivo": None,
+        "status": p["simulation_status"],
+        "hour": hour,
+        "model_sha256": p["simulation_model_sha256"],
+        "computed_at": p["simulated_at"].isoformat() if p["simulated_at"] else None,
+        "assumptions": to_api(p["simulation_assumptions"]),
+        "is_current": False,
+        "reason": None,
     }
-    if p["simulacion_estado"] == "lista":
-        if current_sha and p["simulacion_modelo_sha256"] != current_sha:
-            base["motivo"] = f"{NO_SIMULATION}: el modelo activo cambió después de simular el plan; vuelva a simular."
+    if p["simulation_status"] == "lista":
+        if current_sha and p["simulation_model_sha256"] != current_sha:
+            base["reason"] = f"{NO_SIMULATION}: el modelo activo cambió después de simular el plan; vuelva a simular."
         else:
-            base["vigente"] = True
-    elif p["simulacion_estado"] in ("pendiente", "ejecutando"):
-        base["motivo"] = f"{NO_SIMULATION}: la simulación del plan a las {hour:02d}:00 está en curso."
+            base["is_current"] = True
+    elif p["simulation_status"] in ("pendiente", "ejecutando"):
+        base["reason"] = f"{NO_SIMULATION}: la simulación del plan a las {hour:02d}:00 está en curso."
     else:
-        base["motivo"] = f"{NO_SIMULATION}: {p['simulacion_error'] or 'la simulación del plan falló'}."
+        base["reason"] = f"{NO_SIMULATION}: {p['simulation_error'] or 'la simulación del plan falló'}."
     return base
 
 
@@ -725,9 +721,9 @@ def _readings(db: Session, plan_id: int) -> dict[str, dict]:
     rows = (
         db.execute(
             text("""
-        SELECT DISTINCT ON (m.node_id) m.node_id AS nodo_id, m.id, m.measured_at AS fecha_hora,
-               m.pressure_mwc AS presion_mca, m.simulated_pressure_mwc AS presion_simulada_mca,
-               m.delta_mwc AS delta_mca, m.instrument_code AS instrumento_codigo, m.capture_type AS tipo_captura,
+        SELECT DISTINCT ON (m.node_id) m.node_id, m.id, m.measured_at,
+               m.pressure_mwc, m.simulated_pressure_mwc,
+               m.delta_mwc, m.instrument_code, m.capture_type,
                u.username,
                (SELECT COUNT(*) FROM field_measurements z WHERE z.visit_plan_id = :p AND z.node_id = m.node_id) AS n
           FROM field_measurements m LEFT JOIN users u ON u.id = m.field_worker_id
@@ -740,16 +736,16 @@ def _readings(db: Session, plan_id: int) -> dict[str, dict]:
         .all()
     )
     return {
-        r["nodo_id"]: {
-            "medicion_id": r["id"],
-            "fecha_hora": r["fecha_hora"].isoformat(),
-            "presion_mca": _f(r["presion_mca"]),
-            "presion_simulada_mca": _f(r["presion_simulada_mca"]),
-            "delta_mca": _f(r["delta_mca"]),
-            "instrumento_codigo": r["instrumento_codigo"],
-            "tipo_captura": r["tipo_captura"],
-            "operario": r["username"],
-            "lecturas": int(r["n"]),
+        r["node_id"]: {
+            "measurement_id": r["id"],
+            "measured_at": r["measured_at"].isoformat(),
+            "pressure_mwc": _f(r["pressure_mwc"]),
+            "simulated_pressure_mwc": _f(r["simulated_pressure_mwc"]),
+            "delta_mwc": _f(r["delta_mwc"]),
+            "instrument_code": r["instrument_code"],
+            "capture_type": r["capture_type"],
+            "field_operator": r["username"],
+            "readings": int(r["n"]),
         }
         for r in rows
     }
@@ -903,8 +899,8 @@ def point_reasons(
 def plan_points(db: Session, plan: dict, current: bool, reason: str | None) -> list[dict]:
     rows = (
         db.execute(
-            text(f"""
-        SELECT {columns("visit_plan_points", "x")}, ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon, c.level AS nivel_actual
+            text("""
+        SELECT x.*, ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon, c.level AS current_level
           FROM visit_plan_points x
           JOIN nodes n ON n.network_id = x.network_id AND n.id = x.node_id
           LEFT JOIN node_confidence c ON c.network_id = x.network_id AND c.node_id = x.node_id
@@ -917,32 +913,32 @@ def plan_points(db: Session, plan: dict, current: bool, reason: str | None) -> l
     )
     out = []
     for i, x in enumerate(rows, start=1):
-        has_it = current and x["presion_esperada_mca"] is not None
+        has_it = current and x["expected_pressure_mwc"] is not None
         reasons = point_reasons(
-            x["motivos"],
-            _f(x["banda_min_mca"]) if has_it else None,
-            _f(x["banda_max_mca"]) if has_it else None,
-            plan.get("simulacion_hora"),
+            x["reasons"],
+            _f(x["band_min_mwc"]) if has_it else None,
+            _f(x["band_max_mwc"]) if has_it else None,
+            plan.get("simulation_hour"),
         )
         out.append(
             {
                 "id": x["id"],
-                "numero": i,
-                "nodo_id": x["nodo_id"],
-                "origen": x["origen"],
-                "motivos": reasons,
-                "acceso": x["acceso"],
-                "instrumento": x["instrumento"],
+                "number": i,
+                "node_id": x["node_id"],
+                "origin": x["origin"],
+                "reasons": to_api(reasons),
+                "access": x["access"],
+                "instrument": x["instrument"],
                 "lat": _f(x["lat"]),
                 "lon": _f(x["lon"]),
-                "presion_esperada_mca": _f(x["presion_esperada_mca"]) if has_it else None,
-                "banda_min_mca": _f(x["banda_min_mca"]) if has_it else None,
-                "banda_max_mca": _f(x["banda_max_mca"]) if has_it else None,
-                "sin_simulacion": None
+                "expected_pressure_mwc": _f(x["expected_pressure_mwc"]) if has_it else None,
+                "band_min_mwc": _f(x["band_min_mwc"]) if has_it else None,
+                "band_max_mwc": _f(x["band_max_mwc"]) if has_it else None,
+                "without_simulation": None
                 if has_it
                 else (reason or f"{NO_SIMULATION}: el nodo no tiene resultado a esa hora."),
-                "nivel_inicial": x["nivel_inicial"],
-                "nivel_actual": x["nivel_actual"],
+                "initial_level": x["initial_level"],
+                "current_level": x["current_level"],
             }
         )
     return out
@@ -950,18 +946,18 @@ def plan_points(db: Session, plan: dict, current: bool, reason: str | None) -> l
 
 def plan_detail(db: Session, plan_id: int) -> dict:
     p = _plan(db, plan_id)
-    r = network(db, p["red_id"])
-    sim = _simulation_status(p, active_model_sha(r["codigo"]))
-    pts = plan_points(db, p, sim["vigente"], sim["motivo"])
+    r = network(db, p["network_id"])
+    sim = _simulation_status(p, active_model_sha(r["code"]))
+    pts = plan_points(db, p, sim["is_current"], sim["reason"])
     lect = _readings(db, plan_id)
     for x in pts:
-        x["lectura"] = lect.get(x["nodo_id"])
-    covered = [x for x in pts if x["lectura"]]
+        x["reading"] = lect.get(x["node_id"])
+    covered = [x for x in pts if x["reading"]]
     links = (
         db.execute(
             text("""
-        SELECT e.id, e.created_at AS creado_en, e.expires_at AS vence_en, e.revoked_at AS revocado_en,
-               e.last_used_at AS ultimo_uso_en, e.use_count AS usos, u.username
+        SELECT e.id, e.created_at, e.expires_at, e.revoked_at,
+               e.last_used_at, e.use_count, u.username
           FROM visit_plan_links e LEFT JOIN users u ON u.id = e.created_by
          WHERE e.plan_id = :p ORDER BY e.created_at DESC
     """),
@@ -975,41 +971,41 @@ def plan_detail(db: Session, plan_id: int) -> dict:
         row[0]: row[1]
         for row in db.execute(
             text("SELECT id, username FROM users WHERE id = ANY(:ids)"),
-            {"ids": [i for i in (p["creado_por"], p["cerrado_por"]) if i]},
+            {"ids": [i for i in (p["created_by"], p["closed_by"]) if i]},
         ).fetchall()
     }
     return {
         "id": p["id"],
-        "nombre": p["nombre"],
-        "notas": p["notas"],
-        "estado": p["estado"],
-        "red": {
+        "name": p["name"],
+        "notes": p["notes"],
+        "status": p["status"],
+        "network": {
             "id": r["id"],
-            "codigo": r["codigo"],
-            "nombre": r["nombre"],
-            "es_demostracion": bool(r.get("es_demostracion")),
+            "code": r["code"],
+            "name": r["name"],
+            "is_demo": bool(r.get("is_demo")),
         },
-        "fecha_visita": p["fecha_visita"].isoformat(),
-        "hora_local": p["simulacion_hora"],
-        "creado_por": users.get(p["creado_por"]),
-        "creado_en": p["creado_en"].isoformat(),
-        "cerrado_por": users.get(p["cerrado_por"]),
-        "cerrado_en": p["cerrado_en"].isoformat() if p["cerrado_en"] else None,
-        "simulacion": sim,
-        "puntos": pts,
-        "cobertura": {"total": len(pts), "cubiertos": len(covered), "pendientes": len(pts) - len(covered)},
-        "confianza_inicial": p["confianza_inicial"],
-        "resumen_cierre": p["resumen_cierre"],
-        "enlaces": [
+        "visit_date": p["visit_date"].isoformat(),
+        "local_hour": p["simulation_hour"],
+        "created_by": users.get(p["created_by"]),
+        "created_at": p["created_at"].isoformat(),
+        "closed_by": users.get(p["closed_by"]),
+        "closed_at": p["closed_at"].isoformat() if p["closed_at"] else None,
+        "simulation": sim,
+        "points": pts,
+        "coverage": {"total": len(pts), "covered": len(covered), "pending": len(pts) - len(covered)},
+        "initial_confidence": to_api(p["initial_confidence"]),
+        "closing_summary": to_api(p["closing_summary"]),
+        "links": [
             {
                 "id": e["id"],
-                "creado_en": e["creado_en"].isoformat(),
-                "vence_en": e["vence_en"].isoformat(),
-                "revocado_en": e["revocado_en"].isoformat() if e["revocado_en"] else None,
-                "ultimo_uso_en": e["ultimo_uso_en"].isoformat() if e["ultimo_uso_en"] else None,
-                "usos": e["usos"],
-                "creado_por": e["username"],
-                "vigente": e["revocado_en"] is None and e["vence_en"] > now,
+                "created_at": e["created_at"].isoformat(),
+                "expires_at": e["expires_at"].isoformat(),
+                "revoked_at": e["revoked_at"].isoformat() if e["revoked_at"] else None,
+                "last_used_at": e["last_used_at"].isoformat() if e["last_used_at"] else None,
+                "use_count": e["use_count"],
+                "created_by": e["username"],
+                "is_current": e["revoked_at"] is None and e["expires_at"] > now,
             }
             for e in links
         ],
@@ -1024,12 +1020,12 @@ def simulate(db: Session, plan_id: int, inp_path: str, sha: str) -> dict:
     from api.services.confidence import compute_montecarlo_band
 
     p = _plan(db, plan_id)
-    hour = int(p["simulacion_hora"])
+    hour = int(p["simulation_hour"])
     levels: dict[Any, Any] = {
         row[0]: row[1]
         for row in db.execute(
-            text("SELECT node_id AS nodo_id, level AS nivel FROM node_confidence WHERE network_id = :r"),
-            {"r": p["red_id"]},
+            text("SELECT node_id, level FROM node_confidence WHERE network_id = :r"),
+            {"r": p["network_id"]},
         ).fetchall()
     }
     # F24d (D-M2b-4): no open transaction while it simulates, and within the task's limit (180 s)
@@ -1039,8 +1035,7 @@ def simulate(db: Session, plan_id: int, inp_path: str, sha: str) -> dict:
     # plan while the simulation finishes ends in a deadlock (S0)
     db.execute(text("SELECT 1 FROM visit_plans WHERE id = :p FOR UPDATE"), {"p": plan_id})
     points = [
-        r[0]
-        for r in db.execute(text("SELECT node_id AS nodo_id FROM visit_plan_points WHERE plan_id = :p"), {"p": plan_id})
+        r[0] for r in db.execute(text("SELECT node_id FROM visit_plan_points WHERE plan_id = :p"), {"p": plan_id})
     ]
     without = []
     for n in points:
@@ -1103,7 +1098,7 @@ def create_link(db: Session, plan_id: int, day_count: int, user_id: int | None) 
     """),
         {"p": plan_id, "h": hash_token(token), "s": seed, "u": user_id, "v": expires_at},
     ).scalar()
-    return {"id": eid, "token": token, "url": link_url(token), "vence_en": expires_at.isoformat()}
+    return {"id": eid, "token": token, "url": link_url(token), "expires_at": expires_at.isoformat()}
 
 
 def reprintable_link(db: Session, plan_id: int) -> dict | None:
@@ -1114,7 +1109,7 @@ def reprintable_link(db: Session, plan_id: int) -> dict | None:
     rows = (
         db.execute(
             text("""
-        SELECT id, token_sha256, token_seed AS token_semilla, expires_at AS vence_en FROM visit_plan_links
+        SELECT id, token_sha256, token_seed, expires_at FROM visit_plan_links
          WHERE plan_id = :p AND revoked_at IS NULL AND expires_at > NOW() AND token_seed IS NOT NULL
          ORDER BY created_at DESC, id DESC
     """),
@@ -1124,9 +1119,9 @@ def reprintable_link(db: Session, plan_id: int) -> dict | None:
         .all()
     )
     for f in rows:
-        token = token_from_seed(f["token_semilla"])
+        token = token_from_seed(f["token_seed"])
         if hmac.compare_digest(hash_token(token), f["token_sha256"].strip()):
-            return {"id": f["id"], "token": token, "url": link_url(token), "vence_en": f["vence_en"].isoformat()}
+            return {"id": f["id"], "token": token, "url": link_url(token), "expires_at": f["expires_at"].isoformat()}
     return None
 
 
@@ -1161,14 +1156,14 @@ def renew_link(db: Session, plan_id: int, day_count: int, user_id: int | None) -
         ).all()
     ]
     new_item = create_link(db, plan_id, day_count, user_id)
-    return {**new_item, "revocados": sorted(revoked_count)}
+    return {**new_item, "revoked": sorted(revoked_count)}
 
 
 def link_from_token(db: Session, plan_id: int, token: str) -> dict | None:
     e = (
         db.execute(
             text("""
-        SELECT id, expires_at AS vence_en FROM visit_plan_links
+        SELECT id, expires_at FROM visit_plan_links
          WHERE plan_id = :p AND token_sha256 = :h AND revoked_at IS NULL AND expires_at > NOW()
     """),
             {"p": plan_id, "h": hash_token(token)},
@@ -1200,7 +1195,7 @@ def resolve_token(db: Session, token: str) -> dict | None:
             text("""
         UPDATE visit_plan_links SET use_count = use_count + 1, last_used_at = NOW()
          WHERE token_sha256 = :h AND revoked_at IS NULL AND expires_at > NOW()
-         RETURNING id, plan_id, expires_at AS vence_en, organization_id AS organizacion_id
+         RETURNING id, plan_id, expires_at, organization_id
     """),
             {"h": hash_token(token)},
         )
@@ -1215,33 +1210,33 @@ def public_view(db: Session, plan_id: int, expires_at: datetime) -> dict:
     """Only what the crew needs to measure: no users, links or readings."""
     d = plan_detail(db, plan_id)
     return {
-        "nombre": d["nombre"],
-        "red": d["red"]["nombre"],
-        "fecha_visita": d["fecha_visita"],
-        "hora_local": d["hora_local"],
-        "notas": d["notas"],
-        "estado": d["estado"],
-        "simulacion": {
-            "vigente": d["simulacion"]["vigente"],
-            "motivo": d["simulacion"]["motivo"],
-            "hora": d["simulacion"]["hora"],
+        "name": d["name"],
+        "network": d["network"]["name"],
+        "visit_date": d["visit_date"],
+        "local_hour": d["local_hour"],
+        "notes": d["notes"],
+        "status": d["status"],
+        "simulation": {
+            "is_current": d["simulation"]["is_current"],
+            "reason": d["simulation"]["reason"],
+            "hour": d["simulation"]["hour"],
         },
-        "enlace_vence_en": expires_at.isoformat(),
-        "puntos": [
+        "link_expires_at": expires_at.isoformat(),
+        "points": [
             {
-                "numero": x["numero"],
-                "nodo_id": x["nodo_id"],
+                "number": x["number"],
+                "node_id": x["node_id"],
                 "lat": x["lat"],
                 "lon": x["lon"],
-                "acceso": x["acceso"],
-                "instrumento": x["instrumento"],
-                "presion_esperada_mca": x["presion_esperada_mca"],
-                "banda_min_mca": x["banda_min_mca"],
-                "banda_max_mca": x["banda_max_mca"],
-                "sin_simulacion": x["sin_simulacion"],
-                "motivos": [m.get("texto") for m in (x["motivos"] or [])],
+                "access": x["access"],
+                "instrument": x["instrument"],
+                "expected_pressure_mwc": x["expected_pressure_mwc"],
+                "band_min_mwc": x["band_min_mwc"],
+                "band_max_mwc": x["band_max_mwc"],
+                "without_simulation": x["without_simulation"],
+                "reasons": [m.get("texto") for m in (x["reasons"] or [])],
             }
-            for x in d["puntos"]
+            for x in d["points"]
         ],
     }
 
@@ -1250,9 +1245,7 @@ def public_view(db: Session, plan_id: int, expires_at: datetime) -> dict:
 
 
 def validate_reading(db: Session, plan_id: int, network_id: int, node_id: str) -> None:
-    p = db.execute(
-        text("SELECT network_id AS red_id, status AS estado FROM visit_plans WHERE id = :p"), {"p": plan_id}
-    ).fetchone()
+    p = db.execute(text("SELECT network_id, status FROM visit_plans WHERE id = :p"), {"p": plan_id}).fetchone()
     if not p:
         raise PlanError("Plan de visita no encontrado", 404)
     if int(p[0]) != int(network_id):
@@ -1269,28 +1262,28 @@ def close_plan(db: Session, plan_id: int, confirm_pending: bool, user_id: int | 
     from api.services.confidence import levels_summary, recompute_levels
 
     p = _open_plan(db, plan_id)
-    recompute_levels(db, p["red_id"])
+    recompute_levels(db, p["network_id"])
     d = plan_detail(db, plan_id)
-    pending = [x["nodo_id"] for x in d["puntos"] if not x["lectura"]]
+    pending = [x["node_id"] for x in d["points"] if not x["reading"]]
     if pending and not confirm_pending:
         raise PlanError(
             f"Quedan {len(pending)} puntos sin lectura ({', '.join(pending[:10])}). "
             "Confirme que cierra el plan con pendientes.",
             409,
         )
-    deltas = [x["lectura"]["delta_mca"] for x in d["puntos"] if x["lectura"] and x["lectura"]["delta_mca"] is not None]
+    deltas = [x["reading"]["delta_mwc"] for x in d["points"] if x["reading"] and x["reading"]["delta_mwc"] is not None]
     by_point = [
         {
-            "nodo_id": x["nodo_id"],
-            "nivel_inicial": x["nivel_inicial"],
-            "nivel_final": x["nivel_actual"],
-            "cubierto": x["lectura"] is not None,
-            "comparada": bool(x["lectura"] and x["lectura"]["delta_mca"] is not None),
-            "delta_mca": x["lectura"]["delta_mca"] if x["lectura"] else None,
+            "nodo_id": x["node_id"],
+            "nivel_inicial": x["initial_level"],
+            "nivel_final": x["current_level"],
+            "cubierto": x["reading"] is not None,
+            "comparada": bool(x["reading"] and x["reading"]["delta_mwc"] is not None),
+            "delta_mca": x["reading"]["delta_mwc"] if x["reading"] else None,
         }
-        for x in d["puntos"]
+        for x in d["points"]
     ]
-    final = levels_summary(db, p["red_id"])
+    final = levels_summary(db, p["network_id"])
     summary = {
         "puntos": len(by_point),
         "cubiertos": len(by_point) - len(pending),
@@ -1306,9 +1299,9 @@ def close_plan(db: Session, plan_id: int, confirm_pending: bool, user_id: int | 
         "mae_mca": round(sum(abs(v) for v in deltas) / len(deltas), 4) if deltas else None,
         "sesgo_mca": round(sum(deltas) / len(deltas), 4) if deltas else None,
         "por_punto": by_point,
-        "red_antes": (p["confianza_inicial"] or {}).get("conteo"),
+        "red_antes": (p["initial_confidence"] or {}).get("conteo"),
         "red_despues": final["conteo"],
-        "porcentaje_n3_antes": (p["confianza_inicial"] or {}).get("porcentaje_validado_campo"),
+        "porcentaje_n3_antes": (p["initial_confidence"] or {}).get("porcentaje_validado_campo"),
         "porcentaje_n3_despues": final["porcentaje_validado_campo"],
         "nota": "Un punto pasa a N3 solo si su lectura se comparó con la simulación guardada de su misma hora.",
     }

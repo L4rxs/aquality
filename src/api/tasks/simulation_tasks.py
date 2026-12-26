@@ -30,7 +30,7 @@ def _simulate(task, network_id: int):
             network = networks.get_by_id(db, network_id)
             if not network:
                 raise ValueError(f"Red con id {network_id} no encontrado")
-            result = simulate_network(network_code=network["codigo"], duration_hours=24, test_mode=False, db=db)
+            result = simulate_network(network_code=network["code"], duration_hours=24, test_mode=False, db=db)
 
         logger.info(f"[Celery] Simulation completed: {result}")
 

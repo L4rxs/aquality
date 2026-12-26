@@ -130,7 +130,7 @@ class TestNodeNamesInThePdf:
 
 
 def _pdf(client, tok, plan_id, **body):
-    return client.post(f"/api/v1/visitas/planes/{plan_id}/pdf", headers=_h(tok), json=body or {"dias": 3})
+    return client.post(f"/api/v1/visits/plans/{plan_id}/pdf", headers=_h(tok), json=body or {"days": 3})
 
 
 def _links(plan_id):
@@ -138,7 +138,7 @@ def _links(plan_id):
         return (
             db.execute(
                 text(
-                    "SELECT id, revoked_at IS NULL AND expires_at > NOW() AS vigente, token_seed AS token_semilla, token_sha256 "
+                    "SELECT id, revoked_at IS NULL AND expires_at > NOW() AS is_current, token_seed, token_sha256 "
                     "FROM visit_plan_links WHERE plan_id = :p ORDER BY id"
                 ),
                 {"p": plan_id},
@@ -150,48 +150,48 @@ def _links(plan_id):
 
 class TestReusedLink:
     def test_reprinting_reuses_the_current_link(self, client, tokens, network_id, clean):
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2, nombre="Plan reimpresión")
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=2, name="Plan reimpresión")
         r1 = _pdf(client, tokens["ingeniero"], d["id"])
         r2 = _pdf(client, tokens["ingeniero"], d["id"])
         r3 = _pdf(client, tokens["admin"], d["id"])
         assert r1.status_code == r2.status_code == r3.status_code == 200
-        assert r1.headers["x-enlace-visita-nuevo"] == "1"
-        assert r2.headers["x-enlace-visita-nuevo"] == r3.headers["x-enlace-visita-nuevo"] == "0"
-        assert r1.headers["x-enlace-visita"] == r2.headers["x-enlace-visita"] == r3.headers["x-enlace-visita"]
+        assert r1.headers["x-visit-link-new"] == "1"
+        assert r2.headers["x-visit-link-new"] == r3.headers["x-visit-link-new"] == "0"
+        assert r1.headers["x-visit-link"] == r2.headers["x-visit-link"] == r3.headers["x-visit-link"]
         assert len(_links(d["id"])) == 1
-        token = r1.headers["x-enlace-visita"].split("#t=")[1]
-        assert client.post("/api/v1/visitas/enlace", json={"token": token}).status_code == 200
+        token = r1.headers["x-visit-link"].split("#t=")[1]
+        assert client.post("/api/v1/visits/link", json={"token": token}).status_code == 200
         actions = _actions(d["id"])
         assert actions.count("enlace_visita_creado") == 1
         assert actions.count("enlace_visita_reimpreso") == 2
 
     def test_generating_a_new_link_revokes_the_previous_one(self, client, tokens, network_id, clean):
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2, nombre="Plan renovación")
-        old_value = _pdf(client, tokens["ingeniero"], d["id"]).headers["x-enlace-visita"].split("#t=")[1]
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=2, name="Plan renovación")
+        old_value = _pdf(client, tokens["ingeniero"], d["id"]).headers["x-visit-link"].split("#t=")[1]
         r = client.post(
-            f"/api/v1/visitas/planes/{d['id']}/enlaces/renovar", headers=_h(tokens["ingeniero"]), json={"dias": 5}
+            f"/api/v1/visits/plans/{d['id']}/links/renew", headers=_h(tokens["ingeniero"]), json={"days": 5}
         )
         assert r.status_code == 201, r.text
         new_item = r.json()
-        assert len(new_item["revocados"]) == 1 and new_item["token"] != old_value
-        assert client.post("/api/v1/visitas/enlace", json={"token": old_value}).status_code == 404
-        assert client.post("/api/v1/visitas/enlace", json={"token": new_item["token"]}).status_code == 200
+        assert len(new_item["revoked"]) == 1 and new_item["token"] != old_value
+        assert client.post("/api/v1/visits/link", json={"token": old_value}).status_code == 404
+        assert client.post("/api/v1/visits/link", json={"token": new_item["token"]}).status_code == 200
         # The next print uses the new link, without creating another
         r2 = _pdf(client, tokens["ingeniero"], d["id"])
-        assert r2.headers["x-enlace-visita"] == new_item["url"] and r2.headers["x-enlace-visita-nuevo"] == "0"
-        assert [e["vigente"] for e in _links(d["id"])] == [False, True]
+        assert r2.headers["x-visit-link"] == new_item["url"] and r2.headers["x-visit-link-new"] == "0"
+        assert [e["is_current"] for e in _links(d["id"])] == [False, True]
         actions = _actions(d["id"])
         assert "enlace_visita_revocado" in actions and actions.count("enlace_visita_creado") == 2
         # The operador cannot generate links
         assert (
             client.post(
-                f"/api/v1/visitas/planes/{d['id']}/enlaces/renovar", headers=_h(tokens["operador"]), json={"dias": 5}
+                f"/api/v1/visits/plans/{d['id']}/links/renew", headers=_h(tokens["operador"]), json={"days": 5}
             ).status_code
             == 403
         )
 
     def test_previous_link_without_seed_requires_a_new_one(self, client, tokens, network_id, clean):
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2, nombre="Plan enlace antiguo")
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=2, name="Plan enlace antiguo")
         _pdf(client, tokens["ingeniero"], d["id"])
         with SessionLocal() as db:  # it simulates a link created before F10a
             db.execute(text("UPDATE visit_plan_links SET token_seed = NULL WHERE plan_id = :p"), {"p": d["id"]})
@@ -203,12 +203,12 @@ class TestReusedLink:
     def test_the_seed_alone_does_not_open_the_plan(self, client, tokens, network_id, clean):
         from api.services.visits import hash_token
 
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2, nombre="Plan semilla")
-        token = _pdf(client, tokens["ingeniero"], d["id"]).headers["x-enlace-visita"].split("#t=")[1]
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=2, name="Plan semilla")
+        token = _pdf(client, tokens["ingeniero"], d["id"]).headers["x-visit-link"].split("#t=")[1]
         (e,) = _links(d["id"])
-        assert e["token_semilla"] and e["token_semilla"] != token
-        assert hash_token(e["token_semilla"]) != e["token_sha256"].strip()
-        assert client.post("/api/v1/visitas/enlace", json={"token": e["token_semilla"]}).status_code == 404
+        assert e["token_seed"] and e["token_seed"] != token
+        assert hash_token(e["token_seed"]) != e["token_sha256"].strip()
+        assert client.post("/api/v1/visits/link", json={"token": e["token_seed"]}).status_code == 404
         assert len(token) == 43
 
 

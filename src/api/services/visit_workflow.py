@@ -55,7 +55,7 @@ def enqueue_simulation(db: Session, plan_id: int, network_id: int) -> str | None
 
 def resimulate(db: Session, plan_id: int) -> str | None:
     """Enqueues again the simulation of the plan with its network."""
-    return enqueue_simulation(db, plan_id, svc._plan(db, plan_id)["red_id"])
+    return enqueue_simulation(db, plan_id, svc._plan(db, plan_id)["network_id"])
 
 
 def pdf_sheet(
@@ -75,7 +75,7 @@ def pdf_sheet(
     new_item = False
     link: dict[str, Any] | None
     if current and token:
-        link = {"id": current["id"], "url": svc.link_url(token), "vence_en": current["vence_en"].isoformat()}
+        link = {"id": current["id"], "url": svc.link_url(token), "expires_at": current["expires_at"].isoformat()}
     else:
         link = svc.reprintable_link(db, plan_id)
         if link is None and svc.current_links(db, plan_id):
@@ -92,7 +92,7 @@ def pdf_sheet(
                 access_log.VISIT_LINK_CREATED,
                 request=request,
                 user=user,
-                detail={"plan_id": plan_id, "enlace_id": link["id"], "vence_en": link["vence_en"], "para": "pdf"},
+                detail={"plan_id": plan_id, "enlace_id": link["id"], "vence_en": link["expires_at"], "para": "pdf"},
             )
     if not new_item:
         access_log.register(
@@ -102,5 +102,5 @@ def pdf_sheet(
             detail={"plan_id": plan_id, "enlace_id": link["id"], "para": "pdf"},
         )
     data = svc.plan_detail(db, plan_id)
-    content = generate_plan_pdf(data, svc.network_geometry(db, p["red_id"]), link, user.get("username") or "")
+    content = generate_plan_pdf(data, svc.network_geometry(db, p["network_id"]), link, user.get("username") or "")
     return content, link, new_item

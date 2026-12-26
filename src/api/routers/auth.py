@@ -6,8 +6,8 @@ Authentication: login, session and own profile.
 - POST /api/v1/auth/refresh  → renews the session with the refresh (and rotates it)
 - POST /api/v1/auth/logout   → revokes the session in Redis and deletes the cookies
 - GET  /api/v1/auth/me       → profile of the authenticated user
-- GET  /api/v1/auth/sesion   → 204 if the session is valid (Caddy's forward_auth for /tiles)
-- GET  /api/v1/auth/accesos  → log of accesses and sensitive actions (admin)
+- GET  /api/v1/auth/session   → 204 if the session is valid (Caddy's forward_auth for /tiles)
+- GET  /api/v1/auth/access-logs  → log of accesses and sensitive actions (admin)
 
 Security (F2):
 - Passwords hashed with bcrypt (never stored in plain text)
@@ -128,9 +128,9 @@ def login(
             "id": user["id"],
             "username": user["username"],
             "email": user.get("email"),
-            "rol_id": user["rol_id"],
-            "rol_nombre": user.get("rol_nombre", "desconocido"),
-            "debe_cambiar_password": bool(user.get("debe_cambiar_password")),
+            "role_id": user["role_id"],
+            "role_name": user.get("role_name", "desconocido"),
+            "must_change_password": bool(user.get("must_change_password")),
         },
     )
 
@@ -176,7 +176,7 @@ def log_out(request: Request, response: Response) -> Response:
     return response
 
 
-@router.get("/sesion", status_code=status.HTTP_204_NO_CONTENT, summary="Verificar Sesion")
+@router.get("/session", status_code=status.HTTP_204_NO_CONTENT, summary="Verificar Sesion")
 def verify_session(current_user: dict = Depends(require_role(ALL_ROLES))) -> Response:
     """
     204 si la petición trae una sesión válida; 401 si no.
@@ -187,7 +187,7 @@ def verify_session(current_user: dict = Depends(require_role(ALL_ROLES))) -> Res
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/teselas", status_code=status.HTTP_204_NO_CONTENT, summary="Autorizar Teselas")
+@router.get("/tiles", status_code=status.HTTP_204_NO_CONTENT, summary="Autorizar Teselas")
 def authorize_tiles(
     request: Request,
     current_user: dict[str, Any] = Depends(require_role(ALL_ROLES)),
@@ -220,7 +220,7 @@ def get_current_profile(
 # + a specific role) =============================================================================
 
 
-@router.post("/cambiar-password", status_code=status.HTTP_200_OK, response_model=None, summary="Cambiar Password")
+@router.post("/change-password", status_code=status.HTTP_200_OK, response_model=None, summary="Cambiar Password")
 def change_password(
     request: ChangePasswordRequest,
     http_request: Request,
@@ -239,7 +239,7 @@ def change_password(
 # Login lockouts (F6): see and lift them from the interface, admin only
 
 
-@router.get("/bloqueos", response_model=None, summary="Listar Bloqueos")
+@router.get("/lockouts", response_model=None, summary="Listar Bloqueos")
 def list_lockouts(current_user: dict = Depends(require_role(["admin"]))) -> dict[str, Any]:
     """
     Contadores de intentos fallidos de login vigentes, por IP y por usuario
@@ -251,7 +251,7 @@ def list_lockouts(current_user: dict = Depends(require_role(["admin"]))) -> dict
     return svc.lockouts(current_user)
 
 
-@router.post("/bloqueos/desbloquear", response_model=None, summary="Desbloquear Login")
+@router.post("/lockouts/unlock", response_model=None, summary="Desbloquear Login")
 def unlock_login(
     body: UnlockRequest,
     request: Request,
@@ -263,16 +263,16 @@ def unlock_login(
     fallos tenía. 404 si no había contador o la cuenta es de otra organización;
     403 para una IP si hay varias organizaciones. Solo `admin`.
     """
-    return svc.unlock(request, current_user, body.tipo, body.valor)
+    return svc.unlock(request, current_user, body.type, body.value)
 
 
-@router.get("/accesos", response_model=None, summary="Listar Accesos")
+@router.get("/access-logs", response_model=None, summary="Listar Accesos")
 def list_accesses(
-    limite: int = Query(100, ge=1, le=1000),
-    accion: str | None = Query(None, max_length=60),
-    usuario_id: int | None = Query(None),
+    limit: int = Query(100, ge=1, le=1000),
+    action: str | None = Query(None, max_length=60),
+    user_id: int | None = Query(None),
     current_user: dict = Depends(require_role(["admin"])),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Bitácora de inicios de sesión y acciones sensibles, la más reciente primero. Solo `admin`."""
-    return svc.accesses(db, limite, accion, usuario_id)
+    return svc.accesses(db, limit, action, user_id)

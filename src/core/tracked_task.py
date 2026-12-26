@@ -106,15 +106,15 @@ def register(db, task_id: str, name: str, kind: str, reference_id: int, network_
         text("""
         INSERT INTO async_tasks (id, task_type, reference_id, network_id, status,
                                   task_name, time_limit_s)
-        VALUES (:id, :tipo, :ref, :mun, 'PENDIENTE', :nombre, :lim)
+        VALUES (:id, :type, :ref, :mun, 'PENDIENTE', :name, :lim)
         ON CONFLICT (id) DO NOTHING
     """),
         {
             "id": task_id,
-            "tipo": kind,
+            "type": kind,
             "ref": reference_id,
             "mun": network_id,
-            "nombre": name,
+            "name": name,
             "lim": task_limit(name),
         },
     )
@@ -168,13 +168,13 @@ def _begin(task_id: str, name: str) -> dict | None:
                SET status = CASE WHEN status = 'COMPLETED' THEN status ELSE 'IN_PROGRESS' END,
                    attempts = attempts + 1,
                    started_at = CASE WHEN status = 'COMPLETED' THEN started_at ELSE NOW() END,
-                   task_name = COALESCE(task_name, :nombre),
+                   task_name = COALESCE(task_name, :name),
                    error = CASE WHEN status = 'COMPLETED' THEN error ELSE NULL END,
                    updated_at = NOW()
              WHERE id = :id
-         RETURNING status AS estado, result AS resultado, attempts AS intentos
+         RETURNING status, result, attempts
         """),
-                {"id": task_id, "nombre": name},
+                {"id": task_id, "name": name},
             )
             .mappings()
             .first()
@@ -323,9 +323,9 @@ class TrackedTask(Task):
         except Exception as exc:
             logger.warning("[TAREAS] No se pudo registrar el inicio de %s: %s", task_id, exc, exc_info=True)
 
-        if log_entry and log_entry["estado"] == COMPLETED:
+        if log_entry and log_entry["status"] == COMPLETED:
             logger.info("[TAREAS] %s (%s) ya estaba completada: no se repite", self.name, task_id)
-            return log_entry["resultado"]
+            return log_entry["result"]
 
         if executions is not None and executions > 1 + max_redeliveries():
             message = (

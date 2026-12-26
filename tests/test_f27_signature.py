@@ -17,7 +17,6 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from api.core.column_lists import columns
 from api.services import signature
 from tests.f27_signature_util import (
     ADMIN_PASSWORD,
@@ -31,7 +30,7 @@ from tests.f27_signature_util import (
 )
 from tests.test_audit import EXAMPLES, _audit, _create, isolated_audit  # noqa: F401
 
-PROFILE = "/api/v1/perfil-profesional"
+PROFILE = "/api/v1/professional-profile"
 
 
 def _pdf_text(content: bytes) -> str:
@@ -53,11 +52,11 @@ def signer(client, isolated_audit):  # noqa: F811
     r = client.put(PROFILE, headers=auth(t_ing), data=profile_data("PRUEBA-77777-FICT"), files=profile_files())
     assert r.status_code == 200, r.text
     pid = r.json()["id"]
-    return {"id": uid, "token": t_ing, "perfil_id": pid, "admin_token": t_adm, "admin_id": adm}
+    return {"id": uid, "token": t_ing, "profile_id": pid, "admin_token": t_adm, "admin_id": adm}
 
 
 def _validate(client, f):
-    r = client.post(f"{PROFILE}/{f['perfil_id']}/validacion", headers=auth(f["admin_token"]), json={"aprobar": True})
+    r = client.post(f"{PROFILE}/{f['profile_id']}/validation", headers=auth(f["admin_token"]), json={"approve": True})
     assert r.status_code == 200, r.text
 
 
@@ -69,18 +68,20 @@ def pending_opinion(client, admin_token, isolated_audit):  # noqa: F811
         client,
         admin_token,
         (EXAMPLES / "proyecto_nuevo_epsg9377.inp").read_bytes(),
-        poblacion_diseno=str(DEMO_POPULATION),
+        design_population=str(DEMO_POPULATION),
         **DEMO_DATA,
     )
     assert r.status_code == 201, r.text
     res = _audit(client, admin_token, r.json()["id"])
-    assert res["firma"]["estado"] == "pendiente_firma"
-    return {"pid": r.json()["id"], "run": res, "doc_id": res["firma"]["documento_id"]}
+    assert res["signature"]["status"] == "pendiente_firma"
+    return {"pid": r.json()["id"], "run": res, "doc_id": res["signature"]["document_id"]}
 
 
 def _sign(client, tok, doc_id, password=ENG_PASSWORD, accepts=True):
     return client.post(
-        f"/api/v1/firmas/{doc_id}/firmar", headers=auth(tok), json={"password": password, "acepta_declaracion": accepts}
+        f"/api/v1/signatures/{doc_id}/sign",
+        headers=auth(tok),
+        json={"password": password, "accepts_statement": accepts},
     )
 
 
@@ -94,7 +95,7 @@ class TestRulesVersion:
 
 class TestSignatureFlow:
     def test_pending_says_pending_and_the_responsibility_text(self, client, admin_token, pending_opinion):
-        r = client.get(f"/api/v1/firmas/{pending_opinion['doc_id']}/pdf", headers=auth(admin_token))
+        r = client.get(f"/api/v1/signatures/{pending_opinion['doc_id']}/pdf", headers=auth(admin_token))
         assert r.status_code == 200
         text_value = " ".join(_pdf_text(r.content).split())
         assert "PENDIENTE DE FIRMA" in text_value
@@ -113,9 +114,7 @@ class TestSignatureFlow:
         # 403 and not 401: the session is still valid (a 401 would make the client treat it as expired)
         assert r.status_code == 403 and "Contraseña incorrecta" in r.json()["detail"]
         failed = db.execute(
-            text(
-                "SELECT succeeded AS exito FROM access_logs WHERE action = 'documento_firma_fallida' ORDER BY id DESC LIMIT 1"
-            )
+            text("SELECT succeeded FROM access_logs WHERE action = 'documento_firma_fallida' ORDER BY id DESC LIMIT 1")
         ).scalar_one()
         assert failed is False
 
@@ -125,40 +124,53 @@ class TestSignatureFlow:
         r = _sign(client, signer["token"], doc_id)
         assert r.status_code == 200, r.text
         d = r.json()
-        assert d["estado"] == "firmado" and d["firma_tipo"] == "electronica"
-        assert d["firmante"] == {
-            "nombre": "Ingeniera Ficticia de Pruebas",
-            "profesion": "Ingeniera civil (dato de prueba)",
-            "matricula": "PRUEBA-77777-FICT",
+        assert d["status"] == "firmado" and d["signature_type"] == "electronica"
+        assert d["signer"] == {
+            "name": "Ingeniera Ficticia de Pruebas",
+            "profession": "Ingeniera civil (dato de prueba)",
+            "license_number": "PRUEBA-77777-FICT",
         }
         # The hash includes the signer: with another signer it would be another one
-        query = text(f"SELECT {columns('signed_documents')} FROM signed_documents WHERE id = :i")  # noqa: S608
+        query = text("SELECT * FROM signed_documents WHERE id = :i")
         row = dict(db.execute(query, {"i": doc_id}).mappings().one())
         from datetime import datetime
 
-        en = row["firmado_en"]
-        assert signature.signature_hash(row, row["firmante"], row["aval_reglas"], en) == d["huella_firma"]
-        other = {**row["firmante"], "matricula": "OTRA"}
-        assert signature.signature_hash(row, other, row["aval_reglas"], en) != d["huella_firma"]
+        en = row["signed_at"]
+        assert signature.signature_hash(row, row["signer"], row["rule_endorsement"], en) == d["signature_hash"]
+        other = {**row["signer"], "license_number": "OTRA"}
+        assert signature.signature_hash(row, other, row["rule_endorsement"], en) != d["signature_hash"]
         assert isinstance(en, datetime)
 
         # Signed PDF: name, licence number and QR; downloading the audit opinion delivers the signed one
-        pdf = client.get(f"/api/v1/auditoria/proyectos/{pid}/dictamen.pdf", headers=auth(admin_token))
-        assert pdf.status_code == 200 and pdf.headers["X-Huella-SHA256"] == d["huella_firma"]
+        pdf = client.get(f"/api/v1/audits/projects/{pid}/opinion.pdf", headers=auth(admin_token))
+        assert pdf.status_code == 200 and pdf.headers["X-Fingerprint-SHA256"] == d["signature_hash"]
         text_value = " ".join(_pdf_text(pdf.content).split())
         assert "Ingeniera Ficticia de Pruebas" in text_value and "PRUEBA-77777-FICT" in text_value
         assert "Firmado electrónicamente" in text_value and "PENDIENTE DE FIRMA" not in text_value
-        assert d["huella_firma"] in text_value
+        assert d["signature_hash"] in text_value
 
         # Public verification (target of the QR), without a session
-        v = client.get(f"/api/v1/auditoria/verificar/{d['huella_firma']}")
-        assert v.status_code == 200 and v.json()["valido"] and v.json()["firmante"]["matricula"] == "PRUEBA-77777-FICT"
-        v = client.get(f"/api/v1/auditoria/verificar/{pending_opinion['run']['huella_sha256']}").json()
-        assert v["estado_firma"] == "firmado" and v["huella_firma"] == d["huella_firma"]
+        v = client.get(f"/api/v1/audits/verify/{d['signature_hash']}")
+        assert (
+            v.status_code == 200
+            and v.json()["is_valid"]
+            and v.json()["signer"]["license_number"] == "PRUEBA-77777-FICT"
+        )
+        v = client.get(f"/api/v1/audits/verify/{pending_opinion['run']['fingerprint_sha256']}").json()
+        assert v["signature_status"] == "firmado" and v["signature_hash"] == d["signature_hash"]
+
+        # The address printed in the PDF delivered before E0i4 keeps answering, with the keys it always had
+        old = client.get(f"/api/v1/auditoria/verificar/{d['signature_hash']}")
+        assert old.status_code == 200, old.text
+        assert old.json()["valido"] is True and old.json()["firmante"]["matricula"] == "PRUEBA-77777-FICT"
+        old = client.get(f"/api/v1/auditoria/verificar/{pending_opinion['run']['fingerprint_sha256']}").json()
+        assert old["estado_firma"] == "firmado" and old["huella_firma"] == d["signature_hash"]
+        assert old["veredicto"] and old["proyecto"] and not {"verdict", "project", "is_valid"} & set(old)
+        assert client.get(f"/api/v1/auditoria/verificar/{'0' * 64}").status_code == 404
 
         # Immutable: neither signing again, nor the API, nor a direct UPDATE
         assert _sign(client, signer["token"], doc_id).status_code == 409
-        r = client.patch(f"/api/v1/firmas/{doc_id}", headers=auth(signer["token"]), json={"titulo": "Otro título"})
+        r = client.patch(f"/api/v1/signatures/{doc_id}", headers=auth(signer["token"]), json={"title": "Otro título"})
         assert r.status_code == 409 and "inmutable" in r.json()["detail"]
         with pytest.raises(DBAPIError, match="documento_firmado_inmutable"):
             db.execute(text("UPDATE signed_documents SET title = 'x' WHERE id = :i"), {"i": doc_id})
@@ -168,35 +180,35 @@ class TestSignatureFlow:
         db.rollback()
 
         # Void and replace, with a reason
-        url = f"/api/v1/firmas/{doc_id}/anular"
-        assert client.post(url, headers=auth(signer["token"]), json={"motivo": "x"}).status_code == 422
-        r = client.post(url, headers=auth(signer["token"]), json={"motivo": "Error en la población de diseño"})
+        url = f"/api/v1/signatures/{doc_id}/void"
+        assert client.post(url, headers=auth(signer["token"]), json={"reason": "x"}).status_code == 422
+        r = client.post(url, headers=auth(signer["token"]), json={"reason": "Error en la población de diseño"})
         assert r.status_code == 200, r.text
-        voided, replacement = r.json()["anulado"], r.json()["reemplazo"]
-        assert voided["estado"] == "anulado" and voided["reemplazado_por"] == replacement["id"]
-        assert replacement["estado"] == "pendiente_firma" and replacement["reemplaza_a"] == doc_id
-        v = client.get(f"/api/v1/auditoria/verificar/{d['huella_firma']}").json()
-        assert v["valido"] is False and v["estado"] == "anulado" and "población" in v["motivo_anulacion"]
+        voided, replacement = r.json()["voided"], r.json()["replacement"]
+        assert voided["status"] == "anulado" and voided["replaced_by_id"] == replacement["id"]
+        assert replacement["status"] == "pendiente_firma" and replacement["replaces_id"] == doc_id
+        v = client.get(f"/api/v1/audits/verify/{d['signature_hash']}").json()
+        assert v["is_valid"] is False and v["status"] == "anulado" and "población" in v["void_reason"]
         # A voided one is not modified or voided again either
-        assert client.post(url, headers=auth(signer["token"]), json={"motivo": "Otra vez"}).status_code == 409
+        assert client.post(url, headers=auth(signer["token"]), json={"reason": "Otra vez"}).status_code == 409
         assert _sign(client, signer["token"], replacement["id"]).status_code == 200
 
         actions = {
             a
             for (a,) in db.execute(
-                text("SELECT action AS accion FROM access_logs WHERE user_id = :u"), {"u": signer["id"]}
+                text("SELECT action FROM access_logs WHERE user_id = :u"), {"u": signer["id"]}
             ).fetchall()
         }
         assert {"documento_firmado", "documento_modificacion_rechazada", "documento_anulado"} <= actions
         details = db.execute(
-            text("SELECT detail::text AS detalle FROM access_logs WHERE action LIKE 'documento_%' AND user_id = :u"),
+            text("SELECT detail::text AS detail FROM access_logs WHERE action LIKE 'documento_%' AND user_id = :u"),
             {"u": signer["id"]},
         ).fetchall()
         assert all("PRUEBA-77777" not in (t or "") and ENG_PASSWORD not in (t or "") for (t,) in details)
 
     def test_altered_pdf_is_detected(self, client, admin_token, pending_opinion, db):
         path = db.execute(
-            text("SELECT base_pdf_path AS pdf_base_ruta FROM signed_documents WHERE id = :i"),
+            text("SELECT base_pdf_path FROM signed_documents WHERE id = :i"),
             {"i": pending_opinion["doc_id"]},
         ).scalar_one()
         # F11: the PDF lives in the object storage; it is altered there (pending signature: unlocked)
@@ -204,7 +216,7 @@ class TestSignatureFlow:
         from api.services.storage import storage
 
         storage().save(documents.key_for(path), documents.read(path) + b"%alterado")
-        r = client.get(f"/api/v1/firmas/{pending_opinion['doc_id']}/pdf", headers=auth(admin_token))
+        r = client.get(f"/api/v1/signatures/{pending_opinion['doc_id']}/pdf", headers=auth(admin_token))
         assert r.status_code == 409
 
     def test_expired_does_not_sign(self, client, signer, pending_opinion, db):
@@ -214,7 +226,7 @@ class TestSignatureFlow:
             UPDATE professional_profiles SET certificate_issued_on = DATE '2019-01-01',
                    certificate_expires_on = DATE '2020-01-01' WHERE id = :p
         """),
-            {"p": signer["perfil_id"]},
+            {"p": signer["profile_id"]},
         )
         db.commit()
         r = _sign(client, signer["token"], pending_opinion["doc_id"])
@@ -239,10 +251,10 @@ class TestSignableReport:
         monkeypatch.setenv("AUDIT_DIR", str(tmp_path / "aud"))
         r = report_tasks.generate_weekly_pdf.run("cerete")
         doc = signature.reference_items(db, "reporte_regulatorio", r["reporte_id"])
-        assert doc and doc["estado"] == "pendiente_firma" and doc["reglas_version"] is None
+        assert doc and doc["status"] == "pendiente_firma" and doc["rules_version"] is None
         from api.services import documents
 
-        text_value = " ".join(_pdf_text(documents.read(doc["pdf_base_ruta"])).split())
+        text_value = " ".join(_pdf_text(documents.read(doc["base_pdf_path"])).split())
         assert "PENDIENTE DE FIRMA" in text_value and "Elaboró" not in text_value
-        h = client.get("/api/v1/reportes/historial?red_codigo=cerete", headers=auth(admin_token)).json()["datos"]
-        assert any(x["firma"] and x["firma"]["estado"] == "pendiente_firma" for x in h)
+        h = client.get("/api/v1/reports/history?network_code=cerete", headers=auth(admin_token)).json()["data"]
+        assert any(x["signature"] and x["signature"]["status"] == "pendiente_firma" for x in h)

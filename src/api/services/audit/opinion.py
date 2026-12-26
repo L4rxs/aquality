@@ -5,7 +5,7 @@ Technical audit opinion in PDF (ReportLab) — week 3.
 Integrity:
 - `fingerprint_sha256`: SHA-256 of the opinion's canonical content (project, audited file,
   applied rules, scenarios, findings and verdict). It is printed in the PDF and its QR;
-  GET /api/v1/auditoria/verificar/{huella} returns the verdict and the PDF's SHA-256.
+  GET /api/v1/audits/verify/{fingerprint} returns the verdict and the PDF's SHA-256.
 - The SHA-256 of the PDF FILE cannot go inside the PDF itself: it is computed after
   generating it and stored in audit_runs.pdf_sha256.
 """
@@ -227,7 +227,7 @@ def _impact_table(imp: dict | None, cell: ParagraphStyle, peq: ParagraphStyle) -
                 Paragraph(
                     _t(
                         f"Se muestran los {len(shown_items)} de mayor caída de esos {len(rest)}; el listado completo "
-                        "está en la plataforma (/auditoria). Los cruces de límite de arriba están completos."
+                        "está en la plataforma (/audits). Los cruces de límite de arriba están completos."
                     ),
                     peq,
                 )

@@ -3,11 +3,11 @@
 Router of the two-way SCADA remote control (Phase 10.4).
 
 Endpoints:
-    POST   /api/v1/scada/control/valvula/{valvula_id}    → request an operation
-    GET    /api/v1/scada/control/comandos                → list the commands
-    POST   /api/v1/scada/control/comandos/{id}/aprobar   → approve a command
-    POST   /api/v1/scada/control/comandos/{id}/rechazar  → reject a command
-    WS     /api/v1/scada/ws/{red_id}                     → real-time stream
+    POST   /api/v1/scada/control/valves/{valve_id}    → request an operation
+    GET    /api/v1/scada/control/commands                → list the commands
+    POST   /api/v1/scada/control/commands/{id}/approve   → approve a command
+    POST   /api/v1/scada/control/commands/{id}/reject  → reject a command
+    WS     /api/v1/scada/ws/{network_id}                     → real-time stream
 
 Flow of a SCADA command:
     1. An ingeniero asks to operate a valve (POST)
@@ -47,13 +47,13 @@ REMOTE_CONTROL_ROLES = ["admin", "ingeniero"]
 
 
 @router.post(
-    "/valvula/{valvula_id}",
+    "/valves/{valve_id}",
     status_code=202,
     summary="Solicitar operación de válvula con simulación previa",
     response_description="Comando creado, simulación en progreso",
 )
 def operate_valve(
-    valvula_id: str,
+    valve_id: str,
     data: OperateValveRequest,
     request: Request,
     db: Session = Depends(get_db),
@@ -72,33 +72,33 @@ def operate_valve(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    order = svc.submit(db, valvula_id, data.estado, data.confirmar, data.red_codigo, current_user)
-    command_id = order["comando_id"]
+    order = svc.submit(db, valve_id, data.status, data.confirm, data.network_code, current_user)
+    command_id = order["command_id"]
     access_log.register(
         access_log.REMOTE_CONTROL_REQUESTED,
         request=request,
         user=current_user,
-        detail={"comando_id": command_id, "valvula_id": valvula_id, "estado_solicitado": data.estado},
+        detail={"comando_id": command_id, "valvula_id": valve_id, "estado_solicitado": data.status},
     )
     return JSONResponse(
         status_code=202,
         content={
-            "mensaje": "Comando recibido, simulación previa en progreso",
-            "comando_id": command_id,
-            "valvula_id": valvula_id,
-            "estado_solicitado": data.estado,
-            "estado": "pendiente_simulacion",
-            "creado_en": order["creado_en"],
-            "proximo_paso": f"GET /api/v1/scada/control/comandos/{command_id} para ver resultado de simulación",
+            "message": "Comando recibido, simulación previa en progreso",
+            "command_id": command_id,
+            "valve_id": valve_id,
+            "requested_status": data.status,
+            "status": "pendiente_simulacion",
+            "created_at": order["created_at"],
+            "next_step": f"GET /api/v1/scada/control/commands/{command_id} para ver resultado de simulación",
         },
     )
 
 
-@router.get("/comandos", summary="Listar comandos SCADA de la red", response_model=None)
+@router.get("/commands", summary="Listar comandos SCADA de la red", response_model=None)
 def list_commands(
-    red_codigo: str = Query(...),
-    estado: str | None = Query(default=None),
-    limite: int = Query(default=20, ge=1, le=100),
+    network_code: str = Query(...),
+    status: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(REMOTE_CONTROL_ROLES)),
 ) -> list[dict[str, Any]]:
@@ -107,12 +107,12 @@ def list_commands(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    return svc.list_items(db, red_codigo, estado, limite)
+    return svc.list_items(db, network_code, status, limit)
 
 
-@router.get("/comandos/{comando_id}", summary="Detalle de un comando SCADA", response_model=None)
+@router.get("/commands/{command_id}", summary="Detalle de un comando SCADA", response_model=None)
 def get_command(
-    comando_id: int,
+    command_id: int,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(REMOTE_CONTROL_ROLES)),
 ) -> dict[str, Any]:
@@ -121,14 +121,14 @@ def get_command(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    return svc.get(db, comando_id)
+    return svc.get(db, command_id)
 
 
 @router.post(
-    "/comandos/{comando_id}/aprobar", summary="Aprobar y registrar una orden de telecontrol", response_model=None
+    "/commands/{command_id}/approve", summary="Aprobar y registrar una orden de telecontrol", response_model=None
 )
 def approve_command(
-    comando_id: int,
+    command_id: int,
     request: Request,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(REMOTE_CONTROL_ROLES)),
@@ -140,23 +140,23 @@ def approve_command(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    order = svc.approve(db, comando_id, current_user)
+    order = svc.approve(db, command_id, current_user)
     access_log.register(
         access_log.REMOTE_CONTROL_APPROVED,
         request=request,
         user=current_user,
         detail={
-            "comando_id": comando_id,
-            "valvula_id": order["valvula_id"],
-            "estado_solicitado": order["estado_solicitado"],
+            "comando_id": command_id,
+            "valvula_id": order["valve_id"],
+            "estado_solicitado": order["requested_status"],
         },
     )
-    return {"mensaje": "Orden aprobada y registrada", **order, "estado": "ejecutado"}
+    return {"message": "Orden aprobada y registrada", **order, "status": "ejecutado"}
 
 
-@router.post("/comandos/{comando_id}/rechazar", summary="Rechazar comando SCADA", response_model=None)
+@router.post("/commands/{command_id}/reject", summary="Rechazar comando SCADA", response_model=None)
 def reject_command(
-    comando_id: int,
+    command_id: int,
     data: RejectRequest,
     request: Request,
     db: Session = Depends(get_db),
@@ -167,14 +167,14 @@ def reject_command(
 
     **Roles requeridos:** `admin`, `ingeniero`
     """
-    svc.reject(db, comando_id, data.motivo, current_user)
+    svc.reject(db, command_id, data.reason, current_user)
     access_log.register(
         access_log.REMOTE_CONTROL_REJECTED,
         request=request,
         user=current_user,
-        detail={"comando_id": comando_id, "motivo": data.motivo},
+        detail={"comando_id": command_id, "motivo": data.reason},
     )
-    return {"mensaje": "Comando rechazado", "comando_id": comando_id, "estado": "rechazado"}
+    return {"message": "Comando rechazado", "command_id": command_id, "status": "rechazado"}
 
 
 # WebSocket /ws/{red_id} — summary of the remote control every 5 s
@@ -194,8 +194,8 @@ async def _reject_handshake(websocket: WebSocket, code: int, detail: Any) -> Non
         await websocket.close(code=1008)
 
 
-@router.websocket("/ws/{red_id}")
-async def websocket_scada(websocket: WebSocket, red_id: int) -> None:
+@router.websocket("/ws/{network_id}")
+async def websocket_scada(websocket: WebSocket, network_id: int) -> None:
     """
     WebSocket that streams SCADA data in real time.
 
@@ -208,31 +208,33 @@ async def websocket_scada(websocket: WebSocket, red_id: int) -> None:
     The synchronous work (Redis and PostgreSQL) runs in a thread: it does not block the *event loop*.
     """
     try:
-        user = await asyncio.to_thread(realtime.authorize, websocket, REMOTE_CONTROL_ROLES, red_id)
+        user = await asyncio.to_thread(realtime.authorize, websocket, REMOTE_CONTROL_ROLES, network_id)
     except HTTPException as exc:
         await _reject_handshake(websocket, exc.status_code, exc.detail)
         return
 
     await websocket.accept()
-    _ws_connections.setdefault(red_id, []).append(websocket)
-    logger.info("SCADA WS: Conexión abierta para red %d (total: %d)", red_id, len(_ws_connections[red_id]))
+    _ws_connections.setdefault(network_id, []).append(websocket)
+    logger.info("SCADA WS: Conexión abierta para red %d (total: %d)", network_id, len(_ws_connections[network_id]))
     try:
         while True:
-            data = await asyncio.to_thread(realtime.run_query, user, REMOTE_CONTROL_ROLES, red_id, svc.real_time_data)
+            data = await asyncio.to_thread(
+                realtime.run_query, user, REMOTE_CONTROL_ROLES, network_id, svc.real_time_data
+            )
             if data is None:
-                logger.info("SCADA WS: Acceso terminado de %s a la red %d", user["username"], red_id)
+                logger.info("SCADA WS: Acceso terminado de %s a la red %d", user["username"], network_id)
                 await websocket.close(code=1008)
                 return
             await websocket.send_json(data)
             await asyncio.sleep(WS_INTERVAL_S)
     except WebSocketDisconnect:
-        logger.info("SCADA WS: Conexión cerrada para red %d", red_id)
+        logger.info("SCADA WS: Conexión cerrada para red %d", network_id)
     except Exception as e:
         # If the access cannot be checked (e.g. Redis down), it stops sending
-        logger.error("SCADA WS: Error en red %d: %s", red_id, e, exc_info=True)
+        logger.error("SCADA WS: Error en red %d: %s", network_id, e, exc_info=True)
     finally:
-        remaining = [ws for ws in _ws_connections.get(red_id, []) if ws != websocket]
+        remaining = [ws for ws in _ws_connections.get(network_id, []) if ws != websocket]
         if remaining:
-            _ws_connections[red_id] = remaining
+            _ws_connections[network_id] = remaining
         else:
-            _ws_connections.pop(red_id, None)
+            _ws_connections.pop(network_id, None)

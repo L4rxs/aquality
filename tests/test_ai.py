@@ -114,23 +114,23 @@ class TestStumpyComputation:
 
 
 class TestForecastEndpoint:
-    """Tests of the endpoint GET /api/v1/kpis/prediccion_demanda."""
+    """Tests of the endpoint GET /api/v1/kpis/demand-forecast."""
 
     def test_without_token_401(self, client):
         """No token → 401."""
-        response = client.get("/api/v1/kpis/prediccion_demanda?nodos=J-105")
+        response = client.get("/api/v1/kpis/demand-forecast?nodes=J-105")
         assert response.status_code == 401
 
     def test_operator_token_403(self, client, operator_token):
         """Rol cuadrilla → 403."""
         response = client.get(
-            "/api/v1/kpis/prediccion_demanda?nodos=J-105", headers={"Authorization": f"Bearer {operator_token}"}
+            "/api/v1/kpis/demand-forecast?nodes=J-105", headers={"Authorization": f"Bearer {operator_token}"}
         )
         assert response.status_code == 403
 
     def test_without_nodes_parameter_422(self, client, admin_token):
         """No nodos parameter → 422."""
-        response = client.get("/api/v1/kpis/prediccion_demanda", headers={"Authorization": f"Bearer {admin_token}"})
+        response = client.get("/api/v1/kpis/demand-forecast", headers={"Authorization": f"Bearer {admin_token}"})
         assert response.status_code == 422
 
     def test_without_a_trained_model_200(self, client, admin_token):
@@ -138,12 +138,12 @@ class TestForecastEndpoint:
         # Mock that the model folder does not exist
         with patch("os.path.exists", return_value=False):
             response = client.get(
-                "/api/v1/kpis/prediccion_demanda?nodos=J-105", headers={"Authorization": f"Bearer {admin_token}"}
+                "/api/v1/kpis/demand-forecast?nodes=J-105", headers={"Authorization": f"Bearer {admin_token}"}
             )
         assert response.status_code == 200
         data = response.json()
-        assert data["modelo_entrenado"] is False
-        assert data["predicciones"] == []
+        assert data["model_trained"] is False
+        assert data["forecasts"] == []
 
 
 class TestZeroRegressions:
@@ -162,12 +162,14 @@ class TestZeroRegressions:
 
     def test_network_geojson_still_works(self, client, admin_token):
         """The GeoJSON network endpoint still works."""
-        response = client.get("/api/v1/red/geojson/nodos/cerete", headers={"Authorization": f"Bearer {admin_token}"})
+        response = client.get(
+            "/api/v1/network-elements/geojson/nodes/cerete", headers={"Authorization": f"Bearer {admin_token}"}
+        )
         assert response.status_code in (200, 404)
 
     def test_calibration_history_still_works(self, client, admin_token):
         """The calibration history still works."""
         response = client.get(
-            "/api/v1/calibracion/historial?red_codigo=cerete", headers={"Authorization": f"Bearer {admin_token}"}
+            "/api/v1/calibrations/history?network_code=cerete", headers={"Authorization": f"Bearer {admin_token}"}
         )
         assert response.status_code == 200

@@ -24,7 +24,7 @@ from tests.f27_signature_util import ENG_PASSWORD, auth, pdf_text
 from tests.test_audit import _audit, _rule, isolated_audit  # noqa: F401
 from tests.test_f27_signature import _sign, _validate, pending_opinion, signer  # noqa: F401
 
-ENDORSEMENT = "/api/v1/firmas/reglas/aval"
+ENDORSEMENT = "/api/v1/signatures/rules/endorsement"
 
 
 @pytest.fixture
@@ -54,7 +54,7 @@ def _endorse(client, tok: str, version: str, password: str = ENG_PASSWORD, accep
     return client.post(
         ENDORSEMENT,
         headers=auth(tok),
-        json={"reglas_version": version, "password": password, "acepta_declaracion": accepts},
+        json={"rules_version": version, "password": password, "accepts_statement": accepts},
     )
 
 
@@ -63,12 +63,12 @@ class TestRuleEndorsement:
         r = client.get(ENDORSEMENT, headers=auth(admin_token))
         assert r.status_code == 200, r.text
         d = r.json()
-        assert d["reglas_version"].startswith("R-")
-        assert d["aval"]["avalado"] is False
-        assert "Declaro que revisé" in d["declaracion"]
+        assert d["rules_version"].startswith("R-")
+        assert d["endorsement"]["is_endorsed"] is False
+        assert "Declaro que revisé" in d["statement"]
 
     def test_unvalidated_profile_statement_password_and_version(self, client, signer, without_endorsements, db):  # noqa: F811
-        v = client.get(ENDORSEMENT, headers=auth(signer["token"])).json()["reglas_version"]
+        v = client.get(ENDORSEMENT, headers=auth(signer["token"])).json()["rules_version"]
         assert _endorse(client, signer["token"], v).status_code == 403  # profile pending validation
         _validate(client, signer)
         assert _endorse(client, signer["token"], v, accepts=False).status_code == 422
@@ -76,7 +76,7 @@ class TestRuleEndorsement:
         assert r.status_code == 403 and "Contraseña incorrecta" in r.json()["detail"]
         assert _endorse(client, signer["token"], "R-000000000000").status_code == 409  # old version
         success = db.execute(
-            text("SELECT succeeded AS exito FROM access_logs WHERE action = 'reglas_avaladas' ORDER BY id DESC LIMIT 1")
+            text("SELECT succeeded FROM access_logs WHERE action = 'reglas_avaladas' ORDER BY id DESC LIMIT 1")
         ).scalar()
         assert success is False
         assert db.execute(text("SELECT COUNT(*) FROM rule_endorsements")).scalar() == 0
@@ -91,36 +91,36 @@ class TestRuleEndorsement:
         db,
     ):
         # The audit opinion computed before the endorsement still says it had none.
-        pdf = client.get(f"/api/v1/firmas/{pending_opinion['doc_id']}/pdf", headers=auth(admin_token))
+        pdf = client.get(f"/api/v1/signatures/{pending_opinion['doc_id']}/pdf", headers=auth(admin_token))
         assert "REGLAS SIN AVAL PROFESIONAL" in pdf_text(pdf.content)
 
         _validate(client, signer)
-        v = client.get(ENDORSEMENT, headers=auth(signer["token"])).json()["reglas_version"]
+        v = client.get(ENDORSEMENT, headers=auth(signer["token"])).json()["rules_version"]
         r = _endorse(client, signer["token"], v)
         assert r.status_code == 200, r.text
-        endorsement = r.json()["aval"]
-        assert endorsement["avalado"] is True and endorsement["matricula"] == "PRUEBA-77777-FICT"
+        endorsement = r.json()["endorsement"]
+        assert endorsement["is_endorsed"] is True and endorsement["license_number"] == "PRUEBA-77777-FICT"
         assert _endorse(client, signer["token"], v).status_code == 409  # it already endorsed it
         actions = [
             a
             for (a,) in db.execute(
-                text("SELECT action AS accion FROM access_logs WHERE user_id = :u AND succeeded"), {"u": signer["id"]}
+                text("SELECT action FROM access_logs WHERE user_id = :u AND succeeded"), {"u": signer["id"]}
             )
         ]
         assert "reglas_avaladas" in actions
 
         # A new audit opinion with the same version names the endorsement and does not carry the mark.
         res = _audit(client, admin_token, pending_opinion["pid"])
-        assert res["firma"]["reglas_version"] == v
-        pdf = client.get(f"/api/v1/firmas/{res['firma']['documento_id']}/pdf", headers=auth(admin_token))
+        assert res["signature"]["rules_version"] == v
+        pdf = client.get(f"/api/v1/signatures/{res['signature']['document_id']}/pdf", headers=auth(admin_token))
         text_value = pdf_text(pdf.content)
         assert "REGLAS SIN AVAL PROFESIONAL" not in text_value
         assert "avalado por" in text_value and "PRUEBA-77777-FICT" in text_value
 
         # Once signed, the endorsement stays inside what was signed.
-        f = _sign(client, signer["token"], res["firma"]["documento_id"])
+        f = _sign(client, signer["token"], res["signature"]["document_id"])
         assert f.status_code == 200, f.text
-        assert f.json()["aval_reglas"]["avalado"] is True
+        assert f.json()["rule_endorsement"]["is_endorsed"] is True
 
         # The endorsement is immutable in the database.
         for sql in ("UPDATE rule_endorsements SET statement = 'x'", "DELETE FROM rule_endorsements"):
@@ -129,10 +129,10 @@ class TestRuleEndorsement:
             db.rollback()
 
         # Changing a rule changes the version: the endorsement is not carried over.
-        _rule(client, admin_token, "P_MIN_DIN_HASTA_12500", valor_min=10.5, estado_confirmacion="confirmado")
+        _rule(client, admin_token, "P_MIN_DIN_HASTA_12500", min_value=10.5, confirmation_status="confirmado")
         d = client.get(ENDORSEMENT, headers=auth(admin_token)).json()
-        assert d["reglas_version"] != v and d["aval"]["avalado"] is False
-        assert [h["vigente"] for h in d["historial"]] == [False]
+        assert d["rules_version"] != v and d["endorsement"]["is_endorsed"] is False
+        assert [h["is_current"] for h in d["history"]] == [False]
 
 
 class TestPadesInterface:
@@ -150,11 +150,11 @@ class TestPadesInterface:
             name = "ficticio"
 
             def sign_pdf(self, pdf_path: str, signer: dict[str, Any], reason: str) -> None:
-                calls.append((pdf_path, signer["matricula"]))
+                calls.append((pdf_path, signer["license_number"]))
 
         monkeypatch.setitem(digital_signature.PROVIDERS, "ficticio", Fictitious())
         monkeypatch.setenv("FIRMA_DIGITAL_PROVEEDOR", "ficticio")
-        assert digital_signature.apply(str(tmp_path / "x.pdf"), {"matricula": "PRUEBA-1-FICT"}) == "digital_pades"
+        assert digital_signature.apply(str(tmp_path / "x.pdf"), {"license_number": "PRUEBA-1-FICT"}) == "digital_pades"
         assert calls == [(str(tmp_path / "x.pdf"), "PRUEBA-1-FICT")]
 
     def test_pades_without_a_provider_does_not_sign(self, client, signer, pending_opinion, monkeypatch, db):  # noqa: F811
@@ -163,6 +163,6 @@ class TestPadesInterface:
         r = _sign(client, signer["token"], pending_opinion["doc_id"])
         assert r.status_code == 503, r.text
         status = db.execute(
-            text("SELECT status AS estado FROM signed_documents WHERE id = :i"), {"i": pending_opinion["doc_id"]}
+            text("SELECT status FROM signed_documents WHERE id = :i"), {"i": pending_opinion["doc_id"]}
         ).scalar()
         assert status == "pendiente_firma"

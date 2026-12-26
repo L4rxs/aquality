@@ -33,6 +33,7 @@ from api.core.security import (
     single_organization_install,
     verify_password,
 )
+from api.core.stored_json import to_api
 
 
 def _blocked(seconds: int) -> DomainError:
@@ -107,7 +108,7 @@ def renew(db: Session, request: Request, refresh: str | None) -> dict[str, Any]:
 
     row = db.execute(
         text("""
-            SELECT u.id, u.username, u.email, u.role_id AS rol_id, u.is_active AND o.is_active AS activo
+            SELECT u.id, u.username, u.email, u.role_id, u.is_active AND o.is_active AS is_active
             FROM users u
             JOIN organizations o ON o.id = u.organization_id
             WHERE u.id = :uid
@@ -115,10 +116,10 @@ def renew(db: Session, request: Request, refresh: str | None) -> dict[str, Any]:
         {"uid": payload.get("user_id")},
     ).fetchone()
     # S0 (P2-02): deactivating the organization also stops the renewal of its sessions
-    if not row or not row.activo or row.username != payload.get("sub"):
+    if not row or not row.is_active or row.username != payload.get("sub"):
         sessions.revoke_session(sid)
         raise DomainError(401, "Usuario inactivo o no existe")
-    user = {"id": row.id, "username": row.username, "email": row.email, "rol_id": row.rol_id}
+    user = {"id": row.id, "username": row.username, "email": row.email, "role_id": row.role_id}
     return issue_tokens(user, sid=sid, jti=new_jti)
 
 
@@ -146,10 +147,10 @@ def profile(db: Session, user_id: int) -> dict[str, Any]:
     """The user's data with the name of their role (without the password hash)."""
     row = db.execute(
         text("""
-        SELECT u.id, u.username, u.email, u.full_name AS nombre_completo,
-               u.role_id AS rol_id, u.last_login AS ultimo_login, r.name as rol_nombre,
-               u.must_change_password AS debe_cambiar_password,
-               u.organization_id AS organizacion_id, o.name AS organizacion_nombre
+        SELECT u.id, u.username, u.email, u.full_name,
+               u.role_id, u.last_login, r.name as role_name,
+               u.must_change_password,
+               u.organization_id, o.name AS organization_name
         FROM users u
         LEFT JOIN roles r ON u.role_id = r.id
         LEFT JOIN organizations o ON o.id = u.organization_id
@@ -163,13 +164,13 @@ def profile(db: Session, user_id: int) -> dict[str, Any]:
         "id": row.id,
         "username": row.username,
         "email": row.email,
-        "nombre_completo": row.nombre_completo,
-        "rol_id": row.rol_id,
-        "organizacion_id": row.organizacion_id,
-        "organizacion_nombre": row.organizacion_nombre,
-        "rol_nombre": row.rol_nombre or "desconocido",
-        "ultimo_login": row.ultimo_login,
-        "debe_cambiar_password": bool(row.debe_cambiar_password),
+        "full_name": row.full_name,
+        "role_id": row.role_id,
+        "organization_id": row.organization_id,
+        "organization_name": row.organization_name,
+        "role_name": row.role_name or "desconocido",
+        "last_login": row.last_login,
+        "must_change_password": bool(row.must_change_password),
     }
 
 
@@ -190,9 +191,9 @@ def change_password(db: Session, request: Request, user: dict[str, Any], current
     revoked = sessions.revoke_user_sessions(user["id"], except_id=user.get("sid"))
     access_log.register(access_log.PASSWORD_CHANGED, request=request, user=user, detail={"sesiones_revocadas": revoked})
     return {
-        "mensaje": "Password actualizada exitosamente",
-        "usuario_id": user["id"],
-        "sesiones_revocadas": revoked,
+        "message": "Password actualizada exitosamente",
+        "user_id": user["id"],
+        "revoked_sessions": revoked,
     }
 
 
@@ -208,13 +209,13 @@ def lockouts(user: dict[str, Any]) -> dict[str, Any]:
     counters = sessions.login_counters()
     only_one = single_organization_install()
     if not only_one:
-        own_items = accounts_only_in([c["valor"] for c in counters if c["tipo"] == "usuario"], user["organizacion_id"])
-        counters = [c for c in counters if c["tipo"] == "usuario" and c["valor"] in own_items]
+        own_items = accounts_only_in([c["value"] for c in counters if c["type"] == "usuario"], user["organization_id"])
+        counters = [c for c in counters if c["type"] == "usuario" and c["value"] in own_items]
     return {
-        "maximo_fallos": sessions.LOGIN_MAX_FAILURES,
-        "bloqueo_minutos": sessions.LOGIN_LOCKOUT_SECONDS // 60,
-        "ip_visibles": only_one,
-        "contadores": counters,
+        "max_failures": sessions.LOGIN_MAX_FAILURES,
+        "lockout_minutes": sessions.LOGIN_LOCKOUT_SECONDS // 60,
+        "visible_ips": only_one,
+        "counters": counters,
     }
 
 
@@ -236,7 +237,7 @@ def unlock(request: Request, user: dict[str, Any], kind: str, value: str) -> dic
                 "Los bloqueos por IP son comunes a todas las organizaciones de la instalación: "
                 f"vencen solos en {sessions.LOGIN_LOCKOUT_SECONDS // 60} min.",
             )
-        if value not in accounts_only_in([value], user["organizacion_id"]):
+        if value not in accounts_only_in([value], user["organization_id"]):
             raise DomainError(404, f"No hay intentos fallidos registrados para {kind} '{value}'")
     previous_items = sessions.unlock_login(kind, value)
     if previous_items is None:
@@ -253,7 +254,7 @@ def unlock(request: Request, user: dict[str, Any], kind: str, value: str) -> dic
             "estaba_bloqueado": previous_items >= sessions.LOGIN_MAX_FAILURES,
         },
     )
-    return {"tipo": kind, "valor": value, "fallos_previos": previous_items, "desbloqueado": True}
+    return {"type": kind, "value": value, "previous_failures": previous_items, "unlocked": True}
 
 
 def accesses(db: Session, limit: int, action: str | None, user_id: int | None) -> dict[str, Any]:
@@ -261,17 +262,17 @@ def accesses(db: Session, limit: int, action: str | None, user_id: int | None) -
     rows = (
         db.execute(
             text("""
-        SELECT id, logged_at AS fecha, user_id AS usuario_id, username, ip, action AS accion, succeeded AS exito,
-               resource AS recurso, detail AS detalle
+        SELECT id, logged_at AS date, user_id, username, ip, action, succeeded,
+               resource, detail
         FROM access_logs
-        WHERE (CAST(:accion AS TEXT) IS NULL OR action = :accion)
+        WHERE (CAST(:action AS TEXT) IS NULL OR action = :action)
           AND (CAST(:uid AS INTEGER) IS NULL OR user_id = :uid)
         ORDER BY logged_at DESC, id DESC
         LIMIT :lim
     """),
-            {"accion": action, "uid": user_id, "lim": limit},
+            {"action": action, "uid": user_id, "lim": limit},
         )
         .mappings()
         .all()
     )
-    return {"datos": [dict(r) for r in rows], "total": len(rows)}
+    return {"data": [{**r, "detail": to_api(r["detail"])} for r in rows], "total": len(rows)}

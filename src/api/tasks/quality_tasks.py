@@ -51,9 +51,9 @@ def _simulate_network(db, network_code: str, inp: str, ts: datetime) -> int | No
 
     cfg = db.execute(
         text("""
-        SELECT chlorine_inlet_dose AS cloro_dosis_entrada, chlorine_min_allowed AS cloro_min_admisible,
-               decay_constant AS constante_decaimiento,
-               chlorine_max_allowed AS cloro_max_admisible, max_water_age_hours AS edad_agua_max_horas
+        SELECT chlorine_inlet_dose, chlorine_min_allowed,
+               decay_constant,
+               chlorine_max_allowed, max_water_age_hours
         FROM quality_settings
         WHERE network_id = (SELECT id FROM networks WHERE code = :c)
     """),

@@ -19,4 +19,4 @@ def get_module_attention(
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),
 ) -> ModuleAttention:
     """Pendientes por módulo según el rol: solo lectura, sin cifras supuestas y con lo más grave primero."""
-    return svc.module_attention(db, current_user["rol_nombre"], network_id)
+    return svc.module_attention(db, current_user["role_name"], network_id)

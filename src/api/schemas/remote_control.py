@@ -9,16 +9,16 @@ from pydantic import BaseModel, Field
 class OperateValveRequest(BaseModel):
     """Solicitud para operar una válvula."""
 
-    estado: str = Field(
+    status: str = Field(
         ...,
         description="Estado deseado: 'open' o 'closed'",
         pattern="^(open|closed)$",
     )
-    confirmar: bool = Field(
+    confirm: bool = Field(
         ...,
         description="Confirmación obligatoria del operador (debe ser true)",
     )
-    red_codigo: str = Field(
+    network_code: str = Field(
         ...,
         description="Código de la red",
     )
@@ -28,20 +28,20 @@ class CommandResponse(BaseModel):
     """Respuesta de un comando SCADA."""
 
     id: int
-    valvula_id: str
-    estado_solicitado: str
-    estado: str
-    riesgo_alto: bool
-    nodos_afectados: int
-    delta_max_negativo: float | None = None
-    simulacion_previa: dict[str, Any] | None = None
-    motivo_rechazo: str | None = None
-    creado_en: str
-    simulado_en: str | None = None
-    ejecutado_en: str | None = None
+    valve_id: str
+    requested_status: str
+    status: str
+    is_high_risk: bool
+    affected_nodes: int
+    max_negative_delta: float | None = None
+    prior_simulation: dict[str, Any] | None = None
+    rejection_reason: str | None = None
+    created_at: str
+    simulated_at: str | None = None
+    executed_at: str | None = None
 
 
 class RejectRequest(BaseModel):
     """Rechazo manual de una orden, con su motivo."""
 
-    motivo: str = Field(..., min_length=5, max_length=500)
+    reason: str = Field(..., min_length=5, max_length=500)

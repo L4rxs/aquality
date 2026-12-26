@@ -37,7 +37,7 @@ def check_system_health():
 
     # Alerts for data that is not fresh
     freshness = health.get("data_freshness", {})
-    sim_data = freshness.get("ultima_simulacion", {})
+    sim_data = freshness.get("last_simulation", {})
 
     if sim_data.get("status") == "stale":
         age = sim_data.get("age_minutes", 0)

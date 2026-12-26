@@ -2,7 +2,7 @@
 """
 Platform times: stored in UTC, shown in Colombian time.
 
-F9 step 0 (F6 verification on the user's PC): `/calibracion` showed 16:57 instead of
+F9 step 0 (F6 verification on the user's PC): `/calibrations` showed 16:57 instead of
 11:57. Five inherited columns are `TIMESTAMP` without a zone (`calibrations.created_at`,
 `completed_at` and `approved_at`, the load time of `billing_data` and
 `adjusted_nodes.created_at`) and hold the `NOW()` of a server in UTC. The API sent them

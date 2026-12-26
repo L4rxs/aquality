@@ -9,7 +9,6 @@ from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import JSONResponse
 
 from api.core import rls
-from api.core.compat import DeprecatedAliases
 from api.core.health import get_health_status
 from api.core.logging import log_requests, setup_logging
 from api.core.problems import register as register_problem_handlers
@@ -23,6 +22,7 @@ from api.routers import (
 )
 from api.routers.ai import router as ai_router  # F5: AI status per network
 from api.routers.alerts import router as alerts_router
+from api.routers.audit import printed_links as printed_links_router
 from api.routers.audit import router as audit_router  # Week 3
 from api.routers.auth import router as auth_router
 from api.routers.balance import router as balance_router  # Phase 6A
@@ -59,7 +59,7 @@ async def lifespan(app: FastAPI):
 
 # F6: the interactive documentation is no longer public. FastAPI does not publish /docs, /redoc or /openapi.json; they
 # are served below as routes that require the `admin` role (session cookie or Bearer), so the cross-cutting F2 test
-# covers them. Step 4 of the demo no longer uses it (/calibracion screen).
+# covers them. Step 4 of the demo no longer uses it (/calibrations screen).
 app = FastAPI(
     title="Aquality API",
     version="9.5.0",
@@ -90,24 +90,18 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
     allow_headers=["Authorization", "Content-Type"],
     # Integrity hashes of the PDFs (audit opinion and reports). Retry-After: wait of the login lockout (429, F2).
-    # X-Enlace-Visita: new link of the visit plan carried by the QR of the PDF (F12)
+    # X-Visit-Link: new link of the visit plan carried by the QR of the PDF (F12)
     expose_headers=[
         "X-Content-SHA256",
-        "X-Huella-SHA256",
+        "X-Fingerprint-SHA256",
         "Content-Disposition",
         "Retry-After",
-        "X-Enlace-Visita",
-        "X-Enlace-Visita-Id",
-        "X-Enlace-Visita-Nuevo",
-        "X-Debe-Cambiar-Password",  # F27b: initial password still to be changed
-        "Deprecation",  # F13: deprecated aliases of `municipio`
-        "Link",
+        "X-Visit-Link",
+        "X-Visit-Link-Id",
+        "X-Visit-Link-New",
+        "X-Must-Change-Password",  # F27b: initial password still to be changed
     ],
 )
-
-# F13: deprecated aliases of `municipio` (route and parameters) for one version. Added last: it is the outermost
-# middleware and translates before routing.
-app.add_middleware(DeprecatedAliases)
 
 
 # Routers
@@ -125,11 +119,12 @@ app.include_router(balance_router)  # Phase 6A (prefix already set in the router
 app.include_router(quality_router)  # Phase 6B (prefix already set in the router)
 app.include_router(reports_router)  # Phase 6C (prefix already set in the router)
 app.include_router(telemetry.router)  # Phase 7A (prefix already set in the router)
-app.include_router(tasks.router, prefix="/api/v1/tareas", tags=["Tareas Async"])
+app.include_router(tasks.router, prefix="/api/v1/tasks", tags=["Tareas Async"])
 app.include_router(overview_router)
 app.include_router(scada_control_router, prefix="/api/v1")  # Phase 10.4 Sprint 4
 app.include_router(networks_router, prefix="/api/v1")
 app.include_router(field_router, prefix="/api/v1")  # Week 2: field measurements
+app.include_router(printed_links_router, prefix="/api/v1")  # QR of the PDFs already delivered
 app.include_router(audit_router, prefix="/api/v1")  # Week 3: project audit
 app.include_router(ai_router, prefix="/api/v1")  # F5
 app.include_router(visits_router, prefix="/api/v1")  # F12

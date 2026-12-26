@@ -56,7 +56,7 @@ def temporary_network(db, tmp_path):
 
 def _tile_bytes(db, function: str, z: int, x: int, y: int, network: int) -> int:
     return db.execute(
-        text(f"SELECT length({function}(:z, :x, :y, json_build_object('red', :r)))"),  # noqa: S608 - nombre fijo
+        text(f"SELECT length({function}(:z, :x, :y, json_build_object('network', :r)))"),  # noqa: S608 - nombre fijo
         {"z": z, "x": x, "y": y, "r": network},
     ).scalar_one()
 
@@ -65,7 +65,7 @@ class TestTilesByNetwork:
     def test_the_version_changes_on_every_import(self, temporary_network):
         db, mid, path = temporary_network
         version = lambda: db.execute(  # noqa: E731
-            text("SELECT tiles_version AS teselas_version FROM networks WHERE id = :m"), {"m": mid}
+            text("SELECT tiles_version FROM networks WHERE id = :m"), {"m": mid}
         ).scalar_one()
         before = version()
         import_network(str(path), "red_f27_paso0", recreate=True, db=db)
@@ -104,13 +104,13 @@ class TestTilesByNetwork:
 
     def test_martin_publishes_the_functions(self):
         config = yaml.safe_load((ROOT / "martin" / "config.yaml").read_text())
-        assert set(config["postgres"]["functions"]) == {"mvt_red_nodos", "mvt_red_tuberias"}
+        assert set(config["postgres"]["functions"]) == {"mvt_network_nodes", "mvt_network_pipes"}
         assert not config["postgres"].get("tables")  # F13: without the views of every network
 
     def test_api_returns_the_version(self, client, admin_token):
-        r = client.get("/api/v1/redes/", headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get("/api/v1/networks/", headers={"Authorization": f"Bearer {admin_token}"})
         assert r.status_code == 200
-        assert all(isinstance(network.get("teselas_version"), str) for network in r.json())
+        assert all(isinstance(network.get("tiles_version"), str) for network in r.json())
 
 
 class TestSectors:
@@ -119,7 +119,7 @@ class TestSectors:
         import_network(str(path), "red_f27_paso0", recreate=True, db=db)
         rows = db.execute(
             text("""
-            SELECT code AS codigo, nodes AS nodos, ST_GeometryType(geom), is_active AS activo FROM hydraulic_sectors
+            SELECT code, nodes, ST_GeometryType(geom), is_active FROM hydraulic_sectors
              WHERE network_id = :m ORDER BY code
         """),
             {"m": mid},

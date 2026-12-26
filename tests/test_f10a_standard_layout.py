@@ -265,13 +265,13 @@ class TestRfc9457Errors:
         assert c["title"] == "No encontrado"
 
     def test_422_with_fields_in_spanish(self, client, admin_token) -> None:
-        r = client.post("/api/v1/escenarios/", headers={"Authorization": f"Bearer {admin_token}"}, json={})
+        r = client.post("/api/v1/scenarios/", headers={"Authorization": f"Bearer {admin_token}"}, json={})
         c = self._is_problem(r, 422)
         assert c["detail"].startswith("La solicitud tiene datos no válidos")
-        assert any(e["mensaje"] == "Campo obligatorio" for e in c["errores"])
+        assert any(e["message"] == "Campo obligatorio" for e in c["errors"])
 
     def test_dictionary_detail_becomes_extensions(self, client, admin_token) -> None:
-        r = client.get("/api/v1/escenarios/999999999", headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get("/api/v1/scenarios/999999999", headers={"Authorization": f"Bearer {admin_token}"})
         c = self._is_problem(r, 404)
         assert c["error_code"] == "SCENARIO_NOT_FOUND"
 

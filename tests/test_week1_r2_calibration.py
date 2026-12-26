@@ -161,9 +161,7 @@ class TestValidationAgainstMeasurements:
         assert res["estado"] == STATUS_BILLING_ONLY
         assert res["advertencia"]
         assert res["mae_despues"] is None
-        saved = db.execute(
-            text("SELECT status AS estado FROM calibrations WHERE id = :i"), {"i": res["calibracion_id"]}
-        ).scalar()
+        saved = db.execute(text("SELECT status FROM calibrations WHERE id = :i"), {"i": res["calibracion_id"]}).scalar()
         assert saved == STATUS_BILLING_ONLY
 
     def test_consistent_measurements_stay_pending_approval(self, db, cerete_network, inp_copy):

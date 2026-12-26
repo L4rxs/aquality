@@ -86,5 +86,8 @@ def test_every_function_has_one_name():
 def test_every_route_group_has_one_name():
     groups = {p.split("/")[3] for p in app.openapi()["paths"] if p.startswith("/api/v1/")}
     names = _names("Rutas de la API (`/api/v1/…`)")
-    assert names.keys() == groups
+    # `auditoria` stays only for the verification address printed in the QR code of delivered documents
+    printed = [p for p in app.openapi()["paths"] if p.startswith("/api/v1/auditoria/")]
+    assert printed == ["/api/v1/auditoria/verificar/{huella}"]
+    assert set(names.values()) == groups - {"auditoria"}
     assert len(set(names.values())) == len(names)

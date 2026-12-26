@@ -5,6 +5,7 @@ from celery.result import AsyncResult
 from fastapi import APIRouter, Depends
 
 from api.core.security import require_role
+from api.core.stored_json import to_api
 from api.deps import get_db
 from api.services import async_tasks
 from core.celery_app import celery_app
@@ -37,11 +38,11 @@ def get_task_status(
             "result": None,
             "error": None,
             "progress": 0,
-            "etapa": None,
-            "mensaje": None,
+            "stage": None,
+            "message": None,
             "started_at": None,
-            "estado_db": None,
-            "intentos": None,
+            "db_status": None,
+            "attempts": None,
         }
 
     if db_status == "COMPLETED":
@@ -51,14 +52,14 @@ def get_task_status(
         return {
             "task_id": task_id,
             "state": "SUCCESS",
-            "result": row[1],
+            "result": to_api(row[1]),
             "error": row[2],
             "progress": 100,
-            "etapa": None,
-            "mensaje": None,
+            "stage": None,
+            "message": None,
             "started_at": row[3].isoformat() if row[3] else None,
-            "estado_db": db_status,
-            "intentos": row[4],
+            "db_status": db_status,
+            "attempts": row[4],
         }
 
     # Actual state in Celery. If the backend's metadata is corrupt (e.g. a manual FAILURE without exc_type), fall back
@@ -76,8 +77,8 @@ def get_task_status(
         error = str(res.result) if failed else (row[2] if row else None)
         info = res.info
         progress = info.get("progress", 0) if isinstance(info, dict) else 0
-        stage = info.get("etapa") if isinstance(info, dict) and not ready else None
-        message = info.get("mensaje") if isinstance(info, dict) and not ready else None
+        stage = info.get("stage") if isinstance(info, dict) and not ready else None
+        message = info.get("message") if isinstance(info, dict) and not ready else None
     except Exception as exc:
         logger.warning(f"Meta de Celery ilegible para tarea {task_id}, usando BD: {exc}", exc_info=True)
         state = db_status or "PENDING"
@@ -96,12 +97,12 @@ def get_task_status(
     return {
         "task_id": task_id,
         "state": state,
-        "result": result,
+        "result": to_api(result),
         "error": error,
         "progress": 100 if state == "SUCCESS" else progress,
-        "etapa": stage,
-        "mensaje": message,
+        "stage": stage,
+        "message": message,
         "started_at": row[3].isoformat() if row and row[3] else None,
-        "estado_db": db_status,
-        "intentos": row[4] if row else None,
+        "db_status": db_status,
+        "attempts": row[4] if row else None,
     }

@@ -27,6 +27,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.local_time import iso_utc
+from api.core.stored_json import to_api
 from api.services.regulatory import RegulatoryService
 
 logger = logging.getLogger(__name__)
@@ -41,23 +42,23 @@ def _nodes_outside(
     order = "ASC" if kind == "presion_baja" else "DESC"
     rows = db.execute(
         text(f"""
-        SELECT r.node_id AS nodo_id, {aggregated} AS presion
+        SELECT r.node_id, {aggregated} AS pressure
           FROM simulation_results r
           JOIN nodes n ON n.network_id = r.network_id AND n.id = r.node_id
-         WHERE r.network_id = :red AND r.timestamp >= :ini AND r.timestamp < :fin
+         WHERE r.network_id = :network AND r.timestamp >= :ini AND r.timestamp < :end
            AND r.pressure IS NOT NULL AND n.type = 'junction'
          GROUP BY r.node_id
-        HAVING {aggregated} {comparison} :umbral
+        HAVING {aggregated} {comparison} :threshold
          ORDER BY 2 {order}, 1
     """),
         {
-            "red": network_id,
+            "network": network_id,
             "ini": datetime.fromisoformat(start),
-            "fin": datetime.fromisoformat(end),
-            "umbral": threshold,
+            "end": datetime.fromisoformat(end),
+            "threshold": threshold,
         },
     ).fetchall()
-    return [{"nodo_id": f[0], "presion_mca": round(float(f[1]), 3)} for f in rows]
+    return [{"node_id": f[0], "pressure_mwc": round(float(f[1]), 3)} for f in rows]
 
 
 def network_pressure_status(db: Session, network_id: int) -> dict[str, Any]:
@@ -66,13 +67,13 @@ def network_pressure_status(db: Session, network_id: int) -> dict[str, Any]:
     alerts = (
         db.execute(
             text("""
-        SELECT id, type AS tipo, severity AS severidad, description AS descripcion,
-               suggested_action AS accion_sugerida, created_at, detail AS detalle
+        SELECT id, type, severity, description,
+               suggested_action, created_at, detail
           FROM alerts
-         WHERE network_id = :red AND is_active AND origin = 'simulacion' AND type IN ('presion_baja', 'presion_alta')
+         WHERE network_id = :network AND is_active AND origin = 'simulacion' AND type IN ('presion_baja', 'presion_alta')
          ORDER BY created_at DESC, id DESC
     """),
-            {"red": network_id},
+            {"network": network_id},
         )
         .mappings()
         .all()
@@ -80,14 +81,14 @@ def network_pressure_status(db: Session, network_id: int) -> dict[str, Any]:
 
     by_type: dict[str, dict[str, Any]] = {}
     for a in alerts:
-        if a["tipo"] in by_type:
+        if a["type"] in by_type:
             continue  # the most recent of each type (check_alerts deactivates the previous ones)
-        detail = a["detalle"] or {}
+        detail = a["detail"] or {}
         period = detail.get("periodo") or {}
         threshold = detail.get("umbral_mca")
         nodes: list[dict[str, Any]] = []
         if threshold is not None and period.get("inicio") and period.get("fin"):
-            nodes = _nodes_outside(db, network_id, a["tipo"], float(threshold), period["inicio"], period["fin"])
+            nodes = _nodes_outside(db, network_id, a["type"], float(threshold), period["inicio"], period["fin"])
         count_value = detail.get("nodos_afectados")
         if count_value is not None and len(nodes) != int(count_value):
             # The results of that period changed after the alert: it is said, not disguised.
@@ -98,59 +99,59 @@ def network_pressure_status(db: Session, network_id: int) -> dict[str, Any]:
                 count_value,
                 len(nodes),
             )
-        by_type[a["tipo"]] = {
-            "alerta_id": a["id"],
-            "conteo": int(count_value) if count_value is not None else len(nodes),
-            "evaluados": detail.get("nodos_evaluados"),
-            "umbral_mca": threshold,
-            "regla": detail.get("regla"),
-            "periodo": period or None,
-            "nodos": nodes,
-            "nodos_coinciden": count_value is None or len(nodes) == int(count_value),
+        by_type[a["type"]] = {
+            "alert_id": a["id"],
+            "count": int(count_value) if count_value is not None else len(nodes),
+            "evaluated": detail.get("nodos_evaluados"),
+            "threshold_mwc": threshold,
+            "rule": detail.get("regla"),
+            "period": to_api(period) or None,
+            "nodes": nodes,
+            "nodes_match": count_value is None or len(nodes) == int(count_value),
         }
 
     def summary(kind: str, key: str) -> dict[str, Any]:
         rule = thresholds[key]
         if kind in by_type:
-            return {**by_type[kind], "sin_regla": False}
+            return {**by_type[kind], "without_rule": False}
         if rule.get("valor") is None:
             return {
-                "conteo": None,
-                "sin_regla": True,
-                "nota": rule.get("nota"),
-                "nodos": [],
-                "umbral_mca": None,
-                "evaluados": None,
-                "periodo": None,
+                "count": None,
+                "without_rule": True,
+                "note": rule.get("nota"),
+                "nodes": [],
+                "threshold_mwc": None,
+                "evaluated": None,
+                "period": None,
             }
         return {
-            "conteo": 0,
-            "sin_regla": False,
-            "nodos": [],
-            "umbral_mca": rule.get("valor"),
-            "evaluados": None,
-            "periodo": None,
+            "count": 0,
+            "without_rule": False,
+            "nodes": [],
+            "threshold_mwc": rule.get("valor"),
+            "evaluated": None,
+            "period": None,
         }
 
     return {
-        "red_id": network_id,
-        "fuente": "Alertas agrupadas de la última simulación (F5) con los umbrales de auditoria_reglas",
-        "umbrales": {"minima": thresholds["minima"].get("valor"), "maxima": thresholds["maxima"].get("valor")},
-        "bajo_minimo": summary("presion_baja", "minima"),
-        "sobre_maximo": summary("presion_alta", "maxima"),
-        "alertas": [
+        "network_id": network_id,
+        "source": "Alertas agrupadas de la última simulación (F5) con los umbrales de auditoria_reglas",
+        "thresholds": {"minimum": thresholds["minima"].get("valor"), "maximum": thresholds["maxima"].get("valor")},
+        "below_minimum": summary("presion_baja", "minima"),
+        "above_maximum": summary("presion_alta", "maxima"),
+        "alerts": [
             {
                 "id": a["id"],
-                "tipo": a["tipo"],
-                "severidad": a["severidad"],
-                "descripcion": a["descripcion"],
-                "accion_sugerida": a["accion_sugerida"],
-                "creada_en": iso_utc(a["created_at"]),
-                "periodo": (a["detalle"] or {}).get("periodo"),
-                "nodos_afectados": (a["detalle"] or {}).get("nodos_afectados"),
-                "peores": (a["detalle"] or {}).get("peores", []),
+                "type": a["type"],
+                "severity": a["severity"],
+                "description": a["description"],
+                "suggested_action": a["suggested_action"],
+                "created_at": iso_utc(a["created_at"]),
+                "period": to_api((a["detail"] or {}).get("periodo")),
+                "affected_nodes": (a["detail"] or {}).get("nodos_afectados"),
+                "worst": to_api((a["detail"] or {}).get("peores", [])),
             }
             for a in alerts
-            if by_type.get(a["tipo"], {}).get("alerta_id") == a["id"]
+            if by_type.get(a["type"], {}).get("alert_id") == a["id"]
         ],
     }

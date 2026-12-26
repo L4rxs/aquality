@@ -5,7 +5,7 @@ Automatic calibration pipeline - phase 3B
 
 Week 2: the pipeline NEVER modifies the active model. It generates a candidate that F11 uploads to
 the object storage (``calibrados/<code>/calibrado_<id>.inp``) and that is only promoted with
-approve_calibration() (POST /api/v1/calibracion/{id}/aprobar), as a new version of the
+approve_calibration() (POST /api/v1/calibrations/{id}/approve), as a new version of the
 ``ModelStore``.
 
 Corrections applied in v1.0.1:
@@ -74,7 +74,7 @@ def run_calibration_pipeline(
         try:
             if task_id:
                 previous = db.execute(
-                    text("SELECT id, status AS estado FROM calibrations WHERE task_id = :t"), {"t": task_id}
+                    text("SELECT id, status FROM calibrations WHERE task_id = :t"), {"t": task_id}
                 ).fetchone()
                 if previous and previous[1] not in ("ejecutando", "error"):
                     logger.info("[CAL] La tarea %s ya terminó (calibración %s, %s)", task_id, previous[0], previous[1])
@@ -170,13 +170,13 @@ def run_calibration_pipeline(
             )
 
             # Week 2: the calibration NEVER modifies red_activa.inp. The calibration is recorded and a CANDIDATE is
-            # written that only a human promotes with POST /api/v1/calibracion/{id}/aprobar.
+            # written that only a human promotes with POST /api/v1/calibrations/{id}/approve.
             calibration_id = db.execute(
                 text("""
                     INSERT INTO calibrations (
                         network_id, period_month, period_year, status,
                         previous_inp_file, inp_base_sha256, executed_by, task_id
-                    ) VALUES (:mun, :mes, :ano, 'ejecutando', :activo, :sha, :usr, :tid)
+                    ) VALUES (:mun, :mes, :ano, 'ejecutando', :is_active, :sha, :usr, :tid)
                     ON CONFLICT (task_id) WHERE task_id IS NOT NULL DO UPDATE SET
                         status = 'ejecutando', completed_at = NULL,
                         previous_inp_file = EXCLUDED.previous_inp_file,
@@ -187,7 +187,7 @@ def run_calibration_pipeline(
                     "mun": network_id,
                     "mes": period_month,
                     "ano": period_year,
-                    "activo": documents.ref(base_key),
+                    "is_active": documents.ref(base_key),
                     "sha": base_sha,
                     "usr": user_id,
                     "tid": task_id,
@@ -257,7 +257,7 @@ def _assign_nodes_spatially(db: Session, df: pd.DataFrame, network_id: int) -> p
                ST_Distance(
                    geom::geography,
                    ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography
-               ) AS distancia_m
+               ) AS distance_m
         FROM nodes
         WHERE network_id = :mun_id
           AND geom IS NOT NULL
@@ -266,7 +266,7 @@ def _assign_nodes_spatially(db: Session, df: pd.DataFrame, network_id: int) -> p
               ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography,
               100
           )
-        ORDER BY distancia_m
+        ORDER BY distance_m
         LIMIT 1
         """
     )
@@ -322,7 +322,7 @@ def _add_demands_by_node(
                     INSERT INTO billing_data
                         (network_id, connection_id, period_month, period_year,
                          consumption_m3, epanet_node_id, source)
-                    VALUES (:mun_id, :conn_id, :mes, :ano, :m3, :nodo_id, 'pipeline_calibracion')
+                    VALUES (:mun_id, :conn_id, :mes, :ano, :m3, :node_id, 'pipeline_calibracion')
                     ON CONFLICT (network_id, connection_id, period_year, period_month)
                     DO UPDATE SET
                         consumption_m3     = EXCLUDED.consumption_m3,
@@ -335,7 +335,7 @@ def _add_demands_by_node(
                     "mes": month,
                     "ano": year,
                     "m3": float(total_m3),
-                    "nodo_id": str(node_id),
+                    "node_id": str(node_id),
                 },
             )
         except Exception as exc:
@@ -396,7 +396,7 @@ MAE_THRESHOLD_MWC = 5.0
 
 STATUS_BILLING_ONLY = "calibrado_solo_facturacion"
 
-# Phrase that must be typed to approve a candidate without field validation (F6). The /calibracion screen asks for it
+# Phrase that must be typed to approve a candidate without field validation (F6). The /calibrations screen asks for it
 # as it is; the API checks it if it arrives and stores it in calibrations.confirmation_text and in access_logs.
 NO_VALIDATION_PHRASE = "Apruebo sin validación de campo"
 
@@ -600,15 +600,15 @@ def _validate_and_save(
     candidate_sha = file_sha256(candidate_path) if os.path.exists(candidate_path) else None
     candidate_ref = None
     if candidate_sha:
-        code = db.execute(text("SELECT code AS codigo FROM networks WHERE id = :m"), {"m": network_id}).scalar_one()
+        code = db.execute(text("SELECT code FROM networks WHERE id = :m"), {"m": network_id}).scalar_one()
         candidate_ref = documents.save_file(
             candidate_path, candidate_key(code, calibration_id), content_type="text/plain"
         )
     db.execute(
         text("""
             UPDATE calibrations SET
-                adjusted_nodes = :nodos, mae_before = :mae_ant, mae_after = :mae_desp,
-                mean_factor = :factor, status = :estado,
+                adjusted_nodes = :nodes, mae_before = :mae_ant, mae_after = :mae_desp,
+                mean_factor = :factor, status = :status,
                 candidate_inp_file = :cand, validated_pairs = :pares,
                 warning = :adv, candidate_sha256 = :cand_sha,
                 completed_at = NOW()
@@ -618,11 +618,11 @@ def _validate_and_save(
             "adv": warning,
             "cand_sha": candidate_sha,
             "id": calibration_id,
-            "nodos": len(adjustments),
+            "nodes": len(adjustments),
             "mae_ant": round(mae_before, 4) if mae_before is not None else None,
             "mae_desp": round(mae_after, 4) if mae_after is not None else None,
             "factor": mean_factor,
-            "estado": status,
+            "status": status,
             "cand": candidate_ref,
             "pares": pair_count,
         },
@@ -635,11 +635,11 @@ def _validate_and_save(
                 INSERT INTO adjusted_nodes (calibration_id, node_id, demand_before,
                                              demand_after, applied_factor,
                                              computed_factor, was_clamped)
-                VALUES (:cal_id, :nodo_id, :ant, :desp, :factor, :calc, :lim)
+                VALUES (:cal_id, :node_id, :ant, :desp, :factor, :calc, :lim)
             """),
             {
                 "cal_id": calibration_id,
-                "nodo_id": fit["nodo_id"],
+                "node_id": fit["nodo_id"],
                 "ant": fit["demanda_antes_lps"],
                 "desp": fit["demanda_despues_lps"],
                 "factor": fit["factor_aplicado"],
@@ -699,10 +699,10 @@ def approve_calibration(
     """
     row = db.execute(
         text("""
-            SELECT c.id, c.status AS estado, c.candidate_inp_file AS archivo_inp_candidato, c.inp_base_sha256,
-                   m.code AS codigo, m.id,
-                   c.mae_before AS mae_antes, c.mae_after AS mae_despues, c.validated_pairs AS pares_validados,
-                   c.candidate_sha256 AS candidato_sha256
+            SELECT c.id, c.status, c.candidate_inp_file, c.inp_base_sha256,
+                   m.code, m.id,
+                   c.mae_before, c.mae_after, c.validated_pairs,
+                   c.candidate_sha256
             FROM calibrations c JOIN networks m ON m.id = c.network_id
             WHERE c.id = :id
         """),
@@ -717,7 +717,7 @@ def approve_calibration(
     if status == STATUS_BILLING_ONLY and not confirm_without_validation:
         raise ApprovalError(
             "Calibración SIN validación de campo: para aprobarla envíe "
-            "confirmar_sin_validacion=true asumiendo esa limitación",
+            "confirm_without_validation=true asumiendo esa limitación",
             422,
         )
     text_value = (confirmation_text or "").strip() or None
@@ -807,27 +807,27 @@ def _get_pressure_measurements(db: Session, network_id: int, day_count: int = 30
     rows = db.execute(
         text(
             """
-            SELECT node_id AS nodo_id, hora, AVG(presion) AS presion
+            SELECT node_id, hour, AVG(pressure) AS pressure
             FROM (
                 SELECT node_id,
-                       EXTRACT(HOUR FROM window_start AT TIME ZONE 'America/Bogota')::int AS hora,
-                       mean_value AS presion
+                       EXTRACT(HOUR FROM window_start AT TIME ZONE 'America/Bogota')::int AS hour,
+                       mean_value AS pressure
                 FROM telemetry_averages
                 WHERE network_id = :mun_id
                   AND sensor_type = 'presion'
-                  AND window_start > NOW() - make_interval(days => :dias)
+                  AND window_start > NOW() - make_interval(days => :days)
                 UNION ALL
                 -- Semana 2: lecturas de manómetro y data-logger
                 SELECT node_id,
-                       EXTRACT(HOUR FROM measured_at AT TIME ZONE 'America/Bogota')::int AS hora,
-                       pressure_mwc AS presion
+                       EXTRACT(HOUR FROM measured_at AT TIME ZONE 'America/Bogota')::int AS hour,
+                       pressure_mwc AS pressure
                 FROM field_measurements
                 WHERE network_id = :mun_id
-                  AND measured_at > NOW() - make_interval(days => :dias)
+                  AND measured_at > NOW() - make_interval(days => :days)
             ) med
-            GROUP BY node_id, hora
+            GROUP BY node_id, hour
             """
         ),
-        {"mun_id": network_id, "dias": day_count},
+        {"mun_id": network_id, "days": day_count},
     ).fetchall()
     return {(str(r[0]), int(r[1])): float(r[2]) for r in rows if r[2] is not None}

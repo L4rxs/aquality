@@ -21,6 +21,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.errors import DomainError
+from api.core.stored_json import to_api, to_stored
 from api.schemas.scenarios import ScenarioChangeCreate, ScenarioCreate
 
 logger = logging.getLogger(__name__)
@@ -39,10 +40,10 @@ VALID_TYPES = [
 
 # Required parameter of each type and the example shown if it is missing
 REQUIRED_PARAMETER: dict[str, tuple[str, dict[str, float]]] = {
-    "cambiar_diametro": ("diametro_mm", {"diametro_mm": 300}),
-    "cambiar_rugosidad": ("rugosidad", {"rugosidad": 100}),
-    "agregar_demanda": ("demanda_ls", {"demanda_ls": 5.0}),
-    "cambiar_elevacion": ("elevacion_m", {"elevacion_m": 45.0}),
+    "cambiar_diametro": ("diameter_mm", {"diameter_mm": 300}),
+    "cambiar_rugosidad": ("roughness", {"roughness": 100}),
+    "agregar_demanda": ("demand_ls", {"demand_ls": 5.0}),
+    "cambiar_elevacion": ("elevation_m", {"elevation_m": 45.0}),
 }
 
 SIMULATABLE_STATUSES = ["borrador", "error"]
@@ -63,65 +64,65 @@ def _not_found(scenario_id: int) -> DomainError:
 def validate_changes(changes: list[ScenarioChangeCreate]) -> None:
     """Type in the whitelist and required parameter present; 400 otherwise."""
     for mod in changes:
-        if mod.tipo not in VALID_TYPES:
+        if mod.type not in VALID_TYPES:
             raise DomainError(
                 400,
-                f"Tipo de modificación inválido: '{mod.tipo}'",
+                f"Tipo de modificación inválido: '{mod.type}'",
                 error_code="SCENARIO_INVALID_MOD_TYPE",
-                tipos_validos=VALID_TYPES,
+                valid_types=VALID_TYPES,
             )
     for mod in changes:
-        required = REQUIRED_PARAMETER.get(mod.tipo)
-        if required and required[0] not in mod.parametros:
+        required = REQUIRED_PARAMETER.get(mod.type)
+        if required and required[0] not in mod.parameters:
             raise DomainError(
                 400,
-                f"Modificación '{mod.tipo}' requiere parámetro '{required[0]}'",
+                f"Modificación '{mod.type}' requiere parámetro '{required[0]}'",
                 error_code="SCENARIO_MISSING_PARAM",
-                elemento_id=mod.elemento_id,
-                ejemplo=required[1],
+                element_id=mod.element_id,
+                example=required[1],
             )
 
 
 def create(db: Session, data: ScenarioCreate, user: dict[str, Any]) -> dict[str, Any]:
     """Creates the scenario as ``borrador`` with its modifications and returns its summary."""
     row = db.execute(
-        text("SELECT id, code AS codigo FROM networks WHERE code = :cod"),
-        {"cod": data.red_codigo},
+        text("SELECT id, code FROM networks WHERE code = :cod"),
+        {"cod": data.network_code},
     ).fetchone()
     if not row:
         raise DomainError(
             404,
-            f"Red hidráulica '{data.red_codigo}' no encontrada",
+            f"Red hidráulica '{data.network_code}' no encontrada",
             error_code="SCENARIO_RED_NOT_FOUND",
-            sugerencia="Consulta GET /api/v1/redes para ver los códigos válidos",
+            suggestion="Consulta GET /api/v1/networks para ver los códigos válidos",
         )
-    validate_changes(data.modificaciones)
+    validate_changes(data.changes)
 
     scenario_id, created_at = db.execute(
         text("""
             INSERT INTO scenarios
                 (network_id, name, description, status, created_by, created_at)
             VALUES
-                (:mun_id, :nombre, :desc, 'borrador', :usuario_id, NOW())
-            RETURNING id, created_at AS creado_en
+                (:mun_id, :name, :desc, 'borrador', :user_id, NOW())
+            RETURNING id, created_at
         """),
-        {"mun_id": row[0], "nombre": data.nombre, "desc": data.descripcion, "usuario_id": user["id"]},
+        {"mun_id": row[0], "name": data.name, "desc": data.description, "user_id": user["id"]},
     ).one()
 
-    for mod in data.modificaciones:
+    for mod in data.changes:
         db.execute(
             text("""
                 INSERT INTO scenario_changes
                     (scenario_id, type, element_id, parameters, description, created_at)
                 VALUES
-                    (:esc_id, :tipo, :elem_id, CAST(:params AS jsonb), :desc_mod, NOW())
+                    (:esc_id, :type, :elem_id, CAST(:params AS jsonb), :desc_mod, NOW())
             """),
             {
                 "esc_id": scenario_id,
-                "tipo": mod.tipo,
-                "elem_id": mod.elemento_id,
-                "params": json.dumps(mod.parametros),
-                "desc_mod": mod.descripcion,
+                "type": mod.type,
+                "elem_id": mod.element_id,
+                "params": json.dumps(to_stored(mod.parameters)),
+                "desc_mod": mod.description,
             },
         )
     db.commit()
@@ -129,51 +130,51 @@ def create(db: Session, data: ScenarioCreate, user: dict[str, Any]) -> dict[str,
     logger.info(
         "Escenario creado: id=%d nombre='%s' modificaciones=%d usuario=%s",
         scenario_id,
-        data.nombre,
-        len(data.modificaciones),
+        data.name,
+        len(data.changes),
         user.get("username"),
     )
     return {
         "id": scenario_id,
-        "nombre": data.nombre,
-        "descripcion": data.descripcion,
-        "red_codigo": data.red_codigo,
-        "estado": "borrador",
-        "num_modificaciones": len(data.modificaciones),
-        "creado_en": created_at.isoformat() if created_at else datetime.now().isoformat(),
+        "name": data.name,
+        "description": data.description,
+        "network_code": data.network_code,
+        "status": "borrador",
+        "change_count": len(data.changes),
+        "created_at": created_at.isoformat() if created_at else datetime.now().isoformat(),
     }
 
 
 def list_items(db: Session, network_code: str, status: str | None, limit: int) -> list[dict[str, Any]]:
     """Scenarios of the network, most recent first; empty list if there are none."""
     query = """
-        SELECT e.id, e.name AS nombre, e.description AS descripcion, m.code AS codigo, e.status AS estado,
-               COUNT(me.id) as num_mods, e.created_at AS creado_en, e.simulated_at AS simulado_en
+        SELECT e.id, e.name, e.description, m.code, e.status,
+               COUNT(me.id) as num_mods, e.created_at, e.simulated_at
         FROM scenarios e
         JOIN networks m ON e.network_id = m.id
         LEFT JOIN scenario_changes me ON e.id = me.scenario_id
-        WHERE m.code = :codigo
+        WHERE m.code = :code
     """
-    params: dict[str, Any] = {"codigo": network_code, "limite": limit}
+    params: dict[str, Any] = {"code": network_code, "limit": limit}
     if status:
-        query += " AND e.status = :estado"
-        params["estado"] = status
+        query += " AND e.status = :status"
+        params["status"] = status
     query += """
         GROUP BY e.id, e.name, e.description, m.code, e.status,
                  e.created_at, e.simulated_at
         ORDER BY e.created_at DESC
-        LIMIT :limite
+        LIMIT :limit
     """
     return [
         {
             "id": r[0],
-            "nombre": r[1],
-            "descripcion": r[2],
-            "red_codigo": r[3],
-            "estado": r[4],
-            "num_modificaciones": r[5],
-            "creado_en": _iso(r[6]),
-            "simulado_en": _iso(r[7]),
+            "name": r[1],
+            "description": r[2],
+            "network_code": r[3],
+            "status": r[4],
+            "change_count": r[5],
+            "created_at": _iso(r[6]),
+            "simulated_at": _iso(r[7]),
         }
         for r in db.execute(text(query), params).fetchall()
     ]
@@ -193,9 +194,9 @@ def _results(db: Session, scenario_id: int) -> tuple[list[dict[str, Any]], dict[
     """The 50 nodes with the worst pressure Δ and the summary with its traffic light."""
     rows = db.execute(
         text("""
-            SELECT r.node_id AS nodo_id, r.simulation_hour AS hora_simulacion, r.base_pressure_mwc AS presion_base_mca,
-                   r.modified_pressure_mwc AS presion_modificada_mca, r.pressure_delta_mwc AS presion_delta_mca,
-                   r.raised_alert AS alerta_generada,
+            SELECT r.node_id, r.simulation_hour, r.base_pressure_mwc,
+                   r.modified_pressure_mwc, r.pressure_delta_mwc,
+                   r.raised_alert,
                    ST_Y(n.geom) AS lat, ST_X(n.geom) AS lon
             FROM scenario_results r
             JOIN scenarios e ON e.id = r.scenario_id
@@ -208,12 +209,12 @@ def _results(db: Session, scenario_id: int) -> tuple[list[dict[str, Any]], dict[
     ).fetchall()
     results = [
         {
-            "nodo_id": r[0],
-            "hora": r[1],
-            "presion_base_mca": _f(r[2]),
-            "presion_modificada_mca": _f(r[3]),
-            "delta_presion_mca": _f(r[4]),
-            "alerta": r[5],
+            "node_id": r[0],
+            "hour": r[1],
+            "base_pressure_mwc": _f(r[2]),
+            "modified_pressure_mwc": _f(r[3]),
+            "pressure_delta_mwc": _f(r[4]),
+            "alert": r[5],
             # Real coordinates of the node (null if it has no geometry)
             "lat": _f(r[6]),
             "lon": _f(r[7]),
@@ -223,12 +224,12 @@ def _results(db: Session, scenario_id: int) -> tuple[list[dict[str, Any]], dict[
     stats = db.execute(
         text("""
             SELECT
-                COUNT(DISTINCT node_id) as total_nodos,
+                COUNT(DISTINCT node_id) as total_nodes,
                 COUNT(DISTINCT node_id) FILTER (WHERE pressure_delta_mwc > 0) as nodos_mejoran,
                 COUNT(DISTINCT node_id) FILTER (WHERE pressure_delta_mwc <= 0) -
                     COUNT(DISTINCT node_id) FILTER (WHERE raised_alert) as nodos_leve,
                 -- Crítico = caída de CAIDA_CRITICA_OPERACION (auditoria_reglas), marcada al simular
-                COUNT(DISTINCT node_id) FILTER (WHERE raised_alert) as nodos_criticos,
+                COUNT(DISTINCT node_id) FILTER (WHERE raised_alert) as critical_nodes,
                 MIN(pressure_delta_mwc) as delta_min,
                 MAX(pressure_delta_mwc) as delta_max,
                 ROUND(AVG(pressure_delta_mwc)::numeric, 2) as delta_promedio
@@ -240,13 +241,13 @@ def _results(db: Session, scenario_id: int) -> tuple[list[dict[str, Any]], dict[
     summary = None
     if stats:
         summary = {
-            "total_nodos": stats[0],
-            "nodos_mejoran_verde": stats[1],
-            "nodos_leve_amarillo": stats[2],
-            "nodos_criticos_rojo": stats[3],
-            "delta_min_mca": _f(stats[4]),
-            "delta_max_mca": _f(stats[5]),
-            "delta_promedio_mca": _f(stats[6]),
+            "total_nodes": stats[0],
+            "improved_nodes_green": stats[1],
+            "mild_nodes_yellow": stats[2],
+            "critical_nodes_red": stats[3],
+            "min_delta_mwc": _f(stats[4]),
+            "max_delta_mwc": _f(stats[5]),
+            "mean_delta_mwc": _f(stats[6]),
         }
     return results, summary
 
@@ -255,8 +256,8 @@ def detail(db: Session, scenario_id: int) -> dict[str, Any]:
     """Scenario with its modifications and, if completed, its results and summary."""
     scenario = db.execute(
         text("""
-            SELECT e.id, e.name AS nombre, e.description AS descripcion, m.code AS codigo, e.status AS estado,
-                   e.created_at AS creado_en, e.simulated_at AS simulado_en, e.result_notes AS notas_resultado
+            SELECT e.id, e.name, e.description, m.code, e.status,
+                   e.created_at, e.simulated_at, e.result_notes
             FROM scenarios e
             JOIN networks m ON e.network_id = m.id
             WHERE e.id = :id
@@ -268,14 +269,16 @@ def detail(db: Session, scenario_id: int) -> dict[str, Any]:
 
     mods = db.execute(
         text("""
-            SELECT type AS tipo, element_id AS elemento_id, parameters AS parametros, description AS descripcion
+            SELECT type, element_id, parameters, description
             FROM scenario_changes
             WHERE scenario_id = :id
             ORDER BY id
         """),
         {"id": scenario_id},
     ).fetchall()
-    changes = [{"tipo": m[0], "elemento_id": m[1], "parametros": _parameters(m[2]), "descripcion": m[3]} for m in mods]
+    changes = [
+        {"type": m[0], "element_id": m[1], "parameters": to_api(_parameters(m[2])), "description": m[3]} for m in mods
+    ]
 
     results: list[dict[str, Any]] | None = None
     summary: dict[str, Any] | None = None
@@ -284,16 +287,16 @@ def detail(db: Session, scenario_id: int) -> dict[str, Any]:
 
     return {
         "id": scenario[0],
-        "nombre": scenario[1],
-        "descripcion": scenario[2],
-        "red_codigo": scenario[3],
-        "estado": scenario[4],
-        "modificaciones": changes,
-        "resultados": results,
-        "resumen_resultados": summary,
-        "notas_resultado": scenario[7],
-        "creado_en": _iso(scenario[5]),
-        "simulado_en": _iso(scenario[6]),
+        "name": scenario[1],
+        "description": scenario[2],
+        "network_code": scenario[3],
+        "status": scenario[4],
+        "changes": changes,
+        "results": results,
+        "results_summary": summary,
+        "result_notes": scenario[7],
+        "created_at": _iso(scenario[5]),
+        "simulated_at": _iso(scenario[6]),
     }
 
 
@@ -314,13 +317,13 @@ def pipes_for_shutdown(
     rows = (
         db.execute(
             text(f"""
-        SELECT id, start_node AS nodo_inicio, end_node AS nodo_fin, diameter_mm AS diametro_mm, length_m AS longitud_m, material,
-               {geom_column} AS geometria
+        SELECT id, start_node, end_node, diameter_mm, length_m, material,
+               {geom_column} AS geometry
           FROM pipes
-         WHERE network_id = :red AND is_active AND COALESCE(type, 'pipe') = 'pipe' {ids_filter}
+         WHERE network_id = :network AND is_active AND COALESCE(type, 'pipe') = 'pipe' {ids_filter}
          ORDER BY id
     """),
-            {"red": network_id, "ids": ids or []},
+            {"network": network_id, "ids": ids or []},
         )
         .mappings()
         .all()
@@ -331,13 +334,13 @@ def pipes_for_shutdown(
         "features": [
             {
                 "type": "Feature",
-                "geometry": f["geometria"],
+                "geometry": f["geometry"],
                 "properties": {
                     "id": f["id"],
-                    "nodo_inicio_id": f["nodo_inicio"],
-                    "nodo_fin_id": f["nodo_fin"],
-                    "diametro_mm": _f(f["diametro_mm"]),
-                    "longitud_m": _f(f["longitud_m"]),
+                    "start_node_id": f["start_node"],
+                    "end_node_id": f["end_node"],
+                    "diameter_mm": _f(f["diameter_mm"]),
+                    "length_m": _f(f["length_m"]),
                     "material": f["material"],
                 },
             }
@@ -348,15 +351,15 @@ def pipes_for_shutdown(
 
 def enqueue_shutdown(db: Session, network_id: int, pipe_id: str, user: dict[str, Any]) -> dict[str, Any]:
     """Validates the pipe and enqueues the shutdown analysis in the interactive queue."""
-    network = db.execute(text("SELECT id, code AS codigo FROM networks WHERE id = :id"), {"id": network_id}).first()
+    network = db.execute(text("SELECT id, code FROM networks WHERE id = :id"), {"id": network_id}).first()
     if not network:
         raise DomainError(404, f"La red {network_id} no existe")
     pipe = db.execute(
         text("""
         SELECT COALESCE(type, 'pipe') FROM pipes
-         WHERE network_id = :red AND id = :tub AND is_active
+         WHERE network_id = :network AND id = :tub AND is_active
     """),
-        {"red": network_id, "tub": pipe_id},
+        {"network": network_id, "tub": pipe_id},
     ).first()
     if not pipe:
         raise DomainError(404, f"La tubería '{pipe_id}' no existe en la red {network[1]}")
@@ -380,7 +383,7 @@ def enqueue_shutdown(db: Session, network_id: int, pipe_id: str, user: dict[str,
     logger.info(
         "Cierre encolado: red=%s tubería=%s task_id=%s usuario=%s", network[1], pipe_id, task_id, user.get("username")
     )
-    return {"task_id": task_id, "estado": "encolado", "red_id": network_id, "tuberia_id": pipe_id}
+    return {"task_id": task_id, "status": "encolado", "network_id": network_id, "pipe_id": pipe_id}
 
 
 def enqueue_simulation(db: Session, scenario_id: int, user: dict[str, Any]) -> str:
@@ -391,7 +394,7 @@ def enqueue_simulation(db: Session, scenario_id: int, user: dict[str, Any]) -> s
     """
     scenario = db.execute(
         text("""
-            SELECT e.id, e.status AS estado, e.network_id AS red_id, m.code AS codigo
+            SELECT e.id, e.status, e.network_id, m.code
             FROM scenarios e
             JOIN networks m ON e.network_id = m.id
             WHERE e.id = :id
@@ -446,9 +449,7 @@ def enqueue_simulation(db: Session, scenario_id: int, user: dict[str, Any]) -> s
 
 def remove(db: Session, scenario_id: int, user: dict[str, Any]) -> None:
     """Deletes the scenario (modifications and results go by CASCADE); not while it is simulating."""
-    scenario = db.execute(
-        text("SELECT id, status AS estado FROM scenarios WHERE id = :id"), {"id": scenario_id}
-    ).fetchone()
+    scenario = db.execute(text("SELECT id, status FROM scenarios WHERE id = :id"), {"id": scenario_id}).fetchone()
     if not scenario:
         raise _not_found(scenario_id)
     if scenario[1] == "simulando":
@@ -456,7 +457,7 @@ def remove(db: Session, scenario_id: int, user: dict[str, Any]) -> None:
             400,
             "No se puede eliminar un escenario mientras se está simulando",
             error_code="SCENARIO_SIMULATING",
-            sugerencia="Espere a que finalice la simulación o reporte el error",
+            suggestion="Espere a que finalice la simulación o reporte el error",
         )
     db.execute(text("DELETE FROM scenarios WHERE id = :id"), {"id": scenario_id})
     db.commit()

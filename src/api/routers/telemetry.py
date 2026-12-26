@@ -35,7 +35,7 @@ from api.services import telemetry_ingestion, telemetry_summary
 # 2. ROUTER
 # =============================================================================
 
-router = APIRouter(prefix="/api/v1/telemetria", tags=["Telemetría IoT"])
+router = APIRouter(prefix="/api/v1/telemetry", tags=["Telemetría IoT"])
 
 # =============================================================================
 # 3. SCHEMAS (Pydantic v2 with field_validator)
@@ -58,20 +58,20 @@ class ReadingSchema(BaseModel):
     se marca calidad_dato='fuera_rango' pero NO se rechaza (persistir para auditoría).
     """
 
-    red_id: int
-    nodo_id: str
+    network_id: int
+    node_id: str
     timestamp: datetime
-    tipo_sensor: str
-    valor: float
-    calidad_dato: str = "valido"
+    sensor_type: str
+    value: float
+    data_quality: str = "valido"
 
-    @field_validator("tipo_sensor")
+    @field_validator("sensor_type")
     @classmethod
     def validate_sensor_type(cls, v):
         """Checks that sensor_type is one of the allowed ones."""
         valid_types = ("presion", "caudal", "cloro")
         if v not in valid_types:
-            raise ValueError(f"tipo_sensor '{v}' no válido. Permitidos: {valid_types}")
+            raise ValueError(f"sensor_type '{v}' no válido. Permitidos: {valid_types}")
         return v
 
     @model_validator(mode="after")
@@ -83,10 +83,10 @@ class ReadingSchema(BaseModel):
         If the value is out of range, it sets data_quality='fuera_rango'.
         It NEVER rejects the reading (it is stored for the SCADA audit).
         """
-        if self.tipo_sensor in PHYSICAL_RANGES:
-            min_v, max_v = PHYSICAL_RANGES[self.tipo_sensor]
-            if not (min_v <= self.valor <= max_v):
-                self.calidad_dato = "fuera_rango"
+        if self.sensor_type in PHYSICAL_RANGES:
+            min_v, max_v = PHYSICAL_RANGES[self.sensor_type]
+            if not (min_v <= self.value <= max_v):
+                self.data_quality = "fuera_rango"
         return self
 
 
@@ -95,9 +95,9 @@ class ReadingSchema(BaseModel):
 # =============================================================================
 
 
-@router.post("/ingesta", response_model=None, summary="Ingesta Telemetria")
+@router.post("/ingestion", response_model=None, summary="Ingesta Telemetria")
 def ingest_telemetry(
-    lecturas: list[ReadingSchema],
+    readings: list[ReadingSchema],
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ) -> dict[str, Any]:
@@ -111,23 +111,23 @@ def ingest_telemetry(
     Returns:
         dict: {"recibidos": N, "rechazados": N, "errores": [...], "timestamp": "ISO-8601 UTC"}
     """
-    return telemetry_ingestion.ingest(db, [lec.model_dump() for lec in lecturas])
+    return telemetry_ingestion.ingest(db, [lec.model_dump() for lec in readings])
 
 
-@router.get("/fusion/{nodo_id}", response_model=None, summary="Consultar Fusion")
+@router.get("/fusion/{node_id}", response_model=None, summary="Consultar Fusion")
 def query_fusion(
-    nodo_id: str,
-    red_id: int = Query(..., description="ID de la red (PK compuesta)"),
+    node_id: str,
+    network_id: int = Query(..., description="ID de la red (PK compuesta)"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "ingeniero"])),
 ) -> dict[str, Any]:
     """Fusión gemelo-sensor de un nodo: presión medida, simulada y su diferencia (últimas 24 ventanas)."""
-    return telemetry_ingestion.fusion(db, nodo_id, red_id)
+    return telemetry_ingestion.fusion(db, node_id, network_id)
 
 
-@router.get("/sensores", response_model=None, summary="Resumen Sensores")
+@router.get("/sensors", response_model=None, summary="Resumen Sensores")
 def sensors_summary(
-    red_id: int = Query(..., description="ID de la red"),
+    network_id: int = Query(..., description="ID de la red"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_role(["admin", "gerencia", "ingeniero", "operador"])),
 ) -> dict[str, Any]:
@@ -135,4 +135,4 @@ def sensors_summary(
 
     Solo mediciones reales; sin sensores responde ``sin_datos`` con el motivo, nunca series de ejemplo.
     """
-    return telemetry_summary.summary(db, red_id)
+    return telemetry_summary.summary(db, network_id)

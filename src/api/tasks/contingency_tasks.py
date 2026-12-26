@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 def analyze_contingency(
     self: Any, network_id: int, element_type: str, element_ids: list[str], start_hour: int, duration_h: int
 ) -> dict[str, Any]:
-    """The result lives in ``async_tasks.result`` and is read with GET /tareas/{task_id}."""
+    """The result lives in ``async_tasks.result`` and is read with GET /tasks/{task_id}."""
     from api.services import contingency as svc
     from api.services.audit.opinion import file_sha256
     from api.services.confidence import levels_summary
@@ -36,9 +36,7 @@ def analyze_contingency(
         try:
             network = (
                 db.execute(
-                    text(
-                        "SELECT id, code AS codigo, name AS nombre, population AS poblacion FROM networks WHERE id = :id"
-                    ),
+                    text("SELECT id, code, name, population FROM networks WHERE id = :id"),
                     {"id": network_id},
                 )
                 .mappings()
@@ -47,26 +45,26 @@ def analyze_contingency(
             if not network:
                 return {"estado": "error", "mensaje": f"La red {network_id} no existe"}
             report(self, 10, "modelo", "Copiando el modelo activo de la red")
-            source = _get_base_inp_path(network["codigo"])
+            source = _get_base_inp_path(network["code"])
             if not source or not os.path.exists(source):
                 return {
                     "estado": "error",
-                    "mensaje": f"No se encontró el modelo activo de la red '{network['codigo']}'",
+                    "mensaje": f"No se encontró el modelo activo de la red '{network['code']}'",
                 }
             # Same lock as scenarios and shutdowns: a half-promoted model is never read
-            db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :c))"), {"c": network["codigo"]})
+            db.execute(text("SELECT pg_advisory_xact_lock(hashtext('inp_lock_' || :c))"), {"c": network["code"]})
             temp_dir = tempfile.mkdtemp(prefix=f"contingency_{network_id}_")
             copy = os.path.join(temp_dir, "modelo.inp")
             shutil.copyfile(source, copy)
             db.commit()
 
             rules = RegulatoryService(db)
-            minimum = rules.min_pressure(network["poblacion"])
+            minimum = rules.min_pressure(network["population"])
             drop = rules.critical_drop()
             nodes = db.execute(
                 text("SELECT id, sector, ST_X(geom), ST_Y(geom) FROM nodes WHERE network_id = :id"), {"id": network_id}
             ).all()
-            version = ModelStore(db).active_version(network["codigo"])
+            version = ModelStore(db).active_version(network["code"])
             sha256 = file_sha256(copy)
             confidence = levels_summary(db, network_id)
             db.commit()
@@ -92,7 +90,7 @@ def analyze_contingency(
             result.update(
                 {
                     "estado": "completado",
-                    "network": {"id": network["id"], "code": network["codigo"], "name": network["nombre"]},
+                    "network": {"id": network["id"], "code": network["code"], "name": network["name"]},
                     "model": {
                         # Only if the copy really is that version (another one may have been promoted meanwhile)
                         "version": version.number if version and version.sha256 == sha256 else None,
@@ -105,7 +103,7 @@ def analyze_contingency(
             )
             logger.info(
                 "[CONTINGENCY] network=%s type=%s elements=%d hours=%d seconds=%s",
-                network["codigo"],
+                network["code"],
                 element_type,
                 len(element_ids),
                 duration_h,

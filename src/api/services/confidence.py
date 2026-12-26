@@ -65,21 +65,21 @@ def recompute_levels(db: Session, network_id: int) -> dict[str, int]:
     """
     db.execute(
         text("""
-            WITH red AS (
+            WITH network AS (
                 SELECT model_version_id AS mv FROM networks WHERE id = :m
             ),
-            evidencia AS (
+            evidence AS (
                 SELECT
                     n.network_id,
-                    n.id AS nodo_id,
-                    red.mv,
+                    n.id AS node_id,
+                    network.mv,
                     sim.ult_sim,
                     cal.cal_id,
                     med.med_id,
                     med.measured_at AS ult_val,
                     med.delta_mwc
                 FROM nodes n
-                CROSS JOIN red
+                CROSS JOIN network
                 LEFT JOIN LATERAL (
                     SELECT MAX(r.timestamp) AS ult_sim
                     FROM simulation_results r
@@ -92,7 +92,7 @@ def recompute_levels(db: Session, network_id: int) -> dict[str, int]:
                     WHERE c.network_id = n.network_id AND na.node_id = n.id
                       AND c.status = 'aprobado'
                       -- F11: N2 solo si la calibración produjo la versión activa del modelo
-                      AND (red.mv IS NULL OR c.model_version_id = red.mv)
+                      AND (network.mv IS NULL OR c.model_version_id = network.mv)
                     ORDER BY c.approved_at DESC NULLS LAST
                     LIMIT 1
                 ) cal ON true
@@ -103,7 +103,7 @@ def recompute_levels(db: Session, network_id: int) -> dict[str, int]:
                       AND m.simulated_pressure_mwc IS NOT NULL
                       AND m.measured_at > NOW() - make_interval(days => :dias_val)
                       -- F11: N3 solo con mediciones comparadas contra la versión activa
-                      AND (red.mv IS NULL OR m.model_version_id = red.mv)
+                      AND (network.mv IS NULL OR m.model_version_id = network.mv)
                     ORDER BY m.measured_at DESC
                     LIMIT 1
                 ) med ON true
@@ -117,15 +117,15 @@ def recompute_levels(db: Session, network_id: int) -> dict[str, int]:
                         WHEN ult_sim IS NOT NULL
                              AND ult_sim > NOW() - make_interval(hours => :horas_sim) THEN 1
                         ELSE 0
-                    END AS nivel
-                FROM evidencia
+                    END AS level
+                FROM evidence
             )
             INSERT INTO node_confidence (
                 network_id, node_id, level, confidence_level, last_simulation,
                 calibration_id, measurement_id, last_validation, delta_mwc, model_version_id, updated_at
             )
-            SELECT network_id, nodo_id, nivel,
-                   CASE nivel WHEN 3 THEN 'validado_campo' WHEN 2 THEN 'calibrado_facturacion'
+            SELECT network_id, node_id, level,
+                   CASE level WHEN 3 THEN 'validado_campo' WHEN 2 THEN 'calibrado_facturacion'
                               WHEN 1 THEN 'simulado' ELSE 'topologia' END,
                    ult_sim, cal_id, med_id, ult_val, delta_mwc, mv, NOW()
             FROM clasif
@@ -159,7 +159,7 @@ def recompute_levels(db: Session, network_id: int) -> dict[str, int]:
 def levels_summary(db: Session, network_id: int) -> dict:
     rows = db.execute(
         text("""
-            SELECT level AS nivel, COUNT(*) FROM node_confidence
+            SELECT level, COUNT(*) FROM node_confidence
             WHERE network_id = :m GROUP BY level
         """),
         {"m": network_id},
@@ -469,7 +469,7 @@ def _saved_fingerprint(db: Session, network_id: int) -> str | None:
     """Fingerprint of the stored band if EVERY node with a level has it; otherwise ``None``."""
     row = db.execute(
         text("""
-            SELECT COUNT(*) FILTER (WHERE estimated_min_pressure IS NULL) AS sin_banda,
+            SELECT COUNT(*) FILTER (WHERE estimated_min_pressure IS NULL) AS without_band,
                    MIN(band_assumptions->>'huella') AS h1, MAX(band_assumptions->>'huella') AS h2
               FROM node_confidence WHERE network_id = :m
         """),
@@ -505,7 +505,7 @@ def recompute_confidence(
         levels: dict[Any, Any] = {
             row[0]: row[1]
             for row in db.execute(
-                text("SELECT node_id AS nodo_id, level AS nivel FROM node_confidence WHERE network_id = :m"),
+                text("SELECT node_id, level FROM node_confidence WHERE network_id = :m"),
                 {"m": network_id},
             ).fetchall()
         }

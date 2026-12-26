@@ -39,7 +39,7 @@ def compute_water_balance():
         # Get EVERY network with simulations (without depending on the configuration)
         networks = db.execute(
             text("""
-            SELECT DISTINCT m.id, m.code AS codigo, m.name AS nombre
+            SELECT DISTINCT m.id, m.code, m.name
             FROM networks m
             JOIN simulation_results rs ON rs.network_id = m.id
         """)
@@ -70,9 +70,9 @@ def compute_water_balance():
                 text("""
                 SELECT
                     SUM(CASE WHEN n.type IN ('reservoir', 'tank')
-                        THEN ABS(rs.demand) ELSE 0 END) AS entrada,
+                        THEN ABS(rs.demand) ELSE 0 END) AS inflow,
                     SUM(CASE WHEN n.type = 'junction'
-                        THEN rs.demand ELSE 0 END) AS consumido
+                        THEN rs.demand ELSE 0 END) AS consumed
                 FROM simulation_results rs
                 JOIN nodes n ON rs.node_id = n.id AND rs.network_id = n.network_id
                 WHERE rs.network_id = :m AND rs.timestamp = :t
@@ -96,8 +96,8 @@ def compute_water_balance():
             # Real minimum night flow: lowest total hourly flow (junctions) in the previous 24 h.
             min_night_flow_row = db.execute(
                 text("""
-                SELECT MIN(suma) FROM (
-                    SELECT SUM(rs.demand) AS suma
+                SELECT MIN(total) FROM (
+                    SELECT SUM(rs.demand) AS total
                     FROM simulation_results rs
                     JOIN nodes n ON rs.node_id = n.id AND rs.network_id = n.network_id
                     WHERE rs.network_id = :m AND n.type = 'junction'

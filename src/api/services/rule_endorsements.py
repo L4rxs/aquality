@@ -25,6 +25,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.errors import DomainError
+from api.core.stored_json import to_api
 from api.services import professional_profile
 
 logger = logging.getLogger(__name__)
@@ -50,23 +51,23 @@ def current_version(db: Session) -> str:
 
 def _current_endorsement(row: dict[str, Any], today: date | None = None) -> tuple[bool, str | None]:
     """Whether an endorsement still endorses new opinions, and why not."""
-    if row.get("revocado_en"):
+    if row.get("revoked_at"):
         return False, "revocado"
-    profile = {"estado": row["perfil_estado"], "certificado_vence": row["certificado_vence"]}
-    if row.get("perfil_activo") is False:
+    profile = {"status": row["profile_status"], "certificate_expires_on": row["certificate_expires_on"]}
+    if row.get("profile_active") is False:
         return False, "perfil desactivado"
-    if profile["estado"] != "validado":
+    if profile["status"] != "validado":
         return False, "perfil no validado"
-    if professional_profile.validity_status(profile, today)["vigencia"] in ("vencido", "sin_certificado"):
+    if professional_profile.validity_status(profile, today)["validity"] in ("vencido", "sin_certificado"):
         return False, "certificado de vigencia vencido"
     return True, None
 
 
 _SQL_ENDORSEMENTS = """
-    SELECT a.id, a.rules_version AS reglas_version, a.engineer AS ingeniero, a.engineer_id AS ingeniero_id,
-           a.profile_id AS perfil_id, a.endorsed_at AS avalado_en,
-           r.revoked_at AS revocado_en, r.reason AS motivo_revocacion,
-           p.is_active AS perfil_activo, p.status AS perfil_estado, p.certificate_expires_on AS certificado_vence
+    SELECT a.id, a.rules_version, a.engineer, a.engineer_id,
+           a.profile_id, a.endorsed_at,
+           r.revoked_at, r.reason AS revocation_reason,
+           p.is_active AS profile_active, p.status AS profile_status, p.certificate_expires_on
     FROM rule_endorsements a
     LEFT JOIN endorsement_revocations r ON r.endorsement_id = a.id
     LEFT JOIN professional_profiles p ON p.id = a.profile_id
@@ -86,14 +87,14 @@ def endorsement_for_version(db: Session, rules_version: str) -> dict[str, Any]:
     for row in rows:
         if not _current_endorsement(dict(row))[0]:
             continue
-        engineer = row["ingeniero"]
+        engineer = row["engineer"]
         return {
             "avalado": True,
             "reglas_version": rules_version,
             "aval_id": row["id"],
             "nombre": engineer["nombre"],
             "matricula": engineer["matricula"],
-            "fecha": row["avalado_en"].date().isoformat(),
+            "fecha": row["endorsed_at"].date().isoformat(),
         }
     return {"avalado": False, "reglas_version": rules_version}
 
@@ -108,23 +109,23 @@ def status(db: Session) -> dict[str, Any]:
         out.append(
             {
                 "id": h["id"],
-                "reglas_version": h["reglas_version"],
-                "nombre": h["ingeniero"]["nombre"],
-                "matricula": h["ingeniero"]["matricula"],
-                "ingeniero_id": h["ingeniero_id"],
-                "avalado_en": h["avalado_en"].isoformat() if isinstance(h["avalado_en"], datetime) else None,
-                "vigente": h["reglas_version"] == version,
-                "avala": current,
-                "motivo_no_avala": reason,
-                "revocado_en": h["revocado_en"].isoformat() if isinstance(h["revocado_en"], datetime) else None,
-                "motivo_revocacion": h["motivo_revocacion"],
+                "rules_version": h["rules_version"],
+                "name": h["engineer"]["nombre"],
+                "license_number": h["engineer"]["matricula"],
+                "engineer_id": h["engineer_id"],
+                "endorsed_at": h["endorsed_at"].isoformat() if isinstance(h["endorsed_at"], datetime) else None,
+                "is_current": h["rules_version"] == version,
+                "endorses": current,
+                "not_endorsing_reason": reason,
+                "revoked_at": h["revoked_at"].isoformat() if isinstance(h["revoked_at"], datetime) else None,
+                "revocation_reason": h["revocation_reason"],
             }
         )
     return {
-        "reglas_version": version,
-        "aval": endorsement_for_version(db, version),
-        "declaracion": ENDORSEMENT_STATEMENT,
-        "historial": out,
+        "rules_version": version,
+        "endorsement": to_api(endorsement_for_version(db, version)),
+        "statement": ENDORSEMENT_STATEMENT,
+        "history": out,
     }
 
 
@@ -139,7 +140,7 @@ def revoke(db: Session, endorsement_id: int, user_id: int, is_admin: bool, reaso
     row = (
         db.execute(
             text(
-                "SELECT a.engineer_id AS ingeniero_id, r.id AS revocacion FROM rule_endorsements a "
+                "SELECT a.engineer_id, r.id AS revocation_id FROM rule_endorsements a "
                 "LEFT JOIN endorsement_revocations r ON r.endorsement_id = a.id WHERE a.id = :i"
             ),
             {"i": endorsement_id},
@@ -149,9 +150,9 @@ def revoke(db: Session, endorsement_id: int, user_id: int, is_admin: bool, reaso
     )
     if not row:
         raise DomainError(404, "Aval no encontrado")
-    if not is_admin and row["ingeniero_id"] != user_id:
+    if not is_admin and row["engineer_id"] != user_id:
         raise DomainError(403, "Solo el ingeniero que dio el aval o un administrador pueden revocarlo")
-    if row["revocacion"]:
+    if row["revocation_id"]:
         raise DomainError(409, "Ese aval ya está revocado")
     db.execute(
         text("INSERT INTO endorsement_revocations (endorsement_id, revoked_by, reason) VALUES (:a, :u, :m)"),
@@ -184,9 +185,9 @@ def endorse(db: Session, user_id: int, password: str, accepts_statement: bool, r
     if already:
         raise DomainError(409, "Usted ya avaló esta versión del conjunto de reglas")
     engineer = {
-        "nombre": profile["nombre_completo"],
-        "profesion": profile["profesion"],
-        "matricula": profile["matricula"],
+        "nombre": profile["full_name"],
+        "profesion": profile["profession"],
+        "matricula": profile["license_number"],
     }
     db.execute(
         text("""

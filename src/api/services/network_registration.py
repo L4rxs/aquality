@@ -6,7 +6,7 @@
    enqueues the **preliminary report** (`analyze_import`, in the task
    ``api.tasks.network_tasks.analyze_import``). Analysing a 5,000-node network can take more
    than 30 s (F27 step 0A): the screen follows the progress with
-   ``GET /redes/importaciones/{id}``. It creates no network and no model version.
+   ``GET /networks/imports/{id}``. It creates no network and no model version.
 2. `confirm`: with the user's decision (name, art. 61 population, coordinate system or
    control points, demonstration) it creates the inactive network, registers the model
    (UTF-8) as the active version in the model repository (F11, ``ModelStore``) and enqueues
@@ -33,6 +33,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from api.core.errors import DomainError
+from api.core.stored_json import to_api, to_stored
 from api.schemas.networks import ConfirmImport, EditNetwork
 from api.services.ingestion import crs as crs_mod
 from api.services.ingestion.import_report import build_report, resolve_georeference, sha256_bytes
@@ -100,7 +101,7 @@ def free_name(db: Session, name: str, except_id: int | None = None) -> None:
         {"n": name, "e": except_id},
     ).scalar()
     if other is not None:
-        raise DomainError(409, f"Ya hay una red llamada «{name.strip()}» en su organización", red_id=int(other))
+        raise DomainError(409, f"Ya hay una red llamada «{name.strip()}» en su organización", network_id=int(other))
 
 
 # ─── Paso 1: informe previo ─────────────────────────────────────────────────
@@ -125,7 +126,7 @@ def create_import(db: Session, content: bytes, file_name: str, user_id: int | No
         text("""
         INSERT INTO network_imports (user_id, file_name, sha256, content, report, status, progress)
         VALUES (:u, :n, :sha, :c, NULL, 'analizando', CAST(:prog AS JSONB))
-        RETURNING id, created_at AS creado_en
+        RETURNING id, created_at
     """),
         {
             "u": user_id,
@@ -155,11 +156,11 @@ def create_import(db: Session, content: bytes, file_name: str, user_id: int | No
     logger.info("Importación %s: %s (%s bytes) en análisis, tarea %s", import_id, file_name, len(content), task_id)
     return {
         "id": import_id,
-        "estado": "analizando",
-        "creado_en": row[1].isoformat(),
+        "status": "analizando",
+        "created_at": row[1].isoformat(),
         "task_id": task_id,
-        "status_url": f"/api/v1/redes/importaciones/{import_id}",
-        "informe": None,
+        "status_url": f"/api/v1/networks/imports/{import_id}",
+        "report": None,
     }
 
 
@@ -182,10 +183,10 @@ def analyze_import(db: Session, import_id: str, progress: AnalysisProgress | Non
     the analysis, not a failure.
     """
     imp = _import_row(db, import_id)
-    if imp["estado"] != "analizando":
-        logger.info("Importación %s ya está %s: no se vuelve a analizar", import_id, imp["estado"])
-        return {"id": import_id, "estado": imp["estado"]}
-    content = bytes(imp["contenido"])
+    if imp["status"] != "analizando":
+        logger.info("Importación %s ya está %s: no se vuelve a analizar", import_id, imp["status"])
+        return {"id": import_id, "estado": imp["status"]}
+    content = bytes(imp["content"])
 
     def in_session(stage: str, percentage: int, message: str) -> None:
         save_progress(db, import_id, stage, percentage, message)
@@ -207,7 +208,7 @@ def analyze_import(db: Session, import_id: str, progress: AnalysisProgress | Non
         db.commit()
         logger.info("Importación %s no legible: %s", import_id, exc)
         return {"id": import_id, "estado": "error", "error": str(exc)}
-    report = build_report(content, imp["nombre_archivo"], parsed, progress=progress)
+    report = build_report(content, imp["file_name"], parsed, progress=progress)
     report["codigo_sugerido"] = unique_code(db, code_from_name(report["nombre_sugerido"]))
     db.execute(
         text("""
@@ -229,8 +230,8 @@ def analyze_import(db: Session, import_id: str, progress: AnalysisProgress | Non
 def _import_row(db: Session, import_id: str, for_update: bool = False) -> dict[str, Any]:
     try:
         query = (
-            "SELECT id, status AS estado, file_name AS nombre_archivo, content AS contenido, report AS informe, network_id AS red_id, decision, created_at AS creado_en, "
-            "task_id, progress AS progreso, error, analyzed_at AS analizado_en "
+            "SELECT id, status, file_name, content, report, network_id, decision, created_at, "
+            "task_id, progress, error, analyzed_at "
             "FROM network_imports WHERE id = CAST(:i AS UUID)"
         )
         row = db.execute(text(query + (" FOR UPDATE" if for_update else "")), {"i": import_id})
@@ -248,31 +249,31 @@ def get_import(db: Session, import_id: str) -> dict[str, Any]:
     r = _import_row(db, import_id)
     return {
         "id": str(r["id"]),
-        "estado": r["estado"],
-        "nombre_archivo": r["nombre_archivo"],
-        "creado_en": r["creado_en"].isoformat(),
-        "red_id": r["red_id"],
-        "decision": r["decision"],
-        "informe": r["informe"] if r["estado"] != "error" else None,
+        "status": r["status"],
+        "file_name": r["file_name"],
+        "created_at": r["created_at"].isoformat(),
+        "network_id": r["network_id"],
+        "decision": to_api(r["decision"]),
+        "report": to_api(r["report"]) if r["status"] != "error" else None,
         "task_id": r["task_id"],
-        "progreso": r["progreso"],
+        "progress": to_api(r["progress"]),
         "error": r["error"],
-        "error_detalle": (r["informe"] or {}).get("error_lectura") if r["estado"] == "error" else None,
-        "analizado_en": r["analizado_en"].isoformat() if r["analizado_en"] else None,
+        "error_detail": to_api((r["report"] or {}).get("error_lectura")) if r["status"] == "error" else None,
+        "analyzed_at": r["analyzed_at"].isoformat() if r["analyzed_at"] else None,
     }
 
 
 def discard(db: Session, import_id: str) -> dict[str, Any]:
     """Discards an import that is pending, being analysed or in error (nothing is created)."""
     r = _import_row(db, import_id, for_update=True)
-    if r["estado"] not in ("pendiente", "analizando", "error"):
-        raise DomainError(409, f"La importación ya está {r['estado']}")
+    if r["status"] not in ("pendiente", "analizando", "error"):
+        raise DomainError(409, f"La importación ya está {r['status']}")
     db.execute(
         text("UPDATE network_imports SET status = 'descartada', content = ''::bytea WHERE id = :i"),
         {"i": r["id"]},
     )
     db.commit()
-    return {"id": str(r["id"]), "estado": "descartada"}
+    return {"id": str(r["id"]), "status": "descartada"}
 
 
 # ─── Step 2: confirmation ───────────────────────────────────────────────────
@@ -282,16 +283,14 @@ def existing_networks(db: Session) -> list[dict[str, Any]]:
     """Networks that can be chosen for replacement: name, nodes and date of the last load."""
     rows = db.execute(
         text("""
-        SELECT m.id, m.code AS codigo, m.name AS nombre, m.is_active AS activo, m.is_demo AS es_demostracion,
-               m.updated_at AS actualizado_en,
-               (SELECT COUNT(*) FROM nodes n WHERE n.network_id = m.id) AS nodos
+        SELECT m.id, m.code, m.name, m.is_active, m.is_demo,
+               m.updated_at,
+               (SELECT COUNT(*) FROM nodes n WHERE n.network_id = m.id) AS nodes
           FROM networks m
          ORDER BY m.name
     """)
     ).mappings()
-    return [
-        {**dict(f), "actualizado_en": f["actualizado_en"].isoformat() if f["actualizado_en"] else None} for f in rows
-    ]
+    return [{**dict(f), "updated_at": f["updated_at"].isoformat() if f["updated_at"] else None} for f in rows]
 
 
 def _register_model(db: Session, network_id: int, text_value: str, replacement: bool, user_id: int | None) -> int:
@@ -312,33 +311,31 @@ def _register_model(db: Session, network_id: int, text_value: str, replacement: 
 
 
 def _population(data: ConfirmImport) -> int | None:
-    if data.poblacion is None and not data.poblacion_desconocida:
+    if data.population is None and not data.population_unknown:
         raise DomainError(
             422,
             "Indique la población servida (elige la presión mínima del Art. 61) o confirme que no se conoce",
-            campo="poblacion",
+            field="population",
         )
-    return data.poblacion
+    return data.population
 
 
 def _network_to_replace(db: Session, data: ConfirmImport) -> dict[str, Any] | None:
-    if data.red_existente_id is None:
+    if data.existing_network_id is None:
         return None
     network = (
-        db.execute(
-            text("SELECT id, code AS codigo, name AS nombre FROM networks WHERE id = :i"), {"i": data.red_existente_id}
-        )
+        db.execute(text("SELECT id, code, name FROM networks WHERE id = :i"), {"i": data.existing_network_id})
         .mappings()
         .first()
     )
     if network is None:
         raise DomainError(404, "La red elegida para reemplazar no existe")
-    if (data.confirmacion_texto or "").strip() != network["nombre"]:
+    if (data.confirmation_text or "").strip() != network["name"]:
         raise DomainError(
             422,
-            f"Para reemplazar la red escriba su nombre exacto: «{network['nombre']}»",
-            campo="confirmacion_texto",
-            nombre_esperado=network["nombre"],
+            f"Para reemplazar la red escriba su nombre exacto: «{network['name']}»",
+            field="confirmation_text",
+            expected_name=network["name"],
         )
     return dict(network)
 
@@ -348,45 +345,45 @@ def confirm(db: Session, import_id: str, data: ConfirmImport, user: dict[str, An
     from core.tracked_task import enqueue
 
     imp = _import_row(db, import_id, for_update=True)
-    if imp["estado"] == "analizando":
+    if imp["status"] == "analizando":
         raise DomainError(409, "El informe previo todavía se está preparando")
-    if imp["estado"] != "pendiente":
-        raise DomainError(409, f"La importación ya está {imp['estado']}")
-    report = imp["informe"]
+    if imp["status"] != "pendiente":
+        raise DomainError(409, f"La importación ya está {imp['status']}")
+    report = imp["report"]
     if not report.get("apto"):
         raise DomainError(
             422,
             "El modelo tiene errores bloqueantes o EPANET no pudo resolverlo: corríjalo y vuelva a subirlo",
-            diagnostico=report.get("diagnostico"),
-            simulacion_prueba=report.get("simulacion_prueba"),
+            diagnosis=report.get("diagnostico"),
+            test_simulation=report.get("simulacion_prueba"),
         )
     population = _population(data)
-    parsed = read_inp(bytes(imp["contenido"]), MAX_BYTES)
+    parsed = read_inp(bytes(imp["content"]), MAX_BYTES)
     try:
         georeference = resolve_georeference(
             parsed,
             crs=data.crs,
-            control_points=[p.model_dump() for p in data.puntos_control] if data.puntos_control else None,
-            unmapped=data.sin_mapa,
+            control_points=[to_stored(p.model_dump()) for p in data.control_points] if data.control_points else None,
+            unmapped=data.without_map,
         )
     except crs_mod.CrsError as exc:
         raise DomainError(422, str(exc), **exc.extra) from exc
     replacement = _network_to_replace(db, data)
-    name = data.nombre.strip()
+    name = data.name.strip()
     free_name(db, name, except_id=int(replacement["id"]) if replacement else None)
     fields = {
-        "nombre": name,
-        "depto": data.departamento,
+        "name": name,
+        "depto": data.department,
         "pob": population,
-        "demo": data.es_demostracion,
+        "demo": data.is_demo,
         "crs": crs_mod.source_crs(georeference),
         "georef": json.dumps(georeference),
     }
     if replacement:
-        code, network_id = replacement["codigo"], int(replacement["id"])
+        code, network_id = replacement["code"], int(replacement["id"])
         db.execute(
             text("""
-            UPDATE networks SET name = :nombre, department = :depto, population = :pob,
+            UPDATE networks SET name = :name, department = :depto, population = :pob,
                    is_demo = :demo, source_crs = :crs, georeference = CAST(:georef AS JSONB)
              WHERE id = :id
         """),
@@ -398,18 +395,18 @@ def confirm(db: Session, import_id: str, data: ConfirmImport, user: dict[str, An
             text("""
             INSERT INTO networks (code, name, department, population, is_active,
                                     is_demo, source_crs, georeference)
-            VALUES (:codigo, :nombre, :depto, :pob, FALSE, :demo, :crs, CAST(:georef AS JSONB))
+            VALUES (:code, :name, :depto, :pob, FALSE, :demo, :crs, CAST(:georef AS JSONB))
             RETURNING id
         """),
-            {**fields, "codigo": code},
+            {**fields, "code": code},
         ).scalar_one()
     version_id = _register_model(db, network_id, parsed.wntr_text, replacement is not None, user.get("id"))
     decision = {
         "nombre": name,
         "codigo": code,
         "poblacion": population,
-        "departamento": data.departamento,
-        "es_demostracion": data.es_demostracion,
+        "departamento": data.department,
+        "es_demostracion": data.is_demo,
         "georreferencia": georeference,
         "reemplaza_red_id": replacement["id"] if replacement else None,
         "modelo_sha256": sha256_bytes(parsed.wntr_text.encode("utf-8")),
@@ -441,14 +438,14 @@ def confirm(db: Session, import_id: str, data: ConfirmImport, user: dict[str, An
     )
     logger.info("Importación %s confirmada: red %s (%s), tarea %s", imp["id"], code, network_id, task_id)
     return {
-        "mensaje": "Importación confirmada. Carga y simulación inicial en curso.",
-        "importacion_id": str(imp["id"]),
-        "red_id": network_id,
-        "codigo_red": code,
-        "reemplazo": replacement is not None,
-        "georreferencia": georeference,
+        "message": "Importación confirmada. Carga y simulación inicial en curso.",
+        "import_id": str(imp["id"]),
+        "network_id": network_id,
+        "network_code": code,
+        "replacement": replacement is not None,
+        "georeference": to_api(georeference),
         "task_id": task_id,
-        "status_url": f"/api/v1/tareas/{task_id}",
+        "status_url": f"/api/v1/tasks/{task_id}",
     }
 
 
@@ -457,13 +454,13 @@ def edit_network(db: Session, network_id: int, data: EditNetwork) -> dict[str, A
     changes = data.model_dump(exclude_unset=True)
     if not changes:
         raise DomainError(422, "No hay cambios")
-    columns = {"poblacion": "population", "departamento": "department", "es_demostracion": "is_demo"}
-    assignments = ", ".join(f"{columns[k]} = :{k}" for k in changes)
+    editable = ("population", "department", "is_demo")
+    assignments = ", ".join(f"{k} = :{k}" for k in editable if k in changes)
     row = (
         db.execute(
             text(
                 f"UPDATE networks SET {assignments} WHERE id = :id "  # noqa: S608 - columns from a closed list
-                "RETURNING id, code AS codigo, name AS nombre, population AS poblacion, department AS departamento, is_demo AS es_demostracion"
+                "RETURNING id, code, name, population, department, is_demo"
             ),
             {**changes, "id": network_id},
         )
@@ -479,6 +476,6 @@ def edit_network(db: Session, network_id: int, data: EditNetwork) -> dict[str, A
 def coordinate_systems() -> list[dict[str, Any]]:
     """Catalogue for the interface's selector (checked against pyproj)."""
     return [
-        {"codigo": s.code, "nombre": s.name, "area": s.area_name, "geografico": s.geographic}
+        {"code": s.code, "name": s.name, "area": s.area_name, "is_geographic": s.geographic}
         for s in sorted(crs_mod.catalog().values(), key=lambda s: crs_mod._order(s.code))
     ]

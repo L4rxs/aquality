@@ -73,24 +73,24 @@ def tokens():
 @pytest.fixture
 def clean(network_id):
     """Deletes what the test creates in the network and recomputes its confidence."""
-    created_items = {"planes": [], "alertas": [], "proyectos": [], "tareas": []}
+    created_items = {"plans": [], "alerts": [], "projects": [], "tasks": []}
     yield created_items
     with SessionLocal() as db:
-        db.execute(text("DELETE FROM field_measurements WHERE visit_plan_id = ANY(:p)"), {"p": created_items["planes"]})
-        db.execute(text("DELETE FROM visit_plans WHERE id = ANY(:p)"), {"p": created_items["planes"]})
-        db.execute(text("DELETE FROM alerts WHERE id = ANY(:a)"), {"a": created_items["alertas"]})
-        db.execute(text("DELETE FROM audit_projects WHERE id = ANY(:a)"), {"a": created_items["proyectos"]})
-        db.execute(text("DELETE FROM async_tasks WHERE id = ANY(:t)"), {"t": created_items["tareas"]})
+        db.execute(text("DELETE FROM field_measurements WHERE visit_plan_id = ANY(:p)"), {"p": created_items["plans"]})
+        db.execute(text("DELETE FROM visit_plans WHERE id = ANY(:p)"), {"p": created_items["plans"]})
+        db.execute(text("DELETE FROM alerts WHERE id = ANY(:a)"), {"a": created_items["alerts"]})
+        db.execute(text("DELETE FROM audit_projects WHERE id = ANY(:a)"), {"a": created_items["projects"]})
+        db.execute(text("DELETE FROM async_tasks WHERE id = ANY(:t)"), {"t": created_items["tasks"]})
         db.commit()
         recompute_levels(db, network_id)
 
 
 def _create(client, tok, network_id, clean, **extra):
-    body = {"red_id": network_id, "nombre": "Plan de prueba F12", "fecha_visita": "2026-11-25T09:00:00-05:00"}
+    body = {"network_id": network_id, "name": "Plan de prueba F12", "visit_date": "2026-11-25T09:00:00-05:00"}
     body.update(extra)
-    r = client.post("/api/v1/visitas/planes", headers=_h(tok), json=body)
+    r = client.post("/api/v1/visits/plans", headers=_h(tok), json=body)
     assert r.status_code == 201, r.text
-    clean["planes"].append(r.json()["id"])
+    clean["plans"].append(r.json()["id"])
     return r.json()
 
 
@@ -122,7 +122,7 @@ def _wait_for_plan_task(plan_id, limit_s=120.0):
         with SessionLocal() as db:
             status = db.execute(
                 text("""
-                SELECT t.status AS estado FROM visit_plans p JOIN async_tasks t ON t.id = p.simulation_task_id
+                SELECT t.status FROM visit_plans p JOIN async_tasks t ON t.id = p.simulation_task_id
                  WHERE p.id = :p
             """),
                 {"p": plan_id},
@@ -212,7 +212,7 @@ class TestSuggestions:
             """),
                 {"r": network_id, "h": "0" * 64},
             ).scalar()
-            clean["proyectos"].append(pid)
+            clean["projects"].append(pid)
             run = db.execute(
                 text("""
                 INSERT INTO audit_runs (project_id, status, completed_at) VALUES (:p, 'completado', NOW()) RETURNING id
@@ -233,7 +233,7 @@ class TestSuggestions:
             """),
                 {"r": network_id, "d": json.dumps({"peores": [{"nodo_id": n_alert, "presion_mca": 9.1}]})},
             ).scalar()
-            clean["alertas"].append(aid)
+            clean["alerts"].append(aid)
             tid = f"f12-cierre-{uuid.uuid4()}"
             db.execute(
                 text("""
@@ -255,7 +255,7 @@ class TestSuggestions:
                     ),
                 },
             )
-            clean["tareas"].append(tid)
+            clean["tasks"].append(tid)
             # The same stretch analysed again (older) does not duplicate the reason
             tid2 = f"f12-cierre-{uuid.uuid4()}"
             db.execute(
@@ -275,18 +275,18 @@ class TestSuggestions:
                     ),
                 },
             )
-            clean["tareas"].append(tid2)
+            clean["tasks"].append(tid2)
             db.commit()
         try:
             r = client.get(
-                f"/api/v1/visitas/sugerencias?red_id={network_id}&limite=60", headers=_h(tokens["ingeniero"])
+                f"/api/v1/visits/suggestions?network_id={network_id}&limit=60", headers=_h(tokens["ingeniero"])
             )
             assert r.status_code == 200, r.text
-            by = {s["nodo_id"]: s for s in r.json()["sugerencias"]}
-            types = lambda n: {m["tipo"] for m in by[n]["motivos"]}  # noqa: E731
-            text_value = lambda n: " ".join(m["texto"] for m in by[n]["motivos"])  # noqa: E731
+            by = {s["node_id"]: s for s in r.json()["suggestions"]}
+            types = lambda n: {m["type"] for m in by[n]["reasons"]}  # noqa: E731
+            text_value = lambda n: " ".join(m["text"] for m in by[n]["reasons"])  # noqa: E731
             assert "puesto 1 de" in text_value(wide_band) and "9,0 mca" in text_value(wide_band)
-            assert by[wide_band]["puntaje"] > by[narrow_band]["puntaje"]
+            assert by[wide_band]["score"] > by[narrow_band]["score"]
             assert "auditoria" in types(n_aud) and "■ Incumple" in text_value(n_aud)
             assert "alerta" in types(n_alert) and f"#{aid}" in text_value(n_alert)
             assert (
@@ -294,10 +294,10 @@ class TestSuggestions:
                 and "P_F12" in text_value(n_shutdown)
                 and "sin servicio" in text_value(n_shutdown)
             )
-            assert sum(1 for m in by[n_shutdown]["motivos"] if m["tipo"] == "cierre") == 1
+            assert sum(1 for m in by[n_shutdown]["reasons"] if m["type"] == "cierre") == 1
             assert "cierre" not in types(nodes[6]) if nodes[6] in by else True
             # No invented evidence: each suggestion has at least one reason
-            assert all(s["motivos"] for s in r.json()["sugerencias"])
+            assert all(s["reasons"] for s in r.json()["suggestions"])
         finally:
             with SessionLocal() as db:
                 db.execute(
@@ -316,7 +316,7 @@ class TestSuggestions:
             n3 = {
                 r[0]
                 for r in db.execute(
-                    text("SELECT node_id AS nodo_id FROM node_confidence WHERE network_id = :r AND level >= 2"),
+                    text("SELECT node_id FROM node_confidence WHERE network_id = :r AND level >= 2"),
                     {"r": network_id},
                 )
             }
@@ -324,14 +324,18 @@ class TestSuggestions:
 
     def test_roles(self, client, tokens, network_id):
         assert (
-            client.get(f"/api/v1/visitas/sugerencias?red_id={network_id}", headers=_h(tokens["operador"])).status_code
+            client.get(
+                f"/api/v1/visits/suggestions?network_id={network_id}", headers=_h(tokens["operador"])
+            ).status_code
             == 403
         )
         assert (
-            client.get(f"/api/v1/visitas/sugerencias?red_id={network_id}", headers=_h(tokens["admin"])).status_code
+            client.get(f"/api/v1/visits/suggestions?network_id={network_id}", headers=_h(tokens["admin"])).status_code
             == 200
         )
-        assert client.get("/api/v1/visitas/sugerencias?red_id=999999", headers=_h(tokens["admin"])).status_code == 404
+        assert (
+            client.get("/api/v1/visits/suggestions?network_id=999999", headers=_h(tokens["admin"])).status_code == 404
+        )
 
 
 # =============================================================================
@@ -341,14 +345,14 @@ class TestSuggestions:
 
 class TestPlan:
     def test_create_with_suggestions_and_edit_points_by_hand(self, client, tokens, network_id, clean):
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=5)
-        assert len(d["puntos"]) == 5 and all(p["origen"] == "sugerido" for p in d["puntos"])
-        assert d["hora_local"] == 9 and d["estado"] == "abierto"
-        assert d["confianza_inicial"]["conteo"]
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=5)
+        assert len(d["points"]) == 5 and all(p["origin"] == "sugerido" for p in d["points"])
+        assert d["local_hour"] == 9 and d["status"] == "abierto"
+        assert d["initial_confidence"]["count"]
         # quitar uno
-        removed = d["puntos"][0]
-        r = client.delete(f"/api/v1/visitas/planes/{d['id']}/puntos/{removed['id']}", headers=_h(tokens["ingeniero"]))
-        assert r.status_code == 200 and removed["nodo_id"] not in [p["nodo_id"] for p in r.json()["puntos"]]
+        removed = d["points"][0]
+        r = client.delete(f"/api/v1/visits/plans/{d['id']}/points/{removed['id']}", headers=_h(tokens["ingeniero"]))
+        assert r.status_code == 200 and removed["node_id"] not in [p["node_id"] for p in r.json()["points"]]
         # add by hand one that was not there
         with SessionLocal() as db:
             free = db.execute(
@@ -356,21 +360,21 @@ class TestPlan:
                 SELECT id FROM nodes WHERE network_id = :r AND type = 'junction' AND is_active
                    AND id <> ALL(:ya) ORDER BY id DESC LIMIT 1
             """),
-                {"r": network_id, "ya": [p["nodo_id"] for p in r.json()["puntos"]]},
+                {"r": network_id, "ya": [p["node_id"] for p in r.json()["points"]]},
             ).scalar()
         r = client.post(
-            f"/api/v1/visitas/planes/{d['id']}/puntos",
+            f"/api/v1/visits/plans/{d['id']}/points",
             headers=_h(tokens["ingeniero"]),
-            json={"nodo_id": free, "acceso": "Hidrante frente a la iglesia", "instrumento": "Manómetro 0-60 mca"},
+            json={"node_id": free, "access": "Hidrante frente a la iglesia", "instrument": "Manómetro 0-60 mca"},
         )
         assert r.status_code == 201, r.text
-        new_item = next(p for p in r.json()["puntos"] if p["nodo_id"] == free)
-        assert new_item["origen"] == "manual" and new_item["acceso"] == "Hidrante frente a la iglesia"
-        assert r.json()["simulacion"]["vigente"] is False  # adding a point forces a new simulation
+        new_item = next(p for p in r.json()["points"] if p["node_id"] == free)
+        assert new_item["origin"] == "manual" and new_item["access"] == "Hidrante frente a la iglesia"
+        assert r.json()["simulation"]["is_current"] is False  # adding a point forces a new simulation
         # repetido → 409; tanque → 422; inexistente → 404
         assert (
             client.post(
-                f"/api/v1/visitas/planes/{d['id']}/puntos", headers=_h(tokens["ingeniero"]), json={"nodo_id": free}
+                f"/api/v1/visits/plans/{d['id']}/points", headers=_h(tokens["ingeniero"]), json={"node_id": free}
             ).status_code
             == 409
         )
@@ -380,26 +384,26 @@ class TestPlan:
             ).scalar()
         assert (
             client.post(
-                f"/api/v1/visitas/planes/{d['id']}/puntos", headers=_h(tokens["ingeniero"]), json={"nodo_id": tank}
+                f"/api/v1/visits/plans/{d['id']}/points", headers=_h(tokens["ingeniero"]), json={"node_id": tank}
             ).status_code
             == 422
         )
         assert (
             client.post(
-                f"/api/v1/visitas/planes/{d['id']}/puntos",
+                f"/api/v1/visits/plans/{d['id']}/points",
                 headers=_h(tokens["ingeniero"]),
-                json={"nodo_id": "NO_EXISTE_F12"},
+                json={"node_id": "NO_EXISTE_F12"},
             ).status_code
             == 404
         )
         # editar acceso e instrumento
         r = client.patch(
-            f"/api/v1/visitas/planes/{d['id']}/puntos/{new_item['id']}",
+            f"/api/v1/visits/plans/{d['id']}/points/{new_item['id']}",
             headers=_h(tokens["ingeniero"]),
-            json={"acceso": "", "instrumento": "Data-logger"},
+            json={"access": "", "instrument": "Data-logger"},
         )
-        p = next(x for x in r.json()["puntos"] if x["id"] == new_item["id"])
-        assert p["acceso"] is None and p["instrumento"] == "Data-logger"
+        p = next(x for x in r.json()["points"] if x["id"] == new_item["id"])
+        assert p["access"] is None and p["instrument"] == "Data-logger"
 
     def test_create_with_chosen_nodes(self, client, tokens, network_id, clean):
         with SessionLocal() as db:
@@ -410,17 +414,17 @@ class TestPlan:
                     {"r": network_id},
                 )
             ]
-        d = _create(client, tokens["admin"], network_id, clean, nodos=nodes)
-        assert [p["nodo_id"] for p in d["puntos"]] == nodes
+        d = _create(client, tokens["admin"], network_id, clean, nodes=nodes)
+        assert [p["node_id"] for p in d["points"]] == nodes
         assert (
             client.post(
-                "/api/v1/visitas/planes",
+                "/api/v1/visits/plans",
                 headers=_h(tokens["admin"]),
                 json={
-                    "red_id": network_id,
-                    "nombre": "Sin zona",
-                    "fecha_visita": "2026-11-25T09:00:00",
-                    "nodos": nodes,
+                    "network_id": network_id,
+                    "name": "Sin zona",
+                    "visit_date": "2026-11-25T09:00:00",
+                    "nodes": nodes,
                 },
             ).status_code
             == 422
@@ -429,8 +433,8 @@ class TestPlan:
     @pytest.mark.parametrize("edit", ["add", "update", "remove"])
     def test_editing_a_point_does_not_deadlock_with_the_simulation(self, client, tokens, network_id, clean, edit):
         """The simulation locks the plan and then its points; an edit takes them in the same order and waits."""
-        plan = _create(client, tokens["ingeniero"], network_id, clean, nodos=_junctions(network_id, 2))
-        plan_id, point_id = plan["id"], plan["puntos"][0]["id"]
+        plan = _create(client, tokens["ingeniero"], network_id, clean, nodes=_junctions(network_id, 2))
+        plan_id, point_id = plan["id"], plan["points"][0]["id"]
         other_node = _junctions(network_id, 3)[2]
         errors: list[Exception] = []
         pids: list[int] = []
@@ -471,27 +475,27 @@ class TestPlan:
         assert not thread.is_alive() and errors == []
 
     def test_roles(self, client, tokens, network_id, clean):
-        body = {"red_id": network_id, "nombre": "Plan operador", "fecha_visita": "2026-11-25T09:00:00-05:00"}
-        assert client.post("/api/v1/visitas/planes", headers=_h(tokens["operador"]), json=body).status_code == 403
-        assert client.post("/api/v1/visitas/planes", headers=_h(tokens["gerencia"]), json=body).status_code == 403
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2)
+        body = {"network_id": network_id, "name": "Plan operador", "visit_date": "2026-11-25T09:00:00-05:00"}
+        assert client.post("/api/v1/visits/plans", headers=_h(tokens["operador"]), json=body).status_code == 403
+        assert client.post("/api/v1/visits/plans", headers=_h(tokens["gerencia"]), json=body).status_code == 403
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=2)
         pid = d["id"]
         op = _h(tokens["operador"])
-        assert client.get(f"/api/v1/visitas/planes/{pid}", headers=op).status_code == 200
-        assert client.get(f"/api/v1/visitas/planes?red_id={network_id}", headers=op).status_code == 200
-        assert client.get(f"/api/v1/visitas/planes/{pid}", headers=_h(tokens["gerencia"])).status_code == 403
+        assert client.get(f"/api/v1/visits/plans/{pid}", headers=op).status_code == 200
+        assert client.get(f"/api/v1/visits/plans?network_id={network_id}", headers=op).status_code == 200
+        assert client.get(f"/api/v1/visits/plans/{pid}", headers=_h(tokens["gerencia"])).status_code == 403
         for method, url, body in [
-            ("PATCH", f"/api/v1/visitas/planes/{pid}", {"nombre": "otro"}),
-            ("POST", f"/api/v1/visitas/planes/{pid}/puntos", {"nodo_id": "x"}),
-            ("POST", f"/api/v1/visitas/planes/{pid}/enlaces", {"dias": 1}),
-            ("POST", f"/api/v1/visitas/planes/{pid}/pdf", {}),
-            ("POST", f"/api/v1/visitas/planes/{pid}/simular", None),
-            ("POST", f"/api/v1/visitas/planes/{pid}/cerrar", {"confirmar_pendientes": True}),
-            ("DELETE", f"/api/v1/visitas/planes/{pid}/puntos/{d['puntos'][0]['id']}", None),
+            ("PATCH", f"/api/v1/visits/plans/{pid}", {"name": "otro"}),
+            ("POST", f"/api/v1/visits/plans/{pid}/points", {"node_id": "x"}),
+            ("POST", f"/api/v1/visits/plans/{pid}/links", {"days": 1}),
+            ("POST", f"/api/v1/visits/plans/{pid}/pdf", {}),
+            ("POST", f"/api/v1/visits/plans/{pid}/simulate", None),
+            ("POST", f"/api/v1/visits/plans/{pid}/close", {"confirm_pending": True}),
+            ("DELETE", f"/api/v1/visits/plans/{pid}/points/{d['points'][0]['id']}", None),
         ]:
             assert client.request(method, url, headers=op, json=body).status_code == 403, url
-        listing = client.get(f"/api/v1/visitas/planes?red_id={network_id}", headers=op).json()["planes"]
-        assert any(p["id"] == pid and p["puntos"] == 2 for p in listing)
+        listing = client.get(f"/api/v1/visits/plans?network_id={network_id}", headers=op).json()["plans"]
+        assert any(p["id"] == pid and p["points"] == 2 for p in listing)
 
 
 # =============================================================================
@@ -505,12 +509,12 @@ class TestExpectedPressure:
 
         from api.tasks.scenarios import _get_base_inp_path
 
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=4, fecha_visita="2026-11-25T14:30:00-05:00")
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=4, visit_date="2026-11-25T14:30:00-05:00")
         res = _simulate(d["id"])
         assert res["hora"] == 14 and not res["sin_resultado"]
-        d = client.get(f"/api/v1/visitas/planes/{d['id']}", headers=_h(tokens["operador"])).json()
-        assert d["simulacion"]["vigente"] and d["simulacion"]["hora"] == 14
-        assert d["simulacion"]["supuestos"]["criterio_hora"] == "hora_objetivo"
+        d = client.get(f"/api/v1/visits/plans/{d['id']}", headers=_h(tokens["operador"])).json()
+        assert d["simulation"]["is_current"] and d["simulation"]["hour"] == 14
+        assert d["simulation"]["assumptions"]["hour_criterion"] == "hora_objetivo"
         # Same value as an independent run of the model at 14:00
         wn = wntr.network.WaterNetworkModel(_get_base_inp_path(NETWORK_CODE))
         wn.options.time.duration = 24 * 3600
@@ -521,13 +525,13 @@ class TestExpectedPressure:
             pres = wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=str(tmp / "x")).node["pressure"].loc[14 * 3600]
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-        for p in d["puntos"]:
-            assert p["presion_esperada_mca"] == pytest.approx(float(pres[p["nodo_id"]]), abs=1e-3)
-            assert p["banda_min_mca"] <= p["banda_max_mca"]
-            assert p["sin_simulacion"] is None
+        for p in d["points"]:
+            assert p["expected_pressure_mwc"] == pytest.approx(float(pres[p["node_id"]]), abs=1e-3)
+            assert p["band_min_mwc"] <= p["band_max_mwc"]
+            assert p["without_simulation"] is None
 
     def test_without_simulation_it_says_so_and_does_not_estimate(self, client, tokens, network_id, clean):
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2)
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=2)
         _wait_for_plan_task(d["id"])
         with SessionLocal() as db:
             db.execute(
@@ -535,13 +539,13 @@ class TestExpectedPressure:
                 {"p": d["id"]},
             )
             db.commit()
-        d2 = client.get(f"/api/v1/visitas/planes/{d['id']}", headers=_h(tokens["ingeniero"])).json()
-        for p in d2["puntos"]:
-            assert p["presion_esperada_mca"] is None and p["banda_min_mca"] is None
-            assert p["sin_simulacion"].startswith("Sin simulación para esa hora")
+        d2 = client.get(f"/api/v1/visits/plans/{d['id']}", headers=_h(tokens["ingeniero"])).json()
+        for p in d2["points"]:
+            assert p["expected_pressure_mwc"] is None and p["band_min_mwc"] is None
+            assert p["without_simulation"].startswith("Sin simulación para esa hora")
 
     def test_changed_model_invalidates_the_simulation(self, client, tokens, network_id, clean):
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2)
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=2)
         _simulate(d["id"])
         with SessionLocal() as db:
             db.execute(
@@ -549,20 +553,20 @@ class TestExpectedPressure:
                 {"s": "f" * 64, "p": d["id"]},
             )
             db.commit()
-        d2 = client.get(f"/api/v1/visitas/planes/{d['id']}", headers=_h(tokens["ingeniero"])).json()
-        assert not d2["simulacion"]["vigente"] and "modelo activo cambió" in d2["simulacion"]["motivo"]
-        assert all(p["presion_esperada_mca"] is None for p in d2["puntos"])
+        d2 = client.get(f"/api/v1/visits/plans/{d['id']}", headers=_h(tokens["ingeniero"])).json()
+        assert not d2["simulation"]["is_current"] and "modelo activo cambió" in d2["simulation"]["reason"]
+        assert all(p["expected_pressure_mwc"] is None for p in d2["points"])
 
     def test_changing_the_hour_asks_to_simulate_again(self, client, tokens, network_id, clean):
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2)
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=2)
         _simulate(d["id"])
         r = client.patch(
-            f"/api/v1/visitas/planes/{d['id']}",
+            f"/api/v1/visits/plans/{d['id']}",
             headers=_h(tokens["ingeniero"]),
-            json={"fecha_visita": "2026-11-25T16:00:00-05:00"},
+            json={"visit_date": "2026-11-25T16:00:00-05:00"},
         )
-        assert r.status_code == 200 and r.json()["hora_local"] == 16
-        assert r.json()["simulacion"]["vigente"] is False
+        assert r.status_code == 200 and r.json()["local_hour"] == 16
+        assert r.json()["simulation"]["is_current"] is False
 
     def test_task_fails_without_a_model_and_leaves_the_reason(self, network_id, clean):
         from api.tasks import visit_tasks
@@ -579,7 +583,7 @@ class TestExpectedPressure:
                 user_id=None,
             )
             db.commit()
-        clean["planes"].append(plan["id"])
+        clean["plans"].append(plan["id"])
         import api.tasks.scenarios as scenario
 
         real = scenario._get_base_inp_path
@@ -588,11 +592,11 @@ class TestExpectedPressure:
             r = visit_tasks.simulate_visit_plan.run(plan["id"])
         finally:
             scenario._get_base_inp_path = real
-        assert r["estado"] == "error"
+        assert r["status"] == "error"
         with SessionLocal() as db:
             d = svc.plan_detail(db, plan["id"])
-        assert d["simulacion"]["estado"] == "error"
-        assert d["simulacion"]["motivo"].startswith("Sin simulación para esa hora")
+        assert d["simulation"]["status"] == "error"
+        assert d["simulation"]["reason"].startswith("Sin simulación para esa hora")
 
 
 # =============================================================================
@@ -605,7 +609,7 @@ def _actions(plan_id):
         return [
             r[0]
             for r in db.execute(
-                text("SELECT action AS accion FROM access_logs WHERE detail->>'plan_id' = :p ORDER BY id"),
+                text("SELECT action FROM access_logs WHERE detail->>'plan_id' = :p ORDER BY id"),
                 {"p": str(plan_id)},
             )
         ]
@@ -613,9 +617,9 @@ def _actions(plan_id):
 
 class TestLink:
     def test_current_link_only_shows_its_plan(self, client, tokens, network_id, clean):
-        a = _create(client, tokens["ingeniero"], network_id, clean, limite=2, nombre="Plan A")
-        b = _create(client, tokens["ingeniero"], network_id, clean, limite=3, nombre="Plan B")
-        r = client.post(f"/api/v1/visitas/planes/{a['id']}/enlaces", headers=_h(tokens["ingeniero"]), json={"dias": 2})
+        a = _create(client, tokens["ingeniero"], network_id, clean, limit=2, name="Plan A")
+        b = _create(client, tokens["ingeniero"], network_id, clean, limit=3, name="Plan B")
+        r = client.post(f"/api/v1/visits/plans/{a['id']}/links", headers=_h(tokens["ingeniero"]), json={"days": 2})
         assert r.status_code == 201
         e = r.json()
         assert e["url"].endswith(f"/visita#t={e['token']}") and len(e["token"]) >= 40
@@ -624,61 +628,60 @@ class TestLink:
             row = db.execute(text("SELECT token_sha256 FROM visit_plan_links WHERE id = :i"), {"i": e["id"]}).scalar()
         assert row == svc.hash_token(e["token"]) and e["token"] not in row
         client.cookies.clear()
-        v = client.post("/api/v1/visitas/enlace", json={"token": e["token"]})
+        v = client.post("/api/v1/visits/link", json={"token": e["token"]})
         assert v.status_code == 200
         data = v.json()
-        assert data["nombre"] == "Plan A" and len(data["puntos"]) == 2
+        assert data["name"] == "Plan A" and len(data["points"]) == 2
         assert set(data) == {
-            "nombre",
-            "red",
-            "fecha_visita",
-            "hora_local",
-            "notas",
-            "estado",
-            "simulacion",
-            "enlace_vence_en",
-            "puntos",
+            "name",
+            "network",
+            "visit_date",
+            "local_hour",
+            "notes",
+            "status",
+            "simulation",
+            "link_expires_at",
+            "points",
         }
-        assert set(data["puntos"][0]) == {
-            "numero",
-            "nodo_id",
+        assert set(data["points"][0]) == {
+            "number",
+            "node_id",
             "lat",
             "lon",
-            "acceso",
-            "instrumento",
-            "presion_esperada_mca",
-            "banda_min_mca",
-            "banda_max_mca",
-            "sin_simulacion",
-            "motivos",
+            "access",
+            "instrument",
+            "expected_pressure_mwc",
+            "band_min_mwc",
+            "band_max_mwc",
+            "without_simulation",
+            "reasons",
         }
-        assert "Plan B" not in v.text and b["puntos"][-1]["nodo_id"] not in [p["nodo_id"] for p in data["puntos"]]
+        assert "Plan B" not in v.text and b["points"][-1]["node_id"] not in [p["node_id"] for p in data["points"]]
         # The token is not a session
-        assert client.get(f"/api/v1/visitas/planes/{a['id']}", headers=_h(e["token"])).status_code == 401
+        assert client.get(f"/api/v1/visits/plans/{a['id']}", headers=_h(e["token"])).status_code == 401
         assert {"enlace_visita_creado", "enlace_visita_usado"} <= set(_actions(a["id"]))
-        detail = client.get(f"/api/v1/visitas/planes/{a['id']}", headers=_h(tokens["operador"])).json()
-        assert detail["enlaces"][0]["usos"] == 1 and detail["enlaces"][0]["vigente"]
-        assert "token" not in detail["enlaces"][0]
+        detail = client.get(f"/api/v1/visits/plans/{a['id']}", headers=_h(tokens["operador"])).json()
+        assert detail["links"][0]["use_count"] == 1 and detail["links"][0]["is_current"]
+        assert "token" not in detail["links"][0]
 
     def test_expired_and_revoked_do_not_open(self, client, tokens, network_id, clean):
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=1)
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=1)
         engineer = _h(tokens["ingeniero"])
-        e1 = client.post(f"/api/v1/visitas/planes/{d['id']}/enlaces", headers=engineer, json={"dias": 1}).json()
-        e2 = client.post(f"/api/v1/visitas/planes/{d['id']}/enlaces", headers=engineer, json={"dias": 1}).json()
+        e1 = client.post(f"/api/v1/visits/plans/{d['id']}/links", headers=engineer, json={"days": 1}).json()
+        e2 = client.post(f"/api/v1/visits/plans/{d['id']}/links", headers=engineer, json={"days": 1}).json()
         with SessionLocal() as db:
             db.execute(
                 text("UPDATE visit_plan_links SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = :i"),
                 {"i": e1["id"]},
             )
             db.commit()
-        assert client.post("/api/v1/visitas/enlace", json={"token": e1["token"]}).status_code == 404
-        assert client.post("/api/v1/visitas/enlace", json={"token": e2["token"]}).status_code == 200
-        r = client.post(f"/api/v1/visitas/planes/{d['id']}/enlaces/{e2['id']}/revocar", headers=engineer)
+        assert client.post("/api/v1/visits/link", json={"token": e1["token"]}).status_code == 404
+        assert client.post("/api/v1/visits/link", json={"token": e2["token"]}).status_code == 200
+        r = client.post(f"/api/v1/visits/plans/{d['id']}/links/{e2['id']}/revoke", headers=engineer)
         assert r.status_code == 200
-        assert client.post("/api/v1/visitas/enlace", json={"token": e2["token"]}).status_code == 404
+        assert client.post("/api/v1/visits/link", json={"token": e2["token"]}).status_code == 404
         assert (
-            client.post(f"/api/v1/visitas/planes/{d['id']}/enlaces/{e2['id']}/revocar", headers=engineer).status_code
-            == 404
+            client.post(f"/api/v1/visits/plans/{d['id']}/links/{e2['id']}/revoke", headers=engineer).status_code == 404
         )
         assert "enlace_visita_revocado" in _actions(d["id"])
         with SessionLocal() as db:
@@ -696,14 +699,14 @@ class TestLink:
         assert rejected >= 1 and raw == 0
 
     def test_validity_is_configurable_and_bounded(self, client, tokens, network_id, clean):
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=1)
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=1)
         engineer = _h(tokens["ingeniero"])
-        e = client.post(f"/api/v1/visitas/planes/{d['id']}/enlaces", headers=engineer, json={"dias": 3}).json()
-        expires_at = datetime.fromisoformat(e["vence_en"])
+        e = client.post(f"/api/v1/visits/plans/{d['id']}/links", headers=engineer, json={"days": 3}).json()
+        expires_at = datetime.fromisoformat(e["expires_at"])
         assert timedelta(days=2, hours=23) < expires_at - datetime.now(UTC) <= timedelta(days=3)
         assert (
             client.post(
-                f"/api/v1/visitas/planes/{d['id']}/enlaces", headers=engineer, json={"dias": svc.LINK_MAX_DAYS + 1}
+                f"/api/v1/visits/plans/{d['id']}/links", headers=engineer, json={"days": svc.LINK_MAX_DAYS + 1}
             ).status_code
             == 422
         )
@@ -716,23 +719,21 @@ class TestLink:
 
 class TestPdf:
     def test_pdf_with_table_sketch_and_qr(self, client, tokens, network_id, clean):
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=4)
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=4)
         _simulate(d["id"])
-        r = client.post(f"/api/v1/visitas/planes/{d['id']}/pdf", headers=_h(tokens["ingeniero"]), json={"dias": 2})
+        r = client.post(f"/api/v1/visits/plans/{d['id']}/pdf", headers=_h(tokens["ingeniero"]), json={"days": 2})
         assert r.status_code == 200 and r.content[:5] == b"%PDF-"
-        url = r.headers["x-enlace-visita"]
+        url = r.headers["x-visit-link"]
         token = url.split("#t=")[1]
-        assert client.post("/api/v1/visitas/enlace", json={"token": token}).status_code == 200
+        assert client.post("/api/v1/visits/link", json={"token": token}).status_code == 200
         # Reusing a current link: it creates no other (step 0 of F10a: it returns the same link, which the server can
         # write again)
-        r2 = client.post(
-            f"/api/v1/visitas/planes/{d['id']}/pdf", headers=_h(tokens["ingeniero"]), json={"token": token}
-        )
-        assert r2.status_code == 200 and r2.headers["x-enlace-visita"] == url
-        assert r2.headers["x-enlace-visita-nuevo"] == "0"
+        r2 = client.post(f"/api/v1/visits/plans/{d['id']}/pdf", headers=_h(tokens["ingeniero"]), json={"token": token})
+        assert r2.status_code == 200 and r2.headers["x-visit-link"] == url
+        assert r2.headers["x-visit-link-new"] == "0"
         assert (
             client.post(
-                f"/api/v1/visitas/planes/{d['id']}/pdf", headers=_h(tokens["ingeniero"]), json={"token": "y" * 43}
+                f"/api/v1/visits/plans/{d['id']}/pdf", headers=_h(tokens["ingeniero"]), json={"token": "y" * 43}
             ).status_code
             == 422
         )
@@ -757,12 +758,12 @@ class TestPdf:
                 "solo lectura",
             ):
                 assert expected in txt, expected
-            for p in d["puntos"]:
-                assert p["nodo_id"] in txt.replace("\n", "")
+            for p in d["points"]:
+                assert p["node_id"] in txt.replace("\n", "")
             assert "mca" in txt
 
     def test_pdf_without_simulation_says_so(self, client, tokens, network_id, clean):
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2)
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=2)
         _wait_for_plan_task(d["id"])
         with SessionLocal() as db:
             db.execute(
@@ -770,7 +771,7 @@ class TestPdf:
                 {"p": d["id"]},
             )
             db.commit()
-        r = client.post(f"/api/v1/visitas/planes/{d['id']}/pdf", headers=_h(tokens["ingeniero"]), json={})
+        r = client.post(f"/api/v1/visits/plans/{d['id']}/pdf", headers=_h(tokens["ingeniero"]), json={})
         assert r.status_code == 200
         if shutil.which("pdftotext"):
             txt = subprocess.run(["pdftotext", "-", "-"], input=r.content, capture_output=True).stdout.decode()
@@ -801,15 +802,15 @@ def _simulated_hour(network_id, node):
 
 class TestReadingsAndClosing:
     def test_reading_validations(self, client, tokens, network_id, clean):
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=2)
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=2)
         op = _h(tokens["operador"])
-        in_plan = d["puntos"][0]["nodo_id"]
+        in_plan = d["points"][0]["node_id"]
         with SessionLocal() as db:
             outside = db.execute(
                 text("""
                 SELECT id FROM nodes WHERE network_id = :r AND type = 'junction' AND id <> ALL(:ya) LIMIT 1
             """),
-                {"r": network_id, "ya": [p["nodo_id"] for p in d["puntos"]]},
+                {"r": network_id, "ya": [p["node_id"] for p in d["points"]]},
             ).scalar()
             other = db.execute(
                 text("SELECT id FROM networks WHERE id <> :r ORDER BY id LIMIT 1"), {"r": network_id}
@@ -818,139 +819,139 @@ class TestReadingsAndClosing:
                 text("SELECT id FROM nodes WHERE network_id = :r AND type = 'junction' LIMIT 1"), {"r": other}
             ).scalar()
         base = {
-            "presion": 20,
-            "unidad": "mca",
-            "fecha_hora": datetime.now(UTC).isoformat(),
-            "instrumento_codigo": "MAN-F12",
-            "plan_visita_id": d["id"],
+            "pressure": 20,
+            "unit": "mca",
+            "measured_at": datetime.now(UTC).isoformat(),
+            "instrument_code": "MAN-F12",
+            "visit_plan_id": d["id"],
         }
         r = client.post(
-            "/api/v1/campo/mediciones/puntual", headers=op, json={**base, "red_id": network_id, "nodo_id": outside}
+            "/api/v1/field-measurements/spot", headers=op, json={**base, "network_id": network_id, "node_id": outside}
         )
         assert r.status_code == 422 and "no es un punto del plan" in r.json()["detail"]
         r = client.post(
-            "/api/v1/campo/mediciones/puntual", headers=op, json={**base, "red_id": other, "nodo_id": other_node}
+            "/api/v1/field-measurements/spot", headers=op, json={**base, "network_id": other, "node_id": other_node}
         )
         assert r.status_code == 422 and "otra red" in r.json()["detail"]
         r = client.post(
-            "/api/v1/campo/mediciones/puntual",
+            "/api/v1/field-measurements/spot",
             headers=op,
-            json={**base, "red_id": network_id, "nodo_id": in_plan, "plan_visita_id": 999999},
+            json={**base, "network_id": network_id, "node_id": in_plan, "visit_plan_id": 999999},
         )
         assert r.status_code == 404
         r = client.post(
-            "/api/v1/campo/mediciones/puntual", headers=op, json={**base, "red_id": network_id, "nodo_id": in_plan}
+            "/api/v1/field-measurements/spot", headers=op, json={**base, "network_id": network_id, "node_id": in_plan}
         )
-        assert r.status_code == 201 and r.json()["plan_visita_id"] == d["id"]
-        hist = client.get(f"/api/v1/campo/mediciones?red_id={network_id}&nodo_id={in_plan}", headers=op).json()
-        assert hist["mediciones"][0]["plan_visita_id"] == d["id"]
+        assert r.status_code == 201 and r.json()["visit_plan_id"] == d["id"]
+        hist = client.get(f"/api/v1/field-measurements?network_id={network_id}&node_id={in_plan}", headers=op).json()
+        assert hist["measurements"][0]["visit_plan_id"] == d["id"]
         # With a reading, the point cannot be removed
         r = client.delete(
-            f"/api/v1/visitas/planes/{d['id']}/puntos/{d['puntos'][0]['id']}", headers=_h(tokens["ingeniero"])
+            f"/api/v1/visits/plans/{d['id']}/points/{d['points'][0]['id']}", headers=_h(tokens["ingeniero"])
         )
         assert r.status_code == 409
 
     def test_datalogger_against_the_plan(self, client, tokens, network_id, clean):
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=1)
-        node = d["puntos"][0]["nodo_id"]
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=1)
+        node = d["points"][0]["node_id"]
         t = _simulated_hour(network_id, node)
         csv = f"fecha_hora,presion_mca\n{t.isoformat()},18.2\n".encode()
         r = client.post(
-            "/api/v1/campo/mediciones/datalogger",
+            "/api/v1/field-measurements/datalogger",
             headers=_h(tokens["operador"]),
-            data={"red_id": network_id, "instrumento_codigo": "LOG-F12", "nodo_id": node, "plan_visita_id": d["id"]},
+            data={"network_id": network_id, "instrument_code": "LOG-F12", "node_id": node, "visit_plan_id": d["id"]},
             files={"file": ("l.csv", csv, "text/csv")},
         )
         assert r.status_code == 201, r.text
-        d2 = client.get(f"/api/v1/visitas/planes/{d['id']}", headers=_h(tokens["operador"])).json()
-        assert d2["cobertura"] == {"total": 1, "cubiertos": 1, "pendientes": 0}
+        d2 = client.get(f"/api/v1/visits/plans/{d['id']}", headers=_h(tokens["operador"])).json()
+        assert d2["coverage"] == {"total": 1, "covered": 1, "pending": 0}
 
     def test_done_when_plan_of_15_points(self, client, tokens, network_id, clean):
         """It is created, printed and closed with its readings; the summary reflects the nodes in N3."""
         engineer = _h(tokens["ingeniero"])
-        d = _create(client, tokens["ingeniero"], network_id, clean, limite=15, nombre="Campaña F12 15 puntos")
-        assert len(d["puntos"]) == 15
+        d = _create(client, tokens["ingeniero"], network_id, clean, limit=15, name="Campaña F12 15 puntos")
+        assert len(d["points"]) == 15
         _simulate(d["id"])
-        r = client.post(f"/api/v1/visitas/planes/{d['id']}/pdf", headers=engineer, json={})
+        r = client.post(f"/api/v1/visits/plans/{d['id']}/pdf", headers=engineer, json={})
         assert r.status_code == 200 and r.content[:5] == b"%PDF-"
-        token = r.headers["x-enlace-visita"].split("#t=")[1]
-        assert len(client.post("/api/v1/visitas/enlace", json={"token": token}).json()["puntos"]) == 15
+        token = r.headers["x-visit-link"].split("#t=")[1]
+        assert len(client.post("/api/v1/visits/link", json={"token": token}).json()["points"]) == 15
 
         # Readings: 14 by the operador in /campo, transcribed at the simulated time
         op = _h(tokens["operador"])
-        for p in d["puntos"][:14]:
-            t = _simulated_hour(network_id, p["nodo_id"]) + timedelta(minutes=10)
+        for p in d["points"][:14]:
+            t = _simulated_hour(network_id, p["node_id"]) + timedelta(minutes=10)
             r = client.post(
-                "/api/v1/campo/mediciones/puntual",
+                "/api/v1/field-measurements/spot",
                 headers=op,
                 json={
-                    "red_id": network_id,
-                    "nodo_id": p["nodo_id"],
-                    "presion": 17.5,
-                    "unidad": "mca",
-                    "fecha_hora": t.isoformat(),
-                    "instrumento_codigo": "MAN-F12",
-                    "plan_visita_id": d["id"],
+                    "network_id": network_id,
+                    "node_id": p["node_id"],
+                    "pressure": 17.5,
+                    "unit": "mca",
+                    "measured_at": t.isoformat(),
+                    "instrument_code": "MAN-F12",
+                    "visit_plan_id": d["id"],
                 },
             )
             assert r.status_code == 201, r.text
-            assert r.json()["comparada"] and r.json()["confianza_despues"]["nivel"] == 3
-        partial = client.get(f"/api/v1/visitas/planes/{d['id']}", headers=op).json()
-        assert partial["cobertura"] == {"total": 15, "cubiertos": 14, "pendientes": 1}
+            assert r.json()["compared"] and r.json()["confidence_after"]["level"] == 3
+        partial = client.get(f"/api/v1/visits/plans/{d['id']}", headers=op).json()
+        assert partial["coverage"] == {"total": 15, "covered": 14, "pending": 1}
 
         # Closing with a pending one requires confirmation
-        r = client.post(f"/api/v1/visitas/planes/{d['id']}/cerrar", headers=engineer, json={})
-        assert r.status_code == 409 and d["puntos"][14]["nodo_id"] in r.json()["detail"]
+        r = client.post(f"/api/v1/visits/plans/{d['id']}/close", headers=engineer, json={})
+        assert r.status_code == 409 and d["points"][14]["node_id"] in r.json()["detail"]
         # The office transcribes the last one and closes
-        p = d["puntos"][14]
-        t = _simulated_hour(network_id, p["nodo_id"]) + timedelta(minutes=5)
+        p = d["points"][14]
+        t = _simulated_hour(network_id, p["node_id"]) + timedelta(minutes=5)
         assert (
             client.post(
-                "/api/v1/campo/mediciones/puntual",
+                "/api/v1/field-measurements/spot",
                 headers=engineer,
                 json={
-                    "red_id": network_id,
-                    "nodo_id": p["nodo_id"],
-                    "presion": 16.0,
-                    "unidad": "mca",
-                    "fecha_hora": t.isoformat(),
-                    "instrumento_codigo": "MAN-F12",
-                    "plan_visita_id": d["id"],
+                    "network_id": network_id,
+                    "node_id": p["node_id"],
+                    "pressure": 16.0,
+                    "unit": "mca",
+                    "measured_at": t.isoformat(),
+                    "instrument_code": "MAN-F12",
+                    "visit_plan_id": d["id"],
                 },
             ).status_code
             == 201
         )
-        r = client.post(f"/api/v1/visitas/planes/{d['id']}/cerrar", headers=engineer, json={})
+        r = client.post(f"/api/v1/visits/plans/{d['id']}/close", headers=engineer, json={})
         assert r.status_code == 200, r.text
         closed = r.json()
-        assert closed["estado"] == "cerrado" and closed["cerrado_por"] == "f12_ingeniero"
-        res = closed["resumen_cierre"]
-        assert res["puntos"] == 15 and res["cubiertos"] == 15 and res["pendientes"] == []
-        assert res["en_n3"] == 15 and res["comparados"] == 15
-        before_n3 = {x["nodo_id"] for x in res["por_punto"] if x["nivel_inicial"] == 3}
-        assert set(res["nuevos_n3"]) == {x["nodo_id"] for x in res["por_punto"]} - before_n3
-        assert res["red_despues"]["validado_campo"] >= 15
-        assert res["porcentaje_n3_despues"] > res["porcentaje_n3_antes"] or before_n3
-        assert res["mae_mca"] is not None
-        assert all(x["nivel_final"] == 3 for x in res["por_punto"])
+        assert closed["status"] == "cerrado" and closed["closed_by"] == "f12_ingeniero"
+        res = closed["closing_summary"]
+        assert res["points"] == 15 and res["covered"] == 15 and res["pending"] == []
+        assert res["at_n3"] == 15 and res["compared"] == 15
+        before_n3 = {x["node_id"] for x in res["by_point"] if x["initial_level"] == 3}
+        assert set(res["new_n3"]) == {x["node_id"] for x in res["by_point"]} - before_n3
+        assert res["network_after"]["validado_campo"] >= 15
+        assert res["n3_percentage_after"] > res["n3_percentage_before"] or before_n3
+        assert res["mae_mwc"] is not None
+        assert all(x["final_level"] == 3 for x in res["by_point"])
         # Closing revokes the link, and the plan no longer accepts changes or readings
-        assert client.post("/api/v1/visitas/enlace", json={"token": token}).status_code == 404
+        assert client.post("/api/v1/visits/link", json={"token": token}).status_code == 404
         assert (
-            client.post(f"/api/v1/visitas/planes/{d['id']}/puntos", headers=engineer, json={"nodo_id": "x"}).status_code
+            client.post(f"/api/v1/visits/plans/{d['id']}/points", headers=engineer, json={"node_id": "x"}).status_code
             == 409
         )
-        assert client.post(f"/api/v1/visitas/planes/{d['id']}/cerrar", headers=engineer, json={}).status_code == 409
+        assert client.post(f"/api/v1/visits/plans/{d['id']}/close", headers=engineer, json={}).status_code == 409
         r = client.post(
-            "/api/v1/campo/mediciones/puntual",
+            "/api/v1/field-measurements/spot",
             headers=op,
             json={
-                "red_id": network_id,
-                "nodo_id": p["nodo_id"],
-                "presion": 16.0,
-                "unidad": "mca",
-                "fecha_hora": datetime.now(UTC).isoformat(),
-                "instrumento_codigo": "MAN-F12",
-                "plan_visita_id": d["id"],
+                "network_id": network_id,
+                "node_id": p["node_id"],
+                "pressure": 16.0,
+                "unit": "mca",
+                "measured_at": datetime.now(UTC).isoformat(),
+                "instrument_code": "MAN-F12",
+                "visit_plan_id": d["id"],
             },
         )
         assert r.status_code == 409
@@ -966,13 +967,13 @@ class TestScriptAndFrontend:
     def test_script_has_the_step_before_the_field_reading(self):
         script = (ROOT / "docs" / "piloto" / "GUION_DEMO_MINVIVIENDA.md").read_text(encoding="utf-8")
         step3 = script[script.index("## Paso 3") : script.index("## Paso 4")]
-        i_plan = step3.find("Preparar la visita en `/visitas`")
+        i_plan = step3.find("Preparar la visita en `/visits`")
         i_reading = step3.find("Registrar la lectura en `/campo`")
         assert -1 < i_plan < i_reading
         assert "Sin simulación para esa hora" in step3 and "Imprimir hoja (PDF)" in step3
         assert "Cerrar plan" in step3
         # The numbering other phases cite does not change: step 4 is still the calibration
-        assert "/calibracion" in script[script.index("## Paso 4") : script.index("## Paso 5")]
+        assert "/calibrations" in script[script.index("## Paso 4") : script.index("## Paso 5")]
 
     def test_screens_and_link(self):
         fe = ROOT / "frontend" / "aquality-web" / "src"
@@ -987,7 +988,7 @@ class TestScriptAndFrontend:
         layer = fe / "components" / "layout"
         tb = (layer / "TopBar.tsx").read_text(encoding="utf-8")
         assert "groupsForRole" in tb and "<ModuleLauncher" in tb
-        assert '{ path: "/visitas", name: "Visitas",' in (layer / "modules.ts").read_text(encoding="utf-8")
+        assert '{ path: "/visits", name: "Visitas",' in (layer / "modules.ts").read_text(encoding="utf-8")
 
 
 # =============================================================================
@@ -998,16 +999,16 @@ class TestScriptAndFrontend:
 class TestSuggestionsF27b:
     def test_nearby_ones_are_grouped_into_the_one_with_most_evidence(self):
         items = [
-            {"nodo_id": "A", "puntaje": 5.0, "lat": 8.88, "lon": -75.79},
-            {"nodo_id": "B", "puntaje": 4.0, "lat": 8.88 + 9e-5, "lon": -75.79},  # ≈ 10 m to the north
-            {"nodo_id": "C", "puntaje": 3.0, "lat": 8.881, "lon": -75.79},  # ≈ 111 m
-            {"nodo_id": "D", "puntaje": 2.0, "lat": None, "lon": None},  # no coordinates: it is not grouped
+            {"node_id": "A", "score": 5.0, "lat": 8.88, "lon": -75.79},
+            {"node_id": "B", "score": 4.0, "lat": 8.88 + 9e-5, "lon": -75.79},  # ≈ 10 m to the north
+            {"node_id": "C", "score": 3.0, "lat": 8.881, "lon": -75.79},  # ≈ 111 m
+            {"node_id": "D", "score": 2.0, "lat": None, "lon": None},  # no coordinates: it is not grouped
         ]
         chosen_items, grouped_items = svc.group_nearby(items)
-        assert [e["nodo_id"] for e in chosen_items] == ["A", "C", "D"]
+        assert [e["node_id"] for e in chosen_items] == ["A", "C", "D"]
         assert grouped_items == 1
-        assert chosen_items[0]["cercanos"][0]["nodo_id"] == "B"
-        assert 9.0 < chosen_items[0]["cercanos"][0]["distancia_m"] < 11.0
+        assert chosen_items[0]["nearby"][0]["node_id"] == "B"
+        assert 9.0 < chosen_items[0]["nearby"][0]["distance_m"] < 11.0
         assert svc.distance_m(8.88, -75.79, 8.88, -75.79) == 0.0
 
     def _project_with_finding(self, db, network_id, node, version=None):
@@ -1047,12 +1048,10 @@ class TestSuggestionsF27b:
             try:
                 node = self._node(db, network_id)
                 run = self._project_with_finding(db, network_id, node)
-                visible = db.execute(
-                    text("SELECT public_id AS id_visible FROM audit_runs WHERE id = :i"), {"i": run}
-                ).scalar()
+                visible = db.execute(text("SELECT public_id FROM audit_runs WHERE id = :i"), {"i": run}).scalar()
                 cand: dict = {}
                 svc._audit_reasons(db, network_id, cand)
-                assert any(visible in m["texto"] for m in cand[node]["motivos"])
+                assert any(visible in m["texto"] for m in cand[node]["reasons"])
             finally:
                 db.rollback()
 
@@ -1078,7 +1077,7 @@ class TestSuggestionsF27b:
                 )
                 cand: dict = {}
                 svc._audit_reasons(db, network_id, cand)
-                assert node not in cand or all(m["tipo"] != "auditoria" for m in cand[node]["motivos"])
+                assert node not in cand or all(m["tipo"] != "auditoria" for m in cand[node]["reasons"])
             finally:
                 db.rollback()
 
@@ -1086,7 +1085,7 @@ class TestSuggestionsF27b:
         with SessionLocal() as db:
             try:
                 active = db.execute(
-                    text("SELECT model_version_id AS modelo_version_id FROM networks WHERE id = :r"), {"r": network_id}
+                    text("SELECT model_version_id FROM networks WHERE id = :r"), {"r": network_id}
                 ).scalar()
                 other = db.execute(
                     text("SELECT id FROM model_versions WHERE id IS DISTINCT FROM :a ORDER BY id LIMIT 1"),
@@ -1098,6 +1097,6 @@ class TestSuggestionsF27b:
                 self._project_with_finding(db, network_id, node, version=other)
                 cand: dict = {}
                 svc._audit_reasons(db, network_id, cand)
-                assert node not in cand or all(m["tipo"] != "auditoria" for m in cand[node]["motivos"])
+                assert node not in cand or all(m["tipo"] != "auditoria" for m in cand[node]["reasons"])
             finally:
                 db.rollback()

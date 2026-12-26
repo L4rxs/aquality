@@ -37,7 +37,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from api.core.column_lists import columns
+from api.core.stored_json import RULE_STORED_KEYS
 
 # Scope of the operational rules (not evaluated in the project audit).
 OPERATING_SCENARIO = "operacion"
@@ -53,7 +53,8 @@ def _f(v):
 
 
 def _normalize(row) -> dict[str, Any]:
-    d = dict(row)
+    # The audit freezes these rules in the opinion and in its fingerprint: they keep the stored keys.
+    d: dict[str, Any] = {RULE_STORED_KEYS.get(str(k), str(k)): v for k, v in dict(row).items()}
     d["valor_min"], d["valor_max"] = _f(d.get("valor_min")), _f(d.get("valor_max"))
     if d.get("actualizado_en") is not None and hasattr(d["actualizado_en"], "isoformat"):
         d["actualizado_en"] = d["actualizado_en"].isoformat()
@@ -159,10 +160,8 @@ class RegulatoryService:
     def rules(self) -> dict[str, dict]:
         """Every rule (panel "Reglas normativas"), by code."""
         if self._cache is None:
-            rows = (
-                self.db.execute(text(f"SELECT {columns('audit_rules')} FROM audit_rules ORDER BY id")).mappings().all()
-            )
-            self._cache = {f["codigo"]: _normalize(f) for f in rows}
+            rows = self.db.execute(text("SELECT * FROM audit_rules ORDER BY id")).mappings().all()
+            self._cache = {f["code"]: _normalize(f) for f in rows}
         return self._cache
 
     def audit_rules(self) -> dict[str, dict]:
@@ -226,9 +225,7 @@ class RegulatoryService:
 
     # ── Per network ──────────────────────────────────────────────────────
     def network_population(self, network_id: int) -> int | None:
-        row = self.db.execute(
-            text("SELECT population AS poblacion FROM networks WHERE id = :id"), {"id": network_id}
-        ).first()
+        row = self.db.execute(text("SELECT population FROM networks WHERE id = :id"), {"id": network_id}).first()
         return int(row[0]) if row and row[0] is not None else None
 
     def network_pressure_thresholds(self, network_id: int) -> dict[str, dict[str, Any]]:

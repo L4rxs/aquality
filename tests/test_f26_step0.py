@@ -52,22 +52,22 @@ class TestMigration:
         r = (
             db.execute(
                 text(
-                    "SELECT min_value AS valor_min, max_value AS valor_max, unit AS unidad, scenario AS escenario, confirmation_status AS estado_confirmacion, is_active AS activo, zone AS zona, article AS articulo "
+                    "SELECT min_value, max_value, unit, scenario, confirmation_status, is_active, zone, article "
                     "FROM audit_rules WHERE code = 'HIDRANTE_DIST_MAX'"
                 )
             )
             .mappings()
             .one()
         )
-        assert r["valor_min"] is None and float(r["valor_max"]) == 300
-        assert r["unidad"] == "m" and r["escenario"] == "diseno" and r["activo"]
-        assert r["estado_confirmacion"] == "confirmado" and r["zona"] == "residencial" and r["articulo"] == "Art. 71"
+        assert r["min_value"] is None and float(r["max_value"]) == 300
+        assert r["unit"] == "m" and r["scenario"] == "diseno" and r["is_active"]
+        assert r["confirmation_status"] == "confirmado" and r["zone"] == "residencial" and r["article"] == "Art. 71"
 
     def test_fire_flow_by_population_in_f27(self, db):
         """F26 noted the 5 / 10 L/s discrepancy; F27 solves it with a rule per population (art. 70)."""
         rows = db.execute(
             text("""
-            SELECT code AS codigo, min_value AS valor_min, min_population AS poblacion_min, max_population AS poblacion_max, review_notice AS aviso_revision FROM audit_rules
+            SELECT code, min_value, min_population, max_population, review_notice FROM audit_rules
              WHERE parameter = 'caudal_incendio' ORDER BY min_value
         """)
         ).fetchall()
@@ -80,21 +80,19 @@ class TestMigration:
 
 class TestNoticeInThePanel:
     def test_rules_return_the_notice_and_saving_clears_it(self, client, admin_token, db):
-        notice = db.execute(
-            text("SELECT review_notice AS aviso_revision FROM audit_rules WHERE code='INCENDIO_CAUDAL'")
-        ).scalar()
-        rules = client.get("/api/v1/auditoria/reglas", headers=_auth(admin_token)).json()["reglas"]
-        fire = next(r for r in rules if r["codigo"] == "INCENDIO_CAUDAL")
-        assert fire["aviso_revision"] == notice
+        notice = db.execute(text("SELECT review_notice FROM audit_rules WHERE code='INCENDIO_CAUDAL'")).scalar()
+        rules = client.get("/api/v1/audits/rules", headers=_auth(admin_token)).json()["rules"]
+        fire = next(r for r in rules if r["code"] == "INCENDIO_CAUDAL")
+        assert fire["review_notice"] == notice
         try:
             r = client.put(
-                "/api/v1/auditoria/reglas/INCENDIO_CAUDAL",
+                "/api/v1/audits/rules/INCENDIO_CAUDAL",
                 headers=_auth(admin_token),
-                json={"valor_min": 5.0, "valor_max": None, "estado_confirmacion": "confirmado"},
+                json={"min_value": 5.0, "max_value": None, "confirmation_status": "confirmado"},
             )
             assert r.status_code == 200, r.text
-            assert r.json()["aviso_revision"] is None
-            assert r.json()["valor_min"] == 5.0
+            assert r.json()["review_notice"] is None
+            assert r.json()["min_value"] == 5.0
         finally:
             db.rollback()
             db.execute(
@@ -236,13 +234,13 @@ class TestIngestion:
     def test_default_radius_of_2_m(self, client, admin_token):
         assert ingestion.DEFAULT_CONNECTION_RADIUS_M == 2.0
         r = client.post(
-            "/api/v1/auditoria/diagnostico",
+            "/api/v1/audits/diagnosis",
             headers=_auth(admin_token),
-            data={"tipo": "diseno_nuevo"},
+            data={"type": "diseno_nuevo"},
             files={"file": ("p.inp", EXAMPLE.read_bytes(), "text/plain")},
         )
         assert r.status_code == 200, r.text
-        assert r.json()["radio_empalme_m"] == 2.0
+        assert r.json()["connection_radius_m"] == 2.0
 
     def test_identifiers_over_31_characters_in_the_import_report(self, client, admin_token):
         """WNTR rejects them with a message in English without saying which ones: now they are listed."""
@@ -255,17 +253,17 @@ class TestIngestion:
         assert x["id"] == length and x["caracteres"] == 33 and x["seccion"] == "[JUNCTIONS]"
 
         r = client.post(
-            "/api/v1/auditoria/diagnostico",
+            "/api/v1/audits/diagnosis",
             headers=_auth(admin_token),
-            data={"tipo": "diseno_nuevo"},
+            data={"type": "diseno_nuevo"},
             files={"file": ("p.inp", text_value.encode(), "text/plain")},
         )
         assert r.status_code == 422, r.text
-        (p,) = r.json()["diagnostico"]["problemas"]
-        assert p["codigo"] == "ID_LARGO_EPANET" and p["elemento_id"] == length and p["valor"] == 33
+        (p,) = r.json()["diagnosis"]["problems"]
+        assert p["code"] == "ID_LARGO_EPANET" and p["element_id"] == length and p["value"] == 33
 
         r = client.post(
-            "/api/v1/redes/importaciones",
+            "/api/v1/networks/imports",
             headers=_auth(admin_token),
             files={"file": ("p.inp", text_value.encode(), "text/plain")},
         )
@@ -275,9 +273,9 @@ class TestIngestion:
 
         imp_id = r.json()["id"]
         assert analyze_import.apply(kwargs={"import_id": imp_id}).successful()
-        imp = client.get(f"/api/v1/redes/importaciones/{imp_id}", headers=_auth(admin_token)).json()
-        assert imp["estado"] == "error" and imp["error_detalle"]["http_status"] == 422
-        assert imp["error_detalle"]["identificadores_largos"][0]["id"] == length
+        imp = client.get(f"/api/v1/networks/imports/{imp_id}", headers=_auth(admin_token)).json()
+        assert imp["status"] == "error" and imp["error_detail"]["http_status"] == 422
+        assert imp["error_detail"]["long_identifiers"][0]["id"] == length
 
     def test_31_characters_are_accepted(self):
         text_value = EXAMPLE.read_text().replace("J5", "N" * 31)
@@ -291,10 +289,10 @@ class TestOpinionWithPendingRule:  # F26; since the F27 comparison (0008) no rul
     def test_clean_example_approved_without_pending_rules(self, client, admin_token, isolated_audit):
         from fixtures.demo_examples import DEMO_DATA, DEMO_POPULATION
 
-        r = _create(client, admin_token, EXAMPLE.read_bytes(), poblacion_diseno=str(DEMO_POPULATION), **DEMO_DATA)
+        r = _create(client, admin_token, EXAMPLE.read_bytes(), design_population=str(DEMO_POPULATION), **DEMO_DATA)
         assert r.status_code == 201, r.text
         res = _audit(client, admin_token, r.json()["id"])
-        assert res["veredicto"] == "APROBADO", res
-        assert res["hallazgos"] == [] and res["resumen"]["reglas_no_evaluadas"] == {}
-        assert res["resumen"]["reglas_pendientes"] == []
-        assert "HIDRANTE_DIST_MAX" in res["resumen"]["reglas_evaluadas"]
+        assert res["verdict"] == "APROBADO", res
+        assert res["findings"] == [] and res["summary"]["rules_not_evaluated"] == {}
+        assert res["summary"]["pending_rules"] == []
+        assert "HIDRANTE_DIST_MAX" in res["summary"]["evaluated_rules"]

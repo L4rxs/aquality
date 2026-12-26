@@ -51,9 +51,9 @@ def confidence_levels(levels: str) -> list[int]:
     try:
         items = sorted({int(x) for x in levels.split(",") if x.strip()})
     except ValueError as exc:
-        raise DomainError(400, "niveles debe ser una lista de enteros 0-3") from exc
+        raise DomainError(400, "levels debe ser una lista de enteros 0-3") from exc
     if any(n < 0 or n > 3 for n in items):
-        raise DomainError(400, "niveles debe estar entre 0 y 3")
+        raise DomainError(400, "levels debe estar entre 0 y 3")
     return items
 
 
@@ -71,16 +71,16 @@ def nodes(
     """Active nodes in GeoJSON with their hydraulic confidence (week 2), paginated by cursor (F25)."""
     query = """
         SELECT
-            n.id, n.network_id AS red_id, n.type AS tipo, n.elevation AS elevacion, n.base_demand AS demanda_base,
-            ST_X(ST_Centroid(n.geom)) as longitud,
-            ST_Y(ST_Centroid(n.geom)) as latitud,
+            n.id, n.network_id, n.type, n.elevation, n.base_demand,
+            ST_X(ST_Centroid(n.geom)) as longitude,
+            ST_Y(ST_Centroid(n.geom)) as latitude,
             ST_AsGeoJSON(n.geom)::json as geometry,
-            m.name as red,
-            c.level AS nivel, c.confidence_level AS nivel_confianza, c.estimated_min_pressure AS presion_min_estimada,
-            c.estimated_max_pressure AS presion_max_estimada,
-            c.reference_pressure AS presion_referencia, c.reference_hour AS hora_referencia,
-            c.last_validation AS ultima_validacion, c.delta_mwc AS delta_mca,
-            c.updated_at AS confianza_actualizada
+            m.name as network,
+            c.level, c.confidence_level, c.estimated_min_pressure,
+            c.estimated_max_pressure,
+            c.reference_pressure, c.reference_hour,
+            c.last_validation, c.delta_mwc,
+            c.updated_at AS confidence_updated_at
         FROM nodes n
         LEFT JOIN networks m ON n.network_id = m.id
         LEFT JOIN node_confidence c ON c.network_id = n.network_id AND c.node_id = n.id
@@ -91,8 +91,8 @@ def nodes(
         query += " AND n.network_id = :mid"
         params["mid"] = network_id
     if levels:
-        query += " AND COALESCE(c.level, 0) = ANY(:niveles)"
-        params["niveles"] = confidence_levels(levels)
+        query += " AND COALESCE(c.level, 0) = ANY(:levels)"
+        params["levels"] = confidence_levels(levels)
     if after_id is not None:
         query += " AND n.id > :despues"
         params["despues"] = after_id
@@ -100,29 +100,29 @@ def nodes(
 
     features = []
     for row in db.execute(text(query), params).fetchall():
-        computed = row.nivel is not None
+        computed = row.level is not None
         features.append(
             {
                 "type": "Feature",
                 "geometry": row.geometry if row.geometry else None,
                 "properties": {
                     "id": row.id,
-                    "red_id": row.red_id,
-                    "tipo": row.tipo,
-                    "elevacion": _num(row.elevacion),
-                    "demanda_base": _num(row.demanda_base),
-                    "longitud": _num(row.longitud),
-                    "latitud": _num(row.latitud),
-                    "red": row.red,
-                    "nivel": int(row.nivel) if computed else 0,
-                    "nivel_confianza": row.nivel_confianza if computed else "topologia",
-                    "confianza_calculada": computed,
-                    "presion_min_estimada": _num(row.presion_min_estimada),
-                    "presion_max_estimada": _num(row.presion_max_estimada),
-                    "presion_referencia": _num(row.presion_referencia),
-                    "hora_referencia": row.hora_referencia,
-                    "ultima_validacion": row.ultima_validacion.isoformat() if row.ultima_validacion else None,
-                    "delta_mca": _num(row.delta_mca),
+                    "network_id": row.network_id,
+                    "type": row.type,
+                    "elevation": _num(row.elevation),
+                    "base_demand": _num(row.base_demand),
+                    "longitude": _num(row.longitude),
+                    "latitude": _num(row.latitude),
+                    "network": row.network,
+                    "level": int(row.level) if computed else 0,
+                    "confidence_level": row.confidence_level if computed else "topologia",
+                    "confidence_computed": computed,
+                    "estimated_min_pressure": _num(row.estimated_min_pressure),
+                    "estimated_max_pressure": _num(row.estimated_max_pressure),
+                    "reference_pressure": _num(row.reference_pressure),
+                    "reference_hour": row.reference_hour,
+                    "last_validation": row.last_validation.isoformat() if row.last_validation else None,
+                    "delta_mwc": _num(row.delta_mwc),
                 },
             }
         )
@@ -130,7 +130,7 @@ def nodes(
         "type": "FeatureCollection",
         "features": features,
         "count": len(features),
-        "siguiente": _next([str(f["properties"]["id"]) for f in features], limit),  # type: ignore[index]
+        "next": _next([str(f["properties"]["id"]) for f in features], limit),  # type: ignore[index]
     }
 
 
@@ -152,22 +152,22 @@ def node_series(db: Session, network_id: int, node_id: str, hours: int) -> dict[
     rows = (
         db.execute(
             text("""
-        SELECT timestamp, pressure AS presion, demand AS demanda
+        SELECT timestamp, pressure, demand
         FROM simulation_results
-        WHERE network_id = :m AND node_id = :n AND timestamp > :desde AND timestamp <= :hasta
+        WHERE network_id = :m AND node_id = :n AND timestamp > :since AND timestamp <= :until
         ORDER BY timestamp
     """),
-            {"m": network_id, "n": node_id, "desde": latest - timedelta(hours=hours), "hasta": latest},
+            {"m": network_id, "n": node_id, "since": latest - timedelta(hours=hours), "until": latest},
         ).fetchall()
         if latest is not None
         else []
     )
     return {
-        "nodo_id": node_id,
-        "red_id": network_id,
-        "fuente": "resultados_simulacion",
-        "puntos": [
-            {"timestamp": r.timestamp.isoformat(), "presion_mca": _num(r.presion), "demanda_lps": _num(r.demanda)}
+        "node_id": node_id,
+        "network_id": network_id,
+        "source": "resultados_simulacion",
+        "points": [
+            {"timestamp": r.timestamp.isoformat(), "pressure_mwc": _num(r.pressure), "demand_lps": _num(r.demand)}
             for r in rows
         ],
     }
@@ -178,11 +178,11 @@ def node(db: Session, node_id: str) -> dict[str, Any]:
     row = db.execute(
         text("""
         SELECT
-            n.id, n.type AS tipo, n.elevation AS elevacion, n.base_demand AS demanda_base,
+            n.id, n.type, n.elevation, n.base_demand,
             ST_AsGeoJSON(n.geom)::json as geometry,
-            m.name as red,
+            m.name as network,
             rs.pressure as ultima_presion,
-            rs.timestamp as ultima_lectura
+            rs.timestamp as last_reading
         FROM nodes n
         LEFT JOIN networks m ON n.network_id = m.id
         LEFT JOIN LATERAL (
@@ -200,13 +200,13 @@ def node(db: Session, node_id: str) -> dict[str, Any]:
         raise DomainError(404, f"Nodo {node_id} no encontrado o inactivo")
     return {
         "id": row.id,
-        "tipo": row.tipo,
-        "elevacion": float(row.elevacion) if row.elevacion else None,
-        "demanda_base": float(row.demanda_base) if row.demanda_base else 0,
+        "type": row.type,
+        "elevation": float(row.elevation) if row.elevation else None,
+        "base_demand": float(row.base_demand) if row.base_demand else 0,
         "geometry": row.geometry,
-        "red": row.red,
-        "ultima_presion": float(row.ultima_presion) if row.ultima_presion else None,
-        "ultima_lectura": row.ultima_lectura.isoformat() if row.ultima_lectura else None,
+        "network": row.network,
+        "last_pressure": float(row.ultima_presion) if row.ultima_presion else None,
+        "last_reading": row.last_reading.isoformat() if row.last_reading else None,
     }
 
 
@@ -242,18 +242,18 @@ def pipes(
     query = """
         SELECT
             t.id,
-            t.start_node as nodo_inicio_id,
-            t.end_node as nodo_fin_id,
-            t.diameter_mm AS diametro_mm,
-            t.length_m AS longitud_m,
+            t.start_node as start_node_id,
+            t.end_node as end_node_id,
+            t.diameter_mm,
+            t.length_m,
             t.material,
-            t.roughness AS rugosidad,
-            t.type AS tipo,
-            t.network_id AS red_id,
-            m.code as red_codigo,
+            t.roughness,
+            t.type,
+            t.network_id,
+            m.code as network_code,
             ST_AsGeoJSON(t.geom)::json as geometry,
-            ni.id as nodo_inicio_nombre,
-            nf.id as nodo_fin_nombre
+            ni.id as start_node_name,
+            nf.id as end_node_name
         FROM pipes t
         JOIN networks m ON m.id = t.network_id
         LEFT JOIN nodes ni ON ni.network_id = t.network_id AND t.start_node = ni.id
@@ -280,24 +280,24 @@ def pipes(
     query += " ORDER BY t.id LIMIT :limit"
 
     rows = db.execute(text(query), params).fetchall()
-    statuses = initial_link_statuses(db, {r.red_codigo for r in rows if r.tipo in ("valve", "pump")})
+    statuses = initial_link_statuses(db, {r.network_code for r in rows if r.type in ("valve", "pump")})
     features = [
         {
             "type": "Feature",
             "geometry": row.geometry,
             "properties": {
                 "id": row.id,
-                "nodo_inicio_id": row.nodo_inicio_id,
-                "nodo_fin_id": row.nodo_fin_id,
-                "diametro_mm": float(row.diametro_mm) if row.diametro_mm else None,
-                "longitud_m": float(row.longitud_m) if row.longitud_m else None,
+                "start_node_id": row.start_node_id,
+                "end_node_id": row.end_node_id,
+                "diameter_mm": float(row.diameter_mm) if row.diameter_mm else None,
+                "length_m": float(row.length_m) if row.length_m else None,
                 "material": row.material,
-                "rugosidad": float(row.rugosidad) if row.rugosidad else None,
-                "nodo_inicio_nombre": row.nodo_inicio_nombre,
-                "nodo_fin_nombre": row.nodo_fin_nombre,
-                "tipo": row.tipo,
-                "red_id": row.red_id,
-                "estado_inicial": statuses.get((row.red_codigo, row.id)),
+                "roughness": float(row.roughness) if row.roughness else None,
+                "start_node_name": row.start_node_name,
+                "end_node_name": row.end_node_name,
+                "type": row.type,
+                "network_id": row.network_id,
+                "initial_status": statuses.get((row.network_code, row.id)),
             },
         }
         for row in rows
@@ -306,7 +306,7 @@ def pipes(
         "type": "FeatureCollection",
         "features": features,
         "count": len(features),
-        "siguiente": _next([str(r.id) for r in rows], limit),
+        "next": _next([str(r.id) for r in rows], limit),
     }
 
 
@@ -314,19 +314,19 @@ def statistics(db: Session) -> dict[str, Any]:
     """Counters of the full network, without GeoJSON."""
     latest = db.execute(text("SELECT MAX(timestamp) FROM simulation_results")).scalar()
     return {
-        "total_nodos": db.execute(text("SELECT COUNT(*) FROM nodes WHERE is_active = true")).scalar(),
-        "total_tuberias": db.execute(text("SELECT COUNT(*) FROM pipes WHERE is_active = true")).scalar(),
-        "redes_activas": db.execute(
+        "total_nodes": db.execute(text("SELECT COUNT(*) FROM nodes WHERE is_active = true")).scalar(),
+        "total_pipes": db.execute(text("SELECT COUNT(*) FROM pipes WHERE is_active = true")).scalar(),
+        "active_networks": db.execute(
             text("SELECT COUNT(DISTINCT network_id) FROM nodes WHERE is_active = true")
         ).scalar(),
-        "ultima_simulacion": latest.isoformat() if latest else None,
+        "last_simulation": latest.isoformat() if latest else None,
         "status": "operativa",
     }
 
 
 def model_for_download(db: Session, network_id: int) -> tuple[Path, str]:
     """Path of the active ``.inp``, checked with WNTR, and its SHA-256."""
-    code = db.execute(text("SELECT code AS codigo FROM networks WHERE id = :mid"), {"mid": network_id}).scalar()
+    code = db.execute(text("SELECT code FROM networks WHERE id = :mid"), {"mid": network_id}).scalar()
     if not code:
         raise DomainError(404, "Red hidráulica no encontrada")
     path = model_path(db, code)

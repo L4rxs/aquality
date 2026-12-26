@@ -107,10 +107,10 @@ def aggregate_fuse_telemetry():
         rows = db.execute(
             text("""
             SELECT
-                p.network_id AS red_id,
-                p.node_id AS nodo_id,
-                p.mean_value AS medido,
-                r.pressure    AS simulado
+                p.network_id,
+                p.node_id,
+                p.mean_value AS measured,
+                r.pressure    AS simulated
             FROM telemetry_averages p
             -- Cruce temporal exacto (R3): la hora simulada que contiene la
             -- ventana medida, no "la última fila simulada" del nodo.
@@ -128,15 +128,15 @@ def aggregate_fuse_telemetry():
         # =============================================================================
         alert_params = []
         for row in rows:
-            if row.simulado and row.simulado > 0:
-                delta_pct = abs(row.medido - row.simulado) / row.simulado * 100
+            if row.simulated and row.simulated > 0:
+                delta_pct = abs(row.measured - row.simulated) / row.simulated * 100
                 if delta_pct > 15:
                     alert_params.append(
                         {
-                            "m": row.red_id,
-                            "n": row.nodo_id,
+                            "m": row.network_id,
+                            "n": row.node_id,
                             "desc": (
-                                f"Desviación {delta_pct:.1f}% (medido:{row.medido:.2f} simulado:{row.simulado:.2f})"
+                                f"Desviación {delta_pct:.1f}% (medido:{row.measured:.2f} simulado:{row.simulated:.2f})"
                             ),
                         }
                     )

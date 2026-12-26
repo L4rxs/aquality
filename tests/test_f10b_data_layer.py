@@ -299,7 +299,7 @@ class TestImporter:
         def nodes(m):
             return db.execute(
                 text(
-                    "SELECT id, type AS tipo, elevation AS elevacion, base_demand AS demanda_base, demand_pattern AS demanda_patron, initial_quality AS calidad_entrada, ST_AsText(geom) "
+                    "SELECT id, type, elevation, base_demand, demand_pattern, initial_quality, ST_AsText(geom) "
                     "FROM nodes WHERE network_id = :m ORDER BY id"
                 ),
                 {"m": m},
@@ -308,7 +308,7 @@ class TestImporter:
         def pipes(m):
             return db.execute(
                 text(
-                    "SELECT id, start_node AS nodo_inicio, end_node AS nodo_fin, length_m AS longitud_m, diameter_mm AS diametro_mm, diameter_in AS diametro_pulgadas, roughness AS rugosidad, type AS tipo, "
+                    "SELECT id, start_node, end_node, length_m, diameter_mm, diameter_in, roughness, type, "
                     "ST_AsText(geom) FROM pipes WHERE network_id = :m ORDER BY id"
                 ),
                 {"m": m},
@@ -316,9 +316,7 @@ class TestImporter:
 
         def patterns(m):
             return db.execute(
-                text(
-                    "SELECT name AS nombre, multipliers::text FROM demand_patterns WHERE network_id = :m ORDER BY name"
-                ),
+                text("SELECT name, multipliers::text FROM demand_patterns WHERE network_id = :m ORDER BY name"),
                 {"m": m},
             ).all()
 

@@ -64,20 +64,20 @@ def _join(*parts: str | None) -> str | None:
 
 def _alert_note(alert: Any) -> str | None:
     """One short sentence; the full explanation of the alert is in its module."""
-    extreme = {"presion_baja": "Baja", "presion_alta": "Sube"}.get(alert.tipo)
-    if extreme and alert.valor_actual is not None and alert.umbral_utilizado is not None:
+    extreme = {"presion_baja": "Baja", "presion_alta": "Sube"}.get(alert.type)
+    if extreme and alert.current_value is not None and alert.threshold_used is not None:
         return (
-            f"{extreme} hasta {_decimal(alert.valor_actual)} mca; el límite es {_decimal(alert.umbral_utilizado)} mca."
+            f"{extreme} hasta {_decimal(alert.current_value)} mca; el límite es {_decimal(alert.threshold_used)} mca."
         )
-    return alert.descripcion
+    return alert.description
 
 
 def _alerts(db: Session, module: str, network_id: int | None, origins: list[str]) -> AttentionItem | None:
     """Active alerts nobody has attended, severe ones first."""
     rows = db.execute(
         text("""
-        SELECT a.type AS tipo, a.node_id AS nodo_id, a.description AS descripcion, a.current_value AS valor_actual,
-               a.threshold_used AS umbral_utilizado, a.created_at, r.name AS network,
+        SELECT a.type, a.node_id, a.description, a.current_value,
+               a.threshold_used, a.created_at, r.name AS network,
                COUNT(*) OVER () AS total,
                BOOL_OR(a.severity IN ('critical', 'alta')) OVER () AS severe
           FROM alerts a LEFT JOIN networks r ON r.id = a.network_id
@@ -98,7 +98,7 @@ def _alerts(db: Session, module: str, network_id: int | None, origins: list[str]
         message=_count_text(rows[0].total, "alerta sin atender", "alertas sin atender"),
         details=[
             AttentionDetail(
-                title=_join(ALERT_NAMES.get(r.tipo, r.tipo), r.nodo_id and f"nodo {r.nodo_id}") or r.tipo,
+                title=_join(ALERT_NAMES.get(r.type, r.type), r.node_id and f"nodo {r.node_id}") or r.type,
                 note=_alert_note(r),
                 network=r.network,
                 since=r.created_at,
@@ -117,17 +117,17 @@ def _anomalies(db: Session, network_id: int | None) -> AttentionItem | None:
 
 
 def _sensor_detail(sensor: dict[str, Any], network: str) -> AttentionDetail:
-    unit, band = sensor["unidad"], sensor["banda"]
-    if sensor["estado"] == "sin_conexion":
+    unit, band = sensor["unit"], sensor["band"]
+    if sensor["status"] == "sin_conexion":
         note = "Sin lecturas recientes"
     else:
-        side, limit = ("Por debajo", band["min"]) if sensor["estado"] == "bajo" else ("Por encima", band["max"])
-        note = f"{_decimal(sensor['valor'])} {unit}. {side} de {_decimal(limit)} {unit}"
+        side, limit = ("Por debajo", band["min"]) if sensor["status"] == "bajo" else ("Por encima", band["max"])
+        note = f"{_decimal(sensor['value'])} {unit}. {side} de {_decimal(limit)} {unit}"
     return AttentionDetail(
-        title=f"{sensor['nombre']} · nodo {sensor['nodo_id']}",
+        title=f"{sensor['name']} · nodo {sensor['node_id']}",
         note=note,
         network=network,
-        since=sensor["ultima_lectura"],
+        since=sensor["last_reading"],
     )
 
 
@@ -135,23 +135,23 @@ def _telemetry(db: Session, network_id: int | None) -> AttentionItem | None:
     """Same sensor status as the telemetry screen, so both always agree."""
     networks = db.execute(
         text("""
-        SELECT id, name AS nombre FROM networks
+        SELECT id, name FROM networks
          WHERE is_active AND (CAST(:network AS integer) IS NULL OR id = :network) ORDER BY id
     """),
         {"network": network_id},
     ).all()
-    sensors = [(s, n.nombre) for n in networks for s in telemetry_summary.summary(db, n.id)["sensores"]]
+    sensors = [(s, n.name) for n in networks for s in telemetry_summary.summary(db, n.id)["sensors"]]
     if not sensors:
         return AttentionItem(module="telemetria", level="no_data", message="Sin datos de sensores")
-    out_of_band = [s for s in sensors if s[0]["estado"] in ("bajo", "alto")]
-    out_of_band.sort(key=lambda s: s[0]["estado"] != "bajo")
-    offline = [s for s in sensors if s[0]["estado"] == "sin_conexion"]
+    out_of_band = [s for s in sensors if s[0]["status"] in ("bajo", "alto")]
+    out_of_band.sort(key=lambda s: s[0]["status"] != "bajo")
+    offline = [s for s in sensors if s[0]["status"] == "sin_conexion"]
     pending = out_of_band or offline
     if not pending:
         return None
     return AttentionItem(
         module="telemetria",
-        level="alarm" if pending[0][0]["estado"] == "bajo" else "warning",
+        level="alarm" if pending[0][0]["status"] == "bajo" else "warning",
         count=len(pending),
         message=_count_text(len(pending), "sensor fuera de banda", "sensores fuera de banda")
         if out_of_band
@@ -164,8 +164,8 @@ def _remote_control(db: Session, network_id: int | None) -> AttentionItem | None
     """Orders already simulated that wait for a person's decision."""
     rows = db.execute(
         text("""
-        SELECT c.valve_id AS valvula_id, c.requested_status AS estado_solicitado, c.affected_nodes AS nodos_afectados,
-               c.is_high_risk AS riesgo_alto, c.created_at AS creado_en,
+        SELECT c.valve_id, c.requested_status, c.affected_nodes,
+               c.is_high_risk, c.created_at,
                r.name AS network, COUNT(*) OVER () AS total, BOOL_OR(c.is_high_risk) OVER () AS high_risk
           FROM scada_commands c JOIN networks r ON r.id = c.network_id
          WHERE c.status IN ('simulacion_exitosa', 'pendiente_aprobacion')
@@ -184,15 +184,15 @@ def _remote_control(db: Session, network_id: int | None) -> AttentionItem | None
         message=_count_text(rows[0].total, "orden por decidir", "órdenes por decidir"),
         details=[
             AttentionDetail(
-                title=f"{'Cerrar' if r.estado_solicitado == 'closed' else 'Abrir'} la válvula {r.valvula_id}",
+                title=f"{'Cerrar' if r.requested_status == 'closed' else 'Abrir'} la válvula {r.valve_id}",
                 note=_join(
-                    "Riesgo alto" if r.riesgo_alto else None,
+                    "Riesgo alto" if r.is_high_risk else None,
                     None
-                    if r.nodos_afectados is None
-                    else _count_text(r.nodos_afectados, "nodo afectado", "nodos afectados"),
+                    if r.affected_nodes is None
+                    else _count_text(r.affected_nodes, "nodo afectado", "nodos afectados"),
                 ),
                 network=r.network,
-                since=r.creado_en,
+                since=r.created_at,
             )
             for r in rows
         ],
@@ -203,7 +203,7 @@ def _visits(db: Session, network_id: int | None) -> AttentionItem | None:
     """Open visit plans: overdue ones are a warning, today's are only a notice (Colombian date)."""
     rows = db.execute(
         text("""
-        SELECT p.name AS nombre, p.day, p.overdue, r.name AS network,
+        SELECT p.name, p.day, p.overdue, r.name AS network,
                COUNT(*) OVER (PARTITION BY p.overdue) AS total
           FROM (
             SELECT *, day < today AS overdue
@@ -229,7 +229,7 @@ def _visits(db: Session, network_id: int | None) -> AttentionItem | None:
         if overdue
         else _count_text(total, "visita para hoy", "visitas para hoy"),
         details=[
-            AttentionDetail(title=r.nombre, note=f"Programada para el {r.day:%d/%m/%Y}", network=r.network)
+            AttentionDetail(title=r.name, note=f"Programada para el {r.day:%d/%m/%Y}", network=r.network)
             for r in rows
             if r.overdue == overdue
         ],
@@ -240,7 +240,7 @@ def _calibration(db: Session, network_id: int | None) -> AttentionItem | None:
     """Networks whose latest calibration left a validated candidate waiting for approval."""
     rows = db.execute(
         text("""
-        SELECT r.name AS nombre, latest.mae_before AS mae_antes, latest.mae_after AS mae_despues,
+        SELECT r.name, latest.mae_before, latest.mae_after,
                COUNT(*) OVER () AS total
           FROM (
             SELECT DISTINCT ON (network_id) network_id, status, approved_at, mae_before, mae_after
@@ -264,10 +264,10 @@ def _calibration(db: Session, network_id: int | None) -> AttentionItem | None:
         message=_count_text(pending, "modelo calibrado por aprobar", "modelos calibrados por aprobar"),
         details=[
             AttentionDetail(
-                title=r.nombre,
+                title=r.name,
                 note=None
-                if r.mae_antes is None or r.mae_despues is None
-                else f"Error medio: de {_decimal(r.mae_antes, 2)} a {_decimal(r.mae_despues, 2)} mca",
+                if r.mae_before is None or r.mae_after is None
+                else f"Error medio: de {_decimal(r.mae_before, 2)} a {_decimal(r.mae_after, 2)} mca",
             )
             for r in rows
         ],
@@ -278,14 +278,14 @@ def _flow_zones(db: Session, network_id: int | None) -> AttentionItem | None:
     """Same balance as the stretches panel. Without a tolerance nothing is called a loss."""
     networks = db.execute(
         text("""
-        SELECT id, name AS nombre FROM networks r
+        SELECT id, name FROM networks r
          WHERE is_active AND (CAST(:network AS integer) IS NULL OR id = :network)
            AND EXISTS (SELECT 1 FROM flow_zones z WHERE z.network_id = r.id)
          ORDER BY id
     """),
         {"network": network_id},
     ).all()
-    zones = [(z, n.nombre) for n in networks for z in flow_zones.balance(db, n.id)["zones"]]
+    zones = [(z, n.name) for n in networks for z in flow_zones.balance(db, n.id)["zones"]]
 
     def item(states: tuple[str, ...], level: AttentionLevel, one: str, many: str) -> AttentionItem | None:
         chosen = [x for x in zones if x[0]["state"] in states]
@@ -343,7 +343,7 @@ def _signature(db: Session, _network_id: int | None) -> AttentionItem | None:
     """Documents belong to the organization, not to one network."""
     rows = db.execute(
         text("""
-        SELECT title AS titulo, created_at AS creado_en, COUNT(*) OVER () AS total
+        SELECT title, created_at, COUNT(*) OVER () AS total
           FROM signed_documents WHERE status = 'pendiente_firma'
          ORDER BY created_at, id LIMIT :limit
     """),
@@ -357,7 +357,7 @@ def _signature(db: Session, _network_id: int | None) -> AttentionItem | None:
         level="notice",
         count=pending,
         message=_count_text(pending, "documento por firmar", "documentos por firmar"),
-        details=[AttentionDetail(title=r.titulo, since=r.creado_en) for r in rows],
+        details=[AttentionDetail(title=r.title, since=r.created_at) for r in rows],
     )
 
 

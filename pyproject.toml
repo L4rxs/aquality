@@ -97,7 +97,7 @@ module = [
   "epanet.importer",
   "epanet.simulator",
   "api.services.networks",
-  "api.core.compat",
+  "api.core.stored_json",
   "api.services.simulations",
   "api.services.water_quality",
   "api.services.water_balance",

@@ -25,9 +25,9 @@ from sqlalchemy.orm import Session
 logger = logging.getLogger(__name__)
 
 _FLOW_COLUMNS = (
-    ("tuberia_id", "text"),
-    ("caudal_lps", "float8"),
-    ("velocidad_ms", "float8"),
+    ("pipe_id", "text"),
+    ("flow_lps", "float8"),
+    ("velocity_ms", "float8"),
 )
 
 
@@ -74,9 +74,9 @@ def save_flows(db: Session, network_id: int, simulation_id: int | None, flows: d
         db.execute(
             text("""
             INSERT INTO pipe_flows (network_id, pipe_id, flow_lps, velocity_ms, simulation_id)
-            SELECT :r, c.tuberia_id, c.caudal_lps, c.velocidad_ms, :s
+            SELECT :r, c.pipe_id, c.flow_lps, c.velocity_ms, :s
               FROM _carga_caudales c
-              JOIN pipes t ON t.network_id = :r AND t.id = c.tuberia_id
+              JOIN pipes t ON t.network_id = :r AND t.id = c.pipe_id
         """),
             {"r": network_id, "s": simulation_id or None},
         )

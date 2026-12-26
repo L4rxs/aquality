@@ -28,6 +28,7 @@ from pyproj import Geod
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from api.core.stored_json import to_stored
 from api.services.ingestion import crs as crs_mod
 from api.services.ingestion.reader import ParsedModel, ReadError, read_inp
 
@@ -157,10 +158,10 @@ def points_from_json(text_value: str | None) -> list[dict[str, Any]] | None:
     try:
         data = json.loads(text_value)
     except ValueError as exc:
-        raise IngestionError("puntos_control debe ser una lista JSON de puntos", 422) from exc
+        raise IngestionError("control_points debe ser una lista JSON de puntos", 422) from exc
     if not isinstance(data, list):
-        raise IngestionError("puntos_control debe ser una lista JSON de puntos", 422)
-    return data
+        raise IngestionError("control_points debe ser una lista JSON de puntos", 422)
+    return [to_stored(p) if isinstance(p, dict) else p for p in data]
 
 
 def load_model(content: bytes) -> Any:
@@ -265,7 +266,7 @@ def detect_connections(db: Session, network_id: int, geojson: dict[str, Any], ra
         return []
     rows = db.execute(
         text("""
-            SELECT p.id_proyecto, e.id AS nodo_existente, e.dist
+            SELECT p.id_proyecto, e.id AS existing_node, e.dist
             FROM unnest(CAST(:ids AS text[]), CAST(:lons AS float8[]), CAST(:lats AS float8[]))
                  AS p(id_proyecto, lon, lat)
             CROSS JOIN LATERAL (
@@ -315,7 +316,7 @@ def detect_existing_demand(
                 SELECT ST_ConvexHull(ST_Collect(ST_SetSRID(ST_MakePoint(t.lon, t.lat), 4326))) AS g
                 FROM unnest(CAST(:lons AS float8[]), CAST(:lats AS float8[])) AS t(lon, lat)
             )
-            SELECT n.id, n.base_demand AS demanda_base
+            SELECT n.id, n.base_demand
             FROM nodes n, area
             WHERE n.network_id = :m AND n.is_active AND n.type = 'junction' AND n.geom IS NOT NULL
               AND COALESCE(n.base_demand, 0) > 0
@@ -558,7 +559,7 @@ def analyze(
         # F24c (D-M2-5): the art. 61 limit for existing users comes from the design population of the existing system;
         # without it, it stays as a parameter to confirm (it is not assumed).
         population = db.execute(
-            text("SELECT population AS poblacion FROM networks WHERE id = :m"), {"m": target_network_id}
+            text("SELECT population FROM networks WHERE id = :m"), {"m": target_network_id}
         ).scalar()
         if population is None:
             diag["problemas"].append(

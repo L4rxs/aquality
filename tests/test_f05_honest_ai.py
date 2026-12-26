@@ -33,11 +33,7 @@ def db():
 
 
 def _network(db, code):
-    return (
-        db.execute(text("SELECT id, population AS poblacion FROM networks WHERE code = :c"), {"c": code})
-        .mappings()
-        .first()
-    )
+    return db.execute(text("SELECT id, population FROM networks WHERE code = :c"), {"c": code}).mappings().first()
 
 
 # ── 1. Single thresholds ────────────────────────────────────────────────────
@@ -106,9 +102,9 @@ class TestNoFixedThresholds:
         assert {"CAIDA_CRITICA_OPERACION", "CAIDA_RIESGO_TELECONTROL"} <= set(n.rules())
 
     def test_rules_panel_lists_the_operational_ones(self, client, admin_token):
-        r = client.get("/api/v1/auditoria/reglas", headers={"Authorization": f"Bearer {admin_token}"})
+        r = client.get("/api/v1/audits/rules", headers={"Authorization": f"Bearer {admin_token}"})
         assert r.status_code == 200
-        assert "CAIDA_RIESGO_TELECONTROL" in {x["codigo"] for x in r.json()["reglas"]}
+        assert "CAIDA_RIESGO_TELECONTROL" in {x["code"] for x in r.json()["rules"]}
 
     def test_pure_min_pressure_matches_the_service(self, db):
         rules = RegulatoryService(db).rules()
@@ -126,7 +122,7 @@ def _simulation_alerts(db, network_id):
     return (
         db.execute(
             text("""
-        SELECT type AS tipo, node_id AS nodo_id, threshold_used AS umbral_utilizado, description AS descripcion, detail AS detalle
+        SELECT type, node_id, threshold_used, description, detail
           FROM alerts WHERE network_id = :r AND origin = 'simulacion' AND is_active
          ORDER BY type"""),
             {"r": network_id},
@@ -144,23 +140,23 @@ class TestSimulationAlerts:
         simulate_network("cerete")
         db.commit()
         rows = _simulation_alerts(db, network["id"])
-        types = [f["tipo"] for f in rows]
+        types = [f["type"] for f in rows]
         assert len(types) == len(set(types)), "una sola alerta vigente por tipo"
         minimum = RegulatoryService(db).network_pressure_thresholds(network["id"])["minima"]
         for f in rows:
-            assert f["nodo_id"] is None
-            d = f["detalle"]
+            assert f["node_id"] is None
+            d = f["detail"]
             assert d["evidencia"] == "simulacion" and d["nodos_evaluados"] > 0
             assert 1 <= len(d["peores"]) <= 5 and d["nodos_afectados"] >= len(d["peores"])
-            if f["tipo"] == "presion_baja":
-                assert float(f["umbral_utilizado"]) == minimum["valor"] and d["regla"] == minimum["regla"]
-                assert f"{d['nodos_afectados']} de {d['nodos_evaluados']} nodos" in f["descripcion"]
+            if f["type"] == "presion_baja":
+                assert float(f["threshold_used"]) == minimum["valor"] and d["regla"] == minimum["regla"]
+                assert f"{d['nodos_afectados']} de {d['nodos_evaluados']} nodos" in f["description"]
         # Junctions only: reservoirs and tanks do not count
-        nodes = {p["nodo_id"] for f in rows for p in f["detalle"]["peores"]}
+        nodes = {p["nodo_id"] for f in rows for p in f["detail"]["peores"]}
         node_types = {
             r[0]
             for r in db.execute(
-                text("SELECT DISTINCT type AS tipo FROM nodes WHERE network_id = :r AND id = ANY(:ids)"),
+                text("SELECT DISTINCT type FROM nodes WHERE network_id = :r AND id = ANY(:ids)"),
                 {"r": network["id"], "ids": list(nodes)},
             )
         }
@@ -171,20 +167,20 @@ class TestSimulationAlerts:
         from epanet.simulator import simulate_network
 
         network = _network(db, "cerete")
-        code = RegulatoryService(db).min_pressure(network["poblacion"])["regla"]
+        code = RegulatoryService(db).min_pressure(network["population"])["regla"]
         original = (
-            db.execute(text("SELECT min_value AS valor_min, version FROM audit_rules WHERE code = :c"), {"c": code})
+            db.execute(text("SELECT min_value, version FROM audit_rules WHERE code = :c"), {"c": code})
             .mappings()
             .first()
         )
         try:
             simulate_network("cerete")
-            before = {f["tipo"]: f for f in _simulation_alerts(db, network["id"])}
+            before = {f["type"]: f for f in _simulation_alerts(db, network["id"])}
             db.commit()
             db.execute(text("UPDATE audit_rules SET min_value = 1.0 WHERE code = :c"), {"c": code})
             db.commit()
             simulate_network("cerete")
-            after = {f["tipo"]: f for f in _simulation_alerts(db, network["id"])}
+            after = {f["type"]: f for f in _simulation_alerts(db, network["id"])}
             db.commit()
             assert "presion_baja" in before
             new_item = after.get("presion_baja")
@@ -196,7 +192,7 @@ class TestSimulationAlerts:
         finally:
             db.execute(
                 text("UPDATE audit_rules SET min_value = :v, version = :ver WHERE code = :c"),
-                {"v": original["valor_min"], "ver": original["version"], "c": code},
+                {"v": original["min_value"], "ver": original["version"], "c": code},
             )
             db.commit()
             simulate_network("cerete")
@@ -248,13 +244,13 @@ def synthetic_sensor():
                 text("""
                 INSERT INTO telemetry_averages (network_id, node_id, window_start, window_end, sensor_type,
                                                   mean_value, min_value, max_value, samples)
-                VALUES (:r, :n, :ini, :fin, 'presion', :v, :v, :v, 12)"""),
+                VALUES (:r, :n, :ini, :end, 'presion', :v, :v, :v, 12)"""),
                 [
                     {
                         "r": network_id,
                         "n": SENSOR,
                         "ini": now - timedelta(hours=n - 1 - i),
-                        "fin": now - timedelta(hours=n - 2 - i),
+                        "end": now - timedelta(hours=n - 2 - i),
                         "v": float(v),
                     }
                     for i, v in enumerate(values)
@@ -291,7 +287,7 @@ class TestAITelemetryOnly:
         with_data = {
             r[0]
             for r in db.execute(
-                text("SELECT DISTINCT network_id AS red_id FROM telemetry_averages WHERE sensor_type = 'presion'")
+                text("SELECT DISTINCT network_id FROM telemetry_averages WHERE sensor_type = 'presion'")
             )
         }
         before = db.execute(text("SELECT COUNT(*) FROM alerts WHERE origin = 'ia_telemetria'")).scalar()
@@ -304,18 +300,18 @@ class TestAITelemetryOnly:
         assert db.execute(text("SELECT COUNT(*) FROM alerts WHERE origin = 'ia_telemetria'")).scalar() == before
 
         network = _network(db, "cerete")["id"]
-        e = client.get(f"/api/v1/ia/estado?red_id={network}", headers={"Authorization": f"Bearer {admin_token}"})
+        e = client.get(f"/api/v1/ai/status?network_id={network}", headers={"Authorization": f"Bearer {admin_token}"})
         assert e.status_code == 200
         if network not in with_data:
-            assert e.json()["deteccion"] == {
-                **e.json()["deteccion"],
-                "disponible": False,
-                "mensaje": "Sin datos de sensores: la detección requiere telemetría real",
+            assert e.json()["detection"] == {
+                **e.json()["detection"],
+                "is_available": False,
+                "message": "Sin datos de sensores: la detección requiere telemetría real",
             }
 
     def test_ai_status_requires_a_session_and_an_existing_network(self, client, admin_token):
-        assert client.get("/api/v1/ia/estado?red_id=1").status_code == 401
-        r = client.get("/api/v1/ia/estado?red_id=999999", headers={"Authorization": f"Bearer {admin_token}"})
+        assert client.get("/api/v1/ai/status?network_id=1").status_code == 401
+        r = client.get("/api/v1/ai/status?network_id=999999", headers={"Authorization": f"Bearer {admin_token}"})
         assert r.status_code == 404
 
     def test_without_telemetry_there_is_no_forecast(self, db, client, admin_token):
@@ -323,11 +319,11 @@ class TestAITelemetryOnly:
 
         network = _network(db, "cerete")["id"]
         r = client.get(
-            f"/api/v1/kpis/prediccion_demanda?nodos=J-1&red_id={network}",
+            f"/api/v1/kpis/demand-forecast?nodes=J-1&network_id={network}",
             headers={"Authorization": f"Bearer {admin_token}"},
         )
-        assert r.status_code == 200 and r.json()["sin_telemetria"] is True
-        assert r.json()["predicciones"] == [] and "telemetría real" in r.json()["mensaje"]
+        assert r.status_code == 200 and r.json()["without_telemetry"] is True
+        assert r.json()["forecasts"] == [] and "telemetría real" in r.json()["message"]
         if not db.execute(text("SELECT 1 FROM telemetry_averages WHERE sensor_type = 'caudal' LIMIT 1")).first():
             assert "sin entrenar" in train_nhits()
 
@@ -358,17 +354,15 @@ class TestAITelemetryOnly:
         with SessionLocal() as s:
             rows = (
                 s.execute(
-                    text(
-                        "SELECT type AS tipo, origin AS origen, detail AS detalle FROM alerts WHERE node_id = :n AND origin = 'ia_telemetria'"
-                    ),
+                    text("SELECT type, origin, detail FROM alerts WHERE node_id = :n AND origin = 'ia_telemetria'"),
                     {"n": SENSOR},
                 )
                 .mappings()
                 .all()
             )
             minimum = RegulatoryService(s).network_pressure_thresholds(network)["minima"]
-        assert len(rows) == 1 and rows[0]["origen"] == "ia_telemetria"
-        d = rows[0]["detalle"]
+        assert len(rows) == 1 and rows[0]["origin"] == "ia_telemetria"
+        d = rows[0]["detail"]
         assert d["evidencia"] == "telemetria" and d["puntaje"] > d["factor"] * d["referencia"]
         assert d["regla_presion_minima"]["valor"] == minimum["valor"]
         # The second pass does not duplicate
@@ -407,38 +401,39 @@ class TestHistoryAndSummary:
 
     def test_list_filters_by_origin(self, client, admin_token):
         r = client.get(
-            "/api/v1/alertas/?origen=simulacion&limit=200", headers={"Authorization": f"Bearer {admin_token}"}
+            "/api/v1/alerts/?origin=simulacion&limit=200", headers={"Authorization": f"Bearer {admin_token}"}
         )
         assert r.status_code == 200
-        assert all(a["origen"] == "simulacion" for a in r.json()["alertas"])
+        assert all(a["origin"] == "simulacion" for a in r.json()["alerts"])
 
     def test_summary_without_an_invented_breakdown(self, client, admin_token, db):
         network = _network(db, "cerete")["id"]
         r = client.get(
-            f"/api/v1/overview/dashboard?red_id={network}", headers={"Authorization": f"Bearer {admin_token}"}
+            f"/api/v1/overview/dashboard?network_id={network}", headers={"Authorization": f"Bearer {admin_token}"}
         )
         assert r.status_code == 200
-        ai = r.json()["ia"]
-        if not ai["deteccion_disponible"]:
-            assert ai["stumpy_anomalias_7d"] is None and ai["stumpy_breakdown"] is None
-            assert ai["mensaje_sin_sensores"].startswith("Sin datos de sensores")
-        assert r.json()["ia_precision_mape"] is None or isinstance(r.json()["ia_precision_mape"], float)
+        ai = r.json()["ai"]
+        if not ai["detection_available"]:
+            assert ai["stumpy_anomalies_7d"] is None and ai["stumpy_breakdown"] is None
+            assert ai["no_sensors_message"].startswith("Sin datos de sensores")
+        assert r.json()["ai_mape"] is None or isinstance(r.json()["ai_mape"], float)
 
     def test_sample_kpis_summary_removed(self, client, admin_token):
-        assert client.get("/api/v1/kpis/resumen", headers={"Authorization": f"Bearer {admin_token}"}).status_code == 404
+        assert client.get("/api/v1/kpis/summary", headers={"Authorization": f"Bearer {admin_token}"}).status_code == 404
 
 
 class TestMapThresholds:
     def test_network_pressure_thresholds_come_from_audit_rules(self, client, admin_token, db):
         network = _network(db, "cerete")
         r = client.get(
-            f"/api/v1/red/umbrales-presion?red_id={network['id']}", headers={"Authorization": f"Bearer {admin_token}"}
+            f"/api/v1/network-elements/pressure-thresholds?network_id={network['id']}",
+            headers={"Authorization": f"Bearer {admin_token}"},
         )
         assert r.status_code == 200
         expected = RegulatoryService(db).network_pressure_thresholds(network["id"])
-        assert r.json()["minima"]["valor"] == expected["minima"]["valor"]
-        assert r.json()["maxima"]["regla"] == "P_MAX_EST"
-        assert client.get(f"/api/v1/red/umbrales-presion?red_id={network['id']}").status_code == 401
+        assert r.json()["minimum"]["value"] == expected["minima"]["valor"]
+        assert r.json()["maximum"]["rule"] == "P_MAX_EST"
+        assert client.get(f"/api/v1/network-elements/pressure-thresholds?network_id={network['id']}").status_code == 401
 
     def test_frontend_without_fixed_pressure_thresholds(self):
         src = ROOT / "frontend" / "aquality-web" / "src"
@@ -465,12 +460,12 @@ class TestOverviewWithoutContradictions:
             is not None
         )
         r = client.get(
-            f"/api/v1/overview/dashboard?red_id={network}", headers={"Authorization": f"Bearer {admin_token}"}
+            f"/api/v1/overview/dashboard?network_id={network}", headers={"Authorization": f"Bearer {admin_token}"}
         )
         assert r.status_code == 200
-        m = r.json()["modelo_epanet"]
-        assert m["calibrado"] is approved
+        m = r.json()["epanet_model"]
+        assert m["is_calibrated"] is approved
         latest = db.execute(
             text("SELECT max(created_at) FROM model_versions WHERE network_id = :m"), {"m": network}
         ).scalar()
-        assert m["ultima_carga_inp"] == (latest.isoformat() if latest else None)
+        assert m["last_inp_load"] == (latest.isoformat() if latest else None)

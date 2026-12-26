@@ -55,7 +55,7 @@ Subcommands:
     report of the backup exists with the same hashes, each backed-up file has the same
     SHA-256, each object of the backed-up storage is there with the same SHA-256 (and
     locked if it was) and the counts do not go down. With ``--url-api``: the public
-    verification of each audit opinion (``/auditoria/verificar/{huella}``) answers
+    verification of each audit opinion (``/audits/verify/{fingerprint}``) answers
     ``valido`` with the same SHA-256 of the PDF. It exits with code 1 if something fails.
 
 Usage (inside the image):
@@ -152,8 +152,8 @@ def _opinions(conn) -> list[dict]:
     rows = (
         conn.execute(
             text("""
-        SELECT id, project_id, verdict AS veredicto, fingerprint_sha256 AS huella_sha256, pdf_sha256,
-               pdf_path AS pdf_ruta
+        SELECT id, project_id, verdict, fingerprint_sha256, pdf_sha256,
+               pdf_path
           FROM audit_runs
          WHERE status = 'completado' AND fingerprint_sha256 IS NOT NULL
          ORDER BY id
@@ -166,10 +166,10 @@ def _opinions(conn) -> list[dict]:
         {
             "run_id": f["id"],
             "proyecto_id": f["project_id"],
-            "veredicto": f["veredicto"],
-            "huella_sha256": f["huella_sha256"],
+            "veredicto": f["verdict"],
+            "huella_sha256": f["fingerprint_sha256"],
             "pdf_sha256": f["pdf_sha256"],
-            "pdf_ruta": f["pdf_ruta"],
+            "pdf_ruta": f["pdf_path"],
         }
         for f in rows
     ]
@@ -179,7 +179,7 @@ def _reports(conn) -> list[dict]:
     rows = (
         conn.execute(
             text("""
-        SELECT id, sha256 AS sha256_hash, file_path AS ruta_archivo, status AS estado
+        SELECT id, sha256, file_path, status
           FROM generated_reports
          WHERE file_path IS NOT NULL
          ORDER BY id
@@ -188,7 +188,7 @@ def _reports(conn) -> list[dict]:
         .mappings()
         .all()
     )
-    return [{"id": f["id"], "sha256": f["sha256_hash"], "ruta": f["ruta_archivo"], "estado": f["estado"]} for f in rows]
+    return [{"id": f["id"], "sha256": f["sha256"], "ruta": f["file_path"], "estado": f["status"]} for f in rows]
 
 
 def _signed_items(conn) -> list[dict]:
@@ -198,8 +198,8 @@ def _signed_items(conn) -> list[dict]:
     rows = (
         conn.execute(
             text("""
-        SELECT id, status AS estado, base_pdf_path AS pdf_base_ruta, base_pdf_sha256 AS pdf_base_sha256,
-               signed_pdf_path AS pdf_firmado_ruta, signed_pdf_sha256 AS pdf_firmado_sha256
+        SELECT id, status, base_pdf_path, base_pdf_sha256,
+               signed_pdf_path, signed_pdf_sha256
           FROM signed_documents ORDER BY id
     """)
         )
@@ -213,7 +213,7 @@ def _projects(conn) -> list[dict]:
     rows = (
         conn.execute(
             text("""
-        SELECT id, file_sha256 AS archivo_sha256, file_path AS archivo_ruta
+        SELECT id, file_sha256, file_path
           FROM audit_projects
          WHERE COALESCE(file_path, '') <> ''
          ORDER BY id
@@ -222,7 +222,7 @@ def _projects(conn) -> list[dict]:
         .mappings()
         .all()
     )
-    return [{"id": f["id"], "archivo_sha256": f["archivo_sha256"], "ruta": f["archivo_ruta"]} for f in rows]
+    return [{"id": f["id"], "archivo_sha256": f["file_sha256"], "ruta": f["file_path"]} for f in rows]
 
 
 def _counts(conn) -> dict[str, int]:
@@ -266,8 +266,8 @@ def integrity_problems(conn) -> list[str]:
         elif r["sha256"] and sha != r["sha256"]:
             problems.append(f"reporte {r['id']}: SHA-256 distinto en {r['ruta']}")
     for f in _signed_items(conn):
-        for part in ("base", "firmado"):
-            path, expected = f[f"pdf_{part}_ruta"], f[f"pdf_{part}_sha256"]
+        for column, part in (("base", "base"), ("signed", "firmado")):
+            path, expected = f[f"{column}_pdf_path"], f[f"{column}_pdf_sha256"]
             if not path:
                 continue
             sha = file_sha256(path)
@@ -303,7 +303,7 @@ def build_manifest() -> dict:
             "reportes": _reports(conn),
             "proyectos": _projects(conn),
             "firmados": [
-                {"id": f["id"], "estado": f["estado"], "pdf_firmado_sha256": f["pdf_firmado_sha256"]}
+                {"id": f["id"], "estado": f["status"], "pdf_firmado_sha256": f["signed_pdf_sha256"]}
                 for f in _signed_items(conn)
             ],
             "tareas_abiertas": open_items,
@@ -345,32 +345,30 @@ def review_storage() -> dict:
     problems: list[str] = []
     with engine.connect() as conn:
         versions = conn.execute(
-            text(
-                "SELECT id, network_id AS red_id, number AS numero, sha256, object_key AS clave_objeto FROM model_versions ORDER BY id"
-            )
+            text("SELECT id, network_id, number, sha256, object_key FROM model_versions ORDER BY id")
         ).all()
         signed_items = conn.execute(
             text("""
-            SELECT id, signed_pdf_path AS pdf_firmado_ruta,
-                   signed_pdf_sha256 AS pdf_firmado_sha256 FROM signed_documents
+            SELECT id, signed_pdf_path,
+                   signed_pdf_sha256 FROM signed_documents
              WHERE status IN ('firmado', 'anulado') AND signed_pdf_path IS NOT NULL ORDER BY id
         """)
         ).all()
     for v in versions:
-        key = str(v.clave_objeto)
+        key = str(v.object_key)
         if key not in keys:
-            problems.append(f"Modelo versión {v.numero} de la red {v.red_id}: falta {key}")
+            problems.append(f"Modelo versión {v.number} de la red {v.network_id}: falta {key}")
         elif hashlib.sha256(a.read(key)).hexdigest() != v.sha256:
-            problems.append(f"Modelo versión {v.numero} de la red {v.red_id}: {key} no tiene ese SHA-256")
+            problems.append(f"Modelo versión {v.number} de la red {v.network_id}: {key} no tiene ese SHA-256")
     for f in signed_items:
-        doc_key = documents.key_for(f.pdf_firmado_ruta)
+        doc_key = documents.key_for(f.signed_pdf_path)
         if not doc_key:
             continue
         key = doc_key
         if key not in keys:
             problems.append(f"Documento firmado {f.id}: falta {key}")
             continue
-        if hashlib.sha256(a.read(key)).hexdigest() != f.pdf_firmado_sha256:
+        if hashlib.sha256(a.read(key)).hexdigest() != f.signed_pdf_sha256:
             problems.append(f"Documento firmado {f.id}: {key} no tiene el SHA-256 de la base")
         if not a.is_immutable(key):
             problems.append(f"Documento firmado {f.id}: {key} no está bloqueado")
@@ -508,7 +506,7 @@ def after_restore(backup: str, ids: Iterable[str] | None = None, before: dict | 
             UPDATE async_tasks SET status = 'FAILED', error = :e, updated_at = NOW()
              WHERE status = ANY(:estados)
                AND (CAST(:ids AS text[]) IS NULL OR id = ANY(CAST(:ids AS text[])))
-         RETURNING id, task_type AS tipo_tarea, reference_id AS referencia_id
+         RETURNING id, task_type, reference_id
         """),
                 {"e": msg, "estados": list(OPEN_TASK_STATUSES), "ids": filter_sql},
             )
@@ -518,13 +516,13 @@ def after_restore(backup: str, ids: Iterable[str] | None = None, before: dict | 
         count_value["tareas_async"] = len(open_items)
         for t in open_items:
             mark_domain_error(conn, t["id"], msg)
-            if t["tipo_tarea"] == "escenario":
+            if t["task_type"] == "escenario":
                 count_value["escenarios"] += conn.execute(
                     text("""
                     UPDATE scenarios SET status = 'error', result_notes = :e
                      WHERE id = :id AND status = 'simulando'
                 """),
-                    {"id": t["referencia_id"], "e": msg},
+                    {"id": t["reference_id"], "e": msg},
                 ).rowcount
 
         if filter_sql is None:
@@ -602,7 +600,7 @@ def _date_from_name(backup: str) -> str | None:
 
 
 def _verify_public(url_api: str, fingerprint: str) -> dict:
-    url = f"{url_api.rstrip('/')}/api/v1/auditoria/verificar/{fingerprint}"
+    url = f"{url_api.rstrip('/')}/api/v1/audits/verify/{fingerprint}"
     try:
         with urllib.request.urlopen(url, timeout=20) as r:
             return {"status": r.status, **json.loads(r.read().decode("utf-8"))}
@@ -661,7 +659,7 @@ def verify(manifest: dict | None = None, url_api: str | None = None, app_root: s
         items = (manifest or {}).get("dictamenes") or list(opinions.values())
         for d in items:
             r = _verify_public(url_api, d["huella_sha256"])
-            if r.get("status") != 200 or not r.get("valido") or r.get("pdf_sha256") != d["pdf_sha256"]:
+            if r.get("status") != 200 or not r.get("is_valid") or r.get("pdf_sha256") != d["pdf_sha256"]:
                 failures.append(f"verificación pública de {d['huella_sha256'][:16]}…: {r}")
             reviewed["verificacion_publica"] += 1
 

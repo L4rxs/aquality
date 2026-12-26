@@ -1,5 +1,5 @@
 """
-Week 4 — Weekly regulatory report (NRW + quality) and /reportes view.
+Week 4 — Weekly regulatory report (NRW + quality) and /reports view.
 
 Covers: indicators only with real records (no data → null, never 0), history with SHA-256 and
 indicators, download with an integrity and path check, and role control (ingeniero yes, cuadrilla no).
@@ -34,7 +34,7 @@ def isolated_reports(tmp_path, monkeypatch, db):
     stack = ExitStack()
     stack.enter_context(temporary_storage(tmp_path, monkeypatch))  # F11: PDF in the temporary storage
     before = {r[0] for r in db.execute(text("SELECT id FROM generated_reports")).fetchall()}
-    created_items = {"balance": [], "calidad": []}
+    created_items = {"balance": [], "quality": []}
     yield created_items
     db.rollback()
     new_items = list({r[0] for r in db.execute(text("SELECT id FROM generated_reports")).fetchall()} - before)
@@ -45,8 +45,8 @@ def isolated_reports(tmp_path, monkeypatch, db):
         db.execute(text("ALTER TABLE generated_reports ENABLE TRIGGER trigger_generated_reports_immutable"))
     if created_items["balance"]:
         db.execute(text("DELETE FROM water_balance WHERE id = ANY(:i)"), {"i": created_items["balance"]})
-    if created_items["calidad"]:
-        db.execute(text("DELETE FROM quality_results WHERE id = ANY(:i)"), {"i": created_items["calidad"]})
+    if created_items["quality"]:
+        db.execute(text("DELETE FROM quality_results WHERE id = ANY(:i)"), {"i": created_items["quality"]})
     db.commit()
     stack.close()
 
@@ -70,9 +70,9 @@ def engineer_token():
 
 
 def _history(client, token, network=NETWORK):
-    r = client.get("/api/v1/reportes/historial", params={"red_codigo": network}, headers=_auth(token))
+    r = client.get("/api/v1/reports/history", params={"network_code": network}, headers=_auth(token))
     assert r.status_code == 200, r.text
-    return r.json()["datos"]
+    return r.json()["data"]
 
 
 def _mid(db, code=NETWORK):
@@ -94,10 +94,10 @@ class TestWeeklyReport:
         out = report_tasks.generate_weekly_pdf(NETWORK)
         assert out["estado"] == "exitoso"
         rep = next(r for r in _history(client, admin_token) if r["id"] == out["reporte_id"])
-        assert rep["indicadores"]["ianc_pct"] is None, "Sin balance no hay IANC (antes salía 0,0 %)"
-        assert rep["indicadores"]["cloro_residual_mg_l"] is None
-        assert rep["estado"] == "bloqueado" and rep["sha256"] == out["sha256"]
-        assert rep["red"] and rep["red_codigo"] == NETWORK
+        assert rep["indicators"]["nrw_pct"] is None, "Sin balance no hay IANC (antes salía 0,0 %)"
+        assert rep["indicators"]["residual_chlorine_mg_l"] is None
+        assert rep["status"] == "bloqueado" and rep["sha256"] == out["sha256"]
+        assert rep["network"] and rep["network_code"] == NETWORK
 
     def test_indicators_with_actual_records(self, client, admin_token, db, isolated_reports):
         mid = _mid(db)
@@ -115,7 +115,7 @@ class TestWeeklyReport:
                 ).scalar()
             )
         for v, ok in ((0.4, True), (0.1, False)):
-            isolated_reports["calidad"].append(
+            isolated_reports["quality"].append(
                 db.execute(
                     text("""
                 INSERT INTO quality_results (network_id, node_id, timestamp, residual_chlorine, is_compliant)
@@ -127,13 +127,13 @@ class TestWeeklyReport:
         db.commit()
         out = report_tasks.generate_weekly_pdf(NETWORK)
         rep = next(r for r in _history(client, admin_token) if r["id"] == out["reporte_id"])
-        nrw, cl = rep["indicadores"]["ianc_pct"], rep["indicadores"]["cloro_residual_mg_l"]
-        assert nrw["registros"] >= 2 and nrw["minimo"] <= 20.0 and nrw["maximo"] >= 30.0
-        assert cl["registros"] >= 2 and cl["registros_no_cumplen"] >= 1
+        nrw, cl = rep["indicators"]["nrw_pct"], rep["indicators"]["residual_chlorine_mg_l"]
+        assert nrw["records"] >= 2 and nrw["minimum"] <= 20.0 and nrw["maximum"] >= 30.0
+        assert cl["records"] >= 2 and cl["non_compliant_records"] >= 1
 
     def test_download_verifies_integrity(self, client, admin_token, isolated_reports):
         out = report_tasks.generate_weekly_pdf(NETWORK)
-        r = client.get(f"/api/v1/reportes/descargar/{out['reporte_id']}", headers=_auth(admin_token))
+        r = client.get(f"/api/v1/reports/download/{out['reporte_id']}", headers=_auth(admin_token))
         assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
         assert r.content[:5] == b"%PDF-"
         assert hashlib.sha256(r.content).hexdigest() == r.headers["x-content-sha256"] == out["sha256"]
@@ -143,7 +143,7 @@ class TestWeeklyReport:
         path = next((Path(os.environ["ALMACEN_DIR"]) / "reportes").glob(f"reporte_{NETWORK}_*.pdf"))
         path.write_bytes(path.read_bytes() + b"%alterado")
         assert (
-            client.get(f"/api/v1/reportes/descargar/{out['reporte_id']}", headers=_auth(admin_token)).status_code == 409
+            client.get(f"/api/v1/reports/download/{out['reporte_id']}", headers=_auth(admin_token)).status_code == 409
         )
 
     def test_path_outside_the_directory_403(self, client, admin_token, db, isolated_reports):
@@ -153,7 +153,7 @@ class TestWeeklyReport:
         db.execute(text("ALTER TABLE generated_reports ENABLE TRIGGER trigger_generated_reports_immutable"))
         db.commit()
         assert (
-            client.get(f"/api/v1/reportes/descargar/{out['reporte_id']}", headers=_auth(admin_token)).status_code == 403
+            client.get(f"/api/v1/reports/download/{out['reporte_id']}", headers=_auth(admin_token)).status_code == 403
         )
 
     def test_locked_reports_are_immutable(self, db, isolated_reports):
@@ -165,7 +165,7 @@ class TestWeeklyReport:
 
 class TestReportEndpoints:
     def test_unknown_network_404(self, client, admin_token):
-        r = client.post("/api/v1/reportes/semanal", params={"red_codigo": "no_existe"}, headers=_auth(admin_token))
+        r = client.post("/api/v1/reports/weekly", params={"network_code": "no_existe"}, headers=_auth(admin_token))
         assert r.status_code == 404 and "Red" in r.json()["detail"]
 
     def test_engineer_queries_and_generates(self, client, engineer_token, monkeypatch, db, isolated_reports):
@@ -179,16 +179,14 @@ class TestReportEndpoints:
             "send_task",
             lambda name, args=None, **kw: sent_items.append((name, args)) or SimpleNamespace(id="t-rep-test"),
         )
-        assert client.get("/api/v1/reportes/historial", headers=_auth(engineer_token)).status_code == 200
-        r = client.post("/api/v1/reportes/semanal", params={"red_codigo": NETWORK}, headers=_auth(engineer_token))
+        assert client.get("/api/v1/reports/history", headers=_auth(engineer_token)).status_code == 200
+        r = client.post("/api/v1/reports/weekly", params={"network_code": NETWORK}, headers=_auth(engineer_token))
         assert r.status_code == 202
         # F3: the API generates the task_id and records the task BEFORE sending it
         task_id = r.json()["task_id"]
         assert sent_items == [("api.tasks.report_tasks.generate_weekly_pdf", [NETWORK])]
         row = db.execute(
-            text(
-                "SELECT status AS estado, task_type AS tipo_tarea, time_limit_s AS limite_s FROM async_tasks WHERE id = :t"
-            ),
+            text("SELECT status, task_type, time_limit_s FROM async_tasks WHERE id = :t"),
             {"t": task_id},
         ).fetchone()
         assert row is not None and row[0] == "PENDIENTE" and row[1] == "reporte_pdf" and row[2] > 0
@@ -196,13 +194,13 @@ class TestReportEndpoints:
         db.commit()
 
     def test_crew_has_no_access(self, client, operator_token):
-        assert client.get("/api/v1/reportes/historial", headers=_auth(operator_token)).status_code == 403
+        assert client.get("/api/v1/reports/history", headers=_auth(operator_token)).status_code == 403
         assert (
             client.post(
-                "/api/v1/reportes/semanal", params={"red_codigo": NETWORK}, headers=_auth(operator_token)
+                "/api/v1/reports/weekly", params={"network_code": NETWORK}, headers=_auth(operator_token)
             ).status_code
             == 403
         )
 
     def test_unknown_download_404(self, client, admin_token):
-        assert client.get("/api/v1/reportes/descargar/999999999", headers=_auth(admin_token)).status_code == 404
+        assert client.get("/api/v1/reports/download/999999999", headers=_auth(admin_token)).status_code == 404

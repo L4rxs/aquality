@@ -135,7 +135,7 @@ def seed_networks(simulate: bool = True) -> list[str]:
     with engine.connect() as conn:
         rows = conn.execute(
             text("""
-            SELECT m.id, m.code AS codigo
+            SELECT m.id, m.code
             FROM networks m
             WHERE m.is_active = TRUE
               AND NOT EXISTS (SELECT 1 FROM nodes n WHERE n.network_id = m.id)
@@ -169,7 +169,7 @@ def _recompute_confidence() -> None:
     from api.services.confidence import recompute_levels
 
     with task_session() as db:
-        ids = [r[0] for r in db.execute(text("SELECT DISTINCT network_id AS red_id FROM nodes ORDER BY 1"))]
+        ids = [r[0] for r in db.execute(text("SELECT DISTINCT network_id FROM nodes ORDER BY 1"))]
         for network_id in ids:
             recompute_levels(db, network_id)
     log.info("Confianza recalculada en %d redes", len(ids))

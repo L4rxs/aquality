@@ -151,21 +151,21 @@ def test_api_cerete_shutdown_marks_the_affected(client, engineer_token):
     if network_id is None:
         pytest.skip("la base de pruebas no tiene la red cerete")
     h = {"Authorization": f"Bearer {engineer_token}"}
-    r = client.post("/api/v1/escenarios/cierre", json={"red_id": network_id, "tuberia_id": PIPE}, headers=h)
+    r = client.post("/api/v1/scenarios/shutdown", json={"network_id": network_id, "pipe_id": PIPE}, headers=h)
     assert r.status_code == 202, r.text
     tid = r.json()["task_id"]
     end = time.monotonic() + 120
     while time.monotonic() < end:
-        d = client.get(f"/api/v1/tareas/{tid}", headers=h).json()
-        if d.get("estado_db") in ("COMPLETED", "FAILED"):
+        d = client.get(f"/api/v1/tasks/{tid}", headers=h).json()
+        if d.get("db_status") in ("COMPLETED", "FAILED"):
             break
         time.sleep(0.5)
-    assert d["estado_db"] == "COMPLETED", d
+    assert d["db_status"] == "COMPLETED", d
     res = d["result"]
-    assert res["regla_caida"]["regla"] == "CAIDA_CRITICA_OPERACION"
-    assert res["resumen"]["por_estado"]["sin_servicio"] > 0
-    assert res["resumen"]["por_estado"]["empeora_bajo_minimo"] > 0
-    assert res["aislamiento"]["fuentes_en_segmento"] == []
+    assert res["drop_rule"]["rule"] == "CAIDA_CRITICA_OPERACION"
+    assert res["summary"]["by_status"]["sin_servicio"] > 0
+    assert res["summary"]["by_status"]["empeora_bajo_minimo"] > 0
+    assert res["isolation"]["sources_in_segment"] == []
 
 
 # ── Restore: explicit compose project ────────────────────────────────────────

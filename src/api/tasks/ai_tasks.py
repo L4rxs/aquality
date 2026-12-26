@@ -85,24 +85,24 @@ def _prepare_global_dataset() -> dict:
     if not rows:
         raise ValueError(ai_telemetry.NO_SENSORS_FORECAST_MESSAGE)
 
-    df_raw = pd.DataFrame(rows, columns=["nodo_id", "timestamp", "demanda"])
-    logger.info(f"   Datos crudos: {len(df_raw):,} registros, {df_raw['nodo_id'].nunique()} nodos")
+    df_raw = pd.DataFrame(rows, columns=["node_id", "timestamp", "demand"])
+    logger.info(f"   Datos crudos: {len(df_raw):,} registros, {df_raw['node_id'].nunique()} nodos")
 
     # 2. Convert the timestamp and drop the time zone (NeuralForecast requires it)
     df_raw["timestamp"] = pd.to_datetime(df_raw["timestamp"], utc=True)
     df_raw["ds"] = df_raw["timestamp"].dt.tz_localize(None)
 
     # 3. Filter nodes with enough data
-    count_by_node = df_raw["nodo_id"].value_counts()
+    count_by_node = df_raw["node_id"].value_counts()
     valid_nodes = count_by_node[count_by_node >= MIN_RECORDS_PER_NODE].index.tolist()
     discarded_nodes = count_by_node[count_by_node < MIN_RECORDS_PER_NODE].index.tolist()
 
-    df = df_raw[df_raw["nodo_id"].isin(valid_nodes)].copy()
+    df = df_raw[df_raw["node_id"].isin(valid_nodes)].copy()
     logger.info(f"   Nodos válidos (≥{MIN_RECORDS_PER_NODE} reg): {len(valid_nodes)}")
     logger.info(f"   Nodos descartados: {len(discarded_nodes)}")
 
     # 4. Rename columns to NeuralForecast's format
-    df = df.rename(columns={"nodo_id": "unique_id", "demanda": "y"})
+    df = df.rename(columns={"node_id": "unique_id", "demand": "y"})
 
     # 5. Ordenar correctamente (NeuralForecast requiere esto)
     df = df.sort_values(["unique_id", "ds"]).reset_index(drop=True)
@@ -322,10 +322,10 @@ def _classify_stumpy_anomaly(
 
 def _detect_in_network(db, network_id: int) -> dict[str, Any]:
     """Detection on a network's pressure sensors. Without telemetry: nothing."""
-    status = ai_telemetry.telemetry_status(db, network_id)["deteccion"]
-    if not status["disponible"]:
-        return {"red_id": network_id, "estado": "sin_datos", "mensaje": status["mensaje"], "sensores": 0, "alertas": 0}
-    fit_items = set(status["presion"]["nodos_suficientes"])
+    status = ai_telemetry.telemetry_status(db, network_id)["detection"]
+    if not status["is_available"]:
+        return {"red_id": network_id, "estado": "sin_datos", "mensaje": status["message"], "sensores": 0, "alertas": 0}
+    fit_items = set(status["pressure"]["enough_nodes"])
     minimum = RegulatoryService(db).network_pressure_thresholds(network_id)["minima"]
     series = ai_telemetry.hourly_series(db, network_id, "presion", ai_telemetry.DETECTION_DAYS)
     alerts = 0
@@ -346,10 +346,10 @@ def _detect_in_network(db, network_id: int) -> dict[str, Any]:
         existing = db.execute(
             text("""
             SELECT id FROM alerts
-             WHERE network_id = :red AND node_id = :nodo AND type = :tipo AND origin = 'ia_telemetria'
+             WHERE network_id = :network AND node_id = :node AND type = :type AND origin = 'ia_telemetria'
                AND acknowledged_at IS NULL AND created_at > NOW() - INTERVAL '1 hour'
         """),
-            {"red": network_id, "nodo": node_id, "tipo": info["tipo"]},
+            {"network": network_id, "node": node_id, "type": info["tipo"]},
         ).first()
         if existing:
             continue
@@ -367,19 +367,19 @@ def _detect_in_network(db, network_id: int) -> dict[str, Any]:
             text("""
             INSERT INTO alerts (network_id, node_id, type, severity, threshold_used, current_value,
                                  description, suggested_action, origin, detail)
-            VALUES (:red, :nodo, :tipo, :sev, :umbral, :valor, :desc, :accion, 'ia_telemetria',
-                    CAST(:detalle AS jsonb))
+            VALUES (:network, :node, :type, :sev, :threshold, :value, :desc, :action, 'ia_telemetria',
+                    CAST(:detail AS jsonb))
         """),
             {
-                "red": network_id,
-                "nodo": node_id,
-                "tipo": info["tipo"],
+                "network": network_id,
+                "node": node_id,
+                "type": info["tipo"],
                 "sev": info["severidad"],
-                "umbral": minimum.get("valor"),
-                "valor": current_pressure,
+                "threshold": minimum.get("valor"),
+                "value": current_pressure,
                 "desc": info["descripcion"],
-                "accion": info["accion_sugerida"],
-                "detalle": json.dumps(detail, default=str),
+                "action": info["accion_sugerida"],
+                "detail": json.dumps(detail, default=str),
             },
         )
         db.commit()
